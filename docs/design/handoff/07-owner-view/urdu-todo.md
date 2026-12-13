@@ -287,3 +287,15 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.take.busiest_closed` | Busiest hour: {h}, {rs} (usual {u}). | سب سے مصروف گھنٹہ: {h}، {rs} (معمول {u})۔ |
 | `owner_view.e4_s_closed` | {rs} · usual whole day {u} | {rs} · عام پورا دن {u} |
 | `owner_view.all.line_past` | {n} branches · {rs} · {eye} | {n} برانچیں · {rs} · {eye} |
+| `owner_view.not_live.reset` | Not live · The branch hub needs a Reset (was it restored?) | لائیو نہیں · برانچ کے ہب کو ری سیٹ چاہیے (کیا بیک اپ سے بحال ہوا؟) |
+| `owner_view.not_live.body_reset` | Figures are as of {t}, not now. They update once someone at the branch resets owner sync on the hub. | اعداد {t} تک کے ہیں، ابھی کے نہیں۔ برانچ پر ہب میں مالک سے ہم آہنگی ری سیٹ ہوتے ہی اپڈیٹ ہوں گے۔ |
+| `owner_view.e15_reset` | Needs a Reset | ری سیٹ چاہیے |
+| `owner_view.e15_sheet.what` | The owner app has no fresh figures from this branch’s hub. What you see is as of {t}. Nothing is lost at the branch. | مالک کی ایپ کو اس برانچ کے ہب سے تازہ اعداد نہیں ملے۔ جو آپ دیکھ رہے ہیں وہ {t} تک کا ہے۔ برانچ پر کچھ ضائع نہیں ہوا۔ |
+| `owner_view.e15_sheet.since` | Since {t} | {t} سے |
+| `owner_view.e15_sheet.do_offline` | The hub is offline. Check that the branch’s hub is switched on and has internet; the figures catch up by themselves. | ہب آف لائن ہے۔ دیکھیں کہ برانچ کا ہب آن ہے اور انٹرنیٹ ہے؛ اعداد خود برابر ہو جائیں گے۔ |
+| `owner_view.e15_sheet.do_delayed` | The hub is on but its figures are late. Ask the branch to check the internet; the figures catch up by themselves. | ہب آن ہے مگر اعداد دیر سے آ رہے ہیں۔ برانچ سے انٹرنیٹ چیک کروائیں؛ اعداد خود برابر ہو جائیں گے۔ |
+| `owner_view.e15_sheet.do_reset` | The branch hub needs a Reset (was it restored?). Someone at the branch who can close the business day presses Reset on the hub’s Owner sync tile. | برانچ کے ہب کو ری سیٹ چاہیے (کیا بیک اپ سے بحال ہوا؟)۔ برانچ پر جو کاروباری دن بند کر سکتا ہے وہ ہب کے "مالک سے ہم آہنگی" ٹائل پر ری سیٹ دبائے۔ |
+| `owner_view.all.not_live_since` | Not live · since {t} | لائیو نہیں · {t} سے |
+| `owner_view.no_usual_session` | No usual for one session of a two-session date | دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں |
+| `owner_view.no_usual_session_s` | no usual for one session of a two-session date | دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں |
+| `owner_view.not_synced` | Not synced yet | ابھی ہم آہنگ نہیں ہوا |

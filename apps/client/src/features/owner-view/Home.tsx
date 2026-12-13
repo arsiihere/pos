@@ -1,11 +1,12 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { OwnerHomeView, OwnerRuleRow } from '@pos/domain';
+import { Dialog } from '../../components/Dialog';
 import { Icon, type IconName } from '../../components/Icon';
-import { t } from '../../i18n';
+import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt, DtText } from '../desk/i18n';
 import type { OwnerDayRow } from './api';
-import { addDays, clock, dateLabel, dayMonth, delta, minuteLabel, money, openHour, pct, times, usualDates, weekdayName } from './format';
+import { addDays, clock, dataAt, dateLabel, dayMonth, delta, minuteLabel, money, openHour, pct, times, usualDates, weekdayName } from './format';
 import { staffName } from './labels';
 import type { OwnerFocus, OwnerTab } from './OwnerView';
 import { shownSession } from './OwnerView';
@@ -42,6 +43,8 @@ export function Home({
   onTab: (tab: OwnerTab) => void;
 }) {
   const offset = view.utc_offset_ms;
+  // Q07-45: the E15′ row opens its explanation sheet (it has no evidence row to land on)
+  const [sheet, setSheet] = useState<NotLive | null>(null);
   const s = shownSession(view);
   const date = s?.business_date ?? view.dates[0] ?? '';
   const wd = weekdayName(view.baseline.weekday);
@@ -50,11 +53,12 @@ export function Home({
   const earlier = s !== null && view.earlier_hub.includes(s.business_day_id);
   const notClosedEarlier = s !== null && view.not_closed_earlier_hub.includes(s.business_day_id);
   const stale = dim || notLive;
-  const atTime = clock(asOf ?? view.now, offset);
+  const atTime = clock(asOf ?? dataAt(view), offset);
   const empty = view.open && money_ !== null && money_.bills === 0;
   const usual = view.sales_usual.usual_minor;
   const d = money_ === null ? null : delta(money_.sales_minor, usual);
   const history = view.baseline.n >= 2;
+  const oneOfTwo = oneSessionOfTwo(view);
 
   const twins = s === null ? [] : (days ?? []).filter((r) => r.business_date === s.business_date);
   const firstTwin = twins.length > 1 ? twins[twins.length - 1]! : null;
@@ -68,8 +72,8 @@ export function Home({
         <div className="ov-notlive" role="status" data-not-live={view.not_live}>
           <Icon name="wifi" />
           <div>
-            <b>{fill(t(view.not_live === 'hub_offline' ? 'owner_view.not_live.offline' : 'owner_view.not_live.delayed'), { t: atTime })}</b>
-            <span>{fill(t('owner_view.not_live.body'), { t: atTime })}</span>
+            <b>{fill(t(NOT_LIVE_LINE[view.not_live!]), { t: clock(view.not_live_since ?? dataAt(view), offset) })}</b>
+            <span>{fill(t(view.not_live === 'needs_reset' ? 'owner_view.not_live.body_reset' : 'owner_view.not_live.body'), { t: atTime })}</span>
           </div>
         </div>
       )}
@@ -105,7 +109,7 @@ export function Home({
               fill(t('owner_view.as_of'), { t: atTime })
             ) : view.open ? (
               <>
-                {t('owner_view.live')} · <Ltr>{clock(view.now, offset)}</Ltr>
+                {t('owner_view.live')} · <Ltr>{atTime}</Ltr>
               </>
             ) : s !== null && s.closed_at !== null ? (
               fill(t('owner_view.night.title'), { t: clock(s.closed_at, offset) })
@@ -120,6 +124,8 @@ export function Home({
         <div className="ov-hero__cmp" data-cmp>
           {money_ === null ? null : notClosedEarlier ? (
             <span>{t('owner_view.no_cmp_unclosed')}</span>
+          ) : oneOfTwo ? (
+            <span data-no-usual-session>{t('owner_view.no_usual_session')}</span>
           ) : !history ? (
             <span data-no-history>
               <b>{t('owner_view.no_history')}</b>
@@ -156,7 +162,8 @@ export function Home({
 
       <Kpis view={view} stale={stale} atTime={atTime} onTab={onTab} />
 
-      <NeedsYourEye view={view} onRule={onRule} />
+      <NeedsYourEye view={view} onRule={(rule) => (rule.id === 'E15' ? setSheet(rule.state) : onRule(rule))} />
+      {sheet !== null && <NotLiveSheet view={view} state={sheet} onClose={() => setSheet(null)} />}
 
       {view.open_now !== null && <OpenNow view={view} focus={focus} />}
 
@@ -181,12 +188,18 @@ export function Home({
   );
 }
 
+/** Q07-26 (v0.9.4 §8): a picked session of a two-session date stands alone; compose gives it no usual. */
+function oneSessionOfTwo(view: OwnerHomeView): boolean {
+  return view.scope === 'session' && view.sales_usual.usual_minor === null && view.baseline.n >= 2;
+}
+
 function homeState(view: OwnerHomeView, empty: boolean, stale: boolean, earlier: boolean): string {
   if (view.not_live !== null) return 'not-live';
   if (stale) return 'stale';
   if (earlier) return 'earlier-hub';
   if (empty) return 'empty';
   if (view.baseline.n < 2) return 'no-history';
+  if (oneSessionOfTwo(view)) return 'one-session';
   return view.open ? 'live' : 'closed';
 }
 
@@ -202,8 +215,9 @@ function OneLine({ view, empty, stale, atTime, date }: { view: OwnerHomeView; em
   else if (stale) body = <Tx k="owner_view.line.stale" v={{ t: <Ltr>{atTime}</Ltr>, rs }} />;
   else {
     const d = delta(m.sales_minor, view.sales_usual.usual_minor);
-    const cmp =
-      view.baseline.n < 2 || d === null ? (
+    const cmp = oneSessionOfTwo(view) ? (
+      t('owner_view.no_usual_session_s')
+    ) : view.baseline.n < 2 || d === null ? (
         fill(t('owner_view.line.first'), { wd })
       ) : (
         <span className={d.dir === 'up' ? 'ov-up' : d.dir === 'down' ? 'ov-down' : undefined}>
@@ -246,6 +260,8 @@ function Kpis({ view, stale, atTime, onTab }: { view: OwnerHomeView; stale: bool
                 <>
                   {fill(t('owner_view.vs_day'), { wd })} · <Rs minor={0} />
                 </>
+              ) : oneSessionOfTwo(view) ? (
+                t('owner_view.no_usual_session_s')
               ) : view.baseline.n < 2 ? (
                 t('owner_view.no_usual')
               ) : (
@@ -309,8 +325,44 @@ function ruleText(view: OwnerHomeView, rule: OwnerRuleRow): { title: string; sub
     case 'E10':
       return { title: fill(t('owner_view.e10'), { n: String(rule.rejected) }), sub: t('owner_view.e10_s') };
     case 'E15':
-      return { title: t('owner_view.not_live.short'), sub: t(rule.state === 'hub_offline' ? 'owner_view.e15_offline' : 'owner_view.e15_delayed') };
+      return { title: t('owner_view.not_live.short'), sub: t(E15_SUB[rule.state]) };
   }
+}
+
+type NotLive = NonNullable<OwnerHomeView['not_live']>;
+const NOT_LIVE_LINE: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.not_live.offline', data_delayed: 'owner_view.not_live.delayed', needs_reset: 'owner_view.not_live.reset' };
+const E15_SUB: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.e15_offline', data_delayed: 'owner_view.e15_delayed', needs_reset: 'owner_view.e15_reset' };
+const E15_DO: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.e15_sheet.do_offline', data_delayed: 'owner_view.e15_sheet.do_delayed', needs_reset: 'owner_view.e15_sheet.do_reset' };
+
+/** Q07-45 (v0.9.4 §3.6 E15′): what Not live means, since when (last_push_at, 12-hour local), what to do. */
+function NotLiveSheet({ view, state, onClose }: { view: OwnerHomeView; state: NotLive; onClose: () => void }) {
+  const offset = view.utc_offset_ms;
+  return (
+    <Dialog
+      title={t('owner_view.not_live.short')}
+      form={false}
+      onClose={onClose}
+      footer={
+        <button type="button" className="pos-btn pos-btn--primary" data-close onClick={onClose}>
+          {t('common.close')}
+        </button>
+      }
+    >
+      <div className="ov-sheet" data-sheet="not-live">
+        {view.not_live_since !== null && (
+          <p>
+            <b>
+              <Tx k="owner_view.e15_sheet.since" v={{ t: <Ltr>{clock(view.not_live_since, offset)}</Ltr> }} />
+            </b>
+          </p>
+        )}
+        <p>
+          <Tx k="owner_view.e15_sheet.what" v={{ t: <Ltr>{clock(dataAt(view), offset)}</Ltr> }} />
+        </p>
+        <p>{t(E15_DO[state])}</p>
+      </div>
+    </Dialog>
+  );
 }
 
 function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: OwnerRuleRow) => void }) {
@@ -459,7 +511,7 @@ function Splits({ money_ }: { money_: NonNullable<OwnerHomeView['money']> }) {
 
 function YesterdayCard({ view, onOpen }: { view: OwnerHomeView; onOpen: (id: string) => void }) {
   const y = view.yesterday!;
-  const wd = weekdayName((y.weekday + 6) % 7); // Q07-50: the previous date's own weekday
+  const wd = weekdayName(y.weekday); // Q07-50: the previous date's own weekday (same convention as baseline.weekday)
   const d = y.sales_minor === null ? null : delta(y.sales_minor, y.usual_minor);
   const reports = y.sessions.filter((s) => s.z_no !== null).map((s) => zNo(s.z_no!)).reverse().join(' + ');
   return (
@@ -471,8 +523,13 @@ function YesterdayCard({ view, onOpen }: { view: OwnerHomeView; onOpen: (id: str
       </header>
       <p className="ov-yday__v">{y.sales_minor === null ? <Missing reason={t('owner_view.missing_old')} /> : <Rs minor={y.sales_minor} />}</p>
       <p className="ov-yday__cmp">
-        {d === null ? (
+        {y.sales_minor === null ? null : y.baseline.n < 2 || y.usual_minor === null ? (
           t('owner_view.no_history')
+        ) : d === null ? (
+          // Q07-41: a usual of Rs 0 is a usual
+          <>
+            {fill(t('owner_view.vs_day'), { wd })} · <Rs minor={y.usual_minor} />
+          </>
         ) : (
           <>
             <DeltaChip d={d}>{d.dir === 'same' ? undefined : fill(t(d.dir === 'up' ? 'owner_view.delta.up' : 'owner_view.delta.down'), { p: String(d.p) })}</DeltaChip>{' '}
@@ -480,6 +537,12 @@ function YesterdayCard({ view, onOpen }: { view: OwnerHomeView; onOpen: (id: str
           </>
         )}
       </p>
+      {y.baseline.n >= 2 && y.usual_minor !== null && (
+        // Q07-20: the usual and the dates it used (A7)
+        <p className="ov-card__p" data-yday-usual>
+          <Rs minor={y.usual_minor} /> · <Ltr>{fill(t('owner_view.usual_dates'), { dates: usualDates(y.baseline.dates) })}</Ltr>
+        </p>
+      )}
       <div className="ov-yday__kv">
         <Kv label={dt('today.bills')}>{y.bills === null ? '—' : <Ltr>{String(y.bills)}</Ltr>}</Kv>
         <Kv label={t('owner_view.kpi.leakage')}>{y.leak_minor === null ? '—' : <Amt minor={y.leak_minor} />}</Kv>

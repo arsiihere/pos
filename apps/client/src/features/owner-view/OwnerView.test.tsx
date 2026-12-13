@@ -148,9 +148,13 @@ describe('owner view — no data yet, and a range still building', () => {
     expect(q('[data-state="no-data"]')?.textContent).toContain('No data from this branch yet');
     expect(q('[data-state="error"]')).toBeNull();
     expect(m.text()).not.toContain('Try again');
+    // Q07-19: the freshness line says so, with no time
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('not-synced');
+    expect(q('[data-fresh]')?.textContent).toBe('Not synced yet');
     for (const tab of ['sales', 'leakage']) {
       m.click(q(`[data-tab="${tab}"]`));
       await flush();
+      expect(q('[data-fresh]')?.textContent, tab).toBe('Not synced yet');
       expect(q('[data-state="no-data"]'), tab).not.toBeNull();
       expect(q('[data-state="error"]'), tab).toBeNull();
     }
@@ -301,7 +305,7 @@ describe('owner view — Sales and Leakage', () => {
 });
 
 describe('owner view — All branches (D22)', () => {
-  it('total, one card per branch in order, the not-live one dimmed and marked "Not live" (no time: a card has none), open on tap', async () => {
+  it('total, one card per branch in order, the not-live one dimmed and marked "Not live · since" (Q07-46), open on tap', async () => {
     const opened: string[] = [];
     const names: Record<string, string> = { B1: 'Main Boulevard', B2: 'Clifton', B3: 'Riverside' };
     m.render(
@@ -316,7 +320,7 @@ describe('owner view — All branches (D22)', () => {
     expect(qa('[data-branch]').map((c) => c.dataset.branch)).toEqual(['B1', 'B2', 'B3']);
     const b2 = q('[data-branch="B2"]')!;
     expect(b2.classList.contains('is-stale')).toBe(true);
-    expect(b2.querySelector('[data-not-live]')?.textContent).toBe('Not live');
+    expect(b2.querySelector('[data-not-live]')?.textContent).toBe('Not live · since 2:22 PM');
     expect(q('[data-branch="B3"]')?.textContent).toContain('Not enough history yet');
     m.click(b2);
     expect(opened).toEqual(['B2']);
@@ -672,8 +676,8 @@ describe('[Q07 MINOR dates on shift rows] over several dates each shift says its
   });
 });
 
-describe('[Q07 MINOR All-branches date chip + as of] the date shown and when it was read', () => {
-  it('"Fri 11 Dec · today" and "as of 2:31 PM" (the read time, in the cards\' zone); Yesterday names its date', async () => {
+describe('[Q07 MINOR All-branches date chip; Q07-44] the date shown; times are each card\'s data time, never the read time', () => {
+  it('"Fri 11 Dec · today" (no page-load "as of"); Yesterday names its date', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
     const dates: Array<string | null> = [];
@@ -687,7 +691,7 @@ describe('[Q07 MINOR All-branches date chip + as of] the date shown and when it 
     await flush();
     expect(q('[data-all-date]')?.textContent).toBe('Fri 11 Dec · today');
     expect(q('[data-all-date]')?.textContent).not.toContain('Z');
-    expect(q('[data-as-of]')?.textContent).toBe('as of 2:31 PM');
+    expect(q('[data-as-of]')).toBeNull();
     m.click(q('[data-range="yesterday"]'));
     await flush();
     expect(dates).toEqual([null, '2026-12-10']);
@@ -948,5 +952,170 @@ describe('[Q07-35] an empty waste card says so', () => {
     const view = { ...LEAKS, waste: { by_reason: {}, by_item: {} } };
     await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
     expect(q('[data-card="waste"] [data-waste-none]')?.textContent).toBe('None');
+  });
+});
+
+describe('[Q07-44, 07 v0.9.4 §3.6] every "as of" and Live time is the data\'s time (as_of), never compose or page-load time', () => {
+  const asOf = NOW - 7 * 60_000; // 2:24 PM; compose `now` is 2:31 PM
+  it('Home: the strip and the hero pill show 2:24 PM', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ as_of: asOf })) }).api);
+    expect(q('[data-fresh]')?.textContent).toContain('2:24 PM');
+    expect(q('.ov-hero .ov-pill')?.textContent).toContain('2:24 PM');
+    expect(m.container.textContent).not.toContain('2:31 PM');
+  });
+  it('a stale Home (no good read for over 2 min) keeps the data time', async () => {
+    vi.useFakeTimers();
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ as_of: asOf })) }).api);
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => {
+      vi.advanceTimersByTime(140_000);
+    });
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('stale');
+    expect(q('[data-fresh]')?.textContent).toContain('as of 2:24 PM');
+    vis.mockRestore();
+  });
+  it('Sales and Leakage: the strip and the Leakage pill show the read\'s as_of', async () => {
+    window.location.hash = '#/?tab=leakage';
+    const view = { ...LEAKS, as_of: asOf };
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    expect(q('[data-fresh]')?.textContent).toContain('2:24 PM');
+    expect(m.container.textContent).not.toContain('2:31 PM');
+  });
+});
+
+describe('[Q07-45, Q07-46 / v0.9.4 §3.6 E15′] Not live: since when, needs a Reset, and a sheet that explains it', () => {
+  const since = NOW - 27 * 60_000; // 2:04 PM (last_push_at)
+  const asOf = NOW - 29 * 60_000; // 2:02 PM (the data)
+  const e15 = (state: 'hub_offline' | 'data_delayed' | 'needs_reset') =>
+    homeOf({
+      not_live: state,
+      not_live_since: since,
+      as_of: asOf,
+      rules: { rows: [{ id: 'E15', severity: 'high', value_minor: 0, target: { tab: 'home', kind: null, ref: null }, state }, ...RULES], total: 6, more: 0 },
+    });
+
+  it('the banner: "since" is last_push_at, the figures are "as of" the data time', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(e15('hub_offline')) }).api);
+    const banner = q('[data-not-live]')!.textContent ?? '';
+    expect(banner).toContain('Not live · hub offline since 2:04 PM');
+    expect(banner).toContain('Figures are as of 2:02 PM');
+  });
+
+  it('needs_reset: "The branch hub needs a Reset (was it restored?)" on the banner and the row', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(e15('needs_reset')) }).api);
+    expect(q('[data-not-live]')?.textContent).toContain('The branch hub needs a Reset (was it restored?)');
+    expect(q('[data-rule="E15"]')?.textContent).toContain('Needs a Reset');
+  });
+
+  it.each([
+    ['hub_offline', 'switched on'],
+    ['data_delayed', 'internet'],
+    ['needs_reset', 'presses Reset'],
+  ] as const)('%s: the E15′ row opens a sheet: what Not live means, since 2:04 PM, what to do; it stays on Home', async (state, todo) => {
+    window.location.hash = '';
+    await show(fixtureApi({ home: () => Promise.resolve(e15(state)) }).api);
+    act(() => q<HTMLButtonElement>('[data-rule="E15"]')?.click());
+    const sheet = q('[data-sheet="not-live"]')?.closest('[role="dialog"]');
+    expect(sheet).toBeTruthy();
+    const text = sheet?.textContent ?? '';
+    expect(text).toContain('Not live');
+    expect(text).toContain('Since 2:04 PM');
+    expect(text).toContain('2:02 PM');
+    expect(text).toContain(todo);
+    expect(window.location.hash).not.toContain('tab=leakage');
+    act(() => sheet?.querySelector<HTMLButtonElement>('button[data-close]')?.click());
+    expect(q('[data-sheet="not-live"]')).toBeNull();
+  });
+});
+
+describe('[Q07-42, Q07-46, Q07-18] All-branches cards: Live / Day closed from `open`, Not live since when and why, every card timed', () => {
+  const b1 = BRANCHES.cards[0]!;
+  const render = async (cards: typeof BRANCHES.cards) => {
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+  };
+  it('an open card: "Live · 2:31 PM" (its as_of)', async () => {
+    await render([b1]);
+    expect(q('[data-branch="B1"] [data-card-fresh]')?.textContent).toBe('Live · 2:31 PM');
+  });
+  it('a closed day (open false): "Day closed · 6:44 PM", never Live; the line has no "so far" and no "all live"', async () => {
+    const closeAt = NOW + (4 * 60 + 13) * 60_000; // 6:44 PM
+    await render([{ ...b1, open: false, as_of: closeAt }]);
+    const card = q('[data-branch="B1"]')!;
+    expect(card.querySelector('[data-card-fresh]')?.textContent).toBe('Day closed · 6:44 PM');
+    expect(card.textContent).not.toContain('Live');
+    const line = q('[data-one-line]')?.textContent ?? '';
+    expect(line).not.toContain('so far');
+    expect(line).not.toContain('live');
+  });
+  it('a not-live card: "Not live · since 2:04 PM" (not_live_since) and why (Hub offline / Data delayed / Needs a Reset)', async () => {
+    const since = NOW - 27 * 60_000;
+    await render([{ ...b1, not_live: 'needs_reset', not_live_since: since, as_of: since }]);
+    const card = q('[data-branch="B1"]')!;
+    expect(card.querySelector('[data-not-live]')?.textContent).toBe('Not live · since 2:04 PM');
+    expect(card.querySelector('[data-not-live-why]')?.textContent).toBe('Needs a Reset');
+  });
+  it('the total\'s hero: short figure, then the full Rs "· as of" the oldest card data time', async () => {
+    await render([b1, { ...BRANCHES.cards[1]!, as_of: NOW - 9 * 60_000 }]);
+    expect(q('[data-card="all-total"] .ov-hero__s')?.textContent).toContain('as of 2:22 PM');
+  });
+});
+
+describe('[Q07-26, v0.9.4 §8] a picked session of a two-session date: that session alone, with no usual', () => {
+  const one = homeOf({ scope: 'session', sales_usual: { ...HOME.sales_usual, usual_minor: null }, leak_usual_minor: null, so_far: HOME.so_far === null ? null : { ...HOME.so_far, usual_hours: null } });
+  it('hero, one line and the leakage KPI say "No usual for one session of a two-session date", never "Not enough history"', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(one) }).api);
+    expect(q('[data-cmp]')?.textContent).toContain('No usual for one session of a two-session date');
+    expect(q('[data-one-line]')?.textContent).toContain('no usual for one session');
+    expect(q('[data-kpi="leakage"]')?.textContent).toContain('no usual for one session');
+    expect(m.text()).not.toContain('Not enough history');
+    expect(q('[data-state]')?.dataset.state).not.toBe('no-history');
+    expect(q('[data-usual]')).toBeNull();
+  });
+});
+
+describe('[Q07-20, Q07-50, v0.9.4 §8] the Yesterday card: its own weekday, its usual with the dates it used, both reports', () => {
+  const base = { business_date: '2026-12-10', weekday: 4, sessions: [{ business_day_id: 'BD-10b', z_no: 342 }, { business_day_id: 'BD-10', z_no: 341 }], sales_minor: 48_692_000, bills: 312, usual_minor: 46_000_000, baseline: { weekday: 4, dates: ['2026-12-03', '2026-11-26'], n: 2 }, leak_minor: 410_000, rules_n: 2 };
+  it('"vs a usual whole Thursday" for Thu 10 Dec; the usual and its dates are listed; reports oldest first', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ yesterday: base })) }).api);
+    const card = q('[data-card="yesterday"]')!;
+    expect(card.querySelector('.ov-yday__cmp')?.textContent).toContain('Thursday');
+    expect(card.querySelector('[data-yday-usual]')?.textContent).toContain('Rs 460,000');
+    expect(card.querySelector('[data-yday-usual]')?.textContent).toContain('3 Dec');
+    expect(card.querySelector('[data-yday-usual]')?.textContent).toContain('26 Nov');
+    expect(card.querySelector('h2')?.textContent).toContain('DR-0341 + DR-0342');
+  });
+  it('a usual of Rs 0 is a usual (Q07-41); below 2 dates "Not enough history yet"', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ yesterday: { ...base, usual_minor: 0 } })) }).api);
+    expect(q('[data-card="yesterday"] .ov-yday__cmp')?.textContent).toContain('Rs 0');
+    expect(q('[data-card="yesterday"]')?.textContent).not.toContain('Not enough history');
+    m.unmount();
+    m = mount();
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ yesterday: { ...base, usual_minor: null, baseline: { weekday: 4, dates: ['2026-12-03'], n: 1 } } })) }).api);
+    expect(q('[data-card="yesterday"] .ov-yday__cmp')?.textContent).toContain('Not enough history yet');
+  });
+});
+
+describe('[Q07-19] All branches: a card with no session on the date says only that (no leakage, no "all clear")', () => {
+  it('business_day_id null → "No day open on this date"; no eye count, no leakage', async () => {
+    const card = { ...BRANCHES.cards[0]!, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, utc_offset_ms: null };
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards: [card] } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    const el = q('[data-branch="B1"]')!;
+    expect(el.textContent).toContain('No day open on this date');
+    expect(el.textContent).not.toContain('all clear');
+    expect(el.querySelector('.ov-bcard__f')).toBeNull();
+  });
+});
+
+describe('[Q07-40, v0.9.4 §8] Tax by class: one row per report line, named as the desk report names it', () => {
+  it('"label · rate · class" per line, so the 5% digital line and the 16% cash line of one class read apart', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi().api);
+    const rows = qa('[data-card="tax"] .ov-row:not(.ov-row--total)').map((r) => r.textContent ?? '');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toContain('Standard · 16% · 16 % · cash');
+    expect(rows[1]).toContain('Standard · 16% · 5 % · digital');
+    expect(rows[2]).toContain('Drinks · 16% · 16 % · cash');
   });
 });

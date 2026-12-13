@@ -6,7 +6,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
 import type { OwnerApi, OwnerDayRow, OwnerError, OwnerHomeRead } from './api';
-import { addDays, clock, dateLabel, dayMonth, localDate } from './format';
+import { addDays, clock, dataAt, dateLabel, dayMonth, localDate } from './format';
 import { Home } from './Home';
 import { Leakage } from './Leakage';
 import { BuildingCard, Ltr, NoDataCard } from './parts';
@@ -113,7 +113,7 @@ export function OwnerView({
         if (answer.ok) return { status: 'ok', read: answer.data, stale: null };
         // a failed re-read keeps what the owner saw, dimmed with its time (§8: never 0, never live)
         if (prev.status === 'ok' && answer.error.kind === 'network') {
-          const since = prev.stale?.since ?? (prev.read.building ? Date.now() : prev.read.home.now);
+          const since = prev.stale?.since ?? (prev.read.building ? Date.now() : dataAt(prev.read.home));
           return { ...prev, stale: { since } };
         }
         return { status: 'error', error: answer.error };
@@ -174,7 +174,7 @@ export function OwnerView({
   // a failed re-read (banner), or no good read for over 2 min (Q07-11): dimmed, "as of", never Live
   const failed = home.status === 'ok' ? home.stale : null;
   const aged = view !== null && failed === null && clockNow - homeAt > STALE_AFTER_MS;
-  const stale = failed ?? (aged ? { since: view.now } : null);
+  const stale = failed ?? (aged ? { since: dataAt(view) } : null);
 
   // Q07-11: back on Home from another tab re-reads at once
   const wasTab = useRef(tab);
@@ -201,7 +201,12 @@ export function OwnerView({
           <span>{rangeTab && effectiveRange !== null ? rangeLabel(effectiveRange, today, days) : sessionLabel(view, days, dayId, today)}</span>
         </button>
       </header>
-      {rangeTab ? (
+      {home.status === 'error' && home.error.kind === 'no_data' ? (
+        // Q07-19: a branch whose hub has sent nothing yet: no time to show
+        <div className="ov-fresh ov-fresh--stale" data-fresh="not-synced">
+          <span>{t('owner_view.not_synced')}</span>
+        </div>
+      ) : rangeTab ? (
         effectiveRange !== null && <RangeFreshness range={effectiveRange} today={today} days={days} head={head} />
       ) : (
         <Freshness view={view} stale={stale} />
@@ -320,7 +325,7 @@ function Freshness({ view, stale }: { view: OwnerHomeView | null; stale: null | 
   if (view === null) return null;
   const offset = view.utc_offset_ms;
   const s = shownSession(view);
-  const asOf = stale?.since ?? view.now;
+  const asOf = stale?.since ?? dataAt(view);
   const earlier = s !== null && view.earlier_hub.includes(s.business_day_id);
   const notClosedEarlier = s !== null && view.not_closed_earlier_hub.includes(s.business_day_id);
   let line: ReactNode;
@@ -340,7 +345,7 @@ function Freshness({ view, stale }: { view: OwnerHomeView | null; stale: null | 
     line = (
       <>
         <span className="ov-dot" aria-hidden="true" />
-        {t('owner_view.live')} · <Ltr>{clock(view.now, offset)}</Ltr>
+        {t('owner_view.live')} · <Ltr>{clock(asOf, offset)}</Ltr>
       </>
     );
   } else {
@@ -366,7 +371,7 @@ function Freshness({ view, stale }: { view: OwnerHomeView | null; stale: null | 
  * session is open; a failed re-read keeps its "as of"; else Closed with the read's time. */
 function RangeFreshness({ range, today, days, head }: { range: OwnerRange; today: string | null; days: OwnerDayRow[] | null; head: RangeHead | null }) {
   if (head === null) return null;
-  const at = clock(head.now, head.offset);
+  const at = clock(head.at, head.offset);
   const open = range.to === today && (days ?? []).some((d) => d.business_date === today && !d.closed && !d.earlier_hub);
   const tone = head.stale ? 'stale' : open ? 'live' : 'closed';
   return (
