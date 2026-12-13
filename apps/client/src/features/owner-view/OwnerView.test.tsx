@@ -1119,3 +1119,31 @@ describe('[Q07-40, v0.9.4 §8] Tax by class: one row per report line, named as t
     expect(rows[2]).toContain('Drinks · 16% · 16 % · cash');
   });
 });
+
+describe('[Q07-43, v0.9.5 §19] Needs your eye: 12 rows, then "N more" expands the full list in place', () => {
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: 'E7' as const, severity: 'medium' as const, value_minor: 100_000 + i, target: { tab: 'home' as const, kind: 'open_bills' as const, ref: `bill:X${i}` }, label: `Table ${i + 1}`, opened_at: NOW - 3_600_000, minutes: 60 }));
+  it('15 conditions, all sent: 12 rows + "3 more"; tapping it shows all 15, the 15th reachable', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ rules: { rows: many(15), total: 15, more: 0 } })) }).api);
+    expect(qa('[data-card="eye"] [data-rule]')).toHaveLength(12);
+    const more = q<HTMLButtonElement>('[data-card="eye"] button[data-more]')!;
+    expect(more.textContent).toBe('3 more');
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    act(() => more.click());
+    expect(qa('[data-card="eye"] [data-rule]')).toHaveLength(15);
+    expect(q('[data-card="eye"] button[data-more]')).toBeNull();
+    expect(qa('[data-card="eye"] [data-rule]')[14]?.textContent).toContain('Table 15');
+    expect(q('[data-card="eye"] [data-beyond]')).toBeNull();
+  });
+  it('60 conditions, 50 sent: "48 more" opens the 50; the list ends "and 10 more" (not a button); badge = 60', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ rules: { rows: many(50), total: 60, more: 10 } })) }).api);
+    expect(q('[data-card="eye"] .ov-card__h small')?.textContent).toBe('60 Check');
+    const more = q<HTMLButtonElement>('[data-card="eye"] button[data-more]')!;
+    expect(more.textContent).toBe('48 more');
+    act(() => more.click());
+    expect(qa('[data-card="eye"] [data-rule]')).toHaveLength(50);
+    const beyond = q('[data-card="eye"] [data-beyond]');
+    expect(beyond?.textContent).toBe('and 10 more');
+    expect(beyond?.tagName).not.toBe('BUTTON');
+  });
+});

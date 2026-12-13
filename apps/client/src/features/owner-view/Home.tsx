@@ -365,8 +365,14 @@ function NotLiveSheet({ view, state, onClose }: { view: OwnerHomeView; state: No
   );
 }
 
+/** Q07-43 (v0.9.5 §19): Home shows this many rows; "N more" expands the rest the doc sent (≤ 50) in place. */
+const EYE_SHOWN = 12;
+
 function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: OwnerRuleRow) => void }) {
+  const [all, setAll] = useState(false);
   const rows = view.rules.rows;
+  const shown = all ? rows : rows.slice(0, EYE_SHOWN);
+  const hidden = view.rules.total - shown.length;
   // Q07-43: the badge counts every condition (view.rules.total), as the strip does. Rows come high first, so hidden
   // rows after a medium one are medium; after a high one their severity is unknown → the total alone.
   const high = rows.filter((r) => r.severity === 'high').length;
@@ -400,7 +406,7 @@ function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: Ow
       }
     >
       <ul className="ov-rules">
-        {rows.map((rule, i) => {
+        {shown.map((rule, i) => {
           const { title, sub } = ruleText(view, rule);
           const urgent = rule.severity === 'high';
           return (
@@ -424,10 +430,17 @@ function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: Ow
           );
         })}
       </ul>
-      {view.rules.more > 0 && (
-        <p className="ov-more" data-more>
-          {fill(t('owner_view.eye.more'), { n: String(view.rules.more) })}
-        </p>
+      {!all && rows.length > EYE_SHOWN ? (
+        <button type="button" className="ov-more" data-more aria-expanded={false} onClick={() => setAll(true)}>
+          {fill(t('owner_view.eye.more'), { n: String(hidden) })}
+        </button>
+      ) : (
+        hidden > 0 && (
+          // beyond the 50 rows compose sends: counted, not openable
+          <p className="ov-more" data-beyond>
+            {fill(t(all ? 'owner_view.eye.and_more' : 'owner_view.eye.more'), { n: String(hidden) })}
+          </p>
+        )
       )}
     </Card>
   );

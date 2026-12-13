@@ -299,3 +299,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.no_usual_session` | No usual for one session of a two-session date | دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں |
 | `owner_view.no_usual_session_s` | no usual for one session of a two-session date | دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں |
 | `owner_view.not_synced` | Not synced yet | ابھی ہم آہنگ نہیں ہوا |
+| `owner_view.eye.and_more` | and {n} more | اور {n} مزید |

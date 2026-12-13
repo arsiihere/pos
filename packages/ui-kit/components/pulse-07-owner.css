@@ -271,3 +271,5 @@
 [lang="ur"] .ov-shell .pos-sidenav__brand :is(strong, span) { line-height: 2.4; overflow: visible; }
 /* the kit sets .pos-sidenav .caption to 12px with !important; the owner's name line must still read at 14px */
 .ov-shell .pos-sidenav .caption { font-size: 14px !important; }
+/* Q07-43: "and N more" beyond the 50 rows sent is a count, not a link */
+.ov-more[data-beyond] { color: var(--ov-muted); cursor: default; }
