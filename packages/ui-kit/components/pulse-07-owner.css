@@ -118,6 +118,7 @@
 .ov-hero__v, .ov-big { margin: 0; font: 800 44px/1.05 var(--ov-font-display); letter-spacing: -0.02em; }
 .ov-big { font-size: 34px; color: var(--ov-ink); }
 .ov-hero__s, .ov-hero__usual, .ov-hero__cmp { margin: 0; font: 600 15px/21px var(--ov-font); }
+.ov-hero__cmp { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); } /* Q07-25: the chip never touches its words */
 .ov-hero__usual { color: var(--ov-on-hero-muted); }
 .ov-hero__pair, .ov-pair { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); font: 600 15px/20px var(--ov-font); }
 .ov-pill { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
@@ -224,6 +225,8 @@
 .ov-kind { appearance: none; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; inline-size: 100%; min-block-size: 64px; padding: var(--space-3) var(--space-4); border: 0; border-block-start: 1px solid var(--ov-line); background: none; color: var(--ov-ink); text-align: start; font: 600 15px/20px var(--ov-font); cursor: pointer; }
 .ov-kinds > li:first-child > .ov-kind, .ov-kinds > .ov-kind:first-child { border-block-start: 0; }
 .ov-kind__t { font: 700 16px/21px var(--ov-font); }
+/* Q07-25 (v0.9.6 §20): the count sits under the kind's name, never run into it */
+.ov-kind__s { display: block; font: 500 14px/19px var(--ov-font); color: var(--ov-muted); }
 .ov-kind__v { text-align: end; font: 800 17px/22px var(--ov-font); }
 .ov-kind.is-zero { grid-template-columns: minmax(0, 1fr) auto; color: var(--ov-muted); cursor: default; } /* Q07-13: two cells, no tile */
 .ov-people { display: flex; flex-direction: column; gap: var(--space-2); }

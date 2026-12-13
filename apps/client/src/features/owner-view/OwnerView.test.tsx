@@ -1426,3 +1426,16 @@ describe('[Q07-19, v0.9.6 §20] a branch that has sent no day: "Not synced yet" 
     }
   });
 });
+
+describe('[Q07-25, v0.9.6 §20] Leakage: the hero chip and the kind titles never run into the words beside them', () => {
+  it('"0.3× usual vs a usual…"; "Discounts 2 times" with a space (and the count on its own line)', async () => {
+    window.location.hash = '#/?tab=leakage';
+    await show(fixtureApi().api);
+    expect(q('[data-card="leak-total"] .ov-hero__cmp')?.textContent).toMatch(/× usual vs /);
+    for (const k of qa('button.ov-kind')) {
+      const title = k.querySelector('.ov-kind__t b')!.textContent!;
+      expect(k.querySelector('.ov-kind__t')?.textContent?.startsWith(`${title} `), title).toBe(true);
+      expect(k.querySelector('.ov-kind__t .ov-kind__s')).not.toBeNull();
+    }
+  });
+});

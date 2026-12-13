@@ -122,7 +122,7 @@ function LeakList({
         <div className="ov-hero__cmp">
           {x !== null ? (
             <>
-              <DeltaChip lowerIsGood d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
+              <DeltaChip lowerIsGood d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>{' '}
               <span>
                 {vs} · <Rs minor={view.total_usual_minor!} />
               </span>
@@ -162,8 +162,8 @@ function LeakList({
                   <button type="button" className="ov-kind" data-kind={k.kind} onClick={() => onOpen(k.kind)}>
                     <Tile icon={KIND_ICON[k.kind]} tone={k.kind === 'cash_short' ? 'urgent' : 'plain'} />
                     <span className="ov-kind__t">
-                      <b>{kindLabel(k.kind)}</b>
-                      <span>
+                      <b>{kindLabel(k.kind)}</b>{' '}
+                      <span className="ov-kind__s">
                         {fill(t('owner_view.k.n'), { n: String(k.count) })}
                         {kx !== null && ` · ${fill(t('owner_view.delta.times'), { x: kx })}`}
                         {k.kind === 'void' && (k.after_print_count ?? 0) > 0 && ` · ${fill(t('owner_view.k.after_print_n'), { n: String(k.after_print_count) })}`}
