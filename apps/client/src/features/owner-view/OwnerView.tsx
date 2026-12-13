@@ -10,6 +10,7 @@ import { addDays, clock, dateLabel, dayMonth, localDate } from './format';
 import { Home } from './Home';
 import { Leakage } from './Leakage';
 import { BuildingCard, Ltr, NoDataCard } from './parts';
+import { currentRoute, formatPlace, parsePlace, type OwnerPlace } from './ownerHash';
 import { Sales } from './Sales';
 import { SessionPicker } from './SessionPicker';
 
@@ -59,14 +60,42 @@ export function OwnerView({
   start?: ReactNode;
   every?: number;
 }) {
-  const [tab, setTab] = useState<OwnerTab>('home');
-  const [dayId, setDayId] = useState<string | null>(null);
+  // Q07-12, Q07-28: tab, picked day, range and open kind live in the hash (ownerHash.ts); a choice writes it (a
+  // history entry), and Back or a refresh reads it back. The rule tap's row mark stays in memory (`mark`).
+  const [{ base, place }, setPlaceState] = useState(() => parsePlace(currentRoute()));
+  const { tab, day: dayId, range } = place;
+  const [mark, setMark] = useState<OwnerFocus | null>(null);
   const [home, setHome] = useState<HomeState>({ status: 'loading' });
   const [days, setDays] = useState<OwnerDayRow[] | null>(null);
   const [picker, setPicker] = useState(false);
-  const [range, setRange] = useState<OwnerRange | null>(null);
-  const [focus, setFocus] = useState<OwnerFocus | null>(null);
   const seq = useRef(0);
+
+  useEffect(() => {
+    const onHash = () => {
+      const next = parsePlace(currentRoute());
+      setPlaceState((prev) => (formatPlace(prev.base, prev.place) === formatPlace(next.base, next.place) ? prev : next));
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const go = useCallback(
+    (patch: Partial<OwnerPlace>) => {
+      const next = { ...place, ...patch };
+      setPlaceState({ base, place: next });
+      const hash = formatPlace(base, next);
+      if (hash !== currentRoute()) window.location.hash = hash;
+    },
+    [base, place],
+  );
+  const setTab = (next: OwnerTab) => go({ tab: next });
+  const setRange = (next: OwnerRange | null) => go({ range: next });
+  // the open kind: its kind is in the hash; a rule's row mark rides with it while the kind is the same
+  const focus: OwnerFocus | null = place.kind === null ? null : mark !== null && mark.kind === place.kind ? mark : { kind: place.kind, ref: null, older: false };
+  const setFocus = (next: OwnerFocus | null) => {
+    setMark(next);
+    go({ kind: next?.kind ?? null });
+  };
 
   const readHome = useCallback(
     async (id: string | null) => {
@@ -118,9 +147,8 @@ export function OwnerView({
 
   function pickDay(id: string) {
     setPicker(false);
-    setFocus(null);
-    setRange(null);
-    setDayId(id);
+    setMark(null);
+    go({ day: id, range: null, kind: null });
     setHome({ status: 'loading' });
   }
 
@@ -128,9 +156,12 @@ export function OwnerView({
     const target = rule.target;
     // E6 with no ref: the marked row is older than the newest 50 the doc keeps (A2)
     const older = rule.id === 'E6' && target.ref === null;
-    setFocus({ kind: target.kind, ref: target.ref, older, section: target.ref === null && !older });
-    if (shownDate !== null) setRange({ preset: shownDate === today ? 'today' : 'custom', from: shownDate, to: shownDate });
-    setTab(target.tab === 'home' ? 'home' : 'leakage');
+    setMark({ kind: target.kind, ref: target.ref, older, section: target.ref === null && !older });
+    go({
+      tab: target.tab === 'home' ? 'home' : 'leakage',
+      kind: target.kind,
+      range: shownDate === null ? place.range : { preset: shownDate === today ? 'today' : 'custom', from: shownDate, to: shownDate },
+    });
   }
 
   const stale = home.status === 'ok' ? home.stale : null;
@@ -162,8 +193,8 @@ export function OwnerView({
             aria-pressed={tab === k}
             data-tab={k}
             onClick={() => {
-              if (k !== 'leakage') setFocus(null);
-              setTab(k);
+              if (k !== 'leakage') setMark(null);
+              go({ tab: k, kind: k === 'leakage' ? place.kind : null });
             }}
           >
             {t(`owner_view.tab.${k === 'leakage' ? 'leakage' : k}`)}

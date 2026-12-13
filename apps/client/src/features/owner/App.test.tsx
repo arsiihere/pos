@@ -336,5 +336,16 @@ describe('owner app shell', () => {
       expect(fetchFn.mock.calls.some(([u]) => u.startsWith('/v1/admin/owner-view/home?') && u.includes('branch_id=B2'))).toBe(true);
       expect(container.querySelector('[data-all-branches]')?.getAttribute('href')).toBe('#/dashboard');
     });
+
+    it('[Q07-12] a refresh on #/dashboard/B2?tab=sales keeps that branch\'s Dashboard on Sales', async () => {
+      signedIn(['B1', 'B2', 'B3']);
+      window.location.hash = '#/dashboard/B2?tab=sales';
+      const fetchFn = ownerViewFetch(['B1', 'B2', 'B3']);
+      act(() => root.render(<App api={createCloudAdmin({ fetch: fetchFn, onLoggedOut: () => {} })} />));
+      for (let i = 0; i < 6; i += 1) await settle();
+      expect(window.location.hash).toBe('#/dashboard/B2?tab=sales');
+      expect(container.querySelector('[data-all-branches]')?.getAttribute('href')).toBe('#/dashboard');
+      expect(container.querySelector('[data-tab="sales"]')?.getAttribute('aria-pressed') ?? container.querySelector('[data-tab="sales"]')?.getAttribute('aria-selected')).toBe('true');
+    });
   });
 });

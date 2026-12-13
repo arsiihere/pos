@@ -15,6 +15,7 @@ let m: Mounted;
 
 beforeEach(() => {
   setLanguage('en');
+  window.location.hash = '';
   m = mount();
 });
 
@@ -439,5 +440,63 @@ describe('[Q07-4, 07 A2] a rule with no ref opens its kind and lands on that kin
     await flush();
     expect(q('[data-ref="line:L7"]')?.classList.contains('is-hl')).toBe(true);
     expect(q('[data-landed-section]')).toBeNull();
+  });
+});
+
+describe('[Q07-12, Q07-28, 07 §8] tab, range, picked day and open kind live in the URL hash', () => {
+  const hashChange = async (hash: string) => {
+    await act(async () => {
+      window.location.hash = hash;
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await Promise.resolve();
+    });
+    await flush();
+  };
+
+  it('every choice writes the hash', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-tab="sales"]'));
+    await flush();
+    expect(window.location.hash).toBe('#/?tab=sales');
+    m.click(q('[data-range="7"]'));
+    await flush();
+    expect(window.location.hash).toBe('#/?tab=sales&range=7&from=2026-12-05&to=2026-12-11');
+    m.click(q('[data-tab="leakage"]'));
+    await flush();
+    m.click(q('button.ov-kind[data-kind="void"]'));
+    await flush();
+    expect(window.location.hash).toBe('#/?tab=leakage&range=7&from=2026-12-05&to=2026-12-11&kind=void');
+  });
+
+  it('a refresh (a fresh mount on the hash) restores them, the picked day included', async () => {
+    window.location.hash = '#/?tab=leakage&day=BD-10&range=custom&from=2026-12-10&to=2026-12-10&kind=void';
+    const { api, calls } = fixtureApi();
+    await show(api);
+    expect(calls).toContain('home:BD-10');
+    expect(calls).toContain('leaks:2026-12-10..2026-12-10');
+    expect(q('[data-tab="leakage"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(q('[data-detail="void"]')).not.toBeNull();
+  });
+
+  it('Back (the hash going back) restores the earlier tab, range and kind', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-tab="leakage"]'));
+    await flush();
+    m.click(q('button.ov-kind[data-kind="discount"]'));
+    await flush();
+    expect(q('[data-detail="discount"]')).not.toBeNull();
+    await hashChange('#/?tab=leakage');
+    expect(q('[data-detail]')).toBeNull();
+    await hashChange('#/?tab=sales&range=28&from=2026-11-14&to=2026-12-11');
+    expect(q('[data-tab="sales"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(q('[data-range="28"]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('the owner app keeps its route before the state (#/dashboard/B2?tab=…)', async () => {
+    window.location.hash = '#/dashboard/B2';
+    await show(fixtureApi().api);
+    m.click(q('[data-tab="sales"]'));
+    await flush();
+    expect(window.location.hash).toBe('#/dashboard/B2?tab=sales');
   });
 });
