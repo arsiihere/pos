@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
 import type { OwnerApi } from './api';
-import { clock, dayMonth, localDate, money, times, weekdayName } from './format';
+import { clock, dayMonth, localDate, times, weekdayName } from './format';
 import { KIND_ICON, kindLabel, reasonLabel, staffName } from './labels';
 import type { OwnerFocus, OwnerRange } from './OwnerView';
 import { Amt, BuildingCard, Card, DeltaChip, Ltr, Missing, NoDataCard, Rs, Tile, Tx, useLanding } from './parts';
@@ -333,8 +333,15 @@ function People({ view, title, rows, none = 0 }: { view: OwnerLeaksView; title: 
             <Amt minor={none} />
           </li>
         )}
+        {/* QA1 MINOR: "The line is the team median" — a ruled row, after the names (never a rank) */}
+        {med !== null && list.length > 1 && (
+          <li className="ov-row ov-row--median" data-median>
+            <span>
+              <Tx k="owner_view.median" v={{ rs: <Rs minor={med} /> }} />
+            </span>
+          </li>
+        )}
       </ul>
-      {med !== null && list.length > 1 && <p className="ov-card__p">{fill(t('owner_view.median'), { rs: money(med) })}</p>}
     </div>
   );
 }

@@ -735,3 +735,15 @@ describe('[Q07 MINOR Pick dates affordance] the chip shows it opens a date form'
     expect(q('form.ov-pick')?.id).toBe(q('[data-range="custom"]')?.getAttribute('aria-controls'));
   });
 });
+
+describe('[Q07 MINOR median line] "The line is the team median": the median is a ruled line in the people list', () => {
+  it('Voids, who asked: a dashed median row after the names, "team median Rs 1,400"', async () => {
+    window.location.hash = '#/?tab=leakage&kind=void';
+    await show(fixtureApi().api);
+    const asked = q('[data-card="people"] .ov-people')!;
+    const rows = [...asked.querySelectorAll('li')];
+    const med = rows[rows.length - 1]!;
+    expect(med.classList.contains('ov-row--median')).toBe(true);
+    expect(med.textContent).toBe('team median Rs 1,400');
+  });
+});
