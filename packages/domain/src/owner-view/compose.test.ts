@@ -138,6 +138,31 @@ describe('[07 §3.6] compose views', () => {
     expect(v.home.names.staff).toEqual({ ST_A: 'Asma', ST_B: 'Bilal' });
   });
 
+  it('[Q07-1, Q07-9] items_meta: Food cost coverage weighted by revenue over the docs, unreliable below 95 %, open units summed', () => {
+    const a = dayDoc({ date: FRI, id: 'S1', seq: 1 });
+    a.sums.items_meta = { coverage_bp: 9_000, revenue_minor: 30_000, open_units: 0 };
+    const b = dayDoc({ date: FRI, id: 'S2', seq: 2, closed: false });
+    b.sums.items_meta = { coverage_bp: 10_000, revenue_minor: 10_000, open_units: 3 };
+    const v = composeOwnerView(mergeOwnerDays([b, a]), [], NAMES, at(FRI, 23), OPTS);
+    // (9 000 × 30 000 + 10 000 × 10 000) / 40 000 = 9 250
+    expect(v.sales.items_coverage).toEqual({ coverage_bp: 9_250, unreliable: true });
+    expect(v.sales.items_open_units).toBe(3);
+    // one doc: exactly Food cost's figure; at 95 % the note is not shown (Food cost's UNRELIABLE_BELOW_BP)
+    a.sums.items_meta = { coverage_bp: 9_500, revenue_minor: 30_000, open_units: 0 };
+    const one = composeOwnerView(mergeOwnerDays([a]), [], NAMES, at(FRI, 23), OPTS);
+    expect(one.sales.items_coverage).toEqual({ coverage_bp: 9_500, unreliable: false });
+    expect(one.sales.items_open_units).toBe(0);
+    // no revenue → fully covered, as Food cost
+    a.sums.items_meta = { coverage_bp: 10_000, revenue_minor: 0, open_units: 0 };
+    expect(composeOwnerView(mergeOwnerDays([a]), [], NAMES, at(FRI, 23), OPTS).sales.items_coverage).toEqual({ coverage_bp: 10_000, unreliable: false });
+    // a doc without it (an older hub) → unknown, never a guess
+    delete b.sums.items_meta;
+    a.sums.items_meta = { coverage_bp: 9_000, revenue_minor: 30_000, open_units: 0 };
+    const old = composeOwnerView(mergeOwnerDays([b, a]), [], NAMES, at(FRI, 23), OPTS);
+    expect(old.sales.items_coverage).toBeNull();
+    expect(old.sales.items_open_units).toBeNull();
+  });
+
   it('[07 §3.6] a missing section shows "—" (null), not 0', () => {
     const d = dayDoc({ date: FRI }) as unknown as { sums: Partial<OwnerDay['sums']>; schema_version: number };
     d.schema_version = 0;

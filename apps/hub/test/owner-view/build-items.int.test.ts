@@ -86,6 +86,26 @@ describe('07 owner build: items from Food cost reads 1–4 (§3.3, §7.1 reads 5
     // C1, m12: a deal's parts are never rows of their own; its header is one row
     expect(doc.sums.items.filter((r) => 'deal_id' in r)).toHaveLength(1);
     expect(doc.sums.items.some((r) => 'item_id' in r && (r.item_id === FX.naan || r.item_id === FX.piece) && r.units === 0)).toBe(false);
+    // Q07-1: the page's own coverage and its revenue (the merge weight); every bill closed → nothing on open bills (Q07-9)
+    expect(page.totals.coverage_bp).toBeLessThan(10_000); // the uncosted option child
+    expect(doc.sums.items_meta).toEqual({ coverage_bp: page.totals.coverage_bp, revenue_minor: Number(page.totals.revenue_minor), open_units: 0 });
+  });
+
+  it('[Q07-9] an open day: Food cost counts the units on open bills too, as the doc does; items_meta.open_units names them', async () => {
+    kit = await startKit();
+    const day = sessionId(kit.hub);
+    const charged = appendOrder(kit.hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'CH_N', item_id: FX.naan, quantity: 2 }] }).order_id;
+    appendOrder(kit.hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'OP_N', item_id: FX.naan, quantity: 3 }, { order_item_id: 'OP_P', item_id: FX.piece, quantity: 1 }] });
+    await closeBill(kit, { order_id: charged });
+    const config = branchConfig()!;
+    const page = foodCostDay(kit.hub.deps.db, config, day);
+    const naan = page.items.find((r) => 'item_id' in r && r.item_id === FX.naan)!;
+    expect(naan.units_sold).toBe(5); // the Food cost page: 2 charged + 3 on the open bill
+    const { doc } = await build(kit.hub, day);
+    expect(doc.meta.closed).toBe(false);
+    expect(doc.sums.items).toEqual(page.items.map((r) => asOwnerItem(r, config)));
+    expect(doc.sums.items_meta?.open_units).toBe(4); // 3 naan + 1 piece, no invoice line yet
+    expect(doc.sums.items_meta?.coverage_bp).toBe(page.totals.coverage_bp);
   });
 
   it('a session with no orders has no item rows', async () => {
@@ -94,5 +114,6 @@ describe('07 owner build: items from Food cost reads 1–4 (§3.3, §7.1 reads 5
     expect((await closeBusinessDay(kit)).status).toBe(200);
     const { doc } = await build(kit.hub, day);
     expect(doc.sums.items).toEqual([]);
+    expect(doc.sums.items_meta).toEqual({ coverage_bp: 10_000, revenue_minor: 0, open_units: 0 });
   });
 });

@@ -7,6 +7,7 @@ import {
   type OwnerInputs,
   type OwnerInvoiceRow,
   type OwnerItem,
+  type OwnerItemsMeta,
   type OwnerLabelFacts,
   type OwnerLiveInputs,
   type OwnerSessionBounds,
@@ -19,7 +20,7 @@ import { CHECK_SHOWED_BEFORE } from '../billing/check-printed.js';
 import { hubBilling } from '../billing/defaults.js';
 import { deskReport } from '../billing/queries/desk-money.js';
 import { loadReportInput } from '../billing/queries/reports.js';
-import { FOOD_COST_DAY_RETURNS_SQL, foodCostDayFrom, type DayReturnRow, type FoodCostDay } from '../inventory/queries/food-cost.js';
+import { FOOD_COST_DAY_RETURNS_SQL, foodCostDayFrom, type DayReturnRow, type FoodCostDay, type FoodCostReads } from '../inventory/queries/food-cost.js';
 import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../inventory/usage.js';
 
 // 07 v0.9.2 §7.1 (R6): the owner build's reads, in order, on `ownerReadDb` only, in ONE read transaction (one
@@ -172,6 +173,18 @@ function itemsOf(config: BranchConfig, rows: FoodCostDay['items']): OwnerItem[] 
   return out;
 }
 
+/**
+ * Q07-9 (owner 2026-12-13): the units of `items` on lines not yet charged (no invoice line; a deal part follows its
+ * header, an option child its item), counted by Food cost's own rules: the same function on those lines only. In memory, 0 statements.
+ */
+function openUnits(config: BranchConfig, reads: FoodCostReads, staffNames: Record<string, string>): number {
+  const charged = new Set(reads.invoiceLines.map((il) => il.order_item_id));
+  // a line is charged when it or its parent (a deal part's header, an option child's item) has an invoice line
+  const lines = reads.lines.filter((l) => !charged.has(l.order_item_id) && (l.parent_order_item_id === null || !charged.has(l.parent_order_item_id)));
+  if (lines.length === 0) return 0;
+  return foodCostDayFrom(config, { ...reads, lines }, staffNames).items.reduce((n, r) => n + r.units_sold, 0);
+}
+
 export interface OwnerRead {
   /** Read 0: the snapshot's high-water seq (travels in the push envelope, not in the doc). */
   built_seq: number;
@@ -277,12 +290,20 @@ export async function readOwnerInputs(
     const staff = db.prepare('SELECT staff_id, display_name FROM staff_names').all() as Array<{ staff_id: string; display_name: string }>; // 13
     // read 13 is every staff name: a superset of the eaters' (the lookup is by id). A throw → an empty items section (C-16).
     let items: OwnerItem[] = [];
+    let items_meta: OwnerItemsMeta | undefined;
     try {
-      items = itemsOf(config, foodCostDayFrom(config, { lines, invoiceLines, events, dayRows }, Object.fromEntries(staff.map((s) => [s.staff_id, s.display_name]))).items);
+      const staffNames = Object.fromEntries(staff.map((s) => [s.staff_id, s.display_name]));
+      const day = foodCostDayFrom(config, { lines, invoiceLines, events, dayRows }, staffNames);
+      items = itemsOf(config, day.items);
+      items_meta = { coverage_bp: day.totals.coverage_bp, revenue_minor: Number(day.totals.revenue_minor), open_units: openUnits(config, { lines, invoiceLines, events, dayRows }, staffNames) };
     } catch {
       items = [];
+      items_meta = undefined;
     }
-    return { built_seq, inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, audit, waste, labels, live } };
+    return {
+      built_seq,
+      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), audit, waste, labels, live },
+    };
   } finally {
     db.exec('COMMIT');
   }

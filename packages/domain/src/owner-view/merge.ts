@@ -1,3 +1,4 @@
+import { coverageBp } from '../inventory/sale-cost.js';
 import {
   OWNER_LEAK_KINDS,
   OWNER_VIEW_ROWS_MAX,
@@ -5,6 +6,7 @@ import {
   type OwnerDay,
   type OwnerDayAnyVersion,
   type OwnerEvidence,
+  type OwnerItemsMeta,
   type OwnerLeakKind,
   type OwnerNames,
   type OwnerSalesBills,
@@ -113,6 +115,21 @@ function mergeItems(docs: readonly OwnerDayAnyVersion[]): MergedOwnerDays['items
   return [...byId.values()];
 }
 
+/** Q07-1, Q07-9: coverage weighted by each doc's revenue, with Food cost's rounding (one doc → its own figure). */
+function mergeItemsMeta(docs: readonly OwnerDayAnyVersion[]): OwnerItemsMeta | null {
+  const all = section(docs, 'items_meta') as OwnerItemsMeta[] | null; // section() returns null when any doc lacks it
+  if (all === null) return null;
+  let weighted = 0n;
+  let revenue = 0n;
+  let open_units = 0;
+  for (const m of all) {
+    weighted += BigInt(m.coverage_bp) * BigInt(m.revenue_minor);
+    revenue += BigInt(m.revenue_minor);
+    open_units += m.open_units;
+  }
+  return { coverage_bp: coverageBp(weighted, revenue * 10_000n), revenue_minor: Number(revenue), open_units };
+}
+
 function mergeLeaks(docs: readonly OwnerDayAnyVersion[]): MergedOwnerDays['leaks'] {
   const all = section(docs, 'leaks');
   if (all === null) return null;
@@ -207,6 +224,7 @@ export function mergeOwnerDays(input: readonly OwnerDayAnyVersion[]): MergedOwne
     utc_offset_ms: newest.meta.utc_offset_ms,
     money: mergeMoney(docs, dates),
     items: mergeItems(docs),
+    items_meta: mergeItemsMeta(docs),
     leaks: mergeLeaks(docs),
     evidence: mergeEvidence(docs),
     cash: mergeCash(docs),
