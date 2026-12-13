@@ -98,7 +98,11 @@
 /* the one fixed card height and "more" bar height of every reserved alert room (this band, a column's top room) */
 .pu.staff { --abn-fixed-h: 136px; --abn-more-h: 48px; }
 .pu.staff[lang="ur"] { --abn-fixed-h: 168px; }
-.pu.staff > .ph-band { --ph-card-h: var(--abn-fixed-h); --ph-more-h: var(--abn-more-h); position: relative; z-index: 20; flex: none; height: calc(var(--ph-card-h) + 8px + var(--ph-more-h)); margin: 8px 12px 0; overflow: hidden; }
+.pu.staff > .ph-band { --ph-card-h: var(--abn-fixed-h); --ph-more-h: var(--abn-more-h); position: relative; flex: none; height: calc(var(--ph-card-h) + 8px + var(--ph-more-h)); margin: 8px 12px 0; overflow: hidden; }
+.pu.staff > .ph-band:has(> .abns--phone > *, > .phone-flow > *) { z-index: 20; } /* a layer only while it shows something: empty, a sheet covers it */
+/* the keyboard is up (DN-B85, data-kb): the band takes no height, a card or toast overlays the top of the page */
+html[data-kb="up"] .pu.staff > .ph-band { height: 0; margin: 0; overflow: visible; }
+html[data-kb="up"] .pu.staff > .ph-band > .ph-band__empty { display: none; }
 .pu.staff > .ph-band > .ph-band__empty { position: absolute; inset: 0 0 auto; height: var(--ph-card-h); display: grid; place-items: center; border: 1px dashed var(--line, rgb(40 0 0 / 0.14)); border-radius: var(--r-xl); color: var(--muted); font-size: 14px; z-index: 0; }
 .pu.staff > .ph-band > .abns--phone { position: relative; margin: 0; display: flex; flex-direction: column; gap: 8px; z-index: 20; } /* the band is the layer (z 20, over a sheet's scrim at 10, #100) */
 .pu.staff > .ph-band > .abns--phone > :not(.abn__more) { height: var(--ph-card-h); min-height: 0; box-sizing: border-box; overflow: hidden; flex: none; }
@@ -132,9 +136,9 @@
 /* ⚠️ 01d v1.3.41 QA26-3 (the whole class): the phone's top bar never changes height when the Requests bell or a badge
    comes or goes (the title wrapped to two lines when the bell appeared, moving the page 27 px): one line, cut with "…" */
 .pu.staff .ph-top > .grow { flex: 1 1 auto; min-width: 0; }
-.pu.staff .ph-top h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pu.staff .ph-top h1 { white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; }
 .pu.staff .ph-top:not(.ph-top--takeaway) h1 { font-size: 24px; }
-.pu.staff .ph-top .sub { white-space: nowrap; overflow: hidden; }
+.pu.staff .ph-top .sub { white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; } /* clip across only: an Urdu line is taller than its box */
 .pu.staff .ph-top__live { flex: none; white-space: nowrap; }
 
 /* ⚠️ 01d v1.3.41 QA26-3: a floating stack in a column's always-kept top room (Banner.tsx `topRoomPx`, `data-room-top`:

@@ -5,6 +5,7 @@ import { createHubClock } from '../../app/hub-clock';
 import { navigate, useHashRoute } from '../../app/router';
 import { chooseLanguage, language, t, type Language } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { forwardBandScroll } from './alert-band-scroll';
 import { ALERT_CONSTANTS } from '@pos/domain';
 import { createAnswerSender } from '../alerts/answer';
 import { AnswerSheet, NoticeSheet, type Toast } from '../alerts/AnswerSheet';
@@ -1866,6 +1867,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     ) : null;
   // ⚠️ 01d v1.3.41 QA26-3: the phone's fixed alert band (`alertBandShown`)
   const alertBand = alertBandShown(cardInFlow, me !== null, switching);
+  // ⚠️ 01d v1.3.41 QA26-3: a drag that starts on the band scrolls the page under it (never a dead strip)
+  const bandRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => (alertBand && bandRef.current !== null ? forwardBandScroll(bandRef.current) : undefined), [alertBand]);
   // ⚠️ 01d v1.3.11 §8.1 (owner 2026-11-29 QA-R4, UX-9): on a phone the toast and the queued-sent card never float over
   // Close this shift / Carry over N or a row's actions — ⚠️ 01d v1.3.41 QA26-3: inside the alert band, over its card
   const phoneFlow = (
@@ -2028,7 +2032,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           down): where the card sits in the page flow, ONE alert band of a fixed height is always there — the card, the
           toast and the queued cards show inside it — so nothing that comes or goes moves the page under the finger */}
       {alertBand ? (
-        <div className="ph-band" data-alert-band="">
+        <div className="ph-band" data-alert-band="" ref={bandRef}>
           <div className="ph-band__empty" aria-hidden="true">
             {t('alerts.band_empty')}
           </div>

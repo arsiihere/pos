@@ -118,6 +118,9 @@ export function topRoomPx(column: Element, cap: number): number {
   return 12 + cap * card + cap * 10 + more + 8; // the stack's 10 px gaps (pulse-staff .abns)
 }
 
+/** ⚠️ 01d v1.3.41 QA26-3: the column height a top room must leave below it (else the stack overlays, no room) */
+export const TOP_ROOM_LEFT_PX = 300;
+
 function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, shown: string, onTooTall: () => void, cap: number = MAX_BANNERS, topOn: boolean = on): void {
   // the screen under the stack (floor → order screen while a banner shows): its targets are found again
   const route = typeof window === 'undefined' ? '' : window.location.hash.split('?')[0];
@@ -154,7 +157,10 @@ function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, sho
               el.style.top = `${Math.round(b.top - margin - parent.top + 12)}px`;
               el.setAttribute('data-room-top', '');
             }
-            want = topRoomPx(r.el, cap);
+            // a short window (the 1000 × 528 tablet) keeps its rows: the room only where the column keeps TOP_ROOM_LEFT_PX
+            // under it, else none — the stack overlays the column's top; either way nothing moves when a card comes
+            const room = topRoomPx(r.el, cap);
+            want = window.innerHeight - (b.top - margin) >= room + TOP_ROOM_LEFT_PX ? room : 0;
           } else if (el !== null) el.removeAttribute('data-room-top');
         } else if (shows) {
           const b = r.el.getBoundingClientRect();
