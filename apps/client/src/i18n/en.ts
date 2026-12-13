@@ -6044,6 +6044,8 @@ export const en = {
   'owner_view.e15_delayed': 'Data delayed',
   'owner_view.open_due': 'Still open {rs} due · {n} bills',
   'owner_view.no_usual': 'no usual yet',
+  'owner_view.no_usual_session': 'No usual for one session of a two-session date',
+  'owner_view.no_usual_session_s': 'no usual for one session of a two-session date',
   'owner_view.loading': 'Loading…',
   'owner_view.picker.open': 'Pick a day',
   'owner_view.shift_of': '{who} shift',

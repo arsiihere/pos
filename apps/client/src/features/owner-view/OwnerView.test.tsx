@@ -1056,3 +1056,16 @@ describe('[Q07-42, Q07-46, Q07-18] All-branches cards: Live / Day closed from `o
     expect(q('[data-card="all-total"] .ov-hero__s')?.textContent).toContain('as of 2:22 PM');
   });
 });
+
+describe('[Q07-26, v0.9.4 §8] a picked session of a two-session date: that session alone, with no usual', () => {
+  const one = homeOf({ scope: 'session', sales_usual: { ...HOME.sales_usual, usual_minor: null }, leak_usual_minor: null, so_far: HOME.so_far === null ? null : { ...HOME.so_far, usual_hours: null } });
+  it('hero, one line and the leakage KPI say "No usual for one session of a two-session date", never "Not enough history"', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(one) }).api);
+    expect(q('[data-cmp]')?.textContent).toContain('No usual for one session of a two-session date');
+    expect(q('[data-one-line]')?.textContent).toContain('no usual for one session');
+    expect(q('[data-kpi="leakage"]')?.textContent).toContain('no usual for one session');
+    expect(m.text()).not.toContain('Not enough history');
+    expect(q('[data-state]')?.dataset.state).not.toBe('no-history');
+    expect(q('[data-usual]')).toBeNull();
+  });
+});

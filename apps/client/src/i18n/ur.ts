@@ -3761,6 +3761,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.e15_delayed': 'ڈیٹا رکا ہوا ہے',
   'owner_view.open_due': 'ابھی کھلے {rs} باقی · {n} بل',
   'owner_view.no_usual': 'ابھی معمول نہیں',
+  'owner_view.no_usual_session': 'دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں',
+  'owner_view.no_usual_session_s': 'دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں',
   'owner_view.loading': 'لوڈ ہو رہا ہے…',
   'owner_view.picker.open': 'دن چنیں',
   'owner_view.shift_of': '{who} کی شفٹ',

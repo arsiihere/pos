@@ -58,6 +58,7 @@ export function Home({
   const usual = view.sales_usual.usual_minor;
   const d = money_ === null ? null : delta(money_.sales_minor, usual);
   const history = view.baseline.n >= 2;
+  const oneOfTwo = oneSessionOfTwo(view);
 
   const twins = s === null ? [] : (days ?? []).filter((r) => r.business_date === s.business_date);
   const firstTwin = twins.length > 1 ? twins[twins.length - 1]! : null;
@@ -123,6 +124,8 @@ export function Home({
         <div className="ov-hero__cmp" data-cmp>
           {money_ === null ? null : notClosedEarlier ? (
             <span>{t('owner_view.no_cmp_unclosed')}</span>
+          ) : oneOfTwo ? (
+            <span data-no-usual-session>{t('owner_view.no_usual_session')}</span>
           ) : !history ? (
             <span data-no-history>
               <b>{t('owner_view.no_history')}</b>
@@ -185,12 +188,18 @@ export function Home({
   );
 }
 
+/** Q07-26 (v0.9.4 §8): a picked session of a two-session date stands alone; compose gives it no usual. */
+function oneSessionOfTwo(view: OwnerHomeView): boolean {
+  return view.scope === 'session' && view.sales_usual.usual_minor === null && view.baseline.n >= 2;
+}
+
 function homeState(view: OwnerHomeView, empty: boolean, stale: boolean, earlier: boolean): string {
   if (view.not_live !== null) return 'not-live';
   if (stale) return 'stale';
   if (earlier) return 'earlier-hub';
   if (empty) return 'empty';
   if (view.baseline.n < 2) return 'no-history';
+  if (oneSessionOfTwo(view)) return 'one-session';
   return view.open ? 'live' : 'closed';
 }
 
@@ -206,8 +215,9 @@ function OneLine({ view, empty, stale, atTime, date }: { view: OwnerHomeView; em
   else if (stale) body = <Tx k="owner_view.line.stale" v={{ t: <Ltr>{atTime}</Ltr>, rs }} />;
   else {
     const d = delta(m.sales_minor, view.sales_usual.usual_minor);
-    const cmp =
-      view.baseline.n < 2 || d === null ? (
+    const cmp = oneSessionOfTwo(view) ? (
+      t('owner_view.no_usual_session_s')
+    ) : view.baseline.n < 2 || d === null ? (
         fill(t('owner_view.line.first'), { wd })
       ) : (
         <span className={d.dir === 'up' ? 'ov-up' : d.dir === 'down' ? 'ov-down' : undefined}>
@@ -250,6 +260,8 @@ function Kpis({ view, stale, atTime, onTab }: { view: OwnerHomeView; stale: bool
                 <>
                   {fill(t('owner_view.vs_day'), { wd })} · <Rs minor={0} />
                 </>
+              ) : oneSessionOfTwo(view) ? (
+                t('owner_view.no_usual_session_s')
               ) : view.baseline.n < 2 ? (
                 t('owner_view.no_usual')
               ) : (

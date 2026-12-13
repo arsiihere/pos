@@ -296,3 +296,5 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.e15_sheet.do_delayed` | The hub is on but its figures are late. Ask the branch to check the internet; the figures catch up by themselves. | ہب آن ہے مگر اعداد دیر سے آ رہے ہیں۔ برانچ سے انٹرنیٹ چیک کروائیں؛ اعداد خود برابر ہو جائیں گے۔ |
 | `owner_view.e15_sheet.do_reset` | The branch hub needs a Reset (was it restored?). Someone at the branch who can close the business day presses Reset on the hub’s Owner sync tile. | برانچ کے ہب کو ری سیٹ چاہیے (کیا بیک اپ سے بحال ہوا؟)۔ برانچ پر جو کاروباری دن بند کر سکتا ہے وہ ہب کے "مالک سے ہم آہنگی" ٹائل پر ری سیٹ دبائے۔ |
 | `owner_view.all.not_live_since` | Not live · since {t} | لائیو نہیں · {t} سے |
+| `owner_view.no_usual_session` | No usual for one session of a two-session date | دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں |
+| `owner_view.no_usual_session_s` | no usual for one session of a two-session date | دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں |
