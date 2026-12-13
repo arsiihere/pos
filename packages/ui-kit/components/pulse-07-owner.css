@@ -194,6 +194,11 @@
 .ov-chart__usual { stroke: var(--ov-usual-line); stroke-width: 2; stroke-dasharray: 5 5; }
 .ov-chart__now { fill: var(--ov-accent); stroke: var(--ov-on-hero); stroke-width: 2; }
 .ov-chart__axis { display: flex; justify-content: space-between; font: 600 14px/18px var(--ov-font); color: var(--ov-on-hero-muted); }
+.ov-chart figcaption { position: relative; padding-block-end: 18px; }
+/* Q-4: the "Now" caption under the now dot; kept inside the chart at either end */
+.ov-chart__nowcap { position: absolute; inset-block-end: 0; left: var(--at, 100%); transform: translateX(-50%); font: 700 14px/18px var(--ov-font); color: var(--ov-on-hero); white-space: nowrap; }
+.ov-chart__nowcap[data-edge="start"] { transform: none; }
+.ov-chart__nowcap[data-edge="end"] { transform: translateX(-100%); }
 
 /* ---------- needs your eye ---------- */
 .ov-eye { padding: 0; overflow: hidden; gap: 0; }

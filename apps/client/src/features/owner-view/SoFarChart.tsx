@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import type { OwnerHomeView } from '@pos/domain';
 import { t } from '../../i18n';
 import { hourLabel } from './format';
@@ -35,6 +36,11 @@ export function SoFarChart({ soFar, open = null }: { soFar: NonNullable<OwnerHom
   const y = (v: number) => H - (v / top) * (H - 8);
   const line = (values: number[]) => [`0,${H}`, ...values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`)].join(' ');
   const nowX = soFar.now_hour === null ? null : x(soFar.now_hour - first);
+  const nowPct = nowX === null ? 0 : (Math.min(Math.max(nowX, 0), W) / W) * 100;
+  const capRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    capRef.current?.style.setProperty('--at', `${nowPct.toFixed(1)}%`);
+  }, [nowPct]);
 
   return (
     <figure className="ov-chart" dir="ltr" data-chart="so-far">
@@ -43,10 +49,17 @@ export function SoFarChart({ soFar, open = null }: { soFar: NonNullable<OwnerHom
         {cumToday.length > 0 && <polyline className="ov-chart__today" points={line(cumToday)} fill="none" />}
         {nowX !== null && cumToday.length > 0 && <circle className="ov-chart__now" cx={nowX} cy={y(cumToday[cumToday.length - 1]!)} r="4" />}
       </svg>
-      <figcaption className="ov-chart__axis">
-        <span>{hourLabel(first)}</span>
-        {soFar.now_hour !== null && <span>{t('owner_view.chart.now')}</span>}
-        <span>{hourLabel(end)}</span>
+      <figcaption>
+        <div className="ov-chart__axis">
+          <span>{hourLabel(first)}</span>
+          <span>{hourLabel(end)}</span>
+        </div>
+        {/* Q-4 (v0.9.6 §20): "Now" sits under the now dot (its own row, so it never covers the hour labels) */}
+        {nowX !== null && cumToday.length > 0 && (
+          <span ref={capRef} className="ov-chart__nowcap" data-now-cap data-edge={nowPct < 8 ? 'start' : nowPct > 92 ? 'end' : undefined}>
+            {t('owner_view.chart.now')}
+          </span>
+        )}
       </figcaption>
     </figure>
   );

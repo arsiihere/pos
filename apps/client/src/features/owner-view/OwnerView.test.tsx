@@ -1465,3 +1465,18 @@ describe('[Q07-42, v0.9.6 §20] the All-branches line after a close: "1 day clos
     expect(line).not.toContain('all live');
   });
 });
+
+describe('[Q-4, v0.9.6 §20] the so-far chart\'s "Now" caption sits under the now dot, not mid-axis', () => {
+  it('opened 7 AM, now 2 PM: the caption and the dot share one x (8/17 of the width)', async () => {
+    const opened = Date.UTC(2026, 11, 11, 7, 2) - 5 * 3_600_000;
+    const sessions = [{ ...HOME.sessions[0]!, opened_at: opened }];
+    const h = SALES.by_hour!.hours;
+    const soFar = { hours: h, usual_hours: h.map((x) => x.sales_minor), now_hour: 14 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ sessions, so_far: soFar })) }).api);
+    const cap = q('[data-chart="so-far"] [data-now-cap]');
+    expect(cap?.textContent).toBe('Now');
+    const dot = Number(q('[data-chart="so-far"] circle')?.getAttribute('cx'));
+    expect(cap?.style.getPropertyValue('--at')).toBe(`${((dot / 320) * 100).toFixed(1)}%`);
+    expect(cap?.style.getPropertyValue('--at')).toBe('47.1%');
+  });
+});
