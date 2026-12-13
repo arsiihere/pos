@@ -99,6 +99,12 @@ function DateLine({ view, today, stale }: { view: OwnerBranchesView; today: bool
 function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesView; today: boolean; branchName: (id: string) => string; onOpen: (id: string) => void; stale: boolean }) {
   const n = view.cards.length;
   const notLive = view.cards.filter((c) => c.not_live !== null).length;
+  // Q07-42 (v0.9.6 §20): a branch whose day closed is not "live"; the line counts it, never "all live"
+  const closed = view.cards.filter((c) => c.not_live === null && c.business_day_id !== null && !c.open && !c.earlier_hub).length;
+  const nl = [
+    ...(notLive === 0 ? [] : [fill(t('owner_view.all.nl_n'), { n: String(notLive) })]),
+    ...(closed === 0 ? [] : [fill(t('owner_view.all.closed_n'), { n: String(closed) })]),
+  ];
   // Q07-42: "so far" and the live count only while some branch's day is open
   const live = today && view.cards.some((c) => c.open);
   // Q07-18: the total is as fresh as its oldest card
@@ -113,7 +119,7 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
           n: String(n),
           rs: moneyShort(view.total.sales_minor),
           eye,
-          nl: notLive === 0 ? t('owner_view.all.nl_0') : fill(t('owner_view.all.nl_n'), { n: String(notLive) }),
+          nl: nl.length === 0 ? t('owner_view.all.nl_0') : nl.join(' · '),
         })}
       </p>
       <section className="ov-hero" data-card="all-total">

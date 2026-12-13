@@ -1439,3 +1439,16 @@ describe('[Q07-25, v0.9.6 §20] Leakage: the hero chip and the kind titles never
     }
   });
 });
+
+describe('[Q07-42, v0.9.6 §20] the All-branches line after a close: "1 day closed", never "all live"', () => {
+  it('A open and live, B closed: "… so far · … · 1 day closed"', async () => {
+    const [a, b] = BRANCHES.cards;
+    const cards = [{ ...a!, not_live: null, not_live_since: null }, { ...b!, open: false, not_live: null, not_live_since: null }];
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    const line = q('[data-one-line]')!.textContent!;
+    expect(line).toContain('so far');
+    expect(line).toMatch(/1 day closed$/);
+    expect(line).not.toContain('all live');
+  });
+});
