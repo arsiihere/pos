@@ -340,3 +340,31 @@ function setInput(el: HTMLInputElement, value: string) {
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+
+describe('[Q07-3, 07 §8] one rounding of the % vs usual, on every surface', () => {
+  // compose's usual, never recomputed; −10.5 % and +10.5 % both read 11 % (half away from zero)
+  const sales = 8_950_000;
+  const usual = 10_000_000;
+  const home = { ...HOME, money: { ...HOME.money!, sales_minor: sales }, sales_usual: { ...HOME.sales_usual, usual_minor: usual } };
+  const card = { ...BRANCHES.cards[0]!, sales_minor: sales, sales_usual: { ...BRANCHES.cards[0]!.sales_usual, usual_minor: usual } };
+
+  async function cmpOn(where: 'hub' | 'cloud'): Promise<string> {
+    m.unmount();
+    m = mount();
+    await show(fixtureApi({ home: () => Promise.resolve({ ok: true, data: { building: false, home } }) }, where).api);
+    return q('[data-card="sales"] [data-delta]')?.textContent ?? '';
+  }
+
+  it('Home (owner app), the hub page and the All-branches card show the same %', async () => {
+    const app = await cmpOn('cloud');
+    const hub = await cmpOn('hub');
+    m.unmount();
+    m = mount();
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards: [card] } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    const all = q('[data-branch="B1"] [data-delta]')?.textContent ?? '';
+    expect(app).toContain('11% below');
+    expect(hub).toBe(app);
+    expect(all).toBe(app);
+  });
+});

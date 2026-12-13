@@ -38,12 +38,15 @@ export function pct(part: number, total: number): number {
 
 export type Delta = { dir: 'up' | 'down' | 'same'; p: number };
 
-/** "10% above" / "10% below" / "Same as usual"; null when there is no usual to compare with. */
+/** "10% above" / "10% below" / "Same as usual"; null when there is no usual to compare with.
+ *  Q07-3: the ONE rounding of a % vs usual, used by Home, the hub page and the All-branches card. `usual` is
+ *  compose's, never recomputed here. Half away from zero, so +10.5 % and −10.5 % both read 11 %. */
 export function delta(actual: number, usual: number | null): Delta | null {
   if (usual === null || usual <= 0) return null;
-  const p = Math.round(((actual - usual) / usual) * 100);
+  const diff = actual - usual;
+  const p = Math.round((Math.abs(diff) * 100) / usual);
   if (p === 0) return { dir: 'same', p: 0 };
-  return { dir: p > 0 ? 'up' : 'down', p: Math.abs(p) };
+  return { dir: diff > 0 ? 'up' : 'down', p };
 }
 
 /** "1.6" for "1.6× usual"; null without a usual. */

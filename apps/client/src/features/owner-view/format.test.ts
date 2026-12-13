@@ -43,6 +43,9 @@ describe('[07 §3.6, §8] comparisons', () => {
     expect(delta(10_040, 10_000)).toEqual({ dir: 'same', p: 0 });
     expect(delta(5, null)).toBeNull();
     expect(delta(5, 0)).toBeNull();
+    // Q07-3: the one rounding — half away from zero, so up and down round alike
+    expect(delta(11_050, 10_000)).toEqual({ dir: 'up', p: 11 });
+    expect(delta(8_950, 10_000)).toEqual({ dir: 'down', p: 11 });
   });
 
   it('times() is one decimal ("1.6×")', () => {
