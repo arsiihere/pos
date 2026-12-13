@@ -106,7 +106,19 @@ function tooTall(stack: HTMLElement): boolean {
   return false;
 }
 
-function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, shown: string, onTooTall: () => void): void {
+/**
+ * ⚠️ 01d v1.3.41 QA26-3: the fixed room a column keeps at its top for the stack — `cap` cards at their fixed height
+ * (`--abn-fixed-h`, the kit's one value, also the phone band's), the gaps and the "more" bar (`--abn-more-h`), and 8 px
+ * under it. Read from the column's computed style (the language may make the card taller); never from what shows now.
+ */
+export function topRoomPx(column: Element, cap: number): number {
+  const css = getComputedStyle(column);
+  const card = parseFloat(css.getPropertyValue('--abn-fixed-h')) || 136;
+  const more = parseFloat(css.getPropertyValue('--abn-more-h')) || 48;
+  return 12 + cap * card + cap * 10 + more + 8; // the stack's 10 px gaps (pulse-staff .abns)
+}
+
+function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, shown: string, onTooTall: () => void, cap: number = MAX_BANNERS, topOn: boolean = on): void {
   // the screen under the stack (floor → order screen while a banner shows): its targets are found again
   const route = typeof window === 'undefined' ? '' : window.location.hash.split('?')[0];
   const refit = useRef<() => void>(() => undefined);
@@ -125,24 +137,32 @@ function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, sho
       const el = stack.current;
       const shows = on && el !== null && el.childElementCount > 0;
       // measured with no room (restored below before anything paints), so the answer never depends on the last one
-      for (const r of rooms) r.el.style[r.prop] = '';
+      for (const r of rooms) if (r.edge === 'bottom') r.el.style[r.prop] = '';
       if (el !== null) el.style.top = '';
       for (const r of rooms) {
         let want = 0;
-        if (shows) {
+        if (r.edge === 'top') {
+          // ⚠️ Changed by 01d v1.3.41 QA26-3 (was: a top room only while the stack showed — "Floor now" and the cart moved
+          // down 312 px when a card came, and back up when it went): the room at a column's top is ALWAYS kept while the
+          // stack can show here, one fixed height (`topRoomPx`: its cards at their fixed height, the "more" bar), and the
+          // stack sits in it — nothing in the column moves when a card comes or goes
+          if (topOn) {
+            const parent = (el?.offsetParent ?? document.body).getBoundingClientRect();
+            const b = r.el.getBoundingClientRect();
+            const margin = parseFloat(r.el.style.marginTop || '0') || 0;
+            if (el !== null) {
+              el.style.top = `${Math.round(b.top - margin - parent.top + 12)}px`;
+              el.setAttribute('data-room-top', '');
+            }
+            want = topRoomPx(r.el, cap);
+          } else if (el !== null) el.removeAttribute('data-room-top');
+        } else if (shows) {
           const b = r.el.getBoundingClientRect();
-          let a = el.getBoundingClientRect();
+          const a = el.getBoundingClientRect();
           const across = a.left < b.right && a.right > b.left;
           if (r.edge === 'bottom') {
             const into = b.bottom - a.top;
             if (across && into > 0 && a.top > b.top) want = Math.ceil(into) + 8;
-          } else if (across && a.top < b.bottom) {
-            // ⚠️ 01d v1.3.28 #133: the column's top, under whatever bar sits above it (the floor bar wraps on a tablet)
-            const parent = (el.offsetParent ?? document.body).getBoundingClientRect();
-            el.style.top = `${Math.round(b.top - parent.top + 12)}px`;
-            a = el.getBoundingClientRect();
-            const into = a.bottom - b.top;
-            if (into > 0) want = Math.ceil(into) + 8;
           }
         }
         const next = want === 0 ? '' : `${want}px`;
@@ -173,7 +193,7 @@ function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, sho
       if (stack.current !== null) stack.current.style.top = '';
     };
     // onTooTall is the render's own (it reads that render's cap): taken fresh through the refit on every commit
-  }, [on, stack, shown, route, onTooTall]);
+  }, [on, stack, shown, route, onTooTall, cap, topOn]);
 }
 
 export function Banners({
@@ -268,7 +288,8 @@ export function Banners({
   const onTooTall = useCallback(() => {
     if (cap > 1) setFit({ key: shownKey, cap: cap - 1 });
   }, [cap, shownKey]);
-  useMenuRoom(stackRef, variant !== 'phone' && variant !== 'sheet' && !lockOnly, shownKey, onTooTall);
+  // ⚠️ 01d v1.3.41 QA26-3: the top room is sized for the most cards this stack may show (1 on a phone / tablet, else 2)
+  useMenuRoom(stackRef, variant !== 'phone' && variant !== 'sheet' && !lockOnly, shownKey, onTooTall, single ? 1 : MAX_BANNERS, variant === 'side' && !lockOnly); // the side stack sits over those columns (pulse-dine.css)
   if (listed.length === 0 && cards.length === 0 && stackTop === null) {
     lastShown.current = [];
     lastWaiting.current = null;

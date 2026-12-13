@@ -1749,6 +1749,7 @@ export const en = {
   'alerts.open': 'Open',
   'alerts.more_new': '{n} more new',
   'alerts.stack_waiting': '+{n} waiting',
+  'alerts.band_empty': 'New alerts show here', // ⚠️ 01d v1.3.41 QA26-3: the phone's alert band, empty
   // ⚠️ 02b v1.0.33 QR3-5 (QA-R3): how late a Running late banner is
   'alerts.slip_late': 'about {n} min late',
   'alerts.open_inbox': 'Open inbox',

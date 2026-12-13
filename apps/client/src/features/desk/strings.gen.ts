@@ -9,6 +9,7 @@
 // ⚠️ 05 v1.0.83 QA21-F2a: "today.closed" added by hand (between days the last closed day reads "Closed · 10 Dec").
 // ⚠️ 05 v1.0.84 QA22-14: "trail.sub" reworded by hand with a {day} slot, "trail.day_today" / "trail.day_closed" added
 // (the Money trail names the day it shows: "Every money change · 11 Dec, closed").
+// ⚠️ 01d v1.3.41 QA26-3: "appr.none" added by hand (Manager tools' Requests block is always there, empty or not).
 // every 05-DESK key, en + ur. Do not edit by hand: regenerate when the hand-off strings change. Numbers, money, times,
 // tokens, plates and bill numbers are never inside a string: they fill {slots} and render LTR (05 v1.0.43 DU-29).
 export const DESK_STRINGS = {
@@ -400,6 +401,7 @@ export const DESK_STRINGS = {
   "close.carry_t": ["Carry {n} orders to tomorrow", "{n} آرڈر کل پر منتقل کریں"],
   "close.carry_r": ["Still eating", "ابھی کھا رہے ہیں"],
   "appr.title": ["Requests", "درخواستیں"],
+  "appr.none": ["No requests waiting", "کوئی درخواست انتظار میں نہیں"],
   "appr.discount": ["Discount on {n}", "{n} پر رعایت"],
   "appr.asked_by": ["{n} asks · Counter 1 kiosk · {t}", "{n} پوچھ رہا ہے · کاؤنٹر 1 کیوسک · {t}"],
   "appr.bill_total": ["Bill {n} → {m}", "بل {n} → {m}"],
