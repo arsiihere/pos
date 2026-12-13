@@ -1,18 +1,19 @@
 import { useState, type ReactNode } from 'react';
 import type { OwnerBranchCard } from '@pos/domain';
-import { t } from '../../i18n';
+import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { OwnerBranchesView } from '@pos/domain';
 import type { OwnerResult } from './api';
 import { addDays, clock, dateLabel, delta, moneyShort, type Delta } from './format';
-import { Amt, DeltaChip, Ltr, Rs } from './parts';
+import { Amt, DeltaChip, Ltr, Rs, Tx } from './parts';
 import { useRead } from './useRead';
 
 // 07 v0.9.3 §6.3, §8 owner app landing (A4, D22); frames CF-AllBranches, CF-AllBranches15: the one line, the combined
 // total (short form, with the full figure under it), then one card per allowed branch in the owner's branch order —
 // never ranked. Each card: Sales vs its usual, Total leakage, its Needs-your-eye count, and "Not live" (E15′) with its
-// figures dimmed, never 0. A card opens that branch's Dashboard. A card carries no time of its own (§6.3), so it shows
-// "Not live" without one; no zone is ever assumed (A3; each card carries its doc's utc_offset_ms, D-3).
+// figures dimmed, never 0. A card opens that branch's Dashboard. Each card says how fresh it is from its own data time
+// (Q07-18, Q07-44: `as_of`, never the read time): "Live · h:mm" when `open` (Q07-42), "Day closed · h:mm", or
+// "Not live · since h:mm" with why (Q07-46). No zone is ever assumed (A3; each card carries its utc_offset_ms, D-3).
 
 export function AllBranches({
   load,
@@ -55,7 +56,7 @@ export function AllBranches({
           {t('owner_view.range.yesterday')}
         </button>
       </div>
-      {view !== null && state.status === 'ok' && <DateLine view={view} today={date === null} at={state.at} stale={state.stale} />}
+      {view !== null && state.status === 'ok' && <DateLine view={view} today={date === null} stale={state.stale} />}
       <main className="ov-page">
         {state.status === 'loading' && <p className="ov-loading">{t('owner_view.loading')}</p>}
         {state.status === 'error' && (
@@ -73,17 +74,14 @@ export function AllBranches({
   );
 }
 
-/** QA1 MINOR: the date the cards show ("Fri 11 Dec · today") and when they were read. A card carries no time of its
- * own (§6.3), so "as of" is the last good read, in the cards' own zone (A3: never the runtime zone; none → no time). */
-function DateLine({ view, today, at, stale }: { view: OwnerBranchesView; today: boolean; at: number; stale: boolean }) {
-  const offset = view.cards.find((c) => c.utc_offset_ms !== null)?.utc_offset_ms ?? null;
+/** QA1 MINOR: the date the cards show ("Fri 11 Dec · today"). Times sit on each card (its data time, Q07-44). */
+function DateLine({ view, today, stale }: { view: OwnerBranchesView; today: boolean; stale: boolean }) {
   const d = dateLabel(view.business_date);
   return (
     <div className={`ov-fresh ov-fresh--${stale ? 'stale' : 'closed'}`}>
       <span className="ov-pill" data-all-date>
         {today ? fill(t('owner_view.all.date_today'), { d }) : d}
       </span>
-      {offset !== null && <span data-as-of>{fill(t('owner_view.as_of'), { t: clock(at, offset) })}</span>}
     </div>
   );
 }
@@ -92,11 +90,16 @@ function DateLine({ view, today, at, stale }: { view: OwnerBranchesView; today: 
 function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesView; today: boolean; branchName: (id: string) => string; onOpen: (id: string) => void; stale: boolean }) {
   const n = view.cards.length;
   const notLive = view.cards.filter((c) => c.not_live !== null).length;
+  // Q07-42: "so far" and the live count only while some branch's day is open
+  const live = today && view.cards.some((c) => c.open);
+  // Q07-18: the total is as fresh as its oldest card
+  const timed = view.cards.filter((c) => c.as_of !== null && c.utc_offset_ms !== null);
+  const oldest = timed.reduce<OwnerBranchCard | null>((a, c) => (a === null || c.as_of! < a.as_of! ? c : a), null);
   const eye = view.total.rules_n === 0 ? t('owner_view.line.eye_0') : view.total.rules_n === 1 ? t('owner_view.line.eye_1') : fill(t('owner_view.line.eye_n'), { n: String(view.total.rules_n) });
   return (
     <div className={stale ? 'is-stale' : undefined}>
       <p className="ov-line" data-one-line>
-        {fill(t(today ? 'owner_view.all.line' : 'owner_view.all.line_past'), {
+        {fill(t(live ? 'owner_view.all.line' : 'owner_view.all.line_past'), {
           n: String(n),
           rs: moneyShort(view.total.sales_minor),
           eye,
@@ -112,6 +115,12 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
         </p>
         <p className="ov-hero__s">
           <Rs minor={view.total.sales_minor} />
+          {oldest !== null && (
+            <>
+              {' · '}
+              <Tx k="owner_view.as_of" v={{ t: <Ltr>{clock(oldest.as_of!, oldest.utc_offset_ms!)}</Ltr> }} />
+            </>
+          )}
         </p>
         <div className="ov-hero__pair">
           <span>
@@ -143,17 +152,13 @@ function BranchCard({ card, name, onOpen }: { card: OwnerBranchCard; name: strin
         <b>
           <Ltr>{name}</Ltr>
         </b>
-        {stale ? (
-          <span className="ov-tag ov-tag--bad" data-not-live>
-            {t('owner_view.not_live.short')}
-          </span>
-        ) : card.business_day_id !== null ? (
-          <span className="ov-live">
-            <span className="ov-dot" aria-hidden="true" />
-            {t('owner_view.live')}
-          </span>
-        ) : null}
+        <CardFresh card={card} />
       </span>
+      {card.not_live !== null && (
+        <span className="ov-card__p" data-not-live-why>
+          {t(WHY[card.not_live])}
+        </span>
+      )}
       {card.business_day_id === null ? (
         <span className="ov-card__p">{t('owner_view.all.no_day')}</span>
       ) : (
@@ -175,5 +180,36 @@ function BranchCard({ card, name, onOpen }: { card: OwnerBranchCard; name: strin
         <span>{card.rules_n === 0 ? t('owner_view.line.eye_0') : fill(t('owner_view.all.things'), { n: String(card.rules_n) })}</span>
       </span>
     </button>
+  );
+}
+
+const WHY: Record<NonNullable<OwnerBranchCard['not_live']>, MessageKey> = { hub_offline: 'owner_view.e15_offline', data_delayed: 'owner_view.e15_delayed', needs_reset: 'owner_view.e15_reset' };
+
+/** Q07-42, Q07-46, Q07-18: the card's freshness from its own fields; no time without a zone. */
+function CardFresh({ card }: { card: OwnerBranchCard }) {
+  const at = (ms: number | null) => (ms === null || card.utc_offset_ms === null ? null : <Ltr>{clock(ms, card.utc_offset_ms)}</Ltr>);
+  if (card.not_live !== null) {
+    const since = at(card.not_live_since);
+    return (
+      <span className="ov-tag ov-tag--bad" data-not-live>
+        {since === null ? t('owner_view.not_live.short') : <Tx k="owner_view.all.not_live_since" v={{ t: since }} />}
+      </span>
+    );
+  }
+  if (card.business_day_id === null) return null;
+  const time = at(card.as_of);
+  if (card.open) {
+    return (
+      <span className="ov-live" data-card-fresh>
+        <span className="ov-dot" aria-hidden="true" />
+        {t('owner_view.live')}
+        {time !== null && <> · {time}</>}
+      </span>
+    );
+  }
+  return (
+    <span className="ov-tag" data-card-fresh>
+      {time === null ? t('billing.state.closed') : <Tx k="owner_view.night.title" v={{ t: time }} />}
+    </span>
   );
 }

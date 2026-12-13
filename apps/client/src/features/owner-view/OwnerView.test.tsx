@@ -301,7 +301,7 @@ describe('owner view — Sales and Leakage', () => {
 });
 
 describe('owner view — All branches (D22)', () => {
-  it('total, one card per branch in order, the not-live one dimmed and marked "Not live" (no time: a card has none), open on tap', async () => {
+  it('total, one card per branch in order, the not-live one dimmed and marked "Not live · since" (Q07-46), open on tap', async () => {
     const opened: string[] = [];
     const names: Record<string, string> = { B1: 'Main Boulevard', B2: 'Clifton', B3: 'Riverside' };
     m.render(
@@ -316,7 +316,7 @@ describe('owner view — All branches (D22)', () => {
     expect(qa('[data-branch]').map((c) => c.dataset.branch)).toEqual(['B1', 'B2', 'B3']);
     const b2 = q('[data-branch="B2"]')!;
     expect(b2.classList.contains('is-stale')).toBe(true);
-    expect(b2.querySelector('[data-not-live]')?.textContent).toBe('Not live');
+    expect(b2.querySelector('[data-not-live]')?.textContent).toBe('Not live · since 2:22 PM');
     expect(q('[data-branch="B3"]')?.textContent).toContain('Not enough history yet');
     m.click(b2);
     expect(opened).toEqual(['B2']);
@@ -672,8 +672,8 @@ describe('[Q07 MINOR dates on shift rows] over several dates each shift says its
   });
 });
 
-describe('[Q07 MINOR All-branches date chip + as of] the date shown and when it was read', () => {
-  it('"Fri 11 Dec · today" and "as of 2:31 PM" (the read time, in the cards\' zone); Yesterday names its date', async () => {
+describe('[Q07 MINOR All-branches date chip; Q07-44] the date shown; times are each card\'s data time, never the read time', () => {
+  it('"Fri 11 Dec · today" (no page-load "as of"); Yesterday names its date', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
     const dates: Array<string | null> = [];
@@ -687,7 +687,7 @@ describe('[Q07 MINOR All-branches date chip + as of] the date shown and when it 
     await flush();
     expect(q('[data-all-date]')?.textContent).toBe('Fri 11 Dec · today');
     expect(q('[data-all-date]')?.textContent).not.toContain('Z');
-    expect(q('[data-as-of]')?.textContent).toBe('as of 2:31 PM');
+    expect(q('[data-as-of]')).toBeNull();
     m.click(q('[data-range="yesterday"]'));
     await flush();
     expect(dates).toEqual([null, '2026-12-10']);
@@ -1021,5 +1021,38 @@ describe('[Q07-45, Q07-46 / v0.9.4 §3.6 E15′] Not live: since when, needs a R
     expect(window.location.hash).not.toContain('tab=leakage');
     act(() => sheet?.querySelector<HTMLButtonElement>('button[data-close]')?.click());
     expect(q('[data-sheet="not-live"]')).toBeNull();
+  });
+});
+
+describe('[Q07-42, Q07-46, Q07-18] All-branches cards: Live / Day closed from `open`, Not live since when and why, every card timed', () => {
+  const b1 = BRANCHES.cards[0]!;
+  const render = async (cards: typeof BRANCHES.cards) => {
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+  };
+  it('an open card: "Live · 2:31 PM" (its as_of)', async () => {
+    await render([b1]);
+    expect(q('[data-branch="B1"] [data-card-fresh]')?.textContent).toBe('Live · 2:31 PM');
+  });
+  it('a closed day (open false): "Day closed · 6:44 PM", never Live; the line has no "so far" and no "all live"', async () => {
+    const closeAt = NOW + (4 * 60 + 13) * 60_000; // 6:44 PM
+    await render([{ ...b1, open: false, as_of: closeAt }]);
+    const card = q('[data-branch="B1"]')!;
+    expect(card.querySelector('[data-card-fresh]')?.textContent).toBe('Day closed · 6:44 PM');
+    expect(card.textContent).not.toContain('Live');
+    const line = q('[data-one-line]')?.textContent ?? '';
+    expect(line).not.toContain('so far');
+    expect(line).not.toContain('live');
+  });
+  it('a not-live card: "Not live · since 2:04 PM" (not_live_since) and why (Hub offline / Data delayed / Needs a Reset)', async () => {
+    const since = NOW - 27 * 60_000;
+    await render([{ ...b1, not_live: 'needs_reset', not_live_since: since, as_of: since }]);
+    const card = q('[data-branch="B1"]')!;
+    expect(card.querySelector('[data-not-live]')?.textContent).toBe('Not live · since 2:04 PM');
+    expect(card.querySelector('[data-not-live-why]')?.textContent).toBe('Needs a Reset');
+  });
+  it('the total\'s hero: short figure, then the full Rs "· as of" the oldest card data time', async () => {
+    await render([b1, { ...BRANCHES.cards[1]!, as_of: NOW - 9 * 60_000 }]);
+    expect(q('[data-card="all-total"] .ov-hero__s')?.textContent).toContain('as of 2:22 PM');
   });
 });
