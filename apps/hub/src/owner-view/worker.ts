@@ -57,6 +57,9 @@ ON CONFLICT (business_day_id) DO UPDATE SET
   built_seq = excluded.built_seq, built_at = excluded.built_at,
   business_date = excluded.business_date, closed = excluded.closed, schema_version = excluded.schema_version,
   doc_json = CASE WHEN owner_days.doc_hash = excluded.doc_hash THEN owner_days.doc_json ELSE excluded.doc_json END,
+  -- v0.9.6 Q07-51: a set-aside doc retries whenever it is rebuilt with a new hash
+  push_error = CASE WHEN owner_days.doc_hash = excluded.doc_hash THEN owner_days.push_error ELSE NULL END,
+  push_error_at = CASE WHEN owner_days.doc_hash = excluded.doc_hash THEN owner_days.push_error_at ELSE NULL END,
   doc_hash = excluded.doc_hash`;
 
 export interface OwnerTick {
