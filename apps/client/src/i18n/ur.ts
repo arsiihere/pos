@@ -2449,6 +2449,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.returned_all': 'واپس', // ⚠️ 05 v1.0.90 QA25-9
   'billing.desk.returned_shares': '{m} میں سے {n} حصے واپس', // ⚠️ 05 v1.0.90 QA25-9
   'billing.desk.pay_later_making': 'بعد میں ادائیگی · تیار ہو رہا ہے', // ⚠️ 05 v1.0.90 QA25-10
+  'billing.desk.pay_later_ready': 'بعد میں ادائیگی · تیار', // ⚠️ 05 v1.0.91 QA26-11: a pay-later token of counter items only (ready now)
+  'billing.desk.split_free_with': 'فرد {n} کے ساتھ', // ⚠️ 05 v1.0.91 QA26-1: a comped line in the split sheet, placed by itself
+  'billing.desk.split_free_goes': '{item} کے ساتھ', // ⚠️ 05 v1.0.91 QA26-1: its anchor line not placed yet
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.take_wallets': 'والٹ · میری شفٹ',
   'billing.desk.take_to_verify': '{amount} چیک کرنا باقی ({n})',

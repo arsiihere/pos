@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { createPinPad, PIN_MIN, type AnswerOutcome, type PinPad } from '../../alerts/answer';
+import { usePadKeys } from '../../alerts/pad-keys';
 import { pct } from '../BillCol';
 import { clockText, money } from '../format';
 import { dt, DtText, TText } from '../i18n';
@@ -241,14 +242,16 @@ function PinPadView({ pad, up, locked, label, onSubmit }: { pad: PinPad; up: boo
   const padOff = useSyncExternalStore(pad.subscribe, () => pad.disabled());
   const disabled = !up || locked || padOff;
   const ready = length >= PIN_MIN && !disabled;
-  const onKey = (e: KeyboardEvent) => {
-    if (disabled) return;
-    if (/^\d$/.test(e.key)) pad.press(e.key);
-    else if (e.key === 'Backspace') pad.back();
-    else if (e.key === 'Enter' && ready) onSubmit();
-    else return;
-    e.preventDefault();
-  };
+  // ⚠️ 05 v1.0.91 QA26-6: the keys are heard wherever the focus is in the pad's layer (was the keypad's own onKeyDown)
+  const keysRef = useRef<HTMLDivElement>(null);
+  usePadKeys(keysRef, (key) => {
+    if (disabled) return false;
+    if (/^\d$/.test(key)) pad.press(key);
+    else if (key === 'Backspace') pad.back();
+    else if (key === 'Enter' && ready) onSubmit();
+    else return false;
+    return true;
+  });
   return (
     <>
       <div className="ph-pin" role="status" aria-label={fill(t('pin.digits'), { n: String(length) })}>
@@ -256,7 +259,7 @@ function PinPadView({ pad, up, locked, label, onSubmit }: { pad: PinPad; up: boo
           <span key={i} className={i < length ? 'on' : ''} />
         ))}
       </div>
-      <div className="tk-keypad" dir="ltr" onKeyDown={onKey}>
+      <div ref={keysRef} className="tk-keypad" dir="ltr">
         {DIGITS.map((d) => (
           <button key={d} type="button" disabled={disabled} onClick={() => pad.press(d)}>
             {d}

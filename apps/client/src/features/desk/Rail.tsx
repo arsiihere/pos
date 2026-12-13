@@ -4,7 +4,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { billLabel, withShortDate } from '../../i18n/token-label';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
-import { ageClass, ageOf, groupRows, isLongId, payLaterMaking, toPayCount, toPayRows, isPlate, partPaid, placeNumber, type AgeKind } from './model';
+import { ageClass, ageOf, groupRows, isLongId, payLaterKey, toPayCount, toPayRows, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
 import type { DeskIcon } from './icons.gen';
 
@@ -80,7 +80,9 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
   else if (r.block_reasons.length > 0) chips.push(<Chip key="b" tone="warn" icon="warn">{dt('desk.badge.blocked')}</Chip>);
   if (r.ready) chips.push(<Chip key="r" tone="ok" icon="check">{dt('desk.badge.ready')}</Chip>);
   // ⚠️ 05 v1.0.90 QA25-10 (lead ruling): an unpaid takeaway whose food is still being made is To pay too — said on its row
-  if (payLaterMaking(r)) chips.push(<Chip key="l" tone="info" icon="clock">{t('billing.desk.pay_later_making')}</Chip>);
+  // ⚠️ 05 v1.0.91 QA26-11: a counter-only token reads "Pay later · ready" (its slip and the Pass: Ready now)
+  const later = payLaterKey(r);
+  if (later !== null) chips.push(<Chip key="l" tone={later === 'billing.desk.pay_later_ready' ? 'ok' : 'info'} icon={later === 'billing.desk.pay_later_ready' ? 'check' : 'clock'}>{t(later)}</Chip>);
   // ⚠️ 05 v1.0.64 D2: a round sent after the ask shows before the cashier takes money (clears on a check bill)
   if (r.new_items === true) chips.push(<Chip key="n" tone="warn" icon="plus">{dt('desk.badge.new_items')}</Chip>);
   if (extras?.extraChip) chips.push(<span key="x">{extras.extraChip}</span>);

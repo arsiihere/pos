@@ -503,7 +503,9 @@ export function DayClose(p: DayCloseProps) {
         ))}
     </>
   );
-  const side = !ready && check !== null && today !== null && (
+  // ⚠️ 05 v1.0.91 QA26-7 (NIT): "Today so far" stays when the last row turns green (was `!ready && …`): the column never
+  // leaves under a saved total, so the page keeps its width and the Save buttons stay put
+  const side = check !== null && today !== null && (
     <div className="dk-side dk-u3-side480">
       <div className="dk-card">
         <h2>

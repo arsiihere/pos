@@ -5006,6 +5006,9 @@ export const en = {
   'billing.desk.returned_all': 'returned', // ⚠️ 05 v1.0.90 QA25-9: every unit / share came back — no count
   'billing.desk.returned_shares': '{n} of {m} shares returned', // ⚠️ 05 v1.0.90 QA25-9: a line billed on several receipts
   'billing.desk.pay_later_making': 'Pay later · being made', // ⚠️ 05 v1.0.90 QA25-10: an unpaid takeaway whose food is not ready
+  'billing.desk.pay_later_ready': 'Pay later · ready', // ⚠️ 05 v1.0.91 QA26-11: a pay-later token of counter items only (ready now)
+  'billing.desk.split_free_with': 'With person {n}', // ⚠️ 05 v1.0.91 QA26-1: a comped line in the split sheet, placed by itself
+  'billing.desk.split_free_goes': 'Goes with {item}', // ⚠️ 05 v1.0.91 QA26-1: its anchor line not placed yet
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29, lane-05/qa1-client-desk) ----
   'billing.desk.take_wallets': 'Wallets · my shift',
   'billing.desk.take_to_verify': '{amount} to verify ({n})',

@@ -177,7 +177,8 @@ test('[05 v1.0.90 QA25-11] the cash pay panel: Paid never moves while "Customer 
 
 test('[05 v1.0.90 QA25-10] To pay lists a pay-later token still being made — "Pay later · being made", counted in To pay', async ({ browser, request }) => {
   const order_id = `QA25-PL-${process.pid}`;
-  const { token } = await sana.ok<{ token: number }>(request, 'SubmitOrder', { order_id, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: lineIds(order_id, [['Chai', 1]]) });
+  const { token } = await sana.ok<{ token: number }>(request, 'SubmitOrder', { order_id, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: lineIds(order_id, [['Halwa Puri', 1]]) });
+  // ⚠️ 05 v1.0.91 QA26-11: a kitchen line (was Chai alone — a counter item, ready now: that token reads "Pay later · ready")
   const s = await counter(browser, 'sana', '#/bills');
   try {
     const page = s.page;
