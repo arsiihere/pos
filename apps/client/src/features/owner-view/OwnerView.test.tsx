@@ -1380,3 +1380,36 @@ describe('[Q07-61, v0.9.6 §20] no leakage yet: "Rs 0", never a "0.0× usual" ch
     expect(hero.textContent).not.toContain('×');
   });
 });
+
+describe('[Q07-11, v0.9.6 §20] All branches re-reads every 60 s while visible, like Home (00 §8.7)', () => {
+  it('re-reads on the minute while visible, never while hidden', async () => {
+    vi.useFakeTimers();
+    let n = 0;
+    m.render(
+      <AllBranches
+        load={() => {
+          n += 1;
+          return Promise.resolve({ ok: true, data: BRANCHES });
+        }}
+        branchName={(id) => id}
+        onOpen={() => {}}
+      />,
+    );
+    await flush();
+    expect(n).toBe(1);
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(n).toBe(2);
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => {
+      vi.advanceTimersByTime(180_000);
+    });
+    expect(n).toBe(2);
+    vis.mockRestore();
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(n).toBe(3);
+  });
+});

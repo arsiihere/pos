@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { OwnerBranchCard } from '@pos/domain';
 import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
@@ -20,14 +20,23 @@ export function AllBranches({
   branchName,
   onOpen,
   start,
+  every = 60_000,
 }: {
   load: (businessDate: string | null) => Promise<OwnerResult<OwnerBranchesView>>;
   branchName: (id: string) => string;
   onOpen: (branchId: string) => void;
   start?: ReactNode;
+  every?: number;
 }) {
   const [date, setDate] = useState<string | null>(null);
   const [state, retry] = useRead(date ?? 'today', () => load(date));
+  // v0.9.6 §20 Q07-11 (00 §8.7): re-read every 60 s while the page is visible, like Home; a hidden page reads nothing.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') retry();
+    }, every);
+    return () => clearInterval(timer);
+  }, [every, retry]);
   const view = state.status === 'ok' ? state.data : null;
   const today = view === null ? null : date === null ? view.business_date : null;
 
