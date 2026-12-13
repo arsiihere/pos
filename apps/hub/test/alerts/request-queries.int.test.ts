@@ -390,6 +390,7 @@ describe('01d my-requests and requests-to-answer (task 35)', () => {
       waiting_ms: 10_000,
       ask_in_person: false,
       lock: { kind_label_key: 'alert.t_approval.lock', table_code: '12', point_code: null, requester_name: 'Order taker' },
+      waiting_for: ['Manager'], // ⚠️ Changed by 01d v1.3.41 QA26-5: who it waits for (the signed-in approver)
     });
     expect(rows[1]).toMatchObject({ state: 'closed', close_reason: 'obsolete', decision: null, answerer_name: null, waiting_ms: 2_000 });
     expect(rows[2]).toMatchObject({ state: 'approved', close_reason: 'answered', decision: 'approve', answerer_name: 'Manager', waiting_ms: 5_000, ask_in_person: false });
