@@ -404,3 +404,40 @@ describe('[Q07-1, 07 §8 Sales items] uncosted rows show no margin; the items ca
     expect(q('[data-coverage]')).toBeNull();
   });
 });
+
+describe('[Q07-4, 07 A2] a rule with no ref opens its kind and lands on that kind\'s section', () => {
+  const scrolled: Element[] = [];
+  beforeEach(() => {
+    scrolled.length = 0;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+  });
+
+  it('E4 (discounts, ref null) → the Discounts section is highlighted and scrolled to', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-rule="E4"]'));
+    await flush();
+    const section = q('[data-detail="discount"] [data-card="kind"]')!;
+    expect(section.classList.contains('is-hl')).toBe(true);
+    expect(section.hasAttribute('data-landed-section')).toBe(true);
+    expect(scrolled).toContain(section);
+  });
+
+  it('E2 (to verify, ref null) → the To verify section is highlighted and scrolled to', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-rule="E2"]'));
+    await flush();
+    const section = q('[data-card="to-verify"]')!;
+    expect(section.classList.contains('is-hl')).toBe(true);
+    expect(scrolled).toContain(section);
+  });
+
+  it('a rule with a ref still marks its row (no section landing)', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-rule="E6"]'));
+    await flush();
+    expect(q('[data-ref="line:L7"]')?.classList.contains('is-hl')).toBe(true);
+    expect(q('[data-landed-section]')).toBeNull();
+  });
+});

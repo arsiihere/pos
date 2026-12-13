@@ -367,7 +367,7 @@ function OpenNow({ view, focus }: { view: OwnerHomeView; focus: OwnerFocus | nul
   const o = view.open_now!;
   const hl = focus?.kind === 'open_bills' ? focus.ref : null;
   return (
-    <Card name="open-now" title={t('owner_view.open_now')}>
+    <Card name="open-now" title={t('owner_view.open_now')} landed={focus?.kind === 'open_bills' && focus.section === true}>
       <Kv label={dt('today.open')} name="still-open">
         <Rs minor={o.due_minor} /> · <DtText k="mgr.bills_n" v={{ n: <Ltr>{String(o.bills)}</Ltr> }} />
         {o.too_long > 0 && <> · {fill(t('owner_view.open_long_n'), { n: String(o.too_long) })}</>}

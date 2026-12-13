@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Icon, type IconName } from '../../components/Icon';
 import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
@@ -50,16 +50,21 @@ export function Card({
   aside,
   className,
   name,
+  landed = false,
   children,
 }: {
   title?: ReactNode;
   aside?: ReactNode;
   className?: string;
   name?: string;
+  /** Q07-4: a Needs-your-eye rule with no ref landed here: highlight and scroll to it. */
+  landed?: boolean;
   children: ReactNode;
 }) {
+  const ref = useLanding(landed);
+  const cls = `ov-card${className === undefined ? '' : ` ${className}`}${landed ? ' is-hl' : ''}`;
   return (
-    <section className={`ov-card${className === undefined ? '' : ` ${className}`}`} data-card={name}>
+    <section ref={ref} className={cls} data-card={name} data-landed-section={landed ? '' : undefined}>
       {(title !== undefined || aside !== undefined) && (
         <header className="ov-card__h">
           {title !== undefined && <h2>{title}</h2>}
@@ -121,4 +126,13 @@ export function NoDataCard() {
       <p>{t('owner_view.no_data_body')}</p>
     </section>
   );
+}
+
+/** Q07-4: scrolls the landed section into view once, when it lands. */
+export function useLanding<T extends HTMLElement>(landed: boolean) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    if (landed) ref.current?.scrollIntoView?.({ block: 'start' });
+  }, [landed]);
+  return ref;
 }

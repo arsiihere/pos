@@ -257,3 +257,6 @@
 [lang="ur"] .ov-ltr, [lang="ur"] .ov-money { font-family: var(--ov-font); }
 /* Q07-1: Food cost's "Unreliable — recipes cover N %" on the items card */
 .ov-note--warn { background: var(--warn-tint); color: var(--ov-ink); }
+/* Q07-4: the section a no-ref rule lands on (a card, or a kind's hero): an outline in the landed colour, plus the
+   "You came from Needs your eye" words where the screen has them — never colour alone */
+:is(.ov-card, .ov-hero)[data-landed-section] { outline: 3px solid var(--ov-landed-edge); outline-offset: 2px; scroll-margin-block-start: var(--space-12); }

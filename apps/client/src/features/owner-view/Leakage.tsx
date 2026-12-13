@@ -8,7 +8,7 @@ import type { OwnerApi } from './api';
 import { clock, money, times, weekdayName } from './format';
 import { KIND_ICON, kindLabel, reasonLabel, staffName } from './labels';
 import type { OwnerFocus, OwnerRange } from './OwnerView';
-import { Amt, BuildingCard, Card, DeltaChip, Ltr, Missing, NoDataCard, Rs, Tile, Tx } from './parts';
+import { Amt, BuildingCard, Card, DeltaChip, Ltr, Missing, NoDataCard, Rs, Tile, Tx, useLanding } from './parts';
 import { RangeChips } from './RangeChips';
 import { useRead } from './useRead';
 
@@ -136,9 +136,9 @@ function LeakList({ view, stale, focus, onOpen }: { view: OwnerLeaksView; stale:
         </Card>
       )}
 
-      <CashShifts view={view} hl={focus?.kind === 'cash' ? focus.ref : null} />
+      <CashShifts view={view} hl={focus?.kind === 'cash' ? focus.ref : null} landed={focus?.kind === 'cash' && focus.section === true} />
 
-      <Card name="to-verify" title={dt('mgr.verify')} className={focus?.kind === 'to_verify' ? 'is-hl' : undefined}>
+      <Card name="to-verify" title={dt('mgr.verify')} landed={focus?.kind === 'to_verify' && focus.section === true}>
         {view.to_verify === null ? (
           <Missing reason={t('owner_view.verify_closed')} />
         ) : (
@@ -215,10 +215,10 @@ function ShiftChip({ s }: { s: OwnerShift }) {
   );
 }
 
-function CashShifts({ view, hl }: { view: OwnerLeaksView; hl: string | null }) {
+function CashShifts({ view, hl, landed = false }: { view: OwnerLeaksView; hl: string | null; landed?: boolean }) {
   const ref = useScrollTo(hl);
   return (
-    <Card name="cash" title={t('owner_view.cash_shifts')} aside={dt('shift.diff')}>
+    <Card name="cash" title={t('owner_view.cash_shifts')} aside={dt('shift.diff')} landed={landed}>
       {view.cash === null ? (
         <Missing reason={t('owner_view.missing_old')} />
       ) : (
@@ -298,6 +298,8 @@ function KindDetail({ view, kind, focus, stale, onBack }: { view: OwnerLeaksView
   const older = focus.older || (hl !== null && !found && kind !== 'not_received');
   const landed = hl !== null || focus.older;
   const markRef = useScrollTo(found ? hl : null);
+  const section = focus.section === true && focus.kind === kind;
+  const sectionRef = useLanding<HTMLElement>(section);
   const reasons = k === undefined ? [] : Object.entries(k.by_reason).sort((a, b) => b[1] - a[1]);
   return (
     <div className={stale ? 'is-stale' : undefined} data-detail={kind}>
@@ -311,7 +313,7 @@ function KindDetail({ view, kind, focus, stale, onBack }: { view: OwnerLeaksView
         </Card>
       ) : (
         <>
-          <section className="ov-hero ov-hero--leak" data-card="kind">
+          <section ref={sectionRef} className={`ov-hero ov-hero--leak${section ? ' is-hl' : ''}`} data-card="kind" data-landed-section={section ? '' : undefined}>
             <header className="ov-hero__h">
               <span>{kindLabel(kind)}</span>
             </header>

@@ -28,6 +28,8 @@ export interface OwnerFocus {
   ref: string | null;
   /** The marked row is not in the evidence shown: "Older than the newest 50 rows". */
   older: boolean;
+  /** Q07-4: a rule with no ref lands on its kind's section (highlighted, scrolled to), not on a row. */
+  section?: boolean;
 }
 
 export interface OwnerRange {
@@ -125,7 +127,8 @@ export function OwnerView({
   function onRule(rule: OwnerRuleRow) {
     const target = rule.target;
     // E6 with no ref: the marked row is older than the newest 50 the doc keeps (A2)
-    setFocus({ kind: target.kind, ref: target.ref, older: rule.id === 'E6' && target.ref === null });
+    const older = rule.id === 'E6' && target.ref === null;
+    setFocus({ kind: target.kind, ref: target.ref, older, section: target.ref === null && !older });
     if (shownDate !== null) setRange({ preset: shownDate === today ? 'today' : 'custom', from: shownDate, to: shownDate });
     setTab(target.tab === 'home' ? 'home' : 'leakage');
   }
