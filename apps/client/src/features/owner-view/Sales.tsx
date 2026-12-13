@@ -22,6 +22,7 @@ export function Sales({
   api,
   range,
   today,
+  yesterday,
   onRange,
   branchName,
   onHead,
@@ -29,6 +30,8 @@ export function Sales({
   api: OwnerApi;
   range: OwnerRange;
   today: string;
+  /** v0.9.6 §20: the business date before today */
+  yesterday: string;
   onRange: (r: OwnerRange) => void;
   branchName: string;
   onHead?: (head: RangeHead | null) => void;
@@ -37,7 +40,7 @@ export function Sales({
   useHead(state, onHead);
   return (
     <div className="ov-sales">
-      <RangeChips range={range} today={today} onRange={onRange} refused={state.status === 'error' && state.error.kind === 'range'} />
+      <RangeChips range={range} today={today} yesterday={yesterday} onRange={onRange} refused={state.status === 'error' && state.error.kind === 'range'} />
       {state.status === 'loading' && <p className="ov-loading">{t('owner_view.loading')}</p>}
       {state.status === 'error' && state.error.kind === 'no_data' && <NoDataCard />}
       {state.status === 'ok' && state.data.building && <BuildingCard left={state.data.left} />}

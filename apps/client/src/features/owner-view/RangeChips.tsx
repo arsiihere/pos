@@ -18,16 +18,14 @@ const PRESETS: ReadonlyArray<{ preset: OwnerRange['preset']; label: MessageKey; 
   { preset: '28', label: 'owner_view.range.28', back: 27 },
 ];
 
-export function rangeFor(preset: Exclude<OwnerRange['preset'], 'custom'>, today: string): OwnerRange {
-  if (preset === 'yesterday') {
-    const y = addDays(today, -1);
-    return { preset, from: y, to: y };
-  }
+/** The presets end at the business today (v0.9.6 §20); "Yesterday" is the business date before it. */
+export function rangeFor(preset: Exclude<OwnerRange['preset'], 'custom'>, today: string, yesterday: string = addDays(today, -1)): OwnerRange {
+  if (preset === 'yesterday') return { preset, from: yesterday, to: yesterday };
   const back = PRESETS.find((p) => p.preset === preset)!.back;
   return { preset, from: addDays(today, -back), to: today };
 }
 
-export function RangeChips({ range, today, onRange, refused }: { range: OwnerRange; today: string; onRange: (r: OwnerRange) => void; refused: boolean }) {
+export function RangeChips({ range, today, yesterday, onRange, refused }: { range: OwnerRange; today: string; yesterday: string; onRange: (r: OwnerRange) => void; refused: boolean }) {
   const [picking, setPicking] = useState(false);
   const formId = useId();
   const [from, setFrom] = useState(range.from);
@@ -47,7 +45,7 @@ export function RangeChips({ range, today, onRange, refused }: { range: OwnerRan
             data-range={p.preset}
             onClick={() => {
               setPicking(false);
-              onRange(rangeFor(p.preset as Exclude<OwnerRange['preset'], 'custom'>, today));
+              onRange(rangeFor(p.preset as Exclude<OwnerRange['preset'], 'custom'>, today, yesterday));
             }}
           >
             {t(p.label)}

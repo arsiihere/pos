@@ -1217,3 +1217,66 @@ describe('[v0.9.5 §19 Needs a Reset scope] the banner on every view of the bran
     expect(q('[data-branch="B3"]')?.classList.contains('is-stale')).toBe(true);
   });
 });
+
+describe('[Q07-52 – Q07-55, v0.9.6 §20] the business date, never the phone\'s calendar date', () => {
+  // the 11 Dec session is open past midnight: 00:30 and 01:30 on 12 Dec (local +05:00), and 23:30 on 11 Dec
+  const local = (day: number, h: number, mi: number) => Date.UTC(2026, 11, day, h, mi) - 5 * 3_600_000;
+  const clocks = [
+    ['00:30 on 12 Dec', local(12, 0, 30)],
+    ['01:30 on 12 Dec', local(12, 1, 30)],
+    ['23:30 on 11 Dec', local(11, 23, 30)],
+  ] as const;
+  const at = (now: number) => {
+    const calls: string[] = [];
+    const { api } = fixtureApi({
+      home: (id) => (calls.push(`home:${id ?? ''}`), Promise.resolve({ ok: true, data: { building: false, home: { ...HOME, now, as_of: now - 60_000 } } })),
+      sales: (from, to) => (calls.push(`sales:${from}..${to}`), Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, now, as_of: now - 60_000 } } })),
+      leaks: (from, to) => (calls.push(`leaks:${from}..${to}`), Promise.resolve({ ok: true, data: { building: false, view: { ...LEAKS, now, as_of: now - 60_000 } } })),
+    });
+    return { api, calls };
+  };
+
+  it.each(clocks)('%s: Home\'s chip is "Today · 11 Dec"', async (_n, now) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    await show(at(now).api);
+    expect(q('[data-session]')?.textContent).toBe('Today · 11 Dec');
+  });
+
+  it.each(clocks)('%s: Sales Today / Yesterday / 7 days / 28 days read business dates; labels and the strip follow', async (_n, now) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    window.location.hash = '#/?tab=sales';
+    const { api, calls } = at(now);
+    await show(api);
+    expect(calls.filter((c) => c.startsWith('sales:')).at(-1)).toBe('sales:2026-12-11..2026-12-11');
+    expect(q('[data-session]')?.textContent).toContain('Today · 11 Dec');
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('live');
+
+    m.click(q('[data-range="yesterday"]'));
+    await flush();
+    expect(calls.at(-1)).toBe('sales:2026-12-10..2026-12-10');
+    expect(q('[data-session]')?.textContent).toContain('Yesterday · 10 Dec');
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('closed');
+
+    m.click(q('[data-range="7"]'));
+    await flush();
+    expect(calls.at(-1)).toBe('sales:2026-12-05..2026-12-11');
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('live'); // the range holds the open session
+
+    m.click(q('[data-range="28"]'));
+    await flush();
+    expect(calls.at(-1)).toBe('sales:2026-11-14..2026-12-11');
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('live');
+  });
+
+  it('a "today" link saved yesterday re-reads the business today, not its stored dates', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(local(12, 1, 30));
+    window.location.hash = '#/?tab=leakage&range=today&from=2026-12-12&to=2026-12-12';
+    const { api, calls } = at(local(12, 1, 30));
+    await show(api);
+    expect(calls.filter((c) => c.startsWith('leaks:')).at(-1)).toBe('leaks:2026-12-11..2026-12-11');
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('live');
+  });
+});

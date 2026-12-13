@@ -14,9 +14,9 @@ export const iso = (s: string): string => (language() === 'ur' ? `\u2068${s}\u20
 export const drNo = (no: number) => iso(fill(t('billing.report.z_no'), { no: String(no).padStart(4, '0') }));
 
 /** "Today · 11 Dec", "Yesterday · 10 Dec", "Sat 5 Dec" — one date as the header names it. */
-export function dayName(date: string, today: string | null): string {
+export function dayName(date: string, today: string | null, yesterday: string | null = today === null ? null : addDays(today, -1)): string {
   if (date === today) return `${t('owner_view.session.today')} · ${iso(dayMonth(date))}`;
-  if (today !== null && date === addDays(today, -1)) return `${t('owner_view.session.yesterday')} · ${iso(dayMonth(date))}`;
+  if (date === yesterday) return `${t('owner_view.session.yesterday')} · ${iso(dayMonth(date))}`;
   return iso(dateLabel(date));
 }
 
@@ -24,9 +24,9 @@ export function dayName(date: string, today: string | null): string {
 export const spanLabel = (range: OwnerRange): string => (range.from === range.to ? dateLabel(range.from) : `${dayMonth(range.from)} – ${dayMonth(range.to)}`);
 
 /** The header chip on Sales and Leakage. */
-export function rangeLabel(range: OwnerRange, today: string | null, days: OwnerDayRow[] | null): string {
+export function rangeLabel(range: OwnerRange, today: string | null, days: OwnerDayRow[] | null, yesterday?: string | null): string {
   if (range.from === range.to) {
-    const base = dayName(range.from, today);
+    const base = dayName(range.from, today, yesterday);
     const nos = (days ?? [])
       .filter((d) => d.business_date === range.from)
       .map((d) => d.z_no)

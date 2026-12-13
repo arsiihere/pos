@@ -27,6 +27,7 @@ export function Leakage({
   api,
   range,
   today,
+  yesterday,
   onRange,
   focus,
   onFocus,
@@ -35,6 +36,8 @@ export function Leakage({
   api: OwnerApi;
   range: OwnerRange;
   today: string;
+  /** v0.9.6 §20: the business date before today */
+  yesterday: string;
   onRange: (r: OwnerRange) => void;
   focus: OwnerFocus | null;
   onFocus: (f: OwnerFocus | null) => void;
@@ -51,7 +54,7 @@ export function Leakage({
   }, [open, retry]);
   return (
     <div className="ov-leakage">
-      {open === null && <RangeChips range={range} today={today} onRange={onRange} refused={state.status === 'error' && state.error.kind === 'range'} />}
+      {open === null && <RangeChips range={range} today={today} yesterday={yesterday} onRange={onRange} refused={state.status === 'error' && state.error.kind === 'range'} />}
       {state.status === 'loading' && <p className="ov-loading">{t('owner_view.loading')}</p>}
       {state.status === 'error' && state.error.kind === 'no_data' && <NoDataCard />}
       {state.status === 'ok' && state.data.building && <BuildingCard left={state.data.left} />}

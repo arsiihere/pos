@@ -6,10 +6,12 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
 import type { OwnerApi, OwnerDayRow, OwnerError, OwnerHomeRead } from './api';
-import { addDays, clock, dataAt, dateLabel, dayMonth, localDate } from './format';
+import { clock, dataAt, dateLabel, dayMonth } from './format';
 import { Home } from './Home';
 import { Leakage } from './Leakage';
+import { businessBefore, businessToday, rangeHasOpen } from './businessDate';
 import { BuildingCard, Ltr, NoDataCard } from './parts';
+import { rangeFor } from './RangeChips';
 import { dayName, drNo, iso, rangeLabel, type RangeHead } from './rangeLabel';
 import { currentRoute, formatPlace, parsePlace, type OwnerPlace } from './ownerHash';
 import { Sales } from './Sales';
@@ -146,11 +148,16 @@ export function OwnerView({
 
   const view = home.status === 'ok' && !home.read.building ? home.read.home : null;
   const offset = view?.utc_offset_ms ?? 0;
-  const today = view !== null ? localDate(view.now, offset) : (days?.[0]?.business_date ?? null);
+  // v0.9.6 §20 (Q07-52 – Q07-55): the business date, never the phone's calendar date
+  const today = businessToday(days, view);
+  const yesterday = today === null ? null : businessBefore(days, today);
   const shown = view !== null ? shownSession(view) : null;
   const shownDate = shown?.business_date ?? days?.find((d) => d.business_day_id === dayId)?.business_date ?? today;
+  // a preset is re-read from the business today (a "Today" link saved before midnight still means the open day)
   const effectiveRange: OwnerRange | null =
-    range ?? (shownDate === null ? null : { preset: shownDate === today ? 'today' : 'custom', from: shownDate, to: shownDate });
+    range !== null && range.preset !== 'custom' && today !== null && yesterday !== null
+      ? rangeFor(range.preset, today, yesterday)
+      : range ?? (shownDate === null ? null : { preset: shownDate === today ? 'today' : 'custom', from: shownDate, to: shownDate });
 
   function pickDay(id: string) {
     setPicker(false);
@@ -198,7 +205,7 @@ export function OwnerView({
         )}
         <button type="button" className="ov-session" aria-haspopup="dialog" onClick={() => setPicker(true)} data-session>
           <Icon name="clock" />
-          <span>{rangeTab && effectiveRange !== null ? rangeLabel(effectiveRange, today, days) : sessionLabel(view, days, dayId, today)}</span>
+          <span>{rangeTab && effectiveRange !== null ? rangeLabel(effectiveRange, today, days, yesterday) : sessionLabel(view, days, dayId, today, yesterday)}</span>
         </button>
       </header>
       {home.status === 'error' && home.error.kind === 'no_data' ? (
@@ -207,7 +214,7 @@ export function OwnerView({
           <span>{t('owner_view.not_synced')}</span>
         </div>
       ) : rangeTab ? (
-        effectiveRange !== null && <RangeFreshness range={effectiveRange} today={today} days={days} head={head} />
+        effectiveRange !== null && <RangeFreshness range={effectiveRange} days={days} head={head} />
       ) : (
         <Freshness view={view} stale={stale} />
       )}
@@ -250,10 +257,10 @@ export function OwnerView({
           />
         )}
         {tab === 'sales' && effectiveRange !== null && today !== null && (
-          <Sales api={api} range={effectiveRange} today={today} onRange={setRange} branchName={branchName} onHead={setHead} />
+          <Sales api={api} range={effectiveRange} today={today} yesterday={yesterday ?? today} onRange={setRange} branchName={branchName} onHead={setHead} />
         )}
         {tab === 'leakage' && effectiveRange !== null && today !== null && (
-          <Leakage api={api} range={effectiveRange} today={today} onRange={setRange} focus={focus} onFocus={setFocus} onHead={setHead} />
+          <Leakage api={api} range={effectiveRange} today={today} yesterday={yesterday ?? today} onRange={setRange} focus={focus} onFocus={setFocus} onHead={setHead} />
         )}
       </main>
       {picker && <SessionPicker days={days} today={today} selected={shown?.business_day_id ?? dayId} onPick={pickDay} onClose={() => setPicker(false)} />}
@@ -310,11 +317,11 @@ function HomeTab(props: {
 }
 
 /** "Today · 11 Dec", "Fri 4 Dec", "Sat 5 Dec · DR-0337" (a second session on its date). */
-function sessionLabel(view: OwnerHomeView | null, days: OwnerDayRow[] | null, dayId: string | null, today: string | null): string {
+function sessionLabel(view: OwnerHomeView | null, days: OwnerDayRow[] | null, dayId: string | null, today: string | null, yesterday: string | null): string {
   const s = view !== null ? shownSession(view) : null;
   const date = s?.business_date ?? days?.find((d) => d.business_day_id === dayId)?.business_date ?? today;
   if (date === null) return t('owner_view.picker.open');
-  if (date === today || (today !== null && date === addDays(today, -1))) return dayName(date, today);
+  if (date === today || date === yesterday) return dayName(date, today, yesterday);
   const twins = days?.filter((d) => d.business_date === date) ?? [];
   if (twins.length > 1 && s?.z_no !== null && s?.z_no !== undefined) return `${iso(dateLabel(date))} · ${drNo(s.z_no)}`;
   return iso(dateLabel(date));
@@ -367,12 +374,12 @@ function Freshness({ view, stale }: { view: OwnerHomeView | null; stale: null | 
   );
 }
 
-/** Q07-6: on Sales and Leakage the strip follows the range read: Live only when the range reaches today and today's
- * session is open; a failed re-read keeps its "as of"; else Closed with the read's time. */
-function RangeFreshness({ range, today, days, head }: { range: OwnerRange; today: string | null; days: OwnerDayRow[] | null; head: RangeHead | null }) {
+/** Q07-6, v0.9.6 §20 (Q07-55): on Sales and Leakage the strip follows the range read: Live while the range holds an
+ * open session; a failed re-read keeps its "as of"; "Closed" only when every session in it is closed. */
+function RangeFreshness({ range, days, head }: { range: OwnerRange; days: OwnerDayRow[] | null; head: RangeHead | null }) {
   if (head === null) return null;
   const at = clock(head.at, head.offset);
-  const open = range.to === today && (days ?? []).some((d) => d.business_date === today && !d.closed && !d.earlier_hub);
+  const open = rangeHasOpen(days, range.from, range.to);
   const tone = head.stale ? 'stale' : open ? 'live' : 'closed';
   return (
     <div className={`ov-fresh ov-fresh--${tone}`} data-fresh={tone}>
