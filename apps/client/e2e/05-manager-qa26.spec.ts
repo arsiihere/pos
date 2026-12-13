@@ -1,13 +1,17 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { bootGoldenHub, itemId, type GoldenHub } from './golden-fixture';
+import { alertsTick } from '../../hub/src/alerts/tick';
+import { bootGoldenHub, itemId, PEOPLE, type GoldenHub } from './golden-fixture';
+import * as ui from './helpers/dine-ui';
 import { dineIn, imranPhone, Person, PHONE, WIDE } from './05-manager-qa24-shared';
 
 // ⚠️ QA26 manager lane (docs/reviews/00-qa26.md; 01d / 05 QA26-3, -5, -9), on one fresh golden hub; Imran on his own
 // phone, Sana at the counter, in real browsers:
 // - QA26-3: a request card that arrives on (and leaves) the phone's Manager tools pages and the floor moves nothing on
 //   the page (390 and 1568): every control keeps its box, and the top bar and the alert band keep theirs.
+// - QA26-5: Owais's comp and Sana's own cash drop, escalated, reach only Imran (who may answer): Sana's counter gets
+//   neither card nor an Open, and her "Your requests waiting" reads "waiting for Imran"; the sheet says "Asked by Owais".
 // Fail first: each test fails on dfc07568 at its QA26 assertion.
-// Add a step: a new test at the end, on its own table (T6, T7, … are free).
+// Add a step: a new test at the end, on its own table (QA26-3 seats T1–T14; QA26-5 Family 1; Family 2 is free).
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(300_000);
@@ -115,5 +119,62 @@ test('[01d QA26-3] the phone (390, 1568): a request card that arrives on (and le
     } finally {
       await phone.context.close();
     }
+  }
+});
+
+/** the hub's alerts tick, run as its tick loop would (the golden hub runs none): `ms` of hub time on, then every due step */
+function hubTick(ms: number): void {
+  const hub = g.hub;
+  hub.clock.advance(ms);
+  for (let i = 0; i < 5 && alertsTick.due(hub.deps.db, hub.deps.state.get(), hub.clock.branchNow()); i += 1) {
+    hub.deps.writer.run((tx) => tx.append(alertsTick.intents(tx, hub.deps.state.get(), hub.clock.branchNow())));
+  }
+}
+const stepOf = (id: string): number => (g.hub.deps.db.prepare('SELECT step FROM alerts WHERE alert_id = ?').get(id) as { step: number }).step;
+
+test('[01d QA26-5] escalated requests reach only who may answer: Sana\'s counter shows no card or Open for Owais\'s comp nor her own cash drop, her own reads "waiting for Imran"; the sheet names the asker', async ({ browser, request }) => {
+  const phone = await imranPhone(browser, g, PHONE);
+  const counter = await ui.screenOn(browser, g.baseURL, g.counter1, { viewport: { width: 1568, height: 711 } });
+  try {
+    await ui.signIn(counter.page, PEOPLE.sana.name, PEOPLE.sana.pin);
+    await counter.page.evaluate(() => (window.location.hash = '#/bills'));
+    await expect(counter.page.locator('[data-mine]')).toBeVisible({ timeout: 15_000 });
+    const comp = await (await seated(request, 'Family 1')).ask();
+    // Sana's own cash drop, from her counter (the browser holds her session)
+    const page = counter.page;
+    await page.locator('[data-tool="drop"]').click();
+    await page.locator('.tk-sheet .dk-in input').nth(0).fill('5000');
+    await page.locator('.tk-sheet .dk-in input').nth(1).fill('BAG-26-02');
+    const raised = page.waitForResponse((r) => r.url().endsWith('/commands/record-petty-cash'));
+    await page.locator('.tk-sheet__f .tk-btn--primary').click();
+    const rr = await raised;
+    expect(rr.status(), await rr.text()).toBe(200);
+    const drop = ((await rr.json()) as { data: { result: { pending: { alert_id: string } } } }).data.result.pending.alert_id;
+    await page.locator('.tk-sheet__f .tk-btn').first().click(); // close the sheet; the request waits
+    // unanswered: the reminder, then the escalation (QA: about 2 min later)
+    for (let i = 0; i < 20 && (stepOf(comp) < 2 || stepOf(drop) < 2); i += 1) hubTick(30_000);
+    expect([stepOf(comp), stepOf(drop)], 'both escalated').toEqual([2, 2]);
+
+    // Imran (may answer both) has them
+    await expect(phone.page.locator(`.abn[data-alert="${comp}"], .abn[data-alert="${drop}"]`).first(), 'QA26-5: the approver gets the card').toBeVisible({ timeout: 20_000 });
+
+    // Sana's counter: her own drop waits "for Imran"; no card, strip row or Open for either request
+    const mine = counter.page.locator('[data-mine] .dk-mine__r').first();
+    await expect(mine.locator('[data-waiting-for]'), 'QA26-5: "waiting for Imran", not an Open').toContainText('waiting for Imran', { timeout: 15_000 });
+    await counter.page.waitForTimeout(1_500);
+    for (const id of [comp, drop]) await expect(counter.page.locator(`.abn[data-alert="${id}"]`), `QA26-5: no card for ${id} on the cashier's counter`).toHaveCount(0);
+    await expect(counter.page.locator('[data-strip]'), 'QA26-5: no "request to answer" on the counter').not.toContainText(/request to answer|Comp|Cash to safe/i);
+    await expect(counter.page.getByRole('button', { name: /^Open$/ }), 'QA26-5: no Open the cashier cannot use').toHaveCount(0);
+
+    // the table sheet names who asked (never "Someone") and who it waits for
+    await ui.openTable(phone.page, 'Family 1', 'GF_2');
+    const card = phone.page.locator(`[data-approval="${comp}"]`);
+    await expect(card, 'QA26-5: the sheet names the requester').toContainText('Asked by Owais', { timeout: 15_000 });
+    await expect(card).not.toContainText('Someone');
+    await expect(card).toContainText('waiting for Imran');
+  } finally {
+    await owais.ok(request, 'WithdrawRequest', { alert_id: (g.hub.deps.db.prepare(`SELECT alert_id FROM alerts WHERE state = 'open' AND kind = 'comp'`).pluck().get() as string | undefined) ?? '' }).catch(() => undefined);
+    await counter.context.close();
+    await phone.context.close();
   }
 });

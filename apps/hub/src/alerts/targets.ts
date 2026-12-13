@@ -594,6 +594,41 @@ export function mayAnswer(directory: StaffDirectory, request: AlertRequestPart, 
   return covers(directory, range.scope, staffId, requesterId) ? { ok: true } : { ok: false, reason: 'out_of_range' };
 }
 
+/**
+ * ⚠️ 01d v1.3.41 QA26-5: THE rule of a request on a DEVICE row (the reminder / escalation steps' always-on counters,
+ * §3.4 `always_on`, DN-11): a socket of that device gets the request only when the person signed in on it may answer it
+ * now (`mayAnswer`: never its requester or beneficiary, never a person without the right); a device with nobody signed
+ * in gets nothing. A non-request alert is unchanged (every socket of the device). Read by the live frames (`planStep`)
+ * and the catch-up, so a reconnect lists exactly what the live socket showed. Memory; no statement.
+ */
+export function deviceRowReaches(directory: StaffDirectory, request: AlertRequestPart | null, requesterId: string | null, staffId: string | null): boolean {
+  if (request === null) return true;
+  return staffId !== null && mayAnswer(directory, request, requesterId, staffId).ok;
+}
+
+/**
+ * ⚠️ 01d v1.3.41 QA26-5: who a request waits for — the people who may answer it now (`mayAnswer`) with a staff screen
+ * signed in (`reaches`: on a listed device for a money kind, §3.4.3), by display name, sorted, each once: the people the
+ * answer step's cards reach. The requester's counter and the table sheet show it ("waiting for Imran"). Memory over the
+ * hub's socket list; no statement.
+ */
+export function waitingFor(
+  directory: StaffDirectory,
+  request: AlertRequestPart,
+  requesterId: string | null,
+  sessions: ReadonlyArray<{ kind: string; staffId: string | null; deviceId: string }>,
+  reaches: (deviceId: string) => boolean,
+): string[] {
+  const names = new Set<string>();
+  for (const s of sessions) {
+    if (s.kind !== 'staff' || s.staffId === null || !reaches(s.deviceId)) continue;
+    if (!mayAnswer(directory, request, requesterId, s.staffId).ok) continue;
+    const name = directory.get(s.staffId)?.display_name;
+    if (name !== undefined) names.add(name);
+  }
+  return [...names].sort();
+}
+
 // -------------------------------------------------------------------------------------------- presence
 
 /**

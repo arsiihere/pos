@@ -439,6 +439,24 @@ describe('01d my-requests and requests-to-answer (task 35)', () => {
     }
   });
 
+  it('[01d v1.3.41 QA26-5] my-requests: a pending row carries waiting_for, the names of the signed-in people (a live socket) who may answer it, never the requester or someone who may not; still 1 statement', async () => {
+    const hamza = seat(WAIT, 'hamza tablet');
+    const imran = seat(LEAD, 'imran tablet');
+    const cashier = seat(CASH, 'cashier tablet');
+    const manager = seat(MGR, 'manager tablet');
+    await socketOf(imran);
+    await socketOf(cashier); // signed in, may not answer a void
+    await socketOf(hamza); // the requester: never "waiting for" himself
+    const mine = raiseAs(hamza, voidInput(1));
+
+    const counter = statementCounter(hub.deps.readDb);
+    expect((await myRequests(hamza)).find((r) => r.alert_id === mine)).toMatchObject({ waiting_for: ['Imran'] });
+    expect(counter.count).toBe(1);
+
+    await socketOf(manager); // a session with no socket was not waited for; once on line it is
+    expect((await myRequests(hamza)).find((r) => r.alert_id === mine)).toMatchObject({ waiting_for: ['Imran', 'Manager'] });
+  });
+
   // ------------------------------------------------------------------------------------------- §6.9
 
   it('[01d §6.9] requests-to-answer: every open request I may answer (can_answer true, signed-in view), plus my inbox rows I may no longer answer (read-only, my latest set); closed ones and ones I have no part in are absent; 2 statements for 1 or 21 requests', async () => {

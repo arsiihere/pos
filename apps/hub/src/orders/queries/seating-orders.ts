@@ -5,7 +5,8 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
-import { alerts } from '../../alerts/raise.js';
+import { waitingFor, type AlertRequestPart } from '../../alerts/targets.js';
+import { wsHubFor } from '../../ws/server.js';
 import { defineQuery, queryRegistry } from '../../queries/registry.js';
 import type { CompValues } from '../commands/comp-line.js';
 import type { LineView, OrderView } from '../contracts.js';
@@ -86,7 +87,22 @@ export interface PendingComp {
   alert_id: string;
   units: number;
   value_minor: number;
+  /** ⚠️ 01d v1.3.41 QA26-5 (additive): who asked (the request's own display name), never "Someone"; null = unknown */
+  requester_name?: string | null;
+  /** ⚠️ 01d v1.3.41 QA26-5 (additive): who it waits for (`waitingFor`: may answer, signed in now), by name */
+  waiting_for?: string[];
 }
+
+/** ⚠️ 01d v1.3.41 QA26-5: who may answer now — the directory and the hub's signed-in screens (`waitingFor`) */
+export interface WaitingCtx {
+  directory: StaffDirectory;
+  sessions: () => ReadonlyArray<{ kind: string; staffId: string | null; deviceId: string }>;
+}
+
+// ⚠️ 01d v1.3.41 QA26-5: the branch's open comp requests with their request part and requester (was `alerts.listOpen`,
+// the same one statement, index alerts_open_kind)
+const OPEN_COMPS = `SELECT alert_id, values_json, details_json, display_json, request_json, requester_staff_id
+  FROM alerts WHERE state = 'open' AND kind = ? ORDER BY raised_at, raised_seq`;
 
 /** The id-only warning sink of `pendingComps` (the Fastify logger in the routes). */
 export interface PendingCompLog {
@@ -100,16 +116,20 @@ export interface PendingCompLog {
  * amount is left out (the line's `pending_comp` is null, never Rs 0) and logged by ids only; never thrown, so one bad
  * row cannot break the view.
  */
-export function pendingComps(db: Database.Database, log: PendingCompLog): Map<string, PendingComp> {
+export function pendingComps(db: Database.Database, log: PendingCompLog, who?: WaitingCtx): Map<string, PendingComp> {
   const out = new Map<string, PendingComp>();
-  for (const a of alerts.listOpen(db, { kind: COMP_KIND })) {
-    const v = a.values as CompValues; // validated by the kind's values_schema at raise
-    const amount = a.details?.amount;
+  const rows = db.prepare(OPEN_COMPS).all(COMP_KIND) as Array<{ alert_id: string; values_json: string; details_json: string | null; display_json: string; request_json: string | null; requester_staff_id: string | null }>;
+  for (const a of rows) {
+    const v = JSON.parse(a.values_json) as CompValues; // validated by the kind's values_schema at raise
+    const amount = a.details_json === null ? undefined : (JSON.parse(a.details_json) as { amount?: unknown }).amount;
     if (typeof amount !== 'number') {
       log.warn({ alert_id: a.alert_id, order_item_id: v.order_item_id }, 'comp request without amount; pending_comp left null');
       continue;
     }
-    out.set(v.order_item_id, { alert_id: a.alert_id, units: v.units, value_minor: amount });
+    const requester_name = (JSON.parse(a.display_json) as { requester_name?: string | null }).requester_name ?? null;
+    const request = a.request_json === null ? null : (JSON.parse(a.request_json) as AlertRequestPart);
+    const waiting_for = who === undefined || request === null ? undefined : waitingFor(who.directory, request, a.requester_staff_id, who.sessions(), () => true);
+    out.set(v.order_item_id, { alert_id: a.alert_id, units: v.units, value_minor: amount, requester_name, ...(waiting_for === undefined ? {} : { waiting_for }) });
   }
   return out;
 }
@@ -206,10 +226,11 @@ export function seatingOrdersBody(
   seating_id: string,
   now: number,
   log: PendingCompLog,
+  sessions?: WaitingCtx['sessions'],
 ): { orders: SeatingOrder[]; total_minor: number; split_off: SplitOff[] } {
   const orders = ordersOf(db, seating_id);
   const { total_minor } = seatingTotals(db, seating_id);
-  const pending = pendingComps(db, log);
+  const pending = pendingComps(db, log, sessions === undefined ? undefined : { directory, sessions });
   // ⚠️ 05 v1.0.61 QA8-9 (R8-9): the tickets that have not printed (03c PQ8-3, one statement)
   const printedOn = notPrintedOn(notPrinted(db, orders.map((o) => o.order_id)));
   return { orders: orders.map((o) => toSeatingOrder(state, directory, o, now, pending, printedOn)), total_minor, split_off: splitOffOf(db, seating_id) };
@@ -222,7 +243,7 @@ export function registerSeatingOrdersQuery(app: FastifyInstance): void {
       sessionKind: 'device',
       session: 'required',
       querySchema: z.object({ seating_id: z.string().min(1) }),
-      handle: (ctx, q) => ({ data: seatingOrdersBody(ctx.db, ctx.state, ctx.directory, q.seating_id, ctx.now, app.log) }),
+      handle: (ctx, q) => ({ data: seatingOrdersBody(ctx.db, ctx.state, ctx.directory, q.seating_id, ctx.now, app.log, () => wsHubFor(app).connectedSessions()) }),
     }),
   );
 }

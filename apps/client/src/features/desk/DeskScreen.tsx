@@ -30,6 +30,7 @@ import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty'
 import { NoteField, noteNeeded, noteReady } from './reason-note';
 import { Dlg, Reasons, WaitEndCtx, type WaitEnd } from './flows/parts';
 import { InStrip, publishToPay } from '../alerts/DeskStrip';
+import { waitingForText } from '../alerts/waiting-for';
 import { CHARGE_REMOVE_REASONS, COMP_REMOVE_REASONS } from '@pos/domain';
 import { RowTitle } from './Rail';
 import type { MyWaiting, PettyPayload, DrawerReason } from './data/flows-types';
@@ -2944,8 +2945,13 @@ export function DeskScreen(p: DeskScreenProps) {
                         <div key={x.alert_id} className="dk-mine__r">
                           <span className="grow">
                             <b>{x.text}</b>
-                            <small>
-                              <TText k="billing.desk.my_request_wait" v={{ n: <Num>{Math.max(0, Math.floor((now - x.raised_at) / 60_000))}</Num> }} />
+                            <small data-waiting-for="">
+                              {/* ⚠️ 01d v1.3.41 QA26-5: "waiting for Imran · 3 min" — who the hub sends it to, never an Open here */}
+                              {x.waiting_for == null ? (
+                                <TText k="billing.desk.my_request_wait" v={{ n: <Num>{Math.max(0, Math.floor((now - x.raised_at) / 60_000))}</Num> }} />
+                              ) : (
+                                <TText k="billing.desk.my_request_wait_for" v={{ who: waitingForText(x.waiting_for), n: <Num>{Math.max(0, Math.floor((now - x.raised_at) / 60_000))}</Num> }} />
+                              )}
                             </small>
                           </span>
                           <button type="button" className="tk-btn" {...off(offline)} onClick={() => !offline && void takeBack(x.alert_id)}>
