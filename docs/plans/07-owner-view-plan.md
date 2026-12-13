@@ -101,6 +101,11 @@
 | **Q07-49** | Reset with an ended admin sign-in: the dialog closes, sign-in opens and says nothing was reset | lead (`eafd3d6b`) | `admin-page.int` (T26) |
 | **Q07-31** (v0.9.4 §7.4) | The tile's "last sent" and "Offline since" in 12-hour local time ("7:01 PM") | lead (`b97ed67e`) | `admin-page.int` (T28) |
 | **Q07-5, Q07-26, Q07-50** (v0.9.4) | owner-home without an id = the newest business **date**, its sessions merged; with an id = that session alone (`scope: 'session'`), no usual comparison when its date has 2+ sessions. Yesterday = the **previous business date** merged, its own weekday's usual and baseline (`OwnerYesterday`: `business_date`, `weekday`, `sessions[]`, `baseline`). Still 2 statements on hub and cloud | lead (`8788e185`); lane D: headers, card | compose, hub `queries.int`, cloud `read-home`, adapter contract |
+| **Q07-36** | Parking leak label reads the car type upper-case ("Parking SEDAN") | lead (`048ef27b`) | `fold-leaks.test` |
+| **Q07-17** | Waste rows name raw ingredients and packets: the names map adds the cost inputs' stock items (config `stock_items` holds prepared items only). No new statement | lead (`923002dc`, `7c556ec6`) | hub `names.test` |
+| **Q07-42** | `OwnerBranchCard.open` (= the home's open flag; false with no session) so a card tells closed from live | lead (`24e739b7`) | compose |
+| Lane D merge 1 | `build/07-qa1-fix-screens` @ `acd509cd1` merged (`217f791b`); urdu-todo.md kept both sides. Gate 22 green | lead | gate 22 |
+| Open with the owner | Q07-23 kg (needs a weight field on item rows; not built), Q07-43 rows past 12 (link to Leakage, or more rows), leak.help "before it was billed" wording | — | — |
 | Spec text at the next bump | T18b (3) still reads "`stale` + status hint" for a restored hub without Reset; v0.9.4 §6.2 step 2a now answers `reset_required` (built as 2a). E15′ `needs_reset` fires on any view of the branch (§3.6 reads "also fires"). | — | — |
 
 Unchanged by v0.9.2: build pins closed 12 / open 21, the 05 patch, the 08 refactor, error codes, push / ingest pins, the cloud tables.
