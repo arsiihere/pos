@@ -124,6 +124,7 @@ function mergeItems(docs: readonly OwnerDayAnyVersion[]): MergedOwnerDays['items
         cur.sales_minor += it.sales_minor;
         cur.cost_minor += it.cost_minor;
         cur.uncosted_units += it.uncosted_units;
+        if ('weighed' in it && it.weighed === true && 'item_id' in cur) cur.weighed = true; // v0.9.5 (Q07-23): any doc says so
       }
     }
   }

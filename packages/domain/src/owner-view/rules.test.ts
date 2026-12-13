@@ -246,13 +246,18 @@ describe('[07 §3.6] order, cap and earlier hub', () => {
     ]);
   });
 
-  it('[07 §3.6] at most 12 rows plus "N more"', () => {
-    const shifts = Array.from({ length: 15 }, (_, i) => ({ shift_id: `S${i}`, staff_id: 'A', opened_at: i, closed_at: null, expected_minor: 0, counted_minor: 0, variance_minor: (600 + i) * RS, state: null, reason_code: null, not_received_minor: 0 }));
-    const r = evaluateRules({ ...base, cash: { shifts } });
-    expect(r.rows).toHaveLength(RULES_ROWS_MAX);
-    expect(r.total).toBe(15);
-    expect(r.more).toBe(3);
-    expect(r.rows[0]!.value_minor).toBe(614 * RS);
+  it('[07 §3.6 v0.9.5, Q07-43] compose returns at most 50 rows; total counts every condition', () => {
+    const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ shift_id: `S${i}`, staff_id: 'A', opened_at: i, closed_at: null, expected_minor: 0, counted_minor: 0, variance_minor: (600 + i) * RS, state: null, reason_code: null, not_received_minor: 0 }));
+    const r = evaluateRules({ ...base, cash: { shifts: mk(55) } });
+    expect(RULES_ROWS_MAX).toBe(50);
+    expect(r.rows).toHaveLength(50);
+    expect(r.total).toBe(55);
+    expect(r.more).toBe(5);
+    expect(r.rows[0]!.value_minor).toBe(654 * RS);
+    const s = evaluateRules({ ...base, cash: { shifts: mk(15) } });
+    expect(s.rows).toHaveLength(15);
+    expect(s.total).toBe(15);
+    expect(s.more).toBe(0);
   });
 
   it('[07 §3.6] an earlier-hub session drops the live-only rules (E2, E7, E10) but keeps the doc rules', () => {

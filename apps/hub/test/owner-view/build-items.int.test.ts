@@ -7,7 +7,7 @@ import type { OwnerItem } from '@pos/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { foodCostDay, type FoodCostDay } from '../../src/inventory/queries/food-cost';
-import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { appendOrder, FX, STAFF } from '../billing/fixtures';
 import { append } from '../voids/fixtures';
 import { closeBill, closeBusinessDay, dealX2GramPart, karahiWithStationlessOption, returnedLine, startKit, type Kit } from '../inventory/fixtures/bills';
@@ -44,7 +44,8 @@ function asOwnerItem(row: FoodCostDay['items'][number], config: BranchConfig): O
   const figures = { units: row.units_sold, sales_minor: Number(row.revenue_minor), ...cost };
   if ('deal_id' in row) return { deal_id: row.deal_id, line_kind: 'deal', category_id: null, ...figures };
   const category_id = config.items.find((i) => i.item_id === row.item_id)?.category_id ?? null;
-  return { item_id: row.item_id, line_kind: row.line_kind as 'item' | 'option_child', category_id, ...figures };
+  const weighed = config.items.find((i) => i.item_id === row.item_id)?.requires_weighing === true ? { weighed: true as const } : {};
+  return { item_id: row.item_id, line_kind: row.line_kind as 'item' | 'option_child', category_id, ...figures, ...weighed };
 }
 
 describe('07 owner build: items from Food cost reads 1–4 (§3.3, §7.1 reads 5–8; G-5; T2)', () => {
@@ -106,6 +107,20 @@ describe('07 owner build: items from Food cost reads 1–4 (§3.3, §7.1 reads 5
     expect(doc.sums.items).toEqual(page.items.map((r) => asOwnerItem(r, config)));
     expect(doc.sums.items_meta?.open_units).toBe(4); // 3 naan + 1 piece, no invoice line yet
     expect(doc.sums.items_meta?.coverage_bp).toBe(page.totals.coverage_bp);
+  });
+
+  it('[07 v0.9.5 §19, Q07-23] a weighed item row says weighed: true (the screen shows orders); others carry no flag', async () => {
+    kit = await startKit();
+    const day = sessionId(kit.hub);
+    const o = appendOrder(kit.hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'W_N', item_id: FX.naan, quantity: 2 }, { order_item_id: 'W_P', item_id: FX.piece, quantity: 1 }] }).order_id;
+    await closeBill(kit, { order_id: o });
+    const entry = currentConfigEntry()!;
+    const config = entry.config;
+    swapBranchConfig({ ...entry, config: { ...config, items: config.items.map((it) => (it.item_id === FX.naan ? { ...it, requires_weighing: true } : it)) } });
+    const { doc } = await build(kit.hub, day);
+    const row = (id: string) => doc.sums.items.find((r) => 'item_id' in r && r.item_id === id) as Record<string, unknown>;
+    expect(row(FX.naan).weighed).toBe(true);
+    expect('weighed' in row(FX.piece)).toBe(false);
   });
 
   it('a session with no orders has no item rows', async () => {

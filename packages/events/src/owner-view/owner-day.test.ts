@@ -160,4 +160,13 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
     delete neither.item_id;
     expect(parse(withItems([neither])).success).toBe(false);
   });
+
+  it('[07 v0.9.5 §19, Q07-23] an item row may say weighed: true (shown as orders); only true, never on a deal', () => {
+    const doc = ownerDayFixture();
+    const [item, deal] = doc.sums.items as unknown as [Record<string, unknown>, Record<string, unknown>];
+    const withItems = (rows: unknown[]) => ({ ...doc, sums: { ...doc.sums, items: rows } });
+    expect(parse(withItems([{ ...item, weighed: true }])).success).toBe(true);
+    expect(parse(withItems([{ ...item, weighed: false }])).success).toBe(false);
+    expect(parse(withItems([{ ...deal, weighed: true }])).success).toBe(false);
+  });
 });

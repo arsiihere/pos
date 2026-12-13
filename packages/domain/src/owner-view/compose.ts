@@ -126,6 +126,7 @@ function head(m: MergedOwnerDays, names: OwnerNames, now: number, earlier: Reado
     now,
     as_of: asOfOf(m, earlier, opts),
     not_live_since: notLive !== null ? (opts.sync?.last_push_at ?? null) : null,
+    not_live: notLive,
     utc_offset_ms: m.utc_offset_ms,
     earlier_hub: ids,
     not_closed_earlier_hub: m.sessions.filter((s) => earlier.has(s.business_day_id) && !s.closed).map((s) => s.business_day_id),
@@ -180,7 +181,6 @@ function composeHome(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], na
     leak_usual_minor: meanOf(days, leakTotal),
     so_far: m.money?.hours != null ? { hours: m.money.hours, usual_hours: usualHours(days), now_hour: open ? Math.floor(minutes / 60) : null } : null,
     rules,
-    not_live,
     open_now:
       live === null
         ? null

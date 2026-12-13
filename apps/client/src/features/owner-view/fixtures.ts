@@ -46,6 +46,7 @@ const head = (over: Partial<OwnerViewHead> = {}): OwnerViewHead => ({
   now: NOW,
   as_of: NOW, // Q07-44: the data time (server contract v0.9.4)
   not_live_since: null,
+  not_live: null,
   utc_offset_ms: PKT,
   earlier_hub: [],
   not_closed_earlier_hub: [],

@@ -77,7 +77,7 @@ export interface OwnerItemsMeta {
  * child) row carries `item_id` and its category; a deal row carries `deal_id` and `category_id: null` (shown under
  * "Deals"). `line_kind` keeps Food cost's row key (an item and an option child may share an id). */
 export type OwnerItem =
-  | { item_id: string; line_kind: 'item' | 'option_child'; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }
+  | { item_id: string; line_kind: 'item' | 'option_child'; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; /** v0.9.5 (Q07-23): shown as orders */ weighed?: true }
   | { deal_id: string; line_kind: 'deal'; category_id: null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number };
 
 export interface OwnerShift {
@@ -340,6 +340,9 @@ export interface OwnerViewHead {
   as_of: number | null;
   /** v0.9.4 E15′ sheet: since when the branch is not live (`last_push_at`), null while live or on the hub. */
   not_live_since: number | null;
+  /** E15′ state (cloud), outside the rule-row cap; on every view (v0.9.5 §19: the "needs a Reset" banner shows on
+   *  Home, Sales and Leakage). Null on the hub. */
+  not_live: null | 'hub_offline' | 'data_delayed' | 'needs_reset';
   utc_offset_ms: number;
   /** Session ids from an earlier hub (chip "From an earlier hub"). */
   earlier_hub: string[];
@@ -379,8 +382,6 @@ export interface OwnerHomeView extends OwnerViewHead {
   /** "Sales so far vs usual" chart: the hours, the usual mean per clock hour (null below 2 dates), the current hour. */
   so_far: { hours: OwnerSalesBills[]; usual_hours: number[] | null; now_hour: number | null } | null;
   rules: OwnerRules;
-  /** E15′ state (cloud), kept outside the 12-row cap for the header's "Not live" banner. */
-  not_live: null | 'hub_offline' | 'data_delayed' | 'needs_reset';
   /** "Open now" (A6, G-11); null when there is no live section. */
   open_now: null | {
     due_minor: number;
