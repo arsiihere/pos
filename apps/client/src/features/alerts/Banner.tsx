@@ -119,7 +119,7 @@ export function topRoomPx(column: Element, cap: number): number {
 }
 
 /** ⚠️ 01d v1.3.41 QA26-3: the column height a top room must leave below it (else the stack overlays, no room) */
-export const TOP_ROOM_LEFT_PX = 300;
+export const TOP_ROOM_LEFT_PX = 120;
 
 function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, shown: string, onTooTall: () => void, cap: number = MAX_BANNERS, topOn: boolean = on): void {
   // the screen under the stack (floor → order screen while a banner shows): its targets are found again

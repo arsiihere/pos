@@ -99,12 +99,11 @@
 .pu.staff { --abn-fixed-h: 136px; --abn-more-h: 48px; }
 .pu.staff[lang="ur"] { --abn-fixed-h: 168px; }
 .pu.staff > .ph-band { --ph-card-h: var(--abn-fixed-h); --ph-more-h: var(--abn-more-h); position: relative; flex: none; height: calc(var(--ph-card-h) + 8px + var(--ph-more-h)); margin: 8px 12px 0; overflow: hidden; }
-.pu.staff > .ph-band:has(> .abns--phone > *, > .phone-flow > *) { z-index: 20; } /* a layer only while it shows something: empty, a sheet covers it */
 /* the keyboard is up (DN-B85, data-kb): the band takes no height, a card or toast overlays the top of the page */
 html[data-kb="up"] .pu.staff > .ph-band { height: 0; margin: 0; overflow: visible; }
 html[data-kb="up"] .pu.staff > .ph-band > .ph-band__empty { display: none; }
 .pu.staff > .ph-band > .ph-band__empty { position: absolute; inset: 0 0 auto; height: var(--ph-card-h); display: grid; place-items: center; border: 1px dashed var(--line, rgb(40 0 0 / 0.14)); border-radius: var(--r-xl); color: var(--muted); font-size: 14px; z-index: 0; }
-.pu.staff > .ph-band > .abns--phone { position: relative; margin: 0; display: flex; flex-direction: column; gap: 8px; z-index: 20; } /* the band is the layer (z 20, over a sheet's scrim at 10, #100) */
+.pu.staff > .ph-band > .abns--phone { position: relative; margin: 0; display: flex; flex-direction: column; gap: 8px; z-index: 20; } /* only the cards sit over a sheet's scrim (z 10, #100); the band's empty room never does */
 .pu.staff > .ph-band > .abns--phone > :not(.abn__more) { height: var(--ph-card-h); min-height: 0; box-sizing: border-box; overflow: hidden; flex: none; }
 .pu.staff > .ph-band > .abns--phone > .abn__more { height: var(--ph-more-h); min-height: 0; box-sizing: border-box; flex: none; }
 .pu.staff > .ph-band .abns--phone .ac__body { gap: 2px; }
