@@ -5,7 +5,12 @@
 # wake through qa.sh device. DEMO DATA only.
 #
 #   tools/qa/device.sh status                 adb state, model, Android, screen, Wi-Fi, awake / asleep
-#   tools/qa/device.sh connect [IP:PORT]      adb connect (the address is saved; no argument = the saved one). Never pairs.
+#   tools/qa/device.sh connect [IP:PORT]      QA26: finds the tablet (192.168.18.187) BY ITSELF: an already listed
+#                                             adb device, then the last good port (qa-local/device-port), then mDNS
+#                                             (_adb-tls-connect._tcp), then a scan of ports 30000-49999 (nmap if
+#                                             installed, else a parallel bash /dev/tcp loop) with adb connect on each
+#                                             open port. IP:PORT = connect to that address only. Never pairs.
+#                                             Every other command runs connect first when the tablet is not listed.
 #   tools/qa/device.sh shot                   screenshot -> qa-local/slips/device/<YYMMDD-HHMMSS>.png (prints the path)
 #   tools/qa/device.sh tap X Y                a tap at device pixels X Y (portrait 1200 x 2000 on the TCL)
 #   tools/qa/device.sh swipe X1 Y1 X2 Y2 [ms] a swipe (default 300 ms)
@@ -15,7 +20,7 @@
 #                                             because Wi-Fi off drops this wireless adb link; then adb reconnects.
 #                                             WARNING (QA25, TCL Android 11): Android turns Wireless debugging OFF
 #                                             when Wi-Fi drops, so adb does NOT come back: the owner must switch it on
-#                                             again and give the new IP:PORT (connect IP:PORT). Use it only with the owner at hand.
+#                                             again (connect then finds the new port). Use it only with the owner at hand.
 #   tools/qa/device.sh open chrome <device>   the kit device <device> (tablet1 | tablet2 | pass) in Chrome on the tablet
 #   tools/qa/device.sh open app               starts the Capacitor app (pk.arifchatkhara.pos)
 #   tools/qa/device.sh cdp chrome | app       adb forward: Chrome -> 127.0.0.1:9222, the app's WebView -> 127.0.0.1:9223
@@ -28,8 +33,6 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 QA=$ROOT/qa-local
-STATE=$QA/.state
-ADDR_FILE=$STATE/device-addr
 SHOTS=$QA/slips/device
 APP_ID=pk.arifchatkhara.pos
 CDP_CHROME=9222
@@ -39,19 +42,55 @@ die() { echo "device: $*" >&2; exit 2; }
 usage() { sed -n '2,/^set -euo/p' "$0" | sed -e '$d' -e 's/^# \{0,1\}//'; exit 2; }
 int() { [[ "$1" =~ ^[0-9]{1,5}$ ]] || die "'$1' is not a whole number"; }
 
-addr() {
-  [ -f "$ADDR_FILE" ] || die "no device address saved yet: tools/qa/device.sh connect <IP:PORT>"
-  cat "$ADDR_FILE"
+TABLET_IP=192.168.18.187
+PORT_FILE=$QA/device-port # QA26: the last port that connected (kept across resets; gitignored)
+UNREACHABLE="Tablet not reachable: check Wireless debugging is ON and the tablet is on the same Wi-Fi"
+
+# the adb serial of the tablet when adb lists it as "device" (IP:PORT, or its mDNS name), else nothing
+listed() {
+  adb devices 2>/dev/null | tr -d '\r' | awk -v ip="$TABLET_IP" '$2 == "device" && (index($1, ip ":") == 1 || $1 ~ /_adb-tls-connect/) { print $1; exit }'
 }
-online() { [ "$(adb -s "$(addr)" get-state 2>/dev/null || true)" = device ]; }
-reconnect() { # quiet: one adb connect to the saved address, then the state
-  adb connect "$(addr)" >/dev/null 2>&1 || true
-  online
+save_port() { echo "$1" >"$PORT_FILE"; }
+try_port() { # one adb connect (5 s cap: a port that is not adb can hang the handshake), then is it listed?
+  [[ "$1" =~ ^[0-9]{2,5}$ ]] || return 1
+  timeout 5 adb connect "$TABLET_IP:$1" >/dev/null 2>&1 || true
+  [ "$(adb -s "$TABLET_IP:$1" get-state 2>/dev/null || true)" = device ] || { adb disconnect "$TABLET_IP:$1" >/dev/null 2>&1 || true; return 1; }
+  save_port "$1"; echo "connected: $TABLET_IP:$1 ($2)" >&2
 }
+mdns_port() {
+  timeout 5 adb mdns services 2>/dev/null | tr -d '\r' | grep '_adb-tls-connect._tcp' | grep -o "$TABLET_IP:[0-9]*" | head -1 | cut -d: -f2
+}
+scan_ports() { # open TCP ports 30000-49999 on the tablet, one per line
+  if command -v nmap >/dev/null 2>&1; then
+    nmap -p 30000-49999 --open -T4 -n -Pn "$TABLET_IP" 2>/dev/null | awk -F/ '/^[0-9]+\/tcp +open/ { print $1 }'
+    return
+  fi
+  # 200 chunks of 100 ports in parallel; a closed port answers RST at once, each chunk is capped at 15 s
+  for base in $(seq 30000 100 49900); do
+    timeout 15 bash -c 'for ((p = $1; p < $1 + 100; p++)); do (exec 3<>"/dev/tcp/$2/$p") 2>/dev/null && echo "$p"; done' _ "$base" "$TABLET_IP" &
+  done
+  wait
+}
+auto_connect() {
+  local s p
+  s=$(listed); if [ -n "$s" ]; then [[ "$s" == "$TABLET_IP:"* ]] && save_port "${s##*:}"; return 0; fi
+  if [ -f "$PORT_FILE" ] && try_port "$(cat "$PORT_FILE")" "last good port"; then return 0; fi
+  p=$(mdns_port || true)
+  if [ -n "$p" ] && try_port "$p" mDNS; then return 0; fi
+  echo "scanning $TABLET_IP ports 30000-49999 ($(command -v nmap >/dev/null && echo nmap || echo 'bash /dev/tcp'))..." >&2
+  for p in $(scan_ports | sort -n); do
+    try_port "$p" "port scan" && return 0
+  done
+  return 1
+}
+# the serial every adb call uses: the listed tablet
+addr() { local s; s=$(listed); [ -n "$s" ] || s="$TABLET_IP:$(cat "$PORT_FILE" 2>/dev/null || echo 0)"; echo "$s"; }
+online() { [ -n "$(listed)" ]; }
+reconnect() { auto_connect 2>/dev/null; }
 need() {
   online && return 0
-  reconnect && return 0
-  die "the tablet ($(addr)) is not connected. Wireless debugging may be off or its port changed (reboot / Wi-Fi toggle): open Settings > Developer options > Wireless debugging on the tablet and give the kit operator the new IP:PORT (tools/qa/device.sh connect IP:PORT). No re-pairing needed."
+  auto_connect && return 0
+  die "$UNREACHABLE"
 }
 sh_() { adb -s "$(addr)" shell "$@"; }
 
@@ -63,14 +102,16 @@ shift || true
 case "$cmd" in
   connect)
     if [ $# -ge 1 ]; then
-      [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{2,5}$ ]] || die "address must be IP:PORT"
-      mkdir -p "$STATE"; echo "$1" >"$ADDR_FILE"
+      [[ "$1" =~ ^([0-9]{1,3}(\.[0-9]{1,3}){3}):([0-9]{2,5})$ ]] || die "address must be IP:PORT"
+      [ "${BASH_REMATCH[1]}" = "$TABLET_IP" ] || die "the kit's tablet is $TABLET_IP"
+      try_port "${BASH_REMATCH[3]}" "given" || die "adb connect $1 failed"
+    else
+      auto_connect || die "$UNREACHABLE"
     fi
-    adb connect "$(addr)"
-    online && echo "connected: $(addr)" || die "adb connect $(addr) failed (wireless debugging off, or a new port)"
+    echo "tablet: $(addr)"
     ;;
   status)
-    if ! online && ! reconnect; then echo "tablet $(addr): NOT connected"; exit 1; fi
+    if ! online && ! auto_connect; then echo "$UNREACHABLE"; exit 1; fi
     d=$(addr)
     echo "tablet $d: connected"
     echo "model: $(sh_ getprop ro.product.manufacturer | tr -d '\r') $(sh_ getprop ro.product.model | tr -d '\r') · Android $(sh_ getprop ro.build.version.release | tr -d '\r') (API $(sh_ getprop ro.build.version.sdk | tr -d '\r'))"
@@ -120,7 +161,7 @@ case "$cmd" in
       if reconnect; then echo "$(date +%T) Wi-Fi back, adb reconnected ($(addr))"; exit 0; fi
       sleep 5
     done
-    echo "$(date +%T) Wi-Fi should be back, but adb did not reconnect to $(addr): wireless debugging may have turned itself off or changed port. On the tablet: Developer options > Wireless debugging, then give the kit operator the new IP:PORT." >&2
+    echo "$(date +%T) Wi-Fi should be back, but adb did not reconnect to $(addr): $UNREACHABLE (Android 11 turns Wireless debugging off when Wi-Fi drops: switch it on again, then tools/qa/device.sh connect)." >&2
     exit 1
     ;;
   open)

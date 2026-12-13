@@ -155,17 +155,21 @@ Sana's shift is open on Counter 1. Cash she took is in her drawer.
 ## Real tablet over wireless adb (QA25, owner 2026-12-12)
 
 The owner's TCL tablet (9198S, Android 11, 1200 x 2000 px at 320 dpi = 600 x 1000 CSS px, dpr 2) on the same Wi-Fi,
-no USB. `tools/qa/device.sh` drives it with fixed subcommands only (`status`, `connect IP:PORT`, `shot`, `tap X Y`,
+no USB. `tools/qa/device.sh` drives it with fixed subcommands only (`status`, `connect [IP:PORT]`, `shot`, `tap X Y`,
 `swipe`, `text`, `back`, `home`, `wake`, `sleep`, `wifi off N`, `open chrome tablet1`, `open app`, `cdp chrome|app`,
 `app-pair tablet1`, `inspect chrome|app [text]`); run it with no argument for the list. Screenshots go to
 `qa-local/slips/device/` and stay across resets; the Kit tab lists the newest and has buttons for screenshot, Wi-Fi off
-60 s, sleep, wake and status.
+60 s, sleep, wake, status and Tablet: connect.
 
-- Connect: wireless debugging was paired once; after a reboot or a Wireless debugging toggle the port changes: the
-  owner reads the new IP:PORT on the tablet, then `tools/qa/device.sh connect IP:PORT` (no re-pairing).
+- Connect (QA26): wireless debugging was paired once; the port changes after a reboot or a Wireless debugging toggle.
+  `tools/qa/device.sh connect` finds it alone (192.168.18.187): the tablet if adb already lists it, the last good port
+  (`qa-local/device-port`, gitignored), mDNS `_adb-tls-connect._tcp`, then a scan of ports 30000-49999 (nmap if
+  installed, else a parallel bash `/dev/tcp` loop, ~15 s) with `adb connect` on each open port. Every other command
+  runs it first when the tablet is not listed. Nothing found = "Tablet not reachable: check Wireless debugging is ON
+  and the tablet is on the same Wi-Fi". `connect IP:PORT` still forces one address.
 - `wifi off N`: the tablet itself turns Wi-Fi off and back on after N s (adb drops meanwhile), then the script tries to
   reconnect. On the TCL (Android 11) it does NOT come back (QA25): Android switches Wireless debugging off when Wi-Fi
-  drops, so the owner must switch it on again and give the new IP:PORT. Run it only when the owner is at the tablet.
+  drops, so the owner must switch it on again (then `connect` finds the new port). Run it only when the owner is at the tablet.
 - Chrome: `open chrome tablet1` = http://<LAN_IP>:3303/qa/device (pre-paired as Tablet 1).
 - The app (debug APK, WebView debugging on): connect it to `<LAN_IP>:3300` on its first page, then
   `tools/qa/device.sh app-pair tablet1` writes Tablet 1's keys into its WebView (as /qa/device does) and opens /staff/.

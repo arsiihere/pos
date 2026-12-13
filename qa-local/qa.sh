@@ -34,7 +34,7 @@
 #   qa-local/qa.sh blank-save | blank-load   snapshot / restore the blank-built state (split the round, retry the day)
 #   qa-local/qa.sh lan on | off | status      QA25: the hub + device ports from the LOCAL SUBNET only (ufw), or from
 #                                     nowhere but this laptop; needs the one-time root helper (tools/qa/lan-firewall.sh)
-#   qa-local/qa.sh device status | shot | sleep | wake | wifi-off-60   QA25: the owner's real tablet over wireless adb
+#   qa-local/qa.sh device connect | status | shot | sleep | wake | wifi-off-60   QA25 (connect: QA26, finds the port itself): the owner's real tablet over wireless adb
 #                                     (tools/qa/device.sh; shots in qa-local/slips/device/, kept across resets)
 #
 # Ports: cloud 4300, hub 3300, devices 3301-3306 + Pass tablet 3311 (dine-in adds 3307-3310, 3312; blank: 3301-3311), control 3399, printers 9301 / 9302.
@@ -482,9 +482,9 @@ cmd_lan() { # on | off | status
 # QA25: the real tablet (fixed subcommands only; tools/qa/device.sh has the rest for the operator)
 cmd_device() {
   case "$1" in
-    status | shot | sleep | wake) "$ROOT/tools/qa/device.sh" "$1" ;;
+    connect | status | shot | sleep | wake) "$ROOT/tools/qa/device.sh" "$1" ;;
     wifi-off-60) "$ROOT/tools/qa/device.sh" wifi off 60 ;;
-    *) echo "usage: qa-local/qa.sh device status | shot | sleep | wake | wifi-off-60" >&2; exit 1 ;;
+    *) echo "usage: qa-local/qa.sh device connect | status | shot | sleep | wake | wifi-off-60" >&2; exit 1 ;;
   esac
 }
 
