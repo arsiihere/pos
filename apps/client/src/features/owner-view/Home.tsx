@@ -363,6 +363,8 @@ function NotLiveSheet({ view, state, onClose }: { view: OwnerHomeView; state: No
           <Tx k="owner_view.e15_sheet.what" v={{ t: <Ltr>{clock(dataAt(view), offset)}</Ltr> }} />
         </p>
         <p>{t(E15_DO[state])}</p>
+        {/* Q-1 (v0.9.6 §20): "Hub offline" is also what a refused key or a needed Reset looks like from here */}
+        {state === 'hub_offline' && <p data-offline-key>{t('owner_view.e15_sheet.do_offline_key')}</p>}
       </div>
     </Dialog>
   );

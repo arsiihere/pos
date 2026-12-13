@@ -5849,6 +5849,7 @@ export const en = {
   'owner_view.e15_sheet.what': 'The owner app has no fresh figures from this branch’s hub. What you see is as of {t}. Nothing is lost at the branch.',
   'owner_view.e15_sheet.since': 'Since {t}',
   'owner_view.e15_sheet.do_offline': 'The hub is offline. Check that the branch’s hub is switched on and has internet; the figures catch up by themselves.',
+  'owner_view.e15_sheet.do_offline_key': 'If the hub is on and has internet, the hub’s key may be refused or it may need a Reset: check the hub admin page.',
   'owner_view.e15_sheet.do_delayed': 'The hub is on but its figures are late. Ask the branch to check the internet; the figures catch up by themselves.',
   'owner_view.e15_sheet.do_reset': 'The branch hub needs a Reset (was it restored?). Someone at the branch who can close the business day presses Reset on the hub’s Owner sync tile.',
   'owner_view.all.not_live_since': 'Not live · since {t}',

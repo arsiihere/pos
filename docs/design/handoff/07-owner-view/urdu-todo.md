@@ -308,3 +308,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.day_missing_body` | It may have been replaced or removed at the branch. Nothing is lost. | ہو سکتا ہے برانچ پر یہ بدل دیا گیا یا ہٹا دیا گیا ہو۔ کچھ ضائع نہیں ہوا۔ |
 | `owner_view.day_missing_open` | Open the newest day | تازہ ترین دن کھولیں |
 | `owner_view.all.closed_n` | {n} days closed | {n} دن بند |
+| `owner_view.e15_sheet.do_offline_key` | If the hub is on and has internet, the hub’s key may be refused or it may need a Reset: check the hub admin page. | اگر ہب آن ہے اور انٹرنیٹ ہے تو ہو سکتا ہے ہب کی کلید رد ہو رہی ہو یا اسے ری سیٹ چاہیے: ہب ایڈمن صفحہ دیکھیں۔ |

@@ -1026,6 +1026,19 @@ describe('[Q07-45, Q07-46 / v0.9.4 §3.6 E15′] Not live: since when, needs a R
     act(() => sheet?.querySelector<HTMLButtonElement>('button[data-close]')?.click());
     expect(q('[data-sheet="not-live"]')).toBeNull();
   });
+
+  it('[Q-1, v0.9.6 §20] hub_offline lists "key may be refused … Reset … hub admin page"; the other states do not', async () => {
+    for (const state of ['hub_offline', 'data_delayed'] as const) {
+      m.unmount();
+      m = mount();
+      window.location.hash = '';
+      await show(fixtureApi({ home: () => Promise.resolve(e15(state)) }).api);
+      act(() => q<HTMLButtonElement>('[data-rule="E15"]')?.click());
+      const text = q('[data-sheet="not-live"]')?.textContent ?? '';
+      if (state === 'hub_offline') expect(text).toMatch(/key may be refused.*Reset.*hub admin page/);
+      else expect(text).not.toContain('key may be refused');
+    }
+  });
 });
 
 describe('[Q07-42, Q07-46, Q07-18] All-branches cards: Live / Day closed from `open`, Not live since when and why, every card timed', () => {
