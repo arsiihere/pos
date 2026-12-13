@@ -186,6 +186,7 @@ describe('[07 T7] E15′ — not live (cloud, hub clock C-10)', () => {
     open_business_day_id: 'TODAY',
     open_as_of: C - 30_000,
     hub_last_seen_at: C - 30_000,
+    needs_reset: false,
     ...o,
   });
   const e15 = (s: OwnerSyncFacts) => rulesOf(open(), C, { ...OPTS, sync: s }).rows.filter((r) => r.id === 'E15');
@@ -214,6 +215,14 @@ describe('[07 T7] E15′ — not live (cloud, hub clock C-10)', () => {
   it('[07 T7] no open session, or a view of another session → none', () => {
     expect(e15(sync({ open_business_day_id: null, last_push_at: C - HOUR }))).toEqual([]);
     expect(notLiveState(sync({ last_push_at: C - HOUR }), ['OTHER'])).toBeNull();
+  });
+
+  it('[Q07-47, v0.9.4 §3.6] needs_reset → E15′ "needs_reset", even while pushes are fresh and for a view without the open session', () => {
+    expect(e15(sync({ needs_reset: true }))).toEqual([
+      { id: 'E15', severity: 'high', value_minor: 0, target: { tab: 'home', kind: null, ref: null }, state: 'needs_reset' },
+    ]);
+    expect(notLiveState(sync({ needs_reset: true }), ['OTHER'])).toBe('needs_reset');
+    expect(notLiveState(sync({ needs_reset: true, open_business_day_id: null, last_push_at: C - HOUR }), [])).toBe('needs_reset');
   });
 
   it('[07 T7] the hub (no sync facts) never fires E15′; Home carries not_live outside the cap', () => {

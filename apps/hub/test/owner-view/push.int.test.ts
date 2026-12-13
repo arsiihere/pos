@@ -81,6 +81,17 @@ describe('[07 §7.2 step 3, T14] owner push', () => {
     expect(first).toEqual({ business_day_id: 'BDO', schema_version: 1, doc_hash: 'H_BDO', built_seq: 100, as_of: 500, doc: { meta: { business_day_id: 'BDO' }, filler: '' } });
   });
 
+  it('[Q07-47, v0.9.4 §6.2] the envelope carries hub_seq = the hub-stream head at push, read in the same pending statement', async () => {
+    syncRow();
+    const head = db().prepare('SELECT COALESCE(MAX(seq), 0) FROM events').pluck().get() as number;
+    expect(head).toBeGreaterThan(0);
+    const counter = statementCounter(db());
+    cloud.answers.push(ok([]));
+    await push();
+    expect(counter.count).toBe(2); // heartbeat: pending read + status update
+    expect(cloud.sent[0]!.body.hub_seq).toBe(head);
+  });
+
   it('open session whose build is not current → open_as_of is its doc built_at, not now', async () => {
     syncRow();
     doc('BDO', 3, { closed: 0, pushed: true });

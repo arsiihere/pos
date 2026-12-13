@@ -17,9 +17,10 @@ const gzip = promisify(gzipCb);
 /** §7.2: the gzipped batch bound (the cloud's own limit is 1 MiB compressed, §7.3). */
 export const OWNER_PUSH_PACK_BYTES = 512 * 1024;
 
-/** One statement: the sync row, the open doc's built_at, and the pending docs (a LEFT JOIN, so a heartbeat still reads the row). */
+/** One statement: the sync row, the open doc's built_at, the hub-stream head (v0.9.4 Q07-47 hub_seq), and the pending docs (a LEFT JOIN, so a heartbeat still reads the row). */
 const PENDING_SQL = `
 SELECT s.generation, s.status, (SELECT built_at FROM owner_days WHERE business_day_id = @open) AS open_built_at,
+       (SELECT COALESCE(MAX(seq), 0) FROM events) AS hub_seq,
        d.business_day_id, d.schema_version, d.doc_hash, d.built_seq, d.built_at AS as_of, d.doc_json
   FROM owner_sync_state s
   LEFT JOIN (SELECT * FROM owner_days
@@ -52,6 +53,7 @@ type PendingRow = {
   generation: number;
   status: 'ok' | 'reset_required' | 'unauthorized' | 'offline';
   open_built_at: number | null;
+  hub_seq: number;
   business_day_id: string | null;
   schema_version: number;
   doc_hash: string;
@@ -73,7 +75,7 @@ export async function pushOwnerDays(deps: OwnerPushDeps, open: { id: string | nu
   if (head === undefined || head.status === 'reset_required') return;
   const pending = head.status === 'unauthorized' ? [] : rows.filter((r) => r.business_day_id !== null);
   const now = deps.clock.branchNow();
-  const envelope = `{"hub_time":${now},"generation":${head.generation},"open_business_day_id":${JSON.stringify(open.id)},"open_as_of":${
+  const envelope = `{"hub_time":${now},"generation":${head.generation},"hub_seq":${head.hub_seq},"open_business_day_id":${JSON.stringify(open.id)},"open_as_of":${
     open.id === null ? 'null' : open.current ? now : JSON.stringify(head.open_built_at)
   },"docs":[`;
   // The stored doc_json goes into the body as it is (no parse and re-stringify).

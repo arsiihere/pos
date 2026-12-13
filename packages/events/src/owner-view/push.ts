@@ -17,6 +17,7 @@ export const OwnerPushRequest = z
   .object({
     hub_time: Int,
     generation: Int.nonnegative(),
+    hub_seq: Int.nonnegative(), // v0.9.4 Q07-47: the hub-stream head at push
     open_business_day_id: IdKey.nullable(),
     open_as_of: Int.nullable(),
     docs: z.array(z.unknown()).max(OWNER_PUSH_MAX_DOCS),

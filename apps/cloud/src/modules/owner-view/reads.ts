@@ -88,7 +88,8 @@ export async function ownerDays(deps: OwnerReadDeps, tenant: TenantContext, bran
 export function OWNER_SYNC_SQL(oneBranch: boolean): string {
   return `
 SELECT b.branch_id, b.hub_last_seen_at::float8 AS hub_last_seen_at, t.currency_code, s.last_push_at::float8 AS last_push_at,
-       s.last_hub_time::float8 AS last_hub_time, s.open_business_day_id, s.open_as_of::float8 AS open_as_of
+       s.last_hub_time::float8 AS last_hub_time, s.open_business_day_id, s.open_as_of::float8 AS open_as_of,
+       COALESCE(s.needs_reset, false) AS needs_reset
   FROM branches b
   JOIN tenants t ON t.tenant_id = b.tenant_id
   LEFT JOIN branch_owner_sync s ON s.tenant_id = b.tenant_id AND s.branch_id = b.branch_id
@@ -104,6 +105,7 @@ export interface SyncRow {
   last_hub_time: number | null;
   open_business_day_id: string | null;
   open_as_of: number | null;
+  needs_reset: boolean;
 }
 
 /** The compose inputs a sync row gives: N-4 `now`, E15′ facts, minor_per_unit (the branch currency's 10^exponent). */
@@ -126,6 +128,7 @@ export function composeContext(row: SyncRow | undefined, cloudNow: number): { no
       open_business_day_id: row.open_business_day_id,
       open_as_of: row.open_as_of,
       hub_last_seen_at: row.hub_last_seen_at,
+      needs_reset: row.needs_reset,
     },
   };
 }

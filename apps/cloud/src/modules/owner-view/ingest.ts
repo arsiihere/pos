@@ -108,7 +108,8 @@ export function checkOwnerDoc(entry: unknown, branchId: string): { ok: true; doc
   };
 }
 
-// §6.2 processing, one transaction, 3 statements (lock/create, upsert, sync update); a reset_required answer is 1.
+// §6.2 processing, one transaction, 3 statements (lock/create, upsert, sync update); a reset_required answer is 1, the
+// v0.9.4 restore check (2a) 2 (lock, needs_reset).
 export async function ingestOwnerDays(
   pool: pg.Pool,
   clock: Clock,
@@ -135,15 +136,21 @@ export async function ingestOwnerDays(
   return inTransaction(pool, async (client) => {
     const repo = new TenantScopedRepository(tenant, client);
     // 1. lock or create the branch's sync row (ON CONFLICT DO UPDATE takes the row lock: ingests of one branch serialise)
-    const [locked] = await repo.query<{ generation: number }>(
+    const [locked] = await repo.query<{ generation: number; max_hub_seq: string | null; needs_reset: boolean }>(
       `INSERT INTO branch_owner_sync (tenant_id, branch_id) SELECT $1, $3 WHERE $3 = ANY($2)
        ON CONFLICT (tenant_id, branch_id) DO UPDATE SET generation = branch_owner_sync.generation
-       RETURNING generation`,
+       RETURNING generation, max_hub_seq, needs_reset`,
       [branchId],
     );
     if (locked === undefined) throw new DomainError('BRANCH_API_KEY_INVALID');
     // 2. a hub behind the cloud's generation must reset first; nothing is stored
     if (push.generation < locked.generation) return { status: 'reset_required', results: [] };
+    // 2a. v0.9.4 Q07-47: a hub stream never goes backwards, so a lower head in the same generation is a restored (or
+    //     swapped-back) hub. needs_reset is sticky until a Reset gives a new generation; nothing else is stored.
+    if (push.generation === locked.generation && (locked.needs_reset || (locked.max_hub_seq !== null && push.hub_seq < Number(locked.max_hub_seq)))) {
+      await repo.query(`UPDATE branch_owner_sync SET needs_reset = true WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`, [branchId]);
+      return { status: 'reset_required', results: [] };
+    }
     // 3. one upsert with the store rule; `prior` reads the rows as they were before it (same snapshot)
     const rows = await repo.query<{ business_day_id: string; stored: boolean; prior_hash: string | null }>(
       `WITH input AS (
@@ -179,12 +186,15 @@ export async function ingestOwnerDays(
       const result = r.stored ? 'stored' : r.prior_hash === row.doc_hash ? 'unchanged' : 'stale';
       results[index] = { business_day_id: row.business_day_id, result };
     }
-    // 4. freshness for heartbeats too; GREATEST so a restored cloud never hands out a generation twice (C-12)
+    // 4. freshness for heartbeats too; GREATEST so a restored cloud never hands out a generation twice (C-12); max_hub_seq
+    //    starts again (and needs_reset clears) when the generation rose
     await repo.query(
       `UPDATE branch_owner_sync SET last_push_at = $4, last_hub_time = $5, open_business_day_id = $6, open_as_of = $7,
-              generation = GREATEST(generation, $8)
+              generation = GREATEST(generation, $8),
+              max_hub_seq = CASE WHEN $8 > generation THEN $9 ELSE GREATEST(max_hub_seq, $9) END,
+              needs_reset = CASE WHEN $8 > generation THEN false ELSE needs_reset END
         WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`,
-      [branchId, now, push.hub_time, push.open_business_day_id, push.open_as_of, push.generation],
+      [branchId, now, push.hub_time, push.open_business_day_id, push.open_as_of, push.generation, push.hub_seq],
     );
     return { status: 'ok', results: results as OwnerDocResult[] };
   });

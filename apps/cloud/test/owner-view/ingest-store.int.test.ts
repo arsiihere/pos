@@ -47,6 +47,13 @@ async function sync() {
   );
   return rows[0];
 }
+async function guard() {
+  const { rows } = await cloud.pool.query(
+    `SELECT max_hub_seq::text, needs_reset FROM branch_owner_sync WHERE tenant_id = $1 AND branch_id = $2`,
+    [f.tenantId, branch],
+  );
+  return rows[0];
+}
 // every answer is checked against the shared contract (07 v0.9.3 §6.2: OwnerPushResponse in @pos/events)
 const results = (response: { json(): unknown }) => OwnerPushResponse.parse(response.json()).data.results;
 
@@ -176,6 +183,37 @@ describe('[07 T18] store rule', () => {
       expect(answers.map((a) => a.statusCode)).toEqual([200, 200]);
       expect(await row('DAY_1')).toMatchObject({ built_seq: 200, doc_hash: ownerDayHash(high) });
     }
+  });
+
+  it('[Q07-47, v0.9.4 2a] same generation, hub_seq below max_hub_seq → reset_required; only needs_reset is written; 2 statements; sticky', async () => {
+    await push(cloud, f.branchKey, body(1, [pushDoc(ownerDoc(branch, 'DAY_1'), 100)], { hub_seq: 500 }));
+    await push(cloud, f.branchKey, body(1, [], { hub_seq: 520 }));
+    expect(await guard()).toEqual({ max_hub_seq: '520', needs_reset: false });
+    const before = { doc: await row('DAY_1'), sync: await sync() };
+    cloud.clock.set(T + 60_000);
+    // a restored hub: same generation, its stream head went backwards; its doc would even win on built_seq
+    const restored = await push(cloud, f.branchKey, body(1, [pushDoc(ownerDoc(branch, 'DAY_1', (d) => void (d.sums.money.sales_minor += 7)), 900)], { hub_seq: 510, hub_time: 7 }));
+    expect(OwnerPushResponse.parse(restored.json())).toEqual({ data: { status: 'reset_required', results: [] } });
+    expect(counter.count).toBe(2);
+    expect({ doc: await row('DAY_1'), sync: await sync() }).toEqual(before);
+    expect(await guard()).toEqual({ max_hub_seq: '520', needs_reset: true });
+    // sticky: the original hub (head not behind) is refused too until a Reset; still nothing stored
+    const original = await push(cloud, f.branchKey, body(1, [pushDoc(ownerDoc(branch, 'DAY_2'), 950)], { hub_seq: 530 }));
+    expect(original.json()).toEqual({ data: { status: 'reset_required', results: [] } });
+    expect(counter.count).toBe(2);
+    expect(await row('DAY_2')).toBeUndefined();
+    expect({ doc: await row('DAY_1'), sync: await sync() }).toEqual(before);
+  });
+
+  it('[Q07-47] a higher generation (C-12 path) starts max_hub_seq again from its hub_seq and clears needs_reset', async () => {
+    await push(cloud, f.branchKey, body(1, [], { hub_seq: 900 }));
+    await push(cloud, f.branchKey, body(1, [], { hub_seq: 10 })); // → needs_reset
+    expect(await guard()).toEqual({ max_hub_seq: '900', needs_reset: true });
+    const next = await push(cloud, f.branchKey, body(2, [], { hub_seq: 40 }));
+    expect(next.json().data.status).toBe('ok');
+    expect(await guard()).toEqual({ max_hub_seq: '40', needs_reset: false });
+    await push(cloud, f.branchKey, body(2, [], { hub_seq: 60 }));
+    expect(await guard()).toEqual({ max_hub_seq: '60', needs_reset: false });
   });
 
   it('[C-12] a cloud restored behind the hub: the hub generation is raised by GREATEST, never lowered', async () => {

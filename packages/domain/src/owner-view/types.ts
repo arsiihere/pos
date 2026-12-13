@@ -288,7 +288,7 @@ export type OwnerRuleRow =
   /** E10: fiscal refused. */
   | (OwnerRuleBase & { id: 'E10'; rejected: number; pending: number })
   /** E15′: not live (cloud only). */
-  | (OwnerRuleBase & { id: 'E15'; state: 'hub_offline' | 'data_delayed' });
+  | (OwnerRuleBase & { id: 'E15'; state: 'hub_offline' | 'data_delayed' | 'needs_reset' });
 
 /** At most 12 rows (sorted by severity, then Rs), plus "N more". */
 export interface OwnerRules {
@@ -306,6 +306,8 @@ export interface OwnerSyncFacts {
   open_business_day_id: string | null;
   open_as_of: number | null;
   hub_last_seen_at: number | null;
+  /** v0.9.4 Q07-47: branch_owner_sync.needs_reset (a restored hub pushed; sticky until a Reset). */
+  needs_reset: boolean;
 }
 
 // ---- Compose output ---------------------------------------------------------------------------------------------------
@@ -363,7 +365,7 @@ export interface OwnerHomeView extends OwnerViewHead {
   so_far: { hours: OwnerSalesBills[]; usual_hours: number[] | null; now_hour: number | null } | null;
   rules: OwnerRules;
   /** E15′ state (cloud), kept outside the 12-row cap for the header's "Not live" banner. */
-  not_live: null | 'hub_offline' | 'data_delayed';
+  not_live: null | 'hub_offline' | 'data_delayed' | 'needs_reset';
   /** "Open now" (A6, G-11); null when there is no live section. */
   open_now: null | {
     due_minor: number;
@@ -442,7 +444,7 @@ export interface OwnerBranchCard {
   leak_total_minor: number | null;
   rules_n: number;
   /** E15′. */
-  not_live: null | 'hub_offline' | 'data_delayed';
+  not_live: null | 'hub_offline' | 'data_delayed' | 'needs_reset';
   earlier_hub: boolean;
 }
 
