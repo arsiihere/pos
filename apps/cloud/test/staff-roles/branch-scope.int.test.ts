@@ -85,4 +85,24 @@ describe('[Q07-2] staff reads and Reset PIN follow the token\'s allowed branches
     for (const s of [a, c]) expect((await setPin(s.staff_id, ownerA)).statusCode, s.display_name).toBe(200);
     expect((await setPin(b.staff_id, f.token)).statusCode).toBe(200); // the full owner still can
   });
+
+  it('[Q07-2 owner 2026-12-13] a person in no branch: hidden from owner-a (list and PIN, 404); only the full-tenant owner sees them', async () => {
+    const [b0] = [f.branches[0]!];
+    const n = await create('Nadia (no branch)', [b0]);
+    await cloud.pool.query(`DELETE FROM staff_branches WHERE tenant_id = $1 AND staff_id = $2`, [f.tenantId, n.staff_id]);
+    const ownerA = f.tokenFor([b0]);
+
+    const scoped = await list(ownerA);
+    expect(scoped.status, scoped.body).toBe(200);
+    expect(scoped.staff.map((s) => s.staff_id)).not.toContain(n.staff_id);
+    expect(scoped.staff.every((s) => s.branch_ids.length > 0)).toBe(true);
+    const full = await list(f.token);
+    expect(full.staff.find((s) => s.staff_id === n.staff_id)?.branch_ids).toEqual([]);
+
+    const outside = await setPin(n.staff_id, ownerA);
+    expect(outside.statusCode, outside.body).toBe(404);
+    expect(outside.json().error).toMatchObject({ code: 'STAFF_NOT_FOUND', details: { staff_id: n.staff_id } });
+    expect(await pinSetAt(n.staff_id)).toBeNull();
+    expect((await setPin(n.staff_id, f.token)).statusCode).toBe(200);
+  });
 });
