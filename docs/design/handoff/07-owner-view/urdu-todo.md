@@ -183,6 +183,8 @@ Check these points in particular:
 | `admin.owner_sync.reset_required` | Reset required | ری سیٹ ضروری |
 | `admin.owner_sync.reset_required_b` | Owner sync was reset by another hub or a restore. Press Reset if this is the branch’s hub. | مالک کی ہم آہنگی کسی اور ہب یا بیک اپ بحالی نے ری سیٹ کی۔ اگر یہی برانچ کا ہب ہے تو ری سیٹ دبائیں۔ |
 | `admin.owner_sync.not_accepted` | {n} days not accepted | {n} دن قبول نہیں ہوئے |
+| `admin.owner_sync.not_accepted_one` | 1 day not accepted | 1 دن قبول نہیں ہوا |
+| `admin.owner_sync.reset_banner` | Owner sync was reset by another hub or a restore. Press Reset if this is the branch's hub. | مالک کی ہم آہنگی کسی دوسرے ہب یا بحالی سے ری سیٹ ہوئی۔ اگر یہی برانچ کا ہب ہے تو ری سیٹ دبائیں۔ |
 | `admin.owner_sync.not_accepted_b` | They are retried every 24 h and when the hub restarts. | انہیں ہر 24 گھنٹے اور ہب دوبارہ چلنے پر پھر بھیجا جاتا ہے۔ |
 | `admin.owner_sync.stale` | Owner sync may need Reset (was this hub restored?) | شاید ری سیٹ کی ضرورت ہے (کیا یہ ہب بیک اپ سے بحال ہوا؟) |
 | `admin.owner_sync.ok_b` | The owner app has every day up to now. | مالک کی ایپ کے پاس اب تک کا ہر دن ہے۔ |
