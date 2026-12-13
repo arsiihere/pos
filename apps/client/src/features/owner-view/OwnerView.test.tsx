@@ -648,3 +648,16 @@ describe('[Q07 MINOR approver "No approver" bucket] value approved by no one sho
     expect(qa('[data-card="people"] .ov-row').some((r) => r.textContent?.startsWith('No approver'))).toBe(false);
   });
 });
+
+describe('[Q07 MINOR dates on shift rows] over several dates each shift says its date', () => {
+  it('7 days: "11 Dec" on each shift row; one date: no date', async () => {
+    window.location.hash = '#/?tab=leakage&range=7&from=2026-12-05&to=2026-12-11';
+    await show(fixtureApi().api);
+    expect(qa('[data-card="cash"] .ov-shift').every((r) => r.querySelector('[data-shift-date]')?.textContent === '11 Dec')).toBe(true);
+    m.unmount();
+    m = mount();
+    window.location.hash = '#/?tab=leakage';
+    await show(fixtureApi().api);
+    expect(q('[data-card="cash"] [data-shift-date]')).toBeNull();
+  });
+});

@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
 import type { OwnerApi } from './api';
-import { clock, money, times, weekdayName } from './format';
+import { clock, dayMonth, localDate, money, times, weekdayName } from './format';
 import { KIND_ICON, kindLabel, reasonLabel, staffName } from './labels';
 import type { OwnerFocus, OwnerRange } from './OwnerView';
 import { Amt, BuildingCard, Card, DeltaChip, Ltr, Missing, NoDataCard, Rs, Tile, Tx, useLanding } from './parts';
@@ -67,9 +67,9 @@ export function Leakage({
       {state.status === 'ok' &&
         !state.data.building &&
         (open !== null ? (
-          <KindDetail view={state.data.view} kind={open} span={spanLabel(range)} focus={focus!} stale={state.stale} onBack={() => onFocus(null)} />
+          <KindDetail view={state.data.view} kind={open} span={spanLabel(range)} dated={range.from !== range.to} focus={focus!} stale={state.stale} onBack={() => onFocus(null)} />
         ) : (
-          <LeakList view={state.data.view} isToday={range.from === today && range.to === today} stale={state.stale} focus={focus} onOpen={(kind) => onFocus({ kind, ref: null, older: false })} />
+          <LeakList view={state.data.view} isToday={range.from === today && range.to === today} dated={range.from !== range.to} stale={state.stale} focus={focus} onOpen={(kind) => onFocus({ kind, ref: null, older: false })} />
         ))}
     </div>
   );
@@ -78,6 +78,7 @@ export function Leakage({
 function LeakList({
   view,
   isToday,
+  dated,
   stale,
   focus,
   onOpen,
@@ -85,6 +86,7 @@ function LeakList({
   view: OwnerLeaksView;
   /** QA1 MINOR: "None today" only when the range is today; "None" for any other range. */
   isToday: boolean;
+  dated: boolean;
   stale: boolean;
   focus: OwnerFocus | null;
   onOpen: (k: OwnerLeakKind) => void;
@@ -159,7 +161,7 @@ function LeakList({
         </Card>
       )}
 
-      <CashShifts view={view} hl={focus?.kind === 'cash' ? focus.ref : null} landed={focus?.kind === 'cash' && focus.section === true} />
+      <CashShifts view={view} hl={focus?.kind === 'cash' ? focus.ref : null} landed={focus?.kind === 'cash' && focus.section === true} dated={dated} />
 
       <Card name="to-verify" title={dt('mgr.verify')} landed={focus?.kind === 'to_verify' && focus.section === true}>
         {view.to_verify === null ? (
@@ -238,7 +240,8 @@ function ShiftChip({ s }: { s: OwnerShift }) {
   );
 }
 
-function CashShifts({ view, hl, landed = false }: { view: OwnerLeaksView; hl: string | null; landed?: boolean }) {
+/** `dated` (QA1 MINOR): over several dates a shift row says its date (the hub's day of its opening). */
+function CashShifts({ view, hl, landed = false, dated = false }: { view: OwnerLeaksView; hl: string | null; landed?: boolean; dated?: boolean }) {
   const ref = useScrollTo(hl);
   return (
     <Card name="cash" title={t('owner_view.cash_shifts')} aside={dt('shift.diff')} landed={landed}>
@@ -257,6 +260,14 @@ function CashShifts({ view, hl, landed = false }: { view: OwnerLeaksView; hl: st
                   <ShiftChip s={s} />
                 </div>
                 <p className="ov-card__p">
+                  {dated && s.opened_at !== null && (
+                    <>
+                      <Ltr>
+                        <span data-shift-date>{dayMonth(localDate(s.opened_at, view.utc_offset_ms))}</span>
+                      </Ltr>
+                      {' · '}
+                    </>
+                  )}
                   {shiftLine(view, s)}
                   {s.reason_code !== null && <> · {reasonLabel(view.names, 'cash', s.reason_code)}</>}
                   {s.closed_at !== null && s.state !== null && <> · {t(s.state === 'signed_off' ? 'owner_view.signed_off' : 'owner_view.signoff_wait')}</>}
@@ -332,6 +343,7 @@ function KindDetail({
   view,
   kind,
   span,
+  dated,
   focus,
   stale,
   onBack,
@@ -340,6 +352,7 @@ function KindDetail({
   kind: OwnerLeakKind;
   /** Q07-6: the dates shown, named in the header ("Thu 10 Dec", "5 Dec – 11 Dec"). */
   span: string;
+  dated: boolean;
   focus: OwnerFocus;
   stale: boolean;
   onBack: () => void;
@@ -402,7 +415,7 @@ function KindDetail({
             </p>
           )}
 
-          {kind === 'not_received' && <CashShifts view={{ ...view, cash: view.cash === null ? null : { shifts: view.cash.shifts.filter((s) => s.not_received_minor > 0) } }} hl={hl} />}
+          {kind === 'not_received' && <CashShifts view={{ ...view, cash: view.cash === null ? null : { shifts: view.cash.shifts.filter((s) => s.not_received_minor > 0) } }} hl={hl} dated={dated} />}
 
           {(Object.keys(k.by_requester).length > 0 || Object.keys(k.by_approver).length > 0 || noApproverMinor(k) > 0) && (
             <Card name="people">
