@@ -7,6 +7,7 @@ import {
   type OwnerDayAnyVersion,
   type OwnerEvidence,
   type OwnerItemsMeta,
+  type OwnerItemStatus,
   type OwnerLeakKind,
   type OwnerNames,
   type OwnerSalesBills,
@@ -109,6 +110,11 @@ function mergeMoney(docs: readonly OwnerDayAnyVersion[], dates: readonly string[
   };
 }
 
+/** v0.9.6 Q07-1 (08 Food cost's rule): 'costed' only when both are, 'no_recipe' only when both are, else 'partial'. */
+export function combineItemStatus(a: OwnerItemStatus, b: OwnerItemStatus): OwnerItemStatus {
+  return a === b ? a : 'partial';
+}
+
 function mergeItems(docs: readonly OwnerDayAnyVersion[]): MergedOwnerDays['items'] {
   const lists = section(docs, 'items');
   if (lists === null) return null;
@@ -125,6 +131,7 @@ function mergeItems(docs: readonly OwnerDayAnyVersion[]): MergedOwnerDays['items
         cur.cost_minor += it.cost_minor;
         cur.uncosted_units += it.uncosted_units;
         if ('weighed' in it && it.weighed === true && 'item_id' in cur) cur.weighed = true; // v0.9.5 (Q07-23): any doc says so
+        cur.status = combineItemStatus(cur.status, it.status); // v0.9.6 Q07-1: Food cost's rule
       }
     }
   }

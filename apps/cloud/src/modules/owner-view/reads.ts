@@ -90,7 +90,7 @@ export function OWNER_SYNC_SQL(oneBranch: boolean): string {
   return `
 SELECT b.branch_id, b.hub_last_seen_at::float8 AS hub_last_seen_at, t.currency_code, s.last_push_at::float8 AS last_push_at,
        s.last_hub_time::float8 AS last_hub_time, s.open_business_day_id, s.open_as_of::float8 AS open_as_of,
-       COALESCE(s.needs_reset, false) AS needs_reset
+       COALESCE(s.needs_reset, false) AS needs_reset, s.stale_hub_seen_at::float8 AS stale_hub_seen_at
   FROM branches b
   JOIN tenants t ON t.tenant_id = b.tenant_id
   LEFT JOIN branch_owner_sync s ON s.tenant_id = b.tenant_id AND s.branch_id = b.branch_id
@@ -107,6 +107,7 @@ export interface SyncRow {
   open_business_day_id: string | null;
   open_as_of: number | null;
   needs_reset: boolean;
+  stale_hub_seen_at: number | null;
 }
 
 /** The compose inputs a sync row gives: N-4 `now`, E15′ facts, minor_per_unit (the branch currency's 10^exponent). */
@@ -129,6 +130,7 @@ export function composeContext(
     open_as_of: row.open_as_of,
     hub_last_seen_at: row.hub_last_seen_at,
     needs_reset: row.needs_reset,
+    stale_hub_seen_at: row.stale_hub_seen_at,
   };
   // N-4; Q07-44 (v0.9.4): while the branch is not live (E15′, needs a Reset) compose's now stops at last_hub_time, so
   // figures and ages stop at the data's time. (An earlier-hub open session has no live section, so its now is moot.)
@@ -277,7 +279,7 @@ export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, 
   const cards = syncs.map((sync) => {
     const mine = rows.filter((r) => r.role !== 'date' && r.branch_id === sync.branch_id);
     const day = mine.filter((r) => r.role === 'target').map((r) => r.doc);
-    if (day.length === 0) return branchCard(sync.branch_id, date, null, weekdayOf(date));
+    if (day.length === 0) return branchCard(sync.branch_id, date, null, weekdayOf(date), sync.last_push_at !== null);
     const ctx = composeContext(sync, cloudNow);
     const home = composeOwnerView(
       mergeOwnerDays(day),
@@ -286,7 +288,7 @@ export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, 
       ctx.now,
       { earlier_hub: earlierOf(mine), minor_per_unit: ctx.minor_per_unit, sync: ctx.sync, open_as_of: ctx.open_as_of },
     ).home;
-    return branchCard(sync.branch_id, date, home, weekdayOf(date));
+    return branchCard(sync.branch_id, date, home, weekdayOf(date), sync.last_push_at !== null);
   });
   return composeBranches(date, cards);
 }

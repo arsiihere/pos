@@ -64,7 +64,7 @@ describe('[07 §6.3] GET /v1/admin/owner-view/sales and /leaks', () => {
       const range = all.filter((d) => d.meta.business_date >= from && d.meta.business_date <= to);
       // Q07-7: the pool is every doc the read brings, the range's own included (compose takes only earlier dates)
       const pool = all.filter((d) => d.meta.business_date <= to);
-      const sync = { cloud_now: T, last_push_at: T, last_hub_time: HUB, open_business_day_id: null, open_as_of: null, hub_last_seen_at: null, needs_reset: false };
+      const sync = { cloud_now: T, last_push_at: T, last_hub_time: HUB, open_business_day_id: null, open_as_of: null, hub_last_seen_at: null, needs_reset: false, stale_hub_seen_at: null };
       const seen = (await cloud.pool.query(`SELECT hub_last_seen_at::float8 AS h FROM branches WHERE branch_id = $1`, [A])).rows[0]!.h as number | null;
       const expected = composeOwnerView(mergeOwnerDays(range), pool, EMPTY, cloudComposeNow(HUB, T, T), {
         earlier_hub: ['D20261209'],

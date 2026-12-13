@@ -55,8 +55,8 @@ async function seed(): Promise<{ a: { day: OwnerDay; history: OwnerDay[] }; b: O
   await setSync(cloud, f.tenantId, B, { last_push_at: T - 10 * 60_000, last_hub_time: HUB, open_business_day_id: 'B_OPEN', open_as_of: HUB });
   const seen = async (id: string) =>
     (await cloud.pool.query(`SELECT hub_last_seen_at::float8 AS h FROM branches WHERE branch_id = $1`, [id])).rows[0]!.h as number | null;
-  const syncA = { cloud_now: T, last_push_at: T - 30_000, last_hub_time: HUB, open_business_day_id: null, open_as_of: null, hub_last_seen_at: await seen(A), needs_reset: false };
-  const syncB = { cloud_now: T, last_push_at: T - 10 * 60_000, last_hub_time: HUB, open_business_day_id: 'B_OPEN', open_as_of: HUB, hub_last_seen_at: await seen(B), needs_reset: false };
+  const syncA = { cloud_now: T, last_push_at: T - 30_000, last_hub_time: HUB, open_business_day_id: null, open_as_of: null, hub_last_seen_at: await seen(A), needs_reset: false, stale_hub_seen_at: null };
+  const syncB = { cloud_now: T, last_push_at: T - 10 * 60_000, last_hub_time: HUB, open_business_day_id: 'B_OPEN', open_as_of: HUB, hub_last_seen_at: await seen(B), needs_reset: false, stale_hub_seen_at: null };
   return { a: { day, history }, b, syncA, syncB };
 }
 
@@ -77,9 +77,9 @@ describe('[07 §6.3 D22] GET /v1/admin/owner-view/branches', () => {
     // Q07-44: B is not live, so its now stops at last_hub_time and its as_of is its open_as_of
     const homeB = composeOwnerView(mergeOwnerDays([b]), [], EMPTY, HUB, { earlier_hub: [], minor_per_unit: 100, sync: syncB, open_as_of: HUB }).home;
     const cards = new Map([
-      [A, branchCard(A, DATE, homeA, weekday(DATE))],
-      [B, branchCard(B, DATE, homeB, weekday(DATE))],
-      [C, branchCard(C, DATE, null, weekday(DATE))],
+      [A, branchCard(A, DATE, homeA, weekday(DATE), true)],
+      [B, branchCard(B, DATE, homeB, weekday(DATE), true)],
+      [C, branchCard(C, DATE, null, weekday(DATE), false)],
     ]);
     const expected = composeBranches(DATE, (await byName(f.branches)).map((id) => cards.get(id)!));
     expect(response.json()).toEqual({ data: json(expected) });
@@ -92,6 +92,8 @@ describe('[07 §6.3 D22] GET /v1/admin/owner-view/branches', () => {
     expect(card(B)).toMatchObject({ as_of: HUB, not_live_since: T - 10 * 60_000 });
     expect(card(B).sales_usual.usual_minor).toBeNull(); // no history yet
     expect(card(C).business_day_id).toBeNull();
+    // Q07-19 (v0.9.6): C never pushed → synced false ("Not synced yet"); A and B pushed
+    expect([A, B, C].map((id) => (card(id) as { synced?: boolean }).synced)).toEqual([true, true, false]);
     // D-3: each card carries its doc's meta.utc_offset_ms; the client never assumes a zone. No session → null.
     expect(card(A).utc_offset_ms).toBe(a.day.meta.utc_offset_ms);
     expect(card(A).utc_offset_ms).toBe(5 * 3_600_000);

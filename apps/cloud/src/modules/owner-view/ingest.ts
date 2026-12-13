@@ -138,12 +138,14 @@ export async function ingestOwnerDays(
     // 1. lock or create the branch's sync row (ON CONFLICT DO UPDATE takes the row lock: ingests of one branch serialise)
     const [locked] = await repo.query<{ generation: number; max_hub_seq: string | null; needs_reset: boolean }>(
       `INSERT INTO branch_owner_sync (tenant_id, branch_id) SELECT $1, $3 WHERE $3 = ANY($2)
-       ON CONFLICT (tenant_id, branch_id) DO UPDATE SET generation = branch_owner_sync.generation
+       ON CONFLICT (tenant_id, branch_id) DO UPDATE SET stale_hub_seen_at =
+         CASE WHEN $4 < branch_owner_sync.generation THEN $5 ELSE branch_owner_sync.stale_hub_seen_at END
        RETURNING generation, max_hub_seq, needs_reset`,
-      [branchId],
+      [branchId, push.generation, now],
     );
     if (locked === undefined) throw new DomainError('BRANCH_API_KEY_INVALID');
-    // 2. a hub behind the cloud's generation must reset first; nothing is stored
+    // 2. a hub behind the cloud's generation must reset first; nothing is stored but stale_hub_seen_at (v0.9.6 Q-2,
+    //    set by statement 1 under the lock: E15′ "hub_replaced" when the current generation has gone quiet)
     if (push.generation < locked.generation) return { status: 'reset_required', results: [] };
     // 2a. v0.9.4 Q07-47: a hub stream never goes backwards, so a lower head in the same generation is a restored (or
     //     swapped-back) hub. needs_reset is sticky until a Reset gives a new generation; nothing else is stored.

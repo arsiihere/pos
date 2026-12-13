@@ -67,6 +67,10 @@ export interface OwnerTaxLine {
 }
 
 /** Q07-1, Q07-9: see OwnerDay sums.items_meta. */
+/** v0.9.6 Q07-1: Food cost's per-row recipe status (08 `ItemStatus`). A margin shows only for 'costed'; a merge or a
+ *  category is 'costed' only when all its rows are, 'no_recipe' only when all are, else 'partial' (Food cost's own rule). */
+export type OwnerItemStatus = 'costed' | 'partial' | 'no_recipe';
+
 export interface OwnerItemsMeta {
   coverage_bp: number;
   revenue_minor: number;
@@ -77,8 +81,8 @@ export interface OwnerItemsMeta {
  * child) row carries `item_id` and its category; a deal row carries `deal_id` and `category_id: null` (shown under
  * "Deals"). `line_kind` keeps Food cost's row key (an item and an option child may share an id). */
 export type OwnerItem =
-  | { item_id: string; line_kind: 'item' | 'option_child'; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; /** v0.9.5 (Q07-23): shown as orders */ weighed?: true }
-  | { deal_id: string; line_kind: 'deal'; category_id: null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number };
+  | { item_id: string; line_kind: 'item' | 'option_child'; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus; /** v0.9.5 (Q07-23): shown as orders */ weighed?: true }
+  | { deal_id: string; line_kind: 'deal'; category_id: null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus };
 
 export interface OwnerShift {
   shift_id: string;
@@ -288,7 +292,7 @@ export type OwnerRuleRow =
   /** E10: fiscal refused. */
   | (OwnerRuleBase & { id: 'E10'; rejected: number; pending: number })
   /** E15′: not live (cloud only). */
-  | (OwnerRuleBase & { id: 'E15'; state: 'hub_offline' | 'data_delayed' | 'needs_reset' });
+  | (OwnerRuleBase & { id: 'E15'; state: Exclude<OwnerNotLive, null> });
 
 /** At most 12 rows (sorted by severity, then Rs), plus "N more". */
 export interface OwnerRules {
@@ -308,7 +312,12 @@ export interface OwnerSyncFacts {
   hub_last_seen_at: number | null;
   /** v0.9.4 Q07-47: branch_owner_sync.needs_reset (a restored hub pushed; sticky until a Reset). */
   needs_reset: boolean;
+  /** v0.9.6 Q-2: cloud clock of the last push from a lower generation (ingest step 2). */
+  stale_hub_seen_at: number | null;
 }
+
+/** E15′ states (§3.6); v0.9.6 Q-2 adds hub_replaced. */
+export type OwnerNotLive = null | 'hub_offline' | 'data_delayed' | 'needs_reset' | 'hub_replaced';
 
 // ---- Compose output ---------------------------------------------------------------------------------------------------
 
@@ -342,7 +351,7 @@ export interface OwnerViewHead {
   not_live_since: number | null;
   /** E15′ state (cloud), outside the rule-row cap; on every view (v0.9.5 §19: the "needs a Reset" banner shows on
    *  Home, Sales and Leakage). Null on the hub. */
-  not_live: null | 'hub_offline' | 'data_delayed' | 'needs_reset';
+  not_live: OwnerNotLive;
   utc_offset_ms: number;
   /** Session ids from an earlier hub (chip "From an earlier hub"). */
   earlier_hub: string[];
@@ -407,7 +416,8 @@ export interface OwnerSalesView extends OwnerViewHead {
   /** Q07-9: "includes N on open bills (not yet charged)"; null = unknown. */
   items_open_units: number | null;
   /** Items summed by category_id (null = uncategorised). */
-  categories: Array<{ category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }> | null;
+  /** v0.9.6 Q07-1: `status` as Food cost's rule over the category's items; a margin only for 'costed'. */
+  categories: Array<{ category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus }> | null;
 }
 
 export interface OwnerLeakKindView {
@@ -466,8 +476,12 @@ export interface OwnerBranchCard {
   leak_total_minor: number | null;
   rules_n: number;
   /** E15′. */
-  not_live: null | 'hub_offline' | 'data_delayed' | 'needs_reset';
+  not_live: OwnerNotLive;
   earlier_hub: boolean;
+  /** v0.9.6 Q07-57: the shown session is from an earlier hub and never closed ("From an earlier hub · not closed"). */
+  not_closed_earlier_hub: boolean;
+  /** v0.9.6 Q07-19: the cloud has had a push from the branch's hub; false → "Not synced yet". */
+  synced: boolean;
 }
 
 export interface OwnerBranchesView {

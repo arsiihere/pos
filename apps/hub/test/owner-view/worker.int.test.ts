@@ -142,7 +142,7 @@ describe('[07 §7.2, T9] owner worker', () => {
     expect((await a).skipped).toBe(false);
   });
 
-  it('step 3: the tick pushes after its builds (nothing before the first reset); the open session goes first with open_as_of = now', async () => {
+  it('step 3: the tick pushes after its builds (nothing before the first reset); the open session goes first (open_as_of per v0.9.6)', async () => {
     openShift(hub);
     sale(hub, 'B1', 10_000);
     const id = sessionId(hub);
@@ -152,9 +152,30 @@ describe('[07 §7.2, T9] owner worker', () => {
     cloud.pushAnswers.push({ kind: 'ok', data: { status: 'ok', results: [{ business_day_id: id, result: 'stored' }] } });
     const t = await tick();
     expect(t.pushed).toBe(true);
-    expect(cloud.pushes[0]).toMatchObject({ generation: 2, open_business_day_id: id, open_as_of: hub.clock.branchNow() });
+    // v0.9.6 Q07-51: the cloud holds no version yet, so the first push says null; once it holds the current hash, now
+    expect(cloud.pushes[0]).toMatchObject({ generation: 2, open_business_day_id: id, open_as_of: null });
     expect(cloud.pushes[0]!.docs.map((d) => (d as OwnerPushDoc).business_day_id)).toEqual([id]);
     expect(row(id)).toMatchObject({ doc_hash: hub.deps.db.prepare('SELECT pushed_hash FROM owner_days').pluck().get() });
+  });
+
+  it('[v0.9.6 Q07-51] a set-aside doc retries as soon as it is rebuilt with a new hash; an equal-hash build keeps it aside', async () => {
+    openShift(hub);
+    sale(hub, 'B1', 10_000);
+    const id = sessionId(hub);
+    const aside = () => hub.deps.db.prepare('SELECT push_error FROM owner_days WHERE business_day_id = ?').pluck().get(id);
+    cloud.answers.push({ kind: 'ok', generation: 2 });
+    cloud.pushAnswers.push({ kind: 'ok', data: { status: 'ok', results: [{ business_day_id: id, result: 'rejected', code: 'DOC_BRANCH_MISMATCH' }] } });
+    await tick();
+    expect(aside()).toBe('DOC_BRANCH_MISMATCH');
+    cloud.pushAnswers.push({ kind: 'ok', data: { status: 'ok', results: [] } });
+    await tick(); // nothing new: no build, still aside, a heartbeat
+    expect(aside()).toBe('DOC_BRANCH_MISMATCH');
+    expect(cloud.pushes[1]!.docs).toEqual([]);
+    sale(hub, 'B2', 5_000); // a new hash
+    cloud.pushAnswers.push({ kind: 'ok', data: { status: 'ok', results: [{ business_day_id: id, result: 'stored' }] } });
+    await tick();
+    expect(cloud.pushes[2]!.docs.map((d) => (d as OwnerPushDoc).business_day_id)).toEqual([id]);
+    expect(aside()).toBeNull();
   });
 
   it('T14 mutex: a reset waits for an in-flight push; the push results apply first, then the reset clears the hashes; no banner', async () => {

@@ -122,18 +122,36 @@ describe('[07 §3.6] compose views', () => {
     expect(v.leaks.baselines.map((b) => b.business_date)).toEqual([thu, FRI]);
   });
 
+  it('[07 v0.9.6 §20 Q07-1] a category carries Food cost\'s status over its items: all costed → costed, all no recipe → no_recipe, mixed → partial (QA 8 Dec / 13 Dec)', () => {
+    const d = dayDoc({ date: FRI });
+    const row = (item_id: string, category_id: string, status: 'costed' | 'partial' | 'no_recipe') => ({ item_id, line_kind: 'item' as const, category_id, units: 1, sales_minor: 1_000, cost_minor: status === 'costed' ? 400 : 0, uncosted_units: 0, status });
+    d.sums.items = [
+      row('FISH', 'C_MAIN', 'no_recipe'), // 8 Dec: Fried Fish, Karahi … "No recipe", cost 0 (was 100 %)
+      row('KARAHI', 'C_MAIN', 'no_recipe'),
+      row('DAAL', 'C_VEG', 'no_recipe'), // 13 Dec: Daal Mash "No recipe · Menu cost Rs 0"
+      row('NAAN', 'C_VEG', 'partial'), // 13 Dec: Naan "Partial"
+      row('TEA', 'C_DRINK', 'costed'),
+    ];
+    const v = composeOwnerView(mergeOwnerDays([d]), [], NAMES, at(FRI, 23), OPTS);
+    expect(v.sales.categories!.map((c) => [c.category_id, c.status])).toEqual([
+      ['C_MAIN', 'no_recipe'],
+      ['C_VEG', 'partial'],
+      ['C_DRINK', 'costed'],
+    ]);
+  });
+
   it('[07 §3.6] categories sum the items; names union with the input names winning', () => {
     const d = dayDoc({ date: FRI });
     d.meta.names.staff = { ST_A: 'Old', ST_B: 'Bilal' };
     d.sums.items = [
-      { item_id: 'I1', line_kind: 'item', category_id: 'C1', units: 1, sales_minor: 100, cost_minor: 40, uncosted_units: 0 },
-      { item_id: 'I2', line_kind: 'item', category_id: 'C1', units: 2, sales_minor: 200, cost_minor: 0, uncosted_units: 2 },
-      { deal_id: 'D3', line_kind: 'deal', category_id: null, units: 1, sales_minor: 50, cost_minor: 10, uncosted_units: 0 },
+      { item_id: 'I1', line_kind: 'item', category_id: 'C1', units: 1, sales_minor: 100, cost_minor: 40, uncosted_units: 0, status: 'costed' },
+      { item_id: 'I2', line_kind: 'item', category_id: 'C1', units: 2, sales_minor: 200, cost_minor: 0, uncosted_units: 2, status: 'partial' },
+      { deal_id: 'D3', line_kind: 'deal', category_id: null, units: 1, sales_minor: 50, cost_minor: 10, uncosted_units: 0, status: 'costed' },
     ];
     const v = composeOwnerView(mergeOwnerDays([d]), [], NAMES, at(FRI, 23), OPTS);
     expect(v.sales.categories).toEqual([
-      { category_id: 'C1', units: 3, sales_minor: 300, cost_minor: 40, uncosted_units: 2 },
-      { category_id: null, units: 1, sales_minor: 50, cost_minor: 10, uncosted_units: 0 },
+      { category_id: 'C1', units: 3, sales_minor: 300, cost_minor: 40, uncosted_units: 2, status: 'partial' },
+      { category_id: null, units: 1, sales_minor: 50, cost_minor: 10, uncosted_units: 0, status: 'costed' },
     ]);
     expect(v.home.names.staff).toEqual({ ST_A: 'Asma', ST_B: 'Bilal' });
   });
@@ -312,7 +330,7 @@ describe('[07 §6.3] All branches (D22)', () => {
 
 describe('[Q07-44, v0.9.4 §3.6] "as of" is the data time; not_live_since', () => {
   const C = at(FRI, 20);
-  const fresh = { cloud_now: C, last_push_at: C - 30_000, last_hub_time: C - 30_000, open_business_day_id: null as string | null, open_as_of: null as number | null, hub_last_seen_at: C - 30_000, needs_reset: false };
+  const fresh = { cloud_now: C, last_push_at: C - 30_000, last_hub_time: C - 30_000, open_business_day_id: null as string | null, open_as_of: null as number | null, hub_last_seen_at: C - 30_000, needs_reset: false, stale_hub_seen_at: null };
 
   it('an open session: as_of = opts.open_as_of (hub: its build time; cloud: open_as_of), never now', () => {
     const open = dayDoc({ date: FRI, closed: false });
@@ -351,7 +369,7 @@ describe('[Q07-44, v0.9.4 §3.6] "as of" is the data time; not_live_since', () =
 
 describe('[07 v0.9.5 §19, E15′] "needs a Reset" scope', () => {
   const C = at(FRI, 20);
-  const sync = { cloud_now: C, last_push_at: C - 30_000, last_hub_time: C - 30_000, open_business_day_id: null as string | null, open_as_of: null as number | null, hub_last_seen_at: C - 30_000, needs_reset: true };
+  const sync = { cloud_now: C, last_push_at: C - 30_000, last_hub_time: C - 30_000, open_business_day_id: null as string | null, open_as_of: null as number | null, hub_last_seen_at: C - 30_000, needs_reset: true, stale_hub_seen_at: null };
 
   it('a closed past day: every view says needs_reset; its figures and as_of stay as accepted', () => {
     const closed = dayDoc({ date: FRI, seq: 1 });
@@ -412,5 +430,18 @@ describe('[Q07-42] All-branches card: open', () => {
     expect(branchCard('BR_1', FRI, live, 5).open).toBe(true);
     expect(branchCard('BR_1', FRI, closed, 5).open).toBe(false);
     expect(branchCard('BR_2', FRI, null, 5).open).toBe(false);
+  });
+});
+
+describe('[v0.9.6 Q07-57, Q07-19] All-branches card: not_closed_earlier_hub, synced', () => {
+  it('not_closed_earlier_hub: the shown session is from an earlier hub and never closed; synced = the cloud has a push from the branch', () => {
+    const old = dayDoc({ date: FRI, closed: false });
+    const unclosed = composeOwnerView(mergeOwnerDays([old]), [], NAMES, at(FRI, 23), { ...OPTS, earlier_hub: [old.meta.business_day_id] }).home;
+    const closedOld = dayDoc({ date: FRI });
+    const closed = composeOwnerView(mergeOwnerDays([closedOld]), [], NAMES, at(FRI, 23), { ...OPTS, earlier_hub: [closedOld.meta.business_day_id] }).home;
+    expect(branchCard('BR_1', FRI, unclosed, 5, true)).toMatchObject({ earlier_hub: true, not_closed_earlier_hub: true, open: false, synced: true });
+    expect(branchCard('BR_1', FRI, closed, 5, true)).toMatchObject({ earlier_hub: true, not_closed_earlier_hub: false });
+    expect(branchCard('BR_2', FRI, null, 5, false)).toMatchObject({ not_closed_earlier_hub: false, synced: false });
+    expect(branchCard('BR_2', FRI, null, 5, true).synced).toBe(true); // synced, no session on this date
   });
 });

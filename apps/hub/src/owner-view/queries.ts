@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { requireViewReports } from '../billing/queries/reports.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.js';
 import { namesOf } from './inputs.js';
+import { ownerLastCheck } from './worker.js';
 
 /** §6.1: the session list and the `building` count look at the newest 62 sessions (two per date on reopen days). */
 export const OWNER_DAYS_LIMIT = 62;
@@ -94,9 +95,12 @@ function namesRead(db: Database.Database, config: BranchConfig | null): OwnerNam
   return namesOf(config, db.prepare('SELECT staff_id, display_name FROM staff_names').all() as Array<{ staff_id: string; display_name: string }>);
 }
 
-/** Q07-44: the open session's data time on the hub is its doc's build time. */
-function openAsOf(rows: ReadonlyArray<{ doc: OwnerDayAnyVersion; built_at: number }>): number | null {
-  return rows.find((r) => !r.doc.meta.closed)?.built_at ?? null;
+/** Q07-44, v0.9.6 Q-3: the open session's data time on the hub is the worker's last check of it (built, or found
+ *  current: the cloud's open_as_of means the same), else its doc's build time (before the first tick after a restart). */
+function openAsOf(rows: ReadonlyArray<{ doc: OwnerDayAnyVersion; built_at: number }>, check: { business_day_id: string; at: number } | null): number | null {
+  const open = rows.find((r) => !r.doc.meta.closed);
+  if (open === undefined) return null;
+  return check !== null && check.business_day_id === open.doc.meta.business_day_id ? Math.max(check.at, open.built_at) : open.built_at;
 }
 
 function composeOpts(config: BranchConfig | null, open_as_of: number | null) {
@@ -124,7 +128,9 @@ function rangeOf(q: z.infer<typeof RangeQuery>): number {
 type RangeRow = { business_day_id: string | null; doc_json: string | null; built_at: number | null; in_range: 0 | 1 | null; left_count: number | null };
 
 /** `owner-sales` / `owner-leaks`: 2 statements. No doc in the range yet → `{ building: true, left }`. */
-function rangeView(ctx: QueryCtx, q: z.infer<typeof RangeQuery>, part: 'sales' | 'leaks'): unknown {
+type Check = { business_day_id: string; at: number } | null;
+
+function rangeView(ctx: QueryCtx, q: z.infer<typeof RangeQuery>, part: 'sales' | 'leaks', check: Check): unknown {
   requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
   const days = rangeOf(q);
   const rows = ctx.db.prepare(OWNER_RANGE_SQL).all({ from: q.from, to: q.to, n: Math.ceil(days / 7) + BASELINE_DATES }) as RangeRow[];
@@ -135,7 +141,7 @@ function rangeView(ctx: QueryCtx, q: z.infer<typeof RangeQuery>, part: 'sales' |
   if (range.length === 0) return { building: true, left: rows.find((r) => r.in_range === null)?.left_count ?? 0 };
   // Q07-7: every doc read is history for the range's later dates (compose takes only earlier same-weekday dates)
   const pool = read.map((r) => r.doc);
-  return composeOwnerView(mergeDocs(range), pool, names, ctx.now, composeOpts(ctx.branchConfig, openAsOf(inRange)))[part];
+  return composeOwnerView(mergeDocs(range), pool, names, ctx.now, composeOpts(ctx.branchConfig, openAsOf(inRange, check)))[part];
 }
 
 
@@ -150,7 +156,7 @@ type HomeRow = {
 };
 
 /** v0.9.4: no id → the newest business date, its sessions merged; an id → that session alone. */
-function homeView(ctx: QueryCtx, id: string | undefined): unknown {
+function homeView(ctx: QueryCtx, id: string | undefined, check: Check): unknown {
   requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
   const rows = ctx.db.prepare(OWNER_HOME_SQL).all({ id: id ?? null }) as HomeRow[];
   const names = namesRead(ctx.db, ctx.branchConfig);
@@ -160,7 +166,7 @@ function homeView(ctx: QueryCtx, id: string | undefined): unknown {
   const docs = targets.map((r) => ({ doc: parseDoc(r.doc_json!), built_at: r.built_at! }));
   const docsOf = (role: HomeRow['role']) => rows.filter((r) => r.role === role).map((r) => parseDoc(r.doc_json!));
   const view = composeOwnerView(mergeDocs(docs.map((d) => d.doc)), docsOf('pool'), names, ctx.now, {
-    ...composeOpts(ctx.branchConfig, openAsOf(docs)),
+    ...composeOpts(ctx.branchConfig, openAsOf(docs, check)),
     previous_date: docsOf('prev'),
     ...(id === undefined ? {} : { session_only: { date_sessions: targets[0]!.date_sessions ?? 1 } }),
   });
@@ -204,9 +210,9 @@ export function registerOwnerViewQueries(app: FastifyInstance): void {
   const admin = { sessionKind: 'admin', session: 'none', countsAsActivity: false } as const;
   registry.register(defineQuery({ ...admin, resource: 'owner-days', querySchema: z.object({}), handle: (ctx) => ({ data: daysView(ctx) }) }));
   registry.register(
-    defineQuery({ ...admin, resource: 'owner-home', querySchema: z.object({ business_day_id: z.string().min(1).optional() }), handle: (ctx, q) => ({ data: homeView(ctx, q.business_day_id) }) }),
+    defineQuery({ ...admin, resource: 'owner-home', querySchema: z.object({ business_day_id: z.string().min(1).optional() }), handle: (ctx, q) => ({ data: homeView(ctx, q.business_day_id, ownerLastCheck(app)) }) }),
   );
-  registry.register(defineQuery({ ...admin, resource: 'owner-sales', querySchema: RangeQuery, handle: (ctx, q) => ({ data: rangeView(ctx, q, 'sales') }) }));
-  registry.register(defineQuery({ ...admin, resource: 'owner-leaks', querySchema: RangeQuery, handle: (ctx, q) => ({ data: rangeView(ctx, q, 'leaks') }) }));
+  registry.register(defineQuery({ ...admin, resource: 'owner-sales', querySchema: RangeQuery, handle: (ctx, q) => ({ data: rangeView(ctx, q, 'sales', ownerLastCheck(app)) }) }));
+  registry.register(defineQuery({ ...admin, resource: 'owner-leaks', querySchema: RangeQuery, handle: (ctx, q) => ({ data: rangeView(ctx, q, 'leaks', ownerLastCheck(app)) }) }));
   registry.register(defineQuery({ ...admin, resource: 'owner-sync-status', querySchema: z.object({}), handle: (ctx) => ({ data: syncStatus(ctx) }) }));
 }

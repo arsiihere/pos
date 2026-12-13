@@ -986,7 +986,7 @@ describe('[Q07-44, 07 v0.9.4 §3.6] every "as of" and Live time is the data\'s t
 describe('[Q07-45, Q07-46 / v0.9.4 §3.6 E15′] Not live: since when, needs a Reset, and a sheet that explains it', () => {
   const since = NOW - 27 * 60_000; // 2:04 PM (last_push_at)
   const asOf = NOW - 29 * 60_000; // 2:02 PM (the data)
-  const e15 = (state: 'hub_offline' | 'data_delayed' | 'needs_reset') =>
+  const e15 = (state: 'hub_offline' | 'data_delayed' | 'needs_reset' | 'hub_replaced') =>
     homeOf({
       not_live: state,
       not_live_since: since,
@@ -1007,10 +1007,19 @@ describe('[Q07-45, Q07-46 / v0.9.4 §3.6 E15′] Not live: since when, needs a R
     expect(q('[data-rule="E15"]')?.textContent).toContain('Needs a Reset');
   });
 
+  it('[v0.9.6 Q-2] hub_replaced: "The branch hub needs a Reset (was it replaced?)" on the banner; the figures wait for a Reset', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(e15('hub_replaced')) }).api);
+    const banner = q('[data-not-live]')?.textContent ?? '';
+    expect(banner).toContain('The branch hub needs a Reset (was it replaced?)');
+    expect(banner).toContain('resets owner sync on the hub');
+    expect(q('[data-rule="E15"]')?.textContent).toContain('Needs a Reset');
+  });
+
   it.each([
     ['hub_offline', 'switched on'],
     ['data_delayed', 'internet'],
     ['needs_reset', 'presses Reset'],
+    ['hub_replaced', 'presses Reset'],
   ] as const)('%s: the E15′ row opens a sheet: what Not live means, since 2:04 PM, what to do; it stays on Home', async (state, todo) => {
     window.location.hash = '';
     await show(fixtureApi({ home: () => Promise.resolve(e15(state)) }).api);
@@ -1165,9 +1174,9 @@ describe('[Q07-23, v0.9.5 §19] a weighed item counts orders, never units', () =
   it('weighed: "2 orders" (1 → "1 order"); others keep "Sold N"', async () => {
     window.location.hash = '#/?tab=sales';
     const items = [
-      { item_id: 'I1', line_kind: 'item' as const, category_id: 'C1', units: 2, sales_minor: 4_730_000, cost_minor: 1_990_000, uncosted_units: 0, weighed: true as const },
-      { item_id: 'I2', line_kind: 'item' as const, category_id: 'C2', units: 1, sales_minor: 2_665_000, cost_minor: 1_120_000, uncosted_units: 0, weighed: true as const },
-      { item_id: 'I3', line_kind: 'item' as const, category_id: 'C3', units: 22, sales_minor: 660_000, cost_minor: 0, uncosted_units: 22 },
+      { item_id: 'I1', line_kind: 'item' as const, category_id: 'C1', units: 2, sales_minor: 4_730_000, cost_minor: 1_990_000, uncosted_units: 0, status: 'costed' as const, weighed: true as const },
+      { item_id: 'I2', line_kind: 'item' as const, category_id: 'C2', units: 1, sales_minor: 2_665_000, cost_minor: 1_120_000, uncosted_units: 0, status: 'costed' as const, weighed: true as const },
+      { item_id: 'I3', line_kind: 'item' as const, category_id: 'C3', units: 22, sales_minor: 660_000, cost_minor: 0, uncosted_units: 22, status: 'no_recipe' as const },
     ];
     const view = { ...SALES, items };
     await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);

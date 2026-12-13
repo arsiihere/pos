@@ -467,6 +467,14 @@
                     "minimum": 0,
                     "maximum": 9007199254740991
                   },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "costed",
+                      "partial",
+                      "no_recipe"
+                    ]
+                  },
                   "weighed": {
                     "type": "boolean",
                     "const": true
@@ -479,7 +487,8 @@
                   "units",
                   "sales_minor",
                   "cost_minor",
-                  "uncosted_units"
+                  "uncosted_units",
+                  "status"
                 ],
                 "additionalProperties": false
               },
@@ -516,6 +525,14 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "costed",
+                      "partial",
+                      "no_recipe"
+                    ]
                   }
                 },
                 "required": [
@@ -525,7 +542,8 @@
                   "units",
                   "sales_minor",
                   "cost_minor",
-                  "uncosted_units"
+                  "uncosted_units",
+                  "status"
                 ],
                 "additionalProperties": false
               }

@@ -76,7 +76,8 @@ describe('[07 §7.2 step 3, T14] owner push', () => {
     expect(counter.count).toBe(3);
     const body = cloud.sent[0]!.body;
     expect(body.docs.map((d) => (d as OwnerPushDoc).business_day_id)).toEqual(['BDO', 'BD9', 'BD8', 'BD7', 'BD6', 'BD5', 'BD4']);
-    expect(body).toMatchObject({ hub_time: now(), generation: 4, open_business_day_id: 'BDO', open_as_of: now() }); // C-1: current → now
+    // v0.9.6 Q07-51: the cloud holds no version of the open doc yet (pending, never pushed) → open_as_of null, not now
+    expect(body).toMatchObject({ hub_time: now(), generation: 4, open_business_day_id: 'BDO', open_as_of: null });
     const first = OwnerPushDoc.parse(body.docs[0]);
     expect(first).toEqual({ business_day_id: 'BDO', schema_version: 1, doc_hash: 'H_BDO', built_seq: 100, as_of: 500, doc: { meta: { business_day_id: 'BDO' }, filler: '' } });
   });
@@ -98,6 +99,27 @@ describe('[07 §7.2 step 3, T14] owner push', () => {
     cloud.answers.push(ok([]));
     await push({ id: 'BDO', current: false });
     expect(cloud.sent[0]!.body).toMatchObject({ open_business_day_id: 'BDO', open_as_of: 503, docs: [] });
+  });
+
+  it('[v0.9.6 Q07-51] the cloud holds the current hash and the build is current → open_as_of = now', async () => {
+    syncRow();
+    doc('BDO', 3, { closed: 0, pushed: true });
+    cloud.answers.push(ok([]));
+    await push({ id: 'BDO', current: true });
+    expect(cloud.sent[0]!.body).toMatchObject({ open_business_day_id: 'BDO', open_as_of: now(), docs: [] });
+  });
+
+  it('[v0.9.6 Q07-51] the open doc pending (a new hash) or set aside → open_as_of = when the cloud accepted the version it holds, never now', async () => {
+    syncRow();
+    doc('BDO', 3, { closed: 0 });
+    db().prepare("UPDATE owner_days SET pushed_hash = 'H_OLD', pushed_at = 777 WHERE business_day_id = 'BDO'").run();
+    cloud.answers.push(ok([{ business_day_id: 'BDO', result: 'stored' }]));
+    await push({ id: 'BDO', current: true });
+    expect(cloud.sent[0]!.body).toMatchObject({ open_business_day_id: 'BDO', open_as_of: 777 }); // pending: the held version's time
+    db().prepare("UPDATE owner_days SET pushed_hash = 'H_OLD', pushed_at = 888, push_error = 'DOC_BRANCH_MISMATCH' WHERE business_day_id = 'BDO'").run();
+    cloud.answers.push(ok([]));
+    await push({ id: 'BDO', current: true });
+    expect(cloud.sent[1]!.body).toMatchObject({ open_business_day_id: 'BDO', open_as_of: 888, docs: [] }); // set aside: the same
   });
 
   it('heartbeat when nothing is pending; ok → last_ok_at = now on every ok, status_at unchanged while status stays ok', async () => {

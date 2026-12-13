@@ -58,8 +58,8 @@ export function ownerDayFixture(): OwnerDay {
         takings: [{ staff_id: 'ST_CASH', net_minor: 95_000 }],
       },
       items: [
-        { item_id: 'IT_BIRYANI', line_kind: 'item', category_id: 'CAT_MAIN', units: 4, sales_minor: 80_000, cost_minor: 30_000, uncosted_units: 0 },
-        { deal_id: 'DL_FAMILY', line_kind: 'deal', category_id: null, units: 1, sales_minor: 15_000, cost_minor: 0, uncosted_units: 1 },
+        { item_id: 'IT_BIRYANI', line_kind: 'item', category_id: 'CAT_MAIN', units: 4, sales_minor: 80_000, cost_minor: 30_000, uncosted_units: 0, status: 'costed' },
+        { deal_id: 'DL_FAMILY', line_kind: 'deal', category_id: null, units: 1, sales_minor: 15_000, cost_minor: 0, uncosted_units: 1, status: 'partial' },
       ],
       leaks,
       evidence,

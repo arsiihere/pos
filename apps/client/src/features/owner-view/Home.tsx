@@ -334,8 +334,8 @@ function ruleText(view: OwnerHomeView, rule: OwnerRuleRow): { title: string; sub
 }
 
 type NotLive = NonNullable<OwnerHomeView['not_live']>;
-const E15_SUB: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.e15_offline', data_delayed: 'owner_view.e15_delayed', needs_reset: 'owner_view.e15_reset' };
-const E15_DO: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.e15_sheet.do_offline', data_delayed: 'owner_view.e15_sheet.do_delayed', needs_reset: 'owner_view.e15_sheet.do_reset' };
+const E15_SUB: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.e15_offline', data_delayed: 'owner_view.e15_delayed', needs_reset: 'owner_view.e15_reset', hub_replaced: 'owner_view.e15_reset' };
+const E15_DO: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.e15_sheet.do_offline', data_delayed: 'owner_view.e15_sheet.do_delayed', needs_reset: 'owner_view.e15_sheet.do_reset', hub_replaced: 'owner_view.e15_sheet.do_replaced' };
 
 /** Q07-45 (v0.9.4 §3.6 E15′): what Not live means, since when (last_push_at, 12-hour local), what to do. */
 function NotLiveSheet({ view, state, onClose }: { view: OwnerHomeView; state: NotLive; onClose: () => void }) {

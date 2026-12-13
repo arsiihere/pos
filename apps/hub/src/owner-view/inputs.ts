@@ -60,19 +60,24 @@ SELECT i.series, i.bill_id, i.issued_at, i.total_minor, i.order_type,
  ORDER BY i.issued_at, i.invoice_id`;
 
 /**
- * Read 9 (C-3, N-5; owner G-6): the session's audit rows of 5 actions (not `item_removed` / `order_cancelled`: nothing
- * was cooked or charged, and 05's day report does not count them either), with the payload's codes (never its note) and the
- * line's price and item (`order_lines`). A void's `after_print`: a printed check of one of its order's bills (`bill_orders`),
- * or of its seating's open bill, showed the line before the void (05 `CHECK_SHOWED_BEFORE`). EXISTS, so an order on
- * two bills stays one row.
+ * Read 9 (C-3, N-5; owner G-6): the session's audit rows of 5 actions (not `order_cancelled`, nor an `item_removed`
+ * before any print: nothing was cooked or charged, and 05's day report does not count them either), with the payload's
+ * codes (never its note) and the line's price and item (`order_lines`). A void's `after_print`: a printed check of one of
+ * its order's bills (`bill_orders`), or of its seating's open bill, showed the line before the void (05
+ * `CHECK_SHOWED_BEFORE`). EXISTS, so an order on two bills stays one row.
+ * v0.9.6 Q-5: an `item_removed` whose line a printed check showed is read too, with after_print (the fold counts it as
+ * Void value; E6). Its units: the payload's, else the line's removed units (absent = the whole line, 03a Q-4).
+ * Still one statement.
  */
 const AUDIT_SQL = `
+SELECT * FROM (
 SELECT a.seq, a.action, a.actor_staff_id, a.approver_staff_id, a.order_id, a.table_id, a.subject_id, a.amount_minor, a.recorded_at,
        json_extract(e.payload, '$.reason_code') AS reason_code, json_extract(e.payload, '$.comp_category') AS comp_category,
        json_extract(e.payload, '$.consumed_by_kind') AS consumed_by_kind, json_extract(e.payload, '$.refund_minor') AS refund_minor,
-       json_extract(e.payload, '$.units') AS units, json_extract(e.payload, '$.value_minor') AS value_minor,
+       CASE WHEN a.action = 'item_removed' THEN COALESCE(json_extract(e.payload, '$.units'), l.removed_units) ELSE json_extract(e.payload, '$.units') END AS units,
+       json_extract(e.payload, '$.value_minor') AS value_minor,
        json_extract(e.payload, '$.order_item_id') AS order_item_id, l.unit_price_minor, l.item_id,
-       CASE WHEN a.action = 'item_voided' AND l.order_item_id IS NOT NULL THEN (
+       CASE WHEN a.action IN ('item_voided', 'item_removed') AND l.order_item_id IS NOT NULL THEN (
          EXISTS (SELECT 1 FROM bill_orders bo JOIN bills b ON b.bill_id = bo.bill_id
                   WHERE bo.order_id = a.order_id AND ${CHECK_SHOWED_BEFORE('b', 'l.added_at', 'a.recorded_at')})
          OR EXISTS (SELECT 1 FROM seating_orders so JOIN bills b ON b.seating_id = so.seating_id
@@ -80,9 +85,10 @@ SELECT a.seq, a.action, a.actor_staff_id, a.approver_staff_id, a.order_id, a.tab
        ELSE 0 END AS after_print
   FROM audit_entries a JOIN events e ON e.seq = a.seq
   LEFT JOIN order_lines l ON l.order_item_id = json_extract(e.payload, '$.order_item_id')
- WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_items_returned', 'unpaid_handover_approved')
+ WHERE a.action IN ('item_voided', 'item_removed', 'line_comped', 'comp_removed', 'bill_items_returned', 'unpaid_handover_approved')
    AND a.seq > @open_seq AND a.seq < @end_seq
- ORDER BY a.seq`;
+) WHERE action <> 'item_removed' OR after_print = 1
+ ORDER BY seq`;
 
 /** Read 11: the session's waste lines (not reversed), with the event's reason (never its note) and the frozen raw cost. */
 const WASTE_SQL = `
@@ -174,7 +180,8 @@ function itemsOf(config: BranchConfig, rows: FoodCostDay['items']): OwnerItem[] 
   const weighed = new Set(config.items.filter((it) => it.requires_weighing).map((it) => it.item_id));
   const out: OwnerItem[] = [];
   for (const r of rows) {
-    const figures = { units: r.units_sold, sales_minor: Number(r.revenue_minor), ...(r.cost_minor === null ? { cost_minor: 0, uncosted_units: r.units_sold } : { cost_minor: r.cost_minor, uncosted_units: 0 }) };
+    // v0.9.6 Q07-1: Food cost's own row status goes with the row (a margin only for 'costed')
+    const figures = { units: r.units_sold, sales_minor: Number(r.revenue_minor), ...(r.cost_minor === null ? { cost_minor: 0, uncosted_units: r.units_sold } : { cost_minor: r.cost_minor, uncosted_units: 0 }), status: r.status };
     if ('deal_id' in r) out.push({ deal_id: r.deal_id, line_kind: 'deal', category_id: null, ...figures });
     else if (r.line_kind === 'item' || r.line_kind === 'option_child') out.push({ item_id: r.item_id, line_kind: r.line_kind, category_id: category.get(r.item_id) ?? null, ...figures, ...(weighed.has(r.item_id) ? { weighed: true as const } : {}) });
   }

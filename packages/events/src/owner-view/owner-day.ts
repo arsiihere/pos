@@ -73,7 +73,8 @@ const perKind = <T extends z.ZodType, V extends z.ZodType>(f: (reason: z.ZodType
 const Names = record(IdKey, z.string());
 
 /** G-5: Food cost's rows; an item (or option child) or a deal, never both. */
-const itemFigures = { units: Count, sales_minor: Int, cost_minor: Int, uncosted_units: Count };
+// v0.9.6 Q07-1: Food cost's own per-row status (08 ItemStatus); the owner view shows a margin only for 'costed'
+const itemFigures = { units: Count, sales_minor: Int, cost_minor: Int, uncosted_units: Count, status: z.enum(['costed', 'partial', 'no_recipe']) };
 // v0.9.5 (Q07-23): a weighed item (config requires_weighing) says so; the screen shows its units as orders. kg deferred.
 const ItemRow = obj({ item_id: IdKey, line_kind: z.enum(['item', 'option_child']), category_id: IdKey.nullable(), ...itemFigures, weighed: z.literal(true).optional() });
 const DealRow = obj({ deal_id: IdKey, line_kind: z.literal('deal'), category_id: z.null(), ...itemFigures });

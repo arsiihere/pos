@@ -595,6 +595,34 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     }
   });
 
+  it('[07 v0.9.6 §20 Q07-60, Q07-62] days not accepted are the main state (never "Up to date" beside them; 1 day / N days); reset_required shows the §7.2 banner', async () => {
+    dist.ownerView = build();
+    const source = await html();
+    const status = async (data: unknown) => {
+      const hub = fakeHub();
+      hub.answers['/admin/queries/owner-sync-status'] = () => jsonResponse(200, { data });
+      const page = await runPage(source, { store: STORE, session: { ...SESSION, admin_permissions: JSON.stringify({ 'view-reports': true }) }, fetch: hub.fetch });
+      return { page, tile: tileOf(page, '/admin/owner/') };
+    };
+    const upToDate = EN['admin.owner_sync.ok'].split(' ·')[0]!;
+    const one = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW - 60_000, set_aside: 1, stale_count: 0, generation: 2 });
+    expect(EN['admin.owner_sync.not_accepted_one']).toBe('1 day not accepted');
+    expect(textOf(one.tile!)).toContain(EN['admin.owner_sync.not_accepted_one']);
+    expect(textOf(one.tile!)).not.toContain(upToDate);
+    expect(textOf(one.tile!)).toContain(EN['admin.owner_sync.last_sent'].replace(' {t}', ''));
+    const three = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 3, stale_count: 0, generation: 2 });
+    expect(textOf(three.tile!)).toContain('3 days not accepted');
+    expect(textOf(three.tile!)).not.toContain(upToDate);
+    const stale = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 2, stale_count: 1, generation: 2 });
+    expect(textOf(stale.tile!)).toContain(EN['admin.owner_sync.may_need_reset']);
+    expect(textOf(stale.tile!)).not.toContain(upToDate);
+    // Q07-62: reset_required → the §7.2 banner on the admin home
+    expect(EN['admin.owner_sync.reset_banner']).toBe("Owner sync was reset by another hub or a restore. Press Reset if this is the branch's hub.");
+    const reset = await status({ status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 2 });
+    expect(all(reset.page)).toContain(EN['admin.owner_sync.reset_banner']);
+    expect(all(one.page)).not.toContain(EN['admin.owner_sync.reset_banner']);
+  });
+
   it('[07 §6.2, §8 G-14; T26] Reset owner sync: close-business-day only; confirm → POST /admin/owner-sync/reset; offline / unauthorized → disabled with its reason; 503 → "nothing changed"', async () => {
     dist.ownerView = build();
     const source = await html();

@@ -1,6 +1,7 @@
 import type {
   MergedOwnerDays,
   OwnerDay,
+  OwnerNotLive,
   OwnerRuleRow,
   OwnerRules,
   OwnerSeverity,
@@ -49,8 +50,17 @@ export function openBillAges(live: Live | null, now: number): OpenBillAge[] {
 
 /** E15′ state, or null when live. Only for a branch with an open session that the view shows; v0.9.4 Q07-47: a branch
  *  whose hub needs a Reset is not live on any view (nothing it pushes is stored until the Reset). */
-export function notLiveState(sync: OwnerSyncFacts | null | undefined, sessionIds: readonly string[]): 'hub_offline' | 'data_delayed' | 'needs_reset' | null {
+export function notLiveState(sync: OwnerSyncFacts | null | undefined, sessionIds: readonly string[]): OwnerNotLive {
   if (sync?.needs_reset === true) return 'needs_reset';
+  // v0.9.6 Q-2 (owner 12-13): the current generation silent > 3 min and a lower-generation hub pushed after its last
+  // push (a replaced or wrongly reset box; it gets reset_required and then stops pushing, §7.2). Branch-level like
+  // needs_reset; the current generation's next push clears it.
+  if (
+    sync &&
+    sync.stale_hub_seen_at !== null &&
+    (sync.last_push_at === null || (sync.stale_hub_seen_at > sync.last_push_at && sync.cloud_now - sync.last_push_at > E15_PUSH_GAP_MS))
+  )
+    return 'hub_replaced';
   if (!sync || sync.open_business_day_id === null || !sessionIds.includes(sync.open_business_day_id)) return null;
   const pushLate = sync.last_push_at === null || sync.cloud_now - sync.last_push_at > E15_PUSH_GAP_MS;
   const asOfLate = sync.last_hub_time !== null && sync.open_as_of !== null && sync.last_hub_time - sync.open_as_of > E15_AS_OF_GAP_MS;
@@ -69,7 +79,7 @@ export interface OwnerRuleInput {
   live: Live | null;
   /** E4: the baseline's whole-day discount values (one per date); fewer than 2 → no usual, E4 never fires. */
   discount_baseline: readonly number[];
-  not_live: 'hub_offline' | 'data_delayed' | 'needs_reset' | null;
+  not_live: OwnerNotLive;
 }
 
 const SEVERITY_ORDER: Record<OwnerSeverity, number> = { high: 0, medium: 1 };

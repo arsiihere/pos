@@ -160,7 +160,7 @@ export function useLanding<T extends HTMLElement>(landed: boolean) {
 }
 
 type NotLive = NonNullable<OwnerViewHead['not_live']>;
-const NOT_LIVE_LINE: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.not_live.offline', data_delayed: 'owner_view.not_live.delayed', needs_reset: 'owner_view.not_live.reset' };
+const NOT_LIVE_LINE: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.not_live.offline', data_delayed: 'owner_view.not_live.delayed', needs_reset: 'owner_view.not_live.reset', hub_replaced: 'owner_view.not_live.replaced' };
 
 /** v0.9.5 §19: Not live dims only figures of an open session; a closed day keeps its figures (accepted before). */
 export const dimsOpen = (head: OwnerViewHead): boolean => head.not_live !== null && head.sessions.some((s) => !s.closed);
@@ -174,7 +174,7 @@ export function NotLiveBanner({ head }: { head: OwnerViewHead }) {
       <Icon name="wifi" />
       <div>
         <b>{fill(t(NOT_LIVE_LINE[head.not_live]), { t: clock(head.not_live_since ?? dataAt(head), offset) })}</b>
-        <span>{fill(t(head.not_live === 'needs_reset' ? 'owner_view.not_live.body_reset' : 'owner_view.not_live.body'), { t: clock(dataAt(head), offset) })}</span>
+        <span>{fill(t(head.not_live === 'needs_reset' || head.not_live === 'hub_replaced' ? 'owner_view.not_live.body_reset' : 'owner_view.not_live.body'), { t: clock(dataAt(head), offset) })}</span>
       </div>
     </div>
   );

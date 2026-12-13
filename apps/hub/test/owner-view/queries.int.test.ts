@@ -4,6 +4,7 @@
 import type { OwnerDay } from '@pos/domain';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { statementCounter } from '../helpers/statement-counter';
+import { ownerWorker } from '../../src/owner-view/worker';
 import { openSession, pairDevice, type TestHub } from '../helpers/test-hub';
 import { build, closeDay, closeShift, openDay, openShift, sale, sessionId, startOwnerHub, STAFF, today } from './fixtures';
 
@@ -95,6 +96,26 @@ describe('[07 §6.1, T8] hub owner reads', () => {
     const sales = await get<{ as_of: number | null }>(`owner-sales?from=${date}&to=${date}`);
     expect(sales.statements).toBe(2);
     expect(sales.data.as_of).toBe(builtAt);
+  });
+
+  it('[v0.9.6 Q-3] owner-home / owner-sales: the open session\'s as_of = the worker\'s last check (built or found current), like the cloud\'s open_as_of; still 2 statements', async () => {
+    openShift(hub);
+    sale(hub, 'B1', 10_000);
+    const tick = () => ownerWorker(hub.app).tick();
+    await tick(); // builds the open doc
+    const builtAt = hub.clock.branchNow();
+    hub.clock.advance(180_000);
+    await tick(); // nothing new: the doc is found current at this time
+    const checkedAt = hub.clock.branchNow();
+    expect(checkedAt).toBeGreaterThan(builtAt);
+    hub.clock.advance(30_000);
+    const home = await get<{ as_of: number | null }>('owner-home');
+    expect(home.statements).toBe(2);
+    expect(home.data.as_of).toBe(checkedAt);
+    const date = today(hub).business_date;
+    const sales = await get<{ as_of: number | null }>(`owner-sales?from=${date}&to=${date}`);
+    expect(sales.statements).toBe(2);
+    expect(sales.data.as_of).toBe(checkedAt);
   });
 
   it('owner-home: one statement brings the weekday baseline and the previous closed session (G-8)', async () => {

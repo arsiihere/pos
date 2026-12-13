@@ -57,6 +57,9 @@ ON CONFLICT (business_day_id) DO UPDATE SET
   built_seq = excluded.built_seq, built_at = excluded.built_at,
   business_date = excluded.business_date, closed = excluded.closed, schema_version = excluded.schema_version,
   doc_json = CASE WHEN owner_days.doc_hash = excluded.doc_hash THEN owner_days.doc_json ELSE excluded.doc_json END,
+  -- v0.9.6 Q07-51: a set-aside doc retries whenever it is rebuilt with a new hash
+  push_error = CASE WHEN owner_days.doc_hash = excluded.doc_hash THEN owner_days.push_error ELSE NULL END,
+  push_error_at = CASE WHEN owner_days.doc_hash = excluded.doc_hash THEN owner_days.push_error_at ELSE NULL END,
   doc_hash = excluded.doc_hash`;
 
 export interface OwnerTick {
@@ -73,6 +76,9 @@ export interface OwnerTick {
 
 export interface OwnerWorker {
   tick(): Promise<OwnerTick>;
+  /** v0.9.6 Q-3: the open session's last check (built, or found current) — the hub page's "as of". In memory: after a
+   *  restart the page falls back to the doc's build time until the first tick. */
+  lastCheck(): { business_day_id: string; at: number } | null;
   start(): void;
   stop(): void;
 }
@@ -88,6 +94,7 @@ export interface OwnerWorkerDeps {
 
 export function createOwnerWorker(deps: OwnerWorkerDeps): OwnerWorker {
   let running = false;
+  let checked: { business_day_id: string; at: number } | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let retryTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -130,8 +137,14 @@ export function createOwnerWorker(deps: OwnerWorkerDeps): OwnerWorker {
     const r = deps.db.prepare(OPEN_SQL).get() as { business_day_id: string; head: number; built_seq: number | null } | undefined;
     if (r === undefined) return null;
     found.id = r.business_day_id;
-    if (r.built_seq !== null && r.head <= r.built_seq) return 'current';
-    return (await buildAndStore(r.business_day_id)) ? 'built' : null;
+    const at = deps.clock.branchNow();
+    if (r.built_seq !== null && r.head <= r.built_seq) {
+      checked = { business_day_id: r.business_day_id, at };
+      return 'current';
+    }
+    if (!(await buildAndStore(r.business_day_id))) return null;
+    checked = { business_day_id: r.business_day_id, at };
+    return 'built';
   }
 
   async function step2(open: string | null): Promise<string | null> {
@@ -179,6 +192,7 @@ export function createOwnerWorker(deps: OwnerWorkerDeps): OwnerWorker {
 
   return {
     tick,
+    lastCheck: () => checked,
     start() {
       if (timer !== null) return;
       retrySetAside(deps.db);
@@ -200,6 +214,11 @@ const workers = new WeakMap<FastifyInstance, OwnerWorker>();
 
 export function bindOwnerWorker(app: FastifyInstance, worker: OwnerWorker): void {
   workers.set(app, worker);
+}
+
+/** v0.9.6 Q-3: the bound worker's last open-session check; null when no worker is bound or none ran yet. */
+export function ownerLastCheck(app: FastifyInstance): { business_day_id: string; at: number } | null {
+  return workers.get(app)?.lastCheck() ?? null;
 }
 
 export function ownerWorker(app: FastifyInstance): OwnerWorker {
