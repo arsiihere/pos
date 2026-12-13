@@ -36,6 +36,14 @@ export function toPayRows(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pic
  */
 export const payLaterMaking = (r: Pick<DeskRow, 'order_type' | 'asked_at' | 'unpaid_handover'>): boolean => r.order_type !== 'dine_in' && r.asked_at === null && r.unpaid_handover !== true;
 
+/**
+ * ⚠️ 05 v1.0.91 QA26-11: THE words of a pay-later token's mark — its food ready now (counter items only: the hub's
+ * `ready_now`, the rule its slip, receipt and the Pass read) → "Pay later · ready", else "Pay later · being made"; null =
+ * not a pay-later token (`payLaterMaking`). The rail's chip reads it.
+ */
+export const payLaterKey = (r: Pick<DeskRow, 'order_type' | 'asked_at' | 'unpaid_handover' | 'ready_now'>): 'billing.desk.pay_later_ready' | 'billing.desk.pay_later_making' | null =>
+  !payLaterMaking(r) ? null : r.ready_now === true ? 'billing.desk.pay_later_ready' : 'billing.desk.pay_later_making';
+
 export function groupRows(rows: readonly DeskRow[]): RailGroups {
   const manager = rows.filter((r) => r.has_open_request);
   const yesterday = rows.filter((r) => !r.has_open_request && r.from_earlier_day === true).sort((a, b) => a.opened_at - b.opened_at);
