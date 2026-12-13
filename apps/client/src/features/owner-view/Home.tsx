@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { OwnerHomeView, OwnerRuleRow } from '@pos/domain';
+import { Dialog } from '../../components/Dialog';
 import { Icon, type IconName } from '../../components/Icon';
-import { t } from '../../i18n';
+import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt, DtText } from '../desk/i18n';
 import type { OwnerDayRow } from './api';
@@ -42,6 +43,8 @@ export function Home({
   onTab: (tab: OwnerTab) => void;
 }) {
   const offset = view.utc_offset_ms;
+  // Q07-45: the E15′ row opens its explanation sheet (it has no evidence row to land on)
+  const [sheet, setSheet] = useState<NotLive | null>(null);
   const s = shownSession(view);
   const date = s?.business_date ?? view.dates[0] ?? '';
   const wd = weekdayName(view.baseline.weekday);
@@ -68,8 +71,8 @@ export function Home({
         <div className="ov-notlive" role="status" data-not-live={view.not_live}>
           <Icon name="wifi" />
           <div>
-            <b>{fill(t(view.not_live === 'hub_offline' ? 'owner_view.not_live.offline' : 'owner_view.not_live.delayed'), { t: atTime })}</b>
-            <span>{fill(t('owner_view.not_live.body'), { t: atTime })}</span>
+            <b>{fill(t(NOT_LIVE_LINE[view.not_live!]), { t: clock(view.not_live_since ?? dataAt(view), offset) })}</b>
+            <span>{fill(t(view.not_live === 'needs_reset' ? 'owner_view.not_live.body_reset' : 'owner_view.not_live.body'), { t: atTime })}</span>
           </div>
         </div>
       )}
@@ -156,7 +159,8 @@ export function Home({
 
       <Kpis view={view} stale={stale} atTime={atTime} onTab={onTab} />
 
-      <NeedsYourEye view={view} onRule={onRule} />
+      <NeedsYourEye view={view} onRule={(rule) => (rule.id === 'E15' ? setSheet(rule.state) : onRule(rule))} />
+      {sheet !== null && <NotLiveSheet view={view} state={sheet} onClose={() => setSheet(null)} />}
 
       {view.open_now !== null && <OpenNow view={view} focus={focus} />}
 
@@ -309,8 +313,44 @@ function ruleText(view: OwnerHomeView, rule: OwnerRuleRow): { title: string; sub
     case 'E10':
       return { title: fill(t('owner_view.e10'), { n: String(rule.rejected) }), sub: t('owner_view.e10_s') };
     case 'E15':
-      return { title: t('owner_view.not_live.short'), sub: t(rule.state === 'hub_offline' ? 'owner_view.e15_offline' : 'owner_view.e15_delayed') };
+      return { title: t('owner_view.not_live.short'), sub: t(E15_SUB[rule.state]) };
   }
+}
+
+type NotLive = NonNullable<OwnerHomeView['not_live']>;
+const NOT_LIVE_LINE: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.not_live.offline', data_delayed: 'owner_view.not_live.delayed', needs_reset: 'owner_view.not_live.reset' };
+const E15_SUB: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.e15_offline', data_delayed: 'owner_view.e15_delayed', needs_reset: 'owner_view.e15_reset' };
+const E15_DO: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.e15_sheet.do_offline', data_delayed: 'owner_view.e15_sheet.do_delayed', needs_reset: 'owner_view.e15_sheet.do_reset' };
+
+/** Q07-45 (v0.9.4 §3.6 E15′): what Not live means, since when (last_push_at, 12-hour local), what to do. */
+function NotLiveSheet({ view, state, onClose }: { view: OwnerHomeView; state: NotLive; onClose: () => void }) {
+  const offset = view.utc_offset_ms;
+  return (
+    <Dialog
+      title={t('owner_view.not_live.short')}
+      form={false}
+      onClose={onClose}
+      footer={
+        <button type="button" className="pos-btn pos-btn--primary" data-close onClick={onClose}>
+          {t('common.close')}
+        </button>
+      }
+    >
+      <div className="ov-sheet" data-sheet="not-live">
+        {view.not_live_since !== null && (
+          <p>
+            <b>
+              <Tx k="owner_view.e15_sheet.since" v={{ t: <Ltr>{clock(view.not_live_since, offset)}</Ltr> }} />
+            </b>
+          </p>
+        )}
+        <p>
+          <Tx k="owner_view.e15_sheet.what" v={{ t: <Ltr>{clock(dataAt(view), offset)}</Ltr> }} />
+        </p>
+        <p>{t(E15_DO[state])}</p>
+      </div>
+    </Dialog>
+  );
 }
 
 function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: OwnerRuleRow) => void }) {

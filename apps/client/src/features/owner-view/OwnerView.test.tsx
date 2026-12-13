@@ -978,3 +978,48 @@ describe('[Q07-44, 07 v0.9.4 §3.6] every "as of" and Live time is the data\'s t
     expect(m.container.textContent).not.toContain('2:31 PM');
   });
 });
+
+describe('[Q07-45, Q07-46 / v0.9.4 §3.6 E15′] Not live: since when, needs a Reset, and a sheet that explains it', () => {
+  const since = NOW - 27 * 60_000; // 2:04 PM (last_push_at)
+  const asOf = NOW - 29 * 60_000; // 2:02 PM (the data)
+  const e15 = (state: 'hub_offline' | 'data_delayed' | 'needs_reset') =>
+    homeOf({
+      not_live: state,
+      not_live_since: since,
+      as_of: asOf,
+      rules: { rows: [{ id: 'E15', severity: 'high', value_minor: 0, target: { tab: 'home', kind: null, ref: null }, state }, ...RULES], total: 6, more: 0 },
+    });
+
+  it('the banner: "since" is last_push_at, the figures are "as of" the data time', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(e15('hub_offline')) }).api);
+    const banner = q('[data-not-live]')!.textContent ?? '';
+    expect(banner).toContain('Not live · hub offline since 2:04 PM');
+    expect(banner).toContain('Figures are as of 2:02 PM');
+  });
+
+  it('needs_reset: "The branch hub needs a Reset (was it restored?)" on the banner and the row', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(e15('needs_reset')) }).api);
+    expect(q('[data-not-live]')?.textContent).toContain('The branch hub needs a Reset (was it restored?)');
+    expect(q('[data-rule="E15"]')?.textContent).toContain('Needs a Reset');
+  });
+
+  it.each([
+    ['hub_offline', 'switched on'],
+    ['data_delayed', 'internet'],
+    ['needs_reset', 'presses Reset'],
+  ] as const)('%s: the E15′ row opens a sheet: what Not live means, since 2:04 PM, what to do; it stays on Home', async (state, todo) => {
+    window.location.hash = '';
+    await show(fixtureApi({ home: () => Promise.resolve(e15(state)) }).api);
+    act(() => q<HTMLButtonElement>('[data-rule="E15"]')?.click());
+    const sheet = q('[data-sheet="not-live"]')?.closest('[role="dialog"]');
+    expect(sheet).toBeTruthy();
+    const text = sheet?.textContent ?? '';
+    expect(text).toContain('Not live');
+    expect(text).toContain('Since 2:04 PM');
+    expect(text).toContain('2:02 PM');
+    expect(text).toContain(todo);
+    expect(window.location.hash).not.toContain('tab=leakage');
+    act(() => sheet?.querySelector<HTMLButtonElement>('button[data-close]')?.click());
+    expect(q('[data-sheet="not-live"]')).toBeNull();
+  });
+});
