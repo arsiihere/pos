@@ -277,3 +277,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.session.whole_date` | {d} · whole date ({list}) | {d} · پوری تاریخ ({list}) |
 | `owner_view.fresh.closed_range` | Closed · as of {t} | بند · {t} تک |
 | `owner_view.leak.none` | None | کوئی نہیں |
+| `owner_view.all.date_today` | {d} · today | {d} · آج |

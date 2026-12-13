@@ -661,3 +661,26 @@ describe('[Q07 MINOR dates on shift rows] over several dates each shift says its
     expect(q('[data-card="cash"] [data-shift-date]')).toBeNull();
   });
 });
+
+describe('[Q07 MINOR All-branches date chip + as of] the date shown and when it was read', () => {
+  it('"Fri 11 Dec · today" and "as of 2:31 PM" (the read time, in the cards\' zone); Yesterday names its date', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const dates: Array<string | null> = [];
+    m.render(
+      <AllBranches
+        load={(d) => (dates.push(d), Promise.resolve({ ok: true, data: d === null ? BRANCHES : { ...BRANCHES, business_date: d } }))}
+        branchName={(id) => id}
+        onOpen={() => {}}
+      />,
+    );
+    await flush();
+    expect(q('[data-all-date]')?.textContent).toBe('Fri 11 Dec · today');
+    expect(q('[data-all-date]')?.textContent).not.toContain('Z');
+    expect(q('[data-as-of]')?.textContent).toBe('as of 2:31 PM');
+    m.click(q('[data-range="yesterday"]'));
+    await flush();
+    expect(dates).toEqual([null, '2026-12-10']);
+    expect(q('[data-all-date]')?.textContent).toBe('Thu 10 Dec');
+  });
+});

@@ -4,7 +4,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { OwnerBranchesView } from '@pos/domain';
 import type { OwnerResult } from './api';
-import { addDays, delta, moneyShort, type Delta } from './format';
+import { addDays, clock, dateLabel, delta, moneyShort, type Delta } from './format';
 import { Amt, DeltaChip, Ltr, Rs } from './parts';
 import { useRead } from './useRead';
 
@@ -55,6 +55,7 @@ export function AllBranches({
           {t('owner_view.range.yesterday')}
         </button>
       </div>
+      {view !== null && state.status === 'ok' && <DateLine view={view} today={date === null} at={state.at} stale={state.stale} />}
       <main className="ov-page">
         {state.status === 'loading' && <p className="ov-loading">{t('owner_view.loading')}</p>}
         {state.status === 'error' && (
@@ -68,6 +69,21 @@ export function AllBranches({
         )}
         {view !== null && <Body view={view} branchName={branchName} onOpen={onOpen} stale={state.status === 'ok' && state.stale} />}
       </main>
+    </div>
+  );
+}
+
+/** QA1 MINOR: the date the cards show ("Fri 11 Dec · today") and when they were read. A card carries no time of its
+ * own (§6.3), so "as of" is the last good read, in the cards' own zone (A3: never the runtime zone; none → no time). */
+function DateLine({ view, today, at, stale }: { view: OwnerBranchesView; today: boolean; at: number; stale: boolean }) {
+  const offset = view.cards.find((c) => c.utc_offset_ms !== null)?.utc_offset_ms ?? null;
+  const d = dateLabel(view.business_date);
+  return (
+    <div className={`ov-fresh ov-fresh--${stale ? 'stale' : 'closed'}`}>
+      <span className="ov-pill" data-all-date>
+        {today ? fill(t('owner_view.all.date_today'), { d }) : d}
+      </span>
+      {offset !== null && <span data-as-of>{fill(t('owner_view.as_of'), { t: clock(at, offset) })}</span>}
     </div>
   );
 }

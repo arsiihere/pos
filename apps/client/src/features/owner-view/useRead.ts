@@ -7,7 +7,7 @@ import { headOf, type RangeHead } from './rangeLabel';
 export type ReadState<T> =
   | { status: 'loading' }
   | { status: 'error'; error: OwnerError }
-  | { status: 'ok'; data: T; stale: boolean };
+  | { status: 'ok'; data: T; stale: boolean; /** Client time of the last good read. */ at: number };
 
 /** Q07-11 (07 §8 "a stale figure is dimmed with its As of"): a figure with no good read for this long is stale. */
 export const STALE_AFTER_MS = 120_000;
@@ -29,16 +29,14 @@ export function useClock(every = 15_000): number {
 
 export function useRead<T>(key: string, read: () => Promise<OwnerResult<T>>): [ReadState<T>, () => void] {
   const [state, setState] = useState<ReadState<T>>({ status: 'loading' });
-  const [readAt, setReadAt] = useState(0);
   const [nonce, setNonce] = useState(0);
   const now = useClock();
   useEffect(() => {
     let live = true;
     void read().then((answer) => {
       if (!live) return;
-      if (answer.ok) setReadAt(Date.now());
       setState((prev) => {
-        if (answer.ok) return { status: 'ok', data: answer.data, stale: false };
+        if (answer.ok) return { status: 'ok', data: answer.data, stale: false, at: Date.now() };
         if (prev.status === 'ok' && answer.error.kind === 'network') return { ...prev, stale: true };
         return { status: 'error', error: answer.error };
       });
@@ -49,7 +47,7 @@ export function useRead<T>(key: string, read: () => Promise<OwnerResult<T>>): [R
     // the key names the read (`read` is a new closure every render)
   }, [key, nonce]);
   // a read with no good answer for over 2 min reads as stale, though no read failed
-  const aged = state.status === 'ok' && !state.stale && now - readAt > STALE_AFTER_MS;
+  const aged = state.status === 'ok' && !state.stale && now - state.at > STALE_AFTER_MS;
   const retry = useCallback(() => setNonce((n) => n + 1), []);
   return [aged && state.status === 'ok' ? { ...state, stale: true } : state, retry];
 }

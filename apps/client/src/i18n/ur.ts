@@ -3703,6 +3703,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.all.order': 'آپ کی برانچوں کی ترتیب۔ درجہ بندی نہیں۔',
   'owner_view.all.things': '{n} دیکھنی ہیں',
   'owner_view.all.date': 'جمعہ 11 دسمبر · آج',
+  'owner_view.all.date_today': '{d} · آج',
   'admin.owner.no_perm': 'آپ مالک کا منظر نہیں دیکھ سکتے',
   'admin.owner.no_perm_b': 'اس کے لیے "رپورٹس دیکھیں" کی اجازت چاہیے۔ مالک سے اپنے رول میں شامل کروائیں۔',
   'admin.owner.sign_in': 'مالک کا منظر دیکھنے کے لیے سائن ان کریں',
