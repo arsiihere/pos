@@ -392,8 +392,8 @@ describe('[Q07-1, 07 §8 Sales items] uncosted rows show no margin; the items ca
   }
 
   it('an item or a category with uncosted units shows "—" for margin, never a %', async () => {
-    const items = [{ ...SALES.items![0]!, uncosted_units: 3 }, ...SALES.items!.slice(1)];
-    const categories = [{ ...SALES.categories![0]!, uncosted_units: 3 }, ...SALES.categories!.slice(1)];
+    const items = [{ ...SALES.items![0]!, uncosted_units: 3, status: 'partial' as const }, ...SALES.items!.slice(1)];
+    const categories = [{ ...SALES.categories![0]!, uncosted_units: 3, status: 'partial' as const }, ...SALES.categories!.slice(1)];
     await sales({ ...SALES, items, categories, items_coverage: null });
     const burger = q('[data-item="Chicken burger"] [data-margin]')!;
     expect(burger.textContent).toMatch(/^—/);
@@ -404,6 +404,19 @@ describe('[Q07-1, 07 §8 Sales items] uncosted rows show no margin; the items ca
     // a fully costed row keeps its margin
     expect(q('[data-item="Chicken biryani"] [data-margin]')?.textContent).toMatch(/^\d+%$/);
     expect(q('[data-category="C2"] [data-margin]')?.textContent).toMatch(/^\d+%$/);
+  });
+
+  it('[v0.9.6 §20] the margin follows Food cost\'s status: no_recipe with cost 0 → "— No recipe", never 100 %; only "costed" shows a %', async () => {
+    const items = [{ ...SALES.items![0]!, cost_minor: 0, uncosted_units: 0, status: 'no_recipe' as const }, ...SALES.items!.slice(1)];
+    const categories = [{ ...SALES.categories![0]!, cost_minor: 0, uncosted_units: 0, status: 'no_recipe' as const }, ...SALES.categories!.slice(1)];
+    await sales({ ...SALES, items, categories, items_coverage: null });
+    for (const sel of ['[data-item="Chicken burger"] [data-margin]', '[data-category="C1"] [data-margin]']) {
+      const cell = q(sel)!;
+      expect(cell.textContent, sel).toMatch(/^—/);
+      expect(cell.textContent, sel).toContain('No recipe');
+      expect(cell.textContent, sel).not.toContain('%');
+    }
+    expect(q('[data-item="Chicken biryani"] [data-margin]')?.textContent).toMatch(/^\d+%$/);
   });
 
   it('unreliable coverage: "Unreliable — recipes cover 82.4 % of sales" on the items card; reliable or unknown → no note', async () => {

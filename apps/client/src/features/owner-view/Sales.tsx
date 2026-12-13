@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { OwnerNames, OwnerSalesView } from '@pos/domain';
+import type { OwnerItemStatus, OwnerNames, OwnerSalesView } from '@pos/domain';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
@@ -273,23 +273,19 @@ function itemName(names: OwnerNames, row: ItemRow): string {
   return names.items[id] ?? `…${id.slice(-4)}`;
 }
 
-function marginText(row: { sales_minor: number; cost_minor: number; uncosted_units: number }): string | null {
-  if (row.uncosted_units > 0 || row.sales_minor === 0) return null;
+type MarginRow = { sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus };
+
+function marginText(row: MarginRow): string | null {
+  if (row.status !== 'costed' || row.sales_minor === 0) return null;
   return `${pct(row.sales_minor - row.cost_minor, row.sales_minor)}%`;
 }
 
-/** Q07-1: a row with any uncosted unit has no margin: "—" with why, never a %. */
-function Margin({ row }: { row: { sales_minor: number; cost_minor: number; uncosted_units: number } }) {
+/** Q07-1 (v0.9.6 §20): a margin only where Food cost shows one (status "costed"); else "—" with why, never a %. */
+function Margin({ row }: { row: MarginRow }) {
   const margin = marginText(row);
-  return (
-    <span data-margin>
-      {margin !== null ? (
-        <Ltr>{margin}</Ltr>
-      ) : (
-        <Missing reason={row.uncosted_units > 0 ? fill(t('owner_view.items.no_cost'), { n: String(row.uncosted_units) }) : ''} />
-      )}
-    </span>
-  );
+  const why =
+    row.status === 'no_recipe' ? t('food_cost.status.no_recipe') : row.status === 'partial' && row.uncosted_units > 0 ? fill(t('owner_view.items.no_cost'), { n: String(row.uncosted_units) }) : row.status === 'partial' ? t('food_cost.status.partial') : '';
+  return <span data-margin>{margin !== null ? <Ltr>{margin}</Ltr> : <Missing reason={why} />}</span>;
 }
 
 const SHOWN = 5;
