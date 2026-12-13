@@ -855,3 +855,13 @@ describe('[Q07-41] a usual of Rs 0 is a usual, never "Not enough history yet"', 
     expect(kpi).not.toContain('Not enough history');
   });
 });
+
+describe('[Q07-25] a badge never runs into the words beside it', () => {
+  it('Home hero "…% below vs a usual…"; a rule row "<title> Check · …"', async () => {
+    await show(fixtureApi().api);
+    expect(q('.ov-hero__cmp')?.textContent).toMatch(/(above|below) vs a usual/);
+    const rule = q('button.ov-rule')!;
+    const title = rule.querySelector('b')!.textContent!;
+    expect(rule.querySelector('.ov-rule__t')?.textContent?.startsWith(`${title} `)).toBe(true);
+  });
+});

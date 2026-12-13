@@ -130,7 +130,7 @@ export function Home({
             <span>{t('owner_view.no_usual')}</span>
           ) : (
             <>
-              <DeltaChip d={d}>{d.dir === 'same' ? undefined : fill(t(d.dir === 'up' ? 'owner_view.delta.up' : 'owner_view.delta.down'), { p: String(d.p) })}</DeltaChip>
+              <DeltaChip d={d}>{d.dir === 'same' ? undefined : fill(t(d.dir === 'up' ? 'owner_view.delta.up' : 'owner_view.delta.down'), { p: String(d.p) })}</DeltaChip>{' '}
               <span>
                 {view.sales_usual.at.kind === 'clock'
                   ? fill(t('owner_view.vs_time'), { wd, t: minuteLabel(view.sales_usual.at.label_minute) })
@@ -349,7 +349,7 @@ function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: Ow
               <button type="button" className={`ov-rule${urgent ? ' ov-rule--urgent' : ''}`} data-rule={rule.id} onClick={() => onRule(rule)}>
                 <Tile icon={RULE_ICON[rule.id]} tone={urgent ? 'urgent' : 'plain'} />
                 <span className="ov-rule__t">
-                  <b>{title}</b>
+                  <b>{title}</b>{' '}
                   <span>
                     <span className="ov-sev">{t(urgent ? 'owner_view.eye.high' : 'owner_view.eye.med')}</span>
                     {sub !== '' && ` · ${sub}`}
