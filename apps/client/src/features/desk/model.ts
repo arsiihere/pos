@@ -369,7 +369,8 @@ export function sharesElsewhere(bill: Pick<DeskBill, 'splits'>, invoice_id: stri
  * amount split's part; none otherwise) — read with `returnLineText`, as the hub's return request reads it
  */
 export function receiptShare(bill: Pick<DeskBill, 'splits'>, invoice_id: string | null | undefined): LineShare {
-  const s = receiptsOf(bill).find((x) => x.invoice!.invoice_id === invoice_id);
+  if (invoice_id == null) return null;
+  const s = bill.splits.find((x) => x.invoice?.invoice_id === invoice_id);
   return s === undefined ? null : lineShareOf(s.plan);
 }
 
