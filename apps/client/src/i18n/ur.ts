@@ -3573,6 +3573,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.cloud_down': 'آپ کا فون انٹرنیٹ سے نہیں جڑ رہا۔ {t} والا منظر دکھایا جا رہا ہے۔',
   'owner_view.retry': 'دوبارہ کوشش',
   'owner_view.earlier_hub': 'پچھلے ہب سے',
+  'owner_view.earlier_not_closed': 'پچھلے ہب سے · بند نہیں ہوا',
+  'owner_view.line.earlier': '{d} · پچھلے ہب سے · بند نہیں ہوا · {rs}',
   'owner_view.not_closed_earlier': 'بند نہیں ہوا (پچھلا ہب)',
   'owner_view.earlier_hub_body': 'یہ دن برانچ کے پچھلے ہب نے درج کیا تھا، اسے بدلنے سے پہلے۔ وہاں یہ بند نہیں ہوا، اس لیے یہ {t} تک کے اعداد ہیں۔',
   'owner_view.branch': 'برانچ',

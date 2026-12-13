@@ -1300,3 +1300,24 @@ describe('[Q07-56, v0.9.6 §20] Home on a two-session date: the whole date names
     expect(q('[data-fresh]')?.textContent).not.toContain('DR-0336');
   });
 });
+
+describe('[Q07-57, v0.9.6 §20] an earlier hub\'s unclosed session is never "closed" or "all clear"', () => {
+  it('Home: the one line and the strip say "From an earlier hub · not closed"', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, earlier_hub: ['BD-11'], not_closed_earlier_hub: ['BD-11'], rules: { rows: [], total: 0, more: 0 } })) }).api);
+    const line = q('[data-one-line]')?.textContent ?? '';
+    expect(line).toContain('From an earlier hub · not closed');
+    expect(line).not.toMatch(/(?<!not )closed ·|all clear/);
+    expect(q('[data-fresh]')?.textContent).toContain('From an earlier hub · not closed');
+    expect(q('[data-fresh]')?.textContent).not.toContain('Closed');
+  });
+  it('All branches: an earlier-hub card never says "Day closed" or "all clear"', async () => {
+    const card = { ...BRANCHES.cards[0]!, open: false, earlier_hub: true, rules_n: 0 };
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards: [card] } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    const el = q('[data-branch="B1"]')!;
+    expect(el.querySelector('[data-card-fresh]')?.textContent).toContain('From an earlier hub');
+    expect(el.textContent).not.toMatch(/Day closed|all clear/);
+    const line = q('[data-one-line]')?.textContent ?? '';
+    expect(line).not.toContain('all clear');
+  });
+});

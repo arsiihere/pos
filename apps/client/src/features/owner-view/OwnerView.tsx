@@ -349,7 +349,7 @@ function Freshness({ view, stale }: { view: OwnerHomeView | null; stale: null | 
     );
   } else if (notClosedEarlier) {
     tone = 'stale';
-    line = t('owner_view.not_closed_earlier');
+    line = t('owner_view.earlier_not_closed'); // Q07-57
   } else if (view.open) {
     line = (
       <>

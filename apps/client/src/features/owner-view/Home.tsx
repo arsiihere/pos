@@ -212,6 +212,9 @@ function OneLine({ view, empty, stale, atTime, date }: { view: OwnerHomeView; em
   const rs = <Rs minor={m.sales_minor} />;
   let body: ReactNode;
   if (empty) body = <Tx k="owner_view.line.empty" v={{ t: <Ltr>{s === null ? '—' : clock(s.opened_at, view.utc_offset_ms)}</Ltr> }} />;
+  // Q07-57: an earlier hub's unclosed session: never "closed", no comparison, no "all clear"
+  else if (s !== null && view.not_closed_earlier_hub.includes(s.business_day_id))
+    body = <Tx k="owner_view.line.earlier" v={{ d: <Ltr>{dateLabel(date)}</Ltr>, rs }} />;
   else if (stale) body = <Tx k="owner_view.line.stale" v={{ t: <Ltr>{atTime}</Ltr>, rs }} />;
   else {
     const d = delta(m.sales_minor, view.sales_usual.usual_minor);

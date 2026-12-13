@@ -302,3 +302,5 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.eye.and_more` | and {n} more | اور {n} مزید |
 | `owner_view.items.orders_n` | {n} orders | {n} آرڈر |
 | `owner_view.whole_date_note` | Whole date: {list} | پوری تاریخ: {list} |
+| `owner_view.earlier_not_closed` | From an earlier hub · not closed | پچھلے ہب سے · بند نہیں ہوا |
+| `owner_view.line.earlier` | {d} · From an earlier hub · not closed · {rs} | {d} · پچھلے ہب سے · بند نہیں ہوا · {rs} |

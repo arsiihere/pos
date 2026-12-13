@@ -95,7 +95,8 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
   // Q07-18: the total is as fresh as its oldest card
   const timed = view.cards.filter((c) => c.as_of !== null && c.utc_offset_ms !== null);
   const oldest = timed.reduce<OwnerBranchCard | null>((a, c) => (a === null || c.as_of! < a.as_of! ? c : a), null);
-  const eye = view.total.rules_n === 0 ? t('owner_view.line.eye_0') : view.total.rules_n === 1 ? t('owner_view.line.eye_1') : fill(t('owner_view.line.eye_n'), { n: String(view.total.rules_n) });
+  const earlierHub = view.cards.some((c) => c.earlier_hub && !c.open);
+  const eye = view.total.rules_n === 0 ? (earlierHub ? t('owner_view.earlier_hub') : t('owner_view.line.eye_0')) : view.total.rules_n === 1 ? t('owner_view.line.eye_1') : fill(t('owner_view.line.eye_n'), { n: String(view.total.rules_n) });
   return (
     <div className={stale ? 'is-stale' : undefined}>
       <p className="ov-line" data-one-line>
@@ -178,7 +179,7 @@ function BranchCard({ card, name, onOpen }: { card: OwnerBranchCard; name: strin
           <span>
             {t('owner_view.kpi.leakage')} {card.leak_total_minor === null ? '—' : <Amt minor={card.leak_total_minor} />}
           </span>
-          <span>{card.rules_n === 0 ? t('owner_view.line.eye_0') : fill(t('owner_view.all.things'), { n: String(card.rules_n) })}</span>
+          {!(card.earlier_hub && card.rules_n === 0) && <span>{card.rules_n === 0 ? t('owner_view.line.eye_0') : fill(t('owner_view.all.things'), { n: String(card.rules_n) })}</span>}
         </span>
       )}
     </button>
@@ -199,6 +200,14 @@ function CardFresh({ card }: { card: OwnerBranchCard }) {
     );
   }
   if (card.business_day_id === null) return null;
+  // Q07-57: a day from an earlier hub is never "Day closed" (whether it closed there is not on the card)
+  if (card.earlier_hub && !card.open) {
+    return (
+      <span className="ov-tag" data-card-fresh>
+        {t('owner_view.earlier_hub')}
+      </span>
+    );
+  }
   const time = at(card.as_of);
   if (card.open) {
     return (
