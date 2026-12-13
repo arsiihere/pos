@@ -451,6 +451,8 @@ export interface OwnerBranchCard {
   business_date: string;
   /** Null when the branch has no session on that date. */
   business_day_id: string | null;
+  /** Q07-42: the branch's Home `open` (a live open session, not from an earlier hub); false for a closed day or none. */
+  open: boolean;
   /** D-3: the doc's `meta.utc_offset_ms` (the newest session's), so the client never assumes a zone; null without a session. */
   utc_offset_ms: number | null;
   /** Q07-44: the branch's data time (its Home `as_of`); null without a session. */

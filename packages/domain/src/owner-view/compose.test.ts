@@ -388,3 +388,13 @@ describe('[Q07-5, Q07-26, v0.9.4 §8] Home scope: the whole date, or the picked 
     expect(h.sales_usual.usual_minor).toBe(40_000);
   });
 });
+
+describe('[Q07-42] All-branches card: open', () => {
+  it('true for a live open session, false for a closed day and without a session', () => {
+    const live = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI, closed: false })]), [], NAMES, at(FRI, 15), OPTS).home;
+    const closed = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI })]), [], NAMES, at(FRI, 23), OPTS).home;
+    expect(branchCard('BR_1', FRI, live, 5).open).toBe(true);
+    expect(branchCard('BR_1', FRI, closed, 5).open).toBe(false);
+    expect(branchCard('BR_2', FRI, null, 5).open).toBe(false);
+  });
+});
