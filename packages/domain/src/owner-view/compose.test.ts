@@ -432,3 +432,16 @@ describe('[Q07-42] All-branches card: open', () => {
     expect(branchCard('BR_2', FRI, null, 5).open).toBe(false);
   });
 });
+
+describe('[v0.9.6 Q07-57, Q07-19] All-branches card: not_closed_earlier_hub, synced', () => {
+  it('not_closed_earlier_hub: the shown session is from an earlier hub and never closed; synced = the cloud has a push from the branch', () => {
+    const old = dayDoc({ date: FRI, closed: false });
+    const unclosed = composeOwnerView(mergeOwnerDays([old]), [], NAMES, at(FRI, 23), { ...OPTS, earlier_hub: [old.meta.business_day_id] }).home;
+    const closedOld = dayDoc({ date: FRI });
+    const closed = composeOwnerView(mergeOwnerDays([closedOld]), [], NAMES, at(FRI, 23), { ...OPTS, earlier_hub: [closedOld.meta.business_day_id] }).home;
+    expect(branchCard('BR_1', FRI, unclosed, 5, true)).toMatchObject({ earlier_hub: true, not_closed_earlier_hub: true, open: false, synced: true });
+    expect(branchCard('BR_1', FRI, closed, 5, true)).toMatchObject({ earlier_hub: true, not_closed_earlier_hub: false });
+    expect(branchCard('BR_2', FRI, null, 5, false)).toMatchObject({ not_closed_earlier_hub: false, synced: false });
+    expect(branchCard('BR_2', FRI, null, 5, true).synced).toBe(true); // synced, no session on this date
+  });
+});

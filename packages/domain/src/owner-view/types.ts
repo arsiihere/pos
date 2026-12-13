@@ -478,6 +478,10 @@ export interface OwnerBranchCard {
   /** E15′. */
   not_live: OwnerNotLive;
   earlier_hub: boolean;
+  /** v0.9.6 Q07-57: the shown session is from an earlier hub and never closed ("From an earlier hub · not closed"). */
+  not_closed_earlier_hub: boolean;
+  /** v0.9.6 Q07-19: the cloud has had a push from the branch's hub; false → "Not synced yet". */
+  synced: boolean;
 }
 
 export interface OwnerBranchesView {

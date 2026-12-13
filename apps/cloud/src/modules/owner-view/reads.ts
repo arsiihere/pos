@@ -279,7 +279,7 @@ export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, 
   const cards = syncs.map((sync) => {
     const mine = rows.filter((r) => r.role !== 'date' && r.branch_id === sync.branch_id);
     const day = mine.filter((r) => r.role === 'target').map((r) => r.doc);
-    if (day.length === 0) return branchCard(sync.branch_id, date, null, weekdayOf(date));
+    if (day.length === 0) return branchCard(sync.branch_id, date, null, weekdayOf(date), sync.last_push_at !== null);
     const ctx = composeContext(sync, cloudNow);
     const home = composeOwnerView(
       mergeOwnerDays(day),
@@ -288,7 +288,7 @@ export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, 
       ctx.now,
       { earlier_hub: earlierOf(mine), minor_per_unit: ctx.minor_per_unit, sync: ctx.sync, open_as_of: ctx.open_as_of },
     ).home;
-    return branchCard(sync.branch_id, date, home, weekdayOf(date));
+    return branchCard(sync.branch_id, date, home, weekdayOf(date), sync.last_push_at !== null);
   });
   return composeBranches(date, cards);
 }

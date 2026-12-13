@@ -322,7 +322,8 @@ export function composeOwnerView(
 // ---- All branches (§6.3, D22) --------------------------------------------------------------------------------------
 
 /** One branch's card from its composed Home; `home` null when the branch has no session on the date. */
-export function branchCard(branch_id: string, business_date: string, home: OwnerHomeView | null, weekday: number): OwnerBranchCard {
+/** `synced` (v0.9.6 Q07-19): the cloud has had a push from the branch's hub (false → "Not synced yet"). */
+export function branchCard(branch_id: string, business_date: string, home: OwnerHomeView | null, weekday: number, synced = true): OwnerBranchCard {
   if (home === null) {
     return {
       branch_id,
@@ -339,6 +340,8 @@ export function branchCard(branch_id: string, business_date: string, home: Owner
       rules_n: 0,
       not_live: null,
       earlier_hub: false,
+      not_closed_earlier_hub: false,
+      synced,
     };
   }
   return {
@@ -356,6 +359,8 @@ export function branchCard(branch_id: string, business_date: string, home: Owner
     rules_n: home.rules.total,
     not_live: home.not_live,
     earlier_hub: home.earlier_hub.length > 0,
+    not_closed_earlier_hub: home.not_closed_earlier_hub.length > 0,
+    synced,
   };
 }
 
