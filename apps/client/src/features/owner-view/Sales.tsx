@@ -332,7 +332,15 @@ function Items({ view }: { view: OwnerSalesView }) {
                       <th scope="row">
                         <Ltr className="ov-wrap">{itemName(view.names, row)}</Ltr>
                         <small>
-                          <Ltr>{cat(row.category_id)}</Ltr> · {t('owner_view.items.col.units')} <Ltr>{String(row.units)}</Ltr>
+                          <Ltr>{cat(row.category_id)}</Ltr> ·{' '}
+                          {/* Q07-23 (v0.9.5 §19): a weighed item's count is orders, never units (kg deferred, §12.3) */}
+                          {'weighed' in row && row.weighed === true ? (
+                            <Tx k="owner_view.items.orders_n" v={{ n: <Ltr>{String(row.units)}</Ltr> }} />
+                          ) : (
+                            <>
+                              {t('owner_view.items.col.units')} <Ltr>{String(row.units)}</Ltr>
+                            </>
+                          )}
                         </small>
                       </th>
                       <td>

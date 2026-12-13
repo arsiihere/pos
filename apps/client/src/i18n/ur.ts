@@ -3671,6 +3671,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.items_help': 'فروخت وہ رقم ہے جو گاہکوں نے اس دن ادا کی، ٹیکس اور سروس چارج سمیت، اور واپسی اسی دن گنی جاتی ہے جس دن ہو۔ آئٹم فروخت اس دن آرڈر ہوا کھانا ہے، ٹیکس سے پہلے، بعد کی واپسی سمیت۔ اگلے دن تک چلنے والے آرڈر اور پچھلے دنوں کے کھانے کی واپسی دونوں میں فرق لاتے ہیں۔',
   'owner_view.items.col.item': 'آئٹم',
   'owner_view.items.col.units': 'بکے',
+  'owner_view.items.orders_n': '{n} آرڈر',
   'owner_view.items.col.sales': 'آئٹم فروخت',
   'owner_view.items.col.cost': 'مینو لاگت',
   'owner_view.items.col.margin': 'منافع',

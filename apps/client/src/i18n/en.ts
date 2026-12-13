@@ -5954,6 +5954,7 @@ export const en = {
   'owner_view.items_help': 'Sales counts what customers paid on this day, including tax and service charge, and returns on the day they happen. Item sales count food ordered on this day, before tax, including later returns on it. Orders carried to the next day and returns of earlier days’ food make the two differ.',
   'owner_view.items.col.item': 'Item',
   'owner_view.items.col.units': 'Sold',
+  'owner_view.items.orders_n': '{n} orders',
   'owner_view.items.col.sales': 'Item sales',
   'owner_view.items.col.cost': 'Menu cost',
   'owner_view.items.col.margin': 'Margin',

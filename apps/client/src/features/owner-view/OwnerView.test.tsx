@@ -1147,3 +1147,22 @@ describe('[Q07-43, v0.9.5 §19] Needs your eye: 12 rows, then "N more" expands t
     expect(beyond?.tagName).not.toBe('BUTTON');
   });
 });
+
+describe('[Q07-23, v0.9.5 §19] a weighed item counts orders, never units', () => {
+  it('weighed: "2 orders" (1 → "1 order"); others keep "Sold N"', async () => {
+    window.location.hash = '#/?tab=sales';
+    const items = [
+      { item_id: 'I1', line_kind: 'item' as const, category_id: 'C1', units: 2, sales_minor: 4_730_000, cost_minor: 1_990_000, uncosted_units: 0, weighed: true as const },
+      { item_id: 'I2', line_kind: 'item' as const, category_id: 'C2', units: 1, sales_minor: 2_665_000, cost_minor: 1_120_000, uncosted_units: 0, weighed: true as const },
+      { item_id: 'I3', line_kind: 'item' as const, category_id: 'C3', units: 22, sales_minor: 660_000, cost_minor: 0, uncosted_units: 22 },
+    ];
+    const view = { ...SALES, items };
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    const rows = qa('[data-card="items"] tbody tr').map((r) => r.querySelector('small')?.textContent ?? '');
+    expect(rows[0]).toContain('2 orders');
+    expect(rows[0]).not.toContain('Sold');
+    expect(rows[1]).toContain('1 order');
+    expect(rows[1]).not.toContain('1 orders');
+    expect(rows[2]).toContain('Sold 22');
+  });
+});
