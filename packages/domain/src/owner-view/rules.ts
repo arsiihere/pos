@@ -23,8 +23,8 @@ export const E4_MIN_UNITS = 1_000;
 /** E15′: cloud now − last_push_at > 3 min, or last_hub_time − open_as_of > 5 min. */
 export const E15_PUSH_GAP_MS = 3 * MIN;
 export const E15_AS_OF_GAP_MS = 5 * MIN;
-/** At most 12 rows, plus "N more". */
-export const RULES_ROWS_MAX = 12;
+/** Compose returns at most 50 rows; Home shows 12 and "N more" expands in place (v0.9.5, Q07-43). */
+export const RULES_ROWS_MAX = 50;
 
 type Live = NonNullable<OwnerDay['live']>;
 
