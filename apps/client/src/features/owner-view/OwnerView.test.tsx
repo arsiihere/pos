@@ -500,3 +500,65 @@ describe('[Q07-12, Q07-28, 07 §8] tab, range, picked day and open kind live in 
     expect(window.location.hash).toBe('#/dashboard/B2?tab=sales');
   });
 });
+
+describe('[Q07-5, 07 §8] two sessions on one date: Sales and Leakage show the whole date and say so', () => {
+  it('Sales on Sat 5 Dec (DR-0336 + DR-0337) reads the whole date; the header names both sessions', async () => {
+    window.location.hash = '#/?tab=sales&day=BD-5b';
+    const { api, calls } = fixtureApi();
+    await show(api);
+    expect(calls).toContain('sales:2026-12-05..2026-12-05');
+    expect(q('[data-session]')?.textContent).toBe('Sat 5 Dec · whole date (DR-0336 + DR-0337)');
+  });
+
+  it('Leakage too; Home on that session still names its own session', async () => {
+    window.location.hash = '#/?tab=leakage&day=BD-5b';
+    const { api, calls } = fixtureApi();
+    await show(api);
+    expect(calls).toContain('leaks:2026-12-05..2026-12-05');
+    expect(q('[data-session]')?.textContent).toBe('Sat 5 Dec · whole date (DR-0336 + DR-0337)');
+    m.click(q('[data-tab="home"]'));
+    await flush();
+    expect(q('[data-session]')?.textContent).not.toContain('whole date');
+  });
+});
+
+describe('[Q07-6, 07 §8] the header chip and status strip follow the range shown, never the last picked day', () => {
+  it('picked Thu 10 Dec, then 7 days: the chip says the 7 days, the strip is Live (today is open in the range)', async () => {
+    window.location.hash = '#/?tab=sales&day=BD-10';
+    await show(fixtureApi().api);
+    m.click(q('[data-range="7"]'));
+    await flush();
+    expect(q('[data-session]')?.textContent).toBe('7 days · 5 Dec – 11 Dec');
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('live');
+    expect(q('[data-fresh]')?.textContent).not.toContain('DR-0341');
+  });
+
+  it('28 days and a custom range name themselves; a past range is closed with its as-of, not the picked day\'s number', async () => {
+    window.location.hash = '#/?tab=leakage&day=BD-10&range=28&from=2026-11-14&to=2026-12-11';
+    await show(fixtureApi().api);
+    expect(q('[data-session]')?.textContent).toBe('28 days · 14 Nov – 11 Dec');
+    await act(async () => {
+      window.location.hash = '#/?tab=leakage&day=BD-10&range=custom&from=2026-12-01&to=2026-12-03';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(q('[data-session]')?.textContent).toBe('1 Dec – 3 Dec');
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('closed');
+    expect(q('[data-fresh]')?.textContent).toContain('2:31 PM');
+    expect(q('[data-fresh]')?.textContent).not.toContain('DR-0341');
+  });
+
+  it('a drill header names its real date', async () => {
+    window.location.hash = '#/?tab=leakage&range=7&from=2026-12-05&to=2026-12-11&kind=void';
+    await show(fixtureApi().api);
+    expect(q('[data-detail="void"] [data-card="kind"] header')?.textContent).toContain('5 Dec – 11 Dec');
+    await act(async () => {
+      window.location.hash = '#/?tab=leakage&day=BD-10&range=custom&from=2026-12-10&to=2026-12-10&kind=void';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(q('[data-detail="void"] [data-card="kind"] header')?.textContent).toContain('Thu 10 Dec');
+  });
+});

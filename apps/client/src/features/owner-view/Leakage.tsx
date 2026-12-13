@@ -10,7 +10,8 @@ import { KIND_ICON, kindLabel, reasonLabel, staffName } from './labels';
 import type { OwnerFocus, OwnerRange } from './OwnerView';
 import { Amt, BuildingCard, Card, DeltaChip, Ltr, Missing, NoDataCard, Rs, Tile, Tx, useLanding } from './parts';
 import { RangeChips } from './RangeChips';
-import { useRead } from './useRead';
+import { spanLabel, type RangeHead } from './rangeLabel';
+import { useHead, useRead } from './useRead';
 
 // 07 v0.9.3 §3.4, §3.5, §8 Leakage tab; frames CF-Leakage*: the total (with its help: void value is not on the day
 // report), one row per kind in a fixed order (kinds with nothing sit last, "None today"), each opening its detail:
@@ -29,6 +30,7 @@ export function Leakage({
   onRange,
   focus,
   onFocus,
+  onHead,
 }: {
   api: OwnerApi;
   range: OwnerRange;
@@ -36,8 +38,10 @@ export function Leakage({
   onRange: (r: OwnerRange) => void;
   focus: OwnerFocus | null;
   onFocus: (f: OwnerFocus | null) => void;
+  onHead?: (head: RangeHead | null) => void;
 }) {
   const [state, retry] = useRead(`${range.from}..${range.to}`, () => api.leaks(range.from, range.to));
+  useHead(state, onHead);
   const open = isLeakKind(focus?.kind) ? focus!.kind : null;
   return (
     <div className="ov-leakage">
@@ -57,7 +61,7 @@ export function Leakage({
       {state.status === 'ok' &&
         !state.data.building &&
         (open !== null ? (
-          <KindDetail view={state.data.view} kind={open} focus={focus!} stale={state.stale} onBack={() => onFocus(null)} />
+          <KindDetail view={state.data.view} kind={open} span={spanLabel(range)} focus={focus!} stale={state.stale} onBack={() => onFocus(null)} />
         ) : (
           <LeakList view={state.data.view} stale={state.stale} focus={focus} onOpen={(kind) => onFocus({ kind, ref: null, older: false })} />
         ))}
@@ -289,7 +293,22 @@ function People({ view, title, rows }: { view: OwnerLeaksView; title: string; ro
   );
 }
 
-function KindDetail({ view, kind, focus, stale, onBack }: { view: OwnerLeaksView; kind: OwnerLeakKind; focus: OwnerFocus; stale: boolean; onBack: () => void }) {
+function KindDetail({
+  view,
+  kind,
+  span,
+  focus,
+  stale,
+  onBack,
+}: {
+  view: OwnerLeaksView;
+  kind: OwnerLeakKind;
+  /** Q07-6: the dates shown, named in the header ("Thu 10 Dec", "5 Dec – 11 Dec"). */
+  span: string;
+  focus: OwnerFocus;
+  stale: boolean;
+  onBack: () => void;
+}) {
   const k: OwnerLeakKindView | undefined = view.kinds?.find((x) => x.kind === kind);
   const wd = weekdayName(view.baselines[0]?.weekday ?? 0);
   const hl = focus.ref;
@@ -316,6 +335,9 @@ function KindDetail({ view, kind, focus, stale, onBack }: { view: OwnerLeaksView
           <section ref={sectionRef} className={`ov-hero ov-hero--leak${section ? ' is-hl' : ''}`} data-card="kind" data-landed-section={section ? '' : undefined}>
             <header className="ov-hero__h">
               <span>{kindLabel(kind)}</span>
+              <span className="ov-pill" data-span>
+                <Ltr>{span}</Ltr>
+              </span>
             </header>
             <p className="ov-hero__v">
               <Rs minor={k.value_minor} />

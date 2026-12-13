@@ -5834,6 +5834,8 @@ export const en = {
   'owner_view.tab.leakage': 'Leakage',
   'owner_view.session.today': 'Today',
   'owner_view.session.yesterday': 'Yesterday',
+  'owner_view.session.whole_date': '{d} · whole date ({list})',
+  'owner_view.fresh.closed_range': 'Closed · as of {t}',
   'owner_view.live': 'Live',
   'owner_view.as_of': 'as of {t}',
   'owner_view.as_of_stamp': '{b} · {d} · as of {t}',

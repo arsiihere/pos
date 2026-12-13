@@ -3551,6 +3551,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.tab.leakage': 'نقصان',
   'owner_view.session.today': 'آج',
   'owner_view.session.yesterday': 'کل',
+  'owner_view.session.whole_date': '{d} · پوری تاریخ ({list})',
+  'owner_view.fresh.closed_range': 'بند · {t} تک',
   'owner_view.live': 'لائیو',
   'owner_view.as_of': '{t} تک',
   'owner_view.as_of_stamp': '{b} · {d} · {t} تک',

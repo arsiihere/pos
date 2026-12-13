@@ -269,3 +269,10 @@ native review as the table above. Money, times, names and day-report numbers sta
 |---|---|---|
 | `admin.owner_sync.may_need_reset` | Owner sync may need Reset (was this hub restored?) | مالک کی ہم آہنگی کو شاید ری سیٹ چاہیے (کیا یہ ہب بیک اپ سے بحال ہوا؟) |
 | `admin.owner_sync.starting` | Starting | شروع ہو رہا ہے |
+
+## Helper strings added in QA round 1 (client)
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `owner_view.session.whole_date` | {d} · whole date ({list}) | {d} · پوری تاریخ ({list}) |
+| `owner_view.fresh.closed_range` | Closed · as of {t} | بند · {t} تک |

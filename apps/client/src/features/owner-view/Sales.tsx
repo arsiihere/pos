@@ -4,20 +4,36 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
 import type { OwnerApi } from './api';
-import { coverageNumber, dateLabel, datesBetween, dayMonth, hourLabel, money, pct, usualDates, weekdayName } from './format';
+import { coverageNumber, dateLabel, datesBetween, hourLabel, money, pct, usualDates, weekdayName } from './format';
 import { staffName } from './labels';
 import type { OwnerRange } from './OwnerView';
 import { Amt, Bar, BuildingCard, Card, Kv, Ltr, Missing, NoDataCard, Rs, Tx } from './parts';
 import { RangeChips } from './RangeChips';
-import { useRead } from './useRead';
+import { spanLabel, type RangeHead } from './rangeLabel';
+import { useHead, useRead } from './useRead';
 
 // 07 v0.9.3 §8 Sales tab; frames CF-Sales, CF-SalesWeek, CF-SalesCustom: range chips (≤ 31 dates); hours (one date) or
 // dates (a range; by-hour across a range is deferred) against the usual; order type; payment methods; payments taken
 // by staff (name order, never ranked); tax by class as the day report shows it; item sales (by order day, before tax)
 // with the §3.3 help text; categories (deals under "Deals", G-5).
 
-export function Sales({ api, range, today, onRange, branchName }: { api: OwnerApi; range: OwnerRange; today: string; onRange: (r: OwnerRange) => void; branchName: string }) {
+export function Sales({
+  api,
+  range,
+  today,
+  onRange,
+  branchName,
+  onHead,
+}: {
+  api: OwnerApi;
+  range: OwnerRange;
+  today: string;
+  onRange: (r: OwnerRange) => void;
+  branchName: string;
+  onHead?: (head: RangeHead | null) => void;
+}) {
   const [state, retry] = useRead(`${range.from}..${range.to}`, () => api.sales(range.from, range.to));
+  useHead(state, onHead);
   return (
     <div className="ov-sales">
       <RangeChips range={range} today={today} onRange={onRange} refused={state.status === 'error' && state.error.kind === 'range'} />
@@ -41,12 +57,11 @@ export function Sales({ api, range, today, onRange, branchName }: { api: OwnerAp
 function SalesBody({ view, stale, range, branchName }: { view: OwnerSalesView; stale: boolean; range: OwnerRange; branchName: string }) {
   const m = view.money;
   const n = datesBetween(range.from, range.to);
-  const single = range.from === range.to;
   return (
     <div className={stale ? 'is-stale' : undefined} data-branch={branchName}>
       <Card name="sales-total">
         <p className="ov-kpi__l">
-          {dt('today.net')} · <Ltr>{single ? dateLabel(range.from) : `${dayMonth(range.from)} – ${dayMonth(range.to)}`}</Ltr>
+          {dt('today.net')} · <Ltr>{spanLabel(range)}</Ltr>
         </p>
         <p className="ov-big" data-sales>
           {m === null ? <Missing reason={t('owner_view.missing_old')} /> : <Rs minor={m.sales_minor} />}
