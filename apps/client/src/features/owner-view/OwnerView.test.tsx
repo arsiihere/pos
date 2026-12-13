@@ -941,3 +941,12 @@ describe('[Q07-35] leakage below its usual is good news, never a red pill', () =
     expect(q('.ov-hero__cmp [data-delta]')?.dataset['tone']).toBe('bad');
   });
 });
+
+describe('[Q07-35] an empty waste card says so', () => {
+  it('no waste by stock item → "None"', async () => {
+    window.location.hash = '#/?tab=leakage&range=custom&from=2026-12-10&to=2026-12-10';
+    const view = { ...LEAKS, waste: { by_reason: {}, by_item: {} } };
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    expect(q('[data-card="waste"] [data-waste-none]')?.textContent).toBe('None');
+  });
+});

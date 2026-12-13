@@ -196,6 +196,10 @@ function LeakList({
       <Card name="waste" title={t('owner_view.waste_items')}>
         {view.waste === null ? (
           <Missing reason={t('owner_view.missing_old')} />
+        ) : Object.keys(view.waste.by_item).length === 0 && ((view.waste as { unvalued_count?: number }).unvalued_count ?? 0) === 0 ? (
+          <p className="ov-card__p" data-waste-none>
+            {t('owner_view.leak.none')}
+          </p>
         ) : (
           <>
             <ul className="ov-rows">
