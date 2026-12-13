@@ -241,6 +241,15 @@ function ShiftChip({ s }: { s: OwnerShift }) {
 }
 
 /** `dated` (QA1 MINOR): over several dates a shift row says its date (the hub's day of its opening). */
+/** Q07-8: the shift's sign-off state as the API sends it (the day report's `signoff_state`), never derived here.
+ * An unknown state shows as sent. */
+function signoffLabel(state: string): string {
+  if (state === 'pending sign-off') return t('owner_view.signoff_wait');
+  if (state === 'approved') return t('owner_view.signed_off');
+  if (state === 'disputed') return t('owner_view.signoff_disputed');
+  return state;
+}
+
 function CashShifts({ view, hl, landed = false, dated = false }: { view: OwnerLeaksView; hl: string | null; landed?: boolean; dated?: boolean }) {
   const ref = useScrollTo(hl);
   return (
@@ -270,7 +279,12 @@ function CashShifts({ view, hl, landed = false, dated = false }: { view: OwnerLe
                   )}
                   {shiftLine(view, s)}
                   {s.reason_code !== null && <> · {reasonLabel(view.names, 'cash', s.reason_code)}</>}
-                  {s.closed_at !== null && s.state !== null && <> · {t(s.state === 'signed_off' ? 'owner_view.signed_off' : 'owner_view.signoff_wait')}</>}
+                  {s.state !== null && (
+                    <>
+                      {' · '}
+                      <span data-signoff>{signoffLabel(s.state)}</span>
+                    </>
+                  )}
                   {s.not_received_minor > 0 && (
                     <>
                       {' · '}

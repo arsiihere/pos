@@ -782,3 +782,30 @@ describe('[Q07-9, 07 §8 Sales items] items on open bills are counted and said s
     expect(q('[data-open-units]')).toBeNull();
   });
 });
+
+describe('[Q07-8, 07 §8 cash per shift] a shift row shows the sign-off state the API sends, never a derived one', () => {
+  const withStates = (...states: Array<string | null>) => {
+    const shifts = LEAKS.cash!.shifts.slice(0, 2).map((s, i) => ({ ...s, state: states[i] ?? null }));
+    return fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view: { ...LEAKS, cash: { shifts } } } }) }).api;
+  };
+  const line = (id: string) => q(`[data-ref="shift:${id}"] [data-signoff]`)?.textContent;
+
+  it('"approved" → Signed off (8 Dec −500 on branch B), never "Sign-off waiting"; "pending sign-off" → Sign-off waiting', async () => {
+    window.location.hash = '#/?tab=leakage';
+    await show(withStates('approved', 'pending sign-off'));
+    expect(line('SH1')).toBe('Signed off');
+    expect(q('[data-ref="shift:SH1"]')?.textContent).not.toContain('Sign-off waiting');
+    expect(line('SH2')).toBe('Sign-off waiting');
+  });
+
+  it('"disputed" → Disputed; an unknown state shows as sent; null → no sign-off text', async () => {
+    window.location.hash = '#/?tab=leakage';
+    await show(withStates('disputed', 'escalated'));
+    expect(line('SH1')).toBe('Disputed');
+    expect(line('SH2')).toBe('escalated');
+    m.unmount();
+    m = mount();
+    await show(withStates(null, null));
+    expect(q('[data-signoff]')).toBeNull();
+  });
+});

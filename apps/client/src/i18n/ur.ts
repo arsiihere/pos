@@ -3690,6 +3690,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.exact': 'پورا',
   'owner_view.signoff_wait': 'منظوری باقی',
   'owner_view.signed_off': 'منظور شدہ',
+  'owner_view.signoff_disputed': 'اختلاف',
   'owner_view.verify_live': '{n} ادائیگیاں · {rs} · سب سے پرانی {t}',
   'owner_view.verify_n': '{n} ادائیگیاں · سب سے پرانی {t} سے',
   'owner_view.verify_closed': '— صرف کھلے دن کے لیے',

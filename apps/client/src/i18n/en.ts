@@ -5973,6 +5973,7 @@ export const en = {
   'owner_view.exact': 'Exact',
   'owner_view.signoff_wait': 'Sign-off waiting',
   'owner_view.signed_off': 'Signed off',
+  'owner_view.signoff_disputed': 'Disputed',
   'owner_view.verify_live': '{n} payments · {rs} · oldest {t}',
   'owner_view.verify_n': '{n} payments · oldest since {t}',
   'owner_view.verify_closed': '— only for the open day',
