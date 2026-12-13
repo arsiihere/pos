@@ -58,7 +58,7 @@ export interface OwnerInputs {
   items: readonly OwnerItem[];
   /** Q07-1, Q07-9: Food cost's coverage + revenue and the units not yet charged (the hub works them out with items). */
   items_meta?: OwnerItemsMeta;
-  /** Read 9: the session's audit rows of the 5 leak actions (C-3; owner G-6: not item_removed / order_cancelled), oldest first. */
+  /** Read 9: the session's audit rows of the 5 leak actions (C-3; owner G-6: not order_cancelled, nor item_removed before any print; v0.9.6 Q-5), oldest first. */
   audit: readonly OwnerAuditRow[];
   /** Read 11: the session's waste lines, valued by the hub. */
   waste: readonly OwnerWasteRow[];
@@ -90,7 +90,7 @@ export interface OwnerLiveInputs {
 /** Read 9: one audit row (`audit_entries` columns, the payload's codes, the line's price and item; C-3, N-5). */
 export interface OwnerAuditRow {
   seq: number;
-  action: 'item_voided' | 'line_comped' | 'comp_removed' | 'bill_items_returned' | 'unpaid_handover_approved';
+  action: 'item_voided' | 'item_removed' | 'line_comped' | 'comp_removed' | 'bill_items_returned' | 'unpaid_handover_approved';
   actor_staff_id: string | null;
   approver_staff_id: string | null;
   order_id: string | null;
@@ -283,8 +283,9 @@ function leaksOf(i: OwnerInputs) {
     byReason,
   );
 
-  // void (D-1: not on the day report): refund, else units × unit price; A2 after-print over all voids
-  const voided = rows('item_voided').map((v) => ({ v, value: v.refund_minor ?? (v.units ?? 0) * (v.unit_price_minor ?? 0) }));
+  // void (D-1: not on the day report): refund, else units × unit price; A2 after-print over all voids. v0.9.6 Q-5: a
+  // removal after a printed check showed the line is a void too (read 9 sends only those, after_print true)
+  const voided = [...rows('item_voided'), ...rows('item_removed')].sort((a, b) => a.seq - b.seq).map((v) => ({ v, value: v.refund_minor ?? (v.units ?? 0) * (v.unit_price_minor ?? 0) }));
   const voidRows = voided.map(({ v, value }) =>
     att({ value_minor: value, requester_id: v.actor_staff_id, approver_id: v.approver_staff_id, reason_code: key(v.reason_code, REASON_CODE_PATTERN) }, (a) => {
       const e = ev(v.recorded_at, refOf('line', v.order_item_id), label.line(v.item_id, v.units), a);

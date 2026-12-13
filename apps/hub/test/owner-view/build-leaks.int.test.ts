@@ -166,4 +166,29 @@ describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 
     ]);
     expect(doc.sums.leaks.void).toMatchObject({ count: 2, after_print_count: 1, after_print_minor: unitPrice(shown.line) });
   });
+
+  it('[07 v0.9.6 §20 Q-5] read 9 takes item_removed only for a line a printed check showed: Void value, after_print (E6 reads it); a removal before any print stays out (G-6); read 9 stays one statement (T5 pins)', async () => {
+    hub = await startOwnerHub();
+    const day = sessionId(hub);
+    const shown = takeawayOrder(hub, { prefix: 'RS' });
+    hub.clock.advance(1_000);
+    const t = hub.clock.branchNow();
+    const db = hub.deps.db;
+    put(hub, [on(aBillOpened(), 'B_R', { bill_id: 'B_R', seating_id: 'SEAT_BR' })]);
+    db.prepare("INSERT INTO bill_orders (bill_id, order_id) VALUES ('B_R', ?)").run(shown.order_id);
+    db.prepare("INSERT INTO print_jobs (job_id, kind, printer_id, payload, created_at, acked_at) VALUES ('JR', 'document', 'PR1', '{}', ?, ?)").run(t, t + 10);
+    db.prepare("INSERT INTO bill_print_jobs (job_id, bill_id, doc_kind, created_at) VALUES ('JR', 'B_R', 'check', ?)").run(t);
+    hub.clock.advance(1_000);
+    const unshown = takeawayOrder(hub, { prefix: 'RU' }); // never on a printed check
+    hub.clock.advance(1_000);
+    put(hub, [OI(shown.order_id, 'ItemRemoved', { order_item_id: shown.line })], STAFF.cashier);
+    put(hub, [OI(unshown.order_id, 'ItemRemoved', { order_item_id: unshown.line })], STAFF.cashier);
+    for (const o of [shown.order_id, unshown.order_id]) put(hub, [OI(o, 'OrderCancelled', { order_id: o })], STAFF.manager);
+    await closeDay(hub);
+    const read = await readOwnerInputs(hub.deps.ownerReadDb, branchConfig()!, day, { now: hub.clock.branchNow(), utc_offset_ms: 0 });
+    expect(read!.inputs.audit.filter((a) => a.action === 'item_removed').map((a) => [a.order_item_id, a.after_print])).toEqual([[shown.line, true]]);
+    const { doc } = await build(hub, day);
+    expect(doc.sums.evidence.void.map((e) => [e.ref, e.after_print, e.requester_id])).toEqual([[`line:${shown.line}`, true, STAFF.cashier]]);
+    expect(doc.sums.leaks.void).toMatchObject({ value_minor: unitPrice(shown.line), count: 1, after_print_count: 1, after_print_minor: unitPrice(shown.line) });
+  });
 });
