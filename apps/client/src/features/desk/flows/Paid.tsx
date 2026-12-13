@@ -12,7 +12,8 @@ import { previewTotal } from './Discount';
 import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
 import { NoteField, noteNeeded, noteReady, reasonWithNote } from '../reason-note';
 import { groupBillLines } from '../../billing/parts';
-import { paidBillMinor, receiptLeft, receiptReturned, receiptSplit, receiptsOf, sharesElsewhere, refundedInFull, type DeskSplit } from '../model';
+import { paidBillMinor, receiptLeft, receiptReturned, receiptShare, receiptSplit, receiptsOf, sharesElsewhere, refundedInFull, type DeskSplit } from '../model';
+import { returnLineText } from '@pos/domain';
 import type { VerifyState } from '../../billing/contracts';
 
 // 05 v1.0.43 DU-4, DU-17 (frames PaidToday, PaidTodaySearch, ReopenSheet, ReopenGiveBack, ReturnItemSheet,
@@ -252,7 +253,8 @@ export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onRetu
             shares.map((x) => (
               <div key={`${x.invoice_id}:${x.order_item_id}`} className="tk-banner tk-banner--warn dk-x-r14" data-share-left={x.invoice_ref}>
                 <Ico n="undo" />
-                <span className="grow">{fill(t('billing.desk.share_left'), { item: `${x.units} × ${x.name}`, ref: x.invoice_ref })}</span>
+                {/* ⚠️ 05 v1.0.91 QA26-9: the share left on that receipt reads "½ of 1 × …" (returnLineText) */}
+                <span className="grow">{fill(t('billing.desk.share_left'), { item: returnLineText(x.name, x.units, receiptShare(bill, x.invoice_id)), ref: x.invoice_ref })}</span>
                 <button type="button" className="tk-btn" onClick={() => onReturnShare(x.invoice_id, { [x.order_item_id]: x.units })}>
                   {fill(t('billing.desk.share_return'), { ref: x.invoice_ref })}
                 </button>
@@ -695,10 +697,12 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill:
   // ⚠️ 05 v1.0.46 DU-42: an older hub's return names no lines; with one return on the bill, its lines are the returned
   // units. ⚠️ 05 v1.0.61 QA8-NIT: the hub names every return's own lines (the second credit note's "Why?" too)
   const lines = ret.lines ?? ((bill.returns ?? []).length === 1 ? bill.lines.filter((l) => (l.returned_units ?? 0) > 0).map((l) => ({ order_item_id: l.order_item_id, units: l.returned_units! })) : []);
+  // ⚠️ 05 v1.0.91 QA26-9: a share of a split receipt reads "½ of 1 × …" (the return's receipt plan, returnLineText)
+  const share = receiptShare(bill, ret.invoice_id);
   const what = lines
     .map((l) => {
       const line = bill.lines.find((x) => x.order_item_id === l.order_item_id);
-      return line ? `${l.units} × ${line.name}` : null;
+      return line ? returnLineText(line.name, l.units, share) : null;
     })
     .filter((x): x is string => x !== null)
     .join(', ');

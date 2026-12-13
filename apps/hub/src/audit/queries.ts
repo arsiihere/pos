@@ -1,4 +1,4 @@
-import { AUDIT_ACTIONS, DomainError, type AuditMethod } from '@pos/domain';
+import { AUDIT_ACTIONS, DomainError, lineShareOf, type AuditMethod, type LineShare } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -98,6 +98,10 @@ const PAYMENT_SHIFT_CLOSED = `SELECT j.value AS payment_id, s.closed_at FROM jso
 // of it, else the units' share of the line's refundable value. One statement when the page has one.
 const ITEM_FACTS = `SELECT ol.order_item_id, ol.name, ol.units, ol.removed_units, ol.removed_minor, ol.refundable_minor
   FROM json_each(@ids) j JOIN order_lines ol ON ol.order_item_id = j.value`;
+// ⚠️ 05 v1.0.91 QA26-9: a return row's receipt split plan (one share of a split line, `lineShareOf`), one statement
+// when the page has a return row
+const RETURN_PLANS = `SELECT i.invoice_id, s.plan_json
+  FROM json_each(@ids) j JOIN invoices i ON i.invoice_id = j.value JOIN bill_splits s ON s.bill_id = i.bill_id AND s.split_no = i.split_no`;
 /** ⚠️ 05 v1.0.81 QA21-9: the rows that name their line's item (`item_name`, additive) */
 const ITEM_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'item_removed', 'item_moved_to_stock', 'line_comped', 'comp_removed']);
 // ⚠️ 05 v1.0.84 QA22-11 (NIT): an unpaid hand-over row (subject: the order) names its token ("Token 3"), never "—" —
@@ -335,6 +339,21 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     lineIds.length === 0
       ? new Map<string, { name: string; units: number; removed_units: number; removed_minor: number; refundable_minor: number }>()
       : new Map((ctx.db.prepare(ITEM_FACTS).all({ ids: JSON.stringify(lineIds) }) as Array<{ order_item_id: string; name: string; units: number; removed_units: number; removed_minor: number; refundable_minor: number }>).map((r) => [r.order_item_id, r]));
+  const returnInvoiceOf = (row: Row): string | null => {
+    if (row.action !== 'bill_items_returned') return null;
+    const id = (JSON.parse(row.detail_json) as { invoice_id?: unknown }).invoice_id;
+    return typeof id === 'string' ? id : null;
+  };
+  const returnInvoices = [...new Set(page.map(returnInvoiceOf).filter((x): x is string => x !== null))];
+  const plans =
+    returnInvoices.length === 0
+      ? new Map<string, LineShare>()
+      : new Map(
+          (ctx.db.prepare(RETURN_PLANS).all({ ids: JSON.stringify(returnInvoices) }) as Array<{ invoice_id: string; plan_json: string | null }>).map((r) => [
+            r.invoice_id,
+            lineShareOf(r.plan_json === null ? null : JSON.parse(r.plan_json)),
+          ]),
+        );
   const removedValue = (row: Row): number | null => {
     if (row.action !== 'item_removed' || row.amount_minor !== null) return row.amount_minor;
     const l = lines.get(lineIdOf(row) ?? '');
@@ -376,7 +395,11 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     item_name: ((id) => (id === null ? null : (lines.get(id)?.name ?? null)))(lineIdOf(row)),
     amount_minor: removedValue(row),
     // ⚠️ 05 v1.0.84 QA22-13: additive — a return row's items by name and units (null on every other row)
-    return_items: row.action === 'bill_items_returned' ? returnLinesOf(row).map((l) => ({ name: lines.get(l.order_item_id)?.name ?? null, units: l.units })) : null,
+    // ⚠️ 05 v1.0.91 QA26-9: + `share` — the receipt's share of each line (equal / amount split), null for a whole line
+    return_items:
+      row.action === 'bill_items_returned'
+        ? returnLinesOf(row).map((l) => ({ name: lines.get(l.order_item_id)?.name ?? null, units: l.units, share: plans.get(returnInvoiceOf(row) ?? '') ?? null }))
+        : null,
     // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off names the difference it signed (Extra / Short by the sign, the reason, the
     // note); null on every other row (additive). ⚠️ 05 v1.0.65 QA10-18 (R10-18): + `counted_at`, the count's time (the
     // difference is stamped when it was counted, never at the approval)

@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { alertsTick } from '../../hub/src/alerts/tick';
 import { bootGoldenHub, itemId, PEOPLE, type GoldenHub } from './golden-fixture';
 import * as ui from './helpers/dine-ui';
-import { dineIn, imranPhone, Person, PHONE, WIDE } from './05-manager-qa24-shared';
+import { answerDialog, dineIn, imranPhone, openCard, Person, PHONE, WIDE } from './05-manager-qa24-shared';
 
 // ⚠️ QA26 manager lane (docs/reviews/00-qa26.md; 01d / 05 QA26-3, -5, -9), on one fresh golden hub; Imran on his own
 // phone, Sana at the counter, in real browsers:
@@ -10,8 +10,9 @@ import { dineIn, imranPhone, Person, PHONE, WIDE } from './05-manager-qa24-share
 //   the page (390 and 1568): every control keeps its box, and the top bar and the alert band keep theirs.
 // - QA26-5: Owais's comp and Sana's own cash drop, escalated, reach only Imran (who may answer): Sana's counter gets
 //   neither card nor an Open, and her "Your requests waiting" reads "waiting for Imran"; the sheet says "Asked by Owais".
+// - QA26-9: a return of one share of an equal split: Imran's Approve / Reject dialog reads "½ of 1 × Chicken Karahi — Half".
 // Fail first: each test fails on dfc07568 at its QA26 assertion.
-// Add a step: a new test at the end, on its own table (QA26-3 seats T1–T14; QA26-5 Family 1; Family 2 is free).
+// Add a step: a new test at the end, on its own table (QA26-3 seats T1–T14; QA26-5 Family 1; QA26-9 Family 2).
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(300_000);
@@ -175,6 +176,33 @@ test('[01d QA26-5] escalated requests reach only who may answer: Sana\'s counter
   } finally {
     await owais.ok(request, 'WithdrawRequest', { alert_id: (g.hub.deps.db.prepare(`SELECT alert_id FROM alerts WHERE state = 'open' AND kind = 'comp'`).pluck().get() as string | undefined) ?? '' }).catch(() => undefined);
     await counter.context.close();
+    await phone.context.close();
+  }
+});
+
+test('[05 QA26-9] the phone\'s return dialog for one share of an equal split reads "½ of 1 × Chicken Karahi — Half"', async ({ browser, request }) => {
+  const { order_id, seating_id } = await dineIn(g, request, owais, 'Family 2', [['Chicken Karahi — Half', 1]]);
+  const ref = { seating_id };
+  await sana.ok(request, 'SetSplits', { bill_ref: ref, mode: 'equal', n: 2 });
+  const invoices: string[] = [];
+  for (const split_no of [1, 2]) {
+    type View = { splits: Array<{ split_no: number; dues_by_mode: Array<{ mode_id: string; due_minor: number }>; totals: { as_paid: { total_minor: number } } }> };
+    const v = await sana.query<View>(request, `bill?seating_id=${seating_id}`);
+    const due = v.splits.find((x) => x.split_no === split_no)!.dues_by_mode.find((d) => d.mode_id === 'cash')!.due_minor;
+    await sana.ok(request, 'AddPayment', { bill_ref: ref, split_no, mode_id: 'cash', direction: 'in', amount_minor: due, expected_due_minor: due, tendered_minor: due });
+    const v2 = await sana.query<View>(request, `bill?seating_id=${seating_id}`);
+    invoices.push((await sana.ok<{ invoice_id: string }>(request, 'CloseSplit', { bill_ref: ref, split_no, expected_total_minor: v2.splits.find((x) => x.split_no === split_no)!.totals.as_paid.total_minor })).invoice_id);
+  }
+  const phone = await imranPhone(browser, g, PHONE);
+  try {
+    // one half back from receipt 1 (QA: QAC000002 on QAS000015)
+    const asked = await sana.ok<{ pending: { alert_id: string } }>(request, 'ReturnFromInvoice', { invoice_id: invoices[0], lines: [{ order_item_id: `${order_id}-L0`, units: 1 }], reason_code: 'cold' });
+    await openCard(phone.page, asked.pending.alert_id, 'QA26-9');
+    const dialog = phone.page.locator('.dlg[role="dialog"]').filter({ has: phone.page.getByRole('button', { name: 'Reject' }) });
+    await expect(dialog, 'QA26-9: the share, never the whole dish').toContainText('½ of 1 × Chicken Karahi — Half', { timeout: 10_000 });
+    await expect(dialog).not.toContainText(/(^|[^f] )1 × Chicken Karahi — Half/);
+    await answerDialog(phone.page, '½ of 1 × Chicken Karahi — Half', 'Approve', 'QA26-9');
+  } finally {
     await phone.context.close();
   }
 });
