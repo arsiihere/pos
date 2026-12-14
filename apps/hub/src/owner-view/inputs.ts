@@ -72,7 +72,8 @@ SELECT i.series, i.bill_id, i.issued_at, i.total_minor, i.order_type,
  * `ORDER_CHECK_SHOWED_BEFORE`), showed the line before the void. EXISTS, so an order on two bills stays one row.
  * v0.9.6 Q-5: an `item_removed` whose line a printed check showed is read too, with after_print (the fold counts it as
  * Void value; E6). Its units: the payload's, else the line's removed units (absent = the whole line, 03a Q-4).
- * Still one statement.
+ * Final kit Q07-98: not an `item_removed` on a PAID bill being reopened (a reopen credit of a bill of its order came
+ * before it): that money is in Bills reopened (C-3), so leakage counts it once. Still one statement.
  */
 const AUDIT_SQL = `
 SELECT * FROM (
@@ -85,12 +86,17 @@ SELECT a.seq, a.action, a.actor_staff_id, a.approver_staff_id, a.order_id, a.tab
        l.line_kind, l.parent_order_item_id,
        CASE WHEN a.action IN ('item_voided', 'item_removed') AND l.order_item_id IS NOT NULL
             THEN ${ORDER_CHECK_SHOWED_BEFORE('a.order_id', 'l.added_at', 'a.recorded_at')}
-       ELSE 0 END AS after_print
+       ELSE 0 END AS after_print,
+       CASE WHEN a.action = 'item_removed' THEN EXISTS (
+         SELECT 1 FROM bill_orders bo JOIN invoices c ON c.bill_id = bo.bill_id JOIN fiscal_outbox fc ON fc.invoice_id = c.invoice_id
+          WHERE bo.order_id = a.order_id AND c.series = 'credit' AND fc.ord < a.seq
+            AND NOT EXISTS (SELECT 1 FROM bill_returns br WHERE br.credit_invoice_id = c.invoice_id))
+       ELSE 0 END AS in_reopen
   FROM audit_entries a JOIN events e ON e.seq = a.seq
   LEFT JOIN order_lines l ON l.order_item_id = json_extract(e.payload, '$.order_item_id')
  WHERE a.action IN ('item_voided', 'item_removed', 'line_comped', 'comp_removed', 'bill_items_returned', 'unpaid_handover_approved')
    AND a.seq > @open_seq AND a.seq < @end_seq
-) WHERE action <> 'item_removed' OR after_print = 1
+) WHERE action <> 'item_removed' OR (after_print = 1 AND in_reopen = 0)
  ORDER BY seq`;
 
 /** Read 11: the session's waste lines (not reversed), with the event's reason (never its note) and the frozen raw cost. */

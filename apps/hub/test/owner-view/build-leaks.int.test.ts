@@ -227,6 +227,52 @@ describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 
     expect(doc.sums.leaks.void).toMatchObject({ value_minor: unitPrice(shown.line), count: 1, after_print_count: 1, after_print_minor: unitPrice(shown.line) });
   });
 
+  it('[final kit Q07-98] an item removed during the reopen of a PAID bill is no void: it is in Bills reopened only (C-3); leakage counts it once (T3); read 9 stays one statement', async () => {
+    hub = await startOwnerHub();
+    const day = sessionId(hub);
+    const d = today(hub).business_date;
+    const db = hub.deps.db;
+    openShift(hub, 'SH_RF');
+    const o = takeawayOrder(hub, { prefix: 'RF' });
+    const price = unitPrice(o.line);
+    hub.clock.advance(1_000);
+    const t = hub.clock.branchNow();
+    put(hub, [on(aBillOpened(), 'B_RF', { bill_id: 'B_RF', seating_id: 'SEAT_RF' })]);
+    db.prepare("INSERT INTO bill_orders (bill_id, order_id) VALUES ('B_RF', ?)").run(o.order_id);
+    db.prepare("INSERT INTO print_jobs (job_id, kind, printer_id, payload, created_at, acked_at) VALUES ('J_RF', 'document', 'PR1', '{}', ?, ?)").run(t, t + 10);
+    db.prepare("INSERT INTO bill_print_jobs (job_id, bill_id, doc_kind, created_at) VALUES ('J_RF', 'B_RF', 'check', ?)").run(t);
+    hub.clock.advance(1_000);
+    put(hub, [on(aPaymentAdded(), 'B_RF', { payment_id: 'P_RF', bill_id: 'B_RF', split_no: 1, mode_id: 'cash', payment_class: 'cash', direction: 'in', amount_minor: price, tendered_minor: null, change_minor: null, taken_by_staff_id: STAFF.cashier, shift_id: 'SH_RF' })]);
+    put(hub, [on(anInvoiceIssued(), 'B_RF', { invoice_id: 'INV_RF', number: 201, invoice_ref: 'AC1-S000201', bill_id: 'B_RF', split_no: 1, business_date: d, issued_at: hub.clock.branchNow(), ...plainTotals(price), payment_ids: ['P_RF'] })]);
+    hub.clock.advance(1_000);
+    // the paid bill is reopened (its sale credited), then the item is removed and the money given back
+    put(
+      hub,
+      [
+        on(aBillReopened(), 'B_RF', { bill_id: 'B_RF', order_ids: [o.order_id], requester_staff_id: STAFF.manager }),
+        on(anInvoiceCredited(), 'B_RF', { invoice_id: 'CR_RF', number: 201, invoice_ref: 'AC1-C000201', bill_id: 'B_RF', business_date: d, issued_at: hub.clock.branchNow(), ...plainTotals(price), payment_ids: [], ref_invoice_id: 'INV_RF', ref_invoice_ref: 'AC1-S000201', closed_by: STAFF.manager }),
+      ],
+      STAFF.manager,
+    );
+    hub.clock.advance(1_000);
+    put(hub, [OI(o.order_id, 'ItemRemoved', { order_item_id: o.line })], STAFF.cashier);
+    put(hub, [on(aPaymentAdded(), 'B_RF', { payment_id: 'P_RF_OUT', bill_id: 'B_RF', split_no: 1, mode_id: 'cash', payment_class: 'cash', direction: 'out', amount_minor: price, tendered_minor: null, change_minor: null, taken_by_staff_id: STAFF.cashier, shift_id: 'SH_RF' })]);
+    put(hub, [OI(o.order_id, 'OrderCancelled', { order_id: o.order_id })], STAFF.manager);
+    closeShift(hub, 'SH_RF');
+    await closeDay(hub);
+    const read = await readOwnerInputs(hub.deps.ownerReadDb, branchConfig()!, day, { now: hub.clock.branchNow(), utc_offset_ms: 0 });
+    expect(read!.inputs.audit.filter((a) => a.action === 'item_removed')).toEqual([]);
+    const { doc } = await build(hub, day);
+    const z = zReport(hub, 1) as unknown as Report;
+    const k = doc.sums.leaks;
+    expect(k.void).toMatchObject({ value_minor: 0, count: 0, after_print_count: 0 });
+    expect(doc.sums.evidence.void).toEqual([]);
+    expect(k.reopen).toMatchObject({ value_minor: z.reopens.value_minor, count: 1 });
+    expect(k.reopen.value_minor).toBe(price);
+    expect(k.return.value_minor).toBe(z.credits.value_minor - z.reopens.value_minor); // C-3: 0, "Returns: None"
+    expect(k.return.value_minor).toBe(0);
+  });
+
   it('[v0.9.7 §21 Q07-68] an open takeaway: the check print is found by the line\'s order (its bill key), so the removal counts before payment', async () => {
     hub = await startOwnerHub();
     const day = sessionId(hub);
