@@ -303,7 +303,7 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
   if (which === 'start')
     return (
       <>
-        <span className="pl__ia">{btn('start', t('kds.start'))}</span>
+        <span className="pl__ia">{btn('start', t('pass.r3.start'))}</span>
         {startAsk}
         {notStartedAsk}
       </>
@@ -311,7 +311,7 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
   if (which === 'done')
     return (
       <>
-        <span className="pl__ia">{btn('done', t('kds.done'))}</span>
+        <span className="pl__ia">{btn('done', t('pass.r3.done'))}</span>
         {ask}
         {notStartedAsk}
         {doneAsk}

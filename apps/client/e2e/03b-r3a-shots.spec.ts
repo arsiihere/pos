@@ -3,10 +3,13 @@ import { bootDineHub, PEOPLE, type DineHub } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
 import { Api, dineOrder, paidToken } from './03b-qa23-support';
 import { itemId } from './02-dine-fixture';
+import { registeredTicks, registerTick } from '../../hub/src/alerts/tick';
+import { loadDeviceMaps } from '../../hub/src/kds/device-roles';
+import { kdsPresenceTick } from '../../hub/src/kds/presence';
 
 // 03b v1.0.45 KR3-1–KR3-9 (docs/design/pass-r3/Final.webp, FinalUrdu.webp): the rush on the Pass at the TCL tablet's
-// 1333 × 728 and the e2e tablet's 1280 × 800, en and ur. The Karahi, BBQ and Drinks screens are on, the Tandoor's is
-// off (the red strip, its dishes' Start / Done on the cards), the Handi and the Counter have none. Cards: cooking, one
+// 1333 × 728 and the e2e tablet's 1280 × 800, en and ur. The Karahi, BBQ and Drinks screens are on, the Tandoor's
+// dropped (the red strip, its dishes' Start / Done on the cards), the Handi and the Counter have none. Cards: cooking, one
 // past its ready-by (b), a dine-in ready and not collected (c), a 10-dish card, a paid takeaway with its bag ready, an
 // unpaid takeaway. With R3A_SHOTS=<dir> each screen is saved there (docs/design/pass-r3/built/ holds the committed set).
 
@@ -24,16 +27,24 @@ test.afterEach(async () => {
 
 test('[03b v1.0.45 KR3-1–KR3-9] the rush on the Pass at 1333 × 728 and 1280 × 800, en and ur', async ({ browser, request }) => {
   g = await bootDineHub();
+  // the dine hub pairs its kitchen screens after the hub loaded its device maps, and registers only the fires ticks:
+  // load the maps (the screens are known: "own screens" / "offline", not "no screen") and the presence tick, as boot does
+  loadDeviceMaps(g.hub.deps.db);
+  if (!registeredTicks().some((r) => r.name === kdsPresenceTick.name)) registerTick(kdsPresenceTick);
   const bilal = new Api(g, 'bilal', g.tablet1);
   const sana = new Api(g, 'sana', g.counter1);
   const imran = new Api(g, 'imran', g.imranPhone);
   const kashif = new Api(g, 'kashif', g.pass);
   await sana.command(request, 'OpenShift', { float_minor: 5_000_00, as_drawer: true });
-  // the screens that are on (the Tandoor's stays off: it is paired, so it is "offline", not "no screen")
+  // the screens that are on; the Tandoor's comes on, then drops (a screen never seen reads "no screen", one that went
+  // away "offline")
   const kds = [];
   for (const k of ['karahi', 'bbq', 'drinks'] as const) kds.push(await ui.screenOn(browser, g.baseURL, g.kds[k], { path: '/kds/', viewport: { width: 800, height: 600 } }));
+  const tandoor = await ui.screenOn(browser, g.baseURL, g.kds.tandoor, { path: '/kds/', viewport: { width: 800, height: 600 } });
+  await tandoor.page.waitForTimeout(3_000);
+  await tandoor.context.close();
 
-  const t5 = await dineOrder(request, bilal, 'T5', ['Raita', 'Kheer']);
+  const t5 = await dineOrder(request, bilal, 'T5', ['Daal Mash', 'Raita']);
   const tk1 = await paidToken(request, sana, ['Kheer', 'Fresh Lime']);
   const t2 = await dineOrder(request, bilal, 'T2', ['Seekh Kabab ×6', 'Naan', 'Fresh Lime']);
   const t1 = await dineOrder(request, bilal, 'T1', ['Chicken Karahi — Half', 'Garlic Naan', 'Raita']);
@@ -47,15 +58,17 @@ test('[03b v1.0.45 KR3-1–KR3-9] the rush on the Pass at 1333 × 728 and 1280 �
     await new Promise((r) => setTimeout(r, 300));
   }
   const firedAt = (id: string) => (g.state().lines[id] as unknown as { fired_at: number | null } | undefined)?.fired_at ?? null;
+  const stage = (id: string) => (g.state().lines[id] as unknown as { stage: string } | undefined)?.stage;
   const start = async (id: string) => {
-    if (firedAt(id) !== null) await imran.command(request, 'StartItem', { order_item_id: id });
+    if (firedAt(id) !== null && stage(id) === 'added') await imran.command(request, 'StartItem', { order_item_id: id });
   };
   // T2's Seekh and T1's Karahi cook from the start (past their ready-by later: b); T5 and Token 1 are done
   await start(t2.ids[0]!);
   await start(t1.ids[0]!);
   for (const id of [...t5.ids, ...tk1.ids]) {
     await start(id);
-    await imran.command(request, 'DoneItem', { order_item_id: id, confirm: true });
+    // the Counter's dishes are done at fire (no screen, nothing to cook)
+    if (stage(id) === 'cooking') await imran.command(request, 'DoneItem', { order_item_id: id, confirm: true });
   }
   await kashif.command(request, 'MarkReadyToServe', { order_id: t5.order_id, point_id: 'GP_PASS' });
   g.minutes(9);
@@ -70,9 +83,9 @@ test('[03b v1.0.45 KR3-1–KR3-9] the rush on the Pass at 1333 × 728 and 1280 �
       const s = await ui.screenOn(browser, g.baseURL, g.pass, { viewport: vp, lang });
       const page = s.page;
       await ui.signIn(page, PEOPLE.kashif.name, PEOPLE.kashif.pin);
-      await expect(page.locator('article.pc')).toHaveCount(8, { timeout: 20_000 });
+      await expect(page.locator('article.pc')).toHaveCount(7, { timeout: 20_000 });
       // the Tandoor's screen is off: the strip says so; the Handi and Counter have none
-      await expect(page.locator('.pstrip [data-offline]')).toHaveCount(1);
+      await expect(page.locator('.pstrip [data-offline]')).toHaveCount(1, { timeout: 20_000 });
       await expect(page.locator('.pstrip [data-no-screen]')).toBeVisible();
       if (lang === 'en' && vp.width === 1333) {
         // Token 1's bag: Bag ready (one tap) before the shots

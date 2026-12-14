@@ -146,9 +146,14 @@ test('[03b v1.0.43 KQ25-1, KQ25-2, KQ25-8] the Pass slot map survives the inbox,
   await expect(dlg).toHaveCount(0);
   await expect(t7).toHaveAttribute('data-state', 'flame', { timeout: 10_000 });
   await t7.locator('.btn--done').click();
+  // its ticket has not printed (the test hub's printer does not answer): "Not printed yet · Mark done anyway?" (KQ17-2)
+  if (await dlg.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) {
+    await expect(dlg.locator('h2')).toHaveText('Not printed yet');
+    await dlg.locator('[data-confirm="ok"]').click();
+  }
   // this soon after Start: "Done already? Tap again" (KQ2-3), the overlay over the Done box; its tap confirms
   const ask = page.locator('.pl__ask.btn--confirm');
-  if (await ask.waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false)) await ask.click();
+  if (await ask.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await ask.click();
   await expect(t7.locator('.btn--undo')).toBeVisible({ timeout: 10_000 });
   await expect.poll(() => (g.state().lines[more[0]!.ids[0]!] as unknown as { stage: string } | undefined)?.stage, { timeout: 10_000 }).toBe('done');
 

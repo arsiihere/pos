@@ -4861,6 +4861,8 @@ export const en = {
   'pass.r3.next_round_at': "Next round · {time}", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.priority': "Late {n} min", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.refunded': "Refunded · don't cook", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.start': "Start", // ⚠️ 03b v1.0.45 KR3-1, KR3-9: the Pass's pills in the screen's language (the KDS stays English, P1)
+  'pass.r3.done': "Done", // ⚠️ 03b v1.0.45 KR3-1, KR3-9
   'pass.r3.undo': "Undo", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.paid': "Paid", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.unpaid': "Unpaid", // ⚠️ 03b v1.0.45 KR3

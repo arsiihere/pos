@@ -830,9 +830,14 @@ export function PassScreen() {
                           {canRun && undoable.length > 0 && whole.undoLeft !== null && (
                             <button type="button" className="btn pl__pill btn--undo" disabled={!up} onClick={() => undoable.forEach((x) => void undoReady(key, x.order_id))}>
                               <PassIcon name="undo" />
-                              {fill(t('pass.undo_ready'), {
-                                time: whole.undoLeft,
-                              })}
+                              {/* the word and its m:ss as two runs: in Urdu the time keeps its gap and reads left to right */}
+                              <span>
+                                {t('pass.undo_ready').split('{time}')[0]}
+                                <span className="num" dir="ltr">
+                                  {whole.undoLeft}
+                                </span>
+                                {t('pass.undo_ready').split('{time}')[1]}
+                              </span>
                             </button>
                           )}
                         </div>

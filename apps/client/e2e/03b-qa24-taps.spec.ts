@@ -208,7 +208,7 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
   await row(page, 'C window 800 → 754 px high', () => page.setViewportSize({ width: 1280, height: 754 }), [c1]);
   await cancelAsk(page);
   expect.soft(await page.evaluate(() => document.querySelector<HTMLElement>('.pcards')?.dataset['cardH']), 'QA24-10: a height-only change keeps the card height').toBe(hBefore);
-  const c2 = await aim(page, 'top card Daal', lineOf(orders[0]!, 1).locator('.btn--done, .btn--undo').first(), false);
+  const c2 = await aim(page, 'top card Daal', lineOf(orders[0]!, 1).locator('.btn--start, .btn--done, .btn--undo').first() /* ⚠️ v1.0.45 KR3-1: a waiting row's one pill is Start */, false);
   await row(page, 'C window 754 → 800 px high', () => page.setViewportSize({ width: 1280, height: 800 }), [c2]);
   await cancelAsk(page);
   expect.soft(await page.evaluate(() => document.querySelector<HTMLElement>('.pcards')?.dataset['cardH']), 'QA24-10: back to 800, the same height').toBe(hBefore);
