@@ -325,3 +325,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.no_sales` | No sales yet | ابھی کوئی فروخت نہیں |
 | `owner_view.all.all_closed` | All days closed | تمام دن بند |
 | `owner_view.not_live.body_delayed` | Figures are as of {t}, not now. The hub is on but its figures are late; they catch up by themselves. | اعداد {t} تک کے ہیں، ابھی کے نہیں۔ ہب آن ہے مگر اعداد دیر سے آ رہے ہیں؛ یہ خود ہی پورے ہو جائیں گے۔ |
+| `owner_view.no_sales_day` | No sales on this day | اس دن کوئی فروخت نہیں |

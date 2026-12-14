@@ -161,7 +161,8 @@ function ByHour({ byHour, label, open, live }: { byHour: NonNullable<OwnerSalesV
   const every = Math.max(1, Math.ceil((last - firstIdx) / 6));
   return (
     <Card name="by-hour" title={t('owner_view.by_hour')}>
-      {!hours.some((h) => h.sales_minor > 0) && <p className="ov-card__p">{t('owner_view.no_sales')}</p>}
+      {/* Q07-96 (v0.9.9 §23): "yet" only while a session is open */}
+      {!hours.some((h) => h.sales_minor > 0) && <p className="ov-card__p">{t(live ? 'owner_view.no_sales' : 'owner_view.no_sales_day')}</p>}
       {hours[busiest] !== undefined && hours[busiest]!.sales_minor > 0 && (
         <p className="ov-card__p">
           <Tx

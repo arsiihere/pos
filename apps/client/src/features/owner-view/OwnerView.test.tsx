@@ -1996,3 +1996,13 @@ describe('[Q07-95, v0.9.9 §23] data delayed: one "since" time on Home and the c
     expect(q('[data-branch="B1"] [data-not-live]')?.textContent).toBe('Not live · since 2:28 PM');
   });
 });
+
+describe('[Q07-96, v0.9.9 §23] a closed day with no sales: "No sales on this day", never "yet"', () => {
+  it('Sales by hour on a closed date with no sales', async () => {
+    window.location.hash = '#/?tab=sales';
+    const by_hour = { ...SALES.by_hour!, hours: SALES.by_hour!.hours.map((h) => ({ ...h, sales_minor: 0 })) };
+    const sessions = SALES.sessions.map((x) => ({ ...x, closed: true, closed_at: NOW - 60_000 }));
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, sessions, by_hour } } }) }).api);
+    expect(q('[data-card="by-hour"] .ov-card__p')?.textContent).toBe('No sales on this day');
+  });
+});

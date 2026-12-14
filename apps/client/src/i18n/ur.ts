@@ -3605,6 +3605,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.vs_day': 'پورے عام {wd} سے',
   'owner_view.avg_none': 'کوئی بل نہیں',
   'owner_view.no_sales': 'ابھی کوئی فروخت نہیں',
+  'owner_view.no_sales_day': 'اس دن کوئی فروخت نہیں',
   'owner_view.usual_zero': 'عام {wd} کو {t} تک کوئی فروخت نہیں',
   'owner_view.usual_zero_day': 'پورے عام {wd} کو کوئی فروخت نہیں',
   'owner_view.vs_range': 'ان {n} دنوں کے عام سے',
