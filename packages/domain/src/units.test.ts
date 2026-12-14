@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as root from './index';
-import { formatQuantity, parseQuantity } from './units';
+import { formatQuantity, lineQtyText, parseQuantity } from './units';
 
 describe('units', () => {
   it('[01a §10 #141] parseQuantity and formatQuantity', () => {
@@ -40,5 +40,16 @@ describe('units', () => {
   it('[01a S44] exported from the @pos/domain root', () => {
     expect(root.parseQuantity).toBe(parseQuantity);
     expect(root.formatQuantity).toBe(formatQuantity);
+  });
+});
+
+describe('[02b v1.0.64 DN-B91] lineQtyText', () => {
+  it('a piece line "{units}×"; a weighed line its weight (never "700×"); no weight yet → null; the screen\'s own words', () => {
+    expect(lineQtyText({ sale_unit: 'piece', quantity: 3, units: 3 })).toBe('3×');
+    expect(lineQtyText({ sale_unit: 'g', quantity: 700, units: 1 })).toBe('0.7 kg');
+    expect(lineQtyText({ sale_unit: 'g', quantity: 1250, units: 1 })).toBe('1.25 kg');
+    expect(lineQtyText({ sale_unit: 'ml', quantity: 500, units: 1 })).toBe('0.5 L');
+    expect(lineQtyText({ sale_unit: 'g', quantity: null, units: 1 })).toBeNull();
+    expect(lineQtyText({ sale_unit: 'g', quantity: 700, units: 1 }, { kg: 'کلو', l: 'لیٹر' })).toBe('0.7 کلو');
   });
 });
