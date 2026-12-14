@@ -5844,6 +5844,7 @@ export const en = {
   'owner_view.not_live.delayed': 'Not live · data delayed since {t}',
   'owner_view.not_live.body': 'Figures are as of {t}, not now. They update by themselves when the branch’s hub is back online.',
   'owner_view.not_live.short': 'Not live',
+  'owner_view.not_live.body_delayed': 'Figures are as of {t}, not now. The hub is on but its figures are late; they catch up by themselves.',
   'owner_view.not_live.reset': 'Not live · The branch hub needs a Reset (was it restored?)',
   'owner_view.not_live.body_reset': 'Figures are as of {t}, not now. They update once someone at the branch resets owner sync on the hub.',
   'owner_view.e15_reset': 'Needs a Reset',

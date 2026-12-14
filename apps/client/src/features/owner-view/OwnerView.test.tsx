@@ -1979,3 +1979,20 @@ describe('[Q07-94, v0.9.9 §23] Urdu All branches: the total in Urdu words; a co
     expect(line).toMatch(/\d\u00a0چیزیں/);
   });
 });
+
+describe('[Q07-95, v0.9.9 §23] data delayed: one "since" time on Home and the card; the body never says the hub is offline', () => {
+  // the hub keeps pushing (not accepted): not_live_since (its last push) moves; the data time (as_of) does not
+  const asOf = NOW - 3 * 60_000;
+  it('Home: "data delayed since" the data time; the body says the hub is on and the figures are late', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ not_live: 'data_delayed', not_live_since: NOW - 60_000, as_of: asOf })) }).api);
+    const banner = q('.ov-notlive')!;
+    expect(banner.querySelector('b')?.textContent).toBe('Not live · data delayed since 2:28 PM');
+    expect(banner.textContent).not.toMatch(/back online|offline/);
+  });
+  it('the card: "Not live · since" the same data time', async () => {
+    const cards = [{ ...BRANCHES.cards[0]!, not_live: 'data_delayed' as const, not_live_since: NOW, as_of: asOf }];
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    expect(q('[data-branch="B1"] [data-not-live]')?.textContent).toBe('Not live · since 2:28 PM');
+  });
+});

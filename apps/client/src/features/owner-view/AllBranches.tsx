@@ -234,7 +234,8 @@ const WHY: Record<NonNullable<OwnerBranchCard['not_live']>, MessageKey> = { hub_
 function CardFresh({ card }: { card: OwnerBranchCard }) {
   const at = (ms: number | null) => (ms === null || card.utc_offset_ms === null ? null : <Ltr>{clock(ms, card.utc_offset_ms)}</Ltr>);
   if (card.not_live !== null) {
-    const since = at(card.not_live_since);
+    // Q07-95 (v0.9.9 §23): data delayed is since its data time (the hub keeps pushing, so its last push moves), as on Home
+    const since = at(card.not_live === 'data_delayed' ? (card.as_of ?? card.not_live_since) : card.not_live_since);
     return (
       <span className="ov-tag ov-tag--bad" data-not-live>
         {since === null ? t('owner_view.not_live.short') : <Tx k="owner_view.all.not_live_since" v={{ t: since }} />}

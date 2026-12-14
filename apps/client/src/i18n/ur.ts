@@ -3561,6 +3561,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.not_live.delayed': 'لائیو نہیں · ڈیٹا {t} سے رکا ہوا',
   'owner_view.not_live.body': 'اعداد {t} تک کے ہیں، ابھی کے نہیں۔ برانچ کا ہب واپس آن لائن ہوتے ہی خود اپڈیٹ ہوں گے۔',
   'owner_view.not_live.short': 'لائیو نہیں',
+  'owner_view.not_live.body_delayed': 'اعداد {t} تک کے ہیں، ابھی کے نہیں۔ ہب آن ہے مگر اعداد دیر سے آ رہے ہیں؛ یہ خود ہی پورے ہو جائیں گے۔',
   'owner_view.not_live.reset': 'لائیو نہیں · برانچ کے ہب کو ری سیٹ چاہیے (کیا بیک اپ سے بحال ہوا؟)',
   'owner_view.not_live.body_reset': 'اعداد {t} تک کے ہیں، ابھی کے نہیں۔ برانچ پر ہب میں مالک سے ہم آہنگی ری سیٹ ہوتے ہی اپڈیٹ ہوں گے۔',
   'owner_view.e15_reset': 'ری سیٹ چاہیے',
