@@ -855,7 +855,8 @@ export function identifierOf(head: BillHead, config: BranchConfig, orders: reado
     // ⚠️ 05 v1.0.44 DB-40: every table of a merged seating, by the one function ("T4 + T5")
     id = { kind: 'table', label: billTablesLabel(head, config) };
   } else {
-    const root = orders[0];
+    // ⚠️ 05 v1.0.93 D7F-5: every order cancelled (a reopened token, its only line removed) → the key's root, never "#0"
+    const root = orders[0] ?? head.key_root ?? undefined;
     if (root !== undefined && root.order_type === 'parking') id = { kind: 'parking', car_number: root.car_number ?? '', car_type: (root.car_type ?? 'sedan') as 'sedan' };
     else id = { kind: 'token', token: root?.token ?? 0, date: root === undefined || root.business_date === today ? null : root.business_date };
   }

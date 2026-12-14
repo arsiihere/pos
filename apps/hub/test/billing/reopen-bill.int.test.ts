@@ -810,6 +810,24 @@ describe('[05 §3.10, H6-6, H7-3, H8-4, row Q-7] BillClosedEmpty — AddPayment 
     expect(one(`SELECT COUNT(*) FROM invoices WHERE series = 'sale'`)).toBe(1);
   });
 
+  it('[05 v1.0.93 D7F-5, D7F-6] reopened paid token, its line removed, the cash given back: the token keeps its number (never "#0") and AddPayment says the bill closed', async () => {
+    await start();
+    const t = await closedTakeaway('TK');
+    const token = one('SELECT token FROM orders WHERE order_id = ?', t.order_id) as number;
+    expect(token).toBeGreaterThan(0);
+    ok(await reopen(manager, { bill_id: t.bill_id, reason_code: 'customer_returned_item' }));
+    ok(await post(hub, taker, 'remove-items', 'RemoveItems', { order_id: t.order_id, lines: [{ order_item_id: t.line }] }));
+    // the order is cancelled: the reopened bill still says which token it is
+    expect((await view({ bill_id: t.bill_id })).identifier).toBe(`#${token}`);
+    const list = await hub.app.inject({ method: 'GET', url: '/queries/open-bills', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    const row = (list.json() as { data: { bills: Array<{ bill_id: string | null; identifier: string }> } }).data.bills.find((b) => b.bill_id === t.bill_id);
+    expect(row?.identifier).toBe(`#${token}`);
+    const back = ok(await pay(cashier, { bill_id: t.bill_id }, 1, 'cash', 7_000, 'out'));
+    expect(ofType(back, 'BillClosedEmpty')).toHaveLength(1);
+    expect(back.result).toMatchObject({ bill_closed: true });
+    expect((await view({ bill_id: t.bill_id })).identifier).toBe(`#${token}`);
+  });
+
   it('[05 #44k (c)] an empty close of a corrections-only bill (another bill open on the seating) → seating_id null, the table state unchanged', async () => {
     await start();
     const s = seated(2);

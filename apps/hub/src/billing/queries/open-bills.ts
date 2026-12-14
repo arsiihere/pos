@@ -157,6 +157,12 @@ SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.o
                 'customer_name', r.customer_name, 'phone', r.phone, 'placed_by',
                 (SELECT json_group_array(DISTINCT q.placed_by) FROM orders q WHERE q.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id)))
          FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id) ORDER BY r.placed_at, r.order_id LIMIT 1) END AS own_root,
+       -- ⚠️ 05 v1.0.93 D7F-5: a key bill's root order, cancelled or not — its identifier when no live order is left
+       CASE WHEN b.table_key IS NOT NULL THEN (
+         SELECT json_object('order_id', r.order_id, 'order_type', r.order_type, 'token', r.token, 'car_number', r.car_number,
+                'car_type', r.car_type, 'business_date', r.business_date, 'placed_at', r.placed_at,
+                'customer_name', r.customer_name, 'phone', r.phone)
+         FROM orders r WHERE r.bill_key = b.table_key ORDER BY r.placed_at, r.order_id LIMIT 1) END AS key_root,
        EXISTS (SELECT 1 FROM alerts a WHERE a.state = 'open' AND a.subject_stream_type = 'bill' AND a.subject_stream_id = b.bill_id
                  AND a.kind IN (SELECT value FROM json_each(@kinds))) AS has_open_request,
        ${BILL_HOLD_JSON('b.bill_id')} AS hold_json
@@ -261,6 +267,8 @@ interface BillRow {
   returned_json: string; // ⚠️ 05 v1.0.41 DB-25
   own_sums: string | null;
   own_root: string | null;
+  /** ⚠️ 05 v1.0.93 D7F-5 */
+  key_root: string | null;
   has_open_request: number;
   /** ⚠️ 05 v1.0.50 S2: BILL_HOLD_JSON of the bill (the bill view's own read) */
   hold_json: string | null;
@@ -448,6 +456,8 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
         handover = row.handover_at;
       }
     }
+    // ⚠️ 05 v1.0.93 D7F-5: no live order left on a key bill (every order cancelled) → the key's root names it, never ''
+    if (root === null && b.key_root !== null) root = JSON.parse(b.key_root) as Root;
     out.push({
       row: {
         bill_id: b.bill_id,

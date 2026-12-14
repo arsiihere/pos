@@ -278,7 +278,8 @@ export const AddPayment = defineCommand({
     // ≤ 10 on this path — 8 (ensure bill, splits, money shift, orders, + the cancelled orders, credits, the seating's
     // other open bills (dine-in, seating not CLOSED), listOpen), + 1 when a `reference` is written, + 1 when closeMany
     // closes open 05 requests (01d's request_result raise inside it is 01d's own); every other path stays ≤ 7.
-    if (p.direction === 'out' && !created && order_ids.length === 0 && whole.splits.every((s) => s.balance_minor === 0)) {
+    const closedEmpty = p.direction === 'out' && !created && order_ids.length === 0 && whole.splits.every((s) => s.balance_minor === 0);
+    if (closedEmpty) {
       const cancelled = db.prepare(CANCELLED_ORDERS_OF_BILL).pluck().all({ bill_id, seating_id: head.seating_id, bill_key: head.bill_key }) as string[];
       events.push(...emptyCloseDrafts(ctx, { bill_id, seating: head.seating, order_ids: cancelled }));
     } else {
@@ -302,6 +303,8 @@ export const AddPayment = defineCommand({
         dues_by_mode: after.dues_by_mode, // ⚠️ 05 v1.0.41 DB-2 (4)
         rounding_minor: after.rounding_minor,
         change_due_minor: tendered === null ? 0 : tendered - p.amount_minor,
+        // ⚠️ 05 v1.0.93 D7F-6: this payment closed the bill (BillClosedEmpty) — the desk closes no split after it
+        ...(closedEmpty ? { bill_closed: true as const } : {}),
       },
     };
   },

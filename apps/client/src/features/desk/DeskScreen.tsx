@@ -1538,9 +1538,16 @@ export function DeskScreen(p: DeskScreenProps) {
       setFlowBusy(false);
       return setFlowErr(errText(add.error));
     }
-    const close = await data.closeSplit({ bill_ref: { bill_id: bill.bill_id }, split_no: s.split_no, expected_total_minor: add.data.totals.as_paid.total_minor });
+    // ⚠️ 05 v1.0.93 D7F-6: the money back closed the bill itself (every order cancelled) — no CloseSplit after it, so
+    // never a red "This bill is already closed" over a refund that went through
+    if (add.data.bill_closed !== true) {
+      const close = await data.closeSplit({ bill_ref: { bill_id: bill.bill_id }, split_no: s.split_no, expected_total_minor: add.data.totals.as_paid.total_minor });
+      if (!close.ok) {
+        setFlowBusy(false);
+        return setFlowErr(errText(close.error));
+      }
+    }
     setFlowBusy(false);
-    if (!close.ok) return setFlowErr(errText(close.error));
     if (paidRow !== null) return void (await rereadPaid());
     // opened from To pay (A-15): the bill is closed again — it leaves the rail
     setBill(null);
@@ -1829,7 +1836,9 @@ export function DeskScreen(p: DeskScreenProps) {
       return;
     }
     rec.close ??= { bill_ref: ref, split_no: split.split_no, expected_total_minor: add === null ? split.totals.as_paid.total_minor : add.data.totals.as_paid.total_minor };
-    const close = await data.closeSplit(rec.close);
+    // ⚠️ 05 v1.0.93 D7F-6: a payment that closed the bill itself (BillClosedEmpty) is the close — no CloseSplit after it
+    const close: Awaited<ReturnType<DeskData['closeSplit']>> =
+      add !== null && add.data.bill_closed === true ? { ok: true, data: { bill_state: 'closed', empty: true } } : await data.closeSplit(rec.close);
     setSending(false);
     if (close.ok || close.error.kind !== 'network') unsent.current = null;
     if (!close.ok) {
