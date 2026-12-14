@@ -160,7 +160,8 @@ describe('[07 §6.3] GET /v1/admin/owner-view/home', () => {
     expect(response.json().data).toMatchObject({ now: HUB, as_of: HUB, not_live_since: T });
   });
 
-  it('[T21] an earlier-hub open session is shown without live and labelled; a hidden session is 404', async () => {
+  it('[T21, v0.9.7 Q07-69] an earlier-hub open session is shown without live and labelled, now = last_hub_time; a hidden session is 404', async () => {
+    cloud.clock.set(T + 2 * 60_000); // the cloud is past the hub's last push
     const lost = doc(A, { date: '2026-12-09', id: 'LOST', closed: false }, (d) => {
       d.live!.open_bills = [{ kind: 'bill', ref: 'bill:B1', label: 'T4', opened_at: HUB, due_minor: 4_500 }];
     });
@@ -175,6 +176,8 @@ describe('[07 §6.3] GET /v1/admin/owner-view/home', () => {
     expect(data.open).toBe(false);
     expect(data.open_now).toBeNull();
     expect(data.open_bills).toEqual([]);
+    // v0.9.7 §21 Q07-69: an earlier-hub open session is not live: compose now stops at last_hub_time (never cloud now)
+    expect(data.now).toBe(HUB);
     const hidden = await home(`branch_id=${A}&business_day_id=OLD8`);
     expect(hidden.statusCode).toBe(404);
     expect(hidden.json().error.code).toBe('BUSINESS_DAY_NOT_FOUND');

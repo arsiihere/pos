@@ -114,6 +114,7 @@ export interface SyncRow {
 export function composeContext(
   row: SyncRow | undefined,
   cloudNow: number,
+  earlierOpen = false,
 ): { now: number; sync: OwnerSyncFacts | null; minor_per_unit: number; open_as_of: number | null } {
   let exponent = 2;
   try {
@@ -133,8 +134,9 @@ export function composeContext(
     stale_hub_seen_at: row.stale_hub_seen_at,
   };
   // N-4; Q07-44 (v0.9.4): while the branch is not live (E15′, needs a Reset) compose's now stops at last_hub_time, so
-  // figures and ages stop at the data's time. (An earlier-hub open session has no live section, so its now is moot.)
-  const notLive = notLiveState(sync, row.open_business_day_id === null ? [] : [row.open_business_day_id]) !== null;
+  // figures and ages stop at the data's time. v0.9.7 Q07-69: so does a view showing an earlier-hub open session (never
+  // live: its "up to" time must not run on with the cloud's clock).
+  const notLive = earlierOpen || notLiveState(sync, row.open_business_day_id === null ? [] : [row.open_business_day_id]) !== null;
   const now =
     row.last_hub_time === null || row.last_push_at === null ? cloudNow : notLive ? row.last_hub_time : cloudComposeNow(row.last_hub_time, row.last_push_at, cloudNow);
   return { now, minor_per_unit: 10 ** exponent, sync, open_as_of: row.open_as_of };
@@ -148,6 +150,8 @@ interface DocRow {
 }
 
 const earlierOf = (rows: ReadonlyArray<{ business_day_id: string; earlier_hub: boolean }>): string[] => [...new Set(rows.filter((r) => r.earlier_hub).map((r) => r.business_day_id))];
+/** Q07-69: the shown docs include an earlier-hub session that never closed. */
+const earlierOpen = (rows: ReadonlyArray<{ earlier_hub: boolean; doc: OwnerDayAnyVersion }>): boolean => rows.some((r) => r.earlier_hub && !r.doc.meta.closed);
 
 // ---- home -----------------------------------------------------------------------------------------------------------------
 
@@ -184,7 +188,7 @@ export async function ownerHome(deps: OwnerReadDeps, tenant: TenantContext, bran
   const targets = rows.filter((r) => r.role === 'target');
   if (targets.length === 0) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: id ?? null });
   const [sync] = await repo.query<SyncRow>(OWNER_SYNC_SQL(true), [branchId]);
-  const ctx = composeContext(sync, deps.clock.branchNow());
+  const ctx = composeContext(sync, deps.clock.branchNow(), earlierOpen(targets));
   const docsOf = (role: DocRow['role']) => rows.filter((r) => r.role === role).map((r) => r.doc);
   // v0.9.4: no id → the whole date merged; an id → that session alone
   return composeOwnerView(mergeOwnerDays(docsOf('target')), docsOf('pool'), NO_NAMES, ctx.now, {
@@ -228,7 +232,7 @@ export async function ownerRange(
   const range = rows.filter((r) => r.role === 'target').map((r) => r.doc);
   if (range.length === 0) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: null, from: q.from, to: q.to });
   const [sync] = await repo.query<SyncRow>(OWNER_SYNC_SQL(true), [q.branch_id]);
-  const ctx = composeContext(sync, deps.clock.branchNow());
+  const ctx = composeContext(sync, deps.clock.branchNow(), earlierOpen(rows.filter((r) => r.role === 'target')));
   // Q07-7: every doc read is history for the range's later dates (compose takes only earlier same-weekday dates)
   const pool = rows.map((r) => r.doc);
   return composeOwnerView(mergeOwnerDays(range), pool, NO_NAMES, ctx.now, {
@@ -294,7 +298,7 @@ export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, 
     const mine = rows.filter((r) => r.role !== 'date' && r.branch_id === sync.branch_id);
     const day = mine.filter((r) => r.role === 'target').map((r) => r.doc);
     if (day.length === 0) return branchCard(sync.branch_id, date, null, weekdayOf(date), sync.last_push_at !== null);
-    const ctx = composeContext(sync, cloudNow);
+    const ctx = composeContext(sync, cloudNow, earlierOpen(mine.filter((r) => r.role === 'target')));
     const home = composeOwnerView(
       mergeOwnerDays(day),
       mine.filter((r) => r.role === 'pool').map((r) => r.doc),
