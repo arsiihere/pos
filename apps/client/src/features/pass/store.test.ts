@@ -150,7 +150,8 @@ describe('[03b §3.4] Pass store', () => {
     store.apply(catchUp(view({ orders: [order('O1', [line('A', { units: 2, item_name: 'Paye' })], { identifier: { kind: 'table', label: 'T7' } })] })));
     store.apply(ev('ItemServed', { order_item_ids: ['A', 'NOT-HERE'], source: 'estimated', reason: 'refunded' }));
     expect(store.snapshot().view!.orders).toEqual([]);
-    expect(store.snapshot().refunded).toEqual([{ order_item_id: 'A', identifier: { kind: 'table', label: 'T7' }, item_name: 'Paye', units: 2, done: false }]);
+    // ⚠️ 03b v1.0.45 KR3-2: the note also names its order and station (the card keeps the struck row under its heading)
+    expect(store.snapshot().refunded).toEqual([{ order_item_id: 'A', identifier: { kind: 'table', label: 'T7' }, item_name: 'Paye', units: 2, done: false, order_id: 'O1', station_id: 'ST-TANDOOR' }]);
     store.dismissRefunded();
     expect(store.snapshot().refunded).toBeUndefined();
   });

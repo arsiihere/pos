@@ -92,8 +92,9 @@ for (const lang of LANGS) {
       const card = passCard(pass.page, token);
       await expect(card).toBeVisible({ timeout: 15_000 });
       await expect(card.locator('.pl', { hasText: run.items.main.name })).toBeVisible();
-      // ⚠️ 03b v1.0.17 §8: the readiness pill (the station line shows only for 2+ stations)
-      await expect(card.locator('.rd')).toBeVisible();
+      // ⚠️ 03b v1.0.45 KR3-3 (was the readiness pill): the head's type line and minutes; KR3-1: a state icon per dish
+      await expect(card.locator('.pc__ty')).toBeVisible();
+      await expect(card.locator('.pl', { hasText: run.items.main.name }).locator('.pl__si .pi')).toBeVisible();
       await capture(pass.page, info, `T1-16-pass-card-${info.project.name}-${lang}`, card);
     } finally {
       await closeAll(info, lang, pass, cash);
@@ -120,7 +121,7 @@ for (const lang of LANGS) {
       // "Handed to customer" while it cooks)
       await cookLine(card, run.items.main.name);
       await expect(card).not.toHaveClass(/\bready\b/);
-      await expect(card.locator('.rd')).not.toHaveText(tr(lang, 'pass.ready'));
+      await expect(card.locator('.pc__f .btn--ready')).toHaveCount(0); // ⚠️ 03b v1.0.45 KR3-4 (was: the pill not "Ready")
       await expect(card.locator('.btn--customer')).toHaveCount(0);
       await capture(pass.page, info, `T1-17-half-bag-${info.project.name}-${lang}`, card);
       await cookLine(card, run.items.drink.name);

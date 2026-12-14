@@ -78,6 +78,10 @@ export interface RefundedNote {
   units: number | null;
   /** ⚠️ 03b v1.0.40 KQ23-5 (QA23-5): the line was Done when it was refunded — "don't serve · set aside", not "don't cook" */
   done: boolean;
+  /** ⚠️ 03b v1.0.45 KR3-2: the line's station (the Pass card keeps the struck row under its heading); absent on the KDS */
+  station_id?: string;
+  /** ⚠️ 03b v1.0.45 KR3-2: the line's order (its card); absent on the KDS */
+  order_id?: string;
 }
 
 export interface KdsStoreImpl extends KdsStore {

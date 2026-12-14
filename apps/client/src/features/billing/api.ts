@@ -55,6 +55,13 @@ import type {
 // 05 §6 (task 34 on): the billing queries and commands on the staff api's query() / command() (the shell's own
 // transport, features/staff/api.ts — no second client, socket or token).
 
+/** ⚠️ 05 v1.0.93 D7F-3: `GET /queries/remove-preview` */
+export interface RemovePreview {
+  before_minor: number;
+  after_minor: number;
+  paid_minor: number;
+}
+
 export interface BillingTransport {
   /** ⚠️ 00 v1.16 CR-5: `opts.signal` — a read for a selection, never joined; aborted by the caller */
   query<T>(path: string, schema?: undefined, opts?: { signal?: AbortSignal }): Promise<HubResult<T>>;
@@ -154,6 +161,8 @@ export interface BillingApi {
   discountPreview(ref: BillRef, d: { kind: 'amount' | 'percent'; value: number }): Promise<HubResult<{ total_minor: number; discount_minor: number; replaces: { kind: 'amount' | 'percent'; value: number } | null }>>;
   /** ⚠️ 05 v1.0.86 QA23-2: an equal split of n as SetSplits will quote it — each share by cash and by card */
   splitPreview(ref: BillRef, n: number): Promise<HubResult<{ shares: Array<{ split_no: number; cash_minor: number; digital_minor: number }> }>>;
+  /** ⚠️ 05 v1.0.93 D7F-3: the bill's cash total before and after RemoveItems' plan of `lines`, and what it was paid */
+  removePreview(order_id: string, lines: ReadonlyArray<{ order_item_id: string; units?: number }>): Promise<HubResult<RemovePreview>>;
   /** ⚠️ 05 v1.0.41 DB-15 (`view-reports`): the money-trail flags of a business day (default: today). */
   moneyFlags(business_date?: string): Promise<HubResult<MoneyFlagRow[]>>;
   /** §6.26: the open day's X (staff ids only; names in `staff_names`). */
@@ -269,6 +278,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
       const [k, v] = Object.entries(ref)[0] as [string, string];
       return staff.query(`/queries/discount-preview?${k}=${encodeURIComponent(v)}&kind=${d.kind}&value=${d.value}`);
     },
+    removePreview: (order_id, lines) => staff.query(`/queries/remove-preview?order_id=${encodeURIComponent(order_id)}&lines=${encodeURIComponent(JSON.stringify(lines))}`),
     splitPreview: (ref, n) => {
       const [k, v] = Object.entries(ref)[0] as [string, string];
       return staff.query(`/queries/split-preview?${k}=${encodeURIComponent(v)}&n=${n}`);

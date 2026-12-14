@@ -9,6 +9,7 @@ import type { RemoveItemsPayload, SeatingLine } from '../contracts';
 import { definitiveRefusal } from '../../tables/errors';
 import { showOrderError, Sheet, voidOffered, type LineOrder } from '../view/LineActions';
 import { VoidButton } from '../../../voids/ui';
+import { reasonPayload, reasonReady, RemoveReason, takesLastLine, type RemoveReasonState } from '../../../voids/RemoveReason';
 import { lineStage, removeBlock, stageText } from '../view/stage';
 
 // 02b v1.0.11 §8 Table view, §3.5, §6.2 (frame 02b-D31 Remove): remove units of one order's lines before the kitchen
@@ -48,8 +49,13 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
     });
   };
   const total = pending === null ? [...units.values()].reduce((a, b) => a + b, 0) : pending.payload.lines.reduce((a, l) => a + (l.units ?? 0), 0);
+  // ⚠️ 02b v1.0.64 DN-B90: the last live line goes (the order is cancelled) → a reason first
+  const [why, setWhy] = useState<RemoveReasonState>({ reason: null, note: '' });
+  const asksWhy = pending === null ? takesLastLine(order.lines, units) : pending.payload.reason !== undefined;
+  const whyOk = !asksWhy || pending !== null || reasonReady(why);
   const send = async () => {
-    if (total === 0 || busy) return;
+    if (total === 0 || busy || !whyOk) return;
+    const reason = asksWhy ? reasonPayload(why) : null;
     const attempt = pending ?? {
       commandId: newUlid(),
       payload: {
@@ -57,6 +63,7 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
         ...(order.seating_id === undefined ? {} : { seating_id: order.seating_id }),
         // 02b v1.0.21 §8 (STAB-5): n of a grouped row = n of its parts, one unit each
         lines: [...units].flatMap(([order_item_id, n]) => partEntries(order.lines, order_item_id, n)),
+        ...(reason === null ? {} : { reason }),
       },
     };
     setPending(attempt);
@@ -100,7 +107,7 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
           <button type="button" className="btn" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button type="button" className="btn btn--tone c-danger" disabled={total === 0 || busy} onClick={() => void send()}>
+          <button type="button" className="btn btn--tone c-danger" disabled={total === 0 || busy || !whyOk} onClick={() => void send()}>
             <Ico name="x" />
             {fill(t('remove.n'), { n: String(total) })}
           </button>
@@ -174,6 +181,7 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
           );
         })}
       </div>
+      {asksWhy && <RemoveReason state={why} onChange={setWhy} disabled={pending !== null} />}
     </Sheet>
   );
 }

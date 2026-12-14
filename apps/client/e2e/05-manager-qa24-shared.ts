@@ -125,6 +125,6 @@ export async function answerDialog(phone: Page, text: string | RegExp, how: 'App
 /** Imran's phone, signed in */
 export async function imranPhone(browser: Browser, g: GoldenHub, viewport: { width: number; height: number }) {
   const phone = await ui.screenOn(browser, g.baseURL, g.imranPhone, { viewport });
-  await ui.signIn(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, viewport.width < 600);
+  await ui.signInLanded(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, viewport.width < 600); // lane-05 flaky-01: callers go to a screen next
   return phone;
 }

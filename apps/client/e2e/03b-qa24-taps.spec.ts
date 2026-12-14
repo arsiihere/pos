@@ -144,7 +144,7 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
     expect.soft(await dlg.evaluate((d) => d.closest('article.pc') === null), `QA24-2 ${where}: the dialog is not inside the card`).toBe(true);
     // the tap gate: Start now, aimed as it opened, probed and tapped where it was
     await row(page, `A ${where}: Start now?`, async () => undefined, [await aim(page, `Start now (${where})`, ok, false)]);
-    await expect.soft(daal.locator('.stg'), `QA24-2 ${where}: tapped, the line starts`).toContainText('cooking', { timeout: 10_000 });
+    await expect.soft(daal, `QA24-2 ${where}: tapped, the line starts`).toHaveAttribute('data-state', 'flame', { timeout: 10_000 }); // ⚠️ 03b v1.0.45 KR3-1: the flame (was the "cooking" chip)
   }
   await expect(page.locator('.dlg.pass-confirm')).toHaveCount(0);
 
@@ -152,22 +152,22 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
   await printerDown();
   await page.waitForTimeout(1_000);
 
-  // (e) QA24-8: the warning chip is the row's first, wholly inside its card; no two chips of a line intersect
+  // (e) QA24-8 ⚠️ 03b v1.0.45 KR3-1 / KR3-2: the print warning is the orange printer-with-slash in the row's end slot
+  // ("Not printed · Kitchen printer" its title), beside the pill, wholly inside its card; no two parts of a row intersect
   const chips = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('article.pc .pl')].map((l) => {
       const c = l.closest('article.pc')!.getBoundingClientRect();
-      const row = l.querySelector('.row')!.getBoundingClientRect();
-      const r = [...l.querySelectorAll<HTMLElement>('.row > *')].map((x) => ({ text: x.textContent ?? '', b: x.getBoundingClientRect() }));
-      const overlap = r.some((a, i) => r.some((b, j) => j > i && a.b.left < b.b.right && b.b.left < a.b.right && a.b.top < b.b.bottom && b.b.top < a.b.bottom));
-      const warn = r.find((x) => x.text.startsWith('Not printed'));
-      return { id: l.getAttribute('data-id'), overlap, first: r[0]?.text ?? '', warnInside: warn === undefined ? null : warn.b.left >= Math.max(c.left, row.left) - 0.5 && warn.b.right <= Math.min(c.right, row.right) + 0.5 };
+      const r = [...l.querySelectorAll<HTMLElement>(':scope > *, .pl__end > *')].filter((x) => !x.classList.contains('pl__end') && !x.classList.contains('pl__o')).map((x) => ({ b: x.getBoundingClientRect() }));
+      const overlap = r.some((a, i) => r.some((b, j) => j > i && a.b.width > 0 && b.b.width > 0 && a.b.left < b.b.right - 0.5 && b.b.left < a.b.right - 0.5 && a.b.top < b.b.bottom - 0.5 && b.b.top < a.b.bottom - 0.5));
+      const warn = l.querySelector<HTMLElement>('[data-mark="not_printed"]');
+      const wb = warn?.getBoundingClientRect();
+      return { id: l.getAttribute('data-id'), overlap, title: warn?.getAttribute('title') ?? null, warnInside: wb === undefined ? null : wb.left >= c.left - 0.5 && wb.right <= c.right + 0.5 };
     }),
   );
-  expect.soft(chips.filter((c) => c.overlap), 'QA24-8: no two chips of a line intersect').toEqual([]);
-  const warned = chips.filter((c) => c.first === 'Not printed · Kitchen printer');
-  expect.soft(warned.length, 'QA24-8: the printer is down — lines read "Not printed · Kitchen printer" first').toBeGreaterThan(0);
-  expect.soft(warned.filter((c) => c.warnInside !== true), 'QA24-8: "Not printed · Kitchen printer" is wholly inside its card').toEqual([]);
-
+  expect.soft(chips.filter((c) => c.overlap), 'QA24-8: no two parts of a row intersect').toEqual([]);
+  const warned = chips.filter((c) => c.title === 'Not printed · Kitchen printer');
+  expect.soft(warned.length, 'QA24-8: the printer is down — rows carry the printer-with-slash titled "Not printed · Kitchen printer"').toBeGreaterThan(0);
+  expect.soft(warned.filter((c) => c.warnInside !== true), 'QA24-8: the mark is wholly inside its card').toEqual([]);
 
   // (b) QA24-1: the 9-line card's 9th line is in the card's own scroll; it starts, then (a fired line) Done
   const ninth = lineOf(nine, 8);
@@ -180,7 +180,7 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
     expect.soft(await onScreen(page, due), 'QA24-2: the 9th line\'s Start now wholly on the screen').toBe(true);
     await row(page, 'B T1 9th line Start now', async () => undefined, [await aim(page, 'T1 9th Start now', due, false)]);
   }
-  await expect.soft(ninth.locator('.stg'), 'QA24-1: the 9th line started').toContainText('cooking', { timeout: 10_000 });
+  await expect.soft(ninth, 'QA24-1: the 9th line started').toHaveAttribute('data-state', 'flame', { timeout: 10_000 }); // ⚠️ v1.0.45 KR3-1
   // its Done: before its time the hub asks "Done already? Tap again" — the overlay over the Done box; the tap there confirms
   await row(page, 'B T1 9th line Done', async () => undefined, [await aim(page, 'T1 9th Done', ninth.locator('.btn--done'))]);
   // the printer is down: "Not printed yet · Mark done anyway?" (KQ17-2) first, in the page layer
@@ -197,7 +197,7 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
     // the ask lives CONFIRM_MS (5 s, tap-rule.ts, KQ24-7): probed at +0 and +2.5 s, then tapped
     await row(page, 'B T1 9th line Done again', async () => undefined, [confirm], [0, 2_500]);
   }
-  await expect.soft(ninth.locator('.stg'), 'QA24-1: the 9th line is done').toContainText('done', { timeout: 10_000 });
+  await expect.soft(ninth, 'QA24-1: the 9th line is done').toHaveAttribute('data-state', 'tick', { timeout: 10_000 }); // ⚠️ v1.0.45 KR3-1
 
   // (c) QA24-10: the window loses 46 px of height (the browser bar), then gets it back; the taps aimed before hit
   const hBefore = await page.evaluate(() => document.querySelector<HTMLElement>('.pcards')?.dataset['cardH']);
@@ -222,7 +222,7 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
     'D a card done and served (its slot stays empty), 15 s pause',
     async () => {
       for (const id of gone.ids) {
-        if ((await lineOf(gone, gone.ids.indexOf(id)).locator('.stg').textContent())?.includes('waiting')) await imran.command(request, 'StartItem', { order_item_id: id, early: true });
+        if ((await lineOf(gone, gone.ids.indexOf(id)).getAttribute('data-state')) === 'ring') /* ⚠️ v1.0.45 KR3-1: the ring = waiting */ await imran.command(request, 'StartItem', { order_item_id: id, early: true });
         await imran.command(request, 'DoneItem', { order_item_id: id, confirm: true });
       }
       await bilal.command(request, 'MarkServed', { lines: [{ order_id: gone.order_id, order_item_ids: gone.ids }] });

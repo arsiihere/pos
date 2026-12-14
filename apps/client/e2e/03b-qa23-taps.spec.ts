@@ -163,6 +163,8 @@ test('[03b v1.0.40 KQ23-15, KQ23-5] the Pass at 1280 × 800: every row of QA23 P
     await expect(card(o)).toHaveCount(0, { timeout: 20_000 });
   };
 
+  // ⚠️ 03b v1.0.45 KR3-1 (owner ruling 14 Dec 2026, STAB-3 kept): a waiting row offers Start AND Done on every station, so
+  // these rows are as before part 1.
   // ⚠️ 03b v1.0.43 KQ25-7: a tap on Done on a line not started (the target of rows "—" and 12a) opens "Not started yet";
   // Cancel sends nothing, so the line stays as the hub's old refusal left it
   const cancelNotStarted = async () => {

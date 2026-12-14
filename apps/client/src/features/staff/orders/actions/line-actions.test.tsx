@@ -204,6 +204,24 @@ describe('[02b §8 Table view] line actions', () => {
     expect(s.onChanged).toHaveBeenCalled();
   });
 
+  it('[02b v1.0.64 DN-B90] Remove of the order\'s last live line (the order is cancelled): reason chips first, the reason rides on RemoveItems', async () => {
+    const order = dineIn([sline('Seekh', { stage: 'added', quantity: 1, units: 1, live_units: 1 })]);
+    const s = setup(order);
+    s.select('Seekh');
+    s.m.click(s.m.button('Remove', s.ctrl()!));
+    const dlg = s.m.container.querySelector('.dlg')!;
+    expect(dlg.querySelector('[data-remove-reason]')).not.toBeNull();
+    const go = s.m.button('Remove 1') as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    s.m.click(s.m.button('Other', dlg));
+    expect(go.disabled).toBe(true); // `other` needs a note
+    s.m.click(s.m.button('Customer changed mind', dlg));
+    expect(go.disabled).toBe(false);
+    s.m.click(go);
+    await flush();
+    expect(s.command).toHaveBeenCalledWith('RemoveItems', { order_id: 'O1', seating_id: 'S4', lines: [{ order_item_id: 'Seekh', units: 1 }], reason: { reason_code: 'customer_changed_mind' } }, { commandId: expect.any(String) });
+  });
+
   it('[02b QA19-7] Remove refused because its kitchen ticket printed: it says so and opens the Void sheet (the void request path)', async () => {
     const order = dineIn([sline('Seekh', { stage: 'added', quantity: 4, units: 4, live_units: 4 })]);
     const s = setup(order, { command: async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', message: 'x', details: { order_item_id: 'Seekh', stage: 'printed' } } }) });

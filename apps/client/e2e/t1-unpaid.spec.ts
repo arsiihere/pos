@@ -28,9 +28,10 @@ async function dueAndReady(cash: Page, pass: Page, run: T1Run, lang: Lang, info:
   await expect(card).toBeVisible({ timeout: 15_000 });
   await cookLine(card, run.items.main.name);
   await expect(card).toHaveClass(/\bready\b/);
-  // ⚠️ 03b v1.0.17 §8: one primary per state — Bag ready first; then "Handed to customer" is the card's action
+  // ⚠️ 03b v1.0.17 §8: one primary per state — Bag ready first; ⚠️ 03b v1.0.45 KR3-4: then, Due, the Due panel in the
+  // hand-over's place (was a greyed "Handed to customer")
   await card.locator('.pc__f .btn--ready').click();
-  await expect(card.locator('.btn--customer')).toBeVisible();
+  await expect(card.locator('[data-due]')).toBeVisible();
   return token;
 }
 
@@ -75,10 +76,11 @@ for (const lang of LANGS) {
     try {
       const token = await dueAndReady(cash.page, pass.page, run, lang, info);
       const card = passCard(pass.page, token);
-      // #22: Due, unapproved → greyed, "Take payment first", Ask a manager; nothing handed over
+      // #22: Due, unapproved → ⚠️ 03b v1.0.45 KR3-4: no Handed to customer (was greyed "Take payment first"): the Due
+      // panel "Due Rs … · Pays at counter" + Ask a manager; nothing handed over
       const button = card.locator('.btn--customer');
-      await expect(button).toBeDisabled();
-      await expect(card.locator('.pc__why')).toHaveText(tr(lang, 'pass.take_payment_first'));
+      await expect(button).toHaveCount(0);
+      await expect(card.locator('[data-due]')).toContainText(tr(lang, 'pass.r3.pays_at_counter'));
       await expect(card.locator('[data-ask]')).toHaveText(tr(lang, 'pass.ask_manager'));
       expect(served).toEqual([]);
       await capture(pass.page, info, `T1-22-blocked-${info.project.name}-${lang}`, card);
@@ -149,7 +151,9 @@ for (const lang of LANGS) {
       await managerPhone(phone.page, lang);
       await answer(phone.page, lang, token, 'reject');
       await expect(card).toContainText(tr(lang, 'pass.manager_rejected'), { timeout: 30_000 });
-      await expect(card.locator('.btn--customer')).toBeDisabled();
+      // ⚠️ 03b v1.0.45 KR3-4: still blocked — the Due panel, no Handed to customer (was shown greyed)
+      await expect(card.locator('.btn--customer')).toHaveCount(0);
+      await expect(card.locator('[data-due]')).toBeVisible();
       await capture(pass.page, info, `T1-25-rejected-${info.project.name}-${lang}`, card);
     } finally {
       await closeAll(info, lang, phone, pass, cash);

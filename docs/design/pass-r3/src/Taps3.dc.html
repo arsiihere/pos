@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tap table</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700;800&amp;family=Noto+Nastaliq+Urdu:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F8F1E7} button{cursor:pointer;font:inherit} a{color:#6E140E}a:hover{color:#2B130E}
+.taps{border-collapse: separate; border-spacing: 0; overflow: clip; background: #fff; border-radius: 14px; border: 1px solid #EADFD2}.taps th, .taps td{padding: 12px 16px; border-bottom: 1px solid #F2EAE0}.taps thead th{font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: #6E5549; background: #FBF6EF}.taps tbody tr:last-child th, .taps tbody tr:last-child td{border-bottom: none}
+</style>
+</helmet>
+<div style="width: 1440px; height: 760px; background: #F8F1E7; padding: 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px; font-family: 'Figtree', system-ui, sans-serif; color: #2B130E"><h1 style="margin: 0; font-family: 'Bricolage Grotesque', 'Figtree', sans-serif; font-size: 40px; line-height: 46px; font-weight: 700; color: #2B130E">Taps: same as today, or fewer</h1><table class="taps" style="width: 100%; font-size: 17px; line-height: 23px"><thead><tr><th scope="col" style="width: 38%; text-align: start">Action</th><th scope="col" style="width: 9%">Today</th><th scope="col" style="width: 10%">Redesign</th><th scope="col" style="width: 43%; text-align: start">Where you tap</th></tr></thead><tbody><tr><th scope="row" style="text-align: start">Start a dish (no screen, or screen offline)</th><td style="text-align: center">1</td><td style="text-align: center; font-weight: 800; color: #198754">1</td><td style="color: #5E463B">The dish row; Start sits at the row’s end.</td></tr><tr><th scope="row" style="text-align: start">Done a dish</th><td style="text-align: center">1</td><td style="text-align: center; font-weight: 800; color: #198754">1</td><td style="color: #5E463B">The dish row; Done at the row’s end. 30 s Undo in the same place.</td></tr><tr><th scope="row" style="text-align: start">Dine-in: Ready to serve → Hand over → pick the waiter</th><td style="text-align: center">3</td><td style="text-align: center; font-weight: 800; color: #198754">3</td><td style="color: #5E463B">Main button at the card’s bottom, twice; then a waiter name in the card.</td></tr><tr><th scope="row" style="text-align: start">Takeaway: Bag ready → Handed to customer</th><td style="text-align: center">2</td><td style="text-align: center; font-weight: 800; color: #198754">2</td><td style="color: #5E463B">Main button at the card’s bottom, twice. 5 s Undo after.</td></tr><tr><th scope="row" style="text-align: start">Reprint</th><td style="text-align: center">1</td><td style="text-align: center; font-weight: 800; color: #198754">1</td><td style="color: #5E463B">Printer icon, card corner, 48 × 48.</td></tr><tr><th scope="row" style="text-align: start">See what’s missing on an order</th><td style="text-align: center">—</td><td style="text-align: center; font-weight: 800; color: #198754">0</td><td style="color: #5E463B">Every dish row is always visible: ring / flame / tick.</td></tr><tr><th scope="row" style="text-align: start">See a late dish</th><td style="text-align: center">—</td><td style="text-align: center; font-weight: 800; color: #198754">0</td><td style="color: #5E463B">Soft orange row with ⏱ 18, in its own place.</td></tr><tr><th scope="row" style="text-align: start">See a late or uncollected order</th><td style="text-align: center">—</td><td style="text-align: center; font-weight: 800; color: #198754">0</td><td style="color: #5E463B">Orange edge with ⏱ 6, or soft orange card with ⏱ 9.</td></tr><tr><th scope="row" style="text-align: start">Close gaps</th><td style="text-align: center">1</td><td style="text-align: center; font-weight: 800; color: #198754">1</td><td style="color: #5E463B">“Tidy”, in the station strip, only when there is a gap.</td></tr><tr><th scope="row" style="text-align: start">Filter</th><td style="text-align: center">1</td><td style="text-align: center; font-weight: 800; color: #198754">1</td><td style="color: #5E463B">All / Dine-in / Takeaway / Parking.</td></tr></tbody></table></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

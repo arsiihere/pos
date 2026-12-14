@@ -393,6 +393,7 @@ const BUILT_IN: Record<string, AuditMap> = {
   ItemRemoved: (e) => ({
     action: 'item_removed',
     ...order(e),
+    reason: reasonText(e.payload), // ⚠️ 02b v1.0.64 DN-B90: the removal's reason when it cancelled the order (else null)
     detail: { order_item_id: str(e.payload, 'order_item_id'), units: num(e.payload, 'units') },
   }),
 

@@ -1,3 +1,4 @@
+import { lineQtyText } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
@@ -49,11 +50,14 @@ export interface SendDialogProps {
 
 const CAR: Record<CarType, 'order.parking.small' | 'order.parking.sedan' | 'order.parking.large'> = { mini: 'order.parking.small', sedan: 'order.parking.sedan', large: 'order.parking.large' };
 
-function nameOf(config: BranchConfig, cart: Cart, key: string): { q: string; name: string } {
+export function nameOf(config: BranchConfig, cart: Cart, key: string): { q: string; name: string; held: string } {
   const line = cart.lines.find((l) => l.key === key);
-  if (line === undefined) return { q: '', name: '' };
+  if (line === undefined) return { q: '', name: '', held: '' };
   const name = line.deal_id !== undefined ? (config.deals.find((d) => d.deal_id === line.deal_id)?.name ?? '') : (config.items.find((i) => i.item_id === line.item_id)?.name ?? '');
-  return { q: line.quantity === null ? '' : `${line.quantity}×`, name };
+  // ⚠️ 02b v1.0.64 DN-B91 (07 QA4: a 0.7 kg line read "700×"): the one quantity text — "2×", "0.7 kg"
+  const sale_unit = line.deal_id !== undefined ? 'piece' : (config.items.find((i) => i.item_id === line.item_id)?.sale_unit ?? 'piece');
+  const q = line.quantity === null && sale_unit === 'piece' ? '' : (lineQtyText({ sale_unit, quantity: line.quantity, units: line.quantity ?? 1 }, { kg: t('quantity.kg'), l: t('line.unit_l') }) ?? '');
+  return { q, name, held: sale_unit === 'piece' ? (line.quantity === null ? '' : String(line.quantity)) : q };
 }
 
 export function SendDialog(p: SendDialogProps) {
@@ -260,7 +264,7 @@ export function SendDialog(p: SendDialogProps) {
             const n = nameOf(p.config, { lines: held.lines }, l.key);
             return (
               <div key={l.key} className="sl">
-                <b>{fill(t(held.after ? 'send.held_after' : 'send.held'), { n: l.quantity === null ? '' : String(l.quantity), name: n.name }).trim()}</b>
+                <b>{fill(t(held.after ? 'send.held_after' : 'send.held'), { n: n.held, name: n.name }).trim()}</b>
               </div>
             );
           })}

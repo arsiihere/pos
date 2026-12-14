@@ -394,6 +394,8 @@ export interface AddPaymentResult {
   dues_by_mode?: ModeDue[];
   rounding_minor: number;
   change_due_minor: number;
+  /** ⚠️ 05 v1.0.93 D7F-6: this payment closed the bill (BillClosedEmpty) — close no split after it */
+  bill_closed?: true;
 }
 
 /** ⚠️ 05 v1.0.41 DB-2 (4): the due `AddPayment` holds a payment on `mode_id` to (`expected_due_minor`); null = not listed. */

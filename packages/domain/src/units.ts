@@ -29,3 +29,18 @@ export function formatQuantity(n: number, unit: Unit): string {
   const label = unit === 'g' ? 'kg' : 'L';
   return `${frac === '' ? whole : `${whole}.${frac}`} ${label}`;
 }
+
+/**
+ * ⚠️ 02b v1.0.64 DN-B91 (07 QA4: a 0.7 kg line showed "700×"): THE quantity text of an order line on every ticket and
+ * screen — a piece line "{units}×"; a weighed line its weight ("0.7 kg", "1.25 kg", "0.5 L"; the screens pass their own
+ * words for kg / L); a weight not set yet → null (the caller's "weigh first"). Pure.
+ */
+export function lineQtyText(
+  line: { sale_unit: Unit; quantity: number | null; units: number },
+  words: { kg: string; l: string } = { kg: 'kg', l: 'L' },
+): string | null {
+  if (line.sale_unit === 'piece') return `${line.units}×`;
+  if (line.quantity === null) return null;
+  const text = formatQuantity(line.quantity, line.sale_unit);
+  return text.replace(/ (kg|L)$/, (_m, u: string) => ` ${u === 'kg' ? words.kg : words.l}`);
+}

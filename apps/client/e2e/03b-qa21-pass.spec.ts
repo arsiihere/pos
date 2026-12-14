@@ -55,7 +55,8 @@ const buttons = (page: Page) =>
       const n = card.querySelector('.pc__n')?.textContent?.trim() ?? '?';
       const seen = new Map<string, number>();
       for (const b of card.querySelectorAll<HTMLElement>('button')) {
-        const label = (b.textContent ?? '').replace(/\s+/g, ' ').trim();
+        // ⚠️ 03b v1.0.45 KR3-1: an Undo's label counts down ("Undo 0:27"): the time is not part of its key
+        const label = (b.textContent ?? '').replace(/\s+/g, ' ').trim().replace(/\d+:\d\d/g, 'm:ss');
         const i = seen.get(label) ?? 0;
         seen.set(label, i + 1);
         const r = b.getBoundingClientRect();
@@ -90,7 +91,8 @@ test('[03b v1.0.35 KQ21-15] Start, Done and Ready to serve never move under the 
   const card = ui.passCard(page, 'T4');
   const row = card.locator('.pl').first();
 
-  // Start → Done in its place; nothing else moves
+  // Start → Done in its place; nothing else moves (⚠️ 03b v1.0.45 KR3-1, owner ruling 14 Dec 2026: a waiting row's Start and
+  // Done side by side, Done at the row's end — as before part 1)
   const before = await buttons(page);
   const start = (await row.locator('.btn--start').boundingBox())!;
   const doneBefore = (await row.locator('.btn--done').boundingBox())!;

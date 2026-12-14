@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t, type Language } from '../../../i18n';
 import { Ico, initial, type IconName } from '../../alerts/ui';
 import { LanguagePick } from './LanguagePick';
@@ -17,6 +17,8 @@ export interface PersonMenuActions {
   switchSub?: string;
   /** ⚠️ 02b v1.0.30 QK-3 (BUG-16): Language — English / اردو (kept on the device) */
   language?: { current: Language; onPick(lang: Language): void };
+  /** ⚠️ 03b v1.0.45 KR3-7: on the Pass the tablet's alerts line ("Alerts: … — pauses at …") lives here, not in the top bar */
+  alerts?: ReactNode;
 }
 
 export interface PersonMenuProps extends PersonMenuActions {
@@ -92,6 +94,7 @@ export function PersonMenu(p: PersonMenuProps) {
               <span className="muted">{p.where}</span>
             </span>
           </div>
+          {p.alerts !== undefined && p.alerts !== null && <div className="tk-pop__alerts">{p.alerts}</div>}
           {p.onSwitch !== undefined && <Item icon="user" label={t('shell.me.switch')} sub={p.switchSub ?? t('shell.me.switch_sub')} onPick={pick(p.onSwitch)} />}
           {p.onLock !== undefined && <Item icon="lock" label={t('shell.me.lock')} sub={t('shell.me.lock_sub')} onPick={pick(p.onLock)} />}
           {p.shift && <Item icon="cash" label={t('shell.me.shift')} sub={p.shiftSub ?? null} onPick={pick(p.onShift)} />}

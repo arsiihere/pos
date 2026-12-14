@@ -51,6 +51,8 @@ export interface ScreenlessActionsProps {
   utcOffsetMs?: number;
   /** ⚠️ 03b v1.0.43 KQ25-7: the line's station completion mode (null = not known), for doneNeedsStart */
   mode?: CompletionMode;
+  /** ⚠️ 03b v1.0.45 KR3-1: the pills the row shows (marks.ts rowView decides): start = Start + Done; absent = by the stage */
+  show?: 'start' | 'done' | 'undo' | null;
 }
 
 /**
@@ -88,10 +90,10 @@ function refusal(answer: Refused, action: 'start' | 'done' | 'undo'): CardMessag
 const ICON = {
   start: 'M12 21c-4 0-6.5-2.6-6.5-6.2 0-3.6 2.8-5.6 4-8.8 2.2 1.4 2.8 3.6 2.6 5.4 1.2-.4 2-1.6 2.2-3 2 1.8 2.2 4.2 2.2 6.4C16.5 18.4 15 21 12 21z',
   done: 'M5 12.5l4.5 4.5L19 7.5',
-  undo: 'M9 14.5L4 9.5l5-5',
+  undo: 'M9 14L4 9l5-5',
 };
 
-export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule, utcOffsetMs = 0, mode = null }: ScreenlessActionsProps) {
+export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule, utcOffsetMs = 0, mode = null, show }: ScreenlessActionsProps) {
   const busy = useRef(false);
   const doneBtn = useRef<HTMLButtonElement>(null);
   // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): Done on a line whose ticket is not on paper at a printing station
@@ -225,28 +227,31 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
     }
   };
 
-  // ⚠️ 03b v1.0.17 §8 (QA design review): the actions are small icon buttons in the line's own row (44 px targets);
-  // the word stays for screen readers (and for the Undo the time stays visible)
+  // ⚠️ 03b v1.0.45 KR3-1 (design `Final`): ONE pill at the row's end, 38 px tall, icon + word — Start (flame), Done (tick),
+  // or Undo m:ss (dashed, the same place); the word is also its accessible name
   const btn = (action: 'start' | 'done' | 'undo', label: string, shown?: string) => (
     <button
       key={action}
       ref={action === 'done' ? doneBtn : undefined}
       type="button"
-      className={`btn btn--icon pl__ib btn--${action}${action === 'undo' && undoGuarded ? ' btn--guard' : ''}`}
+      className={`btn pl__pill btn--${action}${action === 'undo' && undoGuarded ? ' btn--guard' : ''}`}
       disabled={!up || (action === 'undo' && undoGuarded)}
-      title={label}
+      aria-label={label}
       onClick={() => void run(action)}
     >
       <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
         <path d={ICON[action]} />
-        {action === 'undo' && <path d="M4 9.5h10.5a5.5 5.5 0 0 1 0 11H11" />}
+        {action === 'undo' && <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />}
       </svg>
-      <span className="sr">{label}</span>
-      {shown !== undefined && (
-        <span className="num" aria-hidden="true">
-          {shown}
-        </span>
-      )}
+      <span aria-hidden="true">
+        {action === 'undo' ? t('pass.r3.undo') : label}
+        {shown !== undefined && (
+          <>
+            {' '}
+            <span className="num">{shown}</span>
+          </>
+        )}
+      </span>
     </button>
   );
 
@@ -292,31 +297,31 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
       <DoneEarlyText elapsed_ms={confirm.elapsed_ms} cook_ms={confirm.cook_ms} />
     </CardAsk>
   );
-  // ⚠️ 03b v1.0.40 KQ23-15: the box is always there (empty when nothing can be tapped), so the line never changes shape
-  if (line.handed_over) return <span className="pl__ia" />;
-  if (line.stage === 'added')
+  if (line.handed_over) return null;
+  // ⚠️ KR3-1: the pill rowView decided (absent: by the stage — a waiting line Start, a cooking one Done, a done one Undo)
+  const which = show !== undefined ? show : line.stage === 'added' ? 'start' : line.stage === 'cooking' ? 'done' : 'undo';
+  // ⚠️ owner ruling 14 Dec 2026 (KR3-1, STAB-3): a waiting line shows Start AND Done (Done at the row's very end, so it
+  // stays where it is when the line starts and Start goes); Done on it asks "Not started yet" (KQ25-7)
+  if (which === 'start')
     return (
       <>
-        <span className="pl__ia">{[btn('start', t('kds.start')), btn('done', t('kds.done'))]}</span>
+        <span className="pl__ia">{[btn('start', t('pass.r3.start')), btn('done', t('pass.r3.done'))]}</span>
         {ask}
         {startAsk}
         {notStartedAsk}
         {doneAsk}
       </>
     );
-  // ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): Start's slot stays (an empty box) once the line is cooking, and Undo takes it
-  // after Done, so Done never slides into the place the finger just tapped
-  const gap = <span key="gap" className="pl__ib pl__ib--gap" aria-hidden="true" />;
-  if (line.stage === 'cooking')
+  if (which === 'done')
     return (
       <>
-        <span className="pl__ia">{[gap, btn('done', t('kds.done'))]}</span>
+        <span className="pl__ia">{btn('done', t('pass.r3.done'))}</span>
         {ask}
         {notStartedAsk}
         {doneAsk}
       </>
     );
-  if (undoable.length === 0) return <span className="pl__ia" />;
+  if (which === null || undoable.length === 0) return null;
   const latest = Math.max(...undoable.map((id) => doneAt.get(id) ?? 0));
   const left = clockText(UNDO_DONE_MS - (nowMs - latest));
   return <span className="pl__ia">{btn('undo', fill(t('kds.undo'), { time: left }), left)}</span>;

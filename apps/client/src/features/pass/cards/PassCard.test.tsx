@@ -74,7 +74,9 @@ function card(o: PointOrder, extra: Partial<Parameters<typeof PassCard>[0]> = {}
 }
 
 describe('[03b §3.4] Pass card', () => {
-  it('[03b §3.4] identifier, placed time, order note, lines by station with stage chips and options; readiness pill', () => {
+  // ⚠️ 03b v1.0.45 KR3-1 / KR3-3: minutes since placed (was "placed 1:12 PM"), the state icons (were stage chips), "Name ×n",
+  // small-caps headings without "· no screen", the card's state as its class (the readiness pill is gone)
+  it('[03b §3.4, ⚠️ v1.0.45 KR3-1, KR3-3] identifier, minutes since placed, order note, lines by station with state icons and options; the card state', () => {
     m = mount();
     const o = order('O1', [
       line('A', 'cooking', { station_id: 'ST-K', item_name: 'Chicken Karahi Full', options: ['No onion', '2 x Extra butter'], kitchen_note: 'less spicy', order_note: 'birthday, bring together', group_id: 'G1', serve_mode: 'sync' }),
@@ -83,29 +85,31 @@ describe('[03b §3.4] Pass card', () => {
     ]);
     card(o);
     const el = m.container.querySelector('article.pc')!;
-    expect(el.className).toBe('pc hold');
+    expect(el.className).toBe('pc pc--r3 hold');
     expect(el.querySelector('.pc__n')?.textContent).toBe('T4');
-    expect(el.querySelector('.pc__m')?.textContent).toBe('placed 1:12 PM');
-    expect(el.querySelector('.rd')?.textContent).toBe('HOLD AT PASS');
+    expect(el.querySelector('[data-min]')?.textContent).toBe('0 min');
+    expect(el.querySelector('.pc__ty')?.textContent).toBe('Dine-in');
+    expect(el.querySelector('.rd')).toBeNull();
     expect(el.querySelector('.pc__on')?.textContent).toBe('birthday, bring together');
-    expect([...el.querySelectorAll('.pc__g')].map((g) => g.textContent)).toEqual(['Karahi', 'Tandoor', 'Cold · no screen']);
-    expect([...el.querySelectorAll('.pl')].map((p) => [p.querySelector('.pl__t')?.textContent, p.querySelector('.stg')?.textContent])).toEqual([
-      ['2\u00a0×Chicken Karahi Full', 'cooking'],
-      ['6\u00a0×Naan', 'done'],
-      ['2\u00a0×Raita', 'waiting'],
+    expect([...el.querySelectorAll('.pc__g')].map((g) => g.textContent)).toEqual(['Karahi', 'Tandoor', 'Cold']);
+    expect([...el.querySelectorAll('.pl')].map((p) => [p.querySelector('.pl__t')?.textContent, p.getAttribute('data-state')])).toEqual([
+      ['Chicken Karahi Full ×2', 'flame'],
+      ['Naan ×6', 'tick'],
+      ['Raita ×2', 'ring'],
     ]);
+    expect(el.querySelectorAll('.stg')).toHaveLength(0);
     expect(el.querySelector('.pl__o')?.textContent).toBe('No onion · 2 x Extra butter · “less spicy”');
 
     // token with its day; parking plate with the car type; handed over lines muted; a Ready sent = `sent`
     card(order('O2', [line('D', 'done', { identifier: { kind: 'token', token: 12, date: '2026-11-10' }, handed_over: true })], { ready: { at: 1, by: null } }));
     expect(m.container.querySelector('.pc__n')?.textContent).toBe('Token 1210 Nov');
-    expect(m.container.querySelector('article')?.className).toBe('pc sent');
-    expect(m.container.querySelector('.pl')?.className).toBe('pl ho');
-    expect(m.container.querySelector('.pl .stg')?.textContent).toBe('handed over');
+    expect(m.container.querySelector('article')?.className).toBe('pc pc--r3 sent');
+    expect(m.container.querySelector('.pl')?.className).toBe('pl pl--r3 pl--muted ho');
+    expect(m.container.querySelector('.pl .pl__si .sr')?.textContent).toBe('handed over');
     card(order('O3', [line('E', 'cooking', { identifier: { kind: 'parking', car_number: 'LEB 1234', car_type: 'sedan' } })]));
     expect(m.container.querySelector('.pc__n .plt')?.textContent).toBe('LEB 1234');
     expect(m.container.querySelector('.pc__n small')?.textContent).toBe('Sedan');
-    expect(m.container.querySelector('.rd')?.textContent).toBe('Cooking');
+    expect(m.container.querySelector('article')?.className).toBe('pc pc--r3');
   });
 
   it('[03b v1.0.27 KQ12-1] (QA12-1 (4)) a table marked clean with food not served: "T1 · table cleared: pack or hand over", the label itself stays T1; Urdu too', () => {
@@ -122,11 +126,12 @@ describe('[03b §3.4] Pass card', () => {
     expect(m.container.querySelector('[data-cleared]')?.textContent).not.toContain('table cleared');
   });
 
-  it('[03b v1.0.26 KQ2-4, KQ2-6] (D2-33, D2-26) a Pass line reads "2 × Naan" on one line; its note is an isolated run with the quotes outside', () => {
+  // ⚠️ 03b v1.0.45 KR3-1: "Naan ×2" (the design) replaces KQ2-4's "2 × Naan" on the Pass
+  it('[03b v1.0.26 KQ2-6, ⚠️ v1.0.45 KR3-1] (D2-26) a Pass line reads "Naan ×2" on one line; its note is an isolated run with the quotes outside', () => {
     m = mount();
     card(order('O1', [line('A', 'cooking', { options: ['No onion'], kitchen_note: 'کم مرچ' })]));
     const pl = m.container.querySelector('.pl')!;
-    expect(pl.querySelector('.pl__t .q')?.textContent).toBe('2\u00a0×');
+    expect(pl.querySelector('.pl__t .q')?.textContent).toBe('×2');
     expect(pl.querySelector('.pl__o bdi')?.textContent).toBe('کم مرچ');
     expect(pl.querySelector('.pl__o')?.textContent).toBe('No onion · “کم مرچ”');
   });
@@ -146,7 +151,7 @@ describe('[03b §3.4] Pass card', () => {
     let printed = false;
     let shown = false;
     const runs: string[] = [];
-    offs.push(registerLineTag((l) => (printed && l.order_item_id === 'A' ? { key: 'printed', label: 'Printed' } : null)));
+    offs.push(registerLineTag((l) => (printed && l.order_item_id === 'A' ? { key: 'not_printed', label: 'Not printed · Kitchen' } : null)));
     offs.push(
       registerPassCardAction((o) =>
         shown ? { key: 'reprint', label: 'Reprint', run: () => (runs.push(`${o.order_id}@${o.point_id}`), Promise.resolve({ toast: 'Reprinting 2 tickets' })) } : null,
@@ -154,15 +159,17 @@ describe('[03b §3.4] Pass card', () => {
     );
     const toasts: string[] = [];
     card(order('O1', [line('A', 'done')]), { onToast: (text) => toasts.push(text) });
-    expect(m.container.querySelector('.ptag')).toBeNull();
-    expect(m.text()).not.toContain('Reprint');
+    expect(m.container.querySelector('[data-mark]')).toBeNull();
+    expect(m.container.querySelector('[aria-label="Reprint"]')).toBeNull();
     printed = true;
     shown = true;
     notifySlots();
     await flush();
-    expect(m.container.querySelector('.pl .ptag')?.textContent).toBe('Printed');
-    const btn = m.button('Reprint');
-    expect(btn.className).toBe('btn rp');
+    // ⚠️ v1.0.45 KR3-2: the tag is an icon (its words in its title); KR3-3: Reprint = the head's printer icon
+    expect(m.container.querySelector<HTMLElement>('.pl [data-mark="not_printed"]')?.title).toBe('Not printed · Kitchen');
+    const btn = m.container.querySelector<HTMLButtonElement>('.pc__h button[aria-label="Reprint"]')!;
+    expect(btn.className).toBe('btn rp pc__rp');
+    expect(btn.querySelector('.pi--printer')).not.toBeNull();
     m.click(btn);
     m.click(btn); // a double tap runs once
     await flush();
@@ -170,7 +177,7 @@ describe('[03b §3.4] Pass card', () => {
     expect(toasts).toEqual(['Reprinting 2 tickets']);
     // offline: the slot button is off
     card(order('O1', [line('A', 'done')]), { up: false });
-    expect(m.button('Reprint').hasAttribute('disabled')).toBe(true);
+    expect(m.container.querySelector('button[aria-label="Reprint"]')!.hasAttribute('disabled')).toBe(true);
   });
 });
 
@@ -216,7 +223,7 @@ describe('[03b §3.4] Pass screen cards', () => {
     expect(first.querySelectorAll('.pl')).toHaveLength(12);
     expect(first.querySelector('.pc__more')).toBeNull();
     expect(m.container.querySelector('.pcards')?.className).toBe('pcards pcards--fixed'); // ⚠️ 03b v1.0.40 KQ23-15
-    expect(m.container.querySelector('.pstrip')?.className).toBe('pstrip');
+    expect(m.container.querySelector('.pstrip')?.className).toBe('pstrip pstrip--r3'); // ⚠️ v1.0.45 KR3-6
     m.unmount();
 
     // portrait: one column, the strip wraps (IR-18 classes in kds-03-additions.css)
@@ -227,26 +234,35 @@ describe('[03b §3.4] Pass screen cards', () => {
       </ShellContext.Provider>,
     );
     expect(m.container.querySelector('.pcards')?.className).toBe('pcards pcards--1 pcards--fixed'); // ⚠️ 03b v1.0.40 KQ23-15
-    expect(m.container.querySelector('.pstrip')?.className).toBe('pstrip pstrip--wrap');
+    expect(m.container.querySelector('.pstrip')?.className).toBe('pstrip pstrip--r3 pstrip--wrap');
     m.unmount();
 
     // Urdu: the words change, identifiers / quantities / times stay LTR (pulse-03: .pc__n, .q, .num)
     setLanguage('ur');
     m = mount();
     m.render(<PassCard order={order('O1', [line('A', 'done', { group_id: 'G', serve_mode: 'sync' }), line('B', 'cooking', { group_id: 'G', serve_mode: 'sync' })])} stations={STATIONS} pointId="PT" utcOffsetMs={UTC} up />);
-    expect(m.container.querySelector('.rd')?.textContent).toBe('پاس پر روکیں');
+    expect(m.container.querySelector('article')?.classList.contains('hold')).toBe(true); // ⚠️ v1.0.45 KR3-3: no pill
     expect(m.container.querySelector('.pc__n')?.textContent).toBe('T4');
-    expect(m.container.querySelector('.pc__m')?.textContent).toBe('آرڈر 1:12 PM');
-    expect(m.container.querySelector('.pc__m .num')?.textContent).toBe('1:12 PM');
-    expect(m.container.querySelector('.pl__t .q')?.textContent).toBe('2\u00a0×'); // ⚠️ 03b v1.0.26 KQ2-4
+    expect(m.container.querySelector('[data-min]')?.textContent).toBe('0 منٹ');
+    expect(m.container.querySelector('[data-min] .num')?.textContent).toBe('0');
+    expect(m.container.querySelector('.pl__t .q')?.textContent).toBe('×2'); // ⚠️ v1.0.45 KR3-1 (was KQ2-4 "2 ×")
+    expect(m.container.querySelector('.pl__t .pl__nm')?.tagName).toBe('BDI'); // the English dish name, isolated (KR3-9)
   });
 
   // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): every paid card shows PAID — a billed order, not only a paid-first round
-  it('[03b v1.0.31 KQ16-2] QA16-21: a billed order shows PAID; an unbilled one does not', () => {
+  // ⚠️ 03b v1.0.45 KR3-3: " · Paid" in the type line (was the PAID chip)
+  it('[03b v1.0.31 KQ16-2, ⚠️ v1.0.45 KR3-3] QA16-21: a billed order shows " · Paid"; an unbilled one does not', () => {
     card(order('O1', [line('A', 'cooking')], { paid: true }));
-    expect(m.container.querySelector('.pc__paid')?.textContent).toBe('PAID');
+    expect(m.container.querySelector('.pc__pd[data-paid="paid"]')?.textContent).toBe(' · Paid');
     card(order('O1', [line('A', 'cooking')]));
-    expect(m.container.querySelector('.pc__paid')).toBeNull();
+    expect(m.container.querySelector('.pc__pd')).toBeNull();
+  });
+
+  it('[⚠️ 03b v1.0.45 KR3-10] the status strip is empty (so the CSS gives its room to the rows) unless it holds something', () => {
+    card(order('O1', [line('A', 'cooking')]));
+    expect(m.container.querySelector('.pc__slot')!.childNodes).toHaveLength(0);
+    card(order('O1', [line('A', 'cooking')]), { band: <div className="pc__msg">Tap Start first</div> });
+    expect(m.container.querySelector('.pc__slot')!.textContent).toBe('Tap Start first');
   });
 
   it('[03b §3.4] no orders → "No orders at the Pass"', () => {
@@ -397,15 +413,18 @@ describe('[03b v1.0.42 KQ24-1] no fold: a 9- and a 15-line card', () => {
     return m.container.querySelector('article.pc[data-order="O-T3"]')!;
   }
   for (const n of [9, 15]) {
-    it(`QA24-1: a ${n}-line card draws all ${n} lines in the card's lines area, each with its Done (Start too while waiting); no "+n more lines"`, () => {
+    // ⚠️ 03b v1.0.45 KR3-1 (owner ruling 14 Dec 2026): Done on every cooking line; Start and Done on every waiting line, any station
+    it(`QA24-1: a ${n}-line card draws all ${n} lines in the card's lines area, each with its pills (Done cooking, Start + Done waiting); no "+n more lines"`, () => {
       const el = bigCard(n);
       const rows = [...el.querySelectorAll('.pc__ls .pl')];
       expect(rows).toHaveLength(n);
       expect(el.querySelector('.pc__more')).toBeNull();
       expect(el.textContent).not.toMatch(/more lines/);
       for (const [i, r] of rows.entries()) {
+        const state = r.getAttribute('data-state');
         expect(r.querySelector('.btn--done'), `line ${i + 1} has Done`).not.toBeNull();
-        if (r.querySelector('.stg')?.textContent === 'waiting') expect(r.querySelector('.btn--start'), `line ${i + 1} has Start`).not.toBeNull();
+        if (state === 'flame') expect(r.querySelector('.btn--start'), `line ${i + 1} (cooking) has no Start`).toBeNull();
+        else expect(r.querySelector('.btn--start'), `line ${i + 1} (waiting) has Start`).not.toBeNull();
       }
       // the no-screen Chicken Handi (the QA's line) is there with its actions
       const handi = rows.find((r) => r.textContent?.includes('Chicken Handi'))!;
