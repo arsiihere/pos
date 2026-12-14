@@ -321,3 +321,5 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.e1_over` | Extra cash {rs} | کیش {rs} زیادہ |
 | `owner_view.usual_zero` | a usual {wd} has no sales by {t} | عام {wd} کو {t} تک کوئی فروخت نہیں |
 | `owner_view.usual_zero_day` | a usual whole {wd} has no sales | پورے عام {wd} کو کوئی فروخت نہیں |
+| `owner_view.avg_none` | no bills | کوئی بل نہیں |
+| `owner_view.no_sales` | No sales yet | ابھی کوئی فروخت نہیں |

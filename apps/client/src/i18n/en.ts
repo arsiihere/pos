@@ -5885,6 +5885,8 @@ export const en = {
   'owner_view.delta.times': '{x}× usual',
   'owner_view.vs_time': 'vs a usual {wd} by {t}',
   'owner_view.vs_day': 'vs a usual whole {wd}',
+  'owner_view.avg_none': 'no bills',
+  'owner_view.no_sales': 'No sales yet',
   'owner_view.usual_zero': 'a usual {wd} has no sales by {t}',
   'owner_view.usual_zero_day': 'a usual whole {wd} has no sales',
   'owner_view.vs_range': 'vs usual for these {n} days',

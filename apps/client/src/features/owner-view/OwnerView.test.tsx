@@ -1764,3 +1764,30 @@ describe('[Q07-78, v0.9.8 §22] with ≥ 2 baseline dates never "first <weekday>
     expect(q('[data-one-line]')?.textContent).toContain('a usual whole Friday has no sales');
   });
 });
+
+describe('[Q07-81, v0.9.8 §22] a day with no sales: average bill "—", empty split cards hidden, "No sales yet"', () => {
+  const zero = {
+    ...SALES.money!,
+    sales_minor: 0,
+    bills: 0,
+    bills_average_minor: 0,
+    sale_tax_minor: 0,
+    sale_service_charge_minor: 0,
+    order_type: { dine_in: { sales_minor: 0, bills: 0 }, takeaway: { sales_minor: 0, bills: 0 }, parking: { sales_minor: 0, bills: 0 } },
+    by_mode: SALES.money!.by_mode.map((x) => ({ ...x, net_minor: 0 })),
+    takings: [],
+    taxes: [],
+  };
+  it('Sales: "— no bills", no Order type / Money by how / Payments by staff / Tax cards, by-hour says "No sales yet"', async () => {
+    window.location.hash = '#/?tab=sales';
+    const by_hour = { ...SALES.by_hour!, hours: SALES.by_hour!.hours.map((h) => ({ ...h, sales_minor: 0 })) };
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, money: zero, by_hour } } }) }).api);
+    expect(q('[data-card="sales-total"] .ov-pair')?.textContent).toContain('— no bills');
+    for (const c of ['order-type', 'by-mode', 'takings', 'tax']) expect(q(`[data-card="${c}"]`), c).toBeNull();
+    expect(q('[data-card="by-hour"] .ov-card__p')?.textContent).toBe('No sales yet');
+  });
+  it('Home: the average-bill tile says "— no bills", never 0', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ money: { ...HOME.money!, sales_minor: 0, bills: 0, bills_average_minor: 0 } })) }).api);
+    expect(q('[data-kpi="average"] .ov-kpi__v')?.textContent).toBe('— no bills');
+  });
+});

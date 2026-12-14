@@ -77,7 +77,8 @@ function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSales
               <Ltr>{String(m.bills)}</Ltr>
             </Kv>
             <Kv label={`${dt('today.avg')} · ${t('owner_view.avg_note')}`}>
-              <Rs minor={m.bills_average_minor} />
+              {/* Q07-81 (v0.9.8 §22): no bills → "—" with its reason, never Rs 0 (0 ÷ 0) */}
+              {m.bills === 0 ? <Missing reason={t('owner_view.avg_none')} /> : <Rs minor={m.bills_average_minor} />}
             </Kv>
           </div>
         )}
@@ -92,40 +93,49 @@ function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSales
 
       {m !== null && (
         <>
-          <Card name="order-type" title={t('owner_view.order_type')}>
-            <OrderType money_={m} />
-          </Card>
-          <Card name="by-mode" title={dt('today.by_how')}>
-            <ModeBars money_={m} />
-          </Card>
-          <Card name="takings" title={t('owner_view.takings')}>
-            <p className="ov-card__p">{t('owner_view.takings_note')}</p>
-            <ul className="ov-rows">
-              {[...m.takings]
-                .sort((a, b) => staffName(view.names, a.staff_id).localeCompare(staffName(view.names, b.staff_id)))
-                .map((row) => (
-                  <li key={row.staff_id} className="ov-row">
-                    <Ltr>{staffName(view.names, row.staff_id)}</Ltr>
-                    <Rs minor={row.net_minor} />
+          {/* Q07-81 (v0.9.8 §22): an empty split card is hidden */}
+          {Object.values(m.order_type).some((x) => x.sales_minor !== 0) && (
+            <Card name="order-type" title={t('owner_view.order_type')}>
+              <OrderType money_={m} />
+            </Card>
+          )}
+          {m.by_mode.some((x) => x.net_minor !== 0) && (
+            <Card name="by-mode" title={dt('today.by_how')}>
+              <ModeBars money_={m} />
+            </Card>
+          )}
+          {m.takings.length > 0 && (
+            <Card name="takings" title={t('owner_view.takings')}>
+              <p className="ov-card__p">{t('owner_view.takings_note')}</p>
+              <ul className="ov-rows">
+                {[...m.takings]
+                  .sort((a, b) => staffName(view.names, a.staff_id).localeCompare(staffName(view.names, b.staff_id)))
+                  .map((row) => (
+                    <li key={row.staff_id} className="ov-row">
+                      <Ltr>{staffName(view.names, row.staff_id)}</Ltr>
+                      <Rs minor={row.net_minor} />
+                    </li>
+                  ))}
+              </ul>
+            </Card>
+          )}
+          {m.taxes.length > 0 && (
+            <Card name="tax" title={t('owner_view.tax')} aside={t('owner_view.tax_note')}>
+              <ul className="ov-rows">
+                {m.taxes.map((x) => (
+                  <li key={`${x.payment_class}|${x.tax_code}|${x.tax_profile_id}|${x.rate_bp}`} className="ov-row">
+                    {/* Q07-40: named as the desk report names its line (label · rate · class), R-83 (2) */}
+                    <Ltr>{`${x.label} · ${rateText(x.rate_bp)} · ${t(x.payment_class === 'cash' ? 'billing.report.class_cash' : 'billing.report.class_digital')}`}</Ltr>
+                    <Rs minor={x.tax_minor} />
                   </li>
                 ))}
-            </ul>
-          </Card>
-          <Card name="tax" title={t('owner_view.tax')} aside={t('owner_view.tax_note')}>
-            <ul className="ov-rows">
-              {m.taxes.map((x) => (
-                <li key={`${x.payment_class}|${x.tax_code}|${x.tax_profile_id}|${x.rate_bp}`} className="ov-row">
-                  {/* Q07-40: named as the desk report names its line (label · rate · class), R-83 (2) */}
-                  <Ltr>{`${x.label} · ${rateText(x.rate_bp)} · ${t(x.payment_class === 'cash' ? 'billing.report.class_cash' : 'billing.report.class_digital')}`}</Ltr>
-                  <Rs minor={x.tax_minor} />
+                <li className="ov-row ov-row--total">
+                  <b>{t('owner_view.tax_total')}</b>
+                  <Rs minor={m.taxes.reduce((a, x) => a + x.tax_minor, 0)} />
                 </li>
-              ))}
-              <li className="ov-row ov-row--total">
-                <b>{t('owner_view.tax_total')}</b>
-                <Rs minor={m.taxes.reduce((a, x) => a + x.tax_minor, 0)} />
-              </li>
-            </ul>
-          </Card>
+              </ul>
+            </Card>
+          )}
         </>
       )}
 
@@ -149,6 +159,7 @@ function ByHour({ byHour, label, open, live }: { byHour: NonNullable<OwnerSalesV
   const wd = weekdayName(byHour.baseline.weekday);
   return (
     <Card name="by-hour" title={t('owner_view.by_hour')}>
+      {!hours.some((h) => h.sales_minor > 0) && <p className="ov-card__p">{t('owner_view.no_sales')}</p>}
       {hours[busiest] !== undefined && hours[busiest]!.sales_minor > 0 && (
         <p className="ov-card__p">
           <Tx

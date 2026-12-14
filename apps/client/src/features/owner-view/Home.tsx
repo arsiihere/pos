@@ -311,7 +311,7 @@ function Kpis({ view, stale, noCmp, atTime, onTab }: { view: OwnerHomeView; stal
       </button>
       <button type="button" className="ov-kpi" data-kpi="average" onClick={() => onTab('sales')}>
         <span className="ov-kpi__l">{dt('today.avg')}</span>
-        <span className="ov-kpi__v">{m === null ? <Missing reason={t('owner_view.missing_old')} /> : <Amt minor={m.bills_average_minor} />}</span>
+        <span className="ov-kpi__v">{m === null ? <Missing reason={t('owner_view.missing_old')} /> : m.bills === 0 ? <Missing reason={t('owner_view.avg_none')} /> : <Amt minor={m.bills_average_minor} />}</span>
         {sub(t('owner_view.avg_note'))}
       </button>
     </div>
