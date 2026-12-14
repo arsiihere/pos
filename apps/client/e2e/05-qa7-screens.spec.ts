@@ -342,11 +342,16 @@ test('[02b v1.0.41 QA7-13 R7-13] a round refused offline shows its notice while 
     const placed = await api.command('SubmitOrder', { order_id: other, order_type: 'dine_in', table_id: table, seating_id, lines: [{ order_item_id: `${other}-M`, item_id: run.items.main.item_id, quantity: 1 }] });
     expect(placed.status, JSON.stringify(placed.body.error)).toBe(200);
     await expect(notice).toHaveCount(0, { timeout: 15_000 });
-    // a reload (the sign-in QA saw it at) brings no stale notice back
+    // a reload (the sign-in QA saw it at) brings no stale notice back. The refused round is still in the queue log; the
+    // signed-in shell reads its seating again and decides on that answer (QueuedPaidNotice) — the check waits for that
+    // read, then one paint, never a fixed time (lane-05 flaky-01: the old `.catch` on the sign-in hid a sign-in that
+    // never landed — the test then waited out its 200 s with no error — and a fixed 3 s wait could check before the read)
     await tab.page.reload();
-    await signInOn(tab.page, deviceFor(info), 'en', 'Owner').catch(() => undefined);
+    const reread = tab.page.waitForResponse((r) => r.url().includes(`/queries/seating-orders?seating_id=${encodeURIComponent(seating_id)}`) && r.ok(), { timeout: 15_000 });
+    await signInOn(tab.page, deviceFor(info), 'en', 'Owner');
     await go(tab.page, '#/tables');
-    await tab.page.waitForTimeout(3_000);
+    await reread;
+    await tab.page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
     await expect(tab.page.locator('[data-queued-paid]')).toHaveCount(0);
   } finally {
     if (seating !== null && (await openBillsOf(api, seating).catch(() => [])).length > 0) await deskPays(api, seating).catch(() => undefined);
