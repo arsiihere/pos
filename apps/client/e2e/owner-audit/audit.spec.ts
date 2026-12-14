@@ -12,7 +12,9 @@ import { BRANCHES, DAYS, HOME, LEAKS, NOW, RULES, SALES } from '../../src/featur
 //   1. no horizontal overflow (the document and the scrolling content box);
 //   2. every section is reachable: the mouse wheel over the content walks to the bottom, every card / hero is seen
 //      on the way, and the End key reaches the same bottom (keyboard);
-//   3. no text under 14 px (every element that holds text, hidden ones aside).
+//   3. no text under 14 px (every element that holds text, hidden ones aside);
+//   4. (v0.9.8 §22 Q07-75) no two text runs overlap: the boxes of every line of every text node, compared pairwise,
+//      never intersect; and no text runs past the side of the screen (an RTL overflow does not widen the page).
 // It saves one full-page screenshot per page to docs/design/handoff/07-owner-view/build-shots/ (INDEX.html: teardown.ts).
 
 const SHOTS = fileURLToPath(new URL('../../../../docs/design/handoff/07-owner-view/build-shots/', import.meta.url));
@@ -109,6 +111,48 @@ interface Audit {
   wheelBottom: boolean;
   keyBottom: boolean;
   small: string[];
+}
+
+/** Check 4, at the current scroll: the line boxes of every visible text node in the owner view. */
+async function textBoxes(page: Page): Promise<{ clash: string[]; offEdge: string[] }> {
+  return page.evaluate(() => {
+    const runs: Array<{ n: number; t: string; r: DOMRect; top: number; bottom: number }> = [];
+    const root = document.querySelector('.ov-root');
+    if (root === null) return { clash: [], offEdge: [] };
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let k = 0;
+    for (let n = walk.nextNode(); n !== null; n = walk.nextNode(), k += 1) {
+      const text = (n.textContent ?? '').replace(/[\u2068\u2069]/g, '').trim();
+      const el = n.parentElement;
+      if (text === '' || el === null || el.closest('[aria-hidden="true"], svg, script, style, dialog:not([open])') !== null) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none' || el.getClientRects().length === 0) continue;
+      range.selectNodeContents(n);
+      // the line's slot (line-height around the glyph box's middle): Nastaliq glyph boxes are taller than their line
+      const lh = cs.lineHeight === 'normal' ? parseFloat(cs.fontSize) * 1.2 : parseFloat(cs.lineHeight);
+      for (const r of range.getClientRects()) {
+        if (r.width <= 1 || r.height <= 1) continue;
+        const mid = (r.top + r.bottom) / 2;
+        const half = Math.min(r.height, lh) / 2;
+        runs.push({ n: k, t: text.slice(0, 24), r, top: mid - half, bottom: mid + half });
+      }
+    }
+    const clash: string[] = [];
+    // 2 px of slack: glyph boxes of adjoining lines and runs may touch
+    for (let i = 0; i < runs.length && clash.length < 8; i += 1)
+      for (let j = i + 1; j < runs.length && clash.length < 8; j += 1) {
+        const a = runs[i]!;
+        const b = runs[j]!;
+        if (a.n === b.n) continue; // one text node's own line pieces
+        const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+        const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (x > 2 && y > 2) clash.push(`"${runs[i]!.t}" × "${runs[j]!.t}"`);
+      }
+    const w = document.documentElement.clientWidth;
+    const offEdge = runs.filter(({ r }) => r.left < -1 || r.right > w + 1).map(({ t, r }) => `"${t}" ${Math.round(r.left)}…${Math.round(r.right)} of ${w}`).slice(0, 8);
+    return { clash, offEdge };
+  });
 }
 
 /** The three checks, run in the page. */
@@ -211,12 +255,15 @@ async function check(page: Page, name: string, save: boolean): Promise<void> {
     await page.screenshot({ path: join(SHOTS, name), fullPage: true, type: 'jpeg', quality: 55 });
     await grow.evaluate((el) => el.remove());
   }
+  const boxes = await textBoxes(page);
   const a = await audit(page);
   expect.soft(a.overflow, `${name}: horizontal overflow`).toBeNull();
   expect.soft(a.unseen, `${name}: sections the wheel never reached`).toEqual([]);
   expect.soft(a.wheelBottom, `${name}: the wheel reaches the bottom`).toBe(true);
   expect.soft(a.keyBottom, `${name}: End reaches the bottom`).toBe(true);
   expect.soft(a.small, `${name}: text under 14 px`).toEqual([]);
+  expect.soft(boxes.clash, `${name}: text boxes overlap`).toEqual([]);
+  expect.soft(boxes.offEdge, `${name}: text past the side of the screen`).toEqual([]);
 }
 
 for (const lang of LANGS) {
