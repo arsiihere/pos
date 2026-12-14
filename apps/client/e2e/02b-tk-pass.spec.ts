@@ -54,8 +54,10 @@ for (const lang of LANGS) {
       // ⚠️ 03b v1.0.19 §8 (one primary per state): the pickup's whole order is not ready yet, so no "Handed to customer"
       // at all (never a greyed one as its primary); the one Due pill with its amount and Ask a manager show already
       await expect(card.locator('.btn--customer')).toHaveCount(0);
-      await expect(card.locator('.pc__due')).toContainText(tr(lang, 'pass.due_amount').split('{amount}')[0]!.trim());
-      await expect(card.locator('.pc__due')).toContainText('Rs');
+      // ⚠️ 03b v1.0.45 KR3-4: the Due panel "Due Rs … · Pays at counter" in the main button's place (was the Due pill)
+      await expect(card.locator('[data-due]')).toContainText(tr(lang, 'pass.r3.due').split('{amount}')[0]!.trim());
+      await expect(card.locator('[data-due]')).toContainText('Rs');
+      await expect(card.locator('[data-due]')).toContainText(tr(lang, 'pass.r3.pays_at_counter'));
       await expect(card.locator('[data-ask]')).toHaveText(tr(lang, 'pass.ask_manager'));
       await capture(page, info, `PackerPass-pickup-${info.project.name}-${lang}`, card);
     } finally {
@@ -118,6 +120,7 @@ for (const lang of LANGS) {
       await expect(card).toHaveClass(/\bsent\b/);
       await expect(card).not.toHaveClass(/pc--late/);
       await expect(card.locator('.pc__late')).toHaveCount(0);
+      await expect(card.locator('[data-late-mark]')).toHaveCount(0); // ⚠️ 03b v1.0.45 KR3-5: no ⏱
     } finally {
       await signOut(kiosk, info, lang);
       await counterContext.close();

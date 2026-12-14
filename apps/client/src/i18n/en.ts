@@ -4857,6 +4857,23 @@ export const en = {
   'pass.take_payment_first': 'Take payment first',
   'pass.other_items_not_ready': 'Other items of this order are not ready yet',
   'pass.tidy': 'Tidy', // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): lay the Pass / KDS grid out now (closes the empty slots)
+  'pass.r3.next_round': "Next round", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.next_round_at': "Next round · {time}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.priority': "Late {n} min", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.refunded': "Refunded · don't cook", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.undo': "Undo", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.paid': "Paid", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.unpaid': "Unpaid", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.order_late': "Order late: {n} min past ready-by", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.waiting_pass': "Waiting at the pass: {n} min", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.ready_at': "Ready {time}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.min': "{n} min", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.of_done': "{done} of {all} done", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.due': "Due {amount}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.pays_at_counter': "Pays at counter", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.offline_strip': "{station} screen is offline — cook its dishes from here", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.no_screen_list': "{stations}: no screen", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.own_screens_list': "{stations}: own screens", // ⚠️ 03b v1.0.45 KR3
   'pass.tidy_n': 'Tidy · {n}',
   'pass.handed_undo': '{identifier} handed to customer · Undo',
   'pass.offline_counter': 'Offline — hand over at the counter',

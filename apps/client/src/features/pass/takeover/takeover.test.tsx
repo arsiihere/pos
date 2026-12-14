@@ -133,7 +133,8 @@ describe('[03b §3.6] Pass takeover sections', () => {
     expect([...sec.querySelectorAll('.knx .knr')].map((r) => r.getAttribute('data-id'))).toEqual(['N1']);
     // ⚠️ 03b v1.0.40 KQ23-15 (6): the section sits under the cards (it moves no card), the strip shows the station dark
     expect(m.container.querySelector('.pscroll')?.lastElementChild?.className).toBe('tko');
-    expect(m.container.querySelector('.pst.dark b')?.textContent).toBe('Tandoor');
+    // ⚠️ 03b v1.0.45 KR3-6: the station line's red "Tandoor screen is offline — cook its dishes from here"
+    expect(m.container.querySelector('[data-offline] b')?.textContent).toBe('Tandoor screen is offline');
 
     // Start on a row (the staff session, the KDS command shape); the ItemStarted frame moves it
     m.click(m.button('Start', sec.querySelector('article[data-id="A"]')!));

@@ -4,6 +4,7 @@ import { errorKey, fill } from '../../../i18n/en';
 import type { KdsApi, SetLaneStateResult } from '../../kds/contracts';
 import { laneTargets, type Lanes } from '../../kds/header/LaneControl';
 import type { PointStation } from '../contracts';
+import { PassIcon } from './icons';
 
 // 03b v1.0.8 §3.4, §3.7 (Q-44, Q-45; P2; frame 03b-C13 in Pass, PassTakeover, PassPortrait): one tile per station of
 // the point.
@@ -107,6 +108,11 @@ function Tile({ station, api, up }: { station: PointStation; api: Pick<KdsApi, '
   );
 }
 
+/**
+ * ⚠️ 03b v1.0.45 KR3-6 (design `Final`): the station line under the top bar, always drawn (one fixed height, so it never
+ * moves the cards): a red pill per offline station "⚠ {Station} screen is offline — cook its dishes from here", then
+ * "{A}, {B}: no screen" and "{C}, {D}: own screens"; a station with more than one lane keeps its lane tile (§3.7).
+ */
 export function StationStrip({
   stations,
   api,
@@ -119,9 +125,36 @@ export function StationStrip({
   /** portrait: the strip wraps (IR-18) */
   wrap?: boolean;
 }) {
+  const dark = stations.filter((s) => s.dark);
+  const none = stations.filter((s) => !s.dark && s.screenless === true);
+  const own = stations.filter((s) => !s.dark && s.screenless !== true);
+  const laned = stations.filter((s) => !s.dark && s.screenless !== true && s.lanes.lane_count > 1);
+  const names = (list: readonly PointStation[]) => list.map((s) => s.name).join(', ');
   return (
-    <div className={wrap ? 'pstrip pstrip--wrap' : 'pstrip'}>
-      {stations.map((s) => (
+    <div className={wrap ? 'pstrip pstrip--r3 pstrip--wrap' : 'pstrip pstrip--r3'} data-station-strip="">
+      {dark.map((s) => {
+        const [lead, rest = ''] = fill(t('pass.r3.offline_strip'), { station: s.name }).split(' — ');
+        return (
+          <span key={s.station_id} className="pst-off" role="status" data-offline={s.station_id}>
+            <PassIcon name="warn" />
+            <b>{lead}</b>
+            {rest !== '' && <span className="pst-r">{` — ${rest}`}</span>}
+          </span>
+        );
+      })}
+      {none.length > 0 && (
+        <span className="pst-l" data-no-screen="">
+          <PassIcon name="no_screen" />
+          <b>{fill(t('pass.r3.no_screen_list'), { stations: names(none) })}</b>
+        </span>
+      )}
+      {own.length > 0 && (
+        <span className="pst-l" data-own-screens="">
+          <PassIcon name="screen" />
+          <span>{fill(t('pass.r3.own_screens_list'), { stations: names(own) })}</span>
+        </span>
+      )}
+      {laned.map((s) => (
         <Tile key={s.station_id} station={s} api={api} up={up} />
       ))}
     </div>

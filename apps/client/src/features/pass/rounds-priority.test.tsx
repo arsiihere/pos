@@ -59,16 +59,18 @@ afterEach(() => m?.unmount());
 const rows = () => [...m.container.querySelectorAll<HTMLElement>('.pc .pl')];
 const itemText = (el: Element) => el.querySelector('.pl__t')?.textContent;
 const roundOf = (el: Element) => el.querySelector('[data-round]')?.textContent ?? null;
-const chipOf = (el: Element) => el.querySelector('.kmk--prio')?.textContent ?? null;
+// ⚠️ 03b v1.0.45 KR3-2: the priority chip is the orange ⏱ (+ minutes) at the row's end; its words are its accessible name
+const chipOf = (el: Element) => el.querySelector('[data-mark="priority"]')?.getAttribute('aria-label') ?? null;
 
 describe('[03b v1.0.14 §3.4, #96] Pass rows per round and the priority chip (STAB-6, STAB-7)', () => {
-  it('[#96] a card with batch parts in two loads shows two rows with the round tags', () => {
+  // ⚠️ 03b v1.0.45 KR3-1: the round tags leave the Pass row (the KDS keeps them); the rows per load stay
+  it('[#96, ⚠️ v1.0.45 KR3-1] a card with batch parts in two loads shows two rows, no round tags', () => {
     const o = order('O1', naan());
     m = mount();
-    m.render(<PassCard order={o} stations={STATIONS} pointId={PT} utcOffsetMs={0} up rounds={passRounds([o])} />);
+    m.render(<PassCard order={o} stations={STATIONS} pointId={PT} utcOffsetMs={0} up />);
     expect(rows().map((r) => [itemText(r), roundOf(r)])).toEqual([
-      ['3\u00a0×Naan', t('kds.round.this')],
-      ['7\u00a0×Naan', t('kds.round.next')],
+      ['Naan×3', null],
+      ['Naan×7', null],
     ]);
   });
 
@@ -108,7 +110,8 @@ describe('[03b v1.0.14 §3.4, #96] Pass rows per round and the priority chip (ST
     ]);
     m = mount();
     m.render(<PassCard order={o} stations={STATIONS} pointId={PT} utcOffsetMs={0} up />);
-    expect(rows().map(chipOf)).toEqual([fill(t('kds.priority'), { n: '6' }), t('kds.priority_short'), fill(t('kds.priority'), { n: '2' })]);
+    expect(rows().map(chipOf)).toEqual([fill(t('pass.r3.priority'), { n: '6' }), t('kds.priority_short'), fill(t('pass.r3.priority'), { n: '2' })]);
+    expect(rows().map((r) => r.querySelector('[data-mark="priority"] .num')?.textContent ?? null)).toEqual(['6', null, '2']);
   });
 
   it('[#95 (Pass); m-6] a LinePrioritized frame sets "Priority" with no minutes on a held line; an id not held is ignored; Start drops it; the card order is unchanged', () => {

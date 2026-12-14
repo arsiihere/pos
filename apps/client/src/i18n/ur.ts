@@ -1976,6 +1976,23 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.take_payment_first': 'پہلے پیسے لیں', // not in strings-table.md; Urdu to confirm
   'pass.other_items_not_ready': 'اس آرڈر کی باقی چیزیں ابھی تیار نہیں', // not in strings-table.md; Urdu to confirm
   'pass.tidy': 'ترتیب دیں', // ⚠️ 03b v1.0.40 KQ23-15; Urdu to confirm
+  'pass.r3.next_round': "اگلا راؤنڈ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.next_round_at': "اگلا راؤنڈ · {time}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.priority': "{n} منٹ لیٹ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.refunded': "رقم واپس · نہ پکائیں", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.undo': "واپس", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.paid': "ادا شدہ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.unpaid': "ادائیگی باقی", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.order_late': "آرڈر لیٹ: وقت سے {n} منٹ زیادہ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.waiting_pass': "پاس پر انتظار: {n} منٹ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.ready_at': "تیار {time}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.min': "{n} منٹ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.of_done': "{done} / {all} ہو گئے", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.due': "باقی {amount}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.pays_at_counter': "کاؤنٹر پر ادا کرے گا", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.offline_strip': "{station} کی اسکرین بند ہے — اس کی ڈشیں یہیں سے پکوائیں", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.no_screen_list': "{stations}: اسکرین نہیں", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.own_screens_list': "{stations}: اپنی اسکرین", // ⚠️ 03b v1.0.45 KR3
   'pass.tidy_n': 'ترتیب دیں · {n}',
   'pass.handed_undo': '{identifier} گاہک کو دے دیا · واپس کریں', // not in strings-table.md; Urdu to confirm
   'pass.offline_counter': 'آف لائن — کاؤنٹر پر حوالے کریں', // not in strings-table.md; Urdu to confirm

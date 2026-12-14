@@ -1,0 +1,169 @@
+/* ⚠️ 03b v1.0.45 KR3-1 – KR3-9: the Pass redesign, round 3 part 1 (design docs/design/pass-r3, Final / Icons /
+   Late3 / Motion / FinalUrdu). Loaded after kds-03-additions.css and staff-02-additions.css; every rule is scoped to
+   the round-3 card (.pc--r3, .pl--r3) or the round-3 strip (.pstrip--r3), so the KDS and the old frames are untouched.
+   Sizes and colours are the design's (src/*.dc.html inline styles). The fixed grid (useFixedGrid, KQ23) still owns the
+   card's height, its 56 px head, the 44 px status strip and the 64 px foot. */
+
+.pu .pass,
+.pu .pc--r3,
+.pu .pstrip--r3 {
+  --r3-ink: #2b130e;
+  --r3-muted: #5e463b;
+  --r3-border: #e3d4c4;
+  --r3-pill: #bfa996;
+  --r3-ok: #198754;
+  --r3-amber: #a86f00;
+  --r3-orange: #b34a06;
+  --r3-orange-bg: #fce2cb;
+  --r3-orange-line: #edb585;
+  --r3-late-edge: #d9660a;
+  --r3-red: #a61e25;
+  --r3-strip-red: #c8262e;
+  --r3-due-bg: #f3e9dd;
+  --r3-div: #efe4d7;
+}
+
+/* KR3-2: one icon set — 2 px stroke, round caps, 20 px (the design's paths, icons.tsx) */
+.pu .pi { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pu .c-ok { color: var(--r3-ok, #198754); }
+.pu .c-mute { color: var(--r3-muted, #5e463b); }
+.pu .c-warn { color: var(--r3-orange, #b34a06); }
+.pu .c-amber { color: var(--r3-amber, #a86f00); }
+.pu .c-danger { color: var(--r3-red, #a61e25); }
+.pu .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- the card (KR3-3, KR3-4, KR3-5) ---- */
+.pu .pc.pc--r3 { border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgba(43, 19, 14, 0.06), inset 0 0 0 1px var(--r3-border); }
+.pu .pc.pc--r3.ready { box-shadow: 0 1px 2px rgba(43, 19, 14, 0.06), inset 0 0 0 2px var(--r3-ok); }
+.pu .pc.pc--r3.sent { box-shadow: 0 1px 2px rgba(43, 19, 14, 0.06), inset 0 0 0 1px var(--r3-border); }
+.pu .pc.pc--r3.hold { box-shadow: 0 1px 2px rgba(43, 19, 14, 0.06), inset 0 0 0 1px var(--r3-border); }
+/* b: past ready-by and still cooking — the orange edge (3 px) */
+.pu .pc.pc--r3.pc--lateb { box-shadow: 0 1px 2px rgba(43, 19, 14, 0.06), inset 0 0 0 3px var(--r3-late-edge); }
+/* c: ready and not collected past the ready window — the soft orange card */
+.pu .pc.pc--r3.pc--late { background: var(--r3-orange-bg); box-shadow: 0 1px 2px rgba(43, 19, 14, 0.06), inset 0 0 0 2px var(--r3-orange-line); }
+.pu .pc.pc--r3.pc--late .pc__f { box-shadow: none; }
+
+/* head: ID 26 px, the type line 14 px, the minutes / Ready / ⏱ line, Reprint 48 × 48 */
+.pu .pc.pc--r3 > .pc__h { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 2px 4px 2px 12px; padding-inline: 12px 4px; box-sizing: border-box; }
+.pu .pc.pc--r3 .pc__n { min-width: 0; padding: 0; background: none; border-radius: 0; box-shadow: none; font-family: var(--font-display, "Bricolage Grotesque", "Figtree", sans-serif); font-size: 26px; line-height: 28px; font-weight: 700; color: var(--r3-ink); white-space: nowrap; letter-spacing: -0.01em; }
+.pu .pc.pc--r3 .pc__n small { margin-inline-start: 6px; font-family: var(--font-ui, "Figtree", sans-serif); font-size: 13px; font-weight: 600; color: var(--r3-muted); letter-spacing: 0; }
+.pu .pc.pc--r3 .pc__hm { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pu .pc.pc--r3 .pc__ty { display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; font-size: 14px; line-height: 18px; font-weight: 600; color: var(--r3-muted); }
+.pu .pc.pc--r3 .pc__ty .pi { width: 15px; height: 15px; }
+.pu .pc.pc--r3 .pc__ty .pc__pd b { font-weight: 800; color: var(--r3-ink); }
+.pu .pc.pc--r3 .pc__ty .pc__ph { width: auto; height: auto; padding: 0; background: none; color: var(--r3-muted); }
+.pu .pc.pc--r3 .pc__ty .pc__ph .ico { width: 15px; height: 15px; }
+.pu .pc.pc--r3 .pc__ms { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 0 8px; min-width: 0; max-height: none; overflow: hidden; font-size: 14px; line-height: 18px; white-space: nowrap; color: var(--r3-ink); }
+.pu .pc.pc--r3 .pc__ms .pc__m { display: inline-flex; align-items: center; margin: 0; font-size: 14px; line-height: 18px; white-space: nowrap; }
+.pu .pc.pc--r3 .pc__ms .pc__m:last-child:not(:first-child) { font-size: 14px; }
+.pu .pc.pc--r3 .pc__ms .pc__m + .pc__m::before { content: "·"; margin-inline-end: 8px; color: var(--r3-muted); }
+.pu .pc.pc--r3 .pc__ms .pc__lt + .pc__m::before { content: "·"; margin-inline-end: 8px; color: var(--r3-muted); }
+.pu .pc.pc--r3 .pc__min b { font-weight: 800; }
+.pu .pc.pc--r3 .pc__rdat { font-weight: 800; color: var(--r3-ok); }
+.pu .pc.pc--r3 .pc__of { font-weight: 600; color: var(--r3-muted); }
+.pu .pc.pc--r3 .pc__next { font-size: 14px; font-weight: 800; }
+.pu .pc.pc--r3 .pc__lt { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; font-weight: 800; color: var(--r3-orange); white-space: nowrap; }
+.pu .pc.pc--r3 .pc__lt .pi { width: 18px; height: 18px; }
+.pu .pc.pc--r3 .pc__rp { flex: none; width: 48px; min-width: 48px; height: 48px; min-height: 48px; padding: 0; border-radius: 12px; background: transparent; box-shadow: none; color: var(--r3-muted); display: inline-flex; align-items: center; justify-content: center; }
+.pu .pc.pc--r3 .pc__rp .pi { width: 21px; height: 21px; }
+.pu .pc.pc--r3 .pc__rp[disabled] { opacity: 0.4; }
+.pcards--fixed > .pc.pc--r3 > .pc__h { height: 56px; padding-block: 2px; }
+.pcards--fixed > .pc.pc--r3 .pc__t { max-height: 18px; }
+
+/* station headings: small caps; an offline station's red with ⚠ (KR3-3) */
+.pu .pc.pc--r3 .pc__ls { padding: 0 0 6px; }
+.pu .pc.pc--r3 .pc__g { display: flex; align-items: center; gap: 5px; padding: 6px 12px 0; font-size: 12px; line-height: 15px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--r3-muted); }
+.pu .pc.pc--r3 .pc__g .pi { width: 15px; height: 15px; }
+.pu .pc.pc--r3 .pc__g--off { color: var(--r3-red); }
+.pcards--fixed > .pc.pc--r3 > .pc__ls > .pc__g { height: 20px; line-height: 15px; padding-top: 6px; }
+
+/* ---- the dish row (KR3-1): state icon · name ×n · the one thing at the end; 48 px ---- */
+.pu .pc .pl.pl--r3 { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 6px; row-gap: 0; align-items: center; min-height: 48px; padding: 0 6px 0 12px; padding-inline: 12px 6px; border-radius: 0; box-sizing: border-box; background: transparent; }
+.pu .pc .pl.pl--r3 + .pl.pl--r3 { box-shadow: none; border-top: 1px solid var(--r3-div); }
+.pu .pc .pl.pl--r3 .pl__si { display: inline-flex; width: 20px; height: 20px; }
+.pu .pc .pl.pl--r3 .pl__si.c-mute { color: var(--r3-muted); }
+.pu .pc .pl.pl--r3[data-state="flame"] .pl__si { color: var(--r3-amber); }
+.pu .pc .pl.pl--r3 .pl__t { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16px; line-height: 20px; font-weight: 700; color: var(--r3-ink); }
+.pu .pc .pl.pl--r3 .pl__nm { direction: ltr; unicode-bidi: isolate; }
+.pu .pc .pl.pl--r3 .q { margin-inline-start: 4px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pu .pc .pl.pl--r3 .pl__of { margin-inline-start: 6px; font-size: 13px; font-weight: 600; color: var(--r3-muted); }
+.pu .pc .pl.pl--r3.pl--muted .pl__t { font-weight: 500; color: var(--r3-muted); }
+.pu .pc .pl.pl--r3.pl--struck .pl__nm,
+.pu .pc .pl.pl--r3.pl--struck .q { text-decoration: line-through; }
+.pu .pc .pl.pl--r3 .pl__end { display: inline-flex; align-items: center; gap: 6px; justify-self: end; }
+.pu .pc .pl.pl--r3 .pl__o { grid-column: 2 / -1; padding-bottom: 6px; font-size: 13px; color: var(--r3-muted); }
+/* the row's mark: one icon + number (not printed, next round ⏲ 8:00, priority ⏱) */
+.pu .pc .pl.pl--r3 .pl__mk { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; font-size: 15px; font-weight: 800; }
+.pu .pc .pl.pl--r3 .pl__mk .num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+/* due now (a): the soft orange row */
+.pu .pc .pl.pl--r3.pl--due { background: var(--r3-orange-bg); }
+
+/* the pill: Start / Done 38 px tall, radius 19, 1.5 px border; Undo m:ss dashed in the same place */
+.pu .pc .pl.pl--r3 .pl__ia { display: inline-flex; gap: 4px; }
+.pu .pc .pl.pl--r3 .btn.pl__pill,
+.pu .pc .pc__rdy .btn.pl__pill { width: auto; min-width: 0; height: 38px; min-height: 38px; max-height: 38px; padding: 0 9px; gap: 4px; border-radius: 19px; border: 1.5px solid var(--r3-pill); background: #fff; box-shadow: none; color: var(--r3-ink); font-size: 15px; line-height: 19px; font-weight: 700; display: inline-flex; align-items: center; white-space: nowrap; box-sizing: border-box; }
+.pu .pc .pl.pl--r3 .btn.pl__pill .ico,
+.pu .pc .pl.pl--r3 .btn.pl__pill .pi { width: 18px; height: 18px; }
+.pu .pc .pl.pl--r3 .btn.pl__pill.btn--start .ico { color: var(--r3-amber); }
+.pu .pc .btn.pl__pill.btn--undo { border-style: dashed; background: transparent; color: var(--r3-muted); }
+.pu .pc .btn.pl__pill.btn--undo .num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+.pu .pc .pl.pl--r3 .btn.pl__pill[disabled] { opacity: 0.45; }
+.pu .pc .pl.pl--r3 .pl__ask { height: 38px; min-height: 38px; border-radius: 19px; padding: 0 12px; font-size: 15px; }
+
+/* ---- the foot (KR3-4): one green main button, its ⏱; the Due panel + Ask a manager ---- */
+.pu .pc.pc--r3 > .pc__f { display: flex; gap: 10px; align-items: center; padding: 2px 10px 10px; box-shadow: none; background: transparent; }
+.pcards--fixed > .pc.pc--r3 > .pc__f { height: 64px; padding: 2px 10px 10px; }
+.pu .pc.pc--r3 > .pc__f > .btn { min-height: 52px; height: 52px; max-height: 52px; border-radius: 12px; font-size: 17px; line-height: 21px; font-weight: 800; }
+.pu .pc.pc--r3 > .pc__f > .btn.btn--main { flex: 1 1 auto; min-width: 0; border: none; background: var(--r3-ok); color: #fff; box-shadow: none; gap: 8px; white-space: nowrap; }
+.pu .pc.pc--r3 > .pc__f > .btn.btn--main .ico,
+.pu .pc.pc--r3 > .pc__f > .btn.btn--main .pi { width: 20px; height: 20px; color: #fff; }
+.pu .pc.pc--r3 > .pc__f > .btn.btn--main[disabled] { opacity: 0.5; }
+.pu .pc.pc--r3 > .pc__f > .btn.btn--quiet { flex: none; min-height: 52px; padding: 0 12px; font-size: 15px; }
+.pu .pc.pc--r3 > .pc__f > .btn.pc__ib2 { flex: none; width: 52px; min-width: 52px; padding: 0; }
+.pu .pc.pc--r3 .pc__lt--foot { flex: none; padding: 0 6px; font-size: 17px; }
+.pu .pc.pc--r3 .pc__lt--foot .pi { width: 20px; height: 20px; }
+.pu .pc.pc--r3 .pc__duep { flex: 1 1 auto; min-width: 0; height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 12px; padding-inline: 12px 4px; border-radius: 12px; background: var(--r3-due-bg); box-sizing: border-box; }
+.pu .pc.pc--r3 .pc__duet { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow: hidden; white-space: nowrap; }
+.pu .pc.pc--r3 .pc__duet b { font-size: 16px; line-height: 20px; font-weight: 800; color: var(--r3-ink); }
+.pu .pc.pc--r3 .pc__duet small { font-size: 13px; line-height: 16px; font-weight: 600; color: var(--r3-muted); }
+.pu .pc.pc--r3 .pc__duep .pc__askb { flex: none; height: 44px; min-height: 44px; padding: 0 12px; border-radius: 10px; background: #fff; border: 1.5px solid var(--r3-pill); box-shadow: none; font-size: 15px; font-weight: 700; color: var(--r3-ink); }
+
+/* ---- the strip under the top bar (KR3-6) ---- */
+.pu .pstrip.pstrip--r3 { display: flex; align-items: center; gap: 18px; min-height: 46px; padding: 0 16px; box-sizing: border-box; flex-wrap: nowrap; overflow: hidden; }
+.pu .pstrip--r3 .pst-off { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 10px; background: var(--r3-strip-red); color: #fff; white-space: nowrap; font-size: 15px; line-height: 19px; font-weight: 800; }
+.pu .pstrip--r3 .pst-off .pi { width: 19px; height: 19px; color: #fff; }
+.pu .pstrip--r3 .pst-off .pst-r { font-weight: 600; }
+.pu .pstrip--r3 .pst-l { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 15px; line-height: 19px; font-weight: 600; color: var(--r3-muted); }
+.pu .pstrip--r3 .pst-l[data-no-screen] { font-weight: 700; }
+.pu .pstrip--r3 .pst-l .pi { width: 19px; height: 19px; }
+
+/* ---- the top bar on the Pass (KR3-7): "Pass  Main" on one line; the alerts line lives in the person menu ---- */
+.pu .tk-pop__alerts { padding: 6px 14px 8px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.pu .tk-pop__alerts .bind { display: block; white-space: normal; }
+
+/* ---- motion (KR3-8): CSS only, never moves a card or a button, no loops; at most 3 at once (motion.ts) ---- */
+@keyframes pc-r3-flash { 0% { background-color: var(--r3-orange-bg); } 100% { background-color: transparent; } }
+@keyframes pc-r3-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+@keyframes pc-r3-glow { 0% { box-shadow: 0 1px 2px rgba(43, 19, 14, 0.06), inset 0 0 0 2px var(--r3-ok), 0 0 0 0 rgba(25, 135, 84, 0.55); } 40% { box-shadow: 0 1px 2px rgba(43, 19, 14, 0.06), inset 0 0 0 2px var(--r3-ok), 0 0 0 6px rgba(25, 135, 84, 0.35); } 100% { box-shadow: 0 1px 2px rgba(43, 19, 14, 0.06), inset 0 0 0 2px var(--r3-ok), 0 0 0 0 rgba(25, 135, 84, 0); } }
+@keyframes pc-r3-fade { from { opacity: 0; } to { opacity: 1; } }
+/* becomes late: a 1 s flash of the head, the ⏱ alone shakes ±2 px (the card and its buttons never move) */
+.pu .pc.pc--r3[data-motion="late"] > .pc__h { animation: pc-r3-flash 1s ease-out 1; }
+.pu .pc.pc--r3[data-motion="late"] .pc__lt { animation: pc-r3-shake 0.12s linear 3; }
+/* becomes ready: a 1.2 s green glow */
+.pu .pc.pc--r3[data-motion="ready"] { animation: pc-r3-glow 1.2s ease-out 1; }
+/* a new order: a 0.3 s fade in place */
+.pu .pc.pc--r3[data-motion="new"] { animation: pc-r3-fade 0.3s ease-out 1; }
+@media (prefers-reduced-motion: reduce) {
+  /* colour only: no shake, no glow, no fade — the card's late / ready colours say it */
+  .pu .pc.pc--r3[data-motion],
+  .pu .pc.pc--r3[data-motion] > .pc__h,
+  .pu .pc.pc--r3[data-motion] .pc__lt { animation: none; }
+}
+
+/* ---- Urdu (KR3-9): the same icons and numbers, RTL; English dish names on the icon side; one-line labels 1.65 ---- */
+.pu[lang="ur"] .pc.pc--r3 :is(.pc__ty, .pc__ms, .pc__m, .pc__g, .pl__t, .pl__pill, .pc__duet b, .pc__duet small, .btn--main),
+.pu[lang="ur"] .pstrip--r3 :is(.pst-off, .pst-l) { font-family: var(--font-urdu); line-height: 1.65; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.pu[lang="ur"] .pc.pc--r3 .pl__nm { font-family: var(--font-ui, "Figtree", sans-serif); }
+.pu[lang="ur"] .pcards--fixed > .pc.pc--r3 > .pc__ls > .pc__g { height: 24px; line-height: 1.65; }
+.pu[lang="ur"] .pcards--fixed > .pc.pc--r3 .pc__t { max-height: 24px; }
+.pu[dir="rtl"] .pc.pc--r3 .pl.pl--r3 .pl__nm { text-align: start; }

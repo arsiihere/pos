@@ -101,7 +101,7 @@ test('[03b v1.0.34 KQ19-10] a double tap on Done never undoes it', async () => {
   await expect(row.locator('.btn--undo')).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(1_500);
   await expect(row.locator('.btn--undo')).toBeVisible();
-  await expect(row.locator('.stg.c-ok')).toBeVisible();
+  await expect(row).toHaveAttribute('data-state', 'tick'); // ⚠️ 03b v1.0.45 KR3-1: the tick (was the green "done" chip)
   expect(undos).toEqual([]);
 });
 

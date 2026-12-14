@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { HUB_ENGINE_SETTING_DEFAULTS } from '@pos/events';
 import { RefundedNotes } from '../kds/station/RefundedNotes';
 import { t } from '../../i18n';
 import { Ring } from '../alerts/ui';
@@ -18,7 +19,9 @@ import { ReadySheet } from './actions/ReadySheet';
 import { ScreenlessActions } from './actions/ScreenlessActions';
 import { guardEnd, guarded } from '../kds/actions/tap-rule';
 import { PassCard } from './cards/PassCard';
-import { passRounds } from './cards/parts';
+import { PassIcon } from './cards/icons';
+import { cardLate } from './cards/marks';
+import { motionOf, type CardMotion } from './motion';
 import { Loading, Offline } from './states/Offline';
 import { PointArchived, watchPoint } from './states/PointArchived';
 import { PointRetired } from './states/PointRetired';
@@ -38,7 +41,7 @@ import { createTakeawayPromises } from './takeaway-promises';
 import { counterTimeOf } from '../staff/orders/takeaway/queue-model';
 import { createBillEligibility, createCustomerHandover, customerButton, customerIdent, eligibilityOf, type Eligibility } from './actions/customer';
 import { AskChip, AskSheet, type AskItem } from './actions/AskSheet';
-import { bagLate, bagPending, bagPickupOk, bagLinesState, bagState, bagsOf, type PassBag } from './bags';
+import { bagPending, bagPickupOk, bagLinesState, bagState, bagsOf, type PassBag } from './bags';
 import { doneCount, openReady } from './cards/readiness';
 import { money } from '../staff/orders/money';
 import { createHandovers } from '../staff/orders/takeaway/handover';
@@ -171,6 +174,9 @@ export function PassScreen() {
   // redrawn then, so the button is shown inert exactly as long as it ignores taps
   const wakeAt = useRef<number | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
+  // ⚠️ 03b v1.0.45 KR3-8: the cards' motion memory (page life), reset by a catch-up (no motion for what is already there)
+  const motion = useMemo(() => motionOf(), []);
+  useEffect(() => shell.live.subscribe((msg) => msg.kind === 'catch_up' && motion.reset()), [shell.live, motion]);
   useEffect(() => {
     const at = wakeAt.current;
     if (at === null) return;
@@ -353,7 +359,8 @@ export function PassScreen() {
           <button key={f} type="button" data-filter={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
             {f === 'takeaway' && <BagIcon />}
             {t(`pass.filter.${f}`)}
-            {f !== 'all' && (n[i] ?? 0) > 0 && <span className="n num">{n[i]}</span>}
+            {/* ⚠️ 03b v1.0.45 KR3-7: a count on every tab, 0 included */}
+            <span className="n num">{n[i] ?? 0}</span>
           </button>
         ))}
       </nav>,
@@ -384,19 +391,40 @@ export function PassScreen() {
   const canRun = allowed && !archived;
   const up = shell.online;
   const orders = [...view.orders].sort((a, b) => a.placed_at - b.placed_at);
-  const rounds = passRounds(orders); // ⚠️ 03b v1.0.13 §3.4 (STAB-6): the point's round tags, oldest card first
   // ⚠️ 03b v1.0.17 §3.4 (owner ruling 2026-11-28 "Pass bag = token"): one card per token, in the filter's order
   const shown = bagsOf(ordersFor(orders, filter, promises));
   // ⚠️ 03b v1.0.40 KQ23-15 (3)–(6): the slots (kept places), the strip and the takeover sections as at the last compaction
   // (5) the filter lays out at once, and so does the Takeaway promise order that the filter's own read brings a moment later
-  const cardSlots = slots.arrange(shown.map((b) => b.key), undefined, filter === 'takeaway' && promises.size > 0 ? 'takeaway:by-promise' : filter);
-  const stripOn = slots.settled('strip', view.stations.some((st) => st.dark || st.lanes.lane_count > 1));
+  const cardSlots = slots.arrange(
+    shown.map((b) => b.key),
+    undefined,
+    filter === 'takeaway' && promises.size > 0 ? 'takeaway:by-promise' : filter,
+  );
   // ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections go under the cards: a new one shows at once (it moves no card), one
   // that ended keeps its empty place until the tidy (the sections under it stay put)
   const takeoverSlots = tkSlots.arrange([...pass.takeovers.stores().keys()]);
   // ⚠️ KQ25-1: the takeover sections' own rows count too (their grids under this point's), and Tidy lays them out as well
   const waiting = slots.pending() + tkSlots.pending() + pendingGrids(`${gridId}/takeover`);
   const onToast = (text: string, tone: 'ok' | 'warn' = 'ok') => shell.toasts.show({ text, tone });
+  // ⚠️ 03b v1.0.45 KR3-5 c (dine-in): the branch's ready window (engine_settings.ready_window_ms, the hub default when absent)
+  const win = (shell.config?.snapshot?.()?.engine_settings as { ready_window_ms?: unknown } | undefined)?.ready_window_ms;
+  const readyWindowMs = typeof win === 'number' ? win : HUB_ENGINE_SETTING_DEFAULTS.ready_window_ms;
+  // ⚠️ 03b v1.0.45 KR3-8: which card animates now (late / ready / new; ≤ 3 at once; none on the first catch-up)
+  const motions: ReadonlyMap<string, CardMotion> = motion.step(
+    allBags.map((b) => {
+      const st = bagState(b, nowMs).state;
+      const pr = b.orders.reduce<number | null>((n, x) => {
+        const p = promises.get(x.order_id) ?? null;
+        return p === null ? n : n === null ? p : Math.max(n, p);
+      }, null);
+      return {
+        key: b.key,
+        ready: st === 'ready' || st === 'sent',
+        late: cardLate(b.orders, { nowMs, state: st, promiseMs: pr, readyWindowMs })?.kind ?? null,
+      };
+    }),
+    shell.clock.nowMs(),
+  );
   shownNow.current = shown;
   wakeAt.current = null;
   /** a card's messages are kept by its bag key (the order id of a one-order card) */
@@ -483,16 +511,15 @@ export function PassScreen() {
     <main className={lastCustomer !== null ? 'pass pass--undo' : 'pass'}>
       {/* the station strip only where it carries something (lanes to switch, a dark station); "no screen" is on the cards (v1.0.17 §8)
           ⚠️ 03b v1.0.40 KQ23-15 (6): it appears or leaves only when the grid compacts (it would push every card) */}
-      {stripOn && (
-        <StationStrip stations={view.stations} api={canRun ? kds : null} up={up} wrap={shell.portrait} />
-      )}
+      {/* ⚠️ 03b v1.0.45 KR3-6: the station line is always there (one fixed height): the offline strip, no screen, own screens, lanes */}
+      {view.stations.length > 0 && <StationStrip stations={view.stations} api={canRun ? kds : null} up={up} wrap={shell.portrait} />}
       {/* outside the StaffApp shell (no top bar slot) the tabs stay on the screen */}
       {bar === undefined && (
         <div className="seg pfilter" role="group" aria-label={t('pass.filter.label')}>
           {PASS_FILTERS.map((f) => (
             <button key={f} type="button" data-filter={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
               {t(`pass.filter.${f}`)}
-              {f !== 'all' && counts[f] > 0 && <span className="n num">{counts[f]}</span>}
+              <span className="n num">{f === 'all' ? allBags.length : counts[f]}</span>
             </button>
           ))}
         </div>
@@ -528,40 +555,46 @@ export function PassScreen() {
               // ⚠️ 03b v1.0.16 §3.4 (R3-M-5): a pickup card's Bag ready follows the whole-order summary
               const bagOk = bagPickupOk(bag, nowMs);
               const pending = bagPending(bag);
-              const buttons = [];
-              // ⚠️ 03b v1.0.17 §8 (QA design review): ONE primary button per state — Bag ready / Ready to serve while
-              // something is not marked ready; then Handed to customer (counter) or Hand over (dine-in). Hand over to
-              // staff is otherwise a small secondary icon button (the receiver tiles sheet, for the whole token).
+              const buttons: ReactNode[] = [];
+              // ⚠️ 03b v1.0.45 KR3-4 (design `Final`, `States-round1` 4–7): ONE main button, green, only when it can act —
+              // Ready to serve / Bag ready once every line is done (KQ16-1's rule; never "{n} of {all} ready" disabled), then
+              // Handed to customer (counter, paid or approved) or Hand over (dine-in). An unpaid takeaway shows the Due panel
+              // + Ask a manager in its place. Offline every button is off (P5). Nothing dead or greyed otherwise.
               // ⚠️ 03b v1.0.10 §3.4: Bag ready also with an open Ready while lines not in it are left
-              // ⚠️ 03b v1.0.19 §8: never on a takeaway / parking bag already marked ready (`sent`): its primary is Handed to
-              // customer, which serves every live line; a dine-in card keeps Ready to serve for lines finished later (v1.0.10)
+              // ⚠️ 03b v1.0.19 §8: never on a takeaway / parking bag already marked ready (`sent`)
               const bagging = canRun && bagOk && pending.length > 0 && state !== 'none' && !(counter && state === 'sent');
-              // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4): the primary stays, but it acts only while a pending line is done (the hub
-              // hands over what is done; nothing done is refused)
               const anyDone = pending.some((p) => p.lines.some((l) => l.stage === 'done'));
-              // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2, owner ruling 9 Dec): Ready to serve / Bag ready only when EVERY line of the
-              // card is done; otherwise the button reads "{n} of {all} ready" and is off
-              const cnt = bag.orders.map(doneCount).reduce((a, x) => ({ n: a.n + x.n, all: a.all + x.all }), { n: 0, all: 0 });
+              const cnt = bag.orders.map(doneCount).reduce((a, x) => ({ n: a.n + x.n, all: a.all + x.all }), {
+                n: 0,
+                all: 0,
+              });
               const allDone = cnt.n === cnt.all;
-              if (bagging) {
+              const readyShows = bagging && anyDone && allDone;
+              if (readyShows) {
                 const b = busy.has(key);
                 buttons.push(
-                  <button key="ready" type="button" className={b ? 'btn btn--ready busy' : 'btn btn--ready'} aria-busy={b} disabled={!up || !anyDone || !allDone} onClick={() => tapReady(bag)}>
-                    {counter ? (
-                      <BagIcon />
-                    ) : (
-                      <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M5 12.5l4.5 4.5L19 7.5" />
-                      </svg>
-                    )}
-                    {allDone ? t(counter ? 'pass.bag_ready' : 'pass.mark_ready') : fill(t('pass.part_ready'), { n: String(cnt.n), all: String(cnt.all) })}
+                  <button key="ready" type="button" className={b ? 'btn btn--ready btn--main busy' : 'btn btn--ready btn--main'} aria-busy={b} disabled={!up} onClick={() => tapReady(bag)}>
+                    {counter ? <BagIcon /> : <PassIcon name="tick" />}
+                    {t(counter ? 'pass.bag_ready' : 'pass.mark_ready')}
                   </button>,
                 );
               }
-              // ⚠️ 03b v1.0.17 §3.4: the bag's billing — every order paid or approved. ⚠️ 02b v1.0.27 (owner 2026-11-28 Q9):
-              // one Due and one request per BILL — the pill totals the token's distinct unpaid bills (an order on a shared
-              // bill reports the bill's due, so it is never added twice); Ask a manager asks once per unapproved bill
-              const each = counter && canCustomer ? bag.orders.map((x) => ({ order: x, e: eligibilityOf(billRead, { order_id: x.order_id, order_type: type, placed_at: x.placed_at }, unpaid.approvedDue(x.order_id)) })) : [];
+              // ⚠️ 03b v1.0.17 §3.4: the bag's billing — every order paid or approved; ⚠️ 02b v1.0.27: one Due per BILL
+              const each =
+                counter && canCustomer
+                  ? bag.orders.map((x) => ({
+                      order: x,
+                      e: eligibilityOf(
+                        billRead,
+                        {
+                          order_id: x.order_id,
+                          order_type: type,
+                          placed_at: x.placed_at,
+                        },
+                        unpaid.approvedDue(x.order_id),
+                      ),
+                    }))
+                  : [];
               const billDue = new Map<string, number>();
               for (const { order, e } of each) if (e.state === 'due') billDue.set(billRead?.rows.get(order.order_id)?.bill?.key ?? order.order_id, e.due_minor);
               const askBills = each.length === 0 ? [] : unpaidBills(bag.orders.map((x) => x.order_id), (id) => billRead?.rows.get(id), (id) => unpaid.approvedDue(id));
@@ -570,7 +603,13 @@ export function PassScreen() {
                   ? { state: 'unknown' }
                   : each.every((x) => x.e.state === 'paid')
                     ? { state: 'paid' }
-                    : { state: 'due', due_minor: [...billDue.values()].reduce((n, d) => n + d, 0), approved: askBills.length === 0 };
+                    : {
+                        state: 'due',
+                        due_minor: [...billDue.values()].reduce((n, d) => n + d, 0),
+                        approved: askBills.length === 0,
+                      };
+              // a tap already in flight / its 5 s Undo: the button stays, off (it does not vanish under the finger)
+              const custPending = bag.orders.some((x) => pendingCustomer.has(x.order_id)) || busy.has(`c:${key}`);
               const cust =
                 canCustomer && counter
                   ? customerButton({
@@ -578,101 +617,156 @@ export function PassScreen() {
                       localDone: o.lines.every((l) => l.handed_over || l.stage === 'done'),
                       pickupOk: bagOk,
                       eligibility: merged,
-                      pending: bag.orders.some((x) => pendingCustomer.has(x.order_id)) || busy.has(`c:${key}`),
+                      pending: custPending,
                     })
                   : null;
+              // ⚠️ KR3-4: an unpaid (not approved) takeaway — the Due panel and Ask a manager in the main button's place
+              const duePanel = cust !== null && merged.state === 'due' && !merged.approved;
               // ⚠️ 03b v1.0.31 KQ16-1: the customer takes part of the bag — "Hand over 1 of 2 · Paye missing", confirmed
-              if (cust !== null && !allDone && cnt.n > 0) {
-                // ⚠️ 03b v1.0.32 KQ17-4 (QA17 NIT 31): one name per item, counted — "2 × Halwa Puri", never the name twice
+              if (cust !== null && !duePanel && !allDone && cnt.n > 0) {
                 const names = new Map<string, number>();
                 for (const x of bag.orders) for (const l of x.lines) if (!l.handed_over && l.stage !== 'done') names.set(l.item_name, (names.get(l.item_name) ?? 0) + 1);
                 const missing = [...names].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name)).join(', ');
-                const partOk = cust.enabled || (up && (merged.state === 'paid' || (merged.state === 'due' && merged.approved)) && !bag.orders.some((x) => pendingCustomer.has(x.order_id)) && !busy.has(`c:${key}`));
-                buttons.push(
-                  <button key="part" type="button" className="btn btn--part btn--quiet" data-part-handover="" disabled={!partOk} onClick={() => setPartAsk({ key, n: cnt.n, all: cnt.all, missing })}>
-                    {fill(t('pass.part_handover'), { n: String(cnt.n), all: String(cnt.all), missing })}
-                  </button>,
-                );
+                const partOk =
+                  cust.enabled || (up && (merged.state === 'paid' || (merged.state === 'due' && merged.approved)) && !bag.orders.some((x) => pendingCustomer.has(x.order_id)) && !busy.has(`c:${key}`));
+                if (partOk)
+                  buttons.push(
+                    <button key="part" type="button" className="btn btn--part btn--quiet" data-part-handover="" onClick={() => setPartAsk({ key, n: cnt.n, all: cnt.all, missing })}>
+                      {fill(t('pass.part_handover'), {
+                        n: String(cnt.n),
+                        all: String(cnt.all),
+                        missing,
+                      })}
+                    </button>,
+                  );
               }
               const asks: AskItem[] = askBills.map((b) => ({ order_id: b.order_ids[0]!, due_minor: b.due_minor, ident: customerIdent(bag.card), addition: b.addition }));
               // the Pass→staff Hand over (§3.5), for the whole token (one Handover per order with done lines)
               const toHand = canRun && bag.orders.some((x) => doneToHand(x).length > 0);
-              // ⚠️ 03b v1.0.19 §8: Handed to customer only on a bag marked ready (or all done where nobody here can bag it);
-              // a bag still cooking — a pickup waiting for its whole order included — never shows it as its primary
-              if (cust !== null && !bagging && (state === 'sent' || state === 'ready'))
+              // ⚠️ 03b v1.0.19 §8: Handed to customer only on a bag marked ready (or all done where nobody here can bag it)
+              // ⚠️ KR3-4: shown only while it can act (offline: shown off, as every button)
+              if (cust !== null && !duePanel && !bagging && (state === 'sent' || state === 'ready') && (cust.enabled || !up || custPending))
                 buttons.push(
-                  <button key="customer" type="button" className="btn btn--customer" disabled={!cust.enabled} onClick={() => void tapCustomer(bag)}>
-                    <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M5 8h14l-1.2 12.5H6.2z" />
-                      <path d="M9 8V6.5a3 3 0 0 1 6 0V8" />
-                      <path d="M9.5 14l2 2 3.5-3.5" />
-                    </svg>
-                    <span className="col">
-                      {t('pass.handed_to_customer')}
-                      {/* the reason of a greyed button, in it */}
-                      {!cust.enabled && cust.hint !== null && <small className="pc__why">{t(cust.hint)}</small>}
-                    </span>
+                  <button key="customer" type="button" className="btn btn--customer btn--main" disabled={!cust.enabled} onClick={() => void tapCustomer(bag)}>
+                    <PassIcon name="hand" />
+                    {t('pass.handed_to_customer')}
                   </button>,
                 );
               const handMain = toHand && !counter && !bagging;
-              // ⚠️ 03b v1.0.21 §3.4 (owner 2026-11-28 QA-R3, UX): on a takeaway / parking bag the staff Hand over is a small
-              // quiet icon beside Handed to customer, disabled until the whole bag is ready (marked ready, or every line done)
-              const handCls = handMain ? 'btn btn--hand' : counter ? 'btn btn--icon btn--hand btn--quiet pc__ib2 pc__ib2--sm' : 'btn btn--icon btn--hand pc__ib2';
+              const handCls = handMain ? 'btn btn--hand btn--main' : counter ? 'btn btn--icon btn--hand btn--quiet pc__ib2 pc__ib2--sm' : 'btn btn--icon btn--hand pc__ib2';
               const bagDone = bag.orders.every((x) => x.lines.every((l) => l.handed_over || l.stage === 'done'));
               // ⚠️ 03b v1.0.37 KQ21-F1: Hand over just took Ready's place → its guard starts now; gone → cleared
               if (!handMain) handSince.current.delete(key);
               else if (readyShown.current.has(key) && !handSince.current.has(key)) handSince.current.set(key, shell.clock.nowMs());
-              if (bagging) readyShown.current.add(key);
+              if (readyShows) readyShown.current.add(key);
               else readyShown.current.delete(key);
-              // ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): the one tap rule (tap-rule.ts), shown disabled for exactly as long as the guard
+              // ⚠️ 03b v1.0.42 KQ24-7 / v1.0.43 KQ25-6: the one tap rule, shown disabled for exactly as long as the guard
               const since = handSince.current.get(key) ?? null;
-              // ⚠️ 03b v1.0.43 KQ25-6 (QA25-6): Hand over's guard is HANDOVER_GUARD_MS (0.8 s); Undo keeps 2.5 s
               const handGuarded = guarded(since, shell.clock.nowMs(), 'handover');
               const end = guardEnd(since, shell.clock.nowMs(), 'handover');
               if (end !== null && (wakeAt.current === null || end < wakeAt.current)) wakeAt.current = end;
-              const handOff = !up || (counter && state !== 'sent' && !bagDone) || handGuarded;
+              const handBlocked = counter && state !== 'sent' && !bagDone;
+              const handOff = !up || handBlocked || handGuarded;
               const tapHand = () => {
                 if (handGuarded) return;
                 setSheet(key);
               };
-              if (toHand)
+              // ⚠️ KR3-4: the counter's small staff Hand over shows only while it can act; dine-in's main one as before
+              if (toHand && (handMain || !handBlocked))
                 buttons.push(
                   <button key="hand" type="button" className={handCls} title={t('pass.hand_over')} disabled={handOff} onClick={tapHand}>
-                    <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                      <circle cx="8" cy="8" r="3.5" />
-                      <path d="M2.5 20a5.5 5.5 0 0 1 11 0" />
-                      <path d="M15 12h6" />
-                      <path d="M18.5 9l3 3-3 3" />
-                    </svg>
+                    <PassIcon name="hand" />
                     {handMain ? t('pass.hand_over') : <span className="sr">{t('pass.hand_over')}</span>}
                   </button>,
                 );
-              // 02b-TK L-CLIENT-1 item 2 (03b v1.0.16 §3.4 Not collected, R8): amber only once the whole bag is ready
-              const late = bagLate(bag, nowMs);
-              // the Ready band: only when every order of the bag is marked ready (the latest Ready); Undo undoes each
-              // ⚠️ 03b v1.0.30 KQ15-2 (QA15-3): a part Ready (a line not in it still cooking) shows "{n} of {all} ready",
-              // never "Ready"; its Undo stays for 30 s
-              // ⚠️ 03b v1.0.42 KQ24-15 (QA24-15): only a Ready with a dish of it still here (openReady, the one rule) — never a
-              // hand-over time for dishes not ready
-              const opens = bag.orders.flatMap((x) => { const r = openReady(x); return r === null ? [] : [{ x, r }]; });
+              // ⚠️ 03b v1.0.45 KR3-5: the card's late state, from the ONE rule (marks.ts cardLate)
+              const promise = bag.orders.reduce<number | null>((n, x) => {
+                const p = promises.get(x.order_id) ?? null;
+                return p === null ? n : n === null ? p : Math.max(n, p);
+              }, null);
+              const late = cardLate(bag.orders, {
+                nowMs,
+                state,
+                promiseMs: promise,
+                readyWindowMs,
+              });
+              // the Ready's Undo (30 s) in the status strip; ⚠️ 03b v1.0.30 KQ15-2: a part Ready reads "{n} of {all} ready"
+              // ⚠️ 03b v1.0.42 KQ24-15: only a Ready with a dish of it still here (openReady)
+              const opens = bag.orders.flatMap((x) => {
+                const r = openReady(x);
+                return r === null ? [] : [{ x, r }];
+              });
               const readies = (state === 'sent' ? opens : opens.filter((y) => y.r !== 'whole')).map((y) => y.x);
               const last = readies.reduce<(typeof readies)[number] | null>((a, x) => (a === null || x.ready!.at > a.ready!.at ? x : a), null);
               const whole = last === null ? null : readyBand(last.ready!, nowMs, shell.clock.utcOffsetMs, pass.names);
               const part = state === 'sent' ? null : opens.reduce((n, y) => (y.r === 'whole' ? n : { n: n.n + y.r.n, all: n.all + y.r.all }), { n: 0, all: 0 });
-              const band = whole === null || part === null ? whole : { ...whole, text: partText(whole.text, part) };
               const undoable = readies.filter((x) => readyBand(x.ready!, nowMs, shell.clock.utcOffsetMs, pass.names).undoLeft !== null && !x.lines.some((l) => l.handed_over));
               const h = bag.orders.map((x) => ({ x, h: handed.get(x.order_id) })).find((y) => y.h !== undefined);
-              // ⚠️ 03b v1.0.33 KQ18-5 (QA18-5): a card's error / notice clears when its lines' state changes ("Not due
-              // yet" stayed on T6 after every line printed, started and was done)
+              // ⚠️ 03b v1.0.33 KQ18-5: a card's error / notice clears when its lines' state changes
               const kept = msgs.get(key);
               const msg = (kept !== undefined && kept.at === bagLinesState(bag) ? kept.msg : null) ?? (h === undefined ? null : handedLine(h.h!, h.x));
-              const promise = filter === 'takeaway' ? bag.orders.reduce<number | null>((n, x) => { const p = promises.get(x.order_id) ?? null; return p === null ? n : n === null ? p : Math.max(n, p); }, null) : null;
               const boostedBag = bag.orders.some((x) => x.boosted === true);
               const timeRows = filter === 'takeaway' || boostedBag ? bag.orders.flatMap((x) => { const r = times.get(x.order_id); return r === undefined ? [] : [r]; }) : [];
               const counted = timeRows.length === bag.orders.length ? counterTimeOf(timeRows) : null;
-              // ⚠️ 03b v1.0.21 (QA-R3, BUG-5): off the Takeaway filter only the boosted time shows (the card's look is kept)
+              // ⚠️ 03b v1.0.21 (QA-R3, BUG-5): off the Takeaway filter only the boosted time shows
               const counterTime = filter === 'takeaway' || counted?.kind === 'planned' ? counted : null;
-              const struck = counterTime?.kind === 'planned' ? timeRows.reduce<number | null>((n, r) => (r.promise_ms === null ? n : n === null ? r.promise_ms : Math.max(n, r.promise_ms)), null) : null;
+              const struck =
+                counterTime?.kind === 'planned' ? timeRows.reduce<number | null>((n, r) => (r.promise_ms === null ? n : n === null ? r.promise_ms : Math.max(n, r.promise_ms)), null) : null;
+              const shownPromise = filter === 'takeaway' ? promise : null;
+              // ⚠️ KR3-3: " · Paid" / " · Unpaid" (a takeaway once its bill read knows; a billed dine-in order "Paid")
+              const paidMark: 'paid' | 'unpaid' | null = counter
+                ? merged.state === 'paid'
+                  ? 'paid'
+                  : merged.state === 'due'
+                    ? 'unpaid'
+                    : bag.orders.every((x) => x.paid === true)
+                      ? 'paid'
+                      : null
+                : o.paid === true || o.lines.some((l) => l.paid === true)
+                  ? 'paid'
+                  : null;
+              const readyAt = state === 'sent' ? bag.orders.reduce<number | null>((n, x) => (x.ready === null ? n : n === null ? x.ready.at : Math.max(n, x.ready.at)), null) : null;
+              const approvedDue = cust?.due === true && merged.state === 'due' && merged.approved;
+              const footNode =
+                // ⚠️ KR3-4: Bag ready (the kitchen's step) first; then, unpaid, the Due panel in the hand-over's place
+                duePanel && merged.state === 'due' && !readyShows ? (
+                  <div className="pc__duep" data-due="">
+                    <span className="pc__duet">
+                      <b>
+                        <Num text={t('pass.r3.due')} slot="{amount}" value={money(merged.due_minor)} />
+                      </b>
+                      <small>{t('pass.r3.pays_at_counter')}</small>
+                    </span>
+                    {asks.length > 0 && <AskChip items={asks} onOpen={() => setAsking(key)} onChanged={() => bills.schedule()} />}
+                  </div>
+                ) : buttons.length > 0 ? (
+                  <>
+                    {buttons}
+                    {late?.kind === 'waiting' && (
+                      <span
+                        className="pc__lt pc__lt--foot c-warn"
+                        data-late-mark="waiting"
+                        aria-label={fill(t('pass.r3.waiting_pass'), {
+                          n: String(late.minutes),
+                        })}
+                      >
+                        <PassIcon name="late" />
+                        <span className="num">{late.minutes}</span>
+                      </span>
+                    )}
+                  </>
+                ) : late?.kind === 'waiting' ? (
+                  <span
+                    className="pc__lt pc__lt--foot c-warn"
+                    data-late-mark="waiting"
+                    aria-label={fill(t('pass.r3.waiting_pass'), {
+                      n: String(late.minutes),
+                    })}
+                  >
+                    <PassIcon name="late" />
+                    <span className="num">{late.minutes}</span>
+                  </span>
+                ) : null;
               return (
                 <PassCard
                   key={key}
@@ -681,65 +775,86 @@ export function PassScreen() {
                   state={state}
                   stations={view.stations}
                   pointId={view.point_id}
-                  rounds={rounds}
                   next={filter === 'takeaway' && i === 0 && state !== 'sent'}
-                  readyBy={counterTime?.at ?? promise}
+                  readyBy={counterTime?.at ?? shownPromise}
                   readyPlanned={counterTime?.kind === 'planned'}
                   struckPromise={struck}
                   nowMs={nowMs}
                   late={late}
+                  paid={paidMark}
+                  readyAt={readyAt}
+                  readyTitle={whole?.text ?? null}
+                  refunded={(snap.refunded ?? []).filter((n) => n.order_id !== undefined && bag.orders.some((x) => x.order_id === n.order_id))}
+                  motion={motions.get(key) ?? null}
                   utcOffsetMs={shell.clock.utcOffsetMs}
                   up={up}
                   onToast={onToast}
-                  buttons={buttons}
+                  canRun={canRun}
+                  doneAt={doneAt}
+                  foot={footNode}
                   lineActions={
                     canRun
-                      ? // ⚠️ 03b v1.0.10 §3.4 (STAB-3): Start / Done / Undo on every station's lines (a tandoor's distributor)
-                        (l, parts) => <ScreenlessActions line={l} parts={parts} api={kds} up={up} nowMs={nowMs} clock={() => shell.clock.nowMs()} doneAt={doneAt} onMessage={(m) => setMsg(key, m)} notOnPaper={notOnPaper} utcOffsetMs={shell.clock.utcOffsetMs} mode={modeOf(shell, l.station_id)} />
+                      ? // ⚠️ 03b v1.0.45 KR3-1: the one pill rowView decided (Start: no screen / screen offline; Done: cooking; Undo)
+                        (l, parts, end) => (
+                          <ScreenlessActions
+                            line={l}
+                            parts={parts}
+                            api={kds}
+                            up={up}
+                            nowMs={nowMs}
+                            clock={() => shell.clock.nowMs()}
+                            doneAt={doneAt}
+                            onMessage={(m) => setMsg(key, m)}
+                            notOnPaper={notOnPaper}
+                            utcOffsetMs={shell.clock.utcOffsetMs}
+                            mode={modeOf(shell, l.station_id)}
+                            show={end.kind === 'start' || end.kind === 'done' || end.kind === 'undo' ? end.kind : null}
+                          />
+                        )
                       : undefined
                   }
                   band={
                     <>
-                      {band !== null && (
+                      {whole !== null && (part !== null || (canRun && undoable.length > 0 && whole.undoLeft !== null)) && (
                         <div className="pc__rdy">
-                          <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M5 12.5l4.5 4.5L19 7.5" />
-                          </svg>
-                          <span>{band.text}</span>
-                          <span className="t num">{band.since}</span>
+                          {/* ⚠️ KR3-4: a part Ready says "{n} of {all} ready" (KQ15-2); the whole one is "Ready h:mm" in the head */}
+                          {part !== null && (
+                            <span>
+                              {fill(t('pass.part_ready'), {
+                                n: String(part.n),
+                                all: String(part.all),
+                              })}
+                            </span>
+                          )}
                           {/* B10, §3.5: Undo goes after 30 s or after any hand-over of this order here */}
-                          {canRun && undoable.length > 0 && band.undoLeft !== null && (
-                            <button type="button" className="btn" disabled={!up} onClick={() => undoable.forEach((x) => void undoReady(key, x.order_id))}>
-                              <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M9 14.5L4 9.5l5-5" />
-                                <path d="M4 9.5h10.5a5.5 5.5 0 0 1 0 11H11" />
-                              </svg>
-                              {fill(t('pass.undo_ready'), { time: band.undoLeft })}
+                          {canRun && undoable.length > 0 && whole.undoLeft !== null && (
+                            <button type="button" className="btn pl__pill btn--undo" disabled={!up} onClick={() => undoable.forEach((x) => void undoReady(key, x.order_id))}>
+                              <PassIcon name="undo" />
+                              {fill(t('pass.undo_ready'), {
+                                time: whole.undoLeft,
+                              })}
                             </button>
                           )}
                         </div>
                       )}
+                      {approvedDue && merged.state === 'due' && (
+                        <div className="pc__msg c-mute pc__dueok">
+                          <span className="pc__due">
+                            {dueText(
+                              merged.due_minor,
+                              true,
+                              bag.orders.map((x) => unpaid.approvedBy(x.order_id)).find((id) => id !== undefined),
+                              pass.names,
+                            )}
+                          </span>
+                        </div>
+                      )}
                       {msg !== null && (
-                        // the card's action prompt (Done confirm, hand-over result …), apart from the Due / Ask / amber / hint lines
                         <div className={`pc__msg pc__act c-${msg.tone}`}>
                           <span>{msg.text}</span>
                         </div>
                       )}
-                      {late !== null && (
-                        <div className="pc__msg c-warn pc__late">
-                          <span>{fill(t('pass.not_collected'), { n: String(late) })}</span>
-                        </div>
-                      )}
                     </>
-                  }
-                  due={
-                    // ⚠️ 03b v1.0.17 §3.4: ONE Due pill with the token's unpaid total
-                    cust?.due === true && merged.state === 'due' ? (
-                      <>
-                        <span className="pc__due">{dueText(merged.due_minor, merged.approved, bag.orders.map((x) => unpaid.approvedBy(x.order_id)).find((id) => id !== undefined), pass.names)}</span>
-                        {asks.length > 0 && <AskChip items={asks} onOpen={() => setAsking(key)} onChanged={() => bills.schedule()} />}
-                      </>
-                    ) : null
                   }
                 />
               );
@@ -880,12 +995,6 @@ function undoParts(text: string): [string, string | undefined] {
   return i < 0 ? [text, undefined] : [text.slice(0, i), text.slice(i + 3)];
 }
 
-function partText(text: string, part: { n: number; all: number }): string {
-  const head = fill(t('pass.part_ready'), { n: String(part.n), all: String(part.all) });
-  const [, ...rest] = text.split(' · ');
-  return [head, ...rest].join(' · ');
-}
-
 /** the bag glyph of the Takeaway tab and Bag ready */
 function BagIcon() {
   return (
@@ -893,5 +1002,17 @@ function BagIcon() {
       <path d="M5 8h14l-1.2 12.5H6.2z" />
       <path d="M9 8V6.5a3 3 0 0 1 6 0V8" />
     </svg>
+  );
+}
+
+/** "{before}<num>{value}</num>{after}" — one number in a sentence, LTR inside Urdu */
+function Num({ text, value, slot }: { text: string; value: string; slot: string }) {
+  const [before, after = ''] = text.split(slot);
+  return (
+    <>
+      {before}
+      <span className="num">{value}</span>
+      {after}
+    </>
   );
 }

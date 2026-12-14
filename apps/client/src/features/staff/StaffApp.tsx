@@ -1896,16 +1896,19 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       {phone && phoneFlow}
     </div>
   );
+  // ⚠️ 03b v1.0.45 KR3-7: on the Pass the alerts line moves from the top bar into the person menu
+  const passBar = path === '/pass';
+  const bindingHeader = <BindingHeader binding={binding} nowMs={clock.nowMs} utcOffsetMs={offset} timers={timers ?? browserTimers} sink={sink ?? browserSink} />;
   const body = (
     <div key={lang} className={`pu v-brand staff${phone ? ' phone' : ''}`} lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} data-theme="light">
       <TopBar
         phone={phone}
         portrait={portrait}
-        brandName={meta.branchName}
-        deviceLine={`${meta.branchName} · ${deviceWord}`}
+        brandName={passBar ? t('alerts.screen.pass') : meta.branchName} // ⚠️ 03b v1.0.45 KR3-7: "Pass  Main"
+        deviceLine={passBar ? meta.branchName : `${meta.branchName} · ${deviceWord}`}
         bind={
-          device.type === 'tablet' ? (
-            <BindingHeader binding={binding} nowMs={clock.nowMs} utcOffsetMs={offset} timers={timers ?? browserTimers} sink={sink ?? browserSink} />
+          device.type === 'tablet' && !passBar ? (
+            bindingHeader
           ) : device.type === 'cashier_kiosk' && me !== null && !switching ? (
             <button type="button" className="tk-btn tk-btn--chrome cd-open" onClick={() => window.open(`/staff/#${DISPLAY_ROUTE}`, DISPLAY_CHANNEL)}>
               {t('cd.open')}
@@ -1924,6 +1927,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         context={me !== null && !switching && (fillsContext(path, routeKey) || (dineFloor && oneScreenDine) || dineOrder) ? ctxValue : null}
         extra={me !== null && !switching ? barValue : null}
         menu={{
+          ...(device.type === 'tablet' && passBar ? { alerts: bindingHeader } : {}), // ⚠️ 03b v1.0.45 KR3-7
           onSwitch: () => {
             // ⚠️ 05 v1.0.50 R3-35: Switch user forgets the kept sign-in (the next person's sign-in keeps theirs)
             storageSet('session', KEPT_SESSION_KEY, null);

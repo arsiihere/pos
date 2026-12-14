@@ -3,47 +3,30 @@ import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { tokenLabel } from '../../../i18n/token-label';
 import { timeText } from '../../alerts/labels';
-import { onSlotsChanged, passCardActions, runSlotAction } from '../../kds/slots';
+import { lineTags, onSlotsChanged, passCardActions, runSlotAction } from '../../kds/slots';
 import { dayLabel } from '../../kds/station/Identifier';
+import type { RefundedNote } from '../../kds/store';
 import type { PointLine, PointOrder, PointStation } from '../contracts';
+import { orderTypeOf } from '../order-filter';
+import { PassIcon } from './icons';
 import { LineRow } from './LineRow';
+import { refundedRow, rowView, type CardLate, type RowEnd } from './marks';
 import { groupLines, type PassRow } from './parts';
 import { readiness, type ReadinessState } from './readiness';
-import { qtyText } from '../../kds/station/qty';
 
-// 03b v1.0.8 §3.4 (#74, Q-47, Q-50; P2; frames 03b-S02 Pass / PassRush / PassUrdu, 03b-C10 / C12 PassCards): one card
-// per order. Header: the identifier (LTR; a token with its day, a parking plate with the car type), "placed {time}"
-// (12-hour, hub zone) and the readiness pill (Ready / HOLD AT PASS / Cooking; none when everything is handed over).
-// The order note, then the lines grouped by station in the point's station order ("{station} · no screen" for a
-// screenless one) — ⚠️ 03b v1.0.42 KQ24-1: every line, in the card's own scroll (the fold after 7 of more than 8, "+n more
-// lines", is withdrawn: it hid lines someone must start or mark done). Then what P3 adds (`band`: the
-// Ready band and card messages; `buttons`: Ready to serve / Hand over; `lineActions`: screenless Start / Done), and the
-// 03c card actions (Reprint, `btn rp`). The card re-renders on notifySlots (03c's printed set, ticket cache); a slot
-// action runs once per tap (ref guard) and its toast goes to the page's toast bus; every button is off while offline.
-// 03b v1.0.11 §3.4 (STAB-5): a split line's parts with one stage and hand-over state are one row (`groupLines`);
-// `lineActions` gets the row's parts.
+// 03b v1.0.8 §3.4 (#74, Q-47, Q-50; P2): one card per order (⚠️ v1.0.17: per bag).
+// ⚠️ 03b v1.0.45 KR3-1 – KR3-5 (Pass redesign round 3, part 1; design `Final`, `Late3`, `States-round1`):
+// - head: the ID (26 px), the type icon + "Dine-in" / "Takeaway · Paid|Unpaid", the minutes since placed or "Ready 7:12"
+//   in green, the order-late ⏱ (b), "7 of 15 done" on a long card, the kept 02b-tk words (Pack next, Waiting at counter,
+//   table cleared, ready-by / pickup times) on the same line, and the printer icon (48 × 48) = Reprint (03c's action);
+// - the rows by station, every group with its small-caps heading (an offline station's red with ⚠), each row drawn by
+//   LineRow from `rowView` (marks.ts) — and a refunded line of this card struck through until the dock's OK;
+// - the status strip (`band`: the Ready's Undo, the card's messages; KQ23-15, kept in part 1);
+// - the foot (`foot`): one main button only when it can act, or the Due panel, or nothing (PassScreen builds it).
+// The card re-renders on notifySlots (03c's printed set, ticket cache); a slot action runs once per tap (ref guard).
 
-const PILL = {
-  // ⚠️ 03b v1.0.19 §8 (QA design review): "Ready" only once the bag is marked ready (`sent`); every line done, not
-  // marked yet → "All done" (outlined), so a Ready pill never sits beside Bag ready
-  ready: { cls: 'rd c-ok', key: 'pass.all_done', icon: <path d="M5 12.5l4.5 4.5L19 7.5" /> },
-  sent: { cls: 'rd c-ok solid', key: 'pass.ready', icon: <path d="M5 12.5l4.5 4.5L19 7.5" /> },
-  hold: {
-    cls: 'rd c-warn',
-    key: 'pass.hold',
-    icon: (
-      <>
-        <rect x="6.5" y="5" width="3.5" height="14" rx="1" />
-        <rect x="14" y="5" width="3.5" height="14" rx="1" />
-      </>
-    ),
-  },
-  cooking: {
-    cls: 'rd c-mute',
-    key: 'pass.cooking',
-    icon: <path d="M12 21c-4 0-6.5-2.6-6.5-6.2 0-3.6 2.8-5.6 4-8.8 2.2 1.4 2.8 3.6 2.6 5.4 1.2-.4 2-1.6 2.2-3 2 1.8 2.2 4.2 2.2 6.4C16.5 18.4 15 21 12 21z" />,
-  },
-} as const;
+/** a card is "long" past this many rows: it shows "n of m done" in its head (KR3-3) */
+export const LONG_CARD_ROWS = 8;
 
 export interface PassCardProps {
   order: PointOrder;
@@ -52,33 +35,43 @@ export interface PassCardProps {
   utcOffsetMs: number;
   /** the socket is up; every button is off when not */
   up: boolean;
-  /** P3: the Ready band and the card's messages; ⚠️ 03b v1.0.40 KQ23-15: in the reserved status strip above the footer */
+  /** ⚠️ KR3-4: the Ready's Undo and the card's messages, in the reserved status strip (KQ23-15) */
   band?: ReactNode;
-  /** P3: Ready to serve / Hand over, in the footer before the slot actions */
-  buttons?: ReactNode[];
-  /** P3: a line's own actions (Start / Done); `parts` = the lines a grouped row stands for (v1.0.11, STAB-5) */
-  lineActions?: (line: PointLine, parts: readonly PointLine[]) => ReactNode;
+  /** ⚠️ KR3-4: the card's foot — the main button (+ ⏱), the Due panel, or null (nothing drawn) */
+  foot?: ReactNode;
+  /** a row's own pill (Start / Done / Undo, ScreenlessActions) for the end rowView decided */
+  lineActions?: (line: PointLine, parts: readonly PointLine[], end: RowEnd) => ReactNode;
+  /** ⚠️ KR3-1: this person runs the Pass (rows offer their pills) */
+  canRun?: boolean;
+  /** order_item_id → hub ms of this tablet's own Done (the rows' Undo) */
+  doneAt?: ReadonlyMap<string, number>;
   onToast?: (text: string, tone?: 'ok' | 'warn') => void;
-  /** ⚠️ 03b v1.0.13 §3.4 (STAB-6): the point's round tags by load (cards/parts.ts passRounds) */
-  rounds?: ReadonlyMap<string, string>;
-  /** 02b-tk C3-4 (frame PackerPass): the first card of the Takeaway filter ("Pack next") */
+  /** 02b-tk C3-4: the first card of the Takeaway filter ("Pack next") */
   next?: boolean;
-  /** 02b-tk C3-4: the takeaway order's promise (open-orders), "Ready by {time}"; null / absent = not shown */
+  /** 02b-tk C3-4: the takeaway order's promise, "Ready by {time}"; null / absent = not shown */
   readyBy?: number | null;
-  /** ⚠️ 03b v1.0.20 / 02b v1.0.29 (QA-R2, BUG-12): `readyBy` is the boosted planned time — "Ready ~{time}" */
+  /** ⚠️ 03b v1.0.20 / 02b v1.0.29: `readyBy` is the boosted planned time — "Ready ~{time}" */
   readyPlanned?: boolean;
-  /** ⚠️ 03b v1.0.21 §3.4 (owner 2026-11-28 QA-R3, BUG-5; BR-1): with `readyPlanned`, the stored promise struck through */
+  /** ⚠️ 03b v1.0.21 §3.4: with `readyPlanned`, the stored promise struck through */
   struckPromise?: number | null;
-  /** ⚠️ 03b v1.0.16 §3.4 (R3-M-5): hub now, for a pickup card's station-less hold (absent: the hold never passes) */
+  /** hub now (minutes since placed, the rows' Undo; a pickup card's station-less hold) */
   nowMs?: number;
-  /** 02b-TK L-CLIENT-1 item 2 (03b v1.0.16 §3.4 Not collected): minutes since the whole bag was ready, past its window */
-  late?: number | null;
-  /** ⚠️ 03b v1.0.17 §3.4 ("Pass bag = token"): the bag's state (bags.ts bagState); absent = this order's own readiness */
+  /** ⚠️ KR3-5: the card's late state (marks.ts cardLate) */
+  late?: CardLate;
+  /** ⚠️ 03b v1.0.17 §3.4 ("Pass bag = token"): the bag's state; absent = this order's own readiness */
   state?: ReadinessState;
   /** ⚠️ v1.0.17: every order of the bag (03c Reprint for each); absent = the card's order */
   orders?: readonly string[];
-  /** ⚠️ v1.0.17 (QA design audit): the one Due pill; ⚠️ v1.0.40 KQ23-15: in the reserved status strip (it arrives late) */
-  due?: ReactNode;
+  /** ⚠️ KR3-3: " · Paid" / " · Unpaid" once known; null = not known / not shown */
+  paid?: 'paid' | 'unpaid' | null;
+  /** ⚠️ KR3-3: the latest Ready's time of a card marked ready ("Ready 7:12"); null = not marked */
+  readyAt?: number | null;
+  /** ⚠️ KR3-3: the Ready's full line ("Ready · 7:12 PM · Asif", Q-55) — the title of "Ready 7:12" (who marked it) */
+  readyTitle?: string | null;
+  /** ⚠️ KR3-2: refunded lines of this card still on the dock's notice (struck rows) */
+  refunded?: readonly RefundedNote[];
+  /** ⚠️ KR3-8: the card's motion now ('late' / 'ready' / 'new'), or null */
+  motion?: 'late' | 'ready' | 'new' | null;
 }
 
 function Ident({ order }: { order: PointOrder }) {
@@ -102,41 +95,72 @@ function Ident({ order }: { order: PointOrder }) {
   return <span className="pc__n">{id.label}</span>;
 }
 
-/** "placed {time}" with the time in a `.num` span (LTR inside an Urdu sentence) */
-function Placed({ ms, utcOffsetMs }: { ms: number; utcOffsetMs: number }) {
-  const [before, after = ''] = t('pass.placed').split('{time}');
+/** "{before}<num>{value}</num>{after}" for a sentence with one number or time in it (LTR inside an Urdu sentence) */
+function Num({ text, value, slot }: { text: string; value: string; slot: string }) {
+  const [before, after = ''] = text.split(slot);
   return (
-    <span className="pc__m">
+    <>
       {before}
-      <span className="num">{timeText(ms, utcOffsetMs)}</span>
+      <span className="num">{value}</span>
       {after}
-    </span>
+    </>
   );
 }
 
-export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, buttons = [], lineActions, onToast, rounds, next = false, readyBy = null, readyPlanned = false, struckPromise = null, nowMs, late = null, state, orders, due = null }: PassCardProps) {
+export function PassCard({
+  order,
+  stations,
+  pointId,
+  utcOffsetMs,
+  up,
+  band,
+  foot = null,
+  lineActions,
+  canRun = false,
+  doneAt,
+  onToast,
+  next = false,
+  readyBy = null,
+  readyPlanned = false,
+  struckPromise = null,
+  nowMs,
+  late = null,
+  state,
+  orders,
+  paid = null,
+  readyAt = null,
+  readyTitle = null,
+  refunded = [],
+  motion = null,
+}: PassCardProps) {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   useEffect(() => onSlotsChanged(rerender), []);
   const running = useRef(new Set<string>());
+  const now = nowMs ?? order.placed_at;
 
-  const r = { state: state ?? readiness(order, nowMs).state };
-  const pill = r.state === 'none' ? null : PILL[r.state];
+  const st = state ?? readiness(order, nowMs).state;
+  const cardReady = st === 'ready' || st === 'sent';
   const note = order.lines.find((l) => l.order_note !== null)?.order_note ?? null;
+  const type = orderTypeOf(order);
 
-  // lines by station, in the point's station order (an unknown station last, in line order)
+  // lines by station, in the point's station order (an unknown station last, in line order); a refunded line's station too
   const rank = new Map(stations.map((s, i) => [s.station_id, i]));
-  const byStation: Array<{ station_id: string; lines: PointLine[] }> = [];
-  for (const l of order.lines) {
-    const g = byStation.find((x) => x.station_id === l.station_id);
-    if (g === undefined) byStation.push({ station_id: l.station_id, lines: [l] });
-    else g.lines.push(l);
-  }
+  const byStation: Array<{ station_id: string; lines: PointLine[]; gone: RefundedNote[] }> = [];
+  const groupOf = (station_id: string) => {
+    let g = byStation.find((x) => x.station_id === station_id);
+    if (g === undefined) {
+      g = { station_id, lines: [], gone: [] };
+      byStation.push(g);
+    }
+    return g;
+  };
+  for (const l of order.lines) groupOf(l.station_id).lines.push(l);
+  for (const r of refunded) groupOf(r.station_id ?? '').gone.push(r);
   byStation.sort((a, b) => (rank.get(a.station_id) ?? stations.length) - (rank.get(b.station_id) ?? stations.length));
-  const groups: Array<{ station_id: string; rows: PassRow[] }> = byStation.map((g) => ({ station_id: g.station_id, rows: groupLines(g.lines) }));
-  const only = groups.length === 1 ? stations.find((s) => s.station_id === groups[0]!.station_id) : undefined;
-  const oneScreenless = only?.screenless === true ? only.name : null;
-  // ⚠️ 03b v1.0.42 KQ24-1: every row is shown (no fold)
-  const shown = groups;
+  const groups: Array<{ station_id: string; rows: PassRow[]; gone: RefundedNote[] }> = byStation.map((g) => ({ station_id: g.station_id, rows: groupLines(g.lines), gone: g.gone }));
+  const rowCount = groups.reduce((n, g) => n + g.rows.length + g.gone.length, 0);
+  const open = order.lines.filter((l) => !l.handed_over);
+  const doneN = open.filter((l) => l.stage === 'done').length;
 
   // ⚠️ v1.0.17: a bag's Reprint runs for every order of it (one button per action key)
   const slotsByOrder = (orders ?? [order.order_id]).map((order_id) => passCardActions({ order_id, point_id: pointId }));
@@ -156,76 +180,112 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
       },
     );
   };
-  const footer = buttons.length + slot.length > 0;
-  const classes = ['pc', r.state === 'ready' || r.state === 'hold' || r.state === 'sent' ? r.state : null, next ? 'pc--next' : null, late !== null ? 'pc--late' : null].filter((c) => c !== null).join(' ');
+  const classes = [
+    'pc',
+    'pc--r3',
+    st === 'ready' || st === 'hold' || st === 'sent' ? st : null,
+    next ? 'pc--next' : null,
+    late?.kind === 'order' ? 'pc--lateb' : null,
+    late?.kind === 'waiting' ? 'pc--late' : null,
+  ]
+    .filter((c) => c !== null)
+    .join(' ');
   const [byBefore, byAfter = ''] = readyPlanned ? t('q.ready_planned').split('{t}') : t('pass.ready_by').split('{time}');
-  // ⚠️ 03b v1.0.16 §3.4 (R3-B-1, R3-M-5): the pickup time (Boost keeps it) and the pickup card's station-less lines,
-  // under "From the counter", outside the pick and Handover sheets
+  // ⚠️ 03b v1.0.16 §3.4 (R3-B-1, R3-M-5): the pickup time and the pickup card's station-less lines ("From the counter")
   const pickup = order.pickup_at_ms ?? null;
   const [puBefore, puAfter = ''] = t('pass.pickup_label').split('{time}');
   const counter = pickup === null ? [] : (order.no_station_lines ?? []);
+  const mins = Math.max(0, Math.floor((now - order.placed_at) / 60_000));
+  // ⚠️ KR3-3 (KQ16-2): a billed order is " · Paid" on any card (was the PAID chip); the screen's bill read wins
+  const paidShown = paid ?? (order.paid === true ? 'paid' : null);
+  const typeIcon = type === 'dine_in' ? 'dine_in' : type === 'parking' ? 'car' : 'bag';
 
   return (
-    <article className={classes} data-order={order.order_id} {...(orders !== undefined && orders.length > 1 ? { 'data-orders': orders.join(' ') } : {})}>
+    <article
+      className={classes}
+      data-order={order.order_id}
+      data-late={late?.kind ?? 'none'}
+      {...(motion !== null ? { 'data-motion': motion } : {})}
+      {...(orders !== undefined && orders.length > 1 ? { 'data-orders': orders.join(' ') } : {})}
+    >
       <div className="pc__h">
-        <div className="pc__id">
-          <Ident order={order} />
-          {order.pickup_at_ms != null && (
-            // ⚠️ v1.0.17 (frame PackerPass): a phone (pickup) order shows the phone glyph by its token
-            <span className="pc__ph" title={t('pass.phone_order')} aria-label={t('pass.phone_order')}>
-              <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 3.5h3l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15.5 15.5 0 0 1 4 5.5a2 2 0 0 1 2-2z" />
-              </svg>
-            </span>
-          )}
-          {/* ⚠️ v1.0.17 §8 (QA design review): the state title and the times on one line beside the token */}
-          <span className="pc__t">
-            {next && <b className="pc__next">{t('pass.pack_next')}</b>}
-            {!next && r.state === 'sent' && readyBy !== null && <b className="pc__next pc__next--wait">{t('pass.waiting_counter')}</b>}
+        <Ident order={order} />
+        <span className="pc__hm">
+          <span className="pc__ty" data-type={type}>
+            <PassIcon name={typeIcon} />
+            <span>{t(`pass.filter.${type}`)}</span>
+            {paidShown !== null && (
+              <span className="pc__pd" data-paid={paidShown}>
+                {' · '}
+                <b>{t(paidShown === 'paid' ? 'pass.r3.paid' : 'pass.r3.unpaid')}</b>
+              </span>
+            )}
+            {order.pickup_at_ms != null && (
+              // ⚠️ v1.0.17 (frame PackerPass): a phone (pickup) order shows the phone glyph
+              <span className="pc__ph" title={t('pass.phone_order')} aria-label={t('pass.phone_order')}>
+                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 3.5h3l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15.5 15.5 0 0 1 4 5.5a2 2 0 0 1 2-2z" />
+                </svg>
+              </span>
+            )}
+          </span>
+          <span className="pc__t pc__ms">
+            {late?.kind === 'order' ? (
+              <span className="pc__lt c-warn" data-late-mark="order" aria-label={fill(t('pass.r3.order_late'), { n: String(late.minutes) })}>
+                <PassIcon name="late" />
+                <span className="num">{late.minutes}</span>
+              </span>
+            ) : readyAt !== null && st === 'sent' ? (
+              <span className="pc__m pc__rdat c-ok" data-ready-at="" {...(readyTitle !== null ? { title: readyTitle } : {})}>
+                <Num text={t('pass.r3.ready_at')} slot="{time}" value={timeText(readyAt, utcOffsetMs)} />
+              </span>
+            ) : (
+              <span className="pc__m pc__min" data-min="">
+                <b>
+                  <Num text={t('pass.r3.min')} slot="{n}" value={String(mins)} />
+                </b>
+              </span>
+            )}
+            {rowCount > LONG_CARD_ROWS && (
+              <span className="pc__m pc__of" data-of-done="">
+                {fill(t('pass.r3.of_done'), { done: String(doneN), all: String(open.length) })}
+              </span>
+            )}
+            {next && <b className="pc__m pc__next">{t('pass.pack_next')}</b>}
+            {!next && st === 'sent' && readyBy !== null && <b className="pc__m pc__next pc__next--wait">{t('pass.waiting_counter')}</b>}
             {/* ⚠️ 03b v1.0.27 KQ12-1 (QA12-1 (4)): the table was marked clean with this paid food not served */}
             {order.identifier.kind === 'table' && order.identifier.cleared === true && (
-              <b className="pc__next pc__clr" data-cleared="">
+              <b className="pc__m pc__next pc__clr" data-cleared="">
                 {t('pass.table_cleared')}
               </b>
             )}
-            {/* ⚠️ 03b v1.0.23 KQ1-3 (D1-3): a round the guest already paid for shows PAID */}
-            {/* ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): and every card whose order is billed (paid), not only paid-first rounds */}
-            {(order.paid === true || order.lines.some((l) => l.paid === true)) && <b className="pc__next pc__paid">{t('pass.paid')}</b>}
-            <span className="pc__ms">
-              {readyBy !== null && (
-                <span className="pc__m" {...(readyPlanned ? { 'data-planned': '' } : {})}>
-                  {byBefore}
-                  <span className="num">{timeText(readyBy, utcOffsetMs)}</span>
-                  {byAfter}
-                </span>
-              )}
-              {/* ⚠️ 03b v1.0.21 (QA-R3, BUG-5): the counter's struck promise beside "Ready ~"; it stands for the pickup */}
-              {readyPlanned && struckPromise !== null && (
-                <s className="pc__m muted num" dir="ltr" data-promise="">
-                  {timeText(struckPromise, utcOffsetMs)}
-                </s>
-              )}
-              {pickup !== null && !(readyPlanned && struckPromise !== null) && (
-                <span className="pc__m pc__pickup">
-                  {puBefore}
-                  <span className="num">{timeText(pickup, utcOffsetMs)}</span>
-                  {puAfter}
-                </span>
-              )}
-              <Placed ms={order.placed_at} utcOffsetMs={utcOffsetMs} />
-              {/* ⚠️ v1.0.17 §8 (03b §3.4 "No screen" chip): a one-station card of a screenless station says it here */}
-              {oneScreenless !== null && <span className="pc__m pc__nos">{fill(t('pass.group_no_screen'), { station: oneScreenless })}</span>}
-            </span>
+            {readyBy !== null && (
+              <span className="pc__m" {...(readyPlanned ? { 'data-planned': '' } : {})}>
+                {byBefore}
+                <span className="num">{timeText(readyBy, utcOffsetMs)}</span>
+                {byAfter}
+              </span>
+            )}
+            {readyPlanned && struckPromise !== null && (
+              <s className="pc__m muted num" dir="ltr" data-promise="">
+                {timeText(struckPromise, utcOffsetMs)}
+              </s>
+            )}
+            {pickup !== null && !(readyPlanned && struckPromise !== null) && (
+              <span className="pc__m pc__pickup">
+                {puBefore}
+                <span className="num">{timeText(pickup, utcOffsetMs)}</span>
+                {puAfter}
+              </span>
+            )}
           </span>
-        </div>
-        {pill !== null && (
-          <span className={pill.cls}>
-            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-              {pill.icon}
-            </svg>
-            {t(pill.key)}
-          </span>
-        )}
+        </span>
+        {/* ⚠️ KR3-3: Reprint = the printer icon in the head's corner, 48 × 48 (03c's card action, one tap) */}
+        {slot.map((a) => (
+          <button key={a.key} type="button" className="btn rp pc__rp" disabled={!up} aria-label={a.label} title={a.label} onClick={() => sameKey(a.key).forEach((x, n) => run(`${a.key}:${n}`, x))}>
+            <PassIcon name="printer" />
+          </button>
+        ))}
       </div>
       {note !== null && (
         <div className="pc__on">
@@ -239,21 +299,38 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
         </div>
       )}
       <div className="pc__ls">
-        {shown.map((g) => {
-          const st = stations.find((s) => s.station_id === g.station_id);
-          const name = st?.name ?? '';
-          // ⚠️ v1.0.17 §8 (QA design review): the station line only on a card with lines of 2+ stations (a one-station
-          // card's "no screen" is the station strip's chip)
+        {groups.map((g) => {
+          const station = stations.find((s) => s.station_id === g.station_id) ?? null;
+          const name = station?.name ?? '';
           return [
-            groups.length > 1 && (
-              <div key={`g-${g.station_id}`} className="pc__g">
-                {st?.screenless === true ? fill(t('pass.group_no_screen'), { station: name }) : name}
+            name !== '' && (
+              <div key={`g-${g.station_id}`} className={station?.dark === true ? 'pc__g pc__g--off' : 'pc__g'} data-station={g.station_id}>
+                {station?.dark === true && <PassIcon name="warn" />}
+                <span>{name}</span>
               </div>
             ),
             ...g.rows.map((r) => {
-              const round = r.line.load_id == null ? undefined : rounds?.get(r.line.load_id);
-              return <LineRow key={r.line.order_item_id} line={r.line} actions={lineActions?.(r.line, r.parts)} {...(round === undefined ? {} : { round })} {...(r.of === undefined ? {} : { of: r.of })} />;
+              const ownDoneAt = r.parts.reduce<number | null>((n, p) => {
+                const at = doneAt?.get(p.order_item_id);
+                return at === undefined ? n : n === null ? at : Math.max(n, at);
+              }, null);
+              const view = rowView(r.line, { station, cardReady, canRun: canRun && lineActions !== undefined, tags: lineTags(r.line), ownDoneAt, nowMs: now });
+              const acts = view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo';
+              return <LineRow key={r.line.order_item_id} line={r.line} view={view} utcOffsetMs={utcOffsetMs} {...(acts && lineActions !== undefined ? { action: lineActions(r.line, r.parts, view.end) } : {})} {...(r.of === undefined ? {} : { of: r.of })} />;
             }),
+            ...g.gone.map((n) => (
+              <div key={`rf-${n.order_item_id}`} className="pl pl--r3 pl--muted pl--struck" data-id={n.order_item_id} data-state="refunded" data-end="none">
+                <span className={`pl__si c-${refundedRow().tone}`} title={t('pass.r3.refunded')}>
+                  <PassIcon name="refunded" />
+                  <span className="sr">{t('pass.r3.refunded')}</span>
+                </span>
+                <span className="pl__t">
+                  <bdi className="pl__nm">{n.item_name}</bdi>
+                  {n.units !== null && n.units > 1 && <span className="q num" dir="ltr">{`×${n.units}`}</span>}
+                </span>
+                <span className="pl__end" />
+              </div>
+            )),
           ];
         })}
         {counter.length > 0 && [
@@ -261,36 +338,23 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
             {t('cart.from_counter')}
           </div>,
           ...counter.map((l) => (
-            <div key={l.order_item_id} className="pl pl--counter" data-id={l.order_item_id}>
+            <div key={l.order_item_id} className="pl pl--r3 pl--counter" data-id={l.order_item_id}>
+              <span className="pl__si c-mute" />
               <span className="pl__t">
-                <span className="q">{qtyText(l.units)}</span>
-                {l.item_name}
+                <bdi className="pl__nm">{l.item_name}</bdi>
+                {l.units > 1 && <span className="q num" dir="ltr">{`×${l.units}`}</span>}
               </span>
+              <span className="pl__end" />
             </div>
           )),
         ]}
       </div>
-      {/* ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): ONE reserved status strip of fixed height between the lines and the buttons —
-          the Due pill and Ask a manager, the Ready band with its Undo, the hand-over row, "Tap Start first", "Not
-          collected"; several at once scroll inside it; it never adds height (the card's height is the screen's one) */}
+      {/* ⚠️ 03b v1.0.40 KQ23-15 (kept in part 1): the reserved status strip — the Ready's Undo and the card's messages */}
       <div className="pc__slot" data-slot="">
-        {due !== null && <div className="pc__duerow">{due}</div>}
         {band}
       </div>
-      {/* ⚠️ KQ23-15: the footer is always drawn (empty when there is no button), so nothing above it ever moves */}
-      <div className={footer ? (buttons.length <= 1 ? 'pc__f pc__f--1' : 'pc__f') : 'pc__f pc__f--none'}>
-        {buttons}
-        {slot.map((a) => (
-          <button key={a.key} type="button" className="btn rp" disabled={!up} onClick={() => sameKey(a.key).forEach((x, n) => run(`${a.key}:${n}`, x))}>
-            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M7 9V3.5h10V9" />
-              <rect x="3.5" y="9" width="17" height="8" rx="2" />
-              <path d="M7 14.5h10V21H7z" />
-            </svg>
-            {a.label}
-          </button>
-        ))}
-      </div>
+      {/* ⚠️ KR3-4: the foot only when it holds something (the main button, its ⏱, the Due panel) */}
+      {foot !== null && foot !== false && <div className="pc__f pc__f--r3">{foot}</div>}
     </article>
   );
 }

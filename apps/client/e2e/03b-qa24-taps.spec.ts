@@ -144,7 +144,7 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
     expect.soft(await dlg.evaluate((d) => d.closest('article.pc') === null), `QA24-2 ${where}: the dialog is not inside the card`).toBe(true);
     // the tap gate: Start now, aimed as it opened, probed and tapped where it was
     await row(page, `A ${where}: Start now?`, async () => undefined, [await aim(page, `Start now (${where})`, ok, false)]);
-    await expect.soft(daal.locator('.stg'), `QA24-2 ${where}: tapped, the line starts`).toContainText('cooking', { timeout: 10_000 });
+    await expect.soft(daal, `QA24-2 ${where}: tapped, the line starts`).toHaveAttribute('data-state', 'flame', { timeout: 10_000 }); // ⚠️ 03b v1.0.45 KR3-1: the flame (was the "cooking" chip)
   }
   await expect(page.locator('.dlg.pass-confirm')).toHaveCount(0);
 
@@ -180,7 +180,7 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
     expect.soft(await onScreen(page, due), 'QA24-2: the 9th line\'s Start now wholly on the screen').toBe(true);
     await row(page, 'B T1 9th line Start now', async () => undefined, [await aim(page, 'T1 9th Start now', due, false)]);
   }
-  await expect.soft(ninth.locator('.stg'), 'QA24-1: the 9th line started').toContainText('cooking', { timeout: 10_000 });
+  await expect.soft(ninth, 'QA24-1: the 9th line started').toHaveAttribute('data-state', 'flame', { timeout: 10_000 }); // ⚠️ v1.0.45 KR3-1
   // its Done: before its time the hub asks "Done already? Tap again" — the overlay over the Done box; the tap there confirms
   await row(page, 'B T1 9th line Done', async () => undefined, [await aim(page, 'T1 9th Done', ninth.locator('.btn--done'))]);
   // the printer is down: "Not printed yet · Mark done anyway?" (KQ17-2) first, in the page layer
@@ -197,7 +197,7 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
     // the ask lives CONFIRM_MS (5 s, tap-rule.ts, KQ24-7): probed at +0 and +2.5 s, then tapped
     await row(page, 'B T1 9th line Done again', async () => undefined, [confirm], [0, 2_500]);
   }
-  await expect.soft(ninth.locator('.stg'), 'QA24-1: the 9th line is done').toContainText('done', { timeout: 10_000 });
+  await expect.soft(ninth, 'QA24-1: the 9th line is done').toHaveAttribute('data-state', 'tick', { timeout: 10_000 }); // ⚠️ v1.0.45 KR3-1
 
   // (c) QA24-10: the window loses 46 px of height (the browser bar), then gets it back; the taps aimed before hit
   const hBefore = await page.evaluate(() => document.querySelector<HTMLElement>('.pcards')?.dataset['cardH']);
@@ -222,7 +222,7 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
     'D a card done and served (its slot stays empty), 15 s pause',
     async () => {
       for (const id of gone.ids) {
-        if ((await lineOf(gone, gone.ids.indexOf(id)).locator('.stg').textContent())?.includes('waiting')) await imran.command(request, 'StartItem', { order_item_id: id, early: true });
+        if ((await lineOf(gone, gone.ids.indexOf(id)).getAttribute('data-state')) === 'ring') /* ⚠️ v1.0.45 KR3-1: the ring = waiting */ await imran.command(request, 'StartItem', { order_item_id: id, early: true });
         await imran.command(request, 'DoneItem', { order_item_id: id, confirm: true });
       }
       await bilal.command(request, 'MarkServed', { lines: [{ order_id: gone.order_id, order_item_ids: gone.ids }] });

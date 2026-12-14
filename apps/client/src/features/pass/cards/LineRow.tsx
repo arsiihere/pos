@@ -1,98 +1,92 @@
 import { Fragment, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
-import { lineTags } from '../../kds/slots';
-import { priorityText } from '../../kds/station/parts';
+import { timeText } from '../../alerts/labels';
 import type { PointLine } from '../contracts';
-import { qtyText } from '../../kds/station/qty';
+import { PassIcon } from './icons';
+import type { RowEnd, RowView } from './marks';
 
-// 03b v1.0.8 §3.4 (P2; frame 03b-C11 in PassCards / Pass): one Pass line — units x item, the slot tags (03c `printed`)
-// and the stage chip (waiting / cooking / done / handed over: icon + word + colour), the options and kitchen note
-// under it, then the line's own actions (P3: Start / Done on a screenless station). A handed-over line is muted.
+// ⚠️ 03b v1.0.45 KR3-1, KR3-2 (Pass redesign round 3; design `Final`, `Icons`): one Pass dish row, 48 px — the state icon
+// at its start (ring / flame / tick, green with the whole card ready, red ⊘ refunded), the name and quantity (bold while
+// not done, muted when done), then ONE thing at its end: the Start / Done pill or the Undo (`action`, drawn by
+// ScreenlessActions), else one icon (+ number). What the row shows comes from `rowView` (marks.ts) only.
+// The options, kitchen note and "Moved from …" stay on their own line under the name.
 
-const ICON: Record<'waiting' | 'cooking' | 'done' | 'handed_over', ReactNode> = {
-  waiting: (
-    <>
-      <path d="M7 3.5h10" />
-      <path d="M7 20.5h10" />
-      <path d="M8 3.5c0 5 8 5 8 8.5s-8 3.5-8 8.5" />
-      <path d="M16 3.5c0 5-8 5-8 8.5s8 3.5 8 8.5" />
-    </>
-  ),
-  cooking: <path d="M12 21c-4 0-6.5-2.6-6.5-6.2 0-3.6 2.8-5.6 4-8.8 2.2 1.4 2.8 3.6 2.6 5.4 1.2-.4 2-1.6 2.2-3 2 1.8 2.2 4.2 2.2 6.4C16.5 18.4 15 21 12 21z" />,
-  done: <path d="M5 12.5l4.5 4.5L19 7.5" />,
-  handed_over: (
-    <>
-      <circle cx="8" cy="8" r="3.5" />
-      <path d="M2.5 20a5.5 5.5 0 0 1 11 0" />
-      <path d="M15 12h6" />
-      <path d="M18.5 9l3 3-3 3" />
-    </>
-  ),
-};
-const TONE = { waiting: 'c-mute', cooking: 'c-warn', done: 'c-ok', handed_over: 'c-info' } as const;
-
-export function stageOf(line: PointLine): keyof typeof TONE {
+/** ⚠️ 03b v1.0.11 / v1.0.26: kept for the Ready / Hand-over sheets' stage words (pickers, not cards) */
+export function stageOf(line: PointLine): 'waiting' | 'cooking' | 'done' | 'handed_over' {
   if (line.handed_over) return 'handed_over';
   return line.stage === 'added' ? 'waiting' : line.stage;
 }
 
-function tagChip(tag: { key: string; label: string }) {
-  return (
-    <span key={tag.key} className={tag.key === 'not_printed' ? 'ptag ptag--warn' : 'ptag'} data-tag={tag.key} title={tag.label}>
-      <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M7 9V3.5h10V9" />
-        <rect x="3.5" y="9" width="17" height="8" rx="2" />
-        <path d="M7 14.5h10V21H7z" />
-      </svg>
-      {tag.label}
-    </span>
-  );
+/** the row end's icon (+ number), or nothing; an action pill or the Undo is the caller's */
+export function RowMark({ end, utcOffsetMs = 0 }: { end: RowEnd; utcOffsetMs?: number }) {
+  if (end.kind === 'not_printed')
+    return (
+      <span className="pl__mk c-warn" data-mark="not_printed" title={end.title} aria-label={end.title} role="img">
+        <PassIcon name="not_printed" />
+      </span>
+    );
+  if (end.kind === 'next_round' || (end.kind === 'start' && end.next !== undefined)) {
+    const at = end.kind === 'next_round' ? end.at : (end.next?.at ?? null);
+    const label = at === null ? t('pass.r3.next_round') : fill(t('pass.r3.next_round_at'), { time: timeText(at, utcOffsetMs) });
+    return (
+      <span className="pl__mk c-mute" data-mark="next_round" title={label} aria-label={label} role="img">
+        <PassIcon name="clock" />
+        {at !== null && <span className="num">{timeText(at, utcOffsetMs)}</span>}
+      </span>
+    );
+  }
+  if (end.kind === 'priority') {
+    const label = end.minutes === null ? t('kds.priority_short') : fill(t('pass.r3.priority'), { n: String(end.minutes) });
+    return (
+      <span className="pl__mk c-warn" data-mark="priority" title={label} aria-label={label} role="img">
+        <PassIcon name="late" />
+        {end.minutes !== null && <span className="num">{end.minutes}</span>}
+      </span>
+    );
+  }
+  return null;
 }
 
-export function LineRow({ line, actions, round, of }: { line: PointLine; actions?: ReactNode; round?: string; of?: { done: number; all: number } }) {
-  const stage = stageOf(line);
-  const tags = lineTags(line);
+export interface LineRowProps {
+  line: PointLine;
+  view: RowView;
+  /** the Start / Done pill or the Undo (ScreenlessActions) when `view.end` is one */
+  action?: ReactNode;
+  /** ⚠️ 03b v1.0.23 KQ1-1: a split line part done — "n of m" after the quantity */
+  of?: { done: number; all: number };
+  utcOffsetMs?: number;
+}
+
+export function LineRow({ line, view, action, of, utcOffsetMs = 0 }: LineRowProps) {
   // ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note is an isolated run (<bdi>) with the quotes outside
   const extra: ReactNode[] = [...line.options, ...(line.kitchen_note === null ? [] : [<Fragment key="note">“<bdi>{line.kitchen_note}</bdi>”</Fragment>])];
+  const acts = view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo';
+  const stateWord = view.icon === 'refunded' ? t('pass.r3.refunded') : t(`pass.stage.${stageOf(line)}`);
+  const cls = ['pl', 'pl--r3', view.muted ? 'pl--muted' : null, line.handed_over ? 'ho' : null, view.struck ? 'pl--struck' : null].filter((c) => c !== null).join(' ');
   return (
-    <div className={[line.handed_over ? 'pl ho' : 'pl', actions !== undefined ? 'pl--acts' : null].filter((c) => c !== null).join(' ')} data-id={line.order_item_id}>
-      <span className="pl__t">
-        <span className="q">{qtyText(line.units)}</span>
-        {line.item_name}
+    <div className={cls} data-id={line.order_item_id} data-state={view.icon} data-end={view.end.kind}>
+      <span className={`pl__si c-${view.tone}`} title={stateWord}>
+        <PassIcon name={view.icon} />
+        <span className="sr">{stateWord}</span>
       </span>
-      {/* ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): the line's Start / Done / Undo in ONE fixed box beside the name (its ask is an
-          overlay), and the chips on their own non-wrapping row under it — a line's height never changes with its stage */}
-      {actions !== undefined && <span className="pl__acts">{actions}</span>}
-      {/* ⚠️ 03b v1.0.42 KQ24-8 (QA24-8): the chips never shrink into each other — a warning print tag first (whole), then
-          the stage chip, the other print tags, the round, priority and "n of m done"; each keeps its whole text (also in
-          its title), the row cuts at its end */}
-      <span className="row">
-        {tags.filter((tag) => tag.key === 'not_printed').map(tagChip)}
-        <span className={`stg ${TONE[stage]}`} title={t(`pass.stage.${stage}`)}>
-          <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-            {ICON[stage]}
-          </svg>
-          {t(`pass.stage.${stage}`)}
-        </span>
-        {tags.filter((tag) => tag.key !== 'not_printed').map(tagChip)}
-        {/* ⚠️ 03b v1.0.13 §3.4 (STAB-6, STAB-7): the round tag and the "Priority · n min late" chip */}
-        {round !== undefined && (
-          <span className="kround" data-round title={round}>
-            {round}
+      <span className="pl__t">
+        <bdi className="pl__nm">{line.item_name}</bdi>
+        {line.units > 1 && (
+          <span className="q num" dir="ltr">
+            {`×${line.units}`}
           </span>
         )}
-        {line.priority != null && (
-          <span className="kmk c-warn kmk--prio" title={priorityText(line.priority)}>
-            {priorityText(line.priority)}
-          </span>
-        )}
-        {/* ⚠️ 03b v1.0.23 KQ1-1 (D1-1): a split line part done reads "3 of 4 done" */}
         {of !== undefined && (
-          <span className="kround" data-of title={fill(t('pass.of_done'), { done: String(of.done), all: String(of.all) })}>
+          <span className="pl__of num" data-of="">
             {fill(t('pass.of_done'), { done: String(of.done), all: String(of.all) })}
           </span>
         )}
+      </span>
+      <span className="pl__end">
+        {(view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo') && view.end.warn !== undefined && <RowMark end={{ kind: 'not_printed', title: view.end.warn }} />}
+        {view.end.kind === 'start' && view.end.next !== undefined && <RowMark end={view.end} utcOffsetMs={utcOffsetMs} />}
+        {acts ? action : <RowMark end={view.end} utcOffsetMs={utcOffsetMs} />}
       </span>
       {extra.length > 0 && (
         <span className="pl__o">
@@ -104,8 +98,7 @@ export function LineRow({ line, actions, round, of }: { line: PointLine; actions
           ))}
         </span>
       )}
-      {/* ⚠️ 03b v1.0.16 §3.10, §6.15 (R3-M-1), D7: a line a Pass archive moved here, with the old point's name, on its own
-          full-width line under the item (the status row keeps its width) */}
+      {/* ⚠️ 03b v1.0.16 §3.10, §6.15 (R3-M-1), D7: a line a Pass archive moved here, with the old point's name */}
       {line.moved_from !== undefined && (
         <span className="pl__o">
           <span className="kround" data-moved>
