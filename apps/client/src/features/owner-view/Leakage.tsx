@@ -247,6 +247,17 @@ function shiftLine(view: OwnerLeaksView, s: OwnerShift) {
   );
 }
 
+/** final kit Q07-100: the hub labels a weighed line "<name> · weighed" (no count; kg deferred, §12.3); the tag is translated. */
+const WEIGHED = ' · weighed';
+function EvidenceLabel({ label }: { label: string }) {
+  if (!label.endsWith(WEIGHED)) return <Ltr>{label}</Ltr>;
+  return (
+    <>
+      <Ltr>{label.slice(0, -WEIGHED.length)}</Ltr> · {t('owner_view.weighed')}
+    </>
+  );
+}
+
 function ShiftChip({ s }: { s: OwnerShift }) {
   if (s.closed_at === null || s.variance_minor === null) return <span className="ov-tag">{t('owner_view.shift_still_open')}</span>; // final kit Q07-103: one shift (ur ابھی کھلی)
   if (s.variance_minor === 0)
@@ -504,7 +515,7 @@ function KindDetail({
                       <div className="ov-evr__h">
                         <Ltr>{clock(e.at, view.utc_offset_ms)}</Ltr>
                         <span className="ov-evr__label">
-                          <Ltr>{e.label}</Ltr>
+                          <EvidenceLabel label={e.label} />
                         </span>
                         <Amt minor={e.value_minor} />
                       </div>

@@ -190,6 +190,7 @@ Generated from `gen/strings.py` (`python3 gen/docs.py`). **Source:**
 | `owner_view.shift_line` | new | {range} · expected {e} · counted {c} | {range} · ہونا چاہیے {e} · گنا {c} |
 | `owner_view.shift_open` | new | Still open since {t} | {t} سے ابھی کھلی |
 | `owner_view.shift_still_open` | new | Still open | ابھی کھلی |
+| `owner_view.weighed` | new | weighed | وزن سے |
 | `owner_view.exact` | new | Exact | پورا |
 | `owner_view.signoff_wait` | new | Sign-off waiting | منظوری باقی |
 | `owner_view.signed_off` | new | Signed off | منظور شدہ |

@@ -113,6 +113,8 @@ export interface OwnerAuditRow {
   item_id: string | null;
   /** v0.9.8 Q07-76: a deal part folds into its header's row; absent on older inputs. */
   line_kind?: string | null;
+  /** final kit Q07-100: the line's sale unit (`order_lines.sale_unit`); g / ml = weighed */
+  sale_unit?: string | null;
   parent_order_item_id?: string | null;
   /** A void: a printed check showed the line before the void (`CHECK_SHOWED_BEFORE`, A2). */
   after_print: boolean;
@@ -235,7 +237,9 @@ function labeller(i: OwnerInputs) {
     seating: (id: string) => place(i.labels.seatings[id]),
     bill: (id: string | null | undefined) => place(id == null ? undefined : i.labels.bills[id]),
     order: (id: string | null, table_id: string | null) => place(id === null ? undefined : i.labels.orders[id], table_id),
-    line: (item_id: string | null, units: number | null) => `${(item_id === null ? undefined : n.items[item_id]) ?? '—'} × ${units ?? '—'}`,
+    // final kit Q07-100: a weighed line (sale unit g / ml) has no count to show (kg deferred, §12.3, Q07-23)
+    line: (item_id: string | null, units: number | null, sale_unit?: string | null) =>
+      `${(item_id === null ? undefined : n.items[item_id]) ?? '—'}${sale_unit === 'g' || sale_unit === 'ml' ? ' · weighed' : ` × ${units ?? '—'}`}`,
     shift: (staff_id: string) => `${n.staff[staff_id] ?? '—'} shift`,
   };
 }
@@ -269,7 +273,7 @@ function leaksOf(i: OwnerInputs) {
   const comp = leakOf(
     r.comps.value_minor - r.comps.removals.value_minor,
     compRows.length,
-    compRows.map((c) => att({ value_minor: c.amount_minor ?? c.value_minor ?? 0, requester_id: c.actor_staff_id, approver_id: c.approver_staff_id, reason_code: key(c.comp_category, REASON_CODE_PATTERN) }, (a) => ev(c.recorded_at, refOf('line', c.order_item_id), label.line(c.item_id, c.units), a))),
+    compRows.map((c) => att({ value_minor: c.amount_minor ?? c.value_minor ?? 0, requester_id: c.actor_staff_id, approver_id: c.approver_staff_id, reason_code: key(c.comp_category, REASON_CODE_PATTERN) }, (a) => ev(c.recorded_at, refOf('line', c.order_item_id), label.line(c.item_id, c.units, c.sale_unit), a))),
   );
 
   // reopen: the report's entries (05 patch)
@@ -306,7 +310,7 @@ function leaksOf(i: OwnerInputs) {
   }
   const voidRows = voided.map(({ v, value }) =>
     att({ value_minor: value, requester_id: v.actor_staff_id, approver_id: v.approver_staff_id, reason_code: key(v.reason_code, REASON_CODE_PATTERN) }, (a) => {
-      const e = ev(v.recorded_at, refOf('line', v.order_item_id), label.line(v.item_id, v.units), a);
+      const e = ev(v.recorded_at, refOf('line', v.order_item_id), label.line(v.item_id, v.units, v.sale_unit), a);
       return e === null ? null : { ...e, after_print: v.after_print };
     }),
   );

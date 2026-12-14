@@ -126,6 +126,12 @@ describe('[07 v0.9.2 §3.4; T3] leak values and splits', () => {
     expect(doc.sums.evidence.return.map((e) => [e.ref, e.label, e.value_minor])).toEqual([['bill:B2', '#42', 15_000]]);
   });
 
+  it('[final kit Q07-100] a weighed line (sale unit g / ml) is labelled "<name> · weighed", never "× N"; a counted one keeps "× N"', () => {
+    const doc = foldOwnerDay(inputs(report(), [row('item_voided', { units: 1, unit_price_minor: 375_000, sale_unit: 'g' }), row('item_voided', { units: 2, sale_unit: 'each' }), row('line_comped', { units: 1, value_minor: 500, sale_unit: 'ml' })]));
+    expect(doc.sums.evidence.void.map((e) => e.label).sort()).toEqual(['Karahi · weighed', 'Karahi × 2']);
+    expect(doc.sums.evidence.comp.map((e) => e.label)).toEqual(['Karahi · weighed']);
+  });
+
   it('void: refund_minor, else units × unit price; A2 after_print over ALL voids while evidence keeps the newest 50', () => {
     const voids = Array.from({ length: 60 }, (_, i) => row('item_voided', { units: 2, unit_price_minor: 500, reason_code: 'wrong_item', after_print: i === 0 }));
     voids.push(row('item_voided', { refund_minor: 700, units: 3, after_print: true }));

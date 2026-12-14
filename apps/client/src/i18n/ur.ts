@@ -3794,6 +3794,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.shift_line': '{range} · ہونا چاہیے {e} · گنا {c}',
   'owner_view.shift_open': '{t} سے ابھی کھلی',
   'owner_view.shift_still_open': 'ابھی کھلی',
+  'owner_view.weighed': 'وزن سے',
   'owner_view.exact': 'پورا',
   'owner_view.signoff_wait': 'منظوری باقی',
   'owner_view.signed_off': 'منظور شدہ',

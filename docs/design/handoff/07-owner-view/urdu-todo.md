@@ -328,3 +328,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.shift_still_open` | Still open (one shift; final kit Q07-103) | ابھی کھلی |
 | `food_cost.status.no_recipe` | No recipe (07 margin column; final kit Q07-102) | ترکیب نہیں |
 | `food_cost.status.partial` | Partial (07 margin column) | جزوی |
+| `owner_view.weighed` | weighed (a weighed void / comp row; final kit Q07-100) | وزن سے |

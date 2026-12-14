@@ -2056,3 +2056,27 @@ describe('[final kit Q07-99, Q07-101, Q07-102, Q07-103] copy', () => {
     expect(q('[data-ref="shift:SH3"] .ov-tag')?.textContent).toBe('ابھی کھلی');
   });
 });
+
+describe('[final kit Q07-100] a weighed void evidence row', () => {
+  const weighed = () => {
+    const kinds = LEAKS.kinds!.map((k) => (k.kind === 'void' ? { ...k, evidence: [{ ...k.evidence[0]!, label: 'Fried Fish (per kg) · weighed', value_minor: 375_000 }] } : k));
+    return fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view: { ...LEAKS, kinds } } }) }).api;
+  };
+  it('shows "Fried Fish (per kg) · weighed · 3,750", no "× N"', async () => {
+    window.location.hash = '#/?tab=leakage&kind=void';
+    await show(weighed());
+    const row = q('[data-detail="void"] .ov-evr__h')?.textContent ?? '';
+    expect(row).toContain('Fried Fish (per kg) · weighed');
+    expect(row).toContain('3,750');
+    expect(row).not.toMatch(/× \d/);
+  });
+  it('in Urdu the tag is Urdu', async () => {
+    setLanguage('ur');
+    window.location.hash = '#/?tab=leakage&kind=void';
+    await show(weighed());
+    const row = q('[data-detail="void"] .ov-evr__h')?.textContent ?? '';
+    expect(row).toContain('Fried Fish (per kg)');
+    expect(row).toContain('وزن سے');
+    expect(row).not.toContain('weighed');
+  });
+});

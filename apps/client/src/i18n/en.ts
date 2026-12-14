@@ -6080,6 +6080,7 @@ export const en = {
   'owner_view.shift_line': '{range} · expected {e} · counted {c}',
   'owner_view.shift_open': 'Still open since {t}',
   'owner_view.shift_still_open': 'Still open',
+  'owner_view.weighed': 'weighed',
   'owner_view.exact': 'Exact',
   'owner_view.signoff_wait': 'Sign-off waiting',
   'owner_view.signed_off': 'Signed off',

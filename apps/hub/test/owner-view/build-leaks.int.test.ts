@@ -273,6 +273,18 @@ describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 
     expect(k.return.value_minor).toBe(0);
   });
 
+  it('[final kit Q07-100] a weighed void: read 9 carries the line\'s sale unit; its evidence label is "<name> · weighed", no "× N"', async () => {
+    hub = await startOwnerHub();
+    const day = sessionId(hub);
+    const w = takeawayOrder(hub, { prefix: 'WV' });
+    hub.deps.db.prepare("UPDATE order_lines SET sale_unit = 'g', quantity = 1250 WHERE order_item_id = ?").run(w.line); // a weighed line (1.25 kg)
+    put(hub, [OI(w.order_id, 'ItemVoided', { order_item_id: w.line, units: 1, requester_staff_id: STAFF.cashier, approver_staff_id: STAFF.manager, reason_code: 'quality' })], STAFF.manager);
+    put(hub, [OI(w.order_id, 'OrderCancelled', { order_id: w.order_id })], STAFF.manager);
+    await closeDay(hub);
+    const { doc } = await build(hub, day);
+    expect(doc.sums.evidence.void.map((e) => e.label)).toEqual(['Naan · weighed']);
+  });
+
   it('[v0.9.7 §21 Q07-68] an open takeaway: the check print is found by the line\'s order (its bill key), so the removal counts before payment', async () => {
     hub = await startOwnerHub();
     const day = sessionId(hub);
