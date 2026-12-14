@@ -1836,3 +1836,17 @@ describe('[Q07-89, v0.9.8 §22] the All-branches strip on Today when every day h
     expect(line).not.toContain('so far');
   });
 });
+
+describe('[Q07-87, v0.9.8 §22] "Rs" on every money tile; "Live · h:mm" keeps its spaces inside the flex pill', () => {
+  it('the card: "Total leakage Rs 23,000"; the Live words are one text run (a flex item would trim the space)', async () => {
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: BRANCHES })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    expect(q('[data-branch="B1"]')?.textContent).toContain('Total leakage Rs 23,000');
+    expect(q('[data-branch="B1"] [data-card-fresh] [data-live-text]')?.textContent).toBe('Live · 2:31 PM');
+  });
+  it('Home tiles: leakage and average bill carry "Rs"', async () => {
+    await show(fixtureApi().api);
+    expect(q('[data-kpi="leakage"] .ov-kpi__v')?.textContent).toMatch(/^Rs /);
+    expect(q('[data-kpi="average"] .ov-kpi__v')?.textContent).toMatch(/^Rs /);
+  });
+});

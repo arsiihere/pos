@@ -5,7 +5,7 @@ import { fill } from '../../i18n/en';
 import type { OwnerBranchesView } from '@pos/domain';
 import type { BranchesPick, OwnerResult } from './api';
 import { clock, dateLabel, delta, moneyShort, type Delta } from './format';
-import { Amt, DeltaChip, Ltr, Rs, Tx } from './parts';
+import { DeltaChip, Ltr, Rs, Tx } from './parts';
 import { useRead } from './useRead';
 
 // 07 v0.9.3 §6.3, §8 owner app landing (A4, D22); frames CF-AllBranches, CF-AllBranches15: the one line, the combined
@@ -217,7 +217,7 @@ function BranchCard({ card, name, dated, current, onOpen }: { card: OwnerBranchC
       {card.business_day_id !== null && (
         <span className="ov-bcard__f">
           <span>
-            {t('owner_view.kpi.leakage')} {card.leak_total_minor === null ? '—' : <Amt minor={card.leak_total_minor} />}
+            {t('owner_view.kpi.leakage')} {card.leak_total_minor === null ? '—' : <Rs minor={card.leak_total_minor} />}
           </span>
           {!(card.earlier_hub && card.rules_n === 0) && <span>{card.rules_n === 0 ? t('owner_view.line.eye_0') : fill(t('owner_view.all.things'), { n: String(card.rules_n) })}</span>}
         </span>
@@ -253,8 +253,11 @@ function CardFresh({ card }: { card: OwnerBranchCard }) {
     return (
       <span className="ov-live" data-card-fresh>
         <span className="ov-dot" aria-hidden="true" />
-        {t('owner_view.live')}
-        {time !== null && <> · {time}</>}
+        {/* Q07-87 (v0.9.8 §22): one text run, so the flex pill keeps the space after the dot */}
+        <span data-live-text>
+          {t('owner_view.live')}
+          {time !== null && <> · {time}</>}
+        </span>
       </span>
     );
   }

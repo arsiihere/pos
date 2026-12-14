@@ -274,7 +274,7 @@ function Kpis({ view, stale, noCmp, atTime, onTab }: { view: OwnerHomeView; stal
     <div className="ov-kpis">
       <button type="button" className="ov-kpi" data-kpi="leakage" onClick={() => onTab('leakage')}>
         <span className="ov-kpi__l">{t('owner_view.kpi.leakage')}</span>
-        <span className="ov-kpi__v">{leak === null ? <Missing reason={t('owner_view.missing_old')} /> : leak === 0 ? <Rs minor={0} /> : <Amt minor={leak} />}</span>
+        <span className="ov-kpi__v">{leak === null ? <Missing reason={t('owner_view.missing_old')} /> : <Rs minor={leak} />}</span>
         {leak !== null &&
           (x !== null ? (
             <DeltaChip lowerIsGood d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
@@ -311,7 +311,7 @@ function Kpis({ view, stale, noCmp, atTime, onTab }: { view: OwnerHomeView; stal
       </button>
       <button type="button" className="ov-kpi" data-kpi="average" onClick={() => onTab('sales')}>
         <span className="ov-kpi__l">{dt('today.avg')}</span>
-        <span className="ov-kpi__v">{m === null ? <Missing reason={t('owner_view.missing_old')} /> : m.bills === 0 ? <Missing reason={t('owner_view.avg_none')} /> : <Amt minor={m.bills_average_minor} />}</span>
+        <span className="ov-kpi__v">{m === null ? <Missing reason={t('owner_view.missing_old')} /> : m.bills === 0 ? <Missing reason={t('owner_view.avg_none')} /> : <Rs minor={m.bills_average_minor} />}</span>
         {sub(t('owner_view.avg_note'))}
       </button>
     </div>
@@ -586,7 +586,7 @@ function YesterdayCard({ view, onOpen }: { view: OwnerHomeView; onOpen: (id: str
       )}
       <div className="ov-yday__kv">
         <Kv label={dt('today.bills')}>{y.bills === null ? '—' : <Ltr>{String(y.bills)}</Ltr>}</Kv>
-        <Kv label={t('owner_view.kpi.leakage')}>{y.leak_minor === null ? '—' : <Amt minor={y.leak_minor} />}</Kv>
+        <Kv label={t('owner_view.kpi.leakage')}>{y.leak_minor === null ? '—' : <Rs minor={y.leak_minor} />}</Kv>
         <Kv label={t('owner_view.eye.title')}>
           <Ltr>{String(y.rules_n)}</Ltr>
         </Kv>
