@@ -8,8 +8,9 @@ import { dishName, type RowEnd, type RowView } from './marks';
 
 // ⚠️ 03b v1.0.45 KR3-1, KR3-2 (Pass redesign round 3; design `Final`, `Icons`): one Pass dish row, 48 px — the state icon
 // at its start (ring / flame / tick, green with the whole card ready, red ⊘ refunded), the name and quantity (bold while
-// not done, muted when done), then ONE thing at its end: the Start / Done pill or the Undo (`action`, drawn by
-// ScreenlessActions), else one icon (+ number). What the row shows comes from `rowView` (marks.ts) only.
+// not done, muted when done), then at its end: the pills (waiting: Start + Done; cooking: Done — every station, owner
+// ruling 14 Dec 2026) or the Undo (`action`, drawn by ScreenlessActions), with the not-printed / ⏲ / ⏱ marks beside
+// them; else one icon (+ number). What the row shows comes from `rowView` (marks.ts) only.
 // The options, kitchen note and "Moved from …" stay on their own line under the name.
 
 /** ⚠️ 03b v1.0.11 / v1.0.26: kept for the Ready / Hand-over sheets' stage words (pickers, not cards) */
@@ -87,6 +88,7 @@ export function LineRow({ line, view, action, of, utcOffsetMs = 0 }: LineRowProp
       <span className="pl__end">
         {(view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo') && view.end.warn !== undefined && <RowMark end={{ kind: 'not_printed', title: view.end.warn }} />}
         {view.end.kind === 'start' && view.end.next !== undefined && <RowMark end={view.end} utcOffsetMs={utcOffsetMs} />}
+        {(view.end.kind === 'start' || view.end.kind === 'done') && view.end.prio !== undefined && <RowMark end={{ kind: 'priority', minutes: view.end.prio.minutes }} />}
         {acts ? action : <RowMark end={view.end} utcOffsetMs={utcOffsetMs} />}
       </span>
       {extra.length > 0 && (

@@ -2,12 +2,17 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { bootDineHub, PEOPLE, STATIONS, type DineHub } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
 import { Api, dineOrder, paidToken } from './03b-qa23-support';
+import { registeredTicks, registerTick } from '../../hub/src/alerts/tick';
+import { loadDeviceMaps } from '../../hub/src/kds/device-roles';
+import { kdsPresenceTick } from '../../hub/src/kds/presence';
 
 // 03b v1.0.45 KR3-1, KR3-3, KR3-4 (Taps3.webp, the round-3 tap table): the taps a task takes on the Pass are the same as
 // before the redesign, or fewer. Every tap is counted (one `tap()` per finger tap) and the task's outcome is checked
 // right after its last one — no ask, no sheet left open:
-//   Start a dish (no screen) 1 · Done a dish 1 · Dine-in Ready to serve → Hand over → waiter 3 ·
-//   Takeaway Bag ready → Handed to customer 2 · Reprint 1.
+//   ⚠️ owner ruling 14 Dec 2026 (KR3-1, STAB-3 kept), on a station with NO screen (Handi) and on one with its OWN WORKING
+//   screen (Karahi): a waiting dish Start 1; a waiting dish Done 2 (Done, then "Not started yet · Start and mark done");
+//   a cooking dish Done 1 · Dine-in Ready to serve → Hand over → waiter 3 · Takeaway Bag ready → Handed to customer 2 ·
+//   Reprint 1.
 
 test.describe.configure({ mode: 'default' });
 test.setTimeout(240_000);
@@ -22,20 +27,26 @@ test.afterEach(async () => {
   await g?.close();
 });
 
-test('[03b v1.0.45 KR3-1, KR3-3, KR3-4] Taps3: Start 1, Done 1, dine-in hand-over 3, takeaway hand-over 2, Reprint 1', async ({ browser, request }) => {
+test('[03b v1.0.45 KR3-1, KR3-3, KR3-4] Taps3 on a no-screen and an own-screen station: waiting Start 1, waiting Done 2, cooking Done 1; dine-in hand-over 3, takeaway hand-over 2, Reprint 1', async ({ browser, request }) => {
   g = await bootDineHub();
+  // the screens are known (device maps, presence tick, as boot does): the Karahi's own KDS is on and working
+  loadDeviceMaps(g.hub.deps.db);
+  if (!registeredTicks().some((r) => r.name === kdsPresenceTick.name)) registerTick(kdsPresenceTick);
+  const karahiKds = await ui.screenOn(browser, g.baseURL, g.kds.karahi, { path: '/kds/', viewport: { width: 800, height: 600 } });
   const bilal = new Api(g, 'bilal', g.tablet1);
   const sana = new Api(g, 'sana', g.counter1);
   await sana.command(request, 'OpenShift', { float_minor: 5_000_00, as_drawer: true });
   // T5: a Chicken Handi (the Handi has no screen: Start / Done are on the Pass row); TK: a Kheer (no screen, done at fire)
   const t5 = await dineOrder(request, bilal, 'T5', ['Chicken Handi']);
+  const t6 = await dineOrder(request, bilal, 'T6', ['Daal Mash']); // a Handi dish done from waiting
+  const t7 = await dineOrder(request, bilal, 'T7', ['Chicken Karahi — Half', 'Mutton Karahi — Half']); // the Karahi has its own screen
   const tk = await paidToken(request, sana, ['Kheer']);
   const firedAt = (id: string) => (g.state().lines[id] as unknown as { fired_at: number | null } | undefined)?.fired_at ?? null;
   for (let i = 0; i < 4; i += 1) {
     g.minutes(1);
     await new Promise((r) => setTimeout(r, 300));
   }
-  await expect.poll(() => [...t5.ids, ...tk.ids].filter((x) => firedAt(x) === null).length, { timeout: 15_000 }).toBe(0);
+  await expect.poll(() => [...t5.ids, ...tk.ids, ...t7.ids].filter((x) => firedAt(x) === null).length, { timeout: 15_000 }).toBe(0);
 
   const s = await ui.screenOn(browser, g.baseURL, g.pass, { viewport: { width: 1280, height: 800 } });
   const page = s.page;
@@ -55,31 +66,57 @@ test('[03b v1.0.45 KR3-1, KR3-3, KR3-4] Taps3: Start 1, Done 1, dine-in hand-ove
     await expect(p.locator('.dlg[role="dialog"]'), 'no sheet or ask left open').toHaveCount(0);
     await expect(p.locator('.pl__ask'), 'no "Done already?" ask').toHaveCount(0);
   };
-  const handi = card(t5).locator(`.pl[data-id="${t5.ids[0]}"]`);
+  const rowOf = (o: { order_id: string; ids: string[] }, n = 0) => card(o).locator(`.pl[data-id="${o.ids[n]}"]`);
+  // the Karahi's screen is its own and working: the strip says so (not "no screen", not offline)
+  await expect(page.locator('.pstrip [data-own-screens]')).toContainText(STATIONS.karahi.name, { timeout: 20_000 });
+  await expect(page.locator('.pstrip [data-offline]')).toHaveCount(0);
 
-  // Start a dish: 1 tap → the flame. ⚠️ KR3-1 (for the owner's OK): a waiting row offers Start only — no Done and so no
-  // "Not started yet · Start and mark done" ask; waiting → done is Start 1 + Done 1 = 2 taps (was Done 1 + the ask's
-  // "Start and mark done" 1 = 2)
-  taps = 0;
-  let waitingToDone = 0;
-  await expect(handi).toHaveAttribute('data-state', 'ring');
-  await expect(handi.locator('.btn--done'), 'KR3-1: no Done on a waiting row').toHaveCount(0);
-  await tap(handi.locator('.btn--start'));
-  await expect(handi).toHaveAttribute('data-state', 'flame', { timeout: 10_000 });
-  await noneOpen(page);
-  expect(taps, 'Start a dish').toBe(1);
-  waitingToDone += taps;
+  /** a waiting row: Start and Done side by side; Start — 1 tap → the flame */
+  const startWaiting = async (row: Locator, what: string) => {
+    await expect(row).toHaveAttribute('data-state', 'ring');
+    await expect(row.locator('.btn--start'), `${what}: Start on the waiting row`).toHaveCount(1);
+    await expect(row.locator('.btn--done'), `${what}: Done on the waiting row too`).toHaveCount(1);
+    taps = 0;
+    await tap(row.locator('.btn--start'));
+    await expect(row).toHaveAttribute('data-state', 'flame', { timeout: 10_000 });
+    await noneOpen(page);
+    expect(taps, `${what}: Start a waiting dish`).toBe(1);
+  };
+  /** a cooking row (it has cooked its time): Done — 1 tap → the tick */
+  const doneCooking = async (row: Locator, what: string) => {
+    await expect(row).toHaveAttribute('data-state', 'flame');
+    await expect(row.locator('.btn--start'), `${what}: no Start once cooking`).toHaveCount(0);
+    taps = 0;
+    await tap(row.locator('.btn--done'));
+    await expect(row).toHaveAttribute('data-state', 'tick', { timeout: 10_000 });
+    await noneOpen(page);
+    expect(taps, `${what}: Done a cooking dish`).toBe(1);
+  };
+  /** a waiting row: Done, then "Not started yet · Start and mark done" (KQ25-7) — 2 taps → the tick */
+  const doneWaiting = async (row: Locator, what: string) => {
+    await expect(row).toHaveAttribute('data-state', 'ring');
+    taps = 0;
+    await tap(row.locator('.btn--done'));
+    const ask = page.locator('.dlg.pass-confirm');
+    await expect(ask.locator('h2')).toHaveText('Not started yet', { timeout: 8_000 });
+    await tap(ask.locator('[data-confirm="ok"]'));
+    await expect(row).toHaveAttribute('data-state', 'tick', { timeout: 10_000 });
+    await noneOpen(page);
+    expect(taps, `${what}: Done a waiting dish`).toBe(2);
+  };
 
-  // Done a dish (it has cooked its time): 1 tap → the tick
-  g.minutes(20);
+  // no screen (Handi): T5's Handi Start, then T6's Daal Done from waiting
+  await startWaiting(rowOf(t5), 'Handi (no screen)');
+  await doneWaiting(rowOf(t6), 'Handi (no screen)');
+  // its own working screen (Karahi): T7's Chicken Karahi Start, its Mutton Karahi Done from waiting
+  await startWaiting(rowOf(t7, 0), 'Karahi (own screen)');
+  await doneWaiting(rowOf(t7, 1), 'Karahi (own screen)');
+  // both cooked their time: Done on each — 1 tap
+  g.minutes(30);
   await page.waitForTimeout(1_000);
-  taps = 0;
-  await tap(handi.locator('.btn--done'));
-  await expect(handi).toHaveAttribute('data-state', 'tick', { timeout: 10_000 });
-  await noneOpen(page);
-  expect(taps, 'Done a dish').toBe(1);
-  waitingToDone += taps;
-  expect(waitingToDone, 'a waiting dish to done (Start, then Done): as before').toBe(2);
+  await doneCooking(rowOf(t5), 'Handi (no screen)');
+  await doneCooking(rowOf(t7, 0), 'Karahi (own screen)');
+  await karahiKds.context.close();
 
   // Dine-in: Ready to serve → Hand over → the waiter: 3 taps
   taps = 0;

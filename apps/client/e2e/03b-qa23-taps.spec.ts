@@ -163,11 +163,15 @@ test('[03b v1.0.40 KQ23-15, KQ23-5] the Pass at 1280 × 800: every row of QA23 P
     await expect(card(o)).toHaveCount(0, { timeout: 20_000 });
   };
 
-  /** ⚠️ 03b v1.0.45 KR3-1: a Start tapped on a line not fired yet asks "Due … · Start now?" (KQ24-2): Start now; the flame */
-  const started = async (l: Locator) => {
-    const ok = page.locator('.dlg.pass-confirm [data-confirm="ok"]');
-    if (await ok.waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false)) await ok.click();
-    await expect(l).toHaveAttribute('data-state', 'flame', { timeout: 10_000 });
+  // ⚠️ 03b v1.0.45 KR3-1 (owner ruling 14 Dec 2026, STAB-3 kept): a waiting row offers Start AND Done on every station, so
+  // these rows are as before part 1.
+  // ⚠️ 03b v1.0.43 KQ25-7: a tap on Done on a line not started (the target of rows "—" and 12a) opens "Not started yet";
+  // Cancel sends nothing, so the line stays as the hub's old refusal left it
+  const cancelNotStarted = async () => {
+    const ask = page.locator('.dlg.pass-confirm', { hasText: 'Not started yet' });
+    await expect(ask).toBeVisible({ timeout: 10_000 });
+    await ask.locator('[data-confirm="cancel"]').click();
+    await expect(ask).toHaveCount(0);
   };
 
   // 1 · Token 1 Done, then Start on Token 2
@@ -203,32 +207,44 @@ test('[03b v1.0.40 KQ23-15, KQ23-5] the Pass at 1280 × 800: every row of QA23 P
   // 10 · T7 marked served on the tablet (its card leaves), then Start on T3's Naan
   const t3Naan = await aimOr(page, 'T3 Naan Start', btn(t3, 'Garlic Naan', 'start'));
   await row(page, '10 T7 served on the tablet → T3 Naan Start', () => bilal.command(request, 'MarkServed', { lines: [{ order_id: t7.order_id, order_item_ids: t7.ids }] }).then(() => undefined), [t3Naan], gone(t7));
-  // — · Token 1 handed to the customer (its card leaves after the undo bar), then ~~Done~~ ⚠️ 03b v1.0.45 KR3-1: Start on
-  // T2's Margarita (a waiting row offers Start only, in the same end slot; KQ25-7's "Not started yet" stays for a Done
-  // the hub answers "not started", unit-tested in actions/screenless.test.tsx)
-  const t2Marg = await aimOr(page, 'T2 Margarita Start', btn(t2, 'Mint Margarita', 'start'), foot(tk1, 'btn--customer'));
-  await row(page, '— TK1 handed to customer, left → T2 Start', () => foot(tk1, 'btn--customer').click(), [t2Marg], gone(tk1));
-  await started(line(t2, 'Mint Margarita'));
+  // — · Token 1 handed to the customer (its card leaves after the undo bar), then Done on T2's Margarita
+  const t2Marg = await aimOr(page, 'T2 Margarita Done', btn(t2, 'Mint Margarita', 'done'), foot(tk1, 'btn--customer'));
+  await row(page, '— TK1 handed to customer, left → T2 Done', () => foot(tk1, 'btn--customer').click(), [t2Marg], gone(tk1));
+  // ⚠️ 03b v1.0.43 KQ25-7: T2's Margarita is not started, so its Done (the tap above) opens "Not started yet"
+  await cancelNotStarted();
   // 11 · T1 marked served, then Start on T2's Handi
   const t2Handi = await aimOr(page, 'T2 Handi Start', btn(t2, 'Chicken Handi', 'start'));
   await row(page, '11 T1 served → T2 Start', () => bilal.command(request, 'MarkServed', { lines: [{ order_id: t1.order_id, order_item_ids: t1.ids }] }).then(() => undefined), [t2Handi], gone(t1));
-  // 12 · ⚠️ 03b v1.0.45 KR3-1: ~~Done before Start on T4 opens "Not started yet" (KQ25-7, QA25-7)~~ — a waiting row offers
-  // Start only: T4's Daal is started (its "Due … · Start now?" answered if the hub asks), then Start on T3's Daal
-  const t3Start = await aimOr(page, 'T3 Daal Start', btn(t3, 'Daal Mash', 'start'), btn(t4, 'Daal Mash', 'start'));
+  // 12 · ⚠️ 03b v1.0.43 KQ25-7 (QA25-7): ~~"Tap Start first" on T4 appears~~ — Done before Start on T4 opens "Not started
+  // yet · Start and mark done / Cancel"; Cancel, then T4 is started; Done on T3 and Start on T4 / Token 4
+  const t3Done = await aimOr(page, 'T3 Done', btn(t3, 'Daal Mash', 'done'), btn(t4, 'Daal Mash', 'done'));
   await row(
     page,
-    '12a T4 Start → T3 Start',
+    '12a T4 "Not started yet" → Cancel → T3 Done',
+    async () => {
+      await btn(t4, 'Daal Mash', 'done').click();
+      const dlg = page.locator('.dlg.pass-confirm', { hasText: 'Not started yet' });
+      await expect(dlg).toBeVisible({ timeout: 10_000 });
+      await dlg.locator('[data-confirm="cancel"]').click();
+      await expect(dlg).toHaveCount(0);
+      await expect(card(t4).locator('.pc__msg')).toHaveCount(0);
+    },
+    [t3Done],
+  );
+  // T3's Daal Mash is not started either: its Done (the tap above) opens "Not started yet" too
+  await cancelNotStarted();
+  // (Token 3 and T4's Lime were started in rows 3 and 4: the taps after the note are their Done)
+  const tk4Start = await aimOr(page, 'TK4 Done', btn(tk4, 'Mint Margarita', 'done'), btn(t4, 'Daal Mash', 'start'));
+  const t4Lime = await aimOr(page, 'T4 Lime Done', btn(t4, 'Fresh Lime', 'done'), btn(t4, 'Daal Mash', 'start'));
+  await row(
+    page,
+    '12b T4 started → TK4 Done, T4 Done',
     async () => {
       await btn(t4, 'Daal Mash', 'start').click();
-      await started(line(t4, 'Daal Mash'));
+      await expect(btn(t4, 'Daal Mash', 'start')).toHaveCount(0, { timeout: 10_000 });
     },
-    [t3Start],
+    [tk4Start, t4Lime],
   );
-  await started(line(t3, 'Daal Mash'));
-  // (Token 3 and T4's Lime were started in rows 3 and 4: the taps after T4's Daal Done are their Done)
-  const tk4Start = await aimOr(page, 'TK4 Done', btn(tk4, 'Mint Margarita', 'done'), line(t4, 'Daal Mash').locator('.btn--done'));
-  const t4Lime = await aimOr(page, 'T4 Lime Done', btn(t4, 'Fresh Lime', 'done'), line(t4, 'Daal Mash').locator('.btn--done'));
-  await row(page, '12b T4 Daal Done → TK4 Done, T4 Done', () => done(line(t4, 'Daal Mash').locator('.btn--done')), [tk4Start, t4Lime]);
   // 13 · the Refunded banner appears (Token 5's Kheer, done at the Pass, returned in full), then dismissed
   const t2LimeDone = await aimOr(page, 'T2 Lime Done', btn(t2, 'Fresh Lime', 'done'));
   const note = page.locator('[data-refunded]');

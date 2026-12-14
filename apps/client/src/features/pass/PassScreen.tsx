@@ -795,7 +795,7 @@ export function PassScreen() {
                   foot={footNode}
                   lineActions={
                     canRun
-                      ? // ⚠️ 03b v1.0.45 KR3-1: the one pill rowView decided (Start: no screen / screen offline; Done: cooking; Undo)
+                      ? // ⚠️ 03b v1.0.45 KR3-1: the pills rowView decided (waiting: Start + Done, any station; cooking: Done; Undo)
                         (l, parts, end) => (
                           <ScreenlessActions
                             line={l}

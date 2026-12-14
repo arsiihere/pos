@@ -413,9 +413,8 @@ describe('[03b v1.0.42 KQ24-1] no fold: a 9- and a 15-line card', () => {
     return m.container.querySelector('article.pc[data-order="O-T3"]')!;
   }
   for (const n of [9, 15]) {
-    // ⚠️ 03b v1.0.45 KR3-1: Done on every cooking line; Start on a waiting line of the no-screen station (Cold); a waiting line
-    // of a station with its own screen has no pill
-    it(`QA24-1: a ${n}-line card draws all ${n} lines in the card's lines area, each with its pill (Done cooking, Start no-screen waiting); no "+n more lines"`, () => {
+    // ⚠️ 03b v1.0.45 KR3-1 (owner ruling 14 Dec 2026): Done on every cooking line; Start and Done on every waiting line, any station
+    it(`QA24-1: a ${n}-line card draws all ${n} lines in the card's lines area, each with its pills (Done cooking, Start + Done waiting); no "+n more lines"`, () => {
       const el = bigCard(n);
       const rows = [...el.querySelectorAll('.pc__ls .pl')];
       expect(rows).toHaveLength(n);
@@ -423,10 +422,9 @@ describe('[03b v1.0.42 KQ24-1] no fold: a 9- and a 15-line card', () => {
       expect(el.textContent).not.toMatch(/more lines/);
       for (const [i, r] of rows.entries()) {
         const state = r.getAttribute('data-state');
-        const cold = r.getAttribute('data-id') === 'B7'; // the one Cold (no screen) line
-        if (state === 'flame') expect(r.querySelector('.btn--done'), `line ${i + 1} has Done`).not.toBeNull();
-        else if (cold) expect(r.querySelector('.btn--start'), `line ${i + 1} has Start`).not.toBeNull();
-        else expect(r.querySelector('.pl__pill'), `line ${i + 1} has no pill`).toBeNull();
+        expect(r.querySelector('.btn--done'), `line ${i + 1} has Done`).not.toBeNull();
+        if (state === 'flame') expect(r.querySelector('.btn--start'), `line ${i + 1} (cooking) has no Start`).toBeNull();
+        else expect(r.querySelector('.btn--start'), `line ${i + 1} (waiting) has Start`).not.toBeNull();
       }
       // the no-screen Chicken Handi (the QA's line) is there with its actions
       const handi = rows.find((r) => r.textContent?.includes('Chicken Handi'))!;

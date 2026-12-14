@@ -51,7 +51,7 @@ export interface ScreenlessActionsProps {
   utcOffsetMs?: number;
   /** ⚠️ 03b v1.0.43 KQ25-7: the line's station completion mode (null = not known), for doneNeedsStart */
   mode?: CompletionMode;
-  /** ⚠️ 03b v1.0.45 KR3-1: the one pill the row shows (marks.ts rowView decides it); absent = by the line's stage */
+  /** ⚠️ 03b v1.0.45 KR3-1: the pills the row shows (marks.ts rowView decides): start = Start + Done; absent = by the stage */
   show?: 'start' | 'done' | 'undo' | null;
 }
 
@@ -300,12 +300,16 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
   if (line.handed_over) return null;
   // ⚠️ KR3-1: the pill rowView decided (absent: by the stage — a waiting line Start, a cooking one Done, a done one Undo)
   const which = show !== undefined ? show : line.stage === 'added' ? 'start' : line.stage === 'cooking' ? 'done' : 'undo';
+  // ⚠️ owner ruling 14 Dec 2026 (KR3-1, STAB-3): a waiting line shows Start AND Done (Done at the row's very end, so it
+  // stays where it is when the line starts and Start goes); Done on it asks "Not started yet" (KQ25-7)
   if (which === 'start')
     return (
       <>
-        <span className="pl__ia">{btn('start', t('pass.r3.start'))}</span>
+        <span className="pl__ia">{[btn('start', t('pass.r3.start')), btn('done', t('pass.r3.done'))]}</span>
+        {ask}
         {startAsk}
         {notStartedAsk}
+        {doneAsk}
       </>
     );
   if (which === 'done')

@@ -107,7 +107,7 @@
 .pu .pc .pl.pl--r3.pl--due { background: var(--r3-orange-bg); }
 
 /* the pill: Start / Done 38 px tall, radius 19, 1.5 px border; Undo m:ss dashed in the same place */
-.pu .pc .pl.pl--r3 .pl__ia { display: inline-flex; gap: 4px; }
+.pu .pc .pl.pl--r3 .pl__ia { display: inline-flex; gap: 8px; }
 .pu .pc .pl.pl--r3 .btn.pl__pill,
 .pu .pc .pc__rdy .btn.pl__pill { width: auto; min-width: 0; height: 38px; min-height: 38px; max-height: 38px; padding: 0 9px; gap: 4px; border-radius: 19px; border: 1.5px solid var(--r3-pill); background: #fff; box-shadow: none; color: var(--r3-ink); font-size: 15px; line-height: 19px; font-weight: 700; display: inline-flex; align-items: center; white-space: nowrap; box-sizing: border-box; }
 .pu .pc .pl.pl--r3 .btn.pl__pill .ico,
@@ -215,3 +215,9 @@
 /* KR3-13: tab counts are plain numbers; the inbox badge neutral (red is only "don't cook" and the offline strip) */
 .pu.staff.staff--pass .top .pfilter--bar .n { min-width: 0; height: auto; padding: 0; margin-inline-start: 2px; border-radius: 0; background: none; box-shadow: none; color: inherit; opacity: 0.8; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pu.staff.staff--pass .top .btn--icon .badge { background: var(--r3-due-bg, #f3e9dd); color: var(--r3-ink, #2b130e); box-shadow: none; }
+/* ⚠️ owner ruling 14 Dec 2026 (KR3-1): a waiting row carries Start AND Done; on a narrow window (a desk window at 980 px:
+   3 columns of ~310 px cards) the two pills close up so the dish name keeps its room (KQ14-2: never under 80 px) */
+@media (max-width: 1100px) {
+  .pu .pc .pl.pl--r3 .pl__ia { gap: 6px; }
+  .pu .pc .pl.pl--r3 .btn.pl__pill { padding: 0 7px; }
+}

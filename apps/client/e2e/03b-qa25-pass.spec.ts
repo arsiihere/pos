@@ -131,29 +131,17 @@ test('[03b v1.0.43 KQ25-1, KQ25-2, KQ25-8] the Pass slot map survives the inbox,
   expect(kept(after), 'QA25-2: no sideways shift when the bar appears').toEqual(kept(before));
   expect(await idleBars(page)).toEqual([]);
 
-  // (3) QA25-7: T7's Handi — not started, not fired yet (the Handi is full). ⚠️ 03b v1.0.45 KR3-1: a waiting row offers
-  // Start only (no Done, so no "Not started yet" ask from the row: KQ25-7's ask stays for a Done the hub answers "not
-  // started", unit-tested in actions/screenless.test.tsx); its Start asks "Due … · Start now?", then Done marks it done
+  // (3) QA25-7: Done on T7's Handi — not started, not fired yet (the Handi is full). ⚠️ 03b v1.0.45 KR3-1 (owner ruling
+  // 14 Dec 2026): a waiting row offers Start AND Done, on every station; Done keeps the "Not started yet" ask
   const t7 = page.locator(`.pl[data-id="${more[0]!.ids[0]!}"]`);
   await t7.scrollIntoViewIfNeeded();
-  await expect(t7.locator('.btn--done')).toHaveCount(0);
-  await t7.locator('.btn--start').click();
+  await t7.locator('.btn--done').click();
   const dlg = page.locator('.dlg.pass-confirm');
   await expect(dlg).toBeVisible({ timeout: 8_000 });
-  await expect(dlg).toContainText('Start now?');
-  await expect(dlg.locator('h2')).not.toHaveText('Not started yet');
+  await expect(dlg.locator('h2')).toHaveText('Not started yet');
+  await expect(dlg).not.toContainText('Start now?');
   await dlg.locator('[data-confirm="ok"]').click();
   await expect(dlg).toHaveCount(0);
-  await expect(t7).toHaveAttribute('data-state', 'flame', { timeout: 10_000 });
-  await t7.locator('.btn--done').click();
-  // its ticket has not printed (the test hub's printer does not answer): "Not printed yet · Mark done anyway?" (KQ17-2)
-  if (await dlg.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) {
-    await expect(dlg.locator('h2')).toHaveText('Not printed yet');
-    await dlg.locator('[data-confirm="ok"]').click();
-  }
-  // this soon after Start: "Done already? Tap again" (KQ2-3), the overlay over the Done box; its tap confirms
-  const ask = page.locator('.pl__ask.btn--confirm');
-  if (await ask.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await ask.click();
   await expect(t7.locator('.btn--undo')).toBeVisible({ timeout: 10_000 });
   await expect.poll(() => (g.state().lines[more[0]!.ids[0]!] as unknown as { stage: string } | undefined)?.stage, { timeout: 10_000 }).toBe('done');
 

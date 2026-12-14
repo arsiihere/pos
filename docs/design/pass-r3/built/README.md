@@ -24,7 +24,7 @@ Start / Done; its heading red with ⚠). Counter and Handi have no screen; Karah
 - No grey scroll-shadow bars; a card whose dishes scroll shows a soft fade at its bottom edge only.
 - Tab counts plain numbers; the inbox badge neutral (cream), not red.
 - Dish rows 48 px: ring / amber flame / tick at the start, "Name ×n" 16 px (bold until done, muted when done),
-  one pill at the end (Start / Done, 38 px), Undo m:ss dashed, the not-printed printer-with-slash beside the pill.
+  38 px pills at the end, Undo m:ss dashed, the not-printed printer-with-slash beside the pills.
 - Card head: ID 26 px, type icon + "Dine-in" / "Takeaway · Paid", minutes or "Ready h:mm" in green, "n of m done" on a
   long card, the 48 × 48 printer (Reprint). Station headings in small caps; an offline station's red with ⚠.
 - Foot: one green main button only when it can act; the Due panel + Ask a manager for an unpaid takeaway.
@@ -61,3 +61,6 @@ Urdu: the same after (before, 1333 × 728 Urdu was worse: 54 px rows, T1 1/2, T2
 8. **Inbox** shows its unread count (neutral cream badge, today's component) over the icon; the design shows the icon
    alone.
 9. The **takeover panel** under the cards stays until part 2 removes it with its spec.
+10. **Start and Done on every station** (owner ruling 14 Dec 2026, STAB-3 kept): a waiting dish shows Start and Done side
+    by side on every station (no screen, screen offline, its own working screen), a cooking dish Done in the same place.
+    `Final.webp` shows one pill per row and none on a waiting dish of a station with its own screen.

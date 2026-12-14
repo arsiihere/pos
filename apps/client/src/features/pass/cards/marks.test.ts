@@ -46,11 +46,15 @@ describe('[03b v1.0.45 KR3-1] rowView: the state icon, its tone, the one thing a
     expect(rowView(line('A', 'added', { handed_over: true }), ctx())).toMatchObject({ icon: 'tick', muted: true });
   });
 
-  it('Done on a cooking line of any station; Start only where the Pass starts (no screen, or its screen offline)', () => {
-    expect(rowView(line('A', 'cooking'), ctx()).end).toEqual({ kind: 'done' });
-    expect(rowView(line('A', 'added'), ctx()).end).toEqual({ kind: 'none' });
-    expect(rowView(line('A', 'added'), ctx({ station: { screenless: true, dark: false } })).end).toEqual({ kind: 'start' });
-    expect(rowView(line('A', 'added'), ctx({ station: { screenless: false, dark: true } })).end).toEqual({ kind: 'start' });
+  // ⚠️ owner ruling 14 Dec 2026 (STAB-3 kept): the Pass can Start and Done any dish of any station
+  it('[owner 14 Dec] every station: a waiting line Start + Done (`start`), a cooking line Done — its own working screen, no screen, offline', () => {
+    for (const station of [{ screenless: false, dark: false }, { screenless: true, dark: false }, { screenless: false, dark: true }, null]) {
+      expect(rowView(line('A', 'cooking'), ctx({ station })).end).toEqual({ kind: 'done' });
+      expect(rowView(line('A', 'added'), ctx({ station })).end).toEqual({ kind: 'start' });
+    }
+    // the strip / red heading's rule (KR3-6) is still "no screen or offline"
+    expect(passStarts({ screenless: false, dark: false })).toBe(false);
+    expect(passStarts({ screenless: true, dark: false })).toBe(true);
     expect(passStarts(null)).toBe(false);
     // no pills for a person who does not run the Pass
     expect(rowView(line('A', 'cooking'), ctx({ canRun: false })).end).toEqual({ kind: 'none' });
@@ -76,17 +80,19 @@ describe('[03b v1.0.45 KR3-2] icons instead of words', () => {
     expect(rowView(line('A', 'done'), ctx({ tags, ownDoneAt: 1_000_000 - 1_000 })).end).toEqual({ kind: 'undo', left_ms: UNDO_DONE_MS - 1_000, warn: 'Not printed' });
   });
 
-  it('next round = ⏲ (no time on the Pass); on a station the Pass starts: ⏲ + Start (the early start)', () => {
-    expect(rowView(line('A', 'added', { fired_at: null }), ctx()).end).toEqual({ kind: 'next_round', at: null });
-    expect(rowView(line('A', 'added', { fired_at: null }), ctx({ station: { screenless: true, dark: false } })).end).toEqual({ kind: 'start', next: { at: null } });
+  it('next round = ⏲ (no time on the Pass); with the pills (any station): ⏲ + Start / Done (the early start)', () => {
+    expect(rowView(line('A', 'added', { fired_at: null }), ctx({ canRun: false })).end).toEqual({ kind: 'next_round', at: null });
+    expect(rowView(line('A', 'added', { fired_at: null }), ctx()).end).toEqual({ kind: 'start', next: { at: null } });
   });
 
   it('refunded = the red ⊘ with the name struck through', () => {
     expect(refundedRow()).toEqual({ icon: 'refunded', tone: 'danger', muted: true, struck: true, end: { kind: 'none' } });
   });
 
-  it('a priority line late by n minutes = ⏱ n (STAB-7)', () => {
-    expect(rowView(line('A', 'added', { priority: { minutes_late: 4 } } as Partial<PointLine>), ctx()).end).toEqual({ kind: 'priority', minutes: 4 });
+  it('a priority line late by n minutes = ⏱ n (STAB-7); beside the pills too', () => {
+    expect(rowView(line('A', 'added', { priority: { minutes_late: 4 } } as Partial<PointLine>), ctx({ canRun: false })).end).toEqual({ kind: 'priority', minutes: 4 });
+    expect(rowView(line('A', 'added', { priority: { minutes_late: 4 } } as Partial<PointLine>), ctx()).end).toEqual({ kind: 'start', prio: { minutes: 4 } });
+    expect(rowView(line('A', 'cooking', { priority: { minutes_late: 0 } } as Partial<PointLine>), ctx()).end).toEqual({ kind: 'done', prio: { minutes: null } });
   });
 });
 

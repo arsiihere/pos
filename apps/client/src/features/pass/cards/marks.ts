@@ -11,10 +11,13 @@ import { notCollectedMin } from './readiness';
 /** The state icon at a row's start. */
 export type RowIcon = 'ring' | 'flame' | 'tick' | 'refunded';
 
-/** The one thing at a row's end (KR3-1 (3)): an action pill, the Undo, an icon (+ number), or nothing. */
+/**
+ * The one thing at a row's end (KR3-1 (3)): the action pills, the Undo, an icon (+ number), or nothing. ⚠️ owner ruling
+ * 14 Dec 2026 (STAB-3 kept): `start` = a waiting line's Start AND Done (every station), `done` = a cooking line's Done.
+ */
 export type RowEnd =
-  | { kind: 'start'; next?: { at: number | null }; warn?: string }
-  | { kind: 'done'; warn?: string }
+  | { kind: 'start'; next?: { at: number | null }; warn?: string; prio?: { minutes: number | null } }
+  | { kind: 'done'; warn?: string; prio?: { minutes: number | null } }
   | { kind: 'undo'; left_ms: number; warn?: string }
   | { kind: 'not_printed'; title: string }
   | { kind: 'next_round'; at: number | null }
@@ -46,7 +49,10 @@ export interface RowCtx {
   nowMs: number;
 }
 
-/** A station whose dishes the Pass starts: no screen, or its screen is offline (KR3-1, KR3-6). */
+/**
+ * A station the Pass cooks for: no screen, or its screen is offline (KR3-6: the strip, the red heading). ⚠️ owner ruling
+ * 14 Dec 2026: the pills no longer depend on it — the Pass can Start and Done any dish of any station (STAB-3).
+ */
 export function passStarts(station: RowCtx['station']): boolean {
   return station !== null && (station.screenless === true || station.dark);
 }
@@ -79,9 +85,13 @@ function rowEnd(line: PointLine, ctx: RowCtx): RowEnd {
   // too (the cook may not know about the dish: never hidden by the Start / Done / Undo)
   const warn = ctx.tags.find((tag) => tag.key === 'not_printed');
   const w = warn === undefined ? {} : { warn: warn.label };
+  // STAB-7 (m-6): a priority line = the orange ⏱, with its minutes late when the hub knows them (> 0); beside the pills too
+  const prio = !line.handed_over && line.stage !== 'done' && line.priority != null ? { minutes: line.priority.minutes_late !== null && line.priority.minutes_late > 0 ? line.priority.minutes_late : null } : null;
+  const pw = prio === null ? w : { ...w, prio };
   if (ctx.canRun && !line.handed_over) {
-    if (line.stage === 'cooking') return { kind: 'done', ...w };
-    if (line.stage === 'added' && passStarts(ctx.station)) return notFired ? { kind: 'start', next: { at: null }, ...w } : { kind: 'start', ...w };
+    if (line.stage === 'cooking') return { kind: 'done', ...pw };
+    // ⚠️ owner ruling 14 Dec 2026 (KR3-1, STAB-3): every station — Start and Done on a waiting line
+    if (line.stage === 'added') return notFired ? { kind: 'start', next: { at: null }, ...pw } : { kind: 'start', ...pw };
     if (line.stage === 'done' && ctx.ownDoneAt !== null) {
       const left = UNDO_DONE_MS - (ctx.nowMs - ctx.ownDoneAt);
       if (left >= 0) return { kind: 'undo', left_ms: left, ...w };
@@ -90,8 +100,7 @@ function rowEnd(line: PointLine, ctx: RowCtx): RowEnd {
   if (warn !== undefined) return { kind: 'not_printed', title: warn.label };
   // the Pass has no due time for a line not fired (spec v1.0.45 "Data not on the Pass"): the icon alone
   if (notFired) return { kind: 'next_round', at: null };
-  // STAB-7 (m-6): a priority line = the orange ⏱, with its minutes late when the hub knows them (> 0)
-  if (!line.handed_over && line.stage !== 'done' && line.priority != null) return { kind: 'priority', minutes: line.priority.minutes_late !== null && line.priority.minutes_late > 0 ? line.priority.minutes_late : null };
+  if (prio !== null) return { kind: 'priority', minutes: prio.minutes };
   return { kind: 'none' };
 }
 
