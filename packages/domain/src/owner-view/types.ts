@@ -459,7 +459,9 @@ export interface OwnerView {
 /** §6.3 All branches: one card per allowed branch. No ranking. */
 export interface OwnerBranchCard {
   branch_id: string;
-  business_date: string;
+  /** v0.9.8 Q07-19: null when the branch has no day for what was asked (no day at all, or none before its current one
+   *  for previous=true); never an invented date. An asked business_date names every card. */
+  business_date: string | null;
   /** Null when the branch has no session on that date. */
   business_day_id: string | null;
   /** Q07-42: the branch's Home `open` (a live open session, not from an earlier hub); false for a closed day or none. */
@@ -473,7 +475,8 @@ export interface OwnerBranchCard {
   not_live_since: number | null;
   sales_minor: number | null;
   sales_usual: { at: OwnerUsualAt; usual_minor: number | null };
-  baseline: OwnerBaseline;
+  /** weekday null with business_date (v0.9.8 Q07-19). */
+  baseline: Omit<OwnerBaseline, 'weekday'> & { weekday: number | null };
   leak_total_minor: number | null;
   rules_n: number;
   /** E15′. */

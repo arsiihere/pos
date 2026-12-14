@@ -322,8 +322,9 @@ export function composeOwnerView(
 // ---- All branches (§6.3, D22) --------------------------------------------------------------------------------------
 
 /** One branch's card from its composed Home; `home` null when the branch has no session on the date. */
-/** `synced` (v0.9.6 Q07-19): the cloud has had a push from the branch's hub (false → "Not synced yet"). */
-export function branchCard(branch_id: string, business_date: string, home: OwnerHomeView | null, weekday: number, synced = true): OwnerBranchCard {
+/** `synced` (v0.9.6 Q07-19): the cloud has had a push from the branch's hub (false → "Not synced yet"). v0.9.8 Q07-19: a
+ *  branch with no day for what was asked has no date (business_date and baseline.weekday null), never an invented one. */
+export function branchCard(branch_id: string, business_date: string | null, home: OwnerHomeView | null, weekday: number | null, synced = true): OwnerBranchCard {
   if (home === null) {
     return {
       branch_id,
@@ -345,6 +346,7 @@ export function branchCard(branch_id: string, business_date: string, home: Owner
       last_push_at: null,
     };
   }
+  if (business_date === null) throw new Error('branchCard: a card with a session has a date');
   return {
     branch_id,
     business_date,

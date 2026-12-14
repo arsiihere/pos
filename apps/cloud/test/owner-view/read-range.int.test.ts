@@ -101,6 +101,19 @@ describe('[07 §6.3] GET /v1/admin/owner-view/sales and /leaks', () => {
     expect((await read('sales', `branch_id=${A}&from=2026-12-1&to=2026-12-11`)).statusCode).toBe(400);
   });
 
+  it('[v0.9.8 §22 Q07-77] an impossible calendar date in from or to → 400 VALIDATION_FAILED before any statement, never a 500', async () => {
+    await seed();
+    for (const q of ['from=2026-02-30&to=2026-03-02', 'from=2026-12-01&to=2026-12-32', 'from=2026-13-01&to=2026-13-05']) {
+      for (const part of ['sales', 'leaks'] as const) {
+        counter.reset();
+        const response = await read(part, `branch_id=${A}&${q}`);
+        expect(response.statusCode, `${part} ${q}`).toBe(400);
+        expect(response.json().error.code).toBe('VALIDATION_FAILED');
+        expect(counter.count).toBe(0);
+      }
+    }
+  });
+
   it('a range with no visible doc → 404 BUSINESS_DAY_NOT_FOUND', async () => {
     await seed();
     const response = await read('leaks', `branch_id=${A}&from=2027-01-01&to=2027-01-05`);
