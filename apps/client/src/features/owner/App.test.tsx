@@ -337,6 +337,19 @@ describe('owner app shell', () => {
       expect(container.querySelector('[data-all-branches]')?.getAttribute('href')).toBe('#/dashboard');
     });
 
+    it('[Q07-64, v0.9.7 §21] the Dashboard (one branch, All branches, no access) sits in the shell\'s scrolling .pos-content', async () => {
+      for (const [allowed, hash] of [[['B1'], '#/dashboard'], [['B1', 'B3'], '#/dashboard'], [['B1', 'B3'], '#/dashboard/B2']] as const) {
+        signedIn([...allowed]);
+        window.location.hash = hash;
+        act(() => root.render(<App api={createCloudAdmin({ fetch: ownerViewFetch([...allowed]), onLoggedOut: () => {} })} />));
+        for (let i = 0; i < 6; i += 1) await settle();
+        const ov = container.querySelector('.ov-root');
+        expect(ov, hash).not.toBeNull();
+        expect(ov?.parentElement?.matches('.pos-shell__main > .pos-content'), `${allowed.join()} ${hash}`).toBe(true);
+        act(() => root.render(<></>));
+      }
+    });
+
     it.each([
       ['one branch', ['B1']],
       ['several branches', ['B1', 'B3']],

@@ -12,7 +12,17 @@ import { cloudBranches, cloudOwnerApi } from './api';
 // 07 v0.9.3 §8 owner app (A4, D22): #/dashboard is one allowed branch's Dashboard, or All branches when the owner has
 // several (a card opens #/dashboard/<branch_id>). The screens are the shared owner-view ones, read through
 // cloudOwnerApi. The branch picker and the remembered branch stay for the config pages.
-export function Dashboard({ api, branchIds, branchId }: { api: CloudAdmin; branchIds: readonly string[]; branchId: string | null }) {
+export function Dashboard(props: { api: CloudAdmin; branchIds: readonly string[]; branchId: string | null }) {
+  // Q07-64 (v0.9.7 §21): the owner view sits in the kit's scrolling content area, so every size scrolls (row jumps
+  // scroll this box only, Q07-58)
+  return (
+    <div className="pos-content ov-content">
+      <DashboardBody {...props} />
+    </div>
+  );
+}
+
+function DashboardBody({ api, branchIds, branchId }: { api: CloudAdmin; branchIds: readonly string[]; branchId: string | null }) {
   const name = useBranchName();
   // Q07-38: a branch id in the link that this owner may not see is said so; nothing is read, no other branch shows
   if (branchId !== null && !branchIds.includes(branchId)) {

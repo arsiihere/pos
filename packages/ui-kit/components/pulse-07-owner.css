@@ -58,6 +58,9 @@
 
 /* ---------- page and header ---------- */
 .ov-root { min-block-size: 100%; background: var(--ov-page); color: var(--ov-ink); font-family: var(--ov-font); font-size: 16px; }
+/* Q07-64 (v0.9.7 §21): the owner app's content box (.pos-content, which the kit scrolls in the shell); the view keeps
+   its own padding */
+.pos-content.ov-content { display: block; padding: 0; gap: 0; background: var(--ov-page); }
 .ov-root small { font-size: 14px; } /* QA1 MINOR: never the browser's "smaller" (~13 px) */
 [lang="ur"] .ov-root { font-family: var(--ov-font-urdu); }
 .ov-ltr, .ov-money { direction: ltr; unicode-bidi: isolate; font-family: var(--ov-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
