@@ -1900,7 +1900,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const passBar = path === '/pass';
   const bindingHeader = <BindingHeader binding={binding} nowMs={clock.nowMs} utcOffsetMs={offset} timers={timers ?? browserTimers} sink={sink ?? browserSink} />;
   const body = (
-    <div key={lang} className={`pu v-brand staff${phone ? ' phone' : ''}`} lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} data-theme="light">
+    <div key={lang} className={`pu v-brand staff${phone ? ' phone' : ''}${passBar && !phone ? ' staff--pass' : ''}`} lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} data-theme="light">
       <TopBar
         phone={phone}
         portrait={portrait}

@@ -99,11 +99,12 @@ function Ident({ order }: { order: PointOrder }) {
 function Num({ text, value, slot }: { text: string; value: string; slot: string }) {
   const [before, after = ''] = text.split(slot);
   return (
-    <>
+    // one inline run: a flex parent would drop the space between the word and the number ("Ready7:12")
+    <span>
       {before}
       <span className="num">{value}</span>
       {after}
-    </>
+    </span>
   );
 }
 
@@ -326,6 +327,7 @@ export function PassCard({
                 </span>
                 <span className="pl__t">
                   <bdi className="pl__nm">{n.item_name}</bdi>
+                  {n.units !== null && n.units > 1 && ' '}
                   {n.units !== null && n.units > 1 && <span className="q num" dir="ltr">{`×${n.units}`}</span>}
                 </span>
                 <span className="pl__end" />
@@ -342,6 +344,7 @@ export function PassCard({
               <span className="pl__si c-mute" />
               <span className="pl__t">
                 <bdi className="pl__nm">{l.item_name}</bdi>
+                {l.units > 1 && ' '}
                 {l.units > 1 && <span className="q num" dir="ltr">{`×${l.units}`}</span>}
               </span>
               <span className="pl__end" />

@@ -72,6 +72,7 @@ export function LineRow({ line, view, action, of, utcOffsetMs = 0 }: LineRowProp
       </span>
       <span className="pl__t">
         <bdi className="pl__nm">{line.item_name}</bdi>
+        {line.units > 1 && ' '}
         {line.units > 1 && (
           <span className="q num" dir="ltr">
             {`×${line.units}`}

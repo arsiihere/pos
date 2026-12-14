@@ -63,3 +63,22 @@ describe('[03b v1.0.45 KR3-1, KR3-3, KR3-4] the design sizes', () => {
     expect(CSS).toMatch(/\.pu\[lang="ur"\] \.pc\.pc--r3 \.pl__nm \{ font-family: var\(--font-ui/);
   });
 });
+
+describe('[03b v1.0.45 KR3-1, KR3-6, KR3-7] the row places its own parts; the bar and the strip sizes', () => {
+  it('the old line grid\'s named areas never place a round-3 row\'s parts (the name was squeezed into a 20 px cell)', () => {
+    expect(rule('.pu .pc .pl.pl--r3 > *')).toMatch(/grid-area:\s*auto/);
+    expect(rule('.pu .pc .pl.pl--r3 > .pl__si')).toMatch(/grid-column:\s*1\b/);
+    expect(rule('.pu .pc .pl.pl--r3 > .pl__t')).toMatch(/grid-column:\s*2\b/);
+    expect(rule('.pu .pc .pl.pl--r3 > .pl__end')).toMatch(/grid-column:\s*3\b/);
+  });
+  it('the Pass top bar is 56 px; the strip 36 px', () => {
+    // these rules sit after the reduced-motion block: read from the whole file (outside any @media)
+    const last = (sel: string) => {
+      const i = CSS.lastIndexOf(`${sel} {`);
+      expect(i, sel).toBeGreaterThanOrEqual(0);
+      return CSS.slice(i, CSS.indexOf('}', i));
+    };
+    expect(last('.pu.staff.staff--pass .top')).toMatch(/(^|[^-])height:\s*56px/);
+    expect(last('.pu .pstrip.pstrip--r3')).toMatch(/min-height:\s*36px/);
+  });
+});

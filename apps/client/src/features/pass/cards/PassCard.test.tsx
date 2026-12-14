@@ -93,9 +93,9 @@ describe('[03b §3.4] Pass card', () => {
     expect(el.querySelector('.pc__on')?.textContent).toBe('birthday, bring together');
     expect([...el.querySelectorAll('.pc__g')].map((g) => g.textContent)).toEqual(['Karahi', 'Tandoor', 'Cold']);
     expect([...el.querySelectorAll('.pl')].map((p) => [p.querySelector('.pl__t')?.textContent, p.getAttribute('data-state')])).toEqual([
-      ['Chicken Karahi Full×2', 'flame'],
-      ['Naan×6', 'tick'],
-      ['Raita×2', 'ring'],
+      ['Chicken Karahi Full ×2', 'flame'],
+      ['Naan ×6', 'tick'],
+      ['Raita ×2', 'ring'],
     ]);
     expect(el.querySelectorAll('.stg')).toHaveLength(0);
     expect(el.querySelector('.pl__o')?.textContent).toBe('No onion · 2 x Extra butter · “less spicy”');

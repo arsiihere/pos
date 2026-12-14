@@ -28,7 +28,7 @@ describe('[03b v1.0.45 KR3-1] the dish row', () => {
     expect(row().dataset['state']).toBe('flame');
     expect(row().querySelector('.pl__si .pi--flame')).not.toBeNull();
     expect(row().querySelector('.pl__si')!.className).toContain('c-amber');
-    expect(row().querySelector('.pl__t')!.textContent).toBe('Garlic Naan×2');
+    expect(row().querySelector('.pl__t')!.textContent).toBe('Garlic Naan ×2');
     expect(row().querySelectorAll('.stg, .ptag, .kround')).toHaveLength(0);
     expect(row().classList.contains('pl--muted')).toBe(false);
   });
@@ -68,7 +68,7 @@ describe('[03b v1.0.45 KR3-2] icons instead of words', () => {
     const l = line({ stage: 'added' });
     m.render(<LineRow line={l} view={rowView(l, ctx({ tags: [{ key: 'printed', label: 'Printed' }] }))} />);
     expect(row().querySelector('[data-mark]')).toBeNull();
-    expect(row().textContent).toBe('waitingGarlic Naan×2'); // the stage word is for screen readers only (.sr)
+    expect(row().textContent).toBe('waitingGarlic Naan ×2'); // the stage word is for screen readers only (.sr)
   });
 
   it('next round: ⏲ (the Pass has no due time — the icon alone)', () => {

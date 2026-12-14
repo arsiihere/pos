@@ -152,22 +152,22 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
   await printerDown();
   await page.waitForTimeout(1_000);
 
-  // (e) QA24-8: the warning chip is the row's first, wholly inside its card; no two chips of a line intersect
+  // (e) QA24-8 ⚠️ 03b v1.0.45 KR3-1 / KR3-2: the print warning is the orange printer-with-slash in the row's end slot
+  // ("Not printed · Kitchen printer" its title), beside the pill, wholly inside its card; no two parts of a row intersect
   const chips = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('article.pc .pl')].map((l) => {
       const c = l.closest('article.pc')!.getBoundingClientRect();
-      const row = l.querySelector('.row')!.getBoundingClientRect();
-      const r = [...l.querySelectorAll<HTMLElement>('.row > *')].map((x) => ({ text: x.textContent ?? '', b: x.getBoundingClientRect() }));
-      const overlap = r.some((a, i) => r.some((b, j) => j > i && a.b.left < b.b.right && b.b.left < a.b.right && a.b.top < b.b.bottom && b.b.top < a.b.bottom));
-      const warn = r.find((x) => x.text.startsWith('Not printed'));
-      return { id: l.getAttribute('data-id'), overlap, first: r[0]?.text ?? '', warnInside: warn === undefined ? null : warn.b.left >= Math.max(c.left, row.left) - 0.5 && warn.b.right <= Math.min(c.right, row.right) + 0.5 };
+      const r = [...l.querySelectorAll<HTMLElement>(':scope > *, .pl__end > *')].filter((x) => !x.classList.contains('pl__end') && !x.classList.contains('pl__o')).map((x) => ({ b: x.getBoundingClientRect() }));
+      const overlap = r.some((a, i) => r.some((b, j) => j > i && a.b.width > 0 && b.b.width > 0 && a.b.left < b.b.right - 0.5 && b.b.left < a.b.right - 0.5 && a.b.top < b.b.bottom - 0.5 && b.b.top < a.b.bottom - 0.5));
+      const warn = l.querySelector<HTMLElement>('[data-mark="not_printed"]');
+      const wb = warn?.getBoundingClientRect();
+      return { id: l.getAttribute('data-id'), overlap, title: warn?.getAttribute('title') ?? null, warnInside: wb === undefined ? null : wb.left >= c.left - 0.5 && wb.right <= c.right + 0.5 };
     }),
   );
-  expect.soft(chips.filter((c) => c.overlap), 'QA24-8: no two chips of a line intersect').toEqual([]);
-  const warned = chips.filter((c) => c.first === 'Not printed · Kitchen printer');
-  expect.soft(warned.length, 'QA24-8: the printer is down — lines read "Not printed · Kitchen printer" first').toBeGreaterThan(0);
-  expect.soft(warned.filter((c) => c.warnInside !== true), 'QA24-8: "Not printed · Kitchen printer" is wholly inside its card').toEqual([]);
-
+  expect.soft(chips.filter((c) => c.overlap), 'QA24-8: no two parts of a row intersect').toEqual([]);
+  const warned = chips.filter((c) => c.title === 'Not printed · Kitchen printer');
+  expect.soft(warned.length, 'QA24-8: the printer is down — rows carry the printer-with-slash titled "Not printed · Kitchen printer"').toBeGreaterThan(0);
+  expect.soft(warned.filter((c) => c.warnInside !== true), 'QA24-8: the mark is wholly inside its card').toEqual([]);
 
   // (b) QA24-1: the 9-line card's 9th line is in the card's own scroll; it starts, then (a fired line) Done
   const ninth = lineOf(nine, 8);

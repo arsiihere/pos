@@ -92,7 +92,7 @@ function show(shell: Shell) {
   );
 }
 const ok = (data: unknown): HubResult<unknown> => ({ ok: true, data });
-const rows = () => [...m.container.querySelectorAll('.pc .pl')].map((r) => [r.getAttribute('data-id'), `${r.querySelector('.pl__nm')?.textContent ?? ''}${r.querySelector('.q')?.textContent ?? ''}`, r.getAttribute('data-state')]) // ⚠️ v1.0.45 KR3-1: the state icon, "Name ×n";
+const rows = () => [...m.container.querySelectorAll('.pc .pl')].map((r) => [r.getAttribute('data-id'), `${r.querySelector('.pl__nm')?.textContent ?? ''}${r.querySelector('.q') === null ? '' : ` ${r.querySelector('.q')!.textContent}`}`, r.getAttribute('data-state')]) // ⚠️ v1.0.45 KR3-1: the state icon, "Name ×n";
 const row = (id: string) => m.container.querySelector(`.pc .pl[data-id="${id}"]`)!;
 const ids = (sent: Array<{ type: string; payload: unknown }>, type: string) => sent.filter((c) => c.type === type).map((c) => (c.payload as { order_item_id: string }).order_item_id);
 const dialog = () => m.container.querySelector('[role="dialog"]')!;
@@ -102,7 +102,7 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     const s = shellWith({ StartItem: [ok({ started: ['x'] })], DoneItem: [ok({ done: ['x'] })] });
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: order([line('N', 'added', { options: ['Raita'] }), line('N-p2', 'added', { options: ['Raita'] }), line('N-p3', 'added', { options: ['Raita'] })]) } });
     show(s.shell);
-    expect(rows()).toEqual([['N', 'Naan×3', 'ring']]);
+    expect(rows()).toEqual([['N', 'Naan ×3', 'ring']]);
     expect(row('N').querySelector('.pl__o')?.textContent).toBe('3 x Raita');
     m.click(m.button('Start', row('N')));
     await flush();
@@ -112,7 +112,7 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     await flush();
     expect(rows()).toEqual([
       ['N', 'Naan', 'tick'],
-      ['N-p2', 'Naan×2', 'flame'],
+      ['N-p2', 'Naan ×2', 'flame'],
     ]);
     m.click(m.button('Done', row('N-p2')));
     await flush();
@@ -122,7 +122,7 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     s.raw({ type: 'event', seq: 3, event: { event_id: 'E3', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'N-p2', done_at: 1_000_000 } } });
     s.raw({ type: 'event', seq: 4, event: { event_id: 'E4', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'N-p3', done_at: 1_000_000 } } });
     await flush();
-    expect(rows()).toEqual([['N', 'Naan×3', 'tick']]);
+    expect(rows()).toEqual([['N', 'Naan ×3', 'tick']]);
     s.sent.length = 0;
     // ⚠️ 03b v1.0.34 KQ19-10, v1.0.42 KQ24-7: past the 2.5 s guard on a just-appeared Undo (redrawn: shown live)
     clockNow += UNDO_GUARD_MS;

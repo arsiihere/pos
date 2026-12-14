@@ -36,6 +36,8 @@ test.afterEach(async () => {
 const VIEW = { width: 1568, height: 711 };
 
 /** the cards' area and every card's footer buttons: their boxes and how much of each the area shows */
+// ⚠️ 03b v1.0.45 KR3-4 / KR3-1 / KR3-3: a card's buttons — the foot has a button only when it can act, Reprint is the
+// printer icon in the head, Start / Done are pills on the rows — all measured (was the footer's buttons only)
 const footers = (page: Page) =>
   page.evaluate(() => {
     const area = document.querySelector('main.pass .pscroll')!.getBoundingClientRect();
@@ -48,7 +50,7 @@ const footers = (page: Page) =>
       area: r(area),
       cards: [...document.querySelectorAll<HTMLElement>('.pcards > article.pc')].map((c) => ({
         id: c.getAttribute('data-order')!,
-        buttons: [...c.querySelectorAll<HTMLElement>('.pc__f button')].map((b) => ({ ...r(b.getBoundingClientRect()), shown: shown(b.getBoundingClientRect()) })),
+        buttons: [...c.querySelectorAll<HTMLElement>('.pc__f button, button.pc__rp, .pl button')].map((b) => ({ ...r(b.getBoundingClientRect()), shown: shown(b.getBoundingClientRect()) })),
       })),
     };
   });
@@ -71,7 +73,7 @@ async function sample(page: Page): Promise<void> {
         area: r(area),
         cards: [...document.querySelectorAll<HTMLElement>('.pcards > article.pc')].map((c) => ({
           id: c.getAttribute('data-order')!,
-          buttons: [...c.querySelectorAll<HTMLElement>('.pc__f button')].map((b) => ({ ...r(b.getBoundingClientRect()), shown: shown(b.getBoundingClientRect()) })),
+          buttons: [...c.querySelectorAll<HTMLElement>('.pc__f button, button.pc__rp, .pl button')].map((b) => ({ ...r(b.getBoundingClientRect()), shown: shown(b.getBoundingClientRect()) })),
         })),
       });
     };
@@ -150,7 +152,7 @@ test('[03b v1.0.44 KQ26-2] QA26-2 gate: a toast and a kitchen banner come and go
   expect(before.cards.length).toBe(7);
   // rows 1 and 2 (the first 6 slots) whole, footers included; the 7th card is in row 3 (the area scrolls to it)
   for (const c of before.cards.slice(0, 6)) {
-    expect(c.buttons.length, `${c.id} has footer buttons`).toBeGreaterThan(0);
+    expect(c.buttons.length, `${c.id} has buttons`).toBeGreaterThan(0);
     for (const b of c.buttons) expect(b.shown, `${c.id}: footer button whole before anything shows`).toBe(100);
   }
   expect(await strayBars(page)).toEqual([]);
@@ -158,7 +160,7 @@ test('[03b v1.0.44 KQ26-2] QA26-2 gate: a toast and a kitchen banner come and go
   await sample(page);
   // a toast (Reprint on the token's card, in row 3: clicked without scrolling the area, so every box measured stays put),
   // then a kitchen banner (nobody starts the Handi for minutes)
-  await page.locator('.pcards > article.pc .pc__f .rp').first().dispatchEvent('click');
+  await page.locator('.pcards > article.pc .pc__rp').first().dispatchEvent('click');
   await expect(page.locator('.toast')).toBeVisible({ timeout: 10_000 });
   for (let i = 0; i < 30 && (await page.locator('.abns > .abn').count()) === 0; i += 1) {
     g.minutes(1);
@@ -243,7 +245,7 @@ test('[03b v1.0.44 KQ26-8b, KQ26-8, KQ26-2] QA25-8: no scroll bar where nothing 
   const page = s.page;
   await ui.signIn(page, PEOPLE.kashif.name, PEOPLE.kashif.pin);
   await expect(page.locator('article.pc')).toHaveCount(5, { timeout: 20_000 });
-  await expect(page.locator('.pc__duerow')).toHaveCount(2, { timeout: 10_000 });
+  await expect(page.locator('[data-due]')).toHaveCount(2, { timeout: 10_000 }); // ⚠️ 03b v1.0.45 KR3-4: the Due panel at the foot (was the Due row in the strip)
   await page.waitForTimeout(800);
   expect(await strayBars(page), 'QA25-8: the Due rows').toEqual([]);
 
@@ -256,7 +258,7 @@ test('[03b v1.0.44 KQ26-8b, KQ26-8, KQ26-2] QA25-8: no scroll bar where nothing 
   await card.locator('.pc__f .btn--customer').click({ timeout: 10_000 });
   await expect(page.locator('.pdock .pass-undo')).toBeVisible({ timeout: 10_000 });
   // and a toast in the band
-  await page.locator('.pcards > article.pc .pc__f .rp').first().click({ timeout: 10_000 });
+  await page.locator('.pcards > article.pc .pc__rp').first().click({ timeout: 10_000 });
   await expect(page.locator('.toast')).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(300);
   expect(await strayBars(page), 'QA25-8: the dock\'s handed row and the toast').toEqual([]);
