@@ -2,7 +2,7 @@
 
 ## Module 07 final kit · desk (lane `lane-05/desk-07g`) — v1.0.94
 
-⚠️ Changed by v1.0.94 (07 final kit check, 15 Dec 2026; owner ruling 2026-12-15 on D7G-2). On v1.0.93. Version and row numbers are the next free ones at the lane's start (renumbered at the final merge). Additive only: the audit-log row field `after_check` (D7G-2), line quantity facts `sale_unit` / `quantity` on line reads that lacked them (D7G-1). No new error code, event, command or migration. Nothing about a removal itself changes: D7F-1 stays **LOGGED, NOT ENFORCED** (no approval, no reason prompt).
+⚠️ Changed by v1.0.94 (07 final kit check, 15 Dec 2026; owner ruling 2026-12-15 on D7G-2). On v1.0.93. With 02b v1.0.65 (DN-B92), 03b v1.0.46 (KG7-1), 03c v1.0.36 (PG7-1). Version and row numbers are the next free ones at the lane's start (renumbered at the final merge). Additive only: the audit-log row field `after_check` (D7G-2), line quantity facts `sale_unit` / `quantity` on line reads that lacked them (D7G-1). No new error code, event, command or migration. Nothing about a removal itself changes: D7F-1 stays **LOGGED, NOT ENFORCED** (no approval, no reason prompt).
 
 | Row | Rule | One place | Surfaces | Tests |
 |---|---|---|---|---|
