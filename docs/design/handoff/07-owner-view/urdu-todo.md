@@ -318,3 +318,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.line.sub` | Sales after returns. | واپسی کے بعد فروخت۔ |
 | `owner_view.all.dates_differ` | Each branch on its own business date | ہر برانچ اپنی کاروباری تاریخ پر |
 | `owner_view.no_days_heard` | No days yet · hub connected, last heard {t} | ابھی کوئی دن نہیں · ہب جڑا ہے، آخری رابطہ {t} |
+| `owner_view.e1_over` | Extra cash {rs} | کیش {rs} زیادہ |

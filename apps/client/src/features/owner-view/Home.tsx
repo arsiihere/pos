@@ -316,7 +316,7 @@ function ruleText(view: OwnerHomeView, rule: OwnerRuleRow): { title: string; sub
   const wd = weekdayName(view.baseline.weekday);
   switch (rule.id) {
     case 'E1':
-      return { title: fill(t('owner_view.e1'), { rs: money(rule.variance_minor) }), sub: fill(t('owner_view.shift_of'), { who: staffName(view.names, rule.staff_id) }) };
+      return { title: fill(t(rule.variance_minor > 0 ? 'owner_view.e1_over' : 'owner_view.e1'), { rs: money(Math.abs(rule.variance_minor)) }), sub: fill(t('owner_view.shift_of'), { who: staffName(view.names, rule.staff_id) }) };
     case 'E2':
       return { title: fill(t('owner_view.e2'), { n: String(rule.count) }), sub: fill(t('owner_view.e2_s'), { d: rule.oldest_at === null ? '—' : clock(rule.oldest_at, off) }) };
     case 'E3':
@@ -431,7 +431,7 @@ function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: Ow
                 </span>
                 {rule.value_minor > 0 && (
                   <span className="ov-rule__v">
-                    <Amt minor={rule.id === 'E1' ? -Math.abs(rule.value_minor) : rule.value_minor} />
+                    <Amt minor={rule.value_minor} />
                   </span>
                 )}
               </button>

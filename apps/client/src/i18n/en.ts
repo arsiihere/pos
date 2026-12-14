@@ -5902,6 +5902,8 @@ export const en = {
   'owner_view.eye.more': '{n} more',
   'owner_view.eye.and_more': 'and {n} more',
   'owner_view.e1': 'Cash short {rs}',
+  // 07 v0.9.8 §22 Q07-74: E1 by sign, absolute amount
+  'owner_view.e1_over': 'Extra cash {rs}',
   'owner_view.e1_s': '{who} shift · counted {t} · {why}',
   'owner_view.e2': '{n} payments to check',
   'owner_view.e2_s': 'Wallet / bank · oldest waiting {d}',

@@ -3619,6 +3619,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.eye.more': '{n} اور',
   'owner_view.eye.and_more': 'اور {n} مزید',
   'owner_view.e1': 'کیش {rs} کم',
+  'owner_view.e1_over': 'کیش {rs} زیادہ',
   'owner_view.e1_s': '{who} کی شفٹ · {t} پر گنا · {why}',
   'owner_view.e2': '{n} ادائیگیاں تصدیق باقی',
   'owner_view.e2_s': 'والٹ / بینک · سب سے پرانی {d} سے',

@@ -1709,3 +1709,22 @@ describe('[Q07-19 / Q-12, v0.9.7 §21] a synced branch with no day yet: "No days
     expect(q('[data-branch="C"] [data-no-day]')?.textContent).toBe('No day open on this date');
   });
 });
+
+describe('[Q07-74, v0.9.8 §22] E1 wording by sign, with the absolute amount: never a sign or a double negative', () => {
+  const e1 = RULES.find((r) => r.id === 'E1')!;
+  it.each([
+    [-199_900, 'Cash short Rs 1,999', 'کیش Rs 1,999 کم'],
+    [200_000, 'Extra cash Rs 2,000', 'کیش Rs 2,000 زیادہ'],
+  ])('variance %i → "%s"', async (variance, en, ur) => {
+    for (const lang of ['en', 'ur'] as const) {
+      m.unmount();
+      m = mount();
+      setLanguage(lang);
+      const rule = { ...e1, variance_minor: variance, value_minor: Math.abs(variance) };
+      await show(fixtureApi({ home: () => Promise.resolve(homeOf({ rules: { rows: [rule], total: 1, more: 0 } })) }).api);
+      const row = q('[data-rule="E1"]')!;
+      expect(row.querySelector('b')?.textContent?.replace(/[⁨⁩]/g, ''), lang).toBe(lang === 'en' ? en : ur);
+      expect(row.textContent, lang).not.toMatch(/[−-]/);
+    }
+  });
+});
