@@ -1813,3 +1813,15 @@ describe('[Q07-80, v0.9.8 §22] "Now" only on a live open-day chart, with the li
     expect(q('[data-chart="so-far"] circle')).toBeNull();
   });
 });
+
+describe('[Q07-79, v0.9.8 §22] a synced branch with no day: Sales and Leakage show the same empty state as Home', () => {
+  it('no days at all → "No data from this branch yet" on every tab', async () => {
+    const none = () => Promise.resolve({ ok: false, error: { kind: 'no_data', heard: { at: NOW - 4 * 60_000, offset: 18_000_000 } } } as const);
+    await show(fixtureApi({ home: none, sales: none, leaks: none, days: () => Promise.resolve({ ok: true, data: [] }) }).api);
+    for (const tab of ['home', 'sales', 'leakage']) {
+      m.click(q(`[data-tab="${tab}"]`));
+      await flush();
+      expect(q('.ov-page')?.textContent, tab).toContain('No data from this branch yet');
+    }
+  });
+});

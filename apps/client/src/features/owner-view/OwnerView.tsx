@@ -265,6 +265,8 @@ export function OwnerView({
             onNewest={openNewest}
           />
         )}
+        {/* Q07-79 (v0.9.8 §22): a branch with no day has no range to read: Sales and Leakage say what Home says */}
+        {tab !== 'home' && (effectiveRange === null || today === null) && ((home.status === 'error' && home.error.kind === 'no_data') || (days !== null && days.length === 0)) && <NoDataCard />}
         {tab === 'sales' && effectiveRange !== null && today !== null && (
           <Sales api={api} range={effectiveRange} today={today} yesterday={yesterday ?? today} onRange={setRange} branchName={branchName} onHead={setHead} />
         )}
