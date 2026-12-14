@@ -1554,3 +1554,17 @@ describe('[Q07-67, v0.9.7 §21] the Sales and Leakage strips follow the view\'s 
     }
   });
 });
+
+describe('[Q07-69, v0.9.7 §21] one banner at a time: needs a Reset / hub replaced > earlier hub > not live', () => {
+  const earlier = { open: false, earlier_hub: ['BD-11'], not_closed_earlier_hub: ['BD-11'], not_live_since: NOW - 60_000 };
+  it.each([
+    ['needs_reset', 'not-live'],
+    ['hub_replaced', 'not-live'],
+    ['hub_offline', 'earlier'],
+    ['data_delayed', 'earlier'],
+  ] as const)('%s with an unclosed earlier-hub day → only the %s banner', async (state, shown) => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ ...earlier, not_live: state })) }).api);
+    expect(qa('.ov-notlive').length + qa('[data-earlier-hub]').length).toBe(1);
+    expect(q(shown === 'earlier' ? '[data-earlier-hub]' : '.ov-notlive')).not.toBeNull();
+  });
+});

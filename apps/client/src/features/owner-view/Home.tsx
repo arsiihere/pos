@@ -53,6 +53,7 @@ export function Home({
   const notLive = view.not_live !== null;
   const earlier = s !== null && view.earlier_hub.includes(s.business_day_id);
   const notClosedEarlier = s !== null && view.not_closed_earlier_hub.includes(s.business_day_id);
+  const resetBanner = view.not_live === 'needs_reset' || view.not_live === 'hub_replaced';
   const stale = dim || (notLive && view.open); // v0.9.5 §19: a closed day keeps its figures
   const atTime = clock(asOf ?? dataAt(view), offset);
   const empty = view.open && money_ !== null && money_.bills === 0;
@@ -71,8 +72,9 @@ export function Home({
     <div className={`ov-home${stale ? ' is-stale' : ''}`} data-state={homeState(view, empty, stale, earlier)}>
       {view.yesterday !== null && <YesterdayCard view={view} onOpen={onOpenDay} />}
 
-      <NotLiveBanner head={view} />
-      {notClosedEarlier && (
+      {/* Q07-69 (v0.9.7 §21): one banner at a time; needs a Reset / hub replaced > earlier hub > not live */}
+      {(!notClosedEarlier || resetBanner) && <NotLiveBanner head={view} />}
+      {notClosedEarlier && !resetBanner && (
         <div className="ov-note ov-note--info" role="status" data-earlier-hub>
           <b>
             {t('owner_view.earlier_hub')} · {t('owner_view.not_closed_earlier')}
