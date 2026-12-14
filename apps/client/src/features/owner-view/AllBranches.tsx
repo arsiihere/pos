@@ -167,6 +167,7 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
 function BranchCard({ card, name, onOpen }: { card: OwnerBranchCard; name: string; onOpen: () => void }) {
   const stale = card.not_live !== null && card.open; // v0.9.5 §19: only an open session's figures dim
   const d: Delta | null = card.sales_minor === null ? null : delta(card.sales_minor, card.sales_usual.usual_minor);
+  const unclosed = card.not_closed_earlier_hub || card.not_live === 'needs_reset' || card.not_live === 'hub_replaced';
   return (
     <button type="button" className={`ov-bcard${stale ? ' is-stale' : ''}`} data-branch={card.branch_id} onClick={onOpen} aria-label={fill(t('owner_view.all.open'), { b: name })}>
       <span className="ov-bcard__h">
@@ -189,7 +190,10 @@ function BranchCard({ card, name, onOpen }: { card: OwnerBranchCard; name: strin
         <>
           <span className="ov-bcard__v">{card.sales_minor === null ? '—' : <Rs minor={card.sales_minor} />}</span>
           <span className="ov-bcard__cmp">
-            {card.baseline.n < 2 ? (
+            {unclosed ? (
+              // Q07-71 (v0.9.7 §21): an unclosed earlier-hub or needs-Reset day has no comparison, like Home
+              <span data-no-cmp>{t('owner_view.no_cmp_unclosed')}</span>
+            ) : card.baseline.n < 2 ? (
               <span className="ov-tag">{t('owner_view.no_history')}</span>
             ) : d === null ? null : (
               <DeltaChip d={d}>{d.dir === 'same' ? t('owner_view.delta.same') : fill(t(d.dir === 'up' ? 'owner_view.delta.up' : 'owner_view.delta.down'), { p: String(d.p) })}</DeltaChip>

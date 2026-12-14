@@ -1585,3 +1585,18 @@ describe('[Q07-70, v0.9.7 §21] the combined "as of": oldest open or not-live ca
     expect(hero()).toContain('as of 1:09 PM');
   });
 });
+
+describe('[Q07-71, v0.9.7 §21] a card with an unclosed earlier-hub or needs-Reset day shows no comparison, like Home', () => {
+  it.each([
+    ['earlier hub, not closed', { earlier_hub: true, not_closed_earlier_hub: true, open: false }],
+    ['needs a Reset', { not_live: 'needs_reset' as const }],
+    ['hub replaced', { not_live: 'hub_replaced' as const }],
+  ])('%s → "no comparison for an unclosed day", no ↑/↓ chip', async (_n, patch) => {
+    const cards = [{ ...BRANCHES.cards[0]!, ...patch }];
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    const card = q('[data-branch="B1"]')!;
+    expect(card.querySelector('[data-delta]')).toBeNull();
+    expect(card.textContent).toContain('no comparison for an unclosed day');
+  });
+});
