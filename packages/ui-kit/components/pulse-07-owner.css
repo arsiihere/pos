@@ -261,6 +261,7 @@
 .ov-bcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); }
 .ov-bcard { appearance: none; display: flex; flex-direction: column; gap: var(--space-2); inline-size: 100%; padding: var(--space-4); border: 1px solid var(--ov-line); border-radius: var(--ov-radius-card); background: var(--ov-card); color: var(--ov-ink); box-shadow: var(--ov-shadow-card); text-align: start; font: 600 15px/20px var(--ov-font); cursor: pointer; }
 .ov-bcard__h { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font: 800 18px/24px var(--ov-font-display); }
+.ov-bcard__h > b { min-inline-size: 0; overflow-wrap: anywhere; } /* Q07-92: the title wraps */
 .ov-bcard__v { font: 800 26px/32px var(--ov-font-display); }
 .ov-bcard__cmp { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .ov-bcard__f { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font-size: 15px; color: var(--ov-muted); }

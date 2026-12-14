@@ -172,7 +172,8 @@ function BranchCard({ card, name, dated, onOpen }: { card: OwnerBranchCard; name
     <button type="button" className={`ov-bcard${stale ? ' is-stale' : ''}`} data-branch={card.branch_id} onClick={onOpen} aria-label={fill(t('owner_view.all.open'), { b: name })}>
       <span className="ov-bcard__h">
         <b>
-          <Ltr>{name}</Ltr>
+          {/* Q07-92 (v0.9.9 §23): a long branch name wraps inside its card */}
+          <Ltr className="ov-wrap">{name}</Ltr>
           {dated && card.business_date !== null && (
             <small className="ov-bcard__date" data-card-date>
               <Ltr>{dateLabel(card.business_date)}</Ltr>

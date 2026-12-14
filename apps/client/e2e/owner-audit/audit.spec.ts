@@ -196,6 +196,12 @@ async function textBoxes(page: Page): Promise<{ clash: string[]; offEdge: string
         const mid = (r.top + r.bottom) / 2;
         const half = Math.min(r.height, lh) / 2;
         runs.push({ n: k, t: text.slice(0, 24), r, top: mid - half, bottom: mid + half });
+        // Q07-92 (v0.9.9 §23): the text stays inside its card
+        const card = el.closest<HTMLElement>('.ov-card, .ov-bcard, .ov-hero');
+        if (card !== null) {
+          const c = card.getBoundingClientRect();
+          if (r.left < c.left - 1 || r.right > c.right + 1) cut.push(`"${text.slice(0, 24)}" past its card <${card.tagName.toLowerCase()} class="${card.className}">`);
+        }
         // the nearest box that hides its overflow must hold the line's slot
         for (let box: HTMLElement | null = el; box !== null && box !== root; box = box.parentElement) {
           const o = getComputedStyle(box);
