@@ -144,31 +144,43 @@ export async function shiftOpen(page: Page, lang: Lang): Promise<void> {
 }
 
 /** ⚠️ 05 v1.0.80 QA19-28: the open card (OpenShiftCard): "Drawer is empty" (Starting cash 0), then Open shift. Another
- *  person's shift on this drawer (said on load, or as the refusal) is closed by the test hub first, as shiftOpen does. */
+ *  person's shift on this drawer (said on load, or as the refusal) is closed by the test hub first, as shiftOpen does.
+ *  The card first draws as free (Open shift, chips) and turns into "{name}'s shift is open on this drawer" (no chips, no
+ *  Open shift) only when its `/queries/shift` read answers (ShiftOpen), so every decision here waits for that answer of a
+ *  freshly mounted card: deciding on the first paint clicked the chips of a card that then said held, and waited out the
+ *  test (lane-05/desk-07f CI: BUG-4 kiosk 3/6, 05-desk-qa6-screens kiosk 2/6). */
 async function openOnCard(page: Page, lang: Lang, card: ReturnType<Page['locator']>): Promise<void> {
-  const [before, after] = tr(lang, 'billing.desk.shift_already_open').split('{name}') as [string, string];
   const go = card.locator('[data-open-shift-go]');
-  const held = card.locator('[role="alert"]', { hasText: after.trim() });
-  await expect(go.or(held).first()).toBeVisible({ timeout: 15_000 });
-  // the holder's shift closed by the test hub, then the card read again: a card that says the drawer is held shows no
-  // chips and no Open shift, so both the on-load path and the refused-open path reload it before opening (the refused
-  // path once clicked the chips on the held card and waited out the test: BUG-4 on lane-05/desk-07f CI kiosk 3/6)
-  const freeAndReload = async () => {
-    const text = ((await held.first().textContent()) ?? '').replace(/[\u2066-\u2069]/g, '');
-    const from = before.trim() === '' ? 0 : text.indexOf(before.trim()) + before.trim().length;
-    await t1Hub({ kind: 'freeDrawer', name: text.slice(from, text.indexOf(after.trim(), from)).trim() });
+  const empty = card.locator('.dk-chips button', { hasText: lang === 'ur' ? 'دراز خالی ہے' : 'Drawer is empty' });
+  const held = card.locator('[role="alert"]');
+  // the card mounted afresh: away from #/shift until it is gone, back, and its own read of my shift answered
+  const reread = async (): Promise<{ open: boolean; holder: string | null }> => {
     await page.evaluate(() => (window.location.hash = '#/takeaway'));
+    await expect(page.locator('[data-shift-state="none"]')).toHaveCount(0, { timeout: 15_000 });
+    const answer = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith('/queries/shift') && new URL(r.url()).search === '', { timeout: 15_000 });
     await page.evaluate(() => (window.location.hash = '#/shift'));
-    await expect(go).toBeVisible({ timeout: 15_000 });
+    const res = await answer;
+    if (res.ok()) return { open: true, holder: null };
+    const body = (await res.json()) as { error?: { code?: string; details?: { drawer_held_by?: { staff_name?: string } | null } } };
+    expect(body.error?.code, 'my shift: none open').toBe('SHIFT_NOT_FOUND');
+    const by = body.error?.details?.drawer_held_by;
+    return { open: false, holder: by == null ? null : (by.staff_name ?? '') };
   };
-  if (await held.count() > 0 && (await go.count()) === 0) await freeAndReload();
-  await card.locator('.dk-chips button', { hasText: lang === 'ur' ? 'دراز خالی ہے' : 'Drawer is empty' }).click();
-  await go.click();
-  await expect.poll(async () => (await card.count()) === 0 || (await held.count()) > 0, { timeout: 15_000 }).toBe(true);
-  if ((await held.count()) > 0) {
-    await freeAndReload();
-    await card.locator('.dk-chips button', { hasText: lang === 'ur' ? 'دراز خالی ہے' : 'Drawer is empty' }).click();
-    await go.click();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const state = await reread();
+    if (state.open) break;
+    if (state.holder !== null) {
+      // the holder's drawer shift closed by the test hub (as their manager would), then the card read again
+      await expect(held).toBeVisible({ timeout: 15_000 });
+      await t1Hub({ kind: 'freeDrawer', name: state.holder });
+      continue;
+    }
+    await expect(held).toHaveCount(0);
+    await empty.click({ timeout: 15_000 });
+    await go.click({ timeout: 15_000 });
+    // opened (the card goes), or refused because another person took the drawer meanwhile (the card says whose)
+    await expect.poll(async () => (await card.count()) === 0 || (await held.count()) > 0, { timeout: 15_000 }).toBe(true);
+    if ((await card.count()) === 0) break;
   }
   await expect(card).toHaveCount(0, { timeout: 15_000 });
 }
