@@ -54,6 +54,8 @@ export function Home({
   const earlier = s !== null && view.earlier_hub.includes(s.business_day_id);
   const notClosedEarlier = s !== null && view.not_closed_earlier_hub.includes(s.business_day_id);
   const resetBanner = view.not_live === 'needs_reset' || view.not_live === 'hub_replaced';
+  // Q07-71 (v0.9.8 §22): an unclosed earlier-hub or needs-Reset day has no comparison, same as its card
+  const noCmp = notClosedEarlier || resetBanner;
   const stale = dim || (notLive && view.open); // v0.9.5 §19: a closed day keeps its figures
   const atTime = clock(asOf ?? dataAt(view), offset);
   const empty = view.open && money_ !== null && money_.bills === 0;
@@ -124,7 +126,7 @@ export function Home({
           {money_ === null ? <Missing reason={t('owner_view.missing_old')} /> : <Rs minor={money_.sales_minor} />}
         </p>
         <div className="ov-hero__cmp" data-cmp>
-          {money_ === null ? null : notClosedEarlier ? (
+          {money_ === null ? null : noCmp ? (
             <span>{t('owner_view.no_cmp_unclosed')}</span>
           ) : oneOfTwo ? (
             <span data-no-usual-session>{t('owner_view.no_usual_session')}</span>
@@ -148,7 +150,7 @@ export function Home({
           )}
         </div>
         {view.so_far !== null && !empty && <SoFarChart soFar={view.so_far} open={openHour(view.sessions, view.utc_offset_ms)} />}
-        {history && usual !== null && (
+        {history && usual !== null && !noCmp && (
           <p className="ov-hero__usual" data-usual>
             <Rs minor={usual} /> · <Ltr>{fill(t('owner_view.usual_dates'), { dates: usualDates(view.baseline.dates) })}</Ltr>
           </p>
@@ -163,7 +165,7 @@ export function Home({
         </Card>
       )}
 
-      <Kpis view={view} stale={stale} atTime={atTime} onTab={onTab} />
+      <Kpis view={view} stale={stale} noCmp={noCmp} atTime={atTime} onTab={onTab} />
 
       <NeedsYourEye view={view} onRule={(rule) => (rule.id === 'E15' ? setSheet(rule.state) : onRule(rule))} />
       {sheet !== null && <NotLiveSheet view={view} state={sheet} onClose={() => setSheet(null)} />}
@@ -222,7 +224,9 @@ function OneLine({ view, empty, stale, atTime, date }: { view: OwnerHomeView; em
   else if (stale) body = <Tx k="owner_view.line.stale" v={{ t: <Ltr>{atTime}</Ltr>, rs }} />;
   else {
     const d = delta(m.sales_minor, view.sales_usual.usual_minor);
-    const cmp = oneSessionOfTwo(view) ? (
+    const cmp = view.not_live === 'needs_reset' || view.not_live === 'hub_replaced' ? (
+      t('owner_view.no_cmp_unclosed')
+    ) : oneSessionOfTwo(view) ? (
       t('owner_view.no_usual_session_s')
     ) : view.baseline.n < 2 || d === null ? (
         fill(t('owner_view.line.first'), { wd })
@@ -246,12 +250,12 @@ function OneLine({ view, empty, stale, atTime, date }: { view: OwnerHomeView; em
   );
 }
 
-function Kpis({ view, stale, atTime, onTab }: { view: OwnerHomeView; stale: boolean; atTime: string; onTab: (tab: OwnerTab) => void }) {
+function Kpis({ view, stale, noCmp, atTime, onTab }: { view: OwnerHomeView; stale: boolean; noCmp: boolean; atTime: string; onTab: (tab: OwnerTab) => void }) {
   const m = view.money;
   const wd = weekdayName(view.baseline.weekday);
   const leak = view.leak_total_minor;
   // Q07-61: nothing leaked yet → "Rs 0" and the usual, never a "0.0× usual" chip
-  const x = leak === null || leak === 0 ? null : times(leak, view.leak_usual_minor);
+  const x = leak === null || leak === 0 || noCmp ? null : times(leak, view.leak_usual_minor);
   const sub = (node: ReactNode) => <span className="ov-kpi__s">{node}</span>;
   return (
     <div className="ov-kpis">
@@ -263,7 +267,9 @@ function Kpis({ view, stale, atTime, onTab }: { view: OwnerHomeView; stale: bool
             <DeltaChip lowerIsGood d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
           ) : (
             sub(
-              view.leak_usual_minor !== null && (view.leak_usual_minor === 0 || leak === 0) ? (
+              noCmp ? (
+                t('owner_view.no_cmp_unclosed')
+              ) : view.leak_usual_minor !== null && (view.leak_usual_minor === 0 || leak === 0) ? (
                 // Q07-41: a usual of Rs 0 is a usual; Q07-61: today's Rs 0 shows the usual beside it
                 <>
                   {fill(t('owner_view.vs_day'), { wd })} · <Rs minor={view.leak_usual_minor} />

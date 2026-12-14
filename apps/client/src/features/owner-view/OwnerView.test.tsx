@@ -1735,3 +1735,16 @@ describe('[Q07-82, v0.9.8 §22] a shift reason in the desk\'s words: count_again
     expect(reasonLabel(HOME.names, 'cash', 'count_again')).toBe('I may have miscounted');
   });
 });
+
+describe('[Q07-71, v0.9.8 §22] Home shows no comparison for an unclosed earlier-hub or needs-Reset day, same as the card', () => {
+  it.each([
+    ['needs a Reset, open', { not_live: 'needs_reset' as const, not_live_since: NOW - 60_000 }],
+    ['needs a Reset, closed', { not_live: 'needs_reset' as const, not_live_since: NOW - 60_000, open: false }],
+    ['hub replaced', { not_live: 'hub_replaced' as const, not_live_since: NOW - 60_000 }],
+  ])('%s → no ↑/↓ chip, no × usual, "no comparison for an unclosed day"', async (_n, patch) => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ ...patch, leak_total_minor: 300_000, leak_usual_minor: 100_000 })) }).api);
+    expect(q('[data-cmp]')?.textContent).toBe('no comparison for an unclosed day');
+    expect(q('.ov-home [data-delta]') ?? q('[data-kpi] [data-delta]')).toBeNull();
+    expect(m.text()).not.toMatch(/× usual|above a usual|below a usual/);
+  });
+});
