@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { newUlid } from '../../../../app/ulid';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { Dialog } from '../../../alerts/ui';
+import { billingApi, type RemovePreview } from '../../../billing/api';
+import { latestRead } from '../../../desk/latest-read';
 import { useShell } from '../../shell/hooks';
 import { definitiveRefusal } from '../../tables/errors';
 import type { RemoveItemsPayload, SeatingLine } from '../contracts';
@@ -11,6 +13,7 @@ import { partEntries } from '../view/parts';
 import { lineStage, removeBlock, stageText } from '../view/stage';
 import { showOrderError, voidOffered, type LineOrder } from '../view/LineActions';
 import { TkIco } from './icons';
+import { removeBillText } from './remove-bill';
 
 // ⚠️ 02b-TK L-CLIENT-6b item 5 (frame TokenRemove; MAPPING TK-D07; 02b §3.5, §6.2 RemoveItems; 04 §6.1 VoidItems): Remove /
 // cancel on a token is one dialog over the drawer — every live line of the token's orders: a line not started has a
@@ -32,13 +35,6 @@ export interface TkRemoveProps {
   onBill(): void;
 }
 
-/** What n units of a line take off the bill: its total per unit (a weighed line goes whole). */
-export function unitValue(line: SeatingLine): number {
-  const total = line.line_total_minor ?? 0;
-  if (line.sale_unit !== 'piece' || line.live_units === 0) return total;
-  return Math.round(total / Math.max(1, line.units));
-}
-
 export function TkRemove(p: TkRemoveProps) {
   const shell = useShell();
   const [units, setUnits] = useState<ReadonlyMap<string, number>>(new Map());
@@ -50,7 +46,28 @@ export function TkRemove(p: TkRemoveProps) {
   const canTake = shell.permissions.allowed('take-order');
   const rows = p.orders.flatMap((order) => order.lines.filter((l) => l.parent_order_item_id === null && l.live_units > 0 && l.stage !== 'served').map((line) => ({ line, order })));
   const total = [...units.values()].reduce((a, b) => a + b, 0);
-  const off = rows.reduce((sum, { line }) => sum + (units.get(line.order_item_id) ?? 0) * unitValue(line), 0);
+  // ⚠️ 05 v1.0.93 D7F-3: "Bill goes from … to …" is the hub's compute of exactly these RemoveItems lines (tax, rounding,
+  // cascades; the only item → Rs 0), never a desk sum; a paid (reopened) bill says what goes back
+  const entries = useMemo(
+    () => p.orders.flatMap((order) => [...units].filter(([id]) => order.lines.some((l) => l.order_item_id === id)).flatMap(([id, n]) => partEntries(order.lines, id, n))),
+    [p.orders, units],
+  );
+  const billApi = useMemo(() => billingApi(shell.api), [shell.api]);
+  const reads = useMemo(() => latestRead(), []);
+  const [preview, setPreview] = useState<RemovePreview | null>(null);
+  const anchor = p.orders[0]?.order_id ?? null;
+  useEffect(() => {
+    setPreview(null);
+    if (entries.length === 0 || anchor === null) return;
+    let live = true;
+    const ticket = reads.start();
+    void billApi.removePreview(anchor, entries).then((r) => {
+      if (live && r.ok && reads.fresh(ticket)) setPreview(r.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, [billApi, anchor, entries, reads]);
   const set = (id: string, n: number) => {
     if (pending !== null) return;
     setUnits((cur) => {
@@ -172,21 +189,24 @@ export function TkRemove(p: TkRemoveProps) {
           </button>
         </div>
       ) : (
-        p.bill !== null &&
+        preview !== null &&
         total > 0 && (
           <p className="tk-remove__bill" role="status">
             {(() => {
-              const [a, rest] = t('tr.bill').split('{from}');
-              const [b, c] = (rest ?? '').split('{to}');
-              return (
-                <>
-                  {a}
-                  <span dir={MONEY_DIR}>{money(p.bill.amount_minor)}</span>
-                  {b}
-                  <span dir={MONEY_DIR}>{money(Math.max(0, p.bill.amount_minor - off))}</span>
-                  {c}
-                </>
-              );
+              const txt = removeBillText(preview);
+              // the money figures stay left-to-right inside the sentence (Urdu too)
+              return t(txt.key)
+                .split(/(\{[a-z]+\})/)
+                .map((part, i) => {
+                  const k = /^\{([a-z]+)\}$/.exec(part)?.[1];
+                  return k !== undefined && txt.money[k] !== undefined ? (
+                    <span key={i} dir={MONEY_DIR}>
+                      {money(txt.money[k]!)}
+                    </span>
+                  ) : (
+                    part
+                  );
+                });
             })()}
           </p>
         )

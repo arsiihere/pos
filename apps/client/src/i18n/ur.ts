@@ -2118,6 +2118,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tr.void_chip': 'Void · منظوری',
   'tr.void': 'Void',
   'tr.bill': 'بل {from} سے {to} ہو جائے گا۔ ابھی ادا نہیں ہوا، اس لیے کچھ واپس نہیں۔',
+  'tr.bill_paid': 'بل {from} سے {to} ہو جائے گا۔ {paid} ادا ہو چکے — بل سے {back} واپس کریں۔',
   'tr.go': '{n} {item} ہٹائیں',
   'tr.go_n': '{n} آئٹم ہٹائیں',
   'tr.keep': 'رہنے دیں',

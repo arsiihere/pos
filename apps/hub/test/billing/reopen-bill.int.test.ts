@@ -828,6 +828,34 @@ describe('[05 §3.10, H6-6, H7-3, H8-4, row Q-7] BillClosedEmpty — AddPayment 
     expect((await view({ bill_id: t.bill_id })).identifier).toBe(`#${token}`);
   });
 
+  it('[05 v1.0.93 D7F-3] remove-preview: "Bill goes from … to …" is the bill RemoveItems then makes (tax and rounding included; the only item → Rs 0)', async () => {
+    await start();
+    const o = takeaway(3, 'RP'); // Rs 90.00 + 16 % 14.40 = Rs 104.40 → Rs 104.00
+    const preview = async (lines: unknown) => {
+      const res = await hub.app.inject({ method: 'GET', url: `/queries/remove-preview?${new URLSearchParams({ order_id: o.order_id, lines: JSON.stringify(lines) }).toString()}`, headers: { authorization: `Bearer ${taker.token}`, 'x-session-token': taker.sessionToken } });
+      expect(res.statusCode, res.body).toBe(200);
+      return (res.json() as { data: { before_minor: number; after_minor: number; paid_minor: number } }).data;
+    };
+    const before = (await view({ order_id: o.order_id })).totals_default.total_minor;
+    expect(before).toBe(10_400);
+    // the only item, every unit: Rs 0 (never the tax left over: "Rs 2,088 to Rs 288")
+    expect(await preview([{ order_item_id: o.line }])).toEqual({ before_minor: 10_400, after_minor: 0, paid_minor: 0 });
+    const one = await preview([{ order_item_id: o.line, units: 1 }]);
+    expect(one).toEqual({ before_minor: 10_400, after_minor: 7_000, paid_minor: 0 });
+    // shown = done: RemoveItems leaves the bill at the preview's figure
+    ok(await post(hub, taker, 'remove-items', 'RemoveItems', { order_id: o.order_id, lines: [{ order_item_id: o.line, units: 1 }] }));
+    expect((await view({ order_id: o.order_id })).totals_default.total_minor).toBe(one.after_minor);
+  });
+
+  it('[05 v1.0.93 D7F-3 (item 4)] remove-preview on a reopened PAID token: paid_minor is what was paid (the dialog says "give back", never "Not paid yet")', async () => {
+    await start();
+    const t = await closedTakeaway('RQ');
+    ok(await reopen(manager, { bill_id: t.bill_id, reason_code: 'customer_returned_item' }));
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/remove-preview?${new URLSearchParams({ order_id: t.order_id, lines: JSON.stringify([{ order_item_id: t.line, units: 1 }]) }).toString()}`, headers: { authorization: `Bearer ${taker.token}`, 'x-session-token': taker.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((res.json() as { data: unknown }).data).toEqual({ before_minor: 7_000, after_minor: 3_500, paid_minor: 7_000 });
+  });
+
   it('[05 #44k (c)] an empty close of a corrections-only bill (another bill open on the seating) → seating_id null, the table state unchanged', async () => {
     await start();
     const s = seated(2);

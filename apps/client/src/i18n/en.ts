@@ -5001,6 +5001,7 @@ export const en = {
   'tr.void_chip': 'Void · approval',
   'tr.void': 'Void',
   'tr.bill': 'Bill goes from {from} to {to}. Not paid yet, so no refund.',
+  'tr.bill_paid': 'Bill goes from {from} to {to}. {paid} was paid — give back {back} from the bill.',
   'tr.go': 'Remove {n} {item}',
   'tr.go_n': 'Remove {n} items',
   'tr.keep': 'Keep',
