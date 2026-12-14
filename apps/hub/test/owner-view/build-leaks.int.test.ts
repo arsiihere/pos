@@ -1,7 +1,7 @@
 // 07 v0.9.2 §3.4, §3.5, §7.1 reads 9, 11 (and the read-12 label facts), §7.5; test T3 on the hub: a closed day whose
 // leakage comes from the stored Z (discount, reopen, return, cash short) and from reads 9 (void, comp net of its removal,
 // unpaid handover) and 11 (waste at its frozen raw cost). Events appended through the hub's real writer and projections.
-import { aBillOpened, aBillReopened, aDiscountApplied, anInvoiceCredited, anInvoiceIssued, anItemsReturned, aPaymentAdded, aShiftCounted, aShiftDifferenceExplained } from '@pos/events/testing';
+import { aBillClosedEmpty, aBillOpened, aBillReopened, aDiscountApplied, anInvoiceCredited, anInvoiceIssued, anItemsReturned, aPaymentAdded, aShiftCounted, aShiftDifferenceExplained } from '@pos/events/testing';
 import { OwnerDaySchemaV1 } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readOwnerInputs } from '../../src/owner-view/inputs';
@@ -15,6 +15,7 @@ afterEach(async () => {
   await hub?.close();
 });
 
+type Report = { net_after_credits_minor: number; bills: { count: number; average_minor: number }; full_refunds: { count: number }; payments_by_mode: Array<{ mode_name: string; in_minor: number; out_minor: number }>; takings_by_taker: Array<{ staff_id: string; amount_minor: number }>; sales: { discounts: { value_minor: number }; taxes: Array<{ payment_class: string; tax_code: string; tax_profile_id: string; rate_bp: number; label: string; tax_minor: number }> }; credits: { value_minor: number }; reopens: { value_minor: number }; comps: { value_minor: number; removals: { value_minor: number } } };
 const OI = (order_id: string, event_type: string, payload: Record<string, unknown>): Draft => ({ stream_type: 'order', stream_id: order_id, event_type, payload });
 const unitPrice = (line: string) => hub.deps.db.prepare('SELECT unit_price_minor FROM order_lines WHERE order_item_id = ?').pluck().get(line) as number;
 
@@ -138,6 +139,40 @@ describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 
     const text = JSON.stringify(doc);
     expect(text).not.toContain('VOID-NOTE-SECRET');
     expect(text).not.toContain('WASTE-NOTE-SECRET');
+  });
+
+  it('[07 T1 / T3, after PR #707 (05 v1.0.93 D7F-7)] a day with a cash refund AND a cancellation: money = the Z; report kinds = the Z; a bill closed empty with no credit is no refund', async () => {
+    hub = await startOwnerHub();
+    const day = sessionId(hub);
+    moneyDay(); // B2: a return refunded in cash; B1: a reopen
+    const l = lineDay(); // 4 takeaways cancelled
+    // a cancellation: a bill opened, its order cancelled before payment, the bill closed empty with no credit invoice
+    put(hub, [on(aBillOpened(), 'B_CX', { bill_id: 'B_CX', seating_id: 'SEAT_CX' })]);
+    put(hub, [on(aBillClosedEmpty(), 'B_CX', { bill_id: 'B_CX', seating_id: 'SEAT_CX', credit_invoice_ids: [], alert_id: undefined })], STAFF.manager);
+    await closeDay(hub);
+    const { doc } = await build(hub, day);
+    expect(OwnerDaySchemaV1.parse(doc)).toEqual(doc);
+    const z = zReport(hub, 1) as unknown as Report;
+    expect(z.full_refunds.count).toBe(0); // D7F-7: the cancellation is no full refund
+    expect(z.credits.value_minor).toBeGreaterThan(0);
+    // T1: money = the Z
+    const m = doc.sums.money;
+    expect(m.sales_minor).toBe(z.net_after_credits_minor);
+    expect(m.bills).toBe(z.bills.count);
+    expect(m.bills_average_minor).toBe(z.bills.average_minor);
+    expect(m.credits_minor).toBe(z.credits.value_minor);
+    expect(m.taxes).toEqual(z.sales.taxes.map(({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor }) => ({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor })));
+    expect(m.by_mode).toEqual(z.payments_by_mode.map((x) => ({ mode_name: x.mode_name, net_minor: x.in_minor - x.out_minor })));
+    expect(m.takings).toEqual(z.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor })));
+    expect(m.takings.reduce((n, t) => n + t.net_minor, 0)).toBe(m.by_mode.reduce((n, x) => n + x.net_minor, 0)); // Q07-63: the refund once
+    expect(m.hours.reduce((n, h) => n + h.sales_minor, 0) + m.h_over.sales_minor).toBe(m.sales_minor);
+    // T3: report kinds = the Z
+    const k = doc.sums.leaks;
+    expect(k.discount.value_minor).toBe(z.sales.discounts.value_minor);
+    expect(k.reopen.value_minor).toBe(z.reopens.value_minor);
+    expect(k.return).toMatchObject({ value_minor: z.credits.value_minor - z.reopens.value_minor, count: 1 });
+    expect(k.comp.value_minor).toBe(z.comps.value_minor - z.comps.removals.value_minor);
+    expect(k.void).toMatchObject({ value_minor: unitPrice(l.voided.line), count: 1 }); // the cancelled orders add no void (G-6)
   });
 
   it('A2 after_print (read 9): a void of a line a printed check showed → true; a line added after that print → false', async () => {
