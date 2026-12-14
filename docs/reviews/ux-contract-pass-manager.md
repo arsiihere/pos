@@ -14,6 +14,7 @@
 | D · Element → screenshots | every element ID linked to the screenshots where it shows |
 | E · What the capture showed | facts seen in the screenshots that the code reading alone did not say |
 | F · Screenshot list | every file with its caption |
+| G · Tablet target | the Pass and Manager tools measured at the TCL 9198S candidate sizes A–D (+ 600 × 928 for Manager): size table, what breaks, the rule behind each break, budget tag |
 
 **Change budget tags** (used in A §4 and B §14):
 
@@ -1586,3 +1587,103 @@ The Urdu shots show the English fallbacks listed in Part A §5 and Part B (strin
 | [waiter_600x928_ur_order-cart-full.webp](ux-audit/waiter_600x928_ur_order-cart-full.webp) | Order taker: cart with ~14 lines (not sent) |
 | [waiter_600x928_ur_order-empty.webp](ux-audit/waiter_600x928_ur_order-empty.webp) | Order taker: a new dine-in order (empty cart) |
 | [waiter_600x928_ur_tables.webp](ux-audit/waiter_600x928_ur_tables.webp) | Waiter (Junaid, Tablet audit): the floor map in the rush |
+
+## Part G · Tablet target
+
+**Status:** facts only, 2026-12-14, branch `lane-05/ux-tablet` (from `lane-05/ux-contract` @ c76087461). No app code changed. Owner ruling: the Pass and Manager tools always run on the **TCL 9198S tablet** (Android 11), not the kiosk and not a phone.
+
+**How it was captured.** Kit B (qa-local + `seed-rush.ts`) could not run in the cloud session: the Postgres role there may not create databases, and the change to allow it was refused. The same state was built on the **e2e dine-in hub** (`apps/client/e2e/02-dine-fixture.ts` `bootDineHub`: stub cloud, SQLite under TMPDIR, its own tick loop on a fixed hub clock) by `apps/client/e2e/ux-capture/tablet.ts` (capture only, not a test). Every step goes through the hub's own HTTP commands, by the person who would do it, on their own paired device:
+- **Pass:** 9 cards. Token 5 Ready and late, Token 6 cooking, Token 7 pay later (Due + Ask a manager), Token 8 counter-only and all done, Token 9 with Malai Boti refunded, T6 a 15-line family round, T3 Ready, T1 handed over to Bilal, T2 cooking with a comp waiting.
+- **Requests (3):** comp (T2), discount (T7, Rs 200), cash drop (Rs 2,000, bag B-7).
+- **To verify (4):** Easypaisa ×2, JazzCash, Raast.
+- **Also:** petty cash Rs 350.
+
+So the dine-in kit's menu and people show: Kashif runs the Pass, and Imran uses a **Manager tablet** (device type `tablet`, listed for the two managers, screens dine_in / takeaway / parking / cashier / manager). Headless Chromium, `isMobile` + touch. Each Pass size and language ran on its own fresh hub, because the hand-over changes the data. One hub served every Manager page, read-only: no PIN was entered. Screenshots are `pass_<w>x<h>_<lang>_<state>.webp` and `mgr-tablet_<w>x<h>_<lang>_<page>.webp` (`docs/reviews/ux-audit/index.md`, section "Tablet target"). The 14 `pass_1000x528_*` files of these 7 states replace the kit B files of the same name.
+
+| Size | CSS px | dpr | Android |
+|---|---|---|---|
+| A | 1000 × 528 | 2 | density 320, system bars shown (today) |
+| B | 1000 × 600 | 2 | full screen, bars hidden |
+| C | 1250 × 678 | 1.6 | density 256, "Display size: small" |
+| D | 1333 × 728 | 1.5 | density 240, "smallest" |
+| portrait | 600 × 928 | 2 | Manager only (Pass is locked to landscape) |
+
+### G1. Pass: measured from the DOM (state `rush`, card area scrolled to the top)
+
+| | A en / ur | B en / ur | C en / ur | D en / ur |
+|---|---|---|---|---|
+| Top bar `.top` height | **127 / 141** | **127 / 141** | 80 / 80 | 80 / 80 |
+| Brand block (`.top .brand`) | 357 × 119 en, 391 × 133 ur: "Alerts: Kashif — pauses at 9:02 PM" on 4 lines | same as A | one line (`.bind` 259 px, nowrap) | one line |
+| Station strip `.pstrip` | 36 (y 135) | 36 | 36 | 36 |
+| Banner strip `.pbanners` | hidden (0) | hidden | hidden | hidden |
+| Alert stack `.abns` | not drawn | not drawn | not drawn | not drawn |
+| Toast (`toast` state) | `.tk-toast.pass-undo` in the dock: y 466, h 52, w 901 / 868 | y 538 | y 616 | y 666 |
+| Dock `.pdock` | 52 (y 464) | 52 (y 536) | 52 (y 614) | 52 (y 664) |
+| Card area `.pscroll` (top · visible h) | 179 · 277 / 193 · 263 | 179 · 349 / 193 · 335 | 132 · 474 | 132 · 524 |
+| `data-card-h` | **260** | **260** | **260** | **260** |
+| Card width | 315 | 315 | 398 | 426 |
+| Grid rows × cols (9 cards) | 3 × 3 | 3 × 3 | 3 × 3 | 3 × 3 |
+| Rows fully in view | 1 | 1 | 1 | 1 |
+| Row 2 visible (of 260 px) | 3 / 0 | 75 / 61 | 200 / 200 | 250 / 250 |
+| Lines visible per card (`.pl` rows wholly inside `.pc__ls`), en / ur | 1–2 / 1 | 1–2 / 1 | 1–2 / 1 | 1–2 / 1 |
+| T6 family card: lines visible of its rows | 1 of 13 | 1 of 13 | 1 of 13 | 1 of 13 |
+| Footer buttons wholly on screen | 3 of 9 cards (row 1) | 3 of 9 | 3 of 9 | **6 of 9** (row 2's buttons on screen; its last ~10 px cut) |
+| Anything overlapping a card | none (the toast and the dock sit below the card area) | none | none | none |
+
+The 600 × 928 Pass was not captured because the Pass is locked to landscape. The probe still shows that the Pass at 600 px gets the phone shell (`.pu.staff.phone`), not the portrait grid.
+
+### G2. Manager tools on the Manager tablet
+
+Document overflow (`scrollWidth > innerWidth`) was **false on every page and size**. Clipping happens inside inner scroll boxes, listed in the last column. The "Text overlaps" count is pairs of text boxes (elements with their own text) that cross by more than 3 px, on pages with no sheet open. On the request-open and PIN pages the count is meaningless: page text under the sheet is counted, so those pages were judged from the screenshots.
+
+| Page | Size | Layout | Top bar en / ur | 1st request y en / ur | Text overlaps en / ur | Clipped inside |
+|---|---|---|---|---|---|---|
+| Home `#/manager` | A | desk `.dk-root--kiosk.dk-mgr` | 110 / 139 | – | 2 / 10 | – |
+| | C | desk | 80 / 80 | – | 0 / 10 | – |
+| | portrait | phone shell (`.pu.staff.phone`, bottom tabs) + desk `.dk-*` page | phone bar | – | 4 / 17 | `.dk-grid4` needs 640 px of 552; `.dk-grid3` 815 of 552; `main.dk-page` scrollWidth 839 > 600 |
+| Requests `#/requests` | A | `RequestsToAnswer` (2 columns 507 / 441; neither `.ph-` nor `.dk-`) | 127 / 141 | **269 / 223** | 0 / 4 | – |
+| | C | same (641 / 557) | 80 / 80 | 154 / 162 | 0 / 6 | – |
+| | portrait | phone shell, 1 column | phone bar | 168 / 168 | 2 / 10 | – |
+| Request opened + PIN | A, C, portrait | the request's table opens on the floor (side panel) with the answer sheet over it; Reject → PIN pad | – | – | (sheet: see above) | at A the PIN pad's bottom row ends at the dialog's edge |
+| To verify `#/to-verify` | A | desk | 110 / 139 | – | 6 / 22 | `table.dk-tbl` 1064 px in a 492 px `.dk-u3-scroll` |
+| | C | desk | 80 / 80 | – | 5 / 14 | 1064 px in 742 px |
+| | portrait | `PhoneToVerify` cards | phone bar | – | 6 / 14 | – |
+| Money trail `#/trail` | A / C / portrait | desk | 110·80 / 139·80 | – | 0·0·6 / 4·7·13 | portrait: `table.dk-tbl` wider than the screen |
+| Today so far `#/reports` | A / C / portrait | desk | 110·80 / 139·80 | – | 0·0·12 / 9·8·29 | portrait: `.dk-grid4` 659 of 552; `main` 849 > 600 |
+| Close the day `#/day-close` | A / C / portrait | desk | 110·80 / 139·80 | – | 0·0·1 / 7·9·10 | – |
+
+### G3. What breaks at each size, the rule behind it, and its budget tag
+
+Tags are the ones from this contract: FREE = CSS only, CHEAP = small TSX / constant + its test, COSTLY = new element / state / spec. "K3A" = `packages/ui-kit/components/kds-03-additions.css`, "QT" = `packages/ui-kit/components/staff-qa25t-tablet.css`.
+
+| # | Screen | Sizes | What breaks (measured) | Rule / constant that causes it | Tag |
+|---|---|---|---|---|---|
+| G-P1 | Pass | A, B | Top bar 127 px (en) / 141 px (ur), 47–61 px taller than at C / D. The brand block's alerts line wraps to 4 lines. | QT:43 `@media (min-width: 761px) and (max-width: 1100px)` (the waiter tablet's narrow header, 02b DN-B84): QT:49 `.top { height: auto; min-height: 80px }`, QT:57 brand `b, span, .bind { white-space: normal }`, QT:58 `.top .bind { display: block !important }`. The Pass has no rule of its own here; K3A:169-171 (brand ellipsis) loses to it. C and D (≥ 1250) are outside the query. | FREE |
+| G-P2 | Pass | A, B, C, D | Only one row of cards is ever fully in view. Row 2 shows 3 / 75 / 200 / 250 px of its 260 px at A / B / C / D. | `apps/client/src/features/kds/fixed-grid.ts:27-30` `PASS_GRID.landscape = { rows: 2, gap: 12, floor: 260 }` and `:39-42` `fixedCardHeight = max(floor, (area − gap) / 2)`. The card area is 277 / 349 / 474 / 524 px, always below 2 × 260 + 12 = 532, so the 260 floor wins at every candidate. | CHEAP (A §4 PASS-GRID columns/rows) |
+| G-P3 | Pass | A, B, C, D | 1–2 order lines per card in English, 1 in Urdu. T6 shows 1 of its 13 rows; the rest scroll inside the card. The same at every size, because the card height is the same 260. | 260 px card less the fixed boxes: header 56 (K3A:297), the reserved slot (`PassCard.tsx:276-279`), footer 60 px buttons + 18 px padding (K3A:133-134). Urdu Nastaliq line height (K3A:228) takes the second line. | FREE (box sizes; the fixed-box caveat of A §4 applies) |
+| G-P4 | Pass | A, B | Always 3 columns, so cards are 315 px wide. On Token 5 the "Handed to customer" label runs out of its button over the hand-over icon (`pass_1000x528_en_card-late`, `_ur_card-late`). | `packages/ui-kit/components/pulse-03.css:140` `.pcards { grid-template-columns: repeat(var(--pcols, 3), …) }`. Only `.pcards--1` (K3A:39, portrait) changes `--pcols`, and there is no width rule. Footer type: K3A:134 (`font-size: 17px`). | CHEAP (columns) / FREE (label size) |
+| G-P5 | Pass | A, B, C, D | The station strip takes a 36 px row plus 8 px gap above the cards. Here 4 kitchen screens are offline; the strip shows whenever any station is dark or has lanes. | `apps/client/src/features/pass/PassScreen.tsx:392` (`stripOn`), K3A:181 (`.pst min-height: 36px`). | FREE (look) / CHEAP (hide) |
+| G-P6 | Pass | A, B, C, D | The dock (52 px) is always drawn. The hand-over toast is drawn inside it, so it covers no card at any size. | K3A:350 (`.pdock height 52px`). The alert stack `.abns` would be `position: fixed; bottom: var(--pb-abns)` over the card area (K3A:162), but no alert-stack card showed on the Pass in this seed (see G5). | FREE |
+| G-P7 | Pass | portrait | 600 × 928 does not get the Pass's portrait layout (one column, `pcards--1`). It gets the phone shell. | `apps/client/src/features/staff/shell/layout.ts:5` `PORTRAIT_QUERY = '(orientation: portrait) and (min-width: 761px)'`; `:4` `PHONE_QUERY = '(max-width: 760px)'` matches instead. The Pass is locked to landscape, so this is not in use. | CHEAP |
+| G-M1 | Manager | A | Top bar 110 px on the Manager-tools pages (context box "Manager tools · Day 21 Oct · open" + alerts line on 3 lines) and 127 px on Requests. Urdu: 139 / 141. C: 80 px. | QT:43-59 (as G-P1). | FREE |
+| G-M2 | Manager | A, C | The request-stack card ("Waiting: n new · Open inbox") floats over the page. At A on home / To verify it is squeezed to a ~34 px pill at y ≈ 96, across the top bar and the "No one can approve requests right now" band, with its text spilling out (en, ur). At A on Requests it is full size at the bottom right, over the "For your information" column. At C it floats over the KPI row (~205 px wide). | `packages/ui-kit/components/pulse-staff.css:650` `.abns { position: absolute; top: 92px; inset-inline-end: 20px; width: 470px }` (top 92 assumes the 80 px bar). The rule that narrows it to ~34 px at A was **not confirmed** (the probe read no `.abns` node at load time). | FREE (B §14 "Banner stack card look") |
+| G-M3 | Manager | portrait | Home: the 4 KPI cards and the 3-column tool cards are cut at the right edge (`Disc…`, the Shifts card). They scroll sideways inside `main.dk-page` (scrollWidth 839), with no scroll bar on the document. Tool titles wrap one word per line ("Today / so far", "To / verify"). Today so far has the same cut (849). | `packages/ui-kit/components/staff-05-desk.css:336` `.dk-grid3 { repeat(3, 1fr) }` and `:337` `.dk-grid4 { repeat(4, 1fr) }`. `staff-05-desk.css` has **no `@media` rule** (no tablet or phone sizes), so the grid's content minimum (640 / 815 px) beats the 552 px column. | FREE (B §14 Manager home grids) |
+| G-M4 | Manager | A, C (portrait: Money trail) | To verify: the payments table is 1064 px wide inside a 492 px (A) / 742 px (C) box next to the summary column. Columns after Amount are hidden behind a sideways scroll with no visible scroll bar. | `staff-05-desk.css:367` `.dk-tbl { width: 100% }` grows to its cells' width; `staff-05-desk-u3.css:9` `.dk-u3-scroll { overflow-y: auto; scrollbar-width: none }`. | FREE (B §14 tables / side columns) |
+| G-M5 | Manager | A (C) | Urdu: tool-card titles overlap their sub-lines (home: "شفٹیں" over its 2-line sub-line; "پیسوں کا ریکارڈ" over 3 lines), and the header's context lines overlap ("مینیجر ٹولز" × "دن 21 Oct · کھلا"). Measured overlaps: home 10, To verify 22, Today so far 9 at A ur. | Nastaliq line height in the `.dk-tool` text and the header context box at 308 px card width. The exact rule was not isolated. | FREE |
+| G-M6 | Manager | A, C, portrait | Tapping a request on Requests opens **the request's table on the floor** (side panel, `scrim--route`) with the answer sheet over it, not a sheet over the list. At A the PIN pad's last row (Delete / 0 / Reject) ends at the dialog's bottom edge. | Behaviour of the tablet `tap` path (`StaffApp.tsx` `tap`, the 01d deep link). The dialog's size rule at 528 px height was not isolated. | FREE (look) / COSTLY (open in place: new interaction) |
+
+### G4. Which candidate size
+
+- **A:** one full row with all footers. 1–2 lines per card (en), 1 (ur). Row 2: 3 px. The top bar is 127 / 141 px.
+- **B:** the same as A, with row 2 at 75 px.
+- **C:** one full row with footers. The same lines per card (the card is still 260). Top bar 80 px; row 2 at 200 px.
+- **D:** one full row, plus row 2's footer buttons on screen (6 of 9 cards). The same lines per card. Top bar 80 px; row 2 at 250 of 260 px.
+
+Lines per card do not change between A and D, because `PASS_GRID.landscape.floor` (260) sets the height at every candidate (G-P2). **D** shows the most of the grid; **C** is next.
+
+### G5. Could not confirm
+
+- The **"Waiting: n new" toast floating over the Pass cards at 1000 × 528** (from the kit B audit) did not reproduce. In this seed no alert-stack card reached the Pass person, so `.abns` was not drawn on the Pass at any size. On the Manager tablet it did show (G-M2).
+- The rule that squeezes the Manager stack card to ~34 px at A (G-M2).
+- Why "No one can approve requests right now" shows at A on the Manager tablet while Imran (a manager) is signed in there. It did not show in the C capture.
+- The kit's own data (Tahir / Rehan, the qa-local menu, real-time clock) was not used (see "How it was captured"). Card and request counts, line counts and the order of the seed are the same as kit B's.
