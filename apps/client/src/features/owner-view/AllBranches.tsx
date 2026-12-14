@@ -131,7 +131,8 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
           <span>{fill(t('owner_view.all.total'), { n: String(n) })}</span>
         </header>
         <p className="ov-hero__v">
-          <Ltr>{moneyShort(view.total.sales_minor)}</Ltr>
+          {/* Q07-94: in Urdu the short form carries its own isolate and an Urdu unit word after it */}
+          <span className="ov-short">{moneyShort(view.total.sales_minor)}</span>
         </p>
         <p className="ov-hero__s">
           <Rs minor={view.total.sales_minor} />
@@ -172,7 +173,8 @@ function BranchCard({ card, name, dated, onOpen }: { card: OwnerBranchCard; name
     <button type="button" className={`ov-bcard${stale ? ' is-stale' : ''}`} data-branch={card.branch_id} onClick={onOpen} aria-label={fill(t('owner_view.all.open'), { b: name })}>
       <span className="ov-bcard__h">
         <b>
-          <Ltr>{name}</Ltr>
+          {/* Q07-92 (v0.9.9 §23): a long branch name wraps inside its card */}
+          <Ltr className="ov-wrap">{name}</Ltr>
           {dated && card.business_date !== null && (
             <small className="ov-bcard__date" data-card-date>
               <Ltr>{dateLabel(card.business_date)}</Ltr>
@@ -232,7 +234,8 @@ const WHY: Record<NonNullable<OwnerBranchCard['not_live']>, MessageKey> = { hub_
 function CardFresh({ card }: { card: OwnerBranchCard }) {
   const at = (ms: number | null) => (ms === null || card.utc_offset_ms === null ? null : <Ltr>{clock(ms, card.utc_offset_ms)}</Ltr>);
   if (card.not_live !== null) {
-    const since = at(card.not_live_since);
+    // Q07-95 (v0.9.9 §23): data delayed is since its data time (the hub keeps pushing, so its last push moves), as on Home
+    const since = at(card.not_live === 'data_delayed' ? (card.as_of ?? card.not_live_since) : card.not_live_since);
     return (
       <span className="ov-tag ov-tag--bad" data-not-live>
         {since === null ? t('owner_view.not_live.short') : <Tx k="owner_view.all.not_live_since" v={{ t: since }} />}

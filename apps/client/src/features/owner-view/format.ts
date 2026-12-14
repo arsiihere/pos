@@ -1,4 +1,4 @@
-import { t, type MessageKey } from '../../i18n';
+import { language, t, type MessageKey } from '../../i18n';
 
 // 07 v0.9.3 §8 UX rules: money in standard grouping ("Rs 182,400"), short forms (combined totals, chart axes) in k /
 // million, never lakh. Figures arrive in minor units; D-3: the unit size comes from the branch currency
@@ -26,8 +26,11 @@ export function money(minor: number, mpu = MINOR_PER_UNIT): string {
 export function moneyShort(minor: number, mpu = MINOR_PER_UNIT): string {
   const w = whole(minor, mpu);
   const sign = minor < 0 && w !== 0 ? '−' : '';
-  if (w >= 1_000_000) return `${sign}Rs ${String(Number((w / 1_000_000).toFixed(2)))} million`;
-  if (w >= 10_000) return `${sign}Rs ${Math.round(w / 1000)}k`;
+  // Q07-94 (v0.9.9 §23): in Urdu the same units in Urdu words, the figure in its own LTR isolate, the word after it
+  const ur = language() === 'ur';
+  const unit = (n: string, en: string, urWord: string) => (ur ? `\u2068${sign}Rs ${n}\u2069\u00a0${urWord}` : `${sign}Rs ${n}${en}`);
+  if (w >= 1_000_000) return unit(String(Number((w / 1_000_000).toFixed(2))), ' million', 'ملین');
+  if (w >= 10_000) return unit(String(Math.round(w / 1000)), 'k', 'ہزار');
   return `${sign}Rs ${group(w)}`;
 }
 

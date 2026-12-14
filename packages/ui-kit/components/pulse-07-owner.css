@@ -64,6 +64,7 @@
 .ov-root small { font-size: 14px; } /* QA1 MINOR: never the browser's "smaller" (~13 px) */
 [lang="ur"] .ov-root { font-family: var(--ov-font-urdu); }
 .ov-ltr, .ov-money { direction: ltr; unicode-bidi: isolate; font-family: var(--ov-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov-short { white-space: nowrap; font-variant-numeric: tabular-nums; } /* Q07-94: a short total; in Urdu its figure is isolated inside, the unit word follows */
 .ov-ltr.ov-wrap { white-space: normal; overflow-wrap: anywhere; } /* Q07-39: a long name breaks, never widens the page */
 .ov-page { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); max-inline-size: 1200px; margin-inline: auto; }
 .ov-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--ov-card); border-block-end: 1px solid var(--ov-line); }
@@ -103,6 +104,7 @@
 .ov-banner--warn, .ov-notlive { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
 .ov-notlive b { display: block; font: 800 17px/22px var(--ov-font); }
 .ov-notlive span, .ov-banner span { color: var(--ov-ink); }
+.ov-note:has(> b) { flex-direction: column; gap: var(--space-1); } /* Q07-97: a note's label above its body, never a narrow wrapped column */
 .ov-note--info, .ov-help { background: var(--info-tint); color: var(--ov-ink); }
 .ov-help { margin: 0; padding: var(--space-3); border-radius: var(--radius-md); font-size: 14px; line-height: 20px; }
 .ov-note-s { margin: 0; font-size: 14px; color: var(--ov-muted); }
@@ -173,6 +175,8 @@
 .ov-rows, .ov-split, .ov-openbills, .ov-shifts, .ov-srows, .ov-kinds, .ov-rules, .ov-ev, .ov-bcards { margin: 0; padding: 0; list-style: none; }
 .ov-rows, .ov-split { display: flex; flex-direction: column; gap: var(--space-2); }
 .ov-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: baseline; font: 600 15px/20px var(--ov-font); }
+/* Q07-91 (v0.9.9 §23): a Latin label's LTR isolate is not stretched, so it keeps the row's start (the right in Urdu) */
+.ov-row > .ov-ltr { justify-self: start; }
 .ov-row--total { border-block-start: 1px solid var(--ov-line); padding-block-start: var(--space-2); font-weight: 800; }
 .ov-row--median { border-block-start: 2px dashed var(--ov-line); padding-block-start: var(--space-2); color: var(--ov-muted); } /* QA1 MINOR: the team median line */
 .ov-row--bar .ov-bar { grid-column: 1 / -1; }
@@ -259,6 +263,7 @@
 .ov-bcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); }
 .ov-bcard { appearance: none; display: flex; flex-direction: column; gap: var(--space-2); inline-size: 100%; padding: var(--space-4); border: 1px solid var(--ov-line); border-radius: var(--ov-radius-card); background: var(--ov-card); color: var(--ov-ink); box-shadow: var(--ov-shadow-card); text-align: start; font: 600 15px/20px var(--ov-font); cursor: pointer; }
 .ov-bcard__h { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font: 800 18px/24px var(--ov-font-display); }
+.ov-bcard__h > b { min-inline-size: 0; overflow-wrap: anywhere; } /* Q07-92: the title wraps */
 .ov-bcard__v { font: 800 26px/32px var(--ov-font-display); }
 .ov-bcard__cmp { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .ov-bcard__f { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font-size: 15px; color: var(--ov-muted); }
@@ -279,6 +284,8 @@
 /* ---------- Urdu: text in the Urdu face, numbers stay LTR in --ov-font ---------- */
 [lang="ur"] :is(.ov-line, .ov-card__h, .ov-card__p, .ov-kpi__l, .ov-rule__t, .ov-kind__t, .ov-note, .ov-banner, .ov-tab, .ov-chip) { font-family: var(--ov-font-urdu); line-height: 1.9; }
 [lang="ur"] .ov-ltr, [lang="ur"] .ov-money { font-family: var(--ov-font); }
+/* Q07-84 (v0.9.9 §23): the Urdu font's space is ~2 px; a little room each side so "2:31 PM تک" reads as two words */
+[dir="rtl"] .ov-ltr { margin-inline: 0.125em; }
 /* Q07-1: Food cost's "Unreliable — recipes cover N %" on the items card */
 .ov-note--warn { background: var(--warn-tint); color: var(--ov-ink); }
 /* Q07-4: the section a no-ref rule lands on (a card, or a kind's hero): an outline in the landed colour, plus the

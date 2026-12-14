@@ -78,9 +78,8 @@ export function Home({
       {(!notClosedEarlier || resetBanner) && <NotLiveBanner head={view} />}
       {notClosedEarlier && !resetBanner && (
         <div className="ov-note ov-note--info" role="status" data-earlier-hub>
-          <b>
-            {t('owner_view.earlier_hub')} · {t('owner_view.not_closed_earlier')}
-          </b>
+          {/* Q07-97 (v0.9.9 §23): the label once, on its own line above the body */}
+          <b>{t('owner_view.earlier_not_closed')}</b>
           <span>{fill(t('owner_view.earlier_hub_body'), { t: atTime })}</span>
         </div>
       )}

@@ -15,7 +15,9 @@ import { BRANCHES, DAYS, HOME, LEAKS, NOW, RULES, SALES } from '../../src/featur
 //   3. no text under 14 px (every element that holds text, hidden ones aside);
 //   4. (v0.9.8 §22 Q07-75) no two text runs overlap: the boxes of every line of every text node, compared pairwise,
 //      never intersect; no text runs past the side of the screen (an RTL overflow does not widen the page), and no
-//      text is cut by a box that hides its overflow (Q07-84: the hour axis).
+//      text is cut by a box that hides its overflow (Q07-84: the hour axis);
+//   5. (v0.9.9 §23 Q07-91) in Urdu, a row's label (its first item) sits at the row's start, on the right, even when
+//      it is a Latin name in an LTR isolate.
 // It saves one full-page screenshot per page to docs/design/handoff/07-owner-view/build-shots/ (INDEX.html: teardown.ts).
 
 const SHOTS = fileURLToPath(new URL('../../../../docs/design/handoff/07-owner-view/build-shots/', import.meta.url));
@@ -120,7 +122,8 @@ async function answer(page: Page, state: State, branches: string[], datesDiffer 
     if (p.endsWith('owner-view/leaks') || p.endsWith('/owner-leaks')) return route.fulfill(state.home === 'no-data' ? missing() : ok(range(LEAKS as unknown as Json)));
     if (p.endsWith('owner-view/branches')) {
       const [a, b, c] = BRANCHES.cards;
-      const cards = [a!, { ...b!, open: false, not_live: null, not_live_since: null }, { ...c!, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, utc_offset_ms: null, synced: false }];
+      // Q07-93 (v0.9.9 §23): a never-synced branch has no date, as the live /branches gives it
+      const cards = [a!, { ...b!, open: false, not_live: null, not_live_since: null }, { ...c!, business_date: null, business_day_id: null, last_push_at: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, utc_offset_ms: null, synced: false }];
       // Q07-85: cards on different business dates (v0.9.7 §21 Q07-65): the page date is empty, each card names its own
       if (datesDiffer) return route.fulfill(ok({ ...BRANCHES, business_date: null, cards: cards.map((x, i) => (i === 1 ? { ...x, business_date: '2026-12-10', weekday: 4 } : x)) }));
       return route.fulfill(ok({ ...BRANCHES, cards }));
@@ -150,6 +153,49 @@ interface Audit {
   small: string[];
 }
 
+/** Check 5: in an RTL page each .ov-row's first item ends at the row's right edge (its start). */
+async function rowStarts(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    if (document.documentElement.dir !== 'rtl') return [];
+    const out: string[] = [];
+    for (const row of document.querySelectorAll<HTMLElement>('.ov-root .ov-row')) {
+      const first = row.firstElementChild as HTMLElement | null;
+      if (first === null || first.getClientRects().length === 0) continue;
+      // the text's own box: a range over the label's contents (a stretched isolate's box is the whole column)
+      const range = document.createRange();
+      range.selectNodeContents(first);
+      const t = range.getBoundingClientRect();
+      const r = row.getBoundingClientRect();
+      const pad = parseFloat(getComputedStyle(row).paddingInlineEnd || '0') + parseFloat(getComputedStyle(row).paddingRight || '0');
+      if (t.width > 0 && r.right - pad - t.right > 4) out.push(`"${(first.textContent ?? '').trim().slice(0, 24)}" ends ${Math.round(r.right - t.right)} px from the row's start`);
+    }
+    return out.slice(0, 8);
+  });
+}
+
+/** Check 7 (Q07-84): in an RTL page, a space after an LTR isolate ("2:31 PM تک") shows as a gap of at least 3 px. */
+async function isolateGaps(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    if (document.documentElement.dir !== 'rtl') return [];
+    const out: string[] = [];
+    for (const iso of document.querySelectorAll<HTMLElement>('.ov-root .ov-ltr')) {
+      const next = iso.nextSibling;
+      if (next === null || next.nodeType !== Node.TEXT_NODE) continue;
+      const text = next.textContent ?? '';
+      const m = /^[\s\u00a0\u2069]+/.exec(text);
+      if (m === null || m[0].length >= text.length || iso.getClientRects().length === 0) continue;
+      const range = document.createRange();
+      range.setStart(next, m[0].length);
+      range.setEnd(next, m[0].length + 1);
+      const g = range.getBoundingClientRect();
+      const i = iso.getBoundingClientRect();
+      if (Math.abs(g.top - i.top) > i.height) continue; // wrapped to another line
+      if (i.left - g.right < 3) out.push(`"${(iso.textContent ?? '').trim()}${text.slice(0, 8)}" gap ${(i.left - g.right).toFixed(1)} px`);
+    }
+    return out.slice(0, 8);
+  });
+}
+
 /** Check 4, at the current scroll: the line boxes of every visible text node in the owner view. */
 async function textBoxes(page: Page): Promise<{ clash: string[]; offEdge: string[] }> {
   return page.evaluate(() => {
@@ -174,6 +220,12 @@ async function textBoxes(page: Page): Promise<{ clash: string[]; offEdge: string
         const mid = (r.top + r.bottom) / 2;
         const half = Math.min(r.height, lh) / 2;
         runs.push({ n: k, t: text.slice(0, 24), r, top: mid - half, bottom: mid + half });
+        // Q07-92 (v0.9.9 §23): the text stays inside its card
+        const card = el.closest<HTMLElement>('.ov-card, .ov-bcard, .ov-hero');
+        if (card !== null) {
+          const c = card.getBoundingClientRect();
+          if (r.left < c.left - 1 || r.right > c.right + 1) cut.push(`"${text.slice(0, 24)}" past its card <${card.tagName.toLowerCase()} class="${card.className}">`);
+        }
         // the nearest box that hides its overflow must hold the line's slot
         for (let box: HTMLElement | null = el; box !== null && box !== root; box = box.parentElement) {
           const o = getComputedStyle(box);
@@ -311,6 +363,8 @@ async function check(page: Page, name: string, save: boolean): Promise<void> {
   expect.soft(a.small, `${name}: text under 14 px`).toEqual([]);
   expect.soft(boxes.clash, `${name}: text boxes overlap`).toEqual([]);
   expect.soft(boxes.offEdge, `${name}: text past the side of the screen or cut by its box`).toEqual([]);
+  expect.soft(await rowStarts(page), `${name}: Urdu row labels away from the row's start`).toEqual([]);
+  expect.soft(await isolateGaps(page), `${name}: no gap between an LTR value and the Urdu after it`).toEqual([]);
 }
 
 for (const lang of LANGS) {
@@ -328,6 +382,9 @@ for (const lang of LANGS) {
     await answer(page, STATES[0]!, ids, true);
     await page.goto(`/owner/?lang=${lang}#/dashboard`);
     await check(page, shotName(info.project.name, 'owner', 'all-branches-dates', 'cards', lang), true);
+    // Q07-93: the never-synced card names no date
+    await expect(page.locator('[data-branch="B3"] [data-card-date]')).toHaveCount(0);
+    await expect(page.locator('[data-branch="B3"] [data-no-day]')).toHaveAttribute('data-no-day', 'not-synced');
   });
 
   for (const state of STATES) {

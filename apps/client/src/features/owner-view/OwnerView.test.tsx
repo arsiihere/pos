@@ -1959,3 +1959,57 @@ describe('[Q07-19, v0.9.8 §22] a branch with no day gets no invented date: "No 
     }
   });
 });
+
+describe('[Q07-84, v0.9.9 §23] Urdu: "2:31 PM تک" keeps a visible space after the time isolate', () => {
+  it('the footer stamp and the as-of pill join the time and "تک" with a no-break space', async () => {
+    setLanguage('ur');
+    await show(fixtureApi().api);
+    expect(q('.ov-stamp')?.textContent).toMatch(/2:31 PM\u2069?\u00a0تک/);
+  });
+});
+
+describe('[Q07-94, v0.9.9 §23] Urdu All branches: the total in Urdu words; a count stays with its words', () => {
+  it('"ملین", never "million"; "9 چیزیں دیکھنی ہیں" joined by a no-break space', async () => {
+    setLanguage('ur');
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: BRANCHES })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    const line = q('[data-one-line]')!.textContent!;
+    expect(line).toContain('ملین');
+    expect(m.text()).not.toMatch(/million/);
+    expect(line).toMatch(/\d\u00a0چیزیں/);
+  });
+});
+
+describe('[Q07-95, v0.9.9 §23] data delayed: one "since" time on Home and the card; the body never says the hub is offline', () => {
+  // the hub keeps pushing (not accepted): not_live_since (its last push) moves; the data time (as_of) does not
+  const asOf = NOW - 3 * 60_000;
+  it('Home: "data delayed since" the data time; the body says the hub is on and the figures are late', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ not_live: 'data_delayed', not_live_since: NOW - 60_000, as_of: asOf })) }).api);
+    const banner = q('.ov-notlive')!;
+    expect(banner.querySelector('b')?.textContent).toBe('Not live · data delayed since 2:28 PM');
+    expect(banner.textContent).not.toMatch(/back online|offline/);
+  });
+  it('the card: "Not live · since" the same data time', async () => {
+    const cards = [{ ...BRANCHES.cards[0]!, not_live: 'data_delayed' as const, not_live_since: NOW, as_of: asOf }];
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    expect(q('[data-branch="B1"] [data-not-live]')?.textContent).toBe('Not live · since 2:28 PM');
+  });
+});
+
+describe('[Q07-96, v0.9.9 §23] a closed day with no sales: "No sales on this day", never "yet"', () => {
+  it('Sales by hour on a closed date with no sales', async () => {
+    window.location.hash = '#/?tab=sales';
+    const by_hour = { ...SALES.by_hour!, hours: SALES.by_hour!.hours.map((h) => ({ ...h, sales_minor: 0 })) };
+    const sessions = SALES.sessions.map((x) => ({ ...x, closed: true, closed_at: NOW - 60_000 }));
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, sessions, by_hour } } }) }).api);
+    expect(q('[data-card="by-hour"] .ov-card__p')?.textContent).toBe('No sales on this day');
+  });
+});
+
+describe('[Q07-97, v0.9.9 §23] the earlier-hub note: its label says it once', () => {
+  it('"From an earlier hub · not closed", no repetition', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, earlier_hub: ['BD-11'], not_closed_earlier_hub: ['BD-11'] })) }).api);
+    expect(q('[data-earlier-hub] b')?.textContent).toBe('From an earlier hub · not closed');
+  });
+});
