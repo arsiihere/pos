@@ -70,8 +70,6 @@ const ORDER_ERRORS: Record<string, MessageKey> = {
 
 /** The toast key of an 02b line command's error; table / permission codes as 02a's (§9). */
 export function orderErrorKey(error: HubError): MessageKey {
-  // ⚠️ 02b v1.0.64 DN-B89: on a printed check bill — the hub's reason, never the generic "wrong stage"
-  if (error.kind === 'api' && error.code === 'ITEM_WRONG_STAGE' && error.details['stage'] === 'check_printed') return 'line.err.check_printed';
   if (error.kind === 'api' && Object.hasOwn(ORDER_ERRORS, error.code)) return ORDER_ERRORS[error.code]!;
   return tableErrorKey(error);
 }

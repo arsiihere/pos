@@ -128,9 +128,6 @@ export function planVoidEntries(input: PlanInput): PlannedEntry[] {
     // ⚠️ 02b QA19-7 (lead ruling): a line whose kitchen ticket printed is past stage 1 (RemoveItems refuses it), so a
     // void — approval, Money trail, the cancel slip — even when nobody tapped Start (readOrder's `ticket_printed`)
     if (l.ticket_printed) return true;
-    // ⚠️ 04 v1.0.11 V1 (h) (02b v1.0.64 DN-B89, owner ruling 2026-12-14): a line that appeared on a printed check bill —
-    // RemoveItems refuses it `check_printed`, so it is voided here (reason, approval, Money trail, X / Z), never removed free
-    if (l.check_printed) return true;
     if (engine(l.order_item_id)) return stageOf(l.order_item_id) !== 'added'; // (a), (d) own engine line
     const parent = l.parent_order_item_id === null ? undefined : read.get(l.parent_order_item_id);
     if (l.line_kind === 'option_child' && parent !== undefined && engine(parent.order_item_id)) return stageOf(parent.order_item_id) !== 'added'; // (d)

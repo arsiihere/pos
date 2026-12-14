@@ -14,7 +14,6 @@ import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { appendOrder, FX, openDay, type FixtureLine } from './fixtures';
 import { withOptionQuantity } from '../helpers/ledger-refs';
-import { printedCheck } from '../helpers/check-ack';
 
 // 02b §6.3 SetLineWeight, §3.6, §3.4 (Weights), §3.14; §11 step 10. Orders are seeded with the shared fixtures and
 // every other event (comps, bills) is a real event through the writer.
@@ -226,21 +225,6 @@ describe('SetLineWeight (02b §6.3, §3.6)', () => {
     expect(r.events.map((e) => e.payload)).toEqual([{ order_item_id: 'W1', quantity: 2_000, line_total_minor: copyTotal(2_000) }]);
     expect(line('W1')).toMatchObject({ quantity: 2_000, line_total_minor: copyTotal(2_000), refundable_minor: copyTotal(2_000) });
     expect(lineView(order_id, 'W1').billed_minor).toBe(copyTotal(2_000));
-  });
-
-  it('[02b v1.0.64 DN-B89] after the check bill printed, a LOWER weight → 409 ITEM_WRONG_STAGE { stage: check_printed }, nothing appended; a higher one is allowed', async () => {
-    await start();
-    const ali = signIn('S_ALI');
-    const order_id = takeaway([fish()]);
-    expect((await weigh(ali, { order_item_id: 'W1', quantity: 1_500 })).status).toBe(200);
-    printedCheck(hub.deps.db, order_id, hub.clock.branchNow());
-    const before = eventCount();
-    const lower = await weigh(ali, { order_item_id: 'W1', quantity: 700 }, { counted: true });
-    expect(lower.status).toBe(409);
-    expect(lower.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'W1', stage: 'check_printed' } });
-    expect(eventCount()).toBe(before);
-    expect(lastStatements).toBe(1);
-    expect((await weigh(ali, { order_item_id: 'W1', quantity: 2_000 })).status).toBe(200);
   });
 
   it('[02b #21] a non-weighed line → 409 LINE_NOT_WEIGHED, nothing appended', async () => {

@@ -3,15 +3,14 @@ import { railEntry, readyTile, takeawayTab } from './02b-support';
 import { bootGoldenHub, itemId, PEOPLE, type GoldenDevice, type GoldenHub, type Who } from './golden-fixture';
 import * as ui from './helpers/dine-ui';
 
-// ⚠️ 02b v1.0.64 DN-B89 – DN-B91, 05 v1.0.93 D7F-1 – D7F-4 (module 07 QA rounds 2–4, desk notes; owner ruling 14 Dec 2026,
-// THEFT PATH), on one golden hub at the counter (kiosk):
+// ⚠️ 02b v1.0.64 DN-B90, 05 v1.0.93 D7F-3 – D7F-4 (module 07 QA rounds 2–4, desk notes), on one golden hub at the counter
+// (kiosk):
 //   D7F-3 / DN-B90  a token's only lines picked in Remove: "Bill goes from Rs 174 to Rs 0" (the hub's compute; was the
 //                   tax left over) and the reason chips first (was: no reason)
-//   DN-B89 / D7F-1  once its check bill printed (the printer's ack), the token's lines are "On the printed check bill"
-//                   (no free stepper); RemoveItems is refused `check_printed`; the void request is the way out, and the
-//                   approved void is a real ItemVoided (07 reads it as "Void value (after print)")
+//   D7F-1 (LOGGED, NOT ENFORCED; owner 14 Dec 2026)  a line on a printed check bill is still removed as before: no void
+//                   is asked for (the after-print rule was not shipped — 05 v1.0.93 D7F-1)
 // A new step: a test of its own at the end, the hub state built through commands (the Person helper).
-// Fail-first (on 12d36de80): D7F-3 "to Rs 24" (the tax left over) and no reason block; DN-B89 a stepper on the printed line and RemoveItems 200.
+// Fail-first (on 12d36de80): D7F-3 "to Rs 24" (the tax left over) and no reason block.
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(180_000);
@@ -75,7 +74,7 @@ test('open the shift', async ({ request }) => {
   await sana.ok(request, 'OpenShift', { float_minor: 500_000, as_drawer: true });
 });
 
-test('[05 v1.0.93 D7F-3, D7F-4; 02b DN-B89, DN-B90] a pay-later token: Remove before the check bill is free (the hub\'s "to Rs 0", a reason first); after the printed check bill it is a void', async ({ browser, request }) => {
+test('[05 v1.0.93 D7F-3, D7F-4; 02b DN-B90] a pay-later token: Remove shows the hub\'s "to Rs 0" and asks a reason first; after a printed check bill a removal is still free (D7F-1 logged, not enforced)', async ({ browser, request }) => {
   const sana = await new Person('sana', g.counter1).signIn(request);
   const order_id = 'D7F-TK';
   const lines = ['Naan', 'Chai'].map((n, i) => ({ order_item_id: `${order_id}-L${i}`, item_id: itemId(n), quantity: 1 }));
@@ -97,38 +96,17 @@ test('[05 v1.0.93 D7F-3, D7F-4; 02b DN-B89, DN-B90] a pay-later token: Remove be
     await dlg.getByRole('button', { name: 'Keep' }).click();
     await expect(dlg).toHaveCount(0);
 
-    // the check bill prints (the printer acks the paper): from here its lines leave only by a void (the screen's
-    // sign-in took Sana's session on this counter: the API signs in again)
+    // ⚠️ 05 v1.0.93 D7F-1 (LOGGED, NOT ENFORCED): the check bill prints (the printer acks the paper) and a line is still
+    // removed as on module-02b-tk — an ItemRemoved, no void asked (the screen's sign-in took Sana's API session: again)
     await sana.signIn(request);
     const printed = await sana.ok<{ job_id: string }>(request, 'PrintCheckBill', { bill_ref: { order_id } });
     expect(printed.job_id).toBeTruthy();
     g.hub.deps.db.prepare('UPDATE print_jobs SET acked_at = ? WHERE job_id = ?').run(g.hub.clock.branchNow(), printed.job_id);
-    const refused = await sana.send(request, 'RemoveItems', { order_id, lines: [{ order_item_id: `${order_id}-L1` }] });
-    expect(refused.status, 'DN-B89: a free removal after the printed check bill').toBe(409);
-    expect(refused.body.error).toMatchObject({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: `${order_id}-L1`, stage: 'check_printed' } });
-
-    await page.reload();
-    await ui.signIn(page, PEOPLE.sana.name, PEOPLE.sana.pin).catch(() => undefined);
-    await openToken(page, String(token));
-    await page.locator('section.tk-drawer').getByRole('button', { name: 'Remove / cancel' }).click();
-    await expect(dlg).toBeVisible();
-    for (const name of ['Naan', 'Chai']) {
-      const row = dlg.locator('.tk-il', { hasText: name });
-      await expect(row, `DN-B89: ${name} is on the printed check bill`).toHaveAttribute('data-remove-block', 'check_printed');
-      await expect(row).toContainText('On the printed check bill');
-      await expect(row.locator('.tk-step'), `DN-B89: no free stepper on ${name}`).toHaveCount(0);
-    }
+    const removed = await sana.send(request, 'RemoveItems', { order_id, lines: [{ order_item_id: `${order_id}-L1` }] });
+    expect(removed.status, 'D7F-1 not enforced: a removal after the printed check bill').toBe(200);
+    const events = g.hub.deps.db.prepare("SELECT COUNT(*) FROM events WHERE event_type = 'ItemRemoved' AND stream_id = ?").pluck().get(order_id);
+    expect(events).toBe(1);
   } finally {
     await s.context.close();
   }
-
-  // the way out is a void: reason, the manager's approval — a real ItemVoided (the Money trail, X / Z, 07's after-print void)
-  await sana.signIn(request);
-  const asked = await sana.ok<{ pending?: Array<{ alert_id: string }> }>(request, 'VoidItems', { order_id, reason_code: 'customer_changed_mind', lines: [{ order_item_id: `${order_id}-L1`, disposition: 'wastage' }] });
-  const imran = await new Person('imran', g.imranPhone).signIn(request);
-  for (const p of asked.pending ?? []) await imran.ok(request, 'AnswerRequest', { alert_id: p.alert_id, decision: 'approve', method: 'pin', pin: PEOPLE.imran.pin });
-  const voided = g.hub.deps.db.prepare("SELECT COUNT(*) FROM events WHERE event_type = 'ItemVoided' AND json_extract(payload, '$.order_item_id') = ?").pluck().get(`${order_id}-L1`);
-  expect(voided, 'the approved void is an ItemVoided').toBe(1);
-  const removed = g.hub.deps.db.prepare("SELECT COUNT(*) FROM events WHERE event_type = 'ItemRemoved' AND stream_id = ?").pluck().get(order_id);
-  expect(removed, 'never a free removal').toBe(0);
 });

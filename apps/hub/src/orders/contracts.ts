@@ -58,8 +58,6 @@ export interface LineView {
   /** ⚠️ 02b v1.0.61 DN-B82 (QA24-6; additive, R29): the line's kitchen ticket printed — `TICKET_PRINTED`, the rule
    *  RemoveItems' stage check reads (`readOrder`), in the same statement; a printed line is never removed free */
   ticket_printed?: boolean;
-  /** ⚠️ 02b v1.0.64 DN-B89: the line appeared on a printed check bill (billing LINE_ON_PRINTED_CHECK): a void now */
-  check_printed?: boolean;
   /** ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): `order_lines.served_by`, the staff whose `MarkServed` served it; read by
    *  `ordersOf` only (seating-orders turns it into `served_by_name`); absent from other reads */
   served_by?: string | null;

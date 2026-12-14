@@ -2429,12 +2429,8 @@ export const en = {
   'remove.printed': 'Its kitchen ticket printed — this is a void now', // ⚠️ 02b QA19-7
   'remove.use_void': 'Already cooking — use Void',
   'remove.printed_void': 'Ticket printed · use Void', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): a printed line is never free
-  'remove.ticket_printed': 'Ticket printed',
-  'remove.check_void': 'On the printed check bill · use Void', // ⚠️ 02b v1.0.64 DN-B89 (owner ruling 2026-12-14)
-  'remove.on_check': 'On the printed check bill', // ⚠️ 02b v1.0.64 DN-B89: the takeaway's Remove row
+  'remove.ticket_printed': 'Ticket printed', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the takeaway's Remove row
   'remove.reason_sub': 'The order is cancelled — say why',
-  'remove.check_printed': 'It is on the printed check bill — this is a void now', // ⚠️ 02b v1.0.64 DN-B89
-  'line.err.check_printed': 'On the printed check bill — void it (a manager approves)', // ⚠️ 02b v1.0.64 DN-B89 // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the takeaway's Remove row
   'return.title': 'Send back {item}?',
   'return.sub': 'No reason, no charge. A remade dish stays on the bill unless comped.',
   'return.fix': 'Fix',

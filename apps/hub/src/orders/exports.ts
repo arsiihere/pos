@@ -7,7 +7,6 @@ import { DomainError } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import type { BranchConfig, ItemAddedPayload } from '@pos/events';
 import type Database from 'better-sqlite3';
-import { LINE_ON_PRINTED_CHECK } from '../billing/check-printed.js';
 import type { CommandCtx } from '../commands/registry.js';
 import type { SeatingRow } from '../tables/contracts.js';
 import type { LineView, OrdersOf, OrderLines, OrderType, OrderView, SeatingTotals } from './contracts.js';
@@ -41,9 +40,9 @@ const LINE_COLUMNS = `l.order_item_id AS l_order_item_id, l.order_id AS l_order_
   l.returned_units, l.refundable_minor, l.comp_minor, l.comp_voided_minor, l.removed_minor, l.refund_minor,
   l.line_total_minor, ${BILLED} AS billed_minor, l.return_of, l.served_from_zone_id, l.added_at, l.served_at,
   l.served_source, l.served_by, l.is_food, l.kitchen_note, l.options_json, l.tax_profile_id, l.unit_price_minor, l.part_of,
-  l.served_refunded, ${TICKET_PRINTED('l')} AS ticket_printed, ${LINE_ON_PRINTED_CHECK('l')} AS check_printed`;
+  l.served_refunded, ${TICKET_PRINTED('l')} AS ticket_printed`;
 
-type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zone_served' | 'is_food' | 'options' | 'ticket_printed' | 'check_printed'> & {
+type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zone_served' | 'is_food' | 'options' | 'ticket_printed'> & {
   l_order_item_id: string;
   l_order_id: string;
   is_food: number;
@@ -53,8 +52,6 @@ type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zon
   served_refunded: number;
   /** ⚠️ 02b v1.0.61 DN-B82: TICKET_PRINTED, 0 / 1 */
   ticket_printed: number;
-  /** ⚠️ 02b v1.0.64 DN-B89: LINE_ON_PRINTED_CHECK, 0 / 1 */
-  check_printed: number;
 };
 
 /** ⚠️ 02b v1.0.11 §4.2 (Q-7): `order_lines.options_json` → `LineView.options`, in memory (0 statements); NULL → []. */
@@ -101,7 +98,6 @@ function toLine(r: LineRow): LineView {
     unit_price_minor: r.unit_price_minor, // ⚠️ 02b v1.0.16 (05 R-7, R-17), same statement
     ...(r.served_refunded === 1 ? { refunded: true as const } : {}), // ⚠️ 02b v1.0.58 DN-B78, same statement
     ticket_printed: r.ticket_printed === 1, // ⚠️ 02b v1.0.61 DN-B82, same statement
-    check_printed: r.check_printed === 1, // ⚠️ 02b v1.0.64 DN-B89, same statement
   };
 }
 
@@ -282,8 +278,6 @@ export type ReadOrderLine = LineView & {
   option_quantity: number | null;
   /** ⚠️ 02b QA19-7: the line's kitchen ticket printed (an acked, uncancelled kitchen / reprint job of its ticket), same statement */
   ticket_printed: boolean;
-  /** ⚠️ 02b v1.0.64 DN-B89: the line appeared on a printed check bill (LINE_ON_PRINTED_CHECK), same statement */
-  check_printed: boolean;
 };
 
 // One statement: the order, its seating (02a, P-1c) with its tables (aggregate ORDER BY inside, SQLite ≥ 3.44), and its
@@ -297,7 +291,7 @@ const READ_ORDER = `SELECT o.order_id, o.order_type, o.placed_by, o.billed_at, o
        l.comp_voided_minor, l.removed_minor, l.refund_minor, l.line_total_minor, l.return_of, l.served_from_zone_id,
        l.added_at, l.served_at, l.served_source, l.is_food, l.kitchen_note, l.options_json, l.station_id, l.option_quantity, l.tax_profile_id,
        l.unit_price_minor, l.part_of, zs.on_hand AS zone_on_hand,
-       ${TICKET_PRINTED('l')} AS ticket_printed, ${LINE_ON_PRINTED_CHECK('l')} AS check_printed
+       ${TICKET_PRINTED('l')} AS ticket_printed
   FROM orders o
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
   LEFT JOIN seatings s ON s.seating_id = so.seating_id
@@ -308,8 +302,8 @@ const READ_ORDER = `SELECT o.order_id, o.order_type, o.placed_by, o.billed_at, o
 
 type ReadOrderRow = Omit<ReadOrderHead, 'table_ids'> & { table_ids_json: string | null } & Omit<
     ReadOrderLine,
-    'order_id' | 'live_units' | 'billed_minor' | 'zone_served' | 'is_food' | 'order_item_id' | 'options' | 'ticket_printed' | 'check_printed'
-  > & { order_item_id: string | null; is_food: number; options_json: string | null; ticket_printed: number; check_printed: number };
+    'order_id' | 'live_units' | 'billed_minor' | 'zone_served' | 'is_food' | 'order_item_id' | 'options' | 'ticket_printed'
+  > & { order_item_id: string | null; is_food: number; options_json: string | null; ticket_printed: number };
 
 /**
  * 02b §4.2 (04 row Q-2; G-14, G-16): the order head and its lines, 1 statement, through `ctx.tx.db`; throws
@@ -363,7 +357,6 @@ export function readOrder(ctx: CommandCtx, order_id: string): { order: ReadOrder
       station_id: r.station_id,
       option_quantity: r.option_quantity,
       ticket_printed: r.ticket_printed === 1,
-      check_printed: r.check_printed === 1,
     }));
   // §3.4 billed_minor (the ledger's rule; a deal from its parts)
   for (const l of lines) l.billed_minor = billedMinor(l, l.line_kind === 'deal' ? lines.filter((p) => p.parent_order_item_id === l.order_item_id && p.line_kind === 'deal_part') : []);

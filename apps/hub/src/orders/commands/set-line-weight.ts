@@ -2,7 +2,6 @@ import { DomainError, orderLineTotalMinor } from '@pos/domain';
 import type { EventDraft, ItemAddedPayload, LineWeightSetPayload } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { LINE_ON_PRINTED_CHECK } from '../../billing/check-printed.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { hasUnitOutOfBilling } from '../ledger.js';
@@ -29,17 +28,12 @@ interface Row {
   comped_units: number;
   removed_units: number;
   voided_units: number;
-  /** ⚠️ 02b v1.0.64 DN-B89: the weight and total now, and whether the line appeared on a printed check bill (0 / 1) */
-  quantity: number | null;
-  line_total_minor: number | null;
-  check_printed: number;
   /** the line's ItemAdded payload (JSON), the copy priced at submit (D25) */
   added: string | null;
 }
 
 // One statement: the line, its order's billed_at and its ItemAdded copy (stream order:<order_id>, events_stream index).
 const READ = `SELECT l.order_id, o.billed_at, l.units, l.comped_units, l.removed_units, l.voided_units,
-       l.quantity, l.line_total_minor, ${LINE_ON_PRINTED_CHECK('l')} AS check_printed,
        (SELECT e.payload FROM events e
          WHERE e.stream_type = 'order' AND e.stream_id = l.order_id AND e.event_type = 'ItemAdded'
            AND json_extract(e.payload, '$.order_item_id') = l.order_item_id
@@ -69,11 +63,6 @@ function setLineWeight(ctx: CommandCtx, p: Payload): { events: EventDraft[]; res
     sale_unit: copy.sale_unit,
     option_charges_minor: copy.options.map((o) => o.charge_minor),
   }) as number;
-  // ⚠️ 02b v1.0.64 DN-B89 (owner ruling 2026-12-14): a weighed line on a printed check bill is never made cheaper here —
-  // a lower total is a void (04 V1 (h)); a first weight and a higher one stay as before (the same statement)
-  if (row.check_printed === 1 && row.quantity !== null && row.line_total_minor !== null && line_total_minor < row.line_total_minor) {
-    throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: p.order_item_id, stage: 'check_printed' });
-  }
   // §3.4 line guard (⚠️ 04 row Q-3): the line itself, after LINE_ALREADY_SETTLED, before scope. ⚠️ 05 row Q-3: the list,
   // with the line after the weight: no unit out of billing (settled above), so units_after = units, comped_after = 0 and
   // base_after_minor = the new total (the fold sets refundable_minor = line_total_minor); money_changes: true.

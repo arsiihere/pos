@@ -151,14 +151,6 @@ function removeItems(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
     }
   });
 
-  // ⚠️ 02b v1.0.64 DN-B89 (owner ruling 2026-12-14, THEFT PATH): a line that appeared on a printed check bill leaves it
-  // only by a void (04 V1 (h): reason, approval, Money trail, Voids, X / Z) — every touched line (the named one, its
-  // cascades, a deal's parts), a zone undo and the desk's at-pay removal included (readOrder's same statement)
-  for (const id of removed.keys()) {
-    const l = lines.find((x) => x.order_item_id === id);
-    if (l !== undefined && l.check_printed) throw wrongStage(id, 'check_printed');
-  }
-
   // §3.4 line guard (⚠️ 04 row Q-3): asked with every planned id (cascades with ≥ 1 unit), after the plan, before scope.
   // ⚠️ 05 row Q-3: one ask of the list, each entry the line as the plan leaves it (the working copy).
   requireLineGuard(ctx.tx.db, order.order_id, lineGuardEntries(work, removed.keys()));
