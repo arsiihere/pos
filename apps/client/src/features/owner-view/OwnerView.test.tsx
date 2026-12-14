@@ -1568,3 +1568,20 @@ describe('[Q07-69, v0.9.7 §21] one banner at a time: needs a Reset / hub replac
     expect(q(shown === 'earlier' ? '[data-earlier-hub]' : '.ov-notlive')).not.toBeNull();
   });
 });
+
+describe('[Q07-70, v0.9.7 §21] the combined "as of": oldest open or not-live card; closed cards only when all are closed (newest close)', () => {
+  const [a, b] = BRANCHES.cards;
+  const hero = () => q('[data-card="all-total"] .ov-hero__s')?.textContent ?? '';
+  it('A live at 2:31 PM, B closed at 11:09 AM → "as of 2:31 PM"', async () => {
+    const cards = [{ ...a!, not_live: null, not_live_since: null }, { ...b!, open: false, not_live: null, not_live_since: null, as_of: NOW - 3 * 3_600_000 - 22 * 60_000 }];
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    expect(hero()).toContain('as of 2:31 PM');
+  });
+  it('both closed (1:09 PM and 11:09 AM) → the newest close, "as of 1:09 PM"', async () => {
+    const cards = [{ ...a!, open: false, as_of: NOW - 82 * 60_000 }, { ...b!, open: false, not_live: null, not_live_since: null, as_of: NOW - 202 * 60_000 }];
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    expect(hero()).toContain('as of 1:09 PM');
+  });
+});

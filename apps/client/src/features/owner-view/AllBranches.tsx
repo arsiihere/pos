@@ -107,9 +107,14 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
   ];
   // Q07-42: "so far" and the live count only while some branch's day is open
   const live = today && view.cards.some((c) => c.open);
-  // Q07-18: the total is as fresh as its oldest card
+  // Q07-18, Q07-70 (v0.9.7 §21): the total is as fresh as its oldest open or not-live card; a closed card's time is
+  // final, not old, so closed cards count only when every card is closed (then the newest close)
   const timed = view.cards.filter((c) => c.as_of !== null && c.utc_offset_ms !== null);
-  const oldest = timed.reduce<OwnerBranchCard | null>((a, c) => (a === null || c.as_of! < a.as_of! ? c : a), null);
+  const moving = timed.filter((c) => c.open || c.not_live !== null);
+  const oldest =
+    moving.length > 0
+      ? moving.reduce<OwnerBranchCard | null>((a, c) => (a === null || c.as_of! < a.as_of! ? c : a), null)
+      : timed.reduce<OwnerBranchCard | null>((a, c) => (a === null || c.as_of! > a.as_of! ? c : a), null);
   const earlierHub = view.cards.some((c) => c.earlier_hub && !c.open);
   const eye = view.total.rules_n === 0 ? (earlierHub ? t('owner_view.earlier_hub') : t('owner_view.line.eye_0')) : view.total.rules_n === 1 ? t('owner_view.line.eye_1') : fill(t('owner_view.line.eye_n'), { n: String(view.total.rules_n) });
   return (
