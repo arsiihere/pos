@@ -150,13 +150,16 @@ export function scrollInContent(el: HTMLElement, block: 'start' | 'center'): voi
     if (y === 'auto' || y === 'scroll') break;
     box = box.parentElement;
   }
+  // Q07-58 (v0.9.8 §22): the sticky block (header, strip, tabs) covers the top of the view: aim below it
+  const top = el.closest('.ov-root')?.querySelector<HTMLElement>('[data-top]')?.getBoundingClientRect().height ?? 0;
+  const r = el.getBoundingClientRect();
   if (box === null || box === document.body) {
-    el.scrollIntoView?.({ block });
+    const y = window.scrollY + r.top - top - (block === 'center' ? Math.max(0, window.innerHeight - top - r.height) / 2 : 0);
+    window.scrollTo?.({ top: Math.max(0, y) });
     return;
   }
-  const r = el.getBoundingClientRect();
   const b = box.getBoundingClientRect();
-  box.scrollTop = box.scrollTop + (r.top - b.top) - (block === 'center' ? (b.height - r.height) / 2 : 0);
+  box.scrollTop = box.scrollTop + (r.top - b.top - top) - (block === 'center' ? Math.max(0, b.height - top - r.height) / 2 : 0);
 }
 
 /** Q07-4: scrolls the landed section into view once, when it lands. */

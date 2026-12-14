@@ -438,13 +438,23 @@ describe('[Q07-1, 07 §8 Sales items] uncosted rows show no margin; the items ca
 });
 
 describe('[Q07-4, 07 A2] a rule with no ref opens its kind and lands on that kind\'s section', () => {
+  // v0.9.8 §22 Q07-58: in the document scroller the landing goes through window.scrollTo (aimed below the sticky
+  // block); the section scrolled to is the one whose box was measured for it
   const scrolled: Element[] = [];
   beforeEach(() => {
     scrolled.length = 0;
-    Element.prototype.scrollIntoView = function (this: Element) {
-      scrolled.push(this);
-    };
+    const measuredAll: Element[] = [];
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (!this.matches('[data-top]')) measuredAll.push(this);
+      return real.call(this);
+    });
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {
+      const last = measuredAll[measuredAll.length - 1];
+      if (last !== undefined) scrolled.push(last);
+    });
   });
+  afterEach(() => vi.restoreAllMocks());
 
   it('E4 (discounts, ref null) → the Discounts section is highlighted and scrolled to', async () => {
     await show(fixtureApi().api);
@@ -1902,5 +1912,32 @@ describe('[Q07-84, v0.9.8 §22] "Rs" and its amount never split: money in Needs-
       expect(money.length, id).toBeGreaterThan(0);
       expect(money.every((x) => /^Rs \d/.test(x)), id).toBe(true);
     }
+  });
+});
+
+describe('[Q07-58, v0.9.8 §22] the branch header and freshness strip stay with the tabs; a row jump lands mid-view', () => {
+  it('header, strip and tabs are one sticky block', async () => {
+    await show(fixtureApi().api);
+    const top = q('[data-top]')!;
+    expect(top.querySelector('.ov-head')).not.toBeNull();
+    expect(top.querySelector('[data-fresh]')).not.toBeNull();
+    expect(top.querySelector('.ov-tabs')).not.toBeNull();
+  });
+  it('E1 → the shift row lands in the middle of the part of the box below the sticky block', async () => {
+    m.container.style.overflowY = 'auto';
+    await show(fixtureApi().api);
+    const box = m.container;
+    const rect = (top: number, height: number) => ({ top, bottom: top + height, left: 0, right: 0, width: 0, height, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this === box) return rect(100, 600);
+      if (this.matches('[data-top]')) return rect(100, 150);
+      if (this.matches('[data-ref="shift:SH1"]')) return rect(520, 40);
+      return real.call(this);
+    });
+    m.click(q('[data-rule="E1"]'));
+    await flush();
+    // visible part: 250…700 (450 px); the row's middle at its middle: 520 − (250 + (450 − 40) / 2) = 65
+    expect(box.scrollTop).toBe(65);
   });
 });

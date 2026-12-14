@@ -201,48 +201,51 @@ export function OwnerView({
 
   return (
     <div className="ov-root" data-where={api.where}>
-      <header className="ov-head">
-        {start}
-        {branchName !== '' && (
-          <div className="ov-head__branch">
-            <small>{t('owner_view.branch')}</small>
-            <b>
-              <Ltr className="ov-wrap">{branchName}</Ltr>
-            </b>
-          </div>
-        )}
-        <button type="button" className="ov-session" aria-haspopup="dialog" onClick={() => setPicker(true)} data-session>
-          <Icon name="clock" />
-          <ChipLabel text={rangeTab && effectiveRange !== null ? rangeLabel(effectiveRange, today, days, yesterday) : sessionLabel(view, days, dayId, today, yesterday)} />
-        </button>
-      </header>
-      {(home.status === 'error' && home.error.kind === 'no_data') || (days !== null && days.length === 0) ? (
-        // Q07-19: a branch whose hub has sent nothing yet (Home says so, or it has no day at all): no time to show, on every tab
-        <div className="ov-fresh ov-fresh--stale" data-fresh={heard === null ? 'not-synced' : 'no-days'}>
-          <span>{heard === null ? t('owner_view.not_synced') : <Tx k="owner_view.no_days_heard" v={{ t: <Ltr>{clock(heard.at, heard.offset)}</Ltr> }} />}</span>
-        </div>
-      ) : rangeTab ? (
-        effectiveRange !== null && <RangeFreshness range={effectiveRange} days={days} head={head} />
-      ) : (
-        <Freshness view={view} stale={stale} />
-      )}
-      <nav className="ov-tabs" aria-label={t('owner_view.title')}>
-        {(['home', 'sales', 'leakage'] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            className="ov-tab"
-            aria-pressed={tab === k}
-            data-tab={k}
-            onClick={() => {
-              if (k !== 'leakage') setMark(null);
-              go({ tab: k, kind: k === 'leakage' ? place.kind : null });
-            }}
-          >
-            {t(`owner_view.tab.${k === 'leakage' ? 'leakage' : k}`)}
+      {/* Q07-58 (v0.9.8 §22): the branch header, freshness strip and tabs stay in view while the content scrolls */}
+      <div className="ov-top" data-top>
+        <header className="ov-head">
+          {start}
+          {branchName !== '' && (
+            <div className="ov-head__branch">
+              <small>{t('owner_view.branch')}</small>
+              <b>
+                <Ltr className="ov-wrap">{branchName}</Ltr>
+              </b>
+            </div>
+          )}
+          <button type="button" className="ov-session" aria-haspopup="dialog" onClick={() => setPicker(true)} data-session>
+            <Icon name="clock" />
+            <ChipLabel text={rangeTab && effectiveRange !== null ? rangeLabel(effectiveRange, today, days, yesterday) : sessionLabel(view, days, dayId, today, yesterday)} />
           </button>
-        ))}
-      </nav>
+        </header>
+        {(home.status === 'error' && home.error.kind === 'no_data') || (days !== null && days.length === 0) ? (
+          // Q07-19: a branch whose hub has sent nothing yet (Home says so, or it has no day at all): no time to show, on every tab
+          <div className="ov-fresh ov-fresh--stale" data-fresh={heard === null ? 'not-synced' : 'no-days'}>
+            <span>{heard === null ? t('owner_view.not_synced') : <Tx k="owner_view.no_days_heard" v={{ t: <Ltr>{clock(heard.at, heard.offset)}</Ltr> }} />}</span>
+          </div>
+        ) : rangeTab ? (
+          effectiveRange !== null && <RangeFreshness range={effectiveRange} days={days} head={head} />
+        ) : (
+          <Freshness view={view} stale={stale} />
+        )}
+        <nav className="ov-tabs" aria-label={t('owner_view.title')}>
+          {(['home', 'sales', 'leakage'] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              className="ov-tab"
+              aria-pressed={tab === k}
+              data-tab={k}
+              onClick={() => {
+                if (k !== 'leakage') setMark(null);
+                go({ tab: k, kind: k === 'leakage' ? place.kind : null });
+              }}
+            >
+              {t(`owner_view.tab.${k === 'leakage' ? 'leakage' : k}`)}
+            </button>
+          ))}
+        </nav>
+      </div>
       {failed !== null && view !== null && (
         <p className="ov-banner ov-banner--warn" role="status" data-stale-banner>
           <Icon name="wifi" />
