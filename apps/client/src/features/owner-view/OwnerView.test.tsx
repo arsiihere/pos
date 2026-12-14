@@ -1538,3 +1538,19 @@ describe('[Q07-57, v0.9.6 §20] an earlier-hub card that never closed says "From
     expect(q('[data-branch="E2"] [data-card-fresh]')?.textContent).toBe('From an earlier hub');
   });
 });
+
+describe('[Q07-67, v0.9.7 §21] the Sales and Leakage strips follow the view\'s not_live, never "Live" above a Not live banner', () => {
+  it('hub offline on Today: "Not live · As of …", not "Live"', async () => {
+    for (const tab of ['sales', 'leakage'] as const) {
+      m.unmount();
+      m = mount();
+      window.location.hash = `#/?tab=${tab}`;
+      const view = tab === 'sales' ? { ...SALES, not_live: 'hub_offline' as const, not_live_since: NOW - 60_000 } : { ...LEAKS, not_live: 'hub_offline' as const, not_live_since: NOW - 60_000 };
+      await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: view as typeof SALES } }), leaks: () => Promise.resolve({ ok: true, data: { building: false, view: view as typeof LEAKS } }) }).api);
+      const strip = q('[data-fresh]');
+      expect(strip?.dataset['fresh'], tab).toBe('stale');
+      expect(strip?.textContent, tab).toContain('Not live');
+      expect(strip?.textContent, tab).not.toMatch(/^Live/);
+    }
+  });
+});

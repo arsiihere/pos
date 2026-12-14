@@ -403,7 +403,8 @@ function RangeFreshness({ range, days, head }: { range: OwnerRange; days: OwnerD
   if (head === null) return null;
   const at = clock(head.at, head.offset);
   const open = rangeHasOpen(days, range.from, range.to);
-  const tone = head.stale ? 'stale' : open ? 'live' : 'closed';
+  // Q07-67 (v0.9.7 §21): the view's not_live dims the strip like a failed read; never "Live" above a Not live banner
+  const tone = head.stale || head.notLive ? 'stale' : open ? 'live' : 'closed';
   return (
     <div className={`ov-fresh ov-fresh--${tone}`} data-fresh={tone}>
       <span>
@@ -413,6 +414,7 @@ function RangeFreshness({ range, days, head }: { range: OwnerRange; days: OwnerD
             {t('owner_view.live')} · <Ltr>{at}</Ltr>
           </>
         )}
+        {tone === 'stale' && head.notLive && <b>{t('owner_view.not_live.short')} · </b>}
         {tone === 'stale' && fill(t('owner_view.as_of'), { t: at })}
         {tone === 'closed' && fill(t('owner_view.fresh.closed_range'), { t: at })}
       </span>

@@ -55,7 +55,7 @@ export function useRead<T>(key: string, read: () => Promise<OwnerResult<T>>): [R
 /** Q07-6: hand the range read's head (its time, earlier-hub sessions, staleness) up to the status strip. */
 export function useHead<V extends OwnerViewHead>(state: ReadState<OwnerRangeRead<V>>, onHead?: (head: RangeHead | null) => void): void {
   const head = state.status === 'ok' && !state.data.building ? headOf(state.data.view, state.stale) : null;
-  const key = head === null ? '' : `${head.at}|${head.offset}|${head.earlier}|${head.stale}`;
+  const key = head === null ? '' : `${head.at}|${head.offset}|${head.earlier}|${head.stale}|${head.notLive}`;
   useEffect(() => {
     onHead?.(head);
     // the key names the head (a new object every render)

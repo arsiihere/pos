@@ -53,6 +53,8 @@ export interface RangeHead {
   offset: number;
   earlier: boolean;
   stale: boolean;
+  /** Q07-67 (v0.9.7 §21): the view's own E15′ state; the strip is never "Live" while it is set. */
+  notLive: boolean;
 }
 
-export const headOf = (view: OwnerViewHead, stale: boolean): RangeHead => ({ at: dataAt(view), offset: view.utc_offset_ms, earlier: view.earlier_hub.length > 0, stale });
+export const headOf = (view: OwnerViewHead, stale: boolean): RangeHead => ({ at: dataAt(view), offset: view.utc_offset_ms, earlier: view.earlier_hub.length > 0, stale, notLive: view.not_live !== null });
