@@ -15,6 +15,7 @@ import { lineStage, removeBlock, stageText } from '../view/stage';
 import { showOrderError, voidOffered, type LineOrder } from '../view/LineActions';
 import { TkIco } from './icons';
 import { removeBillText } from './remove-bill';
+import { qtyText } from '../../../../i18n/line-qty';
 
 // ⚠️ 02b-TK L-CLIENT-6b item 5 (frame TokenRemove; MAPPING TK-D07; 02b §3.5, §6.2 RemoveItems; 04 §6.1 VoidItems): Remove /
 // cancel on a token is one dialog over the drawer — every live line of the token's orders: a line not started has a
@@ -138,7 +139,7 @@ export function TkRemove(p: TkRemoveProps) {
           const n = units.get(line.order_item_id) ?? 0;
           const stage = lineStage(line);
           const stageWord = stage === null ? '' : stageText(stage, shell.clock.utcOffsetMs);
-          const qty = line.sale_unit === 'piece' ? `${line.live_units}×` : '';
+          const qty = qtyText({ ...line, units: line.live_units }) ?? ''; // ⚠️ 05 v1.0.94 D7G-1: a weighed line its weight
           const block = removeBlock(line, order.lines); // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the hub's own check and its words
           if (block !== null) {
             const can = p.onVoid !== undefined && voidOffered(shell, line, order);

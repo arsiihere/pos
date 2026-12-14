@@ -649,6 +649,8 @@ export interface ReceiptDocInput {
    *  charge (the remainder method, so the parts sum to the bill), printed "Service charge (share)"; absent = not split */
   split_part?: boolean;
   line_options?: LineOptions;
+  /** ⚠️ 05 v1.0.94 D7G-1: the weighed lines' weights; absent = none */
+  line_weights?: LineWeights;
   /** ⚠️ 03c v1.0.35 PQ24-16: the invoice lines that are comped (`order_item_id`s; read from the order lines, the invoice
    *  event carries none) — their 0 prints "Free"; absent = none */
   free_lines?: readonly string[];
@@ -656,6 +658,8 @@ export interface ReceiptDocInput {
 
 /** ⚠️ 05 v1.0.69 DQ2-1: plain options by `order_item_id`. */
 export type LineOptions = Readonly<Record<string, readonly DocLineOption[]>>;
+/** ⚠️ 05 v1.0.94 D7G-1: a paper's weighed lines' quantity text ("1.25 kg"; `lineQtyText`) by `order_item_id` */
+export type LineWeights = Readonly<Record<string, string>>;
 
 /**
  * SL-4 header: the restaurant (name 2×2, owner lines, address, phone, the registrations on one line — receipt
@@ -752,6 +756,13 @@ function shareUnits(l: { units: number; unit_price_minor: number; base_minor: nu
   return shareText(l.units, l.unit_price_minor, l.base_minor);
 }
 
+/** ⚠️ 05 v1.0.94 D7G-1: a weighed line prints its weight ("1.25 kg Fried Fish"; was "1 Fried Fish"); a share of it
+ *  "1/2 of 1.25 kg Fried Fish" */
+function weighedUnits(u: { units: number; units_text?: string }, weight: string | undefined): { units: number; units_text?: string } {
+  if (weight === undefined) return u;
+  return { units: u.units, units_text: u.units_text === undefined ? weight : u.units_text.replace(/of \d+$/, `of ${weight}`) };
+}
+
 /** ⚠️ 05 v1.0.76 QA17 NIT 41: the share of the WHOLE line, named with it ("1/2 of 2 Paye"): "1/2 Paye 650" read as half
  *  a Paye for 650; ⚠️ 05 v1.0.79 QA18-25: also a grouped line in parts */
 function shareText(units: number, unit_price_minor: number, amount_minor: number): { units: number; units_text?: string } {
@@ -764,10 +775,10 @@ function shareText(units: number, unit_price_minor: number, amount_minor: number
   return den <= 12 ? { units, units_text: `${num}/${den} of ${units}` } : { units };
 }
 
-const invoiceLines = (invoice: FiscalInvoiceFields, options: LineOptions = {}, free: readonly string[] = []): DocLine[] =>
+const invoiceLines = (invoice: FiscalInvoiceFields, options: LineOptions = {}, free: readonly string[] = [], weights: LineWeights = {}): DocLine[] =>
   invoice.lines.map((l) => ({
     name: l.name,
-    ...shareUnits(l),
+    ...weighedUnits(shareUnits(l), weights[l.order_item_id]), // ⚠️ 05 v1.0.94 D7G-1
     unit_price_minor: l.unit_price_minor,
     amount_minor: l.base_minor,
     part_of: l.part_of ?? null,
@@ -829,7 +840,7 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
     ...head.blocks,
     ...buyerBlocks(invoice, input.buyer),
     { rule: true },
-    ...lineBlocks(invoiceLines(invoice, input.line_options, input.free_lines), money), // ⚠️ 03c v1.0.35 PQ24-16
+    ...lineBlocks(invoiceLines(invoice, input.line_options, input.free_lines, input.line_weights), money), // ⚠️ 03c v1.0.35 PQ24-16
     { rule: true },
     ...totalBlocks(totals, money, { rounding: true, share: input.split_part === true }),
     ...kv('TOTAL', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
@@ -868,6 +879,8 @@ export interface CreditNoteDocInput {
    *  charge (the remainder method, so the parts sum to the bill), printed "Service charge (share)"; absent = not split */
   split_part?: boolean;
   line_options?: LineOptions;
+  /** ⚠️ 05 v1.0.94 D7G-1: the weighed lines' weights; absent = none */
+  line_weights?: LineWeights;
   /** ⚠️ 05 v1.0.71 QA13-20: a return's give-back once paid out — who asked for the return and who paid the cash out
    *  ("Return by Sana, paid out by Ali" — ASCII on paper); absent = not paid out yet (the first print, at the credit) */
   give_back?: { returned_by: string | null; paid_out_by: string | null };
@@ -894,7 +907,7 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
     ...kv('Against invoice', invoice.ref_invoice_ref, cols),
     ...(input.buyer_id !== null ? [{ text: `${input.buyer_id.type_label}: ****${input.buyer_id.last4.slice(-4)}` }] : []),
     { rule: true },
-    ...lineBlocks(invoiceLines(invoice, input.line_options), money),
+    ...lineBlocks(invoiceLines(invoice, input.line_options, [], input.line_weights), money),
     { rule: true },
     ...totalBlocks(totals, money, { rounding: true, share: input.split_part === true }),
     ...kv('TOTAL CREDIT', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),

@@ -5,6 +5,8 @@ import { timeText } from '../../alerts/labels';
 import type { PointLine } from '../contracts';
 import { PassIcon } from './icons';
 import { dishName, type RowEnd, type RowView } from './marks';
+import { isWeighed } from '../../../i18n/line-qty';
+import { passQty } from '../../kds/station/qty';
 
 // ⚠️ 03b v1.0.45 KR3-1, KR3-2 (Pass redesign round 3; design `Final`, `Icons`): one Pass dish row, 48 px — the state icon
 // at its start (ring / flame / tick, green with the whole card ready, red ⊘ refunded), the name and quantity (bold while
@@ -73,10 +75,10 @@ export function LineRow({ line, view, action, of, utcOffsetMs = 0 }: LineRowProp
       </span>
       <span className="pl__t">
         <bdi className="pl__nm">{dishName(line.item_name)}</bdi>
-        {line.units > 1 && ' '}
-        {line.units > 1 && (
+        {(line.units > 1 || isWeighed(line)) && ' '}
+        {(line.units > 1 || isWeighed(line)) && (
           <span className="q num" dir="ltr">
-            {`×${line.units}`}
+            {passQty(line) /* ⚠️ 05 v1.0.94 D7G-1: a weighed line its weight ("1.25 kg"), a piece line "×2" */}
           </span>
         )}
         {of !== undefined && (

@@ -33,6 +33,7 @@ import {
   type DocPayment,
   type FiscalSnapshot,
   type LineOptions,
+  type LineWeights,
 } from '@pos/domain';
 import {
   BillClosed,
@@ -60,7 +61,7 @@ import { hubTime } from '../../lib/hub-time.js';
 import { orderLines } from '../../orders/exports.js';
 import type { LineView } from '../../orders/contracts.js';
 import { receiptLabels } from '../print/ready-times.js';
-import { freeLinesOf, lineOptionsOf } from '../print/line-options.js';
+import { freeLinesOf, lineOptionsOf, lineWeightsOf } from '../print/line-options.js';
 import type { EngineState } from '@pos/engine';
 import { billPrinterFor, printDocument } from '../../print/api.js';
 import { registerDocumentFiller } from '../../print/worker.js';
@@ -532,6 +533,7 @@ function closeSplitCommand(log: Log) {
         buyer: buyerId === null ? null : { type_label: buyerId.label, last4: buyerId.value.slice(-4) },
         staff_id,
         line_options: lineOptionsOf(lines), // ⚠️ 05 v1.0.69 DQ2-1: the lines already read (0 statements)
+        line_weights: lineWeightsOf(lines), // ⚠️ 05 v1.0.94 D7G-1: a weighed line prints its weight (0 statements)
         free_lines: freeLinesOf(lines), // ⚠️ 03c v1.0.35 PQ24-16: the comped lines print "Free" (0 statements)
         split_part: splits.length > 1, // ⚠️ 05 v1.0.79 QA18-24: "Service charge (share)" (the splits already read)
       });
@@ -653,6 +655,8 @@ function printReceipt(
     staff_id: string;
     /** ⚠️ 05 v1.0.69 DQ2-1: each line's plain options, printed under it */
     line_options: LineOptions;
+    /** ⚠️ 05 v1.0.94 D7G-1: the weighed lines' weights */
+    line_weights: LineWeights;
     /** ⚠️ 03c v1.0.35 PQ24-16: the comped lines (their 0 prints "Free") */
     free_lines: readonly string[];
     /** ⚠️ 05 v1.0.79 QA18-24: the bill has more than one split */
@@ -685,6 +689,7 @@ function printReceipt(
         buyer: o.buyer,
         duplicate: null,
         line_options: o.line_options,
+        line_weights: o.line_weights, // ⚠️ 05 v1.0.94 D7G-1
         free_lines: o.free_lines, // ⚠️ 03c v1.0.35 PQ24-16
         split_part: o.split_part,
       },

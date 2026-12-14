@@ -36,11 +36,28 @@ export function formatQuantity(n: number, unit: Unit): string {
  * words for kg / L); a weight not set yet → null (the caller's "weigh first"). Pure.
  */
 export function lineQtyText(
-  line: { sale_unit: Unit; quantity: number | null; units: number },
+  line: { sale_unit: Unit | null | undefined; quantity: number | null | undefined; units: number },
   words: { kg: string; l: string } = { kg: 'kg', l: 'L' },
 ): string | null {
-  if (line.sale_unit === 'piece') return `${line.units}×`;
-  if (line.quantity === null) return null;
+  // ⚠️ 05 v1.0.94 D7G-1: a read with no sale unit (an older hub, a piece-only contract) is a piece line
+  if (line.sale_unit == null || line.sale_unit === 'piece') return `${line.units}×`;
+  if (line.quantity == null) return null;
   const text = formatQuantity(line.quantity, line.sale_unit);
   return text.replace(/ (kg|L)$/, (_m, u: string) => ` ${u === 'kg' ? words.kg : words.l}`);
+}
+
+/**
+ * ⚠️ 05 v1.0.94 D7G-1 (07 final kit: "Fried Fish 1.25 kg" read "1×" on the desk bill): THE one-line text of an order line
+ * with its quantity, for every place that writes the two as one string (dialogs, the Money trail, a return, a slip) —
+ * a piece line "2 × Naan"; a weighed line "1.25 kg Fried Fish"; a weight not set yet: the name alone. The quantity is
+ * `lineQtyText`'s, so a cell that shows the quantity apart reads the same. Pure.
+ */
+export function lineItemText(
+  name: string,
+  line: { sale_unit: Unit | null | undefined; quantity: number | null | undefined; units: number },
+  words: { kg: string; l: string } = { kg: 'kg', l: 'L' },
+): string {
+  const q = lineQtyText(line, words);
+  if (q === null) return name;
+  return line.sale_unit == null || line.sale_unit === 'piece' ? `${line.units} × ${name}` : `${q} ${name}`;
 }

@@ -398,6 +398,9 @@ export interface CartBillLine {
   tax_profile_id: string | null;
   options: Array<{ name: string; quantity: number }>;
   part_of: string | null;
+  /** ⚠️ 05 v1.0.94 D7G-1 (additive): the sale unit and weight (g / ml; null while pending) */
+  sale_unit?: ItemAddedPayload['sale_unit'];
+  quantity?: number | null;
   weight_pending: boolean;
 }
 
@@ -447,6 +450,9 @@ export function priceCartDraft(config: BranchConfig, draft: EtaDraft, ctx: Price
       options: a.options.map((o) => ({ name: o.name, quantity: o.quantity })),
       part_of: a.part_of ?? null,
       weight_pending: pending,
+      // ⚠️ 05 v1.0.94 D7G-1 (additive): the sale unit and weight — the cart's check bill prints "1.25 kg"
+      sale_unit: a.line_kind === 'deal_part' ? 'piece' : a.sale_unit,
+      quantity: a.sale_unit === 'piece' || a.line_kind === 'deal_part' ? units : a.quantity,
     };
   });
   return { lines, refusals };

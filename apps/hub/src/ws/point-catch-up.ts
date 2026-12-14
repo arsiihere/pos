@@ -90,7 +90,8 @@ export function pointLineIds(state: EngineState, point_id: string, now: number):
 
 // ⚠️ 03b v1.0.16 §3.4, §6.15 (run 3 R3-M-5): the live unserved non-deal station-less lines of pickup orders, one batched
 // read (only when a listed order has a pickup time). A zone-served line is served at once, so it never shows.
-const NO_STATION_SQL = `SELECT order_id, order_item_id, name AS item_name, units - removed_units - voided_units AS units FROM order_lines
+// ⚠️ 05 v1.0.94 D7G-1: + sale_unit, quantity (a weighed counter line reads its weight)
+const NO_STATION_SQL = `SELECT order_id, order_item_id, name AS item_name, units - removed_units - voided_units AS units, sale_unit, quantity FROM order_lines
   WHERE order_id IN (SELECT value FROM json_each(?)) AND station_id IS NULL AND line_kind <> 'deal' AND served_at IS NULL
     AND units - removed_units - voided_units > 0
   ORDER BY added_at, order_item_id`;
@@ -113,10 +114,10 @@ export function orderMetaOf(
   const pickups = order_ids.filter((id) => (state.orders[id]?.pickup_at_ms ?? null) !== null);
   const stationLess = new Map<string, PointOrderMeta['no_station_lines']>();
   if (pickups.length > 0) {
-    const rows = db.prepare(NO_STATION_SQL).all(JSON.stringify(pickups)) as Array<{ order_id: string; order_item_id: string; item_name: string; units: number }>;
+    const rows = db.prepare(NO_STATION_SQL).all(JSON.stringify(pickups)) as Array<{ order_id: string; order_item_id: string; item_name: string; units: number; sale_unit: 'piece' | 'g' | 'ml'; quantity: number | null }>;
     for (const r of rows) {
       const list = stationLess.get(r.order_id) ?? [];
-      list.push({ order_item_id: r.order_item_id, item_name: r.item_name, units: r.units });
+      list.push({ order_item_id: r.order_item_id, item_name: r.item_name, units: r.units, sale_unit: r.sale_unit, quantity: r.quantity });
       stationLess.set(r.order_id, list);
     }
   }

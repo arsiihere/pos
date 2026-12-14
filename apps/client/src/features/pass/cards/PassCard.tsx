@@ -13,6 +13,8 @@ import { LineRow } from './LineRow';
 import { dishName, refundedRow, rowView, type CardLate, type RowEnd } from './marks';
 import { groupLines, type PassRow } from './parts';
 import { readiness, type ReadinessState } from './readiness';
+import { isWeighed } from '../../../i18n/line-qty';
+import { passQty } from '../../kds/station/qty';
 
 // 03b v1.0.8 §3.4 (#74, Q-47, Q-50; P2): one card per order (⚠️ v1.0.17: per bag).
 // ⚠️ 03b v1.0.45 KR3-1 – KR3-5 (Pass redesign round 3, part 1; design `Final`, `Late3`, `States-round1`):
@@ -344,8 +346,8 @@ export function PassCard({
               <span className="pl__si c-mute" />
               <span className="pl__t">
                 <bdi className="pl__nm">{dishName(l.item_name)}</bdi>
-                {l.units > 1 && ' '}
-                {l.units > 1 && <span className="q num" dir="ltr">{`×${l.units}`}</span>}
+                {(l.units > 1 || isWeighed(l)) && ' '}
+                {(l.units > 1 || isWeighed(l)) && <span className="q num" dir="ltr">{passQty(l) /* ⚠️ 05 v1.0.94 D7G-1 */}</span>}
               </span>
               <span className="pl__end" />
             </div>

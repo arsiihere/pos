@@ -3,6 +3,9 @@
 // part. Every place that names a returned line (the return request's card, the desk's "left on" and returned lines,
 // the Live activity row) reads these two functions.
 
+
+import { lineItemText, type Unit } from "../units.js";
+
 export type LineShare =
   | { kind: "equal"; n: number }
   | { kind: "amount" }
@@ -31,8 +34,10 @@ export function returnLineText(
   name: string,
   units: number,
   share: LineShare,
+  /** ⚠️ 05 v1.0.94 D7G-1: the line's sale unit and weight — a weighed line reads "1.25 kg Fried Fish" (absent: pieces) */
+  qty?: { sale_unit?: Unit | null | undefined; quantity?: number | null | undefined },
 ): string {
-  const whole = `${units} × ${name}`;
+  const whole = lineItemText(name, { units, sale_unit: qty?.sale_unit ?? null, quantity: qty?.quantity ?? null });
   if (share === null) return whole;
   if (share.kind === "amount") return `Share of ${whole}`;
   return `${FRACTIONS[share.n] ?? `1/${share.n}`} of ${whole}`;
