@@ -2006,3 +2006,10 @@ describe('[Q07-96, v0.9.9 §23] a closed day with no sales: "No sales on this da
     expect(q('[data-card="by-hour"] .ov-card__p')?.textContent).toBe('No sales on this day');
   });
 });
+
+describe('[Q07-97, v0.9.9 §23] the earlier-hub note: its label says it once', () => {
+  it('"From an earlier hub · not closed", no repetition', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, earlier_hub: ['BD-11'], not_closed_earlier_hub: ['BD-11'] })) }).api);
+    expect(q('[data-earlier-hub] b')?.textContent).toBe('From an earlier hub · not closed');
+  });
+});

@@ -104,6 +104,7 @@
 .ov-banner--warn, .ov-notlive { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
 .ov-notlive b { display: block; font: 800 17px/22px var(--ov-font); }
 .ov-notlive span, .ov-banner span { color: var(--ov-ink); }
+.ov-note:has(> b) { flex-direction: column; gap: var(--space-1); } /* Q07-97: a note's label above its body, never a narrow wrapped column */
 .ov-note--info, .ov-help { background: var(--info-tint); color: var(--ov-ink); }
 .ov-help { margin: 0; padding: var(--space-3); border-radius: var(--radius-md); font-size: 14px; line-height: 20px; }
 .ov-note-s { margin: 0; font-size: 14px; color: var(--ov-muted); }
