@@ -48,13 +48,14 @@ for (const lang of LANGS) {
       const bag = page.locator(`article.pc[data-orders~="B3-${key}-add"]`);
       await expect(bag).toHaveCount(1);
       await expect(bag.locator('.pl')).toHaveCount(3);
-      await expect(bag.locator('.rd')).toHaveText(tr(lang, 'pass.cooking'));
-      // one primary per state (v1.0.17 §8): the bag is not ready, so Bag ready, no "Handed to customer" yet
-      await expect(bag.locator('.pc__f .btn--ready')).toHaveCount(1);
+      // ⚠️ 03b v1.0.45 KR3-3: no readiness pill — a cooking bag has none of the ready / sent / hold states
+      await expect(bag).not.toHaveClass(/\b(ready|sent|hold)\b/);
+      // ⚠️ KR3-4: one main button only when it can act — the bag cooks: no Bag ready, no "Handed to customer"
+      await expect(bag.locator('.pc__f .btn--ready')).toHaveCount(0);
       await expect(bag.locator('.btn--customer')).toHaveCount(0);
-      // one Due pill per bag, with its amount
-      await expect(bag.locator('.pc__due')).toHaveCount(1);
-      await expect(bag.locator('.pc__due')).toContainText('Rs');
+      // ⚠️ KR3-4: one Due panel per bag (in the main button's place), with its amount
+      await expect(bag.locator('[data-due]')).toHaveCount(1);
+      await expect(bag.locator('[data-due]')).toContainText('Rs');
       // the phone (pickup) order shows the phone glyph
       await expect(page.locator(`article.pc[data-order="B3-${key}-pickup"] .pc__ph`)).toBeVisible();
       // the bag area scrolls (BUG-2)
@@ -99,14 +100,24 @@ test('[03b v1.0.17 §8] every station has a screen: status chips only, no strip;
     await page.locator('header.top .pfilter--bar [data-filter="takeaway"]').click();
     const cards = page.locator('article.pc');
     await expect(cards).toHaveCount(6);
-    // both stations have a screen: no strip, no "no screen" on any card
-    await expect(page.locator('.pstrip')).toHaveCount(0);
+    // both stations have a screen: ⚠️ 03b v1.0.45 KR3-6 the station line says "…: own screens" (no offline pill, no
+    // "no screen"); KR3-1: no "· no screen" on any card heading
+    await expect(page.locator('.pstrip [data-offline]')).toHaveCount(0);
+    await expect(page.locator('.pstrip [data-no-screen]')).toHaveCount(0);
+    await expect(page.locator('.pstrip [data-own-screens]')).toBeVisible();
     await expect(page.locator('article.pc', { hasText: tr(lang, 'pass.group_no_screen').split('{station}')[1]!.trim() })).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     for (let i = 0; i < 6; i++) expect(await fullyVisible(page, cards.nth(i)), `card ${i + 1}`).toBe(true);
-    // 03b v1.0.19 §8: the top bar's alerts line ("Alerts: … — pauses at …") is never clipped
-    const clipped = await page.locator('header.top .brand .bind').evaluate((el) => el.scrollWidth > el.clientWidth + 1);
-    expect(clipped, 'the brand line is clipped').toBe(false);
+    // ⚠️ 03b v1.0.45 KR3-7: the alerts line ("Alerts: … — pauses at …") left the top bar for the person menu, where it
+    // is never clipped (was 03b v1.0.19 §8's check in the brand block)
+    await expect(page.locator('header.top .brand .bind')).toHaveCount(0);
+    await page.locator('header.top button.me').click();
+    const bind = page.locator('.tk-pop .tk-pop__alerts .bind');
+    await expect(bind).toBeVisible();
+    const clipped = await bind.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(clipped, 'the alerts line is clipped').toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.tk-pop')).toHaveCount(0);
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/PackerPass-normal-1280x800.png` });
 

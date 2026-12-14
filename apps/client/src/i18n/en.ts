@@ -2430,6 +2430,7 @@ export const en = {
   'remove.use_void': 'Already cooking — use Void',
   'remove.printed_void': 'Ticket printed · use Void', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): a printed line is never free
   'remove.ticket_printed': 'Ticket printed', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the takeaway's Remove row
+  'remove.reason_sub': 'The order is cancelled — say why',
   'return.title': 'Send back {item}?',
   'return.sub': 'No reason, no charge. A remade dish stays on the bill unless comped.',
   'return.fix': 'Fix',
@@ -4857,6 +4858,25 @@ export const en = {
   'pass.take_payment_first': 'Take payment first',
   'pass.other_items_not_ready': 'Other items of this order are not ready yet',
   'pass.tidy': 'Tidy', // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): lay the Pass / KDS grid out now (closes the empty slots)
+  'pass.r3.next_round': "Next round", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.next_round_at': "Next round · {time}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.priority': "Late {n} min", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.refunded': "Refunded · don't cook", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.start': "Start", // ⚠️ 03b v1.0.45 KR3-1, KR3-9: the Pass's pills in the screen's language (the KDS stays English, P1)
+  'pass.r3.done': "Done", // ⚠️ 03b v1.0.45 KR3-1, KR3-9
+  'pass.r3.undo': "Undo", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.paid': "Paid", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.unpaid': "Unpaid", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.order_late': "Order late: {n} min past ready-by", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.waiting_pass': "Waiting at the pass: {n} min", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.ready_at': "Ready {time}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.min': "{n} min", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.of_done': "{done} of {all} done", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.due': "Due {amount}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.pays_at_counter': "Pays at counter", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.offline_strip': "{station} screen is offline — cook its dishes from here", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.no_screen_list': "{stations}: no screen", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.own_screens_list': "{stations}: own screens", // ⚠️ 03b v1.0.45 KR3
   'pass.tidy_n': 'Tidy · {n}',
   'pass.handed_undo': '{identifier} handed to customer · Undo',
   'pass.offline_counter': 'Offline — hand over at the counter',
@@ -4997,6 +5017,7 @@ export const en = {
   'tr.void_chip': 'Void · approval',
   'tr.void': 'Void',
   'tr.bill': 'Bill goes from {from} to {to}. Not paid yet, so no refund.',
+  'tr.bill_paid': 'Bill goes from {from} to {to}. {paid} was paid — give back {back} from the bill.',
   'tr.go': 'Remove {n} {item}',
   'tr.go_n': 'Remove {n} items',
   'tr.keep': 'Keep',

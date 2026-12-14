@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import type { HubError } from '../../../../api/hub-admin';
@@ -6,6 +6,9 @@ import { timeText } from '../../../alerts/labels';
 import { askedByText } from '../../../alerts/waiting-for';
 import { Ico, type IconName } from '../../../alerts/ui';
 import { billingApi } from '../../../billing/api';
+import { BILL_LIST_FRAMES } from '../../../billing/frames';
+import { latestRead } from '../../../desk/latest-read';
+import { useLiveRefetch } from '../../orders/lists/OpenOrders';
 import type { BillView } from '../../../billing/contracts';
 import { pendingVoidsOf } from '../../../voids/pending';
 import { pendingCompsOf } from '../../orders/actions/pending-comps';
@@ -556,15 +559,25 @@ export function BillPart({ code, seating, asked, canAsk }: BillPartProps) {
   const [printing, setPrinting] = useState(false);
   const printFlight = useRef(false);
   const seatingId = seating.seating_id;
-  useEffect(() => {
-    let live = true;
+  // ⚠️ 05 v1.0.93 D7F-2: the totals are read again on every bill / order / table frame (a line removed, a round
+  // added, a discount) — never the totals of the first read (Rs 3,828 / 3,465 kept for a Rs 2,550 bill); the
+  // newest-started read wins (IQ25-2)
+  const reads = useMemo(() => latestRead(), [seatingId]);
+  const alive = useRef(true);
+  const load = useCallback(() => {
+    const ticket = reads.start();
     void api.bill({ seating_id: seatingId }).then((answer) => {
-      if (live && answer.ok) setView(answer.data);
+      if (alive.current && answer.ok && reads.fresh(ticket)) setView(answer.data);
     });
+  }, [api, seatingId, reads]);
+  useEffect(() => {
+    alive.current = true;
+    load();
     return () => {
-      live = false;
+      alive.current = false;
     };
-  }, [api, seatingId]);
+  }, [load]);
+  useLiveRefetch(shell.live, load, BILL_LIST_FRAMES);
   const cash = totalOf(view, 'cash');
   const card = totalOf(view, 'digital');
   // ⚠️ 02a v1.1.19 DN-55 (QA13-22 MINOR): this part's own ask is never "asked again": the first tap holds the ask (its

@@ -335,6 +335,8 @@ export interface RemoveItemsPayload {
   /** required for dine-in */
   seating_id?: string;
   lines: Array<{ order_item_id: string; units?: number }>;
+  /** ⚠️ 02b v1.0.64 DN-B90: why, when the removal takes the order's last live line */
+  reason?: { reason_code: string; note?: string };
 }
 export interface CompLinePayload {
   order_item_id: string;

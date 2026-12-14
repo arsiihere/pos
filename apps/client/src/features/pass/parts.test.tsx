@@ -43,7 +43,8 @@ const karahi = (id: string, stage: PointLine['stage']) => line(id, stage, { part
 const st = (station_id: string): PointStation => ({ station_id, name: station_id, lanes: { lanes_on: 1, lane_count: 1 }, dark: false });
 const order = (lines: PointLine[]): PointViewBody => ({
   point_id: 'PT',
-  stations: [st('TANDOOR'), st('KARAHI')],
+  // ⚠️ 03b v1.0.45 KR3-1: the Pass starts a no-screen station's dishes (Start per part is the Tandoor's here)
+  stations: [{ ...st('TANDOOR'), screenless: true }, st('KARAHI')],
   takeovers: [],
   orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T3' }, placed_at: 0, ready: null, lines }],
 });
@@ -91,7 +92,7 @@ function show(shell: Shell) {
   );
 }
 const ok = (data: unknown): HubResult<unknown> => ({ ok: true, data });
-const rows = () => [...m.container.querySelectorAll('.pc .pl')].map((r) => [r.getAttribute('data-id'), r.querySelector('.pl__t')?.textContent, r.querySelector('.stg')?.textContent]);
+const rows = () => [...m.container.querySelectorAll('.pc .pl')].map((r) => [r.getAttribute('data-id'), `${r.querySelector('.pl__nm')?.textContent ?? ''}${r.querySelector('.q') === null ? '' : ` ${r.querySelector('.q')!.textContent}`}`, r.getAttribute('data-state')]) // ⚠️ v1.0.45 KR3-1: the state icon, "Name ×n";
 const row = (id: string) => m.container.querySelector(`.pc .pl[data-id="${id}"]`)!;
 const ids = (sent: Array<{ type: string; payload: unknown }>, type: string) => sent.filter((c) => c.type === type).map((c) => (c.payload as { order_item_id: string }).order_item_id);
 const dialog = () => m.container.querySelector('[role="dialog"]')!;
@@ -101,7 +102,7 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     const s = shellWith({ StartItem: [ok({ started: ['x'] })], DoneItem: [ok({ done: ['x'] })] });
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: order([line('N', 'added', { options: ['Raita'] }), line('N-p2', 'added', { options: ['Raita'] }), line('N-p3', 'added', { options: ['Raita'] })]) } });
     show(s.shell);
-    expect(rows()).toEqual([['N', '3\u00a0×Naan', 'waiting']]);
+    expect(rows()).toEqual([['N', 'Naan ×3', 'ring']]);
     expect(row('N').querySelector('.pl__o')?.textContent).toBe('3 x Raita');
     m.click(m.button('Start', row('N')));
     await flush();
@@ -110,8 +111,8 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     s.raw({ type: 'catch_up', as_of_seq: 2, state: { point_view: order([line('N', 'done'), line('N-p2', 'cooking'), line('N-p3', 'cooking')]) } });
     await flush();
     expect(rows()).toEqual([
-      ['N', '1\u00a0×Naan', 'done'],
-      ['N-p2', '2\u00a0×Naan', 'cooking'],
+      ['N', 'Naan', 'tick'],
+      ['N-p2', 'Naan ×2', 'flame'],
     ]);
     m.click(m.button('Done', row('N-p2')));
     await flush();
@@ -121,7 +122,7 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     s.raw({ type: 'event', seq: 3, event: { event_id: 'E3', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'N-p2', done_at: 1_000_000 } } });
     s.raw({ type: 'event', seq: 4, event: { event_id: 'E4', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'N-p3', done_at: 1_000_000 } } });
     await flush();
-    expect(rows()).toEqual([['N', '3\u00a0×Naan', 'done']]);
+    expect(rows()).toEqual([['N', 'Naan ×3', 'tick']]);
     s.sent.length = 0;
     // ⚠️ 03b v1.0.34 KQ19-10, v1.0.42 KQ24-7: past the 2.5 s guard on a just-appeared Undo (redrawn: shown live)
     clockNow += UNDO_GUARD_MS;
@@ -177,14 +178,12 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
 
   // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4): a cooking grouped row is greyed with no stepper (never pickable), no warning
   // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2): no pick sheet any more — a grouped card with rows cooking reads "{n} of {all} ready", off
-  it('[03b v1.0.31 KQ16-1] three Naan parts done, two Karahi parts cooking → "3 of 5 ready", off, no pick sheet', async () => {
+  // ⚠️ 03b v1.0.45 KR3-4: no Ready to serve while it cannot act (was "3 of 5 ready", off)
+  it('[03b v1.0.31 KQ16-1, ⚠️ v1.0.45 KR3-4] three Naan parts done, two Karahi parts cooking → no Ready to serve, no pick sheet', async () => {
     const s = shellWith({});
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: order([line('N', 'done'), line('N-p2', 'done'), line('N-p3', 'done'), karahi('K', 'cooking'), karahi('K-p2', 'cooking')]) } });
     show(s.shell);
-    const btn = m.container.querySelector<HTMLButtonElement>('.btn--ready')!;
-    expect(btn.textContent).toBe('3 of 5 ready');
-    expect(btn.disabled).toBe(true);
-    m.click(btn);
+    expect(m.container.querySelector('.btn--ready')).toBeNull();
     await flush();
     expect(m.container.querySelector('[role="dialog"]')).toBeNull();
     expect(s.sent).toEqual([]);

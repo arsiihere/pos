@@ -322,7 +322,7 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
           for (const id of gone) {
             const o = orderOfLine(id);
             const l = o?.lines.find((x) => x.order_item_id === id);
-            if (o !== undefined && l !== undefined) refunded.push({ order_item_id: id, identifier: o.identifier, item_name: l.item_name, units: l.units, done: l.stage === 'done' });
+            if (o !== undefined && l !== undefined) refunded.push({ order_item_id: id, identifier: o.identifier, item_name: l.item_name, units: l.units, done: l.stage === 'done', station_id: l.station_id, order_id: o.order_id }); // ⚠️ 03b v1.0.45 KR3-2
           }
         }
         return dropLines(gone);

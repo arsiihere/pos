@@ -486,6 +486,25 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
     await flush(12);
     expect($$('.dk-row .dk-id').map((x) => x.textContent)).not.toContain('T7');
   });
+
+  it('[05 v1.0.93 D7F-6] the money back closed the bill itself (AddPayment bill_closed): no CloseSplit, never a red "already closed"', async () => {
+    const fx = await desk({ flows: 'reopened' });
+    const add = fx.addPayment.bind(fx);
+    let closes = 0;
+    fx.addPayment = async (p) => {
+      const r = await add(p);
+      return r.ok ? { ...r, data: { ...r.data, bill_closed: true } } : r;
+    };
+    fx.closeSplit = async () => {
+      closes += 1;
+      return { ok: false, error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: {} } } as Awaited<ReturnType<typeof fx.closeSplit>>;
+    };
+    await open('T7');
+    m.click($('.dk-paid'));
+    await flush(12);
+    expect(closes).toBe(0);
+    expect(m.container.textContent).not.toContain('already closed');
+  });
 });
 
 describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, ReturnGiveBackUrdu; DB-12)', () => {

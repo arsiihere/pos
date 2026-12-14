@@ -137,7 +137,7 @@ test('[golden service 36 · QA23-1] round 1 handed over, round 2 done at the Pas
     await ui.send(t);
     await minutes(1);
     await ui.cook(screens[`kds:${c.station}`]!.page, c.table, c.second);
-    await expect(ui.passCard(pass, c.table).filter({ hasText: c.second }), `${c.table}: round 2 on the Pass`).toHaveCount(1);
+    await expect(ui.passCard(pass, c.table).filter({ hasText: ui.passDish(c.second) }), `${c.table}: round 2 on the Pass`).toHaveCount(1);
   }
   for (const c of cases) {
     await ui.openTable(t, c.table, floorOf(c.table));
@@ -155,7 +155,7 @@ test('[golden service 36 · QA23-1] round 1 handed over, round 2 done at the Pas
     await serveAll.click();
     await expect.poll(async () => (await tileOf(request, bilal, c.table)).handed_units, `${c.table}: round 1 served`).toBe(0);
     // the Pass still holds round 2, and the hub never served it
-    await expect(ui.passCard(pass, c.table).filter({ hasText: c.second }), `QA23-1: ${c.table}'s round 2 is still on the Pass`).toHaveCount(1);
+    await expect(ui.passCard(pass, c.table).filter({ hasText: ui.passDish(c.second) }), `QA23-1: ${c.table}'s round 2 is still on the Pass`).toHaveCount(1);
     const second = g.hub.deps.db
       .prepare('SELECT served_at FROM order_lines WHERE item_id = ? AND order_id IN (SELECT value FROM json_each(?))')
       .all(itemId(c.second), JSON.stringify(ordersOn(c.table).map((o) => o.order_id))) as Array<{ served_at: number | null }>;

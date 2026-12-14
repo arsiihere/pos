@@ -101,7 +101,7 @@ test('[03b v1.0.34 KQ19-10] a double tap on Done never undoes it', async () => {
   await expect(row.locator('.btn--undo')).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(1_500);
   await expect(row.locator('.btn--undo')).toBeVisible();
-  await expect(row.locator('.stg.c-ok')).toBeVisible();
+  await expect(row).toHaveAttribute('data-state', 'tick'); // ⚠️ 03b v1.0.45 KR3-1: the tick (was the green "done" chip)
   expect(undos).toEqual([]);
 });
 
@@ -120,7 +120,7 @@ test('[03b v1.0.34 KQ19-9, v1.0.42 KQ24-9] an alert never re-flows the Pass grid
   // ⚠️ 03b v1.0.40 KQ23-15: the earlier tests' gaps ~~would compact 8 s later, mid-check~~ (⚠️ v1.0.42 KQ24-9: stay until
   // Tidy): lay out now (Tidy)
   const tidy = page.locator('[data-tidy]');
-  if (await tidy.isEnabled()) await tidy.click();
+  if (await tidy.isVisible()) await tidy.click(); // ⚠️ 03b v1.0.45 KR3-12: drawn only while something would move
   await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0);
   const before = await boxes();
   expect(await cols()).toBe(3);

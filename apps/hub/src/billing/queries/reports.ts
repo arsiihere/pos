@@ -475,9 +475,14 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       case 'HeldLinesRemoved':
         held_removed.push({ amount_minor: pl['amount_minor'] as number });
         break;
-      case 'BillClosedEmpty':
-        full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: e.credit_totals === null ? [] : (JSON.parse(e.credit_totals) as number[]) });
+      case 'BillClosedEmpty': {
+        // ⚠️ 05 v1.0.93 D7F-7 (07 QA4: "full refunds 3" for one refund and two cancellations): a full refund credits a sale
+        // invoice; a bill closed empty with none (an order cancelled before payment) is no refund
+        const invoices = pl['credit_invoice_ids'];
+        if (Array.isArray(invoices) && invoices.length > 0)
+          full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: e.credit_totals === null ? [] : (JSON.parse(e.credit_totals) as number[]) });
         break;
+      }
     }
   }
 

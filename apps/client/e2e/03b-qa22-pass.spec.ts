@@ -96,7 +96,7 @@ test('[03b v1.0.38 KQ22-15] a card leaves: the next card\'s buttons, tapped righ
   await cookOnPass(t3.locator('.pl').first());
   // ⚠️ 03b v1.0.42 KQ24-9: ~~nobody taps: the grid settles (8 s, KQ23-15)~~ — only Tidy compacts: lay out now
   const tidy = page.locator('[data-tidy]');
-  if (await tidy.isEnabled()) await tidy.click();
+  if (await tidy.isVisible()) await tidy.click(); // ⚠️ 03b v1.0.45 KR3-12: drawn only while something would move
   await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0);
   const t6Start = t6.locator('.pl', { hasText: 'Chicken Handi' }).locator('.btn--start');
   // ⚠️ 03b v1.0.40 KQ23-15: at 711 px a card's lines scroll inside it; the cook brings the line into view before tapping

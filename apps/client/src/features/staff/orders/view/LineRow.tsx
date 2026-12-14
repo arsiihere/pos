@@ -1,3 +1,4 @@
+import { lineQtyText } from '@pos/domain';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { t } from '../../../../i18n';
 import { Ico } from '../../../alerts/ui';
@@ -31,10 +32,9 @@ export interface LineRowProps {
 
 const hasStage = (line: SeatingLine | LineView): line is SeatingLine => 'stage' in line;
 
-/** "1.25 kg" for 1250 g; "0.5 L" for 500 ml. */
+/** "1.25 kg" for 1250 g; "0.5 L" for 500 ml — ⚠️ 02b v1.0.64 DN-B91: the one function (`lineQtyText`). */
 export function weightText(quantity: number, unit: 'g' | 'ml'): string {
-  const whole = quantity / 1000;
-  return `${whole.toLocaleString('en-US', { maximumFractionDigits: 3 })} ${unit === 'g' ? t('quantity.kg') : t('line.unit_l')}`;
+  return lineQtyText({ sale_unit: unit, quantity, units: 1 }, { kg: t('quantity.kg'), l: t('line.unit_l') })!;
 }
 
 export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, children, below, held = null, place = null }: LineRowProps) {

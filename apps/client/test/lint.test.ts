@@ -45,9 +45,9 @@ describe('apps/client lint', () => {
       'export const a = [availableStock, ULID_RE];\n' +
       'export const B = () => <div className="pos-card" />;\n';
     expect(await errorsFor(eslint, allowed)).toEqual([]);
-
-    const results = await eslint.lintFiles(['apps/client']);
-    expect(results.reduce((n, r) => n + r.errorCount, 0)).toBe(0);
+    // lane-05 flaky-01: "the whole of apps/client lints clean" is the gate's own lint step (`pnpm -w lint` = `eslint .`
+    // from the repo root, the same config; CI's typecheck + lint job), with no time limit. Run here it was a ~1,300-file
+    // lint inside this test's 60 s (23 s idle, 58 s under 2x CPU load).
   }, 60_000);
 
   it('[01a §10 #75 page part] dangerouslySetInnerHTML fails lint', async () => {
