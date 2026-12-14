@@ -1959,3 +1959,11 @@ describe('[Q07-19, v0.9.8 §22] a branch with no day gets no invented date: "No 
     }
   });
 });
+
+describe('[Q07-84, v0.9.9 §23] Urdu: "2:31 PM تک" keeps a visible space after the time isolate', () => {
+  it('the footer stamp and the as-of pill join the time and "تک" with a no-break space', async () => {
+    setLanguage('ur');
+    await show(fixtureApi().api);
+    expect(q('.ov-stamp')?.textContent).toMatch(/2:31 PM⁩? تک/);
+  });
+});

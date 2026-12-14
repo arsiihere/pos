@@ -35,7 +35,8 @@ describe('[07 §8, strings-table.md] owner view strings', () => {
     expect(fresh.length).toBeGreaterThan(150);
     for (const r of fresh) {
       expect(enAll[r.key], r.key).toBe(r.en);
-      expect(urAll[r.key], r.key).toBe(r.ur);
+      // v0.9.9 §23 Q07-84: a no-break space ("2:31 PM تک") reads as a space in the table, as for the desk keys
+      expect(nbsp(urAll[r.key] ?? ''), r.key).toBe(r.ur);
     }
   });
 
