@@ -58,7 +58,7 @@ Check these points in particular:
 | `owner_view.no_history` | Not enough history yet | ابھی کافی پرانا ریکارڈ نہیں |
 | `owner_view.no_history_n` | {have} of 2 past {wd}s so far · comparison starts {d} | اب تک {have} پچھلے {wd} · موازنہ {d} سے شروع |
 | `owner_view.avg_note` | net sales ÷ bills | خالص فروخت ÷ بل |
-| `owner_view.sales_help` | Includes tax {tax} and service charge {sc}. | ٹیکس {tax} اور سروس چارج {sc} شامل ہیں۔ |
+| `owner_view.sales_help` | Includes tax and service charge. Before returns, sales had tax {tax} and service charge {sc}. (final kit) | ٹیکس اور سروس چارج شامل ہیں۔ واپسی سے پہلے، فروخت میں ٹیکس {tax} اور سروس چارج {sc} تھا۔ |
 | `owner_view.unrefunded` | {rs} of returns not yet refunded; Sales will drop by this at close. | {rs} کی واپسی ابھی لوٹائی نہیں گئی؛ دن بند ہونے پر فروخت اتنی کم ہو جائے گی۔ |
 | `owner_view.leak_whole_day` | so far, vs a usual whole {wd} | اب تک، پورے عام {wd} سے |
 | `owner_view.eye.title` | Needs your eye | توجہ طلب |
@@ -134,7 +134,7 @@ Check these points in particular:
 | `owner_view.items_none` | No item sales on this day. | اس دن کوئی آئٹم فروخت نہیں۔ |
 | `owner_view.range_err` | Pick 31 days or fewer. | 31 یا کم دن چنیں۔ |
 | `owner_view.leak.help` | All the kinds below added up. Void value is food voided before the bill was paid, including food voided after the bill was printed: it is not on the day report, so this total is more than the day report’s losses. (reworded v0.9.5 §19) | نیچے کی تمام اقسام کا جوڑ۔ وائیڈ کی مالیت وہ کھانا ہے جو بل کی ادائیگی سے پہلے وائیڈ ہوا، بل پرنٹ ہونے کے بعد وائیڈ ہوا کھانا بھی: یہ دن کی رپورٹ میں نہیں، اس لیے یہ جوڑ دن کی رپورٹ کے نقصان سے زیادہ ہے۔ |
-| `owner_view.void_help` | Food voided before the bill was paid, at its menu price, including food voided after the bill was printed. It is not on the day report, so the desk’s “Voids” line shows less. (reworded QA1 Q07-16) | بل کی ادائیگی سے پہلے وائیڈ ہوا کھانا، مینو قیمت پر، بل پرنٹ ہونے کے بعد وائیڈ ہوا کھانا بھی۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔ |
+| `owner_view.void_help` | Approved voids, plus items removed after the check bill was printed, at their menu price. Items removed before any print and cancelled orders are not counted. It is not on the day report, so the desk’s “Voids” line shows less. (final kit) | منظور شدہ وائیڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم، مینو قیمت پر۔ پرنٹ سے پہلے ہٹائے گئے آئٹم اور منسوخ آرڈر شامل نہیں۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔ |
 | `owner_view.k.return` | Returns | واپسی |
 | `owner_view.k.void` | Void value (not on the day report) | وائیڈ کی مالیت (دن کی رپورٹ میں نہیں) |
 | `owner_view.k.unpaid` | Handed over unpaid | بغیر ادائیگی حوالے |
@@ -313,7 +313,7 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.not_live.replaced` | Not live · The branch hub needs a Reset (was it replaced?) | لائیو نہیں · برانچ کے ہب کو ری سیٹ چاہیے (کیا ہب بدلا گیا؟) |
 | `owner_view.e15_sheet.do_replaced` | The branch hub needs a Reset (was it replaced?). An older hub is still sending. … presses Reset on the Owner sync tile of the hub that should run the branch. | برانچ کے ہب کو ری سیٹ چاہیے (کیا ہب بدلا گیا؟)۔ ایک پرانا ہب ابھی بھی بھیج رہا ہے۔ … |
 | `owner_view.as_of_stamp_hub` | {d} · as of {t} | {d} · {t} تک |
-| `owner_view.sales_help_tax` | Includes tax {tax}. | ٹیکس {tax} شامل ہے۔ |
+| `owner_view.sales_help_tax` | Includes tax. Before returns, sales had tax {tax}. (final kit) | ٹیکس شامل ہے۔ واپسی سے پہلے، فروخت میں ٹیکس {tax} تھا۔ |
 | `owner_view.line.sub` | Sales after returns. | واپسی کے بعد فروخت۔ |
 | `owner_view.all.dates_differ` | Each branch on its own business date | ہر برانچ اپنی کاروباری تاریخ پر |
 | `owner_view.no_days_heard` | No days yet · hub connected, last heard {t} | ابھی کوئی دن نہیں · ہب جڑا ہے، آخری رابطہ {t} |
@@ -325,3 +325,6 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.all.all_closed` | All days closed | تمام دن بند |
 | `owner_view.not_live.body_delayed` | Figures are as of {t}, not now. The hub is on but its figures are late; they catch up by themselves. | اعداد {t} تک کے ہیں، ابھی کے نہیں۔ ہب آن ہے مگر اعداد دیر سے آ رہے ہیں؛ یہ خود ہی پورے ہو جائیں گے۔ |
 | `owner_view.no_sales_day` | No sales on this day | اس دن کوئی فروخت نہیں |
+| `owner_view.shift_still_open` | Still open (one shift; final kit Q07-103) | ابھی کھلی |
+| `food_cost.status.no_recipe` | No recipe (07 margin column; final kit Q07-102) | ترکیب نہیں |
+| `food_cost.status.partial` | Partial (07 margin column) | جزوی |

@@ -841,13 +841,13 @@ describe('[Q07-8, 07 §8 cash per shift] a shift row shows the sign-off state th
   });
 });
 
-describe('[Q07-16] the void help text covers voids after the bill was printed', () => {
-  it('"before the bill was paid … including after the bill was printed"', async () => {
+describe('[Q07-16, superseded by final kit Q07-99] the void help text covers removals after the check bill was printed', () => {
+  it('"Approved voids, plus items removed after the check bill was printed"', async () => {
     window.location.hash = '#/?tab=leakage&kind=void';
     await show(fixtureApi().api);
     const help = q('[data-detail="void"] [data-void-help]')?.textContent ?? '';
-    expect(help).toContain('before the bill was paid');
-    expect(help).toContain('after the bill was printed');
+    expect(help).toContain('Approved voids');
+    expect(help).toContain('after the check bill was printed');
     expect(help).not.toContain('before it was billed');
   });
 });
@@ -2011,5 +2011,48 @@ describe('[Q07-97, v0.9.9 §23] the earlier-hub note: its label says it once', (
   it('"From an earlier hub · not closed", no repetition', async () => {
     await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, earlier_hub: ['BD-11'], not_closed_earlier_hub: ['BD-11'] })) }).api);
     expect(q('[data-earlier-hub] b')?.textContent).toBe('From an earlier hub · not closed');
+  });
+});
+
+describe('[final kit Q07-99, Q07-101, Q07-102, Q07-103] copy', () => {
+  const open = async (hash: string) => {
+    window.location.hash = hash;
+    await show(fixtureApi().api);
+    await flush();
+  };
+  it('Q07-101: the Sales help line is §4.2\'s wording (en + ur)', async () => {
+    await show(fixtureApi().api);
+    expect(m.text()).toMatch(/Includes tax and service charge\. Before returns, sales had tax Rs [\d,]+ and service charge Rs [\d,]+\./);
+  });
+  it('Q07-101 in Urdu', async () => {
+    setLanguage('ur');
+    await show(fixtureApi().api);
+    expect(m.text()).toContain('ٹیکس اور سروس چارج شامل ہیں۔ واپسی سے پہلے، فروخت میں ٹیکس');
+  });
+  it('Q07-99: the void help says what it counts: approved voids, plus items removed after the check bill was printed (en + ur)', async () => {
+    await open('#/?tab=leakage&kind=void');
+    const help = q('[data-detail="void"]')?.textContent ?? '';
+    expect(help).toContain('Approved voids, plus items removed after the check bill was printed');
+    expect(help).not.toContain('before the bill was paid');
+  });
+  it('Q07-99 in Urdu', async () => {
+    setLanguage('ur');
+    await open('#/?tab=leakage&kind=void');
+    expect(q('[data-detail="void"]')?.textContent).toContain('چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم');
+  });
+  it('Q07-102: in Urdu the margin column says "ترکیب نہیں", never English', async () => {
+    setLanguage('ur');
+    const items = [{ ...SALES.items![0]!, cost_minor: 0, uncosted_units: 0, status: 'no_recipe' as const }, ...SALES.items!.slice(1)];
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, items } } }) }).api);
+    m.click(q('[data-tab="sales"]'));
+    await flush();
+    const cell = q('[data-item="Chicken burger"] [data-margin]')?.textContent ?? '';
+    expect(cell).toContain('ترکیب نہیں');
+    expect(cell).not.toContain('No recipe');
+  });
+  it('Q07-103: in Urdu a single open shift is "ابھی کھلی"', async () => {
+    setLanguage('ur');
+    await open('#/?tab=leakage');
+    expect(q('[data-ref="shift:SH3"] .ov-tag')?.textContent).toBe('ابھی کھلی');
   });
 });

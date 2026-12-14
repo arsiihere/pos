@@ -248,7 +248,7 @@ function shiftLine(view: OwnerLeaksView, s: OwnerShift) {
 }
 
 function ShiftChip({ s }: { s: OwnerShift }) {
-  if (s.closed_at === null || s.variance_minor === null) return <span className="ov-tag">{dt('today.open')}</span>;
+  if (s.closed_at === null || s.variance_minor === null) return <span className="ov-tag">{t('owner_view.shift_still_open')}</span>; // final kit Q07-103: one shift (ur ابھی کھلی)
   if (s.variance_minor === 0)
     return (
       <span className="ov-tag ov-tag--good">

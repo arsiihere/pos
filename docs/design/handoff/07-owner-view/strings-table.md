@@ -92,7 +92,7 @@ Generated from `gen/strings.py` (`python3 gen/docs.py`). **Source:**
 | `owner_view.no_history` | new | Not enough history yet | ابھی کافی پرانا ریکارڈ نہیں |
 | `owner_view.no_history_n` | new | {have} of 2 past {wd}s so far · comparison starts {d} | اب تک {have} پچھلے {wd} · موازنہ {d} سے شروع |
 | `owner_view.avg_note` | new | net sales ÷ bills | خالص فروخت ÷ بل |
-| `owner_view.sales_help` | new | Includes tax {tax} and service charge {sc}. | ٹیکس {tax} اور سروس چارج {sc} شامل ہیں۔ |
+| `owner_view.sales_help` | new | Includes tax and service charge. Before returns, sales had tax {tax} and service charge {sc}. | ٹیکس اور سروس چارج شامل ہیں۔ واپسی سے پہلے، فروخت میں ٹیکس {tax} اور سروس چارج {sc} تھا۔ |
 | `owner_view.unrefunded` | new | {rs} of returns not yet refunded; Sales will drop by this at close. | {rs} کی واپسی ابھی لوٹائی نہیں گئی؛ دن بند ہونے پر فروخت اتنی کم ہو جائے گی۔ |
 | `owner_view.leak_whole_day` | new | so far, vs a usual whole {wd} | اب تک، پورے عام {wd} سے |
 | `owner_view.eye.title` | new | Needs your eye | توجہ طلب |
@@ -168,7 +168,7 @@ Generated from `gen/strings.py` (`python3 gen/docs.py`). **Source:**
 | `owner_view.items_none` | new | No item sales on this day. | اس دن کوئی آئٹم فروخت نہیں۔ |
 | `owner_view.range_err` | new | Pick 31 days or fewer. | 31 یا کم دن چنیں۔ |
 | `owner_view.leak.help` | new | All the kinds below added up. Void value is food voided before the bill was paid, including food voided after the bill was printed: it is not on the day report, so this total is more than the day report’s losses. | نیچے کی تمام اقسام کا جوڑ۔ وائیڈ کی مالیت وہ کھانا ہے جو بل کی ادائیگی سے پہلے وائیڈ ہوا، بل پرنٹ ہونے کے بعد وائیڈ ہوا کھانا بھی: یہ دن کی رپورٹ میں نہیں، اس لیے یہ جوڑ دن کی رپورٹ کے نقصان سے زیادہ ہے۔ |
-| `owner_view.void_help` | new | Food voided before the bill was paid, at its menu price, including food voided after the bill was printed. It is not on the day report, so the desk’s “Voids” line shows less. | بل کی ادائیگی سے پہلے وائیڈ ہوا کھانا، مینو قیمت پر، بل پرنٹ ہونے کے بعد وائیڈ ہوا کھانا بھی۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔ |
+| `owner_view.void_help` | new | Approved voids, plus items removed after the check bill was printed, at their menu price. Items removed before any print and cancelled orders are not counted. It is not on the day report, so the desk’s “Voids” line shows less. | منظور شدہ وائیڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم، مینو قیمت پر۔ پرنٹ سے پہلے ہٹائے گئے آئٹم اور منسوخ آرڈر شامل نہیں۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔ |
 | `owner_view.k.return` | new | Returns | واپسی |
 | `owner_view.k.void` | new | Void value (not on the day report) | وائیڈ کی مالیت (دن کی رپورٹ میں نہیں) |
 | `owner_view.k.unpaid` | new | Handed over unpaid | بغیر ادائیگی حوالے |
@@ -189,6 +189,7 @@ Generated from `gen/strings.py` (`python3 gen/docs.py`). **Source:**
 | `owner_view.cash_shifts` | new | Cash per shift | شفٹ وار کیش |
 | `owner_view.shift_line` | new | {range} · expected {e} · counted {c} | {range} · ہونا چاہیے {e} · گنا {c} |
 | `owner_view.shift_open` | new | Still open since {t} | {t} سے ابھی کھلی |
+| `owner_view.shift_still_open` | new | Still open | ابھی کھلی |
 | `owner_view.exact` | new | Exact | پورا |
 | `owner_view.signoff_wait` | new | Sign-off waiting | منظوری باقی |
 | `owner_view.signed_off` | new | Signed off | منظور شدہ |
