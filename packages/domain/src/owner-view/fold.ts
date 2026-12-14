@@ -41,6 +41,8 @@ export interface OwnerInvoiceRow {
   order_type: 'dine_in' | 'takeaway' | 'parking';
   /** A return's credit whose money has not gone back yet (the X leaves it out). */
   unrefunded: boolean;
+  /** v0.9.8 Q-21: a sale a reopen credit of this session undid (05's report counts no bill for it); absent = false. */
+  undone?: boolean;
 }
 
 export interface OwnerInputs {
@@ -107,7 +109,11 @@ export interface OwnerAuditRow {
   value_minor: number | null;
   order_item_id: string | null;
   unit_price_minor: number | null;
+  /** The line's item, or a deal header's deal (its name is in names.items). */
   item_id: string | null;
+  /** v0.9.8 Q07-76: a deal part folds into its header's row; absent on older inputs. */
+  line_kind?: string | null;
+  parent_order_item_id?: string | null;
   /** A void: a printed check showed the line before the void (`CHECK_SHOWED_BEFORE`, A2). */
   after_print: boolean;
 }
@@ -147,7 +153,8 @@ const HOUR = 3_600_000;
  * §3.2 (A3): hourly buckets by clock hour of the business date — `h = floor((t − day0) / 1 h)`, day0 = local midnight
  * of `business_date` = `Date.UTC(business_date) − utc_offset_ms`; past midnight keeps going (24, 25, …); h < 0 (a clock
  * change) counts in 0; from 36 on into `h_over`. Credits at their own time; an open session leaves out unrefunded
- * credits, as the X does, so Σ = Sales. A bill counts once, in the bucket (and order type) of its first sale invoice.
+ * credits, as the X does, so Σ = Sales. A bill counts once, in the bucket (and order type) of its first sale invoice a
+ * reopen did not undo (v0.9.8 Q-21: as 05's report counts bills).
  */
 function timeline(i: OwnerInputs) {
   const day0 = Date.parse(`${i.session.business_date}T00:00:00Z`) - i.utc_offset_ms;
@@ -164,7 +171,7 @@ function timeline(i: OwnerInputs) {
     const kind = order_type[v.order_type];
     cell.sales_minor += signed;
     kind.sales_minor += signed;
-    if (v.series === 'sale' && !seen.has(v.bill_id)) {
+    if (v.series === 'sale' && v.undone !== true && !seen.has(v.bill_id)) {
       seen.add(v.bill_id);
       cell.bills += 1;
       kind.bills += 1;
@@ -285,7 +292,15 @@ function leaksOf(i: OwnerInputs) {
 
   // void (D-1: not on the day report): refund, else units × unit price; A2 after-print over all voids. v0.9.6 Q-5: a
   // removal after a printed check showed the line is a void too (read 9 sends only those, after_print true)
-  const voided = [...rows('item_voided'), ...rows('item_removed')].sort((a, b) => a.seq - b.seq).map((v) => ({ v, value: v.refund_minor ?? (v.units ?? 0) * (v.unit_price_minor ?? 0) }));
+  // v0.9.8 Q07-76: a deal part's row folds into the newest earlier row of its header (02b writes the header first), so
+  // a deal is ONE row with the deal's name and its whole value and counts once; a part with no header row stays its own
+  const voided: Array<{ v: OwnerAuditRow; value: number }> = [];
+  for (const v of [...rows('item_voided'), ...rows('item_removed')].sort((a, b) => a.seq - b.seq)) {
+    const value = v.refund_minor ?? (v.units ?? 0) * (v.unit_price_minor ?? 0);
+    const head = v.line_kind === 'deal_part' ? voided.filter((x) => x.v.order_item_id === v.parent_order_item_id && x.v.action === v.action).at(-1) : undefined;
+    if (head !== undefined) head.value += value;
+    else voided.push({ v, value });
+  }
   const voidRows = voided.map(({ v, value }) =>
     att({ value_minor: value, requester_id: v.actor_staff_id, approver_id: v.approver_staff_id, reason_code: key(v.reason_code, REASON_CODE_PATTERN) }, (a) => {
       const e = ev(v.recorded_at, refOf('line', v.order_item_id), label.line(v.item_id, v.units), a);

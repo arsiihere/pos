@@ -45,9 +45,17 @@ export interface OwnerReadDeps {
 const BranchId = z.string().min(1);
 const DaysQuery = z.object({ branch_id: BranchId });
 const HomeQuery = z.object({ branch_id: BranchId, business_day_id: z.string().min(1).optional() });
-const DateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** v0.9.8 Q07-77: a real calendar date (2026-02-30 → 400 VALIDATION_FAILED, never a 500). */
+const isCalendarDate = (v: string): boolean => {
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === v;
+};
+const DateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDate, 'not a calendar date');
 const RangeQuery = z.object({ branch_id: BranchId, from: DateKey, to: DateKey });
-const BranchesQuery = z.object({ business_date: DateKey.optional(), previous: z.enum(['true', 'false']).optional() });
+// v0.9.8 Q-18: business_date and previous together → 400 (previous names each branch's own previous date)
+const BranchesQuery = z
+  .object({ business_date: DateKey.optional(), previous: z.enum(['true', 'false']).optional() })
+  .refine((q) => q.business_date === undefined || q.previous === undefined, { message: 'business_date or previous, not both', path: ['previous'] });
 /** §6.3: a range read covers at most 31 dates. */
 export const OWNER_RANGE_DATES_MAX = 31;
 /** §3.6 OQ-4: compose picks ≤ 4 earlier same-weekday dates per date. */
@@ -295,17 +303,18 @@ const weekdayOf = (date: string): number => new Date(`${date}T00:00:00Z`).getUTC
 export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, businessDate: string | undefined, previous = false): Promise<unknown> {
   // Only the token's allowed branches are read ($2): there is no branch parameter to check (C2 holds by construction).
   const repo = new TenantScopedRepository(tenant, deps.pool);
-  const rows = await repo.query<BranchDocRow>(OWNER_BRANCHES_SQL, [businessDate ?? null, businessDate === undefined && previous]);
+  const rows = await repo.query<BranchDocRow>(OWNER_BRANCHES_SQL, [businessDate ?? null, previous]);
   const syncs = await repo.query<SyncRow>(OWNER_SYNC_SQL(false), []);
   const cloudNow = deps.clock.branchNow();
   const dateOf = new Map(rows.filter((r) => r.role === 'date' && r.date !== null).map((r) => [r.branch_id, r.date!]));
-  // a branch with no date of its own (no doc): the asked date, else the other cards' newest, else the cloud's UTC date
-  const fallback = businessDate ?? [...dateOf.values()].sort().at(-1) ?? new Date(cloudNow).toISOString().slice(0, 10);
+  // v0.9.8 Q07-19: a branch with no date of its own (no day, or no earlier one for previous=true) gets none, never an
+  // invented one; an asked business_date names every card
   const cards = syncs.map((sync) => {
-    const date = dateOf.get(sync.branch_id) ?? fallback;
+    const date = businessDate ?? dateOf.get(sync.branch_id) ?? null;
     const mine = rows.filter((r) => r.role !== 'date' && r.branch_id === sync.branch_id);
     const day = mine.filter((r) => r.role === 'target').map((r) => r.doc);
-    if (day.length === 0) return { ...branchCard(sync.branch_id, date, null, weekdayOf(date), sync.last_push_at !== null), utc_offset_ms: sync.utc_offset_ms, last_push_at: sync.last_push_at };
+    if (day.length === 0) return { ...branchCard(sync.branch_id, date, null, date === null ? null : weekdayOf(date), sync.last_push_at !== null), utc_offset_ms: sync.utc_offset_ms, last_push_at: sync.last_push_at };
+    if (date === null) throw new Error('owner branches: a card with docs has a date'); // a target row carries d.date
     const ctx = composeContext(sync, cloudNow, earlierOpen(mine.filter((r) => r.role === 'target')));
     const home = composeOwnerView(
       mergeOwnerDays(day),
@@ -316,8 +325,9 @@ export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, 
     ).home;
     return { ...branchCard(sync.branch_id, date, home, weekdayOf(date), sync.last_push_at !== null), last_push_at: sync.last_push_at };
   });
-  // Q07-65: one date only when every card is on it; else null and each card names its own
-  const dates = new Set(cards.map((c) => c.business_date));
+  // Q07-65: one date only when every card with a date is on it; else null and each card names its own (v0.9.8 Q07-19:
+  // a card with no date does not count)
+  const dates = new Set(cards.map((c) => c.business_date).filter((d): d is string => d !== null));
   return composeBranches(dates.size === 1 ? [...dates][0]! : null, cards);
 }
 

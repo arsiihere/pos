@@ -78,6 +78,24 @@ describe('[07 v0.9.2 §3.2, A3; T29 fold] clock-hour buckets', () => {
     expect(doc.sums.money.order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 2_000, bills: 1 }, parking: { sales_minor: 2_000, bills: 1 } });
   });
 
+  it('[v0.9.8 §22 Q-21] a sale a reopen undid (undone) adds no bill; the bill counts once, at its next sale if paid again; Σ order-type bills = Σ hour bills = the report\'s bills', () => {
+    const undone = (v: OwnerInvoiceRow): OwnerInvoiceRow => ({ ...v, undone: true });
+    const doc = foldOwnerDay(
+      inputs([
+        sale('B1', at(10), 5_000, 'dine_in'),
+        undone(sale('B2', at(11), 521, 'takeaway')), // reopened, money given back, never paid again
+        credit('B2', at(12), 521, false, 'takeaway'),
+        undone(sale('B3', at(11), 3_000, 'parking')), // reopened and paid again at 13:00
+        credit('B3', at(12, 30), 3_000, false, 'parking'),
+        sale('B3', at(13), 3_200, 'parking'),
+      ]),
+    );
+    const { order_type, hours } = doc.sums.money;
+    expect(order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 0, bills: 0 }, parking: { sales_minor: 3_200, bills: 1 } });
+    expect([hours[10]!.bills, hours[11]!.bills, hours[13]!.bills]).toEqual([1, 0, 1]);
+    expect(hours.reduce((n, b) => n + b.bills, 0)).toBe(2);
+  });
+
   it('an open session leaves out an unrefunded credit (as the X) and reports it; a closed one counts every credit', () => {
     const rows = [sale('B1', at(10), 5_000), credit('B1', at(11), 1_500, true)];
     const open = foldOwnerDay(inputs(rows, { closed: false }));

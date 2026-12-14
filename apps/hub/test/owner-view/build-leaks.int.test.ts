@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readOwnerInputs } from '../../src/owner-view/inputs';
 import { branchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
-import { takeawayOrder } from '../voids/fixtures';
+import { dealX2, takeawayOrder } from '../voids/fixtures';
 import { build, closeDay, type Draft, closeShift, on, openShift, plainTotals, put, sessionId, STAFF, startOwnerHub, today, zReport } from './fixtures';
 
 let hub: TestHub;
@@ -209,5 +209,45 @@ describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 
     const { doc } = await build(hub, day); // the bill is still open
     expect(doc.sums.evidence.void.map((e) => [e.ref, e.after_print])).toEqual([[`line:${open.line}`, true]]);
     expect(doc.sums.leaks.void).toMatchObject({ count: 1, after_print_count: 1, after_print_minor: unitPrice(open.line) });
+  });
+  it('[07 v0.9.8 §22 Q-21] a bill reopened and not paid again adds no bill: Σ order-type bills = Σ hour bills = the Z\'s bills; read 3 stays one statement', async () => {
+    hub = await startOwnerHub();
+    const day = sessionId(hub);
+    moneyDay(); // B1 paid, reopened (its credit names INV_B1, no return), not paid again; B2 paid with a partial return
+    await closeDay(hub);
+    const z = zReport(hub, 1) as { bills: { count: number } };
+    expect(z.bills.count).toBe(1);
+    const { doc } = await build(hub, day);
+    const m = doc.sums.money;
+    expect(m.bills).toBe(1);
+    expect(Object.values(m.order_type).reduce((n, v) => n + v.bills, 0)).toBe(1);
+    expect(m.hours.reduce((n, v) => n + v.bills, 0) + m.h_over.bills).toBe(1);
+  });
+
+  it('[07 v0.9.8 §22 Q07-76] a removed (after a printed check) or voided deal is ONE evidence row with the deal\'s name and price; its parts are no rows; the count counts top-level lines', async () => {
+    hub = await startOwnerHub();
+    const day = sessionId(hub);
+    const removed = dealX2(hub, { prefix: 'DR' }); // header ×2 (Karahi combo), karahi part ×2, naan part ×4
+    const voided = dealX2(hub, { prefix: 'DV' });
+    hub.clock.advance(1_000);
+    const t = hub.clock.branchNow();
+    const db = hub.deps.db;
+    put(hub, [on(aBillOpened(), 'B_D', { bill_id: 'B_D', seating_id: 'SEAT_BD' })]);
+    db.prepare("INSERT INTO bill_orders (bill_id, order_id) VALUES ('B_D', ?)").run(removed.order_id);
+    db.prepare("INSERT INTO print_jobs (job_id, kind, printer_id, payload, created_at, acked_at) VALUES ('JD', 'document', 'PR1', '{}', ?, ?)").run(t, t + 10);
+    db.prepare("INSERT INTO bill_print_jobs (job_id, bill_id, doc_kind, created_at) VALUES ('JD', 'B_D', 'check', ?)").run(t);
+    hub.clock.advance(1_000);
+    const lines = (o: { deal: string; karahiPart: string; naanPart: string }) => [[o.deal, 2], [o.karahiPart, 2], [o.naanPart, 4]] as const;
+    // 02b's cascade: one event per line, the header first (planRemove / planVoid)
+    put(hub, lines(removed).map(([order_item_id, units]) => OI(removed.order_id, 'ItemRemoved', { order_item_id, units })), STAFF.cashier);
+    put(hub, lines(voided).map(([order_item_id, units]) => OI(voided.order_id, 'ItemVoided', { order_item_id, units, reason_code: 'quality' })), STAFF.manager);
+    const price = 2 * unitPrice(removed.deal);
+    expect(price).toBeGreaterThan(0);
+    const { doc } = await build(hub, day);
+    expect(doc.sums.evidence.void.map((e) => [e.ref, e.label, e.value_minor, e.after_print])).toEqual([
+      [`line:${voided.deal}`, 'Karahi combo × 2', price, false],
+      [`line:${removed.deal}`, 'Karahi combo × 2', price, true],
+    ]);
+    expect(doc.sums.leaks.void).toMatchObject({ value_minor: 2 * price, count: 2, after_print_count: 1, after_print_minor: price });
   });
 });

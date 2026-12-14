@@ -346,6 +346,39 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     expect(d.totals).toMatchObject({ revenue_minor: String(revenue), sold_cost_minor: 600, comp_cost_minor: 600, comp_by_category: { staff_meal: 0, owner_meal: 0, guest_comp: 600, remake_quality: 0, other: 0 }, coverage_bp: 10_000 });
   });
 
+  it('[07 v0.9.8 §22 Q-19] a removed deal and a voided deal (header + parts, as the cascade writes them) are never sold: no deal row, no part units in any item row', async () => {
+    await start();
+    const removed = dealX2(kit!.hub, { prefix: 'RD' }); // header ×2, karahi part ×2, naan part ×4
+    const voided = dealX2(kit!.hub, { prefix: 'VD' });
+    const n = takeaway([{ order_item_id: 'Q19_N', item_id: FX.naan, quantity: 3 }]); // 3 naan really sold
+    // 02b ledger cascade: one ItemRemoved / ItemVoided per line, the header and each part
+    const cascade = (o: { order_id: string; deal: string; karahiPart: string; naanPart: string }, event_type: 'ItemRemoved' | 'ItemVoided') =>
+      append(
+        kit!.hub,
+        [
+          [o.deal, 2],
+          [o.karahiPart, 2],
+          [o.naanPart, 4],
+        ].map(([order_item_id, units]) => ({ stream_type: 'order', stream_id: o.order_id, event_type, payload: { order_item_id, units, ...(event_type === 'ItemVoided' ? { disposition: 'wastage' } : {}) } })),
+        { actor: STAFF.manager },
+      );
+    // the deal removed by the real command (02b planRemove cascades to its parts); the void as planVoid writes it
+    const r = await post(kit!.hub, kit!.manager, 'remove-items', 'RemoveItems', { order_id: removed.order_id, lines: [{ order_item_id: removed.deal }] });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(db().prepare('SELECT order_item_id, removed_units FROM order_lines WHERE order_id = ? ORDER BY order_item_id').all(removed.order_id)).toEqual([
+      { order_item_id: removed.deal, removed_units: 2 },
+      { order_item_id: removed.karahiPart, removed_units: 2 },
+      { order_item_id: removed.naanPart, removed_units: 4 },
+    ]);
+    cascade(voided, 'ItemVoided');
+    for (const o of [removed.order_id, voided.order_id, n]) costAll(o);
+    await closeBill(kit!, { order_id: n });
+    const d = await day();
+    expect(d.items.find((i) => 'deal_id' in i)).toBeUndefined();
+    expect(d.items.map((i) => [i.name, i.units_sold])).toEqual([['Naan', 3]]);
+    expect(d.totals.sold_cost_minor).toBe(300); // the takeaway's 3 naan only
+  });
+
   it('[08c #29] uncovered_top (Q-4): a karahi with "Less spicy" (no option recipe) → option_no_recipe; after an empty recipe is published for it → covered; the ten largest, grouped by item, with the first reason', async () => {
     await start();
     const k = takeaway([{ order_item_id: 'UC_K', item_id: FX.piece, item: opts(LESS) }]);

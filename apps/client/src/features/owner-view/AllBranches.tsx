@@ -173,7 +173,7 @@ function BranchCard({ card, name, dated, current, onOpen }: { card: OwnerBranchC
       <span className="ov-bcard__h">
         <b>
           <Ltr>{name}</Ltr>
-          {dated && (
+          {dated && card.business_date !== null && (
             <small className="ov-bcard__date" data-card-date>
               <Ltr>{dateLabel(card.business_date)}</Ltr>
             </small>

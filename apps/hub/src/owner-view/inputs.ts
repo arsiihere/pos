@@ -50,11 +50,16 @@ SELECT b.event_id AS business_day_id, b.business_date, b.seq AS open_seq, b.end_
 
 /**
  * Read 3: the session's invoices (index `invoices_day`), sale and credit, with order type and a return credit's
- * "not refunded yet" (as 05's INVOICES). Session-scoped as 05 R-85: the invoice event between this open and the next.
+ * "not refunded yet" (as 05's INVOICES) and a sale's `undone`: a reopen credit (a credit naming it with no
+ * bill_returns row) of this session (v0.9.8 Q-21; as 05's report bill count). Session-scoped as 05 R-85: the invoice event between this open and the next.
  */
 const INVOICES_SQL = `
 SELECT i.series, i.bill_id, i.issued_at, i.total_minor, i.order_type,
-       CASE WHEN i.series = 'credit' THEN EXISTS (SELECT 1 FROM bill_returns br WHERE br.credit_invoice_id = i.invoice_id AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded
+       CASE WHEN i.series = 'credit' THEN EXISTS (SELECT 1 FROM bill_returns br WHERE br.credit_invoice_id = i.invoice_id AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded,
+       CASE WHEN i.series = 'sale' THEN EXISTS (
+         SELECT 1 FROM invoices c JOIN fiscal_outbox fc ON fc.invoice_id = c.invoice_id
+          WHERE c.bill_id = i.bill_id AND c.series = 'credit' AND c.ref_invoice_id = i.invoice_id AND fc.ord > @open_seq AND fc.ord < @end_seq
+            AND NOT EXISTS (SELECT 1 FROM bill_returns br WHERE br.bill_id = c.bill_id AND br.credit_invoice_id = c.invoice_id)) ELSE 0 END AS undone
   FROM invoices i JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
  WHERE i.business_date = @business_date AND f.ord > @open_seq AND f.ord < @end_seq
  ORDER BY i.issued_at, i.invoice_id`;
@@ -76,7 +81,8 @@ SELECT a.seq, a.action, a.actor_staff_id, a.approver_staff_id, a.order_id, a.tab
        json_extract(e.payload, '$.consumed_by_kind') AS consumed_by_kind, json_extract(e.payload, '$.refund_minor') AS refund_minor,
        CASE WHEN a.action = 'item_removed' THEN COALESCE(json_extract(e.payload, '$.units'), l.removed_units) ELSE json_extract(e.payload, '$.units') END AS units,
        json_extract(e.payload, '$.value_minor') AS value_minor,
-       json_extract(e.payload, '$.order_item_id') AS order_item_id, l.unit_price_minor, l.item_id,
+       json_extract(e.payload, '$.order_item_id') AS order_item_id, l.unit_price_minor, COALESCE(l.item_id, l.deal_id) AS item_id,
+       l.line_kind, l.parent_order_item_id,
        CASE WHEN a.action IN ('item_voided', 'item_removed') AND l.order_item_id IS NOT NULL
             THEN ${ORDER_CHECK_SHOWED_BEFORE('a.order_id', 'l.added_at', 'a.recorded_at')}
        ELSE 0 END AS after_print
@@ -249,8 +255,8 @@ export async function readOwnerInputs(
       };
     }
     await yieldNow();
-    const invoiceRows = db.prepare(INVOICES_SQL).all({ business_date: session.business_date, open_seq: session.open_seq, end_seq: session.end_seq ?? MAX_SEQ }) as Array<Omit<OwnerInvoiceRow, 'unrefunded'> & { unrefunded: number }>; // 3
-    const invoices = invoiceRows.map((v) => ({ ...v, unrefunded: v.unrefunded === 1 }));
+    const invoiceRows = db.prepare(INVOICES_SQL).all({ business_date: session.business_date, open_seq: session.open_seq, end_seq: session.end_seq ?? MAX_SEQ }) as Array<Omit<OwnerInvoiceRow, 'unrefunded' | 'undone'> & { unrefunded: number; undone: number }>; // 3
+    const invoices = invoiceRows.map((v) => ({ ...v, unrefunded: v.unrefunded === 1, undone: v.undone === 1 }));
     await yieldNow();
     // 5–8: Food cost's statements 1–4 (§3.3, C-16), on this snapshot
     const lines = readDayLines(db, business_day_id); // 5
