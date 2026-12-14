@@ -64,6 +64,8 @@
   "05-net-helper.spec.ts": 4.0,
   "05-net-polling.spec.ts": 66.0,
   "05-qa7-screens.spec.ts": 123.5,
+  "07-owner-view.spec.ts": 1.0,
+  "owner-audit": 52.4,
   "smoke.spec.ts": 0.3,
   "t1-bills.spec.ts": 33.9,
   "t1-ops.spec.ts": 27.0,
