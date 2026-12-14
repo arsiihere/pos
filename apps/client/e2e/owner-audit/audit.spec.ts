@@ -15,7 +15,9 @@ import { BRANCHES, DAYS, HOME, LEAKS, NOW, RULES, SALES } from '../../src/featur
 //   3. no text under 14 px (every element that holds text, hidden ones aside);
 //   4. (v0.9.8 §22 Q07-75) no two text runs overlap: the boxes of every line of every text node, compared pairwise,
 //      never intersect; no text runs past the side of the screen (an RTL overflow does not widen the page), and no
-//      text is cut by a box that hides its overflow (Q07-84: the hour axis).
+//      text is cut by a box that hides its overflow (Q07-84: the hour axis);
+//   5. (v0.9.9 §23 Q07-91) in Urdu, a row's label (its first item) sits at the row's start, on the right, even when
+//      it is a Latin name in an LTR isolate.
 // It saves one full-page screenshot per page to docs/design/handoff/07-owner-view/build-shots/ (INDEX.html: teardown.ts).
 
 const SHOTS = fileURLToPath(new URL('../../../../docs/design/handoff/07-owner-view/build-shots/', import.meta.url));
@@ -148,6 +150,26 @@ interface Audit {
   wheelBottom: boolean;
   keyBottom: boolean;
   small: string[];
+}
+
+/** Check 5: in an RTL page each .ov-row's first item ends at the row's right edge (its start). */
+async function rowStarts(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    if (document.documentElement.dir !== 'rtl') return [];
+    const out: string[] = [];
+    for (const row of document.querySelectorAll<HTMLElement>('.ov-root .ov-row')) {
+      const first = row.firstElementChild as HTMLElement | null;
+      if (first === null || first.getClientRects().length === 0) continue;
+      // the text's own box: a range over the label's contents (a stretched isolate's box is the whole column)
+      const range = document.createRange();
+      range.selectNodeContents(first);
+      const t = range.getBoundingClientRect();
+      const r = row.getBoundingClientRect();
+      const pad = parseFloat(getComputedStyle(row).paddingInlineEnd || '0') + parseFloat(getComputedStyle(row).paddingRight || '0');
+      if (t.width > 0 && r.right - pad - t.right > 4) out.push(`"${(first.textContent ?? '').trim().slice(0, 24)}" ends ${Math.round(r.right - t.right)} px from the row's start`);
+    }
+    return out.slice(0, 8);
+  });
 }
 
 /** Check 4, at the current scroll: the line boxes of every visible text node in the owner view. */
@@ -311,6 +333,7 @@ async function check(page: Page, name: string, save: boolean): Promise<void> {
   expect.soft(a.small, `${name}: text under 14 px`).toEqual([]);
   expect.soft(boxes.clash, `${name}: text boxes overlap`).toEqual([]);
   expect.soft(boxes.offEdge, `${name}: text past the side of the screen or cut by its box`).toEqual([]);
+  expect.soft(await rowStarts(page), `${name}: Urdu row labels away from the row's start`).toEqual([]);
 }
 
 for (const lang of LANGS) {

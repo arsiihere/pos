@@ -173,6 +173,8 @@
 .ov-rows, .ov-split, .ov-openbills, .ov-shifts, .ov-srows, .ov-kinds, .ov-rules, .ov-ev, .ov-bcards { margin: 0; padding: 0; list-style: none; }
 .ov-rows, .ov-split { display: flex; flex-direction: column; gap: var(--space-2); }
 .ov-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: baseline; font: 600 15px/20px var(--ov-font); }
+/* Q07-91 (v0.9.9 §23): a Latin label's LTR isolate is not stretched, so it keeps the row's start (the right in Urdu) */
+.ov-row > .ov-ltr { justify-self: start; }
 .ov-row--total { border-block-start: 1px solid var(--ov-line); padding-block-start: var(--space-2); font-weight: 800; }
 .ov-row--median { border-block-start: 2px dashed var(--ov-line); padding-block-start: var(--space-2); color: var(--ov-muted); } /* QA1 MINOR: the team median line */
 .ov-row--bar .ov-bar { grid-column: 1 / -1; }
