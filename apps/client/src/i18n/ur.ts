@@ -3475,6 +3475,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'remove.ticket_printed': 'ٹکٹ پرنٹ ہو گیا', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6) draft
   'remove.check_void': 'چیک بل پر پرنٹ ہو چکا · ووئڈ کریں', // ⚠️ 02b v1.0.64 DN-B89 draft for the native review
   'remove.on_check': 'چیک بل پر پرنٹ ہو چکا', // ⚠️ 02b v1.0.64 DN-B89 draft
+  'remove.reason_sub': 'آرڈر منسوخ ہو جائے گا — وجہ بتائیں',
   'remove.check_printed': 'یہ پرنٹ شدہ چیک بل پر ہے — اب یہ ووئڈ ہے', // ⚠️ 02b v1.0.64 DN-B89 draft
   'line.err.check_printed': 'پرنٹ شدہ چیک بل پر ہے — ووئڈ کریں (مینیجر منظوری دے گا)', // ⚠️ 02b v1.0.64 DN-B89 draft
   'remove.of': '⁨{m}⁩ میں سے ⁨{n}⁩ ہٹائیں · ابھی پک نہیں رہا',

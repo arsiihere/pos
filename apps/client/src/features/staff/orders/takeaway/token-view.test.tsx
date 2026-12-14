@@ -393,6 +393,30 @@ describe('[02b-TK C2-4] remove / cancel from a token', () => {
     expect(text).not.toContain('Not paid yet');
   });
 
+  it('[02b v1.0.64 DN-B90] the token\'s only line removed (the order is cancelled): reason chips first; RemoveItems carries the reason', async () => {
+    const only = view('O54', [sl('O54', 'B', 'Lassi', 'added', { fired: false })]);
+    const s = setup({ views: { O54: only }, bills: { O54: bill(null, 'projected', 20_000) }, grants: { 'take-order': { grant: 'allowed', scope: 'branch' } }, preview: () => ({ before_minor: 20_000, after_minor: 0, paid_minor: 0 }) });
+    const command = s.shell.api.command as ReturnType<typeof vi.fn>;
+    command.mockResolvedValue({ ok: true, data: { removed: [{ order_item_id: 'B', units: 1 }], cancelled: true, comp_requests_closed: [] } });
+    const v = await show(s, tok());
+    v.click(v.button('Remove / cancel'));
+    const dlg = document.body.querySelector<HTMLElement>('.tk-remove')!;
+    expect(dlg.querySelector('[data-remove-reason]')).toBeNull();
+    v.click(v.button('One more Lassi', dlg.querySelector('[data-line="B"]')!));
+    await flush();
+    expect(dlg.querySelector('[data-remove-reason]')).not.toBeNull();
+    const go = v.button('Remove 1 Lassi', dlg);
+    expect(go.getAttribute('aria-disabled')).toBe('true');
+    v.click(go);
+    await flush();
+    expect(command).not.toHaveBeenCalled();
+    v.click(v.button('Customer changed mind', dlg));
+    expect(go.getAttribute('aria-disabled')).toBe('false');
+    v.click(go);
+    await flush();
+    expect(command.mock.calls[0]![1]).toEqual({ order_id: 'O54', lines: [{ order_item_id: 'B', units: 1 }], reason: { reason_code: 'customer_changed_mind' } });
+  });
+
   it('[04 §6.1] after the kitchen started: Void, marked for approval when void-item needs it', async () => {
     const s = setup({ views: { O54: cookingAndNew() }, bills: { O54: bill(null, 'projected', 180_000) }, grants: { 'void-item': { grant: 'requires_approval', scope: 'branch' } } });
     const v = await show(s, tok());

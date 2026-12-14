@@ -83,7 +83,8 @@ describe('04 §8 Cancel order (Void all)', () => {
     s.m.click(s.primary());
     await flush();
     expect(s.command.mock.calls.map((c) => c[0])).toEqual(['RemoveItems', 'VoidItems']);
-    expect(s.command.mock.calls[0]![1]).toEqual({ order_id: 'O1', seating_id: 'S4', lines: [{ order_item_id: 'SK' }] });
+    // ⚠️ 02b v1.0.64 DN-B90 (05 v1.0.93 D7F-4): the sheet's one reason reaches the removal too
+    expect(s.command.mock.calls[0]![1]).toEqual({ order_id: 'O1', seating_id: 'S4', lines: [{ order_item_id: 'SK' }], reason: { reason_code: 'customer_changed_mind' } });
     expect(s.command.mock.calls[1]![1]).toEqual({
       order_id: 'O1',
       reason_code: 'customer_changed_mind',
@@ -224,7 +225,7 @@ describe('04 v1.0.5 §8 Cancel table', () => {
     expect(s.sent()).toEqual(['RemoveItems:O2', 'VoidItems:O1', 'VoidItems:O2']);
     expect(new Set(s.ids()).size).toBe(3);
     for (const c of s.command.mock.calls) expect(Object.keys(c[2] as object)).toEqual(['commandId']);
-    expect(s.command.mock.calls[0]![1]).toEqual({ order_id: 'O2', seating_id: 'S4', lines: [{ order_item_id: 'K2' }] });
+    expect(s.command.mock.calls[0]![1]).toEqual({ order_id: 'O2', seating_id: 'S4', lines: [{ order_item_id: 'K2' }], reason: { reason_code: 'too_late' } }); // ⚠️ 02b v1.0.64 DN-B90
     for (const c of s.command.mock.calls.slice(1)) {
       const p = c[1] as { reason_code: string; lines: Array<{ disposition: string }> };
       expect(p.reason_code).toBe('too_late');

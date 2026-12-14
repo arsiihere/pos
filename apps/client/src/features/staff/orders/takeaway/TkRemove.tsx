@@ -5,6 +5,7 @@ import { fill } from '../../../../i18n/en';
 import { Dialog } from '../../../alerts/ui';
 import { billingApi, type RemovePreview } from '../../../billing/api';
 import { latestRead } from '../../../desk/latest-read';
+import { reasonPayload, reasonReady, RemoveReason, takesLastLine, type RemoveReasonState } from '../../../voids/RemoveReason';
 import { useShell } from '../../shell/hooks';
 import { definitiveRefusal } from '../../tables/errors';
 import type { RemoveItemsPayload, SeatingLine } from '../contracts';
@@ -19,8 +20,8 @@ import { removeBillText } from './remove-bill';
 // cancel on a token is one dialog over the drawer — every live line of the token's orders: a line not started has a
 // per-unit stepper (free, RemoveItems), a line past stage 1 "Void · approval" (its 04 Void sheet). The bill line says
 // what the removal does to the money ("Bill goes from Rs 1,800 to Rs 1,550. Not paid yet, so no refund."); a paid bill
-// is reopened first (05 §3.10; v.refund_first). The frame's reason chips are NOT built: RemoveItems carries no reason
-// (02b §6.2; reported as a spec gap). One submission per order = one command_id each, kept for a retry after a lost
+// is reopened first (05 §3.10; v.refund_first). ⚠️ 02b v1.0.64 DN-B90: the reason chips show when an order's last
+// live line goes (the order is cancelled), and RemoveItems carries the reason. One submission per order = one command_id each, kept for a retry after a lost
 // reply (D32 / M19), as RemoveSheet does.
 
 export interface TkRemoveProps {
@@ -46,6 +47,12 @@ export function TkRemove(p: TkRemoveProps) {
   const canTake = shell.permissions.allowed('take-order');
   const rows = p.orders.flatMap((order) => order.lines.filter((l) => l.parent_order_item_id === null && l.live_units > 0 && l.stage !== 'served').map((line) => ({ line, order })));
   const total = [...units.values()].reduce((a, b) => a + b, 0);
+  // ⚠️ 02b v1.0.64 DN-B90 (07 QA4: a takeaway's only line went with no reason): an order whose last live line goes is
+  // cancelled — a reason first, sent with that order's RemoveItems
+  const [why, setWhy] = useState<RemoveReasonState>({ reason: null, note: '' });
+  const emptied = p.orders.filter((o) => takesLastLine(o.lines, units)).map((o) => o.order_id);
+  const asksWhy = pending === null ? emptied.length > 0 : [...pending.values()].some((a) => a.payload.reason !== undefined);
+  const whyOk = !asksWhy || pending !== null || reasonReady(why);
   // ⚠️ 05 v1.0.93 D7F-3: "Bill goes from … to …" is the hub's compute of exactly these RemoveItems lines (tax, rounding,
   // cascades; the only item → Rs 0), never a desk sum; a paid (reopened) bill says what goes back
   const entries = useMemo(
@@ -78,13 +85,15 @@ export function TkRemove(p: TkRemoveProps) {
     });
   };
   const send = async () => {
-    if (total === 0 || busy) return;
+    if (total === 0 || busy || !whyOk) return;
+    const reason = reasonPayload(why);
     const attempts =
       pending ??
       new Map(
         p.orders.flatMap((order) => {
           const lines = [...units].filter(([id]) => order.lines.some((l) => l.order_item_id === id)).flatMap(([id, n]) => partEntries(order.lines, id, n));
-          return lines.length === 0 ? [] : [[order.order_id, { commandId: newUlid(), payload: { order_id: order.order_id, ...(order.seating_id === undefined ? {} : { seating_id: order.seating_id }), lines } }] as const];
+          const why = reason !== null && emptied.includes(order.order_id) ? { reason } : {};
+          return lines.length === 0 ? [] : [[order.order_id, { commandId: newUlid(), payload: { order_id: order.order_id, ...(order.seating_id === undefined ? {} : { seating_id: order.seating_id }), lines, ...why } }] as const];
         }),
       );
     setPending(attempts);
@@ -211,11 +220,12 @@ export function TkRemove(p: TkRemoveProps) {
           </p>
         )
       )}
+      {!paid && asksWhy && <RemoveReason state={why} onChange={setWhy} disabled={pending !== null} />}
       <div className="tk-dlg__acts">
         <button type="button" className="tk-btn tk-btn--lg" onClick={p.onClose}>
           {t('tr.keep')}
         </button>
-        <button type="button" className="tk-btn tk-btn--lg tk-btn--danger" aria-disabled={total === 0 || busy || paid} onClick={() => void send()}>
+        <button type="button" className="tk-btn tk-btn--lg tk-btn--danger" aria-disabled={total === 0 || busy || paid || !whyOk} onClick={() => void send()}>
           <TkIco name="trash" />
           {go}
         </button>

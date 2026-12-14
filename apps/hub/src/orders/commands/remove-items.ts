@@ -1,4 +1,4 @@
-import { DomainError } from '@pos/domain';
+import { DomainError, VOID_REASON_CODES } from '@pos/domain';
 import { isOrderInEngine } from '@pos/engine';
 import { draftOf, HeldLinesRemoved, HeldLinesRemovedPayload, type EventDraft, type ItemRemovedPayload } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -38,6 +38,13 @@ export const RemoveItemsPayload = z.object({
   order_id: z.string().min(1),
   seating_id: z.string().min(1).optional(),
   at_pay: z.object({ bill_id: z.string().min(1) }).strict().optional(), // ⚠️ 05 v1.0.72 QA14-12
+  // ⚠️ 02b v1.0.64 DN-B90 (05 v1.0.93 D7F-4): why — the clients ask when the removal takes the order's last live line;
+  // copied onto each ItemRemoved and the audit row (04's reason codes; `note` required for `other`)
+  reason: z
+    .object({ reason_code: z.enum(VOID_REASON_CODES), note: z.string().trim().min(1).max(200).optional() })
+    .strict()
+    .refine((r) => r.reason_code !== 'other' || r.note !== undefined, { message: 'note required for other', path: ['note'] })
+    .optional(),
   lines: z
     .array(Entry)
     .min(1)
@@ -162,7 +169,11 @@ function removeItems(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
   const before = new Map(lines.map((l) => [l.order_item_id, l.removed_minor]));
   const changes: LineChange[] = [...removed].map(([order_item_id, units_out]) => ({ order_item_id, units_out }));
   const itemRemoved: EventDraft[] = changes.map((c) => {
-    const payload: ItemRemovedPayload = { order_item_id: c.order_item_id, units: c.units_out };
+    const payload: ItemRemovedPayload = {
+      order_item_id: c.order_item_id,
+      units: c.units_out,
+      ...(p.reason === undefined ? {} : { reason_code: p.reason.reason_code, ...(p.reason.note === undefined ? {} : { note: p.reason.note }) }),
+    };
     return { stream_type: 'order', stream_id: order.order_id, event_type: 'ItemRemoved', schema_version: 1, payload, ...envelope };
   });
   // §3.5 Drafts: ItemRemoved per line + stockEffects releasing that share (Q-4; array form across the command).

@@ -214,7 +214,7 @@ let commandSeq = 0;
 
 type Entry = { order_item_id: string; units?: number };
 
-async function remove(who: Who, payload: { order_id: string; seating_id?: string; lines: Entry[] }, o: { counted?: boolean; commandId?: string } = {}): Promise<Reply> {
+async function remove(who: Who, payload: { order_id: string; seating_id?: string; lines: Entry[]; reason?: { reason_code: string; note?: string } }, o: { counted?: boolean; commandId?: string } = {}): Promise<Reply> {
   commandSeq += 1;
   const type = o.counted === true ? 'TestRemoveItemsCounted' : 'RemoveItems';
   const res = await hub.app.inject({
@@ -486,6 +486,19 @@ describe('RemoveItems (02b §6.2, §3.5)', () => {
       const free = await remove(ali, { order_id: later.order_id, seating_id, lines: [{ order_item_id: 'L2' }] });
       expect(free.status).toBe(200);
     });
+  });
+
+  it('[02b v1.0.64 DN-B90] the only line removed with a reason: each ItemRemoved and the audit row carry it; `other` without a note → 400', async () => {
+    await start();
+    const ali = signIn('S_ALI');
+    const order_id = takeaway([{ order_item_id: 'L1', item_id: FX.naan, quantity: 1 }]);
+    const bad = await remove(ali, { order_id, lines: [{ order_item_id: 'L1' }], reason: { reason_code: 'other' } });
+    expect(bad.status).toBe(400);
+    const r = await remove(ali, { order_id, lines: [{ order_item_id: 'L1' }], reason: { reason_code: 'customer_changed_mind', note: 'left' } });
+    expect(r.status).toBe(200);
+    expect(ofType(r, 'ItemRemoved')).toEqual([{ order_item_id: 'L1', units: 1, reason_code: 'customer_changed_mind', note: 'left' }]);
+    const audit = hub.deps.db.prepare("SELECT reason FROM audit_entries WHERE action = 'item_removed'").pluck().all();
+    expect(audit).toEqual(['customer_changed_mind: left']);
   });
 
   it('[02b #18] Done from added → refused; served with no Start → refused (stage `added` only)', async () => {
