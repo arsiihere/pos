@@ -114,7 +114,12 @@ test('[05 v1.0.55 QA5-12 R5-12, R5-47] the strip counts open manager requests on
   test.skip(info.project.name !== 'kiosk', 'the cash desk: the kiosk (a tablet shows no pay column until it pays at the table)');
   const lang: Lang = 'en';
   const run = t1Run('bag', info, lang);
-  const cash = await desk(browser, info, lang);
+  // ⚠️ Changed by 01d v1.3.41 QA26-5: a request reaches a counter only for a person who may answer it — the Cashier's
+  // discounts need R_MGR (fixture), so the desk is a Manager's (the Owner, not an approver here, no longer gets them)
+  const cash = await screen(browser, info.project.use.viewport!);
+  await rushOff(cash.page);
+  await signInOn(cash.page, deviceFor(info), lang, 'Manager', '0123');
+  await shiftOpen(cash.page, lang);
   try {
     const page = cash.page;
     const a = await payLater(page, lang, run.items.main.name);

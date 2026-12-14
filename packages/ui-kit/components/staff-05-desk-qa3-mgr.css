@@ -23,3 +23,7 @@
    tablet, the Manager tools pages (To verify rows, the day-close checklist, the KPIs) keep that column free. */
 .pu.staff:has(.abns:not(.abns--phone):not(.abns--wide) > *) .dk-root.dk-mgr > .dk-page { padding-inline-end: 500px; }
 .pu.staff:has(.abns--wide > *) .dk-root.dk-mgr > .dk-page { padding-top: 220px; }
+
+/* ⚠️ 01d v1.3.41 QA26-3: Manager tools' Requests block — always there, one fixed height, its rows scroll inside */
+.dk-mgr-reqs { height: 320px; display: flex; flex-direction: column; flex: none; }
+.dk-mgr-reqs > .dk-mgr-reqs__rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: inherit; }

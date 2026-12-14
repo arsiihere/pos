@@ -8,6 +8,8 @@ import type { DeskMethod } from '../keymap';
 import type { DeskBill, DeskSplit, PaymentModeRow } from '../data/types';
 import { SegLocal, Sheet } from './parts';
 import { groupBillLines } from '../../billing/parts';
+import { t as i18n } from '../../../i18n';
+import { fill } from '../../../i18n/en';
 
 // 05 v1.0.43 DU-15 (frames SplitSheet, SplitItems, SplitPay, SplitUrdu; gen/frames_flows.py `split_*`): Split in one
 // tap — Equal (chips 2 – 6) · By items (a person number per line, unpaid units only, DG-10) · By amount; then the
@@ -36,27 +38,59 @@ function billTotals(b: DeskBill): { cash: Totals; digital: Totals } {
 
 /** one row of the items split: a line's unpaid units, in chunks of ceil(units / people) (frame: Naan ×2 three times).
  *  A split line's parts (`part_of`, 05 v1.0.33 STAB-5) are one line here as on the bill column (billing/parts.ts
- *  `groupBillLines`, the bill screen's rule); a chunk names the parts it takes, one unit each (build-shots A-3). */
+ *  `groupBillLines`, the bill screen's rule); a chunk names the parts it takes, one unit each (build-shots A-3).
+ *  ⚠️ 05 v1.0.91 QA26-1: EVERY live unit is in a row — the hub refuses a plan that leaves one out (§3.8
+ *  `units_missing`): a comped line (was skipped: T6's free Reshmi Kabab, 422 and no word), a part-comped line (its paid
+ *  units were skipped with it), a deal's parts and an option child (they ride on their line's row, whole). */
 export interface ItemRow {
   key: string;
   order_item_id: string;
   name: string;
   units: number;
   amount: number;
-  /** the plan lines of this chunk: a part line's ids with units 1, else the line with the chunk's units */
+  /** the plan lines of this chunk: a part line's ids with units 1, else the line with the chunk's units (+ the
+   *  line's deal parts / option children, whole: ⚠️ 05 v1.0.91 QA26-1) */
   parts: Array<{ order_item_id: string; units: number }>;
+  /** ⚠️ 05 v1.0.91 QA26-1: a free (Rs 0, comped) line — never picked, placed by `placeOf` */
+  free?: true;
+  /** ⚠️ 05 v1.0.91 QA26-1: a free row's anchor — the first paid row of the same line (its other units / parts); null = none */
+  with?: string | null;
+  /** ⚠️ 05 v1.0.91 QA26-1: the names of the deal parts / option children that go with this row */
+  riders?: string[];
 }
+
+/** a line's units no closed split invoiced and none returned (DG-10 `closed_units`, DB-25 `returned_units`) */
+const openOf = (x: DeskBill['lines'][number]): number => x.units - (x.closed_units ?? 0) - (x.returned_units ?? 0);
 
 export function itemRows(b: DeskBill, people: number): ItemRow[] {
   const out: ItemRow[] = [];
-  for (const { line: l, parts } of groupBillLines(b.lines)) {
-    if (l.tags.includes('comp')) continue;
+  // ⚠️ 05 v1.0.91 QA26-1: a deal part / option child rides on its line when that line still has units to place
+  const open = new Set(b.lines.filter((x) => openOf(x) > 0).map((x) => x.order_item_id));
+  const riders = new Map<string, Array<DeskBill['lines'][number]>>();
+  for (const x of b.lines) {
+    const pid = x.parent_order_item_id ?? null;
+    if (pid === null || !open.has(pid) || openOf(x) <= 0) continue;
+    riders.set(pid, [...(riders.get(pid) ?? []), x]);
+  }
+  const riding = new Set([...riders.values()].flat().map((x) => x.order_item_id));
+  const firstPaid = new Map<string, string>(); // part_of → the key of its first paid row
+  for (const { line: l, parts } of groupBillLines(b.lines.filter((x) => !riding.has(x.order_item_id)))) {
     // DG-10: only the units no closed split has invoiced (`lines[].closed_units`, additive; absent = 0)
-    const pool = parts
-      .map((x) => ({ order_item_id: x.order_item_id, units: x.units - (x.closed_units ?? 0) - (x.returned_units ?? 0) }))
-      .filter((x) => x.units > 0);
+    const pool = parts.map((x) => ({ order_item_id: x.order_item_id, units: openOf(x) })).filter((x) => x.units > 0);
     const left = pool.reduce((a, x) => a + x.units, 0);
     if (left <= 0) continue;
+    const rides = parts.flatMap((x) => riders.get(x.order_item_id) ?? []);
+    const extra = rides.map((x) => ({ order_item_id: x.order_item_id, units: openOf(x) }));
+    const names = rides.length === 0 ? {} : { riders: [...new Set(rides.map((x) => x.name))] };
+    // a free line (Rs 0, comped) and a line with riders move whole: one row (§3.8 deal whole, option with its parent)
+    const free = l.base_minor === 0 && l.tags.includes('comp');
+    if (free || rides.length > 0) {
+      const key = `${l.order_item_id}#0`;
+      const anchor = free ? (l.part_of != null ? (firstPaid.get(l.part_of) ?? null) : null) : null;
+      out.push({ key, order_item_id: l.order_item_id, name: l.name, units: left, amount: l.base_minor, parts: [...pool, ...extra], ...(free ? { free: true as const, with: anchor } : {}), ...names });
+      if (!free && l.part_of != null && !firstPaid.has(l.part_of)) firstPaid.set(l.part_of, key);
+      continue;
+    }
     const per = Math.max(1, Math.ceil(left / people));
     let given = 0;
     let i = 0;
@@ -71,11 +105,45 @@ export function itemRows(b: DeskBill, people: number): ItemRow[] {
         need -= n;
         if (head.units === 0) pool.shift();
       }
-      out.push({ key: `${l.order_item_id}#${i++}`, order_item_id: l.order_item_id, name: l.name, units: u, amount: Math.round((l.base_minor * u) / l.units), parts: take });
+      const key = `${l.order_item_id}#${i++}`;
+      if (l.part_of != null && !firstPaid.has(l.part_of)) firstPaid.set(l.part_of, key);
+      out.push({ key, order_item_id: l.order_item_id, name: l.name, units: u, amount: Math.round((l.base_minor * u) / l.units), parts: take });
       given += u;
     }
   }
+  // a free part listed before its paid parts: its anchor is the paid row of the same split line
+  for (const r of out) {
+    if (r.free !== true || r.with != null) continue;
+    const pof = b.lines.find((x) => x.order_item_id === r.order_item_id)?.part_of ?? null;
+    r.with = pof === null ? null : (firstPaid.get(pof) ?? null);
+  }
   return out;
+}
+
+/**
+ * ⚠️ 05 v1.0.91 QA26-1: THE person of each row — a picked row its pick (1–people), a free row its anchor's person (the
+ * person who has the line's other units) or person 1 when it has none; undefined = not placed yet. The sheet's rows,
+ * its "n not placed" count and the plan it sends all read this, so what is shown is what is sent.
+ */
+export function placeOf(rows: readonly ItemRow[], picked: Readonly<Record<string, number>>, people: number): Map<string, number | undefined> {
+  const at = (k: string | undefined): number | undefined => {
+    const p = k === undefined ? undefined : picked[k];
+    return p === undefined || p > people ? undefined : p;
+  };
+  return new Map(rows.map((r) => [r.key, r.free === true ? (r.with != null ? at(r.with) : 1) : at(r.key)]));
+}
+
+/** ⚠️ 05 v1.0.91 QA26-1: the items plan of the rows as placed (`placeOf`); null while a row is not placed */
+export function itemsPlan(rows: readonly ItemRow[], place: ReadonlyMap<string, number | undefined>): Array<{ split_no: number; lines: Array<{ order_item_id: string; units: number }> }> | null {
+  if (rows.some((r) => place.get(r.key) === undefined)) return null;
+  const by = new Map<number, Map<string, number>>();
+  for (const r of rows) {
+    const k = place.get(r.key)!;
+    const m = by.get(k) ?? new Map<string, number>();
+    for (const x of r.parts) m.set(x.order_item_id, (m.get(x.order_item_id) ?? 0) + x.units);
+    by.set(k, m);
+  }
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, m], i) => ({ split_no: i + 1, lines: [...m.entries()].map(([order_item_id, units]) => ({ order_item_id, units })) }));
 }
 
 /** ⚠️ 05 v1.0.86 QA23-2: the hub's quote of an equal split of n — each share by cash and by card; null = not read */
@@ -89,7 +157,7 @@ export function equalFigures(t: { cash: Totals; digital: Totals }, n: number, hu
   return { cash: hub.shares.map((x) => x.cash_minor), card: hub.shares.map((x) => x.digital_minor) };
 }
 
-export function SplitSheet({ bill, billRef, onCancel, onSplit, busy, preview }: { bill: DeskBill; billRef?: BillRef; onCancel: () => void; onSplit: (p: SetSplitsPayload) => void; busy: boolean; /** ⚠️ 05 v1.0.86 QA23-2 */ preview?: SplitPreviewFn }) {
+export function SplitSheet({ bill, billRef, onCancel, onSplit, busy, preview, err = null }: { bill: DeskBill; billRef?: BillRef; onCancel: () => void; onSplit: (p: SetSplitsPayload) => void; busy: boolean; /** ⚠️ 05 v1.0.86 QA23-2 */ preview?: SplitPreviewFn; /** ⚠️ 05 v1.0.91 QA26-1: the hub's reason for a refused split, shown in the sheet */ err?: ReactNode }) {
   const [mode, setMode] = useState<SplitMode>('eq');
   const [n, setN] = useState(2);
   const [placed, setPlaced] = useState<Record<string, number>>({});
@@ -109,7 +177,9 @@ export function SplitSheet({ bill, billRef, onCancel, onSplit, busy, preview }: 
   }, [quoteKey]); // n and the totals are in the key
   const figs = equalFigures(t, n, hub, preview !== undefined);
   const rows = useMemo(() => itemRows(bill, n), [bill, n]);
-  const unplaced = rows.filter((r) => placed[r.key] === undefined || placed[r.key]! > n).length;
+  // ⚠️ 05 v1.0.91 QA26-1: one placement rule (`placeOf`) for the rows, the count and the plan
+  const place = placeOf(rows, placed, n);
+  const unplaced = rows.filter((r) => r.free !== true && place.get(r.key) === undefined).length;
   // ⚠️ 05 v1.0.50 QD-3 (R3-3): a merged seating with no bill row yet (T4 + T5) splits by the ref it was opened with —
   // the sheet sent nothing when the bill had no id
   const ref: BillRef | null = bill.bill_id !== null ? { bill_id: bill.bill_id } : (billRef ?? null);
@@ -122,15 +192,9 @@ export function SplitSheet({ bill, billRef, onCancel, onSplit, busy, preview }: 
     if (ref === null || busy) return;
     if (mode === 'eq') return onSplit({ bill_ref: ref, mode: 'equal', n });
     if (mode === 'items') {
-      if (unplaced > 0) return;
-      const by = new Map<number, Map<string, number>>();
-      for (const r of rows) {
-        const k = placed[r.key]!;
-        const m = by.get(k) ?? new Map<string, number>();
-        for (const x of r.parts) m.set(x.order_item_id, (m.get(x.order_item_id) ?? 0) + x.units);
-        by.set(k, m);
-      }
-      return onSplit({ bill_ref: ref, mode: 'items', splits: [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, m], i) => ({ split_no: i + 1, lines: [...m.entries()].map(([order_item_id, units]) => ({ order_item_id, units })) })) });
+      const plan = unplaced > 0 ? null : itemsPlan(rows, place);
+      if (plan === null) return;
+      return onSplit({ bill_ref: ref, mode: 'items', splits: plan });
     }
     if (!amtOk) return;
     return onSplit({ bill_ref: ref, mode: 'amount', splits: [...typed, last].map((share_minor, i) => ({ split_no: i + 1, share_minor })) });
@@ -199,13 +263,29 @@ export function SplitSheet({ bill, billRef, onCancel, onSplit, busy, preview }: 
         </div>
         <div className="dk-lines dk-u2-flat">
           {rows.map((r) => {
-            const p = placed[r.key];
+            const p = place.get(r.key);
+            const name = (
+              <span className="n">
+                {r.name}
+                {r.units > 1 ? ` ×${r.units}` : ''}
+                {r.riders !== undefined && <small className="dk-u2-riders"> · {r.riders.join(', ')}</small>}
+              </span>
+            );
+            // ⚠️ 05 v1.0.91 QA26-1: a free (comped) line is listed "Free" and placed by itself — with the person who has
+            // its other units, else person 1 (never a pick, never a blocker)
+            if (r.free === true)
+              return (
+                <div key={r.key} className="dk-ln dk-u2-split dk-u2-free" data-split-free={r.order_item_id}>
+                  {name}
+                  <span className="dk-u2-freetag">{dt('bill.tag.comp')}</span>
+                  <span className="dk-u2-freewith">
+                    {p !== undefined ? fill(i18n('billing.desk.split_free_with'), { n: String(p) }) : fill(i18n('billing.desk.split_free_goes'), { item: rows.find((x) => x.key === r.with)?.name ?? '' })}
+                  </span>
+                </div>
+              );
             return (
-              <div key={r.key} className={`dk-ln dk-u2-split${p === undefined || p > n ? ' dk-u2-unplaced' : ''}`}>
-                <span className="n">
-                  {r.name}
-                  {r.units > 1 ? ` ×${r.units}` : ''}
-                </span>
+              <div key={r.key} className={`dk-ln dk-u2-split${p === undefined ? ' dk-u2-unplaced' : ''}`}>
+                {name}
                 <Money m={r.amount} />
                 <div className="dk-chips dk-u2-gap6">
                   {Array.from({ length: n }, (_, i) => i + 1).map((k) => (
@@ -278,6 +358,13 @@ export function SplitSheet({ bill, billRef, onCancel, onSplit, busy, preview }: 
       onClose={onCancel}
       foot={
         <>
+          {/* ⚠️ 05 v1.0.91 QA26-1: a refused split says why, in the footer beside the button that was tapped (always in view) */}
+          {err !== null && (
+            <span className="dk-why dk-why--danger dk-u2-needs" role="alert" data-split-err="">
+              <Ico n="warn" />
+              {err}
+            </span>
+          )}
           <button type="button" className="tk-btn tk-btn--lg" onClick={onCancel}>
             {dt('common.cancel')}
           </button>

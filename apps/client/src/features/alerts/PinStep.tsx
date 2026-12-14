@@ -1,7 +1,8 @@
-import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { PIN_MIN, type HubLink, type PinPad } from './answer';
+import { usePadKeys } from './pad-keys';
 import { CloseX, Ico, Msg, type IconName } from './ui';
 
 // 01d D02 (frames Pin, PinReject, PinWrong, PinLocked, PinBusy, PinOffline): 4 dots and a 3 × 4 pad of 104 × 64
@@ -43,17 +44,19 @@ export function PinKeys({
 }) {
   const openedAt = useRef(performance.now());
   const ghost = (e: MouseEvent<HTMLButtonElement>): boolean => guardMs > 0 && e.detail > 0 && performance.now() - openedAt.current < guardMs;
-  const onKey = (e: KeyboardEvent) => {
-    if (disabled) return;
-    if (/^\d$/.test(e.key)) onDigit(e.key);
-    else if (e.key === 'Backspace') onBack();
-    else if (e.key === 'Enter' && length >= PIN_MIN) onSubmit();
-    else return;
-    e.preventDefault();
-  };
+
   const dots = Math.max(4, length);
   // focus moves into the pad when it opens, so keyboard digits work at once (kiosk)
   const keysRef = useRef<HTMLDivElement>(null);
+  // ⚠️ 05 v1.0.91 QA26-6: the keys are heard wherever the focus is in the pad's layer (was the pad's own onKeyDown)
+  usePadKeys(keysRef, (key) => {
+    if (disabled) return false;
+    if (/^\d$/.test(key)) onDigit(key);
+    else if (key === 'Backspace') onBack();
+    else if (key === 'Enter' && length >= PIN_MIN) onSubmit();
+    else return false;
+    return true;
+  });
   useEffect(() => {
     keysRef.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
   }, []);
@@ -79,7 +82,7 @@ export function PinKeys({
           {error.text}
         </p>
       )}
-      <div ref={keysRef} className={`pin__keys${disabled ? ' off' : ''}${narrow ? ' pin__keys--96' : ''}`} onKeyDown={onKey}>
+      <div ref={keysRef} className={`pin__keys${disabled ? ' off' : ''}${narrow ? ' pin__keys--96' : ''}`}>
         {DIGITS.map((d) => (
           <button key={d} type="button" className="btn" disabled={disabled} onClick={(e) => !ghost(e) && onDigit(d)}>
             {d}

@@ -2191,6 +2191,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'offline_boot.signin': 'ہب کے جواب دیتے ہی سائن ان خود کھل جائے گا۔',
   'alerts.more_new': '{n} اور نئے',
   'alerts.stack_waiting': '+{n} انتظار میں',
+  'alerts.band_empty': 'نئے الرٹ یہاں دکھیں گے', // ⚠️ 01d v1.3.41 QA26-3
+  // ⚠️ 01d v1.3.41 QA26-5
+  'alerts.waiting_for_one': '{name} کا انتظار',
+  'alerts.waiting_for_two': '{a} یا {b} کا انتظار',
+  'alerts.waiting_for_many': '{a}، {b} یا {n} اور کا انتظار',
+  'alerts.waiting_for_none': 'مینیجر کے سائن ان کا انتظار',
   'alerts.open_inbox': 'اِن باکس کھولیں',
   'alerts.signin.who': 'کون سائن اِن کر رہا ہے؟',
   'alerts.signin.pick': 'اپنا نام دبائیں، پھر اپنا PIN۔',
@@ -2449,6 +2455,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.returned_all': 'واپس', // ⚠️ 05 v1.0.90 QA25-9
   'billing.desk.returned_shares': '{m} میں سے {n} حصے واپس', // ⚠️ 05 v1.0.90 QA25-9
   'billing.desk.pay_later_making': 'بعد میں ادائیگی · تیار ہو رہا ہے', // ⚠️ 05 v1.0.90 QA25-10
+  'billing.desk.pay_later_ready': 'بعد میں ادائیگی · تیار', // ⚠️ 05 v1.0.91 QA26-11: a pay-later token of counter items only (ready now)
+  'billing.desk.split_free_with': 'فرد {n} کے ساتھ', // ⚠️ 05 v1.0.91 QA26-1: a comped line in the split sheet, placed by itself
+  'billing.desk.split_free_goes': '{item} کے ساتھ', // ⚠️ 05 v1.0.91 QA26-1: its anchor line not placed yet
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.take_wallets': 'والٹ · میری شفٹ',
   'billing.desk.take_to_verify': '{amount} چیک کرنا باقی ({n})',
@@ -2468,6 +2477,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.my_requests': 'آپ کی درخواستیں منتظر',
   'billing.desk.my_request_wait': '{n} منٹ سے منتظر',
   'billing.desk.my_requests_none': 'کوئی منتظر نہیں',
+  'billing.desk.my_request_wait_for': '{who} · {n} منٹ', // ⚠️ 01d v1.3.41 QA26-5
   'billing.desk.take_back': 'واپس لیں',
   'billing.desk.r_miscounted': 'شاید گنتی میں غلطی ہوئی',
   // ---- end 05 v1.0.47 desk ----
@@ -3010,6 +3020,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.ap.comp': 'مفت کا انتظار · {units} {item}',
   'dn.ap.t': 'منسوخی کا انتظار · {units} {item}',
   'dn.ap.s': '{name} نے پوچھا · مینیجر اپنے فون پر جواب دیں گے۔',
+  'dn.ap.s_for': '{name} نے پوچھا · {waiting}', // ⚠️ 01d v1.3.41 QA26-5
+  'dn.ap.s_anon': 'مینیجر اپنے فون پر جواب دیں گے۔', // ⚠️ 01d v1.3.41 QA26-5
   'dn.ap.take_back': 'واپس لیں',
   'dn.ctx.table': 'میز {c}',
   'dn.ctx.table_sub': '{floor} · {g} مہمان · {who}',

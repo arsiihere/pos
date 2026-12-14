@@ -9,7 +9,7 @@ import type { BillRef, BillView, BillViewSplit, SetSplitsPayload } from './contr
 import { billingErrorKey } from './errors';
 import { billMoney, MONEY_DIR } from './money';
 import { partGroups } from './parts';
-import { initialColumns, moveUnit, nextSplitNo, openUnits, parseMinor, toPool, unplacedOf, type Column } from './splits';
+import { initialColumns, moveUnit, nextSplitNo, parseMinor, placeableUnits, toPool, unplacedOf, withRiders, type Column } from './splits';
 import './styles';
 
 // 05 v1.0.12 §8 "Splits", §6.5, §3.8 (plan §3.1 task 36; brief §3.3; frames SplitItems, SplitAmount, SplitEqual,
@@ -60,7 +60,7 @@ export function SplitEditor({ bill, billRef, onSaved, onClose }: SplitEditorProp
 
   const closed = bill.splits.filter((s) => s.state === 'closed');
   const open = bill.splits.filter((s) => s.state === 'open');
-  const remainder = useMemo(() => openUnits(bill), [bill]);
+  const remainder = useMemo(() => placeableUnits(bill), [bill]); // ⚠️ 05 v1.0.91 QA26-1: riders go with their line
   const nameOf = useMemo(() => new Map(bill.lines.map((l) => [l.order_item_id, l.name] as const)), [bill.lines]);
   const totalOf = useMemo(() => new Map(bill.lines.map((l) => [l.order_item_id, l.units] as const)), [bill.lines]);
   const isNew = useMemo(() => new Set(bill.lines.filter((l) => l.added_after_close).map((l) => l.order_item_id)), [bill.lines]);
@@ -127,7 +127,7 @@ export function SplitEditor({ bill, billRef, onSaved, onClose }: SplitEditorProp
     if (cols.filter((c) => c.lines.size > 0).length < 2) return null;
     const splits = cols
       .filter((c) => c.lines.size > 0)
-      .map((c) => ({ split_no: c.split_no, lines: [...remainder.keys()].filter((id) => c.lines.has(id)).map((id) => ({ order_item_id: id, units: c.lines.get(id) as number })) }));
+      .map((c) => ({ split_no: c.split_no, lines: withRiders(bill, [...remainder.keys()].filter((id) => c.lines.has(id)).map((id) => ({ order_item_id: id, units: c.lines.get(id) as number }))) }));
     return { bill_ref: billRef, mode: 'items', splits };
   };
 

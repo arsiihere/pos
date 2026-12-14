@@ -15,29 +15,56 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
  *     that would move the grid (the Pass station strip, the takeover sections) until the same Tidy.
  */
 export interface GridSpec {
-  /** the rows of cards that fill the area */
+  /** the rows of cards that fill the area (the most: a short area takes fewer, see `gridRows`) */
   rows: number;
   /** px between cards (the grid's gap) */
   gap: number;
-  /** the smallest card height, px (a short window scrolls the grid instead) */
+  /**
+   * the smallest card height, px. ⚠️ 03b v1.0.44 KQ26-8b (QA25-8): the smallest card that shows its first line whole — the
+   * card's fixed parts plus one line (on the KDS with one option line), so a card with one line never scrolls
+   */
   floor: number;
 }
 
-/** the Pass: 2 rows of 3 in landscape (6 at 1280 × 800), 3 rows of 1 in portrait */
+/**
+ * the Pass: 2 rows of 3 in landscape (6 at 1280 × 800), 3 rows of 1 in portrait. ⚠️ 03b v1.0.44 KQ26-8b: floor 260 → 234
+ * (the card's header, status slot and footer, 168 px, plus a station heading and one line, 66 px): at 1568 × 711 the
+ * area under the always-reserved banner band (KQ26-2) still takes two whole rows
+ */
 export const PASS_GRID: { landscape: GridSpec; portrait: GridSpec } = {
-  landscape: { rows: 2, gap: 12, floor: 260 },
-  portrait: { rows: 3, gap: 12, floor: 260 },
+  landscape: { rows: 2, gap: 12, floor: 234 },
+  portrait: { rows: 3, gap: 12, floor: 234 },
 };
-/** the KDS Now grid: 3 rows at 1920 (9 cards), 2 on the 1280 wall tablet; a Pass takeover section: 1 row */
+/**
+ * the KDS Now grid: 3 rows at 1920 (9 cards), 2 on the 1280 wall tablet; a Pass takeover section: 1 row.
+ * ⚠️ 03b v1.0.44 KQ26-8b: floor 220 → 258 (a fixed card's padding, top row, acts and status slot, 136 px, plus a one-line
+ * item with one option line, 122 px): "Medium" / "Hot" never sit behind a scroll bar
+ */
 export const KDS_GRID: { wide: GridSpec; compact: GridSpec; takeover: GridSpec } = {
-  wide: { rows: 3, gap: 16, floor: 220 },
-  compact: { rows: 2, gap: 16, floor: 220 },
-  takeover: { rows: 1, gap: 16, floor: 180 },
+  wide: { rows: 3, gap: 16, floor: 258 },
+  compact: { rows: 2, gap: 16, floor: 258 },
+  // ⚠️ 03b v1.0.44 KQ26-8b: 180 → 268 (a takeover card: its id row wraps its chips, 66 px; with a one-line item and one
+  // option it never scrolls); the section is that card plus its head (kds-03-additions.css `.pscroll > .tko`)
+  takeover: { rows: 1, gap: 16, floor: 268 },
 };
 
-/** ⚠️ KQ23-15 (1): THE card height of a grid whose cards fill `area` px in `spec.rows` rows */
+/**
+ * ⚠️ 03b v1.0.44 KQ26-8b (QA25-8): the rows a grid lays out in `area` px — `spec.rows`, or fewer when that many would make a
+ * card shorter than the floor (a short window: whole rows of whole cards, never a row cut by the window); at least 1
+ */
+export function gridRows(area: number, spec: GridSpec): number {
+  if (!Number.isFinite(area)) return spec.rows;
+  const fit = Math.floor((area + spec.gap) / (spec.floor + spec.gap));
+  return Math.max(1, Math.min(spec.rows, fit));
+}
+
+/**
+ * ⚠️ KQ23-15 (1): THE card height of a grid whose cards fill `area` px in `gridRows(area, spec)` rows (⚠️ 03b v1.0.44
+ * KQ26-8b: was always `spec.rows`, so a short window cut every card to the floor and the third row in half)
+ */
 export function fixedCardHeight(area: number, spec: GridSpec): number {
-  const h = Math.floor((area - (spec.rows - 1) * spec.gap) / spec.rows);
+  const rows = gridRows(area, spec);
+  const h = Math.floor((area - (rows - 1) * spec.gap) / rows);
   return Math.max(spec.floor, Number.isFinite(h) ? h : spec.floor);
 }
 
@@ -74,13 +101,12 @@ export function gridKey(spec: GridSpec, width: number, portrait: boolean): strin
 const screenKey = (spec: GridSpec): string => gridKey(spec, window.innerWidth, typeof window.matchMedia === 'function' && window.matchMedia('(orientation: portrait)').matches);
 
 /**
- * ⚠️ 03b v1.0.43 KQ25-4: `room(grid)` = px a docked strip takes from the area while it shows (the Pass's banner strip):
- * added back, so the card height is computed without the strip — the same whether a banner shows or not.
+ * ~~⚠️ 03b v1.0.43 KQ25-4: `room(grid)` = px a docked strip takes from the area while it shows (the Pass's banner strip):
+ * added back~~ ⚠️ 03b v1.0.44 KQ26-2: withdrawn — the Pass's banner band is always reserved, so the area is never shorter
+ * because of a banner and nothing is added back.
  */
-export function useFixedGrid(spec: GridSpec, area: (grid: HTMLElement) => HTMLElement = (g) => g, room: (grid: HTMLElement) => number = () => 0): (el: HTMLElement | null) => void {
+export function useFixedGrid(spec: GridSpec, area: (grid: HTMLElement) => HTMLElement = (g) => g): (el: HTMLElement | null) => void {
   const grid = useRef<HTMLElement | null>(null);
-  const roomRef = useRef(room);
-  roomRef.current = room;
   const specRef = useRef(spec);
   specRef.current = spec;
   const areaRef = useRef(area);
@@ -92,7 +118,7 @@ export function useFixedGrid(spec: GridSpec, area: (grid: HTMLElement) => HTMLEl
     if (el === null) return;
     const key = screenKey(specRef.current);
     if (key === appliedKey.current && el.dataset['cardH'] !== undefined) return;
-    const area = innerHeight(areaRef.current(el)) + roomRef.current(el);
+    const area = innerHeight(areaRef.current(el));
     // an area not laid out yet (0 px) does not fix the height: the first real layout of this screen does
     appliedKey.current = area > 0 ? key : null;
     const h = fixedCardHeight(area, specRef.current);
@@ -159,11 +185,19 @@ export function arrangeSlots(keys: readonly string[], placed: readonly string[] 
   return slots;
 }
 
-/** the slots are not the true order: something waits for the next tidy (a gap, or a card out of its true place) */
+/**
+ * what waits for the next tidy: ~~a gap, or a card out of its true place~~ ⚠️ 03b v1.0.44 KQ26-8 (QA26-8): the cards Tidy
+ * would MOVE — every card whose slot is not its place in the true order (`keys`). A gap after the last card moves nothing
+ * and counts 0 (was: "Tidy · 1" with one card in slot 1, on the Pass and the KDS). The one count for every grid (the Pass,
+ * its takeover sections, the KDS Now grid); the Pass dock and the KDS show "Tidy · n" only when it is above 0.
+ */
 export function slotsPending(slots: readonly Slot[], keys: readonly string[]): number {
-  const gaps = slots.filter((s) => s.gap).length;
-  const order = slots.filter((s) => !s.gap).map((s) => s.key);
-  return gaps + (order.every((k, i) => k === keys[i]) ? 0 : 1);
+  const at = new Map(keys.map((k, i) => [k, i]));
+  let moves = 0;
+  slots.forEach((s, i) => {
+    if (!s.gap && at.get(s.key) !== i) moves += 1;
+  });
+  return moves;
 }
 
 export interface StableSlots {

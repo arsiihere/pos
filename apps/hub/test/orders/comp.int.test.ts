@@ -19,6 +19,7 @@ import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { appendOrder, FX, fixtureMenu, openDay, openSeating, type FixtureLine } from './fixtures';
 import { withOptionQuantity } from '../helpers/ledger-refs';
+import { connectWs, type WsClient } from '../helpers/ws-client';
 
 // 02b §6.8 CompLine, §6.12 kind `comp`, §3.9, §3.4 (comp, deal actions, cascades), §3.14; §11 step 14. Orders are seeded
 // with the shared fixtures; every other event (voids, remakes, bills) is a real event through the writer. The stale
@@ -1067,6 +1068,28 @@ describe('[02b #50] pending comp value and marker (§6.8, §6.15; Q-11)', () => 
     expect(comped.reduce((n, c) => n + c.value_minor, 0)).toBe(value_minor);
   });
 
+  it('[01d v1.3.41 QA26-5] seating-orders: pending_comp names the requester (never "Someone") and waits only for signed-in people who may answer it (a manager with a live socket; not the requester, not a comp-allowed waiter)', async () => {
+    await start();
+    const omar = signIn('S_OMAR');
+    const ali = signIn('S_ALI');
+    const mgr = signIn('S_MGR');
+    const sockets: WsClient[] = [];
+    try {
+      for (const who of [omar, ali, mgr]) {
+        const ws = await connectWs(hub.app);
+        ws.send({ type: 'auth', device_token: who.token, session_token: who.sessionToken });
+        await ws.untilCount(1);
+        sockets.push(ws);
+      }
+      dineIn([NAANS]);
+      const req = await compLine(omar, quality('N1', 1));
+      expect(req.status).toBe(200);
+      expect((await seatingLines(ali)).get('N1')).toMatchObject({ requester_name: 'S_OMAR', waiting_for: ['Manager'] });
+    } finally {
+      for (const ws of sockets) ws.close();
+    }
+  });
+
   it('[02b #50] a comp request with no amount gives pending_comp null, never 0', async () => {
     await start();
     const omar = signIn('S_OMAR');
@@ -1101,7 +1124,8 @@ describe('[02b #50] pending comp value and marker (§6.8, §6.15; Q-11)', () => 
     // approve
     let req = await ask(1);
     let marks = await seatingLines(ali);
-    expect(marks.get('N1')).toEqual({ alert_id: req.alert_id, units: 1, value_minor: 3_333 });
+    // ⚠️ Changed by 01d v1.3.41 QA26-5: the marker also names the requester and who it waits for (no socket open here → none)
+    expect(marks.get('N1')).toEqual({ alert_id: req.alert_id, units: 1, value_minor: 3_333, requester_name: 'S_OMAR', waiting_for: [] });
     expect(req.value_minor).toBe(3_333);
     expect(marks.get('P1')).toBeNull();
     expect((await answer(mgr, req.alert_id, 'approve')).status).toBe(200);
@@ -1122,7 +1146,7 @@ describe('[02b #50] pending comp value and marker (§6.8, §6.15; Q-11)', () => 
     // obsolete: a remove leaves fewer free units than requested (2 left uncomped, request 2, remove 1)
     req = await ask(2);
     marks = await seatingLines(ali);
-    expect(marks.get('N1')).toEqual({ alert_id: req.alert_id, units: 2, value_minor: req.value_minor });
+    expect(marks.get('N1')).toEqual({ alert_id: req.alert_id, units: 2, value_minor: req.value_minor, requester_name: 'S_OMAR', waiting_for: [] }); // ⚠️ Changed by 01d v1.3.41 QA26-5
     const removed = await post(ali, 'remove-items', 'RemoveItems', { order_id, seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', units: 1 }] });
     expect(removed.status).toBe(200);
     expect(alertRow(req.alert_id)).toMatchObject({ state: 'closed', close_reason: 'obsolete' });

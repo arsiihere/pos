@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AlertBandSlot } from '../../alerts/band-slot';
 import { t } from '../../../i18n';
 import { clockText, money } from '../format';
 import { dt, type DeskKey } from '../i18n';
@@ -93,6 +94,8 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
     <div className="dk-root dk-root--phone dk-u4-phone" data-phone="verify">
       <PhoneTop title={dt('ver.title')} sub={rows === null ? '—' : dt('ver.total', { n: String(waiting.length), m: money(total) })} count={null} onInbox={p.onInbox} />
       <div className="ph-b">
+        {/* ⚠️ 01d v1.3.41 QA26-3 (integration): the alert band at the top of the page's scrolling region */}
+        <AlertBandSlot />
         {!p.online && (
           <div className="tk-hint dk-u4-err" role="alert">
             <Ico n="wifioff" cls="ico ico--sm" />

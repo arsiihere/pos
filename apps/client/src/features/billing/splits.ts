@@ -28,7 +28,8 @@ export function openUnits(bill: BillView): Map<string, number> {
   const closed = closedUnits(bill);
   const out = new Map<string, number>();
   for (const l of bill.lines) {
-    const n = l.units - (l.closed_units ?? closed.get(l.order_item_id) ?? 0);
+    // ⚠️ 05 v1.0.91 QA26-1 (class): returned units are never placed again (DB-25, the hub's own open units)
+    const n = l.units - (l.closed_units ?? closed.get(l.order_item_id) ?? 0) - (l.returned_units ?? 0);
     if (n > 0) out.set(l.order_item_id, n);
   }
   return out;
@@ -42,13 +43,49 @@ export function nextSplitNo(used: Iterable<number>): number | null {
 }
 
 /**
+ * ⚠️ 05 v1.0.91 QA26-1 (class): a deal part / option child whose line still has units to place rides on that line —
+ * never placed by hand (the hub refuses it apart: §3.8 `deal_whole` / `option_with_parent`). Rider → its line and open units.
+ */
+export function ridersOf(bill: BillView): Map<string, { parent: string; units: number }> {
+  const open = openUnits(bill);
+  const out = new Map<string, { parent: string; units: number }>();
+  for (const l of bill.lines) {
+    const pid = l.parent_order_item_id ?? null;
+    const units = open.get(l.order_item_id) ?? 0;
+    if (pid !== null && units > 0 && (open.get(pid) ?? 0) > 0) out.set(l.order_item_id, { parent: pid, units });
+  }
+  return out;
+}
+
+/** ⚠️ 05 v1.0.91 QA26-1: the units placed by hand — the open remainder without the riders */
+export function placeableUnits(bill: BillView): Map<string, number> {
+  const riders = ridersOf(bill);
+  return new Map([...openUnits(bill)].filter(([id]) => !riders.has(id)));
+}
+
+/**
+ * ⚠️ 05 v1.0.91 QA26-1: a split's plan lines with its riders added — each in its line's proportion (a deal of 2 split 1 + 1
+ * takes half of each part). The plan sent always names every open unit the hub counts.
+ */
+export function withRiders(bill: BillView, lines: ReadonlyArray<{ order_item_id: string; units: number }>): Array<{ order_item_id: string; units: number }> {
+  const open = openUnits(bill);
+  const mine = new Map(lines.map((l) => [l.order_item_id, l.units] as const));
+  const out = [...lines];
+  for (const [id, r] of ridersOf(bill)) {
+    const p = mine.get(r.parent) ?? 0;
+    if (p > 0) out.push({ order_item_id: id, units: Math.round((p * r.units) / (open.get(r.parent) ?? p)) });
+  }
+  return out;
+}
+
+/**
  * The starting columns: the open splits' item plans when the bill is split by items; otherwise every open unit in
  * the lowest open split. Always at least two columns (a split needs 2–20, §6.5): an empty next split is added.
  */
 export function initialColumns(bill: BillView): Column[] {
   const open = bill.splits.filter((s) => s.state === 'open');
   const byItems = open.length > 0 && open.every((s) => s.plan !== null && 'lines' in s.plan);
-  const remainder = openUnits(bill);
+  const remainder = placeableUnits(bill); // ⚠️ 05 v1.0.91 QA26-1: riders go with their line
   let cols: Column[];
   if (byItems) {
     // a plan row never holds more than the remainder has left (a unit voided since); units no plan row holds — a

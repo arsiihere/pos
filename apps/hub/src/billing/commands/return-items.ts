@@ -26,6 +26,9 @@ import { seatingCode } from '../identifier.js';
 import {
   currencyExponent,
   DomainError,
+  lineShareOf,
+  returnLineText,
+  type LineShare,
   RETURN_REASONS,
   refundRateParts,
   returnedPart,
@@ -108,6 +111,8 @@ SELECT i.invoice_id, i.invoice_ref, i.bill_id, i.split_no, i.business_date, i.or
        i.prices_include_tax, i.subtotal_minor, i.discount_minor, i.service_charge_minor, i.rounding_minor, i.total_minor,
        i.payment_class, i.has_buyer_id, i.buyer_id_refused, i.credited_by, i.doc_json, f.state AS outbox_state,
        b.state AS bill_state, b.sc_bp,
+       -- ⚠️ 05 v1.0.91 QA26-9: the receipt's split plan (an equal / amount split bills each line as a share of it)
+       (SELECT s.plan_json FROM bill_splits s WHERE s.bill_id = i.bill_id AND s.split_no = i.split_no) AS plan_json,
        (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units))
           FROM bill_return_lines l JOIN bill_returns r ON r.return_id = l.return_id WHERE r.invoice_id = i.invoice_id) AS returned_json,
        -- ⚠️ 05 v1.0.86 QA23-7: whether the bill had an approved return before this ask (Whole bill vs item returns)
@@ -145,6 +150,8 @@ interface InvoiceRow {
   outbox_state: string | null;
   bill_state: string;
   sc_bp: number;
+  /** ⚠️ 05 v1.0.91 QA26-9: the receipt's split plan (`lineShareOf`) */
+  plan_json: string | null;
   returned_json: string;
   payments_json: string;
 }
@@ -309,7 +316,12 @@ function returnFromInvoice(ctx: CommandCtx, p: ReturnPayload): { events: EventDr
   const table_code = tableCodeOf(head);
   // DB-12 details `{ amount, reason, identifier, total }`: `total` waits for 01d DN-4's AlertDetailsBase field (lane note)
   // ⚠️ 05 v1.0.47 QA-14 (F44): + item = what comes back ("1 × Soft drink"), the invoice's line names (≤ 200)
-  const item = returnItemText(lines.map((x) => ({ name: l.doc.lines.find((d) => d.order_item_id === x.order_item_id)?.name ?? x.order_item_id, units: x.units })));
+  // ⚠️ 05 v1.0.91 QA26-9: one share of a split line reads "½ of 1 × Chicken Karahi — Half" (returnLineText)
+  const share = lineShareOf(l.row.plan_json === null ? null : JSON.parse(l.row.plan_json));
+  const item = returnItemText(
+    lines.map((x) => ({ name: l.doc.lines.find((d) => d.order_item_id === x.order_item_id)?.name ?? x.order_item_id, units: x.units })),
+    share,
+  );
   const details: ReturnItemsDetails = { amount: credit_minor, reason: p.reason_code, ...requestIdentifier(head, table_code), item };
   const display: AlertDisplay = { kind_label_key: 'alert.return_items.lock', table_code, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
   const raised = alerts.raise(ctx, {
@@ -599,11 +611,11 @@ export function registerReturnItems(app: FastifyInstance): void {
 
 /** ⚠️ 05 v1.0.47 QA-14 (F44): what comes back, for the request card ("1 × Paye", ≤ 200). ⚠️ 05 v1.0.74 QA16 NIT: grouped
  *  by name in the order first named — "2 × Kulcha", never "1 × Kulcha, 1 × Kulcha" (two order lines of one item) */
-export function returnItemText(rows: ReadonlyArray<{ name: string; units: number }>): string {
+export function returnItemText(rows: ReadonlyArray<{ name: string; units: number }>, share: LineShare = null): string {
   const byName = new Map<string, number>();
   for (const r of rows) byName.set(r.name, (byName.get(r.name) ?? 0) + r.units);
   return [...byName]
-    .map(([name, units]) => `${units} × ${name}`)
+    .map(([name, units]) => returnLineText(name, units, share)) // ⚠️ 05 v1.0.91 QA26-9: the one line text
     .join(', ')
     .slice(0, 200);
 }
