@@ -1769,7 +1769,7 @@ describe('[Q07-78, v0.9.8 §22] with ≥ 2 baseline dates never "first <weekday>
   });
   it('a closed day whose usual whole day is Rs 0 → "a usual whole Friday has no sales"', async () => {
     const closed = { ...HOME.sessions[0]!, closed: true, closed_at: NOW - 60_000, z_no: 341 };
-    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [closed], sales_usual: { ...HOME.sales_usual, usual_minor: 0, at: { kind: 'day' } } })) }).api);
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [closed], sales_usual: { ...HOME.sales_usual, usual_minor: 0, at: { kind: 'whole_day' } } })) }).api);
     expect(q('[data-cmp]')?.textContent).toBe('a usual whole Friday has no sales');
     expect(q('[data-one-line]')?.textContent).toContain('a usual whole Friday has no sales');
   });
