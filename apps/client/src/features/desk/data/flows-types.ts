@@ -35,6 +35,8 @@ export interface MyWaiting {
   kind: string;
   raised_at: number;
   text: string;
+  /** ⚠️ 01d v1.3.41 QA26-5: who it waits for (my-requests `waiting_for`, shown through waitingForText); null / absent = not sent */
+  waiting_for?: string[] | null;
 }
 
 /** who approved a reopen / return (UI gap U-6: 01d answer facts on the bill view — approver, device, time) */

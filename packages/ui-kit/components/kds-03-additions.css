@@ -146,23 +146,42 @@
 .pc .pc__f .btn--quiet { min-height: 44px; }
 .pc .pc__h { padding-bottom: 4px; }
 .pc .pc__duerow { padding-bottom: 4px; }
-/* v1.0.17 (QA design audit): on the Pass no toast or alert banner covers a card — a toast shows over the top bar's
-   middle, and while an alert banner is up the cards reflow into the space beside it */
-.pu:has(main.pass) .toast { bottom: auto; top: 8px; inset-inline-end: auto; inset-inline-start: 50%; transform: translateX(-50%); }
-[dir="rtl"].pu:has(main.pass) .toast { transform: translateX(50%); }
+/* v1.0.17 (QA design audit): on the Pass no toast or alert banner covers a card — ~~a toast shows over the top bar's
+   middle~~ (⚠️ 03b v1.0.44 KQ26-2: its rules removed; the toast sits in the band's end lane, below) */
 /* ⚠️ 03b v1.0.34 KQ19-9 (QA19-9): an alert never re-flows the grid (it went 3 → 2 columns and back under the finger).
    The stack docks at the bottom end; the card list leaves room under its last row as deep as the stack reaches into it
    (Banner.tsx ROOMS: scroll room only, no card moves), so every card can still be scrolled clear of it. */
-.pu:has(main.pass) .abns:not(.abns--phone):not(.abns--wide) { top: auto; bottom: var(--pb-abns, 16px); }
+/* ⚠️ 03b v1.0.44 KQ26-2: ~~--pb-abns~~ the band's foot */
+.pu:has(main.pass) .abns:not(.abns--phone):not(.abns--wide) { top: auto; bottom: var(--pb-bottom, 76px); }
 /* ⚠️ 03b v1.0.43 KQ25-4 (QA25-4): ~~the room under the cards (KQ19-9) and the toast over the top bar (v1.0.17)~~ — on the
    Pass the stack, the warning row and the toast sit in the banner strip (`.pbanners`, above the dock; their bottoms the
    --pb-* variables written by pass/banner-strip.ts), outside the cards' area: none ever covers a card or a tab */
-.pass > .pbanners { flex: none; min-height: 0; pointer-events: none; }
-.pass > .pbanners[hidden] { display: none; }
-.pu:has(main.pass) .abns { position: fixed; top: auto !important; bottom: var(--pb-abns, 16px); }
-.pu:has(main.pass) .abns:is(.abns--wide, .abns--phone) { inset-inline: 14px; }
-.pu:has(main.pass) .toast { position: fixed; top: auto; bottom: var(--pb-toast, 16px); inset-inline-end: auto; inset-inline-start: 50%; transform: translateX(-50%); }
-.pu:has(main.pass) .staff__warn { position: fixed; top: auto; bottom: var(--pb-warn, 12px); inset-inline: 14px; z-index: 6; padding: 0; }
+/* ⚠️ 03b v1.0.44 KQ26-2 (QA26-2 MAJOR): ~~the strip is as tall as what shows in it~~ (every banner shrank the cards' area
+   929 → 712 px and cut row 2's footer buttons) — the band is ALWAYS reserved: one row of 52 px (banner-strip.ts BAND_H)
+   above the dock, empty when nothing shows, so the cards' area never changes height. Two fixed lanes, placed by the
+   --pb-* variables (banner-strip.ts bandLanes): the alert stack at the inline start, the toast and the warning row at the
+   inline end (the toast over the warning row while it lasts). Every item is one line of at most the band's height and
+   clips its own content: never a scroll bar, never over a card, a tab, the dock or Tidy. */
+.pass > .pbanners { flex: none; height: 52px; min-height: 52px; pointer-events: none; }
+.pu:has(main.pass) .abns { position: fixed; top: auto !important; bottom: var(--pb-bottom, 76px); inset-inline-start: var(--pb-start, 14px); inset-inline-end: auto; width: var(--pb-stack-w, 50%); height: 52px; display: flex; flex-direction: row; align-items: stretch; gap: 8px; overflow: hidden; }
+.pu:has(main.pass) .abns:is(.abns--wide, .abns--phone) { inset-inline-start: var(--pb-start, 14px); inset-inline-end: auto; width: var(--pb-stack-w, 50%); }
+.pu:has(main.pass) .abns > * { flex: 1 1 0; min-width: 0; height: 52px; min-height: 0; margin: 0; box-sizing: border-box; overflow: hidden; }
+.pu:has(main.pass) .abns > .abn__more { flex: 0 0 auto; max-width: 42%; padding: 0 4px 0 14px; gap: 8px; white-space: nowrap; font-size: 14px; box-shadow: none; }
+.pu:has(main.pass) .abns > .abn__more .btn { min-height: 44px; height: 44px; padding: 0 12px; }
+.pu:has(main.pass) .abns .abn { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 4px 4px 4px 6px; border-radius: 14px; }
+.pu:has(main.pass) .abns .abn > .ring { width: 40px; height: 40px; }
+.pu:has(main.pass) .abns .abn .wt b { font-size: 14px; }
+.pu:has(main.pass) .abns .abn .wt small { font-size: 9px; }
+.pu:has(main.pass) .abns .abn .ac__body { flex-direction: row; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; }
+.pu:has(main.pass) .abns .abn .ac__body > * { flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pu:has(main.pass) .abns .abn .ac__body > :is(.ac__who, .ac__det, .abn__waiting) { flex: 0 1 auto; font-size: 13px; }
+.pu:has(main.pass) .abns .abn .ac__title b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; }
+.pu:has(main.pass) .abns .abn > .btn { min-height: 44px; height: 44px; padding: 0 14px; }
+.pu:has(main.pass) .toast { position: fixed; top: auto; bottom: var(--pb-bottom, 76px); inset-inline-start: auto; inset-inline-end: var(--pb-end, 14px); transform: none; max-width: var(--pb-end-w, 40%); height: 52px; min-height: 0; padding: 0 16px 0 12px; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
+.pu:has(main.pass) .toast > div { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pu:has(main.pass) .toast small { display: inline; margin-inline-start: 8px; }
+.pu:has(main.pass) .toast .tk-btn { min-height: 40px; }
+.pu:has(main.pass) .staff__warn { position: fixed; top: auto; bottom: var(--pb-bottom, 76px); inset-inline-start: auto; inset-inline-end: var(--pb-end, 14px); width: var(--pb-end-w, 40%); z-index: 6; padding: 0; }
 
 /* ---------- 03b v1.0.17 Pass, QA design review round 2: 6 bag cards (3 × 2) at 1280 × 800 ---------- */
 /* the brand block shrinks before the tabs: its "Alerts: name — pauses at" line ends in an ellipsis, never under a tab */
@@ -172,7 +191,7 @@
 .top .brand .bind > * { flex: none; }
 .top .tabs-top, .top .top-extra { flex: none; }
 /* a shell warning above the Pass is one slim line (≤ 40 px) */
-.pu:has(main.pass) .staff__warn { padding-block: 6px 0; }
+.pu:has(main.pass) .staff__warn { padding-block: 6px; }
 .pu:has(main.pass) .staff__warn .warnbar { min-height: 0; height: 40px; padding: 0 14px; gap: 10px; border-radius: 12px; font-size: 14px; white-space: nowrap; overflow: hidden; }
 .pu:has(main.pass) .staff__warn .warnbar .ico { width: 18px; height: 18px; }
 .pu:has(main.pass) .staff__warn .warnbar small { font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
@@ -311,6 +330,12 @@
 } /* the lines keep their height and scroll; they never squeeze into each other */
 .pcards--fixed > .pc > .pc__slot { flex: none; height: 44px; overflow-y: auto; overscroll-behavior: contain; gap: 4px; padding: 2px 8px; box-sizing: border-box; }
 .pcards--fixed > .pc > .pc__slot > * { flex: none; margin: 0; min-height: 40px; box-sizing: border-box; }
+/* ⚠️ 03b v1.0.44 KQ26-8b (QA25-8, not fixed in v1.0.43): the rows of a fixed-row box (the card's status slot, the dock's
+   items, a KDS card's slot) are exactly one row high and clip their own content, and every control in one is at most
+   the row's height — so the box scrolls (and draws a bar) only when it holds more rows than fit. Was: "Ask a manager"
+   (44 px) in the Due row (40 px) drew mini arrows on every "Due Rs … — customer pays at counter" card. */
+.pcards--fixed > .pc > .pc__slot > * { height: 40px; max-height: 40px; overflow: hidden; }
+.pcards--fixed > .pc > .pc__slot :is(.btn, .tk-btn, button) { min-height: 0; height: 40px; max-height: 40px; }
 .pcards--fixed > .pc > .pc__slot > .pc__msg { padding: 4px 10px; white-space: nowrap; overflow: hidden; }
 .pcards--fixed > .pc > .pc__slot > .pc__msg > span { overflow: hidden; text-overflow: ellipsis; }
 .pcards--fixed > .pc > .pc__slot > .pc__rdy { padding: 0 4px 0 10px; white-space: nowrap; overflow: hidden; }
@@ -343,6 +368,17 @@
 .pcards--fixed > .pc--gap, .kcards--fixed > .kl--gap { height: auto; }
 /* the takeover section: one fixed height, its rows scroll; a section that ended keeps its place until the grid compacts */
 .pscroll > .tko { height: 300px; max-height: none; }
+/* ⚠️ 03b v1.0.44 KQ26-8b (QA25-8, same class): ~~300 px~~ — a takeover card was 216 px and its body 72 px for 102 px
+   (the id row wraps its chips: 66 px), so even the item's name sat under a scroll bar. The section is one whole card
+   (KDS_GRID.takeover floor 268: padding, the wrapped id row, a one-line item with one option, acts and slot) plus its
+   head and padding (84 px) */
+.pscroll > .tko { height: 352px; }
+/* ⚠️ 03b v1.0.44 KQ26-8b: in portrait two takeover cards beside a 300 px Next column were 185 px wide — the name cut to
+   "14 …", the id row 104 px, the item on two lines and under a scroll bar. Portrait: one card column, Next 220 px */
+@media (orientation: portrait) {
+  .pscroll > .tko .tko__b { grid-template-columns: minmax(0, 1fr) 220px; }
+  .pscroll > .tko .kcards { --kcols: 1; }
+}
 .pscroll > .tko--gone { visibility: hidden; pointer-events: none; }
 .tko .kcards--fixed { grid-auto-rows: var(--card-h, auto); gap: var(--card-gap, 12px); align-items: stretch; align-self: stretch; overflow-y: auto; }
 /* the Pass's bottom dock: reserved (fixed height), Offline / read-only / archived / Refunded / the undo bar, and Tidy */
@@ -350,6 +386,11 @@
 .pdock { flex: none; display: flex; align-items: center; gap: 8px; height: 52px; min-height: 52px; }
 .pdock__items { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overscroll-behavior: contain; }
 .pdock__items > * { flex: none; min-height: 52px; height: 52px; box-sizing: border-box; margin: 0; }
+/* ⚠️ 03b v1.0.44 KQ26-8b: a dock row clips its content; the green "handed to customer · Undo" row was 72 px (12 px
+   padding + a 48 px button, and a 2 px margin) in its 52 px row and drew mini arrows on the dock */
+.pdock__items > * { overflow: hidden; }
+.pdock .pass-undo { margin: 0; padding-block: 0; }
+.pdock__items :is(.btn, .tk-btn) { min-height: 0; height: 44px; max-height: 44px; }
 .pdock .warnbar { border-radius: 14px; font-size: 14px; overflow: hidden; white-space: nowrap; }
 .pdock .kbn { min-height: 52px; padding: 0 8px 0 14px; gap: 12px; font-size: 15px; border-radius: 14px; }
 .pdock .kbn .btn { min-height: 44px; flex: none; }
@@ -380,6 +421,16 @@
 .kcards--fixed > .kl .ktm .ring small { font-size: 11px; margin-top: 1px; }
 .kcards--fixed > .kl .kl__acts .btn { min-height: 64px; }
 .kcards--fixed > .kl .kl__slot { height: 36px; min-height: 36px; overflow-y: auto; overscroll-behavior: contain; }
+.kcards--fixed > .kl .kl__slot > * { flex: none; max-height: 36px; box-sizing: border-box; overflow: hidden; }
+/* ⚠️ 03b v1.0.44 KQ26-8b (QA25-8): a KDS card with one item and its option line ("Medium", "Hot") never scrolls — at
+   1920 × 1080 the body was 120 px for 146 px (the 64 px ring row, the item, the option and 10 px gaps). A fixed card's
+   ring is 48 px, its body's gaps 6 px and its acts have no top padding: padding, the ring row, acts and slot are 136 px,
+   a one-line item with one option 122 px, so the card floor (KDS_GRID 258 px) holds both */
+.kcards--fixed > .kl .ktm .ring { width: 48px; height: 48px; }
+.kcards--fixed > .kl .ktm .ring b { font-size: 15px; }
+.kcards--fixed > .kl .ktm .ring small { font-size: 10px; margin-top: 0; }
+.kcards--fixed > .kl .kl__body { gap: 6px; }
+.kcards--fixed > .kl > .kl__acts { padding-top: 0; }
 .kl > .kl__acts, .kl > .kl__slot { flex: none; }
 .ksec__h .ktidy { min-height: 44px; padding: 0 16px; font-size: 16px; font-weight: 750; }
 /* the KDS dock: over the top of the Next column (no buttons there but Give me more at its foot) */

@@ -30,6 +30,7 @@ import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty'
 import { NoteField, noteNeeded, noteReady } from './reason-note';
 import { Dlg, Reasons, WaitEndCtx, type WaitEnd } from './flows/parts';
 import { InStrip, publishToPay } from '../alerts/DeskStrip';
+import { waitingForText } from '../alerts/waiting-for';
 import { CHARGE_REMOVE_REASONS, COMP_REMOVE_REASONS } from '@pos/domain';
 import { RowTitle } from './Rail';
 import type { MyWaiting, PettyPayload, DrawerReason } from './data/flows-types';
@@ -240,6 +241,19 @@ const discErrText = (e: HubError): ReactNode => {
     if (key !== 'errors.UNKNOWN') return `${head} · ${fill(t(key), { name: refusalName(e.details), amount })}`;
   }
   return `${head} · ${dt('pay.err.retry')}`;
+};
+
+/** ⚠️ 05 v1.0.91 QA26-1: a refused split's words — the hub's reason (`errText`), its line named by the bill's own name for
+ *  it ({item}: BILL_SPLIT_INVALID units_missing / units_exceed / deal_whole / option_with_parent) and its amount */
+export const splitErrText = (e: HubError, bill: DeskBill | null): ReactNode => {
+  if (e.kind !== 'api') return errText(e);
+  const id = e.details['order_item_id'];
+  const item = typeof id === 'string' ? (bill?.lines.find((l) => l.order_item_id === id)?.name ?? '') : '';
+  const amount = typeof e.details['expected_minor'] === 'number' ? money(e.details['expected_minor']) : '';
+  const nos = Array.isArray(e.details['split_nos']) ? (e.details['split_nos'] as unknown[]).join(', ') : '';
+  const key = billingErrorKey(e.code, e.details, { direction: 'in' });
+  if (key !== 'errors.UNKNOWN') return `${dt('pay.err.title')} · ${fill(t(key), { item, amount, n: nos, name: refusalName(e.details) })}`;
+  return errText(e);
 };
 
 const errText = (e: HubError): ReactNode => {
@@ -1026,10 +1040,13 @@ export function DeskScreen(p: DeskScreenProps) {
     if (p.flows === undefined) return;
     setFlowBusy(true);
     ownChangeAt.current = p.now();
+    setFlowErr(null);
     const r = await p.flows.setSplits(payload);
     setFlowBusy(false);
     if (!r.ok) {
-      setErr(errText(r.error));
+      // ⚠️ 05 v1.0.91 QA26-1: every refused split says the hub's reason IN the open sheet (was: the pay column's line,
+      // under the sheet — a silent no-op on the counter); a reason naming a line names it ("… Reshmi Kabab is not")
+      setFlowErr(splitErrText(r.error, bill));
       return;
     }
     setFlow(null);
@@ -1045,7 +1062,9 @@ export function DeskScreen(p: DeskScreenProps) {
   const paidIn = bill === null || split ? [] : paymentsOf(bill).filter((x) => x.direction === 'in' && (openSplit(bill)?.payments as FlowPayment[] | undefined)?.includes(x));
   const splitTop =
     split && bill !== null ? (
-      <>
+      // ⚠️ 05 v1.0.91 QA26-4: person 1's "Give change" lies OVER the people list (`.dk-splittop`, its place kept) — never
+      // above it: it pushed person 2's methods, notes and Exact down 115 px under the cashier's next tap
+      <div className="dk-splittop" data-split-top="">
         {partChangeNow !== null && (
           <div className="dk-done__change" data-part-change="">
             <span>
@@ -1055,7 +1074,7 @@ export function DeskScreen(p: DeskScreenProps) {
           </div>
         )}
         <SplitPeople bill={bill} method={method} dueNow={method === null ? null : due} modeId={methodMode?.mode_id ?? null} />
-      </>
+      </div>
     ) : p.flows !== undefined && paidIn.length > 0 && paidRow === null ? (
       <PaymentsList
         payments={paidIn}
@@ -1068,11 +1087,11 @@ export function DeskScreen(p: DeskScreenProps) {
         // no reason asked (the trail: "Removed by <name> (own payment)"); someone else's asks why, then a manager (QA5-7)
         onUndo={(x) => void undoPayment(x)}
         onAsk={(x) => setRmAsk({ payment: x, own: false })}
-        onFix={(x) => (setFlowWait(null), setFlow({ kind: 'fixcode', payment: x }))}
+        onFix={(x) => (setFlowWait(null), setFlowErr(null), setFlow({ kind: 'fixcode', payment: x }))}
       />
     ) : undefined;
   // ⚠️ 05 v1.0.57 P3 (R6-26): "n people left" at the same method as the footer's Left (the summary's)
-  const splitFoot = split && bill !== null ? <SplitLeft bill={bill} dueNow={method === null ? null : due} method={method} leftMinor={summaryOf(bill, modes, methodMode?.mode_id ?? null).left_minor} onChange={() => setFlow({ kind: 'split' })} /> : undefined;
+  const splitFoot = split && bill !== null ? <SplitLeft bill={bill} dueNow={method === null ? null : due} method={method} leftMinor={summaryOf(bill, modes, methodMode?.mode_id ?? null).left_minor} onChange={() => (setFlowErr(null), setFlow({ kind: 'split' }))} /> : undefined;
   // QA-26: the first part of a mixed payment says what comes next
   const partPaid =
     part !== null && due < fullDue ? <TText k="billing.desk.mixed_part_paid" v={{ amount: <Rs m={due} />, method: dt(part.then === 'cash' ? 'pay.cash' : part.then === 'card' ? 'pay.card' : 'pay.qr').toLowerCase() }} /> : undefined;
@@ -1299,7 +1318,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setFlowBusy(true);
     const r = await data.removePayment({ payment_id: x.payment_id, reason_code: 'other', note: `card code ${x.reference ?? ''} → ${code}` });
     setFlowBusy(false);
-    if (!r.ok) return setErr(errText(r.error));
+    if (!r.ok) return setFlowErr(errText(r.error)); // ⚠️ 05 v1.0.91 QA26-1 (class): in the open dialog, never under it
     if (r.data.pending !== undefined) return setFlowWait({ kind: 'fixcode', alert_id: r.data.pending.alert_id, at: p.now(), fix: { amount: x.amount_minor, code } });
     await refix({ amount: x.amount_minor, code });
   };
@@ -2944,8 +2963,13 @@ export function DeskScreen(p: DeskScreenProps) {
                         <div key={x.alert_id} className="dk-mine__r">
                           <span className="grow">
                             <b>{x.text}</b>
-                            <small>
-                              <TText k="billing.desk.my_request_wait" v={{ n: <Num>{Math.max(0, Math.floor((now - x.raised_at) / 60_000))}</Num> }} />
+                            <small data-waiting-for="">
+                              {/* ⚠️ 01d v1.3.41 QA26-5: "waiting for Imran · 3 min" — who the hub sends it to, never an Open here */}
+                              {x.waiting_for == null ? (
+                                <TText k="billing.desk.my_request_wait" v={{ n: <Num>{Math.max(0, Math.floor((now - x.raised_at) / 60_000))}</Num> }} />
+                              ) : (
+                                <TText k="billing.desk.my_request_wait_for" v={{ who: waitingForText(x.waiting_for), n: <Num>{Math.max(0, Math.floor((now - x.raised_at) / 60_000))}</Num> }} />
+                              )}
                             </small>
                           </span>
                           <button type="button" className="tk-btn" {...off(offline)} onClick={() => !offline && void takeBack(x.alert_id)}>
@@ -3053,6 +3077,7 @@ export function DeskScreen(p: DeskScreenProps) {
         <FixCodeDialog
           payment={flow.payment}
           busy={flowBusy}
+          err={flowErr}
           waitingMin={waitMinFor('fixcode')}
           onClose={() => setFlow(null)}
           onAsk={(code) => void doFix(flow.payment, code)}
@@ -3146,7 +3171,7 @@ export function DeskScreen(p: DeskScreenProps) {
       )}
       {flow?.kind === 'drawer' && <DrawerDialog busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onOpen={(r, note) => void doDrawer(r, note)} />}
       {/* ⚠️ 05 v1.0.86 QA23-2: the people's figures are the hub's quote (SetSplits' own), never a desk division */}
-      {flow?.kind === 'split' && bill !== null && <SplitSheet bill={bill} billRef={refNow(bill)} busy={flowBusy} onCancel={() => setFlow(null)} onSplit={(x) => void doSplit(x)} {...(p.flows?.splitPreview !== undefined ? { preview: (n: number) => p.flows!.splitPreview!(refNow(bill), n).then((r) => (r.ok ? r.data.shares : null)) } : {})} />}
+      {flow?.kind === 'split' && bill !== null && <SplitSheet bill={bill} billRef={refNow(bill)} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onSplit={(x) => void doSplit(x)} {...(p.flows?.splitPreview !== undefined ? { preview: (n: number) => p.flows!.splitPreview!(refNow(bill), n).then((r) => (r.ok ? r.data.shares : null)) } : {})} />}
       {dialog !== null && <div className="tk-scrim" onClick={() => setDialog(null)} />}
       {dialog?.kind === 'cashok' && (
         <div className="tk-dlg dk-dlg--720" role="dialog" aria-modal="true" data-desk-dlg>

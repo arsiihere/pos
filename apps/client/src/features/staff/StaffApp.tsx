@@ -5,6 +5,9 @@ import { createHubClock } from '../../app/hub-clock';
 import { navigate, useHashRoute } from '../../app/router';
 import { chooseLanguage, language, t, type Language } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { createPortal } from 'react-dom';
+import { forwardBandScroll } from './alert-band-scroll';
+import { AlertBandSlotContext } from '../alerts/band-slot';
 import { ALERT_CONSTANTS } from '@pos/domain';
 import { createAnswerSender } from '../alerts/answer';
 import { AnswerSheet, NoticeSheet, type Toast } from '../alerts/AnswerSheet';
@@ -276,6 +279,15 @@ function isPhoneRequestCard(r: { family: string; answers?: readonly unknown[] | 
  */
 export function phoneCardInFlow(phoneSize: boolean, deviceType: string, path: string): boolean {
   return phoneSize || (deviceType === 'phone' && PHONE_NO_FLOAT.has(path));
+}
+
+/**
+ * ⚠️ 01d v1.3.41 QA26-3: the phone's alert band — one fixed-height slot between the top bar and the page, kept whenever
+ * the card sits in the page flow (`phoneCardInFlow`) and someone is signed in (not on the Switch user names), whether a
+ * card shows or not: a card, a toast or a queued card that comes or goes never moves the page under the finger.
+ */
+export function alertBandShown(cardInFlow: boolean, signedIn: boolean, switching: boolean): boolean {
+  return cardInFlow && signedIn && !switching;
 }
 
 export function StaffApp(props: StaffAppProps | { device?: undefined; utcOffsetMs?: number }) {
@@ -1853,8 +1865,37 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     me !== null && opened === null && !switching && !((phone || device.type === 'phone') && PHONE_NO_FLOAT.has(path) && phoneBannerRows(freshBanners, path, true).length === 0 && requestRows.length === 0) ? (
       // ⚠️ 01d v1.3.29 #134 (QA18-1): a phone — by its size or its device (Imran's phone in a wide window) — shows one card
       // ⚠️ 01d v1.3.31 (QA19-11): a tablet too (waiters' tablets and the Pass): one card, the rest in "{n} more new"
-      <Banners banners={phoneBannerRows(freshBanners, path, phone || device.type === 'phone')} nowMs={nowMs} lockOnly={false} variant={cardInFlow ? 'phone' : portrait ? 'wide' : 'side'} single={phone || device.type === 'phone' || device.type === 'tablet'} requests={requestRows} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
+      // ⚠️ 03b v1.0.44 KQ26-2: the Pass on any device — its band holds one card and the "more" bar's kept room
+      <Banners banners={phoneBannerRows(freshBanners, path, phone || device.type === 'phone')} nowMs={nowMs} lockOnly={false} variant={cardInFlow ? 'phone' : portrait ? 'wide' : 'side'} single={phone || device.type === 'phone' || device.type === 'tablet' || path === '/pass'} requests={requestRows} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
     ) : null;
+  // ⚠️ 01d v1.3.41 QA26-3: the phone's fixed alert band (`alertBandShown`)
+  const alertBand = alertBandShown(cardInFlow, me !== null, switching);
+  // ⚠️ 01d v1.3.41 QA26-3: a drag that starts on the band scrolls the page under it (never a dead strip)
+  // (only where the band sits above the page; inside a page's own scrolling region the page scrolls under the finger itself)
+  const bandRef = useRef<HTMLDivElement | null>(null);
+  // ⚠️ 01d v1.3.41 QA26-3 (integration): a page that scrolls as one region (Manager tools) holds the band at its top
+  const [bandSlot, setBandSlot] = useState<HTMLDivElement | null>(null);
+  const bandInPage = alertBand && bandSlot !== null;
+  useEffect(() => (alertBand && !bandInPage && bandRef.current !== null ? forwardBandScroll(bandRef.current) : undefined), [alertBand, bandInPage]);
+  // ⚠️ 01d v1.3.11 §8.1 (owner 2026-11-29 QA-R4, UX-9): on a phone the toast and the queued-sent card never float over
+  // Close this shift / Carry over N or a row's actions — ⚠️ 01d v1.3.41 QA26-3: inside the alert band, over its card
+  const phoneFlow = (
+    <div className="phone-flow">
+      {/* ⚠️ 02b v1.0.40 S6b-6 (R6-2): a queued round the hub refused (its bill was paid) — never dropped silently */}
+      <QueuedPaidNotice />
+      <QueuedSentCard />
+      <ToastView bus={toasts} />
+    </div>
+  );
+  const bandEl = (
+    <div className="ph-band" data-alert-band="" ref={bandRef}>
+      <div className="ph-band__empty" aria-hidden="true">
+        {t('alerts.band_empty')}
+      </div>
+      {banners}
+      {phone && phoneFlow}
+    </div>
+  );
   const body = (
     <div key={lang} className={`pu v-brand staff${phone ? ' phone' : ''}`} lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} data-theme="light">
       <TopBar
@@ -2003,18 +2044,22 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       {/* ⚠️ 01d v1.3.10 §8.1 B01 (owner 2026-11-28 QA-R3, UX): on a phone the banners sit in the page flow above the
           screen — an urgent one (it stays until opened) pushes the screen down and never covers Close shift or a row's
           actions; elsewhere they float as before */}
-      {cardInFlow && banners}
-      {/* ⚠️ 01d v1.3.11 §8.1 (owner 2026-11-29 QA-R4, UX-9): on a phone the toast and the queued-sent card sit in the
-          page flow too, never over Close this shift / Carry over N or a row's actions */}
-      {phone && (
-        <div className="phone-flow">
-          {/* ⚠️ 02b v1.0.40 S6b-6 (R6-2): a queued round the hub refused (its bill was paid) — never dropped silently */}
-          <QueuedPaidNotice />
-          <QueuedSentCard />
-          <ToastView bus={toasts} />
-        </div>
+      {/* ⚠️ Changed by 01d v1.3.41 QA26-3 (was v1.3.10 §8.1 B01 / v1.3.11 UX-9: the card and the toast pushed the screen
+          down): where the card sits in the page flow, ONE alert band of a fixed height is always there — the card, the
+          toast and the queued cards show inside it — so nothing that comes or goes moves the page under the finger */}
+      {alertBand ? (
+        bandInPage ? (
+          createPortal(bandEl, bandSlot)
+        ) : (
+          bandEl
+        )
+      ) : (
+        <>
+          {cardInFlow && banners}
+          {phone && phoneFlow}
+        </>
       )}
-      {page}
+      <AlertBandSlotContext.Provider value={alertBand ? setBandSlot : null}>{page}</AlertBandSlotContext.Provider>
       {phone && me !== null && <PhoneTabs tabs={tabs} current={currentTab} />}
       {!cardInFlow && banners}
       {me !== null && sheetRow !== null &&

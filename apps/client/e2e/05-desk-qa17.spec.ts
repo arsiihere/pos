@@ -155,7 +155,8 @@ for (const which of ['Counter 1', 'Counter 2'] as const) {
       // first read listed #184 still being made, the rail's top was then the oldest being-made token and moved on the
       // next read once #184 was asked)
       try {
-        await expect(mine, `the bill #${token} is asked by its check bill (no longer "Pay later · being made")`).not.toContainText('Pay later · being made', { timeout: 15_000 });
+        // ⚠️ 05 v1.0.91 QA26-11: a counter-only token not asked yet reads "Pay later · ready": asked = no "Pay later" mark at all
+        await expect(mine, `the bill #${token} is asked by its check bill (no longer "Pay later · …")`).not.toContainText('Pay later ·', { timeout: 15_000 });
       } catch (e) {
         // diagnostics only (integ/qa25 CI, kiosk 5/6): what the hub itself lists for this order, never asserted
         const diag = await apiSession(request, 'S_OWNER');

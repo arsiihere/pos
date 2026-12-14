@@ -44,6 +44,9 @@ export interface OpenBillRow {
   new_items?: boolean;
   /** ⚠️ 05 v1.0.81 QA21-3: handed over unpaid with a manager's approval — asked, first in Waiting to pay; absent = no */
   unpaid_handover?: true;
+  /** ⚠️ 05 v1.0.91 QA26-11 (additive): a takeaway / parking row whose every live line is at a counter station — ready now
+   *  (the hub's `counterOnlyLines`, its slip's and receipt's rule); absent otherwise */
+  ready_now?: true;
 }
 
 /** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */
@@ -214,6 +217,9 @@ export interface BillViewLine {
   added_after_close: boolean;
   /** v1.0.33 §6.1 (STAB-5): the first part of a split line (02b v1.0.20); null / absent (an older hub) = not split */
   part_of?: string | null;
+  /** ⚠️ 05 v1.0.91 QA26-1 (additive): a deal part's deal line / an option child's item line — an item split places it with
+   *  that line (§3.8 `deal_whole` / `option_with_parent`); null / absent = none */
+  parent_order_item_id?: string | null;
   /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): units closed splits invoiced of this line, any mode; absent (an older hub) = read the
    *  closed item plans */
   closed_units?: number;

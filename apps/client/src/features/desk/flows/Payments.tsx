@@ -1,5 +1,5 @@
 import { clearTypedBoxSelection, typedBoxSelected } from '../typed-box';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { money } from '../format';
@@ -80,7 +80,7 @@ export function PaymentsList({ payments, meId, ownRemovable, clock, onUndo, onFi
 }
 
 /** FixCardCode: what was typed (red), the correct code typed big, a manager says yes on their phone */
-export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWithdraw }: { payment: FlowPayment; waitingMin: number | null; busy: boolean; onClose: () => void; onAsk: (code: string) => void; onWithdraw: () => void }) {
+export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWithdraw, err = null }: { payment: FlowPayment; waitingMin: number | null; busy: boolean; onClose: () => void; onAsk: (code: string) => void; onWithdraw: () => void; /** ⚠️ 05 v1.0.91 QA26-1 (class): the hub's refusal, in the dialog */ err?: ReactNode }) {
   const [code, setCode] = useState('');
   // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a key outside letters and digits empties the box and says so — never trimmed silently
   const [junk, setJunk] = useState(false);
@@ -140,6 +140,12 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
         </>
       }
     >
+      {err !== null && (
+        <div className="dk-why dk-why--danger" role="alert" data-fix-err="">
+          <Ico n="warn" />
+          {err}
+        </div>
+      )}
       <div className="dk-fld">
         <label>{dt('fixref.was')}</label>
         <div className="dk-ref dk-ref--err">

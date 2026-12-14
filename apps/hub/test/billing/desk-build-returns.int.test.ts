@@ -4,7 +4,7 @@
 // cashier's own shift; the bill view's `lines[].returned_units` and `returns[]`; a later return / a reopen on what is
 // left. Real commands over HTTP through the hub's writer, the real billing / shifts / orders / tables folds and 01d's
 // real AnswerRequest. Every PKR amount pinned (T7: Rs 6,624 → return 1 Paye → Rs 4,942 → credit Rs 1,682).
-import { renderText, type Doc } from '@pos/domain';
+import { lineShareOf, renderText, returnLineText, type Doc } from '@pos/domain';
 import { rateBpRates, type BranchConfig, type EventDraft, type PosEvent, type SnapshotBilling } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { alerts } from '../../src/alerts/raise';
@@ -244,9 +244,10 @@ describe('[05 v1.0.84 QA22-13] an audit return row names its items and units', (
     const res = await hub.app.inject({ method: 'GET', url: `/queries/audit-log?from=${hub.clock.branchNow() - 86_400_000}&to=${hub.clock.branchNow() + 1}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
     expect(res.statusCode, res.body).toBe(200);
     const entries = (res.json() as { data: { entries: Array<{ action: string; return_items?: unknown }> } }).data.entries;
+    // ⚠️ Changed by 05 v1.0.91 QA26-9: + share (null: an unsplit receipt's whole lines)
     expect(entries.find((e) => e.action === 'bill_items_returned')!.return_items).toEqual([
-      { name: 'Karahi', units: 1 },
-      { name: 'Roti', units: 2 },
+      { name: 'Karahi', units: 1, share: null },
+      { name: 'Roti', units: 2, share: null },
     ]);
     expect(entries.filter((e) => e.action !== 'bill_items_returned').every((e) => e.return_items === null)).toBe(true);
   });
@@ -865,6 +866,32 @@ describe('[05 v1.0.81 QA21-1] split bill: each receipt has its own lines and ret
     const end = await view(b.ref);
     expect(end.returns.map((x) => x.invoice_id)).toEqual([b.inv[0], b.inv[1]]);
     expect(linesOf(end, 2).find((l) => l[0] === b.lines.paye)).toEqual([b.lines.paye, 1, 1]);
+  });
+
+  // ⚠️ 05 v1.0.91 QA26-9: one share of an equal split returned read "1 × Chicken Karahi — Half" (the whole dish)
+  it('[05 v1.0.91 QA26-9] equal split: the return request of one share reads "½ of 1 × <item>"; the bill read\'s plan and the audit row give the same text (returnLineText); a by-items receipt stays "1 × <item>"', async () => {
+    await start();
+    const b = await splitT7('equal');
+    const name = one('SELECT name FROM order_lines WHERE order_item_id = ?', b.lines.paye) as string;
+    const asked = ok(await returnFrom(cashier, { invoice_id: b.inv[0], lines: [{ order_item_id: b.lines.paye, units: 1 }], reason_code: 'cold' }));
+    const item = (ofType(asked, 'AlertRaised')[0]!.payload['details'] as { item: string }).item;
+    expect(item).toBe(`½ of 1 × ${name}`);
+    // what the desk shows (the bill read's split plan) and what the request says are one function's output
+    const plan = (await view(b.ref)).splits.find((s) => s.split_no === 1)!.plan;
+    expect(returnLineText(name, 1, lineShareOf(plan))).toBe(item);
+    const { alert_id } = asked.result!['pending'] as { alert_id: string };
+    ok(await answer(hub, manager, alert_id, 'approve'));
+    const now = hub.clock.branchNow();
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/audit-log?from=${now - 3_600_000}&to=${now + 1}&action=bill_items_returned`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    const row = (res.json() as { data: { entries: Array<{ return_items: Array<{ name: string; units: number; share: unknown }> | null }> } }).data.entries[0]!;
+    expect(row.return_items).toEqual([{ name, units: 1, share: { kind: 'equal', n: 2 } }]);
+    expect(row.return_items!.map((l) => returnLineText(l.name, l.units, l.share as ReturnType<typeof lineShareOf>))).toEqual([item]);
+
+    const byItems = await splitT7('items');
+    const karahi = one('SELECT name FROM order_lines WHERE order_item_id = ?', byItems.lines.karahi) as string;
+    const whole = ok(await returnFrom(cashier, { invoice_id: byItems.inv[1], lines: [{ order_item_id: byItems.lines.karahi, units: 1 }], reason_code: 'cold' }));
+    expect((ofType(whole, 'AlertRaised')[0]!.payload['details'] as { item: string }).item).toBe(`1 × ${karahi}`);
   });
 
   // ⚠️ 05 v1.0.81 QA21-35 (NIT): "Bills · my shift" counted a bill split in 2 as 2 bills; the day report counts 1

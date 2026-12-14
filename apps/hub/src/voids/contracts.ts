@@ -24,6 +24,8 @@ export interface PendingVoid {
   raised_at: number;
   /** a stored `moved` line no longer at cooking / done (engine state in memory); `null` without `state` */
   blocked: 'not_movable_stage' | null;
+  /** ⚠️ 01d v1.3.41 QA26-5 (additive, the §6.4 read only): who it waits for by name (`waitingFor`) */
+  waiting_for?: string[];
 }
 
 /**

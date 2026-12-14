@@ -26,6 +26,8 @@ import { giveBacks } from './give-backs.js';
 import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
 import { fiscalAdapterFor } from '../fiscal/port.js';
 import { VOID_KIND } from '../../voids/contracts.js';
+import { counterOnlyLines } from '../../print/render/ready-at.js';
+import type { EngineState } from '@pos/engine';
 import { BILL_REQUEST_KINDS, closedComputeSplits, closedServiceCharge, computeModes, openComputeLines, planOf, precheckBlocks, RETURNED_JSON, returnedUnitsOf, type ClosedScInvoice } from './bill.js';
 
 // 02b §3.4 billed_minor per line (the same expression as orders/exports.ts BILLED, which 02b does not export), with the
@@ -315,6 +317,9 @@ export interface OpenBillRow {
   /** ⚠️ 05 v1.0.81 QA21-3 (additive, R29): handed over unpaid with a manager's approval — the food left and the money
    *  is owed: asked (`asked_at` = the approval, when no bag is ready) and listed first; absent otherwise */
   unpaid_handover?: true;
+  /** ⚠️ 05 v1.0.91 QA26-11 (additive, R29): a takeaway / parking row whose every live line is at a counter station in
+   *  the engine — its food is ready now (THE rule of its slip, receipt and the Pass: `counterOnlyLines`); absent otherwise */
+  ready_now?: true;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: what a desk search matches on besides the row; hub memory only (the full phone never leaves). */
@@ -359,6 +364,8 @@ export interface OpenBillsCtx {
   floorId: string | undefined;
   /** ⚠️ 05 v1.0.41 DB-13: the reading device, for its fiscal pos_id (`fiscal_not_ready`); null = the default pos_id */
   deviceId?: string | null;
+  /** ⚠️ 05 v1.0.91 QA26-11: the engine state (memory) for a row's `ready_now`; absent = never ready_now */
+  engine?: Pick<EngineState, 'lines'>;
 }
 
 /**
@@ -542,6 +549,8 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       from_earlier_day: c.dayOpenedAt != null && x.row.opened_at < c.dayOpenedAt,
       new_items: x.new_items,
       ...(x.handover != null ? { unpaid_handover: true as const } : {}), // ⚠️ 05 v1.0.81 QA21-3
+      // ⚠️ 05 v1.0.91 QA26-11: a counter-only token is ready now (0 statements: engine memory)
+      ...(x.row.order_type !== 'dine_in' && c.engine !== undefined && counterOnlyLines(c.engine, config, x.sums.map((l) => l.id)) ? { ready_now: true as const } : {}),
     };
     const contact: OpenBillContact = {
       table_id: x.seating?.primary_table_id ?? null,
@@ -790,6 +799,7 @@ export function registerOpenBillsQuery(app: FastifyInstance): void {
           now: ctx.now,
           floorId: q.floor_id,
           deviceId: ctx.device?.device_id ?? null,
+          engine: ctx.state, // ⚠️ 05 v1.0.91 QA26-11
         });
         const query = q.q ?? '';
         const exponent = hubBilling(config).jurisdiction.currency_exponent;

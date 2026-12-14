@@ -1,4 +1,4 @@
-import { summarizeView, type BillSummary } from '@pos/domain';
+import { lineShareOf, summarizeView, type BillSummary, type LineShare } from '@pos/domain';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { Totals } from '../billing/contracts';
@@ -35,6 +35,14 @@ export function toPayRows(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pic
  * being made" (the ONE test the rail's mark and the groups read).
  */
 export const payLaterMaking = (r: Pick<DeskRow, 'order_type' | 'asked_at' | 'unpaid_handover'>): boolean => r.order_type !== 'dine_in' && r.asked_at === null && r.unpaid_handover !== true;
+
+/**
+ * ⚠️ 05 v1.0.91 QA26-11: THE words of a pay-later token's mark — its food ready now (counter items only: the hub's
+ * `ready_now`, the rule its slip, receipt and the Pass read) → "Pay later · ready", else "Pay later · being made"; null =
+ * not a pay-later token (`payLaterMaking`). The rail's chip reads it.
+ */
+export const payLaterKey = (r: Pick<DeskRow, 'order_type' | 'asked_at' | 'unpaid_handover' | 'ready_now'>): 'billing.desk.pay_later_ready' | 'billing.desk.pay_later_making' | null =>
+  !payLaterMaking(r) ? null : r.ready_now === true ? 'billing.desk.pay_later_ready' : 'billing.desk.pay_later_making';
 
 export function groupRows(rows: readonly DeskRow[]): RailGroups {
   const manager = rows.filter((r) => r.has_open_request);
@@ -362,6 +370,16 @@ export function sharesElsewhere(bill: Pick<DeskBill, 'splits'>, invoice_id: stri
     .filter((s) => s.invoice!.invoice_id !== invoice_id)
     .map((s) => ({ invoice_id: s.invoice!.invoice_id, invoice_ref: s.invoice!.invoice_ref, left: receiptLeft(s, order_item_id) ?? 0 }))
     .filter((x) => x.left > 0);
+}
+
+/**
+ * ⚠️ 05 v1.0.91 QA26-9: the share of each line on the receipt `invoice_id` (its split's plan: an equal split's ½, an
+ * amount split's part; none otherwise) — read with `returnLineText`, as the hub's return request reads it
+ */
+export function receiptShare(bill: Pick<DeskBill, 'splits'>, invoice_id: string | null | undefined): LineShare {
+  if (invoice_id == null) return null;
+  const s = bill.splits.find((x) => x.invoice?.invoice_id === invoice_id);
+  return s === undefined ? null : lineShareOf(s.plan);
 }
 
 /** The receipts with anything left to return (Whole bill on a split bill covers every one of them). */

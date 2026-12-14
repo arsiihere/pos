@@ -1,3 +1,4 @@
+import { returnLineText } from '@pos/domain';
 import { t, type MessageKey } from '../../../i18n';
 import { codeWords, differenceText } from '../../audit/labels';
 import { en, fill } from '../../../i18n/en';
@@ -160,7 +161,10 @@ function voidItem(e: AuditEntryView, d: Record<string, unknown>, bill: string | 
   if (!ITEM_ROWS.has(e.action)) return bill;
   const what =
     e.action === 'bill_items_returned'
-      ? (e.return_items ?? []).filter((l) => l.name !== null).map((l) => `${l.units} × ${l.name}`).join(', ')
+      ? (e.return_items ?? [])
+          .filter((l) => l.name !== null)
+          .map((l) => returnLineText(l.name!, l.units, l.share ?? null)) // ⚠️ 05 v1.0.91 QA26-9: "½ of 1 × …" on a split receipt
+          .join(', ')
       : e.item_name == null
         ? ''
         : typeof d['units'] === 'number'

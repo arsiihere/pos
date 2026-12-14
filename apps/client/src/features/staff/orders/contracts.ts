@@ -24,6 +24,9 @@ export interface PendingComp {
   alert_id: string;
   units: number;
   value_minor: number;
+  /** ⚠️ 01d v1.3.41 QA26-5 (additive): who asked (the request's display), and who it waits for (hub `waitingFor`) */
+  requester_name?: string | null;
+  waiting_for?: string[];
 }
 
 /** 02b §4.2 `LineView` (hub orders/contracts.ts). Money in minor units (paisa). */

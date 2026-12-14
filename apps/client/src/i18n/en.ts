@@ -1749,6 +1749,12 @@ export const en = {
   'alerts.open': 'Open',
   'alerts.more_new': '{n} more new',
   'alerts.stack_waiting': '+{n} waiting',
+  'alerts.band_empty': 'New alerts show here', // ⚠️ 01d v1.3.41 QA26-3: the phone's alert band, empty
+  // ⚠️ 01d v1.3.41 QA26-5: who a waiting request waits for (waitingForText), from the hub's waiting_for
+  'alerts.waiting_for_one': 'waiting for {name}',
+  'alerts.waiting_for_two': 'waiting for {a} or {b}',
+  'alerts.waiting_for_many': 'waiting for {a}, {b} or {n} more',
+  'alerts.waiting_for_none': 'waiting for a manager to sign in',
   // ⚠️ 02b v1.0.33 QR3-5 (QA-R3): how late a Running late banner is
   'alerts.slip_late': 'about {n} min late',
   'alerts.open_inbox': 'Open inbox',
@@ -5006,6 +5012,9 @@ export const en = {
   'billing.desk.returned_all': 'returned', // ⚠️ 05 v1.0.90 QA25-9: every unit / share came back — no count
   'billing.desk.returned_shares': '{n} of {m} shares returned', // ⚠️ 05 v1.0.90 QA25-9: a line billed on several receipts
   'billing.desk.pay_later_making': 'Pay later · being made', // ⚠️ 05 v1.0.90 QA25-10: an unpaid takeaway whose food is not ready
+  'billing.desk.pay_later_ready': 'Pay later · ready', // ⚠️ 05 v1.0.91 QA26-11: a pay-later token of counter items only (ready now)
+  'billing.desk.split_free_with': 'With person {n}', // ⚠️ 05 v1.0.91 QA26-1: a comped line in the split sheet, placed by itself
+  'billing.desk.split_free_goes': 'Goes with {item}', // ⚠️ 05 v1.0.91 QA26-1: its anchor line not placed yet
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29, lane-05/qa1-client-desk) ----
   'billing.desk.take_wallets': 'Wallets · my shift',
   'billing.desk.take_to_verify': '{amount} to verify ({n})',
@@ -5025,6 +5034,7 @@ export const en = {
   'billing.desk.my_requests': 'Your requests waiting',
   'billing.desk.my_request_wait': 'waiting {n} min',
   'billing.desk.my_requests_none': 'None waiting', // ⚠️ 05 v1.0.55 QA5-11 (rail jump): the fixed requests block, empty
+  'billing.desk.my_request_wait_for': '{who} · {n} min', // ⚠️ 01d v1.3.41 QA26-5: who it waits for, then how long
   'billing.desk.take_back': 'Take back',
   'billing.desk.r_miscounted': 'I may have miscounted',
   // ---- end 05 v1.0.47 desk ----
@@ -5507,6 +5517,8 @@ export const en = {
   'dn.ap.comp': 'Comp waiting · {units} {item}',
   'dn.ap.t': 'Void waiting · {units} {item}',
   'dn.ap.s': 'Asked by {name} · a manager answers on their own phone.',
+  'dn.ap.s_for': 'Asked by {name} · {waiting}', // ⚠️ 01d v1.3.41 QA26-5: who asked, who it waits for (askedByText)
+  'dn.ap.s_anon': 'A manager answers on their own phone.', // ⚠️ 01d v1.3.41 QA26-5: asker not known (an older hub), never "Someone"
   'dn.ap.take_back': 'Take back',
   'dn.ctx.table': 'Table {c}',
   'dn.ctx.table_sub': '{floor} · {g} guests · {who}',

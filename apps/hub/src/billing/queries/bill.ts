@@ -141,6 +141,9 @@ export interface BillView {
     added_after_close: boolean;
     /** 05 v1.0.33 §6.1 (STAB-5): order_lines.part_of, the first part of a split line (02b v1.0.20); null = not split */
     part_of: string | null;
+    /** ⚠️ 05 v1.0.91 QA26-1 (additive, R29): a deal part's deal line / an option child's item line (02b); null otherwise.
+     *  An item split places it with that line (§3.8 `deal_whole` / `option_with_parent`) */
+    parent_order_item_id: string | null;
     /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): Σ the units closed splits invoiced of this line (any mode: an equal / amount close
      *  invoices a share of every unit), so live − closed_units is what an item plan may still place (§3.8) */
     closed_units: number;
@@ -1028,6 +1031,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       ],
       added_after_close: hasClosed && !discountLines.has(l.order_item_id),
       part_of: l.part_of,
+      parent_order_item_id: l.line_kind === 'deal_part' || l.line_kind === 'option_child' ? l.parent_order_item_id : null, // ⚠️ 05 v1.0.91 QA26-1
       closed_units: closedUnits.get(l.order_item_id)?.units ?? 0,
       returned_units: returnedUnits.get(l.order_item_id) ?? 0,
     })),
