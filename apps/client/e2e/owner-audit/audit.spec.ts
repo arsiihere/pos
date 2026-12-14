@@ -1,0 +1,250 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Page } from '@playwright/test';
+import type { OwnerHomeView, OwnerRuleRow } from '@pos/domain';
+import { BRANCHES, DAYS, HOME, LEAKS, NOW, RULES, SALES } from '../../src/features/owner-view/fixtures';
+
+// 07 v0.9.7 §21 (sizes not testable in Chrome QA): every screen and main state of the owner view, on the BUILT owner
+// app (several branches: All branches; one branch: its Dashboard) and the hub owner page, at the four sizes of the
+// config's projects, in English and Urdu. Every read is answered from the screen-test fixtures (page.route), so the
+// audit needs no hub and no cloud. For each page it checks:
+//   1. no horizontal overflow (the document and the scrolling content box);
+//   2. every section is reachable: the mouse wheel over the content walks to the bottom, every card / hero is seen
+//      on the way, and the End key reaches the same bottom (keyboard);
+//   3. no text under 14 px (every element that holds text, hidden ones aside).
+// It saves one full-page screenshot per page to docs/design/handoff/07-owner-view/build-shots/ (INDEX.html: teardown.ts).
+
+const SHOTS = fileURLToPath(new URL('../../../../docs/design/handoff/07-owner-view/build-shots/', import.meta.url));
+mkdirSync(SHOTS, { recursive: true });
+
+type Json = Record<string, unknown>;
+interface State {
+  key: string;
+  label: string;
+  home: (() => Json) | 'no-data';
+  range?: (base: Json) => Json;
+  days?: unknown[];
+  hash?: string;
+}
+
+const head = (over: Partial<OwnerHomeView>): Json => ({ ...HOME, ...over }) as unknown as Json;
+const many = (n: number): OwnerRuleRow[] => Array.from({ length: n }, (_, i) => ({ ...RULES[i % RULES.length]!, ref: RULES[i % RULES.length]!.ref === null ? null : `${RULES[i % RULES.length]!.ref}-${i}` }));
+const since = NOW - 9 * 60_000;
+
+const STATES: State[] = [
+  { key: 'normal', label: 'Normal (live)', home: () => head({}) },
+  {
+    key: 'busy',
+    label: 'Busy (50 rows to look at, long names)',
+    home: () => head({ rules: { rows: many(50), total: 64, more: 14 } }),
+    range: (v) => ({ ...v, items: Array.from({ length: 40 }, (_, i) => ({ ...SALES.items![i % 3]!, item_id: `I${i}` })) }),
+  },
+  { key: 'not-live', label: 'Not live (hub offline)', home: () => head({ not_live: 'hub_offline', not_live_since: since }), range: (v) => ({ ...v, not_live: 'hub_offline', not_live_since: since }) },
+  { key: 'needs-reset', label: 'Needs a Reset', home: () => head({ not_live: 'needs_reset', not_live_since: since }), range: (v) => ({ ...v, not_live: 'needs_reset', not_live_since: since }) },
+  {
+    key: 'earlier-hub',
+    label: 'Earlier hub, not closed',
+    home: () => head({ open: false, earlier_hub: ['BD-11'], not_closed_earlier_hub: ['BD-11'] }),
+    range: (v) => ({ ...v, earlier_hub: ['BD-11'], not_closed_earlier_hub: ['BD-11'] }),
+  },
+  {
+    key: 'day-2',
+    label: 'Day 2 (second session of a date)',
+    hash: '?day=BD-5b',
+    home: () =>
+      head({
+        scope: 'session',
+        open: false,
+        sessions: [{ ...HOME.sessions[0]!, business_day_id: 'BD-5b', business_date: '2026-12-05', closed: true, z_no: 337, closed_at: NOW - 6 * 86_400_000 }],
+      }),
+  },
+  { key: 'no-data', label: 'No data from this branch yet', home: 'no-data', days: [] },
+];
+
+const TABS = ['home', 'sales', 'leakage'] as const;
+const LANGS = ['en', 'ur'] as const;
+
+const NOT_FOUND = { error: { code: 'BUSINESS_DAY_NOT_FOUND', message: 'none', details: { business_day_id: null }, request_id: 'R' } };
+const ok = (data: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ data }) });
+const missing = () => ({ status: 404, contentType: 'application/json', body: JSON.stringify(NOT_FOUND) });
+
+/** Every read the pages make, from the fixtures; anything else is a 404. */
+async function answer(page: Page, state: State, branches: string[]): Promise<void> {
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    const p = url.pathname;
+    const range = (base: Json) => (state.range === undefined ? base : state.range(base));
+    if (p === '/v1/admin/branches')
+      return route.fulfill(ok({ branches: branches.map((b, i) => ({ branch_id: b, name: ['Main Boulevard', 'Gulberg', 'DHA Phase 6 — the long name branch'][i] ?? b, status: 'active' })) }));
+    if (p.endsWith('owner-view/days') || p.endsWith('/owner-days')) return route.fulfill(ok({ sessions: state.days ?? DAYS }));
+    if (p.endsWith('owner-view/home') || p.endsWith('/owner-home')) return route.fulfill(state.home === 'no-data' ? missing() : ok(state.home()));
+    if (p.endsWith('owner-view/sales') || p.endsWith('/owner-sales')) return route.fulfill(state.home === 'no-data' ? missing() : ok(range(SALES as unknown as Json)));
+    if (p.endsWith('owner-view/leaks') || p.endsWith('/owner-leaks')) return route.fulfill(state.home === 'no-data' ? missing() : ok(range(LEAKS as unknown as Json)));
+    if (p.endsWith('owner-view/branches')) {
+      const [a, b, c] = BRANCHES.cards;
+      const cards = [a!, { ...b!, open: false, not_live: null, not_live_since: null }, { ...c!, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, utc_offset_ms: null, synced: false }];
+      return route.fulfill(ok({ ...BRANCHES, cards }));
+    }
+    if (p.startsWith('/v1/') || p.startsWith('/admin/queries/')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":{"code":"ROUTE_NOT_FOUND","message":"audit","details":{},"request_id":"R"}}' });
+    return route.continue();
+  });
+}
+
+async function signIn(page: Page, branches: string[]): Promise<void> {
+  await page.addInitScript((ids) => {
+    sessionStorage.setItem('owner_access_token', 'A1');
+    sessionStorage.setItem('owner_refresh_token', 'R1');
+    sessionStorage.setItem('owner_user', JSON.stringify({ user_id: 'U1', display_name: 'Arif', tenant_id: 'T1', allowed_branch_ids: ids }));
+    sessionStorage.setItem('admin_session_token', 'S1');
+    sessionStorage.setItem('admin_staff_id', 'ST1');
+    sessionStorage.setItem('admin_name', 'Arif');
+    sessionStorage.setItem('admin_permissions', JSON.stringify({ 'view-reports': true }));
+  }, branches);
+}
+
+interface Audit {
+  overflow: string | null;
+  unseen: string[];
+  wheelBottom: boolean;
+  keyBottom: boolean;
+  small: string[];
+}
+
+/** The three checks, run in the page. */
+async function audit(page: Page): Promise<Audit> {
+  await page.evaluate(() => document.fonts.ready);
+  const box = await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>('.ov-content');
+    return el !== null && getComputedStyle(el).overflowY === 'auto' ? '.ov-content' : null;
+  });
+  const overflow = await page.evaluate((sel) => {
+    const w = window.innerWidth;
+    if (document.documentElement.scrollWidth > w + 1) return `document ${document.documentElement.scrollWidth} > ${w}`;
+    const el = sel === null ? null : document.querySelector<HTMLElement>(sel);
+    if (el !== null && el.scrollWidth > el.clientWidth + 1) return `${sel} ${el.scrollWidth} > ${el.clientWidth}`;
+    return null;
+  }, box);
+  const small = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+      const own = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim().length > 0);
+      if (!own || el.closest('[aria-hidden="true"], svg, script, style') !== null) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || el.getClientRects().length === 0) continue;
+      const px = parseFloat(cs.fontSize);
+      if (px < 14) out.push(`${px}px "${(el.textContent ?? '').trim().slice(0, 30)}" <${el.tagName.toLowerCase()} class="${el.className}">`);
+    }
+    return out.slice(0, 10);
+  });
+  // wheel walk: every section must pass through the viewport, and the walk must end at the bottom
+  const sections = '.ov-card, .ov-hero, .ov-bcard, .ov-notlive, .ov-note, .ov-foot';
+  const total = await page.locator(sections).count();
+  const seen = new Set<number>();
+  const vp = page.viewportSize()!;
+  // over the content (in Urdu the side nav is on the right)
+  const content = await page.locator('.ov-root').first().boundingBox();
+  await page.mouse.move(content === null ? vp.width / 2 : content.x + content.width / 2, vp.height / 2);
+  const look = () =>
+    page.evaluate((sel) => {
+      const ids: number[] = [];
+      document.querySelectorAll<HTMLElement>(sel).forEach((el, i) => {
+        const r = el.getBoundingClientRect();
+        if (r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) ids.push(i);
+      });
+      return ids;
+    }, sections);
+  const pos = () =>
+    page.evaluate((sel) => {
+      const el = sel === null ? null : document.querySelector<HTMLElement>(sel);
+      return el === null ? { top: window.scrollY, max: document.documentElement.scrollHeight - window.innerHeight } : { top: el.scrollTop, max: el.scrollHeight - el.clientHeight };
+    }, box);
+  for (let i = 0; i < 80; i += 1) {
+    (await look()).forEach((id) => seen.add(id));
+    const before = await pos();
+    if (before.top >= before.max - 1) break;
+    await page.mouse.wheel(0, vp.height * 0.6);
+    await page.waitForTimeout(120);
+    if ((await pos()).top === before.top) break;
+  }
+  (await look()).forEach((id) => seen.add(id));
+  const end = await pos();
+  const wheelBottom = end.top >= end.max - 1;
+  const unseen = await page.evaluate(
+    ({ sel, seenIds }) => [...document.querySelectorAll<HTMLElement>(sel)].map((el, i) => ({ i, el })).filter(({ i, el }) => !seenIds.includes(i) && el.getBoundingClientRect().height > 0).map(({ el }) => `${el.className} ${el.dataset['card'] ?? ''}`.trim()),
+    { sel: sections, seenIds: [...seen] },
+  );
+  // keyboard: back to the top, then End from the content
+  await page.evaluate((sel) => {
+    const el = sel === null ? null : document.querySelector<HTMLElement>(sel);
+    if (el === null) window.scrollTo(0, 0);
+    else el.scrollTop = 0;
+  }, box);
+  // a click on plain text inside the content (no control) puts the keyboard in the scrolling box, as a person does
+  const plain = page.locator('.ov-root :is(.ov-card__p, .ov-hero__s, .ov-line, p)').first();
+  const at = (await plain.count()) > 0 ? await plain.boundingBox() : null;
+  if (at !== null) await page.mouse.click(at.x + 2, at.y + Math.min(4, at.height / 2));
+  await page.keyboard.press('End');
+  // a smooth scroll: wait until it settles
+  let key = await pos();
+  for (let i = 0; i < 20; i += 1) {
+    await page.waitForTimeout(100);
+    const next = await pos();
+    if (next.top === key.top) break;
+    key = next;
+  }
+  const keyBottom = key.top >= key.max - 1;
+  void total;
+  return { overflow, unseen, wheelBottom, keyBottom, small };
+}
+
+function shotName(project: string, where: string, state: string, tab: string, lang: string): string {
+  return `${where}-${state}-${tab}-${lang}-${project}.jpg`;
+}
+
+async function check(page: Page, name: string, save: boolean): Promise<void> {
+  await page.waitForSelector('.ov-root');
+  await page.waitForFunction(() => document.querySelector('.ov-loading') === null);
+  if (save) {
+    // the desktop shell scrolls inside .pos-content: for the picture only, let it grow so the full page shows everything
+    const grow = await page.addStyleTag({ content: '.pos-page--fit{height:auto!important;overflow:visible!important}.pos-shell__main>.pos-content{overflow:visible!important}' });
+    await page.screenshot({ path: join(SHOTS, name), fullPage: true, type: 'jpeg', quality: 55 });
+    await grow.evaluate((el) => el.remove());
+  }
+  const a = await audit(page);
+  expect.soft(a.overflow, `${name}: horizontal overflow`).toBeNull();
+  expect.soft(a.unseen, `${name}: sections the wheel never reached`).toEqual([]);
+  expect.soft(a.wheelBottom, `${name}: the wheel reaches the bottom`).toBe(true);
+  expect.soft(a.keyBottom, `${name}: End reaches the bottom`).toBe(true);
+  expect.soft(a.small, `${name}: text under 14 px`).toEqual([]);
+}
+
+for (const lang of LANGS) {
+  test(`owner app · All branches · ${lang}`, async ({ page }, info) => {
+    const ids = ['B1', 'B2', 'B3'];
+    await signIn(page, ids);
+    await answer(page, STATES[0]!, ids);
+    await page.goto(`/owner/?lang=${lang}#/dashboard`);
+    await check(page, shotName(info.project.name, 'owner', 'all-branches', 'cards', lang), true);
+  });
+
+  for (const state of STATES) {
+    for (const tab of TABS) {
+      test(`owner app · ${state.key} · ${tab} · ${lang}`, async ({ page }, info) => {
+        await signIn(page, ['B1']);
+        await answer(page, state, ['B1']);
+        const q = state.hash === undefined ? `?tab=${tab}` : `${state.hash}&tab=${tab}`;
+        await page.goto(`/owner/?lang=${lang}#/dashboard${q}`);
+        // screenshots: every tab of the normal day; the Home of every other state (all are checked)
+        await check(page, shotName(info.project.name, 'owner', state.key, tab, lang), state.key === 'normal' || tab === 'home');
+      });
+    }
+  }
+
+  test(`hub page · normal · home · ${lang}`, async ({ page }, info) => {
+    await signIn(page, ['B1']);
+    await answer(page, STATES[0]!, ['B1']);
+    await page.goto(`/admin/owner/?lang=${lang}#/?tab=home`);
+    await check(page, shotName(info.project.name, 'hub', 'normal', 'home', lang), true);
+  });
+}
