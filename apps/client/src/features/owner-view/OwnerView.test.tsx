@@ -1635,3 +1635,17 @@ describe('[Q07-73, v0.9.7 §21] Rs 0 splits are hidden; "compared at the same ti
     expect(m.text()).toContain('Includes tax');
   });
 });
+
+describe('[Q-11, v0.9.7 §21] Busiest hour: a usual of Rs 0 from 2 or more dates reads "usual Rs 0", not "—"', () => {
+  it('the usual has no sales in the busiest hour (short or zero usual_hours) → "(usual Rs 0)"', async () => {
+    window.location.hash = '#/?tab=sales';
+    const hours = SALES.by_hour!.hours.map((h, i) => (i === 4 ? { ...h, sales_minor: 99_999_900 } : h));
+    for (const usual_hours of [SALES.by_hour!.usual_hours!.slice(0, 3), SALES.by_hour!.usual_hours!.map(() => 0)]) {
+      m.unmount();
+      m = mount();
+      const view = { ...SALES, by_hour: { ...SALES.by_hour!, hours, usual_hours } };
+      await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+      expect(q('[data-card="by-hour"] .ov-card__p')?.textContent).toContain('(usual Rs 0)');
+    }
+  });
+});

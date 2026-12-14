@@ -156,7 +156,8 @@ function ByHour({ byHour, label, open, live }: { byHour: NonNullable<OwnerSalesV
             v={{
               h: <Ltr>{`${hourLabel(busiest)}–${hourLabel(busiest + 1)}`}</Ltr>,
               rs: <Rs minor={hours[busiest]!.sales_minor} />,
-              u: usual[busiest] === undefined ? '—' : <Rs minor={usual[busiest]!} />,
+              // Q-11 (v0.9.7 §21): with ≥ 2 usual dates, an hour with no usual sales is a usual of Rs 0, not "—"
+              u: byHour.baseline.n >= 2 ? <Rs minor={usual[busiest] ?? 0} /> : '—',
             }}
           />
         </p>
