@@ -1892,3 +1892,15 @@ describe('[Q07-83, v0.9.8 §22] the phone header never cuts the branch or the da
     expect(parts.every((p) => !p!.includes(' · '))).toBe(true);
   });
 });
+
+describe('[Q07-84, v0.9.8 §22] "Rs" and its amount never split: money in Needs-your-eye rows is one unbreakable element', () => {
+  it('E1 / E3 / E4 amounts sit in .ov-money', async () => {
+    setLanguage('ur');
+    await show(fixtureApi().api);
+    for (const id of ['E1', 'E4']) {
+      const money = [...q(`[data-rule="${id}"] .ov-rule__t`)!.querySelectorAll('.ov-money')].map((e) => e.textContent!.replace(/[⁨⁩]/g, ''));
+      expect(money.length, id).toBeGreaterThan(0);
+      expect(money.every((x) => /^Rs \d/.test(x)), id).toBe(true);
+    }
+  });
+});

@@ -105,6 +105,7 @@
 .ov-note--info, .ov-help { background: var(--info-tint); color: var(--ov-ink); }
 .ov-help { margin: 0; padding: var(--space-3); border-radius: var(--radius-md); font-size: 14px; line-height: 20px; }
 .ov-note-s { margin: 0; font-size: 14px; color: var(--ov-muted); }
+.ov-same { padding: var(--space-3) var(--space-4); } /* Q07-84: the hub page's note keeps off the screen edge (Urdu glyphs overhang) */
 .ov-loading { margin: 0; padding: var(--space-6); text-align: center; font-size: 16px; color: var(--ov-muted); }
 .ov-stamp { display: block; font-size: 14px; color: var(--ov-muted); }
 .ov-foot { display: flex; flex-direction: column; gap: var(--space-1); font-size: 14px; color: var(--ov-muted); }
@@ -190,7 +191,7 @@
 .ov-bars__col .ov-bar--muted { position: absolute; inset: 0 0 22px; pointer-events: none; }
 .ov-bars__col .ov-bar__fill { inline-size: 100%; block-size: var(--w, 0%); border-radius: 4px 4px 0 0; }
 .ov-bars__col .ov-bar--muted .ov-bar__fill { background: none; border-block-start: 2px dashed var(--ov-muted); }
-.ov-bars__x { block-size: 20px; font-size: 14px; text-align: center; color: var(--ov-muted); overflow: hidden; white-space: nowrap; }
+.ov-bars__x { display: flex; justify-content: center; block-size: 20px; font: 600 14px/20px var(--ov-font); color: var(--ov-muted); white-space: nowrap; } /* Q07-84: a Latin line box (never clipped in Urdu); a label may spill into its unlabelled neighbours */
 
 /* ---------- chart (so far vs usual) ---------- */
 .ov-chart { margin: 0; color: var(--ov-on-hero); }

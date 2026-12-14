@@ -14,7 +14,8 @@ import { BRANCHES, DAYS, HOME, LEAKS, NOW, RULES, SALES } from '../../src/featur
 //      on the way, and the End key reaches the same bottom (keyboard);
 //   3. no text under 14 px (every element that holds text, hidden ones aside);
 //   4. (v0.9.8 §22 Q07-75) no two text runs overlap: the boxes of every line of every text node, compared pairwise,
-//      never intersect; and no text runs past the side of the screen (an RTL overflow does not widen the page).
+//      never intersect; no text runs past the side of the screen (an RTL overflow does not widen the page), and no
+//      text is cut by a box that hides its overflow (Q07-84: the hour axis).
 // It saves one full-page screenshot per page to docs/design/handoff/07-owner-view/build-shots/ (INDEX.html: teardown.ts).
 
 const SHOTS = fileURLToPath(new URL('../../../../docs/design/handoff/07-owner-view/build-shots/', import.meta.url));
@@ -117,11 +118,12 @@ interface Audit {
 async function textBoxes(page: Page): Promise<{ clash: string[]; offEdge: string[] }> {
   return page.evaluate(() => {
     const runs: Array<{ n: number; t: string; r: DOMRect; top: number; bottom: number }> = [];
-    const root = document.querySelector('.ov-root');
-    if (root === null) return { clash: [], offEdge: [] };
-    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
+    const cut: string[] = [];
     let k = 0;
+    // the owner view, and the hub page's note under it
+    for (const root of document.querySelectorAll('.ov-root, .ov-same')) {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n !== null; n = walk.nextNode(), k += 1) {
       const text = (n.textContent ?? '').replace(/[\u2068\u2069]/g, '').trim();
       const el = n.parentElement;
@@ -136,7 +138,16 @@ async function textBoxes(page: Page): Promise<{ clash: string[]; offEdge: string
         const mid = (r.top + r.bottom) / 2;
         const half = Math.min(r.height, lh) / 2;
         runs.push({ n: k, t: text.slice(0, 24), r, top: mid - half, bottom: mid + half });
+        // the nearest box that hides its overflow must hold the line's slot
+        for (let box: HTMLElement | null = el; box !== null && box !== root; box = box.parentElement) {
+          const o = getComputedStyle(box);
+          if (o.overflowX === 'visible' && o.overflowY === 'visible') continue;
+          const b = box.getBoundingClientRect();
+          if (mid - half < b.top - 1 || mid + half > b.bottom + 1 || r.left < b.left - 1 || r.right > b.right + 1) cut.push(`"${text.slice(0, 24)}" cut by <${box.tagName.toLowerCase()} class="${box.className}">`);
+          break;
+        }
       }
+    }
     }
     const clash: string[] = [];
     // 2 px of slack: glyph boxes of adjoining lines and runs may touch
@@ -150,7 +161,7 @@ async function textBoxes(page: Page): Promise<{ clash: string[]; offEdge: string
         if (x > 2 && y > 2) clash.push(`"${runs[i]!.t}" × "${runs[j]!.t}"`);
       }
     const w = document.documentElement.clientWidth;
-    const offEdge = runs.filter(({ r }) => r.left < -1 || r.right > w + 1).map(({ t, r }) => `"${t}" ${Math.round(r.left)}…${Math.round(r.right)} of ${w}`).slice(0, 8);
+    const offEdge = [...runs.filter(({ r }) => r.left < -1 || r.right > w + 1).map(({ t, r }) => `"${t}" ${Math.round(r.left)}…${Math.round(r.right)} of ${w}`), ...cut].slice(0, 8);
     return { clash, offEdge };
   });
 }
@@ -263,7 +274,7 @@ async function check(page: Page, name: string, save: boolean): Promise<void> {
   expect.soft(a.keyBottom, `${name}: End reaches the bottom`).toBe(true);
   expect.soft(a.small, `${name}: text under 14 px`).toEqual([]);
   expect.soft(boxes.clash, `${name}: text boxes overlap`).toEqual([]);
-  expect.soft(boxes.offEdge, `${name}: text past the side of the screen`).toEqual([]);
+  expect.soft(boxes.offEdge, `${name}: text past the side of the screen or cut by its box`).toEqual([]);
 }
 
 for (const lang of LANGS) {

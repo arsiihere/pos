@@ -157,6 +157,8 @@ function ByHour({ byHour, label, open, live }: { byHour: NonNullable<OwnerSalesV
   const last = Math.max(hours.length, usual.length);
   const top = Math.max(1, ...hours.map((h) => h.sales_minor), ...usual);
   const wd = weekdayName(byHour.baseline.weekday);
+  // Q07-84 (v0.9.8 §22): at most ~6 hour labels, so each has room (the unlabelled columns beside it)
+  const every = Math.max(1, Math.ceil((last - firstIdx) / 6));
   return (
     <Card name="by-hour" title={t('owner_view.by_hour')}>
       {!hours.some((h) => h.sales_minor > 0) && <p className="ov-card__p">{t('owner_view.no_sales')}</p>}
@@ -182,7 +184,7 @@ function ByHour({ byHour, label, open, live }: { byHour: NonNullable<OwnerSalesV
             <li key={i} className="ov-bars__col" data-hour={i} title={`${hourLabel(i)}: ${money(v)}`}>
               <Bar share={v / top} />
               {u !== undefined && <Bar share={u / top} tone="muted" />}
-              <span className="ov-bars__x">{hourLabel(i)}</span>
+              <span className="ov-bars__x">{k % every === 0 ? hourLabel(i) : ''}</span>
             </li>
           );
         })}

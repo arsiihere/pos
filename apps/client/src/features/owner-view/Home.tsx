@@ -6,7 +6,7 @@ import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt, DtText } from '../desk/i18n';
 import type { OwnerDayRow } from './api';
-import { addDays, clock, dataAt, dateLabel, dayMonth, delta, minuteLabel, money, openHour, pct, times, usualDates, weekdayName } from './format';
+import { addDays, clock, dataAt, dateLabel, dayMonth, delta, minuteLabel, openHour, pct, times, usualDates, weekdayName } from './format';
 import { staffName } from './labels';
 import type { OwnerFocus, OwnerTab } from './OwnerView';
 import { shownSession } from './OwnerView';
@@ -330,20 +330,21 @@ const RULE_ICON: Record<OwnerRuleRow['id'], IconName> = {
 };
 
 /** One Needs-your-eye row's words (strings-table e1–e10). */
-function ruleText(view: OwnerHomeView, rule: OwnerRuleRow): { title: string; sub: string } {
+// Q07-84 (v0.9.8 §22): money goes in as <Rs> (one unbreakable LTR run), never as text "Rs" + a breakable space
+function ruleText(view: OwnerHomeView, rule: OwnerRuleRow): { title: ReactNode; sub: ReactNode } {
   const off = view.utc_offset_ms;
   const wd = weekdayName(view.baseline.weekday);
   switch (rule.id) {
     case 'E1':
-      return { title: fill(t(rule.variance_minor > 0 ? 'owner_view.e1_over' : 'owner_view.e1'), { rs: money(Math.abs(rule.variance_minor)) }), sub: fill(t('owner_view.shift_of'), { who: staffName(view.names, rule.staff_id) }) };
+      return { title: <Tx k={rule.variance_minor > 0 ? 'owner_view.e1_over' : 'owner_view.e1'} v={{ rs: <Rs minor={Math.abs(rule.variance_minor)} /> }} />, sub: fill(t('owner_view.shift_of'), { who: staffName(view.names, rule.staff_id) }) };
     case 'E2':
       return { title: fill(t('owner_view.e2'), { n: String(rule.count) }), sub: fill(t('owner_view.e2_s'), { d: rule.oldest_at === null ? '—' : clock(rule.oldest_at, off) }) };
     case 'E3':
-      return { title: fill(t('owner_view.e3'), { rs: money(rule.value_minor) }), sub: '' };
+      return { title: <Tx k="owner_view.e3" v={{ rs: <Rs minor={rule.value_minor} /> }} />, sub: '' };
     case 'E4':
       return {
         title: fill(t('owner_view.e4'), { x: times(rule.value_minor, rule.usual_minor) ?? '—', wd }),
-        sub: fill(t(view.open ? 'owner_view.e4_s' : 'owner_view.e4_s_closed'), { rs: money(rule.value_minor), u: money(rule.usual_minor) }),
+        sub: <Tx k={view.open ? 'owner_view.e4_s' : 'owner_view.e4_s_closed'} v={{ rs: <Rs minor={rule.value_minor} />, u: <Rs minor={rule.usual_minor} /> }} />,
       };
     case 'E6':
       return { title: t(rule.kind === 'void' ? 'owner_view.e6_void' : 'owner_view.e6_reopen'), sub: fill(t('owner_view.k.n'), { n: String(rule.count) }) };
@@ -445,7 +446,7 @@ function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: Ow
                   <b>{title}</b>{' '}
                   <span>
                     <span className="ov-sev">{t(urgent ? 'owner_view.eye.high' : 'owner_view.eye.med')}</span>
-                    {sub !== '' && ` · ${sub}`}
+                    {sub !== '' && <> · {sub}</>}
                   </span>
                 </span>
                 {rule.value_minor > 0 && (
