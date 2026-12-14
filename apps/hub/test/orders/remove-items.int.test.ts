@@ -213,7 +213,7 @@ let commandSeq = 0;
 
 type Entry = { order_item_id: string; units?: number };
 
-async function remove(who: Who, payload: { order_id: string; seating_id?: string; lines: Entry[] }, o: { counted?: boolean; commandId?: string } = {}): Promise<Reply> {
+async function remove(who: Who, payload: { order_id: string; seating_id?: string; lines: Entry[]; reason?: { reason_code: string; note?: string } }, o: { counted?: boolean; commandId?: string } = {}): Promise<Reply> {
   commandSeq += 1;
   const type = o.counted === true ? 'TestRemoveItemsCounted' : 'RemoveItems';
   const res = await hub.app.inject({
@@ -409,7 +409,7 @@ describe('RemoveItems (02b §6.2, §3.5)', () => {
     expect(eventCount()).toBe(before);
   });
 
-  it('[02b QA19-7] a line whose kitchen ticket printed is past stage 1: ITEM_WRONG_STAGE { stage: printed } (a void, 04), nothing appended; not printed yet → free, same statements', async () => {
+  it('[02b QA19-7; 02b v1.0.61 DN-B82, QA24-6] a line whose kitchen ticket printed is past stage 1: ITEM_WRONG_STAGE { stage: printed } (a void, 04), nothing appended; not printed yet → free, same statements', async () => {
     await start();
     const ali = signIn('S_ALI');
     const order_id = takeaway([
@@ -430,6 +430,10 @@ describe('RemoveItems (02b §6.2, §3.5)', () => {
     ticket('L1', 2);
     if (ticketOf('L2') !== ticketOf('L1')) ticket('L2', null);
     const before = eventCount();
+    // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the line read the screens get (LINE_COLUMNS: seating-orders, order-view) carries the
+    // same TICKET_PRINTED rule as RemoveItems' stage check — shown = done
+    const flags = (): Record<string, boolean | undefined> => Object.fromEntries((orderLines(db, [order_id]).get(order_id) ?? []).map((l) => [l.order_item_id, l.ticket_printed]));
+    expect(flags()).toEqual({ L1: true, L2: false });
     const printed = await remove(ali, { order_id, lines: [{ order_item_id: 'L1' }] }, { counted: true });
     expect(printed.status).toBe(409);
     expect(printed.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'L1', stage: 'printed' } });
@@ -437,6 +441,19 @@ describe('RemoveItems (02b §6.2, §3.5)', () => {
     const free = await remove(ali, { order_id, lines: [{ order_item_id: 'L2' }] }, { counted: true });
     expect(free.status).toBe(200);
     expect(lastStatements).toBe(2);
+  });
+
+  it('[02b v1.0.64 DN-B90] the only line removed with a reason: each ItemRemoved and the audit row carry it; `other` without a note → 400', async () => {
+    await start();
+    const ali = signIn('S_ALI');
+    const order_id = takeaway([{ order_item_id: 'L1', item_id: FX.naan, quantity: 1 }]);
+    const bad = await remove(ali, { order_id, lines: [{ order_item_id: 'L1' }], reason: { reason_code: 'other' } });
+    expect(bad.status).toBe(400);
+    const r = await remove(ali, { order_id, lines: [{ order_item_id: 'L1' }], reason: { reason_code: 'customer_changed_mind', note: 'left' } });
+    expect(r.status).toBe(200);
+    expect(ofType(r, 'ItemRemoved')).toEqual([{ order_item_id: 'L1', units: 1, reason_code: 'customer_changed_mind', note: 'left' }]);
+    const audit = hub.deps.db.prepare("SELECT reason FROM audit_entries WHERE action = 'item_removed'").pluck().all();
+    expect(audit).toEqual(['customer_changed_mind: left']);
   });
 
   it('[02b #18] Done from added → refused; served with no Start → refused (stage `added` only)', async () => {

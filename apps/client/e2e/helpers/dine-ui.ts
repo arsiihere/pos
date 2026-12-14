@@ -2,8 +2,8 @@ import { expect, type Browser, type BrowserContext, type Page } from '@playwrigh
 
 export interface Screen { context: BrowserContext; page: Page }
 
-/** a browser screen on a paired device (the pairing keys the hub's pair page writes), the app in English */
-export async function screenOn(browser: Browser, baseURL: string, device: { token: string; device_id: string; device_type: string }, o: { viewport?: { width: number; height: number }; path?: string; beforeLoad?: (context: BrowserContext) => Promise<void> } = {}): Promise<Screen> {
+/** a browser screen on a paired device (the pairing keys the hub's pair page writes), the app in English (`o.lang`: ⚠️ 02b v1.0.62 DN-B83, the layout gate's Urdu) */
+export async function screenOn(browser: Browser, baseURL: string, device: { token: string; device_id: string; device_type: string }, o: { viewport?: { width: number; height: number }; path?: string; beforeLoad?: (context: BrowserContext) => Promise<void>; lang?: 'en' | 'ur' } = {}): Promise<Screen> {
   const context = await browser.newContext({ viewport: o.viewport ?? { width: 1280, height: 800 } });
   // ⚠️ QA19-33: a network helper (helpers/net.ts) is installed before the first page loads
   await o.beforeLoad?.(context);
@@ -24,7 +24,7 @@ export async function screenOn(browser: Browser, baseURL: string, device: { toke
       }),
     { token: device.token, device_id: device.device_id, device_type: device.device_type },
   );
-  await page.goto(`${baseURL}${o.path ?? '/staff/'}?lang=en`);
+  await page.goto(`${baseURL}${o.path ?? '/staff/'}?lang=${o.lang ?? 'en'}`);
   return { context, page };
 }
 
@@ -37,6 +37,29 @@ export async function signIn(page: Page, name: string, pin: string, phone = fals
   await pad.locator('.btn--primary').click();
   const token = ((await (await answer).json()) as { data: { session_token: string } }).data.session_token;
   await expect(pad).toHaveCount(0);
+  return token;
+}
+
+/** lane-05 flaky-01: the sign-in's own landing done — after the PIN is taken the page reads the hub's session, clock and
+ *  config, goes to its landing screen, then reads the roster. A hash set before that landing is undone by it (CI:
+ *  QA25-11 "the desk rail never showed in 15 s"; QA7-27c the phone's request card found on #/approve, then the landing
+ *  moved it to #/takeaway and the next action waited out the test; slower reads under load make it likelier). Call before the PIN is entered; await before the test goes on to a screen. */
+export function untilSignInLanded(page: Page): Promise<unknown> {
+  let pinTaken = false;
+  const seen = (r: import('@playwright/test').Response) => {
+    if (r.url().endsWith('/auth/pin') && r.status() === 200) {
+      pinTaken = true;
+      page.off('response', seen);
+    }
+  };
+  page.on('response', seen);
+  return page.waitForResponse((r) => pinTaken && r.url().includes('/queries/staff-roster'));
+}
+/** signIn, then the sign-in's landing done (`untilSignInLanded`) */
+export async function signInLanded(page: Page, name: string, pin: string, phone = false): Promise<string> {
+  const landed = untilSignInLanded(page);
+  const token = await signIn(page, name, pin, phone);
+  await landed;
   return token;
 }
 
@@ -227,9 +250,15 @@ export async function cook(page: Page, table: string, item: string): Promise<voi
 }
 
 /** the table's sheet: tap a line (the line actions), Mark served, the ticked lines served */
-export async function markServed(page: Page, item: string): Promise<void> {
+export async function markServed(page: Page, item: string, o: { allReady?: boolean } = {}): Promise<void> {
   await sheet(page).getByText(item, { exact: true }).first().click();
   await page.getByRole('button', { name: /^Mark served/ }).first().click();
+  // ⚠️ 02a v1.1.31 DN-96 (3): a dish done at the Pass, not handed over, is listed unticked — the waiter ticks it on purpose
+  const box = page.getByRole('checkbox').filter({ hasText: item }).first();
+  if ((await box.getAttribute('aria-checked')) !== 'true') await box.click();
+  // `allReady`: the waiter also ticks every other dish reading Ready (took the whole round from the Pass)
+  if (o.allReady === true)
+    for (const c of await page.getByRole('checkbox').filter({ hasText: /Ready/ }).all()) if ((await c.getAttribute('aria-checked')) !== 'true') await c.click();
   await page.getByRole('button', { name: /^Mark \d+ served/ }).click();
   await expect(page.getByRole('button', { name: /^Mark \d+ served/ })).toHaveCount(0);
 }
@@ -245,6 +274,9 @@ export async function orderNote(page: Page, note: string): Promise<void> {
 // ------------------------------------------------------------------------------------------- the Pass
 
 /** the Pass card of a table */
+/** ⚠️ 03b v1.0.45 KR3-15: a dish name as the Pass row shows it (the menu's " — " reads " · "; pass/cards/marks.ts dishName) */
+export const passDish = (name: string): string => name.replace(/\s+—\s+/g, ' · ');
+
 export const passCard = (page: Page, table: string) => page.locator('article.pc', { has: page.locator('.pc__n', { hasText: new RegExp(`^${table}$`) }) });
 
 /** Ready to serve on the table's Pass card */
@@ -258,6 +290,13 @@ export async function passReady(page: Page, table: string): Promise<void> {
     await expect(pick).toHaveCount(0);
   }
   await expect(card.locator('.pc__rdy')).toBeVisible();
+}
+
+/** ⚠️ 02a v1.1.31 DN-94 (QA23-1): Hand over on the table's (only) Pass card, to `who` */
+export async function passHandOver(page: Page, table: string, who: string): Promise<void> {
+  await passCard(page, table).getByRole('button', { name: 'Hand over' }).click();
+  await page.locator('.dlg[role="dialog"] .rcv', { hasText: who }).click();
+  await expect(page.locator('.dlg[role="dialog"] .rcvs')).toHaveCount(0);
 }
 
 // ------------------------------------------------------------------------------------------- the bill and the table

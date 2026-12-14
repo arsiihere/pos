@@ -1,23 +1,27 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { newUlid } from '../../../../app/ulid';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { Dialog } from '../../../alerts/ui';
+import { billingApi, type RemovePreview } from '../../../billing/api';
+import { latestRead } from '../../../desk/latest-read';
+import { reasonPayload, reasonReady, RemoveReason, takesLastLine, type RemoveReasonState } from '../../../voids/RemoveReason';
 import { useShell } from '../../shell/hooks';
 import { definitiveRefusal } from '../../tables/errors';
 import type { RemoveItemsPayload, SeatingLine } from '../contracts';
 import { MONEY_DIR, money } from '../money';
 import { partEntries } from '../view/parts';
-import { atStageOne, lineStage, stageText } from '../view/stage';
+import { lineStage, removeBlock, stageText } from '../view/stage';
 import { showOrderError, voidOffered, type LineOrder } from '../view/LineActions';
 import { TkIco } from './icons';
+import { removeBillText } from './remove-bill';
 
 // ⚠️ 02b-TK L-CLIENT-6b item 5 (frame TokenRemove; MAPPING TK-D07; 02b §3.5, §6.2 RemoveItems; 04 §6.1 VoidItems): Remove /
 // cancel on a token is one dialog over the drawer — every live line of the token's orders: a line not started has a
 // per-unit stepper (free, RemoveItems), a line past stage 1 "Void · approval" (its 04 Void sheet). The bill line says
 // what the removal does to the money ("Bill goes from Rs 1,800 to Rs 1,550. Not paid yet, so no refund."); a paid bill
-// is reopened first (05 §3.10; v.refund_first). The frame's reason chips are NOT built: RemoveItems carries no reason
-// (02b §6.2; reported as a spec gap). One submission per order = one command_id each, kept for a retry after a lost
+// is reopened first (05 §3.10; v.refund_first). ⚠️ 02b v1.0.64 DN-B90: the reason chips show when an order's last
+// live line goes (the order is cancelled), and RemoveItems carries the reason. One submission per order = one command_id each, kept for a retry after a lost
 // reply (D32 / M19), as RemoveSheet does.
 
 export interface TkRemoveProps {
@@ -32,13 +36,6 @@ export interface TkRemoveProps {
   onBill(): void;
 }
 
-/** What n units of a line take off the bill: its total per unit (a weighed line goes whole). */
-export function unitValue(line: SeatingLine): number {
-  const total = line.line_total_minor ?? 0;
-  if (line.sale_unit !== 'piece' || line.live_units === 0) return total;
-  return Math.round(total / Math.max(1, line.units));
-}
-
 export function TkRemove(p: TkRemoveProps) {
   const shell = useShell();
   const [units, setUnits] = useState<ReadonlyMap<string, number>>(new Map());
@@ -50,7 +47,34 @@ export function TkRemove(p: TkRemoveProps) {
   const canTake = shell.permissions.allowed('take-order');
   const rows = p.orders.flatMap((order) => order.lines.filter((l) => l.parent_order_item_id === null && l.live_units > 0 && l.stage !== 'served').map((line) => ({ line, order })));
   const total = [...units.values()].reduce((a, b) => a + b, 0);
-  const off = rows.reduce((sum, { line }) => sum + (units.get(line.order_item_id) ?? 0) * unitValue(line), 0);
+  // ⚠️ 02b v1.0.64 DN-B90 (07 QA4: a takeaway's only line went with no reason): an order whose last live line goes is
+  // cancelled — a reason first, sent with that order's RemoveItems
+  const [why, setWhy] = useState<RemoveReasonState>({ reason: null, note: '' });
+  const emptied = p.orders.filter((o) => takesLastLine(o.lines, units)).map((o) => o.order_id);
+  const asksWhy = pending === null ? emptied.length > 0 : [...pending.values()].some((a) => a.payload.reason !== undefined);
+  const whyOk = !asksWhy || pending !== null || reasonReady(why);
+  // ⚠️ 05 v1.0.93 D7F-3: "Bill goes from … to …" is the hub's compute of exactly these RemoveItems lines (tax, rounding,
+  // cascades; the only item → Rs 0), never a desk sum; a paid (reopened) bill says what goes back
+  const entries = useMemo(
+    () => p.orders.flatMap((order) => [...units].filter(([id]) => order.lines.some((l) => l.order_item_id === id)).flatMap(([id, n]) => partEntries(order.lines, id, n))),
+    [p.orders, units],
+  );
+  const billApi = useMemo(() => billingApi(shell.api), [shell.api]);
+  const reads = useMemo(() => latestRead(), []);
+  const [preview, setPreview] = useState<RemovePreview | null>(null);
+  const anchor = p.orders[0]?.order_id ?? null;
+  useEffect(() => {
+    setPreview(null);
+    if (entries.length === 0 || anchor === null) return;
+    let live = true;
+    const ticket = reads.start();
+    void billApi.removePreview(anchor, entries).then((r) => {
+      if (live && r.ok && reads.fresh(ticket)) setPreview(r.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, [billApi, anchor, entries, reads]);
   const set = (id: string, n: number) => {
     if (pending !== null) return;
     setUnits((cur) => {
@@ -61,13 +85,15 @@ export function TkRemove(p: TkRemoveProps) {
     });
   };
   const send = async () => {
-    if (total === 0 || busy) return;
+    if (total === 0 || busy || !whyOk) return;
+    const reason = reasonPayload(why);
     const attempts =
       pending ??
       new Map(
         p.orders.flatMap((order) => {
           const lines = [...units].filter(([id]) => order.lines.some((l) => l.order_item_id === id)).flatMap(([id, n]) => partEntries(order.lines, id, n));
-          return lines.length === 0 ? [] : [[order.order_id, { commandId: newUlid(), payload: { order_id: order.order_id, ...(order.seating_id === undefined ? {} : { seating_id: order.seating_id }), lines } }] as const];
+          const why = reason !== null && emptied.includes(order.order_id) ? { reason } : {};
+          return lines.length === 0 ? [] : [[order.order_id, { commandId: newUlid(), payload: { order_id: order.order_id, ...(order.seating_id === undefined ? {} : { seating_id: order.seating_id }), lines, ...why } }] as const];
         }),
       );
     setPending(attempts);
@@ -113,10 +139,11 @@ export function TkRemove(p: TkRemoveProps) {
           const stage = lineStage(line);
           const stageWord = stage === null ? '' : stageText(stage, shell.clock.utcOffsetMs);
           const qty = line.sale_unit === 'piece' ? `${line.live_units}×` : '';
-          if (!atStageOne(line, order.lines)) {
+          const block = removeBlock(line, order.lines); // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the hub's own check and its words
+          if (block !== null) {
             const can = p.onVoid !== undefined && voidOffered(shell, line, order);
             return (
-              <div key={line.order_item_id} className="tk-il" data-line={line.order_item_id}>
+              <div key={line.order_item_id} className="tk-il" data-line={line.order_item_id} data-remove-block={block}>
                 <span className="tk-il__q num" dir="ltr">
                   {qty}
                 </span>
@@ -125,7 +152,7 @@ export function TkRemove(p: TkRemoveProps) {
                     <bdi>{line.name}</bdi>
                   </b>
                   <small>
-                    {stageWord} · {t(approval ? 'tr.void_mgr' : 'tr.void_ok')}
+                    {block === 'printed' ? t('remove.ticket_printed') : stageWord} · {t(approval ? 'tr.void_mgr' : 'tr.void_ok')}
                   </small>
                 </div>
                 {can && (
@@ -171,30 +198,34 @@ export function TkRemove(p: TkRemoveProps) {
           </button>
         </div>
       ) : (
-        p.bill !== null &&
+        preview !== null &&
         total > 0 && (
           <p className="tk-remove__bill" role="status">
             {(() => {
-              const [a, rest] = t('tr.bill').split('{from}');
-              const [b, c] = (rest ?? '').split('{to}');
-              return (
-                <>
-                  {a}
-                  <span dir={MONEY_DIR}>{money(p.bill.amount_minor)}</span>
-                  {b}
-                  <span dir={MONEY_DIR}>{money(Math.max(0, p.bill.amount_minor - off))}</span>
-                  {c}
-                </>
-              );
+              const txt = removeBillText(preview);
+              // the money figures stay left-to-right inside the sentence (Urdu too)
+              return t(txt.key)
+                .split(/(\{[a-z]+\})/)
+                .map((part, i) => {
+                  const k = /^\{([a-z]+)\}$/.exec(part)?.[1];
+                  return k !== undefined && txt.money[k] !== undefined ? (
+                    <span key={i} dir={MONEY_DIR}>
+                      {money(txt.money[k]!)}
+                    </span>
+                  ) : (
+                    part
+                  );
+                });
             })()}
           </p>
         )
       )}
+      {!paid && asksWhy && <RemoveReason state={why} onChange={setWhy} disabled={pending !== null} />}
       <div className="tk-dlg__acts">
         <button type="button" className="tk-btn tk-btn--lg" onClick={p.onClose}>
           {t('tr.keep')}
         </button>
-        <button type="button" className="tk-btn tk-btn--lg tk-btn--danger" aria-disabled={total === 0 || busy || paid} onClick={() => void send()}>
+        <button type="button" className="tk-btn tk-btn--lg tk-btn--danger" aria-disabled={total === 0 || busy || paid || !whyOk} onClick={() => void send()}>
           <TkIco name="trash" />
           {go}
         </button>

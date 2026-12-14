@@ -73,16 +73,24 @@ for (const lang of ["en", "ur"] as Lang[]) {
         );
         await signInPass(page, "Cook");
         await expect(page.locator("article.pc")).toHaveCount(1);
-        await expect(page.locator(".tko")).toHaveCount(0);
+        // ⚠️ 03b v1.0.40 KQ23-15 (6): a section that ended keeps its empty place (.tko--gone) until the tidy
+        await expect(page.locator(".tko:not(.tko--gone)")).toHaveCount(0);
 
         // the screen's window closes: the hub sees it drop
         await context.close();
-        const section = page.locator(".tko");
+        const section = page.locator(".tko:not(.tko--gone)");
         await expect(section).toBeVisible({ timeout: 30_000 });
         await expect(section).toContainText(
           tr(lang, "pass.takeover", { station }),
         );
         await expect(section.locator("article.kl")).toHaveCount(3);
+        // ⚠️ 03b v1.0.44 KQ26-8b (QA25-8, same class): a takeover card holds one item; its body shows it whole (was 72 px
+        // for 102 px in landscape, the name under a scroll bar; 185 px wide in portrait)
+        expect(
+          await section
+            .locator("article.kl .kl__body")
+            .evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight).length),
+        ).toBe(0);
 
         // run it from the Pass: Start, and Reprint (one ticket of this station)
         const first = section.locator("article.kl").first();

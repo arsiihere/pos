@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
-import { DeskScreen, type DeskScreenProps } from './DeskScreen';
+import { DeskScreen, OUTAGE_CLOSE_MS, type DeskScreenProps } from './DeskScreen';
 import type { FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from './testing/flows-fake';
 import { NotReceivedDialog } from './manager/parts';
@@ -201,9 +201,14 @@ describe('[05 v1.0.52 QA4-1 R4-1, S2] no counter is left on a ready-to-pay scree
       await open('T7');
       await press('/');
       expect($('.tk-notes')).not.toBeNull();
-      for (let i = 0; i < 212; i += 1) {
-        clock += 1_000;
-        await act(async () => void vi.advanceTimersByTime(1_000));
+      // lane-05 flaky-01: 212 s untouched in 6 s steps (a heartbeat each step, two steps under the 10 s outage line; the
+      // desk reads its hold by wall clock, QA18-2 / QA18-3) — ~36 renders of the desk, not 212 (CPU-bound under load)
+      const step = 6_000;
+      expect(step + 3_000).toBeLessThan(OUTAGE_CLOSE_MS);
+      for (let t = 0; t < 212_000; t += step) {
+        const d = Math.min(step, 212_000 - t);
+        clock += d;
+        await act(async () => void vi.advanceTimersByTime(d));
       }
       await flush(8);
       expect($('.tk-notes')).toBeNull();

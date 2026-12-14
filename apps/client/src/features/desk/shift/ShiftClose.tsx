@@ -11,6 +11,7 @@ import { clockText, COUNT_NOTES, minorOf, money } from '../format';
 import type { DeskShift } from '../data/types';
 import { DIFF_REASONS, type DiffReason, type ShiftData, type ShiftNotes } from '../data/manager-types';
 import '../manager/styles';
+import { noteNeeded, noteReady } from '../reason-note';
 
 // 05 v1.0.43 DU-20 (frames ShiftClose, ShiftCloseConfirm, ShiftCloseResult, ShiftHandover, ShiftCloseUrdu; gen/
 // frames_flows.py `count_grid`, `shift_side`, frames_r2.py `shift_close_confirm`): My shift on the kiosk / tablet.
@@ -64,8 +65,10 @@ function notesOf(counts: readonly number[], coins: number): ShiftNotes {
 
 /** ⚠️ 05 v1.0.61 QA8-3 (R8-3): THE rule on the counter — a picked reason, and "Don't know" only with a typed note (the
  *  hub refuses it without one: 400 { field: note }) */
+export const DIFF_NOTE_NEEDED_BY: readonly DiffReason[] = ['unknown'];
+// ⚠️ 05 v1.0.88 QA24-12: the desk's one rule of a reason's note (reason-note.tsx), "Don't know" being this sheet's
 export function reasonReady(reason: DiffReason | null, note: string): boolean {
-  return reason !== null && (reason !== 'unknown' || note.trim() !== '');
+  return noteReady(reason, note, DIFF_NOTE_NEEDED_BY);
 }
 
 export function ShiftClose(p: ShiftCloseProps) {
@@ -397,7 +400,7 @@ export function ShiftClose(p: ShiftCloseProps) {
               </div>
               <div className="dk-fld">
                 {/* ⚠️ 05 v1.0.62 QA9-13 (R9-13): after "Don't know" the note is required — and says so (reasonReady) */}
-                <label data-diff-note-label>{diffReason === 'unknown' ? t('billing.shift.note_required') : dt('common.note')}</label>
+                <label data-diff-note-label>{noteNeeded(diffReason, DIFF_NOTE_NEEDED_BY) ? t('billing.shift.note_required') : dt('common.note')}</label>
                 <div className="dk-in">
                   <input className="dk-u3-note" dir="auto" maxLength={200} value={diffNote} onChange={(e) => setDiffNote(e.currentTarget.value)} />
                 </div>

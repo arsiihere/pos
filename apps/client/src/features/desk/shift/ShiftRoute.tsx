@@ -40,12 +40,13 @@ export function ShiftRoute({ shiftId, back }: { shiftId?: string; back?: string 
     () =>
       liveShift({
         transport: shell.api as unknown as BillingTransport,
+        now: () => shell.clock.nowMs(), // ⚠️ 05 v1.0.86 QA23-4
         roster: async () => {
           const r = await shell.api.roster();
           return r.ok ? { ok: true, data: r.data.staff } : r;
         },
       }),
-    [shell.api],
+    [shell.api, shell.clock],
   );
   const offset = shell.clock.utcOffsetMs;
   // ⚠️ 05 v1.0.50 QD-9: the modes' kinds (Card = card-kind only, wallets their own lines)

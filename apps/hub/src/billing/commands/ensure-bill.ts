@@ -33,6 +33,9 @@ export interface BillDiscountState {
   reason_code: string;
   alert_id: string | null;
   frozen_minor: number | null;
+  /** ⚠️ 05 v1.0.88 QA23-8 (counter; read only, never in `discount_json`): the latest DiscountApplied's typed note
+   *  (`bill_texts`), null without one */
+  note?: string | null;
 }
 
 export interface BillRounding {
@@ -95,6 +98,9 @@ export interface BillHead {
   /** ⚠️ 05 v1.0.40 DG-14 (B22): a key bill's label for request cards — "#53" (+ its date when not the open day) or
    *  "PARKING ABC-123", from the key's root order in the same read; null for a seating bill or a key with no order */
   key_label: string | null;
+  /** ⚠️ 05 v1.0.93 D7F-5: a key bill's root order (its key's first order, cancelled or not; same read) — the identifier
+   *  when every order of the bill is cancelled (a reopened token with its only line removed); null for a seating bill */
+  key_root?: { order_type: string; token: number | null; car_number: string | null; car_type: string | null; business_date: string } | null;
 }
 
 interface OpenBillRow {
@@ -117,6 +123,8 @@ interface OpenBillRow {
   sc_bp: number | null;
   sc_removed: number | null;
   discount_json: string | null;
+  /** ⚠️ 05 v1.0.88 QA23-8 */
+  discount_note: string | null;
   split_mode: BillHead['split_mode'];
   buyer_waived: number | null;
   check_printed_at: number | null;
@@ -192,7 +200,11 @@ pick AS (
 SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
        ro.order_id AS o_id, ro.order_type AS o_type, ro.cancelled_at AS o_cancelled_at, ro.placed_by AS o_placed_by, ro.business_date AS o_business_date,
        b.bill_id, b.scope, b.seating_id AS b_seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.sc_bp, b.sc_removed,
-       b.discount_json, b.split_mode, b.buyer_waived, ${CHECK_PRINTED_AT('b')} AS check_printed_at, ${CHECK_OLD_AMOUNT('b', 'b.seating_id')} AS check_old, b.reopen_count, b.reopen_mode, b.absorbed_into,
+       b.discount_json,
+       -- ⚠️ 05 v1.0.88 QA23-8 (counter): the discount's typed note — the latest DiscountApplied's note_id in bill_texts
+       CASE WHEN b.discount_json IS NULL THEN NULL ELSE (SELECT x.text FROM bill_texts x WHERE x.field = 'note' AND x.subject_id = (SELECT json_extract(e.payload, '$.note_id') FROM events e
+         WHERE e.stream_type = 'bill' AND e.stream_id = b.bill_id AND e.event_type = 'DiscountApplied' ORDER BY e.seq DESC LIMIT 1)) END AS discount_note,
+       b.split_mode, b.buyer_waived, ${CHECK_PRINTED_AT('b')} AS check_printed_at, ${CHECK_OLD_AMOUNT('b', 'b.seating_id')} AS check_old, b.reopen_count, b.reopen_mode, b.absorbed_into,
        b.prices_include_tax, b.rounding_json,
        CASE WHEN b.bill_id IS NULL OR b.reopen_count = 0 THEN 0 ELSE ${RETURN_CARRY_SQL('b.bill_id')} END AS return_carry,
        (SELECT json_group_array(d.order_item_id) FROM bill_discount_lines d WHERE d.bill_id = b.bill_id) AS discount_line_ids,
@@ -201,7 +213,7 @@ SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
        ${SEATING_TABLES_JSON('s.seating_id')} AS s_table_ids,
        (SELECT business_date FROM billing_day WHERE k = 1) AS billing_date,
        (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq,
-       (SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'business_date', r.business_date)
+       (SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'car_type', r.car_type, 'business_date', r.business_date)
           FROM orders r WHERE r.bill_key = COALESCE(b.table_key, t.bill_key) ORDER BY r.placed_at, r.order_id LIMIT 1) AS key_root,
        CASE WHEN b.bill_id IS NULL OR b.state = 'closed' THEN NULL ELSE ${BILL_HOLD_JSON('b.bill_id')} END AS hold_json,
        ${PRICING_HASH_SQL('b.bill_id', 'COALESCE(b.seating_id, t.seating_id)', 'COALESCE(b.table_key, t.bill_key)')} AS pricing_hash
@@ -263,9 +275,9 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
     r.o_id === null
       ? null
       : { order_id: r.o_id, order_type: r.o_type as BillOrderType, cancelled: r.o_cancelled_at !== null, placed_by: r.o_placed_by as string, business_date: r.o_business_date as string };
-  const common = { seating, ref_order, business_date: openDay ?? r.billing_date, as_of_seq: r.as_of_seq, key_label: keyLabel(r.key_root, openDay ?? r.billing_date), pricing_hash: r.pricing_hash };
+  const common = { seating, ref_order, business_date: openDay ?? r.billing_date, as_of_seq: r.as_of_seq, key_label: keyLabel(r.key_root, openDay ?? r.billing_date), key_root: r.key_root === null ? null : (JSON.parse(r.key_root) as NonNullable<BillHead['key_root']>), pricing_hash: r.pricing_hash };
   if (r.bill_id !== null) {
-    const discount = r.discount_json === null ? null : (JSON.parse(r.discount_json) as BillDiscountState);
+    const discount = r.discount_json === null ? null : { ...(JSON.parse(r.discount_json) as BillDiscountState), note: r.discount_note };
     return {
       missing,
       hold: parseHold(r.hold_json),

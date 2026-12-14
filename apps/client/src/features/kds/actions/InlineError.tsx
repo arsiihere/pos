@@ -6,14 +6,9 @@ import type { RowMessage } from './actions';
 // (B01) is not a line: it replaces the Done button (DoneEarly).
 
 export function InlineError({ msg }: { msg: RowMessage | null }) {
-  if (msg === null || msg.kind === 'confirm') return null;
+  // ⚠️ 03b v1.0.43 KQ25-7: "Not started yet" is a dialog (NotStartedAsk, in RowActions), not a line
+  if (msg === null || msg.kind === 'confirm' || msg.kind === 'not_started') return null;
   switch (msg.kind) {
-    case 'start_first':
-      return (
-        <div className="kl__msg c-warn" role="status">
-          {t('kds.start_first')}
-        </div>
-      );
     case 'line':
       return (
         <div className={`kl__msg c-${msg.tone}`} role="status">

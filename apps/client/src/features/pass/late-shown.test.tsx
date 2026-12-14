@@ -1,0 +1,127 @@
+import type { LineDetail } from '@pos/domain';
+import type { WsServerMessage } from '@pos/events';
+import { afterEach, describe, expect, it } from 'vitest';
+import { flush, mount, type Mounted } from '../../../test/dom';
+import { ShellContext, type Shell } from '../staff/shell/hooks';
+import { createLiveBus } from '../staff/shell/live';
+import { bagState, bagsOf } from './bags';
+import { lineTags } from '../kds/slots';
+import { cardLate, rowView } from './cards/marks';
+import type { PointLine, PointOrder, PointStation, PointViewBody } from './contracts';
+import { passLiveOf } from './live';
+import { PassScreen } from './PassScreen';
+
+// ⚠️ 03b v1.0.45 KR3-5, KR3-1 (the "same class" rule): what the Pass SHOWS for a card's late state and a row's state is
+// exactly what the one rule says (marks.ts cardLate / rowView) — the card's edge / ground class, its data-late, the head ⏱
+// (b, with its minutes) and the foot ⏱ (c, with its minutes); every row's state icon and end. Each card is checked
+// against the rule computed here from the same view, independently of the screen's own call.
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const BASE = Date.UTC(2026, 11, 14, 14);
+
+function line(id: string, order_id: string, stage: PointLine['stage'], over: Partial<PointLine> = {}, d: Partial<LineDetail> = {}): PointLine {
+  return {
+    order_item_id: id, order_id, station_id: 'K', point_id: 'PT', identifier: { kind: 'table', label: 'T1' }, order_type: 'dine_in', item_name: id,
+    units: 1, line_kind: 'item', for_parent: null, deal_name: null, options: [], kitchen_note: null, order_note: null, return_of: null,
+    cook_ms: 10 * MIN, prep_ms: 0, from_stock: false, placed_by_name: null, ...d, stage, handed_over: false, fired_at: BASE - 30 * MIN, ...over,
+  };
+}
+const tok = (n: number) => ({ kind: 'token' as const, token: n, date: null });
+const STATIONS: PointStation[] = [
+  { station_id: 'K', name: 'Karahi', lanes: { lanes_on: 1, lane_count: 1 }, dark: true },
+  { station_id: 'H', name: 'Handi', lanes: { lanes_on: 1, lane_count: 1 }, dark: false, screenless: true },
+  { station_id: 'B', name: 'BBQ', lanes: { lanes_on: 1, lane_count: 1 }, dark: false },
+];
+const orders: PointOrder[] = [
+  // b · dine-in cooking 7 min past its planned done (started 17 min ago, cooks 10)
+  { order_id: 'D-LATE', identifier: { kind: 'table', label: 'T6' }, placed_at: BASE - 20 * MIN, ready: null, lines: [line('D1', 'D-LATE', 'cooking', { started_at: BASE - 17 * MIN }), line('D2', 'D-LATE', 'added', { station_id: 'H' }), line('D3', 'D-LATE', 'done', { station_id: 'B' })] },
+  // on time: cooking, 3 min left
+  { order_id: 'D-OK', identifier: { kind: 'table', label: 'T2' }, placed_at: BASE - 8 * MIN, ready: null, lines: [line('E1', 'D-OK', 'cooking', { started_at: BASE - 7 * MIN, station_id: 'B' })] },
+  // c · dine-in marked ready 9 min ago, the window 1 min
+  { order_id: 'D-WAIT', identifier: { kind: 'table', label: 'T3' }, placed_at: BASE - 30 * MIN, ready: { at: BASE - 9 * MIN, by: null, lines: ['F1'] }, lines: [line('F1', 'D-WAIT', 'done', { station_id: 'B' })] },
+  // c · takeaway bag ready 9 min ago (the hub's pair)
+  { order_id: 'T-WAIT', identifier: tok(5), placed_at: BASE - 25 * MIN, ready: null, bag_ready_since: BASE - 9 * MIN, bag_ready_window_ms: 5 * MIN, lines: [line('G1', 'T-WAIT', 'done', { identifier: tok(5), order_type: 'takeaway', station_id: 'B' }, { order_type: 'takeaway' })] },
+  // a takeaway bag still cooking, a line not fired (no ready-by: never late by b)
+  { order_id: 'T-NEXT', identifier: tok(8), placed_at: BASE - 40 * MIN, ready: null, lines: [line('H1', 'T-NEXT', 'added', { identifier: tok(8), order_type: 'takeaway', station_id: 'H', fired_at: null }), line('H2', 'T-NEXT', 'cooking', { identifier: tok(8), order_type: 'takeaway', station_id: 'B', started_at: BASE - 30 * MIN })] },
+];
+
+let m: Mounted;
+afterEach(() => m?.unmount());
+
+function render(): Shell {
+  const live = createLiveBus();
+  const shell = {
+    live,
+    clock: { nowMs: () => BASE, utcOffsetMs: 5 * HOUR },
+    api: { roster: () => new Promise(() => undefined), command: () => new Promise(() => undefined), query: () => Promise.resolve({ ok: true, data: { orders: [] } }) },
+    permissions: { allowed: (p: string) => p === 'run-pass' },
+    toasts: { show: () => undefined },
+    online: true,
+    portrait: false,
+    me: { staff_id: 'S1', name: 'Kashif' },
+    device: { token: 'DEV', id: 'D-P1', type: 'tablet' },
+  } as unknown as Shell;
+  passLiveOf(shell);
+  const view: PointViewBody = { point_id: 'PT', stations: STATIONS, takeovers: [], orders };
+  live.frame({ type: 'catch_up', as_of_seq: 1, state: { point_view: view } } as WsServerMessage);
+  m = mount();
+  m.render(
+    <ShellContext.Provider value={shell}>
+      <PassScreen />
+    </ShellContext.Provider>,
+  );
+  return shell;
+}
+
+describe('[03b v1.0.45 KR3-5] the Pass shows exactly what cardLate says', () => {
+  it('every card: its class, data-late, head ⏱ (b) and foot ⏱ (c) equal the rule', async () => {
+    render();
+    await flush();
+    const bags = bagsOf(orders);
+    const seen = new Set<string>();
+    for (const bag of bags) {
+      const el = m.container.querySelector<HTMLElement>(`article.pc[data-order="${bag.card.order_id}"]`)!;
+      expect(el, bag.card.order_id).not.toBeNull();
+      const rule = cardLate(bag.orders, { nowMs: BASE, state: bagState(bag, BASE).state, promiseMs: null, readyWindowMs: MIN });
+      seen.add(rule?.kind ?? 'none');
+      expect(el.getAttribute('data-late'), bag.card.order_id).toBe(rule?.kind ?? 'none');
+      expect(el.classList.contains('pc--lateb'), bag.card.order_id).toBe(rule?.kind === 'order');
+      expect(el.classList.contains('pc--late'), bag.card.order_id).toBe(rule?.kind === 'waiting');
+      const head = el.querySelector('.pc__h [data-late-mark="order"] .num')?.textContent ?? null;
+      const foot = el.querySelector('.pc__f [data-late-mark="waiting"] .num')?.textContent ?? null;
+      expect(head, bag.card.order_id).toBe(rule?.kind === 'order' ? String(rule.minutes) : null);
+      expect(foot, bag.card.order_id).toBe(rule?.kind === 'waiting' ? String(rule.minutes) : null);
+      // no late mark anywhere else on the card
+      expect(el.querySelectorAll('[data-late-mark]').length, bag.card.order_id).toBe(rule === null ? 0 : 1);
+    }
+    // the fixture covers every late state
+    expect([...seen].sort()).toEqual(['none', 'order', 'waiting']);
+    expect(m.container.querySelector('[data-order="D-LATE"] [data-late-mark="order"] .num')?.textContent).toBe('7');
+    expect(m.container.querySelector('[data-order="T-WAIT"] [data-late-mark="waiting"] .num')?.textContent).toBe('9');
+  });
+
+  it('[KR3-1] every row: its state icon and its end equal rowView', async () => {
+    render();
+    await flush();
+    const ready = new Map(bagsOf(orders).map((b) => [b.card.order_id, bagState(b, BASE).state]));
+    for (const o of orders) {
+      const st = ready.get(o.order_id);
+      for (const l of o.lines) {
+        const el = m.container.querySelector<HTMLElement>(`.pl[data-id="${l.order_item_id}"]`)!;
+        const station = STATIONS.find((s) => s.station_id === l.station_id) ?? null;
+        const v = rowView(l, { station, cardReady: st === 'ready' || st === 'sent', canRun: true, tags: lineTags(l), ownDoneAt: null, nowMs: BASE });
+        expect(el.getAttribute('data-state'), l.order_item_id).toBe(v.icon);
+        expect(el.getAttribute('data-end'), l.order_item_id).toBe(v.end.kind);
+        expect(el.querySelector('.pl__si')!.className, l.order_item_id).toContain(`c-${v.tone}`);
+      }
+    }
+    // the offline Karahi's cooking dish: Done; the no-screen Handi's waiting dish: Start; its unfired one: Start + ⏲
+    expect(m.container.querySelector('.pl[data-id="D1"] .btn--done')).not.toBeNull();
+    expect(m.container.querySelector('.pl[data-id="D2"] .btn--start')).not.toBeNull();
+    expect(m.container.querySelector('.pl[data-id="H1"] .btn--start')).not.toBeNull();
+    expect(m.container.querySelector('.pl[data-id="H1"] [data-mark="next_round"]')).not.toBeNull();
+    // the offline station's heading: red with ⚠
+    expect(m.container.querySelector('[data-order="D-LATE"] .pc__g--off[data-station="K"] .pi--warn')).not.toBeNull();
+  });
+});

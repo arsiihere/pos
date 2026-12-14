@@ -112,4 +112,30 @@ describe('[00 v1.16 CR-10] pollEvery', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(polls).toBe(4);
   });
+
+  it('[IQ26-1] turning visible while a poll from the hidden time is in flight reads once more when it ends', async () => {
+    vi.useFakeTimers();
+    let hidden = true;
+    const ends: (() => void)[] = [];
+    const visible = new Set<() => void>();
+    const stop = pollEvery(() => new Promise<void>((resolve) => void ends.push(resolve)), 10_000, {
+      isHidden: () => hidden,
+      onVisible: (fn) => (visible.add(fn), () => visible.delete(fn)),
+      hiddenMs: 10_000,
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(ends).toHaveLength(1);
+    hidden = false;
+    for (const fn of visible) fn();
+    await vi.advanceTimersByTimeAsync(0);
+    // never the hidden-time poll's answer for the read asked on visible: one more read once it ends
+    expect(ends).toHaveLength(1);
+    ends[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ends).toHaveLength(2);
+    ends[1]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ends).toHaveLength(2);
+    stop();
+  });
 });

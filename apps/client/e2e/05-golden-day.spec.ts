@@ -2626,6 +2626,10 @@ test('[05 v1.0.71 golden day 36 · QA13-7 / QA13-12 MAJOR, QA13-10] the counter 
   await owais.ok(request, 'CleanTable', { table_id: tableId('T1'), seating_id: (ledger.bills.get('T1')!.ref as { seating_id: string }).seating_id, unserved_ok: true });
   const t1 = await dineIn(request, 'T1 (QA13)', ['T1'], [['Chicken Tikka', 1], ['Naan', 2]], 500, 2);
   const seating_id = (t1.ref as { seating_id: string }).seating_id;
+  // ⚠️ 02a v1.1.32 DN-98 (QA24-4): food done at the Pass is Food ready, which leads the tile's face before Bill asked
+  // (DN-60); the guests ate before asking for the check bill — T1's food is served, so the tile reads the ask
+  const t1Order = t1.order_ids[0]!;
+  await owais.ok(request, 'MarkServed', { lines: [{ order_id: t1Order, order_item_ids: lineIds(t1Order, t1.lines).map((l) => l.order_item_id) }] });
   const askedAt = async () => (await ali.query<{ bills: Array<{ seating_id: string | null; asked_at: number | null }> }>(request, 'open-bills')).bills.find((b) => b.seating_id === seating_id)?.asked_at ?? null;
   expect(await askedAt(), 'T1 not asked yet').toBeNull();
   await counter.down();

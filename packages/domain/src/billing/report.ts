@@ -364,22 +364,12 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   const returned = credits.filter((c) => !reopenCredits.has(c.invoice_id) && c.ref_invoice_id != null && paidIds.has(c.ref_invoice_id));
   // ⚠️ 05 v1.0.61 QA8-2 (R8-2): in whole currency units (half up)
   const unit = input.unit_minor ?? 1;
-  // ⚠️ 05 v1.0.72 QA14 NIT: a bill whose returns of the day equal its paid sales (refunded in full, net Rs 0) leaves the
-  // average — its sales, its returns and its place in the divisor; the count stays the day's bills
-  const billOf = new Map(paidSales.map((i) => [i.invoice_id, i.bill_id]));
-  const net = new Map<string, number>();
-  for (const i of paidSales) net.set(i.bill_id, (net.get(i.bill_id) ?? 0) + i.total_minor);
-  for (const c of returned) net.set(billOf.get(c.ref_invoice_id as string)!, net.get(billOf.get(c.ref_invoice_id as string)!)! - c.total_minor);
-  const refundedInFull = new Set([...net].filter(([, v]) => v <= 0).map(([b]) => b));
-  const avgCount = billCount - refundedInFull.size;
-  const kept = (b: string) => !refundedInFull.has(b);
+  // ⚠️ 05 v1.0.84 QA22-12 (lead ruling 11 Dec; supersedes v1.0.72's QA14 NIT, which left a bill refunded in full — and
+  // so a Rs 0 bill — out of the average only): the count and the average use ONE set, every paid bill of the day
   const average =
-    avgCount <= 0
+    billCount <= 0
       ? 0
-      : divHalfUp(
-          sum(paidSales.filter((i) => kept(i.bill_id)).map((i) => i.total_minor), 'total_minor') - sum(returned.filter((c) => kept(billOf.get(c.ref_invoice_id as string)!)).map((c) => c.total_minor), 'total_minor'),
-          avgCount * unit,
-        ) * unit;
+      : divHalfUp(sum(paidSales.map((i) => i.total_minor), 'total_minor') - sum(returned.map((c) => c.total_minor), 'total_minor'), billCount * unit) * unit;
 
   // Shifts (B23). 05 v1.0.22 R-83 (8): the X hides expected (and so variance) for every shift not counted,
   // a skipped one too; the Z shows expected for every shift, a skipped one included.

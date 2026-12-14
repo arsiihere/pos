@@ -569,3 +569,36 @@ describe('[05 v1.0.81 QA21-11] eta-preview: a counter-station line is in no prom
     expect(mixed.data!.groups.flatMap((g) => g.keys)).toEqual(['K1']);
   });
 });
+
+// ⚠️ 02b v1.0.62 DN-B87 (QA25T-22, NIT; explained, no rule change): "Food together" is ONE promise for the group — its
+// latest line's customer time. Adding a dish that lands later moves the whole group to that dish (T2's 6:29 → 6:49 on
+// Chicken Tikka); every other line shows its own time, never after the group's (the family cart's naan 7:03 under 7:06).
+describe('[02b v1.0.62 DN-B87, QA25T-22] a promise group\'s time is its latest line; no line is after its group', () => {
+  const invariant = (p: Preview): void => {
+    expect(p.groups.length).toBeGreaterThan(0);
+    for (const g of p.groups) {
+      const times = p.lines.filter((l) => g.keys.includes(l.key) && l.ready_ms !== null).map((l) => l.ready_ms!);
+      expect(times.length).toBeGreaterThan(0);
+      for (const t of times) expect(t).toBeLessThanOrEqual(g.promise_ms);
+      expect(Math.max(...times)).toBe(g.promise_ms);
+    }
+  };
+
+  it('dine-in and takeaway, a mixed cart: each group = max of its lines; adding naan ×10 moves the group to the naan, never earlier', async () => {
+    await setUp();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const ali = signIn();
+    const one = await preview(ali, dineIn([line('k', FX.piece)]));
+    expect(one.status, JSON.stringify(one.error)).toBe(200);
+    invariant(one.data!);
+    const more = await preview(ali, dineIn([line('k', FX.piece), line('n', FX.naan, 10)]));
+    expect(more.status, JSON.stringify(more.error)).toBe(200);
+    invariant(more.data!);
+    const groupOf = (p: Preview, key: string) => p.groups.find((g) => g.keys.includes(key))!.promise_ms;
+    // the karahi's group never gets earlier when a dish joins; when the naan lands later, the group is the naan's time
+    expect(groupOf(more.data!, 'k')).toBeGreaterThanOrEqual(groupOf(one.data!, 'k'));
+    const tk = await preview(ali, takeaway(fullCart()));
+    expect(tk.status, JSON.stringify(tk.error)).toBe(200);
+    invariant(tk.data!);
+  });
+});

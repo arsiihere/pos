@@ -4,7 +4,7 @@ import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { blockedOf } from '../../billing/DayCloseScreen';
 import { durationText } from '../../billing/money';
-import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
+import { Chip, Ico, Money, Num, Rs, SteadyLabel, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
@@ -12,9 +12,10 @@ import type { ZPrintView } from '../../billing/contracts';
 import { followDocument } from '../../print/follow';
 import { checkRows, type CheckRow } from './day-check';
 import type { KitchenOrderRow } from '../../billing/contracts';
-import { DaySub, dayLabel, errText, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
+import { closedDayLabel, DaySub, dayHeader, dayLabel, errText, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import { idName } from '../Rail';
+import { NoteField, noteNeeded, noteReady } from '../reason-note';
 
 // 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; gen/frames_mgr.py
 // `checklist`, `day_close*`; CHANGES D-14, D-22, D-25): every day-close blocker at once (GAPS G-5 check, read-only)
@@ -134,7 +135,8 @@ export function DayClose(p: DayCloseProps) {
   // ⚠️ 05 v1.0.65 QA10-8 (R10-8): every red row blocks — the Close button never looks ready before the hub says no
   // ⚠️ 05 v1.0.76 QA17-19: and the kitchen warning until it is ticked
   const bad = rows.filter((r) => r.state === 'bad' || r.mustTick === true).length;
-  const d = today === null ? '' : dayLabel(today.business_date);
+  // ⚠️ 05 v1.0.84 QA22-8: a same-date Day 3 is "Close the day · 12 Dec · DR-0003" (the previous DR + 1, as Today so far)
+  const d = today === null ? '' : dayHeader(today.business_date, today.prev_day);
 
   const closeDay = async () => {
     if (busy || !p.online || typed !== 'CLOSE' || bad > 0) return;
@@ -229,7 +231,8 @@ export function DayClose(p: DayCloseProps) {
               <Ico n="lock" />
             </div>
             <b>
-              {dt('close.title')} · <Tm>{dayLabel(lastClosed.business_date)}</Tm>
+              {/* ⚠️ 05 v1.0.84 QA22-8: two business days on the date → its DR number too */}
+              {dt('close.title')} · <Tm>{closedDayLabel(lastClosed)}</Tm>
             </b>
             <DaySub v={today!} />
             {p.exits.reports && (
@@ -500,7 +503,9 @@ export function DayClose(p: DayCloseProps) {
         ))}
     </>
   );
-  const side = !ready && check !== null && today !== null && (
+  // ⚠️ 05 v1.0.91 QA26-7 (NIT): "Today so far" stays when the last row turns green (was `!ready && …`): the column never
+  // leaves under a saved total, so the page keeps its width and the Save buttons stay put
+  const side = check !== null && today !== null && (
     <div className="dk-side dk-u3-side480">
       <div className="dk-card">
         <h2>
@@ -658,24 +663,28 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
             }}
           />
         </span>
+        {/* ⚠️ 05 v1.0.90 QA25-11: Save never moves — one width for Save / Saving…, and the row's state in a fixed slot
+            after it (it used to push Save left: the row packs to its end) */}
         <button type="button" className="tk-btn" data-card-save="" {...off(typed === null || !p.online || busy)} onClick={() => save(true)}>
-          {busy ? t('billing.card_check.saving') : t('billing.card_check.save')}
+          <SteadyLabel text={busy ? t('billing.card_check.saving') : t('billing.card_check.save')} others={[t('billing.card_check.save'), t('billing.card_check.saving')]} />
         </button>
-        {matches && (
-          <Chip tone="ok" icon="check">
-            {t('billing.card_check.match')}
-          </Chip>
-        )}
-        {diff !== null && diff !== 0 && (
-          <Chip tone={diff < 0 ? 'danger' : 'warn'}>
-            {dt(diff < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(diff)} />
-          </Chip>
-        )}
-        {refused && (
-          <span className="dk-u3-msg" role="alert" data-whole-rupees="">
-            {t('desk.card.whole_rupees')}
-          </span>
-        )}
+        <span className="dk-cardst" data-card-status="">
+          {matches && (
+            <Chip tone="ok" icon="check">
+              {t('billing.card_check.match')}
+            </Chip>
+          )}
+          {diff !== null && diff !== 0 && (
+            <Chip tone={diff < 0 ? 'danger' : 'warn'}>
+              {dt(diff < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(diff)} />
+            </Chip>
+          )}
+          {refused && (
+            <span className="dk-u3-msg" role="alert" data-whole-rupees="">
+              {t('desk.card.whole_rupees')}
+            </span>
+          )}
+        </span>
       </div>
       {diff !== null && diff !== 0 && (
         <div className="dk-fld">
@@ -708,13 +717,15 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
   );
 }
 
-function CarryDialog({ n, online, onClose, onCarry }: { n: number; online: boolean; onClose: () => void; onCarry: (reason: string, note: string) => Promise<string | null> }) {
+/** ⚠️ 05 v1.0.88 QA24-12: exported for its test (desk-qa24.test.tsx) */
+export function CarryDialog({ n, online, onClose, onCarry }: { n: number; online: boolean; onClose: () => void; onCarry: (reason: string, note: string) => Promise<string | null> }) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const needNote = reason === 'other' && note.trim() === '';
-  const ok = reason !== null && !needNote && !busy && online;
+  // ⚠️ 05 v1.0.88 QA24-12: the one rule of a reason's note (reason-note.tsx) — the field's label and this button
+  const needNote = reason !== null && !noteReady(reason, note);
+  const ok = noteReady(reason, note) && !busy && online;
   return (
     <>
       <div className="tk-scrim" onClick={onClose} />
@@ -729,14 +740,7 @@ function CarryDialog({ n, online, onClose, onCarry }: { n: number; online: boole
             </button>
           ))}
         </div>
-        {reason === 'other' && (
-          <div className="dk-fld">
-            <label>{t('billing.sheet.note')}</label>
-            <div className="dk-in">
-              <input className="dk-u3-note" dir="auto" maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-            </div>
-          </div>
-        )}
+        {noteNeeded(reason) && <NoteField needed reasonLabel={CARRY_TEXT('other')} value={note} inputClass="dk-u3-note" onChange={setNote} />}
         {err !== null && <span className="dk-u3-msg">{err}</span>}
         <div className="tk-dlg__acts">
           <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>

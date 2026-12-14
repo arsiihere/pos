@@ -75,6 +75,8 @@ export interface PendingVoid {
   raised_at: number;
   /** a stored `moved` line is no longer cooking / done (OQ-D): an approve would be refused */
   blocked: 'not_movable_stage' | null;
+  /** ⚠️ 01d v1.3.41 QA26-5 (additive): who it waits for by name (hub `waitingFor`); absent on an older hub */
+  waiting_for?: string[];
 }
 
 export interface PendingVoidsBody {

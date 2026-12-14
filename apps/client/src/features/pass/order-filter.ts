@@ -10,6 +10,30 @@ export type PassOrderType = Exclude<PassFilter, 'all'>;
 
 export const PASS_FILTERS: readonly PassFilter[] = ['all', 'dine_in', 'takeaway', 'parking'];
 
+/**
+ * ⚠️ 03b v1.0.43 KQ25-1 (QA25-1): the filter chip is the slot map's scope (KQ23-15 (5)), so it is kept with the map on this
+ * device (localStorage): the inbox, an Answer or a reload come back to the same chip and the same slots. Was: back on All
+ * after every navigation, which laid the grid out afresh.
+ */
+export const PASS_FILTER_KEY = 'pos.pass.filter';
+
+export function readPassFilter(): PassFilter {
+  try {
+    const v = window.localStorage.getItem(PASS_FILTER_KEY);
+    return (PASS_FILTERS as readonly string[]).includes(v ?? '') ? (v as PassFilter) : 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+export function writePassFilter(f: PassFilter): void {
+  try {
+    window.localStorage.setItem(PASS_FILTER_KEY, f);
+  } catch {
+    // blocked storage: the chip lasts while the screen is open
+  }
+}
+
 export function orderTypeOf(order: PointOrder): PassOrderType {
   const first = order.lines[0];
   if (first !== undefined) return first.order_type;

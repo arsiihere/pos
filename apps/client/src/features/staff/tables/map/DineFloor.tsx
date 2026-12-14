@@ -7,7 +7,7 @@ import { useShell } from '../../shell/hooks';
 import { tableHref } from '../../shell/routes';
 import type { KeptUnsent } from '../../orders/kept-unsent';
 import { useDrafts } from '../../orders/drafts/drafts-context';
-import { heldByTable, heldOnDevice } from '../../orders/order-screen/held-list';
+import { useHeldMine } from '../../orders/order-screen/held-list';
 import { queueOf } from '../../orders/queue/enqueue';
 import { ROUND_REFUSED } from '../../orders/queue/queue';
 import type { MapTile, TableMapBody } from '../contracts';
@@ -17,7 +17,6 @@ import {
   floorHref,
   floorSections,
   myFloors,
-  lateOfTiles,
   needsYou,
   oneTilePerSeating,
   stateCounts,
@@ -112,18 +111,8 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   // ⚠️ 02b QA19-34 (MAJOR): this person's held orders on this device — a kept dine-in order is "1 order not sent" on its
   // tile, and Held counts every held order and every refused round (QA19-33) waiting for a decision
   const drafts = useDrafts();
-  const [heldMine, setHeld] = useState<{ count: number; tables: ReadonlyMap<string, number> }>({ count: 0, tables: new Map() });
   const me = shell.me?.staff_id ?? null;
-  useEffect(() => {
-    if (me === null) return;
-    let live = true;
-    void heldOnDevice(drafts, shell.device.id, me)
-      .then((list) => live && setHeld({ count: list.length, tables: heldByTable(list.filter((d) => d.staff_id === me)) }))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [drafts, shell.device.id, me]);
+  const heldMine = useHeldMine(drafts, shell.device.id, me); // ⚠️ 02a v1.1.33 DN-102: one hook with the phone floor
   const refusedN = queueOf(shell.enqueue)?.log().filter((e) => e.state === 'log' && e.command_type === 'SubmitOrder' && ROUND_REFUSED.has(e.log_reason ?? '')).length ?? 0;
   // minutes on tiles move with the clock; this repaints only, it never reads (Q-5: no polling timer)
   const [, repaint] = useReducer((n: number) => n + 1, 0);
@@ -156,10 +145,10 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     (map?.floors ?? []).filter((f) => !f.archived && (floor_id === null || f.floor_id === floor_id)).flatMap((f) => f.zones.flatMap((z) => z.tables)).filter((x) => one.has(x.table_id));
   const scope = tilesOf(selected);
   // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
-  const lateOf = (tiles: readonly MapTile[]): ReadonlyMap<string, number | null> => lateOfTiles(tiles, nowMs); // ⚠️ 02a v1.1.17 DN-35: live
   const needsOf = (tiles: readonly MapTile[]) =>
-    needsYou({ tiles, staffId, role, everyone: filter === 'all', nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
-  const items = needsOf(scope);
+    needsYou({ tiles, staffId, role, everyone: filter === 'all', nowMs, calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
+  // ⚠️ 01d v1.3.36 QA23-3: a waiting approval this person answers here says "Tap to answer" (shell.answerHere)
+  const items = needsOf(scope).map((i) => (i.kind === 'approval' && i.alert_id !== undefined && shell.answerHere?.can(i.alert_id) === true ? { ...i, answerable: true } : i));
   const sections = floorSections(map, { floor_id: selected, filter, staffId, state, nowMs });
   // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the header counts the tables I hold (not the ones only assigned to me)
   const mine = staffId === null ? 0 : scope.filter((x) => x.holder?.staff_id === staffId).length;
@@ -181,7 +170,11 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     }
     navigate(withFloor(tableHref(tile.table_id, tile.seating_id), selected));
   };
-  const openItem = (item: NeedsItem) => navigate(withFloor(tableHref(item.table_id, item.seating_id), selected));
+  const openItem = (item: NeedsItem) => {
+    navigate(withFloor(tableHref(item.table_id, item.seating_id), selected));
+    // ⚠️ 01d v1.3.36 QA23-3: a waiting approval on the approver's own device opens its Approve / Reject over the sheet
+    if (item.kind === 'approval' && item.alert_id !== undefined) shell.answerHere?.open(item.alert_id);
+  };
 
   const floorButton = (floor_id: string | null, name: string, count: number, alerts: number) => (
     <button key={floor_id ?? 'all'} type="button" className={selected === floor_id ? 'is-sel' : ''} aria-pressed={selected === floor_id} onClick={() => navigate(floorHref(floor_id))}>
@@ -270,7 +263,8 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
                   waiting={shell.enqueue.pendingFor(tile.table_id) > 0}
                   notSent={shell.enqueue.notSentFor?.(tile.table_id) ?? 0}
                   unsent={shell.keptUnsent?.table_id === tile.table_id}
-                  ordersNotSent={(shell.enqueue.ordersNotSentFor?.(tile.table_id) ?? 0) + (heldMine.tables.get(tile.table_id) ?? 0)}
+                  ordersNotSent={shell.enqueue.ordersNotSentFor?.(tile.table_id) ?? 0}
+                  held={heldMine.tables.get(tile.table_id) ?? 0}
                   callSentAt={shell.localFlags.callSentAt(tile.table_id)}
                   zoneAssignee={section.kind === 'floor' ? assignee : undefined}
                   onTap={openTile}

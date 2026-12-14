@@ -93,7 +93,7 @@ function Harness({ api, v }: { api: KdsApi; v: KdsView }) {
       utcOffsetMs={0}
       up
       batch
-      actionsFor={(r) => <RowActions row={r} mode="two_tap" nowMs={2 * MIN} up state={actions.stateOf(r.order_item_id)} onTap={(a, c) => void actions.tap(r, a, c)} />}
+      actionsFor={(r) => <RowActions row={r} mode="two_tap" nowMs={2 * MIN} clock={() => 2 * MIN} up state={actions.stateOf(r.order_item_id)} onTap={(a, c) => void actions.tap(r, a, c)} />}
     />
   );
 }

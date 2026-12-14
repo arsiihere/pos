@@ -119,7 +119,8 @@ describe('[03b v1.0.34 KQ19-6] a kitchen notice opens its line on the Pass', () 
     expect(d.openSheet).not.toHaveBeenCalled();
     expect([...document.querySelectorAll('.pos-glow')]).toEqual([card]);
     expect(scrolls).toContain(card);
-    expect(scrolls).toContain(card.querySelector('.pl[data-id="L-NAAN"]'));
+    // ⚠️ 03b v1.0.42 KQ24-1: the line is shown inside its card's lines area and flashes (not scrolled into view itself)
+    expect(card.querySelector('.pl[data-id="L-NAAN"]')?.classList.contains('pl--hit')).toBe(true);
   });
 
   it('on #/pass: the dine-in line\'s card glows in place, never "Open this on a device with Dine in"', async () => {
@@ -134,5 +135,41 @@ describe('[03b v1.0.34 KQ19-6] a kitchen notice opens its line on the Pass', () 
     expect(d.toast).not.toHaveBeenCalled();
     expect(d.navigate).not.toHaveBeenCalled();
     expect([...document.querySelectorAll('.pos-glow')]).toEqual([m.container.querySelector('article.pc[data-order="O-T4"]')]);
+  });
+});
+
+// ⚠️ 03b v1.0.42 KQ24-1 (QA24-1): "ACTION · T3 · 2 × Naan · not started" — Open only dismissed the alert (the line was
+// folded away). Now: the card glows, ITS lines area (never the grid) scrolls the line into view, and the line flashes.
+describe('[03b v1.0.42 KQ24-1] Open scrolls the card to its line and highlights it', () => {
+  it('a 15-line card: Open on the 15th line scrolls the card\'s lines area to it and marks it pl--hit', async () => {
+    window.location.hash = '/pass';
+    await settle(0);
+    const many: PointLine[] = Array.from({ length: 15 }, (_, i) => line(`L${i + 1}`, 'O-BIG', 'T3', 'dine_in'));
+    const shell = passShell();
+    shell.live.frame({ type: 'catch_up', as_of_seq: 2, state: { point_view: { ...VIEW, orders: [{ order_id: 'O-BIG', identifier: { kind: 'table', label: 'T3' }, placed_at: 0, ready: null, lines: many }] } } });
+    const m = mount();
+    views.push(m);
+    m.render(
+      <ShellContext.Provider value={shell}>
+        <PassScreen />
+      </ShellContext.Provider>,
+    );
+    await flush();
+    const card = m.container.querySelector<HTMLElement>('article.pc[data-order="O-BIG"]')!;
+    const list = card.querySelector<HTMLElement>('.pc__ls')!;
+    const target = card.querySelector<HTMLElement>('.pl[data-id="L15"]')!;
+    expect(target).not.toBeNull();
+    // the list shows 146 px from y = 200; the 15th line sits 46 × 14 px below the list's top
+    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 146 });
+    list.getBoundingClientRect = () => ({ top: 200, bottom: 346, height: 146, left: 0, right: 400, width: 400, x: 0, y: 200, toJSON: () => ({}) });
+    target.getBoundingClientRect = () => ({ top: 200 + 46 * 14 - list.scrollTop, bottom: 246 + 46 * 14 - list.scrollTop, height: 46, left: 0, right: 400, width: 400, x: 0, y: 0, toJSON: () => ({}) });
+    const { d } = deps();
+    expect(await tapAlert(notice('O-BIG', 'L15'), d)).toBe('navigated');
+    await settle();
+    // centred in the lines area: 644 − (146 − 46) / 2
+    expect(list.scrollTop).toBe(644 - 50);
+    expect(target.classList.contains('pl--hit')).toBe(true);
+    expect(scrolls).not.toContain(target); // the line itself is not scrolled into view (that would move the grid)
+    expect([...document.querySelectorAll('.pos-glow')]).toEqual([card]);
   });
 });

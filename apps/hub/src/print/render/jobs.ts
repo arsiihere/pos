@@ -1,4 +1,4 @@
-import { groupByPartOf, printablePart, sumOptionTexts, type Doc, type DocBlock, type Identifier, type LineDetail } from '@pos/domain';
+import { groupByPartOf, lineQtyText, printablePart, sumOptionTexts, type Doc, type DocBlock, type Identifier, type LineDetail } from '@pos/domain';
 import { stationPlan, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import { buildLineDetails } from '../../kds/contracts.js';
@@ -470,10 +470,12 @@ function whoOf(t: Ticket): string | null {
 // prints `#…`; options and the kitchen note are `- ` lines (⚠️ 03c v1.0.19 PQ1-1, was `»`); the order note closes the ticket.
 const WEIGH_FIRST = 'Weigh first'; // ⚠️ 03c v1.0.19 PQ1-4 (D1-9)
 
-/** ⚠️ 03c v1.0.19 PQ1-4: 1250 g → "1.25 kg", 750 g → "750 g"; ml → "l" / "ml". */
+/**
+ * ⚠️ 03c v1.0.19 PQ1-4, ⚠️ Changed by 02b v1.0.64 DN-B91 (07 QA4): a weight on paper reads as on every screen — THE
+ * function `lineQtyText` ("1.25 kg", "0.75 kg", "0.5 L"; was "750 g" / "l").
+ */
 export function weightText(quantity: number, unit: 'g' | 'ml'): string {
-  const big = unit === 'g' ? 'kg' : 'l';
-  return quantity >= 1000 ? `${Number((quantity / 1000).toFixed(3))} ${big}` : `${quantity} ${unit}`;
+  return lineQtyText({ sale_unit: unit, quantity, units: 1 })!;
 }
 /**
  * ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39): an item on paper — its name's printable part, its options, the kitchen note's
@@ -498,6 +500,8 @@ function itemOnPaper(l: TicketLine): KitchenTicketInput['items'][number] {
       ...(note.text !== '' ? [`NOTE: ${note.text}`] : []),
       ...(name.lost || note.lost || options.some((o) => o.lost) ? [NOTE_URDU] : []),
       ...(l.weight_pending ? [WEIGH_FIRST] : []), // ⚠️ PQ1-4
+      // ⚠️ 02b v1.0.64 DN-B91 (07 QA4: a 0.7 kg line had no weight on the ticket): the weight under a weighed line's name
+      ...(!l.weight_pending && l.weight_text !== null ? [l.weight_text] : []),
     ],
     ...(l.done_at_pass === true ? { done_at_pass: true } : {}), // ⚠️ 03c v1.0.29 PQ17-1
   };

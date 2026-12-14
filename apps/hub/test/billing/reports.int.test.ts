@@ -515,6 +515,23 @@ describe('[05 §6.26 invariant] brought / carried forward over closed days', () 
     expect({ ...after, issued_at: 0 }).toEqual({ ...before, issued_at: 0 });
   });
 
+  it('[05 v1.0.93 D7F-7] a bill closed empty with no invoice (a cancellation) is no full refund: one refund + two cancellations → count 1', async () => {
+    await start();
+    openShift('SH1', STAFF.cashier);
+    openBill('R');
+    pay({ payment_id: 'R_in', bill_id: 'R', amount_minor: 100_000, shift_id: 'SH1', taker: STAFF.cashier });
+    const inv = close({ bill_id: 'R', total_minor: 100_000, payment_ids: ['R_in'] });
+    const credits = reopen('R', [{ invoice_id: inv, total_minor: 100_000 }]);
+    pay({ payment_id: 'R_out', bill_id: 'R', amount_minor: 100_000, shift_id: 'SH1', taker: STAFF.cashier, direction: 'out' });
+    put([on(aBillClosedEmpty(), 'R', { bill_id: 'R', seating_id: null, credit_invoice_ids: credits, alert_id: undefined })]);
+    // two tokens cancelled before payment (one after its check print): their bills close empty with no invoice
+    for (const b of ['C1', 'C2']) {
+      openBill(b);
+      put([on(aBillClosedEmpty(), b, { bill_id: b, seating_id: null, credit_invoice_ids: [], alert_id: undefined })]);
+    }
+    expect((await x(signIn(hub, STAFF.manager))).full_refunds).toEqual({ count: 1, value_minor: 100_000 });
+  });
+
   it('[05 #64b] a full refund paid back in another mode (cash in, card out): that day\'s carried forward and the next day\'s brought forward are 0 by mode', async () => {
     await start();
     openShift('SH1', STAFF.cashier);

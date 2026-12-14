@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 import { dt, DtText, TText } from './i18n';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
-import { billLabel } from '../../i18n/token-label';
+import { billLabel, withShortDate } from '../../i18n/token-label';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
-import { ageClass, ageOf, groupRows, isLongId, toPayCount, isPlate, partPaid, placeNumber, type AgeKind } from './model';
+import { ageClass, ageOf, groupRows, isLongId, payLaterKey, toPayCount, toPayRows, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
 import type { DeskIcon } from './icons.gen';
 
@@ -33,7 +33,8 @@ export function IdBadge({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier'> }
 
 /** the hub writes a token "#12" and a parking key "PARKING LEA 4471 SEDAN" (open-bills `deskIdentifier`); the desk badge
  *  and title show "12" and the plate "LEA 4471" (frames DeskHome, PaidToday; build-shots A-4) */
-export const shownId = (identifier: string) => plateOf(identifier).replace(/^#/, '');
+// ⚠️ 05 v1.0.84 QA22-10: an earlier day's token "7 · 11 Dec", never "7 2026-12-11"
+export const shownId = (identifier: string) => withShortDate(plateOf(identifier)).replace(/^#/, '');
 /** the plate of the hub's parking label "PARKING LEA 4471 SEDAN" → "LEA 4471"; any other identifier as it is */
 export const plateOf = (identifier: string) => identifier.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1');
 /** ⚠️ 05 v1.0.55 QA5-18 (R5-18): a bill's name in a list (the manager's phone, To verify, day close, Today so far) —
@@ -78,6 +79,10 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
   if (r.block_reasons.includes('void_pending')) chips.push(<Chip key="v" tone="warn" icon="warn">{dt('desk.badge.void')}</Chip>);
   else if (r.block_reasons.length > 0) chips.push(<Chip key="b" tone="warn" icon="warn">{dt('desk.badge.blocked')}</Chip>);
   if (r.ready) chips.push(<Chip key="r" tone="ok" icon="check">{dt('desk.badge.ready')}</Chip>);
+  // ⚠️ 05 v1.0.90 QA25-10 (lead ruling): an unpaid takeaway whose food is still being made is To pay too — said on its row
+  // ⚠️ 05 v1.0.91 QA26-11: a counter-only token reads "Pay later · ready" (its slip and the Pass: Ready now)
+  const later = payLaterKey(r);
+  if (later !== null) chips.push(<Chip key="l" tone={later === 'billing.desk.pay_later_ready' ? 'ok' : 'info'} icon={later === 'billing.desk.pay_later_ready' ? 'check' : 'clock'}>{t(later)}</Chip>);
   // ⚠️ 05 v1.0.64 D2: a round sent after the ask shows before the cashier takes money (clears on a check bill)
   if (r.new_items === true) chips.push(<Chip key="n" tone="warn" icon="plus">{dt('desk.badge.new_items')}</Chip>);
   if (extras?.extraChip) chips.push(<span key="x">{extras.extraChip}</span>);
@@ -173,27 +178,18 @@ export function Rail(p: RailProps) {
     <BillRow key={rowKey(r)} r={r} now={p.now} sel={p.selKey === rowKey(r)} quiet={o.quiet} dense={o.dense} extras={{ ...ex(r), extraChip: o.extraChip }} onPick={() => p.onPick(r)} />
   );
 
-  // ⚠️ 05 v1.0.74 QA16-22 (MINOR): the bills not asked yet — a table is "Still eating · no bill asked"; a takeaway / parking
-  // token (food still being made) is never listed under it: its own "Takeaway · being made" heading
-  const notAsked = (rows: readonly DeskRow[], dense: boolean): ReactNode => {
-    const eating = rows.filter((r) => r.order_type === 'dine_in');
-    const making = rows.filter((r) => r.order_type !== 'dine_in');
-    const part = (list: readonly DeskRow[], icon: 'tables' | 'bag', label: 'desk.g.not_asked' | 'desk.g.tk_not_ready') =>
-      list.length > 0 && (
-        <>
-          <Sec icon={icon} count={list.length}>
-            {dt(label)}
-          </Sec>
-          {list.map((r) => row(r, { quiet: true, ...(dense ? { dense: true } : {}) }))}
-        </>
-      );
-    return (
+  // ⚠️ 05 v1.0.74 QA16-22 (MINOR): the bills not asked yet — a table is "Still eating · no bill asked"
+  // ⚠️ 05 v1.0.90 QA25-10 (lead ruling; was QA16-22's "Takeaway · being made" heading here): a takeaway / parking token
+  // not paid is To pay whatever its food (groupRows) — only tables are left here
+  const notAsked = (rows: readonly DeskRow[], dense: boolean): ReactNode =>
+    rows.length > 0 && (
       <>
-        {part(eating, 'tables', 'desk.g.not_asked')}
-        {part(making, 'bag', 'desk.g.tk_not_ready')}
+        <Sec icon="tables" count={rows.length}>
+          {dt('desk.g.not_asked')}
+        </Sec>
+        {rows.map((r) => row(r, { quiet: true, ...(dense ? { dense: true } : {}) }))}
       </>
     );
-  };
 
   let body: ReactNode;
   if (p.seg === 'paid' && p.paidList !== undefined) body = p.paidList;
@@ -260,7 +256,7 @@ export function Rail(p: RailProps) {
     // ⚠️ 05 v1.0.70 QA7-2 flake (root cause): a rush lists EVERY bill, dense — no "{n} more" cut. The desk turns rush on
     // by itself at 12 asked bills, and the cut hid every asked bill past the 13th, oldest first: a new token on a busy
     // counter was not on the rail at all.
-    const all = [...groups.asked, ...groups.manager, ...groups.yesterday];
+    const all = toPayRows(groups);
     body = (
       <>
         <Sec icon="clock" count={groups.asked.length} tone="danger">

@@ -6,6 +6,10 @@ import { setLanguage } from '../../i18n';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { createLiveBus } from '../staff/shell/live';
 import { LineRow } from './cards/LineRow';
+import type { RowView } from './cards/marks';
+
+/** ⚠️ 03b v1.0.45 KR3-1: the row draws the view the one rule gave (here a waiting row with nothing at its end) */
+const V: RowView = { icon: 'ring', tone: 'mute', muted: false, struck: false, end: { kind: 'none' } };
 import type { PointLine, PointOrder, PointViewBody } from './contracts';
 import { passLiveOf } from './live';
 import { PassScreen } from './PassScreen';
@@ -101,8 +105,8 @@ describe('[03b v1.0.16 §3.10, §6.15 (R3-M-1)] "Moved from {point}" on a moved 
     m = mount();
     m.render(
       <>
-        <LineRow line={line('M1', { moved_from: 'Takeaway Pass' })} />
-        <LineRow line={line('A')} />
+        <LineRow line={line('M1', { moved_from: 'Takeaway Pass' })} view={V} />
+        <LineRow line={line('A')} view={V} />
       </>,
     );
     await flush();
@@ -114,7 +118,7 @@ describe('[03b v1.0.16 §3.10, §6.15 (R3-M-1)] "Moved from {point}" on a moved 
   it('Urdu: the label is translated; the point name stays as given', async () => {
     setLanguage('ur');
     m = mount();
-    m.render(<LineRow line={line('M1', { moved_from: 'Takeaway Pass' })} />);
+    m.render(<LineRow line={line('M1', { moved_from: 'Takeaway Pass' })} view={V} />);
     await flush();
     const label = m.container.querySelector('[data-moved]')!.textContent!;
     expect(label).toContain('Takeaway Pass');
@@ -168,6 +172,6 @@ describe('[03b v1.0.16 §6.16 (R3-M-1)] the Pass screen on a refresh', () => {
     raw(catchUp(view({ point_id: 'PT-2', orders: [order('O5', [line('C', { order_id: 'O5', point_id: 'PT-2' })])] })));
     await flush();
     expect(m.container.querySelector('[data-retired]')).toBeNull();
-    expect(m.container.querySelectorAll('.pc')).toHaveLength(1);
+    expect(m.container.querySelectorAll('article.pc')).toHaveLength(1); // ⚠️ 03b v1.0.40 KQ23-15: the retired cards' slots wait for the tidy
   });
 });

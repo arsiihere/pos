@@ -132,7 +132,7 @@ describe('[03b v1.0.16 §3.4 Pickup identity, Readiness (R3-B-1, R3-M-5)] a pick
     show(s.shell);
     await flush();
     expect(pc('O48').textContent).toContain('Pickup 1:30 PM');
-    expect(pc('O48').querySelector('.pl--counter')!.textContent).toBe('2\u00a0×Cola');
+    expect(pc('O48').querySelector('.pl--counter')!.textContent).toBe('Cola ×2'); // ⚠️ 03b v1.0.45 KR3-1: "Name ×n" (was "2 × Cola", KQ2-4)
     expect(pc('O48').textContent).toContain('From the counter');
     // another point still cooks: no Ready pill, no Bag ready
     expect(pc('O48').classList.contains('ready')).toBe(false);
@@ -148,47 +148,67 @@ describe('[03b v1.0.16 §3.4 Pickup identity, Readiness (R3-B-1, R3-M-5)] a pick
 });
 
 describe('[03b v1.0.16 §3.4 Handed to customer (R3-B-2, OR-2, OR-7)] the Pass-role action', () => {
-  it('takeaway / parking cards only; greyed "Waiting for the bill" while open-orders has no bill field (today\'s hub)', async () => {
+  // ⚠️ 03b v1.0.45 KR3-4: no greyed "Handed to customer · Waiting for the bill" — no button until the bill is known
+  it('takeaway / parking cards only; no button (was greyed "Waiting for the bill") while open-orders has no bill field (today\'s hub)', async () => {
     const s = shellWith({ grants: PASS, bills: () => openOrders([{ order_id: 'O48', order_type: 'takeaway' }]) });
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([card('O48', 'done'), card('O2', 'done', {}, 'dine_in')]) } });
     show(s.shell);
     await flush();
     expect(s.queries.filter((q) => q.includes('order_type=all'))).toEqual(['/queries/open-orders?order_type=all']);
     expect(customerBtn('O2')).toBeNull();
-    expect(customerBtn('O48')!.disabled).toBe(true);
-    expect(customerBtn('O48')!.textContent).toContain('Handed to customer');
-    expect(pc('O48').querySelector('.pc__why')!.textContent).toBe('Waiting for the bill');
+    expect(customerBtn('O48')).toBeNull();
+    expect(pc('O48').querySelector('.pc__why')).toBeNull();
     expect(pc('O48').textContent).not.toContain('Due');
   });
 
-  it('a Due row: greyed, ONE pill "Due Rs 1,190 — customer pays at counter" (v1.0.17: no separate hint box); a Paid row enables it', async () => {
+  // ⚠️ 03b v1.0.45 KR3-4: the Due panel "Due Rs 1,190 · Pays at counter" + Ask a manager in the main button's place
+  it('a Due row: no button, the Due panel "Due Rs 1,190 · Pays at counter" (was greyed + the Due pill); a Paid row enables it', async () => {
     const s = shellWith({ grants: PASS, bills: () => openOrders([{ order_id: 'O48', order_type: 'takeaway', bill: { state: 'due', due_minor: 119_000 } }, { order_id: 'O49', order_type: 'takeaway', bill: { state: 'paid', due_minor: 0 } }]) });
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([card('O48', 'done'), card('O49', 'done')]) } });
     show(s.shell);
     await flush();
-    expect(customerBtn('O48')!.disabled).toBe(true);
-    expect(pc('O48').querySelector('.pc__due')!.textContent).toBe('Due Rs 1,190 — customer pays at counter');
-    // the greyed button says why, in it (v1.0.17 §8)
-    expect(pc('O48').querySelector('.pc__why')!.textContent).toBe('Take payment first');
+    expect(customerBtn('O48')).toBeNull();
+    expect(pc('O48').querySelector('[data-due] .pc__duet b')!.textContent).toBe('Due Rs 1,190');
+    expect(pc('O48').querySelector('[data-due] .pc__duet small')!.textContent).toBe('Pays at counter');
+    expect(pc('O48').querySelector('.pc__why')).toBeNull();
     expect(customerBtn('O49')!.disabled).toBe(false);
     expect(pc('O49').querySelector('.pc__why')).toBeNull();
   });
 
-  it('a line here still cooking: Bag ready is the one primary, no "Handed to customer" yet (v1.0.17 §8); offline greys it with "Offline — hand over at the counter"', async () => {
+  // ⚠️ 03b v1.0.45 KR3-4: nothing while a line cooks (was Bag ready "0 of 1 ready", off); offline every button is off (P5)
+  // ⚠️ 03b v1.0.45 KR3-4: an unpaid bag all done and not marked: Bag ready (the kitchen's step) is its button — the Due
+  // panel never hides it; marked ready, the Due panel takes the hand-over's place
+  it('[⚠️ v1.0.45 KR3-4] unpaid, every line done, not marked → Bag ready (no Due panel yet); marked → the Due panel', async () => {
+    const s = shellWith({ grants: PASS, bills: () => openOrders([{ order_id: 'O48', order_type: 'takeaway', bill: { state: 'due', due_minor: 119_000 } }]) });
+    s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([card('O48', 'done', { ready: null })]) } });
+    show(s.shell);
+    await flush();
+    expect(pc('O48').querySelector('.pc__f .btn--ready')?.textContent).toBe('Bag ready');
+    expect(pc('O48').querySelector('[data-due]')).toBeNull();
+    m.unmount();
+    const t2 = shellWith({ grants: PASS, bills: () => openOrders([{ order_id: 'O48', order_type: 'takeaway', bill: { state: 'due', due_minor: 119_000 } }]) });
+    t2.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([card('O48', 'done')]) } });
+    show(t2.shell);
+    await flush();
+    expect(pc('O48').querySelector('.pc__f .btn--ready')).toBeNull();
+    expect(pc('O48').querySelector('[data-due]')).not.toBeNull();
+    expect(customerBtn('O48')).toBeNull();
+  });
+
+  it('a line here still cooking: no button, no "Handed to customer" yet (v1.0.17 §8); offline shows it off', async () => {
     const paid = () => openOrders([{ order_id: 'O48', order_type: 'takeaway', bill: { state: 'paid', due_minor: 0 } }]);
     const s = shellWith({ grants: PASS, bills: paid });
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([card('O48', 'cooking')]) } });
     show(s.shell);
     await flush();
     expect(customerBtn('O48')).toBeNull();
-    expect(pc('O48').querySelectorAll('.pc__f .btn--ready')).toHaveLength(1);
+    expect(pc('O48').querySelectorAll('.pc__f .btn--ready')).toHaveLength(0);
     m.unmount();
     const off = shellWith({ grants: PASS, bills: paid, online: false });
     off.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([card('O48', 'done')]) } });
     show(off.shell);
     await flush();
     expect(customerBtn('O48')!.disabled).toBe(true);
-    expect(pc('O48').querySelector('.pc__why')!.textContent).toBe('Offline — hand over at the counter');
   });
 
   it('[tests 112, 115] tap: fresh reads → "#48 handed to customer · Undo" → after 5 s one MarkServed with every live line; Undo sends nothing', async () => {
@@ -296,14 +316,15 @@ describe('[02b-TK L-CLIENT-2 item 4; 03b §3.4 OR-7, D2] Ask a manager on a Due 
     expect(askOf('O48')).toBeNull();
   });
 
-  it('a Due, unapproved card is greyed and offers Ask a manager → RequestUnpaidHandover { order_id: <card order> } → "Waiting for a manager…"', async () => {
+  it('a Due, unapproved card shows the Due panel (⚠️ v1.0.45 KR3-4: no greyed button) and offers Ask a manager → RequestUnpaidHandover { order_id: <card order> } → "Waiting for a manager…"', async () => {
     const s = shellWith({ grants: PASS, bills: () => openOrders([hubRow('O48', { state: 'due', due_minor: 119_000 })]) });
     const command = vi.fn(async () => ({ ok: true, data: { alert_id: 'AL1', is_requester: true } }));
     (s.shell.api as unknown as { command: typeof command }).command = command;
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([card('O48', 'done')]) } });
     show(s.shell);
     await flush();
-    expect(customerBtn('O48')!.disabled).toBe(true);
+    expect(customerBtn('O48')).toBeNull();
+    expect(pc('O48').querySelector('[data-due]')).not.toBeNull();
     expect(askOf('O48')!.textContent).toBe('Ask a manager');
     // ⚠️ 02b v1.0.27 §8 (owner 2026-11-28 Q9; reviewer): one unpaid bill → the card's button sends in ONE tap (no sheet)
     m.click(askOf('O48'));
@@ -342,7 +363,7 @@ describe('[02b-TK L-CLIENT-2 item 4; 03b §3.4 OR-7, D2] Ask a manager on a Due 
       show(s.shell);
       await vi.advanceTimersByTimeAsync(0);
       await flush();
-      expect(customerBtn('O48')!.disabled).toBe(true);
+      expect(customerBtn('O48')).toBeNull(); // ⚠️ v1.0.45 KR3-4: the Due panel, no greyed button
       approved = true;
       s.raw({ type: 'event', seq: 2, event: { event_id: 'E2', event_type: 'UnpaidHandoverApproved', schema_version: 1, payload: { order_id: 'O48', alert_id: 'AL1', approved_by_staff_id: 'S_MGR', due_minor: 119_000 } } } as WsServerMessage);
       await vi.advanceTimersByTimeAsync(1_100);

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { StaffDirectory } from '../auth/staff-directory.js';
 import type { CatchUpPart, SocketCtx } from '../ws/catch-up.js';
 import { kindOf, type AlertKind } from './kinds.js';
-import { deviceAllowed, isListedDevice, mayAnswer, staffAllowed, valuesOf, type AlertRequestPart } from './targets.js';
+import { deviceAllowed, deviceRowReaches, isListedDevice, mayAnswer, staffAllowed, valuesOf, type AlertRequestPart } from './targets.js';
 import { cardRule, counterRow, lockOnlyView, safeBuild, signedInView, StrictCardView, StrictLockView, type ViewRow } from './ws-frames.js';
 
 // 01d §6 batch 3 "A missed frame is covered by … the `alerts` catch-up part" (H-7: built with the socket
@@ -228,6 +228,9 @@ export function createAlertsCatchUp(env: AlertsCatchUpEnv): CatchUpPart {
       if (!shownHere(row, kind)) continue;
       // a station socket has no person; otherwise the one card rule (a device-target socket gets lock only)
       const request = row.request_json === null ? null : (JSON.parse(row.request_json) as AlertRequestPart);
+      // ⚠️ 01d v1.3.41 QA26-5: a request listed only through this device's row (a reminder / escalation's counter) only
+      // for a signed-in person who may answer it (`deviceRowReaches`, the live frames' rule)
+      if (row.in_inbox !== 1 && !deviceRowReaches(dir(), request, row.requester_staff_id, staffId)) continue;
       const canAnswer = staffId !== null && request !== null && answerableHere(request) && mayAnswer(dir(), request, row.requester_staff_id, staffId).ok;
       const fallbackSet = request === null ? 'recipient' : canAnswer ? 'answerer' : 'informed';
       const place = placeOf(row.mine_json, fallbackSet);

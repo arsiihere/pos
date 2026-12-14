@@ -461,7 +461,7 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
     await frame();
     expect($('.tk-sheet')).toBeNull();
     expect(txt('.dk-bh__m')).toContain('Reopened');
-    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye1 returned']);
+    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Payereturned']); // ⚠️ 05 v1.0.90 QA25-9: all back → "returned"
     expect(txt('.dk-lines__h')).toContain('14 items');
     expect(txt('.dk-pay .tk-banner')).toBe('New total Rs 4,942 · already paid Rs 6,624');
     expect(txt('.dk-pay .tk-change--short')).toBe('Give backRs 1,682');
@@ -485,6 +485,25 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
     m.click($('.dk-paid'));
     await flush(12);
     expect($$('.dk-row .dk-id').map((x) => x.textContent)).not.toContain('T7');
+  });
+
+  it('[05 v1.0.93 D7F-6] the money back closed the bill itself (AddPayment bill_closed): no CloseSplit, never a red "already closed"', async () => {
+    const fx = await desk({ flows: 'reopened' });
+    const add = fx.addPayment.bind(fx);
+    let closes = 0;
+    fx.addPayment = async (p) => {
+      const r = await add(p);
+      return r.ok ? { ...r, data: { ...r.data, bill_closed: true } } : r;
+    };
+    fx.closeSplit = async () => {
+      closes += 1;
+      return { ok: false, error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: {} } } as Awaited<ReturnType<typeof fx.closeSplit>>;
+    };
+    await open('T7');
+    m.click($('.dk-paid'));
+    await flush(12);
+    expect(closes).toBe(0);
+    expect(m.container.textContent).not.toContain('already closed');
   });
 });
 
@@ -534,7 +553,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     await frame();
     expect($('.tk-sheet')).toBeNull();
     expect(txt('.dk-bh__m')).toContain('Paid · Rs'); // ⚠️ 05 v1.0.59 QA7-10 (R7-10): the chip says the paid total
-    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye1 returned']);
+    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Payereturned']); // ⚠️ 05 v1.0.90 QA25-9: all back → "returned"
     expect(txt('.dk-pay .dk-why')).toBe('Approved by Imran on their phone · 2:04 PM');
     expect($$('.dk-pay .dk-kv').map((k) => k.textContent)).toEqual(['Bill nowRs 4,942', 'Customer paidRs 6,624']);
     expect(txt('.dk-pay .tk-change--short')).toBe('Credit note issued · give backRs 1,682'); // ⚠️ 05 v1.0.48 QB-12

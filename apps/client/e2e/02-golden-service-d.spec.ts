@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { floorOf, itemId, PEOPLE, STATIONS, tableId } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
-import { goldenService, g, tileOf, bilal, sana, kashif, screens, minutes, anyFrom, freeTable, openFree, printerAnswers, newestCard } from './02-golden-service-shared';
+import { goldenService, g, tileOf, bilal, sana, kashif, screens, minutes, anyFrom, freeTable, openFree, printerAnswers, newestCard, ordersOn } from './02-golden-service-shared';
 // THE GOLDEN SERVICE · chunk d: golden 15 – 21. The story, the rules and every helper are 02-golden-service-shared.ts's.
 // ⚠️ owner 2026-12-09 (CI speed): the one long golden service file is split into chunks (02-golden-service-a … -f) that run
 // in parallel CI shards. Each chunk boots its OWN fresh dine-in hub (goldenService()): no chunk reads another's state or
@@ -35,9 +35,12 @@ test('[golden service 15 · QA15-5] a Handi-only card (no screen, printer only):
   await expect(card, 'the Handi is on the Pass').toHaveCount(1, { timeout: 15_000 });
   await expect.poll(() => g.hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs WHERE kind = 'kitchen' AND station_id = ?`).pluck().get(STATIONS.handi.station_id), { timeout: 15_000 }).toBeGreaterThan(0);
   printerAnswers(table, false);
-  await expect.soft(card.locator('[data-tag]'), 'QA15-5: off → the card warns').toHaveText(['Not printed · Kitchen printer', 'Not printed · Kitchen printer'], { timeout: 15_000 });
+  // ⚠️ 03b v1.0.45 KR3-2: the warning is the orange printer-with-slash (its words in its title); printed = no mark
+  const notPrinted = card.locator('[data-mark="not_printed"]');
+  await expect.soft(notPrinted, 'QA15-5: off → the card warns').toHaveCount(2, { timeout: 15_000 });
+  await expect.soft(notPrinted.first(), 'QA15-5: the warning names the printer').toHaveAttribute('title', 'Not printed · Kitchen printer');
   printerAnswers(table, true);
-  await expect.soft(card.locator('[data-tag]'), 'QA15-5: back → Printed, live').toHaveText(['Printed', 'Printed'], { timeout: 15_000 });
+  await expect.soft(notPrinted, 'QA15-5: back → printed (no mark), live').toHaveCount(0, { timeout: 15_000 });
   await expect.soft(card.getByRole('button', { name: 'Reprint' }), 'QA15-5: a Reprint on the card').toBeVisible({ timeout: 15_000 });
   // the Pass finishes both lines (no screen: its own Start / Done) — they wait at the Pass, done, for the waiter
   const lines = Object.values(g.state().lines).filter((l) => l.station_id === STATIONS.handi.station_id && g.state().orders[l.order_id]?.table_id === tableId(table));
@@ -47,17 +50,20 @@ test('[golden service 15 · QA15-5] a Handi-only card (no screen, printer only):
       expect(r.status, `${type}: ${JSON.stringify(r.body.error)}`).toBe(200);
     }
   }
-  await expect(card.locator('.stg', { hasText: 'done' })).toHaveCount(2, { timeout: 15_000 });
+  await expect(card.locator('.pl[data-state="tick"]')).toHaveCount(2, { timeout: 15_000 }); // ⚠️ 03b v1.0.45 KR3-1: the ticks (were "done" chips)
   // after a reload (the catch-up) the card keeps its state
   await pass.reload();
   kashif.token = await ui.signIn(pass, PEOPLE.kashif.name, PEOPLE.kashif.pin);
-  await expect.soft(ui.passCard(pass, table).locator('[data-tag]'), 'QA15-5: Printed after a reload').toHaveText(['Printed', 'Printed'], { timeout: 15_000 });
+  // ⚠️ 03b v1.0.45 KR3-2: printed = no mark (was the "Printed" chip): after a reload neither row is marked not printed
+  await expect.soft(ui.passCard(pass, table).locator('.pl'), 'QA15-5: the rows after a reload').toHaveCount(2, { timeout: 15_000 });
+  await expect.soft(ui.passCard(pass, table).locator('[data-mark="not_printed"]'), 'QA15-5: printed after a reload (no not-printed mark)').toHaveCount(0);
   await expect.soft(ui.passCard(pass, table).getByRole('button', { name: 'Reprint' }), 'QA15-5: Reprint after a reload').toBeVisible({ timeout: 15_000 });
 });
 
 // ⚠️ 03b v1.0.30 KQ15-2 (QA15-3) · ⚠️ 03b v1.0.31 KQ16-1 (QA16-2 MAJOR, owner ruling 9 Dec): a Pass card is "Ready" and
 // offers Ready to serve only when EVERY line on it is done; otherwise its button reads "{n} of {all} ready", off (no pick).
-test('[golden service 16 · QA15-3, QA16-2] the Fresh Lime done while the Malai Boti cooks: "1 of 2 ready", off, never the Ready pill; the Boti done → Ready to serve → "Ready"', async ({ request }) => {
+// ⚠️ 03b v1.0.45 KR3-3 / KR3-4: no Ready to serve while it cannot act (was "1 of 2 ready", off); "Ready h:mm" in the head (was the pill)
+test('[golden service 16 · QA15-3, QA16-2] the Fresh Lime done while the Malai Boti cooks: no Ready to serve, never Ready; the Boti done → Ready to serve → "Ready h:mm"', async ({ request }) => {
   const pass = screens['pass']!.page;
   const { table, page: t } = await freeTable(request, anyFrom(['T3', 'T4', 'T5', 'T6', 'T1', 'T9', 'T10', 'T11']));
   await openFree(t, table);
@@ -70,14 +76,15 @@ test('[golden service 16 · QA15-3, QA16-2] the Fresh Lime done while the Malai 
   await ui.cook(screens['kds:drinks']!.page, table, 'Fresh Lime');
   const card = ui.passCard(pass, table);
   const btn = card.locator('.pc__f .btn--ready');
-  await expect.soft(btn, 'QA16-2: a part reads n of m ready').toHaveText('1 of 2 ready', { timeout: 15_000 });
-  await expect.soft(btn, 'QA16-2: Ready to serve is off while the Boti cooks').toBeDisabled();
+  await expect.soft(card.locator('.pl[data-state="tick"]'), 'QA16-2: the Lime is done').toHaveCount(1, { timeout: 15_000 });
+  await expect.soft(btn, 'QA16-2: no Ready to serve while the Boti cooks').toHaveCount(0);
   await expect.soft(pass.locator('.dlg[role="dialog"]', { hasText: 'What is ready?' }), 'QA16-2: never the pick sheet').toHaveCount(0);
-  await expect.soft(card.locator('.rd'), 'QA15-3: never the Ready pill while the Boti cooks').not.toHaveText('Ready');
+  await expect.soft(card, 'QA15-3: never Ready while the Boti cooks').not.toHaveClass(/\b(ready|sent)\b/);
   // the Boti done → the whole card is ready to serve, then Ready
   await ui.cook(screens['kds:bbq']!.page, table, 'Malai Boti');
   await card.getByRole('button', { name: 'Ready to serve' }).click();
-  await expect.soft(card.locator('.rd'), 'every line ready → Ready').toHaveText('Ready', { timeout: 15_000 });
+  await expect.soft(card, 'every line ready → Ready').toHaveClass(/\bsent\b/, { timeout: 15_000 });
+  await expect.soft(card.locator('[data-ready-at]'), 'the head reads "Ready h:mm"').toHaveText(/^Ready \d{1,2}:\d{2}/);
   await expect.soft(card.locator('.pc__rdy')).not.toContainText('of 2 ready');
 });
 
@@ -181,15 +188,32 @@ test('[golden service 20 · QA16-2, QA21-4] T-n Karahi done, Naan waiting: the P
   await ui.cook(screens['kds:karahi']!.page, table, 'Chicken Karahi');
   const card = newestCard(pass, table);
   const btn = card.locator('.pc__f .btn--ready');
-  await expect.soft(btn, 'QA16-2: "1 of 2 ready"').toHaveText('1 of 2 ready', { timeout: 15_000 });
-  await expect.soft(btn, 'QA16-2: Ready to serve off').toBeDisabled();
-  await expect.soft(card.locator('.rd'), 'QA16-2: never Ready').not.toHaveText('Ready');
-  // the tablet: the Karahi alone is servable. ⚠️ 02a v1.1.29 DN-86 (QA21-4): the box is the tile's face — no Pass Ready
-  // yet, so both read the food time (DN-70's sheet-only "1 of 2 ready" replaced: one state with the tile)
+  await expect.soft(card.locator('.pl[data-state="tick"]'), 'QA16-2: the Karahi is done').toHaveCount(1, { timeout: 15_000 });
+  await expect.soft(btn, 'QA16-2: no Ready to serve (⚠️ v1.0.45 KR3-4, was "1 of 2 ready" off)').toHaveCount(0);
+  await expect.soft(card, 'QA16-2: never Ready').not.toHaveClass(/\b(ready|sent)\b/);
+  // the tablet: the Karahi alone is servable. ⚠️ 02a v1.1.29 DN-86 (QA21-4): the box is the tile's face (DN-70's
+  // sheet-only "1 of 2 ready" replaced: one state with the tile). ⚠️ 02a v1.1.32 DN-98 (QA24-4): the Karahi done at the
+  // Pass is Food ready on both, Ready tapped or not, "The rest is still cooking" (was: the food time until a Pass Ready)
   await ui.openTable(t, table, floorOf(table));
   const s = ui.sheet(t);
-  await expect.soft(s.locator('[data-promise]'), 'QA21-4: the sheet reads the tile\'s state').toHaveAttribute('data-promise', 'together', { timeout: 15_000 });
-  await expect.soft(s.locator('button[data-slot="serve"]'), 'QA16-2: the Karahi can be served').toBeEnabled();
+  await expect.soft(s.locator('[data-promise]'), 'QA21-4: the sheet reads the tile\'s state').toHaveAttribute('data-promise', 'ready', { timeout: 15_000 });
+  await expect.soft(s.locator('[data-promise="ready"] [data-ready-names]'), 'QA24-4: Food ready names the Karahi').toHaveText('1 × Chicken Karahi — Half');
+  await expect.soft(s.locator('[data-promise="ready"]'), 'QA24-4: the Naan still cooks').toContainText('still cooking');
+  // ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2: bulk vs deliberate): the Karahi is done but not handed over — it is
+  // never in Served all; its own row "Ready at the Pass · 1 × Chicken Karahi — Half" serves it with "Served (I took it)"
+  const dish = s.locator('[data-at-pass-dish="Chicken Karahi — Half"]');
+  await expect.soft(dish, 'QA23-1: the Karahi reads Ready at the Pass').toContainText('1 × Chicken Karahi — Half');
+  const took = dish.locator('[data-served-took]');
+  await expect.soft(took, 'QA16-2: the Karahi can be served').toBeEnabled();
+  await took.click();
+  // shown = sent: exactly the Karahi's 1 unit is served; the Naan keeps cooking
+  const lines = () =>
+    g.hub.deps.db
+      .prepare('SELECT item_id, served_at FROM order_lines WHERE order_id IN (SELECT value FROM json_each(?)) -- this round (the newest order)')
+      .all(JSON.stringify([ordersOn(table).at(-1)!.order_id])) as Array<{ item_id: string; served_at: number | null }>;
+  await expect.poll(() => lines().find((l) => l.item_id === itemId('Chicken Karahi — Half'))?.served_at ?? null, 'QA16-2: the Karahi served').not.toBeNull();
+  expect.soft(lines().find((l) => l.item_id === itemId('Naan'))?.served_at, 'the Naan is not served').toBeNull();
+  await expect.soft(card, 'QA16-2: the Karahi left the Pass card').not.toContainText('Chicken Karahi', { timeout: 10_000 });
   await ui.dismiss(t);
 });
 
@@ -224,8 +248,8 @@ test('[golden service 21 · QA16-2] a paid token: the Fresh Lime done, the Malai
   await ui.cook(screens['kds:drinks']!.page, token, 'Fresh Lime');
   const card = pass.locator(`article.pc[data-order="${order_id}"]`);
   const btn = card.locator('.pc__f .btn--ready');
-  await expect.soft(btn, 'QA16-2: no Bag ready while the Boti cooks').toHaveText('1 of 2 ready', { timeout: 15_000 });
-  await expect.soft(btn).toBeDisabled();
+  await expect.soft(card.locator('.pl[data-state="tick"]'), 'QA16-2: the Lime is done').toHaveCount(1, { timeout: 15_000 });
+  await expect.soft(btn, 'QA16-2: no Bag ready while the Boti cooks (⚠️ v1.0.45 KR3-4: none, was "1 of 2 ready" off)').toHaveCount(0);
   const part = card.locator('[data-part-handover]');
   await expect(part, 'QA16-2: the part hand-over names what is missing').toHaveText('Hand over 1 of 2 · Malai Boti missing', { timeout: 15_000 });
   await expect(part).toBeEnabled({ timeout: 15_000 });

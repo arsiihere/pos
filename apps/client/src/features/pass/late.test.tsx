@@ -80,7 +80,8 @@ describe('[03b v1.0.16 §3.4, frame TokenLate] the amber Pass card', () => {
       live.frame(f);
       pass.frame(f);
     };
-    raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([card('O46', { bag_ready_since: BASE - 17 * MIN, bag_ready_window_ms: MIN }), card('O2', {}, 'dine_in')]) } });
+    raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([card('O46', { bag_ready_since: BASE - 17 * MIN, bag_ready_window_ms: MIN }), card('O2', { ready: { at: BASE - 30_000, by: null, lines: ['O2-L1'] } }, 'dine_in')]) } });
+    // ⚠️ 03b v1.0.45 KR3-5 c: a dine-in card follows its own ready window (marked 30 s ago, the window 60 s: not late)
     m = mount();
     m.render(
       <ShellContext.Provider value={shell}>
@@ -90,12 +91,17 @@ describe('[03b v1.0.16 §3.4, frame TokenLate] the amber Pass card', () => {
     await flush();
     const late = m.container.querySelector<HTMLElement>('.pc[data-order="O46"]')!;
     expect(late.classList.contains('pc--late')).toBe(true);
-    expect(late.querySelector('.pc__late')!.textContent).toBe('Ready 17 min ago — not collected');
+    // ⚠️ 03b v1.0.45 KR3-5 c: the soft orange card + ⏱ 17 beside the main button (was "Ready 17 min ago — not collected")
+    const mark = late.querySelector<HTMLElement>('.pc__f [data-late-mark="waiting"]')!;
+    expect(mark.querySelector('.num')!.textContent).toBe('17');
+    expect(mark.getAttribute('aria-label')).toBe('Waiting at the pass: 17 min');
+    expect(late.getAttribute('data-late')).toBe('waiting');
     expect(m.container.querySelector('.pc[data-order="O2"]')!.classList.contains('pc--late')).toBe(false);
     // incomplete again (D8): the hub clears the pair
     raw({ type: 'point_lines', point_id: 'PT', lines: [], orders: [{ order_id: 'O46', pickup_at_ms: null, boosted: false, pickup_readiness: null, no_station_lines: [], bag_ready_since: null, bag_ready_window_ms: null }] } as WsServerMessage);
     await flush();
     expect(m.container.querySelector('.pc[data-order="O46"]')!.classList.contains('pc--late')).toBe(false);
     expect(m.container.querySelector('.pc__late')).toBeNull();
+    expect(m.container.querySelector('[data-late-mark]')).toBeNull();
   });
 });

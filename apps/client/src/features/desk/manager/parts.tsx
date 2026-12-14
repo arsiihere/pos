@@ -4,6 +4,7 @@ import { t, type MessageKey } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { NOT_RECEIVED_REASONS, type NotReceivedReason } from '../../billing/contracts';
 import { billingErrorKey } from '../../billing/errors';
+import { AlertBandSlot } from '../../alerts/band-slot';
 import { Ico, Tm, off } from '../parts';
 import { DtText, dt } from '../i18n';
 import { clockText, money } from '../format';
@@ -12,6 +13,7 @@ import type { TodayView } from '../data/manager-types';
 import { followDocument } from '../../print/follow';
 import type { LiveBus } from '../../staff/shell/live';
 import './styles';
+import { NoteField, noteNeeded, noteReady } from '../reason-note';
 
 // 05 v1.0.43 DU-21 – DU-24, DU-27: the Manager tools pieces every screen shares — the root, the "← Manager tools"
 // back button (gen/frames_mgr.py `back`), the offline banner (core.py `banner('offline')`: money actions off, lists
@@ -32,6 +34,11 @@ export const reportLabel = (z: number) => `DR-${String(z).padStart(4, '0')}`;
 
 /** ⚠️ 05 v1.0.72 QA14-21 (MINOR): the header's day — on a day with the previous day's date it names itself by its day
  *  report number ("8 Dec · DR-0002", the previous DR + 1); otherwise the plain "8 Dec" */
+/** ⚠️ 05 v1.0.84 QA22-8: a closed day's label — "12 Dec · DR-0003" when another business day shares its date, else "12 Dec" */
+export function closedDayLabel(c: { business_date: string; z_no: number; shared?: boolean }): string {
+  return c.shared === true ? `${dayLabel(c.business_date)} · ${reportLabel(c.z_no)}` : dayLabel(c.business_date);
+}
+
 export function dayHeader(date: string, prev: { business_date: string; z_no: number } | null | undefined): string {
   return prev != null && prev.business_date === date ? `${dayLabel(date)} · ${reportLabel(prev.z_no + 1)}` : dayLabel(date);
 }
@@ -56,6 +63,8 @@ export function DaySub({ v }: { v: Pick<TodayView, 'business_date' | 'prev_day' 
 export function MgrRoot({ online, asOf, utcOffsetMs, children }: { online: boolean; asOf: number | null; utcOffsetMs: number; children: React.ReactNode }) {
   return (
     <div className="dk-root dk-root--kiosk dk-mgr" data-offline={online ? undefined : ''}>
+      {/* ⚠️ 01d v1.3.41 QA26-3 (integration): the phone's alert band, at the top of the page's one scrolling region */}
+      <AlertBandSlot />
       {!online && (
         <div className="tk-banner tk-banner--danger" role="alert">
           <Ico n="wifioff" />
@@ -164,7 +173,9 @@ export function NotReceivedDialog(p: {
   const [reason, setReason] = useState<NotReceivedReason | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const can = reason !== null && !busy && p.online;
+  // ⚠️ 05 v1.0.88 QA24-12: "Other" needs its note (the hub refuses it without one: §6.10) — the one rule of a reason's
+  // note (reason-note.tsx) drives the field's label and this button
+  const can = noteReady(reason, note) && !busy && p.online;
   return (
     <>
       <div className="tk-scrim" onClick={p.onCancel} />
@@ -179,12 +190,7 @@ export function NotReceivedDialog(p: {
             </button>
           ))}
         </div>
-        <div className="dk-fld">
-          <label htmlFor="dk-nr-note">{t('billing.sheet.note')}</label>
-          <div className="dk-in">
-            <input id="dk-nr-note" className="dk-u3-note" dir="auto" maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-          </div>
-        </div>
+        <NoteField needed={noteNeeded(reason)} reasonLabel={t('desk.nr.reason.other')} value={note} inputId="dk-nr-note" inputClass="dk-u3-note" onChange={setNote} />
         <div className="tk-dlg__acts">
           <button type="button" className="tk-btn tk-btn--lg" onClick={p.onCancel}>
             {dt('common.cancel')}

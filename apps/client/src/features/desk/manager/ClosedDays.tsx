@@ -8,7 +8,7 @@ import { Chip, Money } from '../parts';
 import { dt } from '../i18n';
 import { money } from '../format';
 import type { ClosedDayRow } from '../data/manager-types';
-import { Back, dayLabel, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
+import { Back, closedDayLabel, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
 import type { ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-22 (frame ClosedDays, "was Z reports"; gen/frames_mgr.py `closed_days`): one row per closed day —
@@ -92,7 +92,8 @@ export function ClosedDays(p: ReportProps) {
                 {rows.map((r, i) => (
                   <tr key={r.z_no} className={i === sel ? 'is-sel' : undefined} onClick={() => setSel(i)}>
                     <td>
-                      <b dir="ltr">{dayLabel(r.business_date)}</b>
+                      {/* ⚠️ 05 v1.0.84 QA22-8: two business days on one date — the day names its DR number ("12 Dec · DR-0003") */}
+                      <b dir="ltr">{closedDayLabel({ ...r, shared: rows.some((o) => o.business_date === r.business_date && o.z_no !== r.z_no) })}</b>
                     </td>
                     <td className="mono" dir="ltr">
                       {reportLabel(r.z_no)}

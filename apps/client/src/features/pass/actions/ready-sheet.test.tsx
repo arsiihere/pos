@@ -109,26 +109,24 @@ describe('[03b v1.0.10 #82] Ready to serve on the Pass', () => {
   it('[03b v1.0.31 KQ16-1] a cooking and a waiting line → "1 of 3 ready", off, no pick sheet, nothing sent', async () => {
     const s = shellWith(order([line('NAAN', 'TANDOOR', 'done'), line('KEBAB', 'TANDOOR', 'cooking'), line('RAITA', 'COLD', 'added')]), {});
     show(s);
-    const btn = m.container.querySelector<HTMLButtonElement>('.btn--ready')!;
-    expect(btn.textContent).toBe('1 of 3 ready');
-    expect(btn.disabled).toBe(true);
-    m.click(btn);
+    // ⚠️ 03b v1.0.45 KR3-4: no main button while it cannot act (was "1 of 3 ready", disabled)
+    expect(m.container.querySelector('.btn--ready')).toBeNull();
+    expect(m.buttons().some((b) => /ready/i.test(b.textContent ?? ''))).toBe(false);
     await flush();
     expect(dialog()).toBeNull();
     expect(s.sent).toEqual([]);
   });
 
-  it('[03b v1.0.26 KQ2-2] nothing done → Ready to serve is off (the hub would refuse it)', () => {
+  it('[03b v1.0.26 KQ2-2, ⚠️ v1.0.45 KR3-4] nothing done → no Ready to serve (the hub would refuse it)', () => {
     const s = shellWith(order([line('KARAHI', 'TANDOOR', 'cooking'), line('NAAN', 'TANDOOR', 'added')]), {});
     show(s);
-    expect(m.container.querySelector<HTMLButtonElement>('.btn--ready')!.disabled).toBe(true);
+    expect(m.container.querySelector('.btn--ready')).toBeNull();
   });
 
   it('[03b v1.0.31 KQ16-1] an open Ready with a later line cooking: "2 of 3 ready", off; the later line done → Ready to serve for it', async () => {
     const s = shellWith(order([line('NAAN', 'TANDOOR', 'done'), line('KEBAB', 'TANDOOR', 'cooking'), line('ROTI', 'TANDOOR', 'done')], { at: 999_000, by: null, lines: ['NAAN'] }), {});
     show(s);
-    const btn = m.container.querySelector<HTMLButtonElement>('.btn--ready')!;
-    expect(btn.textContent).toBe('2 of 3 ready');
-    expect(btn.disabled).toBe(true);
+    // ⚠️ 03b v1.0.45 KR3-4: no main button (was "2 of 3 ready", disabled); the part reads in the status strip
+    expect(m.container.querySelector('.btn--ready')).toBeNull();
   });
 });

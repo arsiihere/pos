@@ -10,8 +10,10 @@ import type { DeskTodayRow, DeskBill } from '../data/types';
 import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-types';
 import { previewTotal } from './Discount';
 import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
+import { NoteField, noteNeeded, noteReady, reasonWithNote } from '../reason-note';
 import { groupBillLines } from '../../billing/parts';
-import { paidBillMinor, receiptLeft, receiptReturned, receiptSplit, receiptsOf, sharesElsewhere, refundedInFull, type DeskSplit } from '../model';
+import { paidBillMinor, receiptLeft, receiptReturned, receiptShare, receiptSplit, receiptsOf, sharesElsewhere, refundedInFull, type DeskSplit } from '../model';
+import { returnLineText } from '@pos/domain';
 import type { VerifyState } from '../../billing/contracts';
 
 // 05 v1.0.43 DU-4, DU-17 (frames PaidToday, PaidTodaySearch, ReopenSheet, ReopenGiveBack, ReturnItemSheet,
@@ -177,6 +179,13 @@ const Approver = ({ a, clock }: { a: ApprovalFacts; clock: (ms: number) => strin
 );
 
 /** frames_flows.py `paid_panel`: the paid bill's facts and its actions */
+/** ⚠️ 05 v1.0.84 QA22-2: the next copy's DUPLICATE number — the receipt's own reprints + 1 (an older hub: the bill's). */
+export function duplicateNo(inv: { reprint_count?: number } | undefined, row: Pick<DeskTodayRow, 'reprint_count'>): number {
+  const own = inv?.reprint_count;
+  const n = typeof own === 'number' && Number.isFinite(own) ? own : Number.isFinite(row.reprint_count) ? row.reprint_count : 0;
+  return n + 1;
+}
+
 export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onReturn, onReopen, onScreen, offline, verify, invoiceId, onReturnShare }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; /** ⚠️ 05 v1.0.74 QA16-27 */ onReprintCredit?: (credit_invoice_id: string) => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean; verify?: Readonly<Record<string, { reference: string | null; state: VerifyState }>>; /** ⚠️ 05 v1.0.81 QA21-1: the receipt tapped (null: the first) */ invoiceId?: string | null; /** ⚠️ 05 v1.0.81 QA21-1: return the rest of a share from its own receipt */ onReturnShare?: (invoice_id: string, initial: Record<string, number>) => void }) {
   // ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): a split bill is many receipts — the panel is THE RECEIPT TAPPED: its number, PRA
   // number, time, payers, methods, amount and credit notes (never the first receipt's)
@@ -244,7 +253,8 @@ export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onRetu
             shares.map((x) => (
               <div key={`${x.invoice_id}:${x.order_item_id}`} className="tk-banner tk-banner--warn dk-x-r14" data-share-left={x.invoice_ref}>
                 <Ico n="undo" />
-                <span className="grow">{fill(t('billing.desk.share_left'), { item: `${x.units} × ${x.name}`, ref: x.invoice_ref })}</span>
+                {/* ⚠️ 05 v1.0.91 QA26-9: the share left on that receipt reads "½ of 1 × …" (returnLineText) */}
+                <span className="grow">{fill(t('billing.desk.share_left'), { item: returnLineText(x.name, x.units, receiptShare(bill, x.invoice_id)), ref: x.invoice_ref })}</span>
                 <button type="button" className="tk-btn" onClick={() => onReturnShare(x.invoice_id, { [x.order_item_id]: x.units })}>
                   {fill(t('billing.desk.share_return'), { ref: x.invoice_ref })}
                 </button>
@@ -296,7 +306,8 @@ export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onRetu
             <Ico n="print" />
             {/* ⚠️ 05 v1.0.58 QA6 NIT ("DUPLICATE #" with no number): the next copy's number always shows — a row with no
                 count (an older hub, a cross-tab search row) is a first reprint */}
-            <DtText k="paid.duplicate" v={{ n: <Num>{(Number.isFinite(row.reprint_count) ? row.reprint_count : 0) + 1}</Num> }} /> <Kbd k="P" />
+            {/* ⚠️ 05 v1.0.84 QA22-2: the tapped receipt's own count, like its paper (an older hub: the bill's) */}
+            <DtText k="paid.duplicate" v={{ n: <Num>{duplicateNo(inv, row)}</Num> }} /> <Kbd k="P" />
           </button>
           {/* ⚠️ 05 v1.0.74 QA16-27 (MINOR): each credit note can be printed again (the hub marks it DUPLICATE #n); the
               receipt's Print again never reprints it */}
@@ -363,7 +374,8 @@ const REOPEN: Array<[string, DeskKey]> = [
 export function ReopenSheet({ bill, invoiceRef, waitingMin, busy, err, onClose, onAsk, onWithdraw }: { bill: DeskBill; invoiceRef: string; waitingMin: number | null; busy: boolean; err: ReactNode | null; onClose: () => void; onAsk: (reason: string, note: string) => void; onWithdraw: () => void }) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  const ready = reason !== null && !busy && (reason !== 'other' || note.trim() !== '');
+  // ⚠️ 05 v1.0.88 QA24-12: the one rule of a reason's note (reason-note.tsx) — the field's label and this button
+  const ready = !busy && noteReady(reason, note);
   return (
     <Sheet
       title={<DtText k="reopen.title" v={{ n: <Mono>{invoiceRef}</Mono> }} />}
@@ -396,12 +408,7 @@ export function ReopenSheet({ bill, invoiceRef, waitingMin, busy, err, onClose, 
         <label>{dt('disc.reason')}</label>
         <Reasons items={REOPEN.map(([c, k]) => [c, dt(k)] as [string, ReactNode])} sel={reason} cols={2} onSel={(c) => waitingMin === null && setReason(c)} />
       </div>
-      <div className="dk-fld">
-        <label>{dt('common.note')}</label>
-        <div className="dk-in">
-          <input dir="auto" aria-label={dt('common.note')} value={note} maxLength={200} readOnly={waitingMin !== null} onChange={(e) => setNote(e.currentTarget.value)} />
-        </div>
-      </div>
+      <NoteField needed={noteNeeded(reason)} reasonLabel={dt('reopen.r.other')} value={note} readOnly={waitingMin !== null} onChange={setNote} />
       {err !== null && (
         <div className="dk-why dk-why--danger">
           <Ico n="warn" />
@@ -529,7 +536,8 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
   const removed = live.reduce((a, l) => a + Math.round((l.base_minor * (back[l.order_item_id] ?? 0)) / l.units), 0);
   const local = removed === 0 ? 0 : paidTotal - previewTotal(split.totals.as_paid, removed);
   const all = live.every((l) => (back[l.order_item_id] ?? 0) === l.left);
-  const ready = removed > 0 && reason !== null && !busy && waitingMin === null && (reason !== 'other' || note.trim() !== '');
+  // ⚠️ 05 v1.0.88 QA24-12: the one rule of a reason's note (reason-note.tsx) — the field's label and this button
+  const ready = removed > 0 && !busy && waitingMin === null && noteReady(reason, note);
   const step = (id: string, by: number, max: number) => {
     if (waitingMin !== null) return;
     setAllReceipts(false);
@@ -649,14 +657,7 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
         <label>{dt('disc.reason')}</label>
         <Reasons items={RETURN.map(([c, k]) => [c, dt(k)] as [ReturnReason, ReactNode])} sel={reason} cols={5} onSel={(c) => waitingMin === null && setReason(c)} />
       </div>
-      {reason === 'other' && (
-        <div className="dk-fld">
-          <label>{dt('common.note')}</label>
-          <div className="dk-in">
-            <input dir="auto" aria-label={dt('common.note')} value={note} maxLength={200} onChange={(e) => setNote(e.currentTarget.value)} />
-          </div>
-        </div>
-      )}
+      {reason !== null && <NoteField needed={noteNeeded(reason)} reasonLabel={dt(RETURN.find(([c]) => c === 'other')![1])} value={note} onChange={setNote} />}
       {everyReceipt && (
         <div className="dk-why dk-u2-ok" data-ret-all>
           <Ico n="bill" />
@@ -696,10 +697,12 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill:
   // ⚠️ 05 v1.0.46 DU-42: an older hub's return names no lines; with one return on the bill, its lines are the returned
   // units. ⚠️ 05 v1.0.61 QA8-NIT: the hub names every return's own lines (the second credit note's "Why?" too)
   const lines = ret.lines ?? ((bill.returns ?? []).length === 1 ? bill.lines.filter((l) => (l.returned_units ?? 0) > 0).map((l) => ({ order_item_id: l.order_item_id, units: l.returned_units! })) : []);
+  // ⚠️ 05 v1.0.91 QA26-9: a share of a split receipt reads "½ of 1 × …" (the return's receipt plan, returnLineText)
+  const share = receiptShare(bill, ret.invoice_id);
   const what = lines
     .map((l) => {
       const line = bill.lines.find((x) => x.order_item_id === l.order_item_id);
-      return line ? `${l.units} × ${line.name}` : null;
+      return line ? returnLineText(line.name, l.units, share) : null;
     })
     .filter((x): x is string => x !== null)
     .join(', ');
@@ -748,7 +751,8 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill:
               ],
               ...(ret.approved ? ([[dt('trail.col.ok'), <Approver key="a" a={ret.approved} clock={clock} />]] as Array<[ReactNode, ReactNode]>) : []),
               // ⚠️ 05 v1.0.45 DU-39: Why? only when known (the hub's returns[] carries no reason; this desk's own ask does)
-              ...(ret.reason_code !== undefined ? ([[dt('disc.reason'), `${returnReasonLabel(ret.reason_code)}${what ? ` · ${what}` : ''}`]] as Array<[ReactNode, ReactNode]>) : []),
+              // ⚠️ 05 v1.0.88 QA23-8 (counter): the reason, its typed note (THE join, reasonWithNote), then what came back
+              ...(ret.reason_code !== undefined ? ([[dt('disc.reason'), <span key="w" data-ret-why="">{reasonWithNote(reasonWithNote(returnReasonLabel(ret.reason_code), ret.note), what)}</span>]] as Array<[ReactNode, ReactNode]>) : []),
             ]}
           />
         </>

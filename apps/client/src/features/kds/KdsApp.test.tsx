@@ -489,7 +489,7 @@ describe('[03b §8] station socket', () => {
       expect(m.text()).toContain('T-A');
       expect(m.text()).toContain('T-B');
       const buttons = m.container.querySelectorAll<HTMLButtonElement>('main button');
-      expect(buttons.length).toBe(5); // Done + Reprint on each row (K3 stage buttons), Give me more
+      expect(buttons.length).toBe(6); // Done + Reprint on each row (K3 stage buttons), Give me more; ⚠️ 03b v1.0.40 KQ23-15: Tidy (off: nothing to tidy)
       for (const b of buttons) expect(b.disabled).toBe(true);
       expect(m.container.querySelectorAll('.kl.s-off')).toHaveLength(2);
 

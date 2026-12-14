@@ -237,7 +237,10 @@ export function PayMixed(p: MixedProps) {
               Rs 0
             </span>
           ) : (
-            <Money m={p.amount} />
+            // ⚠️ 05 v1.0.86 QA21-33: a typed box (Ctrl+A selects it only)
+            <span data-typed-box="mixed">
+              <Money m={p.amount} />
+            </span>
           )}
         </div>
         <div className="dk-fld" data-then>
@@ -370,7 +373,10 @@ export function PayCash(p: CashProps) {
                 onChange={(e) => p.onGave(minorOf(Number(e.target.value.replace(/\D/g, '').slice(0, 7))))}
               />
             ) : p.gave !== null ? (
-              <Money m={p.gave} />
+              // ⚠️ 05 v1.0.86 QA21-33: a typed box (Ctrl+A selects it only)
+              <span data-typed-box="gave">
+                <Money m={p.gave} />
+              </span>
             ) : (
               <span className="money dk-x-faint" dir="ltr">
                 Rs 0
@@ -500,7 +506,7 @@ export function PayCard(p: CardProps) {
               <span>
                 <Ico n="card" />
               </span>
-              <b dir="ltr" data-code>
+              <b dir="ltr" data-code data-typed-box="code">
                 {p.code}
               </b>
               <span className="cur" />
@@ -618,7 +624,7 @@ export function PayQr(p: QrProps) {
               <span>
                 <Ico n="qr" />
               </span>
-              <b dir="ltr" className="dk-x-refbig" data-ref>
+              <b dir="ltr" className="dk-x-refbig" data-ref data-typed-box="ref">
                 {p.reference}
               </b>
               <span className="cur" />

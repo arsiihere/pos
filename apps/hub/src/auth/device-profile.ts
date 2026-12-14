@@ -19,7 +19,7 @@ export type DeviceProfile = {
 export const DEVICE_PROFILE_EVENT_TYPES: ReadonlySet<string> = new Set(['DeviceProfileSet', 'DevicePaired', 'DeviceRevoked']);
 
 const LOAD_SQL = `
-  SELECT p.device_id, p.access, p.screens, p.needs_review, d.point_id,
+  SELECT p.device_id, p.access, p.screens, p.needs_review, d.point_id, d.device_type,
          (SELECT json_group_array(staff_id) FROM device_people dp WHERE dp.device_id = p.device_id) AS staff_ids
     FROM device_profiles p
     JOIN devices d ON d.device_id = p.device_id
@@ -31,15 +31,19 @@ interface LoadRow {
   screens: string;
   needs_review: number;
   point_id: string | null;
+  device_type: string;
   staff_ids: string;
 }
 
 let profiles = new Map<string, DeviceProfile>();
+/** ⚠️ 01d v1.3.38 DN-18 (QA25T-13): the hardware type of every profiled device (same statement), memory */
+let deviceTypes = new Map<string, string>();
 
 /** Rebuilds the map from `device_profiles` ⋈ `devices` (1 statement). */
 export function loadDeviceProfiles(db: Database.Database): void {
   const rows = db.prepare(LOAD_SQL).all() as LoadRow[];
   const next = new Map<string, DeviceProfile>();
+  const types = new Map<string, string>();
   for (const row of rows) {
     next.set(row.device_id, {
       access: row.access,
@@ -48,13 +52,24 @@ export function loadDeviceProfiles(db: Database.Database): void {
       point_id: row.point_id,
       needs_review: row.needs_review === 1,
     });
+    types.set(row.device_id, row.device_type);
   }
   profiles = next;
+  deviceTypes = types;
 }
 
 /** §4.2 `deviceProfile(device_id)`: memory, 0 statements. Undefined for a revoked, kds or profile-less device. */
 export function deviceProfile(device_id: string): DeviceProfile | undefined {
   return profiles.get(device_id);
+}
+
+/**
+ * ⚠️ 01d v1.3.38 DN-18 (QA25T-13; owner 2026-11-30 DINE O-1, 05a OT-1 / OT-2): an order-taker tablet — a `tablet`
+ * whose profile shows only `dine_in`. Memory, 0 statements.
+ */
+export function isDineOnlyTablet(device_id: string): boolean {
+  const s = profiles.get(device_id)?.screens;
+  return deviceTypes.get(device_id) === 'tablet' && s !== undefined && s.length === 1 && s[0] === 'dine_in';
 }
 
 /**

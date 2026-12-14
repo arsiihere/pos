@@ -1,0 +1,9 @@
+/* ⚠️ 05 v1.0.88 QA24-17 (To verify): "Not received" and "Matched" sit at OPPOSITE ENDS of the row's actions — Not
+   received first, Matched last — on the phone's card (the card's two ends, ≥ 48 px apart at 360 px, more at 390) and
+   on the desk's table (≥ 48 px apart, the table never wider than its area at 1568). Was side by side, 20–32 px apart:
+   the tester's next tap landed on the wrong one. Compact buttons keep both inside the row. The row keeps its height
+   after an answer (QA23-12). */
+.ph-acts.dk-ver-acts { display: flex; justify-content: space-between; align-items: center; gap: 48px; }
+.ph-acts.dk-ver-acts > .tk-btn { flex: 0 0 auto; min-width: 0; padding-inline: 10px; }
+td > .dk-ver-acts { gap: 52px; }
+td > .dk-ver-acts > .tk-btn { padding-inline: 14px; }

@@ -270,7 +270,7 @@ describe('[05 §6.6, B7, #16] ApplyDiscount — direct (grant allowed)', () => {
     expectTotals(v.totals_default, 200_000, 20_000);
     expect(v.totals_default.total_minor).toBe(208_800);
     expect(r.result).toEqual({ bill_id, applied: v.totals_default });
-    expect(v.discount).toEqual({ kind: 'amount', value: 20_000, reason_code: 'regular_customer', frozen_minor: null, discount_minor: 20_000 });
+    expect(v.discount).toEqual({ kind: 'amount', value: 20_000, reason_code: 'regular_customer', note: null, frozen_minor: null, discount_minor: 20_000 }); // ⚠️ 05 v1.0.88 QA23-8: + note (additive)
     expect(discountJson(bill_id)).toEqual({ kind: 'amount', value: 20_000, reason_code: 'regular_customer', alert_id: null, frozen_minor: null });
   });
 

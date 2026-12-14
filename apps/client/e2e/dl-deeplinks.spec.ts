@@ -500,8 +500,10 @@ test('[01d §3.13.5 m12, §3.13.3; dl t1] a Pass card glows in place; a served o
       await row.locator('.btn--done').click();
       const undo = row.locator('.btn--undo');
       // ⚠️ 03b v1.0.26 KQ2-3: the "Done already?" confirm is inside the row's Done button
-      await expect(undo.or(row.locator('.btn--confirm'))).toBeVisible();
-      if (!(await undo.isVisible())) await row.locator('.btn--done').click();
+      // ~~inside the row's Done button~~ ⚠️ 03b v1.0.42 KQ24-2: the ask is an overlay over the Done box in the page layer (`.pl__ask`), its tap the confirm
+      const ask = pass.locator('.pl__ask.btn--confirm');
+      await expect(undo.or(ask)).toBeVisible();
+      if (!(await undo.isVisible())) await ask.click();
       await expect(undo).toBeVisible();
     }
     await card.locator('.btn--ready').click();

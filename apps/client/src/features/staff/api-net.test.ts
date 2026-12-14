@@ -85,6 +85,50 @@ describe('[00 v1.16 CR-2] one read in flight per query', () => {
     expect(await second).toEqual({ ok: true, data: { modes: [] } });
   });
 
+  it('[IQ26-1] a read asked after another identical one has left never takes that earlier answer: it gets one shared follow-up read', async () => {
+    const h = hub();
+    await h.a.signIn('ALI', '1234', false);
+    // a frame starts the desk's read before a change commits on the hub
+    const before = h.a.query('/queries/open-bills');
+    await settle();
+    // the change commits; the desk mounts and a frame arrives: two later reads of the same path
+    const after1 = h.a.query('/queries/open-bills');
+    const after2 = h.a.query('/queries/open-bills');
+    await settle();
+    // one in flight, the later callers wait (no second request yet: never two at once)
+    expect(h.calls).toHaveLength(1);
+    h.calls[0]!.answer(reply(200, { data: { asked: false } }));
+    expect(await before).toEqual({ ok: true, data: { asked: false } });
+    await settle();
+    // one follow-up request for both later callers, started after the first answered
+    expect(h.calls).toHaveLength(2);
+    h.calls[1]!.answer(reply(200, { data: { asked: true } }));
+    expect(await after1).toEqual({ ok: true, data: { asked: true } });
+    expect(await after2).toEqual({ ok: true, data: { asked: true } });
+    expect(h.calls).toHaveLength(2);
+  });
+
+  it('[IQ26-1] a follow-up read is joined by a read that started after the caller asked (a stuck read sent again)', async () => {
+    let t = 0;
+    const h = hub({ now: () => t });
+    await h.a.signIn('ALI', '1234', false);
+    const first = h.a.query('/queries/open-bills');
+    await settle();
+    const later = h.a.query('/queries/open-bills');
+    t = 3_001;
+    const resent = h.a.query('/queries/open-bills');
+    await settle();
+    // the stuck read is aborted and sent again; the waiting caller takes that new read (it started after it asked)
+    expect(h.calls).toHaveLength(2);
+    expect(h.calls[0]!.init.signal!.aborted).toBe(true);
+    h.calls[1]!.answer(reply(200, { data: { n: 2 } }));
+    expect(await first).toEqual({ ok: true, data: { n: 2 } });
+    expect(await resent).toEqual({ ok: true, data: { n: 2 } });
+    expect(await later).toEqual({ ok: true, data: { n: 2 } });
+    await settle();
+    expect(h.calls).toHaveLength(2);
+  });
+
   it('different paths are never joined', async () => {
     const h = hub();
     await h.a.signIn('ALI', '1234', false);

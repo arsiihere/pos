@@ -161,7 +161,7 @@ describe('[05 v1.0.81 QA21-6, QA21-19] /queries/business-day: the business day, 
     const { m, day1 } = await crossMidnightDay1();
     // 00:15, the day still open: the window starts before midnight
     const open = await read<BusinessDay>(m, '/queries/business-day');
-    expect(open.day).toEqual({ business_date: day1.business_date, opened_at: day1.opened_at, closed_at: null, prev_closed_at: null, z_no: null, prev_opened_at: null, prev_business_date: null });
+    expect(open.day).toEqual({ business_date: day1.business_date, opened_at: day1.opened_at, closed_at: null, prev_closed_at: null, z_no: null, prev_opened_at: null, prev_business_date: null, prev_day_closed_at: null, prev_z_no: null });
     expect(open.day!.opened_at).toBe(at(20, 23, 30));
 
     await closeDay(m);
@@ -170,7 +170,7 @@ describe('[05 v1.0.81 QA21-6, QA21-19] /queries/business-day: the business day, 
     for (const t of [at(21, 0, 16), at(21, 9, 0)]) {
       jump(t);
       const closed = await read<BusinessDay>(m, '/queries/business-day');
-      expect(closed.day).toEqual({ business_date: day1.business_date, opened_at: at(20, 23, 30), closed_at: expect.any(Number), prev_closed_at: null, z_no: 1, prev_opened_at: null, prev_business_date: null });
+      expect(closed.day).toEqual({ business_date: day1.business_date, opened_at: at(20, 23, 30), closed_at: expect.any(Number), prev_closed_at: null, z_no: 1, prev_opened_at: null, prev_business_date: null, prev_day_closed_at: null, prev_z_no: null });
       expect(closed.day!.closed_at).toBeGreaterThanOrEqual(at(21, 0, 15));
     }
 
@@ -183,7 +183,7 @@ describe('[05 v1.0.81 QA21-6, QA21-19] /queries/business-day: the business day, 
     jump(at(21, 11, 0));
     const day2 = openDay(hub, { menu: menu(), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
     const d2 = await read<BusinessDay>(m, '/queries/business-day');
-    expect(d2.day).toEqual({ business_date: day2.business_date, opened_at: day2.opened_at, closed_at: null, prev_closed_at: closedAt, z_no: null, prev_opened_at: at(20, 23, 30), prev_business_date: day1.business_date });
+    expect(d2.day).toEqual({ business_date: day2.business_date, opened_at: day2.opened_at, closed_at: null, prev_closed_at: closedAt, z_no: null, prev_opened_at: at(20, 23, 30), prev_business_date: day1.business_date, prev_day_closed_at: expect.any(Number), prev_z_no: 1 });
     // ⚠️ 05 v1.0.83 QA21-F2b: "Previous business day" in the Activity log is Day 1's window, before and after midnight
     const prev = await read<{ entries: Array<{ recorded_at: number }> }>(m, `/queries/audit-log?from=${d2.day!.prev_opened_at!}&to=${d2.day!.prev_closed_at! + 1}`);
     expect(prev.entries.some((e) => e.recorded_at < at(21, 0, 0))).toBe(true);
@@ -227,5 +227,36 @@ describe('[05 v1.0.81 QA21-9] void and removal rows name the item, the units and
     expect(removed.amount_minor).toBe(Math.round(refundable / 4));
     // every other row: no item
     expect(log.entries.filter((e) => !['item_voided', 'item_removed', 'void_requested'].includes(e.action)).every((e) => e.item_name == null)).toBe(true);
+  });
+});
+
+// ⚠️ 05 v1.0.84 QA22-9 (NIT): "Previous business day" in the Activity log ended at "Shift closed 12:15 AM" — it left out
+// that day's own "Day report issued" and "Day closed" rows, which "This business day" showed. The window ends at the
+// previous day's close (its BusinessDayClosed), as This business day's does, never at its day report's issue time.
+describe('[05 v1.0.84 QA22-9] the previous business day holds its own day report and day close rows', () => {
+  it('Day 1 23:30 → 00:15; Day 2 on the next date: business-day names prev_day_closed_at; the audit log over the previous window lists Day report issued and Day closed', async () => {
+    const { m } = await crossMidnightDay1();
+    // the hub's clock moves while the close runs (a real hub): each read of it is 1 ms later, so the day report is
+    // issued before the close's own rows are recorded — the case the QA's kit showed
+    const clock = hub.clock as { branchNow: () => number };
+    const fixed = clock.branchNow;
+    let ticks = 0;
+    clock.branchNow = () => fixed() + (ticks += 1);
+    try {
+      await closeDay(m);
+    } finally {
+      clock.branchNow = fixed;
+    }
+    const closed = (await read<BusinessDay>(m, '/queries/business-day')).day!;
+    const thisDay = await read<{ entries: Array<{ action: string }> }>(m, `/queries/audit-log?from=${closed.opened_at}&to=${closed.closed_at! + 1}`);
+    expect(thisDay.entries.map((e) => e.action)).toEqual(expect.arrayContaining(['z_report_issued', 'day_closed']));
+    jump(at(21, 11, 0));
+    openDay(hub, { menu: menu(), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+    const d2 = (await read<BusinessDay & { day: { prev_day_closed_at?: number | null } }>(m, '/queries/business-day')).day!;
+    expect(d2.prev_day_closed_at).toBe(closed.closed_at);
+    const prev = await read<{ entries: Array<{ action: string; recorded_at: number }> }>(m, `/queries/audit-log?from=${d2.prev_opened_at!}&to=${d2.prev_day_closed_at! + 1}`);
+    expect(prev.entries.map((e) => e.action)).toEqual(expect.arrayContaining(['z_report_issued', 'day_closed', 'shift_counted']));
+    // the same rows as This business day showed before Day 2 started
+    expect(prev.entries.map((e) => e.action).sort()).toEqual(thisDay.entries.map((e) => e.action).sort());
   });
 });
