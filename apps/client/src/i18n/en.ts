@@ -5839,6 +5839,7 @@ export const en = {
   'owner_view.live': 'Live',
   'owner_view.as_of': 'as of {t}',
   'owner_view.as_of_stamp': '{b} · {d} · as of {t}',
+  'owner_view.as_of_stamp_hub': '{d} · as of {t}',
   'owner_view.not_live.offline': 'Not live · hub offline since {t}',
   'owner_view.not_live.delayed': 'Not live · data delayed since {t}',
   'owner_view.not_live.body': 'Figures are as of {t}, not now. They update by themselves when the branch’s hub is back online.',

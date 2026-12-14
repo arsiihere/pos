@@ -3556,6 +3556,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.live': 'لائیو',
   'owner_view.as_of': '{t} تک',
   'owner_view.as_of_stamp': '{b} · {d} · {t} تک',
+  'owner_view.as_of_stamp_hub': '{d} · {t} تک',
   'owner_view.not_live.offline': 'لائیو نہیں · ہب {t} سے بند',
   'owner_view.not_live.delayed': 'لائیو نہیں · ڈیٹا {t} سے رکا ہوا',
   'owner_view.not_live.body': 'اعداد {t} تک کے ہیں، ابھی کے نہیں۔ برانچ کا ہب واپس آن لائن ہوتے ہی خود اپڈیٹ ہوں گے۔',

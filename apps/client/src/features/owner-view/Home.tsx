@@ -183,7 +183,8 @@ export function Home({
           </p>
         )}
         <p className="ov-stamp">
-          <Tx k="owner_view.as_of_stamp" v={{ b: <Ltr>{branchName}</Ltr>, d: <Ltr>{dateLabel(date)}</Ltr>, t: <Ltr>{atTime}</Ltr> }} />
+          {/* Q07-72 (v0.9.7 §21): the hub page has no branch name, so no leading separator */}
+          <Tx k={branchName === '' ? 'owner_view.as_of_stamp_hub' : 'owner_view.as_of_stamp'} v={{ b: <Ltr>{branchName}</Ltr>, d: <Ltr>{dateLabel(date)}</Ltr>, t: <Ltr>{atTime}</Ltr> }} />
         </p>
       </footer>
     </div>

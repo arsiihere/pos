@@ -313,3 +313,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.e15_sheet.do_offline_key` | If the hub is on and has internet, the hub’s key may be refused or it may need a Reset: check the hub admin page. | اگر ہب آن ہے اور انٹرنیٹ ہے تو ہو سکتا ہے ہب کی کلید رد ہو رہی ہو یا اسے ری سیٹ چاہیے: ہب ایڈمن صفحہ دیکھیں۔ |
 | `owner_view.not_live.replaced` | Not live · The branch hub needs a Reset (was it replaced?) | لائیو نہیں · برانچ کے ہب کو ری سیٹ چاہیے (کیا ہب بدلا گیا؟) |
 | `owner_view.e15_sheet.do_replaced` | The branch hub needs a Reset (was it replaced?). An older hub is still sending. … presses Reset on the Owner sync tile of the hub that should run the branch. | برانچ کے ہب کو ری سیٹ چاہیے (کیا ہب بدلا گیا؟)۔ ایک پرانا ہب ابھی بھی بھیج رہا ہے۔ … |
+| `owner_view.as_of_stamp_hub` | {d} · as of {t} | {d} · {t} تک |

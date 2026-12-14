@@ -1600,3 +1600,12 @@ describe('[Q07-71, v0.9.7 §21] a card with an unclosed earlier-hub or needs-Res
     expect(card.textContent).toContain('no comparison for an unclosed day');
   });
 });
+
+describe('[Q07-72, v0.9.7 §21] the hub page footer (no branch name) has no leading separator', () => {
+  it('"Fri 11 Dec · as of 2:31 PM", never "· Fri 11 Dec …"', async () => {
+    m.render(<OwnerView api={fixtureApi().api} branchName="" />);
+    await flush();
+    const stamp = q('.ov-stamp')?.textContent ?? '';
+    expect(stamp).toBe('Fri 11 Dec · as of 2:31 PM');
+  });
+});
