@@ -4,7 +4,7 @@ import { fill } from '../../../i18n/en';
 import { timeText } from '../../alerts/labels';
 import type { PointLine } from '../contracts';
 import { PassIcon } from './icons';
-import type { RowEnd, RowView } from './marks';
+import { dishName, type RowEnd, type RowView } from './marks';
 
 // ⚠️ 03b v1.0.45 KR3-1, KR3-2 (Pass redesign round 3; design `Final`, `Icons`): one Pass dish row, 48 px — the state icon
 // at its start (ring / flame / tick, green with the whole card ready, red ⊘ refunded), the name and quantity (bold while
@@ -71,7 +71,7 @@ export function LineRow({ line, view, action, of, utcOffsetMs = 0 }: LineRowProp
         <span className="sr">{stateWord}</span>
       </span>
       <span className="pl__t">
-        <bdi className="pl__nm">{line.item_name}</bdi>
+        <bdi className="pl__nm">{dishName(line.item_name)}</bdi>
         {line.units > 1 && ' '}
         {line.units > 1 && (
           <span className="q num" dir="ltr">

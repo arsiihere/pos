@@ -10,7 +10,7 @@ import type { PointLine, PointOrder, PointStation } from '../contracts';
 import { orderTypeOf } from '../order-filter';
 import { PassIcon } from './icons';
 import { LineRow } from './LineRow';
-import { refundedRow, rowView, type CardLate, type RowEnd } from './marks';
+import { dishName, refundedRow, rowView, type CardLate, type RowEnd } from './marks';
 import { groupLines, type PassRow } from './parts';
 import { readiness, type ReadinessState } from './readiness';
 
@@ -326,7 +326,7 @@ export function PassCard({
                   <span className="sr">{t('pass.r3.refunded')}</span>
                 </span>
                 <span className="pl__t">
-                  <bdi className="pl__nm">{n.item_name}</bdi>
+                  <bdi className="pl__nm">{dishName(n.item_name)}</bdi>
                   {n.units !== null && n.units > 1 && ' '}
                   {n.units !== null && n.units > 1 && <span className="q num" dir="ltr">{`×${n.units}`}</span>}
                 </span>
@@ -343,7 +343,7 @@ export function PassCard({
             <div key={l.order_item_id} className="pl pl--r3 pl--counter" data-id={l.order_item_id}>
               <span className="pl__si c-mute" />
               <span className="pl__t">
-                <bdi className="pl__nm">{l.item_name}</bdi>
+                <bdi className="pl__nm">{dishName(l.item_name)}</bdi>
                 {l.units > 1 && ' '}
                 {l.units > 1 && <span className="q num" dir="ltr">{`×${l.units}`}</span>}
               </span>

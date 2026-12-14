@@ -57,13 +57,18 @@ test('[03b v1.0.45 KR3-1, KR3-3, KR3-4] Taps3: Start 1, Done 1, dine-in hand-ove
   };
   const handi = card(t5).locator(`.pl[data-id="${t5.ids[0]}"]`);
 
-  // Start a dish: 1 tap → the flame
+  // Start a dish: 1 tap → the flame. ⚠️ KR3-1 (for the owner's OK): a waiting row offers Start only — no Done and so no
+  // "Not started yet · Start and mark done" ask; waiting → done is Start 1 + Done 1 = 2 taps (was Done 1 + the ask's
+  // "Start and mark done" 1 = 2)
   taps = 0;
+  let waitingToDone = 0;
   await expect(handi).toHaveAttribute('data-state', 'ring');
+  await expect(handi.locator('.btn--done'), 'KR3-1: no Done on a waiting row').toHaveCount(0);
   await tap(handi.locator('.btn--start'));
   await expect(handi).toHaveAttribute('data-state', 'flame', { timeout: 10_000 });
   await noneOpen(page);
   expect(taps, 'Start a dish').toBe(1);
+  waitingToDone += taps;
 
   // Done a dish (it has cooked its time): 1 tap → the tick
   g.minutes(20);
@@ -73,6 +78,8 @@ test('[03b v1.0.45 KR3-1, KR3-3, KR3-4] Taps3: Start 1, Done 1, dine-in hand-ove
   await expect(handi).toHaveAttribute('data-state', 'tick', { timeout: 10_000 });
   await noneOpen(page);
   expect(taps, 'Done a dish').toBe(1);
+  waitingToDone += taps;
+  expect(waitingToDone, 'a waiting dish to done (Start, then Done): as before').toBe(2);
 
   // Dine-in: Ready to serve → Hand over → the waiter: 3 taps
   taps = 0;

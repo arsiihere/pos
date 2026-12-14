@@ -258,6 +258,13 @@ describe('[03b §3.4] Pass screen cards', () => {
     expect(m.container.querySelector('.pc__pd')).toBeNull();
   });
 
+  it('[⚠️ 03b v1.0.45 KR3-10] the status strip is empty (so the CSS gives its room to the rows) unless it holds something', () => {
+    card(order('O1', [line('A', 'cooking')]));
+    expect(m.container.querySelector('.pc__slot')!.childNodes).toHaveLength(0);
+    card(order('O1', [line('A', 'cooking')]), { band: <div className="pc__msg">Tap Start first</div> });
+    expect(m.container.querySelector('.pc__slot')!.textContent).toBe('Tap Start first');
+  });
+
   it('[03b §3.4] no orders → "No orders at the Pass"', () => {
     m = mount();
     m.render(

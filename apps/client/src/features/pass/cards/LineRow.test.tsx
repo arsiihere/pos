@@ -52,6 +52,15 @@ describe('[03b v1.0.45 KR3-1] the dish row', () => {
   });
 });
 
+describe('[03b v1.0.45 KR3-15] the dish name', () => {
+  it('"Chicken Karahi — Half" reads "Chicken Karahi · Half" (dishName)', () => {
+    m = mount();
+    const l = line({ item_name: 'Chicken Karahi — Half', units: 1 });
+    m.render(<LineRow line={l} view={rowView(l, ctx())} />);
+    expect(row().querySelector('.pl__nm')!.textContent).toBe('Chicken Karahi · Half');
+  });
+});
+
 describe('[03b v1.0.45 KR3-2] icons instead of words', () => {
   it('not printed: the orange printer-with-slash, its words in its title (no text on the row)', () => {
     m = mount();

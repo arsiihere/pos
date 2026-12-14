@@ -1,7 +1,7 @@
 import { UNDO_DONE_MS } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import type { PointLine, PointOrder, PointStation } from '../contracts';
-import { cardLate, passStarts, plannedDone, readyByOf, refundedRow, rowView, type RowCtx } from './marks';
+import { cardLate, dishName, passStarts, plannedDone, readyByOf, refundedRow, rowView, type RowCtx } from './marks';
 
 // ⚠️ 03b v1.0.45 KR3-1, KR3-2, KR3-5: the one rule module of the Pass's dish rows and late states.
 
@@ -131,5 +131,15 @@ describe('[03b v1.0.45 KR3-5] cardLate: the one late rule', () => {
     expect(cardLate([o], { ...base, nowMs: 99 * MIN, state: 'hold' })).toBeNull();
     expect(cardLate([o], { ...base, nowMs: 99 * MIN, state: 'none' })).toBeNull();
     expect(cardLate([order([line('A', 'done', { handed_over: true })])], { ...base, nowMs: 99 * MIN, state: 'sent' })).toBeNull();
+  });
+});
+
+describe('[03b v1.0.45 KR3-15] dishName: the menu\'s " — " reads " · " on the Pass row', () => {
+  it('"Chicken Karahi — Half" → "Chicken Karahi · Half"; other names unchanged; no name → empty', () => {
+    expect(dishName('Chicken Karahi — Half')).toBe('Chicken Karahi · Half');
+    expect(dishName('Mutton Karahi —  Full')).toBe('Mutton Karahi · Full');
+    expect(dishName('Seekh Kabab')).toBe('Seekh Kabab');
+    expect(dishName('Half-and-half')).toBe('Half-and-half');
+    expect(dishName(null)).toBe('');
   });
 });

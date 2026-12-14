@@ -512,7 +512,8 @@ export function PassScreen() {
       {/* the station strip only where it carries something (lanes to switch, a dark station); "no screen" is on the cards (v1.0.17 §8)
           ⚠️ 03b v1.0.40 KQ23-15 (6): it appears or leaves only when the grid compacts (it would push every card) */}
       {/* ⚠️ 03b v1.0.45 KR3-6: the station line is always there (one fixed height): the offline strip, no screen, own screens, lanes */}
-      {view.stations.length > 0 && <StationStrip stations={view.stations} api={canRun ? kds : null} up={up} wrap={shell.portrait} />}
+      {/* ⚠️ 03b v1.0.45 KR3-12: always drawn (one fixed height), Tidy at its end only while something would move */}
+      <StationStrip stations={view.stations} api={canRun ? kds : null} up={up} wrap={shell.portrait} tidy={{ n: waiting, onTidy: () => tidyGrids(gridId) }} />
       {/* outside the StaffApp shell (no top bar slot) the tabs stay on the screen */}
       {bar === undefined && (
         <div className="seg pfilter" role="group" aria-label={t('pass.filter.label')}>
@@ -939,6 +940,8 @@ export function PassScreen() {
           />
         </CardLayer>
       )}
+      {/* ⚠️ 03b v1.0.45 KR3-11: the dock's items sit in the band's end lane (pass-r3.css), so the band is the one reserved
+          bottom row; KR3-12: Tidy moved to the station strip */}
       {/* ⚠️ 03b v1.0.40 KQ23-15 (6), KQ23-5: the bottom dock — reserved, fixed height, so nothing in it ever pushes or
           covers a card: Offline, the read-only / archived lines, the Refunded notice, the "handed to customer · Undo" bar,
           and Tidy (lays the grid out now; enabled while something waits) */}
@@ -961,9 +964,6 @@ export function PassScreen() {
             </div>
           )}
         </div>
-        <button type="button" className="btn pdock__tidy" data-tidy="" disabled={waiting === 0} onClick={() => tidyGrids(gridId)}>
-          {waiting === 0 ? t('pass.tidy') : fill(t('pass.tidy_n'), { n: String(waiting) })}
-        </button>
       </div>
       {openBag !== undefined && (
         <CardLayer>

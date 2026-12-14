@@ -89,7 +89,7 @@ async function stop(page: Page): Promise<Array<Awaited<ReturnType<typeof footers
   });
 }
 
-/** what the band shows that meets a card's visible box, a filter tab, the dock or Tidy */
+/** what the band shows that meets a card's visible box, a filter tab, Tidy, or (the alert stack) a dock item */
 const covered = (page: Page) =>
   page.evaluate(() => {
     const box = (e: Element) => e.getBoundingClientRect();
@@ -97,11 +97,17 @@ const covered = (page: Page) =>
     const area = box(document.querySelector('main.pass .pscroll')!);
     const floats = ['.abns', '.toast', '.staff__warn'].map((s) => document.querySelector(s)).filter((e): e is Element => e !== null && e.childElementCount + (e.textContent ?? '').trim().length > 0);
     const out: string[] = [];
-    for (const c of document.querySelectorAll('.pcards > article.pc, .pdock, .pdock__tidy, .pfilter button')) {
+    // ⚠️ 03b v1.0.45 KR3-11: the dock's items sit in the band's end lane, the toast (and the shell's warning row) over them
+    // while it lasts, as over the warning row (KQ26-2); the alert stack never meets them. KR3-12: Tidy is in the strip.
+    for (const c of document.querySelectorAll('.pcards > article.pc, .pdock__items > *, [data-tidy], .pfilter button')) {
       const b = box(c);
       const inArea = c.matches('article.pc') ? { left: Math.max(b.left, area.left), top: Math.max(b.top, area.top), right: Math.min(b.right, area.right), bottom: Math.min(b.bottom, area.bottom) } : b;
       if (inArea.bottom <= inArea.top) continue;
-      for (const f of floats) if (meet(box(f), inArea)) out.push(`${f.className.split(' ')[0]} over ${c.getAttribute('data-order') ?? c.className}`);
+      const dockItem = c.parentElement?.matches('.pdock__items') === true;
+      for (const f of floats) {
+        if (dockItem && !f.matches('.abns')) continue;
+        if (meet(box(f), inArea)) out.push(`${f.className.split(' ')[0]} over ${c.getAttribute('data-order') ?? c.className}`);
+      }
     }
     return out;
   });
@@ -187,12 +193,12 @@ test('[03b v1.0.44 KQ26-2] QA26-2 gate: a toast and a kitchen banner come and go
   }
 
   // QA26-8: T7, the last card, leaves (removed by its waiter: never fired, the Handi is full) — a gap after the last card
-  // moves nothing: Tidy shows no count and stays off
+  // moves nothing: ⚠️ 03b v1.0.45 KR3-12 no Tidy at all (was "Tidy", off, in the dock); with a gap, "Tidy · n" in the strip
   // (on the Dine-in chip: the paid token sorts after the tables on All)
   await page.getByRole('button', { name: /^Dine-in/ }).click();
   await expect(page.locator('article.pc')).toHaveCount(6, { timeout: 10_000 });
-  const tidy = page.locator('.pdock__tidy');
-  await expect(tidy).toHaveText('Tidy');
+  const tidy = page.locator('.pstrip--r3 [data-tidy]');
+  await expect(tidy).toHaveCount(0);
   const t7 = orders.at(-1)!;
   expect(await page.locator('.pcards > *').last().getAttribute('data-order'), 'T7 is the last card').toBe(t7.order_id);
   const map = await bilal.query<{ floors: Array<{ zones: Array<{ tables: Array<{ name: string; seating_id: string | null }> }> }> }>(request, 'table-map');
@@ -200,21 +206,21 @@ test('[03b v1.0.44 KQ26-2] QA26-2 gate: a toast and a kitchen banner come and go
   await bilal.command(request, 'RemoveItems', { order_id: t7.order_id, seating_id, lines: [{ order_item_id: t7.ids[0]! }] });
   await expect(page.locator(`article.pc[data-order="${t7.order_id}"]`)).toHaveCount(0, { timeout: 10_000 });
   await page.waitForTimeout(500);
-  await expect(tidy, 'QA26-8: nothing would move').toHaveText('Tidy');
-  await expect(tidy).toBeDisabled();
+  await expect(tidy, 'QA26-8: nothing would move').toHaveCount(0);
   // the card before it leaves too: still nothing would move
   const t6 = orders.at(-2)!;
   const seat6 = map.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)).find((x) => x.name === 'T6')!.seating_id!;
   await bilal.command(request, 'RemoveItems', { order_id: t6.order_id, seating_id: seat6, lines: [{ order_item_id: t6.ids[0]! }] });
   await expect(page.locator(`article.pc[data-order="${t6.order_id}"]`)).toHaveCount(0, { timeout: 10_000 });
   await page.waitForTimeout(500);
-  await expect(tidy, 'QA26-8: nothing would move').toHaveText('Tidy');
+  await expect(tidy, 'QA26-8: nothing would move').toHaveCount(0);
   // a card in the middle leaves: the cards after it would move up — now Tidy counts them
   const t3 = orders[1]!;
   const seat3 = map.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)).find((x) => x.name === 'T3')!.seating_id!;
   await bilal.command(request, 'RemoveItems', { order_id: t3.order_id, seating_id: seat3, lines: [{ order_item_id: t3.ids[0]! }] });
   await expect(page.locator(`article.pc[data-order="${t3.order_id}"]`)).toHaveCount(0, { timeout: 10_000 });
   await expect(tidy).toHaveText(/^Tidy · [1-9]/, { timeout: 5_000 });
+  await expect(tidy).toBeEnabled();
 });
 
 test('[03b v1.0.44 KQ26-8b, KQ26-8, KQ26-2] QA25-8: no scroll bar where nothing overflows (Pass Due rows, the dock\'s handed row, the toast; KDS cards with an option line) at 1568 × 711 with real bars; QA26-8: no "Tidy · n" when nothing would move; the KDS grid stays for its notices', async ({ request }) => {

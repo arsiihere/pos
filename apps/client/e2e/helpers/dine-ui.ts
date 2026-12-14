@@ -251,6 +251,9 @@ export async function orderNote(page: Page, note: string): Promise<void> {
 // ------------------------------------------------------------------------------------------- the Pass
 
 /** the Pass card of a table */
+/** ⚠️ 03b v1.0.45 KR3-15: a dish name as the Pass row shows it (the menu's " — " reads " · "; pass/cards/marks.ts dishName) */
+export const passDish = (name: string): string => name.replace(/\s+—\s+/g, ' · ');
+
 export const passCard = (page: Page, table: string) => page.locator('article.pc', { has: page.locator('.pc__n', { hasText: new RegExp(`^${table}$`) }) });
 
 /** Ready to serve on the table's Pass card */

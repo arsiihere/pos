@@ -82,3 +82,48 @@ describe('[03b v1.0.45 KR3-1, KR3-6, KR3-7] the row places its own parts; the ba
     expect(last('.pu .pstrip.pstrip--r3')).toMatch(/min-height:\s*36px/);
   });
 });
+
+describe('[03b v1.0.45 KR3-10 – KR3-14] density: one 48 px row track, the empty status strip, one bottom row, Tidy, counts, no shadows', () => {
+  const last = (sel: string) => {
+    const i = CSS.lastIndexOf(`${sel} {`);
+    expect(i, sel).toBeGreaterThanOrEqual(0);
+    return CSS.slice(i, CSS.indexOf('}', i));
+  };
+  it('[KR3-10] the round-3 row drops the old line grid\'s areas and its 20 + 24 px (Urdu 26 + 28 px) tracks: one 48 px row', () => {
+    const r = last('.pu .pc .pl.pl--r3,\n.pu[lang="ur"] .pc .pl.pl--r3');
+    expect(r).toMatch(/grid-template-areas:\s*none/);
+    expect(r).toMatch(/grid-template-rows:\s*none/);
+    expect(r).toMatch(/min-height:\s*48px/);
+  });
+  it('[KR3-10] an empty status strip takes no room', () => {
+    expect(last('.pcards--fixed > .pc.pc--r3 > .pc__slot:empty')).toMatch(/display:\s*none/);
+  });
+  it('[KR3-11] the dock is out of the page\'s flow, in the banner band\'s end lane: one reserved bottom row', () => {
+    const d = last('.pu main.pass:has(> .pstrip--r3) > .pdock');
+    expect(d).toMatch(/position:\s*fixed/);
+    expect(d).toMatch(/bottom:\s*var\(--pb-bottom/);
+    expect(d).toMatch(/inset-inline-end:\s*var\(--pb-end/);
+    expect(d).toMatch(/width:\s*var\(--pb-end-w/);
+    expect(d).toMatch(/(^|[^-])height:\s*52px/);
+  });
+  it('[KR3-12] Tidy sits at the strip\'s inline end', () => {
+    expect(last('.pu .pstrip--r3 .pst-tidy')).toMatch(/margin-inline-start:\s*auto/);
+  });
+  it('[KR3-13] the tab counts are plain numbers and the Pass inbox badge is neutral: no danger colour', () => {
+    const n = last('.pu.staff.staff--pass .top .pfilter--bar .n');
+    expect(n).toMatch(/background:\s*none/);
+    expect(n).not.toMatch(/danger|red/);
+    const b = last('.pu.staff.staff--pass .top .btn--icon .badge');
+    expect(b).not.toMatch(/danger|red/);
+  });
+  it('[KR3-14] no scroll shadows on a round-3 card; the fade is at the bottom edge only and driven by the rows\' scroll', () => {
+    expect(last('.pcards--fixed > .pc.pc--r3 > .pc__ls,\n.pcards--fixed > .pc.pc--r3.pc--late > .pc__ls')).toMatch(/background:\s*none/);
+    expect(CSS).not.toMatch(/\.pc--r3[^{]*\.pc__ls\s*\{[^}]*gradient/);
+    const fade = last('  .pcards--fixed > .pc.pc--r3 > .pc__ls::after');
+    expect(fade).toMatch(/position:\s*sticky;\s*bottom:\s*0/);
+    expect(fade).not.toMatch(/(^|[^-])top:/);
+    expect(fade).toMatch(/animation-timeline:\s*scroll\(nearest block\)/);
+    expect(fade).toMatch(/opacity:\s*0/);
+  });
+});
+

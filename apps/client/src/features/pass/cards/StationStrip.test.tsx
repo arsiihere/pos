@@ -82,4 +82,19 @@ describe('[03b §3.4] Pass station strip', () => {
     m.render(<StationStrip stations={stations} api={{} as KdsApi} up={false} />);
     expect(m.buttons().every((b) => b.hasAttribute('disabled'))).toBe(true);
   });
+
+  it('[⚠️ 03b v1.0.45 KR3-12] Tidy at the strip\'s end only while something would move ("Tidy · 2"); one tap tidies', () => {
+    m = mount();
+    let tidied = 0;
+    const draw = (n: number) => m.render(<StationStrip stations={[st('K', 'Karahi')]} api={null} up tidy={{ n, onTidy: () => (tidied += 1) }} />);
+    draw(0);
+    expect(m.container.querySelector('[data-tidy]')).toBeNull();
+    draw(2);
+    const tidy = m.container.querySelector<HTMLButtonElement>('.pstrip--r3 > button.pst-tidy[data-tidy]')!;
+    expect(tidy.textContent).toBe('Tidy · 2');
+    expect(tidy.hasAttribute('disabled')).toBe(false);
+    expect(tidy.parentElement!.lastElementChild).toBe(tidy);
+    m.click(tidy);
+    expect(tidied).toBe(1);
+  });
 });

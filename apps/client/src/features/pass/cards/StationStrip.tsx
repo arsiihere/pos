@@ -111,19 +111,26 @@ function Tile({ station, api, up }: { station: PointStation; api: Pick<KdsApi, '
 /**
  * ⚠️ 03b v1.0.45 KR3-6 (design `Final`): the station line under the top bar, always drawn (one fixed height, so it never
  * moves the cards): a red pill per offline station "⚠ {Station} screen is offline — cook its dishes from here", then
- * "{A}, {B}: no screen" and "{C}, {D}: own screens"; a station with more than one lane keeps its lane tile (§3.7).
+ * "{A}, {B}: no screen" and "{C}, {D}: own screens"; a station with more than one lane keeps its lane tile (§3.7);
+ * ⚠️ KR3-12: Tidy at its inline end while something would move.
  */
 export function StationStrip({
   stations,
   api,
   up,
   wrap = false,
+  tidy = null,
 }: {
   stations: readonly PointStation[];
   api: Pick<KdsApi, 'setLaneState'> | null;
   up: boolean;
   /** portrait: the strip wraps (IR-18) */
   wrap?: boolean;
+  /**
+   * ⚠️ 03b v1.0.45 KR3-12 (`Taps3` "Close gaps 1"): the cards Tidy would move (`slotsPending`, KQ26-8) and its tap. Drawn at
+   * the strip's inline end ONLY when n > 0 ("Tidy · 2"); with nothing to move there is no button.
+   */
+  tidy?: { n: number; onTidy: () => void } | null;
 }) {
   const dark = stations.filter((s) => s.dark);
   const none = stations.filter((s) => !s.dark && s.screenless === true);
@@ -157,6 +164,11 @@ export function StationStrip({
       {laned.map((s) => (
         <Tile key={s.station_id} station={s} api={api} up={up} />
       ))}
+      {tidy !== null && tidy.n > 0 && (
+        <button type="button" className="btn pst-tidy" data-tidy="" onClick={tidy.onTidy}>
+          {fill(t('pass.tidy_n'), { n: String(tidy.n) })}
+        </button>
+      )}
     </div>
   );
 }

@@ -171,7 +171,7 @@ test('[03b v1.0.43 KQ25-1, KQ25-2, KQ25-8] the Pass slot map survives the inbox,
     const area = box(document.querySelector('main.pass .pscroll')!);
     const floats = ['.abns', '.toast', '.staff__warn'].map((s) => document.querySelector(s)).filter((e): e is Element => e !== null && e.childElementCount + (e.textContent ?? '').trim().length > 0);
     const out: string[] = [];
-    for (const c of document.querySelectorAll('.pcards > article.pc, .pdock__tidy, .pfilter button')) {
+    for (const c of document.querySelectorAll('.pcards > article.pc, [data-tidy], .pfilter button')) {
       const b = box(c);
       const inArea = c.matches('article.pc') ? { left: Math.max(b.left, area.left), top: Math.max(b.top, area.top), right: Math.min(b.right, area.right), bottom: Math.min(b.bottom, area.bottom) } : b;
       if (inArea.bottom <= inArea.top) continue; // scrolled out of view

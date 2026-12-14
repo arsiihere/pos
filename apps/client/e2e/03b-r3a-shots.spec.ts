@@ -94,6 +94,32 @@ test('[03b v1.0.45 KR3-1–KR3-9] the rush on the Pass at 1333 × 728 and 1280 �
       }
       await expect(page.locator('.toast')).toHaveCount(0, { timeout: 15_000 });
       await page.waitForTimeout(2_000);
+      // the density (QA follow-up): dishes wholly visible per card, without scrolling
+      const seen = await page.evaluate(() =>
+        [...document.querySelectorAll('article.pc')].map((c) => {
+          const box = (c.querySelector('.pc__ls') ?? c).getBoundingClientRect();
+          const rows = [...c.querySelectorAll('.pl')];
+          const whole = rows.filter((r) => {
+            const b = r.getBoundingClientRect();
+            return b.height > 0 && b.top >= box.top - 0.5 && b.bottom <= box.bottom + 0.5;
+          });
+          return { id: c.querySelector('.pc__n')?.textContent ?? '', rows: rows.length, seen: whole.length };
+        }),
+      );
+      // ⚠️ KR3-10: every dish row is 48 px; KR3-11: the cards' area reaches the one reserved bottom row (the band)
+      const geo = await page.evaluate(() => {
+        const b = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+        return {
+          rows: [...new Set([...document.querySelectorAll('article.pc .pl')].map((e) => Math.round(e.getBoundingClientRect().height)))],
+          gap: Math.round(b('.pbanners').top - b('.pscroll').bottom),
+          foot: Math.round(window.innerHeight - b('.pbanners').bottom),
+          cardH: (document.querySelector('.pcards') as HTMLElement).dataset['cardH'],
+        };
+      });
+      expect(geo.rows, 'KR3-10: one 48 px track per dish row').toEqual([48]);
+      expect(geo.gap, 'KR3-11: no dock row between the cards and the band').toBeLessThanOrEqual(4);
+      expect(geo.foot, 'KR3-11: the page foot').toBeLessThanOrEqual(6);
+      console.log(`[r3a] ${vp.width}x${vp.height} ${lang} card ${geo.cardH}px; dishes seen / on card: ${seen.map((c) => `${c.id} ${c.seen}/${c.rows}`).join(', ')}`);
       if (dir !== undefined) await page.screenshot({ path: `${dir}/rush-${vp.width}x${vp.height}-${lang}.png` });
       await s.context.close();
     }

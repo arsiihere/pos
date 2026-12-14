@@ -60,6 +60,15 @@ export function rowView(line: PointLine, ctx: RowCtx): RowView {
 }
 
 /** ⚠️ KR3-2: a refunded line kept on its card until the dock's notice is dismissed. */
+/**
+ * ⚠️ 03b v1.0.45 KR3-15 (design `Final`: "Chicken Karahi · Half"): a dish name as every Pass row shows it — the menu's
+ * " — " between the dish and its size reads " · ". The one function for the card rows (`LineRow`, the refunded and the
+ * counter rows); the menu data and other screens are unchanged.
+ */
+export function dishName(name: string | null): string {
+  return (name ?? '').replace(/\s+—\s+/g, ' · ');
+}
+
 export function refundedRow(): RowView {
   return { icon: 'refunded', tone: 'danger', muted: true, struck: true, end: { kind: 'none' } };
 }

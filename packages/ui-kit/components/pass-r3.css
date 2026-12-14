@@ -42,14 +42,6 @@
 /* c: ready and not collected past the ready window — the soft orange card */
 .pu .pc.pc--r3.pc--late { background: var(--r3-orange-bg); box-shadow: 0 1px 2px rgba(43, 19, 14, 0.06), inset 0 0 0 2px var(--r3-orange-line); }
 .pu .pc.pc--r3.pc--late .pc__f { box-shadow: none; }
-/* the lines' scroll shadows (kds-03-additions.css) cover with the card's own colour: white blocks on a soft orange card */
-.pcards--fixed > .pc.pc--r3.pc--late > .pc__ls {
-  background:
-    linear-gradient(var(--r3-orange-bg) 30%, transparent) center top / 100% 24px no-repeat local,
-    linear-gradient(transparent, var(--r3-orange-bg) 70%) center bottom / 100% 24px no-repeat local,
-    radial-gradient(farthest-side at 50% 0, rgba(0, 0, 0, 0.16), transparent) center top / 100% 10px no-repeat scroll,
-    radial-gradient(farthest-side at 50% 100%, rgba(0, 0, 0, 0.16), transparent) center bottom / 100% 10px no-repeat scroll;
-}
 
 /* head: ID 26 px, the type line 14 px, the minutes / Ready / ⏱ line, Reprint 48 × 48 */
 .pu .pc.pc--r3 > .pc__h { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 2px 4px 2px 12px; padding-inline: 12px 4px; box-sizing: border-box; }
@@ -194,3 +186,32 @@
 /* the strip sits right under the top bar (Final.webp: 56 px bar, a 36 px strip, the cards from ~103 px) */
 .pu main.pass:has(> .pstrip--r3) { padding-top: 2px; gap: 4px; }
 .pu .pstrip.pstrip--r3 { min-height: 36px; } /* a station with lanes (its 44 px Lane tiles) makes it taller: a set-up fact, never an event of service */
+
+/* ---- ⚠️ 03b v1.0.45 KR3-10 – KR3-15: density (owner review of the built rush) ---- */
+/* KR3-10: the dish row is ONE 48 px track, its parts centred (the old line grid's "t" / "r" areas and its 20 + 24 px,
+   Urdu 26 + 28 px, tracks put the name at the row's top over an empty track); an options line is a second auto track */
+.pu .pc .pl.pl--r3,
+.pu[lang="ur"] .pc .pl.pl--r3 { grid-template-areas: none; grid-template-rows: none; grid-auto-rows: auto; align-content: stretch; min-height: 48px; }
+/* KR3-10: the status strip only while it holds something; an empty one gives its 44 px to the rows */
+.pcards--fixed > .pc.pc--r3 > .pc__slot:empty { display: none; }
+/* KR3-14: no scroll shadows (white covers, grey bars) on a round-3 card; a soft fade at the bottom edge only, only while
+   more rows are below (scroll-driven on the rows box, the nearest scroller; not scrollable = no fade) */
+.pcards--fixed > .pc.pc--r3 { --pc-ground: #fff; }
+.pcards--fixed > .pc.pc--r3.pc--late { --pc-ground: var(--r3-orange-bg); }
+.pcards--fixed > .pc.pc--r3 > .pc__ls,
+.pcards--fixed > .pc.pc--r3.pc--late > .pc__ls { background: none; }
+@supports (animation-timeline: scroll()) {
+  .pcards--fixed > .pc.pc--r3 > .pc__ls::after { content: ""; position: sticky; bottom: 0; display: block; flex: none; height: 28px; margin-top: -28px; background: linear-gradient(to bottom, transparent, var(--pc-ground)); pointer-events: none; opacity: 0; animation: pc-r3-more linear both; animation-duration: auto; animation-timeline: scroll(nearest block); }
+}
+@keyframes pc-r3-more { 0%, 96% { opacity: 1; } 100% { opacity: 0; } }
+/* KR3-11: ONE reserved bottom row — the dock's items in the banner band's end lane (the toast over them while it lasts),
+   out of the page's flow; the page's foot 6 px */
+.pu main.pass:has(> .pstrip--r3) { padding-bottom: 6px; }
+.pu main.pass:has(> .pstrip--r3) > .pdock { position: fixed; top: auto; bottom: var(--pb-bottom, 6px); inset-inline-start: auto; inset-inline-end: var(--pb-end, 14px); width: var(--pb-end-w, 40%); height: 52px; min-height: 52px; margin: 0; z-index: 5; pointer-events: none; }
+.pu main.pass:has(> .pstrip--r3) > .pdock > .pdock__items { pointer-events: auto; }
+/* KR3-12: Tidy at the strip's inline end, only while something would move (StationStrip draws it then) */
+.pu .pstrip--r3 .pst-tidy { flex: none; margin-inline-start: auto; height: 36px; min-height: 36px; padding: 0 16px; border-radius: 10px; background: #fff; color: var(--r3-ink); box-shadow: inset 0 0 0 1.5px var(--r3-pill); font-size: 15px; line-height: 19px; font-weight: 800; white-space: nowrap; }
+.pu[lang="ur"] .pstrip--r3 .pst-tidy { font-family: var(--font-urdu); line-height: 1.65; }
+/* KR3-13: tab counts are plain numbers; the inbox badge neutral (red is only "don't cook" and the offline strip) */
+.pu.staff.staff--pass .top .pfilter--bar .n { min-width: 0; height: auto; padding: 0; margin-inline-start: 2px; border-radius: 0; background: none; box-shadow: none; color: inherit; opacity: 0.8; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pu.staff.staff--pass .top .btn--icon .badge { background: var(--r3-due-bg, #f3e9dd); color: var(--r3-ink, #2b130e); box-shadow: none; }
