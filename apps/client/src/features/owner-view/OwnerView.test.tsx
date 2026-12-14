@@ -1510,8 +1510,10 @@ describe('[Q-8, v0.9.6 §20] Urdu: the closed-day line\'s date and the status st
     await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [closed] })) }).api);
     const line = q('[data-one-line]') ?? q('.ov-line');
     const iso = line?.querySelector('bdi[dir="ltr"]');
-    expect(iso?.textContent).toMatch(/^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$/);
+    // v0.9.7 §21 Q-8: the bdi also carries U+2068 … U+2069 in its text
+    expect(iso?.textContent).toMatch(/^\u2068[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}\u2069$/);
     expect(line?.textContent).toContain(`${iso?.textContent} بند ہوا`);
+    expect(q('.ov-stamp')?.textContent).toMatch(/\u2068[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}\u2069/);
     expect(q('[data-fresh="closed"]')?.textContent).toMatch(/⁨\d{1,2} [A-Z][a-z]{2}⁩/);
   });
 });

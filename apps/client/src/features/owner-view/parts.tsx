@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Icon, type IconName } from '../../components/Icon';
-import { t, type MessageKey } from '../../i18n';
+import { language, t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { TText } from '../desk/i18n';
 import type { OwnerViewHead } from '@pos/domain';
@@ -14,7 +14,11 @@ import { amount, clock, dataAt, money, type Delta } from './format';
 export function Ltr({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <bdi dir="ltr" className={`ov-ltr${className === undefined ? '' : ` ${className}`}`}>
+      {/* Q-8 (v0.9.7 §21): in Urdu the isolate also travels in the text (U+2068 … U+2069), as fill() does, so a copy, a
+          screen reader or a text check sees it */}
+      {language() === 'ur' ? '\u2068' : null}
       {children}
+      {language() === 'ur' ? '\u2069' : null}
     </bdi>
   );
 }
