@@ -40,6 +40,29 @@ export async function signIn(page: Page, name: string, pin: string, phone = fals
   return token;
 }
 
+/** lane-05 flaky-01: the sign-in's own landing done — after the PIN is taken the page reads the hub's session, clock and
+ *  config, goes to its landing screen, then reads the roster. A hash set before that landing is undone by it (CI:
+ *  QA25-11 "the desk rail never showed in 15 s"; QA7-27c the phone's request card found on #/approve, then the landing
+ *  moved it to #/takeaway and the next action waited out the test; slower reads under load make it likelier). Call before the PIN is entered; await before the test goes on to a screen. */
+export function untilSignInLanded(page: Page): Promise<unknown> {
+  let pinTaken = false;
+  const seen = (r: import('@playwright/test').Response) => {
+    if (r.url().endsWith('/auth/pin') && r.status() === 200) {
+      pinTaken = true;
+      page.off('response', seen);
+    }
+  };
+  page.on('response', seen);
+  return page.waitForResponse((r) => pinTaken && r.url().includes('/queries/staff-roster'));
+}
+/** signIn, then the sign-in's landing done (`untilSignInLanded`) */
+export async function signInLanded(page: Page, name: string, pin: string, phone = false): Promise<string> {
+  const landed = untilSignInLanded(page);
+  const token = await signIn(page, name, pin, phone);
+  await landed;
+  return token;
+}
+
 export const sheet = (page: Page) => page.locator('section.tv[role="dialog"]');
 const dlg = (page: Page) => page.locator('.dlg[role="dialog"]');
 

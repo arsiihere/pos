@@ -113,7 +113,7 @@ test('[05 v1.0.90 QA25-11] Close the day › Card totals (1568 and 390): Save ne
 /** the counter, signed in as `who`, on `hash` */
 async function counter(browser: Parameters<typeof imranPhone>[0], who: 'sana' | 'imran', hash: string) {
   const s = await ui.screenOn(browser, g.baseURL, who === 'sana' ? g.counter1 : g.counter2, { viewport: { width: 1920, height: 1080 } });
-  await ui.signIn(s.page, PEOPLE[who].name, PEOPLE[who].pin);
+  await ui.signInLanded(s.page, PEOPLE[who].name, PEOPLE[who].pin); // lane-05 flaky-01: the landing first, then `hash`
   await s.page.evaluate((h) => (window.location.hash = h), hash);
   return s;
 }
