@@ -122,7 +122,8 @@ async function answer(page: Page, state: State, branches: string[], datesDiffer 
     if (p.endsWith('owner-view/leaks') || p.endsWith('/owner-leaks')) return route.fulfill(state.home === 'no-data' ? missing() : ok(range(LEAKS as unknown as Json)));
     if (p.endsWith('owner-view/branches')) {
       const [a, b, c] = BRANCHES.cards;
-      const cards = [a!, { ...b!, open: false, not_live: null, not_live_since: null }, { ...c!, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, utc_offset_ms: null, synced: false }];
+      // Q07-93 (v0.9.9 §23): a never-synced branch has no date, as the live /branches gives it
+      const cards = [a!, { ...b!, open: false, not_live: null, not_live_since: null }, { ...c!, business_date: null, business_day_id: null, last_push_at: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, utc_offset_ms: null, synced: false }];
       // Q07-85: cards on different business dates (v0.9.7 §21 Q07-65): the page date is empty, each card names its own
       if (datesDiffer) return route.fulfill(ok({ ...BRANCHES, business_date: null, cards: cards.map((x, i) => (i === 1 ? { ...x, business_date: '2026-12-10', weekday: 4 } : x)) }));
       return route.fulfill(ok({ ...BRANCHES, cards }));
@@ -357,6 +358,9 @@ for (const lang of LANGS) {
     await answer(page, STATES[0]!, ids, true);
     await page.goto(`/owner/?lang=${lang}#/dashboard`);
     await check(page, shotName(info.project.name, 'owner', 'all-branches-dates', 'cards', lang), true);
+    // Q07-93: the never-synced card names no date
+    await expect(page.locator('[data-branch="B3"] [data-card-date]')).toHaveCount(0);
+    await expect(page.locator('[data-branch="B3"] [data-no-day]')).toHaveAttribute('data-no-day', 'not-synced');
   });
 
   for (const state of STATES) {
