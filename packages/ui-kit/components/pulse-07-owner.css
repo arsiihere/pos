@@ -66,10 +66,12 @@
 .ov-ltr, .ov-money { direction: ltr; unicode-bidi: isolate; font-family: var(--ov-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ov-ltr.ov-wrap { white-space: normal; overflow-wrap: anywhere; } /* Q07-39: a long name breaks, never widens the page */
 .ov-page { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); max-inline-size: 1200px; margin-inline: auto; }
-.ov-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--ov-card); border-block-end: 1px solid var(--ov-line); }
-.ov-head__branch { display: flex; flex-direction: column; min-inline-size: 0; }
+.ov-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--ov-card); border-block-end: 1px solid var(--ov-line); }
+.ov-head__branch { display: flex; flex: 1 1 8rem; flex-direction: column; min-inline-size: 0; }
 .ov-head__branch small { font-size: 14px; color: var(--ov-muted); }
-.ov-head__branch b { font: 800 18px/24px var(--ov-font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Q07-83 (v0.9.8 §22): the branch name wraps, never cut; the date chip's parts ("Sat 5 Dec", "DR-0337") never split */
+.ov-head__branch b { font: 800 18px/24px var(--ov-font-display); overflow-wrap: anywhere; }
+.ov-session__part { white-space: nowrap; unicode-bidi: isolate; }
 .ov-back { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: 44px; font-size: 15px; font-weight: 700; color: var(--ov-ink); text-decoration: none; }
 .ov-session { appearance: none; display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: 44px; margin-inline-start: auto; padding-inline: var(--space-3); border: 1px solid var(--ov-line); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 16px/20px var(--ov-font); cursor: pointer; }
 .ov-session .pos-icon { inline-size: 20px; block-size: 20px; }
@@ -124,7 +126,7 @@
 .ov-hero__cmp { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); } /* Q07-25: the chip never touches its words */
 .ov-hero__usual { color: var(--ov-on-hero-muted); }
 .ov-hero__pair, .ov-pair { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); font: 600 15px/20px var(--ov-font); }
-.ov-pill { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
+.ov-pill { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
 
 /* delta: arrow + word + colour; never colour alone */
 .ov-delta { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); font: 800 15px/20px var(--ov-font); background: var(--ov-card); color: var(--ov-ink); }
@@ -154,7 +156,7 @@
 .ov-tile { display: inline-grid; place-items: center; inline-size: 40px; block-size: 40px; flex: none; border-radius: 50%; background: var(--ov-tile); color: var(--ov-muted); }
 .ov-tile .pos-icon { inline-size: 22px; block-size: 22px; }
 .ov-tile--urgent { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
-.ov-tag { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--ov-tile); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
+.ov-tag { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--ov-tile); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
 .ov-tag--bad { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
 .ov-tag--good { background: var(--ov-good-bg); color: var(--ov-good); }
 .ov-flag { font-size: 14px; font-weight: 700; color: var(--warn); }

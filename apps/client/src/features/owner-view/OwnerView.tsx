@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { OwnerHomeView, OwnerRuleRow, OwnerRuleTargetKind } from '@pos/domain';
 import { Chip } from '../../components/Chip';
 import { Icon } from '../../components/Icon';
@@ -207,13 +207,13 @@ export function OwnerView({
           <div className="ov-head__branch">
             <small>{t('owner_view.branch')}</small>
             <b>
-              <Ltr>{branchName}</Ltr>
+              <Ltr className="ov-wrap">{branchName}</Ltr>
             </b>
           </div>
         )}
         <button type="button" className="ov-session" aria-haspopup="dialog" onClick={() => setPicker(true)} data-session>
           <Icon name="clock" />
-          <span>{rangeTab && effectiveRange !== null ? rangeLabel(effectiveRange, today, days, yesterday) : sessionLabel(view, days, dayId, today, yesterday)}</span>
+          <ChipLabel text={rangeTab && effectiveRange !== null ? rangeLabel(effectiveRange, today, days, yesterday) : sessionLabel(view, days, dayId, today, yesterday)} />
         </button>
       </header>
       {(home.status === 'error' && home.error.kind === 'no_data') || (days !== null && days.length === 0) ? (
@@ -276,6 +276,22 @@ export function OwnerView({
       </main>
       {picker && <SessionPicker days={days} today={today} selected={shown?.business_day_id ?? dayId} onPick={pickDay} onClose={() => setPicker(false)} />}
     </div>
+  );
+}
+
+/** Q07-83 (v0.9.8 §22): the chip's parts each stay whole and keep their own direction ("DR-0337" never splits,
+ *  never reorders in Urdu); the chip wraps only between parts. */
+function ChipLabel({ text }: { text: string }) {
+  const parts = text.split(' · ');
+  return (
+    <span data-chip-label>
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && ' · '}
+          <bdi className="ov-session__part">{part}</bdi>
+        </Fragment>
+      ))}
+    </span>
   );
 }
 

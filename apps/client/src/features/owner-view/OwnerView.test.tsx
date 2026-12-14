@@ -1881,3 +1881,14 @@ describe('[Q07-84, v0.9.8 §22] Urdu: a shift\'s time range is one LTR run, in o
     expect(runs).toContain('9:00 AM–1:05 PM');
   });
 });
+
+describe('[Q07-83, v0.9.8 §22] the phone header never cuts the branch or the date', () => {
+  it('the branch name may wrap; the chip\'s parts ("Fri 11 Dec", "DR-0341") are each one isolated, unbreakable run', async () => {
+    window.location.hash = '#/?day=BD-11';
+    await show(fixtureApi().api);
+    expect(q('.ov-head__branch .ov-ltr')?.classList.contains('ov-wrap')).toBe(true);
+    const parts = qa('[data-session] .ov-session__part').map((b) => b.textContent);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.every((p) => !p!.includes(' · '))).toBe(true);
+  });
+});
