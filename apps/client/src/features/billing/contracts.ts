@@ -44,6 +44,9 @@ export interface OpenBillRow {
   new_items?: boolean;
   /** ⚠️ 05 v1.0.81 QA21-3: handed over unpaid with a manager's approval — asked, first in Waiting to pay; absent = no */
   unpaid_handover?: true;
+  /** ⚠️ 05 v1.0.91 QA26-11 (additive): a takeaway / parking row whose every live line is at a counter station — ready now
+   *  (the hub's `counterOnlyLines`, its slip's and receipt's rule); absent otherwise */
+  ready_now?: true;
 }
 
 /** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */
@@ -107,7 +110,7 @@ export interface BillsTodayRow {
   paid_minor: number;
   methods: Array<{ mode_id: string; name: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43): each invoice as paid (absent fields from an older hub) */
-  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor?: number; paid_at?: number; paid_by_name?: string | null; /** ⚠️ 05 v1.0.57 P2 (R6-3): who took its money, each their own amount */ payers?: Array<{ staff_id: string; name: string | null; amount_minor: number; mine: boolean }>; methods?: Array<{ mode_id: string; name: string }>; mine?: boolean; /** ⚠️ 05 v1.0.81 QA21-5: no copy of its receipt has reached paper yet */ receipt_not_printed?: true }>;
+  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor?: number; paid_at?: number; paid_by_name?: string | null; /** ⚠️ 05 v1.0.57 P2 (R6-3): who took its money, each their own amount */ payers?: Array<{ staff_id: string; name: string | null; amount_minor: number; mine: boolean }>; methods?: Array<{ mode_id: string; name: string }>; mine?: boolean; /** ⚠️ 05 v1.0.81 QA21-5: no copy of its receipt has reached paper yet */ receipt_not_printed?: true; /** ⚠️ 05 v1.0.84 QA22-2: this receipt's own reprints; absent = an older hub */ reprint_count?: number }>;
   taken_by_name: string | null;
   reopen_count: number;
   reprint_count: number;
@@ -214,6 +217,9 @@ export interface BillViewLine {
   added_after_close: boolean;
   /** v1.0.33 §6.1 (STAB-5): the first part of a split line (02b v1.0.20); null / absent (an older hub) = not split */
   part_of?: string | null;
+  /** ⚠️ 05 v1.0.91 QA26-1 (additive): a deal part's deal line / an option child's item line — an item split places it with
+   *  that line (§3.8 `deal_whole` / `option_with_parent`); null / absent = none */
+  parent_order_item_id?: string | null;
   /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): units closed splits invoiced of this line, any mode; absent (an older hub) = read the
    *  closed item plans */
   closed_units?: number;
@@ -243,6 +249,8 @@ export interface BillViewReturn {
   lines?: Array<{ order_item_id: string; units: number }>;
   /** ⚠️ 05 v1.0.81 QA21-1: the receipt (sale invoice) it was returned from; absent = an older hub */
   invoice_id?: string;
+  /** ⚠️ 05 v1.0.88 QA23-8 (counter): the return's typed note; null without one, absent = an older hub */
+  note?: string | null;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */
@@ -250,6 +258,8 @@ export interface BillDiscount {
   kind: 'amount' | 'percent';
   value: number;
   reason_code: string;
+  /** ⚠️ 05 v1.0.88 QA23-8 (counter): the discount's typed note; null without one, absent = an older hub */
+  note?: string | null;
   frozen_minor: number | null;
   discount_minor: number;
 }
@@ -384,6 +394,8 @@ export interface AddPaymentResult {
   dues_by_mode?: ModeDue[];
   rounding_minor: number;
   change_due_minor: number;
+  /** ⚠️ 05 v1.0.93 D7F-6: this payment closed the bill (BillClosedEmpty) — close no split after it */
+  bill_closed?: true;
 }
 
 /** ⚠️ 05 v1.0.41 DB-2 (4): the due `AddPayment` holds a payment on `mode_id` to (`expected_due_minor`); null = not listed. */
@@ -661,7 +673,8 @@ export interface ZPrintView {
 
 /** ⚠️ 05 v1.0.81 QA21-6 / -19 `GET /queries/business-day`: the open business day, else the last closed one; null = none yet */
 export interface BusinessDayView {
-  day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null; z_no: number | null } | null;
+  // ⚠️ 05 v1.0.84 QA22-8 / -14: + the previous business day's date and report number (absent = an older hub)
+  day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null; z_no: number | null; prev_business_date?: string | null; prev_z_no?: number | null } | null;
 }
 
 /** §6.26 `GET /queries/z-reports` row (R-85: keyed by `z_no`; a date can have several) */

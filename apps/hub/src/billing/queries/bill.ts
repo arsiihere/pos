@@ -141,6 +141,9 @@ export interface BillView {
     added_after_close: boolean;
     /** 05 v1.0.33 §6.1 (STAB-5): order_lines.part_of, the first part of a split line (02b v1.0.20); null = not split */
     part_of: string | null;
+    /** ⚠️ 05 v1.0.91 QA26-1 (additive, R29): a deal part's deal line / an option child's item line (02b); null otherwise.
+     *  An item split places it with that line (§3.8 `deal_whole` / `option_with_parent`) */
+    parent_order_item_id: string | null;
     /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): Σ the units closed splits invoiced of this line (any mode: an equal / amount close
      *  invoices a share of every unit), so live − closed_units is what an item plan may still place (§3.8) */
     closed_units: number;
@@ -153,7 +156,8 @@ export interface BillView {
   /** ⚠️ 05 v1.0.44 DB-39: who closed a CLOSED bill, when, on which device (its latest closed split); null otherwise */
   closed_by: ClosedBy | null;
   service_charge: { rate_bp: number; removed: boolean };
-  discount: null | { kind: 'amount' | 'percent'; value: number; reason_code: string; frozen_minor: number | null; discount_minor: number };
+  /** ⚠️ 05 v1.0.88 QA23-8 (additive, R29): `note` — the discount's typed note, null without one */
+  discount: null | { kind: 'amount' | 'percent'; value: number; reason_code: string; note: string | null; frozen_minor: number | null; discount_minor: number };
   splits: BillViewSplit[];
   totals_default: Totals;
   /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode, the open part's due at it; null while the mode's rate is not set. */
@@ -217,6 +221,8 @@ export interface BillViewReturn {
   lines: Array<{ order_item_id: string; units: number }>;
   /** ⚠️ 05 v1.0.81 QA21-1 (additive, R29): the sale invoice (receipt) it was returned from */
   invoice_id: string;
+  /** ⚠️ 05 v1.0.88 QA23-8 (additive, R29): the return's typed note (`bill_texts`), null without one */
+  note: string | null;
 }
 
 // ------------------------------------------------------------------------------------------------ reads
@@ -232,7 +238,9 @@ SELECT r.return_id, r.invoice_id, c.invoice_ref AS credit_invoice_ref, r.credit_
     WHERE e.stream_type = 'bill' AND e.stream_id = r.bill_id AND e.event_type = 'RequestAnswered'
       AND json_extract(e.payload, '$.alert_id') = r.alert_id LIMIT 1) AS approver_device_name,
   -- ⚠️ 05 v1.0.61 QA8-NIT: the return's own lines, in the same statement
-  (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units)) FROM bill_return_lines l WHERE l.return_id = r.return_id) AS lines_json
+  (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units)) FROM bill_return_lines l WHERE l.return_id = r.return_id) AS lines_json,
+  -- ⚠️ 05 v1.0.88 QA23-8 (counter): the return's typed note, in the same statement
+  (SELECT x.text FROM bill_texts x WHERE x.subject_id = r.note_id AND x.field = 'note') AS note
 FROM bill_returns r
 JOIN invoices c ON c.invoice_id = r.credit_invoice_id
 WHERE r.bill_id = ?
@@ -254,6 +262,8 @@ interface ReturnRow {
   approver_staff_id: string;
   approver_device_name: string | null;
   lines_json: string;
+  /** ⚠️ 05 v1.0.88 QA23-8 */
+  note: string | null;
 }
 
 export interface BillOrder {
@@ -845,7 +855,8 @@ export function identifierOf(head: BillHead, config: BranchConfig, orders: reado
     // ⚠️ 05 v1.0.44 DB-40: every table of a merged seating, by the one function ("T4 + T5")
     id = { kind: 'table', label: billTablesLabel(head, config) };
   } else {
-    const root = orders[0];
+    // ⚠️ 05 v1.0.93 D7F-5: every order cancelled (a reopened token, its only line removed) → the key's root, never "#0"
+    const root = orders[0] ?? head.key_root ?? undefined;
     if (root !== undefined && root.order_type === 'parking') id = { kind: 'parking', car_number: root.car_number ?? '', car_type: (root.car_type ?? 'sedan') as 'sedan' };
     else id = { kind: 'token', token: root?.token ?? 0, date: root === undefined || root.business_date === today ? null : root.business_date };
   }
@@ -910,6 +921,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     approver_device_name: r.approver_device_name,
     lines: JSON.parse(r.lines_json) as BillViewReturn['lines'], // ⚠️ 05 v1.0.61 QA8-NIT
     invoice_id: r.invoice_id, // ⚠️ 05 v1.0.81 QA21-1
+    note: r.note, // ⚠️ 05 v1.0.88 QA23-8
   }));
   // ⚠️ 05 v1.0.81 QA21-1: the units returned per receipt (invoice) and line — each receipt's own (0 statements)
   const returnedByInvoice = new Map<string, Map<string, number>>();
@@ -1020,6 +1032,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       ],
       added_after_close: hasClosed && !discountLines.has(l.order_item_id),
       part_of: l.part_of,
+      parent_order_item_id: l.line_kind === 'deal_part' || l.line_kind === 'option_child' ? l.parent_order_item_id : null, // ⚠️ 05 v1.0.91 QA26-1
       closed_units: closedUnits.get(l.order_item_id)?.units ?? 0,
       returned_units: returnedUnits.get(l.order_item_id) ?? 0,
     })),
@@ -1029,7 +1042,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     discount:
       head.discount === null
         ? null
-        : { kind: head.discount.kind, value: head.discount.value, reason_code: head.discount.reason_code, frozen_minor: head.discount.frozen_minor, discount_minor: closedDiscount + (result?.discount_minor ?? 0) },
+        : { kind: head.discount.kind, value: head.discount.value, reason_code: head.discount.reason_code, note: head.discount.note ?? null, frozen_minor: head.discount.frozen_minor, discount_minor: closedDiscount + (result?.discount_minor ?? 0) },
     splits: viewSplits,
     totals_default: totalsDefault,
     totals_by_mode: result?.totals_by_mode ?? computeModes(billing).filter((m) => m.is_active).map((m) => ({ mode_id: m.mode_id, class: m.payment_class, tax_rate_bp: m.tax_rate_bp, total_minor: m.tax_rate_bp === null ? null : 0 })),

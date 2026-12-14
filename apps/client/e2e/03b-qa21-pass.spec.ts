@@ -55,7 +55,8 @@ const buttons = (page: Page) =>
       const n = card.querySelector('.pc__n')?.textContent?.trim() ?? '?';
       const seen = new Map<string, number>();
       for (const b of card.querySelectorAll<HTMLElement>('button')) {
-        const label = (b.textContent ?? '').replace(/\s+/g, ' ').trim();
+        // ⚠️ 03b v1.0.45 KR3-1: an Undo's label counts down ("Undo 0:27"): the time is not part of its key
+        const label = (b.textContent ?? '').replace(/\s+/g, ' ').trim().replace(/\d+:\d\d/g, 'm:ss');
         const i = seen.get(label) ?? 0;
         seen.set(label, i + 1);
         const r = b.getBoundingClientRect();
@@ -90,7 +91,8 @@ test('[03b v1.0.35 KQ21-15] Start, Done and Ready to serve never move under the 
   const card = ui.passCard(page, 'T4');
   const row = card.locator('.pl').first();
 
-  // Start → Done in its place; nothing else moves
+  // Start → Done in its place; nothing else moves (⚠️ 03b v1.0.45 KR3-1, owner ruling 14 Dec 2026: a waiting row's Start and
+  // Done side by side, Done at the row's end — as before part 1)
   const before = await buttons(page);
   const start = (await row.locator('.btn--start').boundingBox())!;
   const doneBefore = (await row.locator('.btn--done').boundingBox())!;
@@ -108,7 +110,8 @@ test('[03b v1.0.35 KQ21-15] Start, Done and Ready to serve never move under the 
   // past its cook time: Done → Undo in its place; Ready to serve may appear, under the line, never over it
   g.minutes(16);
   await row.locator('.btn--done').click();
-  const confirm = row.locator('.btn--confirm');
+  // ⚠️ 03b v1.0.42 KQ24-2: the ask is an overlay over the Done box in the page layer (`.pl__ask`), its tap the confirm
+  const confirm = page.locator('.pl__ask.btn--confirm');
   if (await confirm.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) await confirm.click();
   await expect(row.locator('.btn--undo')).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(1_500);
@@ -136,7 +139,11 @@ test('[03b v1.0.35 KQ21-15] Start, Done and Ready to serve never move under the 
     if (b.w === a.w) expect({ k, x: b.x }).toEqual({ k, x: a.x });
   }
   // the button now at Ready to serve's point (if any) starts where Ready to serve started: nothing half-under the finger
-  const atReady = Object.entries(afterReady).filter(([k, b]) => k.startsWith('T4 · ') && Math.abs(b.y - Math.round(readyAt.y)) > 1 && Math.abs(b.y - Math.round(readyAt.y)) < readyAt.height);
+  // ⚠️ 03b v1.0.40 KQ23-15: "under the finger" = overlapping Ready to serve's box (the Ready band's Undo now sits in the
+  // reserved strip right above it, never over it; the old distance check counted a button above as "under")
+  const top = Math.round(readyAt.y);
+  const bottom = Math.round(readyAt.y + readyAt.height);
+  const atReady = Object.entries(afterReady).filter(([k, b]) => k.startsWith('T4 · ') && Math.abs(b.y - top) > 1 && b.y < bottom && b.y + b.h > top);
   expect(atReady, 'no button shifted partly under the finger').toEqual([]);
   const headAfter = (await card.locator('.pc__n').boundingBox())!;
   expect(Math.abs(headAfter.y - head.y)).toBeLessThanOrEqual(1);

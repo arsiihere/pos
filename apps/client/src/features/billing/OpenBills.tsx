@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { withShortDate } from '../../i18n/token-label';
 import { t } from '../../i18n';
 import { fill, type MessageKey } from '../../i18n/en';
 import { timeText } from '../alerts/labels';
@@ -108,7 +109,7 @@ function Row({ row, currency, stale, utcOffsetMs, onOpen }: { row: OpenBillRow; 
   const code = ['tcode', row.order_type === 'dine_in' ? null : 'q', row.identifier.length > LONG_CODE ? 'long' : null].filter((c) => c !== null).join(' ');
   const cells = (
     <>
-      <span className={code}>{row.identifier}</span>
+      <span className={code}>{withShortDate(row.identifier)}</span>
       <span className="ty">
         <BIco name={type.icon} />
         {t(type.key)}

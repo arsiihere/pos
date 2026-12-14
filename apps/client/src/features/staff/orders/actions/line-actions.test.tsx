@@ -204,6 +204,24 @@ describe('[02b §8 Table view] line actions', () => {
     expect(s.onChanged).toHaveBeenCalled();
   });
 
+  it('[02b v1.0.64 DN-B90] Remove of the order\'s last live line (the order is cancelled): reason chips first, the reason rides on RemoveItems', async () => {
+    const order = dineIn([sline('Seekh', { stage: 'added', quantity: 1, units: 1, live_units: 1 })]);
+    const s = setup(order);
+    s.select('Seekh');
+    s.m.click(s.m.button('Remove', s.ctrl()!));
+    const dlg = s.m.container.querySelector('.dlg')!;
+    expect(dlg.querySelector('[data-remove-reason]')).not.toBeNull();
+    const go = s.m.button('Remove 1') as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    s.m.click(s.m.button('Other', dlg));
+    expect(go.disabled).toBe(true); // `other` needs a note
+    s.m.click(s.m.button('Customer changed mind', dlg));
+    expect(go.disabled).toBe(false);
+    s.m.click(go);
+    await flush();
+    expect(s.command).toHaveBeenCalledWith('RemoveItems', { order_id: 'O1', seating_id: 'S4', lines: [{ order_item_id: 'Seekh', units: 1 }], reason: { reason_code: 'customer_changed_mind' } }, { commandId: expect.any(String) });
+  });
+
   it('[02b QA19-7] Remove refused because its kitchen ticket printed: it says so and opens the Void sheet (the void request path)', async () => {
     const order = dineIn([sline('Seekh', { stage: 'added', quantity: 4, units: 4, live_units: 4 })]);
     const s = setup(order, { command: async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', message: 'x', details: { order_item_id: 'Seekh', stage: 'printed' } } }) });
@@ -274,6 +292,38 @@ describe('[02b §8 Table view] line actions', () => {
     expect(s.ctrlText()).toContain('Remove');
     s.m.click(s.m.button('Remove', s.ctrl()!));
     expect(s.m.container.querySelector('.dlg .ckr[data-line="Drink"]')?.getAttribute('role')).toBe('checkbox');
+  });
+
+  // ⚠️ 02b v1.0.61 DN-B82 (QA24-6 MINOR): T4's Chicken Tikka ticket printed at once; Remove listed it "not cooking yet"
+  // and the hub refused it. The dialog uses the hub's own printed check: what it offers free is what the hub removes free.
+  it('[02b v1.0.61 DN-B82, QA24-6] a line whose ticket printed (not started) has Void, no Remove; the Remove sheet shows it "Ticket printed · use Void", never as a free row', async () => {
+    const order = dineIn([
+      sline('Karahi', { name: 'Mutton Karahi — Half', stage: 'added', fired: true, ticket_printed: true }),
+      sline('Tikka', { name: 'Chicken Tikka', stage: 'added', fired: true, ticket_printed: false }),
+      sline('Deal', { line_kind: 'deal', stage: null, item_id: null, deal_id: 'D1' }),
+      sline('Part', { line_kind: 'deal_part', parent_order_item_id: 'Deal', stage: 'added', ticket_printed: true }),
+    ]);
+    const s = setup(order);
+    s.select('Karahi');
+    expect(s.ctrlText()).not.toContain('Remove');
+    expect(s.ctrlText().some((x) => x?.includes('Void'))).toBe(true);
+    s.select('Tikka');
+    s.m.click(s.m.button('Remove', s.ctrl()!));
+    const dlg = s.m.container.querySelector('.dlg')!;
+    const row = (id: string) => dlg.querySelector(`.ckr[data-line="${id}"]`)!;
+    expect(row('Karahi').textContent).toContain('Ticket printed · use Void');
+    expect(row('Karahi').textContent).not.toContain('not cooking yet');
+    expect(row('Karahi').getAttribute('role')).toBeNull();
+    expect(row('Karahi').getAttribute('data-remove-block')).toBe('printed');
+    // a deal whose part printed is not free either (the hub checks every line the remove cascades to)
+    expect(row('Deal').textContent).toContain('Ticket printed · use Void');
+    expect(row('Tikka').textContent).toContain('Remove 1 of 1 · not cooking yet');
+    // shown = done: the free rows are exactly the lines the hub's RemoveItems accepts (not printed, not started)
+    const free = [...dlg.querySelectorAll('.ckr[role]')].map((r) => r.getAttribute('data-line'));
+    expect(free).toEqual(['Tikka']);
+    s.m.click(s.m.button('Remove 1'));
+    await flush();
+    expect(s.command).toHaveBeenCalledWith('RemoveItems', { order_id: 'O1', seating_id: 'S4', lines: [{ order_item_id: 'Tikka', units: 1 }] }, { commandId: expect.any(String) });
   });
 
   it('[02b Q-24 → 04 §8] Void is live past stage 1 (module 04); a stage-1 line has Remove, no Void; the Remove sheet opens Void', () => {

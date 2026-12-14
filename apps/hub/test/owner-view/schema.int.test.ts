@@ -1,4 +1,4 @@
-// 07 v0.9.2 §5.1 (hub migration 0044_owner_view: owner_days + owner_sync_state, hub state, not projections) and §7.1 /
+// 07 v0.9.2 §5.1 (hub migration 0045_owner_view (numbered 0044 until the module-02b-tk merge): owner_days + owner_sync_state, hub state, not projections) and §7.1 /
 // R6 (`ownerReadDb`: one read-only connection opened at boot, closed at shutdown, used only by owner builds).
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
@@ -11,7 +11,7 @@ afterEach(async () => {
 
 const cols = (h: TestHub, table: string) => (h.deps.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string; notnull: number; pk: number }>).map((c) => [c.name, c.notnull, c.pk]);
 
-describe('[07 §5.1] migration 0044_owner_view', () => {
+describe('[07 §5.1] migration 0045_owner_view', () => {
   it('owner_days: the spec columns, business_day_id the key, the two indexes (worker order, date range)', async () => {
     hub = await createTestHub();
     expect(cols(hub, 'owner_days')).toEqual([

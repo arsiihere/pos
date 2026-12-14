@@ -529,3 +529,32 @@ describe('[05 v1.0.72 QA14-28] the card total: Rs 0 pre-filled, Save answers at 
     expect(row().classList.contains('dk-sub--ok')).toBe(true);
   });
 });
+
+describe('[05 v1.0.91 QA26-7] Card totals: saving the last total never reflows the page', () => {
+  it('the last red row (one card method untyped) saved → the zone shows and "Today so far" stays beside (same columns, same Save)', async () => {
+    data.setScenario('ready');
+    const base = await data.dayCheck();
+    let typed: number | null = null;
+    const d: ManagerData = {
+      ...data,
+      dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, card: [{ mode_id: 'card', name: 'Card', pos_total_minor: 4_820_000, typed_total_minor: typed, difference_minor: typed === null ? null : typed - 4_820_000, flagged: false }] } } : base),
+      recordCardSettlement: async (p) => {
+        typed = p.typed_total_minor;
+        return { ok: true, data: { business_date: '2026-11-28', mode_id: p.mode_id, pos_total_minor: 4_820_000, typed_total_minor: typed, difference_minor: typed - 4_820_000, flagged: false } };
+      },
+    };
+    await screen({ with: d });
+    expect(checks().filter((c) => c[0] === 'bad').map((c) => c[1])).toEqual(['Card totals']);
+    const before = $$('.dk-side .dk-kv').map((k) => k.textContent);
+    expect(before).toHaveLength(4);
+    const save = m.button('Save', $('[data-card-method]')!);
+    typeInto($('[data-card-method] input') as HTMLInputElement, '48200');
+    m.click(save);
+    await flush(10);
+    expect(checks().filter((c) => c[0] === 'bad')).toEqual([]);
+    expect($('.dk-zone h2')!.textContent).toBe('End of day');
+    // the page keeps its two columns: the right one never leaves under the saved total (QA26-7: Save jumped ~330 px)
+    expect($$('.dk-side .dk-kv').map((k) => k.textContent)).toEqual(before);
+    expect($('[data-card-method] [data-card-save]')).toBe(save);
+  });
+});

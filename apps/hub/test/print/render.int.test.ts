@@ -3,7 +3,7 @@ import type { EngineState } from '@pos/engine';
 import type { BranchConfig, PosEvent } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { encodeDoc } from '../../src/print/escpos';
-import { renderJob, type RenderCtx, type RenderJob } from '../../src/print/render/jobs';
+import { renderJob, weightText, type RenderCtx, type RenderJob } from '../../src/print/render/jobs';
 import { buildKitchenTicketDoc, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket';
 import { JOB_START } from '../../src/print/escpos';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -616,6 +616,20 @@ describe('[03c v1.0.19 PQ1] dine-in QA round 1', () => {
     expect(text).not.toContain('»');
     append(hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'ItemServed', payload: { order_item_ids: ['N1', 'N2'], source: 'tap' } }]);
     expect(renderJob(ctx(48, off), { kind: 'reprint', ticket_id: t.ticket_id, is_reprint: true })).toBeNull();
+  });
+
+  it('[02b v1.0.64 DN-B91] a weighed 0.7 kg line: the ticket prints "- 0.7 kg" under its name (never "700×", never no weight); a weight under 1 kg reads in kg as on the screens', async () => {
+    await start();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const order_id = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', item_id: FX.naan }] }).order_id;
+    const t = fireTicket(FX.station, order_id, ['N1']);
+    hub.deps.db.prepare("UPDATE order_lines SET sale_unit = 'g', quantity = 700 WHERE order_item_id = 'N1'").run();
+    const lines = renderText(renderJob(ctx(48, offsetFor(t.fired_at)), kitchen(t.ticket_id))!, 48).split('\n').map((l) => l.trim());
+    const at = lines.findIndex((l) => l.includes('NAAN'));
+    expect(lines[at + 1]).toBe('- 0.7 kg');
+    expect(lines.join('\n')).not.toContain('700');
+    expect(weightText(750, 'g')).toBe('0.75 kg');
+    expect(weightText(500, 'ml')).toBe('0.5 L');
   });
 
   it('⚠️ 03c v1.0.23 PQ11-2, Changed by 03c v1.0.31 PQ19-12: a PAID ticket says READY BY = its fire + cook — never the print time, never a stored time', async () => {

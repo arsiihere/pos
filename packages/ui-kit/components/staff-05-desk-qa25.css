@@ -1,0 +1,20 @@
+/* ⚠️ 05 v1.0.90 QA25-11 (docs/reviews/00-qa25.md): a button never moves when what is typed changes its text or the line
+   beside it. */
+
+/* SteadyLabel (desk/parts.tsx): every text the button can show stacked in one cell — the widest sets the width; only
+   the current one is seen (the others are hidden pseudo-elements: no DOM text, no accessible name) */
+.dk-steady { display: inline-grid; }
+.dk-steady > span, .dk-steady::before, .dk-steady::after { grid-area: 1 / 1; white-space: nowrap; }
+.dk-steady::before { content: attr(data-alt-a); visibility: hidden; }
+.dk-steady::after { content: attr(data-alt-b); visibility: hidden; }
+
+/* Close the day › Card totals: the row's state ("Matches", "Short Rs n", "Whole rupees only") in a fixed slot AFTER
+   Save — before, it followed Save in a row packed to its end (the POS total's auto margin), so each chip pushed Save
+   left. The slot is always there, its width fixed; a longer text overflows to its end, never back over Save. */
+.dk-sub div .dk-cardst { flex: 0 0 220px; display: flex; align-items: center; min-width: 0; white-space: nowrap; }
+.dk-sub div .dk-cardst > * { flex: none; }
+.pu.phone .dk-sub div .dk-cardst, .dk-root--phone .dk-sub div .dk-cardst { flex-basis: 150px; }
+
+/* the discount sheet's foot: its hint ("Add a note", the role's help, the cap) changes as the cashier types — a fixed
+   width, so the button beside it (flex: 1) keeps its place */
+.dk-root .tk-sheet__f .dk-u2-needs { flex: 0 0 360px; max-width: 360px; }

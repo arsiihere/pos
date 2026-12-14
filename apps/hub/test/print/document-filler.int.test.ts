@@ -152,12 +152,14 @@ describe('[05 row P-5] registerDocumentFiller — the fill block at send', () =>
     expect(JSON.stringify(logs)).not.toContain('lookup failed');
   });
 
-  it('[05 row P-5] a re-sent job (PRINTED LATE, 03c v1.0.32 PQ21-12) fills again at send; the payload is still untouched', async () => {
+  it('[05 row P-5] a re-sent job (PRINTED LATE, 03c v1.0.32 PQ21-12; ⚠️ 03c v1.0.34 PQ22-3: by its wait) fills again at send; the payload is still untouched', async () => {
     registerDocumentFiller('buyer_id', () => FAKE_FULL);
     const stored = queue();
     hub.deps.db.prepare(`UPDATE print_jobs SET is_reprint = 1 WHERE job_id = 'DOC'`).run();
     const sent = await send();
-    expect(sent).toContain('PRINTED LATE'); // ⚠️ 03c v1.0.32 PQ21-12 (QA21-12): an unacked re-send is PRINTED LATE, never REPRINT
+    // ⚠️ Changed by 03c v1.0.34 PQ22-3 (QA22-3): the wait decides — queued at 1 (`queue()`), sent now → PRINTED LATE
+    expect(sent).toContain('PRINTED LATE - sent');
+    expect(sent).not.toContain('REPRINT');
     expect(sent).toContain(FAKE_FULL);
     expect(row().payload).toBe(stored);
   });
@@ -211,7 +213,9 @@ describe('[05 row P-5] registerDocumentFiller — the fill block at send', () =>
     await turns();
     expect(sends).toHaveLength(2);
     expect(calls).toBe(2);
-    expect(sends[1]).toContain('PRINTED LATE'); // ⚠️ 03c v1.0.32 PQ21-12 (QA21-12): an unacked re-send is PRINTED LATE, never REPRINT
+    // ⚠️ Changed by 03c v1.0.34 PQ22-3 (QA22-3): the wait decides — queued at 1 (`queue()`), so PRINTED LATE, never REPRINT
+    expect(sends[1]).toContain('PRINTED LATE - sent');
+    expect(sends[1]).not.toContain('REPRINT');
     expect(sends[1]).toContain(FAKE_FULL);
     expect(row()).toMatchObject({ payload: stored, cancelled_at: null });
     expect(row().acked_at).not.toBeNull();

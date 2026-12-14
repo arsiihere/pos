@@ -1,3 +1,4 @@
+import { lineQtyText } from '@pos/domain';
 import { useState } from 'react';
 import type { BranchConfig } from '@pos/events';
 import { t, type MessageKey } from '../../../../i18n';
@@ -64,10 +65,11 @@ function optionsText(config: BranchConfig, line: Line): string | null {
   return names.length === 0 ? null : `+ ${names.join(', ')}`;
 }
 
+/** ⚠️ 02b v1.0.64 DN-B91: the one quantity text (`lineQtyText`) — "2×", "0.7 kg"; a weight not set yet "—" */
 function qtyText(line: Line, unitOf: UnitOf): string {
-  const unit = line.item_id === undefined ? 'piece' : unitOf(line.item_id);
-  if (line.deal_id === undefined && unit !== 'piece') return line.quantity === null || unit === null ? '—' : `${line.quantity} ${unit}`;
-  return `${line.quantity ?? 1}×`;
+  const unit = line.item_id === undefined || line.deal_id !== undefined ? 'piece' : (unitOf(line.item_id) ?? null);
+  if (unit === null) return '—';
+  return lineQtyText({ sale_unit: unit, quantity: line.quantity, units: line.quantity ?? 1 }, { kg: t('quantity.kg'), l: t('line.unit_l') }) ?? '—';
 }
 
 function whyText(p: LineProblem): string {

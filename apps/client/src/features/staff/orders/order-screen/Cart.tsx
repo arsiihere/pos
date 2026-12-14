@@ -1,5 +1,5 @@
 import type { BranchConfig } from '@pos/events';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { Ico, Ring } from '../../../alerts/ui';
@@ -20,6 +20,8 @@ export interface CartProps {
   unitOf: UnitOf;
   utcOffsetMs: number;
   round: number | null;
+  /** ⚠️ 02b v1.0.62 DN-B86 (QA25T-18, lead ruling): the seating's bill is paid — this round starts a new bill ("New bill · Round n") */
+  newBill?: boolean;
   count: number;
   groups: Array<{ group: CartGroup; lines: LineView[] }>;
   /** null when a line's money is not known (menu data missing): "—" */
@@ -206,13 +208,33 @@ export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' 
   );
 }
 
+/**
+ * ⚠️ 02b v1.0.62 DN-B84 (QA25T-24): on a short screen the cart column scrolls as one box under its foot (Send stays in
+ * view, staff-qa25t-tablet.css); the column keeps the foot's height as its scroll padding, so a line or a pickup chip
+ * brought into view lands above the foot, never under it.
+ */
+function useFootRoom(): (foot: HTMLDivElement | null) => (() => void) | undefined {
+  return useCallback((foot: HTMLDivElement | null) => {
+    if (foot === null || typeof ResizeObserver === 'undefined') return undefined;
+    const column = foot.parentElement;
+    if (column === null) return undefined;
+    const set = () => column.style.setProperty('--cart-foot-h', `${Math.round(foot.getBoundingClientRect().height)}px`);
+    set();
+    const watch = new ResizeObserver(set);
+    watch.observe(foot);
+    return () => watch.disconnect();
+  }, []);
+}
+
 export function Cart(p: CartProps) {
   const empty = p.count === 0;
+  const footRoom = useFootRoom();
   return (
     <aside className="cart">
       <div className="cart__head">
         <h2>
-          {t('cart.title')}
+          {/* ⚠️ 02b v1.0.62 DN-B86 (QA25T-18): "Start a new bill" keeps the seating's round numbering; the header says so */}
+          {t(p.newBill === true ? 'cart.title_new_bill' : 'cart.title')}
           {p.round !== null && <span className="rnd2">· {fill(t('order.round'), { n: String(p.round) })}</span>}
         </h2>
         <span>{fill(t('cart.items'), { n: String(p.count) })}</span>
@@ -244,7 +266,7 @@ export function Cart(p: CartProps) {
         </div>
       )}
       <CartList config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} groups={p.groups} actions={p.actions} qchips={p.qchips === true} takeaway={p.itemsLabel === true} notSent={p.notSent} asked={p.serveChoice != null} />
-      <div className="cart__foot">
+      <div className="cart__foot" ref={footRoom}>
         {p.itemsLabel === true ? (
           // an empty takeaway cart has no time to tell (L-CLIENT-6a item 11): only the line sum
           <ReadyPanel {...p} hideTime={empty && p.day === null} />
@@ -397,7 +419,7 @@ function PayActions({ pay, off, onSend }: { pay: NonNullable<CartProps['pay']>; 
 }
 
 /** 02-S10 sticky Send bar: total, "6 items · 8:27 PM", Send. */
-export function SendBar(p: Pick<CartProps, 'count' | 'total_minor' | 'ready_by' | 'utcOffsetMs' | 'problems' | 'canSend' | 'onSend' | 'primary' | 'pay'> & { phoneTakeaway?: boolean }) {
+export function SendBar(p: Pick<CartProps, 'count' | 'total_minor' | 'ready_by' | 'utcOffsetMs' | 'problems' | 'canSend' | 'onSend' | 'primary' | 'pay'> & { phoneTakeaway?: boolean; onHold?: () => void }) {
   const sub = fill(t('cart.items'), { n: String(p.count) }) + (p.ready_by === null ? '' : ` · ${timeText(p.ready_by, p.utcOffsetMs)}`);
   return (
     <div className={p.phoneTakeaway ? "sbar ph-bar" : "sbar"}>
@@ -411,6 +433,12 @@ export function SendBar(p: Pick<CartProps, 'count' | 'total_minor' | 'ready_by' 
           ) : sub}
         </small>
       </div>
+      {/* ⚠️ 02b v1.0.62 DN-B85 (QA25T-10): the phone / portrait cart holds as the landscape cart (the same onHold) */}
+      {p.onHold !== undefined && (
+        <button type="button" className="btn btn--lg" data-sbar-hold="" disabled={p.count === 0} onClick={p.onHold}>
+          {t('cart.hold')}
+        </button>
+      )}
       {p.pay !== undefined && p.problems === 0 ? (
         <>
           <button type="button" className={p.pay.online ? 'btn btn--lg' : 'btn btn--primary btn--lg'} disabled={p.count === 0 || !p.canSend} onClick={p.onSend}>

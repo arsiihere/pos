@@ -36,21 +36,32 @@ export function pickupReady(order: PointOrder, nowMs: number): boolean {
  * 4 Naan still cook — a line not in it and not done) is a PART ready — the card is not "Ready" (no Ready pill, no Handed to customer, the counter's
  * Hand over held back); it shows "{n} of {all} ready" and keeps its state from the lines. An older hub's Ready with no
  * `lines` covers the whole order, as before.
+ * ⚠️ 03b v1.0.42 KQ24-15 (QA24-15): the ONE function for a card's open Ready — the card's state (`sent`), the band's
+ * text and time and its Undo all read it. None when there is no Ready, or when lines are still at the Pass and none of
+ * them is in it (every dish of it handed over: "0 of 2 ready · 11:56 PM" showed a hand-over time for Naans not done);
+ * `whole` when it holds every open line (a line done since counts, v1.0.19; no open line left: as it was); else a part
+ * with n ≥ 1.
  */
-export function partReady(order: PointOrder): { n: number; all: number } | null {
+export function openReady(order: PointOrder): 'whole' | { n: number; all: number } | null {
   const r = order.ready;
-  if (r === null || r.lines === undefined) return null;
+  if (r === null) return null;
+  if (r.lines === undefined) return 'whole';
   const inReady = new Set(r.lines);
   const open = order.lines.filter((l) => !l.handed_over);
+  const n = open.filter((l) => inReady.has(l.order_item_id)).length;
+  // every dish of the card handed over: the Ready stays as it was (Q-55: "Ready · 12:00 AM · Asif" over "Handed to
+  // Bilal · waiting for Served") — no dish there is not ready
+  if (open.length === 0) return 'whole';
+  if (n === 0) return null;
   // a line done since (03b v1.0.19: a remade line finished later) keeps the Ready whole; a line still cooking does not
-  if (!open.some((l) => !inReady.has(l.order_item_id) && l.stage !== 'done')) return null;
-  return { n: open.filter((l) => inReady.has(l.order_item_id)).length, all: open.length };
+  if (!open.some((l) => !inReady.has(l.order_item_id) && l.stage !== 'done')) return 'whole';
+  return { n, all: open.length };
 }
 
 export function readiness(order: PointOrder, nowMs = Number.NEGATIVE_INFINITY): Readiness {
   const open = order.lines.filter((l) => !l.handed_over);
-  // ⚠️ 03b v1.0.30 KQ15-2: "sent" only when the open Ready holds every open line
-  const sent = order.ready !== null && partReady(order) === null;
+  // ⚠️ 03b v1.0.30 KQ15-2: "sent" only when the open Ready holds every open line (⚠️ v1.0.42 KQ24-15: openReady)
+  const sent = openReady(order) === 'whole';
   if (isPickup(order)) {
     // a pickup card has no HOLD hint (a held immediate group included); Ready follows the whole order
     const none = new Set<string>();

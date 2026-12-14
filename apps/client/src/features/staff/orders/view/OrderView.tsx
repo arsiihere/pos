@@ -50,6 +50,8 @@ interface Head {
   has_phone: boolean;
   placed_at: number;
   promise_ms: number | null;
+  /** ⚠️ 05 v1.0.88 QA24-14: counter items only (open-orders `ready_now`) */
+  ready_now: boolean;
   billed: boolean;
 }
 
@@ -72,6 +74,7 @@ function headOfCatchUp(o: CatchUpOrder): Head {
     has_phone: o.has_phone,
     placed_at: o.placed_at,
     promise_ms: null,
+    ready_now: false,
     billed: o.billed,
   };
 }
@@ -87,6 +90,7 @@ function headOfRow(o: OpenOrder): Head {
     has_phone: o.has_phone,
     placed_at: o.placed_at,
     promise_ms: o.promise_ms,
+    ready_now: o.ready_now === true,
     billed: false,
   };
 }
@@ -284,10 +288,11 @@ export function OrderView({ order_id }: OrderViewProps) {
                     {fill(t('orders.ready'), { n: String(ready.n), m: String(ready.m) })}
                   </span>
                 )}
-                {promise !== null && (
+                {(promise !== null || head?.ready_now === true) && (
                   <span className="i">
                     <Ico name="clock" />
-                    {t('ov.promise')} <b className="num">{timeText(promise, offset)}</b>
+                    {/* ⚠️ 05 v1.0.88 QA24-14: counter items only → "Ready now" (hub `ready_now`) */}
+                    {t('ov.promise')} <b className="num">{head?.ready_now === true ? <span data-ready-now="">{t('send.ready_now')}</span> : timeText(promise!, offset)}</b>
                   </span>
                 )}
                 {placedAt !== null && (

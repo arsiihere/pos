@@ -241,3 +241,18 @@ describe('[BUG-16; 02b v1.0.30 QK-3] the person menu language switch', () => {
     expect(document.documentElement.getAttribute('dir')).toBe('ltr');
   });
 });
+
+describe('[03b v1.0.45 KR3-7] the Pass: the alerts line in the person menu', () => {
+  it('the menu shows the alerts line under its header when given one; without it, none', () => {
+    m = mount();
+    m.render(<TopBar {...props({ menu: { onSwitch: () => {}, onLock: () => {}, alerts: <span className="bind">Alerts: Kashif — pauses at 11:00 PM</span> } })} />);
+    m.click(chip(m.container));
+    expect(menu()?.querySelector('.tk-pop__alerts')?.textContent).toBe('Alerts: Kashif — pauses at 11:00 PM');
+    m.unmount();
+    m = mount();
+    m.render(<TopBar {...props({ menu: { onSwitch: () => {}, onLock: () => {} } })} />);
+    m.click(chip(m.container));
+    expect(menu()).not.toBeNull();
+    expect(menu()?.querySelector('.tk-pop__alerts')).toBeNull();
+  });
+});

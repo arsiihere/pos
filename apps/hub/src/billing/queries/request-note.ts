@@ -18,6 +18,7 @@ import { openBillOf } from '../commands/ensure-bill.js';
 import { priceOf } from '../commands/discount.js';
 import { hubBilling } from '../defaults.js';
 import { varianceReason } from './variance-reason.js';
+import { invoiceModeIdsSql } from './invoice-modes.js';
 
 export const RequestNoteQuery = z.object({ alert_id: z.string().min(1).max(64) }).strict();
 
@@ -62,11 +63,23 @@ const NOTE_KEY: Readonly<Record<string, (v: Record<string, unknown>) => unknown>
   remove_payment: (v) => v.payment_id,
 };
 
+/**
+ * ⚠️ 05 v1.0.88 QA23-8 (rest): the ONE rule "the note of this request" — its `bill_texts` key, or null (no note typed,
+ * or a kind without one). The approver's dialog (request-note below) and the Activity log's "Money request asked" row
+ * (audit/queries.ts) both read it, so the row shows the note the dialog showed.
+ */
+export function requestNoteKey(kind: string, values: Record<string, unknown>): string | null {
+  const key = values.has_note === true && Object.hasOwn(NOTE_KEY, kind) ? NOTE_KEY[kind]!(values) : null;
+  return typeof key === 'string' ? key : null;
+}
+
 const REQUEST = `SELECT kind, values_json, request_json, requester_staff_id FROM alerts WHERE alert_id = ?`;
 const NOTE = `SELECT text FROM bill_texts WHERE subject_id = ? AND field = 'note'`;
 const PAYMENT = `SELECT mode_id, amount_minor, taken_by_staff_id, added_at FROM bill_payments WHERE payment_id = ?`;
-// ⚠️ 05 v1.0.61 QA8-16: the modes a bill was paid by, each once, first taken first
+// ⚠️ 05 v1.0.61 QA8-16: the modes a bill was paid by, each once, first taken first (a reopen: the whole bill)
 const PAID_BY = `SELECT mode_id FROM bill_payments WHERE bill_id = ? AND direction = 'in' AND removed_at IS NULL GROUP BY mode_id ORDER BY MIN(added_at), mode_id`;
+// ⚠️ 05 v1.0.88 QA24-13: a return names the payment of the receipt it returns (invoice-modes.ts, the desk's rule too)
+const RECEIPT_PAID_BY = invoiceModeIdsSql('?');
 
 export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
   const row = ctx.db.prepare(REQUEST).get(alert_id) as { kind: string; values_json: string; request_json: string | null; requester_staff_id: string | null } | undefined; // 1
@@ -84,13 +97,13 @@ export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
   }
   const values = JSON.parse(row.values_json) as Record<string, unknown>;
   const reason_code = typeof values.reason_code === 'string' ? values.reason_code : null;
-  const key = values.has_note === true ? NOTE_KEY[row.kind]!(values) : null;
-  const note = typeof key === 'string' ? ((ctx.db.prepare(NOTE).pluck().get(key) as string | undefined) ?? null) : null; // 2
+  const key = requestNoteKey(row.kind, values);
+  const note = key !== null ? ((ctx.db.prepare(NOTE).pluck().get(key) as string | undefined) ?? null) : null; // 2
   if (row.kind === 'discount') return { alert_id, kind: row.kind, reason_code, note, ...discountNow(ctx, values) };
   // ⚠️ 05 v1.0.65 QA10-4 (R10-4): a reopen names the bill's payment methods too ("Paid by Card · HBL"), the same read
   if ((row.kind === 'return_items' || row.kind === 'reopen_bill') && typeof values.bill_id === 'string') {
     // QA8-16: the money the return reverses, named as paid (+1 statement, a return / a reopen only)
-    const ids = ctx.db.prepare(PAID_BY).pluck().all(values.bill_id) as string[]; // 3
+    const ids = (row.kind === 'return_items' && typeof values.invoice_id === 'string' ? ctx.db.prepare(RECEIPT_PAID_BY).pluck().all(values.invoice_id) : ctx.db.prepare(PAID_BY).pluck().all(values.bill_id)) as string[]; // 3
     const modes = ctx.branchConfig === null ? [] : hubBilling(ctx.branchConfig).settings.payment_modes;
     const paid_by = ids.map((mode_id) => {
       const mode = modes.find((m) => m.mode_id === mode_id);

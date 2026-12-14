@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { en, type MessageKey } from './en';
 import { setLanguage, t } from './index';
 import { ur } from './ur';
+import { compReasonText, reasonChips } from '../features/staff/orders/actions/comp-reasons';
 
 // ⚠️ 02a v1.1.29 DN-88 (QA21-23): the Urdu tablet still read English — "Mark served", "Comp", "Remove items", "Only
 // before the kitchen starts. Free, no approval", "Needs a manager's approval · online only", "Pick a reason", "Ask for
@@ -61,6 +62,23 @@ describe('[02a v1.1.29 DN-88, QA21-23] the dine screens are Urdu on an Urdu tabl
   it('each Urdu text keeps the English placeholders', () => {
     const wrong = [...dineKeys().keys()].filter((k) => ur[k] !== undefined && holes(ur[k]).join() !== holes(en[k]).join());
     expect(wrong).toEqual([]);
+  });
+
+  // ⚠️ 02b v1.0.58 DN-B73 (QA22-4): the free-item reason chips were still English ("Late", "Wrong item", "Quality",
+  // "Guest"); the built-in defaults are keys now, the owner's own chips are data
+  it('the built-in comp reasons read Urdu; an owner-typed reason stays as typed (QA22-4)', () => {
+    const keys = ['comp.reason.late', 'comp.reason.wrong_item', 'comp.reason.quality', 'comp.reason.guest', 'comp.other'] as const;
+    const scanned = dineKeys();
+    for (const k of keys) expect(scanned.has(k), k).toBe(true);
+    setLanguage('ur');
+    for (const k of keys) {
+      expect(t(k)).not.toBe(en[k]);
+      expect(t(k)).toMatch(/[؀-ۿ]/);
+    }
+    const labels = reasonChips(['Late', 'Wrong item', 'Quality', 'Guest', 'Bhai ka mehmaan']).map((c) => c.label);
+    expect(labels.slice(0, 4).every((l) => /[؀-ۿ]/.test(l))).toBe(true);
+    expect(labels[4]).toBe('Bhai ka mehmaan');
+    expect(compReasonText('Late')).toBe(t('comp.reason.late'));
   });
 
   it('the QA21-23 strings read Urdu', () => {

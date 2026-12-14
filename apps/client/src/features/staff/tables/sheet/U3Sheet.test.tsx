@@ -4,6 +4,7 @@ import { flush, mount, type Mounted } from '../../../../../test/dom';
 import type { HubResult } from '../../../../api/hub-admin';
 import type { Resolution } from '../../api';
 import { pendingVoidsOf } from '../../../voids/pending';
+import { pendingCompsOf } from '../../orders/actions/pending-comps';
 import type { SeatingLine, SeatingOrder } from '../../orders/contracts';
 import { ShellContext, type Shell } from '../../shell/hooks';
 import { createLiveBus } from '../../shell/live';
@@ -24,7 +25,12 @@ let rounds: SeatingOrder[] = [];
 vi.mock('../../orders/table-view/OrdersPart', () => ({
   OrdersPart: (p: OrdersPartProps) => {
     useEffect(() => p.onOrders?.(rounds), [p]);
-    return null;
+    // ⚠️ 02a v1.1.33 DN-102: the part draws Mark served while the sheet asks for it
+    return p.serveOpen === true ? (
+      <button type="button" data-serve-open="" onClick={() => p.onServeClose?.()}>
+        Mark served
+      </button>
+    ) : null;
   },
 }));
 
@@ -211,6 +217,26 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     expect(toast(shell)?.text).toBe('Served 3 to F4');
   });
 
+  it('[02a v1.1.33 DN-102, QA25T-15] the Serve slot opens Mark served (the orders part draws it); closing it clears the slot; a greyed Serve opens nothing', async () => {
+    rounds = [round('O1', [line('tikka', { stage: 'done' })])];
+    const { shell } = fakeShell({ tile: tile({ ready_units: 1 }) });
+    await render(shell);
+    expect(m.container.querySelector('[data-serve-open]')).toBeNull();
+    m.click(slotBtn('serve'));
+    await flush();
+    expect(m.container.querySelector('[data-serve-open]')).not.toBeNull();
+    m.click(m.container.querySelector('[data-serve-open]'));
+    await flush();
+    expect(m.container.querySelector('[data-serve-open]')).toBeNull();
+    m.unmount();
+    rounds = [round('O1', [line('mutton', { stage: 'cooking' })])];
+    await render(fakeShell().shell);
+    expect(slotBtn('serve').getAttribute('aria-disabled')).toBe('true');
+    m.click(slotBtn('serve'));
+    await flush();
+    expect(m.container.querySelector('[data-serve-open]')).toBeNull();
+  });
+
   it('[#115; 02b DN-9] a stale 409 ITEM_WRONG_STAGE weight_pending reads "Weigh it first — then mark it served"', async () => {
     rounds = [round('O1', [line('tikka', { stage: 'done' })])];
     const { shell } = fakeShell({ queue: [{ status: 'refused', error: { kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', details: { stage: 'weight_pending' } } }] });
@@ -253,6 +279,34 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     expect(sent(calls)).toEqual([{ name: 'command:PrintCheckBill', payload: { bill_ref: { seating_id: 'S1' } } }]);
     // ⚠️ 05 v1.0.71 QA13-7: the reply means queued — "sent", never "Printed at …" (the printer may be off)
     expect(toast(shell)?.text).toBe('Check bill sent to Counter printer');
+  });
+
+  it('[05 v1.0.93 D7F-2] Bill: a line removed while the part is open → the cash / card totals re-read (never the old Rs 3,828 / 3,465)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      rounds = [round('O1', [line('karahi', { stage: 'served', served_at: NOW - MIN })])];
+      const queries: Record<string, HubResult<unknown>> = {
+        '/queries/bill?': { ok: true, data: { totals_by_mode: [{ mode_id: 'cash', class: 'cash', tax_rate_bp: 1600, total_minor: 382_800 }, { mode_id: 'card', class: 'digital', tax_rate_bp: 500, total_minor: 346_500 }] } },
+      };
+      const { shell } = fakeShell({ queries });
+      await render(shell);
+      m.click(slotBtn('bill'));
+      await flush();
+      const part = () => m.container.querySelector<HTMLElement>('[data-bill-part]')!;
+      expect(part().querySelector('[data-pay="cash"]')!.textContent).toContain('3,828');
+      queries['/queries/bill?'] = { ok: true, data: { totals_by_mode: [{ mode_id: 'cash', class: 'cash', tax_rate_bp: 1600, total_minor: 255_000 }, { mode_id: 'card', class: 'digital', tax_rate_bp: 500, total_minor: 231_000 }] } };
+      act(() => {
+        shell.live.frame({ type: 'event', seq: 9, event: { event_id: 'E9', event_type: 'ItemRemoved', schema_version: 1, payload: { order_id: 'O1' } } } as never);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+      await flush();
+      expect(part().querySelector('[data-pay="cash"]')!.textContent).toContain('2,550');
+      expect(part().querySelector('[data-pay="card"]')!.textContent).toContain('2,310');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('[05 v1.0.71 QA13-7] printer off: "sent" → "Not printed · Counter printer" from the hub\'s job state; the late ack → "Check bill printed"', async () => {
@@ -405,6 +459,21 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     m.click(m.button('Take back', card));
     await flush();
     expect(sent(calls)).toEqual([{ name: 'command:WithdrawRequest', payload: { alert_id: 'AL9' } }]);
+    expect(m.container.querySelector('[data-approval]')).toBeNull();
+  });
+
+  it('[02a v1.1.33 DN-101, QA25T-9] a comp waiting for a manager has the card at the top too: "Comp waiting · 1 raita", Take back', async () => {
+    rounds = [round('O1', [line('raita', { stage: 'served', served_at: NOW - MIN })])];
+    const { shell, calls } = fakeShell({ commands: [{ ok: true, data: {} }] });
+    shell.orders = {} as never;
+    pendingCompsOf(shell).remember({ alert_id: 'AC1', order_item_id: 'raita', units: 1, value_minor: 12_000, reason: null }, true);
+    await render(shell);
+    const card = m.container.querySelector<HTMLElement>('[data-approval="AC1"]')!;
+    expect(card.textContent).toContain('Comp waiting · 1 raita');
+    expect(card.textContent).toContain('Asked by Ali');
+    m.click(m.button('Take back', card));
+    await flush();
+    expect(sent(calls)).toEqual([{ name: 'command:WithdrawRequest', payload: { alert_id: 'AC1' } }]);
     expect(m.container.querySelector('[data-approval]')).toBeNull();
   });
 
@@ -653,7 +722,7 @@ describe('[02a v1.1.18 DN-48] the paid sheet', () => {
     const { shell } = fakeShell({ tile: tile({ state: 'NEEDS_CLEANING', unserved_count: 0, food_pending: false, live_order_count: 0 }) });
     grant(shell);
     await render(shell);
-    expect(stateWord()).toBe('Paid');
+    expect(stateWord()).toBe('To clean'); // ⚠️ 02a v1.1.33 DN-100 (QA25T-7): one label, was "Paid"
     expect(m.container.querySelector('.tv__main')?.textContent).toBe('Mark clean');
     expect(slotOf('clean')).not.toBeNull();
     expect(slotOf('serve')!.getAttribute('aria-disabled')).toBe('true');

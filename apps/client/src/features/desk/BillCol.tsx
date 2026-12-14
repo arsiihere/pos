@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
-import { itemCount, receiptLeft, receiptsOf, summaryOf, type DeskSplit } from './model';
+import { itemCount, receiptsOf, returnedText, summaryOf, unitsLeft, type DeskSplit } from './model';
 import { optionLines, type BillSummary } from '@pos/domain';
 import { money } from './format';
 import { groupBillLines } from '../billing/parts';
@@ -10,6 +10,7 @@ import type { DeskMethod } from './keymap';
 import type { DeskBill } from './data/types';
 import { t as i18n } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { reasonWithNote } from './reason-note';
 
 // 05 v1.0.43 DU-6, DU-7 (frames DeskBill, DeskServiceCharge, DeskTotalChanged, DeskBlocked, DeskHome): the bill column —
 // header, actions, lines, the totals of the picked method with the one-tap service charge row, the fiscal line; and
@@ -156,7 +157,7 @@ export function BillCol(p: BillColProps) {
         <div className="dk-lines__h">
           <span>{dt('bill.on_bill')}</span>
           <span>
-            <DtText k="bill.items" v={{ n: <Num>{itemCount(b)}</Num> }} />
+            <DtText k="bill.items" v={{ n: <Num>{itemCount(b, rcs)}</Num> }} />
           </span>
         </div>
         {groupBillLines(b.lines).map(({ line: l, parts }) => {
@@ -165,8 +166,8 @@ export function BillCol(p: BillColProps) {
           // ⚠️ 05 v1.0.47 QA-29 (F43): struck only when every unit came back; a part return keeps the line, "1 returned"
           // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split bills the line on every receipt — struck only when every
           // receipt's share is back (one share back leaves it standing, returnable on the other receipt)
-          const shared = parts.some((x) => rcs.filter((s) => (s.invoice?.lines ?? []).some((y) => y.order_item_id === x.order_item_id)).length > 1);
-          const allBack = returned && (shared ? parts.every((x) => rcs.every((s) => (receiptLeft(s, x.order_item_id) ?? 0) === 0)) : parts.reduce((a, x) => a + (x.returned_units ?? 0), 0) >= l.units);
+          // ⚠️ 05 v1.0.86 QA23-6: by `unitsLeft`, the one rule the header's "n items" reads too
+          const allBack = returned && parts.every((x) => unitsLeft(rcs, x) === 0);
           return (
             <div key={l.order_item_id} className={`dk-ln${allBack ? ' dk-ln--off' : ''}`}>
               <span className="q" dir="ltr">
@@ -184,7 +185,8 @@ export function BillCol(p: BillColProps) {
                 )}
                 {l.added_after_close && <Chip tone="info">{dt('bill.tag.new')}</Chip>}
                 {/* ⚠️ 05 v1.0.45 DU-37 (05 v1.0.44 DB-42): a returned line keeps its invoiced price; the returned units beside it */}
-                {returned && <Chip tone="warn" icon="undo">{fill(i18n('billing.desk.returned_units'), { n: String(parts.reduce((a, x) => a + (x.returned_units ?? 0), 0)) })}</Chip>}
+                {/* ⚠️ 05 v1.0.90 QA25-9: one text with the struck rule — "returned" when every share came back */}
+                {returned && <Chip tone="warn" icon="undo">{returnedText(rcs, parts)}</Chip>}
                 {/* ⚠️ 05 v1.0.69 DQ2-1: every plain option under the line, by name only (the papers' text, domain optionLines) */}
                 {(l.options ?? []).length > 0 && (
                   <span className="dk-ln__opts">
@@ -212,7 +214,8 @@ export function BillCol(p: BillColProps) {
             </div>
           ) : r.kind === 'discount' ? (
             <div key={i} className="dk-tot__r dk-tot__r--minus" data-sum-row="discount">
-              {dt('bill.discount', { r: p.discountLabel ? p.discountLabel(b.discount?.reason_code ?? '') : (b.discount?.reason_code ?? '') })}
+              {/* ⚠️ 05 v1.0.88 QA23-8 (counter): the reason, then its typed note (THE join, reasonWithNote) */}
+              {dt('bill.discount', { r: reasonWithNote(p.discountLabel ? p.discountLabel(b.discount?.reason_code ?? '') : (b.discount?.reason_code ?? ''), b.discount?.note) })}
               <Money m={r.minor} />
             </div>
           ) : r.kind === 'service' ? (

@@ -643,7 +643,7 @@ describe('[02b §8 Ordering screen] order screen', () => {
     for (const k of ['0', '.', '5']) m.click([...m.container.querySelectorAll<HTMLElement>('.tk-keypad button')].find((b) => b.textContent === k)!);
     m.click(m.container.querySelector<HTMLButtonElement>('.tk-sheet__go'));
     // lineTotalMinor(4 000, 500, 'g') = Rs 20 on the line and in the total
-    expect(m.container.querySelector('.ln__q')?.textContent).toBe('500 g');
+    expect(m.container.querySelector('.ln__q')?.textContent).toBe('0.5 kg'); // ⚠️ 02b v1.0.64 DN-B91: the one quantity text
     expect(m.container.querySelector('.ln__p')?.textContent).toBe('Rs 20');
     expect(m.container.querySelector('.cart__foot strong')?.textContent).toBe('Rs 20');
     m.unmount();

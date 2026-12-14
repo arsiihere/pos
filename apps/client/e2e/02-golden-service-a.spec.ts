@@ -68,10 +68,10 @@ test('[golden service 1 · D1-1, D1-12, D1-13, D1-17, D1-19, D1-27] T7: modifier
   // the Pass: every fired line done → Ready to serve; all four naans on one row
   const pass = screens['pass']!.page;
   const card = ui.passCard(pass, 'T7');
-  await expect(card).toContainText(/4\s*×\s*Naan/); // ⚠️ 03b v1.0.26 KQ2-4 (QA2 D2-41 / D2-33): the quantity on the name line with "×"
+  await expect(card).toContainText(/Naan\s*×\s*4/); // ⚠️ 03b v1.0.26 KQ2-4 (QA2 D2-41 / D2-33): the quantity on the name line with "×" — ⚠️ v1.0.45 KR3-1: after the name ("Naan ×4")
   await ui.passReady(pass, 'T7');
   await ui.openTable(t1, 'T7', floorOf('T7'));
-  await ui.markServed(t1, 'Naan');
+  await ui.markServed(t1, 'Naan', { allReady: true }); // ⚠️ 02a v1.1.31 DN-96 (3): the Pass's dishes ticked on purpose
 
   // Ask for bill on the tablet; pay at Counter 1 (cash, exact); then Mark clean → Free
   await ui.openTable(t1, 'T7', floorOf('T7'));
@@ -133,7 +133,8 @@ test('[golden service 2 · D1-2, D1-3] T12: a held round fired by payment reache
   await expect.soft(ui.kdsRow(screens['kds:bbq']!.page, 'T12', 'Seekh Kabab'), 'D1-3: held Seekh Kabab live on BBQ').toBeVisible();
   await expect.soft(ui.kdsRow(screens['kds:bbq']!.page, 'T12', 'Seekh Kabab'), 'D1-3: marked PAID').toContainText(EXPECT.paid);
   await expect.soft(ui.kdsRow(screens['kds:tandoor']!.page, 'T12', 'Roghni Naan'), 'D1-3: marked PAID').toContainText(EXPECT.paid);
-  await expect.soft(ui.passCard(screens['pass']!.page, 'T12').last(), 'D1-3: the Pass shows PAID').toContainText(EXPECT.paid);
+  // ⚠️ 03b v1.0.45 KR3-3: the card head's type line reads "Dine-in · Paid" (was the PAID tag)
+  await expect.soft(ui.passCard(screens['pass']!.page, 'T12').last().locator('.pc__ty'), 'D1-3: the Pass shows Paid').toContainText('Dine-in · Paid');
   expect.soft(tickets(mark, 'bbq').length, 'the held round prints at BBQ').toBeGreaterThan(0);
 
   // D1-2: paid is not free; the tile says food is coming; Mark clean is refused with the count
@@ -169,7 +170,7 @@ test('[golden service 2 · D1-2, D1-3] T12: a held round fired by payment reache
   await ui.cook(screens['kds:tandoor']!.page, 'T12', 'Roghni Naan');
   await ui.passReady(screens['pass']!.page, 'T12');
   await ui.openTable(t2, 'T12', floorOf('T12'));
-  await ui.markServed(t2, 'Seekh Kabab ×6'); // "Mark 2 served": the round's two ready lines
+  await ui.markServed(t2, 'Seekh Kabab ×6', { allReady: true }); // "Mark 2 served": the round's two ready lines, ticked on purpose (02a v1.1.31 DN-96 (3))
   expect.soft((await tileOf(request, owais, 'T12')).food_pending, 'all served: no food pending').toBe(false);
   await ui.openTable(t2, 'T12', floorOf('T12'));
   await ui.markClean(t2);

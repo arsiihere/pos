@@ -36,6 +36,7 @@ import { registerAuditProjections } from '../audit/index.js';
 import { registerBillingProjections, startBillingWorkers } from '../billing/index.js';
 import '../owner-view/audit-map.js'; // 07 §1.4 R1: registered before the audit projection seals
 import { startPrintWorker } from '../print/boot.js';
+import { sweepRefundedLines } from '../billing/refund-sweep.js';
 import { registerTablesProjection } from '../tables/index.js';
 import { warmCostInputsAtBoot } from '../inventory/inputs.js';
 import { registerSaleCostProjection } from '../inventory/sale-cost/projection.js';
@@ -268,6 +269,13 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     // ⚠️ 05 v1.0.47 R-Q2 / QA-5: `remove_service_charge` is live again; its open requests stay open across a restart
     // (v1.0.41 DB-6 closed them here as retired)
     const stopBilling = startBillingWorkers(deps, app.log);
+    // ⚠️ 05 v1.0.84 QA22-1: the one-off sweep of lines a return left cooking (QA22 T9, T7), once per hub start, after
+    // listen; a failure is logged and never stops the boot
+    try {
+      sweepRefundedLines(deps);
+    } catch (error) {
+      app.log.error({ err: (error as Error).message }, 'billing.refund_sweep_failed');
+    }
     beat.stop = () => {
       stopConfirm();
       stopHeart();

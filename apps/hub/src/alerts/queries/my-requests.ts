@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { dayStartOf } from '../catch-up.js';
 import { kindOf, type AlertKind } from '../kinds.js';
-import { isListedDevice, listedDevicesOnly } from '../targets.js';
+import { isListedDevice, listedDevicesOnly, waitingFor, type AlertRequestPart } from '../targets.js';
 import { lockView, safeBuild, type LockViewRow } from '../ws-frames.js';
 import { wsHubFor, type WsHub } from '../../ws/server.js';
 
@@ -26,12 +26,14 @@ import { wsHubFor, type WsHub } from '../../ws/server.js';
 //   never one, §3.3 rule 5) has a route now — a staff screen socket of the person, or a connected device bound to them
 //   (§3.4.3 routes 1, 2; listed devices only for a money kind). Memory over the hub's socket lists; the answerers and
 //   their bindings come with the one statement (sub-selects).
+// - ⚠️ 01d v1.3.41 QA26-5: a pending row's `waiting_for` — the people who may answer it now with a staff screen signed
+//   in (a listed device for a money kind): `waitingFor`, memory over the hub's socket list.
 // Statements: 1 (index alerts_requester), prepared per call (AD-125). Runs on the read-only connection.
 // countsAsActivity false. A build error other than a DomainError is rethrown as an AlertViewError (§7).
 
 const SQL = `
   SELECT a.alert_id, a.kind, a.family, a.step, a.display_json, a.values_json, a.raised_at, a.state, a.close_reason,
-         a.decision, a.closed_by_staff_id, a.closed_at,
+         a.decision, a.closed_by_staff_id, a.closed_at, a.request_json,
          CASE WHEN a.state = 'open' THEN (
            SELECT json_group_array(json_object('staff_id', r.staff_id, 'devices', (
              SELECT json_group_array(b.device_id) FROM device_bindings b WHERE b.staff_id = r.staff_id)))
@@ -55,6 +57,8 @@ interface DbRow extends LockViewRow {
   closed_at: number | null;
   /** open rows: the current step's answerer people with their bound devices (JSON), else null */
   answerers_json: string | null;
+  /** ⚠️ 01d v1.3.41 QA26-5: the request part (who may answer) */
+  request_json: string | null;
 }
 
 /** A one-step holders kind: no escalation step, so §6.8's `step ≥ 2` never holds (01d To 02b R3-M-3). */
@@ -110,6 +114,10 @@ function build(ctx: QueryCtx, ws: WsHub): z.infer<typeof MyRequestsResponse> {
         waiting_ms: Math.max(0, end - row.raised_at),
         ask_in_person: row.step >= 2 || (row.state === 'open' && oneStepHolders(kind) && !answererReachable(row.answerers_json, kind, ws, staffId)),
         lock: lockView(row, kind, Math.max(0, row.step)).lock,
+        // ⚠️ 01d v1.3.41 QA26-5: who it waits for (may answer, signed in now; a listed device for a money kind)
+        ...(row.state === 'open' && row.request_json !== null
+          ? { waiting_for: waitingFor(ctx.directory, JSON.parse(row.request_json) as AlertRequestPart, staffId, ws.connectedSessions(), (d) => !listedDevicesOnly(kind) || isListedDevice(d)) }
+          : {}),
       }),
     );
   }

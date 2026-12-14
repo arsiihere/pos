@@ -21,7 +21,8 @@ import { createUsbTransport } from './transport/usb.js';
 // - Failure before a full write: attempts + 1, last_error, is_reprint once a byte went out, sent_at NULL; that
 //   printer retries after 2 s, 5 s, then every 10 s, no limit (in-memory backoff on the injected timers).
 // - A head row with sent_at set and not in this process's in-flight set (a process that died before the ack) is resent with
-//   REPRINT (⚠️ 03c v1.0.32 PQ21-12: printed as PRINTED LATE, never acked); c16's boot step does the same reset at boot.
+//   REPRINT (⚠️ 03c v1.0.32 PQ21-12: printed as PRINTED LATE, never acked; ⚠️ Changed by 03c v1.0.34 PQ22-3: the wait
+//   decides, > 60 s after queued → PRINTED LATE, else no header); c16's boot step does the same reset at boot.
 // Idle loop: 1 statement. Status reads, suspects and printer_problem are c15's, through the hooks below.
 // ⚠️ 03c v1.0.11 §3.6, §3.7 (05 row P-5): document fillers. A block `{ fill: block_kind, ref, last4 }` is replaced at
 // send by the filler registered for its kind, `fn(db, ref)`; the filled text is encoded and sent only, never written
@@ -164,13 +165,26 @@ function fillDoc(db: Database.Database, doc: Doc, onError: () => void): Doc {
  * "** REPRINT **" (a cook threw T5 + T6's only Naan ticket away as a copy). REPRINT stays for a person's reprint (a
  * `reprint` job) and for the suspect recovery (`:recover:`, a copy of a job that was acked).
  */
-export const PRINTED_LATE = '** PRINTED LATE **';
-const printedLate = (row: Pick<HeadRow, 'is_reprint' | 'kind' | 'job_id'>): boolean => row.is_reprint === 1 && row.kind !== 'reprint' && !row.job_id.includes(':recover:');
+export const PRINTED_LATE = '** PRINTED LATE';
+/**
+ * ⚠️ Changed by 03c v1.0.34 PQ22-3 (QA22-3, lead ruling 11 Dec): the WAIT decides, never `is_reprint`. A job whose
+ * first byte goes out more than 60 s after it was queued (`created_at`) prints "** PRINTED LATE - sent HH:MM **" (the
+ * queue time, hub clock, 24 h; the lead's "·" is " - " on PC437 paper, PQ17-1), a first send or an unacked re-send
+ * alike. Within 60 s no header, an unacked re-send too (still the first copy known to reach paper). A person's reprint
+ * and the suspect recovery (`:recover:`) stay REPRINT and are never PRINTED LATE.
+ */
+export const PRINTED_LATE_AFTER_MS = 60_000;
+const ownCopy = (row: Pick<HeadRow, 'kind' | 'job_id'>): boolean => row.kind !== 'reprint' && !row.job_id.includes(':recover:');
+export function lateHeader(created_at: number, utc_offset_ms: number): string {
+  const d = new Date(created_at + utc_offset_ms);
+  return `${PRINTED_LATE} - sent ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} **`;
+}
 
-function docOf(row: HeadRow, render: (job: RenderJob) => Doc | null): Doc | null {
-  if (printedLate(row)) {
+function docOf(row: HeadRow, render: (job: RenderJob) => Doc | null, late?: { at: number; utc_offset_ms: number }): Doc | null {
+  if (late !== undefined && ownCopy(row)) {
     const doc = docOf({ ...row, is_reprint: 0 }, render);
-    return doc === null ? null : { ...doc, blocks: [{ text: PRINTED_LATE, bold: true, align: 'center' }, ...doc.blocks] };
+    if (doc === null || late.at - row.created_at <= PRINTED_LATE_AFTER_MS) return doc;
+    return { ...doc, blocks: [{ text: lateHeader(row.created_at, late.utc_offset_ms), bold: true, align: 'center' }, ...doc.blocks] };
   }
   const p = JSON.parse(row.payload) as Record<string, unknown>;
   const is_reprint = row.is_reprint === 1;
@@ -379,7 +393,7 @@ export function createPrintWorker(o: PrintWorkerOptions): PrintWorker {
     let failed = false;
     try {
       const ctx = { db: o.db, state: o.state.get() as EngineState, now: at, utc_offset_ms: hubTime(o.clock).utc_offset_ms, width_cols } as const;
-      const doc = docOf(job, (j) => renderJob(ctx, j));
+      const doc = docOf(job, (j) => renderJob(ctx, j), { at, utc_offset_ms: ctx.utc_offset_ms }); // ⚠️ 03c v1.0.34 PQ22-3
       // row P-5: filled here, encoded, never stored; a filler error is logged with job_id only (no message: it may hold the text)
       bytes = doc === null ? null : encodeDoc(fillDoc(o.db, doc, () => logError({ job_id: row.job_id }, 'print.fill_failed')), width_cols);
     } catch (error) {

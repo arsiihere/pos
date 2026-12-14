@@ -178,11 +178,13 @@ test('[golden service 9 · QA12-1, QA12-4, 02a v1.1.18 DN-47 – DN-51] (a) pay 
   // the karahi lands: Serve from the paid sheet
   await ui.cook(screens['kds:karahi']!.page, 'Family 1', 'Chicken Karahi');
   await ui.passReady(screens['pass']!.page, 'Family 1');
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-1): Served all covers only what the Pass handed over — the Pass hands it to Bilal first
+  await ui.passHandOver(screens['pass']!.page, 'Family 1', 'Bilal');
   await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
   const serve = ui.sheet(t1).locator('button[data-slot="serve"]');
   await expect(serve).not.toHaveAttribute('aria-disabled', 'true', { timeout: 15_000 });
   await ui.sheet(t1).getByRole('button', { name: /^Served all 1 to Family 1/ }).click();
-  await expect.soft(word(t1), '(a) served → Paid').toHaveText('Paid', { timeout: 15_000 });
+  await expect.soft(word(t1), '(a) served → Paid').toHaveText('To clean', { timeout: 15_000 }); // ⚠️ 02a v1.1.33 DN-100 (QA25T-7): one label, was "Paid"
   await expect.soft(ui.sheet(t1).locator('.tv__main'), '(a) Paid: Mark clean on top').toHaveText('Mark clean');
   const a2 = await tileOf(request, bilal, 'Family 1');
   expect.soft([a2.state, a2.food_pending], '(a) Paid, nothing coming, no auto-close').toEqual(['NEEDS_CLEANING', false]);
@@ -199,6 +201,7 @@ test('[golden service 9 · QA12-1, QA12-4, 02a v1.1.18 DN-47 – DN-51] (a) pay 
   // the drink comes and is served (a fired, unserved line would read "Paid · 1 coming" again after this bill)
   await ui.cook(screens['kds:drinks']!.page, 'Family 1', 'Mint Margarita');
   await ui.passReady(screens['pass']!.page, 'Family 1');
+  await ui.passHandOver(screens['pass']!.page, 'Family 1', 'Bilal'); // ⚠️ 02a v1.1.31 DN-94 (QA23-1)
   await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
   await ui.sheet(t1).getByRole('button', { name: /^Served all 1 to Family 1/ }).click();
   await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
@@ -206,7 +209,7 @@ test('[golden service 9 · QA12-1, QA12-4, 02a v1.1.18 DN-47 – DN-51] (a) pay 
   await ui.payAtCounter(screens['counter1']!.page, 'Family 1');
   await minutes(1);
   await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
-  await expect.soft(word(t1), '(a) the second bill paid → Paid').toHaveText('Paid', { timeout: 15_000 });
+  await expect.soft(word(t1), '(a) the second bill paid → Paid').toHaveText('To clean', { timeout: 15_000 }); // ⚠️ 02a v1.1.33 DN-100 (QA25T-7): one label, was "Paid"
   await ui.markClean(t1);
   expect.soft((await tileOf(request, bilal, 'Family 1')).state, '(a) Mark clean frees it').toBe('FREE');
 
@@ -224,7 +227,7 @@ test('[golden service 9 · QA12-1, QA12-4, 02a v1.1.18 DN-47 – DN-51] (a) pay 
   await ui.payAtCounter(screens['counter1']!.page, 'Family 1');
   await minutes(1);
   await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
-  await expect.soft(word(t1), '(b) Paid').toHaveText('Paid', { timeout: 15_000 });
+  await expect.soft(word(t1), '(b) Paid').toHaveText('To clean', { timeout: 15_000 }); // ⚠️ 02a v1.1.33 DN-100 (QA25T-7): one label, was "Paid"
   await expect.soft(ui.sheet(t1).locator('.tv__main'), '(b) Mark clean is the main action').toHaveText('Mark clean');
   const cleanAnswer = t1.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/clean-table'));
   await ui.markClean(t1);

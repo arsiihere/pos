@@ -432,3 +432,33 @@ describe('[02b v1.0.29 owner 2026-11-28 QA-R2] manager card names who asked and 
     expect(seen.get(other)).toBe(false);
   });
 });
+
+// ⚠️ 05 v1.0.84 QA22-11 (NIT): the Activity log rows "Unpaid hand-over asked / answered / approved" had no target ("—");
+// each names its order's token ("#3", the client's "Token 3") — a parking order its plate — in `bill_identifier`.
+describe('[05 v1.0.84 QA22-11] unpaid hand-over audit rows name their token', () => {
+  it('asked, answered and approved rows of a takeaway carry "#<token>"; a parking order its PARKING key; 1 statement more only when the page has one', async () => {
+    const { ali, managerPhone } = await start();
+    const t = takeaway();
+    const p = appendOrder(hub, { order_type: 'parking', placed_by: 'S_ALI', lines: [{ order_item_id: `P${++seq}`, item_id: FX.naan }], car_number: 'LEA-123' } as never).order_id;
+    const token = hub.deps.db.prepare('SELECT token FROM orders WHERE order_id = ?').pluck().get(t) as number;
+    const at = (await ask(ali, t)).result!.alert_id as string;
+    const ap = (await ask(ali, p)).result!.alert_id as string;
+    expect((await answer(managerPhone, at, 'approve')).status).toBe(200);
+    expect((await answer(managerPhone, ap, 'reject')).status).toBe(200);
+    const res = await hub.app.inject({
+      method: 'GET',
+      url: `/queries/audit-log?from=${hub.clock.branchNow() - 86_400_000}&to=${hub.clock.branchNow() + 1}`,
+      headers: { authorization: `Bearer ${managerPhone.token}`, 'x-session-token': managerPhone.sessionToken },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const entries = (res.json() as { data: { entries: Array<{ action: string; subject_id: string; bill_identifier: string | null }> } }).data.entries.filter((e) => e.action.startsWith('unpaid_handover_'));
+    const of = (id: string) => entries.filter((e) => e.subject_id === id).map((e) => [e.action, e.bill_identifier]);
+    expect(of(t).sort()).toEqual([
+      ['unpaid_handover_answered', `#${token}`],
+      ['unpaid_handover_approved', `#${token}`],
+      ['unpaid_handover_requested', `#${token}`],
+    ]);
+    expect(of(p).every(([, id]) => typeof id === 'string' && id.startsWith('PARKING '))).toBe(true);
+    expect(of(p)).toHaveLength(2);
+  });
+});

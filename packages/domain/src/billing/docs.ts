@@ -153,6 +153,17 @@ export interface DocLine {
   units_text?: string;
   /** ⚠️ 05 v1.0.69 DQ2-1: the line's plain options (02b `options_json`, per unit), printed under it by name; absent = none */
   options?: readonly DocLineOption[];
+  /** ⚠️ 03c v1.0.35 PQ24-16 (05 v1.0.88 QA24-16): a comped line (02b `comped_units` > 0) — its 0 amount prints "Free" */
+  free?: boolean;
+}
+
+/**
+ * ⚠️ 03c v1.0.35 PQ24-16 (05 v1.0.88 QA24-16): THE amount text of a paper's line — "Free" for a comped line with nothing
+ * to pay (never a bare "0" beside a dish: QAS000004 "1 Paye 0"), else the money. A deal's part (0 too, not comped) keeps
+ * its 0 under its deal. Every paper line reads it: the receipt, its reprint, the check bill.
+ */
+export function lineAmountText(l: Pick<DocLine, 'amount_minor' | 'free'>, money: (minor: number) => string): string {
+  return l.free === true && l.amount_minor === 0 ? 'Free' : money(l.amount_minor);
 }
 
 /** ⚠️ 05 v1.0.69 DQ2-1: a plain option of a line as ordered — its name and how many per unit. */
@@ -188,7 +199,7 @@ export function groupDocLines(lines: readonly DocLine[]): DocLine[] {
     // never the first part's text over the summed money ("1/2 of 1 Paye 650")
     if (first.units_text === undefined) return { ...first, units, amount_minor };
     const share = shareText(units, first.unit_price_minor, amount_minor);
-    return { name: first.name, unit_price_minor: first.unit_price_minor, part_of: first.part_of, ...(first.options === undefined ? {} : { options: first.options }), ...share, amount_minor };
+    return { name: first.name, unit_price_minor: first.unit_price_minor, part_of: first.part_of, ...(first.options === undefined ? {} : { options: first.options }), ...(first.free === true ? { free: true } : {}), ...share, amount_minor };
   });
 }
 
@@ -320,7 +331,7 @@ function moneyOf(ctx: DocContext, currency_code: string): Money {
  *  ⚠️ 05 v1.0.69 DQ2-1: then its options, one indented row each under the name ("   + Add butter"), no amount */
 function lineBlocks(lines: readonly DocLine[], { cols, m }: Money): DocBlock[] {
   return groupDocLines(lines).flatMap((l) => [
-    ...kv(`${l.units_text ?? String(l.units).padStart(2)} ${l.name}`, m(l.amount_minor), cols),
+    ...kv(`${l.units_text ?? String(l.units).padStart(2)} ${l.name}`, lineAmountText(l, m), cols), // ⚠️ 03c v1.0.35 PQ24-16
     ...optionLines(l.options).map((text): DocBlock => ({ text: `   ${text}` })),
   ]);
 }
@@ -638,6 +649,9 @@ export interface ReceiptDocInput {
    *  charge (the remainder method, so the parts sum to the bill), printed "Service charge (share)"; absent = not split */
   split_part?: boolean;
   line_options?: LineOptions;
+  /** ⚠️ 03c v1.0.35 PQ24-16: the invoice lines that are comped (`order_item_id`s; read from the order lines, the invoice
+   *  event carries none) — their 0 prints "Free"; absent = none */
+  free_lines?: readonly string[];
 }
 
 /** ⚠️ 05 v1.0.69 DQ2-1: plain options by `order_item_id`. */
@@ -750,7 +764,7 @@ function shareText(units: number, unit_price_minor: number, amount_minor: number
   return den <= 12 ? { units, units_text: `${num}/${den} of ${units}` } : { units };
 }
 
-const invoiceLines = (invoice: FiscalInvoiceFields, options: LineOptions = {}): DocLine[] =>
+const invoiceLines = (invoice: FiscalInvoiceFields, options: LineOptions = {}, free: readonly string[] = []): DocLine[] =>
   invoice.lines.map((l) => ({
     name: l.name,
     ...shareUnits(l),
@@ -758,6 +772,7 @@ const invoiceLines = (invoice: FiscalInvoiceFields, options: LineOptions = {}): 
     amount_minor: l.base_minor,
     part_of: l.part_of ?? null,
     options: options[l.order_item_id] ?? [], // ⚠️ 05 v1.0.69 DQ2-1
+    ...(free.includes(l.order_item_id) ? { free: true } : {}), // ⚠️ 03c v1.0.35 PQ24-16
   }));
 
 /**
@@ -814,7 +829,7 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
     ...head.blocks,
     ...buyerBlocks(invoice, input.buyer),
     { rule: true },
-    ...lineBlocks(invoiceLines(invoice, input.line_options), money),
+    ...lineBlocks(invoiceLines(invoice, input.line_options, input.free_lines), money), // ⚠️ 03c v1.0.35 PQ24-16
     { rule: true },
     ...totalBlocks(totals, money, { rounding: true, share: input.split_part === true }),
     ...kv('TOTAL', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),

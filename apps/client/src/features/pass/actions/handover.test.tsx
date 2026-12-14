@@ -227,7 +227,8 @@ describe('[03b §3.5] Hand over on the Pass card', () => {
     await flush();
     expect(s.toasts).toEqual(['Handed to Bilal']);
     // Q-55: this tablet's person on the Ready its own Handover made
-    expect(m.container.querySelector('.pc__rdy > span')?.textContent).toBe('Ready · 12:00 AM · Asif');
+    // ⚠️ 03b v1.0.45 KR3-3: the head's green "Ready 12:00 AM" names the Ready (its title), the band line is gone
+    expect(m.container.querySelector('[data-ready-at]')?.getAttribute('title')).toBe('Ready · 12:00 AM · Asif');
     expect(m.container.querySelector('.pc__msg.c-info')?.textContent).toBe('Handed to Bilal · waiting for Served');
     expect(m.buttons().some((b) => b.textContent?.includes('Hand over'))).toBe(false);
     expect(s.sent.map((c) => c.type)).toEqual(['Handover']);
@@ -333,7 +334,9 @@ describe('[03b §3.5] Hand over on the Pass card', () => {
     s.live.frame({ type: 'event', seq: 3, event: { event_id: 'E3r', event_type: 'ReadyToServe', schema_version: 1, payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['A', 'B'], table_id: null, alert_id: null } } });
     s.live.frame({ type: 'event', seq: 4, event: { event_id: 'E3', event_type: 'Handover', schema_version: 1, payload: { handover_id: 'H1', order_id: 'O1', point_id: 'PT', receiver_staff_id: 'S-B', order_item_ids: ['A'], alert_id: 'AL', ready_alert_closed: null } } });
     await flush();
-    expect(m.container.querySelector('.pc__rdy')).not.toBeNull();
+    // ⚠️ 03b v1.0.45 KR3-3 / KR3-4: the Ready shows in the head ("Ready 12:00 AM"); the status strip holds only its Undo — none here
+    expect(m.container.querySelector('[data-ready-at]')).not.toBeNull();
+    expect(m.container.querySelector('.pc__rdy')).toBeNull();
     expect(m.buttons().some((b) => b.textContent?.startsWith('Undo'))).toBe(false);
   });
 
@@ -360,7 +363,8 @@ describe('[03b §3.5] Hand over on the Pass card', () => {
     release({ ok: true, data: { handover_id: 'H1', served_card_alert_id: 'AL', remaining: 0 } });
     await flush();
     expect(m.container.querySelector('[role="dialog"]')).toBeNull();
-    expect(m.container.querySelector('.pc__rdy > span')?.textContent).toBe('Ready · 12:00 AM · Asif');
+    // ⚠️ 03b v1.0.45 KR3-3: the head's green "Ready 12:00 AM" names the Ready (its title), the band line is gone
+    expect(m.container.querySelector('[data-ready-at]')?.getAttribute('title')).toBe('Ready · 12:00 AM · Asif');
     expect(s.toasts).toEqual(['Handed to Bilal']);
   });
 

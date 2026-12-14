@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PointLine, PointOrder } from '../contracts';
 import { createPassStore } from '../store';
-import { doneCount, partReady, readiness } from './readiness';
+import { doneCount, openReady, readiness } from './readiness';
 
 // 03b v1.0.8 §3.4 (Q-46, #74; P2): the Pass computes Ready / HOLD AT PASS itself from the live stages it holds, the
 // lines' serve group and serve mode (HK2). Ready = no sync line here is added / cooking; HOLD = a done sync line waits
@@ -96,16 +96,33 @@ describe('[03b §3.4] Pass readiness', () => {
     const naan = line('NAAN', 'added', sync('G1'));
     const token = (ready: PointOrder['ready'], lines = [chai, naan]) => order(lines, { identifier: { kind: 'token', token: 1, date: null }, ready });
     expect(readiness(token({ at: 1, by: 'S_K', lines: ['CHAI'] })).state).toBe('cooking');
-    expect(partReady(token({ at: 1, by: 'S_K', lines: ['CHAI'] }))).toEqual({ n: 1, all: 2 });
+    expect(openReady(token({ at: 1, by: 'S_K', lines: ['CHAI'] }))).toEqual({ n: 1, all: 2 });
     // a pickup token too
     expect(readiness({ ...token({ at: 1, by: 'S_K', lines: ['CHAI'] }), pickup_at_ms: 5, pickup_readiness: { all_engine_lines_done: false, station_less_hold_until: null } }).state).toBe('cooking');
     // the Naan done later and in the Ready → sent
     const done = { ...naan, stage: 'done' as const };
     expect(readiness(token({ at: 1, by: 'S_K', lines: ['CHAI', 'NAAN'] }, [chai, done])).state).toBe('sent');
-    expect(partReady(token({ at: 1, by: 'S_K', lines: ['CHAI', 'NAAN'] }, [chai, done]))).toBeNull();
+    expect(openReady(token({ at: 1, by: 'S_K', lines: ['CHAI', 'NAAN'] }, [chai, done]))).toBe('whole');
     // the Chai handed over: what is left is all in the Ready → sent; an older hub (no lines) → the whole order
     expect(readiness(token({ at: 1, by: 'S_K', lines: ['NAAN'] }, [{ ...chai, handed_over: true }, done])).state).toBe('sent');
     expect(readiness(token({ at: 1, by: null }, [chai, naan])).state).toBe('sent');
+  });
+
+  // ⚠️ 03b v1.0.42 KQ24-15 (QA24-15): T3's round 1 band read "0 of 2 ready · 11:56 PM · Kashif" — the Ready's 7 dishes
+  // were handed over, the 2 Naans (not in it) were not done. A Ready shows only for dishes it holds still at the Pass.
+  it('[03b v1.0.42 KQ24-15] QA24-15: every dish of the Ready handed over, 2 Naans not done → no open Ready, the card cooks; a Naan done since → still none', () => {
+    const served = ['K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'K7'].map((id) => line(id, 'done', { handed_over: true }));
+    const naans = [line('N1', 'cooking'), line('N2', 'added')];
+    const t3 = (lines: PointLine[]) => order(lines, { ready: { at: 1, by: 'S_K', lines: served.map((l) => l.order_item_id) } });
+    expect(openReady(t3([...served, ...naans]))).toBeNull();
+    expect(readiness(t3([...served, ...naans])).state).toBe('cooking');
+    const oneDone = [{ ...naans[0]!, stage: 'done' as const }, naans[1]!];
+    expect(openReady(t3([...served, ...oneDone]))).toBeNull();
+    expect(readiness(t3([...served, ...oneDone])).state).toBe('cooking');
+    // no Ready at all → none; a part with a dish of it still here → n ≥ 1
+    expect(openReady(order(naans))).toBeNull();
+    const part = openReady(order([line('K1', 'done'), ...naans], { ready: { at: 1, by: 'S_K', lines: ['K1'] } }));
+    expect(part).toEqual({ n: 1, all: 3 });
   });
 
   it('[03b v1.0.31 KQ16-1] QA16-2: T1 Karahi done + Naan waiting (one serve group) → HOLD, "1 of 2 ready", never Ready; both done → Ready', () => {

@@ -350,9 +350,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kds.priority_short': 'ترجیح',
   // ⚠️ 03b v1.0.26 KQ2-3: the early-Done confirm inside the Done button
   'kds.done_again': 'ابھی مکمل؟ دوبارہ دبائیں',
+  'kds.not_started.title': 'ابھی شروع نہیں ہوا', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
+  'kds.not_started.body': 'اسے ابھی شروع اور مکمل لکھا جائے گا۔', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
+  'kds.not_started.ok': 'شروع کریں اور مکمل کریں', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
   'kds.done_early_time': '{elapsed} / {cook}',
   // 03b v1.0.29 KQ14-1 (QA14-14): a refunded bill's unserved lines
   'kds.refunded': 'رقم واپس · نہ پکائیں',
+  'kds.refunded_set_aside': 'رقم واپس · پیش نہ کریں · الگ رکھیں', // ⚠️ 03b v1.0.40 KQ23-5 (QA23-5)
   'kds.refunded_lines': '{lines}',
   'kds.refunded_ok': 'ٹھیک ہے',
   // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4)
@@ -556,6 +560,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.nav.test': 'ٹیسٹ الرٹ',
   'alerts.today': 'آج',
   'alerts.today_business': 'کاروباری دن · {date}', // ⚠️ 05 v1.0.83 QA21-F2b
+  'alerts.today_business_closed': 'کاروباری دن · {date} · بند', // ⚠️ 05 v1.0.86 QA23-4
   'requests.can_answer': 'آپ جواب دے سکتے ہیں',
   'requests.fyi': 'آپ کی اطلاع کے لیے',
   'answer.item': 'آئٹم',
@@ -1096,6 +1101,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'menu.not_counted': 'آج گنا نہیں',
   'menu.not_now': 'ابھی نہیں · {window}',
   'cart.title': 'آرڈر',
+  'cart.title_new_bill': 'نیا بل', // ⚠️ 02b v1.0.62 DN-B86 (QA25T-18)
   'cart.from_counter': 'کاؤنٹر سے',
   'cart.food_together': 'کھانا ایک ساتھ',
   'cart.all_together': 'سب ایک ساتھ',
@@ -1220,6 +1226,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'offline.bar_orders_one': 'دوبارہ جُڑ رہا ہے… 1 آرڈر بھیجنے کے انتظار میں',
   'offline.bar_reconnecting': 'دوبارہ جُڑ رہا ہے…',
   'offline.bar_order_hint': 'بھیجیں اب بھی کام کرتا ہے — آرڈر یہیں انتظار کرے گا',
+  'offline.bar_free_hint': 'نئی میز بٹھانے کے لیے ہب چاہیے · بیٹھی میزوں کے راؤنڈ یہیں انتظار کریں گے', // ⚠️ 02b v1.0.62 DN-B84 (QA25T-5)
   // 02a §8 Handover waiting card / Table sheet, 02a-C02–C05 (23b)
   'handover.sent': 'میز دینے کی درخواست {time} پر بھیجی',
   'handover.waiting_answer_late': 'جواب کا انتظار — {n} منٹ · خود جا کر پوچھیں',
@@ -1373,6 +1380,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'orders.table': 'ٹیبل',
   'orders.opens_table': 'ٹیبل کھلتی ہے',
   'orders.empty': 'کوئی کھلا آرڈر نہیں',
+  'orders.held_row': '{table} · روکا ہوا · نہیں بھیجا', // ⚠️ 02a v1.1.33 DN-102 (QA25T-10)
   'orders.load_failed': 'آرڈر لوڈ نہیں ہو سکے۔',
   'orders.retry': 'دوبارہ کوشش کریں',
   'kiosk.tables': 'ٹیبلز',
@@ -1970,6 +1978,27 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.handed_to_customer': 'گاہک کو دے دیا', // not in strings-table.md; Urdu to confirm
   'pass.take_payment_first': 'پہلے پیسے لیں', // not in strings-table.md; Urdu to confirm
   'pass.other_items_not_ready': 'اس آرڈر کی باقی چیزیں ابھی تیار نہیں', // not in strings-table.md; Urdu to confirm
+  'pass.tidy': 'ترتیب دیں', // ⚠️ 03b v1.0.40 KQ23-15; Urdu to confirm
+  'pass.r3.next_round': "اگلا راؤنڈ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.next_round_at': "اگلا راؤنڈ · {time}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.priority': "{n} منٹ لیٹ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.refunded': "رقم واپس · نہ پکائیں", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.start': "شروع", // ⚠️ 03b v1.0.45 KR3-1, KR3-9: the Pass's pills in the screen's language (the KDS stays English, P1)
+  'pass.r3.done': "ہوگیا", // ⚠️ 03b v1.0.45 KR3-1, KR3-9
+  'pass.r3.undo': "واپس", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.paid': "ادا شدہ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.unpaid': "ادائیگی باقی", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.order_late': "آرڈر لیٹ: وقت سے {n} منٹ زیادہ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.waiting_pass': "پاس پر انتظار: {n} منٹ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.ready_at': "تیار {time}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.min': "{n} منٹ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.of_done': "{done} / {all} ہو گئے", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.due': "باقی {amount}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.pays_at_counter': "کاؤنٹر پر ادا کرے گا", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.offline_strip': "{station} کی اسکرین بند ہے — اس کی ڈشیں یہیں سے پکوائیں", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.no_screen_list': "{stations}: اسکرین نہیں", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.own_screens_list': "{stations}: اپنی اسکرین", // ⚠️ 03b v1.0.45 KR3
+  'pass.tidy_n': 'ترتیب دیں · {n}',
   'pass.handed_undo': '{identifier} گاہک کو دے دیا · واپس کریں', // not in strings-table.md; Urdu to confirm
   'pass.offline_counter': 'آف لائن — کاؤنٹر پر حوالے کریں', // not in strings-table.md; Urdu to confirm
   'pass.pickup_at': '{time} پر لینا ہے — کاؤنٹر پر \'گاہک آ گیا\' استعمال کریں', // not in strings-table.md; Urdu to confirm
@@ -2111,6 +2140,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tr.void_chip': 'Void · منظوری',
   'tr.void': 'Void',
   'tr.bill': 'بل {from} سے {to} ہو جائے گا۔ ابھی ادا نہیں ہوا، اس لیے کچھ واپس نہیں۔',
+  'tr.bill_paid': 'بل {from} سے {to} ہو جائے گا۔ {paid} ادا ہو چکے — بل سے {back} واپس کریں۔',
   'tr.go': '{n} {item} ہٹائیں',
   'tr.go_n': '{n} آئٹم ہٹائیں',
   'tr.keep': 'رہنے دیں',
@@ -2183,6 +2213,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'offline_boot.none': 'اس ڈیوائس پر کچھ بھیجنے کے لیے باقی نہیں',
   'offline_boot.signin': 'ہب کے جواب دیتے ہی سائن ان خود کھل جائے گا۔',
   'alerts.more_new': '{n} اور نئے',
+  'alerts.stack_waiting': '+{n} انتظار میں',
+  'alerts.band_empty': 'نئے الرٹ یہاں دکھیں گے', // ⚠️ 01d v1.3.41 QA26-3
+  // ⚠️ 01d v1.3.41 QA26-5
+  'alerts.waiting_for_one': '{name} کا انتظار',
+  'alerts.waiting_for_two': '{a} یا {b} کا انتظار',
+  'alerts.waiting_for_many': '{a}، {b} یا {n} اور کا انتظار',
+  'alerts.waiting_for_none': 'مینیجر کے سائن ان کا انتظار',
   'alerts.open_inbox': 'اِن باکس کھولیں',
   'alerts.signin.who': 'کون سائن اِن کر رہا ہے؟',
   'alerts.signin.pick': 'اپنا نام دبائیں، پھر اپنا PIN۔',
@@ -2438,6 +2475,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.sc.reason.other': 'دیگر',
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.returned_units': '{n} واپس',
+  'billing.desk.returned_all': 'واپس', // ⚠️ 05 v1.0.90 QA25-9
+  'billing.desk.returned_shares': '{m} میں سے {n} حصے واپس', // ⚠️ 05 v1.0.90 QA25-9
+  'billing.desk.pay_later_making': 'بعد میں ادائیگی · تیار ہو رہا ہے', // ⚠️ 05 v1.0.90 QA25-10
+  'billing.desk.pay_later_ready': 'بعد میں ادائیگی · تیار', // ⚠️ 05 v1.0.91 QA26-11: a pay-later token of counter items only (ready now)
+  'billing.desk.split_free_with': 'فرد {n} کے ساتھ', // ⚠️ 05 v1.0.91 QA26-1: a comped line in the split sheet, placed by itself
+  'billing.desk.split_free_goes': '{item} کے ساتھ', // ⚠️ 05 v1.0.91 QA26-1: its anchor line not placed yet
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.take_wallets': 'والٹ · میری شفٹ',
   'billing.desk.take_to_verify': '{amount} چیک کرنا باقی ({n})',
@@ -2457,6 +2500,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.my_requests': 'آپ کی درخواستیں منتظر',
   'billing.desk.my_request_wait': '{n} منٹ سے منتظر',
   'billing.desk.my_requests_none': 'کوئی منتظر نہیں',
+  'billing.desk.my_request_wait_for': '{who} · {n} منٹ', // ⚠️ 01d v1.3.41 QA26-5
   'billing.desk.take_back': 'واپس لیں',
   'billing.desk.r_miscounted': 'شاید گنتی میں غلطی ہوئی',
   // ---- end 05 v1.0.47 desk ----
@@ -2870,6 +2914,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.t.items': '{n} آئٹم',
   'dn.t.food': 'کھانا',
   'dn.t.held': 'روکا ہوا',
+  'dn.t.held_n': '{n} روکے ہوئے', // ⚠️ 02a v1.1.33 DN-102 (QA25T-10)
   'dn.t.naan_wait': 'نان رُکے ہیں',
   'dn.ny.ready': 'کھانا تیار · {n} ڈشیں',
   'dn.ny.ready_sub': 'پاس پر',
@@ -2881,6 +2926,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.ny.comp_wait': 'مفت کی منظوری منتظر · {name}',
   'dn.ny.discount_wait': 'رعایت منتظر · {name}',
   'dn.ny.approve_own': 'مینیجر اپنے فون پر جواب دیں گے',
+  'dn.ny.approve_here': 'جواب دینے کے لیے ٹیپ کریں', // ⚠️ 01d v1.3.36 QA23-3
   'dn.z.count': '{n} میزیں · {f} خالی',
   'dn.ny.title': 'آپ کی ضرورت',
   'dn.ny.floor': 'فلور ابھی',
@@ -2917,6 +2963,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.sl.serve': 'سرو کریں',
   'dn.sl.serve_n': '{n} تیار',
   'dn.sl.serve_none': 'کچھ تیار نہیں',
+  'dn.sl.serve_pass': '{n} پاس پر', // ⚠️ 02a v1.1.33 DN-101 (QA25T-8)
   'dn.sl.bill': 'بل',
   'dn.sl.bill_sub': 'مانگیں · پرنٹ نہیں',
   'dn.sl.bill_asked': 'مانگا · {n} منٹ',
@@ -2939,6 +2986,16 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.drinks_k': 'کاؤنٹر پر تیار',
   'dn.prom.ready_k': 'کھانا پاس پر تیار',
   'dn.prom.ready': '{n} ڈشیں',
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-1 / QA23-9): the box's other places, each with its own dishes
+  'dn.rd.refunded_n': '{n} کی رقم واپس', // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round header's refunded dishes
+  'dn.n.dishes': '{n} ڈشیں', // ⚠️ 02a v1.1.33 DN-104 (QA25T-21)
+  // ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2): the dishes still at the Pass, each served on purpose
+  'dn.prom.at_pass_k': 'پاس پر تیار',
+  'dn.prom.dish': '{n} × {name}',
+  'dn.prom.took': 'پیش کر دیا (میں لے گیا)',
+  'dn.prom.took_label': 'پیش کیا {n} × {name} · {c}',
+  'dn.prom.row_with_you': 'آپ کے پاس · {names}',
+  'dn.prom.row_counter': 'کاؤنٹر پر تیار · {names}',
   'dn.prom.ready_s': 'ابھی لے جائیں۔',
   'dn.prom.part_s': 'یہ ابھی لے جائیں۔ باقی ابھی پک رہا ہے۔',
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
@@ -2984,8 +3041,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.held.send_now': 'ابھی بھیجیں',
   'dn.lk.t': '{name} یہاں آرڈر لے رہے ہیں',
   'dn.lk.s': 'آپ دیکھ، پیش اور بل مانگ سکتے ہیں۔',
+  'dn.ap.comp': 'مفت کا انتظار · {units} {item}',
   'dn.ap.t': 'منسوخی کا انتظار · {units} {item}',
   'dn.ap.s': '{name} نے پوچھا · مینیجر اپنے فون پر جواب دیں گے۔',
+  'dn.ap.s_for': '{name} نے پوچھا · {waiting}', // ⚠️ 01d v1.3.41 QA26-5
+  'dn.ap.s_anon': 'مینیجر اپنے فون پر جواب دیں گے۔', // ⚠️ 01d v1.3.41 QA26-5
   'dn.ap.take_back': 'واپس لیں',
   'dn.ctx.table': 'میز {c}',
   'dn.ctx.table_sub': '{floor} · {g} مہمان · {who}',
@@ -3166,6 +3226,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.refunded_net': "پوری رقم واپس · خالص {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'رقم واپس', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'send.ready_now': 'ابھی تیار', // ⚠️ 05 v1.0.81 QA21-11; Urdu to confirm
+  'billing.desk.note_required': 'نوٹ (ضروری)', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
+  'billing.desk.note_optional': 'نوٹ (اختیاری)', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
+  'billing.desk.note_required_why': '{reason} کے لیے چند الفاظ لکھیں: کیا ہوا؟', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
   'billing.desk.not_printed_chip': 'پرنٹ نہیں ہوا', // ⚠️ 05 v1.0.81 QA21-5; Urdu to confirm
   'billing.desk.ret_err_title': 'واپسی نہیں مانگی گئی', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording; Urdu to confirm
   'billing.desk.ret_share': 'اس کا کچھ حصہ {refs} پر ادا ہوا · سب واپس دینے کے لیے وہاں سے بھی واپس کریں', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share; Urdu to confirm
@@ -3431,6 +3494,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.83 QA21-F4: the QA21-9 text ("…and before its ticket prints. After that it is a void."), draft for the native check
   'remove.sub': 'مفت، منظوری کے بغیر، صرف کچن شروع ہونے اور اس کی پرچی چھپنے سے پہلے۔ اس کے بعد یہ ووئڈ ہے۔',
   'remove.use_void': 'پک رہا ہے — ووئڈ کریں',
+  'remove.printed_void': 'ٹکٹ پرنٹ ہو گیا · ووئڈ کریں', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6) draft for the native review
+  'remove.ticket_printed': 'ٹکٹ پرنٹ ہو گیا', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6) draft
+  'remove.reason_sub': 'آرڈر منسوخ ہو جائے گا — وجہ بتائیں',
   'remove.of': '⁨{m}⁩ میں سے ⁨{n}⁩ ہٹائیں · ابھی پک نہیں رہا',
   'return.closed': 'یہ آرڈر بند ہے',
   'return.new_item': 'نئے آئٹم کے طور پر بھیجیں',
@@ -3441,11 +3507,20 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'return.remake': 'دوبارہ بنائیں',
   'return.remake_sub': 'نئی پلیٹ · پورا پکنے کا وقت',
   'comp.other': 'دیگر',
+  // ⚠️ 02b v1.0.58 DN-B73 (QA22-4): the built-in default comp reasons (drafts; native review)
+  'comp.reason.late': 'دیر',
+  'comp.reason.wrong_item': 'غلط آئٹم',
+  'comp.reason.quality': 'معیار',
+  'comp.reason.guest': 'مہمان',
   'void.cancel_order': 'آرڈر منسوخ کریں',
   'stage.counter_served': 'کاؤنٹر سے · پیش',
   'stage.served_closed': 'پیش · بند',
+  'stage.refunded': 'رقم واپس', // ⚠️ 02b v1.0.58 DN-B78 (QA22-1)
   'stage.served': 'پیش · {time}',
   'stage.not_tracked': 'ٹریک نہیں ہوتا',
+  'stage.with_you': 'آپ کے پاس', // ⚠️ 02a v1.1.33 DN-103 (QA25T-16)
+  'stage.at_pass': 'پاس پر تیار', // ⚠️ 02a v1.1.33 DN-103
+  'stage.counter_ready': 'کاؤنٹر پر تیار', // ⚠️ 02a v1.1.33 DN-103
   'stage.no_kitchen': 'کچن نہیں — تیار ہو تو پیش کریں',
   'stage.badge.replacement': 'متبادل',
   'compit.badge': 'دوبارہ بھیجا · مفت کا پوچھے گا',

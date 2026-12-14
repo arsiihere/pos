@@ -29,7 +29,7 @@ import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { receiptLabels } from '../print/ready-times.js';
-import { lineOptionsSql, parseLineOptions } from '../print/line-options.js';
+import { lineFreeSql, lineOptionsSql, parseFreeLines, parseLineOptions } from '../print/line-options.js';
 import type Database from 'better-sqlite3';
 import type { EngineState } from '@pos/engine';
 import { billPrinterFor, printDocument } from '../../print/api.js';
@@ -73,6 +73,7 @@ SELECT i.invoice_id, i.bill_id, i.series, f.state AS fiscal_state, f.ord, i.fisc
          WHERE c.ref_invoice_id = i.invoice_id AND c.series = 'credit') AS credits_json,
        -- ⚠️ 05 v1.0.69 DQ2-1: each invoice line's plain options, from its order line (the event carries none)
        ${lineOptionsSql('e.payload')} AS line_options_json,
+       ${lineFreeSql('e.payload')} AS free_lines_json,
        -- ⚠️ 05 v1.0.79 QA18-24: one part of a split bill (its service charge is a share)
        (SELECT COUNT(*) FROM bill_splits s WHERE s.bill_id = i.bill_id) > 1 AS split_part,
        -- ⚠️ 05 v1.0.71 QA13-20: a credit note's return — who asked for it and who paid its cash out (the give-back's row)
@@ -101,6 +102,7 @@ interface InvoiceRow {
   /** ⚠️ 05 v1.0.54 QA5-56 */
   credits_json: string;
   line_options_json: string | null; // ⚠️ 05 v1.0.69 DQ2-1
+  free_lines_json: string | null; // ⚠️ 03c v1.0.35 PQ24-16
   split_part: 0 | 1; // ⚠️ 05 v1.0.79 QA18-24
   /** ⚠️ 05 v1.0.71 QA13-20: a credit's return requester and the give-back's payer (null: not paid out yet) */
   returned_by: string | null;
@@ -252,6 +254,7 @@ function printBillDocumentCommand(log: Log) {
             duplicate,
             credits: JSON.parse(row.credits_json) as Array<{ ref: string; amount_minor: number }>, // ⚠️ 05 v1.0.54 QA5-56
             line_options: parseLineOptions(row.line_options_json), // ⚠️ 05 v1.0.69 DQ2-1: the same options as the original
+            free_lines: parseFreeLines(row.free_lines_json), // ⚠️ 03c v1.0.35 PQ24-16: the same "Free" as the original
             split_part: row.split_part === 1, // ⚠️ 05 v1.0.79 QA18-24
           },
           docCtx,

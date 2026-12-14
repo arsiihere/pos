@@ -390,6 +390,7 @@ describe('01d my-requests and requests-to-answer (task 35)', () => {
       waiting_ms: 10_000,
       ask_in_person: false,
       lock: { kind_label_key: 'alert.t_approval.lock', table_code: '12', point_code: null, requester_name: 'Order taker' },
+      waiting_for: ['Manager'], // ⚠️ Changed by 01d v1.3.41 QA26-5: who it waits for (the signed-in approver)
     });
     expect(rows[1]).toMatchObject({ state: 'closed', close_reason: 'obsolete', decision: null, answerer_name: null, waiting_ms: 2_000 });
     expect(rows[2]).toMatchObject({ state: 'approved', close_reason: 'answered', decision: 'approve', answerer_name: 'Manager', waiting_ms: 5_000, ask_in_person: false });
@@ -437,6 +438,24 @@ describe('01d my-requests and requests-to-answer (task 35)', () => {
     for (const resource of ['my-requests', 'requests-to-answer']) {
       expect((await query({ deviceToken: tokenOf(kds), sessionToken: token }, resource)).statusCode).toBe(401);
     }
+  });
+
+  it('[01d v1.3.41 QA26-5] my-requests: a pending row carries waiting_for, the names of the signed-in people (a live socket) who may answer it, never the requester or someone who may not; still 1 statement', async () => {
+    const hamza = seat(WAIT, 'hamza tablet');
+    const imran = seat(LEAD, 'imran tablet');
+    const cashier = seat(CASH, 'cashier tablet');
+    const manager = seat(MGR, 'manager tablet');
+    await socketOf(imran);
+    await socketOf(cashier); // signed in, may not answer a void
+    await socketOf(hamza); // the requester: never "waiting for" himself
+    const mine = raiseAs(hamza, voidInput(1));
+
+    const counter = statementCounter(hub.deps.readDb);
+    expect((await myRequests(hamza)).find((r) => r.alert_id === mine)).toMatchObject({ waiting_for: ['Imran'] });
+    expect(counter.count).toBe(1);
+
+    await socketOf(manager); // a session with no socket was not waited for; once on line it is
+    expect((await myRequests(hamza)).find((r) => r.alert_id === mine)).toMatchObject({ waiting_for: ['Imran', 'Manager'] });
   });
 
   // ------------------------------------------------------------------------------------------- §6.9

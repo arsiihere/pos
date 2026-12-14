@@ -1,4 +1,4 @@
-import { OWNER_VIEW_MIGRATION, undoOwnerView0044 } from '../db/owner-view-0044';
+import { OWNER_VIEW_MIGRATION, undoOwnerView0045 } from '../db/owner-view-0045';
 // 08 v1.4 Part C §10.3 test 36 (02b row O-3, §5.1): order_lines.added_seq = the seq of the ItemAdded copy order_lines
 // keeps (the first by seq). Filled by applyAdded's existing INSERT (no new statement); a pre-0042 database gets it from
 // the refold 0042 forces (orders checkpoint deleted).
@@ -11,6 +11,7 @@ import { registerHubProjections } from '../../src/lib/boot';
 import { fixedClock, T } from '../../src/lib/clock';
 import { createProjectionRegistry } from '../../src/projections/registry';
 import { INVENTORY_MIGRATION, undoInventory0043 } from '../db/inventory-0043';
+import { SERVED_REFUNDED_MIGRATION, undoServedRefunded0044 } from '../db/served-refunded-0044';
 import { SALE_COST_MIGRATION, undoSaleCost0042 } from '../db/sale-cost-0042';
 import { freshDb } from '../helpers/db';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
@@ -86,14 +87,15 @@ describe('[08c #36] order_lines.added_seq (02b O-3)', () => {
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
     cleanups.push(() => { copy.close(); });
-    undoOwnerView0044(copy); // 07 §5.1: 0044 runs after it (undone first)
+    undoOwnerView0045(copy); // 07 §5.1: 0045 runs after it (undone first)
+    undoServedRefunded0044(copy); // ⚠️ 02b v1.0.58 DN-B78: 0044 runs after it (undone first)
     undoInventory0043(copy); // 08d §5.2: 0043 runs after it (undone first)
     undoSaleCost0042(copy);
     copy.prepare('DELETE FROM migration_checksums WHERE version >= 42').run();
     copy.pragma('user_version = 41');
     const others = copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all();
 
-    expect(await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).toEqual({ from: 41, to: 44, applied: [SALE_COST_MIGRATION, INVENTORY_MIGRATION, OWNER_VIEW_MIGRATION] });
+    expect(await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).toEqual({ from: 41, to: 45, applied: [SALE_COST_MIGRATION, INVENTORY_MIGRATION, SERVED_REFUNDED_MIGRATION, OWNER_VIEW_MIGRATION] }); // ⚠️ 02b v1.0.58 DN-B78: + 0044
     expect(copy.prepare("SELECT COUNT(*) FROM projection_checkpoints WHERE projection = 'orders'").pluck().get()).toBe(0);
     expect(copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all()).toEqual(others);
     expect([...storedSeqs(copy).values()].every((v) => v === null)).toBe(true); // no data UPDATE: the refold fills it

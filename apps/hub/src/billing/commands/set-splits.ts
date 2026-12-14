@@ -7,7 +7,9 @@
 // Statements ≤ 5, fixed whatever the number of lines or splits: ensure bill (1), orders of the bill (1), orderLines
 // (1), pendingVoids (1), SPLITS_OF_BILL (1; none for a bill opened here). Every read, compute input and view entry is
 // the bill view's own export (queries/bill.ts, task 12 plan fix), so the result cannot drift from `GET /queries/bill`.
-import { computeBill, DomainError, type ComputePayment, type ComputePlan } from '@pos/domain';
+import { computeBill, DomainError, type ComputeBillResult, type ComputePayment, type ComputePlan } from '@pos/domain';
+import type { BranchConfig } from '@pos/events';
+import type Database from 'better-sqlite3';
 import { BillSplitsSet, BillSplitsSetPayload, draftOf } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -36,7 +38,7 @@ import {
   splitDues,
   computePayment,
 } from '../queries/bill.js';
-import { billingForBill, BillRef, ensureBill } from './ensure-bill.js';
+import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
 import { requireHoldFree } from '../hold.js';
 
 // ------------------------------------------------------------------------------------------------ payload
@@ -140,20 +142,8 @@ export const SetSplits = defineCommand({
     if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
 
     // a bill opened here has no row yet: no own orders, no splits to read
-    const orders = db.prepare(ORDERS_OF_BILL).all({ ...ordersOfBillParams(head), bill_id: created ? null : bill_id }) as Array<{ order_id: string; placed_by: string }>; // 2
-    const order_ids = orders.map((o) => o.order_id);
-    const byOrder = orderLines(db, order_ids); // 3
-    const voids = pendingVoids(db, order_ids); // 4
-    const rows = created ? [] : (db.prepare(SPLITS_OF_BILL).all(bill_id) as SplitRow[]); // 5
-    const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
-
-    const lines = billLines(order_ids, byOrder);
-    const { billing, rules: atDay } = billingForBill(db, config, head);
-    const { input: computeBase, closedUnits, returnedUnits } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
-    const closedNos = new Set(splits.filter((s) => s.state === 'closed').map((s) => s.split_no));
-    const openRows = splits.filter((s) => s.state === 'open');
-    const paymentsOf = new Map(splits.map((s) => [s.split_no, JSON.parse(s.payments_json) as PaymentRow[]]));
-    const paidNos = openRows.filter((s) => (paymentsOf.get(s.split_no) ?? []).length > 0).map((s) => s.split_no);
+    const read = readSplits(db, config, head, created ? null : bill_id); // 2 – 5
+    const { orders, lines, billing, computeBase, closedUnits, returnedUnits, splits, closedNos, openRows, paymentsOf, paidNos } = read;
 
     // §6.5 validation over the open remainder, in the script's order
     const planned = [...(p.splits ?? [])].sort((a, b) => a.split_no - b.split_no);
@@ -193,11 +183,7 @@ export const SetSplits = defineCommand({
     events.push(draftOf(BillSplitsSet, { stream_type: 'bill', stream_id: bill_id, payload, ...env }));
 
     // the result: the bill view's `splits`, recomputed under the new plan (pure; nothing re-read)
-    const plan = computePlanOf(payload);
-    const payments: ComputePayment[] = nos.flatMap((n) =>
-      (paymentsOf.get(n) ?? []).map((x) => computePayment(n, x)),
-    );
-    const result = computeBill({ ...computeBase, plan, payments });
+    const result = quotePlan(read, computePlanOf(payload), nos); // ⚠️ 05 v1.0.86 QA23-2: the one quote (split-preview's too)
     const pv = { modeName: modeNames(billing), directory: ctx.directory, full: access === 'full', undo: { reader: ctx.actor.staffId, now: ctx.clock.branchNow(), bill: head } }; // ⚠️ 05 v1.0.41 DB-19
     const splitMode = p.mode === 'none' ? null : p.mode;
     const closedView = splits.filter((s) => s.state === 'closed').map((s) => closedSplitView(s, splitMode, (paymentsOf.get(s.split_no) ?? []).map((x) => paymentView(x, pv))));
@@ -236,6 +222,44 @@ function newSplitNos(p: SetSplitsPayload, planned: ReadonlyArray<{ split_no: num
     throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'n', message: `at most ${out.length} open splits: split numbers run 1–20 and closed numbers are kept` }] });
   }
   return out;
+}
+
+/**
+ * The bill's split reads (orders, lines, voids, splits: 4 statements, 3 with no bill row) and its compute base — SetSplits'
+ * own and ⚠️ 05 v1.0.86 QA23-2's split-preview (`bill_id` null: a bill not opened at the hub yet, no own orders or splits).
+ */
+export function readSplits(db: Database.Database, config: BranchConfig, head: BillHead, bill_id: string | null) {
+  const orders = db.prepare(ORDERS_OF_BILL).all({ ...ordersOfBillParams(head), bill_id }) as Array<{ order_id: string; placed_by: string }>;
+  const order_ids = orders.map((o) => o.order_id);
+  const byOrder = orderLines(db, order_ids);
+  const voids = pendingVoids(db, order_ids);
+  const rows = bill_id === null ? [] : (db.prepare(SPLITS_OF_BILL).all(bill_id) as SplitRow[]);
+  const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
+  const lines = billLines(order_ids, byOrder);
+  const { billing, rules: atDay } = billingForBill(db, config, head);
+  const { input: computeBase, closedUnits, returnedUnits } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
+  const closedNos = new Set(splits.filter((s) => s.state === 'closed').map((s) => s.split_no));
+  const openRows = splits.filter((s) => s.state === 'open');
+  const paymentsOf = new Map(splits.map((s) => [s.split_no, JSON.parse(s.payments_json) as PaymentRow[]]));
+  const paidNos = openRows.filter((s) => (paymentsOf.get(s.split_no) ?? []).length > 0).map((s) => s.split_no);
+  return { orders, lines, billing, computeBase, closedUnits, returnedUnits, splits, closedNos, openRows, paymentsOf, paidNos };
+}
+export type SplitsRead = ReturnType<typeof readSplits>;
+
+/**
+ * ⚠️ 05 v1.0.86 QA23-2: THE quote of a plan — every open split's totals under `plan`, with the payments of the splits
+ * `nos` keeps. SetSplits' result and split-preview both read it, so the share shown before a method is picked is the
+ * share that method charges (QA21-F3's absorber applied when the quote is shown). 0 statements.
+ */
+export function quotePlan(read: Pick<SplitsRead, 'computeBase' | 'paymentsOf'>, plan: ComputePlan, nos: readonly number[]): ComputeBillResult {
+  const payments: ComputePayment[] = nos.flatMap((n) => (read.paymentsOf.get(n) ?? []).map((x) => computePayment(n, x)));
+  return computeBill({ ...read.computeBase, plan, payments });
+}
+
+/** ⚠️ 05 v1.0.86 QA23-2: an equal plan of `n` over the open remainder, numbered as SetSplits numbers it. 0 statements. */
+export function equalSplitQuote(read: SplitsRead, n: number): { nos: number[]; result: ComputeBillResult } {
+  const nos = newSplitNos({ bill_ref: { bill_id: '' }, mode: 'equal', n }, [], read.closedNos, read.openRows, read.paidNos);
+  return { nos, result: quotePlan(read, { mode: 'equal', splits: nos.map((split_no) => ({ split_no })) }, nos) };
 }
 
 /** The compute plan of the event (the fold's reading of it, §5). */

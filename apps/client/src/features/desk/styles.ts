@@ -23,3 +23,10 @@ import '../../../../../packages/ui-kit/components/staff-05-desk-qa15.css';
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa17.css';
 // ⚠️ 05 v1.0.80 QA19-2: a Manager tools page (Close the day, Closed days › DR) scrolls to its end by touch
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa19.css';
+// ⚠️ 05 v1.0.84 QA22-8: on a phone Close the day's side figures stack under the checklist (they covered its rows)
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa22.css';
+// ⚠️ 05 v1.0.86 QA23-12: To verify — an answered row keeps its height; Not received away from Matched
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa23.css';
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa24.css'; // ⚠️ 05 v1.0.88 QA24-17
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa25.css'; // ⚠️ 05 v1.0.90 QA25-11
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa26.css'; // ⚠️ 05 v1.0.91 QA26

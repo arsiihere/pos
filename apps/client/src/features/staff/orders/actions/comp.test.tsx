@@ -195,6 +195,23 @@ describe('[02b §3.9] comp', () => {
     expect(v.m.container.querySelector('.wcard')?.textContent).toContain('Rs 2,200');
   });
 
+  it('[01d v1.3.37 QA24-5] the request closes (approved / rejected elsewhere): the waiting box goes at once, while the line read still names it', async () => {
+    const s = makeShell();
+    const stale = <View o={order([sline('K', { pending_comp: { alert_id: 'A9', units: 1, value_minor: 220_000 } }), sline('L', { pending_comp: { alert_id: 'A8', units: 1, value_minor: 65_000 } })])} />;
+    const v = render(s.shell, stale);
+    await flush();
+    expect(v.m.container.querySelectorAll('.wcard')).toHaveLength(2);
+    // the approver's device: the alert_closed frame (StaffApp → closed)
+    act(() => pendingCompsOf(s.shell).closed('A9'));
+    expect([...v.m.container.querySelectorAll('.wcard')].map((c) => c.getAttribute('data-alert'))).toEqual(['A8']);
+    // any other device that gets the 01d event: RequestAnswered (rejected) on the live bus
+    act(() => s.live.frame({ type: 'event', seq: 9, event: { event_type: 'RequestAnswered', payload: { alert_id: 'A8', decision: 'reject' } } } as never));
+    expect(v.m.container.querySelector('.wcard')).toBeNull();
+    // the same stale read rendered again: still no box (the request is closed)
+    v.rerender(stale);
+    expect(v.m.container.querySelector('.wcard')).toBeNull();
+  });
+
   it('[02b §3.9] Comp hidden inside the zone undo window', () => {
     const s = makeShell();
     const zone = (added_at: number) => sline('Z', { zone_served: true, served_from_zone_id: 'ZN', served_source: 'zone', stage: null, added_at, name: 'Raita' });

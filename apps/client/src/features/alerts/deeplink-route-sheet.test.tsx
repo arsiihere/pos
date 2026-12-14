@@ -263,8 +263,9 @@ describe('[01d v1.3.2 §3.13.2 rule 6] the real route screens', () => {
   it('[01d #86] (b) from the real OrderScreen (real useTableLock): navigate, ReleaseTableLock once for T4 / S4, the draft kept; reopening from the table sheet (Add items → OpenTable) brings the cart back; #/held does not list it', async () => {
     const drafts = createMemoryDraftStore();
     const draft: Draft = { draft_id: 'DR1', device_id: 'D-K1', staff_id: 'S-IMRAN', order_type: 'dine_in', seating_id: 'S4', table_id: 'T4', cart: { lines: [{ key: 'L1', item_id: 'I3', quantity: 2, options: [] }] }, updated_at: NOW, held: false };
-    await drafts.put(draft);
     const { h, m, sockets } = await shell([], () => reply(200, { data: body() }), drafts);
+    // ⚠️ 02b v1.0.62 DN-B83: put after the page has started — the page's start holds a draft left by a kill
+    await drafts.put(draft);
     window.location.hash = '#/order/dine_in/S4';
     await flush(12);
     await wait(40);

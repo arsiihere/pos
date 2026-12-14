@@ -1,4 +1,4 @@
-import { AUDIT_ACTIONS, type AuditEntry } from '@pos/domain';
+import { AUDIT_ACTIONS, type AuditEntry, type LineShare } from '@pos/domain';
 import type { HubResult } from '../../api/hub-admin';
 
 // 04 v1.0.4 §6.5 `GET /queries/audit-log` and §6.5b `GET /queries/audit-staff` (VU2): the shapes, the query string and
@@ -28,6 +28,9 @@ export type AuditEntryView = Omit<AuditEntry, 'detail'> & {
   /** ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off row's difference — signed amount, reason code, note (null elsewhere; absent = older hub) */
   /** ⚠️ 05 v1.0.81 QA21-9: a void / removal / comp row's item (the order line's name); null elsewhere; absent = older hub */
   item_name?: string | null;
+  /** ⚠️ 05 v1.0.84 QA22-13: a return row's items — name (null = line not found) and units; null elsewhere; absent = older hub */
+  /** ⚠️ 05 v1.0.91 QA26-9: + share — the receipt's share of each line (equal / amount split); null / absent = whole */
+  return_items?: ReadonlyArray<{ name: string | null; units: number; share?: LineShare }> | null;
   difference?: { variance_minor: number | null; reason_code: string | null; note_text: string | null; /** ⚠️ 05 v1.0.65 QA10-18 */ counted_at?: number | null } | null;
 };
 
@@ -69,6 +72,11 @@ export interface BusinessDayWindow {
   prev_closed_at?: number | null;
   prev_opened_at?: number | null;
   prev_business_date?: string | null;
+  /** ⚠️ 05 v1.0.84 QA22-9: the previous business day's close (its BusinessDayClosed) — Previous business day ends here */
+  prev_day_closed_at?: number | null;
+  /** ⚠️ 05 v1.0.84 QA22-8: this day's report number once closed, and the previous day's (absent = an older hub) */
+  z_no?: number | null;
+  prev_z_no?: number | null;
 }
 
 /** The query string of §6.5 (the hub's Zod: digits only, a de-duplicated comma list). */
