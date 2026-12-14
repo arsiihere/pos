@@ -3713,7 +3713,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.landed': 'توجہ طلب سے کھولا: نشان والی قطار۔',
   'owner_view.who_line': '{a} نے مانگا · {b} نے منظور کیا',
   'owner_view.cash_shifts': 'شفٹ وار کیش',
-  'owner_view.shift_line': '{from}–{to} · ہونا چاہیے {e} · گنا {c}',
+  'owner_view.shift_line': '{range} · ہونا چاہیے {e} · گنا {c}',
   'owner_view.shift_open': '{t} سے ابھی کھلی',
   'owner_view.exact': 'پورا',
   'owner_view.signoff_wait': 'منظوری باقی',

@@ -1870,3 +1870,14 @@ describe('[Q07-86, v0.9.8 §22] items: the item and its category never run toget
     if (more !== null) expect(more.firstElementChild?.textContent).not.toMatch(/·\s*$/);
   });
 });
+
+describe('[Q07-84, v0.9.8 §22] Urdu: a shift\'s time range is one LTR run, in order', () => {
+  it('"9:00 AM–1:05 PM" sits in one isolate (two isolates in RTL text read reversed)', async () => {
+    setLanguage('ur');
+    window.location.hash = '#/?tab=leakage';
+    await show(fixtureApi().api);
+    const row = q('[data-ref="shift:SH1"] .ov-card__p')!;
+    const runs = [...row.querySelectorAll('bdi')].map((b) => b.textContent!.replace(/[⁨⁩]/g, ''));
+    expect(runs).toContain('9:00 AM–1:05 PM');
+  });
+});

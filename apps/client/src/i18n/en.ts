@@ -5997,7 +5997,7 @@ export const en = {
   'owner_view.landed': 'Opened from Needs your eye: the marked row.',
   'owner_view.who_line': 'Asked by {a} · approved by {b}',
   'owner_view.cash_shifts': 'Cash per shift',
-  'owner_view.shift_line': '{from}–{to} · expected {e} · counted {c}',
+  'owner_view.shift_line': '{range} · expected {e} · counted {c}',
   'owner_view.shift_open': 'Still open since {t}',
   'owner_view.exact': 'Exact',
   'owner_view.signoff_wait': 'Sign-off waiting',

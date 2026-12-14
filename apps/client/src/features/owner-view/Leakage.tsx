@@ -238,8 +238,8 @@ function shiftLine(view: OwnerLeaksView, s: OwnerShift) {
     <Tx
       k="owner_view.shift_line"
       v={{
-        from: <Ltr>{from}</Ltr>,
-        to: <Ltr>{clock(s.closed_at, off)}</Ltr>,
+        // Q07-84 (v0.9.8 §22): the range is one LTR run; two isolates in Urdu text read right to left (to–from)
+        range: <Ltr>{`${from}–${clock(s.closed_at, off)}`}</Ltr>,
         e: s.expected_minor === null ? '—' : <Rs minor={s.expected_minor} />,
         c: s.counted_minor === null ? '—' : <Rs minor={s.counted_minor} />,
       }}

@@ -154,7 +154,7 @@ Check these points in particular:
 | `owner_view.landed` | Opened from Needs your eye: the marked row. | توجہ طلب سے کھولا: نشان والی قطار۔ |
 | `owner_view.who_line` | Asked by {a} · approved by {b} | {a} نے مانگا · {b} نے منظور کیا |
 | `owner_view.cash_shifts` | Cash per shift | شفٹ وار کیش |
-| `owner_view.shift_line` | {from}–{to} · expected {e} · counted {c} | {from}–{to} · ہونا چاہیے {e} · گنا {c} |
+| `owner_view.shift_line` | {range} · expected {e} · counted {c} | {range} · ہونا چاہیے {e} · گنا {c} |
 | `owner_view.shift_open` | Still open since {t} | {t} سے ابھی کھلی |
 | `owner_view.exact` | Exact | پورا |
 | `owner_view.signoff_wait` | Sign-off waiting | منظوری باقی |
