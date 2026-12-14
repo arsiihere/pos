@@ -187,7 +187,7 @@ export const LEAKS: OwnerLeaksView = {
   ],
   cash: {
     shifts: [
-      { shift_id: 'SH1', staff_id: 'S1', opened_at: at(9, 0), closed_at: at(13, 5), expected_minor: 6_482_000, counted_minor: 6_242_000, variance_minor: -240_000, state: 'waiting', reason_code: 'unknown', not_received_minor: 0 },
+      { shift_id: 'SH1', staff_id: 'S1', opened_at: at(9, 0), closed_at: at(13, 5), expected_minor: 6_482_000, counted_minor: 6_242_000, variance_minor: -240_000, state: 'pending sign-off', reason_code: 'unknown', not_received_minor: 0 },
       { shift_id: 'SH2', staff_id: 'S2', opened_at: at(9, 0), closed_at: at(12, 0), expected_minor: 1_830_000, counted_minor: 1_830_000, variance_minor: 0, state: 'approved', reason_code: null, not_received_minor: 0 },
       { shift_id: 'SH3', staff_id: 'S4', opened_at: at(13, 5), closed_at: null, expected_minor: null, counted_minor: null, variance_minor: null, state: null, reason_code: null, not_received_minor: 0 },
     ],

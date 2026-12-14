@@ -29,11 +29,29 @@ interface State {
   range?: (base: Json) => Json;
   days?: unknown[];
   hash?: string;
+  /** every tab saved as a picture (default: Home only) */
+  allShots?: boolean;
 }
 
 const head = (over: Partial<OwnerHomeView>): Json => ({ ...HOME, ...over }) as unknown as Json;
 const many = (n: number): OwnerRuleRow[] => Array.from({ length: n }, (_, i) => ({ ...RULES[i % RULES.length]!, ref: RULES[i % RULES.length]!.ref === null ? null : `${RULES[i % RULES.length]!.ref}-${i}` }));
 const since = NOW - 9 * 60_000;
+// v0.9.8 §22 Q07-85: the fixtures follow the spec states. A closed or earlier-hub day has nothing open now (no E2 / E7,
+// no open bills); a not-live day's figures are as of when it went quiet; a picked second session has no usual.
+const closedRules = (): OwnerRuleRow[] => RULES.filter((r) => r.id !== 'E2' && r.id !== 'E7');
+const nothingOpen = { open_now: null, open_bills: [] } as const;
+const zeroMoney = {
+  ...HOME.money!,
+  sales_minor: 0,
+  bills: 0,
+  bills_average_minor: 0,
+  sale_tax_minor: 0,
+  sale_service_charge_minor: 0,
+  order_type: { dine_in: { sales_minor: 0, bills: 0 }, takeaway: { sales_minor: 0, bills: 0 }, parking: { sales_minor: 0, bills: 0 } },
+  by_mode: HOME.money!.by_mode.map((x) => ({ ...x, net_minor: 0 })),
+  takings: [],
+  taxes: [],
+};
 
 const STATES: State[] = [
   { key: 'normal', label: 'Normal (live)', home: () => head({}) },
@@ -43,12 +61,12 @@ const STATES: State[] = [
     home: () => head({ rules: { rows: many(50), total: 64, more: 14 } }),
     range: (v) => ({ ...v, items: Array.from({ length: 40 }, (_, i) => ({ ...SALES.items![i % 3]!, item_id: `I${i}` })) }),
   },
-  { key: 'not-live', label: 'Not live (hub offline)', home: () => head({ not_live: 'hub_offline', not_live_since: since }), range: (v) => ({ ...v, not_live: 'hub_offline', not_live_since: since }) },
-  { key: 'needs-reset', label: 'Needs a Reset', home: () => head({ not_live: 'needs_reset', not_live_since: since }), range: (v) => ({ ...v, not_live: 'needs_reset', not_live_since: since }) },
+  { key: 'not-live', label: 'Not live (hub offline)', home: () => head({ not_live: 'hub_offline', not_live_since: since, as_of: since }), range: (v) => ({ ...v, not_live: 'hub_offline', not_live_since: since, as_of: since }) },
+  { key: 'needs-reset', label: 'Needs a Reset', home: () => head({ not_live: 'needs_reset', not_live_since: since, as_of: since }), range: (v) => ({ ...v, not_live: 'needs_reset', not_live_since: since, as_of: since }) },
   {
     key: 'earlier-hub',
     label: 'Earlier hub, not closed',
-    home: () => head({ open: false, earlier_hub: ['BD-11'], not_closed_earlier_hub: ['BD-11'] }),
+    home: () => head({ open: false, earlier_hub: ['BD-11'], not_closed_earlier_hub: ['BD-11'], rules: { rows: closedRules(), total: closedRules().length, more: 0 }, ...nothingOpen }),
     range: (v) => ({ ...v, earlier_hub: ['BD-11'], not_closed_earlier_hub: ['BD-11'] }),
   },
   {
@@ -59,10 +77,26 @@ const STATES: State[] = [
       head({
         scope: 'session',
         open: false,
-        sessions: [{ ...HOME.sessions[0]!, business_day_id: 'BD-5b', business_date: '2026-12-05', closed: true, z_no: 337, closed_at: NOW - 6 * 86_400_000 }],
+        dates: ['2026-12-05'],
+        sessions: [{ ...HOME.sessions[0]!, business_day_id: 'BD-5b', business_date: '2026-12-05', closed: true, z_no: 337, opened_at: NOW - 6 * 86_400_000 - 4 * 3_600_000, closed_at: NOW - 6 * 86_400_000 }],
+        // a Saturday: its own weekday and dates; a picked session alone has no usual (v0.9.4 §8 Q07-26)
+        baseline: { weekday: 6, dates: ['2026-11-07', '2026-11-14', '2026-11-21', '2026-11-28'], n: 4 },
+        sales_usual: { at: { kind: 'whole_day' }, usual_minor: null },
+        leak_usual_minor: null,
+        so_far: { ...HOME.so_far!, now_hour: null },
+        // no usual: no E4 (it compares with the usual) either
+        rules: { rows: closedRules().filter((r) => r.id !== 'E4'), total: closedRules().length - 1, more: 0 },
+        ...nothingOpen,
       }),
   },
-  { key: 'no-data', label: 'No data from this branch yet', home: 'no-data', days: [] },
+  {
+    key: 'rs-0',
+    label: 'A Rs 0 day (open, no sales yet)',
+    allShots: true,
+    home: () => head({ money: zeroMoney, leak_total_minor: 0, so_far: { ...HOME.so_far!, hours: HOME.so_far!.hours.map((h) => ({ ...h, sales_minor: 0, bills: 0 })) }, rules: { rows: [], total: 0, more: 0 }, ...nothingOpen }),
+    range: (v) => ({ ...v, money: zeroMoney, items: [], categories: [], by_hour: v['by_hour'] === null ? null : { ...(v['by_hour'] as Json), hours: (SALES.by_hour!.hours).map((h) => ({ ...h, sales_minor: 0, bills: 0 })) } }),
+  },
+  { key: 'no-data', label: 'No data from this branch yet', home: 'no-data', days: [], allShots: true },
 ];
 
 const TABS = ['home', 'sales', 'leakage'] as const;
@@ -73,7 +107,7 @@ const ok = (data: unknown) => ({ status: 200, contentType: 'application/json', b
 const missing = () => ({ status: 404, contentType: 'application/json', body: JSON.stringify(NOT_FOUND) });
 
 /** Every read the pages make, from the fixtures; anything else is a 404. */
-async function answer(page: Page, state: State, branches: string[]): Promise<void> {
+async function answer(page: Page, state: State, branches: string[], datesDiffer = false): Promise<void> {
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     const p = url.pathname;
@@ -87,6 +121,8 @@ async function answer(page: Page, state: State, branches: string[]): Promise<voi
     if (p.endsWith('owner-view/branches')) {
       const [a, b, c] = BRANCHES.cards;
       const cards = [a!, { ...b!, open: false, not_live: null, not_live_since: null }, { ...c!, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, utc_offset_ms: null, synced: false }];
+      // Q07-85: cards on different business dates (v0.9.7 §21 Q07-65): the page date is empty, each card names its own
+      if (datesDiffer) return route.fulfill(ok({ ...BRANCHES, business_date: null, cards: cards.map((x, i) => (i === 1 ? { ...x, business_date: '2026-12-10', weekday: 4 } : x)) }));
       return route.fulfill(ok({ ...BRANCHES, cards }));
     }
     if (p.startsWith('/v1/') || p.startsWith('/admin/queries/')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":{"code":"ROUTE_NOT_FOUND","message":"audit","details":{},"request_id":"R"}}' });
@@ -286,6 +322,14 @@ for (const lang of LANGS) {
     await check(page, shotName(info.project.name, 'owner', 'all-branches', 'cards', lang), true);
   });
 
+  test(`owner app · All branches, cards on different dates · ${lang}`, async ({ page }, info) => {
+    const ids = ['B1', 'B2', 'B3'];
+    await signIn(page, ids);
+    await answer(page, STATES[0]!, ids, true);
+    await page.goto(`/owner/?lang=${lang}#/dashboard`);
+    await check(page, shotName(info.project.name, 'owner', 'all-branches-dates', 'cards', lang), true);
+  });
+
   for (const state of STATES) {
     for (const tab of TABS) {
       test(`owner app · ${state.key} · ${tab} · ${lang}`, async ({ page }, info) => {
@@ -293,8 +337,8 @@ for (const lang of LANGS) {
         await answer(page, state, ['B1']);
         const q = state.hash === undefined ? `?tab=${tab}` : `${state.hash}&tab=${tab}`;
         await page.goto(`/owner/?lang=${lang}#/dashboard${q}`);
-        // screenshots: every tab of the normal day; the Home of every other state (all are checked)
-        await check(page, shotName(info.project.name, 'owner', state.key, tab, lang), state.key === 'normal' || tab === 'home');
+        // screenshots: every tab of the normal day, the Rs 0 day and no data; the Home of every other state (all checked)
+        await check(page, shotName(info.project.name, 'owner', state.key, tab, lang), state.key === 'normal' || state.allShots === true || tab === 'home');
       });
     }
   }
