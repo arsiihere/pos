@@ -25,6 +25,38 @@ export const CHECK_PRINTED_AS_OF = (b: string): string =>
   `(SELECT cbj.created_at FROM bill_print_jobs cbj JOIN print_jobs cpj ON cpj.job_id = cbj.job_id
      WHERE cbj.bill_id = ${b}.bill_id AND cbj.doc_kind = 'check' AND cpj.acked_at IS NOT NULL ORDER BY cpj.acked_at DESC LIMIT 1)`;
 
+/**
+ * ⚠️ 05 v1.0.94 D7G-2 (owner ruling 2026-12-15): the bills the line `l` (an `order_lines` alias) is on — its order's
+ * `bill_orders` rows, its seating's bills and its bill key's bills (open or paid). A row-set SQL subquery.
+ */
+const LINE_BILLS = (l: string): string =>
+  `SELECT lbo.bill_id FROM bill_orders lbo WHERE lbo.order_id = ${l}.order_id
+   UNION SELECT lb.bill_id FROM seating_orders lso JOIN bills lb ON lb.seating_id = lso.seating_id WHERE lso.order_id = ${l}.order_id
+   UNION SELECT lb.bill_id FROM orders lko JOIN bills lb ON lb.table_key = lko.bill_key WHERE lko.order_id = ${l}.order_id`;
+
+/**
+ * ⚠️ 05 v1.0.94 D7G-2: when the line `l` first SHOWED ON A PRINTED CHECK BILL — the earliest printer ack (03c
+ * `print_jobs.acked_at`) of a check bill job of any of its bills whose paper was made (`created_at`, the tap) at or after
+ * the line was added; NULL when none. Scalar SQL.
+ */
+export const LINE_FIRST_CHECK_ACK = (l: string): string =>
+  `(SELECT MIN(lpj.acked_at) FROM bill_print_jobs lcj JOIN print_jobs lpj ON lpj.job_id = lcj.job_id
+     WHERE lcj.bill_id IN (${LINE_BILLS(l)}) AND lcj.doc_kind = 'check' AND lpj.acked_at IS NOT NULL AND lcj.created_at >= ${l}.added_at)`;
+
+/** ⚠️ 05 v1.0.94 D7G-2: the audit seq of the first `bill_reopened` of any of the line `l`'s bills (a paid bill made open again); NULL when none. Scalar SQL. */
+export const LINE_FIRST_REOPEN_SEQ = (l: string): string =>
+  `(SELECT MIN(lra.seq) FROM audit_entries lra WHERE lra.action = 'bill_reopened' AND lra.subject_type = 'bill' AND lra.subject_id IN (${LINE_BILLS(l)}))`;
+
+/**
+ * ⚠️ 05 v1.0.94 D7G-2: THE "Removed after check bill" rule for one removal (`ItemRemoved` audit row at `at`, audit
+ * `seq`) of a line with these facts: the line showed on a printed check bill before the removal (acked at or before it)
+ * AND the bill was not already paid (no reopen of its bills before the removal: a removal during a reopen of a paid bill
+ * is part of the refund / reopen). The same definition as 07's "Void value (after print)" (Q07-98).
+ */
+export function removedAfterCheck(line: { first_check_ack: number | null; first_reopen_seq: number | null }, removal: { at: number; seq: number }): boolean {
+  return line.first_check_ack !== null && line.first_check_ack <= removal.at && (line.first_reopen_seq === null || line.first_reopen_seq > removal.seq);
+}
+
 /** ⚠️ 05 v1.0.68 QA11-9: when a seating's newest live line was added (its open, unbilled orders) — scalar SQL */
 export const SEATING_LAST_ADDED = (seating: string): string =>
   `(SELECT MAX(cl.added_at) FROM seating_orders cx JOIN orders co ON co.order_id = cx.order_id JOIN order_lines cl ON cl.order_id = cx.order_id

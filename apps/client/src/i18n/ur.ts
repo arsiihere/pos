@@ -2658,6 +2658,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end 05 v1.0.47 QA1 ----
   // ---- 05 v1.0.50 QA3 manager lane (draft, docs/plans/05-urdu-todo.md) ----
   'desk.card.save': 'محفوظ کریں',
+  'desk.trail.removed_after_check': 'چیک بل کے بعد ہٹایا',
   'desk.trail.after_close': 'بند ہونے کے بعد',
   'desk.trail.advance_to': '{name} کو',
   'alerts.counted_expected': 'گنا {counted} · ہونا چاہیے {expected}',

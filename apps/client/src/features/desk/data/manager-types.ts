@@ -116,7 +116,7 @@ export interface ClosedDayRow {
 /** G-4 (no 05 row yet): one money change of the day (Money trail), read from the 04 audit log */
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): `not_received` = a wallet payment marked Not received (audit `payment_not_received`) */
 /** ⚠️ 05 v1.0.50 S1: `stray_card` (05 v1.0.48 QB-1) and `card_release` (05 v1.0.49 QC-3) removed with the card machines */
-export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'take_over' | 'drop' | 'petty_out' | 'petty_in'; // ⚠️ 05 v1.0.80 QA19-18: + petty cash out / in // ⚠️ 05 v1.0.54 QA5-16: + drop (cash to safe) // ⚠️ 05 v1.0.50 S2: + take_over (bill_taken_over)
+export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'take_over' | 'drop' | 'petty_out' | 'petty_in' | 'removed_after_check'; // ⚠️ 05 v1.0.94 D7G-2: + removed_after_check (an item_removed with `after_check`) // ⚠️ 05 v1.0.80 QA19-18: + petty cash out / in // ⚠️ 05 v1.0.54 QA5-16: + drop (cash to safe) // ⚠️ 05 v1.0.50 S2: + take_over (bill_taken_over)
 /** ⚠️ 05 v1.0.84 QA22-14: the Money trail's day — its date, closed or not, its DR number when it shares its date */
 export interface TrailDay {
   business_date: string;
@@ -163,7 +163,7 @@ export interface DayCheck {
    */
   unbilled: Array<{ order_ids: string[]; identifier: string; due_minor: number; open_minutes: number; confirmed: boolean }>;
   /** ⚠️ 05 v1.0.74 QA16-17: the held rounds (the X's `held_orders`) — named in the unpaid row up front; absent = none */
-  held?: Array<{ identifier: string; lines: Array<{ name: string; units: number }> }>;
+  held?: Array<{ identifier: string; lines: Array<{ name: string; units: number; /** ⚠️ 05 v1.0.94 D7G-1 */ sale_unit?: string | null; quantity?: number | null }> }>;
   /** ⚠️ 05 v1.0.76 QA17-19: the kitchen still working (the X's `kitchen_open`); absent = none / an older hub */
   kitchen?: { unfired_paid: KitchenOrderRow[]; cooking: KitchenOrderRow[]; waiting: KitchenOrderRow[]; late: KitchenOrderRow[] };
   /** ⚠️ 05 v1.0.50 S1 (DB-28): one row per card METHOD (a blocker until typed, while the branch's card check is on) */

@@ -5189,6 +5189,7 @@ export const en = {
   // ---- end 05 v1.0.47 QA1 ----
   // ---- 05 v1.0.50 QA3 manager lane (phone, Manager tools, My shift; draft Urdu: docs/plans/05-urdu-todo.md) ----
   'desk.card.save': 'Save', // QD-10 (R3-10): card settlement row
+  'desk.trail.removed_after_check': 'Removed after check bill', // ⚠️ 05 v1.0.94 D7G-2: Money trail kind and filter — a free removal after the check bill printed
   'desk.trail.after_close': 'After close', // ⚠️ 05 v1.0.68 QA11-4 (R11-4): Money trail, a Not received mark after the shift closed
   'desk.trail.advance_to': 'To {name}', // QD-13 (R3-21): Money trail, an advance's recipient
   'alerts.counted_expected': 'Counted {counted} · Should be {expected}', // QD-13 (R3-20): the cash difference card
