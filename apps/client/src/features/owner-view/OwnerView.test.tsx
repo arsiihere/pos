@@ -1748,3 +1748,19 @@ describe('[Q07-71, v0.9.8 §22] Home shows no comparison for an unclosed earlier
     expect(m.text()).not.toMatch(/× usual|above a usual|below a usual/);
   });
 });
+
+describe('[Q07-78, v0.9.8 §22] with ≥ 2 baseline dates never "first <weekday> here"; a usual of Rs 0 at an early hour is a usual', () => {
+  it('a usual Rs 0 by 10:30 AM → "a usual Friday has no sales by 10:30 AM", not "no usual yet" or "first Friday here"', async () => {
+    const at = { kind: 'clock' as const, label_minute: 630 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ sales_usual: { ...HOME.sales_usual, usual_minor: 0, at } })) }).api);
+    expect(q('[data-cmp]')?.textContent).toBe('a usual Friday has no sales by 10:30 AM');
+    expect(q('[data-one-line]')?.textContent).toContain('a usual Friday has no sales by 10:30 AM');
+    expect(m.text()).not.toMatch(/first Friday here|no usual yet/);
+  });
+  it('a closed day whose usual whole day is Rs 0 → "a usual whole Friday has no sales"', async () => {
+    const closed = { ...HOME.sessions[0]!, closed: true, closed_at: NOW - 60_000, z_no: 341 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [closed], sales_usual: { ...HOME.sales_usual, usual_minor: 0, at: { kind: 'day' } } })) }).api);
+    expect(q('[data-cmp]')?.textContent).toBe('a usual whole Friday has no sales');
+    expect(q('[data-one-line]')?.textContent).toContain('a usual whole Friday has no sales');
+  });
+});

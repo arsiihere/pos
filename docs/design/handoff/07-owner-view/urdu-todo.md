@@ -319,3 +319,5 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.all.dates_differ` | Each branch on its own business date | ہر برانچ اپنی کاروباری تاریخ پر |
 | `owner_view.no_days_heard` | No days yet · hub connected, last heard {t} | ابھی کوئی دن نہیں · ہب جڑا ہے، آخری رابطہ {t} |
 | `owner_view.e1_over` | Extra cash {rs} | کیش {rs} زیادہ |
+| `owner_view.usual_zero` | a usual {wd} has no sales by {t} | عام {wd} کو {t} تک کوئی فروخت نہیں |
+| `owner_view.usual_zero_day` | a usual whole {wd} has no sales | پورے عام {wd} کو کوئی فروخت نہیں |

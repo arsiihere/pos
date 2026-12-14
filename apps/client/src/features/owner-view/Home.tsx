@@ -136,6 +136,9 @@ export function Home({
               {' · '}
               {fill(t('owner_view.no_history_n'), { have: String(view.baseline.n), wd, d: dayMonth(addDays(date, 7 * (2 - view.baseline.n))) })}
             </span>
+          ) : usual === 0 ? (
+            // Q07-78 (v0.9.8 §22): a usual of Rs 0 at an early hour is still a usual
+            <span data-usual-zero>{usualZero(view, wd)}</span>
           ) : d === null ? (
             <span>{t('owner_view.no_usual')}</span>
           ) : (
@@ -194,6 +197,12 @@ export function Home({
   );
 }
 
+/** Q07-78 (v0.9.8 §22): the usual has no sales by this time (or all day): "a usual Friday has no sales by 10:30 AM". */
+function usualZero(view: OwnerHomeView, wd: string): string {
+  const at = view.sales_usual.at;
+  return at.kind === 'clock' ? fill(t('owner_view.usual_zero'), { wd, t: minuteLabel(at.label_minute) }) : fill(t('owner_view.usual_zero_day'), { wd });
+}
+
 /** Q07-26 (v0.9.4 §8): a picked session of a two-session date stands alone; compose gives it no usual. */
 function oneSessionOfTwo(view: OwnerHomeView): boolean {
   return view.scope === 'session' && view.sales_usual.usual_minor === null && view.baseline.n >= 2;
@@ -228,8 +237,12 @@ function OneLine({ view, empty, stale, atTime, date }: { view: OwnerHomeView; em
       t('owner_view.no_cmp_unclosed')
     ) : oneSessionOfTwo(view) ? (
       t('owner_view.no_usual_session_s')
-    ) : view.baseline.n < 2 || d === null ? (
-        fill(t('owner_view.line.first'), { wd })
+    ) : view.baseline.n < 2 ? (
+      fill(t('owner_view.line.first'), { wd })
+    ) : view.sales_usual.usual_minor === 0 ? (
+      usualZero(view, wd)
+    ) : d === null ? (
+      t('owner_view.no_usual')
       ) : (
         <span className={d.dir === 'up' ? 'ov-up' : d.dir === 'down' ? 'ov-down' : undefined}>
           {fill(t(d.dir === 'up' ? 'owner_view.line.up' : d.dir === 'down' ? 'owner_view.line.down' : 'owner_view.line.same'), { p: String(d.p), wd })}
