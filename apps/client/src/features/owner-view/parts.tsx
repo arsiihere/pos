@@ -27,6 +27,11 @@ export function Tx({ k, v = {} }: { k: MessageKey; v?: Record<string, ReactNode>
   return <TText k={k} v={v} />;
 }
 
+/** Q07-73 (v0.9.7 §21): "Includes tax … and service charge …"; a service charge of Rs 0 over what is shown is left out. */
+export function SalesHelp({ tax, sc }: { tax: number; sc: number }) {
+  return sc === 0 ? <Tx k="owner_view.sales_help_tax" v={{ tax: <Rs minor={tax} /> }} /> : <Tx k="owner_view.sales_help" v={{ tax: <Rs minor={tax} />, sc: <Rs minor={sc} /> }} />;
+}
+
 /** "—" with the reason it is missing (§8: never a bare blank, never 0). */
 export function Missing({ reason }: { reason: string }) {
   return (

@@ -8,7 +8,7 @@ import { coverageNumber, dateLabel, datesBetween, hourLabel, money, openHour, pc
 import { rateText } from '../billing/money';
 import { staffName } from './labels';
 import type { OwnerRange } from './OwnerView';
-import { Amt, Bar, BuildingCard, Card, dimsOpen, Kv, Ltr, Missing, NoDataCard, NotLiveBanner, Rs, Tx } from './parts';
+import { Amt, Bar, BuildingCard, Card, dimsOpen, Kv, Ltr, Missing, NoDataCard, NotLiveBanner, Rs, SalesHelp, Tx } from './parts';
 import { RangeChips } from './RangeChips';
 import { spanLabel, type RangeHead } from './rangeLabel';
 import { useHead, useRead } from './useRead';
@@ -83,7 +83,7 @@ function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSales
         )}
         {m !== null && (
           <p className="ov-card__p">
-            <Tx k="owner_view.sales_help" v={{ tax: <Rs minor={m.sale_tax_minor} />, sc: <Rs minor={m.sale_service_charge_minor} /> }} />
+            <SalesHelp tax={m.sale_tax_minor} sc={m.sale_service_charge_minor} />
           </p>
         )}
       </Card>
@@ -229,10 +229,10 @@ function OrderType({ money_ }: { money_: NonNullable<OwnerSalesView['money']> })
     { key: 'dine_in', label: dt('shell.tab.dine_in'), v: ot.dine_in },
     { key: 'takeaway', label: dt('shell.tab.takeaway'), v: ot.takeaway },
     { key: 'parking', label: dt('shell.tab.parking'), v: ot.parking },
-  ];
+  ].filter((x) => x.v.sales_minor !== 0); // Q07-73: a type with Rs 0 over the whole range is hidden
   return (
     <>
-      <p className="ov-card__p">{fill(t('owner_view.order_type_take'), { p: String(pct(ot.dine_in.sales_minor, total)) })}</p>
+      {ot.dine_in.sales_minor > 0 && <p className="ov-card__p">{fill(t('owner_view.order_type_take'), { p: String(pct(ot.dine_in.sales_minor, total)) })}</p>}
       <ul className="ov-split">
         {types.map((x) => (
           <li key={x.key} data-type={x.key}>
@@ -252,7 +252,7 @@ function ModeBars({ money_ }: { money_: NonNullable<OwnerSalesView['money']> }) 
   const taken = money_.by_mode.reduce((a, m) => a + Math.max(0, m.net_minor), 0);
   return (
     <ul className="ov-split">
-      {money_.by_mode.map((m) => (
+      {money_.by_mode.filter((m) => m.net_minor !== 0).map((m) => (
         <li key={m.mode_name}>
           <span className="ov-split__l">
             <Ltr>{m.mode_name}</Ltr> · <Ltr>{`${pct(m.net_minor, taken)}%`}</Ltr>

@@ -1609,3 +1609,29 @@ describe('[Q07-72, v0.9.7 §21] the hub page footer (no branch name) has no lead
     expect(stamp).toBe('Fri 11 Dec · as of 2:31 PM');
   });
 });
+
+describe('[Q07-73, v0.9.7 §21] Rs 0 splits are hidden; "compared at the same time of day" only on a live comparison', () => {
+  const cafe = { ...HOME.money!, sale_service_charge_minor: 0, order_type: { dine_in: { sales_minor: 0, bills: 0 }, takeaway: { sales_minor: 7_267_400, bills: 52 }, parking: { sales_minor: 0, bills: 0 } }, by_mode: [...HOME.money!.by_mode, { mode_name: 'Voucher', net_minor: 0 }] };
+  const closed = { ...HOME.sessions[0]!, closed: true, closed_at: NOW - 60_000, z_no: 341 };
+  it('a takeaway café, closed day: no Dine in / Parking / Voucher rows, no service charge, no "same time of day"', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [closed], money: cafe })) }).api);
+    expect(qa('[data-card="order-type"] [data-type]').map((li) => li.dataset['type'])).toEqual(['takeaway']);
+    expect(q('[data-card="order-type"]')?.textContent).not.toContain('Dine in brought');
+    expect(q('[data-card="by-mode"]')?.textContent).not.toContain('Voucher');
+    expect(m.text()).not.toContain('service charge');
+    expect(m.text()).toContain('Includes tax');
+    expect(m.text()).not.toContain('same time of day');
+  });
+  it('a live day keeps "compared at the same time of day"', async () => {
+    await show(fixtureApi().api);
+    expect(m.text()).toContain('compared at the same time of day');
+  });
+  it('Sales over a range: the same splits are hidden', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, money: { ...SALES.money!, ...cafe } } } }) }).api);
+    expect(qa('[data-card="order-type"] [data-type]').map((li) => li.dataset['type'])).toEqual(['takeaway']);
+    expect(q('[data-card="by-mode"]')?.textContent).not.toContain('Voucher');
+    expect(m.text()).not.toMatch(/and service charge Rs/);
+    expect(m.text()).toContain('Includes tax');
+  });
+});

@@ -10,7 +10,7 @@ import { addDays, clock, dataAt, dateLabel, dayMonth, delta, minuteLabel, money,
 import { staffName } from './labels';
 import type { OwnerFocus, OwnerTab } from './OwnerView';
 import { shownSession } from './OwnerView';
-import { Amt, Bar, Card, DeltaChip, Kv, Ltr, Missing, NotLiveBanner, Rs, Tile, Tx } from './parts';
+import { Amt, Bar, Card, DeltaChip, Kv, Ltr, Missing, NotLiveBanner, Rs, SalesHelp, Tile, Tx } from './parts';
 import { wholeDateReports } from './rangeLabel';
 import { SoFarChart } from './SoFarChart';
 
@@ -153,7 +153,8 @@ export function Home({
             <Rs minor={usual} /> · <Ltr>{fill(t('owner_view.usual_dates'), { dates: usualDates(view.baseline.dates) })}</Ltr>
           </p>
         )}
-        {view.so_far !== null && !empty && <p className="ov-hero__s">{t('owner_view.line.sub_live')}</p>}
+        {/* Q07-73 (v0.9.7 §21): "compared at the same time of day" only on a live comparison */}
+        {view.so_far !== null && !empty && <p className="ov-hero__s">{t(view.open ? 'owner_view.line.sub_live' : 'owner_view.line.sub')}</p>}
       </section>
 
       {empty && (
@@ -174,7 +175,7 @@ export function Home({
       <footer className="ov-foot">
         {money_ !== null && (
           <p>
-            <Tx k="owner_view.sales_help" v={{ tax: <Rs minor={money_.sale_tax_minor} />, sc: <Rs minor={money_.sale_service_charge_minor} /> }} />
+            <SalesHelp tax={money_.sale_tax_minor} sc={money_.sale_service_charge_minor} />
           </p>
         )}
         {money_ !== null && view.open && money_.unrefunded_credits_minor > 0 && (
@@ -495,13 +496,13 @@ function Splits({ money_ }: { money_: NonNullable<OwnerHomeView['money']> }) {
     { key: 'dine_in', label: dt('shell.tab.dine_in'), v: ot.dine_in.sales_minor },
     { key: 'takeaway', label: dt('shell.tab.takeaway'), v: ot.takeaway.sales_minor },
     { key: 'parking', label: dt('shell.tab.parking'), v: ot.parking.sales_minor },
-  ];
+  ].filter((x) => x.v !== 0); // Q07-73: a type with Rs 0 over what is shown is hidden
   return (
     <>
       <Card name="by-mode" title={dt('today.by_how')}>
         {cash !== undefined && <p className="ov-card__p">{fill(t('owner_view.pay_take'), { p: String(pct(cash.net_minor, taken)) })}</p>}
         <ul className="ov-split">
-          {money_.by_mode.map((m) => (
+          {money_.by_mode.filter((m) => m.net_minor !== 0).map((m) => (
             <li key={m.mode_name}>
               <span className="ov-split__l">
                 <Ltr>{m.mode_name}</Ltr> · <Ltr>{`${pct(m.net_minor, taken)}%`}</Ltr>
@@ -513,7 +514,7 @@ function Splits({ money_ }: { money_: NonNullable<OwnerHomeView['money']> }) {
         </ul>
       </Card>
       <Card name="order-type" title={t('owner_view.order_type')}>
-        <p className="ov-card__p">{fill(t('owner_view.order_type_take'), { p: String(pct(ot.dine_in.sales_minor, otTotal)) })}</p>
+        {ot.dine_in.sales_minor > 0 && <p className="ov-card__p">{fill(t('owner_view.order_type_take'), { p: String(pct(ot.dine_in.sales_minor, otTotal)) })}</p>}
         <ul className="ov-split">
           {types.map((x) => (
             <li key={x.key} data-type={x.key}>
