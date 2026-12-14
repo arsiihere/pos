@@ -155,7 +155,13 @@ jobs:
       - run: pnpm --filter @pos/client build
       - name: The lane pre-push set + smoke + dine-in map, one project, one shard
         working-directory: apps/client
-        run: pnpm exec playwright test --project ${{ matrix.project }} --trace off $(node ../../tools/ci/e2e-shard.mjs ${{ matrix.project }} ${{ matrix.n }} ${{ matrix.i }})
+        # owner 2026-12-14: the shard that e2e-shard.mjs gives the owner layout audit runs it after its files (kiosk only)
+        run: |
+          files=$(node ../../tools/ci/e2e-shard.mjs ${{ matrix.project }} ${{ matrix.n }} ${{ matrix.i }})
+          if [ -n "$files" ]; then pnpm exec playwright test --project ${{ matrix.project }} --trace off $files; fi
+          if [ "$(node ../../tools/ci/e2e-shard.mjs ${{ matrix.project }} ${{ matrix.n }} ${{ matrix.i }} audit)" = 1 ]; then
+            pnpm exec playwright test -c playwright.owner-audit.config.ts --trace off
+          fi
       - name: Playwright results on failure
         if: failure()
         uses: actions/upload-artifact@v4

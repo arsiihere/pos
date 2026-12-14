@@ -8,7 +8,8 @@ import { defineConfig } from '@playwright/test';
 // and the keyboard, no text under 14 px. Screenshots + INDEX.html go to docs/design/handoff/07-owner-view/build-shots/.
 // Run by hand after `pnpm --filter @pos/client build`:
 //   pnpm --filter @pos/client exec playwright test -c playwright.owner-audit.config.ts
-// Not in the gate, not in `pnpm test:e2e`, not in the CI lane set.
+// Not in the unit gate or `pnpm test:e2e`. CI (owner 2026-12-14): one item of the kiosk lane set, run by the shard
+// tools/ci/e2e-shard.mjs gives it (gate.yml e2e, lane-e2e.yml); its time is "owner-audit" in tools/ci/e2e-timings.json.
 const PORT = 4790;
 export default defineConfig({
   testDir: './e2e/owner-audit',
