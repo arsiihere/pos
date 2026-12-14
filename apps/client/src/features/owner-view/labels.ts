@@ -51,6 +51,8 @@ const deskHas = (key: string): key is DeskKey => Object.prototype.hasOwnProperty
  *  a desk discount reason (disc.r.*), else the code made readable. "Other" stays "Other". */
 export function reasonLabel(names: OwnerNames, kind: OwnerLeakKind | 'cash', code: string): string {
   if (kind === 'discount' && names.discount_reasons[code] !== undefined) return names.discount_reasons[code]!;
+  // Q07-82: the desk shows count_again as "I may have miscounted" (ShiftClose), not the desk string "Count again"
+  if (kind === 'cash' && code === 'count_again') return t('billing.desk.r_miscounted');
   for (const key of [`shift.r.${code}`, `disc.r.${code}`]) if (deskHas(key)) return dt(key);
   const words = code.replace(/[_-]+/g, ' ').trim();
   return language() === 'ur' ? words : words.charAt(0).toUpperCase() + words.slice(1);

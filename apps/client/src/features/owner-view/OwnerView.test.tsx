@@ -7,6 +7,7 @@ import { AllBranches } from './AllBranches';
 import type { OwnerApi, OwnerHomeRead, OwnerResult } from './api';
 import { BRANCHES, DAYS, fixtureApi, HOME, HOME_READ, LEAKS, NOW, RULES, SALES } from './fixtures';
 import { OwnerView } from './OwnerView';
+import { reasonLabel } from './labels';
 
 // 07 v0.9.3 §8 (Tabs, UX rules, states), A2 (rule tap → evidence row), D22 (All branches), 00 §8.7 (60 s re-read while
 // visible); plan T23. The screens get hand-made compose outputs (fixtures.ts) through a fake OwnerApi.
@@ -1726,5 +1727,11 @@ describe('[Q07-74, v0.9.8 §22] E1 wording by sign, with the absolute amount: ne
       expect(row.querySelector('b')?.textContent?.replace(/[⁨⁩]/g, ''), lang).toBe(lang === 'en' ? en : ur);
       expect(row.textContent, lang).not.toMatch(/[−-]/);
     }
+  });
+});
+
+describe('[Q07-82, v0.9.8 §22] a shift reason in the desk\'s words: count_again = "I may have miscounted"', () => {
+  it('the label for the cash reason count_again', () => {
+    expect(reasonLabel(HOME.names, 'cash', 'count_again')).toBe('I may have miscounted');
   });
 });
