@@ -16,7 +16,7 @@ import {
 } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
-import { CHECK_SHOWED_BEFORE } from '../billing/check-printed.js';
+import { ORDER_CHECK_SHOWED_BEFORE } from '../billing/check-printed.js';
 import { hubBilling } from '../billing/defaults.js';
 import { deskReport } from '../billing/queries/desk-money.js';
 import { loadReportInput } from '../billing/queries/reports.js';
@@ -62,9 +62,9 @@ SELECT i.series, i.bill_id, i.issued_at, i.total_minor, i.order_type,
 /**
  * Read 9 (C-3, N-5; owner G-6): the session's audit rows of 5 actions (not `order_cancelled`, nor an `item_removed`
  * before any print: nothing was cooked or charged, and 05's day report does not count them either), with the payload's
- * codes (never its note) and the line's price and item (`order_lines`). A void's `after_print`: a printed check of one of
- * its order's bills (`bill_orders`), or of its seating's open bill, showed the line before the void (05
- * `CHECK_SHOWED_BEFORE`). EXISTS, so an order on two bills stays one row.
+ * codes (never its note) and the line's price and item (`order_lines`). A void's `after_print`: a printed check of
+ * any bill its order was on, open or paid (v0.9.7 Q07-68: by bill_orders, seating or bill key; 05
+ * `ORDER_CHECK_SHOWED_BEFORE`), showed the line before the void. EXISTS, so an order on two bills stays one row.
  * v0.9.6 Q-5: an `item_removed` whose line a printed check showed is read too, with after_print (the fold counts it as
  * Void value; E6). Its units: the payload's, else the line's removed units (absent = the whole line, 03a Q-4).
  * Still one statement.
@@ -77,11 +77,8 @@ SELECT a.seq, a.action, a.actor_staff_id, a.approver_staff_id, a.order_id, a.tab
        CASE WHEN a.action = 'item_removed' THEN COALESCE(json_extract(e.payload, '$.units'), l.removed_units) ELSE json_extract(e.payload, '$.units') END AS units,
        json_extract(e.payload, '$.value_minor') AS value_minor,
        json_extract(e.payload, '$.order_item_id') AS order_item_id, l.unit_price_minor, l.item_id,
-       CASE WHEN a.action IN ('item_voided', 'item_removed') AND l.order_item_id IS NOT NULL THEN (
-         EXISTS (SELECT 1 FROM bill_orders bo JOIN bills b ON b.bill_id = bo.bill_id
-                  WHERE bo.order_id = a.order_id AND ${CHECK_SHOWED_BEFORE('b', 'l.added_at', 'a.recorded_at')})
-         OR EXISTS (SELECT 1 FROM seating_orders so JOIN bills b ON b.seating_id = so.seating_id
-                     WHERE so.order_id = a.order_id AND b.state <> 'closed' AND ${CHECK_SHOWED_BEFORE('b', 'l.added_at', 'a.recorded_at')}))
+       CASE WHEN a.action IN ('item_voided', 'item_removed') AND l.order_item_id IS NOT NULL
+            THEN ${ORDER_CHECK_SHOWED_BEFORE('a.order_id', 'l.added_at', 'a.recorded_at')}
        ELSE 0 END AS after_print
   FROM audit_entries a JOIN events e ON e.seq = a.seq
   LEFT JOIN order_lines l ON l.order_item_id = json_extract(e.payload, '$.order_item_id')
