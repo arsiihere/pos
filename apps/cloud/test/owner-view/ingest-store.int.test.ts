@@ -88,6 +88,33 @@ describe('[07 T18] store rule', () => {
     });
   });
 
+  it('[v0.9.7 §21 Q07-66] open_as_of = hub_time when this push stores or confirms (unchanged) the open doc; else the hub\'s sent value; still 3 statements', async () => {
+    const open = ownerDoc(branch, 'DAY_OPEN');
+    const other = ownerDoc(branch, 'DAY_OTHER');
+    const at = (hub_time: number, open_as_of: number | null, docs: unknown[]) => body(1, docs, { hub_time, open_business_day_id: 'DAY_OPEN', open_as_of });
+    // stores the open doc: the old held time the hub sent is replaced by hub_time
+    await push(cloud, f.branchKey, at(5_000, 1_000, [pushDoc(open, 100)]));
+    expect(counter.count).toBe(3);
+    expect((await sync()).open_as_of).toBe('5000');
+    // confirms it (unchanged): hub_time too
+    await push(cloud, f.branchKey, at(6_000, 1_000, [pushDoc(open, 100)]));
+    expect((await sync()).open_as_of).toBe('6000');
+    // the open doc refused as stale: the hub's sent value (the held version's time)
+    const older = ownerDoc(branch, 'DAY_OPEN', (d) => {
+      d.sums.money.sales_minor -= 100;
+    });
+    expect(results(await push(cloud, f.branchKey, at(7_000, 6_500, [pushDoc(older, 90)])))[0]!.result).toBe('stale');
+    expect((await sync()).open_as_of).toBe('6500');
+    // the open doc not in this push (a heartbeat, or only another day): the sent value
+    await push(cloud, f.branchKey, at(8_000, 7_900, [pushDoc(other, 100)]));
+    expect((await sync()).open_as_of).toBe('7900');
+    await push(cloud, f.branchKey, at(9_000, 8_900, []));
+    expect((await sync()).open_as_of).toBe('8900');
+    // the open doc rejected (DOC_*): the sent value
+    await push(cloud, f.branchKey, at(10_000, 9_900, [{ ...pushDoc(open, 200), doc: { ...open, extra: 1 } }]));
+    expect((await sync()).open_as_of).toBe('9900');
+  });
+
   it('equal hash → unchanged; higher seq stores; equal seq with a new hash stores; lower seq → stale; higher generation stores', async () => {
     const a = ownerDoc(branch, 'DAY_1');
     const b = ownerDoc(branch, 'DAY_1', (d) => {
