@@ -529,3 +529,7 @@ Every lane task is done when: (1) the failing-first test output is in the PR bod
 - **HIGH everywhere money, close, outbox, shifts, day close, adapter, reopen / tables, buyer privacy, approvals and print retry move;** NORMAL only for settings shapes, seeds, docs builders, audit maps, text and screens (bar the pad).
 - **Known gaps** (§12.7, §12.4, §1.3, `pro_rata`) excluded by a global rule.
 - **P0.G patch (2026-11-19):** the gap sweep rows are patched into the rows above (marker "⚠️ P0.G (G-n)") and listed in "Gap sweep patches (P0.G …)"; new rows P0.1b, P0.3c, P0.19a–d; P0.18 moved after task 7; cloud migrations are 0014 / 0015.
+
+## 13. Follow-ups after merges
+
+- **07g D7G-2 (05 v1.0.94, lane `lane-05/desk-07g`):** when 07 and this lane are both on main, add a test that 07's after-print void count = desk's Removed-after-check-bill count on the same day.
