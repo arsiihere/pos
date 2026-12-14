@@ -112,7 +112,10 @@ export async function rushOff(page: Page): Promise<void> {
 export async function shiftOpen(page: Page, lang: Lang): Promise<void> {
   await page.evaluate(() => (window.location.hash = '#/shift'));
   const open = page.getByRole('button', { name: tr(lang, 'billing.shift.open') });
-  const title = page.getByText(tr(lang, 'billing.shift.open_title'));
+  // the classic shift screen's own step (ShiftScreen `.b5-step`), exactly: a bare getByText also matched "Open your shift
+  // to take money" / the open card's "Open your shift to start taking money" while #/shift was still mounting, chose this
+  // path with no classic form on the page, and waited out the test on its input (BUG-4, lane-05/desk-07f CI kiosk 3/6)
+  const title = page.locator('.b5-step').filter({ hasText: new RegExp(`^\\s*${escapeRe(tr(lang, 'billing.shift.open_title'))}\\s*$`) });
   // the shift screen reads the person's shift first: wait for its answer — the open form, or the open shift's state
   // chip — before deciding (a check while it still loads skipped opening, and the payment later got SHIFT_NOT_OPEN)
   // ⚠️ 05 v1.0.43 DU-20: my open shift is counted on the redrawn screen (data-shift-state=open); the classic screen's chip on a phone / portrait
@@ -147,22 +150,23 @@ async function openOnCard(page: Page, lang: Lang, card: ReturnType<Page['locator
   const go = card.locator('[data-open-shift-go]');
   const held = card.locator('[role="alert"]', { hasText: after.trim() });
   await expect(go.or(held).first()).toBeVisible({ timeout: 15_000 });
-  const free = async () => {
+  // the holder's shift closed by the test hub, then the card read again: a card that says the drawer is held shows no
+  // chips and no Open shift, so both the on-load path and the refused-open path reload it before opening (the refused
+  // path once clicked the chips on the held card and waited out the test: BUG-4 on lane-05/desk-07f CI kiosk 3/6)
+  const freeAndReload = async () => {
     const text = ((await held.first().textContent()) ?? '').replace(/[\u2066-\u2069]/g, '');
     const from = before.trim() === '' ? 0 : text.indexOf(before.trim()) + before.trim().length;
     await t1Hub({ kind: 'freeDrawer', name: text.slice(from, text.indexOf(after.trim(), from)).trim() });
-  };
-  if (await held.count() > 0 && (await go.count()) === 0) {
-    await free();
     await page.evaluate(() => (window.location.hash = '#/takeaway'));
     await page.evaluate(() => (window.location.hash = '#/shift'));
     await expect(go).toBeVisible({ timeout: 15_000 });
-  }
+  };
+  if (await held.count() > 0 && (await go.count()) === 0) await freeAndReload();
   await card.locator('.dk-chips button', { hasText: lang === 'ur' ? 'دراز خالی ہے' : 'Drawer is empty' }).click();
   await go.click();
   await expect.poll(async () => (await card.count()) === 0 || (await held.count()) > 0, { timeout: 15_000 }).toBe(true);
   if ((await held.count()) > 0) {
-    await free();
+    await freeAndReload();
     await card.locator('.dk-chips button', { hasText: lang === 'ur' ? 'دراز خالی ہے' : 'Drawer is empty' }).click();
     await go.click();
   }
