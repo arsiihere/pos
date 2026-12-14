@@ -30,6 +30,14 @@ describe('[07 §8] owner-view money', () => {
     expect(moneyShort(615_000)).toBe('Rs 6,150');
     expect(moneyShort(18_240_000)).not.toMatch(/lakh|lac/i);
   });
+
+  it('[Q07-94, v0.9.9 §23] Urdu: the same units in Urdu words (ملین, ہزار), the figure in its own LTR isolate', () => {
+    setLanguage('ur');
+    expect(moneyShort(145_384_000)).toBe('\u2068Rs 1.45\u2069\u00a0ملین');
+    expect(moneyShort(6_630_000)).toBe('\u2068Rs 66\u2069\u00a0ہزار');
+    expect(moneyShort(615_000)).toBe('Rs 6,150');
+    expect(moneyShort(145_384_000)).not.toMatch(/million|k\b|lakh/i);
+  });
 });
 
 describe('[07 §3.6, §8] comparisons', () => {

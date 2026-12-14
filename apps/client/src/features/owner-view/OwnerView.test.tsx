@@ -1967,3 +1967,15 @@ describe('[Q07-84, v0.9.9 §23] Urdu: "2:31 PM تک" keeps a visible space after
     expect(q('.ov-stamp')?.textContent).toMatch(/2:31 PM\u2069?\u00a0تک/);
   });
 });
+
+describe('[Q07-94, v0.9.9 §23] Urdu All branches: the total in Urdu words; a count stays with its words', () => {
+  it('"ملین", never "million"; "9 چیزیں دیکھنی ہیں" joined by a no-break space', async () => {
+    setLanguage('ur');
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: BRANCHES })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    const line = q('[data-one-line]')!.textContent!;
+    expect(line).toContain('ملین');
+    expect(m.text()).not.toMatch(/million/);
+    expect(line).toMatch(/\d\u00a0چیزیں/);
+  });
+});

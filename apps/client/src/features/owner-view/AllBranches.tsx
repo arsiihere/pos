@@ -131,7 +131,8 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
           <span>{fill(t('owner_view.all.total'), { n: String(n) })}</span>
         </header>
         <p className="ov-hero__v">
-          <Ltr>{moneyShort(view.total.sales_minor)}</Ltr>
+          {/* Q07-94: in Urdu the short form carries its own isolate and an Urdu unit word after it */}
+          <span className="ov-short">{moneyShort(view.total.sales_minor)}</span>
         </p>
         <p className="ov-hero__s">
           <Rs minor={view.total.sales_minor} />
