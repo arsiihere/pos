@@ -365,7 +365,7 @@ export function branchCard(branch_id: string, business_date: string, home: Owner
 }
 
 /** D22 combined total; no ranking (cards keep the caller's order). */
-export function composeBranches(business_date: string, cards: readonly OwnerBranchCard[]): OwnerBranchesView {
+export function composeBranches(business_date: string | null, cards: readonly OwnerBranchCard[]): OwnerBranchesView {
   const withSession = cards.filter((c) => c.business_day_id !== null);
   const usualKnown = withSession.length > 0 && withSession.every((c) => c.sales_usual.usual_minor !== null);
   return {

@@ -85,7 +85,8 @@ export function AllBranches({
 
 /** QA1 MINOR: the date the cards show ("Fri 11 Dec · today"). Times sit on each card (its data time, Q07-44). */
 function DateLine({ view, today, stale }: { view: OwnerBranchesView; today: boolean; stale: boolean }) {
-  const d = dateLabel(view.business_date);
+  // v0.9.7 Q07-65: null when the cards differ (lane D labels each card); until then the newest card date
+  const d = dateLabel(view.business_date ?? view.cards.map((c) => c.business_date).sort().at(-1) ?? '');
   return (
     <div className={`ov-fresh ov-fresh--${stale ? 'stale' : 'closed'}`}>
       <span className="ov-pill" data-all-date>

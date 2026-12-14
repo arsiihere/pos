@@ -485,7 +485,8 @@ export interface OwnerBranchCard {
 }
 
 export interface OwnerBranchesView {
-  business_date: string;
+  /** v0.9.7 Q07-65: the cards' date when they share one; null when they differ (each card names its own). */
+  business_date: string | null;
   cards: OwnerBranchCard[];
   /** D22 combined total. A usual is summed only when every card with a session has one. */
   total: { sales_minor: number; sales_usual_minor: number | null; leak_total_minor: number; rules_n: number };
