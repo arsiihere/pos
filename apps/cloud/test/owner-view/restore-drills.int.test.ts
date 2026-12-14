@@ -364,12 +364,48 @@ describe('[07 T18b] restore drills (hub ↔ cloud)', () => {
     sale(hub, 'B4', 4_000, { shift: 'SH1' });
     hub.clock.advance(MIN);
     await tick(hub);
-    expect(pushErrors(hub)).toEqual([]); // accepted; this push still carried the held version's time (§7.2 step 1)
-    hub.clock.advance(MIN);
-    await tick(hub); // the next tick: the cloud holds the current hash, so open_as_of follows the hub again
+    expect(pushErrors(hub)).toEqual([]); // accepted: v0.9.7 Q07-66, the cloud sets open_as_of = hub_time at once
     const h = await look();
     expect(h.not_live).toBeNull();
     expect(h.money?.sales_minor).toBe(10_000);
+    expect(h.as_of).toBe(hub.clock.branchNow());
+  });
+
+  it('[v0.9.7 §21 Q07-66, the QA steps] no false "Data delayed": the first push after a quiet 5 min, and the first push after a Reset, are Live as of that push', async () => {
+    const MIN = 60_000;
+    const hub = await ownerHub(real());
+    openShift(hub, 'SH1');
+    sale(hub, 'B1', 1_000, { shift: 'SH1' });
+    await drain(hub);
+    const app = ownerAppApi();
+    const home = async () => {
+      const r = await app.home(null);
+      if (!r.ok || r.data.building) throw new Error('owner home not ready');
+      return r.data.home;
+    };
+    const seen = () => cloud.pool.query('UPDATE branches SET hub_last_seen_at = $3 WHERE tenant_id = $1 AND branch_id = $2', [f.tenantId, f.branches[0], cloud.clock.branchNow()]);
+    // (a) quiet for 6 min (heartbeats only), then a sale; the regular tick pushes it
+    for (let m = 1; m <= 6; m += 1) {
+      hub.clock.advance(MIN);
+      cloud.clock.set(cloud.clock.branchNow() + MIN);
+      await tick(hub);
+      await seen();
+    }
+    sale(hub, 'B2', 2_000, { shift: 'SH1' });
+    hub.clock.advance(MIN);
+    cloud.clock.set(cloud.clock.branchNow() + MIN);
+    await tick(hub);
+    let h = await home();
+    expect(h.not_live).toBeNull();
+    expect(h.money?.sales_minor).toBe(3_000);
+    expect(h.as_of).toBe(hub.clock.branchNow());
+    // (b) right after a Reset: the first push of the new generation
+    await expect(ownerSync(hub.app).reset({ reason: 'admin', actor_id: STAFF.manager, device_id: 'hub' })).resolves.toEqual({ generation: 2 });
+    hub.clock.advance(MIN);
+    cloud.clock.set(cloud.clock.branchNow() + MIN);
+    await drain(hub);
+    h = await home();
+    expect(h.not_live).toBeNull();
     expect(h.as_of).toBe(hub.clock.branchNow());
   });
 

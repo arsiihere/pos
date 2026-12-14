@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { statementCounter } from '../helpers/statement-counter';
 import { ownerWorker } from '../../src/owner-view/worker';
 import { openSession, pairDevice, type TestHub } from '../helpers/test-hub';
-import { build, closeDay, closeShift, openDay, openShift, sale, sessionId, startOwnerHub, STAFF, today } from './fixtures';
+import { aPaymentAdded, anInvoiceCredited } from '@pos/events/testing';
+import { build, closeDay, closeShift, on, openDay, openShift, plainTotals, put, sale, sessionId, startOwnerHub, STAFF, today } from './fixtures';
 
 let hub: TestHub;
 let counter: ReturnType<typeof statementCounter>;
@@ -198,6 +199,22 @@ describe('[07 §6.1, T8] hub owner reads', () => {
     const leaks = await get<{ dates: string[]; kinds: unknown }>(`owner-leaks?from=${date}&to=${date}`);
     expect(leaks.statements).toBe(2);
     expect(leaks.data.dates).toEqual([date]);
+  });
+
+  it('[v0.9.7 §21 Q07-63] owner-sales over 7 dates with a cash refund each day: Σ staff = Σ payment methods', async () => {
+    openShift(hub);
+    sale(hub, 'B1', 60_000);
+    sale(hub, 'B2', 50_000, { taker: STAFF.manager });
+    put(hub, [on(aPaymentAdded(), 'B2', { payment_id: 'P_OUT_B2', bill_id: 'B2', split_no: 1, mode_id: 'cash', payment_class: 'cash', direction: 'out', amount_minor: 15_000, tendered_minor: null, change_minor: null, taken_by_staff_id: STAFF.cashier, shift_id: 'SH1' })]);
+    put(hub, [on(anInvoiceCredited(), 'B2', { invoice_id: 'CR_B2', number: 900, invoice_ref: 'AC1-C000900', bill_id: 'B2', business_date: today(hub).business_date, issued_at: hub.clock.branchNow(), ...plainTotals(15_000), payment_ids: ['P_OUT_B2'], ref_invoice_id: 'INV_B2', ref_invoice_ref: 'AC1-S000900', closed_by: STAFF.manager, return_id: 'RET_B2' })], STAFF.manager);
+    const doc = (await build(hub, sessionId(hub))).doc;
+    const x = addDays(today(hub).business_date, -1);
+    for (let d = 0; d < 7; d += 1) store(copyOn(doc, addDays(x, -d), 0, doc.sums.money.sales_minor, `BD_R_${d}`));
+    const res = await get<{ money: { by_mode: Array<{ net_minor: number }>; takings: Array<{ net_minor: number }> } }>(`owner-sales?from=${addDays(x, -6)}&to=${x}`);
+    expect(res.status, JSON.stringify(res.error)).toBe(200);
+    const sum = (rows: ReadonlyArray<{ net_minor: number }>) => rows.reduce((n, r) => n + r.net_minor, 0);
+    expect(sum(res.data.money.by_mode)).toBe(7 * 95_000);
+    expect(sum(res.data.money.takings)).toBe(sum(res.data.money.by_mode));
   });
 
   it('[Q07-7] owner-sales over 28 dates: each date\'s usual uses the history pool, the range\'s own earlier dates included', async () => {

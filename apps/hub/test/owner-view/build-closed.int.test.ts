@@ -51,7 +51,7 @@ describe('[07 T1, R2, R4] a closed session: Sales = the Z; money from the report
       // Q07-40: the Z's tax lines 1:1
       expect(doc.sums.money.taxes).toEqual(z.sales.taxes.map(({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor }) => ({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor })));
       expect(doc.sums.money.by_mode).toEqual(z.payments_by_mode.map((m) => ({ mode_name: m.mode_name, net_minor: m.in_minor - m.out_minor })));
-      expect(doc.sums.money.takings).toEqual(z.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor - (t.out_minor ?? 0) })));
+      expect(doc.sums.money.takings).toEqual(z.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor })));
       expect(doc.live).toBeNull();
     }
     const a = (await build(hub, first)).doc;

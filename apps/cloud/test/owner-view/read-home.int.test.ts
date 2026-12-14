@@ -160,7 +160,8 @@ describe('[07 §6.3] GET /v1/admin/owner-view/home', () => {
     expect(response.json().data).toMatchObject({ now: HUB, as_of: HUB, not_live_since: T });
   });
 
-  it('[T21] an earlier-hub open session is shown without live and labelled; a hidden session is 404', async () => {
+  it('[T21, v0.9.7 Q07-69] an earlier-hub open session is shown without live and labelled, now = last_hub_time; a hidden session is 404', async () => {
+    cloud.clock.set(T + 2 * 60_000); // the cloud is past the hub's last push
     const lost = doc(A, { date: '2026-12-09', id: 'LOST', closed: false }, (d) => {
       d.live!.open_bills = [{ kind: 'bill', ref: 'bill:B1', label: 'T4', opened_at: HUB, due_minor: 4_500 }];
     });
@@ -175,6 +176,8 @@ describe('[07 §6.3] GET /v1/admin/owner-view/home', () => {
     expect(data.open).toBe(false);
     expect(data.open_now).toBeNull();
     expect(data.open_bills).toEqual([]);
+    // v0.9.7 §21 Q07-69: an earlier-hub open session is not live: compose now stops at last_hub_time (never cloud now)
+    expect(data.now).toBe(HUB);
     const hidden = await home(`branch_id=${A}&business_day_id=OLD8`);
     expect(hidden.statusCode).toBe(404);
     expect(hidden.json().error.code).toBe('BUSINESS_DAY_NOT_FOUND');
@@ -185,7 +188,15 @@ describe('[07 §6.3] GET /v1/admin/owner-view/home', () => {
     expect((await home(`branch_id=${A}&business_day_id=NOPE`)).json().error.code).toBe('BUSINESS_DAY_NOT_FOUND');
     const empty = await home(`branch_id=${f.branches[1]}`);
     expect(empty.statusCode).toBe(404);
-    expect(empty.json().error).toMatchObject({ code: 'BUSINESS_DAY_NOT_FOUND', details: { business_day_id: null } });
+    expect(empty.json().error).toMatchObject({ code: 'BUSINESS_DAY_NOT_FOUND', details: { business_day_id: null, last_push_at: null, utc_offset_ms: null } });
+    // v0.9.7 Q07-19: a synced branch with no day yet → its last push and zone ("No days yet · hub connected, last heard h:mm")
+    await cloud.pool.query(
+      `INSERT INTO branch_owner_sync (tenant_id, branch_id, generation, last_push_at, last_hub_time, utc_offset_ms) VALUES ($1, $2, 1, $3, $3, 18000000)`,
+      [f.tenantId, f.branches[1], T - 45_000],
+    );
+    expect((await home(`branch_id=${f.branches[1]}`)).json().error.details).toEqual({ business_day_id: null, last_push_at: T - 45_000, utc_offset_ms: 18_000_000 });
+    // an unknown id names only the id
+    expect((await home(`branch_id=${A}&business_day_id=NOPE`)).json().error.details).toEqual({ business_day_id: 'NOPE' });
   });
 
   it('[T19] a branch the owner may not see → 404 BRANCH_NOT_FOUND before any statement', async () => {

@@ -78,6 +78,8 @@ describe('[07 §7.2 step 3, T14] owner push', () => {
     expect(body.docs.map((d) => (d as OwnerPushDoc).business_day_id)).toEqual(['BDO', 'BD9', 'BD8', 'BD7', 'BD6', 'BD5', 'BD4']);
     // v0.9.6 Q07-51: the cloud holds no version of the open doc yet (pending, never pushed) → open_as_of null, not now
     expect(body).toMatchObject({ hub_time: now(), generation: 4, open_business_day_id: 'BDO', open_as_of: null });
+    // v0.9.7 Q07-19 (owner 12-14): the hub clock's UTC offset rides on every push, so the cloud knows the branch's zone
+    expect(body.utc_offset_ms).toBe(-new Date(now()).getTimezoneOffset() * 60_000 || 0);
     const first = OwnerPushDoc.parse(body.docs[0]);
     expect(first).toEqual({ business_day_id: 'BDO', schema_version: 1, doc_hash: 'H_BDO', built_seq: 100, as_of: 500, doc: { meta: { business_day_id: 'BDO' }, filler: '' } });
   });

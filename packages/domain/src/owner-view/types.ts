@@ -464,7 +464,8 @@ export interface OwnerBranchCard {
   business_day_id: string | null;
   /** Q07-42: the branch's Home `open` (a live open session, not from an earlier hub); false for a closed day or none. */
   open: boolean;
-  /** D-3: the doc's `meta.utc_offset_ms` (the newest session's), so the client never assumes a zone; null without a session. */
+  /** D-3: the doc's `meta.utc_offset_ms` (the newest session's), so the client never assumes a zone. Without a session
+   *  (v0.9.7 Q07-19): the zone of the branch's last push; null when it never pushed. */
   utc_offset_ms: number | null;
   /** Q07-44: the branch's data time (its Home `as_of`); null without a session. */
   as_of: number | null;
@@ -482,10 +483,14 @@ export interface OwnerBranchCard {
   not_closed_earlier_hub: boolean;
   /** v0.9.6 Q07-19: the cloud has had a push from the branch's hub; false → "Not synced yet". */
   synced: boolean;
+  /** v0.9.7 Q07-19: the branch's last push (cloud clock), null when never; the cloud read fills it. Without a session
+   *  the card's utc_offset_ms is the zone that push came with. */
+  last_push_at: number | null;
 }
 
 export interface OwnerBranchesView {
-  business_date: string;
+  /** v0.9.7 Q07-65: the cards' date when they share one; null when they differ (each card names its own). */
+  business_date: string | null;
   cards: OwnerBranchCard[];
   /** D22 combined total. A usual is summed only when every card with a session has one. */
   total: { sales_minor: number; sales_usual_minor: number | null; leak_total_minor: number; rules_n: number };

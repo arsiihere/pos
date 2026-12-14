@@ -188,15 +188,19 @@ export async function ingestOwnerDays(
       const result = r.stored ? 'stored' : r.prior_hash === row.doc_hash ? 'unchanged' : 'stale';
       results[index] = { business_day_id: row.business_day_id, result };
     }
+    // v0.9.7 Q07-66: this push stored or confirmed the open doc → the cloud holds the hub's data as of hub_time; else
+    //    the hub's sent value (the held version's time) stands
+    const openHeld = results.some((r) => r !== undefined && r.business_day_id === push.open_business_day_id && (r.result === 'stored' || r.result === 'unchanged'));
+    const openAsOf = openHeld ? push.hub_time : push.open_as_of;
     // 4. freshness for heartbeats too; GREATEST so a restored cloud never hands out a generation twice (C-12); max_hub_seq
     //    starts again (and needs_reset clears) when the generation rose
     await repo.query(
-      `UPDATE branch_owner_sync SET last_push_at = $4, last_hub_time = $5, open_business_day_id = $6, open_as_of = $7,
+      `UPDATE branch_owner_sync SET last_push_at = $4, last_hub_time = $5, open_business_day_id = $6, open_as_of = $7, utc_offset_ms = $10,
               generation = GREATEST(generation, $8),
               max_hub_seq = CASE WHEN $8 > generation THEN $9 ELSE GREATEST(max_hub_seq, $9) END,
               needs_reset = CASE WHEN $8 > generation THEN false ELSE needs_reset END
         WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`,
-      [branchId, now, push.hub_time, push.open_business_day_id, push.open_as_of, push.generation, push.hub_seq],
+      [branchId, now, push.hub_time, push.open_business_day_id, openAsOf, push.generation, push.hub_seq, push.utc_offset_ms],
     );
     return { status: 'ok', results: results as OwnerDocResult[] };
   });

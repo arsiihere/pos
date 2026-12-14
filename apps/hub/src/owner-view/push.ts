@@ -11,6 +11,7 @@ import { OWNER_PUSH_MAX_DOCS } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { Clock } from '../lib/clock.js';
 import type { OwnerSyncClient } from './cloud-client.js';
+import { hubTime } from '../lib/hub-time.js';
 
 const gzip = promisify(gzipCb);
 
@@ -86,7 +87,7 @@ export async function pushOwnerDays(deps: OwnerPushDeps, open: { id: string | nu
   // open doc's current hash does it follow the hub (now when current, else its build time); while the open doc is
   // pending or set aside it stays at the held version's time, so the cloud's E15′ turns "Data delayed" after 5 min.
   const openAsOf = open.id === null ? null : head.open_held_current === 1 ? (open.current ? now : head.open_built_at) : head.open_held_at;
-  const envelope = `{"hub_time":${now},"generation":${head.generation},"hub_seq":${head.hub_seq},"open_business_day_id":${JSON.stringify(open.id)},"open_as_of":${JSON.stringify(openAsOf)},"docs":[`;
+  const envelope = `{"hub_time":${now},"utc_offset_ms":${hubTime(deps.clock).utc_offset_ms},"generation":${head.generation},"hub_seq":${head.hub_seq},"open_business_day_id":${JSON.stringify(open.id)},"open_as_of":${JSON.stringify(openAsOf)},"docs":[`;
   // The stored doc_json goes into the body as it is (no parse and re-stringify).
   const entries = pending.map(
     (r) =>

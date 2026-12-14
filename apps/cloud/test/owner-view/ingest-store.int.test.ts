@@ -88,6 +88,42 @@ describe('[07 T18] store rule', () => {
     });
   });
 
+  it('[v0.9.7 §21 Q07-66] open_as_of = hub_time when this push stores or confirms (unchanged) the open doc; else the hub\'s sent value; still 3 statements', async () => {
+    const open = ownerDoc(branch, 'DAY_OPEN');
+    const other = ownerDoc(branch, 'DAY_OTHER');
+    const at = (hub_time: number, open_as_of: number | null, docs: unknown[]) => body(1, docs, { hub_time, open_business_day_id: 'DAY_OPEN', open_as_of });
+    // stores the open doc: the old held time the hub sent is replaced by hub_time
+    await push(cloud, f.branchKey, at(5_000, 1_000, [pushDoc(open, 100)]));
+    expect(counter.count).toBe(3);
+    expect((await sync()).open_as_of).toBe('5000');
+    // confirms it (unchanged): hub_time too
+    await push(cloud, f.branchKey, at(6_000, 1_000, [pushDoc(open, 100)]));
+    expect((await sync()).open_as_of).toBe('6000');
+    // the open doc refused as stale: the hub's sent value (the held version's time)
+    const older = ownerDoc(branch, 'DAY_OPEN', (d) => {
+      d.sums.money.sales_minor -= 100;
+    });
+    expect(results(await push(cloud, f.branchKey, at(7_000, 6_500, [pushDoc(older, 90)])))[0]!.result).toBe('stale');
+    expect((await sync()).open_as_of).toBe('6500');
+    // the open doc not in this push (a heartbeat, or only another day): the sent value
+    await push(cloud, f.branchKey, at(8_000, 7_900, [pushDoc(other, 100)]));
+    expect((await sync()).open_as_of).toBe('7900');
+    await push(cloud, f.branchKey, at(9_000, 8_900, []));
+    expect((await sync()).open_as_of).toBe('8900');
+    // the open doc rejected (DOC_*): the sent value
+    await push(cloud, f.branchKey, at(10_000, 9_900, [{ ...pushDoc(open, 200), doc: { ...open, extra: 1 } }]));
+    expect((await sync()).open_as_of).toBe('9900');
+  });
+
+  it('[v0.9.7 §21 Q07-19, owner 12-14] step 4 stores the push\'s utc_offset_ms (the branch zone, known before any day); a lower generation leaves it', async () => {
+    const zone = async () => (await cloud.pool.query(`SELECT utc_offset_ms FROM branch_owner_sync WHERE tenant_id = $1 AND branch_id = $2`, [f.tenantId, branch])).rows[0].utc_offset_ms;
+    await push(cloud, f.branchKey, body(2, [], { utc_offset_ms: -12_600_000 }));
+    expect(counter.count).toBe(3);
+    expect(await zone()).toBe(-12_600_000);
+    await push(cloud, f.branchKey, body(1, [], { utc_offset_ms: 3_600_000 })); // reset_required: nothing moves
+    expect(await zone()).toBe(-12_600_000);
+  });
+
   it('equal hash → unchanged; higher seq stores; equal seq with a new hash stores; lower seq → stale; higher generation stores', async () => {
     const a = ownerDoc(branch, 'DAY_1');
     const b = ownerDoc(branch, 'DAY_1', (d) => {

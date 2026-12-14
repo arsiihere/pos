@@ -105,7 +105,8 @@ describe('[07 §6.3] GET /v1/admin/owner-view/sales and /leaks', () => {
     await seed();
     const response = await read('leaks', `branch_id=${A}&from=2027-01-01&to=2027-01-05`);
     expect(response.statusCode).toBe(404);
-    expect(response.json().error).toMatchObject({ code: 'BUSINESS_DAY_NOT_FOUND', details: { business_day_id: null, from: '2027-01-01', to: '2027-01-05' } });
+    // v0.9.7 Q07-19: plus the branch's last push and zone (null zone: this sync row never stored one)
+    expect(response.json().error).toMatchObject({ code: 'BUSINESS_DAY_NOT_FOUND', details: { business_day_id: null, from: '2027-01-01', to: '2027-01-05', last_push_at: T, utc_offset_ms: null } });
   });
 
   it('[T19] a branch the owner may not see → 404 BRANCH_NOT_FOUND before any statement; in ROUTE_CASES', async () => {

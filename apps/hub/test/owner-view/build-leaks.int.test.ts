@@ -191,4 +191,23 @@ describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 
     expect(doc.sums.evidence.void.map((e) => [e.ref, e.after_print, e.requester_id])).toEqual([[`line:${shown.line}`, true, STAFF.cashier]]);
     expect(doc.sums.leaks.void).toMatchObject({ value_minor: unitPrice(shown.line), count: 1, after_print_count: 1, after_print_minor: unitPrice(shown.line) });
   });
+
+  it('[v0.9.7 §21 Q07-68] an open takeaway: the check print is found by the line\'s order (its bill key), so the removal counts before payment', async () => {
+    hub = await startOwnerHub();
+    const day = sessionId(hub);
+    const open = takeawayOrder(hub, { prefix: 'OT' });
+    const db = hub.deps.db;
+    db.prepare("UPDATE orders SET bill_key = 'KEY_OT' WHERE order_id = ?").run(open.order_id);
+    put(hub, [on(aBillOpened(), 'B_OT', { bill_id: 'B_OT', scope: 'key', seating_id: null, bill_key: 'KEY_OT', order_type: 'takeaway' })]);
+    expect(db.prepare("SELECT COUNT(*) FROM bill_orders WHERE bill_id = 'B_OT'").pluck().get()).toBe(0); // pay later: no bill_orders row yet
+    hub.clock.advance(1_000);
+    const t = hub.clock.branchNow();
+    db.prepare("INSERT INTO print_jobs (job_id, kind, printer_id, payload, created_at, acked_at) VALUES ('JOT', 'document', 'PR1', '{}', ?, ?)").run(t, t + 10);
+    db.prepare("INSERT INTO bill_print_jobs (job_id, bill_id, doc_kind, created_at) VALUES ('JOT', 'B_OT', 'check', ?)").run(t);
+    hub.clock.advance(1_000);
+    put(hub, [OI(open.order_id, 'ItemRemoved', { order_item_id: open.line })], STAFF.cashier);
+    const { doc } = await build(hub, day); // the bill is still open
+    expect(doc.sums.evidence.void.map((e) => [e.ref, e.after_print])).toEqual([[`line:${open.line}`, true]]);
+    expect(doc.sums.leaks.void).toMatchObject({ count: 1, after_print_count: 1, after_print_minor: unitPrice(open.line) });
+  });
 });
