@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { AlertBandSlot } from '../../alerts/band-slot';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { createPinPad, PIN_MIN, type AnswerOutcome, type PinPad } from '../../alerts/answer';
@@ -425,7 +426,11 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
   return (
     <div className="dk-root dk-root--phone dk-u4-phone" data-phone="approve">
       <PhoneTop title={dt('appr.title')} sub={sub} count={p.inboxCount} onBack={p.onBack} onInbox={p.onInbox} />
-      <div className="ph-b">{body}</div>
+      <div className="ph-b">
+        {/* ⚠️ 01d v1.3.41 QA26-3 (integration): the alert band at the top of the page's scrolling region */}
+        <AlertBandSlot />
+        {body}
+      </div>
     </div>
   );
 }

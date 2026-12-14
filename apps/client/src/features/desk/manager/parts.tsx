@@ -4,6 +4,7 @@ import { t, type MessageKey } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { NOT_RECEIVED_REASONS, type NotReceivedReason } from '../../billing/contracts';
 import { billingErrorKey } from '../../billing/errors';
+import { AlertBandSlot } from '../../alerts/band-slot';
 import { Ico, Tm, off } from '../parts';
 import { DtText, dt } from '../i18n';
 import { clockText, money } from '../format';
@@ -62,6 +63,8 @@ export function DaySub({ v }: { v: Pick<TodayView, 'business_date' | 'prev_day' 
 export function MgrRoot({ online, asOf, utcOffsetMs, children }: { online: boolean; asOf: number | null; utcOffsetMs: number; children: React.ReactNode }) {
   return (
     <div className="dk-root dk-root--kiosk dk-mgr" data-offline={online ? undefined : ''}>
+      {/* ⚠️ 01d v1.3.41 QA26-3 (integration): the phone's alert band, at the top of the page's one scrolling region */}
+      <AlertBandSlot />
       {!online && (
         <div className="tk-banner tk-banner--danger" role="alert">
           <Ico n="wifioff" />

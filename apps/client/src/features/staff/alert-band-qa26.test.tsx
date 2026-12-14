@@ -1,9 +1,17 @@
+// S35 f keeps node:* out of the browser code; this test reads the ui-kit CSS source from disk (vitest serves a
+// `.css?raw` import empty), as manager-qa19.test.tsx does
+/* eslint-disable no-restricted-imports */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+/* eslint-enable no-restricted-imports */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { topRoomPx } from '../alerts/Banner';
 import { createManagerFixture, FIXTURE_REQUESTS } from '../desk/testing/manager-fake';
 import { ManagerHome } from '../desk/manager/ManagerHome';
 import { alertBandShown, phoneCardInFlow } from './StaffApp';
+import { AlertBandSlotContext } from '../alerts/band-slot';
+import { MgrRoot } from '../desk/manager/parts';
 
 // ⚠️ 01d v1.3.41 QA26-3 (docs/reviews/00-qa26.md): nothing that arrives at the top of a phone screen pushes the page —
 // the phone's alert band is always there while the card sits in the page flow, a column's top room is one fixed height
@@ -63,5 +71,44 @@ describe('[01d v1.3.41 QA26-3] Manager tools: the Requests block', () => {
     const again = m.container.querySelector('[data-mgr-requests]')!;
     expect(again.querySelectorAll('.dk-mgr-reqs__rows [data-req]').length, 'the rows scroll inside it').toBe(FIXTURE_REQUESTS.length);
     expect(again.textContent).not.toContain('No requests waiting');
+  });
+});
+
+// ⚠️ 01d v1.3.41 QA26-3 (integration, 56100224: kiosk QA19-2 "the CLOSE box … covered by ph-band__empty"): on a page
+// that scrolls as one region the band is the first block of that region — part of the page layout, never a strip above
+// it. The e2e 05-manager-qa26 "[01d QA26-3 integration]" walks every Manager tools page; these pin the wiring.
+describe('[01d v1.3.41 QA26-3 integration] the band in the page\'s scrolling region', () => {
+  it('a Manager tools page root holds the band\'s slot first while the shell shows the band; none without it', () => {
+    const slots: Array<HTMLDivElement | null> = [];
+    const set = (el: HTMLDivElement | null) => slots.push(el);
+    const m1 = mount();
+    m1.render(
+      <AlertBandSlotContext.Provider value={set}>
+        <MgrRoot online={false} asOf={null} utcOffsetMs={0}>
+          <main className="dk-page" />
+        </MgrRoot>
+      </AlertBandSlotContext.Provider>,
+    );
+    const root = m1.container.querySelector('.dk-root.dk-mgr')!;
+    expect(root.firstElementChild?.classList.contains('ph-band-slot'), 'the slot is the first block (above the offline banner too)').toBe(true);
+    expect(slots.at(-1)).toBe(root.firstElementChild);
+    m1.unmount();
+    expect(slots.at(-1), 'the slot is handed back when the page goes').toBe(null);
+    const m2 = mount();
+    m2.render(
+      <MgrRoot online asOf={null} utcOffsetMs={0}>
+        <main className="dk-page" />
+      </MgrRoot>,
+    );
+    expect(m2.container.querySelector('.ph-band-slot'), 'no band (a counter, a tablet): no slot').toBe(null);
+    m2.unmount();
+  });
+
+  it('the kit: the page root is the one scrolling region while it holds the band; the page under it at its own height', () => {
+    const css = readFileSync(resolve(__dirname, '../../../../../packages/ui-kit/components/staff-02-additions.css'), 'utf8');
+    expect(css).toContain('.dk-root.dk-mgr:has(> .ph-band-slot) { overflow-y: auto;');
+    expect(css).toContain('.dk-root.dk-mgr:has(> .ph-band-slot) > .dk-page { overflow: visible; flex: 1 0 auto; }');
+    // never a strip pinned over the content: the band itself is neither sticky nor fixed
+    expect(css).not.toMatch(/\.ph-band[^{]*\{[^}]*position: (sticky|fixed)/);
   });
 });

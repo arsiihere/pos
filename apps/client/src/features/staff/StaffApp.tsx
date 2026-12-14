@@ -5,7 +5,9 @@ import { createHubClock } from '../../app/hub-clock';
 import { navigate, useHashRoute } from '../../app/router';
 import { chooseLanguage, language, t, type Language } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { createPortal } from 'react-dom';
 import { forwardBandScroll } from './alert-band-scroll';
+import { AlertBandSlotContext } from '../alerts/band-slot';
 import { ALERT_CONSTANTS } from '@pos/domain';
 import { createAnswerSender } from '../alerts/answer';
 import { AnswerSheet, NoticeSheet, type Toast } from '../alerts/AnswerSheet';
@@ -1869,8 +1871,12 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // ⚠️ 01d v1.3.41 QA26-3: the phone's fixed alert band (`alertBandShown`)
   const alertBand = alertBandShown(cardInFlow, me !== null, switching);
   // ⚠️ 01d v1.3.41 QA26-3: a drag that starts on the band scrolls the page under it (never a dead strip)
+  // (only where the band sits above the page; inside a page's own scrolling region the page scrolls under the finger itself)
   const bandRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => (alertBand && bandRef.current !== null ? forwardBandScroll(bandRef.current) : undefined), [alertBand]);
+  // ⚠️ 01d v1.3.41 QA26-3 (integration): a page that scrolls as one region (Manager tools) holds the band at its top
+  const [bandSlot, setBandSlot] = useState<HTMLDivElement | null>(null);
+  const bandInPage = alertBand && bandSlot !== null;
+  useEffect(() => (alertBand && !bandInPage && bandRef.current !== null ? forwardBandScroll(bandRef.current) : undefined), [alertBand, bandInPage]);
   // ⚠️ 01d v1.3.11 §8.1 (owner 2026-11-29 QA-R4, UX-9): on a phone the toast and the queued-sent card never float over
   // Close this shift / Carry over N or a row's actions — ⚠️ 01d v1.3.41 QA26-3: inside the alert band, over its card
   const phoneFlow = (
@@ -1879,6 +1885,15 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       <QueuedPaidNotice />
       <QueuedSentCard />
       <ToastView bus={toasts} />
+    </div>
+  );
+  const bandEl = (
+    <div className="ph-band" data-alert-band="" ref={bandRef}>
+      <div className="ph-band__empty" aria-hidden="true">
+        {t('alerts.band_empty')}
+      </div>
+      {banners}
+      {phone && phoneFlow}
     </div>
   );
   const body = (
@@ -2033,20 +2048,18 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           down): where the card sits in the page flow, ONE alert band of a fixed height is always there — the card, the
           toast and the queued cards show inside it — so nothing that comes or goes moves the page under the finger */}
       {alertBand ? (
-        <div className="ph-band" data-alert-band="" ref={bandRef}>
-          <div className="ph-band__empty" aria-hidden="true">
-            {t('alerts.band_empty')}
-          </div>
-          {banners}
-          {phone && phoneFlow}
-        </div>
+        bandInPage ? (
+          createPortal(bandEl, bandSlot)
+        ) : (
+          bandEl
+        )
       ) : (
         <>
           {cardInFlow && banners}
           {phone && phoneFlow}
         </>
       )}
-      {page}
+      <AlertBandSlotContext.Provider value={alertBand ? setBandSlot : null}>{page}</AlertBandSlotContext.Provider>
       {phone && me !== null && <PhoneTabs tabs={tabs} current={currentTab} />}
       {!cardInFlow && banners}
       {me !== null && sheetRow !== null &&

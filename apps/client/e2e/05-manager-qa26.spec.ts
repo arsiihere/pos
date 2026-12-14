@@ -206,3 +206,74 @@ test('[05 QA26-9] the phone\'s return dialog for one share of an equal split rea
     await phone.context.close();
   }
 });
+
+// ⚠️ 01d v1.3.41 QA26-3 (integration, with 05 QA26-7's Close the day side column): the band is part of the page layout,
+// never over the scrolling content — nothing scrolls under it and its empty room never takes a control's place. On
+// 56100224 the band sat above the page's own scrolling region: a control scrolled past the region's top lay under the
+// band's box (QA19-2 kiosk ur: "the CLOSE box … covered by ph-band__empty"). Fails first on 56100224.
+const MGR_PAGES = ['#/to-verify', '#/manager', '#/trail', '#/reports', '#/day-close', '#/days'] as const;
+for (const lang of ['en', 'ur'] as const)
+  test(`[01d QA26-3 integration] (${lang}) every Manager tools page at 390 × 844 and 1568 × 711, top to end: no control ever lies under the alert band or another part of the page; the page's last control is reachable at its end`, async ({ browser }) => {
+    for (const vp of [PHONE, { width: 1568, height: 711 }]) {
+      const phone = await ui.screenOn(browser, g.baseURL, g.imranPhone, { viewport: vp, lang });
+      await ui.signIn(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, vp.width < 600);
+      try {
+        for (const hash of MGR_PAGES) {
+          const what = `QA26-3 integ ${lang} ${vp.width} ${hash}`;
+          await phone.page.evaluate((h) => (window.location.hash = h), hash);
+          await expect(phone.page.locator('.ph-band'), `${what}: the band shows`).toHaveCount(1, { timeout: 15_000 });
+          // the page's content: a Manager tools page, or To verify as cards on a phone (05 DU-25)
+          await expect(phone.page.locator('.dk-mgr .dk-page, .dk-u4-phone .ph-b'), `${what}: the page`).toHaveCount(1, { timeout: 15_000 });
+          await expect.poll(async () => Object.keys(await controls(phone.page)).length, { timeout: 15_000 }).toBeGreaterThan(0);
+          await phone.page.waitForTimeout(1_500); // the page's own reads land
+          const walk = await phone.page.evaluate(async () => {
+            const band = document.querySelector('.ph-band')!;
+            const main = document.querySelector('.dk-mgr .dk-page, .dk-u4-phone .ph-b')!;
+            let sc: Element | null = main;
+            while (sc !== null && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+            const region = sc ?? document.scrollingElement!;
+            const under: string[] = [];
+            const covered: string[] = [];
+            const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+            for (let top = 0; ; top += 60) {
+              region.scrollTop = top;
+              await frame();
+              const b = band.getBoundingClientRect();
+              for (const el of main.querySelectorAll<HTMLElement>('button, a, input, [role="button"]')) {
+                const r = el.getBoundingClientRect();
+                if (r.width === 0 || r.height === 0 || band.contains(el)) continue;
+                const name = `${(el.textContent ?? el.tagName).trim().replace(/\s+/g, ' ').slice(0, 24)} @${Math.round(region.scrollTop)}`;
+                if (r.bottom > b.top + 1 && r.top < b.bottom - 1 && r.right > b.left + 1 && r.left < b.right - 1) under.push(name);
+                // a control shown in the page's visible box is the element on top at its centre (nothing of the page over it)
+                const v = region.getBoundingClientRect();
+                const cx = r.left + r.width / 2;
+                const cy = r.top + r.height / 2;
+                if (cx > Math.max(v.left, 0) && cx < Math.min(v.right, innerWidth) && cy > Math.max(v.top, 0) && cy < Math.min(v.bottom, innerHeight)) {
+                  const hit = document.elementFromPoint(cx, cy);
+                  if (hit !== null && hit !== el && !el.contains(hit) && !hit.contains(el)) covered.push(`${name} under ${String(hit.className).slice(0, 30)}`);
+                }
+              }
+              if (region.scrollTop + region.clientHeight >= region.scrollHeight - 1) break;
+            }
+            // the page's last control, the lowest on screen (a card on the phone's To verify), never one inside the band
+            // (one whose centre is across the screen: a page wider than the phone scrolls sideways — reported, not this check)
+            const across = (e: Element) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2 > 0 && r.left + r.width / 2 < innerWidth; };
+            const all = [...main.querySelectorAll<HTMLElement>('button, input, a, [role="button"], .ph-card, .dk-card')].filter((e) => e.getBoundingClientRect().height > 0 && !band.contains(e) && across(e));
+            const last = all.sort((a, b) => a.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom).at(-1); // the lowest on the page
+            let lastHit = 'no control';
+            if (last !== undefined) {
+              const r = last.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              lastHit = hit !== null && (hit === last || last.contains(hit)) ? 'ok' : `covered by ${hit === null ? 'nothing' : String(hit.className)} (${last.tagName}.${String(last.className)} "${(last.textContent ?? '').trim().slice(0, 20)}" ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)} in ${innerWidth}×${innerHeight}; region ${String(region.className)} ${Math.round(region.scrollTop)}+${region.clientHeight}/${region.scrollHeight})`;
+            }
+            return { under: [...new Set(under)].slice(0, 8), covered: [...new Set(covered)].slice(0, 8), lastHit };
+          });
+          expect(walk.under, `${what}: no control lies under the band at any scroll`).toEqual([]);
+          expect(walk.covered, `${what}: every control in the page's visible box is on top (no side column over a row)`).toEqual([]);
+          expect(walk.lastHit, `${what}: the last control is reachable at the end`).toBe('ok');
+        }
+      } finally {
+        await phone.context.close();
+      }
+    }
+  });
