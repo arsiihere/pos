@@ -305,6 +305,19 @@ describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse 
     expect(container.querySelector('.pos-picker__go > button.pos-btn--primary')?.textContent).toBe('Continue with Gulberg');
   });
 
+  it('[07 v0.9.8 §22 Q07-90] sign in with Urdu chosen: the page has no Urdu strings, so it stays LTR (never English under dir=rtl)', () => {
+    setLanguage('ur');
+    try {
+      act(() => root.render(<LoginView api={api} onLoggedIn={() => {}} />));
+      const page = container.querySelector<HTMLElement>('.pos-page')!;
+      expect(page.querySelector('h1')?.textContent).toBe('Set up your restaurant once. Every branch follows.');
+      expect(page.getAttribute('dir')).toBe('ltr');
+      expect(page.getAttribute('lang')).toBe('en');
+    } finally {
+      setLanguage('en');
+    }
+  });
+
   it('sign in: brand aside with the second sentence marked; the Show button sits in the 56 px affix; a large block Sign in', () => {
     act(() => root.render(<LoginView api={api} onLoggedIn={() => {}} />));
     const aside = container.querySelector('.pos-login > aside.pos-login__aside')!;
