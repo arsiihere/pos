@@ -281,6 +281,34 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     expect(toast(shell)?.text).toBe('Check bill sent to Counter printer');
   });
 
+  it('[05 v1.0.93 D7F-2] Bill: a line removed while the part is open → the cash / card totals re-read (never the old Rs 3,828 / 3,465)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      rounds = [round('O1', [line('karahi', { stage: 'served', served_at: NOW - MIN })])];
+      const queries: Record<string, HubResult<unknown>> = {
+        '/queries/bill?': { ok: true, data: { totals_by_mode: [{ mode_id: 'cash', class: 'cash', tax_rate_bp: 1600, total_minor: 382_800 }, { mode_id: 'card', class: 'digital', tax_rate_bp: 500, total_minor: 346_500 }] } },
+      };
+      const { shell } = fakeShell({ queries });
+      await render(shell);
+      m.click(slotBtn('bill'));
+      await flush();
+      const part = () => m.container.querySelector<HTMLElement>('[data-bill-part]')!;
+      expect(part().querySelector('[data-pay="cash"]')!.textContent).toContain('3,828');
+      queries['/queries/bill?'] = { ok: true, data: { totals_by_mode: [{ mode_id: 'cash', class: 'cash', tax_rate_bp: 1600, total_minor: 255_000 }, { mode_id: 'card', class: 'digital', tax_rate_bp: 500, total_minor: 231_000 }] } };
+      act(() => {
+        shell.live.frame({ type: 'event', seq: 9, event: { event_id: 'E9', event_type: 'ItemRemoved', schema_version: 1, payload: { order_id: 'O1' } } } as never);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+      await flush();
+      expect(part().querySelector('[data-pay="cash"]')!.textContent).toContain('2,550');
+      expect(part().querySelector('[data-pay="card"]')!.textContent).toContain('2,310');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('[05 v1.0.71 QA13-7] printer off: "sent" → "Not printed · Counter printer" from the hub\'s job state; the late ack → "Check bill printed"', async () => {
     rounds = [round('O1', [line('karahi', { stage: 'served', served_at: NOW - MIN })])];
     const job = { job_id: 'J1', doc_kind: 'check', state: 'failed', printer_name: 'Counter printer', last_error: 'offline' };
