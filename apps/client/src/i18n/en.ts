@@ -6014,6 +6014,7 @@ export const en = {
   'owner_view.all.nl_n': '{n} not live',
   'owner_view.all.nl_0': 'all live',
   'owner_view.all.closed_n': '{n} days closed',
+  'owner_view.all.all_closed': 'All days closed',
   'owner_view.all.total': 'All {n} branches together',
   'owner_view.all.order': 'Your branch order. Not ranked.',
   'owner_view.all.things': '{n} to look at',

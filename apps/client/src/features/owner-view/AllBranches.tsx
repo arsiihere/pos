@@ -123,6 +123,8 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
           eye,
           nl: nl.length === 0 ? t('owner_view.all.nl_0') : nl.join(' · '),
         })}
+        {/* Q07-89 (v0.9.8 §22): on Today, after every day has closed, the strip says so */}
+        {today && !live && closed > 0 && ` · ${[...(notLive === 0 ? [] : [fill(t('owner_view.all.nl_n'), { n: String(notLive) })]), t('owner_view.all.all_closed')].join(' · ')}`}
       </p>
       <section className="ov-hero" data-card="all-total">
         <header className="ov-hero__h">

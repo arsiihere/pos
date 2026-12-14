@@ -3730,6 +3730,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.all.nl_n': '{n} لائیو نہیں',
   'owner_view.all.nl_0': 'سب لائیو',
   'owner_view.all.closed_n': '{n} دن بند',
+  'owner_view.all.all_closed': 'تمام دن بند',
   'owner_view.all.total': 'تمام {n} برانچیں مل کر',
   'owner_view.all.order': 'آپ کی برانچوں کی ترتیب۔ درجہ بندی نہیں۔',
   'owner_view.all.things': '{n} دیکھنی ہیں',

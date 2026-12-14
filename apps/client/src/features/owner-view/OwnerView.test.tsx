@@ -1825,3 +1825,14 @@ describe('[Q07-79, v0.9.8 §22] a synced branch with no day: Sales and Leakage s
     }
   });
 });
+
+describe('[Q07-89, v0.9.8 §22] the All-branches strip on Today when every day has closed: "All days closed"', () => {
+  it('A and B closed → "… · All days closed"', async () => {
+    const cards = BRANCHES.cards.map((c) => ({ ...c, open: false, not_live: null, not_live_since: null }));
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    const line = q('[data-one-line]')!.textContent!;
+    expect(line).toMatch(/ · All days closed$/);
+    expect(line).not.toContain('so far');
+  });
+});
