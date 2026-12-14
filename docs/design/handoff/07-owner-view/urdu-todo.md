@@ -317,3 +317,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.sales_help_tax` | Includes tax {tax}. | ٹیکس {tax} شامل ہے۔ |
 | `owner_view.line.sub` | Sales after returns. | واپسی کے بعد فروخت۔ |
 | `owner_view.all.dates_differ` | Each branch on its own business date | ہر برانچ اپنی کاروباری تاریخ پر |
+| `owner_view.no_days_heard` | No days yet · hub connected, last heard {t} | ابھی کوئی دن نہیں · ہب جڑا ہے، آخری رابطہ {t} |

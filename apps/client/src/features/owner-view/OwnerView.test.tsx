@@ -1136,8 +1136,11 @@ describe('[Q07-20, Q07-50, v0.9.4 §8] the Yesterday card: its own weekday, its 
 
 describe('[Q07-19] All branches: a card with no session on the date says only that (no leakage, no "all clear")', () => {
   it('business_day_id null → "No day open on this date"; no eye count, no leakage', async () => {
-    const card = { ...BRANCHES.cards[0]!, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, utc_offset_ms: null };
+    // v0.9.7 §21: "No day open on this date" is a pushed branch's Yesterday with no session (Today says "No days yet")
+    const card = { ...BRANCHES.cards[0]!, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, last_push_at: NOW };
     m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards: [card] } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    m.click(q('[data-range="yesterday"]'));
     await flush();
     const el = q('[data-branch="B1"]')!;
     expect(el.textContent).toContain('No day open on this date');
@@ -1524,11 +1527,14 @@ describe('[Q-8, v0.9.6 §20] Urdu: the closed-day line\'s date and the status st
 describe('[Q07-19, v0.9.6 §20] a card whose hub never pushed says "Not synced yet"; one with no session on the date keeps "No day open"', () => {
   it('synced false → "Not synced yet"; synced true and no session → "No day open on this date"', async () => {
     const empty = { ...BRANCHES.cards[0]!, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, utc_offset_ms: null };
-    const cards = [{ ...empty, branch_id: 'C', synced: false }, { ...empty, branch_id: 'D', synced: true }];
+    // v0.9.7 §21: never pushed = last_push_at null; "No day open on this date" is a pushed branch's Yesterday
+    const cards = [{ ...empty, branch_id: 'C', synced: false, last_push_at: null }, { ...empty, branch_id: 'D', synced: true, last_push_at: NOW, utc_offset_ms: 18_000_000 }];
     m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
     await flush();
     expect(q('[data-branch="C"]')?.textContent).toContain('Not synced yet');
     expect(q('[data-branch="C"]')?.textContent).not.toContain('No day open');
+    m.click(q('[data-range="yesterday"]'));
+    await flush();
     expect(q('[data-branch="D"]')?.textContent).toContain('No day open on this date');
   });
 });
@@ -1673,5 +1679,33 @@ describe('[Q07-65, v0.9.7 §21] All branches: each card on its own branch\'s bus
     m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: BRANCHES })} branchName={(id) => id} onOpen={() => {}} />);
     await flush();
     expect(q('[data-card-date]')).toBeNull();
+  });
+});
+
+describe('[Q07-19 / Q-12, v0.9.7 §21] a synced branch with no day yet: "No days yet · hub connected, last heard h:mm"', () => {
+  it('every tab\'s freshness line, from the 404\'s last_push_at in the branch\'s zone', async () => {
+    const none = () => Promise.resolve({ ok: false, error: { kind: 'no_data', heard: { at: NOW - 4 * 60_000, offset: 18_000_000 } } } as const);
+    await show(fixtureApi({ home: none, sales: none, leaks: none, days: () => Promise.resolve({ ok: true, data: [] }) }).api);
+    for (const tab of ['home', 'sales', 'leakage']) {
+      m.click(q(`[data-tab="${tab}"]`));
+      await flush();
+      expect(q('[data-fresh]')?.textContent, tab).toBe('No days yet · hub connected, last heard 2:27 PM');
+    }
+  });
+  it('never heard → "Not synced yet"', async () => {
+    const none = () => Promise.resolve({ ok: false, error: { kind: 'no_data', heard: null } } as const);
+    await show(fixtureApi({ home: none, sales: none, leaks: none }).api);
+    expect(q('[data-fresh]')?.textContent).toBe('Not synced yet');
+  });
+  it('the card: Today with no session and a push → "No days yet · …"; no push → "Not synced yet"; Yesterday → "No day open on this date"', async () => {
+    const empty = { ...BRANCHES.cards[0]!, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null };
+    const cards = [{ ...empty, branch_id: 'C', synced: true, last_push_at: NOW - 4 * 60_000, utc_offset_ms: 18_000_000 }, { ...empty, branch_id: 'D', synced: false, last_push_at: null, utc_offset_ms: null }];
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    expect(q('[data-branch="C"] [data-no-day]')?.textContent).toBe('No days yet · hub connected, last heard 2:27 PM');
+    expect(q('[data-branch="D"] [data-no-day]')?.textContent).toBe('Not synced yet');
+    m.click(q('[data-range="yesterday"]'));
+    await flush();
+    expect(q('[data-branch="C"] [data-no-day]')?.textContent).toBe('No day open on this date');
   });
 });

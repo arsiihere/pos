@@ -22,8 +22,12 @@ function owned<T>(answer: CloudResult<unknown>, parse: (data: unknown) => T): Ow
   if (error.kind === 'logged_out') return { ok: false, error: { kind: 'signed_out' } };
   if (error.kind === 'permission_denied') return { ok: false, error: { kind: 'forbidden' } };
   // 07 §6.3: 404 BUSINESS_DAY_NOT_FOUND naming no session — the branch has sent no day yet (a state, not an error)
-  if (error.kind === 'api' && error.status === 404 && error.code === 'BUSINESS_DAY_NOT_FOUND' && error.details['business_day_id'] === null)
-    return { ok: false, error: { kind: 'no_data' } };
+  if (error.kind === 'api' && error.status === 404 && error.code === 'BUSINESS_DAY_NOT_FOUND' && error.details['business_day_id'] === null) {
+    // v0.9.7 §21 Q07-19 / Q-12: the details say when the hub was last heard, and its zone (nulls: never synced)
+    const at = error.details['last_push_at'];
+    const offset = error.details['utc_offset_ms'];
+    return { ok: false, error: { kind: 'no_data', heard: typeof at === 'number' && typeof offset === 'number' ? { at, offset } : null } };
+  }
   return { ok: false, error: ownerErrorOf(error.status, error.code) };
 }
 

@@ -10,7 +10,7 @@ import { clock, dataAt, dateLabel, dayMonth } from './format';
 import { Home } from './Home';
 import { Leakage } from './Leakage';
 import { businessBefore, businessToday, rangeHasOpen } from './businessDate';
-import { BuildingCard, Ltr, NoDataCard } from './parts';
+import { BuildingCard, Ltr, NoDataCard, Tx } from './parts';
 import { rangeFor } from './RangeChips';
 import { dayName, drNo, iso, rangeLabel, wholeDateReports, type RangeHead } from './rangeLabel';
 import { currentRoute, formatPlace, parsePlace, type OwnerPlace } from './ownerHash';
@@ -147,6 +147,8 @@ export function OwnerView({
   }, [tab, dayId, every, readHome]);
 
   const view = home.status === 'ok' && !home.read.building ? home.read.home : null;
+  // v0.9.7 §21 Q07-19 / Q-12: a synced branch with no day yet: when its hub was last heard
+  const heard = home.status === 'error' && home.error.kind === 'no_data' ? (home.error.heard ?? null) : null;
   const offset = view?.utc_offset_ms ?? 0;
   // v0.9.6 §20 (Q07-52 – Q07-55): the business date, never the phone's calendar date
   const today = businessToday(days, view);
@@ -216,8 +218,8 @@ export function OwnerView({
       </header>
       {(home.status === 'error' && home.error.kind === 'no_data') || (days !== null && days.length === 0) ? (
         // Q07-19: a branch whose hub has sent nothing yet (Home says so, or it has no day at all): no time to show, on every tab
-        <div className="ov-fresh ov-fresh--stale" data-fresh="not-synced">
-          <span>{t('owner_view.not_synced')}</span>
+        <div className="ov-fresh ov-fresh--stale" data-fresh={heard === null ? 'not-synced' : 'no-days'}>
+          <span>{heard === null ? t('owner_view.not_synced') : <Tx k="owner_view.no_days_heard" v={{ t: <Ltr>{clock(heard.at, heard.offset)}</Ltr> }} />}</span>
         </div>
       ) : rangeTab ? (
         effectiveRange !== null && <RangeFreshness range={effectiveRange} days={days} head={head} />

@@ -58,7 +58,14 @@ describe('[07 §6.3, T23] cloudOwnerApi', () => {
     expect(await owner.sales('2026-11-01', '2026-12-11')).toEqual({ ok: false, error: { kind: 'range' } });
     expect(await owner.home('X')).toEqual({ ok: false, error: { kind: 'not_found' } });
     // no session named: the branch has sent no day yet — the "No data from this branch yet" state
-    expect(await owner.home(null)).toEqual({ ok: false, error: { kind: 'no_data' } });
+    expect(await owner.home(null)).toEqual({ ok: false, error: { kind: 'no_data', heard: null } });
+  });
+
+  it('[Q07-19, v0.9.7 §21] a 404 naming no session carries when the hub was last heard, in its zone', async () => {
+    const { api } = fakeApi(() => fail(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: null, last_push_at: 1_000, utc_offset_ms: 18_000_000 }));
+    const owner = cloudOwnerApi(api, 'B9');
+    expect(await owner.home(null)).toEqual({ ok: false, error: { kind: 'no_data', heard: { at: 1_000, offset: 18_000_000 } } });
+    expect(await owner.leaks('2026-12-11', '2026-12-11')).toEqual({ ok: false, error: { kind: 'no_data', heard: { at: 1_000, offset: 18_000_000 } } });
   });
 
   it('a network failure is "network" (the cloud-down banner shows the last view)', async () => {

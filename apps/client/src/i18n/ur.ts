@@ -3791,6 +3791,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.all.open': '{b} کھولیں',
   'owner_view.tax_total': 'کل ٹیکس',
   'owner_view.not_synced': 'ابھی ہم آہنگ نہیں ہوا',
+  'owner_view.no_days_heard': 'ابھی کوئی دن نہیں · ہب جڑا ہے، آخری رابطہ {t}',
   'owner_view.no_data': 'اس برانچ سے ابھی کوئی ڈیٹا نہیں آیا',
   'owner_view.no_data_body': 'برانچ کا ہب پہلا دن بھیجے گا تو اعداد یہاں نظر آئیں گے۔',
   'owner_view.all.no_day': 'اس تاریخ کو کوئی دن نہیں کھلا',
