@@ -284,6 +284,8 @@
 /* ---------- Urdu: text in the Urdu face, numbers stay LTR in --ov-font ---------- */
 [lang="ur"] :is(.ov-line, .ov-card__h, .ov-card__p, .ov-kpi__l, .ov-rule__t, .ov-kind__t, .ov-note, .ov-banner, .ov-tab, .ov-chip) { font-family: var(--ov-font-urdu); line-height: 1.9; }
 [lang="ur"] .ov-ltr, [lang="ur"] .ov-money { font-family: var(--ov-font); }
+/* Q07-84 (v0.9.9 §23): the Urdu font's space is ~2 px; a little room each side so "2:31 PM تک" reads as two words */
+[dir="rtl"] .ov-ltr { margin-inline: 0.125em; }
 /* Q07-1: Food cost's "Unreliable — recipes cover N %" on the items card */
 .ov-note--warn { background: var(--warn-tint); color: var(--ov-ink); }
 /* Q07-4: the section a no-ref rule lands on (a card, or a kind's hero): an outline in the landed colour, plus the

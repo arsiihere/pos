@@ -173,6 +173,29 @@ async function rowStarts(page: Page): Promise<string[]> {
   });
 }
 
+/** Check 7 (Q07-84): in an RTL page, a space after an LTR isolate ("2:31 PM تک") shows as a gap of at least 3 px. */
+async function isolateGaps(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    if (document.documentElement.dir !== 'rtl') return [];
+    const out: string[] = [];
+    for (const iso of document.querySelectorAll<HTMLElement>('.ov-root .ov-ltr')) {
+      const next = iso.nextSibling;
+      if (next === null || next.nodeType !== Node.TEXT_NODE) continue;
+      const text = next.textContent ?? '';
+      const m = /^[\s\u00a0\u2069]+/.exec(text);
+      if (m === null || m[0].length >= text.length || iso.getClientRects().length === 0) continue;
+      const range = document.createRange();
+      range.setStart(next, m[0].length);
+      range.setEnd(next, m[0].length + 1);
+      const g = range.getBoundingClientRect();
+      const i = iso.getBoundingClientRect();
+      if (Math.abs(g.top - i.top) > i.height) continue; // wrapped to another line
+      if (i.left - g.right < 3) out.push(`"${(iso.textContent ?? '').trim()}${text.slice(0, 8)}" gap ${(i.left - g.right).toFixed(1)} px`);
+    }
+    return out.slice(0, 8);
+  });
+}
+
 /** Check 4, at the current scroll: the line boxes of every visible text node in the owner view. */
 async function textBoxes(page: Page): Promise<{ clash: string[]; offEdge: string[] }> {
   return page.evaluate(() => {
@@ -341,6 +364,7 @@ async function check(page: Page, name: string, save: boolean): Promise<void> {
   expect.soft(boxes.clash, `${name}: text boxes overlap`).toEqual([]);
   expect.soft(boxes.offEdge, `${name}: text past the side of the screen or cut by its box`).toEqual([]);
   expect.soft(await rowStarts(page), `${name}: Urdu row labels away from the row's start`).toEqual([]);
+  expect.soft(await isolateGaps(page), `${name}: no gap between an LTR value and the Urdu after it`).toEqual([]);
 }
 
 for (const lang of LANGS) {
