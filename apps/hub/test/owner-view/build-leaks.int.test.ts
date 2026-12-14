@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readOwnerInputs } from '../../src/owner-view/inputs';
 import { branchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
-import { dealX2, takeawayOrder } from '../voids/fixtures';
+import { dealX2, post, signIn, takeawayOrder } from '../voids/fixtures';
 import { build, closeDay, type Draft, closeShift, on, openShift, plainTotals, put, sessionId, STAFF, startOwnerHub, today, zReport } from './fixtures';
 
 let hub: TestHub;
@@ -249,5 +249,36 @@ describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 
       [`line:${removed.deal}`, 'Karahi combo × 2', price, true],
     ]);
     expect(doc.sums.leaks.void).toMatchObject({ value_minor: 2 * price, count: 2, after_print_count: 1, after_print_minor: price });
+  });
+  it('[07 v0.9.9 §23 Q-22] a deal part folds into its deal\'s row whatever the order or action: a RemoveItems listing a part before its deal (part row first), and a part voided before the deal is removed', async () => {
+    hub = await startOwnerHub();
+    const day = sessionId(hub);
+    const first = dealX2(hub, { prefix: 'PF' }); // header ×2, karahi part ×2, naan part ×4
+    const mixed = dealX2(hub, { prefix: 'PM' });
+    hub.clock.advance(1_000);
+    const t = hub.clock.branchNow();
+    const db = hub.deps.db;
+    put(hub, [on(aBillOpened(), 'B_PF', { bill_id: 'B_PF', seating_id: 'SEAT_PF' })]);
+    for (const o of [first.order_id, mixed.order_id]) db.prepare("INSERT INTO bill_orders (bill_id, order_id) VALUES ('B_PF', ?)").run(o);
+    db.prepare("INSERT INTO print_jobs (job_id, kind, printer_id, payload, created_at, acked_at) VALUES ('JPF', 'document', 'PR1', '{}', ?, ?)").run(t, t + 10);
+    db.prepare("INSERT INTO bill_print_jobs (job_id, bill_id, doc_kind, created_at) VALUES ('JPF', 'B_PF', 'check', ?)").run(t);
+    hub.clock.advance(1_000);
+    const manager = signIn(hub, STAFF.manager);
+    // the real command, entries [naan part, deal]: 02b writes one ItemRemoved per line in first-touch order → the part's row comes first
+    const r1 = await post(hub, manager, 'remove-items', 'RemoveItems', { order_id: first.order_id, lines: [{ order_item_id: first.naanPart }, { order_item_id: first.deal }] });
+    expect(r1.status, JSON.stringify(r1.error)).toBe(200);
+    expect(r1.events.filter((e) => e.event_type === 'ItemRemoved').map((e) => e.payload['order_item_id'])).toEqual([first.naanPart, first.deal, first.karahiPart]);
+    // a part voided first (its own action), then the deal removed: the cascade takes the parts' live units only
+    put(hub, [OI(mixed.order_id, 'ItemVoided', { order_item_id: mixed.naanPart, units: 4, reason_code: 'quality' })], STAFF.manager);
+    hub.clock.advance(1_000);
+    const r2 = await post(hub, manager, 'remove-items', 'RemoveItems', { order_id: mixed.order_id, lines: [{ order_item_id: mixed.deal }] });
+    expect(r2.status, JSON.stringify(r2.error)).toBe(200);
+    const price = 2 * unitPrice(first.deal);
+    const { doc } = await build(hub, day);
+    expect(doc.sums.evidence.void.map((e) => [e.ref, e.label, e.value_minor, e.after_print])).toEqual([
+      [`line:${mixed.deal}`, 'Karahi combo × 2', price, true],
+      [`line:${first.deal}`, 'Karahi combo × 2', price, true],
+    ]);
+    expect(doc.sums.leaks.void).toMatchObject({ value_minor: 2 * price, count: 2, after_print_count: 2, after_print_minor: 2 * price });
   });
 });
