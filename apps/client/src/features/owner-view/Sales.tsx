@@ -193,15 +193,19 @@ function ByHour({ byHour, label, open, live }: { byHour: NonNullable<OwnerSalesV
         </p>
       )}
       <p className="ov-legend">
-        <span>{label}</span> · <span>{fill(t('owner_view.chart.usual'), { wd })}</span>
-        {byHour.baseline.n >= 2 ? (
-          <>
-            {' '}
-            (<Ltr>{usualDates(byHour.baseline.dates)}</Ltr>)
-          </>
-        ) : (
-          <> · {t('owner_view.no_history')}</>
-        )}
+        <span>{label}</span> ·{' '}
+        {/* Q07-88 (v0.9.8 §22): one run, so the flex legend never puts a gap inside the parentheses */}
+        <span data-legend-usual>
+          {fill(t('owner_view.chart.usual'), { wd })}
+          {byHour.baseline.n >= 2 ? (
+            <>
+              {' '}
+              (<Ltr>{usualDates(byHour.baseline.dates)}</Ltr>)
+            </>
+          ) : (
+            <> · {t('owner_view.no_history')}</>
+          )}
+        </span>
       </p>
     </Card>
   );

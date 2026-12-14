@@ -207,6 +207,7 @@
 .ov-eye { padding: 0; overflow: hidden; gap: 0; }
 .ov-eye > .ov-card__h { padding: var(--space-3) var(--space-4); border-block-end: 1px solid var(--ov-line); }
 .ov-eye--clear { color: var(--ov-good); }
+.ov-eye > .ov-more { padding-inline: var(--space-4); border-block-start: 1px solid var(--ov-line); } /* Q07-88: "N more" off the card edge */
 .ov-clear { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); color: var(--ov-good); font: 700 16px/22px var(--ov-font); }
 .ov-rule { appearance: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); inline-size: 100%; min-block-size: 64px; padding: var(--space-3) var(--space-4); border: 0; border-block-start: 1px solid var(--ov-line); background: none; color: var(--ov-ink); text-align: start; font: 600 15px/20px var(--ov-font); cursor: pointer; }
 .ov-rules > li:first-child .ov-rule { border-block-start: 0; }

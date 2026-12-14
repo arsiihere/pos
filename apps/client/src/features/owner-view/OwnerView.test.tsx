@@ -1850,3 +1850,11 @@ describe('[Q07-87, v0.9.8 §22] "Rs" on every money tile; "Live · h:mm" keeps i
     expect(q('[data-kpi="average"] .ov-kpi__v')?.textContent).toMatch(/^Rs /);
   });
 });
+
+describe('[Q07-88, v0.9.8 §22] the chart legend: "Usual Friday (dates)" is one run, no space inside the parentheses', () => {
+  it('the usual and its dates share one element (the legend is a flex row: a bare ")" would wrap alone)', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi().api);
+    expect(q('[data-card="by-hour"] [data-legend-usual]')?.textContent).toBe('Usual Friday (13, 20, 27 Nov, 4 Dec)');
+  });
+});
