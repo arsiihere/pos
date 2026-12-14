@@ -67,7 +67,6 @@ Generated from `gen/strings.py` (`python3 gen/docs.py`). **Source:**
 | `owner_view.cloud_down` | new | Your phone can’t reach the internet. Showing what you saw at {t}. | آپ کا فون انٹرنیٹ سے نہیں جڑ رہا۔ {t} والا منظر دکھایا جا رہا ہے۔ |
 | `owner_view.retry` | new | Try again | دوبارہ کوشش |
 | `owner_view.earlier_hub` | new | From an earlier hub | پچھلے ہب سے |
-| `owner_view.not_closed_earlier` | new | Not closed (earlier hub) | بند نہیں ہوا (پچھلا ہب) |
 | `owner_view.earlier_hub_body` | new | This day was recorded by the branch’s earlier hub, before it was replaced. It never closed there, so these are its figures up to {t}. | یہ دن برانچ کے پچھلے ہب نے درج کیا تھا، اسے بدلنے سے پہلے۔ وہاں یہ بند نہیں ہوا، اس لیے یہ {t} تک کے اعداد ہیں۔ |
 | `owner_view.branch` | new | Branch | برانچ |
 | `owner_view.line.live` | new | {rs} so far · {cmp} · {eye} | آج اب تک {rs} · {cmp} · {eye} |

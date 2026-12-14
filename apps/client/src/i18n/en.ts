@@ -5942,7 +5942,6 @@ export const en = {
   'owner_view.earlier_hub': 'From an earlier hub',
   'owner_view.earlier_not_closed': 'From an earlier hub · not closed',
   'owner_view.line.earlier': '{d} · From an earlier hub · not closed · {rs}',
-  'owner_view.not_closed_earlier': 'Not closed (earlier hub)',
   'owner_view.earlier_hub_body': 'This day was recorded by the branch’s earlier hub, before it was replaced. It never closed there, so these are its figures up to {t}.',
   'owner_view.branch': 'Branch',
   'owner_view.line.live': '{rs} so far · {cmp} · {eye}',
