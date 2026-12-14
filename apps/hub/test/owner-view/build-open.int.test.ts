@@ -3,7 +3,7 @@
 // (build statement pins: closed 12, open 21, the pricing cache warmed).
 import { buildReport } from '@pos/domain';
 import { OwnerDaySchemaV1 } from '@pos/events';
-import { aBillOpened, anInvoiceCredited, anItemsReturned } from '@pos/events/testing';
+import { aBillOpened, aPaymentAdded, anInvoiceCredited, anItemsReturned } from '@pos/events/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
 import { deskReport } from '../../src/billing/queries/desk-money';
@@ -59,10 +59,36 @@ describe('[07 T1 open, R2] the open session = the live X', () => {
     expect(doc.sums.money.unrefunded_credits_minor).toBe(15_000);
     expect(doc.sums.money.bills).toBe(x.bills.count);
     expect(doc.sums.money.by_mode).toEqual(x.payments_by_mode.map((m) => ({ mode_name: m.mode_name, net_minor: m.in_minor - m.out_minor })));
-    expect(doc.sums.money.takings).toEqual(x.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor - (t.out_minor ?? 0) })));
+    expect(doc.sums.money.takings).toEqual(x.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor })));
     expect(hubBilling(branchConfig()!).jurisdiction.adapter_key).toBe('none');
     expect(doc.live!.fiscal).toBeNull(); // QA1 MINOR: no fiscal adapter → no fiscal row (the X still counts its outbox rows)
     expect(doc.live!.flag_minutes).toBe(hubBilling(branchConfig()!).settings.open_bill_flag_minutes);
+  });
+});
+
+describe('[v0.9.7 §21 Q07-63] payments by staff = the report\'s net takings as is', () => {
+  it('a cash refund: Σ staff = Σ payment methods = Sales; the refund comes off its taker once', async () => {
+    openShift(hub);
+    const day = sessionId(hub);
+    sale(hub, 'B1', 60_000);
+    sale(hub, 'B2', 50_000, { taker: STAFF.manager });
+    // Rs 150 back in cash on B2, paid out by the cashier
+    put(hub, [on(aPaymentAdded(), 'B2', { payment_id: 'P_OUT_B2', bill_id: 'B2', split_no: 1, mode_id: 'cash', payment_class: 'cash', direction: 'out', amount_minor: 15_000, tendered_minor: null, change_minor: null, taken_by_staff_id: STAFF.cashier, shift_id: 'SH1' })]);
+    put(
+      hub,
+      [
+        on(anInvoiceCredited(), 'B2', { invoice_id: 'CR_B2', number: 900, invoice_ref: 'AC1-C000900', bill_id: 'B2', business_date: today(hub).business_date, issued_at: hub.clock.branchNow(), ...plainTotals(15_000), payment_ids: ['P_OUT_B2'], ref_invoice_id: 'INV_B2', ref_invoice_ref: 'AC1-S000900', closed_by: STAFF.manager, return_id: 'RET_B2' }),
+      ],
+      STAFF.manager,
+    );
+    const { report: x } = liveX();
+    const { doc } = await build(hub, day);
+    const sum = (rows: ReadonlyArray<{ net_minor: number }>) => rows.reduce((n, r) => n + r.net_minor, 0);
+    expect(sum(doc.sums.money.by_mode)).toBe(95_000);
+    expect(sum(doc.sums.money.takings)).toBe(sum(doc.sums.money.by_mode));
+    expect(doc.sums.money.sales_minor).toBe(95_000);
+    expect(Object.fromEntries(doc.sums.money.takings.map((t) => [t.staff_id, t.net_minor]))).toEqual({ [STAFF.cashier]: 45_000, [STAFF.manager]: 50_000 });
+    expect(x.takings_by_taker.some((t) => (t.out_minor ?? 0) > 0)).toBe(true); // the case the bug needed
   });
 });
 

@@ -432,8 +432,8 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
         order_type: t.order_type,
         // C-1, C-2: an array, net = in − out (in is already net of change)
         by_mode: r.payments_by_mode.map((m) => ({ mode_name: m.mode_name, net_minor: m.in_minor - m.out_minor })),
-        // C-7: net per taker
-        takings: r.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor - (t.out_minor ?? 0) })),
+        // C-7: net per taker; v0.9.7 Q07-63: 05's amount_minor is already in − out (report.ts), taken as is
+        takings: r.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor })),
       },
       items: [...i.items],
       ...(i.items_meta === undefined ? {} : { items_meta: { ...i.items_meta } }),
