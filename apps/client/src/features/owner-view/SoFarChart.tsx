@@ -15,9 +15,14 @@ function cumulative(values: number[]): number[] {
   return values.map((v) => (sum += v));
 }
 
-/** `open`: the hour the session opened; the axis starts there, or at the first sale or usual if earlier (QA1 MINOR). */
-export function SoFarChart({ soFar, open = null }: { soFar: NonNullable<OwnerHomeView['so_far']>; open?: number | null }) {
-  const today = soFar.hours.map((h) => h.sales_minor);
+/** `open`: the hour the session opened; the axis starts there, or at the first sale or usual if earlier (QA1 MINOR).
+ *  `live` (Q07-80, v0.9.8 §22): only a live open day marks "Now", its line running to the current hour; a not-live,
+ *  needs-Reset, earlier-hub or closed chart ends at its data with no "Now". */
+export function SoFarChart({ soFar, open = null, live = false }: { soFar: NonNullable<OwnerHomeView['so_far']>; open?: number | null; live?: boolean }) {
+  const nowHour = live ? soFar.now_hour : null;
+  const sold = soFar.hours.map((h) => h.sales_minor);
+  // hours after the last sale up to now sold nothing: the running total stays flat to the now dot
+  const today = nowHour !== null && sold.length < nowHour + 1 ? [...sold, ...Array<number>(nowHour + 1 - sold.length).fill(0)] : sold;
   const usual = soFar.usual_hours ?? [];
   const last = Math.max(today.length, usual.length, 1);
   const first = Math.max(
@@ -28,14 +33,14 @@ export function SoFarChart({ soFar, open = null }: { soFar: NonNullable<OwnerHom
   );
   const end = Math.max(24, last);
   const span = Math.max(1, end - first);
-  const upTo = soFar.now_hour === null ? today.length : Math.min(today.length, soFar.now_hour + 1);
+  const upTo = nowHour === null ? today.length : Math.min(today.length, nowHour + 1);
   const cumToday = cumulative(today).slice(first, upTo);
   const cumUsual = cumulative(usual).slice(first);
   const top = Math.max(1, ...cumToday, ...cumUsual);
   const x = (i: number) => ((i + 1) / span) * W;
   const y = (v: number) => H - (v / top) * (H - 8);
   const line = (values: number[]) => [`0,${H}`, ...values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`)].join(' ');
-  const nowX = soFar.now_hour === null ? null : x(soFar.now_hour - first);
+  const nowX = nowHour === null ? null : x(nowHour - first);
   const nowPct = nowX === null ? 0 : (Math.min(Math.max(nowX, 0), W) / W) * 100;
   const capRef = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {

@@ -1791,3 +1791,25 @@ describe('[Q07-81, v0.9.8 §22] a day with no sales: average bill "—", empty s
     expect(q('[data-kpi="average"] .ov-kpi__v')?.textContent).toBe('— no bills');
   });
 });
+
+describe('[Q07-80, v0.9.8 §22] "Now" only on a live open-day chart, with the line running to now', () => {
+  const h = SALES.by_hour!.hours.slice(0, 10); // sales up to the 9 AM hour
+  const soFar = { hours: h, usual_hours: SALES.by_hour!.hours.map((x) => x.sales_minor), now_hour: 14 };
+  const lastX = () => Number(q('[data-chart="so-far"] .ov-chart__today')?.getAttribute('points')?.split(' ').pop()?.split(',')[0]);
+  it('live: the today line ends at the now dot, after the last sale', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ so_far: soFar })) }).api);
+    expect(q('[data-now-cap]')?.textContent).toBe('Now');
+    expect(lastX()).toBeCloseTo(Number(q('[data-chart="so-far"] circle')?.getAttribute('cx')), 0);
+  });
+  it.each([
+    ['not live', { not_live: 'hub_offline' as const, not_live_since: NOW - 60_000 }],
+    ['needs a Reset', { not_live: 'needs_reset' as const, not_live_since: NOW - 60_000 }],
+    ['earlier hub', { earlier_hub: ['BD-11'], not_closed_earlier_hub: ['BD-11'], open: false }],
+    ['closed', { open: false, sessions: [{ ...HOME.sessions[0]!, closed: true, closed_at: NOW - 60_000, z_no: 341 }] }],
+  ])('%s: no "Now" caption, no now dot', async (_n, patch) => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ ...patch, so_far: soFar })) }).api);
+    expect(q('[data-chart="so-far"]')).not.toBeNull();
+    expect(q('[data-now-cap]')).toBeNull();
+    expect(q('[data-chart="so-far"] circle')).toBeNull();
+  });
+});

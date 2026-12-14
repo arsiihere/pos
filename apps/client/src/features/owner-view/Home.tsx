@@ -152,7 +152,7 @@ export function Home({
             </>
           )}
         </div>
-        {view.so_far !== null && !empty && <SoFarChart soFar={view.so_far} open={openHour(view.sessions, view.utc_offset_ms)} />}
+        {view.so_far !== null && !empty && <SoFarChart soFar={view.so_far} open={openHour(view.sessions, view.utc_offset_ms)} live={view.open && !stale && !noCmp} />}
         {history && usual !== null && !noCmp && (
           <p className="ov-hero__usual" data-usual>
             <Rs minor={usual} /> · <Ltr>{fill(t('owner_view.usual_dates'), { dates: usualDates(view.baseline.dates) })}</Ltr>
