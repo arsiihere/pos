@@ -76,7 +76,8 @@ SELECT a.seq, a.action, a.actor_staff_id, a.approver_staff_id, a.order_id, a.tab
        json_extract(e.payload, '$.consumed_by_kind') AS consumed_by_kind, json_extract(e.payload, '$.refund_minor') AS refund_minor,
        CASE WHEN a.action = 'item_removed' THEN COALESCE(json_extract(e.payload, '$.units'), l.removed_units) ELSE json_extract(e.payload, '$.units') END AS units,
        json_extract(e.payload, '$.value_minor') AS value_minor,
-       json_extract(e.payload, '$.order_item_id') AS order_item_id, l.unit_price_minor, l.item_id,
+       json_extract(e.payload, '$.order_item_id') AS order_item_id, l.unit_price_minor, COALESCE(l.item_id, l.deal_id) AS item_id,
+       l.line_kind, l.parent_order_item_id,
        CASE WHEN a.action IN ('item_voided', 'item_removed') AND l.order_item_id IS NOT NULL
             THEN ${ORDER_CHECK_SHOWED_BEFORE('a.order_id', 'l.added_at', 'a.recorded_at')}
        ELSE 0 END AS after_print

@@ -107,7 +107,11 @@ export interface OwnerAuditRow {
   value_minor: number | null;
   order_item_id: string | null;
   unit_price_minor: number | null;
+  /** The line's item, or a deal header's deal (its name is in names.items). */
   item_id: string | null;
+  /** v0.9.8 Q07-76: a deal part folds into its header's row; absent on older inputs. */
+  line_kind?: string | null;
+  parent_order_item_id?: string | null;
   /** A void: a printed check showed the line before the void (`CHECK_SHOWED_BEFORE`, A2). */
   after_print: boolean;
 }
@@ -285,7 +289,15 @@ function leaksOf(i: OwnerInputs) {
 
   // void (D-1: not on the day report): refund, else units × unit price; A2 after-print over all voids. v0.9.6 Q-5: a
   // removal after a printed check showed the line is a void too (read 9 sends only those, after_print true)
-  const voided = [...rows('item_voided'), ...rows('item_removed')].sort((a, b) => a.seq - b.seq).map((v) => ({ v, value: v.refund_minor ?? (v.units ?? 0) * (v.unit_price_minor ?? 0) }));
+  // v0.9.8 Q07-76: a deal part's row folds into the newest earlier row of its header (02b writes the header first), so
+  // a deal is ONE row with the deal's name and its whole value and counts once; a part with no header row stays its own
+  const voided: Array<{ v: OwnerAuditRow; value: number }> = [];
+  for (const v of [...rows('item_voided'), ...rows('item_removed')].sort((a, b) => a.seq - b.seq)) {
+    const value = v.refund_minor ?? (v.units ?? 0) * (v.unit_price_minor ?? 0);
+    const head = v.line_kind === 'deal_part' ? voided.filter((x) => x.v.order_item_id === v.parent_order_item_id && x.v.action === v.action).at(-1) : undefined;
+    if (head !== undefined) head.value += value;
+    else voided.push({ v, value });
+  }
   const voidRows = voided.map(({ v, value }) =>
     att({ value_minor: value, requester_id: v.actor_staff_id, approver_id: v.approver_staff_id, reason_code: key(v.reason_code, REASON_CODE_PATTERN) }, (a) => {
       const e = ev(v.recorded_at, refOf('line', v.order_item_id), label.line(v.item_id, v.units), a);
