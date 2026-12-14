@@ -346,8 +346,9 @@ function Items({ view }: { view: OwnerSalesView }) {
                   return (
                     <tr key={i} data-item={itemName(view.names, row)}>
                       <th scope="row">
-                        <Ltr className="ov-wrap">{itemName(view.names, row)}</Ltr>
-                        <small>
+                        <Ltr className="ov-wrap">{itemName(view.names, row)}</Ltr>{' '}
+                        {/* Q07-86 (v0.9.8 §22): the category on its own line, never run into the name */}
+                        <small className="ov-item__cat">
                           <Ltr>{cat(row.category_id)}</Ltr> ·{' '}
                           {/* Q07-23 (v0.9.5 §19): a weighed item's count is orders, never units (kg deferred, §12.3) */}
                           {'weighed' in row && row.weighed === true ? (
@@ -372,7 +373,8 @@ function Items({ view }: { view: OwnerSalesView }) {
             </table>
             {!all && items.length > SHOWN && (
               <button type="button" className="ov-more" onClick={() => setAll(true)}>
-                {fill(t('owner_view.items.all'), { n: String(items.length) })} · <Rs minor={total} />
+                <span>{fill(t('owner_view.items.all'), { n: String(items.length) })}</span>
+                <Rs minor={total} />
               </button>
             )}
           </>

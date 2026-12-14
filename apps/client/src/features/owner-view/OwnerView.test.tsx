@@ -1858,3 +1858,15 @@ describe('[Q07-88, v0.9.8 §22] the chart legend: "Usual Friday (dates)" is one 
     expect(q('[data-card="by-hour"] [data-legend-usual]')?.textContent).toBe('Usual Friday (13, 20, 27 Nov, 4 Dec)');
   });
 });
+
+describe('[Q07-86, v0.9.8 §22] items: the item and its category never run together; no dangling separator', () => {
+  it('"Chicken Karahi" then its category on its own line; "All N items" has no trailing "·"', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi().api);
+    const th = q('[data-card="items"] tbody th')!;
+    expect(th.querySelector('small')?.className).toBe('ov-item__cat');
+    expect(th.textContent).toMatch(/^\S.*\S \S/);
+    const more = q('[data-card="items"] .ov-more');
+    if (more !== null) expect(more.firstElementChild?.textContent).not.toMatch(/·\s*$/);
+  });
+});
