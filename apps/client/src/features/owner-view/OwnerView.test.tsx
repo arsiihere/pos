@@ -32,6 +32,9 @@ const homeOf = (over: Partial<OwnerHomeView>): OwnerResult<OwnerHomeRead> => ({
 const q = <T extends Element = HTMLElement>(sel: string) => m.container.querySelector<T>(sel);
 const qa = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
 
+/** v0.9.7 §21 Q07-65: what /branches?previous=true answers: every card on its branch's date before (here all 10 Dec). */
+const yesterdayOf = (v: typeof BRANCHES): typeof BRANCHES => ({ ...v, business_date: '2026-12-10', cards: v.cards.map((c) => ({ ...c, business_date: '2026-12-10', open: false })) });
+
 async function show(api: OwnerApi) {
   m.render(<OwnerView api={api} branchName="Main Boulevard" />);
   await flush();
@@ -693,10 +696,10 @@ describe('[Q07 MINOR All-branches date chip; Q07-44] the date shown; times are e
   it('"Fri 11 Dec · today" (no page-load "as of"); Yesterday names its date', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
-    const dates: Array<string | null> = [];
+    const dates: string[] = [];
     m.render(
       <AllBranches
-        load={(d) => (dates.push(d), Promise.resolve({ ok: true, data: d === null ? BRANCHES : { ...BRANCHES, business_date: d } }))}
+        load={(d) => (dates.push(d), Promise.resolve({ ok: true, data: d === 'today' ? BRANCHES : yesterdayOf(BRANCHES) }))}
         branchName={(id) => id}
         onOpen={() => {}}
       />,
@@ -707,7 +710,7 @@ describe('[Q07 MINOR All-branches date chip; Q07-44] the date shown; times are e
     expect(q('[data-as-of]')).toBeNull();
     m.click(q('[data-range="yesterday"]'));
     await flush();
-    expect(dates).toEqual([null, '2026-12-10']);
+    expect(dates).toEqual(['today', 'yesterday']);
     expect(q('[data-all-date]')?.textContent).toBe('Thu 10 Dec');
   });
 });
@@ -921,7 +924,7 @@ describe('[Q07-33] a closed day never says "so far"', () => {
   });
 
   it('All branches, Yesterday: the line has no "so far" and no "all live"', async () => {
-    m.render(<AllBranches load={(d) => Promise.resolve({ ok: true, data: d === null ? BRANCHES : { ...BRANCHES, business_date: d } })} branchName={(id) => id} onOpen={() => {}} />);
+    m.render(<AllBranches load={(d) => Promise.resolve({ ok: true, data: d === 'today' ? BRANCHES : yesterdayOf(BRANCHES) })} branchName={(id) => id} onOpen={() => {}} />);
     await flush();
     m.click(q('[data-range="yesterday"]'));
     await flush();
@@ -1649,5 +1652,26 @@ describe('[Q-11, v0.9.7 §21] Busiest hour: a usual of Rs 0 from 2 or more dates
       await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
       expect(q('[data-card="by-hour"] .ov-card__p')?.textContent).toContain('(usual Rs 0)');
     }
+  });
+});
+
+describe('[Q07-65, v0.9.7 §21] All branches: each card on its own branch\'s business date', () => {
+  it('cards on different dates: the strip says so, each card names its date; Yesterday asks previous', async () => {
+    const [a, b] = BRANCHES.cards;
+    const differ = { ...BRANCHES, business_date: null, cards: [{ ...a!, business_date: '2026-12-11' }, { ...b!, business_date: '2026-12-12', open: false, not_live: null, not_live_since: null }] };
+    const picks: string[] = [];
+    m.render(<AllBranches load={(p) => (picks.push(p), Promise.resolve({ ok: true, data: differ }))} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    expect(q('[data-all-date]')?.textContent).toBe('Each branch on its own business date');
+    expect(q('[data-branch="B1"] [data-card-date]')?.textContent).toBe('Fri 11 Dec');
+    expect(q('[data-branch="B2"] [data-card-date]')?.textContent).toBe('Sat 12 Dec');
+    m.click(q('[data-range="yesterday"]'));
+    await flush();
+    expect(picks).toEqual(['today', 'yesterday']);
+  });
+  it('cards on one date: no per-card date', async () => {
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: BRANCHES })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    expect(q('[data-card-date]')).toBeNull();
   });
 });

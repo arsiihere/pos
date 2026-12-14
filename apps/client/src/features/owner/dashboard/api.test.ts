@@ -68,13 +68,14 @@ describe('[07 §6.3, T23] cloudOwnerApi', () => {
     expect(await cloudOwnerApi(api, 'B1').days()).toEqual({ ok: false, error: { kind: 'network' } });
   });
 
-  it('All branches: /branches with the date; the offset is per card (D-3, the doc meta), none at the top (no zone assumed)', async () => {
+  it('All branches: /branches (Today) or ?previous=true (Yesterday); the offset is per card (D-3, the doc meta), none at the top (no zone assumed)', async () => {
     const { api, calls } = fakeApi(() => ok(BRANCHES));
-    const answer = await cloudBranches(api, '2026-12-11');
+    const answer = await cloudBranches(api, 'yesterday');
     expect(answer.ok && answer.data).toEqual(BRANCHES);
     expect(answer.ok && 'utc_offset_ms' in answer.data).toBe(false);
     expect(answer.ok && answer.data.cards.map((c) => c.utc_offset_ms)).toEqual(BRANCHES.cards.map((c) => c.utc_offset_ms));
-    await cloudBranches(api, null);
-    expect(calls.map((c) => c.url)).toEqual(['/v1/admin/owner-view/branches?business_date=2026-12-11', '/v1/admin/owner-view/branches']);
+    await cloudBranches(api, 'today');
+    // v0.9.7 §21 Q07-65: Today = no params (each card on its branch's current date); Yesterday = previous=true
+    expect(calls.map((c) => c.url)).toEqual(['/v1/admin/owner-view/branches?previous=true', '/v1/admin/owner-view/branches']);
   });
 });

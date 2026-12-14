@@ -41,7 +41,7 @@ function DashboardBody({ api, branchIds, branchId }: { api: CloudAdmin; branchId
   const owner = useMemo(() => (shown === null ? null : cloudOwnerApi(api, shown)), [api, shown]);
 
   if (owner === null || shown === null) {
-    return <AllBranches load={(date) => cloudBranches(api, date)} branchName={name} onOpen={(id) => navigate(`/dashboard/${encodeURIComponent(id)}`)} start={<MenuButton />} />;
+    return <AllBranches load={(pick) => cloudBranches(api, pick)} branchName={name} onOpen={(id) => navigate(`/dashboard/${encodeURIComponent(id)}`)} start={<MenuButton />} />;
   }
   const start = (
     <>

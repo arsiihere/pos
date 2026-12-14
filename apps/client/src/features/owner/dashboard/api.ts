@@ -6,6 +6,7 @@ import {
   homeReadOf,
   ownerErrorOf,
   rangeReadOf,
+  type BranchesPick,
   type OwnerApi,
   type OwnerResult,
 } from '../../owner-view/api';
@@ -38,7 +39,8 @@ export function cloudOwnerApi(admin: CloudAdmin, branchId: string): OwnerApi {
   };
 }
 
-/** §6.3 All branches: one card per allowed branch plus the combined total (D22); null date → today. */
-export async function cloudBranches(admin: CloudAdmin, businessDate: string | null): Promise<OwnerResult<OwnerBranchesView>> {
-  return owned(await admin.ownerViewRead<unknown>('branches', { business_date: businessDate ?? undefined }), branchesReadOf);
+/** §6.3 All branches: one card per allowed branch plus the combined total (D22). v0.9.7 §21 Q07-65: Today = no
+ * params (each card on its branch's current business date); Yesterday = `previous=true` (each on its date before). */
+export async function cloudBranches(admin: CloudAdmin, pick: BranchesPick): Promise<OwnerResult<OwnerBranchesView>> {
+  return owned(await admin.ownerViewRead<unknown>('branches', { previous: pick === 'yesterday' ? 'true' : undefined }), branchesReadOf);
 }

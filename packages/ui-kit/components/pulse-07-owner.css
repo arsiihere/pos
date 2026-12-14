@@ -233,6 +233,7 @@
 .ov-kind { appearance: none; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; inline-size: 100%; min-block-size: 64px; padding: var(--space-3) var(--space-4); border: 0; border-block-start: 1px solid var(--ov-line); background: none; color: var(--ov-ink); text-align: start; font: 600 15px/20px var(--ov-font); cursor: pointer; }
 .ov-kinds > li:first-child > .ov-kind, .ov-kinds > .ov-kind:first-child { border-block-start: 0; }
 .ov-kind__t { font: 700 16px/21px var(--ov-font); }
+.ov-bcard__date { display: block; font: 600 14px/19px var(--ov-font); color: var(--ov-muted); } /* Q07-65: a card's own date */
 /* Q07-25 (v0.9.6 §20): the count sits under the kind's name, never run into it */
 .ov-kind__s { display: block; font: 500 14px/19px var(--ov-font); color: var(--ov-muted); }
 .ov-kind__v { text-align: end; font: 800 17px/22px var(--ov-font); }

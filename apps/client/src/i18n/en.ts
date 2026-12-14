@@ -6013,6 +6013,7 @@ export const en = {
   'owner_view.all.things': '{n} to look at',
   'owner_view.all.date': 'Fri 11 Dec · today',
   'owner_view.all.date_today': '{d} · today',
+  'owner_view.all.dates_differ': 'Each branch on its own business date',
   'admin.owner.no_perm': 'You can’t see the owner view',
   'admin.owner.no_perm_b': 'It needs the “View reports” permission. Ask the owner to add it to your role.',
   'admin.owner.sign_in': 'Sign in to see the owner view',

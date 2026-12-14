@@ -102,6 +102,9 @@ export function rangeReadOf<T>(data: unknown): OwnerRangeRead<T> {
   return { building: false, view: data as T };
 }
 
+/** v0.9.7 §21 Q07-65: All branches' two chips; each card on its own branch's date (Today) or the one before. */
+export type BranchesPick = 'today' | 'yesterday';
+
 /** All branches (§6.3): the view as the read sends it; each card carries its own `utc_offset_ms` (D-3). */
 export function branchesReadOf(data: unknown): OwnerBranchesView {
   return data as OwnerBranchesView;

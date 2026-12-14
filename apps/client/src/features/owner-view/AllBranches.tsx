@@ -3,8 +3,8 @@ import type { OwnerBranchCard } from '@pos/domain';
 import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { OwnerBranchesView } from '@pos/domain';
-import type { OwnerResult } from './api';
-import { addDays, clock, dateLabel, delta, moneyShort, type Delta } from './format';
+import type { BranchesPick, OwnerResult } from './api';
+import { clock, dateLabel, delta, moneyShort, type Delta } from './format';
 import { Amt, DeltaChip, Ltr, Rs, Tx } from './parts';
 import { useRead } from './useRead';
 
@@ -22,14 +22,14 @@ export function AllBranches({
   start,
   every = 60_000,
 }: {
-  load: (businessDate: string | null) => Promise<OwnerResult<OwnerBranchesView>>;
+  load: (pick: BranchesPick) => Promise<OwnerResult<OwnerBranchesView>>;
   branchName: (id: string) => string;
   onOpen: (branchId: string) => void;
   start?: ReactNode;
   every?: number;
 }) {
-  const [date, setDate] = useState<string | null>(null);
-  const [state, retry] = useRead(date ?? 'today', () => load(date));
+  const [pick, setPick] = useState<BranchesPick>('today');
+  const [state, retry] = useRead(pick, () => load(pick));
   // v0.9.6 §20 Q07-11 (00 §8.7): re-read every 60 s while the page is visible, like Home; a hidden page reads nothing.
   useEffect(() => {
     const timer = setInterval(() => {
@@ -38,7 +38,6 @@ export function AllBranches({
     return () => clearInterval(timer);
   }, [every, retry]);
   const view = state.status === 'ok' ? state.data : null;
-  const today = view === null ? null : date === null ? view.business_date : null;
 
   return (
     <div className="ov-root" data-where="cloud">
@@ -49,23 +48,20 @@ export function AllBranches({
         </div>
       </header>
       <div className="ov-range" role="group" aria-label={t('owner_view.all.title')}>
-        <button type="button" className="ov-chip" aria-pressed={date === null} onClick={() => setDate(null)} data-range="today">
+        <button type="button" className="ov-chip" aria-pressed={pick === 'today'} onClick={() => setPick('today')} data-range="today">
           {t('owner_view.range.today')}
         </button>
         <button
           type="button"
           className="ov-chip"
-          aria-pressed={date !== null}
+          aria-pressed={pick === 'yesterday'}
           data-range="yesterday"
-          onClick={() => {
-            const base = today ?? view?.business_date;
-            if (base !== undefined && base !== null) setDate(addDays(base, -1));
-          }}
+          onClick={() => setPick('yesterday')}
         >
           {t('owner_view.range.yesterday')}
         </button>
       </div>
-      {view !== null && state.status === 'ok' && <DateLine view={view} today={date === null} stale={state.stale} />}
+      {view !== null && state.status === 'ok' && <DateLine view={view} today={pick === 'today'} stale={state.stale} />}
       <main className="ov-page">
         {state.status === 'loading' && <p className="ov-loading">{t('owner_view.loading')}</p>}
         {state.status === 'error' && (
@@ -77,7 +73,7 @@ export function AllBranches({
             </button>
           </section>
         )}
-        {view !== null && <Body view={view} today={date === null} branchName={branchName} onOpen={onOpen} stale={state.status === 'ok' && state.stale} />}
+        {view !== null && <Body view={view} today={pick === 'today'} branchName={branchName} onOpen={onOpen} stale={state.status === 'ok' && state.stale} />}
       </main>
     </div>
   );
@@ -85,12 +81,12 @@ export function AllBranches({
 
 /** QA1 MINOR: the date the cards show ("Fri 11 Dec · today"). Times sit on each card (its data time, Q07-44). */
 function DateLine({ view, today, stale }: { view: OwnerBranchesView; today: boolean; stale: boolean }) {
-  // v0.9.7 Q07-65: null when the cards differ (lane D labels each card); until then the newest card date
-  const d = dateLabel(view.business_date ?? view.cards.map((c) => c.business_date).sort().at(-1) ?? '');
+  // v0.9.7 §21 Q07-65: null when the cards' dates differ; then each card names its own date
+  const d = view.business_date === null ? null : dateLabel(view.business_date);
   return (
     <div className={`ov-fresh ov-fresh--${stale ? 'stale' : 'closed'}`}>
       <span className="ov-pill" data-all-date>
-        {today ? fill(t('owner_view.all.date_today'), { d }) : d}
+        {d === null ? t('owner_view.all.dates_differ') : today ? fill(t('owner_view.all.date_today'), { d }) : d}
       </span>
     </div>
   );
@@ -157,7 +153,7 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
       <ul className="ov-bcards">
         {view.cards.map((card) => (
           <li key={card.branch_id}>
-            <BranchCard card={card} name={branchName(card.branch_id)} onOpen={() => onOpen(card.branch_id)} />
+            <BranchCard card={card} name={branchName(card.branch_id)} dated={view.business_date === null} onOpen={() => onOpen(card.branch_id)} />
           </li>
         ))}
       </ul>
@@ -165,7 +161,8 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
   );
 }
 
-function BranchCard({ card, name, onOpen }: { card: OwnerBranchCard; name: string; onOpen: () => void }) {
+/** `dated` (v0.9.7 §21 Q07-65): the cards' dates differ, so this card names its own business date. */
+function BranchCard({ card, name, dated, onOpen }: { card: OwnerBranchCard; name: string; dated: boolean; onOpen: () => void }) {
   const stale = card.not_live !== null && card.open; // v0.9.5 §19: only an open session's figures dim
   const d: Delta | null = card.sales_minor === null ? null : delta(card.sales_minor, card.sales_usual.usual_minor);
   const unclosed = card.not_closed_earlier_hub || card.not_live === 'needs_reset' || card.not_live === 'hub_replaced';
@@ -174,6 +171,11 @@ function BranchCard({ card, name, onOpen }: { card: OwnerBranchCard; name: strin
       <span className="ov-bcard__h">
         <b>
           <Ltr>{name}</Ltr>
+          {dated && (
+            <small className="ov-bcard__date" data-card-date>
+              <Ltr>{dateLabel(card.business_date)}</Ltr>
+            </small>
+          )}
         </b>
         <CardFresh card={card} />
       </span>

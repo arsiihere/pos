@@ -316,3 +316,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.as_of_stamp_hub` | {d} · as of {t} | {d} · {t} تک |
 | `owner_view.sales_help_tax` | Includes tax {tax}. | ٹیکس {tax} شامل ہے۔ |
 | `owner_view.line.sub` | Sales after returns. | واپسی کے بعد فروخت۔ |
+| `owner_view.all.dates_differ` | Each branch on its own business date | ہر برانچ اپنی کاروباری تاریخ پر |
