@@ -155,7 +155,7 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
       <ul className="ov-bcards">
         {view.cards.map((card) => (
           <li key={card.branch_id}>
-            <BranchCard card={card} name={branchName(card.branch_id)} dated={view.business_date === null} current={today} onOpen={() => onOpen(card.branch_id)} />
+            <BranchCard card={card} name={branchName(card.branch_id)} dated={view.business_date === null} onOpen={() => onOpen(card.branch_id)} />
           </li>
         ))}
       </ul>
@@ -164,7 +164,7 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
 }
 
 /** `dated` (v0.9.7 §21 Q07-65): the cards' dates differ, so this card names its own business date. */
-function BranchCard({ card, name, dated, current, onOpen }: { card: OwnerBranchCard; name: string; dated: boolean; current: boolean; onOpen: () => void }) {
+function BranchCard({ card, name, dated, onOpen }: { card: OwnerBranchCard; name: string; dated: boolean; onOpen: () => void }) {
   const stale = card.not_live !== null && card.open; // v0.9.5 §19: only an open session's figures dim
   const d: Delta | null = card.sales_minor === null ? null : delta(card.sales_minor, card.sales_usual.usual_minor);
   const unclosed = card.not_closed_earlier_hub || card.not_live === 'needs_reset' || card.not_live === 'hub_replaced';
@@ -187,13 +187,13 @@ function BranchCard({ card, name, dated, current, onOpen }: { card: OwnerBranchC
         </span>
       )}
       {card.business_day_id === null ? (
-        // Q07-19 (v0.9.6 §20): a hub that never pushed is "Not synced yet"; a synced branch has no day on this date
-        // v0.9.7 §21 Q07-19 / Q-12: on Today (the branch's own current date) no session means no day yet: when the hub
-        // was last heard; on Yesterday it is a date with no session
-        <span className="ov-card__p" data-no-day={card.last_push_at === null ? 'not-synced' : current ? 'no-days' : 'date'}>
+        // Q07-19 (v0.9.6 §20): a hub that never pushed is "Not synced yet". v0.9.8 §22 Q07-19: a card with no date
+        // (business_date null: no day for what was asked, Today or Yesterday) is "No days yet · …, last heard h:mm";
+        // a date the owner named with no session there is "No day open on this date"
+        <span className="ov-card__p" data-no-day={card.last_push_at === null ? 'not-synced' : card.business_date === null ? 'no-days' : 'date'}>
           {card.last_push_at === null ? (
             t('owner_view.not_synced')
-          ) : current && card.utc_offset_ms !== null ? (
+          ) : card.business_date === null && card.utc_offset_ms !== null ? (
             <Tx k="owner_view.no_days_heard" v={{ t: <Ltr>{clock(card.last_push_at, card.utc_offset_ms)}</Ltr> }} />
           ) : (
             t('owner_view.all.no_day')

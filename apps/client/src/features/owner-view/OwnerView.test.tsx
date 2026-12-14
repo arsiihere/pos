@@ -1708,8 +1708,9 @@ describe('[Q07-19 / Q-12, v0.9.7 §21] a synced branch with no day yet: "No days
     await show(fixtureApi({ home: none, sales: none, leaks: none }).api);
     expect(q('[data-fresh]')?.textContent).toBe('Not synced yet');
   });
-  it('the card: Today with no session and a push → "No days yet · …"; no push → "Not synced yet"; Yesterday → "No day open on this date"', async () => {
-    const empty = { ...BRANCHES.cards[0]!, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null };
+  // v0.9.8 §22 Q07-19: the server gives a branch with no day business_date null on Today and Yesterday alike
+  it('the card: no day and a push → "No days yet · …" on Today and Yesterday; no push → "Not synced yet"', async () => {
+    const empty = { ...BRANCHES.cards[0]!, business_date: null, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null };
     const cards = [{ ...empty, branch_id: 'C', synced: true, last_push_at: NOW - 4 * 60_000, utc_offset_ms: 18_000_000 }, { ...empty, branch_id: 'D', synced: false, last_push_at: null, utc_offset_ms: null }];
     m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
     await flush();
@@ -1717,7 +1718,7 @@ describe('[Q07-19 / Q-12, v0.9.7 §21] a synced branch with no day yet: "No days
     expect(q('[data-branch="D"] [data-no-day]')?.textContent).toBe('Not synced yet');
     m.click(q('[data-range="yesterday"]'));
     await flush();
-    expect(q('[data-branch="C"] [data-no-day]')?.textContent).toBe('No day open on this date');
+    expect(q('[data-branch="C"] [data-no-day]')?.textContent).toBe('No days yet · hub connected, last heard 2:27 PM');
   });
 });
 
@@ -1939,5 +1940,22 @@ describe('[Q07-58, v0.9.8 §22] the branch header and freshness strip stay with 
     await flush();
     // visible part: 250…700 (450 px); the row's middle at its middle: 520 − (250 + (450 − 40) / 2) = 65
     expect(box.scrollTop).toBe(65);
+  });
+});
+
+describe('[Q07-19, v0.9.8 §22] a branch with no day gets no invented date: "No days yet · …" on Today and Yesterday', () => {
+  it('business_date null on both picks → "No days yet · hub connected, last heard 2:27 PM"; a named date with no day → "No day open on this date"', async () => {
+    const empty = { ...BRANCHES.cards[0]!, business_date: null, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, synced: true, last_push_at: NOW - 4 * 60_000, utc_offset_ms: 18_000_000 };
+    const named = { ...empty, branch_id: 'N', business_date: '2026-12-10' };
+    const cards = [{ ...empty, branch_id: 'C' }, named];
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, business_date: null, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    for (const pick of ['today', 'yesterday']) {
+      m.click(q(`[data-range="${pick}"]`));
+      await flush();
+      expect(q('[data-branch="C"] [data-no-day]')?.textContent, pick).toBe('No days yet · hub connected, last heard 2:27 PM');
+      expect(q('[data-branch="C"] [data-card-date]'), pick).toBeNull();
+      expect(q('[data-branch="N"] [data-no-day]')?.textContent, pick).toBe('No day open on this date');
+    }
   });
 });
