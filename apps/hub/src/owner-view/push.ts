@@ -1,6 +1,6 @@
 // 07 v0.9.3 §7.2 step 3 (C-1, C-6, C-11, N-3, N-8; YAGNI row 11): the owner push, against the @pos/events contract.
 // The worker runs it under the FIFO mutex it shares with the reset (sync.ts), so a reset never interleaves with a push.
-//   Pending: pushed_hash ≠ doc_hash and not set aside; the open session first, then newest open_seq; ≤ 7 docs, and the
+//   Pending: pushed_hash ≠ doc_hash and not set aside (or set aside ≥ 5 min ago, v0.9.8 Q-17); the open session first, then newest open_seq; ≤ 7 docs, and the
 //   gzipped batch ≤ 512 KB (the oldest docs wait for the next tick; one doc always goes). Nothing is pending → heartbeat.
 //   Nothing before the first reset (no owner_sync_state row), nothing while reset_required, heartbeats only while
 //   unauthorized.
@@ -28,7 +28,7 @@ SELECT s.generation, s.status,
        d.business_day_id, d.schema_version, d.doc_hash, d.built_seq, d.built_at AS as_of, d.doc_json
   FROM owner_sync_state s
   LEFT JOIN (SELECT * FROM owner_days
-              WHERE push_error IS NULL AND (pushed_hash IS NULL OR pushed_hash <> doc_hash)
+              WHERE (push_error IS NULL OR push_error_at <= @retry_before) AND (pushed_hash IS NULL OR pushed_hash <> doc_hash)
               ORDER BY business_day_id IS @open DESC, open_seq DESC LIMIT ${OWNER_PUSH_MAX_DOCS}) d ON 1
  WHERE s.k = 1`;
 
@@ -49,6 +49,9 @@ UPDATE owner_sync_state SET
   status_at = CASE WHEN status = @status THEN status_at ELSE @at END,
   last_ok_at = CASE WHEN @status = 'ok' THEN @at ELSE last_ok_at END
 WHERE k = 1`;
+
+/** v0.9.8 Q-17: a set-aside doc is pending again 5 min after it was set aside (push_error_at); a refusal sets it aside anew. */
+export const OWNER_SET_ASIDE_RETRY_MS = 5 * 60_000;
 
 /** C-11: set-aside docs are retried at hub boot and every 24 h (and on a new hash: worker STORE_SQL, v0.9.6 Q07-51). */
 const RETRY_SQL = 'UPDATE owner_days SET push_error = NULL, push_error_at = NULL WHERE push_error IS NOT NULL';
@@ -78,11 +81,11 @@ export interface OwnerPushDeps {
 
 /** `open`: the open session (step 1), and whether its doc is current after step 1 (C-1: then open_as_of = now, when the cloud holds it). */
 export async function pushOwnerDays(deps: OwnerPushDeps, open: { id: string | null; current: boolean }): Promise<void> {
-  const rows = deps.db.prepare(PENDING_SQL).all({ open: open.id }) as PendingRow[];
+  const now = deps.clock.branchNow();
+  const rows = deps.db.prepare(PENDING_SQL).all({ open: open.id, retry_before: now - OWNER_SET_ASIDE_RETRY_MS }) as PendingRow[];
   const head = rows[0];
   if (head === undefined || head.status === 'reset_required') return;
   const pending = head.status === 'unauthorized' ? [] : rows.filter((r) => r.business_day_id !== null);
-  const now = deps.clock.branchNow();
   // v0.9.6 Q07-51 (§7.2 step 1): open_as_of is the time of the version the cloud HOLDS. Only when the cloud holds the
   // open doc's current hash does it follow the hub (now when current, else its build time); while the open doc is
   // pending or set aside it stays at the held version's time, so the cloud's E15′ turns "Data delayed" after 5 min.

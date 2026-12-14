@@ -238,6 +238,29 @@ describe('[07 §7.2 step 3, T14] owner push', () => {
     expect(cloud.sent[1]!.body.docs).toHaveLength(1);
   });
 
+  it('[v0.9.8 §22 Q-17] a set-aside doc goes again 5 min after it was set aside (still the same 3 statements); accepted → cleared; refused again → set aside for another 5 min', async () => {
+    syncRow();
+    doc('BD1', 1);
+    cloud.answers.push(ok([{ business_day_id: 'BD1', result: 'rejected', code: 'DOC_INVALID' }]));
+    await push();
+    const setAsideAt = docRows()[0]!.push_error_at!;
+    expect(docRows()[0]).toMatchObject({ push_error: 'DOC_INVALID' });
+    hub.clock.advance(5 * 60_000 - 1);
+    await push();
+    expect(cloud.sent[1]!.body.docs).toEqual([]); // not yet: a heartbeat
+    hub.clock.advance(1);
+    cloud.answers.push(ok([{ business_day_id: 'BD1', result: 'rejected', code: 'DOC_INVALID' }]));
+    const counter = statementCounter(db());
+    await push();
+    expect(counter.count).toBe(3);
+    expect(cloud.sent[2]!.body.docs.map((d) => (d as { business_day_id: string }).business_day_id)).toEqual(['BD1']);
+    expect(docRows()[0]).toMatchObject({ push_error: 'DOC_INVALID', push_error_at: setAsideAt + 5 * 60_000 });
+    hub.clock.advance(5 * 60_000);
+    cloud.answers.push(ok([{ business_day_id: 'BD1', result: 'stored' }]));
+    await push();
+    expect(docRows()[0]).toMatchObject({ pushed_hash: 'H_BD1', push_error: null, push_error_at: null });
+  });
+
   it('retrySetAside clears every push_error (hub boot and every 24 h, C-11)', () => {
     syncRow();
     doc('BD1', 1, { error: 'STALE' });
