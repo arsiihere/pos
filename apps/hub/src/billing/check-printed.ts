@@ -25,6 +25,24 @@ export const CHECK_PRINTED_AS_OF = (b: string): string =>
   `(SELECT cbj.created_at FROM bill_print_jobs cbj JOIN print_jobs cpj ON cpj.job_id = cbj.job_id
      WHERE cbj.bill_id = ${b}.bill_id AND cbj.doc_kind = 'check' AND cpj.acked_at IS NOT NULL ORDER BY cpj.acked_at DESC LIMIT 1)`;
 
+/**
+ * ⚠️ 02b v1.0.64 DN-B89 / 05 v1.0.93 D7F-1 (owner ruling 2026-12-14, THEFT PATH): did the line `l` (an `order_lines`
+ * alias) APPEAR ON A PRINTED CHECK BILL? 1 when some ACKED check bill print of a bill its order is on (its bill_orders
+ * rows, its seating's bills, its bill key's bills) was made (the job's `created_at`, the tap: what the paper shows, as
+ * CHECK_PRINTED_AS_OF) at or after the line was added; else 0. Once it is 1 the line leaves the bill only by a void
+ * (02b RemoveItems / SetLineWeight refuse `check_printed`; 04 V1 (h)). Every line read carries it (orders/exports.ts
+ * LINE_COLUMNS, readOrder), so what the screens offer is what the hub does. 07 v0.9.6's ORDER_CHECK_SHOWED_BEFORE with
+ * t = now (the lead folds the two at the 07 merge). Scalar SQL.
+ */
+export const LINE_ON_PRINTED_CHECK = (l: string): string => {
+  const shown = (b: string) =>
+    `EXISTS (SELECT 1 FROM bill_print_jobs lcj JOIN print_jobs lpj ON lpj.job_id = lcj.job_id
+              WHERE lcj.bill_id = ${b}.bill_id AND lcj.doc_kind = 'check' AND lpj.acked_at IS NOT NULL AND lcj.created_at >= ${l}.added_at)`;
+  return `(EXISTS (SELECT 1 FROM bill_orders lbo JOIN bills lb ON lb.bill_id = lbo.bill_id WHERE lbo.order_id = ${l}.order_id AND ${shown('lb')})
+    OR EXISTS (SELECT 1 FROM seating_orders lso JOIN bills lb ON lb.seating_id = lso.seating_id WHERE lso.order_id = ${l}.order_id AND ${shown('lb')})
+    OR EXISTS (SELECT 1 FROM orders lko JOIN bills lb ON lb.table_key = lko.bill_key WHERE lko.order_id = ${l}.order_id AND ${shown('lb')}))`;
+};
+
 /** ⚠️ 05 v1.0.68 QA11-9: when a seating's newest live line was added (its open, unbilled orders) — scalar SQL */
 export const SEATING_LAST_ADDED = (seating: string): string =>
   `(SELECT MAX(cl.added_at) FROM seating_orders cx JOIN orders co ON co.order_id = cx.order_id JOIN order_lines cl ON cl.order_id = cx.order_id

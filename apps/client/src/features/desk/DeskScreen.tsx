@@ -3328,7 +3328,8 @@ export function DeskScreen(p: DeskScreenProps) {
                     const bill_id = h === null ? b.bill_id! : h.data.bill_id;
                     const e = await p.onRemoveHeld!(ids, bill_id);
                     if (h !== null && holdingRef.current !== bill_id) void data.stopPaying({ bill_id });
-                    if (e !== null && e.kind === 'api' && e.code === 'ITEM_WRONG_STAGE') {
+                    // ⚠️ 05 v1.0.93 D7F-1: on a printed check bill is no "sent meanwhile": the hub's reason (void it)
+                    if (e !== null && e.kind === 'api' && e.code === 'ITEM_WRONG_STAGE' && e.details['stage'] !== 'check_printed') {
                       await reread();
                       return setDialog({ kind: 'held', units: dialog.units, sendOnly: true });
                     }

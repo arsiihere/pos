@@ -22,6 +22,7 @@ import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { appendOrder, FX, fixtureMenu, openDay, openSeating, setZoneStock, type FixtureLine } from './fixtures';
 import { withOptionQuantity } from '../helpers/ledger-refs';
+import { printedCheck } from '../helpers/check-ack';
 
 // 02b §6.2 RemoveItems, §3.5, §3.4, §3.9 (stale requests), §3.3, §3.10, §3.14; §11 step 9. Orders are seeded with the
 // shared fixtures and every other event (fires, starts, comps, voids, bills, locks) is a real event through the writer.
@@ -441,6 +442,50 @@ describe('RemoveItems (02b §6.2, §3.5)', () => {
     const free = await remove(ali, { order_id, lines: [{ order_item_id: 'L2' }] }, { counted: true });
     expect(free.status).toBe(200);
     expect(lastStatements).toBe(2);
+  });
+
+  // ⚠️ 02b v1.0.64 DN-B89 (owner ruling 2026-12-14, THEFT PATH): a line that appeared on a printed check bill is a void
+  describe('[02b v1.0.64 DN-B89] a line on a printed check bill is a void, never a free removal', () => {
+    const printCheck = (order_id: string, madeAt: number, acked = true): string => printedCheck(hub.deps.db, order_id, madeAt, acked);
+    const onCheck = (order_id: string): Record<string, boolean | undefined> =>
+      Object.fromEntries((orderLines(hub.deps.db, [order_id]).get(order_id) ?? []).map((l) => [l.order_item_id, l.check_printed]));
+    const refusedAs = (r: { status: number; error?: unknown }, order_item_id: string) => {
+      expect(r.status).toBe(409);
+      expect(r.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id, stage: 'check_printed' } });
+    };
+
+    it('takeaway: Remove, a quantity down and a deal after the print → 409 check_printed, nothing appended; a line added after the paper, or before any acked print, stays free', async () => {
+      await start();
+      const ali = signIn('S_ALI');
+      const order_id = takeaway([{ order_item_id: 'L1', item_id: FX.naan, quantity: 2 }, ...deal('D1')]);
+      // a tap that never printed (no ack) shows nothing
+      printCheck(order_id, hub.clock.branchNow(), false);
+      expect(onCheck(order_id)).toMatchObject({ L1: false, D1: false });
+      printCheck(order_id, hub.clock.branchNow());
+      // shown = done: the line read carries the same rule RemoveItems checks
+      expect(onCheck(order_id)).toMatchObject({ L1: true, D1: true, D1a: true, D1b: true });
+      const before = eventCount();
+      refusedAs(await remove(ali, { order_id, lines: [{ order_item_id: 'L1' }] }, { counted: true }), 'L1');
+      // readOrder's one statement carries the rule: refused before any other read
+      expect(lastStatements).toBe(1);
+      refusedAs(await remove(ali, { order_id, lines: [{ order_item_id: 'L1', units: 1 }] }), 'L1');
+      refusedAs(await remove(ali, { order_id, lines: [{ order_item_id: 'D1' }] }), 'D1');
+      expect(eventCount()).toBe(before);
+    });
+
+    it('dine-in: the seating bill printed → refused; a line added after the paper was made stays free', async () => {
+      await start();
+      const ali = signIn('S_ALI');
+      const { order_id, seating_id } = dineIn([{ order_item_id: 'L1', item_id: FX.naan, quantity: 1 }]);
+      printCheck(order_id, hub.clock.branchNow());
+      hub.clock.advance(1_000);
+      const later = dineIn([{ order_item_id: 'L2', item_id: FX.naan, quantity: 1 }], { seating_id });
+      expect(onCheck(order_id)).toEqual({ L1: true });
+      expect(onCheck(later.order_id)).toEqual({ L2: false });
+      refusedAs(await remove(ali, { order_id, seating_id, lines: [{ order_item_id: 'L1' }] }), 'L1');
+      const free = await remove(ali, { order_id: later.order_id, seating_id, lines: [{ order_item_id: 'L2' }] });
+      expect(free.status).toBe(200);
+    });
   });
 
   it('[02b #18] Done from added → refused; served with no Start → refused (stage `added` only)', async () => {

@@ -41,6 +41,7 @@ import {
   VX,
   waitingT4,
 } from './fixtures';
+import { printedCheck } from '../helpers/check-ack';
 
 let hub: TestHub;
 
@@ -152,6 +153,14 @@ describe('[04 §3.2 rule 4, V1] past stage 1 (plan half)', () => {
     if (tk === null) db.prepare(`INSERT INTO ticket_lines (order_item_id, ticket_id, station_id) VALUES ('A1', 'TK_A1', ?)`).run(FX.station);
     db.prepare(`DELETE FROM print_jobs WHERE ticket_id = ? AND kind = 'kitchen'`).run(tk ?? 'TK_A1');
     db.prepare(`INSERT INTO print_jobs (job_id, kind, station_id, ticket_id, order_id, payload, created_at, acked_at) VALUES ('J_A1', 'kitchen', ?, ?, ?, '{}', 1, 2)`).run(FX.station, tk ?? 'TK_A1', order_id);
+    expect(voidedOf(run(order_id, { entries: [{ order_item_id: 'A1', disposition: 'wastage' }] })).map(([id]) => id)).toEqual(['A1']);
+  });
+
+  it('[04 v1.0.11 V1 (h); 02b v1.0.64 DN-B89] a line at added (no kitchen ticket) that appeared on a printed check bill is past stage 1: voidable; before the print it is not', async () => {
+    hub = await startVoids();
+    const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'A1', item_id: FX.naan }] });
+    expect(refusal(order_id, { entries: [{ order_item_id: 'A1', disposition: 'wastage' }] })).toMatchObject({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'A1', stage: 'added' } });
+    printedCheck(hub.deps.db, order_id, hub.clock.branchNow());
     expect(voidedOf(run(order_id, { entries: [{ order_item_id: 'A1', disposition: 'wastage' }] })).map(([id]) => id)).toEqual(['A1']);
   });
 

@@ -9,7 +9,7 @@ import type { RemoveItemsPayload, SeatingLine } from '../contracts';
 import { definitiveRefusal } from '../../tables/errors';
 import { showOrderError, Sheet, voidOffered, type LineOrder } from '../view/LineActions';
 import { VoidButton } from '../../../voids/ui';
-import { lineStage, removeBlock, stageText } from '../view/stage';
+import { lineStage, REMOVE_BLOCK_KEY, removeBlock, stageText } from '../view/stage';
 
 // 02b v1.0.11 §8 Table view, §3.5, §6.2 (frame 02b-D31 Remove): remove units of one order's lines before the kitchen
 // starts (stage 1), free, no approval. A line past stage 1 points to Void (04 §8: the line's own Void sheet, for the
@@ -79,9 +79,10 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
     // ⚠️ 02b QA19-7 (lead ruling): its kitchen ticket printed — past stage 1, so a void (04's request path: approval,
     // Money trail, Voids, the cancel slip). The sheet says so and opens the Void sheet for that line.
     const e = answer.error;
-    if (e.kind === 'api' && e.code === 'ITEM_WRONG_STAGE' && e.details['stage'] === 'printed') {
+    // ⚠️ 02b v1.0.64 DN-B89: on a printed check bill — the same: a void now
+    if (e.kind === 'api' && e.code === 'ITEM_WRONG_STAGE' && (e.details['stage'] === 'printed' || e.details['stage'] === 'check_printed')) {
       const printed = order.lines.find((l) => l.order_item_id === e.details['order_item_id']);
-      shell.toasts.show({ text: t('remove.printed'), tone: 'warn' });
+      shell.toasts.show({ text: t(e.details['stage'] === 'check_printed' ? 'remove.check_printed' : 'remove.printed'), tone: 'warn' });
       onChanged();
       if (printed !== undefined && onVoid !== undefined && voidOffered(shell, printed, order)) onVoid(printed);
       return;
@@ -116,7 +117,7 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
                 <span className="chk" />
                 <span>
                   <b>{line.name}</b>
-                  <small>{t(block === 'printed' ? 'remove.printed_void' : 'remove.use_void')}</small>
+                  <small>{t(REMOVE_BLOCK_KEY[block])}</small>
                 </span>
                 {onVoid !== undefined && voidOffered(shell, line, order) ? (
                   <VoidButton approval={approval} onClick={() => onVoid(line)} />

@@ -126,7 +126,7 @@ export function TkRemove(p: TkRemoveProps) {
                     <bdi>{line.name}</bdi>
                   </b>
                   <small>
-                    {block === 'printed' ? t('remove.ticket_printed') : stageWord} · {t(approval ? 'tr.void_mgr' : 'tr.void_ok')}
+                    {block === 'check_printed' ? t('remove.on_check') : block === 'printed' ? t('remove.ticket_printed') : stageWord} · {t(approval ? 'tr.void_mgr' : 'tr.void_ok')}
                   </small>
                 </div>
                 {can && (

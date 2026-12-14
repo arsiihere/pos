@@ -159,6 +159,8 @@ function lineAtStageOne(line: SeatingLine): boolean {
   // ⚠️ 02b v1.0.61 DN-B82 (QA24-6 MINOR): a line whose kitchen ticket printed is past stage 1 — the hub's own check
   // (readOrder `ticket_printed`, 409 ITEM_WRONG_STAGE { stage: 'printed' }); never offered as "not cooking yet"
   if (line.ticket_printed === true) return false;
+  // ⚠️ 02b v1.0.64 DN-B89 (owner ruling 2026-12-14): on a printed check bill — the hub refuses it `check_printed`
+  if (line.check_printed === true) return false;
   if (line.stage === null) return line.served_at === null;
   return line.stage === 'added';
 }
@@ -180,12 +182,20 @@ export function atStageOne(line: SeatingLine, orderLines: readonly SeatingLine[]
  * ⚠️ 02b v1.0.61 DN-B82 (QA24-6): why a line is not a free removal — THE words' rule for every Remove dialog (the table
  * view's `RemoveSheet`, the takeaway's `TkRemove`): `'printed'` = its kitchen ticket (or one it cascades to) printed
  * ("Ticket printed · use Void"), `'cooking'` = past stage 1 otherwise ("Already cooking — use Void"); null = free
- * (`atStageOne`, the hub's stage check).
+ * (`atStageOne`, the hub's stage check). ⚠️ 02b v1.0.64 DN-B89: `'check_printed'` = it (or a line it cascades to)
+ * appeared on a printed check bill ("On the printed check bill · use Void"), first: once the customer saw the total,
+ * taking a line off is a void whatever the kitchen did.
  */
-export function removeBlock(line: SeatingLine, orderLines: readonly SeatingLine[]): 'printed' | 'cooking' | null {
+export type RemoveBlock = 'check_printed' | 'printed' | 'cooking';
+export function removeBlock(line: SeatingLine, orderLines: readonly SeatingLine[]): RemoveBlock | null {
   if (atStageOne(line, orderLines)) return null;
-  return [line, ...cascade(line, orderLines)].some((l) => l.ticket_printed === true && l.live_units > 0) ? 'printed' : 'cooking';
+  const touched = [line, ...cascade(line, orderLines)];
+  if (touched.some((l) => l.check_printed === true && l.live_units > 0)) return 'check_printed';
+  return touched.some((l) => l.ticket_printed === true && l.live_units > 0) ? 'printed' : 'cooking';
 }
+
+/** ⚠️ 02b v1.0.64 DN-B89: the Remove row's words for a line that is not a free removal (every Remove dialog) */
+export const REMOVE_BLOCK_KEY = { check_printed: 'remove.check_void', printed: 'remove.printed_void', cooking: 'remove.use_void' } as const;
 
 /** 02b §6.16 (AD-39 R3) ready n / m over the order's lines: deal headers left out, ready = served or done. */
 export function readyCount(lines: readonly (LineView & { stage?: SeatingLine['stage'] })[]): { n: number; m: number } {

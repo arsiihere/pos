@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SeatingLine } from '../contracts';
-import { atStageOne, removeBlock, isReady, isServed, lineBadges, lineStage, optionsText, readyCount, servable, stageText } from './stage';
+import { atStageOne, REMOVE_BLOCK_KEY, removeBlock, isReady, isServed, lineBadges, lineStage, optionsText, readyCount, servable, stageText } from './stage';
 
 // 02b v1.0.11 §8 Table view (frame Stages, Q4): every line stage is an icon + a word + a colour.
 
@@ -112,6 +112,17 @@ describe('[02b §8 Table view] line stages', () => {
 
     // ready n / m (02b §6.16 AD-39 R3): deal headers left out, a line is ready when served or done
     expect(readyCount([deal, part('done'), part('added'), sline({ order_item_id: 'X', served_at: AT_828_PM, stage: 'served' })])).toEqual({ n: 2, m: 3 });
+  });
+
+  it('[02b v1.0.64 DN-B89] a line on a printed check bill is past stage 1 with its words, before a kitchen ticket; a deal by any part', () => {
+    const shown = sline({ order_item_id: 'S', stage: 'added', fired: false, check_printed: true });
+    expect([atStageOne(shown, [shown]), removeBlock(shown, [shown])]).toEqual([false, 'check_printed']);
+    const both = sline({ order_item_id: 'B', stage: 'added', ticket_printed: true, check_printed: true });
+    expect(removeBlock(both, [both])).toBe('check_printed');
+    const deal = sline({ order_item_id: 'D', line_kind: 'deal', stage: null, check_printed: true });
+    const part = sline({ order_item_id: 'P', line_kind: 'deal_part', parent_order_item_id: 'D', stage: 'added', check_printed: true });
+    expect(removeBlock(deal, [deal, part])).toBe('check_printed');
+    expect(REMOVE_BLOCK_KEY.check_printed).toBe('remove.check_void');
   });
 
   it('[02b v1.0.61 DN-B82, QA24-6] a printed line is past stage 1 (the hub\'s readOrder ticket_printed), with its words; started → cooking; free → null', () => {

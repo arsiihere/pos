@@ -144,6 +144,8 @@ export function billingErrorKey(
   // ⚠️ 05 v1.0.41 DB-10: a count by notes whose typed amount differs from the notes' sum
   if (code === 'VALIDATION_FAILED' && details['field'] === 'counted_minor') return 'errors.VALIDATION_FAILED.counted_minor';
   if (code === 'BILL_NOT_OPEN' && details['state'] === 'cancelled') return 'errors.BILL_NOT_OPEN_cancelled';
+  // ⚠️ 05 v1.0.93 D7F-1 (02b v1.0.64 DN-B89): a line on a printed check bill leaves it only by a void
+  if (code === 'ITEM_WRONG_STAGE' && details['stage'] === 'check_printed') return 'line.err.check_printed';
   // ⚠️ 05 v1.0.44 DB-39: paid elsewhere — who closed it, when, on which device (all three known)
   if (code === 'BILL_NOT_OPEN' && closerOf(details) !== null) return 'errors.BILL_NOT_OPEN_paid_by';
   // ⚠️ 05 v1.0.41 DB-3: the card default pattern reads the card code rule; an owner's own pattern the general text
