@@ -90,7 +90,7 @@ export function OWNER_SYNC_SQL(oneBranch: boolean): string {
   return `
 SELECT b.branch_id, b.hub_last_seen_at::float8 AS hub_last_seen_at, t.currency_code, s.last_push_at::float8 AS last_push_at,
        s.last_hub_time::float8 AS last_hub_time, s.open_business_day_id, s.open_as_of::float8 AS open_as_of,
-       COALESCE(s.needs_reset, false) AS needs_reset, s.stale_hub_seen_at::float8 AS stale_hub_seen_at
+       COALESCE(s.needs_reset, false) AS needs_reset, s.stale_hub_seen_at::float8 AS stale_hub_seen_at, s.utc_offset_ms
   FROM branches b
   JOIN tenants t ON t.tenant_id = b.tenant_id
   LEFT JOIN branch_owner_sync s ON s.tenant_id = b.tenant_id AND s.branch_id = b.branch_id
@@ -108,6 +108,7 @@ export interface SyncRow {
   open_as_of: number | null;
   needs_reset: boolean;
   stale_hub_seen_at: number | null;
+  utc_offset_ms: number | null;
 }
 
 /** The compose inputs a sync row gives: N-4 `now`, E15′ facts, minor_per_unit (the branch currency's 10^exponent). */
@@ -150,6 +151,11 @@ interface DocRow {
 }
 
 const earlierOf = (rows: ReadonlyArray<{ business_day_id: string; earlier_hub: boolean }>): string[] => [...new Set(rows.filter((r) => r.earlier_hub).map((r) => r.business_day_id))];
+/** v0.9.7 Q07-19: the branch's last push (cloud clock) and the zone it came with; nulls when it never pushed. */
+const noDayYet = (sync: SyncRow | undefined): { last_push_at: number | null; utc_offset_ms: number | null } => ({
+  last_push_at: sync?.last_push_at ?? null,
+  utc_offset_ms: sync?.utc_offset_ms ?? null,
+});
 /** Q07-69: the shown docs include an earlier-hub session that never closed. */
 const earlierOpen = (rows: ReadonlyArray<{ earlier_hub: boolean; doc: OwnerDayAnyVersion }>): boolean => rows.some((r) => r.earlier_hub && !r.doc.meta.closed);
 
@@ -186,8 +192,10 @@ export async function ownerHome(deps: OwnerReadDeps, tenant: TenantContext, bran
   const repo = new TenantScopedRepository(tenant, deps.pool);
   const rows = await repo.query<DocRow & { date_sessions: number | null }>(OWNER_HOME_SQL, [branchId, id ?? null]);
   const targets = rows.filter((r) => r.role === 'target');
-  if (targets.length === 0) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: id ?? null });
+  if (targets.length === 0 && id !== undefined) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: id });
   const [sync] = await repo.query<SyncRow>(OWNER_SYNC_SQL(true), [branchId]);
+  // v0.9.7 Q07-19: no day yet → the branch's last push and zone ("No days yet · hub connected, last heard h:mm")
+  if (targets.length === 0) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: null, ...noDayYet(sync) });
   const ctx = composeContext(sync, deps.clock.branchNow(), earlierOpen(targets));
   const docsOf = (role: DocRow['role']) => rows.filter((r) => r.role === role).map((r) => r.doc);
   // v0.9.4: no id → the whole date merged; an id → that session alone
@@ -230,8 +238,8 @@ export async function ownerRange(
   const repo = new TenantScopedRepository(tenant, deps.pool);
   const rows = await repo.query<DocRow>(OWNER_RANGE_SQL, [q.branch_id, q.from, q.to, Math.ceil(days / 7) + BASELINE_DATES]);
   const range = rows.filter((r) => r.role === 'target').map((r) => r.doc);
-  if (range.length === 0) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: null, from: q.from, to: q.to });
   const [sync] = await repo.query<SyncRow>(OWNER_SYNC_SQL(true), [q.branch_id]);
+  if (range.length === 0) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: null, from: q.from, to: q.to, ...noDayYet(sync) });
   const ctx = composeContext(sync, deps.clock.branchNow(), earlierOpen(rows.filter((r) => r.role === 'target')));
   // Q07-7: every doc read is history for the range's later dates (compose takes only earlier same-weekday dates)
   const pool = rows.map((r) => r.doc);
@@ -297,7 +305,7 @@ export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, 
     const date = dateOf.get(sync.branch_id) ?? fallback;
     const mine = rows.filter((r) => r.role !== 'date' && r.branch_id === sync.branch_id);
     const day = mine.filter((r) => r.role === 'target').map((r) => r.doc);
-    if (day.length === 0) return branchCard(sync.branch_id, date, null, weekdayOf(date), sync.last_push_at !== null);
+    if (day.length === 0) return { ...branchCard(sync.branch_id, date, null, weekdayOf(date), sync.last_push_at !== null), utc_offset_ms: sync.utc_offset_ms, last_push_at: sync.last_push_at };
     const ctx = composeContext(sync, cloudNow, earlierOpen(mine.filter((r) => r.role === 'target')));
     const home = composeOwnerView(
       mergeOwnerDays(day),
@@ -306,7 +314,7 @@ export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, 
       ctx.now,
       { earlier_hub: earlierOf(mine), minor_per_unit: ctx.minor_per_unit, sync: ctx.sync, open_as_of: ctx.open_as_of },
     ).home;
-    return branchCard(sync.branch_id, date, home, weekdayOf(date), sync.last_push_at !== null);
+    return { ...branchCard(sync.branch_id, date, home, weekdayOf(date), sync.last_push_at !== null), last_push_at: sync.last_push_at };
   });
   // Q07-65: one date only when every card is on it; else null and each card names its own
   const dates = new Set(cards.map((c) => c.business_date));

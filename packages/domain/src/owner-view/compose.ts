@@ -342,6 +342,7 @@ export function branchCard(branch_id: string, business_date: string, home: Owner
       earlier_hub: false,
       not_closed_earlier_hub: false,
       synced,
+      last_push_at: null,
     };
   }
   return {
@@ -361,6 +362,7 @@ export function branchCard(branch_id: string, business_date: string, home: Owner
     earlier_hub: home.earlier_hub.length > 0,
     not_closed_earlier_hub: home.not_closed_earlier_hub.length > 0,
     synced,
+    last_push_at: null,
   };
 }
 

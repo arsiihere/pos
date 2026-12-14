@@ -5,7 +5,7 @@ import { OWNER_PUSH_MAX_DOCS, OwnerPushDoc, OwnerPushRequest, OwnerPushResponse 
 // 07 v0.9.3 §6.2: the push contract shared by the hub push and the cloud route (POST /v1/sync/owner-days).
 const doc = ownerDayFixture();
 const entry = { business_day_id: doc.meta.business_day_id, schema_version: 1, doc_hash: 'h', built_seq: 100, as_of: 1, doc };
-const request = { hub_time: 1, generation: 1, hub_seq: 40, open_business_day_id: null, open_as_of: null, docs: [entry] };
+const request = { hub_time: 1, utc_offset_ms: 18_000_000, generation: 1, hub_seq: 40, open_business_day_id: null, open_as_of: null, docs: [entry] };
 
 describe('[07 v0.9.3 §6.2] OwnerPushRequest / OwnerPushResponse', () => {
   it('a request with ≤ 7 docs passes; docs stay opaque to the envelope (each is checked on its own, R7)', () => {
@@ -16,6 +16,8 @@ describe('[07 v0.9.3 §6.2] OwnerPushRequest / OwnerPushResponse', () => {
     expect(OwnerPushRequest.safeParse({ ...request, generation: -1 }).success).toBe(false);
     expect(OwnerPushRequest.safeParse({ ...request, hub_seq: undefined }).success).toBe(false); // v0.9.4 Q07-47: required
     expect(OwnerPushRequest.safeParse({ ...request, hub_seq: -1 }).success).toBe(false);
+    expect(OwnerPushRequest.safeParse({ ...request, utc_offset_ms: undefined }).success).toBe(false); // v0.9.7 Q07-19 (owner 12-14): required
+    expect(OwnerPushRequest.safeParse({ ...request, utc_offset_ms: -12_600_000 }).success).toBe(true); // −03:30
   });
 
   it('a doc entry needs its envelope fields; the doc itself is not parsed here', () => {

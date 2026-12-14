@@ -115,6 +115,15 @@ describe('[07 T18] store rule', () => {
     expect((await sync()).open_as_of).toBe('9900');
   });
 
+  it('[v0.9.7 §21 Q07-19, owner 12-14] step 4 stores the push\'s utc_offset_ms (the branch zone, known before any day); a lower generation leaves it', async () => {
+    const zone = async () => (await cloud.pool.query(`SELECT utc_offset_ms FROM branch_owner_sync WHERE tenant_id = $1 AND branch_id = $2`, [f.tenantId, branch])).rows[0].utc_offset_ms;
+    await push(cloud, f.branchKey, body(2, [], { utc_offset_ms: -12_600_000 }));
+    expect(counter.count).toBe(3);
+    expect(await zone()).toBe(-12_600_000);
+    await push(cloud, f.branchKey, body(1, [], { utc_offset_ms: 3_600_000 })); // reset_required: nothing moves
+    expect(await zone()).toBe(-12_600_000);
+  });
+
   it('equal hash → unchanged; higher seq stores; equal seq with a new hash stores; lower seq → stale; higher generation stores', async () => {
     const a = ownerDoc(branch, 'DAY_1');
     const b = ownerDoc(branch, 'DAY_1', (d) => {

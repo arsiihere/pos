@@ -195,12 +195,12 @@ export async function ingestOwnerDays(
     // 4. freshness for heartbeats too; GREATEST so a restored cloud never hands out a generation twice (C-12); max_hub_seq
     //    starts again (and needs_reset clears) when the generation rose
     await repo.query(
-      `UPDATE branch_owner_sync SET last_push_at = $4, last_hub_time = $5, open_business_day_id = $6, open_as_of = $7,
+      `UPDATE branch_owner_sync SET last_push_at = $4, last_hub_time = $5, open_business_day_id = $6, open_as_of = $7, utc_offset_ms = $10,
               generation = GREATEST(generation, $8),
               max_hub_seq = CASE WHEN $8 > generation THEN $9 ELSE GREATEST(max_hub_seq, $9) END,
               needs_reset = CASE WHEN $8 > generation THEN false ELSE needs_reset END
         WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`,
-      [branchId, now, push.hub_time, push.open_business_day_id, openAsOf, push.generation, push.hub_seq],
+      [branchId, now, push.hub_time, push.open_business_day_id, openAsOf, push.generation, push.hub_seq, push.utc_offset_ms],
     );
     return { status: 'ok', results: results as OwnerDocResult[] };
   });

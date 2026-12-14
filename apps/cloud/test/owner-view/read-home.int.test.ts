@@ -188,7 +188,15 @@ describe('[07 §6.3] GET /v1/admin/owner-view/home', () => {
     expect((await home(`branch_id=${A}&business_day_id=NOPE`)).json().error.code).toBe('BUSINESS_DAY_NOT_FOUND');
     const empty = await home(`branch_id=${f.branches[1]}`);
     expect(empty.statusCode).toBe(404);
-    expect(empty.json().error).toMatchObject({ code: 'BUSINESS_DAY_NOT_FOUND', details: { business_day_id: null } });
+    expect(empty.json().error).toMatchObject({ code: 'BUSINESS_DAY_NOT_FOUND', details: { business_day_id: null, last_push_at: null, utc_offset_ms: null } });
+    // v0.9.7 Q07-19: a synced branch with no day yet → its last push and zone ("No days yet · hub connected, last heard h:mm")
+    await cloud.pool.query(
+      `INSERT INTO branch_owner_sync (tenant_id, branch_id, generation, last_push_at, last_hub_time, utc_offset_ms) VALUES ($1, $2, 1, $3, $3, 18000000)`,
+      [f.tenantId, f.branches[1], T - 45_000],
+    );
+    expect((await home(`branch_id=${f.branches[1]}`)).json().error.details).toEqual({ business_day_id: null, last_push_at: T - 45_000, utc_offset_ms: 18_000_000 });
+    // an unknown id names only the id
+    expect((await home(`branch_id=${A}&business_day_id=NOPE`)).json().error.details).toEqual({ business_day_id: 'NOPE' });
   });
 
   it('[T19] a branch the owner may not see → 404 BRANCH_NOT_FOUND before any statement', async () => {
