@@ -41,6 +41,8 @@ export interface OwnerInvoiceRow {
   order_type: 'dine_in' | 'takeaway' | 'parking';
   /** A return's credit whose money has not gone back yet (the X leaves it out). */
   unrefunded: boolean;
+  /** v0.9.8 Q-21: a sale a reopen credit of this session undid (05's report counts no bill for it); absent = false. */
+  undone?: boolean;
 }
 
 export interface OwnerInputs {
@@ -151,7 +153,8 @@ const HOUR = 3_600_000;
  * §3.2 (A3): hourly buckets by clock hour of the business date — `h = floor((t − day0) / 1 h)`, day0 = local midnight
  * of `business_date` = `Date.UTC(business_date) − utc_offset_ms`; past midnight keeps going (24, 25, …); h < 0 (a clock
  * change) counts in 0; from 36 on into `h_over`. Credits at their own time; an open session leaves out unrefunded
- * credits, as the X does, so Σ = Sales. A bill counts once, in the bucket (and order type) of its first sale invoice.
+ * credits, as the X does, so Σ = Sales. A bill counts once, in the bucket (and order type) of its first sale invoice a
+ * reopen did not undo (v0.9.8 Q-21: as 05's report counts bills).
  */
 function timeline(i: OwnerInputs) {
   const day0 = Date.parse(`${i.session.business_date}T00:00:00Z`) - i.utc_offset_ms;
@@ -168,7 +171,7 @@ function timeline(i: OwnerInputs) {
     const kind = order_type[v.order_type];
     cell.sales_minor += signed;
     kind.sales_minor += signed;
-    if (v.series === 'sale' && !seen.has(v.bill_id)) {
+    if (v.series === 'sale' && v.undone !== true && !seen.has(v.bill_id)) {
       seen.add(v.bill_id);
       cell.bills += 1;
       kind.bills += 1;

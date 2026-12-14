@@ -210,6 +210,20 @@ describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 
     expect(doc.sums.evidence.void.map((e) => [e.ref, e.after_print])).toEqual([[`line:${open.line}`, true]]);
     expect(doc.sums.leaks.void).toMatchObject({ count: 1, after_print_count: 1, after_print_minor: unitPrice(open.line) });
   });
+  it('[07 v0.9.8 §22 Q-21] a bill reopened and not paid again adds no bill: Σ order-type bills = Σ hour bills = the Z\'s bills; read 3 stays one statement', async () => {
+    hub = await startOwnerHub();
+    const day = sessionId(hub);
+    moneyDay(); // B1 paid, reopened (its credit names INV_B1, no return), not paid again; B2 paid with a partial return
+    await closeDay(hub);
+    const z = zReport(hub, 1) as { bills: { count: number } };
+    expect(z.bills.count).toBe(1);
+    const { doc } = await build(hub, day);
+    const m = doc.sums.money;
+    expect(m.bills).toBe(1);
+    expect(Object.values(m.order_type).reduce((n, v) => n + v.bills, 0)).toBe(1);
+    expect(m.hours.reduce((n, v) => n + v.bills, 0) + m.h_over.bills).toBe(1);
+  });
+
   it('[07 v0.9.8 §22 Q07-76] a removed (after a printed check) or voided deal is ONE evidence row with the deal\'s name and price; its parts are no rows; the count counts top-level lines', async () => {
     hub = await startOwnerHub();
     const day = sessionId(hub);
