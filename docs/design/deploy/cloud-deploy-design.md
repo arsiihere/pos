@@ -333,7 +333,7 @@ Downtime: **time it once on a throw-away DB** before promising a number.
   limit; `StartLimitIntervalSec=0` is written anyway so nobody "tunes" `RestartSec` down and brings the problem back.)
 - `time-sync.target` does not wait for a synced clock by itself; the setup `timedatectl` check is the real guard.
 - `NoNewPrivileges=true`, `PrivateTmp=true`, `ProtectSystem=full`, `ProtectHome=true`.
-- `[Install]`: `WantedBy=multi-user.target`. Setup runs `systemctl enable pos-cloud` (enable only — no release exists
+- `[Install]`: `WantedBy=multi-user.target`. Setup runs `systemctl enable pos-cloud` (except with `--rebuild`, §8.4) (enable only — no release exists
   yet, so starting would fail every 5 s, CD4-9); the **first deploy** starts it. The dump timer
   (`WantedBy=timers.target`) is enabled and started by setup. Without `enable` the cloud stays **stopped** after every
   reboot — the owner's Reboot lever (§10.2) and every automatic security reboot would take it down (CD3-7).
@@ -587,8 +587,9 @@ manager.
 - **Rebuild**: new instance from the setup script → env file → same static IP → DB from PITR, snapshot,
   or the newest laptop dump → **new database checklist** (§3.4a) → `pos-cloud-deploy cloud-<sha12> --sha256 <hash>
   --no-start` → **`restore-bump` for every tenant** → `systemctl enable --now pos-cloud` → hubs pick up config (same
-  order as §7.3, CD4-3). Setup only enables the unit when this path is done, so a reboot during the rebuild cannot
-  start the app early (CD6-2). Target **under 2 hours**, drilled once.
+  order as §7.3, CD4-3). On a rebuild the setup script runs with `--rebuild`, which **skips** its usual
+  `systemctl enable pos-cloud` (§4.1); the last step above enables it, so a reboot during the rebuild cannot start
+  the app early (CD6-2). Target **under 2 hours**, drilled once.
 - **AWS account lost**: the same rebuild in a new account (or another provider) from the laptop dump; at Namecheap
   (outside AWS, D-7) `pos.linecard.co` points to the new IP; hubs keep working with their branch API keys, which the
   dump holds as plain SHA-256 hashes (`hub-registration/service.ts:64`). A hub paired **after** the newest dump is
