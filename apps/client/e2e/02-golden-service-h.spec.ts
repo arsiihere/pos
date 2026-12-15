@@ -64,8 +64,8 @@ test('[golden service 31 · QA19-4] after a Pass hand-over the tile and the shee
     // Hand over › Bilal
     const card = ui.passCard(pass, table);
     await card.getByRole('button', { name: 'Hand over' }).click();
-    await pass.locator('.dlg[role="dialog"] .rcv', { hasText: 'Bilal' }).click();
-    await expect(pass.locator('.dlg[role="dialog"] .rcvs')).toHaveCount(0);
+    await pass.locator('[data-picker] .rcv', { hasText: 'Bilal' }).click();
+    await expect(pass.locator('[data-picker]')).toHaveCount(0);
     await expect.poll(async () => (await tileOf(request, bilal, table)).ready_units, `${table} handed: nothing waits at the Pass`).toBe(0);
     // one state: the tile is not Food ready, and the sheet never says "take it now"
     await expect.poll(() => tileText(t, table), `QA19-4: ${table}'s tile after the hand-over`).not.toContain('Food ready');
@@ -98,8 +98,8 @@ test('[golden service 35 · QA21-4] round 1 handed over while round 2 cooks: til
   await expect.poll(async () => (await tileOf(request, bilal, table)).cooking_rounds, `${table}: round 2 cooks`).toBe(1);
   const card = ui.passCard(pass, table).first();
   await card.getByRole('button', { name: 'Hand over' }).click();
-  await pass.locator('.dlg[role="dialog"] .rcv', { hasText: 'Bilal' }).click();
-  await expect(pass.locator('.dlg[role="dialog"] .rcvs')).toHaveCount(0);
+  await pass.locator('[data-picker] .rcv', { hasText: 'Bilal' }).click();
+  await expect(pass.locator('[data-picker]')).toHaveCount(0);
   await expect.poll(async () => (await tileOf(request, bilal, table)).handed_units, `${table}: 2 handed`).toBe(2);
   await expect.poll(() => tileText(t, table), `QA21-4: ${table}'s tile`).toContain('With you 1 round cooking');
   await sheetSays(t, table, { want: 'With you · 1 round cooking', not: ['of 3 ready', 'Take these now'] });
@@ -127,8 +127,8 @@ test('[golden service 36 · QA23-1] round 1 handed over, round 2 done at the Pas
     await ui.cook(screens['kds:bbq']!.page, c.table, c.first);
     await ui.passReady(pass, c.table);
     await ui.passCard(pass, c.table).getByRole('button', { name: 'Hand over' }).click();
-    await pass.locator('.dlg[role="dialog"] .rcv', { hasText: 'Bilal' }).click();
-    await expect(pass.locator('.dlg[role="dialog"] .rcvs')).toHaveCount(0);
+    await pass.locator('[data-picker] .rcv', { hasText: 'Bilal' }).click();
+    await expect(pass.locator('[data-picker]')).toHaveCount(0);
     await expect.poll(async () => (await tileOf(request, bilal, c.table)).handed_units, `${c.table}: round 1 handed`).toBe(c.n);
     // round 2: cooked, never readied or handed over — it stays on the Pass
     await ui.openTable(t, c.table, floorOf(c.table));

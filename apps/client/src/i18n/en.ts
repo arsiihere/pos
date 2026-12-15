@@ -2071,6 +2071,9 @@ export const en = {
   'branches.timing.kds_help': 'The first two in whole seconds; the served time in minutes.',
   'branches.timing.ready_window_ms': 'Call more people for a ready dish after',
   'branches.timing.kds_offline_ms': 'Treat a kitchen screen as off after',
+  'branches.timing.dish_late_pct': 'A cooking dish is late on the Pass at (% of its cooking time)', // ⚠️ 03b v1.0.46 KR3-18, 01a A-4
+  'branches.timing.pass_vibrate': 'Buzz the Pass when something is late', // ⚠️ 03b v1.0.46 KR3-20
+  'branches.timing.pass_sound': 'Sound on the Pass when something is late', // ⚠️ 03b v1.0.46 KR3-20
   'branches.timing.served_estimate_ms': 'Count handed-over food as served after',
   'branches.timing.served_estimate_switch': 'Count handed-over food as served by itself',
   'branches.timing.served_estimate_help': 'Off: food counts as served only when someone taps Served.',
@@ -4861,6 +4864,10 @@ export const en = {
   'pass.r3.next_round': "Next round", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.next_round_at': "Next round · {time}", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.priority': "Late {n} min", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.due_now': "Due now · start it", // ⚠️ 03b v1.0.46 KR3-18
+  'pass.r3.dish_late': "Cooking {n} min — longer than usual", // ⚠️ 03b v1.0.46 KR3-18
+  'pass.r3.who_table': "Who takes it to the table?", // ⚠️ 03b v1.0.46 KR3-17
+  'pass.r3.who_counter': "Who takes it?", // ⚠️ 03b v1.0.46 KR3-17
   'pass.r3.refunded': "Refunded · don't cook", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.start': "Start", // ⚠️ 03b v1.0.45 KR3-1, KR3-9: the Pass's pills in the screen's language (the KDS stays English, P1)
   'pass.r3.done': "Done", // ⚠️ 03b v1.0.45 KR3-1, KR3-9

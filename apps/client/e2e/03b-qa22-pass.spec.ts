@@ -78,7 +78,7 @@ async function cookOnPass(row: Locator) {
 const buttons = (page: Page, skip: string) =>
   page.evaluate((skipped) => {
     const out: Record<string, { x: number; y: number }> = {};
-    for (const card of document.querySelectorAll<HTMLElement>('.pcards > article.pc')) {
+    for (const card of document.querySelectorAll<HTMLElement>('.pcards > .pslot > article.pc')) {
       const n = card.querySelector('.pc__n')?.textContent?.trim() ?? '?';
       if (n === skipped) continue;
       card.querySelectorAll<HTMLElement>('button').forEach((b, i) => {

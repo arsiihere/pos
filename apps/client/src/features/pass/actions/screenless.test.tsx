@@ -175,8 +175,8 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     show(s);
     const row = () => m.container.querySelector('.pl[data-id="PAYE"]')!;
     const dlg = () => document.querySelector('.dlg.pass-confirm');
-    // ⚠️ 03b v1.0.45 KR3-1 (owner ruling 14 Dec 2026): the waiting row offers Start and Done, the next-round ⏲ beside them
-    expect(actsOf('PAYE')).toEqual(['Start', 'Done']);
+    // ⚠️ 03b v1.0.45 KR3-1: the waiting row offers its one pill, Start, with the next-round ⏲ beside it (no Done)
+    expect(actsOf('PAYE')).toEqual(['Start']);
     expect(row().querySelector('[data-mark="next_round"]')).not.toBeNull();
     // Start: the hub says not fired → "Due 1:38 · Start now?"; its confirm fires it now (early)
     m.click(m.button('Start', row()));
@@ -241,9 +241,9 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     });
     // printed: no print guard in the way (this test is the not-started rule)
     s.live.frame({ type: 'catch_up', as_of_seq: 1, state: { point_view: view, kds_printed: { order_item_ids: ['DAAL', 'PAYE'], printing: ['HANDI'], printer_only: ['HANDI'] } } });
-    // ⚠️ 03b v1.0.45 KR3-1 (owner ruling 14 Dec 2026): on the card a waiting row offers Start and Done (STAB-3)
+    // ⚠️ 03b v1.0.45 KR3-1: on the card a waiting row offers Start only; the Done pill of a row back to waiting
     show(s);
-    expect(actsOf('DAAL')).toEqual(['Start', 'Done']);
+    expect(actsOf('DAAL')).toEqual(['Start']);
     m.unmount();
     const r = showDone(s, fired);
     const row = (id: string) => m.container.querySelector(`.pl[data-id="${id}"]`)!;
@@ -347,9 +347,9 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
   });
 
   // ⚠️ 03b v1.0.10 (STAB-3, #81): Start / Done on every station's lines, not only screenless ones
-  // ⚠️ 03b v1.0.45 KR3-1 (owner ruling 14 Dec 2026, STAB-3 kept): Start and Done on a waiting line of ANY station (no
-  // screen, screen offline, its own working screen); Done on a cooking line; Undo
-  it('[03b Q-45, #81, ⚠️ v1.0.45 KR3-1] Start / Done on every station / Undo; "Not due yet" for a line not fired', async () => {
+  // ⚠️ 03b v1.0.45 KR3-1 (owner ruling 14 Dec 2026) + v1.0.46 KR3-22: one pill at a time on EVERY station — Start on a
+  // waiting line (no screen, screen offline, its own working screen), then Done in its place once it cooks
+  it('[03b Q-45, #81, ⚠️ v1.0.46 KR3-22] Start (any station) then Done in its place / Undo; "Not due yet" for a line not fired', async () => {
     const view: PointViewBody = {
       point_id: 'PT',
       stations: [st('COLD', true), st('TANDOOR', false), st('KARAHI')],
@@ -362,9 +362,9 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
       UndoDone: [{ ok: false, error: { kind: 'api', status: 409, code: 'ITEM_UNDO_WINDOW_CLOSED', details: {} } }],
     });
     show(s);
-    expect(actsOf('SALAD')).toEqual(['Start', 'Done']);
-    expect(actsOf('NAAN')).toEqual(['Start', 'Done']); // a station with a screen too (tandoor, #81)
-    expect(actsOf('KARAHI')).toEqual(['Start', 'Done']);
+    expect(actsOf('SALAD')).toEqual(['Start']);
+    expect(actsOf('NAAN')).toEqual(['Start']); // a station with its own screen: Start on the Pass too (STAB-3)
+    expect(actsOf('KARAHI')).toEqual(['Start']);
     m.click(m.button('Start', salad()));
     await flush();
     expect(s.sent[0]).toMatchObject({ type: 'StartItem', payload: { order_item_id: 'SALAD' } });

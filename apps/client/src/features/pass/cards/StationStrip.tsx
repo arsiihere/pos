@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../i18n';
 import { errorKey, fill } from '../../../i18n/en';
 import type { KdsApi, SetLaneStateResult } from '../../kds/contracts';
+import type { ActionTimers } from '../../kds/actions/actions';
+import { GiveMeMore } from '../../kds/actions/GiveMeMore';
 import { laneTargets, type Lanes } from '../../kds/header/LaneControl';
 import type { PointStation } from '../contracts';
 import { PassIcon } from './icons';
@@ -27,15 +29,8 @@ function Tile({ station, api, up }: { station: PointStation; api: Pick<KdsApi, '
   const inFlight = useRef(false);
   useEffect(() => setOwn(null), [station.lanes.lanes_on, station.lanes.lane_count]);
 
-  if (station.dark) {
-    return (
-      <div className="pst dark off">
-        <b>{station.name}</b>
-        <span className="w c-danger">{t('pass.screen_offline')}</span>
-      </div>
-    );
-  }
-  if (station.screenless === true) {
+  // ⚠️ 03b v1.0.46 KR3-19: an offline station's lanes stay here (the takeover section that held them is gone)
+  if (station.screenless === true && !station.dark) {
     return (
       <div className="pst off">
         <b>{station.name}</b>
@@ -120,6 +115,7 @@ export function StationStrip({
   up,
   wrap = false,
   tidy = null,
+  more = null,
 }: {
   stations: readonly PointStation[];
   api: Pick<KdsApi, 'setLaneState'> | null;
@@ -131,11 +127,16 @@ export function StationStrip({
    * the strip's inline end ONLY when n > 0 ("Tidy · 2"); with nothing to move there is no button.
    */
   tidy?: { n: number; onTidy: () => void } | null;
+  /**
+   * ⚠️ 03b v1.0.46 KR3-19: the takeover panel is gone; its "Give me more" (pull the next fire of that station now,
+   * K/actions/GiveMeMore) sits on the offline station's red pill. Null = no run-pass (no button).
+   */
+  more?: { api: KdsApi; timers: ActionTimers } | null;
 }) {
   const dark = stations.filter((s) => s.dark);
   const none = stations.filter((s) => !s.dark && s.screenless === true);
   const own = stations.filter((s) => !s.dark && s.screenless !== true);
-  const laned = stations.filter((s) => !s.dark && s.screenless !== true && s.lanes.lane_count > 1);
+  const laned = stations.filter((s) => s.screenless !== true && s.lanes.lane_count > 1);
   const names = (list: readonly PointStation[]) => list.map((s) => s.name).join(', ');
   return (
     <div className={wrap ? 'pstrip pstrip--r3 pstrip--wrap' : 'pstrip pstrip--r3'} data-station-strip="">
@@ -146,6 +147,7 @@ export function StationStrip({
             <PassIcon name="warn" />
             <b>{lead}</b>
             {rest !== '' && <span className="pst-r">{` — ${rest}`}</span>}
+            {more !== null && <GiveMeMore api={more.api} stationId={s.station_id} up={up} timers={more.timers} />}
           </span>
         );
       })}

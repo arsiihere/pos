@@ -622,7 +622,8 @@ describe('[08b #33, A-6] release: the pre-migration version gets the inventory k
     // The full migration folder includes the every-branch bumps from 0019, 0021 and 0027 (01a v2.15 CS-2).
     // 0028 (08c C§5.2) bumps every branch once more. [08c §5.2 release bump]
     // 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
-    expect(snapshot.config_version).toBe(pre + 5);
+    // 0030 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more. [03b v1.0.46 release bump]
+    expect(snapshot.config_version).toBe(pre + 6);
     expect(InventorySnapshotSchema.parse(snapshot.inventory)).toEqual({
       // [08d #32] after 0029 the hub receives the new body: items carry the two receiving fields (0029 defaults)
       items: [{ stock_item_id: 's2', kind: 'ingredient', name: 'Beef', code: null, stock_unit: 'g', cost_category: 'food', is_a_item: false, must_weigh_on_receipt: false, track_piece_count: false }],

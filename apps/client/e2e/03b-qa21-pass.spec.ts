@@ -51,7 +51,7 @@ type Box = { x: number; y: number; w: number; h: number };
 const buttons = (page: Page) =>
   page.evaluate(() => {
     const out: Record<string, { x: number; y: number; w: number; h: number }> = {};
-    for (const card of document.querySelectorAll<HTMLElement>('.pcards > article.pc')) {
+    for (const card of document.querySelectorAll<HTMLElement>('.pcards > .pslot > article.pc')) {
       const n = card.querySelector('.pc__n')?.textContent?.trim() ?? '?';
       const seen = new Map<string, number>();
       for (const b of card.querySelectorAll<HTMLElement>('button')) {
@@ -91,19 +91,20 @@ test('[03b v1.0.35 KQ21-15] Start, Done and Ready to serve never move under the 
   const card = ui.passCard(page, 'T4');
   const row = card.locator('.pl').first();
 
-  // Start → Done in its place; nothing else moves (⚠️ 03b v1.0.45 KR3-1, owner ruling 14 Dec 2026: a waiting row's Start and
-  // Done side by side, Done at the row's end — as before part 1)
+  // Start → Done in its place; nothing else moves. ⚠️ 03b v1.0.46 KR3-22 (one pill at a time, every station): the row's end slot holds ONE pill — Start, then
+  // Done in the same place (was Start and Done side by side, Done kept where it was and no button left under Start)
   const before = await buttons(page);
   const start = (await row.locator('.btn--start').boundingBox())!;
-  const doneBefore = (await row.locator('.btn--done').boundingBox())!;
+  await expect(row.locator('.btn--done')).toHaveCount(0);
   await row.locator('.btn--start').click();
   await expect(row.locator('.btn--done')).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(1_500);
   const done = (await row.locator('.btn--done').boundingBox())!;
-  expect(done, 'Done stays where it was').toEqual(doneBefore);
-  // nothing slides into the slot the finger just tapped (a second tap on Start lands on no button)
-  const underStart = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.textContent ?? null, [start.x + start.width / 2, start.y + start.height / 2]);
-  expect(underStart, 'no button under the finger at Start').toBeNull();
+  const end = (b: { x: number; y: number; width: number; height: number }) => ({ right: Math.round(b.x + b.width), mid: Math.round(b.y + b.height / 2), h: Math.round(b.height) });
+  expect(end(done), 'Done in Start\'s place (the same end edge, row and height)').toEqual(end(start));
+  // a second tap where Start was lands on Done, which asks first this soon after Start ("Done already? Tap again", KQ2-3)
+  const underStart = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.className ?? null, [start.x + start.width - 4, start.y + start.height / 2]);
+  expect(underStart, 'under the finger at Start: Done').toContain('btn--done');
   const afterStart = await buttons(page);
   othersStay(before, afterStart, 'T4');
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { registerLineAction } from '../../kds/slots';
+import { registerPassCardAction } from '../../kds/slots';
 import type { HubResult } from '../../../api/hub-admin';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { ShellContext, type Shell } from '../../staff/shell/hooks';
@@ -129,31 +129,20 @@ describe('[03b §8] Pass states', () => {
     expect(actions().length).toBeGreaterThan(0);
   });
 
-  it('[03b §3.10; #208 P-7] point archived → a takeover row\'s Reprint goes too, the rows stay', async () => {
-    const off = registerLineAction((_line, ctx) => (ctx.surface === 'takeover' && ctx.has_printer ? { key: 'reprint', label: 'Reprint', run: () => Promise.resolve({ toast: 'x' }) } : null));
+  // ⚠️ 03b v1.0.46 KR3-19: the takeover panel (and its per-row Reprint) is gone; the card's Reprint (KR3-3) prints the
+  // offline station's dishes too — and goes with the point archived, the rows staying (§3.10, #208 P-7)
+  it('[03b §3.10; #208 P-7, KR3-19] point archived → the card\'s Reprint goes too, an offline station\'s rows stay', async () => {
+    const off = registerPassCardAction(() => ({ key: 'reprint', label: 'Reprint', run: () => Promise.resolve({ toast: 'x' }) }));
     try {
-      const withTakeover: PointViewBody = {
-        ...VIEW,
-        takeovers: [
-          {
-            station_id: 'ST-T',
-            day_open: true,
-            sound_volume: 70,
-            has_printer: true,
-            lanes: { lanes_on: 2, lane_count: 2 },
-            now: [{ ...line('NAAN', 'added'), priority: null, stage: 'added', fired_at: 1, started_at: null, mark: null, done_undone: false }],
-            details: [],
-          },
-        ],
-      };
-      const s = setup({ answers: { MarkReadyToServe: [{ ok: false, error: { kind: 'api', status: 404, code: 'POINT_NOT_FOUND', details: {} } }] }, view: { ...DONE(VIEW), takeovers: withTakeover.takeovers } });
+      const dark: PointViewBody = { ...DONE(VIEW), stations: VIEW.stations.map((st) => (st.station_id === 'ST-T' ? { ...st, dark: true } : st)) };
+      const s = setup({ answers: { MarkReadyToServe: [{ ok: false, error: { kind: 'api', status: 404, code: 'POINT_NOT_FOUND', details: {} } }] }, view: dark });
       show(s.shell);
-      expect(m.buttons().some((b) => b.textContent === 'Reprint')).toBe(true);
+      expect(m.container.querySelector('article.pc .pc__rp[aria-label="Reprint"]')).not.toBeNull();
       m.click(m.button('Ready to serve'));
       await flush();
       expect(m.container.querySelector('main.pass .pdock .msg.c-danger')).not.toBeNull();
-      expect(m.container.querySelectorAll('section.tko article.kl')).toHaveLength(1);
-      expect(m.buttons().some((b) => b.textContent === 'Reprint')).toBe(false);
+      expect(m.container.querySelectorAll('article.pc .pl[data-id="NAAN"]')).toHaveLength(1);
+      expect(m.container.querySelector('article.pc .pc__rp[aria-label="Reprint"]')).toBeNull();
     } finally {
       off();
     }

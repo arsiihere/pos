@@ -31,6 +31,18 @@ describe('[05b §4.2] nativeBridge', () => {
     expect(b.onState(() => {})).toBeTypeOf('function');
   });
 
+  it('[05b v1.0.3 TB-4, 03b KR3-20] vibrate({ ms }): true when the app buzzed; false for an older app without the method, a refusal, or no vibrator ({ ok: false })', async () => {
+    const buzzed = vi.fn(async () => ({ ok: true }));
+    expect(await nativeBridge({ Capacitor: { Plugins: { PosNative: { vibrate: buzzed } } } })!.vibrate({ ms: 150 })).toBe(true);
+    expect(buzzed).toHaveBeenCalledWith({ ms: 150 });
+    expect(await nativeBridge({ Capacitor: { Plugins: { PosNative: {} } } })!.vibrate({ ms: 150 })).toBe(false);
+    const refused = vi.fn(async () => {
+      throw new Error('NOT_ALLOWED_HERE');
+    });
+    expect(await nativeBridge({ Capacitor: { Plugins: { PosNative: { vibrate: refused } } } })!.vibrate({ ms: 150 })).toBe(false);
+    expect(await nativeBridge({ Capacitor: { Plugins: { PosNative: { vibrate: async () => ({ ok: false }) } } } })!.vibrate({ ms: 150 })).toBe(false);
+  });
+
   it('onState: the listener gets state bodies; remove() calls the handle (promise or object)', async () => {
     let fire: (s: unknown) => void = () => {};
     const remove = vi.fn();

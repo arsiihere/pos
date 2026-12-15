@@ -97,4 +97,31 @@ describe('[03b §3.4] Pass station strip', () => {
     m.click(tidy);
     expect(tidied).toBe(1);
   });
+
+  // ⚠️ 03b v1.0.46 KR3-19: the takeover panel is gone; what only it offered moved to the strip — Give me more on the
+  // offline station's red pill, an offline station's lanes in its lane tile
+  it('[⚠️ 03b v1.0.46 KR3-19] Give me more on the red pill (run-pass only); an offline station keeps its lane tile', async () => {
+    const sent: unknown[] = [];
+    const api = {
+      giveMeMore: (p: unknown) => {
+        sent.push(p);
+        return Promise.resolve({ ok: true as const, data: { pulled: null } });
+      },
+      setLaneState: () => Promise.resolve({ ok: true as const, data: { lanes_on: 1, lane_count: 2, capacity: 4 } }),
+    } as unknown as KdsApi;
+    const timers = { setTimeout: (fn: () => void, ms: number): unknown => setTimeout(fn, ms), clearTimeout: (h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>) };
+    const stations = [st('K', 'Karahi'), st('T', 'Tandoor', { dark: true, lanes: { lanes_on: 2, lane_count: 2 } })];
+    m = mount();
+    m.render(<StationStrip stations={stations} api={api} up more={{ api, timers }} />);
+    const pill = m.container.querySelector<HTMLElement>('[data-offline="T"]')!;
+    m.click(m.button('Give me more', pill));
+    await flush();
+    expect(sent).toEqual([{ station_id: 'T' }]);
+    expect([...m.container.querySelectorAll('.pst .w')].map((el) => el.textContent)).toEqual(['2 of 2 lanes']);
+    expect(m.buttons().some((b) => b.textContent?.includes('Lane Off'))).toBe(true);
+    // no run-pass: the pill and the tile, no buttons
+    m.render(<StationStrip stations={stations} api={null} up more={null} />);
+    expect(m.container.querySelector('[data-offline="T"]')).not.toBeNull();
+    expect(m.buttons()).toHaveLength(0);
+  });
 });

@@ -141,8 +141,9 @@ describe('[08b §5.1, #33] cloud migration 0019_recipes.sql', () => {
     expect(rows.map((r) => [r.branch_id, Number(r.config_version)])).toEqual([
       // 0028 (08c C§5.2) bumps every branch once more. [08c §5.2 release bump]
       // 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
-      ['b1', preVersions.b1! + 5],
-      ['b2', preVersions.b2! + 5],
+      // 0030 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more. [03b v1.0.46 release bump]
+      ['b1', preVersions.b1! + 6],
+      ['b2', preVersions.b2! + 6],
     ]);
     expect((await q(`SELECT count(*)::int AS n FROM config_audit`)).rows[0]).toEqual({ n: 0 });
     const directory = Number((await q(`SELECT directory_version FROM tenants WHERE tenant_id = $1`, [TN])).rows[0].directory_version);
@@ -152,7 +153,7 @@ describe('[08b §5.1, #33] cloud migration 0019_recipes.sql', () => {
     });
     expect(result.kind).toBe('ok');
     if (result.kind !== 'ok') return;
-    expect((result.data.config!.snapshot as { config_version: number }).config_version).toBe(preVersions.b1! + 5); // 0019, 0021, 0027, 0028 [08c §5.2 release bump], 0029 [08d §5.1 release bump]
+    expect((result.data.config!.snapshot as { config_version: number }).config_version).toBe(preVersions.b1! + 6); // 0019, 0021, 0027, 0028 [08c §5.2 release bump], 0029 [08d §5.1 release bump], 0030 [03b v1.0.46 release bump]
   });
 
   it('[08b #33 §5.1] recipes: owner_type list; one recipe per owner (archived included)', async () => {

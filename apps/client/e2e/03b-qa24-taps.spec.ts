@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { notPrintedLinesFailed } from '../../hub/src/ws/print-catch-up';
 import { bootDineHub, PEOPLE, type DineHub } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
+import { passPlaces } from './helpers/pass-layout';
 import { aim, Api, dineOrder, paidToken, tapAfter, type Target } from './03b-qa23-support';
 
 // ⚠️ 03b v1.0.42 KQ24-1, KQ24-2, KQ24-7, KQ24-8, KQ24-9, KQ24-10 (QA24, lead rulings): the tap-table gate, round 24. On the
@@ -103,7 +104,7 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
   const lineOf = (o: { ids: string[] }, i: number) => page.locator(`.pl[data-id="${o.ids[i]}"]`);
 
   // (a) the corners of the grid: left and right column, top and bottom row (by the cards' drawn boxes)
-  const boxes = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.pcards > article.pc')].map((c) => ({ id: c.getAttribute('data-order')!, x: Math.round(c.offsetLeft), y: Math.round(c.offsetTop) })));
+  const boxes = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.pcards > .pslot > article.pc')].map((c) => ({ id: c.getAttribute('data-order')!, x: Math.round(c.offsetLeft), y: Math.round(c.offsetTop) })));
   const xs = boxes.map((b) => b.x);
   const ys = boxes.map((b) => b.y);
   const at = (x: number, y: number) => boxes.find((b) => b.x === x && b.y === y)?.id;
@@ -200,18 +201,20 @@ test('[03b v1.0.42 KQ24-1, -2, -7, -8, -9, -10] the Pass at 1280 × 800: Start n
   await expect.soft(ninth, 'QA24-1: the 9th line is done').toHaveAttribute('data-state', 'tick', { timeout: 10_000 }); // ⚠️ v1.0.45 KR3-1
 
   // (c) QA24-10: the window loses 46 px of height (the browser bar), then gets it back; the taps aimed before hit
-  const hBefore = await page.evaluate(() => document.querySelector<HTMLElement>('.pcards')?.dataset['cardH']);
+  // ⚠️ 03b v1.0.46 KR3-16: ~~the one card height~~ — every card's place and size in the grid (layout (c) takes no height
+  // from the window: a height-only change moves nothing)
+  const hBefore = await passPlaces(page);
   const firstRow = (i: number) => lineOf(orders[i]!, 0).locator('.btn--start, .btn--done').first();
   await card(orders[0]!).scrollIntoViewIfNeeded();
   await page.evaluate(() => document.querySelector('.pscroll')?.scrollTo(0, 0));
   const c1 = await aim(page, 'top card Handi', firstRow(0), false);
   await row(page, 'C window 800 → 754 px high', () => page.setViewportSize({ width: 1280, height: 754 }), [c1]);
   await cancelAsk(page);
-  expect.soft(await page.evaluate(() => document.querySelector<HTMLElement>('.pcards')?.dataset['cardH']), 'QA24-10: a height-only change keeps the card height').toBe(hBefore);
+  expect.soft(await passPlaces(page), 'QA24-10: a height-only change keeps every card\'s place and size').toEqual(hBefore);
   const c2 = await aim(page, 'top card Daal', lineOf(orders[0]!, 1).locator('.btn--done, .btn--undo').first(), false);
   await row(page, 'C window 754 → 800 px high', () => page.setViewportSize({ width: 1280, height: 800 }), [c2]);
   await cancelAsk(page);
-  expect.soft(await page.evaluate(() => document.querySelector<HTMLElement>('.pcards')?.dataset['cardH']), 'QA24-10: back to 800, the same height').toBe(hBefore);
+  expect.soft(await passPlaces(page), 'QA24-10: back to 800, every card where it was').toEqual(hBefore);
 
   // (d) QA24-9: a card leaves its slot empty, then 15 s pass before the next tap — nothing moves by itself
   const gone = orders[1]!;

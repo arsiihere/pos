@@ -12,8 +12,10 @@ import {
 
 // 03b v1.0.8 §3.6, §6.15, §8, #74, test #40, #41 (Z1): takeover. The kitchen screen is open ;
 // its window is closed, so the hub sees the screen drop. After kds_offline_ms (3 s in the
-// e2e config) the Pass of the station's point shows "{station} screen offline" with the station's Now rows: Start works
-// from the Pass, and so does Reprint (the station prints too, IR-15, Q-51). The screen comes back: the section goes and
+// e2e config) the Pass of the station's point ~~shows "{station} screen offline" with the station's Now rows~~
+// ⚠️ 03b v1.0.46 KR3-19: says so in the red strip ("{station} screen is offline — cook its dishes from here", with Give me
+// more), and the station's dishes are run from the cards: Start works from the Pass, and so does Reprint (the card's
+// printer icon; the station prints too, IR-15, Q-51). No takeover panel. The screen comes back: the red pill goes and
 // the Pass says "{station} screen is back" (Q-56).
 
 for (const lang of ["en", "ur"] as Lang[]) {
@@ -73,42 +75,38 @@ for (const lang of ["en", "ur"] as Lang[]) {
         );
         await signInPass(page, "Cook");
         await expect(page.locator("article.pc")).toHaveCount(1);
-        // ⚠️ 03b v1.0.40 KQ23-15 (6): a section that ended keeps its empty place (.tko--gone) until the tidy
-        await expect(page.locator(".tko:not(.tko--gone)")).toHaveCount(0);
+        const pill = page.locator(".pstrip--r3 [data-offline]");
+        await expect(pill).toHaveCount(0);
+        // ⚠️ 03b v1.0.46 KR3-19: no takeover panel, ever
+        await expect(page.locator("section.tko")).toHaveCount(0);
 
         // the screen's window closes: the hub sees it drop
         await context.close();
-        const section = page.locator(".tko:not(.tko--gone)");
-        await expect(section).toBeVisible({ timeout: 30_000 });
-        await expect(section).toContainText(
-          tr(lang, "pass.takeover", { station }),
-        );
-        await expect(section.locator("article.kl")).toHaveCount(3);
-        // ⚠️ 03b v1.0.44 KQ26-8b (QA25-8, same class): a takeover card holds one item; its body shows it whole (was 72 px
-        // for 102 px in landscape, the name under a scroll bar; 185 px wide in portrait)
-        expect(
-          await section
-            .locator("article.kl .kl__body")
-            .evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight).length),
-        ).toBe(0);
+        await expect(pill).toBeVisible({ timeout: 30_000 });
+        await expect(pill).toContainText(tr(lang, "pass.r3.offline_strip", { station }).split(" — ")[0]!);
+        await expect(page.locator("section.tko")).toHaveCount(0);
+        const card = page.locator("article.pc").first();
+        // the station's heading on the card: red with ⚠ (KR3-3), its 3 dishes on the card, nothing cut or scrolled (KR3-16)
+        await expect(card.locator(".pc__g--off")).toBeVisible();
+        const rows = card.locator(".pl.pl--r3");
+        await expect(rows).toHaveCount(3);
 
-        // run it from the Pass: Start, and Reprint (one ticket of this station)
-        const first = section.locator("article.kl").first();
+        // run it from the Pass: Start on the card row, and Reprint (the card's printer icon: this station's ticket)
+        const first = rows.first();
         await first.locator(".btn--start").click();
+        await expect(first).toHaveAttribute("data-state", "flame", { timeout: 10_000 });
         await expect(first.locator(".btn--done")).toBeVisible();
-        await section
-          .locator("article.kl")
-          .nth(1)
-          .getByRole("button", { name: tr(lang, "print.reprint") })
-          .click();
+        await card.locator(".pc__rp").click();
         await expect(
           // ⚠️ 05 v1.0.65 QA10-16 (03c v1.0.22 PQ10-5): one ticket is "Reprinting 1 ticket" (was "1 tickets")
           page.getByText(tr(lang, "print.reprinting_one", { n: "1" })),
         ).toBeVisible();
+        // Give me more (was the panel's): on the red pill
+        await expect(pill.getByRole("button", { name: tr(lang, "kds.give_more") })).toBeVisible();
 
         // the screen is back: the takeover ends at once and the Pass says so
         context = await openScreen();
-        await expect(section).toHaveCount(0, { timeout: 60_000 });
+        await expect(pill).toHaveCount(0, { timeout: 60_000 });
         await expect(
           page.getByText(tr(lang, "pass.screen_back", { station })),
         ).toBeVisible();

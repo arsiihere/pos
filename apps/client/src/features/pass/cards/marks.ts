@@ -16,11 +16,13 @@ export type RowIcon = 'ring' | 'flame' | 'tick' | 'refunded';
  * 14 Dec 2026 (STAB-3 kept): `start` = a waiting line's Start AND Done (every station), `done` = a cooking line's Done.
  */
 export type RowEnd =
-  | { kind: 'start'; next?: { at: number | null }; warn?: string; prio?: { minutes: number | null } }
-  | { kind: 'done'; warn?: string; prio?: { minutes: number | null } }
+  | { kind: 'start'; next?: { at: number | null; due?: boolean }; warn?: string; prio?: { minutes: number | null } }
+  | { kind: 'done'; warn?: string; prio?: { minutes: number | null }; late?: { minutes: number } }
   | { kind: 'undo'; left_ms: number; warn?: string }
   | { kind: 'not_printed'; title: string }
-  | { kind: 'next_round'; at: number | null }
+  | { kind: 'next_round'; at: number | null; due?: boolean }
+  /** ⚠️ 03b v1.0.46 KR3-18: cooking long (dish late a) on a row without pills (no run-pass) */
+  | { kind: 'late'; minutes: number }
   | { kind: 'priority'; minutes: number | null }
   | { kind: 'none' };
 
@@ -32,6 +34,8 @@ export interface RowView {
   muted: boolean;
   /** the name is struck through (refunded) */
   struck: boolean;
+  /** ⚠️ 03b v1.0.46 KR3-18: the row's dish late state (`dishLate`): a soft orange row when cooking long or due now */
+  late: DishLate;
   end: RowEnd;
 }
 
@@ -47,6 +51,10 @@ export interface RowCtx {
   /** hub ms of this tablet's latest own Done among the row's parts (for its Undo), or null */
   ownDoneAt: number | null;
   nowMs: number;
+  /** ⚠️ 03b v1.0.46 KR3-18: the branch's `dish_late_pct` (default 150 = 1.5 ×); absent = the default */
+  latePct?: number;
+  /** ⚠️ KR3-18: a line not fired: its fire time from the station plan (`station_plan.lines[].fire_ms`), or null / absent */
+  dueAt?: number | null;
 }
 
 /**
@@ -57,12 +65,44 @@ export function passStarts(station: RowCtx['station']): boolean {
   return station !== null && (station.screenless === true || station.dark);
 }
 
+// ------------------------------------------------------------------------------------------------ the dish late state
+
+/** ⚠️ 03b v1.0.46 KR3-18: the hub default of `dish_late_pct` (1.5 × the dish's cooking time) */
+export const DISH_LATE_PCT_DEFAULT = 150;
+
+/**
+ * ⚠️ KR3-18: a dish's late state — `cooking_long` (dish late a: cooking past `latePct` % of its cooking time; `minutes` =
+ * whole minutes since its Start), `due_now` (a line not fired whose fire time has come: orange ⏲ + one-tap Start),
+ * `next` (not fired, its fire time ahead: "⏲ 8:00"), or null.
+ */
+export type DishLate = { kind: 'cooking_long'; minutes: number } | { kind: 'due_now'; at: number } | { kind: 'next'; at: number } | null;
+
+/** ⚠️ KR3-18: THE rule for a dish's late state — read by the row (`rowView`) and the motion / buzz, nothing else. */
+export function dishLate(
+  line: Pick<PointLine, 'stage' | 'handed_over' | 'started_at' | 'fired_at' | 'cook_ms'>,
+  ctx: { nowMs: number; latePct?: number; dueAt?: number | null },
+): DishLate {
+  if (line.handed_over) return null;
+  if (line.stage === 'cooking') {
+    const start = line.started_at;
+    if (start == null || !(line.cook_ms > 0)) return null;
+    const pct = ctx.latePct ?? DISH_LATE_PCT_DEFAULT;
+    if (ctx.nowMs < start + (line.cook_ms * pct) / 100) return null;
+    return { kind: 'cooking_long', minutes: Math.floor((ctx.nowMs - start) / 60_000) };
+  }
+  if (line.stage === 'added' && line.fired_at === null && ctx.dueAt != null) {
+    return ctx.nowMs >= ctx.dueAt ? { kind: 'due_now', at: ctx.dueAt } : { kind: 'next', at: ctx.dueAt };
+  }
+  return null;
+}
+
 /** ⚠️ KR3-1: the dish row, from the line and its context. */
 export function rowView(line: PointLine, ctx: RowCtx): RowView {
   const done = line.handed_over || line.stage === 'done';
   const icon: RowIcon = done ? 'tick' : line.stage === 'cooking' ? 'flame' : 'ring';
   const tone = done ? (ctx.cardReady ? 'ok' : 'mute') : line.stage === 'cooking' ? 'amber' : 'mute';
-  return { icon, tone, muted: done, struck: false, end: rowEnd(line, ctx) };
+  const late = dishLate(line, ctx);
+  return { icon, tone, muted: done, struck: false, late, end: rowEnd(line, ctx, late) };
 }
 
 /** ⚠️ KR3-2: a refunded line kept on its card until the dock's notice is dismissed. */
@@ -76,10 +116,10 @@ export function dishName(name: string | null): string {
 }
 
 export function refundedRow(): RowView {
-  return { icon: 'refunded', tone: 'danger', muted: true, struck: true, end: { kind: 'none' } };
+  return { icon: 'refunded', tone: 'danger', muted: true, struck: true, late: null, end: { kind: 'none' } };
 }
 
-function rowEnd(line: PointLine, ctx: RowCtx): RowEnd {
+function rowEnd(line: PointLine, ctx: RowCtx, late: DishLate): RowEnd {
   const notFired = line.stage === 'added' && line.fired_at === null;
   // KR3-2: printed / prints later / no ticket = no mark; the warning tag = the orange printer-with-slash — beside a pill
   // too (the cook may not know about the dish: never hidden by the Start / Done / Undo)
@@ -88,18 +128,22 @@ function rowEnd(line: PointLine, ctx: RowCtx): RowEnd {
   // STAB-7 (m-6): a priority line = the orange ⏱, with its minutes late when the hub knows them (> 0); beside the pills too
   const prio = !line.handed_over && line.stage !== 'done' && line.priority != null ? { minutes: line.priority.minutes_late !== null && line.priority.minutes_late > 0 ? line.priority.minutes_late : null } : null;
   const pw = prio === null ? w : { ...w, prio };
+  // ⚠️ 03b v1.0.46 KR3-18: a line not fired shows its fire time ("⏲ 8:00"), orange once it is due
+  const next = late?.kind === 'next' ? { at: late.at } : late?.kind === 'due_now' ? { at: late.at, due: true } : { at: null };
+  const long = late?.kind === 'cooking_long' ? { late: { minutes: late.minutes } } : {};
   if (ctx.canRun && !line.handed_over) {
-    if (line.stage === 'cooking') return { kind: 'done', ...pw };
+    if (line.stage === 'cooking') return { kind: 'done', ...pw, ...long };
     // ⚠️ owner ruling 14 Dec 2026 (KR3-1, STAB-3): every station — Start and Done on a waiting line
-    if (line.stage === 'added') return notFired ? { kind: 'start', next: { at: null }, ...pw } : { kind: 'start', ...pw };
+    if (line.stage === 'added') return notFired ? { kind: 'start', next, ...pw } : { kind: 'start', ...pw };
     if (line.stage === 'done' && ctx.ownDoneAt !== null) {
       const left = UNDO_DONE_MS - (ctx.nowMs - ctx.ownDoneAt);
       if (left >= 0) return { kind: 'undo', left_ms: left, ...w };
     }
   }
   if (warn !== undefined) return { kind: 'not_printed', title: warn.label };
-  // the Pass has no due time for a line not fired (spec v1.0.45 "Data not on the Pass"): the icon alone
-  if (notFired) return { kind: 'next_round', at: null };
+  // ⚠️ KR3-18: the fire time from the station plan (the icon alone without one)
+  if (notFired) return next.due === true ? { kind: 'next_round', at: next.at, due: true } : { kind: 'next_round', at: next.at };
+  if (late?.kind === 'cooking_long') return { kind: 'late', minutes: late.minutes };
   if (prio !== null) return { kind: 'priority', minutes: prio.minutes };
   return { kind: 'none' };
 }

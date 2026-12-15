@@ -1,0 +1,211 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { Slot, StableSlots } from '../kds/fixed-grid';
+import { HANDOVER_GUARD_MS } from '../kds/actions/tap-rule';
+import { heightStep, layoutHeight, overDrawn, passColumns, placeCards, PASS_LAYOUT, type CardSize } from './layout';
+
+// ⚠️ 03b v1.0.46 KR3-16 (layout (c), owner-approved; design `Final.webp`): the ONE place that lays out Pass cards.
+// - columns from the area's width (pass/layout.ts passColumns: ~300 px each, at most 4);
+// - a card as tall as its dishes (measured; never an inner scroll), wide cards span 2–3 columns (cardSpan);
+// - places from pass/layout.ts placeCards: a card keeps its column from arrival to hand-over, a card that left keeps its
+//   box as a gap, a new card takes the first gap it fits (StableSlots.arrange `fits`) else the first free place, Tidy packs;
+// - nothing moves under a finger: a height change waits while a finger is down and for HANDOVER_GUARD_MS after it lifts
+//   (heightStep); until then a card is clipped to its old height, except the card the finger tapped, drawn at its new
+//   height on top of what is under it (KR3-23 overDrawn), so its own new button shows at once and nothing moves;
+// - the page scrolls when the cards are taller than the area (`.pscroll`), never a card.
+// Replaces 03b KQ23-15 (1), (2), KQ24-10, KQ26-8b's floor and KR3-10 / 11 / 14's card height (the equal-height grid).
+
+export interface PassGridProps {
+  /** the slots (StableSlots.arrange, with `fits`) */
+  slots: readonly Slot[];
+  /** each card's span and its estimated height (before it is measured) */
+  sizes: ReadonlyMap<string, { span: number; est: number }>;
+  /** the slot store: its kept boxes in, the boxes placed now out */
+  store: Pick<StableSlots, 'boxes' | 'keepBoxes'>;
+  /** the area's columns (portrait: 1) — absent = from its width */
+  cols?: number;
+  now: () => number;
+  /** a card by key (null = not drawn) */
+  card: (key: string, span: number) => ReactNode;
+  className?: string;
+  /** tell the screen how many columns there are now (for the spans and the `fits` it passes) */
+  onCols?: (cols: number) => void;
+  /** ⚠️ KR3-23: keep the room of a card's foot and status line free under it until it shows them (the Pass: true) */
+  reserve?: boolean;
+}
+
+export function PassGrid({ slots, sizes, store, cols: fixedCols, now, card, className, onCols, reserve = false }: PassGridProps) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(0);
+  /** the heights the layout uses (applied), by key */
+  const [applied, setApplied] = useState<ReadonlyMap<string, number>>(new Map());
+  const measured = useRef(new Map<string, number>());
+  const appliedNow = useRef(applied);
+  appliedNow.current = applied;
+  const touch = useRef<{ down: boolean; tapped: string | null; last: number | null }>({ down: false, tapped: null, last: null });
+  /** ⚠️ KR3-23: the cards tapped since their height was last applied (drawn over while the layout waits) */
+  const tappedSince = useRef(new Set<string>());
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cols = fixedCols ?? passColumns(width);
+  useEffect(() => onCols?.(cols), [cols, onCols]);
+
+  /** apply every measured height that may change now; schedule the rest */
+  const flush = useCallback(() => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    let wait: number | null = null;
+    setApplied((prev) => {
+      let next: Map<string, number> | null = null;
+      for (const [key, h] of measured.current) {
+        if (prev.get(key) === h) continue;
+        const step = heightStep(key, { tapped: touch.current.tapped, touching: touch.current.down, lastTouchMs: touch.current.last, nowMs: now(), guardMs: HANDOVER_GUARD_MS });
+        if (step.now || !prev.has(key)) {
+          (next ??= new Map(prev)).set(key, h);
+          tappedSince.current.delete(key);
+        }
+        else if (step.waitUntil !== null) wait = wait === null ? step.waitUntil : Math.min(wait, step.waitUntil);
+      }
+      return next ?? prev;
+    });
+    if (wait !== null) timer.current = setTimeout(flush, Math.max(0, (wait as number) - now()) + 10);
+  }, [now]);
+
+  // the area's width
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el === null) return undefined;
+    setWidth(el.clientWidth);
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  /** ⚠️ KR3-23: the tapped card drawn at its new height over what is under it while the layout waits (overDrawn) */
+  const paintOver = useCallback(() => {
+    const el = ref.current;
+    if (el === null) return;
+    for (const box of el.querySelectorAll<HTMLElement>(':scope > [data-slot-key]')) {
+      const key = box.dataset['slotKey'] ?? '';
+      const at = appliedNow.current.get(key);
+      const m = measured.current.get(key);
+      const over = at === undefined ? null : overDrawn(key, at, m, tappedSince.current);
+      if (over === null) {
+        if (box.dataset['over'] !== undefined) {
+          delete box.dataset['over'];
+          Object.assign(box.style, { minBlockSize: box.dataset['h'] ?? '', maxBlockSize: box.dataset['h'] ?? '' });
+        }
+        continue;
+      }
+      box.dataset['over'] = '';
+      Object.assign(box.style, { minBlockSize: `${over}px`, maxBlockSize: `${over}px` });
+    }
+  }, []);
+
+  // the cards' natural heights
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el === null) return undefined;
+    const read = () => {
+      let changed = false;
+      const seen = new Set<string>();
+      for (const box of el.querySelectorAll<HTMLElement>(':scope > [data-slot-key]')) {
+        const key = box.dataset['slotKey'] ?? '';
+        const inner = box.firstElementChild as HTMLElement | null;
+        if (inner === null) continue;
+        seen.add(key);
+        // ⚠️ KR3-23: with `reserve`, the layout keeps the foot's and the status line's room under a card that does not
+        // show them yet (its box is that much taller than the card), so they appear without moving anything
+        const drawn = Math.ceil(inner.scrollHeight);
+        const h = reserve ? layoutHeight(drawn, { foot: inner.querySelector(':scope > .pc__f') !== null, strip: inner.querySelector(':scope > .pc__slot:not(:empty)') !== null }) : drawn;
+        if (h > 0 && measured.current.get(key) !== h) {
+          measured.current.set(key, h);
+          changed = true;
+        }
+      }
+      for (const key of [...measured.current.keys()]) if (!seen.has(key)) measured.current.delete(key);
+      // a height still waiting for a finger (heightStep) is tried again at every draw too, not only by its timer
+      const waiting = [...measured.current].some(([key, h]) => appliedNow.current.get(key) !== h);
+      if (changed || (waiting && !touch.current.down)) flush();
+      paintOver();
+    };
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(read);
+    for (const box of el.querySelectorAll<HTMLElement>(':scope > [data-slot-key] > *')) ro.observe(box);
+    return () => ro.disconnect();
+  });
+
+  // a finger on the cards: which card, and when it lifted
+  useEffect(() => {
+    const el = ref.current;
+    if (el === null) return undefined;
+    const down = (e: PointerEvent) => {
+      const box = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-slot-key]');
+      touch.current = { down: true, tapped: box?.dataset['slotKey'] ?? null, last: touch.current.last };
+      if (touch.current.tapped !== null) tappedSince.current.add(touch.current.tapped);
+    };
+    const up = () => {
+      if (!touch.current.down) return;
+      // a card tapped before an earlier guard ended and unchanged since: no longer "tapped since" for a later change
+      if (touch.current.last !== null && now() - touch.current.last >= HANDOVER_GUARD_MS) for (const k of [...tappedSince.current]) if (k !== touch.current.tapped && measured.current.get(k) === appliedNow.current.get(k)) tappedSince.current.delete(k);
+      touch.current = { down: false, tapped: touch.current.tapped, last: now() };
+      flush();
+    };
+    el.addEventListener('pointerdown', down);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (timer.current !== null) clearTimeout(timer.current);
+    };
+  }, [flush, now]);
+
+  const cards = new Map<string, CardSize>();
+  for (const s of slots) {
+    const z = s.gap ? undefined : sizes.get(s.key);
+    if (z !== undefined) cards.set(s.key, { span: z.span, h: applied.get(s.key) ?? z.est });
+  }
+  const { placed, boxes, height } = placeCards(slots, cards, store.boxes(), cols, PASS_LAYOUT.gap);
+  useEffect(() => store.keepBoxes(boxes));
+
+  const gap = PASS_LAYOUT.gap;
+  const colW = cols <= 0 ? 0 : (width - (cols - 1) * gap) / cols;
+  // S35 d (no style attribute in the client): the places are written on the elements after each draw, as the old grid's
+  // hook wrote --card-h; the CSS (pass-r3.css) makes each place absolute
+  const boxOf = new Map(placed.map((p) => [p.key, p]));
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el === null) return;
+    el.style.height = `${height}px`;
+    for (const child of el.querySelectorAll<HTMLElement>(':scope > [data-place]')) {
+      const p = boxOf.get(child.dataset['place'] ?? '');
+      if (p === undefined) continue;
+      child.dataset['h'] = `${p.h}px`;
+      if (child.dataset['over'] !== undefined) delete child.dataset['over'];
+      Object.assign(child.style, {
+        insetBlockStart: `${p.top}px`,
+        insetInlineStart: `${p.col * (colW + gap)}px`,
+        inlineSize: `${p.span * colW + (p.span - 1) * gap}px`,
+        minBlockSize: `${p.h}px`,
+        maxBlockSize: `${p.h}px`,
+      });
+    }
+    paintOver();
+  });
+  return (
+    <div ref={ref} className={className} data-cols={cols}>
+      {placed.map((p) =>
+        p.gap ? (
+          <div key={`gap:${p.key}`} className="pc pc--gap pslot" data-gap="" data-place={p.key} data-col={p.col} data-span={p.span} aria-hidden="true" />
+        ) : (
+          <div key={p.key} className="pslot" data-slot-key={p.key} data-place={p.key} data-col={p.col} data-span={p.span}>
+            {card(p.key, p.span)}
+          </div>
+        ),
+      )}
+    </div>
+  );
+}

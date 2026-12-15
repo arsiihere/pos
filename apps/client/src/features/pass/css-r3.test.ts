@@ -96,7 +96,7 @@ describe('[03b v1.0.45 KR3-10 – KR3-14] density: one 48 px row track, the empt
     expect(r).toMatch(/min-height:\s*48px/);
   });
   it('[KR3-10] an empty status strip takes no room', () => {
-    expect(last('.pcards--fixed > .pc.pc--r3 > .pc__slot:empty')).toMatch(/display:\s*none/);
+    expect(last('.pcards--c > .pslot > .pc.pc--r3 > .pc__slot:empty')).toMatch(/display:\s*none/);
   });
   it('[KR3-11] the dock is out of the page\'s flow, in the banner band\'s end lane: one reserved bottom row', () => {
     const d = last('.pu main.pass:has(> .pstrip--r3) > .pdock');
@@ -116,14 +116,49 @@ describe('[03b v1.0.45 KR3-10 – KR3-14] density: one 48 px row track, the empt
     const b = last('.pu.staff.staff--pass .top .btn--icon .badge');
     expect(b).not.toMatch(/danger|red/);
   });
-  it('[KR3-14] no scroll shadows on a round-3 card; the fade is at the bottom edge only and driven by the rows\' scroll', () => {
-    expect(last('.pcards--fixed > .pc.pc--r3 > .pc__ls,\n.pcards--fixed > .pc.pc--r3.pc--late > .pc__ls')).toMatch(/background:\s*none/);
+  it('[KR3-14, ⚠️ v1.0.46 KR3-16] no scroll shadows on a round-3 card; no inner scroll, so no fade either', () => {
+    expect(last('.pcards--c > .pslot > .pc.pc--r3 > .pc__ls,\n.pcards--c > .pslot > .pc.pc--r3.pc--late > .pc__ls')).toMatch(/background:\s*none/);
     expect(CSS).not.toMatch(/\.pc--r3[^{]*\.pc__ls\s*\{[^}]*gradient/);
-    const fade = last('  .pcards--fixed > .pc.pc--r3 > .pc__ls::after');
-    expect(fade).toMatch(/position:\s*sticky;\s*bottom:\s*0/);
-    expect(fade).not.toMatch(/(^|[^-])top:/);
-    expect(fade).toMatch(/animation-timeline:\s*scroll\(nearest block\)/);
-    expect(fade).toMatch(/opacity:\s*0/);
+    expect(CSS).not.toMatch(/\.pc__ls::after/);
+    const rows = last('.pu .pcards--c > .pslot > .pc > .pc__ls');
+    expect(rows).toMatch(/overflow:\s*visible/);
   });
 });
 
+
+describe('[03b v1.0.46 KR3-16 – KR3-23] layout (c), dish late, the waiter list in the card, the band', () => {
+  const last = (sel: string) => {
+    const i = CSS.lastIndexOf(`${sel} {`);
+    expect(i, sel).toBeGreaterThanOrEqual(0);
+    return CSS.slice(i, CSS.indexOf('}', i));
+  };
+  it('[KR3-16] the cards sit where PassGrid puts them; a card never scrolls inside (its rows overflow visible)', () => {
+    expect(last('.pu .pcards.pcards--c')).toMatch(/position:\s*relative/);
+    expect(last('.pu .pcards--c > .pslot')).toMatch(/position:\s*absolute/);
+    expect(last('.pu .pcards--c > .pslot > .pc')).toMatch(/overflow:\s*visible/);
+    expect(last('.pu .pcards--c > .pslot > .pc > .pc__ls')).toMatch(/overflow:\s*visible/);
+    expect(CSS).not.toMatch(/\.pcards--c[^{]*\{[^}]*overflow-y:\s*(auto|scroll)/);
+  });
+  it('[KR3-23] the status strip sits under the foot (order 1): the main button never moves when it appears', () => {
+    expect(CSS).toMatch(/\.pu \.pcards--c > \.pslot > \.pc > \.pc__slot \{ order: 1; \}/);
+    expect(last('.pu .pcards--c > .pslot > .pc')).toMatch(/flex-direction:\s*column/);
+  });
+  it('[KR3-16 (3)] a wide card: its dish columns side by side, a hairline between', () => {
+    expect(last('.pu .pc.pc--r3 .pc__ls.pc__ls--cols')).toMatch(/grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+    expect(last('.pu .pc.pc--r3 .pc__ls.pc__ls--cols[data-cols="3"]')).toMatch(/grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/);
+    expect(last('.pu .pc.pc--r3 .pc__dc + .pc__dc')).toMatch(/border-inline-start:\s*1px/);
+  });
+  it('[KR3-18] the late row is the soft orange; [KR3-20] its flash is once, colour only with reduced motion', () => {
+    expect(last('.pu .pc .pl.pl--r3.pl--late')).toMatch(/background:\s*var\(--r3-orange-bg\)/);
+    expect(CSS).toMatch(/\.pu \.pc \.pl\.pl--r3\.pl--flash \{ animation: pc-r3-flash 1s ease-out 1; \}/);
+    expect(CSS).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.pu \.pc \.pl\.pl--r3\.pl--flash \{ animation: none; \}/);
+  });
+  it('[KR3-17] the waiter list: 48 px name buttons, two a row, in the foot', () => {
+    expect(last('.pu .pc.pc--r3 .rcvs.rcvs--card')).toMatch(/grid-template-columns:\s*repeat\(2/);
+    expect(last('.pu .pc.pc--r3 .rcvs--card .rcv')).toMatch(/min-height:\s*48px/);
+  });
+  it('[KR3-21] the band: 0 px while empty; one 52 px row while a banner, toast, warning or dock item shows', () => {
+    expect(last('.pu main.pass > .pbanners')).toMatch(/height:\s*0;\s*min-height:\s*0/);
+    expect(last('.pu:has(.abns > *, .toast, .staff__warn > *) main.pass > .pbanners,\n.pu main.pass:has(> .pdock > .pdock__items > *) > .pbanners')).toMatch(/height:\s*52px/);
+  });
+});
