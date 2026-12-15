@@ -300,3 +300,17 @@
 .ov-shell .pos-sidenav .caption { font-size: 14px !important; }
 /* Q07-43: "and N more" beyond the 50 rows sent is a count, not a link */
 .ov-more[data-beyond] { color: var(--ov-muted); cursor: default; }
+
+/* ---------- ⚠️ 01a v2.18 LS-1 – LS-3: Language — English / اردو (02b QK-3's picker; 48px targets as the staff app) ----------
+   In the owner app's side nav foot (and its phone drawer), at the top of the sign-in form, and on /admin/owner/. */
+.ov-lang { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.ov-lang__label { font-size: 14px; font-weight: 600; color: var(--ov-muted); }
+.pos-sidenav .ov-lang__label { color: var(--on-chrome-muted); }
+.ov-lang .lang-pick { display: inline-flex; gap: var(--space-2); }
+.ov-lang .lang-pick button { min-block-size: 48px; min-inline-size: 64px; padding-inline: var(--space-3); border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); color: var(--ink); font-weight: 700; font-size: 16px; cursor: pointer; }
+.ov-lang .lang-pick button[aria-checked="true"] { background: var(--ink); color: var(--surface-raised); border-color: var(--ink); }
+/* in the dark side nav: the nav's own colours (the chosen language is marked like the current page) */
+.pos-sidenav .ov-lang .lang-pick button { background: transparent; color: var(--on-chrome); border-color: var(--chrome-raise); }
+.pos-sidenav .ov-lang .lang-pick button[aria-checked="true"] { background: var(--action); color: var(--on-action); border-color: var(--action); }
+.ov-lang--login { justify-content: flex-end; }
+.ov-lang--hub { padding: 0 var(--space-4) var(--space-4); }

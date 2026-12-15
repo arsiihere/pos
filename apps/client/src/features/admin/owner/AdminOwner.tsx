@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { useLanguage } from '../../../app/language';
 import { usePhone } from '../../../app/phone';
+import { LanguageRow } from '../../owner/LanguageRow';
 import { AppBar } from '../../../components/AppBar';
 import { Banner } from '../../../components/Banner';
 import { Icon } from '../../../components/Icon';
@@ -22,6 +24,12 @@ function BackToHub() {
 }
 
 export function AdminOwnerApp({ api }: { api: HubOwnerApi }) {
+  // ⚠️ 01a v2.18 LS-3 (07 v0.9.10 §8): a picked language redraws the page now (keyed by it)
+  const lang = useLanguage();
+  return <AdminOwnerPage key={lang} api={api} />;
+}
+
+function AdminOwnerPage({ api }: { api: HubOwnerApi }) {
   const [signedIn, setSignedIn] = useState(() => api.hasSession());
   if (!signedIn) {
     return <AdminSignIn api={api} title={t('admin.nav_owner_view')} chip="admin.owner.sign_in" noAdmins="food_cost.no_admins" onLoggedIn={() => setSignedIn(true)} />;
@@ -31,6 +39,8 @@ export function AdminOwnerApp({ api }: { api: HubOwnerApi }) {
     <>
       <OwnerView api={api.owner} branchName="" start={<BackToHub />} />
       <p className="ov-note-s ov-same">{t('admin.owner.same')}</p>
+      {/* ⚠️ 01a v2.18 LS-3: Language — English / اردو, next to the same-figures note */}
+      <LanguageRow className="ov-lang--hub" />
     </>
   );
 }
