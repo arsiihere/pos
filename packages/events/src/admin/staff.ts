@@ -137,6 +137,11 @@ export const BranchEngineSettings = z.object({
   // (the cloud column defaults); the engine never reads them. Integers on the wire (01a A-1).
   inventory_variance_pct_bp: z.number().int().min(1).max(10_000),
   inventory_variance_value_minor: z.number().int().min(0).max(100_000_000),
+  // ⚠️ Changed by 03b v1.0.46 (01b row B-3; 01a A-4): the Pass's dish late factor (percent of the cooking time, the
+  // 0030 CHECK 110–400), its buzz and its sound when something becomes late (KR3-18, KR3-20).
+  dish_late_pct: z.number().int().min(110).max(400),
+  pass_vibrate: z.boolean(),
+  pass_sound: z.boolean(),
 });
 export type BranchEngineSettings = z.infer<typeof BranchEngineSettings>;
 // The columns the generic settings PATCH writes and the branch wire reads (08c B-1: comp_reason_chip_kinds included,

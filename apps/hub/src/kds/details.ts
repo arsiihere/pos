@@ -27,6 +27,7 @@ interface Row {
   line_kind: 'item' | 'option_child' | 'deal' | 'deal_part';
   name: string;
   sale_unit: 'piece' | 'g' | 'ml';
+  quantity: number | null;
   live_units: number;
   kitchen_note: string | null;
   options_json: string | null; // 02b v1.0.7: the plain options [{ name, quantity }], NULL = none
@@ -53,7 +54,7 @@ interface Row {
 }
 
 const SQL = `
-SELECT l.order_item_id, l.order_id, l.line_kind, l.name, l.sale_unit, l.units - l.removed_units - l.voided_units AS live_units,
+SELECT l.order_item_id, l.order_id, l.line_kind, l.name, l.sale_unit, l.quantity, l.units - l.removed_units - l.voided_units AS live_units,
        l.kitchen_note, l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
        s.display_name AS placed_by_name,
        p.line_kind AS parent_kind, p.name AS parent_name,
@@ -197,6 +198,8 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
       order_type: r.order_type,
       item_name: r.name,
       units: r.live_units,
+      sale_unit: r.line_kind === 'deal_part' ? 'piece' : r.sale_unit, // ⚠️ 05 v1.0.94 D7G-1 (a deal part is pieces, as `optionText`)
+      quantity: r.quantity,
       line_kind: r.line_kind as LineDetail['line_kind'],
       // A child at its own station shows its parent ("3 x Naan - for Chicken Karahi"); a deal part its deal.
       for_parent: r.line_kind === 'option_child' ? r.parent_name : null,

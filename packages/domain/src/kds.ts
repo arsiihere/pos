@@ -17,6 +17,10 @@ export interface LineDetail {
   order_type: 'dine_in' | 'takeaway' | 'parking';
   item_name: string;
   units: number; // live units
+  /** ⚠️ 05 v1.0.94 D7G-1 (additive): the sale unit and weight (g / ml; null while it waits for a weight) — a weighed
+   *  line reads its weight ("1.25 kg"), never "1 ×"; absent = an older hub (pieces) */
+  sale_unit?: 'piece' | 'g' | 'ml' | null;
+  quantity?: number | null;
   line_kind: 'item' | 'option_child' | 'deal_part';
   for_parent: string | null;
   deal_name: string | null;

@@ -581,8 +581,9 @@ describe('BranchConfigSnapshotSchemaV4', () => {
     // ⚠️ 01a v2.7.5 §4.3 MD-5 (STAB-7): + the optional max_delay_default_ms (a snapshot key, not an EngineSettings field).
     // ⚠️ 08c (01a row A-1): + the optional comp_reason_chip_kinds.
     // ⚠️ 08d (01a row A-1): + the optional inventory_variance_pct_bp, inventory_variance_value_minor.
+    // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a v2.17 A-4): + the optional dish_late_pct, pass_vibrate, pass_sound.
     expect(declared.sort()).toEqual(
-      [...Object.keys(EngineSettings.shape), 'table_lock_ttl_ms', ...Object.keys(V4_SETTINGS), 'ready_window_ms', 'kds_offline_ms', 'show_part_times_to_customers', 'max_delay_default_ms', 'takeaway_slip_on_send', 'comp_reason_chip_kinds', 'inventory_variance_pct_bp', 'inventory_variance_value_minor'].sort(),
+      [...Object.keys(EngineSettings.shape), 'table_lock_ttl_ms', ...Object.keys(V4_SETTINGS), 'ready_window_ms', 'kds_offline_ms', 'show_part_times_to_customers', 'max_delay_default_ms', 'takeaway_slip_on_send', 'comp_reason_chip_kinds', 'inventory_variance_pct_bp', 'inventory_variance_value_minor', 'dish_late_pct', 'pass_vibrate', 'pass_sound'].sort(),
     );
   });
 
@@ -779,6 +780,10 @@ describe('[03b §4.5 A-1] ready_window_ms, kds_offline_ms: optional V4 engine_se
       takeaway_slip_on_send: true,
       inventory_variance_pct_bp: 300,
       inventory_variance_value_minor: 50_000,
+      // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a v2.17 A-4): 1.5 × cooking time; buzz on, sound off
+      dish_late_pct: 150,
+      pass_vibrate: true,
+      pass_sound: false,
     });
     expect(Object.isFrozen(HUB_ENGINE_SETTING_DEFAULTS)).toBe(true);
   });

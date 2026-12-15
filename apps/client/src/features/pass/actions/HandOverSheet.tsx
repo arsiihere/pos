@@ -6,7 +6,7 @@ import type { PassApi, PassReceiver, PointOrder } from '../contracts';
 import { groupLines } from '../cards/parts';
 import { doneToHand, handOver, sortReceivers, type Handed } from './handover';
 import { passError, type CardMessage } from './ready';
-import { qtyText } from '../../kds/station/qty';
+import { lineQty } from '../../kds/station/qty';
 
 // 03b v1.0.8 §3.5, §6.11 (P3; frames 03b-D01 PassHandOver, PassHandOverInvalid, PassHandOverNobody, PassHandOverUrdu):
 // "Who is taking it?" — the identifier, what goes (the done lines here), the receiver tiles (96 px, table team first
@@ -28,9 +28,14 @@ export interface HandOverSheetProps {
   onHanded(handed: Handed, order_id: string): void;
   /** a refusal that closes the sheet (the order left the kitchen): the card's line */
   onGone(message: CardMessage): void;
+  /**
+   * ⚠️ 03b v1.0.46 KR3-17 (design `States-round1` 5b): `card` = drawn inside the card's foot, where Hand over was — "Who
+   * takes it to the table?" and the names, 2 per line, the table's team first; `sheet` = the v1.0.8 dialog (default)
+   */
+  variant?: 'sheet' | 'card';
 }
 
-export function HandOverSheet({ order, orders = [order], pointId, api, up, onClose, onHanded, onGone }: HandOverSheetProps) {
+export function HandOverSheet({ order, orders = [order], pointId, api, up, onClose, onHanded, onGone, variant = 'sheet' }: HandOverSheetProps) {
   const [receivers, setReceivers] = useState<PassReceiver[] | null>(null);
   const [msg, setMsg] = useState<CardMessage | null>(null);
   const busy = useRef(false);
@@ -86,6 +91,53 @@ export function HandOverSheet({ order, orders = [order], pointId, api, up, onClo
 
   const team = order.identifier.kind === 'table' ? order.identifier.label : identifierText(order.identifier);
   const nobody = receivers !== null && receivers.length === 0;
+  if (variant === 'card') {
+    const title = t(order.identifier.kind === 'table' ? 'pass.r3.who_table' : 'pass.r3.who_counter');
+    return (
+      <div className="pc__pick" role="group" aria-label={title} data-picker="">
+        <div className="pc__pickh">
+          <b>{title}</b>
+          <button type="button" className="btn btn--icon pc__pickx" aria-label={t('common.close')} title={t('common.close')} onClick={onClose}>
+            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12" />
+              <path d="M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        {nobody && msg === null && (
+          <div className="msg c-warn" role="alert">
+            <span>{t('pass.no_receivers')}</span>
+          </div>
+        )}
+        {msg !== null && (
+          <div className={`msg c-${msg.tone}`} role="alert">
+            <span>{msg.text}</span>
+          </div>
+        )}
+        {receivers === null && msg === null && <div className="rcvs rcvs--card rcvs--load" aria-busy="true" />}
+        {receivers !== null && receivers.length > 0 && (
+          <div className="rcvs rcvs--card">
+            {receivers.map((r) => (
+              <button
+                key={r.staff_id}
+                type="button"
+                className={r.table_team ? 'rcv team' : 'rcv'}
+                disabled={!up}
+                title={r.table_team ? fill(t('pass.table_team'), { table: team }) : r.name}
+                onClick={() => void tap(r)}
+              >
+                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="8" r="3.5" />
+                  <path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6" />
+                </svg>
+                <b>{r.name}</b>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="scrim">
       <div className="dlg dlg--w" role="dialog" aria-modal="true" aria-labelledby="pass-ho-t">
@@ -106,7 +158,7 @@ export function HandOverSheet({ order, orders = [order], pointId, api, up, onClo
           {/* 03b v1.0.11 §3.4 (STAB-5): a split line's done parts as one entry */}
           {groupLines(orders.flatMap((o) => doneToHand(o))).map(({ line: l }) => (
             <span key={l.order_item_id}>
-              <span className="q">{qtyText(l.units)}</span>
+              <span className="q">{lineQty(l) /* ⚠️ 05 v1.0.94 D7G-1 */}</span>
               {l.item_name}
             </span>
           ))}

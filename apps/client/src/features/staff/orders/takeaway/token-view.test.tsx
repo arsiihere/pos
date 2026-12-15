@@ -473,3 +473,17 @@ describe('[02b-TK C2-4] remove / cancel from a token', () => {
   });
 });
 
+
+// ⚠️ 05 v1.0.94 D7G-1 (07 final kit: Fried Fish 1.25 kg read "1×" / blank on the order panel)
+describe('[05 v1.0.94 D7G-1] the order panel shows a weighed line\'s weight', () => {
+  it('"1.25 kg" in the quantity cell of Fried Fish; a piece line "2×"', async () => {
+    const s = setup({
+      views: { O54: view('O54', [sl('O54', 'F', 'Fried Fish', 'cooking', { sale_unit: 'g', quantity: 1_250 }), sl('O54', 'N', 'Naan', 'cooking', { units: 2, live_units: 2, quantity: 2 })]) },
+      bills: { O54: bill(null, 'projected', 180_000) },
+    });
+    const v = await show(s, tok());
+    const q = (id: string) => v.container.querySelector(`[data-line="${id}"] .tk-il__q`)!.textContent;
+    expect(q('F')).toBe('1.25 kg');
+    expect(q('N')).toBe('2×');
+  });
+});

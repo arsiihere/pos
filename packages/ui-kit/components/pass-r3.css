@@ -67,17 +67,17 @@
 .pu .pc.pc--r3 .pc__rp { flex: none; width: 48px; min-width: 48px; height: 48px; min-height: 48px; padding: 0; border-radius: 12px; background: transparent; box-shadow: none; color: var(--r3-muted); display: inline-flex; align-items: center; justify-content: center; }
 .pu .pc.pc--r3 .pc__rp .pi { width: 21px; height: 21px; }
 .pu .pc.pc--r3 .pc__rp[disabled] { opacity: 0.4; }
-.pcards--fixed > .pc.pc--r3 > .pc__h { height: 56px; padding-block: 2px; }
-.pcards--fixed > .pc.pc--r3 .pc__t { max-height: 18px; }
+.pcards--c > .pslot > .pc.pc--r3 > .pc__h { height: 56px; padding-block: 2px; }
+.pcards--c > .pslot > .pc.pc--r3 .pc__t { max-height: 18px; }
 
 /* station headings: small caps; an offline station's red with ⚠ (KR3-3) */
 .pu .pc.pc--r3 .pc__ls { padding: 0 0 6px; }
 .pu .pc.pc--r3 .pc__g { display: flex; align-items: center; gap: 5px; padding: 6px 12px 0; font-size: 12px; line-height: 15px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--r3-muted); }
 .pu .pc.pc--r3 .pc__g .pi { width: 15px; height: 15px; }
 .pu .pc.pc--r3 .pc__g--off { color: var(--r3-red); }
-.pcards--fixed > .pc.pc--r3 > .pc__ls { padding-bottom: 0; }
+.pcards--c > .pslot > .pc.pc--r3 > .pc__ls { padding-bottom: 0; }
 /* a heading + one 48 px row = 70 px: the smallest fixed card (floor 234, KQ26-8b) shows its first line whole, no bar */
-.pcards--fixed > .pc.pc--r3 > .pc__ls > .pc__g { box-sizing: border-box; height: 22px; line-height: 15px; padding-top: 6px; }
+.pcards--c > .pslot > .pc.pc--r3 > .pc__ls > .pc__g { box-sizing: border-box; height: 22px; line-height: 15px; padding-top: 6px; }
 
 /* ---- the dish row (KR3-1): state icon · name ×n · the one thing at the end; 48 px ---- */
 .pu .pc .pl.pl--r3 { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 6px; row-gap: 0; align-items: center; min-height: 48px; padding: 0 6px 0 12px; padding-inline: 12px 6px; border-radius: 0; box-sizing: border-box; background: transparent; }
@@ -120,7 +120,7 @@
 
 /* ---- the foot (KR3-4): one green main button, its ⏱; the Due panel + Ask a manager ---- */
 .pu .pc.pc--r3 > .pc__f { display: flex; gap: 10px; align-items: center; padding: 2px 10px 10px; box-shadow: none; background: transparent; }
-.pcards--fixed > .pc.pc--r3 > .pc__f { height: 64px; padding: 2px 10px 10px; }
+.pcards--c > .pslot > .pc.pc--r3 > .pc__f { height: 64px; padding: 2px 10px 10px; }
 .pu .pc.pc--r3 > .pc__f > .btn { min-height: 52px; height: 52px; max-height: 52px; border-radius: 12px; font-size: 17px; line-height: 21px; font-weight: 800; }
 .pu .pc.pc--r3 > .pc__f > .btn.btn--main { flex: 1 1 auto; min-width: 0; border: none; background: var(--r3-ok); color: #fff; box-shadow: none; gap: 8px; white-space: nowrap; }
 .pu .pc.pc--r3 > .pc__f > .btn.btn--main .ico,
@@ -172,8 +172,8 @@
 .pu[lang="ur"] .pc.pc--r3 :is(.pc__ty, .pc__ms, .pc__m, .pc__g, .pl__t, .pl__pill, .pc__duet b, .pc__duet small, .btn--main),
 .pu[lang="ur"] .pstrip--r3 :is(.pst-off, .pst-l) { font-family: var(--font-urdu); line-height: 1.65; letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .pu[lang="ur"] .pc.pc--r3 .pl__nm { font-family: var(--font-ui, "Figtree", sans-serif); }
-.pu[lang="ur"] .pcards--fixed > .pc.pc--r3 > .pc__ls > .pc__g { box-sizing: border-box; height: 22px; line-height: 1.65; padding-top: 2px; }
-.pu[lang="ur"] .pcards--fixed > .pc.pc--r3 .pc__t { max-height: 24px; }
+.pu[lang="ur"] .pcards--c > .pslot > .pc.pc--r3 > .pc__ls > .pc__g { box-sizing: border-box; height: 22px; line-height: 1.65; padding-top: 2px; }
+.pu[lang="ur"] .pcards--c > .pslot > .pc.pc--r3 .pc__t { max-height: 24px; }
 .pu[dir="rtl"] .pc.pc--r3 .pl.pl--r3 .pl__nm { text-align: start; }
 
 /* ⚠️ 03b v1.0.45 KR3-7: the Pass's top bar, 56 px as Final.webp (the filter segment, Live, clock, inbox and person fit it) */
@@ -193,17 +193,14 @@
 .pu .pc .pl.pl--r3,
 .pu[lang="ur"] .pc .pl.pl--r3 { grid-template-areas: none; grid-template-rows: none; grid-auto-rows: auto; align-content: stretch; min-height: 48px; }
 /* KR3-10: the status strip only while it holds something; an empty one gives its 44 px to the rows */
-.pcards--fixed > .pc.pc--r3 > .pc__slot:empty { display: none; }
+.pcards--c > .pslot > .pc.pc--r3 > .pc__slot:empty { display: none; }
 /* KR3-14: no scroll shadows (white covers, grey bars) on a round-3 card; a soft fade at the bottom edge only, only while
    more rows are below (scroll-driven on the rows box, the nearest scroller; not scrollable = no fade) */
-.pcards--fixed > .pc.pc--r3 { --pc-ground: #fff; }
-.pcards--fixed > .pc.pc--r3.pc--late { --pc-ground: var(--r3-orange-bg); }
-.pcards--fixed > .pc.pc--r3 > .pc__ls,
-.pcards--fixed > .pc.pc--r3.pc--late > .pc__ls { background: none; }
-@supports (animation-timeline: scroll()) {
-  .pcards--fixed > .pc.pc--r3 > .pc__ls::after { content: ""; position: sticky; bottom: 0; display: block; flex: none; height: 28px; margin-top: -28px; background: linear-gradient(to bottom, transparent, var(--pc-ground)); pointer-events: none; opacity: 0; animation: pc-r3-more linear both; animation-duration: auto; animation-timeline: scroll(nearest block); }
-}
-@keyframes pc-r3-more { 0%, 96% { opacity: 1; } 100% { opacity: 0; } }
+.pcards--c > .pslot > .pc.pc--r3 { --pc-ground: #fff; }
+.pcards--c > .pslot > .pc.pc--r3.pc--late { --pc-ground: var(--r3-orange-bg); }
+.pcards--c > .pslot > .pc.pc--r3 > .pc__ls,
+.pcards--c > .pslot > .pc.pc--r3.pc--late > .pc__ls { background: none; }
+/* ⚠️ 03b v1.0.46 KR3-16: ~~the soft fade while more rows are below~~ — a card never scrolls inside any more */
 /* KR3-11: ONE reserved bottom row — the dock's items in the banner band's end lane (the toast over them while it lasts),
    out of the page's flow; the page's foot 6 px */
 .pu main.pass:has(> .pstrip--r3) { padding-bottom: 6px; }
@@ -221,3 +218,54 @@
   .pu .pc .pl.pl--r3 .pl__ia { gap: 6px; }
   .pu .pc .pl.pl--r3 .btn.pl__pill { padding: 0 7px; }
 }
+
+/* ---- ⚠️ 03b v1.0.46 KR3-16 – KR3-21 (part 2): layout (c), dish late, the waiter list in the card, the band ---- */
+/* KR3-16 (replaces KQ23-15 (1), (2), KQ24-10, KQ26-8b's floor, KR3-10 / 11 / 14's card height): the cards sit where
+   pass/layout.ts placeCards puts them (PassGrid writes top / inline start / width / the kept height); each card is as tall
+   as its dishes, the page (.pscroll) scrolls, never a card. A slot clips its card only while a height change waits for a
+   finger to lift (heightStep). */
+.pu .pcards.pcards--c { position: relative; display: block; flex: none; width: 100%; min-height: 0; }
+.pu .pcards--c > .pslot { position: absolute; box-sizing: border-box; overflow: hidden; border-radius: 14px; }
+.pu .pcards--c > .pslot > .pc { display: flex; flex-direction: column; height: auto; min-height: 0; overflow: visible; }
+.pu .pcards--c > .pslot.pc--gap { background: transparent; box-shadow: none; pointer-events: none; }
+.pu .pcards--c > .pslot > .pc > .pc__ls { flex: none; overflow: visible; min-height: 0; background: none; }
+/* ⚠️ 03b v1.0.46 KR3-23: no scroll anchoring on the Pass — the browser would scroll the page when a card above the
+   view changes size (the waiter list closing), moving every card under the finger; the cards' places never depend on it */
+.pu main.pass .pscroll { overflow-anchor: none; }
+/* ⚠️ 03b v1.0.46 KR3-23: a tapped card drawn at its new height while the layout waits lies on top of what is under it */
+.pu .pcards--c > .pslot[data-over] { z-index: 2; }
+/* ⚠️ 03b v1.0.46 KR3-23: the card's status strip (the Ready's Undo, the card's messages) sits UNDER the foot, so the main
+   button never moves when it appears (Ready to serve → Hand over in the same place); the card grows at its bottom edge */
+.pu .pcards--c > .pslot > .pc > .pc__slot { order: 1; }
+.pu .pcards--c > .pslot > .pc > .pc__slot { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 2px 8px; box-sizing: border-box; }
+.pu .pcards--c > .pslot > .pc > .pc__slot > * { flex: none; margin: 0; min-height: 40px; box-sizing: border-box; }
+.pu .pcards--c > .pslot > .pc > .pc__f { flex: none; box-sizing: border-box; overflow: hidden; margin-top: 0; }
+/* KR3-16 (3): a wide card's dishes in columns, its station groups whole, a hairline between the columns */
+.pu .pc.pc--r3 .pc__ls.pc__ls--cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.pu .pc.pc--r3 .pc__ls.pc__ls--cols[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pu .pc.pc--r3 .pc__dc { display: flex; flex-direction: column; min-width: 0; }
+.pu .pc.pc--r3 .pc__dc + .pc__dc { border-inline-start: 1px solid var(--r3-div); }
+.pu .pc.pc--r3 .pc__dc > .pc__g { box-sizing: border-box; height: 22px; padding-top: 6px; }
+.pu[lang="ur"] .pc.pc--r3 .pc__dc > .pc__g { line-height: 1.65; padding-top: 2px; }
+/* KR3-18: a dish cooking past 1.5 × its usual time, or a next-round dish due now — the soft orange row; its ⏱ minutes */
+.pu .pc .pl.pl--r3.pl--late { background: var(--r3-orange-bg); }
+.pu .pc .pl.pl--r3 .pl__mk.c-warn { color: var(--r3-orange); }
+/* KR3-20: a row that just became late flashes once (the card's flash); reduced motion keeps the colour only */
+.pu .pc .pl.pl--r3.pl--flash { animation: pc-r3-flash 1s ease-out 1; }
+@media (prefers-reduced-motion: reduce) { .pu .pc .pl.pl--r3.pl--flash { animation: none; } }
+/* KR3-17: Hand over opens the waiter list IN the card, in the foot's place: names as 48 px buttons, two a row, the
+   table's waiter first */
+.pu .pc.pc--r3 > .pc__f.pc__f--pick { height: auto; display: block; padding: 4px 10px 10px; }
+.pu .pc.pc--r3 .pc__pick { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 12px; background: var(--r3-due-bg); }
+.pu .pc.pc--r3 .pc__pickh { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.pu .pc.pc--r3 .pc__pickh b { flex: 1 1 auto; min-width: 0; font-size: 15px; line-height: 19px; font-weight: 800; color: var(--r3-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pu .pc.pc--r3 .pc__pickx { flex: none; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; background: transparent; box-shadow: none; color: var(--r3-muted); }
+.pu .pc.pc--r3 .rcvs.rcvs--card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: none; overflow: visible; }
+.pu .pc.pc--r3 .rcvs--card .rcv { display: flex; align-items: center; gap: 8px; min-height: 48px; height: 48px; padding: 0 10px; border-radius: 12px; background: #fff; border: 1.5px solid var(--r3-pill); box-shadow: none; font-size: 16px; font-weight: 700; color: var(--r3-ink); white-space: nowrap; overflow: hidden; }
+.pu .pc.pc--r3 .rcvs--card .rcv.team { border-color: var(--r3-ok); }
+.pu .pc.pc--r3 .rcvs--card .rcv b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pu .pc.pc--r3 .rcvs--card.rcvs--load { min-height: 48px; }
+.pu[lang="ur"] .pc.pc--r3 :is(.pc__pickh b, .rcvs--card .rcv) { font-family: var(--font-urdu); line-height: 1.65; }
+/* KR3-21: the band stays ALWAYS reserved, 52 px (KQ26-2 still needs it: a toast or a banner that came would shorten the
+   cards' view and cut the footer buttons at its bottom edge; the QA26-2 gate checks every footer button stays as visible
+   and in place). It is already the thinnest row its contents allow (a 44 px toast / banner + 8 px). No override here. */

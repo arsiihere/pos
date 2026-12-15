@@ -139,6 +139,9 @@ export const LineDetailSchema = z.object({
   moved_from: z.string().optional(),
   // ⚠️ 03b v1.0.23 KQ1-4 (D1-9): "Weigh first" until weighed; KQ1-3 (D1-3): fired by the bill's Paid. Additive, optional
   weight_pending: z.boolean().optional(),
+  // ⚠️ 05 v1.0.94 D7G-1 (additive): the sale unit and weight of a weighed line ("1.25 kg")
+  sale_unit: z.enum(['piece', 'g', 'ml']).nullable().optional(),
+  quantity: z.number().int().nonnegative().nullable().optional(),
   paid: z.boolean().optional(),
 });
 
@@ -155,7 +158,7 @@ export const PointOrderMetaSchema = z.object({
   pickup_at_ms: z.number().int().nullable(),
   boosted: z.boolean(),
   pickup_readiness: z.object({ all_engine_lines_done: z.boolean(), station_less_hold_until: z.number().int().nullable() }).nullable(),
-  no_station_lines: z.array(z.object({ order_item_id: Id, item_name: z.string(), units: z.number().int().min(1) })),
+  no_station_lines: z.array(z.object({ order_item_id: Id, item_name: z.string(), units: z.number().int().min(1), /* ⚠️ 05 v1.0.94 D7G-1 */ sale_unit: z.enum(['piece', 'g', 'ml']).nullable().optional(), quantity: z.number().int().nonnegative().nullable().optional() })),
   // ⚠️ 03b v1.0.16 §5, §6.15 (run 3 R3-M-9): the order's R8 epoch (null without one); amber at their sum on hub time
   bag_ready_since: z.number().int().nullable(),
   bag_ready_window_ms: z.number().int().nullable(),

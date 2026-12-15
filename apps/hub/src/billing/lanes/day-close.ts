@@ -203,7 +203,7 @@ const HELD = `SELECT o.order_id, o.order_type, o.business_date, o.token, o.car_n
        (SELECT json_group_array(st.table_id ORDER BY st.joined_at, st.table_id)
           FROM seating_tables st WHERE st.seating_id = so.seating_id) AS table_ids_json,
        0 AS gross_minor,
-       (SELECT json_group_array(json_object('name', l.name, 'units', l.units - l.removed_units - l.voided_units))
+       (SELECT json_group_array(json_object('name', l.name, 'units', l.units - l.removed_units - l.voided_units, 'sale_unit', l.sale_unit, 'quantity', l.quantity))
           FROM order_lines l
          WHERE l.order_id = o.order_id AND l.parent_order_item_id IS NULL AND l.units - l.removed_units - l.voided_units > 0) AS lines_json
   FROM orders o
@@ -214,10 +214,17 @@ const HELD = `SELECT o.order_id, o.order_type, o.business_date, o.token, o.car_n
  ORDER BY o.placed_at, o.order_id
  LIMIT ${DAY_CLOSE_LISTED}`;
 
+/** ⚠️ 05 v1.0.94 D7G-1 (additive): a line's sale unit and weight — a weighed line reads "1.25 kg Fried Fish" */
+export interface DayCloseLine {
+  name: string;
+  units: number;
+  sale_unit?: string | null;
+  quantity?: number | null;
+}
 export interface HeldBill {
   order_id: string;
   identifier: string;
-  lines: Array<{ name: string; units: number }>;
+  lines: DayCloseLine[];
 }
 
 /**
@@ -233,7 +240,8 @@ export function heldItems(db: Database.Database, state: Readonly<EngineState>, o
   const byName = (lines: HeldBill['lines']): HeldBill['lines'] => {
     const out: HeldBill['lines'] = [];
     for (const l of lines) {
-      const had = out.find((x) => x.name === l.name);
+      // ⚠️ 05 v1.0.94 D7G-1: a weighed line keeps its own row (its weight), never summed by name
+      const had = l.sale_unit === 'g' || l.sale_unit === 'ml' ? undefined : out.find((x) => x.name === l.name && x.sale_unit !== 'g' && x.sale_unit !== 'ml');
       if (had === undefined) out.push({ ...l });
       else had.units += l.units;
     }
@@ -249,7 +257,7 @@ export interface KitchenOrder {
   order_id: string;
   identifier: string;
   order_type: string;
-  lines: Array<{ name: string; units: number }>;
+  lines: DayCloseLine[];
   late_min?: number;
 }
 /** ⚠️ 05 v1.0.76 QA17-19 (additive X field `kitchen_open`, R29): the kitchen still working at the day close */
@@ -269,7 +277,7 @@ const KITCHEN = `SELECT o.order_id, o.order_type, o.business_date, o.token, o.ca
        (SELECT json_group_array(st.table_id ORDER BY st.joined_at, st.table_id)
           FROM seating_tables st WHERE st.seating_id = so.seating_id) AS table_ids_json,
        0 AS gross_minor,
-       (SELECT json_group_object(l.order_item_id, l.name) FROM order_lines l WHERE l.order_id = o.order_id) AS names_json
+       (SELECT json_group_object(l.order_item_id, json_object('name', l.name, 'sale_unit', l.sale_unit, 'quantity', l.quantity)) FROM order_lines l WHERE l.order_id = o.order_id) AS names_json
   FROM orders o
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
   LEFT JOIN seatings s ON s.seating_id = so.seating_id
@@ -297,14 +305,15 @@ export function kitchenOpen(db: Database.Database, state: Readonly<EngineState>,
   for (const r of rows) {
     const billed = r.billed_at !== null;
     if (r.held === 1 && !billed) continue; // QA14-12: the held round's own list
-    const names = r.names_json === null ? {} : (JSON.parse(r.names_json) as Record<string, string>);
+    const names = r.names_json === null ? {} : (JSON.parse(r.names_json) as Record<string, { name: string; sale_unit: string | null; quantity: number | null }>);
     const identifier = identifierOf(state, r);
     const grouped = (b: Bucket): KitchenOrder['lines'] => {
       const lines: KitchenOrder['lines'] = [];
       for (const l of byOrder.get(r.order_id)!.filter((x) => x.bucket === b)) {
-        const name = names[l.id] ?? '';
-        const had = lines.find((x) => x.name === name);
-        if (had === undefined) lines.push({ name, units: l.units });
+        const name = names[l.id]?.name ?? '';
+        const weighed = names[l.id]?.sale_unit === 'g' || names[l.id]?.sale_unit === 'ml'; // ⚠️ 05 v1.0.94 D7G-1
+        const had = weighed ? undefined : lines.find((x) => x.name === name && x.sale_unit == null);
+        if (had === undefined) lines.push(weighed ? { name, units: l.units, sale_unit: names[l.id]!.sale_unit, quantity: names[l.id]!.quantity } : { name, units: l.units });
         else had.units += l.units;
       }
       return lines;

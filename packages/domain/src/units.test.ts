@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as root from './index';
-import { formatQuantity, lineQtyText, parseQuantity } from './units';
+import { formatQuantity, lineItemText, lineQtyText, parseQuantity } from './units';
+import { returnLineText } from './billing/return-line';
 
 describe('units', () => {
   it('[01a §10 #141] parseQuantity and formatQuantity', () => {
@@ -51,5 +52,21 @@ describe('[02b v1.0.64 DN-B91] lineQtyText', () => {
     expect(lineQtyText({ sale_unit: 'ml', quantity: 500, units: 1 })).toBe('0.5 L');
     expect(lineQtyText({ sale_unit: 'g', quantity: null, units: 1 })).toBeNull();
     expect(lineQtyText({ sale_unit: 'g', quantity: 700, units: 1 }, { kg: 'کلو', l: 'لیٹر' })).toBe('0.7 کلو');
+  });
+});
+
+describe('[05 v1.0.94 D7G-1] lineItemText — one text of a line with its quantity', () => {
+  it('a piece line "2 × Naan"; a weighed line its weight "1.25 kg Fried Fish"; no weight yet: the name; no sale unit: pieces', () => {
+    expect(lineItemText('Naan', { sale_unit: 'piece', quantity: 2, units: 2 })).toBe('2 × Naan');
+    expect(lineItemText('Fried Fish', { sale_unit: 'g', quantity: 1250, units: 1 })).toBe('1.25 kg Fried Fish');
+    expect(lineItemText('Milk', { sale_unit: 'ml', quantity: 500, units: 1 })).toBe('0.5 L Milk');
+    expect(lineItemText('Fried Fish', { sale_unit: 'g', quantity: null, units: 1 })).toBe('Fried Fish');
+    expect(lineItemText('Naan', { sale_unit: null, quantity: null, units: 3 })).toBe('3 × Naan');
+    expect(lineQtyText({ sale_unit: undefined, quantity: undefined, units: 3 })).toBe('3×');
+  });
+  it('a returned weighed line reads its weight, with its share', () => {
+    expect(returnLineText('Fried Fish', 1, null, { sale_unit: 'g', quantity: 1250 })).toBe('1.25 kg Fried Fish');
+    expect(returnLineText('Fried Fish', 1, { kind: 'equal', n: 2 }, { sale_unit: 'g', quantity: 1250 })).toBe('½ of 1.25 kg Fried Fish');
+    expect(returnLineText('Naan', 2, null)).toBe('2 × Naan');
   });
 });

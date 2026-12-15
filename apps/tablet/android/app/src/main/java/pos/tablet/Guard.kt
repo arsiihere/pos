@@ -26,6 +26,7 @@ object Guard {
         "info" to Rule.HUB_OR_BUNDLED,
         "health" to Rule.HUB_OR_BUNDLED,
         "setWakeLock" to Rule.HUB_OR_BUNDLED,
+        "vibrate" to Rule.HUB_OR_BUNDLED, // ⚠️ 05b v1.0.3 TB-4
         "checkForUpdate" to Rule.HUB_OR_BUNDLED,
         "openSetting" to Rule.HUB_OR_BUNDLED,
         "addListener" to Rule.HUB_OR_BUNDLED,

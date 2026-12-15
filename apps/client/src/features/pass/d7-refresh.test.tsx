@@ -9,7 +9,7 @@ import { LineRow } from './cards/LineRow';
 import type { RowView } from './cards/marks';
 
 /** ⚠️ 03b v1.0.45 KR3-1: the row draws the view the one rule gave (here a waiting row with nothing at its end) */
-const V: RowView = { icon: 'ring', tone: 'mute', muted: false, struck: false, end: { kind: 'none' } };
+const V: RowView = { icon: 'ring', tone: 'mute', muted: false, struck: false, end: { kind: 'none' }, late: null };
 import type { PointLine, PointOrder, PointViewBody } from './contracts';
 import { passLiveOf } from './live';
 import { PassScreen } from './PassScreen';

@@ -19,12 +19,13 @@ import { reasonWithNote } from '../reason-note';
 // yet: FIXTURE in PHASE 1); a flag joins its row by bill and time.
 
 type Filter = 'all' | 'flags' | TrailKind;
-const FILTERS: Array<[Filter, DeskKey]> = [
+const FILTERS: Array<[Filter, DeskKey | MessageKey]> = [
   ['all', 'trail.all'],
   ['flags', 'trail.flags'],
   ['discount', 'trail.k.discount'],
   ['free', 'trail.k.free'],
   ['void', 'trail.k.void'],
+  ['removed_after_check', 'desk.trail.removed_after_check'], // ⚠️ 05 v1.0.94 D7G-2
   ['reopen', 'trail.k.reopen'],
   ['return', 'trail.f.returns'],
   ['payment', 'trail.k.payment'],
@@ -33,7 +34,7 @@ const FILTERS: Array<[Filter, DeskKey]> = [
   ['diff', 'trail.k.diff'],
   ['drawer', 'trail.k.drawer'],
 ];
-const KIND_KEY: Record<Exclude<TrailKind, 'take_over' | 'drop' | 'petty_out' | 'petty_in'>, DeskKey> = {
+const KIND_KEY: Record<Exclude<TrailKind, 'take_over' | 'drop' | 'petty_out' | 'petty_in' | 'removed_after_check'>, DeskKey> = {
   discount: 'trail.k.discount',
   free: 'trail.k.free',
   void: 'trail.k.void',
@@ -54,6 +55,8 @@ const FLAG_KEY: Record<MoneyFlagRow['flag'], DeskKey> = {
   refund: 'trail.f.returns',
 };
 const isKey = (s: string): s is DeskKey => Object.hasOwn(DESK_STRINGS, s);
+/** a filter's words: a desk key, else a shared message key */
+const label = (k: DeskKey | MessageKey): string => (isKey(k) ? dt(k) : t(k));
 
 /** ⚠️ 05 v1.0.80 QA19-18: "Petty cash out" / "Petty cash in" */
 const pettyText = (k: 'petty_out' | 'petty_in'): string => t(k === 'petty_out' ? 'desk.sm4.petty_out' : 'desk.sm4.petty_in');
@@ -63,6 +66,7 @@ function whatText(r: TrailRow): string {
   if (r.kind === 'take_over') return t('audit.action.bill_taken_over'); // ⚠️ 05 v1.0.50 S2
   if (r.kind === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.54 QA5-16 (R5-16)
   if (r.kind === 'petty_out' || r.kind === 'petty_in') return pettyText(r.kind); // ⚠️ 05 v1.0.80 QA19-18
+  if (r.kind === 'removed_after_check') return t('desk.trail.removed_after_check'); // ⚠️ 05 v1.0.94 D7G-2
   if (r.kind === 'service' && r.on === true) return t('desk.trail.sc_on');
   if (r.kind === 'free' && r.on === false) return t('desk.trail.comp_removed'); // ⚠️ 05 v1.0.76 QA17-14
   return dt(KIND_KEY[r.kind]);
@@ -137,7 +141,7 @@ export function MoneyTrail(p: ReportProps) {
     if (k === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.68 QA11 NIT: "Cash to safe", never the code "drop"
     if (k === 'petty_out' || k === 'petty_in') return pettyText(k); // ⚠️ 05 v1.0.80 QA19-18: never the code
     const f = FILTERS.find(([x]) => x === k || (k === 'not_received' && x === 'payment'));
-    return f === undefined ? k : dt(f[1]);
+    return f === undefined ? k : label(f[1]);
   };
 
   return (
@@ -155,7 +159,7 @@ export function MoneyTrail(p: ReportProps) {
           <div className="dk-filters">
             {FILTERS.map(([f, k]) => (
               <button key={f} type="button" className={f === filter ? 'is-sel' : ''} onClick={() => setFilter(f)}>
-                {dt(k)}
+                {label(k)}
               </button>
             ))}
           </div>

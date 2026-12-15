@@ -30,6 +30,8 @@ export interface GridSpec {
  * the Pass: 2 rows of 3 in landscape (6 at 1280 × 800), 3 rows of 1 in portrait. ⚠️ 03b v1.0.44 KQ26-8b: floor 260 → 234
  * (the card's header, status slot and footer, 168 px, plus a station heading and one line, 66 px): at 1568 × 711 the
  * area under the always-reserved banner band (KQ26-2) still takes two whole rows
+ * ⚠️ 03b v1.0.46 KR3-16: NO Pass screen uses it any more (layout (c), pass/layout.ts + pass/PassGrid.tsx); kept only as
+ * a second spec for fixedCardHeight's own tests (the KDS's grid)
  */
 export const PASS_GRID: { landscape: GridSpec; portrait: GridSpec } = {
   landscape: { rows: 2, gap: 12, floor: 234 },
@@ -157,6 +159,19 @@ export interface Slot {
   key: string;
   /** a card that left: its place stays, empty */
   gap: boolean;
+  /** ⚠️ 03b v1.0.46 KR3-16 (4): the gap this new card took, on the draw it took it (its box becomes the card's) */
+  took?: string;
+}
+
+/**
+ * ⚠️ 03b v1.0.46 KR3-16 (4): a Pass slot's kept box (pass/layout.ts): its first column, its span, the height it was last
+ * placed at (a gap keeps it) and the least height it holds (the gap a new card took). Kept with the slot (KQ25-1).
+ */
+export interface SlotBox {
+  col: number;
+  span: number;
+  h: number;
+  min: number;
 }
 
 /**
@@ -164,7 +179,13 @@ export interface Slot {
  * placed key keeps its place (a part merged into another shown card gives that card its place, once), a gone one is a
  * gap. ⚠️ 03b v1.0.42 KQ24-9: a new key takes the first gap; with no gap left it goes after the last slot.
  */
-export function arrangeSlots(keys: readonly string[], placed: readonly string[] | null, aliasOf?: (key: string) => string | undefined): Slot[] {
+export function arrangeSlots(
+  keys: readonly string[],
+  placed: readonly string[] | null,
+  aliasOf?: (key: string) => string | undefined,
+  /** ⚠️ 03b v1.0.46 KR3-16 (4): a new key takes only a gap it fits (default: any gap) */
+  fits?: (key: string, gapKey: string) => boolean,
+): Slot[] {
   if (placed === null) return keys.map((key) => ({ key, gap: false }));
   const now = new Set(keys);
   const used = new Set<string>();
@@ -178,8 +199,9 @@ export function arrangeSlots(keys: readonly string[], placed: readonly string[] 
   });
   for (const key of keys) {
     if (used.has(key)) continue;
-    const gap = slots.findIndex((s) => s.gap);
-    if (gap >= 0) slots[gap] = { key, gap: false };
+    const gap = slots.findIndex((s) => s.gap && (fits === undefined || fits(key, s.key)));
+    // the Pass (`fits` given) learns which gap the card took (its box); the KDS's slots stay { key, gap }
+    if (gap >= 0) slots[gap] = fits === undefined ? { key, gap: false } : { key, gap: false, took: slots[gap]!.key };
     else slots.push({ key, gap: false });
   }
   return slots;
@@ -202,7 +224,11 @@ export function slotsPending(slots: readonly Slot[], keys: readonly string[]): n
 
 export interface StableSlots {
   /** the slots for the cards shown now, in their kept places; `scope` (the Pass filter) lays out at once when it changes */
-  arrange: (keys: readonly string[], aliasOf?: (key: string) => string | undefined, scope?: string) => Slot[];
+  arrange: (keys: readonly string[], aliasOf?: (key: string) => string | undefined, scope?: string, fits?: (key: string, gapKey: string) => boolean) => Slot[];
+  /** ⚠️ 03b v1.0.46 KR3-16: the slots' kept boxes (the Pass); emptied by a Tidy and a scope change */
+  boxes: () => ReadonlyMap<string, SlotBox>;
+  /** ⚠️ KR3-16: keep the boxes the layout placed now (written to this device with the slots) */
+  keepBoxes: (boxes: ReadonlyMap<string, SlotBox>) => void;
   /** ⚠️ KQ23-15 (6): `value` as it was at the last tidy (the first value at once); a new value waits for the next tidy */
   settled: <T>(id: string, value: T, same?: (a: T, b: T) => boolean) => T;
   /** what waits for the next tidy (gaps, cards out of place, settled values that changed); 0 = nothing */
@@ -220,6 +246,8 @@ export interface StableSlots {
  */
 interface GridState {
   placed: string[] | null;
+  /** ⚠️ 03b v1.0.46 KR3-16: each slot's box (the Pass's layout (c)); empty off the Pass */
+  boxes: Map<string, SlotBox>;
   scope: string | undefined;
   kept: Map<string, unknown>;
   latest: Map<string, unknown>;
@@ -234,15 +262,19 @@ export const GRID_STORAGE_PREFIX = 'pos.grid.';
 const grids = new Map<string, GridState>();
 const groupListeners = new Set<() => void>();
 
-function readStored(id: string): Pick<GridState, 'placed' | 'scope' | 'kept'> | null {
+const isBox = (v: unknown): v is SlotBox =>
+  typeof v === 'object' && v !== null && ['col', 'span', 'h', 'min'].every((k) => typeof (v as Record<string, unknown>)[k] === 'number');
+
+function readStored(id: string): Pick<GridState, 'placed' | 'scope' | 'kept' | 'boxes'> | null {
   try {
     const raw = window.localStorage.getItem(GRID_STORAGE_PREFIX + id);
     if (raw === null) return null;
-    const v = JSON.parse(raw) as { placed?: unknown; scope?: unknown; kept?: unknown };
+    const v = JSON.parse(raw) as { placed?: unknown; scope?: unknown; kept?: unknown; boxes?: unknown };
     const placed = Array.isArray(v.placed) && v.placed.every((k) => typeof k === 'string') ? (v.placed as string[]) : null;
     const scope = typeof v.scope === 'string' ? v.scope : undefined;
     const kept = new Map<string, unknown>(Array.isArray(v.kept) ? (v.kept as Array<[string, unknown]>).filter((e) => Array.isArray(e) && typeof e[0] === 'string') : []);
-    return { placed, scope, kept };
+    const boxes = new Map<string, SlotBox>(Array.isArray(v.boxes) ? (v.boxes as Array<[unknown, unknown]>).filter((e): e is [string, SlotBox] => Array.isArray(e) && typeof e[0] === 'string' && isBox(e[1])) : []);
+    return { placed, scope, kept, boxes };
   } catch {
     return null; // blocked or broken storage: the map lasts while the page is open
   }
@@ -250,7 +282,7 @@ function readStored(id: string): Pick<GridState, 'placed' | 'scope' | 'kept'> | 
 
 function writeStored(id: string, g: GridState): void {
   try {
-    window.localStorage.setItem(GRID_STORAGE_PREFIX + id, JSON.stringify({ placed: g.placed, scope: g.scope ?? null, kept: [...g.kept] }));
+    window.localStorage.setItem(GRID_STORAGE_PREFIX + id, JSON.stringify({ placed: g.placed, scope: g.scope ?? null, kept: [...g.kept], ...(g.boxes.size > 0 ? { boxes: [...g.boxes] } : {}) }));
   } catch {
     // blocked storage: kept in memory only
   }
@@ -260,7 +292,7 @@ function gridOf(id: string): GridState {
   let g = grids.get(id);
   if (g === undefined) {
     const stored = typeof window === 'undefined' ? null : readStored(id);
-    g = { placed: stored?.placed ?? null, scope: stored?.scope, kept: stored?.kept ?? new Map(), latest: new Map(), differs: new Set(), slotsPending: 0, published: 0, listeners: new Set() };
+    g = { placed: stored?.placed ?? null, boxes: stored?.boxes ?? new Map(), scope: stored?.scope, kept: stored?.kept ?? new Map(), latest: new Map(), differs: new Set(), slotsPending: 0, published: 0, listeners: new Set() };
     grids.set(id, g);
   }
   return g;
@@ -279,6 +311,7 @@ export function tidyGrids(group: string, exact = false): void {
   for (const [id, g] of grids) {
     if (exact ? id !== group : !inGroup(id, group)) continue;
     g.placed = null;
+    g.boxes = new Map();
     for (const [k, v] of g.latest) g.kept.set(k, v);
     g.differs.clear();
     writeStored(id, g);
@@ -337,10 +370,13 @@ export function useStableSlots(gridId: string): StableSlots {
     }
   });
 
-  const arrange = (keys: readonly string[], aliasOf?: (key: string) => string | undefined, scope?: string): Slot[] => {
-    if (scope !== g.scope) g.placed = null;
+  const arrange = (keys: readonly string[], aliasOf?: (key: string) => string | undefined, scope?: string, fits?: (key: string, gapKey: string) => boolean): Slot[] => {
+    if (scope !== g.scope) {
+      g.placed = null;
+      g.boxes = new Map();
+    }
     g.scope = scope;
-    const slots = arrangeSlots(keys, g.placed, aliasOf);
+    const slots = arrangeSlots(keys, g.placed, aliasOf, fits);
     const placed = slots.map((s) => s.key);
     const changed = g.placed === null || placed.length !== g.placed.length || placed.some((k, i) => k !== g.placed![i]);
     g.placed = placed;
@@ -360,8 +396,19 @@ export function useStableSlots(gridId: string): StableSlots {
     else g.differs.add(id);
     return was;
   };
+  const keepBoxes = (boxes: ReadonlyMap<string, SlotBox>) => {
+    const same = boxes.size === g.boxes.size && [...boxes].every(([k, b]) => {
+      const w = g.boxes.get(k);
+      return w !== undefined && w.col === b.col && w.span === b.span && w.h === b.h && w.min === b.min;
+    });
+    if (same) return;
+    g.boxes = new Map(boxes);
+    writeStored(gridId, g);
+  };
   return {
     arrange,
+    boxes: () => g.boxes,
+    keepBoxes,
     settled,
     pending: () => g.slotsPending + g.differs.size,
     tidy: () => tidyGrids(gridId, true),
