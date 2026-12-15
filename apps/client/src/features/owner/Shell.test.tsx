@@ -90,8 +90,10 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
     expect(foot.querySelector('.pos-sidenav__who')?.textContent).toBe('Arif');
     expect(foot.querySelector('a.pos-sidenav__item')?.getAttribute('href')).toBe('#/account/password');
     expect(foot.querySelector('a.pos-sidenav__item')?.textContent).toBe('Change password');
-    expect(foot.querySelector('button')?.textContent).toBe('Sign out');
-    expect(foot.querySelector('button svg.pos-icon')).not.toBeNull();
+    // ⚠️ 01a v2.18 LS-1: Language — English / اردو sits between Change password and Sign out
+    expect([...foot.querySelectorAll('[data-owner-language] [role="radio"]')].map((r) => r.textContent)).toEqual(['English', 'اردو']);
+    expect(foot.querySelector('button.pos-btn--block')?.textContent).toBe('Sign out');
+    expect(foot.querySelector('button.pos-btn--block svg.pos-icon')).not.toBeNull();
     expect(container.querySelector('.pos-appbar button[aria-label="Menu"]')).toBeNull();
   });
 
@@ -162,7 +164,8 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
     expect(nav.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe('#/staff');
     const foot = nav.querySelector('.pos-sidenav__foot')!;
     expect(foot.querySelector('a')?.getAttribute('href')).toBe('#/account/password');
-    expect(foot.querySelector('button')?.textContent).toBe('Sign out');
+    expect(foot.querySelector('[data-owner-language]')).not.toBeNull(); // ⚠️ 01a v2.18 LS-1: also in the drawer
+    expect(foot.querySelector('button.pos-btn--block')?.textContent).toBe('Sign out');
 
     // Focus moves in and Tab stays inside.
     expect(dialog.contains(document.activeElement)).toBe(true);
@@ -305,14 +308,17 @@ describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse 
     expect(container.querySelector('.pos-picker__go > button.pos-btn--primary')?.textContent).toBe('Continue with Gulberg');
   });
 
-  it('[07 v0.9.8 §22 Q07-90] sign in with Urdu chosen: the page has no Urdu strings, so it stays LTR (never English under dir=rtl)', () => {
+  // ⚠️ Changed by 01a v2.18 LS-2: the sign-in page has Urdu now, so it follows the chosen language (was pinned to
+  // English and LTR by 07 v0.9.8 Q07-90 while it had none; Q07-90's "never English under dir=rtl" still holds).
+  it('[01a v2.18 LS-2, Q07-90] sign in with Urdu chosen: the page shows its Urdu strings, with no English / LTR pin', () => {
     setLanguage('ur');
     try {
       act(() => root.render(<LoginView api={api} onLoggedIn={() => {}} />));
       const page = container.querySelector<HTMLElement>('.pos-page')!;
-      expect(page.querySelector('h1')?.textContent).toBe('Set up your restaurant once. Every branch follows.');
-      expect(page.getAttribute('dir')).toBe('ltr');
-      expect(page.getAttribute('lang')).toBe('en');
+      expect(page.querySelector('h1')?.textContent).toBe('ریسٹورنٹ ایک بار سیٹ کریں۔ ہر برانچ اسی پر چلے گی۔');
+      expect(page.querySelector('h1 em')?.textContent).toBe('ہر برانچ اسی پر چلے گی۔');
+      expect(page.hasAttribute('dir')).toBe(false);
+      expect(page.hasAttribute('lang')).toBe(false);
     } finally {
       setLanguage('en');
     }

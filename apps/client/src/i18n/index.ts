@@ -53,6 +53,16 @@ export function initLanguage(o: { search: string; storage: Storage | null; navig
   return lang;
 }
 
+// ⚠️ 01a v2.18 LS-1 – LS-3: a page that redraws on a pick (the owner app, /admin/owner/) listens here (app/language.ts).
+const listeners = new Set<() => void>();
+
+export function onLanguageChosen(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 /**
  * ⚠️ 02b v1.0.30 QK-3 (BUG-16): the person menu's language switch — stored on the device (the same `pos-lang` key
  * `?lang=` remembers) and applied now; the caller re-renders the page. A storage error only loses the memory.
@@ -67,6 +77,7 @@ export function chooseLanguage(lang: Language, storage: Storage | null): void {
   document.documentElement.setAttribute('lang', lang);
   document.documentElement.setAttribute('dir', lang === 'ur' ? 'rtl' : 'ltr');
   document.body?.setAttribute('lang', lang);
+  for (const listener of [...listeners]) listener();
 }
 
 // S49: the kit's Urdu faces are separate classes (as 00's lib/page.ts maps them).

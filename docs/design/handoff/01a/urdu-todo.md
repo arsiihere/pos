@@ -2,7 +2,7 @@
 
 Keys in `apps/client/src/i18n/en.ts` with no entry in `ur.ts` (S49). They show in English on an Urdu page until translated. The translated keys came from the frames `OwnerMenuUrdu` and `StockUrdu`.
 
-468 keys listed below (02p task 6 fix round: 21 zone keys added; en.ts 1691 keys, 889 with an Urdu text).
+450 keys listed below (01a v2.18 LS-2: the 18 sign-in page keys moved to the drafts table at the end) (02p task 6 fix round: 21 zone keys added; en.ts 1691 keys, 889 with an Urdu text).
 
 | Key | English |
 |---|---|
@@ -195,23 +195,6 @@ Keys in `apps/client/src/i18n/en.ts` with no entry in `ur.ts` (S49). They show i
 | `floors.archive_table` | Archive this table |
 | `floors.archive_table_body` | Waiters can't pick it. An open order on it can still be billed. |
 | `errors.CONFIG_NAME_TAKEN_table` | {name} is already used at {branch}. Pick another name. |
-| `owner.login.title` | Sign in |
-| `owner.login.brand` | POS |
-| `owner.login.headline` | Set up your restaurant once. Every branch follows. |
-| `owner.login.line` | Menu, prices, kitchen stations and tables. Changes reach each branch within a minute. |
-| `owner.login.caption` | Restaurant setup · owners only |
-| `owner.login.body` | Use the owner email you registered with. |
-| `owner.login.show` | Show |
-| `owner.login.hide` | Hide |
-| `owner.login.signing_in` | Signing in… |
-| `owner.login.need_email` | Enter your email. |
-| `owner.login.need_password` | Enter your password. |
-| `owner.login.invalid_body` | Check both and try again. |
-| `owner.login.cloud_down` | Can't reach the restaurant cloud. |
-| `owner.login.cloud_down_body` | Check the internet. What you typed is kept; tap Sign in again. |
-| `owner.login.email` | Email |
-| `owner.login.password` | Password |
-| `owner.login.submit` | Sign in |
 | `owner.common.show_archived` | Show archived |
 | `owner.common.archive` | Archive |
 | `owner.common.restore` | Restore |
@@ -423,7 +406,6 @@ Keys in `apps/client/src/i18n/en.ts` with no entry in `ur.ts` (S49). They show i
 | `errors.CONFIG_IN_USE` | Still in use. Archive or move what uses it first. |
 | `errors.CONFIG_REFERENCE_INVALID` | Something it points to is archived or missing. Choose another one. |
 | `errors.PERMISSION_DENIED` | Only an owner of every branch can change this. |
-| `errors.LOGIN_INVALID` | Email or password is wrong |
 | `errors.LOGIN_LOCKED_OUT` | Too many tries. Wait a few minutes, then try again. |
 | `errors.IP_LOCKED_OUT` | Too many tries. Wait a few minutes, then try again. |
 | `errors.IDEMPOTENCY_KEY_MISMATCH` | This form was already saved with other values. The list is reloaded; check it before adding again. |
@@ -585,3 +567,28 @@ Keys in `apps/client/src/i18n/en.ts` with no entry in `ur.ts` (S49). They show i
 | `billing.field.integration_status` | Integration status |
 | `billing.field.default_pos_id` | Default POS ID |
 | `billing.field.fiscalize` | Bills reported |
+
+## Drafts for review: the sign-in page (01a v2.18 LS-2, owner 2026-12-15)
+
+The language switch on the sign-in page needs the page in Urdu, so its keys got these drafts. The owner reviews them with 07's drafts.
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `owner.login.title` | Sign in | سائن اِن |
+| `owner.login.brand` | POS | POS |
+| `owner.login.headline` | Set up your restaurant once. Every branch follows. | ریسٹورنٹ ایک بار سیٹ کریں۔ ہر برانچ اسی پر چلے گی۔ |
+| `owner.login.line` | Menu, prices, kitchen stations and tables. Changes reach each branch within a minute. | مینو، قیمتیں، کچن اسٹیشن اور میزیں۔ تبدیلیاں ایک منٹ میں ہر برانچ تک پہنچ جاتی ہیں۔ |
+| `owner.login.caption` | Restaurant setup · owners only | ریسٹورنٹ سیٹ اپ · صرف مالکان کے لیے |
+| `owner.login.body` | Use the owner email you registered with. | وہی مالک ای میل استعمال کریں جس سے آپ نے رجسٹر کیا تھا۔ |
+| `owner.login.show` | Show | دکھائیں |
+| `owner.login.hide` | Hide | چھپائیں |
+| `owner.login.signing_in` | Signing in… | سائن اِن ہو رہا ہے… |
+| `owner.login.need_email` | Enter your email. | اپنی ای میل لکھیں۔ |
+| `owner.login.need_password` | Enter your password. | اپنا پاس ورڈ لکھیں۔ |
+| `owner.login.invalid_body` | Check both and try again. | دونوں چیک کر کے دوبارہ کوشش کریں۔ |
+| `owner.login.cloud_down` | Can't reach the restaurant cloud. | ریسٹورنٹ کلاؤڈ سے رابطہ نہیں ہو رہا۔ |
+| `owner.login.cloud_down_body` | Check the internet. What you typed is kept; tap Sign in again. | انٹرنیٹ چیک کریں۔ آپ کا لکھا محفوظ ہے؛ دوبارہ سائن اِن دبائیں۔ |
+| `owner.login.email` | Email | ای میل |
+| `owner.login.password` | Password | پاس ورڈ |
+| `owner.login.submit` | Sign in | سائن اِن |
+| `errors.LOGIN_INVALID` | Email or password is wrong | ای میل یا پاس ورڈ غلط ہے |

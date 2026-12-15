@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setLanguage } from '../../../i18n';
+import { ur } from '../../../i18n/ur';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { HOME } from '../../owner-view/fixtures';
 import { fakeHub, ok } from '../kitchen-screens/test-hub';
@@ -55,5 +57,35 @@ describe('[07 §8 hub page, G-13] /admin/owner/', () => {
     m.render(<AdminOwnerApp api={createHubOwnerApi(opts(hub.fetchFn))} />);
     await flush();
     expect(m.text()).toContain('Sign in to see the owner view');
+  });
+});
+
+// ⚠️ 01a v2.18 LS-3 (owner 2026-12-15; 07 v0.9.10 §8): the hub page carries the owner app's English / اردو switch.
+describe('[01a v2.18 LS-3] /admin/owner/: Language — English / اردو', () => {
+  afterEach(() => {
+    localStorage.removeItem('pos-lang');
+    setLanguage('en');
+    document.documentElement.setAttribute('lang', 'en');
+    document.documentElement.setAttribute('dir', 'ltr');
+  });
+
+  it('the signed-in page shows the picker next to the same-figures note; a pick switches the page now and is stored', async () => {
+    signIn({ 'view-reports': true });
+    const hub = fakeHub({ '/admin/queries/owner-home': ok({ ...HOME, as_of: null }), '/admin/queries/owner-days': ok({ days: [] }) });
+    m.render(<AdminOwnerApp api={createHubOwnerApi(opts(hub.fetchFn))} />);
+    await flush(8);
+    const group = m.container.querySelector('[data-owner-language][role="radiogroup"]')!;
+    expect(group).not.toBeNull();
+    const radios = [...group.querySelectorAll<HTMLElement>('.lang-pick [role="radio"]')];
+    expect(radios.map((r) => [r.textContent, r.getAttribute('aria-checked')])).toEqual([
+      ['English', 'true'],
+      ['اردو', 'false'],
+    ]);
+    m.click(radios[1]!);
+    await flush(8);
+    expect(localStorage.getItem('pos-lang')).toBe('ur');
+    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+    expect(m.text()).toContain(ur['admin.owner.same']);
+    expect(m.text()).toContain(ur['owner_view.tab.sales']);
   });
 });
