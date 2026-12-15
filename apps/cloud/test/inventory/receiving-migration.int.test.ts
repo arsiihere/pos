@@ -138,7 +138,8 @@ describe('[08d #31] cloud migration 0029_inventory_receiving.sql on an 08b-era d
       [tenants.archived]: preDirectory[tenants.archived]! + 1,
       [tenants.partial]: preDirectory[tenants.partial]! + 1, // once, though it gained only some of the keys
     });
-    expect(await configVersions()).toEqual(Object.fromEntries(Object.entries(preConfig).map(([b, v]) => [b, v + 1])));
+    // 0029 bumps every branch once; the whole folder runs, and 0031 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more → + 2.
+    expect(await configVersions()).toEqual(Object.fromEntries(Object.entries(preConfig).map(([b, v]) => [b, v + 2])));
   });
 
   it('[08d #31] a re-run of the backfill statement changes nothing', async () => {
@@ -150,7 +151,7 @@ describe('[08d #31] cloud migration 0029_inventory_receiving.sql on an 08b-era d
     await q(text.slice(start, end));
     expect(await directoryVersions()).toEqual(before.d);
     expect((await q(`SELECT count(*)::int AS n FROM role_permissions`)).rows).toEqual(before.g.rows);
-    expect(await configVersions()).toEqual(Object.fromEntries(Object.entries(preConfig).map(([b, v]) => [b, v + 1])));
+    expect(await configVersions()).toEqual(Object.fromEntries(Object.entries(preConfig).map(([b, v]) => [b, v + 2]))); // 0029 + 0031, as above
   });
 
   it('[08d #32] delivery half: a hub on the pre-0029 version gets the new body — items carry the two fields, engine_settings the two keys', async () => {
@@ -166,7 +167,7 @@ describe('[08d #31] cloud migration 0029_inventory_receiving.sql on an 08b-era d
       engine_settings: Record<string, unknown>;
       inventory: { items: Array<Record<string, unknown>> };
     };
-    expect(snapshot.config_version).toBe(preConfig.b_full_1! + 1);
+    expect(snapshot.config_version).toBe(preConfig.b_full_1! + 2); // 0029 + 0031 (03b v1.0.46 release bump)
     expect(snapshot.engine_settings).toMatchObject({ inventory_variance_pct_bp: 300, inventory_variance_value_minor: 50_000 });
     expect(snapshot.inventory.items).toHaveLength(4);
     for (const item of snapshot.inventory.items) expect(item).toMatchObject({ must_weigh_on_receipt: false, track_piece_count: false });

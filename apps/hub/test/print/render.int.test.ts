@@ -1,3 +1,4 @@
+import { buildLineDetails } from '../../src/kds/details';
 import { renderText, type Doc } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import type { BranchConfig, PosEvent } from '@pos/events';
@@ -683,6 +684,26 @@ describe('[03c v1.0.19 PQ1] dine-in QA round 1', () => {
     const [job] = slipJobs();
     expect(job).toEqual({ ticket_id: t.ticket_id, order_item_ids: ['N1'], slip: 'weighed' });
     expect(renderText(renderJob(ctx(48, offsetFor(t.fired_at)), firstJob(job!))!, 48)).toContain('WEIGHED  Naan  1.25 kg');
+  });
+  // ⚠️ 05 v1.0.94 D7G-1 (07 final kit): a weighed line's slips name its weight, never "1 x"; the KDS / Pass line
+  // detail carries the sale unit and weight (the screens' "1.25 kg")
+  it('[05 v1.0.94 D7G-1] weighed: MOVED "Naan 1.25 kg", FIRST "1.25 kg Naan", CANCELLED "1.25 kg Naan"; LineDetail { sale_unit: g, quantity: 1250 }', async () => {
+    await start();
+    printerAtStation();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const order_id = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', item_id: FX.naan }] }).order_id;
+    hub.deps.db.prepare("UPDATE order_lines SET sale_unit = 'g', quantity = 1250, line_total_minor = 100 WHERE order_item_id = 'N1'").run();
+    const t = fireTicket(FX.station, order_id, ['N1']);
+    sent(t.ticket_id);
+    const detail = buildLineDetails(hub.deps.db, engine(), ['N1']).get('N1');
+    expect(detail).toMatchObject({ sale_unit: 'g', quantity: 1250, units: 1 });
+    append(hub, [{ stream_type: 'table', stream_id: FX.table, event_type: 'TableMoved', payload: { seating_id: 'SEAT1', from_table_id: FX.table, to_table_id: 'T3', by_staff_id: 'S_WAIT' } }], { actor: 'S_WAIT' });
+    const [job] = slipJobs();
+    const text = renderText(renderJob(ctx(48, offsetFor(t.fired_at)), firstJob(job!))!, 48);
+    expect(text).toMatch(/MOVED {2}Naan 1\.25 kg {2}T4 -> /);
+    const first = renderText(renderJob(ctx(48, offsetFor(t.fired_at)), firstJob({ ticket_id: t.ticket_id, order_item_ids: ['N1'], slip: 'first' } as never))!, 48);
+    expect(first).toMatch(/FIRST .*1\.25 kg Naan/);
+    expect(first).not.toMatch(/1 x Naan/);
   });
 });
 

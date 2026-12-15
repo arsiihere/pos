@@ -3,6 +3,7 @@ import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { BILL_IDENTIFIER_JSON, billIdentifierOf, seatingTablesGone, tableNamesOf } from '../billing/bill-identifier.js';
+import { REMOVALS_AFTER_CHECK } from '../billing/check-printed.js';
 import { hubBilling } from '../billing/defaults.js';
 import type { BillOrderType } from '../billing/commands/ensure-bill.js';
 import { deskIdentifier } from '../billing/queries/open-bills.js';
@@ -96,20 +97,32 @@ const PAYMENT_SHIFT_CLOSED = `SELECT j.value AS payment_id, s.closed_at FROM jso
 // ⚠️ 05 v1.0.81 QA21-9 (MINOR; QA19-7 leftover): a void / removal row names its item and its value — the order line's
 // name, and for a removal (no amount stored) its share of the line: the line's removed value when this row removed all
 // of it, else the units' share of the line's refundable value. One statement when the page has one.
-const ITEM_FACTS = `SELECT ol.order_item_id, ol.name, ol.units, ol.removed_units, ol.removed_minor, ol.refundable_minor
+// ⚠️ 05 v1.0.94 D7G-1: + `sale_unit` / `quantity` (a weighed line's weight) — the same statement
+const ITEM_FACTS = `SELECT ol.order_item_id, ol.name, ol.units, ol.removed_units, ol.removed_minor, ol.refundable_minor, ol.sale_unit, ol.quantity
   FROM json_each(@ids) j JOIN order_lines ol ON ol.order_item_id = j.value`;
 // ⚠️ 05 v1.0.91 QA26-9: a return row's receipt split plan (one share of a split line, `lineShareOf`), one statement
 // when the page has a return row
 const RETURN_PLANS = `SELECT i.invoice_id, s.plan_json
   FROM json_each(@ids) j JOIN invoices i ON i.invoice_id = j.value JOIN bill_splits s ON s.bill_id = i.bill_id AND s.split_no = i.split_no`;
 /** ⚠️ 05 v1.0.81 QA21-9: the rows that name their line's item (`item_name`, additive) */
+interface LineFacts {
+  order_item_id: string;
+  name: string;
+  units: number;
+  removed_units: number;
+  removed_minor: number;
+  refundable_minor: number;
+  sale_unit: string | null;
+  quantity: number | null;
+}
 const ITEM_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'item_removed', 'item_moved_to_stock', 'line_comped', 'comp_removed']);
 // ⚠️ 05 v1.0.84 QA22-11 (NIT): an unpaid hand-over row (subject: the order) names its token ("Token 3"), never "—" —
 // the order's own identifier facts, one statement when the page has one (by primary key)
 const ORDER_FACTS = `SELECT o.order_id, o.order_type, o.token, o.car_number, o.car_type, o.business_date
   FROM json_each(@ids) j JOIN orders o ON o.order_id = j.value`;
 /** ⚠️ 05 v1.0.84 QA22-11: the rows that name their order's bill identifier (`bill_identifier`, additive) */
-const ORDER_ID_ACTIONS: ReadonlySet<string> = new Set(['unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved']);
+// ⚠️ 05 v1.0.94 D7G-2: + a removal (the token of a Removed after check bill row)
+const ORDER_ID_ACTIONS: ReadonlySet<string> = new Set(['unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved', 'item_removed']);
 const NOTE_TEXTS = `SELECT t.subject_id AS note_id, t.text FROM json_each(@ids) j JOIN bill_texts t ON t.subject_id = j.value AND t.field = 'note'`;
 // ⚠️ 05 v1.0.88 QA23-8: the asked rows' alerts (kind and values: which note belongs to the ask)
 const ASKED_VALUES = `SELECT a.alert_id, a.kind, a.values_json FROM json_each(@ids) j JOIN alerts a ON a.alert_id = j.value`;
@@ -337,8 +350,15 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   const lineIds = [...new Set([...page.map(lineIdOf).filter((x): x is string => x !== null), ...page.flatMap((r) => returnLinesOf(r).map((l) => l.order_item_id))])];
   const lines =
     lineIds.length === 0
-      ? new Map<string, { name: string; units: number; removed_units: number; removed_minor: number; refundable_minor: number }>()
-      : new Map((ctx.db.prepare(ITEM_FACTS).all({ ids: JSON.stringify(lineIds) }) as Array<{ order_item_id: string; name: string; units: number; removed_units: number; removed_minor: number; refundable_minor: number }>).map((r) => [r.order_item_id, r]));
+      ? new Map<string, LineFacts>()
+      : new Map((ctx.db.prepare(ITEM_FACTS).all({ ids: JSON.stringify(lineIds) }) as LineFacts[]).map((r) => [r.order_item_id, r]));
+  // ⚠️ 05 v1.0.94 D7G-2: the page's removals "after check bill" (REMOVALS_AFTER_CHECK, 07's rule reused; 1 statement when
+  // the page has an item_removed row)
+  const removals = page.filter((r) => r.action === 'item_removed' && lineIdOf(r) !== null).map((r) => ({ seq: r.seq, id: lineIdOf(r)!, at: r.recorded_at }));
+  const afterCheck =
+    removals.length === 0
+      ? new Map<number, boolean>()
+      : new Map((ctx.db.prepare(REMOVALS_AFTER_CHECK).all({ removals: JSON.stringify(removals) }) as Array<{ seq: number; after_check: number }>).map((r) => [r.seq, r.after_check === 1]));
   const returnInvoiceOf = (row: Row): string | null => {
     if (row.action !== 'bill_items_returned') return null;
     const id = (JSON.parse(row.detail_json) as { invoice_id?: unknown }).invoice_id;
@@ -394,11 +414,16 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     // removal's value in `amount_minor` (stored null: ItemRemoved carries units only)
     item_name: ((id) => (id === null ? null : (lines.get(id)?.name ?? null)))(lineIdOf(row)),
     amount_minor: removedValue(row),
+    // ⚠️ 05 v1.0.94 D7G-2: additive — a removal is "Removed after check bill" (true / false on `item_removed`, null on
+    // every other row); THE rule `REMOVALS_AFTER_CHECK` (billing/check-printed.ts, 07's ORDER_CHECK_SHOWED_BEFORE reused)
+    after_check: row.action === 'item_removed' ? (afterCheck.get(row.seq) ?? false) : null,
+    // ⚠️ 05 v1.0.94 D7G-1: additive — the line's sale unit and weight on a line row (null on every other row)
+    item_qty: ((l) => (l === undefined ? null : { sale_unit: l.sale_unit, quantity: l.quantity }))(lines.get(lineIdOf(row) ?? '')),
     // ⚠️ 05 v1.0.84 QA22-13: additive — a return row's items by name and units (null on every other row)
     // ⚠️ 05 v1.0.91 QA26-9: + `share` — the receipt's share of each line (equal / amount split), null for a whole line
     return_items:
       row.action === 'bill_items_returned'
-        ? returnLinesOf(row).map((l) => ({ name: lines.get(l.order_item_id)?.name ?? null, units: l.units, share: plans.get(returnInvoiceOf(row) ?? '') ?? null }))
+        ? returnLinesOf(row).map((l) => ({ name: lines.get(l.order_item_id)?.name ?? null, units: l.units, share: plans.get(returnInvoiceOf(row) ?? '') ?? null, sale_unit: lines.get(l.order_item_id)?.sale_unit ?? null, quantity: lines.get(l.order_item_id)?.quantity ?? null }))
         : null,
     // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off names the difference it signed (Extra / Short by the sign, the reason, the
     // note); null on every other row (additive). ⚠️ 05 v1.0.65 QA10-18 (R10-18): + `counted_at`, the count's time (the

@@ -226,6 +226,9 @@ describe('buildSnapshotBody: schema 3', () => {
       comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'remake_quality', 'guest_comp'], // [08c A-1] 0028's default, index-aligned
       inventory_variance_pct_bp: 300, // [08d cl1] A-1 / S16: 0029's defaults, an int on the wire
       inventory_variance_value_minor: 50_000,
+      dish_late_pct: 150, // 03b v1.0.46 KR3-18 (01a A-4): 0031's defaults
+      pass_vibrate: true, // KR3-20
+      pass_sound: false, // KR3-20
     });
     await sql(`DELETE FROM branch_engine_settings WHERE tenant_id = $1 AND branch_id = $2`, [a]);
     await expect(raw()).rejects.toThrow(/engine settings/);

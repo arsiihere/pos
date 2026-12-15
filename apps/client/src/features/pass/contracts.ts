@@ -62,7 +62,7 @@ export interface PointOrder {
   boosted?: boolean;
   pickup_readiness?: { all_engine_lines_done: boolean; station_less_hold_until: number | null } | null;
   /** the live unserved non-deal station-less lines of a pickup order (shown on the card, outside pick / Handover) */
-  no_station_lines?: Array<{ order_item_id: string; item_name: string; units: number }>;
+  no_station_lines?: Array<{ order_item_id: string; item_name: string; units: number; /** ⚠️ 05 v1.0.94 D7G-1 */ sale_unit?: 'piece' | 'g' | 'ml' | null; quantity?: number | null }>;
   /** the R8 epoch (null without one): amber "not collected" at hub now ≥ their sum */
   bag_ready_since?: number | null;
   bag_ready_window_ms?: number | null;

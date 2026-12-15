@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { registeredTicks, registerTick } from '../../hub/src/alerts/tick';
 import { notStartedTick } from '../../hub/src/engine-host/not-started-tick';
 import { bootDineHub, floorOf, PEOPLE, type DineHub } from './02-dine-fixture';
+import { passPlaces } from './helpers/pass-layout';
 import * as ui from './helpers/dine-ui';
 
 // ⚠️ 03b v1.0.34 (QA19 lane P): the Pass, with the QA's steps on a dine hub of its own (Kashif on the Pass tablet, Bilal
@@ -108,14 +109,9 @@ test('[03b v1.0.34 KQ19-10] a double tap on Done never undoes it', async () => {
 test('[03b v1.0.34 KQ19-9, v1.0.42 KQ24-9] an alert never re-flows the Pass grid; a card served on a tablet keeps its gap until Tidy', async () => {
   const page = pass.page;
   await page.evaluate(() => (window.location.hash = '#/pass'));
-  const boxes = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('.pcards > *')].map((el) => {
-        const b = el.getBoundingClientRect();
-        return { id: el.getAttribute('data-order') ?? 'gap', x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width) };
-      }),
-    );
-  const cols = () => page.evaluate(() => getComputedStyle(document.querySelector('.pcards')!).gridTemplateColumns.split(' ').length);
+  // ⚠️ 03b v1.0.46 KR3-16: the places from the layout (c) grid (passPlaces: each card's box in the grid)
+  const boxes = async () => (await passPlaces(page)).map(({ id, x, y, w }) => ({ id, x, y, w }));
+  const cols = () => page.evaluate(() => Number(document.querySelector<HTMLElement>('.pcards')!.dataset['cols']));
   await expect(page.locator('.abns > *')).toHaveCount(0, { timeout: 15_000 });
   // ⚠️ 03b v1.0.40 KQ23-15: the earlier tests' gaps ~~would compact 8 s later, mid-check~~ (⚠️ v1.0.42 KQ24-9: stay until
   // Tidy): lay out now (Tidy)
@@ -123,7 +119,7 @@ test('[03b v1.0.34 KQ19-9, v1.0.42 KQ24-9] an alert never re-flows the Pass grid
   if (await tidy.isVisible()) await tidy.click(); // ⚠️ 03b v1.0.45 KR3-12: drawn only while something would move
   await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0);
   const before = await boxes();
-  expect(await cols()).toBe(3);
+  expect(await cols()).toBe(4); // ⚠️ 03b v1.0.46 KR3-16: four columns (~300 px) at 1568 px (was 3 equal ones)
   // (a) T6 sent and left unstarted: 2 min later its "Not started" card arrives on the Pass
   await ui.openTable(tablet.page, 'T6', floorOf('T6'));
   await ui.startRound(tablet.page);
@@ -141,7 +137,7 @@ test('[03b v1.0.34 KQ19-9, v1.0.42 KQ24-9] an alert never re-flows the Pass grid
   }
   expect(raised()).toBe(true);
   await expect(page.locator('.abns > *').first()).toBeVisible({ timeout: 15_000 });
-  expect(await cols()).toBe(3);
+  expect(await cols()).toBe(4); // ⚠️ 03b v1.0.46 KR3-16: four columns (~300 px) at 1568 px (was 3 equal ones)
   expect(await boxes()).toEqual(four);
 
   // (b) T3 served on Tablet 1: its card leaves the Pass; the cards after it hold their places ~~for 1 s~~ (⚠️ v1.0.42 KQ24-9:
@@ -153,7 +149,7 @@ test('[03b v1.0.34 KQ19-9, v1.0.42 KQ24-9] an alert never re-flows the Pass grid
     w.__rec = [];
     // the frames' own timestamps (requestAnimationFrame's argument; the page has no Clock)
     let t0: number | null = null;
-    const named = (n: string) => [...document.querySelectorAll<HTMLElement>('.pcards > article.pc')].find((a) => a.querySelector('.pc__n')?.textContent?.trim() === n);
+    const named = (n: string) => [...document.querySelectorAll<HTMLElement>('.pcards > .pslot > article.pc')].find((a) => a.querySelector('.pc__n')?.textContent?.trim() === n);
     const loop = (ts: number) => {
       t0 ??= ts;
       const t4 = named('T4');

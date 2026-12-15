@@ -796,3 +796,43 @@ describe('[05 §6.23, #60, B18] RetargetBillPrint — Print to', () => {
     expect(jobPrinter(c.receipt_job!)).toBe(P.counter);
   });
 });
+
+// ⚠️ 05 v1.0.94 D7G-1 (07 final kit: Fried Fish 1.25 kg read "1×" / printed "1"): a weighed line prints its weight on
+// the check bill, the receipt, its reprint and the credit note ("1.25 kg Fish"); a piece line as before ("2 Naan")
+describe('[05 v1.0.94 D7G-1] papers print a weighed line\'s weight', () => {
+  it('check bill, receipt, DUPLICATE and credit note: "1.25 kg Fish", never " 1 Fish"', async () => {
+    await start('none');
+    seatNo += 1;
+    const seating_id = `SEAT_W${seatNo}`;
+    openSeating(hub, { table_id: VX.tables.T4, seating_id });
+    appendOrder(hub, { order_type: 'dine_in', seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'W_F', item_id: FX.gram, quantity: 1_250 }, { order_item_id: 'W_N', item_id: FX.naan, quantity: 2 }] });
+    const ref = { seating_id };
+    const check = await post(hub, cashier, 'print-check-bill', 'PrintCheckBill', { bill_ref: ref, printer_id: P.counter });
+    expect(check.status, JSON.stringify(check.error)).toBe(200);
+    expect(check.result, JSON.stringify(check.result)).toMatchObject({ printed: true });
+    const checkText = jobText(check.result!['job_id'] as string);
+    const weighed = (text: string) => text.split('\n').filter((x) => x.includes('Fish'));
+    expect(weighed(checkText)[0]).toMatch(/^1\.25 kg Fish\s/);
+    expect(checkText.split('\n').some((x) => /^ 2 Naan\s/.test(x)), 'a piece line as before').toBe(true);
+    const view = await hub.app.inject({ method: 'GET', url: `/queries/bill?seating_id=${seating_id}`, headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    const bv = (view.json() as { data: { totals_by_mode: Array<{ mode_id: string; total_minor: number | null }>; lines: Array<{ order_item_id: string; sale_unit: string; quantity: number | null }> } }).data;
+    // the bill view's line carries the weight (the desk bill's "1.25 kg")
+    expect(bv.lines.find((l) => l.order_item_id === 'W_F')).toMatchObject({ sale_unit: 'g', quantity: 1_250 });
+    const due = bv.totals_by_mode.find((t) => t.mode_id === 'card')!.total_minor!;
+    const p = await post(hub, cashier, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: due });
+    expect(p.status, JSON.stringify(p.error)).toBe(200);
+    const r = await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: ref, split_no: 1, expected_total_minor: due });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const invoice = r.events.find((e) => e.event_type === 'InvoiceIssued')!.payload as Invoice;
+    const receipt = jobText((r.result!['receipt'] as { job_id: string }).job_id);
+    expect(weighed(receipt)[0]).toMatch(/^1\.25 kg Fish\s/);
+    hub.clock.advance(60_000);
+    const again = await reprint({ doc: 'receipt', ref_id: invoice.invoice_id });
+    expect(again.status, JSON.stringify(again.error)).toBe(200);
+    expect(weighed(jobText(again.result!['job_id'] as string))[0]).toMatch(/^1\.25 kg Fish\s/);
+    const cr = credit({ invoice, invoice_id: invoice.invoice_id, bill_id: invoice.bill_id, seating_id, receipt_job: null });
+    const crPrint = await reprint({ doc: 'credit_note', ref_id: cr });
+    expect(crPrint.status, JSON.stringify(crPrint.error)).toBe(200);
+    expect(weighed(jobText(crPrint.result!['job_id'] as string))[0]).toMatch(/^1\.25 kg Fish\s/);
+  });
+});

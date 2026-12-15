@@ -246,9 +246,9 @@ describe('[05 v1.0.84 QA22-13] an audit return row names its items and units', (
     const entries = (res.json() as { data: { entries: Array<{ action: string; return_items?: unknown }> } }).data.entries;
     // ⚠️ Changed by 05 v1.0.91 QA26-9: + share (null: an unsplit receipt's whole lines)
     expect(entries.find((e) => e.action === 'bill_items_returned')!.return_items).toEqual([
-      { name: 'Karahi', units: 1, share: null },
-      { name: 'Roti', units: 2, share: null },
-    ]);
+      { name: 'Karahi', units: 1, share: null, sale_unit: 'piece', quantity: 1 },
+      { name: 'Roti', units: 2, share: null, sale_unit: 'piece', quantity: 4 },
+    ]); // ⚠️ 05 v1.0.94 D7G-1: + the line's sale_unit / quantity (a piece line's text reads its units; a weighed one its weight)
     expect(entries.filter((e) => e.action !== 'bill_items_returned').every((e) => e.return_items === null)).toBe(true);
   });
 });
@@ -885,7 +885,7 @@ describe('[05 v1.0.81 QA21-1] split bill: each receipt has its own lines and ret
     const res = await hub.app.inject({ method: 'GET', url: `/queries/audit-log?from=${now - 3_600_000}&to=${now + 1}&action=bill_items_returned`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
     expect(res.statusCode, res.body).toBe(200);
     const row = (res.json() as { data: { entries: Array<{ return_items: Array<{ name: string; units: number; share: unknown }> | null }> } }).data.entries[0]!;
-    expect(row.return_items).toEqual([{ name, units: 1, share: { kind: 'equal', n: 2 } }]);
+    expect(row.return_items).toEqual([{ name, units: 1, share: { kind: 'equal', n: 2 }, sale_unit: 'piece', quantity: 1 }]); // ⚠️ 05 v1.0.94 D7G-1: + sale_unit / quantity
     expect(row.return_items!.map((l) => returnLineText(l.name, l.units, l.share as ReturnType<typeof lineShareOf>))).toEqual([item]);
 
     const byItems = await splitT7('items');

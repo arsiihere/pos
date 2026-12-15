@@ -93,6 +93,10 @@ function fakeNative(): FakeNative {
         listener = null;
       };
     },
+    vibrate: async (o) => {
+      calls.push(['vibrate', o]);
+      return true;
+    },
     onBack: (fn) => {
       backListener = fn;
       return () => {

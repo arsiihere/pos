@@ -44,7 +44,7 @@ class GuardTest {
     }
 
     @Test fun hubOrBundledMethods() {
-        for (m in listOf("setSession", "setDeviceContext", "reportShown", "info", "health", "setWakeLock", "checkForUpdate", "openSetting", "addListener")) {
+        for (m in listOf("setSession", "setDeviceContext", "reportShown", "info", "health", "setWakeLock", "vibrate", "checkForUpdate", "openSetting", "addListener")) {
             assertAll(m, bundledUrls + hubPairUrls + hubOtherUrls, true)
             assertAll(m, foreignUrls, false)
         }
@@ -72,7 +72,7 @@ class GuardTest {
     @Test fun everySpecMethodHasARule() {
         val spec = setOf(
             "info", "probeHub", "getHubOrigin", "setHubOrigin", "setDeviceToken", "confirmRevoked", "setSession",
-            "setDeviceContext", "reportShown", "health", "openSetting", "setWakeLock", "checkForUpdate", "addListener",
+            "setDeviceContext", "reportShown", "health", "openSetting", "setWakeLock", "vibrate", "checkForUpdate", "addListener",
         )
         // + debugPairing: debug builds only, bundled only (plan batch A-2)
         assertEquals(spec + "debugPairing", Guard.RULES.keys)

@@ -9,6 +9,7 @@ import { showOrderError } from '../view/LineActions';
 import { compReasonText } from './comp-reasons';
 import { pendingCompsOf } from './pending-comps';
 import { useRevealInSheet } from '../../shell/reveal';
+import { isWeighed, itemText } from '../../../../i18n/line-qty';
 
 // 02b v1.0.11 §8 Table view (frame 02b-C03 CompWaiting; 01d AD-1; Q-11): the waiting card under a line with an open
 // comp request — "Waiting for approval — Rs 2,200 comp" (the hub's requested amount; no amount when the hub sent
@@ -56,7 +57,7 @@ export function CompWaiting({ line, onChanged }: CompWaitingProps) {
     onChanged();
   };
   const title = waiting.value_minor === null ? t('comp.waiting_plain') : fill(t('comp.waiting'), { amount: money(waiting.value_minor) });
-  const sub = [waiting.units === null ? line.name : `${line.name} ×${waiting.units}`, waiting.reason === null ? null : compReasonText(waiting.reason), waiting.value_minor === null ? null : t('comp.as_asked')]
+  const sub = [waiting.units === null ? line.name : isWeighed(line) ? itemText(line.name, { ...line, units: waiting.units }) /* ⚠️ 05 v1.0.94 D7G-1 */ : `${line.name} ×${waiting.units}`, waiting.reason === null ? null : compReasonText(waiting.reason), waiting.value_minor === null ? null : t('comp.as_asked')]
     .filter((x) => x !== null)
     .join(' · ');
   return (

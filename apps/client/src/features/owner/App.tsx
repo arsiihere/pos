@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLanguage } from '../../app/language';
 import type { CloudAdmin, OwnerUser, StockItemKind } from '../../api/cloud-admin';
 import { forcedRoute, matchOwnerRoute, navigate, useHashRoute } from '../../app/router';
 import { ChangePassword } from './account/ChangePassword';
@@ -46,8 +47,11 @@ function newStockItem(id: string): { stockItemId: string; initialKind?: StockIte
 // The cloud client clears the tokens and calls onLoggedOut after a refused refresh, so a re-render lands
 // on login.
 export function App({ api }: { api: CloudAdmin }) {
+  // ⚠️ 01a v2.18 LS-1, LS-2: a language picked in the menu or on the sign-in page redraws the whole app now (keyed by
+  // the language); the route, the signed-in session and the chosen branch are kept outside React and stay.
+  const lang = useLanguage();
   return (
-    <GuardProvider>
+    <GuardProvider key={lang}>
       <WithBranchNames api={api} />
     </GuardProvider>
   );

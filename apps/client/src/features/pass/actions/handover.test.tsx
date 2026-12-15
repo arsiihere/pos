@@ -101,6 +101,35 @@ describe('[03b §3.5] Hand over sheet', () => {
     expect(closed).toBe(1);
   });
 
+  // ⚠️ 03b v1.0.46 KR3-17 (design `Final`, `Taps3`): the same list INSIDE the card (variant "card"): no dialog, the
+  // names as buttons, the table's waiter first; one tap = Handover (dine-in stays 3 taps: Hand over, the name, done)
+  it('[⚠️ 03b v1.0.46 KR3-17] in the card: "Who takes it to the table?", table team first, one tap = Handover, × closes', async () => {
+    const f = fakeApi({
+      receivers: [{ ok: true, data: { receivers: [rcv('S-ALI', 'Ali'), rcv('S-BILAL', 'Bilal', true)] } }],
+      handover: [{ ok: true, data: { handover_id: 'H1', served_card_alert_id: 'AL', remaining: 0 } }],
+    });
+    const handed: unknown[] = [];
+    let closed = 0;
+    m = mount();
+    m.render(<HandOverSheet variant="card" order={order([line('A', 'done')])} pointId="PT" api={f.api} up onClose={() => (closed += 1)} onHanded={(r) => handed.push(r)} onGone={() => undefined} />);
+    await flush();
+    expect(m.container.querySelector('[role="dialog"]')).toBeNull();
+    const pick = m.container.querySelector('[data-picker]')!;
+    expect(pick.getAttribute('role')).toBe('group');
+    expect(pick.querySelector('.pc__pickh b')?.textContent).toBe('Who takes it to the table?');
+    expect([...pick.querySelectorAll('.rcvs--card .rcv')].map((t) => [t.className, t.querySelector('b')?.textContent])).toEqual([
+      ['rcv team', 'Bilal'],
+      ['rcv', 'Ali'],
+    ]);
+    m.click(m.button('Bilal', pick));
+    await flush();
+    expect(f.payloads).toEqual([{ order_id: 'O1', point_id: 'PT', receiver_staff_id: 'S-BILAL' }]);
+    expect(handed).toEqual([{ handover_id: 'H1', name: 'Bilal', n: 1, left: 0 }]);
+    expect(closed).toBe(1);
+    m.click(pick.querySelector('.pc__pickx'));
+    expect(closed).toBe(2);
+  });
+
   it('[03b §3.5] 422 PASS_RECEIVER_INVALID → list reloaded, "pick someone else"', async () => {
     const f = fakeApi({
       receivers: [{ ok: true, data: { receivers: [rcv('S-ALI', 'Ali'), rcv('S-BILAL', 'Bilal')] } }, { ok: true, data: { receivers: [rcv('S-BILAL', 'Bilal')] } }],
@@ -357,12 +386,13 @@ describe('[03b §3.5] Hand over on the Pass card', () => {
     m.click(m.button('Hand over'));
     await flush();
     m.click(m.button('Bilal'));
-    m.click(m.button('Cancel'));
+    // ⚠️ 03b v1.0.46 KR3-17: the list is in the card; its × closes it (was the sheet's Cancel)
+    m.click(m.container.querySelector<HTMLButtonElement>('[data-picker] .pc__pickx')!);
     s.live.frame({ type: 'event', seq: 3, event: { event_id: 'E3r', event_type: 'ReadyToServe', schema_version: 1, payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['A', 'B'], table_id: null, alert_id: null } } });
     s.live.frame({ type: 'event', seq: 4, event: { event_id: 'E3', event_type: 'Handover', schema_version: 1, payload: { handover_id: 'H1', order_id: 'O1', point_id: 'PT', receiver_staff_id: 'S-B', order_item_ids: ['A'], alert_id: 'AL', ready_alert_closed: null } } });
     release({ ok: true, data: { handover_id: 'H1', served_card_alert_id: 'AL', remaining: 0 } });
     await flush();
-    expect(m.container.querySelector('[role="dialog"]')).toBeNull();
+    expect(m.container.querySelector('[role="dialog"], [data-picker]')).toBeNull();
     // ⚠️ 03b v1.0.45 KR3-3: the head's green "Ready 12:00 AM" names the Ready (its title), the band line is gone
     expect(m.container.querySelector('[data-ready-at]')?.getAttribute('title')).toBe('Ready · 12:00 AM · Asif');
     expect(s.toasts).toEqual(['Handed to Bilal']);
@@ -383,7 +413,7 @@ describe('[03b §3.5] Hand over on the Pass card', () => {
     await flush();
     m.click(m.button('Bilal'));
     await flush();
-    expect(m.container.querySelector('[role="dialog"]')).toBeNull();
+    expect(m.container.querySelector('[role="dialog"], [data-picker]')).toBeNull();
     expect(m.container.querySelector('.pc__msg.c-danger')?.textContent).toBe('This order is no longer in the kitchen');
   });
 });

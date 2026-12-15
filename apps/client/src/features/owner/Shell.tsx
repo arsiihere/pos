@@ -11,6 +11,7 @@ import { LockoutBanner } from './account/LockoutBanner';
 import { CloudDownBanner } from './cloud';
 import { useLeave } from './guard';
 import { usePhone } from '../../app/phone';
+import { LanguageRow } from './LanguageRow';
 
 // Opens the side nav on a phone; Page puts its Menu button in the app bar.
 const OpenMenu = createContext<{ open: () => void; expanded: boolean } | null>(null);
@@ -124,6 +125,8 @@ export function Shell({
             <Icon name="key" />
             {t('owner.nav.change_password')}
           </a>
+          {/* ⚠️ 01a v2.18 LS-1: Language — English / اردو (02b QK-3's picker), stored on this device, applied at once */}
+          <LanguageRow />
           <button
             type="button"
             className="pos-btn pos-btn--block"

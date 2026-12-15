@@ -79,6 +79,11 @@ export interface NativeBridge {
   onState(listener: (s: NativeState) => void): () => void;
   /** ⚠️ 05b v1.0.2 TB-1 (QA25T-2): `addListener('back')` — Android Back, handed to the page (native never leaves) */
   onBack(listener: () => void): () => void;
+  /**
+   * ⚠️ 05b v1.0.3 TB-4 (03b v1.0.46 KR3-20): one buzz of `ms` on the device vibrator. `false` when this app has no such
+   * method (an older app) or it failed — the caller then tries `navigator.vibrate`.
+   */
+  vibrate(o: { ms: number }): Promise<boolean>;
 }
 
 interface CapacitorWindow {
@@ -116,6 +121,16 @@ export function wrapNative(plugin: RawPlugin): NativeBridge {
       if (s !== null && typeof s === 'object') listener(s as NativeState);
     }),
     onBack: (listener) => listen(plugin, 'back', () => listener()),
+    vibrate: async (o) => {
+      if (typeof plugin['vibrate'] !== 'function') return false;
+      try {
+        const r = await (plugin['vibrate'] as (a: unknown) => Promise<unknown>).call(plugin, o);
+        // the app answers { ok: false } on a device without a vibrator
+        return !(typeof r === 'object' && r !== null && (r as { ok?: unknown }).ok === false);
+      } catch {
+        return false;
+      }
+    },
   };
 }
 

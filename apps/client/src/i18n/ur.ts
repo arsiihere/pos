@@ -29,6 +29,25 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'menu.branches_of': '{m} میں سے {n} برانچ',
   'owner.nav.stations': 'کچن اسٹیشن',
   'owner.sign_out': 'سائن آؤٹ',
+  // ⚠️ 01a v2.18 LS-2: the sign-in page's strings, drafts for the owner's review (01a/urdu-todo.md)
+  'owner.login.title': 'سائن اِن',
+  'owner.login.brand': 'POS',
+  'owner.login.headline': 'ریسٹورنٹ ایک بار سیٹ کریں۔ ہر برانچ اسی پر چلے گی۔',
+  'owner.login.line': 'مینو، قیمتیں، کچن اسٹیشن اور میزیں۔ تبدیلیاں ایک منٹ میں ہر برانچ تک پہنچ جاتی ہیں۔',
+  'owner.login.caption': 'ریسٹورنٹ سیٹ اپ · صرف مالکان کے لیے',
+  'owner.login.body': 'وہی مالک ای میل استعمال کریں جس سے آپ نے رجسٹر کیا تھا۔',
+  'owner.login.show': 'دکھائیں',
+  'owner.login.hide': 'چھپائیں',
+  'owner.login.signing_in': 'سائن اِن ہو رہا ہے…',
+  'owner.login.need_email': 'اپنی ای میل لکھیں۔',
+  'owner.login.need_password': 'اپنا پاس ورڈ لکھیں۔',
+  'owner.login.invalid_body': 'دونوں چیک کر کے دوبارہ کوشش کریں۔',
+  'owner.login.cloud_down': 'ریسٹورنٹ کلاؤڈ سے رابطہ نہیں ہو رہا۔',
+  'owner.login.cloud_down_body': 'انٹرنیٹ چیک کریں۔ آپ کا لکھا محفوظ ہے؛ دوبارہ سائن اِن دبائیں۔',
+  'owner.login.email': 'ای میل',
+  'owner.login.password': 'پاس ورڈ',
+  'owner.login.submit': 'سائن اِن',
+  'errors.LOGIN_INVALID': 'ای میل یا پاس ورڈ غلط ہے',
   'owner.menu.title': 'مینیو',
   'menu.shared_chip': 'سب برانچوں کا ایک',
   'owner.menu.new_item': 'نیا آئٹم',
@@ -987,6 +1006,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'branches.timing.kds_help': 'پہلے دو پورے سیکنڈ میں؛ پیش شدہ وقت منٹ میں۔',
   'branches.timing.ready_window_ms': 'تیار ڈش کے لیے اتنے بعد مزید لوگوں کو بلائیں',
   'branches.timing.kds_offline_ms': 'کچن اسکرین کو اتنے بعد بند سمجھیں',
+  'branches.timing.dish_late_pct': 'پکتی ڈش پاس پر لیٹ (پکنے کے وقت کا %)', // ⚠️ 03b v1.0.46 KR3-18, 01a A-4
+  'branches.timing.pass_vibrate': 'کچھ لیٹ ہو تو پاس پر تھرتھراہٹ', // ⚠️ 03b v1.0.46 KR3-20
+  'branches.timing.pass_sound': 'کچھ لیٹ ہو تو پاس پر آواز', // ⚠️ 03b v1.0.46 KR3-20
   'branches.timing.served_estimate_ms': 'حوالے کیا گیا کھانا اتنے بعد پیش شدہ شمار کریں',
   'branches.timing.served_estimate_switch': 'حوالے کیا گیا کھانا خود پیش شدہ شمار کریں',
   'branches.timing.served_estimate_help': 'بند: کھانا تب ہی پیش شدہ شمار ہو گا جب کوئی Served دبائے۔',
@@ -1984,6 +2006,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.r3.next_round': "اگلا راؤنڈ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.next_round_at': "اگلا راؤنڈ · {time}", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.priority': "{n} منٹ لیٹ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.due_now': "اب وقت ہے · شروع کریں", // ⚠️ 03b v1.0.46 KR3-18
+  'pass.r3.dish_late': "{n} منٹ سے پک رہا ہے — معمول سے زیادہ", // ⚠️ 03b v1.0.46 KR3-18
+  'pass.r3.who_table': "میز تک کون لے جائے گا؟", // ⚠️ 03b v1.0.46 KR3-17
+  'pass.r3.who_counter': "کون لے جائے گا؟", // ⚠️ 03b v1.0.46 KR3-17
   'pass.r3.refunded': "رقم واپس · نہ پکائیں", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.start': "شروع", // ⚠️ 03b v1.0.45 KR3-1, KR3-9: the Pass's pills in the screen's language (the KDS stays English, P1)
   'pass.r3.done': "ہوگیا", // ⚠️ 03b v1.0.45 KR3-1, KR3-9
@@ -2663,6 +2689,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end 05 v1.0.47 QA1 ----
   // ---- 05 v1.0.50 QA3 manager lane (draft, docs/plans/05-urdu-todo.md) ----
   'desk.card.save': 'محفوظ کریں',
+  'desk.trail.removed_after_check': 'چیک بل کے بعد ہٹایا',
   'desk.trail.after_close': 'بند ہونے کے بعد',
   'desk.trail.advance_to': '{name} کو',
   'alerts.counted_expected': 'گنا {counted} · ہونا چاہیے {expected}',

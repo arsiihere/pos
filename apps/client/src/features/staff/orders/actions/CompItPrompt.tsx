@@ -8,6 +8,7 @@ import { MONEY_DIR, money } from '../money';
 import { compOffered, Sheet, type LineOrder } from '../view/LineActions';
 import { CompSheet } from './CompSheet';
 import { pendingCompsOf, type CompItSource } from './pending-comps';
+import { itemText } from '../../../../i18n/line-qty';
 
 // 02b v1.0.11 §8 Table view E-7 (frames CompItPrompt, CompItYes, CompItNo): a dish sent again as a new item ("Send it
 // as a new item") bills again; once its round is sent (a 2xx — a queued round waits for its ItemAdded frame) the view
@@ -87,7 +88,7 @@ export function CompItPrompt({ seating_id, orders, source, onChanged }: CompItPr
     >
       <div className="qline">
         <b>
-          {line.live_units}× {line.name}
+          {itemText(line.name, { ...line, units: line.live_units }) /* ⚠️ 05 v1.0.94 D7G-1 */}
         </b>
         <span className="pv">
           <strong className="num" dir={MONEY_DIR}>

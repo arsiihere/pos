@@ -22,6 +22,7 @@ import './styles';
 import { MaskedAction } from '../staff/shell/MaskedAction';
 import { CARD_CODE_MAX, REFERENCE_MAX, cardCodeOk, referenceLength, typedCardCode, typedReference } from './reference';
 import { dt } from '../desk/i18n';
+import { qtyText } from '../../i18n/line-qty';
 
 // 05 v1.0.14 §8 "Bill screen", §6.1, §6.9, §6.12, §3.3, §3.5 (7) (plan §3.1 task 35; brief §3.2; frames Bill,
 // BillPadCash, BillPadCard, BillMixed, BillCloseBlocked, BillReadyToClose, BillTotalChanged, BillClosed, BillRefund,
@@ -645,7 +646,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
       <div className="b5-scroll">
         {rows.map(({ line: l }) => (
           <div key={l.order_item_id} className={l.tags.includes('pending_void') ? 'ol pend' : 'ol'}>
-            <span className="ol__q num">{`${l.units}×`}</span>
+            <span className="ol__q num">{qtyText(l) ?? '—' /* ⚠️ 05 v1.0.94 D7G-1 */}</span>
             <span className="ol__n">
               <b>{l.name}</b>
               {(l.tags.length > 0 || (l.added_after_close && bill.splits.some((x) => x.state === 'closed'))) && (

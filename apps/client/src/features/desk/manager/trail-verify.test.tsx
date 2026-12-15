@@ -57,8 +57,8 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
   it('filters by kind: the frame order; Flags keeps the flagged rows; Service charge its rows', async () => {
     await trail();
     expect($$('.dk-filters button').map((b) => b.textContent)).toEqual([
-      'All', 'Flags', 'Discount', 'Free item', 'Void', 'Reopen', 'Returns', 'Payment removed', 'Service charge', 'Advances', 'Cash difference', 'Drawer opened',
-    ]); // ⚠️ 05 v1.0.48 QB-10: the filter holds the on AND off rows ("Service charge", was "Service charge off")
+      'All', 'Flags', 'Discount', 'Free item', 'Void', 'Removed after check bill', 'Reopen', 'Returns', 'Payment removed', 'Service charge', 'Advances', 'Cash difference', 'Drawer opened',
+    ]); // ⚠️ 05 v1.0.94 D7G-2: + Removed after check bill (after Void). ⚠️ 05 v1.0.48 QB-10: the filter holds the on AND off rows ("Service charge", was "Service charge off")
     expect($('.dk-filters .is-sel')!.textContent).toBe('All');
     m.click(m.button('Flags'));
     expect($$('.dk-tbl tbody tr').map((r) => r.querySelector('td')!.textContent)).toEqual(['2:09 PM', '1:48 PM', '12:20 PM']);

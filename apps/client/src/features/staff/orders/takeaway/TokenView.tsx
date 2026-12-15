@@ -32,6 +32,7 @@ import { AskManager } from '../unpaid/AskManager';
 import { blockedOrders, candidatesOf, checkHandover, dueGate, gateOf, lineIds, type BillRow, type Gate } from '../unpaid/candidate';
 import { unpaidRequestsOf } from '../unpaid/requests';
 import './styles';
+import { qtyText } from '../../../../i18n/line-qty';
 
 // 02b-TK C2-2 (02b v1.0.24 §3.7, §6.4, §6.18, §6.18a; 05 v1.0.34 §6.1, B16; frames TokenDue, TokenReady,
 // TokenPartial, PhoneToken; ruling R2): the token view, a drawer over the menu and the cart (the cart is kept; a full
@@ -307,7 +308,8 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
     setSheet(null);
     void load();
   };
-  const qty = (l: SeatingLine) => (l.sale_unit === 'piece' ? `${l.live_units}×` : '');
+  // ⚠️ 05 v1.0.94 D7G-1: a weighed line its weight ("1.25 kg"; was blank), never "1×"
+  const qty = (l: SeatingLine) => qtyText({ ...l, units: l.live_units }) ?? '';
   const giveText = readyLines.length === 1 ? ` · ${qty(readyLines[0]!)} ${readyLines[0]!.name}` : ` · ${readyLines.length}`;
 
   const payNow = due && may('take-payment') && shell.online;

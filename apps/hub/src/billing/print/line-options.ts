@@ -2,7 +2,7 @@
 // The options live on the order line (02b `order_lines.options_json`, `[{ name, quantity }]`, per unit, as ordered)
 // and never change, so the receipt, its reprint and the credit note read them from there by the invoice lines'
 // `order_item_id` — the invoice event carries none and is not changed. The text is the domain's `optionLines`.
-import type { DocLineOption, LineOptions } from '@pos/domain';
+import { lineQtyText, type DocLineOption, type LineOptions, type LineWeights } from '@pos/domain';
 
 /** The options of lines already read (LineViews: the close, the check bill), by `order_item_id`; 0 statements. */
 export function lineOptionsOf(lines: ReadonlyArray<{ order_item_id: string; options: readonly DocLineOption[] }>): LineOptions {
@@ -46,4 +46,32 @@ export const lineFreeSql = (linesJson: string): string => `(SELECT json_group_ar
 /** The subquery's text → the ids (NULL / "[]" → none). */
 export function parseFreeLines(json: string | null): string[] {
   return json === null ? [] : (JSON.parse(json) as string[]);
+}
+
+/**
+ * ⚠️ 05 v1.0.94 D7G-1 (07 final kit: "Fried Fish 1.25 kg" printed "1"): the weights of a paper's weighed lines, by
+ * `order_item_id` — THE quantity text `lineQtyText` ("1.25 kg", "0.5 L"); a piece line or a weight not set: none. From
+ * lines already read (0 statements).
+ */
+export function lineWeightsOf(lines: ReadonlyArray<{ order_item_id: string; sale_unit: 'piece' | 'g' | 'ml'; quantity: number | null; units: number }>): LineWeights {
+  const out: Record<string, string> = {};
+  for (const l of lines) {
+    if (l.sale_unit === 'piece') continue;
+    const q = lineQtyText(l);
+    if (q !== null) out[l.order_item_id] = q;
+  }
+  return out;
+}
+
+/** ⚠️ D7G-1: as {@link lineOptionsSql} — the invoice's weighed lines `{ order_item_id: [sale_unit, quantity] }` (NULL when none). 0 extra statements. */
+export const lineWeightsSql = (linesJson: string): string => `(SELECT json_group_object(ol.order_item_id, json_array(ol.sale_unit, ol.quantity))
+     FROM order_lines ol
+     WHERE ol.sale_unit <> 'piece' AND ol.quantity IS NOT NULL
+       AND ol.order_item_id IN (SELECT json_extract(x.value, '$.order_item_id') FROM json_each(${linesJson}, '$.lines') x))`;
+
+/** The subquery's text → LineWeights (NULL → none). */
+export function parseLineWeights(json: string | null): LineWeights {
+  if (json === null) return {};
+  const raw = JSON.parse(json) as Record<string, ['g' | 'ml', number]>;
+  return lineWeightsOf(Object.entries(raw).map(([order_item_id, [sale_unit, quantity]]) => ({ order_item_id, sale_unit, quantity, units: 1 })));
 }

@@ -7,7 +7,7 @@ import { identifierText } from './Identifier';
 import { clockText } from './LineTimer';
 import { MarkTag } from './MarkTag';
 import { groupNext, priorityText } from './parts';
-import { qtyText } from './qty';
+import { lineQty } from './qty';
 
 // 03b §3.3, #70 (K2; frame 03b-S01 Next column): Next = the `station_plan` lines with `frozen: true`, each with
 // "in m:ss" to its fire_ms (hub clock); Later: N = the rest, counted. A planned line without details yet is a
@@ -54,7 +54,7 @@ export function NextColumn({
               {priority !== null && <span className="kmk c-warn kmk--prio">{priorityText(priority)}</span>}
               <span className="knr__n">{identifierText(d.identifier)}</span>
               <span className="knr__it">
-                <span className="q">{qtyText(d.units)}</span>
+                <span className="q">{lineQty(d) /* ⚠️ 05 v1.0.94 D7G-1 */}</span>
                 {d.item_name}
               </span>
               {l.load_id != null && rounds?.get(l.load_id) !== undefined && (

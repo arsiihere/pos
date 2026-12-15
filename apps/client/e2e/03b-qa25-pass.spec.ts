@@ -3,6 +3,7 @@ import { registeredTicks, registerTick } from '../../hub/src/alerts/tick';
 import { notStartedTick } from '../../hub/src/engine-host/not-started-tick';
 import { bootDineHub, PEOPLE, type DineHub } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
+import { passBoxes, passPlaces } from './helpers/pass-layout';
 import { Api, dineOrder, paidToken } from './03b-qa23-support';
 
 // QA25 repro / regression (03b v1.0.43): the Pass at 1280 × 800.
@@ -33,14 +34,8 @@ test.afterEach(async () => {
   await g?.close();
 });
 
-/** every slot of the grid, in order: a card's order id or "gap", with its drawn box */
-const boxes = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('.pcards > *')].map((el) => {
-      const b = el.getBoundingClientRect();
-      return { id: el.getAttribute('data-order') ?? 'gap', x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) };
-    }),
-  );
+/** every slot of the grid, in order: a card's order id or "gap", with its drawn box (⚠️ v1.0.46 KR3-16: layout (c)) */
+const boxes = (page: Page) => passBoxes(page);
 
 /**
  * QA25-8: elements of the Pass that draw a scroll bar (arrows) without content to scroll: `overflow: scroll`, or `auto` with
@@ -117,36 +112,57 @@ test('[03b v1.0.43 KQ25-1, KQ25-2, KQ25-8] the Pass slot map survives the inbox,
   expect(await boxes(page), 'QA25-1: a reload, every card where it was').toEqual(before);
 
   // (2) QA25-2: a scroll bar appears on the grid (more cards than fit): no card moves sideways
+  // ⚠️ 03b v1.0.46 KR3-16: cards are as tall as their dishes, so 3 one-dish cards no longer fill the screen — orders of 5
+  // dishes (one column each) are added until the page scrolls (at most T7–T12)
   const more: Array<{ order_id: string; ids: string[] }> = [];
-  for (const t of ['T7', 'T8', 'T9']) more.push(await dineOrder(request, bilal, t, ['Chicken Handi']));
-  await expect(page.locator('article.pc')).toHaveCount(7, { timeout: 10_000 });
-  const scrolls = await page.evaluate(() => {
-    const el = document.querySelector<HTMLElement>('main.pass .pscroll')!;
-    return el.scrollHeight > el.clientHeight;
-  });
-  expect(scrolls, 'the grid now overflows').toBe(true);
+  const overflows = () =>
+    page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('main.pass .pscroll')!;
+      return el.scrollHeight > el.clientHeight;
+    });
+  for (const t of ['T7', 'T8', 'T9', 'T10', 'T11', 'T12']) {
+    more.push(await dineOrder(request, bilal, t, ['Chicken Handi', 'Daal Mash', 'Daal Mash', 'Daal Mash', 'Daal Mash']));
+    await expect(page.locator('article.pc')).toHaveCount(4 + more.length, { timeout: 10_000 });
+    await page.waitForTimeout(300);
+    if (await overflows()) break;
+  }
+  expect(await overflows(), 'the grid now overflows').toBe(true);
   const after = await boxes(page);
   // the new cards fill the gap first, then go after the last slot (KQ24-9); every card already there keeps its box
   const kept = (xs: typeof before) => xs.filter((b) => b.id !== 'gap' && before.some((y) => y.id === b.id));
   expect(kept(after), 'QA25-2: no sideways shift when the bar appears').toEqual(kept(before));
   expect(await idleBars(page)).toEqual([]);
 
-  // (3) QA25-7: Done on T7's Handi — not started, not fired yet (the Handi is full). ⚠️ 03b v1.0.45 KR3-1 (owner ruling
-  // 14 Dec 2026): a waiting row offers Start AND Done, on every station; Done keeps the "Not started yet" ask
+  // (3) QA25-7: T7's Handi — not started, not fired yet (the Handi is full). ⚠️ 03b v1.0.46 KR3-22 (one pill at a time, every station): a waiting row offers
+  // Start only (no Done, so no "Not started yet" ask from the row: KQ25-7's ask stays for a Done the hub answers "not
+  // started", unit-tested in actions/screenless.test.tsx); its Start asks "Due … · Start now?", then Done marks it done
   const t7 = page.locator(`.pl[data-id="${more[0]!.ids[0]!}"]`);
   await t7.scrollIntoViewIfNeeded();
-  await t7.locator('.btn--done').click();
+  await expect(t7.locator('.btn--done')).toHaveCount(0);
+  await t7.locator('.btn--start').click();
   const dlg = page.locator('.dlg.pass-confirm');
   await expect(dlg).toBeVisible({ timeout: 8_000 });
-  await expect(dlg.locator('h2')).toHaveText('Not started yet');
-  await expect(dlg).not.toContainText('Start now?');
+  await expect(dlg).toContainText('Start now?');
+  await expect(dlg.locator('h2')).not.toHaveText('Not started yet');
   await dlg.locator('[data-confirm="ok"]').click();
   await expect(dlg).toHaveCount(0);
+  await expect(t7).toHaveAttribute('data-state', 'flame', { timeout: 10_000 });
+  await t7.locator('.btn--done').click();
+  // its ticket has not printed (the test hub's printer does not answer): "Not printed yet · Mark done anyway?" (KQ17-2)
+  if (await dlg.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) {
+    await expect(dlg.locator('h2')).toHaveText('Not printed yet');
+    await dlg.locator('[data-confirm="ok"]').click();
+  }
+  // this soon after Start: "Done already? Tap again" (KQ2-3), the overlay over the Done box; its tap confirms
+  const ask = page.locator('.pl__ask.btn--confirm');
+  if (await ask.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await ask.click();
   await expect(t7.locator('.btn--undo')).toBeVisible({ timeout: 10_000 });
   await expect.poll(() => (g.state().lines[more[0]!.ids[0]!] as unknown as { stage: string } | undefined)?.stage, { timeout: 10_000 }).toBe('done');
 
   // (4) QA25-4: nobody starts the rest for minutes: the kitchen notices reach the Pass as banners
-  const cardH = await page.locator('.pcards').getAttribute('data-card-h');
+  // ⚠️ 03b v1.0.46 KR3-16 / KR3-21: ~~the one card height~~ — every card's place in the grid (a band that opens above the
+  // dock only shortens the page's scroll view; it moves no card and changes no card's size)
+  const placesBefore = await passPlaces(page);
   for (let i = 0; i < 30 && (await page.locator('.abns > *').count()) === 0; i += 1) {
     g.minutes(1);
     await page.waitForTimeout(400);
@@ -159,7 +175,7 @@ test('[03b v1.0.43 KQ25-1, KQ25-2, KQ25-8] the Pass slot map survives the inbox,
     const area = box(document.querySelector('main.pass .pscroll')!);
     const floats = ['.abns', '.toast', '.staff__warn'].map((s) => document.querySelector(s)).filter((e): e is Element => e !== null && e.childElementCount + (e.textContent ?? '').trim().length > 0);
     const out: string[] = [];
-    for (const c of document.querySelectorAll('.pcards > article.pc, [data-tidy], .pfilter button')) {
+    for (const c of document.querySelectorAll('.pcards > .pslot > article.pc, [data-tidy], .pfilter button')) {
       const b = box(c);
       const inArea = c.matches('article.pc') ? { left: Math.max(b.left, area.left), top: Math.max(b.top, area.top), right: Math.min(b.right, area.right), bottom: Math.min(b.bottom, area.bottom) } : b;
       if (inArea.bottom <= inArea.top) continue; // scrolled out of view
@@ -168,5 +184,5 @@ test('[03b v1.0.43 KQ25-1, KQ25-2, KQ25-8] the Pass slot map survives the inbox,
     return out;
   });
   expect(covered, 'QA25-4: no banner or toast over a card, a tab or Tidy').toEqual([]);
-  expect(await page.locator('.pcards').getAttribute('data-card-h'), 'QA25-4: the card height is computed without the strip').toBe(cardH);
+  expect(await passPlaces(page), 'QA25-4, KR3-21: no card moves or resizes for the band').toEqual(placesBefore);
 });

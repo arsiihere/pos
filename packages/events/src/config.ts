@@ -361,6 +361,11 @@ const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.exten
     // bump (R29); the builder always sends them; absent → HUB_ENGINE_SETTING_DEFAULTS (300 / 50 000). Engine ignores them.
     inventory_variance_pct_bp: int.optional(),
     inventory_variance_value_minor: int.optional(),
+    // ⚠️ Changed by 03b v1.0.46 (01a row A-4): the Pass's dish late factor, buzz and sound; optional, no version bump
+    // (R29); absent → HUB_ENGINE_SETTING_DEFAULTS (150 / true / false). The engine ignores them.
+    dish_late_pct: int.optional(),
+    pass_vibrate: z.boolean().optional(),
+    pass_sound: z.boolean().optional(),
   }),
 });
 
@@ -565,6 +570,10 @@ export const HUB_ENGINE_SETTING_DEFAULTS = Object.freeze({
   // ⚠️ Changed by 08d v1.0 (01a row A-1; 08 Part D S16): the daily sheet's variance thresholds when the key is absent
   inventory_variance_pct_bp: 300,
   inventory_variance_value_minor: 50_000,
+  // ⚠️ Changed by 03b v1.0.46 (01a row A-4): KR3-18 (1.5 ×), KR3-20 (buzz on, sound off)
+  dish_late_pct: 150,
+  pass_vibrate: true,
+  pass_sound: false,
 } as const);
 
 export type BranchConfigSnapshotV4 = z.infer<typeof BranchConfigSnapshotSchemaV4>;
