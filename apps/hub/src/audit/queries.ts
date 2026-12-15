@@ -3,7 +3,7 @@ import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { BILL_IDENTIFIER_JSON, billIdentifierOf, seatingTablesGone, tableNamesOf } from '../billing/bill-identifier.js';
-import { LINE_FIRST_CHECK_ACK, LINE_FIRST_REOPEN_SEQ, removedAfterCheck } from '../billing/check-printed.js';
+import { REMOVALS_AFTER_CHECK } from '../billing/check-printed.js';
 import { hubBilling } from '../billing/defaults.js';
 import type { BillOrderType } from '../billing/commands/ensure-bill.js';
 import { deskIdentifier } from '../billing/queries/open-bills.js';
@@ -97,10 +97,8 @@ const PAYMENT_SHIFT_CLOSED = `SELECT j.value AS payment_id, s.closed_at FROM jso
 // ⚠️ 05 v1.0.81 QA21-9 (MINOR; QA19-7 leftover): a void / removal row names its item and its value — the order line's
 // name, and for a removal (no amount stored) its share of the line: the line's removed value when this row removed all
 // of it, else the units' share of the line's refundable value. One statement when the page has one.
-// ⚠️ 05 v1.0.94 D7G-2: + the line's first printed-check ack and first reopen of its bills ("Removed after check bill",
-// `after_check`); ⚠️ D7G-1: + `sale_unit` / `quantity` (a weighed line's weight) — the same statement
-const ITEM_FACTS = `SELECT ol.order_item_id, ol.name, ol.units, ol.removed_units, ol.removed_minor, ol.refundable_minor, ol.sale_unit, ol.quantity,
-       ${LINE_FIRST_CHECK_ACK('ol')} AS first_check_ack, ${LINE_FIRST_REOPEN_SEQ('ol')} AS first_reopen_seq
+// ⚠️ 05 v1.0.94 D7G-1: + `sale_unit` / `quantity` (a weighed line's weight) — the same statement
+const ITEM_FACTS = `SELECT ol.order_item_id, ol.name, ol.units, ol.removed_units, ol.removed_minor, ol.refundable_minor, ol.sale_unit, ol.quantity
   FROM json_each(@ids) j JOIN order_lines ol ON ol.order_item_id = j.value`;
 // ⚠️ 05 v1.0.91 QA26-9: a return row's receipt split plan (one share of a split line, `lineShareOf`), one statement
 // when the page has a return row
@@ -116,8 +114,6 @@ interface LineFacts {
   refundable_minor: number;
   sale_unit: string | null;
   quantity: number | null;
-  first_check_ack: number | null;
-  first_reopen_seq: number | null;
 }
 const ITEM_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'item_removed', 'item_moved_to_stock', 'line_comped', 'comp_removed']);
 // ⚠️ 05 v1.0.84 QA22-11 (NIT): an unpaid hand-over row (subject: the order) names its token ("Token 3"), never "—" —
@@ -356,6 +352,13 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     lineIds.length === 0
       ? new Map<string, LineFacts>()
       : new Map((ctx.db.prepare(ITEM_FACTS).all({ ids: JSON.stringify(lineIds) }) as LineFacts[]).map((r) => [r.order_item_id, r]));
+  // ⚠️ 05 v1.0.94 D7G-2: the page's removals "after check bill" (REMOVALS_AFTER_CHECK, 07's rule reused; 1 statement when
+  // the page has an item_removed row)
+  const removals = page.filter((r) => r.action === 'item_removed' && lineIdOf(r) !== null).map((r) => ({ seq: r.seq, id: lineIdOf(r)!, at: r.recorded_at }));
+  const afterCheck =
+    removals.length === 0
+      ? new Map<number, boolean>()
+      : new Map((ctx.db.prepare(REMOVALS_AFTER_CHECK).all({ removals: JSON.stringify(removals) }) as Array<{ seq: number; after_check: number }>).map((r) => [r.seq, r.after_check === 1]));
   const returnInvoiceOf = (row: Row): string | null => {
     if (row.action !== 'bill_items_returned') return null;
     const id = (JSON.parse(row.detail_json) as { invoice_id?: unknown }).invoice_id;
@@ -412,8 +415,8 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     item_name: ((id) => (id === null ? null : (lines.get(id)?.name ?? null)))(lineIdOf(row)),
     amount_minor: removedValue(row),
     // ⚠️ 05 v1.0.94 D7G-2: additive — a removal is "Removed after check bill" (true / false on `item_removed`, null on
-    // every other row); THE rule `removedAfterCheck` (billing/check-printed.ts)
-    after_check: row.action === 'item_removed' ? ((l) => (l === undefined ? false : removedAfterCheck(l, { at: row.recorded_at, seq: row.seq })))(lines.get(lineIdOf(row) ?? '')) : null,
+    // every other row); THE rule `REMOVALS_AFTER_CHECK` (billing/check-printed.ts, 07's ORDER_CHECK_SHOWED_BEFORE reused)
+    after_check: row.action === 'item_removed' ? (afterCheck.get(row.seq) ?? false) : null,
     // ⚠️ 05 v1.0.94 D7G-1: additive — the line's sale unit and weight on a line row (null on every other row)
     item_qty: ((l) => (l === undefined ? null : { sale_unit: l.sale_unit, quantity: l.quantity }))(lines.get(lineIdOf(row) ?? '')),
     // ⚠️ 05 v1.0.84 QA22-13: additive — a return row's items by name and units (null on every other row)

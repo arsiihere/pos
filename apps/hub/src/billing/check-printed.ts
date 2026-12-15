@@ -35,29 +35,6 @@ const LINE_BILLS = (l: string): string =>
    UNION SELECT lb.bill_id FROM orders lko JOIN bills lb ON lb.table_key = lko.bill_key WHERE lko.order_id = ${l}.order_id`;
 
 /**
- * ⚠️ 05 v1.0.94 D7G-2: when the line `l` first SHOWED ON A PRINTED CHECK BILL — the earliest printer ack (03c
- * `print_jobs.acked_at`) of a check bill job of any of its bills whose paper was made (`created_at`, the tap) at or after
- * the line was added; NULL when none. Scalar SQL.
- */
-export const LINE_FIRST_CHECK_ACK = (l: string): string =>
-  `(SELECT MIN(lpj.acked_at) FROM bill_print_jobs lcj JOIN print_jobs lpj ON lpj.job_id = lcj.job_id
-     WHERE lcj.bill_id IN (${LINE_BILLS(l)}) AND lcj.doc_kind = 'check' AND lpj.acked_at IS NOT NULL AND lcj.created_at >= ${l}.added_at)`;
-
-/** ⚠️ 05 v1.0.94 D7G-2: the audit seq of the first `bill_reopened` of any of the line `l`'s bills (a paid bill made open again); NULL when none. Scalar SQL. */
-export const LINE_FIRST_REOPEN_SEQ = (l: string): string =>
-  `(SELECT MIN(lra.seq) FROM audit_entries lra WHERE lra.action = 'bill_reopened' AND lra.subject_type = 'bill' AND lra.subject_id IN (${LINE_BILLS(l)}))`;
-
-/**
- * ⚠️ 05 v1.0.94 D7G-2: THE "Removed after check bill" rule for one removal (`ItemRemoved` audit row at `at`, audit
- * `seq`) of a line with these facts: the line showed on a printed check bill before the removal (acked at or before it)
- * AND the bill was not already paid (no reopen of its bills before the removal: a removal during a reopen of a paid bill
- * is part of the refund / reopen). The same definition as 07's "Void value (after print)" (Q07-98).
- */
-export function removedAfterCheck(line: { first_check_ack: number | null; first_reopen_seq: number | null }, removal: { at: number; seq: number }): boolean {
-  return line.first_check_ack !== null && line.first_check_ack <= removal.at && (line.first_reopen_seq === null || line.first_reopen_seq > removal.seq);
-}
-
-/**
  * ⚠️ 07 v0.9.1 §4.3 (05 patch, owner Y-4; N-5): did a printed check of the bill SHOW a line before time `t`? 1 when some
  * check print of `b` was acked before `t` AND that print's job was made (the tap, as `CHECK_PRINTED_AS_OF`) at or after
  * the line was `added`; else 0. 07's E6 ("a void of a line that was on a printed check") reads it; scalar SQL.
@@ -126,3 +103,18 @@ export function checkBillPrintHook(o: { db: Database.Database; writer: Writer })
     holdFrames([r.bill_id]);
   };
 }
+
+/**
+ * ⚠️ 05 v1.0.94 D7G-2 (owner ruling 2026-12-15): THE "Removed after check bill" rule, one row per removal
+ * (`@removals`: JSON [{ seq, id, at }] — the `item_removed` audit row's seq, its order line, its time). A removal counts
+ * when (a) a printed check of any bill / bill key of the line's order showed the line before it — 07's own
+ * `ORDER_CHECK_SHOWED_BEFORE`, reused (07 "Void value (after print)", one rule) — AND (b) the bill was not already
+ * paid: no `bill_reopened` of any of the line's bills before the removal (a removal during the reopen of a paid bill is
+ * part of the refund / reopen). One statement; 0 / 1.
+ */
+export const REMOVALS_AFTER_CHECK = `
+SELECT json_extract(j.value, '$.seq') AS seq,
+       (${ORDER_CHECK_SHOWED_BEFORE('ol.order_id', 'ol.added_at', "json_extract(j.value, '$.at')")}
+        AND NOT EXISTS (SELECT 1 FROM audit_entries lra WHERE lra.action = 'bill_reopened' AND lra.subject_type = 'bill'
+                          AND lra.subject_id IN (${LINE_BILLS('ol')}) AND lra.seq < json_extract(j.value, '$.seq'))) AS after_check
+  FROM json_each(@removals) j JOIN order_lines ol ON ol.order_item_id = json_extract(j.value, '$.id')`;
