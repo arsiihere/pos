@@ -80,6 +80,6 @@ describe('[v0.9.5 §19 help texts] every leakage help text follows the void word
     const help = Object.entries(en).filter(([k]) => k.startsWith('owner_view.') && k.includes('help'));
     expect(help.length).toBeGreaterThan(2);
     for (const [k, v] of help) expect(v, k).not.toMatch(/before it was billed|before the bill was made|before billing/i);
-    expect(en['owner_view.leak.help']).toContain('including food voided after the bill was printed');
+    expect(en['owner_view.leak.help']).toContain('plus items removed after the check bill was printed'); // re-check F1 (Q07-99): the void card's definition
   });
 });

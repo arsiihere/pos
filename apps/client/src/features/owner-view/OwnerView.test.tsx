@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OwnerHomeView } from '@pos/domain';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
+import { en } from '../../i18n/en';
+import { ur } from '../../i18n/ur';
 import { AllBranches } from './AllBranches';
 import type { OwnerApi, OwnerHomeRead, OwnerResult } from './api';
 import { BRANCHES, DAYS, fixtureApi, HOME, HOME_READ, LEAKS, NOW, RULES, SALES } from './fixtures';
@@ -2078,5 +2080,28 @@ describe('[final kit Q07-100] a weighed void evidence row', () => {
     expect(row).toContain('Fried Fish (per kg)');
     expect(row).toContain('وزن سے');
     expect(row).not.toContain('weighed');
+  });
+});
+
+describe('[re-check F1] no screen describes void value the old way', () => {
+  const OLD_EN = /voided before the bill was paid|food voided after the bill was printed/;
+  const OLD_UR = /بل کی ادائیگی سے پہلے وائیڈ/;
+  it('no en / ur string carries the old void definition', () => {
+    const enAll = en as Record<string, string>;
+    const urAll = ur as Record<string, string | undefined>;
+    expect(Object.keys(enAll).filter((k) => OLD_EN.test(enAll[k]!))).toEqual([]);
+    expect(Object.keys(urAll).filter((k) => OLD_UR.test(urAll[k] ?? ''))).toEqual([]);
+  });
+  it('the Total leakage card uses the void card\'s definition (en + ur)', async () => {
+    window.location.hash = '#/?tab=leakage';
+    await show(fixtureApi().api);
+    expect(m.text()).toContain('Void value is approved voids, plus items removed after the check bill was printed');
+    expect(m.text()).toContain('more than the day report’s losses');
+  });
+  it('the Total leakage card in Urdu', async () => {
+    setLanguage('ur');
+    window.location.hash = '#/?tab=leakage';
+    await show(fixtureApi().api);
+    expect(m.text()).toContain('وائیڈ کی مالیت منظور شدہ وائیڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم ہیں');
   });
 });

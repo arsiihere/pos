@@ -6057,7 +6057,7 @@ export const en = {
   'owner_view.categories': 'Categories',
   'owner_view.items_none': 'No item sales on this day.',
   'owner_view.range_err': 'Pick 31 days or fewer.',
-  'owner_view.leak.help': 'All the kinds below added up. Void value is food voided before the bill was paid, including food voided after the bill was printed: it is not on the day report, so this total is more than the day report’s losses.',
+  'owner_view.leak.help': 'All the kinds below added up. Void value is approved voids, plus items removed after the check bill was printed: it is not on the day report, so this total is more than the day report’s losses.',
   'owner_view.void_help': 'Approved voids, plus items removed after the check bill was printed, at their menu price. Items removed before any print and cancelled orders are not counted. It is not on the day report, so the desk’s “Voids” line shows less.',
   'owner_view.k.return': 'Returns',
   'owner_view.k.void': 'Void value (not on the day report)',
