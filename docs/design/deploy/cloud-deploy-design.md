@@ -1,6 +1,6 @@
-# Cloud deploy design — POS cloud on Amazon Lightsail (v1.2)
+# Cloud deploy design — POS cloud on Amazon Lightsail (v1.3)
 
-Status: **DESIGN v1.2, for owner review.** No spec, no code, no AWS change. After the owner approves,
+Status: **DESIGN v1.3, for owner review.** No spec, no code, no AWS change. After the owner approves,
 `backend-spec-writer` turns this into a spec; nothing is built before that.
 
 - Deploys from: `main` at `c6473330` (05 + 07 + Pass part 2 + language switch; `gate` and `tablet` green on that commit).
@@ -34,6 +34,12 @@ Status: **DESIGN v1.2, for owner review.** No spec, no code, no AWS change. Afte
   0 Blocker / 0 Major / 1 Minor / 4 Nit); all five fixed (§17.10).
 - **v1.2** folds in hostile review run 11 (`docs/reviews/cloud-deploy-design_hostile_run11.md`, APPROVE WITH FIXES,
   0 Blocker / 0 Major / 0 Minor / 3 Nit); all three fixed (§17.11).
+- **v1.3** folds in hostile review run 12 (`docs/reviews/cloud-deploy-design_hostile_run12.md`, APPROVE WITH FIXES,
+  0 Blocker / 0 Major / 0 Minor / 1 Nit); fixed (§17.12).
+
+### Changes in v1.3
+- A roll-forward that ends a restore (or follows an abandoned one) uses the same `--no-start` → `restore-bump` →
+  `enable --now` order, so `previous` stays empty and no later rollback can reach the bad release (CD12-1).
 
 ### Changes in v1.2
 - The deploy note is **one line per deploy** (a re-deploy adds a new line); a "rolled back" mark applies to its own
@@ -573,17 +579,21 @@ rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "
           box, else from its GitHub release asset); this leaves `previous` empty (CD9-2).
         - **No release matches** (e.g. a release with two migrations whose boot committed the first and failed on the
           second): start nothing. Either restore again to the failed deploy's printed PITR time (whose list does
-          match a release), or roll forward with a fixed release. Either way `restore-bump` runs before the service
-          starts (the one rule below) (CD10-4).
+          match a release), or roll forward with a fixed release D — as a **restore exit**, not a normal deploy:
+          `pos-cloud-deploy cloud-<D> --sha256 <hash> --no-start` → `restore-bump` for every tenant →
+          `systemctl enable --now pos-cloud` → health check. D gets its deploy-note line like any deploy (CD10-4,
+          CD12-1).
         An older release would refuse to boot (`MigrationUnknownVersionError`); a newer one would run migrations the
         restore just removed. No log is needed, so this works after log rotation and on a rebuilt box.
      4. `pos-cloud-cli restore-bump --tenant <id>` **for every tenant** (CD-5).
      5. **`systemctl enable --now pos-cloud`** → check a hub picks up config.
      Cloud writes after the restore point are lost; config edits made then are redone by hand; owner-day docs come
      back from hubs as they push.
-- **One rule for every path** (CD8-4): once `pos-cloud-set-db` has pointed production at a restored DB,
-  `restore-bump` for every tenant runs **before** the service starts again — also when a restore is abandoned and the
-  next step is a roll-forward deploy. (Hubs apply config only when `config_version` goes up,
+- **One rule for every path** (CD8-4, CD12-1): once `pos-cloud-set-db` has pointed production at a restored DB, every
+  way out of the restore — R found, roll-forward with D, or an abandoned restore followed by a roll-forward — uses the
+  same order: **switch with `--no-start`** (which leaves `previous` empty, so no later `--rollback` can reach the
+  release the restore is leaving) → **`restore-bump` for every tenant** → **`systemctl enable --now pos-cloud`** →
+  health check. A plain deploy is never the restore's exit. (Hubs apply config only when `config_version` goes up,
   `apps/hub/src/sync/config-poller.ts:162`, and owner edits add only 1, `apps/cloud/src/lib/config-version.ts:20, 43`;
   without the bump, hubs silently ignore the restored config and the owner's next edits.)
 
@@ -850,7 +860,7 @@ Runbooks (written with the spec):
   and the **monthly routine**: Node + Caddy patching, the monthly DB snapshot (keep 3), the monthly dump content
   check (`age -d … | pg_restore --list`), and a look at the AWS bill.
 - **RB-3** new `docs/runbooks/cloud-restore.md` (PITR, snapshot, laptop dump, picking R from `schema_migrations`,
-  **restore-bump**, drill §8.3, AWS account loss §8.4).
+  the one exit order for every path — `--no-start` switch, **restore-bump**, `enable --now` (CD12-1) — drill §8.3, AWS account loss §8.4).
 - **RB-4** new `docs/runbooks/cloud-setup.md` — account steps: paid plan check, root MFA on two devices, IAM admin
   user with MFA; Namecheap: the `pos.linecard.co` **A record** (Caddy cannot get a certificate without it),
   auto-renew, 2FA; console steps: instance, static IP, firewall rules, IPv6 off, DB, the alarm e-mail contact and
@@ -1098,6 +1108,12 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | CD11-1 | Nit | Mark per line vs per release; re-deployed release | **Fixed**: one line per deploy; mark on its own line; newest unmarked matching line (§7.3, RB-2). |
 | CD11-2 | Nit | `current`'s own bug re-picked | **Fixed**: mark `current`'s line first when its code caused the damage (§7.3, RB-2). |
 | CD11-3 | Nit (YAGNI) | `--rollback --no-start` unused | **Fixed**: removed (§7.2, C-10). |
+
+### 17.12 Run 12
+
+| # | Sev | Finding (short) | Outcome in v1.3 |
+|---|---|---|---|
+| CD12-1 | Nit | Roll-forward exit sets `previous` to the bad release | **Fixed**: every restore exit is `--no-start` → bump → `enable --now`; a plain deploy is never the exit (§7.3, RB-3). |
 
 ---
 
