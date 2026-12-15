@@ -1,6 +1,6 @@
-# Cloud deploy design — POS cloud on Amazon Lightsail (v1.6)
+# Cloud deploy design — POS cloud on Amazon Lightsail (v1.7)
 
-Status: **DESIGN v1.6, for owner review.** No spec, no code, no AWS change. After the owner approves,
+Status: **DESIGN v1.7, for owner approval.** Final after hostile run 16. No spec, no code, no AWS change. After the owner approves,
 `backend-spec-writer` turns this into a spec; nothing is built before that.
 
 - Deploys from: `main` at `c6473330` (05 + 07 + Pass part 2 + language switch; `gate` and `tablet` green on that commit).
@@ -42,6 +42,9 @@ Status: **DESIGN v1.6, for owner review.** No spec, no code, no AWS change. Afte
   0 Blocker / 0 Major / 0 Minor / 2 Nit, both runbook lines); fixed (§17.14).
 - **v1.6** folds in hostile review run 15 (`docs/reviews/cloud-deploy-design_hostile_run15.md`, APPROVE WITH FIXES,
   0 Blocker / 0 Major / 0 Minor / 2 Nit); fixed (§17.15). The common rebuild ("box lost, DB fine") is now shorter.
+- **v1.7** folds in the final hostile review run 16 (`docs/reviews/cloud-deploy-design_hostile_run16.md`, APPROVE
+  WITH FIXES, 0 Blocker / 0 Major / 0 Minor / 1 Nit, text placement only); fixed (§17.16), plus two of its
+  "considered" notes (health check on the kept-DB rebuild, the §16 alarm list).
 
 ### Changes in v1.3
 - A roll-forward that ends a restore (or follows an abandoned one) uses the same `--no-start` → `restore-bump` →
@@ -694,19 +697,24 @@ password manager, then test the owner's emergency sheet (§10.2).
 - **Restaurant keeps working** (hub is the authority for orders, KDS, billing, printing, shifts).
 - **Stops until the cloud is back**: owner app; config edits; staff and PIN changes; hub provisioning / replacement;
   owner-day pushes (queued on hubs).
-- **Rebuild**: new instance from the setup script → env file → same static IP → then:
+- **Rebuild**: new instance from the setup script → env file → same static IP → then one of two branches:
   - **If the production DB still answers** (the likeliest case: only the box was lost) — keep it: skip PITR and
     checklist steps 1–5, run `pos-cloud-set-db <its endpoint>` (CD15-2), deploy the release in the deploy note's
-    newest unmarked line with `--no-start`, `systemctl enable --now pos-cloud`. No data is lost and no `restore-bump`
-    is needed (same DB, same `config_version`).
-  - **Otherwise** — DB from PITR, snapshot, or the newest laptop dump → **new database checklist** (§3.4a) → pick R exactly as in §7.3 step 3 (the restored DB's
-  last migration against the deploy note) → `pos-cloud-deploy cloud-<R> --sha256 <hash> --no-start` → **`restore-bump` for every tenant** → `systemctl enable --now pos-cloud` → hubs pick up config (same
-  order as §7.3, CD4-3); if the old DB still exists, §7.3 step 6 applies to it. Setup never enables the service (§4.1), so a reboot during the rebuild cannot start the app
-  early (CD6-2). **Laptop pull after a rebuild** (CD14-2): the new box has new SSH host keys (and, after an AWS
-  account loss, a new IP), so the unattended pull is refused until the laptop accepts the new key. On the laptop:
-  `ssh-keygen -R <old IP>`, update the IP in the pull script if it changed, check the new host-key fingerprint (shown
-  in the browser SSH session with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), then run one pull by hand.
-  Target **under 2 hours**, drilled once.
+    newest unmarked line with `--no-start`, `systemctl enable --now pos-cloud`, health check. No data is lost and no
+    `restore-bump` is needed (same DB, same `config_version`).
+  - **Otherwise** — DB from PITR, snapshot, or the newest laptop dump → **new database checklist** (§3.4a) → pick R
+    exactly as in §7.3 step 3 (the restored DB's last migration against the deploy note) →
+    `pos-cloud-deploy cloud-<R> --sha256 <hash> --no-start` → **`restore-bump` for every tenant** →
+    `systemctl enable --now pos-cloud` → health check → hubs pick up config (same order as §7.3, CD4-3); if the old
+    DB still exists, §7.3 step 6 applies to it.
+- **Both branches** (CD16-1):
+  - Setup never enables the service (§4.1), so a reboot during the rebuild cannot start the app early (CD6-2).
+  - **Laptop pull after a rebuild** (CD14-2): the new box has new SSH host keys (and, after an AWS account loss, a
+    new IP), so the unattended pull is refused until the laptop accepts the new key. On the laptop:
+    `ssh-keygen -R <old IP>`, update the IP in the pull script if it changed, check the new host-key fingerprint
+    (shown in the browser SSH session with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), then run one pull by
+    hand.
+  - Target **under 2 hours**, drilled once.
 - **AWS account lost**: the same rebuild in a new account (or another provider) from the laptop dump; at Namecheap
   (outside AWS, D-7) `pos.linecard.co` points to the new IP; hubs keep working with their branch API keys, which the
   dump holds as plain SHA-256 hashes (`hub-registration/service.ts:64`). A hub paired **after** the newest dump is
@@ -957,7 +965,7 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
  │   Managed PostgreSQL 16 (Standard $15) — private, fsync on, windows in UTC         │                │
  │   PITR 7 days · backup 23:00 UTC · maint Mon 23:30 UTC · monthly snapshots (3)    │                │
  │                                                                                    │                │
- │   Lightsail alarms ──► one e-mail (status check, CPU burst, DB free storage)       │                │
+ │   Lightsail alarms ──► one e-mail (status, CPU burst, DB free storage, DB CPU)     │                │
  └────────────────────────────────────────────────────────────────────────────────────┼────────────────┘
           ▲                         ▲                                                  │ daily ssh pull (posbackup)
           │ HTTPS 443               │ uptime check GET /v1/health every 5 min           ▼
@@ -1158,6 +1166,16 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 |---|---|---|---|
 | CD15-1 | Nit | "One exception" vs two hand-written service entries | **Fixed**: `drill` and `old` named as the two temporary entries (§8.3). |
 | CD15-2 | Nit | Rebuild always makes a new DB | **Fixed**: keep the production DB when it still answers; old-DB rule otherwise (§8.4). |
+
+### 17.16 Run 16 (final)
+
+| # | Sev | Finding (short) | Outcome in v1.7 |
+|---|---|---|---|
+| CD16-1 | Nit | Lines for both rebuild branches sat inside "Otherwise" | **Fixed**: "Both branches" block at the Rebuild level (§8.4). |
+| (note) | — | Kept-DB rebuild names no health check; §16 lists 3 of 4 alarms | **Fixed**: health check added (§8.4); diagram lists all four alarms (§16). |
+
+Review history: 16 hostile runs. Findings per run: 29, 18, 11, 9, 7, 6, 3, 6, 4, 5, 3, 1, 2, 2, 2, 1. No Blocker,
+Major or Minor in runs 11–16. All findings fixed.
 
 ---
 
