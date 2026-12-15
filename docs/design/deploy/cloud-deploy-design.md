@@ -1,6 +1,6 @@
-# Cloud deploy design — POS cloud on Amazon Lightsail (v0.4)
+# Cloud deploy design — POS cloud on Amazon Lightsail (v0.5)
 
-Status: **DESIGN v0.4, for owner review.** No spec, no code, no AWS change. After the owner approves,
+Status: **DESIGN v0.5, for owner review.** No spec, no code, no AWS change. After the owner approves,
 `backend-spec-writer` turns this into a spec; nothing is built before that.
 
 - Deploys from: `main` at `c6473330` (05 + 07 + Pass part 2 + language switch; `gate` and `tablet` green on that commit).
@@ -17,6 +17,16 @@ Status: **DESIGN v0.4, for owner review.** No spec, no code, no AWS change. Afte
 - **v0.4** folds in hostile review run 3 (`docs/reviews/cloud-deploy-design_hostile_run3.md`, APPROVE WITH FIXES,
   0 Blocker / 2 Major / 6 Minor / 3 Nit) and the owner's answers of 2026-12-16 (own AWS account, no fixed IP, no
   support phone, night window 03:00–05:00 PKT). §17.3 shows what happened to every run-3 finding.
+- **v0.5** folds in hostile review run 4 (`docs/reviews/cloud-deploy-design_hostile_run4.md`, APPROVE WITH FIXES,
+  0 Blocker / 0 Major / 3 Minor / 6 Nit). The owner asked for zero errors, so all nine are fixed here (§17.4).
+
+### Changes in v0.5
+- Timer override clears the old 06:00 trigger; automatic reboot set explicitly (CD4-1).
+- `pos-cloud-set-db` reads the password from a silent prompt and swaps both files only after a test (CD4-2).
+- Full rebuild: `restore-bump` before the app starts (CD4-3); drill uses its own service entry and port (CD4-4).
+- Exact list of the 8 transaction sites for `release(error)`; migration pool keeps a connect timeout (CD4-6, CD4-8).
+- Dump temp file in the backup dir; service enabled at setup but first started by the first deploy (CD4-7, CD4-9).
+- Runbook and spec-change lists completed; §3 order fixed (CD4-5).
 
 ### Changes in v0.4
 - Pool uses `statement_timeout`, not a pool-wide `query_timeout`, and failed transactions destroy their client
@@ -92,8 +102,18 @@ for the Pakistani pilot only and is easy to move (§8.4).
    Setup sets the two DB windows as `23:00-23:30` (backup) and `Mon:23:30-Tue:00:00` (maintenance) and reads them back
    with `get-relational-database`. AWS does not say whether a window may cross midnight or touch another; if either is
    refused, use backup `22:55-23:25` and move the reboot to 22:50 (CD3-6). Ubuntu's `apt-daily-upgrade.timer`
-   (default 06:00 UTC + up to 60 min = 11:00–12:00 PKT, and `needrestart` then restarts services) is overridden to
-   `OnCalendar=*-*-* 22:45`, `RandomizedDelaySec=0`.
+   (default 06:00 UTC + up to 60 min = 11:00–12:00 PKT, and `needrestart` then restarts services) gets a drop-in
+   that **first clears** the default trigger and then sets the new one — an `OnCalendar=` line on its own adds a
+   second trigger instead of replacing it (CD4-1):
+   ```
+   [Timer]
+   OnCalendar=
+   OnCalendar=*-*-* 22:45
+   RandomizedDelaySec=0
+   ```
+   The reboot is set explicitly (Ubuntu's default is no automatic reboot):
+   `Unattended-Upgrade::Automatic-Reboot "true";` and `Unattended-Upgrade::Automatic-Reboot-Time "22:55";`.
+   Setup checks with `systemctl list-timers apt-daily-upgrade` that the only next run is 22:45 UTC.
 
    The kitchen does not depend on the cloud (hubs work without it); only the owner app and config edits pause.
 6. **SSH**: **decided** — the developer works from many places and has **no fixed home/office IP** (owner, 2026-12-16; the cloud box itself still has its Lightsail static IP, §5). Port 22 is open to
@@ -228,13 +248,25 @@ AWS's physical disks) is not our realistic threat; the realistic ones are stolen
   PG 16) that a timed-out client goes back to the pool still inside its transaction, so the **next** request committed
   the failed request's row (CD3-1). `query_timeout` is kept only on the health `SELECT 1`, so a blackholed DB still
   answers 503 fast. Every transaction helper calls `client.release(error)` on its error path, so a client that failed
-  mid-transaction is destroyed, never reused. The boot migration uses a separate pool with neither timeout (a long
-  migration must not be cut off). Setup records `SHOW max_connections;`.
+  mid-transaction is destroyed, never reused — the spec lists the 8 sites (CD4-6): the 3 helpers
+  `lib/idempotency.ts:22`, `lib/idempotency.ts:64`, `cli/system-context.ts:19`, and the 5 inline blocks
+  `hub-registration/service.ts:37, 92` and `owner-auth/service.ts:176, 266, 357`. With `statement_timeout` this is a
+  backstop, kept on purpose. The boot migration uses a **separate pool factory** (today `main.ts` and the CLIs share
+  one `createPool`) with no statement or query timeout (a long migration must not be cut off) but the same 5 s
+  `connectionTimeoutMillis`, so a DB that accepts connections and never answers cannot hang boot (CD4-8). Setup records `SHOW max_connections;`.
 - Shell tools (`psql`, `pg_dump`) never take the URL on the command line (other users could read it in the process
   list, CD2-8). Setup writes **`/etc/pos-cloud/pg_service.conf`** (`0640 root:poscloud`) with host, port, dbname,
   user, password, `sslmode=verify-full`, `sslrootcert`; tools run with `PGSERVICEFILE=… PGSERVICE=pos`.
 - The DB login lives in two files (`cloud.env` for Node, `pg_service.conf` for shell tools). Only one script,
-  **`pos-cloud-set-db <endpoint> <password>`**, ever writes them — both at once — so they cannot drift (CD3-5).
+  **`pos-cloud-set-db <endpoint>`**, ever writes them, so they cannot drift (CD3-5). It **asks for the password at a
+  silent prompt** (never on the command line, where shell history, `ps` and sudo's log would keep it, CD4-2), writes
+  both new files as temp files next to the real ones, proves them with a `verify-full` `select 1`, and only then
+  renames each into place (two renames — not one atomic step, but nothing changes unless the test passed; a crash
+  between the renames is fixed by running the script again).
+
+### 3.4 fsync on
+Setup and every plan change run `SHOW fsync; SHOW synchronous_commit; SHOW full_page_writes;` → `on`, `on`, `on`
+(CLAUDE.md). We never change them.
 
 ### 3.4a New database checklist (CD3-5)
 Every **new** database — PITR restore, snapshot restore, resize (§3.6), rebuild (§8.4), drill — starts without our
@@ -245,12 +277,9 @@ runbook's checklist, run on every new DB:
 3. backup and maintenance windows to the decision-5 slots;
 4. the two DB alarms (free storage, CPU) on the new DB;
 5. `SHOW fsync; SHOW synchronous_commit; SHOW full_page_writes;` → `on`;
-6. `pos-cloud-set-db <endpoint> <password>` (production DB only; the drill uses its own entries);
-7. `pos-cloud-psql -c 'select 1'` proves `verify-full` works.
-
-### 3.4 fsync on
-Setup and every plan change run `SHOW fsync; SHOW synchronous_commit; SHOW full_page_writes;` → `on`, `on`, `on`
-(CLAUDE.md). We never change them.
+6. production DB only: `pos-cloud-set-db <endpoint>` (password at the prompt; it also proves `verify-full`);
+7. production DB only: `pos-cloud-psql -c 'select 1'` once more after the switch.
+The drill (§8.3) runs steps 1–5 and uses its own `drill` service entry instead of 6–7.
 
 ### 3.5 Storage growth — note for 06 *(estimate)*
 40 GB is plenty today. **If** 06 copies every R6 event to the cloud (≈ 75,000/day/branch × 3, including ≈ 30,000
@@ -280,10 +309,10 @@ Downtime: **time it once on a throw-away DB** before promising a number.
   limit; `StartLimitIntervalSec=0` is written anyway so nobody "tunes" `RestartSec` down and brings the problem back.)
 - `time-sync.target` does not wait for a synced clock by itself; the setup `timedatectl` check is the real guard.
 - `NoNewPrivileges=true`, `PrivateTmp=true`, `ProtectSystem=full`, `ProtectHome=true`.
-- `[Install]`: `WantedBy=multi-user.target`, and setup runs `systemctl enable --now pos-cloud` (and
-  `systemctl enable --now pos-cloud-dump.timer`, `WantedBy=timers.target`). Without this the cloud stays **stopped**
-  after every reboot — the owner's Reboot lever (§10.2) and every automatic security reboot would take it down
-  (CD3-7).
+- `[Install]`: `WantedBy=multi-user.target`. Setup runs `systemctl enable pos-cloud` (enable only — no release exists
+  yet, so starting would fail every 5 s, CD4-9); the **first deploy** starts it. The dump timer
+  (`WantedBy=timers.target`) is enabled and started by setup. Without `enable` the cloud stays **stopped** after every
+  reboot — the owner's Reboot lever (§10.2) and every automatic security reboot would take it down (CD3-7).
 
 Why not Docker (CLAUDE.md "no extra patterns"): one app, one runtime; Docker adds a daemon, image builds and a
 registry for nothing. Changes foundation §5.3 and §8 (§14 F-2, F-3).
@@ -421,6 +450,9 @@ switching folders (no new migration) or by PITR restore (new migration).**
 5. poll `https://pos.linecard.co/v1/health` up to 60 s and check the version → OK / FAILED;
 6. keep the last 3 release folders.
 
+`pos-cloud-deploy … --no-start` does steps 1–4 without the restart (unpack and switch `current` only); the full
+rebuild uses it so `restore-bump` runs before the app (CD4-3).
+
 **Downtime**: about 10 s without migrations, plus the migration time; release notes estimate it when a migration
 rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "offline, retrying" briefly.
 
@@ -463,7 +495,9 @@ major OS upgrade) and a forced monthly copy to the owner (the owner may ask for 
 **The dump script** (`/opt/pos-cloud/bin/pos-cloud-dump`, CD2-1):
 - `#!/usr/bin/env bash` with `set -euo pipefail` — a failed `pg_dump` fails the whole job.
 - `PGSERVICEFILE=/etc/pos-cloud/pg_service.conf PGSERVICE=pos pg_dump -Fc` (client 16, same major as the server)
-  `| age -R /etc/pos-cloud/backup.pub > <file>.tmp`.
+  `| age -R /etc/pos-cloud/backup.pub > /var/backups/pos-cloud/<name>.tmp` — the temp file is created **inside** the
+  setgid backup directory, so it gets group `posbackup` from the start (a temp file made elsewhere and moved in keeps
+  group `poscloud`, and every pull would fail, CD4-7).
 - Checks: the file is at least 100 KB (an empty schema already dumps to ~181 KB) **and**, except on the very first
   run, at least half the size of the previous good dump; otherwise exit 1.
 - Only then: `mv <file>.tmp` → `/var/backups/pos-cloud/pos-<UTC date>.age` and re-point **`latest.age`** with
@@ -492,12 +526,16 @@ Setup (RB-4) ends by running the real laptop pull once and decrypting the result
 manager.
 
 ### 8.3 Restore drill (before go-live, then every 6 months)
-1. PITR-restore the DB to "10 minutes ago" (rounded down to 5 min) as a new database; run checklist steps 1–2 and 7
+1. PITR-restore the DB to "10 minutes ago" (rounded down to 5 min) as a new database; run checklist steps 1–5
    (§3.4a) against it.
-2. Add a `drill` entry to `pg_service.conf` and a `drill.env` (copy of `cloud.env` with the drill URL).
-   `pos-cloud-psql --service drill`: counts of branches, menu items, staff match the live DB.
-3. Start a second copy of the cloud on port 3001 with `drill.env`; `curl 127.0.0.1:3001/v1/health` → `ok`;
-   `pos-cloud-cli --env-file drill.env restore-bump --tenant <id>` and check `config_version` rose **on the copy**.
+2. Add a `drill` entry to `pg_service.conf` and a `drill.env` (copy of `cloud.env` with the drill URL **and
+   `PORT=3001`**, CD4-4). `pos-cloud-psql --service drill -c 'select 1'` proves `verify-full`; then counts of
+   branches, menu items, staff match the live DB.
+3. Start the copy in the foreground:
+   `cd /opt/pos-cloud/current/apps/cloud && sudo -u poscloud node --env-file=/etc/pos-cloud/drill.env --import tsx src/main.ts`;
+   from a second shell `curl 127.0.0.1:3001/v1/health` → `ok`; stop it with Ctrl-C;
+   `pos-cloud-cli --env-file /etc/pos-cloud/drill.env restore-bump --tenant <id>` (the wrapper prints the drill host)
+   and check `config_version` rose **on the copy**.
 4. Restore the newest laptop dump into a **local PostgreSQL 16 on the laptop** with
    `pg_restore --no-owner --no-privileges` (CD2-18); same counts.
 5. Test the owner's emergency sheet end to end (§10.2).
@@ -508,8 +546,9 @@ manager.
 - **Stops until the cloud is back**: owner app; config edits; staff and PIN changes; hub provisioning / replacement;
   owner-day pushes (queued on hubs).
 - **Rebuild**: new instance from the setup script → env file → same static IP → DB from PITR, snapshot,
-  or the newest laptop dump → **new database checklist** (§3.4a) → deploy the current release →
-  **`restore-bump` for every tenant** → hubs pick up config. Target **under 2 hours**, drilled once.
+  or the newest laptop dump → **new database checklist** (§3.4a) → `pos-cloud-deploy cloud-<sha12> --sha256 <hash>
+  --no-start` → **`restore-bump` for every tenant** → `systemctl start pos-cloud` → hubs pick up config (same order
+  as §7.3, CD4-3). Target **under 2 hours**, drilled once.
 - **AWS account lost**: the same rebuild in a new account (or another provider) from the laptop dump; at Namecheap
   (outside AWS, D-7) `pos.linecard.co` points to the new IP; hubs keep working with their branch API keys, which the
   dump holds as plain SHA-256 hashes (`hub-registration/service.ts:64`). A hub paired **after** the newest dump is
@@ -544,7 +583,7 @@ manager.
 | Lightsail firewall (IPv4; IPv6 off) | TCP **443** and **80** from anywhere; TCP **22** from anywhere, key-only login (decision 6) | scans reaching Node; password guessing on SSH |
 | Node on `127.0.0.1:3000` (C-2) | — | app reachable without TLS if the firewall is misconfigured |
 | SSH | key-only, password and root login off, one key per person; the `ubuntu` user, its sudo and Lightsail's `TrustedUserCAKeys` line stay (browser SSH needs them, CD2-7); `posbackup` can only read the dump | password guessing, shared logins; a stolen laptop key reaching sudo |
-| OS updates | `unattended-upgrades` via `apt-daily-upgrade.timer` moved to **22:45 UTC (03:45 PKT)**, automatic reboot if needed at **22:55 UTC (03:55 PKT)** — the box runs in UTC; `needrestart` restarts services right after, inside the window (CD3-6) | known OS holes |
+| OS updates | `unattended-upgrades` via `apt-daily-upgrade.timer` moved to **22:45 UTC (03:45 PKT)** (default trigger cleared), automatic reboot set on, if needed at **22:55 UTC (03:55 PKT)** — the box runs in UTC; `needrestart` restarts services right after, inside the window (CD3-6, CD4-1) | known OS holes |
 | Node + Caddy | patched by hand monthly in the window (§4.2); Node 24 before 2027-04-30 (§4.3) | unpatched runtime on an internet-facing box |
 | Postgres | private mode (checked), TLS `verify-full` with the global bundle | DB reachable from the internet; MITM |
 | App rate limits | built (§1.1) — **correct only after C-1** | password guessing |
@@ -632,9 +671,10 @@ Foundation / README / CLAUDE.md (version bump, R26 / R34):
   single-AZ argument depends on 06 (event copy, USB backups) plus this design's off-AWS dump.
 - **F-5** §7 OQ10 / OQ11 → answered (Singapore, reason; budget number).
 - **F-6** §6.4: host `https://pos.linecard.co/v1`; owner pages same origin at `/owner/`.
+- **F-7** §9 "What comes next" (`00_Foundation_Spec_v1.19.md:1959`): drop OQ10 and OQ11 from the "resolve" list.
 - **R-1** README: new **R40** "Cloud on Amazon Lightsail, ap-southeast-1, because Lightsail has no UAE region and
-  R1 rules out India (owner, 2026-12-16)"; it **replaces R10** and keeps R1. Note: a UAE market entry revisits
-  hosting per market.
+  R1 rules out India (owner, 2026-12-16)"; it **replaces R10** and keeps R1. R1's "Final region: see R10" pointer
+  becomes "see R40". Note: a UAE market entry revisits hosting per market.
 - **R-2** CLAUDE.md "Cloud database" and "Cloud hosting" rows follow F-1.
 - **N-1** (follow-up, D-5): Node 24 for hub and cloud before 2027-04-30 — a foundation bump of its own.
 
@@ -646,26 +686,32 @@ Cloud code (spec-first; the deploy spec owns them):
 - **C-4** (optional) close Fastify and the pool on SIGTERM, like the hub.
 - **C-5** `apps/cloud/deploy/cloud.env.example`, names only.
 - **C-6 (blocking)** pool `'error'` listener (log, never crash), `max` 5, `connectionTimeoutMillis` 5 s,
-  `statement_timeout` 10 s; `query_timeout` only on the health query; every transaction helper calls
-  `client.release(error)` on failure; the boot migration uses a separate pool with no timeouts. Tests:
+  `statement_timeout` 10 s; `query_timeout` only on the health query; `client.release(error)` on failure at the 8
+  sites listed in §3.3; the boot migration uses a separate pool factory with no statement/query timeout but the 5 s
+  connect timeout. Tests:
   `pg_terminate_backend` on an idle connection → the server keeps answering; a blackholed DB → health answers 503
   within the timeout; a statement past 10 s fails and **its writes are not committed by the next request** (CD3-1).
 - **C-7 (blocking for the build)** move `tsx` to `@pos/cloud` `dependencies`, as the hub has it.
 - ~~C-8~~ cut (CD3-8): change-password and `reset-owner-password` already raise `credential_version` (§6.2).
 - **C-9** `pos-cloud-cli` accepts `--env-file <path>` (passed to Node **instead of** `cloud.env`) and prints the DB
   host before running (§6.3).
+- **C-10** deploy script `--no-start` (§7.2, §8.4); `pos-cloud-set-db` reads the password at a prompt (§3.3).
 
 Hub (00 Hub Platform & Access, bump):
 - **H-1** `https://` warning at setup entry and boot, loopback exempt, never refuse to boot (§11.6).
 
 Runbooks (written with the spec):
-- **RB-1** update `owner-password-reset.md` and `owner-sync.md` commands to `pos-cloud-cli` / `pos-cloud-psql`.
+- **RB-1** update `owner-password-reset.md` commands to `pos-cloud-cli` / `pos-cloud-psql` (`owner-sync.md` has only
+  hub-side SQL and needs no change).
 - **RB-2** new `docs/runbooks/cloud-deploy.md` (build, deploy, rollback, monthly patching, plan resize §3.6).
 - **RB-3** new `docs/runbooks/cloud-restore.md` (PITR, snapshot, laptop dump, **restore-bump**, drill §8.3, AWS
   account loss §8.4).
-- **RB-4** new `docs/runbooks/cloud-setup.md` (box setup script, DB windows/public-mode/fsync/`max_connections`
+- **RB-4** new `docs/runbooks/cloud-setup.md` — console steps: instance, static IP, firewall rules, IPv6 off, DB,
+  the alarm e-mail contact and alarms, AWS Budgets, the uptime checker, root MFA on two devices; then (box setup
+  script, DB windows/public-mode/fsync/`max_connections`
   checks, `pg_service.conf`, `pos-cloud-set-db`, the new database checklist §3.4a, `posbackup` user with `/bin/sh`,
-  setgid backup dir, `apt-daily-upgrade` override, `systemctl enable` of the service and timer, `timedatectl`, swap,
+  setgid backup dir, `apt-daily-upgrade` override (cleared default trigger) and the automatic-reboot settings,
+  `systemctl enable` of the service and the dump timer, `timedatectl`, swap,
   browser-SSH keep-list, owner emergency sheet §10.2) and the laptop pull script + timer, ending with one real pull
   decrypted.
 
@@ -790,7 +836,7 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 |---|---|---|---|
 | CD2-1 | Major | Dump can fail silently (no pipefail, date-only check) | **Fixed**: bash `pipefail`, size checks, `latest.age` only on success, laptop checks date + size, monthly content check (§8.2). |
 | CD2-2 | Major | Unattended pull uses the sudo SSH key | **Fixed**: `posbackup` user, forced-command key that can only read `latest.age` (§8.2, §10.1). |
-| CD2-3 | Minor | Connect timeout does not stop a hung query | **Fixed**: `query_timeout` 10 s, migration client exempt (§3.3, C-6). |
+| CD2-3 | Minor | Connect timeout does not stop a hung query | **Fixed** (in v0.4 by `statement_timeout`, CD3-1; §3.3, C-6). |
 | CD2-4 | Minor | PITR password; `#` read differently | **Fixed**: new alphanumeric password after every restore; no quotes/comments in `cloud.env` (§3.3, §7.3). |
 | CD2-5 | Minor | Restore order; CLI cannot target the copy; 5-min rounding | **Fixed**: stop → bump → start; C-9 `--env-file`; rounded time (§7.2, §7.3, §8.3). |
 | CD2-6 | Minor | One hour for four jobs | **Fixed**: separate slots 03:00–05:00 PKT (decision 5). |
@@ -823,6 +869,20 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | CD3-10 | Nit | `psql --service`; sudo env | **Fixed**: wrapper option sets `PGSERVICE` after `sudo` (§6.3). |
 | CD3-11 | Nit | Stale cost, SSH text, missing `HOST` | **Fixed**: $27–33; SSH key-only everywhere; `HOST=127.0.0.1` in the env table. |
 
+### 17.4 Run 4
+
+| # | Sev | Finding (short) | Outcome in v0.5 |
+|---|---|---|---|
+| CD4-1 | Minor | Timer drop-in keeps the 06:00 run; reboot not switched on | **Fixed**: empty `OnCalendar=` first; reboot settings explicit; `list-timers` check (decision 5, §10.1, RB-4). |
+| CD4-2 | Minor | Password on the command line; "both at once" impossible | **Fixed**: silent prompt; temp files, test, then rename (§3.3). |
+| CD4-3 | Minor | Full rebuild starts the app before `restore-bump` | **Fixed**: `--no-start`, bump, then start (§7.2, §8.4, C-10). |
+| CD4-4 | Nit | Drill tests production; port clash; start command missing | **Fixed**: checklist 1–5 only, `drill` entry, `PORT=3001`, exact command (§3.4a, §8.3). |
+| CD4-5 | Nit | RB-1, RB-4, CD2-3 row, F-list, §3 order | **Fixed**: RB-1 narrowed, RB-4 console steps, row updated, F-7 + R1 pointer, §3.4a after §3.4. |
+| CD4-6 | Nit | "Every transaction helper" = 8 sites | **Fixed**: listed (§3.3, C-6). |
+| CD4-7 | Nit | Temp file outside the setgid dir | **Fixed**: temp file inside it (§8.2). |
+| CD4-8 | Nit | Migration pool lost its connect timeout | **Fixed**: 5 s kept (§3.3, C-6). |
+| CD4-9 | Nit | `enable --now` before any release | **Fixed**: enable at setup, first deploy starts it (§4.1). |
+
 ---
 
 ## Sources (checked 2026-12-16)
@@ -846,5 +906,6 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 - Lightsail IPv6 off per instance: <https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-enable-disable-ipv6.html>
 - Lightsail browser SSH requirements: <https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-securing-linux-unix-amazon-ec2-instances.html>
 - systemd `[Unit]` start limits: <https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html>
+- systemd timers (empty `OnCalendar=` resets the list): <https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html>
 - Caddy path matchers (exact match): <https://caddyserver.com/docs/caddyfile/matchers>
 - Latency: owner's own measurement from Lahore, 2026-12-16 (60 TCP connects per region, WiFi + mobile hotspot).
