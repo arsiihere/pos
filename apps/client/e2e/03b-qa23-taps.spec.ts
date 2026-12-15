@@ -155,7 +155,10 @@ test('[03b v1.0.40 KQ23-15, KQ23-5] the Pass at 1280 × 800: every row of QA23 P
   const handTo = async (o: { order_id: string }) => {
     const dlg = page.locator('[data-picker]'); // ⚠️ 03b v1.0.46 KR3-17: the waiter list is in the card
     // a tap on Hand over right after Ready (KQ21-F1) is the double tap's second: ⚠️ 03b v1.0.42 KQ24-7 it is disabled for
-    // UNDO_GUARD_MS (2.5 s, tap-rule.ts) and the click waits for it; the cook taps again if the sheet did not open
+    // UNDO_GUARD_MS (2.5 s, tap-rule.ts) and the click waits for it; the cook taps again if the sheet did not open.
+    // The wait is done first: a Playwright click that retries on a disabled button scrolls the page between its tries
+    // (a different alignment each time), which a finger never does — it moved the aimed buttons (KR3-16, page scroll)
+    await expect(foot(o, 'btn--hand')).toBeEnabled({ timeout: 5_000 });
     await foot(o, 'btn--hand').click();
     if (!(await dlg.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false))) await foot(o, 'btn--hand').click();
     await dlg.locator('.rcv', { hasText: PEOPLE.bilal.name }).click();
@@ -188,7 +191,8 @@ test('[03b v1.0.40 KQ23-15, KQ23-5] the Pass at 1280 × 800: every row of QA23 P
   // 7 · T1 Done, then Hand over on T7
   await row(page, '7 T1 Done → T7 Hand over', () => done(line(t1, 'Daal Mash').locator('.btn--done, .btn--confirm').first()), [await aimOr(page, 'T7 Hand over', foot(t7, 'btn--hand'), line(t1, 'Daal Mash').locator('.btn--done, .btn--confirm').first())]);
   // 8 · T7 handed to Bilal (the sheet T7's Hand over opened), then Ready to serve on T1
-  const t1Ready = await aimOr(page, 'T1 Ready', foot(t1, 'btn--ready'), foot(t7, 'btn--hand'));
+  // ⚠️ 03b v1.0.46 KR3-17: Hand over opened the waiter list in T7's foot (in its place): the next tap is Bilal's name there
+  const t1Ready = await aimOr(page, 'T1 Ready', foot(t1, 'btn--ready'), card(t7).locator('[data-picker] .rcv', { hasText: PEOPLE.bilal.name }));
   await row(
     page,
     '8 T7 handed to Bilal → T1 Ready',

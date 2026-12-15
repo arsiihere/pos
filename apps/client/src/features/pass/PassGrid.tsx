@@ -179,7 +179,12 @@ export function PassGrid({ slots, sizes, store, cols: fixedCols, now, card, clas
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null) return;
-    el.style.height = `${height}px`;
+    // ⚠️ KR3-23: the grid never gets shorter than the part of it on screen — a shorter page would pull the scroll back
+    // and move every card under the finger (a foot that goes, a card handed over at the bottom); it shrinks as the view
+    // moves up, or at Tidy
+    const view = el.closest<HTMLElement>('.pscroll');
+    const seen = view === null ? 0 : Math.round(view.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
+    el.style.height = `${Math.max(height, Math.min(seen, parseFloat(el.style.height) || 0))}px`;
     for (const child of el.querySelectorAll<HTMLElement>(':scope > [data-place]')) {
       const p = boxOf.get(child.dataset['place'] ?? '');
       if (p === undefined) continue;

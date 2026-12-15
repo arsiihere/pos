@@ -10,6 +10,7 @@ import { MAX_AT_ONCE, MOTION_MS } from './motion';
 
 const KIT = join(__dirname, '../../../../../packages/ui-kit/components');
 const CSS = readFileSync(join(KIT, 'pass-r3.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const BASE_CSS = readFileSync(join(KIT, 'kds-03-additions.css'), 'utf8');
 const top = CSS.split('@media')[0]!;
 const rule = (sel: string) => {
   const i = top.indexOf(`${sel} {`);
@@ -139,6 +140,9 @@ describe('[03b v1.0.46 KR3-16 – KR3-23] layout (c), dish late, the waiter list
     expect(last('.pu .pcards--c > .pslot > .pc > .pc__ls')).toMatch(/overflow:\s*visible/);
     expect(CSS).not.toMatch(/\.pcards--c[^{]*\{[^}]*overflow-y:\s*(auto|scroll)/);
   });
+  it('[KR3-23] no scroll anchoring on the Pass: a card changing size above the view never scrolls the page', () => {
+    expect(last('.pu main.pass .pscroll')).toMatch(/overflow-anchor:\s*none/);
+  });
   it('[KR3-23] the status strip sits under the foot (order 1): the main button never moves when it appears', () => {
     expect(CSS).toMatch(/\.pu \.pcards--c > \.pslot > \.pc > \.pc__slot \{ order: 1; \}/);
     expect(last('.pu .pcards--c > .pslot > .pc')).toMatch(/flex-direction:\s*column/);
@@ -157,8 +161,8 @@ describe('[03b v1.0.46 KR3-16 – KR3-23] layout (c), dish late, the waiter list
     expect(last('.pu .pc.pc--r3 .rcvs.rcvs--card')).toMatch(/grid-template-columns:\s*repeat\(2/);
     expect(last('.pu .pc.pc--r3 .rcvs--card .rcv')).toMatch(/min-height:\s*48px/);
   });
-  it('[KR3-21] the band: 0 px while empty; one 52 px row while a banner, toast, warning or dock item shows', () => {
-    expect(last('.pu main.pass > .pbanners')).toMatch(/height:\s*0;\s*min-height:\s*0/);
-    expect(last('.pu:has(.abns > *, .toast, .staff__warn > *) main.pass > .pbanners,\n.pu main.pass:has(> .pdock > .pdock__items > *) > .pbanners')).toMatch(/height:\s*52px/);
+  it('[KR3-21] the band stays always reserved, 52 px (KQ26-2 still needs it): no rule makes it 0 px', () => {
+    expect(BASE_CSS).toMatch(/\.pass > \.pbanners \{ flex: none; height: 52px; min-height: 52px;/);
+    expect(CSS).not.toMatch(/\.pbanners \{[^}]*height:\s*0/);
   });
 });

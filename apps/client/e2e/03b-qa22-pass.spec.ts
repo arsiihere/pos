@@ -103,6 +103,7 @@ test('[03b v1.0.38 KQ22-15] a card leaves: the next card\'s buttons, tapped righ
   await t6Start.scrollIntoViewIfNeeded();
   const startAt = await center(t6Start);
   const t6Top = (await t6.boundingBox())!.y;
+  const startX = (await t6.boundingBox())!.x;
 
   // T3 served on Tablet 1 (no tap on the Pass): its card leaves, T6 would close up into T3's row
   await ui.openTable(tablet.page, 'T3', floorOf('T3'));
@@ -133,7 +134,13 @@ test('[03b v1.0.38 KQ22-15] a card leaves: the next card\'s buttons, tapped righ
   expect((await t6.boundingBox())!.y, 'T6 never moves by itself').toBeCloseTo(t6Top, 0);
   await page.locator('[data-tidy]').click();
   await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0);
-  await expect.poll(async () => (await t6.boundingBox())!.y, { timeout: 5_000 }).toBeLessThan(t6Top - 20);
+  // ⚠️ 03b v1.0.46 KR3-16: Tidy packs the columns in slot order — T6 moves up to the first row, or along it to the start
+  await expect
+    .poll(async () => {
+      const b = (await t6.boundingBox())!;
+      return b.y < t6Top - 20 || Math.abs(b.x - startX) > 20;
+    }, { timeout: 5_000 })
+    .toBe(true);
 });
 
 test('[03b v1.0.38 KQ22-15] a card grows (Ready to serve): the card under it keeps its buttons while the finger works', async () => {

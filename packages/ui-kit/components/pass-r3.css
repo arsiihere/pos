@@ -229,6 +229,9 @@
 .pu .pcards--c > .pslot > .pc { display: flex; flex-direction: column; height: auto; min-height: 0; overflow: visible; }
 .pu .pcards--c > .pslot.pc--gap { background: transparent; box-shadow: none; pointer-events: none; }
 .pu .pcards--c > .pslot > .pc > .pc__ls { flex: none; overflow: visible; min-height: 0; background: none; }
+/* ⚠️ 03b v1.0.46 KR3-23: no scroll anchoring on the Pass — the browser would scroll the page when a card above the
+   view changes size (the waiter list closing), moving every card under the finger; the cards' places never depend on it */
+.pu main.pass .pscroll { overflow-anchor: none; }
 /* ⚠️ 03b v1.0.46 KR3-23: a tapped card drawn at its new height while the layout waits lies on top of what is under it */
 .pu .pcards--c > .pslot[data-over] { z-index: 2; }
 /* ⚠️ 03b v1.0.46 KR3-23: the card's status strip (the Ready's Undo, the card's messages) sits UNDER the foot, so the main
@@ -263,9 +266,6 @@
 .pu .pc.pc--r3 .rcvs--card .rcv b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pu .pc.pc--r3 .rcvs--card.rcvs--load { min-height: 48px; }
 .pu[lang="ur"] .pc.pc--r3 :is(.pc__pickh b, .rcvs--card .rcv) { font-family: var(--font-urdu); line-height: 1.65; }
-/* KR3-21 (replaces KQ26-2's "always 52 px"): the band is 0 px while nothing shows in it and one 52 px row while a banner,
-   a toast, the shell's warning or a dock item shows. In layout (c) no card's height comes from the area (the page
-   scrolls), so a band that comes or goes cuts no button and moves no card's place — it only shortens the scroll view. */
-.pu main.pass > .pbanners { height: 0; min-height: 0; }
-.pu:has(.abns > *, .toast, .staff__warn > *) main.pass > .pbanners,
-.pu main.pass:has(> .pdock > .pdock__items > *) > .pbanners { height: 52px; min-height: 52px; }
+/* KR3-21: the band stays ALWAYS reserved, 52 px (KQ26-2 still needs it: a toast or a banner that came would shorten the
+   cards' view and cut the footer buttons at its bottom edge; the QA26-2 gate checks every footer button stays as visible
+   and in place). It is already the thinnest row its contents allow (a 44 px toast / banner + 8 px). No override here. */

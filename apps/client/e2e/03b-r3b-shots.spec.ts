@@ -133,14 +133,14 @@ test('[03b v1.0.46 KR3-16 – KR3-21] layout (c): the rush at 1333 × 728 and 12
         }).length;
       });
       expect(t6seen, 'KR3-16: the 15-dish order shows all 15 on one screen').toBe(15);
-      // KR3-10 kept: every dish row is 48 px; KR3-21: the band is 0 px with nothing in it
+      // KR3-10 kept: every dish row is 48 px; KR3-21: the band stays reserved, 52 px
       const geo = await page.evaluate(() => ({
         rows: [...new Set([...document.querySelectorAll('article.pc .pl')].map((e) => Math.round(e.getBoundingClientRect().height)))],
         band: Math.round(document.querySelector('.pbanners')!.getBoundingClientRect().height),
         late: document.querySelectorAll('.pl.pl--late').length,
       }));
       expect(geo.rows, 'KR3-10: one 48 px track per dish row').toEqual([48]);
-      if ((await page.locator('.abns > *, .pdock__items > *').count()) === 0) expect(geo.band, 'KR3-21: the empty band is 0 px').toBe(0);
+      expect(geo.band, 'KR3-21: the band stays reserved, 52 px (KQ26-2)').toBe(52);
       console.log(`[r3b] ${vp.width}x${vp.height} ${lang} T6 ${t6seen}/15 on one screen; late rows ${geo.late}; dishes seen / on card: ${seen.join(', ')}`);
       await page.evaluate(() => document.querySelector('.pscroll')?.scrollTo(0, 0));
       if (dir !== undefined) await page.screenshot({ path: `${dir}/rush-${vp.width}x${vp.height}-${lang}.png` });
