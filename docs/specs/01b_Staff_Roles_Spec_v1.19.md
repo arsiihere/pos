@@ -2,7 +2,7 @@
 
 ## Pass late and buzz settings on the settings wire (03b v1.0.46) — v1.19
 
-**v1.19 — DRAFT (needs the owner's OK with 03b v1.0.46; the version number is provisional).** One row, applied by lane `lane-05/pass-r3b`.
+**v1.19 — APPROVED (owner, 2026-12-15, with 03b v1.0.46).** One row, applied by lane `lane-05/pass-r3b`.
 
 | Row | Change | Where |
 |---|---|---|
