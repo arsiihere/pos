@@ -193,14 +193,32 @@ export function foodCostDay(db: Database.Database, config: BranchConfig | null, 
   const dayRows = db.prepare(FOOD_COST_DAY_RETURNS_SQL).all({ business_day_id, bill_ids: JSON.stringify(billIds) }) as DayReturnRow[]; // 4
   if (dayRows.length === 0) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id });
   const staff = staffNamesOf(db, staffEaters(lines, events)); // 5
+  return foodCostDayFrom(config, { lines, invoiceLines, events, dayRows }, staff, warn);
+}
+
+/** Statements 1–4 of §6.6, as read (07 runs them itself on its own snapshot). */
+export interface FoodCostReads {
+  lines: readonly DayLine[];
+  invoiceLines: readonly DayInvoiceLine[];
+  events: readonly DayOrderEvent[];
+  dayRows: readonly DayReturnRow[];
+}
+
+/**
+ * ⚠️ 07 v0.9.1 §3.3 (C-16, N-6): §6.6's day from statements 1–4 already read and the eaters' names (a superset is fine:
+ * the lookup is by id). In memory, 0 statements; never throws for an unknown day (an empty `dayRows` gives an empty
+ * day: `foodCostDay` keeps its 404). The Food cost page and 07's owner build both call it, so Item sales never drift.
+ */
+export function foodCostDayFrom(config: BranchConfig | null, reads: FoodCostReads, staffNames: Record<string, string>, warn?: Warn): FoodCostDay {
+  const { lines, invoiceLines, events, dayRows } = reads;
   let inputs: CostInputs;
   try {
     inputs = costInputsFor(config);
   } catch {
     inputs = EMPTY_INPUTS;
   }
-  logVersionsNotInConfig(warn, business_day_id, lines, inputs);
-  return foodCostOf({ inputs, lines, invoiceLines, events, dayRows, staffNames: staff, mealPeople: mealPeopleOf(config) });
+  if (dayRows.length > 0) logVersionsNotInConfig(warn, dayRows[0]!.business_day_id, lines, inputs);
+  return foodCostOf({ inputs, lines, invoiceLines, events, dayRows, staffNames, mealPeople: mealPeopleOf(config) });
 }
 
 // ------------------------------------------------------------------------------------------------ in memory
