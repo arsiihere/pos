@@ -1,6 +1,6 @@
-# Cloud deploy design — POS cloud on Amazon Lightsail (v0.2)
+# Cloud deploy design — POS cloud on Amazon Lightsail (v0.3)
 
-Status: **DESIGN v0.2, for owner review.** No spec, no code, no AWS change. After the owner approves,
+Status: **DESIGN v0.3, for owner review.** No spec, no code, no AWS change. After the owner approves,
 `backend-spec-writer` turns this into a spec; nothing is built before that.
 
 - Deploys from: `main` at `c6473330` (05 + 07 + Pass part 2 + language switch; `gate` and `tablet` green on that commit).
@@ -11,6 +11,19 @@ Status: **DESIGN v0.2, for owner review.** No spec, no code, no AWS change. Afte
 - **v0.2** folds in hostile review run 1 (`docs/reviews/cloud-deploy-design_hostile_run1.md`, APPROVE WITH FIXES,
   0 Blocker / 10 Major / 14 Minor / 5 Nit) and the owner's answers of 2026-12-16. §17 shows what happened to every
   finding.
+- **v0.3** folds in hostile review run 2 (`docs/reviews/cloud-deploy-design_hostile_run2.md`, APPROVE WITH FIXES,
+  0 Blocker / 2 Major / 9 Minor / 7 Nit) and the owner's answers of 2026-12-16 (laptop on Linux; linecard.co DNS at
+  Namecheap). §17.2 shows what happened to every run-2 finding.
+
+### Changes in v0.3
+- Nightly dump rebuilt so it cannot fail silently, and pulled by a separate read-only user (CD2-1, CD2-2).
+- Every scheduled job gets its own slot inside **02:00–04:00 PKT (21:00–23:00 UTC)** (CD2-6).
+- Pool gets a query timeout (CD2-3); DB access from shell tools goes through a `pg_service.conf`, never the command
+  line (CD2-8); passwords alphanumeric even after a restore (CD2-4).
+- Restore order fixed: stop → `restore-bump` → start (CD2-5).
+- "Sign everyone out" uses the existing `credential_version` lever (CD2-11).
+- Owner's emergency sheet: reboot button as the first lever, browser SSH protected (CD2-7).
+- Smaller: tarball contents and owner, `[Unit]` placement, labels, snapshot retention, YAGNI cuts (CD2-10, CD2-12–18).
 
 ### Changes in v0.2
 - Owner decisions recorded (§0): **Singapore (ap-southeast-1)**, **$15 managed Postgres**, **`pos.linecard.co`**.
@@ -33,6 +46,8 @@ Status: **DESIGN v0.2, for owner review.** No spec, no code, no AWS change. Afte
 | D-3 | **Host name: `pos.linecard.co`** for the pilot (one A record on the existing linecard.co domain). | No new domain needed now. The host name is one config value: moving to a POS domain later means updating 3 hub configs and the owner's bookmark (~30 min). |
 | D-4 | **Off-AWS copy: a nightly encrypted dump on the box, pulled by the developer's laptop every day** (§8.2). | The owner's default answer to CD-7 (daily). If the laptop is off, the pull runs when it is next on. |
 | D-5 | **Node 24 upgrade is a separate piece of work**, not part of this design (§4.3). | The hub has the same pin; one upgrade for both, through a foundation bump. |
+| D-6 | **The developer's laptop runs Linux** (and the cloud box always will). The daily pull is a plain script scheduled with a systemd user timer. | Owner, 2026-12-16 (CD2-13). |
+| D-7 | **linecard.co is registered at Namecheap**, and its DNS stays at Namecheap — outside the AWS account. | If the AWS account is lost, DNS still works and can point to a rebuilt box (CD2-9). |
 
 UAE note (CD-1): `docs/stories/stories.md:300-306` makes the UAE the first export market. That is a later market,
 with its own rules (e-invoicing, maybe residency). A UAE restaurant may need its own region then; this design is
@@ -44,15 +59,25 @@ for the Pakistani pilot only and is easy to move (§8.4).
    after 6 months or when its credits run out, and the production cloud would go with it (CD-2). Root user with MFA
    on **two** devices (owner's phone + developer's phone), never used day to day; one IAM admin user with MFA for
    the developer. The card on the account must not expire unnoticed.
-2. **linecard.co**: is it on **auto-renew**, with 2FA on the registrar account? If it expires, every hub loses the
-   cloud. Who owns that registrar login?
+2. **linecard.co at Namecheap**: switch on **auto-renew** and **2FA** on the Namecheap account. If the domain
+   expires, every hub loses the cloud. Who besides the developer can log in there (owner, via the password manager)?
 3. **Budget ceiling** (OQ11 as a number). This design costs ≈ **$28–30/month** (§13). An AWS Budgets e-mail fires
    at the ceiling.
 4. **Alarm e-mail**: Lightsail allows **one** e-mail address per region (CD-14). One address, or a forwarding
    group if both the owner and the developer should get alarms. Plus the phone that gets uptime-checker alerts (§9).
-5. **Maintenance window**: proposal **00:00–01:00 UTC (05:00–06:00 PKT)** for OS reboots, DB maintenance, DB
-   backup and deploys. **Confirm the restaurant's real closing and opening times** — "closed at 05:00" is an
-   assumption.
+5. **Night window: 02:00–04:00 PKT (21:00–23:00 UTC)**, one slot per job (CD2-6):
+
+   | Job | PKT | UTC |
+   |---|---|---|
+   | Deploys (by hand) | 02:00–02:30 | 21:00–21:30 |
+   | Nightly dump | 02:40 | 21:40 |
+   | DB backup window (Lightsail, daily) | 03:00–03:30 | 22:00–22:30 |
+   | DB maintenance window (Lightsail, weekly) | Tue 03:30–04:00 | Mon 22:30–23:00 |
+   | OS security reboot (if needed) | 03:40 | 22:40 |
+
+   **Assumption to confirm:** nobody uses the owner app or edits the menu between 02:00 and 04:00, and the kitchen's
+   early prep does not depend on the cloud (it does not — hubs work without it). If the owner or a manager is often
+   on the owner app at that hour, move the whole block.
 6. **SSH from the developer's laptop**: is the home/office internet IP static? If yes, SSH is allowed only from it
    (plus Lightsail browser SSH). If not, port 22 is open to all with key-only login (password and root login off) —
    an accepted, common risk; the daily dump pull (D-4) needs SSH from the laptop.
@@ -158,8 +183,9 @@ just lower the first bills.
 - A deleted database cannot be recovered; the delete dialog offers a final snapshot → always take it.
 - Private mode: reachable only from Lightsail resources in the same account and region. Setup **checks that public
   mode is off** on the DB page (*the docs do not say it is the default*).
-- DB maintenance and backups can make the DB briefly unavailable; their windows are set in **UTC**. Setup sets both
-  inside the maintenance window (decision 5) using AWS CloudShell in the console — no access keys created.
+- DB maintenance and backups can make the DB briefly unavailable. Their windows are in **UTC**, at least 30 min each,
+  and cannot overlap. Setup sets them to the slots in decision 5 with AWS CloudShell in the console — no access keys
+  created.
 
 ### 3.2 Encryption at rest (CD-10)
 The AWS pages **disagree**: the pricing page lists the $15 plan with "no data encryption"; the Lightsail DB FAQ says
@@ -171,10 +197,18 @@ AWS's physical disks) is not our realistic threat; the realistic ones are stolen
 - `DATABASE_URL=postgres://<user>:<password>@<private endpoint>:5432/<db>?sslmode=verify-full&sslrootcert=/etc/pos-cloud/rds-global-bundle.pem`
 - **RDS global CA bundle** (holds every current AWS root; survives a CA rotation better than a regional file, CD-21).
   Setup proves it: `psql "<url>" -c 'select 1'` with `sslmode=verify-full`.
-- DB password: letters and digits only (no `$`, `` ` ``, `%`, `@`), so it is safe in the URL and in the env file.
+- DB password: **letters and digits only, 32 characters** — safe in a URL, and read the same by systemd and by Node's
+  `--env-file` (they differ on `#`, quotes and `$`; CD2-4). A database restored from PITR or a snapshot gets a
+  Lightsail-generated password: **the restore runbook sets a new alphanumeric one before using it.** No quotes and no
+  comments in `cloud.env`.
 - One DB user (the Lightsail master user); a separate app role buys nothing, the app runs DDL migrations.
-- Pool (code item C-6): explicit `max` (5), connection timeout (5 s), `'error'` listener. Setup records
+- Pool (code item C-6): explicit `max` (5), `connectionTimeoutMillis` 5 s, **`query_timeout` 10 s** (a hung query on
+  an open connection otherwise waits forever — the connect timeout does not cover it, CD2-3), and an `'error'` listener.
+  The boot migration uses its own client with no query timeout (a long migration must not be cut off). Setup records
   `SHOW max_connections;`.
+- Shell tools (`psql`, `pg_dump`) never take the URL on the command line (other users could read it in the process
+  list, CD2-8). Setup writes **`/etc/pos-cloud/pg_service.conf`** (`0640 root:poscloud`) with host, port, dbname,
+  user, password, `sslmode=verify-full`, `sslrootcert`; tools run with `PGSERVICEFILE=… PGSERVICE=pos`.
 
 ### 3.4 fsync on
 Setup and every plan change run `SHOW fsync; SHOW synchronous_commit; SHOW full_page_writes;` → `on`, `on`, `on`
@@ -200,10 +234,12 @@ Downtime: **time it once on a throw-away DB** before promising a number.
 `pos-cloud.service`, user `poscloud`, `WorkingDirectory=/opt/pos-cloud/current/apps/cloud`,
 `ExecStart=/usr/bin/node --import tsx src/main.ts`, `EnvironmentFile=/etc/pos-cloud/cloud.env`, and:
 
-- `After=` / `Wants=network-online.target time-sync.target`
-- `Restart=always`, **`RestartSec=5`**, **`StartLimitIntervalSec=0`** (CD-3). Prevents: during DB maintenance the
-  app fails its boot migration over and over, systemd hits its default start limit and gives up, and the cloud
-  stays down until someone restarts it by hand.
+- `[Unit]`: `After=` / `Wants=network-online.target time-sync.target`, and **`StartLimitIntervalSec=0`** (a `[Unit]`
+  option, CD2-12).
+- `[Service]`: `Restart=always`, **`RestartSec=5`** (CD-3). Prevents: during DB maintenance the app fails its boot
+  migration over and over, and systemd gives up. (`RestartSec=5` alone already stays under the default 5-in-10 s
+  limit; `StartLimitIntervalSec=0` is written anyway so nobody "tunes" `RestartSec` down and brings the problem back.)
+- `time-sync.target` does not wait for a synced clock by itself; the setup `timedatectl` check is the real guard.
 - `NoNewPrivileges=true`, `PrivateTmp=true`, `ProtectSystem=full`, `ProtectHome=true`.
 
 Why not Docker (CLAUDE.md "no extra patterns"): one app, one runtime; Docker adds a daemon, image builds and a
@@ -218,7 +254,7 @@ registry for nothing. Changes foundation §5.3 and §8 (§14 F-2, F-3).
   wrapper (CD-8).
 - `age` (for the nightly dump, §8.2).
 - `unattended-upgrades` patches only Ubuntu's own packages. **Node and Caddy are patched by hand once a month in the
-  maintenance window** (runbook line, CD-9).
+  night window (decision 5)** (runbook line, CD-9).
 
 ### 4.3 Node 22 end of life (CD-9)
 Node 22 security support ends **2027-04-30**, two months after the pilot starts. Decision D-5: the move to Node 24 is
@@ -269,6 +305,7 @@ pos.linecard.co {
 |---|---|---|
 | `DATABASE_URL`, `JWT_SECRET`, `REFRESH_TOKEN_SECRET` | `/etc/pos-cloud/cloud.env`, `0640`, `root:poscloud` | root, `poscloud` |
 | `PORT=3000`, `HUB_MIN_VERSION=0.0.0` (unused, §1.1) | same file | same |
+| `pg_service.conf` (same DB credentials, for `psql` / `pg_dump`) | `/etc/pos-cloud/pg_service.conf`, `0640`, `root:poscloud` | root, `poscloud` |
 | RDS global CA bundle | `/etc/pos-cloud/rds-global-bundle.pem` (public file) | anyone on the box |
 | `age` **public** key for the nightly dump | `/etc/pos-cloud/backup.pub` (public) | anyone on the box |
 | `age` private key, DB master password, AWS root login, SSH private key, copies of the env values | developer's (and owner's) password manager | people only |
@@ -278,14 +315,15 @@ pos.linecard.co {
 - Nothing secret in git or GitHub (public repo). The spec adds `apps/cloud/deploy/cloud.env.example` with names only.
 - **CI holds no AWS credentials and no SSH key** (the box pulls releases, §7).
 
-### 6.2 Emergency: sign every owner out (CD-6)
-Rotating a secret alone does **not** do it (refresh tokens are checked by hash in the DB; rotating
-`REFRESH_TOKEN_SECRET` alone even turns the 30 s grace path into a 500). The real lever, in this order:
-1. revoke all live refresh tokens — new CLI `revoke-owner-sessions` (code item C-8), which runs
-   `UPDATE owner_refresh_tokens SET revoked_at = <now> WHERE revoked_at IS NULL` for a tenant or all;
-2. rotate `JWT_SECRET` (and, only together with step 1, `REFRESH_TOKEN_SECRET`) in `cloud.env`;
-3. `systemctl restart pos-cloud`.
-Owners then log in again.
+### 6.2 Emergency: sign every owner out (CD-6, CD2-11)
+- **Normal case** (a phone lost, an ex-manager knew the password): new CLI **`revoke-owner-sessions`** (code item
+  C-8) raises `owner_users.credential_version` for one owner or for every owner of a tenant, and writes a
+  `config_audit` row like `reset-owner-password` does. Every JWT request and every refresh checks
+  `credential_version` (`plugins/tenant-scope.ts:66`, `owner-auth/service.ts:373`), so owners are signed out at once.
+  No secret rotation, no restart. (The spec checks the N1 lock-notice side effect.)
+- **Only if a secret has leaked** (`JWT_SECRET` or `REFRESH_TOKEN_SECRET` seen by someone): run the CLI above for
+  every tenant, then rotate both secrets in `cloud.env`, then `systemctl restart pos-cloud`. Rotating a secret
+  **alone** does not sign anyone out, and rotating `REFRESH_TOKEN_SECRET` alone breaks the 30 s grace path (500).
 
 ### 6.3 Running CLIs and SQL on the box (CD-8, CD-18)
 - `pos-cloud-cli <name> …` runs
@@ -294,8 +332,11 @@ Owners then log in again.
   never expanded). **Allow-list**: `seed-tenant`, `issue-registration-code`, `reset-owner-password`,
   `link-owner-staff`, `set-branch-settings`, `restore-bump`, `revoke-owner-sessions`. **`seed-demo` is never allowed
   in production.**
-- `pos-cloud-psql` opens `psql` with the same URL (`verify-full`), for the runbooks' read-only SQL.
-- Every runbook is updated from `pnpm --filter …` to these two wrappers (§14 D-items).
+- `pos-cloud-cli --env-file <other file> <name> …` points a CLI at a **different** database (the restore drill's copy,
+  a restored DB before switching over) without touching the live `cloud.env` (CD2-5).
+- `pos-cloud-psql` runs `psql` with `PGSERVICEFILE=/etc/pos-cloud/pg_service.conf PGSERVICE=pos` (§3.3) — the
+  password never appears on a command line. `--service <name>` picks another entry (e.g. `drill`).
+- Every runbook is updated from `pnpm --filter …` to these two wrappers (§14 RB-items).
 
 ---
 
@@ -309,23 +350,28 @@ switching folders (no new migration) or by PITR restore (new migration).**
 2. Clean checkout. Build the owner pages: `pnpm install --frozen-lockfile`, then
    `VITE_SUPPORT_PHONE=<repo variable> pnpm --filter @pos/client build`.
 3. In a **second clean directory**: `pnpm install --frozen-lockfile --prod --filter @pos/cloud...` (cloud and the
-   workspace packages it uses, production deps only — needs C-7, `tsx` moved to `dependencies`). Copy in
-   `apps/client/dist/owner/`. Keep the repo layout (`apps/`, `packages/`, `node_modules/.pnpm` with its symlinks) so
-   `CLIENT_DIST_DIR` (`client-dist.ts:9`) resolves. Built on `ubuntu-24.04` x64, so the native `@node-rs/argon2`
-   and `esbuild` (used by `tsx`) binaries match the box.
+   workspace packages it uses, production deps only — needs C-7, `tsx` moved to `dependencies`; the reviewer ran it
+   with pnpm 12.15.0: 3 of 7 projects, 27 MB, relative symlinks). `@pos/domain` and `@pos/events` are TypeScript
+   source run by `tsx` — no build step. Copy in `apps/client/dist/owner/`. The tarball holds **only**
+   `apps/cloud`, `packages/domain`, `packages/events`, `node_modules`, `apps/client/dist/owner` and `RELEASE`, in
+   repo layout so `CLIENT_DIST_DIR` (`client-dist.ts:9`) resolves (CD2-14). Built on `ubuntu-24.04` x64, so the
+   native `@node-rs/argon2` and `esbuild` binaries match the box.
 4. Write `RELEASE`: commit SHA + list of migration files.
 5. **Smoke test the tarball**: unpack in a clean dir, start it against CI's Postgres, `curl /v1/health` → `ok`, and
    check the reported version (needs C-3).
 6. Publish `cloud-<sha12>.tar.gz` as a GitHub release asset, and print its **SHA-256 in the run summary**.
 
-### 7.2 Deploy — on the box, in the maintenance window
+### 7.2 Deploy — on the box, in the deploy slot (02:00–02:30 PKT, decision 5)
 `sudo pos-cloud-deploy cloud-<sha12> --sha256 <hash from the run summary>`:
 1. download the asset; check its SHA-256 equals the one typed (not a file from the same release, CD-17) and that
    `RELEASE`'s commit equals `<sha12>`;
-2. print the **UTC time now** (the PITR point to go back to) and the new migration files, if any;
+2. print the **UTC time now, rounded down to the last 5-minute mark** (the PITR point to go back to; PITR has 5-minute
+   steps, CD2-5) and the new migration files, if any;
 3. if a new migration **rewrites or deletes existing rows** (the release notes say so), stop and ask for a manual
    DB snapshot first; plain additive migrations rely on PITR (CD-25);
-4. unpack to `/opt/pos-cloud/releases/<sha12>/`, point `current` at it, `systemctl restart pos-cloud`;
+4. unpack with `tar --no-same-owner` to `/opt/pos-cloud/releases/<sha12>/`, `chown -R root:root` (code is
+   root-owned, readable by `poscloud`, never writable by it; CD2-14), point `current` at it,
+   `systemctl restart pos-cloud`;
 5. poll `https://pos.linecard.co/v1/health` up to 60 s and check the version → OK / FAILED;
 6. keep the last 3 release folders.
 
@@ -336,10 +382,12 @@ rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "
 - **No new migrations** → `sudo pos-cloud-deploy --rollback` (previous folder, restart, ~10 s).
 - **New migrations** → old code cannot start on the new schema (roll-forward only).
   1. **Roll forward** (preferred): fix on `main`, build, deploy.
-  2. **Restore**: PITR to the UTC time printed in step 2 (or the manual snapshot) into a new DB → set `DATABASE_URL`
-     to its endpoint → deploy the previous release → **`pos-cloud-cli restore-bump --tenant <id>` for every tenant,
-     before hubs reconnect** (CD-5) → check a hub picks up config. Cloud writes after the deploy are lost; config
-     edits made then are redone by hand; owner-day docs come back from hubs as they push.
+  2. **Restore** (order matters, CD2-5): `systemctl stop pos-cloud` → PITR to the UTC time printed in step 2 (or the
+     manual snapshot) into a new DB → set a new alphanumeric master password on it (§3.3) → write its URL into
+     `cloud.env` and `pg_service.conf` → `pos-cloud-cli restore-bump --tenant <id>` **for every tenant** while the
+     service is still stopped (CD-5) → switch `current` to the previous release → `systemctl start pos-cloud` → check
+     a hub picks up config. Cloud writes after the deploy are lost; config edits made then are redone by hand;
+     owner-day docs come back from hubs as they push.
 
 ---
 
@@ -350,39 +398,64 @@ rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "
   branches, billing settings), owner accounts, `config_audit`. Hubs hold only their pushed copy.
 - **Rebuildable from hubs**: owner-day docs; later (06) the event copy.
 - **On the box**: `cloud.env` (copy in the password manager); the Caddy certificate, `rds-global-bundle.pem`,
-  `backup.pub` and the deploy scripts — all recreated by the setup script (CD-29).
+  `backup.pub`, `pg_service.conf` and the deploy scripts — all recreated by the setup script (CD-29).
 
 ### 8.2 Layers
 
 | Layer | What | Retention | Cost | Prevents |
 |---|---|---|---|---|
 | PITR | Lightsail automatic, 5-min points | 7 days | free | DB failure; mistakes noticed within a week |
-| Monthly snapshot | manual, 1st of the month (calendar) | 12 months | cents | damage noticed after > 7 days |
-| **Nightly dump on the box** (CD-7) | systemd timer at 23:30 UTC (04:30 PKT): `pg_dump -Fc` → encrypted with `age` to the **public** key → `/var/backups/pos-cloud/`, keep 7 | 7 nights | $0 | — (staging point for the pull) |
-| **Daily pull to the laptop** (D-4) | developer's laptop: systemd user timer with `Persistent=true`, `scp` the newest file; keep 30 | 30 days | $0, no new keys | **losing the AWS account** (unpaid card, hacked login, lost MFA) loses all canonical config |
-| Owner copy | developer gives the owner the newest file once a month (USB / his own cloud drive) | 12 | $0 | developer's laptop lost or developer unavailable |
-| Instance | one "golden" snapshot after setup; refresh after big OS changes | 1 | ~$1–3 | slow rebuild |
+| Monthly snapshot | manual, 1st of the month (calendar) | **3** (see note) | cents *(unverified, CD2-10)* | damage noticed after > 7 days and after the laptop's 30 days |
+| **Nightly dump on the box** (CD-7, CD2-1) | `pos-cloud-dump.timer` at 21:40 UTC (02:40 PKT) runs a bash script as `poscloud` (below) | 7 nights | $0 | — (staging point for the pull) |
+| **Daily pull to the laptop** (D-4, D-6) | laptop systemd user timer, `Persistent=true`, pulls `latest.age` as the read-only user `posbackup` (below) | 30 days | $0 | **losing the AWS account** (unpaid card, hacked login, lost MFA) |
 
-The box only has the `age` **public** key, so a stolen dump file is unreadable; the private key is in the
-password manager.
+Snapshot note (CD2-10): AWS does not say whether a DB snapshot bills on used data or on the plan's 40 GB. Keep 3
+monthly snapshots and read the bill after the first one; if it is billed on used data (cents), raise retention to 12.
+
+Left out (CD2-17): a "golden" instance snapshot (the setup script rebuilds the box anyway; take one only before a
+major OS upgrade) and a forced monthly copy to the owner (the owner may ask for one; it is his choice, not a duty).
+
+**The dump script** (`/opt/pos-cloud/bin/pos-cloud-dump`, CD2-1):
+- `#!/usr/bin/env bash` with `set -euo pipefail` — a failed `pg_dump` fails the whole job.
+- `PGSERVICEFILE=/etc/pos-cloud/pg_service.conf PGSERVICE=pos pg_dump -Fc` (client 16, same major as the server)
+  `| age -R /etc/pos-cloud/backup.pub > <file>.tmp`.
+- Checks: the file is at least 100 KB **and** at least half the size of the previous good dump; otherwise exit 1.
+- Only then: `mv <file>.tmp` → `/var/backups/pos-cloud/pos-<UTC date>.age` (mode `0640`, group `posbackup`) and
+  re-point the symlink **`latest.age`** to it. Delete dumps older than 7.
+- A failure leaves `latest.age` on the last good file, so the laptop sees an old date (below) and warns.
+
+**The pull user** (CD2-2): a separate system user `posbackup`, no shell sudo, no password; its `authorized_keys`
+holds one laptop key with `restrict,command="cat /var/backups/pos-cloud/latest.age"`. That key can do nothing but
+read the newest encrypted dump, so it can live on the laptop without a passphrase. The developer's own sudo key keeps
+its passphrase and is never used by a timer.
+
+**The laptop script** (`pos-backup-pull`, systemd user timer, D-6): `ssh posbackup@<static IP> > new.age`; refuses a
+file under 100 KB; names it by the box's date; keeps 30; prints a warning (and a desktop notification) if the newest
+good file is older than 2 days. The laptop cannot read the content (no private key there); content is proven by the
+drill (§8.3) and by a monthly `age -d … | pg_restore --list` done by hand with the key from the password manager.
 
 ### 8.3 Restore drill (before go-live, then every 6 months)
-1. PITR-restore the DB to "10 minutes ago" as a new database.
-2. `pos-cloud-psql` against it: counts of branches, menu items, staff match the live DB (plain SQL in the runbook).
-3. Start a second copy of the cloud on port 3001 against it; `curl 127.0.0.1:3001/v1/health` → `ok`; run
-   `restore-bump` against **the copy** and check `config_version` rose.
-4. **Restore the newest laptop dump** into a scratch DB (`pg_restore`), same counts — proves the off-AWS copy works.
-5. Delete the restored databases (final snapshot not needed). Write the step times into the runbook.
+1. PITR-restore the DB to "10 minutes ago" (rounded down to 5 min) as a new database; set an alphanumeric password.
+2. Add a `drill` entry to `pg_service.conf` and a `drill.env` (copy of `cloud.env` with the drill URL).
+   `pos-cloud-psql --service drill`: counts of branches, menu items, staff match the live DB.
+3. Start a second copy of the cloud on port 3001 with `drill.env`; `curl 127.0.0.1:3001/v1/health` → `ok`;
+   `pos-cloud-cli --env-file drill.env restore-bump --tenant <id>` and check `config_version` rose **on the copy**.
+4. Restore the newest laptop dump into a **local PostgreSQL 16 on the laptop** with
+   `pg_restore --no-owner --no-privileges` (CD2-18); same counts.
+5. Test the owner's emergency sheet end to end (§10.2).
+6. Delete the drill database, `drill.env` and the `drill` service entry. Write the step times into the runbook.
 
 ### 8.4 If the cloud is lost completely
 - **Restaurant keeps working** (hub is the authority for orders, KDS, billing, printing, shifts).
 - **Stops until the cloud is back**: owner app; config edits; staff and PIN changes; hub provisioning / replacement;
   owner-day pushes (queued on hubs).
-- **Rebuild**: new instance (golden snapshot or setup script) → env file → same static IP → DB from PITR, snapshot,
+- **Rebuild**: new instance from the setup script → env file → same static IP → DB from PITR, snapshot,
   or the newest laptop dump → deploy the current release → **`restore-bump` for every tenant** → hubs pick up
   config. Target **under 2 hours**, drilled once.
-- **AWS account lost**: the same rebuild in a new account (or another provider) from the laptop dump; `pos.linecard.co`
-  points to the new IP; hubs keep their branch API keys (they live in the restored DB as hashes). Hours, not days.
+- **AWS account lost**: the same rebuild in a new account (or another provider) from the laptop dump; at Namecheap
+  (outside AWS, D-7) `pos.linecard.co` points to the new IP; hubs keep working with their branch API keys, which the
+  dump holds as plain SHA-256 hashes (`hub-registration/service.ts:64`). A hub paired **after** the newest dump is
+  paired again. Hours, not days.
 
 ---
 
@@ -393,7 +466,7 @@ password manager.
 | `GET https://pos.linecard.co/v1/health` every 5 min | external uptime checker, free tier (e.g. UptimeRobot — its free plan allows commercial use with 5-min checks; **phone push not confirmed**, check at sign-up) | Node down, DB down/unreachable (503 — needs C-6's timeout so it does not hang), Caddy down, TLS expired, DNS wrong, instance dead | e-mail (+ app push if offered) |
 | Lightsail metric alarms | Lightsail, **one** e-mail per region (decision 4) | instance status check failed; CPU burst running low; DB free storage < 20 %; DB CPU high 30 min | e-mail |
 | Cost | AWS Budgets | bill past the ceiling | e-mail |
-| Nightly dump | the laptop pull script prints and logs the newest file's date; older than 2 days → it warns on the laptop | dump job broken | developer |
+| Nightly dump | dump script exits non-zero on a bad dump (`journalctl -u pos-cloud-dump`); the laptop pull warns when the newest good file is older than 2 days or too small | dump job broken or producing empty files | developer |
 
 - Lightsail **SMS is disabled by AWS in every region**; phone alerts depend on the uptime checker.
 - **Logs**: journald, capped `SystemMaxUse=1G`; `journalctl -u pos-cloud`. No log shipping.
@@ -412,8 +485,8 @@ password manager.
 |---|---|---|
 | Lightsail firewall (IPv4; IPv6 off) | TCP **443** and **80** from anywhere; TCP **22** from the developer's IP (if static) + "Allow Lightsail browser SSH", else from anywhere with key-only login (decision 6) | scans reaching SSH or Node |
 | Node on `127.0.0.1:3000` (C-2) | — | app reachable without TLS if the firewall is misconfigured |
-| SSH | key-only, password and root login off, one key per person | password guessing, shared logins |
-| OS updates | `unattended-upgrades`, automatic reboot at **00:00 UTC (05:00 PKT)** — the box runs in UTC | known OS holes |
+| SSH | key-only, password and root login off, one key per person; the `ubuntu` user, its sudo and Lightsail's `TrustedUserCAKeys` line stay (browser SSH needs them, CD2-7); `posbackup` can only read the dump | password guessing, shared logins; a stolen laptop key reaching sudo |
+| OS updates | `unattended-upgrades`, automatic reboot if needed at **22:40 UTC (03:40 PKT)** — the box runs in UTC | known OS holes |
 | Node + Caddy | patched by hand monthly in the window (§4.2); Node 24 before 2027-04-30 (§4.3) | unpatched runtime on an internet-facing box |
 | Postgres | private mode (checked), TLS `verify-full` with the global bundle | DB reachable from the internet; MITM |
 | App rate limits | built (§1.1) — **correct only after C-1** | password guessing |
@@ -423,10 +496,14 @@ password manager.
 | Dumps | encrypted to a public key; private key only in the password manager | a copied dump exposing PIN hashes and owner logins |
 | CLIs that print secrets | per `owner-password-reset.md` (no session logging) | temporary passwords in logs |
 
-### 10.2 Owner's one-page emergency sheet (CD-23)
-Kept with the owner, printed or in his password manager: sign in to AWS as root → Lightsail → Singapore → instance
-→ "Connect using SSH" (browser) → `sudo systemctl restart pos-cloud` → open `https://pos.linecard.co/owner/`. Plus
-who to call, where the password manager entries are, and "do not delete anything".
+### 10.2 Owner's one-page emergency sheet (CD-23, CD2-7)
+Kept with the owner, printed or in his password manager:
+1. **First try**: sign in to AWS as root → Lightsail → Singapore → the instance → **Reboot**. The service starts by
+   itself on boot. Wait 3 minutes, open `https://pos.linecard.co/owner/`.
+2. **If that does not help**: the instance → "Connect using SSH" (browser) → `sudo systemctl restart pos-cloud`.
+3. Who to call; where the password-manager entries are; "do not delete or stop anything".
+The setup runbook keeps what browser SSH needs (the `ubuntu` user with its sudo, `TrustedUserCAKeys` in
+`sshd_config`). The last setup step and every 6-monthly drill test this sheet end to end.
 
 ---
 
@@ -476,10 +553,10 @@ What changes on each branch mini PC: **one config value and the router**.
 | Static IP (attached) | 0 |
 | DNS (A record on linecard.co) | 0 |
 | TLS (Caddy + Let's Encrypt) | 0 |
-| Snapshots (monthly DB, golden instance) | ~1–3 |
+| Snapshots (3 monthly DB) | ~0–6 *(unverified, CD2-10)* |
 | Uptime checker (free tier) | 0 |
 | Off-AWS dumps (laptop) | 0 |
-| **Total** | **≈ $28–30** |
+| **Total** | **≈ $27–33** |
 
 No free months assumed (CD-2). Not chosen: load balancer +$18, HA database +$15, staging +$22, bigger instance +$12.
 
@@ -510,25 +587,29 @@ Cloud code (spec-first; the deploy spec owns them):
 - **C-3** `/v1/health` reports the real release (from the `RELEASE` file or env), not `'0.0.0'`.
 - **C-4** (optional) close Fastify and the pool on SIGTERM, like the hub.
 - **C-5** `apps/cloud/deploy/cloud.env.example`, names only.
-- **C-6 (blocking)** pool `'error'` listener (log, never crash), explicit `max` and connection timeout. Test:
-  `pg_terminate_backend` on an idle connection → the server keeps answering; a blackholed DB → health answers 503
-  within the timeout.
+- **C-6 (blocking)** pool `'error'` listener (log, never crash), `max` 5, `connectionTimeoutMillis` 5 s,
+  `query_timeout` 10 s; the boot migration's client has no query timeout. Tests: `pg_terminate_backend` on an idle
+  connection → the server keeps answering; a blackholed DB → health answers 503 within the timeout; a hung query
+  (`pg_sleep`) on an open connection fails at the query timeout.
 - **C-7 (blocking for the build)** move `tsx` to `@pos/cloud` `dependencies`, as the hub has it.
-- **C-8** CLI `revoke-owner-sessions` (§6.2).
+- **C-8** CLI `revoke-owner-sessions`: raises `credential_version` for one owner or a tenant's owners, writes
+  `config_audit` (§6.2).
+- **C-9** `pos-cloud-cli` accepts `--env-file <path>` (passed to Node instead of `cloud.env`) (§6.3).
 
 Hub (00 Hub Platform & Access, bump):
 - **H-1** `https://` warning at setup entry and boot, loopback exempt, never refuse to boot (§11.6).
 
 Runbooks (written with the spec):
-- **D-1** update `owner-password-reset.md` and `owner-sync.md` commands to `pos-cloud-cli` / `pos-cloud-psql`.
-- **D-2** new `docs/runbooks/cloud-deploy.md` (build, deploy, rollback, monthly patching, plan resize §3.6).
-- **D-3** new `docs/runbooks/cloud-restore.md` (PITR, snapshot, laptop dump, **restore-bump**, drill §8.3, AWS
+- **RB-1** update `owner-password-reset.md` and `owner-sync.md` commands to `pos-cloud-cli` / `pos-cloud-psql`.
+- **RB-2** new `docs/runbooks/cloud-deploy.md` (build, deploy, rollback, monthly patching, plan resize §3.6).
+- **RB-3** new `docs/runbooks/cloud-restore.md` (PITR, snapshot, laptop dump, **restore-bump**, drill §8.3, AWS
   account loss §8.4).
-- **D-4** new `docs/runbooks/cloud-setup.md` (box setup script, DB window/public-mode/fsync/`max_connections`
-  checks, `timedatectl`, swap, owner emergency sheet §10.2).
+- **RB-4** new `docs/runbooks/cloud-setup.md` (box setup script, DB windows/public-mode/fsync/`max_connections`
+  checks, `pg_service.conf`, `posbackup` user, `timedatectl`, swap, browser-SSH keep-list, owner emergency sheet
+  §10.2) and the laptop pull script + timer.
 
 New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfile`, `pos-cloud-deploy`,
-`pos-cloud-cli`, `pos-cloud-psql`, `pos-cloud-dump.service` + `.timer`, setup script, laptop pull script,
+`pos-cloud-cli`, `pos-cloud-psql`, `pos-cloud-dump` + `.service` + `.timer`, setup script, laptop `pos-backup-pull` + user timer,
 `.github/workflows/cloud-release.yml`.
 
 06 Offline + Sync (note only): size cloud DB storage for `/v1/sync/events` (§3.5); the USB backup is a go-live gate
@@ -545,7 +626,7 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | HA (multi-AZ) database | ×2 DB price; PITR + off-AWS dump + hubs' own data cover the pilot | first paying tenant beyond the pilot |
 | Zero-downtime deploys | needs a migration lock and backward-compatible migrations every release | many tenants deploying in business hours |
 | Permanent staging | fake data misses the real risk | a second developer, or P3 |
-| Automated AWS snapshots / S3 copies | need AWS API keys on the box or in CI | never needed while the SSH-pulled dump works |
+| Automatic instance snapshots, S3 copies | the box holds no data (setup script rebuilds it, data is in the DB); S3 copies would need AWS keys (CD2-16) | never needed while the SSH-pulled dump works |
 | Log shipping, metrics stack, APM | journald + uptime check + Lightsail alarms suffice for one box | more than one instance |
 | Separate DB app role | the app needs DDL rights anyway | a read-only reporting user is needed |
 | Secrets manager | one box, one root-only file | more than one box |
@@ -581,21 +662,21 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
  │   │ /etc/pos-cloud/cloud.env (root:poscloud 0640) · rds-global-bundle.pem       │                   │
  │   │ /opt/pos-cloud/releases/<sha12> ← current (keep 3)                          │                   │
  │   │ pos-cloud-cli (allow-list) · pos-cloud-psql                                 │                   │
- │   │ nightly 23:30 UTC: pg_dump → age(public key) → /var/backups (keep 7) ───────┼──┐                │
- │   │ journald ≤ 1 GB · unattended-upgrades reboot 00:00 UTC (05:00 PKT)          │  │                │
+ │   │ nightly 21:40 UTC: pg_dump → age(public key) → /var/backups (keep 7) ───────┼──┐                │
+ │   │ journald ≤ 1 GB · unattended-upgrades reboot 22:40 UTC (03:40 PKT)          │  │                │
  │   └───────────────────────────────┬────────────────────────────────────────────┘  │                │
  │                                   │ TLS verify-full, private network only          │                │
  │                                   ▼                                                │                │
  │   Managed PostgreSQL 16 (Standard $15) — private, fsync on, windows in UTC         │                │
- │   PITR 7 days (auto) · manual snapshot monthly / before data-rewriting migrations  │                │
+ │   PITR 7 days · backup 22:00 UTC · maint Mon 22:30 UTC · monthly snapshots (3)    │                │
  │                                                                                    │                │
  │   Lightsail alarms ──► one e-mail (status check, CPU burst, DB free storage)       │                │
  └────────────────────────────────────────────────────────────────────────────────────┼────────────────┘
           ▲                         ▲                                                  │ daily scp pull (SSH key)
           │ HTTPS 443               │ uptime check GET /v1/health every 5 min           ▼
-          │ branch API key          │ → e-mail / phone                       Developer's laptop (keeps 30,
-          │ 60 s polls              │                                        age private key in password
-   ┌──────┴──────────┬─────────────────┐                                     manager) → monthly copy to owner
+          │ branch API key          │ → e-mail / phone                       Developer's Linux laptop (keeps 30,
+          │ 60 s polls              │                                        as user posbackup; age private
+   ┌──────┴──────────┬─────────────────┐                                     key only in password manager)
    │ Hub branch 1    │ Hub branch 2    │ Hub branch 3    (Lahore; mini PC, systemd, SQLite;
    │ cloud_base_url =│ …               │ …                works fully when the cloud is down)
    │ https://pos.linecard.co           │
@@ -606,7 +687,9 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 
 ---
 
-## 17. Hostile review run 1 — disposition
+## 17. Hostile review disposition
+
+### 17.1 Run 1
 
 | # | Sev | Finding (short) | Outcome in v0.2 |
 |---|---|---|---|
@@ -614,10 +697,10 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | CD-2 | Major | Free-tier claim wrong; free plan closes after 6 months | **Fixed**: claim removed (§2); paid plan from day 1 (decision 1). |
 | CD-3 | Major | Pool crash on dropped connection; unit may give up | **Fixed**: C-6, `RestartSec=5`, `StartLimitIntervalSec=0`, DB windows in UTC (§3.1, §4.1). |
 | CD-4 | Major | Release tarball not buildable as described | **Fixed**: C-7 + exact build + smoke test (§7.1). |
-| CD-5 | Major | `restore-bump` missing from restores | **Fixed**: §7.3, §8.3, §8.4, D-3. |
+| CD-5 | Major | `restore-bump` missing from restores | **Fixed**: §7.3, §8.3, §8.4, RB-3 (order corrected in v0.3, CD2-5). |
 | CD-6 | Major | "Rotate a secret signs everyone out" false | **Fixed**: §6.2 + C-8. |
 | CD-7 | Major | No off-AWS copy; wrong reason; hub USB backup | **Fixed**: nightly encrypted dump + daily laptop pull (§8.2, D-4); go-live gate (decision 10). |
-| CD-8 | Major | Runbooks cannot run on the box | **Fixed**: psql client, wrappers, runbook updates (§4.2, §6.3, D-1). |
+| CD-8 | Major | Runbooks cannot run on the box | **Fixed**: psql client, wrappers, runbook updates (§4.2, §6.3, RB-1). |
 | CD-9 | Major | Node 22 EOL two months after pilot | **Accepted as dated risk** + follow-up N-1 (§4.3, D-5); monthly Node/Caddy patching. |
 | CD-10 | Major | Encryption conflict; resize unverified | **Fixed**: conflict stated, setup checks (§3.2); resize runbook, timed once (§3.6). |
 | CD-11 | Minor | Port 80 should stay open | **Fixed** (§5, §10). |
@@ -640,6 +723,29 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | CD-28 | Nit | Line references slightly off | **Fixed** (§1.1: `service.ts:28-31`, `cloud-admin.ts:112`). |
 | CD-29 | Nit | Rebuild list incomplete | **Fixed** (§8.1). |
 
+### 17.2 Run 2
+
+| # | Sev | Finding (short) | Outcome in v0.3 |
+|---|---|---|---|
+| CD2-1 | Major | Dump can fail silently (no pipefail, date-only check) | **Fixed**: bash `pipefail`, size checks, `latest.age` only on success, laptop checks date + size, monthly content check (§8.2). |
+| CD2-2 | Major | Unattended pull uses the sudo SSH key | **Fixed**: `posbackup` user, forced-command key that can only read `latest.age` (§8.2, §10.1). |
+| CD2-3 | Minor | Connect timeout does not stop a hung query | **Fixed**: `query_timeout` 10 s, migration client exempt (§3.3, C-6). |
+| CD2-4 | Minor | PITR password; `#` read differently | **Fixed**: new alphanumeric password after every restore; no quotes/comments in `cloud.env` (§3.3, §7.3). |
+| CD2-5 | Minor | Restore order; CLI cannot target the copy; 5-min rounding | **Fixed**: stop → bump → start; C-9 `--env-file`; rounded time (§7.2, §7.3, §8.3). |
+| CD2-6 | Minor | One hour for four jobs | **Fixed**: separate slots 02:00–04:00 PKT (decision 5). |
+| CD2-7 | Minor | Emergency sheet breakable by SSH hardening | **Fixed**: Reboot button first; keep-list; tested in setup and drill (§10.2). |
+| CD2-8 | Minor | psql/dump URL handling; password in process list | **Fixed**: `pg_service.conf` (§3.3, §6.3). |
+| CD2-9 | Minor | DNS location unknown | **Fixed**: Namecheap, outside AWS (D-7); re-pair note (§8.4). |
+| CD2-10 | Minor | Snapshot billing unverified | **Fixed**: marked unverified, keep 3 until the bill is read (§8.2, §13). |
+| CD2-11 | Minor | Simpler sign-out lever exists | **Fixed**: C-8 raises `credential_version`; rotation only on a leak (§6.2). |
+| CD2-12 | Nit | `StartLimitIntervalSec` placement | **Fixed**: `[Unit]`, reason stated (§4.1). |
+| CD2-13 | Nit | Laptop OS assumed | **Fixed**: owner confirmed Linux (D-6); script is plain, timer per OS. |
+| CD2-14 | Nit | Tarball contents and owner | **Fixed**: exact contents; `--no-same-owner` + `chown root` (§7.1, §7.2). |
+| CD2-15 | Nit | D-labels reused | **Fixed**: runbooks are RB-1–RB-4. |
+| CD2-16 | Nit | Wrong reason in §15 | **Fixed** (§15). |
+| CD2-17 | Nit | Extra backup layers | **Fixed**: golden snapshot and owner copy cut; 3 monthly snapshots (§8.2). |
+| CD2-18 | Nit | Drill dump target | **Fixed**: local PG 16 on the laptop, `--no-owner --no-privileges` (§8.3). |
+
 ---
 
 ## Sources (checked 2026-12-16)
@@ -660,4 +766,8 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 - Caddy automatic HTTPS (ports 80 + 443): <https://caddyserver.com/docs/automatic-https>
 - node-postgres Pool (error event): <https://node-postgres.com/apis/pool>
 - Node.js end of life: <https://endoflife.date/nodejs>
+- Lightsail IPv6 off per instance: <https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-enable-disable-ipv6.html>
+- Lightsail browser SSH requirements: <https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-securing-linux-unix-amazon-ec2-instances.html>
+- systemd `[Unit]` start limits: <https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html>
+- Caddy path matchers (exact match): <https://caddyserver.com/docs/caddyfile/matchers>
 - Latency: owner's own measurement from Lahore, 2026-12-16 (60 TCP connects per region, WiFi + mobile hotspot).
