@@ -1,6 +1,6 @@
-# Cloud deploy design — POS cloud on Amazon Lightsail (v1.4)
+# Cloud deploy design — POS cloud on Amazon Lightsail (v1.5)
 
-Status: **DESIGN v1.4, for owner review.** No spec, no code, no AWS change. After the owner approves,
+Status: **DESIGN v1.5, for owner review.** No spec, no code, no AWS change. After the owner approves,
 `backend-spec-writer` turns this into a spec; nothing is built before that.
 
 - Deploys from: `main` at `c6473330` (05 + 07 + Pass part 2 + language switch; `gate` and `tablet` green on that commit).
@@ -38,6 +38,8 @@ Status: **DESIGN v1.4, for owner review.** No spec, no code, no AWS change. Afte
   0 Blocker / 0 Major / 0 Minor / 1 Nit); fixed (§17.12).
 - **v1.4** folds in hostile review run 13 (`docs/reviews/cloud-deploy-design_hostile_run13.md`, APPROVE WITH FIXES,
   0 Blocker / 0 Major / 0 Minor / 2 Nit, both wording); fixed (§17.13).
+- **v1.5** folds in hostile review run 14 (`docs/reviews/cloud-deploy-design_hostile_run14.md`, APPROVE WITH FIXES,
+  0 Blocker / 0 Major / 0 Minor / 2 Nit, both runbook lines); fixed (§17.14).
 
 ### Changes in v1.3
 - A roll-forward that ends a restore (or follows an abandoned one) uses the same `--no-start` → `restore-bump` →
@@ -593,6 +595,10 @@ rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "
      5. **`systemctl enable --now pos-cloud`** → check a hub picks up config.
      Cloud writes after the restore point are lost; config edits made then are redone by hand; owner-day docs come
      back from hubs as they push.
+     6. **The old production DB** (CD14-1): keep it 7 days. It is the only place that still holds the config edits
+        made after the restore point — read them from its `config_audit` (`pos-cloud-psql` with a temporary `old`
+        service entry, removed afterwards) to redo them by hand. Then delete it with a final snapshot, as §3.6 does,
+        so it stops billing.
 - **One rule for every path** (CD8-4, CD12-1): once `pos-cloud-set-db` has pointed production at a restored DB, every
   way out of the restore — R found, roll-forward with D, or an abandoned restore followed by a roll-forward — uses the
   same order: **switch with `--no-start` when R is not `current`** (which leaves `previous` empty, so no later
@@ -689,7 +695,11 @@ password manager, then test the owner's emergency sheet (§10.2).
   or the newest laptop dump → **new database checklist** (§3.4a) → pick R exactly as in §7.3 step 3 (the restored DB's
   last migration against the deploy note) → `pos-cloud-deploy cloud-<R> --sha256 <hash> --no-start` → **`restore-bump` for every tenant** → `systemctl enable --now pos-cloud` → hubs pick up config (same
   order as §7.3, CD4-3). Setup never enables the service (§4.1), so a reboot during the rebuild cannot start the app
-  early (CD6-2). Target **under 2 hours**, drilled once.
+  early (CD6-2). **Laptop pull after a rebuild** (CD14-2): the new box has new SSH host keys (and, after an AWS
+  account loss, a new IP), so the unattended pull is refused until the laptop accepts the new key. On the laptop:
+  `ssh-keygen -R <old IP>`, update the IP in the pull script if it changed, check the new host-key fingerprint (shown
+  in the browser SSH session with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), then run one pull by hand.
+  Target **under 2 hours**, drilled once.
 - **AWS account lost**: the same rebuild in a new account (or another provider) from the laptop dump; at Namecheap
   (outside AWS, D-7) `pos.linecard.co` points to the new IP; hubs keep working with their branch API keys, which the
   dump holds as plain SHA-256 hashes (`hub-registration/service.ts:64`). A hub paired **after** the newest dump is
@@ -863,7 +873,8 @@ Runbooks (written with the spec):
   without downloading tarballs, CD10-1, CD10-2)
   and the **monthly routine**: Node + Caddy patching, the monthly DB snapshot (keep 3), the monthly dump content
   check (`age -d … | pg_restore --list`), and a look at the AWS bill.
-- **RB-3** new `docs/runbooks/cloud-restore.md` (PITR, snapshot, laptop dump, picking R from `schema_migrations`,
+- **RB-3** new `docs/runbooks/cloud-restore.md` (PITR, snapshot, laptop dump, keeping the old DB 7 days and reading
+  lost edits from its `config_audit` (CD14-1), re-trusting the laptop pull after a rebuild (CD14-2), picking R from `schema_migrations`,
   the one exit order for every path — `--no-start` switch when R is not `current`, **restore-bump**, `enable --now`
   (CD12-1, CD13-1) — drill §8.3, AWS account loss §8.4).
 - **RB-4** new `docs/runbooks/cloud-setup.md` — account steps: paid plan check, root MFA on two devices, IAM admin
@@ -1126,6 +1137,13 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 |---|---|---|---|
 | CD13-1 | Nit | "Every exit switches with `--no-start`" vs "R = `current` → no switch" | **Fixed**: "when R is not `current`" (§7.3, RB-3). |
 | CD13-2 | Nit | §4.1 "deploy after an abandoned restore" vs §7.3 | **Fixed**: only before `pos-cloud-set-db`; after it, §7.3's exit (§4.1). |
+
+### 17.14 Run 14
+
+| # | Sev | Finding (short) | Outcome in v1.5 |
+|---|---|---|---|
+| CD14-1 | Nit | Old DB after a restore: billing, and the only copy of lost edits | **Fixed**: keep 7 days, read `config_audit`, delete with a final snapshot (§7.3 step 6, RB-3). |
+| CD14-2 | Nit | Rebuilt box breaks the laptop pull (new host key / IP) | **Fixed**: `ssh-keygen -R`, IP update, fingerprint check, one pull by hand (§8.4, RB-3). |
 
 ---
 
