@@ -285,6 +285,24 @@ describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 
     expect(doc.sums.evidence.void.map((e) => e.label)).toEqual(['Naan · weighed']);
   });
 
+  it('[re-check F2] a pay-later takeaway bill (bill key, no bill_orders row) after a check print: Still open names it "#<token>", as the X does', async () => {
+    hub = await startOwnerHub();
+    const day = sessionId(hub);
+    const open = takeawayOrder(hub, { prefix: 'PL' });
+    const db = hub.deps.db;
+    db.prepare("UPDATE orders SET bill_key = 'KEY_PL' WHERE order_id = ?").run(open.order_id);
+    put(hub, [on(aBillOpened(), 'B_PL', { bill_id: 'B_PL', scope: 'key', seating_id: null, bill_key: 'KEY_PL', order_type: 'takeaway' })]);
+    expect(db.prepare("SELECT COUNT(*) FROM bill_orders WHERE bill_id = 'B_PL'").pluck().get()).toBe(0);
+    hub.clock.advance(1_000);
+    const t = hub.clock.branchNow();
+    db.prepare("INSERT INTO print_jobs (job_id, kind, printer_id, payload, created_at, acked_at) VALUES ('JPL', 'document', 'PR1', '{}', ?, ?)").run(t, t + 10);
+    db.prepare("INSERT INTO bill_print_jobs (job_id, bill_id, doc_kind, created_at) VALUES ('JPL', 'B_PL', 'check', ?)").run(t);
+    const token = db.prepare('SELECT token FROM orders WHERE order_id = ?').pluck().get(open.order_id) as number;
+    expect(token).toEqual(expect.any(Number));
+    const { doc } = await build(hub, day); // the bill is still open
+    expect(doc.live!.open_bills.filter((b) => b.ref === 'bill:B_PL').map((b) => b.label)).toEqual([`#${token}`]);
+  });
+
   it('[v0.9.7 §21 Q07-68] an open takeaway: the check print is found by the line\'s order (its bill key), so the removal counts before payment', async () => {
     hub = await startOwnerHub();
     const day = sessionId(hub);

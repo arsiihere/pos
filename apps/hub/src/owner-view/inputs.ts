@@ -16,7 +16,7 @@ import {
 } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
-import { ORDER_CHECK_SHOWED_BEFORE } from '../billing/check-printed.js';
+import { BILL_KEY_FIRST_ORDER, ORDER_CHECK_SHOWED_BEFORE } from '../billing/check-printed.js';
 import { hubBilling } from '../billing/defaults.js';
 import { deskReport } from '../billing/queries/desk-money.js';
 import { loadReportInput } from '../billing/queries/reports.js';
@@ -108,14 +108,16 @@ SELECT m.stock_item_id, m.qty_stock_units, m.unit_cost_micro, m.actor_id, json_e
 
 /**
  * Read 12 (§7.5): the label facts of the bills, orders and seatings the doc names: a bill's seating table, else its first
- * order's type / token / car type; an order's type / token / car type and its seating's table; a seating's table. Never a
+ * order's type / token / car type (by bill_orders, else by its bill key: re-check F2); an order's type / token / car type and its seating's table; a seating's table. Never a
  * plate, a name, a phone or a key. Plus MIN(bill_payments.added_at) of the open X's payments to verify (§3.5).
  */
 const LABELS_SQL = `
 SELECT 'bill' AS k, b.bill_id AS id, b.order_type, s.primary_table_id AS table_id, o.token, o.car_type, NULL AS at
   FROM json_each(@bill_ids) j JOIN bills b ON b.bill_id = j.value
   LEFT JOIN seatings s ON s.seating_id = b.seating_id
-  LEFT JOIN orders o ON o.order_id = (SELECT bo.order_id FROM bill_orders bo WHERE bo.bill_id = b.bill_id ORDER BY bo.order_id LIMIT 1)
+  LEFT JOIN orders o ON o.order_id = COALESCE(
+    (SELECT bo.order_id FROM bill_orders bo WHERE bo.bill_id = b.bill_id ORDER BY bo.order_id LIMIT 1),
+    ${BILL_KEY_FIRST_ORDER('b')})
 UNION ALL
 SELECT 'order', o.order_id, o.order_type, s.primary_table_id, o.token, o.car_type, NULL
   FROM json_each(@order_ids) j JOIN orders o ON o.order_id = j.value
