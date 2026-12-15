@@ -53,6 +53,11 @@ export interface ScreenlessActionsProps {
   mode?: CompletionMode;
   /** ⚠️ 03b v1.0.45 KR3-1: the pills the row shows (marks.ts rowView decides): start = Start + Done; absent = by the stage */
   show?: 'start' | 'done' | 'undo' | null;
+  /**
+   * ⚠️ 03b v1.0.46 KR3-18: the line is not fired and its fire time has come (marks.ts dishLate `due_now`): its Start is one
+   * tap — the early Start at once, no "Due … · Start now?" (that ask stays for a line not due yet)
+   */
+  dueNow?: boolean;
 }
 
 /**
@@ -93,7 +98,7 @@ const ICON = {
   undo: 'M9 14L4 9l5-5',
 };
 
-export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule, utcOffsetMs = 0, mode = null, show }: ScreenlessActionsProps) {
+export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule, utcOffsetMs = 0, mode = null, show, dueNow = false }: ScreenlessActionsProps) {
   const busy = useRef(false);
   const doneBtn = useRef<HTMLButtonElement>(null);
   // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): Done on a line whose ticket is not on paper at a printing station
@@ -237,7 +242,7 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
       className={`btn pl__pill btn--${action}${action === 'undo' && undoGuarded ? ' btn--guard' : ''}`}
       disabled={!up || (action === 'undo' && undoGuarded)}
       aria-label={label}
-      onClick={() => void run(action)}
+      onClick={() => void (action === 'start' && dueNow ? run('start', false, true) : run(action))}
     >
       <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
         <path d={ICON[action]} />
@@ -300,12 +305,15 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
   if (line.handed_over) return null;
   // ⚠️ KR3-1: the pill rowView decided (absent: by the stage — a waiting line Start, a cooking one Done, a done one Undo)
   const which = show !== undefined ? show : line.stage === 'added' ? 'start' : line.stage === 'cooking' ? 'done' : 'undo';
-  // ⚠️ owner ruling 14 Dec 2026 (KR3-1, STAB-3): a waiting line shows Start AND Done (Done at the row's very end, so it
-  // stays where it is when the line starts and Start goes); Done on it asks "Not started yet" (KQ25-7)
+  // ⚠️ 03b v1.0.46 KR3-22 (the design, Final / Taps3: one pill at a time): a waiting line shows Start only, on every
+  // station (owner ruling 14 Dec 2026, STAB-3 kept); once it cooks, the flame and Done in Start's place. KQ25-7's "Not
+  // started yet" stays for a Done the hub answers "not started" (this screen's view was behind)
   if (which === 'start')
     return (
       <>
-        <span className="pl__ia">{[btn('start', t('pass.r3.start')), btn('done', t('pass.r3.done'))]}</span>
+        {/* ⚠️ 03b v1.0.46 KR3-19 (QA BUG-17, kept from the takeover panel): a single-tap station never shows a Start the
+            hub refuses — its waiting row offers Done only */}
+        <span className="pl__ia">{mode === 'single_tap' ? btn('done', t('pass.r3.done')) : btn('start', t('pass.r3.start'))}</span>
         {ask}
         {startAsk}
         {notStartedAsk}

@@ -15,6 +15,7 @@ import { groupBillLines } from '../../billing/parts';
 import { paidBillMinor, receiptLeft, receiptReturned, receiptShare, receiptSplit, receiptsOf, sharesElsewhere, refundedInFull, type DeskSplit } from '../model';
 import { returnLineText } from '@pos/domain';
 import type { VerifyState } from '../../billing/contracts';
+import { qtyText } from '../../../i18n/line-qty';
 
 // 05 v1.0.43 DU-4, DU-17 (frames PaidToday, PaidTodaySearch, ReopenSheet, ReopenGiveBack, ReturnItemSheet,
 // ReturnGiveBack, ReturnGiveBackUrdu; gen/frames_flows.py `paid_rows`, `paid_panel`, `reopen_*`; frames_r2.py
@@ -254,7 +255,7 @@ export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onRetu
               <div key={`${x.invoice_id}:${x.order_item_id}`} className="tk-banner tk-banner--warn dk-x-r14" data-share-left={x.invoice_ref}>
                 <Ico n="undo" />
                 {/* ⚠️ 05 v1.0.91 QA26-9: the share left on that receipt reads "½ of 1 × …" (returnLineText) */}
-                <span className="grow">{fill(t('billing.desk.share_left'), { item: returnLineText(x.name, x.units, receiptShare(bill, x.invoice_id)), ref: x.invoice_ref })}</span>
+                <span className="grow">{fill(t('billing.desk.share_left'), { item: returnLineText(x.name, x.units, receiptShare(bill, x.invoice_id), bill.lines.find((y) => y.order_item_id === x.order_item_id)) /* ⚠️ 05 v1.0.94 D7G-1 */, ref: x.invoice_ref })}</span>
                 <button type="button" className="tk-btn" onClick={() => onReturnShare(x.invoice_id, { [x.order_item_id]: x.units })}>
                   {fill(t('billing.desk.share_return'), { ref: x.invoice_ref })}
                 </button>
@@ -636,7 +637,7 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
           return (
             <div key={l.order_item_id} className={`dk-ln dk-u2-ret${n > 0 ? ' dk-u2-on' : ''}`}>
               <span className="q" dir="ltr">
-                {max}×
+                {qtyText({ ...l, units: max }) ?? '—' /* ⚠️ 05 v1.0.94 D7G-1: a weighed line its weight */}
               </span>
               <span className="n">{l.name}</span>
               <Money m={l.base_minor} />
@@ -702,7 +703,7 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill:
   const what = lines
     .map((l) => {
       const line = bill.lines.find((x) => x.order_item_id === l.order_item_id);
-      return line ? returnLineText(line.name, l.units, share) : null;
+      return line ? returnLineText(line.name, l.units, share, line) : null; // ⚠️ 05 v1.0.94 D7G-1
     })
     .filter((x): x is string => x !== null)
     .join(', ');

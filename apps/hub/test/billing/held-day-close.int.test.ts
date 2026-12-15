@@ -82,7 +82,7 @@ describe('[05 v1.0.72 QA14-12] the day close never carries a held round', () => 
     await start();
     await t8();
     const x = await read<{ held_orders: Array<{ order_id: string; identifier: string; lines: Array<{ name: string; units: number }> }> }>(desk, '/queries/x-report');
-    expect(x.held_orders).toEqual([{ order_id: 'NAAN_ROUND', identifier: expect.any(String), lines: [{ name: 'Naan', units: 4 }] }]);
+    expect(x.held_orders).toEqual([{ order_id: 'NAAN_ROUND', identifier: expect.any(String), lines: [{ name: 'Naan', units: 4, sale_unit: 'piece', quantity: 1 }] }]); // ⚠️ 05 v1.0.94 D7G-1: + sale_unit / quantity
     expect(x.held_orders).toEqual((guard() as unknown as { details: { orders: unknown[] } }).details.orders);
     ok(await post(hub, desk, 'send-held-order', 'SendHeldOrder', { order_id: 'NAAN_ROUND' }));
     expect((await read<{ held_orders: unknown[] }>(desk, '/queries/x-report')).held_orders).toEqual([]);

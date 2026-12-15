@@ -207,6 +207,10 @@ export interface BillViewLine {
   order_id: string;
   name: string;
   units: number;
+  /** ⚠️ 05 v1.0.94 D7G-1 (additive): the sale unit and weight (g / ml; null while waiting for one); absent = an older hub
+   *  (pieces). Every place that shows the line's quantity reads `lineQtyText` / `lineItemText` (@pos/domain) */
+  sale_unit?: 'piece' | 'g' | 'ml' | null;
+  quantity?: number | null;
   /** §3.1 base. ⚠️ 05 v1.0.44 DB-41: a `pending_void` line keeps its full base while the void waits (the bill as it
    *  stands now); DB-42: on a CLOSED bill the invoiced amount, `returned_units` beside it (credit: `returns[]`) */
   base_minor: number;
@@ -650,7 +654,7 @@ export interface XReportView {
   /** ⚠️ 05 v1.0.72 QA14-21: the previous business day (its date and Z number); null = none; absent on an older hub */
   prev_day?: { business_date: string; z_no: number } | null;
   /** ⚠️ 05 v1.0.74 QA16-17: the held (unsent) rounds the day close refuses over (the guard's list); absent on an older hub */
-  held_orders?: Array<{ order_id: string; identifier: string; lines: Array<{ name: string; units: number }> }>;
+  held_orders?: Array<{ order_id: string; identifier: string; lines: Array<{ name: string; units: number; /** ⚠️ 05 v1.0.94 D7G-1 */ sale_unit?: string | null; quantity?: number | null }> }>;
   /** ⚠️ 05 v1.0.76 QA17-19: the kitchen still working — paid lines not fired, cooking, not served / handed over, late
    *  (absent on an older hub) */
   kitchen_open?: { unfired_paid: KitchenOrderRow[]; cooking: KitchenOrderRow[]; waiting: KitchenOrderRow[]; late: KitchenOrderRow[] };
@@ -866,6 +870,6 @@ export interface KitchenOrderRow {
   order_id: string;
   identifier: string;
   order_type: string;
-  lines: Array<{ name: string; units: number }>;
+  lines: Array<{ name: string; units: number; /** ⚠️ 05 v1.0.94 D7G-1 */ sale_unit?: string | null; quantity?: number | null }>;
   late_min?: number;
 }

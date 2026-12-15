@@ -10,6 +10,7 @@ import { SegLocal, Sheet } from './parts';
 import { groupBillLines } from '../../billing/parts';
 import { t as i18n } from '../../../i18n';
 import { fill } from '../../../i18n/en';
+import { isWeighed, qtyText } from '../../../i18n/line-qty';
 
 // 05 v1.0.43 DU-15 (frames SplitSheet, SplitItems, SplitPay, SplitUrdu; gen/frames_flows.py `split_*`): Split in one
 // tap — Equal (chips 2 – 6) · By items (a person number per line, unpaid units only, DG-10) · By amount; then the
@@ -51,6 +52,8 @@ export interface ItemRow {
   /** the plan lines of this chunk: a part line's ids with units 1, else the line with the chunk's units (+ the
    *  line's deal parts / option children, whole: ⚠️ 05 v1.0.91 QA26-1) */
   parts: Array<{ order_item_id: string; units: number }>;
+  /** ⚠️ 05 v1.0.94 D7G-1: a weighed line's weight ("1.25 kg"), shown after its name; absent = a piece line */
+  weight?: string;
   /** ⚠️ 05 v1.0.91 QA26-1: a free (Rs 0, comped) line — never picked, placed by `placeOf` */
   free?: true;
   /** ⚠️ 05 v1.0.91 QA26-1: a free row's anchor — the first paid row of the same line (its other units / parts); null = none */
@@ -84,10 +87,12 @@ export function itemRows(b: DeskBill, people: number): ItemRow[] {
     const names = rides.length === 0 ? {} : { riders: [...new Set(rides.map((x) => x.name))] };
     // a free line (Rs 0, comped) and a line with riders move whole: one row (§3.8 deal whole, option with its parent)
     const free = l.base_minor === 0 && l.tags.includes('comp');
+    const wt = isWeighed(l) ? qtyText(l) : null; // ⚠️ 05 v1.0.94 D7G-1
+    const weight = wt === null ? {} : { weight: wt };
     if (free || rides.length > 0) {
       const key = `${l.order_item_id}#0`;
       const anchor = free ? (l.part_of != null ? (firstPaid.get(l.part_of) ?? null) : null) : null;
-      out.push({ key, order_item_id: l.order_item_id, name: l.name, units: left, amount: l.base_minor, parts: [...pool, ...extra], ...(free ? { free: true as const, with: anchor } : {}), ...names });
+      out.push({ key, order_item_id: l.order_item_id, name: l.name, units: left, amount: l.base_minor, parts: [...pool, ...extra], ...(free ? { free: true as const, with: anchor } : {}), ...names, ...weight });
       if (!free && l.part_of != null && !firstPaid.has(l.part_of)) firstPaid.set(l.part_of, key);
       continue;
     }
@@ -107,7 +112,7 @@ export function itemRows(b: DeskBill, people: number): ItemRow[] {
       }
       const key = `${l.order_item_id}#${i++}`;
       if (l.part_of != null && !firstPaid.has(l.part_of)) firstPaid.set(l.part_of, key);
-      out.push({ key, order_item_id: l.order_item_id, name: l.name, units: u, amount: Math.round((l.base_minor * u) / l.units), parts: take });
+      out.push({ key, order_item_id: l.order_item_id, name: l.name, units: u, amount: Math.round((l.base_minor * u) / l.units), ...weight, parts: take });
       given += u;
     }
   }
@@ -267,7 +272,7 @@ export function SplitSheet({ bill, billRef, onCancel, onSplit, busy, preview, er
             const name = (
               <span className="n">
                 {r.name}
-                {r.units > 1 ? ` ×${r.units}` : ''}
+                {r.weight !== undefined ? ` · ${r.weight}` : r.units > 1 ? ` ×${r.units}` : ''}
                 {r.riders !== undefined && <small className="dk-u2-riders"> · {r.riders.join(', ')}</small>}
               </span>
             );

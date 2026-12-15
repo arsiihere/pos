@@ -134,6 +134,10 @@ export interface BillView {
     name: string;
     options: LineView['options'];
     units: number;
+    /** ⚠️ 05 v1.0.94 D7G-1 (additive): the line's sale unit and weight (g / ml; null while it waits for a weight) — a
+     *  weighed line shows its weight ("1.25 kg"), never "1×" (`lineQtyText`) */
+    sale_unit: LineView['sale_unit'];
+    quantity: number | null;
     base_minor: number;
     tax_profile_id: string | null;
     /** ⚠️ 05 v1.0.53 S6b (02b v1.0.38): `held` = a line of a held round (on the bill, not sent to the kitchen yet) */
@@ -1015,6 +1019,8 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       name: l.name,
       options: l.options,
       units: l.live_units,
+      sale_unit: l.sale_unit, // ⚠️ 05 v1.0.94 D7G-1
+      quantity: l.quantity,
       // ⚠️ 05 v1.0.41 DB-25: the base of the units not returned (a returned unit is struck, base 0) — on a reopened bill.
       // ⚠️ 05 v1.0.44 DB-42: a CLOSED bill keeps the invoiced base, `returned_units` beside it (the credit is the credit
       // note's, `returns[]`), never a zeroed line

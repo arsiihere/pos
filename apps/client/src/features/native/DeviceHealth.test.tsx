@@ -36,6 +36,7 @@ function bridge(h: NativeHealth | null): NativeBridge & { openSetting: ReturnTyp
     setSession: async () => {},
     setDeviceContext: async () => {},
     reportShown: async () => {},
+    vibrate: async () => false, // ⚠️ 05b v1.0.3 TB-4
     health: vi.fn(async () => h),
     openSetting: vi.fn(async () => {}),
     setWakeLock: vi.fn(async () => {}),

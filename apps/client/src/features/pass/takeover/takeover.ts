@@ -26,6 +26,8 @@ export interface Takeovers {
   subscribe(listener: () => void): () => void;
   onEnded(listener: (e: TakeoverEnded) => void): () => void;
   prune(): void;
+  /** ⚠️ 03b v1.0.46 KR3-18: the last station_plan per station (every station's, taken over or not): a line's fire time */
+  plans(): ReadonlyMap<string, StationPlanBody>;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -87,7 +89,10 @@ export function createTakeovers(deps: { now: () => number }): Takeovers {
         changed();
         return;
       }
-      if (frame.type === 'station_plan') plans.set(frame.station_id, { station_id: frame.station_id, as_of_seq: frame.as_of_seq, lines: frame.lines });
+      if (frame.type === 'station_plan') {
+        plans = new Map(plans).set(frame.station_id, { station_id: frame.station_id, as_of_seq: frame.as_of_seq, lines: frame.lines });
+        changed(); // ⚠️ KR3-18: a next-round dish's ⏲ time follows its plan
+      }
       if (frame.type === 'station_takeover') {
         if (frame.active) {
           if (frame.view === undefined) return;
@@ -106,6 +111,7 @@ export function createTakeovers(deps: { now: () => number }): Takeovers {
       for (const store of stores.values()) store.apply(frame);
     },
     stores: () => stores,
+    plans: () => plans,
     version: () => version,
     subscribe(listener) {
       listeners.add(listener);

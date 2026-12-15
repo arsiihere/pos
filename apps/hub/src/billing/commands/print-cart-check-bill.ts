@@ -87,8 +87,8 @@ function cartLineView(c: CartBillLine, base_minor: number, now: number): LineVie
     item_id: null,
     deal_id: null,
     name: c.name,
-    sale_unit: 'piece',
-    quantity: c.units,
+    sale_unit: c.sale_unit ?? 'piece', // ⚠️ 05 v1.0.94 D7G-1: a weighed cart line prints its weight
+    quantity: c.sale_unit === undefined || c.sale_unit === 'piece' ? c.units : (c.quantity ?? null),
     units: c.units,
     live_units: c.units,
     comped_units: 0,

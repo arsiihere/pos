@@ -9,7 +9,7 @@ import { LineTimer, timerOf } from './LineTimer';
 import { isReturn, MarkTag, ON_TOP, returnWhy } from './MarkTag';
 import { priorityText } from './parts';
 import { Placeholder } from './Placeholder';
-import { qtyText } from './qty';
+import { lineQty } from './qty';
 
 // 03b v1.0.8 §3.3, #70, #71, Q-50 (K2; frames 03b-C01–C05, 03b-B04): one Now card = one line, never merged.
 // Content: identifier, mark tag (+ the return reason), the slot tags (03c `printed`), "Ready-made" for a from-stock
@@ -111,7 +111,7 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
           <LineTimer row={row} detail={d} nowMs={nowMs} compact={compact} />
         </div>
         <div className="kl__it">
-          <span className="q">{qtyText(d.units)}</span>
+          <span className="q">{lineQty(d) /* ⚠️ 05 v1.0.94 D7G-1 */}</span>
           <bdi>{d.item_name}</bdi>
         </div>
         {sub !== null && <div className="kl__sub">{sub}</div>}

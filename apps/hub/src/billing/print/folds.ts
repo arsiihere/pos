@@ -33,7 +33,7 @@ import { hubTime } from '../../lib/hub-time.js';
 import { hubBilling } from '../defaults.js';
 import { activePrinter } from '../commands/print-check-bill.js';
 import { docFiscalState } from '../commands/print-docs.js';
-import { lineOptionsSql, parseLineOptions } from './line-options.js';
+import { lineOptionsSql, lineWeightsSql, parseLineOptions, parseLineWeights } from './line-options.js';
 import { reportStaffIds, staffNamesOf } from '../queries/reports.js';
 
 export const BILL_PRINT_EVENT_TYPES = ['ZReportIssued', 'InvoiceCredited', 'PaymentAdded'] as const;
@@ -120,15 +120,16 @@ const CREDIT_JOB = `INSERT OR IGNORE INTO bill_print_jobs (job_id, bill_id, doc_
 const CREDIT = `
 SELECT i.invoice_id, f.state AS fiscal_state, i.fiscal_number, i.qr_payload,
        b.id_type AS buyer_type, substr(b.id_value, -4) AS buyer_last4, n.display_name AS cashier_name,
-       -- ⚠️ 05 v1.0.69 DQ2-1: the options of the credited lines (the first ?: the event's lines, as JSON)
-       ${lineOptionsSql('?')} AS line_options_json,
+       -- ⚠️ 05 v1.0.69 DQ2-1: the options of the credited lines (@lines: the event's lines, as JSON)
+       ${lineOptionsSql('@lines')} AS line_options_json,
+       ${lineWeightsSql('@lines')} AS line_weights_json, -- ⚠️ 05 v1.0.94 D7G-1
        -- ⚠️ 05 v1.0.79 QA18-24: one part of a split bill (its service charge is a share)
        (SELECT COUNT(*) FROM bill_splits s WHERE s.bill_id = i.bill_id) > 1 AS split_part
 FROM invoices i
 LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
 LEFT JOIN invoice_buyers b ON b.invoice_id = i.ref_invoice_id
 LEFT JOIN staff_names n ON n.staff_id = i.closed_by
-WHERE i.invoice_id = ? AND i.series = 'credit'`;
+WHERE i.invoice_id = @id AND i.series = 'credit'`;
 interface CreditRow {
   invoice_id: string;
   fiscal_state: string | null;
@@ -138,6 +139,7 @@ interface CreditRow {
   buyer_last4: string | null;
   cashier_name: string | null;
   line_options_json: string | null; // ⚠️ 05 v1.0.69 DQ2-1
+  line_weights_json: string | null; // ⚠️ 05 v1.0.94 D7G-1
   split_part: 0 | 1; // ⚠️ 05 v1.0.79 QA18-24
 }
 
@@ -196,7 +198,7 @@ function printCreditDoc(
   const printer = routed === null ? null : activePrinter(db, routed);
   if (printer === null) throw new Skip('no_printer');
   if (db.prepare(CREDIT_JOB).run(job_id, invoice.bill_id, invoice.invoice_id, event.recorded_at).changes === 0) return; // already printed
-  const row = db.prepare(CREDIT).get(JSON.stringify({ lines: invoice.lines }), invoice.invoice_id) as CreditRow | undefined;
+  const row = db.prepare(CREDIT).get({ lines: JSON.stringify({ lines: invoice.lines }), id: invoice.invoice_id }) as CreditRow | undefined;
   if (row === undefined) throw new Skip('invoice_missing');
   const billing = hubBilling(config);
   const types = (billing.jurisdiction.rules ?? []).flatMap((r) => r.buyer_id.accepted_types);
@@ -205,7 +207,7 @@ function printCreditDoc(
       ? null
       : { type_label: types.find((t) => t.type === row.buyer_type)?.label ?? row.buyer_type, last4: row.buyer_last4.slice(-4) };
   const doc = buildCreditNoteDoc(
-    { invoice, buyer_id: buyer, fiscal: docFiscalState(row), duplicate: null, cashier_name: row.cashier_name, cause: creditCause(invoice), line_options: parseLineOptions(row.line_options_json), split_part: row.split_part === 1, ...(o.give_back === undefined ? {} : { give_back: o.give_back }) }, // Q-3: the last 4; ⚠️ 05 v1.0.69 DQ2-1; ⚠️ 05 v1.0.73 QA15-19
+    { invoice, buyer_id: buyer, fiscal: docFiscalState(row), duplicate: null, cashier_name: row.cashier_name, cause: creditCause(invoice), line_options: parseLineOptions(row.line_options_json), line_weights: parseLineWeights(row.line_weights_json), split_part: row.split_part === 1, ...(o.give_back === undefined ? {} : { give_back: o.give_back }) }, // Q-3: the last 4; ⚠️ 05 v1.0.69 DQ2-1; ⚠️ 05 v1.0.73 QA15-19
     {
       width_cols: printer.paper_width_mm === 58 ? 32 : 48,
       currency_exponent: currencyExponent(invoice.currency_code),

@@ -11,6 +11,7 @@ import { showOrderError, Sheet, voidOffered, type LineOrder } from '../view/Line
 import { VoidButton } from '../../../voids/ui';
 import { reasonPayload, reasonReady, RemoveReason, takesLastLine, type RemoveReasonState } from '../../../voids/RemoveReason';
 import { lineStage, removeBlock, stageText } from '../view/stage';
+import { isWeighed, qtyText } from '../../../../i18n/line-qty';
 
 // 02b v1.0.11 §8 Table view, §3.5, §6.2 (frame 02b-D31 Remove): remove units of one order's lines before the kitchen
 // starts (stage 1), free, no approval. A line past stage 1 points to Void (04 §8: the line's own Void sheet, for the
@@ -137,7 +138,10 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
           const on = n !== undefined;
           const stage = lineStage(line);
           const stageWord = stage === null ? '' : stageText(stage, shell.clock.utcOffsetMs);
-          const sub = on
+          // ⚠️ 05 v1.0.94 D7G-1: a weighed line reads its weight ("1.25 kg"), never "1 of 1"
+          const sub = on && isWeighed(line)
+            ? (qtyText({ ...line, units: line.live_units }) ?? '')
+            : on
             ? fill(t('remove.of'), { n: String(n), m: String(line.live_units) })
             : line.line_kind === 'deal'
               ? fill(t('remove.parts_follow'), { stage: t('stage.later') })

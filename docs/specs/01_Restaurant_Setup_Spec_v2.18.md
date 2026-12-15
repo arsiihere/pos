@@ -2,7 +2,7 @@
 
 ## Owner app language switch (owner 2026-12-15) — v2.18
 
-⚠️ Changed by v2.18 (owner 2026-12-15, after 07's final check: the owner app had no way to pick Urdu; Chrome's stored setting had to be edited). On v2.16 (**v2.17** is taken by `lane-05/pass-r3b`, the Pass part 2 row A-4 (03b v1.0.46), not yet merged; when it lands, the later of the two merges carries both sections). **Client only:** no endpoint, wire field, event, migration, error code or server-side preference. Follows 02b v1.0.30 **QK-3** (the staff app's person-menu switch) and reuses its picker and `chooseLanguage`. 07 v0.9.10 points here for the hub page `/admin/owner/`.
+⚠️ Changed by v2.18 (owner 2026-12-15, after 07's final check: the owner app had no way to pick Urdu; Chrome's stored setting had to be edited). On v2.17 (the Pass part 2 row A-4 below, APPROVED 2026-12-15; this section was written on v2.16 in parallel and carried onto v2.17 at the merge). **Client only:** no endpoint, wire field, event, migration, error code or server-side preference. Follows 02b v1.0.30 **QK-3** (the staff app's person-menu switch) and reuses its picker and `chooseLanguage`. 07 v0.9.10 points here for the hub page `/admin/owner/`.
 
 | Row | Ruling | Change | Where | Tests |
 |---|---|---|---|---|
@@ -11,6 +11,14 @@
 | LS-3 | Same ruling: also on the hub page `/admin/owner/` (07). | The hub page `/admin/owner/` (07 §8, the same screens as the owner app's Dashboard) shows the same picker under the screens, next to the note "The owner sees these same figures on the owner app."; a pick switches the page at once. On the hub origin the choice is shared with the other hub pages (S49: one `pos-lang` per origin). | 07 v0.9.10 §8 hub page | client `AdminOwner.test` "[01a v2.18 LS-3]": the picker shows on the signed-in page; a pick switches to Urdu and stores the choice |
 
 Not in this row: a server-side language per owner account (one phone, one device choice is enough; it would need an API field and a migration), and Urdu for the other 01a pages' untranslated keys (`urdu-todo.md`, unchanged: they still fall back to English per S49).
+
+## Pass late and buzz settings (03b v1.0.46 Pass redesign part 2) — v2.17
+
+**v2.17 — DRAFT (needs the owner's OK with 03b v1.0.46; the version number is provisional).** One row, applied by lane `lane-05/pass-r3b`. Markers "⚠️ Changed by 03b v1.0.46 (row A-4)" sit in the sections it names.
+
+| Row | Change | Where |
+|---|---|---|
+| A-4 | `branch_engine_settings` gains three Pass settings (cloud migration **0031**; renumbered at the merge after 07's `0030_owner_view`): **`dish_late_pct INT NOT NULL DEFAULT 150 CHECK (110–400)`** — a cooking dish is late on the Pass at this percent of its cooking time (03b KR3-18; 150 = 1.5 ×); **`pass_vibrate BOOLEAN NOT NULL DEFAULT true`** — the Pass buzzes 150 ms when something becomes late (03b KR3-20); **`pass_sound BOOLEAN NOT NULL DEFAULT false`** — and plays a short sound. 0031 bumps `config_version` of every branch (the release bump, as 0017 / 0029) (as 0012, AD-9), so a hub on the old version receives the keys. Snapshot V4 `engine_settings` carries the three as **optional** keys (same schema version, R29); absent → the hub / client default (`HUB_ENGINE_SETTING_DEFAULTS`: 150, true, false). The engine ignores them. The owner's Kitchen timing page shows them in "Kitchen screens and the pass" (a percent box, two switches). | `apps/cloud/src/db/migrations/0031_pass_late_buzz.sql`, `modules/config-sync/builder.ts`; `@pos/events` `config.ts`, `admin/staff.ts`; client `owner/branches/KitchenTiming.tsx` |
 
 ## 08c chips, chip kinds, Meal people snapshot key (owner 2026-12-08) — v2.16
 
@@ -783,6 +791,8 @@ An item is **stock-tracked** at a branch when its route is at a slot station and
 > *As built, 02p task 4 (owner rulings 2026-11-08, AD-10–AD-12):* the five `branch_engine_settings` columns of §5.2a (`queue_auto_send_max_ms`, `zone_undo_ms`, `slow_item_threshold_ms`, `served_estimate_ms`, `comp_reason_chips`) are delivered in the top-level `engine_settings` beside the A-12 fields (no new `settings` key, AD-10); an archived zone is delivered with `is_archived: true` and `routes: []`, `stock_items: []` (its cloud rows stay and apply again on restore, AD-9; AD-11); `routes[]` and `stock_items[]` are sorted by `item_id` (AD-12). Zones of an archived floor are not delivered (`floors[]` holds active floors only; such zones are all archived, §6.4; AD-14).
 
 > ⚠️ Changed by 03b v1.0.1 (A-1): snapshot V4 `engine_settings` also carries `ready_window_ms` and `kds_offline_ms` as **optional** integers (same schema version, R29); the hub reads `branchConfig()?.engine_settings.<key> ?? <hub default>` (60 000, 30 000).
+>
+> ⚠️ Changed by 03b v1.0.46 (row A-4): and `dish_late_pct`, `pass_vibrate`, `pass_sound` (optional; absent → 150 / true / false).
 
 > ⚠️ Changed by 08d v1.0 (A-1): snapshot V4 `engine_settings` also carries **optional** `inventory_variance_pct_bp` and `inventory_variance_value_minor` (integers; the builder always sends them; a hub that finds them absent uses 300 / 50 000); read only by the hub's daily sheet (08 Part D S16); the engine ignores them.
 
@@ -1160,6 +1170,8 @@ The "slot station ⇒ no program" and "batch station ⇒ program" rules (§3.3) 
 > ⚠️ Changed by 01a v2.4.4 (owner ruling 2026-11-12, Q-19): the `comp_reason_chips` default is "Late", "Wrong item", "Quality", "Guest" (was: … "Guest", "Other"); "Other" is a fixed client chip sending `'other'` (02b v1.0.11 §3.9). Set by a **new** cloud migration; `0009_zones.sql` stays as merged. ⚠️ Owner ruling 2026-11-12, Q-28 = Rec: that new cloud migration also removes a stored "Other" label (exact text, any case) from every existing branch's `comp_reason_chips`, so the client's fixed Other chip is the only one and the note rule holds.
 
 > ⚠️ Changed by 03b v1.0.1 (A-1): `branch_engine_settings` also gains `ready_window_ms INT NOT NULL DEFAULT 60000 CHECK (15000–300000)` (the Pass "ready" re-send window, 03b §3.5) and `kds_offline_ms INT NOT NULL DEFAULT 30000 CHECK (10000–300000)` (a dark KDS screen, 03b §3.6); `served_estimate_ms` gets `CHECK (served_estimate_ms IS NULL OR BETWEEN 60000 AND 1800000)` (`null` = no estimate). Migration `0012_kds_settings.sql` sets `served_estimate_ms = 180000` on the rows that exist when it runs, so the pilot runs with the estimate on; a migration is not an owner write (no audit row).
+>
+> ⚠️ Changed by 03b v1.0.46 (row A-4): and `dish_late_pct INT NOT NULL DEFAULT 150 CHECK (110–400)`, `pass_vibrate BOOLEAN NOT NULL DEFAULT true`, `pass_sound BOOLEAN NOT NULL DEFAULT false` (migration 0031, bumps `config_version`).
 
 > ⚠️ Changed by v2.7.3 (owner 2026-11-22, STAB-5 proposal §3.4, §6 Q2), rows PT-1, PT-2: `branch_engine_settings` also gains **`show_part_times_to_customers BOOLEAN NOT NULL DEFAULT true`** (05 v1.0.33 §3.16: the takeaway receipt prints a split line's per-part ready times). New cloud migration **`0016_part_times.sql`** adds it and bumps `config_version` for every branch with a settings row (the hub compares versions for equality, AD-9 as 0012); no audit row. The owner settings wire `BranchEngineSettings` (01b) carries it as `boolean`, written and returned like `returns_boost` (S26: an unchanged value writes no audit row and no bump).
 
@@ -1749,6 +1761,8 @@ Rules: React function components; UI kit classes on plain elements (bundled, S35
 > ⚠️ Changed by v2.11 owner clarification (PT-4): The **Points** page offers **Receives**, with **All order types** or the Dine-in / Takeaway / Parking checkboxes. ⚠️ Changed by run 3 (R3-m-1): The retained read-only Delivery chip counts toward the effective set. Omit `order_types` on unrelated edits, and count routing changes in dirty state. Selecting All explicitly saves `'all'`. Disable Save in specific mode when the effective set is empty. ⚠️ Changed by run 3 (R3-M-5): The station picker is labelled **Default Pass**. It explains fallback and ties, with specific tie warnings on the hub’s Kitchen screens page (03b §3.8). ⚠️ Changed by run 3 (R3-B-1): Archive may move outstanding and returned work. Show the §6.9a validation message if refused and treat a saved cloud change as pending until hub apply. English and Urdu strings. Test 222.
 
 > ⚠️ Changed by 03b v1.0.2 §4.5 B-2 (01a v2.4.2, owner ruling (a) 2026-11-11): three kitchen-timing boxes — the "Kitchen timing" group gains "Kitchen screens and the pass": Ready window (`ready_window_ms`, 0.25–5 min), KDS offline (`kds_offline_ms`, 10 s–5 min), Served estimate (`served_estimate_ms`, 1–30 min or Off = `null`).
+>
+> ⚠️ Changed by 03b v1.0.46 (row A-4): "Kitchen screens and the pass" also shows "Dish late at (% of its cooking time)" (110–400, default 150), "Buzz when something is late" (on) and "Sound when something is late" (off).
 
 > ⚠️ Changed by 03b v1.0.3 §4.5 A-2 (01a v2.4.3, owner 2026-11-11, P15-1): Ready window and KDS offline are typed in seconds (15–300 s, 10–300 s); Served estimate stays in minutes.
 

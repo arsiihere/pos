@@ -1,4 +1,5 @@
 import { AUDIT_ACTIONS, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
+import { isWeighed, itemText, type QtyLine } from '../../i18n/line-qty';
 import { t, type MessageKey } from '../../i18n';
 import { en, fill } from '../../i18n/en';
 import { billLabel } from '../../i18n/token-label';
@@ -339,6 +340,10 @@ export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = de
   // ⚠️ 05 v1.0.81 QA21-9: a void / removal row names its item (the hub's `item_name`): "T9 · Garlic Naan ×1"
   const item = typeof detail['item'] === 'string' ? detail['item'] : (e.item_name ?? null) !== null ? e.item_name! : typeof detail['device_name'] === 'string' ? detail['device_name'] : method;
   const units = typeof detail['units'] === 'number' ? detail['units'] : null;
+  // ⚠️ 05 v1.0.94 D7G-1: a weighed line's row reads its weight ("1.25 kg Fried Fish"), never "Fried Fish ×1"
+  if (item !== null && units !== null && e.item_qty != null && isWeighed({ sale_unit: e.item_qty.sale_unit as QtyLine['sale_unit'] })) {
+    return { table, text: itemText(item, { units, sale_unit: e.item_qty.sale_unit as QtyLine['sale_unit'], quantity: e.item_qty.quantity }) };
+  }
   // ⚠️ 05 v1.0.60 QA7-27 (R7-27): a name that already ends in a count ("Seekh Kabab ×6") takes its units in front —
   // "1 × Seekh Kabab ×6", never "Seekh Kabab ×6 ×1"
   if (item !== null && units !== null && /×\s*\d+$/.test(item)) return { table, text: `${units} × ${item}` };

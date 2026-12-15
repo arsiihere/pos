@@ -66,6 +66,10 @@ const STORED = {
   // [08d C-1 UI] (01a A-1, 01b B-2): the daily sheet's variance limits, the cloud defaults 300 bp / 50 000 minor
   inventory_variance_pct_bp: 300,
   inventory_variance_value_minor: 50_000,
+  // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a v2.17 A-4, 01b v1.19 B-3): the Pass's dish-late percent, buzz and sound
+  dish_late_pct: 150,
+  pass_vibrate: true,
+  pass_sound: false,
   version: 'v1',
 };
 
@@ -148,7 +152,8 @@ describe('[01b §8] branch settings', () => {
       // ⚠️ 01a v2.7.3 §8.1 PT-4 (STAB-5): show_part_times_to_customers is a switch, like returns_boost
       // [08c B-1] (AD-20): comp_reason_chip_kinds is on the settings wire; its "Kind" select per chip is u1's (01a A-1), not a number input
       // [08d cl1] (B-2): the two variance thresholds are on the settings wire; shown on the branch settings page (u0), not here
-      [...new Set([...BRANCH_ENGINE_SETTING_KEYS, ...ordering])].filter((k) => k !== 'returns_boost' && k !== 'comp_reason_chips' && k !== 'comp_reason_chip_kinds' && k !== 'show_part_times_to_customers' && k !== 'takeaway_slip_on_send' && k !== 'inventory_variance_pct_bp' && k !== 'inventory_variance_value_minor').sort(),
+      // ⚠️ 03b v1.0.46 KR3-20 (01a v2.17 A-4): pass_vibrate and pass_sound are switches; dish_late_pct a percent box
+      [...new Set([...BRANCH_ENGINE_SETTING_KEYS, ...ordering])].filter((k) => k !== 'returns_boost' && k !== 'comp_reason_chips' && k !== 'comp_reason_chip_kinds' && k !== 'show_part_times_to_customers' && k !== 'takeaway_slip_on_send' && k !== 'inventory_variance_pct_bp' && k !== 'inventory_variance_value_minor' && k !== 'pass_vibrate' && k !== 'pass_sound').sort(),
     );
     const value = (name: string) => group.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value;
     expect(value('weight_follow_up_pct')).toBe('300');
@@ -157,6 +162,7 @@ describe('[01b §8] branch settings', () => {
     expect(value('cascade_step_ms')).toBe('1');
     expect(value('table_lock_ttl_ms')).toBe('10');
     expect(value('order_abandon_ms')).toBe('240');
+    expect(value('dish_late_pct')).toBe('150');
     expect(group.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true');
   });
 
@@ -183,6 +189,22 @@ describe('[01b §8] branch settings', () => {
     await click(sw);
     await click(button(m.container, t('branches.save_settings')));
     expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ expected_version: 'v1', show_part_times_to_customers: false });
+  });
+
+  // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a v2.17 A-4, 01b v1.19 B-3): dish late at 150 %, buzz on, sound off; only a change is sent
+  it('[01a v2.17 A-4] the Pass settings: dish late percent, buzz and sound show the stored values and send only a change', async () => {
+    const calls = await render();
+    const sw = (key: string) => m.container.querySelector<HTMLButtonElement>(`[data-field="${key}"] [role="switch"]`)!;
+    expect(field('dish_late_pct')!.value).toBe('150');
+    expect(sw('pass_vibrate').getAttribute('aria-checked')).toBe('true');
+    expect(sw('pass_sound').getAttribute('aria-checked')).toBe('false');
+    setValue(field('dish_late_pct'), '100');
+    await click(button(m.container, t('branches.save_settings')));
+    expect(calls.filter((c) => c.method === 'PATCH'), '100 % is under the 110 floor').toEqual([]);
+    setValue(field('dish_late_pct'), '200');
+    await click(sw('pass_sound'));
+    await click(button(m.container, t('branches.save_settings')));
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ expected_version: 'v1', dish_late_pct: 200, pass_sound: true });
   });
 
   // 01a v2.7.5 §8.1 MD-6, #205 (STAB-7; re-review F-1): Default max delay, 1–30 minutes, or "No limit" (null).

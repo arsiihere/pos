@@ -474,6 +474,11 @@ const WEIGH_FIRST = 'Weigh first'; // ⚠️ 03c v1.0.19 PQ1-4 (D1-9)
  * ⚠️ 03c v1.0.19 PQ1-4, ⚠️ Changed by 02b v1.0.64 DN-B91 (07 QA4): a weight on paper reads as on every screen — THE
  * function `lineQtyText` ("1.25 kg", "0.75 kg", "0.5 L"; was "750 g" / "l").
  */
+/** ⚠️ 05 v1.0.94 D7G-1: a slip's "<n> x <item>" — a weighed line its weight ("1.25 kg Fried Fish"; was "1 x Fried Fish") */
+function slipQty(l: Pick<TicketLine, 'name' | 'weight_text'>, units: number): string {
+  return l.weight_text !== null ? `${l.weight_text} ${l.name}` : `${units} x ${l.name}`;
+}
+
 export function weightText(quantity: number, unit: 'g' | 'ml'): string {
   return lineQtyText({ sale_unit: unit, quantity, units: 1 })!;
 }
@@ -675,10 +680,10 @@ export function renderJob(ctx: RenderCtx, job: RenderJob): Doc | null {
     // the job's units (a removal before the print made no cancel job, so "ordered − earlier" would overcount).
     const body =
       job.units === null
-        ? slipLine`${ident}  ${Math.max(0, l.units - l.earlier_cancelled)} x ${l.name}`
+        ? slipLine`${ident}  ${slipQty(l, Math.max(0, l.units - l.earlier_cancelled))}`
         : l.live_units === 0
-          ? slipLine`${ident}  ${job.units} x ${l.name}`
-          : slipLine`${ident}  - ${job.units} x ${l.name}  ${l.live_units} left`;
+          ? slipLine`${ident}  ${slipQty(l, job.units)}`
+          : slipLine`${ident}  - ${slipQty(l, job.units)}  ${l.live_units} left`;
     // v1.0.8 §3.5 (04 Q-15, Q-17): a moved share prints the bold MOVED TO STOCK line (`print.slip.moved_to_stock`,
     // English ASCII on paper), then the CANCELLED line's body without the word CANCELLED, same unit forms.
     const stock: SlipLine = { text: MOVED_TO_STOCK, lost: false };
@@ -692,8 +697,9 @@ export function renderJob(ctx: RenderCtx, job: RenderJob): Doc | null {
   // ⚠️ 03c v1.0.19 PQ1-3 (D1-4): "MOVED  <item>  <from> -> <to>"; PQ1-4 (D1-9): "WEIGHED  <item>  <weight>" (two
   // spaces, as CANCELLED / FIRST: PC437 paper prints no "·")
   // ⚠️ 03c v1.0.24 PQ2-1 (lead 2026-12-07): every free text keeps its printable part, NAME_URDU under a lossy line
-  const item = (l: TicketLine): string => (l.live_units > 1 ? `${l.name} x${l.live_units}` : l.name);
+  // ⚠️ 05 v1.0.94 D7G-1: a weighed line names its weight ("Fried Fish 1.25 kg"), never a count
+  const item = (l: TicketLine): string => (l.weight_text !== null ? `${l.name} ${l.weight_text}` : l.live_units > 1 ? `${l.name} x${l.live_units}` : l.name);
   if (job.slip === 'table_moved') return slipDoc(t, lines.map((l) => slipLine`MOVED  ${item(l)}  ${job.from ?? ''} -> ${job.to ?? ''}`), ctx, job.is_reprint);
   if (job.slip === 'weighed') return slipDoc(t, lines.map((l) => slipLine`WEIGHED  ${l.name}  ${l.weight_text ?? ''}`), ctx, job.is_reprint);
-  return slipDoc(t, lines.map((l) => slipLine`FIRST  ${ident}  ${l.live_units} x ${l.name} (${job.reason})`), ctx, job.is_reprint);
+  return slipDoc(t, lines.map((l) => slipLine`FIRST  ${ident}  ${slipQty(l, l.live_units)} (${job.reason})`), ctx, job.is_reprint);
 }

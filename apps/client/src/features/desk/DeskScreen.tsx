@@ -39,6 +39,7 @@ import type { GiveBackView } from '../billing/contracts';
 import './styles';
 import './flows/styles';
 import './devices/styles';
+import { itemText } from '../../i18n/line-qty';
 
 // 05 v1.0.43 DU-1 – DU-14, DU-27 (frames Main = DeskPayCash, DeskHome, DeskBill, DeskPayCash*, DeskPaid, DeskPrintFailed,
 // DeskPayCard, DeskCardBadCode, DeskBlocked, DeskTotalChanged, DeskRush, DeskSearch, DeskSearchPhone,
@@ -3207,8 +3208,8 @@ export function DeskScreen(p: DeskScreenProps) {
             <p>
               <RowTitle r={bill} />
             </p>
-            {compLines.length > 1 && <Reasons items={compLines.map((l) => [l.order_item_id, `${l.units} × ${l.name}`] as [string, ReactNode])} sel={compAsk.line} cols={2} onSel={(c) => setCompAsk((x) => (x === null ? x : { ...x, line: c, err: null }))} />}
-            {compLines.length === 1 && <p data-comp-line>{`${compLines[0]!.units} × ${compLines[0]!.name}`}</p>}
+            {compLines.length > 1 && <Reasons items={compLines.map((l) => [l.order_item_id, itemText(l.name, l)] as [string, ReactNode] /* ⚠️ 05 v1.0.94 D7G-1 */)} sel={compAsk.line} cols={2} onSel={(c) => setCompAsk((x) => (x === null ? x : { ...x, line: c, err: null }))} />}
+            {compLines.length === 1 && <p data-comp-line>{itemText(compLines[0]!.name, compLines[0]!)}</p>}
             <Reasons items={COMP_REMOVE_REASONS.map((c) => [c, t(`billing.comp_remove.reason.${c}` as const)] as [string, ReactNode])} sel={compAsk.reason} cols={3} onSel={(c) => setCompAsk((x) => (x === null ? x : { ...x, reason: c, err: null }))} />
             {/* ⚠️ 05 v1.0.88 QA24-12: "Note (required)" — the one rule of a reason's note (reason-note.tsx) */}
             {noteNeeded(compAsk.reason) && <NoteField needed reasonLabel={t('billing.comp_remove.reason.other')} value={compAsk.note} onChange={(v) => setCompAsk((x) => (x === null ? x : { ...x, note: v }))} />}

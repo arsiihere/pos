@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { HUB_ENGINE_SETTING_DEFAULTS } from '@pos/events';
 import { RefundedNotes } from '../kds/station/RefundedNotes';
 import { t } from '../../i18n';
@@ -18,19 +18,21 @@ import { createPassApi, createReadyActions, readyBand, retrying, type CardMessag
 import { ReadySheet } from './actions/ReadySheet';
 import { ScreenlessActions } from './actions/ScreenlessActions';
 import { guardEnd, guarded } from '../kds/actions/tap-rule';
-import { PassCard } from './cards/PassCard';
+import { cardGroups, PassCard } from './cards/PassCard';
 import { PassIcon } from './cards/icons';
-import { cardLate } from './cards/marks';
+import { cardLate, dishLate, DISH_LATE_PCT_DEFAULT } from './cards/marks';
 import { motionOf, type CardMotion } from './motion';
 import { Loading, Offline } from './states/Offline';
 import { PointArchived, watchPoint } from './states/PointArchived';
 import { PointRetired } from './states/PointRetired';
 import { ReadOnly } from './states/ReadOnly';
-import { TakeoverSection } from './takeover/TakeoverSection';
+import { PassGrid } from './PassGrid';
+import { cardSpan, dishColumns, estimateHeight, fitsGap } from './layout';
+import { buzzSettingsOf, pageBuzz } from './buzz';
 import { StationStrip } from './cards/StationStrip';
 import { registerPrintSlots, type PrintTransport } from '../print/register';
 import { passLiveOf } from './live';
-import { onGridsChanged, PASS_GRID, passGridId, pendingGrids, tidyGrids, useFixedGrid, useStableSlots } from '../kds/fixed-grid';
+import { onGridsChanged, passGridId, tidyGrids, useStableSlots } from '../kds/fixed-grid';
 import { glowOnArrival } from '../alerts/deeplink-tap';
 import { identifierText } from '../kds/station/Identifier';
 import { matchStaffRoute } from '../staff/shell/routes';
@@ -375,7 +377,9 @@ export function PassScreen() {
   // screen: the inbox, an Answer or a reload come back to every card where it was
   const gridId = passGridId(snap.view?.point_id ?? '');
   const slots = useStableSlots(gridId);
-  const tkSlots = useStableSlots(`${gridId}/takeovers`); // ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections' places
+  // ⚠️ 03b v1.0.46 KR3-16: the area's columns now (PassGrid measures them; portrait 1)
+  const [areaCols, setAreaCols] = useState(4);
+  const nowFn = useCallback(() => shell.clock.nowMs(), [shell.clock]);
   const [, gridsChanged] = useReducer((n: number) => n + 1, 0);
   useEffect(() => onGridsChanged(gridsChanged), []);
   // ⚠️ 03b v1.0.43 KQ25-4 (QA25-4): the banners' own strip above the dock; ~~the card height is computed without it~~
@@ -383,7 +387,11 @@ export function PassScreen() {
   // changes height during service and the card height is that area's
   const stripRef = useRef<HTMLDivElement>(null);
   useBannerBand(stripRef, snap.view !== null);
-  const gridRef = useFixedGrid(shell.portrait ? PASS_GRID.portrait : PASS_GRID.landscape, (grid) => grid.parentElement ?? grid);
+  // ⚠️ 03b v1.0.46 KR3-20: the buzz / sound once something became late (dish, order, ready left waiting), after the draw
+  useEffect(() => {
+    const n = motion.takeBecameLate();
+    if (n > 0) pageBuzz.late(n, buzzSettingsOf(shell.config?.snapshot?.()?.engine_settings));
+  });
   const view = snap.view;
   // ⚠️ 03b v1.0.16 §6.16 (R3-M-1), D7: point_view_refresh { view: null } — this tablet's point was retired
   if (view === null) return snap.retired ? <PointRetired /> : <Loading />;
@@ -395,20 +403,46 @@ export function PassScreen() {
   const shown = bagsOf(ordersFor(orders, filter, promises));
   // ⚠️ 03b v1.0.40 KQ23-15 (3)–(6): the slots (kept places), the strip and the takeover sections as at the last compaction
   // (5) the filter lays out at once, and so does the Takeaway promise order that the filter's own read brings a moment later
+  // ⚠️ 03b v1.0.46 KR3-16 (layout (c)): each card's span (rows past one column's → 2–3 columns) and its estimated height
+  // (until PassGrid measures it); a new card takes the first gap it fits (fitsGap), else the first free place
+  const refundedOf = (bag: PassBag) => (snap.refunded ?? []).filter((n) => n.order_id !== undefined && bag.orders.some((x) => x.order_id === n.order_id));
+  const cols = shell.portrait ? 1 : areaCols;
+  const sizes = new Map<string, { span: number; est: number }>();
+  for (const bag of shown) {
+    const g = cardGroups(bag.card, view.stations, refundedOf(bag));
+    const span = cardSpan(g.rowCount, cols);
+    const parts = dishColumns(
+      g.groups.map((x) => x.rows.length + x.gone.length),
+      span,
+    );
+    const est = estimateHeight(
+      parts.map((idx) => ({ headings: idx.length, rows: idx.reduce((n, i) => n + g.groups[i]!.rows.length + g.groups[i]!.gone.length, 0) })),
+      { foot: true, msgs: 1 }, // ⚠️ KR3-23: the foot's and the status line's room are kept from the start
+    );
+    sizes.set(bag.key, { span, est });
+  }
   const cardSlots = slots.arrange(
     shown.map((b) => b.key),
     undefined,
     filter === 'takeaway' && promises.size > 0 ? 'takeaway:by-promise' : filter,
+    (key, gapKey) => {
+      const z = sizes.get(key);
+      return z !== undefined && fitsGap(slots.boxes().get(gapKey), z.span, z.est);
+    },
   );
-  // ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections go under the cards: a new one shows at once (it moves no card), one
-  // that ended keeps its empty place until the tidy (the sections under it stay put)
-  const takeoverSlots = tkSlots.arrange([...pass.takeovers.stores().keys()]);
-  // ⚠️ KQ25-1: the takeover sections' own rows count too (their grids under this point's), and Tidy lays them out as well
-  const waiting = slots.pending() + tkSlots.pending() + pendingGrids(`${gridId}/takeover`);
+  // ⚠️ 03b v1.0.46 KR3-19: no takeover sections any more (the red strip + Start / Done on the cards)
+  const waiting = slots.pending();
   const onToast = (text: string, tone: 'ok' | 'warn' = 'ok') => shell.toasts.show({ text, tone });
   // ⚠️ 03b v1.0.45 KR3-5 c (dine-in): the branch's ready window (engine_settings.ready_window_ms, the hub default when absent)
   const win = (shell.config?.snapshot?.()?.engine_settings as { ready_window_ms?: unknown } | undefined)?.ready_window_ms;
   const readyWindowMs = typeof win === 'number' ? win : HUB_ENGINE_SETTING_DEFAULTS.ready_window_ms;
+  // ⚠️ 03b v1.0.46 KR3-18: the branch's dish late factor (engine_settings.dish_late_pct) and every line's fire time (the
+  // station plans every staff socket gets)
+  const pct = (shell.config?.snapshot?.()?.engine_settings as { dish_late_pct?: unknown } | undefined)?.dish_late_pct;
+  const latePct = typeof pct === 'number' ? pct : DISH_LATE_PCT_DEFAULT;
+  const fireAt = new Map<string, number>();
+  for (const plan of pass.takeovers.plans().values()) for (const l of plan.lines) fireAt.set(l.order_item_id, l.fire_ms);
+  const dueOf = (id: string) => fireAt.get(id) ?? null;
   // ⚠️ 03b v1.0.45 KR3-8: which card animates now (late / ready / new; ≤ 3 at once; none on the first catch-up)
   const motions: ReadonlyMap<string, CardMotion> = motion.step(
     allBags.map((b) => {
@@ -421,10 +455,18 @@ export function PassScreen() {
         key: b.key,
         ready: st === 'ready' || st === 'sent',
         late: cardLate(b.orders, { nowMs, state: st, promiseMs: pr, readyWindowMs })?.kind ?? null,
+        // ⚠️ KR3-18 / KR3-20: the dishes the ONE rule calls late now (they flash and buzz when they become so)
+        lateRows: b.orders.flatMap((x) =>
+          x.lines.filter((l) => {
+            const k = dishLate(l, { nowMs, latePct, dueAt: dueOf(l.order_item_id) })?.kind;
+            return k === 'cooking_long' || k === 'due_now';
+          }).map((l) => l.order_item_id),
+        ),
       };
     }),
     shell.clock.nowMs(),
   );
+  const flashRows = motion.rows();
   shownNow.current = shown;
   wakeAt.current = null;
   /** a card's messages are kept by its bag key (the order id of a one-order card) */
@@ -472,8 +514,7 @@ export function PassScreen() {
     setMsg(key, null);
     if (h.left === 0) onToast(fill(t('pass.handed'), { name: h.name }));
   };
-  // ⚠️ v1.0.17: the Hand over sheet is the whole bag's (its key)
-  const openBag = sheet === null ? undefined : shown.find((b) => b.key === sheet);
+  // ⚠️ v1.0.17: the Hand over list is the whole bag's (its key); ⚠️ 03b v1.0.46 KR3-17: drawn inside that card
   const askBag = asking === null ? undefined : shown.find((b) => b.key === asking);
   const pickBag = picking === null ? undefined : shown.find((b) => b.key === picking);
   const tapCustomer = async (bag: PassBag, part = false, anyway = false) => {
@@ -513,7 +554,7 @@ export function PassScreen() {
           ⚠️ 03b v1.0.40 KQ23-15 (6): it appears or leaves only when the grid compacts (it would push every card) */}
       {/* ⚠️ 03b v1.0.45 KR3-6: the station line is always there (one fixed height): the offline strip, no screen, own screens, lanes */}
       {/* ⚠️ 03b v1.0.45 KR3-12: always drawn (one fixed height), Tidy at its end only while something would move */}
-      <StationStrip stations={view.stations} api={canRun ? kds : null} up={up} wrap={shell.portrait} tidy={{ n: waiting, onTidy: () => tidyGrids(gridId) }} />
+      <StationStrip stations={view.stations} api={canRun ? kds : null} up={up} wrap={shell.portrait} tidy={{ n: waiting, onTidy: () => tidyGrids(gridId) }} more={canRun ? { api: kds, timers: BROWSER_TIMERS } : null} />
       {/* outside the StaffApp shell (no top bar slot) the tabs stay on the screen */}
       {bar === undefined && (
         <div className="seg pfilter" role="group" aria-label={t('pass.filter.label')}>
@@ -542,11 +583,18 @@ export function PassScreen() {
             <span>{t('pass.empty_sub')}</span>
           </div>
         ) : (
-          <div className={shell.portrait ? 'pcards pcards--1 pcards--fixed' : 'pcards pcards--fixed'} ref={gridRef}>
-            {cardSlots.map((slot) => {
-              const i = shown.findIndex((b) => b.key === slot.key);
-              // ⚠️ 03b v1.0.40 KQ23-15 (3): a card that left keeps its slot, empty and untouchable, until the grid compacts
-              if (slot.gap || i < 0) return <div key={`gap:${slot.key}`} className="pc pc--gap" data-gap="" aria-hidden="true" />;
+          <PassGrid
+            reserve
+            className={shell.portrait ? 'pcards pcards--1 pcards--c' : 'pcards pcards--c'}
+            slots={cardSlots}
+            sizes={sizes}
+            store={slots}
+            {...(shell.portrait ? { cols: 1 } : {})}
+            now={nowFn}
+            onCols={setAreaCols}
+            card={(slotKey, span) => {
+              const i = shown.findIndex((b) => b.key === slotKey);
+              if (i < 0) return null;
               const bag = shown[i]!;
               const o = bag.card;
               const key = bag.key;
@@ -785,8 +833,28 @@ export function PassScreen() {
                   paid={paidMark}
                   readyAt={readyAt}
                   readyTitle={whole?.text ?? null}
-                  refunded={(snap.refunded ?? []).filter((n) => n.order_id !== undefined && bag.orders.some((x) => x.order_id === n.order_id))}
+                  refunded={refundedOf(bag)}
                   motion={motions.get(key) ?? null}
+                  span={span}
+                  reprint={!archived}
+                  latePct={latePct}
+                  dueOf={dueOf}
+                  flashRows={flashRows}
+                  picker={
+                    sheet === key ? (
+                      <HandOverSheet
+                        variant="card"
+                        order={bag.card}
+                        orders={bag.orders}
+                        pointId={view.point_id}
+                        api={passApi}
+                        up={up}
+                        onClose={() => setSheet(null)}
+                        onHanded={(h, order_id) => onHanded(key, order_id, h)}
+                        onGone={(m) => setMsg(key, m)}
+                      />
+                    ) : null
+                  }
                   utcOffsetMs={shell.clock.utcOffsetMs}
                   up={up}
                   onToast={onToast}
@@ -864,33 +932,9 @@ export function PassScreen() {
                   }
                 />
               );
-            })}
-          </div>
-        )}
-        {/* ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections under the cards (fixed height each); one whose takeover ended
-            keeps its empty place until the tidy */}
-        {takeoverSlots.map(({ key: station_id, gap }) => {
-          const store = gap ? undefined : pass.takeovers.stores().get(station_id);
-          if (store === undefined) return <section key={station_id} className="tko tko--gone" aria-hidden="true" />;
-          return (
-          <TakeoverSection
-            key={station_id}
-            gridId={`${gridId}/takeover/${station_id}`}
-            store={store}
-            name={view.stations.find((st) => st.station_id === station_id)?.name ?? ''}
-            api={kds}
-            canRun={canRun}
-            archived={archived || snap.archived.has(station_id)}
-            up={up}
-            nowMs={nowMs}
-            clock={() => shell.clock.nowMs()}
-            utcOffsetMs={shell.clock.utcOffsetMs}
-            timers={BROWSER_TIMERS}
-            onToast={onToast}
-            mode={modeOf(shell, station_id)}
+            }}
           />
-          );
-        })}
+        )}
       </div>
       {printAsk !== null && (
         <PassConfirm
@@ -965,20 +1009,6 @@ export function PassScreen() {
           )}
         </div>
       </div>
-      {openBag !== undefined && (
-        <CardLayer>
-          <HandOverSheet
-            order={openBag.card}
-            orders={openBag.orders}
-            pointId={view.point_id}
-            api={passApi}
-            up={up}
-            onClose={() => setSheet(null)}
-            onHanded={(h, order_id) => onHanded(openBag.key, order_id, h)}
-            onGone={(msg) => setMsg(openBag.key, msg)}
-          />
-        </CardLayer>
-      )}
       {askBag !== undefined && (
         <CardLayer>
           <AskSheet

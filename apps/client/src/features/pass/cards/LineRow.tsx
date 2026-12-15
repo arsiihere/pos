@@ -5,6 +5,8 @@ import { timeText } from '../../alerts/labels';
 import type { PointLine } from '../contracts';
 import { PassIcon } from './icons';
 import { dishName, type RowEnd, type RowView } from './marks';
+import { isWeighed } from '../../../i18n/line-qty';
+import { passQty } from '../../kds/station/qty';
 
 // ⚠️ 03b v1.0.45 KR3-1, KR3-2 (Pass redesign round 3; design `Final`, `Icons`): one Pass dish row, 48 px — the state icon
 // at its start (ring / flame / tick, green with the whole card ready, red ⊘ refunded), the name and quantity (bold while
@@ -29,11 +31,23 @@ export function RowMark({ end, utcOffsetMs = 0 }: { end: RowEnd; utcOffsetMs?: n
     );
   if (end.kind === 'next_round' || (end.kind === 'start' && end.next !== undefined)) {
     const at = end.kind === 'next_round' ? end.at : (end.next?.at ?? null);
-    const label = at === null ? t('pass.r3.next_round') : fill(t('pass.r3.next_round_at'), { time: timeText(at, utcOffsetMs) });
+    // ⚠️ 03b v1.0.46 KR3-18: due now = the orange ⏲ (its Start is one tap); else muted with its fire time
+    const due = end.kind === 'next_round' ? end.due === true : end.next?.due === true;
+    const label = due ? t('pass.r3.due_now') : at === null ? t('pass.r3.next_round') : fill(t('pass.r3.next_round_at'), { time: timeText(at, utcOffsetMs) });
     return (
-      <span className="pl__mk c-mute" data-mark="next_round" title={label} aria-label={label} role="img">
+      <span className={due ? 'pl__mk c-warn' : 'pl__mk c-mute'} data-mark={due ? 'due_now' : 'next_round'} title={label} aria-label={label} role="img">
         <PassIcon name="clock" />
-        {at !== null && <span className="num">{timeText(at, utcOffsetMs)}</span>}
+        {at !== null && !due && <span className="num">{timeText(at, utcOffsetMs)}</span>}
+      </span>
+    );
+  }
+  // ⚠️ KR3-18: cooking long (dish late a) — the orange ⏱ + the minutes since its Start
+  if (end.kind === 'late') {
+    const label = fill(t('pass.r3.dish_late'), { n: String(end.minutes) });
+    return (
+      <span className="pl__mk c-warn" data-mark="dish_late" data-late-mark="dish" title={label} aria-label={label} role="img">
+        <PassIcon name="late" />
+        <span className="num">{end.minutes}</span>
       </span>
     );
   }
@@ -57,26 +71,32 @@ export interface LineRowProps {
   /** ⚠️ 03b v1.0.23 KQ1-1: a split line part done — "n of m" after the quantity */
   of?: { done: number; all: number };
   utcOffsetMs?: number;
+  /** ⚠️ 03b v1.0.46 KR3-20: the row just became late — its one flash (motion.ts) */
+  flash?: boolean;
 }
 
-export function LineRow({ line, view, action, of, utcOffsetMs = 0 }: LineRowProps) {
+export function LineRow({ line, view, action, of, utcOffsetMs = 0, flash = false }: LineRowProps) {
   // ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note is an isolated run (<bdi>) with the quotes outside
   const extra: ReactNode[] = [...line.options, ...(line.kitchen_note === null ? [] : [<Fragment key="note">“<bdi>{line.kitchen_note}</bdi>”</Fragment>])];
   const acts = view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo';
   const stateWord = view.icon === 'refunded' ? t('pass.r3.refunded') : t(`pass.stage.${stageOf(line)}`);
-  const cls = ['pl', 'pl--r3', view.muted ? 'pl--muted' : null, line.handed_over ? 'ho' : null, view.struck ? 'pl--struck' : null].filter((c) => c !== null).join(' ');
+  // ⚠️ 03b v1.0.46 KR3-18: a soft orange row while the dish is cooking long or due now (dishLate)
+  const hot = view.late?.kind === 'cooking_long' || view.late?.kind === 'due_now';
+  const cls = ['pl', 'pl--r3', view.muted ? 'pl--muted' : null, line.handed_over ? 'ho' : null, view.struck ? 'pl--struck' : null, hot ? 'pl--late' : null, flash ? 'pl--flash' : null]
+    .filter((c) => c !== null)
+    .join(' ');
   return (
-    <div className={cls} data-id={line.order_item_id} data-state={view.icon} data-end={view.end.kind}>
+    <div className={cls} data-id={line.order_item_id} data-state={view.icon} data-end={view.end.kind} data-dish-late={view.late?.kind ?? 'none'}>
       <span className={`pl__si c-${view.tone}`} title={stateWord}>
         <PassIcon name={view.icon} />
         <span className="sr">{stateWord}</span>
       </span>
       <span className="pl__t">
         <bdi className="pl__nm">{dishName(line.item_name)}</bdi>
-        {line.units > 1 && ' '}
-        {line.units > 1 && (
+        {(line.units > 1 || isWeighed(line)) && ' '}
+        {(line.units > 1 || isWeighed(line)) && (
           <span className="q num" dir="ltr">
-            {`×${line.units}`}
+            {passQty(line) /* ⚠️ 05 v1.0.94 D7G-1: a weighed line its weight ("1.25 kg"), a piece line "×2" */}
           </span>
         )}
         {of !== undefined && (
@@ -89,6 +109,7 @@ export function LineRow({ line, view, action, of, utcOffsetMs = 0 }: LineRowProp
         {(view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo') && view.end.warn !== undefined && <RowMark end={{ kind: 'not_printed', title: view.end.warn }} />}
         {view.end.kind === 'start' && view.end.next !== undefined && <RowMark end={view.end} utcOffsetMs={utcOffsetMs} />}
         {(view.end.kind === 'start' || view.end.kind === 'done') && view.end.prio !== undefined && <RowMark end={{ kind: 'priority', minutes: view.end.prio.minutes }} />}
+        {view.end.kind === 'done' && view.end.late !== undefined && <RowMark end={{ kind: 'late', minutes: view.end.late.minutes }} />}
         {acts ? action : <RowMark end={view.end} utcOffsetMs={utcOffsetMs} />}
       </span>
       {extra.length > 0 && (

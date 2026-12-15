@@ -1,5 +1,5 @@
 import type { LineDetail } from '@pos/domain';
-import type { KdsStationBody, WsServerMessage } from '@pos/events';
+import type { WsServerMessage } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { HubResult } from '../../api/hub-admin';
 import { flush, mount, type Mounted } from '../../../test/dom';
@@ -95,7 +95,6 @@ const ok = (data: unknown): HubResult<unknown> => ({ ok: true, data });
 const rows = () => [...m.container.querySelectorAll('.pc .pl')].map((r) => [r.getAttribute('data-id'), `${r.querySelector('.pl__nm')?.textContent ?? ''}${r.querySelector('.q') === null ? '' : ` ${r.querySelector('.q')!.textContent}`}`, r.getAttribute('data-state')]) // ⚠️ v1.0.45 KR3-1: the state icon, "Name ×n";
 const row = (id: string) => m.container.querySelector(`.pc .pl[data-id="${id}"]`)!;
 const ids = (sent: Array<{ type: string; payload: unknown }>, type: string) => sent.filter((c) => c.type === type).map((c) => (c.payload as { order_item_id: string }).order_item_id);
-const dialog = () => m.container.querySelector('[role="dialog"]')!;
 
 describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
   it('[03b #88] one row "3 x Naan" for three parts in one stage; two rows for two stages; Start / Done per part', async () => {
@@ -189,30 +188,29 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     expect(s.sent).toEqual([]);
   });
 
-  it('[03b #88] the hand-over sheet lists the done parts grouped: "3 x Naan"', async () => {
+  // ⚠️ 03b v1.0.46 KR3-17: Hand over opens the waiter list IN the card (no sheet, so no "hosum" summary): what goes is the
+  // card's own rows, the done parts still one row "Naan ×3" above the list
+  it('[03b #88, KR3-17] Hand over: the card keeps the done parts as one row "Naan ×3" and shows the waiter list under it', async () => {
     const s = shellWith({});
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: order([line('N', 'done'), line('N-p2', 'done'), line('N-p3', 'done')]) } });
     show(s.shell);
     m.click(m.button('Hand over'));
     await flush();
-    expect([...dialog().querySelectorAll('.hosum > span')].map((e) => e.textContent)).toEqual(['3\u00a0×Naan']);
+    const card = m.container.querySelector('article.pc')!;
+    expect(card.querySelector('[data-picker]')).not.toBeNull();
+    expect(rows()).toEqual([['N', 'Naan ×3', 'tick']]);
   });
 
-  it('[03b #89] a takeover section groups its Now rows as the KDS; its grouped Start sends one command per part', async () => {
+  // ⚠️ 03b v1.0.46 KR3-19: no takeover section; an offline station's split dish is one card row, its Start one command per part
+  it('[03b #89, KR3-19] an offline station\'s parts are one card row; its grouped Start sends one command per part', async () => {
     const s = shellWith({ StartItem: [ok({ started: ['x'] })] });
-    const now = (id: string): KdsStationBody['now'][number] => ({ ...detail(id, { part_of: 'N' }), stage: 'added', fired_at: 1_000, started_at: null, mark: null, done_undone: false });
-    s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: { ...order([]), orders: [] } } });
+    const v = order([line('N', 'added'), line('N-p2', 'added')]);
+    s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: { ...v, stations: v.stations.map((x) => (x.station_id === 'TANDOOR' ? { ...x, screenless: false, dark: true } : x)) } } });
     show(s.shell);
-    s.raw({
-      type: 'station_takeover',
-      station_id: 'TANDOOR',
-      active: true,
-      view: { station_id: 'TANDOOR', day_open: true, sound_volume: 70, has_printer: false, lanes: { lanes_on: 1, lane_count: 1 }, now: [now('N'), now('N-p2')], details: [] },
-    });
     await flush();
-    const sec = m.container.querySelector('section.tko')!;
-    expect([...sec.querySelectorAll('.kcards article.kl')].map((a) => [a.getAttribute('data-id'), a.querySelector('.kl__it')?.textContent])).toEqual([['N', '2\u00a0×Naan']]);
-    m.click(m.button('Start', sec.querySelector('article[data-id="N"]')!));
+    expect(m.container.querySelector('section.tko')).toBeNull();
+    expect(rows()).toEqual([['N', 'Naan ×2', 'ring']]);
+    m.click(m.button('Start', row('N')));
     await flush();
     expect(ids(s.sent, 'StartItem')).toEqual(['N', 'N-p2']);
   });
