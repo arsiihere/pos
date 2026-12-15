@@ -1,6 +1,6 @@
-# Cloud deploy design — POS cloud on Amazon Lightsail (v0.9)
+# Cloud deploy design — POS cloud on Amazon Lightsail (v1.0)
 
-Status: **DESIGN v0.9, for owner review.** No spec, no code, no AWS change. After the owner approves,
+Status: **DESIGN v1.0, for owner review.** No spec, no code, no AWS change. After the owner approves,
 `backend-spec-writer` turns this into a spec; nothing is built before that.
 
 - Deploys from: `main` at `c6473330` (05 + 07 + Pass part 2 + language switch; `gate` and `tablet` green on that commit).
@@ -27,6 +27,18 @@ Status: **DESIGN v0.9, for owner review.** No spec, no code, no AWS change. Afte
   0 Blocker / 0 Major / 2 Minor / 1 Nit); all three fixed (§17.7), and one piece made simpler.
 - **v0.9** folds in hostile review run 8 (`docs/reviews/cloud-deploy-design_hostile_run8.md`, APPROVE WITH FIXES,
   0 Blocker / 0 Major / 3 Minor / 3 Nit); all six fixed (§17.8).
+- **v1.0** folds in hostile review run 9 (`docs/reviews/cloud-deploy-design_hostile_run9.md`, APPROVE WITH FIXES,
+  0 Blocker / 0 Major / 3 Minor / 1 Nit); all four fixed (§17.9). The restore's release choice no longer depends on
+  any log: it is read from the restored database itself.
+
+### Changes in v1.0
+- **Restore picks its release from the restored DB's own migration list** (`schema_migrations`), compared with each
+  release's `RELEASE` file — no log needed, so log rotation, a rebuilt box or a missed log line cannot pick the wrong
+  release (CD9-1, CD9-3).
+- `--no-start` leaves `previous` empty, so no later rollback can return to the bad release (CD9-2).
+- Every deployed release's SHA-256 is kept in a password-manager note, because GitHub deletes run summaries after
+  90 days (CD9-3).
+- Owner's sheet: restart only if the service is enabled (CD9-4).
 
 ### Changes in v0.9
 - Restore runs **the release that was running at the restore point**, read from a one-line deploy log — not always
@@ -486,8 +498,9 @@ switching folders (no new migration) or by PITR restore (new migration).**
    `RELEASE`'s commit equals `<sha12>`;
 2. print the **UTC time now, rounded down to the last 5-minute mark** (the PITR point to go back to; PITR has 5-minute
    steps, CD2-5) and the new migration files, if any, and write one line to the journal
-   (`logger -t pos-cloud-deploy "deploy <sha12> pitr <time>"`) — the **deploy log** that says which release ran from
-   when (CD8-1). On a **retry** of the release that is already `current`, it prints and logs the **first** run's PITR
+   (`logger -t pos-cloud-deploy "<deploy|retry|rollback> <new> from <old> sha256 <hash> pitr <time>"`; `--rollback`
+   and `--no-start` write the same line). This **deploy log** is a human aid only — the restore does not depend on it
+   (§7.3, CD9-1). On a **retry** of the release that is already `current`, it prints and logs the **first** run's PITR
    time again (a new time could fall after that run's migration, CD8-2) and skips step 3;
 3. if a new migration **rewrites or deletes existing rows** (the release notes say so), stop and ask for a manual
    DB snapshot first; plain additive migrations rely on PITR (CD-25);
@@ -501,11 +514,13 @@ switching folders (no new migration) or by PITR restore (new migration).**
 "The previous release" always means the **`previous` link**: the last release that actually ran on production. It
 is never "the next-newest folder", which could be a release that was only rehearsed (`--unpack-only`) and rejected,
 whose boot would then run its rejected migration (CD6-1). `--rollback` points `current` at `previous` and then
-**removes** `previous` — it never swaps, so running it twice, or a later rollback after a restore, can never land
-back on the failed release. With no `previous` it refuses and changes nothing (CD7-1).
+**removes** `previous` — it never swaps, so running it twice can never land back on the failed release. With no
+`previous` it refuses and changes nothing (CD7-1).
 
 Two extra modes (C-10):
-- `--no-start` does steps 1–4 without the `enable` and `restart` (unpack and switch the links). It combines with `--rollback`
+- `--no-start` does steps 1–4 without the `enable` and `restart`, and **leaves `previous` empty** instead of
+  pointing it at the old `current` (that old release is usually the bad one the restore is leaving, CD9-2). It
+  combines with `--rollback`
   (`--rollback --no-start` switches `current` back without starting). The full rebuild and the restore use it, so
   `restore-bump` always runs before the app (CD4-3, CD5-1).
 - `--unpack-only` does step 1 and step 4's unpack + `chown` only — no snapshot prompt (a rehearsal touches no
@@ -523,12 +538,16 @@ rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "
   2. **Restore** (order matters, CD2-5, CD3-9, CD6-2, CD8-1):
      1. **`systemctl disable --now pos-cloud`** (stopped *and* not started at boot, so the 22:55 automatic reboot or
         the owner's Reboot button cannot start it mid-restore).
-     2. Pick the restore point (the PITR time from the deploy log, or the manual snapshot) and read the deploy log
-        (`journalctl -t pos-cloud-deploy`) for **the release that was running at that point**, R. Switch to R without
-        starting: R is `current` → no switch (a data-only restore); R is `previous` → `pos-cloud-deploy --rollback
-        --no-start`; otherwise → `pos-cloud-deploy cloud-<R> --sha256 <hash> --no-start`. Never assume `previous`: the
-        bad migration may have shipped one deploy earlier, or the restore may be about data only (CD8-1).
-     3. PITR (or snapshot restore) into a new DB → **new database checklist** (§3.4a, including `pos-cloud-set-db`).
+     2. PITR (or snapshot restore) to the chosen point into a new DB → **new database checklist** (§3.4a, including
+        `pos-cloud-set-db`).
+     3. **Pick the release R from the restored DB itself** (CD8-1, CD9-1): `pos-cloud-psql -c 'select name from
+        schema_migrations order by version'` gives the exact migrations the restored DB has. R is the **newest**
+        release whose `RELEASE` migration list is **exactly** that list. An older release would refuse to boot
+        (`MigrationUnknownVersionError`); a newer one would run migrations the restore just removed — including the
+        bad one. This needs no log, so it works after log rotation and on a rebuilt box. Switch to R without starting:
+        R is `current` → no switch (a data-only restore); otherwise `pos-cloud-deploy cloud-<R> --sha256 <hash>
+        --no-start` (from the folder if it is still on the box, else from its GitHub release asset; the hash comes from
+        the password-manager deploy note, RB-2). Both leave `previous` empty (CD9-2).
      4. `pos-cloud-cli restore-bump --tenant <id>` **for every tenant** (CD-5).
      5. **`systemctl enable --now pos-cloud`** → check a hub picks up config.
      Cloud writes after the restore point are lost; config edits made then are redone by hand; owner-day docs come
@@ -676,7 +695,9 @@ password manager, then test the owner's emergency sheet (§10.2).
 Kept with the owner, printed or in his password manager:
 1. **First try**: sign in to AWS as root → Lightsail → Singapore → the instance → **Reboot**. The service starts by
    itself on boot. Wait 3 minutes, open `https://pos.linecard.co/owner/`.
-2. **If that does not help**: the instance → "Connect using SSH" (browser) → `sudo systemctl restart pos-cloud`.
+2. **If that does not help**: the instance → "Connect using SSH" (browser) → `systemctl is-enabled pos-cloud`. If it
+   says **`disabled`**, the developer is in the middle of a restore or resize: **do nothing, call him** (CD9-4).
+   If it says `enabled`: `sudo systemctl restart pos-cloud`.
 3. Who to call; where the password-manager entries are; "do not delete or stop anything".
 The setup runbook keeps what browser SSH needs (the `ubuntu` user with its sudo, `TrustedUserCAKeys` in
 `sshd_config`). RB-4's after-first-deploy steps (CD8-5) and every 6-monthly drill test this sheet end to end.
@@ -777,8 +798,9 @@ Cloud code (spec-first; the deploy spec owns them):
 - ~~C-8~~ cut (CD3-8): change-password and `reset-owner-password` already raise `credential_version` (§6.2).
 - **C-9** `pos-cloud-cli` accepts `--env-file <path>` (passed to Node **instead of** `cloud.env`) and prints the DB
   host before running (§6.3).
-- **C-10** deploy script writes one deploy-log line per deploy (`logger -t pos-cloud-deploy`), reprints the first
-  PITR time on a retry; keeps a `previous` link (unchanged on a retry of the current release), never deletes
+- **C-10** deploy script writes one deploy-log line on every link change (deploy, retry, rollback, `--no-start`,
+  with the SHA-256; a human aid, not used by the restore), reprints the first PITR time on a retry; `--no-start`
+  leaves `previous` empty; keeps a `previous` link (unchanged on a retry of the current release), never deletes
   `current`/`previous`, runs `enable` before `restart`; `--rollback` moves to `previous` and clears it, refusing with
   none; `--no-start` (also with `--rollback`) and `--unpack-only` (no snapshot prompt, no link change) (§7.2, §7.3,
   §8.4, §12);
@@ -790,11 +812,13 @@ Hub (00 Hub Platform & Access, bump):
 Runbooks (written with the spec):
 - **RB-1** update `owner-password-reset.md` commands to `pos-cloud-cli` / `pos-cloud-psql` (`owner-sync.md` has only
   hub-side SQL and needs no change).
-- **RB-2** new `docs/runbooks/cloud-deploy.md` (build, deploy, rollback, migration rehearsal §12, plan resize §3.6)
+- **RB-2** new `docs/runbooks/cloud-deploy.md` (build, deploy, rollback, migration rehearsal §12, plan resize §3.6;
+  after every deploy, add `<sha12> <sha256> <date>` to the password-manager **deploy note** — GitHub deletes run
+  summaries after 90 days on public repos, CD9-3; release assets themselves stay)
   and the **monthly routine**: Node + Caddy patching, the monthly DB snapshot (keep 3), the monthly dump content
   check (`age -d … | pg_restore --list`), and a look at the AWS bill.
-- **RB-3** new `docs/runbooks/cloud-restore.md` (PITR, snapshot, laptop dump, **restore-bump**, drill §8.3, AWS
-  account loss §8.4).
+- **RB-3** new `docs/runbooks/cloud-restore.md` (PITR, snapshot, laptop dump, picking R from `schema_migrations`,
+  **restore-bump**, drill §8.3, AWS account loss §8.4).
 - **RB-4** new `docs/runbooks/cloud-setup.md` — account steps: paid plan check, root MFA on two devices, IAM admin
   user with MFA; Namecheap: the `pos.linecard.co` **A record** (Caddy cannot get a certificate without it),
   auto-renew, 2FA; console steps: instance, static IP, firewall rules, IPv6 off, DB, the alarm e-mail contact and
@@ -1009,12 +1033,21 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 
 | # | Sev | Finding (short) | Outcome in v0.9 |
 |---|---|---|---|
-| CD8-1 | Minor | Restore always rolls to `previous` | **Fixed**: run the release that was running at the restore point, from the deploy log (§7.2 step 2, §7.3). |
+| CD8-1 | Minor | Restore always rolls to `previous` | **Fixed**; since v1.0 (CD9-1) R is read from the restored DB's `schema_migrations`, not the log (§7.3). |
 | CD8-2 | Nit | Retry prints a new PITR time | **Fixed**: first run's time reprinted, no snapshot prompt (§7.2 step 2). |
 | CD8-3 | Minor | Resize leaves the service enabled | **Fixed**: `disable --now` / `enable --now` (§3.6). |
 | CD8-4 | Minor | Abandoned restore skips `restore-bump` | **Fixed**: one rule for every path (§7.3). |
 | CD8-5 | Nit | Last setup checks cannot pass before the first deploy | **Fixed**: moved after the first deploy, dump started by hand (§8.2, §10.2, RB-4). |
 | CD8-6 | Nit | Two stale rows | **Fixed** (§17.3, §17.4). |
+
+### 17.9 Run 9
+
+| # | Sev | Finding (short) | Outcome in v1.0 |
+|---|---|---|---|
+| CD9-1 | Minor | Deploy log incomplete; restore can pick the wrong release | **Fixed**: R chosen from the restored DB's `schema_migrations` vs each `RELEASE` list; log widened but no longer relied on (§7.2, §7.3). |
+| CD9-2 | Minor | Restore's `--no-start` makes the bad release `previous` | **Fixed**: `--no-start` leaves `previous` empty (§7.2, C-10). |
+| CD9-3 | Minor | Journal rotates; run summaries deleted after 90 days | **Fixed**: restore needs no log; SHA-256 kept in a password-manager deploy note (RB-2). |
+| CD9-4 | Nit | Owner restart during a restore | **Fixed**: `is-enabled` check first (§10.2). |
 
 ---
 
