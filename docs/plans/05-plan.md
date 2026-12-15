@@ -532,4 +532,4 @@ Every lane task is done when: (1) the failing-first test output is in the PR bod
 
 ## 13. Follow-ups after merges
 
-- **07g D7G-2 (05 v1.0.94, lane `lane-05/desk-07g`):** when 07 and this lane are both on main, add a test that 07's after-print void count = desk's Removed-after-check-bill count on the same day.
+- **07g D7G-2 (05 v1.0.94, lane `lane-05/desk-07g`):** when 07 and this lane are both on main, add a test that 07's after-print void count = desk's Removed-after-check-bill count on the same day. — ⚠️ done on `lane-05/desk-07g` (`apps/hub/test/owner-view/desk-agree-removed-after-check.int.test.ts`).
