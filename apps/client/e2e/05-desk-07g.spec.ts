@@ -66,6 +66,7 @@ test('[05 v1.0.94 D7G-2] a line removed after the token\'s check bill printed is
   const { token } = await sana.ok<{ token: number }>(request, 'SubmitOrder', { order_id: printedId, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: lines(printedId) });
   const job = await sana.ok<{ job_id: string }>(request, 'PrintCheckBill', { bill_ref: { order_id: printedId } });
   g.hub.deps.db.prepare('UPDATE print_jobs SET acked_at = ? WHERE job_id = ?').run(g.hub.clock.branchNow(), job.job_id);
+  g.hub.clock.advance(1_000); // the removal comes after the printer's ack ("before the removal" is strictly before: 07's rule)
   await sana.ok(request, 'RemoveItems', { order_id: printedId, lines: [{ order_item_id: `${printedId}-L1` }] });
   // never printed, Chai removed: not listed
   const plainId = 'D7G-TK-N';
