@@ -17,7 +17,7 @@ Status: **DESIGN v0.3, for owner review.** No spec, no code, no AWS change. Afte
 
 ### Changes in v0.3
 - Nightly dump rebuilt so it cannot fail silently, and pulled by a separate read-only user (CD2-1, CD2-2).
-- Every scheduled job gets its own slot inside **02:00–04:00 PKT (21:00–23:00 UTC)** (CD2-6).
+- Every scheduled job gets its own slot inside **03:00–05:00 PKT (22:00–00:00 UTC)** (CD2-6).
 - Pool gets a query timeout (CD2-3); DB access from shell tools goes through a `pg_service.conf`, never the command
   line (CD2-8); passwords alphanumeric even after a restore (CD2-4).
 - Restore order fixed: stop → `restore-bump` → start (CD2-5).
@@ -55,7 +55,7 @@ for the Pakistani pilot only and is easy to move (§8.4).
 
 ### 0.2 Still open — the owner decides before the spec
 
-1. **AWS account**: whose account, who pays. It must be on the **paid plan from day 1** — a "free plan" account ends
+1. **AWS account**: **decided — the developer's own, long-standing account** (owner, 2026-12-16). Still to check: It must be on the **paid plan from day 1** — a "free plan" account ends
    after 6 months or when its credits run out, and the production cloud would go with it (CD-2). Root user with MFA
    on **two** devices (owner's phone + developer's phone), never used day to day; one IAM admin user with MFA for
    the developer. The card on the account must not expire unnoticed.
@@ -65,29 +65,30 @@ for the Pakistani pilot only and is easy to move (§8.4).
    at the ceiling.
 4. **Alarm e-mail**: Lightsail allows **one** e-mail address per region (CD-14). One address, or a forwarding
    group if both the owner and the developer should get alarms. Plus the phone that gets uptime-checker alerts (§9).
-5. **Night window: 02:00–04:00 PKT (21:00–23:00 UTC)**, one slot per job (CD2-6):
+5. **Night window: 03:00–05:00 PKT (22:00–00:00 UTC)** — **decided** (owner, 2026-12-16: between 3 and 5 am
+   nobody normally uses the owner app). One slot per job (CD2-6):
 
    | Job | PKT | UTC |
    |---|---|---|
-   | Deploys (by hand) | 02:00–02:30 | 21:00–21:30 |
-   | Nightly dump | 02:40 | 21:40 |
-   | DB backup window (Lightsail, daily) | 03:00–03:30 | 22:00–22:30 |
-   | DB maintenance window (Lightsail, weekly) | Tue 03:30–04:00 | Mon 22:30–23:00 |
-   | OS security reboot (if needed) | 03:40 | 22:40 |
+   | Deploys (by hand) | 03:00–03:30 | 22:00–22:30 |
+   | Nightly dump | 03:40 | 22:40 |
+   | DB backup window (Lightsail, daily) | 04:00–04:30 | 23:00–23:30 |
+   | DB maintenance window (Lightsail, weekly) | Tue 04:30–05:00 | Mon 23:30–00:00 |
+   | OS security reboot (if needed) | 04:40 | 23:40 |
 
-   **Assumption to confirm:** nobody uses the owner app or edits the menu between 02:00 and 04:00, and the kitchen's
-   early prep does not depend on the cloud (it does not — hubs work without it). If the owner or a manager is often
-   on the owner app at that hour, move the whole block.
-6. **SSH from the developer's laptop**: is the home/office internet IP static? If yes, SSH is allowed only from it
-   (plus Lightsail browser SSH). If not, port 22 is open to all with key-only login (password and root login off) —
-   an accepted, common risk; the daily dump pull (D-4) needs SSH from the laptop.
+   The kitchen does not depend on the cloud (hubs work without it); only the owner app and config edits pause.
+6. **SSH**: **decided** — the developer works from many places, no static IP (owner, 2026-12-16). Port 22 is open to
+   all with key-only login (password and root login off) — an accepted, common risk. The daily pull uses the
+   read-only `posbackup` key (§8.2).
 7. **Who can log in** (CD-23): developer has the SSH key and IAM user; owner has the root login + a one-page
    emergency sheet (§10.2) so he can restart the cloud if the developer is unreachable.
-8. **Support phone** shown in the owner app (`VITE_SUPPORT_PHONE`, CD-20): which number, or none.
+8. **Support phone** in the owner app (`VITE_SUPPORT_PHONE`, CD-20): **none for now** (owner, 2026-12-16); the build
+   leaves it empty.
 9. **Accept**: ~10 s cloud downtime per deploy (plus migration time), and no permanent staging (§12).
-10. **Go-live gate** (CD-7): the pilot does not go live until 06's nightly **hub** USB backup exists (milestone A).
-    Today a dead hub disk loses that branch's unsynced sales; the cloud cannot help, because event sync (06) is not
-    built either. Owner confirms this gate.
+10. **Go-live gate** (CD-7): applies to the **real pilot** — the day the POS becomes the restaurant's only record
+    of sales. Until 06's nightly hub USB backup (and event sync) exist, a dead hub disk loses that branch's sales.
+    It does **not** block demos and tests run **in parallel** with the existing billing, where nothing is lost if the
+    hub dies.
 
 ---
 
@@ -361,7 +362,7 @@ switching folders (no new migration) or by PITR restore (new migration).**
    check the reported version (needs C-3).
 6. Publish `cloud-<sha12>.tar.gz` as a GitHub release asset, and print its **SHA-256 in the run summary**.
 
-### 7.2 Deploy — on the box, in the deploy slot (02:00–02:30 PKT, decision 5)
+### 7.2 Deploy — on the box, in the deploy slot (03:00–03:30 PKT, decision 5)
 `sudo pos-cloud-deploy cloud-<sha12> --sha256 <hash from the run summary>`:
 1. download the asset; check its SHA-256 equals the one typed (not a file from the same release, CD-17) and that
    `RELEASE`'s commit equals `<sha12>`;
@@ -406,7 +407,7 @@ rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "
 |---|---|---|---|---|
 | PITR | Lightsail automatic, 5-min points | 7 days | free | DB failure; mistakes noticed within a week |
 | Monthly snapshot | manual, 1st of the month (calendar) | **3** (see note) | cents *(unverified, CD2-10)* | damage noticed after > 7 days and after the laptop's 30 days |
-| **Nightly dump on the box** (CD-7, CD2-1) | `pos-cloud-dump.timer` at 21:40 UTC (02:40 PKT) runs a bash script as `poscloud` (below) | 7 nights | $0 | — (staging point for the pull) |
+| **Nightly dump on the box** (CD-7, CD2-1) | `pos-cloud-dump.timer` at 22:40 UTC (03:40 PKT) runs a bash script as `poscloud` (below) | 7 nights | $0 | — (staging point for the pull) |
 | **Daily pull to the laptop** (D-4, D-6) | laptop systemd user timer, `Persistent=true`, pulls `latest.age` as the read-only user `posbackup` (below) | 30 days | $0 | **losing the AWS account** (unpaid card, hacked login, lost MFA) |
 
 Snapshot note (CD2-10): AWS does not say whether a DB snapshot bills on used data or on the plan's 40 GB. Keep 3
@@ -486,7 +487,7 @@ drill (§8.3) and by a monthly `age -d … | pg_restore --list` done by hand wit
 | Lightsail firewall (IPv4; IPv6 off) | TCP **443** and **80** from anywhere; TCP **22** from the developer's IP (if static) + "Allow Lightsail browser SSH", else from anywhere with key-only login (decision 6) | scans reaching SSH or Node |
 | Node on `127.0.0.1:3000` (C-2) | — | app reachable without TLS if the firewall is misconfigured |
 | SSH | key-only, password and root login off, one key per person; the `ubuntu` user, its sudo and Lightsail's `TrustedUserCAKeys` line stay (browser SSH needs them, CD2-7); `posbackup` can only read the dump | password guessing, shared logins; a stolen laptop key reaching sudo |
-| OS updates | `unattended-upgrades`, automatic reboot if needed at **22:40 UTC (03:40 PKT)** — the box runs in UTC | known OS holes |
+| OS updates | `unattended-upgrades`, automatic reboot if needed at **23:40 UTC (04:40 PKT)** — the box runs in UTC | known OS holes |
 | Node + Caddy | patched by hand monthly in the window (§4.2); Node 24 before 2027-04-30 (§4.3) | unpatched runtime on an internet-facing box |
 | Postgres | private mode (checked), TLS `verify-full` with the global bundle | DB reachable from the internet; MITM |
 | App rate limits | built (§1.1) — **correct only after C-1** | password guessing |
@@ -662,13 +663,13 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
  │   │ /etc/pos-cloud/cloud.env (root:poscloud 0640) · rds-global-bundle.pem       │                   │
  │   │ /opt/pos-cloud/releases/<sha12> ← current (keep 3)                          │                   │
  │   │ pos-cloud-cli (allow-list) · pos-cloud-psql                                 │                   │
- │   │ nightly 21:40 UTC: pg_dump → age(public key) → /var/backups (keep 7) ───────┼──┐                │
- │   │ journald ≤ 1 GB · unattended-upgrades reboot 22:40 UTC (03:40 PKT)          │  │                │
+ │   │ nightly 22:40 UTC: pg_dump → age(public key) → /var/backups (keep 7) ───────┼──┐                │
+ │   │ journald ≤ 1 GB · unattended-upgrades reboot 23:40 UTC (04:40 PKT)          │  │                │
  │   └───────────────────────────────┬────────────────────────────────────────────┘  │                │
  │                                   │ TLS verify-full, private network only          │                │
  │                                   ▼                                                │                │
  │   Managed PostgreSQL 16 (Standard $15) — private, fsync on, windows in UTC         │                │
- │   PITR 7 days · backup 22:00 UTC · maint Mon 22:30 UTC · monthly snapshots (3)    │                │
+ │   PITR 7 days · backup 23:00 UTC · maint Mon 23:30 UTC · monthly snapshots (3)    │                │
  │                                                                                    │                │
  │   Lightsail alarms ──► one e-mail (status check, CPU burst, DB free storage)       │                │
  └────────────────────────────────────────────────────────────────────────────────────┼────────────────┘
@@ -732,7 +733,7 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | CD2-3 | Minor | Connect timeout does not stop a hung query | **Fixed**: `query_timeout` 10 s, migration client exempt (§3.3, C-6). |
 | CD2-4 | Minor | PITR password; `#` read differently | **Fixed**: new alphanumeric password after every restore; no quotes/comments in `cloud.env` (§3.3, §7.3). |
 | CD2-5 | Minor | Restore order; CLI cannot target the copy; 5-min rounding | **Fixed**: stop → bump → start; C-9 `--env-file`; rounded time (§7.2, §7.3, §8.3). |
-| CD2-6 | Minor | One hour for four jobs | **Fixed**: separate slots 02:00–04:00 PKT (decision 5). |
+| CD2-6 | Minor | One hour for four jobs | **Fixed**: separate slots 03:00–05:00 PKT (decision 5). |
 | CD2-7 | Minor | Emergency sheet breakable by SSH hardening | **Fixed**: Reboot button first; keep-list; tested in setup and drill (§10.2). |
 | CD2-8 | Minor | psql/dump URL handling; password in process list | **Fixed**: `pg_service.conf` (§3.3, §6.3). |
 | CD2-9 | Minor | DNS location unknown | **Fixed**: Namecheap, outside AWS (D-7); re-pair note (§8.4). |
