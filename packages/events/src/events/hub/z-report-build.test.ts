@@ -1,4 +1,5 @@
 import { buildReport, type ReportInput } from '@pos/domain';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ZReportIssuedPayload, ZReportSchema } from './ZReportIssued.v1';
 
@@ -94,5 +95,51 @@ describe('buildReport → ZReportIssued (05 §6.25, §6.26)', () => {
     const report = buildReport(FULL);
     const bad = { ...report, shifts: report.shifts.map((s) => ({ ...s, staff_name: 'Bilal' })) };
     expect(ZReportSchema.safeParse(bad).success).toBe(false);
+  });
+});
+
+// 07 v0.9.1 §4.3 (05 patch, owner Y-4), N-1: every field the patch adds to `buildReport` is an optional key of the
+// strict Z schema, so Close day (which parses the Z, day-close.ts) still appends it.
+describe('[07 T27] the 05 patch fields pass the strict Z schema (07 §4.3, N-1)', () => {
+  it('a Z carrying every 05 patch field (discount at / reason / bill, reopen at / reason / value / bill, returns_by_reason, shift id / reason) parses with ZReportIssuedPayload', () => {
+    const withPatch: ReportInput = {
+      ...FULL,
+      reopens: FULL.reopens.map((r) => ({ ...r, at: ISSUED_AT - 20 * MIN })),
+      shifts: FULL.shifts.map((s) => ({ ...s, reason_code: 'counting_error' })),
+      // a return's credit (no reopen names it) → returns_by_reason (07 §4.3 row 5)
+      invoices: [
+        ...FULL.invoices.map((i) => (i.discount === null ? i : { ...i, discount: { ...i.discount, at: ISSUED_AT - 30 * MIN } })),
+        { ...FULL.invoices[2]!, invoice_id: 'inv-c2', bill_id: 'b2', total_minor: 15_000, credit_reason_code: 'cold_food', ref_invoice_id: 'inv-s2' },
+      ],
+    };
+    const report = buildReport(withPatch);
+    expect(report.sales.discounts.entries[0]).toMatchObject({ reason_code: 'regular_customer', bill_id: 'b1', at: ISSUED_AT - 30 * MIN });
+    expect(report.reopens.entries[0]).toMatchObject({ at: ISSUED_AT - 20 * MIN });
+    expect(report.shifts[0]).toMatchObject({ shift_id: 'sh1', reason_code: 'counting_error' });
+    expect(report.reopens.entries[0]).toMatchObject({ reason_code: 'wrong_item_billed', value_minor: 662_300, bill_id: 'b0' });
+    expect(report.returns_by_reason).toEqual({ cold_food: { count: 1, value_minor: 15_000 } });
+    expect(ZReportIssuedPayload.parse({ business_date: '2026-11-19', z_no: 41, report }).report).toEqual(report);
+  });
+});
+
+// 07 v0.9.1 T27: "existing X/Z outputs are byte-identical apart from the added keys". The baseline is the pre-patch
+// `buildReport` (commit c6178015, before 07 §4.3) run on this file's FULL input as a Z and as an X, stored verbatim.
+describe('[07 T27] byte-identical to the pre-patch report apart from the 05 patch keys (07 §4.3)', () => {
+  /** the keys 07 §4.3 adds, and only those (FULL gives no `at` and no shift reason) */
+  const omit = <T extends object>(o: T, keys: readonly string[]): Partial<T> => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k))) as Partial<T>;
+  const strip = (r: ReturnType<typeof buildReport>) => ({
+    ...r,
+    sales: { ...r.sales, discounts: { ...r.sales.discounts, entries: r.sales.discounts.entries.map((e) => omit(e, ['reason_code', 'bill_id', 'at'])) } },
+    reopens: { ...r.reopens, entries: r.reopens.entries.map((e) => omit(e, ['at', 'reason_code', 'value_minor', 'bill_id'])) },
+    shifts: r.shifts.map((x) => omit(x, ['shift_id', 'reason_code'])),
+  });
+
+  it('Z and X: JSON equal byte for byte once the added keys are removed', () => {
+    const pre = JSON.parse(readFileSync(new URL('./__fixtures__/report-pre-07.json', import.meta.url), 'utf8')) as { z: unknown; x: unknown };
+    const z = buildReport(FULL);
+    const x = buildReport({ ...FULL, kind: 'x', z_no: null });
+    expect('returns_by_reason' in z).toBe(false); // FULL's only credit is the reopen's
+    expect(JSON.stringify(strip(z))).toBe(JSON.stringify(pre.z));
+    expect(JSON.stringify(strip(x))).toBe(JSON.stringify(pre.x));
   });
 });

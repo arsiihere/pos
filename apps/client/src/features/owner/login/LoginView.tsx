@@ -39,8 +39,10 @@ export function LoginView({ api, onLoggedIn }: { api: CloudAdmin; onLoggedIn: (u
     else setError(loginError(result.error));
   }
 
+  // 07 v0.9.8 §22 Q07-90: this 01a page has no Urdu strings yet, so it stays LTR in English even when Urdu is chosen
+  // (never English text under dir=rtl). When its owner.login.* keys get Urdu, drop these two attributes.
   return (
-    <div className="pos-page">
+    <div className="pos-page" dir="ltr" lang="en">
       <div className="pos-login">
         <aside className="pos-login__aside">
           <div className="pos-login__mark">

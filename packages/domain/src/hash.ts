@@ -14,3 +14,8 @@ export function canonicalJson(v: unknown): string {
   const keys = Object.keys(v).sort();
   return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalJson((v as Record<string, unknown>)[key])}`).join(',')}}`;
 }
+
+/** 07 v0.9.1 §5.1 / §5.3 (T12): an OwnerDay's `doc_hash`. The doc holds figures only, so the hash does too. */
+export function ownerDayHash(doc: import('./owner-view/types.js').OwnerDay): string {
+  return sha256hex(canonicalJson(doc));
+}
