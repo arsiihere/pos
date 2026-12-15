@@ -1,6 +1,6 @@
-# Cloud deploy design — POS cloud on Amazon Lightsail (v1.5)
+# Cloud deploy design — POS cloud on Amazon Lightsail (v1.6)
 
-Status: **DESIGN v1.5, for owner review.** No spec, no code, no AWS change. After the owner approves,
+Status: **DESIGN v1.6, for owner review.** No spec, no code, no AWS change. After the owner approves,
 `backend-spec-writer` turns this into a spec; nothing is built before that.
 
 - Deploys from: `main` at `c6473330` (05 + 07 + Pass part 2 + language switch; `gate` and `tablet` green on that commit).
@@ -40,6 +40,8 @@ Status: **DESIGN v1.5, for owner review.** No spec, no code, no AWS change. Afte
   0 Blocker / 0 Major / 0 Minor / 2 Nit, both wording); fixed (§17.13).
 - **v1.5** folds in hostile review run 14 (`docs/reviews/cloud-deploy-design_hostile_run14.md`, APPROVE WITH FIXES,
   0 Blocker / 0 Major / 0 Minor / 2 Nit, both runbook lines); fixed (§17.14).
+- **v1.6** folds in hostile review run 15 (`docs/reviews/cloud-deploy-design_hostile_run15.md`, APPROVE WITH FIXES,
+  0 Blocker / 0 Major / 0 Minor / 2 Nit); fixed (§17.15). The common rebuild ("box lost, DB fine") is now shorter.
 
 ### Changes in v1.3
 - A roll-forward that ends a restore (or follows an abandoned one) uses the same `--no-start` → `restore-bump` →
@@ -672,7 +674,8 @@ password manager, then test the owner's emergency sheet (§10.2).
 ### 8.3 Restore drill (before go-live, then every 6 months)
 1. PITR-restore the DB to "10 minutes ago" (rounded down to 5 min) as a new database; run checklist steps 1–5
    (§3.4a) against it.
-2. Add a `drill` entry to `pg_service.conf` (by hand — the **one** exception to "only `pos-cloud-set-db` writes it";
+2. Add a `drill` entry to `pg_service.conf` (by hand — one of the **two** temporary hand-written entries, `drill`
+   here and `old` in §7.3 step 6, both removed after use; the `pos` entry is written only by `pos-cloud-set-db`, CD15-1;
    removed again in step 6) and create `/etc/pos-cloud/drill.env` with `install -m 0640 -o root -g poscloud` (a plain
    `cp` leaves it `root:root`, and `poscloud` cannot read it, CD5-4): `cloud.env`'s content with the drill URL **and
    `PORT=3001`** (CD4-4). `pos-cloud-psql --service drill -c 'select 1'` proves `verify-full`; then counts of
@@ -691,10 +694,14 @@ password manager, then test the owner's emergency sheet (§10.2).
 - **Restaurant keeps working** (hub is the authority for orders, KDS, billing, printing, shifts).
 - **Stops until the cloud is back**: owner app; config edits; staff and PIN changes; hub provisioning / replacement;
   owner-day pushes (queued on hubs).
-- **Rebuild**: new instance from the setup script → env file → same static IP → DB from PITR, snapshot,
-  or the newest laptop dump → **new database checklist** (§3.4a) → pick R exactly as in §7.3 step 3 (the restored DB's
+- **Rebuild**: new instance from the setup script → env file → same static IP → then:
+  - **If the production DB still answers** (the likeliest case: only the box was lost) — keep it: skip PITR and
+    checklist steps 1–5, run `pos-cloud-set-db <its endpoint>` (CD15-2), deploy the release in the deploy note's
+    newest unmarked line with `--no-start`, `systemctl enable --now pos-cloud`. No data is lost and no `restore-bump`
+    is needed (same DB, same `config_version`).
+  - **Otherwise** — DB from PITR, snapshot, or the newest laptop dump → **new database checklist** (§3.4a) → pick R exactly as in §7.3 step 3 (the restored DB's
   last migration against the deploy note) → `pos-cloud-deploy cloud-<R> --sha256 <hash> --no-start` → **`restore-bump` for every tenant** → `systemctl enable --now pos-cloud` → hubs pick up config (same
-  order as §7.3, CD4-3). Setup never enables the service (§4.1), so a reboot during the rebuild cannot start the app
+  order as §7.3, CD4-3); if the old DB still exists, §7.3 step 6 applies to it. Setup never enables the service (§4.1), so a reboot during the rebuild cannot start the app
   early (CD6-2). **Laptop pull after a rebuild** (CD14-2): the new box has new SSH host keys (and, after an AWS
   account loss, a new IP), so the unattended pull is refused until the laptop accepts the new key. On the laptop:
   `ssh-keygen -R <old IP>`, update the IP in the pull script if it changed, check the new host-key fingerprint (shown
@@ -1144,6 +1151,13 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 |---|---|---|---|
 | CD14-1 | Nit | Old DB after a restore: billing, and the only copy of lost edits | **Fixed**: keep 7 days, read `config_audit`, delete with a final snapshot (§7.3 step 6, RB-3). |
 | CD14-2 | Nit | Rebuilt box breaks the laptop pull (new host key / IP) | **Fixed**: `ssh-keygen -R`, IP update, fingerprint check, one pull by hand (§8.4, RB-3). |
+
+### 17.15 Run 15
+
+| # | Sev | Finding (short) | Outcome in v1.6 |
+|---|---|---|---|
+| CD15-1 | Nit | "One exception" vs two hand-written service entries | **Fixed**: `drill` and `old` named as the two temporary entries (§8.3). |
+| CD15-2 | Nit | Rebuild always makes a new DB | **Fixed**: keep the production DB when it still answers; old-DB rule otherwise (§8.4). |
 
 ---
 
