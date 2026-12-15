@@ -58,13 +58,21 @@
 
 /* ---------- page and header ---------- */
 .ov-root { min-block-size: 100%; background: var(--ov-page); color: var(--ov-ink); font-family: var(--ov-font); font-size: 16px; }
+/* Q07-64 (v0.9.7 §21): the owner app's content box (.pos-content, which the kit scrolls in the shell); the view keeps
+   its own padding */
+.pos-content.ov-content { display: block; padding: 0; gap: 0; background: var(--ov-page); }
+.ov-root small { font-size: 14px; } /* QA1 MINOR: never the browser's "smaller" (~13 px) */
 [lang="ur"] .ov-root { font-family: var(--ov-font-urdu); }
 .ov-ltr, .ov-money { direction: ltr; unicode-bidi: isolate; font-family: var(--ov-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov-short { white-space: nowrap; font-variant-numeric: tabular-nums; } /* Q07-94: a short total; in Urdu its figure is isolated inside, the unit word follows */
+.ov-ltr.ov-wrap { white-space: normal; overflow-wrap: anywhere; } /* Q07-39: a long name breaks, never widens the page */
 .ov-page { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); max-inline-size: 1200px; margin-inline: auto; }
-.ov-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--ov-card); border-block-end: 1px solid var(--ov-line); }
-.ov-head__branch { display: flex; flex-direction: column; min-inline-size: 0; }
+.ov-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--ov-card); border-block-end: 1px solid var(--ov-line); }
+.ov-head__branch { display: flex; flex: 1 1 8rem; flex-direction: column; min-inline-size: 0; }
 .ov-head__branch small { font-size: 14px; color: var(--ov-muted); }
-.ov-head__branch b { font: 800 18px/24px var(--ov-font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Q07-83 (v0.9.8 §22): the branch name wraps, never cut; the date chip's parts ("Sat 5 Dec", "DR-0337") never split */
+.ov-head__branch b { font: 800 18px/24px var(--ov-font-display); overflow-wrap: anywhere; }
+.ov-session__part { white-space: nowrap; unicode-bidi: isolate; }
 .ov-back { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: 44px; font-size: 15px; font-weight: 700; color: var(--ov-ink); text-decoration: none; }
 .ov-session { appearance: none; display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: 44px; margin-inline-start: auto; padding-inline: var(--space-3); border: 1px solid var(--ov-line); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 16px/20px var(--ov-font); cursor: pointer; }
 .ov-session .pos-icon { inline-size: 20px; block-size: 20px; }
@@ -76,12 +84,14 @@
 .ov-live { display: inline-flex; align-items: center; font-size: 14px; font-weight: 700; color: var(--ov-good); }
 
 /* ---------- tabs and chips ---------- */
-.ov-tabs { position: sticky; inset-block-start: 0; z-index: 2; display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--ov-page); }
+.ov-top { position: sticky; inset-block-start: 0; z-index: 2; background: var(--ov-page); } /* Q07-58: header, strip and tabs stay */
+.ov-tabs { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--ov-page); }
 .ov-tab, .ov-chip { appearance: none; flex: none; min-block-size: 44px; padding-inline: var(--space-4); border: 1px solid var(--ov-line); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 15px/20px var(--ov-font); cursor: pointer; }
+.ov-chip[data-range="custom"] { display: inline-flex; align-items: center; gap: var(--space-1); } /* QA1 MINOR: Pick dates carries its calendar icon */
 .ov-tab { flex: 1; }
 .ov-tab[aria-pressed="true"], .ov-chip[aria-pressed="true"] { background: var(--ov-hero); border-color: var(--ov-hero); color: var(--ov-on-hero); }
 .ov-range-wrap { display: flex; flex-direction: column; gap: var(--space-2); }
-.ov-range { display: flex; gap: var(--space-2); overflow-x: auto; padding-block-end: 2px; }
+.ov-range { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-block-end: 2px; } /* Q07-37: wraps at 391 px, never off-screen */
 .ov-root > .ov-range { padding: var(--space-2) var(--space-4); }
 .ov-pick { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .ov-pick label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 14px; color: var(--ov-muted); }
@@ -94,9 +104,11 @@
 .ov-banner--warn, .ov-notlive { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
 .ov-notlive b { display: block; font: 800 17px/22px var(--ov-font); }
 .ov-notlive span, .ov-banner span { color: var(--ov-ink); }
+.ov-note:has(> b) { flex-direction: column; gap: var(--space-1); } /* Q07-97: a note's label above its body, never a narrow wrapped column */
 .ov-note--info, .ov-help { background: var(--info-tint); color: var(--ov-ink); }
 .ov-help { margin: 0; padding: var(--space-3); border-radius: var(--radius-md); font-size: 14px; line-height: 20px; }
 .ov-note-s { margin: 0; font-size: 14px; color: var(--ov-muted); }
+.ov-same { padding: var(--space-3) var(--space-4); } /* Q07-84: the hub page's note keeps off the screen edge (Urdu glyphs overhang) */
 .ov-loading { margin: 0; padding: var(--space-6); text-align: center; font-size: 16px; color: var(--ov-muted); }
 .ov-stamp { display: block; font-size: 14px; color: var(--ov-muted); }
 .ov-foot { display: flex; flex-direction: column; gap: var(--space-1); font-size: 14px; color: var(--ov-muted); }
@@ -115,14 +127,15 @@
 .ov-hero__v, .ov-big { margin: 0; font: 800 44px/1.05 var(--ov-font-display); letter-spacing: -0.02em; }
 .ov-big { font-size: 34px; color: var(--ov-ink); }
 .ov-hero__s, .ov-hero__usual, .ov-hero__cmp { margin: 0; font: 600 15px/21px var(--ov-font); }
+.ov-hero__cmp { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); } /* Q07-25: the chip never touches its words */
 .ov-hero__usual { color: var(--ov-on-hero-muted); }
 .ov-hero__pair, .ov-pair { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); font: 600 15px/20px var(--ov-font); }
-.ov-pill { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
+.ov-pill { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
 
 /* delta: arrow + word + colour; never colour alone */
 .ov-delta { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); font: 800 15px/20px var(--ov-font); background: var(--ov-card); color: var(--ov-ink); }
-.ov-delta--up { color: var(--ov-good); background: var(--ov-good-bg); }
-.ov-delta--down { color: var(--ov-urgent); background: var(--ov-urgent-bg); }
+.ov-delta--good { color: var(--ov-good); background: var(--ov-good-bg); }
+.ov-delta--bad { color: var(--ov-urgent); background: var(--ov-urgent-bg); } /* Q07-35: tone, not direction */
 .ov-up { color: var(--ov-good); }
 .ov-down { color: var(--ov-urgent); }
 
@@ -147,7 +160,7 @@
 .ov-tile { display: inline-grid; place-items: center; inline-size: 40px; block-size: 40px; flex: none; border-radius: 50%; background: var(--ov-tile); color: var(--ov-muted); }
 .ov-tile .pos-icon { inline-size: 22px; block-size: 22px; }
 .ov-tile--urgent { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
-.ov-tag { display: inline-flex; align-items: center; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--ov-tile); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
+.ov-tag { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--ov-tile); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
 .ov-tag--bad { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
 .ov-tag--good { background: var(--ov-good-bg); color: var(--ov-good); }
 .ov-flag { font-size: 14px; font-weight: 700; color: var(--warn); }
@@ -162,7 +175,10 @@
 .ov-rows, .ov-split, .ov-openbills, .ov-shifts, .ov-srows, .ov-kinds, .ov-rules, .ov-ev, .ov-bcards { margin: 0; padding: 0; list-style: none; }
 .ov-rows, .ov-split { display: flex; flex-direction: column; gap: var(--space-2); }
 .ov-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: baseline; font: 600 15px/20px var(--ov-font); }
+/* Q07-91 (v0.9.9 §23): a Latin label's LTR isolate is not stretched, so it keeps the row's start (the right in Urdu) */
+.ov-row > .ov-ltr { justify-self: start; }
 .ov-row--total { border-block-start: 1px solid var(--ov-line); padding-block-start: var(--space-2); font-weight: 800; }
+.ov-row--median { border-block-start: 2px dashed var(--ov-line); padding-block-start: var(--space-2); color: var(--ov-muted); } /* QA1 MINOR: the team median line */
 .ov-row--bar .ov-bar { grid-column: 1 / -1; }
 .ov-split > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); font: 600 15px/20px var(--ov-font); }
 .ov-split > li .ov-bar { grid-column: 1 / -1; }
@@ -180,7 +196,7 @@
 .ov-bars__col .ov-bar--muted { position: absolute; inset: 0 0 22px; pointer-events: none; }
 .ov-bars__col .ov-bar__fill { inline-size: 100%; block-size: var(--w, 0%); border-radius: 4px 4px 0 0; }
 .ov-bars__col .ov-bar--muted .ov-bar__fill { background: none; border-block-start: 2px dashed var(--ov-muted); }
-.ov-bars__x { block-size: 20px; font-size: 14px; text-align: center; color: var(--ov-muted); overflow: hidden; white-space: nowrap; }
+.ov-bars__x { display: flex; justify-content: center; block-size: 20px; font: 600 14px/20px var(--ov-font); color: var(--ov-muted); white-space: nowrap; } /* Q07-84: a Latin line box (never clipped in Urdu); a label may spill into its unlabelled neighbours */
 
 /* ---------- chart (so far vs usual) ---------- */
 .ov-chart { margin: 0; color: var(--ov-on-hero); }
@@ -189,11 +205,17 @@
 .ov-chart__usual { stroke: var(--ov-usual-line); stroke-width: 2; stroke-dasharray: 5 5; }
 .ov-chart__now { fill: var(--ov-accent); stroke: var(--ov-on-hero); stroke-width: 2; }
 .ov-chart__axis { display: flex; justify-content: space-between; font: 600 14px/18px var(--ov-font); color: var(--ov-on-hero-muted); }
+.ov-chart figcaption { position: relative; padding-block-end: 18px; }
+/* Q-4: the "Now" caption under the now dot; kept inside the chart at either end */
+.ov-chart__nowcap { position: absolute; inset-block-end: 0; left: var(--at, 100%); transform: translateX(-50%); font: 700 14px/18px var(--ov-font); color: var(--ov-on-hero); white-space: nowrap; }
+.ov-chart__nowcap[data-edge="start"] { transform: none; }
+.ov-chart__nowcap[data-edge="end"] { transform: translateX(-100%); }
 
 /* ---------- needs your eye ---------- */
 .ov-eye { padding: 0; overflow: hidden; gap: 0; }
 .ov-eye > .ov-card__h { padding: var(--space-3) var(--space-4); border-block-end: 1px solid var(--ov-line); }
 .ov-eye--clear { color: var(--ov-good); }
+.ov-eye > .ov-more { padding-inline: var(--space-4); border-block-start: 1px solid var(--ov-line); } /* Q07-88: "N more" off the card edge */
 .ov-clear { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); color: var(--ov-good); font: 700 16px/22px var(--ov-font); }
 .ov-rule { appearance: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); inline-size: 100%; min-block-size: 64px; padding: var(--space-3) var(--space-4); border: 0; border-block-start: 1px solid var(--ov-line); background: none; color: var(--ov-ink); text-align: start; font: 600 15px/20px var(--ov-font); cursor: pointer; }
 .ov-rules > li:first-child .ov-rule { border-block-start: 0; }
@@ -213,6 +235,7 @@
 .ov-table { inline-size: 100%; border-collapse: collapse; font: 600 15px/20px var(--ov-font); }
 .ov-table th { text-align: start; font: 700 14px/18px var(--ov-font); color: var(--ov-muted); padding: var(--space-2); border-block-end: 1px solid var(--ov-line); }
 .ov-table td { padding: var(--space-2); border-block-end: 1px solid var(--ov-line); vertical-align: top; }
+.ov-item__cat { display: block; font: 600 14px/18px var(--ov-font); } /* Q07-86: item, then its category below */
 
 /* ---------- leakage ---------- */
 .ov-leakage, .ov-sales { display: flex; flex-direction: column; gap: var(--space-4); }
@@ -220,8 +243,11 @@
 .ov-kind { appearance: none; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; inline-size: 100%; min-block-size: 64px; padding: var(--space-3) var(--space-4); border: 0; border-block-start: 1px solid var(--ov-line); background: none; color: var(--ov-ink); text-align: start; font: 600 15px/20px var(--ov-font); cursor: pointer; }
 .ov-kinds > li:first-child > .ov-kind, .ov-kinds > .ov-kind:first-child { border-block-start: 0; }
 .ov-kind__t { font: 700 16px/21px var(--ov-font); }
+.ov-bcard__date { display: block; font: 600 14px/19px var(--ov-font); color: var(--ov-muted); } /* Q07-65: a card's own date */
+/* Q07-25 (v0.9.6 §20): the count sits under the kind's name, never run into it */
+.ov-kind__s { display: block; font: 500 14px/19px var(--ov-font); color: var(--ov-muted); }
 .ov-kind__v { text-align: end; font: 800 17px/22px var(--ov-font); }
-.ov-kind.is-zero { color: var(--ov-muted); cursor: default; }
+.ov-kind.is-zero { grid-template-columns: minmax(0, 1fr) auto; color: var(--ov-muted); cursor: default; } /* Q07-13: two cells, no tile */
 .ov-people { display: flex; flex-direction: column; gap: var(--space-2); }
 .ov-evr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; border-block-start: 1px solid var(--ov-line); font: 500 14px/20px var(--ov-font); }
 .ov-evr__h { display: contents; }
@@ -229,12 +255,15 @@
 .ov-evr__chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ov-shift { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; border-block-end: 1px solid var(--ov-line); font: 500 14px/20px var(--ov-font); }
 .ov-shift:last-child { border-block-end: 0; }
-.ov-shift__h { font: 800 16px/21px var(--ov-font); }
+/* Q07-75 (v0.9.8 §22): at ≤ 800 px a shift row stacks (name and chip, then the time range and amounts); nothing overlaps */
+@media (max-width: 800px) { .ov-shift { grid-template-columns: minmax(0, 1fr); } }
+.ov-shift__h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font: 800 16px/21px var(--ov-font); }
 
 /* ---------- all branches ---------- */
 .ov-bcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); }
 .ov-bcard { appearance: none; display: flex; flex-direction: column; gap: var(--space-2); inline-size: 100%; padding: var(--space-4); border: 1px solid var(--ov-line); border-radius: var(--ov-radius-card); background: var(--ov-card); color: var(--ov-ink); box-shadow: var(--ov-shadow-card); text-align: start; font: 600 15px/20px var(--ov-font); cursor: pointer; }
 .ov-bcard__h { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font: 800 18px/24px var(--ov-font-display); }
+.ov-bcard__h > b { min-inline-size: 0; overflow-wrap: anywhere; } /* Q07-92: the title wraps */
 .ov-bcard__v { font: 800 26px/32px var(--ov-font-display); }
 .ov-bcard__cmp { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .ov-bcard__f { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font-size: 15px; color: var(--ov-muted); }
@@ -255,3 +284,19 @@
 /* ---------- Urdu: text in the Urdu face, numbers stay LTR in --ov-font ---------- */
 [lang="ur"] :is(.ov-line, .ov-card__h, .ov-card__p, .ov-kpi__l, .ov-rule__t, .ov-kind__t, .ov-note, .ov-banner, .ov-tab, .ov-chip) { font-family: var(--ov-font-urdu); line-height: 1.9; }
 [lang="ur"] .ov-ltr, [lang="ur"] .ov-money { font-family: var(--ov-font); }
+/* Q07-84 (v0.9.9 §23): the Urdu font's space is ~2 px; a little room each side so "2:31 PM تک" reads as two words */
+[dir="rtl"] .ov-ltr { margin-inline: 0.125em; }
+/* Q07-1: Food cost's "Unreliable — recipes cover N %" on the items card */
+.ov-note--warn { background: var(--warn-tint); color: var(--ov-ink); }
+/* Q07-4: the section a no-ref rule lands on (a card, or a kind's hero): an outline in the landed colour, plus the
+   "You came from Needs your eye" words where the screen has them — never colour alone */
+:is(.ov-card, .ov-hero)[data-landed-section] { outline: 3px solid var(--ov-landed-edge); outline-offset: 2px; scroll-margin-block-start: var(--space-12); }
+
+/* Q07-30, Q07-38: the owner app's sidebar (.ov-shell is on the owner app's shell only). */
+.ov-shell :is(.pos-sidenav__brand span, .pos-sidenav__group, .pos-sidenav__item small, .pos-sidenav__who, .pos-sidenav__who span) { font-size: 14px; }
+[lang="ur"] .ov-shell .pos-sidenav__brand > div { gap: var(--space-2); }
+[lang="ur"] .ov-shell .pos-sidenav__brand :is(strong, span) { line-height: 2.4; overflow: visible; }
+/* the kit sets .pos-sidenav .caption to 12px with !important; the owner's name line must still read at 14px */
+.ov-shell .pos-sidenav .caption { font-size: 14px !important; }
+/* Q07-43: "and N more" beyond the 50 rows sent is a count, not a link */
+.ov-more[data-beyond] { color: var(--ov-muted); cursor: default; }

@@ -56,12 +56,33 @@ export interface OwnerVoidEvidence extends OwnerEvidence {
   after_print?: boolean;
 }
 
+/** Q07-40: one day-report tax line (05 ReportDocInput.sales.taxes), 1:1; a merge sums lines with the same key. */
+export interface OwnerTaxLine {
+  payment_class: 'cash' | 'digital';
+  tax_code: string;
+  tax_profile_id: string;
+  rate_bp: number;
+  label: string;
+  tax_minor: number;
+}
+
+/** Q07-1, Q07-9: see OwnerDay sums.items_meta. */
+/** v0.9.6 Q07-1: Food cost's per-row recipe status (08 `ItemStatus`). A margin shows only for 'costed'; a merge or a
+ *  category is 'costed' only when all its rows are, 'no_recipe' only when all are, else 'partial' (Food cost's own rule). */
+export type OwnerItemStatus = 'costed' | 'partial' | 'no_recipe';
+
+export interface OwnerItemsMeta {
+  coverage_bp: number;
+  revenue_minor: number;
+  open_units: number;
+}
+
 /** G-5 (owner 2026-12-12): one row per Food cost `items` row, as `foodCostDayFrom` returns it: an item (or option
  * child) row carries `item_id` and its category; a deal row carries `deal_id` and `category_id: null` (shown under
  * "Deals"). `line_kind` keeps Food cost's row key (an item and an option child may share an id). */
 export type OwnerItem =
-  | { item_id: string; line_kind: 'item' | 'option_child'; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }
-  | { deal_id: string; line_kind: 'deal'; category_id: null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number };
+  | { item_id: string; line_kind: 'item' | 'option_child'; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus; /** v0.9.5 (Q07-23): shown as orders */ weighed?: true }
+  | { deal_id: string; line_kind: 'deal'; category_id: null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus };
 
 export interface OwnerShift {
   shift_id: string;
@@ -108,7 +129,7 @@ export interface OwnerDay {
       unrefunded_credits_minor: number;
       bills: number;
       bills_average_minor: number;
-      taxes: Array<{ class: string; label: string; tax_minor: number }>;
+      taxes: OwnerTaxLine[];
       hours: OwnerSalesBills[];
       h_over: OwnerSalesBills;
       order_type: { dine_in: OwnerSalesBills; takeaway: OwnerSalesBills; parking: OwnerSalesBills };
@@ -116,6 +137,9 @@ export interface OwnerDay {
       takings: Array<{ staff_id: string; net_minor: number }>;
     };
     items: OwnerItem[];
+    /** Q07-1, Q07-9 (owner 2026-12-13): Food cost's coverage of the day and its revenue (the weight), and the units on
+     * lines not yet charged (no invoice line). Optional: absent from docs built before it. */
+    items_meta?: OwnerItemsMeta;
     leaks: { [K in OwnerLeakKind]: K extends 'void' ? OwnerVoidLeak : OwnerLeak };
     evidence: { [K in OwnerLeakKind]: K extends 'void' ? OwnerVoidEvidence[] : OwnerEvidence[] };
     cash: { shifts: OwnerShift[] };
@@ -127,7 +151,8 @@ export interface OwnerDay {
     open_bills: Array<{ kind: 'bill' | 'no_bill'; ref: string; label: string; opened_at: number; due_minor: number }>;
     flag_minutes: number;
     to_verify: { count: number; value_minor: number; oldest_at: number | null };
-    fiscal: { pending: number; acked: number; rejected: number }; // acked: G-11
+    /** acked: G-11. null = the branch has no fiscal adapter (`none`): no fiscal row (QA1 MINOR). */
+    fiscal: { pending: number; acked: number; rejected: number } | null;
   };
 }
 
@@ -179,7 +204,7 @@ export interface MergedOwnerDays {
     bills_average_minor: number;
     /** True when more than one date is merged: the label is "average across days". */
     average_across_days: boolean;
-    taxes: Array<{ class: string; label: string; tax_minor: number }>;
+    taxes: OwnerTaxLine[];
     /** One date: the sessions' clock-hour buckets summed by index (A3). A range: null (per-date bars only). */
     hours: OwnerSalesBills[] | null;
     h_over: OwnerSalesBills;
@@ -190,6 +215,8 @@ export interface MergedOwnerDays {
     by_date: Array<{ business_date: string; sales_minor: number; bills: number }>;
   };
   items: OwnerSums['items'] | null;
+  /** Q07-1, Q07-9: null when any doc lacks it. */
+  items_meta: OwnerItemsMeta | null;
   leaks: OwnerSums['leaks'] | null;
   /** Concatenated, newest first, capped at OWNER_VIEW_ROWS_MAX per kind. */
   evidence: OwnerSums['evidence'] | null;
@@ -265,7 +292,7 @@ export type OwnerRuleRow =
   /** E10: fiscal refused. */
   | (OwnerRuleBase & { id: 'E10'; rejected: number; pending: number })
   /** E15′: not live (cloud only). */
-  | (OwnerRuleBase & { id: 'E15'; state: 'hub_offline' | 'data_delayed' });
+  | (OwnerRuleBase & { id: 'E15'; state: Exclude<OwnerNotLive, null> });
 
 /** At most 12 rows (sorted by severity, then Rs), plus "N more". */
 export interface OwnerRules {
@@ -283,7 +310,14 @@ export interface OwnerSyncFacts {
   open_business_day_id: string | null;
   open_as_of: number | null;
   hub_last_seen_at: number | null;
+  /** v0.9.4 Q07-47: branch_owner_sync.needs_reset (a restored hub pushed; sticky until a Reset). */
+  needs_reset: boolean;
+  /** v0.9.6 Q-2: cloud clock of the last push from a lower generation (ingest step 2). */
+  stale_hub_seen_at: number | null;
 }
+
+/** E15′ states (§3.6); v0.9.6 Q-2 adds hub_replaced. */
+export type OwnerNotLive = null | 'hub_offline' | 'data_delayed' | 'needs_reset' | 'hub_replaced';
 
 // ---- Compose output ---------------------------------------------------------------------------------------------------
 
@@ -294,8 +328,13 @@ export interface OwnerComposeOptions {
   minor_per_unit: number;
   /** Cloud only: E15′. */
   sync?: OwnerSyncFacts | null;
-  /** G-8: the previous closed session's doc (the read fetches it with the doc). */
-  previous_closed?: OwnerDayAnyVersion | null;
+  /** Q07-44: the open session's data time: the hub passes its doc's built_at, the cloud open_as_of. */
+  open_as_of?: number | null;
+  /** G-8 / Q07-50 (v0.9.4): every doc of the previous business date (the read fetches them with the doc). */
+  previous_date?: readonly OwnerDayAnyVersion[];
+  /** Q07-5 / Q07-26 (v0.9.4): the read merged one picked session, not its whole date; `date_sessions` = how many
+   *  sessions that date has (2 or more → no usual comparison). Absent = the whole date. */
+  session_only?: { date_sessions: number };
 }
 
 /** Fields every view carries. */
@@ -305,6 +344,14 @@ export interface OwnerViewHead {
   sessions: OwnerSessionRef[];
   /** Hub-clock `now` the view was composed at. */
   now: number;
+  /** Q07-44 (v0.9.4): the data's time ("As of"): the live open session's open_as_of / build time, else the latest close
+   *  of the sessions shown; null when neither. Never `now`. */
+  as_of: number | null;
+  /** v0.9.4 E15′ sheet: since when the branch is not live (`last_push_at`), null while live or on the hub. */
+  not_live_since: number | null;
+  /** E15′ state (cloud), outside the rule-row cap; on every view (v0.9.5 §19: the "needs a Reset" banner shows on
+   *  Home, Sales and Leakage). Null on the hub. */
+  not_live: OwnerNotLive;
   utc_offset_ms: number;
   /** Session ids from an earlier hub (chip "From an earlier hub"). */
   earlier_hub: string[];
@@ -313,20 +360,25 @@ export interface OwnerViewHead {
   names: OwnerNames;
 }
 
-/** G-8 Yesterday card. */
+/** G-8 Yesterday card; v0.9.4 (Q07-50): the previous business date, merged, compared with its own weekday. */
 export interface OwnerYesterday {
-  business_day_id: string;
   business_date: string;
-  z_no: number | null;
+  weekday: number;
+  /** The date's sessions (report numbers for the card), newest first as `head.sessions`. */
+  sessions: Array<{ business_day_id: string; z_no: number | null }>;
   sales_minor: number | null;
   bills: number | null;
-  /** Whole-day usual of yesterday's weekday from the baseline docs given; null below 2 dates. */
+  /** Whole-day usual of that date's weekday from the baseline docs given; null below 2 dates. */
   usual_minor: number | null;
+  /** The dates the usual used (A7). */
+  baseline: OwnerBaseline;
   leak_minor: number | null;
   rules_n: number;
 }
 
 export interface OwnerHomeView extends OwnerViewHead {
+  /** v0.9.4: 'date' = the whole business date merged; 'session' = one picked session alone. */
+  scope: 'date' | 'session';
   /** The session shown is open (and not from an earlier hub). */
   open: boolean;
   money: MergedOwnerDays['money'];
@@ -339,14 +391,13 @@ export interface OwnerHomeView extends OwnerViewHead {
   /** "Sales so far vs usual" chart: the hours, the usual mean per clock hour (null below 2 dates), the current hour. */
   so_far: { hours: OwnerSalesBills[]; usual_hours: number[] | null; now_hour: number | null } | null;
   rules: OwnerRules;
-  /** E15′ state (cloud), kept outside the 12-row cap for the header's "Not live" banner. */
-  not_live: null | 'hub_offline' | 'data_delayed';
   /** "Open now" (A6, G-11); null when there is no live section. */
   open_now: null | {
     due_minor: number;
     bills: number;
     too_long: number;
-    fiscal: { pending: number; acked: number; rejected: number };
+    /** null = no fiscal adapter: no fiscal row (QA1 MINOR). */
+    fiscal: { pending: number; acked: number; rejected: number } | null;
   };
   /** Live open bills with their compose-time age (E7 rows point here). */
   open_bills: Array<{ kind: 'bill' | 'no_bill'; ref: string; label: string; opened_at: number; due_minor: number; minutes: number; too_long: boolean }>;
@@ -360,8 +411,13 @@ export interface OwnerSalesView extends OwnerViewHead {
   /** Per-date bars with each date's whole-day usual (null below 2 dates). */
   by_date: Array<{ business_date: string; sales_minor: number; bills: number; usual_minor: number | null; baseline: OwnerDateBaseline }>;
   items: MergedOwnerDays['items'];
+  /** Q07-1: Food cost's "Unreliable — recipes cover N %" (unreliable below UNRELIABLE_BELOW_BP); null = unknown. */
+  items_coverage: { coverage_bp: number; unreliable: boolean } | null;
+  /** Q07-9: "includes N on open bills (not yet charged)"; null = unknown. */
+  items_open_units: number | null;
   /** Items summed by category_id (null = uncategorised). */
-  categories: Array<{ category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }> | null;
+  /** v0.9.6 Q07-1: `status` as Food cost's rule over the category's items; a margin only for 'costed'. */
+  categories: Array<{ category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus }> | null;
 }
 
 export interface OwnerLeakKindView {
@@ -403,23 +459,41 @@ export interface OwnerView {
 /** §6.3 All branches: one card per allowed branch. No ranking. */
 export interface OwnerBranchCard {
   branch_id: string;
-  business_date: string;
+  /** v0.9.8 Q07-19: null when the branch has no day for what was asked (no day at all, or none before its current one
+   *  for previous=true); never an invented date. An asked business_date names every card. */
+  business_date: string | null;
   /** Null when the branch has no session on that date. */
   business_day_id: string | null;
-  /** D-3: the doc's `meta.utc_offset_ms` (the newest session's), so the client never assumes a zone; null without a session. */
+  /** Q07-42: the branch's Home `open` (a live open session, not from an earlier hub); false for a closed day or none. */
+  open: boolean;
+  /** D-3: the doc's `meta.utc_offset_ms` (the newest session's), so the client never assumes a zone. Without a session
+   *  (v0.9.7 Q07-19): the zone of the branch's last push; null when it never pushed. */
   utc_offset_ms: number | null;
+  /** Q07-44: the branch's data time (its Home `as_of`); null without a session. */
+  as_of: number | null;
+  /** E15′: since when not live (`last_push_at`); null while live. */
+  not_live_since: number | null;
   sales_minor: number | null;
   sales_usual: { at: OwnerUsualAt; usual_minor: number | null };
-  baseline: OwnerBaseline;
+  /** weekday null with business_date (v0.9.8 Q07-19). */
+  baseline: Omit<OwnerBaseline, 'weekday'> & { weekday: number | null };
   leak_total_minor: number | null;
   rules_n: number;
   /** E15′. */
-  not_live: null | 'hub_offline' | 'data_delayed';
+  not_live: OwnerNotLive;
   earlier_hub: boolean;
+  /** v0.9.6 Q07-57: the shown session is from an earlier hub and never closed ("From an earlier hub · not closed"). */
+  not_closed_earlier_hub: boolean;
+  /** v0.9.6 Q07-19: the cloud has had a push from the branch's hub; false → "Not synced yet". */
+  synced: boolean;
+  /** v0.9.7 Q07-19: the branch's last push (cloud clock), null when never; the cloud read fills it. Without a session
+   *  the card's utc_offset_ms is the zone that push came with. */
+  last_push_at: number | null;
 }
 
 export interface OwnerBranchesView {
-  business_date: string;
+  /** v0.9.7 Q07-65: the cards' date when they share one; null when they differ (each card names its own). */
+  business_date: string | null;
   cards: OwnerBranchCard[];
   /** D22 combined total. A usual is summed only when every card with a session has one. */
   total: { sales_minor: number; sales_usual_minor: number | null; leak_total_minor: number; rules_n: number };

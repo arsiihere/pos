@@ -14,6 +14,7 @@ import { NextColumn } from '../../kds/station/NextColumn';
 import { groupNow, partsOf, roundsOf } from '../../kds/station/parts';
 import { nowOrder } from '../../kds/station/StationView';
 import type { KdsStoreImpl } from '../../kds/store';
+import { KDS_GRID, useFixedGrid, useStableSlots } from '../../kds/fixed-grid';
 
 // 03b v1.0.8 §3.6, §8 (Q-50; P4; frames 03b-S03 PassTakeover, PassTakeoverUrdu): "{Station} screen offline" above the
 // Pass cards — that station's Now rows (K2's LineRow, compact, read only) and its Next column, from the section's KDS
@@ -29,6 +30,8 @@ import type { KdsStoreImpl } from '../../kds/store';
 // leaves blank (no answer from the hub, a line not fired yet: "earlier rounds first") gets its own line on the row.
 
 export interface TakeoverSectionProps {
+  /** ⚠️ 03b v1.0.43 KQ25-1: its rows' slot map in the grid store (`pass/<point>/takeover/<station>`), tidied by the Pass dock */
+  gridId: string;
   store: KdsStoreImpl;
   name: string;
   api: KdsApi;
@@ -37,6 +40,8 @@ export interface TakeoverSectionProps {
   archived?: boolean;
   up: boolean;
   nowMs: number;
+  /** ⚠️ 03b v1.0.42 KQ24-7: the hub clock (the rows' Undo guard to the millisecond); default: `nowMs` */
+  clock?: () => number;
   utcOffsetMs: number;
   timers: ActionTimers;
   onToast(text: string, tone?: 'ok' | 'warn'): void;
@@ -56,7 +61,7 @@ export function silentReason(action: Action, r: HubResult<unknown>): 'pass.takeo
   return null;
 }
 
-export function TakeoverSection({ store, name, api, canRun, archived = false, up, nowMs, utcOffsetMs, timers, onToast, mode = null }: TakeoverSectionProps) {
+export function TakeoverSection({ gridId, store, name, api, canRun, archived = false, up, nowMs, clock = () => nowMs, utcOffsetMs, timers, onToast, mode = null }: TakeoverSectionProps) {
   const view = useSyncExternalStore(store.subscribe, store.snapshot);
   const rounds = roundsOf(view); // ⚠️ 03b v1.0.13 §3.3 (STAB-6): the takeover station's round tags
   const [, rerender] = useReducer((n: number) => n + 1, 0);
@@ -98,8 +103,17 @@ export function TakeoverSection({ store, name, api, canRun, archived = false, up
   }, [api]);
   const actions = useKdsActions(told, timers, () => undefined);
   const running = useRef(new Set<string>());
+  // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): the takeover's rows as the KDS's — one fixed height (the section's body), a row
+  // that leaves keeps its slot until Tidy (the Pass dock's; ⚠️ 03b v1.0.42 KQ24-9: never by itself, a new row takes the first gap)
+  const slots = useStableSlots(gridId);
+  const gridRef = useFixedGrid(KDS_GRID.takeover, (grid) => grid.parentElement ?? grid);
   const station = view.station;
   if (station === null) return null;
+  const ordered = nowOrder(groupNow(view.rows));
+  const cardSlots = slots.arrange(
+    ordered.map((r) => r.order_item_id),
+    (id) => ordered.find((r) => partsOf(r).some((x) => x.order_item_id === id))?.order_item_id,
+  );
   const title = fill(t('pass.takeover'), { station: name });
 
   const runSlot = (rowId: string, a: SlotAction) => {
@@ -137,8 +151,10 @@ export function TakeoverSection({ store, name, api, canRun, archived = false, up
         {canRun && <GiveMeMore api={api} stationId={station.station_id} up={up} timers={timers} />}
       </div>
       <div className="tko__b">
-        <div className="kcards">
-          {nowOrder(groupNow(view.rows)).map((row) => {
+        <div className="kcards kcards--fixed" ref={gridRef}>
+          {cardSlots.map((cs) => {
+            const row = ordered.find((r) => r.order_item_id === cs.key);
+            if (cs.gap || row === undefined) return <div key={`gap:${cs.key}`} className="kl kl--gap" data-gap="" aria-hidden="true" />;
             const state = actions.stateOf(row.order_item_id);
             const slot = row.detail === null || archived ? [] : lineActions(row.detail, { station_id: station.station_id, has_printer: station.has_printer, surface: 'takeover' });
             return (
@@ -170,7 +186,7 @@ export function TakeoverSection({ store, name, api, canRun, archived = false, up
                 actions={
                   canRun || slot.length > 0 ? (
                     <>
-                      {canRun && <RowActions row={row} mode={mode} nowMs={nowMs} up={up} state={state} onTap={(action, confirm) => void actions.tap(row, action, confirm)} />}
+                      {canRun && <RowActions row={row} mode={mode} nowMs={nowMs} clock={clock} up={up} state={state} onTap={(action, confirm, fired) => void actions.tap(row, action, confirm, fired)} onDismiss={() => actions.dismiss(row.order_item_id)} />}
                       {slot.map((a) => (
                         <button key={a.key} type="button" className="btn" disabled={!up} onClick={() => runSlot(row.order_item_id, a)}>
                           {a.label}

@@ -4,7 +4,7 @@
 // cashier's own shift; the bill view's `lines[].returned_units` and `returns[]`; a later return / a reopen on what is
 // left. Real commands over HTTP through the hub's writer, the real billing / shifts / orders / tables folds and 01d's
 // real AnswerRequest. Every PKR amount pinned (T7: Rs 6,624 → return 1 Paye → Rs 4,942 → credit Rs 1,682).
-import { renderText, type Doc } from '@pos/domain';
+import { lineShareOf, renderText, returnLineText, type Doc } from '@pos/domain';
 import { rateBpRates, type BranchConfig, type EventDraft, type PosEvent, type SnapshotBilling } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { alerts } from '../../src/alerts/raise';
@@ -234,6 +234,25 @@ describe('[05 v1.0.47 QA-14, F44] the return card names what comes back', () => 
   });
 });
 
+// ⚠️ 05 v1.0.84 QA22-13: the Money trail's Returns row named only the table ("Returns T7 Rs 1,682"); the audit row now
+// carries its items by name and units (`return_items`, additive), as a void row carries `item_name`.
+describe('[05 v1.0.84 QA22-13] an audit return row names its items and units', () => {
+  it('return 1 Karahi + 2 Roti → return_items [{Karahi, 1}, {Roti, 2}]; every other row null', async () => {
+    await start();
+    const b = await closedT7();
+    await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.karahi, units: 1 }, { order_item_id: b.lines.roti, units: 2 }]);
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/audit-log?from=${hub.clock.branchNow() - 86_400_000}&to=${hub.clock.branchNow() + 1}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    const entries = (res.json() as { data: { entries: Array<{ action: string; return_items?: unknown }> } }).data.entries;
+    // ⚠️ Changed by 05 v1.0.91 QA26-9: + share (null: an unsplit receipt's whole lines)
+    expect(entries.find((e) => e.action === 'bill_items_returned')!.return_items).toEqual([
+      { name: 'Karahi', units: 1, share: null },
+      { name: 'Roti', units: 2, share: null },
+    ]);
+    expect(entries.filter((e) => e.action !== 'bill_items_returned').every((e) => e.return_items === null)).toBe(true);
+  });
+});
+
 describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 → cash back from the cashier\'s drawer', () => {
   it('Rs 6,624 cash; return 1 Paye (Rs 1,450) → new total Rs 4,942 → credit / give back Rs 1,682; the bill stays CLOSED', async () => {
     await start();
@@ -275,7 +294,9 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
     resetBillKindApplies();
     registerBillKindApply('return_items', { apply: applyReturnItems });
     registerBillKindApply('reopen_bill', { apply: applyReopenBill }); // the reset dropped it too (DB-25's reopen below)
-    expect(applyCount).toBe(2);
+    // ⚠️ 05 v1.0.84 QA22-1: every return reads the bill's live invoices (+1) and closes the Paye it returned in full, not
+    // served yet (refund-cancel's read, +1): 2 → 4, ≤ 10 kept
+    expect(applyCount).toBe(4);
     const [credited] = ofType(approve, 'InvoiceCredited').map((e) => e.payload);
     const [returned] = ofType(approve, 'ItemsReturned').map((e) => e.payload);
     const return_id = asked.result!['return_id'] as string;
@@ -326,7 +347,7 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
       [b.lines.karahi, 0],
       [b.lines.roti, 0],
     ]);
-    expect(v.returns).toEqual([{ return_id, credit_invoice_ref: 'C000001', credit_invoice_id: expect.any(String), credit_minor: 168_200, refunds: [{ mode_id: 'cash', amount_minor: 168_200 }], refunded: false, at: expect.any(Number), reason_code: 'cold', approved_by_name: expect.any(String), approved_at: expect.any(Number), approver_device_name: expect.any(String), lines: [{ order_item_id: expect.stringMatching(/_PAYE$/), units: 1 }], invoice_id: b.invoice_id }]); // + 05 v1.0.46 DB-45; ⚠️ 05 v1.0.50 QD-7: + credit_invoice_id (additive); ⚠️ 05 v1.0.61 QA8-NIT: + lines (additive); ⚠️ 05 v1.0.81 QA21-1: + invoice_id (additive)
+    expect(v.returns).toEqual([{ return_id, credit_invoice_ref: 'C000001', credit_invoice_id: expect.any(String), credit_minor: 168_200, refunds: [{ mode_id: 'cash', amount_minor: 168_200 }], refunded: false, at: expect.any(Number), reason_code: 'cold', approved_by_name: expect.any(String), approved_at: expect.any(Number), approver_device_name: expect.any(String), lines: [{ order_item_id: expect.stringMatching(/_PAYE$/), units: 1 }], invoice_id: b.invoice_id, note: null }]); // ⚠️ 05 v1.0.88 QA23-8: + note (additive); + 05 v1.0.46 DB-45; ⚠️ 05 v1.0.50 QD-7: + credit_invoice_id (additive); ⚠️ 05 v1.0.61 QA8-NIT: + lines (additive); ⚠️ 05 v1.0.81 QA21-1: + invoice_id (additive)
 
     // the money out: one PaymentAdded out (cash, the cashier's own drawer shift); ≤ 5 statements
     const drawer = expectedCash();
@@ -408,14 +429,15 @@ describe('[05 v1.0.80 QA19-21] a whole-bill return counts under Full refunds', (
     expect(x.full_refunds).toEqual({ count: 1, value_minor: credit });
   });
 
-  it('a bill returned in three steps: counted once, when the last unit comes back, at the three credits', async () => {
+  // ⚠️ Changed by 05 v1.0.86 (QA23-7): a bill emptied in steps (item returns, then the rest) is no Full refund
+  it('[05 v1.0.86 QA23-7] a bill returned in three steps (the last one "Whole bill"): never a Full refund — item returns came first', async () => {
     await start();
     const b = await closedT7();
     ok(await refund({ return_id: (await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.roti, units: 1 }])).return_id }));
     ok(await refund({ return_id: (await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }, { order_item_id: b.lines.roti, units: 1 }])).return_id }));
     expect((await xOf()).full_refunds).toEqual({ count: 0, value_minor: 0 });
     ok(await refund({ return_id: (await approvedReturn(b.invoice_id, 'all', 'quality')).return_id }));
-    expect((await xOf()).full_refunds).toEqual({ count: 1, value_minor: 30_700 + 198_900 + 432_700 });
+    expect((await xOf()).full_refunds).toEqual({ count: 0, value_minor: 0 });
   });
 });
 
@@ -605,13 +627,14 @@ describe('[05 v1.0.41 DB-25 #65ao] a reopen after a return: the returned units s
     const row = (await openBills()).find((r) => r.bill_id === b.bill_id)!;
     expect(row).toMatchObject({ due_minor: 0, open_total_minor: 494_200 });
 
-    // a returned unit is not removable / voidable: 05's line guard refuses it (409 LINE_IN_CLOSED_SPLIT)
+    // a returned unit is not removable / voidable. ⚠️ Changed by 05 v1.0.84 QA22-1: the return closed the unserved Paye
+    // (refunded, served), so 02b's stage guard refuses it first (409 ITEM_WRONG_STAGE; was 05's LINE_IN_CLOSED_SPLIT)
     const order_id = one('SELECT order_id FROM order_lines WHERE order_item_id = ?', b.lines.paye) as string;
     refused(
       await post(hub, manager, 'remove-items', 'RemoveItems', { order_id, seating_id: b.ref.seating_id, lines: [{ order_item_id: b.lines.paye, units: 1 }] }),
       409,
-      'LINE_IN_CLOSED_SPLIT',
-      { order_item_id: b.lines.paye, bill_id: b.bill_id, split_no: 1, returned_units: 1 },
+      'ITEM_WRONG_STAGE',
+      { order_item_id: b.lines.paye },
     );
 
     // close again: the new invoice is Rs 4,942 without the Paye; the returned Paye stays returned, never invoiced again
@@ -843,6 +866,32 @@ describe('[05 v1.0.81 QA21-1] split bill: each receipt has its own lines and ret
     const end = await view(b.ref);
     expect(end.returns.map((x) => x.invoice_id)).toEqual([b.inv[0], b.inv[1]]);
     expect(linesOf(end, 2).find((l) => l[0] === b.lines.paye)).toEqual([b.lines.paye, 1, 1]);
+  });
+
+  // ⚠️ 05 v1.0.91 QA26-9: one share of an equal split returned read "1 × Chicken Karahi — Half" (the whole dish)
+  it('[05 v1.0.91 QA26-9] equal split: the return request of one share reads "½ of 1 × <item>"; the bill read\'s plan and the audit row give the same text (returnLineText); a by-items receipt stays "1 × <item>"', async () => {
+    await start();
+    const b = await splitT7('equal');
+    const name = one('SELECT name FROM order_lines WHERE order_item_id = ?', b.lines.paye) as string;
+    const asked = ok(await returnFrom(cashier, { invoice_id: b.inv[0], lines: [{ order_item_id: b.lines.paye, units: 1 }], reason_code: 'cold' }));
+    const item = (ofType(asked, 'AlertRaised')[0]!.payload['details'] as { item: string }).item;
+    expect(item).toBe(`½ of 1 × ${name}`);
+    // what the desk shows (the bill read's split plan) and what the request says are one function's output
+    const plan = (await view(b.ref)).splits.find((s) => s.split_no === 1)!.plan;
+    expect(returnLineText(name, 1, lineShareOf(plan))).toBe(item);
+    const { alert_id } = asked.result!['pending'] as { alert_id: string };
+    ok(await answer(hub, manager, alert_id, 'approve'));
+    const now = hub.clock.branchNow();
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/audit-log?from=${now - 3_600_000}&to=${now + 1}&action=bill_items_returned`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    const row = (res.json() as { data: { entries: Array<{ return_items: Array<{ name: string; units: number; share: unknown }> | null }> } }).data.entries[0]!;
+    expect(row.return_items).toEqual([{ name, units: 1, share: { kind: 'equal', n: 2 } }]);
+    expect(row.return_items!.map((l) => returnLineText(l.name, l.units, l.share as ReturnType<typeof lineShareOf>))).toEqual([item]);
+
+    const byItems = await splitT7('items');
+    const karahi = one('SELECT name FROM order_lines WHERE order_item_id = ?', byItems.lines.karahi) as string;
+    const whole = ok(await returnFrom(cashier, { invoice_id: byItems.inv[1], lines: [{ order_item_id: byItems.lines.karahi, units: 1 }], reason_code: 'cold' }));
+    expect((ofType(whole, 'AlertRaised')[0]!.payload['details'] as { item: string }).item).toBe(`1 × ${karahi}`);
   });
 
   // ⚠️ 05 v1.0.81 QA21-35 (NIT): "Bills · my shift" counted a bill split in 2 as 2 bills; the day report counts 1

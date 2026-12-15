@@ -81,7 +81,8 @@ export function createLatest(): { next(): Ticket; abort(): void } {
 
 /**
  * CR-10: run `poll` every `ms` while the page is visible, at most every HIDDEN_POLL_MS while hidden, at once when it
- * turns visible; a tick is skipped while the last poll is still in flight. Returns stop().
+ * turns visible (after the poll in flight, 00 v1.19 IQ26-1); a tick is skipped while the last poll is still in flight.
+ * Returns stop().
  */
 export function pollEvery(
   poll: () => Promise<unknown> | void,
@@ -91,6 +92,7 @@ export function pollEvery(
   const isHidden = o.isHidden ?? (() => typeof document !== 'undefined' && document.hidden);
   const hiddenMs = Math.max(o.hiddenMs ?? HIDDEN_POLL_MS, ms);
   let busy = false;
+  let again = false;
   let stopped = false;
   let sinceLast = 0;
   const run = () => {
@@ -102,7 +104,17 @@ export function pollEvery(
       .catch(() => undefined)
       .finally(() => {
         busy = false;
+        if (again) {
+          again = false;
+          run();
+        }
       });
+  };
+  // ⚠️ Changed by 00 v1.19 (IQ26-1): the read on turning visible never takes the answer of a poll that left while the
+  // page was hidden: it runs once more when that poll ends (an interval tick is still skipped, CR-10)
+  const fresh = () => {
+    if (busy) again = true;
+    else run();
   };
   const timer = setInterval(() => {
     sinceLast += ms;
@@ -119,7 +131,7 @@ export function pollEvery(
       document.addEventListener('visibilitychange', h);
       return () => document.removeEventListener('visibilitychange', h);
     });
-  const off = onVisible(run);
+  const off = onVisible(fresh);
   return () => {
     stopped = true;
     clearInterval(timer);

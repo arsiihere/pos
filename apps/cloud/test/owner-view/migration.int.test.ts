@@ -47,7 +47,7 @@ describe('[07 §5.4] cloud migration 0030_owner_view', () => {
     expect(index.rows[0]?.indexdef).toContain('(tenant_id, branch_id, business_date, generation)');
   });
 
-  it('branch_owner_sync has the §5.4 columns; generation defaults to 0', async () => {
+  it('branch_owner_sync has the §5.4 columns (v0.9.4: max_hub_seq, needs_reset); generation defaults to 0', async () => {
     expect(await columns('branch_owner_sync')).toEqual([
       ['tenant_id', 'text', 'NO', null],
       ['branch_id', 'text', 'NO', null],
@@ -56,6 +56,10 @@ describe('[07 §5.4] cloud migration 0030_owner_view', () => {
       ['last_hub_time', 'bigint', 'YES', null],
       ['open_business_day_id', 'text', 'YES', null],
       ['open_as_of', 'bigint', 'YES', null],
+      ['max_hub_seq', 'bigint', 'YES', null], // v0.9.4 Q07-47
+      ['needs_reset', 'boolean', 'NO', 'false'],
+      ['stale_hub_seen_at', 'bigint', 'YES', null], // v0.9.6 Q-2
+      ['utc_offset_ms', 'integer', 'YES', null], // v0.9.7 Q07-19
     ]);
     const { rows } = await cloud.pool.query<{ def: string }>(
       `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = 'branch_owner_sync'::regclass ORDER BY contype, conname`,

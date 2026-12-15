@@ -35,7 +35,8 @@ describe('[07 §8, strings-table.md] owner view strings', () => {
     expect(fresh.length).toBeGreaterThan(150);
     for (const r of fresh) {
       expect(enAll[r.key], r.key).toBe(r.en);
-      expect(urAll[r.key], r.key).toBe(r.ur);
+      // v0.9.9 §23 Q07-84: a no-break space ("2:31 PM تک") reads as a space in the table, as for the desk keys
+      expect(nbsp(urAll[r.key] ?? ''), r.key).toBe(r.ur);
     }
   });
 
@@ -71,5 +72,14 @@ describe('[07 §8, strings-table.md] owner view strings', () => {
     // the check itself catches the forms the desk once used
     expect('Void value (not on the Z)').toMatch(/\bZ\b/);
     expect('Z-report').toMatch(/\bZ-/);
+  });
+});
+
+describe('[v0.9.5 §19 help texts] every leakage help text follows the void wording rules', () => {
+  it('no owner help text says a void was "before it was billed" (after-print voids are on the bill)', () => {
+    const help = Object.entries(en).filter(([k]) => k.startsWith('owner_view.') && k.includes('help'));
+    expect(help.length).toBeGreaterThan(2);
+    for (const [k, v] of help) expect(v, k).not.toMatch(/before it was billed|before the bill was made|before billing/i);
+    expect(en['owner_view.leak.help']).toContain('plus items removed after the check bill was printed'); // re-check F1 (Q07-99): the void card's definition
   });
 });

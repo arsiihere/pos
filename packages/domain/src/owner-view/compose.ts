@@ -1,4 +1,5 @@
-import { mergeOwnerDays, unionNames } from './merge.js';
+import { UNRELIABLE_BELOW_BP } from '../inventory/sale-cost.js';
+import { combineItemStatus, mergeOwnerDays, unionNames } from './merge.js';
 import { evaluateRules, notLiveState, openBillAges } from './rules.js';
 import {
   OWNER_HOURS_MAX,
@@ -7,6 +8,7 @@ import {
   type OwnerBranchCard,
   type OwnerBranchesView,
   type OwnerComposeOptions,
+  type OwnerItemStatus,
   type OwnerDateBaseline,
   type OwnerDayAnyVersion,
   type OwnerHomeView,
@@ -107,13 +109,25 @@ function salesByClock(hours: readonly OwnerSalesBills[], h_over: OwnerSalesBills
 
 // ---- Views ----------------------------------------------------------------------------------------------------------
 
-function head(m: MergedOwnerDays, names: OwnerNames, now: number, earlier: ReadonlySet<string>): OwnerViewHead {
+/** Q07-44: the data's time. The live open session's open_as_of (hub: its build time; cloud: open_as_of), else the
+ *  latest close of the sessions shown; never `now`. */
+function asOfOf(m: MergedOwnerDays, earlier: ReadonlySet<string>, opts: OwnerComposeOptions): number | null {
+  if (liveOf(m, earlier) !== null) return opts.open_as_of ?? null;
+  const closes = m.sessions.filter((s) => s.closed && s.closed_at !== null).map((s) => s.closed_at!);
+  return closes.length > 0 ? Math.max(...closes) : null;
+}
+
+function head(m: MergedOwnerDays, names: OwnerNames, now: number, earlier: ReadonlySet<string>, opts: OwnerComposeOptions): OwnerViewHead {
   const ids = m.sessions.map((s) => s.business_day_id).filter((id) => earlier.has(id));
+  const notLive = notLiveState(opts.sync, m.sessions.map((s) => s.business_day_id));
   return {
     branch_id: m.branch_id,
     dates: m.dates,
     sessions: m.sessions,
     now,
+    as_of: asOfOf(m, earlier, opts),
+    not_live_since: notLive !== null ? (opts.sync?.last_push_at ?? null) : null,
+    not_live: notLive,
     utc_offset_ms: m.utc_offset_ms,
     earlier_hub: ids,
     not_closed_earlier_hub: m.sessions.filter((s) => earlier.has(s.business_day_id) && !s.closed).map((s) => s.business_day_id),
@@ -132,7 +146,9 @@ function composeHome(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], na
   const date = m.dates[m.dates.length - 1]!;
   const live = liveOf(m, earlier);
   const open = live !== null;
-  const { baseline, days } = baselineFor(date, weekdayOfDate(m, date), pool);
+  const { baseline, days: baselineDays } = baselineFor(date, weekdayOfDate(m, date), pool);
+  // Q07-26: one session of a date with two is never compared with a whole usual date
+  const days = opts.session_only !== undefined && opts.session_only.date_sessions > 1 ? [] : baselineDays;
   const minutes = localMinutes(now, date, m.utc_offset_ms);
 
   const at: OwnerUsualAt = open ? { kind: 'clock', label_minute: (Math.floor(minutes / 30) * 30) % 1440 } : { kind: 'whole_day' };
@@ -156,7 +172,8 @@ function composeHome(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], na
   const bills = openBillAges(live, now);
 
   return {
-    ...head(m, names, now, earlier),
+    ...head(m, names, now, earlier, opts),
+    scope: opts.session_only === undefined ? 'date' : 'session',
     open,
     money: m.money,
     leak_total_minor: leakTotal(m),
@@ -165,13 +182,12 @@ function composeHome(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], na
     leak_usual_minor: meanOf(days, leakTotal),
     so_far: m.money?.hours != null ? { hours: m.money.hours, usual_hours: usualHours(days), now_hour: open ? Math.floor(minutes / 60) : null } : null,
     rules,
-    not_live,
     open_now:
       live === null
         ? null
         : { due_minor: bills.reduce((a, b) => a + b.due_minor, 0), bills: bills.length, too_long: bills.filter((b) => b.too_long).length, fiscal: live.fiscal },
     open_bills: bills,
-    yesterday: yesterdayOf(m, live, pool, now, opts),
+    yesterday: yesterdayOf(m, date, live, pool, now, opts),
   };
 }
 
@@ -179,24 +195,34 @@ function discountBaseline(days: readonly MergedOwnerDays[]): number[] {
   return days.length >= 2 && days.every((d) => d.leaks !== null) ? days.map((d) => d.leaks!.discount.value_minor) : [];
 }
 
-/** G-8: the previous closed session's summary, while the open session is new or quiet. */
-function yesterdayOf(m: MergedOwnerDays, live: MergedOwnerDays['live'], pool: readonly OwnerDayAnyVersion[], now: number, opts: OwnerComposeOptions): OwnerHomeView['yesterday'] {
-  const prev = opts.previous_closed;
-  if (!prev || live === null) return null;
+/** G-8 / Q07-50: the previous business date (merged, its own weekday's usual), while the open session is new or quiet. */
+function yesterdayOf(
+  m: MergedOwnerDays,
+  date: string,
+  live: MergedOwnerDays['live'],
+  pool: readonly OwnerDayAnyVersion[],
+  now: number,
+  opts: OwnerComposeOptions,
+): OwnerHomeView['yesterday'] {
+  const docs = (opts.previous_date ?? []).filter((d) => d.meta.business_date < date); // never a session of the date shown
+  if (docs.length === 0 || live === null) return null;
   const openSession = m.sessions.find((s) => s.business_day_id === m.open_business_day_id)!;
   const young = now - openSession.opened_at < YESTERDAY_MAX_AGE_MS;
   const quiet = (m.money?.bills ?? 0) < YESTERDAY_MAX_BILLS;
   if (!young && !quiet) return null;
-  const y = mergeOwnerDays([prev]);
-  const { days } = baselineFor(prev.meta.business_date, prev.meta.weekday, pool);
+  const prevDate = docs.reduce((a, d) => (d.meta.business_date > a ? d.meta.business_date : a), docs[0]!.meta.business_date);
+  const y = mergeOwnerDays(docs.filter((d) => d.meta.business_date === prevDate));
+  const weekday = weekdayOfDate(y, prevDate);
+  const { baseline, days } = baselineFor(prevDate, weekday, pool);
   const rules = evaluateRules({ now, minor_per_unit: opts.minor_per_unit, cash: y.cash, leaks: y.leaks, evidence: y.evidence, live: null, discount_baseline: discountBaseline(days), not_live: null });
   return {
-    business_day_id: prev.meta.business_day_id,
-    business_date: prev.meta.business_date,
-    z_no: prev.meta.z_no,
+    business_date: prevDate,
+    weekday,
+    sessions: y.sessions.map((s) => ({ business_day_id: s.business_day_id, z_no: s.z_no })),
     sales_minor: y.money?.sales_minor ?? null,
     bills: y.money?.bills ?? null,
     usual_minor: meanOf(days, (d) => d.money?.sales_minor ?? null),
+    baseline: { weekday: baseline.weekday, dates: baseline.dates, n: baseline.n },
     leak_minor: leakTotal(y),
     rules_n: rules.total,
   };
@@ -218,12 +244,14 @@ function rangeUsual(per: readonly DateBaseline[], f: (d: MergedOwnerDays) => num
   return s;
 }
 
-function composeSales(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], names: OwnerNames, now: number, earlier: ReadonlySet<string>): OwnerSalesView {
+function composeSales(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], names: OwnerNames, now: number, earlier: ReadonlySet<string>, opts: OwnerComposeOptions): OwnerSalesView {
   const per = dateBaselines(m, pool);
   const one = m.dates.length === 1 ? per[0]! : null;
-  const categories = new Map<string | null, { category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }>();
+  const categories = new Map<string | null, { category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus }>();
   for (const it of m.items ?? []) {
-    const c = categories.get(it.category_id) ?? { category_id: it.category_id, units: 0, sales_minor: 0, cost_minor: 0, uncosted_units: 0 };
+    const had = categories.get(it.category_id);
+    const c = had ?? { category_id: it.category_id, units: 0, sales_minor: 0, cost_minor: 0, uncosted_units: 0, status: it.status };
+    if (had !== undefined) c.status = combineItemStatus(c.status, it.status); // v0.9.6 Q07-1: costed only when every item is
     c.units += it.units;
     c.sales_minor += it.sales_minor;
     c.cost_minor += it.cost_minor;
@@ -231,7 +259,7 @@ function composeSales(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], n
     categories.set(it.category_id, c);
   }
   return {
-    ...head(m, names, now, earlier),
+    ...head(m, names, now, earlier, opts),
     money: m.money,
     by_hour:
       one !== null && m.money?.hours != null
@@ -239,11 +267,13 @@ function composeSales(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], n
         : null,
     by_date: (m.money?.by_date ?? []).map((row, i) => ({ ...row, usual_minor: meanOf(per[i]!.days, (d) => d.money?.sales_minor ?? null), baseline: per[i]!.baseline })),
     items: m.items,
+    items_coverage: m.items_meta === null ? null : { coverage_bp: m.items_meta.coverage_bp, unreliable: m.items_meta.coverage_bp < UNRELIABLE_BELOW_BP },
+    items_open_units: m.items_meta?.open_units ?? null,
     categories: m.items === null ? null : [...categories.values()],
   };
 }
 
-function composeLeaks(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], names: OwnerNames, now: number, earlier: ReadonlySet<string>): OwnerLeaksView {
+function composeLeaks(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], names: OwnerNames, now: number, earlier: ReadonlySet<string>, opts: OwnerComposeOptions): OwnerLeaksView {
   const per = dateBaselines(m, pool);
   const live = liveOf(m, earlier);
   const kinds: OwnerLeakKindView[] | null =
@@ -259,7 +289,7 @@ function composeLeaks(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], n
           };
         });
   return {
-    ...head(m, names, now, earlier),
+    ...head(m, names, now, earlier, opts),
     total_minor: leakTotal(m),
     total_usual_minor: rangeUsual(per, leakTotal),
     baselines: per.map((p) => p.baseline),
@@ -284,21 +314,26 @@ export function composeOwnerView(
   const earlier = new Set(opts.earlier_hub);
   return {
     home: composeHome(merged, baselineDocs, names, now, opts, earlier),
-    sales: composeSales(merged, baselineDocs, names, now, earlier),
-    leaks: composeLeaks(merged, baselineDocs, names, now, earlier),
+    sales: composeSales(merged, baselineDocs, names, now, earlier, opts),
+    leaks: composeLeaks(merged, baselineDocs, names, now, earlier, opts),
   };
 }
 
 // ---- All branches (§6.3, D22) --------------------------------------------------------------------------------------
 
 /** One branch's card from its composed Home; `home` null when the branch has no session on the date. */
-export function branchCard(branch_id: string, business_date: string, home: OwnerHomeView | null, weekday: number): OwnerBranchCard {
+/** `synced` (v0.9.6 Q07-19): the cloud has had a push from the branch's hub (false → "Not synced yet"). v0.9.8 Q07-19: a
+ *  branch with no day for what was asked has no date (business_date and baseline.weekday null), never an invented one. */
+export function branchCard(branch_id: string, business_date: string | null, home: OwnerHomeView | null, weekday: number | null, synced = true): OwnerBranchCard {
   if (home === null) {
     return {
       branch_id,
       business_date,
       business_day_id: null,
+      open: false,
       utc_offset_ms: null,
+      as_of: null,
+      not_live_since: null,
       sales_minor: null,
       sales_usual: { at: { kind: 'whole_day' }, usual_minor: null },
       baseline: { weekday, dates: [], n: 0 },
@@ -306,13 +341,20 @@ export function branchCard(branch_id: string, business_date: string, home: Owner
       rules_n: 0,
       not_live: null,
       earlier_hub: false,
+      not_closed_earlier_hub: false,
+      synced,
+      last_push_at: null,
     };
   }
+  if (business_date === null) throw new Error('branchCard: a card with a session has a date');
   return {
     branch_id,
     business_date,
     business_day_id: home.sessions[0]!.business_day_id,
+    open: home.open,
     utc_offset_ms: home.utc_offset_ms,
+    as_of: home.as_of,
+    not_live_since: home.not_live_since,
     sales_minor: home.money?.sales_minor ?? null,
     sales_usual: home.sales_usual,
     baseline: home.baseline,
@@ -320,11 +362,14 @@ export function branchCard(branch_id: string, business_date: string, home: Owner
     rules_n: home.rules.total,
     not_live: home.not_live,
     earlier_hub: home.earlier_hub.length > 0,
+    not_closed_earlier_hub: home.not_closed_earlier_hub.length > 0,
+    synced,
+    last_push_at: null,
   };
 }
 
 /** D22 combined total; no ranking (cards keep the caller's order). */
-export function composeBranches(business_date: string, cards: readonly OwnerBranchCard[]): OwnerBranchesView {
+export function composeBranches(business_date: string | null, cards: readonly OwnerBranchCard[]): OwnerBranchesView {
   const withSession = cards.filter((c) => c.business_day_id !== null);
   const usualKnown = withSession.length > 0 && withSession.every((c) => c.sales_usual.usual_minor !== null);
   return {

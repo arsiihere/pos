@@ -5,7 +5,7 @@ import type { HubError } from '../../../../api/hub-admin';
 import { Ico } from '../../../alerts/ui';
 import { useShell } from '../../shell/hooks';
 import type { MapFloor, MapTile, SeatingRef, TableMapBody } from '../contracts';
-import { tileFace } from '../map/FloorTile';
+import { faceText, tileFace } from '../map/FloorTile';
 import { SheetFrame } from '../sheet/SheetFrame';
 import { ownerTag, seatsText } from './MovePick';
 
@@ -135,7 +135,7 @@ export function JoinPick({ code, seating, body, onClose, onJoined, onFailed, onR
           const who = !other ? t('dn.jn.yours') : x.holder?.name === undefined || x.holder.name === null ? null : fill(t('dn.jn.theirs'), { name: x.holder.name });
           // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): the party's state is its tile's own word (one state: never "cooking"
           // beside a tile that says Food ready), lower case in the line
-          const word = t(tileFace(x, clock.nowMs(), clock.utcOffsetMs).word).toLowerCase();
+          const word = faceText(tileFace(x, clock.nowMs(), clock.utcOffsetMs)).toLowerCase(); // ⚠️ 02a v1.1.32 DN-97: with its values
           const line = [who, word].filter((b): b is string => b !== null && b !== '').join(' · ');
           return (
             <button

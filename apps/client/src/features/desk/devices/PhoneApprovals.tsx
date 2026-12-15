@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { AlertBandSlot } from '../../alerts/band-slot';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { createPinPad, PIN_MIN, type AnswerOutcome, type PinPad } from '../../alerts/answer';
+import { usePadKeys } from '../../alerts/pad-keys';
 import { pct } from '../BillCol';
 import { clockText, money } from '../format';
 import { dt, DtText, TText } from '../i18n';
@@ -241,14 +243,16 @@ function PinPadView({ pad, up, locked, label, onSubmit }: { pad: PinPad; up: boo
   const padOff = useSyncExternalStore(pad.subscribe, () => pad.disabled());
   const disabled = !up || locked || padOff;
   const ready = length >= PIN_MIN && !disabled;
-  const onKey = (e: KeyboardEvent) => {
-    if (disabled) return;
-    if (/^\d$/.test(e.key)) pad.press(e.key);
-    else if (e.key === 'Backspace') pad.back();
-    else if (e.key === 'Enter' && ready) onSubmit();
-    else return;
-    e.preventDefault();
-  };
+  // ⚠️ 05 v1.0.91 QA26-6: the keys are heard wherever the focus is in the pad's layer (was the keypad's own onKeyDown)
+  const keysRef = useRef<HTMLDivElement>(null);
+  usePadKeys(keysRef, (key) => {
+    if (disabled) return false;
+    if (/^\d$/.test(key)) pad.press(key);
+    else if (key === 'Backspace') pad.back();
+    else if (key === 'Enter' && ready) onSubmit();
+    else return false;
+    return true;
+  });
   return (
     <>
       <div className="ph-pin" role="status" aria-label={fill(t('pin.digits'), { n: String(length) })}>
@@ -256,7 +260,7 @@ function PinPadView({ pad, up, locked, label, onSubmit }: { pad: PinPad; up: boo
           <span key={i} className={i < length ? 'on' : ''} />
         ))}
       </div>
-      <div className="tk-keypad" dir="ltr" onKeyDown={onKey}>
+      <div ref={keysRef} className="tk-keypad" dir="ltr">
         {DIGITS.map((d) => (
           <button key={d} type="button" disabled={disabled} onClick={() => pad.press(d)}>
             {d}
@@ -292,6 +296,9 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
   const open = p.requests.filter((r) => !answered.has(r.alert_id));
   const current = open.find((r) => r.alert_id === currentId) ?? open[0] ?? null;
   const rest = open.filter((r) => r !== current);
+  // ⚠️ 01d v1.3.37 QA24-3: the card whose answer is on its way, while the person stays on it; picking another card
+  // clears it, so that card's late outcome never moves or resets the card picked since
+  const sentOn = useRef<string | null>(null);
 
   const go = (next: Step) => {
     setMessage(null);
@@ -301,12 +308,18 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
     setStep(next);
   };
   const pick = (id: string) => {
+    sentOn.current = null;
     setCurrentId(id);
     go({ k: 'card' });
   };
 
   // 01d AnswerSheet `settle`, unchanged in meaning
   const settle = (r: PhoneRequest, outcome: AnswerOutcome, where: Step['k']) => {
+    if (sentOn.current !== r.alert_id) {
+      // another card was picked meanwhile: this one leaves the list once answered; the card on screen stays as it is
+      if (outcome.ok || outcome.code === 'REQUEST_NOT_PENDING' || outcome.code === 'ALERT_NOT_FOUND') setAnswered((s) => new Set([...s, r.alert_id]));
+      return;
+    }
     if (outcome.ok) {
       setAnswered((s) => new Set([...s, r.alert_id]));
       setCurrentId(null);
@@ -345,6 +358,7 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
   const send = async (r: PhoneRequest, decision: Decision, method: 'session' | 'pin') => {
     setBusy(true);
     setMessage(null);
+    sentOn.current = r.alert_id;
     const outcome = await p.sender.answer({ alert_id: r.alert_id, decision, method }, method === 'pin' ? pad : undefined, { requester_name: r.requester_name });
     setBusy(false);
     settle(r, outcome, method === 'pin' ? 'pin' : 'card');
@@ -412,7 +426,11 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
   return (
     <div className="dk-root dk-root--phone dk-u4-phone" data-phone="approve">
       <PhoneTop title={dt('appr.title')} sub={sub} count={p.inboxCount} onBack={p.onBack} onInbox={p.onInbox} />
-      <div className="ph-b">{body}</div>
+      <div className="ph-b">
+        {/* ⚠️ 01d v1.3.41 QA26-3 (integration): the alert band at the top of the page's scrolling region */}
+        <AlertBandSlot />
+        {body}
+      </div>
     </div>
   );
 }

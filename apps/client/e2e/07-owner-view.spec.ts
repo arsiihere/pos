@@ -141,10 +141,11 @@ test.describe('[07 §8, §7.4] hub owner page and the owner-sync tile', () => {
     await page.goto(`${baseURL}/admin`);
     await expect(tile).toContainText('Up to date');
 
-    // Home: the newest session (the open one) — Rs 2,500 so far
+    // Home: the whole business date, both sessions merged (v0.9.4 §18 Q07-50) — Rs 1,000 + Rs 2,500 = Rs 3,500 so far
     await page.goto(`${baseURL}/admin/owner/`);
     await expect(page.locator('[data-tab="home"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('main')).toContainText(MONEY(2_500_00));
+    await expect(page.locator('main')).toContainText('Whole date');
+    await expect(page.locator('main')).toContainText(MONEY(3_500_00));
     await expect(page.locator('a.ov-back')).toHaveAttribute('href', '/admin'); // ← Hub admin: the hub admin home
 
     // Sales and Leakage: the tabs switch and read without an error

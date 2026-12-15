@@ -12,7 +12,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { printDocument } from '../api.js';
 import { slipPrinterRow } from '../bill-routes.js';
 import { clock12 } from '../render/jobs.js';
-import { tokenReadyOf } from '../render/ready-at.js';
+import { counterOnlyOrders, tokenReadyOf } from '../render/ready-at.js';
 import { slipDue, type SlipDue } from '../slip-due.js';
 export { slipDue };
 import { buildTakeawaySlipDoc, customerFirstName, printableBranchName } from '../render/takeaway-slip.js';
@@ -97,6 +97,8 @@ export interface SlipBuild {
   token: number;
   root: TokenOrder;
   ready_at: number | null;
+  /** ⚠️ 03c v1.0.35 PQ24-14: every live line of the token is at a counter station (05 `counterOnlyLines`); absent = false */
+  ready_now?: boolean;
   /** SL-7: the token's live (non-cancelled) orders' slip parts, root first */
   parts: readonly TokenOrderSlipPart[];
   /** ⚠️ 03c v1.0.29 PQ17-3 (QA17-15): the token's bill totals by method (`slipDue`); absent = the items' sum */
@@ -128,6 +130,7 @@ export function slipDoc(config: HubConfig, clock: CommandCtx['clock'], b: SlipBu
       customer_first_name: customerFirstName(b.parts.find((p) => p.customer_name !== null)?.customer_name ?? null),
       token: b.token,
       ready_at_text: b.ready_at === null ? null : clock12(b.ready_at, utc_offset_ms),
+      ...(b.ready_now === true ? { ready_now: true } : {}), // ⚠️ 03c v1.0.35 PQ24-14
       item_count: b.parts.reduce((n, p) => n + p.item_count, 0),
       total_text: money(total),
       other_totals: others.map((minor) => `Card / digital ${money(minor)}`),
@@ -218,7 +221,9 @@ function handle(ctx: CommandCtx, payload: z.infer<typeof Payload>, log: FastifyI
   const ready_at = tokenReadyOf(liveRows);
   const parts = slipParts(liveRows, root.order_id);
   const due = slipDue(db, liveRows.find((o) => o.order_id === root.order_id)?.bill_key ?? liveRows[0]?.bill_key); // ⚠️ PQ17-3
-  const doc = slipDoc(ctx.config, ctx.clock, { reprint: !pay_later, token: named.token!, root, ready_at, parts, due }, printer.paper_width_mm, log);
+  // ⚠️ 03c v1.0.35 PQ24-14 (05 v1.0.88 QA24-14): a token of counter items only is "Ready now" — the receipt's rule (memory)
+  const ready_now = counterOnlyOrders(ctx.state, branchConfig(), liveRows.map((o) => o.order_id));
+  const doc = slipDoc(ctx.config, ctx.clock, { reprint: !pay_later, token: named.token!, root, ready_at, parts, due, ready_now }, printer.paper_width_mm, log);
   const { job_id } = queueSlipJob(ctx.tx, printer.printer_id, doc, root.order_id);
   return { printed: true, job_id, skipped: null };
 }

@@ -16,7 +16,9 @@ const Int = z.number().int();
 export const OwnerPushRequest = z
   .object({
     hub_time: Int,
+    utc_offset_ms: Int, // v0.9.7 Q07-19 (owner 12-14): the hub clock's UTC offset, so the cloud knows the branch zone before any day
     generation: Int.nonnegative(),
+    hub_seq: Int.nonnegative(), // v0.9.4 Q07-47: the hub-stream head at push
     open_business_day_id: IdKey.nullable(),
     open_as_of: Int.nullable(),
     docs: z.array(z.unknown()).max(OWNER_PUSH_MAX_DOCS),

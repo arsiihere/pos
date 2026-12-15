@@ -1,3 +1,4 @@
+import { coverageBp } from '../inventory/sale-cost.js';
 import {
   OWNER_LEAK_KINDS,
   OWNER_VIEW_ROWS_MAX,
@@ -5,9 +6,12 @@ import {
   type OwnerDay,
   type OwnerDayAnyVersion,
   type OwnerEvidence,
+  type OwnerItemsMeta,
+  type OwnerItemStatus,
   type OwnerLeakKind,
   type OwnerNames,
   type OwnerSalesBills,
+  type OwnerTaxLine,
   type OwnerVoidLeak,
 } from './types.js';
 
@@ -52,6 +56,20 @@ function sumBy<T extends Record<string, unknown>>(lists: readonly (readonly T[])
   return [...byKey.values()];
 }
 
+/** Q07-40: lines with the same (payment class, tax code, profile, rate) sum, first-seen order and label; never by label. */
+function mergeTaxes(lists: ReadonlyArray<readonly OwnerTaxLine[]>): OwnerTaxLine[] {
+  const by = new Map<string, OwnerTaxLine>();
+  for (const list of lists) {
+    for (const t of list) {
+      const k = `${t.payment_class}\u0000${t.tax_code}\u0000${t.tax_profile_id}\u0000${t.rate_bp}`;
+      const cur = by.get(k);
+      if (cur === undefined) by.set(k, { ...t });
+      else cur.tax_minor += t.tax_minor;
+    }
+  }
+  return [...by.values()];
+}
+
 function mergeMoney(docs: readonly OwnerDayAnyVersion[], dates: readonly string[]): MergedOwnerDays['money'] {
   const ms = section(docs, 'money');
   if (ms === null) return null;
@@ -82,7 +100,7 @@ function mergeMoney(docs: readonly OwnerDayAnyVersion[], dates: readonly string[
     bills,
     bills_average_minor: ms.length === 1 ? ms[0]!.bills_average_minor : averageMinor(sales, bills),
     average_across_days: dates.length > 1,
-    taxes: sumBy(ms.map((m) => m.taxes), 'class', 'tax_minor'),
+    taxes: mergeTaxes(ms.map((m) => m.taxes)),
     hours,
     h_over: ms.reduce((a, m) => sbAdd(a, m.h_over), { sales_minor: 0, bills: 0 }),
     order_type: { dine_in: ot('dine_in'), takeaway: ot('takeaway'), parking: ot('parking') },
@@ -90,6 +108,11 @@ function mergeMoney(docs: readonly OwnerDayAnyVersion[], dates: readonly string[
     takings: sumBy(ms.map((m) => m.takings), 'staff_id', 'net_minor'),
     by_date: [...byDate.values()],
   };
+}
+
+/** v0.9.6 Q07-1 (08 Food cost's rule): 'costed' only when both are, 'no_recipe' only when both are, else 'partial'. */
+export function combineItemStatus(a: OwnerItemStatus, b: OwnerItemStatus): OwnerItemStatus {
+  return a === b ? a : 'partial';
 }
 
 function mergeItems(docs: readonly OwnerDayAnyVersion[]): MergedOwnerDays['items'] {
@@ -107,10 +130,27 @@ function mergeItems(docs: readonly OwnerDayAnyVersion[]): MergedOwnerDays['items
         cur.sales_minor += it.sales_minor;
         cur.cost_minor += it.cost_minor;
         cur.uncosted_units += it.uncosted_units;
+        if ('weighed' in it && it.weighed === true && 'item_id' in cur) cur.weighed = true; // v0.9.5 (Q07-23): any doc says so
+        cur.status = combineItemStatus(cur.status, it.status); // v0.9.6 Q07-1: Food cost's rule
       }
     }
   }
   return [...byId.values()];
+}
+
+/** Q07-1, Q07-9: coverage weighted by each doc's revenue, with Food cost's rounding (one doc → its own figure). */
+function mergeItemsMeta(docs: readonly OwnerDayAnyVersion[]): OwnerItemsMeta | null {
+  const all = section(docs, 'items_meta') as OwnerItemsMeta[] | null; // section() returns null when any doc lacks it
+  if (all === null) return null;
+  let weighted = 0n;
+  let revenue = 0n;
+  let open_units = 0;
+  for (const m of all) {
+    weighted += BigInt(m.coverage_bp) * BigInt(m.revenue_minor);
+    revenue += BigInt(m.revenue_minor);
+    open_units += m.open_units;
+  }
+  return { coverage_bp: coverageBp(weighted, revenue * 10_000n), revenue_minor: Number(revenue), open_units };
 }
 
 function mergeLeaks(docs: readonly OwnerDayAnyVersion[]): MergedOwnerDays['leaks'] {
@@ -207,6 +247,7 @@ export function mergeOwnerDays(input: readonly OwnerDayAnyVersion[]): MergedOwne
     utc_offset_ms: newest.meta.utc_offset_ms,
     money: mergeMoney(docs, dates),
     items: mergeItems(docs),
+    items_meta: mergeItemsMeta(docs),
     leaks: mergeLeaks(docs),
     evidence: mergeEvidence(docs),
     cash: mergeCash(docs),

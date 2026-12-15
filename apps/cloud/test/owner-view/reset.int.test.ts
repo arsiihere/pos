@@ -53,6 +53,21 @@ describe('[07 §6.2] POST /v1/sync/owner-days/reset', () => {
     expect(fresh.json().data.results).toEqual([{ business_day_id: 'DAY_2', result: 'stored' }]);
   });
 
+  it('[Q07-47] a Reset gives a new generation where max_hub_seq starts again and needs_reset is false; still 1 statement', async () => {
+    await reset(cloud, f.branchKey);
+    await push(cloud, f.branchKey, body(1, [], { hub_seq: 800 }));
+    await push(cloud, f.branchKey, body(1, [], { hub_seq: 700 })); // a restored hub → needs_reset
+    const guard = async () =>
+      (await cloud.pool.query(`SELECT generation, max_hub_seq::text, needs_reset FROM branch_owner_sync WHERE tenant_id = $1 AND branch_id = $2`, [f.tenantId, f.branches[0]])).rows[0];
+    expect(await guard()).toEqual({ generation: 1, max_hub_seq: '800', needs_reset: true });
+    expect((await reset(cloud, f.branchKey)).json()).toEqual({ data: { generation: 2 } });
+    expect(counter.count).toBe(1);
+    expect(await guard()).toEqual({ generation: 2, max_hub_seq: null, needs_reset: false });
+    // the restored hub, now reset, pushes with its lower head: accepted
+    const after = await push(cloud, f.branchKey, body(2, [pushDoc(ownerDoc(f.branches[0], 'DAY_1'))], { hub_seq: 700 }));
+    expect(after.json().data.results).toEqual([{ business_day_id: 'DAY_1', result: 'stored' }]);
+  });
+
   it('[T18 C-12] a cloud restored behind the hub: the push raises the generation, and the next reset is unique', async () => {
     await push(cloud, f.branchKey, body(5, [])); // the hub is on 5; the restored cloud had no row (or a lower one)
     expect((await reset(cloud, f.branchKey)).json().data.generation).toBe(6);

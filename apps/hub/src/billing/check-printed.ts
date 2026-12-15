@@ -35,6 +35,28 @@ export const CHECK_SHOWED_BEFORE = (b: string, added: string, t: string): string
      WHERE cbj.bill_id = ${b}.bill_id AND cbj.doc_kind = 'check' AND cpj.acked_at IS NOT NULL AND cpj.acked_at < ${t}
        AND cbj.created_at >= ${added})`;
 
+/**
+ * ⚠️ 07 v0.9.7 §21 Q07-68 (with §4.3's CHECK_SHOWED_BEFORE): did a printed check of ANY bill the order was on show its
+ * line before `t`? The order's bills: its bill_orders rows, its seating's bills, and its bill key's bills (a takeaway /
+ * parking bill paid later has no bill_orders row while open). Open or paid. The key is a JOIN term only (07 R4-M-2), so
+ * it stays here in 05's file: 07's folder never names it (§7.5, T24a). 0 / 1, scalar SQL.
+ */
+export const ORDER_CHECK_SHOWED_BEFORE = (order: string, added: string, t: string): string =>
+  `(EXISTS (SELECT 1 FROM bill_orders obo JOIN bills ob ON ob.bill_id = obo.bill_id
+             WHERE obo.order_id = ${order} AND ${CHECK_SHOWED_BEFORE('ob', added, t)})
+    OR EXISTS (SELECT 1 FROM seating_orders oso JOIN bills ob ON ob.seating_id = oso.seating_id
+                WHERE oso.order_id = ${order} AND ${CHECK_SHOWED_BEFORE('ob', added, t)})
+    OR EXISTS (SELECT 1 FROM orders oko JOIN bills ob ON ob.table_key = oko.bill_key
+                WHERE oko.order_id = ${order} AND ${CHECK_SHOWED_BEFORE('ob', added, t)}))`;
+
+/**
+ * ⚠️ 07 re-check F2 (as ORDER_CHECK_SHOWED_BEFORE): the first order of bill `b` by its bill key, for a takeaway / parking
+ * bill paid later (no bill_orders row while open; the X finds its orders the same way). The key is a JOIN term only
+ * (07 R4-M-2), so it stays here in 05's file: 07's folder never names it (§7.5, T24a). Scalar SQL (an order id or NULL).
+ */
+export const BILL_KEY_FIRST_ORDER = (b: string): string =>
+  `(SELECT ko.order_id FROM bills kb JOIN orders ko ON ko.bill_key = kb.table_key WHERE kb.bill_id = ${b}.bill_id ORDER BY ko.order_id LIMIT 1)`;
+
 /** ⚠️ 05 v1.0.68 QA11-9: when a seating's newest live line was added (its open, unbilled orders) — scalar SQL */
 export const SEATING_LAST_ADDED = (seating: string): string =>
   `(SELECT MAX(cl.added_at) FROM seating_orders cx JOIN orders co ON co.order_id = cx.order_id JOIN order_lines cl ON cl.order_id = cx.order_id

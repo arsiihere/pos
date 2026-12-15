@@ -126,6 +126,12 @@ describe('[07 v0.9.2 §3.4; T3] leak values and splits', () => {
     expect(doc.sums.evidence.return.map((e) => [e.ref, e.label, e.value_minor])).toEqual([['bill:B2', '#42', 15_000]]);
   });
 
+  it('[final kit Q07-100] a weighed line (sale unit g / ml) is labelled "<name> · weighed", never "× N"; a counted one keeps "× N"', () => {
+    const doc = foldOwnerDay(inputs(report(), [row('item_voided', { units: 1, unit_price_minor: 375_000, sale_unit: 'g' }), row('item_voided', { units: 2, sale_unit: 'each' }), row('line_comped', { units: 1, value_minor: 500, sale_unit: 'ml' })]));
+    expect(doc.sums.evidence.void.map((e) => e.label).sort()).toEqual(['Karahi · weighed', 'Karahi × 2']);
+    expect(doc.sums.evidence.comp.map((e) => e.label)).toEqual(['Karahi · weighed']);
+  });
+
   it('void: refund_minor, else units × unit price; A2 after_print over ALL voids while evidence keeps the newest 50', () => {
     const voids = Array.from({ length: 60 }, (_, i) => row('item_voided', { units: 2, unit_price_minor: 500, reason_code: 'wrong_item', after_print: i === 0 }));
     voids.push(row('item_voided', { refund_minor: 700, units: 3, after_print: true }));
@@ -143,7 +149,7 @@ describe('[07 v0.9.2 §3.4; T3] leak values and splits', () => {
   it('unpaid handover: the approved due; requester and approver; evidence order:<id> with its template label', () => {
     const doc = foldOwnerDay(inputs(report(), [row('unpaid_handover_approved', { order_id: 'O_P', subject_id: 'O_P', amount_minor: 4_400, order_item_id: null, item_id: null })]));
     expect(doc.sums.leaks.unpaid_handover).toMatchObject({ value_minor: 4_400, count: 1, by_requester: { [S.ali]: 4_400 }, by_approver: { [S.mgr]: 4_400 } });
-    expect(doc.sums.evidence.unpaid_handover.map((e) => [e.ref, e.label])).toEqual([['order:O_P', 'Parking sedan']]);
+    expect(doc.sums.evidence.unpaid_handover.map((e) => [e.ref, e.label])).toEqual([['order:O_P', 'Parking SEDAN']]); // Q07-36: the car type upper-cased
   });
 
   it('§3.5 cash short (Σ negative variance) and not received split by shift (+ after close); cash.shifts from the report', () => {

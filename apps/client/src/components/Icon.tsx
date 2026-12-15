@@ -243,6 +243,15 @@ const PATHS = {
       <path d="M7 7l1 13h8l1-13" />
     </>
   ),
+  // 07 QA1 MINOR: the owner view's "Pick dates" chip
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15" rx="2" />
+      <path d="M3.5 10h17" />
+      <path d="M8 3v4" />
+      <path d="M16 3v4" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

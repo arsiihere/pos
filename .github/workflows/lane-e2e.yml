@@ -55,12 +55,20 @@ jobs:
           node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Drop the runner's Microsoft apt sources (their 403s stopped install-deps three times; we need none of them)
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources /etc/apt/sources.list.d/azure-cli*.list || true
       - name: Playwright's Chromium (the build apps/client's @playwright/test pins)
         run: pnpm --filter @pos/client exec playwright install --with-deps chromium
       - run: pnpm --filter @pos/client build
       - name: The pre-push set (02b-, 02b-tk-, t1-, 03b-, 05-, 02-golden, 07-) + smoke + dine-in map, one project, one shard
         working-directory: apps/client
-        run: pnpm exec playwright test --project ${{ matrix.project }} --trace off $(node ../../tools/ci/e2e-shard.mjs ${{ matrix.project }} ${{ matrix.n }} ${{ matrix.i }})
+        # owner 2026-12-14: the shard that e2e-shard.mjs gives the owner layout audit runs it after its files (kiosk only)
+        run: |
+          files=$(node ../../tools/ci/e2e-shard.mjs ${{ matrix.project }} ${{ matrix.n }} ${{ matrix.i }})
+          if [ -n "$files" ]; then pnpm exec playwright test --project ${{ matrix.project }} --trace off $files; fi
+          if [ "$(node ../../tools/ci/e2e-shard.mjs ${{ matrix.project }} ${{ matrix.n }} ${{ matrix.i }} audit)" = 1 ]; then
+            pnpm exec playwright test -c playwright.owner-audit.config.ts --trace off
+          fi
       - name: Playwright results on failure
         if: failure()
         uses: actions/upload-artifact@v4

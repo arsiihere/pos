@@ -150,7 +150,19 @@ export function createStaffApi(o: StaffApiOptions) {
     why: Why | null;
   }
   const flights = new Set<Flight>();
-  const reads = new Map<string, { at: number; flight: Flight; done: Promise<HubResult<unknown>>; next?: Promise<HubResult<unknown>> }>();
+  /** CR-2: a read in flight; `after` the one follow-up read its later callers share (00 v1.19 IQ26-1) */
+  type ReadEntry = {
+    seq: number;
+    at: number;
+    flight: Flight;
+    joinable: boolean;
+    ended: Promise<HubResult<unknown>>;
+    done: Promise<HubResult<unknown>>;
+    next?: Promise<HubResult<unknown>>;
+    after?: Promise<HubResult<unknown>>;
+  };
+  const reads = new Map<string, ReadEntry>();
+  let readSeq = 0;
   /** CR-6: the hub's reads answer (false from a request with no answer until the next answer) */
   const health: ReadHealth = createReadHealth();
   /** CR-4: a sign-in, a switch, a sign-out or an end lets every read of the other sessions go (commands finish) */
@@ -210,22 +222,38 @@ export function createStaffApi(o: StaffApiOptions) {
     }
     // CR-2: one read in flight per session and path
     const key = `${token ?? ''} ${path}`;
-    const inFlight = reads.get(key);
-    if (inFlight !== undefined && now() - inFlight.at <= JOIN_MAX_AGE_MS) return inFlight.done as Promise<HubResult<T>>;
-    const f = flight();
-    const entry: { at: number; flight: Flight; done: Promise<HubResult<unknown>>; next?: Promise<HubResult<unknown>> } = { at: now(), flight: f, done: Promise.resolve(ABORTED) };
-    entry.done = run(f).then((r) => {
-      if (reads.get(key) === entry) reads.delete(key);
+    const start = (): Promise<HubResult<unknown>> => {
+      const old = reads.get(key);
+      const f = flight();
+      const entry: ReadEntry = { seq: (readSeq += 1), at: now(), flight: f, joinable: true, ended: Promise.resolve(ABORTED), done: Promise.resolve(ABORTED) };
+      // ⚠️ Changed by 00 v1.19 (IQ26-1): joined only within the task that sent it; a later caller may have learned of
+      // a change the hub committed after this read left
+      queueMicrotask(() => (entry.joinable = false));
+      entry.ended = run(f).then((r) => {
+        if (reads.get(key) === entry) reads.delete(key);
+        return r;
+      });
       // superseded by a fresh copy of the same read: its callers get the new answer
-      return f.why === 'superseded' && entry.next !== undefined ? entry.next : r;
+      entry.done = entry.ended.then((r) => (f.why === 'superseded' && entry.next !== undefined ? entry.next : r));
+      reads.set(key, entry);
+      if (old !== undefined) {
+        old.next = entry.done;
+        old.flight.why ??= 'superseded';
+        old.flight.ctrl.abort();
+      }
+      return entry.done;
+    };
+    const inFlight = reads.get(key);
+    if (inFlight === undefined || now() - inFlight.at > JOIN_MAX_AGE_MS) return start() as Promise<HubResult<T>>;
+    if (inFlight.joinable) return inFlight.done as Promise<HubResult<T>>;
+    // ⚠️ Changed by 00 v1.19 (IQ26-1): never the answer of a read that left before this caller asked: every later
+    // caller shares one follow-up read, sent when the one in flight ends (never two at once); a read of the same path
+    // started since (a stuck one sent again) is already newer, so it is joined instead
+    inFlight.after ??= inFlight.ended.then(() => {
+      const newer = reads.get(key);
+      return newer !== undefined && newer.seq > inFlight.seq ? newer.done : start();
     });
-    reads.set(key, entry);
-    if (inFlight !== undefined) {
-      inFlight.next = entry.done;
-      inFlight.flight.why ??= 'superseded';
-      inFlight.flight.ctrl.abort();
-    }
-    return entry.done as Promise<HubResult<T>>;
+    return inFlight.after as Promise<HubResult<T>>;
   }
 
   function answer<T>(

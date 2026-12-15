@@ -24,6 +24,8 @@ export interface ContextSlotValue {
   code?: string;
   /** ⚠️ 02a v1.1.14 §8 (DN-7): a Back that goes to this route ("‹ Floor"), with its words */
   back_to?: { route: string; label: string };
+  /** ⚠️ 05 v1.0.86 QA23-11: the slot itself is a link to this route (a Manager tools sub-page → Manager tools) */
+  home?: string;
 }
 
 /** The bar's Back (`back: true`): the open takeaway layer listens on window and closes. */

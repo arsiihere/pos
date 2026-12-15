@@ -98,11 +98,20 @@ describe('[02a §8 Table map] map store', () => {
     expect(reads).toHaveLength(0);
   });
 
-  it('[02a Q-35] ItemStarted, ItemDone, ItemDoneUndone, FireDispatched and SlipWarned trigger no read', () => {
+  it('[02a Q-35; 02a v1.1.32 DN-98] ItemStarted, FireDispatched and SlipWarned trigger no read', () => {
     const { live, reads, timers } = setup();
-    ['ItemStarted', 'ItemDone', 'ItemDoneUndone', 'FireDispatched', 'SlipWarned', 'ZoneStockSet', 'AlertRaised'].forEach((t, i) => live.frame(ev(11 + i, t)));
+    ['ItemStarted', 'FireDispatched', 'SlipWarned', 'ZoneStockSet', 'AlertRaised'].forEach((t, i) => live.frame(ev(11 + i, t)));
     timers.advance(10_000);
     expect(reads).toHaveLength(0);
+  });
+
+  // ⚠️ 02a v1.1.32 DN-98 (QA24-4): a dish done at the Pass is Food ready on the tile — a cook's Done (and its undo) re-reads
+  it('[02a v1.1.32 DN-98, QA24-4] a cook\'s ItemDone and ItemDoneUndone each re-read the map (debounced: one read)', () => {
+    const { live, reads, timers } = setup();
+    live.frame(ev(11, 'ItemDone'));
+    live.frame(ev(12, 'ItemDoneUndone'));
+    timers.advance(250);
+    expect(reads).toHaveLength(1);
   });
 
   it('[02a v1.1.19 DN-52, QA13-1] a "Ready at once" line done at its fire (ItemDone { source: inferred }) → one read: the tile turns Food ready', () => {

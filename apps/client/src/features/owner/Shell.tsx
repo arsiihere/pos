@@ -143,7 +143,7 @@ export function Shell({
   if (phone) {
     return (
       <OpenMenu.Provider value={{ open: () => setMenuOpen(true), expanded: menuOpen }}>
-        <div className="pos-page">
+        <div className="pos-page ov-shell">
           {children}
           {menuOpen && (
             <Drawer label={t('owner.title')} onClose={() => setMenuOpen(false)}>
@@ -156,7 +156,7 @@ export function Shell({
   }
   return (
     <div className="pos-page pos-page--fit">
-      <div className="pos-shell">
+      <div className="pos-shell ov-shell">
         {nav}
         <div className="pos-shell__main">{children}</div>
       </div>

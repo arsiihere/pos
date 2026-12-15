@@ -208,7 +208,7 @@ function Routes({
     );
   }
   // 07 v0.9.3 §8 (A4): #/dashboard and #/dashboard/<branch_id>; no branch pick needed (several → All branches)
-  const dashboard = /^\/dashboard(?:\/([^/?]+))?$/.exec(route);
+  const dashboard = /^\/dashboard(?:\/([^/?]+))?(?:\?.*)?$/.exec(route); // Q07-12: the view's place rides after `?`
   if (dashboard !== null) {
     const picked = dashboard[1] === undefined ? null : decodeURIComponent(dashboard[1]);
     return (

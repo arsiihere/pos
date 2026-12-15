@@ -33,13 +33,15 @@ export function pushDoc(doc: OwnerDay, built_seq = 100, as_of = 1_765_430_000_00
 export interface PushBody {
   hub_time: number;
   generation: number;
+  hub_seq: number;
+  utc_offset_ms: number;
   open_business_day_id: string | null;
   open_as_of: number | null;
   docs: unknown[];
 }
 
 export function body(generation: number, docs: unknown[], o?: Partial<PushBody>): PushBody {
-  return { hub_time: 1_765_430_100_000, generation, open_business_day_id: null, open_as_of: null, docs, ...o };
+  return { hub_time: 1_765_430_100_000, utc_offset_ms: 18_000_000, generation, hub_seq: 1_000, open_business_day_id: null, open_as_of: null, docs, ...o };
 }
 
 export function pushRaw(cloud: TestCloud, key: string, payload: Buffer | string, contentType: string | null = OWNER_DAYS_TYPE) {

@@ -56,6 +56,9 @@ export interface MapTile {
   counter_ready_units?: number;
   /** ⚠️ 02a v1.1.29 DN-86 (QA21-4): live units the Pass handed over and not served ("With you"); optional: older hubs */
   handed_units?: number;
+  /** ⚠️ 02a v1.1.31 DN-94 (QA23-1): the ids of the lines behind `handed_units` / `counter_ready_units`; optional: older hubs */
+  handed_item_ids?: string[];
+  counter_item_ids?: string[];
   /** ⚠️ 02a v1.1.29 DN-86 (QA21-4): live, not held rounds (any bill) with food still to cook; optional: older hubs */
   cooking_rounds?: number;
   /** ⚠️ 02a v1.1.20 DN-58 (QA14-14): paid and its bill returned in full — "Refunded"; absent otherwise */
@@ -291,6 +294,10 @@ export interface OrdersPartProps {
   onOrders?: (orders: SeatingOrder[]) => void;
   /** ⚠️ 02a v1.1.15 DN-22: the U3 sheet draws the bill-so-far line itself (the part's header total is left out) */
   u3?: boolean;
+  /** ⚠️ 02a v1.1.33 DN-102 (QA25T-15): the sheet's "Serve · n ready" slot opens Mark served on the seating's lines
+   * (the same candidates and pre-ticks as a line's Mark served); onServeClose when it closes */
+  serveOpen?: boolean;
+  onServeClose?: () => void;
 }
 
 /** 04 v1.0.5 §8 Cancel table (row S-1): one live round of the seating, as the orders part read it (02b seating-orders). */

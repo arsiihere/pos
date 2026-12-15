@@ -38,7 +38,11 @@ export type OwnerError =
   | { kind: 'not_found' }
   /** Cloud: 404 BUSINESS_DAY_NOT_FOUND with `business_day_id: null` — the branch has sent no day yet. A state, not an
    *  error ("No data from this branch yet"). */
-  | { kind: 'no_data' }
+  | {
+      kind: 'no_data';
+      /** v0.9.7 §21 Q07-19 / Q-12: when the hub last pushed (cloud clock) and its zone; null: never synced. */
+      heard?: { at: number; offset: number } | null;
+    }
   /** 400 VALIDATION_FAILED { field: 'to' }: more than 31 dates. */
   | { kind: 'range' }
   | { kind: 'failed'; code: string };
@@ -101,6 +105,9 @@ export function rangeReadOf<T>(data: unknown): OwnerRangeRead<T> {
   if (d['building'] === true) return { building: true, left: num(d['left']) ?? 0 };
   return { building: false, view: data as T };
 }
+
+/** v0.9.7 §21 Q07-65: All branches' two chips; each card on its own branch's date (Today) or the one before. */
+export type BranchesPick = 'today' | 'yesterday';
 
 /** All branches (§6.3): the view as the read sends it; each card carries its own `utc_offset_ms` (D-3). */
 export function branchesReadOf(data: unknown): OwnerBranchesView {

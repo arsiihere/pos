@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { t } from '../../../i18n';
-import { useTapHold } from '../../pass/tap-hold';
+import { fill } from '../../../i18n/en';
+import { KDS_GRID, kdsGridId, useFixedGrid, useStableSlots } from '../fixed-grid';
 import { onSlotsChanged } from '../slots';
 import type { KdsRow, KdsView } from '../store';
 import { LineRow } from './LineRow';
@@ -40,7 +41,8 @@ export interface StationViewProps {
   nowMs: number;
   utcOffsetMs: number;
   up: boolean;
-  /** the banner row above the grid (Reconnecting, archived) */
+  /** the notices (Reconnecting, archived, Give me more's, Refunded, the lock lines, Tap for sound); ⚠️ 03b v1.0.40
+   *  KQ23-15 (6): docked over the top of the Next column — they never push the Now grid */
   banner?: ReactNode;
   /** K3: Start / Done / Undo of a row */
   actionsFor?: (row: KdsRow) => ReactNode;
@@ -59,20 +61,29 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
   const compact = narrow || batch === true;
   const [, rerender] = useState(0);
   useEffect(() => onSlotsChanged(() => rerender((n) => n + 1)), []);
-  // ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): the Pass's tap hold on the Now grid — for ~1 s after the last tap no card moves,
-  // grows or closes up (a row that left keeps its gap)
-  const tapHold = useTapHold();
+  // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15; replaces the tap hold of v1.0.35 – v1.0.39): one fixed card height (3 rows at
+  // 1920: 9 cards; 2 rows on the 1280 wall tablet), a row that leaves keeps its slot, a new one (a mark / return row too)
+  // ⚠️ 03b v1.0.42 KQ24-9: takes the first empty slot (else goes after the last); only Tidy compacts (no idle compaction)
+  // ⚠️ 03b v1.0.43 KQ25-1 (QA25-1): the map in the grid store, per station, kept on this device (a reload, the lock screen)
+  const slots = useStableSlots(kdsGridId(view.station?.station_id ?? ''));
+  const gridRef = useFixedGrid(narrow ? KDS_GRID.compact : KDS_GRID.wide);
   const station = view.station;
   const rows = nowOrder(groupNow(view.rows));
   const rounds = roundsOf(view);
   const empty = rows.length === 0 && nextOf(view.plan).next.length === 0;
+  const cardSlots = slots.arrange(
+    rows.map((r) => r.order_item_id),
+    (id) => rows.find((r) => partsOf(r).some((x) => x.order_item_id === id))?.order_item_id,
+  );
+  const waiting = slots.pending();
   const classes = ['kgrid'];
-  if (banner !== undefined && banner !== null && banner !== false) classes.push('kgrid--bar');
   if (narrow) classes.push('kgrid--1280');
   else if (batch === true) classes.push('kgrid--batch');
   return (
     <main className={classes.join(' ')}>
-      {banner}
+      <div className="kdock" data-dock="">
+        {banner}
+      </div>
       {empty ? (
         <div className="kfull kfull--panel">
           <span className="ring ring--120 c-ok" aria-hidden="true">
@@ -94,13 +105,16 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
             {t('kds.now')}
             <span className="n">{rows.length}</span>
             <span className="end">{t('kds.append_hint')}</span>
+            {/* ⚠️ KQ23-15 (4): lay the grid out now */}
+            <button type="button" className="btn ktidy" data-tidy="" disabled={waiting === 0} onClick={() => slots.tidy()}>
+              {waiting === 0 ? t('pass.tidy') : fill(t('pass.tidy_n'), { n: String(waiting) })}
+            </button>
           </div>
-          <div className="kcards" ref={tapHold.grid} onPointerDownCapture={tapHold.onPointerDownCapture}>
-            {tapHold.arrange(rows.map((r) => r.order_item_id), [...view.rows.map((r) => r.order_item_id)], (id) => rows.find((r) => partsOf(r).some((x) => x.order_item_id === id))?.order_item_id).map((slot) => {
+          <div className="kcards kcards--fixed" ref={gridRef}>
+            {cardSlots.map((slot) => {
               const row = rows.find((r) => r.order_item_id === slot.key);
-              // a row that left within 1 s of a tap keeps its gap (its height, invisible, untouchable)
-              if (slot.gap || row === undefined)
-                return <div key={`gap:${slot.key}`} className="kl kl--gap" data-gap="" aria-hidden="true" ref={(el) => { const h = tapHold.gapHeight(slot.key); if (el !== null && h !== undefined) el.style.height = `${h}px`; }} />;
+              // ⚠️ KQ23-15 (3): a row that left keeps its slot, empty and untouchable, until the grid compacts
+              if (slot.gap || row === undefined) return <div key={`gap:${slot.key}`} className="kl kl--gap" data-gap="" aria-hidden="true" />;
               return (
               <LineRow
                 key={row.order_item_id}

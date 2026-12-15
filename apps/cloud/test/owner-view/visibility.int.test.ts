@@ -5,7 +5,7 @@ import { visibleOwnerDaysSql } from '../../src/modules/owner-view/visibility';
 import { pgCounter } from '../helpers/pg-counter';
 import { restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
 import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
-import { body, ownerDoc, push, pushDoc } from './helpers';
+import { body, ownerDoc, push, pushDoc, reset } from './helpers';
 
 // 07 v0.9.2 §5.4 (R3-M-7), T21: for each business date, the rows of the highest generation that has that date are
 // visible; lower generations only for dates no higher generation has, labelled earlier_hub; every other row is hidden,
@@ -96,5 +96,20 @@ describe('[07 T21] owner_days visibility across three generations', () => {
     );
     expect(many.filter((r) => r.branch_id === f.branches[1])).toEqual([{ branch_id: f.branches[1], business_day_id: 'X1', earlier_hub: false }]);
     expect(many.filter((r) => r.branch_id === A).map((r) => r.business_day_id)).toEqual(['S1', 'S2c', 'S3c', 'S4open', 'S5']);
+
+    // Q07-48 (v0.9.4): earlier_hub = the row's generation < branch_owner_sync.generation. Right after a Reset (a new hub's
+    // first start) every row is labelled until the new hub pushes it again; a branch with no sync row labels nothing.
+    expect((await reset(cloud, f.branchKey)).json()).toEqual({ data: { generation: 4 } });
+    const afterReset = await repo.query<{ business_day_id: string; earlier_hub: boolean }>(
+      `SELECT v.business_day_id, v.earlier_hub FROM ${visibleOwnerDaysSql('$3')} v ORDER BY v.business_date, v.business_day_id`,
+      [A],
+    );
+    expect(afterReset).toEqual(['S1', 'S2c', 'S3c', 'S4open', 'S5'].map((id) => ({ business_day_id: id, earlier_hub: true })));
+    await pushAll(4, [day(A, 'S5', '2026-12-05')]);
+    const repushed = await repo.query<{ business_day_id: string; earlier_hub: boolean }>(
+      `SELECT v.business_day_id, v.earlier_hub FROM ${visibleOwnerDaysSql('$3')} v WHERE v.business_date = '2026-12-05'`,
+      [A],
+    );
+    expect(repushed).toEqual([{ business_day_id: 'S5', earlier_hub: false }]);
   });
 });

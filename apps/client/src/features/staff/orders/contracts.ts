@@ -24,6 +24,9 @@ export interface PendingComp {
   alert_id: string;
   units: number;
   value_minor: number;
+  /** ⚠️ 01d v1.3.41 QA26-5 (additive): who asked (the request's display), and who it waits for (hub `waitingFor`) */
+  requester_name?: string | null;
+  waiting_for?: string[];
 }
 
 /** 02b §4.2 `LineView` (hub orders/contracts.ts). Money in minor units (paisa). */
@@ -61,6 +64,11 @@ export interface LineView {
   added_at: number;
   served_at: number | null;
   served_source: 'tap' | 'estimated' | 'zone' | null;
+  /** ⚠️ 02b v1.0.58 DN-B78 (05 v1.0.84 QA22-1): closed by a return (the hub's served_refunded) — "Refunded"; absent otherwise */
+  refunded?: true;
+  /** ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the line's kitchen ticket printed — the hub's RemoveItems check (`TICKET_PRINTED`);
+   *  a printed line is never offered as a free removal; absent = an older hub */
+  ticket_printed?: boolean;
   is_food: boolean;
   kitchen_note: string | null;
   /** H2 (Q-7); absent until H2 lands → no options line */
@@ -143,6 +151,9 @@ export interface OpenOrder {
   from_date: string | null;
   ready: { n: number; m: number };
   promise_ms: number | null;
+  /** ⚠️ 05 v1.0.88 QA24-14: counter items only ("Ready at once") — the row reads "Ready now", never `promise_ms` (the
+   *  receipt's and the slip's rule, hub `counterOnlyLines`); absent = an older hub (false) */
+  ready_now?: boolean;
   abandoned: boolean;
   /** H4 (Q-9); absent until H4 → catch-up placed_by + staff-roster names */
   placed_by?: { staff_id: string; name: string | null };
@@ -324,6 +335,8 @@ export interface RemoveItemsPayload {
   /** required for dine-in */
   seating_id?: string;
   lines: Array<{ order_item_id: string; units?: number }>;
+  /** ⚠️ 02b v1.0.64 DN-B90: why, when the removal takes the order's last live line */
+  reason?: { reason_code: string; note?: string };
 }
 export interface CompLinePayload {
   order_item_id: string;

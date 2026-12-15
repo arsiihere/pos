@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 // 07 v0.9.3 §7.2 step 3, §6.2, §5.4 (C-12, C-13, R3-M-7), T18b: the three restore drills, a real hub against the real
 // cloud over HTTP (the hub's own httpOwnerSyncClient, its worker ticks and reset).
+// v0.9.4 Q07-47: drill 3 is the QA drill (restore detection by hub_seq; sticky needs_reset).
 // T20 end to end (R5): after a push, the hub's owner-home and the cloud's home give the same output for one session.
 // §8 code layout, adapter contract: hubOwnerApi and cloudOwnerApi (apps/client) parse the real route responses of the
 // same pushed day (no stubbed shapes), as the recipe client contract does (test/recipes/client-contract.int.test.ts).
@@ -16,7 +17,7 @@ import { visibleOwnerDaysSql } from '../../src/modules/owner-view/visibility';
 import { httpOwnerSyncClient, type OwnerPushResult, type OwnerResetResult, type OwnerSyncClient } from '../../../hub/src/owner-view/cloud-client';
 import { ownerSync } from '../../../hub/src/owner-view/sync';
 import { ownerWorker } from '../../../hub/src/owner-view/worker';
-import { branchConfig, swapBranchConfig } from '../../../hub/src/sync/branch-config-holder';
+import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../../hub/src/sync/branch-config-holder';
 import { openSession, pairDevice, type TestHub } from '../../../hub/test/helpers/test-hub';
 import { closeDay, closeShift, openDay, openShift, sale, sessionId, STAFF, startOwnerHub } from '../../../hub/test/owner-view/fixtures';
 import { restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
@@ -104,6 +105,12 @@ const pushErrors = (hub: TestHub) => hub.deps.db.prepare('SELECT business_day_id
 async function cloudGeneration(): Promise<number> {
   const r = await cloud.pool.query('SELECT generation FROM branch_owner_sync WHERE tenant_id = $1 AND branch_id = $2', [f.tenantId, f.branches[0]]);
   return (r.rows[0] as { generation: number }).generation;
+}
+/** Everything the cloud stores for the branch: its owner_days rows and its sync row (needs_reset included). */
+async function cloudState(): Promise<{ days: unknown[]; sync: Record<string, unknown> }> {
+  const days = await cloud.pool.query('SELECT * FROM owner_days WHERE tenant_id = $1 AND branch_id = $2 ORDER BY business_day_id', [f.tenantId, f.branches[0]]);
+  const sync = await cloud.pool.query('SELECT * FROM branch_owner_sync WHERE tenant_id = $1 AND branch_id = $2', [f.tenantId, f.branches[0]]);
+  return { days: days.rows, sync: sync.rows[0] as Record<string, unknown> };
 }
 async function visible(): Promise<Array<{ business_day_id: string; business_date: string; generation: number; earlier_hub: boolean }>> {
   const repo = new TenantScopedRepository(assertTenantContext(Object.freeze({ tenantId: f.tenantId, branchIds: Object.freeze([f.branches[0]]) })), cloud.pool);
@@ -217,37 +224,189 @@ describe('[07 T18b] restore drills (hub ↔ cloud)', () => {
     expect((await visible()).map((v) => [v.business_day_id, v.generation])).toEqual([[sessionId(hub2), 2]]);
   });
 
-  it('(3) a restored hub without Reset → its doc comes back stale and is set aside; after another hub resets, reset_required', async () => {
+  it('(3) [Q07-47, the QA drill] backup → pay → restore → push: reset_required, nothing stored; back to the original → push: reset_required too; Reset clears it', async () => {
     const log: Answer[] = [];
     const hub1 = await ownerHub(recording(log));
     openShift(hub1, 'SH1');
     sale(hub1, 'B1', 1_000, { shift: 'SH1' });
     await drain(hub1); // the backup point: the open session pushed at generation 1
     const s1 = sessionId(hub1);
+    const backup = log.length;
+    // pay on the original hub after the backup
     for (const [bill, total] of [
       ['B2', 2_000],
       ['B3', 3_000],
     ] as const)
       sale(hub1, bill, total, { shift: 'SH1' });
-    await drain(hub1); // the same session, a higher built_seq
-    await hub1.close();
-    hubs.splice(hubs.indexOf(hub1), 1);
+    await drain(hub1);
+    const stored = await cloudState();
+    expect(stored.days).toHaveLength(1);
+    expect(stored.sync).toMatchObject({ generation: 1, needs_reset: false });
 
-    const hub2 = await ownerHub(replaying(log));
+    // restore the backup on a second box: it replays up to the backup point, then talks to the real cloud
+    const hub2 = await ownerHub(replaying(log.slice(0, backup)));
     openShift(hub2, 'SH1');
     sale(hub2, 'B1', 1_000, { shift: 'SH1' });
     await drain(hub2);
-    hub2.deps.ownerSyncClient = real(); // restored, and nobody pressed Reset
-    sale(hub2, 'B9', 9_000, { shift: 'SH1' }); // one sale: a lower built_seq than the cloud's copy, same generation
+    hub2.deps.ownerSyncClient = real();
+    sale(hub2, 'B9', 9_000, { shift: 'SH1' }); // the restored hub sells on, from a lower stream head
     await tick(hub2);
-    expect(pushErrors(hub2)).toEqual([{ business_day_id: s1, push_error: 'STALE' }]); // the hint's source: one doc set aside
-    expect(syncState(hub2)).toEqual({ generation: 1, status: 'ok' });
+    expect(syncState(hub2)).toEqual({ generation: 1, status: 'reset_required' }); // the hub shows Reset required
+    expect(pushErrors(hub2)).toEqual([]);
+    expect(await cloudState()).toEqual({ ...stored, sync: { ...stored.sync, needs_reset: true } }); // only needs_reset moved
 
-    // another hub of the branch resets (the same request a hub's Reset sends)
+    // back to the original box: its head is not behind, but needs_reset is sticky
+    await tick(hub1);
+    expect(syncState(hub1)).toEqual({ generation: 1, status: 'reset_required' });
+    expect(await cloudState()).toEqual({ ...stored, sync: { ...stored.sync, needs_reset: true } });
+    // the owner app shows the branch Not live, "needs a Reset" (E15′)
+    const home = await ownerAppApi().home(null);
+    expect(home.ok && !home.data.building && home.data.home.not_live).toBe('needs_reset');
+
+    // the original hub's Reset gives a new generation; its docs go up again and needs_reset is clear
+    await expect(ownerSync(hub1.app).reset({ reason: 'admin', actor_id: STAFF.manager, device_id: 'hub' })).resolves.toEqual({ generation: 2 });
+    await drain(hub1);
+    expect(syncState(hub1)).toEqual({ generation: 2, status: 'ok' });
+    expect((await cloudState()).sync).toMatchObject({ generation: 2, needs_reset: false });
+    expect((await visible()).map((v) => [v.business_day_id, v.generation])).toEqual([[s1, 2]]);
+  });
+
+  it('(3b) after a restore, another hub of the branch resets → the restored hub (old generation) gets reset_required', async () => {
+    const hub1 = await ownerHub(real());
+    await drain(hub1);
     expect((await cloudReset(cloud, f.branchKey)).json()).toEqual({ data: { generation: 2 } });
-    await tick(hub2); // a heartbeat at generation 1
-    expect(syncState(hub2)).toEqual({ generation: 1, status: 'reset_required' }); // the banner
-    expect((await visible()).map((v) => [v.business_day_id, v.generation])).toEqual([[s1, 1]]); // the cloud kept the old hub's copy
+    await tick(hub1); // a heartbeat at generation 1
+    expect(syncState(hub1)).toEqual({ generation: 1, status: 'reset_required' }); // the banner
+  });
+
+  it('(3c) [v0.9.6 Q-2, QA S343] a Reset on the replacement, then back to the original: after 3 min the owner sees "needs a Reset (was it replaced?)", not "Data delayed"', async () => {
+    const original = await ownerHub(real());
+    await drain(original);
+    await original.close(); // the box is swapped for a replacement …
+    hubs.splice(hubs.indexOf(original), 1);
+    const replacement = await ownerHub(real()); // no owner_sync_state row: it resets on its first start (generation 2)
+    await drain(replacement);
+    expect(await cloudGeneration()).toBe(2);
+    const seen = () => cloud.pool.query('UPDATE branches SET hub_last_seen_at = $3 WHERE tenant_id = $1 AND branch_id = $2', [f.tenantId, f.branches[0], cloud.clock.branchNow()]);
+    const notLive = async () => {
+      const home = await ownerAppApi().home(null);
+      return home.ok && !home.data.building ? home.data.home.not_live : 'building';
+    };
+    // … and back to the original box (its own data, generation 1): its first push is refused, then it pushes nothing
+    replacement.deps.ownerSyncClient = { reset: () => Promise.reject(new Error('switched off')), push: () => Promise.reject(new Error('switched off')) };
+    const back = await ownerHub(real());
+    back.deps.db.prepare('INSERT INTO owner_sync_state (k, generation, status, status_at) VALUES (1, 1, ?, 0)').run('ok');
+    cloud.clock.set(cloud.clock.branchNow() + 60_000);
+    await tick(back);
+    expect(syncState(back)).toEqual({ generation: 1, status: 'reset_required' });
+    expect(await notLive()).not.toBe('hub_replaced'); // generation 2 pushed within 3 min
+    for (let minute = 1; minute <= 3; minute += 1) {
+      cloud.clock.set(cloud.clock.branchNow() + 60_000);
+      await seen(); // the original's config sync keeps the branch "seen"
+      await tick(back);
+    }
+    expect(await notLive()).toBe('hub_replaced'); // not data_delayed
+    cloud.clock.set(cloud.clock.branchNow() + 30 * 60_000); // (inside the owner token's 60-min ttl)
+    expect(await notLive()).toBe('hub_replaced'); // no window: it stays until the current generation pushes
+    // the replacement pushes again at generation 2: cleared
+    replacement.deps.ownerSyncClient = real();
+    sale(replacement, 'B7', 700);
+    await drain(replacement);
+    expect(await notLive()).not.toBe('hub_replaced');
+  });
+
+  it('[Q07-51, the QA drill] a not-accepted open doc → two payments → ticks: "Data delayed" within 5 min, never "Live" with old figures; recovers on its own once accepted', async () => {
+    const MIN = 60_000;
+    const hub = await ownerHub(real());
+    openShift(hub, 'SH1');
+    sale(hub, 'B1', 1_000, { shift: 'SH1' });
+    await drain(hub); // the cloud holds the open doc at Rs 10.00
+    const heldAt = hub.clock.branchNow();
+    const app = ownerAppApi();
+    const hubSales = () => (hub.deps.db.prepare("SELECT json_extract(doc_json, '$.sums.money.sales_minor') FROM owner_days WHERE closed = 0").pluck().get() as number);
+    /** The owner app's Home: old figures are "Live" only with their own "as of" (the held version's time), never "now",
+     *  and only inside the 5 min C-10 window; past it the branch is "Data delayed". */
+    const look = async () => {
+      const r = await app.home(null);
+      if (!r.ok || r.data.building) throw new Error('owner home not ready');
+      const h = r.data.home;
+      if (h.not_live === null && h.money?.sales_minor !== hubSales()) {
+        expect(h.as_of).toBe(heldAt);
+        expect(hub.clock.branchNow() - heldAt).toBeLessThanOrEqual(5 * MIN);
+      }
+      return h;
+    };
+    expect((await look()).not_live).toBeNull();
+
+    // force a not-accepted open doc: the hub builds it for another branch (the cloud refuses it, DOC_BRANCH_MISMATCH)
+    const entry = currentConfigEntry()!;
+    swapBranchConfig({ ...entry, config: { ...entry.config, branch_id: 'Z00000000000000000000000ZZ' } });
+    sale(hub, 'B2', 2_000, { shift: 'SH1' }); // pay T1
+    hub.clock.advance(MIN);
+    await tick(hub);
+    expect(pushErrors(hub)).toEqual([{ business_day_id: sessionId(hub), push_error: 'DOC_BRANCH_MISMATCH' }]);
+    sale(hub, 'B3', 3_000, { shift: 'SH1' }); // pay Token 18
+    let delayedAt: number | null = null;
+    for (let m = 2; m <= 7; m += 1) {
+      hub.clock.advance(MIN);
+      await tick(hub);
+      // the hub stays online: its config sync marks it seen every minute (01a §6.1), so E15′ says "Data delayed"
+      await cloud.pool.query('UPDATE branches SET hub_last_seen_at = $3 WHERE tenant_id = $1 AND branch_id = $2', [f.tenantId, f.branches[0], cloud.clock.branchNow()]);
+      const h = await look();
+      if (h.not_live === 'data_delayed' && delayedAt === null) delayedAt = m;
+    }
+    expect(delayedAt).not.toBeNull();
+    expect(delayedAt!).toBeLessThanOrEqual(6); // within 5 min of the last accepted version (+ one tick)
+
+    // the cause is gone; service goes on: the next payment rebuilds the doc with a new hash, so it retries at once
+    // (no boot, no 24 h wait)
+    swapBranchConfig(entry);
+    sale(hub, 'B4', 4_000, { shift: 'SH1' });
+    hub.clock.advance(MIN);
+    await tick(hub);
+    expect(pushErrors(hub)).toEqual([]); // accepted: v0.9.7 Q07-66, the cloud sets open_as_of = hub_time at once
+    const h = await look();
+    expect(h.not_live).toBeNull();
+    expect(h.money?.sales_minor).toBe(10_000);
+    expect(h.as_of).toBe(hub.clock.branchNow());
+  });
+
+  it('[v0.9.7 §21 Q07-66, the QA steps] no false "Data delayed": the first push after a quiet 5 min, and the first push after a Reset, are Live as of that push', async () => {
+    const MIN = 60_000;
+    const hub = await ownerHub(real());
+    openShift(hub, 'SH1');
+    sale(hub, 'B1', 1_000, { shift: 'SH1' });
+    await drain(hub);
+    const app = ownerAppApi();
+    const home = async () => {
+      const r = await app.home(null);
+      if (!r.ok || r.data.building) throw new Error('owner home not ready');
+      return r.data.home;
+    };
+    const seen = () => cloud.pool.query('UPDATE branches SET hub_last_seen_at = $3 WHERE tenant_id = $1 AND branch_id = $2', [f.tenantId, f.branches[0], cloud.clock.branchNow()]);
+    // (a) quiet for 6 min (heartbeats only), then a sale; the regular tick pushes it
+    for (let m = 1; m <= 6; m += 1) {
+      hub.clock.advance(MIN);
+      cloud.clock.set(cloud.clock.branchNow() + MIN);
+      await tick(hub);
+      await seen();
+    }
+    sale(hub, 'B2', 2_000, { shift: 'SH1' });
+    hub.clock.advance(MIN);
+    cloud.clock.set(cloud.clock.branchNow() + MIN);
+    await tick(hub);
+    let h = await home();
+    expect(h.not_live).toBeNull();
+    expect(h.money?.sales_minor).toBe(3_000);
+    expect(h.as_of).toBe(hub.clock.branchNow());
+    // (b) right after a Reset: the first push of the new generation
+    await expect(ownerSync(hub.app).reset({ reason: 'admin', actor_id: STAFF.manager, device_id: 'hub' })).resolves.toEqual({ generation: 2 });
+    hub.clock.advance(MIN);
+    cloud.clock.set(cloud.clock.branchNow() + MIN);
+    await drain(hub);
+    h = await home();
+    expect(h.not_live).toBeNull();
+    expect(h.as_of).toBe(hub.clock.branchNow());
   });
 
   it('[T20, R5] after a push, the hub owner-home and the cloud home give the same output for the same session (as_of aside)', async () => {
@@ -307,9 +466,10 @@ describe('[07 §8, §6.1, §6.3] owner screen adapters against the real routes',
       const newest = ok(r.newest);
       expect(newest.building, `${where} home(null)`).toBe(false);
       if (newest.building) continue;
-      expect(newest.home, `${where} home(null)`).toMatchObject({ open: true, money: { sales_minor: 2_500 } });
+      // v0.9.4 Q07-5: no session picked → the whole date merged (both sessions)
+      expect(newest.home, `${where} home(null)`).toMatchObject({ scope: 'date', open: true, money: { sales_minor: 3_500 } });
       const day = ok(r.closed);
-      expect(!day.building && day.home, `${where} home(closed)`).toMatchObject({ open: false, money: { sales_minor: 1_000 } });
+      expect(!day.building && day.home, `${where} home(closed)`).toMatchObject({ scope: 'session', open: false, money: { sales_minor: 1_000 } });
       // owner-sales / owner-leaks parse to { building, view } (the adapters' OwnerRangeRead)
       expect(ok(r.sales), `${where} sales`).toMatchObject({ building: false, view: { money: { sales_minor: 3_500 } } });
       expect(ok(r.leaks), `${where} leaks`).toMatchObject({ building: false, view: { kinds: expect.any(Array), baselines: [{ business_date: date }] } });

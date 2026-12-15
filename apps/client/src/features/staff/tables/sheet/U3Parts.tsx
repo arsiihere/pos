@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import type { HubError } from '../../../../api/hub-admin';
 import { timeText } from '../../../alerts/labels';
+import { askedByText } from '../../../alerts/waiting-for';
 import { Ico, type IconName } from '../../../alerts/ui';
 import { billingApi } from '../../../billing/api';
+import { BILL_LIST_FRAMES } from '../../../billing/frames';
+import { latestRead } from '../../../desk/latest-read';
+import { useLiveRefetch } from '../../orders/lists/OpenOrders';
 import type { BillView } from '../../../billing/contracts';
 import { pendingVoidsOf } from '../../../voids/pending';
+import { pendingCompsOf } from '../../orders/actions/pending-comps';
 import { followCheckBill } from '../../../print/check-bill';
 import type { MarkServedResult, SeatingOrder } from '../../orders/contracts';
 import { money, MONEY_DIR } from '../../orders/money';
@@ -16,7 +21,7 @@ import { tableErrorKey } from '../errors';
 import { billHold } from './bill-hold';
 import type { MoreId } from './more-model';
 import { judgePendingAsk, PAGE_SESSION, pendingAsks, type PendingAsk } from './pending-ask';
-import type { PromiseBox, ReadyServe, Slot } from './u3-model';
+import type { DishEntry, DishGroup, PromiseBox, ReadyServe, ServeGroups, Slot } from './u3-model';
 import { liveRounds } from './u3-model';
 import { withYouText } from '../map/FloorTile';
 
@@ -28,8 +33,22 @@ const MIN = 60_000;
 
 // ------------------------------------------------------------------------------------------- the promise box (#114)
 
-export function PromiseView({ box, offset, onUndoAsk, names = '' }: { box: PromiseBox; offset: number; onUndoAsk?: () => void; names?: string }) {
+export function PromiseView({ box, offset, onUndoAsk, groups = null }: { box: PromiseBox; offset: number; onUndoAsk?: () => void; groups?: ServeGroups | null }) {
   const at = (ms: number) => timeText(ms, offset);
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-1, QA23-9): the box lists exactly the dishes its heading counts (serveGroups): "With you"
+  // = what the Pass handed over; "Food ready at the pass" = what is still there; the counter's alone = the counter's.
+  // The other places get a row of their own ("Ready at the counter · …"); the dishes still at the Pass are their own
+  // section under the box (AtPassRow, DN-96), so nothing is listed under the wrong heading and Served all n adds up
+  // from what is on screen.
+  const main: DishGroup | null = groups === null ? null : groups.legacy ? (box.kind === 'with_you' || box.kind === 'ready' ? groups.with_you : null) : box.kind === 'with_you' ? groups.with_you : box.kind === 'ready' ? (box.drinks === true ? groups.counter : groups.at_pass) : null;
+  const names = main?.names ?? '';
+  const rows: Array<{ key: string; k: MessageKey; g: DishGroup }> =
+    groups === null || main === null || groups.legacy
+      ? []
+      : [
+          { key: 'with_you', k: 'dn.prom.row_with_you' as MessageKey, g: groups.with_you },
+          { key: 'counter', k: 'dn.prom.row_counter' as MessageKey, g: groups.counter },
+        ].filter((r) => r.g !== main && r.g.dishes > 0);
   const { tone, icon, k, b, s } = ((): { tone: string; icon: IconName; k: string; b: string; s: string | null } => {
     switch (box.kind) {
       // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — "Asking… · Undo", never "the counter has it"
@@ -80,6 +99,11 @@ export function PromiseView({ box, offset, onUndoAsk, names = '' }: { box: Promi
           </span>
         )}
         {s !== null && <span className="sub">{s}</span>}
+        {rows.map((r) => (
+          <span key={r.key} className="sub" data-box-row={r.key}>
+            {fill(t(r.k), { n: String(r.g.dishes), names: r.g.names })}
+          </span>
+        ))}
       </div>
       {box.kind === 'asking' && onUndoAsk !== undefined && (
         <button type="button" className="btn btn--tone c-bill" data-undo-ask="" onClick={onUndoAsk}>
@@ -109,32 +133,53 @@ export function ApprovalCard({ orders, onChanged }: { orders: readonly SeatingOr
   const shell = useShell();
   const store = pendingVoidsOf(shell);
   useSyncExternalStore(store.subscribe, store.version);
+  // ⚠️ 02a v1.1.33 DN-101 (QA25T-9): a comp waiting for a manager has the card too (DN-22: "a void / comp of this
+  // seating waits"), so it shows at the top of the sheet as the void's does — never only under its line
+  const comps = pendingCompsOf(shell);
+  useSyncExternalStore(comps.subscribe, comps.version);
   const [busy, setBusy] = useState(false);
-  const found = liveRounds(orders)
-    .flatMap((o) => o.lines)
-    .map((l) => ({ line: l, pending: store.forLine(l.order_item_id) }))
-    .find((x) => x.pending !== null && x.pending.order_item_id === x.line.order_item_id);
-  if (found === undefined || found.pending === null) return null;
-  const { line, pending } = found;
-  const mine = shell.me !== null && pending.requester_staff_id === shell.me.staff_id;
-  const asker = mine ? (shell.me?.name ?? '') : (store.nameOf(pending.requester_staff_id) ?? '');
+  const lines = liveRounds(orders).flatMap((o) => o.lines);
+  const found = lines.map((l) => ({ line: l, pending: store.forLine(l.order_item_id) })).find((x) => x.pending !== null && x.pending.order_item_id === x.line.order_item_id);
+  const comp = found === undefined ? lines.map((l) => ({ line: l, waiting: comps.forLine(l) })).find((x) => x.waiting !== null) : undefined;
+  const card =
+    found !== undefined && found.pending !== null
+      ? {
+          alert_id: found.pending.alert_id,
+          title: fill(t('dn.ap.t'), { units: String(found.pending.units), item: found.line.name }),
+          mine: shell.me !== null && found.pending.requester_staff_id === shell.me.staff_id,
+          asker: (shell.me !== null && found.pending.requester_staff_id === shell.me.staff_id ? shell.me.name : store.nameOf(found.pending.requester_staff_id)) ?? '',
+          waiting: found.pending.waiting_for, // ⚠️ 01d v1.3.41 QA26-5
+          forget: () => store.forget(found.pending!.alert_id),
+        }
+      : comp !== undefined && comp.waiting !== null
+        ? {
+            alert_id: comp.waiting.alert_id,
+            title: fill(t('dn.ap.comp'), { units: String(comp.waiting.units ?? comp.line.live_units), item: comp.line.name }),
+            mine: comps.isMine(comp.waiting.alert_id),
+            // ⚠️ 01d v1.3.41 QA26-5: the hub names the requester ("Asked by Bilal"), never "Someone"
+            asker: comp.waiting.requester_name ?? (comps.isMine(comp.waiting.alert_id) ? (shell.me?.name ?? '') : ''),
+            waiting: comp.waiting.waiting_for,
+            forget: () => comps.forget(comp.waiting!.alert_id),
+          }
+        : null;
+  if (card === null) return null;
   const takeBack = async () => {
     if (busy) return;
     setBusy(true);
-    const answer = await shell.api.command('WithdrawRequest', { alert_id: pending.alert_id });
+    const answer = await shell.api.command('WithdrawRequest', { alert_id: card.alert_id });
     setBusy(false);
-    if (answer.ok || (answer.error.kind === 'api' && answer.error.code === 'REQUEST_NOT_PENDING')) store.forget(pending.alert_id);
+    if (answer.ok || (answer.error.kind === 'api' && answer.error.code === 'REQUEST_NOT_PENDING')) card.forget();
     else shell.toasts.show({ text: t(tableErrorKey(answer.error)), tone: 'warn' });
     onChanged();
   };
   return (
-    <div className="dn-ap" role="status" data-approval={pending.alert_id}>
+    <div className="dn-ap" role="status" data-approval={card.alert_id}>
       <Ico name="shield" />
       <div>
-        <b>{fill(t('dn.ap.t'), { units: String(pending.units), item: line.name })}</b>
-        <small>{fill(t('dn.ap.s'), { name: asker })}</small>
+        <b>{card.title}</b>
+        <small>{askedByText(card.asker, card.waiting)}</small>
       </div>
-      {mine && (
+      {card.mine && (
         <button type="button" className="btn" disabled={busy} onClick={() => void takeBack()}>
           {t('dn.ap.take_back')}
         </button>
@@ -167,6 +212,8 @@ function subText(slot: Slot): string {
       return s.n > 0 ? fill(t('dn.sl.clean_n'), { n: String(s.n) }) : t('dn.sl.clean_sub');
     case 'serve':
       return fill(t('dn.sl.serve_n'), { n: String(s.n) });
+    case 'serve_pass':
+      return fill(t('dn.sl.serve_pass'), { n: String(s.n) }); // ⚠️ 02a v1.1.33 DN-101
     case 'serve_none':
       return t('dn.sl.serve_none');
     case 'bill':
@@ -278,15 +325,15 @@ export function SlotsRow({ slots, open, onTap, onQuick }: { slots: readonly Slot
 // ------------------------------------------------------------------------------------------- Served all n (#115)
 
 /** One `MarkServed` for exactly the ready lines (queueable, the one Enqueue); the toast names the table. One at a time. */
-export function useServe(): { busy: boolean; serve(code: string, ready: ReadyServe, onServed: () => void): Promise<void> } {
+export function useServe(): { busy: boolean; serve(code: string, ready: ReadyServe, onServed: () => void, label?: string): Promise<void> } {
   const { enqueue, toasts } = useShell();
   const inflight = useRef(false);
   const [busy, setBusy] = useState(false);
-  const serve = async (code: string, ready: ReadyServe, onServed: () => void) => {
+  const serve = async (code: string, ready: ReadyServe, onServed: () => void, label?: string) => {
     if (inflight.current || ready.dishes === 0) return;
     inflight.current = true;
     setBusy(true);
-    const r = await enqueue<MarkServedResult>('MarkServed', { lines: ready.lines }, { label: fill(t('dn.sv.all'), { n: String(ready.dishes), c: code }) });
+    const r = await enqueue<MarkServedResult>('MarkServed', { lines: ready.lines }, { label: label ?? fill(t('dn.sv.all'), { n: String(ready.dishes), c: code }) });
     inflight.current = false;
     setBusy(false);
     if (r.status === 'refused') {
@@ -308,6 +355,42 @@ export function ServeBar({ code, ready, busy, onServe }: { code: string; ready: 
       <Ico name="tray" />
       {fill(t('dn.sv.all'), { n: String(ready.dishes), c: code })}
     </button>
+  );
+}
+
+// ------------------------------------------------------------------------------------------- Ready at the Pass (DN-96)
+
+/**
+ * ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2: bulk vs deliberate): the dishes done and still at the Pass (not handed over)
+ * are their own section, "Ready at the Pass · 1 × Mutton Karahi — Half", each with its own "Served (I took it)": the
+ * deliberate QA16-2 case (the waiter took the Karahi while the Naan cooks). The tap sends MarkServed for exactly that
+ * dish's lines (its `entry.lines`, `entry.units` = what it shows), which takes its card off the Pass. Never in Served all.
+ */
+export function AtPassRow({ group, canServe, busy, onServe }: { group: DishGroup; canServe: boolean; busy: boolean; onServe(entry: DishEntry): void }) {
+  if (group.entries.length === 0) return null;
+  return (
+    <div className="dn-prom dn-prom--info" role="group" data-at-pass="">
+      <span className="dn-prom__ic">
+        <Ico name="tray" />
+      </span>
+      <div className="dn-prom__t">
+        <small>{t('dn.prom.at_pass_k')}</small>
+        {group.entries.map((e) => (
+          // ⚠️ 02a v1.1.32 DN-99 (QA24-11 NIT): a flex row — the name takes the free width and wraps, the button keeps its
+          // own width beside it (or wraps under it); never over the name (`.dn-prom__dish`, pulse-dine.css)
+          <span key={e.name} className="sub dn-prom__dish" data-at-pass-dish={e.name}>
+            <span className="dn-prom__dish-n" data-at-pass-name="">
+              {fill(t('dn.prom.dish'), { n: String(e.units), name: e.name })}
+            </span>
+            {canServe && (
+              <button type="button" className="btn" data-served-took="" aria-disabled={busy ? 'true' : undefined} onClick={() => onServe(e)}>
+                {t('dn.prom.took')}
+              </button>
+            )}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -347,7 +430,7 @@ export function undoAsk(seating_id: string): boolean {
   return true;
 }
 
-export function askForBill(shell: Pick<Shell, 'enqueue' | 'toasts'>, code: string, seating: SeatingRef): boolean {
+export function askForBill(shell: Pick<Shell, 'enqueue' | 'toasts'> & { clock?: Shell['clock'] }, code: string, seating: SeatingRef): boolean {
   const hold = billHold();
   const store = pendingAsks();
   const id = seating.seating_id;
@@ -367,7 +450,8 @@ export function askForBill(shell: Pick<Shell, 'enqueue' | 'toasts'>, code: strin
   if (!hold.start(id, send)) return false;
   undos.set(id, undo);
   // ⚠️ 02a v1.1.15 DN-19d: the pending ask is on disk before the toast shows (a failed write still holds and asks)
-  written = store.put({ seating_id: id, table_id: seating.table_id, table_code: code, asked_at: Date.now(), page: PAGE_SESSION }).catch(() => undefined);
+  // ⚠️ 05 v1.0.86 QA23-4: its time is shown, so it is stamped on the hub's clock (never the device's)
+  written = store.put({ seating_id: id, table_id: seating.table_id, table_code: code, asked_at: shell.clock?.nowMs() ?? Date.now(), page: PAGE_SESSION }).catch(() => undefined);
   void written.then(() => {
     if (!hold.pending(id)) return; // already sent (the sheet closed at once): no Undo to offer
     shell.toasts.show({
@@ -475,15 +559,25 @@ export function BillPart({ code, seating, asked, canAsk }: BillPartProps) {
   const [printing, setPrinting] = useState(false);
   const printFlight = useRef(false);
   const seatingId = seating.seating_id;
-  useEffect(() => {
-    let live = true;
+  // ⚠️ 05 v1.0.93 D7F-2: the totals are read again on every bill / order / table frame (a line removed, a round
+  // added, a discount) — never the totals of the first read (Rs 3,828 / 3,465 kept for a Rs 2,550 bill); the
+  // newest-started read wins (IQ25-2)
+  const reads = useMemo(() => latestRead(), [seatingId]);
+  const alive = useRef(true);
+  const load = useCallback(() => {
+    const ticket = reads.start();
     void api.bill({ seating_id: seatingId }).then((answer) => {
-      if (live && answer.ok) setView(answer.data);
+      if (alive.current && answer.ok && reads.fresh(ticket)) setView(answer.data);
     });
+  }, [api, seatingId, reads]);
+  useEffect(() => {
+    alive.current = true;
+    load();
     return () => {
-      live = false;
+      alive.current = false;
     };
-  }, [api, seatingId]);
+  }, [load]);
+  useLiveRefetch(shell.live, load, BILL_LIST_FRAMES);
   const cash = totalOf(view, 'cash');
   const card = totalOf(view, 'digital');
   // ⚠️ 02a v1.1.19 DN-55 (QA13-22 MINOR): this part's own ask is never "asked again": the first tap holds the ask (its

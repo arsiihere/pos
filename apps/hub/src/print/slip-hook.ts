@@ -4,7 +4,9 @@ import type { HubConfig } from '../config/schema.js';
 import type { WriterTx } from '../engine-host/writer.js';
 import { slipPrinterRow } from './bill-routes.js';
 import { queueSlipJob, rootOf, slipDoc, slipDue, slipHeld, slipParts, slipSettingOn, TOKEN_SLIP_COLUMNS, type TokenOrder, type TokenOrderSlipPart } from './commands/print-takeaway-slip.js';
-import { tokenReadyOf } from './render/ready-at.js';
+import type { EngineState } from '@pos/engine';
+import { branchConfig } from '../sync/branch-config-holder.js';
+import { counterOnlyLines, tokenReadyOf } from './render/ready-at.js';
 
 // 03c v1.0.16 §3.11 trigger 1, §4.2 `queueTakeawaySlipOnSubmit` (task 32; 02b-TK R6; hostile run 1): the Send · pay
 // later slip, called by 02b's SubmitOrder after its append, in the same writer transaction (rows Q-TK-1…Q-TK-3), so
@@ -23,6 +25,10 @@ export interface SubmitSlipInput {
   pickup_at_ms: number | null;
   /** the submit's own plan (OrderPlaced.groups[]): the new order is not yet in this transaction's engine state */
   groups: ReadonlyArray<{ target_land_ms: number; promise_ms: number }>;
+  /** ⚠️ 03c v1.0.35 PQ24-14: the new order's kitchen lines and their stations (the plan's); absent = not known (no "Ready now") */
+  lines?: ReadonlyArray<{ order_item_id: string; station_id: string | null }>;
+  /** ⚠️ 03c v1.0.35 PQ24-14: the engine state before this order (an addition's earlier orders) */
+  state?: Readonly<EngineState>;
   device_id: string;
   /** the accepted, clamped `queued_at` (02b §3.12), null for a live submit */
   queued_at: number | null;
@@ -49,6 +55,15 @@ export const slipHookTestHooks: { beforeBuild?: () => void } = {};
 const TOKEN_SQL = `SELECT t.order_id, t.placed_at, t.billed_at, t.cancelled_at, t.pickup_at_ms, ${TOKEN_SLIP_COLUMNS}
   FROM orders n JOIN orders t ON t.order_type = 'takeaway' AND t.business_date = n.business_date AND t.token = n.token
  WHERE n.order_id = ?`;
+
+function readyNowOf(input: SubmitSlipInput, earlier: readonly string[]): boolean {
+  if (input.lines === undefined || input.state === undefined) return false;
+  const state = input.state;
+  if (earlier.some((o) => state.orders[o] === undefined)) return false; // an earlier order out of the engine: not known
+  const ids = [...input.lines.map((l) => l.order_item_id), ...earlier.flatMap((o) => state.orders[o]!.line_ids)];
+  const lines = { ...state.lines, ...Object.fromEntries(input.lines.map((l) => [l.order_item_id, { station_id: l.station_id, stage: 'added' as const }])) };
+  return counterOnlyLines({ lines: lines as EngineState['lines'] }, branchConfig(), ids);
+}
 
 export function queueTakeawaySlipOnSubmit(tx: WriterTx, input: SubmitSlipInput, deps: SubmitSlipDeps): SubmitSlipResult {
   const ids = { order_id: input.order_id, device_id: input.device_id };
@@ -84,7 +99,10 @@ export function queueTakeawaySlipOnSubmit(tx: WriterTx, input: SubmitSlipInput, 
       const ready_at = tokenReadyOf(orders.filter((o) => o.order_id === input.order_id || earlier.includes(o.order_id)));
       // ⚠️ 03c v1.0.29 PQ17-3 (QA17-15): the amount to pay = the bill's totals (05 §6.2a keyBalances, +1 statement)
       const due = slipDue(tx.db, orders.find((o) => o.order_id === root.order_id)?.bill_key ?? null);
-      const doc = slipDoc(deps.config, tx.clock, { reprint: false, token: input.token, root, ready_at, parts, due }, printer.paper_width_mm, deps.log);
+      // ⚠️ 03c v1.0.35 PQ24-14 (05 v1.0.88 QA24-14): counter items only → "Ready now" — 05's one rule over the token's lines
+      // (the new order's planned lines with the engine's earlier ones; memory)
+      const ready_now = readyNowOf(input, earlier);
+      const doc = slipDoc(deps.config, tx.clock, { reprint: false, token: input.token, root, ready_at, parts, due, ready_now }, printer.paper_width_mm, deps.log);
       const { job_id } = queueSlipJob(tx, printer.printer_id, doc, root.order_id);
       return { printed: true, job_id, skipped: null };
     })();

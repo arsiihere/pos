@@ -73,8 +73,10 @@ const perKind = <T extends z.ZodType, V extends z.ZodType>(f: (reason: z.ZodType
 const Names = record(IdKey, z.string());
 
 /** G-5: Food cost's rows; an item (or option child) or a deal, never both. */
-const itemFigures = { units: Count, sales_minor: Int, cost_minor: Int, uncosted_units: Count };
-const ItemRow = obj({ item_id: IdKey, line_kind: z.enum(['item', 'option_child']), category_id: IdKey.nullable(), ...itemFigures });
+// v0.9.6 Q07-1: Food cost's own per-row status (08 ItemStatus); the owner view shows a margin only for 'costed'
+const itemFigures = { units: Count, sales_minor: Int, cost_minor: Int, uncosted_units: Count, status: z.enum(['costed', 'partial', 'no_recipe']) };
+// v0.9.5 (Q07-23): a weighed item (config requires_weighing) says so; the screen shows its units as orders. kg deferred.
+const ItemRow = obj({ item_id: IdKey, line_kind: z.enum(['item', 'option_child']), category_id: IdKey.nullable(), ...itemFigures, weighed: z.literal(true).optional() });
 const DealRow = obj({ deal_id: IdKey, line_kind: z.literal('deal'), category_id: z.null(), ...itemFigures });
 
 export const OwnerDaySchemaV1 = obj({
@@ -108,7 +110,8 @@ export const OwnerDaySchemaV1 = obj({
       unrefunded_credits_minor: Int,
       bills: Count,
       bills_average_minor: Int,
-      taxes: z.array(obj({ class: z.string(), label: z.string(), tax_minor: Int })),
+      // Q07-40: the day report's tax lines 1:1 (05 ReportDocInput.sales.taxes), never merged by label
+      taxes: z.array(obj({ payment_class: z.enum(['cash', 'digital']), tax_code: z.string(), tax_profile_id: z.string(), rate_bp: Count, label: z.string(), tax_minor: Int })),
       hours: z.array(SalesBills).max(OWNER_HOURS_MAX),
       h_over: SalesBills,
       order_type: obj({ dine_in: SalesBills, takeaway: SalesBills, parking: SalesBills }),
@@ -116,6 +119,8 @@ export const OwnerDaySchemaV1 = obj({
       takings: z.array(obj({ staff_id: IdKey, net_minor: Int })),
     }),
     items: z.array(z.union([ItemRow, DealRow])), // G-5
+    // Q07-1, Q07-9 (owner 2026-12-13): Food cost's coverage + its revenue (the merge weight), and units not yet charged
+    items_meta: obj({ coverage_bp: z.number().int().min(0).max(10_000), revenue_minor: Count, open_units: Count }).optional(),
     leaks: perKind(leak, voidLeak),
     evidence: perKind(evidence, voidEvidence),
     cash: obj({
@@ -140,6 +145,6 @@ export const OwnerDaySchemaV1 = obj({
     open_bills: z.array(obj({ kind: z.enum(['bill', 'no_bill']), ref: Ref, label: z.string(), opened_at: At, due_minor: Int })), // flagged at compose (C-9); A6
     flag_minutes: Count,
     to_verify: obj({ count: Count, value_minor: Int, oldest_at: At.nullable() }),
-    fiscal: obj({ pending: Count, acked: Count, rejected: Count }), // acked: G-11
+    fiscal: obj({ pending: Count, acked: Count, rejected: Count }).nullable(), // acked: G-11; null = no fiscal adapter (QA1)
   }).nullable(),
 });

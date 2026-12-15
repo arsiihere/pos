@@ -96,14 +96,16 @@ test('[golden service 24 · QA16-26] T-n Karahi + Naan + Handi: the unfired Tand
     .poll(async () => g.hub.deps.db.prepare(`SELECT COUNT(DISTINCT station_id) FROM print_jobs WHERE kind = 'kitchen' AND order_id = ? AND station_id IN (?, ?)`).pluck().get(order_id, STATIONS.karahi.station_id, STATIONS.handi.station_id), { timeout: 15_000 })
     .toBe(2);
   printerAnswers(table, true);
-  const chip = (name: string) => card.locator('.pl', { hasText: name }).locator('[data-tag]');
-  await expect.soft(chip('Chicken Karahi'), 'QA16-26: the Karahi printed').toHaveText('Printed', { timeout: 15_000 });
-  await expect.soft(chip('Chicken Handi'), 'QA16-26: the Handi printed').toHaveText('Printed', { timeout: 15_000 });
-  await expect.soft(chip('Naan'), 'QA16-26: the Tandoor Naan has its chip').toHaveText('Prints when started', { timeout: 15_000 });
-  await expect.soft(chip('Naan'), 'QA16-26: neutral, never the failure warning').not.toHaveClass(/ptag--warn/);
+  // ⚠️ 03b v1.0.45 KR3-2: printed and "prints when started" carry no mark; only "not printed" does (the orange icon)
+  const mark = (name: string) => card.locator('.pl', { hasText: name }).locator('[data-mark="not_printed"]');
+  await expect.soft(card.locator('.pl', { hasText: 'Naan' }), 'QA16-26: the Tandoor Naan is on the card').toHaveCount(1, { timeout: 15_000 });
+  await expect.soft(mark('Chicken Karahi'), 'QA16-26: the Karahi printed (no mark)').toHaveCount(0, { timeout: 15_000 });
+  await expect.soft(mark('Chicken Handi'), 'QA16-26: the Handi printed (no mark)').toHaveCount(0, { timeout: 15_000 });
+  await expect.soft(mark('Naan'), 'QA16-26: prints when started — never the failure warning').toHaveCount(0);
   await pass.reload();
   kashif.token = await ui.signIn(pass, PEOPLE.kashif.name, PEOPLE.kashif.pin);
-  await expect.soft(newestCard(pass, table).locator('.pl', { hasText: 'Naan' }).locator('[data-tag]'), 'QA16-26: after a reload too').toHaveText('Prints when started', { timeout: 15_000 });
+  await expect.soft(newestCard(pass, table).locator('.pl', { hasText: 'Naan' }), 'QA16-26: after a reload too').toHaveCount(1, { timeout: 15_000 });
+  await expect.soft(newestCard(pass, table).locator('.pl', { hasText: 'Naan' }).locator('[data-mark="not_printed"]'), 'QA16-26: after a reload, no warning').toHaveCount(0);
 });
 
 // ⚠️ 03c v1.0.29 PQ17-1 · 03b v1.0.32 KQ17-1/2 (QA17-3 MAJOR, lead rulings 9 Dec): at a printer-only station (Handi: no
@@ -143,15 +145,17 @@ test('[golden service 25 · QA17-3] a Handi line done at the Pass before its tic
     await line.locator('.btn--done').click();
     await ask.locator('[data-confirm="ok"]').click();
     // a Done far ahead of the cook time asks the hub's own confirm (KQ2-3): the second tap carries it
-    const confirm = line.locator('.btn--confirm');
+    // ⚠️ 03b v1.0.42 KQ24-2: the ask is an overlay over the Done box in the page layer (`.pl__ask`), its tap the confirm
+    const confirm = pass.locator('.pl__ask.btn--confirm');
     if (await confirm.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await confirm.click();
   } finally {
     pass.off('response', count);
   }
   await expect.poll(() => Object.values(g.state().lines).find((l) => l.order_id === order_id && l.station_id === STATIONS.handi.station_id)?.stage, { timeout: 15_000 }).toBe('done');
-  const chip = line.locator('[data-tag]');
-  await expect.soft(chip, 'QA17-3: a done unprinted line reads Not printed').toHaveText('Not printed', { timeout: 15_000 });
-  await expect.soft(chip, 'QA17-3: in the warning style').toHaveClass(/ptag--warn/);
+  // ⚠️ 03b v1.0.45 KR3-2: the orange printer-with-slash, "Not printed" in its title (was the warning chip)
+  const chip = line.locator('[data-mark="not_printed"]');
+  await expect.soft(chip, 'QA17-3: a done unprinted line reads Not printed').toHaveAttribute('title', 'Not printed', { timeout: 15_000 });
+  await expect.soft(chip, 'QA17-3: in the warning style').toHaveClass(/c-warn/);
   await expect.soft(card, 'QA17-3: never "Prints when started"').not.toContainText('Prints when started');
   // the worker sends the job now: the paper still carries the line, marked
   const ticket_id = g.hub.deps.db.prepare(`SELECT ticket_id FROM print_jobs WHERE kind = 'kitchen' AND order_id = ? AND station_id = ?`).pluck().get(order_id, STATIONS.handi.station_id) as string;

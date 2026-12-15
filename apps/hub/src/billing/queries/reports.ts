@@ -173,6 +173,8 @@ interface SignoffRow {
 // bill returned in full (by units, its own and the earlier returns' lines) is a full refund too, with the totals of the
 // bill's return credits up to it (`credit_totals`) and whether one of them has not been given back yet (`unrefunded`:
 // the X counts a return's credit once its money went back, R2-Q2). Statement 5 stays one statement.
+// ⚠️ 05 v1.0.86 QA23-7: only when every return of the bill up to it was a Whole bill ask (`whole_bill` in its request's
+// values, return-items `wholeBillAsk`) — a bill emptied by item returns is not a full refund.
 const RETURN_CREDITS = `FROM bill_returns br JOIN invoices c ON c.invoice_id = br.credit_invoice_id
           WHERE br.bill_id = json_extract(e.payload, '$.bill_id') AND c.number <= json_extract(e.payload, '$.number')`;
 const DAY_EVENTS = `
@@ -188,7 +190,11 @@ SELECT e.seq, e.event_id, e.event_type, e.payload,
               SELECT COALESCE(SUM(rl.units), 0) FROM bill_returns br JOIN bill_return_lines rl ON rl.return_id = br.return_id
                 JOIN invoices c ON c.invoice_id = br.credit_invoice_id
                WHERE br.invoice_id = s.invoice_id AND rl.order_item_id = json_extract(l.value, '$.order_item_id')
-                 AND c.number <= json_extract(e.payload, '$.number'))) THEN (
+                 AND c.number <= json_extract(e.payload, '$.number')))
+            -- ⚠️ 05 v1.0.86 QA23-7: and every return of the bill up to it was a Whole bill ask (never item returns)
+            AND NOT EXISTS (
+         SELECT 1 ${RETURN_CREDITS} AND NOT EXISTS (
+           SELECT 1 FROM alerts al WHERE al.alert_id = br.alert_id AND json_extract(al.values_json, '$.whole_bill') = 1)) THEN (
          SELECT json_group_array(c.total_minor) ${RETURN_CREDITS}) END AS credit_totals,
        CASE WHEN e.event_type = 'InvoiceCredited' AND json_extract(e.payload, '$.return_id') IS NOT NULL THEN EXISTS (
          SELECT 1 ${RETURN_CREDITS} AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded
@@ -486,9 +492,14 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       case 'HeldLinesRemoved':
         held_removed.push({ amount_minor: pl['amount_minor'] as number });
         break;
-      case 'BillClosedEmpty':
-        full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: e.credit_totals === null ? [] : (JSON.parse(e.credit_totals) as number[]) });
+      case 'BillClosedEmpty': {
+        // ⚠️ 05 v1.0.93 D7F-7 (07 QA4: "full refunds 3" for one refund and two cancellations): a full refund credits a sale
+        // invoice; a bill closed empty with none (an order cancelled before payment) is no refund
+        const invoices = pl['credit_invoice_ids'];
+        if (Array.isArray(invoices) && invoices.length > 0)
+          full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: e.credit_totals === null ? [] : (JSON.parse(e.credit_totals) as number[]) });
         break;
+      }
     }
   }
 
@@ -780,6 +791,14 @@ export interface BusinessDayView {
      */
     prev_opened_at?: number | null;
     prev_business_date?: string | null;
+    /**
+     * ⚠️ 05 v1.0.84 QA22-9: the previous business day's close (its BusinessDayClosed `recorded_at`, as this day's
+     * `closed_at`) — the end of "Previous business day", so its own Day report issued and Day closed rows are in it
+     * (its Z `issued_at` is read before they are recorded); null = none (absent = an older hub)
+     */
+    prev_day_closed_at?: number | null;
+    /** ⚠️ 05 v1.0.84 QA22-8: the previous business day's report number (its Z); null = none (absent = an older hub) */
+    prev_z_no?: number | null;
   } | null;
 }
 
@@ -791,13 +810,35 @@ export function businessDay(ctx: QueryCtx): BusinessDayView {
     .prepare(
       `SELECT (SELECT issued_at FROM z_reports WHERE issued_at <= @opened_at ORDER BY issued_at DESC LIMIT 1) AS prev_closed_at,
               (SELECT MIN(z_no) FROM z_reports WHERE @closed_at IS NOT NULL AND issued_at >= @opened_at) AS z_no,
-              p.recorded_at AS prev_opened_at, json_extract(p.payload, '$.business_date') AS prev_business_date
+              p.recorded_at AS prev_opened_at, json_extract(p.payload, '$.business_date') AS prev_business_date,
+              (SELECT recorded_at FROM events WHERE stream_type = 'hub' AND event_type = 'BusinessDayClosed' AND recorded_at <= @opened_at
+                ORDER BY seq DESC LIMIT 1) AS prev_day_closed_at,
+              (SELECT MAX(z_no) FROM z_reports WHERE issued_at <= @opened_at) AS prev_z_no
          FROM (SELECT 1) LEFT JOIN (SELECT recorded_at, payload FROM events
                                      WHERE stream_type = 'hub' AND event_type = 'BusinessDayOpened' AND recorded_at < @opened_at
                                      ORDER BY seq DESC LIMIT 1) p`,
     )
-    .get({ opened_at: day.opened_at, closed_at: day.closed_at }) as { prev_closed_at: number | null; z_no: number | null; prev_opened_at: number | null; prev_business_date: string | null };
-  return { day: { business_date: day.business_date, opened_at: day.opened_at, closed_at: day.closed_at, prev_closed_at: r.prev_closed_at, z_no: r.z_no, prev_opened_at: r.prev_opened_at, prev_business_date: r.prev_business_date } };
+    .get({ opened_at: day.opened_at, closed_at: day.closed_at }) as {
+    prev_closed_at: number | null;
+    z_no: number | null;
+    prev_opened_at: number | null;
+    prev_business_date: string | null;
+    prev_day_closed_at: number | null;
+    prev_z_no: number | null;
+  };
+  return {
+    day: {
+      business_date: day.business_date,
+      opened_at: day.opened_at,
+      closed_at: day.closed_at,
+      prev_closed_at: r.prev_closed_at,
+      z_no: r.z_no,
+      prev_opened_at: r.prev_opened_at,
+      prev_business_date: r.prev_business_date,
+      prev_day_closed_at: r.prev_day_closed_at,
+      prev_z_no: r.prev_z_no,
+    },
+  };
 }
 
 export function registerReportQueries(app: FastifyInstance): void {

@@ -333,6 +333,46 @@ describe('[BUG-19; 00 HPA §3.5] SignIn keyboard and lockout', () => {
     expect(dots()).toBe(4);
   });
 
+  it('[05 v1.0.91 QA26-6] the "take over" prompt takes keyboard digits after a tap on its message (the focus on <body>)', async () => {
+    const api = {
+      roster: vi.fn(rosterOk()),
+      signIn: vi.fn(async (_id: string, _pin: string, takeover: boolean) =>
+        takeover ? { ok: true as const, data: { session_token: 'T', staff: { staff_id: 'S1', display_name: 'Imran' } } } : { ok: false as const, error: { kind: 'api' as const, status: 409, code: 'DEVICE_SESSION_ACTIVE', details: { display_name: 'Sana' } } },
+      ),
+    };
+    const signedIn = vi.fn();
+    m = mount();
+    m.render(<SignIn api={api as never} phone={false} lockPanel={null} onSignedIn={signedIn} />);
+    await flush();
+    m.click(m.button('Imran'));
+    for (const d of '1234') typeOnFocus(d);
+    typeOnFocus('Enter');
+    await flush(4);
+    expect(m.container.querySelector('.pin__err')!.textContent).toContain('Enter your PIN again to take over');
+    // the cashier taps the message (no button there): Chrome drops the focus to <body>
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    for (const d of '1234') typeOnFocus(d);
+    expect(dots()).toBe(4);
+    typeOnFocus('Enter');
+    await flush(4);
+    expect(api.signIn).toHaveBeenLastCalledWith('S1', '1234', true);
+    expect(signedIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('[05 v1.0.91 QA26-6] a typed field elsewhere keeps its own digits (the pad never takes them)', async () => {
+    const api = { roster: vi.fn(rosterOk()), signIn: vi.fn() };
+    m = mount();
+    m.render(<SignIn api={api as never} phone={false} lockPanel={null} onSignedIn={() => {}} />);
+    await flush();
+    m.click(m.button('Imran'));
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    for (const d of '12') m.key(field, d);
+    expect(dots()).toBe(0);
+    field.remove();
+  });
+
   it('PIN_LOCKED_OUT shows a countdown from retry_after_ms; the pad is off until it ends, then works again', async () => {
     vi.useFakeTimers();
     try {

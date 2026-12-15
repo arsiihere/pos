@@ -222,7 +222,7 @@ export function IdleLock({ now, timers, fetch, lockNow = 0 }: IdleLockProps = {}
   if (!locked || ttlMs === null) return null;
   const minutes = Math.max(0, Math.round(ttlMs / 60_000));
   return (
-    <div className="idle" role="alert" ref={overlay}>
+    <div className="idle" role="alert" ref={overlay} data-back-block="">
       <Ring size={110} pct={null} tone="brand">
         <Ico name="lock" />
       </Ring>

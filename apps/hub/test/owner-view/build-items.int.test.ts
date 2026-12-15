@@ -7,7 +7,7 @@ import type { OwnerItem } from '@pos/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { foodCostDay, type FoodCostDay } from '../../src/inventory/queries/food-cost';
-import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { appendOrder, FX, STAFF } from '../billing/fixtures';
 import { append } from '../voids/fixtures';
 import { closeBill, closeBusinessDay, dealX2GramPart, karahiWithStationlessOption, returnedLine, startKit, type Kit } from '../inventory/fixtures/bills';
@@ -26,25 +26,26 @@ afterEach(async () => {
 type Line = OrderCostedPayload['lines'][number];
 
 /** The C§6.7 cost line of an order line as it stands: costed at 100 per unit (a deal header carries no recipe). */
-function costLine(order_item_id: string, business_day_id: string): Line {
+function costLine(order_item_id: string, business_day_id: string, status: Line['cost_status'] = 'costed'): Line {
   const r = kit!.hub.deps.db
     .prepare('SELECT line_kind, parent_order_item_id, item_id, deal_id, sale_unit, units, return_of, added_seq, quantity FROM order_lines WHERE order_item_id = ?')
     .get(order_item_id) as Omit<Line, 'order_item_id' | 'business_day_id' | 'recipe_version_ids' | 'line_cost_minor' | 'cost_status'>;
-  return { order_item_id, ...r, business_day_id, recipe_version_ids: { item: null, options: [], linked: [] }, line_cost_minor: 100 * r.units, cost_status: 'costed' };
+  return { order_item_id, ...r, business_day_id, recipe_version_ids: { item: null, options: [], linked: [] }, line_cost_minor: status === 'no_recipe' ? 0 : 100 * r.units, cost_status: status };
 }
 
-function costAll(order_id: string, business_day_id: string): void {
+function costAll(order_id: string, business_day_id: string, statusOf: (order_item_id: string) => Line['cost_status'] = () => 'costed'): void {
   const ids = kit!.hub.deps.db.prepare('SELECT order_item_id FROM order_lines WHERE order_id = ? ORDER BY added_seq, order_item_id').pluck().all(order_id) as string[];
-  writeOrderCosted(kit!.hub, { order_id, trigger: 'bill_close', bill_id: null, cost_basis: 'menu', config_version: branchConfig()?.config_version ?? null, snapshot_hash: 'c'.repeat(64), lines: ids.map((id) => costLine(id, business_day_id)) });
+  writeOrderCosted(kit!.hub, { order_id, trigger: 'bill_close', bill_id: null, cost_basis: 'menu', config_version: branchConfig()?.config_version ?? null, snapshot_hash: 'c'.repeat(64), lines: ids.map((id) => costLine(id, business_day_id, statusOf(id))) });
 }
 
 /** G-5: Food cost's row as the doc carries it: sales = revenue (a decimal string there), an uncosted row's units counted apart. */
 function asOwnerItem(row: FoodCostDay['items'][number], config: BranchConfig): OwnerItem {
   const cost = row.cost_minor === null ? { cost_minor: 0, uncosted_units: row.units_sold } : { cost_minor: row.cost_minor, uncosted_units: 0 };
   const figures = { units: row.units_sold, sales_minor: Number(row.revenue_minor), ...cost };
-  if ('deal_id' in row) return { deal_id: row.deal_id, line_kind: 'deal', category_id: null, ...figures };
+  if ('deal_id' in row) return { deal_id: row.deal_id, line_kind: 'deal', category_id: null, ...figures, status: row.status };
   const category_id = config.items.find((i) => i.item_id === row.item_id)?.category_id ?? null;
-  return { item_id: row.item_id, line_kind: row.line_kind as 'item' | 'option_child', category_id, ...figures };
+  const weighed = config.items.find((i) => i.item_id === row.item_id)?.requires_weighing === true ? { weighed: true as const } : {};
+  return { item_id: row.item_id, line_kind: row.line_kind as 'item' | 'option_child', category_id, ...figures, status: row.status, ...weighed };
 }
 
 describe('07 owner build: items from Food cost reads 1–4 (§3.3, §7.1 reads 5–8; G-5; T2)', () => {
@@ -86,6 +87,68 @@ describe('07 owner build: items from Food cost reads 1–4 (§3.3, §7.1 reads 5
     // C1, m12: a deal's parts are never rows of their own; its header is one row
     expect(doc.sums.items.filter((r) => 'deal_id' in r)).toHaveLength(1);
     expect(doc.sums.items.some((r) => 'item_id' in r && (r.item_id === FX.naan || r.item_id === FX.piece) && r.units === 0)).toBe(false);
+    // Q07-1: the page's own coverage and its revenue (the merge weight); every bill closed → nothing on open bills (Q07-9)
+    expect(page.totals.coverage_bp).toBeLessThan(10_000); // the uncosted option child
+    expect(doc.sums.items_meta).toEqual({ coverage_bp: page.totals.coverage_bp, revenue_minor: Number(page.totals.revenue_minor), open_units: 0 });
+  });
+
+  it('[Q07-9] an open day: Food cost counts the units on open bills too, as the doc does; items_meta.open_units names them', async () => {
+    kit = await startKit();
+    const day = sessionId(kit.hub);
+    const charged = appendOrder(kit.hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'CH_N', item_id: FX.naan, quantity: 2 }] }).order_id;
+    appendOrder(kit.hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'OP_N', item_id: FX.naan, quantity: 3 }, { order_item_id: 'OP_P', item_id: FX.piece, quantity: 1 }] });
+    await closeBill(kit, { order_id: charged });
+    const config = branchConfig()!;
+    const page = foodCostDay(kit.hub.deps.db, config, day);
+    const naan = page.items.find((r) => 'item_id' in r && r.item_id === FX.naan)!;
+    expect(naan.units_sold).toBe(5); // the Food cost page: 2 charged + 3 on the open bill
+    const { doc } = await build(kit.hub, day);
+    expect(doc.meta.closed).toBe(false);
+    expect(doc.sums.items).toEqual(page.items.map((r) => asOwnerItem(r, config)));
+    expect(doc.sums.items_meta?.open_units).toBe(4); // 3 naan + 1 piece, no invoice line yet
+    expect(doc.sums.items_meta?.coverage_bp).toBe(page.totals.coverage_bp);
+  });
+
+  it('[07 v0.9.5 §19, Q07-23] a weighed item row says weighed: true (the screen shows orders); others carry no flag', async () => {
+    kit = await startKit();
+    const day = sessionId(kit.hub);
+    const o = appendOrder(kit.hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'W_N', item_id: FX.naan, quantity: 2 }, { order_item_id: 'W_P', item_id: FX.piece, quantity: 1 }] }).order_id;
+    await closeBill(kit, { order_id: o });
+    const entry = currentConfigEntry()!;
+    const config = entry.config;
+    swapBranchConfig({ ...entry, config: { ...config, items: config.items.map((it) => (it.item_id === FX.naan ? { ...it, requires_weighing: true } : it)) } });
+    const { doc } = await build(kit.hub, day);
+    const row = (id: string) => doc.sums.items.find((r) => 'item_id' in r && r.item_id === id) as Record<string, unknown>;
+    expect(row(FX.naan).weighed).toBe(true);
+    expect('weighed' in row(FX.piece)).toBe(false);
+  });
+
+  it('[07 v0.9.6 §20 Q07-1] each item row carries Food cost\'s own status: QA 13 Dec (a "No recipe · Menu cost Rs 0" item, a Partial one; costed rows in T2) and 8 Dec (a deal whose parts have no recipe)', async () => {
+    kit = await startKit();
+    const day = sessionId(kit.hub);
+    const deal = dealX2GramPart(kit);
+    const o = appendOrder(kit.hub, {
+      order_type: 'takeaway',
+      placed_by: STAFF.orderTaker,
+      lines: [
+        { order_item_id: 'Q_DAAL', item_id: FX.naan, quantity: 2 }, // no recipe, menu cost Rs 0 (Daal Mash, Seekh Kabab …)
+        { order_item_id: 'Q_KAR', item_id: FX.piece, quantity: 1 }, // partial (Karahi, Naan, Mutton Karahi)
+      ],
+    }).order_id;
+    costAll(o, day, (id) => (id === 'Q_DAAL' ? 'no_recipe' : 'partial'));
+    costAll(deal.order_id, day, (id) => (id === deal.deal ? 'costed' : 'no_recipe')); // the Family deal: its parts have no recipe
+    for (const id of [o, deal.order_id]) await closeBill(kit, { order_id: id });
+    expect((await closeBusinessDay(kit)).status).toBe(200);
+    const config = branchConfig()!;
+    const page = foodCostDay(kit.hub.deps.db, config, day);
+    const { doc } = await build(kit.hub, day);
+    expect(doc.sums.items).toEqual(page.items.map((r) => asOwnerItem(r, config)));
+    const statusOf = (rows: Array<Record<string, unknown>>, key: string, id: string) => rows.find((r) => r[key] === id)?.status;
+    expect(statusOf(doc.sums.items as unknown as Array<Record<string, unknown>>, 'item_id', FX.naan)).toBe('no_recipe');
+    expect(statusOf(doc.sums.items as unknown as Array<Record<string, unknown>>, 'item_id', FX.piece)).toBe('partial');
+    expect(statusOf(doc.sums.items as unknown as Array<Record<string, unknown>>, 'deal_id', page.items.find((r) => 'deal_id' in r)!.deal_id)).toBe('no_recipe');
+    // the page itself says so (no recipe → cost 0, a margin of 100 % if the owner view trusted it)
+    expect(page.items.find((r) => 'item_id' in r && r.item_id === FX.naan)).toMatchObject({ cost_minor: 0, status: 'no_recipe' });
   });
 
   it('a session with no orders has no item rows', async () => {
@@ -94,5 +157,6 @@ describe('07 owner build: items from Food cost reads 1–4 (§3.3, §7.1 reads 5
     expect((await closeBusinessDay(kit)).status).toBe(200);
     const { doc } = await build(kit.hub, day);
     expect(doc.sums.items).toEqual([]);
+    expect(doc.sums.items_meta).toEqual({ coverage_bp: 10_000, revenue_minor: 0, open_units: 0 });
   });
 });

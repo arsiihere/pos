@@ -113,3 +113,63 @@ describe('[07 §8] pulse-07-owner.css sets no text under 14px', () => {
     expect(sizes.filter((n) => n < 14)).toEqual([]);
   });
 });
+
+describe('[Q07 MINOR 14 px] nothing the owner reads is under 14 px', () => {
+  const sizes = [...css.matchAll(/font(?:-size)?\s*:[^;]*?(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+  it('every px font size in the layer is ≥ 14', () => {
+    expect(sizes.length).toBeGreaterThan(20);
+    expect(sizes.filter((s) => s < 14)).toEqual([]);
+  });
+  it('<small> (item rows, card asides) is set to 14 px, never the browser\'s "smaller"', () => {
+    expect(css).toMatch(/\.ov-root small\s*\{[^}]*font-size:\s*14px/);
+  });
+});
+
+describe('[Q07 MINOR badge spacing] a badge never touches its icon or the name beside it', () => {
+  const rule = (sel: string) => new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[2] ?? '';
+  it('.ov-tag spaces its icon from its text', () => {
+    expect(rule('.ov-tag')).toMatch(/gap:\s*var\(--space-1\)/);
+  });
+  it('a shift row\'s name and its chip sit apart (.ov-shift__h is a spaced flex row)', () => {
+    expect(rule('.ov-shift__h')).toMatch(/display:\s*flex/);
+    expect(rule('.ov-shift__h')).toMatch(/gap:\s*var\(--space-2\)/);
+  });
+});
+
+describe('[Q07-13] a kind with nothing: its label gets the row, never the 40 px tile column', () => {
+  it('.ov-kind.is-zero is a two-column row (label | "None")', () => {
+    const zero = /\.ov-kind\.is-zero\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(zero).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto/);
+  });
+});
+
+describe('[Q07-39] .ov-wrap lets a long name break', () => {
+  it('white-space normal, overflow-wrap anywhere', () => {
+    const rule = /\.ov-ltr\.ov-wrap\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/white-space:\s*normal/);
+    expect(rule).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+});
+
+describe('[Q07-30, Q07-38] the owner sidebar: no overlap in Urdu, nothing under 14 px', () => {
+  const rule = (sel: string) => new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[2] ?? '';
+  it('the brand sub-line, group heads, counts and the name are 14 px', () => {
+    const sel = rule('.ov-shell :is(.pos-sidenav__brand span, .pos-sidenav__group, .pos-sidenav__item small, .pos-sidenav__who, .pos-sidenav__who span)');
+    expect(sel).toMatch(/font-size:\s*14px/);
+  });
+  it('the name line (.caption, which the kit pins at 12px !important) is 14 px', () => {
+    expect(rule('.ov-shell .pos-sidenav .caption')).toMatch(/font-size:\s*14px\s*!important/);
+  });
+  it('in Urdu the title and the sub-line get room for Nastaliq (taller lines, a real gap)', () => {
+    expect(rule('[lang="ur"] .ov-shell .pos-sidenav__brand > div')).toMatch(/gap:\s*var\(--space-2\)/);
+    expect(rule('[lang="ur"] .ov-shell .pos-sidenav__brand :is(strong, span)')).toMatch(/line-height:\s*2\.4/);
+  });
+});
+
+describe('[Q07-37, v0.9.6 §20] the range chips wrap at 391 px; "Pick dates" is never off-screen', () => {
+  it('.ov-range wraps instead of scrolling sideways', () => {
+    const rule = /\.ov-range\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule).not.toMatch(/overflow-x:\s*auto/);
+  });
+});

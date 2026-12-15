@@ -33,7 +33,6 @@ Check these points in particular:
 | `owner_view.cloud_down` | Your phone can’t reach the internet. Showing what you saw at {t}. | آپ کا فون انٹرنیٹ سے نہیں جڑ رہا۔ {t} والا منظر دکھایا جا رہا ہے۔ |
 | `owner_view.retry` | Try again | دوبارہ کوشش |
 | `owner_view.earlier_hub` | From an earlier hub | پچھلے ہب سے |
-| `owner_view.not_closed_earlier` | Not closed (earlier hub) | بند نہیں ہوا (پچھلا ہب) |
 | `owner_view.earlier_hub_body` | This day was recorded by the branch’s earlier hub, before it was replaced. It never closed there, so these are its figures up to {t}. | یہ دن برانچ کے پچھلے ہب نے درج کیا تھا، اسے بدلنے سے پہلے۔ وہاں یہ بند نہیں ہوا، اس لیے یہ {t} تک کے اعداد ہیں۔ |
 | `owner_view.branch` | Branch | برانچ |
 | `owner_view.line.live` | {rs} so far · {cmp} · {eye} | آج اب تک {rs} · {cmp} · {eye} |
@@ -59,7 +58,7 @@ Check these points in particular:
 | `owner_view.no_history` | Not enough history yet | ابھی کافی پرانا ریکارڈ نہیں |
 | `owner_view.no_history_n` | {have} of 2 past {wd}s so far · comparison starts {d} | اب تک {have} پچھلے {wd} · موازنہ {d} سے شروع |
 | `owner_view.avg_note` | net sales ÷ bills | خالص فروخت ÷ بل |
-| `owner_view.sales_help` | Includes tax {tax} and service charge {sc}. | ٹیکس {tax} اور سروس چارج {sc} شامل ہیں۔ |
+| `owner_view.sales_help` | Includes tax and service charge. Before returns, sales had tax {tax} and service charge {sc}. (final kit) | ٹیکس اور سروس چارج شامل ہیں۔ واپسی سے پہلے، فروخت میں ٹیکس {tax} اور سروس چارج {sc} تھا۔ |
 | `owner_view.unrefunded` | {rs} of returns not yet refunded; Sales will drop by this at close. | {rs} کی واپسی ابھی لوٹائی نہیں گئی؛ دن بند ہونے پر فروخت اتنی کم ہو جائے گی۔ |
 | `owner_view.leak_whole_day` | so far, vs a usual whole {wd} | اب تک، پورے عام {wd} سے |
 | `owner_view.eye.title` | Needs your eye | توجہ طلب |
@@ -134,8 +133,8 @@ Check these points in particular:
 | `owner_view.categories` | Categories | کیٹیگریز |
 | `owner_view.items_none` | No item sales on this day. | اس دن کوئی آئٹم فروخت نہیں۔ |
 | `owner_view.range_err` | Pick 31 days or fewer. | 31 یا کم دن چنیں۔ |
-| `owner_view.leak.help` | All the kinds below added up. Void value is food voided before it was billed: it is not on the day report, so this total is more than the day report’s losses. | نیچے کی تمام اقسام کا جوڑ۔ وائیڈ کی مالیت وہ کھانا ہے جو بل بننے سے پہلے وائیڈ ہوا: یہ دن کی رپورٹ میں نہیں، اس لیے یہ جوڑ دن کی رپورٹ کے نقصان سے زیادہ ہے۔ |
-| `owner_view.void_help` | Food voided before it was billed, at its menu price. It is not on the day report, so the desk’s “Voids” line shows less. | بل بننے سے پہلے وائیڈ ہوا کھانا، مینو قیمت پر۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔ |
+| `owner_view.leak.help` | All the kinds below added up. Void value is approved voids, plus items removed after the check bill was printed: it is not on the day report, so this total is more than the day report’s losses. (re-check F1) | نیچے کی تمام اقسام کا جوڑ۔ وائیڈ کی مالیت منظور شدہ وائیڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم ہیں: یہ دن کی رپورٹ میں نہیں، اس لیے یہ جوڑ دن کی رپورٹ کے نقصان سے زیادہ ہے۔ |
+| `owner_view.void_help` | Approved voids, plus items removed after the check bill was printed, at their menu price. Items removed before any print and cancelled orders are not counted. It is not on the day report, so the desk’s “Voids” line shows less. (final kit) | منظور شدہ وائیڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم، مینو قیمت پر۔ پرنٹ سے پہلے ہٹائے گئے آئٹم اور منسوخ آرڈر شامل نہیں۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔ |
 | `owner_view.k.return` | Returns | واپسی |
 | `owner_view.k.void` | Void value (not on the day report) | وائیڈ کی مالیت (دن کی رپورٹ میں نہیں) |
 | `owner_view.k.unpaid` | Handed over unpaid | بغیر ادائیگی حوالے |
@@ -154,7 +153,7 @@ Check these points in particular:
 | `owner_view.landed` | Opened from Needs your eye: the marked row. | توجہ طلب سے کھولا: نشان والی قطار۔ |
 | `owner_view.who_line` | Asked by {a} · approved by {b} | {a} نے مانگا · {b} نے منظور کیا |
 | `owner_view.cash_shifts` | Cash per shift | شفٹ وار کیش |
-| `owner_view.shift_line` | {from}–{to} · expected {e} · counted {c} | {from}–{to} · ہونا چاہیے {e} · گنا {c} |
+| `owner_view.shift_line` | {range} · expected {e} · counted {c} | {range} · ہونا چاہیے {e} · گنا {c} |
 | `owner_view.shift_open` | Still open since {t} | {t} سے ابھی کھلی |
 | `owner_view.exact` | Exact | پورا |
 | `owner_view.signoff_wait` | Sign-off waiting | منظوری باقی |
@@ -183,6 +182,8 @@ Check these points in particular:
 | `admin.owner_sync.reset_required` | Reset required | ری سیٹ ضروری |
 | `admin.owner_sync.reset_required_b` | Owner sync was reset by another hub or a restore. Press Reset if this is the branch’s hub. | مالک کی ہم آہنگی کسی اور ہب یا بیک اپ بحالی نے ری سیٹ کی۔ اگر یہی برانچ کا ہب ہے تو ری سیٹ دبائیں۔ |
 | `admin.owner_sync.not_accepted` | {n} days not accepted | {n} دن قبول نہیں ہوئے |
+| `admin.owner_sync.not_accepted_one` | 1 day not accepted | 1 دن قبول نہیں ہوا |
+| `admin.owner_sync.reset_banner` | Owner sync was reset by another hub or a restore. Press Reset if this is the branch's hub. | مالک کی ہم آہنگی کسی دوسرے ہب یا بحالی سے ری سیٹ ہوئی۔ اگر یہی برانچ کا ہب ہے تو ری سیٹ دبائیں۔ |
 | `admin.owner_sync.not_accepted_b` | They are retried every 24 h and when the hub restarts. | انہیں ہر 24 گھنٹے اور ہب دوبارہ چلنے پر پھر بھیجا جاتا ہے۔ |
 | `admin.owner_sync.stale` | Owner sync may need Reset (was this hub restored?) | شاید ری سیٹ کی ضرورت ہے (کیا یہ ہب بیک اپ سے بحال ہوا؟) |
 | `admin.owner_sync.ok_b` | The owner app has every day up to now. | مالک کی ایپ کے پاس اب تک کا ہر دن ہے۔ |
@@ -263,9 +264,68 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.no_data_body` | Figures show here once the branch’s hub sends its first day. | برانچ کا ہب پہلا دن بھیجے گا تو اعداد یہاں نظر آئیں گے۔ |
 | `owner_view.all.no_day` | No day open on this date | اس تاریخ کو کوئی دن نہیں کھلا |
 
-### Hub admin tile (`apps/hub/src/lib/strings.ts`): 2 keys
+### Hub admin tile (`apps/hub/src/lib/strings.ts`): 4 keys
 
 | Key | English | Urdu draft |
 |---|---|---|
 | `admin.owner_sync.may_need_reset` | Owner sync may need Reset (was this hub restored?) | مالک کی ہم آہنگی کو شاید ری سیٹ چاہیے (کیا یہ ہب بیک اپ سے بحال ہوا؟) |
 | `admin.owner_sync.starting` | Starting | شروع ہو رہا ہے |
+| `admin.owner_sync.last_sent` | last sent {t} | آخری بار {t} پر بھیجا |
+| `admin.owner_sync.session_gone` | Your sign-in ended, so nothing was reset. Sign in, then press Reset again. | آپ کا سائن اِن ختم ہو گیا، اس لیے کچھ ری سیٹ نہیں ہوا۔ سائن اِن کریں، پھر دوبارہ ری سیٹ دبائیں۔ |
+
+## Helper strings added in QA round 1 (client)
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `owner_view.session.whole_date` | {d} · whole date ({list}) | {d} · پوری تاریخ ({list}) |
+| `owner_view.fresh.closed_range` | Closed · as of {t} | بند · {t} تک |
+| `owner_view.leak.none` | None | کوئی نہیں |
+| `owner_view.all.date_today` | {d} · today | {d} · آج |
+| `owner_view.items_open_units` | Includes {n} on open bills (not yet charged) | کھلے بلوں پر {n} شامل ہیں (ابھی وصول نہیں ہوئے) |
+| `owner_view.signoff_disputed` | Disputed | اختلاف |
+| `owner_view.vs_range` | vs usual for these {n} days | ان {n} دنوں کے عام سے |
+| `owner_view.eye.clear_closed` | All clear | سب ٹھیک رہا |
+| `owner_view.take.busiest_closed` | Busiest hour: {h}, {rs} (usual {u}). | سب سے مصروف گھنٹہ: {h}، {rs} (معمول {u})۔ |
+| `owner_view.e4_s_closed` | {rs} · usual whole day {u} | {rs} · عام پورا دن {u} |
+| `owner_view.all.line_past` | {n} branches · {rs} · {eye} | {n} برانچیں · {rs} · {eye} |
+| `owner_view.not_live.reset` | Not live · The branch hub needs a Reset (was it restored?) | لائیو نہیں · برانچ کے ہب کو ری سیٹ چاہیے (کیا بیک اپ سے بحال ہوا؟) |
+| `owner_view.not_live.body_reset` | Figures are as of {t}, not now. They update once someone at the branch resets owner sync on the hub. | اعداد {t} تک کے ہیں، ابھی کے نہیں۔ برانچ پر ہب میں مالک سے ہم آہنگی ری سیٹ ہوتے ہی اپڈیٹ ہوں گے۔ |
+| `owner_view.e15_reset` | Needs a Reset | ری سیٹ چاہیے |
+| `owner_view.e15_sheet.what` | The owner app has no fresh figures from this branch’s hub. What you see is as of {t}. Nothing is lost at the branch. | مالک کی ایپ کو اس برانچ کے ہب سے تازہ اعداد نہیں ملے۔ جو آپ دیکھ رہے ہیں وہ {t} تک کا ہے۔ برانچ پر کچھ ضائع نہیں ہوا۔ |
+| `owner_view.e15_sheet.since` | Since {t} | {t} سے |
+| `owner_view.e15_sheet.do_offline` | The hub is offline. Check that the branch’s hub is switched on and has internet; the figures catch up by themselves. | ہب آف لائن ہے۔ دیکھیں کہ برانچ کا ہب آن ہے اور انٹرنیٹ ہے؛ اعداد خود برابر ہو جائیں گے۔ |
+| `owner_view.e15_sheet.do_delayed` | The hub is on but its figures are late. Ask the branch to check the internet; the figures catch up by themselves. | ہب آن ہے مگر اعداد دیر سے آ رہے ہیں۔ برانچ سے انٹرنیٹ چیک کروائیں؛ اعداد خود برابر ہو جائیں گے۔ |
+| `owner_view.e15_sheet.do_reset` | The branch hub needs a Reset (was it restored?). Someone at the branch who can close the business day presses Reset on the hub’s Owner sync tile. | برانچ کے ہب کو ری سیٹ چاہیے (کیا بیک اپ سے بحال ہوا؟)۔ برانچ پر جو کاروباری دن بند کر سکتا ہے وہ ہب کے "مالک سے ہم آہنگی" ٹائل پر ری سیٹ دبائے۔ |
+| `owner_view.all.not_live_since` | Not live · since {t} | لائیو نہیں · {t} سے |
+| `owner_view.no_usual_session` | No usual for one session of a two-session date | دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں |
+| `owner_view.no_usual_session_s` | no usual for one session of a two-session date | دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں |
+| `owner_view.not_synced` | Not synced yet | ابھی ہم آہنگ نہیں ہوا |
+| `owner_view.eye.and_more` | and {n} more | اور {n} مزید |
+| `owner_view.items.orders_n` | {n} orders | {n} آرڈر |
+| `owner_view.whole_date_note` | Whole date: {list} | پوری تاریخ: {list} |
+| `owner_view.earlier_not_closed` | From an earlier hub · not closed | پچھلے ہب سے · بند نہیں ہوا |
+| `owner_view.line.earlier` | {d} · From an earlier hub · not closed · {rs} | {d} · پچھلے ہب سے · بند نہیں ہوا · {rs} |
+| `owner_view.day_missing` | This day isn’t available | یہ دن دستیاب نہیں |
+| `owner_view.day_missing_body` | It may have been replaced or removed at the branch. Nothing is lost. | ہو سکتا ہے برانچ پر یہ بدل دیا گیا یا ہٹا دیا گیا ہو۔ کچھ ضائع نہیں ہوا۔ |
+| `owner_view.day_missing_open` | Open the newest day | تازہ ترین دن کھولیں |
+| `owner_view.all.closed_n` | {n} days closed | {n} دن بند |
+| `owner_view.e15_sheet.do_offline_key` | If the hub is on and has internet, the hub’s key may be refused or it may need a Reset: check the hub admin page. | اگر ہب آن ہے اور انٹرنیٹ ہے تو ہو سکتا ہے ہب کی کلید رد ہو رہی ہو یا اسے ری سیٹ چاہیے: ہب ایڈمن صفحہ دیکھیں۔ |
+| `owner_view.not_live.replaced` | Not live · The branch hub needs a Reset (was it replaced?) | لائیو نہیں · برانچ کے ہب کو ری سیٹ چاہیے (کیا ہب بدلا گیا؟) |
+| `owner_view.e15_sheet.do_replaced` | The branch hub needs a Reset (was it replaced?). An older hub is still sending. … presses Reset on the Owner sync tile of the hub that should run the branch. | برانچ کے ہب کو ری سیٹ چاہیے (کیا ہب بدلا گیا؟)۔ ایک پرانا ہب ابھی بھی بھیج رہا ہے۔ … |
+| `owner_view.as_of_stamp_hub` | {d} · as of {t} | {d} · {t} تک |
+| `owner_view.sales_help_tax` | Includes tax. Before returns, sales had tax {tax}. (final kit) | ٹیکس شامل ہے۔ واپسی سے پہلے، فروخت میں ٹیکس {tax} تھا۔ |
+| `owner_view.line.sub` | Sales after returns. | واپسی کے بعد فروخت۔ |
+| `owner_view.all.dates_differ` | Each branch on its own business date | ہر برانچ اپنی کاروباری تاریخ پر |
+| `owner_view.no_days_heard` | No days yet · hub connected, last heard {t} | ابھی کوئی دن نہیں · ہب جڑا ہے، آخری رابطہ {t} |
+| `owner_view.e1_over` | Extra cash {rs} | کیش {rs} زیادہ |
+| `owner_view.usual_zero` | a usual {wd} has no sales by {t} | عام {wd} کو {t} تک کوئی فروخت نہیں |
+| `owner_view.usual_zero_day` | a usual whole {wd} has no sales | پورے عام {wd} کو کوئی فروخت نہیں |
+| `owner_view.avg_none` | no bills | کوئی بل نہیں |
+| `owner_view.no_sales` | No sales yet | ابھی کوئی فروخت نہیں |
+| `owner_view.all.all_closed` | All days closed | تمام دن بند |
+| `owner_view.not_live.body_delayed` | Figures are as of {t}, not now. The hub is on but its figures are late; they catch up by themselves. | اعداد {t} تک کے ہیں، ابھی کے نہیں۔ ہب آن ہے مگر اعداد دیر سے آ رہے ہیں؛ یہ خود ہی پورے ہو جائیں گے۔ |
+| `owner_view.no_sales_day` | No sales on this day | اس دن کوئی فروخت نہیں |
+| `owner_view.shift_still_open` | Still open (one shift; final kit Q07-103) | ابھی کھلی |
+| `food_cost.status.no_recipe` | No recipe (07 margin column; final kit Q07-102) | ترکیب نہیں |
+| `food_cost.status.partial` | Partial (07 margin column) | جزوی |
+| `owner_view.weighed` | weighed (a weighed void / comp row; final kit Q07-100) | وزن سے |

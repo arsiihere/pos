@@ -16,7 +16,7 @@ afterEach(async () => {
   await hub.close();
 });
 
-type Report = { net_after_credits_minor: number; bills: { count: number; average_minor: number }; payments_by_mode: Array<{ mode_name: string; in_minor: number; out_minor: number }>; takings_by_taker: Array<{ staff_id: string; amount_minor: number; out_minor?: number }>; sales: { service_charge_minor: number; taxes: Array<{ tax_minor: number }> }; credits: { value_minor: number } };
+type Report = { net_after_credits_minor: number; bills: { count: number; average_minor: number }; payments_by_mode: Array<{ mode_name: string; in_minor: number; out_minor: number }>; takings_by_taker: Array<{ staff_id: string; amount_minor: number; out_minor?: number }>; sales: { service_charge_minor: number; taxes: Array<{ payment_class: string; tax_code: string; tax_profile_id: string; rate_bp: number; label: string; tax_minor: number }> }; credits: { value_minor: number } };
 
 describe('[07 T1, R2, R4] a closed session: Sales = the Z; money from the report', () => {
   it('two sessions on one date: each doc is its own Z (z_no, Sales, bills, by_mode in − out, takings); meta from the bounds', async () => {
@@ -48,8 +48,10 @@ describe('[07 T1, R2, R4] a closed session: Sales = the Z; money from the report
       expect(doc.sums.money.credits_minor).toBe(z.credits.value_minor);
       expect(doc.sums.money.sale_service_charge_minor).toBe(z.sales.service_charge_minor);
       expect(doc.sums.money.sale_tax_minor).toBe(z.sales.taxes.reduce((s, t) => s + t.tax_minor, 0));
+      // Q07-40: the Z's tax lines 1:1
+      expect(doc.sums.money.taxes).toEqual(z.sales.taxes.map(({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor }) => ({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor })));
       expect(doc.sums.money.by_mode).toEqual(z.payments_by_mode.map((m) => ({ mode_name: m.mode_name, net_minor: m.in_minor - m.out_minor })));
-      expect(doc.sums.money.takings).toEqual(z.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor - (t.out_minor ?? 0) })));
+      expect(doc.sums.money.takings).toEqual(z.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor })));
       expect(doc.live).toBeNull();
     }
     const a = (await build(hub, first)).doc;

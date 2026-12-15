@@ -47,7 +47,7 @@ export function ownerDayFixture(): OwnerDay {
         unrefunded_credits_minor: 0,
         bills: 4,
         bills_average_minor: 25_000,
-        taxes: [{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 12_000 }],
+        taxes: [{ payment_class: 'cash', tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 1_600, label: 'GST 16%', tax_minor: 12_000 }], // Q07-40
         hours: [sb(50_000, 2), sb(45_000, 2)],
         h_over: sb(0, 0),
         order_type: { dine_in: sb(70_000, 3), takeaway: sb(25_000, 1), parking: sb(0, 0) },
@@ -58,8 +58,8 @@ export function ownerDayFixture(): OwnerDay {
         takings: [{ staff_id: 'ST_CASH', net_minor: 95_000 }],
       },
       items: [
-        { item_id: 'IT_BIRYANI', line_kind: 'item', category_id: 'CAT_MAIN', units: 4, sales_minor: 80_000, cost_minor: 30_000, uncosted_units: 0 },
-        { deal_id: 'DL_FAMILY', line_kind: 'deal', category_id: null, units: 1, sales_minor: 15_000, cost_minor: 0, uncosted_units: 1 },
+        { item_id: 'IT_BIRYANI', line_kind: 'item', category_id: 'CAT_MAIN', units: 4, sales_minor: 80_000, cost_minor: 30_000, uncosted_units: 0, status: 'costed' },
+        { deal_id: 'DL_FAMILY', line_kind: 'deal', category_id: null, units: 1, sales_minor: 15_000, cost_minor: 0, uncosted_units: 1, status: 'partial' },
       ],
       leaks,
       evidence,

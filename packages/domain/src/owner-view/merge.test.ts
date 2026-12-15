@@ -16,18 +16,19 @@ function twoSessions(): [OwnerDay, OwnerDay] {
   d2.sums.money.by_mode = [{ mode_name: 'Card · HBL', net_minor: 15_000 }];
   d1.sums.money.takings = [{ staff_id: 'ST_A', net_minor: 30_000 }];
   d2.sums.money.takings = [{ staff_id: 'ST_A', net_minor: 10_000 }, { staff_id: 'ST_B', net_minor: 5_000 }];
-  d1.sums.money.taxes = [{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 4_000 }];
-  d2.sums.money.taxes = [{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 2_000 }];
+  // Q07-40: report lines 1:1; the same class on cash (16 %) and digital (5 %) are two lines
+  d1.sums.money.taxes = [{ payment_class: 'cash' as const, tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 1_600, label: 'GST 16%', tax_minor: 4_000 }, { payment_class: 'digital', tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 500, label: 'GST 16%', tax_minor: 500 }];
+  d2.sums.money.taxes = [{ payment_class: 'cash' as const, tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 1_600, label: 'GST 16%', tax_minor: 2_000 }, { payment_class: 'cash', tax_code: 'GST', tax_profile_id: 'TC_RED', rate_bp: 500, label: 'Reduced 5%', tax_minor: 300 }];
   d1.sums.money.h_over = sb(0, 0);
   d1.sums.items = [
-    { item_id: 'IT_1', line_kind: 'item', category_id: 'C1', units: 2, sales_minor: 20_000, cost_minor: 8_000, uncosted_units: 0 },
-    { deal_id: 'DL_1', line_kind: 'deal', category_id: null, units: 1, sales_minor: 9_000, cost_minor: 3_000, uncosted_units: 0 },
+    { item_id: 'IT_1', line_kind: 'item', category_id: 'C1', units: 2, sales_minor: 20_000, cost_minor: 8_000, uncosted_units: 0, status: 'costed' },
+    { deal_id: 'DL_1', line_kind: 'deal', category_id: null, units: 1, sales_minor: 9_000, cost_minor: 3_000, uncosted_units: 0, status: 'costed' },
   ];
   d2.sums.items = [
-    { item_id: 'IT_1', line_kind: 'item', category_id: 'C1', units: 1, sales_minor: 10_000, cost_minor: 4_000, uncosted_units: 0 },
-    { item_id: 'IT_1', line_kind: 'option_child', category_id: 'C1', units: 1, sales_minor: 500, cost_minor: 0, uncosted_units: 1 }, // G-5: same id, its own row
-    { item_id: 'IT_2', line_kind: 'item', category_id: null, units: 1, sales_minor: 5_000, cost_minor: 0, uncosted_units: 1 },
-    { deal_id: 'DL_1', line_kind: 'deal', category_id: null, units: 2, sales_minor: 18_000, cost_minor: 6_000, uncosted_units: 0 },
+    { item_id: 'IT_1', line_kind: 'item', category_id: 'C1', units: 1, sales_minor: 10_000, cost_minor: 4_000, uncosted_units: 0, status: 'costed' },
+    { item_id: 'IT_1', line_kind: 'option_child', category_id: 'C1', units: 1, sales_minor: 500, cost_minor: 0, uncosted_units: 1, status: 'partial' }, // G-5: same id, its own row
+    { item_id: 'IT_2', line_kind: 'item', category_id: null, units: 1, sales_minor: 5_000, cost_minor: 0, uncosted_units: 1, status: 'partial' },
+    { deal_id: 'DL_1', line_kind: 'deal', category_id: null, units: 2, sales_minor: 18_000, cost_minor: 6_000, uncosted_units: 0, status: 'costed' },
   ];
   d1.sums.leaks.void = { value_minor: 1_200, count: 1, by_requester: { ST_A: 1_200 }, by_approver: {}, by_reason: { wrong_item: 1_200 }, unattributed_minor: 0, after_print_count: 1, after_print_minor: 1_200 };
   d2.sums.leaks.void = { value_minor: 800, count: 1, by_requester: { ST_A: 500 }, by_approver: {}, by_reason: {}, unattributed_minor: 300, after_print_count: 0, after_print_minor: 0 };
@@ -59,16 +60,21 @@ describe('[07 T6] mergeOwnerDays', () => {
     expect(m.money!.by_mode).toEqual(expect.arrayContaining([{ mode_name: 'Cash', net_minor: 20_000 }, { mode_name: 'Card · HBL', net_minor: 25_000 }]));
     expect(m.money!.by_mode).toHaveLength(2);
     expect(m.money!.takings).toEqual(expect.arrayContaining([{ staff_id: 'ST_A', net_minor: 40_000 }, { staff_id: 'ST_B', net_minor: 5_000 }]));
-    expect(m.money!.taxes).toEqual([{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 6_000 }]);
+    // Q07-40: lines with the same (payment class, tax code, profile, rate) sum; every other line stays apart (first seen, newest doc first)
+    expect(m.money!.taxes).toEqual([
+      { payment_class: 'cash' as const, tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 1_600, label: 'GST 16%', tax_minor: 6_000 },
+      { payment_class: 'cash', tax_code: 'GST', tax_profile_id: 'TC_RED', rate_bp: 500, label: 'Reduced 5%', tax_minor: 300 },
+      { payment_class: 'digital', tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 500, label: 'GST 16%', tax_minor: 500 },
+    ]);
     expect(m.money!.by_date).toEqual([{ business_date: DATE, sales_minor: 45_000, bills: m.money!.bills }]);
     // G-5: summed by Food cost's key (line_kind + item_id | deal_id)
     expect(m.items).toHaveLength(4);
     expect(m.items).toEqual(
       expect.arrayContaining([
-        { item_id: 'IT_1', line_kind: 'item', category_id: 'C1', units: 3, sales_minor: 30_000, cost_minor: 12_000, uncosted_units: 0 },
-        { item_id: 'IT_1', line_kind: 'option_child', category_id: 'C1', units: 1, sales_minor: 500, cost_minor: 0, uncosted_units: 1 },
-        { item_id: 'IT_2', line_kind: 'item', category_id: null, units: 1, sales_minor: 5_000, cost_minor: 0, uncosted_units: 1 },
-        { deal_id: 'DL_1', line_kind: 'deal', category_id: null, units: 3, sales_minor: 27_000, cost_minor: 9_000, uncosted_units: 0 },
+        { item_id: 'IT_1', line_kind: 'item', category_id: 'C1', units: 3, sales_minor: 30_000, cost_minor: 12_000, uncosted_units: 0, status: 'costed' },
+        { item_id: 'IT_1', line_kind: 'option_child', category_id: 'C1', units: 1, sales_minor: 500, cost_minor: 0, uncosted_units: 1, status: 'partial' },
+        { item_id: 'IT_2', line_kind: 'item', category_id: null, units: 1, sales_minor: 5_000, cost_minor: 0, uncosted_units: 1, status: 'partial' },
+        { deal_id: 'DL_1', line_kind: 'deal', category_id: null, units: 3, sales_minor: 27_000, cost_minor: 9_000, uncosted_units: 0, status: 'costed' },
       ]),
     );
     expect(m.leaks!.void).toEqual({ value_minor: 2_000, count: 2, by_requester: { ST_A: 1_700 }, by_approver: {}, by_reason: { wrong_item: 1_200 }, unattributed_minor: 300, after_print_count: 1, after_print_minor: 1_200 });
@@ -78,6 +84,29 @@ describe('[07 T6] mergeOwnerDays', () => {
     expect(m.names.staff).toEqual({ ST_A: 'Asma', ST_B: 'Bilal' }); // union, newest wins
     expect(m.live).toBeNull();
     expect(m.open_business_day_id).toBeNull();
+  });
+
+  it('[07 v0.9.5 §19, Q07-23] an item is weighed when any merged doc says so, in either order', () => {
+    const [d1, d2] = twoSessions();
+    d1.sums.items = d1.sums.items.map((r) => ('item_id' in r && r.item_id === 'IT_1' && r.line_kind === 'item' ? { ...r, weighed: true as const } : r)); // the older session (merge copies the newest first)
+    for (const docs of [[d1, d2], [d2, d1]]) {
+      const it1 = mergeOwnerDays(docs).items!.find((r) => 'item_id' in r && r.item_id === 'IT_1' && r.line_kind === 'item')!;
+      expect('weighed' in it1 && it1.weighed).toBe(true);
+      expect(it1.units).toBe(3);
+    }
+    const it2 = mergeOwnerDays([d1, d2]).items!.find((r) => 'item_id' in r && r.item_id === 'IT_2')!;
+    expect('weighed' in it2).toBe(false);
+  });
+
+  it('[07 v0.9.6 §20 Q07-1] one item over two sessions: costed + costed → costed, no recipe + no recipe → no_recipe, costed + no recipe → partial', () => {
+    const [d1, d2] = twoSessions();
+    const it = (id: string, status: 'costed' | 'partial' | 'no_recipe') => ({ item_id: id, line_kind: 'item' as const, category_id: 'C1', units: 1, sales_minor: 1_000, cost_minor: 0, uncosted_units: 0, status });
+    d1.sums.items = [it('A', 'costed'), it('B', 'no_recipe'), it('C', 'costed')];
+    d2.sums.items = [it('A', 'costed'), it('B', 'no_recipe'), it('C', 'no_recipe')];
+    for (const docs of [[d1, d2], [d2, d1]]) {
+      const m = mergeOwnerDays(docs).items!;
+      expect(['A', 'B', 'C'].map((id) => m.find((r) => 'item_id' in r && r.item_id === id)!.status)).toEqual(['costed', 'no_recipe', 'partial']);
+    }
   });
 
   it('[07 T6] the input order does not matter', () => {

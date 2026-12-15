@@ -558,9 +558,16 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     expect(page_nav(ok.page)).toEqual([EN['admin.nav_owner_view']]);
     expect(ok.hub.queried.filter((u) => u === '/admin/queries/owner-sync-status')).toHaveLength(1);
     expect(textOf(ok.tile!)).toContain(EN['admin.owner_sync.ok'].replace('{n}', '2'));
-    const time = (ts: number) => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    // v0.9.4 §7.4 (Q07-31, owner 2026-12-13): the tile's times are 12-hour local, like every owner screen ("7:01 PM")
+    const time = (ts: number) => { const d = new Date(ts); const h = d.getHours(); return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
     const offline = await status({ status: 'offline', status_at: NOW - 600_000, last_ok_at: NOW - 900_000, set_aside: 0, stale_count: 0, generation: 2 });
     expect(textOf(offline.tile!)).toContain(EN['admin.owner_sync.offline'].replace('{t}', time(NOW - 600_000)));
+    // Q07-31: the line also says when the hub last sent (last_ok_at); none yet → no "last sent"
+    const lastSent = (ts: number) => EN['admin.owner_sync.last_sent'].replace('{t}', time(ts));
+    expect(EN['admin.owner_sync.last_sent']).toBe('last sent {t}');
+    expect(textOf(ok.tile!)).toContain(lastSent(NOW - 120_000));
+    expect(textOf(offline.tile!)).toContain(`${EN['admin.owner_sync.offline'].replace('{t}', time(NOW - 600_000))} · ${lastSent(NOW - 900_000)}`);
+    expect(textOf((await status({ status: 'unauthorized', status_at: NOW, last_ok_at: null, set_aside: 0, stale_count: 0, generation: 2 })).tile!)).not.toContain(EN['admin.owner_sync.last_sent'].replace(' {t}', ''));
     expect(textOf((await status({ status: 'unauthorized', status_at: NOW, last_ok_at: null, set_aside: 0, stale_count: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.unauthorized']);
     expect(textOf((await status({ status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.reset_required']);
     expect(textOf((await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 3, stale_count: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.not_accepted'].replace('{n}', '3'));
@@ -586,6 +593,34 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     function page_nav(page: PageSandbox): string[] {
       return page.findAll((el) => el.tagName === 'a' && el.className === 'pos-sidenav__item' && el.href === '/admin/owner/', sideNav(page)).map((el) => textOf(el));
     }
+  });
+
+  it('[07 v0.9.6 §20 Q07-60, Q07-62] days not accepted are the main state (never "Up to date" beside them; 1 day / N days); reset_required shows the §7.2 banner', async () => {
+    dist.ownerView = build();
+    const source = await html();
+    const status = async (data: unknown) => {
+      const hub = fakeHub();
+      hub.answers['/admin/queries/owner-sync-status'] = () => jsonResponse(200, { data });
+      const page = await runPage(source, { store: STORE, session: { ...SESSION, admin_permissions: JSON.stringify({ 'view-reports': true }) }, fetch: hub.fetch });
+      return { page, tile: tileOf(page, '/admin/owner/') };
+    };
+    const upToDate = EN['admin.owner_sync.ok'].split(' ·')[0]!;
+    const one = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW - 60_000, set_aside: 1, stale_count: 0, generation: 2 });
+    expect(EN['admin.owner_sync.not_accepted_one']).toBe('1 day not accepted');
+    expect(textOf(one.tile!)).toContain(EN['admin.owner_sync.not_accepted_one']);
+    expect(textOf(one.tile!)).not.toContain(upToDate);
+    expect(textOf(one.tile!)).toContain(EN['admin.owner_sync.last_sent'].replace(' {t}', ''));
+    const three = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 3, stale_count: 0, generation: 2 });
+    expect(textOf(three.tile!)).toContain('3 days not accepted');
+    expect(textOf(three.tile!)).not.toContain(upToDate);
+    const stale = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 2, stale_count: 1, generation: 2 });
+    expect(textOf(stale.tile!)).toContain(EN['admin.owner_sync.may_need_reset']);
+    expect(textOf(stale.tile!)).not.toContain(upToDate);
+    // Q07-62: reset_required → the §7.2 banner on the admin home
+    expect(EN['admin.owner_sync.reset_banner']).toBe("Owner sync was reset by another hub or a restore. Press Reset if this is the branch's hub.");
+    const reset = await status({ status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 2 });
+    expect(all(reset.page)).toContain(EN['admin.owner_sync.reset_banner']);
+    expect(all(one.page)).not.toContain(EN['admin.owner_sync.reset_banner']);
   });
 
   it('[07 §6.2, §8 G-14; T26] Reset owner sync: close-business-day only; confirm → POST /admin/owner-sync/reset; offline / unauthorized → disabled with its reason; 503 → "nothing changed"', async () => {
@@ -624,6 +659,16 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     await down.page.click(down.reset!);
     await down.page.click(down.page.find('dialog_confirm', down.page.body)!);
     expect(all(down.page)).toContain(EN['admin.owner_sync.failed']);
+    // Q07-49: the admin session ended (hub restarted) → the dialog closes (no endless spinner) and the sign-in says why
+    const gone = await run(okData);
+    gone.hub.answers['/admin/owner-sync/reset'] = () => jsonResponse(401, { error: { code: 'ADMIN_SESSION_REQUIRED', details: {} } });
+    await gone.page.click(gone.reset!);
+    await gone.page.click(gone.page.find('dialog_confirm', gone.page.body)!);
+    expect(gone.page.find('dialog_confirm', gone.page.body)).toBeFalsy();
+    for (let i = 0; i < 5 && !textOf(gone.page.screen).includes(EN['approve.who']); i += 1) await gone.page.advance();
+    expect(textOf(gone.page.screen)).toContain(EN['approve.who']);
+    expect(EN['admin.owner_sync.session_gone']).toBe('Your sign-in ended, so nothing was reset. Sign in, then press Reset again.');
+    expect(textOf(gone.page.screen)).toContain(EN['admin.owner_sync.session_gone']);
   });
 
   it('[08c #35] [00 row H-1] /admin/food-cost/ shows in the side-nav and on home only with view-reports true and a build; false or a missing key (a sign-in before q2) is hidden', async () => {

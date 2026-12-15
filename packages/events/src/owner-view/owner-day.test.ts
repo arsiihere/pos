@@ -96,6 +96,32 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
     for (const bad of [-1, 1.5, '2']) expect(parse(w(bad)).success, String(bad)).toBe(false);
   });
 
+  it('[Q07-40] money.taxes rows are the report lines: payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor', () => {
+    const doc = ownerDayFixture();
+    const t = (rows: unknown) => ({ ...doc, sums: { ...doc.sums, money: { ...doc.sums.money, taxes: rows } } });
+    const line = { payment_class: 'digital', tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 500, label: 'GST 16%', tax_minor: 16_150 };
+    expect(parse(t([line])).success).toBe(true);
+    expect(parse(t([{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 1 }])).success).toBe(false); // the v0.9.3 row
+    expect(parse(t([{ ...line, payment_class: 'card' }])).success).toBe(false);
+    expect(parse(t([{ ...line, rate_bp: 5.5 }])).success).toBe(false);
+  });
+
+  it('[Q07-1, Q07-9] sums.items_meta is optional: coverage_bp 0..10 000, revenue and open units whole and not negative', () => {
+    const doc = ownerDayFixture();
+    const m = (v: unknown) => ({ ...doc, sums: { ...doc.sums, items_meta: v } });
+    expect(parse(m({ coverage_bp: 9_250, revenue_minor: 40_000, open_units: 3 })).success).toBe(true);
+    expect(parse(m({ coverage_bp: 0, revenue_minor: 0, open_units: 0 })).success).toBe(true);
+    for (const bad of [
+      { coverage_bp: 10_001, revenue_minor: 1, open_units: 0 },
+      { coverage_bp: -1, revenue_minor: 1, open_units: 0 },
+      { coverage_bp: 9_000.5, revenue_minor: 1, open_units: 0 },
+      { coverage_bp: 9_000, revenue_minor: -1, open_units: 0 },
+      { coverage_bp: 9_000, revenue_minor: 1, open_units: -1 },
+      { coverage_bp: 9_000, revenue_minor: 1 },
+      { coverage_bp: 9_000, revenue_minor: 1, open_units: 0, note: 'x' },
+    ]) expect(parse(m(bad)).success, JSON.stringify(bad)).toBe(false);
+  });
+
   it('[v0.9.2 A2, A3, A6, G-11; T30 schema part] utc_offset_ms; after_print on void only; open-bill ref + due_minor; fiscal.acked', () => {
     const doc = ownerDayFixture();
     const meta: Record<string, unknown> = { ...doc.meta };
@@ -133,5 +159,14 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
     const neither: Record<string, unknown> = { ...item };
     delete neither.item_id;
     expect(parse(withItems([neither])).success).toBe(false);
+  });
+
+  it('[07 v0.9.5 §19, Q07-23] an item row may say weighed: true (shown as orders); only true, never on a deal', () => {
+    const doc = ownerDayFixture();
+    const [item, deal] = doc.sums.items as unknown as [Record<string, unknown>, Record<string, unknown>];
+    const withItems = (rows: unknown[]) => ({ ...doc, sums: { ...doc.sums, items: rows } });
+    expect(parse(withItems([{ ...item, weighed: true }])).success).toBe(true);
+    expect(parse(withItems([{ ...item, weighed: false }])).success).toBe(false);
+    expect(parse(withItems([{ ...deal, weighed: true }])).success).toBe(false);
   });
 });

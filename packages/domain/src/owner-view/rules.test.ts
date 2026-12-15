@@ -172,6 +172,8 @@ describe('[07 T7] E10 — fiscal refused (live)', () => {
     expect(rulesOf(d).rows).toEqual([{ id: 'E10', severity: 'high', value_minor: 0, target: { tab: 'home', kind: null, ref: null }, rejected: 1, pending: 3 }]);
     d.live!.fiscal = { pending: 3, acked: 10, rejected: 0 };
     expect(rulesOf(d).rows).toEqual([]);
+    d.live!.fiscal = null; // QA1 MINOR: no fiscal adapter
+    expect(rulesOf(d).rows).toEqual([]);
   });
 });
 
@@ -184,6 +186,7 @@ describe('[07 T7] E15′ — not live (cloud, hub clock C-10)', () => {
     open_business_day_id: 'TODAY',
     open_as_of: C - 30_000,
     hub_last_seen_at: C - 30_000,
+    needs_reset: false, stale_hub_seen_at: null,
     ...o,
   });
   const e15 = (s: OwnerSyncFacts) => rulesOf(open(), C, { ...OPTS, sync: s }).rows.filter((r) => r.id === 'E15');
@@ -214,6 +217,30 @@ describe('[07 T7] E15′ — not live (cloud, hub clock C-10)', () => {
     expect(notLiveState(sync({ last_push_at: C - HOUR }), ['OTHER'])).toBeNull();
   });
 
+  it('[Q07-47, v0.9.4 §3.6] needs_reset → E15′ "needs_reset", even while pushes are fresh and for a view without the open session', () => {
+    expect(e15(sync({ needs_reset: true, stale_hub_seen_at: null }))).toEqual([
+      { id: 'E15', severity: 'high', value_minor: 0, target: { tab: 'home', kind: null, ref: null }, state: 'needs_reset' },
+    ]);
+    expect(notLiveState(sync({ needs_reset: true, stale_hub_seen_at: null }), ['OTHER'])).toBe('needs_reset');
+    expect(notLiveState(sync({ needs_reset: true, stale_hub_seen_at: null, open_business_day_id: null, last_push_at: C - HOUR }), [])).toBe('needs_reset');
+  });
+
+  it('[v0.9.6 §20 Q-2, owner 12-13] the current generation silent > 3 min and a lower generation pushed after its last push → "hub_replaced", on any view', () => {
+    const quiet = { last_push_at: C - 3 * MIN - 1, stale_hub_seen_at: C - 3 * MIN };
+    expect(e15(sync(quiet))[0]).toMatchObject({ state: 'hub_replaced' });
+    expect(notLiveState(sync(quiet), ['OTHER'])).toBe('hub_replaced');
+    expect(notLiveState(sync({ ...quiet, open_business_day_id: null }), [])).toBe('hub_replaced');
+    // no 3-min window on the lower hub's push: the refused hub stops pushing (§7.2), its one push still counts
+    expect(notLiveState(sync({ last_push_at: C - HOUR, stale_hub_seen_at: C - HOUR + 1 }), ['TODAY'])).toBe('hub_replaced');
+    // the current generation pushed within 3 min → not this (the lower hub gets reset_required, nothing more)
+    expect(notLiveState(sync({ stale_hub_seen_at: C - 1_000 }), ['TODAY'])).toBeNull();
+    // the lower push came before the current one's last push (cleared by that push) → the usual E15′ states
+    expect(notLiveState(sync({ last_push_at: C - 3 * MIN - 1, stale_hub_seen_at: C - 3 * MIN - 2 }), ['TODAY'])).toBe('data_delayed');
+    expect(notLiveState(sync({ ...quiet, stale_hub_seen_at: null }), ['TODAY'])).toBe('data_delayed');
+    // needs_reset wins
+    expect(notLiveState(sync({ ...quiet, needs_reset: true }), ['TODAY'])).toBe('needs_reset');
+  });
+
   it('[07 T7] the hub (no sync facts) never fires E15′; Home carries not_live outside the cap', () => {
     expect(composeOwnerView(mergeOwnerDays([open()]), [], NAMES, C, OPTS).home.not_live).toBeNull();
     expect(composeOwnerView(mergeOwnerDays([open()]), [], NAMES, C, { ...OPTS, sync: sync({ last_push_at: C - HOUR, hub_last_seen_at: null }) }).home.not_live).toBe('hub_offline');
@@ -225,7 +252,7 @@ describe('[07 §3.6] order, cap and earlier hub', () => {
 
   it('[07 §3.6] sorted by severity, then Rs', () => {
     const d = withShift(withShift(withShift(dayDoc({ date: FRI, closed: false, id: 'TODAY' }), 600 * RS, true, 0, 'SMALL'), 900 * RS, true, 0, 'MID'), 2_500 * RS, true, 0, 'BIG');
-    d.live!.fiscal.rejected = 1;
+    d.live!.fiscal!.rejected = 1;
     const r = rulesOf(d).rows;
     expect(r.map((x) => [x.id, x.severity, x.value_minor])).toEqual([
       ['E1', 'high', 250_000],
@@ -235,19 +262,24 @@ describe('[07 §3.6] order, cap and earlier hub', () => {
     ]);
   });
 
-  it('[07 §3.6] at most 12 rows plus "N more"', () => {
-    const shifts = Array.from({ length: 15 }, (_, i) => ({ shift_id: `S${i}`, staff_id: 'A', opened_at: i, closed_at: null, expected_minor: 0, counted_minor: 0, variance_minor: (600 + i) * RS, state: null, reason_code: null, not_received_minor: 0 }));
-    const r = evaluateRules({ ...base, cash: { shifts } });
-    expect(r.rows).toHaveLength(RULES_ROWS_MAX);
-    expect(r.total).toBe(15);
-    expect(r.more).toBe(3);
-    expect(r.rows[0]!.value_minor).toBe(614 * RS);
+  it('[07 §3.6 v0.9.5, Q07-43] compose returns at most 50 rows; total counts every condition', () => {
+    const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ shift_id: `S${i}`, staff_id: 'A', opened_at: i, closed_at: null, expected_minor: 0, counted_minor: 0, variance_minor: (600 + i) * RS, state: null, reason_code: null, not_received_minor: 0 }));
+    const r = evaluateRules({ ...base, cash: { shifts: mk(55) } });
+    expect(RULES_ROWS_MAX).toBe(50);
+    expect(r.rows).toHaveLength(50);
+    expect(r.total).toBe(55);
+    expect(r.more).toBe(5);
+    expect(r.rows[0]!.value_minor).toBe(654 * RS);
+    const s = evaluateRules({ ...base, cash: { shifts: mk(15) } });
+    expect(s.rows).toHaveLength(15);
+    expect(s.total).toBe(15);
+    expect(s.more).toBe(0);
   });
 
   it('[07 §3.6] an earlier-hub session drops the live-only rules (E2, E7, E10) but keeps the doc rules', () => {
     const d = withShift(open(), 600 * RS);
     d.live!.to_verify = { count: 1, value_minor: 1, oldest_at: at(FRI, 9) };
-    d.live!.fiscal.rejected = 1;
+    d.live!.fiscal!.rejected = 1;
     d.live!.open_bills = [{ kind: 'bill', ref: 'bill:B1', label: 'x', opened_at: at(FRI, 9), due_minor: 1 }];
     expect(ids(rulesOf(d).rows).sort()).toEqual(['E1', 'E10', 'E2', 'E7']);
     expect(ids(rulesOf(d, at(FRI, 15), { ...OPTS, earlier_hub: ['TODAY'] }).rows)).toEqual(['E1']);

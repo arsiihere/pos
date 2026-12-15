@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
-import { DeskScreen, type DeskScreenProps } from './DeskScreen';
+import { DeskScreen, OUTAGE_CLOSE_MS, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk } from './testing/desk-fake';
 
 // ⚠️ 05 v1.0.76 QA17 (docs/reviews/00-qa17.md, lead rulings 9 Dec 2026), the desk rows.
@@ -17,12 +17,16 @@ const T7 = 'bill-seat-T7';
 
 let m: Mounted;
 let clock = NOW;
+/** lane-05 flaky-01: set when a test ends, so a test that timed out cannot keep ticking the next test's clock */
+let ended = false;
 beforeEach(() => {
   m = mount();
   clock = NOW;
+  ended = false;
   vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
 });
 afterEach(() => {
+  ended = true;
   vi.useRealTimers();
   m.unmount();
   setLanguage('en');
@@ -34,13 +38,23 @@ const press = async (key: string) => {
   act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
   await flush(6);
 };
-const tickFor = async (ms: number) => {
-  for (let t = 0; t < ms; t += 1_000) {
-    clock += 1_000;
-    await act(async () => void vi.advanceTimersByTime(1_000));
+/** Moves the page clock and its timers on by `ms`, `step` at a time (one render of the desk per step). */
+const tickFor = async (ms: number, step = 1_000) => {
+  for (let t = 0; t < ms; t += step) {
+    if (ended) throw new Error('tickFor after the test ended');
+    const d = Math.min(step, ms - t);
+    clock += d;
+    await act(async () => void vi.advanceTimersByTime(d));
     await flush(3);
   }
 };
+/** lane-05 flaky-01: minutes of an untouched pay panel. The desk reads its hold by wall clock, never by counting ticks
+ *  (QA18-2 / QA18-3: a hidden tab's timers are throttled), so the long waits go in 6 s steps: a heartbeat goes at a step
+ *  once 3 s have passed, so two steps in a row (a short one with no heartbeat, then 6 s) stay under the 10 s outage line.
+ *  A 3 min wait is ~30 renders of the desk, not 180 (the test was CPU-bound: 1.3 s idle, past 5 s under load). */
+const IDLE_STEP = 6_000;
+const idleFor = (ms: number) => tickFor(ms, IDLE_STEP);
+if (IDLE_STEP + 3_000 >= OUTAGE_CLOSE_MS) throw new Error('IDLE_STEP must keep two steps under the outage line');
 async function desk(over: Partial<DeskScreenProps> = {}) {
   const data = createFixtureDesk({ now: NOW });
   m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" {...over} />);
@@ -61,18 +75,28 @@ describe('[05 v1.0.76 QA17-1] the pay hold lives while the pay panel is open', (
     await open('T7');
     await press('/');
     expect(cashOpen()).not.toBeNull();
-    await tickFor(179_000);
+    await idleFor(179_000);
     expect(cashOpen(), 'Cash still picked after 2:59 untouched').not.toBeNull();
     expect(types(data), 'never let go silently').not.toContain('StopPaying');
     expect($('[data-still-paying]'), 'not asked before 3 min').toBeNull();
-    expect(types(data).filter((x) => x === 'StartPaying').length, 'the heartbeat every 3 s').toBeGreaterThanOrEqual(55);
+    expect(types(data).filter((x) => x === 'StartPaying').length, 'a heartbeat at every look').toBeGreaterThanOrEqual(Math.floor(179_000 / IDLE_STEP));
+  });
+
+  // lane-05 flaky-01: the 3 s heartbeat, read at the desk's own 1 s tick (was the last line of the 3 min case above:
+  // 55 of 179 s; the same rate here over 30 s)
+  it('the heartbeat every 3 s while the pay panel is open', async () => {
+    const data = await desk();
+    await open('T7');
+    await press('/');
+    await tickFor(30_000);
+    expect(types(data).filter((x) => x === 'StartPaying').length, 'the heartbeat every 3 s').toBeGreaterThanOrEqual(10);
   });
 
   it('3 min with no input → "Still taking payment? · Yes / Let go"; Yes keeps the panel and the hold', async () => {
     const data = await desk();
     await open('T7');
     await press('/');
-    await tickFor(181_000);
+    await idleFor(181_000);
     const ask = $('[data-still-paying]');
     expect(ask, 'asked at 3 min').not.toBeNull();
     expect(ask!.textContent).toContain('Still taking payment?');
@@ -83,7 +107,7 @@ describe('[05 v1.0.76 QA17-1] the pay hold lives while the pay panel is open', (
     m.click($('[data-still-yes]'));
     await flush(4);
     expect($('[data-still-paying]')).toBeNull();
-    await tickFor(60_000);
+    await idleFor(60_000);
     expect(cashOpen(), 'Yes: still paying').not.toBeNull();
     expect(types(data)).not.toContain('StopPaying');
   });
@@ -92,9 +116,9 @@ describe('[05 v1.0.76 QA17-1] the pay hold lives while the pay panel is open', (
     const data = await desk();
     await open('T7');
     await press('/');
-    await tickFor(181_000);
+    await idleFor(181_000);
     expect($('[data-still-paying]')).not.toBeNull();
-    await tickFor(25_000);
+    await idleFor(25_000);
     expect(cashOpen(), 'within the 30 s answer time').not.toBeNull();
     await tickFor(6_000);
     expect(cashOpen(), 'let go').toBeNull();
@@ -107,7 +131,7 @@ describe('[05 v1.0.76 QA17-1] the pay hold lives while the pay panel is open', (
     const data = await desk();
     await open('T7');
     await press('/');
-    await tickFor(181_000);
+    await idleFor(181_000);
     m.click($('[data-still-letgo]'));
     await flush(6);
     expect(cashOpen()).toBeNull();
@@ -118,9 +142,9 @@ describe('[05 v1.0.76 QA17-1] the pay hold lives while the pay panel is open', (
     await desk();
     await open('T7');
     await press('/');
-    await tickFor(150_000);
+    await idleFor(150_000);
     await press('5');
-    await tickFor(150_000);
+    await idleFor(150_000);
     expect($('[data-still-paying]'), '2:30 after the last key').toBeNull();
     expect(cashOpen()).not.toBeNull();
   });

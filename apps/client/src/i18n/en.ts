@@ -1748,6 +1748,13 @@ export const en = {
   'alerts.answer': 'Answer',
   'alerts.open': 'Open',
   'alerts.more_new': '{n} more new',
+  'alerts.stack_waiting': '+{n} waiting',
+  'alerts.band_empty': 'New alerts show here', // ⚠️ 01d v1.3.41 QA26-3: the phone's alert band, empty
+  // ⚠️ 01d v1.3.41 QA26-5: who a waiting request waits for (waitingForText), from the hub's waiting_for
+  'alerts.waiting_for_one': 'waiting for {name}',
+  'alerts.waiting_for_two': 'waiting for {a} or {b}',
+  'alerts.waiting_for_many': 'waiting for {a}, {b} or {n} more',
+  'alerts.waiting_for_none': 'waiting for a manager to sign in',
   // ⚠️ 02b v1.0.33 QR3-5 (QA-R3): how late a Running late banner is
   'alerts.slip_late': 'about {n} min late',
   'alerts.open_inbox': 'Open inbox',
@@ -1794,6 +1801,7 @@ export const en = {
   'alerts.nav.test': 'Test alert',
   'alerts.today': 'Today',
   'alerts.today_business': 'Business day · {date}', // ⚠️ 05 v1.0.83 QA21-F2b
+  'alerts.today_business_closed': 'Business day · {date} · closed', // ⚠️ 05 v1.0.86 QA23-4
   'alerts.empty': 'Nothing needs you right now.',
   'alerts.for_group': 'For {name} · {n} · no device',
   'requests.can_answer': 'You can answer',
@@ -2313,6 +2321,7 @@ export const en = {
   'menu.here': '{n} here',
   'menu.here_kitchen': '0 here · kitchen',
   'cart.title': 'Order',
+  'cart.title_new_bill': 'New bill', // ⚠️ 02b v1.0.62 DN-B86 (QA25T-18)
   'cart.items': '{n} items',
   'cart.empty': 'Tap items to add them',
   'cart.from_counter': 'From the counter',
@@ -2392,7 +2401,11 @@ export const en = {
   'stage.served': 'Served · {time}',
   'stage.sent_back': 'Sent back',
   'stage.served_closed': 'Served · closed',
+  'stage.refunded': 'Refunded', // ⚠️ 02b v1.0.58 DN-B78 (QA22-1)
   'stage.not_tracked': 'Not tracked',
+  'stage.with_you': 'With you', // ⚠️ 02a v1.1.33 DN-103 (QA25T-16)
+  'stage.at_pass': 'Ready at the Pass', // ⚠️ 02a v1.1.33 DN-103
+  'stage.counter_ready': 'Counter ready', // ⚠️ 02a v1.1.33 DN-103
   'stage.counter_served': 'From the counter · Served',
   'stage.no_kitchen': 'No kitchen — serve when ready',
   'stage.weight_pending': 'Weight pending',
@@ -2415,6 +2428,9 @@ export const en = {
   'remove.of': 'Remove {n} of {m} · not cooking yet',
   'remove.printed': 'Its kitchen ticket printed — this is a void now', // ⚠️ 02b QA19-7
   'remove.use_void': 'Already cooking — use Void',
+  'remove.printed_void': 'Ticket printed · use Void', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): a printed line is never free
+  'remove.ticket_printed': 'Ticket printed', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the takeaway's Remove row
+  'remove.reason_sub': 'The order is cancelled — say why',
   'return.title': 'Send back {item}?',
   'return.sub': 'No reason, no charge. A remade dish stays on the bill unless comped.',
   'return.fix': 'Fix',
@@ -2434,6 +2450,12 @@ export const en = {
   'comp.pick_reason': 'Pick a reason',
   // 02b Q-19: the one fixed Other chip sends reason_code 'other' with a required note
   'comp.other': 'Other',
+  // ⚠️ 02b v1.0.58 DN-B73 (QA22-4): the built-in default reason chips (cloud 0028) are words of the app; a chip an owner
+  // typed is shown as typed
+  'comp.reason.late': 'Late',
+  'comp.reason.wrong_item': 'Wrong item',
+  'comp.reason.quality': 'Quality',
+  'comp.reason.guest': 'Guest',
   'comp.note': 'Note',
   'contact.title': 'Customer contact',
   'contact.logged': 'this look is logged',
@@ -2595,6 +2617,7 @@ export const en = {
   'offline.bar_orders_one': 'Reconnecting… 1 order waiting to send',
   'offline.bar_reconnecting': 'Reconnecting…',
   'offline.bar_order_hint': 'Send still works — it waits here',
+  'offline.bar_free_hint': 'Seating a new table needs the hub · rounds on seated tables wait here', // ⚠️ 02b v1.0.62 DN-B84 (QA25T-5)
   // 02a §8 Handover waiting card / Table sheet, 02a-C02–C05 (23b)
   'handover.sent': 'Hand over sent {time}',
   'handover.waiting_answer_late': 'Waiting for an answer — {n} min · ask in person',
@@ -2782,6 +2805,7 @@ export const en = {
   'orders.table': 'Table',
   'orders.opens_table': 'opens the table',
   'orders.empty': 'No open orders',
+  'orders.held_row': '{table} · Held · not sent', // ⚠️ 02a v1.1.33 DN-102 (QA25T-10)
   'orders.load_failed': "Couldn't load the orders.",
   'orders.retry': 'Try again',
   'kiosk.tables': 'Tables',
@@ -2815,7 +2839,9 @@ export const en = {
   'kds.done_early': 'Done already? {elapsed} of {cook} — tap again', // kept for the 03b brief §6 key list; no longer shown
   'kds.done_again': 'Done already? Tap again',
   'kds.done_early_time': '{elapsed} / {cook}',
-  'kds.start_first': 'Tap Start first',
+  'kds.not_started.title': 'Not started yet', // ⚠️ 03b v1.0.43 KQ25-7 (QA25-7; was kds.start_first "Tap Start first")
+  'kds.not_started.body': 'It is marked started and done now.', // ⚠️ 03b v1.0.43 KQ25-7
+  'kds.not_started.ok': 'Start and mark done', // ⚠️ 03b v1.0.43 KQ25-7
   'kds.tap_done': "Tap Done when ready — it won't finish by itself",
   'kds.undo_closed': 'Too late to undo',
   'kds.handed_over': "Already handed over — can't undo",
@@ -2823,6 +2849,7 @@ export const en = {
   'kds.not_saved': 'Not saved · try again',
   'kds.gone': 'This order is no longer in the kitchen',
   'kds.refunded': "Refunded · don't cook",
+  'kds.refunded_set_aside': "Refunded · don't serve · set aside", // ⚠️ 03b v1.0.40 KQ23-5 (QA23-5): a dish already Done
   'kds.refunded_lines': '{lines}',
   'kds.refunded_ok': 'OK',
   'kds.changed': 'Already {stage}',
@@ -2919,7 +2946,6 @@ export const en = {
   'pass.read_only': 'You can see the Pass but not run it. Ask a manager.',
   'pass.point_archived': 'This Pass point is archived. Ask a manager to set up this tablet again.',
   'pass.empty': 'No orders at the Pass',
-  'pass.more_lines': '+{n} more lines',
   'nav.pass': 'Pass',
   // printed tag and reprint (03c-C01–C03)
   'print.reprinting_one': 'Reprinting 1 ticket', // ⚠️ 03c v1.0.22 PQ10-5 (R10-16)
@@ -4334,7 +4360,7 @@ export const en = {
   'billing.report.invoices_n': '{count} invoices',
   'billing.report.invoices_one': '1 invoice',
   // ⚠️ 05 v1.0.73 QA15-16: the stated formula is the one the figure uses (report.ts: net of returns; a bill refunded in full leaves the divisor)
-  'billing.report.per_bill': 'net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)',
+  'billing.report.per_bill': 'net sales ÷ bills (every paid bill, Rs 0 and refunded ones too; a split bill counts once)', // ⚠️ 05 v1.0.84 QA22-12
   'billing.report.fiscal': 'Fiscal',
   'billing.report.kpi_rejected': '{count} not accepted',
   'billing.report.kpi_waiting': '{count} waiting',
@@ -4610,8 +4636,13 @@ export const en = {
   'native.health.socket_up': 'Connected',
   'native.health.socket_connecting': 'Connecting…',
   'native.health.socket_down': 'Down',
-  'native.health.last_frame': 'Last message from the hub',
-  'native.health.last_frame_ago': '{s} s ago',
+  'native.health.last_frame': 'Last alert from the hub',
+  'native.health.last_frame_none': 'None yet',
+  'native.health.age_under_min': 'Under 1 min ago',
+  'native.health.age_min': '{n} min ago',
+  'native.health.age_h': '{h} h {n} min ago',
+  'native.health.silent_on': 'On (silent)',
+  'native.health.off': 'Off',
   'native.health.notifications': 'Notifications allowed',
   'native.health.channel': 'Alert sound {name}',
   'native.health.replaced': 'Alert connection taken over',
@@ -4829,6 +4860,27 @@ export const en = {
   'pass.handed_to_customer': 'Handed to customer',
   'pass.take_payment_first': 'Take payment first',
   'pass.other_items_not_ready': 'Other items of this order are not ready yet',
+  'pass.tidy': 'Tidy', // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): lay the Pass / KDS grid out now (closes the empty slots)
+  'pass.r3.next_round': "Next round", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.next_round_at': "Next round · {time}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.priority': "Late {n} min", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.refunded': "Refunded · don't cook", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.start': "Start", // ⚠️ 03b v1.0.45 KR3-1, KR3-9: the Pass's pills in the screen's language (the KDS stays English, P1)
+  'pass.r3.done': "Done", // ⚠️ 03b v1.0.45 KR3-1, KR3-9
+  'pass.r3.undo': "Undo", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.paid': "Paid", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.unpaid': "Unpaid", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.order_late': "Order late: {n} min past ready-by", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.waiting_pass': "Waiting at the pass: {n} min", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.ready_at': "Ready {time}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.min': "{n} min", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.of_done': "{done} of {all} done", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.due': "Due {amount}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.pays_at_counter': "Pays at counter", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.offline_strip': "{station} screen is offline — cook its dishes from here", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.no_screen_list': "{stations}: no screen", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.own_screens_list': "{stations}: own screens", // ⚠️ 03b v1.0.45 KR3
+  'pass.tidy_n': 'Tidy · {n}',
   'pass.handed_undo': '{identifier} handed to customer · Undo',
   'pass.offline_counter': 'Offline — hand over at the counter',
   'pass.pickup_at': 'Pickup at {time} — use \'Customer is here\' at the counter',
@@ -4968,6 +5020,7 @@ export const en = {
   'tr.void_chip': 'Void · approval',
   'tr.void': 'Void',
   'tr.bill': 'Bill goes from {from} to {to}. Not paid yet, so no refund.',
+  'tr.bill_paid': 'Bill goes from {from} to {to}. {paid} was paid — give back {back} from the bill.',
   'tr.go': 'Remove {n} {item}',
   'tr.go_n': 'Remove {n} items',
   'tr.keep': 'Keep',
@@ -4980,6 +5033,12 @@ export const en = {
   // ---- end L-CLIENT-6b ----
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37) ----
   'billing.desk.returned_units': '{n} returned',
+  'billing.desk.returned_all': 'returned', // ⚠️ 05 v1.0.90 QA25-9: every unit / share came back — no count
+  'billing.desk.returned_shares': '{n} of {m} shares returned', // ⚠️ 05 v1.0.90 QA25-9: a line billed on several receipts
+  'billing.desk.pay_later_making': 'Pay later · being made', // ⚠️ 05 v1.0.90 QA25-10: an unpaid takeaway whose food is not ready
+  'billing.desk.pay_later_ready': 'Pay later · ready', // ⚠️ 05 v1.0.91 QA26-11: a pay-later token of counter items only (ready now)
+  'billing.desk.split_free_with': 'With person {n}', // ⚠️ 05 v1.0.91 QA26-1: a comped line in the split sheet, placed by itself
+  'billing.desk.split_free_goes': 'Goes with {item}', // ⚠️ 05 v1.0.91 QA26-1: its anchor line not placed yet
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29, lane-05/qa1-client-desk) ----
   'billing.desk.take_wallets': 'Wallets · my shift',
   'billing.desk.take_to_verify': '{amount} to verify ({n})',
@@ -4999,6 +5058,7 @@ export const en = {
   'billing.desk.my_requests': 'Your requests waiting',
   'billing.desk.my_request_wait': 'waiting {n} min',
   'billing.desk.my_requests_none': 'None waiting', // ⚠️ 05 v1.0.55 QA5-11 (rail jump): the fixed requests block, empty
+  'billing.desk.my_request_wait_for': '{who} · {n} min', // ⚠️ 01d v1.3.41 QA26-5: who it waits for, then how long
   'billing.desk.take_back': 'Take back',
   'billing.desk.r_miscounted': 'I may have miscounted',
   // ---- end 05 v1.0.47 desk ----
@@ -5351,6 +5411,7 @@ export const en = {
   'dn.t.items': '{n} items',
   'dn.t.food': 'Food',
   'dn.t.held': 'Held',
+  'dn.t.held_n': '{n} held', // ⚠️ 02a v1.1.33 DN-102 (QA25T-10)
   'dn.t.naan_wait': 'Naan waiting',
   'dn.ny.ready': 'Food ready · {n} dishes',
   'dn.ny.ready_sub': 'At the pass',
@@ -5362,6 +5423,7 @@ export const en = {
   'dn.ny.comp_wait': 'Comp waiting · {name}',
   'dn.ny.discount_wait': 'Discount waiting · {name}',
   'dn.ny.approve_own': 'Answered on the manager’s own phone',
+  'dn.ny.approve_here': 'Tap to answer', // ⚠️ 01d v1.3.36 QA23-3
   'dn.z.count': '{n} tables · {f} free',
   'dn.ny.title': 'Needs you',
   'dn.ny.floor': 'Floor now',
@@ -5399,6 +5461,7 @@ export const en = {
   'dn.sl.serve': 'Serve',
   'dn.sl.serve_n': '{n} ready',
   'dn.sl.serve_none': 'nothing ready',
+  'dn.sl.serve_pass': '{n} at the Pass', // ⚠️ 02a v1.1.33 DN-101 (QA25T-8)
   'dn.sl.bill': 'Bill',
   'dn.sl.bill_sub': 'ask · no print',
   'dn.sl.bill_asked': 'asked · {n} min',
@@ -5421,6 +5484,16 @@ export const en = {
   'dn.prom.drinks_k': 'Ready at the counter', // ⚠️ 02a v1.1.21 DN-64 (QA15-11)
   'dn.prom.ready_k': 'Food ready at the pass',
   'dn.prom.ready': '{n} dishes',
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-1 / QA23-9): the box's other places, each with its own dishes
+  'dn.rd.refunded_n': '{n} refunded', // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round header's refunded dishes
+  'dn.n.dishes': '{n} dishes', // ⚠️ 02a v1.1.33 DN-104 (QA25T-21): THE dish unit of the waiter's screens
+  // ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2): the dishes still at the Pass, each served on purpose
+  'dn.prom.at_pass_k': 'Ready at the Pass',
+  'dn.prom.dish': '{n} × {name}',
+  'dn.prom.took': 'Served (I took it)',
+  'dn.prom.took_label': 'Served {n} × {name} · {c}',
+  'dn.prom.row_with_you': 'With you · {names}',
+  'dn.prom.row_counter': 'Ready at the counter · {names}',
   'dn.prom.ready_s': 'Take it now.',
   'dn.prom.part_s': 'Take these now. The rest is still cooking.', // ⚠️ 02a v1.1.22 DN-70 (QA16-2)
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
@@ -5466,8 +5539,11 @@ export const en = {
   'dn.held.send_now': 'Send now',
   'dn.lk.t': '{name} is taking an order here',
   'dn.lk.s': 'You can look, serve and ask for the bill.',
+  'dn.ap.comp': 'Comp waiting · {units} {item}',
   'dn.ap.t': 'Void waiting · {units} {item}',
   'dn.ap.s': 'Asked by {name} · a manager answers on their own phone.',
+  'dn.ap.s_for': 'Asked by {name} · {waiting}', // ⚠️ 01d v1.3.41 QA26-5: who asked, who it waits for (askedByText)
+  'dn.ap.s_anon': 'A manager answers on their own phone.', // ⚠️ 01d v1.3.41 QA26-5: asker not known (an older hub), never "Someone"
   'dn.ap.take_back': 'Take back',
   'dn.ctx.table': 'Table {c}',
   'dn.ctx.table_sub': '{floor} · {g} guests · {who}',
@@ -5659,6 +5735,9 @@ export const en = {
   'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'Refunded', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'send.ready_now': 'Ready now', // ⚠️ 05 v1.0.81 QA21-11
+  'billing.desk.note_required': 'Note (required)', // ⚠️ 05 v1.0.88 QA24-12: the reason needs a note (noteNeeded)
+  'billing.desk.note_optional': 'Note (optional)', // ⚠️ 05 v1.0.88 QA24-12
+  'billing.desk.note_required_why': '{reason} needs a few words: say what happened.', // ⚠️ 05 v1.0.88 QA24-12
   'billing.desk.not_printed_chip': 'Not printed', // ⚠️ 05 v1.0.81 QA21-5
   'billing.desk.ret_err_title': 'Return not asked', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording
   'billing.desk.ret_share': 'Part of this was paid on {refs} · return it there too to give it all back', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share
@@ -5834,18 +5913,35 @@ export const en = {
   'owner_view.tab.leakage': 'Leakage',
   'owner_view.session.today': 'Today',
   'owner_view.session.yesterday': 'Yesterday',
+  'owner_view.session.whole_date': '{d} · whole date ({list})',
+  'owner_view.fresh.closed_range': 'Closed · as of {t}',
   'owner_view.live': 'Live',
   'owner_view.as_of': 'as of {t}',
   'owner_view.as_of_stamp': '{b} · {d} · as of {t}',
+  'owner_view.as_of_stamp_hub': '{d} · as of {t}',
   'owner_view.not_live.offline': 'Not live · hub offline since {t}',
   'owner_view.not_live.delayed': 'Not live · data delayed since {t}',
   'owner_view.not_live.body': 'Figures are as of {t}, not now. They update by themselves when the branch’s hub is back online.',
   'owner_view.not_live.short': 'Not live',
+  'owner_view.not_live.body_delayed': 'Figures are as of {t}, not now. The hub is on but its figures are late; they catch up by themselves.',
+  'owner_view.not_live.reset': 'Not live · The branch hub needs a Reset (was it restored?)',
+  'owner_view.not_live.body_reset': 'Figures are as of {t}, not now. They update once someone at the branch resets owner sync on the hub.',
+  'owner_view.e15_reset': 'Needs a Reset',
+  'owner_view.not_live.replaced': 'Not live · The branch hub needs a Reset (was it replaced?)',
+  'owner_view.e15_sheet.do_replaced': 'The branch hub needs a Reset (was it replaced?). An older hub is still sending. Someone at the branch who can close the business day presses Reset on the Owner sync tile of the hub that should run the branch.',
+  'owner_view.e15_sheet.what': 'The owner app has no fresh figures from this branch’s hub. What you see is as of {t}. Nothing is lost at the branch.',
+  'owner_view.e15_sheet.since': 'Since {t}',
+  'owner_view.e15_sheet.do_offline': 'The hub is offline. Check that the branch’s hub is switched on and has internet; the figures catch up by themselves.',
+  'owner_view.e15_sheet.do_offline_key': 'If the hub is on and has internet, the hub’s key may be refused or it may need a Reset: check the hub admin page.',
+  'owner_view.e15_sheet.do_delayed': 'The hub is on but its figures are late. Ask the branch to check the internet; the figures catch up by themselves.',
+  'owner_view.e15_sheet.do_reset': 'The branch hub needs a Reset (was it restored?). Someone at the branch who can close the business day presses Reset on the hub’s Owner sync tile.',
+  'owner_view.all.not_live_since': 'Not live · since {t}',
   'owner_view.clock_off': 'Hub clock off by {n} min',
   'owner_view.cloud_down': 'Your phone can’t reach the internet. Showing what you saw at {t}.',
   'owner_view.retry': 'Try again',
   'owner_view.earlier_hub': 'From an earlier hub',
-  'owner_view.not_closed_earlier': 'Not closed (earlier hub)',
+  'owner_view.earlier_not_closed': 'From an earlier hub · not closed',
+  'owner_view.line.earlier': '{d} · From an earlier hub · not closed · {rs}',
   'owner_view.earlier_hub_body': 'This day was recorded by the branch’s earlier hub, before it was replaced. It never closed there, so these are its figures up to {t}.',
   'owner_view.branch': 'Branch',
   'owner_view.line.live': '{rs} so far · {cmp} · {eye}',
@@ -5860,6 +5956,7 @@ export const en = {
   'owner_view.line.stale': 'Up to {t}: {rs} · branch not live',
   'owner_view.line.empty': 'Day started {t} · no bills yet',
   'owner_view.line.sub_live': 'Sales after returns, compared at the same time of day.',
+  'owner_view.line.sub': 'Sales after returns.',
   'owner_view.kpi.leakage': 'Total leakage',
   'owner_view.delta.up': '{p}% above',
   'owner_view.delta.down': '{p}% below',
@@ -5867,25 +5964,37 @@ export const en = {
   'owner_view.delta.times': '{x}× usual',
   'owner_view.vs_time': 'vs a usual {wd} by {t}',
   'owner_view.vs_day': 'vs a usual whole {wd}',
+  'owner_view.avg_none': 'no bills',
+  'owner_view.no_sales': 'No sales yet',
+  'owner_view.no_sales_day': 'No sales on this day',
+  'owner_view.usual_zero': 'a usual {wd} has no sales by {t}',
+  'owner_view.usual_zero_day': 'a usual whole {wd} has no sales',
+  'owner_view.vs_range': 'vs usual for these {n} days',
   'owner_view.usual_dates': 'Usual = {dates}',
   'owner_view.no_history': 'Not enough history yet',
   'owner_view.no_history_n': '{have} of 2 past {wd}s so far · comparison starts {d}',
   'owner_view.avg_note': 'net sales ÷ bills',
-  'owner_view.sales_help': 'Includes tax {tax} and service charge {sc}.',
+  'owner_view.sales_help': 'Includes tax and service charge. Before returns, sales had tax {tax} and service charge {sc}.',
+  'owner_view.sales_help_tax': 'Includes tax. Before returns, sales had tax {tax}.',
   'owner_view.unrefunded': '{rs} of returns not yet refunded; Sales will drop by this at close.',
   'owner_view.leak_whole_day': 'so far, vs a usual whole {wd}',
   'owner_view.eye.title': 'Needs your eye',
   'owner_view.eye.high': 'Urgent',
   'owner_view.eye.med': 'Check',
   'owner_view.eye.clear': 'All clear so far',
+  'owner_view.eye.clear_closed': 'All clear',
   'owner_view.eye.more': '{n} more',
+  'owner_view.eye.and_more': 'and {n} more',
   'owner_view.e1': 'Cash short {rs}',
+  // 07 v0.9.8 §22 Q07-74: E1 by sign, absolute amount
+  'owner_view.e1_over': 'Extra cash {rs}',
   'owner_view.e1_s': '{who} shift · counted {t} · {why}',
   'owner_view.e2': '{n} payments to check',
   'owner_view.e2_s': 'Wallet / bank · oldest waiting {d}',
   'owner_view.e3_s': '{n} payment · marked by {who}',
   'owner_view.e4': 'Discounts {x}× a usual {wd}',
   'owner_view.e4_s': '{rs} so far · usual whole day {u}',
+  'owner_view.e4_s_closed': '{rs} · usual whole day {u}',
   'owner_view.e6_void': 'Void after the bill printed',
   'owner_view.e6_reopen': 'Bill reopened',
   'owner_view.e6_s': '{label} · {item} · {who}',
@@ -5926,6 +6035,7 @@ export const en = {
   'owner_view.by_hour': 'Sales by hour',
   'owner_view.by_day': 'Sales by day',
   'owner_view.take.busiest': 'Busiest hour so far: {h}, {rs} (usual {u}).',
+  'owner_view.take.busiest_closed': 'Busiest hour: {h}, {rs} (usual {u}).',
   'owner_view.take.range': '{n} days: {rs} · best day {d}, {b}.',
   'owner_view.avg_days': 'average across days',
   'owner_view.so_far_bar': 'So far',
@@ -5938,6 +6048,7 @@ export const en = {
   'owner_view.items_help': 'Sales counts what customers paid on this day, including tax and service charge, and returns on the day they happen. Item sales count food ordered on this day, before tax, including later returns on it. Orders carried to the next day and returns of earlier days’ food make the two differ.',
   'owner_view.items.col.item': 'Item',
   'owner_view.items.col.units': 'Sold',
+  'owner_view.items.orders_n': '{n} orders',
   'owner_view.items.col.sales': 'Item sales',
   'owner_view.items.col.cost': 'Menu cost',
   'owner_view.items.col.margin': 'Margin',
@@ -5946,8 +6057,8 @@ export const en = {
   'owner_view.categories': 'Categories',
   'owner_view.items_none': 'No item sales on this day.',
   'owner_view.range_err': 'Pick 31 days or fewer.',
-  'owner_view.leak.help': 'All the kinds below added up. Void value is food voided before it was billed: it is not on the day report, so this total is more than the day report’s losses.',
-  'owner_view.void_help': 'Food voided before it was billed, at its menu price. It is not on the day report, so the desk’s “Voids” line shows less.',
+  'owner_view.leak.help': 'All the kinds below added up. Void value is approved voids, plus items removed after the check bill was printed: it is not on the day report, so this total is more than the day report’s losses.',
+  'owner_view.void_help': 'Approved voids, plus items removed after the check bill was printed, at their menu price. Items removed before any print and cancelled orders are not counted. It is not on the day report, so the desk’s “Voids” line shows less.',
   'owner_view.k.return': 'Returns',
   'owner_view.k.void': 'Void value (not on the day report)',
   'owner_view.k.unpaid': 'Handed over unpaid',
@@ -5966,11 +6077,14 @@ export const en = {
   'owner_view.landed': 'Opened from Needs your eye: the marked row.',
   'owner_view.who_line': 'Asked by {a} · approved by {b}',
   'owner_view.cash_shifts': 'Cash per shift',
-  'owner_view.shift_line': '{from}–{to} · expected {e} · counted {c}',
+  'owner_view.shift_line': '{range} · expected {e} · counted {c}',
   'owner_view.shift_open': 'Still open since {t}',
+  'owner_view.shift_still_open': 'Still open',
+  'owner_view.weighed': 'weighed',
   'owner_view.exact': 'Exact',
   'owner_view.signoff_wait': 'Sign-off waiting',
   'owner_view.signed_off': 'Signed off',
+  'owner_view.signoff_disputed': 'Disputed',
   'owner_view.verify_live': '{n} payments · {rs} · oldest {t}',
   'owner_view.verify_n': '{n} payments · oldest since {t}',
   'owner_view.verify_closed': '— only for the open day',
@@ -5978,12 +6092,17 @@ export const en = {
   'owner_view.back_leak': 'Leakage',
   'owner_view.all.title': 'All branches',
   'owner_view.all.line': '{n} branches · {rs} so far · {eye} · {nl}',
+  'owner_view.all.line_past': '{n} branches · {rs} · {eye}',
   'owner_view.all.nl_n': '{n} not live',
   'owner_view.all.nl_0': 'all live',
+  'owner_view.all.closed_n': '{n} days closed',
+  'owner_view.all.all_closed': 'All days closed',
   'owner_view.all.total': 'All {n} branches together',
   'owner_view.all.order': 'Your branch order. Not ranked.',
   'owner_view.all.things': '{n} to look at',
   'owner_view.all.date': 'Fri 11 Dec · today',
+  'owner_view.all.date_today': '{d} · today',
+  'owner_view.all.dates_differ': 'Each branch on its own business date',
   'admin.owner.no_perm': 'You can’t see the owner view',
   'admin.owner.no_perm_b': 'It needs the “View reports” permission. Ask the owner to add it to your role.',
   'admin.owner.sign_in': 'Sign in to see the owner view',
@@ -6003,11 +6122,15 @@ export const en = {
   'owner_view.error.title': 'Couldn’t load this day',
   'owner_view.error.body_cloud': 'Your phone couldn’t reach the owner app. Nothing is lost at the branch.',
   'owner_view.error.body_hub': 'This page couldn’t reach the hub. Nothing is lost.',
+  'owner_view.day_missing': 'This day isn’t available',
+  'owner_view.day_missing_body': 'It may have been replaced or removed at the branch. Nothing is lost.',
+  'owner_view.day_missing_open': 'Open the newest day',
   'owner_view.error.no_access': 'You can’t see this branch’s figures.',
   'owner_view.older_rows': 'Older than the newest 50 rows',
   'owner_view.missing_old': '— not in this day’s record (an older hub version)',
   'owner_view.no_cmp_unclosed': 'no comparison for an unclosed day',
   'owner_view.waste_unvalued': 'Plus {n} cooked waste entries, not valued here (see Daily sheets on the hub).',
+  'owner_view.whole_date_note': 'Whole date: {list}',
   'owner_view.day2_body': 'The first day on {d} is {dr}. These figures are for this day only. Pick the first day from the day list.',
   'owner_view.k.after_print_n': '{n} after bill printed',
   'owner_view.cat.deals': 'Deals',
@@ -6017,6 +6140,8 @@ export const en = {
   'owner_view.range.show': 'Show',
   'owner_view.range_err_n': 'Pick 31 days or fewer. These are {n} days.',
   'owner_view.leak.none_today': 'None today',
+  'owner_view.leak.none': 'None',
+  'owner_view.items_open_units': 'Includes {n} on open bills (not yet charged)',
   'owner_view.e3': 'Wallet not received {rs}',
   'owner_view.e7': 'Open too long · {rs} due',
   'owner_view.e10_pending': '{n} waiting',
@@ -6024,6 +6149,8 @@ export const en = {
   'owner_view.e15_delayed': 'Data delayed',
   'owner_view.open_due': 'Still open {rs} due · {n} bills',
   'owner_view.no_usual': 'no usual yet',
+  'owner_view.no_usual_session': 'No usual for one session of a two-session date',
+  'owner_view.no_usual_session_s': 'no usual for one session of a two-session date',
   'owner_view.loading': 'Loading…',
   'owner_view.picker.open': 'Pick a day',
   'owner_view.shift_of': '{who} shift',
@@ -6035,6 +6162,8 @@ export const en = {
   'owner_view.leak_open': 'Open {kind}',
   'owner_view.all.open': 'Open {b}',
   'owner_view.tax_total': 'Total tax',
+  'owner_view.not_synced': 'Not synced yet',
+  'owner_view.no_days_heard': 'No days yet · hub connected, last heard {t}',
   'owner_view.no_data': 'No data from this branch yet',
   'owner_view.no_data_body': 'Figures show here once the branch’s hub sends its first day.',
   'owner_view.all.no_day': 'No day open on this date',
@@ -6063,12 +6192,19 @@ const ISOLATED = /^[\u2066-\u2068][\s\S]*\u2069$/;
 /** ⚠️ 05 v1.0.58 QA6 NIT ("1 people left", "1 orders"): an English count of exactly 1 takes the singular noun after
  *  its slot — "{n} people" → "{n} person", "{n} orders" → "{n} order", "{count} shifts are" → "{count} shift is". Urdu
  *  (and any text with Arabic script) is left as it is. */
-const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish', things: 'thing' }; // ⚠️ 01d v1.3.25 DN-16: + dishes; ⚠️ 05 v1.0.73 QA15 NIT: + things
+const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish', things: 'thing', times: 'time' }; // ⚠️ 07 QA1 MINOR: + times ("1 time") // ⚠️ 01d v1.3.25 DN-16: + dishes; ⚠️ 05 v1.0.73 QA15 NIT: + things
+// ⚠️ 07 QA1 Q07-24: Urdu nouns whose neighbouring words do not change with the count ("1 ادائیگیاں" → "1 ادائیگی").
+const UR_SINGULAR: Readonly<Record<string, string>> = { ادائیگیاں: 'ادائیگی', برانچیں: 'برانچ' };
 export function singularFor(text: string, ones: readonly string[]): string {
-  if (ones.length === 0 || ARABIC_SCRIPT.test(text)) return text;
+  if (ones.length === 0) return text;
+  if (ARABIC_SCRIPT.test(text)) {
+    let out = text;
+    for (const slot of ones) out = out.replace(new RegExp(`\\{${slot}\\} (${Object.keys(UR_SINGULAR).join('|')})(?=[\\s·]|$)`, 'g'), (_m, noun: string) => `{${slot}} ${UR_SINGULAR[noun]}`);
+    return out;
+  }
   let out = text;
   for (const slot of ones)
-    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes|things))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
+    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes|things|times))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
   return out;
 }
 const isOne = (v: unknown): boolean => v === '1' || v === 1;

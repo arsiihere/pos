@@ -117,6 +117,9 @@ function tokOrder(order_id: string, stage: PointLine['stage'], placed: number, o
 const cards = () => [...m.container.querySelectorAll<HTMLElement>('article.pc')];
 const hubRow = (order_id: string, bill: unknown, extra: Record<string, unknown> = {}) => ({ order_id, order_type: 'takeaway', token: 14, bill, ...extra });
 
+/** ⚠️ 03b v1.0.45 KR3-4: the Due panel's words ("Due Rs 40 · Pays at counter"), one per panel */
+const dueOf = (c: Element) => [...c.querySelectorAll('[data-due] .pc__duet')].map((e) => `${e.querySelector('b')?.textContent ?? ''} · ${e.querySelector('small')?.textContent ?? ''}`);
+
 describe('[03b v1.0.17 §3.4] Pass bag = token (BUG-8)', () => {
   it('a token\'s root and addition are one card; an addition after Ready drops it back to Cooking with no Ready band and no amber', async () => {
     const s = shellWith({ grants: ['run-pass'] });
@@ -132,7 +135,8 @@ describe('[03b v1.0.17 §3.4] Pass bag = token (BUG-8)', () => {
     expect(cards()).toHaveLength(1);
     const c = cards()[0]!;
     expect(c.querySelectorAll('.pl')).toHaveLength(2);
-    expect(c.querySelector('.rd')!.textContent).toBe('Cooking');
+    // ⚠️ 03b v1.0.45 KR3-3: no readiness pill — a cooking card has none of the ready / sent / hold states
+    expect(['ready', 'sent', 'hold'].some((k) => c.classList.contains(k))).toBe(false);
     expect(c.classList.contains('sent')).toBe(false);
     expect(c.classList.contains('pc--late')).toBe(false);
     expect(c.querySelector('.pc__rdy')).toBeNull();
@@ -173,14 +177,15 @@ describe('[03b v1.0.17 §3.4] Pass bag = token (BUG-8)', () => {
     }
   });
 
-  it('a paid root and an unpaid addition: greyed, ONE Due pill with the token total', async () => {
+  // ⚠️ 03b v1.0.45 KR3-4: the Due panel in the main button's place (was a greyed Handed to customer + the Due pill)
+  it('a paid root and an unpaid addition: no Handed to customer, ONE Due panel with the token total', async () => {
     const s = shellWith({ grants: PASS, bills: () => openOrders([hubRow('O1', { state: 'paid', due_minor: 0 }), hubRow('O2', { state: 'due', due_minor: 4_000 })]) });
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([tokOrder('O1', 'done', 600_000), tokOrder('O2', 'done', 60_000)]) } });
     show(s.shell);
     await flush();
     const c = cards()[0]!;
-    expect(c.querySelector<HTMLButtonElement>('.btn--customer')!.disabled).toBe(true);
-    expect([...c.querySelectorAll('.pc__due')].map((e) => e.textContent)).toEqual(['Due Rs 40 — customer pays at counter']);
+    expect(c.querySelector('.btn--customer')).toBeNull();
+    expect(dueOf(c)).toEqual(['Due Rs 40 · Pays at counter']);
   });
 });
 
@@ -193,7 +198,7 @@ describe('[02b v1.0.27 owner 2026-11-28 Q9] one bill, one request, one amount', 
     show(s.shell);
     await flush();
     const c = cards()[0]!;
-    expect([...c.querySelectorAll('.pc__due')].map((e) => e.textContent)).toEqual(['Due Rs 120 — customer pays at counter']);
+    expect(dueOf(c)).toEqual(['Due Rs 120 · Pays at counter']); // ⚠️ v1.0.45 KR3-4: the Due panel
     m.click(c.querySelector<HTMLButtonElement>('[data-ask]'));
     await flush();
     expect(m.container.querySelector('.pass-ask')).toBeNull();
@@ -211,7 +216,7 @@ describe('[03b v1.0.17 §3.4; 02b v1.0.27 Q9] Ask a manager on a bag with two bi
     show(s.shell);
     await flush();
     const c = cards()[0]!;
-    expect([...c.querySelectorAll('.pc__due')].map((e) => e.textContent)).toEqual(['Due Rs 120 — customer pays at counter']);
+    expect(dueOf(c)).toEqual(['Due Rs 120 · Pays at counter']); // ⚠️ v1.0.45 KR3-4: the Due panel
     const asks = [...c.querySelectorAll<HTMLButtonElement>('[data-ask]')];
     expect(asks).toHaveLength(1);
     // the card shows no per-order breakdown; the small button opens the sheet that does (v1.0.17 §8)
@@ -231,7 +236,7 @@ describe('[03b v1.0.17 §3.4; 02b v1.0.27 Q9] Ask a manager on a bag with two bi
     for (const r of rows) expect(r).toContain('Waiting for a manager…');
   });
 
-  it('one order approved, the other still due: still greyed; both approved → enabled', async () => {
+  it('one order approved, the other still due: still the Due panel (no button); both approved → Handed to customer', async () => {
     let approved: string[] = [];
     const s = shellWith({ grants: PASS, bills: () => openOrders([hubRow('O1', { state: 'due', due_minor: 8_000 }, { unpaid_handover_approved: approved.includes('O1') }), hubRow('O2', { state: 'due', due_minor: 4_000 }, { unpaid_handover_approved: approved.includes('O2') })]) });
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([tokOrder('O1', 'done', 600_000), tokOrder('O2', 'done', 60_000)]) } });
@@ -241,7 +246,8 @@ describe('[03b v1.0.17 §3.4; 02b v1.0.27 Q9] Ask a manager on a bag with two bi
     s.raw({ type: 'event', seq: 2, event: { event_id: 'E2', event_type: 'UnpaidHandoverApproved', schema_version: 1, payload: { order_id: 'O1', alert_id: 'AL1', approved_by_staff_id: 'S_MGR', due_minor: 8_000 } } } as WsServerMessage);
     await new Promise((r) => setTimeout(r, 1_100));
     await flush();
-    expect(cards()[0]!.querySelector<HTMLButtonElement>('.btn--customer')!.disabled).toBe(true);
+    expect(cards()[0]!.querySelector('.btn--customer')).toBeNull(); // ⚠️ v1.0.45 KR3-4: no greyed button
+    expect(dueOf(cards()[0]!)).toHaveLength(1);
     approved = ['O1', 'O2'];
     s.raw({ type: 'event', seq: 3, event: { event_id: 'E3', event_type: 'UnpaidHandoverApproved', schema_version: 1, payload: { order_id: 'O2', alert_id: 'AL2', approved_by_staff_id: 'S_MGR', due_minor: 4_000 } } } as WsServerMessage);
     await new Promise((r) => setTimeout(r, 1_100));
@@ -261,7 +267,7 @@ describe('[03b v1.0.19 §8] Ready means bagged', () => {
     show(s.shell);
     await flush();
     let c = cards()[0]!;
-    expect(c.querySelector('.rd')!.textContent).toBe('All done');
+    expect(c.classList.contains('ready')).toBe(true); // ⚠️ v1.0.45 KR3-3: the card's state (was the "All done" pill)
     expect(c.querySelectorAll('.pc__f .btn--ready')).toHaveLength(1);
     expect(c.querySelector('.btn--customer')).toBeNull();
     // marked ready; a remade line finished later, not in the Ready
@@ -271,7 +277,8 @@ describe('[03b v1.0.19 §8] Ready means bagged', () => {
     await new Promise((r) => setTimeout(r, 1_100)); // the catch-up invalidated the bill read (≥ 1 s debounce)
     await flush();
     c = cards()[0]!;
-    expect(c.querySelector('.rd')!.textContent).toBe('Ready');
+    expect(c.classList.contains('sent')).toBe(true); // ⚠️ v1.0.45 KR3-3: "Ready h:mm" in green in the head (was the "Ready" pill)
+    expect(c.querySelector('[data-ready-at]')?.textContent).toMatch(/^Ready \d/);
     expect(c.querySelector('.pc__f .btn--ready')).toBeNull();
     expect(c.querySelector<HTMLButtonElement>('.btn--customer')!.disabled).toBe(false);
   });
@@ -300,7 +307,7 @@ describe('[03b v1.0.31 KQ16-1] QA16-2: part ready is never Ready', () => {
     lines: [line('O3-CHAI', 'O3', 'done', { identifier: tok3, item_name: 'Chai' }), line('O3-PAYE', 'O3', 'added', { identifier: tok3, item_name: 'Paye' })],
   });
 
-  it('Token 3: Chai done + Paye waiting → Bag ready off, reads "1 of 2 ready"; "Hand over 1 of 2 · Paye missing" asks first, then serves only the Chai', async () => {
+  it('Token 3: Chai done + Paye waiting → no Bag ready (⚠️ v1.0.45 KR3-4); "Hand over 1 of 2 · Paye missing" asks first, then serves only the Chai', async () => {
     vi.useFakeTimers();
     try {
       const views = { O3: ov('O3', [sline('O3-CHAI', 'O3'), sline('O3-PAYE', 'O3', { stage: 'added' })]) };
@@ -310,11 +317,9 @@ describe('[03b v1.0.31 KQ16-1] QA16-2: part ready is never Ready', () => {
       await vi.advanceTimersByTimeAsync(0);
       await flush();
       const c = cards()[0]!;
-      const ready = c.querySelector<HTMLButtonElement>('.pc__f .btn--ready')!;
-      expect(ready.disabled).toBe(true);
-      expect(ready.textContent).toBe('1 of 2 ready');
+      // ⚠️ 03b v1.0.45 KR3-4: no Bag ready while it cannot act (was "1 of 2 ready", off)
+      expect(c.querySelector('.pc__f .btn--ready')).toBeNull();
       expect(c.textContent).not.toContain('Bag ready');
-      m.click(ready);
       await flush();
       expect(m.container.textContent).not.toContain('What is ready?');
       const part = c.querySelector<HTMLButtonElement>('[data-part-handover]')!;
@@ -392,14 +397,13 @@ describe('[03b v1.0.31 KQ16-1] QA16-2: part ready is never Ready', () => {
     show(s.shell);
     await flush();
     let c = cards()[0]!;
-    let ready = c.querySelector<HTMLButtonElement>('.pc__f .btn--ready')!;
-    expect(ready.disabled).toBe(true);
-    expect(ready.textContent).toBe('1 of 2 ready');
-    expect(c.textContent).toContain('HOLD AT PASS');
+    // ⚠️ 03b v1.0.45 KR3-3 / KR3-4: no Ready to serve while it cannot act; HOLD AT PASS is the card's state (no pill)
+    expect(c.querySelector('.pc__f .btn--ready')).toBeNull();
+    expect(c.classList.contains('hold')).toBe(true);
     s.raw({ type: 'catch_up', as_of_seq: 2, state: { point_view: view([o('done')]) } });
     await flush();
     c = cards()[0]!;
-    ready = c.querySelector<HTMLButtonElement>('.pc__f .btn--ready')!;
+    const ready = c.querySelector<HTMLButtonElement>('.pc__f .btn--ready')!;
     expect(ready.disabled).toBe(false);
     expect(ready.textContent).toBe('Ready to serve');
   });

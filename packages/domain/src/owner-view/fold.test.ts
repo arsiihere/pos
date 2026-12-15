@@ -78,6 +78,24 @@ describe('[07 v0.9.2 §3.2, A3; T29 fold] clock-hour buckets', () => {
     expect(doc.sums.money.order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 2_000, bills: 1 }, parking: { sales_minor: 2_000, bills: 1 } });
   });
 
+  it('[v0.9.8 §22 Q-21] a sale a reopen undid (undone) adds no bill; the bill counts once, at its next sale if paid again; Σ order-type bills = Σ hour bills = the report\'s bills', () => {
+    const undone = (v: OwnerInvoiceRow): OwnerInvoiceRow => ({ ...v, undone: true });
+    const doc = foldOwnerDay(
+      inputs([
+        sale('B1', at(10), 5_000, 'dine_in'),
+        undone(sale('B2', at(11), 521, 'takeaway')), // reopened, money given back, never paid again
+        credit('B2', at(12), 521, false, 'takeaway'),
+        undone(sale('B3', at(11), 3_000, 'parking')), // reopened and paid again at 13:00
+        credit('B3', at(12, 30), 3_000, false, 'parking'),
+        sale('B3', at(13), 3_200, 'parking'),
+      ]),
+    );
+    const { order_type, hours } = doc.sums.money;
+    expect(order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 0, bills: 0 }, parking: { sales_minor: 3_200, bills: 1 } });
+    expect([hours[10]!.bills, hours[11]!.bills, hours[13]!.bills]).toEqual([1, 0, 1]);
+    expect(hours.reduce((n, b) => n + b.bills, 0)).toBe(2);
+  });
+
   it('an open session leaves out an unrefunded credit (as the X) and reports it; a closed one counts every credit', () => {
     const rows = [sale('B1', at(10), 5_000), credit('B1', at(11), 1_500, true)];
     const open = foldOwnerDay(inputs(rows, { closed: false }));
@@ -91,5 +109,27 @@ describe('[07 v0.9.2 §3.2, A3; T29 fold] clock-hour buckets', () => {
 
   it('no invoices: no buckets', () => {
     expect(foldOwnerDay(inputs([])).sums.money.hours).toEqual([]);
+  });
+});
+
+describe('[Q07-1, Q07-9] items_meta', () => {
+  it('the hub-read coverage and open units go into sums.items_meta as read; none read → none in the doc', () => {
+    const meta = { coverage_bp: 9_250, revenue_minor: 40_000, open_units: 3 };
+    expect(foldOwnerDay({ ...inputs([]), items_meta: meta }).sums.items_meta).toEqual(meta);
+    expect('items_meta' in foldOwnerDay(inputs([])).sums).toBe(false);
+  });
+});
+
+describe('[Q07-40] money.taxes = the report\'s tax lines 1:1', () => {
+  it('one row per report line, in its order, with payment class, tax code, profile, rate and label; never merged by label', () => {
+    const lines = [
+      { tax_code: 'GST', label: 'GST 16%', tax_profile_id: 'TC_FOOD', payment_class: 'cash' as const, rate_bp: 1_600, tax_minor: 175_360 },
+      { tax_code: 'GST', label: 'GST 16%', tax_profile_id: 'TC_FOOD', payment_class: 'digital' as const, rate_bp: 500, tax_minor: 16_150 },
+      { tax_code: 'GST', label: 'Reduced 5%', tax_profile_id: 'TC_RED', payment_class: 'cash' as const, rate_bp: 500, tax_minor: 2_750 },
+    ];
+    const i = inputs([]);
+    const doc = foldOwnerDay({ ...i, report: { ...i.report, sales: { ...i.report.sales, taxes: lines } } as ReportDocInput });
+    expect(doc.sums.money.taxes).toEqual(lines.map(({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor }) => ({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor })));
+    expect(doc.sums.money.sale_tax_minor).toBe(175_360 + 16_150 + 2_750);
   });
 });

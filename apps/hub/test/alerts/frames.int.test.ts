@@ -12,6 +12,7 @@ import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { connectWs, type WsClient } from '../helpers/ws-client';
 import { fakePager, registerFakes, resetFakes } from './fakes';
+import { currentDirectory } from '../../src/auth/guards';
 
 // 01d task 20: ws-frames.ts. §6 batch 3 (card vs lock, device targets, hidden from the answering seat,
 // cumulative alert_closed, may-answer sockets), §3.6 alert_seen, §3.12 details, §7 logging; tests #29, #49.
@@ -291,9 +292,9 @@ describe('01d ws-frames (task 20)', () => {
     expect(cards.map((a) => a.step)).toEqual([0, 1]);
     for (const a of cards) expect(a.card?.details).toEqual(DETAILS);
 
-    const kdsFrames = alertFrames(kdsWs);
-    expect(kdsFrames).toHaveLength(1);
-    expect(kdsFrames[0]).toMatchObject({ alert_id: id, step: 1, set: 'informed', for_staff_id: null });
+    // ⚠️ Changed by 01d v1.3.41 QA26-5 (was: the station socket got the step's lock): a request's device row reaches only
+    // a signed-in person who may answer it — a KDS station socket (no person) gets nothing, so no details either
+    expect(alertFrames(kdsWs)).toEqual([]);
     expect(alertFrames(mode).map((a) => a.step)).toEqual([0, 1]);
     for (const client of [mode, kdsWs]) {
       for (const a of alertFrames(client)) {
@@ -689,5 +690,88 @@ describe('01d ws-frames (task 20)', () => {
     } finally {
       unregisterAlertKind('t_skip_only');
     }
+  });
+});
+
+// ⚠️ 01d v1.3.41 QA26-5 (docs/reviews/00-qa26.md): a request's reminder / escalation step reaches the always-on counters
+// as device rows; on such a row only a signed-in person who may answer the request gets anything — never its requester
+// (Sana's own cash drop came back to her counter as URGENT), never a person without the right (Bilal's comp landed on
+// Sana's counter as "1 request to answer"), never a counter with nobody signed in. The live frames and a reconnect's
+// catch-up read the one predicate (`deviceRowReaches`); `waitingFor` names the people the answer step's cards reach.
+describe('[01d v1.3.41 QA26-5] a request reaches only devices whose signed-in person can answer it', () => {
+  const cleanups: Array<() => Promise<void>> = [];
+  beforeEach(() => registerFakes());
+  afterEach(async () => {
+    for (const cleanup of cleanups.splice(0)) await cleanup();
+    resetFakes();
+  });
+
+  const catchUpIds = (ws: WsClient): string[] => ((ws.messages[0] as { state: { alerts?: { alerts: Array<{ alert_id: string }> } } }).state.alerts?.alerts ?? []).map((a) => a.alert_id);
+
+  it('a cashier (no right) or the requester signed in on a counter gets nothing from the reminder\'s device row; a manager there gets the card; the counter\'s lock socket only when someone there may answer', async () => {
+    const w = await world(cleanups);
+    const cashKiosk = device(w, 'counter 1', 'cashier_kiosk');
+    const waitKiosk = device(w, 'counter 2', 'cashier_kiosk');
+    const mgrKiosk = device(w, 'counter 3', 'cashier_kiosk');
+    const empty = device(w, 'counter 4', 'cashier_kiosk');
+    const mgrPhone = device(w, 'phone', 'phone');
+    const cash = await staffSocket(w, CASH, cashKiosk);
+    const wait = await staffSocket(w, WAIT, waitKiosk); // the requester, signed in on a counter
+    const mgr = await staffSocket(w, MGR, mgrKiosk);
+    const phone = await staffSocket(w, MGR2, mgrPhone);
+    const cashLock = await alertSocket(w, cashKiosk);
+    const mgrLock = await alertSocket(w, mgrKiosk);
+    const emptyLock = await alertSocket(w, empty);
+    const id = raise(w, voidInput()); // step 0: the answerers (MGR, MGR2)
+    await fence(w);
+    // the reminder: the answerers again + every always-on counter
+    append(w, [stepEvent(id, 1, [personRow(MGR, 'answerer'), personRow(MGR2, 'answerer'), deviceRow(cashKiosk), deviceRow(waitKiosk), deviceRow(mgrKiosk), deviceRow(empty)])]);
+    await fence(w);
+    expect(alertFrames(cash.ws), 'QA26-5: a cashier who may not answer gets nothing').toEqual([]);
+    expect(alertFrames(wait.ws), 'QA26-5: the requester never gets their own request back').toEqual([]);
+    expect(alertFrames(cashLock), 'QA26-5: nor the lock socket of a counter where nobody may answer').toEqual([]);
+    expect(alertFrames(emptyLock), 'QA26-5: nor a counter with nobody signed in').toEqual([]);
+    expect(alertFrames(mgr.ws).map((f) => [f.step, f.card !== undefined]), 'a manager on a counter keeps the card (DN-9)').toEqual([
+      [0, true],
+      [1, true],
+    ]);
+    expect(alertFrames(mgrLock).map((f) => f.step), 'the lock socket of a counter where a manager may answer').toEqual([1]);
+    expect(alertFrames(phone.ws).map((f) => f.step)).toEqual([0, 1]);
+
+    // a reconnect lists exactly what the live socket showed (the catch-up reads the same predicate): a fresh session on
+    // each counter (the old one ended)
+    for (const sid of [cash.sessionId, wait.sessionId, mgr.sessionId]) w.hub.deps.db.prepare('UPDATE staff_sessions SET ended_at = 1 WHERE session_id = ?').run(sid);
+    const cashAgain = await staffSocket(w, CASH, cashKiosk);
+    const waitAgain = await staffSocket(w, WAIT, waitKiosk);
+    const mgrAgain = await staffSocket(w, MGR, mgrKiosk);
+    expect(catchUpIds(cashAgain.ws), 'QA26-5: the cashier\'s catch-up').not.toContain(id);
+    expect(catchUpIds(waitAgain.ws), 'QA26-5: the requester\'s catch-up').not.toContain(id);
+    expect(catchUpIds(mgrAgain.ws)).toContain(id);
+  });
+
+  it('`waitingFor` names exactly the people whose staff screens got the request\'s card (what is shown equals what is done)', async () => {
+    const { waitingFor } = await import('../../src/alerts/targets');
+    const w = await world(cleanups);
+    const cashKiosk = device(w, 'counter 1', 'cashier_kiosk');
+    const mgrPhone = device(w, 'phone', 'phone');
+    const waitTab = device(w, 'tablet', 'tablet');
+    const cash = await staffSocket(w, CASH, cashKiosk);
+    const mgr = await staffSocket(w, MGR, mgrPhone);
+    const wait = await staffSocket(w, WAIT, waitTab);
+    const owner = await staffSocket(w, OWNER, device(w, 'owner', 'tablet'));
+    const id = raise(w, voidInput());
+    await fence(w);
+    const carded = [
+      [CASH, cash],
+      [MGR, mgr],
+      [WAIT, wait],
+      [OWNER, owner],
+    ]
+      .filter(([, s]) => alertFrames((s as { ws: WsClient }).ws).some((f) => f.alert_id === id && f.card !== undefined))
+      .map(([who]) => currentDirectory(w.hub.app).get(who as string)!.display_name);
+    const row = w.hub.deps.db.prepare('SELECT request_json, requester_staff_id FROM alerts WHERE alert_id = ?').get(id) as { request_json: string; requester_staff_id: string };
+    const names = waitingFor(currentDirectory(w.hub.app), JSON.parse(row.request_json), row.requester_staff_id, wsHubFor(w.hub.app).connectedSessions(), () => true);
+    expect(carded.length).toBeGreaterThan(0);
+    expect(names, 'QA26-5: "waiting for …" names the people the card reached').toEqual(carded.sort());
   });
 });

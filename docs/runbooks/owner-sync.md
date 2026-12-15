@@ -22,6 +22,26 @@ A restored hub DB holds an older generation and older docs. Its pushes either co
 If the cloud is unreachable, the button answers "not available" and nothing changes: press it again when the hub is
 online. Pressing it twice makes two resets; the hub keeps the last generation (this is safe).
 
+## QA kit only: a hub that ran a 07 build with `0044_owner_view`
+
+Only QA kit hubs ever ran this (no real hub has 07 before its release). 07's hub migration was `0044_owner_view` until
+the module-02b-tk merge (2026-12-15), where 02b's merged `0044_order_lines_served_refunded` kept number 44 and 07's
+became `0045_owner_view`. A kit hub database that applied the old `0044_owner_view` refuses to boot the new build
+(migration checksum error at version 44). Stop the hub, back up the database file, then on it:
+
+```sql
+DROP TABLE owner_days;
+DROP TABLE owner_sync_state;
+DELETE FROM migration_checksums WHERE version = 44 AND name = '0044_owner_view.sql';
+PRAGMA user_version = 43;
+```
+
+Start the hub: it applies `0044_order_lines_served_refunded` and `0045_owner_view`, and the worker rebuilds the owner
+docs. Delete the old record; do not renumber it to 45: applying `0045_owner_view` writes its own version-45 record, and
+a renumbered one makes that insert fail. With `owner_sync_state` gone, the worker resets owner sync
+by itself on its first tick (as on a first start; the cloud must be reachable, else it retries each tick), so the
+rebuilt docs go to the cloud under a new generation. No "Reset owner sync" press is needed.
+
 ## Rebuild a day older than 14 business dates
 
 The worker refreshes closed days of the last 14 business dates by itself. For an older day (for example after a fix),

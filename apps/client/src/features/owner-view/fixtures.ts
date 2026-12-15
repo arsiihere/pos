@@ -44,6 +44,9 @@ const head = (over: Partial<OwnerViewHead> = {}): OwnerViewHead => ({
   dates: ['2026-12-11'],
   sessions: [SESSION_TODAY],
   now: NOW,
+  as_of: NOW, // Q07-44: the data time (server contract v0.9.4)
+  not_live_since: null,
+  not_live: null,
   utc_offset_ms: PKT,
   earlier_hub: [],
   not_closed_earlier_hub: [],
@@ -65,9 +68,10 @@ const MONEY = {
   bills_average_minor: 150_464,
   average_across_days: false,
   taxes: [
-    { class: 'std', label: 'Standard · 16%', tax_minor: 1_893_000 },
-    { class: 'card', label: 'Card rate · 5%', tax_minor: 394_000 },
-    { class: 'drinks', label: 'Drinks · 16%', tax_minor: 274_000 },
+    // Q07-40: the report's lines 1:1 (lane D shows each line's payment class and rate)
+    { payment_class: 'cash' as const, tax_code: 'GST', tax_profile_id: 'TC_STD', rate_bp: 1_600, label: 'Standard · 16%', tax_minor: 1_893_000 },
+    { payment_class: 'digital' as const, tax_code: 'GST', tax_profile_id: 'TC_STD', rate_bp: 500, label: 'Standard · 16%', tax_minor: 394_000 },
+    { payment_class: 'cash' as const, tax_code: 'GST', tax_profile_id: 'TC_DRINKS', rate_bp: 1_600, label: 'Drinks · 16%', tax_minor: 274_000 },
   ],
   hours: TODAY_HOURS,
   h_over: { sales_minor: 0, bills: 0 },
@@ -102,6 +106,7 @@ export const RULES: OwnerRuleRow[] = [
 
 export const HOME: OwnerHomeView = {
   ...head(),
+  scope: 'date', // v0.9.4 Q07-5
   open: true,
   money: MONEY,
   leak_total_minor: 2_300_000,
@@ -182,8 +187,8 @@ export const LEAKS: OwnerLeaksView = {
   ],
   cash: {
     shifts: [
-      { shift_id: 'SH1', staff_id: 'S1', opened_at: at(9, 0), closed_at: at(13, 5), expected_minor: 6_482_000, counted_minor: 6_242_000, variance_minor: -240_000, state: 'waiting', reason_code: 'unknown', not_received_minor: 0 },
-      { shift_id: 'SH2', staff_id: 'S2', opened_at: at(9, 0), closed_at: at(12, 0), expected_minor: 1_830_000, counted_minor: 1_830_000, variance_minor: 0, state: 'signed_off', reason_code: null, not_received_minor: 0 },
+      { shift_id: 'SH1', staff_id: 'S1', opened_at: at(9, 0), closed_at: at(13, 5), expected_minor: 6_482_000, counted_minor: 6_242_000, variance_minor: -240_000, state: 'pending sign-off', reason_code: 'unknown', not_received_minor: 0 },
+      { shift_id: 'SH2', staff_id: 'S2', opened_at: at(9, 0), closed_at: at(12, 0), expected_minor: 1_830_000, counted_minor: 1_830_000, variance_minor: 0, state: 'approved', reason_code: null, not_received_minor: 0 },
       { shift_id: 'SH3', staff_id: 'S4', opened_at: at(13, 5), closed_at: null, expected_minor: null, counted_minor: null, variance_minor: null, state: null, reason_code: null, not_received_minor: 0 },
     ],
   },
@@ -202,15 +207,17 @@ export const SALES: OwnerSalesView = {
   },
   by_date: [{ business_date: '2026-12-11', sales_minor: 20_764_000, bills: 138, usual_minor: 60_280_000, baseline: { ...BASELINE, business_date: '2026-12-11' } }],
   items: [
-    { item_id: 'I1', line_kind: 'item', category_id: 'C1', units: 86, sales_minor: 4_730_000, cost_minor: 1_990_000, uncosted_units: 0 },
-    { item_id: 'I2', line_kind: 'item', category_id: 'C2', units: 41, sales_minor: 2_665_000, cost_minor: 1_120_000, uncosted_units: 0 },
-    { item_id: 'I3', line_kind: 'item', category_id: 'C3', units: 22, sales_minor: 660_000, cost_minor: 0, uncosted_units: 22 },
-    { deal_id: 'D1', line_kind: 'deal', category_id: null, units: 9, sales_minor: 540_000, cost_minor: 210_000, uncosted_units: 0 },
+    { item_id: 'I1', line_kind: 'item', category_id: 'C1', units: 86, sales_minor: 4_730_000, cost_minor: 1_990_000, uncosted_units: 0, status: 'costed' },
+    { item_id: 'I2', line_kind: 'item', category_id: 'C2', units: 41, sales_minor: 2_665_000, cost_minor: 1_120_000, uncosted_units: 0, status: 'costed' },
+    { item_id: 'I3', line_kind: 'item', category_id: 'C3', units: 22, sales_minor: 660_000, cost_minor: 0, uncosted_units: 22, status: 'partial' },
+    { deal_id: 'D1', line_kind: 'deal', category_id: null, units: 9, sales_minor: 540_000, cost_minor: 210_000, uncosted_units: 0, status: 'costed' },
   ],
+  items_coverage: null, // Q07-1: lane D's screens set their own
+  items_open_units: null, // Q07-9
   categories: [
-    { category_id: 'C1', units: 86, sales_minor: 4_730_000, cost_minor: 1_990_000, uncosted_units: 0 },
-    { category_id: 'C2', units: 41, sales_minor: 2_665_000, cost_minor: 1_120_000, uncosted_units: 0 },
-    { category_id: 'C3', units: 22, sales_minor: 660_000, cost_minor: 0, uncosted_units: 22 },
+    { category_id: 'C1', units: 86, sales_minor: 4_730_000, cost_minor: 1_990_000, uncosted_units: 0, status: 'costed' },
+    { category_id: 'C2', units: 41, sales_minor: 2_665_000, cost_minor: 1_120_000, uncosted_units: 0, status: 'costed' },
+    { category_id: 'C3', units: 22, sales_minor: 660_000, cost_minor: 0, uncosted_units: 22, status: 'partial' },
   ],
 };
 
@@ -226,21 +233,29 @@ export const DAYS: OwnerDayRow[] = [
 export const BRANCHES: OwnerBranchesView = {
   business_date: '2026-12-11',
   cards: [
-    { branch_id: 'B1', business_date: '2026-12-11', business_day_id: 'BD-11', sales_minor: 20_764_000, sales_usual: { at: { kind: 'clock', label_minute: 870 }, usual_minor: 18_887_700 }, baseline: BASELINE, leak_total_minor: 2_300_000, rules_n: 5, not_live: null, earlier_hub: false, utc_offset_ms: 18_000_000 },
-    { branch_id: 'B2', business_date: '2026-12-11', business_day_id: 'BD-C', sales_minor: 118_430_000, sales_usual: { at: { kind: 'clock', label_minute: 840 }, usual_minor: 113_870_000 }, baseline: BASELINE, leak_total_minor: 4_120_000, rules_n: 4, not_live: 'hub_offline', earlier_hub: false, utc_offset_ms: 18_000_000 },
-    { branch_id: 'B3', business_date: '2026-12-11', business_day_id: 'BD-R', sales_minor: 6_190_000, sales_usual: { at: { kind: 'clock', label_minute: 870 }, usual_minor: null }, baseline: { weekday: 5, dates: ['2026-12-04'], n: 1 }, leak_total_minor: 210_000, rules_n: 0, not_live: null, earlier_hub: false, utc_offset_ms: 18_000_000 },
+    { branch_id: 'B1', business_date: '2026-12-11', business_day_id: 'BD-11', open: true, sales_minor: 20_764_000, sales_usual: { at: { kind: 'clock', label_minute: 870 }, usual_minor: 18_887_700 }, baseline: BASELINE, leak_total_minor: 2_300_000, rules_n: 5, not_live: null, earlier_hub: false, not_closed_earlier_hub: false, synced: true, last_push_at: null, utc_offset_ms: 18_000_000, as_of: NOW, not_live_since: null },
+    { branch_id: 'B2', business_date: '2026-12-11', business_day_id: 'BD-C', open: true, sales_minor: 118_430_000, sales_usual: { at: { kind: 'clock', label_minute: 840 }, usual_minor: 113_870_000 }, baseline: BASELINE, leak_total_minor: 4_120_000, rules_n: 4, not_live: 'hub_offline', earlier_hub: false, not_closed_earlier_hub: false, synced: true, last_push_at: null, utc_offset_ms: 18_000_000, as_of: NOW - 9 * 60_000, not_live_since: NOW - 9 * 60_000 },
+    { branch_id: 'B3', business_date: '2026-12-11', business_day_id: 'BD-R', open: true, sales_minor: 6_190_000, sales_usual: { at: { kind: 'clock', label_minute: 870 }, usual_minor: null }, baseline: { weekday: 5, dates: ['2026-12-04'], n: 1 }, leak_total_minor: 210_000, rules_n: 0, not_live: null, earlier_hub: false, not_closed_earlier_hub: false, synced: true, last_push_at: null, utc_offset_ms: 18_000_000, as_of: NOW, not_live_since: null },
   ],
   total: { sales_minor: 145_384_000, sales_usual_minor: null, leak_total_minor: 6_630_000, rules_n: 9 },
 };
 
 /** An OwnerApi answering from fixtures; each read can be replaced, and every call is recorded. */
+/** The Home read of a listed session: today's figures, under that session's own date, number and state. */
+function homeReadOf(id: string | null): OwnerHomeRead {
+  const row = DAYS.find((d) => d.business_day_id === id);
+  if (row === undefined || row.business_day_id === HOME.sessions[0]!.business_day_id) return HOME_READ;
+  const session = { ...HOME.sessions[0]!, business_day_id: row.business_day_id, business_date: row.business_date, closed: row.closed, z_no: row.z_no };
+  return { building: false, home: { ...HOME, open: !row.closed, sessions: [session], dates: [row.business_date] } };
+}
+
 export function fixtureApi(over: Partial<OwnerApi> = {}, where: 'hub' | 'cloud' = 'cloud') {
   const calls: string[] = [];
   const answer = <T,>(data: T): Promise<OwnerResult<T>> => Promise.resolve({ ok: true, data });
   const api: OwnerApi = {
     where,
     days: () => (calls.push('days'), answer(DAYS)),
-    home: (id) => (calls.push(`home:${id ?? ''}`), answer(HOME_READ)),
+    home: (id) => (calls.push(`home:${id ?? ''}`), answer(homeReadOf(id))),
     sales: (from, to) => (calls.push(`sales:${from}..${to}`), answer({ building: false as const, view: SALES })),
     leaks: (from, to) => (calls.push(`leaks:${from}..${to}`), answer({ building: false as const, view: LEAKS })),
     ...over,

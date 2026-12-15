@@ -381,6 +381,8 @@ export async function refreshTokens(
       // M49 grace: writes nothing, so the notice stays for the next rotating refresh or login (m1)
       const stored = await credentials.refreshByHash(client, sha256(successor), false);
       if (stored === null) throw new Error('successor missing');
+      // Q07-10: a successor revoked since (sign-out) is never served through the grace
+      if (stored.revoked_at !== null) throw new DomainError('REFRESH_TOKEN_INVALID');
       const issued = issueAccess(row, owner, successor, Number(stored.expires_at), null, deps, now);
       await client.query('COMMIT');
       return issued;

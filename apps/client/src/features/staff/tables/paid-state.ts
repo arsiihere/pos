@@ -19,6 +19,9 @@ export function paidState(tile: Pick<MapTile, 'state'> & Partial<Pick<MapTile, '
   return tile.refunded === true ? { kind: 'paid', refunded: true } : { kind: 'paid' };
 }
 
-/** The paid word: "Paid · N coming", "Paid" or "Refunded" (⚠️ 02a v1.1.20 DN-58). */
-export const paidWordKey = (paid: PaidState): 'dn.st.paid_n' | 'dn.st.paid' | 'dn.st.refunded' =>
-  paid.kind === 'coming' ? 'dn.st.paid_n' : paid.refunded === true ? 'dn.st.refunded' : 'dn.st.paid';
+/** The paid word: "Paid · N coming", "To clean" or "Refunded" (⚠️ 02a v1.1.20 DN-58). ⚠️ 02a v1.1.33 DN-100 (QA25T-7):
+ *  a paid table with nothing coming reads "To clean" (was "Paid") — one label on the tile, the sheet, Needs you and the
+ *  legend. The small "Paid" chip beside Late / Food ready (DN-67) is the bill's and stays. */
+export const paidWordKey = (paid: PaidState): 'dn.st.paid_n' | 'dn.st.clean' | 'dn.st.refunded' =>
+  paid.kind === 'coming' ? 'dn.st.paid_n' : paid.refunded === true ? 'dn.st.refunded' : 'dn.st.clean';
+

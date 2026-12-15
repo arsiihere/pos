@@ -7,6 +7,7 @@ import {
   type OwnerInputs,
   type OwnerInvoiceRow,
   type OwnerItem,
+  type OwnerItemsMeta,
   type OwnerLabelFacts,
   type OwnerLiveInputs,
   type OwnerSessionBounds,
@@ -15,11 +16,12 @@ import {
 } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
-import { CHECK_SHOWED_BEFORE } from '../billing/check-printed.js';
+import { BILL_KEY_FIRST_ORDER, ORDER_CHECK_SHOWED_BEFORE } from '../billing/check-printed.js';
 import { hubBilling } from '../billing/defaults.js';
 import { deskReport } from '../billing/queries/desk-money.js';
 import { loadReportInput } from '../billing/queries/reports.js';
-import { FOOD_COST_DAY_RETURNS_SQL, foodCostDayFrom, type DayReturnRow, type FoodCostDay } from '../inventory/queries/food-cost.js';
+import { FOOD_COST_DAY_RETURNS_SQL, foodCostDayFrom, type DayReturnRow, type FoodCostDay, type FoodCostReads } from '../inventory/queries/food-cost.js';
+import { costInputsFor } from '../inventory/inputs.js';
 import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../inventory/usage.js';
 
 // 07 v0.9.2 §7.1 (R6): the owner build's reads, in order, on `ownerReadDb` only, in ONE read transaction (one
@@ -48,39 +50,54 @@ SELECT b.event_id AS business_day_id, b.business_date, b.seq AS open_seq, b.end_
 
 /**
  * Read 3: the session's invoices (index `invoices_day`), sale and credit, with order type and a return credit's
- * "not refunded yet" (as 05's INVOICES). Session-scoped as 05 R-85: the invoice event between this open and the next.
+ * "not refunded yet" (as 05's INVOICES) and a sale's `undone`: a reopen credit (a credit naming it with no
+ * bill_returns row) of this session (v0.9.8 Q-21; as 05's report bill count). Session-scoped as 05 R-85: the invoice event between this open and the next.
  */
 const INVOICES_SQL = `
 SELECT i.series, i.bill_id, i.issued_at, i.total_minor, i.order_type,
-       CASE WHEN i.series = 'credit' THEN EXISTS (SELECT 1 FROM bill_returns br WHERE br.credit_invoice_id = i.invoice_id AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded
+       CASE WHEN i.series = 'credit' THEN EXISTS (SELECT 1 FROM bill_returns br WHERE br.credit_invoice_id = i.invoice_id AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded,
+       CASE WHEN i.series = 'sale' THEN EXISTS (
+         SELECT 1 FROM invoices c JOIN fiscal_outbox fc ON fc.invoice_id = c.invoice_id
+          WHERE c.bill_id = i.bill_id AND c.series = 'credit' AND c.ref_invoice_id = i.invoice_id AND fc.ord > @open_seq AND fc.ord < @end_seq
+            AND NOT EXISTS (SELECT 1 FROM bill_returns br WHERE br.bill_id = c.bill_id AND br.credit_invoice_id = c.invoice_id)) ELSE 0 END AS undone
   FROM invoices i JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
  WHERE i.business_date = @business_date AND f.ord > @open_seq AND f.ord < @end_seq
  ORDER BY i.issued_at, i.invoice_id`;
 
 /**
- * Read 9 (C-3, N-5; owner G-6): the session's audit rows of 5 actions (not `item_removed` / `order_cancelled`: nothing
- * was cooked or charged, and 05's day report does not count them either), with the payload's codes (never its note) and the
- * line's price and item (`order_lines`). A void's `after_print`: a printed check of one of its order's bills (`bill_orders`),
- * or of its seating's open bill, showed the line before the void (05 `CHECK_SHOWED_BEFORE`). EXISTS, so an order on
- * two bills stays one row.
+ * Read 9 (C-3, N-5; owner G-6): the session's audit rows of 5 actions (not `order_cancelled`, nor an `item_removed`
+ * before any print: nothing was cooked or charged, and 05's day report does not count them either), with the payload's
+ * codes (never its note) and the line's price and item (`order_lines`). A void's `after_print`: a printed check of
+ * any bill its order was on, open or paid (v0.9.7 Q07-68: by bill_orders, seating or bill key; 05
+ * `ORDER_CHECK_SHOWED_BEFORE`), showed the line before the void. EXISTS, so an order on two bills stays one row.
+ * v0.9.6 Q-5: an `item_removed` whose line a printed check showed is read too, with after_print (the fold counts it as
+ * Void value; E6). Its units: the payload's, else the line's removed units (absent = the whole line, 03a Q-4).
+ * Final kit Q07-98: not an `item_removed` on a PAID bill being reopened (a reopen credit of a bill of its order came
+ * before it): that money is in Bills reopened (C-3), so leakage counts it once. Still one statement.
  */
 const AUDIT_SQL = `
+SELECT * FROM (
 SELECT a.seq, a.action, a.actor_staff_id, a.approver_staff_id, a.order_id, a.table_id, a.subject_id, a.amount_minor, a.recorded_at,
        json_extract(e.payload, '$.reason_code') AS reason_code, json_extract(e.payload, '$.comp_category') AS comp_category,
        json_extract(e.payload, '$.consumed_by_kind') AS consumed_by_kind, json_extract(e.payload, '$.refund_minor') AS refund_minor,
-       json_extract(e.payload, '$.units') AS units, json_extract(e.payload, '$.value_minor') AS value_minor,
-       json_extract(e.payload, '$.order_item_id') AS order_item_id, l.unit_price_minor, l.item_id,
-       CASE WHEN a.action = 'item_voided' AND l.order_item_id IS NOT NULL THEN (
-         EXISTS (SELECT 1 FROM bill_orders bo JOIN bills b ON b.bill_id = bo.bill_id
-                  WHERE bo.order_id = a.order_id AND ${CHECK_SHOWED_BEFORE('b', 'l.added_at', 'a.recorded_at')})
-         OR EXISTS (SELECT 1 FROM seating_orders so JOIN bills b ON b.seating_id = so.seating_id
-                     WHERE so.order_id = a.order_id AND b.state <> 'closed' AND ${CHECK_SHOWED_BEFORE('b', 'l.added_at', 'a.recorded_at')}))
-       ELSE 0 END AS after_print
+       CASE WHEN a.action = 'item_removed' THEN COALESCE(json_extract(e.payload, '$.units'), l.removed_units) ELSE json_extract(e.payload, '$.units') END AS units,
+       json_extract(e.payload, '$.value_minor') AS value_minor,
+       json_extract(e.payload, '$.order_item_id') AS order_item_id, l.unit_price_minor, COALESCE(l.item_id, l.deal_id) AS item_id,
+       l.line_kind, l.parent_order_item_id, l.sale_unit,
+       CASE WHEN a.action IN ('item_voided', 'item_removed') AND l.order_item_id IS NOT NULL
+            THEN ${ORDER_CHECK_SHOWED_BEFORE('a.order_id', 'l.added_at', 'a.recorded_at')}
+       ELSE 0 END AS after_print,
+       CASE WHEN a.action = 'item_removed' THEN EXISTS (
+         SELECT 1 FROM bill_orders bo JOIN invoices c ON c.bill_id = bo.bill_id JOIN fiscal_outbox fc ON fc.invoice_id = c.invoice_id
+          WHERE bo.order_id = a.order_id AND c.series = 'credit' AND fc.ord < a.seq
+            AND NOT EXISTS (SELECT 1 FROM bill_returns br WHERE br.credit_invoice_id = c.invoice_id))
+       ELSE 0 END AS in_reopen
   FROM audit_entries a JOIN events e ON e.seq = a.seq
   LEFT JOIN order_lines l ON l.order_item_id = json_extract(e.payload, '$.order_item_id')
- WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_items_returned', 'unpaid_handover_approved')
+ WHERE a.action IN ('item_voided', 'item_removed', 'line_comped', 'comp_removed', 'bill_items_returned', 'unpaid_handover_approved')
    AND a.seq > @open_seq AND a.seq < @end_seq
- ORDER BY a.seq`;
+) WHERE action <> 'item_removed' OR (after_print = 1 AND in_reopen = 0)
+ ORDER BY seq`;
 
 /** Read 11: the session's waste lines (not reversed), with the event's reason (never its note) and the frozen raw cost. */
 const WASTE_SQL = `
@@ -91,14 +108,16 @@ SELECT m.stock_item_id, m.qty_stock_units, m.unit_cost_micro, m.actor_id, json_e
 
 /**
  * Read 12 (§7.5): the label facts of the bills, orders and seatings the doc names: a bill's seating table, else its first
- * order's type / token / car type; an order's type / token / car type and its seating's table; a seating's table. Never a
+ * order's type / token / car type (by bill_orders, else by its bill key: re-check F2); an order's type / token / car type and its seating's table; a seating's table. Never a
  * plate, a name, a phone or a key. Plus MIN(bill_payments.added_at) of the open X's payments to verify (§3.5).
  */
 const LABELS_SQL = `
 SELECT 'bill' AS k, b.bill_id AS id, b.order_type, s.primary_table_id AS table_id, o.token, o.car_type, NULL AS at
   FROM json_each(@bill_ids) j JOIN bills b ON b.bill_id = j.value
   LEFT JOIN seatings s ON s.seating_id = b.seating_id
-  LEFT JOIN orders o ON o.order_id = (SELECT bo.order_id FROM bill_orders bo WHERE bo.bill_id = b.bill_id ORDER BY bo.order_id LIMIT 1)
+  LEFT JOIN orders o ON o.order_id = COALESCE(
+    (SELECT bo.order_id FROM bill_orders bo WHERE bo.bill_id = b.bill_id ORDER BY bo.order_id LIMIT 1),
+    ${BILL_KEY_FIRST_ORDER('b')})
 UNION ALL
 SELECT 'order', o.order_id, o.order_type, s.primary_table_id, o.token, o.car_type, NULL
   FROM json_each(@order_ids) j JOIN orders o ON o.order_id = j.value
@@ -149,7 +168,13 @@ export function namesOf(config: BranchConfig | null, staff: ReadonlyArray<{ staf
     staff: map(staff.map((s) => [s.staff_id, s.display_name] as const)),
     // G-5: a deal's name sits with the items' (ids never clash: both are config ULIDs)
     items: map(config === null ? [] : [...config.items.map((it) => [it.item_id, it.name] as const), ...(config.deals ?? []).map((d) => [d.deal_id, d.name] as const)]),
-    stock_items: map(config === null ? [] : config.stock_items.map((s) => [s.stock_item_id, s.name] as const)),
+    // Q07-17: the config's stock_items are the prepared ones only; raw waste names ingredients, which 08c's
+    // CostInputs memo (every stock item) knows
+    stock_items: map(
+      config === null
+        ? []
+        : [...config.stock_items.map((s) => [s.stock_item_id, s.name] as const), ...[...costInputsFor(config).items.values()].map((s) => [s.stock_item_id, s.name] as const)],
+    ),
     categories: map(config === null ? [] : config.categories.map((c) => [c.category_id, c.name] as const)),
     tables: map(config === null ? [] : config.floors.flatMap((f) => f.tables).map((t) => [t.table_id, t.name] as const)),
     discount_reasons: map(config === null ? [] : hubBilling(config).settings.discount_reasons.map((r) => [r.code, r.label] as const), DISCOUNT_CODE_PATTERN),
@@ -159,17 +184,31 @@ export function namesOf(config: BranchConfig | null, staff: ReadonlyArray<{ staf
 /**
  * §3.3 (R3, C-16), owner G-5: Food cost's `items` rows as the doc carries them: sales = revenue (a decimal string
  * there), a row Food cost cannot cost (`cost_minor` null) counts its units as uncosted; an item's category from the
- * current config, a deal's null ("Deals"). Food cost's own rows, so deal headers and parts follow its rules (C1, m12).
+ * current config, a deal's null ("Deals"); a weighed item (config requires_weighing) says `weighed: true` (v0.9.5, Q07-23). Food cost's own rows, so deal headers and parts follow its rules (C1, m12).
  */
 function itemsOf(config: BranchConfig, rows: FoodCostDay['items']): OwnerItem[] {
   const category = new Map(config.items.map((it) => [it.item_id, it.category_id] as const));
+  const weighed = new Set(config.items.filter((it) => it.requires_weighing).map((it) => it.item_id));
   const out: OwnerItem[] = [];
   for (const r of rows) {
-    const figures = { units: r.units_sold, sales_minor: Number(r.revenue_minor), ...(r.cost_minor === null ? { cost_minor: 0, uncosted_units: r.units_sold } : { cost_minor: r.cost_minor, uncosted_units: 0 }) };
+    // v0.9.6 Q07-1: Food cost's own row status goes with the row (a margin only for 'costed')
+    const figures = { units: r.units_sold, sales_minor: Number(r.revenue_minor), ...(r.cost_minor === null ? { cost_minor: 0, uncosted_units: r.units_sold } : { cost_minor: r.cost_minor, uncosted_units: 0 }), status: r.status };
     if ('deal_id' in r) out.push({ deal_id: r.deal_id, line_kind: 'deal', category_id: null, ...figures });
-    else if (r.line_kind === 'item' || r.line_kind === 'option_child') out.push({ item_id: r.item_id, line_kind: r.line_kind, category_id: category.get(r.item_id) ?? null, ...figures });
+    else if (r.line_kind === 'item' || r.line_kind === 'option_child') out.push({ item_id: r.item_id, line_kind: r.line_kind, category_id: category.get(r.item_id) ?? null, ...figures, ...(weighed.has(r.item_id) ? { weighed: true as const } : {}) });
   }
   return out;
+}
+
+/**
+ * Q07-9 (owner 2026-12-13): the units of `items` on lines not yet charged (no invoice line; a deal part follows its
+ * header, an option child its item), counted by Food cost's own rules: the same function on those lines only. In memory, 0 statements.
+ */
+function openUnits(config: BranchConfig, reads: FoodCostReads, staffNames: Record<string, string>): number {
+  const charged = new Set(reads.invoiceLines.map((il) => il.order_item_id));
+  // a line is charged when it or its parent (a deal part's header, an option child's item) has an invoice line
+  const lines = reads.lines.filter((l) => !charged.has(l.order_item_id) && (l.parent_order_item_id === null || !charged.has(l.parent_order_item_id)));
+  if (lines.length === 0) return 0;
+  return foodCostDayFrom(config, { ...reads, lines }, staffNames).items.reduce((n, r) => n + r.units_sold, 0);
 }
 
 export interface OwnerRead {
@@ -224,8 +263,8 @@ export async function readOwnerInputs(
       };
     }
     await yieldNow();
-    const invoiceRows = db.prepare(INVOICES_SQL).all({ business_date: session.business_date, open_seq: session.open_seq, end_seq: session.end_seq ?? MAX_SEQ }) as Array<Omit<OwnerInvoiceRow, 'unrefunded'> & { unrefunded: number }>; // 3
-    const invoices = invoiceRows.map((v) => ({ ...v, unrefunded: v.unrefunded === 1 }));
+    const invoiceRows = db.prepare(INVOICES_SQL).all({ business_date: session.business_date, open_seq: session.open_seq, end_seq: session.end_seq ?? MAX_SEQ }) as Array<Omit<OwnerInvoiceRow, 'unrefunded' | 'undone'> & { unrefunded: number; undone: number }>; // 3
+    const invoices = invoiceRows.map((v) => ({ ...v, unrefunded: v.unrefunded === 1, undone: v.undone === 1 }));
     await yieldNow();
     // 5–8: Food cost's statements 1–4 (§3.3, C-16), on this snapshot
     const lines = readDayLines(db, business_day_id); // 5
@@ -271,18 +310,27 @@ export async function readOwnerInputs(
             open_bills: open.rows,
             flag_minutes: hubBilling(config).settings.open_bill_flag_minutes,
             to_verify: { count: report.unverified?.count ?? 0, value_minor: report.unverified?.amount_minor ?? 0, oldest_at: oldestToVerify },
-            fiscal: { pending: report.fiscal.pending, acked: report.fiscal.acked, rejected: report.fiscal.rejected },
+            // QA1 MINOR: no fiscal adapter (`none`) → no fiscal row; the X still counts its outbox rows
+            fiscal: hubBilling(config).jurisdiction.adapter_key === 'none' ? null : { pending: report.fiscal.pending, acked: report.fiscal.acked, rejected: report.fiscal.rejected },
           };
     await yieldNow();
     const staff = db.prepare('SELECT staff_id, display_name FROM staff_names').all() as Array<{ staff_id: string; display_name: string }>; // 13
     // read 13 is every staff name: a superset of the eaters' (the lookup is by id). A throw → an empty items section (C-16).
     let items: OwnerItem[] = [];
+    let items_meta: OwnerItemsMeta | undefined;
     try {
-      items = itemsOf(config, foodCostDayFrom(config, { lines, invoiceLines, events, dayRows }, Object.fromEntries(staff.map((s) => [s.staff_id, s.display_name]))).items);
+      const staffNames = Object.fromEntries(staff.map((s) => [s.staff_id, s.display_name]));
+      const day = foodCostDayFrom(config, { lines, invoiceLines, events, dayRows }, staffNames);
+      items = itemsOf(config, day.items);
+      items_meta = { coverage_bp: day.totals.coverage_bp, revenue_minor: Number(day.totals.revenue_minor), open_units: openUnits(config, { lines, invoiceLines, events, dayRows }, staffNames) };
     } catch {
       items = [];
+      items_meta = undefined;
     }
-    return { built_seq, inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, audit, waste, labels, live } };
+    return {
+      built_seq,
+      inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, ...(items_meta === undefined ? {} : { items_meta }), audit, waste, labels, live },
+    };
   } finally {
     db.exec('COMMIT');
   }

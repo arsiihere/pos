@@ -1,7 +1,8 @@
 import { DomainError, type DeviceType, type Permission, type ScreenKey } from '@pos/domain';
 import type { AlertRaisedPayloadV9, AlertTarget } from '@pos/events';
-import { deviceProfile } from '../auth/device-profile.js';
+import { deviceProfile, isDineOnlyTablet } from '../auth/device-profile.js';
 import type { StaffDirectory } from '../auth/staff-directory.js';
+import { counterScreenOfOrder } from '../kds/order-screens.js';
 import type { WriterTx } from '../engine-host/writer.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import type { WsHub } from '../ws/server.js';
@@ -593,6 +594,41 @@ export function mayAnswer(directory: StaffDirectory, request: AlertRequestPart, 
   return covers(directory, range.scope, staffId, requesterId) ? { ok: true } : { ok: false, reason: 'out_of_range' };
 }
 
+/**
+ * ⚠️ 01d v1.3.41 QA26-5: THE rule of a request on a DEVICE row (the reminder / escalation steps' always-on counters,
+ * §3.4 `always_on`, DN-11): a socket of that device gets the request only when the person signed in on it may answer it
+ * now (`mayAnswer`: never its requester or beneficiary, never a person without the right); a device with nobody signed
+ * in gets nothing. A non-request alert is unchanged (every socket of the device). Read by the live frames (`planStep`)
+ * and the catch-up, so a reconnect lists exactly what the live socket showed. Memory; no statement.
+ */
+export function deviceRowReaches(directory: StaffDirectory, request: AlertRequestPart | null, requesterId: string | null, staffId: string | null): boolean {
+  if (request === null) return true;
+  return staffId !== null && mayAnswer(directory, request, requesterId, staffId).ok;
+}
+
+/**
+ * ⚠️ 01d v1.3.41 QA26-5: who a request waits for — the people who may answer it now (`mayAnswer`) with a staff screen
+ * signed in (`reaches`: on a listed device for a money kind, §3.4.3), by display name, sorted, each once: the people the
+ * answer step's cards reach. The requester's counter and the table sheet show it ("waiting for Imran"). Memory over the
+ * hub's socket list; no statement.
+ */
+export function waitingFor(
+  directory: StaffDirectory,
+  request: AlertRequestPart,
+  requesterId: string | null,
+  sessions: ReadonlyArray<{ kind: string; staffId: string | null; deviceId: string }>,
+  reaches: (deviceId: string) => boolean,
+): string[] {
+  const names = new Set<string>();
+  for (const s of sessions) {
+    if (s.kind !== 'staff' || s.staffId === null || !reaches(s.deviceId)) continue;
+    if (!mayAnswer(directory, request, requesterId, s.staffId).ok) continue;
+    const name = directory.get(s.staffId)?.display_name;
+    if (name !== undefined) names.add(name);
+  }
+  return [...names].sort();
+}
+
 // -------------------------------------------------------------------------------------------- presence
 
 /**
@@ -621,12 +657,25 @@ export function listedDevicesOnly(kind: Pick<AlertKind, 'kind' | 'request'>): bo
  * reach `deviceId`? Memory only; a throw counts as allowed (the hook never stops delivery elsewhere).
  */
 export function deviceAllowed(kind: Pick<AlertKind, 'excludesDevice'> | undefined, values: Record<string, unknown>, deviceId: string): boolean {
+  if (pickupOnDineOnly(values, deviceId)) return false;
   if (kind?.excludesDevice === undefined) return true;
   try {
     return !kind.excludesDevice(values, deviceId);
   } catch {
     return true;
   }
+}
+
+/**
+ * ⚠️ 01d v1.3.38 DN-18 (QA25T-13; owner 2026-11-30 DINE O-1, 05a OT-1 / OT-2): an alert about a takeaway / parking
+ * order — its `counter_screen`, or an `order_id` / `order_ids` whose order is one (`counterScreenOfOrder`) — never
+ * reaches an order-taker tablet (a `tablet` showing only Dine in), on any kind, step, route or read. Memory only.
+ */
+export function pickupOnDineOnly(values: Record<string, unknown>, deviceId: string): boolean {
+  if (!isDineOnlyTablet(deviceId)) return false;
+  if (values.counter_screen === 'takeaway' || values.counter_screen === 'parking') return true;
+  const ids: unknown[] = typeof values.order_id === 'string' ? [values.order_id] : Array.isArray(values.order_ids) ? values.order_ids : [];
+  return ids.some((id) => typeof id === 'string' && counterScreenOfOrder(id) !== null);
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   type OwnerDay,
   type OwnerEvidence,
   type OwnerItem,
+  type OwnerItemsMeta,
   type OwnerLeak,
   type OwnerShift,
   type OwnerVoidEvidence,
@@ -40,6 +41,8 @@ export interface OwnerInvoiceRow {
   order_type: 'dine_in' | 'takeaway' | 'parking';
   /** A return's credit whose money has not gone back yet (the X leaves it out). */
   unrefunded: boolean;
+  /** v0.9.8 Q-21: a sale a reopen credit of this session undid (05's report counts no bill for it); absent = false. */
+  undone?: boolean;
 }
 
 export interface OwnerInputs {
@@ -55,7 +58,9 @@ export interface OwnerInputs {
   invoices: readonly OwnerInvoiceRow[];
   /** §3.3 (R3, G-5): Food cost's day rows (reads 5–8 through 08 `foodCostDayFrom`), as the doc carries them. */
   items: readonly OwnerItem[];
-  /** Read 9: the session's audit rows of the 5 leak actions (C-3; owner G-6: not item_removed / order_cancelled), oldest first. */
+  /** Q07-1, Q07-9: Food cost's coverage + revenue and the units not yet charged (the hub works them out with items). */
+  items_meta?: OwnerItemsMeta;
+  /** Read 9: the session's audit rows of the 5 leak actions (C-3; owner G-6: not order_cancelled, nor item_removed before any print; v0.9.6 Q-5), oldest first. */
   audit: readonly OwnerAuditRow[];
   /** Read 11: the session's waste lines, valued by the hub. */
   waste: readonly OwnerWasteRow[];
@@ -80,13 +85,14 @@ export interface OwnerLiveInputs {
   flag_minutes: number;
   /** The X's `deskReport.unverified` count and value; `oldest_at` from read 12's MIN(bill_payments.added_at). */
   to_verify: { count: number; value_minor: number; oldest_at: number | null };
-  fiscal: { pending: number; acked: number; rejected: number };
+  /** null = the branch has no fiscal adapter (QA1 MINOR). */
+  fiscal: { pending: number; acked: number; rejected: number } | null;
 }
 
 /** Read 9: one audit row (`audit_entries` columns, the payload's codes, the line's price and item; C-3, N-5). */
 export interface OwnerAuditRow {
   seq: number;
-  action: 'item_voided' | 'line_comped' | 'comp_removed' | 'bill_items_returned' | 'unpaid_handover_approved';
+  action: 'item_voided' | 'item_removed' | 'line_comped' | 'comp_removed' | 'bill_items_returned' | 'unpaid_handover_approved';
   actor_staff_id: string | null;
   approver_staff_id: string | null;
   order_id: string | null;
@@ -103,7 +109,13 @@ export interface OwnerAuditRow {
   value_minor: number | null;
   order_item_id: string | null;
   unit_price_minor: number | null;
+  /** The line's item, or a deal header's deal (its name is in names.items). */
   item_id: string | null;
+  /** v0.9.8 Q07-76: a deal part folds into its header's row; absent on older inputs. */
+  line_kind?: string | null;
+  /** final kit Q07-100: the line's sale unit (`order_lines.sale_unit`); g / ml = weighed */
+  sale_unit?: string | null;
+  parent_order_item_id?: string | null;
   /** A void: a printed check showed the line before the void (`CHECK_SHOWED_BEFORE`, A2). */
   after_print: boolean;
 }
@@ -132,15 +144,9 @@ export function weekdayOf(business_date: string): number {
 }
 
 /** §3.2: tax by class from the report's tax rows (one row per tax code and label, summed over profiles and classes). */
+/** Q07-40: the report's tax lines 1:1, in its order (payment class, tax code, profile, rate, label). */
 function taxesOf(report: ReportDocInput): OwnerDay['sums']['money']['taxes'] {
-  const by = new Map<string, { class: string; label: string; tax_minor: number }>();
-  for (const t of report.sales.taxes) {
-    const k = `${t.tax_code}\u0000${t.label}`;
-    const row = by.get(k) ?? { class: t.tax_code, label: t.label, tax_minor: 0 };
-    row.tax_minor += t.tax_minor;
-    by.set(k, row);
-  }
-  return [...by.values()];
+  return report.sales.taxes.map(({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor }) => ({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor }));
 }
 
 const HOUR = 3_600_000;
@@ -149,7 +155,8 @@ const HOUR = 3_600_000;
  * §3.2 (A3): hourly buckets by clock hour of the business date — `h = floor((t − day0) / 1 h)`, day0 = local midnight
  * of `business_date` = `Date.UTC(business_date) − utc_offset_ms`; past midnight keeps going (24, 25, …); h < 0 (a clock
  * change) counts in 0; from 36 on into `h_over`. Credits at their own time; an open session leaves out unrefunded
- * credits, as the X does, so Σ = Sales. A bill counts once, in the bucket (and order type) of its first sale invoice.
+ * credits, as the X does, so Σ = Sales. A bill counts once, in the bucket (and order type) of its first sale invoice a
+ * reopen did not undo (v0.9.8 Q-21: as 05's report counts bills).
  */
 function timeline(i: OwnerInputs) {
   const day0 = Date.parse(`${i.session.business_date}T00:00:00Z`) - i.utc_offset_ms;
@@ -166,7 +173,7 @@ function timeline(i: OwnerInputs) {
     const kind = order_type[v.order_type];
     cell.sales_minor += signed;
     kind.sales_minor += signed;
-    if (v.series === 'sale' && !seen.has(v.bill_id)) {
+    if (v.series === 'sale' && v.undone !== true && !seen.has(v.bill_id)) {
       seen.add(v.bill_id);
       cell.bills += 1;
       kind.bills += 1;
@@ -223,14 +230,16 @@ function labeller(i: OwnerInputs) {
   const place = (f: OwnerLabelFacts | undefined, table_id: string | null = null): string => {
     const table = f?.table_id ?? table_id;
     if (f?.order_type === 'takeaway') return `#${f.token ?? '—'}`;
-    if (f?.order_type === 'parking') return `Parking ${f.car_type ?? '—'}`;
+    if (f?.order_type === 'parking') return `Parking ${f.car_type?.toUpperCase() ?? '—'}`; // Q07-36: "Parking SEDAN"
     return `Table ${(table === null ? undefined : n.tables[table]) ?? '—'}`;
   };
   return {
     seating: (id: string) => place(i.labels.seatings[id]),
     bill: (id: string | null | undefined) => place(id == null ? undefined : i.labels.bills[id]),
     order: (id: string | null, table_id: string | null) => place(id === null ? undefined : i.labels.orders[id], table_id),
-    line: (item_id: string | null, units: number | null) => `${(item_id === null ? undefined : n.items[item_id]) ?? '—'} × ${units ?? '—'}`,
+    // final kit Q07-100: a weighed line (sale unit g / ml) has no count to show (kg deferred, §12.3, Q07-23)
+    line: (item_id: string | null, units: number | null, sale_unit?: string | null) =>
+      `${(item_id === null ? undefined : n.items[item_id]) ?? '—'}${sale_unit === 'g' || sale_unit === 'ml' ? ' · weighed' : ` × ${units ?? '—'}`}`,
     shift: (staff_id: string) => `${n.staff[staff_id] ?? '—'} shift`,
   };
 }
@@ -264,7 +273,7 @@ function leaksOf(i: OwnerInputs) {
   const comp = leakOf(
     r.comps.value_minor - r.comps.removals.value_minor,
     compRows.length,
-    compRows.map((c) => att({ value_minor: c.amount_minor ?? c.value_minor ?? 0, requester_id: c.actor_staff_id, approver_id: c.approver_staff_id, reason_code: key(c.comp_category, REASON_CODE_PATTERN) }, (a) => ev(c.recorded_at, refOf('line', c.order_item_id), label.line(c.item_id, c.units), a))),
+    compRows.map((c) => att({ value_minor: c.amount_minor ?? c.value_minor ?? 0, requester_id: c.actor_staff_id, approver_id: c.approver_staff_id, reason_code: key(c.comp_category, REASON_CODE_PATTERN) }, (a) => ev(c.recorded_at, refOf('line', c.order_item_id), label.line(c.item_id, c.units, c.sale_unit), a))),
   );
 
   // reopen: the report's entries (05 patch)
@@ -285,11 +294,23 @@ function leaksOf(i: OwnerInputs) {
     byReason,
   );
 
-  // void (D-1: not on the day report): refund, else units × unit price; A2 after-print over all voids
-  const voided = rows('item_voided').map((v) => ({ v, value: v.refund_minor ?? (v.units ?? 0) * (v.unit_price_minor ?? 0) }));
+  // void (D-1: not on the day report): refund, else units × unit price; A2 after-print over all voids. v0.9.6 Q-5: a
+  // removal after a printed check showed the line is a void too (read 9 sends only those, after_print true)
+  // v0.9.8 Q07-76, v0.9.9 Q-22: a deal part's row folds into a row of its deal (the newest at or before it, else the
+  // first after it), whatever the order or action (02b writes a command's lines in first-touch order, so a part listed
+  // before its deal comes first; a part voided before the deal is removed is another action). A deal is ONE row with
+  // the deal's name and its whole value and counts once; a part with no row of its deal stays its own
+  const acts = [...rows('item_voided'), ...rows('item_removed')].sort((a, b) => a.seq - b.seq).map((v) => ({ v, value: v.refund_minor ?? (v.units ?? 0) * (v.unit_price_minor ?? 0) }));
+  const voided = acts.filter((x) => x.v.line_kind !== 'deal_part' || !acts.some((h) => h.v.line_kind !== 'deal_part' && h.v.order_item_id === x.v.parent_order_item_id));
+  for (const part of acts) {
+    if (part.v.line_kind !== 'deal_part') continue;
+    const heads = voided.filter((h) => h.v.line_kind !== 'deal_part' && h.v.order_item_id === part.v.parent_order_item_id);
+    const head = heads.filter((h) => h.v.seq <= part.v.seq).at(-1) ?? heads[0];
+    if (head !== undefined) head.value += part.value;
+  }
   const voidRows = voided.map(({ v, value }) =>
     att({ value_minor: value, requester_id: v.actor_staff_id, approver_id: v.approver_staff_id, reason_code: key(v.reason_code, REASON_CODE_PATTERN) }, (a) => {
-      const e = ev(v.recorded_at, refOf('line', v.order_item_id), label.line(v.item_id, v.units), a);
+      const e = ev(v.recorded_at, refOf('line', v.order_item_id), label.line(v.item_id, v.units, v.sale_unit), a);
       return e === null ? null : { ...e, after_print: v.after_print };
     }),
   );
@@ -396,7 +417,7 @@ function liveOf(i: OwnerInputs): OwnerDay['live'] {
     const lbl = b.bill_id !== null ? label.bill(b.bill_id) : b.order_id !== null ? label.order(b.order_id, null) : label.seating(b.seating_id!);
     return [{ kind: b.bill_id === null ? ('no_bill' as const) : ('bill' as const), ref, label: lbl, opened_at: b.opened_at, due_minor: b.due_minor }];
   });
-  return { open_bills, flag_minutes: l.flag_minutes, to_verify: { ...l.to_verify }, fiscal: { ...l.fiscal } };
+  return { open_bills, flag_minutes: l.flag_minutes, to_verify: { ...l.to_verify }, fiscal: l.fiscal === null ? null : { ...l.fiscal } };
 }
 
 export function foldOwnerDay(i: OwnerInputs): OwnerDay {
@@ -433,10 +454,11 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
         order_type: t.order_type,
         // C-1, C-2: an array, net = in − out (in is already net of change)
         by_mode: r.payments_by_mode.map((m) => ({ mode_name: m.mode_name, net_minor: m.in_minor - m.out_minor })),
-        // C-7: net per taker
-        takings: r.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor - (t.out_minor ?? 0) })),
+        // C-7: net per taker; v0.9.7 Q07-63: 05's amount_minor is already in − out (report.ts), taken as is
+        takings: r.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor })),
       },
       items: [...i.items],
+      ...(i.items_meta === undefined ? {} : { items_meta: { ...i.items_meta } }),
       leaks,
       evidence,
       cash: { shifts: shiftsOf(r) },

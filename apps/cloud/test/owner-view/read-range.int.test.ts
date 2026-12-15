@@ -62,8 +62,9 @@ describe('[07 §6.3] GET /v1/admin/owner-view/sales and /leaks', () => {
       expect(response.statusCode).toBe(200);
       expect(counter.count).toBe(2);
       const range = all.filter((d) => d.meta.business_date >= from && d.meta.business_date <= to);
-      const pool = all.filter((d) => d.meta.business_date < from);
-      const sync = { cloud_now: T, last_push_at: T, last_hub_time: HUB, open_business_day_id: null, open_as_of: null, hub_last_seen_at: null };
+      // Q07-7: the pool is every doc the read brings, the range's own included (compose takes only earlier dates)
+      const pool = all.filter((d) => d.meta.business_date <= to);
+      const sync = { cloud_now: T, last_push_at: T, last_hub_time: HUB, open_business_day_id: null, open_as_of: null, hub_last_seen_at: null, needs_reset: false, stale_hub_seen_at: null };
       const seen = (await cloud.pool.query(`SELECT hub_last_seen_at::float8 AS h FROM branches WHERE branch_id = $1`, [A])).rows[0]!.h as number | null;
       const expected = composeOwnerView(mergeOwnerDays(range), pool, EMPTY, cloudComposeNow(HUB, T, T), {
         earlier_hub: ['D20261209'],
@@ -74,6 +75,17 @@ describe('[07 §6.3] GET /v1/admin/owner-view/sales and /leaks', () => {
       expect(response.json().data.earlier_hub).toEqual(['D20261209']);
     });
   }
+
+  it('[Q07-7] a 28-date range: each date\'s usual comes from the history pool, dates inside the range included (Mon 7 Dec)', async () => {
+    const all = await seed();
+    const response = await read('sales', `branch_id=${A}&from=2026-11-14&to=2026-12-11`);
+    expect(response.statusCode).toBe(200);
+    const row = (response.json().data as { by_date: Array<{ business_date: string; usual_minor: number | null; baseline: { dates: string[] } }> }).by_date.find((r) => r.business_date === '2026-12-07')!;
+    const mondays = ['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']; // 3 of them inside the range
+    expect(row.baseline.dates).toEqual(mondays);
+    const sales = (date: string) => all.find((d) => d.meta.business_date === date)!.sums.money.sales_minor;
+    expect(row.usual_minor).toBe(mondays.reduce((n, d) => n + sales(d), 0) / 4);
+  });
 
   it('a 31-date range is fine; 32 dates or from > to → 400 VALIDATION_FAILED { field: to } before any statement', async () => {
     await seed();
@@ -89,11 +101,25 @@ describe('[07 §6.3] GET /v1/admin/owner-view/sales and /leaks', () => {
     expect((await read('sales', `branch_id=${A}&from=2026-12-1&to=2026-12-11`)).statusCode).toBe(400);
   });
 
+  it('[v0.9.8 §22 Q07-77] an impossible calendar date in from or to → 400 VALIDATION_FAILED before any statement, never a 500', async () => {
+    await seed();
+    for (const q of ['from=2026-02-30&to=2026-03-02', 'from=2026-12-01&to=2026-12-32', 'from=2026-13-01&to=2026-13-05']) {
+      for (const part of ['sales', 'leaks'] as const) {
+        counter.reset();
+        const response = await read(part, `branch_id=${A}&${q}`);
+        expect(response.statusCode, `${part} ${q}`).toBe(400);
+        expect(response.json().error.code).toBe('VALIDATION_FAILED');
+        expect(counter.count).toBe(0);
+      }
+    }
+  });
+
   it('a range with no visible doc → 404 BUSINESS_DAY_NOT_FOUND', async () => {
     await seed();
     const response = await read('leaks', `branch_id=${A}&from=2027-01-01&to=2027-01-05`);
     expect(response.statusCode).toBe(404);
-    expect(response.json().error).toMatchObject({ code: 'BUSINESS_DAY_NOT_FOUND', details: { business_day_id: null, from: '2027-01-01', to: '2027-01-05' } });
+    // v0.9.7 Q07-19: plus the branch's last push and zone (null zone: this sync row never stored one)
+    expect(response.json().error).toMatchObject({ code: 'BUSINESS_DAY_NOT_FOUND', details: { business_day_id: null, from: '2027-01-01', to: '2027-01-05', last_push_at: T, utc_offset_ms: null } });
   });
 
   it('[T19] a branch the owner may not see → 404 BRANCH_NOT_FOUND before any statement; in ROUTE_CASES', async () => {

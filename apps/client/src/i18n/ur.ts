@@ -14,6 +14,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'food_cost.back': 'سب دن',
   'food_cost.day_open': 'دن ابھی کھلا ہے — اعداد بدلیں گے',
   'food_cost.unreliable': 'ناقابلِ اعتماد — ترکیبیں {pct} % فروخت کا احاطہ کرتی ہیں',
+  'food_cost.status.no_recipe': 'ترکیب نہیں', // final kit Q07-102 (07's margin column)
+  'food_cost.status.partial': 'جزوی',
   'food_cost.sales': 'فروخت (آرڈر کے دن کے حساب سے)',
   'food_cost.menu_cost_sold': 'مینو لاگت — فروخت',
   'food_cost.why_title': 'احاطہ کیوں نہیں',
@@ -350,9 +352,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kds.priority_short': 'ترجیح',
   // ⚠️ 03b v1.0.26 KQ2-3: the early-Done confirm inside the Done button
   'kds.done_again': 'ابھی مکمل؟ دوبارہ دبائیں',
+  'kds.not_started.title': 'ابھی شروع نہیں ہوا', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
+  'kds.not_started.body': 'اسے ابھی شروع اور مکمل لکھا جائے گا۔', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
+  'kds.not_started.ok': 'شروع کریں اور مکمل کریں', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
   'kds.done_early_time': '{elapsed} / {cook}',
   // 03b v1.0.29 KQ14-1 (QA14-14): a refunded bill's unserved lines
   'kds.refunded': 'رقم واپس · نہ پکائیں',
+  'kds.refunded_set_aside': 'رقم واپس · پیش نہ کریں · الگ رکھیں', // ⚠️ 03b v1.0.40 KQ23-5 (QA23-5)
   'kds.refunded_lines': '{lines}',
   'kds.refunded_ok': 'ٹھیک ہے',
   // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4)
@@ -556,6 +562,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.nav.test': 'ٹیسٹ الرٹ',
   'alerts.today': 'آج',
   'alerts.today_business': 'کاروباری دن · {date}', // ⚠️ 05 v1.0.83 QA21-F2b
+  'alerts.today_business_closed': 'کاروباری دن · {date} · بند', // ⚠️ 05 v1.0.86 QA23-4
   'requests.can_answer': 'آپ جواب دے سکتے ہیں',
   'requests.fyi': 'آپ کی اطلاع کے لیے',
   'answer.item': 'آئٹم',
@@ -1096,6 +1103,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'menu.not_counted': 'آج گنا نہیں',
   'menu.not_now': 'ابھی نہیں · {window}',
   'cart.title': 'آرڈر',
+  'cart.title_new_bill': 'نیا بل', // ⚠️ 02b v1.0.62 DN-B86 (QA25T-18)
   'cart.from_counter': 'کاؤنٹر سے',
   'cart.food_together': 'کھانا ایک ساتھ',
   'cart.all_together': 'سب ایک ساتھ',
@@ -1220,6 +1228,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'offline.bar_orders_one': 'دوبارہ جُڑ رہا ہے… 1 آرڈر بھیجنے کے انتظار میں',
   'offline.bar_reconnecting': 'دوبارہ جُڑ رہا ہے…',
   'offline.bar_order_hint': 'بھیجیں اب بھی کام کرتا ہے — آرڈر یہیں انتظار کرے گا',
+  'offline.bar_free_hint': 'نئی میز بٹھانے کے لیے ہب چاہیے · بیٹھی میزوں کے راؤنڈ یہیں انتظار کریں گے', // ⚠️ 02b v1.0.62 DN-B84 (QA25T-5)
   // 02a §8 Handover waiting card / Table sheet, 02a-C02–C05 (23b)
   'handover.sent': 'میز دینے کی درخواست {time} پر بھیجی',
   'handover.waiting_answer_late': 'جواب کا انتظار — {n} منٹ · خود جا کر پوچھیں',
@@ -1373,6 +1382,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'orders.table': 'ٹیبل',
   'orders.opens_table': 'ٹیبل کھلتی ہے',
   'orders.empty': 'کوئی کھلا آرڈر نہیں',
+  'orders.held_row': '{table} · روکا ہوا · نہیں بھیجا', // ⚠️ 02a v1.1.33 DN-102 (QA25T-10)
   'orders.load_failed': 'آرڈر لوڈ نہیں ہو سکے۔',
   'orders.retry': 'دوبارہ کوشش کریں',
   'kiosk.tables': 'ٹیبلز',
@@ -1970,6 +1980,27 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.handed_to_customer': 'گاہک کو دے دیا', // not in strings-table.md; Urdu to confirm
   'pass.take_payment_first': 'پہلے پیسے لیں', // not in strings-table.md; Urdu to confirm
   'pass.other_items_not_ready': 'اس آرڈر کی باقی چیزیں ابھی تیار نہیں', // not in strings-table.md; Urdu to confirm
+  'pass.tidy': 'ترتیب دیں', // ⚠️ 03b v1.0.40 KQ23-15; Urdu to confirm
+  'pass.r3.next_round': "اگلا راؤنڈ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.next_round_at': "اگلا راؤنڈ · {time}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.priority': "{n} منٹ لیٹ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.refunded': "رقم واپس · نہ پکائیں", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.start': "شروع", // ⚠️ 03b v1.0.45 KR3-1, KR3-9: the Pass's pills in the screen's language (the KDS stays English, P1)
+  'pass.r3.done': "ہوگیا", // ⚠️ 03b v1.0.45 KR3-1, KR3-9
+  'pass.r3.undo': "واپس", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.paid': "ادا شدہ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.unpaid': "ادائیگی باقی", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.order_late': "آرڈر لیٹ: وقت سے {n} منٹ زیادہ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.waiting_pass': "پاس پر انتظار: {n} منٹ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.ready_at': "تیار {time}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.min': "{n} منٹ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.of_done': "{done} / {all} ہو گئے", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.due': "باقی {amount}", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.pays_at_counter': "کاؤنٹر پر ادا کرے گا", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.offline_strip': "{station} کی اسکرین بند ہے — اس کی ڈشیں یہیں سے پکوائیں", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.no_screen_list': "{stations}: اسکرین نہیں", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.own_screens_list': "{stations}: اپنی اسکرین", // ⚠️ 03b v1.0.45 KR3
+  'pass.tidy_n': 'ترتیب دیں · {n}',
   'pass.handed_undo': '{identifier} گاہک کو دے دیا · واپس کریں', // not in strings-table.md; Urdu to confirm
   'pass.offline_counter': 'آف لائن — کاؤنٹر پر حوالے کریں', // not in strings-table.md; Urdu to confirm
   'pass.pickup_at': '{time} پر لینا ہے — کاؤنٹر پر \'گاہک آ گیا\' استعمال کریں', // not in strings-table.md; Urdu to confirm
@@ -2111,6 +2142,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tr.void_chip': 'Void · منظوری',
   'tr.void': 'Void',
   'tr.bill': 'بل {from} سے {to} ہو جائے گا۔ ابھی ادا نہیں ہوا، اس لیے کچھ واپس نہیں۔',
+  'tr.bill_paid': 'بل {from} سے {to} ہو جائے گا۔ {paid} ادا ہو چکے — بل سے {back} واپس کریں۔',
   'tr.go': '{n} {item} ہٹائیں',
   'tr.go_n': '{n} آئٹم ہٹائیں',
   'tr.keep': 'رہنے دیں',
@@ -2183,6 +2215,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'offline_boot.none': 'اس ڈیوائس پر کچھ بھیجنے کے لیے باقی نہیں',
   'offline_boot.signin': 'ہب کے جواب دیتے ہی سائن ان خود کھل جائے گا۔',
   'alerts.more_new': '{n} اور نئے',
+  'alerts.stack_waiting': '+{n} انتظار میں',
+  'alerts.band_empty': 'نئے الرٹ یہاں دکھیں گے', // ⚠️ 01d v1.3.41 QA26-3
+  // ⚠️ 01d v1.3.41 QA26-5
+  'alerts.waiting_for_one': '{name} کا انتظار',
+  'alerts.waiting_for_two': '{a} یا {b} کا انتظار',
+  'alerts.waiting_for_many': '{a}، {b} یا {n} اور کا انتظار',
+  'alerts.waiting_for_none': 'مینیجر کے سائن ان کا انتظار',
   'alerts.open_inbox': 'اِن باکس کھولیں',
   'alerts.signin.who': 'کون سائن اِن کر رہا ہے؟',
   'alerts.signin.pick': 'اپنا نام دبائیں، پھر اپنا PIN۔',
@@ -2438,6 +2477,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.sc.reason.other': 'دیگر',
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.returned_units': '{n} واپس',
+  'billing.desk.returned_all': 'واپس', // ⚠️ 05 v1.0.90 QA25-9
+  'billing.desk.returned_shares': '{m} میں سے {n} حصے واپس', // ⚠️ 05 v1.0.90 QA25-9
+  'billing.desk.pay_later_making': 'بعد میں ادائیگی · تیار ہو رہا ہے', // ⚠️ 05 v1.0.90 QA25-10
+  'billing.desk.pay_later_ready': 'بعد میں ادائیگی · تیار', // ⚠️ 05 v1.0.91 QA26-11: a pay-later token of counter items only (ready now)
+  'billing.desk.split_free_with': 'فرد {n} کے ساتھ', // ⚠️ 05 v1.0.91 QA26-1: a comped line in the split sheet, placed by itself
+  'billing.desk.split_free_goes': '{item} کے ساتھ', // ⚠️ 05 v1.0.91 QA26-1: its anchor line not placed yet
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.take_wallets': 'والٹ · میری شفٹ',
   'billing.desk.take_to_verify': '{amount} چیک کرنا باقی ({n})',
@@ -2457,6 +2502,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.my_requests': 'آپ کی درخواستیں منتظر',
   'billing.desk.my_request_wait': '{n} منٹ سے منتظر',
   'billing.desk.my_requests_none': 'کوئی منتظر نہیں',
+  'billing.desk.my_request_wait_for': '{who} · {n} منٹ', // ⚠️ 01d v1.3.41 QA26-5
   'billing.desk.take_back': 'واپس لیں',
   'billing.desk.r_miscounted': 'شاید گنتی میں غلطی ہوئی',
   // ---- end 05 v1.0.47 desk ----
@@ -2870,6 +2916,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.t.items': '{n} آئٹم',
   'dn.t.food': 'کھانا',
   'dn.t.held': 'روکا ہوا',
+  'dn.t.held_n': '{n} روکے ہوئے', // ⚠️ 02a v1.1.33 DN-102 (QA25T-10)
   'dn.t.naan_wait': 'نان رُکے ہیں',
   'dn.ny.ready': 'کھانا تیار · {n} ڈشیں',
   'dn.ny.ready_sub': 'پاس پر',
@@ -2881,6 +2928,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.ny.comp_wait': 'مفت کی منظوری منتظر · {name}',
   'dn.ny.discount_wait': 'رعایت منتظر · {name}',
   'dn.ny.approve_own': 'مینیجر اپنے فون پر جواب دیں گے',
+  'dn.ny.approve_here': 'جواب دینے کے لیے ٹیپ کریں', // ⚠️ 01d v1.3.36 QA23-3
   'dn.z.count': '{n} میزیں · {f} خالی',
   'dn.ny.title': 'آپ کی ضرورت',
   'dn.ny.floor': 'فلور ابھی',
@@ -2917,6 +2965,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.sl.serve': 'سرو کریں',
   'dn.sl.serve_n': '{n} تیار',
   'dn.sl.serve_none': 'کچھ تیار نہیں',
+  'dn.sl.serve_pass': '{n} پاس پر', // ⚠️ 02a v1.1.33 DN-101 (QA25T-8)
   'dn.sl.bill': 'بل',
   'dn.sl.bill_sub': 'مانگیں · پرنٹ نہیں',
   'dn.sl.bill_asked': 'مانگا · {n} منٹ',
@@ -2939,6 +2988,16 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.drinks_k': 'کاؤنٹر پر تیار',
   'dn.prom.ready_k': 'کھانا پاس پر تیار',
   'dn.prom.ready': '{n} ڈشیں',
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-1 / QA23-9): the box's other places, each with its own dishes
+  'dn.rd.refunded_n': '{n} کی رقم واپس', // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round header's refunded dishes
+  'dn.n.dishes': '{n} ڈشیں', // ⚠️ 02a v1.1.33 DN-104 (QA25T-21)
+  // ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2): the dishes still at the Pass, each served on purpose
+  'dn.prom.at_pass_k': 'پاس پر تیار',
+  'dn.prom.dish': '{n} × {name}',
+  'dn.prom.took': 'پیش کر دیا (میں لے گیا)',
+  'dn.prom.took_label': 'پیش کیا {n} × {name} · {c}',
+  'dn.prom.row_with_you': 'آپ کے پاس · {names}',
+  'dn.prom.row_counter': 'کاؤنٹر پر تیار · {names}',
   'dn.prom.ready_s': 'ابھی لے جائیں۔',
   'dn.prom.part_s': 'یہ ابھی لے جائیں۔ باقی ابھی پک رہا ہے۔',
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
@@ -2984,8 +3043,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.held.send_now': 'ابھی بھیجیں',
   'dn.lk.t': '{name} یہاں آرڈر لے رہے ہیں',
   'dn.lk.s': 'آپ دیکھ، پیش اور بل مانگ سکتے ہیں۔',
+  'dn.ap.comp': 'مفت کا انتظار · {units} {item}',
   'dn.ap.t': 'منسوخی کا انتظار · {units} {item}',
   'dn.ap.s': '{name} نے پوچھا · مینیجر اپنے فون پر جواب دیں گے۔',
+  'dn.ap.s_for': '{name} نے پوچھا · {waiting}', // ⚠️ 01d v1.3.41 QA26-5
+  'dn.ap.s_anon': 'مینیجر اپنے فون پر جواب دیں گے۔', // ⚠️ 01d v1.3.41 QA26-5
   'dn.ap.take_back': 'واپس لیں',
   'dn.ctx.table': 'میز {c}',
   'dn.ctx.table_sub': '{floor} · {g} مہمان · {who}',
@@ -3166,6 +3228,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.refunded_net': "پوری رقم واپس · خالص {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'رقم واپس', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'send.ready_now': 'ابھی تیار', // ⚠️ 05 v1.0.81 QA21-11; Urdu to confirm
+  'billing.desk.note_required': 'نوٹ (ضروری)', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
+  'billing.desk.note_optional': 'نوٹ (اختیاری)', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
+  'billing.desk.note_required_why': '{reason} کے لیے چند الفاظ لکھیں: کیا ہوا؟', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
   'billing.desk.not_printed_chip': 'پرنٹ نہیں ہوا', // ⚠️ 05 v1.0.81 QA21-5; Urdu to confirm
   'billing.desk.ret_err_title': 'واپسی نہیں مانگی گئی', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording; Urdu to confirm
   'billing.desk.ret_share': 'اس کا کچھ حصہ {refs} پر ادا ہوا · سب واپس دینے کے لیے وہاں سے بھی واپس کریں', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share; Urdu to confirm
@@ -3431,6 +3496,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.83 QA21-F4: the QA21-9 text ("…and before its ticket prints. After that it is a void."), draft for the native check
   'remove.sub': 'مفت، منظوری کے بغیر، صرف کچن شروع ہونے اور اس کی پرچی چھپنے سے پہلے۔ اس کے بعد یہ ووئڈ ہے۔',
   'remove.use_void': 'پک رہا ہے — ووئڈ کریں',
+  'remove.printed_void': 'ٹکٹ پرنٹ ہو گیا · ووئڈ کریں', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6) draft for the native review
+  'remove.ticket_printed': 'ٹکٹ پرنٹ ہو گیا', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6) draft
+  'remove.reason_sub': 'آرڈر منسوخ ہو جائے گا — وجہ بتائیں',
   'remove.of': '⁨{m}⁩ میں سے ⁨{n}⁩ ہٹائیں · ابھی پک نہیں رہا',
   'return.closed': 'یہ آرڈر بند ہے',
   'return.new_item': 'نئے آئٹم کے طور پر بھیجیں',
@@ -3441,11 +3509,20 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'return.remake': 'دوبارہ بنائیں',
   'return.remake_sub': 'نئی پلیٹ · پورا پکنے کا وقت',
   'comp.other': 'دیگر',
+  // ⚠️ 02b v1.0.58 DN-B73 (QA22-4): the built-in default comp reasons (drafts; native review)
+  'comp.reason.late': 'دیر',
+  'comp.reason.wrong_item': 'غلط آئٹم',
+  'comp.reason.quality': 'معیار',
+  'comp.reason.guest': 'مہمان',
   'void.cancel_order': 'آرڈر منسوخ کریں',
   'stage.counter_served': 'کاؤنٹر سے · پیش',
   'stage.served_closed': 'پیش · بند',
+  'stage.refunded': 'رقم واپس', // ⚠️ 02b v1.0.58 DN-B78 (QA22-1)
   'stage.served': 'پیش · {time}',
   'stage.not_tracked': 'ٹریک نہیں ہوتا',
+  'stage.with_you': 'آپ کے پاس', // ⚠️ 02a v1.1.33 DN-103 (QA25T-16)
+  'stage.at_pass': 'پاس پر تیار', // ⚠️ 02a v1.1.33 DN-103
+  'stage.counter_ready': 'کاؤنٹر پر تیار', // ⚠️ 02a v1.1.33 DN-103
   'stage.no_kitchen': 'کچن نہیں — تیار ہو تو پیش کریں',
   'stage.badge.replacement': 'متبادل',
   'compit.badge': 'دوبارہ بھیجا · مفت کا پوچھے گا',
@@ -3551,19 +3628,36 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.tab.leakage': 'نقصان',
   'owner_view.session.today': 'آج',
   'owner_view.session.yesterday': 'کل',
+  'owner_view.session.whole_date': '{d} · پوری تاریخ ({list})',
+  'owner_view.fresh.closed_range': 'بند · {t} تک',
   'owner_view.live': 'لائیو',
-  'owner_view.as_of': '{t} تک',
-  'owner_view.as_of_stamp': '{b} · {d} · {t} تک',
+  'owner_view.as_of': '{t} تک',
+  'owner_view.as_of_stamp': '{b} · {d} · {t} تک',
+  'owner_view.as_of_stamp_hub': '{d} · {t} تک',
   'owner_view.not_live.offline': 'لائیو نہیں · ہب {t} سے بند',
   'owner_view.not_live.delayed': 'لائیو نہیں · ڈیٹا {t} سے رکا ہوا',
-  'owner_view.not_live.body': 'اعداد {t} تک کے ہیں، ابھی کے نہیں۔ برانچ کا ہب واپس آن لائن ہوتے ہی خود اپڈیٹ ہوں گے۔',
+  'owner_view.not_live.body': 'اعداد {t} تک کے ہیں، ابھی کے نہیں۔ برانچ کا ہب واپس آن لائن ہوتے ہی خود اپڈیٹ ہوں گے۔',
   'owner_view.not_live.short': 'لائیو نہیں',
+  'owner_view.not_live.body_delayed': 'اعداد {t} تک کے ہیں، ابھی کے نہیں۔ ہب آن ہے مگر اعداد دیر سے آ رہے ہیں؛ یہ خود ہی پورے ہو جائیں گے۔',
+  'owner_view.not_live.reset': 'لائیو نہیں · برانچ کے ہب کو ری سیٹ چاہیے (کیا بیک اپ سے بحال ہوا؟)',
+  'owner_view.not_live.body_reset': 'اعداد {t} تک کے ہیں، ابھی کے نہیں۔ برانچ پر ہب میں مالک سے ہم آہنگی ری سیٹ ہوتے ہی اپڈیٹ ہوں گے۔',
+  'owner_view.e15_reset': 'ری سیٹ چاہیے',
+  'owner_view.not_live.replaced': 'لائیو نہیں · برانچ کے ہب کو ری سیٹ چاہیے (کیا ہب بدلا گیا؟)',
+  'owner_view.e15_sheet.do_replaced': 'برانچ کے ہب کو ری سیٹ چاہیے (کیا ہب بدلا گیا؟)۔ ایک پرانا ہب ابھی بھی بھیج رہا ہے۔ برانچ پر جو کاروباری دن بند کر سکتا ہے وہ اس ہب کے "مالک سے ہم آہنگی" ٹائل پر ری سیٹ دبائے جو برانچ چلائے۔',
+  'owner_view.e15_sheet.what': 'مالک کی ایپ کو اس برانچ کے ہب سے تازہ اعداد نہیں ملے۔ جو آپ دیکھ رہے ہیں وہ {t} تک کا ہے۔ برانچ پر کچھ ضائع نہیں ہوا۔',
+  'owner_view.e15_sheet.since': '{t} سے',
+  'owner_view.e15_sheet.do_offline': 'ہب آف لائن ہے۔ دیکھیں کہ برانچ کا ہب آن ہے اور انٹرنیٹ ہے؛ اعداد خود برابر ہو جائیں گے۔',
+  'owner_view.e15_sheet.do_offline_key': 'اگر ہب آن ہے اور انٹرنیٹ ہے تو ہو سکتا ہے ہب کی کلید رد ہو رہی ہو یا اسے ری سیٹ چاہیے: ہب ایڈمن صفحہ دیکھیں۔',
+  'owner_view.e15_sheet.do_delayed': 'ہب آن ہے مگر اعداد دیر سے آ رہے ہیں۔ برانچ سے انٹرنیٹ چیک کروائیں؛ اعداد خود برابر ہو جائیں گے۔',
+  'owner_view.e15_sheet.do_reset': 'برانچ کے ہب کو ری سیٹ چاہیے (کیا بیک اپ سے بحال ہوا؟)۔ برانچ پر جو کاروباری دن بند کر سکتا ہے وہ ہب کے "مالک سے ہم آہنگی" ٹائل پر ری سیٹ دبائے۔',
+  'owner_view.all.not_live_since': 'لائیو نہیں · {t} سے',
   'owner_view.clock_off': 'ہب کی گھڑی {n} منٹ غلط',
   'owner_view.cloud_down': 'آپ کا فون انٹرنیٹ سے نہیں جڑ رہا۔ {t} والا منظر دکھایا جا رہا ہے۔',
   'owner_view.retry': 'دوبارہ کوشش',
   'owner_view.earlier_hub': 'پچھلے ہب سے',
-  'owner_view.not_closed_earlier': 'بند نہیں ہوا (پچھلا ہب)',
-  'owner_view.earlier_hub_body': 'یہ دن برانچ کے پچھلے ہب نے درج کیا تھا، اسے بدلنے سے پہلے۔ وہاں یہ بند نہیں ہوا، اس لیے یہ {t} تک کے اعداد ہیں۔',
+  'owner_view.earlier_not_closed': 'پچھلے ہب سے · بند نہیں ہوا',
+  'owner_view.line.earlier': '{d} · پچھلے ہب سے · بند نہیں ہوا · {rs}',
+  'owner_view.earlier_hub_body': 'یہ دن برانچ کے پچھلے ہب نے درج کیا تھا، اسے بدلنے سے پہلے۔ وہاں یہ بند نہیں ہوا، اس لیے یہ {t} تک کے اعداد ہیں۔',
   'owner_view.branch': 'برانچ',
   'owner_view.line.live': 'آج اب تک {rs} · {cmp} · {eye}',
   'owner_view.line.closed': '{d} بند ہوا · {rs} · {cmp} · {eye}',
@@ -3571,38 +3665,50 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.line.down': 'عام {wd} سے {p}% کم',
   'owner_view.line.same': 'عام {wd} جتنا',
   'owner_view.line.first': 'یہاں پہلا {wd} · ابھی موازنہ نہیں',
-  'owner_view.line.eye_n': '{n} چیزیں دیکھنی ہیں',
+  'owner_view.line.eye_n': '{n} چیزیں دیکھنی ہیں',
   'owner_view.line.eye_1': '1 چیز دیکھنی ہے',
   'owner_view.line.eye_0': 'سب ٹھیک',
-  'owner_view.line.stale': '{t} تک: {rs} · برانچ لائیو نہیں',
+  'owner_view.line.stale': '{t} تک: {rs} · برانچ لائیو نہیں',
   'owner_view.line.empty': 'دن {t} پر شروع ہوا · ابھی کوئی بل نہیں',
   'owner_view.line.sub_live': 'واپسی کے بعد فروخت، دن کے اسی وقت سے موازنہ۔',
+  'owner_view.line.sub': 'واپسی کے بعد فروخت۔',
   'owner_view.kpi.leakage': 'کل نقصان',
   'owner_view.delta.up': '{p}% زیادہ',
   'owner_view.delta.down': '{p}% کم',
   'owner_view.delta.same': 'معمول جتنا',
   'owner_view.delta.times': 'معمول سے {x} گنا',
-  'owner_view.vs_time': 'عام {wd} کے {t} تک سے',
+  'owner_view.vs_time': 'عام {wd} کے {t} تک سے',
   'owner_view.vs_day': 'پورے عام {wd} سے',
+  'owner_view.avg_none': 'کوئی بل نہیں',
+  'owner_view.no_sales': 'ابھی کوئی فروخت نہیں',
+  'owner_view.no_sales_day': 'اس دن کوئی فروخت نہیں',
+  'owner_view.usual_zero': 'عام {wd} کو {t} تک کوئی فروخت نہیں',
+  'owner_view.usual_zero_day': 'پورے عام {wd} کو کوئی فروخت نہیں',
+  'owner_view.vs_range': 'ان {n} دنوں کے عام سے',
   'owner_view.usual_dates': 'معمول = {dates}',
   'owner_view.no_history': 'ابھی کافی پرانا ریکارڈ نہیں',
   'owner_view.no_history_n': 'اب تک {have} پچھلے {wd} · موازنہ {d} سے شروع',
   'owner_view.avg_note': 'خالص فروخت ÷ بل',
-  'owner_view.sales_help': 'ٹیکس {tax} اور سروس چارج {sc} شامل ہیں۔',
+  'owner_view.sales_help': 'ٹیکس اور سروس چارج شامل ہیں۔ واپسی سے پہلے، فروخت میں ٹیکس {tax} اور سروس چارج {sc} تھا۔',
+  'owner_view.sales_help_tax': 'ٹیکس شامل ہے۔ واپسی سے پہلے، فروخت میں ٹیکس {tax} تھا۔',
   'owner_view.unrefunded': '{rs} کی واپسی ابھی لوٹائی نہیں گئی؛ دن بند ہونے پر فروخت اتنی کم ہو جائے گی۔',
   'owner_view.leak_whole_day': 'اب تک، پورے عام {wd} سے',
   'owner_view.eye.title': 'توجہ طلب',
   'owner_view.eye.high': 'فوری',
   'owner_view.eye.med': 'دیکھیں',
   'owner_view.eye.clear': 'اب تک سب ٹھیک ہے',
+  'owner_view.eye.clear_closed': 'سب ٹھیک رہا',
   'owner_view.eye.more': '{n} اور',
+  'owner_view.eye.and_more': 'اور {n} مزید',
   'owner_view.e1': 'کیش {rs} کم',
+  'owner_view.e1_over': 'کیش {rs} زیادہ',
   'owner_view.e1_s': '{who} کی شفٹ · {t} پر گنا · {why}',
   'owner_view.e2': '{n} ادائیگیاں تصدیق باقی',
   'owner_view.e2_s': 'والٹ / بینک · سب سے پرانی {d} سے',
   'owner_view.e3_s': '{n} ادائیگی · {who} نے نشان لگایا',
   'owner_view.e4': 'رعایتیں عام {wd} سے {x} گنا',
   'owner_view.e4_s': 'اب تک {rs} · عام پورا دن {u}',
+  'owner_view.e4_s_closed': '{rs} · عام پورا دن {u}',
   'owner_view.e6_void': 'بل پرنٹ کے بعد وائیڈ',
   'owner_view.e6_reopen': 'بل دوبارہ کھولا',
   'owner_view.e6_s': '{label} · {item} · {who}',
@@ -3643,6 +3749,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.by_hour': 'گھنٹہ وار فروخت',
   'owner_view.by_day': 'روزانہ فروخت',
   'owner_view.take.busiest': 'اب تک سب سے مصروف گھنٹہ: {h}، {rs} (معمول {u})۔',
+  'owner_view.take.busiest_closed': 'سب سے مصروف گھنٹہ: {h}، {rs} (معمول {u})۔',
   'owner_view.take.range': '{n} دن: {rs} · بہترین دن {d}، {b}۔',
   'owner_view.avg_days': 'دنوں کی اوسط',
   'owner_view.so_far_bar': 'اب تک',
@@ -3655,6 +3762,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.items_help': 'فروخت وہ رقم ہے جو گاہکوں نے اس دن ادا کی، ٹیکس اور سروس چارج سمیت، اور واپسی اسی دن گنی جاتی ہے جس دن ہو۔ آئٹم فروخت اس دن آرڈر ہوا کھانا ہے، ٹیکس سے پہلے، بعد کی واپسی سمیت۔ اگلے دن تک چلنے والے آرڈر اور پچھلے دنوں کے کھانے کی واپسی دونوں میں فرق لاتے ہیں۔',
   'owner_view.items.col.item': 'آئٹم',
   'owner_view.items.col.units': 'بکے',
+  'owner_view.items.orders_n': '{n} آرڈر',
   'owner_view.items.col.sales': 'آئٹم فروخت',
   'owner_view.items.col.cost': 'مینو لاگت',
   'owner_view.items.col.margin': 'منافع',
@@ -3663,8 +3771,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.categories': 'کیٹیگریز',
   'owner_view.items_none': 'اس دن کوئی آئٹم فروخت نہیں۔',
   'owner_view.range_err': '31 یا کم دن چنیں۔',
-  'owner_view.leak.help': 'نیچے کی تمام اقسام کا جوڑ۔ وائیڈ کی مالیت وہ کھانا ہے جو بل بننے سے پہلے وائیڈ ہوا: یہ دن کی رپورٹ میں نہیں، اس لیے یہ جوڑ دن کی رپورٹ کے نقصان سے زیادہ ہے۔',
-  'owner_view.void_help': 'بل بننے سے پہلے وائیڈ ہوا کھانا، مینو قیمت پر۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔',
+  'owner_view.leak.help': 'نیچے کی تمام اقسام کا جوڑ۔ وائیڈ کی مالیت منظور شدہ وائیڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم ہیں: یہ دن کی رپورٹ میں نہیں، اس لیے یہ جوڑ دن کی رپورٹ کے نقصان سے زیادہ ہے۔',
+  'owner_view.void_help': 'منظور شدہ وائیڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم، مینو قیمت پر۔ پرنٹ سے پہلے ہٹائے گئے آئٹم اور منسوخ آرڈر شامل نہیں۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔',
   'owner_view.k.return': 'واپسی',
   'owner_view.k.void': 'وائیڈ کی مالیت (دن کی رپورٹ میں نہیں)',
   'owner_view.k.unpaid': 'بغیر ادائیگی حوالے',
@@ -3683,11 +3791,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.landed': 'توجہ طلب سے کھولا: نشان والی قطار۔',
   'owner_view.who_line': '{a} نے مانگا · {b} نے منظور کیا',
   'owner_view.cash_shifts': 'شفٹ وار کیش',
-  'owner_view.shift_line': '{from}–{to} · ہونا چاہیے {e} · گنا {c}',
+  'owner_view.shift_line': '{range} · ہونا چاہیے {e} · گنا {c}',
   'owner_view.shift_open': '{t} سے ابھی کھلی',
+  'owner_view.shift_still_open': 'ابھی کھلی',
+  'owner_view.weighed': 'وزن سے',
   'owner_view.exact': 'پورا',
   'owner_view.signoff_wait': 'منظوری باقی',
   'owner_view.signed_off': 'منظور شدہ',
+  'owner_view.signoff_disputed': 'اختلاف',
   'owner_view.verify_live': '{n} ادائیگیاں · {rs} · سب سے پرانی {t}',
   'owner_view.verify_n': '{n} ادائیگیاں · سب سے پرانی {t} سے',
   'owner_view.verify_closed': '— صرف کھلے دن کے لیے',
@@ -3695,12 +3806,17 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.back_leak': 'نقصان',
   'owner_view.all.title': 'تمام برانچیں',
   'owner_view.all.line': '{n} برانچیں · اب تک {rs} · {eye} · {nl}',
+  'owner_view.all.line_past': '{n} برانچیں · {rs} · {eye}',
   'owner_view.all.nl_n': '{n} لائیو نہیں',
   'owner_view.all.nl_0': 'سب لائیو',
+  'owner_view.all.closed_n': '{n} دن بند',
+  'owner_view.all.all_closed': 'تمام دن بند',
   'owner_view.all.total': 'تمام {n} برانچیں مل کر',
   'owner_view.all.order': 'آپ کی برانچوں کی ترتیب۔ درجہ بندی نہیں۔',
-  'owner_view.all.things': '{n} دیکھنی ہیں',
+  'owner_view.all.things': '{n} دیکھنی ہیں',
   'owner_view.all.date': 'جمعہ 11 دسمبر · آج',
+  'owner_view.all.date_today': '{d} · آج',
+  'owner_view.all.dates_differ': 'ہر برانچ اپنی کاروباری تاریخ پر',
   'admin.owner.no_perm': 'آپ مالک کا منظر نہیں دیکھ سکتے',
   'admin.owner.no_perm_b': 'اس کے لیے "رپورٹس دیکھیں" کی اجازت چاہیے۔ مالک سے اپنے رول میں شامل کروائیں۔',
   'admin.owner.sign_in': 'مالک کا منظر دیکھنے کے لیے سائن ان کریں',
@@ -3714,17 +3830,21 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.wd.6': 'ہفتہ',
   'owner_view.title': 'مالک کا منظر',
   'owner_view.so_far': 'اب تک',
-  'owner_view.up_to': '{t} تک',
+  'owner_view.up_to': '{t} تک',
   'owner_view.this_day': 'یہ دن',
   'owner_view.kpi.open_n': '{n} ابھی کھلے',
   'owner_view.error.title': 'یہ دن لوڈ نہیں ہو سکا',
   'owner_view.error.body_cloud': 'آپ کا فون مالک کی ایپ تک نہیں پہنچ سکا۔ برانچ میں کچھ ضائع نہیں ہوا۔',
   'owner_view.error.body_hub': 'یہ صفحہ ہب تک نہیں پہنچ سکا۔ کچھ ضائع نہیں ہوا۔',
+  'owner_view.day_missing': 'یہ دن دستیاب نہیں',
+  'owner_view.day_missing_body': 'ہو سکتا ہے برانچ پر یہ بدل دیا گیا یا ہٹا دیا گیا ہو۔ کچھ ضائع نہیں ہوا۔',
+  'owner_view.day_missing_open': 'تازہ ترین دن کھولیں',
   'owner_view.error.no_access': 'آپ اس برانچ کے اعداد نہیں دیکھ سکتے۔',
   'owner_view.older_rows': 'تازہ ترین 50 قطاروں سے پرانی',
   'owner_view.missing_old': '— اس دن کے ریکارڈ میں نہیں (ہب کا پرانا ورژن)',
   'owner_view.no_cmp_unclosed': 'نامکمل دن کا موازنہ نہیں',
   'owner_view.waste_unvalued': 'اس کے علاوہ پکے کھانے کے {n} ضائع اندراج، یہاں قیمت نہیں لگی (ہب پر روزانہ شیٹس دیکھیں)۔',
+  'owner_view.whole_date_note': 'پوری تاریخ: {list}',
   'owner_view.day2_body': '{d} کا پہلا دن {dr} ہے۔ یہ اعداد صرف اس دن کے ہیں۔ پہلا دن دنوں کی فہرست سے چنیں۔',
   'owner_view.k.after_print_n': '{n} بل پرنٹ کے بعد',
   'owner_view.cat.deals': 'ڈیلز',
@@ -3734,6 +3854,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.range.show': 'دکھائیں',
   'owner_view.range_err_n': '31 یا کم دن چنیں۔ یہ {n} دن ہیں۔',
   'owner_view.leak.none_today': 'آج کوئی نہیں',
+  'owner_view.leak.none': 'کوئی نہیں',
+  'owner_view.items_open_units': 'کھلے بلوں پر {n} شامل ہیں (ابھی وصول نہیں ہوئے)',
   'owner_view.e3': 'والٹ کی رقم نہیں ملی {rs}',
   'owner_view.e7': 'بہت دیر سے کھلا · {rs} باقی',
   'owner_view.e10_pending': '{n} باقی',
@@ -3741,6 +3863,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.e15_delayed': 'ڈیٹا رکا ہوا ہے',
   'owner_view.open_due': 'ابھی کھلے {rs} باقی · {n} بل',
   'owner_view.no_usual': 'ابھی معمول نہیں',
+  'owner_view.no_usual_session': 'دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں',
+  'owner_view.no_usual_session_s': 'دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں',
   'owner_view.loading': 'لوڈ ہو رہا ہے…',
   'owner_view.picker.open': 'دن چنیں',
   'owner_view.shift_of': '{who} کی شفٹ',
@@ -3752,6 +3876,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.leak_open': '{kind} کھولیں',
   'owner_view.all.open': '{b} کھولیں',
   'owner_view.tax_total': 'کل ٹیکس',
+  'owner_view.not_synced': 'ابھی ہم آہنگ نہیں ہوا',
+  'owner_view.no_days_heard': 'ابھی کوئی دن نہیں · ہب جڑا ہے، آخری رابطہ {t}',
   'owner_view.no_data': 'اس برانچ سے ابھی کوئی ڈیٹا نہیں آیا',
   'owner_view.no_data_body': 'برانچ کا ہب پہلا دن بھیجے گا تو اعداد یہاں نظر آئیں گے۔',
   'owner_view.all.no_day': 'اس تاریخ کو کوئی دن نہیں کھلا',
