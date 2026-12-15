@@ -1,0 +1,592 @@
+[
+ {
+  "stem": "Home__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "normal",
+  "title": "Home: one line, 4 KPIs vs usual (dates named), Needs your eye, so far vs usual, splits",
+  "theme": "light",
+  "group": "Home"
+ },
+ {
+  "stem": "Home__390x844__ur",
+  "w": 390,
+  "h": 844,
+  "lang": "ur",
+  "state": "normal",
+  "title": "Home: one line, 4 KPIs vs usual (dates named), Needs your eye, so far vs usual, splits",
+  "theme": "light",
+  "group": "Home"
+ },
+ {
+  "stem": "HomeSources__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "sources",
+  "title": "Home with every figure's source field",
+  "theme": "light",
+  "group": "HomeSources"
+ },
+ {
+  "stem": "HomeYesterday__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "morning",
+  "title": "9:14 AM: Yesterday card on top while today is quiet (ON-3, journey 1 = 1 tap)",
+  "theme": "light",
+  "group": "HomeYesterday"
+ },
+ {
+  "stem": "HomeBusy__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "busy",
+  "title": "Busy day: 2,046 bills, 9 leakage kinds, 15 rules → 12 + \"3 more\"",
+  "theme": "light",
+  "group": "HomeBusy"
+ },
+ {
+  "stem": "HomeNotLive__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "not-live",
+  "title": "Not live: banner, figures dimmed and stamped \"as of 9:12 PM\", never zeroed",
+  "theme": "light",
+  "group": "HomeNotLive"
+ },
+ {
+  "stem": "HomeNotLive__390x844__ur",
+  "w": 390,
+  "h": 844,
+  "lang": "ur",
+  "state": "not-live",
+  "title": "Not live, Urdu",
+  "theme": "light",
+  "group": "HomeNotLive"
+ },
+ {
+  "stem": "HomeNight__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "closed",
+  "title": "After day close: night summary card (closed day, whole-day comparison), dark theme",
+  "theme": "dark",
+  "group": "HomeNight"
+ },
+ {
+  "stem": "HomeClosed__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "closed",
+  "title": "Closed day, light theme",
+  "theme": "light",
+  "group": "HomeClosed"
+ },
+ {
+  "stem": "HomeNewBranch__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "no-history",
+  "title": "New branch: \"Not enough history yet\" done well, days so far",
+  "theme": "light",
+  "group": "HomeNewBranch"
+ },
+ {
+  "stem": "HomeBuilding__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "building",
+  "title": "Building: \"Preparing older days (14 left)\"",
+  "theme": "light",
+  "group": "HomeBuilding"
+ },
+ {
+  "stem": "HomeEarlierHub__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "earlier-hub",
+  "title": "A day from the replaced hub that never closed",
+  "theme": "light",
+  "group": "HomeEarlierHub"
+ },
+ {
+  "stem": "HomeDay2__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "day-2",
+  "title": "Two sessions on one date: \"5 Dec · DR-0337\" (the desk's dayHeader)",
+  "theme": "light",
+  "group": "HomeDay2"
+ },
+ {
+  "stem": "HomeEmpty__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "empty",
+  "title": "Day open, no bills yet (+ Yesterday card)",
+  "theme": "light",
+  "group": "HomeEmpty"
+ },
+ {
+  "stem": "HomeError__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "error",
+  "title": "The phone has no internet: last view kept with its time, Try again",
+  "theme": "light",
+  "group": "HomeError"
+ },
+ {
+  "stem": "SessionPicker__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "picker",
+  "title": "Pick a day: live, closed, 2nd day on a date, preparing",
+  "theme": "light",
+  "group": "SessionPicker"
+ },
+ {
+  "stem": "SessionPicker__390x844__ur",
+  "w": 390,
+  "h": 844,
+  "lang": "ur",
+  "state": "picker",
+  "title": "Pick a day, Urdu",
+  "theme": "light",
+  "group": "SessionPicker"
+ },
+ {
+  "stem": "OwnerNav__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "nav",
+  "title": "Owner app nav: new \"Business → Dashboard\" entry (A4)",
+  "theme": "light",
+  "group": "OwnerNav"
+ },
+ {
+  "stem": "HomeBrand__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "white-label",
+  "title": "Same frame, another brand's tokens (no layout change)",
+  "theme": "light",
+  "group": "HomeBrand"
+ },
+ {
+  "stem": "Sales__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "normal",
+  "title": "Sales, today: by hour vs usual, splits, staff takings (name order), tax, items, categories",
+  "theme": "light",
+  "group": "Sales"
+ },
+ {
+  "stem": "Sales__390x844__ur",
+  "w": 390,
+  "h": 844,
+  "lang": "ur",
+  "state": "normal",
+  "title": "Sales, today: by hour vs usual, splits, staff takings (name order), tax, items, categories",
+  "theme": "light",
+  "group": "Sales"
+ },
+ {
+  "stem": "SalesSources__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "sources",
+  "title": "Sales with sources",
+  "theme": "light",
+  "group": "SalesSources"
+ },
+ {
+  "stem": "SalesRange__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "range",
+  "title": "7 days: per-date bars vs usual (no by-hour across days, deferred)",
+  "theme": "light",
+  "group": "SalesRange"
+ },
+ {
+  "stem": "SalesCustom__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "error",
+  "title": "Pick dates: more than 31 days refused in place",
+  "theme": "light",
+  "group": "SalesCustom"
+ },
+ {
+  "stem": "Leakage__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "normal",
+  "title": "Leakage: total + help (void not on the day report), 9 kinds, cash per shift, to verify, waste",
+  "theme": "light",
+  "group": "Leakage"
+ },
+ {
+  "stem": "Leakage__390x844__ur",
+  "w": 390,
+  "h": 844,
+  "lang": "ur",
+  "state": "normal",
+  "title": "Leakage: total + help (void not on the day report), 9 kinds, cash per shift, to verify, waste",
+  "theme": "light",
+  "group": "Leakage"
+ },
+ {
+  "stem": "LeakageSources__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "sources",
+  "title": "Leakage with sources",
+  "theme": "light",
+  "group": "LeakageSources"
+ },
+ {
+  "stem": "LeakageDiscount__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "drill",
+  "title": "From E4: discounts by who asked / approved (name order, team median), reasons, every bill",
+  "theme": "light",
+  "group": "LeakageDiscount"
+ },
+ {
+  "stem": "LeakageVoid__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "drill",
+  "title": "From E6: lands on the void row marked \"after bill printed\" (A2); self-approved / no-approver chips",
+  "theme": "light",
+  "group": "LeakageVoid"
+ },
+ {
+  "stem": "LeakageCash__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "drill",
+  "title": "From E1: lands on the short shift with expected, counted, reason, sign-off",
+  "theme": "light",
+  "group": "LeakageCash"
+ },
+ {
+  "stem": "LeakageBusy__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "busy",
+  "title": "Busy day: all 9 kinds non-zero",
+  "theme": "light",
+  "group": "LeakageBusy"
+ },
+ {
+  "stem": "AllBranches__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "normal",
+  "title": "All branches (3): one line, combined total, cards in your order, no ranking",
+  "theme": "light",
+  "group": "AllBranches"
+ },
+ {
+  "stem": "AllBranches__390x844__ur",
+  "w": 390,
+  "h": 844,
+  "lang": "ur",
+  "state": "normal",
+  "title": "All branches (3): one line, combined total, cards in your order, no ranking",
+  "theme": "light",
+  "group": "AllBranches"
+ },
+ {
+  "stem": "AllBranches15__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "chain",
+  "title": "15 branches: 2 not live, 1 new; compact cards",
+  "theme": "light",
+  "group": "AllBranches15"
+ },
+ {
+  "stem": "AllBranchesSources__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "sources",
+  "title": "All branches with sources",
+  "theme": "light",
+  "group": "AllBranchesSources"
+ },
+ {
+  "stem": "Home__800x1280__en",
+  "w": 800,
+  "h": 1280,
+  "lang": "en",
+  "state": "normal",
+  "title": "Home, tablet portrait",
+  "theme": "light",
+  "group": "Home"
+ },
+ {
+  "stem": "Home__1280x800__en",
+  "w": 1280,
+  "h": 800,
+  "lang": "en",
+  "state": "normal",
+  "title": "Home, tablet landscape with the owner shell (Dashboard in the nav)",
+  "theme": "light",
+  "group": "Home"
+ },
+ {
+  "stem": "Home__1280x800__ur",
+  "w": 1280,
+  "h": 800,
+  "lang": "ur",
+  "state": "normal",
+  "title": "Home, tablet landscape with the owner shell (Dashboard in the nav)",
+  "theme": "light",
+  "group": "Home"
+ },
+ {
+  "stem": "Sales__1280x800__en",
+  "w": 1280,
+  "h": 800,
+  "lang": "en",
+  "state": "normal",
+  "title": "Sales, landscape",
+  "theme": "light",
+  "group": "Sales"
+ },
+ {
+  "stem": "SalesRange__1280x800__en",
+  "w": 1280,
+  "h": 800,
+  "lang": "en",
+  "state": "range",
+  "title": "7 days, landscape",
+  "theme": "light",
+  "group": "SalesRange"
+ },
+ {
+  "stem": "Leakage__1280x800__en",
+  "w": 1280,
+  "h": 800,
+  "lang": "en",
+  "state": "normal",
+  "title": "Leakage, landscape: kinds beside the open kind",
+  "theme": "light",
+  "group": "Leakage"
+ },
+ {
+  "stem": "AllBranches__800x1280__en",
+  "w": 800,
+  "h": 1280,
+  "lang": "en",
+  "state": "chain",
+  "title": "15 branches, tablet portrait",
+  "theme": "light",
+  "group": "AllBranches"
+ },
+ {
+  "stem": "AllBranches__1280x800__en",
+  "w": 1280,
+  "h": 800,
+  "lang": "en",
+  "state": "chain",
+  "title": "15 branches, landscape",
+  "theme": "light",
+  "group": "AllBranches"
+ },
+ {
+  "stem": "HubHome__1920x1080__en",
+  "w": 1920,
+  "h": 1080,
+  "lang": "en",
+  "state": "normal",
+  "title": "Hub admin home: Owner view tile with sync status (A1) + Owner sync row with Reset",
+  "theme": "light",
+  "group": "HubHome"
+ },
+ {
+  "stem": "HubHomeSources__1920x1080__en",
+  "w": 1920,
+  "h": 1080,
+  "lang": "en",
+  "state": "sources",
+  "title": "Hub admin home with sources",
+  "theme": "light",
+  "group": "HubHomeSources"
+ },
+ {
+  "stem": "HubHome__1920x1080__ur",
+  "w": 1920,
+  "h": 1080,
+  "lang": "ur",
+  "state": "normal",
+  "title": "Hub admin home, Urdu",
+  "theme": "light",
+  "group": "HubHome"
+ },
+ {
+  "stem": "HubHomeResetRequired__1920x1080__en",
+  "w": 1920,
+  "h": 1080,
+  "lang": "en",
+  "state": "reset-required",
+  "title": "Reset required: banner on top with the action",
+  "theme": "light",
+  "group": "HubHomeResetRequired"
+ },
+ {
+  "stem": "HubResetConfirm__1920x1080__en",
+  "w": 1920,
+  "h": 1080,
+  "lang": "en",
+  "state": "confirm",
+  "title": "Reset confirm: the safe answer is primary",
+  "theme": "light",
+  "group": "HubResetConfirm"
+ },
+ {
+  "stem": "HubResetWorking__1920x1080__en",
+  "w": 1920,
+  "h": 1080,
+  "lang": "en",
+  "state": "working",
+  "title": "Reset working (up to 25 s lock + 20 s cloud)",
+  "theme": "light",
+  "group": "HubResetWorking"
+ },
+ {
+  "stem": "HubResetDone__1920x1080__en",
+  "w": 1920,
+  "h": 1080,
+  "lang": "en",
+  "state": "done",
+  "title": "Reset done",
+  "theme": "light",
+  "group": "HubResetDone"
+ },
+ {
+  "stem": "HubResetFailed__1920x1080__en",
+  "w": 1920,
+  "h": 1080,
+  "lang": "en",
+  "state": "error",
+  "title": "Reset failed: cloud unreachable, nothing changed (503)",
+  "theme": "light",
+  "group": "HubResetFailed"
+ },
+ {
+  "stem": "HubSyncStates__1366x768__en",
+  "w": 1366,
+  "h": 768,
+  "lang": "en",
+  "state": "states",
+  "title": "Every owner-sync status line + the view-reports-only case",
+  "theme": "light",
+  "group": "HubSyncStates"
+ },
+ {
+  "stem": "HubHome__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "normal",
+  "title": "Hub admin home on the manager's phone",
+  "theme": "light",
+  "group": "HubHome"
+ },
+ {
+  "stem": "HubOwner__1920x1080__en",
+  "w": 1920,
+  "h": 1080,
+  "lang": "en",
+  "state": "normal",
+  "title": "/admin/owner/ Home on the restaurant PC (same screens as the app)",
+  "theme": "light",
+  "group": "HubOwner"
+ },
+ {
+  "stem": "HubOwner__1920x1080__ur",
+  "w": 1920,
+  "h": 1080,
+  "lang": "ur",
+  "state": "normal",
+  "title": "/admin/owner/ Home, Urdu",
+  "theme": "light",
+  "group": "HubOwner"
+ },
+ {
+  "stem": "HubOwnerLeakage__1366x768__en",
+  "w": 1366,
+  "h": 768,
+  "lang": "en",
+  "state": "normal",
+  "title": "Manager at 11 PM: Leakage at 1366",
+  "theme": "light",
+  "group": "HubOwnerLeakage"
+ },
+ {
+  "stem": "HubOwner__390x844__en",
+  "w": 390,
+  "h": 844,
+  "lang": "en",
+  "state": "normal",
+  "title": "/admin/owner/ on the manager's phone (Wi-Fi)",
+  "theme": "light",
+  "group": "HubOwner"
+ },
+ {
+  "stem": "HubOwnerNoPermission__1366x768__en",
+  "w": 1366,
+  "h": 768,
+  "lang": "en",
+  "state": "no-permission",
+  "title": "Signed in without View reports",
+  "theme": "light",
+  "group": "HubOwnerNoPermission"
+ },
+ {
+  "stem": "HostileReview__1920x1080__en",
+  "w": 1920,
+  "h": 1080,
+  "lang": "en",
+  "state": "review",
+  "title": "Hostile review: misreads → fixes, taps before/after",
+  "theme": "light",
+  "group": "HostileReview"
+ }
+]

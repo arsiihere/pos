@@ -47,6 +47,7 @@ import {
   selectReports,
   selectResponsibilityRows,
   selectStaff,
+  selectStaffWithTenantBranches,
   selectSubjectBranchRows,
   selectStationStates,
   setLead,
@@ -93,8 +94,30 @@ const ARGON = { memoryCost: 19_456, timeCost: 2, parallelism: 1, algorithm: Algo
 // §6.1: 7 statements (AD-27); each version built in memory (B23). A foreign `?branch_id` → 404, as 6.8/6.10/6.12 (AD-11 superseded).
 export async function listStaff(deps: StaffRolesDeps, tenant: TenantContext, filter: StaffFilter): Promise<StaffWire[]> {
   if ('branchId' in filter && filter.branchId !== undefined) assertBranchAllowed(tenant, filter.branchId);
-  const rows = await selectStaff(new TenantLevelRepository(tenant, deps.pool), filter);
-  return rows.map(versioned);
+  const { rows, tenantBranchIds } = await selectStaffWithTenantBranches(new TenantLevelRepository(tenant, deps.pool), filter);
+  return rows.map(versioned).flatMap((wire) => {
+    const scoped = scopedStaff(tenant, wire, tenantBranchIds);
+    return scoped === null ? [] : [scoped];
+  });
+}
+
+/**
+ * Q07-2 (owner ruling 2026-12-13; foundation §3.3): an owner sees only the staff of the token's allowed branches, and of
+ * each person only the rows in them. A person in none of them is out of scope (null); a person in no branch at all
+ * is seen only by a full-tenant owner (every tenant branch in the token; owner 2026-12-13). The version stays the full
+ * record's, so a PATCH checks the same version for every owner.
+ */
+function scopedStaff<W extends Omit<StaffWire, 'version'>>(tenant: TenantContext, wire: W, tenantBranchIds: readonly string[]): W | null {
+  const allowed = (id: string) => tenant.branchIds.includes(id);
+  if (wire.branch_ids.length === 0) return tenantBranchIds.every(allowed) ? wire : null;
+  if (!wire.branch_ids.some(allowed)) return null;
+  return {
+    ...wire,
+    branch_ids: wire.branch_ids.filter(allowed),
+    reports_to: wire.reports_to.filter((r) => allowed(r.branch_id)),
+    floors: wire.floors.filter((r) => allowed(r.branch_id)),
+    assignments: wire.assignments.filter((r) => allowed(r.branch_id)),
+  };
 }
 
 // §6.2: directory write script, creating POST (Idempotency-Key). No guard: it only adds (§3.4).
@@ -171,7 +194,9 @@ export async function setPin(
   const out = await directoryWrite(deps, req, { idempotent: false }, async (ctx) => {
     const target = (await lockStaff(ctx.repo, [staffId])).get(staffId);
     if (target === undefined || !target.is_active) throw new DomainError('STAFF_NOT_FOUND', { staff_id: staffId });
-    const [before] = await selectStaff(ctx.repo, { ids: [staffId] });
+    const { rows: [before], tenantBranchIds } = await selectStaffWithTenantBranches(ctx.repo, { ids: [staffId] });
+    // Q07-2: no Reset PIN for a person outside the token's branches (as if there were no such person)
+    if (scopedStaff(req.tenant, toStaffWire(before!), tenantBranchIds) === null) throw new DomainError('STAFF_NOT_FOUND', { staff_id: staffId });
     const now = ctx.deps.clock.branchNow();
     await updatePin(ctx.repo, staffId, pinHash, now);
     const wire = toStaffWire({ ...before!, has_pin: true, pin_set_at: now });
@@ -189,7 +214,7 @@ export async function setPin(
       ctx.deps,
     );
     const changed_versions = await ctx.changed.resolve(ctx, { staffId });
-    return { body: { staff: withVersion(wire, staffVersion(wire)), changed_versions }, bump: true };
+    return { body: { staff: scopedStaff(req.tenant, withVersion(wire, staffVersion(wire)), tenantBranchIds)!, changed_versions }, bump: true };
   });
   return out.body;
 }

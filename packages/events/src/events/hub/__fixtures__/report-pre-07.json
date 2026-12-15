@@ -1,0 +1,426 @@
+{
+  "z": {
+    "kind": "z",
+    "z_no": 41,
+    "business_date": "2026-11-19",
+    "issued_at": 1795111200000,
+    "currency_code": "PKR",
+    "sales": {
+      "invoice_count": 2,
+      "gross_minor": 1142000,
+      "discounts": {
+        "count": 1,
+        "value_minor": 10000,
+        "by_reason": [
+          {
+            "reason_code": "regular_customer",
+            "count": 1,
+            "value_minor": 10000
+          }
+        ],
+        "entries": [
+          {
+            "requester_staff_id": "s1",
+            "approver_staff_id": "s9",
+            "method": "approval",
+            "value_minor": 10000
+          }
+        ]
+      },
+      "service_charge_minor": 28550,
+      "net_minor": 1132000,
+      "taxes": [
+        {
+          "tax_code": "PST",
+          "label": "PST",
+          "tax_profile_id": "tp1",
+          "payment_class": "cash",
+          "rate_bp": 1600,
+          "tax_minor": 89760
+        },
+        {
+          "tax_code": "PST",
+          "label": "PST",
+          "tax_profile_id": "tp1",
+          "payment_class": "digital",
+          "rate_bp": 500,
+          "tax_minor": 29400
+        }
+      ],
+      "rounding_minor": -10,
+      "total_minor": 1279700
+    },
+    "credits": {
+      "count": 1,
+      "value_minor": 662300,
+      "by_reason": [
+        {
+          "reason_code": "wrong_item_billed",
+          "count": 1,
+          "value_minor": 662300
+        }
+      ]
+    },
+    "net_after_credits_minor": 617400,
+    "payments_by_mode": [
+      {
+        "mode_name": "Card",
+        "in_minor": 629000,
+        "out_minor": 0,
+        "change_minor": 0
+      },
+      {
+        "mode_name": "Cash",
+        "in_minor": 1400000,
+        "out_minor": 662300,
+        "change_minor": 86900
+      }
+    ],
+    "comps": {
+      "value_minor": 45000,
+      "voided_minor": 19100,
+      "removals": {
+        "count": 1,
+        "value_minor": 45000
+      }
+    },
+    "voids": [
+      {
+        "disposition": "wastage",
+        "count": 1,
+        "value_minor": 19100
+      },
+      {
+        "disposition": null,
+        "count": 2,
+        "value_minor": 5000
+      }
+    ],
+    "reopens": {
+      "count": 1,
+      "value_minor": 662300,
+      "entries": [
+        {
+          "requester_staff_id": "s1",
+          "approver_staff_id": null
+        }
+      ]
+    },
+    "petty_cash": [
+      {
+        "category_name": "Vegetables",
+        "kind": "out",
+        "amount_minor": 120000
+      }
+    ],
+    "cash_to_safe": {
+      "count": 1,
+      "amount_minor": 400000
+    },
+    "open_advances": [
+      {
+        "staff_id": "s2",
+        "amount_minor": 50000,
+        "age_minutes": 300
+      }
+    ],
+    "shifts": [
+      {
+        "staff_id": "s1",
+        "float_minor": 500000,
+        "expected_minor": 1150700,
+        "counted_minor": 1150000,
+        "variance_minor": -700,
+        "skipped": false,
+        "signoff_state": "approved"
+      },
+      {
+        "staff_id": "s2",
+        "float_minor": 0,
+        "expected_minor": 200000,
+        "counted_minor": null,
+        "variance_minor": null,
+        "skipped": true,
+        "signoff_state": null
+      }
+    ],
+    "variance_signoffs": [
+      {
+        "shift_date": "2026-11-18",
+        "staff_id": "s3",
+        "amount_minor": -1000,
+        "outcome": "approved",
+        "approver_staff_id": "s9",
+        "at": 1795111140000
+      }
+    ],
+    "pending_signoffs": [
+      {
+        "shift_date": "2026-11-17",
+        "staff_id": "s4",
+        "amount_minor": -300
+      }
+    ],
+    "takings_by_taker": [
+      {
+        "staff_id": "s1",
+        "amount_minor": 737700,
+        "out_minor": 662300
+      },
+      {
+        "staff_id": "s2",
+        "amount_minor": 629000
+      }
+    ],
+    "full_refunds": {
+      "count": 1,
+      "value_minor": 25000
+    },
+    "fiscal": {
+      "pending": 1,
+      "acked": 1,
+      "rejected": 0,
+      "not_required": 1
+    },
+    "bills": {
+      "count": 2,
+      "average_minor": 639850
+    },
+    "open_bills": [],
+    "carried_over": [
+      {
+        "label": "#12",
+        "carried_in": true
+      }
+    ],
+    "brought_forward": [
+      {
+        "mode_name": "Cash",
+        "staff_id": "s1",
+        "amount_minor": 20000
+      }
+    ],
+    "carried_forward": [
+      {
+        "mode_name": "Card",
+        "staff_id": "s2",
+        "amount_minor": 30000
+      }
+    ]
+  },
+  "x": {
+    "kind": "x",
+    "z_no": null,
+    "business_date": "2026-11-19",
+    "issued_at": 1795111200000,
+    "currency_code": "PKR",
+    "sales": {
+      "invoice_count": 2,
+      "gross_minor": 1142000,
+      "discounts": {
+        "count": 1,
+        "value_minor": 10000,
+        "by_reason": [
+          {
+            "reason_code": "regular_customer",
+            "count": 1,
+            "value_minor": 10000
+          }
+        ],
+        "entries": [
+          {
+            "requester_staff_id": "s1",
+            "approver_staff_id": "s9",
+            "method": "approval",
+            "value_minor": 10000
+          }
+        ]
+      },
+      "service_charge_minor": 28550,
+      "net_minor": 1132000,
+      "taxes": [
+        {
+          "tax_code": "PST",
+          "label": "PST",
+          "tax_profile_id": "tp1",
+          "payment_class": "cash",
+          "rate_bp": 1600,
+          "tax_minor": 89760
+        },
+        {
+          "tax_code": "PST",
+          "label": "PST",
+          "tax_profile_id": "tp1",
+          "payment_class": "digital",
+          "rate_bp": 500,
+          "tax_minor": 29400
+        }
+      ],
+      "rounding_minor": -10,
+      "total_minor": 1279700
+    },
+    "credits": {
+      "count": 1,
+      "value_minor": 662300,
+      "by_reason": [
+        {
+          "reason_code": "wrong_item_billed",
+          "count": 1,
+          "value_minor": 662300
+        }
+      ]
+    },
+    "net_after_credits_minor": 617400,
+    "payments_by_mode": [
+      {
+        "mode_name": "Card",
+        "in_minor": 629000,
+        "out_minor": 0,
+        "change_minor": 0
+      },
+      {
+        "mode_name": "Cash",
+        "in_minor": 1400000,
+        "out_minor": 662300,
+        "change_minor": 86900
+      }
+    ],
+    "comps": {
+      "value_minor": 45000,
+      "voided_minor": 19100,
+      "removals": {
+        "count": 1,
+        "value_minor": 45000
+      }
+    },
+    "voids": [
+      {
+        "disposition": "wastage",
+        "count": 1,
+        "value_minor": 19100
+      },
+      {
+        "disposition": null,
+        "count": 2,
+        "value_minor": 5000
+      }
+    ],
+    "reopens": {
+      "count": 1,
+      "value_minor": 662300,
+      "entries": [
+        {
+          "requester_staff_id": "s1",
+          "approver_staff_id": null
+        }
+      ]
+    },
+    "petty_cash": [
+      {
+        "category_name": "Vegetables",
+        "kind": "out",
+        "amount_minor": 120000
+      }
+    ],
+    "cash_to_safe": {
+      "count": 1,
+      "amount_minor": 400000
+    },
+    "open_advances": [
+      {
+        "staff_id": "s2",
+        "amount_minor": 50000,
+        "age_minutes": 300
+      }
+    ],
+    "shifts": [
+      {
+        "staff_id": "s1",
+        "float_minor": 500000,
+        "expected_minor": 1150700,
+        "counted_minor": 1150000,
+        "variance_minor": -700,
+        "skipped": false,
+        "signoff_state": "approved"
+      },
+      {
+        "staff_id": "s2",
+        "float_minor": 0,
+        "expected_minor": null,
+        "counted_minor": null,
+        "variance_minor": null,
+        "skipped": true,
+        "signoff_state": null
+      }
+    ],
+    "variance_signoffs": [
+      {
+        "shift_date": "2026-11-18",
+        "staff_id": "s3",
+        "amount_minor": -1000,
+        "outcome": "approved",
+        "approver_staff_id": "s9",
+        "at": 1795111140000
+      }
+    ],
+    "pending_signoffs": [
+      {
+        "shift_date": "2026-11-17",
+        "staff_id": "s4",
+        "amount_minor": -300
+      }
+    ],
+    "takings_by_taker": [
+      {
+        "staff_id": "s1",
+        "amount_minor": 737700,
+        "out_minor": 662300
+      },
+      {
+        "staff_id": "s2",
+        "amount_minor": 629000
+      }
+    ],
+    "full_refunds": {
+      "count": 1,
+      "value_minor": 25000
+    },
+    "fiscal": {
+      "pending": 1,
+      "acked": 1,
+      "rejected": 0,
+      "not_required": 1
+    },
+    "bills": {
+      "count": 2,
+      "average_minor": 639850
+    },
+    "open_bills": [
+      {
+        "identifier": "T4",
+        "open_minutes": 300,
+        "flagged": true
+      }
+    ],
+    "carried_over": [
+      {
+        "label": "#12",
+        "carried_in": true
+      }
+    ],
+    "brought_forward": [
+      {
+        "mode_name": "Cash",
+        "staff_id": "s1",
+        "amount_minor": 20000
+      }
+    ],
+    "carried_forward": [
+      {
+        "mode_name": "Card",
+        "staff_id": "s2",
+        "amount_minor": 30000
+      }
+    ]
+  }
+}

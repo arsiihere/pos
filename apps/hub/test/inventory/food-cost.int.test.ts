@@ -7,7 +7,9 @@ import type { BranchConfig, OrderCostedPayload } from '@pos/events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { currentDirectory } from '../../src/auth/guards';
-import { FOOD_COST_DAY_RETURNS_SQL, FOOD_COST_DAYS_LIMIT, type FoodCostDay, type FoodCostDays } from '../../src/inventory/queries/food-cost';
+import { FOOD_COST_DAY_RETURNS_SQL, FOOD_COST_DAYS_LIMIT, foodCostDayFrom, type DayReturnRow, type FoodCostDay, type FoodCostDays } from '../../src/inventory/queries/food-cost';
+import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../../src/inventory/usage';
+import { staffNamesOf } from '../../src/billing/queries/reports';
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { answer, appendOrder, billingDirectory, dealX2, FX, post, STAFF } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
@@ -283,6 +285,36 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     expect(JSON.stringify(d)).not.toMatch(/phone/);
   });
 
+  it('[07 §3.3, C-16, N-6] foodCostDayFrom(config, reads 1–4, staffNames) = the Food cost page\'s day, on a day with a comp (staff eater), voids and a return; a superset of staff names changes nothing; empty reads → an empty day, no throw', async () => {
+    await start();
+    const n = takeaway([{ order_item_id: 'FD_N', item_id: FX.naan, quantity: 3 }]);
+    compLine(n, 'FD_N', 1, { comp_category: 'staff_meal', consumed_by: STAFF.cashier, consumed_by_kind: 'staff', reason_code: 'Staff food' });
+    const v = takeaway([{ order_item_id: 'FD_V', item_id: FX.naan, quantity: 2 }]);
+    voidLine(v, 'FD_V', 1, 'wastage');
+    const r = takeaway([{ order_item_id: 'FD_R', item_id: FX.naan, quantity: 2 }]);
+    for (const o of [n, v, r]) costAll(o);
+    for (const o of [n, r]) await closeBill(kit!, { order_id: o });
+    const sale = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = (SELECT bill_id FROM bill_orders WHERE order_id = ?) AND series = 'sale'`).pluck().get(r) as string;
+    const asked = await post(kit!.hub, kit!.cashier, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id: sale, lines: [{ order_item_id: 'FD_R', units: 1 }], reason_code: 'cold' });
+    expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+    expect((await answer(kit!.hub, kit!.manager, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve')).status).toBe(200);
+
+    const page = await day();
+    const id = today();
+    const lines = readDayLines(db(), id);
+    const orderIds = [...new Set(lines.map((l) => l.order_id))];
+    const invoiceLines = readDayInvoiceLines(db(), orderIds);
+    const events = readDayOrderEvents(db(), orderIds, ['ItemVoided', 'LineComped']);
+    const dayRows = db().prepare(FOOD_COST_DAY_RETURNS_SQL).all({ business_day_id: id, bill_ids: JSON.stringify([...new Set(invoiceLines.map((i) => i.bill_id))]) }) as DayReturnRow[];
+    const allStaff = db().prepare('SELECT staff_id FROM staff_names').pluck().all() as string[]; // 07's read 13: a superset
+    expect(foodCostDayFrom(branchConfig(), { lines, invoiceLines, events, dayRows }, staffNamesOf(db(), allStaff))).toEqual(page);
+    expect(page.comps[0]!.consumed_by_name).not.toBeNull(); // the eater's name reached both
+
+    const empty = foodCostDayFrom(branchConfig(), { lines: [], invoiceLines: [], events: [], dayRows: [] }, {});
+    expect(empty.items).toEqual([]);
+    expect(empty.comps).toEqual([]);
+  });
+
   it('[08c #29] statement 4 reads the returns by bill_returns_bill; an older LineComped without the 08c fields reads as other, no eater (#27)', async () => {
     await start();
     const plan = (db().prepare(`EXPLAIN QUERY PLAN ${FOOD_COST_DAY_RETURNS_SQL}`).all({ business_day_id: today(), bill_ids: '["B1"]' }) as Array<{ detail: string }>).map((p) => p.detail).join('\n');
@@ -312,6 +344,39 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     expect(d.items).toEqual([{ deal_id: FX.deal, name: 'Karahi combo', line_kind: 'deal', units_sold: 1, revenue_minor: String(revenue), cost_minor: 600, fc_bp: Math.round((600 * 10_000) / revenue), status: 'costed' }]);
     expect(d.comps).toEqual([{ order_item_id: dl.deal, name: 'Karahi combo', units: 1, comp_category: 'guest_comp', reason_code: 'Guest', consumed_by_name: null, consumed_by_kind: null, cost_minor: 600 }]);
     expect(d.totals).toMatchObject({ revenue_minor: String(revenue), sold_cost_minor: 600, comp_cost_minor: 600, comp_by_category: { staff_meal: 0, owner_meal: 0, guest_comp: 600, remake_quality: 0, other: 0 }, coverage_bp: 10_000 });
+  });
+
+  it('[07 v0.9.8 §22 Q-19] a removed deal and a voided deal (header + parts, as the cascade writes them) are never sold: no deal row, no part units in any item row', async () => {
+    await start();
+    const removed = dealX2(kit!.hub, { prefix: 'RD' }); // header ×2, karahi part ×2, naan part ×4
+    const voided = dealX2(kit!.hub, { prefix: 'VD' });
+    const n = takeaway([{ order_item_id: 'Q19_N', item_id: FX.naan, quantity: 3 }]); // 3 naan really sold
+    // 02b ledger cascade: one ItemRemoved / ItemVoided per line, the header and each part
+    const cascade = (o: { order_id: string; deal: string; karahiPart: string; naanPart: string }, event_type: 'ItemRemoved' | 'ItemVoided') =>
+      append(
+        kit!.hub,
+        [
+          [o.deal, 2],
+          [o.karahiPart, 2],
+          [o.naanPart, 4],
+        ].map(([order_item_id, units]) => ({ stream_type: 'order', stream_id: o.order_id, event_type, payload: { order_item_id, units, ...(event_type === 'ItemVoided' ? { disposition: 'wastage' } : {}) } })),
+        { actor: STAFF.manager },
+      );
+    // the deal removed by the real command (02b planRemove cascades to its parts); the void as planVoid writes it
+    const r = await post(kit!.hub, kit!.manager, 'remove-items', 'RemoveItems', { order_id: removed.order_id, lines: [{ order_item_id: removed.deal }] });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(db().prepare('SELECT order_item_id, removed_units FROM order_lines WHERE order_id = ? ORDER BY order_item_id').all(removed.order_id)).toEqual([
+      { order_item_id: removed.deal, removed_units: 2 },
+      { order_item_id: removed.karahiPart, removed_units: 2 },
+      { order_item_id: removed.naanPart, removed_units: 4 },
+    ]);
+    cascade(voided, 'ItemVoided');
+    for (const o of [removed.order_id, voided.order_id, n]) costAll(o);
+    await closeBill(kit!, { order_id: n });
+    const d = await day();
+    expect(d.items.find((i) => 'deal_id' in i)).toBeUndefined();
+    expect(d.items.map((i) => [i.name, i.units_sold])).toEqual([['Naan', 3]]);
+    expect(d.totals.sold_cost_minor).toBe(300); // the takeaway's 3 naan only
   });
 
   it('[08c #29] uncovered_top (Q-4): a karahi with "Less spicy" (no option recipe) → option_no_recipe; after an empty recipe is published for it → covered; the ten largest, grouped by item, with the first reason', async () => {

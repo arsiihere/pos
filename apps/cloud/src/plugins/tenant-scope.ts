@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { createHash } from 'node:crypto';
 import { DomainError } from '@pos/domain';
-import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify';
+import type { FastifyInstance, FastifyRequest, onRequestHookHandler, preHandlerHookHandler } from 'fastify';
 import type pg from 'pg';
 import { branchByApiKeyHash, ownerGuardRow, registrationCodeByHash } from '../db/credential-lookup.js';
 import type { TenantContext } from '../db/tenant-scoped-repository.js';
@@ -20,6 +20,8 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     tenantScope?: TenantScope;
     tenantLevel?: boolean;
+    /** 07 §7.3: run the key guard (and setTenant) in onRequest, before the body is buffered or parsed. */
+    tenantGuardHook?: 'onRequest';
   }
   interface FastifyRequest {
     tenant?: TenantContext;
@@ -107,7 +109,11 @@ export function registerTenantScope(
       }
       guard = handlers[scope];
     }
-    if (guard !== undefined) {
+    if (guard !== undefined && opts.config?.tenantGuardHook === 'onRequest') {
+      // 07 §7.3: a bad key gets 401 before the body is read; the preHandler injection is skipped.
+      const prior = opts.onRequest === undefined ? [] : [opts.onRequest].flat();
+      opts.onRequest = [guard as unknown as onRequestHookHandler, ...prior];
+    } else if (guard !== undefined) {
       const prior = opts.preHandler === undefined ? [] : [opts.preHandler].flat();
       opts.preHandler = [guard, ...prior];
     }

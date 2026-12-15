@@ -27,6 +27,7 @@ export * from './events/hub/BusinessDayOpened.v2.js';
 export * from './events/hub/BusinessDayClosed.v1.js';
 // 05 §6.29 (row Q-5; integrator ruling S-A (a))
 export * from './events/hub/OrdersCarriedOver.v1.js';
+export * from './events/hub/OwnerSyncReset.v1.js'; // 07 v0.9.1 §5.2
 export * from './events/stock/StockSet.v1.js';
 export * from './events/stock/StockSet.v2.js';
 export * from './events/stock/StockAdded.v1.js';
@@ -41,6 +42,8 @@ export * from './admin/menu-variants.js';
 export * from './admin/inventory.js';
 export * from './admin/recipes.js';
 export * from './admin/meal-people.js'; // 08c §6.8
+export * from './owner-view/owner-day.js'; // 07 v0.9.1 §5.3
+export * from './owner-view/push.js'; // 07 v0.9.3 §6.2: the push contract
 export * from './alerts.js';
 export * from './events/alert/AlertRaised.v1.js';
 export * from './events/alert/AlertRaised.v2.js';

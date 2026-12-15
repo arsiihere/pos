@@ -65,6 +65,8 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
     renderShell();
     const nav = container.querySelector('nav.pos-sidenav')!;
     expect(navOutline(nav)).toEqual([
+      '# Business', // 07 v0.9.3 §8 (A4): the first group, one entry
+      'Dashboard',
       '# Menu',
       'Items',
       'Size groups',
@@ -98,6 +100,8 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
     renderShell();
     const nav = container.querySelector('nav.pos-sidenav')!;
     expect(navOutline(nav)).toEqual([
+      '# کاروبار',
+      'ڈیش بورڈ',
       '# مینیو',
       'آئٹم',
       'سائز گروپ',
@@ -140,6 +144,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
     let dialog = open();
     const nav = dialog.querySelector('nav.pos-sidenav')!;
     expect([...nav.querySelectorAll(':scope > a.pos-sidenav__item')].map((a) => a.getAttribute('href'))).toEqual([
+      '#/dashboard', // 07 v0.9.3 §8 (A4)
       '#/menu',
       '#/size-groups',
       '#/choice-groups',
@@ -233,7 +238,7 @@ describe('[owner decision 2026-10-30, 01c CHANGES §1] one People entry with tab
 });
 
 describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse layout', () => {
-  it('laptop: the shell fits the screen and only the content region scrolls; brand avatar, name and "Restaurant setup"', () => {
+  it('laptop: the shell fits the screen and only the content region scrolls; brand avatar, name and "Owner app" (07 §8 A4)', () => {
     renderShell();
     const main = container.querySelector('.pos-page.pos-page--fit > .pos-shell > .pos-shell__main > main.pos-content');
     expect(main).not.toBeNull();
@@ -241,7 +246,7 @@ describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse 
     const brand = container.querySelector('.pos-sidenav__brand')!;
     expect(brand.querySelector('.pos-avatar')?.textContent).toBe('A');
     expect(brand.querySelector('strong')?.textContent).toBe('Arif');
-    expect(brand.querySelector(':scope > div > span')?.textContent).toBe('Restaurant setup');
+    expect(brand.querySelector(':scope > div > span')?.textContent).toBe('Owner app');
     expect(container.querySelector('.pos-drawer__close')).toBeNull();
   });
 
@@ -300,6 +305,19 @@ describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse 
     expect(container.querySelector('.pos-picker__go > button.pos-btn--primary')?.textContent).toBe('Continue with Gulberg');
   });
 
+  it('[07 v0.9.8 §22 Q07-90] sign in with Urdu chosen: the page has no Urdu strings, so it stays LTR (never English under dir=rtl)', () => {
+    setLanguage('ur');
+    try {
+      act(() => root.render(<LoginView api={api} onLoggedIn={() => {}} />));
+      const page = container.querySelector<HTMLElement>('.pos-page')!;
+      expect(page.querySelector('h1')?.textContent).toBe('Set up your restaurant once. Every branch follows.');
+      expect(page.getAttribute('dir')).toBe('ltr');
+      expect(page.getAttribute('lang')).toBe('en');
+    } finally {
+      setLanguage('en');
+    }
+  });
+
   it('sign in: brand aside with the second sentence marked; the Show button sits in the 56 px affix; a large block Sign in', () => {
     act(() => root.render(<LoginView api={api} onLoggedIn={() => {}} />));
     const aside = container.querySelector('.pos-login > aside.pos-login__aside')!;
@@ -329,5 +347,13 @@ describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse 
     const bar = container.querySelector('.pos-appbar.pos-appbar--phone')!;
     expect(bar.querySelector('button[aria-label="Menu"]')).toBeNull();
     expect(bar.querySelector('a[aria-label="Back to Roles"]')).not.toBeNull();
+  });
+});
+
+describe('[Q07-30, Q07-38; 07 §8] the owner sidebar sits in the owner-view layer', () => {
+  it('the side nav is inside .ov-shell, so the owner layer can size its header and labels', () => {
+    renderShell('/dashboard');
+    const nav = container.querySelector('nav.pos-sidenav');
+    expect(nav?.closest('.ov-shell')).not.toBeNull();
   });
 });
