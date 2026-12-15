@@ -1,8 +1,8 @@
-# 09 Cloud Deploy — Module Spec v0.6 (DRAFT, for hostile review run 5)
+# 09 Cloud Deploy — Module Spec v0.7 (DRAFT, for hostile review run 6)
 
 | | |
 |---|---|
-| Doc | Module spec (Module mode, 12 sections), **v0.6 — DRAFT**; hostile runs 1–4 folded in (§12.5–§12.8); next: hostile run 5, then owner approval. |
+| Doc | Module spec (Module mode, 12 sections), **v0.7 — DRAFT**; hostile runs 1–5 folded in (§12.5–§12.9); next: hostile run 6, then owner approval. |
 | Source | Approved design `docs/design/deploy/cloud-deploy-design.md` **v1.7** (owner, 2026-12-16; PR #716, merge `19eba56`), after 16 hostile runs (`docs/reviews/cloud-deploy-design_hostile_run{1..16}.md`). Where this spec and the design differ, this spec wins and says why. |
 | Depends on | Foundation v1.19; 00 Hub Platform & Access v1.19; 01a v2.18 (`restore-bump`, `config_version`); 01b v1.19 (owner auth); 07 v0.9.10 (owner pages). All built on `main` at `19eba56`. |
 | Blocks | Going live with the cloud (the pilot's real production cloud). |
@@ -13,6 +13,7 @@
 
 | Version | Change |
 |---|---|
+| v0.7 | Hostile run 5 (`docs/reviews/09_Cloud_Deploy_v0.6_hostile_run5.md`, APPROVE WITH FIXES, 0 Blocker / 1 Major / 1 Minor / 2 Nit): all fixed (§12.9). Rebuild written as two branches (live DB / restored DB with R, `--no-start`, `restore-bump`); laptop host-key step; `cd "$DIR"`; `diff -rq` skipped without an old `current`. |
 | v0.6 | Hostile run 4 (`docs/reviews/09_Cloud_Deploy_v0.5_hostile_run4.md`, APPROVE WITH FIXES, 0 Blocker / 0 Major / 1 Minor / 4 Nit): all fixed (§12.8). Rebuild moves the static IP before setup and runs the TLS check (S8); TLS check expects 302; `flock` fd form; laptop unit text and install; wording. |
 | v0.5 | Hostile run 3 (`docs/reviews/09_Cloud_Deploy_v0.4_hostile_run3.md`, APPROVE WITH FIXES, 0 Blocker / 0 Major / 3 Minor / 3 Nit; 3 run-2 items PARTIAL): all fixed (§12.7). A record before setup + TLS check before the first deploy; `install -D` for drop-in folders; temp release folder cleaned on every exit; scripts committed executable; one deploy-note source. |
 | v0.4 | Hostile run 2 (`docs/reviews/09_Cloud_Deploy_v0.3_hostile_run2.md`, APPROVE WITH FIXES, 0 Blocker / 0 Major / 4 Minor / 8 Nit): all 12 fixed (§12.6). F-8 also replaces the `no-transaction` line; `shellcheck` grows per task; deploy-note line printed before the health check; DB-newer-than-release guard; exact `etc/` paths and modes; labels and counts. |
@@ -265,7 +266,7 @@ Usage: `pos-cloud-deploy cloud-<sha12> --sha256 <hash> [--no-start | --unpack-on
    Links: retry, or `--no-start` with `<sha12>` = `current` → unchanged. Otherwise `--no-start` → `current` = new, `previous` removed (`logger … "no-start <new> from <old>"`); normal → `previous` = old `current` (if any), `current` = new. Each link replaced with `ln -sfn`. **Right after the links change, print the deploy-note line** `<sha12> <hash> <last migration> <UTC date>` (the restore's choice of R, §3.4, needs it even if the health check then fails).
    Normal only: `systemctl enable pos-cloud` then `systemctl restart pos-cloud`.
 5. Normal only: poll `curl --resolve pos.linecard.co:443:127.0.0.1 https://pos.linecard.co/v1/health` (tests this box's Caddy and certificate whatever DNS says) every 2 s up to 60 s; `version` must equal `<sha12>` → print `OK`; else print `FAILED` and the last 30 journal lines of `pos-cloud`; exit 1 (links stay; the deploy-note line printed above **still goes into the note**, and the FAILED text says so; the operator decides: retry, rollback or restore — RB-2).
-6. Cleanup (§3.2). If `apps/cloud/deploy/` differs between the new release and the old `current` (`diff -rq`), print "box scripts changed: run sudo /opt/pos-cloud/current/apps/cloud/deploy/setup.sh" (§6.12).
+6. Cleanup (§3.2). If there was an old `current` (not on a first deploy or a rebuild; then the compare is skipped) and `apps/cloud/deploy/` differs between it and the new release (`diff -rq`, its exit status 1 handled, not fatal under `set -e`), print "box scripts changed: run sudo /opt/pos-cloud/current/apps/cloud/deploy/setup.sh" (§6.12).
 
 **`--rollback`:** `previous` must exist, else exit 1 "no previous release; nothing changed". The DB's last migration (`pos-cloud-psql -tAc 'select name from schema_migrations order by version desc limit 1'`; psql failure → exit 1 "cannot reach the database") must equal the last entry of `/opt/pos-cloud/previous/RELEASE` `.migrations`, else exit 1 "new migrations since <previous>: use RB-3 (restore) or roll forward" (a rollback across a migration would crash-loop on `MigrationUnknownVersionError`). `current` = `previous`; remove `previous`; `logger … "rollback <new> from <old>"`; `systemctl enable` + `restart`; step 5 health check with the rolled-to sha12. Print "mark <old>'s newest deploy-note line 'rolled back'".
 
@@ -307,7 +308,7 @@ Failure leaves `latest.age` on the last good file (§6.11 notices).
 #### 6.11 Laptop `pos-backup-pull` + user timer
 **Files:** `apps/cloud/deploy/laptop/pos-backup-pull` (bash), `apps/cloud/deploy/laptop/pos-backup-pull.service`, `.timer` (systemd **user** units on the developer's Linux laptop, design D-6).
 
-Config at the top of the script: `BOX=<static IP>`, `DIR=$HOME/pos-backups`, `KEY=$HOME/.ssh/posbackup_ed25519`. `set -uo pipefail` (**not** `-e`: every failure goes through `fail()`). First line of work: `mkdir -p "$DIR"`.
+Config at the top of the script: `BOX=<static IP>`, `DIR=$HOME/pos-backups`, `KEY=$HOME/.ssh/posbackup_ed25519`. `set -uo pipefail` (**not** `-e`: every failure goes through `fail()`). First line of work: `mkdir -p "$DIR" && cd "$DIR"` (steps 3–5 use names relative to it; a user unit starts in `$HOME`).
 - `fail <reason>`: delete `new.tmp`, `notify-send "POS backup pull failed: <reason>"`, run the 2-day check (step 4), exit 1.
 1. `ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=20 posbackup@"$BOX" > "$DIR/new.tmp"` (the forced command returns `latest.age`; `ssh`, not `scp`); non-zero → `fail "cannot reach the box (down, IP changed, or host key changed after a rebuild)"`.
 2. Under 100 KB → `fail "file too small"`.
@@ -316,7 +317,7 @@ Config at the top of the script: `BOX=<static IP>`, `DIR=$HOME/pos-backups`, `KE
 5. Keep the newest 30 `pos-*.age`.
 `notify-send` from a user unit needs the desktop session's `DBUS_SESSION_BUS_ADDRESS`; most desktops import it into the systemd user environment, and RB-4 tests one forced failure (wrong IP) and sees the notification.
 Service `pos-backup-pull.service`: `[Unit] Description=POS backup pull` / `[Service] Type=oneshot` / `ExecStart=%h/.local/bin/pos-backup-pull`. Timer `pos-backup-pull.timer`: `[Timer] OnCalendar=*-*-* 06:00` (laptop local, after the 03:40 PKT dump) / `Persistent=true` / `[Install] WantedBy=timers.target`.
-Install on the laptop (RB-4): copy the script to `~/.local/bin/pos-backup-pull` (mode 0755) and set `BOX=` there to the static IP (the only edit; on a lost static IP, RB-3 says to edit it again); copy both units to `~/.config/systemd/user/`; `ssh-keygen -t ed25519 -N '' -f ~/.ssh/posbackup_ed25519` and paste the `.pub` at setup's prompt; `systemctl --user daemon-reload && systemctl --user enable --now pos-backup-pull.timer`.
+Install on the laptop (RB-4): copy the script to `~/.local/bin/pos-backup-pull` (mode 0755) and set `BOX=` there to the static IP (the only edit; on a lost static IP, RB-3 says to edit it again); copy both units to `~/.config/systemd/user/`; `ssh-keygen -t ed25519 -N '' -f ~/.ssh/posbackup_ed25519` and paste the `.pub` at setup's prompt; add the box's host key once: on the box (browser SSH) `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, on the laptop `ssh-keyscan -t ed25519 <static IP> > /tmp/k && ssh-keygen -lf /tmp/k`; fingerprints equal → `cat /tmp/k >> ~/.ssh/known_hosts` (`BatchMode=yes` never asks, so without this every pull fails; after a rebuild the key changes and the step is repeated, the old line removed with `ssh-keygen -R <static IP>`); `systemctl --user daemon-reload && systemctl --user enable --now pos-backup-pull.timer`.
 Box side (setup): user `posbackup`, shell `/bin/sh`, password locked, no sudo, primary group `posbackup`; `~posbackup/.ssh` `0700`, `authorized_keys` `0600 posbackup` = one line `restrict,command="cat /var/backups/pos-cloud/latest.age" ssh-ed25519 …` (laptop public key pasted at a setup prompt).
 
 #### 6.12 Setup script and box config
@@ -326,7 +327,10 @@ Box side (setup): user `posbackup`, shell `/bin/sh`, password locked, no sudo, p
 
 **How it reaches the box (SP-2):**
 - *First time* (RB-4): **first** attach the static IP and set the Namecheap A record `pos` → it, and wait until `dig +short pos.linecard.co` shows it (Caddy starts asking Let's Encrypt the moment setup reloads it, and backs off for minutes to hours after failures). Then on the box, `curl -fLO` the release asset, `echo "<hash>  cloud-<sha12>.tar.gz" | sha256sum -c`, `tar -x --no-same-owner` into a temp dir, then `sudo <tmp>/apps/cloud/deploy/setup.sh`. Order after that: create the Lightsail DB (`dbmasteruser` / `pos`, S7) → `sudo pos-cloud-set-db <endpoint>` → TLS check `curl -sS -o /dev/null -w '%{http_code}\n' --resolve pos.linecard.co:443:127.0.0.1 https://pos.linecard.co/` prints `302` (Caddy's `redir / /owner/` answers without the app; a handshake error means no certificate yet: `sudo systemctl restart caddy`, wait a minute, check again) → first deploy of the same release.
-- *Rebuild* (RB-3): detach the static IP from the old instance and attach it to the new one, so the A record and the laptop's `BOX` stay valid; DNS changes only if the static IP itself is lost, and then the A record step above comes first again. **Order (S8):** create the new instance → move the static IP to it → `setup.sh` → `pos-cloud-set-db` (live DB if it answers, else the restored one) → the TLS check above → `pos-cloud-deploy <current sha12> --sha256 <hash> --no-start` (no health check runs here) → `systemctl enable --now pos-cloud` → `curl --resolve … /v1/health` shows the sha12.
+- *Rebuild* (RB-3): detach the static IP from the old instance and attach it to the new one, so the A record and the laptop's `BOX` stay valid; DNS changes only if the static IP itself is lost, and then the A record step above comes first again. **Order (S8), shared start:** create the new instance → move the static IP to it → bootstrap `setup.sh` from the release tarball exactly as in *First time* (any recent `cloud-<sha12>` release; it only installs box files) → then one of two branches:
+  - **Live DB answers** (the old DB is fine, only the box died): `sudo pos-cloud-set-db <live endpoint>` → R = the release on the **newest unmarked** deploy-note line → TLS check above → `sudo pos-cloud-deploy cloud-<R sha12> --sha256 <R hash> --no-start` (no health check runs) → `sudo systemctl enable --now pos-cloud` → `curl --resolve … /v1/health` shows R's sha12. No `restore-bump` (the config versions are the live ones).
+  - **Restored DB** (the DB is gone or damaged): PITR or snapshot restore into a new DB (`dbmasteruser` / `pos`, S7) → the design §3.4a new-database checklist (RB-3) → `sudo pos-cloud-set-db <new endpoint>` → R by §3.4 → TLS check → `sudo pos-cloud-deploy cloud-<R sha12> --sha256 <R hash> --no-start` → for every tenant (`pos-cloud-psql -tAc 'select id from tenants'`) `sudo pos-cloud-cli restore-bump --tenant <id>` (§3.5) → `sudo systemctl enable --now pos-cloud` → health shows R's sha12.
+  A fresh box has no `current` link, so R always comes from the deploy note, never from the box.
 - *Later*: after any deploy whose `apps/cloud/deploy/` changed (§6.8 step 6 prints it), `sudo /opt/pos-cloud/current/apps/cloud/deploy/setup.sh`. Re-runs never overwrite `cloud.env`, `pg_service.conf`, `backup.pub` or `authorized_keys`.
 
 `setup.sh` steps:
@@ -627,3 +631,11 @@ Tasks 0–14 are repo changes (gate green per PR). Tasks 15–16 are operations 
 | SP4-3 | Nit | `flock -n <file>` fails (exit 64) | fd form (§6.8). |
 | SP4-4 | Nit | Laptop units empty | Unit text, install path, `BOX=` edit rule, key creation (§6.11). |
 | SP4-5 | Nit | Overstated wording | Crash wording, "one format" (§6.8, S2). |
+
+### 12.9 Hostile run 5 closure (`09_Cloud_Deploy_v0.6_hostile_run5.md`, APPROVE WITH FIXES)
+| # | Sev | Finding (short) | Outcome in v0.7 |
+|---|---|---|---|
+| SP5-1 | Major | Rebuild order dropped the restored-DB branch (no checklist, no R, no `restore-bump`); `<current sha12>` meaningless on a new box | Two branches as in design §8.4; R from the deploy note; `restore-bump` for every tenant before start; setup bootstrap stated (§6.12). |
+| SP5-2 | Minor | Laptop never trusts the box host key; `BatchMode` makes every pull fail | Fingerprint-checked `known_hosts` step; repeated after a rebuild (§6.11). |
+| SP5-3 | Nit | Relative names run in `$HOME` | `cd "$DIR"` (§6.11). |
+| SP5-4 | Nit | `diff -rq` with no old `current` | Skipped; exit 1 not fatal (§6.8 step 6). |
