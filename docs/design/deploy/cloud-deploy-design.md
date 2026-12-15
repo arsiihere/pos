@@ -1,6 +1,6 @@
-# Cloud deploy design — POS cloud on Amazon Lightsail (v0.8)
+# Cloud deploy design — POS cloud on Amazon Lightsail (v0.9)
 
-Status: **DESIGN v0.8, for owner review.** No spec, no code, no AWS change. After the owner approves,
+Status: **DESIGN v0.9, for owner review.** No spec, no code, no AWS change. After the owner approves,
 `backend-spec-writer` turns this into a spec; nothing is built before that.
 
 - Deploys from: `main` at `c6473330` (05 + 07 + Pass part 2 + language switch; `gate` and `tablet` green on that commit).
@@ -25,6 +25,16 @@ Status: **DESIGN v0.8, for owner review.** No spec, no code, no AWS change. Afte
   0 Blocker / 0 Major / 2 Minor / 4 Nit); all six fixed (§17.6).
 - **v0.8** folds in hostile review run 7 (`docs/reviews/cloud-deploy-design_hostile_run7.md`, APPROVE WITH FIXES,
   0 Blocker / 0 Major / 2 Minor / 1 Nit); all three fixed (§17.7), and one piece made simpler.
+- **v0.9** folds in hostile review run 8 (`docs/reviews/cloud-deploy-design_hostile_run8.md`, APPROVE WITH FIXES,
+  0 Blocker / 0 Major / 3 Minor / 3 Nit); all six fixed (§17.8).
+
+### Changes in v0.9
+- Restore runs **the release that was running at the restore point**, read from a one-line deploy log — not always
+  `previous` (CD8-1). A retry reprints the first run's PITR time (CD8-2).
+- Resize disables the service like a restore does (CD8-3).
+- One rule for every path: once `pos-cloud-set-db` has switched production to a restored DB, `restore-bump` runs
+  before the service starts again, whatever follows (CD8-4).
+- Setup's last checks (real laptop pull, Reboot test) move after the first deploy (CD8-5); two stale rows (CD8-6).
 
 ### Changes in v0.8
 - `--rollback` moves `current` to `previous` and **clears** `previous` (no swap); refuses with no `previous` (CD7-1).
@@ -319,9 +329,10 @@ The drill (§8.3) runs steps 1–5 and uses its own `drill` service entry instea
 0.5–1 KB per row. 06 must size this with real row sizes. The free-storage alarm (§9) warns early.
 
 ### 3.6 Moving to a bigger plan (runbook, CD-10)
-Stop `pos-cloud` → manual snapshot → create the new plan from it → **new database checklist (§3.4a)**, which points
-`cloud.env` and `pg_service.conf` (so also the nightly dump) at the new endpoint → start → check health → delete the
-old DB (with a final snapshot) after 7 days. No `restore-bump` (same data).
+`systemctl disable --now pos-cloud` (so neither the 22:55 reboot nor the owner's Reboot button can restart the app on
+the old DB and lose its writes, CD8-3) → manual snapshot → create the new plan from it → **new database checklist
+(§3.4a)**, which points `cloud.env` and `pg_service.conf` (so also the nightly dump) at the new endpoint →
+`systemctl enable --now pos-cloud` → check health → delete the old DB (with a final snapshot) after 7 days. No `restore-bump` (same data).
 Downtime: **time it once on a throw-away DB** before promising a number.
 
 ---
@@ -474,7 +485,10 @@ switching folders (no new migration) or by PITR restore (new migration).**
 1. download the asset; check its SHA-256 equals the one typed (not a file from the same release, CD-17) and that
    `RELEASE`'s commit equals `<sha12>`;
 2. print the **UTC time now, rounded down to the last 5-minute mark** (the PITR point to go back to; PITR has 5-minute
-   steps, CD2-5) and the new migration files, if any;
+   steps, CD2-5) and the new migration files, if any, and write one line to the journal
+   (`logger -t pos-cloud-deploy "deploy <sha12> pitr <time>"`) — the **deploy log** that says which release ran from
+   when (CD8-1). On a **retry** of the release that is already `current`, it prints and logs the **first** run's PITR
+   time again (a new time could fall after that run's migration, CD8-2) and skips step 3;
 3. if a new migration **rewrites or deletes existing rows** (the release notes say so), stop and ask for a manual
    DB snapshot first; plain additive migrations rely on PITR (CD-25);
 4. unpack with `tar --no-same-owner` to `/opt/pos-cloud/releases/<sha12>/`, `chown -R root:root` (code is
@@ -506,13 +520,24 @@ rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "
 - **No new migrations** → `sudo pos-cloud-deploy --rollback` (previous folder, restart, ~10 s).
 - **New migrations** → old code cannot start on the new schema (roll-forward only).
   1. **Roll forward** (preferred): fix on `main`, build, deploy.
-  2. **Restore** (order matters, CD2-5, CD3-9, CD6-2): **`systemctl disable --now pos-cloud`** (stopped *and* not
-     started at boot, so the 22:55 automatic reboot or the owner's Reboot button cannot start it mid-restore) →
-     `pos-cloud-deploy --rollback --no-start` (switch `current` back to `previous` right away, CD5-1) → PITR to the UTC
-     time printed in step 2 (or the manual snapshot) into a new DB → **new database checklist** (§3.4a, including
-     `pos-cloud-set-db`) → `pos-cloud-cli restore-bump --tenant <id>` **for every tenant** (CD-5) →
-     **`systemctl enable --now pos-cloud`** → check a hub picks up config. Cloud writes after the deploy are
-     lost; config edits made then are redone by hand; owner-day docs come back from hubs as they push.
+  2. **Restore** (order matters, CD2-5, CD3-9, CD6-2, CD8-1):
+     1. **`systemctl disable --now pos-cloud`** (stopped *and* not started at boot, so the 22:55 automatic reboot or
+        the owner's Reboot button cannot start it mid-restore).
+     2. Pick the restore point (the PITR time from the deploy log, or the manual snapshot) and read the deploy log
+        (`journalctl -t pos-cloud-deploy`) for **the release that was running at that point**, R. Switch to R without
+        starting: R is `current` → no switch (a data-only restore); R is `previous` → `pos-cloud-deploy --rollback
+        --no-start`; otherwise → `pos-cloud-deploy cloud-<R> --sha256 <hash> --no-start`. Never assume `previous`: the
+        bad migration may have shipped one deploy earlier, or the restore may be about data only (CD8-1).
+     3. PITR (or snapshot restore) into a new DB → **new database checklist** (§3.4a, including `pos-cloud-set-db`).
+     4. `pos-cloud-cli restore-bump --tenant <id>` **for every tenant** (CD-5).
+     5. **`systemctl enable --now pos-cloud`** → check a hub picks up config.
+     Cloud writes after the restore point are lost; config edits made then are redone by hand; owner-day docs come
+     back from hubs as they push.
+- **One rule for every path** (CD8-4): once `pos-cloud-set-db` has pointed production at a restored DB,
+  `restore-bump` for every tenant runs **before** the service starts again — also when a restore is abandoned and the
+  next step is a roll-forward deploy. (Hubs apply config only when `config_version` goes up,
+  `apps/hub/src/sync/config-poller.ts:162`, and owner edits add only 1, `apps/cloud/src/lib/config-version.ts:20, 43`;
+  without the bump, hubs silently ignore the restored config and the owner's next edits.)
 
 ---
 
@@ -571,8 +596,10 @@ date of the pull; keeps 30; prints a warning (and a desktop notification) when t
 2 days old. The laptop cannot read the content (no private key there); content is proven by the
 drill (§8.3) and by a monthly `age -d … | pg_restore --list` done by hand with the key from the password manager.
 
-Setup (RB-4) ends by running the real laptop pull once and decrypting the result with the key from the password
-manager.
+**After the first deploy** (not at setup: before it the DB has no schema, its dump is under the 100 KB floor, and the
+service is not yet enabled, CD8-5), RB-4's last steps run the dump once by hand
+(`systemctl start pos-cloud-dump.service`), run the real laptop pull once and decrypt the result with the key from the
+password manager, then test the owner's emergency sheet (§10.2).
 
 ### 8.3 Restore drill (before go-live, then every 6 months)
 1. PITR-restore the DB to "10 minutes ago" (rounded down to 5 min) as a new database; run checklist steps 1–5
@@ -652,7 +679,7 @@ Kept with the owner, printed or in his password manager:
 2. **If that does not help**: the instance → "Connect using SSH" (browser) → `sudo systemctl restart pos-cloud`.
 3. Who to call; where the password-manager entries are; "do not delete or stop anything".
 The setup runbook keeps what browser SSH needs (the `ubuntu` user with its sudo, `TrustedUserCAKeys` in
-`sshd_config`). The last setup step and every 6-monthly drill test this sheet end to end.
+`sshd_config`). RB-4's after-first-deploy steps (CD8-5) and every 6-monthly drill test this sheet end to end.
 
 ---
 
@@ -750,7 +777,8 @@ Cloud code (spec-first; the deploy spec owns them):
 - ~~C-8~~ cut (CD3-8): change-password and `reset-owner-password` already raise `credential_version` (§6.2).
 - **C-9** `pos-cloud-cli` accepts `--env-file <path>` (passed to Node **instead of** `cloud.env`) and prints the DB
   host before running (§6.3).
-- **C-10** deploy script keeps a `previous` link (unchanged on a retry of the current release), never deletes
+- **C-10** deploy script writes one deploy-log line per deploy (`logger -t pos-cloud-deploy`), reprints the first
+  PITR time on a retry; keeps a `previous` link (unchanged on a retry of the current release), never deletes
   `current`/`previous`, runs `enable` before `restart`; `--rollback` moves to `previous` and clears it, refusing with
   none; `--no-start` (also with `--rollback`) and `--unpack-only` (no snapshot prompt, no link change) (§7.2, §7.3,
   §8.4, §12);
@@ -775,8 +803,8 @@ Runbooks (written with the spec):
   checks, `pg_service.conf`, `pos-cloud-set-db`, the new database checklist §3.4a, `posbackup` user with `/bin/sh`,
   setgid backup dir, `apt-daily-upgrade` override (cleared default trigger) and the automatic-reboot settings,
   `systemctl enable --now` of the dump timer (the service is enabled by its first deploy), `timedatectl`, swap,
-  browser-SSH keep-list, owner emergency sheet §10.2) and the laptop pull script + timer, ending with one real pull
-  decrypted.
+  browser-SSH keep-list, owner emergency sheet §10.2) and the laptop pull script + timer; its **last steps run after
+  the first deploy**: one hand-started dump, one real pull decrypted, the Reboot test (CD8-5).
 
 New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfile`, `pos-cloud-deploy`,
 `pos-cloud-cli`, `pos-cloud-psql`, `pos-cloud-set-db`, `pos-cloud-dump` + `.service` + `.timer`, setup script, laptop `pos-backup-pull` + user timer,
@@ -926,7 +954,7 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | CD3-4 | Minor | `chgrp` not allowed; first run and retention undefined | **Fixed**: setgid dir + `UMask`; first run skips relative check; never delete `latest.age`'s target (§8.2). |
 | CD3-5 | Minor | New DB loses setup; two credential files drift | **Fixed**: new database checklist + `pos-cloud-set-db` (§3.4a). |
 | CD3-6 | Minor | Ubuntu upgrades at 11:00–12:00 PKT; reboot inside DB maintenance; window format | **Fixed**: timer override 22:45, reboot 22:55, window read-back + fallback (decision 5, §10.1). |
-| CD3-7 | Minor | Nothing enables the service and timer at boot | **Fixed**: `[Install]` + enable (§4.1); since v0.5 (CD4-9) setup only enables and the first deploy starts it. |
+| CD3-7 | Minor | Nothing enables the service and timer at boot | **Fixed**: `[Install]` + enable (§4.1); since v0.8 (CD7-3) every deploy runs `enable` then `restart`, and setup does not enable the service. |
 | CD3-8 | Minor | C-8 duplicates existing levers | **Fixed**: C-8 cut (§6.2, §14). |
 | CD3-9 | Nit | Restore order; host print | **Fixed**: switch `current` before `restore-bump`; wrapper prints DB host (§6.3, §7.3). |
 | CD3-10 | Nit | `psql --service`; sudo env | **Fixed**: wrapper option sets `PGSERVICE` after `sudo` (§6.3). |
@@ -944,7 +972,7 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | CD4-6 | Nit | "Every transaction helper" = 8 sites | **Fixed**: listed (§3.3, C-6). |
 | CD4-7 | Nit | Temp file outside the setgid dir | **Fixed**: temp file inside it (§8.2). |
 | CD4-8 | Nit | Migration pool lost its connect timeout | **Fixed**: 5 s kept (§3.3, C-6). |
-| CD4-9 | Nit | `enable --now` before any release | **Fixed**: enable at setup, first deploy starts it (§4.1). |
+| CD4-9 | Nit | `enable --now` before any release | **Fixed** (§4.1); since v0.8 (CD7-3) setup does not enable at all, the first deploy enables and starts it. |
 
 ### 17.5 Run 5
 
@@ -976,6 +1004,17 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | CD7-1 | Minor | `--rollback` swaps, so a second run or a later rollback returns to the failed release | **Fixed**: move to `previous`, clear it, refuse with none (§7.2, C-10). |
 | CD7-2 | Minor | Re-deploying the current release overwrites `previous` | **Fixed**: links unchanged on a retry (§7.2 step 4). |
 | CD7-3 | Nit | Deploy after an abandoned restore leaves the service disabled | **Fixed**: every deploy runs `enable` then `restart`; setup's enable and `--rebuild` removed (§4.1, §7.2, §8.4, RB-4). |
+
+### 17.8 Run 8
+
+| # | Sev | Finding (short) | Outcome in v0.9 |
+|---|---|---|---|
+| CD8-1 | Minor | Restore always rolls to `previous` | **Fixed**: run the release that was running at the restore point, from the deploy log (§7.2 step 2, §7.3). |
+| CD8-2 | Nit | Retry prints a new PITR time | **Fixed**: first run's time reprinted, no snapshot prompt (§7.2 step 2). |
+| CD8-3 | Minor | Resize leaves the service enabled | **Fixed**: `disable --now` / `enable --now` (§3.6). |
+| CD8-4 | Minor | Abandoned restore skips `restore-bump` | **Fixed**: one rule for every path (§7.3). |
+| CD8-5 | Nit | Last setup checks cannot pass before the first deploy | **Fixed**: moved after the first deploy, dump started by hand (§8.2, §10.2, RB-4). |
+| CD8-6 | Nit | Two stale rows | **Fixed** (§17.3, §17.4). |
 
 ---
 
