@@ -1,8 +1,8 @@
-# 09 Cloud Deploy — Module Spec v0.3 (DRAFT, for hostile review run 2)
+# 09 Cloud Deploy — Module Spec v0.4 (DRAFT, for hostile review run 3)
 
 | | |
 |---|---|
-| Doc | Module spec (Module mode, 12 sections), **v0.3 — DRAFT**; hostile run 1 folded in (§12.5); next: hostile run 2, then owner approval. |
+| Doc | Module spec (Module mode, 12 sections), **v0.4 — DRAFT**; hostile runs 1–2 folded in (§12.5, §12.6); next: hostile run 3, then owner approval. |
 | Source | Approved design `docs/design/deploy/cloud-deploy-design.md` **v1.7** (owner, 2026-12-16; PR #716, merge `19eba56`), after 16 hostile runs (`docs/reviews/cloud-deploy-design_hostile_run{1..16}.md`). Where this spec and the design differ, this spec wins and says why. |
 | Depends on | Foundation v1.19; 00 Hub Platform & Access v1.19; 01a v2.18 (`restore-bump`, `config_version`); 01b v1.19 (owner auth); 07 v0.9.10 (owner pages). All built on `main` at `19eba56`. |
 | Blocks | Going live with the cloud (the pilot's real production cloud). |
@@ -13,6 +13,7 @@
 
 | Version | Change |
 |---|---|
+| v0.4 | Hostile run 2 (`docs/reviews/09_Cloud_Deploy_v0.3_hostile_run2.md`, APPROVE WITH FIXES, 0 Blocker / 0 Major / 4 Minor / 8 Nit): all 12 fixed (§12.6). F-8 also replaces the `no-transaction` line; `shellcheck` grows per task; deploy-note line printed before the health check; DB-newer-than-release guard; exact `etc/` paths and modes; labels and counts. |
 | v0.3 | Hostile run 1 (`docs/reviews/09_Cloud_Deploy_v0.2_hostile_run1.md`, APPROVE WITH FIXES, 0 Blocker / 6 Major / 11 Minor / 7 Nit): all 24 fixed (§12.5). Highlights: F-8/F-9 (foundation §6.8 said cloud migrations never run at boot), bootstrap and script-update path, first-deploy guard, fast deterministic pool tests with a failing-first test for `release(error)`, laptop pull failure path, H-1 in both hub phases, fixed DB names, `-- data-migration` marker, rollback guard. |
 | v0.2 | Batch 2 (owner OK on batch 1, 2026-12-16): §6.9–§6.13, §7–§12. Open questions Q1–Q3 closed with their defaults (owner): C-4 left out, `shellcheck` + live setup runs for scripts, `--data-migration` flag. §1.5 S4 added (H-1). |
 | v0.1 | First draft (owner, 2026-12-16): §1–§5 and §6 batch 1 (the cloud code changes and the box scripts that touch the DB or the release). |
@@ -33,7 +34,7 @@ None of the product stories directly. This module makes the already-built cloud 
 | Box config | `pos-cloud.service`, `Caddyfile`, `apt-daily-upgrade` drop-in, unattended-upgrades reboot settings, journald cap |
 | CI | `.github/workflows/cloud-release.yml` (build, smoke test, publish) |
 | Hub | **H-1** `https://` warning for `cloud_base_url` |
-| Spec text | Foundation **F-1–F-7** (bump to v1.20), README **R40**, CLAUDE.md **R-2**, 00 HPA bump for H-1 |
+| Spec text | Foundation **F-1–F-9** (bump to v1.20), README **R40**, CLAUDE.md **R-2**, 00 HPA bump to **v1.20** for H-1 |
 | Runbooks | **RB-1** (update), **RB-2** cloud-deploy, **RB-3** cloud-restore, **RB-4** cloud-setup |
 
 ### 1.3 Out of scope
@@ -64,7 +65,7 @@ None of the product stories directly. This module makes the already-built cloud 
 | S3 | C-1 `trustProxy: 'loopback'` | Same, set **only when `env.HOST` is a loopback address** (`127.0.0.1` / `::1`). Tests and local dev (`HOST` unset → `0.0.0.0`) keep `trustProxy` off. | With the app reachable directly (dev), trusting forwarded headers would let a client pick its own IP; behind Caddy on loopback it is required. Ties the two settings so they cannot disagree. |
 | S4 | H-1: warning "at setup entry and boot" | **Boot warning only** (hub log, `warn`) + an RB-4 installer check. | The hub's `/setup` page never takes the URL (the installer writes it into `/etc/pos-hub/config.json`; `setup/page.ts` asks only for the registration code). A setup-page message would need new UI text in two languages for a value the page does not show. |
 | S5 | Dump script at `/opt/pos-cloud/bin/pos-cloud-dump` (design §8.2) | `/usr/local/bin/pos-cloud-dump`, like the other wrappers. | One place for every box command; setup installs them all together. |
-| S6 | Data-rewriting migrations known from "the release notes" | A migration that rewrites or deletes existing rows **starts with the line `-- data-migration`** (rule for the PR author); CI prints it in the summary and release notes; `pos-cloud-deploy` refuses to continue without `--data-migration` when the release contains a new marked file. | Gives the operator flag (Q3) a source, and a forgotten flag is caught by the script instead of by memory. |
+| S6 | Data-rewriting migrations known from "the release notes" | A migration that rewrites or deletes existing rows has **first line exactly `-- data-migration`** (rule for the PR author; `migrate.ts` treats it as an ordinary SQL comment, and the checksum covers it like any byte); CI prints it in the summary and release notes; `pos-cloud-deploy` refuses to continue without `--data-migration` when the release contains a new marked file. | Gives the operator flag (Q3) a source, and a forgotten flag is caught by the script instead of by memory. |
 | S7 | DB master user and database name not fixed | **`dbmasteruser`** and database **`pos`**, for every DB created by setup, restore, resize or rebuild. | `pos-cloud-set-db` keeps them from the existing URL; they must be known before the first DB exists. |
 
 ---
@@ -131,7 +132,7 @@ Once `pos-cloud-set-db` has pointed production at a restored DB, `restore-bump -
 ### 4.2 Exposes
 - `CloudEnv` gains optional **`HOST`** (C-2).
 - `CloudDeps` gains **`release: string`** (C-3). `createTestCloud` passes `'0.0.0'` and gains `o.env?: Partial<Record<string, string>>` merged into the `loadCloudEnv` input (T1 uses `{ HOST: '127.0.0.1' }`). The one direct caller of `buildCloudServer` in tests, `test/billing-settings/billing-settings.int.test.ts:133`, adds `release: '0.0.0'` (task 3).
-- `createPool(url, o?: { statementTimeoutMs?: number; connectionTimeoutMs?: number })` keeps its name; defaults 10 000 / 5 000 (C-6). New **`createMigrationPool(url, o?: { connectionTimeoutMs?: number })`** used only by `main.ts` for `migrate()`. The options exist so tests use short values (§6.3).
+- `createPool(url, o?: { statementTimeoutMs?: number; connectionTimeoutMs?: number })` keeps its name; defaults 10 000 / 5 000 (C-6). New **`createMigrationPool(url)`** used only by `main.ts` for `migrate()`. The options exist so tests use short values (§6.3).
 - `GET /v1/health` keeps its shape; `version` becomes the release `sha12` (or `'dev'` without a `RELEASE` file).
 - The `RELEASE` file format (§1.5 S2), read by `main.ts` and by `pos-cloud-deploy`.
 
@@ -145,11 +146,11 @@ Once `pos-cloud-set-db` has pointed production at a restored DB, `restore-bump -
 | F-5 | Foundation §7 | OQ10 / OQ11 answered (Singapore and why; budget ≈ $27–33/month). |
 | F-6 | Foundation §6.4 | Base `https://pos.linecard.co/v1`; owner pages same origin at `/owner/`. |
 | F-7 | Foundation §9 (`:1959`) | Drop OQ10, OQ11 from the "resolve" list. |
-| F-8 | Foundation §6.8 Cloud (`:1820`) | "Run as a deploy step … never on app boot" → "Run at app boot (`main.ts`), before `listen`, from a separate migration pool with no statement timeout; one process, so no advisory lock. `-- migrate:no-transaction` is not supported by the runner yet. A migration that rewrites or deletes rows starts with `-- data-migration` (09 §1.5 S6). Expand/contract unchanged." Matches the code (`main.ts:15`), which already migrates at boot. |
+| F-8 | Foundation §6.8 Cloud (`:1820`–`:1821`, both lines get a "Changed by 09" marker) | Line 1820 "Run as a deploy step … never on app boot" → "Run at app boot (`main.ts`), before `listen`, from a separate migration pool with no statement timeout; one process, so no advisory lock. Applied versions are kept in `schema_migrations (version, name, checksum, applied_at)`." Line 1821 → "Each file runs in a transaction. `-- migrate:no-transaction` (for `CREATE INDEX CONCURRENTLY`) is not supported yet; adding it is a spec change. A migration that rewrites or deletes rows has first line exactly `-- data-migration` (09 §1.5 S6)." Expand/contract (`:1822`) unchanged. Matches the code (`main.ts:15`), which already migrates at boot. |
 | F-9 | Foundation §6.9 | Add `apps/cloud/deploy/` (bin, systemd, etc, laptop, Caddyfile, `cloud.env.example`, `setup.sh`), mirroring `apps/hub/deploy/`. |
 | R40 | README | New decision row: "Cloud on Amazon Lightsail, ap-southeast-1 — Lightsail has no UAE region and R1 rules out India (owner, 2026-12-16)"; replaces R10, keeps R1; R1's "see R10" → "see R40". UAE market entry revisits hosting per market. |
 | R-2 | CLAUDE.md | "Cloud database" and "Cloud hosting" rows follow F-1; one line under "Cloud sessions and CI": `cloud-release.yml` is manual, ships only `main` commits with a green `gate`, is 1 job, publishes `cloud-<sha12>` releases, and is never pressed while a lane pre-push is running. |
-| H-1 | 00 HPA | `cloud_base_url` not `https://` (outside loopback) → warning log at boot, **in both the setup and the provisioned phase**; no setup-page message (§1.5 S4); never refuses to boot. |
+| H-1 | 00 HPA (v1.19 → **v1.20**) | `cloud_base_url` not `https://` (outside loopback) → warning log at boot, **in both the setup and the provisioned phase**; no setup-page message (§1.5 S4); never refuses to boot. |
 
 ---
 
@@ -172,7 +173,7 @@ Once `pos-cloud-set-db` has pointed production at a restored DB, `restore-bump -
 
 ## §6. Commands, code changes and scripts
 
-### Batch 1 (this draft) — the cloud code and the scripts that touch the DB or the release
+### 6A — the cloud code and the scripts that touch the DB or the release
 
 #### 6.1 C-1 + C-2 — listen host and `trustProxy`
 **Files:** `apps/cloud/src/lib/env.ts`, `apps/cloud/src/main.ts`, `apps/cloud/src/server.ts`.
@@ -202,7 +203,7 @@ All cases build the server with `createTestCloud({ env: { HOST: '127.0.0.1' } })
 **Files:** `apps/cloud/src/db/client.ts`, `apps/cloud/src/db/migrate.ts` (export), `apps/cloud/src/main.ts`, `apps/cloud/src/modules/health/routes.ts`, and the 8 transaction sites below.
 
 - `createPool(url, o)`: `new pg.Pool({ connectionString: url, max: 5, connectionTimeoutMillis: o?.connectionTimeoutMs ?? 5000, statement_timeout: o?.statementTimeoutMs ?? 10000 })` and `pool.on('error', (err) => process.stderr.write(\`pg pool error: ${err.message}\n\`))` (never rethrow).
-- `createMigrationPool(url, o)`: `new pg.Pool({ connectionString: url, max: 1, connectionTimeoutMillis: o?.connectionTimeoutMs ?? 5000 })` + the same `'error'` listener; **no** `statement_timeout` (a long migration must not be cut off). `main.ts` uses it for `migrate()` and ends it before building the server; the server and the CLIs keep `createPool`.
+- `createMigrationPool(url)`: `new pg.Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 5000 })` + the same `'error'` listener; **no** `statement_timeout` (a long migration must not be cut off). `main.ts` uses it for `migrate()` and ends it before building the server; the server and the CLIs keep `createPool`.
 - Health: `const q: pg.QueryConfig & { query_timeout: number } = { text: 'SELECT 1', query_timeout: 2000 }; await deps.pool.query(q);` (comment: `@types/pg` 8.23.1 lacks the field; pg 8.23.1 honours it). A blackholed DB answers 503 in about 2–5 s (2 s on an idle open connection, up to the 5 s connect timeout otherwise) instead of hanging.
 - **`client.release(error)` on every failed transaction** (a client that failed mid-transaction is destroyed, never reused). The 8 sites: `lib/idempotency.ts:22` (`inTransaction`), `lib/idempotency.ts:64`, `cli/system-context.ts:19` (`tx`), `modules/hub-registration/service.ts:37, 92`, `modules/owner-auth/service.ts:176, 266, 357`. Pattern: keep `ROLLBACK` in a `try`; in `finally`, `client.release(failed ? errorOrTrue : undefined)`.
 - Why `statement_timeout`, not a pool-wide `query_timeout`: the client-side timer returns a client still inside its transaction, and the next request commits the failed request's writes (reproduced in design review CD3-1).
@@ -254,16 +255,16 @@ All cases build the server with `createTestCloud({ env: { HOST: '127.0.0.1' } })
 Usage: `pos-cloud-deploy cloud-<sha12> --sha256 <hash> [--no-start | --unpack-only] [--data-migration [--snapshot-taken]]` and `pos-cloud-deploy --rollback`. `<sha12>` must match `^[0-9a-f]{12}$` and `<hash>` `^[0-9a-f]{64}$`, else exit 2. The lock refusal (`flock -n` busy) → exit 1 "another deploy is running".
 
 **Normal / `--no-start` / `--unpack-only`:**
-1. If `releases/<sha12>/` already exists: `--sha256` must equal `releases/<sha12>.sha256` (written when it was first verified), else exit 1; no download, no untar (S12 fix). Otherwise download `https://github.com/arsiihere/pos/releases/download/cloud-<sha12>/cloud-<sha12>.tar.gz` to a temp dir, compute SHA-256 (must equal `--sha256`), untar with `--no-same-owner` into a temp dir, check `RELEASE.sha12` = `<sha12>`, and write the verified hash to `releases/<sha12>.sha256` when the tree is moved in (step 4). Any mismatch → exit 1, nothing changed.
-2. (Not with `--unpack-only`.) Compute the PITR time = UTC now rounded down to 5 min. **Retry** (`current` already → `<sha12>`): reuse the PITR time from the newest journal line for this sha12 if one exists (`journalctl -t pos-cloud-deploy`), else print "retry: use the PITR time of the first run" and continue. List migrations in `RELEASE` not in the DB: `pos-cloud-psql -tAc "select to_regclass('public.schema_migrations') is not null"`; `t` → `select name from schema_migrations`; `f` (first deploy, empty DB) → the DB list is empty and the script prints "empty database: all N migrations are new". Print both. `logger -t pos-cloud-deploy "<deploy|retry> <new> from <old> sha256 <hash> pitr <time>"`.
-3. (Not with `--unpack-only`, not on a retry.) If any **new** migration file starts with `-- data-migration` (S6): without `--data-migration` → exit 1 "this release rewrites data: re-run with --data-migration"; with `--data-migration` but without `--snapshot-taken` → exit 1 "take a manual DB snapshot named pre-<sha12>, then re-run with --data-migration --snapshot-taken"; with both → continue. Plain additive migrations rely on PITR. The flags combine with `--no-start`; they are ignored with `--unpack-only`.
-4. Move the freshly untarred tree (if any) to `releases/<sha12>/`, `chown -R root:root`, write `releases/<sha12>.sha256`. `--unpack-only` stops here.
-   Links: retry, or `--no-start` with `<sha12>` = `current` → unchanged. Otherwise `--no-start` → `current` = new, `previous` removed (`logger … "no-start <new> from <old>"`); normal → `previous` = old `current` (if any), `current` = new. Each link replaced with `ln -sfn`.
+1. If `releases/<sha12>/` already exists: `--sha256` must equal `releases/<sha12>.sha256` (written when it was first verified), else exit 1; no download, no untar (SP-12). A folder without its `.sha256` file → exit 1 "incomplete release folder: remove /opt/pos-cloud/releases/<sha12> and re-run" (cannot happen with step 4's order; kept as a guard). Otherwise download `https://github.com/arsiihere/pos/releases/download/cloud-<sha12>/cloud-<sha12>.tar.gz` to a temp dir, compute SHA-256 (must equal `--sha256`), untar with `--no-same-owner` into a temp dir, check `RELEASE.sha12` = `<sha12>`, and write the verified hash to `releases/<sha12>.sha256` when the tree is moved in (step 4). Any mismatch → exit 1, nothing changed.
+2. (Not with `--unpack-only`.) Compute the PITR time = UTC now rounded down to 5 min. **Retry** (`current` already → `<sha12>`): reuse the PITR time from the newest journal line for this sha12 if one exists (`journalctl -t pos-cloud-deploy`), else print "retry: use the PITR time of the first run" and continue. List migrations in `RELEASE` not in the DB: `pos-cloud-psql -tAc "select to_regclass('public.schema_migrations') is not null"`; `t` → `select name from schema_migrations`; `f` (first deploy, empty DB) → the DB list is empty and the script prints "empty database: all N migrations are new". Any `pos-cloud-psql` failure here → exit 1 "cannot reach the database" (nothing changed). **DB newer than release:** a DB migration name not in `RELEASE.migrations` → exit 1 "database has migrations this release does not know: deploy a newer release" (the app would crash-loop on `MigrationUnknownVersionError`). Print both lists. `logger -t pos-cloud-deploy "<deploy|retry> <new> from <old> sha256 <hash> pitr <time>"`.
+3. (Not with `--unpack-only`, not on a retry.) If any **new** migration file has first line exactly `-- data-migration` (S6): without `--data-migration` → exit 1 "this release rewrites data: re-run with --data-migration"; with `--data-migration` but without `--snapshot-taken` → exit 1 "take a manual DB snapshot named pre-<sha12>, then re-run with --data-migration --snapshot-taken"; with both → continue. Plain additive migrations rely on PITR. The flags combine with `--no-start`; they are ignored with `--unpack-only`.
+4. For a freshly untarred tree: `chown -R root:root` it in the temp dir (on the same filesystem, `/opt/pos-cloud/.tmp-<sha12>`), write `releases/<sha12>.sha256` **first**, then `mv` the tree to `releases/<sha12>/` (one rename, so a crash leaves either no folder or a complete one with its hash). `--unpack-only` stops here.
+   Links: retry, or `--no-start` with `<sha12>` = `current` → unchanged. Otherwise `--no-start` → `current` = new, `previous` removed (`logger … "no-start <new> from <old>"`); normal → `previous` = old `current` (if any), `current` = new. Each link replaced with `ln -sfn`. **Right after the links change, print the deploy-note line** `<sha12> <hash> <last migration> <UTC date>` (the restore's choice of R, §3.4, needs it even if the health check then fails).
    Normal only: `systemctl enable pos-cloud` then `systemctl restart pos-cloud`.
-5. Normal only: poll `curl --resolve pos.linecard.co:443:127.0.0.1 https://pos.linecard.co/v1/health` (tests this box's Caddy and certificate whatever DNS says) every 2 s up to 60 s; `version` must equal `<sha12>` → print `OK`; else print `FAILED` and the last 30 journal lines of `pos-cloud`; exit 1 (links stay; the operator decides: retry, rollback or restore — RB-2).
-6. Cleanup (§3.2). Print the deploy-note line to add: `<sha12> <hash> <last migration> <UTC date>`. If `apps/cloud/deploy/` differs between the new release and the old `current` (`diff -rq`), print "box scripts changed: run sudo /opt/pos-cloud/current/apps/cloud/deploy/setup.sh" (§6.12).
+5. Normal only: poll `curl --resolve pos.linecard.co:443:127.0.0.1 https://pos.linecard.co/v1/health` (tests this box's Caddy and certificate whatever DNS says) every 2 s up to 60 s; `version` must equal `<sha12>` → print `OK`; else print `FAILED` and the last 30 journal lines of `pos-cloud`; exit 1 (links stay; the deploy-note line printed above **still goes into the note**, and the FAILED text says so; the operator decides: retry, rollback or restore — RB-2).
+6. Cleanup (§3.2). If `apps/cloud/deploy/` differs between the new release and the old `current` (`diff -rq`), print "box scripts changed: run sudo /opt/pos-cloud/current/apps/cloud/deploy/setup.sh" (§6.12).
 
-**`--rollback`:** `previous` must exist, else exit 1 "no previous release; nothing changed". The DB's last migration name must equal the last entry of `previous`'s `RELEASE.migrations`, else exit 1 "new migrations since <previous>: use RB-3 (restore) or roll forward" (a rollback across a migration would crash-loop on `MigrationUnknownVersionError`). `current` = `previous`; remove `previous`; `logger … "rollback <new> from <old>"`; `systemctl enable` + `restart`; step 5 health check with the rolled-to sha12. Print "mark <old>'s newest deploy-note line 'rolled back'".
+**`--rollback`:** `previous` must exist, else exit 1 "no previous release; nothing changed". The DB's last migration (`pos-cloud-psql -tAc 'select name from schema_migrations order by version desc limit 1'`; psql failure → exit 1 "cannot reach the database") must equal the last entry of `/opt/pos-cloud/previous/RELEASE` `.migrations`, else exit 1 "new migrations since <previous>: use RB-3 (restore) or roll forward" (a rollback across a migration would crash-loop on `MigrationUnknownVersionError`). `current` = `previous`; remove `previous`; `logger … "rollback <new> from <old>"`; `systemctl enable` + `restart`; step 5 health check with the rolled-to sha12. Print "mark <old>'s newest deploy-note line 'rolled back'".
 
 **Prevents** (each from the design's review history): a rejected rehearsal booted by a rollback (CD6-1), a double rollback landing on the failed release (CD7-1), a retry overwriting `previous` (CD7-2), a disabled unit after an abandoned restore (CD7-3), a tampered or wrong tarball (CD-17).
 
@@ -278,10 +279,10 @@ Steps:
 1. Checkout `ref` with `fetch-depth: 0`; `SHA=$(git rev-parse HEAD)`; refuse unless `git merge-base --is-ancestor $SHA origin/main` (only `main` commits ship).
 2. Refuse unless the `gate` check-run for `$SHA` is `completed / success`: `gh api "repos/$REPO/commits/$SHA/check-runs?check_name=gate" --jq '.check_runs[0].conclusion'` = `success`. Refuse if `gh release view cloud-<sha12>` succeeds or the tag `cloud-<sha12>` exists (`git ls-remote --tags origin cloud-<sha12>` non-empty): no overwrite.
 3. Build the owner pages: `pnpm install --frozen-lockfile`, `VITE_SUPPORT_PHONE="${{ vars.VITE_SUPPORT_PHONE }}" pnpm --filter @pos/client build` (variable unset → empty; design decision 8).
-4. Release tree: `git archive $SHA | tar -x -C rel/`; in `rel/`: `pnpm install --frozen-lockfile --prod --filter @pos/cloud...`; copy `apps/client/dist/owner/` into `rel/apps/client/dist/owner/`; write `rel/RELEASE` with `node -e` from `$SHA` and `ls apps/cloud/src/db/migrations/*.sql` (bare names, sorted). List the migration files whose first line is `-- data-migration` (S6).
+4. Release tree: `git archive $SHA | tar -x -C rel/`; in `rel/`: `pnpm install --frozen-lockfile --prod --filter @pos/cloud...`; copy `apps/client/dist/owner/` into `rel/apps/client/dist/owner/`; write `rel/RELEASE` with `node -e` from `$SHA` and `ls apps/cloud/src/db/migrations/*.sql` (bare names, sorted). List the migration files whose first line is exactly `-- data-migration` (S6).
 5. Pack **only** `apps/cloud`, `packages/domain`, `packages/events`, `node_modules`, `apps/client/dist/owner`, `RELEASE` into `cloud-<sha12>.tar.gz`; `sha256sum` it.
 6. **Smoke test** (service `postgres:16` on 5433, same block as `gate.yml`'s `test-cloud`): unpack the tarball into `$RUNNER_TEMP/smoke` (outside the checkout, so nothing resolves from it); write a throw-away env file (`DATABASE_URL` to the service, 32-char test secrets, `HOST=127.0.0.1`, `PORT=3000`, `HUB_MIN_VERSION=0.0.0`); start `node --env-file=… --import tsx src/main.ts` from `apps/cloud` in the background; poll `http://127.0.0.1:3000/v1/health` up to 60 s for `status: ok` **and** `version: <sha12>`; `GET /owner/` → 200. Fail → job fails, nothing published.
-7. `shellcheck apps/cloud/deploy/bin/* apps/cloud/deploy/setup.sh apps/cloud/deploy/laptop/pos-backup-pull` (Q2; ShellCheck is preinstalled on `ubuntu-24.04` runners). The same command is **also added to `gate.yml`'s existing `checks` job** (no new job), so script PRs are checked before merge (SP-13).
+7. `shellcheck apps/cloud/deploy/bin/* apps/cloud/deploy/setup.sh apps/cloud/deploy/laptop/pos-backup-pull` (Q2; ShellCheck is preinstalled on `ubuntu-24.04` runners). A `shellcheck` step is **also added to `gate.yml`'s existing `checks` job** (no new job), so script PRs are checked before merge (SP-13). It grows with the build order, because ShellCheck exits 2 on a missing file: task 9 adds `shellcheck apps/cloud/deploy/bin/*`; task 11 appends `apps/cloud/deploy/laptop/pos-backup-pull`; task 12 appends `apps/cloud/deploy/setup.sh`. The release workflow (task 13) runs the full command.
 8. Publish: `gh release create cloud-<sha12> cloud-<sha12>.tar.gz --target $SHA --title "cloud <sha12>" --notes "<RELEASE migrations; DATA MIGRATION lines if any>"`.
 9. Write to `$GITHUB_STEP_SUMMARY`: the exact deploy command `sudo pos-cloud-deploy cloud-<sha12> --sha256 <hash>` (with `--data-migration` added and a "DATA MIGRATION: take a snapshot first" line when step 4 found a marked file) and the deploy-note line. (Run summaries are deleted after 90 days on public repos; the operator copies the line into the password manager — RB-2.)
 
@@ -303,7 +304,7 @@ Failure leaves `latest.age` on the last good file (§6.11 notices).
 #### 6.11 Laptop `pos-backup-pull` + user timer
 **Files:** `apps/cloud/deploy/laptop/pos-backup-pull` (bash), `apps/cloud/deploy/laptop/pos-backup-pull.service`, `.timer` (systemd **user** units on the developer's Linux laptop, design D-6).
 
-Config at the top of the script: `BOX=<static IP>`, `DIR=$HOME/pos-backups`, `KEY=$HOME/.ssh/posbackup_ed25519`. `set -uo pipefail` (**not** `-e`: every failure goes through `fail()`).
+Config at the top of the script: `BOX=<static IP>`, `DIR=$HOME/pos-backups`, `KEY=$HOME/.ssh/posbackup_ed25519`. `set -uo pipefail` (**not** `-e`: every failure goes through `fail()`). First line of work: `mkdir -p "$DIR"`.
 - `fail <reason>`: delete `new.tmp`, `notify-send "POS backup pull failed: <reason>"`, run the 2-day check (step 4), exit 1.
 1. `ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=20 posbackup@"$BOX" > "$DIR/new.tmp"` (the forced command returns `latest.age`; `ssh`, not `scp`); non-zero → `fail "cannot reach the box (down, IP changed, or host key changed after a rebuild)"`.
 2. Under 100 KB → `fail "file too small"`.
@@ -318,16 +319,16 @@ Box side (setup): user `posbackup`, shell `/bin/sh`, password locked, no sudo, p
 **Files:** `apps/cloud/deploy/setup.sh` (bash, `set -euo pipefail`, run as root on Ubuntu 24.04, **idempotent**: safe to re-run; installs everything from its own directory `SRC=$(dirname "$(readlink -f "$0")")`), `apps/cloud/deploy/systemd/pos-cloud.service`, `apps/cloud/deploy/Caddyfile`, `apps/cloud/deploy/etc/` drop-ins.
 
 **How it reaches the box (SP-2):**
-- *First time* (RB-4): on the fresh box, `curl -fLO` the release asset, `echo "<hash>  cloud-<sha12>.tar.gz" | sha256sum -c`, `tar -x --no-same-owner` into a temp dir, then `sudo <tmp>/apps/cloud/deploy/setup.sh`. Then the first deploy of the same release.
+- *First time* (RB-4): on the fresh box, `curl -fLO` the release asset, `echo "<hash>  cloud-<sha12>.tar.gz" | sha256sum -c`, `tar -x --no-same-owner` into a temp dir, then `sudo <tmp>/apps/cloud/deploy/setup.sh`. Order after that: create the Lightsail DB (`dbmasteruser` / `pos`, S7) → `sudo pos-cloud-set-db <endpoint>` → Namecheap A record `pos` → the static IP, and wait until `dig +short pos.linecard.co` shows it (Caddy can only get its certificate, and step 5's `curl --resolve` can only pass, once it does) → first deploy of the same release.
 - *Later*: after any deploy whose `apps/cloud/deploy/` changed (§6.8 step 6 prints it), `sudo /opt/pos-cloud/current/apps/cloud/deploy/setup.sh`. Re-runs never overwrite `cloud.env`, `pg_service.conf`, `backup.pub` or `authorized_keys`.
 
 `setup.sh` steps:
-1. Refuse unless Ubuntu 24.04 x86_64, root, and time zone `Etc/UTC` (`timedatectl show -p Timezone`); the apt timer and reboot times are box-local.
+1. Refuse unless Ubuntu 24.04 x86_64, root, and time zone `Etc/UTC` (`timedatectl show -p Timezone --value`); the apt timer and reboot times are box-local.
 2. Packages: NodeSource `22.x` → `nodejs`; refuse unless `node --version` satisfies `>=22.22.2 <23`. Caddy official apt repo → `caddy`. `postgresql-client-16`, `age`, `jq`.
 3. Users/groups: system user `poscloud` (no login shell); user `posbackup` with primary group `posbackup` (§6.11). (`poscloud` is not added to `posbackup`: the setgid directory sets the files' group.)
 4. Dirs: `/opt/pos-cloud/releases` (`root:root 0755`), `/etc/pos-cloud` (`root:poscloud 0750`), `/var/backups/pos-cloud` (`2750 poscloud:posbackup`).
 5. Files, each written **only if absent**: `rds-global-bundle.pem` from `https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem` (the RDS "all Regions" bundle Lightsail's SSL page points to; checked non-empty and `-----BEGIN CERTIFICATE-----`); `backup.pub` (`age` recipient pasted at a prompt); `~posbackup/.ssh/authorized_keys` (laptop key pasted at a prompt, §6.11); `cloud.env` from the example with `JWT_SECRET` / `REFRESH_TOKEN_SECRET` from `openssl rand -base64 48`; `pg_service.conf` with a `[pos]` stub (`dbname=pos`, `user=dbmasteruser`, `sslmode=verify-full`, `sslrootcert=…`). `DATABASE_URL` is then set with `pos-cloud-set-db` (RB-4).
-6. Install `/usr/local/bin/pos-cloud-{deploy,cli,psql,set-db,dump}`, the units, `/etc/caddy/Caddyfile`.
+6. Install (`install -o root -g root`, overwriting on re-run; these files are code, not settings): `bin/*` → `/usr/local/bin/pos-cloud-{deploy,cli,psql,set-db,dump}` mode `0755`; `systemd/pos-cloud.service`, `pos-cloud-dump.service`, `pos-cloud-dump.timer` → `/etc/systemd/system/` `0644`; `Caddyfile` → `/etc/caddy/Caddyfile` `0644`; from `etc/`: `apt-daily-upgrade.timer.d/pos.conf` → `/etc/systemd/system/apt-daily-upgrade.timer.d/pos.conf`, `52pos-reboot` → `/etc/apt/apt.conf.d/52pos-reboot`, `journald-pos.conf` → `/etc/systemd/journald.conf.d/pos.conf`, `sshd-50-pos.conf` → `/etc/ssh/sshd_config.d/50-pos.conf`, all `0644` (step 9 gives their content).
 7. `pos-cloud.service`:
    ```
    [Unit]
@@ -362,7 +363,7 @@ Box side (setup): user `posbackup`, shell `/bin/sh`, password locked, no sudo, p
    }
    ```
 9. Drop-ins: `/etc/systemd/system/apt-daily-upgrade.timer.d/pos.conf` = `[Timer]` / `OnCalendar=` / `OnCalendar=*-*-* 22:45` / `RandomizedDelaySec=0`; `/etc/apt/apt.conf.d/52pos-reboot` = `Unattended-Upgrade::Automatic-Reboot "true";` `Unattended-Upgrade::Automatic-Reboot-Time "22:55";`; `/etc/systemd/journald.conf.d/pos.conf` = `[Journal]` / `SystemMaxUse=1G`; `/etc/ssh/sshd_config.d/50-pos.conf` = `PasswordAuthentication no`, `PermitRootLogin no` (does **not** touch `TrustedUserCAKeys` or the `ubuntu` user — browser SSH needs them).
-10. Apply (SP-14): `sshd -t` (abort setup on failure, so a bad drop-in never locks out browser SSH) then `systemctl reload ssh`; `systemctl daemon-reload`; `systemctl restart apt-daily-upgrade.timer`; `systemctl restart systemd-journald`; `caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy`; `systemctl enable --now pos-cloud-dump.timer`.
+10. Apply (SP-14): `install -d -m 0755 /run/sshd` (Ubuntu 24.04 starts ssh by socket, so the directory may be missing and `sshd -t` would fail without it), `sshd -t` (abort setup on failure, so a bad drop-in never locks out browser SSH) then `systemctl reload ssh`; `systemctl daemon-reload`; `systemctl restart apt-daily-upgrade.timer`; `systemctl restart systemd-journald`; `caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy`; `systemctl enable --now pos-cloud-dump.timer`.
 11. Swap: if `swapon --show` is empty, create a 1 GB `/swapfile` and add it to `/etc/fstab`.
 12. Checks printed at the end: `timedatectl` "System clock synchronized: yes"; `systemctl show -p TimersCalendar apt-daily-upgrade.timer` has exactly one entry (22:45); `caddy validate --config /etc/caddy/Caddyfile`.
 
@@ -411,7 +412,7 @@ journald only (`SystemMaxUse=1G`); Fastify logs already redact secrets. Monitori
 apps/cloud/deploy/
   bin/            pos-cloud-deploy  pos-cloud-cli  pos-cloud-psql  pos-cloud-set-db  pos-cloud-dump
   systemd/        pos-cloud.service  pos-cloud-dump.service  pos-cloud-dump.timer
-  etc/            apt-daily-upgrade.timer.d/pos.conf  52pos-reboot  journald pos.conf  sshd 50-pos.conf
+  etc/            apt-daily-upgrade.timer.d/pos.conf  52pos-reboot  journald-pos.conf  sshd-50-pos.conf
   laptop/         pos-backup-pull  pos-backup-pull.service  pos-backup-pull.timer
   Caddyfile
   cloud.env.example
@@ -459,7 +460,7 @@ None. No new API error code. Script exit codes: `0` OK; `1` the operation failed
 | L1 | `setup.sh` end checks (clock, one timer entry, `caddy validate`) | §6.12 |
 | L2 | `pos-cloud-set-db` with a wrong password → exit 1, files unchanged; right one → switched | §6.7 |
 | L3 | First deploy (empty DB) OK; `curl https://pos.linecard.co/v1/health` → sha12; `ss -ltn 'sport = :3000'` shows only `127.0.0.1:3000` | §6.8, C-2 |
-| L4 | Retry the same release → links unchanged; `--rollback` with no `previous` → refused; `--rollback` across a migration → refused (on the second release that adds one) | §6.8 |
+| L4 | Retry the same release → links unchanged; `--rollback` with no `previous` → refused. **L4b** (not a go-live gate; on the first later release that adds a migration, recorded in RB-2): `--rollback` across it → refused | §6.8 |
 | L5 | `pos-cloud-cli issue-registration-code …` prints `DB host:`; `pos-cloud-cli seed-demo` refused | §6.6 |
 | L6 | Dump started by hand → `latest.age` ≥ 100 KB, `0640 poscloud:posbackup`; laptop pull once, decrypt with the private key, `pg_restore --list` OK; one forced failure (wrong IP) shows the notification | §6.10, §6.11 |
 | L7 | Owner emergency sheet end to end (console Reboot → health OK) | design §10.2 |
@@ -481,7 +482,7 @@ None. No new API error code. Script exit codes: `0` OK; `1` the operation failed
 | Box config | L1, L7 |
 | H-1 | T6, L9 |
 | Restore rule (§3.4, §3.5) | L8 |
-| F-1…F-7, R40, R-2 | task 0 diff review |
+| F-1…F-9, R40, R-2, 00 HPA v1.20 (H-1 text) | task 0 diff review |
 | RB-1…RB-4 | task 14 review; used in L1–L9 |
 
 ---
@@ -489,7 +490,7 @@ None. No new API error code. Script exit codes: `0` OK; `1` the operation failed
 ## §11. Build order (one task per commit, TDD; batches of ~5)
 | # | Task | Section | Files |
 |---|---|---|---|
-| 0 | Spec bumps: Foundation v1.20 (F-1–F-9, changelog, "Changed by" markers), README R40 + R1 pointer, CLAUDE.md R-2, 00 HPA bump (H-1). Text only. | §4.3 | `docs/specs/*`, `CLAUDE.md` |
+| 0 | Spec bumps: Foundation v1.20 (F-1–F-9, changelog, "Changed by" markers), README R40 + R1 pointer, CLAUDE.md R-2, 00 HPA v1.20 (H-1). Text only. | §4.3 | `docs/specs/*`, `CLAUDE.md` |
 | 1 | C-2 `HOST` env + listen | §6.1 | `env.ts`, `main.ts`, T2 |
 | 2 | C-1 `trustProxy` | §6.1 | `server.ts`, `test/helpers/test-cloud.ts` (`o.env`), T1 |
 | 3 | C-3 `RELEASE` reader + health version | §6.2 | `lib/release.ts`, `main.ts`, `server.ts`, `health/routes.ts`, `test-cloud.ts`, `billing-settings.int.test.ts:133`, T3, T4 |
@@ -514,7 +515,7 @@ Tasks 0–14 are repo changes (gate green per PR). Tasks 15–16 are operations 
 ## §12. Definition of Done, checklist, questions
 
 ### 12.1 Definition of Done
-- T1–T6 pass in the gate; R1–R3 green on a real release; L1–L9 done on the box, with dates and times written into RB-4.
+- T1–T7 pass in the gate; R1–R3 green on a real release; L1–L9 done on the box, with dates and times written into RB-4.
 - `curl https://pos.linecard.co/v1/health` → `{ status: ok, version: <sha12>, db: ok }`; the QA-kit hub is provisioned and syncing config.
 - Foundation v1.20, README R40, CLAUDE.md and 00 HPA bumped (task 0) and approved.
 - RB-1–RB-4 merged; the password-manager deploy note has its first line; the owner holds the emergency sheet.
@@ -582,3 +583,19 @@ Tasks 0–14 are repo changes (gate green per PR). Tasks 15–16 are operations 
 | SP-22 | Nit | CI setup details | Setup actions, `GH_TOKEN`, explicit tag check, quoted URL (§6.9). |
 | SP-23 | Nit | State-machine wording | `--no-start` on `current`, mtime, lock exit code, hash format, S5 (§3.1, §3.2, §6.8, §1.5). |
 | SP-24 | Nit | "~2 s" health claim | "about 2–5 s" (§6.3, §7.4). |
+
+### 12.6 Hostile run 2 closure (`09_Cloud_Deploy_v0.3_hostile_run2.md`, APPROVE WITH FIXES)
+| # | Sev | Finding (short) | Outcome in v0.4 |
+|---|---|---|---|
+| SP2-1 | Minor | F-8 left foundation line 1821 (`no-transaction`) contradicting it | F-8 replaces 1820 and 1821, markers on both (§4.3). |
+| SP2-2 | Minor | Gate `shellcheck` names files that later tasks create | Step grows per task: 9 → `bin/*`, 11 → laptop script, 12 → `setup.sh` (§6.9). |
+| SP2-3 | Minor | FAILED health check exits before the deploy-note line | Line printed right after the links change; FAILED text says it still goes in the note (§6.8). |
+| SP2-4 | Minor | Labels and counts | §1.2 F-1–F-9; acceptance row F-1…F-9 + HPA; DoD T1–T7; "SP-12"; §6 heading; HPA → v1.20; L4b not a go-live gate. |
+| SP2-5 | Nit | Crash between move and hash write | Hash written first, then one `mv` on the same filesystem; folder without hash → clear exit (§6.8). |
+| SP2-6 | Nit | `curl --resolve` needs a certificate | Bootstrap order: A record resolves before the first deploy (§6.12). |
+| SP2-7 | Nit | psql failure gave exit 2; rollback query unstated | Exit 1 "cannot reach the database"; exact query (§6.8). |
+| SP2-8 | Nit | `timedatectl` without `--value`; `sshd -t` without `/run/sshd` | Both fixed (§6.12). |
+| SP2-9 | Nit | Marker worded three ways | One wording: "first line exactly `-- data-migration`" (S6, F-8, §6.8, §6.9). |
+| SP2-10 | Nit | Deploying a release older than the DB | Refused in step 2 (§6.8). |
+| SP2-11 | Nit | `etc/` paths, modes, `mkdir -p "$DIR"` | Exact install list (§6.12 step 6), file names fixed (§7.6), `mkdir -p` (§6.11). |
+| SP2-12 | Nit (YAGNI) | Unused `createMigrationPool` option | Removed (§4.2, §6.3). |
