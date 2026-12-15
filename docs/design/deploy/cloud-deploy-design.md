@@ -1,6 +1,6 @@
-# Cloud deploy design — POS cloud on Amazon Lightsail (v0.5)
+# Cloud deploy design — POS cloud on Amazon Lightsail (v0.6)
 
-Status: **DESIGN v0.5, for owner review.** No spec, no code, no AWS change. After the owner approves,
+Status: **DESIGN v0.6, for owner review.** No spec, no code, no AWS change. After the owner approves,
 `backend-spec-writer` turns this into a spec; nothing is built before that.
 
 - Deploys from: `main` at `c6473330` (05 + 07 + Pass part 2 + language switch; `gate` and `tablet` green on that commit).
@@ -19,6 +19,16 @@ Status: **DESIGN v0.5, for owner review.** No spec, no code, no AWS change. Afte
   support phone, night window 03:00–05:00 PKT). §17.3 shows what happened to every run-3 finding.
 - **v0.5** folds in hostile review run 4 (`docs/reviews/cloud-deploy-design_hostile_run4.md`, APPROVE WITH FIXES,
   0 Blocker / 0 Major / 3 Minor / 6 Nit). The owner asked for zero errors, so all nine are fixed here (§17.4).
+- **v0.6** folds in hostile review run 5 (`docs/reviews/cloud-deploy-design_hostile_run5.md`, APPROVE WITH FIXES,
+  0 Blocker / 0 Major / 2 Minor / 5 Nit); all seven fixed (§17.5).
+
+### Changes in v0.6
+- Restore uses `pos-cloud-deploy --rollback --no-start`, so the app never starts before `restore-bump` (CD5-1).
+- `pos-cloud-set-db` creates its files `0640 root:poscloud`, tests as `poscloud`, and removes temp files on failure
+  (CD5-2).
+- Timer check reads every trigger, not only the next one (CD5-3); drill file ownership (CD5-4).
+- `--unpack-only` for migration rehearsals, so nothing on production switches early (CD5-5).
+- Dump retention counts only `pos-*.age`; failed temp files removed (CD5-6). Runbook lists completed (CD5-7).
 
 ### Changes in v0.5
 - Timer override clears the old 06:00 trigger; automatic reboot set explicitly (CD4-1).
@@ -113,7 +123,8 @@ for the Pakistani pilot only and is easy to move (§8.4).
    ```
    The reboot is set explicitly (Ubuntu's default is no automatic reboot):
    `Unattended-Upgrade::Automatic-Reboot "true";` and `Unattended-Upgrade::Automatic-Reboot-Time "22:55";`.
-   Setup checks with `systemctl list-timers apt-daily-upgrade` that the only next run is 22:45 UTC.
+   Setup checks with `systemctl show -p TimersCalendar apt-daily-upgrade.timer` that there is **exactly one** entry,
+   `22:45` (`systemctl list-timers` shows only the soonest trigger and can hide a leftover 06:00 one, CD5-3).
 
    The kitchen does not depend on the cloud (hubs work without it); only the owner app and config edits pause.
 6. **SSH**: **decided** — the developer works from many places and has **no fixed home/office IP** (owner, 2026-12-16; the cloud box itself still has its Lightsail static IP, §5). Port 22 is open to
@@ -260,9 +271,11 @@ AWS's physical disks) is not our realistic threat; the realistic ones are stolen
 - The DB login lives in two files (`cloud.env` for Node, `pg_service.conf` for shell tools). Only one script,
   **`pos-cloud-set-db <endpoint>`**, ever writes them, so they cannot drift (CD3-5). It **asks for the password at a
   silent prompt** (never on the command line, where shell history, `ps` and sudo's log would keep it, CD4-2), writes
-  both new files as temp files next to the real ones, proves them with a `verify-full` `select 1`, and only then
-  renames each into place (two renames — not one atomic step, but nothing changes unless the test passed; a crash
-  between the renames is fixed by running the script again).
+  both new files as temp files next to the real ones with `install -m 0640 -o root -g poscloud` (so they keep the
+  right owner after the rename, CD5-2), proves them with a `verify-full` `select 1` **run as `poscloud`** (which also
+  proves `poscloud` can read them), and only then renames each into place. A `trap` deletes the temp files on any
+  failure, so no file with the password is left behind. Two renames are not one atomic step, but nothing changes
+  unless the test passed; a crash between the renames is fixed by running the script again.
 
 ### 3.4 fsync on
 Setup and every plan change run `SHOW fsync; SHOW synchronous_commit; SHOW full_page_writes;` → `on`, `on`, `on`
@@ -450,8 +463,13 @@ switching folders (no new migration) or by PITR restore (new migration).**
 5. poll `https://pos.linecard.co/v1/health` up to 60 s and check the version → OK / FAILED;
 6. keep the last 3 release folders.
 
-`pos-cloud-deploy … --no-start` does steps 1–4 without the restart (unpack and switch `current` only); the full
-rebuild uses it so `restore-bump` runs before the app (CD4-3).
+Two extra modes (C-10):
+- `--no-start` does steps 1–4 without the restart (unpack and switch `current`). It combines with `--rollback`
+  (`--rollback --no-start` switches `current` back without starting). The full rebuild and the restore use it, so
+  `restore-bump` always runs before the app (CD4-3, CD5-1).
+- `--unpack-only` does steps 1–3 and unpacks to `releases/<sha12>/` but **does not touch `current`** — for the
+  migration rehearsal (§12), so a restart, the 22:45 `needrestart` or the 22:55 reboot can never start the new
+  release on production early (CD5-5).
 
 **Downtime**: about 10 s without migrations, plus the migration time; release notes estimate it when a migration
 rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "offline, retrying" briefly.
@@ -462,7 +480,8 @@ rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "
   1. **Roll forward** (preferred): fix on `main`, build, deploy.
   2. **Restore** (order matters, CD2-5, CD3-9): `systemctl stop pos-cloud` → PITR to the UTC time printed in step 2
      (or the manual snapshot) into a new DB → **new database checklist** (§3.4a, including `pos-cloud-set-db`) →
-     switch `current` to the previous release → `pos-cloud-cli restore-bump --tenant <id>` **for every tenant**, still
+     `pos-cloud-deploy --rollback --no-start` (switch `current` back, no start, CD5-1) →
+     `pos-cloud-cli restore-bump --tenant <id>` **for every tenant**, still
      stopped (CD-5) → `systemctl start pos-cloud` → check a hub picks up config. Cloud writes after the deploy are
      lost; config edits made then are redone by hand; owner-day docs come back from hubs as they push.
 
@@ -501,7 +520,8 @@ major OS upgrade) and a forced monthly copy to the owner (the owner may ask for 
 - Checks: the file is at least 100 KB (an empty schema already dumps to ~181 KB) **and**, except on the very first
   run, at least half the size of the previous good dump; otherwise exit 1.
 - Only then: `mv <file>.tmp` → `/var/backups/pos-cloud/pos-<UTC date>.age` and re-point **`latest.age`** with
-  `ln -sfn` (atomic). Keep the newest 7 files, and **never delete the file `latest.age` points to**.
+  `ln -sfn` (atomic). Retention counts and deletes **only `pos-*.age`** files: keep the newest 7, and **never delete
+  the file `latest.age` points to**. A `trap` deletes this night's `.tmp` on any failure (CD5-6).
 - Directory `/var/backups/pos-cloud` is `2750 poscloud:posbackup` (setgid), and the service runs `User=poscloud`,
   `UMask=0027`, `Type=oneshot` — new files come out `0640 poscloud:posbackup` with no `chgrp` (a `chgrp` by
   `poscloud` is not allowed and would fail every night, CD3-4).
@@ -528,8 +548,10 @@ manager.
 ### 8.3 Restore drill (before go-live, then every 6 months)
 1. PITR-restore the DB to "10 minutes ago" (rounded down to 5 min) as a new database; run checklist steps 1–5
    (§3.4a) against it.
-2. Add a `drill` entry to `pg_service.conf` and a `drill.env` (copy of `cloud.env` with the drill URL **and
-   `PORT=3001`**, CD4-4). `pos-cloud-psql --service drill -c 'select 1'` proves `verify-full`; then counts of
+2. Add a `drill` entry to `pg_service.conf` (by hand — the **one** exception to "only `pos-cloud-set-db` writes it";
+   removed again in step 6) and create `/etc/pos-cloud/drill.env` with `install -m 0640 -o root -g poscloud` (a plain
+   `cp` leaves it `root:root`, and `poscloud` cannot read it, CD5-4): `cloud.env`'s content with the drill URL **and
+   `PORT=3001`** (CD4-4). `pos-cloud-psql --service drill -c 'select 1'` proves `verify-full`; then counts of
    branches, menu items, staff match the live DB.
 3. Start the copy in the foreground:
    `cd /opt/pos-cloud/current/apps/cloud && sudo -u poscloud node --env-file=/etc/pos-cloud/drill.env --import tsx src/main.ts`;
@@ -635,8 +657,11 @@ What changes on each branch mini PC: **one config value and the router**.
 - **Before go-live**: production itself is the rehearsal (no real data yet): full deploy, rollback, restore drill
   (§8.3), QA-kit hub pairing, owner login, config publish, owner-day push.
 - **Normal releases**: deploy in the window.
-- **Migrations that rewrite or delete existing rows** (not every migration, CD-25): PITR copy → run the release
-  against it on port 3001 → health + a few reads → delete → then the real deploy with a manual snapshot.
+- **Migrations that rewrite or delete existing rows** (not every migration, CD-25): PITR copy with its `drill.env`
+  (§8.3 steps 1–2) → `pos-cloud-deploy cloud-<sha12> --sha256 <hash> --unpack-only` → run the new release **from
+  `releases/<sha12>/apps/cloud`** (not `current`) with the same foreground command as §8.3 step 3 → its boot runs the
+  migration on the copy → health + a few reads → stop, delete the copy → then the real deploy with a manual snapshot
+  (CD5-5).
 - The **QA kit hub** pairs with production under a separate test tenant (tenant isolation, D54).
 
 ---
@@ -695,7 +720,8 @@ Cloud code (spec-first; the deploy spec owns them):
 - ~~C-8~~ cut (CD3-8): change-password and `reset-owner-password` already raise `credential_version` (§6.2).
 - **C-9** `pos-cloud-cli` accepts `--env-file <path>` (passed to Node **instead of** `cloud.env`) and prints the DB
   host before running (§6.3).
-- **C-10** deploy script `--no-start` (§7.2, §8.4); `pos-cloud-set-db` reads the password at a prompt (§3.3).
+- **C-10** deploy script `--no-start` (also with `--rollback`) and `--unpack-only` (§7.2, §7.3, §8.4, §12);
+  `pos-cloud-set-db` reads the password at a prompt, writes `0640 root:poscloud`, tests as `poscloud` (§3.3).
 
 Hub (00 Hub Platform & Access, bump):
 - **H-1** `https://` warning at setup entry and boot, loopback exempt, never refuse to boot (§11.6).
@@ -703,11 +729,15 @@ Hub (00 Hub Platform & Access, bump):
 Runbooks (written with the spec):
 - **RB-1** update `owner-password-reset.md` commands to `pos-cloud-cli` / `pos-cloud-psql` (`owner-sync.md` has only
   hub-side SQL and needs no change).
-- **RB-2** new `docs/runbooks/cloud-deploy.md` (build, deploy, rollback, monthly patching, plan resize §3.6).
+- **RB-2** new `docs/runbooks/cloud-deploy.md` (build, deploy, rollback, migration rehearsal §12, plan resize §3.6)
+  and the **monthly routine**: Node + Caddy patching, the monthly DB snapshot (keep 3), the monthly dump content
+  check (`age -d … | pg_restore --list`), and a look at the AWS bill.
 - **RB-3** new `docs/runbooks/cloud-restore.md` (PITR, snapshot, laptop dump, **restore-bump**, drill §8.3, AWS
   account loss §8.4).
-- **RB-4** new `docs/runbooks/cloud-setup.md` — console steps: instance, static IP, firewall rules, IPv6 off, DB,
-  the alarm e-mail contact and alarms, AWS Budgets, the uptime checker, root MFA on two devices; then (box setup
+- **RB-4** new `docs/runbooks/cloud-setup.md` — account steps: paid plan check, root MFA on two devices, IAM admin
+  user with MFA; Namecheap: the `pos.linecard.co` **A record** (Caddy cannot get a certificate without it),
+  auto-renew, 2FA; console steps: instance, static IP, firewall rules, IPv6 off, DB, the alarm e-mail contact and
+  alarms, AWS Budgets, the uptime checker; then (box setup
   script, DB windows/public-mode/fsync/`max_connections`
   checks, `pg_service.conf`, `pos-cloud-set-db`, the new database checklist §3.4a, `posbackup` user with `/bin/sh`,
   setgid backup dir, `apt-daily-upgrade` override (cleared default trigger) and the automatic-reboot settings,
@@ -873,7 +903,7 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 
 | # | Sev | Finding (short) | Outcome in v0.5 |
 |---|---|---|---|
-| CD4-1 | Minor | Timer drop-in keeps the 06:00 run; reboot not switched on | **Fixed**: empty `OnCalendar=` first; reboot settings explicit; `list-timers` check (decision 5, §10.1, RB-4). |
+| CD4-1 | Minor | Timer drop-in keeps the 06:00 run; reboot not switched on | **Fixed**: empty `OnCalendar=` first; reboot settings explicit; check by `TimersCalendar` (v0.6, CD5-3) (decision 5, §10.1, RB-4). |
 | CD4-2 | Minor | Password on the command line; "both at once" impossible | **Fixed**: silent prompt; temp files, test, then rename (§3.3). |
 | CD4-3 | Minor | Full rebuild starts the app before `restore-bump` | **Fixed**: `--no-start`, bump, then start (§7.2, §8.4, C-10). |
 | CD4-4 | Nit | Drill tests production; port clash; start command missing | **Fixed**: checklist 1–5 only, `drill` entry, `PORT=3001`, exact command (§3.4a, §8.3). |
@@ -882,6 +912,18 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | CD4-7 | Nit | Temp file outside the setgid dir | **Fixed**: temp file inside it (§8.2). |
 | CD4-8 | Nit | Migration pool lost its connect timeout | **Fixed**: 5 s kept (§3.3, C-6). |
 | CD4-9 | Nit | `enable --now` before any release | **Fixed**: enable at setup, first deploy starts it (§4.1). |
+
+### 17.5 Run 5
+
+| # | Sev | Finding (short) | Outcome in v0.6 |
+|---|---|---|---|
+| CD5-1 | Minor | Restore's "switch `current`" restarts the app before `restore-bump` | **Fixed**: `--rollback --no-start` (§7.2, §7.3, C-10). |
+| CD5-2 | Minor | `pos-cloud-set-db` temp files end up `0600 root:root`; test as root; leftovers | **Fixed**: `install -m 0640 -o root -g poscloud`, test as `poscloud`, `trap` cleanup (§3.3). |
+| CD5-3 | Nit | `list-timers` hides extra triggers | **Fixed**: `systemctl show -p TimersCalendar`, exactly one entry (decision 5). |
+| CD5-4 | Nit | `drill.env` ownership; hand edit vs "only set-db" | **Fixed**: `install -o root -g poscloud`; hand edit named as the one exception (§8.3). |
+| CD5-5 | Nit | Rehearsal had no command; `--no-start` switches `current` early | **Fixed**: `--unpack-only`, run from `releases/<sha12>` (§7.2, §12). |
+| CD5-6 | Nit | Retention file set; leftover `.tmp` | **Fixed**: only `pos-*.age`; `trap` removes `.tmp` (§8.2). |
+| CD5-7 | Nit | RB-4 / RB-2 gaps | **Fixed**: Namecheap A record, auto-renew, 2FA, IAM user, paid plan; monthly routine in RB-2 (§14). |
 
 ---
 
