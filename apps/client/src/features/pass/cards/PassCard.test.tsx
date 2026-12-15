@@ -222,7 +222,7 @@ describe('[03b §3.4] Pass screen cards', () => {
     const first = m.container.querySelector('article.pc')!;
     expect(first.querySelectorAll('.pl')).toHaveLength(12);
     expect(first.querySelector('.pc__more')).toBeNull();
-    expect(m.container.querySelector('.pcards')?.className).toBe('pcards pcards--fixed'); // ⚠️ 03b v1.0.40 KQ23-15
+    expect(m.container.querySelector('.pcards')?.className).toBe('pcards pcards--c'); // ⚠️ 03b v1.0.46 KR3-16 (was KQ23-15's pcards--fixed)
     expect(m.container.querySelector('.pstrip')?.className).toBe('pstrip pstrip--r3'); // ⚠️ v1.0.45 KR3-6
     m.unmount();
 
@@ -233,7 +233,7 @@ describe('[03b §3.4] Pass screen cards', () => {
         <PassScreen />
       </ShellContext.Provider>,
     );
-    expect(m.container.querySelector('.pcards')?.className).toBe('pcards pcards--1 pcards--fixed'); // ⚠️ 03b v1.0.40 KQ23-15
+    expect(m.container.querySelector('.pcards')?.className).toBe('pcards pcards--1 pcards--c'); // ⚠️ 03b v1.0.40 KQ23-15
     expect(m.container.querySelector('.pstrip')?.className).toBe('pstrip pstrip--r3 pstrip--wrap');
     m.unmount();
 
@@ -413,8 +413,8 @@ describe('[03b v1.0.42 KQ24-1] no fold: a 9- and a 15-line card', () => {
     return m.container.querySelector('article.pc[data-order="O-T3"]')!;
   }
   for (const n of [9, 15]) {
-    // ⚠️ 03b v1.0.45 KR3-1 (owner ruling 14 Dec 2026): Done on every cooking line; Start and Done on every waiting line, any station
-    it(`QA24-1: a ${n}-line card draws all ${n} lines in the card's lines area, each with its pills (Done cooking, Start + Done waiting); no "+n more lines"`, () => {
+    // ⚠️ 03b v1.0.46 KR3-22: one pill per line on every station — Done on a cooking line, Start (only) on a waiting one
+    it(`QA24-1: a ${n}-line card draws all ${n} lines in the card's lines area, each with its one pill (Done cooking, Start waiting); no "+n more lines"`, () => {
       const el = bigCard(n);
       const rows = [...el.querySelectorAll('.pc__ls .pl')];
       expect(rows).toHaveLength(n);
@@ -422,9 +422,8 @@ describe('[03b v1.0.42 KQ24-1] no fold: a 9- and a 15-line card', () => {
       expect(el.textContent).not.toMatch(/more lines/);
       for (const [i, r] of rows.entries()) {
         const state = r.getAttribute('data-state');
-        expect(r.querySelector('.btn--done'), `line ${i + 1} has Done`).not.toBeNull();
-        if (state === 'flame') expect(r.querySelector('.btn--start'), `line ${i + 1} (cooking) has no Start`).toBeNull();
-        else expect(r.querySelector('.btn--start'), `line ${i + 1} (waiting) has Start`).not.toBeNull();
+        if (state === 'flame') expect([...r.querySelectorAll('.pl__pill')].map((b) => b.classList.contains('btn--done')), `line ${i + 1}: Done only`).toEqual([true]);
+        else if (state === 'ring') expect([...r.querySelectorAll('.pl__pill')].map((b) => b.classList.contains('btn--start')), `line ${i + 1}: Start only`).toEqual([true]);
       }
       // the no-screen Chicken Handi (the QA's line) is there with its actions
       const handi = rows.find((r) => r.textContent?.includes('Chicken Handi'))!;

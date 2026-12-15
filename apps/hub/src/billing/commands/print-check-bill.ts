@@ -53,7 +53,7 @@ import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js'
 import { cachedPricing, pricedBilling } from '../pricing.js';
 import { billTablesLabel } from '../queries/bill.js';
 import { kitchenBarText } from '../../print/render/jobs.js';
-import { isFreeLine } from '../print/line-options.js';
+import { isFreeLine, lineWeightsOf } from '../print/line-options.js';
 
 export const PrintCheckBillPayload = z.object({ bill_ref: BillRef, printer_id: z.string().min(1).optional() }).strict();
 
@@ -181,6 +181,7 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
     .map((l) => ({
       name: byId.get(l.order_item_id)?.name ?? l.order_item_id,
       units: l.units,
+      ...weighedText(byId.get(l.order_item_id)), // ⚠️ 05 v1.0.94 D7G-1: a weighed line prints its weight ("1.25 kg")
       unit_price_minor: l.unit_price_minor,
       amount_minor: l.base_minor,
       part_of: byId.get(l.order_item_id)?.part_of ?? null, // 05 v1.0.33 §3.16 (STAB-5): grouped by the Doc
@@ -383,4 +384,11 @@ export const printCheckBillCommand = defineCommand({
 
 export function registerPrintCheckBill(app: FastifyInstance): void {
   commandRegistry(app).register(printCheckBillCommand);
+}
+
+/** ⚠️ 05 v1.0.94 D7G-1: a weighed line's paper quantity — THE `lineWeightsOf` text ("1.25 kg"); a piece line: none */
+function weighedText(l: LineView | undefined): { units_text?: string } {
+  if (l === undefined) return {};
+  const w = lineWeightsOf([l])[l.order_item_id];
+  return w === undefined ? {} : { units_text: w };
 }

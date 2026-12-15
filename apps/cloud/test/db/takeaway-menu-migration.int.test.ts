@@ -38,8 +38,9 @@ describe('[01a v2.11 §5.2c #206] takeaway menu migration', () => {
       // + 1 from 0027 (01a v2.15 CS-2), which the whole folder runs too
       // + 1 from 0028 (08c C§5.2). [08c §5.2 release bump]
       // + 1 from 0029 (08d D§5.1). [08d §5.1 release bump]
-      { branch_id: 'b1', config_version: 11, business_day_end_local_ms: 14_400_000 },
-      { branch_id: 'b2', config_version: 16, business_day_end_local_ms: 14_400_000 },
+      // + 1 from 0031 (03b v1.0.46 KR3-18/KR3-20). [03b v1.0.46 release bump]
+      { branch_id: 'b1', config_version: 12, business_day_end_local_ms: 14_400_000 },
+      { branch_id: 'b2', config_version: 17, business_day_end_local_ms: 14_400_000 },
     ]);
     await pool.query("INSERT INTO branch_engine_settings (tenant_id, branch_id, created_at, updated_at) VALUES ('t', 'b2', $1, $1)", [now]);
     expect((await pool.query('SELECT branch_id, rush_open_orders, takeaway_slip_on_send FROM branch_engine_settings ORDER BY branch_id')).rows).toEqual([

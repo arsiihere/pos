@@ -55,9 +55,9 @@ for (const lang of ['en', 'ur'] as Lang[]) {
       await taker.getByRole('button', { name: /^(Inbox|ان باکس|اِن باکس)(?!\s*کھولیں)/ }).click();
       await expect(taker.getByText(tr(lang, 'alert.ready_to_serve.card').split(' · ')[0]).first()).toBeVisible({ timeout: 20_000 });
 
-      // Hand over → the receiver sheet → Ali
+      // Hand over → ~~the receiver sheet~~ ⚠️ 03b v1.0.46 KR3-17: the waiter list in the card → Ali
       await card.locator('.btn--hand').click();
-      await expect(page.getByRole('dialog')).toContainText(tr(lang, 'pass.who_takes'));
+      await expect(card.locator('[data-picker] .pc__pickh b')).toHaveText(new RegExp(`^(${tr(lang, 'pass.r3.who_table')}|${tr(lang, 'pass.r3.who_counter')})$`.replace(/\?/g, '\\?')));
       await page.locator('.rcv', { hasText: 'Ali' }).click();
       await expect(taker.getByText(tr(lang, 'alert.served_card.card').split(' · ')[0]).first()).toBeVisible({ timeout: 20_000 });
     } finally {

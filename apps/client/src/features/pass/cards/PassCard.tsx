@@ -11,8 +11,11 @@ import { orderTypeOf } from '../order-filter';
 import { PassIcon } from './icons';
 import { LineRow } from './LineRow';
 import { dishName, refundedRow, rowView, type CardLate, type RowEnd } from './marks';
+import { dishColumns } from '../layout';
 import { groupLines, type PassRow } from './parts';
 import { readiness, type ReadinessState } from './readiness';
+import { isWeighed } from '../../../i18n/line-qty';
+import { passQty } from '../../kds/station/qty';
 
 // 03b v1.0.8 §3.4 (#74, Q-47, Q-50; P2): one card per order (⚠️ v1.0.17: per bag).
 // ⚠️ 03b v1.0.45 KR3-1 – KR3-5 (Pass redesign round 3, part 1; design `Final`, `Late3`, `States-round1`):
@@ -72,6 +75,40 @@ export interface PassCardProps {
   refunded?: readonly RefundedNote[];
   /** ⚠️ KR3-8: the card's motion now ('late' / 'ready' / 'new'), or null */
   motion?: 'late' | 'ready' | 'new' | null;
+  /** ⚠️ 03b v1.0.46 KR3-16 (3): the columns this card spans (pass/layout.ts cardSpan); > 1 = its dishes in that many columns */
+  span?: number;
+  /** ⚠️ KR3-18: the branch's `dish_late_pct` (absent = 150) */
+  latePct?: number;
+  /** ⚠️ KR3-18: a line not fired → its fire time from the station plan (null = not known) */
+  dueOf?: (order_item_id: string) => number | null;
+  /** ⚠️ KR3-20: the rows flashing now (a row that just became late) */
+  flashRows?: ReadonlySet<string>;
+  /** ⚠️ KR3-17: the waiter list, drawn in the foot in the main button's place while it is open */
+  picker?: ReactNode;
+  /** ⚠️ KR3-19 (§3.10, #208 P-7): false on an archived point — no Reprint (the rows stay) */
+  reprint?: boolean;
+}
+
+/** ⚠️ 03b v1.0.46 KR3-16: a card's station groups (the point's order), its counter rows and its row count — what the card
+ *  draws and what the layout measures (span, estimate) */
+export function cardGroups(order: PointOrder, stations: readonly PointStation[], refunded: readonly RefundedNote[] = []) {
+  const rank = new Map(stations.map((s, i) => [s.station_id, i]));
+  const byStation: Array<{ station_id: string; lines: PointLine[]; gone: RefundedNote[] }> = [];
+  const groupOf = (station_id: string) => {
+    let g = byStation.find((x) => x.station_id === station_id);
+    if (g === undefined) {
+      g = { station_id, lines: [], gone: [] };
+      byStation.push(g);
+    }
+    return g;
+  };
+  for (const l of order.lines) groupOf(l.station_id).lines.push(l);
+  for (const r of refunded) groupOf(r.station_id ?? '').gone.push(r);
+  byStation.sort((a, b) => (rank.get(a.station_id) ?? stations.length) - (rank.get(b.station_id) ?? stations.length));
+  const groups: Array<{ station_id: string; rows: PassRow[]; gone: RefundedNote[] }> = byStation.map((g) => ({ station_id: g.station_id, rows: groupLines(g.lines), gone: g.gone }));
+  const counter = (order.pickup_at_ms ?? null) === null ? [] : (order.no_station_lines ?? []);
+  const rowCount = groups.reduce((n, g) => n + g.rows.length + g.gone.length, 0) + counter.length;
+  return { groups, counter, rowCount };
 }
 
 function Ident({ order }: { order: PointOrder }) {
@@ -133,6 +170,12 @@ export function PassCard({
   readyTitle = null,
   refunded = [],
   motion = null,
+  span = 1,
+  latePct,
+  dueOf,
+  flashRows,
+  picker = null,
+  reprint = true,
 }: PassCardProps) {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   useEffect(() => onSlotsChanged(rerender), []);
@@ -145,21 +188,7 @@ export function PassCard({
   const type = orderTypeOf(order);
 
   // lines by station, in the point's station order (an unknown station last, in line order); a refunded line's station too
-  const rank = new Map(stations.map((s, i) => [s.station_id, i]));
-  const byStation: Array<{ station_id: string; lines: PointLine[]; gone: RefundedNote[] }> = [];
-  const groupOf = (station_id: string) => {
-    let g = byStation.find((x) => x.station_id === station_id);
-    if (g === undefined) {
-      g = { station_id, lines: [], gone: [] };
-      byStation.push(g);
-    }
-    return g;
-  };
-  for (const l of order.lines) groupOf(l.station_id).lines.push(l);
-  for (const r of refunded) groupOf(r.station_id ?? '').gone.push(r);
-  byStation.sort((a, b) => (rank.get(a.station_id) ?? stations.length) - (rank.get(b.station_id) ?? stations.length));
-  const groups: Array<{ station_id: string; rows: PassRow[]; gone: RefundedNote[] }> = byStation.map((g) => ({ station_id: g.station_id, rows: groupLines(g.lines), gone: g.gone }));
-  const rowCount = groups.reduce((n, g) => n + g.rows.length + g.gone.length, 0);
+  const { groups, counter, rowCount } = cardGroups(order, stations, refunded);
   const open = order.lines.filter((l) => !l.handed_over);
   const doneN = open.filter((l) => l.stage === 'done').length;
 
@@ -195,7 +224,6 @@ export function PassCard({
   // ⚠️ 03b v1.0.16 §3.4 (R3-B-1, R3-M-5): the pickup time and the pickup card's station-less lines ("From the counter")
   const pickup = order.pickup_at_ms ?? null;
   const [puBefore, puAfter = ''] = t('pass.pickup_label').split('{time}');
-  const counter = pickup === null ? [] : (order.no_station_lines ?? []);
   const mins = Math.max(0, Math.floor((now - order.placed_at) / 60_000));
   // ⚠️ KR3-3 (KQ16-2): a billed order is " · Paid" on any card (was the PAID chip); the screen's bill read wins
   const paidShown = paid ?? (order.paid === true ? 'paid' : null);
@@ -203,7 +231,8 @@ export function PassCard({
 
   return (
     <article
-      className={classes}
+      className={span > 1 ? `${classes} pc--wide` : classes}
+      data-span={span}
       data-order={order.order_id}
       data-late={late?.kind ?? 'none'}
       {...(motion !== null ? { 'data-motion': motion } : {})}
@@ -282,7 +311,8 @@ export function PassCard({
           </span>
         </span>
         {/* ⚠️ KR3-3: Reprint = the printer icon in the head's corner, 48 × 48 (03c's card action, one tap) */}
-        {slot.map((a) => (
+        {/* ⚠️ 03b v1.0.46 KR3-19 (§3.10, #208 P-7, was the takeover row's rule): no Reprint on an archived point */}
+        {reprint && slot.map((a) => (
           <button key={a.key} type="button" className="btn rp pc__rp" disabled={!up} aria-label={a.label} title={a.label} onClick={() => sameKey(a.key).forEach((x, n) => run(`${a.key}:${n}`, x))}>
             <PassIcon name="printer" />
           </button>
@@ -299,9 +329,11 @@ export function PassCard({
           <span>{note}</span>
         </div>
       )}
-      <div className="pc__ls">
-        {groups.map((g) => {
-          const station = stations.find((s) => s.station_id === g.station_id) ?? null;
+      {/* ⚠️ 03b v1.0.46 KR3-16 (2), (3): every row shows (no inner scroll); a wide card stands its station groups in
+          `span` dish columns (pass/layout.ts dishColumns: a group never splits, the stations in the point's order) */}
+      {(() => {
+        const drawGroup = (g: (typeof groups)[number]) => {
+          const station = stations.find((x) => x.station_id === g.station_id) ?? null;
           const name = station?.name ?? '';
           return [
             name !== '' && (
@@ -315,9 +347,32 @@ export function PassCard({
                 const at = doneAt?.get(p.order_item_id);
                 return at === undefined ? n : n === null ? at : Math.max(n, at);
               }, null);
-              const view = rowView(r.line, { station, cardReady, canRun: canRun && lineActions !== undefined, tags: lineTags(r.line), ownDoneAt, nowMs: now });
+              const due = dueOf === undefined ? null : r.parts.reduce<number | null>((n, p) => {
+                const at = dueOf(p.order_item_id);
+                return at === null ? n : n === null ? at : Math.min(n, at);
+              }, null);
+              const view = rowView(r.line, {
+                station,
+                cardReady,
+                canRun: canRun && lineActions !== undefined,
+                tags: lineTags(r.line),
+                ownDoneAt,
+                nowMs: now,
+                ...(latePct === undefined ? {} : { latePct }),
+                dueAt: due,
+              });
               const acts = view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo';
-              return <LineRow key={r.line.order_item_id} line={r.line} view={view} utcOffsetMs={utcOffsetMs} {...(acts && lineActions !== undefined ? { action: lineActions(r.line, r.parts, view.end) } : {})} {...(r.of === undefined ? {} : { of: r.of })} />;
+              return (
+                <LineRow
+                  key={r.line.order_item_id}
+                  line={r.line}
+                  view={view}
+                  utcOffsetMs={utcOffsetMs}
+                  flash={flashRows?.has(r.line.order_item_id) === true}
+                  {...(acts && lineActions !== undefined ? { action: lineActions(r.line, r.parts, view.end) } : {})}
+                  {...(r.of === undefined ? {} : { of: r.of })}
+                />
+              );
             }),
             ...g.gone.map((n) => (
               <div key={`rf-${n.order_item_id}`} className="pl pl--r3 pl--muted pl--struck" data-id={n.order_item_id} data-state="refunded" data-end="none">
@@ -334,8 +389,8 @@ export function PassCard({
               </div>
             )),
           ];
-        })}
-        {counter.length > 0 && [
+        };
+        const counterRows = counter.length > 0 && [
           <div key="g-counter" className="pc__g">
             {t('cart.from_counter')}
           </div>,
@@ -344,20 +399,36 @@ export function PassCard({
               <span className="pl__si c-mute" />
               <span className="pl__t">
                 <bdi className="pl__nm">{dishName(l.item_name)}</bdi>
-                {l.units > 1 && ' '}
-                {l.units > 1 && <span className="q num" dir="ltr">{`×${l.units}`}</span>}
+                {(l.units > 1 || isWeighed(l)) && ' '}
+                {(l.units > 1 || isWeighed(l)) && <span className="q num" dir="ltr">{passQty(l) /* ⚠️ 05 v1.0.94 D7G-1 */}</span>}
               </span>
               <span className="pl__end" />
             </div>
           )),
-        ]}
-      </div>
+        ];
+        if (span <= 1) return <div className="pc__ls">{groups.map(drawGroup)}{counterRows}</div>;
+        const cols = dishColumns(
+          groups.map((g) => g.rows.length + g.gone.length),
+          span,
+        );
+        return (
+          <div className="pc__ls pc__ls--cols" data-cols={cols.length}>
+            {cols.map((idx, c) => (
+              <div key={c} className="pc__dc" data-dish-col={c}>
+                {idx.map((i) => drawGroup(groups[i]!))}
+                {c === cols.length - 1 && counterRows}
+              </div>
+            ))}
+          </div>
+        );
+      })()}
       {/* ⚠️ 03b v1.0.40 KQ23-15 (kept in part 1): the reserved status strip — the Ready's Undo and the card's messages */}
       <div className="pc__slot" data-slot="">
         {band}
       </div>
       {/* ⚠️ KR3-4: the foot only when it holds something (the main button, its ⏱, the Due panel) */}
-      {foot !== null && foot !== false && <div className="pc__f pc__f--r3">{foot}</div>}
+      {/* ⚠️ 03b v1.0.46 KR3-17: the waiter list takes the foot's place while it is open */}
+      {picker !== null && picker !== false ? <div className="pc__f pc__f--r3 pc__f--pick">{picker}</div> : foot !== null && foot !== false && <div className="pc__f pc__f--r3">{foot}</div>}
     </article>
   );
 }

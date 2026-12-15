@@ -26,6 +26,15 @@ export const CHECK_PRINTED_AS_OF = (b: string): string =>
      WHERE cbj.bill_id = ${b}.bill_id AND cbj.doc_kind = 'check' AND cpj.acked_at IS NOT NULL ORDER BY cpj.acked_at DESC LIMIT 1)`;
 
 /**
+ * ⚠️ 05 v1.0.94 D7G-2 (owner ruling 2026-12-15): the bills the line `l` (an `order_lines` alias) is on — its order's
+ * `bill_orders` rows, its seating's bills and its bill key's bills (open or paid). A row-set SQL subquery.
+ */
+const LINE_BILLS = (l: string): string =>
+  `SELECT lbo.bill_id FROM bill_orders lbo WHERE lbo.order_id = ${l}.order_id
+   UNION SELECT lb.bill_id FROM seating_orders lso JOIN bills lb ON lb.seating_id = lso.seating_id WHERE lso.order_id = ${l}.order_id
+   UNION SELECT lb.bill_id FROM orders lko JOIN bills lb ON lb.table_key = lko.bill_key WHERE lko.order_id = ${l}.order_id`;
+
+/**
  * ⚠️ 07 v0.9.1 §4.3 (05 patch, owner Y-4; N-5): did a printed check of the bill SHOW a line before time `t`? 1 when some
  * check print of `b` was acked before `t` AND that print's job was made (the tap, as `CHECK_PRINTED_AS_OF`) at or after
  * the line was `added`; else 0. 07's E6 ("a void of a line that was on a printed check") reads it; scalar SQL.
@@ -94,3 +103,18 @@ export function checkBillPrintHook(o: { db: Database.Database; writer: Writer })
     holdFrames([r.bill_id]);
   };
 }
+
+/**
+ * ⚠️ 05 v1.0.94 D7G-2 (owner ruling 2026-12-15): THE "Removed after check bill" rule, one row per removal
+ * (`@removals`: JSON [{ seq, id, at }] — the `item_removed` audit row's seq, its order line, its time). A removal counts
+ * when (a) a printed check of any bill / bill key of the line's order showed the line before it — 07's own
+ * `ORDER_CHECK_SHOWED_BEFORE`, reused (07 "Void value (after print)", one rule) — AND (b) the bill was not already
+ * paid: no `bill_reopened` of any of the line's bills before the removal (a removal during the reopen of a paid bill is
+ * part of the refund / reopen). One statement; 0 / 1.
+ */
+export const REMOVALS_AFTER_CHECK = `
+SELECT json_extract(j.value, '$.seq') AS seq,
+       (${ORDER_CHECK_SHOWED_BEFORE('ol.order_id', 'ol.added_at', "json_extract(j.value, '$.at')")}
+        AND NOT EXISTS (SELECT 1 FROM audit_entries lra WHERE lra.action = 'bill_reopened' AND lra.subject_type = 'bill'
+                          AND lra.subject_id IN (${LINE_BILLS('ol')}) AND lra.seq < json_extract(j.value, '$.seq'))) AS after_check
+  FROM json_each(@removals) j JOIN order_lines ol ON ol.order_item_id = json_extract(j.value, '$.id')`;

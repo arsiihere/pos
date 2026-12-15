@@ -99,10 +99,14 @@ describe('[01a v2.15 CS-2, CS-3] counter switch end to end: cloud â†’ snapshot â
     const patched = await cloud.app.inject({ method: 'PATCH', url: `/v1/admin/branches/${branch}/stations/${COUNTER}`, ...owner(f), payload: { is_counter: true } });
     expect(patched.statusCode, patched.body).toBe(200);
     expect(patched.json().data.station.is_counter).toBe(true);
-    const hashBefore = (h.deps.db.prepare('SELECT snapshot_hash FROM config_snapshots').get() as { snapshot_hash: string }).snapshot_hash;
+    // The applied snapshot's hash is branch_config's pointer: config_snapshots is insert-only and keeps the old body too, and an
+    // unordered read of it scans the snapshot_hash index (the lowest hash, not the applied one).
+    const appliedHash = () => (h.deps.db.prepare('SELECT snapshot_hash FROM branch_config WHERE branch_id = ?').get(branch) as { snapshot_hash: string }).snapshot_hash;
+    const hashBefore = appliedHash();
     expect((await poller.pollOnce()).outcome).toBe('applied');
     expect(counterOf()).toBe(true);
-    expect((h.deps.db.prepare('SELECT snapshot_hash FROM config_snapshots').get() as { snapshot_hash: string }).snapshot_hash).not.toBe(hashBefore);
+    expect(appliedHash()).not.toBe(hashBefore);
+    expect(h.deps.db.prepare('SELECT count(*) AS n FROM config_snapshots').get()).toEqual({ n: 2 }); // both bodies kept, the new one applied
     // hub-only: the engine config never carries it (03a engine timing untouched)
     expect(JSON.stringify(engine().config?.stations.find((s: { station_id: string }) => s.station_id === COUNTER))).not.toContain('is_counter');
 

@@ -11,6 +11,7 @@ import { stageText, type Stage } from '../view/stage';
 import { AskManager } from '../unpaid/AskManager';
 import { checkHandover, lineIds, type CandidateOrder } from '../unpaid/candidate';
 import { unpaidRequestsOf } from '../unpaid/requests';
+import { itemText } from '../../../../i18n/line-qty';
 
 // 02b v1.0.11 §8 Table view, §3.7, §6.4 (frame 02-D08 MarkServed): pick the lines to mark served. Only lines the
 // kitchen has (fired), out of the engine or with no station are offered; ready lines are pre-ticked. MarkServed is
@@ -112,7 +113,7 @@ export function MarkServedSheet({ ident, candidates, meta, onClose, onDone, onCh
               <span className="chk">{on && <Ico name="check" />}</span>
               <span>
                 <b>
-                  {c.line.live_units}× {c.line.name}
+                  {itemText(c.line.name, { ...c.line, units: c.line.live_units }) /* ⚠️ 05 v1.0.94 D7G-1 */}
                 </b>
                 {c.round !== undefined && <small>{c.round}</small>}
               </span>

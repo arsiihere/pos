@@ -15,6 +15,8 @@ export interface MotionInput {
   ready: boolean;
   /** cardLate(...)?.kind, or null */
   late: string | null;
+  /** ⚠️ 03b v1.0.46 KR3-18 / KR3-20: the card's rows that are late now (marks.ts dishLate `cooking_long` / `due_now`) */
+  lateRows?: readonly string[];
 }
 
 export interface MotionMemory {
@@ -22,20 +24,38 @@ export interface MotionMemory {
   step(cards: readonly MotionInput[], nowMs: number): ReadonlyMap<string, CardMotion>;
   /** forget everything: the next view is a first view (a catch-up) */
   reset(): void;
+  /** ⚠️ 03b v1.0.46 KR3-20: the rows flashing now (a row that became late; same MAX_AT_ONCE budget as the cards) */
+  rows(): ReadonlySet<string>;
+  /**
+   * ⚠️ KR3-20: how many things BECAME late since the last call (a dish, an order, a ready order left waiting) — counted
+   * even when the motion budget only changed their colour; the buzz / sound takes it once after each draw (buzz.ts). A
+   * first view counts none.
+   */
+  takeBecameLate(): number;
 }
 
 export function motionOf(): MotionMemory {
   let prev: Map<string, { ready: boolean; late: string | null }> | null = null;
+  let prevRows: Set<string> | null = null;
   const seen = new Set<string>();
   const active = new Map<string, { kind: CardMotion; until: number }>();
+  /** rows flashing (keys `row:<order_item_id>`), in the same budget as the cards */
+  const activeRows = new Map<string, number>();
+  let became = 0;
+  const busy = () => active.size + activeRows.size;
   return {
     reset() {
       prev = null;
+      prevRows = null;
       seen.clear();
       active.clear();
+      activeRows.clear();
+      became = 0;
     },
     step(cards, nowMs) {
       for (const [k, a] of active) if (a.until <= nowMs) active.delete(k);
+      for (const [k, until] of activeRows) if (until <= nowMs) activeRows.delete(k);
+      const rowsNow = new Set(cards.flatMap((c) => c.lateRows ?? []));
       if (prev !== null) {
         for (const c of cards) {
           const p = prev.get(c.key);
@@ -43,12 +63,27 @@ export function motionOf(): MotionMemory {
           if (!seen.has(c.key)) kind = 'new';
           else if (p !== undefined && c.late !== null && p.late !== c.late) kind = 'late';
           else if (p !== undefined && c.ready && !p.ready) kind = 'ready';
-          if (kind !== null && !active.has(c.key) && active.size < MAX_AT_ONCE) active.set(c.key, { kind, until: nowMs + MOTION_MS[kind] });
+          if (kind === 'late') became += 1;
+          if (kind !== null && !active.has(c.key) && busy() < MAX_AT_ONCE) active.set(c.key, { kind, until: nowMs + MOTION_MS[kind] });
+          // ⚠️ KR3-20: a row of a card already on the screen that became late (a new card's rows only fade in with it)
+          if (seen.has(c.key))
+            for (const id of c.lateRows ?? []) {
+              if (prevRows?.has(id) === true) continue;
+              became += 1;
+              if (!activeRows.has(id) && busy() < MAX_AT_ONCE) activeRows.set(id, nowMs + MOTION_MS.late);
+            }
         }
       }
       for (const c of cards) seen.add(c.key);
       prev = new Map(cards.map((c) => [c.key, { ready: c.ready, late: c.late }]));
+      prevRows = rowsNow;
       return new Map([...active].map(([k, a]) => [k, a.kind]));
+    },
+    rows: () => new Set(activeRows.keys()),
+    takeBecameLate: () => {
+      const n = became;
+      became = 0;
+      return n;
     },
   };
 }

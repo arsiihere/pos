@@ -11,6 +11,7 @@ import type { DeskBill } from './data/types';
 import { t as i18n } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { reasonWithNote } from './reason-note';
+import { qtyText } from '../../i18n/line-qty';
 
 // 05 v1.0.43 DU-6, DU-7 (frames DeskBill, DeskServiceCharge, DeskTotalChanged, DeskBlocked, DeskHome): the bill column —
 // header, actions, lines, the totals of the picked method with the one-tap service charge row, the fiscal line; and
@@ -171,7 +172,7 @@ export function BillCol(p: BillColProps) {
           return (
             <div key={l.order_item_id} className={`dk-ln${allBack ? ' dk-ln--off' : ''}`}>
               <span className="q" dir="ltr">
-                {l.units}×
+                {qtyText(l) ?? '—' /* ⚠️ 05 v1.0.94 D7G-1: a weighed line its weight ("1.25 kg"), never "1×" */}
               </span>
               <span className="n">
                 <span className="dk-ln__name">{l.name}</span>

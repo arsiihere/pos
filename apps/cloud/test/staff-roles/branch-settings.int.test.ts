@@ -38,6 +38,10 @@ const ENGINE_DEFAULTS = {
   // ⚠️ 08d v1.0 (01b row B-2, 01a row A-1; 08 Part D S16, §5.1): the variance thresholds, cloud column defaults.
   inventory_variance_pct_bp: 300,
   inventory_variance_value_minor: 50_000,
+  // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01b row B-3, 01a row A-4): the Pass's late factor, buzz and sound, 0031's defaults.
+  dish_late_pct: 150,
+  pass_vibrate: true,
+  pass_sound: false,
 };
 
 describe('GET / PATCH /v1/admin/branches/:branch_id/settings (01b §6.10, B16)', () => {

@@ -11,6 +11,7 @@ import { cartLineMoney, configUnits, type CartLine } from '../order-screen/cart'
 import { LineRow } from '../view/LineRow';
 import { isReady, isServed, roundInFlight, roundServedCounts, type LinePlace } from '../view/stage';
 import { isPaidSent } from './held-paid';
+import { qtyText } from '../../../../i18n/line-qty';
 
 // 02b v1.0.11 §8 Table view (02-S06 TableView, TableViewOffline; E2-ADD AC4; #36): one round = one order, headed by
 // its number, time and person, the order note (Q-7; none until H2) and its promise as a clock time ("Food at 8:29
@@ -212,7 +213,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
  * (`cartLineMoney`, @pos/domain integer minor units, as the hub's buildSubmit prices them — frame TableViewOffline
  * "Rs 40"); a line the menu no longer knows, or a weight still to enter, shows "—".
  */
-function queuedLines(config: BranchConfig | null, payload: SubmitOrderPayload): Array<{ key: string; name: string; quantity: number | null; minor: number | null }> {
+function queuedLines(config: BranchConfig | null, payload: SubmitOrderPayload): Array<{ key: string; name: string; quantity: number | null; minor: number | null; qty: string }> {
   return payload.lines.map((l) => {
     const item = l.item_id === undefined ? undefined : config?.items.find((i) => i.item_id === l.item_id);
     const deal = l.deal_id === undefined ? undefined : config?.deals.find((d) => d.deal_id === l.deal_id);
@@ -226,7 +227,9 @@ function queuedLines(config: BranchConfig | null, payload: SubmitOrderPayload): 
       ...(l.deal_choices === undefined ? {} : { deal_choices: l.deal_choices }),
     };
     const m = config === null ? null : cartLineMoney(config, cartLine, configUnits(config));
-    return { key: l.order_item_id, name: item?.name ?? deal?.name ?? '—', quantity: piece ? (l.quantity ?? 1) : null, minor: m !== null && m.kind === 'ok' ? m.minor : null };
+    // ⚠️ 05 v1.0.94 D7G-1: a weighed line its weight ("1.25 kg"; was "1×"), "—" while none is entered
+    const qty = qtyText({ units: piece ? (l.quantity ?? 1) : 1, sale_unit: piece ? 'piece' : (item?.sale_unit ?? 'piece'), quantity: piece ? (l.quantity ?? 1) : (l.quantity ?? null) }) ?? '—';
+    return { key: l.order_item_id, name: item?.name ?? deal?.name ?? '—', quantity: piece ? (l.quantity ?? 1) : null, minor: m !== null && m.kind === 'ok' ? m.minor : null, qty };
   });
 }
 
@@ -254,7 +257,7 @@ export function QueuedRound({ payload, queuedAt, by, config, utcOffsetMs }: { pa
       </div>
       {queuedLines(config, payload).map((l) => (
         <div key={l.key} className="ol">
-          <span className="ol__q num">{l.quantity ?? 1}×</span>
+          <span className="ol__q num">{l.qty}</span>
           <span className="ol__n">
             <b>{l.name}</b>
           </span>

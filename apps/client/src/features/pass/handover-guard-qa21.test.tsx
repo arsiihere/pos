@@ -63,7 +63,8 @@ function shellWith() {
 
 let m: Mounted;
 afterEach(() => m?.unmount());
-const dialog = () => m.container.querySelector('[role="dialog"]');
+// ⚠️ 03b v1.0.46 KR3-17: Hand over opens the waiter list in the card (was a sheet)
+const dialog = () => m.container.querySelector('[data-picker]');
 const footer = () => m.container.querySelector<HTMLElement>('article.pc .pc__f')!;
 
 describe('[03b v1.0.37 KQ21-F1] QA21 follow-up 1: a double tap on Ready to serve never starts a hand-over', () => {

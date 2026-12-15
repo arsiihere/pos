@@ -48,7 +48,7 @@ const footers = (page: Page) =>
     };
     return {
       area: r(area),
-      cards: [...document.querySelectorAll<HTMLElement>('.pcards > article.pc')].map((c) => ({
+      cards: [...document.querySelectorAll<HTMLElement>('.pcards > .pslot > article.pc')].map((c) => ({
         id: c.getAttribute('data-order')!,
         buttons: [...c.querySelectorAll<HTMLElement>('.pc__f button, button.pc__rp, .pl button')].map((b) => ({ ...r(b.getBoundingClientRect()), shown: shown(b.getBoundingClientRect()) })),
       })),
@@ -71,7 +71,7 @@ async function sample(page: Page): Promise<void> {
         banner: document.querySelectorAll('.abns > .abn').length > 0,
         toast: document.querySelector('.toast') !== null,
         area: r(area),
-        cards: [...document.querySelectorAll<HTMLElement>('.pcards > article.pc')].map((c) => ({
+        cards: [...document.querySelectorAll<HTMLElement>('.pcards > .pslot > article.pc')].map((c) => ({
           id: c.getAttribute('data-order')!,
           buttons: [...c.querySelectorAll<HTMLElement>('.pc__f button, button.pc__rp, .pl button')].map((b) => ({ ...r(b.getBoundingClientRect()), shown: shown(b.getBoundingClientRect()) })),
         })),
@@ -99,7 +99,7 @@ const covered = (page: Page) =>
     const out: string[] = [];
     // ⚠️ 03b v1.0.45 KR3-11: the dock's items sit in the band's end lane, the toast (and the shell's warning row) over them
     // while it lasts, as over the warning row (KQ26-2); the alert stack never meets them. KR3-12: Tidy is in the strip.
-    for (const c of document.querySelectorAll('.pcards > article.pc, .pdock__items > *, [data-tidy], .pfilter button')) {
+    for (const c of document.querySelectorAll('.pcards > .pslot > article.pc, .pdock__items > *, [data-tidy], .pfilter button')) {
       const b = box(c);
       const inArea = c.matches('article.pc') ? { left: Math.max(b.left, area.left), top: Math.max(b.top, area.top), right: Math.min(b.right, area.right), bottom: Math.min(b.bottom, area.bottom) } : b;
       if (inArea.bottom <= inArea.top) continue;
@@ -166,7 +166,7 @@ test('[03b v1.0.44 KQ26-2] QA26-2 gate: a toast and a kitchen banner come and go
   await sample(page);
   // a toast (Reprint on the token's card, in row 3: clicked without scrolling the area, so every box measured stays put),
   // then a kitchen banner (nobody starts the Handi for minutes)
-  await page.locator('.pcards > article.pc .pc__rp').first().dispatchEvent('click');
+  await page.locator('.pcards > .pslot > article.pc .pc__rp').first().dispatchEvent('click');
   await expect(page.locator('.toast')).toBeVisible({ timeout: 10_000 });
   for (let i = 0; i < 30 && (await page.locator('.abns > .abn').count()) === 0; i += 1) {
     g.minutes(1);
@@ -200,7 +200,7 @@ test('[03b v1.0.44 KQ26-2] QA26-2 gate: a toast and a kitchen banner come and go
   const tidy = page.locator('.pstrip--r3 [data-tidy]');
   await expect(tidy).toHaveCount(0);
   const t7 = orders.at(-1)!;
-  expect(await page.locator('.pcards > *').last().getAttribute('data-order'), 'T7 is the last card').toBe(t7.order_id);
+  expect(await page.locator('.pcards > *').last().locator('article.pc').getAttribute('data-order'), 'T7 is the last card').toBe(t7.order_id); // ⚠️ v1.0.46 KR3-16: in its place (.pslot)
   const map = await bilal.query<{ floors: Array<{ zones: Array<{ tables: Array<{ name: string; seating_id: string | null }> }> }> }>(request, 'table-map');
   const seating_id = map.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)).find((x) => x.name === 'T7')!.seating_id!;
   await bilal.command(request, 'RemoveItems', { order_id: t7.order_id, seating_id, lines: [{ order_item_id: t7.ids[0]! }] });
@@ -264,7 +264,7 @@ test('[03b v1.0.44 KQ26-8b, KQ26-8, KQ26-2] QA25-8: no scroll bar where nothing 
   await card.locator('.pc__f .btn--customer').click({ timeout: 10_000 });
   await expect(page.locator('.pdock .pass-undo')).toBeVisible({ timeout: 10_000 });
   // and a toast in the band
-  await page.locator('.pcards > article.pc .pc__rp').first().click({ timeout: 10_000 });
+  await page.locator('.pcards > .pslot > article.pc .pc__rp').first().click({ timeout: 10_000 });
   await expect(page.locator('.toast')).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(300);
   expect(await strayBars(page), 'QA25-8: the dock\'s handed row and the toast').toEqual([]);

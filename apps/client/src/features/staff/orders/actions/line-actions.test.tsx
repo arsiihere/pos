@@ -388,7 +388,7 @@ describe('[02b §8 Table view] line actions', () => {
     const s = setup(dineIn([portion, juice]), { weighed: ['JUICE'] });
     s.select('Raita');
     expect(s.ctrlText().some((x) => x?.includes('Enter weight'))).toBe(false);
-    expect(s.m.container.querySelector('.ol[data-line="Juice"] .ol__n')?.textContent).toContain('0.5 L');
+    expect(s.m.container.querySelector('.ol[data-line="Juice"] .ol__q')?.textContent).toBe('0.5 L'); // ⚠️ 02b v1.0.65 DN-B92: the weight is the quantity cell (was a sub-line under the name)
     s.select('Juice');
     s.m.click(s.m.button('Enter weight', s.ctrl()!));
     expect(s.m.container.querySelector('.dlg .inp')?.textContent).toContain('L');

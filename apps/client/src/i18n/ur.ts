@@ -987,6 +987,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'branches.timing.kds_help': 'پہلے دو پورے سیکنڈ میں؛ پیش شدہ وقت منٹ میں۔',
   'branches.timing.ready_window_ms': 'تیار ڈش کے لیے اتنے بعد مزید لوگوں کو بلائیں',
   'branches.timing.kds_offline_ms': 'کچن اسکرین کو اتنے بعد بند سمجھیں',
+  'branches.timing.dish_late_pct': 'پکتی ڈش پاس پر لیٹ (پکنے کے وقت کا %)', // ⚠️ 03b v1.0.46 KR3-18, 01a A-4
+  'branches.timing.pass_vibrate': 'کچھ لیٹ ہو تو پاس پر تھرتھراہٹ', // ⚠️ 03b v1.0.46 KR3-20
+  'branches.timing.pass_sound': 'کچھ لیٹ ہو تو پاس پر آواز', // ⚠️ 03b v1.0.46 KR3-20
   'branches.timing.served_estimate_ms': 'حوالے کیا گیا کھانا اتنے بعد پیش شدہ شمار کریں',
   'branches.timing.served_estimate_switch': 'حوالے کیا گیا کھانا خود پیش شدہ شمار کریں',
   'branches.timing.served_estimate_help': 'بند: کھانا تب ہی پیش شدہ شمار ہو گا جب کوئی Served دبائے۔',
@@ -1984,6 +1987,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.r3.next_round': "اگلا راؤنڈ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.next_round_at': "اگلا راؤنڈ · {time}", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.priority': "{n} منٹ لیٹ", // ⚠️ 03b v1.0.45 KR3
+  'pass.r3.due_now': "اب وقت ہے · شروع کریں", // ⚠️ 03b v1.0.46 KR3-18
+  'pass.r3.dish_late': "{n} منٹ سے پک رہا ہے — معمول سے زیادہ", // ⚠️ 03b v1.0.46 KR3-18
+  'pass.r3.who_table': "میز تک کون لے جائے گا؟", // ⚠️ 03b v1.0.46 KR3-17
+  'pass.r3.who_counter': "کون لے جائے گا؟", // ⚠️ 03b v1.0.46 KR3-17
   'pass.r3.refunded': "رقم واپس · نہ پکائیں", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.start': "شروع", // ⚠️ 03b v1.0.45 KR3-1, KR3-9: the Pass's pills in the screen's language (the KDS stays English, P1)
   'pass.r3.done': "ہوگیا", // ⚠️ 03b v1.0.45 KR3-1, KR3-9
@@ -2663,6 +2670,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end 05 v1.0.47 QA1 ----
   // ---- 05 v1.0.50 QA3 manager lane (draft, docs/plans/05-urdu-todo.md) ----
   'desk.card.save': 'محفوظ کریں',
+  'desk.trail.removed_after_check': 'چیک بل کے بعد ہٹایا',
   'desk.trail.after_close': 'بند ہونے کے بعد',
   'desk.trail.advance_to': '{name} کو',
   'alerts.counted_expected': 'گنا {counted} · ہونا چاہیے {expected}',

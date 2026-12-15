@@ -86,7 +86,7 @@ describe('[03b v1.0.45 KR3-2] icons instead of words', () => {
   });
 
   it('refunded = the red ⊘ with the name struck through', () => {
-    expect(refundedRow()).toEqual({ icon: 'refunded', tone: 'danger', muted: true, struck: true, end: { kind: 'none' } });
+    expect(refundedRow()).toEqual({ icon: 'refunded', tone: 'danger', muted: true, struck: true, end: { kind: 'none' }, late: null });
   });
 
   it('a priority line late by n minutes = ⏱ n (STAB-7); beside the pills too', () => {

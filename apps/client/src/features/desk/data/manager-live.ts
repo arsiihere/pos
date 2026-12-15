@@ -1,4 +1,5 @@
 import { returnLineText } from '@pos/domain';
+import { itemText, type QtyLine } from '../../../i18n/line-qty';
 import { t, type MessageKey } from '../../../i18n';
 import { codeWords, differenceText } from '../../audit/labels';
 import { en, fill } from '../../../i18n/en';
@@ -114,6 +115,7 @@ const TRAIL_ACTIONS: Readonly<Record<string, TrailKind>> = {
   item_returned: 'return',
   petty_cash: 'advance',
   bill_taken_over: 'take_over', // ⚠️ 05 v1.0.50 S2: a bill's payment taken over by another counter (who, which device)
+  item_removed: 'removed_after_check', // ⚠️ 05 v1.0.94 D7G-2: only a removal after a printed check bill (`after_check`); every other removal is no row
   held_removed: 'void', // ⚠️ 05 v1.0.72 QA14-12 (lead Q2): a held round removed at pay — items off the bill (who, the amount)
 };
 /** the desk key prefix of a kind's reason chips; a code with no desk key stays the code as given */
@@ -151,7 +153,8 @@ function notReceivedText(e: AuditEntryView, key: string | null): string {
 }
 
 /** ⚠️ 05 v1.0.84 QA22-13: the item rows of the trail — a void, a free item (and its undo) and a return */
-const ITEM_ROWS: ReadonlySet<string> = new Set(['item_voided', 'line_comped', 'comp_removed', 'bill_items_returned']);
+// ⚠️ 05 v1.0.94 D7G-2: + a removal after a printed check bill
+const ITEM_ROWS: ReadonlySet<string> = new Set(['item_voided', 'line_comped', 'comp_removed', 'bill_items_returned', 'item_removed']);
 
 /**
  * ⚠️ 05 v1.0.81 QA21-9: a void row's bill text with its item and units ("T4 · 1 × Malai Boti"); any other row as given.
@@ -163,12 +166,12 @@ function voidItem(e: AuditEntryView, d: Record<string, unknown>, bill: string | 
     e.action === 'bill_items_returned'
       ? (e.return_items ?? [])
           .filter((l) => l.name !== null)
-          .map((l) => returnLineText(l.name!, l.units, l.share ?? null)) // ⚠️ 05 v1.0.91 QA26-9: "½ of 1 × …" on a split receipt
+          .map((l) => returnLineText(l.name!, l.units, l.share ?? null, { sale_unit: (l.sale_unit ?? null) as QtyLine['sale_unit'], quantity: l.quantity ?? null })) // ⚠️ 05 v1.0.94 D7G-1 // ⚠️ 05 v1.0.91 QA26-9: "½ of 1 × …" on a split receipt
           .join(', ')
       : e.item_name == null
         ? ''
         : typeof d['units'] === 'number'
-          ? `${d['units']} × ${e.item_name}`
+          ? itemText(e.item_name, { units: d['units'], sale_unit: (e.item_qty?.sale_unit ?? null) as QtyLine['sale_unit'], quantity: e.item_qty?.quantity ?? null }) // ⚠️ 05 v1.0.94 D7G-1
           : e.item_name;
   if (what === '') return bill;
   return bill === null ? what : `${bill} · ${what}`;
@@ -177,6 +180,8 @@ function voidItem(e: AuditEntryView, d: Record<string, unknown>, bill: string | 
 export function trailRow(e: AuditEntryView): TrailRow | null {
   const kind = TRAIL_ACTIONS[e.action];
   if (kind === undefined) return null;
+  // ⚠️ 05 v1.0.94 D7G-2: a removal is a trail row only when the hub says it came after a printed check bill
+  if (e.action === 'item_removed' && e.after_check !== true) return null;
   // petty cash: an advance (or its settle) and ⚠️ 05 v1.0.54 QA5-16 (R5-16) a cash drop to the safe are trail rows;
   // ⚠️ 05 v1.0.80 QA19-18: cash out / in too ("Every money change today"; they were left to the drawer's own lines)
   const pk = e.action === 'petty_cash' ? detailOf(e)['kind'] : undefined;

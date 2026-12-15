@@ -16,6 +16,7 @@ import { closedDayLabel, DaySub, dayHeader, dayLabel, errText, LoadFailed, MgrRo
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import { idName } from '../Rail';
 import { NoteField, noteNeeded, noteReady } from '../reason-note';
+import { itemText, type QtyLine } from '../../../i18n/line-qty';
 
 // 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; gen/frames_mgr.py
 // `checklist`, `day_close*`; CHANGES D-14, D-22, D-25): every day-close blocker at once (GAPS G-5 check, read-only)
@@ -58,24 +59,28 @@ const CARRY_TEXT = (r: (typeof CARRY_OVER_REASONS)[number]) =>
 /** what a 409 DAY_CLOSE_BLOCKED adds to the check (the hub's own list wins for that guard) */
 type Hub = Partial<Pick<DayCheck, 'voids' | 'shifts' | 'diffs' | 'unbilled'>>;
 
+/** ⚠️ 05 v1.0.94 D7G-1: a held / kitchen list line — "4 × Naan", a weighed line "1.25 kg Fried Fish" (`itemText`) */
+type DayLine = { name: string; units: number; sale_unit?: string | null; quantity?: number | null };
+const lineText = (l: DayLine): string => itemText(l.name, { units: l.units, sale_unit: (l.sale_unit ?? null) as QtyLine['sale_unit'], quantity: l.quantity ?? null });
+
 /**
  * ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): the hub's `held_items` refusal (Carry or Close) as one line naming each held
  * round — "Not sent yet: T8 · 4 × Naan. Send now or Remove from bill on the Cash desk first."; null = another refusal
  */
 export function heldRefusal(details: Record<string, unknown>): string | null {
   if (details['reason'] !== 'held_items' || !Array.isArray(details['orders'])) return null;
-  return heldText(details['orders'] as Array<{ identifier?: string; lines?: Array<{ name: string; units: number }> }>);
+  return heldText(details['orders'] as Array<{ identifier?: string; lines?: DayLine[] }>);
 }
 /** ⚠️ 05 v1.0.74 QA16-17: the same line from the X's held list (the checklist, up front) */
-export function heldText(orders: ReadonlyArray<{ identifier?: string; lines?: ReadonlyArray<{ name: string; units: number }> }>): string {
-  const list = orders.map((o) => [o.identifier ?? '', ...(o.lines ?? []).map((l) => `${l.units} × ${l.name}`)].filter((x) => x !== '').join(' · ')).join('; ');
+export function heldText(orders: ReadonlyArray<{ identifier?: string; lines?: ReadonlyArray<DayLine> }>): string {
+  const list = orders.map((o) => [o.identifier ?? '', ...(o.lines ?? []).map(lineText)].filter((x) => x !== '').join(' · ')).join('; ');
   return fill(t('held.dayclose'), { list });
 }
 const ICON = { ok: 'check', bad: 'x', warn: 'clock' } as const;
 /** ⚠️ 05 v1.0.76 QA17-19: "2 × Mutton Karahi Full, 1 × Naan" */
 /** ⚠️ 05 v1.0.76 QA17-19: the "Kitchen still working" entries shown before "+N more" (a phone screen) */
 const KITCHEN_SHOWN = 8;
-const kitchenLines = (o: KitchenOrderRow): string => o.lines.map((l) => `${l.units} × ${l.name}`).join(', ');
+const kitchenLines = (o: KitchenOrderRow): string => o.lines.map(lineText).join(', ');
 
 export function DayClose(p: DayCloseProps) {
   const { data } = p;

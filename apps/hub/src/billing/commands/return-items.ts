@@ -65,6 +65,7 @@ import type { ReturnItemsDetails, ReturnItemsValues } from '../kinds/values.js';
 import { billAccess, ORDERS_OF_BILL, ordersOfBillParams, returnedUnitsOf } from '../queries/bill.js';
 import { billingAt, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
+import { lineWeightsSql } from '../print/line-options.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
 
@@ -113,6 +114,8 @@ SELECT i.invoice_id, i.invoice_ref, i.bill_id, i.split_no, i.business_date, i.or
        b.state AS bill_state, b.sc_bp,
        -- ⚠️ 05 v1.0.91 QA26-9: the receipt's split plan (an equal / amount split bills each line as a share of it)
        (SELECT s.plan_json FROM bill_splits s WHERE s.bill_id = i.bill_id AND s.split_no = i.split_no) AS plan_json,
+       -- ⚠️ 05 v1.0.94 D7G-1: the receipt's weighed lines (sale unit, weight) — the request card names the weight
+       ${lineWeightsSql('i.doc_json')} AS weights_json,
        (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units))
           FROM bill_return_lines l JOIN bill_returns r ON r.return_id = l.return_id WHERE r.invoice_id = i.invoice_id) AS returned_json,
        -- ⚠️ 05 v1.0.86 QA23-7: whether the bill had an approved return before this ask (Whole bill vs item returns)
@@ -152,6 +155,7 @@ interface InvoiceRow {
   sc_bp: number;
   /** ⚠️ 05 v1.0.91 QA26-9: the receipt's split plan (`lineShareOf`) */
   plan_json: string | null;
+  weights_json: string | null; // ⚠️ 05 v1.0.94 D7G-1
   returned_json: string;
   payments_json: string;
 }
@@ -318,8 +322,13 @@ function returnFromInvoice(ctx: CommandCtx, p: ReturnPayload): { events: EventDr
   // ⚠️ 05 v1.0.47 QA-14 (F44): + item = what comes back ("1 × Soft drink"), the invoice's line names (≤ 200)
   // ⚠️ 05 v1.0.91 QA26-9: one share of a split line reads "½ of 1 × Chicken Karahi — Half" (returnLineText)
   const share = lineShareOf(l.row.plan_json === null ? null : JSON.parse(l.row.plan_json));
+  const weighed = l.row.weights_json === null ? {} : (JSON.parse(l.row.weights_json) as Record<string, ['g' | 'ml', number]>);
   const item = returnItemText(
-    lines.map((x) => ({ name: l.doc.lines.find((d) => d.order_item_id === x.order_item_id)?.name ?? x.order_item_id, units: x.units })),
+    lines.map((x) => ({
+      name: l.doc.lines.find((d) => d.order_item_id === x.order_item_id)?.name ?? x.order_item_id,
+      units: x.units,
+      ...(weighed[x.order_item_id] === undefined ? {} : { sale_unit: weighed[x.order_item_id]![0], quantity: weighed[x.order_item_id]![1] }), // ⚠️ 05 v1.0.94 D7G-1
+    })),
     share,
   );
   const details: ReturnItemsDetails = { amount: credit_minor, reason: p.reason_code, ...requestIdentifier(head, table_code), item };
@@ -611,11 +620,16 @@ export function registerReturnItems(app: FastifyInstance): void {
 
 /** ⚠️ 05 v1.0.47 QA-14 (F44): what comes back, for the request card ("1 × Paye", ≤ 200). ⚠️ 05 v1.0.74 QA16 NIT: grouped
  *  by name in the order first named — "2 × Kulcha", never "1 × Kulcha, 1 × Kulcha" (two order lines of one item) */
-export function returnItemText(rows: ReadonlyArray<{ name: string; units: number }>, share: LineShare = null): string {
-  const byName = new Map<string, number>();
-  for (const r of rows) byName.set(r.name, (byName.get(r.name) ?? 0) + r.units);
+export function returnItemText(rows: ReadonlyArray<{ name: string; units: number; sale_unit?: 'piece' | 'g' | 'ml'; quantity?: number | null }>, share: LineShare = null): string {
+  // ⚠️ 05 v1.0.94 D7G-1: a weighed line is its own entry with its weight ("1.25 kg Fried Fish"), never summed by name
+  const byName = new Map<string, { units: number; sale_unit?: 'piece' | 'g' | 'ml'; quantity?: number | null }>();
+  rows.forEach((r, i) => {
+    const key = r.sale_unit === 'g' || r.sale_unit === 'ml' ? `${r.name}\u0000${i}` : r.name;
+    const had = byName.get(key);
+    byName.set(key, had === undefined ? { units: r.units, ...(r.sale_unit === undefined ? {} : { sale_unit: r.sale_unit, quantity: r.quantity ?? null }) } : { ...had, units: had.units + r.units });
+  });
   return [...byName]
-    .map(([name, units]) => returnLineText(name, units, share)) // ⚠️ 05 v1.0.91 QA26-9: the one line text
+    .map(([key, x]) => returnLineText(key.split('\u0000')[0]!, x.units, share, x)) // ⚠️ 05 v1.0.91 QA26-9: the one line text
     .join(', ')
     .slice(0, 200);
 }
