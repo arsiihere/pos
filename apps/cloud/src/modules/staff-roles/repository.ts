@@ -12,6 +12,18 @@ export type { ResponsibilityRow, RoleRow, StaffRow } from './versions.js';
 export type StaffFilter = { status: 'active' | 'left'; branchId?: string } | { ids: string[] };
 
 export async function selectStaff(db: TenantSql, filter: StaffFilter): Promise<StaffRow[]> {
+  return (await readStaff(db, filter, false)).rows;
+}
+
+/**
+ * Q07-2 (owner 2026-12-13): as selectStaff, and the tenant's branch ids in the same branches statement (UNION ALL), so a
+ * caller can tell a full-tenant token from a limited one at the same statement count (01b §6.1: 7).
+ */
+export async function selectStaffWithTenantBranches(db: TenantSql, filter: StaffFilter): Promise<{ rows: StaffRow[]; tenantBranchIds: string[] }> {
+  return readStaff(db, filter, true);
+}
+
+async function readStaff(db: TenantSql, filter: StaffFilter, withTenantBranches: boolean): Promise<{ rows: StaffRow[]; tenantBranchIds: string[] }> {
   const people =
     'ids' in filter
       ? await db.query<PersonRow>(`${PERSON_SQL} WHERE s.tenant_id = $1 AND s.staff_id = ANY($2) ${PERSON_ORDER}`, [filter.ids])
@@ -27,10 +39,15 @@ export async function selectStaff(db: TenantSql, filter: StaffFilter): Promise<S
             [filter.status === 'active', filter.branchId],
           );
   const ids = people.map((row) => row.staff_id);
-  const branches = await db.query<{ staff_id: string; branch_id: string }>(
-    `SELECT staff_id, branch_id FROM staff_branches WHERE tenant_id = $1 AND staff_id = ANY($2)`,
+  const branchRows = await db.query<{ staff_id: string | null; branch_id: string }>(
+    withTenantBranches
+      ? `SELECT staff_id, branch_id FROM staff_branches WHERE tenant_id = $1 AND staff_id = ANY($2)
+         UNION ALL SELECT NULL, branch_id FROM branches WHERE tenant_id = $1`
+      : `SELECT staff_id, branch_id FROM staff_branches WHERE tenant_id = $1 AND staff_id = ANY($2)`,
     [ids],
   );
+  const branches = branchRows.filter((row): row is { staff_id: string; branch_id: string } => row.staff_id !== null);
+  const tenantBranchIds = branchRows.filter((row) => row.staff_id === null).map((row) => row.branch_id);
   const roles = await db.query<{ staff_id: string; role_id: string }>(
     `SELECT staff_id, role_id FROM staff_roles WHERE tenant_id = $1 AND staff_id = ANY($2)`,
     [ids],
@@ -72,7 +89,7 @@ export async function selectStaff(db: TenantSql, filter: StaffFilter): Promise<S
     if (entry === undefined) byBranch.set(row.branch_id, (entry = { zone_ids: [], table_ids: [] }));
     (row.subject_kind === 'zone' ? entry.zone_ids : entry.table_ids).push(row.subject_id);
   }
-  return people.map((row) => ({
+  const rows: StaffRow[] = people.map((row) => ({
     staff_id: row.staff_id,
     display_name: row.display_name,
     role_ids: rolesOf.get(row.staff_id) ?? [],
@@ -91,6 +108,7 @@ export async function selectStaff(db: TenantSql, filter: StaffFilter): Promise<S
       ([branch_id, entry]) => ({ branch_id, ...entry }),
     ),
   }));
+  return { rows, tenantBranchIds };
 }
 
 interface PersonRow {

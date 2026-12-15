@@ -29,6 +29,8 @@ export const FROM_05 = [
   'bill_taken_over',
   // ⚠️ 05 v1.0.72 QA14-12: billing's registerAuditAction (HeldLinesRemoved)
   'held_removed',
+  // 07 v0.9.1 §5.2: owner-view's registerAuditAction (OwnerSyncReset); not built in either
+  'owner_sync_reset',
 ];
 
 export const ENV_ACTOR = 'st-env';

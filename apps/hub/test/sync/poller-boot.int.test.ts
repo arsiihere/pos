@@ -15,6 +15,7 @@ import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { branchConfig } from '../../src/sync/branch-config-holder';
 import type { ConfigFetch } from '../../src/sync/config-client';
 import { configPoller } from '../../src/sync/config-poller';
+import { unreachableOwnerCloud } from '../helpers/stub-owner-cloud';
 import { stubConfigCloud, type StubConfigCloud } from '../helpers/stub-config-cloud';
 
 const WALL = 1_761_000_000_000;
@@ -70,7 +71,7 @@ describe('config at boot (S5, S15) and the poll timer (§7.2)', () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
   async function start(path: string, wall: number, cloud: StubConfigCloud): Promise<BootHandle> {
-    const booted = await boot({ configPath: path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: cloud });
+    const booted = await boot({ configPath: path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: cloud, ownerSyncClient: unreachableOwnerCloud() });
     let stopped = false;
     cleanups.push(async () => {
       if (!stopped) await booted.stop();

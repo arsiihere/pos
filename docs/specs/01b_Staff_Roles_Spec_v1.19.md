@@ -6,7 +6,7 @@
 
 | Row | Change | Where |
 |---|---|---|
-| B-3 | The branch settings wire (`BranchEngineSettings`, `GET` / `PATCH` of the branch settings) carries **`dish_late_pct`** (integer 110–400; the 0030 CHECK), **`pass_vibrate`** and **`pass_sound`** (booleans), with the other engine settings (01a A-4). The `PATCH` takes any of them (the body is `BranchEngineSettings.partial()`), writes an audit row as every settings write, and bumps `config_version`. | `@pos/events` `admin/staff.ts`; cloud `modules/staff-roles` (keys from `BRANCH_ENGINE_SETTING_KEYS`) |
+| B-3 | The branch settings wire (`BranchEngineSettings`, `GET` / `PATCH` of the branch settings) carries **`dish_late_pct`** (integer 110–400; the 0031 CHECK), **`pass_vibrate`** and **`pass_sound`** (booleans), with the other engine settings (01a A-4). The `PATCH` takes any of them (the body is `BranchEngineSettings.partial()`), writes an audit row as every settings write, and bumps `config_version`. | `@pos/events` `admin/staff.ts`; cloud `modules/staff-roles` (keys from `BRANCH_ENGINE_SETTING_KEYS`) |
 
 ## 08c chip kinds on the settings wire (owner 2026-12-08) — v1.18
 

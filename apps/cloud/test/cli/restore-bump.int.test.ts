@@ -105,4 +105,20 @@ describe('restore-bump', () => {
     expect(await lint('apps/cloud/src/modules/x.ts')).toEqual([expect.stringContaining('M56')]);
     expect(await lint('apps/cloud/src/cli/x.ts')).toEqual([]);
   }, 60_000);
+  it('[07 §6.2 C-12, T18] restoreBump also bumps branch_owner_sync.generation (this tenant only), so the next reset is new', async () => {
+    await cloud.pool.query(`DELETE FROM branch_owner_sync`);
+    await cloud.pool.query(
+      `INSERT INTO branch_owner_sync (tenant_id, branch_id, generation) VALUES ($1, $2, 4), ($1, $3, 0), ($4, $5, 7)`,
+      [f.tenantId, f.branches[0], f.branches[1], f.other.tenantId, f.other.branchId],
+    );
+    await restoreBump(new SystemContext(cloud.pool), { tenantId: f.tenantId }, { clock: cloud.clock });
+    const { rows } = await cloud.pool.query<{ branch_id: string; generation: number }>(
+      `SELECT branch_id, generation FROM branch_owner_sync ORDER BY generation`,
+    );
+    expect(rows).toEqual([
+      { branch_id: f.branches[1], generation: 1 },
+      { branch_id: f.branches[0], generation: 5 },
+      { branch_id: f.other.branchId, generation: 7 },
+    ]);
+  });
 });

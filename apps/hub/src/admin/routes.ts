@@ -2,7 +2,7 @@ import { DomainError } from '@pos/domain';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { ADMIN_FISCAL_DIST_DIR, ADMIN_FOOD_COST_DIST_DIR, ADMIN_KITCHEN_SCREENS_DIST_DIR, ADMIN_PRINTERS_DIST_DIR, CLIENT_DIST_DIR } from '../lib/client-dist.js';
+import { ADMIN_FISCAL_DIST_DIR, ADMIN_FOOD_COST_DIST_DIR, ADMIN_KITCHEN_SCREENS_DIST_DIR, ADMIN_OWNER_DIST_DIR, ADMIN_PRINTERS_DIST_DIR, CLIENT_DIST_DIR } from '../lib/client-dist.js';
 import type { HubDeps } from '../server.js';
 import { adminPage } from './page.js';
 
@@ -13,13 +13,14 @@ export function registerAdminPage(app: FastifyInstance, deps: HubDeps): void {
     if (provisioned === undefined) throw new DomainError('HUB_NOT_PROVISIONED');
     // "Other jobs" lists only admin pages this hub actually serves: the 01a stock page, and the 03b Kitchen screens
     // and 03c Printers pages (00 v1.9.2 §8.2, Q-43), and 05's Fiscal page (00 v1.12 row H-2), and 08c's Food cost
-    // page (00 row H-1).
+    // page (00 row H-1), and 07's Owner view page.
     const links = {
       stock: existsSync(join(CLIENT_DIST_DIR, 'index.html')),
       kitchenScreens: existsSync(join(ADMIN_KITCHEN_SCREENS_DIST_DIR, 'index.html')),
       printers: existsSync(join(ADMIN_PRINTERS_DIST_DIR, 'index.html')),
       fiscal: existsSync(join(ADMIN_FISCAL_DIST_DIR, 'index.html')),
       foodCost: existsSync(join(ADMIN_FOOD_COST_DIST_DIR, 'index.html')),
+      ownerView: existsSync(join(ADMIN_OWNER_DIST_DIR, 'index.html')), // 07 §8
     };
     return reply
       .type('text/html; charset=utf-8')

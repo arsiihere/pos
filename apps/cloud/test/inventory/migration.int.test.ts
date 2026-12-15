@@ -71,7 +71,7 @@ describe('[08a §5.1, #27] cloud migration 0018_inventory_config.sql', () => {
     // The whole folder runs. 0019 (08b A-6), 0021 (01a v2.11 MG-1) and 0027 (01a v2.15 CS-2) each bump every branch.
     // 0028 (08c C§5.2) bumps every branch once more. [08c §5.2 release bump]
     // 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
-    // 0030 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more. [03b v1.0.46 release bump]
+    // 0031 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more. [03b v1.0.46 release bump]
     expect(versions).toEqual(preVersions.map(([b, v]) => [b, v + 6n]));
     expect((await q(`SELECT count(*)::int AS n FROM config_audit`)).rows[0]).toEqual({ n: 0 });
   });
