@@ -581,8 +581,8 @@ rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "
           second): start nothing. Either restore again to the failed deploy's printed PITR time (whose list does
           match a release), or roll forward with a fixed release D — as a **restore exit**, not a normal deploy:
           `pos-cloud-deploy cloud-<D> --sha256 <hash> --no-start` → `restore-bump` for every tenant →
-          `systemctl enable --now pos-cloud` → health check. D gets its deploy-note line like any deploy (CD10-4,
-          CD12-1).
+          `systemctl enable --now pos-cloud` → health check — this **is** steps 4–5 for that case, so they are not run
+          twice. D gets its deploy-note line like any deploy (CD10-4, CD12-1).
         An older release would refuse to boot (`MigrationUnknownVersionError`); a newer one would run migrations the
         restore just removed. No log is needed, so this works after log rotation and on a rebuilt box.
      4. `pos-cloud-cli restore-bump --tenant <id>` **for every tenant** (CD-5).
