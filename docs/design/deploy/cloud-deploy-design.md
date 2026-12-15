@@ -1,6 +1,6 @@
-# Cloud deploy design — POS cloud on Amazon Lightsail (v1.3)
+# Cloud deploy design — POS cloud on Amazon Lightsail (v1.4)
 
-Status: **DESIGN v1.3, for owner review.** No spec, no code, no AWS change. After the owner approves,
+Status: **DESIGN v1.4, for owner review.** No spec, no code, no AWS change. After the owner approves,
 `backend-spec-writer` turns this into a spec; nothing is built before that.
 
 - Deploys from: `main` at `c6473330` (05 + 07 + Pass part 2 + language switch; `gate` and `tablet` green on that commit).
@@ -36,6 +36,8 @@ Status: **DESIGN v1.3, for owner review.** No spec, no code, no AWS change. Afte
   0 Blocker / 0 Major / 0 Minor / 3 Nit); all three fixed (§17.11).
 - **v1.3** folds in hostile review run 12 (`docs/reviews/cloud-deploy-design_hostile_run12.md`, APPROVE WITH FIXES,
   0 Blocker / 0 Major / 0 Minor / 1 Nit); fixed (§17.12).
+- **v1.4** folds in hostile review run 13 (`docs/reviews/cloud-deploy-design_hostile_run13.md`, APPROVE WITH FIXES,
+  0 Blocker / 0 Major / 0 Minor / 2 Nit, both wording); fixed (§17.13).
 
 ### Changes in v1.3
 - A roll-forward that ends a restore (or follows an abandoned one) uses the same `--no-start` → `restore-bump` →
@@ -389,7 +391,9 @@ Downtime: **time it once on a throw-away DB** before promising a number.
 - `NoNewPrivileges=true`, `PrivateTmp=true`, `ProtectSystem=full`, `ProtectHome=true`.
 - `[Install]`: `WantedBy=multi-user.target`. Setup installs the unit but does **not** enable or start it (no release
   exists yet, so it would fail every 5 s, CD4-9). **Every normal deploy** runs `systemctl enable` and then `restart`
-  (§7.2 step 4), so the first deploy turns it on, and a deploy after an abandoned restore turns it back on (CD7-3). The dump timer
+  (§7.2 step 4), so the first deploy turns it on, and a deploy after a restore abandoned **before**
+  `pos-cloud-set-db` turns it back on (CD7-3). After `pos-cloud-set-db`, a plain deploy is never used: §7.3's restore
+  exit applies (CD13-2). The dump timer
   (`WantedBy=timers.target`) is enabled and started by setup. Without `enable` the cloud stays **stopped** after every
   reboot — the owner's Reboot lever (§10.2) and every automatic security reboot would take it down (CD3-7).
 
@@ -591,8 +595,8 @@ rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "
      back from hubs as they push.
 - **One rule for every path** (CD8-4, CD12-1): once `pos-cloud-set-db` has pointed production at a restored DB, every
   way out of the restore — R found, roll-forward with D, or an abandoned restore followed by a roll-forward — uses the
-  same order: **switch with `--no-start`** (which leaves `previous` empty, so no later `--rollback` can reach the
-  release the restore is leaving) → **`restore-bump` for every tenant** → **`systemctl enable --now pos-cloud`** →
+  same order: **switch with `--no-start` when R is not `current`** (which leaves `previous` empty, so no later
+  `--rollback` can reach the release the restore is leaving; when R is `current` there is no switch, step 3) → **`restore-bump` for every tenant** → **`systemctl enable --now pos-cloud`** →
   health check. A plain deploy is never the restore's exit. (Hubs apply config only when `config_version` goes up,
   `apps/hub/src/sync/config-poller.ts:162`, and owner edits add only 1, `apps/cloud/src/lib/config-version.ts:20, 43`;
   without the bump, hubs silently ignore the restored config and the owner's next edits.)
@@ -860,7 +864,8 @@ Runbooks (written with the spec):
   and the **monthly routine**: Node + Caddy patching, the monthly DB snapshot (keep 3), the monthly dump content
   check (`age -d … | pg_restore --list`), and a look at the AWS bill.
 - **RB-3** new `docs/runbooks/cloud-restore.md` (PITR, snapshot, laptop dump, picking R from `schema_migrations`,
-  the one exit order for every path — `--no-start` switch, **restore-bump**, `enable --now` (CD12-1) — drill §8.3, AWS account loss §8.4).
+  the one exit order for every path — `--no-start` switch when R is not `current`, **restore-bump**, `enable --now`
+  (CD12-1, CD13-1) — drill §8.3, AWS account loss §8.4).
 - **RB-4** new `docs/runbooks/cloud-setup.md` — account steps: paid plan check, root MFA on two devices, IAM admin
   user with MFA; Namecheap: the `pos.linecard.co` **A record** (Caddy cannot get a certificate without it),
   auto-renew, 2FA; console steps: instance, static IP, firewall rules, IPv6 off, DB, the alarm e-mail contact and
@@ -1114,6 +1119,13 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | # | Sev | Finding (short) | Outcome in v1.3 |
 |---|---|---|---|
 | CD12-1 | Nit | Roll-forward exit sets `previous` to the bad release | **Fixed**: every restore exit is `--no-start` → bump → `enable --now`; a plain deploy is never the exit (§7.3, RB-3). |
+
+### 17.13 Run 13
+
+| # | Sev | Finding (short) | Outcome in v1.4 |
+|---|---|---|---|
+| CD13-1 | Nit | "Every exit switches with `--no-start`" vs "R = `current` → no switch" | **Fixed**: "when R is not `current`" (§7.3, RB-3). |
+| CD13-2 | Nit | §4.1 "deploy after an abandoned restore" vs §7.3 | **Fixed**: only before `pos-cloud-set-db`; after it, §7.3's exit (§4.1). |
 
 ---
 
