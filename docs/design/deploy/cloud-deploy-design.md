@@ -1,6 +1,6 @@
-# Cloud deploy design — POS cloud on Amazon Lightsail (v1.1)
+# Cloud deploy design — POS cloud on Amazon Lightsail (v1.2)
 
-Status: **DESIGN v1.1, for owner review.** No spec, no code, no AWS change. After the owner approves,
+Status: **DESIGN v1.2, for owner review.** No spec, no code, no AWS change. After the owner approves,
 `backend-spec-writer` turns this into a spec; nothing is built before that.
 
 - Deploys from: `main` at `c6473330` (05 + 07 + Pass part 2 + language switch; `gate` and `tablet` green on that commit).
@@ -32,6 +32,15 @@ Status: **DESIGN v1.1, for owner review.** No spec, no code, no AWS change. Afte
   any log: it is read from the restored database itself.
 - **v1.1** folds in hostile review run 10 (`docs/reviews/cloud-deploy-design_hostile_run10.md`, APPROVE WITH FIXES,
   0 Blocker / 0 Major / 1 Minor / 4 Nit); all five fixed (§17.10).
+- **v1.2** folds in hostile review run 11 (`docs/reviews/cloud-deploy-design_hostile_run11.md`, APPROVE WITH FIXES,
+  0 Blocker / 0 Major / 0 Minor / 3 Nit); all three fixed (§17.11).
+
+### Changes in v1.2
+- The deploy note is **one line per deploy** (a re-deploy adds a new line); a "rolled back" mark applies to its own
+  line only; R is the newest **unmarked** line whose last migration matches (CD11-1).
+- A restore caused by `current`'s own code bug first marks `current`'s line "rolled back", so it is never re-picked
+  (CD11-2).
+- `--rollback --no-start` removed — nothing uses it since v1.0 (CD11-3, YAGNI).
 
 ### Changes in v1.1
 - Restore prefers `current`, then the newest **deployed and not rolled-back** release with the same migrations —
@@ -528,10 +537,9 @@ whose boot would then run its rejected migration (CD6-1). `--rollback` points `c
 
 Two extra modes (C-10):
 - `--no-start` does steps 1–4 without the `enable` and `restart`, and **leaves `previous` empty** instead of
-  pointing it at the old `current` (that old release is usually the bad one the restore is leaving, CD9-2). It
-  combines with `--rollback`
-  (`--rollback --no-start` switches `current` back without starting). The full rebuild and the restore use it, so
-  `restore-bump` always runs before the app (CD4-3, CD5-1).
+  pointing it at the old `current` (that old release is usually the bad one the restore is leaving, CD9-2). The full
+  rebuild and the restore use it, so `restore-bump` always runs before the app (CD4-3, CD5-1). (A `--rollback
+  --no-start` combination existed until v1.1; nothing uses it, so it is gone, CD11-3.)
 - `--unpack-only` does step 1 and step 4's unpack + `chown` only — no snapshot prompt (a rehearsal touches no
   production data, CD6-3), and it **does not touch `current` or `previous`** — for the
   migration rehearsal (§12), so a restart, the 22:45 `needrestart` or the 22:55 reboot can never start the new
@@ -552,14 +560,17 @@ rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "
      3. **Pick the release R from the restored DB itself** (CD8-1, CD9-1, CD10-1): `pos-cloud-psql -c 'select name
         from schema_migrations order by version'` gives the exact migrations the restored DB has. Migration versions
         are 1, 2, 3… with no gaps and merged files never change (`migrate.ts:95-98`), so two lists are equal exactly
-        when their **last** names are equal. R is:
-        - **`current`**, if its list matches (a data-only restore) → no switch;
-        - otherwise the **newest release in the deploy note** (RB-2) whose last migration matches and which is
-          **not marked "rolled back"** — so a code-only release that failed, or one that was built but never deployed,
-          is never picked. Switch without starting: `pos-cloud-deploy cloud-<R> --sha256 <hash from the note>
-          --no-start` (from the folder if it is still on the box, else from its GitHub release asset); this leaves
-          `previous` empty (CD9-2). When R is `current`, no command runs and `previous` stays as it was — harmless,
-          because `previous` is older: a later rollback to it either boots or is refused at boot (CD10-3).
+        when their **last** names are equal. **First**, if the restore is needed because `current`'s own code damaged
+        the data, mark `current`'s newest note line **"rolled back"** (CD11-2). Then:
+        - R is the release on the **newest unmarked line** of the deploy note (RB-2) whose last migration matches the
+          restored DB — normally `current` itself for a data-only restore. A code-only release that failed and was
+          rolled back has its line marked, and a release built but never deployed has no line, so neither is picked;
+          a release rolled back once and deployed again later has a new, unmarked line and is picked normally
+          (CD11-1).
+        - R is `current` → no switch; `previous` stays as it was — harmless, because `previous` is older: a later
+          rollback to it either boots or is refused at boot (CD10-3). Otherwise switch without starting:
+          `pos-cloud-deploy cloud-<R> --sha256 <hash from the note> --no-start` (from the folder if it is still on the
+          box, else from its GitHub release asset); this leaves `previous` empty (CD9-2).
         - **No release matches** (e.g. a release with two migrations whose boot committed the first and failed on the
           second): start nothing. Either restore again to the failed deploy's printed PITR time (whose list does
           match a release), or roll forward with a fixed release. Either way `restore-bump` runs before the service
@@ -820,8 +831,7 @@ Cloud code (spec-first; the deploy spec owns them):
   with the SHA-256; a human aid, not used by the restore), reprints the first PITR time on a retry; `--no-start`
   leaves `previous` empty; keeps a `previous` link (unchanged on a retry of the current release), never deletes
   `current`/`previous`, runs `enable` before `restart`; `--rollback` moves to `previous` and clears it, refusing with
-  none; `--no-start` (also with `--rollback`) and `--unpack-only` (no snapshot prompt, no link change) (§7.2, §7.3,
-  §8.4, §12);
+  none; `--no-start` and `--unpack-only` (no snapshot prompt, no link change) (§7.2, §7.3, §8.4, §12);
   `pos-cloud-set-db` reads the password at a prompt, writes `0640 root:poscloud`, tests as `poscloud` (§3.3).
 
 Hub (00 Hub Platform & Access, bump):
@@ -831,8 +841,10 @@ Runbooks (written with the spec):
 - **RB-1** update `owner-password-reset.md` commands to `pos-cloud-cli` / `pos-cloud-psql` (`owner-sync.md` has only
   hub-side SQL and needs no change).
 - **RB-2** new `docs/runbooks/cloud-deploy.md` (build, deploy, rollback, migration rehearsal §12, plan resize §3.6;
-  after every deploy, add `<sha12> <sha256> <last migration name> <UTC date>` to the password-manager **deploy note**,
-  and after every `--rollback` mark the rolled-back release's line **"rolled back"** — GitHub deletes run summaries
+  after **every** deploy (a re-deploy of an older release too) add a **new** line
+  `<sha12> <sha256> <last migration name> <UTC date>` to the password-manager **deploy note**; after every
+  `--rollback`, and before a restore caused by `current`'s own code bug, mark that release's **newest line**
+  "rolled back" (the mark belongs to that line only) — GitHub deletes run summaries
   after 90 days on public repos, CD9-3; release assets themselves stay; the note lets §7.3 step 3 and §8.4 pick R
   without downloading tarballs, CD10-1, CD10-2)
   and the **monthly routine**: Node + Caddy patching, the monthly DB snapshot (keep 3), the monthly dump content
@@ -1078,6 +1090,14 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | CD10-3 | Nit | "Both leave `previous` empty" false when R = `current` | **Fixed**: wording (§7.3). |
 | CD10-4 | Nit | No step when no release matches | **Fixed**: start nothing; re-restore to the printed PITR time or roll forward; bump before start (§7.3). |
 | CD10-5 | Nit | Two stale rows | **Fixed** (§17.5, §17.6). |
+
+### 17.11 Run 11
+
+| # | Sev | Finding (short) | Outcome in v1.2 |
+|---|---|---|---|
+| CD11-1 | Nit | Mark per line vs per release; re-deployed release | **Fixed**: one line per deploy; mark on its own line; newest unmarked matching line (§7.3, RB-2). |
+| CD11-2 | Nit | `current`'s own bug re-picked | **Fixed**: mark `current`'s line first when its code caused the damage (§7.3, RB-2). |
+| CD11-3 | Nit (YAGNI) | `--rollback --no-start` unused | **Fixed**: removed (§7.2, C-10). |
 
 ---
 
