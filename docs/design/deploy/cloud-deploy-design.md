@@ -1,6 +1,6 @@
-# Cloud deploy design — POS cloud on Amazon Lightsail (v0.6)
+# Cloud deploy design — POS cloud on Amazon Lightsail (v0.7)
 
-Status: **DESIGN v0.6, for owner review.** No spec, no code, no AWS change. After the owner approves,
+Status: **DESIGN v0.7, for owner review.** No spec, no code, no AWS change. After the owner approves,
 `backend-spec-writer` turns this into a spec; nothing is built before that.
 
 - Deploys from: `main` at `c6473330` (05 + 07 + Pass part 2 + language switch; `gate` and `tablet` green on that commit).
@@ -21,6 +21,16 @@ Status: **DESIGN v0.6, for owner review.** No spec, no code, no AWS change. Afte
   0 Blocker / 0 Major / 3 Minor / 6 Nit). The owner asked for zero errors, so all nine are fixed here (§17.4).
 - **v0.6** folds in hostile review run 5 (`docs/reviews/cloud-deploy-design_hostile_run5.md`, APPROVE WITH FIXES,
   0 Blocker / 0 Major / 2 Minor / 5 Nit); all seven fixed (§17.5).
+- **v0.7** folds in hostile review run 6 (`docs/reviews/cloud-deploy-design_hostile_run6.md`, APPROVE WITH FIXES,
+  0 Blocker / 0 Major / 2 Minor / 4 Nit); all six fixed (§17.6).
+
+### Changes in v0.7
+- "Previous release" is a recorded `previous` link, never "the next-newest folder"; cleanup never deletes `current`
+  or `previous` (CD6-1).
+- Restore and rebuild **disable** the service first, so neither the automatic reboot nor the owner's Reboot button
+  can start the app mid-restore; switch back before the PITR (CD6-2).
+- `--unpack-only` no longer asks for a snapshot (CD6-3); rehearsal cleans up its drill files (CD6-4);
+  `pos-cloud-set-db` test wording made exact (CD6-5); one stale row fixed (CD6-6).
 
 ### Changes in v0.6
 - Restore uses `pos-cloud-deploy --rollback --no-start`, so the app never starts before `restore-bump` (CD5-1).
@@ -272,8 +282,9 @@ AWS's physical disks) is not our realistic threat; the realistic ones are stolen
   **`pos-cloud-set-db <endpoint>`**, ever writes them, so they cannot drift (CD3-5). It **asks for the password at a
   silent prompt** (never on the command line, where shell history, `ps` and sudo's log would keep it, CD4-2), writes
   both new files as temp files next to the real ones with `install -m 0640 -o root -g poscloud` (so they keep the
-  right owner after the rename, CD5-2), proves them with a `verify-full` `select 1` **run as `poscloud`** (which also
-  proves `poscloud` can read them), and only then renames each into place. A `trap` deletes the temp files on any
+  right owner after the rename, CD5-2), proves the temp `pg_service.conf` with a `verify-full` `select 1` run as
+  `poscloud`, checks the temp `cloud.env` is readable by `poscloud` (`sudo -u poscloud test -r`), and only then renames
+  each into place (CD6-5). A `trap` deletes the temp files on any
   failure, so no file with the password is left behind. Two renames are not one atomic step, but nothing changes
   unless the test passed; a crash between the renames is fixed by running the script again.
 
@@ -458,16 +469,21 @@ switching folders (no new migration) or by PITR restore (new migration).**
 3. if a new migration **rewrites or deletes existing rows** (the release notes say so), stop and ask for a manual
    DB snapshot first; plain additive migrations rely on PITR (CD-25);
 4. unpack with `tar --no-same-owner` to `/opt/pos-cloud/releases/<sha12>/`, `chown -R root:root` (code is
-   root-owned, readable by `poscloud`, never writable by it; CD2-14), point `current` at it,
-   `systemctl restart pos-cloud`;
+   root-owned, readable by `poscloud`, never writable by it; CD2-14), set **`previous`** to where `current` pointed,
+   point `current` at the new folder, `systemctl restart pos-cloud`;
 5. poll `https://pos.linecard.co/v1/health` up to 60 s and check the version → OK / FAILED;
-6. keep the last 3 release folders.
+6. keep the last 3 release folders, and **never delete the folders `current` or `previous` point to** (CD6-1).
+
+"The previous release" always means the **`previous` link**: the last release that actually ran on production. It
+is never "the next-newest folder", which could be a release that was only rehearsed (`--unpack-only`) and rejected,
+whose boot would then run its rejected migration (CD6-1). `--rollback` swaps `current` and `previous`.
 
 Two extra modes (C-10):
 - `--no-start` does steps 1–4 without the restart (unpack and switch `current`). It combines with `--rollback`
   (`--rollback --no-start` switches `current` back without starting). The full rebuild and the restore use it, so
   `restore-bump` always runs before the app (CD4-3, CD5-1).
-- `--unpack-only` does steps 1–3 and unpacks to `releases/<sha12>/` but **does not touch `current`** — for the
+- `--unpack-only` does step 1 and step 4's unpack + `chown` only — no snapshot prompt (a rehearsal touches no
+  production data, CD6-3), and it **does not touch `current` or `previous`** — for the
   migration rehearsal (§12), so a restart, the 22:45 `needrestart` or the 22:55 reboot can never start the new
   release on production early (CD5-5).
 
@@ -478,11 +494,12 @@ rewrites data (CD-27). Hubs retry on their next 60 s poll; the owner app shows "
 - **No new migrations** → `sudo pos-cloud-deploy --rollback` (previous folder, restart, ~10 s).
 - **New migrations** → old code cannot start on the new schema (roll-forward only).
   1. **Roll forward** (preferred): fix on `main`, build, deploy.
-  2. **Restore** (order matters, CD2-5, CD3-9): `systemctl stop pos-cloud` → PITR to the UTC time printed in step 2
-     (or the manual snapshot) into a new DB → **new database checklist** (§3.4a, including `pos-cloud-set-db`) →
-     `pos-cloud-deploy --rollback --no-start` (switch `current` back, no start, CD5-1) →
-     `pos-cloud-cli restore-bump --tenant <id>` **for every tenant**, still
-     stopped (CD-5) → `systemctl start pos-cloud` → check a hub picks up config. Cloud writes after the deploy are
+  2. **Restore** (order matters, CD2-5, CD3-9, CD6-2): **`systemctl disable --now pos-cloud`** (stopped *and* not
+     started at boot, so the 22:55 automatic reboot or the owner's Reboot button cannot start it mid-restore) →
+     `pos-cloud-deploy --rollback --no-start` (switch `current` back to `previous` right away, CD5-1) → PITR to the UTC
+     time printed in step 2 (or the manual snapshot) into a new DB → **new database checklist** (§3.4a, including
+     `pos-cloud-set-db`) → `pos-cloud-cli restore-bump --tenant <id>` **for every tenant** (CD-5) →
+     **`systemctl enable --now pos-cloud`** → check a hub picks up config. Cloud writes after the deploy are
      lost; config edits made then are redone by hand; owner-day docs come back from hubs as they push.
 
 ---
@@ -569,8 +586,9 @@ manager.
   owner-day pushes (queued on hubs).
 - **Rebuild**: new instance from the setup script → env file → same static IP → DB from PITR, snapshot,
   or the newest laptop dump → **new database checklist** (§3.4a) → `pos-cloud-deploy cloud-<sha12> --sha256 <hash>
-  --no-start` → **`restore-bump` for every tenant** → `systemctl start pos-cloud` → hubs pick up config (same order
-  as §7.3, CD4-3). Target **under 2 hours**, drilled once.
+  --no-start` → **`restore-bump` for every tenant** → `systemctl enable --now pos-cloud` → hubs pick up config (same
+  order as §7.3, CD4-3). Setup only enables the unit when this path is done, so a reboot during the rebuild cannot
+  start the app early (CD6-2). Target **under 2 hours**, drilled once.
 - **AWS account lost**: the same rebuild in a new account (or another provider) from the laptop dump; at Namecheap
   (outside AWS, D-7) `pos.linecard.co` points to the new IP; hubs keep working with their branch API keys, which the
   dump holds as plain SHA-256 hashes (`hub-registration/service.ts:64`). A hub paired **after** the newest dump is
@@ -660,8 +678,8 @@ What changes on each branch mini PC: **one config value and the router**.
 - **Migrations that rewrite or delete existing rows** (not every migration, CD-25): PITR copy with its `drill.env`
   (§8.3 steps 1–2) → `pos-cloud-deploy cloud-<sha12> --sha256 <hash> --unpack-only` → run the new release **from
   `releases/<sha12>/apps/cloud`** (not `current`) with the same foreground command as §8.3 step 3 → its boot runs the
-  migration on the copy → health + a few reads → stop, delete the copy → then the real deploy with a manual snapshot
-  (CD5-5).
+  migration on the copy → health + a few reads → stop it → **§8.3 step 6** (delete the copy, `drill.env` and the
+  `drill` service entry, CD6-4) → then the real deploy with a manual snapshot (CD5-5).
 - The **QA kit hub** pairs with production under a separate test tenant (tenant isolation, D54).
 
 ---
@@ -720,7 +738,8 @@ Cloud code (spec-first; the deploy spec owns them):
 - ~~C-8~~ cut (CD3-8): change-password and `reset-owner-password` already raise `credential_version` (§6.2).
 - **C-9** `pos-cloud-cli` accepts `--env-file <path>` (passed to Node **instead of** `cloud.env`) and prints the DB
   host before running (§6.3).
-- **C-10** deploy script `--no-start` (also with `--rollback`) and `--unpack-only` (§7.2, §7.3, §8.4, §12);
+- **C-10** deploy script keeps a `previous` link and never deletes `current`/`previous`; `--no-start` (also with
+  `--rollback`) and `--unpack-only` (no snapshot prompt, no link change) (§7.2, §7.3, §8.4, §12);
   `pos-cloud-set-db` reads the password at a prompt, writes `0640 root:poscloud`, tests as `poscloud` (§3.3).
 
 Hub (00 Hub Platform & Access, bump):
@@ -893,7 +912,7 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | CD3-4 | Minor | `chgrp` not allowed; first run and retention undefined | **Fixed**: setgid dir + `UMask`; first run skips relative check; never delete `latest.age`'s target (§8.2). |
 | CD3-5 | Minor | New DB loses setup; two credential files drift | **Fixed**: new database checklist + `pos-cloud-set-db` (§3.4a). |
 | CD3-6 | Minor | Ubuntu upgrades at 11:00–12:00 PKT; reboot inside DB maintenance; window format | **Fixed**: timer override 22:45, reboot 22:55, window read-back + fallback (decision 5, §10.1). |
-| CD3-7 | Minor | Nothing enables the service and timer at boot | **Fixed**: `[Install]` + `systemctl enable --now` (§4.1). |
+| CD3-7 | Minor | Nothing enables the service and timer at boot | **Fixed**: `[Install]` + enable (§4.1); since v0.5 (CD4-9) setup only enables and the first deploy starts it. |
 | CD3-8 | Minor | C-8 duplicates existing levers | **Fixed**: C-8 cut (§6.2, §14). |
 | CD3-9 | Nit | Restore order; host print | **Fixed**: switch `current` before `restore-bump`; wrapper prints DB host (§6.3, §7.3). |
 | CD3-10 | Nit | `psql --service`; sudo env | **Fixed**: wrapper option sets `PGSERVICE` after `sudo` (§6.3). |
@@ -924,6 +943,17 @@ New files (defined by the spec): `apps/cloud/deploy/pos-cloud.service`, `Caddyfi
 | CD5-5 | Nit | Rehearsal had no command; `--no-start` switches `current` early | **Fixed**: `--unpack-only`, run from `releases/<sha12>` (§7.2, §12). |
 | CD5-6 | Nit | Retention file set; leftover `.tmp` | **Fixed**: only `pos-*.age`; `trap` removes `.tmp` (§8.2). |
 | CD5-7 | Nit | RB-4 / RB-2 gaps | **Fixed**: Namecheap A record, auto-renew, 2FA, IAM user, paid plan; monthly routine in RB-2 (§14). |
+
+### 17.6 Run 6
+
+| # | Sev | Finding (short) | Outcome in v0.7 |
+|---|---|---|---|
+| CD6-1 | Minor | "Previous release" undefined; could pick a rejected rehearsal; cleanup could delete it | **Fixed**: `previous` link; rollback swaps links; cleanup spares both (§7.2, C-10). |
+| CD6-2 | Minor | Automatic or owner reboot starts the app mid-restore | **Fixed**: `disable --now` first, rollback link before PITR, `enable --now` last; rebuild enables only at the end (§7.3, §8.4). |
+| CD6-3 | Nit | `--unpack-only` asks for a needless snapshot | **Fixed**: step 1 + unpack/chown only (§7.2). |
+| CD6-4 | Nit | Rehearsal leaves drill files | **Fixed**: §8.3 step 6 in §12. |
+| CD6-5 | Nit | `set-db` test overclaims | **Fixed**: reworded + `test -r` on `cloud.env` (§3.3). |
+| CD6-6 | Nit | Stale CD3-7 row | **Fixed** (§17.3). |
 
 ---
 
