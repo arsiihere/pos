@@ -2,7 +2,7 @@
 
 ## Pass late and buzz settings (03b v1.0.46 Pass redesign part 2) — v2.17
 
-**v2.17 — DRAFT (needs the owner's OK with 03b v1.0.46; the version number is provisional).** One row, applied by lane `lane-05/pass-r3b`. Markers "⚠️ Changed by 03b v1.0.46 (row A-4)" sit in the sections it names.
+**v2.17 — APPROVED (owner, 2026-12-15, with 03b v1.0.46).** One row, applied by lane `lane-05/pass-r3b`. Markers "⚠️ Changed by 03b v1.0.46 (row A-4)" sit in the sections it names.
 
 | Row | Change | Where |
 |---|---|---|
