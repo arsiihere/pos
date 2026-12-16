@@ -1,0 +1,21 @@
+[Unit]
+Description=POS cloud
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=poscloud
+WorkingDirectory=/opt/pos-cloud/current/apps/cloud
+EnvironmentFile=/etc/pos-cloud/cloud.env
+ExecStart=/usr/bin/node --import tsx src/main.ts
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

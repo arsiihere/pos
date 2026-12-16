@@ -64,12 +64,20 @@ export interface CloudDeps {
   clock: Clock;
   ids: IdGen;
   secrets: SecretGen;
+  release: string; // 09 §6.2 C-3: the RELEASE sha12, 'dev' without a file
   logStream?: NodeJS.WritableStream;
   testHooks?: CloudTestHooks;
 }
 
+// 09 §6.1 C-1 / §1.5 S3: behind Caddy the app listens on loopback and the peer is always 127.0.0.1, so the
+// client IP (owner-login limiter) comes from X-Forwarded-For. Trusted only when HOST is loopback.
+function isLoopback(host: string | undefined): boolean {
+  return host === '127.0.0.1' || host === '::1';
+}
+
 export function buildCloudServer(deps: CloudDeps): FastifyInstance {
   const app = Fastify({
+    trustProxy: isLoopback(deps.env.HOST) ? 'loopback' : false,
     logger: {
       level: 'info',
       ...(deps.logStream !== undefined ? { stream: deps.logStream } : {}),

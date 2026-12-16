@@ -1,0 +1,9 @@
+[Unit]
+Description=POS cloud nightly encrypted database dump
+
+[Service]
+Type=oneshot
+User=poscloud
+UMask=0027
+Environment=PGSERVICEFILE=/etc/pos-cloud/pg_service.conf PGSERVICE=pos
+ExecStart=/usr/local/bin/pos-cloud-dump

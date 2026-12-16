@@ -1,0 +1,9 @@
+[Unit]
+Description=POS backup pull, daily after the box's 03:40 PKT dump
+
+[Timer]
+OnCalendar=*-*-* 06:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

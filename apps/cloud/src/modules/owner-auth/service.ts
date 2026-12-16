@@ -174,6 +174,7 @@ export async function login(
     if (!match) throw await failure();
     // 01b §6.13: the success transaction, under the owner row taken FOR NO KEY UPDATE first.
     const client = await deps.pool.connect();
+    let failed: Error | true | undefined; // 09 §6.3 C-6: a client whose transaction failed is destroyed on release
     let outcome: IssuedTokens | 'changed' | 'expired';
     try {
       await client.query('BEGIN');
@@ -185,10 +186,11 @@ export async function login(
       } else outcome = await issueTokens(client, user, owner, deps);
       await client.query(typeof outcome === 'string' ? 'ROLLBACK' : 'COMMIT');
     } catch (error) {
+      failed = error instanceof Error ? error : true;
       await client.query('ROLLBACK');
       throw error;
     } finally {
-      client.release();
+      client.release(failed);
     }
     // (a) a change or reset committed after the verify: refused, nothing counted
     if (outcome === 'changed') {
@@ -264,6 +266,7 @@ export async function changePassword(
     const newHash = await hash(input.new_password, ARGON);
     // (5)
     const client = await deps.pool.connect();
+    let failed: Error | true | undefined; // 09 §6.3 C-6: a client whose transaction failed is destroyed on release
     try {
       await client.query('BEGIN');
       const owner = await lockOwnerRow(client, who.tenant.tenantId, who.userId, { passwordHash: user.password_hash });
@@ -321,10 +324,11 @@ export async function changePassword(
         refresh_expires_at: refreshExpiresAt,
       };
     } catch (error) {
+      failed = error instanceof Error ? error : true;
       if (!uncounted) await client.query('ROLLBACK');
       throw error;
     } finally {
-      client.release();
+      client.release(failed);
     }
   } finally {
     if (uncounted) limiter.release(ip, gate.at);
@@ -355,6 +359,7 @@ export async function refreshTokens(
   deps: RefreshDeps,
 ): Promise<IssuedTokens> {
   const client = await deps.pool.connect();
+  let failed: Error | true | undefined; // 09 §6.3 C-6: a client whose transaction failed is destroyed on release
   let committed = false;
   try {
     await client.query('BEGIN');
@@ -404,10 +409,11 @@ export async function refreshTokens(
       return issued;
     }
   } catch (error) {
+    failed = error instanceof Error ? error : true;
     if (!committed) await client.query('ROLLBACK');
     throw error;
   } finally {
-    client.release();
+    client.release(failed);
   }
 }
 

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# pos-cloud-cli [--env-file <path>] <name> [args…] — run one allow-listed cloud CLI as poscloud (spec 09 §6.6).
+set -euo pipefail
+
+die() { echo "pos-cloud-cli: $2" >&2; exit "$1"; }
+
+[ "$(id -u)" -eq 0 ] || die 2 "run with sudo"
+
+env_file=/etc/pos-cloud/cloud.env
+if [ "${1:-}" = "--env-file" ]; then
+  [ -n "${2:-}" ] || die 2 "--env-file needs a path"
+  env_file=$2
+  shift 2
+fi
+
+name=${1:-}
+[ -n "$name" ] || die 2 "usage: pos-cloud-cli [--env-file <path>] <name> [args…]"
+shift
+case "$name" in
+  seed-tenant | issue-registration-code | reset-owner-password | link-owner-staff | set-branch-settings | restore-bump) ;;
+  *) die 2 "not allowed: $name (allowed: seed-tenant issue-registration-code reset-owner-password link-owner-staff set-branch-settings restore-bump)" ;;
+esac
+
+[ -f "$env_file" ] || die 2 "env file not found: $env_file"
+sudo -u poscloud test -r "$env_file" || die 2 "env file not readable by poscloud: $env_file"
+
+db_url=$(sed -n 's/^DATABASE_URL=//p' "$env_file" | head -n 1)
+db_host=${db_url#*@}
+db_host=${db_host%%[:/]*}
+echo "DB host: ${db_host:-unknown}"
+
+cd /opt/pos-cloud/current/apps/cloud
+exec sudo -u poscloud node --env-file="$env_file" --import tsx "src/cli/$name.ts" "$@"

@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# sudo pos-cloud-set-db <endpoint> — point the cloud at a database (spec 09 §6.7).
+# Rewrites DATABASE_URL in cloud.env and the [pos] section of pg_service.conf, after a test connection.
+# The service is never started here: the runbook says when.
+set -euo pipefail
+
+die() { echo "pos-cloud-set-db: $2" >&2; exit "$1"; }
+
+ETC=/etc/pos-cloud
+ENV_FILE=$ETC/cloud.env
+SERVICE_FILE=$ETC/pg_service.conf
+BUNDLE=$ETC/rds-global-bundle.pem
+DB_USER=dbmasteruser
+DB_NAME=pos
+
+[ "$(id -u)" -eq 0 ] || die 2 "run with sudo"
+[ $# -eq 1 ] || die 2 "usage: sudo pos-cloud-set-db <endpoint>"
+endpoint=$1
+[[ "$endpoint" =~ ^[a-z0-9.-]+\.rds\.amazonaws\.com$ ]] || die 2 "endpoint must match ^[a-z0-9.-]+\\.rds\\.amazonaws\\.com\$: $endpoint"
+[ -f "$ENV_FILE" ] || die 2 "missing $ENV_FILE (run setup.sh first)"
+[ -f "$SERVICE_FILE" ] || die 2 "missing $SERVICE_FILE (run setup.sh first)"
+
+read -rs -p "DB master password: " password
+echo
+read -rs -p "Again: " again
+echo
+[ "$password" = "$again" ] || die 2 "the two passwords differ"
+[[ "$password" =~ ^[A-Za-z0-9]{32}$ ]] || die 2 "the password must be 32 letters or digits"
+
+env_new=$ENV_FILE.new
+service_new=$SERVICE_FILE.new
+trap 'rm -f "$env_new" "$service_new"' EXIT
+
+install -m 0640 -o root -g poscloud /dev/null "$env_new"
+url="postgres://$DB_USER:$password@$endpoint:5432/$DB_NAME?sslmode=verify-full&sslrootcert=$BUNDLE"
+# Only the DATABASE_URL line changes; awk reads the new value from the environment, not the command line.
+NEW_URL=$url awk '/^DATABASE_URL=/ { print "DATABASE_URL=" ENVIRON["NEW_URL"]; next } { print }' "$ENV_FILE" > "$env_new"
+grep -q '^DATABASE_URL=' "$env_new" || die 1 "cloud.env has no DATABASE_URL line"
+
+install -m 0640 -o root -g poscloud /dev/null "$service_new"
+# Drop the old [pos] section, keep every other section, then append the new [pos].
+awk '/^\[/ { skip = ($0 == "[pos]") } !skip { print }' "$SERVICE_FILE" > "$service_new"
+{
+  echo "[pos]"
+  echo "host=$endpoint"
+  echo "port=5432"
+  echo "dbname=$DB_NAME"
+  echo "user=$DB_USER"
+  echo "password=$password"
+  echo "sslmode=verify-full"
+  echo "sslrootcert=$BUNDLE"
+} >> "$service_new"
+
+answer=$(sudo -u poscloud env PGSERVICEFILE="$service_new" PGSERVICE=pos psql -tAc 'select 1' 2>&1) || die 1 "test connection failed: $answer"
+[ "$answer" = "1" ] || die 1 "test connection gave: $answer"
+sudo -u poscloud test -r "$env_new" || die 1 "$env_new is not readable by poscloud"
+
+# Two renames; a crash between them is fixed by running the script again.
+mv "$env_new" "$ENV_FILE"
+mv "$service_new" "$SERVICE_FILE"
+trap - EXIT
+echo "DB switched to $endpoint; start the service only after the steps in your runbook."

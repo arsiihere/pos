@@ -130,7 +130,7 @@ beforeAll(async () => {
   // [08d cl1] G-3: the builder reads 0029 columns
   // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a A-4): to 0031, as the builder reads dish_late_pct, pass_vibrate, pass_sound
   ({ pool } = await scratchDatabaseAt(31));
-  app = buildCloudServer({ pool, env, clock, ids: seedIds('A'), secrets: testSecrets() });
+  app = buildCloudServer({ pool, env, clock, ids: seedIds('A'), secrets: testSecrets(), release: '0.0.0' });
   await app.ready();
   pk = await tenant('PKR', 'pk');
   eu = await tenant('EUR', 'eu');

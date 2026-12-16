@@ -10,6 +10,8 @@ export const CloudEnvSchema = z.object({
   REFRESH_TOKEN_SECRET: secret('REFRESH_TOKEN_SECRET'),
   PORT: z.coerce.number().int().positive(),
   HUB_MIN_VERSION: z.string().min(1),
+  // 09 §6.1 C-2: listen host; on the box `127.0.0.1` (behind Caddy). Unset → `0.0.0.0` (dev, tests).
+  HOST: z.string().min(1).optional(),
 });
 
 export type CloudEnv = z.infer<typeof CloudEnvSchema>;
