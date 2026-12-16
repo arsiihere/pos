@@ -20,6 +20,7 @@ export async function inTransaction<T>(
   o?: { isolation?: 'REPEATABLE READ'; readOnly?: boolean },
 ): Promise<T> {
   const client = await pool.connect();
+  let failed: Error | true | undefined; // 09 §6.3 C-6: a client whose transaction failed is destroyed on release
   try {
     const modes = [
       ...(o?.isolation !== undefined ? [`ISOLATION LEVEL ${o.isolation}`] : []),
@@ -31,11 +32,12 @@ export async function inTransaction<T>(
       await client.query('COMMIT');
       return result;
     } catch (error) {
+      failed = error instanceof Error ? error : true;
       await client.query('ROLLBACK');
       throw error;
     }
   } finally {
-    client.release();
+    client.release(failed);
   }
 }
 
@@ -62,6 +64,7 @@ export async function withIdempotency<T>(
   );
   const now = ctx.clock.branchNow();
   const client = await ctx.pool.connect();
+  let failed: Error | true | undefined; // 09 §6.3 C-6: a client whose transaction failed is destroyed on release
   try {
     const repo = new TenantLevelRepository(ctx.tenant, client);
     let result: IdempotentResult<T>;
@@ -97,6 +100,7 @@ export async function withIdempotency<T>(
         result = { status: out.status, body: out.body, replay: false };
       }
     } catch (error) {
+      failed = error instanceof Error ? error : true;
       await client.query('ROLLBACK');
       throw error;
     }
@@ -116,7 +120,7 @@ export async function withIdempotency<T>(
     }
     return result;
   } finally {
-    client.release();
+    client.release(failed);
   }
 }
 

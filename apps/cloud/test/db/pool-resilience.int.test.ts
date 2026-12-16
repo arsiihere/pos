@@ -4,7 +4,9 @@ import pg from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMigrationPool, createPool } from '../../src/db/migrate';
 import { fixedClock } from '../../src/lib/clock';
-import { inTransaction } from '../../src/lib/idempotency';
+import { SystemContext } from '../../src/cli/system-context';
+import { inTransaction, withIdempotency } from '../../src/lib/idempotency';
+import { registerHub } from '../../src/modules/hub-registration/service';
 import { loadCloudEnv } from '../../src/lib/env';
 import { testIdGen } from '../../src/lib/ids';
 import { testSecrets } from '../../src/lib/secrets';
@@ -96,5 +98,43 @@ describe('pool resilience [09 §6.3]', () => {
     });
     expect((await app.query<{ statement_timeout: string }>('SHOW statement_timeout')).rows[0]!.statement_timeout).toBe('10s');
     expect((await migration.query<{ statement_timeout: string }>('SHOW statement_timeout')).rows[0]!.statement_timeout).toBe('0');
+  });
+
+  // T5 #5 (fails before task 5): a client whose transaction failed is destroyed, never handed out again.
+  // A one-client pool makes the reuse visible: the next connection must be a new backend.
+  describe('[09 T5 #5] a failed transaction destroys its client', () => {
+    const sites: Array<[string, (pool: pg.Pool) => Promise<unknown>]> = [
+      ['inTransaction (idempotency.ts:22)', (pool) => inTransaction(pool, async () => Promise.reject(new Error('boom')))],
+      [
+        'withIdempotency (idempotency.ts:64)',
+        (pool) =>
+          withIdempotency(
+            { pool, clock: fixedClock(1_761_000_000_000), tenant: Object.freeze({ tenantId: '01JBF3Q8ZK4M2N6P7R9S0T1V2X', branchIds: [] }), log: { error() {} } },
+            { key: '01JBF3Q8ZK4M2N6P7R9S0T1V2W', method: 'POST', path: '/v1/x', body: null },
+            async () => Promise.reject(new Error('boom')),
+          ),
+      ],
+      ['SystemContext.tx (system-context.ts:19)', (pool) => new SystemContext(pool).tx(async () => Promise.reject(new Error('boom')))],
+      [
+        'registerHub (hub-registration/service.ts:37)',
+        (pool) =>
+          registerHub(
+            pool,
+            { registrationCode: 'NO-SUCH-CODE', idempotencyKey: '01JBF3Q8ZK4M2N6P7R9S0T1V2W', acceptedKinds: ['new_branch'] },
+            { clock: fixedClock(1_761_000_000_000), ids: testIdGen(), secrets: testSecrets() },
+          ),
+      ],
+    ];
+
+    it.each(sites)('%s', async (_name, run) => {
+      const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 1 });
+      cleanups.push(() => pool.end());
+      const before = (await pool.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid;
+      expect(pool.totalCount).toBe(1);
+      await expect(run(pool)).rejects.toBeDefined();
+      expect(pool.totalCount).toBe(0);
+      const after = (await pool.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid;
+      expect(after).not.toBe(before);
+    });
   });
 });
