@@ -26,6 +26,6 @@ Plan: `docs/plans/09-plan.md`. Spec: `docs/specs/09_Cloud_Deploy_Spec_v0.12.md` 
 ## Deviations (AD-n)
 | # | Deviation | Kind | Goes to |
 |---|---|---|---|
-| — | none yet | | |
+| AD-1 | Task 12: `setup.sh` step 10 uses `systemctl try-reload-or-restart ssh` instead of `systemctl reload ssh`. On Ubuntu 24.04 ssh is socket-activated, so an idle box may have no running `ssh.service`, and a plain `reload` would fail and stop setup under `set -e`. Same effect when it runs (reload); a no-op when it does not (new connections read the new config). `sshd -t` still runs first; on failure the drop-in is removed and setup stops. | command detail, no behaviour change | spec §6.12 step 10, at the as-built review |
 
 Note: `test/owner-pages.int.test.ts` needs `apps/client` built first (`pnpm --filter @pos/client build`, as the gate does); locally without the build it fails with 404, unrelated to 09.
