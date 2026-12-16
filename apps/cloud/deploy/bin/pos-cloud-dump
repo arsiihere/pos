@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# pos-cloud-dump — nightly encrypted pg_dump of the cloud database (spec 09 §6.10).
+# Run by pos-cloud-dump.service as poscloud, with PGSERVICEFILE / PGSERVICE=pos from the unit.
+# Failure leaves latest.age on the last good file.
+set -euo pipefail
+
+cd /var/backups/pos-cloud
+
+name=pos-$(date -u +%Y-%m-%d).age
+tmp=$name.tmp # in this directory: the setgid folder gives it group posbackup
+trap 'rm -f "$tmp"' EXIT
+
+pg_dump -Fc | age -R /etc/pos-cloud/backup.pub > "$tmp"
+
+size=$(stat -c %s "$tmp")
+if [ "$size" -lt 102400 ]; then
+  echo "pos-cloud-dump: dump too small ($size bytes)" >&2
+  exit 1
+fi
+if [ -e latest.age ]; then
+  last=$(stat -L -c %s latest.age)
+  if [ "$size" -lt $((last / 2)) ]; then
+    echo "pos-cloud-dump: dump is less than half of the last one ($size < $last / 2)" >&2
+    exit 1
+  fi
+fi
+
+mv "$tmp" "$name"
+ln -sfn "$name" latest.age
+trap - EXIT
+
+# Keep the newest 7; never delete the file latest.age points to.
+keep=$(readlink latest.age)
+n=0
+while IFS= read -r file; do
+  n=$((n + 1))
+  [ "$n" -le 7 ] && continue
+  [ "$file" = "$keep" ] && continue
+  rm -f -- "$file"
+done < <(find . -maxdepth 1 -type f -name 'pos-*.age' -printf '%f\n' | sort -r)

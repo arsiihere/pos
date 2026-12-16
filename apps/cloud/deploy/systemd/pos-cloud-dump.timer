@@ -1,0 +1,9 @@
+[Unit]
+Description=POS cloud nightly database dump (03:40 PKT)
+
+[Timer]
+OnCalendar=*-*-* 22:40:00 UTC
+Persistent=false
+
+[Install]
+WantedBy=timers.target
