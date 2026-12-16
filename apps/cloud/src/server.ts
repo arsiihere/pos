@@ -64,6 +64,7 @@ export interface CloudDeps {
   clock: Clock;
   ids: IdGen;
   secrets: SecretGen;
+  release: string; // 09 §6.2 C-3: the RELEASE sha12, 'dev' without a file
   logStream?: NodeJS.WritableStream;
   testHooks?: CloudTestHooks;
 }
