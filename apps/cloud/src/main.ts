@@ -15,7 +15,7 @@ const migrationsDir = fileURLToPath(new URL('./db/migrations', import.meta.url))
 migrate(pool, migrationsDir, clock)
   .then(async () => {
     const app = buildCloudServer({ pool, env, clock, ids: ulidGen(clock), secrets: cryptoSecrets });
-    await app.listen({ host: '0.0.0.0', port: env.PORT });
+    await app.listen({ host: env.HOST ?? '0.0.0.0', port: env.PORT });
   })
   .catch((error: unknown) => {
     const message = error instanceof Error ? error.message : 'cloud boot failed';
