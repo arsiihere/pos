@@ -14,6 +14,7 @@ import { idlePause } from '../auth/session-store.js';
 import { startSweeper } from '../auth/session-sweeper.js';
 import { upgradeDevices } from '../auth/device-upgrade.js';
 import { StaffDirectory } from '../auth/staff-directory.js';
+import { isInsecureCloudUrl } from '../config/cloud-url.js';
 import { loadHubConfig } from '../config/load.js';
 import { isConfirmed, isProvisioned, type HubConfig } from '../config/schema.js';
 import { openDb, openReadOnly } from '../db/connection.js';
@@ -111,6 +112,18 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
   let current = '0';
   let phase: 'booting' | 'setup' | 'ready' = 'booting';
   const config = loadHubConfig(opts.configPath);
+  // 09 §6.13 H-1: a plain write, because the setup phase runs with `logger: false`, and first pairing is
+  // exactly when the branch API key crosses the wire.
+  if (isInsecureCloudUrl(config.cloud_base_url)) {
+    (opts.logStream ?? process.stdout).write(
+      `${JSON.stringify({
+        level: 40,
+        time: opts.wallNow(),
+        msg: 'cloud_base_url is not https: the branch API key would travel in plaintext',
+        cloud_base_url: config.cloud_base_url,
+      })}\n`,
+    );
+  }
   current = '1';
   deleteLeftoverPlaintext(config.data_dir);
   const db = openDb(join(config.data_dir, 'hub.sqlite'));
