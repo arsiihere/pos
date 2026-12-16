@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createPool, migrate } from './db/migrate.js';
+import { createMigrationPool, createPool, migrate } from './db/migrate.js';
 import { loadCloudEnv } from './lib/env.js';
 import { parseRelease } from './lib/release.js';
 import { systemClock } from './lib/clock.js';
@@ -16,8 +16,11 @@ const pool = createPool(env.DATABASE_URL);
 const clock = systemClock();
 const migrationsDir = fileURLToPath(new URL('./db/migrations', import.meta.url));
 
-migrate(pool, migrationsDir, clock)
+// 09 §6.3: migrations on their own pool (no statement timeout), ended before the server starts.
+const migrationPool = createMigrationPool(env.DATABASE_URL);
+migrate(migrationPool, migrationsDir, clock)
   .then(async () => {
+    await migrationPool.end();
     const app = buildCloudServer({ pool, env, clock, ids: ulidGen(clock), secrets: cryptoSecrets, release });
     await app.listen({ host: env.HOST ?? '0.0.0.0', port: env.PORT });
   })
