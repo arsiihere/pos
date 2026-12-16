@@ -1,8 +1,8 @@
-# 09 Cloud Deploy — Module Spec v0.12 (DRAFT, for hostile review run 11)
+# 09 Cloud Deploy — Module Spec v0.12 (APPROVED, owner 2026-12-16)
 
 | | |
 |---|---|
-| Doc | Module spec (Module mode, 12 sections), **v0.12 — DRAFT**; hostile runs 1–11 folded in (§12.5–§12.15); run 11 verdict **APPROVE** (0 Blocker / Major / Minor); next: owner approval. |
+| Doc | Module spec (Module mode, 12 sections), **v0.12 — APPROVED** (owner, 2026-12-16 05:17 PKT: "abhi start karty deploy wala kam"); hostile runs 1–11 folded in (§12.5–§12.15); run 11 verdict **APPROVE** (0 Blocker / Major / Minor). Plan: `docs/plans/09-plan.md`. |
 | Source | Approved design `docs/design/deploy/cloud-deploy-design.md` **v1.7** (owner, 2026-12-16; PR #716, merge `19eba56`), after 16 hostile runs (`docs/reviews/cloud-deploy-design_hostile_run{1..16}.md`). Where this spec and the design differ, this spec wins and says why. |
 | Depends on | Foundation v1.19; 00 Hub Platform & Access v1.19; 01a v2.18 (`restore-bump`, `config_version`); 01b v1.19 (owner auth); 07 v0.9.10 (owner pages). All built on `main` at `19eba56`. |
 | Blocks | Going live with the cloud (the pilot's real production cloud). |
