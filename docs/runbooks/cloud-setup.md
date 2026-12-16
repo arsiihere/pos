@@ -19,6 +19,20 @@ Do the box part in the **03:00–05:00 PKT** window. Write the date and time of 
 6. AWS Budgets: monthly budget **$35**, e-mail at 80 % and 100 %.
 7. Uptime checker (free tier, e.g. UptimeRobot): `https://pos.linecard.co/v1/health` every 5 min, e-mail (+ app push if offered). Turn it on after the first deploy.
 
+Done 2026-12-17 from **CloudShell** (console → CloudShell; `aws` is already signed in). Run `export AWS_PAGER=""` first: otherwise the first command's output opens a pager that swallows the next pasted lines.
+```
+aws lightsail update-relational-database --relational-database-name pos-db --region ap-southeast-1 \
+  --preferred-backup-window 23:00-23:30 --preferred-maintenance-window Mon:23:30-Tue:00:00 \
+  --no-publicly-accessible --enable-backup-retention --apply-immediately
+aws lightsail create-contact-method --protocol Email --contact-endpoint <email> --region ap-southeast-1   # then click the verify link
+R="--region ap-southeast-1 --contact-protocols Email --notification-enabled"
+aws lightsail put-alarm --alarm-name pos-db-storage-low --monitored-resource-name pos-db --metric-name FreeStorageSpace --comparison-operator LessThanThreshold --threshold 8589934592 --evaluation-periods 1 $R
+aws lightsail put-alarm --alarm-name pos-db-cpu-high --monitored-resource-name pos-db --metric-name CPUUtilization --comparison-operator GreaterThanOrEqualToThreshold --threshold 80 --evaluation-periods 6 $R
+aws lightsail put-alarm --alarm-name pos-cloud-status --monitored-resource-name pos-cloud --metric-name StatusCheckFailed --comparison-operator GreaterThanOrEqualToThreshold --threshold 1 --evaluation-periods 1 $R
+aws lightsail put-alarm --alarm-name pos-cloud-burst-low --monitored-resource-name pos-cloud --metric-name BurstCapacityPercentage --comparison-operator LessThanOrEqualToThreshold --threshold 20 --evaluation-periods 1 $R
+```
+Lightsail picks random DB windows at creation (2026-12-16: backup 21:26-21:56, maintenance sun:20:55-21:25 UTC); always set them.
+
 ## 3. Keys on the laptop (Linux)
 
 1. `umask 077; age-keygen -o ~/pos-age.key` → copy the whole file into the password manager, **close and reopen the item to see the `AGE-SECRET-KEY-1…` line is there**, note the `age1…` public line; only then `shred -u ~/pos-age.key`.
