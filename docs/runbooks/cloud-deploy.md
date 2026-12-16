@@ -30,7 +30,7 @@ The workflow refuses: a commit not on `main`, a commit whose `gate` is not green
 
 ## 2. Deploy (box)
 
-1. Lightsail → instance → **Connect using SSH**.
+1. Lightsail → instance → **Connect using SSH**, or `ssh -o ServerAliveInterval=30 -i ~/.ssh/LightsailDefaultKey-ap-southeast-1.pem ubuntu@<static IP>` from the laptop.
 2. Paste the deploy command from §1.
 3. Read the output:
    - `PITR time for this deploy: …` — note it; it is the point to go back to if this deploy goes wrong.

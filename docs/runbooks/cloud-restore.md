@@ -46,7 +46,7 @@ Lightsail creates new databases without our settings.
 
 **Shared start**
 1. Create a new Ubuntu 24.04 instance ($12 plan, Singapore), same firewall as RB-4 §2 (80, 443, 22; IPv6 off).
-2. Move the static IP from the old instance to the new one (Networking → static IP → detach / attach). The A record and the laptop's `BOX=` stay valid. (If the static IP itself is lost: new static IP, Namecheap A record first, wait for `dig +short pos.linecard.co`, and edit `BOX=` on the laptop.)
+2. Move the static IP from the old instance to the new one (Networking → static IP → detach / attach). The A record and the laptop's `BOX=` stay valid. (If the static IP itself is lost: new static IP, Cloudflare A record (DNS only) first, wait for `dig +short pos.linecard.co`, and edit `BOX=` on the laptop.)
 3. Bootstrap `setup.sh` from the release on the note's **newest unmarked line** (RB-4 §4, steps 1–3). Setup makes **new** app secrets; keep them (spec S9: owners refresh once, nothing else uses them).
 4. Then one branch:
 

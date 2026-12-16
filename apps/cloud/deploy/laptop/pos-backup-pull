@@ -29,7 +29,8 @@ fail() {
 }
 
 # 1. The box's forced command answers with latest.age.
-if ! ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=20 "posbackup@$BOX" > "$DIR/new.tmp"; then
+# -T: no terminal; the box key is restricted, so a terminal request only prints "PTY allocation request failed".
+if ! ssh -T -i "$KEY" -o BatchMode=yes -o ConnectTimeout=20 "posbackup@$BOX" > "$DIR/new.tmp"; then
   fail "cannot reach the box (down, IP changed, or host key changed after a rebuild)"
 fi
 
