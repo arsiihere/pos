@@ -102,13 +102,13 @@ Browser SSH needs the `ubuntu` user and `TrustedUserCAKeys` in sshd; setup's ssh
 
 | Check | Date / time (PKT) | Notes |
 |---|---|---|
-| L1 setup end checks (clock, one timer entry, Caddyfile valid) | | |
-| L2 set-db: wrong password refused, right one switched | | |
-| L3 first deploy on the empty DB; health sha12; port 3000 on 127.0.0.1 only | | |
-| L4 retry leaves links; rollback with no previous refused | | |
+| L1 setup end checks (clock, one timer entry, Caddyfile valid) | 2026-12-16 10:03 | clock synced; timer 22:45; Caddyfile valid (fmt warning only) |
+| L2 set-db: wrong password refused, right one switched | 2026-12-16 20:48 | switched; first try failed with `database "pos" does not exist` (form named it `dbpos`) → `CREATE DATABASE pos`. Wrong-password check still open |
+| L3 first deploy on the empty DB; health sha12; port 3000 on 127.0.0.1 only | 2026-12-16 20:53 | 31 migrations, OK, `e45f9cdf2963`, `127.0.0.1:3000` |
+| L4 retry leaves links; rollback with no previous refused | 2026-12-16 20:54 | retry reused PITR 15:50Z; rollback refused |
 | L4b rollback across a migration refused (first later release with a migration; not a go-live gate) | | |
-| L5 `pos-cloud-cli` prints DB host; `seed-demo` refused | | |
-| L6 dump ≥ 100 KB `0640 poscloud:posbackup`; pull; dump check exit 0; forced failure notified | | |
-| L7 owner emergency sheet: console Reboot → health OK | | |
+| L5 `pos-cloud-cli` prints DB host; `seed-demo` refused | 2026-12-16 20:54 | `seed-demo` refused (DB-host line to be seen on first real CLI use) |
+| L6 dump ≥ 100 KB `0640 poscloud:posbackup`; pull; dump check exit 0; forced failure notified | 2026-12-16 21:58–22:07 | 186573 B; pull 0; check 0; wrong IP → exit 1 + notification |
+| L7 owner emergency sheet: console Reboot → health OK | 2026-12-16 22:10 | `sudo reboot` (console not loading) → `up 1 min`, health ok; console Reboot with the owner still to do |
 | L8 restore drill | | |
 | L9 QA-kit hub on `https://pos.linecard.co/v1`; config within 60 s | | |

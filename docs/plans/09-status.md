@@ -21,7 +21,7 @@ Plan: `docs/plans/09-plan.md`. Spec: `docs/specs/09_Cloud_Deploy_Spec_v0.12.md` 
 | 13 | `cloud-release.yml` | done | d97c8ed |
 | 14 | Runbooks | done | 362f7e3 |
 | 15 | First CI release | done | `cloud-e45f9cdf2963` (run 49694705014, owner pressed; 2026-12-16) |
-| 16 | Live setup + L1–L9 | in progress | 2026-12-16: box `pos-cloud` (54.151.170.38, IPv4-only), DB `pos-db`, first deploy OK. L1 ✅ L2 (right password ✅, wrong-password check open) L3 ✅ L4 ✅ L5 ✅ L6 ✅ (dump, pull, check 0, forced failure exit 1) L7 open L8 open (before go-live) L9 open. DB windows/alarms open (console). |
+| 16 | Live setup + L1–L9 | in progress | 2026-12-16: box `pos-cloud` (54.151.170.38, IPv4-only), DB `pos-db`, first deploy OK. L1 ✅ L2 (right password ✅, wrong-password check open) L3 ✅ L4 ✅ (L4b later) L5 ✅ L6 ✅ (dump 186 KB, pull, `check: 0`, forced failure exit 1 + desktop notification) L7 ✅ (`sudo reboot` → `up 1 min`, health ok) L8 open (before go-live) L9 open. Open ops: DB backup/maintenance windows and alarms (console), Bitwarden for the age key / DB password / deploy note (temporarily in a 0600 file on the laptop). Deploy note line 1: `e45f9cdf2963 7c7ba007… 0031_pass_late_buzz.sql 2026-12-16T15:52Z`. |
 
 ## Deviations (AD-n)
 | # | Deviation | Kind | Goes to |
