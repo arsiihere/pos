@@ -6,8 +6,8 @@ Do the box part in the **03:00–05:00 PKT** window. Write the date and time of 
 ## 1. Accounts (once)
 
 1. AWS: the developer's own long-standing account. Check it is a paid (not free-plan) account. **Root MFA on two devices.** Create an IAM admin user with MFA for daily use.
-2. Namecheap (`linecard.co`): 2FA on, auto-renew on.
-3. Password manager entries: AWS root + MFA, IAM admin, Namecheap, DB master password (later), `age` private key (§3), SSH keys, the deploy note (RB-2 §0). **Not** the app secrets (spec S9).
+2. Namecheap (`linecard.co` registrar): 2FA on, auto-renew on. **DNS is served by Cloudflare** (nameservers point there): Cloudflare 2FA on.
+3. Password manager entries: AWS root + MFA, IAM admin, Namecheap, Cloudflare, DB master password (later), `age` private key (§3), SSH keys, the deploy note (RB-2 §0). **Not** the app secrets (spec S9).
 
 ## 2. Lightsail console (Singapore, ap-southeast-1)
 
@@ -21,14 +21,21 @@ Do the box part in the **03:00–05:00 PKT** window. Write the date and time of 
 
 ## 3. Keys on the laptop (Linux)
 
-1. `age-keygen -o /tmp/pos-age.key` → copy the whole file into the password manager; note the `age1…` public line; `shred -u /tmp/pos-age.key`.
+1. `umask 077; age-keygen -o ~/pos-age.key` → copy the whole file into the password manager, **close and reopen the item to see the `AGE-SECRET-KEY-1…` line is there**, note the `age1…` public line; only then `shred -u ~/pos-age.key`.
+   - Never paste the `AGE-SECRET-KEY` line into a chat, a ticket or a terminal shared with an assistant: a leaked or lost key means a new key, a new `backup.pub` and new dumps (2026-12-16: both happened once before the first good dump).
+   - Use the home folder, not `/tmp` (cleared on reboot).
 2. `ssh-keygen -t ed25519 -N '' -f ~/.ssh/posbackup_ed25519` (no passphrase: this key can only read the encrypted dump).
 
 ## 4. DNS, then the box
 
-1. Namecheap → `linecard.co` → Advanced DNS → **A record** `pos` → the static IP. Wait until `dig +short pos.linecard.co` prints it. (Caddy asks Let's Encrypt as soon as setup reloads it and backs off for hours after failures.)
+1. Cloudflare → `linecard.co` → DNS → Records → **A record** `pos` → the static IP, **Proxy status: DNS only (grey cloud)** (an orange cloud would put Cloudflare between Caddy and the client: Let's Encrypt and the owner-login IP limiter assume a direct connection). No AAAA record for `pos`. Check there is no CAA record that leaves out `letsencrypt.org`. Wait until `dig +short pos.linecard.co` prints it. (Caddy asks Let's Encrypt as soon as setup reloads it and backs off for hours after failures.)
 2. Build the first release (RB-2 §1) and keep its sha12 and hash.
-3. Lightsail → instance → **Connect using SSH**:
+3. Connect: Lightsail → instance → **Connect using SSH**, or from the laptop (no console needed):
+   ```
+   ssh -o ServerAliveInterval=30 -i ~/.ssh/LightsailDefaultKey-ap-southeast-1.pem ubuntu@<static IP>
+   export PAGER=cat     # psql output without a pager waiting for q
+   ```
+   Paste one command at a time: lines pasted before the login finishes run on the laptop. Then:
    ```
    sudo timedatectl show -p Timezone --value      # must be Etc/UTC (Lightsail default)
    tmp=$(mktemp -d) && cd "$tmp"
@@ -43,7 +50,12 @@ Do the box part in the **03:00–05:00 PKT** window. Write the date and time of 
 
 ## 5. The database
 
-1. Lightsail → Databases → create: PostgreSQL **16**, **Standard $15**, Singapore, master user **`dbmasteruser`**, database **`pos`**.
+1. Lightsail → Databases → create: PostgreSQL **16**, **Standard $15**, Singapore, master user **`dbmasteruser`** with **your own** password (tick "Specify login credentials"; 32 letters/digits from `openssl rand -hex 16`), master database name **`pos`** (tick "Specify the master database name").
+   If the database came out with another name (2026-12-16: it was `dbpos`), `pos-cloud-set-db` stops with `database "pos" does not exist`. Create it once:
+   ```
+   sudo -u poscloud psql "host=<endpoint> port=5432 dbname=postgres user=dbmasteruser sslmode=verify-full sslrootcert=/etc/pos-cloud/rds-global-bundle.pem" -c 'CREATE DATABASE pos'
+   ```
+   (`sudo -u poscloud`: only that user can read `/etc/pos-cloud/`.)
 2. New-database checklist (RB-3 §1) steps 1–4 (password, public mode off, windows, alarms).
 3. L2: first `sudo pos-cloud-set-db <endpoint>.rds.amazonaws.com` with a **wrong** password → exit 1, `cloud.env` and `pg_service.conf` unchanged; then with the right one → switched.
 4. Checklist steps 5 and 7: `SHOW fsync / synchronous_commit / full_page_writes` → `on`; `sudo pos-cloud-psql -c 'select 1'`.

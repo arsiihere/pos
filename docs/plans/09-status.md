@@ -20,12 +20,15 @@ Plan: `docs/plans/09-plan.md`. Spec: `docs/specs/09_Cloud_Deploy_Spec_v0.12.md` 
 | 12 | `setup.sh` | done | a08fc61 |
 | 13 | `cloud-release.yml` | done | d97c8ed |
 | 14 | Runbooks | done | 362f7e3 |
-| 15 | First CI release | todo (ops) | |
-| 16 | Live setup + L1–L9 | todo (ops) | |
+| 15 | First CI release | done | `cloud-e45f9cdf2963` (run 49694705014, owner pressed; 2026-12-16) |
+| 16 | Live setup + L1–L9 | in progress | 2026-12-16: box `pos-cloud` (54.151.170.38, IPv4-only), DB `pos-db`, first deploy OK. L1 ✅ L2 (right password ✅, wrong-password check open) L3 ✅ L4 ✅ L5 ✅ L6 ✅ (dump, pull, check 0, forced failure exit 1) L7 open L8 open (before go-live) L9 open. DB windows/alarms open (console). |
 
 ## Deviations (AD-n)
 | # | Deviation | Kind | Goes to |
 |---|---|---|---|
+| AD-2 | Live setup: DNS for `linecard.co` is served by **Cloudflare**, not Namecheap (registrar only). A record `pos` is **DNS only** (grey cloud). Runbooks updated. | ops fact | spec §1 header "DNS at Namecheap", design §0, at the as-built review |
+| AD-3 | `pos-backup-pull` uses `ssh -T` (spec §6.11 step 1 has no `-T`): the box key is `restrict`ed, so a terminal request printed a harmless "PTY allocation request failed". Same transfer. | command detail | spec §6.11, at the as-built review |
+| AD-4 | Caddyfile indented with tabs (`caddy fmt`); content unchanged. | format | none |
 | AD-1 | Task 12: `setup.sh` step 10 uses `systemctl try-reload-or-restart ssh` instead of `systemctl reload ssh`. On Ubuntu 24.04 ssh is socket-activated, so an idle box may have no running `ssh.service`, and a plain `reload` would fail and stop setup under `set -e`. Same effect when it runs (reload); a no-op when it does not (new connections read the new config). `sshd -t` still runs first; on failure the drop-in is removed and setup stops. | command detail, no behaviour change | spec §6.12 step 10, at the as-built review |
 
 Note: `test/owner-pages.int.test.ts` needs `apps/client` built first (`pnpm --filter @pos/client build`, as the gate does); locally without the build it fails with 404, unrelated to 09.
