@@ -1,8 +1,8 @@
-# 09 Cloud Deploy — Module Spec v0.11 (DRAFT, for hostile review run 10)
+# 09 Cloud Deploy — Module Spec v0.12 (DRAFT, for hostile review run 11)
 
 | | |
 |---|---|
-| Doc | Module spec (Module mode, 12 sections), **v0.11 — DRAFT**; hostile runs 1–9 folded in (§12.5–§12.13); next: hostile run 10, then owner approval. |
+| Doc | Module spec (Module mode, 12 sections), **v0.12 — DRAFT**; hostile runs 1–10 folded in (§12.5–§12.14); next: hostile run 11, then owner approval. |
 | Source | Approved design `docs/design/deploy/cloud-deploy-design.md` **v1.7** (owner, 2026-12-16; PR #716, merge `19eba56`), after 16 hostile runs (`docs/reviews/cloud-deploy-design_hostile_run{1..16}.md`). Where this spec and the design differ, this spec wins and says why. |
 | Depends on | Foundation v1.19; 00 Hub Platform & Access v1.19; 01a v2.18 (`restore-bump`, `config_version`); 01b v1.19 (owner auth); 07 v0.9.10 (owner pages). All built on `main` at `19eba56`. |
 | Blocks | Going live with the cloud (the pilot's real production cloud). |
@@ -13,6 +13,7 @@
 
 | Version | Change |
 |---|---|
+| v0.12 | Hostile run 10 (`docs/reviews/09_Cloud_Deploy_v0.11_hostile_run10.md`, APPROVE WITH FIXES, 0 Blocker / 0 Major / 2 Minor / 1 Nit): all fixed (§12.14). Laptop DB role; drill counts taken on the box at dump time; exit-status rule; escaped table pipes. |
 | v0.11 | Hostile run 9 (`docs/reviews/09_Cloud_Deploy_v0.10_hostile_run9.md`, APPROVE WITH FIXES, 0 Blocker / 0 Major / 2 Minor / 1 Nit): all fixed (§12.13). Full-read dump check (`pg_restore -f /dev/null`, S10); named laptop drill DB `posdrill`; laptop packages (`age`, PostgreSQL 16+ client and server); S9 names design §8.1; §7.2 split. |
 | v0.10 | Hostile run 8 (`docs/reviews/09_Cloud_Deploy_v0.9_hostile_run8.md`, APPROVE WITH FIXES, 0 Blocker / 0 Major / 1 Minor / 2 Nit): all fixed (§12.12). One laptop decryption rule (§7.2) for L6, L8, the monthly check and the dump restore; no password-manager copy of the two app secrets; host key checked before `scp`. |
 | v0.9 | Hostile run 7 (`docs/reviews/09_Cloud_Deploy_v0.8_hostile_run7.md`, APPROVE WITH FIXES, 0 Blocker / 0 Major / 3 Minor / 3 Nit): all fixed (§12.11). Rebuild keeps setup's new secrets (S9 reversed: owners only refresh once; nothing to keep in sync after a rotation); ShellCheck-clean `if` form; laptop-dump cleanup incl. the key file; `--single-transaction`; note wording; no-match path in the live branch. |
@@ -323,7 +324,7 @@ Config at the top of the script: `BOX=<static IP>`, `DIR=$HOME/pos-backups`, `KE
 5. Keep the newest 30 `pos-*.age`.
 `notify-send` from a user unit needs the desktop session's `DBUS_SESSION_BUS_ADDRESS`; most desktops import it into the systemd user environment, and RB-4 tests one forced failure (wrong IP) and sees the notification.
 Service `pos-backup-pull.service`: `[Unit] Description=POS backup pull` / `[Service] Type=oneshot` / `ExecStart=%h/.local/bin/pos-backup-pull`. Timer `pos-backup-pull.timer`: `[Timer] OnCalendar=*-*-* 06:00` (laptop local, after the 03:40 PKT dump) / `Persistent=true` / `[Install] WantedBy=timers.target`.
-Install on the laptop (RB-4): packages `age`, `openssh-client`, `libnotify-bin`, and PostgreSQL **16 or newer** client and server (`pg_restore` must be at least as new as the box's `pg_dump` 16, archive version 1.15; for Ubuntu 22.04, whose own packages are 14, use the PGDG apt repo `postgresql-16`); copy the script to `~/.local/bin/pos-backup-pull` (mode 0755) and set `BOX=` there to the static IP (the only edit; on a lost static IP, RB-3 says to edit it again); copy both units to `~/.config/systemd/user/`; `ssh-keygen -t ed25519 -N '' -f ~/.ssh/posbackup_ed25519` and paste the `.pub` at setup's prompt; add the box's host key once: on the box (browser SSH) `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, on the laptop `ssh-keyscan -t ed25519 <static IP> > /tmp/k && ssh-keygen -lf /tmp/k`; fingerprints equal → `cat /tmp/k >> ~/.ssh/known_hosts` (`BatchMode=yes` never asks, so without this every pull fails). After a rebuild the key changes: run `ssh-keygen -R <old IP>` **first** (it removes every line for that host, so after the append it would remove the new one too), update `BOX=` if the IP changed, then repeat the fingerprint step and run one pull by hand; `systemctl --user daemon-reload && systemctl --user enable --now pos-backup-pull.timer`.
+Install on the laptop (RB-4): packages `age`, `openssh-client`, `libnotify-bin`, and PostgreSQL **16 or newer** client and server (`pg_restore` must be at least as new as the box's `pg_dump` 16, archive version 1.15; for Ubuntu 22.04, whose own packages are 14, use the PGDG apt repo `postgresql-16`); once, `sudo -u postgres createuser --createdb "$USER"` (a fresh server has only the `postgres` role; `CREATEDB` is enough for the drill); copy the script to `~/.local/bin/pos-backup-pull` (mode 0755) and set `BOX=` there to the static IP (the only edit; on a lost static IP, RB-3 says to edit it again); copy both units to `~/.config/systemd/user/`; `ssh-keygen -t ed25519 -N '' -f ~/.ssh/posbackup_ed25519` and paste the `.pub` at setup's prompt; add the box's host key once: on the box (browser SSH) `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, on the laptop `ssh-keyscan -t ed25519 <static IP> > /tmp/k && ssh-keygen -lf /tmp/k`; fingerprints equal → `cat /tmp/k >> ~/.ssh/known_hosts` (`BatchMode=yes` never asks, so without this every pull fails). After a rebuild the key changes: run `ssh-keygen -R <old IP>` **first** (it removes every line for that host, so after the append it would remove the new one too), update `BOX=` if the IP changed, then repeat the fingerprint step and run one pull by hand; `systemctl --user daemon-reload && systemctl --user enable --now pos-backup-pull.timer`.
 Box side (setup): user `posbackup`, shell `/bin/sh`, password locked, no sudo, primary group `posbackup`; `~posbackup/.ssh` `0700`, `authorized_keys` `0600 posbackup` = one line `restrict,command="cat /var/backups/pos-cloud/latest.age" ssh-ed25519 …` (laptop public key pasted at a setup prompt).
 
 #### 6.12 Setup script and box config
@@ -410,7 +411,7 @@ Firewall (console): 80, 443 from anywhere; 22 from anywhere, key-only; IPv6 off.
 
 **Laptop decryption rule** (design §8.2: the laptop holds no private key at rest). Every decryption on the laptop — L6, the restore drill's step 4 (L8), RB-2's monthly dump check, and the laptop-dump restore (§6.12) — does, in one session: `umask 077`; the `age` key from the password manager into a temp file; `age -d -i <key file> …`; `shred -u <key file>` right after. A plaintext dump file is `shred -u`'d in the same session. The forms:
 - **Dump check** (L6, monthly): `set -o pipefail; age -d -i <key file> pos-<date>.age | pg_restore -f /dev/null` → exit 0 (reads every block; S10). No plaintext file.
-- **Drill restore** (L8, design §8.3 step 4): `createdb posdrill`; `age -d -i <key file> pos-<date>.age | pg_restore --no-owner --no-privileges -d posdrill` (works from a pipe; only `-j` needs a file); compare counts of branches, menu items and staff with the live DB; `dropdb posdrill` in the same session.
+- **Drill restore** (L8, design §8.3 step 4), all in one window so the numbers match: on the box `sudo systemctl start pos-cloud-dump.service`, then take the three counts there: `sudo pos-cloud-psql -tAc 'select (select count(*) from branches), (select count(*) from menu_items), (select count(*) from staff)'` (no config edits until the drill ends); on the laptop run one pull by hand (`~/.local/bin/pos-backup-pull`); `createdb posdrill`; `set -o pipefail; age -d -i <key file> pos-<date>.age | pg_restore --no-owner --no-privileges --exit-on-error -d posdrill` → exit 0 (works from a pipe; only `-j` needs a file); `psql -d posdrill -tAc` with the same query → the same three numbers; `dropdb posdrill` in the same session.
 
 Box rules: `seed-demo` never runnable on the box. Login limits correct only with C-1.
 
@@ -666,7 +667,7 @@ Tasks 0–14 are repo changes (gate green per PR). Tasks 15–16 are operations 
 ### 12.11 Hostile run 7 closure (`09_Cloud_Deploy_v0.8_hostile_run7.md`, APPROVE WITH FIXES)
 | # | Sev | Finding (short) | Outcome in v0.9 |
 |---|---|---|---|
-| SP7-1 | Minor | `a && b || c` fails ShellCheck (SC2015) | `if ! … ; then … fi` form (§6.11). |
+| SP7-1 | Minor | `a && b \|\| c` fails ShellCheck (SC2015) | `if ! … ; then … fi` form (§6.11). |
 | SP7-2 | Minor | Three plaintext dumps and the key file left | Each copy and the key file `shred -u` (with `sudo` on the box) (§6.12). |
 | SP7-3 | Minor | Restored secrets could bring back a leaked one | S9 reversed: the rebuild keeps setup's new secrets; nothing to sync (§1.5, §6.12). |
 | SP7-4 | Nit | Half-filled DB after a failed `pg_restore`; `scp` login unnamed | `--single-transaction`; `ubuntu@<static IP>` with the instance key (§6.12). |
@@ -686,3 +687,10 @@ Tasks 0–14 are repo changes (gate green per PR). Tasks 15–16 are operations 
 | SP9-1 | Minor | `pg_restore --list` passes a truncated dump; SIGPIPE false failure | `pg_restore -f /dev/null` full read; S10 records the change from design §8.2/§14 (§7.2, L6). |
 | SP9-2 | Minor | Drill DB unnamed; laptop packages missing | `posdrill` create/restore/drop (§7.2); laptop package line with PostgreSQL 16+ (§6.11). |
 | SP9-3 | Nit | S9 does not name design §8.1; box rules inside the laptop paragraph | S9 names §8.1; box rules in their own line (§1.5, §7.2). |
+
+### 12.14 Hostile run 10 closure (`09_Cloud_Deploy_v0.11_hostile_run10.md`, APPROVE WITH FIXES)
+| # | Sev | Finding (short) | Outcome in v0.12 |
+|---|---|---|---|
+| SP10-1 | Minor | `createdb` fails: no laptop DB role | `createuser --createdb "$USER"` once in the laptop install (§6.11). |
+| SP10-2 | Minor | Live counts: source, timing, exit status | Hand dump on the box, counts there at the same time, hand pull, `pipefail` exit 0, same query on `posdrill` (§7.2). |
+| SP10-3 | Nit | Unescaped pipes break the §12.11 table | Escaped (§12.11). |
