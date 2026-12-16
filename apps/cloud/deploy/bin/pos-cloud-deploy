@@ -1,0 +1,234 @@
+#!/usr/bin/env bash
+# pos-cloud-deploy — unpack, switch and start a cloud release on the box (spec 09 §6.8, §3.1–§3.2).
+#   sudo pos-cloud-deploy cloud-<sha12> --sha256 <hash> [--no-start | --unpack-only] [--data-migration [--snapshot-taken]]
+#   sudo pos-cloud-deploy --rollback
+# Exit codes: 0 OK; 1 the operation failed (nothing changed, or the documented partial state of step 5); 2 usage.
+set -euo pipefail
+
+BASE=/opt/pos-cloud
+RELEASES=$BASE/releases
+REPO_URL=https://github.com/arsiihere/pos/releases/download
+HOST_NAME=pos.linecard.co
+TAG=pos-cloud-deploy
+
+die() { echo "pos-cloud-deploy: $2" >&2; exit "$1"; }
+usage() { die 2 "usage: pos-cloud-deploy cloud-<sha12> --sha256 <hash> [--no-start | --unpack-only] [--data-migration [--snapshot-taken]] | --rollback"; }
+
+[ "$(id -u)" -eq 0 ] || die 2 "run with sudo"
+
+exec 9>/run/pos-cloud-deploy.lock
+flock -n 9 || { echo "another deploy is running" >&2; exit 1; }
+
+# ---- arguments ---------------------------------------------------------------------------------------
+mode=normal
+rollback=false
+sha12=""
+hash=""
+data_migration=false
+snapshot_taken=false
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --rollback) rollback=true ;;
+    --sha256) [ $# -ge 2 ] || usage; hash=$2; shift ;;
+    --no-start) [ "$mode" = normal ] || usage; mode=no-start ;;
+    --unpack-only) [ "$mode" = normal ] || usage; mode=unpack-only ;;
+    --data-migration) data_migration=true ;;
+    --snapshot-taken) snapshot_taken=true ;;
+    cloud-*) [ -z "$sha12" ] || usage; sha12=${1#cloud-} ;;
+    *) usage ;;
+  esac
+  shift
+done
+
+if $rollback; then
+  if [ -n "$sha12" ] || [ -n "$hash" ] || [ "$mode" != normal ] || $data_migration || $snapshot_taken; then usage; fi
+else
+  [[ "$sha12" =~ ^[0-9a-f]{12}$ ]] || usage
+  [[ "$hash" =~ ^[0-9a-f]{64}$ ]] || usage
+  if $snapshot_taken && ! $data_migration; then usage; fi
+fi
+
+# ---- helpers -----------------------------------------------------------------------------------------
+link_target() { # basename of the folder a link points to, or empty
+  if [ -L "$1" ]; then basename "$(readlink "$1")"; fi
+}
+
+db_query() { # one value per line; exit 1 when the database cannot be reached
+  local out
+  out=$(pos-cloud-psql -tAc "$1" 2>&1) || die 1 "cannot reach the database: $out"
+  printf '%s\n' "$out"
+}
+
+release_migrations() { # $1 = release folder → migration names, one per line
+  jq -r '.migrations[]' "$1/RELEASE"
+}
+
+health_check() { # $1 = expected sha12; prints OK or FAILED and returns 0 or 1
+  local want=$1 got="" i
+  for i in $(seq 1 30); do
+    got=$(curl -s --max-time 5 --resolve "$HOST_NAME:443:127.0.0.1" "https://$HOST_NAME/v1/health" | jq -r '.data.version // empty' 2>/dev/null || true)
+    [ "$got" = "$want" ] && { echo "OK"; return 0; }
+    [ "$i" -lt 30 ] && sleep 2
+  done
+  echo "FAILED: health did not report $want within 60 s (last: ${got:-no answer})"
+  echo "The deploy-note line printed above still goes into the note. Decide: retry, rollback or restore (RB-2)."
+  journalctl -u pos-cloud -n 30 --no-pager || true
+  return 1
+}
+
+note_line() { # $1 = sha12, $2 = hash, $3 = release folder
+  local last
+  last=$(release_migrations "$3" | tail -n 1)
+  echo "Deploy-note line (add it to the password-manager note): $1 $2 ${last:-none} $(date -u +%Y-%m-%dT%H:%MZ)"
+}
+
+cleanup_releases() { # spec §3.2: keep the newest 3 folders and whatever current/previous point to
+  local keep_current keep_previous n=0 dir name
+  keep_current=$(link_target "$BASE/current")
+  keep_previous=$(link_target "$BASE/previous")
+  while IFS= read -r dir; do
+    name=$(basename "$dir")
+    n=$((n + 1))
+    if [ "$n" -le 3 ] || [ "$name" = "$keep_current" ] || [ "$name" = "$keep_previous" ]; then continue; fi
+    rm -rf "${RELEASES:?}/$name" "$RELEASES/$name.sha256"
+    echo "removed old release $name"
+  done < <(find "$RELEASES" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2-)
+}
+
+# ---- rollback ----------------------------------------------------------------------------------------
+if $rollback; then
+  old=$(link_target "$BASE/current")
+  prev=$(link_target "$BASE/previous")
+  [ -n "$prev" ] || die 1 "no previous release; nothing changed"
+  db_last=$(db_query 'select name from schema_migrations order by version desc limit 1')
+  prev_last=$(release_migrations "$RELEASES/$prev" | tail -n 1)
+  [ "$db_last" = "$prev_last" ] || die 1 "new migrations since $prev: use RB-3 (restore) or roll forward"
+  ln -sfn "$RELEASES/$prev" "$BASE/current"
+  rm -f "$BASE/previous"
+  logger -t "$TAG" "rollback $prev from ${old:-none}"
+  systemctl enable pos-cloud
+  systemctl restart pos-cloud
+  status=0
+  health_check "$prev" || status=1
+  echo "Mark ${old:-the old release}'s newest deploy-note line 'rolled back'."
+  exit "$status"
+fi
+
+# ---- step 1: the release folder ----------------------------------------------------------------------
+tmp_tree=$BASE/.tmp-$sha12
+dl_dir=""
+rm -rf "$tmp_tree"
+trap 'rm -rf "$tmp_tree" ${dl_dir:+"$dl_dir"}' EXIT
+mkdir -p "$RELEASES"
+folder=$RELEASES/$sha12
+fresh=false
+if [ -d "$folder" ]; then
+  [ -f "$RELEASES/$sha12.sha256" ] || die 1 "incomplete release folder: remove $folder and re-run"
+  [ "$(cat "$RELEASES/$sha12.sha256")" = "$hash" ] || die 1 "--sha256 does not match the hash this release was verified with"
+  tree=$folder
+else
+  dl_dir=$(mktemp -d)
+  tarball=$dl_dir/cloud-$sha12.tar.gz
+  curl -fsSL --retry 3 -o "$tarball" "$REPO_URL/cloud-$sha12/cloud-$sha12.tar.gz" || die 1 "download failed: cloud-$sha12"
+  got=$(sha256sum "$tarball" | cut -d' ' -f1)
+  [ "$got" = "$hash" ] || die 1 "sha256 mismatch: got $got"
+  mkdir -p "$tmp_tree"
+  tar -xzf "$tarball" --no-same-owner -C "$tmp_tree"
+  [ "$(jq -r '.sha12' "$tmp_tree/RELEASE")" = "$sha12" ] || die 1 "RELEASE.sha12 does not match cloud-$sha12"
+  tree=$tmp_tree
+  fresh=true
+fi
+
+old=$(link_target "$BASE/current")
+retry=false
+[ "$old" = "$sha12" ] && retry=true
+
+# ---- step 2: PITR time and migrations ----------------------------------------------------------------
+if [ "$mode" != unpack-only ]; then
+  pitr=$(date -u -d "@$(( $(date +%s) / 300 * 300 ))" +%Y-%m-%dT%H:%MZ)
+  kind=deploy
+  if $retry; then
+    kind=retry
+    first=$(journalctl -t "$TAG" --no-pager -o cat 2>/dev/null | grep -E "^(deploy|retry) $sha12 from .* pitr " | tail -n 1 | sed 's/.* pitr //' || true)
+    if [ -n "$first" ]; then pitr=$first; else echo "retry: use the PITR time of the first run"; fi
+  fi
+  has_table=$(db_query "select to_regclass('public.schema_migrations') is not null")
+  db_names=""
+  if [ "$has_table" = "t" ]; then
+    db_names=$(db_query 'select name from schema_migrations order by version')
+  fi
+  rel_names=$(release_migrations "$tree")
+  if [ -n "$db_names" ]; then
+    unknown=$(comm -23 <(printf '%s\n' "$db_names" | sort) <(printf '%s\n' "$rel_names" | sort))
+    [ -z "$unknown" ] || die 1 "database has migrations this release does not know: deploy a newer release ($(echo "$unknown" | tr '\n' ' '))"
+  fi
+  new_names=$(comm -13 <(printf '%s\n' "$db_names" | sed '/^$/d' | sort) <(printf '%s\n' "$rel_names" | sort))
+  if [ -z "$db_names" ]; then
+    echo "empty database: all $(printf '%s\n' "$rel_names" | grep -c .) migrations are new"
+  fi
+  echo "Migrations in the database: $(printf '%s\n' "$db_names" | grep -c . || true)"
+  echo "New migrations in cloud-$sha12: ${new_names:-none}" | tr '\n' ' '
+  echo
+  logger -t "$TAG" "$kind $sha12 from ${old:-none} sha256 $hash pitr $pitr"
+  echo "PITR time for this deploy: $pitr"
+
+  # ---- step 3: data-rewriting migrations (spec §1.5 S6) ----
+  if ! $retry && [ -n "$new_names" ]; then
+    marked=""
+    while IFS= read -r name; do
+      [ -n "$name" ] || continue
+      first_line=$(head -n 1 "$tree/apps/cloud/src/db/migrations/$name")
+      [ "$first_line" = "-- data-migration" ] && marked="$marked $name"
+    done <<< "$new_names"
+    if [ -n "$marked" ]; then
+      $data_migration || die 1 "this release rewrites data:$marked. Re-run with --data-migration"
+      $snapshot_taken || die 1 "take a manual DB snapshot named pre-$sha12, then re-run with --data-migration --snapshot-taken"
+    fi
+  fi
+fi
+
+# ---- step 4: move the tree in, switch the links ------------------------------------------------------
+if $fresh; then
+  chown -R root:root "$tmp_tree"
+  echo "$hash" > "$RELEASES/$sha12.sha256"
+  mv "$tmp_tree" "$folder"
+fi
+if [ "$mode" = unpack-only ]; then
+  echo "unpacked $folder (links unchanged)"
+  exit 0
+fi
+
+changed=false
+if ! $retry; then
+  if [ "$mode" = no-start ]; then
+    ln -sfn "$folder" "$BASE/current"
+    rm -f "$BASE/previous"
+    logger -t "$TAG" "no-start $sha12 from ${old:-none}"
+  else
+    [ -n "$old" ] && ln -sfn "$RELEASES/$old" "$BASE/previous"
+    ln -sfn "$folder" "$BASE/current"
+  fi
+  changed=true
+  note_line "$sha12" "$hash" "$folder"
+fi
+
+status=0
+if [ "$mode" = normal ]; then
+  systemctl enable pos-cloud
+  systemctl restart pos-cloud
+  # ---- step 5: health ----
+  health_check "$sha12" || status=1
+fi
+
+# ---- step 6: compare box scripts, then cleanup -------------------------------------------------------
+if $changed && [ -n "$old" ] && [ -d "$RELEASES/$old/apps/cloud/deploy" ]; then
+  rc=0
+  diff -rq "$RELEASES/$old/apps/cloud/deploy" "$folder/apps/cloud/deploy" > /dev/null 2>&1 || rc=$?
+  if [ "$rc" -eq 1 ]; then
+    echo "box scripts changed: run sudo $BASE/current/apps/cloud/deploy/setup.sh"
+  elif [ "$rc" -ne 0 ]; then
+    echo "warning: could not compare box scripts with $old (diff exit $rc)"
+  fi
+fi
+cleanup_releases
+exit "$status"
