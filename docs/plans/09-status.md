@@ -11,15 +11,15 @@ Plan: `docs/plans/09-plan.md`. Spec: `docs/specs/09_Cloud_Deploy_Spec_v0.12.md` 
 | 3 | C-3 `RELEASE` + health version | done | 63aacba |
 | 4 | C-6 pool settings | done | b773144 |
 | 5 | C-6 `release(error)` | done | 0cbc37f |
-| 6 | C-7 `tsx` dependency | todo | |
-| 7 | H-1 hub warning | todo | |
-| 8 | Box config files | todo | |
-| 9 | Wrappers + gate shellcheck | todo | |
-| 10 | `pos-cloud-deploy` | todo | |
-| 11 | Dump + laptop pull | todo | |
-| 12 | `setup.sh` | todo | |
-| 13 | `cloud-release.yml` | todo | |
-| 14 | Runbooks | todo | |
+| 6 | C-7 `tsx` dependency | done | 1205e77 |
+| 7 | H-1 hub warning | done | b98383f |
+| 8 | Box config files | done | 1213fa9 |
+| 9 | Wrappers + gate shellcheck | done | dfc052a |
+| 10 | `pos-cloud-deploy` | done | 764ca54 |
+| 11 | Dump + laptop pull | done | dbb6cc7 |
+| 12 | `setup.sh` | done | a08fc61 |
+| 13 | `cloud-release.yml` | done | d97c8ed |
+| 14 | Runbooks | done | 362f7e3 |
 | 15 | First CI release | todo (ops) | |
 | 16 | Live setup + L1–L9 | todo (ops) | |
 
