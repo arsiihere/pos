@@ -5,12 +5,12 @@ Plan: `docs/plans/09-plan.md`. Spec: `docs/specs/09_Cloud_Deploy_Spec_v0.12.md` 
 ## Tasks
 | # | Task | State | Commit / PR |
 |---|---|---|---|
-| 0 | Spec bumps (F-1…F-9, HPA v1.20, README R40, CLAUDE.md R-2) | todo | |
-| 1 | C-2 `HOST` | todo | |
-| 2 | C-1 `trustProxy` | todo | |
-| 3 | C-3 `RELEASE` + health version | todo | |
-| 4 | C-6 pool settings | todo | |
-| 5 | C-6 `release(error)` | todo | |
+| 0 | Spec bumps (F-1…F-9, HPA v1.20, README R40, CLAUDE.md R-2) | done | 931bb55 |
+| 1 | C-2 `HOST` | done | 971d902 |
+| 2 | C-1 `trustProxy` | done | 678fc75 |
+| 3 | C-3 `RELEASE` + health version | done | 63aacba |
+| 4 | C-6 pool settings | done | b773144 |
+| 5 | C-6 `release(error)` | done | 0cbc37f |
 | 6 | C-7 `tsx` dependency | todo | |
 | 7 | H-1 hub warning | todo | |
 | 8 | Box config files | todo | |
@@ -27,3 +27,5 @@ Plan: `docs/plans/09-plan.md`. Spec: `docs/specs/09_Cloud_Deploy_Spec_v0.12.md` 
 | # | Deviation | Kind | Goes to |
 |---|---|---|---|
 | — | none yet | | |
+
+Note: `test/owner-pages.int.test.ts` needs `apps/client` built first (`pnpm --filter @pos/client build`, as the gate does); locally without the build it fails with 404, unrelated to 09.
