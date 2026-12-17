@@ -163,7 +163,8 @@ describe('hub config: snapshot schema 4 only (01a §4.3, S28 b)', () => {
       zone_undo_ms: 300_000,
       slow_item_threshold_ms: 900_000,
       served_estimate_ms: null,
-      comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+      // ⚠️ 01a v2.19 CR-1 (QA28-3): the delivered default is the owner app's reasons (the fixture's, aBranchConfig)
+      comp_reason_chips: ['Guest (free)', 'Remake / quality', 'Staff meal', 'Owner meal'],
     });
   });
 

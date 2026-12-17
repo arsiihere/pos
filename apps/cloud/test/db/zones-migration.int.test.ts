@@ -73,7 +73,7 @@ describe('[01a §5.2] cloud migration 0009_zones.sql', () => {
         zone_undo_ms: 300_000,
         slow_item_threshold_ms: 900_000,
         served_estimate_ms: 180_000, // 0012 (03b A-1) sets 180 000 on existing rows; 0009 left it null
-        comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'], // [08c A-0] 0028: the default without "Other"
+        comp_reason_chips: ['Guest (free)', 'Remake / quality', 'Staff meal', 'Owner meal'], // ⚠️ 01a v2.19 CR-1 (QA28-3): the owner app's reasons: the whole folder runs, and 0032 rewrites 0028's untouched default
       });
     }
     // a migration is not an owner write
@@ -85,7 +85,8 @@ describe('[01a §5.2] cloud migration 0009_zones.sql', () => {
     // 0028 (08c C§5.2) bumps every branch once more → 8. [08c §5.2 release bump]
     // 0029 (08d D§5.1) bumps every branch once more → 9. [08d §5.1 release bump]
     // 0031 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more → 10. [03b v1.0.46 release bump]
-    expect((await q(`SELECT DISTINCT config_version::int AS v FROM branches`)).rows).toEqual([{ v: 10 }]);
+    // 0032 (01a v2.19 CR-1, QA28-3) bumps every branch once more → 11. [01a v2.18 release bump]
+    expect((await q(`SELECT DISTINCT config_version::int AS v FROM branches`)).rows).toEqual([{ v: 11 }]);
   });
 
   it('[01a A-1] zones: name 1–40 characters, a same-branch floor, unique active name per floor (case-insensitive)', async () => {

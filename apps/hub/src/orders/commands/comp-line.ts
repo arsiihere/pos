@@ -7,6 +7,7 @@ import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { seatingCode, seatingTableIds, SEATING_TABLES_JSON } from '../../billing/identifier.js';
+import { customerIdentifier } from '../../voids/identifier.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import type { LineView } from '../contracts.js';
 import { liveUnits, planComp, type CompMeta, type LedgerParent, type LedgerRef } from '../ledger.js';
@@ -131,7 +132,9 @@ type LineRow = Pick<
 > &
   // ⚠️ 02b v1.0.13 (04 Q-19): order_lines.option_quantity, so a child is a §3.4 LedgerRef (null-quantity child rule)
   Pick<LedgerRef, 'option_quantity'>;
-type Row = LineRow & { billed_at: number | null; primary_table_id: string | null; table_ids: string | null };
+type Row = LineRow & { billed_at: number | null; primary_table_id: string | null; table_ids: string | null } & OrderIdent;
+/** ⚠️ 02b v1.0.66 QA28-2: the order's own facts for a takeaway / parking card's identifier (as a void's) */
+type OrderIdent = { order_type: 'dine_in' | 'takeaway' | 'parking'; token: number | null; business_date: string; car_number: string | null; car_type: 'sedan' | 'mini' | 'large' | null };
 
 // One statement: the named line and its children (a deal's parts, an item's option children; each with its
 // option_quantity, 02b v1.0.13), with the order's
@@ -139,7 +142,7 @@ type Row = LineRow & { billed_at: number | null; primary_table_id: string | null
 const READ = `SELECT l.order_item_id, l.order_id, l.parent_order_item_id, l.line_kind, l.name, l.sale_unit, l.quantity, l.units,
        l.comped_units, l.removed_units, l.voided_units, l.refundable_minor, l.comp_minor, l.comp_voided_minor,
        l.removed_minor, l.refund_minor, l.line_total_minor, l.return_of, l.served_from_zone_id, l.added_at, l.option_quantity,
-       o.billed_at, s.primary_table_id, ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids
+       o.billed_at, o.order_type, o.token, o.business_date, o.car_number, o.car_type, s.primary_table_id, ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids
   FROM order_lines t
   JOIN orders o ON o.order_id = t.order_id
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
@@ -155,6 +158,7 @@ interface Read {
   primary_table_id: string | null;
   /** ⚠️ 05 v1.0.60 QA7-27: the seating's tables (SEATING_TABLES_JSON), for the card's "T4 + T5" */
   table_ids: string | null;
+  order: OrderIdent;
 }
 
 function readLine(ctx: CommandCtx, order_item_id: string): Read {
@@ -165,7 +169,14 @@ function readLine(ctx: CommandCtx, order_item_id: string): Read {
   // §3.4 cascade children: a deal's parts, an item's option children.
   const childKind = line.line_kind === 'deal' ? 'deal_part' : line.line_kind === 'item' ? 'option_child' : null;
   const children = rows.filter((r) => r !== line && r.parent_order_item_id === order_item_id && r.line_kind === childKind);
-  return { line, children, billed_at: line.billed_at, primary_table_id: line.primary_table_id, table_ids: line.table_ids };
+  return {
+    line,
+    children,
+    billed_at: line.billed_at,
+    primary_table_id: line.primary_table_id,
+    table_ids: line.table_ids,
+    order: { order_type: line.order_type, token: line.token, business_date: line.business_date, car_number: line.car_number, car_type: line.car_type },
+  };
 }
 
 const notAllowed = (reason: 'not_live' | 'return_line' | 'deal_part' | 'zone_line'): DomainError => new DomainError('COMP_NOT_ALLOWED', { reason });
@@ -251,7 +262,10 @@ function compLine(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: 
     // §3.9: the request; its amount is the value the comp would have now (the approve re-computes it).
     const values: CompValues = { order_id: r.line.order_id, order_item_id: p.order_item_id, units: p.units, reason_code: p.reason_code, note, ...consumer };
     const reason = (note === null ? p.reason_code : `${p.reason_code}: ${note}`).slice(0, 200);
-    const details: AlertDetails = { item: r.line.name, quantity: p.units, amount: comp.value_minor, reason };
+    // ⚠️ 02b v1.0.66 QA28-2 (QA27 #39, owner ruling 12): a takeaway / parking comp names its token / car on the card,
+    // the same words as a void request's (`customerIdentifier`, 04 §3.5); a dine-in card keeps its table_code
+    const identifier = customerIdentifier(ctx.state, r.order);
+    const details: AlertDetails = { item: r.line.name, quantity: p.units, amount: comp.value_minor, reason, ...(identifier === null ? {} : { identifier }) };
     const display: AlertDisplay = {
       kind_label_key: COMP_LABELS.lock,
       table_code: tableCode(r.primary_table_id, r.table_ids),

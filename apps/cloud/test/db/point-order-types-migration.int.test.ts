@@ -39,7 +39,8 @@ describe('[01a v2.11 §5.2a PT-1, PT-5, #219] point order types migration', () =
       // 0028 (08c C§5.2) bumps every branch once more. [08c §5.2 release bump]
       // 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
       // 0031 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more. [03b v1.0.46 release bump]
-      { branch_id: 'b1', config_version: 11 }, { branch_id: 'b2', config_version: 16 },
+      // 0032 (01a v2.19 CR-1, QA28-3) bumps every branch once more. [01a v2.18 release bump]
+      { branch_id: 'b1', config_version: 12 }, { branch_id: 'b2', config_version: 17 },
     ]);
     expect((await pool.query('SELECT * FROM config_audit')).rows).toEqual([]);
   });
@@ -53,9 +54,9 @@ describe('[01a v2.11 §5.2a PT-1, PT-5, #219] point order types migration', () =
     await pool.query("UPDATE points SET order_types = NULL WHERE point_id = 'p2'");
   });
 
-  it('[R3-M-1, D6] cloud migration versions are unique and contiguous from 1, ending at the last migration file (07 §5.4: 0030; 03b v1.0.46 KR3-18/KR3-20: 0031)', () => {
+  it('[R3-M-1, D6] cloud migration versions are unique and contiguous from 1, ending at the last migration file (07 §5.4: 0030; 03b v1.0.46 KR3-18/KR3-20: 0031; 01a v2.19 CR-1, QA28-3: 0032)', () => {
     const files = readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
     expect(files.map((name) => Number(name.slice(0, 4)))).toEqual(files.map((_, i) => i + 1));
-    expect(files.at(-1)).toBe('0031_pass_late_buzz.sql'); // [03b v1.0.46 KR3-18/KR3-20; renumbered at merge after 07's 0030_owner_view]
+    expect(files.at(-1)).toBe('0032_comp_reasons_owner_list.sql'); // [01a v2.19 CR-1, QA28-3; after 03b v1.0.46's 0031_pass_late_buzz]
   });
 });

@@ -1,5 +1,5 @@
 import { CARRY_OVER_REASONS } from '@pos/domain';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { blockedOf } from '../../billing/DayCloseScreen';
@@ -10,13 +10,16 @@ import { clockText, majorOf, minorOf } from '../format';
 import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
 import type { ZPrintView } from '../../billing/contracts';
 import { followDocument } from '../../print/follow';
-import { checkRows, type CheckRow } from './day-check';
+import { checkRows, closableAt, refusalShown, type CheckRow, type DayRefusal } from './day-check';
 import type { KitchenOrderRow } from '../../billing/contracts';
 import { closedDayLabel, DaySub, dayHeader, dayLabel, errText, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import { idName } from '../Rail';
 import { NoteField, noteNeeded, noteReady } from '../reason-note';
 import { itemText, type QtyLine } from '../../../i18n/line-qty';
+import type { ToVerifyRow } from '../data/types';
+import { listOrder, shownToVerify, type AnsweredHere } from '../data/to-verify-shown';
+import { useVerifyAnswer, VerifyButtons } from './verify-answer';
 
 // 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; gen/frames_mgr.py
 // `checklist`, `day_close*`; CHANGES D-14, D-22, D-25): every day-close blocker at once (GAPS G-5 check, read-only)
@@ -44,6 +47,8 @@ export interface DayCloseProps extends ReportProps {
   exits: DayCloseExits;
   /** ⚠️ 05 v1.0.50 QD-8 (R3-25): the day closed here (the header leaves "Day 30 Nov · open") */
   onClosed?: (business_date: string) => void;
+  /** ⚠️ 05 v1.0.95 QA28-4b: the branch's `day_min_gap_hours` (the applied config), for when "opened too recently" lifts; absent = unknown */
+  minGapHours?: number | null;
 }
 
 const REASON_KEY: Record<DiffReason, DeskKey> = {
@@ -91,7 +96,7 @@ export function DayClose(p: DayCloseProps) {
   const [asOf, setAsOf] = useState<number | null>(null);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<DayRefusal | null>(null);
   const [carry, setCarry] = useState(false);
   // ⚠️ 05 v1.0.76 QA17-19: the paid-not-fired orders the manager carried (after the confirm), the confirm open, the tick
   const [kCarried, setKCarried] = useState<ReadonlySet<string>>(new Set());
@@ -116,14 +121,21 @@ export function DayClose(p: DayCloseProps) {
     });
   }, [zPending, doneDate, data]);
 
+  // ⚠️ 05 v1.0.95 QA28-4a (QA27 #53): the wallet payments still to verify, each with its Matched / Not received here
+  const [ver, setVer] = useState<ToVerifyRow[] | null>(null);
+  const [verAnswered, setVerAnswered] = useState<ReadonlyMap<string, AnsweredHere>>(new Map());
+  // ⚠️ 05 v1.0.95 QA28-4b (QA27 #56): which read the refusal message answered (a newer read decides again)
+  const reads = useRef(0);
   const load = useCallback(async () => {
-    const [c, x] = await Promise.all([data.dayCheck(), data.today()]);
+    const [c, x, v] = await Promise.all([data.dayCheck(), data.today(), data.toVerify('unverified')]);
     setFailed(loadFailed(c)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (c.ok) {
+      reads.current += 1;
       setRead(c.data);
       setAsOf(p.now());
     }
     if (x.ok) setToday(x.data);
+    if (v.ok) setVer(v.data);
   }, [data, p.now]);
   useEffect(() => void load(), [load]);
   // ⚠️ 05 v1.0.50 QD-7 (F39, R3-14): the page is live — a shift closed or opened elsewhere, a payment: read again, and
@@ -134,6 +146,10 @@ export function DayClose(p: DayCloseProps) {
     setHub((h) => ({ ...(h.voids === undefined ? {} : { voids: h.voids }), ...(h.unbilled === undefined ? {} : { unbilled: h.unbilled }) }));
   }, [load]);
   useLiveReload(p.live, reload);
+  // ⚠️ 05 v1.0.95 QA28-4a (QA27 #53): the wallet row ticks its payments here, the To verify way (verify-answer.tsx);
+  // a row answered here keeps its place with its result (QA25-5's rule), the checklist reads again
+  const verify = useVerifyAnswer(p, { after: load, onAnswered: (row, outcome) => setVerAnswered((m) => new Map(m).set(row.payment_id, { row, outcome })) });
+  const verRows = ver === null ? null : shownToVerify(ver, verAnswered, listOrder);
 
   const check: DayCheck | null = read === null ? null : { ...read, ...hub };
   const rows = check === null ? [] : checkRows(check, { carried: kCarried, ticked: kTicked });
@@ -143,10 +159,21 @@ export function DayClose(p: DayCloseProps) {
   // ⚠️ 05 v1.0.84 QA22-8: a same-date Day 3 is "Close the day · 12 Dec · DR-0003" (the previous DR + 1, as Today so far)
   const d = today === null ? '' : dayHeader(today.business_date, today.prev_day);
 
+  // ⚠️ 05 v1.0.95 QA28-4b (QA27 #56): the message shown is `refusalShown` of the refusal (one rule); a time-lifted
+  // refusal re-renders at its time
+  const [, tick] = useState(0);
+  const until = refusal?.kind === 'recent' ? refusal.until : null;
+  useEffect(() => {
+    if (until === null) return;
+    const id = setTimeout(() => tick((n) => n + 1), Math.max(0, until - p.now()) + 50);
+    return () => clearTimeout(id);
+  }, [until, p]);
+  const msg = refusalShown(refusal, { read: reads.current, now: p.now(), held: (read?.held ?? []).length > 0 });
+
   const closeDay = async () => {
     if (busy || !p.online || typed !== 'CLOSE' || bad > 0) return;
     setBusy(true);
-    setMsg(null);
+    setRefusal(null);
     const r = await data.closeDay();
     if (!r.ok) {
       setBusy(false);
@@ -159,13 +186,20 @@ export function DayClose(p: DayCloseProps) {
         else if (b.reason === 'unbilled_orders') setHub((h) => ({ ...h, unbilled: b.rows.map((o) => ({ order_ids: o.order_ids, identifier: o.identifier, due_minor: o.total_minor, open_minutes: o.open_minutes, confirmed: true })) }));
         // DB-28: a machine's total is missing after all — read the machines again (their rows turn red)
         else if (r.error.details['reason'] === 'card_settlement_missing') await load();
-        else setMsg(heldRefusal(r.error.details) ?? t('billing.dayclose.blocked_generic'));
-      } else setMsg(errText(r.error));
+        else {
+          const held = heldRefusal(r.error.details);
+          setRefusal(held === null ? { kind: 'other', text: t('billing.dayclose.blocked_generic'), read: reads.current } : { kind: 'held', text: held, read: reads.current });
+        }
+      } else setRefusal({ kind: 'other', text: errText(r.error), read: reads.current });
       return;
     }
     if (!r.data.changed || r.data.business_date === null) {
       setBusy(false);
-      setMsg(t(r.data.reason === 'opened_recently' ? 'billing.dayclose.opened_recently' : 'billing.dayclose.not_open'));
+      setRefusal(
+        r.data.reason === 'opened_recently'
+          ? { kind: 'recent', text: t('billing.dayclose.opened_recently'), read: reads.current, until: closableAt(r.data.opened_at, p.minGapHours) }
+          : { kind: 'other', text: t('billing.dayclose.not_open'), read: reads.current },
+      );
       return;
     }
     const date = r.data.business_date;
@@ -263,18 +297,34 @@ export function DayClose(p: DayCloseProps) {
     // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the wallet row names the money carried from an earlier day
     // ⚠️ 05 v1.0.65 QA10-6 (R10-6): and every wallet payment still to verify from an earlier day ("To verify · from <day>")
     // ⚠️ 05 v1.0.76 QA17-13: and today's ("To verify · today · JazzCash · Ali") — every unverified wallet is listed
-    if (check !== null && r.id === 'verify' && ((check.carried ?? []).length > 0 || (check.verify_from ?? []).length > 0 || (check.verify_today ?? []).length > 0))
+    if (check !== null && r.id === 'verify' && ((check.carried ?? []).length > 0 || (check.verify_from ?? []).length > 0 || (check.verify_today ?? []).length > 0 || (verRows ?? []).length > 0))
       return (
         <div className="dk-sub" data-carried>
           <div className="dk-sub__inline">
-            {(check.verify_from ?? []).map((c, i) => (
+            {/* ⚠️ 05 v1.0.95 QA28-4a: each payment to verify with its Matched / Not received, in the same words as before */}
+            {verRows !== null &&
+              verRows.map((v) => {
+                const zNo = v.from_business_date === undefined ? undefined : (check.verify_from ?? []).find((c) => c.business_date === v.from_business_date)?.z_no;
+                const text =
+                  v.from_business_date === undefined
+                    ? fill(t('billing.day_close.verify_today'), { mode: v.mode_name, name: v.taken_by_name ?? '—' })
+                    : fill(t('billing.day_close.verify_from'), { day: zNo !== undefined && today?.business_date === v.from_business_date ? reportLabel(zNo) : dayLabel(v.from_business_date), mode: v.mode_name, name: v.taken_by_name ?? '—' });
+                return (
+                  <span key={v.payment_id} className="dk-x-contents" data-verify-row={v.payment_id} {...(v.from_business_date === undefined ? { 'data-verify-today': '' } : { 'data-verify-from': '' })}>
+                    {text}
+                    <Money m={v.amount_minor} />
+                    <VerifyButtons row={v} v={verify} online={p.online} />
+                  </span>
+                );
+              })}
+            {verRows === null && (check.verify_from ?? []).map((c, i) => (
               <span key={`v${i}`} className="dk-x-contents" data-verify-from="">
                 {/* ⚠️ 05 v1.0.68 QA11-8 (R11-8): the DR number when both days share a date ("from DR-0001"), else the day */}
                 {fill(t('billing.day_close.verify_from'), { day: c.z_no !== undefined && today?.business_date === c.business_date ? reportLabel(c.z_no) : dayLabel(c.business_date), mode: c.mode_name, name: c.name })}
                 <Money m={c.amount_minor} />
               </span>
             ))}
-            {(check.verify_today ?? []).map((c, i) => (
+            {verRows === null && (check.verify_today ?? []).map((c, i) => (
               <span key={`t${i}`} className="dk-x-contents" data-verify-today="">
                 {fill(t('billing.day_close.verify_today'), { mode: c.mode_name, name: c.name })}
                 <Money m={c.amount_minor} />
@@ -473,6 +523,7 @@ export function DayClose(p: DayCloseProps) {
           {sub(r)}
         </CheckLine>
       ))}
+      {verify.dialog}
       {msg !== null && (
         <div className="tk-banner tk-banner--warn dk-x-r14" role="alert">
           <Ico n="warn" />

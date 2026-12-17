@@ -327,6 +327,20 @@ describe('[02a §8, 02b §3.9] 02 kinds (23b)', () => {
     const dineIn = view({ alert_id: 'C2', kind: 'comp', lock: { kind_label_key: 'alert.comp.lock', table_code: 'F4', point_code: null, requester_name: 'Bilal' } });
     expect(lockText(dineIn)).toBe('F4 · Comp · Bilal');
   });
+
+  // ⚠️ 02b v1.0.66 QA28-2 (QA27 #39): the card names a takeaway / parking order from the hub's details.identifier
+  it('[02b v1.0.66 QA28-2] a takeaway comp card reads "Comp · Token 14", a parking one "Comp · PARKING LEB 1234 SEDAN"', () => {
+    const card = (identifier: string) =>
+      view({
+        alert_id: identifier,
+        kind: 'comp',
+        lock: { kind_label_key: 'alert.comp.lock', table_code: null, point_code: null, requester_name: 'Bilal' },
+        card: { kind_label_key: 'alert.comp.card', table_code: null, point_code: null, requester_name: 'Bilal', device_name: null, details: { item: 'Naan', identifier } },
+      });
+    expect(titleText(card('#14'))).toBe('Comp · Token 14');
+    expect(alertText(card('#14'))).toBe('Comp · Token 14');
+    expect(titleText(card('PARKING LEB 1234 SEDAN'))).toBe('Comp · PARKING LEB 1234 SEDAN');
+  });
 });
 
 // 03b W0.6 (Q-58, Q-66): labels.ts consults lane A's labels-03b.ts for the 03b / 03c kinds; other kinds are unchanged.

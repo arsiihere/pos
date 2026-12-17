@@ -9,6 +9,7 @@ import { isSilent } from './sounds';
 import type { AlertRow } from './store';
 import { Ico, OpenCard, Ring, RowCard, initial, isRequest, tableOf } from './ui';
 import { dayText, hubMidnight, isoDay } from '../audit/days';
+import { oneNoApprover } from './one-state';
 
 /**
  * ⚠️ 05 v1.0.83 QA21-F2b: the inbox's day header follows the business day, never the calendar day.
@@ -98,9 +99,8 @@ export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<stri
   const groups = new Map<string, AlertRow[]>();
   // ⚠️ 05 v1.0.50 QD-13 (R3-32): "No one can approve requests right now" is one state, not a list — only the newest
   // no_approver row is shown (QA saw it 7×)
-  const lastNoApprover = rows.filter((r) => r.kind === 'no_approver').sort(newestFirst)[0];
-  for (const r of rows) {
-    if (r.kind === 'no_approver' && r !== lastNoApprover) continue;
+  // ⚠️ 01d v1.3.42 QA28-5: the one rule shared with the banners (one-state.ts)
+  for (const r of oneNoApprover(rows)) {
     // ⚠️ 05 v1.0.62 QA9-15 (R9-15): "No one can approve" and "Running late" say how things ARE — once closed they are
     // not history ("stale" in QA9); they are listed only while open
     if (STATE_KINDS.has(r.kind) && r.state !== 'open') continue;

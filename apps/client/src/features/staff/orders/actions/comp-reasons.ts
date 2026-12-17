@@ -16,6 +16,14 @@ export const NOTE_MAX = 120;
  * label an owner typed is data, shown exactly as typed. Only the words change: `reason_code` stays the label.
  */
 const BUILT_IN: Readonly<Record<string, MessageKey>> = {
+  // ⚠️ 01a v2.19 CR-1 / 02b v1.0.66 QA28-3 (QA27 #47, owner ruling 14): the default reasons are the owner app's own
+  // list, in the owner app's words (its kind words, `branches.chips.kind.*`): one source for the owner app, the waiter
+  // tablet, the counter and the approval card
+  'Guest (free)': 'branches.chips.kind.guest_comp',
+  'Remake / quality': 'branches.chips.kind.remake_quality',
+  'Staff meal': 'branches.chips.kind.staff_meal',
+  'Owner meal': 'branches.chips.kind.owner_meal',
+  // 0028's old default, for a branch whose owner kept those labels in an edited list
   Late: 'comp.reason.late',
   'Wrong item': 'comp.reason.wrong_item',
   Quality: 'comp.reason.quality',
