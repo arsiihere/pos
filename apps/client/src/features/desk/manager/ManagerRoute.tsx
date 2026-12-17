@@ -137,6 +137,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
           meName={shell.me?.name ?? null}
           exits={p.exits ?? { closeShift: false, ownShift: false, bill: false, requests: false, reports: false }}
           onClosed={() => setClosedHere(true)}
+          minGapHours={shell.config.snapshot()?.day_min_gap_hours ?? null}
         />
       );
     default:

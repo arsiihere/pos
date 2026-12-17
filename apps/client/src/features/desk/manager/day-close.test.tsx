@@ -339,8 +339,16 @@ describe('[05 v1.0.76 QA17-19] the day-close checklist: Kitchen still working', 
   it('[05 v1.0.76 QA17-13] today\'s wallet payment to verify is named on the checklist with the earlier day\'s', async () => {
     data.setScenario('ready');
     const base = await data.dayCheck();
-    await screen({ with: { ...data, dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, verify: { count: 1, amount_minor: 86_000 }, verify_today: [{ mode_name: 'JazzCash', name: 'Ali', amount_minor: 86_000 }] } } : base) } });
-    expect($('[data-verify-today]')!.textContent).toBe('To verify · today · JazzCash · AliRs 860');
+    // ⚠️ 05 v1.0.95 QA28-4a: the row names come from the to-verify read (each with its buttons), the same words
+    const row = { payment_id: 'P-9', bill_id: 'B-9', identifier: '#41', mode_id: 'qr_jazzcash', mode_name: 'JazzCash', wallet: 'jazzcash' as const, amount_minor: 86_000, reference: 'x', taken_by_name: 'Ali', recorded_at: NOW, state: 'unverified' as const, by_name: null, at: null };
+    await screen({
+      with: {
+        ...data,
+        dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, verify: { count: 1, amount_minor: 86_000 }, verify_today: [{ mode_name: 'JazzCash', name: 'Ali', amount_minor: 86_000 }] } } : base),
+        toVerify: async () => ({ ok: true, data: [row] }),
+      },
+    });
+    expect($('[data-verify-today]')!.textContent).toBe('To verify · today · JazzCash · AliRs 860Not receivedMatched');
   });
 
   it('a late order is listed once (never again under Cooking); a long kitchen (the golden day: 52) shows 8 and "+N more"', async () => {
@@ -556,5 +564,73 @@ describe('[05 v1.0.91 QA26-7] Card totals: saving the last total never reflows t
     // the page keeps its two columns: the right one never leaves under the saved total (QA26-7: Save jumped ~330 px)
     expect($$('.dk-side .dk-kv').map((k) => k.textContent)).toEqual(before);
     expect($('[data-card-method] [data-card-save]')).toBe(save);
+  });
+});
+
+// ⚠️ 05 v1.0.95 QA28-4a (QA27 #53): the wallet payments to verify are ticked on Close the day itself (the To verify way)
+describe('[05 v1.0.95 QA28-4a] Close the day ticks the wallet payments to verify', () => {
+  it('each unverified payment has Not received / Matched; Matched sends VerifyPayment, the row keeps its place answered and the wallet count drops', async () => {
+    data.setScenario('ready');
+    await screen();
+    const rows = $$('[data-verify-row]');
+    expect(checks().find((c) => c[1] === 'Wallet payments to verify')?.[2]).toBe('4 not ticked — they carry to tomorrow');
+    expect(rows.map((r) => r.dataset['verifyRow'])).toEqual(['P-1', 'P-2', 'P-3', 'P-6']);
+    expect(rows[2]!.textContent).toBe('To verify · today · Raast · SanaRs 1,154Not receivedMatched');
+    const matched = [...rows[2]!.querySelectorAll('button')].find((b) => b.textContent === 'Matched')!;
+    act(() => matched.click());
+    await flush(8);
+    expect(data.calls.filter((c) => c.kind === 'VerifyPayment')).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-3', outcome: 'verified' } }]);
+    // the answered row stays listed (shownToVerify, by time), its buttons hidden (QA23-12); the checklist read again
+    expect($$('[data-verify-row]').map((r) => r.dataset['verifyRow']).sort()).toEqual(['P-1', 'P-2', 'P-3', 'P-6']);
+    expect($('[data-verify-row="P-3"] .dk-ver-acts')!.className).toContain('is-done');
+    expect(checks().find((c) => c[1] === 'Wallet payments to verify')?.[2]).toBe('3 not ticked — they carry to tomorrow');
+  });
+  it('Not received asks first (reason), then sends not_received', async () => {
+    data.setScenario('ready');
+    await screen();
+    const not = [...$('[data-verify-row="P-1"]')!.querySelectorAll('button')].find((b) => b.textContent === 'Not received')!;
+    act(() => not.click());
+    await flush(2);
+    expect(data.calls.filter((c) => c.kind === 'VerifyPayment')).toEqual([]);
+    expect($('[role="dialog"]')).not.toBeNull();
+  });
+});
+
+// ⚠️ 05 v1.0.95 QA28-4b (QA27 #56): a refusal's red line never outlives its block
+describe('[05 v1.0.95 QA28-4b] the refusal message follows its block', () => {
+  it('"opened too recently" shows until opened_at + day_min_gap_hours, then goes by itself; another refusal goes with the next read', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      data.setScenario('ready');
+      let now = NOW;
+      const opened = NOW - 3_600_000; // opened an hour ago, the branch's gap 4 h → closable from NOW + 3 h
+      let live: () => void = () => {};
+      await screen({
+        now: () => now,
+        minGapHours: 4,
+        live: (cb) => ((live = cb), () => {}),
+        with: { ...data, closeDay: async () => ({ ok: true, data: { business_date: '2026-11-28', opened_at: opened, closed_at: null, changed: false, reason: 'opened_recently' } }) },
+      });
+      const box = $('.dk-zone input') as HTMLInputElement;
+      typeInto(box, 'CLOSE');
+      await flush(2);
+      act(() => ($('.dk-zone button.tk-btn--danger') as HTMLButtonElement).click());
+      await flush(4);
+      const shown = () => $$('[role="alert"]').map((a) => a.textContent).find((x) => x?.includes('too recently')) ?? null;
+      expect(shown()).toContain('The day opened too recently');
+      // a live frame (another read) does not clear it: the block is the time
+      live();
+      await flush(6);
+      expect(shown()).toContain('too recently');
+      // the gap passes: the line goes by itself
+      now = opened + 4 * 3_600_000;
+      await act(async () => {
+        vi.advanceTimersByTime(3 * 3_600_000 + 100);
+      });
+      await flush(2);
+      expect(shown()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

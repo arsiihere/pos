@@ -77,3 +77,29 @@ export function checkRows(c: DayCheck, ack: KitchenAck = { carried: new Set(), t
 export const blockers = (c: DayCheck) => checkRows(c).filter((r) => r.state === 'bad' || r.mustTick === true).length;
 /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): "N to fix" = every red row (QA: "2 to fix" with 3 red) */
 export const toFix = blockers;
+
+/**
+ * ⚠️ 05 v1.0.95 QA28-4b (QA27 #56): the refusal Close the day answered with stays only while what it says still holds —
+ * never a stale red line once the block is gone.
+ * - `recent` ("The day opened too recently"): until the time the hub's rule lifts it (`opened_at` + the branch's
+ *   `day_min_gap_hours`, `closableAt`); with no gap known, until the next read of the checklist;
+ * - `held` (a held round, QA14-12): while a read since names a held round, else until the next read;
+ * - `other` (a refusal the checklist has no row for, an error): until the next read.
+ * A new read happens on every live frame (a shift closed, a payment, a request answered) and on Retry.
+ */
+export type DayRefusal =
+  | { kind: 'recent'; text: string; read: number; until: number | null }
+  | { kind: 'held'; text: string; read: number }
+  | { kind: 'other'; text: string; read: number };
+
+export function refusalShown(m: DayRefusal | null, o: { read: number; now: number; held: boolean }): string | null {
+  if (m === null) return null;
+  if (m.kind === 'recent' && m.until !== null) return o.now < m.until ? m.text : null;
+  if (m.kind === 'held') return o.read === m.read || o.held ? m.text : null;
+  return o.read === m.read ? m.text : null;
+}
+
+/** ⚠️ 05 v1.0.95 QA28-4b: when a day opened at `opened_at` may close — the hub's CloseBusinessDay rule (01a §6.18b, close-business-day.ts: refused while now − opened_at < day_min_gap_hours) */
+export function closableAt(opened_at: number | null | undefined, gapHours: number | null | undefined): number | null {
+  return opened_at === null || opened_at === undefined || gapHours === null || gapHours === undefined ? null : opened_at + gapHours * 3_600_000;
+}
