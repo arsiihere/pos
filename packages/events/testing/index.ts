@@ -506,7 +506,9 @@ export function aBranchConfig(overrides?: Partial<BranchConfig>): BranchConfig {
       zone_undo_ms: 300_000,
       slow_item_threshold_ms: 900_000,
       served_estimate_ms: null,
-      comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+      // ⚠️ 01a v2.19 CR-1 (QA28-3): the cloud default — the owner app's reasons, each with its kind
+      comp_reason_chips: ['Guest (free)', 'Remake / quality', 'Staff meal', 'Owner meal'],
+      comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'staff_meal', 'owner_meal'],
     },
     goes_with: [],
     ...overrides,

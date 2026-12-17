@@ -138,7 +138,7 @@ describe('GET /v1/sync/config: snapshot V4', () => {
       zone_undo_ms: 300_000,
       slow_item_threshold_ms: 900_000,
       served_estimate_ms: null,
-      comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'], // [08c A-0] 0028: the default without "Other"
+      comp_reason_chips: ['Guest (free)', 'Remake / quality', 'Staff meal', 'Owner meal'], // ⚠️ 01a v2.19 CR-1 (QA28-3): the owner app's reasons (0032's default)
     });
     expect(snapshot).not.toHaveProperty('settings'); // AD-10: beside the A-12 fields, no new key
     // stored values are what is delivered (no default in the builder)

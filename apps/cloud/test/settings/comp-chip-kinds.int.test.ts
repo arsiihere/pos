@@ -1,18 +1,16 @@
-import { fileURLToPath } from 'node:url';
 import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { migrate } from '../../src/db/migrate';
 import { fixedClock } from '../../src/lib/clock';
 import { pgCounter } from '../helpers/pg-counter';
 import { restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
-import { dropScratchDatabases, scratchDatabaseAt } from '../helpers/scratch-db';
+import { dropScratchDatabases, migrationsUpTo, scratchDatabaseAt } from '../helpers/scratch-db';
 import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
 
 // 08 v1.4 Part C §5.2 (rows A-0, A-1, A-2, C10, C11a), §10.3 tests 31 and 37 (migration halves): a scratch database
 // migrated to 0027 (the base) with branches holding the old 5-label default, only "Other", custom labels, and an owner;
-// then the real folder (with 0028_comp_chips_meal_people.sql).
-
-const migrationsDir = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
+// then the real folder up to 0028_comp_chips_meal_people.sql (⚠️ 01a v2.19 CR-1, QA28-3: only up to 0028, as 0032 rewrites
+// 0028's untouched default; its own test is test/db/comp-reasons-owner-list-migration.int.test.ts).
 const T = 1_761_000_000_000;
 const TN = 't1';
 
@@ -43,7 +41,7 @@ beforeAll(async () => {
   );
   preVersions = Object.fromEntries((await q(`SELECT branch_id, config_version FROM branches ORDER BY branch_id`)).rows.map((r) => [r.branch_id, Number(r.config_version)]));
   preEntities = await entityList();
-  await migrate(pool, migrationsDir, fixedClock(T));
+  await migrate(pool, migrationsUpTo(28), fixedClock(T));
 }, 40_000);
 
 afterAll(async () => {
@@ -93,9 +91,8 @@ describe('[08c #31] cloud migration 0028: chips (A-0) and their kinds (A-1, C10)
 
   it('[08c #31] the release bump raises config_version of every branch (+1)', async () => {
     const { rows } = await q(`SELECT branch_id, config_version FROM branches ORDER BY branch_id`);
-    // The whole folder runs: 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
-    // 0031 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more. [03b v1.0.46 release bump]
-    expect(Object.fromEntries(rows.map((r) => [r.branch_id, Number(r.config_version)]))).toEqual(Object.fromEntries(Object.entries(preVersions).map(([b, v]) => [b, v + 3])));
+    // Only up to 0028 runs (01a v2.19 CR-1, QA28-3): 0028's own bump, once. [08c §5.2 release bump]
+    expect(Object.fromEntries(rows.map((r) => [r.branch_id, Number(r.config_version)]))).toEqual(Object.fromEntries(Object.entries(preVersions).map(([b, v]) => [b, v + 1])));
   });
 });
 
@@ -153,7 +150,8 @@ describe('[08c #32 PATCH half; 01b B-1] settings PATCH: comp_reason_chip_kinds, 
   let cloud: TestCloud;
   let f: RestaurantFixture;
   let counter: ReturnType<typeof pgCounter>;
-  const DEFAULT_KINDS = ['guest_comp', 'remake_quality', 'remake_quality', 'guest_comp'];
+  const DEFAULT_CHIPS = ['Guest (free)', 'Remake / quality', 'Staff meal', 'Owner meal']; // ⚠️ 01a v2.19 CR-1 (QA28-3): the owner app's reasons (0032's default)
+  const DEFAULT_KINDS = ['guest_comp', 'remake_quality', 'staff_meal', 'owner_meal']; // ⚠️ 01a v2.19 CR-1 (QA28-3): the owner app's reasons
 
   beforeAll(async () => {
     cloud = await createTestCloud({ testHooks: { handlerStart: () => counter.reset() } });
@@ -188,8 +186,8 @@ describe('[08c #32 PATCH half; 01b B-1] settings PATCH: comp_reason_chip_kinds, 
     expect(await stored()).toEqual(before);
   };
 
-  it('[08c #32] GET carries comp_reason_chip_kinds (the 0028 default)', async () => {
-    expect(await getBranch()).toMatchObject({ comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'], comp_reason_chip_kinds: DEFAULT_KINDS });
+  it('[08c #32] GET carries comp_reason_chip_kinds (the default; 0032: the owner app\'s reasons)', async () => {
+    expect(await getBranch()).toMatchObject({ comp_reason_chips: DEFAULT_CHIPS, comp_reason_chip_kinds: DEFAULT_KINDS });
   });
 
   it('[08c #32] chips + kinds of equal length are taken as sent', async () => {
@@ -204,12 +202,12 @@ describe('[08c #32 PATCH half; 01b B-1] settings PATCH: comp_reason_chip_kinds, 
   });
 
   it('[08c #32] chips alone: unchanged labels keep their kinds (trim, lower), new labels get other; statements pinned', async () => {
-    const response = await patch({ comp_reason_chips: [' quality ', 'Staff khana', 'LATE'] });
+    const response = await patch({ comp_reason_chips: [' remake / quality ', 'Staff khana', 'OWNER MEAL'] }); // ⚠️ 01a v2.19 CR-1 (QA28-3): the owner app's reasons (0032's default chips)
     expect(response.statusCode, response.body).toBe(200);
     // [08c B-1] 01b §6.10's write is 7 statements; the stored row the merge reads is the branch wire read under the
     // lock (it carries the kinds since B-1), so chips alone costs no statement beyond the 7.
     expect(counter.count).toBe(7);
-    expect(await stored()).toEqual({ comp_reason_chips: [' quality ', 'Staff khana', 'LATE'], comp_reason_chip_kinds: ['remake_quality', 'other', 'guest_comp'] });
+    expect(await stored()).toEqual({ comp_reason_chips: [' remake / quality ', 'Staff khana', 'OWNER MEAL'], comp_reason_chip_kinds: ['remake_quality', 'other', 'owner_meal'] });
   });
 
   it('[08c #32, C9] chips alone: a reordered list keeps each label kind; a renamed label gets other', async () => {
@@ -222,7 +220,7 @@ describe('[08c #32 PATCH half; 01b B-1] settings PATCH: comp_reason_chip_kinds, 
     const kinds = ['staff_meal', 'owner_meal', 'remake_quality', 'other'];
     const response = await patch({ comp_reason_chip_kinds: kinds });
     expect(response.statusCode, response.body).toBe(200);
-    expect(await stored()).toEqual({ comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'], comp_reason_chip_kinds: kinds });
+    expect(await stored()).toEqual({ comp_reason_chips: DEFAULT_CHIPS, comp_reason_chip_kinds: kinds });
     await refusedAtKinds({ comp_reason_chip_kinds: ['staff_meal'] });
   });
 });

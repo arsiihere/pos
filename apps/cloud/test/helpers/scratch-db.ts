@@ -36,7 +36,9 @@ function adminPool(): pg.Pool {
   return admin;
 }
 
-function migrationsUpTo(lastVersion: number): string {
+// A folder holding only the migrations up to `lastVersion` (removed by dropScratchDatabases()): a test of one migration's
+// effect runs the folder only up to that migration, so a later one cannot change what it checks.
+export function migrationsUpTo(lastVersion: number): string {
   const dir = mkdtempSync(join(tmpdir(), `pos-cloud-upto-${lastVersion}-`));
   dirs.push(dir);
   for (const name of readdirSync(migrationsDir)) {
