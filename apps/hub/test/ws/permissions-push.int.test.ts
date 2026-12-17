@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { applyStaffDirectory } from '../../src/auth/apply-directory';
 import { swapDirectory } from '../../src/auth/guards';
 import { aDirectory } from '../helpers/fixtures';
-import { createTestHub, endSessionNow, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { createTestHub, endSessionNow, openSession, pairDevice, seedDirectory } from '../helpers/test-hub';
 import { connectWs, type WsClient } from '../helpers/ws-client';
 
 // 00 v1.21 HP-6 (QA28 #43): a role change applies to a signed-in person without a reload or a new sign-in. After a
