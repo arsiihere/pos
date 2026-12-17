@@ -4608,6 +4608,17 @@ export const en = {
   'devices.form.access': 'Who can sign in',
   'devices.form.listed': 'Listed people',
   'devices.form.people': 'People',
+  // ⚠️ 05a v1.0.14 HA-9 (QA28 #6): suggestDeviceName templates, N = the next free number
+  'devices.suggest.counter': 'Counter {n}',
+  'devices.suggest.tablet': 'Tablet {n}',
+  'devices.suggest.phone': "{name}'s phone",
+  'devices.suggest.kds': '{station} screen',
+  'devices.suggest.kds_none': 'Kitchen screen',
+  // ⚠️ 05a v1.0.14 HA-10 (QA28 #7): a type switch keeps the choices and says what it took off
+  'devices.form.dropped_phone': '{screens} is not offered on a phone — taken off.',
+  'devices.form.dropped_tablet': '{screens} is not offered on a tablet — taken off.',
+  'devices.form.dropped_cashier_kiosk': '{screens} is not offered on a cashier kiosk — taken off.',
+  'devices.form.fell_back': 'Its usual screens are chosen instead.',
   'devices.form.screens': 'Screens',
   'devices.form.point': 'Pass point',
   'devices.form.station': 'Station',

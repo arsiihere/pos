@@ -397,11 +397,49 @@ describe('/admin/approve form (05a §6.3, §8, D-3; plan task 33)', () => {
   });
   const pressed = (page: Awaited<ReturnType<typeof runPage>>, group: string) => page.find(group)!.children.filter((el) => el.getAttribute('aria-pressed') === 'true').map((el) => el.value);
 
+  it('[05a v1.0.14 HA-9] (QA28 #6) the suggested name is the next free one: fresh hub "Counter 1"; with Counter 1 and Tablet 1 paired, "Counter 2" and "Tablet 2"', async () => {
+    const { hub, session, html } = await setup();
+    const nameFor = async (index: number) => {
+      const page = await runPage(html, { session, fetch: realFetch(hub) });
+      await page.settle();
+      await page.click(page.find('device_type')!.children[index]!);
+      return page.find('device_name')!.value;
+    };
+    expect(await nameFor(0)).toBe('Counter 1');
+    expect(await nameFor(1)).toBe('Tablet 1');
+    pairDevice(hub, { name: 'Counter 1', type: 'cashier_kiosk' });
+    pairDevice(hub, { name: 'Tablet 1', type: 'tablet' });
+    expect(await nameFor(0)).toBe('Counter 2');
+    expect(await nameFor(1)).toBe('Tablet 2');
+  });
+
+  it('[05a v1.0.14 HA-10] (QA28 #7) switching the screen type keeps chosen access, people and screens; a screen the type lacks is dropped and the form says so', async () => {
+    const { hub, session, html } = await setup();
+    const page = await runPage(html, { session, fetch: realFetch(hub) });
+    await page.settle();
+    await page.click(page.find('device_type')!.children[0]!); // cashier screen: everyone, takeaway + cashier + manager
+    expect(pressed(page, 'screens')).toEqual(['takeaway', 'cashier', 'manager']);
+    await page.click(tile(page, 'access', 'listed'));
+    await page.click(tile(page, 'staff_ids', 'S_OWNER'));
+    await page.click(tile(page, 'screens', 'dine_in'));
+    await page.click(page.find('device_type')!.children[2]!); // phone: no Cash desk
+    expect(pressed(page, 'access')).toEqual(['listed']);
+    expect(pressed(page, 'staff_ids')).toEqual(['S_OWNER']);
+    expect(pressed(page, 'screens').sort()).toEqual(['dine_in', 'manager', 'takeaway']);
+    const note = page.findAll((el) => el.getAttribute('data-kind-note') !== null)[0]!;
+    expect(note.hidden).toBe(false);
+    expect(textOf(note)).toBe('Cash desk is not offered on a phone — taken off.');
+    await page.click(page.find('device_type')!.children[1]!); // tablet keeps all three, no note
+    expect(pressed(page, 'screens').sort()).toEqual(['dine_in', 'manager', 'takeaway']);
+    expect(note.hidden).toBe(true);
+  });
+
   it('[05a §6.3] [05a D-3] the page submits a valid v2 payload for each hardware, with the §6.3 defaults and a suggested name; each counts as an admin device (v1.0.14 HA-5)', async () => {
     const { hub, session, html } = await setup();
     expect(adminDeviceCount()).toBe(0);
     const cases = [
-      { index: 0, type: 'cashier_kiosk', name: 'Counter 2', access: 'everyone', screens: ['takeaway', 'cashier', 'manager'], staff: [] as string[] },
+      // ⚠️ Changed by 05a v1.0.14 (HA-9, QA28 #6): a fresh hub suggests "Counter 1" (was the fixed "Counter 2")
+      { index: 0, type: 'cashier_kiosk', name: 'Counter 1', access: 'everyone', screens: ['takeaway', 'cashier', 'manager'], staff: [] as string[] },
       { index: 1, type: 'tablet', name: 'Tablet 1', access: 'everyone', screens: ['dine_in', 'manager'], staff: [] as string[] },
       { index: 2, type: 'phone', name: "Owner's phone", access: 'listed', screens: ['dine_in'], staff: ['S_OWNER'] },
     ];

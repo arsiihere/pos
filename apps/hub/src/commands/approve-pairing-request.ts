@@ -1,4 +1,4 @@
-import { adminEndedLine, DomainError, SCREEN_KEYS, screenLabelKey, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
+import { adminEndedLine, DomainError, profileForKind, suggestDeviceName, SCREEN_KEYS, screenLabelKey, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
 import type { EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import type Database from 'better-sqlite3';
@@ -104,6 +104,8 @@ function approvePage(ctx: { tenant_id: string; branch_id: string; offered: Recor
 <script>
 ${encodeCrockford128.toString()}
 ${adminEndedLine.toString()}
+${suggestDeviceName.toString()}
+${profileForKind.toString()}
 ${clientPrelude()}
 ${globalStateClient()}
 ${signInClient()}
@@ -293,10 +295,13 @@ async function approveForm(auth, deviceId, values) {
   let staff = [];
   let pending = [];
   let points = [];
+  let existingNames = [];
   try {
     const res = await call('/admin/queries/devices', { headers: adminHeaders(auth) });
     if (res.status === 200) {
       staff = res.body.data.staff || [];
+      // 05a v1.0.14 HA-9 (QA28 #6): the suggested name is the next free one among the unrevoked devices
+      existingNames = (res.body.data.devices || []).filter((d) => !d.revoked_at).map((d) => d.device_name);
       pending = res.body.data.pending_requests || [];
     } else if (res.body.error && res.body.error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId, res.body.error);
   } catch {}
@@ -317,13 +322,14 @@ async function approveForm(auth, deviceId, values) {
     if (k === 'tablet') return { access: 'everyone', staffIds: [], screens: ['dine_in', 'manager'] };
     return { access: 'everyone', staffIds: [], screens: ['takeaway', 'cashier', 'manager'] };
   };
+  // ⚠️ Changed by 05a v1.0.14 (HA-9, QA28 #6): one function, the next free "Counter N" / "Tablet N" (was a fixed "Counter 2").
+  const nameTemplates = { counter: T['approve.suggest_kiosk'], tablet: T['approve.suggest_tablet'], phone: T['approve.suggest_phone_of'], kds: T['approve.suggest_kds_of'], kdsNone: T['approve.suggest_kds'] };
   const suggestName = (k) => {
-    if (k === 'phone') { const who = personName(profile.staffIds[0]); return who ? t('approve.suggest_phone_of', { name: who }) : ''; }
-    if (k === 'cashier_kiosk') return t('approve.suggest_kiosk');
-    if (k === 'tablet') return t('approve.suggest_tablet');
-    if (k === 'kds') { const st = stations.find((item) => item.station_id === stationId); return st ? t('approve.preview_kds_name', { station: st.name }) : t('approve.suggest_kds'); }
-    return '';
+    const st = stations.find((item) => item.station_id === stationId);
+    return suggestDeviceName(k, existingNames, nameTemplates, personName(profile.staffIds[0]) || null, st ? st.name : null);
   };
+  // 05a v1.0.14 HA-10 (QA28 #7): once the approver changes access, people or screens, a type switch keeps them.
+  let touched = Boolean(kept.profile);
   let profile = Object.assign({ pointId: kept.pointId || null }, kept.profile || defaultsFor(kind));
   let nameEdited = Boolean(kept.nameEdited) || Boolean(waiting && waiting.device_name);
   let deviceName = kept.deviceName !== undefined ? kept.deviceName : waiting && waiting.device_name ? waiting.device_name : suggestName(kind);
@@ -342,6 +348,11 @@ async function approveForm(auth, deviceId, values) {
   seg.name = 'device_type';
   const kindField = field('approve.kind_label', seg);
   form.appendChild(kindField);
+  const kindNote = node('p', 'body pos-approve__kind-note');
+  kindNote.setAttribute('data-kind-note', '');
+  kindNote.setAttribute('role', 'status');
+  kindNote.hidden = true;
+  kindField.appendChild(kindNote);
   const tiles = node('div', 'pos-tiles');
   tiles.setAttribute('role', 'group');
   tiles.name = 'station_id';
@@ -413,7 +424,15 @@ async function approveForm(auth, deviceId, values) {
       kind = value;
       for (const other of opts) other.setAttribute('aria-pressed', String(other === opt));
       kindField.fail('');
-      profile = Object.assign({ pointId: null }, defaultsFor(kind));
+      // ⚠️ Changed by 05a v1.0.14 (HA-10, QA28 #7): was profile = defaultsFor(kind) on every switch, silently.
+      const switched = profileForKind(profile, touched, Object.assign({ pointId: null }, defaultsFor(kind)), kind === 'kds' ? [] : ctx.offered[kind] || []);
+      if (kind !== 'kds') profile = switched.profile;
+      else profile = Object.assign({ pointId: null }, defaultsFor(kind));
+      const notes = [];
+      if (kind !== 'kds' && switched.dropped.length > 0) notes.push(t('approve.dropped_' + kind, { screens: switched.dropped.map((key) => t(SCREEN_KEY[key])).join(', ') }));
+      if (kind !== 'kds' && switched.fellBack && switched.dropped.length > 0) notes.push(t('approve.kind_fell_back'));
+      kindNote.textContent = notes.join(' ');
+      kindNote.hidden = notes.length === 0;
       if (!nameEdited) { deviceName = suggestName(kind); nameInput.value = deviceName; }
       paintProfile();
       preview();
@@ -467,10 +486,11 @@ async function approveForm(auth, deviceId, values) {
       opt.type = 'button';
       opt.value = value;
       opt.setAttribute('aria-pressed', String(profile.access === value));
-      opt.addEventListener('click', () => { profile.access = value; if (value === 'everyone') profile.staffIds = []; accessField.fail(''); paintProfile(); });
+      opt.addEventListener('click', () => { touched = true; profile.access = value; if (value === 'everyone') profile.staffIds = []; accessField.fail(''); paintProfile(); });
       accessSeg.appendChild(opt);
     }
     chooser(peopleBox, staff.map((p) => [p.staff_id, p.display_name]), (id) => profile.staffIds.includes(id), (id) => {
+      touched = true;
       profile.staffIds = toggle(profile.staffIds, id);
       peopleField.fail('');
       if (kind === 'phone' && !nameEdited) { deviceName = suggestName(kind); nameInput.value = deviceName; }
@@ -478,6 +498,7 @@ async function approveForm(auth, deviceId, values) {
     });
     const offered = staffDevice ? ctx.offered[kind] || [] : [];
     chooser(screensBox, offered.map((key) => [key, t(SCREEN_KEY[key])]), (key) => profile.screens.includes(key), (key) => {
+      touched = true;
       profile.screens = toggle(profile.screens, key);
       if (!profile.screens.includes('pass')) profile.pointId = null;
       screensField.fail('');
