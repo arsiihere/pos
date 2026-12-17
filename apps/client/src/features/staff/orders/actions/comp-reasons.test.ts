@@ -66,7 +66,7 @@ describe('[02b v1.0.66 QA28-3] the comp reasons are the owner app\'s list, every
       expect(reasonChips(defaults).map((c) => compReasonText(c.code))).toEqual(ownerWords);
       expect(reasonChips(defaults).map((c) => reasonText(c.code, { kind_label_key: 'alert.comp.card' }))).toEqual(ownerWords);
     }
-    // and each chip's kind is its own (Staff meal → staff_meal …), so reporting files it under the same reason
-    expect(aBranchConfig().engine_settings.comp_reason_chip_kinds).toEqual(OWNER_APP.slice(0, 4));
+    // each chip's kind is its own (Staff meal → staff_meal …) in the cloud default: apps/cloud/test/db/
+    // comp-reasons-owner-list-migration.int.test.ts (the test fixture leaves the kinds key out, 08c #38)
   });
 });
