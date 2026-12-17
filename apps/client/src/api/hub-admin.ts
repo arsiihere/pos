@@ -73,7 +73,50 @@ export interface HubAdminOptions {
   storage?: Storage;
   readDeviceToken?: () => Promise<string | null>;
   readDeviceId?: () => Promise<string | null>;
+  /** 05a v1.0.14 HA-6: claim the Hub console's token on the hub machine; true when a token is now stored. */
+  claimConsole?: () => Promise<boolean>;
   onSignedOut: () => void;
+}
+
+/** 05a v1.0.14 HA-6: the page runs on the hub machine itself (POST /pair/console answers a loopback socket only). */
+export function onHubMachine(hostname: string): boolean {
+  return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(hostname);
+}
+
+function writeDeviceKeys(keys: Record<string, string>): Promise<void> {
+  return new Promise((resolve) => {
+    let request: IDBOpenDBRequest;
+    try {
+      request = indexedDB.open('pos-device', 1);
+    } catch {
+      resolve();
+      return;
+    }
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains('device')) request.result.createObjectStore('device');
+    };
+    request.onsuccess = () => {
+      const tx = request.result.transaction('device', 'readwrite');
+      for (const [key, value] of Object.entries(keys)) tx.objectStore('device').put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    };
+    request.onerror = () => resolve();
+  });
+}
+
+/** 05a v1.0.14 HA-6, 00 v1.21 HP-2: on the hub machine, a tab with no device token claims the Hub console. */
+export async function claimHubConsole(fetchFn: (input: string, init?: RequestInit) => Promise<Response>, base = ''): Promise<boolean> {
+  if (typeof location === 'undefined' || !onHubMachine(location.hostname)) return false;
+  try {
+    const response = await fetchFn(base + '/pair/console', { method: 'POST' });
+    if (response.status !== 200) return false;
+    const data = ((await response.json()) as { data: { device_id: string; device_token: string; device_type: string } }).data;
+    await writeDeviceKeys({ token: data.device_token, device_id: data.device_id, device_type: data.device_type });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 type Reply = { status: number; body: unknown } | null;
@@ -254,7 +297,8 @@ export function createHubAdmin(options: HubAdminOptions) {
     /** HP-5: why the last admin session ended (read once). */
     takeEnded: () => takeSessionEnded(storage),
     /** HP-5: a tab with no device token cannot sign in here; the sign-in says where hub admin opens instead. */
-    hasDeviceToken: async (): Promise<boolean> => (await readDeviceToken()) !== null,
+    hasDeviceToken: async (): Promise<boolean> =>
+      (await readDeviceToken()) !== null || ((await (options.claimConsole ?? (() => claimHubConsole(fetchFn, base)))()) && (await readDeviceToken()) !== null),
 
     // 00 §8.2: the admin roster and PIN login.
     roster: async (): Promise<HubResult<HubAdminRoster>> =>

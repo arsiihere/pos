@@ -42,6 +42,7 @@ import { registerStationSessionRoutes } from './auth/station-session.js';
 import { attachRouteGuards, swapDirectory, type RouteGroup } from './auth/guards.js';
 import { registerPairPage } from './auth/pair-page.js';
 import { registerPairRequestRoutes } from './auth/pair-requests.js';
+import { registerHubConsoleRoute } from './auth/hub-console.js'; // 00 v1.21 HP-2
 import { registerAddPrecookedStock } from './commands/add-precooked-stock.js';
 import { registerApprovePairingRequest } from './commands/approve-pairing-request.js';
 import { registerClearPinLockout } from './commands/clear-pin-lockout.js';
@@ -223,6 +224,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerSetStationPause(app);
   registerPairPage(app);
   registerPairRequestRoutes(app, deps);
+  registerHubConsoleRoute(app, deps); // 05a v1.0.14 HA-6
   registerQueryRoutes(app, deps);
   registerDevicesQuery(app);
   registerAdminSessionQuery(app); // 00 v1.21 HP-6

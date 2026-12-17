@@ -136,6 +136,38 @@ function readKey(db, key) {
     read.onerror = () => resolve(undefined);
   });
 }
+// ⚠️ 05a v1.0.14 HA-6, 00 v1.21 HP-2: on the hub machine itself (localhost) a tab with no device token, or one the hub
+// refuses, claims the Hub console's token (POST /pair/console answers a loopback socket only).
+function onHubMachine() {
+  return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname);
+}
+async function claimConsole(db) {
+  if (!onHubMachine()) return null;
+  let res;
+  try {
+    res = await call('/pair/console', { method: 'POST' });
+  } catch {
+    return null;
+  }
+  if (res.status !== 200) return null;
+  const store = (key, value) => new Promise((resolve) => {
+    const write = db.transaction('device', 'readwrite').objectStore('device').put(value, key);
+    write.onsuccess = () => resolve();
+    write.onerror = () => resolve();
+  });
+  await store('token', res.body.data.device_token);
+  await store('device_id', res.body.data.device_id);
+  await store('device_type', res.body.data.device_type);
+  return res.body.data.device_token;
+}
+// a token the hub refuses, on the hub machine: claim again and reload (never F02 there)
+async function reclaimOnRefused(error) {
+  if (!onHubMachine() || !error || (error.code !== 'DEVICE_TOKEN_INVALID' && error.code !== 'DEVICE_REVOKED')) return false;
+  const db = await openDeviceDb();
+  if ((await claimConsole(db)) === null) return false;
+  location.reload();
+  return true;
+}
 function deleteKey(db, key) {
   return new Promise((resolve) => {
     const del = db.transaction('device', 'readwrite').objectStore('device').delete(key);
@@ -223,7 +255,13 @@ function signIn(auth, why) {
         resolve();
       },
       onExpired: () => notHere(),
-      global: (error) => globalScreen(error, {}, { pairAgain }),
+      global: (error) => {
+        if (onHubMachine() && error && (error.code === 'DEVICE_TOKEN_INVALID' || error.code === 'DEVICE_REVOKED')) {
+          void reclaimOnRefused(error).then((done) => { if (!done) globalScreen(error, {}, { pairAgain }); });
+          return true;
+        }
+        return globalScreen(error, {}, { pairAgain });
+      },
     });
   });
 }
@@ -569,9 +607,9 @@ async function restart(auth, deviceId, error) {
   approveForm(auth, deviceId);
 }
 openDeviceDb().then(async (db) => {
-  const deviceToken = await readKey(db, 'token');
-  const deviceId = await readKey(db, 'device_id');
   const bootstrap = sessionStorage.getItem('admin_bootstrap') === '1';
+  const deviceToken = (await readKey(db, 'token')) || (bootstrap ? null : await claimConsole(db));
+  const deviceId = await readKey(db, 'device_id');
   if (!bootstrap && !deviceToken) return notHere();
   const auth = bootstrap ? {} : { authorization: 'Bearer ' + deviceToken };
   if (!sessionStorage.getItem('admin_session_token')) await signIn(auth);

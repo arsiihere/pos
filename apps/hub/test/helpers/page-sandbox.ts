@@ -161,6 +161,8 @@ export async function runPage(
     session?: Record<string, string>;
     search?: string;
     hash?: string;
+    /** location.hostname (05a v1.0.14 HA-6: `localhost` is the hub machine) */
+    hostname?: string;
     userAgent?: string;
     language?: string;
     local?: Record<string, string>;
@@ -230,7 +232,7 @@ export async function runPage(
       setItem: (key: string, value: string) => void session.set(key, String(value)),
       removeItem: (key: string) => void session.delete(key),
     },
-    location: { search: o.search ?? '', hash: o.hash ?? '', pathname: '/pair', assign: (url: string) => void assigned.push(String(url)) },
+    location: { search: o.search ?? '', hash: o.hash ?? '', hostname: o.hostname ?? '192.168.10.2', pathname: '/pair', reload: () => undefined, assign: (url: string) => void assigned.push(String(url)) },
     history: { replaceState() {} },
     navigator: { userAgent: o.userAgent ?? 'test', language: o.language ?? 'en-US' },
     window: {

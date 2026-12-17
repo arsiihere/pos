@@ -342,10 +342,31 @@ describe('[00 v1.21 HP-5] printers sign-in after the admin session ended', () =>
     expect(m.text()).not.toContain('paired again');
   });
 
+  it('[05a v1.0.14 HA-6] on the hub machine a tab with no device token claims the Hub console, then signs in', async () => {
+    sessionStorage.clear();
+    let token: string | null = null;
+    const hub = fakeHub({ 'GET /admin/login-roster': ok({ staff: [{ staff_id: 'S_MGR', display_name: 'Manager', role_names: ['Manager'], locked_until: null }], recovery_available: false }) });
+    const api = createPrintersApi({
+      fetch: hub.fetchFn,
+      readDeviceToken: async () => token,
+      readDeviceId: async () => null,
+      claimConsole: async () => {
+        token = 'CONSOLE';
+        return true;
+      },
+      onSignedOut: () => {},
+    });
+    m.render(<PrintersApp api={api} />);
+    await flush();
+    expect(m.container.querySelector('[data-admin-refused="no_device"]')).toBeNull();
+    expect(m.text()).toContain('Manager');
+    expect(hub.reads('/admin/login-roster')).toBe(1);
+  });
+
   it('a tab with no device token says where hub admin opens, never "paired again", and reads nothing', async () => {
     sessionStorage.clear();
     const hub = fakeHub({});
-    const api = createPrintersApi({ fetch: hub.fetchFn, readDeviceToken: async () => null, readDeviceId: async () => null, onSignedOut: () => {} });
+    const api = createPrintersApi({ fetch: hub.fetchFn, readDeviceToken: async () => null, readDeviceId: async () => null, claimConsole: async () => false, onSignedOut: () => {} });
     m.render(<PrintersApp api={api} />);
     await flush();
     const panel = m.container.querySelector('[data-admin-refused="no_device"]');

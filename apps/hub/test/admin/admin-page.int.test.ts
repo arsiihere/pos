@@ -404,6 +404,27 @@ describe('hub admin page (M86)', () => {
   });
 
   // 00 v1.21 HP-5 (QA28 #75): an ended admin session says why and how to sign in again; never "must be paired again".
+  // 05a v1.0.14 HA-6, 00 v1.21 HP-2: on the hub machine (localhost) a tab with no device token claims the Hub console
+  // and goes straight to the PIN sign-in; on a LAN address it does not ask.
+  it('[05a v1.0.14 HA-6] no device token on localhost → POST /pair/console, the token is stored, then the sign-in', async () => {
+    const source = await html();
+    const roster = { data: { staff: [{ staff_id: 'S_MGR', display_name: 'Imran', locked_until: null }], recovery_available: false } };
+    const asked: Array<{ url: string; auth?: string }> = [];
+    const fetch = (url: string, init?: unknown) => {
+      asked.push({ url, auth: ((init ?? {}) as { headers?: Record<string, string> }).headers?.authorization });
+      if (url === '/pair/console') return Promise.resolve(jsonResponse(200, { data: { device_id: 'D_CONSOLE', device_token: 'CONSOLE_TOKEN', device_type: 'cashier_kiosk' } }));
+      if (url === '/admin/login-roster') return Promise.resolve(jsonResponse(200, roster));
+      return Promise.reject(new Error(url));
+    };
+    const page = await runPage(source, { hostname: 'localhost', fetch });
+    expect(asked[0]!.url).toBe('/pair/console');
+    expect(asked.find((a) => a.url === '/admin/login-roster')?.auth).toBe('Bearer CONSOLE_TOKEN');
+    expect(page.store.get('token')).toBe('CONSOLE_TOKEN');
+    expect(textOf(page.screen)).toContain(EN['approve.who']);
+    const lan = await runPage(source, { fetch: () => Promise.reject(new Error('no request expected')) });
+    expect(textOf(lan.body)).toContain(EN['admin.not_here_title']);
+  });
+
   it('[00 v1.21 HP-5] idle 401 → the sign-in says "ended after 3 min without use"; ended → "signed out"; the sign-in card says the shared timeout', async () => {
     const source = await html();
     const roster = { data: { staff: [{ staff_id: 'S_MGR', display_name: 'Imran', locked_until: null }], recovery_available: false } };
