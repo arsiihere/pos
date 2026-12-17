@@ -4,7 +4,7 @@ import type { BranchConfig, EngineConfig, EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import type { HubDeps } from '../server.js';
 import { onBranchConfigApplied } from '../sync/branch-config-holder.js';
-import { counterDoneDrafts } from './fire-guard.js';
+import { counterStartDrafts } from './fire-guard.js';
 import { setEngineConfigOf } from './fires-tick.js';
 import { hostFlags } from './host-flags.js';
 import type { WriterTx } from './writer.js';
@@ -131,8 +131,8 @@ export function engineConfigHook(_prev: BranchConfig | null, next: BranchConfig,
 
 // ⚠️ 03a v1.2.19 LN-9 (QA12-9): a station switched to "Ready at once" finishes what it already has. When the apply turns
 // a station's `is_counter` from false / absent to true (01a v2.14), every engine line of it that is fired and not done
-// (stage 'added' with fired_at set, or 'cooking') gets, in the apply's own transaction, the drafts a counter line gets
-// at fire (LN-5; the shared counterDoneDrafts). prev null, a station already counter in prev, or turning it OFF → nothing.
+// (stage 'added' with fired_at set; ⚠️ 03a v1.2.24 LN-10: a 'cooking' one is already started, so untouched) gets, in the apply's own transaction, the drafts a counter line gets
+// at fire (LN-5; the shared counterStartDrafts — ⚠️ 03a v1.2.24 LN-10: the inferred Start only, never a Done). prev null, a station already counter in prev, or turning it OFF → nothing.
 // A held order's lines are unfired, so untouched (skipped all the same). 0 statements; never throws (log + skip).
 export function counterSwitchHook(prev: BranchConfig | null, next: BranchConfig, tx: WriterTx, log: { error: (obj: object, msg: string) => void }): void {
   try {
@@ -143,11 +143,11 @@ export function counterSwitchHook(prev: BranchConfig | null, next: BranchConfig,
     const switched = new Set(next.stations.filter((s) => s.is_counter === true && !wasCounter.has(s.station_id)).map((s) => s.station_id));
     if (switched.size === 0) return;
     const ids = Object.values(state.lines)
-      .filter((l) => switched.has(l.station_id) && ((l.stage === 'added' && l.fired_at !== null) || l.stage === 'cooking') && state.orders[l.order_id]?.held !== true)
+      .filter((l) => switched.has(l.station_id) && l.stage === 'added' && l.fired_at !== null && state.orders[l.order_id]?.held !== true)
       .map((l) => l.order_item_id);
     if (ids.length === 0) return;
     const now = tx.clock.branchNow();
-    tx.append(counterDoneDrafts(state, ids, now, { occurred_at: now, actor_id: null, device_id: 'hub' }));
+    tx.append(counterStartDrafts(state, ids, now, { occurred_at: now, actor_id: null, device_id: 'hub' }));
   } catch (err) {
     log.error({ err }, 'engine.counter_switch: skipped');
   }

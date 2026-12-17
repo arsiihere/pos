@@ -1,3 +1,4 @@
+import { pinDotCount } from '@pos/domain';
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 
@@ -51,7 +52,8 @@ export function PinPad({
   return (
     <div className={`pos-pin${error ? ' is-error' : ''}${disabled ? ' is-locked' : ''}`}>
       <div className="pos-pin__dots" aria-label={t('pin.label')}>
-        {Array.from({ length: PIN_MAX_LENGTH }, (_, i) => (
+        {/* ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #10): one dot per digit typed (was 6 slots for any PIN) */}
+        {Array.from({ length: pinDotCount(pin.length) }, (_, i) => (
           <span key={i} className={`pos-pin__dot${i < pin.length ? ' is-filled' : ''}`} />
         ))}
       </div>

@@ -129,6 +129,10 @@ test('[03b v1.0.45 KR3-1, v1.0.46 KR3-22, KR3-3, KR3-4] Taps3 on a no-screen and
   await noneOpen(page);
   expect(taps, 'Reprint').toBe(1);
 
+  // ⚠️ 03b v1.0.48 KQ28-6: the counter Kheer is started at its fire — its Ready is 1 tap
+  taps = 0;
+  await tap(card(tk).locator('.pl', { hasText: 'Kheer' }).getByRole('button', { name: 'Ready', exact: true }));
+  expect(taps, 'Counter Ready').toBe(1);
   // Takeaway: Bag ready → Handed to customer: 2 taps, the card leaves
   taps = 0;
   await expect(card(tk).locator(`.pl[data-id="${tk.ids[0]}"]`)).toHaveAttribute('data-state', 'tick', { timeout: 10_000 });

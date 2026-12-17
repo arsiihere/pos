@@ -319,11 +319,11 @@ describe('[01c-S03] choice group form', () => {
     expect(m.container.querySelector('.pos-gone button')?.textContent).toBe('Back to Choice groups');
   });
 
-  it('read-only (can_edit_tenant false): tenant fields locked, no Save or Applies to; branch rows stay editable', async () => {
+  it('read-only (can_edit_tenant false): tenant fields locked, no Applies to; branch rows stay editable, the page Save is for them (01c v1.8 ST-5)', async () => {
     const { api } = fakeApi(handler({ canEdit: false }));
     await form(api, 'MG2');
     expect(m.container.querySelector<HTMLInputElement>('input[name="name"]')?.disabled).toBe(true);
-    expect([...m.container.querySelectorAll('.pos-appbar button')].some((b) => b.textContent === 'Save')).toBe(false);
+    expect([...m.container.querySelectorAll('.pos-appbar button')].some((b) => b.textContent === 'Save')).toBe(true);
     expect([...m.container.querySelectorAll('button')].some((b) => b.textContent === 'Applies to…')).toBe(false);
     await click(branchRow('DHA').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     expect(branchRow('DHA').querySelector<HTMLButtonElement>('button[role="switch"]')?.disabled).toBe(false);
@@ -372,7 +372,7 @@ describe('[01c-S10] at each branch', () => {
     await click(branchRow('DHA').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     await click(branchRow('DHA').querySelector<HTMLButtonElement>('button[aria-label="Offered here: Roghni naan"]')!);
     setValue(branchRow('DHA').querySelector<HTMLInputElement>('input[aria-label="Price here: Garlic naan"]'), '70');
-    await click(branchRow('DHA').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     const put = lastWrite(calls);
     expect(put).toMatchObject({ method: 'PUT', url: '/v1/admin/modifier-groups/MG2/branches/B-DHA', key: undefined });
     expect(put.body).toEqual({
@@ -382,7 +382,7 @@ describe('[01c-S10] at each branch', () => {
         { option_id: 'O6', is_offered: true, price_minor_override: 7000 },
       ],
     });
-    expect(branchRow('DHA').querySelector('.pos-btn--row')).toBeNull();
+    expect(branchRow('DHA').querySelector('[data-unsaved]')).toBeNull();
   });
 
   it('[01c-B05] F1: a required group with nothing offered warns inside the row and still saves', async () => {
@@ -394,7 +394,7 @@ describe('[01c-S10] at each branch', () => {
     expect(branchRow('Johar Town').querySelector('[data-f1]')?.textContent).toContain(
       "Nothing is offered here, so items that need “Spice level” can't be ordered at Johar Town.",
     );
-    await click(branchRow('Johar Town').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect((lastWrite(calls).body as { options: unknown[] }).options).toHaveLength(3);
   });
 
@@ -403,7 +403,7 @@ describe('[01c-S10] at each branch', () => {
     await form(api, 'MG2');
     await click(branchRow('Gulberg').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     await click(branchRow('Gulberg').querySelector<HTMLButtonElement>('button[aria-label="Offered here: Naan"]')!);
-    await click(branchRow('Gulberg').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(branchRow('Gulberg').querySelector('[data-stale]')).not.toBeNull();
     expect(m.container.querySelectorAll('[data-stale]')).toHaveLength(1);
     expect(button(m.container.querySelector('.pos-appbar')!, 'Save').disabled).toBe(false);
@@ -480,12 +480,12 @@ describe('[01c-D review fixes]', () => {
     await form(api, 'MG2');
     await click(branchRow('DHA').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     await click(branchRow('DHA').querySelector<HTMLButtonElement>('button[aria-label="Offered here: Naan"]')!);
-    await click(branchRow('DHA').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     fresh = true;
     await click(button(branchRow('DHA').querySelector('[data-stale]')!, 'Reload'));
     expect(branchRow('DHA').querySelector('[data-option-id="O8"]')).not.toBeNull();
     await click(branchRow('DHA').querySelector<HTMLButtonElement>('button[aria-label="Offered here: Roghni naan"]')!);
-    await click(branchRow('DHA').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(branchRow('DHA').querySelector('[data-option-id="O5"] .pos-field__error')?.textContent).toBe('This no longer exists. Pick another one.');
   });
 

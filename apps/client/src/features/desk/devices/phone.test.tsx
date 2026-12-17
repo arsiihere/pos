@@ -108,17 +108,19 @@ describe('[05 v1.0.43 DU-25] PhoneApprove: the request card on the approver’s 
 });
 
 describe('[05 v1.0.43 DU-25] PhoneApprovePin: approve with the approver’s own PIN (01d AnswerRequest, PIN in the pad)', () => {
-  it('Approve opens the PIN: "Your PIN to approve", 4 dots, the 3 × 4 keypad (empty key, 0, ⌫); nothing sent yet', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #10): no dots before a digit is typed (was 4 empty ones), one per digit typed
+  it('Approve opens the PIN: "Your PIN to approve", no dots yet, the 3 × 4 keypad (empty key, 0, ⌫); nothing sent yet', async () => {
     const { fx } = await phone();
     m.click(m.button('Approve'));
     await flush(2);
     expect($('.ph-card b.dk-u4-center')!.textContent).toBe('Your PIN to approve');
-    expect($$('.ph-pin span').length).toBe(4);
+    expect($$('.ph-pin span').length).toBe(0);
     expect(txt('.tk-keypad button')).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']);
     expect($('.ph-acts')).toBeNull();
     expect($('.dk-u4-mini')).toBeNull();
     await keys('1', '2');
     expect($$('.ph-pin span.on').length).toBe(2);
+    expect($$('.ph-pin span').length).toBe(2);
     expect(($('.dk-u4-pinok') as HTMLButtonElement).disabled).toBe(true);
     expect(fx.answers()).toEqual([]);
   });

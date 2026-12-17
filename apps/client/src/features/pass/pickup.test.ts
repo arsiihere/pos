@@ -226,4 +226,42 @@ describe('[03b v1.0.16 §3.4 Bill freshness (R3-M-4; tests 118, 119)] billing el
       vi.useRealTimers();
     }
   });
+
+  // ⚠️ 03b v1.0.48 KQ28-4 (b) (QA27 #49: "Bag ready" then "Handed to customer" quickly left the card orange): the tap's own
+  // fresh read was dropped when a later read started (a bill event's re-read, a background read) → null → "offline"
+  it('[03b v1.0.48 KQ28-4] a tap\'s fresh read answers even when a later read starts before it lands; current still takes only the newest', async () => {
+    vi.useFakeTimers();
+    try {
+      const live = createLiveBus();
+      let resolveTap: (v: unknown) => void = () => undefined;
+      let resolveLater: (v: unknown) => void = () => undefined;
+      const answers: Array<Promise<unknown>> = [
+        Promise.resolve({ ok: true, data: { orders: [] } }),
+        new Promise((r) => (resolveTap = r)),
+        new Promise((r) => (resolveLater = r)),
+      ];
+      const read = vi.fn(() => answers.shift()! as never);
+      let now = 1_000;
+      const bills = createBillEligibility({ live, read, now: () => now });
+      bills.start();
+      await vi.advanceTimersByTimeAsync(0);
+      now = 2_000;
+      const tap = bills.fresh();
+      // a bill event during the tap's read: invalidate, then its re-read after 1 s, still in flight
+      live.frame({ type: 'event', seq: 7, event: { event_id: 'E7', event_type: 'OrderLinesAdded', schema_version: 1, payload: {} } } as WsServerMessage);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read).toHaveBeenCalledTimes(3);
+      resolveTap({ ok: true, data: { orders: [row('B', 'takeaway', { state: 'paid', due_minor: 0 })] } });
+      const got = await tap;
+      expect(got, 'the tap gets its own answer, never null').not.toBeNull();
+      expect(eligibilityOf(got, { order_id: 'B', order_type: 'takeaway', placed_at: 0 }).state).toBe('paid');
+      expect(bills.current(), 'a superseded answer never becomes current').toBeNull();
+      resolveLater({ ok: true, data: { orders: [row('B', 'takeaway', { state: 'due', due_minor: 5 })] } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(eligibilityOf(bills.current(), { order_id: 'B', order_type: 'takeaway', placed_at: 0 }).state).toBe('due');
+      bills.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

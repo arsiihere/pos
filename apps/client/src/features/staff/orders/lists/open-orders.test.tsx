@@ -404,3 +404,32 @@ describe('[02a v1.1.33 DN-103, QA25T-16] a dine-in row reads "Not tracked" only 
     expect(d1!.textContent).not.toContain('Not tracked');
   });
 });
+
+// ⚠️ 02b v1.0.66 QA28-1 (QA27 #29, Major): a counter with the Parking screen starts a parking order from that screen —
+// New car order opens the plate / car type step straight away (never Dine in › New order › Parking)
+describe('[02b v1.0.66 QA28-1] the Parking screen starts a parking order', () => {
+  const drafts: DraftStore = { put: vi.fn(async () => {}), get: vi.fn(async () => null), list: vi.fn(async () => []), remove: vi.fn(async () => {}) } as unknown as DraftStore;
+  it('a kiosk with the Parking screen: New car order → the parking details step (plate, car type), not the Takeaway / Parking choice', async () => {
+    const v = await show(setup({ screens: ['takeaway', 'parking', 'dine_in', 'cashier'], device: 'cashier_kiosk', takeOrder: true }), <OpenOrders />, drafts);
+    const btn = v.container.querySelector<HTMLButtonElement>('[data-new-car]');
+    expect(btn?.textContent).toBe('New car order');
+    act(() => btn!.click());
+    await flush();
+    const dlg = v.container.querySelector('[role="dialog"]');
+    expect(dlg).not.toBeNull();
+    expect(dlg!.textContent).not.toContain('Takeaway');
+    expect(dlg!.querySelector('input')).not.toBeNull();
+  });
+  it('no Parking screen on the profile, a dine-in list or a dine-in-only profile: no New car order', async () => {
+    for (const [screens, node] of [
+      [['takeaway', 'cashier'], <OpenOrders key="a" />],
+      [['dine_in'], <OpenOrders key="b" />],
+      [['takeaway', 'parking', 'dine_in'], <OpenOrders key="c" type="dine_in" />],
+    ] as const) {
+      const v = await show(setup({ screens: [...screens], device: 'cashier_kiosk', takeOrder: true }), node, drafts);
+      expect(v.container.querySelector('[data-new-car]')).toBeNull();
+      v.unmount();
+      view = null;
+    }
+  });
+});

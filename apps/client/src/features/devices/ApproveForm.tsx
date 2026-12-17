@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
+import { profileForKind, screensOffered, suggestDeviceName, type DeviceType, type ScreenKey } from '@pos/domain';
 import type { HubError } from '../../api/hub-admin';
 import { SLOW_AFTER_MS } from '../../components/BusyButton';
 import { t } from '../../i18n';
@@ -70,12 +70,24 @@ export function usePlaces(api: DevicesApi) {
   return { points, stations };
 }
 
-/** §6.3: "Counter 2" for a kiosk, "Ali's phone" for a phone (needs the picked person), else "Tablet". */
-export function suggestName(hardware: DeviceType, firstPerson: string | null): string {
-  if (hardware === 'phone') return firstPerson === null ? '' : `${firstPerson}'s phone`;
-  if (hardware === 'cashier_kiosk') return 'Counter 2';
-  if (hardware === 'kds') return 'Kitchen screen';
-  return 'Tablet 1';
+/** ⚠️ Changed by 05a v1.0.14 (HA-9, QA28 #6): one function (`suggestDeviceName`): the next free "Counter N" / "Tablet N"
+ *  among the unrevoked devices (was a fixed "Counter 2"), "Ali's phone" once a person is picked, "Kitchen screen" for a kds. */
+export function suggestName(hardware: DeviceType, firstPerson: string | null, existingNames: readonly string[] = [], station: string | null = null): string {
+  const templates = {
+    counter: t('devices.suggest.counter'),
+    tablet: t('devices.suggest.tablet'),
+    phone: t('devices.suggest.phone'),
+    kds: t('devices.suggest.kds'),
+    kdsNone: t('devices.suggest.kds_none'),
+  };
+  return suggestDeviceName(hardware, existingNames, templates, firstPerson, station);
+}
+
+/** 05a v1.0.14 HA-10 (QA28 #7): the note under the type after a switch dropped screens ('' when none). */
+export function droppedNote(hardware: DeviceType, dropped: readonly ScreenKey[], fellBack: boolean): string {
+  if (dropped.length === 0 || hardware === 'kds') return '';
+  const line = t(`devices.form.dropped_${hardware}` as MessageKey).split('{screens}').join(dropped.map(screenLabel).join(', '));
+  return fellBack ? `${line} ${t('devices.form.fell_back')}` : line;
 }
 
 export function ProfileFields({
@@ -218,11 +230,14 @@ export function ApproveForm({
   api,
   request,
   people,
+  existingNames = [],
   onDone,
   onCancel,
 }: {
   api: DevicesApi;
   people: PickPerson[];
+  /** 05a v1.0.14 HA-9: the names of the unrevoked devices, for the next free "Counter N" */
+  existingNames?: readonly string[];
   /** the waiting request this approves, or null for a request the approver has only a code for */
   request: PendingRequest | null;
   onDone: () => void;
@@ -233,9 +248,12 @@ export function ApproveForm({
   const [preset, setPreset] = useState(false); // OT-1: the "Order taker tablet" preset is picked
   const [code, setCode] = useState(''); // always typed, never prefilled (§6.3)
   const given = request?.device_name.trim() ?? '';
-  const [name, setName] = useState(given !== '' ? given : suggestName(hint ?? 'cashier_kiosk', null));
+  const [name, setName] = useState(given !== '' ? given : suggestName(hint ?? 'cashier_kiosk', null, existingNames));
   const [edited, setEdited] = useState(given !== '');
   const [profile, setProfile] = useState<Profile>(defaultsFor(hint));
+  // 05a v1.0.14 HA-10 (QA28 #7): once access, people or screens were changed, a type switch keeps them
+  const [touched, setTouched] = useState(false);
+  const [note, setNote] = useState('');
   const [stationId, setStationId] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<{ text: string; stale: boolean } | null>(null);
@@ -246,13 +264,19 @@ export function ApproveForm({
       setPreset(true);
       setHardware('tablet');
       setProfile(orderTakerProfile());
-      if (!edited) setName(suggestName('tablet', null));
+      setNote('');
+      if (!edited) setName(suggestName('tablet', null, existingNames));
       return;
     }
     setPreset(false);
     setHardware(h);
-    setProfile(defaultsFor(h));
-    if (!edited) setName(suggestName(h, null));
+    // ⚠️ Changed by 05a v1.0.14 (HA-10, QA28 #7): was setProfile(defaultsFor(h)) on every switch, silently
+    const current = { ...profile, pointId: profile.pointId === '' ? null : profile.pointId };
+    const next = profileForKind(current, touched && h !== 'kds', { ...defaultsFor(h), pointId: null }, screensOffered(h));
+    setProfile({ ...next.profile, screens: next.profile.screens as ScreenKey[], pointId: next.profile.pointId ?? '' });
+    setNote(droppedNote(h, next.dropped as ScreenKey[], next.fellBack));
+    const first = people.find((x) => x.staff_id === next.profile.staffIds[0]);
+    if (!edited) setName(suggestName(h, h === 'phone' && first !== undefined ? first.display_name : null, existingNames));
   };
   const isKds = hardware === 'kds';
   const ready = code.trim() !== '' && name.trim() !== '' && (isKds ? stationId !== '' : profileReady(profile));
@@ -298,6 +322,11 @@ export function ApproveForm({
           ))}
           <option value={ORDER_TAKER}>{t('devices.hw.order_taker')}</option>
         </select>
+        {note !== '' && (
+          <small role="status" data-kind-note="">
+            {note}
+          </small>
+        )}
       </label>
       {isKds ? (
         <label className="dv__field" data-field="station">
@@ -316,6 +345,7 @@ export function ApproveForm({
           hardware={hardware}
           value={profile}
           onChange={(next) => {
+            setTouched(true);
             setProfile(next);
             const first = people.find((x) => x.staff_id === next.staffIds[0]);
             if (!edited && hardware === 'phone' && first !== undefined) setName(suggestName('phone', first.display_name));

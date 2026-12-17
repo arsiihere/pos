@@ -18,27 +18,40 @@ import { goldenService, EXPECT, g, tileOf, payAtHub, tickets, bilal, sana, kashi
 
 goldenService();
 
-// ⚠️ 02a v1.1.22 DN-69 (QA16-4 MAJOR · QA16-2): after Ask for bill the tile reads "Bill asked", like Needs you and the desk —
-// counter items ready never lead the face ("Counter ready · Ready" was QA16's T7, T10, T11, T12, Family 2) nor make it green.
-test('[golden service 22 · QA16-4, QA16-2] a Raita ready at the counter: the tile is never green "Ready · 1"; after Ask for bill it reads Bill asked', async ({ request }) => {
+// ⚠️ 02a v1.1.22 DN-69 (QA16-4 MAJOR · QA16-2): after Ask for bill the tile reads "Bill asked", like Needs you and the desk.
+// ⚠️ 03b v1.0.48 KQ28-1 / 02a v1.1.35 DN-105 (owner ruling 11): a Raita is a Pass line now — it arrives on the Pass done,
+// the tile reads it as the Pass's food ("Food ready", the kitchen's rule), never "Counter ready"; it goes out with the
+// card's hand-over, is served, and then Ask for bill reads "Bill asked" (QA16-4 unchanged).
+test('[golden service 22 · QA16-4, 03b v1.0.48 KQ28-1] a Raita (Ready at once) waits on the Pass, Ready tapped: the tile reads Food ready, never Counter ready; handed over and served, Ask for bill reads Bill asked', async ({ request }) => {
   const { table, page: t } = await freeTable(request, anyFrom(['T5', 'T6', 'T1', 'T3', 'T4', 'T9', 'T10', 'T11']));
   await openFree(t, table);
   await ui.startRound(t);
   await ui.addItem(t, 'Raita', 1);
   await ui.send(t);
   await minutes(1);
-  await expect.poll(() => tileOf(request, bilal, table).then((x) => x.counter_ready_units), { timeout: 15_000 }).toBe(1);
+  // ⚠️ 03b v1.0.48 KQ28-6 / 03a v1.2.24 LN-10 (owner ruling 17): the Pass person taps Ready on the Raita first
+  const pass = screens['pass']!.page;
+  const card = newestCard(pass, table);
+  await expect(card.locator('.pl', { hasText: 'Raita' }).first(), 'KQ28-1: the Raita row is on the Pass card').toBeVisible({ timeout: 15_000 });
+  await expect(card.getByRole('button', { name: /^Start/ }), 'KQ28-1 (#28): no Start on a Ready-at-once line').toHaveCount(0);
+  await ui.passCounterReady(card, 'Raita');
+  await expect.poll(() => tileOf(request, bilal, table).then((x) => [x.ready_units, x.counter_ready_units]), { timeout: 15_000 }).toEqual([1, 0]);
   await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf(table));
   const tile = t.locator(`button[data-table="${tableId(table)}"]`);
-  await expect.soft(tile, 'QA16-2: counter items alone are never Ready · n').not.toContainText('Ready ·', { timeout: 15_000 });
-  await expect.soft(tile, 'QA16-2: never green').not.toHaveClass(/dn-t--ready/);
+  await expect.soft(tile, 'DN-105: the Pass holds the Raita — Food ready').toContainText('Food ready', { timeout: 15_000 });
+  await expect.soft(tile, 'DN-105: never Counter ready').not.toContainText('Counter ready');
+  await card.getByRole('button', { name: 'Hand over' }).click();
+  await pass.locator('[data-picker] .rcv', { hasText: 'Bilal' }).click();
+  await expect(pass.locator('[data-picker]')).toHaveCount(0);
   await ui.openTable(t, table, floorOf(table));
+  await ui.sheet(t).getByRole('button', { name: new RegExp(`^Served all 1 to ${table}`) }).click();
+  await expect.poll(() => tileOf(request, bilal, table).then((x) => [x.ready_units, x.handed_units ?? 0]), { timeout: 15_000 }).toEqual([0, 0]);
   const sent = t.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/request-bill'), { timeout: 20_000 });
   await ui.askForBill(t);
   expect((await sent).status()).toBe(200);
   await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf(table));
   await expect.soft(tile, 'QA16-4: the tile reads Bill asked').toContainText('Bill asked', { timeout: 15_000 });
-  await expect.soft(tile, 'QA16-4: never Counter ready · Ready').not.toContainText('Counter ready');
+  await expect.soft(tile, 'QA16-4: never Counter ready').not.toContainText('Counter ready');
 });
 
 // ⚠️ 02b v1.0.51 DN-B58 (QA16-7 MAJOR): an offline tablet takes a new round from the floor — Add opens the order screen

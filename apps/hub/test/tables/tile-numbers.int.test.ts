@@ -233,8 +233,9 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     expect(tileOf(FX.table).held_orders).toBe(0);
   });
 
-  // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): counted apart as counter_ready_units ("Drinks ready"), never as Food ready
-  it('[02a v1.1.19 DN-52, v1.1.20 DN-57; 03b v1.0.28 KQ13-1, QA13-1, QA14-13] a dine-in "Ready at once" line done at its fire: no Pass point, the tile counts it as counter_ready_units (never ready_lines / ready_units: "Food ready" is the kitchen\'s); served → 0; a takeaway counter line keeps its point', () => {
+  // ⚠️ 02a v1.1.35 DN-105 / 03b v1.0.48 KQ28-1 (owner ruling 11, QA27 #48): a counter line waits at the Pass like any
+  // dish and goes out with the hand-over — "Food ready" at the Pass, then "With you", then served (was DN-52 / DN-57)
+  it('[02a v1.1.35 DN-105; 03b v1.0.48 KQ28-1, QA27 #48] a dine-in "Ready at once" line done at its fire has its Pass point: ready_lines / ready_units count it, counter_ready_units 0; Ready + Hand over → handed (With you); served → 0; a takeaway counter line keeps its point', async () => {
     registerTileMarks(readyTileMarks);
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const a = order('SEAT1', ['C1']);
@@ -244,11 +245,14 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     fireLines(hub, FX.station, ['C1', 'TK1']);
     startAndDone(a, ['C1']);
     startAndDone(t, ['TK1']);
-    expect(pointOfLine(engine(), 'C1')).toBeNull();
+    expect(pointOfLine(engine(), 'C1')).toBe(POINT);
     expect(pointOfLine(engine(), 'TK1')).toBe(POINT);
-    expect(tileOf(FX.table)).toMatchObject({ ready_lines: 0, ready_units: 0, counter_ready_units: 1 });
+    expect(tileOf(FX.table)).toMatchObject({ ready_lines: 1, ready_units: 1, counter_ready_units: 0, counter_item_ids: [] });
+    expect(await ready(a)).toBe(200);
+    await handover(a);
+    expect(tileOf(FX.table)).toMatchObject({ ready_lines: 0, ready_units: 0, handed_units: 1, handed_item_ids: ['C1'], counter_ready_units: 0 });
     serveLines(hub, a, ['C1']);
-    expect(tileOf(FX.table)).toMatchObject({ ready_lines: 0, ready_units: 0, counter_ready_units: 0 });
+    expect(tileOf(FX.table)).toMatchObject({ ready_lines: 0, ready_units: 0, handed_units: 0, counter_ready_units: 0 });
   });
 
   it('[02a #80] [03b DN-K2] statements: 3 with no registration; + 1 per registered reader (the 03b reader is 1 for 80 seatings); held_orders adds none', () => {
@@ -365,7 +369,7 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     expect(atPass()).toBe(0);
   });
 
-  it('[02a v1.1.31 DN-94, QA23-9] a counter line done at its fire is named in counter_item_ids; served → gone', () => {
+  it('[02a v1.1.35 DN-105, QA27 #48] a counter line is never named in counter_item_ids while it has a Pass point (the at-Pass list takes it); served → gone', () => {
     registerTileMarks(readyTileMarks);
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const a = order('SEAT1', ['C1']);
@@ -373,8 +377,8 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     swapBranchConfig({ ...e, config: { ...e.config, stations: e.config.stations.map((s) => (s.station_id === FX.station ? { ...s, is_counter: true } : s)) } });
     fireLines(hub, FX.station, ['C1']);
     startAndDone(a, ['C1']);
-    expect(tileOf(FX.table)).toMatchObject({ counter_ready_units: 1, counter_item_ids: ['C1'], handed_item_ids: [] });
+    expect(tileOf(FX.table)).toMatchObject({ counter_ready_units: 0, counter_item_ids: [], ready_units: 1, handed_item_ids: [] });
     serveLines(hub, a, ['C1']);
-    expect(tileOf(FX.table)).toMatchObject({ counter_ready_units: 0, counter_item_ids: [] });
+    expect(tileOf(FX.table)).toMatchObject({ counter_ready_units: 0, counter_item_ids: [], ready_units: 0 });
   });
 });

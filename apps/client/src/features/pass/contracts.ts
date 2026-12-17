@@ -43,6 +43,8 @@ export interface PointStation {
   dark: boolean;
   /** HK2, Q-45: no kitchen screen (the Pass shows "No screen" and Start / Done); absent before HK2 */
   screenless?: boolean;
+  /** ⚠️ 03b v1.0.48 KQ28-1: a "Ready at once" (counter) station — its lines arrive done, no Start / Done; absent = false */
+  ready_at_once?: boolean;
 }
 
 export interface PointOrder {

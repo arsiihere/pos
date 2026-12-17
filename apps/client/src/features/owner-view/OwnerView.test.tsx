@@ -2105,3 +2105,100 @@ describe('[re-check F1] no screen describes void value the old way', () => {
     expect(m.text()).toContain('وائیڈ کی مالیت منظور شدہ وائیڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم ہیں');
   });
 });
+
+// 07 v0.9.11 §25 (QA27 #68 #69 #80 #82 #58): the day list, a date's places and the whole-date lists.
+describe('[07 v0.9.11] QA28 day picker and labels', () => {
+  const s0 = HOME.sessions[0]!;
+  // three sessions on today's date (11 Dec): DR-0342, DR-0343 closed, the third still open
+  const DAYS3 = [
+    { ...DAYS[0]!, business_day_id: 'BD-11c' },
+    { ...DAYS[0]!, business_day_id: 'BD-11b', z_no: 343, closed: true },
+    { ...DAYS[0]!, business_day_id: 'BD-11a', z_no: 342, closed: true },
+    ...DAYS.slice(1),
+  ];
+  const sess = (id: string, z_no: number | null) => ({ ...s0, business_day_id: id, z_no, closed: z_no !== null });
+  const homeFor = (id: string | null) =>
+    Promise.resolve(
+      id === null
+        ? homeOf({ scope: 'date', sessions: [sess('BD-11a', 342), sess('BD-11b', 343), sess('BD-11c', null)] })
+        : homeOf({ scope: 'session', open: id === 'BD-11c', sessions: [sess(id, id === 'BD-11a' ? 342 : id === 'BD-11b' ? 343 : null)] }),
+    );
+  const api3 = () => fixtureApi({ days: () => Promise.resolve({ ok: true, data: DAYS3 }), home: homeFor });
+
+  it('[07 v0.9.11 OV-1] the day list re-reads with Home and when the picker opens: a day that closed is no longer "live"', async () => {
+    let closed = false;
+    const days = vi.fn(() => Promise.resolve({ ok: true as const, data: closed ? DAYS.map((d) => (d.business_day_id === 'BD-11' ? { ...d, closed: true, z_no: 342, sales_minor: 30_000_000 } : d)) : DAYS }));
+    await show(fixtureApi({ days }).api);
+    const first = days.mock.calls.length;
+    expect(first).toBeGreaterThanOrEqual(1);
+    m.click(q('[data-session]'));
+    await flush();
+    expect(q('[data-day="BD-11"] .ov-live')).not.toBeNull();
+    m.click(m.button('Close'));
+    closed = true;
+    m.click(q('[data-session]'));
+    await flush();
+    expect(days.mock.calls.length).toBeGreaterThan(first);
+    expect(q('[data-day="BD-11"] .ov-live')).toBeNull();
+    expect(q('[data-day="BD-11"]')?.textContent).toContain('DR-0342');
+    expect(q('[data-day="BD-11"]')?.textContent).toContain('Rs 300,000');
+  });
+
+  it('[07 v0.9.11 OV-2] each session of a date says its own place, oldest first; Home names the first', async () => {
+    window.location.hash = '#/?day=BD-11c';
+    await show(api3().api);
+    m.click(q('[data-session]'));
+    await flush();
+    expect(q('[data-day="BD-11a"]')?.textContent).not.toContain('day on this date');
+    expect(q('[data-day="BD-11b"]')?.textContent).toContain('2nd day on this date');
+    expect(q('[data-day="BD-11c"]')?.textContent).toContain('3rd day on this date');
+    expect(q('[data-day="BD-11c"]')?.textContent).toContain('open day');
+    m.click(m.button('Close'));
+    expect(q('[data-day2]')?.textContent).toContain('3rd day on this date');
+    expect(q('[data-day2]')?.textContent).toContain('DR-0342');
+    setLanguage('ur');
+    expect(ur['owner_view.picker.nth']).toBe('اس تاریخ کا {n}واں دن');
+  });
+
+  it('[07 v0.9.11 OV-3] a whole-date list names every session, the open one as "open day"', async () => {
+    await show(api3().api);
+    expect(q('[data-whole-date]')?.textContent).toBe('Whole date: DR-0342 + DR-0343 + open day');
+    expect(q('[data-session]')?.textContent).toBe('Today · 11 Dec · whole date (DR-0342 + DR-0343 + open day)');
+    m.click(q('[data-tab="sales"]'));
+    await flush();
+    expect(q('[data-session]')?.textContent).toBe('Today · 11 Dec · whole date (DR-0342 + DR-0343 + open day)');
+  });
+
+  it('[07 v0.9.11 OV-4] a picked session on Today keeps its number (or "open day") in the header', async () => {
+    window.location.hash = '#/?day=BD-11b';
+    await show(api3().api);
+    expect(q('[data-session]')?.textContent).toBe('Today · 11 Dec · DR-0343');
+    await act(async () => {
+      window.location.hash = '#/?day=BD-11c';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(q('[data-session]')?.textContent).toBe('Today · 11 Dec · open day');
+  });
+
+  it('[07 v0.9.11 OV-5] a picked session of a two-session date: Sales and Leakage say they show the whole date; a one-session date keeps the day', async () => {
+    window.location.hash = '#/?tab=leakage&day=BD-5a';
+    const { api, calls } = fixtureApi();
+    await show(api);
+    expect(calls).toContain('leaks:2026-12-05..2026-12-05');
+    expect(q('[data-picked-whole]')?.textContent).toBe('You picked DR-0336. Sales and Leakage show the whole date: DR-0336 + DR-0337. Home shows DR-0336 alone.');
+    m.click(q('[data-tab="home"]'));
+    await flush();
+    expect(q('[data-picked-whole]')).toBeNull();
+    await act(async () => {
+      window.location.hash = '#/?tab=leakage&day=BD-10';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(calls).toContain('leaks:2026-12-10..2026-12-10');
+    expect(q('[data-session]')?.textContent).toBe('Yesterday · 10 Dec');
+    expect(q('[data-picked-whole]')).toBeNull();
+  });
+});

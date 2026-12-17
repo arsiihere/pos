@@ -1,8 +1,6 @@
 import type { DeviceProfileSetPayload, EventDraft } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
-import { deviceProfile, listedAdminDeviceCount, loadDeviceProfiles } from '../../src/auth/device-profile';
-import { StaffDirectory } from '../../src/auth/staff-directory';
-import { aDirectory } from '../helpers/fixtures';
+import { deviceProfile, adminDeviceCount, loadDeviceProfiles } from '../../src/auth/device-profile';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, pairDevice, type TestHub } from '../helpers/test-hub';
 
@@ -64,7 +62,7 @@ describe('[05a §4.2] deviceProfile memory map', () => {
     setProfile(h, { device_id: deviceId, access: 'listed', staff_ids: ['S_MGR'], screens: ['takeaway', 'cashier'], point_id: 'pt-2' });
     const counter = statementCounter(h.deps.db);
     expect(deviceProfile(deviceId)).toEqual({ access: 'listed', staff_ids: new Set(['S_MGR']), screens: ['takeaway', 'cashier'], point_id: 'pt-2', needs_review: false });
-    expect(listedAdminDeviceCount(StaffDirectory.fromInput(await aDirectory()))).toBe(1);
+    expect(adminDeviceCount()).toBe(1);
     expect(counter.count).toBe(0);
     setProfile(h, { device_id: deviceId, access: 'everyone', staff_ids: [], screens: ['takeaway'], profile_version: 2, cause: 'directory', needs_review: true });
     expect(deviceProfile(deviceId)).toEqual({ access: 'everyone', staff_ids: new Set(), screens: ['takeaway'], point_id: null, needs_review: true });
@@ -94,47 +92,35 @@ describe('[05a §4.2] deviceProfile memory map', () => {
 
   it('[05a RF-2] after DeviceRevoked, deviceProfile(id) is undefined and the M-8 count drops the device', async () => {
     const h = await hub();
-    const dir = StaffDirectory.fromInput(await aDirectory());
     const a = pairDevice(h, { type: 'phone', ownerStaffId: 'S_MGR' }).deviceId;
     const b = pairDevice(h, { type: 'tablet' }).deviceId;
     setProfile(h, { device_id: a, access: 'listed', staff_ids: ['S_MGR'] });
     setProfile(h, { device_id: b, access: 'listed', staff_ids: ['S_OWNER'] });
-    expect(listedAdminDeviceCount(dir)).toBe(2);
+    expect(adminDeviceCount()).toBe(2);
     revoke(h, a);
     expect(deviceProfile(a)).toBeUndefined();
     expect(deviceProfile(b)).toBeDefined();
-    expect(listedAdminDeviceCount(dir)).toBe(1);
+    expect(adminDeviceCount()).toBe(1);
   });
 
-  it('[05a M-8] listedAdminDeviceCount: 0 / 1 / 2 (everyone devices and listed devices with no manage-devices holder do not count); no statement', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-5): every unrevoked, profiled staff device can open hub admin (HA-1), so it counts,
+  // everyone or listed, whoever is on the list; a device with no profile does not (`board` is not built).
+  it('[05a v1.0.14 HA-5] [05a M-8] adminDeviceCount: every profiled staff device counts, a device with no profile does not, revoked drops; no statement', async () => {
     const h = await hub();
-    const input = await aDirectory();
-    const dir = StaffDirectory.fromInput(input);
+    const bare = pairDevice(h, { type: 'cashier_kiosk' }).deviceId;
     const kiosk = pairDevice(h, { type: 'cashier_kiosk' }).deviceId;
     const cashTab = pairDevice(h, { type: 'tablet' }).deviceId;
-    const mgrPhone = pairDevice(h, { type: 'phone', ownerStaffId: 'S_MGR' }).deviceId;
-    const mixed = pairDevice(h, { type: 'tablet' }).deviceId;
-    setProfile(h, { device_id: kiosk, access: 'everyone' });
-    setProfile(h, { device_id: cashTab, access: 'listed', staff_ids: ['S_CASH', 'S_WAIT'] });
     const counter = statementCounter(h.deps.db);
-    expect(listedAdminDeviceCount(dir)).toBe(0);
-    setProfile(h, { device_id: mgrPhone, access: 'listed', staff_ids: ['S_MGR'] });
+    expect(adminDeviceCount()).toBe(0);
+    setProfile(h, { device_id: kiosk, access: 'everyone' });
     counter.reset();
-    expect(listedAdminDeviceCount(dir)).toBe(1);
-    setProfile(h, { device_id: mixed, access: 'listed', staff_ids: ['S_CASH', 'S_OWNER'] });
+    expect(adminDeviceCount()).toBe(1);
+    setProfile(h, { device_id: cashTab, access: 'listed', staff_ids: ['S_CASH', 'S_WAIT'] });
     counter.reset();
-    expect(listedAdminDeviceCount(dir)).toBe(2);
-    // a listed device naming two admins counts once
-    const twoAdmins = pairDevice(h, { type: 'tablet' }).deviceId;
-    setProfile(h, { device_id: twoAdmins, access: 'listed', staff_ids: ['S_MGR', 'S_OWNER'] });
-    counter.reset();
-    expect(listedAdminDeviceCount(dir)).toBe(3);
+    expect(adminDeviceCount()).toBe(2);
     expect(counter.count).toBe(0);
-    // unmasked resolve: a person denied manage-devices does not count
-    const denied = StaffDirectory.fromInput({
-      ...input,
-      staff: input.staff.map((s) => (s.staff_id === 'S_MGR' ? { ...s, denied_permissions: ['manage-devices'] } : s)),
-    });
-    expect(listedAdminDeviceCount(denied)).toBe(2);
+    revoke(h, kiosk);
+    expect(adminDeviceCount()).toBe(1);
+    expect(bare).toBeTruthy();
   });
 });

@@ -77,17 +77,19 @@ describe('[05a §3.3a] session view call sites', () => {
     expect(listed.json().error?.code).toBe('BUSINESS_DAY_NOT_OPEN');
   });
 
-  it('[05a #4b] fiscal credentials from an admin session on an `everyone` device → 403, no `reason` (the admin guard answers first since task 11; the handler-check half is in admin-guard-mask)', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-2): an admin session is never masked, so fiscal credentials (a listed-only money
+  // permission) answer the manager's admin session on an `everyone` device the same as on a listed one.
+  it('[05a v1.0.14 HA-2] [05a #4b] fiscal credentials from an admin session on an `everyone` device → 200 (unmasked), as on a listed device', async () => {
     const h = await hub();
-    const s = seat(h, 'everyone', 'admin');
-    const res = await h.app.inject({
-      method: 'GET',
-      url: '/admin/queries/fiscal-credentials',
-      headers: { authorization: `Bearer ${s.deviceToken}`, 'x-admin-session': s.sessionToken },
-    });
-    expect(res.statusCode).toBe(403);
-    // N-6: no `reason` outside authorize, the §3.5 checks and AnswerRequest.
-    expect(res.json().error).toEqual(expect.objectContaining({ code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin' } }));
+    for (const access of ['everyone', 'listed'] as const) {
+      const s = seat(h, access, 'admin');
+      const res = await h.app.inject({
+        method: 'GET',
+        url: '/admin/queries/fiscal-credentials',
+        headers: { authorization: `Bearer ${s.deviceToken}`, 'x-admin-session': s.sessionToken },
+      });
+      expect(res.statusCode).toBe(200);
+    }
   });
 
   it('[05a #4c] query: the audit query on an `everyone` device → 403 (existing details); listed device → 200', async () => {

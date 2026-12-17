@@ -12,7 +12,7 @@ import { Leakage } from './Leakage';
 import { businessBefore, businessToday, rangeHasOpen } from './businessDate';
 import { BuildingCard, Ltr, NoDataCard, Tx } from './parts';
 import { rangeFor } from './RangeChips';
-import { dayName, drNo, iso, rangeLabel, wholeDateReports, type RangeHead } from './rangeLabel';
+import { dayName, iso, partList, partOf, rangeLabel, wholeDateReports, type RangeHead } from './rangeLabel';
 import { currentRoute, formatPlace, parsePlace, type OwnerPlace } from './ownerHash';
 import { Sales } from './Sales';
 import { SessionPicker } from './SessionPicker';
@@ -105,8 +105,15 @@ export function OwnerView({
     go({ kind: next?.kind ?? null });
   };
 
+  const readDays = useCallback(async () => {
+    const answer = await api.days();
+    if (answer.ok) setDays(answer.data);
+  }, [api]);
+
   const readHome = useCallback(
     async (id: string | null) => {
+      // ⚠️ 07 v0.9.11 OV-1 (QA27 #68): the day list is re-read with every Home read (a failed one keeps the last list)
+      void readDays();
       const mine = ++seq.current;
       const answer = await api.home(id);
       if (mine !== seq.current) return;
@@ -121,21 +128,12 @@ export function OwnerView({
         return { status: 'error', error: answer.error };
       });
     },
-    [api],
+    [api, readDays],
   );
-
-  const readDays = useCallback(async () => {
-    const answer = await api.days();
-    if (answer.ok) setDays(answer.data);
-  }, [api]);
 
   useEffect(() => {
     void readHome(dayId);
   }, [readHome, dayId]);
-
-  useEffect(() => {
-    void readDays();
-  }, [readDays]);
 
   // 00 §8.7: Home re-reads every 60 s while the page is visible; a hidden page reads nothing.
   useEffect(() => {
@@ -198,6 +196,11 @@ export function OwnerView({
     wasTab.current = tab;
   }, [tab, dayId, readHome]);
   const rangeTab = tab !== 'home';
+  // ⚠️ 07 v0.9.11 OV-5 (QA27 #69): a picked session on a date of two or more sessions — Sales and Leakage read by date
+  // (Q07-5), so they say they show the whole date
+  const pickedRow = dayId === null ? null : (days?.find((d) => d.business_day_id === dayId) ?? null);
+  const pickedTwins = pickedRow === null ? [] : (days ?? []).filter((d) => d.business_date === pickedRow.business_date);
+  const pickedWhole = rangeTab && range === null && pickedRow !== null && pickedTwins.length > 1 ? fill(t('owner_view.picked_whole_date'), { dr: partOf(pickedRow), list: partList(pickedTwins) }) : null;
 
   return (
     <div className="ov-root" data-where={api.where}>
@@ -213,7 +216,13 @@ export function OwnerView({
               </b>
             </div>
           )}
-          <button type="button" className="ov-session" aria-haspopup="dialog" onClick={() => setPicker(true)} data-session>
+          <button type="button" className="ov-session" aria-haspopup="dialog" onClick={() => {
+              // ⚠️ 07 v0.9.11 OV-1: and each time the picker opens
+              setPicker(true);
+              void readDays();
+            }}
+            data-session
+          >
             <Icon name="clock" />
             <ChipLabel text={rangeTab && effectiveRange !== null ? rangeLabel(effectiveRange, today, days, yesterday) : sessionLabel(view, days, dayId, today, yesterday)} />
           </button>
@@ -270,6 +279,11 @@ export function OwnerView({
         )}
         {/* Q07-79 (v0.9.8 §22): a branch with no day has no range to read: Sales and Leakage say what Home says */}
         {tab !== 'home' && (effectiveRange === null || today === null) && ((home.status === 'error' && home.error.kind === 'no_data') || (days !== null && days.length === 0)) && <NoDataCard />}
+        {pickedWhole !== null && (
+          <div className="ov-note" role="status" data-picked-whole>
+            {pickedWhole}
+          </div>
+        )}
         {tab === 'sales' && effectiveRange !== null && today !== null && (
           <Sales api={api} range={effectiveRange} today={today} yesterday={yesterday ?? today} onRange={setRange} branchName={branchName} onHead={setHead} />
         )}
@@ -359,17 +373,19 @@ function HomeTab(props: {
   );
 }
 
-/** "Today · 11 Dec", "Fri 4 Dec", "Sat 5 Dec · DR-0337" (a second session on its date). */
+/** "Today · 11 Dec", "Fri 4 Dec", "Sat 5 Dec · DR-0337", "Today · 17 Dec · open day" (a date of two or more sessions). */
 function sessionLabel(view: OwnerHomeView | null, days: OwnerDayRow[] | null, dayId: string | null, today: string | null, yesterday: string | null): string {
   const s = view !== null ? shownSession(view) : null;
   const date = s?.business_date ?? days?.find((d) => d.business_day_id === dayId)?.business_date ?? today;
   if (date === null) return t('owner_view.picker.open');
   const whole = view === null ? null : wholeDateReports(view);
-  if (whole !== null) return fill(t('owner_view.session.whole_date'), { d: date === today || date === yesterday ? dayName(date, today, yesterday) : iso(dateLabel(date)), list: whole });
-  if (date === today || date === yesterday) return dayName(date, today, yesterday);
+  const base = date === today || date === yesterday ? dayName(date, today, yesterday) : iso(dateLabel(date));
+  if (whole !== null) return fill(t('owner_view.session.whole_date'), { d: base, list: whole });
+  // ⚠️ 07 v0.9.11 OV-4 (QA27 #58): a picked session on a date of two or more sessions keeps its number (or "open day")
+  // on every date, Today and Yesterday included (was: they returned before this check)
   const twins = days?.filter((d) => d.business_date === date) ?? [];
-  if (twins.length > 1 && s?.z_no !== null && s?.z_no !== undefined) return `${iso(dateLabel(date))} · ${drNo(s.z_no)}`;
-  return iso(dateLabel(date));
+  if (twins.length > 1 && s !== null) return `${base} · ${partOf(s)}`;
+  return base;
 }
 
 /** §8 "Freshness is always visible": Live · 2:31 PM / Closed · 10 Dec · DR-0341 / Not live / as of. */

@@ -85,10 +85,10 @@ describe('[08c A-1, A-2] snapshot: engine_settings.comp_reason_chip_kinds and te
     });
   });
 
-  it('[08c A-1] the 0028 default kinds are delivered index-aligned with the default chips', async () => {
+  it('[08c A-1; 01a v2.19 CR-1] the default kinds (0032: the owner app\'s reasons) are delivered index-aligned with the default chips', async () => {
     expect((await build()).engine_settings).toMatchObject({
-      comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'],
-      comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'remake_quality', 'guest_comp'],
+      comp_reason_chips: ['Guest (free)', 'Remake / quality', 'Staff meal', 'Owner meal'], // ⚠️ 01a v2.19 CR-1 (QA28-3): the owner app's reasons
+      comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'staff_meal', 'owner_meal'],
     });
   });
 

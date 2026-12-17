@@ -269,6 +269,38 @@ describe('[02b §8 Ordering screen] Send', () => {
     m.unmount();
   });
 
+  // ⚠️ 02b v1.0.67 DN-B93 (QA27 #46): "Food together at 4:43" while the lines showed different times — the header says
+  // what its lines say: one time → "Food together at"; different → "Last food at" the latest; shown = computed
+  it('[02b v1.0.67 DN-B93] QA27 #46: Naan in a group at 8:31, Karahi in another at 8:43 → lines 8:31 / 8:43, header "Last food at 8:43 PM" (never "together")', async () => {
+    const h = harness({
+      answer: async (p) => {
+        const naan = p.lines.filter((l) => l.item_id !== 'I6').map((l) => l.order_item_id);
+        const karahi = p.lines.filter((l) => l.item_id === 'I6').map((l) => l.order_item_id);
+        return {
+          status: 'sent',
+          result: result(p, {
+            groups: [
+              { group_id: 'G1', promise_ms: at(20, 31), order_item_ids: naan },
+              { group_id: 'G2', promise_ms: at(20, 43), order_item_ids: karahi },
+            ],
+            lines: p.lines.map((l) => ({ order_item_id: l.order_item_id, eta_ms: l.item_id === 'I6' ? at(20, 43) : at(20, 31), from_stock: false, zone_served: false })),
+          }),
+        };
+      },
+    });
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    m.click(tile(m, 'Karahi'));
+    await tick();
+    m.click(m.button('Send to F4'));
+    await flush();
+    expect([...m.container.querySelectorAll('.slines .sl')].map((l) => l.textContent)).toEqual(['1×Naan8:31 PM', '1×Karahi8:43 PM']);
+    expect(m.container.querySelector('.dlg__t .ac__who')?.textContent).toBe('Last food at 8:43 PM');
+    m.unmount();
+  });
+
   it('[02b #36] zone-empty flip: from_zone line with zone_served false → "Zone empty — Raita sent to the kitchen", once', async () => {
     const h = harness({ answer: async (p) => ({ status: 'sent', result: result(p) }) });
     h.live.frame({ type: 'catch_up', as_of_seq: 1, state: { orders: { orders: [], zone_stock: [{ zone_id: 'Z1', name: 'Counter', items: [{ item_id: 'I4', name: 'Raita', on_hand: 6, threshold: 2 }] }] } } });

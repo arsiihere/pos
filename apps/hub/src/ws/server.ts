@@ -182,6 +182,9 @@ export function registerWs(app: FastifyInstance, deps: HubDeps): WsHub {
   // §3.7 revoke / rotation: alert-mode sockets get no event frames, so 00's closeFor never sees them.
   // This runs after commit and before publish; no frame is sent first.
   deps.writer.addAfterCommit((appended) => closeAlertSockets(alerts, appended));
+  // 00 v1.21 HP-6 (QA28 #43): a commit holding StaffDirectoryApplied → `{ type: 'permissions' }` to every staff-session
+  // socket (not one whose session this commit ended: it closes 4401 at publish); the client re-reads its session.
+  deps.writer.addAfterCommit((appended) => pushPermissions(open, appended));
   publishers.set(app, hub.publish);
   hubs.set(app, hub);
   app.register(websocket, {
@@ -237,6 +240,13 @@ function emitReceipt(alerts: AlertMode, log: FastifyBaseLogger, from: ReceiptFro
       log.error({ err, device_id: from.deviceId, alert_id: msg.alert_id }, 'ws receipt listener failed');
     }
   }
+}
+
+function pushPermissions(open: OpenSocket[], appended: PosEvent[]): void {
+  if (!appended.some((event) => event.event_type === 'StaffDirectoryApplied')) return;
+  const ended = new Set(appended.filter((event) => event.event_type === 'SessionEnded').map((event) => String(event.payload.session_id)));
+  const body = JSON.stringify({ type: 'permissions' } satisfies WsServerMessage);
+  for (const live of open) if (live.ctx.kind === 'staff' && !ended.has(live.ctx.sessionId)) live.socket.send(body);
 }
 
 function deliver(open: OpenSocket[], events: PosEvent[]): void {

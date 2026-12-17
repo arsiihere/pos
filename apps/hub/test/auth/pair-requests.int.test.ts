@@ -170,19 +170,41 @@ describe('pairing requests', () => {
     expect(row).toEqual({ delivery_token: null });
   });
 
-  it('[00 §10 #130] third pending request from one IP → 429 IP_LOCKED_OUT with retry_after_ms; other IPs still succeed; 11th pending overall → 503', async () => {
+  // ⚠️ Changed by 00 v1.21 (HP-3, QA28 #9): a third pending request from one IP supersedes that IP's oldest (was 429 for
+  // up to 10 min); the per-IP limit is 10 new requests per 10 min. Other IPs and the global 10-pending cap unchanged.
+  it('[00 §10 #130] [00 v1.21 HP-3] third pending request from one IP supersedes its oldest (that screen polls 404); other IPs still succeed; 11th pending overall → 503', async () => {
     const hub = await open();
-    expect((await create(hub, 'A', '10.4.0.1')).statusCode).toBe(200);
+    const a = (await create(hub, 'A', '10.4.0.1')).json().data;
     expect((await create(hub, 'B', '10.4.0.1')).statusCode).toBe(200);
-    const locked = await create(hub, 'C', '10.4.0.1');
-    expect(locked.statusCode).toBe(429);
-    expect(locked.json().error.code).toBe('IP_LOCKED_OUT');
-    expect(locked.json().error.details.retry_after_ms).toBe(600_000);
+    const c = await create(hub, 'C', '10.4.0.1');
+    expect(c.statusCode).toBe(200);
+    expect((await poll(hub, a.request_id, a.poll_secret)).statusCode).toBe(404);
+    const pendingFromIp = hub.deps.db
+      .prepare(`SELECT COUNT(*) FROM pair_requests WHERE requester_ip = '10.4.0.1' AND approved_at IS NULL AND expires_at > ?`)
+      .pluck()
+      .get(hub.clock.branchNow());
+    expect(pendingFromIp).toBe(2);
     expect((await create(hub, 'D', '10.4.0.2')).statusCode).toBe(200);
     for (let i = 0; i < 7; i += 1) expect((await create(hub, `E${i}`, `10.4.1.${i + 1}`)).statusCode).toBe(200);
     const full = await create(hub, 'F', '10.4.2.1');
     expect(full.statusCode).toBe(503);
     expect(full.json().error.code).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('[00 v1.21 HP-3] (QA28 #9) the 11th new request from one IP within 10 min → 429 IP_LOCKED_OUT until the oldest leaves the window', async () => {
+    const hub = await open();
+    for (let i = 0; i < 10; i += 1) {
+      expect((await create(hub, `R${i}`, '10.5.0.1')).statusCode, String(i)).toBe(200);
+      hub.clock.advance(10_000);
+    }
+    const locked = await create(hub, 'R10', '10.5.0.1');
+    expect(locked.statusCode).toBe(429);
+    expect(locked.json().error.code).toBe('IP_LOCKED_OUT');
+    // the first was made 100 s ago: it leaves the 10-min window in 500 s
+    expect(locked.json().error.details.retry_after_ms).toBe(500_000);
+    expect((await create(hub, 'other', '10.5.0.2')).statusCode).toBe(200);
+    hub.clock.advance(500_000);
+    expect((await create(hub, 'R11', '10.5.0.1')).statusCode).toBe(200);
   });
 
   it('[00 §10 #131] the setup and pairing-request responses (05a H-1: the pairing-token QR is gone) carry an SVG equal to qrSvg(their URL), with no <script>', async () => {

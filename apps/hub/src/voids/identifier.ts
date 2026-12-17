@@ -23,12 +23,13 @@ function identifierText(identifier: Identifier): string {
 }
 
 /**
- * §3.5: the order's identifier from readOrder's head (02b row Q-2) and engine state. Token with its date when not
- * today's business date; parking car number + type; dine-in = the current tables' labels, primary first, names from
- * branch config (the id when unknown). No current table = `table_ids.length === 0` (G-14: readOrder's seatings join has
- * no state filter, so `primary_table_id` is ignored then) → the engine's table at submit.
+ * ⚠️ 02b v1.0.66 QA28-2: a takeaway / parking order's identifier ("#12", "#12 10 Nov", "PARKING LEB 1234 SEDAN"); null for
+ * dine-in (its card names the table). One function for a void's and a comp's request card. 0 statements.
  */
-export function voidIdentifier(state: Readonly<EngineState>, order: ReadOrderHead): string {
+export function customerIdentifier(
+  state: Readonly<EngineState>,
+  order: Pick<ReadOrderHead, 'order_type' | 'token' | 'business_date' | 'car_number' | 'car_type'>,
+): string | null {
   if (order.order_type === 'takeaway') {
     const today = state.business_day?.business_date ?? null;
     return identifierText({ kind: 'token', token: order.token ?? 0, date: order.business_date === today ? null : order.business_date });
@@ -36,6 +37,18 @@ export function voidIdentifier(state: Readonly<EngineState>, order: ReadOrderHea
   if (order.order_type === 'parking') {
     return identifierText({ kind: 'parking', car_number: order.car_number ?? '', car_type: order.car_type ?? 'sedan' });
   }
+  return null;
+}
+
+/**
+ * §3.5: the order's identifier from readOrder's head (02b row Q-2) and engine state. Token with its date when not
+ * today's business date; parking car number + type; dine-in = the current tables' labels, primary first, names from
+ * branch config (the id when unknown). No current table = `table_ids.length === 0` (G-14: readOrder's seatings join has
+ * no state filter, so `primary_table_id` is ignored then) → the engine's table at submit.
+ */
+export function voidIdentifier(state: Readonly<EngineState>, order: ReadOrderHead): string {
+  const customer = customerIdentifier(state, order);
+  if (customer !== null) return customer;
   const primary = order.primary_table_id ?? order.table_ids[0];
   const ids =
     order.table_ids.length === 0

@@ -17,6 +17,8 @@ export interface MotionInput {
   late: string | null;
   /** ⚠️ 03b v1.0.46 KR3-18 / KR3-20: the card's rows that are late now (marks.ts dishLate `cooking_long` / `due_now`) */
   lateRows?: readonly string[];
+  /** ⚠️ 03b v1.0.48 KQ28-6: the card's rows of a "Ready at once" (counter) station */
+  counterRows?: readonly string[];
 }
 
 export interface MotionMemory {
@@ -32,6 +34,12 @@ export interface MotionMemory {
    * first view counts none.
    */
   takeBecameLate(): number;
+  /**
+   * ⚠️ 03b v1.0.48 KQ28-6 (owner ruling 17): how many counter rows ARRIVED since the last call — a counter row never seen
+   * before, on a card already shown or on a new one; each row once; a first view (and a catch-up) counts none. The buzz /
+   * sound takes it with takeBecameLate (buzz.ts: once per second, `pass_vibrate` / `pass_sound`).
+   */
+  takeCounterArrived(): number;
 }
 
 export function motionOf(): MotionMemory {
@@ -42,6 +50,8 @@ export function motionOf(): MotionMemory {
   /** rows flashing (keys `row:<order_item_id>`), in the same budget as the cards */
   const activeRows = new Map<string, number>();
   let became = 0;
+  const counterSeen = new Set<string>();
+  let arrived = 0;
   const busy = () => active.size + activeRows.size;
   return {
     reset() {
@@ -51,6 +61,8 @@ export function motionOf(): MotionMemory {
       active.clear();
       activeRows.clear();
       became = 0;
+      counterSeen.clear();
+      arrived = 0;
     },
     step(cards, nowMs) {
       for (const [k, a] of active) if (a.until <= nowMs) active.delete(k);
@@ -74,6 +86,12 @@ export function motionOf(): MotionMemory {
             }
         }
       }
+      for (const c of cards)
+        for (const id of c.counterRows ?? []) {
+          if (counterSeen.has(id)) continue;
+          counterSeen.add(id);
+          if (prev !== null) arrived += 1;
+        }
       for (const c of cards) seen.add(c.key);
       prev = new Map(cards.map((c) => [c.key, { ready: c.ready, late: c.late }]));
       prevRows = rowsNow;
@@ -83,6 +101,11 @@ export function motionOf(): MotionMemory {
     takeBecameLate: () => {
       const n = became;
       became = 0;
+      return n;
+    },
+    takeCounterArrived: () => {
+      const n = arrived;
+      arrived = 0;
       return n;
     },
   };

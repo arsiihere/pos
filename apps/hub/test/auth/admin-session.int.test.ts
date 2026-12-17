@@ -7,7 +7,7 @@ import { PIN } from '../helpers/fixtures';
 import { createTestHub, pairDevice, seedDirectory, type DeviceProfileInput, type TestHub } from '../helpers/test-hub';
 
 const cleanups: Array<() => Promise<void>> = [];
-// 05a §3.5: `/admin/auth` signs in only on a `listed` device, and only its people (a device with no profile is refused).
+// ⚠️ Changed by 05a v1.0.14 (HA-1): `/admin/auth` signs in on any paired staff device by role; the list stays for the staff screens.
 const ADMIN_LIST: DeviceProfileInput = { access: 'listed', staff_ids: ['S_OWNER', 'S_MGR', 'S_CASH', 'S_WAIT'], screens: ['manager'] };
 
 describe('admin session', () => {
@@ -37,38 +37,32 @@ describe('admin session', () => {
     expect(staffFailures(hub, 'S_CASH')).toBe(0);
   });
 
-  it('[05a #3] login-roster: everyone or no profile → 403 listed_device_only; listed → its allowed admins only', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-1): the roster answers on any paired staff device and lists every person whose own
+  // access-hub-admin is allowed, whatever the device's access or list.
+  it('[05a v1.0.14 HA-1] [05a #3] login-roster: everyone, no profile and listed devices all list the admins by role', async () => {
     const hub = await open();
     const everyone = pairDevice(hub, { type: 'tablet', profile: { access: 'everyone', staff_ids: [], screens: ['manager'] } });
     const bare = pairDevice(hub, { type: 'tablet' });
-    for (const device of [everyone, bare]) {
-      const res = await roster(hub, { authorization: `Bearer ${device.token}` });
-      expect(res.statusCode).toBe(403);
-      expect(res.json().error.code).toBe('PERMISSION_DENIED');
-      expect(res.json().error.details).toMatchObject({ permission: 'access-hub-admin', reason: 'listed_device_only' });
-    }
     const listed = pairDevice(hub, { type: 'tablet', profile: { access: 'listed', staff_ids: ['S_MGR', 'S_WAIT'], screens: ['manager'] } });
-    const res = await roster(hub, { authorization: `Bearer ${listed.token}` });
-    expect(res.statusCode).toBe(200);
-    const ids = (res.json().data.staff as Array<{ staff_id: string }>).map((row) => row.staff_id);
-    expect(ids).toContain('S_MGR');
-    expect(ids).not.toContain('S_OWNER');
-    expect(ids).not.toContain('S_WAIT');
+    for (const device of [everyone, bare, listed]) {
+      const res = await roster(hub, { authorization: `Bearer ${device.token}` });
+      expect(res.statusCode).toBe(200);
+      const ids = (res.json().data.staff as Array<{ staff_id: string }>).map((row) => row.staff_id);
+      expect(ids).toEqual(['S_MGR', 'S_OWNER']);
+    }
   });
 
-  it('[05a §6.11, G-g] the login-roster 403 on an everyone / no-profile device carries recovery_available: true at count 0, false once a listed admin device exists', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-1, HA-5): the roster no longer refuses, so recovery_available rides on the 200; the
+  // count is every unrevoked, non-board, profiled staff device.
+  it('[05a v1.0.14 HA-5] [05a §6.11, G-g] login-roster recovery_available: true at count 0 (no profiled device), false once one exists', async () => {
     const hub = await open();
-    const everyone = pairDevice(hub, { type: 'tablet', profile: { access: 'everyone', staff_ids: [], screens: ['manager'] } });
     const bare = pairDevice(hub, { type: 'tablet' });
-    for (const device of [everyone, bare]) {
-      const res = await roster(hub, { authorization: `Bearer ${device.token}` });
-      expect(res.statusCode).toBe(403);
-      expect(res.json().error.details).toMatchObject({ reason: 'listed_device_only', recovery_available: true });
-    }
-    pairDevice(hub, { type: 'tablet', profile: { access: 'listed', staff_ids: ['S_MGR'], screens: ['manager'] } });
-    const res = await roster(hub, { authorization: `Bearer ${everyone.token}` });
-    expect(res.statusCode).toBe(403);
-    expect(res.json().error.details).toMatchObject({ reason: 'listed_device_only', recovery_available: false });
+    const res0 = await roster(hub, { authorization: `Bearer ${bare.token}` });
+    expect(res0.statusCode).toBe(200);
+    expect(res0.json().data.recovery_available).toBe(true);
+    pairDevice(hub, { type: 'tablet', profile: { access: 'everyone', staff_ids: [], screens: ['manager'] } });
+    const res1 = await roster(hub, { authorization: `Bearer ${bare.token}` });
+    expect(res1.json().data.recovery_available).toBe(false);
   });
 
   it('[05a #16] login-roster recovery_available: true with no listed admin device, false with one', async () => {
@@ -168,13 +162,14 @@ describe('admin session', () => {
     const neither = await roster(hub, {});
     expect(neither.statusCode).toBe(401);
     const ownerPhone = pairDevice(hub, { type: 'phone', ownerStaffId: 'S_OWNER', profile: { access: 'listed', staff_ids: ['S_OWNER'], screens: ['cashier'] } });
+    // ⚠️ Changed by 05a v1.0.14 (HA-1): a phone's list no longer narrows the admin roster; it lists the admins by role.
     const ownerRoster = await roster(hub, { authorization: `Bearer ${ownerPhone.token}` });
     expect(ownerRoster.statusCode).toBe(200);
-    expect(ownerRoster.json().data.staff).toEqual([{ staff_id: 'S_OWNER', display_name: 'Owner', role_names: ['Owner'], locked_until: until }]);
+    expect(ownerRoster.json().data.staff).toEqual(withDevice.json().data.staff);
     const waiterPhone = pairDevice(hub, { type: 'phone', ownerStaffId: 'S_WAIT', profile: { access: 'listed', staff_ids: ['S_WAIT'], screens: ['cashier'] } });
     const waiterRoster = await roster(hub, { authorization: `Bearer ${waiterPhone.token}` });
     expect(waiterRoster.statusCode).toBe(200);
-    expect(waiterRoster.json().data.staff).toEqual([]);
+    expect(waiterRoster.json().data.staff).toEqual(withDevice.json().data.staff);
   });
 
   it('[00 §10 #91] admin login requires an allowed device and the session stays on that device', async () => {
@@ -189,15 +184,15 @@ describe('admin session', () => {
       allowed: ['tablet', 'cashier_kiosk', 'phone'],
     });
 
-    // 05a §3.5: a listed phone signs in only its people; DEVICE_ACCESS_DENIED replaces DEVICE_NOT_OWNED (m-8)
+    // ⚠️ Changed by 05a v1.0.14 (HA-1, HA-3): a manager opens admin on another person's listed phone too (the role
+    // decides); there the session is a shared-screen one (3 min), on the owner's own phone it keeps the role TTL.
     const phone = pairDevice(hub, { type: 'phone', ownerStaffId: 'S_OWNER', profile: { access: 'listed', staff_ids: ['S_OWNER'], screens: ['manager'] } });
     const other = await login(hub, phone.token, 'S_MGR', PIN.b);
-    expect(other.statusCode).toBe(403);
-    expect(other.json().error.code).toBe('DEVICE_ACCESS_DENIED');
-    expect(other.json().error.details).toEqual({ device_id: phone.deviceId });
-    expect(staffFailures(hub, 'S_MGR')).toBe(0);
+    expect(other.statusCode).toBe(200);
+    expect(other.json().data.idle_ttl_ms).toBe(180_000);
     const owner = await login(hub, phone.token, 'S_OWNER', PIN.a);
     expect(owner.statusCode).toBe(200);
+    expect(owner.json().data.idle_ttl_ms).toBe(3_600_000);
 
     const tabletA = pairDevice(hub, { type: 'tablet', profile: ADMIN_LIST });
     const tabletB = pairDevice(hub, { type: 'tablet', profile: ADMIN_LIST });
@@ -271,15 +266,16 @@ describe('admin session', () => {
     expect(locked.json().error.code).toBe('PIN_LOCKED_OUT');
   });
 
-  it('[05a §3.5] /admin/auth with an unknown id that is not on the listed device\'s list → 403 DEVICE_ACCESS_DENIED before step 2, not counted', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-1): the device's list no longer gates /admin/auth, so an unknown id answers 00 §3.5
+  // step 4 (STAFF_NOT_FOUND, not counted) on any device.
+  it('[05a v1.0.14 HA-1] /admin/auth with an unknown id on a listed device that does not list it → 404 STAFF_NOT_FOUND, not counted', async () => {
     const hub = await open();
     const adminDevice = pairDevice(hub, { type: 'tablet', profile: ADMIN_LIST });
     const events = () => hub.deps.db.prepare('SELECT COUNT(*) FROM events').pluck().get() as number;
     const before = events();
     const missing = await login(hub, adminDevice.token, 'S_MISSING', PIN.a);
-    expect(missing.statusCode).toBe(403);
-    expect(missing.json().error.code).toBe('DEVICE_ACCESS_DENIED');
-    expect(missing.json().error.details).toEqual({ device_id: adminDevice.deviceId });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json().error.code).toBe('STAFF_NOT_FOUND');
     expect(hub.deps.db.prepare('SELECT COUNT(*) FROM auth_lockouts').pluck().get()).toBe(0);
     expect(events()).toBe(before);
   });

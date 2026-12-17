@@ -1,4 +1,4 @@
-import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 export interface Screen { context: BrowserContext; page: Page }
 
@@ -290,6 +290,16 @@ export async function passReady(page: Page, table: string): Promise<void> {
     await expect(pick).toHaveCount(0);
   }
   await expect(card.locator('.pc__rdy')).toBeVisible();
+}
+
+/**
+ * ⚠️ 03b v1.0.48 KQ28-6 / 03a v1.2.24 LN-10 (owner ruling 17): the Pass person taps Ready on the card's counter row of
+ * `dish` (started at its fire, never a Start; one tap, no "Done already?") — the row turns done
+ */
+export async function passCounterReady(card: Locator, dish: string): Promise<void> {
+  const row = card.locator('.pl', { hasText: dish }).first();
+  await row.getByRole('button', { name: 'Ready', exact: true }).click({ timeout: 20_000 });
+  await expect(row).toHaveAttribute('data-state', 'tick', { timeout: 10_000 });
 }
 
 /** ⚠️ 02a v1.1.31 DN-94 (QA23-1): Hand over on the table's (only) Pass card, to `who` */

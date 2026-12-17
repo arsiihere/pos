@@ -399,7 +399,7 @@ describe('[03b §6.4] GiveMeMore', () => {
     expect(engine().lines.W1!.stage).toBe('cooking');
   });
 
-  it('[03a v1.2.18 LN-5] (lead H-2) Give me more at a counter station (marked `is_counter: true`): the pulled line is started and done in the same commit', async () => {
+  it('[03a v1.2.18 LN-5] (lead H-2) Give me more at a counter station (marked `is_counter: true`): the pulled line is started in the same commit (⚠️ 03a v1.2.24 LN-10: never done — the Pass\'s Ready tap)', async () => {
     const pass = await cook();
     markCounter(ST);
     waitingLine('W1', 'I_ST');
@@ -407,9 +407,9 @@ describe('[03b §6.4] GiveMeMore', () => {
     const now = hub.clock.branchNow();
     const r = await more(pass, ST);
     expect(r.status).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['FireDispatched', 'ItemStarted', 'ItemDone']);
-    expect(r.events[2]).toMatchObject({ stream_type: 'order', payload: { order_item_id: 'W1', done_at: now, source: 'inferred' } });
-    expect(engine().lines.W1!.stage).toBe('done');
+    expect(r.events.map((e) => e.event_type)).toEqual(['FireDispatched', 'ItemStarted']);
+    expect(r.events[1]).toMatchObject({ stream_type: 'order', payload: { order_item_id: 'W1', started_at: now } });
+    expect(engine().lines.W1!.stage).toBe('cooking');
   });
 
   it('[03b #9, 03a P-5] single_tap pull of a reserved line: StockConsumed right after its inferred ItemStarted', async () => {

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { t } from '../../../i18n';
-import { Chip, Ico, Money, Num, Tm, off } from '../parts';
-import { DtText, dt, type DeskKey } from '../i18n';
+import { Chip, Ico, Money, Num, Tm } from '../parts';
+import { DtText, dt } from '../i18n';
 import { clockText } from '../format';
 import type { ToVerifyRow } from '../data/types';
-import { Back, dayLabel, errText, LoadFailed, MgrRoot, NotReceivedDialog, loadFailed } from './parts';
+import { Back, dayLabel, LoadFailed, MgrRoot, loadFailed } from './parts';
+import { useVerifyAnswer, VerifyButtons, walletText } from './verify-answer';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
-import type { NotReceivedReason } from '../../billing/contracts';
 import { idName } from '../Rail';
 import { listOrder, shownToVerify, type AnsweredHere } from '../data/to-verify-shown';
 
@@ -15,15 +14,11 @@ import { listOrder, shownToVerify, type AnsweredHere } from '../data/to-verify-s
 // Matched (`VerifyPayment { verified }`) or Not received (`{ not_received, reason_code }`; ⚠️ 05 v1.0.50 S5: the hub
 // marks the payment — a shortage on the shift that took it — and never reopens the bill) on the ones waiting. Unticked ones carry to tomorrow (never a day-close blocker). Offline: nothing sent (B12).
 
-const WALLET_KEY: Record<NonNullable<ToVerifyRow['wallet']>, DeskKey> = { easypaisa: 'qr.w.easypaisa', jazzcash: 'qr.w.jazzcash', bank_raast: 'qr.w.bank' };
-const walletText = (r: ToVerifyRow) => (r.wallet === null ? r.mode_name : dt(WALLET_KEY[r.wallet]));
-
 export function ToVerify(p: ReportProps) {
   const { data } = p;
   const [hubRows, setRows] = useState<ToVerifyRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [asOf, setAsOf] = useState<number | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
   const load = useCallback(async () => {
     const r = await data.toVerify('all');
     setFailed(loadFailed(r)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
@@ -38,21 +33,8 @@ export function ToVerify(p: ReportProps) {
   const [answered, setAnswered] = useState<ReadonlyMap<string, AnsweredHere>>(new Map());
   const rows = hubRows === null ? null : shownToVerify(hubRows, answered, listOrder);
   // ⚠️ 05 v1.0.47 QA-25 (F27, F28): Not received asks first (reason chips + note), never one tap
-  const [asking, setAsking] = useState<ToVerifyRow | null>(null);
-  const answer = async (row: ToVerifyRow, outcome: { outcome: 'verified' } | { outcome: 'not_received'; reason_code: NotReceivedReason; note: string }) => {
-    if (busy !== null || !p.online) return;
-    setBusy(row.payment_id);
-    const r = await data.verifyPayment(
-      outcome.outcome === 'verified'
-        ? { payment_id: row.payment_id, outcome: 'verified' }
-        : { payment_id: row.payment_id, outcome: 'not_received', reason_code: outcome.reason_code, ...(outcome.note === '' ? {} : { note: outcome.note }) },
-    );
-    setAsking(null);
-    if (r.ok) setAnswered((m) => new Map(m).set(row.payment_id, { row, outcome: outcome.outcome }));
-    if (!r.ok) p.toast({ text: r.error.kind === 'api' && r.error.code === 'PERMISSION_DENIED' && r.error.details['reason'] === 'own_payment' ? t('errors.PERMISSION_DENIED') : errText(r.error), tone: 'warn' });
-    await load();
-    setBusy(null);
-  };
+  // ⚠️ 05 v1.0.95 QA28-4a: the one answer (verify-answer.tsx), shared with Close the day's wallet row
+  const v = useVerifyAnswer(p, { after: load, onAnswered: (row, outcome) => setAnswered((m) => new Map(m).set(row.payment_id, { row, outcome })) });
   // ⚠️ 05 v1.0.81 QA21-2: an earlier business day's payment still to verify stays here, named by its day, until ticked
   const waiting = (rows ?? []).filter((r) => r.state === 'unverified');
   const first = waiting[0]?.payment_id ?? null;
@@ -100,7 +82,6 @@ export function ToVerify(p: ReportProps) {
               </thead>
               <tbody>
                 {(rows ?? []).map((r) => {
-                  const offNow = busy !== null || !p.online;
                   return (
                     <tr key={r.payment_id} className={r.payment_id === first ? 'is-sel' : undefined}>
                       <td>
@@ -127,18 +108,8 @@ export function ToVerify(p: ReportProps) {
                       <td>{r.taken_by_name ?? '—'}</td>
                       <td className="dk-ver-state">{state(r)}</td>
                       <td>
-                        {/* ⚠️ 05 v1.0.86 QA23-12: every row keeps the two buttons' room — an answered row's are hidden and
-                            inert — so after Matched the next row's buttons stay under the finger; Not received apart */}
-                        <span className={`dk-ver-acts${r.state === 'unverified' ? '' : ' is-done'}`} {...(r.state === 'unverified' ? {} : { 'aria-hidden': true })}>
-                          {/* ⚠️ 05 v1.0.88 QA24-17: Not received at the start, Matched at the far end (as on the phone) */}
-                          <button type="button" className="tk-btn dk-x-h48" {...off(offNow || r.state !== 'unverified')} tabIndex={r.state === 'unverified' ? undefined : -1} onClick={() => r.state === 'unverified' && !offNow && setAsking(r)}>
-                            {dt('ver.not_btn')}
-                          </button>
-                          <button type="button" className="tk-btn tk-btn--ok dk-x-h48" {...off(offNow || r.state !== 'unverified')} tabIndex={r.state === 'unverified' ? undefined : -1} onClick={() => r.state === 'unverified' && void answer(r, { outcome: 'verified' })}>
-                            <Ico n="check" />
-                            {dt('ver.tick')}
-                          </button>
-                        </span>
+                        {/* ⚠️ 05 v1.0.86 QA23-12, v1.0.88 QA24-17: the buttons' place and order (VerifyButtons) */}
+                        <VerifyButtons row={r} v={v} online={p.online} />
                       </td>
                     </tr>
                   );
@@ -168,17 +139,7 @@ export function ToVerify(p: ReportProps) {
           </div>
         </div>
       </main>
-      {asking !== null && (
-        <NotReceivedDialog
-          wallet={walletText(asking)}
-          amount_minor={asking.amount_minor}
-          taker={asking.taken_by_name}
-          afterClose={asking.shift_closed === true}
-          online={p.online}
-          onCancel={() => setAsking(null)}
-          onConfirm={(reason_code, note) => answer(asking, { outcome: 'not_received', reason_code, note })}
-        />
-      )}
+      {v.dialog}
     </MgrRoot>
   );
 }

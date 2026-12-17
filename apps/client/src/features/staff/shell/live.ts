@@ -12,6 +12,8 @@ export type LiveMessage =
   | { kind: 'catch_up'; as_of_seq: number; state: CatchUpFrame['state'] }
   | { kind: 'event'; seq: number; event: EventFrame['event'] }
   | { kind: 'reconnect' }
+  // 00 v1.21 HP-6 (QA28 #43): the staff directory changed; the signed-in person's permissions are read again
+  | { kind: 'permissions' }
   | { kind: 'visible' }
   /** BUG-12 / BUG-5 (02b v1.0.30 §8): the session ended — page-lived stores (the token book) drop what they hold */
   | { kind: 'forget' }
@@ -83,6 +85,7 @@ export function createLiveBus(perfNow: () => number = () => performance.now()): 
         if (KEPT.has(frame.event.event_type)) kept.push(message);
         publish(message);
       } else if (frame.type === 'bill_hold') publish({ kind: 'bill_hold', bill_id: frame.bill_id });
+      else if (frame.type === 'permissions') publish({ kind: 'permissions' });
       else if (frame.type === 'print_job') publish({ kind: 'print_job', job_id: frame.job_id, state: frame.state, printer_name: frame.printer_name, order_id: frame.order_id ?? null });
     },
     connection(up) {

@@ -217,7 +217,7 @@ describe('[05a §5.3, §6.10] upgrade boot step', () => {
     expect(unprofiled(h.deps.db)).toEqual([ownerless]);
   });
 
-  it('[05a #15] [05a §5.3 N-2] on an upgraded kiosk and tablet Test alert, printer setup and Kitchen screens setup are refused; they work from the upgraded (listed) phone; every other action stays, money ones as "Confirm on your phone"', async () => {
+  it('[05a #15] [05a §5.3 N-2] on an upgraded kiosk and tablet Test alert is refused (staff screen, masked); printer and Kitchen screens setup open in hub admin by role (v1.0.14 HA-1); every other action stays, money ones as "Confirm on your phone"', async () => {
     const h = await createTestHub();
     cleanups.push(() => h.close());
     await seedDirectory(h, await directoryWith()); // Ali = Manager (PIN.b): manage-devices, access-hub-admin, view-reports
@@ -284,10 +284,15 @@ describe('[05a §5.3, §6.10] upgrade boot step', () => {
       const refused = await testAlert(d, session);
       expect(refused.statusCode, label).toBe(403);
       expect(refused.json().error, label).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'manage-devices', grant: 'not_granted', reason: 'listed_device_only' } });
-      // printer and Kitchen screens setup are admin screens: /admin/auth is refused (§3.5, H-2)
+      // ⚠️ Changed by 05a v1.0.14 (HA-1, HA-2, HA-3): printer and Kitchen screens setup are admin screens, and hub admin
+      // opens on the upgraded kiosk / tablet by the manager's own role (a shared screen: 3 min), unmasked, as on the phone
       const signIn = await adminAuth(d);
-      expect(signIn.statusCode, label).toBe(403);
-      expect(signIn.json().error, label).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin', reason: 'listed_device_only' } });
+      expect(signIn.statusCode, label).toBe(200);
+      expect(signIn.json().data.idle_ttl_ms, label).toBe(180_000);
+      const adminToken = signIn.json().data.admin_session_token as string;
+      expect((await printTest(d, adminToken)).json().error.code, label).toBe('PRINTER_NOT_FOUND');
+      expect((await kdsConfig(d, adminToken)).statusCode, label).toBe(200);
+      expect((await stationScreen(d, adminToken)).json().error.code, label).toBe('STATION_NOT_FOUND');
       // what stays: Reports (and every counter action) reach their handler as on the phone
       expect((await report(d, session)).json().error.code, label).toBe('Z_REPORT_NOT_FOUND');
       // the session view: the listed-only grants are hidden, the money ones downgraded, everything else as on the phone
@@ -300,10 +305,9 @@ describe('[05a §5.3, §6.10] upgrade boot step', () => {
       }
     }
 
-    // an admin session left on the upgraded kiosk: the admin guard refuses printer and Kitchen screens setup (details unchanged, N-6)
-    for (const res of [await printTest(kiosk, leftover.token), await kdsConfig(kiosk, leftover.token), await stationScreen(kiosk, leftover.token)]) {
-      expect(res.statusCode).toBe(403);
-      expect(res.json().error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin' } });
-    }
+    // ⚠️ Changed by 05a v1.0.14 (HA-2): an admin session left on the upgraded kiosk is not masked either
+    expect((await printTest(kiosk, leftover.token)).json().error.code).toBe('PRINTER_NOT_FOUND');
+    expect((await kdsConfig(kiosk, leftover.token)).statusCode).toBe(200);
+    expect((await stationScreen(kiosk, leftover.token)).json().error.code).toBe('STATION_NOT_FOUND');
   });
 });

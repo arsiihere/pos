@@ -173,6 +173,8 @@ export const PointStationSchema = z.object({
   lanes: z.object({ lanes_on: z.number().int().min(1).nullable(), lane_count: z.number().int().min(1) }),
   dark: z.boolean(),
   screenless: z.boolean(),
+  // ⚠️ 03b v1.0.48 KQ28-1: a "Ready at once" (01a `is_counter`) station — its lines arrive done, no Start / Done; absent = false
+  ready_at_once: z.boolean().optional(),
 });
 export type PointStation = z.infer<typeof PointStationSchema>;
 
@@ -296,6 +298,11 @@ export type WsBillHold = z.infer<typeof WsBillHold>;
 export const WsHeartbeat = z.object({ type: z.literal('heartbeat') });
 export type WsHeartbeat = z.infer<typeof WsHeartbeat>;
 
+// ⚠️ 00 v1.21 HP-6 (QA28 #43): after a commit holding StaffDirectoryApplied, to every staff-session socket; the client
+// re-reads GET /queries/session (permissions) and redraws. Carries nothing.
+export const WsPermissions = z.object({ type: z.literal('permissions') });
+export type WsPermissions = z.infer<typeof WsPermissions>;
+
 export const WsServerMessage = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('catch_up'),
@@ -337,6 +344,7 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsDeviceProfile,
   WsBillHold,
   WsHeartbeat,
+  WsPermissions,
 ]);
 export type WsServerMessage = z.infer<typeof WsServerMessage>;
 

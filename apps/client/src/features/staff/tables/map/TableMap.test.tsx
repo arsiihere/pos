@@ -354,7 +354,7 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     expect(cw.querySelector('.dn-dock')).toBeNull();
     expect(rowsOf(cw)).toEqual(['F4+F5|Call|Ali · 2 min ago', 'F8|To clean|']);
     m.click(tileOf(cw, 'F1'));
-    expect(w.toasts.current()?.text).toBe('F1 is free');
+    expect(w.toasts.current()?.text).toBe('F1 is free · Only order takers can seat a table'); // [02a v1.1.36 DN-106]
     expect(window.location.hash).toBe('#/tables');
   });
 
@@ -492,6 +492,15 @@ describe('[02a §8 Table map] the phone view', () => {
     m.click(ph.querySelectorAll<HTMLElement>('.chipsx .chip')[1]);
     await hashTo(window.location.hash);
     expect(names(ph)).toEqual(['R1', 'OLD']);
+  });
+
+  it('[02a v1.1.36 DN-106] phone: a free tile tapped without Order taker says why and does not open', () => {
+    const w = setup({ phone: true, perms: {}, me: { staff_id: 'ST-RASHID', name: 'Rashid' } });
+    const ph = show(w);
+    const f1 = [...ph.querySelectorAll<HTMLElement>('.tt')].find((e) => e.querySelector('.tt__n')?.textContent === 'F1')!;
+    m.click(f1);
+    expect(w.toasts.current()?.text).toBe('F1 is free · Only order takers can seat a table');
+    expect(window.location.hash).toBe('#/tables');
   });
 
   it('[02a §8 Table map] phone: Mine = tables I hold or am assigned; late and waiting flags on the tiles', () => {

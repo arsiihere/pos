@@ -16,6 +16,7 @@ import { cartCount } from '../order-screen/cart';
 import { createStockMirror } from '../live/stock-mirror';
 import { newUlid } from '../../../../app/ulid';
 import type { Draft } from '../contracts';
+import { NewOrderSheet } from '../new-order/NewOrderSheet';
 
 // 02b v1.0.11 §8 Open orders, §6.16 (inventory 02-S07; frames OpenOrdersKiosk, OpenOrdersAbandoned, OpenOrdersPhone),
 // #/orders: takeaway by token, parking by plate; Ready n/m; "from <date>"; by promise. The Abandoned tab is for
@@ -95,7 +96,7 @@ function isManager(shell: Shell): boolean {
 let lastKnown: { manager: boolean; rows: OpenOrder[]; at: number } | null = null;
 
 /** The open-orders list with its filter (#/orders; the takeaway rail's All orders, 02b-TK C2-1). */
-export function OpenOrdersCard({ type }: { type?: 'dine_in' } = {}) {
+export function OpenOrdersCard({ type, onNewCar }: { type?: 'dine_in'; onNewCar?: () => void } = {}) {
   const shell = useShell();
   const shellRef = useRef(shell);
   shellRef.current = shell;
@@ -285,6 +286,14 @@ export function OpenOrdersCard({ type }: { type?: 'dine_in' } = {}) {
       ))}
     </>
   );
+  // ⚠️ 02b v1.0.66 QA28-1 (QA27 #29): the Parking screen starts a parking order itself ("New car order"), as the
+  // Dine in floor's New order does; never only through Dine in › New order › Parking
+  const newCar =
+    onNewCar === undefined || dineOnly ? null : (
+      <button type="button" className="tk-btn tk-btn--primary" data-new-car="" onClick={onNewCar}>
+        {t('orders.new_car')}
+      </button>
+    );
   const offline = !shell.online && loadedAt !== null ? <span className="muted">{fill(t('tv.updated'), { time: timeText(loadedAt, shell.clock.utcOffsetMs) })}</span> : null;
 
   if (shell.phone)
@@ -297,6 +306,7 @@ export function OpenOrdersCard({ type }: { type?: 'dine_in' } = {}) {
             </button>
           ))}
         </div>
+        {newCar}
         {offline}
         {list}
       </>
@@ -306,6 +316,7 @@ export function OpenOrdersCard({ type }: { type?: 'dine_in' } = {}) {
       <div className="lcard__h">
         <h2>{t('orders.open')}</h2>
         <span className="end">
+          {newCar}
           {offline}
           <div className="on-light">
             <div className="seg" role="group" aria-label={t('orders.open')}>
@@ -344,7 +355,26 @@ function HeldRow({ d, name, units }: { d: Draft; name: string | null; units: (it
 /** #/orders: the list on its own (tablet, phone Orders tab). */
 export function OpenOrders({ type }: { type?: 'dine_in' } = {}) {
   const shell = useShell();
-  const card = type === undefined ? <OpenOrdersCard /> : <OpenOrdersCard type={type} />;
-  if (shell.phone) return <div className="ph-body">{card}</div>;
-  return <main className="map map--one">{card}</main>;
+  const [newCar, setNewCar] = useState(false);
+  const card = type === undefined ? <OpenOrdersCard {...(parkingStartable(shell.screens) ? { onNewCar: () => setNewCar(true) } : {})} /> : <OpenOrdersCard type={type} />;
+  const sheet = newCar ? <NewOrderSheet initial="parking" onClose={() => setNewCar(false)} /> : null;
+  if (shell.phone)
+    return (
+      <div className="ph-body">
+        {card}
+        {sheet}
+      </div>
+    );
+  return (
+    <main className="map map--one">
+      {card}
+      {sheet}
+    </main>
+  );
+}
+
+/** ⚠️ 02b v1.0.66 QA28-1: the Parking screen's list offers New car order when the device's profile has the Parking
+ *  screen (no profile: the hardware's offered set stands in, as for the tabs; `#/orders` itself needs take-order). */
+export function parkingStartable(screens: readonly string[] | undefined): boolean {
+  return screens === undefined || screens.includes('parking');
 }

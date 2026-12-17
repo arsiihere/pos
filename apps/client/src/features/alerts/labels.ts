@@ -1,6 +1,7 @@
 import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
 import { withKitchenCard } from './kitchen-line';
 import { defaultBillingSettings } from '@pos/events';
+import { compReasonText } from '../staff/orders/actions/comp-reasons';
 import type { AlertCard, AlertDetails, AlertLinkTarget, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
 import { billLabel } from '../../i18n/token-label';
@@ -123,6 +124,16 @@ function compTakeaway(a: Labelled, display: AlertLock): boolean {
 }
 
 /**
+ * ⚠️ 02b v1.0.66 QA28-2 (QA27 #39): a takeaway / parking comp card names its order — "Comp · Token 14", "Comp · PARKING
+ * LEB 1234 SEDAN" — from the hub's `details.identifier` (as a void card); an older hub's card (none) keeps "Comp ·
+ * Takeaway order"
+ */
+function compCustomerText(display: AlertLock): string {
+  const id = 'details' in display ? tokenText((display as AlertCard).details?.identifier ?? null) : null;
+  return id === null ? t('comp.takeaway_card') : `${t('alert.comp.card')} · ${id}`;
+}
+
+/**
  * ⚠️ 05 v1.0.47 QA-7 / QA-28 (F31): a petty `advance` request names its recipient — the card (signed in, never the
  * lock text) reads "Advance · Ali · Rs 1,000" from `details.identifier` (the recipient) and `details.amount`.
  */
@@ -189,7 +200,7 @@ function textOf(row: Labelled, level: 'card' | 'lock'): string {
   if (a !== row) level = 'card';
   if (is03bKind(a.kind)) return text03b(a, level);
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
-  if (compTakeaway(a, display)) return t('comp.takeaway_card');
+  if (compTakeaway(a, display)) return compCustomerText(display);
   const advance = advanceText(a, level) ?? dropText(a, level) ?? pettyText(a, level);
   if (advance !== null) return advance;
   const replaces = level === 'card' ? replacesText(a) : null;
@@ -254,7 +265,7 @@ export function titleText(row: Labelled): string {
   if (is03bKind(a.kind)) return title03b(a);
   const level = a.card !== undefined ? 'card' : 'lock';
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
-  if (compTakeaway(a, display)) return t('comp.takeaway_card');
+  if (compTakeaway(a, display)) return compCustomerText(display);
   const advance = advanceText(a, level) ?? dropText(a, level);
   if (advance !== null) return advance;
   const result = resultText(a, a.lock);
@@ -316,6 +327,11 @@ export function setDiscountReasonLabels(list: ReadonlyArray<{ code: string; labe
   discountReasonLabels = new Map((list ?? DEFAULT_DISCOUNT_REASONS).map((r) => [r.code, r.label]));
 }
 
+/** ⚠️ 05 v1.0.96 DR-1: the branch's own label for a discount reason code (undefined = none) */
+export function ownerDiscountLabel(code: string): string | undefined {
+  return discountReasonLabels.get(code);
+}
+
 export function reasonText(reason: string | null | undefined, card: { kind_label_key: string } | null | undefined): string | null {
   if (reason === null || reason === undefined || reason === '') return null;
   if (card?.kind_label_key.startsWith('alert.discount.') === true) return discountReasonLabels.get(reason) ?? reason;
@@ -328,6 +344,12 @@ export function reasonText(reason: string | null | undefined, card: { kind_label
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);
+  // ⚠️ 02b v1.0.66 QA28-3 (QA27 #47, owner ruling 14): a comp card's reason in the same words as the chip the waiter
+  // tapped (`compReasonText`: the owner app's reasons in the screen's language; an owner-typed label as typed)
+  if (card?.kind_label_key.startsWith('alert.comp.') === true) {
+    const words = compReasonText(code);
+    return note === null || note === '' ? words : fill(t('audit.reason.with_note'), { reason: words, note });
+  }
   const kind = KIND_REASONS.find((k) => card?.kind_label_key.startsWith(k.prefix) === true);
   if (kind !== undefined) {
     if (!kind.codes.includes(code)) return reason;
