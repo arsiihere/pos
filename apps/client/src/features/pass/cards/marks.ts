@@ -41,7 +41,7 @@ export interface RowView {
 
 export interface RowCtx {
   /** the line's station: null when the point does not list it */
-  station: Pick<PointStation, 'screenless' | 'dark'> | null;
+  station: Pick<PointStation, 'screenless' | 'dark' | 'ready_at_once'> | null;
   /** every tick of the card turns green together when the whole card is ready (bagState ready / sent) */
   cardReady: boolean;
   /** this person may run the Pass (no actions without it) */
@@ -131,7 +131,9 @@ function rowEnd(line: PointLine, ctx: RowCtx, late: DishLate): RowEnd {
   // ⚠️ 03b v1.0.46 KR3-18: a line not fired shows its fire time ("⏲ 8:00"), orange once it is due
   const next = late?.kind === 'next' ? { at: late.at } : late?.kind === 'due_now' ? { at: late.at, due: true } : { at: null };
   const long = late?.kind === 'cooking_long' ? { late: { minutes: late.minutes } } : {};
-  if (ctx.canRun && !line.handed_over) {
+  // ⚠️ 03b v1.0.48 KQ28-1 (QA27 #28): a "Ready at once" station's line arrives done — never a Start / Done / Undo pill
+  const pills = ctx.station?.ready_at_once !== true;
+  if (ctx.canRun && pills && !line.handed_over) {
     if (line.stage === 'cooking') return { kind: 'done', ...pw, ...long };
     // ⚠️ owner ruling 14 Dec 2026 (KR3-1, STAB-3): every station — Start and Done on a waiting line
     if (line.stage === 'added') return notFired ? { kind: 'start', next, ...pw } : { kind: 'start', ...pw };

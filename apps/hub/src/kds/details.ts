@@ -88,20 +88,17 @@ function clearedSeatingTableOf(db: Database.Database, order_ids: readonly string
 }
 
 /**
- * §3.1: a line's point is EngineLine.point_id, else its station's point (01a branchConfig); 0 statements.
- * ⚠️ 03b v1.0.28 KQ13-1 (QA13-1 MAJOR, lead ruling 2026-12-08): a dine-in line of a "Ready at once" station
- * (`is_counter: true`, 01a v2.14; done at its fire, 03a LN-5) has NO point: it never waits on the Pass — no card, no
- * "Ready to serve", no hand-over; the waiter takes it from the counter and serves it from the table sheet (it counts as
- * ready on the tile, 02a v1.1.19 DN-52). A takeaway / parking bag keeps its counter lines at the Pass (the bag is packed
- * there). One rule for every Pass reader (catch-up, frames, line details, Ready, Hand over, idle hold).
+ * §3.1: a line's point is EngineLine.point_id (the routed point, PT-1), else its station's point (01a branchConfig);
+ * 0 statements. ⚠️ 03b v1.0.48 KQ28-1 (owner ruling 11, QA27 #48): the same for EVERY station — a "Ready at once"
+ * (`is_counter`) line is on its order's Pass card like any dish (done at its fire, 03a LN-5) and goes out with the
+ * order's hand-over. ~~v1.0.28 KQ13-1: a dine-in counter line had no point~~ (withdrawn). One rule for every Pass
+ * reader (catch-up, frames, line details, Ready, Hand over, audiences, bag-ready, idle hold) and the tile (02a DN-105).
  */
 export function pointOfLine(state: EngineState, order_item_id: string): string | null {
   const line = state.lines[order_item_id];
   if (line === undefined) return null;
-  const station = branchConfig()?.stations.find((s) => s.station_id === line.station_id);
-  if (station?.is_counter === true && state.orders[line.order_id]?.order_type === 'dine_in') return null;
   if (line.point_id !== null) return line.point_id;
-  return station?.point_id ?? null;
+  return branchConfig()?.stations.find((s) => s.station_id === line.station_id)?.point_id ?? null;
 }
 
 /** 01d P-1: a table name gets the "T" prefix only when it is all digits ("4" → "T4", "Family 2" as is). */

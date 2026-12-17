@@ -200,8 +200,8 @@ export function tableMapBody(
     // ⚠️ 02a v1.1.17 DN-34 / DN-35 (QA2 D2-1): each round's stored promise, held / billed and unserved food (statement 3, `order_facts`)
     engine === undefined ? [] : counts.map((c) => [c.seating_id, tileTimes(engine.state, parseOrderFacts(c.order_facts), engine.now)]),
   );
-  // ⚠️ 02a v1.1.19 DN-52 (QA13-1): the seating's Ready-at-once food, ready at the counter (memory)
-  const counterBySeating = new Map(engine === undefined ? [] : counts.map((c) => [c.seating_id, counterReady(engine.state, parseOrderFacts(c.order_facts))]));
+  // ⚠️ 02a v1.1.19 DN-52 (QA13-1); ⚠️ Changed by v1.1.35 DN-105: done lines waiting at no Pass point, never handed (memory)
+  const counterBySeating = new Map(engine === undefined ? [] : counts.map((c) => [c.seating_id, counterReady(engine.state, parseOrderFacts(c.order_facts), new Set(marks.get(c.seating_id)?.handed_item_ids ?? []))]));
   // ⚠️ 02a v1.1.32 DN-98 (QA24-4): Food ready = the kitchen food done at the Pass, Ready tapped or not, never a handed line (memory)
   const passBySeating = new Map(
     engine === undefined

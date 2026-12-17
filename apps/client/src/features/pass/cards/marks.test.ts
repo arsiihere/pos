@@ -149,3 +149,25 @@ describe('[03b v1.0.45 KR3-15] dishName: the menu\'s " — " reads " · " on the
     expect(dishName(null)).toBe('');
   });
 });
+
+// ⚠️ 03b v1.0.48 KQ28-1 (owner ruling 11, QA27 #28): a "Ready at once" station's line arrives done — never a Start or
+// Done pill on the Pass (a held round's counter line shows only its ⏲); the row is drawn from rowView alone (shown = done)
+describe('[03b v1.0.48 KQ28-1] a ready-at-once row', () => {
+  const counter: RowCtx['station'] = { screenless: true, dark: false, ready_at_once: true };
+  it('done: a tick, nothing at its end (no Undo either)', () => {
+    const v = rowView(line('K1', 'done'), ctx({ station: counter, ownDoneAt: 999_000 }));
+    expect([v.icon, v.end.kind]).toEqual(['tick', 'none']);
+  });
+  it('not fired (a held round): the ⏲ next-round mark, never Start', () => {
+    const v = rowView(line('K1', 'added', { fired_at: null }), ctx({ station: counter, dueAt: 1_000_000 + 8 * MIN }));
+    expect(v.end).toEqual({ kind: 'next_round', at: 1_000_000 + 8 * MIN });
+    expect(rowView(line('K1', 'added', { fired_at: null }), ctx({ station: counter, dueAt: 1_000_000 - MIN })).end).toMatchObject({ kind: 'next_round', due: true });
+  });
+  it('fired and still waiting (a race before its done frame): no pill', () => {
+    expect(rowView(line('K1', 'added'), ctx({ station: counter })).end.kind).toBe('none');
+    expect(rowView(line('K1', 'cooking'), ctx({ station: counter })).end.kind).toBe('none');
+  });
+  it('a kitchen station keeps its pills', () => {
+    expect(rowView(line('K1', 'added'), ctx()).end.kind).toBe('start');
+  });
+});

@@ -173,6 +173,8 @@ export const PointStationSchema = z.object({
   lanes: z.object({ lanes_on: z.number().int().min(1).nullable(), lane_count: z.number().int().min(1) }),
   dark: z.boolean(),
   screenless: z.boolean(),
+  // ⚠️ 03b v1.0.48 KQ28-1: a "Ready at once" (01a `is_counter`) station — its lines arrive done, no Start / Done; absent = false
+  ready_at_once: z.boolean().optional(),
 });
 export type PointStation = z.infer<typeof PointStationSchema>;
 

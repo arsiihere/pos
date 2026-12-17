@@ -134,7 +134,8 @@ export function StationStrip({
   more?: { api: KdsApi; timers: ActionTimers } | null;
 }) {
   const dark = stations.filter((s) => s.dark);
-  const none = stations.filter((s) => !s.dark && s.screenless === true);
+  // ⚠️ 03b v1.0.48 KQ28-1: a ready-at-once (counter) station needs no screen — never "no screen"
+  const none = stations.filter((s) => !s.dark && s.screenless === true && s.ready_at_once !== true);
   const own = stations.filter((s) => !s.dark && s.screenless !== true);
   const laned = stations.filter((s) => s.screenless !== true && s.lanes.lane_count > 1);
   const names = (list: readonly PointStation[]) => list.map((s) => s.name).join(', ');

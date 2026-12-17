@@ -1,7 +1,7 @@
 import { nextFoodAt, waiterLate, type PromisedRound } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { roundCooking, roundInFlight, roundPromise } from '../orders/round-promise.js';
-import { branchConfig } from '../sync/branch-config-holder.js';
+import { pointOfLine } from '../kds/details.js';
 
 // ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the tile numbers read from engine memory (0 statements),
 // per open seating, over the seating's live orders (02a `seating_orders`, statement 3).
@@ -63,23 +63,26 @@ export function parseOrderFacts(s: string | null): TileOrderFacts[] {
 }
 
 /**
- * ⚠️ 02a v1.1.19 DN-52 / 03b v1.0.28 KQ13-1 (QA13-1 MAJOR): the seating's "Ready at once" food — dine-in lines of an
- * `is_counter` station (done at their fire, 03a LN-5; never on the Pass) still done and unserved, of a round not held.
- * ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): the tile reads them as `counter_ready_units` ("Drinks ready"), never in
- * `ready_lines` / `ready_units` ("Food ready" = the kitchen's food at the Pass); the sheet offers them to serve as before.
+ * ⚠️ 02a v1.1.35 DN-105 (03b v1.0.48 KQ28-1, owner ruling 11): where a done line of the seating waits — 03b's
+ * `pointOfLine` and nothing else. A line with a Pass point waits at the Pass (the counter's too: it goes out with the
+ * hand-over); a line with none (no station has none while 01a gives every station a point) is the counter's.
+ * Was: DN-52 / DN-57 / DN-98 read `is_counter`.
+ */
+const waitsAtPass = (state: Readonly<EngineState>, id: string): boolean => pointOfLine(state as EngineState, id) !== null;
+
+/**
+ * ⚠️ 02a v1.1.20 DN-57, v1.1.31 DN-94; ⚠️ Changed by v1.1.35 DN-105: the seating's done, unserved dine-in lines of a
+ * round not held that wait at NO Pass point (`counter_ready_units` / `counter_item_ids`), never a handed-over line.
  * 0 statements (engine memory + the config holder).
  */
-// ⚠️ 02a v1.1.31 DN-94 (QA23-1 / QA23-9): + `ids`, the order_item_ids of those lines (the tile's `counter_item_ids`)
-export function counterReady(state: Readonly<EngineState>, orders: readonly TileOrderFacts[]): { lines: number; units: number; ids: string[] } {
-  const counters = new Set((branchConfig()?.stations ?? []).filter((s) => s.is_counter === true).map((s) => s.station_id));
+export function counterReady(state: Readonly<EngineState>, orders: readonly TileOrderFacts[], handed: ReadonlySet<string> = new Set()): { lines: number; units: number; ids: string[] } {
   const out = { lines: 0, units: 0, ids: [] as string[] };
-  if (counters.size === 0) return out;
   for (const o of orders) {
     const order = state.orders[o.order_id];
     if (order === undefined || order.order_type !== 'dine_in' || o.held) continue;
     for (const id of order.line_ids) {
       const l = state.lines[id];
-      if (l === undefined || l.stage !== 'done' || !counters.has(l.station_id)) continue;
+      if (l === undefined || l.stage !== 'done' || handed.has(id) || waitsAtPass(state, id)) continue;
       out.lines += 1;
       out.units += l.units;
       out.ids.push(id);
@@ -89,15 +92,15 @@ export function counterReady(state: Readonly<EngineState>, orders: readonly Tile
 }
 
 /**
- * ⚠️ 02a v1.1.32 DN-98 (QA24-4 MINOR; changes DN-86 (c), DN-K / #77): THE "Food ready" count — the seating's kitchen
- * food done and waiting at the Pass, "Ready to serve" tapped or not, exactly the lines the sheet lists under "Ready at the
- * Pass" (client `serveWhere` → `at_pass`): a food line of a not-held round (`food` = statement 3's `food_ids`: live,
- * unserved, `is_food`, not a deal header, not zone-served), engine stage `done`, not weight-pending, not of an
- * `is_counter` station (the counter's own number, DN-57) and not handed over (`handed` = 03b's `handed_item_ids`: "With
- * you", DN-86). `lines` / `units` (engine live units) are the tile's `ready_lines` / `ready_units`. 0 statements.
+ * ⚠️ 02a v1.1.32 DN-98 (QA24-4 MINOR; changes DN-86 (c), DN-K / #77): THE "Food ready" count — the seating's food done
+ * and waiting at the Pass, "Ready to serve" tapped or not, exactly the lines the sheet lists under "Ready at the Pass"
+ * (client `serveWhere` → `at_pass`): a food line of a not-held round (`food` = statement 3's `food_ids`: live, unserved,
+ * `is_food`, not a deal header, not zone-served), engine stage `done`, not weight-pending, waiting at a Pass point
+ * (⚠️ Changed by v1.1.35 DN-105: the counter's lines included; was "not of an `is_counter` station") and not handed over
+ * (`handed` = 03b's `handed_item_ids`: "With you", DN-86). `lines` / `units` (engine live units) are the tile's
+ * `ready_lines` / `ready_units`. 0 statements.
  */
 export function passReady(state: Readonly<EngineState>, orders: readonly TileOrderFacts[], food: ReadonlySet<string>, handed: ReadonlySet<string>): { lines: number; units: number } {
-  const counters = new Set((branchConfig()?.stations ?? []).filter((s) => s.is_counter === true).map((s) => s.station_id));
   const out = { lines: 0, units: 0 };
   for (const o of orders) {
     const order = state.orders[o.order_id];
@@ -105,7 +108,7 @@ export function passReady(state: Readonly<EngineState>, orders: readonly TileOrd
     for (const id of order.line_ids) {
       if (!food.has(id) || handed.has(id)) continue;
       const l = state.lines[id];
-      if (l === undefined || l.stage !== 'done' || l.weight_pending === true || counters.has(l.station_id)) continue;
+      if (l === undefined || l.stage !== 'done' || l.weight_pending === true || !waitsAtPass(state, id)) continue;
       out.lines += 1;
       out.units += l.units;
     }
