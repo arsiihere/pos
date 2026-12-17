@@ -12,7 +12,7 @@ import { pointOfLine } from '../kds/details.js';
 //   round promise still owed — live, not held rounds of any bill with food still to cook; was the latest, not billed). Each round's promise is the one the sheet reads
 //   (`roundPromise`, seating-orders' own helper), so the tile equals the sheet's "Food together at".
 // - `late_promise_ms` = the smallest round promise P among the rounds with a line in flight (`roundInFlight`: EQ1-1 /
-//   EQ1-8; a counter line is done at its fire), null when none; `late_min` = `waiterLate` at the read (now − P when
+//   EQ1-8; ⚠️ 03a v1.2.24 LN-10: a counter line until its Ready tap), null when none; `late_min` = `waiterLate` at the read (now − P when
 //   now > P, else null). The client recomputes the minutes every second from `late_promise_ms`.
 
 /** One live order of the seating as statement 3 reads it (02a §6.17). */

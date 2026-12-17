@@ -6,6 +6,7 @@ import { applyEvents, isOrderInEngine, lateStartShift, stockEffects, type Engine
 import type { EventDraft, PosEvent } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { branchConfig } from '../../sync/branch-config-holder.js';
 import type { CommandCtx } from '../../commands/registry.js';
 import { guardFires } from '../../engine-host/fire-guard.js';
 import { defineCommand } from '../../commands/registry.js';
@@ -189,7 +190,10 @@ function doneItem(ctx: CommandCtx, payload: z.infer<typeof DoneItemPayload>): { 
   const autoDone = completionMode(ctx.state, line.station_id) === 'auto_done';
   const doneable = (l: EngineLine): boolean => l.stage === 'cooking' || (fired(l) && (l.from_stock || autoDone));
   if (!doneable(line)) throw wrongStage(line);
-  if (line.started_at !== null && payload.confirm !== true) {
+  // ⚠️ 03a v1.2.24 LN-10 / 03b v1.0.48 KQ28-6 (owner ruling 12): a counter station's line (started at its fire) has
+  // nothing to cook — its Ready tap never asks "Done already?"
+  const counterLine = branchConfig()?.stations.find((s) => s.station_id === line.station_id)?.is_counter === true;
+  if (line.started_at !== null && payload.confirm !== true && !counterLine) {
     const elapsed_ms = now - line.started_at;
     if (elapsed_ms < 0.5 * line.cook_ms) {
       throw new DomainError('ITEM_DONE_CONFIRM_REQUIRED', { order_item_id: line.order_item_id, elapsed_ms, cook_ms: line.cook_ms });

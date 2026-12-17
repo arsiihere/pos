@@ -9,7 +9,7 @@ import { defineCommand } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { replayEngine } from '../../src/engine-host/replay';
 import { doneItemCommand, startItemCommand } from '../../src/kds/commands/start-done';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { COOK, FX, append, appendOrder, cookDirectory, fireLines, fixtureMenu, openDay, pairKds, serveLines, signInCook } from './fixtures';
@@ -560,5 +560,29 @@ describe('[03b §3.2] b8 review fixes', () => {
     expect(r.events.map((e) => e.event_type)).toEqual(['ItemStarted', 'ItemStarted', 'ReservationsShifted']);
     expect(r.events[2]).toMatchObject({ stream_type: 'station', stream_id: BL, payload: expected!.payload });
     expectRebuildEqualsLive();
+  });
+});
+
+// ------------------------------------------------------------------------------------------- 03a v1.2.24 LN-10
+
+// ⚠️ 03a v1.2.24 LN-10 / 03b v1.0.48 KQ28-6 (owner ruling 12): a counter line is started at its fire and done by the
+// Pass's Ready tap — no "Done already?" ask (nothing cooks); a kitchen station keeps the ask (#5 above).
+describe('[03a v1.2.24 LN-10] DoneItem on a counter line', () => {
+  it('a counter station\'s line started at its fire is done by one tap at once — no ITEM_DONE_CONFIRM_REQUIRED; a kitchen line still asks', async () => {
+    const e = currentConfigEntry()!;
+    swapBranchConfig({ ...e, config: { ...e.config, stations: e.config.stations.map((s) => (s.station_id === ST ? { ...s, is_counter: true } : s)) } });
+    const order_id = firedOrder({ C1: 'I_ST', K1: FX.naan });
+    const at = hub.clock.branchNow();
+    append(hub, [
+      { stream_type: 'order', stream_id: order_id, event_type: 'ItemStarted', payload: { order_item_id: 'C1', started_at: at, source: 'inferred' } },
+      { stream_type: 'order', stream_id: order_id, event_type: 'ItemStarted', payload: { order_item_id: 'K1', started_at: at, source: 'tap' } },
+    ]);
+    hub.clock.advance(5_000);
+    const r = await done(kds(ST), 'C1');
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.result).toEqual({ done: ['C1'] });
+    expect(engine().lines.C1!.stage).toBe('done');
+    const k = await done(kds(FX.station), 'K1');
+    expect(k.error?.code).toBe('ITEM_DONE_CONFIRM_REQUIRED');
   });
 });

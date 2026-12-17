@@ -90,7 +90,7 @@ function clearedSeatingTableOf(db: Database.Database, order_ids: readonly string
 /**
  * §3.1: a line's point is EngineLine.point_id (the routed point, PT-1), else its station's point (01a branchConfig);
  * 0 statements. ⚠️ 03b v1.0.48 KQ28-1 (owner ruling 11, QA27 #48): the same for EVERY station — a "Ready at once"
- * (`is_counter`) line is on its order's Pass card like any dish (done at its fire, 03a LN-5) and goes out with the
+ * (`is_counter`) line is on its order's Pass card like any dish (⚠️ 03a v1.2.24 LN-10: started at its fire, done by the Pass's Ready tap) and goes out with the
  * order's hand-over. ~~v1.0.28 KQ13-1: a dine-in counter line had no point~~ (withdrawn). One rule for every Pass
  * reader (catch-up, frames, line details, Ready, Hand over, audiences, bag-ready, idle hold) and the tile (02a DN-105).
  */
