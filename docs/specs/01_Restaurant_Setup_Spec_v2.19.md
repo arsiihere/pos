@@ -2,7 +2,7 @@
 
 ## QA28 owner app first-time setup — v2.19
 
-⚠️ Changed by v2.19 (owner QA28 request 2026-12-17, from the QA27 production run, `docs/reviews/00-qa27.md` on `lane-05/qa27-report`, bugs #2, #3, #13, #11; lane `lane-05/setup-28`). On v2.18. With 01c v1.8 (ST-5, one Save), 05 v1.0.95 (DR-1, the desk shows the owner's reason labels), 07 v0.9.11 (QA28 day picker) and 02a v1.1.35 (DN-102). **Client only:** no endpoint, wire field, event, migration, error code or snapshot change; every value the pages send is one the API already takes.
+⚠️ Changed by v2.19 (owner QA28 request 2026-12-17, from the QA27 production run, `docs/reviews/00-qa27.md` on `lane-05/qa27-report`, bugs #2, #3, #13, #11; lane `lane-05/setup-28`). On v2.18. With 01c v1.8 (ST-5, one Save), 05 v1.0.95 (DR-1, the desk shows the owner's reason labels), 07 v0.9.11 (QA28 day picker) and 02a v1.1.35 (DN-105). **Client only:** no endpoint, wire field, event, migration, error code or snapshot change; every value the pages send is one the API already takes.
 
 | Row | Bug | Rule | Where | Tests |
 |---|---|---|---|---|

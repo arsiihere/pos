@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from 'react';
+import { freeTapToast } from './free-tap';
 import { navigate, useHashRoute } from '../../../../app/router';
 import { t } from '../../../../i18n';
-import { fill } from '../../../../i18n/en';
 import type { AlertRow } from '../../../alerts/store';
 import { useShell } from '../../shell/hooks';
 import { matchStaffRoute, tableHref } from '../../shell/routes';
@@ -112,7 +112,7 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
 
   const openTile = (tile: MapTile) => {
     if (tile.state === 'FREE' && !canOrder) {
-      shell.toasts.show({ text: fill(t('tables.toast.free'), { table: tileName(tile) }), tone: 'info' });
+      shell.toasts.show({ text: freeTapToast(tileName(tile)), tone: 'info' }); // ⚠️ 02a v1.1.35 DN-105
       return;
     }
     navigate(tableHref(tile.table_id, tile.seating_id));

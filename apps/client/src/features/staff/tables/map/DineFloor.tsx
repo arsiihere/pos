@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { freeTapToast } from './free-tap';
 import { navigate } from '../../../../app/router';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
@@ -165,7 +166,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
 
   const openTile = (tile: MapTile) => {
     if (tile.state === 'FREE' && !canOrder) {
-      shell.toasts.show({ text: fill(t('tables.toast.free'), { table: tileName(tile) }), tone: 'info' });
+      shell.toasts.show({ text: freeTapToast(tileName(tile)), tone: 'info' }); // ⚠️ 02a v1.1.35 DN-105
       return;
     }
     navigate(withFloor(tableHref(tile.table_id, tile.seating_id), selected));

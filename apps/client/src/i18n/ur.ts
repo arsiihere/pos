@@ -3454,6 +3454,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'call.title': '{table} پر ویٹر بلائیں',
   'call.sub': 'ایک ٹیپ سے جاتا ہے۔ اس کے ویٹروں کو ملتا ہے؛ آپ کی سکرین خاموش رہتی ہے۔',
   'tables.toast.free': '{table} خالی ہے',
+  'tables.toast.free_no_seat': '{table} خالی ہے · میز صرف آرڈر لینے والے بٹھا سکتے ہیں',
   'release.title': '{table} پر {name} کا لاک چھوڑیں؟',
   'release.body': 'جو انہوں نے نہیں بھیجا وہ ان کی سکرین پر رہے گا۔',
   'release.reason': 'وجہ',

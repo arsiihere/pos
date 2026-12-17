@@ -2278,6 +2278,7 @@ export const en = {
   'tables.toast.moved': 'Moved to {table}',
   'tables.toast.orders_moved': '{n} orders moved to {table}',
   'tables.toast.free': '{table} is free',
+  'tables.toast.free_no_seat': '{table} is free · Only order takers can seat a table',
   'tables.toast.back_online': 'Back online',
   'tables.toast.already_asked': 'Already asked',
   'tables.toast.forced_released': 'Lock released',
