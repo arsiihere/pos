@@ -12,6 +12,7 @@ import { KITCHEN_NOTE_MAX, NoteSheet, SavedKitchenNote, kitchenNoteButton } from
 import { OptionStepper, stepOption, stepsOption } from './OptionStepper';
 import { defaultOptions, groupsOf } from './preselect';
 import { WeightChoice, gramsOf, typed, type WeightMode } from './WeightChoice';
+import { weightStartMode } from '../actions/weighed';
 import { TkAddon, TkNote, TkQty, TkSecHead, TkSheetFoot, TkSheetHead, minutesOf, readyLine, TkSheet, useEnterPrimary } from './TkSheetParts';
 import { TkIco } from '../takeaway/icons';
 
@@ -105,7 +106,8 @@ export function OptionsSheet(p: OptionsSheetProps) {
   const unit = p.unitOf(item.item_id) ?? item.sale_unit;
   const weighed = unit !== 'piece';
   const [units, setUnits] = useState(p.initial !== null && !weighed && p.initial.quantity !== null ? p.initial.quantity : p.initial === null && !weighed ? (p.start_qty ?? 1) : 1);
-  const [mode, setMode] = useState<WeightMode>(p.initial !== null && p.initial.quantity === null ? 'later' : 'now');
+  // ⚠️ 02b v1.0.66 QA28-7 (QA27 #45): a "Weighed when served" item starts on Weigh later, on both layouts (weighed.ts)
+  const [mode, setMode] = useState<WeightMode>(() => weightStartMode(startItem.requires_weighing, p.initial));
   const [text, setText] = useState(p.initial !== null && weighed && p.initial.quantity !== null ? String(p.initial.quantity / 1000) : '');
   const [note, setNote] = useState<string | undefined>(p.initial?.kitchen_note);
   const [noteOpen, setNoteOpen] = useState(false);
@@ -172,6 +174,8 @@ export function OptionsSheet(p: OptionsSheetProps) {
       return !keep.some((k) => g.options.some((o) => o.option_id === k.option_id));
     });
     setOptions([...keep, ...defaults]);
+    // ⚠️ 02b v1.0.66 QA28-7: a new line follows the picked variant's switch
+    if (p.initial === null) setMode(weightStartMode(next.requires_weighing, null));
   };
 
   const add = () => {
@@ -233,7 +237,7 @@ export function OptionsSheet(p: OptionsSheetProps) {
                   ))}
                 </div>
                 {item.requires_weighing && (
-                  <button type="button" className="tk-btn tk-kg__later" aria-pressed={mode === 'later'} onClick={() => setMode(mode === 'later' ? 'now' : 'later')}>
+                  <button type="button" className="tk-btn tk-kg__later" aria-pressed={mode === 'later'} onClick={() => setMode('later')}>
                     <TkIco name="clock" />
                     {t('is.weigh_later')}
                   </button>
