@@ -111,6 +111,7 @@ export const EN = {
   'screen.cashier': 'Cash desk',
   'screen.pass': 'Pass',
   'screen.manager': 'Manager tools',
+  'screen.inventory': 'Inventory', // ⚠️ 05a v1.0.14 HA-8 (QA27 #5): the 7th key had no label, so t() fell back to "Something went wrong"
   'devices.access_everyone': 'Everyone',
   'devices.access_listed': 'Only {names}',
   'devices.needs_review': 'Check this',
@@ -256,6 +257,16 @@ export const EN = {
   'admin.locked_chip': '{name} locked · {min} min',
   'admin.locked_many': '{n} locked out',
   'admin.sign_out': 'Sign out',
+  // 05a v1.0.14 HA-7 (QA27 #14): a device's access settings, edited in hub admin
+  'edit.title': 'Edit screen',
+  'edit.save': 'Save',
+  'edit.cancel': 'Cancel',
+  'edit.saved': '{name} saved',
+  'edit.stale': 'Changed elsewhere — here is the latest. Make your change again.',
+  'edit.gone': 'That screen is no longer paired.',
+  'edit.need_people': 'Pick at least one person, or choose Everyone.',
+  'edit.need_screen': 'Pick at least one screen.',
+  'edit.need_point': 'Pick the Pass point.',
   // 00 v1.21 HP-4 (QA27 #16, #79)
   'notfound.title': 'This page is not on the hub',
   'notfound.body': 'Check the address, or go to one of these.',

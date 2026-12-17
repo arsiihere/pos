@@ -1,4 +1,4 @@
-import { adminEndedLine, adminIdleNote } from '@pos/domain';
+import { adminEndedLine, adminIdleNote, SCREEN_KEYS, screenLabelKey, screensOffered } from '@pos/domain';
 import { encodeCrockford128 } from '../auth/pair-page.js';
 import { signInClient } from '../auth/signin-client.js';
 import { globalStateClient } from '../lib/global-state.js';
@@ -13,6 +13,8 @@ export function adminPage(ctx: {
   branch_id: string;
   branch_name: string;
   links: { stock: boolean; kitchenScreens: boolean; printers: boolean; fiscal: boolean; foodCost: boolean; ownerView: boolean };
+  /** 05a v1.0.14 HA-7: the screens each staff device type offers (screensOffered), for the Edit view */
+  offered?: Record<string, readonly string[]>;
 }): string {
   return `${pageHead({ title: 'admin.title', theme: 'light' })}
 <body class="pos-root">
@@ -24,18 +26,23 @@ ${adminIdleNote.toString()}
 ${clientPrelude()}
 ${globalStateClient()}
 ${signInClient()}
-const ctx = ${scriptJson(ctx)};
+const ctx = ${scriptJson({ ...ctx, offered: ctx.offered ?? { cashier_kiosk: screensOffered('cashier_kiosk'), tablet: screensOffered('tablet'), phone: screensOffered('phone') } })};
 const screen = document.getElementById('screen');
 const KDS_SILENT_MS = 120000; // Q8: a kitchen screen unseen for 2 min gets a warning
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const SCREEN_KEY = { dine_in: 'screen.dine_in', takeaway: 'screen.takeaway', parking: 'screen.parking', cashier: 'screen.cashier', pass: 'screen.pass', manager: 'screen.manager' };
-const state = { recovery: false, auth: null, deviceId: null, data: {}, tiles: {}, loadedAt: null, offline: false, notice: null, showRemoved: false, devicesWithRemoved: false, removedCount: null, lockoutsOpen: false, stopReconnect: null };
+// ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list without inventory, QA27 #5)
+const SCREEN_KEY = ${scriptJson(Object.fromEntries(SCREEN_KEYS.map((key) => [key, screenLabelKey(key)])))};
+const state = { editing: null, recovery: false, auth: null, deviceId: null, data: {}, tiles: {}, loadedAt: null, offline: false, notice: null, showRemoved: false, devicesWithRemoved: false, removedCount: null, lockoutsOpen: false, stopReconnect: null };
 function phone() {
   return typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
 }
 function view() {
   const name = (location.hash || '').replace(/^#/, '');
+  if (name.startsWith('edit=')) return 'edit'; // ⚠️ 05a v1.0.14 HA-7: a device's access settings, in admin
   return ['devices', 'sessions', 'lockouts'].includes(name) ? name : 'home';
+}
+function editId() {
+  return decodeURIComponent((location.hash || '').replace(/^#edit=/, ''));
 }
 function go(name) {
   state.notice = null;
@@ -167,9 +174,10 @@ const NEEDS = {
   devices: ['devices', 'stations'],
   sessions: ['sessions', 'stations'],
   lockouts: ['lockouts', 'staff'],
+  edit: ['devices', 'points'],
 };
 async function load(names) {
-  const urls = { devices: '/admin/queries/devices' + (state.showRemoved ? '?include_revoked=true' : ''), sessions: '/admin/queries/sessions', lockouts: '/admin/queries/lockouts', staff: '/admin/queries/staff', stations: '/admin/queries/stations' };
+  const urls = { devices: '/admin/queries/devices' + (state.showRemoved ? '?include_revoked=true' : ''), sessions: '/admin/queries/sessions', lockouts: '/admin/queries/lockouts', staff: '/admin/queries/staff', stations: '/admin/queries/stations', points: '/admin/queries/kds-config' };
   let results;
   try {
     results = await Promise.all(names.map((name) => call(urls[name], { headers: headers() })));
@@ -957,12 +965,13 @@ function deviceRow(d, manage) {
   const seenText = ago(d.last_seen_at);
   const notSeen = silent ? chip('warn', 'clock', t('devices.not_seen', { n: d.last_seen_at === null ? '—' : Math.floor((Date.now() - d.last_seen_at) / 60000) })) : null;
   const who = d.active_session ? (d.active_session.kind === 'station' ? t('devices.kitchen_session') : d.active_session.display_name || '—') : t('devices.nobody');
-  // 05a K-2 (§8): Pass is set on the device itself; every non-kds row links to its edit form (the staff #/devices page).
+  // ⚠️ 05a v1.0.14 HA-7 (QA27 #14): every non-kds row edits its access settings here, in the same admin session
+  // (was /staff/#/devices, which needs a staff sign-in on a paired device).
   let passLink = null;
   if (!removed && d.device_type !== 'kds' && can('manage-devices')) {
-    passLink = node('a', 'pos-link', t('devices.edit'));
+    passLink = link(t('devices.edit'), 'pos-link', '', 'edit=' + encodeURIComponent(d.device_id));
+    passLink.className = 'pos-link';
     passLink.name = 'edit_' + d.device_id;
-    passLink.href = '/staff/#/devices?edit=' + encodeURIComponent(d.device_id);
   }
   // §6.8: who can sign in and the screens, from the profile (a kitchen screen has none).
   const profileText = d.device_type === 'kds' || !d.access ? null
@@ -1001,6 +1010,109 @@ function deviceRow(d, manage) {
   li.appendChild(meta(who));
   li.appendChild(more || node('span'));
   return li;
+}
+// ⚠️ 05a v1.0.14 HA-7 (QA27 #14): edit a device's name, who can sign in, screens and Pass point from hub admin;
+// SetDeviceProfile with expected_version = the row's profile_version (409 CONFIG_STALE → reload).
+function editView() {
+  const all = state.data.devices ? state.data.devices.devices : null;
+  const d = all ? all.find((item) => item.device_id === editId() && item.revoked_at === null && item.device_type !== 'kds') : null;
+  if (all === null) return frame('devices', 'devices.title', [], [skeleton(4, 'pos-list--devices', DEVICE_HEADS)]);
+  if (!d) {
+    location.hash = '#devices';
+    notice('info', t('edit.gone'));
+    return render();
+  }
+  const staff = state.data.devices.staff || [];
+  const points = state.data.points ? (state.data.points.points || []).filter((p) => !p.is_archived) : [];
+  if (!state.editing || state.editing.device_id !== d.device_id) {
+    state.editing = { device_id: d.device_id, version: d.profile_version || 0, name: d.device_name, access: d.access || 'everyone', staffIds: (d.people || []).map((p) => p.staff_id), screens: (d.screens || []).slice(), pointId: d.point_id || null, commandId: newCommandId() };
+  }
+  const e = state.editing;
+  const parts = [];
+  const form = node('form', 'pos-card pos-stack');
+  form.name = 'edit_form';
+  form.addEventListener('submit', (event) => event.preventDefault());
+  form.appendChild(node('h2', 'title', d.device_name));
+  form.appendChild(node('p', 'caption', deviceType(d)));
+  const field = (labelKey, child) => {
+    const box = node('div', 'pos-field');
+    box.appendChild(node('span', 'pos-field__label', t(labelKey)));
+    box.appendChild(child);
+    return box;
+  };
+  const tiles = (name, items, isOn, onPick) => {
+    const box = node('div', 'pos-tiles');
+    box.name = name;
+    for (const [value, label] of items) {
+      const tile = node('button', 'pos-tile', label);
+      tile.type = 'button';
+      tile.value = value;
+      tile.setAttribute('aria-pressed', String(isOn(value)));
+      tile.addEventListener('click', () => { onPick(value); paint(); });
+      box.appendChild(tile);
+    }
+    return box;
+  };
+  const toggle = (list, value) => (list.includes(value) ? list.filter((item) => item !== value) : list.concat([value]));
+  const nameInput = node('input', 'pos-input');
+  nameInput.name = 'edit_name';
+  nameInput.value = e.name;
+  nameInput.setAttribute('maxlength', '40');
+  nameInput.addEventListener('input', () => { e.name = nameInput.value; });
+  form.appendChild(field('approve.name_label', nameInput));
+  const seg = node('div', 'pos-seg pos-seg--block');
+  seg.name = 'edit_access';
+  for (const [value, key] of [['everyone', 'approve.access_everyone'], ['listed', 'approve.access_listed']]) {
+    const opt = node('button', 'pos-seg__opt', t(key));
+    opt.type = 'button';
+    opt.value = value;
+    opt.setAttribute('aria-pressed', String(e.access === value));
+    opt.addEventListener('click', () => { e.access = value; if (value === 'everyone') e.staffIds = []; paint(); });
+    seg.appendChild(opt);
+  }
+  form.appendChild(field('approve.access_label', seg));
+  if (e.access === 'listed') form.appendChild(field('approve.people_label', tiles('edit_people', staff.map((p) => [p.staff_id, p.display_name]), (id) => e.staffIds.includes(id), (id) => { e.staffIds = toggle(e.staffIds, id); })));
+  const offered = ctx.offered[d.device_type] || [];
+  form.appendChild(field('approve.screens_label', tiles('edit_screens', offered.map((key) => [key, t(SCREEN_KEY[key])]), (key) => e.screens.includes(key), (key) => { e.screens = toggle(e.screens, key); if (!e.screens.includes('pass')) e.pointId = null; })));
+  if (e.screens.includes('pass')) form.appendChild(field('approve.point_label', tiles('edit_point', points.map((p) => [p.point_id, p.name]), (id) => e.pointId === id, (id) => { e.pointId = id; })));
+  const status = node('div');
+  status.name = 'edit_status';
+  form.appendChild(status);
+  const save = button(t('edit.save'), 'pos-btn--primary pos-btn--lg', 'check', async () => {
+    if (e.access === 'listed' && e.staffIds.length === 0) return status.replaceChildren(banner('danger', t('edit.need_people')));
+    if (e.screens.length === 0) return status.replaceChildren(banner('danger', t('edit.need_screen')));
+    if (e.screens.includes('pass') && !e.pointId) return status.replaceChildren(banner('danger', t('edit.need_point')));
+    const payload = { device_id: e.device_id, expected_version: e.version, device_name: e.name.trim().slice(0, 40) || d.device_name, access: e.access, screens: e.screens };
+    if (e.access === 'listed') payload.staff_ids = e.staffIds;
+    if (e.screens.includes('pass') && e.pointId) payload.point_id = e.pointId;
+    save.disabled = true;
+    const outcome = await command('set-device-profile', 'SetDeviceProfile', payload, e.commandId);
+    save.disabled = false;
+    if (outcome === null) return;
+    if (outcome.error) {
+      if (outcome.error.code === 'CONFIG_STALE') {
+        state.editing = null;
+        notice('warn', t('edit.stale'));
+        await load(NEEDS.edit);
+        return paint();
+      }
+      e.commandId = newCommandId();
+      return status.replaceChildren(banner('danger', errorText(outcome.error)));
+    }
+    state.editing = null;
+    location.hash = '#devices';
+    notice('ok', t('edit.saved', { name: payload.device_name }));
+    await render();
+  });
+  save.name = 'edit_save';
+  const cancel = link(t('edit.cancel'), '', '', 'devices');
+  cancel.name = 'edit_cancel';
+  const row = node('div', 'pos-row');
+  row.appendChild(save);
+  row.appendChild(cancel);
+  form.appendChild(row);
+  parts.push(form);
+  frame('devices', 'edit.title', [], parts);
 }
 function removeDialog(d) {
   const reason = node('input', 'pos-input');
@@ -1267,7 +1379,7 @@ function unlockDialog(item) {
   });
 }
 // --- sign-in, sign-out, routing ---
-const VIEWS = { home, devices: devicesView, sessions: sessionsView, lockouts: lockoutsView };
+const VIEWS = { home, devices: devicesView, sessions: sessionsView, lockouts: lockoutsView, edit: editView };
 function paint() {
   VIEWS[view()]();
 }

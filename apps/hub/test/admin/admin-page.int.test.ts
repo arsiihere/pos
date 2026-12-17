@@ -88,6 +88,7 @@ function fakeHub(): Hub & { fetch: (url: string, init?: unknown) => Promise<unkn
     '/admin/queries/lockouts': LOCKOUTS,
     '/admin/queries/staff': STAFF,
     '/admin/queries/stations': STATIONS,
+    '/admin/queries/kds-config': { points: [{ point_id: 'P1', name: 'Main pass', is_archived: false }] },
   };
   return Object.assign(hub, {
     fetch: (url: string, init?: unknown) => {
@@ -150,7 +151,8 @@ describe('hub admin page (M86)', () => {
     // 00 v1.9.2 (Q-43): plus 03b's kds-config and 03c's print-queue for the two home tiles, and the two pages' links
     // 07 §8: plus the Owner view page, its owner-sync-status tile and the Reset owner sync route
     expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
-    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device']);
+    // ⚠️ Changed by 05a v1.0.14 (HA-7): plus set-device-profile (the admin Edit view)
+    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device', 'set-device-profile']);
   });
 
   it('[00 §8.2 M86] home: counts, kitchen screen not seen for 6 min, lockout chip; read-only admin gets no Approve; no Add a phone / Add a tablet (05a H-1)', async () => {
@@ -795,15 +797,56 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     }
   });
 
-  it('[05a K-2] every non-kds Devices row links to the device edit form; a kds row, a read-only admin and a removed row do not', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-7, QA27 #14): the Edit link opens the admin Edit view (#edit=<id>), not /staff/#/devices
+  // 05a v1.0.14 HA-7 (QA27 #14): a device's access is edited in hub admin, after pairing, in the same admin session.
+  it('[05a v1.0.14 HA-7] #edit=D3: the phone\'s name, access, people and screens; Everyone → Listed people + Bilal → SetDeviceProfile with expected_version', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    const counter = { ...DEVICES.devices[0]! };
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#edit=D1' });
+    expect(textOf(page.screen)).toContain(EN['edit.title']);
+    expect(textOf(page.screen)).toContain(counter.device_name);
+    const pressed = (group: string) => page.find(group)!.children.filter((el) => el.getAttribute('aria-pressed') === 'true').map((el) => el.value);
+    expect(pressed('edit_access')).toEqual(['everyone']);
+    expect(pressed('edit_screens')).toEqual(['takeaway', 'cashier', 'manager']);
+    // every screen the kiosk offers is a labelled tile (inventory included, HA-8)
+    expect(page.find('edit_screens')!.children.map((el) => textOf(el))).not.toContain(EN['errors.unknown']);
+    await page.click(page.find('edit_access')!.children.find((el) => el.value === 'listed')!);
+    await page.click(page.find('edit_people')!.children.find((el) => el.value === 'S_WAIT')!);
+    await page.click(page.find('edit_save')!);
+    await page.settle();
+    expect(hub.sent.at(-1)).toMatchObject({
+      url: '/admin/commands/set-device-profile',
+      body: { command_type: 'SetDeviceProfile', payload: { device_id: 'D1', expected_version: 1, device_name: 'Counter 1', access: 'listed', staff_ids: ['S_WAIT'], screens: ['takeaway', 'cashier', 'manager'] } },
+    });
+    expect(textOf(page.screen)).toContain(EN['edit.saved'].replace('{name}', 'Counter 1'));
+  });
+
+  it('[05a v1.0.14 HA-7] a 409 CONFIG_STALE reloads the list and says it changed elsewhere; listed with nobody is refused before sending', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/commands/set-device-profile'] = () => jsonResponse(409, { error: { code: 'CONFIG_STALE', details: { device_id: 'D3', profile_version: 3 } } });
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#edit=D3' });
+    await page.click(page.find('edit_people')!.children.find((el) => el.value === 'S_WAIT')!);
+    await page.click(page.find('edit_save')!);
+    expect(hub.sent).toHaveLength(0);
+    expect(textOf(page.screen)).toContain(EN['edit.need_people']);
+    await page.click(page.find('edit_people')!.children.find((el) => el.value === 'S_WAIT')!);
+    await page.click(page.find('edit_save')!);
+    await page.settle();
+    expect(hub.sent).toHaveLength(1);
+    expect(textOf(page.screen)).toContain(EN['edit.stale']);
+  });
+
+  it('[05a v1.0.14 HA-7] [05a K-2] every non-kds Devices row links to the admin edit view; a kds row, a read-only admin and a removed row do not', async () => {
     const source = await html();
     const hub = fakeHub();
     hub.answers['/admin/queries/devices'] = () => jsonResponse(200, { data: { ...DEVICES, devices: [...DEVICES.devices, TABLET] } });
     const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#devices' });
-    const editLinks = (root: StubElement) => page.findAll((el) => el.tagName === 'a' && String(el.href).startsWith('/staff/#/devices?edit='), root);
+    const editLinks = (root: StubElement) => page.findAll((el) => el.tagName === 'a' && String(el.href).startsWith('#edit='), root);
     for (const id of ['D1', 'D3', 'D4']) {
       const links = editLinks(page.find(`device_${id}`)!);
-      expect(links.map((el) => el.href), id).toEqual([`/staff/#/devices?edit=${id}`]);
+      expect(links.map((el) => el.href), id).toEqual([`#edit=${id}`]);
       expect(textOf(links[0]!)).toBe(EN['devices.edit']);
     }
     expect(editLinks(page.find('device_D2')!)).toHaveLength(0);

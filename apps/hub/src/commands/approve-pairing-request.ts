@@ -1,4 +1,4 @@
-import { adminEndedLine, DomainError, SCREEN_KEYS, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
+import { adminEndedLine, DomainError, SCREEN_KEYS, screenLabelKey, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
 import type { EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import type Database from 'better-sqlite3';
@@ -115,7 +115,8 @@ const end = document.getElementById('approve_end');
 const back = document.getElementById('approve_back');
 const topBanner = document.getElementById('approve_banner');
 const KIND_KEY = { cashier_kiosk: 'approve.kind_cashier', tablet: 'approve.kind_tablet', phone: 'approve.kind_phone', kds: 'approve.kind_kitchen' };
-const SCREEN_KEY = { dine_in: 'screen.dine_in', takeaway: 'screen.takeaway', parking: 'screen.parking', cashier: 'screen.cashier', pass: 'screen.pass', manager: 'screen.manager' };
+// ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list without inventory, QA27 #5)
+const SCREEN_KEY = ${scriptJson(Object.fromEntries(SCREEN_KEYS.map((key) => [key, screenLabelKey(key)])))};
 const KIND_ICON = { cashier_kiosk: 'screen', tablet: 'tablet', phone: 'phone', kds: 'flame' };
 // Crockford base32 without I L O U (M44 display codes).
 const CODE_RE = /^[0-9A-HJKMNP-TV-Z]{6}$/;
