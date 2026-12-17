@@ -299,9 +299,11 @@ test('[03b v1.0.40 KQ23-15] the kitchen screen with 9 cards at 1920 × 1080: Sta
   // K2 · Done before its time (the ask grows in the button), then Start on another card
   const c2 = await id(1);
   await row(page, 'K2 card 2 Done (ask) → card 4 Start', () => byId(c2).locator('.kl__acts .btn--done').click(), [await aimOr(page, 'card 4 Start', k(3, 'btn--start'))]);
-  // K3 · (the ask ran out during K2's probes, nobody tapped it) Done, then the ask confirmed: Undo shows; Start on card 5
+  // K3 · ~~(the ask ran out during K2's probes, nobody tapped it) Done, then~~ the ask confirmed: Undo shows; Start on card 5
+  // ⚠️ 03b v1.0.48 KQ28-4 (QA27 #27): the ask waits 30 s (CONFIRM_MS = UNDO_DONE_MS) — after K2's ~5 s of probes it is
+  // still there, and the slow second tap confirms it (was: it had run out, so Done was tapped again first)
   await row(page, 'K3 card 2 Done confirmed → card 5 Start', async () => {
-    await byId(c2).locator('.kl__acts .btn--done').click();
+    await expect(byId(c2).locator('.kl__acts .btn--confirm'), 'KQ28-4: a slow second tap still finds the ask').toBeVisible();
     await byId(c2).locator('.kl__acts .btn--confirm').click();
     await expect(byId(c2).locator('.kl__acts .btn--undo')).toBeVisible({ timeout: 10_000 });
   }, [await aimOr(page, 'card 5 Start', k(4, 'btn--start'))]);

@@ -51,11 +51,12 @@ test('[03b v1.0.46 KR3-16 – KR3-21] layout (c): the rush at 1333 × 728 and 12
   const t2 = await dineOrder(request, bilal, 'T2', ['Seekh Kabab ×6', 'Naan', 'Fresh Lime']);
   const t1 = await dineOrder(request, bilal, 'T1', ['Chicken Karahi — Half', 'Garlic Naan', 'Raita']);
   const t3 = await dineOrder(request, bilal, 'T3', ['Chicken Handi', 'Daal Mash']);
-  // the design's T6: 15 dishes on the Pass over 5 stations (the Counter's Raita and Kheer are not Pass dishes on a
-  // dine-in order, as in part 1: a second Naan and a second Seekh, separate lines, make the 15)
+  // the design's T6: 15 dishes on the Pass over 6 stations
+  // ⚠️ 03b v1.0.48 KQ28-1 (owner ruling 11): the Counter's Raita and Kheer are Pass dishes on a dine-in order too, as the
+  // design drew them — the second Naan and second Seekh that made the 15 without them are gone
   const t6 = await dineOrder(request, bilal, 'T6', [
-    'Chicken Karahi — Half', 'Mutton Karahi — Half', 'Seekh Kabab ×6', 'Chicken Tikka', 'Malai Boti', 'Chicken Wings ×6', 'Seekh Kabab ×6', 'Naan', 'Roghni Naan',
-    'Garlic Naan', 'Naan', 'Fresh Lime', 'Mint Margarita', 'Raita', 'Kheer', 'Chicken Handi', 'Daal Mash',
+    'Chicken Karahi — Half', 'Mutton Karahi — Half', 'Seekh Kabab ×6', 'Chicken Tikka', 'Malai Boti', 'Chicken Wings ×6', 'Naan', 'Roghni Naan',
+    'Garlic Naan', 'Fresh Lime', 'Mint Margarita', 'Raita', 'Kheer', 'Chicken Handi', 'Daal Mash',
   ]);
   // the unpaid takeaway: placed, not paid (Pays at counter)
   const tk2 = `R3B-TK-${process.pid}`;
