@@ -177,6 +177,9 @@ describe('[02b §8 Ordering screen] sheets', () => {
     const m = mount();
     m.render(<OptionsSheet config={config} unitOf={configUnits(config)} inputs={inputs(config)} item_ids={['I2']} initial={null} capOf={() => null} sheet={false} newKey={newKey} onAdd={(l) => added.push(l)} onClose={() => {}} />);
     const pad = (k: string) => m.click([...m.container.querySelectorAll<HTMLElement>('.wpad button')].find((b) => b.textContent === k)!);
+    // ⚠️ 02b v1.0.66 QA28-7 (QA27 #45): a "weighed when served" item opens on Weigh later; the weight now is a choice
+    expect(m.button('Weigh later').getAttribute('aria-pressed')).toBe('true');
+    m.click(m.button('Enter weight now'));
     expect(m.button('Add to order').hasAttribute('disabled')).toBe(true); // nothing typed
     pad('1');
     pad('.');

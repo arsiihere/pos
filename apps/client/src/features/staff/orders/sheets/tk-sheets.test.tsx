@@ -196,6 +196,9 @@ describe('[02b-TK L-CLIENT-6b item 3] takeaway sheets', () => {
     m.unmount();
     const later: CartLine[] = [];
     const m2 = sheetOf(config, { item_ids: ['I2'], onAdd: (l) => later.push(l) });
+    // ⚠️ 02b v1.0.66 QA28-7 (QA27 #45): a "weighed when served" item opens on Weigh later; tapping it keeps it there
+    expect(m2.button('Weigh later — price after weighing').getAttribute('aria-pressed')).toBe('true');
+    expect(m2.container.querySelector('.tk-sheet__go')?.textContent).toContain('Price after weighing');
     m2.click(m2.button('Weigh later — price after weighing'));
     expect(m2.container.querySelector('.tk-sheet__go')?.textContent).toContain('Price after weighing');
     m2.click(m2.container.querySelector<HTMLButtonElement>('.tk-sheet__go'));

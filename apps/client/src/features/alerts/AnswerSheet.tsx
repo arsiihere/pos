@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import type { AlertView } from '@pos/events';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { createPinPad, type AnswerInput, type AnswerOutcome, type AnswerSender, type HubLink } from './answer';
 import { alertText, cardAmountText, closedText, inPersonTitle, reasonText, timeText, titleText, waitingText } from './labels';
-import { PinStep, type PinError } from './PinStep';
+import { PinStep, type OpenerTap, type PinError } from './PinStep';
+import { usePadKeys } from './pad-keys';
 import { VoidFacts } from '../voids/VoidFacts';
 import { RequestFactsLine } from './request-facts';
 import { CloseX, Dialog, FamilyPill, FromLine, Ico, Msg, Ring, Tag, Tags, amountText, tableOf, toneOf, type RowLike } from './ui';
@@ -228,11 +229,13 @@ export function AnswerSheet({
   const table = tableOf(row);
   const subLine = `${titleText(row)}${table === null ? '' : ` · ${table}`}`;
 
-  const go = (next: Step) => {
+  // ⚠️ 01d v1.3.42 QA28-6 (QA27 #38): where the Approve / Reject tap landed (the PIN pad's one ghost tap is there)
+  const opener = useRef<OpenerTap | null>(null);
+  const go = (next: Step, keepDigits = false) => {
     setMessage(null);
     setPinError(null);
     setLocked(false);
-    pad.clear();
+    if (!keepDigits) pad.clear();
     setStep(next);
   };
 
@@ -255,7 +258,8 @@ export function AnswerSheet({
         return;
       }
       case 'REQUEST_PIN_REQUIRED':
-        go({ k: 'pin', decision });
+        // ⚠️ 01d v1.3.42 QA28-6: the digits typed while the hub was asked are kept — the pad opens with them
+        go({ k: 'pin', decision }, true);
         return;
       case 'PIN_INVALID':
         setPinError({ text: outcome.message, tone: 'danger', icon: 'warn' });
@@ -299,10 +303,13 @@ export function AnswerSheet({
     setMessage(null);
     const outcome = await sender.answer(input, input.method === 'session' ? undefined : pad, { requester_name: row.lock.requester_name ?? null });
     setBusy(false);
+    // ⚠️ 01d v1.3.42 QA28-6: digits typed ahead are for a PIN step only — any other outcome drops them
+    if (where === 'detail' && !(!outcome.ok && outcome.code === 'REQUEST_PIN_REQUIRED')) pad.clear();
     settle(outcome, input.decision, where);
   }
 
-  const choose = (decision: Decision) => {
+  const choose = (decision: Decision, e?: MouseEvent<HTMLButtonElement>) => {
+    opener.current = e === undefined || e.detail === 0 ? null : { x: e.clientX, y: e.clientY };
     if (money) go({ k: 'pin', decision });
     else void send({ alert_id: row.alert_id, decision, method: 'session' }, 'detail');
   };
@@ -311,6 +318,17 @@ export function AnswerSheet({
   // with the result line and the buttons off (RequestsTaken); the confirmation of our own answer stays
   const closed = row.state === 'closed';
   const view: Step = closed && step.k !== 'done' ? { k: 'detail' } : step;
+  // ⚠️ 01d v1.3.42 QA28-6 (QA27 #38): from the Approve tap on, a typed PIN is heard — while the hub is asked whether
+  // this device may answer without one (the detail step, an answer in flight), the digits go into the pad (never
+  // React state), and the PIN step opens with them (REQUEST_PIN_REQUIRED); the pad's own keys take over there
+  const actsRef = useRef<HTMLDivElement>(null);
+  usePadKeys(actsRef, (key) => {
+    if (view.k !== 'detail' || !busy) return false;
+    if (/^\d$/.test(key)) pad.press(key);
+    else if (key === 'Backspace') pad.back();
+    else return false;
+    return true;
+  });
   let body: ReactNode;
   if (view.k === 'done') {
     const ok = positive(view.decision);
@@ -338,6 +356,7 @@ export function AnswerSheet({
         topMessage={message}
         onBack={() => go({ k: 'detail' })}
         onClose={onClose}
+        opener={opener.current}
       />
     );
   } else {
@@ -398,8 +417,8 @@ export function AnswerSheet({
           )}
         </div>
         {answerHere ? (
-          <div className="acts">
-            <button type="button" className={`btn btn--tone c-${yes === 'accept' ? 'mute' : 'danger'}`} disabled={off || closed} onClick={() => choose(no)}>
+          <div className="acts" ref={actsRef}>
+            <button type="button" className={`btn btn--tone c-${yes === 'accept' ? 'mute' : 'danger'}`} disabled={off || closed} onClick={(e) => choose(no, e)}>
               <Ico name="x" />
               {label(no)}
             </button>
@@ -408,7 +427,7 @@ export function AnswerSheet({
               className="btn btn--primary"
               disabled={off || closed}
               aria-disabled={served ? 'true' : undefined}
-              onClick={() => (served ? undefined : choose(yes))}
+              onClick={(e) => (served ? undefined : choose(yes, e))}
             >
               <Ico name="check" />
               {label(yes)}

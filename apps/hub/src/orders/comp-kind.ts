@@ -7,8 +7,9 @@ import { COMP_KIND } from './line-change.js';
 // (server.ts -> orders/index.ts), so the kind exists before boot replays the `alerts` projection (01d §3.5 / P-8).
 // Raised by CompLine (orders/commands/comp-line.ts) with { stream_type: 'order', stream_id: order_id }.
 
-/** §6.12 details: item, quantity, amount, reason (signed-in card only, 01d §3.12). */
-export const CompDetails = AlertDetailsBase.pick({ item: true, quantity: true, amount: true, reason: true });
+/** §6.12 details: item, quantity, amount, reason (signed-in card only, 01d §3.12). ⚠️ 02b v1.0.66 QA28-2: + identifier
+ *  (a takeaway / parking order's "#12" / "PARKING LEB 1234 SEDAN"; absent on dine-in, whose card names its table). */
+export const CompDetails = AlertDetailsBase.pick({ item: true, quantity: true, amount: true, reason: true, identifier: true });
 
 export const COMP = defineAlertKind({
   kind: COMP_KIND,

@@ -28,8 +28,8 @@ const DEFAULTS = {
   queue_auto_send_max_ms: 14_400_000,
   zone_undo_ms: 300_000,
   slow_item_threshold_ms: 900_000,
-  comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'], // [08c A-0] 0028: the default without "Other"
-  comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'remake_quality', 'guest_comp'], // [08c B-1] 0028's default, on the settings wire (AD-20)
+  comp_reason_chips: ['Guest (free)', 'Remake / quality', 'Staff meal', 'Owner meal'], // ⚠️ 01a v2.19 CR-1 (QA28-3): the owner app's reasons (0032's default)
+  comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'staff_meal', 'owner_meal'], // ⚠️ 01a v2.19 CR-1 (QA28-3): the owner app's reasons (0032's default, on the settings wire, AD-20)
   // 03b v1.0.2 §4.5 A-1 / B-2 (01b v1.8, owner ruling (a) 2026-11-11): on the owner wire, writable. A row written after
   // 0012 takes served_estimate_ms null (Off).
   served_estimate_ms: null,
