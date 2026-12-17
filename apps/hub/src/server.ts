@@ -43,6 +43,7 @@ import { attachRouteGuards, swapDirectory, type RouteGroup } from './auth/guards
 import { registerPairPage } from './auth/pair-page.js';
 import { registerPairRequestRoutes } from './auth/pair-requests.js';
 import { registerHubConsoleRoute } from './auth/hub-console.js'; // 00 v1.21 HP-2
+import { notFoundPage, registerDeepLinks, wantsHtmlPage } from './admin/deep-links.js'; // 00 v1.21 HP-4
 import { registerAddPrecookedStock } from './commands/add-precooked-stock.js';
 import { registerApprovePairingRequest } from './commands/approve-pairing-request.js';
 import { registerClearPinLockout } from './commands/clear-pin-lockout.js';
@@ -225,6 +226,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerPairPage(app);
   registerPairRequestRoutes(app, deps);
   registerHubConsoleRoute(app, deps); // 05a v1.0.14 HA-6
+  registerDeepLinks(app); // 00 v1.21 HP-4
   registerQueryRoutes(app, deps);
   registerDevicesQuery(app);
   registerAdminSessionQuery(app); // 00 v1.21 HP-6
@@ -391,12 +393,15 @@ export function installHubErrors(app: FastifyInstance, notFound?: (request: Fast
       notFound(request);
       return;
     }
+    // ⚠️ 00 v1.21 HP-4: a browser navigation gets the HTML not-found page, never raw JSON
+    if (wantsHtmlPage(request)) return reply.status(404).type('text/html; charset=utf-8').send(notFoundPage());
     return reply.status(404).send(errorBody('ROUTE_NOT_FOUND', 'ROUTE_NOT_FOUND', {}, String(request.id)));
   });
 
   app.setErrorHandler((error, request, reply) => {
     const requestId = String(request.id);
     if (error instanceof DomainError) {
+      if (error.code === 'ROUTE_NOT_FOUND' && wantsHtmlPage(request)) return reply.status(404).type('text/html; charset=utf-8').send(notFoundPage());
       const status = statusOf(error.code);
       const retryAfter = retryAfterHeader(status, error.details);
       if (retryAfter !== undefined) void reply.header('Retry-After', retryAfter);
@@ -410,6 +415,7 @@ export function installHubErrors(app: FastifyInstance, notFound?: (request: Fast
       return reply.status(400).send(errorBody('VALIDATION_FAILED', 'VALIDATION_FAILED', { issues }, requestId));
     }
     if (statusCodeOf(error) === 404) {
+      if (wantsHtmlPage(request)) return reply.status(404).type('text/html; charset=utf-8').send(notFoundPage());
       return reply.status(404).send(errorBody('ROUTE_NOT_FOUND', 'ROUTE_NOT_FOUND', {}, requestId));
     }
     request.log.error({ err: error }, 'unhandled error');

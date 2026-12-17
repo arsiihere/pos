@@ -256,6 +256,11 @@ export const EN = {
   'admin.locked_chip': '{name} locked · {min} min',
   'admin.locked_many': '{n} locked out',
   'admin.sign_out': 'Sign out',
+  // 00 v1.21 HP-4 (QA27 #16, #79)
+  'notfound.title': 'This page is not on the hub',
+  'notfound.body': 'Check the address, or go to one of these.',
+  'notfound.admin': 'Hub admin',
+  'notfound.staff': 'Staff screens',
   // 00 v1.21 HP-5, 05a v1.0.14 HA-3 (QA28 #75)
   'admin.ended_idle': 'Your admin session ended after {n} min without use. Sign in again with your PIN.',
   'admin.ended_signed_out': 'You were signed out of hub admin. Sign in again with your PIN.',
@@ -519,6 +524,11 @@ export const UR: Partial<Record<StringKey, string>> = {
   'admin.printer_offline': 'آف لائن',
   'devices.use_as_pass': 'پاس ٹیبلٹ بنائیں',
   'admin.sign_out': 'سائن آؤٹ',
+  // 00 v1.21 HP-4 — Urdu draft, needs native review
+  'notfound.title': 'یہ صفحہ ہب پر نہیں ہے',
+  'notfound.body': 'پتا چیک کریں، یا ان میں سے کسی پر جائیں۔',
+  'notfound.admin': 'ہب ایڈمن',
+  'notfound.staff': 'اسٹاف اسکرینیں',
   // 00 v1.21 HP-5, 05a v1.0.14 HA-3 (QA28 #75) — Urdu draft, needs native review
   'admin.ended_idle': 'آپ کا ایڈمن سیشن {n} منٹ استعمال نہ ہونے پر ختم ہو گیا۔ اپنے PIN سے دوبارہ سائن اِن کریں۔',
   'admin.ended_signed_out': 'آپ ہب ایڈمن سے سائن آؤٹ ہو گئے۔ اپنے PIN سے دوبارہ سائن اِن کریں۔',
