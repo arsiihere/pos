@@ -4,7 +4,7 @@ import { formatRupees, parseRupees } from '../money';
 
 // 01a v2.7.1 §8.1 (05 row A-1 (6)): the Billing page's draft. The owner edits text; this module turns it into the
 // document (or names the fields that fail) and maps the cloud's 422 / 400 answers onto the same fields. Every value the
-// page does not edit (payment modes, discount reasons, petty categories, POS ids, rate overrides, adapter settings,
+// page does not edit (payment modes other than QR / card, petty categories, POS ids, rate overrides, adapter settings,
 // rounding overrides) is carried from the loaded document unchanged, so a save never drops a part of it.
 export const ORDER_TYPES = ['dine_in', 'takeaway', 'parking', 'delivery'] as const;
 export type OrderType = (typeof ORDER_TYPES)[number];
@@ -46,6 +46,42 @@ export interface Draft {
   card_modes: CardModeDraft[];
   /** ⚠️ 05 v1.0.50 S1: "Check card totals at day close" (`card_check_at_day_close`; absent = on) */
   card_check: boolean;
+  /** ⚠️ 01a v2.20 ST-4 (QA27 #11): the discount reasons, edited here; `code` null = a reason added in this edit */
+  discount_reasons: ReasonDraft[];
+}
+
+export interface ReasonDraft {
+  code: string | null;
+  label: string;
+}
+
+/** ⚠️ 01a v2.20 ST-4: 1–10 reasons of 1–30 characters. */
+export const REASONS_MAX = 10;
+export const REASON_MAX_CHARS = 30;
+const CODE_MAX_CHARS = 40;
+
+/** ⚠️ 01a v2.20 ST-4: a new reason's code from its label — lower case, other characters → `_`, ≤ 40, `reason` if empty. */
+export function reasonCode(label: string, taken: ReadonlySet<string>): string {
+  const base = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, CODE_MAX_CHARS).replace(/_+$/, '') || 'reason';
+  let code = base;
+  for (let n = 2; taken.has(code); n += 1) code = `${base}_${n}`;
+  return code;
+}
+
+/** ⚠️ 01a v2.20 ST-4: the reasons as the document stores them. A stored code never changes; a new reason's code is not
+ * taken by any reason stored or removed in this edit. */
+function reasonsOf(draft: Draft, base: BillingDocument, errors: FieldErrors): BillingDocument['discount_reasons'] {
+  const rows = draft.discount_reasons.map((r) => ({ code: r.code, label: r.label.trim() }));
+  if (rows.length < 1 || rows.length > REASONS_MAX) errors['discount_reasons'] = 'reasons_count';
+  else if (rows.some((r) => r.label.length < 1 || r.label.length > REASON_MAX_CHARS)) errors['discount_reasons'] = 'reason_length';
+  else if (new Set(rows.map((r) => r.label.toLowerCase())).size !== rows.length) errors['discount_reasons'] = 'reasons_duplicate';
+  const taken = new Set([...base.discount_reasons.map((r) => r.code), ...rows.flatMap((r) => (r.code === null ? [] : [r.code]))]);
+  return rows.map((r) => {
+    if (r.code !== null) return { code: r.code, label: r.label };
+    const code = reasonCode(r.label, taken);
+    taken.add(code);
+    return { code, label: r.label };
+  });
 }
 
 export const WALLETS = ['easypaisa', 'jazzcash', 'bank_raast'] as const;
@@ -169,6 +205,7 @@ export function toDraft(doc: BillingDocument): Draft {
     card_modes: doc.payment_modes.filter((m) => m.kind === 'card').map((m) => ({ mode_id: m.mode_id, name: m.name, pattern: m.reference_pattern ?? '', is_active: m.is_active })),
     card_check: doc.card_check_at_day_close ?? CARD_CHECK_AT_DAY_CLOSE_DEFAULT,
     tax_rates: Object.fromEntries(doc.payment_modes.map((m) => [m.mode_id, m.tax_rate_bp === undefined ? '' : percent(m.tax_rate_bp)])),
+    discount_reasons: doc.discount_reasons.map((r) => ({ code: r.code, label: r.label })),
   };
 }
 
@@ -208,6 +245,9 @@ export type ErrorKey =
   | 'profile_missing'
   | 'integration_status'
   | 'tax_rate'
+  | 'reasons_count'
+  | 'reason_length'
+  | 'reasons_duplicate'
   | 'invalid';
 
 export type FieldErrors = Record<string, ErrorKey>;
@@ -223,6 +263,7 @@ const FIELD_NAMES: readonly string[] = [
   'service_charge_scope', // ⚠️ 05 v1.0.67 SM-1
   'card_check_at_day_close', // ⚠️ 05 v1.0.50 S1
   'max_discount_pct',
+  'discount_reasons', // ⚠️ 01a v2.20 ST-4
   'variance_threshold_minor',
   'petty_cash_limit_minor',
   'advance_daily_cap_minor',
@@ -314,6 +355,7 @@ export function build(draft: Draft, base: BillingDocument): Built {
     }
     return { ...rest, tax_rate_bp: bp };
   });
+  const discount_reasons = reasonsOf(draft, base, errors);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
   const document = documentOf(base);
@@ -349,6 +391,7 @@ export function build(draft: Draft, base: BillingDocument): Built {
       // ⚠️ 05 v1.0.67 SM-1: an old document without the key stays without it until the owner picks "Dine-in only" (R29)
       ...(draft.service_scope !== SERVICE_CHARGE_SCOPE_ABSENT || base.service_charge_scope !== undefined ? { service_charge_scope: draft.service_scope } : {}),
       max_discount_pct: maxDiscount,
+      discount_reasons,
       variance_threshold_minor: variance,
       petty_cash_limit_minor: petty,
       ...(advanceCap === undefined ? {} : { advance_daily_cap_minor: advanceCap }),

@@ -409,13 +409,54 @@ describe('[01c-S05] deal form', () => {
     expect(m.container.querySelector<HTMLInputElement>('#deal-hours-body input[name="end"]')?.value).toBe('15:00');
   });
 
-  it('read-only: tenant fields disabled, no Save, no Add part; branch rows stay editable', async () => {
-    const { api } = fakeApi(handler(undefined, { canEdit: false }));
+  it('read-only: tenant fields disabled, no Add part; branch rows stay editable and the page Save saves them only (01c v1.8 ST-5)', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'PUT' ? ok({ branch: { branch_id: B2, is_sold: true, price_minor_override: null, version: 'r2b' } }) : undefined), { canEdit: false }));
     await form(api, 'D1');
     expect(m.container.querySelector<HTMLInputElement>('input[name="name"]')?.disabled).toBe(true);
-    expect([...m.container.querySelectorAll('button')].some((b) => b.textContent === 'Save' || b.textContent === 'Add part')).toBe(false);
+    expect([...m.container.querySelectorAll('button')].some((b) => b.textContent === 'Add part')).toBe(false);
     await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     expect(row('Johar Town').querySelector<HTMLButtonElement>('button[role="switch"]')?.disabled).toBe(false);
+    await click(row('Johar Town').querySelector<HTMLButtonElement>('button[role="switch"]')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+  });
+
+  it('[01c v1.8 ST-5] QA27 #4: a changed field and a changed row — one Save sends the row first, then the PATCH, and leaves without "Discard"', async () => {
+    const { api, calls } = fakeApi(
+      handler((call) =>
+        call.method === 'PUT'
+          ? ok({ branch: { branch_id: B2, is_sold: true, price_minor_override: null, version: 'r2b' } })
+          : call.method === 'PATCH'
+            ? ok({ deal: DEAL })
+            : undefined,
+      ),
+    );
+    window.location.hash = '#/deals/D1';
+    await form(api, 'D1');
+    setValue(m.container.querySelector<HTMLInputElement>('input[name="name"]'), 'Family deal 2');
+    await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
+    await click(row('Johar Town').querySelector<HTMLButtonElement>('button[role="switch"]')!);
+    expect(row('Johar Town').querySelector('[data-unsaved]')).not.toBeNull();
+    expect(row('Johar Town').querySelector('.pos-brow__head button:not(.pos-brow__toggle)')).toBeNull();
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
+    const writes = calls.filter((c) => c.method === 'PUT' || c.method === 'PATCH').map((c) => c.method);
+    expect(writes).toEqual(['PUT', 'PATCH']);
+    expect(document.body.textContent).not.toContain('Discard your changes');
+    expect(window.location.hash).toBe('#/deals');
+  });
+
+  it('[01c v1.8 ST-5] a row that fails keeps the page and sends no PATCH', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'PUT' ? fail(409, 'CONFIG_STALE', { entity: 'deal_branch', id: 'D1' }) : undefined)));
+    window.location.hash = '#/deals/D1';
+    await form(api, 'D1');
+    setValue(m.container.querySelector<HTMLInputElement>('input[name="name"]'), 'Family deal 2');
+    await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
+    await click(row('Johar Town').querySelector<HTMLButtonElement>('button[role="switch"]')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    expect(row('Johar Town').querySelector('[data-stale]')).not.toBeNull();
+    expect(window.location.hash).toBe('#/deals/D1');
   });
 });
 
@@ -428,26 +469,29 @@ describe('[01c-S11] deal at each branch', () => {
     expect(texts(row('DHA').querySelectorAll('.pos-chip'))).toEqual(['Sold here', 'Rs 3,500']);
   });
 
-  it('Sold here + Price here PUT that row with its version and no key; a withdraw sends no price and re-reads', async () => {
+  it('[01c v1.8 ST-5] Sold here + Price here: the page Save PUTs that row with its version and no key, then leaves (no Discard); a withdraw sends no price and re-reads', async () => {
     const saved = { branch_id: B2, is_sold: true, price_minor_override: 340000, version: 'r2b' };
     const { api, calls } = fakeApi(handler((call) => (call.method === 'PUT' ? ok({ branch: call.url.endsWith(B2) ? saved : null }) : undefined)));
     await form(api, 'D1');
     expect(m.container.querySelector('.pos-btn--row')).toBeNull();
+    window.location.hash = '#/deals/D1';
     await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     expect(row('Johar Town').querySelector<HTMLInputElement>('input[name="price_minor_override"]')?.disabled).toBe(true);
     await click(row('Johar Town').querySelector<HTMLButtonElement>('button[role="switch"]')!);
     setValue(row('Johar Town').querySelector<HTMLInputElement>('input[name="price_minor_override"]'), '3,400');
-    await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(calls.find((c) => c.method === 'PUT')).toMatchObject({
       url: `/v1/admin/deals/D1/branches/${B2}`,
       key: undefined,
       body: { expected_version: 'r2', is_sold: true, price_minor_override: 340000 },
     });
-    expect(row('Johar Town').querySelector('.pos-btn--row')).toBeNull();
+    expect(row('Johar Town').querySelector('[data-unsaved]')).toBeNull();
+    expect(window.location.hash).toBe('#/deals');
+    expect(document.body.textContent).not.toContain('Discard your changes');
     await click(row('DHA').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     await click(row('DHA').querySelector<HTMLButtonElement>('button[role="switch"]')!);
     const reads = calls.filter((c) => c.url === '/v1/admin/deals').length;
-    await click(row('DHA').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(calls.filter((c) => c.method === 'PUT')[1]?.body).toEqual({ expected_version: 'r3', is_sold: false, price_minor_override: null });
     expect(calls.filter((c) => c.url === '/v1/admin/deals').length).toBe(reads + 1);
   });
@@ -457,7 +501,7 @@ describe('[01c-S11] deal at each branch', () => {
     await form(api, 'D1');
     await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     await click(row('Johar Town').querySelector<HTMLButtonElement>('button[role="switch"]')!);
-    await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(row('Johar Town').querySelector('[data-stale]')).not.toBeNull();
     expect(m.container.querySelectorAll('[data-stale]')).toHaveLength(1);
     expect(row('Johar Town').querySelector('button[role="switch"]')?.getAttribute('aria-checked')).toBe('true');

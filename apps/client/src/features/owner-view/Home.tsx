@@ -11,7 +11,7 @@ import { staffName } from './labels';
 import type { OwnerFocus, OwnerTab } from './OwnerView';
 import { shownSession } from './OwnerView';
 import { Amt, Bar, Card, DeltaChip, Kv, Ltr, Missing, NotLiveBanner, Rs, SalesHelp, Tile, Tx } from './parts';
-import { wholeDateReports } from './rangeLabel';
+import { placeOnDate, wholeDateReports } from './rangeLabel';
 import { SoFarChart } from './SoFarChart';
 
 // 07 v0.9.3 §8 Home tab; frames CF-Home*: the one line, the Sales hero (vs usual at the same clock time, A3, with the
@@ -64,8 +64,9 @@ export function Home({
   const history = view.baseline.n >= 2;
   const oneOfTwo = oneSessionOfTwo(view);
 
-  const twins = s === null ? [] : (days ?? []).filter((r) => r.business_date === s.business_date);
-  const firstTwin = twins.length > 1 ? twins[twins.length - 1]! : null;
+  // ⚠️ 07 v0.9.11 OV-2 (QA27 #82): the note on every session after the first, with its own place ("3rd day on this date")
+  const place = s === null ? null : placeOnDate(days, s.business_day_id);
+  const firstTwin = place?.first ?? null;
   // Q07-56: "this day only" only for a picked session; the whole date names its reports instead
   const whole = wholeDateReports(view);
   const isSecond = whole === null && view.scope === 'session' && firstTwin !== null && s !== null && firstTwin.business_day_id !== s.business_day_id;
@@ -90,7 +91,7 @@ export function Home({
       )}
       {isSecond && firstTwin !== null && (
         <div className="ov-note" role="status" data-day2>
-          <b>{t('owner_view.picker.second')}</b>
+          <b>{place?.text}</b>
           <span>
             {fill(t('owner_view.day2_body'), {
               d: dayMonth(firstTwin.business_date),

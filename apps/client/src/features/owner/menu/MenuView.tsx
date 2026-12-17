@@ -702,8 +702,17 @@ export function MenuView({ api }: { api: CloudAdmin }) {
                         </Chip>
                       ));
                     const missingRecipe = !archived && noRecipe.has(row.item_id);
+                    // ⚠️ 01a v2.20 ST-2 (QA28, QA27 #3): an active item sold at no allowed branch needs a station
+                    const needsStation = !archived && sold === 0 && branchIds.length > 0;
                     const marks = (
                       <>
+                        {needsStation && (
+                          <span data-needs-station="">
+                            <Chip tone="warn" icon="alert">
+                              {t('menu.needs_station')}
+                            </Chip>
+                          </span>
+                        )}
                         {missingRecipe && (
                           <span data-no-recipe="">
                             <Chip tone="warn" icon="alert">
@@ -747,7 +756,7 @@ export function MenuView({ api }: { api: CloudAdmin }) {
                         <span className="pos-list__name" data-item-id={row.item_id}>
                           <strong>{rowName}</strong>
                           <span>{`${categoryName(row.category_id)} · ${soldText}`}</span>
-                          {(overrides.length > 0 || archived || missingRecipe) && (
+                          {(overrides.length > 0 || archived || missingRecipe || needsStation) && (
                             <span className="pos-list__tags">
                               {overrides}
                               {marks}
