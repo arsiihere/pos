@@ -1,11 +1,13 @@
 import { UNDO_DONE_MS } from '@pos/domain';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HubResult } from '../../../api/hub-admin';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { ShellContext, type Shell } from '../../staff/shell/hooks';
 import { createLiveBus } from '../../staff/shell/live';
 import type { PointLine, PointStation, PointViewBody } from '../contracts';
 import { passLiveOf } from '../live';
+import { pageBuzz } from '../buzz';
+import type { WsServerMessage } from '@pos/events';
 import { PassScreen, staffKdsApi } from '../PassScreen';
 import type { CardMessage } from './ready';
 import { ScreenlessActions } from './ScreenlessActions';
@@ -518,5 +520,50 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     m.click(confirm);
     await flush();
     expect(s.sent.map((c) => c.payload)).toEqual([{ order_item_id: 'NIHARI' }, { order_item_id: 'NIHARI', confirm: true }]);
+  });
+});
+
+// ⚠️ 03b v1.0.48 KQ28-6 (owner ruling 12): a counter ("Ready at once") line is started at its fire (03a v1.2.24 LN-10)
+// and the Pass person marks it ready — the card shows ONE pill, "Ready", never Start or Done; the tap is DoneItem (the
+// hub asks no "Done already?" for it); then Undo as any Done.
+describe('[03b v1.0.48 KQ28-6] a counter line on the Pass', () => {
+  it('shows Ready (never Start / Done); Ready sends DoneItem once; Undo follows', async () => {
+    const view: PointViewBody = {
+      point_id: 'PT',
+      stations: [{ ...st('CTR', true), ready_at_once: true }],
+      takeovers: [],
+      orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T3' }, placed_at: 0, ready: null, lines: [{ ...line('RAITA', 'CTR', 'cooking'), started_at: 999_000 }] }],
+    };
+    const s = shellWith(view, { DoneItem: [{ ok: true, data: { done: ['RAITA'] } }] });
+    show(s);
+    expect(actsOf('RAITA')).toEqual(['Ready']);
+    m.click(m.button('Ready'));
+    await flush();
+    expect(s.sent.map((c) => [c.type, c.payload])).toEqual([['DoneItem', { order_item_id: 'RAITA' }]]);
+  });
+  it('a counter line arriving on the Pass buzzes once (pass_vibrate / pass_sound); the first view does not', async () => {
+    const spy = vi.spyOn(pageBuzz, 'late');
+    try {
+      const ctr = { ...st('CTR', true), ready_at_once: true };
+      const view: PointViewBody = { point_id: 'PT', stations: [ctr], takeovers: [], orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T3' }, placed_at: 0, ready: null, lines: [{ ...line('RAITA', 'CTR', 'cooking'), started_at: 999_000 }] }] };
+      const s = shellWith(view, {});
+      show(s);
+      await flush();
+      expect(spy, 'the first view: nothing arrived').not.toHaveBeenCalled();
+      const kheer = { ...line('KHEER', 'CTR', 'added'), order_id: 'O2', identifier: { kind: 'table' as const, label: 'T4' } };
+      // a point_lines detail is the line without its stage / handed_over (the store keeps an arriving line 'added')
+      const detail: Record<string, unknown> = { ...kheer };
+      delete detail['stage'];
+      delete detail['handed_over'];
+      passLiveOf(s.shell).frame({ type: 'point_lines', point_id: 'PT', lines: [detail] } as unknown as WsServerMessage);
+      redraw(s);
+      await flush();
+      expect(m.container.querySelector('.pl[data-id="KHEER"]'), 'the new row is drawn').not.toBeNull();
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.calls[0]![0]).toBe(1);
+      expect(spy.mock.calls[0]![1]).toEqual({ vibrate: true, sound: false });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -58,6 +58,8 @@ export interface ScreenlessActionsProps {
    * tap — the early Start at once, no "Due … · Start now?" (that ask stays for a line not due yet)
    */
   dueNow?: boolean;
+  /** ⚠️ 03b v1.0.48 KQ28-6 (owner ruling 12): a counter line's Done pill reads "Ready" (marks.ts rowEnd `ready`) */
+  ready?: boolean;
 }
 
 /**
@@ -98,7 +100,7 @@ const ICON = {
   undo: 'M9 14L4 9l5-5',
 };
 
-export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule, utcOffsetMs = 0, mode = null, show, dueNow = false }: ScreenlessActionsProps) {
+export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule, utcOffsetMs = 0, mode = null, show, dueNow = false, ready = false }: ScreenlessActionsProps) {
   const busy = useRef(false);
   const doneBtn = useRef<HTMLButtonElement>(null);
   // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): Done on a line whose ticket is not on paper at a printing station
@@ -323,7 +325,7 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
   if (which === 'done')
     return (
       <>
-        <span className="pl__ia">{btn('done', t('pass.r3.done'))}</span>
+        <span className="pl__ia">{btn('done', ready === true ? t('pass.ready') : t('pass.r3.done'))}</span>
         {ask}
         {notStartedAsk}
         {doneAsk}

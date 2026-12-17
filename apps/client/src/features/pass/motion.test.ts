@@ -39,3 +39,23 @@ describe('[03b v1.0.45 KR3-8] motionOf', () => {
     expect(m.step([card('A', true), card('Z')], 5).size).toBe(0);
   });
 });
+
+// ⚠️ 03b v1.0.48 KQ28-6 (owner ruling 12): the Pass is told when a counter line ARRIVES — a counter row not in the last
+// view, on a card already shown or on a new one; never on the first view or after a catch-up; each row counted once.
+describe('[03b v1.0.48 KQ28-6] counter lines arriving', () => {
+  const withCounter = (key: string, counterRows: string[]) => ({ ...card(key), counterRows });
+  it('counts each new counter row once, on a new card or an old one; the first view and a reset count none', () => {
+    const m = motionOf();
+    m.step([withCounter('A', ['A1'])], 0);
+    expect(m.takeCounterArrived(), 'first view').toBe(0);
+    m.step([withCounter('A', ['A1', 'A2']), withCounter('B', ['B1'])], 10);
+    expect(m.takeCounterArrived(), 'A2 on an old card, B1 on a new one').toBe(2);
+    m.step([withCounter('A', ['A1', 'A2']), withCounter('B', ['B1'])], 20);
+    expect(m.takeCounterArrived(), 'nothing new').toBe(0);
+    m.step([withCounter('A', ['A1']), withCounter('B', ['B1'])], 30);
+    expect(m.takeCounterArrived(), 'a row leaving is no arrival').toBe(0);
+    m.reset();
+    m.step([withCounter('C', ['C1'])], 40);
+    expect(m.takeCounterArrived(), 'after a catch-up: a first view').toBe(0);
+  });
+});

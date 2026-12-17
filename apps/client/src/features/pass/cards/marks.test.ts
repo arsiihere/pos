@@ -150,12 +150,23 @@ describe('[03b v1.0.45 KR3-15] dishName: the menu\'s " — " reads " · " on the
   });
 });
 
-// ⚠️ 03b v1.0.48 KQ28-1 (owner ruling 11, QA27 #28): a "Ready at once" station's line arrives done — never a Start or
-// Done pill on the Pass (a held round's counter line shows only its ⏲); the row is drawn from rowView alone (shown = done)
-describe('[03b v1.0.48 KQ28-1] a ready-at-once row', () => {
+// ⚠️ 03b v1.0.48 KQ28-1 / KQ28-6 (owner rulings 11 and 12, QA27 #28): a "Ready at once" station's line is on the Pass, never
+// a Start: started at its fire (03a v1.2.24 LN-10) it shows a ring and ONE pill, Ready (a Done marked ready), late like
+// a dish; done: Undo m:ss then a tick; a held round's counter line shows only its ⏲. Drawn from rowView alone (shown = done).
+describe('[03b v1.0.48 KQ28-1, KQ28-6] a ready-at-once row', () => {
   const counter: RowCtx['station'] = { screenless: true, dark: false, ready_at_once: true };
-  it('done: a tick, nothing at its end (no Undo either)', () => {
-    const v = rowView(line('K1', 'done'), ctx({ station: counter, ownDoneAt: 999_000 }));
+  it('started at its fire (cooking): a ring, never the flame, and one Ready pill', () => {
+    const v = rowView(line('K1', 'cooking', { started_at: 1_000_000 - 10_000, cook_ms: MIN }), ctx({ station: counter }));
+    expect([v.icon, v.end]).toEqual(['ring', { kind: 'done', ready: true }]);
+  });
+  it('late like a dish: past cook_ms × 1.5 the row is orange with ⏱ minutes beside Ready', () => {
+    const v = rowView(line('K1', 'cooking', { started_at: 1_000_000 - 3 * MIN, cook_ms: MIN }), ctx({ station: counter }));
+    expect(v.late).toEqual({ kind: 'cooking_long', minutes: 3 });
+    expect(v.end).toEqual({ kind: 'done', ready: true, late: { minutes: 3 } });
+  });
+  it('done by this tablet: Undo m:ss, then a tick with nothing at its end', () => {
+    expect(rowView(line('K1', 'done'), ctx({ station: counter, ownDoneAt: 999_000 })).end.kind).toBe('undo');
+    const v = rowView(line('K1', 'done'), ctx({ station: counter, ownDoneAt: null }));
     expect([v.icon, v.end.kind]).toEqual(['tick', 'none']);
   });
   it('not fired (a held round): the ⏲ next-round mark, never Start', () => {
@@ -163,11 +174,13 @@ describe('[03b v1.0.48 KQ28-1] a ready-at-once row', () => {
     expect(v.end).toEqual({ kind: 'next_round', at: 1_000_000 + 8 * MIN });
     expect(rowView(line('K1', 'added', { fired_at: null }), ctx({ station: counter, dueAt: 1_000_000 - MIN })).end).toMatchObject({ kind: 'next_round', due: true });
   });
-  it('fired and still waiting (a race before its done frame): no pill', () => {
-    expect(rowView(line('K1', 'added'), ctx({ station: counter })).end.kind).toBe('none');
-    expect(rowView(line('K1', 'cooking'), ctx({ station: counter })).end.kind).toBe('none');
+  it('fired, its inferred Start not seen yet: never a Start (a ring and nothing)', () => {
+    const v = rowView(line('K1', 'added'), ctx({ station: counter }));
+    expect([v.icon, v.end.kind]).toEqual(['ring', 'none']);
   });
-  it('a kitchen station keeps its pills', () => {
+  it('a kitchen station keeps its pills and its flame', () => {
     expect(rowView(line('K1', 'added'), ctx()).end.kind).toBe('start');
+    const v = rowView(line('K1', 'cooking', { started_at: 1_000_000 - 10_000, cook_ms: MIN }), ctx());
+    expect([v.icon, v.end]).toEqual(['flame', { kind: 'done' }]);
   });
 });
