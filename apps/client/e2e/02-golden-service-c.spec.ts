@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { floorOf, PEOPLE, STATIONS, tableId } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
-import { goldenService, g, tileOf, bilal, owais, sana, screens, imranOnPhone, minutes, ordersOn, SUBMIT, sendCut } from './02-golden-service-shared';
+import { goldenService, g, tileOf, bilal, owais, sana, screens, imranOnPhone, minutes, ordersOn, SUBMIT, sendCut, newestCard } from './02-golden-service-shared';
 
 // THE GOLDEN SERVICE · chunk c: golden 11 – 14 (13 prints the check bill of the T7 golden 12 seated: same chunk). The story, the rules and every helper are 02-golden-service-shared.ts's.
 // ⚠️ owner 2026-12-09 (CI speed): the one long golden service file is split into chunks (02-golden-service-a … -f) that run
@@ -18,7 +18,7 @@ import { goldenService, g, tileOf, bilal, owais, sana, screens, imranOnPhone, mi
 
 goldenService();
 
-test('[golden service 11 · QA13-2, QA13-1, QA14-13] T2: the send cut mid-way → "Not sure it was sent · Checking…" → "Not sent · Send again" → restored → Sent, exactly one order; the Ready-at-once Kheer (a counter item) never waits on the Pass and the tile reads Counter ready, as the sheet — never Food ready, never Drinks (QA15-11)', async ({ request }) => {
+test('[golden service 11 · QA13-2, QA13-1, QA14-13] T2: the send cut mid-way → "Not sure it was sent · Checking…" → "Not sent · Send again" → restored → Sent, exactly one order; the Ready-at-once Kheer (a counter item) arrives on the Pass already done, no Start, and goes out with the hand-over; tile Food ready, never Drinks (03b v1.0.48 KQ28-1, 02a v1.1.35 DN-105)', async ({ request }) => {
   const t1 = screens['tablet1']!.page;
   // T2 holds golden 3's order (its party moved to T5): count only the orders this test adds
   const before = ordersOn('T2').length;
@@ -40,27 +40,35 @@ test('[golden service 11 · QA13-2, QA13-1, QA14-13] T2: the send cut mid-way �
   await d.getByRole('button', { name: /^Done$/ }).click();
   expect(ordersOn('T2').length - before, 'QA13-2: exactly one order on the hub').toBe(1);
 
-  // QA13-1: the Kheer (Ready at once) is done at fire — no Pass card, no "Ready to serve" tap
-  // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): it is the counter's, not the kitchen's — tile and sheet read "Drinks ready",
-  // never "Food ready" (the kitchen's food at the Pass only); the hub counts it apart (counter_ready_units)
+  // QA13-1: the Kheer (Ready at once) is done at fire — never a Start, never a cooking step
+  // ⚠️ 03b v1.0.48 KQ28-1 / 02a v1.1.35 DN-105 (owner ruling 11, QA27 #48 #52 #28): replaces QA13-1's "no Pass card" and
+  // DN-57 / DN-64's counter tile — the Pass shows every line of its point's stations, the counter's too: the Kheer arrives
+  // on T2's Pass card already done (no Start pill), the tile reads it as the Pass's ("Food ready"), and it goes out with
+  // the card's hand-over (Served all 1 to T2 from the sheet does the same)
   await minutes(1);
-  await expect.soft(ui.passCard(screens['pass']!.page, 'T2'), 'QA13-1: a Ready-at-once line never waits on the Pass').toHaveCount(0);
+  const pass = screens['pass']!.page;
+  const card = newestCard(pass, 'T2');
+  await expect(card, 'KQ28-1: the Ready-at-once Kheer waits on the Pass').toHaveCount(1, { timeout: 15_000 });
+  const row = card.locator('.pl', { hasText: 'Kheer' }).first();
+  await expect(row, 'KQ28-1: the Kheer row is on the card').toBeVisible();
+  await expect(row.getByRole('button', { name: /^Start/ }), 'KQ28-1 (#28): no Start on a Ready-at-once line').toHaveCount(0);
   const k = await tileOf(request, bilal, 'T2');
-  expect.soft([k.ready_units, k.counter_ready_units], 'QA14-13: the counter\'s ready, never the kitchen\'s').toEqual([0, 1]);
+  expect.soft([k.ready_units, k.counter_ready_units], 'DN-105: the Pass holds it, not the counter').toEqual([1, 0]);
   await ui.openTable(t1, 'T2', floorOf('T2'));
   await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'QA13-1: the sheet reads ready').toHaveAttribute('data-promise', 'ready');
-  // ⚠️ 02a v1.1.21 DN-64 (QA15-11): a Kheer (or Raita) is no drink — "Ready at the counter" / "Counter ready"
-  await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'QA14-13 / QA15-11: the sheet reads Ready at the counter').toContainText('Ready at the counter');
+  await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'DN-105: the kitchen food rule — Food ready at the pass').toContainText('Food ready at the pass');
   await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'QA15-11: never a drink').not.toContainText('Drinks');
   await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T2'));
   const tile = t1.locator(`button[data-table="${tableId('T2')}"]`);
-  await expect.soft(tile, 'QA14-13 / QA15-11: the tile reads Counter ready').toContainText('Counter ready');
+  await expect.soft(tile, 'DN-105: the tile reads Food ready').toContainText('Food ready');
   await expect.soft(tile, 'QA15-11: never a drink').not.toContainText('Drinks');
-  await expect.soft(tile, 'QA14-13: never "Food ready" for the counter').not.toContainText('Food ready');
   await expect.soft(tile, 'QA13-1: never "Cooking"').not.toContainText('Cooking');
+  await card.getByRole('button', { name: 'Hand over' }).click();
+  await pass.locator('[data-picker] .rcv', { hasText: 'Bilal' }).click();
+  await expect(pass.locator('[data-picker]')).toHaveCount(0);
   await ui.openTable(t1, 'T2', floorOf('T2'));
   await ui.sheet(t1).getByRole('button', { name: /^Served all 1 to T2/ }).click();
-  await expect.poll(() => (tileOf(request, bilal, 'T2')).then((x) => x.counter_ready_units), { timeout: 15_000 }).toBe(0);
+  await expect.poll(() => (tileOf(request, bilal, 'T2')).then((x) => [x.ready_units, x.counter_ready_units]), { timeout: 15_000 }).toEqual([0, 0]);
 });
 
 test('[golden service 12 · QA13-2, QA14-7] T7: a send cut mid-way, then the tablet reloads — the cart is kept with its command id; reopened it says "1 order not sent · Send / Discard" and sends nothing until Send is tapped, then Sent, exactly one order', async () => {

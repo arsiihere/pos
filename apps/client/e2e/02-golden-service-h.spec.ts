@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { floorOf, itemId, PEOPLE, tableId } from './02-dine-fixture';
 import { netOf, type Net } from './helpers/net';
 import * as ui from './helpers/dine-ui';
-import { goldenService, g, tileOf, bilal, owais, sana, screens, minutes, openFree, payAtHub, ordersOn, printerAnswers } from './02-golden-service-shared';
+import { goldenService, g, tileOf, bilal, owais, sana, screens, minutes, openFree, payAtHub, ordersOn, printerAnswers, newestCard } from './02-golden-service-shared';
 // THE GOLDEN SERVICE · chunk h: the QA19 steps (lane-05/orders-qa19-fix). The story, the rules and every helper are
 // 02-golden-service-shared.ts's; this chunk boots its OWN fresh dine-in hub (goldenService()).
 // FAIL FIRST: `GD_QA19_FAIL_FIRST=1` marks each QA19 step `test.fail` (they fail on the base); the plain run is the gate.
@@ -476,9 +476,17 @@ test('[golden service 40 · QA25T-2, -5, -7, -18] a killed cart comes back held;
   await ui.send(t);
   await expect.poll(() => ordersOn('Family 1').length, 'Family 1 sent once').toBe(1);
   // (3) the Kheer (counter, ready at fire) served, then paid → "To clean" on the tile and the sheet (one face)
+  // ⚠️ 03b v1.0.48 KQ28-1 / 02a v1.1.35 DN-105 (owner ruling 11): the Kheer waits on the Pass, done — it goes out with the
+  // card's hand-over, then the waiter serves it
+  const pass = screens['pass']!.page;
+  const kcard = newestCard(pass, 'Family 1');
+  await kcard.getByRole('button', { name: 'Hand over' }).click({ timeout: 20_000 });
+  await pass.locator('[data-picker] .rcv', { hasText: 'Bilal' }).click();
+  await expect(pass.locator('[data-picker]')).toHaveCount(0);
   await ui.openTable(t, 'Family 1', floorOf('Family 1'));
   await ui.sheet(t).getByRole('button', { name: /^Served all \d+ to Family 1/ }).click({ timeout: 20_000 });
-  await expect.poll(async () => (await tileOf(request, bilal, 'Family 1')).counter_ready_units ?? 0, 'the Kheer served').toBe(0);
+  // ⚠️ 03b v1.0.48 KQ28-1 / 02a v1.1.35 DN-105: the Kheer waits at the Pass (ready_units), never the counter
+  await expect.poll(async () => { const x = await tileOf(request, bilal, 'Family 1'); return (x.ready_units ?? 0) + (x.counter_ready_units ?? 0); }, 'the Kheer served').toBe(0);
   await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('Family 1'));
   await payAtHub(request, sana, 'Family 1');
   await expect.poll(() => tileText(t, 'Family 1'), 'QA25T-7: the tile').toContain('To clean');
