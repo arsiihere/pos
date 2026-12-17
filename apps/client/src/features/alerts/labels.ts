@@ -316,6 +316,11 @@ export function setDiscountReasonLabels(list: ReadonlyArray<{ code: string; labe
   discountReasonLabels = new Map((list ?? DEFAULT_DISCOUNT_REASONS).map((r) => [r.code, r.label]));
 }
 
+/** ⚠️ 05 v1.0.95 DR-1: the branch's own label for a discount reason code (undefined = none) */
+export function ownerDiscountLabel(code: string): string | undefined {
+  return discountReasonLabels.get(code);
+}
+
 export function reasonText(reason: string | null | undefined, card: { kind_label_key: string } | null | undefined): string | null {
   if (reason === null || reason === undefined || reason === '') return null;
   if (card?.kind_label_key.startsWith('alert.discount.') === true) return discountReasonLabels.get(reason) ?? reason;

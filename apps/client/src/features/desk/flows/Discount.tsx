@@ -1,3 +1,4 @@
+import { defaultBillingSettings } from '@pos/events';
 import { t as i18n } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { money } from '../format';
@@ -30,7 +31,23 @@ export const REASON_KEY: Record<string, DeskKey> = {
   round_off: 'disc.r.round',
   other: 'disc.r.other',
 };
-export const reasonLabel = (code: string, reasons: ReadonlyArray<{ code: string; label: string }>) => (REASON_KEY[code] ? dt(REASON_KEY[code]) : (reasons.find((r) => r.code === code)?.label ?? code));
+/** the built-in English label of each seed code (the hub's defaults) */
+const SEED_LABEL: ReadonlyMap<string, string> = new Map(defaultBillingSettings({ currency_code: 'PKR', currency_exponent: 2 }).discount_reasons.map((r) => [r.code, r.label]));
+/**
+ * ⚠️ 05 v1.0.95 DR-1 (QA27 #11): a seed code reads the desk's own en / ur word only while the branch's label for it is
+ * still the built-in English one (or the branch sends none); a seed the owner renamed reads the owner's label (null here).
+ */
+export function seedReasonKey(code: string, ownerLabel: string | null | undefined): DeskKey | null {
+  const k = REASON_KEY[code];
+  if (k === undefined) return null;
+  if (ownerLabel === null || ownerLabel === undefined) return k;
+  return ownerLabel.trim() === SEED_LABEL.get(code) ? k : null;
+}
+export const reasonLabel = (code: string, reasons: ReadonlyArray<{ code: string; label: string }>) => {
+  const owner = reasons.find((r) => r.code === code)?.label;
+  const k = seedReasonKey(code, owner);
+  return k !== null ? dt(k) : (owner ?? code);
+};
 
 /** the cash total after a discount of `d` minor: the bill's own rate and service charge share, whole rupees (preview) */
 export function previewTotal(t: Totals, d: number): number {
