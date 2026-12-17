@@ -149,3 +149,8 @@ export function adminEndedLine(reason: string | null, idleTtlMs: number | null, 
 export function adminIdleNote(idleTtlMs: number, template: string): string {
   return template.replace('{n}', String(Math.max(1, Math.round(idleTtlMs / 60000))));
 }
+
+/** HA-11 (QA28 #10): a PIN pad shows one dot per digit typed (PINs are 4 – 6 digits), never a fixed 4 empty ones. */
+export function pinDotCount(typed: number): number {
+  return Math.max(0, Math.min(6, Math.floor(typed)));
+}

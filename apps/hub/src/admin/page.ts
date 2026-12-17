@@ -1,4 +1,4 @@
-import { adminEndedLine, adminIdleNote, SCREEN_KEYS, screenLabelKey, screensOffered } from '@pos/domain';
+import { adminEndedLine, adminIdleNote, deviceKindLine, SCREEN_KEYS, screenLabelKey, screensOffered } from '@pos/domain';
 import { encodeCrockford128 } from '../auth/pair-page.js';
 import { signInClient } from '../auth/signin-client.js';
 import { globalStateClient } from '../lib/global-state.js';
@@ -23,6 +23,7 @@ export function adminPage(ctx: {
 ${encodeCrockford128.toString()}
 ${adminEndedLine.toString()}
 ${adminIdleNote.toString()}
+${deviceKindLine.toString()}
 ${clientPrelude()}
 ${globalStateClient()}
 ${signInClient()}
@@ -855,10 +856,11 @@ function adminWarnings() {
 const GROUPS = [['cashier_kiosk', 'devices.group_cashier'], ['kds', 'devices.group_kitchen'], ['tablet', 'devices.group_tablet'], ['phone', 'devices.group_phone']];
 const TYPE_ICON = { cashier_kiosk: 'screen', kds: 'flame', tablet: 'tablet', phone: 'phone' };
 const DEVICE_HEADS = ['devices.col_name', 'devices.col_seen', 'devices.col_session', ''];
+// ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #17): one function, deviceKindLine; a phone names its listed people (was the
+// removed owner_name: "Phone · — only").
 function deviceType(d) {
-  if (d.device_type === 'kds') return t('devices.type_kds', { station: stationName(d.station_id) });
-  if (d.device_type === 'phone') return t('devices.type_phone', { owner: d.owner_name || '—' });
-  return t(d.device_type === 'tablet' ? 'devices.type_tablet' : 'devices.type_cashier');
+  const words = { phone: T['devices.type_phone_word'], tablet: T['devices.type_tablet'], cashier: T['devices.type_cashier'], kds: T['devices.type_kds'], only: T['devices.type_only'], everyone: T['devices.type_everyone'] };
+  return deviceKindLine(Object.assign({}, d, { station_name: d.device_type === 'kds' ? stationName(d.station_id) : null }), words);
 }
 // In use (n) · Removed (n): the filter that replaced the Show removed switch; Removed refetches with include_revoked.
 function deviceTabs(all) {

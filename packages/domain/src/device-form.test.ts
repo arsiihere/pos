@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCREEN_KEYS, screensOffered } from './screens';
-import { adminEndedLine, adminIdleNote, adminIdleTtlMs, deviceKindLine, profileForKind, screenLabelKey, suggestDeviceName, type FormProfile } from './device-form';
+import { adminEndedLine, adminIdleNote, adminIdleTtlMs, deviceKindLine, pinDotCount, profileForKind, screenLabelKey, suggestDeviceName, type FormProfile } from './device-form';
 
 const T = { counter: 'Counter {n}', tablet: 'Tablet {n}', phone: "{name}'s phone", kds: '{station} screen', kdsNone: 'Kitchen screen' };
 const W = { phone: 'Phone', tablet: 'Tablet', cashier: 'Cashier screen', kds: 'Kitchen screen · {station}', only: '{names} only', everyone: 'everyone' };
@@ -112,5 +112,11 @@ describe('[00 v1.21 HP-5] adminEndedLine, adminIdleNote (#75)', () => {
       // eslint-disable-next-line @typescript-eslint/no-implied-eval
       expect(typeof new Function(`return (${fn.toString()})`)()).toBe('function');
     }
+  });
+});
+
+describe('[05a v1.0.14 HA-11] pinDotCount (QA28 #10)', () => {
+  it('one dot per digit typed, 0 – 6; never a fixed 4', () => {
+    expect([0, 1, 4, 5, 6, 7].map(pinDotCount)).toEqual([0, 1, 4, 5, 6, 6]);
   });
 });

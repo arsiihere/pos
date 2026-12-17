@@ -429,7 +429,7 @@ async function approveForm(auth, deviceId, values) {
       if (kind !== 'kds') profile = switched.profile;
       else profile = Object.assign({ pointId: null }, defaultsFor(kind));
       const notes = [];
-      if (kind !== 'kds' && switched.dropped.length > 0) notes.push(t('approve.dropped_' + kind, { screens: switched.dropped.map((key) => t(SCREEN_KEY[key])).join(', ') }));
+      if (kind !== 'kds' && switched.dropped.length > 0) notes.push(t({ phone: 'approve.dropped_phone', tablet: 'approve.dropped_tablet', cashier_kiosk: 'approve.dropped_cashier_kiosk' }[kind], { screens: switched.dropped.map((key) => t(SCREEN_KEY[key])).join(', ') }));
       if (kind !== 'kds' && switched.fellBack && switched.dropped.length > 0) notes.push(t('approve.kind_fell_back'));
       kindNote.textContent = notes.join(' ');
       kindNote.hidden = notes.length === 0;

@@ -1,3 +1,4 @@
+import { pinDotCount } from '@pos/domain';
 import { EN, UR, type StringKey } from './strings.js';
 import { uiVersion } from './ui-assets.js';
 
@@ -236,7 +237,8 @@ function banner(kind, text, detail, name, iconName) {
 // 00-S03/S07: the kit PIN pad (dots + keys, Delete, Sign in). The digits live in a hidden password input named
 // "pin"; the 6th digit submits (handoff 00-S03). Physical keys work too (kiosk keyboard).
 export function pinPadClient(): string {
-  return `function pinPad(onSubmit) {
+  return `${pinDotCount.toString()}
+function pinPad(onSubmit) {
   const box = node('div', 'pos-pin');
   box.setAttribute('aria-label', t('pin.label'));
   const input = node('input');
@@ -250,7 +252,8 @@ export function pinPadClient(): string {
   const keys = node('div', 'pos-pin__keys');
   const render = () => {
     const parts = [];
-    for (let i = 0; i < Math.max(4, input.value.length); i += 1) parts.push(node('span', 'pos-pin__dot' + (i < input.value.length ? ' is-filled' : '')));
+    // ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #10): one dot per digit typed (was 4 empty dots for any PIN length)
+    for (let i = 0; i < pinDotCount(input.value.length); i += 1) parts.push(node('span', 'pos-pin__dot is-filled'));
     dots.replaceChildren(...parts);
     dots.setAttribute('aria-label', t('pin.typed', { n: input.value.length }));
   };

@@ -194,6 +194,22 @@ describe('hub admin page (M86)', () => {
     }
   });
 
+  it('[05a v1.0.14 HA-11] (QA28 #17) a phone without an owner shows its profile people or "everyone", never "Phone · — only"', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    const base = DEVICES.devices.find((d) => d.device_id === 'D3')!;
+    const phones = [
+      { ...base, device_id: 'P1', device_name: 'Shared phone', owner_staff_id: null, owner_name: null, access: 'everyone', people: [] },
+      { ...base, device_id: 'P2', device_name: 'Floor phone', owner_staff_id: null, owner_name: null, access: 'listed', people: [{ staff_id: 'S_WAIT', display_name: 'Bilal' }, { staff_id: 'S_ALI', display_name: 'Ali' }] },
+    ];
+    hub.answers['/admin/queries/devices'] = () => jsonResponse(200, { data: { ...DEVICES, devices: [...DEVICES.devices.filter((d) => d.device_type !== 'phone'), ...phones] } });
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#devices' });
+    const text = textOf(page.screen);
+    expect(text).toContain('Phone · everyone');
+    expect(text).toContain('Phone · Bilal, Ali only');
+    expect(text).not.toContain('— only');
+  });
+
   it('[00 §8.2 M86] screens and phones: grouped list, this screen, not-seen chip, owner; Remove asks for a reason, sends RevokeDevice and shows the result; read-only hides Remove', async () => {
     const source = await html();
     const hub = fakeHub();
@@ -203,7 +219,8 @@ describe('hub admin page (M86)', () => {
     for (const key of ['devices.group_cashier', 'devices.group_kitchen', 'devices.group_phone', 'devices.this_screen']) expect(text).toContain(EN[key as keyof typeof EN]);
     expect(text).toContain(EN['devices.not_seen'].replace('{n}', '6'));
     expect(text).toContain(EN['devices.type_kds'].replace('{station}', 'Degh'));
-    expect(text).toContain(EN['devices.type_phone'].replace('{owner}', 'Bilal'));
+    // ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #17): the kind line is deviceKindLine from the profile's people
+    expect(text).toContain('Phone · Bilal only');
     expect(text).toContain(EN['devices.seen_hour'].replace('{n}', '3'));
     // Pulse 00-S16: 4 columns; paired details and Remove moved into the row's ⋯ menu.
     expect(text).not.toContain(EN['devices.col_paired']);
@@ -399,6 +416,14 @@ describe('hub admin page (M86)', () => {
     const page = await runPage(source, { store: STORE, fetch: (url) => (url === '/admin/login-roster' ? Promise.resolve(jsonResponse(200, roster)) : Promise.reject(new Error(url))) });
     expect(textOf(page.screen)).toContain(EN['approve.who']);
     expect(page.findAll((el) => el.className.split(' ').includes('pos-pin__key'), page.screen).length).toBe(12);
+    // 05a v1.0.14 HA-11 (QA28 #10): one dot per digit typed (was 4 empty dots for a 6-digit PIN)
+    const dots = () => page.findAll((el) => el.className.split(' ').includes('pos-pin__dot'), page.screen).length;
+    const key = (label: string) => page.findAll((el) => el.className.split(' ').includes('pos-pin__key') && el.textContent === label, page.screen)[0]!;
+    expect(dots()).toBe(0);
+    for (const [n, digit] of ['1', '2', '3', '4', '5'].entries()) {
+      await page.click(key(digit));
+      expect(dots()).toBe(n + 1);
+    }
     // ⚠️ Changed by 00 v1.21 (HP-5): a tab with no device token says where hub admin opens (never F02)
     const stranger = await runPage(source, { fetch: () => Promise.reject(new Error('no request expected')) });
     expect(textOf(stranger.body)).toContain(EN['admin.not_here_title']);

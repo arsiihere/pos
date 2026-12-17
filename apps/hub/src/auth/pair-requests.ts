@@ -110,30 +110,31 @@ export function registerPairRequestRoutes(app: FastifyInstance, deps: HubDeps): 
 function createRequest(deps: HubDeps, tx: WriterTx, deviceName: string, hardwareHint: string | null, requesterIp: string) {
   const now = tx.clock.branchNow();
   const branchId = tx.branchId;
-  // 00 v1.21 HP-3 (M76): 10 new requests per IP per 10 min → 429 until the oldest of them leaves the window.
-  const recent = tx.db
+  // 00 v1.21 HP-3 (M76): one read of this IP's requests — the new ones in the last 10 min (10 → 429 until the oldest of
+  // them leaves the window) and the pending ones (at the 2-pending cap the oldest is superseded: its poll → 404).
+  const mine = tx.db
     .prepare(
-      `SELECT MIN(created_at) AS created_at, COUNT(*) AS n
+      `SELECT COALESCE(SUM(created_at > ?), 0) AS recent,
+              MIN(CASE WHEN created_at > ? THEN created_at END) AS first_recent,
+              COALESCE(SUM(approved_at IS NULL AND expires_at > ?), 0) AS pending,
+              (SELECT request_id FROM pair_requests
+                WHERE branch_id = ? AND requester_ip = ? AND approved_at IS NULL AND expires_at > ?
+                ORDER BY created_at, request_id LIMIT 1) AS oldest_pending
        FROM pair_requests
-       WHERE branch_id = ? AND requester_ip = ? AND created_at > ?`,
+       WHERE branch_id = ? AND requester_ip = ?`,
     )
-    .get(branchId, requesterIp, now - PER_IP_WINDOW_MS) as { created_at: number | null; n: number };
-  if (recent.n >= PER_IP_WINDOW_LIMIT) {
-    throw new DomainError('IP_LOCKED_OUT', { retry_after_ms: (recent.created_at ?? now) + PER_IP_WINDOW_MS - now });
+    .get(now - PER_IP_WINDOW_MS, now - PER_IP_WINDOW_MS, now, branchId, requesterIp, now, branchId, requesterIp) as {
+    recent: number;
+    first_recent: number | null;
+    pending: number;
+    oldest_pending: string | null;
+  };
+  if (mine.recent >= PER_IP_WINDOW_LIMIT) {
+    throw new DomainError('IP_LOCKED_OUT', { retry_after_ms: (mine.first_recent ?? now) + PER_IP_WINDOW_MS - now });
   }
-  // 00 v1.21 HP-3: at the 2-pending cap the IP's oldest pending request is superseded (its screen's poll → 404).
-  tx.db
-    .prepare(
-      `UPDATE pair_requests SET expires_at = ?
-       WHERE request_id IN (
-         SELECT request_id FROM pair_requests
-         WHERE branch_id = ? AND requester_ip = ? AND approved_at IS NULL AND expires_at > ?
-         ORDER BY created_at, request_id
-         LIMIT MAX(0, (SELECT COUNT(*) FROM pair_requests
-                       WHERE branch_id = ? AND requester_ip = ? AND approved_at IS NULL AND expires_at > ?) - ?)
-       )`,
-    )
-    .run(now, branchId, requesterIp, now, branchId, requesterIp, now, PER_IP_CAP - 1);
+  if (mine.pending >= PER_IP_CAP && mine.oldest_pending !== null) {
+    tx.db.prepare('UPDATE pair_requests SET expires_at = ? WHERE request_id = ?').run(now, mine.oldest_pending);
+  }
   const pending = tx.db
     .prepare(
       `SELECT COUNT(*) AS n FROM pair_requests WHERE branch_id = ? AND approved_at IS NULL AND expires_at > ?`,
