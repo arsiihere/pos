@@ -1155,6 +1155,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'stage.ready': 'تیار',
   'stage.weight_pending': 'وزن باقی',
   'stage.badge.weight_pending': 'وزن باقی',
+  'orders.new_car': 'گاڑی کا نیا آرڈر',
   'orders.open': 'کھلے آرڈر',
   // not on a frame (needs native review, 02b/urdu-todo.md): the alert keys (01d labels test)
   'alert.comp.card': 'مفت',

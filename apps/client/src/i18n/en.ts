@@ -2463,6 +2463,7 @@ export const en = {
   'contact.title': 'Customer contact',
   'contact.logged': 'this look is logged',
   'boost.confirm': 'Ask the kitchen to hurry order {id}?',
+  'orders.new_car': 'New car order',
   'orders.open': 'Open orders',
   'orders.abandoned': 'Abandoned',
   'orders.ready': 'Ready {n}/{m}',
