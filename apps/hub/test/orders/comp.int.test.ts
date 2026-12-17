@@ -1153,3 +1153,34 @@ describe('[02b #50] pending comp value and marker (§6.8, §6.15; Q-11)', () => 
     expect((await seatingLines(ali)).get('N1')).toBeNull();
   });
 });
+
+// ⚠️ 02b v1.0.66 QA28-2 (QA27 #39, owner ruling 12): a comp on a takeaway or parking order is the dine-in comp — the
+// same command, approval and LineComped; its request card names the order as a void card does (`customerIdentifier`)
+describe('[02b v1.0.66 QA28-2] a takeaway / parking comp request names its order', () => {
+  it('takeaway → details.identifier "#<token>", parking → "PARKING LEB 1234 SEDAN", dine-in → none (its table_code); approve → LineComped for each', async () => {
+    await start();
+    const omar = signIn('S_OMAR');
+    const mgr = signIn('S_MGR');
+    const tk = takeaway([NAANS]);
+    const token = (hub.deps.db.prepare('SELECT token FROM orders WHERE order_id = ?').get(tk) as { token: number }).token;
+    const car = appendOrder(hub, { order_type: 'parking', placed_by: 'S_ALI', lines: [{ ...NAANS, order_item_id: 'P1' }] }).order_id;
+    const dine = dineIn([{ ...NAANS, order_item_id: 'D1' }]).order_id;
+    const raisedOf = async (id: string) => {
+      const r = await compLine(omar, quality(id, 1));
+      expect(r.status).toBe(200);
+      return ofType(r, 'AlertRaised')[0]! as { alert_id: string; details: Record<string, unknown>; display: Record<string, unknown> };
+    };
+    const a = await raisedOf('N1');
+    expect(a.details).toMatchObject({ item: 'Naan', identifier: `#${token}` });
+    expect(a.display).toMatchObject({ table_code: null });
+    const b = await raisedOf('P1');
+    expect(b.details).toMatchObject({ item: 'Naan', identifier: 'PARKING LEB 1234 SEDAN' });
+    const c = await raisedOf('D1');
+    expect(c.details).not.toHaveProperty('identifier');
+    expect(c.display.table_code).not.toBeNull();
+    for (const [x, order_id, id] of [[a, tk, 'N1'], [b, car, 'P1'], [c, dine, 'D1']] as const) {
+      expect((await answer(mgr, x.alert_id, 'approve')).status).toBe(200);
+      expect(lineView(order_id, id)).toMatchObject({ comped_units: 1 });
+    }
+  });
+});

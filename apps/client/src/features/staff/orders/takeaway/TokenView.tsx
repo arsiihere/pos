@@ -15,8 +15,13 @@ import { useLiveRefetch } from '../lists/OpenOrders';
 import { MONEY_DIR, money } from '../money';
 import { groupParts, type GroupedLine } from '../view/parts';
 import { isServed, isWeightPending, servable } from '../view/stage';
-import { showOrderError, type LineOrder } from '../view/LineActions';
+import { compOffered, showOrderError, type LineOrder } from '../view/LineActions';
+import { CompSheet } from '../actions/CompSheet';
+import { CompWaiting } from '../actions/CompWaiting';
+import { pendingCompsOf } from '../actions/pending-comps';
 import { RemoveSheet } from '../actions/RemoveSheet';
+import { WeightSheet } from '../actions/WeightSheet';
+import { lineWeighable } from '../actions/weighed';
 import { CheckBill, ReceiptAgain, receiptOf } from './CheckBill';
 import { PrintSlip } from './PrintSlip';
 import { VoidSheet } from '../../../voids/VoidSheet';
@@ -147,7 +152,9 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
   const [boosted, setBoosted] = useState<ReadonlySet<string>>(new Set());
   // 02b-TK C2-4: Remove / cancel shows each line's way off the order; the sheet open for one line
   const [removing, setRemoving] = useState(false);
-  const [sheet, setSheet] = useState<{ kind: 'remove' | 'void'; line: SeatingLine; order: LineOrder } | null>(null);
+  const [sheet, setSheet] = useState<{ kind: 'remove' | 'void' | 'comp' | 'weight'; line: SeatingLine; order: LineOrder } | null>(null);
+  // ⚠️ 02b v1.0.66 QA28-2: Comp picks a line first (each line that can be comped shows its own Comp)
+  const [comping, setComping] = useState(false);
   // ⚠️ 02b v1.0.25 §6.16 (owner ruling BR-1): the token's open-orders rows of this view's last read (null: not read or
   // not every order listed → the rail's token value), for "Ready ~{planned}" after Customer is here
   const [planRows, setPlanRows] = useState<OpenOrder[] | null>(null);
@@ -299,6 +306,22 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
   const lineOrder = (order_id: string): LineOrder | null => {
     const o = orders?.find((x) => x.order_id === order_id);
     return o === undefined ? null : { order_id, order_type: 'takeaway', ident, billed: o.billed, lines: groupParts(o.lines) };
+  };
+  // ⚠️ 02b v1.0.66 QA28-2 (QA27 #39, owner ruling 12): Comp on a takeaway token as on a dine-in line — the same
+  // offer (`compOffered`: apply-comp allowed or requires_approval, online, an unbilled live line, no open request), the
+  // same sheet (reasons, Who ate?), request and reporting; nothing else decides it
+  const comps = pendingCompsOf(shell);
+  useSyncExternalStore(comps.subscribe, comps.version);
+  const compOf = (l: SeatingLine): LineOrder | null => {
+    const o = lineOrder(l.order_id);
+    return o !== null && compOffered(shell, l, o) ? o : null;
+  };
+  const compable = shown.filter((l) => compOf(l) !== null);
+  // ⚠️ 02b v1.0.66 QA28-7 (QA27 #45): the counter weighs a "weighed when served" line as the waiter does (the one rule
+  // `lineWeighable`, the same WeightSheet / SetLineWeight); it had no way to, so the bill stayed blocked on its weight
+  const weighOf = (l: SeatingLine): LineOrder | null => {
+    const o = lineOrder(l.order_id);
+    return o !== null && may('set-line-weight') && lineWeighable(l, o, shell.config.snapshot()) ? o : null;
   };
   const voidGrant = shell.permissions.resolution('void-item').grant;
   const canRemove = may('take-order') || voidGrant === 'allowed' || voidGrant === 'requires_approval';
@@ -515,6 +538,17 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
                     {chip.icon !== null && <TkIco name={chip.icon} />}
                     {t(chip.key)}
                   </span>
+                  {comping && compOf(l) !== null && (
+                    <button type="button" className="tk-btn tk-btn--primary" data-comp-line={l.order_item_id} onClick={() => (setComping(false), setSheet({ kind: 'comp', line: l, order: compOf(l)! }))}>
+                      {t('comp.do')}
+                    </button>
+                  )}
+                  {weighOf(l) !== null && (
+                    <button type="button" className={isWeightPending(l) ? 'tk-btn tk-btn--primary' : 'tk-btn'} data-weigh-line={l.order_item_id} onClick={() => setSheet({ kind: 'weight', line: l, order: weighOf(l)! })}>
+                      {t('line.weight')}
+                    </button>
+                  )}
+                  <CompWaiting line={l} onChanged={() => void load()} />
                 </div>
               );
             })}
@@ -577,6 +611,11 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
               <button type="button" className="tk-btn" onClick={onAddItems}>
                 <TkIco name="plus" />
                 {t('v.add')}
+              </button>
+            )}
+            {(compable.length > 0 || comping) && (
+              <button type="button" className="tk-btn" aria-pressed={comping} data-comp="" onClick={() => setComping((c) => !c)}>
+                {t('comp.do')}
               </button>
             )}
             {canRemove && (
@@ -644,6 +683,8 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
           onVoid={voidGrant === 'allowed' || voidGrant === 'requires_approval' ? (line) => setSheet({ kind: 'void', line, order: sheet.order }) : undefined}
         />
       )}
+      {sheet?.kind === 'weight' && <WeightSheet line={sheet.line} ident={ident} onClose={() => setSheet(null)} onDone={done} onChanged={() => void load()} />}
+      {sheet?.kind === 'comp' && <CompSheet line={sheet.line} order={sheet.order} onClose={() => setSheet(null)} onDone={done} onChanged={() => void load()} />}
       {sheet?.kind === 'void' && (
         <VoidSheet
           line={sheet.line}
