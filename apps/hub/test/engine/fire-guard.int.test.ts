@@ -1,6 +1,7 @@
 // ⚠️ 03a v1.2.16 EQ1-6 (D1-1 guard), EQ1-7 (D1-19): the fires tick's guard over its own drafts (fire-guard.ts), on a
 // real hub with real 02b / 02a rows: a unit of a served part group or of a cleaned table never fires (ItemServed
-// estimated instead); a counter-only station's fired line is started and done at once. One statement.
+// estimated instead); a counter-only station's fired line is started at once (⚠️ 03a v1.2.24 LN-10: no longer done — the
+// Pass's Ready tap). One statement.
 import type { EngineState } from '@pos/engine';
 import type { EventDraft } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -63,16 +64,16 @@ describe('[03a v1.2.16 EQ1-6, EQ1-7] fires guard', () => {
 
   // ⚠️ 03a v1.2.18 LN-5 (lead ruling 2026-12-07, Option 1; replaces review H-1 and v1.2.16 EQ1-7's "no KDS + no printer"):
   // a station is a counter ONLY when its config says is_counter: true (01a v2.14). No inference from devices or printers.
-  it('[03a v1.2.18 LN-5] (lead 2026-12-07) only a station marked is_counter: true is done at its fire (inferred Start + Done); no fire → 0 statements', async () => {
+  it('[03a v1.2.18 LN-5, ⚠️ v1.2.24 LN-10] only a station marked is_counter: true is started at its fire (inferred Start; never Done: the Pass\'s Ready tap does it); no fire → 0 statements', async () => {
     await start();
     const station = engine().lines.N1!.station_id;
     const marked = { stations: [{ station_id: station, is_counter: true }] };
     const out = guardFires(hub.deps.db, engine(), [fire(['K1'])], now(), marked);
-    expect(out.map((d) => d.event_type).filter((t) => t !== 'StockConsumed')).toEqual(['FireDispatched', 'ItemStarted', 'ItemDone']);
-    expect(out.find((d) => d.event_type === 'ItemDone')!.payload).toEqual({ order_item_id: 'K1', done_at: now(), source: 'inferred' });
+    expect(out.map((d) => d.event_type).filter((t) => t !== 'StockConsumed')).toEqual(['FireDispatched', 'ItemStarted']);
+    expect(out.find((d) => d.event_type === 'ItemStarted')!.payload).toEqual({ order_item_id: 'K1', started_at: now(), source: 'inferred' });
     // a paired KDS changes nothing: the mark decides
     pairKds(hub, { stationId: station });
-    expect(guardFires(hub.deps.db, engine(), [fire(['K1'])], now(), marked).map((d) => d.event_type).filter((t) => t !== 'StockConsumed')).toEqual(['FireDispatched', 'ItemStarted', 'ItemDone']);
+    expect(guardFires(hub.deps.db, engine(), [fire(['K1'])], now(), marked).map((d) => d.event_type).filter((t) => t !== 'StockConsumed')).toEqual(['FireDispatched', 'ItemStarted']);
     const counter = statementCounter(hub.deps.db);
     expect(guardFires(hub.deps.db, engine(), [], now(), marked)).toEqual([]);
     expect(counter.count).toBe(0);

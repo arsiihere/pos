@@ -17,7 +17,7 @@ export type RowIcon = 'ring' | 'flame' | 'tick' | 'refunded';
  */
 export type RowEnd =
   | { kind: 'start'; next?: { at: number | null; due?: boolean }; warn?: string; prio?: { minutes: number | null } }
-  | { kind: 'done'; warn?: string; prio?: { minutes: number | null }; late?: { minutes: number } }
+  | { kind: 'done'; warn?: string; prio?: { minutes: number | null }; late?: { minutes: number }; /** ⚠️ 03b v1.0.48 KQ28-6: a counter line's Done reads "Ready" */ ready?: true }
   | { kind: 'undo'; left_ms: number; warn?: string }
   | { kind: 'not_printed'; title: string }
   | { kind: 'next_round'; at: number | null; due?: boolean }
@@ -41,7 +41,7 @@ export interface RowView {
 
 export interface RowCtx {
   /** the line's station: null when the point does not list it */
-  station: Pick<PointStation, 'screenless' | 'dark'> | null;
+  station: Pick<PointStation, 'screenless' | 'dark' | 'ready_at_once'> | null;
   /** every tick of the card turns green together when the whole card is ready (bagState ready / sent) */
   cardReady: boolean;
   /** this person may run the Pass (no actions without it) */
@@ -99,8 +99,10 @@ export function dishLate(
 /** ⚠️ KR3-1: the dish row, from the line and its context. */
 export function rowView(line: PointLine, ctx: RowCtx): RowView {
   const done = line.handed_over || line.stage === 'done';
-  const icon: RowIcon = done ? 'tick' : line.stage === 'cooking' ? 'flame' : 'ring';
-  const tone = done ? (ctx.cardReady ? 'ok' : 'mute') : line.stage === 'cooking' ? 'amber' : 'mute';
+  // ⚠️ 03b v1.0.48 KQ28-6 (owner ruling 17): a counter line has nothing to cook — a ring until Ready, never the flame
+  const cooks = line.stage === 'cooking' && ctx.station?.ready_at_once !== true;
+  const icon: RowIcon = done ? 'tick' : cooks ? 'flame' : 'ring';
+  const tone = done ? (ctx.cardReady ? 'ok' : 'mute') : cooks ? 'amber' : 'mute';
   const late = dishLate(line, ctx);
   return { icon, tone, muted: done, struck: false, late, end: rowEnd(line, ctx, late) };
 }
@@ -131,10 +133,13 @@ function rowEnd(line: PointLine, ctx: RowCtx, late: DishLate): RowEnd {
   // ⚠️ 03b v1.0.46 KR3-18: a line not fired shows its fire time ("⏲ 8:00"), orange once it is due
   const next = late?.kind === 'next' ? { at: late.at } : late?.kind === 'due_now' ? { at: late.at, due: true } : { at: null };
   const long = late?.kind === 'cooking_long' ? { late: { minutes: late.minutes } } : {};
+  // ⚠️ 03b v1.0.48 KQ28-1 / KQ28-6 (QA27 #28, owner ruling 17): a "Ready at once" station's line never shows a Start; it
+  // is started at its fire (03a v1.2.24 LN-10) and shows ONE pill, Ready (its Done), then Undo as any Done
+  const counter = ctx.station?.ready_at_once === true;
   if (ctx.canRun && !line.handed_over) {
-    if (line.stage === 'cooking') return { kind: 'done', ...pw, ...long };
+    if (line.stage === 'cooking') return counter ? { kind: 'done', ready: true, ...pw, ...long } : { kind: 'done', ...pw, ...long };
     // ⚠️ owner ruling 14 Dec 2026 (KR3-1, STAB-3): every station — Start and Done on a waiting line
-    if (line.stage === 'added') return notFired ? { kind: 'start', next, ...pw } : { kind: 'start', ...pw };
+    if (line.stage === 'added' && !counter) return notFired ? { kind: 'start', next, ...pw } : { kind: 'start', ...pw };
     if (line.stage === 'done' && ctx.ownDoneAt !== null) {
       const left = UNDO_DONE_MS - (ctx.nowMs - ctx.ownDoneAt);
       if (left >= 0) return { kind: 'undo', left_ms: left, ...w };

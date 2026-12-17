@@ -198,7 +198,7 @@ describe('[03b #126] the routed point\'s Pass views and Ready', () => {
     const karahiStation = engine().lines.LT!.station_id;
     expect(pointViewBody(hub.deps.db, engine(), main, now()).stations.map((s) => s.station_id)).toContain(config.stations[0]!.station_id);
     expect(pointViewBody(hub.deps.db, engine(), 'TA', now()).stations).toEqual([
-      { station_id: karahiStation, name: config.stations.find((s) => s.station_id === karahiStation)!.name, lanes: { lanes_on: 1, lane_count: 1 }, dark: false, screenless: true },
+      { station_id: karahiStation, name: config.stations.find((s) => s.station_id === karahiStation)!.name, lanes: { lanes_on: 1, lane_count: 1 }, dark: false, screenless: true, ready_at_once: false },
     ]);
     // cook LT and mark it Ready at TA
     const st = engine().lines.LT!.station_id;

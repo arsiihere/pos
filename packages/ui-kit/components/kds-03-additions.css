@@ -308,7 +308,7 @@
        grid (`.pcards--fixed`, `.kcards--fixed`): 6 Pass cards at 1280 × 800, 9 KDS cards at 1920.
    (2) Inside a Pass card: a fixed header, the lines scroll, ONE reserved status strip (Due, Ready · Undo, the hand-over
        row, notes), a footer always drawn; a line's action box has one width, its ask is an overlay, its chips one row.
-       A KDS card's content scrolls in `.kl__body`; actions and the hint strip stay at its foot.
+       ⚠️ 03b v1.0.48 KQ28-2: a KDS card never scrolls inside (was: its content scrolled in `.kl__body`); actions and the hint strip stay at its foot.
    (6) Nothing outside the grid pushes it: the Pass's bottom dock (reserved), the KDS dock over the Next column, the
        Coming up strip keeps its row. */
 .pcards--fixed { grid-auto-rows: var(--card-h, auto); gap: var(--card-gap, 12px); align-items: stretch; }
@@ -380,7 +380,7 @@
   .pscroll > .tko .kcards { --kcols: 1; }
 }
 .pscroll > .tko--gone { visibility: hidden; pointer-events: none; }
-.tko .kcards--fixed { grid-auto-rows: var(--card-h, auto); gap: var(--card-gap, 12px); align-items: stretch; align-self: stretch; overflow-y: auto; }
+.tko .kcards--fixed { grid-auto-rows: minmax(var(--card-h, auto), auto); gap: var(--card-gap, 12px); align-items: stretch; align-self: stretch; overflow-y: auto; }
 /* the Pass's bottom dock: reserved (fixed height), Offline / read-only / archived / Refunded / the undo bar, and Tidy */
 .pass { position: relative; }
 .pdock { flex: none; display: flex; align-items: center; gap: 8px; height: 52px; min-height: 52px; }
@@ -407,9 +407,11 @@
    content's; more cards than rows scroll inside the Now grid */
 .pu.kds:has(main.kgrid) { height: 100vh; height: 100dvh; overflow: hidden; }
 .pu.kds:has(main.kgrid) > .col { min-height: 0; }
-.kcards--fixed { flex: 1 1 0; grid-auto-rows: var(--card-h, auto); gap: var(--card-gap, 16px); align-items: stretch; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
-.kcards--fixed > .kl { min-height: 0; overflow: hidden; }
-.kl__body { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.kcards--fixed { flex: 1 1 0; grid-auto-rows: minmax(var(--card-h, auto), auto); gap: var(--card-gap, 16px); align-items: stretch; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
+/* ⚠️ 03b v1.0.48 KQ28-2 (QA27 #25): the card height above is a MINIMUM — a card is never shorter than its dish, every
+   option line and note; nothing inside a card scrolls or clips (a row grows to its tallest card; the grid scrolls) */
+.kcards--fixed > .kl { min-height: 0; overflow: visible; }
+.kl__body { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; overflow: visible; }
 .kl__body > * { flex: none; }
 /* the fixed KDS card at 3 rows on 1080 (264 px): a compact top (the identifier and its chips on one row, a 64 px ring),
    64 px buttons, the 36 px hint strip (fixed: a hint never moves the buttons) — the item name and one options line show; more scrolls in the body */
@@ -471,7 +473,7 @@
 /* ⚠️ 03b v1.0.43 KQ25-2 (QA25-2): a scroll bar that appears or goes never moves anything sideways — every scroll area of
    the Pass and the KDS keeps its bar's room whether or not it scrolls (on a screen whose bars take room: the Windows
    kiosk; an overlay bar reserves nothing). Every scroll area of these sheets is in this list (features/pass/css-qa25.test.ts). */
-:is(.pscroll, .pcards--fixed > .pc > .pc__ls, .pcards--fixed > .pc > .pc__slot, .pdock__items, .kcards--fixed, .kl__body, .kcards--fixed > .kl .kl__slot, .pscroll > .tko .tko__b, .rdpick) { scrollbar-gutter: stable; }
+:is(.pscroll, .pcards--fixed > .pc > .pc__ls, .pcards--fixed > .pc > .pc__slot, .pdock__items, .kcards--fixed, .kcards--fixed > .kl .kl__slot, .pscroll > .tko .tko__b, .rdpick) { scrollbar-gutter: stable; }
 /* ⚠️ 03b v1.0.43 KQ25-8 (QA25-8): a scroll area shows a bar (and its arrows) only when its content is taller than its box.
    A station heading in a Pass card's lines was 18.84 px tall, so three headings and three lines came to 198.5 px in a
    198 px box: a bar with arrows and nothing to scroll. Every row of the lines area has a whole-pixel height (the

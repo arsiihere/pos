@@ -98,8 +98,8 @@ describe('[03b §6.15] point_view catch-up part (b21)', () => {
     expect(view).toEqual({
       point_id: 'P1',
       stations: [
-        { station_id: FX.station, name: 'Karahi', lanes: { lanes_on: 1, lane_count: 1 }, dark: false, screenless: true },
-        { station_id: FX.zoneStation, name: 'Counter', lanes: { lanes_on: 1, lane_count: 1 }, dark: false, screenless: true },
+        { station_id: FX.station, name: 'Karahi', lanes: { lanes_on: 1, lane_count: 1 }, dark: false, screenless: true, ready_at_once: false },
+        { station_id: FX.zoneStation, name: 'Counter', lanes: { lanes_on: 1, lane_count: 1 }, dark: false, screenless: true, ready_at_once: false },
       ],
       orders: [
         {

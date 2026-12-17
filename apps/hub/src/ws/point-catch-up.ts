@@ -5,7 +5,7 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { buildLineDetails, devicePoint, pointOfLine } from '../kds/contracts.js';
 import { bagReadyAtOf } from '../kds/exports.js';
-import { screenStations } from '../kds/device-roles.js';
+import { DEVICE_MAP_EVENT_TYPES, screenStations } from '../kds/device-roles.js';
 import { takeoverStations } from '../kds/presence.js';
 import { stationHasPrinter } from '../print/api.js';
 import type { HubDeps } from '../server.js';
@@ -227,15 +227,23 @@ function cardStationIds(state: EngineState, point_id: string, lineIds: readonly 
   return [...ordered, ...[...wanted].filter((id) => !known.has(id)).sort()];
 }
 
+/** ⚠️ 03b v1.0.48 KQ28-3: the stations with a paired, unrevoked kitchen screen, as one comparable key (memory). */
+function screenKey(): string {
+  return [...screenStations()].filter(([, devices]) => devices.length > 0).map(([id]) => id).sort().join(',');
+}
+
 /** A card station (§6.15 shape): `dark` = under takeover at this point (§3.6, the effective default); memory over `settings`. */
 function cardStation(station_id: string, settings: ReadonlyMap<string, SettingsRow>, takeovers: readonly string[]): PointStation {
+  const config = branchConfig()?.stations.find((s) => s.station_id === station_id);
   return {
     station_id,
-    name: branchConfig()?.stations.find((s) => s.station_id === station_id)?.name ?? station_id,
+    name: config?.name ?? station_id,
     lanes: lanesOf(settings.get(station_id) ?? NO_SETTINGS),
     dark: takeovers.includes(station_id),
     // Q-45 (§3.1): no paired, unrevoked kds device (memory, 0 statements); refreshed with the device maps.
     screenless: !screenStations().has(station_id),
+    // ⚠️ 03b v1.0.48 KQ28-1: its lines arrive done (03a LN-5): the Pass row shows no Start / Done
+    ready_at_once: config?.is_counter === true,
   };
 }
 
@@ -405,6 +413,8 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
   );
   app.addHook('onClose', async () => stopPart());
 
+  // ⚠️ 03b v1.0.48 KQ28-3: the screen stations the Pass sockets were last told (refreshed when it changes)
+  let screensKey = screenKey();
   deps.writer.addAfterCommit((appended) => {
     const sessions = wsHubFor(app)
       .connectedSessions()
@@ -417,7 +427,10 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
     for (const id of metaGiven.keys()) if (!live.has(id)) metaGiven.delete(id);
     for (const id of stationsGiven.keys()) if (!live.has(id)) stationsGiven.delete(id);
     for (const id of lineStation.keys()) if (!live.has(id)) lineStation.delete(id);
-    if (sessions.length === 0) return;
+    if (sessions.length === 0) {
+      screensKey = screenKey(); // ⚠️ KQ28-3: no Pass to tell; a later catch-up reads the maps itself
+      return;
+    }
     const state = deps.state.get();
     if (!isEngineState(state)) return;
     const now = deps.clock.branchNow();
@@ -453,6 +466,30 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
         refreshed.add(s.sessionId);
         const frame: WsPointViewRefresh = { type: 'point_view_refresh', as_of_seq, view: view as unknown as Record<string, unknown> | null };
         ws.sendToSessions([s.sessionId], frame);
+      }
+    }
+
+    // ⚠️ 03b v1.0.48 KQ28-3 (QA27 #18): a device commit that changed the set of screen stations (the maps were rebuilt
+    // first: lane B1's hook runs before this one) refreshes every Pass socket's view, so "No screen" follows a pairing or
+    // a revoke without a reload. A device commit that changed no screen station sends nothing.
+    if (appended.some((e) => DEVICE_MAP_EVENT_TYPES.has(e.event_type))) {
+      const key = screenKey();
+      if (key !== screensKey) {
+        screensKey = key;
+        const as_of_seq = appended[appended.length - 1]!.seq;
+        const views = new Map<string, PointViewBody>();
+        const ws = wsHubFor(app);
+        for (const s of sessions) {
+          if (refreshed.has(s.sessionId)) continue;
+          const view = views.get(s.point_id) ?? pointViewBody(deps.db, state, s.point_id, now);
+          views.set(s.point_id, view);
+          given.set(s.sessionId, new Set(bodyIds(view)));
+          metaGiven.set(s.sessionId, new Map());
+          holdView(s.sessionId, view);
+          refreshed.add(s.sessionId);
+          const frame: WsPointViewRefresh = { type: 'point_view_refresh', as_of_seq, view: view as unknown as Record<string, unknown> };
+          ws.sendToSessions([s.sessionId], frame);
+        }
       }
     }
 

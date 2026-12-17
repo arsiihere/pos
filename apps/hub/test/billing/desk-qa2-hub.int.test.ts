@@ -594,7 +594,7 @@ describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every 
     expect(db().prepare(`SELECT COUNT(DISTINCT t.ticket_id) FROM tickets t JOIN ticket_lines tl ON tl.ticket_id = t.ticket_id WHERE tl.order_item_id IN (?, ?)`).pluck().get(k, n)).toBe(1);
   });
 
-  it('[03a v1.2.18 LN-5] (lead H-2) the paid fire runs the counter rule: an unsent line of a counter station (marked `is_counter: true`) is started and done in the paying transaction; its ticket still prints (a KDS station: test/engine/fire-guard)', async () => {
+  it('[03a v1.2.18 LN-5] (lead H-2) the paid fire runs the counter rule: an unsent line of a counter station (marked `is_counter: true`) is started in the paying transaction (⚠️ 03a v1.2.24 LN-10: never done — the Pass\'s Ready tap); its ticket still prints (a KDS station: test/engine/fire-guard)', async () => {
     await start();
     markCounter(FX.station);
     const counterRun = order('dine_in');
@@ -604,10 +604,11 @@ describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every 
     const held = appendOrder(hub, { order_type: 'dine_in', seating_id: counterRun.seating_id!, placed_by: STAFF.orderTaker, held: true, lines: [{ order_item_id: heldLine, item_id: FX.piece, quantity: 1 }] });
     const total = await cashTotal(`seating_id=${counterRun.seating_id}`);
     const paid = ok(await payAll({ seating_id: counterRun.seating_id }, total));
-    const done = paid.events.filter((e) => e.event_type === 'ItemDone').map((e) => e.payload);
-    expect(done).toContainEqual({ order_item_id: heldLine, done_at: hub.clock.branchNow(), source: 'inferred' });
-    expect(engineLine(heldLine).stage).toBe('done');
-    // the counter's printer still prints the ticket of a line done at its fire
+    const started = paid.events.filter((e) => e.event_type === 'ItemStarted').map((e) => e.payload);
+    expect(started).toContainEqual({ order_item_id: heldLine, started_at: hub.clock.branchNow(), source: 'inferred' });
+    expect(paid.events.filter((e) => e.event_type === 'ItemDone').map((e) => (e.payload as { order_item_id: string }).order_item_id)).not.toContain(heldLine);
+    expect(engineLine(heldLine).stage).toBe('cooking');
+    // the counter's printer still prints the ticket of a line started at its fire
     expect(ticketText(held.order_id)).toContain('PAID');
     ok(await closeAll(paid.result!['bill_id'] as string, total));
   });

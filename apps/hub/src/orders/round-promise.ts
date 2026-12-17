@@ -34,7 +34,7 @@ export function roundPromise(state: Readonly<EngineState>, o: { order_id: string
   return o.ready_at_ms ?? sentHeldReady(state, o.order_id) ?? state.orders[o.order_id]!.promise_ms;
 }
 
-/** 03a v1.2.16 EQ1-1 / EQ1-8: the slip's in-flight set (packages/engine/src/slip.ts `inFlight`). A counter line is done at its fire (EQ1-7 / LN-5). */
+/** 03a v1.2.16 EQ1-1 / EQ1-8: the slip's in-flight set (packages/engine/src/slip.ts `inFlight`). A counter line is in flight from its fire to its Ready tap (⚠️ 03a v1.2.24 LN-10; was done at its fire, EQ1-7 / LN-5). */
 export const inFlight = (line: EngineLine): boolean => line.weight_pending !== true && (line.stage === 'cooking' || (line.stage === 'added' && line.fired_at !== null));
 
 /** ⚠️ 02b v1.0.45 DN-B41 / 03a v1.2.18 LN-6: some line of the round (in the engine at `now`) is in flight. */

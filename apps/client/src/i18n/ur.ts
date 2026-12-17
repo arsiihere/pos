@@ -1293,6 +1293,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'opt.group_full': '{group} میں زیادہ سے زیادہ {n}',
   'send.ready_by': '{time} تک تیار',
   'send.food_together_at': 'کھانا ایک ساتھ',
+  'send.last_food_at': 'آخری کھانا', // ⚠️ 02b v1.0.67 DN-B93 (QA27 #46): the lines' times differ
   'send.zone_empty': 'زون خالی — {item} کچن کو بھیج دیا',
   'send.label_table': 'آرڈر · {table}',
   'held.dine_in': 'ٹیبل آرڈر',

@@ -3284,7 +3284,10 @@ test('[05 v1.0.79 golden day 45 · QA18-2 MAJOR, QA18-3] Ali types a Card · HBL
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8, R10-7] the day close on Imran\'s phone (two tokens unpaid: "1 to fix" from the start, carried to tomorrow; DR-0001 lists them carried over): EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
   test.fail(FAIL_FIRST, 'R11-4, R11-5, R11-6: fails on the base (fail first, QA11 process)');
   await imran.signIn(request);
-  for (const r of await requestsOf(request, imran)) if (r.can_answer && r.kind !== 'petty_cash') await approve(request, imran, r.alert_id);
+  // ⚠️ 03a v1.2.24 LN-10 (owner ruling 17): the day's counter drinks are never tapped Ready here, so they run late like a
+  // dish; "Running late" is a notice the holder answers (Send what's ready / Wait), never a request a manager approves
+  // (R8-6) — it expires at the day close
+  for (const r of await requestsOf(request, imran)) if (r.can_answer && r.kind !== 'petty_cash' && r.kind !== 'slip_warning') await approve(request, imran, r.alert_id);
   for (const r of await requestsOf(request, imran, 'petty_cash')) await imran.command(request, 'AnswerRequest', { alert_id: r.alert_id, decision: 'reject', method: 'pin', pin: PEOPLE.imran.pin });
   // every open bill paid by Ali (cash) on Counter 2
   await ali.signIn(request);

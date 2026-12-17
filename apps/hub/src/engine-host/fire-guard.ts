@@ -8,8 +8,8 @@ import { branchConfig } from '../sync/branch-config-holder.js';
 // - EQ1-6: a due line whose part group (02b `part_of`) has a served part, or whose dine-in seating is CLOSED (cleaned,
 //   or left; not merged), never fires: it leaves the FireDispatched and gets `ItemServed { source: 'estimated' }`
 //   (one per order), so a unit of a served line or of a cleaned table never fires or prints again.
-// - EQ1-7: a fired line of a counter-only station is started and done at once (`source: 'inferred'`): the counter
-//   hands it over.
+// - EQ1-7: a fired line of a counter-only station is started ~~and done~~ at once (`source: 'inferred'`); ⚠️ 03a v1.2.24
+//   LN-10 (owner ruling 17): the Pass's Ready tap does the Done, and the Pass hands it over.
 //   ⚠️ 03a v1.2.18 LN-5 (QA2 D2-4 / D2-14; lead ruling 2026-12-07, Option 1 — replaces review H-1): a COUNTER station is
 //   one whose config says `is_counter: true` (01a v2.14). Nothing else: a station with no KDS and no printer stays a
 //   kitchen station worked from the Pass (03b §3.4, STAB-3). Was (v1.2.16 EQ1-7): no paired KDS and no printer output.
@@ -75,7 +75,7 @@ export function guardFires(db: Database.Database, state: EngineState, drafts: Ev
   for (const [order_id, ids] of byOrder) {
     out.push({ stream_type: 'order', stream_id: order_id, event_type: 'ItemServed', schema_version: 1, payload: { order_item_ids: ids, source: 'estimated' }, ...stampOf(fires[0]!) });
   }
-  out.push(...counterDoneDrafts(state, [...counter], now, stampOf(fires[0]!), started));
+  out.push(...counterStartDrafts(state, [...counter], now, stampOf(fires[0]!), started));
   return out;
 }
 
@@ -87,12 +87,13 @@ export interface DraftStamp {
 }
 
 /**
- * ⚠️ 03a v1.2.18 LN-5 / v1.2.19 LN-9: the one place for "a counter line is done at once": for each fired line `ids`,
- * `ItemStarted { source: 'inferred' }` (only when not started: neither in `state` nor in `startedIn`, this pass's own
- * drafts) + its stock effects, then `ItemDone { source: 'inferred' }`. Used by the fires guard (at fire) and by the
- * config hook (a station switched to counter, LN-9). Pure: 0 statements.
+ * ⚠️ 03a v1.2.18 LN-5 / v1.2.19 LN-9 / ⚠️ v1.2.24 LN-10 (owner ruling 17): the one place for "a counter line starts at
+ * once": for each fired line `ids`, `ItemStarted { source: 'inferred' }` (only when not started: neither in `state` nor in
+ * `startedIn`, this pass's own drafts) + its stock effects. **No `ItemDone`** (was: done at once): the Pass's Ready tap
+ * (DoneItem, no confirm at a counter station) does it, and the line is in flight — late like a dish — until then. Used by
+ * the fires guard (at fire) and by the config hook (a station switched to counter, LN-9). Pure: 0 statements.
  */
-export function counterDoneDrafts(state: EngineState, ids: Iterable<string>, now: number, stamp: DraftStamp, startedIn: ReadonlySet<string> = new Set()): EventDraft[] {
+export function counterStartDrafts(state: EngineState, ids: Iterable<string>, now: number, stamp: DraftStamp, startedIn: ReadonlySet<string> = new Set()): EventDraft[] {
   const out: EventDraft[] = [];
   for (const id of ids) {
     const line = state.lines[id];
@@ -103,7 +104,6 @@ export function counterDoneDrafts(state: EngineState, ids: Iterable<string>, now
       const consumes = stockEffects(state, { event_type: 'ItemStarted', payload, occurred_at: now });
       out.push({ ...base, event_type: 'ItemStarted', payload }, ...consumes.map((c) => ({ ...stamp, ...c }) as EventDraft));
     }
-    out.push({ ...base, event_type: 'ItemDone', payload: { order_item_id: id, done_at: now, source: 'inferred' } });
   }
   return out;
 }

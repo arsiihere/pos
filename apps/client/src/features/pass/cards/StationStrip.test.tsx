@@ -124,4 +124,11 @@ describe('[03b §3.4] Pass station strip', () => {
     expect(m.container.querySelector('[data-offline="T"]')).not.toBeNull();
     expect(m.buttons()).toHaveLength(0);
   });
+  // ⚠️ 03b v1.0.48 KQ28-1: a "Ready at once" (counter) station needs no screen — never listed as "no screen"
+  it('[03b v1.0.48 KQ28-1] a ready-at-once station is not in "… : no screen"', () => {
+    m = mount();
+    m.render(<StationStrip stations={[st('K', 'Karahi', { screenless: true }), st('C', 'Counter', { screenless: true, ready_at_once: true })]} api={null} up />);
+    expect(m.container.querySelector('[data-no-screen]')?.textContent).toBe('Karahi: no screen');
+  });
+
 });

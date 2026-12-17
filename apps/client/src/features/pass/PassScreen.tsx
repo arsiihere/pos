@@ -388,8 +388,10 @@ export function PassScreen() {
   const stripRef = useRef<HTMLDivElement>(null);
   useBannerBand(stripRef, snap.view !== null);
   // ⚠️ 03b v1.0.46 KR3-20: the buzz / sound once something became late (dish, order, ready left waiting), after the draw
+  // ⚠️ 03b v1.0.48 KQ28-6 (owner ruling 17): and once a counter line arrived (the Pass person marks it ready) — the same
+  // buzz, its once-per-second rule and its settings (`pass_vibrate`, `pass_sound`)
   useEffect(() => {
-    const n = motion.takeBecameLate();
+    const n = motion.takeBecameLate() + motion.takeCounterArrived();
     if (n > 0) pageBuzz.late(n, buzzSettingsOf(shell.config?.snapshot?.()?.engine_settings));
   });
   const view = snap.view;
@@ -444,6 +446,7 @@ export function PassScreen() {
   for (const plan of pass.takeovers.plans().values()) for (const l of plan.lines) fireAt.set(l.order_item_id, l.fire_ms);
   const dueOf = (id: string) => fireAt.get(id) ?? null;
   // ⚠️ 03b v1.0.45 KR3-8: which card animates now (late / ready / new; ≤ 3 at once; none on the first catch-up)
+  const counterStations = new Set(view.stations.filter((x) => x.ready_at_once === true).map((x) => x.station_id));
   const motions: ReadonlyMap<string, CardMotion> = motion.step(
     allBags.map((b) => {
       const st = bagState(b, nowMs).state;
@@ -456,6 +459,8 @@ export function PassScreen() {
         ready: st === 'ready' || st === 'sent',
         late: cardLate(b.orders, { nowMs, state: st, promiseMs: pr, readyWindowMs })?.kind ?? null,
         // ⚠️ KR3-18 / KR3-20: the dishes the ONE rule calls late now (they flash and buzz when they become so)
+        // ⚠️ 03b v1.0.48 KQ28-6: the card's counter rows (their arrival buzzes)
+        counterRows: b.orders.flatMap((x) => x.lines.filter((l) => counterStations.has(l.station_id)).map((l) => l.order_item_id)),
         lateRows: b.orders.flatMap((x) =>
           x.lines.filter((l) => {
             const k = dishLate(l, { nowMs, latePct, dueAt: dueOf(l.order_item_id) })?.kind;
@@ -878,6 +883,7 @@ export function PassScreen() {
                             utcOffsetMs={shell.clock.utcOffsetMs}
                             mode={modeOf(shell, l.station_id)}
                             show={end.kind === 'start' || end.kind === 'done' || end.kind === 'undo' ? end.kind : null}
+                            ready={end.kind === 'done' && end.ready === true}
                           />
                         )
                       : undefined

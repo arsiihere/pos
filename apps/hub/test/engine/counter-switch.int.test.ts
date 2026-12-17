@@ -1,7 +1,8 @@
 // ⚠️ 03a v1.2.19 LN-9 (QA12-9): a config apply that turns a station's `is_counter` ON (01a v2.14) finishes the lines it
 // already has: every fired, not-done line of that station gets, in the apply's own transaction, the drafts a counter
 // line gets at fire (LN-5; one shared builder `counterDoneDrafts`): ItemStarted inferred (when not started) + its stock
-// effects, then ItemDone inferred. Those lines are then done — never late, servable. OFF → OFF and ON → ON write nothing;
+// effects, ~~then ItemDone inferred. Those lines are then done — never late, servable~~ (⚠️ 03a v1.2.24 LN-10: the Start
+// only; the Pass's Ready tap does the Done). OFF → OFF and ON → ON write nothing;
 // an unfired line waits for its own fire (the guard, LN-5).
 import type { EngineState } from '@pos/engine';
 import type { BranchConfig, PosEvent } from '@pos/events';
@@ -58,7 +59,9 @@ describe('[03a v1.2.19 LN-9] a station switched to "Ready at once" finishes its 
   };
   const sheet = () => seatingOrdersBody(hub.deps.db, engine(), currentDirectory(hub.app), 'SEAT1', hub.clock.branchNow(), { warn: () => undefined }).orders;
 
-  it('[03a v1.2.19 LN-9] OFF → ON: a fired line (added, fired_at set) and a started one (cooking) are done in the apply (inferred), not late, servable', async () => {
+  // ⚠️ 03a v1.2.24 LN-10 (owner ruling 17): the switch gives what a counter line gets at its fire — the inferred Start
+  // only; the line is done by the Pass's Ready tap and is in flight (late like a dish) until then. Was: Start + Done.
+  it('[03a v1.2.24 LN-10] OFF → ON: a fired, not started line (added, fired_at set) is started in the apply (inferred), never done; a started one is untouched; both stay in flight', async () => {
     const { order_id } = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'A1', item_id: FX.naan }, { order_item_id: 'A2', item_id: FX.naan }] });
     apply(withCounter(false));
     fireLines(hub, FX.station, ['A1', 'A2']);
@@ -68,36 +71,28 @@ describe('[03a v1.2.19 LN-9] a station switched to "Ready at once" finishes its 
     expect(engine().lines.A1).toMatchObject({ stage: 'added' });
     expect(engine().lines.A1!.fired_at).not.toBeNull();
     expect(engine().lines.A2!.stage).toBe('cooking');
-    // well past the promise: the round reads late while its food is in flight
     hub.clock.set(engine().orders[order_id]!.promise_ms + 10 * MIN);
     expect(tile().late_min).not.toBeNull();
     const now = hub.clock.branchNow();
 
     const written = apply(withCounter(true));
-    expect(written.map((e) => [e.event_type, e.payload])).toEqual([
-      ['ItemStarted', { order_item_id: 'A1', started_at: now, source: 'inferred' }],
-      ['ItemDone', { order_item_id: 'A1', done_at: now, source: 'inferred' }],
-      ['ItemDone', { order_item_id: 'A2', done_at: now, source: 'inferred' }],
-    ]);
+    expect(written.map((e) => [e.event_type, e.payload])).toEqual([['ItemStarted', { order_item_id: 'A1', started_at: now, source: 'inferred' }]]);
     expect(written.every((e) => e.stream_type === 'order' && e.stream_id === order_id)).toBe(true);
-    expect(engine().lines.A1!.stage).toBe('done');
-    expect(engine().lines.A2!.stage).toBe('done');
-    // never late: nothing in flight
-    expect(tile().late_min).toBeNull();
-    const order = sheet().find((o) => o.order_id === order_id)!;
-    expect(order.in_flight).toBe(false);
-    // servable: the sheet shows them done (the Serve button's stage)
-    expect(order.lines.filter((l) => l.order_item_id === 'A1' || l.order_item_id === 'A2').map((l) => l.stage)).toEqual(['done', 'done']);
+    expect(engine().lines.A1!.stage).toBe('cooking');
+    expect(engine().lines.A2!.stage).toBe('cooking');
+    // late like a dish: still in flight until the Ready tap
+    expect(tile().late_min).not.toBeNull();
+    expect(sheet().find((o) => o.order_id === order_id)!.in_flight).toBe(true);
   });
 
-  it('[03a v1.2.19 LN-9] absent → ON: a fired line from stock is started with its stock effects, then done', async () => {
+  it('[03a v1.2.24 LN-10] absent → ON: a fired line from stock is started with its stock effects, never done', async () => {
     appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'K', item_id: FX.piece }] });
     fireLines(hub, FX.station, ['K']);
     const written = apply(withCounter(true));
     const types = written.map((e) => e.event_type);
     expect(types[0]).toBe('ItemStarted');
-    expect(types[types.length - 1]).toBe('ItemDone');
-    expect(engine().lines.K!.stage).toBe('done');
+    expect(types).not.toContain('ItemDone');
+    expect(engine().lines.K!.stage).toBe('cooking');
   });
 
   it('[03a v1.2.19 LN-9] an unfired line of the station is untouched; OFF → OFF and ON → ON write nothing', async () => {
@@ -106,7 +101,7 @@ describe('[03a v1.2.19 LN-9] a station switched to "Ready at once" finishes its 
     fireLines(hub, FX.station, ['F1']);
     expect(apply(withCounter(false)), 'OFF → OFF').toEqual([]);
     const on = apply(withCounter(true));
-    expect(on.map((e) => e.payload.order_item_id)).toEqual(['F1', 'F1']);
+    expect(on.map((e) => [e.event_type, e.payload.order_item_id]), '03a v1.2.24 LN-10: the Start only').toEqual([['ItemStarted', 'F1']]);
     expect(engine().lines.U1).toMatchObject({ stage: 'added', fired_at: null });
     // ON → ON: a line fired now is the guard's (LN-5), not the apply's
     fireLines(hub, FX.station, ['U1']);

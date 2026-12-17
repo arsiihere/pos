@@ -75,7 +75,7 @@ export interface SeatingOrder {
   /** S-1 (d): while the order is in the engine, ⚠️ 05 v1.0.56 L1: its ready time stored at accept (else EngineOrder.promise_ms); null out of it */
   promise_ms: number | null;
   /** ⚠️ 02b v1.0.45 DN-B41 / 03a v1.2.18 LN-6 (additive, R29): a line of the order is in the engine's in-flight set
-   *  (fired and not started, or COOKING; not weight-pending; a counter line is done at its fire) — screens say late only
+   *  (fired and not started, or COOKING; not weight-pending; ⚠️ 03a v1.2.24 LN-10: a counter line too, until its Ready tap) — screens say late only
    *  with `waiterLate(in_flight, promise_ms, now)` */
   in_flight: boolean;
   /** ⚠️ 05 v1.0.61 QA8-9 (R8-9): per line, the printer its kitchen ticket waits on (03c PQ8-3), null when printed */

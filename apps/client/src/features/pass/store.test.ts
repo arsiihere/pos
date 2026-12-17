@@ -145,6 +145,18 @@ describe('[03b §3.4] Pass store', () => {
     expect(store.hold(['A', 'X'])).toEqual(['X']);
   });
 
+  // ⚠️ 03b v1.0.48 KQ28-5 (QA27 #73): a previous day's "Refunded · don't cook" still showed the next day
+  it('[03b v1.0.48 KQ28-5] a refunded note ends with its business day (BusinessDayClosed / BusinessDayOpened)', () => {
+    for (const day of ['BusinessDayClosed', 'BusinessDayOpened']) {
+      const { store } = setup();
+      store.apply(catchUp(view({ orders: [order('O1', [line('A', { units: 2, item_name: 'Paye' })])] })));
+      store.apply(ev('ItemServed', { order_item_ids: ['A'], source: 'estimated', reason: 'refunded' }));
+      expect(store.snapshot().refunded).toHaveLength(1);
+      store.apply(ev(day, {}));
+      expect(store.snapshot().refunded, day).toBeUndefined();
+    }
+  });
+
   it('[03b v1.0.29 KQ14-1] a refund close (ItemServed reason refunded) drops the card and names its lines "Refunded · don\'t cook" until OK', () => {
     const { store } = setup();
     store.apply(catchUp(view({ orders: [order('O1', [line('A', { units: 2, item_name: 'Paye' })], { identifier: { kind: 'table', label: 'T7' } })] })));
