@@ -396,8 +396,51 @@ describe('hub admin page (M86)', () => {
     const page = await runPage(source, { store: STORE, fetch: (url) => (url === '/admin/login-roster' ? Promise.resolve(jsonResponse(200, roster)) : Promise.reject(new Error(url))) });
     expect(textOf(page.screen)).toContain(EN['approve.who']);
     expect(page.findAll((el) => el.className.split(' ').includes('pos-pin__key'), page.screen).length).toBe(12);
+    // ⚠️ Changed by 00 v1.21 (HP-5): a tab with no device token says where hub admin opens (never F02)
     const stranger = await runPage(source, { fetch: () => Promise.reject(new Error('no request expected')) });
-    expect(textOf(stranger.body)).toContain(EN['approve.needs_admin_title']);
+    expect(textOf(stranger.body)).toContain(EN['admin.not_here_title']);
+    expect(textOf(stranger.body)).toContain(EN['admin.ended_no_device']);
+    expect(textOf(stranger.body)).not.toContain(EN['global.repair_title']);
+  });
+
+  // 00 v1.21 HP-5 (QA28 #75): an ended admin session says why and how to sign in again; never "must be paired again".
+  it('[00 v1.21 HP-5] idle 401 → the sign-in says "ended after 3 min without use"; ended → "signed out"; the sign-in card says the shared timeout', async () => {
+    const source = await html();
+    const roster = { data: { staff: [{ staff_id: 'S_MGR', display_name: 'Imran', locked_until: null }], recovery_available: false } };
+    for (const [reason, line] of [['idle', 'Your admin session ended after 3 min without use. Sign in again with your PIN.'], ['ended', EN['admin.ended_signed_out']]] as const) {
+      const page = await runPage(source, {
+        store: STORE,
+        session: { ...SESSION, admin_idle_ttl_ms: '180000' },
+        hash: '#devices',
+        fetch: (url) =>
+          url === '/admin/login-roster'
+            ? Promise.resolve(jsonResponse(200, roster))
+            : Promise.resolve(jsonResponse(401, { error: { code: 'ADMIN_SESSION_REQUIRED', details: { reason } } })),
+      });
+      expect(textOf(page.screen)).toContain(line);
+      expect(textOf(page.screen)).toContain(EN['admin.shared_note']);
+      expect(textOf(page.body)).not.toContain('paired again');
+    }
+  });
+
+  it('[00 v1.21 HP-5] a first-admin (bootstrap) tab whose session ended says to open Hub admin on a paired screen, not F02', async () => {
+    const source = await html();
+    const page = await runPage(source, {
+      session: { ...SESSION, admin_bootstrap: '1' },
+      hash: '#devices',
+      fetch: (url) => (url === '/admin/login-roster' ? Promise.reject(new Error('no roster without a device')) : Promise.resolve(jsonResponse(401, { error: { code: 'ADMIN_SESSION_REQUIRED', details: { reason: 'idle' } } }))),
+    });
+    expect(textOf(page.body)).toContain(EN['admin.ended_no_device']);
+    expect(textOf(page.body)).not.toContain('paired again');
+  });
+
+  it('[05a v1.0.14 HA-3] the side nav shows the session\'s own timeout, as /admin/auth returned it (shown = stored)', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    const page = await runPage(source, { store: STORE, session: { ...SESSION, admin_idle_ttl_ms: '180000' }, fetch: hub.fetch, hash: '#devices' });
+    const note = page.findAll((el) => el.dataset?.adminIdle !== undefined, page.screen)[0];
+    expect(note?.dataset.adminIdle).toBe('180000');
+    expect(textOf(note!)).toBe('Signs out after 3 min without use');
   });
 });
 
@@ -805,17 +848,12 @@ describe('hub admin page: recover admin access (05a §6.11, M-8)', () => {
     expect(bootstrap.find('recover_admin')).toBeUndefined();
   });
 
-  it('[05a §6.11, G-g] an everyone device\'s 403 listed_device_only with recovery_available true shows the button; false shows none', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-1): the roster no longer answers an everyone device 403 listed_device_only; only
+  // the 200's recovery_available shows the button, so a 403 (whatever it says) shows none.
+  it('[05a v1.0.14 HA-1] [05a §6.11, G-g] a 403 roster never shows the recovery button', async () => {
     const source = await html();
-    const refused = (flag: boolean) => jsonResponse(403, { error: { code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin', reason: 'listed_device_only', recovery_available: flag } } });
-    const until = Date.now() + 1_800_000;
-    const on = (answers: Array<ReturnType<typeof jsonResponse>>) => ({
-      fetch: (url: string) => (url === '/admin/login-roster' ? Promise.resolve(refused(true)) : url === '/admin/recovery-link' ? Promise.resolve(answers.shift()) : Promise.reject(new Error(url))),
-    });
-    const page = await runPage(source, { store: STORE, fetch: on([jsonResponse(200, { data: { first_admin_url: 'http://h/admin/bootstrap#t=T', first_admin_qr_svg: '<svg id="qr"></svg>', expires_at: until } })]).fetch });
-    await page.click(page.find('recover_admin')!);
-    expect(page.find('recover_qr')!.innerHTML).toBe('<svg id="qr"></svg>');
-    const off = await runPage(source, { store: STORE, fetch: (url) => (url === '/admin/login-roster' ? Promise.resolve(refused(false)) : Promise.reject(new Error(url))) });
+    const refused = jsonResponse(403, { error: { code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin', reason: 'listed_device_only', recovery_available: true } } });
+    const off = await runPage(source, { store: STORE, fetch: (url) => (url === '/admin/login-roster' ? Promise.resolve(refused) : Promise.reject(new Error(url))) });
     expect(off.find('recover_admin')).toBeUndefined();
   });
 

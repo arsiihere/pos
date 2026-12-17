@@ -453,12 +453,6 @@ describe('[05a §3.3a, §9, N-6] every LISTED_ONLY_PERMISSIONS command / route f
     expect(receipts.statusCode).toBe(403);
     expect(receipts.json().error).toEqual(expect.objectContaining({ code: 'PERMISSION_DENIED', details: { permission: 'manage-devices', grant: 'not_granted' } }));
 
-    // access-hub-admin (and so the admin-only manage-fiscal-settings / manage-roles routes): /admin/auth refused (§3.5)
-    const admin = await adminAuth(counter, OWNER);
-    expect(admin.statusCode).toBe(403);
-    expect(admin.json().error).toEqual(expect.objectContaining({ code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin', reason: 'listed_device_only' } }));
-    expect(one("SELECT COUNT(*) FROM staff_sessions WHERE kind = 'admin' AND device_id = ?", counter.deviceId)).toBe(0);
-
     // nothing was written by any refusal; the device was not revoked, the void still open
     expect(lastSeq()).toBe(events);
     expect(one('SELECT revoked_at FROM devices WHERE device_id = ?', other.deviceId)).toBeNull();
@@ -473,6 +467,14 @@ describe('[05a §3.3a, §9, N-6] every LISTED_ONLY_PERMISSIONS command / route f
     // the session view (§6.7) reports all seven as listed_only on the kiosk
     const perms = (await get(owner, '/queries/session')).json().data.permissions as Record<string, { grant: string; masked?: string }>;
     for (const p of LISTED_ONLY_PERMISSIONS) expect(perms[p], p).toEqual({ grant: 'not_granted', masked: 'listed_only' });
+
+    // ⚠️ Changed by 05a v1.0.14 (HA-1, HA-2, HA-3): hub admin is not a staff-screen site any more — /admin/auth opens it
+    // on the everyone kiosk by the Owner's own role, unmasked, as a shared 3-min session (it writes SessionStarted, so
+    // it runs after the nothing-written check above).
+    const admin = await adminAuth(counter, OWNER);
+    expect(admin.statusCode).toBe(200);
+    expect(admin.json().data.idle_ttl_ms).toBe(180_000);
+    expect(one("SELECT COUNT(*) FROM staff_sessions WHERE kind = 'admin' AND device_id = ?", counter.deviceId)).toBe(1);
   });
 
   it('[05a §3.3a table, #5] the same Owner on their LISTED tablet passes every one of those sites; the Manager answers the void on their listed phone', async () => {

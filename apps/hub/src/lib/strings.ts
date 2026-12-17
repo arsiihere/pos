@@ -116,8 +116,8 @@ export const EN = {
   'devices.needs_review': 'Check this',
   'devices.edit': 'Edit',
   'devices.pending_title': 'Waiting for approval',
-  'devices.warn_none': 'No device can manage devices',
-  'devices.warn_one': 'Only one device can manage devices — add a backup',
+  'devices.warn_none': 'No screen can open hub admin', // ⚠️ 05a v1.0.14 HA-5
+  'devices.warn_one': 'Only one screen can open hub admin — pair a backup',
   'devices.recover': 'Recover admin access',
   'devices.recover_until': 'A recovery link was already made — it works until {time}',
   'devices.recover_failed': 'Could not make a recovery link. Try again.',
@@ -256,6 +256,13 @@ export const EN = {
   'admin.locked_chip': '{name} locked · {min} min',
   'admin.locked_many': '{n} locked out',
   'admin.sign_out': 'Sign out',
+  // 00 v1.21 HP-5, 05a v1.0.14 HA-3 (QA28 #75)
+  'admin.ended_idle': 'Your admin session ended after {n} min without use. Sign in again with your PIN.',
+  'admin.ended_signed_out': 'You were signed out of hub admin. Sign in again with your PIN.',
+  'admin.ended_no_device': 'Admin session ended — open Hub admin on a paired screen (on the hub computer: the Hub console) and sign in with your PIN',
+  'admin.not_here_title': 'Open hub admin on a paired screen',
+  'admin.idle_note': 'Signs out after {n} min without use',
+  'admin.shared_note': 'On a shared screen, hub admin signs out after 3 min without use.',
   'admin.refreshed': 'Refreshed {time}',
   'admin.refresh': 'Refresh',
   'admin.offline': "Can't reach the hub — retrying…",
@@ -512,6 +519,13 @@ export const UR: Partial<Record<StringKey, string>> = {
   'admin.printer_offline': 'آف لائن',
   'devices.use_as_pass': 'پاس ٹیبلٹ بنائیں',
   'admin.sign_out': 'سائن آؤٹ',
+  // 00 v1.21 HP-5, 05a v1.0.14 HA-3 (QA28 #75) — Urdu draft, needs native review
+  'admin.ended_idle': 'آپ کا ایڈمن سیشن {n} منٹ استعمال نہ ہونے پر ختم ہو گیا۔ اپنے PIN سے دوبارہ سائن اِن کریں۔',
+  'admin.ended_signed_out': 'آپ ہب ایڈمن سے سائن آؤٹ ہو گئے۔ اپنے PIN سے دوبارہ سائن اِن کریں۔',
+  'admin.ended_no_device': 'ایڈمن سیشن ختم — کسی جوڑی گئی اسکرین پر ہب ایڈمن کھولیں (ہب کمپیوٹر پر: ہب کنسول) اور اپنے PIN سے سائن اِن کریں',
+  'admin.not_here_title': 'ہب ایڈمن کسی جوڑی گئی اسکرین پر کھولیں',
+  'admin.idle_note': '{n} منٹ استعمال نہ ہونے پر سائن آؤٹ',
+  'admin.shared_note': 'مشترکہ اسکرین پر ہب ایڈمن 3 منٹ استعمال نہ ہونے پر سائن آؤٹ ہو جاتا ہے۔',
   'devices.title': 'اسکرینیں اور فون',
   'devices.show_removed': 'ہٹائے گئے بھی دکھائیں',
   // Urdu draft — needs native review (Pulse 00 CHANGES §3).

@@ -124,3 +124,28 @@ export function deviceKindLine(d: KindLineDevice, words: KindLineWords): string 
   if (d.access === 'everyone') return words.phone + ' · ' + words.everyone;
   return words.phone;
 }
+
+/** 00 v1.21 HP-5: the page's three texts (`{n}` = minutes). */
+export interface AdminEndedWords {
+  idle: string;
+  ended: string;
+  no_device: string;
+}
+
+/**
+ * 00 v1.21 HP-5 (#75): the line an admin sign-in shows after the admin session ended. `reason` is the guard's
+ * `ADMIN_SESSION_REQUIRED` `details.reason`; `idleTtlMs` the session's own TTL kept at sign-in. A tab with no device
+ * token (a first-admin / recovery tab) cannot sign in again here: it always gets the Hub console line, never 00-F02.
+ * null = a plain sign-in (no session was there).
+ */
+export function adminEndedLine(reason: string | null, idleTtlMs: number | null, hasDeviceToken: boolean, words: AdminEndedWords): string | null {
+  if (!hasDeviceToken) return words.no_device;
+  if (reason === 'idle' && idleTtlMs !== null && idleTtlMs > 0) return words.idle.replace('{n}', String(Math.max(1, Math.round(idleTtlMs / 60000))));
+  if (reason === 'idle' || reason === 'ended') return words.ended;
+  return null;
+}
+
+/** 05a v1.0.14 HA-3: the signed-in admin's timeout line (`{n}` = the session's TTL in whole minutes, at least 1). */
+export function adminIdleNote(idleTtlMs: number, template: string): string {
+  return template.replace('{n}', String(Math.max(1, Math.round(idleTtlMs / 60000))));
+}

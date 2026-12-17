@@ -1,7 +1,6 @@
 import type { ScreenKey } from '@pos/domain';
 import type { PosEvent } from '@pos/events';
 import type Database from 'better-sqlite3';
-import type { StaffDirectory } from './staff-directory.js';
 
 // 05a §4.2: memory map device_id → profile of every unrevoked staff device with a `device_profiles` row. Built at
 // server build (after boot's projection catch-up; 1 statement) and rebuilt (1 statement) after every commit with
@@ -73,21 +72,11 @@ export function isDineOnlyTablet(device_id: string): boolean {
 }
 
 /**
- * M-8: unrevoked `listed` devices listing at least one person whose **unmasked** `manage-devices` resolves
- * `allowed`. Memory and the directory, 0 statements.
+ * M-8, ⚠️ Changed by 05a v1.0.14 (HA-5): the unrevoked staff devices with a profile: every one can open hub admin
+ * (HA-1: admin opens on any paired staff device by role; `board` is not built). Memory, 0 statements.
  */
-export function listedAdminDeviceCount(dir: StaffDirectory): number {
-  let count = 0;
-  for (const profile of profiles.values()) {
-    if (profile.access !== 'listed') continue;
-    for (const staffId of profile.staff_ids) {
-      if (dir.resolve(staffId, 'manage-devices').grant === 'allowed') {
-        count += 1;
-        break;
-      }
-    }
-  }
-  return count;
+export function adminDeviceCount(): number {
+  return profiles.size;
 }
 
 /** `writer.addAfterCommit` hook: rebuild the map when the commit holds one of the three events. */

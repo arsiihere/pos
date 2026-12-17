@@ -66,6 +66,8 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   pin_lockout_cleared: { group: 'screens_pins', tone: 'ok', icon: 'lock' },
   device_paired: { group: 'screens_pins', tone: 'info', icon: 'tablet' },
   device_revoked: { group: 'screens_pins', tone: 'danger', icon: 'tablet' },
+  admin_signed_in: { group: 'screens_pins', tone: 'info', icon: 'lock' }, // ⚠️ 04 v1.0.11 (05a v1.0.14 HA-4)
+  device_token_rotated: { group: 'screens_pins', tone: 'info', icon: 'tablet' }, // ⚠️ 04 v1.0.11 (00 v1.21 HP-2)
   pairing_token_generated: { group: 'screens_pins', tone: 'info', icon: 'tablet' },
   device_profile_set: { group: 'screens_pins', tone: 'info', icon: 'tablet' }, // 05a §4.5 A-1 (04 v1.0.8)
   // Bills and payments (05 row V-3, R-28)

@@ -58,6 +58,8 @@ export type Resolution = (
 export interface SessionRef {
   staff_id: string | null;
   device_id: string | null;
+  /** ⚠️ 05a v1.0.14 HA-2: an `admin` session is never masked (absent = a staff session's view) */
+  kind?: string;
 }
 
 const LISTED_ONLY: ReadonlySet<string> = new Set(LISTED_ONLY_PERMISSIONS);
@@ -488,6 +490,8 @@ export class SessionDirectory extends StaffDirectory {
   override resolve(staffId: string, permission: Permission): Resolution {
     const raw = super.resolve(staffId, permission);
     if (raw.grant !== 'allowed' || staffId !== this.session.staff_id || this.session.device_id === null) return raw;
+    // ⚠️ 05a v1.0.14 HA-2 (QA28, owner ruling 16): hub admin is by role on any paired device
+    if (this.session.kind === 'admin') return raw;
     // R-1: no profile counts as `everyone` (fail-closed, permissions only).
     if (this.profileOf(this.session.device_id)?.access === 'listed') return raw;
     if (LISTED_ONLY.has(permission)) return { grant: 'not_granted', masked: 'listed_only' };

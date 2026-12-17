@@ -327,27 +327,30 @@ describe('printers page (03c-S01)', () => {
   });
 });
 
-// BUG-15 (QA): /admin/printers/ opened on a shared (`everyone`) device. 05a H-2 / 00 HPA §6.13: `/admin/login-roster`
-// refuses it with 403 PERMISSION_DENIED { reason: 'listed_device_only', recovery_available }; the page said only "not
-// allowed" over an empty roster. It now says why and what to do instead, with a link to the hub admin page (Recover
-// admin access) when the hub offers recovery (05a v1.0.3).
-describe('[BUG-15; 05a H-2, v1.0.3] printers sign-in on an everyone device', () => {
-  it('a 403 listed_device_only says this device cannot open the admin pages and what to do', async () => {
+// ⚠️ Changed by 05a v1.0.14 (HA-1): BUG-15's listed_device_only panel is gone — the roster answers any paired screen.
+// 00 v1.21 HP-5 (QA28 #75): an ended session says why on the sign-in; a tab with no device token says where admin opens.
+describe('[00 v1.21 HP-5] printers sign-in after the admin session ended', () => {
+  it('an idle end (401 reason idle) brings the sign-in back with "ended after 3 min without use"', async () => {
     sessionStorage.clear();
-    const hub = setup({ 'GET /admin/login-roster': refused(403, 'PERMISSION_DENIED', { permission: 'access-hub-admin', reason: 'listed_device_only', recovery_available: false }) });
+    sessionStorage.setItem('admin_session_token', 'S');
+    sessionStorage.setItem('admin_idle_ttl_ms', '180000');
+    setup({ 'GET /admin/queries/print-config': refused(401, 'ADMIN_SESSION_REQUIRED', { reason: 'idle' }), 'GET /admin/login-roster': ok({ staff: [{ staff_id: 'S_MGR', display_name: 'Manager', role_names: ['Manager'], locked_until: null }], recovery_available: false }) });
     await flush();
-    const panel = m.container.querySelector('[data-admin-refused="listed_device_only"]');
-    expect(panel?.textContent).toContain('This screen cannot open the hub admin pages');
-    expect(panel?.textContent).toContain('own phone');
-    expect(panel?.querySelector('a[href="/admin"]')).toBeNull();
-    expect(hub.reads('/admin/queries/print-config')).toBe(0);
+    await flush();
+    expect(m.text()).toContain('Your admin session ended after 3 min without use. Sign in again with your PIN.');
+    expect(m.text()).toContain('On a shared screen, hub admin signs out after 3 min without use.');
+    expect(m.text()).not.toContain('paired again');
   });
 
-  it('with recovery_available it links to the hub admin page, where Recover admin access is', async () => {
+  it('a tab with no device token says where hub admin opens, never "paired again", and reads nothing', async () => {
     sessionStorage.clear();
-    setup({ 'GET /admin/login-roster': refused(403, 'PERMISSION_DENIED', { permission: 'access-hub-admin', reason: 'listed_device_only', recovery_available: true }) });
+    const hub = fakeHub({});
+    const api = createPrintersApi({ fetch: hub.fetchFn, readDeviceToken: async () => null, readDeviceId: async () => null, onSignedOut: () => {} });
+    m.render(<PrintersApp api={api} />);
     await flush();
-    const panel = m.container.querySelector('[data-admin-refused="listed_device_only"]');
-    expect(panel?.querySelector('a[href="/admin"]')?.textContent).toContain('Recover admin access');
+    const panel = m.container.querySelector('[data-admin-refused="no_device"]');
+    expect(panel?.textContent).toContain('open Hub admin on a paired screen (on the hub computer: the Hub console)');
+    expect(m.text()).not.toContain('paired again');
+    expect(hub.reads('/admin/login-roster')).toBe(0);
   });
 });

@@ -1,3 +1,4 @@
+import { adminEndedLine, adminIdleNote } from '@pos/domain';
 import { encodeCrockford128 } from '../auth/pair-page.js';
 import { signInClient } from '../auth/signin-client.js';
 import { globalStateClient } from '../lib/global-state.js';
@@ -18,6 +19,8 @@ export function adminPage(ctx: {
 <div class="pos-page" id="screen"></div>
 <script>
 ${encodeCrockford128.toString()}
+${adminEndedLine.toString()}
+${adminIdleNote.toString()}
 ${clientPrelude()}
 ${globalStateClient()}
 ${signInClient()}
@@ -151,7 +154,11 @@ async function load(names) {
       continue;
     }
     const error = res.body.error || {};
-    if (error.code === 'ADMIN_SESSION_REQUIRED' || error.code === 'PERMISSION_DENIED') {
+    if (error.code === 'ADMIN_SESSION_REQUIRED') {
+      await sessionGone(error);
+      return load(names);
+    }
+    if (error.code === 'PERMISSION_DENIED') {
       await signIn();
       return load(names);
     }
@@ -206,7 +213,7 @@ async function command(name, type, payload, commandId) {
     if (res.status === 200) return { result: res.body.data.result };
     const error = res.body.error || { code: 'INTERNAL_ERROR' };
     if (error.code === 'ADMIN_SESSION_REQUIRED') {
-      await signIn();
+      await sessionGone(error);
       return null;
     }
     if (error.code === 'SERVICE_UNAVAILABLE') {
@@ -278,6 +285,13 @@ function nav(current) {
   const lines = node('div');
   lines.appendChild(node('b', '', name));
   lines.appendChild(mixed('span', '', 'admin.branch_line', { host: location.host || '' }, 'host'));
+  // 05a v1.0.14 HA-3: the session's own idle timeout, as /admin/auth returned it (shown = stored)
+  const ttl = Number(sessionStorage.getItem('admin_idle_ttl_ms'));
+  if (ttl > 0) {
+    const note = node('span', 'caption', adminIdleNote(ttl, t('admin.idle_note')));
+    note.dataset.adminIdle = String(ttl);
+    lines.appendChild(note);
+  }
   who.appendChild(lines);
   foot.appendChild(who);
   foot.appendChild(button(t('admin.sign_out'), '', 'logout', signOut));
@@ -1237,6 +1251,8 @@ function signIn(why) {
     if (why) left.appendChild(banner('danger', why));
     left.appendChild(node('p', 'caption', t('app.brand_admin')));
     left.appendChild(node('h1', 'title', t('approve.who')));
+    // 05a v1.0.14 HA-3: said before the PIN, so nobody is surprised by the short timeout
+    left.appendChild(node('p', 'caption', t('admin.shared_note')));
     const roster = node('div', 'pos-staff');
     left.appendChild(roster);
     const recoverSlot = node('div');
@@ -1256,8 +1272,8 @@ function signIn(why) {
       load: async () => {
         const res = await call('/admin/login-roster', { headers: state.auth });
         // §6.11 (v1.0.3 G-g): the 200 roster says it, and so does the 403 listed_device_only of an everyone device.
-        const says = res.status === 200 ? res.body.data.recovery_available
-          : res.status === 403 && res.body.error && res.body.error.details ? res.body.error.details.recovery_available : false;
+        // ⚠️ 05a v1.0.14 HA-1: the roster no longer refuses an everyone device, so only the 200 says it.
+        const says = res.status === 200 ? res.body.data.recovery_available : false;
         state.recovery = says === true && Boolean(state.auth.authorization);
         recoverSlot.replaceChildren(...(state.recovery ? [recoverControl()] : []));
         return res;
@@ -1268,6 +1284,7 @@ function signIn(why) {
         sessionStorage.setItem('admin_staff_id', data.staff_id);
         sessionStorage.setItem('admin_name', data.display_name);
         sessionStorage.setItem('admin_permissions', JSON.stringify(data.permissions || {}));
+        sessionStorage.setItem('admin_idle_ttl_ms', String(data.idle_ttl_ms || ''));
         resolve();
       },
       onExpired: notHere,
@@ -1278,14 +1295,31 @@ function signIn(why) {
 async function signOut() {
   const token = sessionStorage.getItem('admin_session_token');
   try { await fetch('/admin/auth/logout', { method: 'POST', headers: Object.assign({ 'x-admin-session': token }, state.auth) }); } catch {}
-  for (const key of ['admin_session_token', 'admin_staff_id', 'admin_name', 'admin_permissions', 'admin_bootstrap']) sessionStorage.removeItem(key);
-  if (!state.auth.authorization) return notHere();
+  for (const key of ['admin_session_token', 'admin_staff_id', 'admin_name', 'admin_permissions', 'admin_bootstrap', 'admin_idle_ttl_ms']) sessionStorage.removeItem(key);
+  if (!state.auth.authorization) return notHere(t('admin.ended_no_device'));
   state.data = {};
   await signIn();
   render();
 }
-function notHere() {
-  document.body.replaceChildren(stateScreen('info', 'screen', t('approve.needs_admin_title'), t('pairing.approve_needs_admin_device'), [node('p', 'caption', t('approve.first_admin_hint'))]));
+// ⚠️ 00 v1.21 HP-5: a tab with no device token (none, or a first-admin / recovery tab whose session ended) says where
+// hub admin opens — never 00-F02 "must be paired again".
+function notHere(line) {
+  document.body.replaceChildren(stateScreen('info', 'screen', t('admin.not_here_title'), line || t('admin.ended_no_device'), [node('p', 'caption', t('approve.first_admin_hint'))]));
+}
+// 00 v1.21 HP-5 (#75): the admin session ended — say why (adminEndedLine), then the sign-in; no device token → notHere.
+function endedLine(error) {
+  const reason = error && error.details && typeof error.details.reason === 'string' ? error.details.reason : null;
+  const ttl = Number(sessionStorage.getItem('admin_idle_ttl_ms')) || null;
+  return adminEndedLine(reason, ttl, Boolean(state.auth && state.auth.authorization), { idle: t('admin.ended_idle'), ended: t('admin.ended_signed_out'), no_device: t('admin.ended_no_device') });
+}
+function sessionGone(error) {
+  const line = endedLine(error);
+  if (!state.auth || !state.auth.authorization) {
+    for (const key of ['admin_session_token', 'admin_bootstrap']) sessionStorage.removeItem(key);
+    notHere(line);
+    return new Promise(() => {});
+  }
+  return signIn(line || undefined);
 }
 if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('hashchange', () => render());
 openDeviceDb().then(async (db) => {

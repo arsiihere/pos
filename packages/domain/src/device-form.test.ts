@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCREEN_KEYS, screensOffered } from './screens';
-import { adminIdleTtlMs, deviceKindLine, profileForKind, screenLabelKey, suggestDeviceName, type FormProfile } from './device-form';
+import { adminEndedLine, adminIdleNote, adminIdleTtlMs, deviceKindLine, profileForKind, screenLabelKey, suggestDeviceName, type FormProfile } from './device-form';
 
 const T = { counter: 'Counter {n}', tablet: 'Tablet {n}', phone: "{name}'s phone", kds: '{station} screen', kdsNone: 'Kitchen screen' };
 const W = { phone: 'Phone', tablet: 'Tablet', cashier: 'Cashier screen', kds: 'Kitchen screen · {station}', only: '{names} only', everyone: 'everyone' };
@@ -81,5 +81,36 @@ describe('[05a v1.0.14 HA-11] deviceKindLine (#17)', () => {
     expect(deviceKindLine({ device_type: 'kds', station_name: 'Grill' }, W)).toBe('Kitchen screen · Grill');
     expect(deviceKindLine({ device_type: 'tablet' }, W)).toBe('Tablet');
     expect(deviceKindLine({ device_type: 'cashier_kiosk' }, W)).toBe('Cashier screen');
+  });
+});
+
+describe('[00 v1.21 HP-5] adminEndedLine, adminIdleNote (#75)', () => {
+  const E = {
+    idle: 'Your admin session ended after {n} min without use. Sign in again with your PIN.',
+    ended: 'You were signed out of hub admin. Sign in again with your PIN.',
+    no_device: 'Admin session ended — open Hub admin on a paired screen (on the hub computer: the Hub console) and sign in with your PIN',
+  };
+  it('idle names the session’s own TTL in minutes; ended says signed out; missing is a plain sign-in', () => {
+    expect(adminEndedLine('idle', 180_000, true, E)).toBe('Your admin session ended after 3 min without use. Sign in again with your PIN.');
+    expect(adminEndedLine('idle', 3_600_000, true, E)).toBe('Your admin session ended after 60 min without use. Sign in again with your PIN.');
+    expect(adminEndedLine('ended', 180_000, true, E)).toBe(E.ended);
+    expect(adminEndedLine('missing', 180_000, true, E)).toBeNull();
+    expect(adminEndedLine(null, null, true, E)).toBeNull();
+  });
+  it('an idle end with no stored TTL still says it ended for idle, without a number', () => {
+    expect(adminEndedLine('idle', null, true, E)).toBe(E.ended);
+  });
+  it('a tab with no device token always gets the Hub console line, never F02', () => {
+    for (const reason of ['idle', 'ended', 'missing', null]) expect(adminEndedLine(reason, 180_000, false, E)).toBe(E.no_device);
+  });
+  it('adminIdleNote: the active session’s timeout line', () => {
+    expect(adminIdleNote(180_000, 'Signs out after {n} min without use')).toBe('Signs out after 3 min without use');
+    expect(adminIdleNote(90_000, 'Signs out after {n} min without use')).toBe('Signs out after 2 min without use');
+  });
+  it('is self-contained', () => {
+    for (const fn of [adminEndedLine, adminIdleNote]) {
+      // eslint-disable-next-line @typescript-eslint/no-implied-eval
+      expect(typeof new Function(`return (${fn.toString()})`)()).toBe('function');
+    }
   });
 });

@@ -25,7 +25,31 @@ const STAFF_KEY = 'admin_staff_id';
 // clears the same keys it does (00 M89).
 const NAME_KEY = 'admin_name';
 const PERMISSIONS_KEY = 'admin_permissions';
-const SESSION_KEYS = [SESSION_KEY, STAFF_KEY, NAME_KEY, PERMISSIONS_KEY, 'admin_bootstrap'];
+// ⚠️ 00 v1.21 HP-5 (#75): the session's own idle TTL kept at sign-in, and why the last session ended (read once by the
+// sign-in, which says it with adminEndedLine).
+export const IDLE_KEY = 'admin_idle_ttl_ms';
+export const ENDED_KEY = 'admin_ended';
+export const SESSION_KEYS = [SESSION_KEY, STAFF_KEY, NAME_KEY, PERMISSIONS_KEY, 'admin_bootstrap', IDLE_KEY];
+
+/** HP-5: keep why the admin session ended (`details.reason`) and its TTL, before the session keys are cleared. */
+export function noteSessionEnded(storage: Storage, details: Record<string, unknown>): void {
+  const reason = typeof details['reason'] === 'string' ? details['reason'] : null;
+  const ttl = Number(storage.getItem(IDLE_KEY));
+  storage.setItem(ENDED_KEY, JSON.stringify({ reason, idle_ttl_ms: ttl > 0 ? ttl : null }));
+}
+
+/** HP-5: why the last admin session ended, read once (then forgotten); null = a plain sign-in. */
+export function takeSessionEnded(storage: Storage): { reason: string | null; idleTtlMs: number | null } | null {
+  const raw = storage.getItem(ENDED_KEY);
+  storage.removeItem(ENDED_KEY);
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw) as { reason?: unknown; idle_ttl_ms?: unknown };
+    return { reason: typeof parsed.reason === 'string' ? parsed.reason : null, idleTtlMs: typeof parsed.idle_ttl_ms === 'number' ? parsed.idle_ttl_ms : null };
+  } catch {
+    return null;
+  }
+}
 
 export type HubError =
   /** ⚠️ 00 v1.16 §8.7: `aborted` — the page itself let the request go (a newer selection, a PIN switch, an earlier
@@ -175,6 +199,7 @@ export function createHubAdmin(options: HubAdminOptions) {
     if (reply.status >= 200 && reply.status < 300) return { ok: true, data: (reply.body as { data: T }).data };
     const error = errorOf(reply);
     if (signsOut && error.kind === 'api' && SIGNED_OUT.has(error.code)) {
+      noteSessionEnded(storage, error.details);
       clearSession();
       options.onSignedOut();
       return { ok: false, error: { kind: 'signed_out' } };
@@ -226,6 +251,10 @@ export function createHubAdmin(options: HubAdminOptions) {
     hasSession(): boolean {
       return storage.getItem(SESSION_KEY) !== null;
     },
+    /** HP-5: why the last admin session ended (read once). */
+    takeEnded: () => takeSessionEnded(storage),
+    /** HP-5: a tab with no device token cannot sign in here; the sign-in says where hub admin opens instead. */
+    hasDeviceToken: async (): Promise<boolean> => (await readDeviceToken()) !== null,
 
     // 00 §8.2: the admin roster and PIN login.
     roster: async (): Promise<HubResult<HubAdminRoster>> =>
@@ -238,6 +267,8 @@ export function createHubAdmin(options: HubAdminOptions) {
         storage.setItem(STAFF_KEY, answer.data.staff_id);
         storage.setItem(NAME_KEY, answer.data.display_name);
         if (answer.data.permissions !== undefined) storage.setItem(PERMISSIONS_KEY, JSON.stringify(answer.data.permissions));
+        storage.setItem(IDLE_KEY, String(answer.data.idle_ttl_ms));
+        storage.removeItem(ENDED_KEY);
       }
       return answer;
     },

@@ -1,4 +1,4 @@
-import { DomainError, SCREEN_KEYS, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
+import { adminEndedLine, DomainError, SCREEN_KEYS, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
 import type { EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import type Database from 'better-sqlite3';
@@ -103,6 +103,7 @@ function approvePage(ctx: { tenant_id: string; branch_id: string; offered: Recor
 </div>
 <script>
 ${encodeCrockford128.toString()}
+${adminEndedLine.toString()}
 ${clientPrelude()}
 ${globalStateClient()}
 ${signInClient()}
@@ -173,12 +174,14 @@ function row(parts) {
   return box;
 }
 // 00-S06: no device token and no bootstrap session.
-function notHere() {
+function notHere(line) {
   const hint = node('p', 'caption', t('approve.first_admin_hint'));
+  // ⚠️ 00 v1.21 HP-5: a first-admin tab whose session ended says where admin opens, never F02
+  if (line) return document.body.replaceChildren(stateScreen('info', 'screen', t('admin.not_here_title'), line, [hint]));
   document.body.replaceChildren(stateScreen('info', 'screen', t('approve.needs_admin_title'), t('pairing.approve_needs_admin_device'), [hint]));
 }
 // 00-S07: admin sign-in in this tab.
-function signIn(auth) {
+function signIn(auth, why) {
   return new Promise((resolve) => {
     // Frame ApproveSignIn: no way back to the hub admin before someone signs in.
     back.hidden = true;
@@ -189,6 +192,9 @@ function signIn(auth) {
     const sub = node('p', 'body', t('approve.who_sub'));
     head.appendChild(sub);
     left.appendChild(head);
+    // 00 v1.21 HP-5: why the last admin session ended; 05a v1.0.14 HA-3: the shared-screen timeout
+    if (why) left.appendChild(banner('info', why));
+    left.appendChild(node('p', 'caption', t('admin.shared_note')));
     const roster = node('div', 'pos-staff');
     left.appendChild(roster);
     const card = node('form', 'pos-card pos-signin__card');
@@ -213,9 +219,10 @@ function signIn(auth) {
         sessionStorage.setItem('admin_staff_id', data.staff_id);
         sessionStorage.setItem('admin_name', data.display_name);
         sessionStorage.setItem('admin_permissions', JSON.stringify(data.permissions || {}));
+        sessionStorage.setItem('admin_idle_ttl_ms', String(data.idle_ttl_ms || ''));
         resolve();
       },
-      onExpired: notHere,
+      onExpired: () => notHere(),
       global: (error) => globalScreen(error, {}, { pairAgain }),
     });
   });
@@ -239,7 +246,7 @@ async function approveForm(auth, deviceId, values) {
   try {
     const res = await call('/admin/queries/stations', { headers: adminHeaders(auth) });
     if (res.status === 200) stations = res.body.data.stations;
-    else if (res.body.error && res.body.error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId);
+    else if (res.body.error && res.body.error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId, res.body.error);
   } catch {
     topBanner.replaceChildren(renderGlobalState({ id: 'F01', mode: 'banner' }));
   }
@@ -252,7 +259,7 @@ async function approveForm(auth, deviceId, values) {
     if (res.status === 200) {
       staff = res.body.data.staff || [];
       pending = res.body.data.pending_requests || [];
-    } else if (res.body.error && res.body.error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId);
+    } else if (res.body.error && res.body.error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId, res.body.error);
   } catch {}
   try {
     const res = await call('/admin/queries/kds-config', { headers: adminHeaders(auth) });
@@ -517,7 +524,7 @@ async function approveForm(auth, deviceId, values) {
     if (error.code === 'VALIDATION_FAILED') return codeField.fail(t('approve.err_code_format'));
     if (error.code === 'STATION_NOT_FOUND') return status.replaceChildren(banner('danger', errorText(error), errorBody(error)));
     if (error.code === 'PERMISSION_DENIED') return readOnly();
-    if (error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId);
+    if (error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId, error);
     if (globalScreen(error, {}, { pairAgain })) return;
     failed(auth, deviceId, error, { code: code.value, kind, stationId, deviceName: nameInput.value, nameEdited, profile, pointId: profile.pointId });
   };
@@ -549,9 +556,16 @@ function failed(auth, deviceId, error, values) {
   retry.addEventListener('click', () => approveForm(auth, deviceId, values));
   screen.replaceChildren(stateScreen('danger', 'alert', t('approve.failed'), errorText(error), [row([retry])]));
 }
-async function restart(auth, deviceId) {
+// ⚠️ 00 v1.21 HP-5 (#75): say why the session ended (adminEndedLine); a tab with no device token cannot sign in here.
+async function restart(auth, deviceId, error) {
   sessionStorage.removeItem('admin_session_token');
-  await signIn(auth);
+  const reason = error && error.details && typeof error.details.reason === 'string' ? error.details.reason : null;
+  const line = adminEndedLine(reason, Number(sessionStorage.getItem('admin_idle_ttl_ms')) || null, Boolean(auth.authorization), { idle: t('admin.ended_idle'), ended: t('admin.ended_signed_out'), no_device: t('admin.ended_no_device') });
+  if (!auth.authorization) {
+    sessionStorage.removeItem('admin_bootstrap');
+    return notHere(line);
+  }
+  await signIn(auth, line);
   approveForm(auth, deviceId);
 }
 openDeviceDb().then(async (db) => {

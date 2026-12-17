@@ -1,3 +1,4 @@
+import { adminEndedLine } from '@pos/domain';
 import { useCallback, useEffect, useState } from 'react';
 import type { HubAdmin, HubError } from '../../../api/hub-admin';
 import { usePhone } from '../../../app/phone';
@@ -43,8 +44,15 @@ export function AdminLogin({ api, onLoggedIn }: { api: HubAdmin; onLoggedIn: () 
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<HubError | null>(null);
+  // ⚠️ 00 v1.21 HP-5 (#75): why the last admin session ended (read once), and whether this tab has a device token
+  const [ended] = useState(() => api.takeEnded());
+  const [noDevice, setNoDevice] = useState(false);
 
   const load = useCallback(async () => {
+    if (!(await api.hasDeviceToken())) {
+      setNoDevice(true);
+      return;
+    }
     const answer = await api.roster();
     if (!answer.ok) {
       if (answer.error.kind === 'network') {
@@ -94,6 +102,8 @@ export function AdminLogin({ api, onLoggedIn }: { api: HubAdmin; onLoggedIn: () 
   const banner = error === null ? null : errorBanner(error);
   const name = staff?.find((s) => s.staff_id === selected)?.display_name;
   const [pinBefore, pinAfter] = t('admin_stock.login.pin_for').split('{name}');
+  const endedWords = { idle: t('admin.ended.idle'), ended: t('admin.ended.signed_out'), no_device: t('admin.ended.no_device') };
+  const endedText = ended === null ? null : adminEndedLine(ended.reason, ended.idleTtlMs, true, endedWords);
 
   return (
     <div className={`pos-page${phone ? '' : ' pos-page--fit'}`}>
@@ -102,7 +112,12 @@ export function AdminLogin({ api, onLoggedIn }: { api: HubAdmin; onLoggedIn: () 
         phone={phone}
         after={<Chip icon="lock">{t('admin_stock.login.title')}</Chip>}
       />
-      {offline ? (
+      {noDevice ? (
+        <main className="pos-screen pos-screen--info" data-admin-refused="no_device">
+          <h2 className="pos-screen__title">{t('admin.ended.no_device_title')}</h2>
+          <p className="pos-screen__body">{adminEndedLine(ended?.reason ?? null, ended?.idleTtlMs ?? null, false, endedWords)}</p>
+        </main>
+      ) : offline ? (
         <main className="pos-screen pos-screen--warn">
           <div className="pos-screen__icon pos-screen__icon--spin">
             <Icon name="sync" />
@@ -135,6 +150,8 @@ export function AdminLogin({ api, onLoggedIn }: { api: HubAdmin; onLoggedIn: () 
               <h2>{t('admin_stock.login.who')}</h2>
               <p>{t('admin_stock.login.pick')}</p>
             </div>
+            <p className="caption">{t('admin.shared_note')}</p>
+            {endedText !== null && banner === null && <Banner tone="info" icon="lock" text={endedText} />}
             <StaffTiles staff={staff} selectedId={selected} onPick={setSelected} />
             {forgot && <Banner tone="info" icon="user" text={t('admin_stock.login.forgot')} />}
             {banner !== null && selected === null && <Banner tone="danger" text={banner.text} detail={banner.detail} />}

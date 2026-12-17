@@ -1,8 +1,7 @@
 import { aBranchConfig } from '@pos/events/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { deviceProfile, listedAdminDeviceCount } from '../../src/auth/device-profile';
-import { currentDirectory } from '../../src/auth/guards';
-import { jsonResponse, runPage } from '../helpers/page-sandbox';
+import { deviceProfile, adminDeviceCount } from '../../src/auth/device-profile';
+import { jsonResponse, runPage, textOf } from '../helpers/page-sandbox';
 import { registerStationValidator } from '../../src/auth/station-validator';
 import { sha256hex } from '../../src/lib/hash';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -384,11 +383,23 @@ describe('/admin/approve form (05a §6.3, §8, D-3; plan task 33)', () => {
     return { hub, session, html };
   };
   const tile = (page: Awaited<ReturnType<typeof runPage>>, group: string, value: string) => page.find(group)!.children.find((el) => el.value === value)!;
+
+  // 00 v1.21 HP-5 (QA28 #75): the bootstrap session idles out while the form is open → the page says the session ended
+  // and where admin opens (the Hub console), never 00-F02 "This device must be paired again".
+  it('[00 v1.21 HP-5] a bootstrap tab whose admin session idled out says where to open admin, not "must be paired again"', async () => {
+    const { hub, session, html } = await setup();
+    hub.clock.advance(3_600_001);
+    const page = await runPage(html, { session, fetch: realFetch(hub) });
+    await page.settle();
+    const text = textOf(page.body);
+    expect(text).toContain('Admin session ended — open Hub admin on a paired screen (on the hub computer: the Hub console)');
+    expect(text).not.toContain('paired again');
+  });
   const pressed = (page: Awaited<ReturnType<typeof runPage>>, group: string) => page.find(group)!.children.filter((el) => el.getAttribute('aria-pressed') === 'true').map((el) => el.value);
 
-  it('[05a §6.3] [05a D-3] the page submits a valid v2 payload for each hardware, with the §6.3 defaults and a suggested name; the phone counts as a listed admin device', async () => {
+  it('[05a §6.3] [05a D-3] the page submits a valid v2 payload for each hardware, with the §6.3 defaults and a suggested name; each counts as an admin device (v1.0.14 HA-5)', async () => {
     const { hub, session, html } = await setup();
-    expect(listedAdminDeviceCount(currentDirectory(hub.app))).toBe(0);
+    expect(adminDeviceCount()).toBe(0);
     const cases = [
       { index: 0, type: 'cashier_kiosk', name: 'Counter 2', access: 'everyone', screens: ['takeaway', 'cashier', 'manager'], staff: [] as string[] },
       { index: 1, type: 'tablet', name: 'Tablet 1', access: 'everyone', screens: ['dine_in', 'manager'], staff: [] as string[] },
@@ -410,7 +421,8 @@ describe('/admin/approve form (05a §6.3, §8, D-3; plan task 33)', () => {
       const profile = deviceProfile(id!)!;
       expect({ access: profile.access, screens: profile.screens, staff: [...profile.staff_ids] }, c.type).toEqual({ access: c.access, screens: c.screens, staff: c.staff });
     }
-    expect(listedAdminDeviceCount(currentDirectory(hub.app))).toBe(1);
+    // ⚠️ Changed by 05a v1.0.14 (HA-5): every profiled staff device opens hub admin, so all three count
+    expect(adminDeviceCount()).toBe(3);
 
     // kds: a station and nothing of the profile
     const station = aBranchConfig().stations.find((st) => !st.is_archived)?.station_id;

@@ -73,6 +73,7 @@ import { registerUiAssets } from './lib/ui-assets.js';
 import { registerBranchConfigQuery } from './queries/branch-config.js';
 import { registerConfigStatusQuery } from './queries/config-status.js';
 import { registerDevicesQuery } from './queries/devices.js';
+import { registerAdminSessionQuery } from './queries/admin-session.js';
 import { registerQueryRoutes } from './queries/registry.js';
 import { registerSessionQuery } from './queries/session.js';
 import { registerActivityQuery } from './queries/activity.js';
@@ -224,6 +225,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerPairRequestRoutes(app, deps);
   registerQueryRoutes(app, deps);
   registerDevicesQuery(app);
+  registerAdminSessionQuery(app); // 00 v1.21 HP-6
   registerSessionsQuery(app);
   registerStationsQuery(app);
   registerLockoutsQuery(app);
