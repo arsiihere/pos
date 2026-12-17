@@ -468,7 +468,7 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
 
   // ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): T2's Nihari "Done already? Tap again" stayed on the Pass from 23:35 to 23:53 and a much
   // later tap became a Done. The ask goes at CONFIRM_MS (5 s), as on the KDS; a Done after it is a new Done (no confirm).
-  it('[03b v1.0.42 KQ24-7] QA24-7: the Pass "Done already? Tap again" goes at 5 s; a tap after it is a plain Done', async () => {
+  it('[03b v1.0.42 KQ24-7; v1.0.48 KQ28-4] QA24-7: the Pass "Done already? Tap again" goes at CONFIRM_MS (30 s); a tap after it is a plain Done', async () => {
     const view: PointViewBody = {
       point_id: 'PT',
       stations: [st('COLD', true)],
@@ -495,5 +495,28 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     m.click(m.button('Done'));
     await flush();
     expect(s.sent.map((c) => c.payload)).toEqual([{ order_item_id: 'NIHARI' }, { order_item_id: 'NIHARI' }]);
+  });
+
+  // ⚠️ 03b v1.0.48 KQ28-4 (QA27 #27): the Pass line's ask waits for a slow second tap (20 s) as the KDS's
+  it('[03b v1.0.48 KQ28-4] the Pass "Done already? Tap again" 20 s later: the tap is its confirm', async () => {
+    const view: PointViewBody = {
+      point_id: 'PT',
+      stations: [st('COLD', true)],
+      takeovers: [],
+      orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T2' }, placed_at: 0, ready: null, lines: [line('NIHARI', 'COLD', 'cooking')] }],
+    };
+    const ask = (): HubResult<never> => ({ ok: false, error: { kind: 'api', status: 422, code: 'ITEM_DONE_CONFIRM_REQUIRED', details: { elapsed_ms: 60_000, cook_ms: 300_000 } } });
+    const s = shellWith(view, { DoneItem: [ask(), { ok: true, data: { done: ['NIHARI'] } } as HubResult<never>] });
+    show(s);
+    m.click(m.button('Done'));
+    await flush();
+    s.at(1_000_000 + 20_000);
+    redraw(s);
+    await flush();
+    const confirm = document.querySelector('.btn--confirm');
+    expect(confirm, 'the ask still shows 20 s later').not.toBeNull();
+    m.click(confirm);
+    await flush();
+    expect(s.sent.map((c) => c.payload)).toEqual([{ order_item_id: 'NIHARI' }, { order_item_id: 'NIHARI', confirm: true }]);
   });
 });
