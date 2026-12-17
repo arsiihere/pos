@@ -2,6 +2,7 @@ import type { LineDetail } from '@pos/domain';
 import type { RefundedNote } from '../kds/store';
 import { KdsStationBody, type WsServerMessage } from '@pos/events';
 import type { PassSnapshot, PassStore, PointLine, PointOrder, PointOrderMeta, PointStation, PointViewBody, ServeFields } from './contracts';
+import { REFUND_DAY_EVENTS, refundedAfterDay } from '../kds/refunded-day';
 
 // 03b v1.0.8 §3.4, §3.6, §6.15–§6.17 (P1): the Pass store of the point this tablet belongs to.
 // - `catch_up` (every (re)connect) replaces everything from `point_view`; `seen_at` is emptied (catch-up orders carry
@@ -297,6 +298,12 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
 
   function onEvent(type: string, p: Record<string, unknown>): boolean {
     if (point === null) return false;
+    // ⚠️ 03b v1.0.48 KQ28-5 (QA27 #73): a refunded note ends with its business day (one rule, kds/refunded-day.ts)
+    if (REFUND_DAY_EVENTS.has(type)) {
+      if (refunded.length === 0) return false;
+      refunded = refundedAfterDay(refunded, { event: type });
+      return true;
+    }
     const id = str(p['order_item_id']);
     switch (type) {
       case 'ItemStarted': {

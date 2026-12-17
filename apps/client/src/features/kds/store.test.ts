@@ -246,6 +246,29 @@ describe('[03b §3.3] KDS store', () => {
     expect(store.snapshot().refunded).toBeUndefined();
   });
 
+  // ⚠️ 03b v1.0.48 KQ28-5 (QA27 #73): a previous day's "Refunded · don't cook" still showed the next day
+  it('[03b v1.0.48 KQ28-5] a refunded note ends with its business day: BusinessDayClosed, BusinessDayOpened, or a catch-up with the day not open', () => {
+    const refund = (store: ReturnType<typeof setup>['store'], id: string) => {
+      store.apply(catchUp(body({ now: [nowLine(id)] })));
+      store.apply(ev('ItemServed', { order_item_ids: [id], source: 'estimated', reason: 'refunded' }));
+      expect(store.snapshot().refunded).toHaveLength(1);
+    };
+    const a = setup(10_000).store;
+    refund(a, 'A');
+    a.apply(ev('BusinessDayClosed', {}));
+    expect(a.snapshot().refunded).toBeUndefined();
+    const b = setup(10_000).store;
+    refund(b, 'B');
+    b.apply(ev('BusinessDayOpened', {}));
+    expect(b.snapshot().refunded).toBeUndefined();
+    const c = setup(10_000).store;
+    refund(c, 'C');
+    c.apply(catchUp(body({ now: [], day_open: true })));
+    expect(c.snapshot().refunded, 'a catch-up of the same open day keeps it').toHaveLength(1);
+    c.apply(catchUp(body({ now: [], day_open: false })));
+    expect(c.snapshot().refunded).toBeUndefined();
+  });
+
   // ⚠️ 03b v1.0.40 KQ23-5 (QA23-5): a Done row (in its undo window) returned → named done (set aside)
   it('[03b v1.0.40 KQ23-5] a refunded row that was Done is named done; one not started is not', () => {
     const { store } = setup(10_000);
