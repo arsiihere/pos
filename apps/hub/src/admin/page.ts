@@ -169,15 +169,16 @@ function link(label, className, iconName, target) {
   return a;
 }
 // --- data ---
+// ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): every list load also re-reads who is signed in and what they may do ('me').
 const NEEDS = {
-  home: ['devices', 'sessions', 'lockouts'],
-  devices: ['devices', 'stations'],
-  sessions: ['sessions', 'stations'],
-  lockouts: ['lockouts', 'staff'],
-  edit: ['devices', 'points'],
+  home: ['devices', 'sessions', 'lockouts', 'me'],
+  devices: ['devices', 'stations', 'me'],
+  sessions: ['sessions', 'stations', 'me'],
+  lockouts: ['lockouts', 'staff', 'me'],
+  edit: ['devices', 'points', 'me'],
 };
 async function load(names) {
-  const urls = { devices: '/admin/queries/devices' + (state.showRemoved ? '?include_revoked=true' : ''), sessions: '/admin/queries/sessions', lockouts: '/admin/queries/lockouts', staff: '/admin/queries/staff', stations: '/admin/queries/stations', points: '/admin/queries/kds-config' };
+  const urls = { devices: '/admin/queries/devices' + (state.showRemoved ? '?include_revoked=true' : ''), sessions: '/admin/queries/sessions', lockouts: '/admin/queries/lockouts', staff: '/admin/queries/staff', stations: '/admin/queries/stations', points: '/admin/queries/kds-config', me: '/admin/queries/admin-session' };
   let results;
   try {
     results = await Promise.all(names.map((name) => call(urls[name], { headers: headers() })));
@@ -191,6 +192,10 @@ async function load(names) {
     if (res.status === 200) {
       state.data[names[i]] = res.body.data;
       if (names[i] === 'devices') state.devicesWithRemoved = state.showRemoved;
+      if (names[i] === 'me' && res.body.data && res.body.data.permissions) {
+        sessionStorage.setItem('admin_permissions', JSON.stringify(res.body.data.permissions));
+        if (res.body.data.display_name) sessionStorage.setItem('admin_name', res.body.data.display_name);
+      }
       continue;
     }
     const error = res.body.error || {};

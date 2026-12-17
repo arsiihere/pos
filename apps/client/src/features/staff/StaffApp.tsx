@@ -759,7 +759,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     () =>
       liveBus.subscribe((msg) => {
         const who = meRef.current;
-        if (msg.kind !== 'reconnect' || who === null) return;
+        // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): + `permissions` — a role change shows without a reload or sign-in
+        if ((msg.kind !== 'reconnect' && msg.kind !== 'permissions') || who === null) return;
         const gen = sessionGen.current;
         void api.session().then((info) => {
           if (gen === sessionGen.current && info.ok) applySession(who.staffId, info.data);

@@ -150,7 +150,8 @@ describe('hub admin page (M86)', () => {
     const urls = new Set([...script.matchAll(/'(\/(?:admin|auth|queries|commands)[a-z/_-]*)/g)].map((m) => m[1]));
     // 00 v1.9.2 (Q-43): plus 03b's kds-config and 03c's print-queue for the two home tiles, and the two pages' links
     // 07 §8: plus the Owner view page, its owner-sync-status tile and the Reset owner sync route
-    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
+    // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): + /admin/queries/admin-session (re-read with every list load)
+    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
     // ⚠️ Changed by 05a v1.0.14 (HA-7): plus set-device-profile (the admin Edit view)
     expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device', 'set-device-profile']);
   });
@@ -505,6 +506,23 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
   const TABLET = { device_id: 'D4', device_name: 'Pass tablet', device_type: 'tablet', station_id: null, owner_staff_id: null, owner_name: null, access: 'everyone', people: [], screens: ['pass'], point_id: 'P1', profile_version: 1, needs_review: false, paired_at: NOW, paired_by_name: 'Arif', last_seen_at: NOW, revoked_at: null, revoked_by_name: null, revoked_reason: null, active_session: null };
   const sideNav = (page: PageSandbox) => page.findAll((el) => el.className === 'pos-sidenav')[0]!;
   const tileOf = (page: PageSandbox, href: string) => page.findAll((el) => el.className === 'pos-tile' && el.href === href)[0];
+
+  // 00 v1.21 HP-6 (QA28 #43): a role change shows on the next list load, without a new sign-in
+  it('[00 v1.21 HP-6] each list load re-reads /admin/queries/admin-session: a manage-devices grant shows Kitchen screens without a new sign-in', async () => {
+    dist.kitchen = build();
+    dist.printers = build();
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/queries/admin-session'] = () =>
+      jsonResponse(200, { data: { staff_id: 'S_MGR', display_name: 'Imran', idle_ttl_ms: 180_000, permissions: { 'manage-devices': true, 'manage-staff': true } } });
+    const before = { ...SESSION, admin_permissions: JSON.stringify({ 'manage-staff': true }) };
+    const page = await runPage(source, { store: STORE, session: before, fetch: hub.fetch });
+    await page.settle();
+    expect(hub.queried).toContain('/admin/queries/admin-session');
+    expect(JSON.parse(page.session.get('admin_permissions')!)).toMatchObject({ 'manage-devices': true });
+    const navLinks = page.findAll((el) => el.tagName === 'a' && el.className === 'pos-sidenav__item', sideNav(page)).map((el) => el.href);
+    expect(navLinks).toContain('/admin/kitchen-screens/');
+  });
 
   it('[00 §10 #165] with manage-devices the side-nav and home show Kitchen screens and Printers, each tile reads its query once on open; 404 / 403 → no status line; without manage-devices nothing', async () => {
     dist.kitchen = build();

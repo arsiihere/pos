@@ -153,7 +153,8 @@ function Printers({ api, onSignedOut }: { api: PrintersApi; onSignedOut: () => v
 
   const load = useCallback(async () => {
     const request = ++latest.current;
-    const [c, q] = await Promise.all([api.printConfig(), api.printQueue()]);
+    // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): each load re-reads the admin's permissions (a grant shows without a new sign-in)
+    const [c, q] = await Promise.all([api.printConfig(), api.printQueue(), api.refreshSession()]);
     if (request !== latest.current) return;
     if ((!c.ok && c.error.kind === 'signed_out') || (!q.ok && q.error.kind === 'signed_out')) {
       onSignedOut();
@@ -162,6 +163,7 @@ function Printers({ api, onSignedOut }: { api: PrintersApi; onSignedOut: () => v
     const failed = !c.ok ? c.error : !q.ok ? q.error : null;
     setProblem(failed === null ? null : errorText(failed));
     if (failed?.kind === 'api' && failed.code === 'PERMISSION_DENIED') setReadOnly(true);
+    else if (api.permission('manage-devices') !== null) setReadOnly(api.permission('manage-devices') === false);
     if (c.ok) setConfig(c.data);
     if (q.ok) setQueue(q.data);
   }, [api, onSignedOut]);

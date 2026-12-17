@@ -309,6 +309,20 @@ describe('printers page (03c-S01)', () => {
     expect(() => m.button('Edit', card('Tandoor printer'))).toThrow();
   });
 
+  // 00 v1.21 HP-6 (QA28 #43): a role change applies without a new sign-in
+  it('[00 v1.21 HP-6] a manage-devices grant made after sign-in shows on the next load (admin-session re-read)', async () => {
+    sessionStorage.setItem('admin_permissions', JSON.stringify({ 'manage-devices': false, 'manage-staff': true }));
+    let granted = false;
+    setup({ 'GET /admin/queries/admin-session': () => ok({ staff_id: 'S_MGR', display_name: 'Imran', idle_ttl_ms: 180_000, permissions: { 'manage-devices': granted, 'manage-staff': true } }) });
+    await flush();
+    expect(() => m.button('Add printer')).toThrow();
+    granted = true;
+    m.click(m.button('Reload'));
+    await flush();
+    expect(m.button('Add printer')).toBeDefined();
+    expect(JSON.parse(sessionStorage.getItem('admin_permissions')!)).toMatchObject({ 'manage-devices': true });
+  });
+
   it('[03c §6.4 §6.2] a double tap sends one test print and one SavePrinter', async () => {
     const hub = setup();
     await flush();

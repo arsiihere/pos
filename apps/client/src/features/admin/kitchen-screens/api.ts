@@ -155,6 +155,12 @@ export function createAdminPageApi(options: HubAdminOptions) {
         return null;
       }
     },
+    /** 00 v1.21 HP-6 (QA28 #43): re-read who is signed in and what they may do; the stored permissions follow. */
+    async refreshSession(): Promise<void> {
+      const answer = await request<{ display_name: string; permissions: Record<string, boolean> }>('GET', '/admin/queries/admin-session');
+      if (!answer.ok || typeof answer.data?.permissions !== 'object') return;
+      storage.setItem('admin_permissions', JSON.stringify(answer.data.permissions));
+    },
     query: <T>(resource: string) => request<T>('GET', `/admin/queries/${resource}`),
     post: <T>(path: string, body: unknown) => request<T>('POST', path, body),
     command,

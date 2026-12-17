@@ -227,6 +227,23 @@ describe('[05a §3.6, §8, C-1] shell tabs from the device screens', () => {
     expect(wideTabs()).toEqual(['Takeaway', 'Parking']);
   });
 
+  // 00 v1.21 HP-6 (QA28 #43): a role change applies to the signed-in person without a reload or a new sign-in
+  it('[00 v1.21 HP-6] a `permissions` frame re-reads /queries/session: a Cash desk grant shows its tab at once', async () => {
+    let perms: Record<string, unknown> = {};
+    const h = hub({ profile: () => ({ screens: ['dine_in', 'cashier'], access: 'everyone' }), permissions: () => perms });
+    render(TABLET, h.fetch);
+    await signIn();
+    sockets[0]!.frame(UP);
+    await flush(2);
+    expect(wideTabs()).toEqual(['Dine in']);
+    perms = { 'take-payment': ALLOWED };
+    const reads = h.sessionReads.n;
+    sockets[0]!.frame({ type: 'permissions' });
+    await flush(6);
+    expect(h.sessionReads.n).toBe(reads + 1);
+    expect(wideTabs()).toEqual(['Dine in', 'Cash desk']);
+  });
+
   it('[05a §3.6 O-16] cashier needs take-payment and manager one of its permissions: a screen with none of them is hidden', async () => {
     render(TABLET, hub({ profile: () => ({ screens: ['dine_in', 'cashier', 'manager'], access: 'everyone' }) }).fetch);
     await signIn();
