@@ -259,6 +259,17 @@ describe('owner menu view', () => {
     expect(row('I2')?.querySelector('.pos-chip--warn')?.textContent).toBe('1 of 2 branches');
   });
 
+  it('[01a v2.19 ST-2] an active item sold at no branch carries "Needs a station"; an archived one does not', async () => {
+    sessionStorage.setItem('owner_user', JSON.stringify({ user_id: 'U1', display_name: 'A', tenant_id: 'T1', allowed_branch_ids: ['B1'], must_change_password: false }));
+    const route = { branch_id: 'B1', station_id: 'S1', program_id: null, stock_program_id: null, price_minor_override: null };
+    const { api } = fakeApi(() => json(200, page([item('I1', 'Water'), item('I2', 'Lassi', { routes: [route] })], null)));
+    act(() => root.render(<MenuView api={api} />));
+    await flush();
+    const row = (id: string) => container.querySelector(`[data-item-id="${id}"]`)?.closest('.pos-list__row');
+    expect(row('I1')?.querySelector('[data-needs-station]')?.textContent).toBe(t('menu.needs_station'));
+    expect(row('I2')?.querySelector('[data-needs-station]')).toBeNull();
+  });
+
   it('[01a §8.1 Pulse 01a-S05] with the inline tax form open, Add tax rate is the one primary', async () => {
     const { api } = fakeApi(() => json(200, page([item('I1', 'Chicken Karahi')], null)));
     act(() => root.render(<MenuView api={api} />));
