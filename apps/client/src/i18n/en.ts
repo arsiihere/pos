@@ -2693,6 +2693,7 @@ export const en = {
   'opt.group_full': 'Up to {n} in {group}',
   'send.ready_by': 'ready by {time}',
   'send.food_together_at': 'Food together at',
+  'send.last_food_at': 'Last food at', // ⚠️ 02b v1.0.66 DN-B93 (QA27 #46): the lines' times differ
   'send.zone_empty': 'Zone empty — {item} sent to the kitchen',
   'send.label_table': 'Order · {table}',
   'held.dine_in': 'Table order',

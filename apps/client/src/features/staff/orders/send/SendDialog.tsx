@@ -6,6 +6,7 @@ import { timeText } from '../../../alerts/labels';
 import { Dialog, Ico, Ring } from '../../../alerts/ui';
 import type { CarType, SubmitResult } from '../contracts';
 import type { Cart, CartLine } from '../order-screen/cart';
+import { sentTimes } from './sent-times';
 
 // 02-D07 (handoff Sending, Sent, SentToken, SentParking, SentQueued, SentZoneEmpty; 02b §8 Ordering screen, Types,
 // Queue, §10 #35 / #36): "Sending to the kitchen…" until the hub's 2xx — never "Sent" before it; then the final
@@ -149,13 +150,12 @@ export function SendDialog(p: SendDialogProps) {
     const item = line === undefined ? undefined : p.config.items.find((i) => i.item_id === line.item_id);
     return item !== undefined && p.config.stations.some((s) => s.station_id === item.station_id && (s as { is_counter?: boolean }).is_counter === true);
   };
-  const counterGroup = (g: { order_item_ids: string[] }) => g.order_item_ids.length > 0 && g.order_item_ids.every(counterItem);
-  const foodGroups = result?.groups.filter((g) => !counterGroup(g)) ?? [];
-  const promise = result === undefined || result.groups.length === 0 ? null : Math.max(...(foodGroups.length > 0 ? foodGroups : result.groups).map((g) => g.promise_ms));
-  const atCounter = (id: string) => foodGroups.length > 0 && result?.groups.some((g) => counterGroup(g) && g.order_item_ids.includes(id)) === true;
-  // ⚠️ 02b v1.0.51 DN-B59 (QA16-18 MINOR): a line of a served-together group shows its group's promise — the time in the
-  // header ("Food together at 11:38 PM"), never the kitchen's own ready time (11:35 PM) beside it
-  const lineAt = (l: { order_item_id: string; eta_ms: number | null }): number => result?.groups.find((g) => g.order_item_ids.includes(l.order_item_id))?.promise_ms ?? (l.eta_ms as number);
+  // ⚠️ 02b v1.0.51 DN-B59, v1.0.52 DN-B64; ⚠️ Changed by v1.0.66 DN-B93 (QA27 #46): every time shown here — each line's
+  // and the header's — comes from ONE function over the lines shown (`sentTimes`), so the header says what they say
+  const shownLines = result === undefined ? [] : result.lines.filter((l) => cart.lines.some((c) => c.key === l.order_item_id));
+  const times = sentTimes(result?.groups ?? [], shownLines, counterItem);
+  const promise = times.readyBy;
+  const atCounter = times.atCounter;
   const done = (
     <button type="button" className="btn btn--primary" onClick={p.onDone}>
       <Ico name="check" />
@@ -205,9 +205,9 @@ export function SendDialog(p: SendDialogProps) {
         {p.title !== null && <span className="tcode j">{p.title}</span>}
         <div className="dlg__t">
           <h2 id="send-t">{t('send.sent')}</h2>
-          {promise !== null && (
+          {times.header !== null && (
             <div className="ac__who">
-              {t('send.food_together_at')} <b className="num">{timeText(promise, p.utcOffsetMs)}</b>
+              {t(times.header.key)} <b className="num">{timeText(times.header.time, p.utcOffsetMs)}</b>
             </div>
           )}
         </div>
@@ -227,7 +227,7 @@ export function SendDialog(p: SendDialogProps) {
       {result !== undefined && (
         <div className="slines">
           {(() => {
-            const shown = result.lines.filter((l) => cart.lines.some((c) => c.key === l.order_item_id));
+            const shown = shownLines;
             const row = (l: (typeof shown)[number]) => {
               const n = nameOf(p.config, cart, l.order_item_id);
               const moved = updated !== null && n.name === updated.name;
@@ -237,7 +237,10 @@ export function SendDialog(p: SendDialogProps) {
                   <b>{n.name}</b>
                   <span className={moved ? 'eta moved' : 'eta'} dir="ltr">
                     <Ico name="clock" />
-                    <span className="num">{l.eta_ms === null || l.zone_served ? t('cart.now') : timeText(lineAt(l), p.utcOffsetMs)}</span>
+                    <span className="num">{(() => {
+                      const at = times.at(l);
+                      return at === null ? t('cart.now') : timeText(at, p.utcOffsetMs);
+                    })()}</span>
                   </span>
                 </div>
               );
