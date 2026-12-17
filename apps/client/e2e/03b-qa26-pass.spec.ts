@@ -257,7 +257,8 @@ test('[03b v1.0.44 KQ26-8b, KQ26-8, KQ26-2] QA25-8: no scroll bar where nothing 
 
   // the Kheer token: done, bag ready, handed to the customer → the dock's green "handed to customer · Undo" row
   const card = page.locator(`article.pc[data-order="${kheer.order_id}"]`);
-  // a counter line is done at fire (03b v1.0.26): straight to Bag ready
+  // ⚠️ 03b v1.0.48 KQ28-6 (was: a counter line is done at fire, straight to Bag ready): the Pass person taps Ready first
+  await card.locator('.pl', { hasText: 'Kheer' }).getByRole('button', { name: 'Ready', exact: true }).click({ timeout: 10_000 });
   await expect(card.locator('.pc__f .btn--ready')).toBeEnabled({ timeout: 10_000 });
   await card.locator('.pc__f .btn--ready').click({ timeout: 10_000 });
   await expect(card.locator('.pc__f .btn--customer')).toBeEnabled({ timeout: 10_000 });

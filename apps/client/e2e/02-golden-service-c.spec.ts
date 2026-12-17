@@ -18,7 +18,7 @@ import { goldenService, g, tileOf, bilal, owais, sana, screens, imranOnPhone, mi
 
 goldenService();
 
-test('[golden service 11 · QA13-2, QA13-1, QA14-13] T2: the send cut mid-way → "Not sure it was sent · Checking…" → "Not sent · Send again" → restored → Sent, exactly one order; the Ready-at-once Kheer (a counter item) arrives on the Pass already done, no Start, and goes out with the hand-over; tile Food ready, never Drinks (03b v1.0.48 KQ28-1, 02a v1.1.35 DN-105)', async ({ request }) => {
+test('[golden service 11 · QA13-2, QA13-1, QA14-13] T2: the send cut mid-way → "Not sure it was sent · Checking…" → "Not sent · Send again" → restored → Sent, exactly one order; the Ready-at-once Kheer (a counter item) arrives on the Pass with a Ready pill (no Start), Ready makes it Food ready, and it goes out with the hand-over; tile Food ready, never Drinks (03b v1.0.48 KQ28-1, 02a v1.1.35 DN-105)', async ({ request }) => {
   const t1 = screens['tablet1']!.page;
   // T2 holds golden 3's order (its party moved to T5): count only the orders this test adds
   const before = ordersOn('T2').length;
@@ -43,8 +43,8 @@ test('[golden service 11 · QA13-2, QA13-1, QA14-13] T2: the send cut mid-way �
   // QA13-1: the Kheer (Ready at once) is done at fire — never a Start, never a cooking step
   // ⚠️ 03b v1.0.48 KQ28-1 / 02a v1.1.35 DN-105 (owner ruling 11, QA27 #48 #52 #28): replaces QA13-1's "no Pass card" and
   // DN-57 / DN-64's counter tile — the Pass shows every line of its point's stations, the counter's too: the Kheer arrives
-  // on T2's Pass card already done (no Start pill), the tile reads it as the Pass's ("Food ready"), and it goes out with
-  // the card's hand-over (Served all 1 to T2 from the sheet does the same)
+  // on T2's Pass card ~~already done~~ with a Ready pill (no Start; KQ28-6), the Pass person taps Ready, the tile reads it as
+  // the Pass's ("Food ready"), and it goes out with the card's hand-over
   await minutes(1);
   const pass = screens['pass']!.page;
   const card = newestCard(pass, 'T2');
@@ -52,8 +52,11 @@ test('[golden service 11 · QA13-2, QA13-1, QA14-13] T2: the send cut mid-way �
   const row = card.locator('.pl', { hasText: 'Kheer' }).first();
   await expect(row, 'KQ28-1: the Kheer row is on the card').toBeVisible();
   await expect(row.getByRole('button', { name: /^Start/ }), 'KQ28-1 (#28): no Start on a Ready-at-once line').toHaveCount(0);
-  const k = await tileOf(request, bilal, 'T2');
-  expect.soft([k.ready_units, k.counter_ready_units], 'DN-105: the Pass holds it, not the counter').toEqual([1, 0]);
+  // ⚠️ 03b v1.0.48 KQ28-6 / 03a v1.2.24 LN-10 (owner ruling 12): started at its fire, one Ready pill; the Pass person taps it
+  await expect(row.getByRole('button', { name: 'Ready', exact: true }), 'KQ28-6: one Ready pill').toBeVisible();
+  expect.soft((await tileOf(request, bilal, 'T2')).ready_units ?? 0, 'LN-10: not ready before the tap').toBe(0);
+  await ui.passCounterReady(card, 'Kheer');
+  await expect.poll(() => tileOf(request, bilal, 'T2').then((x) => [x.ready_units, x.counter_ready_units]), { timeout: 15_000, message: 'DN-105: the Pass holds it, not the counter' }).toEqual([1, 0]);
   await ui.openTable(t1, 'T2', floorOf('T2'));
   await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'QA13-1: the sheet reads ready').toHaveAttribute('data-promise', 'ready');
   await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'DN-105: the kitchen food rule — Food ready at the pass').toContainText('Food ready at the pass');

@@ -6,9 +6,11 @@ import * as ui from './helpers/dine-ui';
 import { Api } from './03b-qa23-support';
 
 // QA28 · Pass / KDS lane (03b v1.0.48), in the built client on a fresh dine hub, kiosk and tablet landscape (1333 × 728).
-// (1) KQ28-1 (owner ruling 11, QA27 #48 #52 #28): a dine-in order of a Karahi + Kheer + Raita — the Kheer and the Raita
-//     (Ready at once, the counter's) are on the Pass card with the Karahi, already done, with no Start pill; the tile reads
-//     them as the Pass's (ready_units 2, counter_ready_units 0); the card's "Hand over" sends them out (handed_units 2). Screenshots of the card go to SHOTS (or the test's output folder).
+// (1) KQ28-1 / KQ28-6 (owner rulings 11 and 12, QA27 #48 #52 #28): a dine-in order of a Karahi + Kheer + Raita — the
+//     Kheer and the Raita (Ready at once, the counter's) are on the Pass card with the Karahi, started at their fire
+//     (03a v1.2.24 LN-10): a ring and ONE pill, "Ready" — never Start; the Pass person taps Ready (no "Done already?"),
+//     the tile reads them as the Pass's food (ready_units 2, counter_ready_units 0) and the card's "Hand over" sends them
+//     out (handed_units 2). Screenshots go to SHOTS (or the test's output folder).
 // (2) KQ28-2 (QA27 #25): a KDS card with an option and a long kitchen note — every option and the note are inside the card,
 //     and no element inside a card scrolls (no inner scroll bar).
 // Fail first: proved by the unit / integration tests of each fix (hub qa28-counter-pass, client marks, css-qa28), each run
@@ -41,7 +43,7 @@ async function tile(request: Parameters<Api['query']>[0], who: Api, table: strin
   return body.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)).find((x) => x.name === table)!;
 }
 
-test('[03b v1.0.48 KQ28-1 · 02a v1.1.35 DN-105] the counter\'s Ready-at-once lines (Kheer, Raita) are on the Pass card, done, no Start; they go out with the card\'s hand-over', async ({ browser, request }) => {
+test('[03b v1.0.48 KQ28-1, KQ28-6 · 03a v1.2.24 LN-10 · 02a v1.1.35 DN-105] the counter\'s Ready-at-once lines (Kheer, Raita) are on the Pass card with a Ready pill, never Start; Ready marks them done at once; they go out with the card\'s hand-over', async ({ browser, request }) => {
   const vp = VIEW[test.info().project.name]!;
   g = await bootDineHub();
   const bilal = new Api(g, 'bilal', g.tablet1);
@@ -65,18 +67,28 @@ test('[03b v1.0.48 KQ28-1 · 02a v1.1.35 DN-105] the counter\'s Ready-at-once li
   await expect(row(0), 'the Karahi waits for its Start').toHaveAttribute('data-end', 'start');
   for (const i of [1, 2]) {
     await expect(row(i), `KQ28-1: ${names[i]} is on the Pass card`).toBeVisible();
-    await expect(row(i), `KQ28-1: ${names[i]} arrives done`).toHaveAttribute('data-state', 'tick');
-    await expect(row(i), `KQ28-1 (#28): ${names[i]} has no Start`).not.toHaveAttribute('data-end', 'start');
+    await expect(row(i), `KQ28-6: ${names[i]} is to do — a ring, nothing cooks`).toHaveAttribute('data-state', 'ring');
+    await expect(row(i), `KQ28-6: ${names[i]} shows one Ready pill`).toHaveAttribute('data-end', 'done');
+    await expect(row(i).locator('.pl__ia button'), `KQ28-6: ${names[i]}'s one pill`).toHaveText([/^Ready$/]);
     await expect(row(i).getByRole('button', { name: /^Start/ }), `KQ28-1 (#28): ${names[i]} has no Start pill`).toHaveCount(0);
   }
   // the station strip never says "no screen" for the counter (it has none and needs none)
   await expect(page.locator('.pst', { hasText: 'Counter' }).filter({ hasText: 'no screen' })).toHaveCount(0);
-  const t5 = await tile(request, bilal, 'T5');
-  expect([t5.ready_units, t5.counter_ready_units], 'DN-105: the Pass holds them, not the counter').toEqual([2, 0]);
+  const before = await tile(request, bilal, 'T5');
+  expect([before.ready_units ?? 0, before.counter_ready_units ?? 0], 'LN-10: not ready until the tap').toEqual([0, 0]);
   await page.screenshot({ path: join(shotDir(), `qa28-1-pass-counter-lines-${test.info().project.name}.png`) });
   await card.screenshot({ path: join(shotDir(), `qa28-1-pass-card-${test.info().project.name}.png`) });
 
-  // the hand-over sends the done lines (Kheer, Raita) out with the card; the Karahi stays for the kitchen
+  // the Pass person taps Ready: done at once (no "Done already? Tap again"), Undo m:ss in its place
+  for (const i of [1, 2]) {
+    await row(i).getByRole('button', { name: 'Ready' }).click();
+    await expect(row(i), `KQ28-6: ${names[i]} done by one tap`).toHaveAttribute('data-state', 'tick', { timeout: 10_000 });
+    await expect(page.locator('.btn--confirm'), 'KQ28-6: never "Done already?"').toHaveCount(0);
+  }
+  await expect.poll(async () => { const x = await tile(request, bilal, 'T5'); return [x.ready_units ?? 0, x.counter_ready_units ?? 0]; }, { timeout: 15_000 }).toEqual([2, 0]);
+  await page.screenshot({ path: join(shotDir(), `qa28-1-pass-ready-${test.info().project.name}.png`) });
+
+  // the hand-over sends the ready lines (Kheer, Raita) out with the card; the Karahi stays for the kitchen
   await ui.passHandOver(page, 'T5', 'Bilal');
   await expect.poll(async () => { const x = await tile(request, bilal, 'T5'); return [x.ready_units ?? 0, x.counter_ready_units ?? 0, x.handed_units ?? 0]; }, { timeout: 15_000 }).toEqual([0, 0, 2]);
   await page.screenshot({ path: join(shotDir(), `qa28-1-pass-handed-${test.info().project.name}.png`) });

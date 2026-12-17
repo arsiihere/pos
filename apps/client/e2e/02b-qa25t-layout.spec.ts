@@ -182,6 +182,8 @@ test.beforeAll(async ({ browser }) => {
   const ps = await ui.screenOn(browser, g.baseURL, g.pass);
   await ui.signIn(ps.page, PEOPLE.kashif.name, PEOPLE.kashif.pin);
   await expect(ui.passCard(ps.page, 'T6').locator('.pl', { hasText: 'Kheer' })).toBeVisible({ timeout: 15_000 });
+  // ⚠️ 03b v1.0.48 KQ28-6 (owner ruling 12): the Pass person taps Ready on each counter row first
+  for (const dish of ['Raita', 'Kheer']) await ui.passCounterReady(ui.passCard(ps.page, 'T6'), dish);
   await ui.passHandOver(ps.page, 'T6', 'Bilal');
   await ps.context.close();
   g.minutes(40);

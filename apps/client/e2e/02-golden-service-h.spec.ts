@@ -480,6 +480,7 @@ test('[golden service 40 · QA25T-2, -5, -7, -18] a killed cart comes back held;
   // card's hand-over, then the waiter serves it
   const pass = screens['pass']!.page;
   const kcard = newestCard(pass, 'Family 1');
+  await ui.passCounterReady(kcard, 'Kheer'); // ⚠️ 03b v1.0.48 KQ28-6: the Pass person taps Ready first
   await kcard.getByRole('button', { name: 'Hand over' }).click({ timeout: 20_000 });
   await pass.locator('[data-picker] .rcv', { hasText: 'Bilal' }).click();
   await expect(pass.locator('[data-picker]')).toHaveCount(0);

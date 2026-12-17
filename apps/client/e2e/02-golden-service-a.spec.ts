@@ -59,15 +59,19 @@ test('[golden service 1 · D1-1, D1-12, D1-13, D1-17, D1-19, D1-27] T7: modifier
   const readyBy = [...new Set((['karahi', 'bbq', 'tandoor', 'drinks'] as const).map((st) => /READY BY\s+(\S+ [AP]M)/.exec(tickets(mark, st)[0]!.text)?.[1] ?? 'none'))];
   expect.soft(readyBy.length, `D1-17: one READY BY on every ticket (${readyBy.join(', ')})`).toBe(1);
 
-  // D1-19: the counter's Raita (no screen, no printer) is done the moment it fires (03a EQ1-7): never in the kitchen,
-  // never late, never blocking Ready. (The tablet's "sent to kitchen" text is 02b's read model: not this lane.)
+  // D1-19: the counter's Raita (no screen, no printer) ~~is done the moment it fires (03a EQ1-7): never in the kitchen,
+  // never late, never blocking Ready~~. ⚠️ 03a v1.2.24 LN-10 / 03b v1.0.48 KQ28-6 (owner ruling 12): it is started at its
+  // fire (never in the kitchen: no Start) and the Pass person taps Ready on its row. (The tablet's "sent to kitchen" text is
+  // 02b's read model: not this lane.)
   const view = await bilal.query<{ orders: Array<{ lines: Array<{ name: string; order_item_id: string }> }> }>(request, `seating-orders?seating_id=${encodeURIComponent((await tileOf(request, bilal, 'T7')).seating_id!)}`);
   const raita = view.orders.flatMap((o) => o.lines).find((l) => l.name === 'Raita');
-  expect.soft(g.state().lines[raita?.order_item_id ?? '']?.stage, 'D1-19: Raita done at fire').toMatch(/^(done|served)$/);
+  expect.soft(g.state().lines[raita?.order_item_id ?? '']?.stage, 'LN-10: Raita started at its fire, never waiting for a Start').toBe('cooking');
 
   // the Pass: every fired line done → Ready to serve; all four naans on one row
   const pass = screens['pass']!.page;
   const card = ui.passCard(pass, 'T7');
+  await ui.passCounterReady(card, 'Raita'); // ⚠️ KQ28-6: the Pass person marks the counter's Raita ready
+  expect.soft(g.state().lines[raita?.order_item_id ?? '']?.stage, 'KQ28-6: Raita done by its Ready tap').toMatch(/^(done|served)$/);
   await expect(card).toContainText(/Naan\s*×\s*4/); // ⚠️ 03b v1.0.26 KQ2-4 (QA2 D2-41 / D2-33): the quantity on the name line with "×" — ⚠️ v1.0.45 KR3-1: after the name ("Naan ×4")
   await ui.passReady(pass, 'T7');
   await ui.openTable(t1, 'T7', floorOf('T7'));
@@ -257,7 +261,7 @@ test('[golden service 4 · D1-9] T11: a fish added "Weigh later" shows "Weigh fi
 
 // ------------------------------------------------------------------------------------------------ 5. running late
 
-test('[golden service 5 · D1-5, D1-11, D1-19] T8: running late only for a FIRED line past its target, naming the table, to the holder; never for a held round or a counter item', async ({ request }) => {
+test('[golden service 5 · D1-5, D1-11, D1-19] T8: running late only for a FIRED line past its target, naming the table, to the holder; never for a held round; a counter item only until its Ready tap', async ({ request }) => {
   const t2 = screens['tablet2']!.page;
   const since = g.now();
   await ui.openTable(t2, 'T8', floorOf('T8'));
@@ -281,8 +285,11 @@ test('[golden service 5 · D1-5, D1-11, D1-19] T8: running late only for a FIRED
     expect.soft(a.staff, 'D1-5: to the holder (Owais)').toContain(owais.staff_id);
     expect.soft(a.values['table_label'], 'D1-11: the alert names the table').toBe('T8');
   }
-  // cooked → no new late alert; the held karahi and the Kheer never raise one
+  // cooked → no new late alert; the held karahi never raises one
+  // ⚠️ 03a v1.2.24 LN-10 (owner ruling 12; was: the Kheer never raises one): the counter Kheer is in flight and late
+  // like a dish until the Pass person taps Ready — tapped here with the wings' Done
   await ui.cook(screens['kds:bbq']!.page, 'T8', 'Chicken Wings');
+  await ui.passCounterReady(ui.passCard(screens['pass']!.page, 'T8'), 'Kheer');
   const after = g.now();
   for (let i = 0; i < 25; i += 1) await minutes(1);
   expect.soft(t8Slips(after), 'D1-5: nothing late once the fired line is done').toEqual([]);

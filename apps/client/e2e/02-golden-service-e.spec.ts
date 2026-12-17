@@ -22,22 +22,24 @@ goldenService();
 // ⚠️ 03b v1.0.48 KQ28-1 / 02a v1.1.35 DN-105 (owner ruling 11): a Raita is a Pass line now — it arrives on the Pass done,
 // the tile reads it as the Pass's food ("Food ready", the kitchen's rule), never "Counter ready"; it goes out with the
 // card's hand-over, is served, and then Ask for bill reads "Bill asked" (QA16-4 unchanged).
-test('[golden service 22 · QA16-4, 03b v1.0.48 KQ28-1] a Raita (Ready at once) waits on the Pass: the tile reads Food ready, never Counter ready; handed over and served, Ask for bill reads Bill asked', async ({ request }) => {
+test('[golden service 22 · QA16-4, 03b v1.0.48 KQ28-1] a Raita (Ready at once) waits on the Pass, Ready tapped: the tile reads Food ready, never Counter ready; handed over and served, Ask for bill reads Bill asked', async ({ request }) => {
   const { table, page: t } = await freeTable(request, anyFrom(['T5', 'T6', 'T1', 'T3', 'T4', 'T9', 'T10', 'T11']));
   await openFree(t, table);
   await ui.startRound(t);
   await ui.addItem(t, 'Raita', 1);
   await ui.send(t);
   await minutes(1);
+  // ⚠️ 03b v1.0.48 KQ28-6 / 03a v1.2.24 LN-10 (owner ruling 12): the Pass person taps Ready on the Raita first
+  const pass = screens['pass']!.page;
+  const card = newestCard(pass, table);
+  await expect(card.locator('.pl', { hasText: 'Raita' }).first(), 'KQ28-1: the Raita row is on the Pass card').toBeVisible({ timeout: 15_000 });
+  await expect(card.getByRole('button', { name: /^Start/ }), 'KQ28-1 (#28): no Start on a Ready-at-once line').toHaveCount(0);
+  await ui.passCounterReady(card, 'Raita');
   await expect.poll(() => tileOf(request, bilal, table).then((x) => [x.ready_units, x.counter_ready_units]), { timeout: 15_000 }).toEqual([1, 0]);
   await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf(table));
   const tile = t.locator(`button[data-table="${tableId(table)}"]`);
   await expect.soft(tile, 'DN-105: the Pass holds the Raita — Food ready').toContainText('Food ready', { timeout: 15_000 });
   await expect.soft(tile, 'DN-105: never Counter ready').not.toContainText('Counter ready');
-  const pass = screens['pass']!.page;
-  const card = newestCard(pass, table);
-  await expect(card.locator('.pl', { hasText: 'Raita' }).first(), 'KQ28-1: the Raita row is on the Pass card').toBeVisible({ timeout: 15_000 });
-  await expect(card.getByRole('button', { name: /^Start/ }), 'KQ28-1 (#28): no Start on a Ready-at-once line').toHaveCount(0);
   await card.getByRole('button', { name: 'Hand over' }).click();
   await pass.locator('[data-picker] .rcv', { hasText: 'Bilal' }).click();
   await expect(pass.locator('[data-picker]')).toHaveCount(0);
