@@ -434,7 +434,7 @@ describe('[01c-S05] deal form', () => {
     );
     window.location.hash = '#/deals/D1';
     await form(api, 'D1');
-    setValue(m.container.querySelector('input[name="name"]'), 'Family deal 2');
+    setValue(m.container.querySelector<HTMLInputElement>('input[name="name"]'), 'Family deal 2');
     await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     await click(row('Johar Town').querySelector<HTMLButtonElement>('button[role="switch"]')!);
     expect(row('Johar Town').querySelector('[data-unsaved]')).not.toBeNull();
@@ -450,7 +450,7 @@ describe('[01c-S05] deal form', () => {
     const { api, calls } = fakeApi(handler((call) => (call.method === 'PUT' ? fail(409, 'CONFIG_STALE', { entity: 'deal_branch', id: 'D1' }) : undefined)));
     window.location.hash = '#/deals/D1';
     await form(api, 'D1');
-    setValue(m.container.querySelector('input[name="name"]'), 'Family deal 2');
+    setValue(m.container.querySelector<HTMLInputElement>('input[name="name"]'), 'Family deal 2');
     await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     await click(row('Johar Town').querySelector<HTMLButtonElement>('button[role="switch"]')!);
     await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
