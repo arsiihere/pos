@@ -40,6 +40,8 @@ jobs:
           [ "$found" = "$want" ] || { echo "workspace projects changed: '$found' vs '$want' — update gate.yml"; exit 1; }
       - run: pnpm -w typecheck
       - run: pnpm -w lint
+      - name: shellcheck the cloud box scripts (09 §6.9, T7; preinstalled on ubuntu-24.04)
+        run: shellcheck apps/cloud/deploy/bin/* apps/cloud/deploy/laptop/pos-backup-pull apps/cloud/deploy/setup.sh
 
   test-hub:
     name: test hub (${{ matrix.shard }})

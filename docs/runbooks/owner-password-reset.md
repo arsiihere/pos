@@ -1,6 +1,6 @@
 # Support runbook: owner password reset and owner link
 
-Spec: 01b §7.5 (B5, B7, D-13), §6.14, §6.15a. Both CLIs run on a cloud host with `DATABASE_URL` set.
+Spec: 01b §7.5 (B5, B7, D-13), §6.14, §6.15a. Both CLIs run on the cloud box through `pos-cloud-cli` (spec 09 §6.6: browser SSH → `sudo pos-cloud-cli <name> …`; it runs as `poscloud` with `/etc/pos-cloud/cloud.env` and prints `DB host: …` first). ⚠️ Changed by 09 (RB-1): was "Both CLIs run on a cloud host with `DATABASE_URL` set."
 
 The owner app shows no support number unless `VITE_SUPPORT_PHONE` is set at build time (01b §8, owner answer Q3).
 
@@ -48,7 +48,7 @@ owner confirms on the checklist number.
 ### Run the reset
 
 ```sh
-pnpm --filter @pos/cloud reset-owner-password --email <email>
+sudo pos-cloud-cli reset-owner-password --email <email>
 ```
 
 It prints two lines:
@@ -80,13 +80,13 @@ The owner reports: "Your owner login isn't linked to your staff profile".
 3. Run the CLI once without `--confirm-name`. It prints the target (name, roles, branches) and exits 1; read them to the owner:
 
    ```sh
-   pnpm --filter @pos/cloud link-owner-staff --owner <owner_user_id> --staff <staff_id>
+   sudo pos-cloud-cli link-owner-staff --owner <owner_user_id> --staff <staff_id>
    ```
 
 4. When the owner confirms, run it with `--confirm-name` set to the name **exactly as the CLI printed it** (case, spaces and punctuation; nothing trimmed):
 
    ```sh
-   pnpm --filter @pos/cloud link-owner-staff --owner <owner_user_id> --staff <staff_id> --confirm-name "<display name>"
+   sudo pos-cloud-cli link-owner-staff --owner <owner_user_id> --staff <staff_id> --confirm-name "<display name>"
    ```
 
 5. The row must be a **qualifying admin at every branch** (active, with a PIN, `access-hub-admin` and `manage-devices` allowed). If the CLI lists branches where it is not, the owner gives that row admin access there in the owner app; then run the CLI again.
@@ -108,7 +108,7 @@ The owner calls about "You can't remove your own admin access" (B7).
 If support linked the owner's login to the wrong staff row, re-link it with the same CLI and the same rules as a first link (section 2):
 
 ```sh
-pnpm --filter @pos/cloud link-owner-staff --owner <owner_user_id> --staff <right staff_id> --confirm-name "<display name>"
+sudo pos-cloud-cli link-owner-staff --owner <owner_user_id> --staff <right staff_id> --confirm-name "<display name>"
 ```
 
 - the owner's real row (the name on their own sign-in tile);

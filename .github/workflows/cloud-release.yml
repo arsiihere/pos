@@ -1,0 +1,180 @@
+# Cloud release (spec 09 §6.9; CLAUDE.md "Cloud release"): manual only. Builds a self-contained
+# tarball of a `main` commit whose `gate` is green, boots it once against a throw-away Postgres, and
+# publishes it as the GitHub release `cloud-<sha12>`. Deploying it is a separate, manual step on the box
+# (`sudo pos-cloud-deploy …`, RB-2). One job; never pressed while a lane pre-push is running.
+name: cloud-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit or branch to release (must be on main)'
+        required: true
+        default: main
+
+permissions:
+  contents: write
+  checks: read
+
+concurrency:
+  group: cloud-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: cloud release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pos
+          POSTGRES_PASSWORD: pos
+          POSTGRES_DB: pos_test
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U pos -d pos_test"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: 1–2. Only main commits with a green gate; never overwrite a release
+        id: meta
+        run: |
+          set -euo pipefail
+          SHA=$(git rev-parse HEAD)
+          SHA12=${SHA:0:12}
+          git fetch origin main
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main"; exit 1; }
+          conclusion=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=gate" --jq '.check_runs[0].conclusion // "none"')
+          [ "$conclusion" = success ] || { echo "::error::gate for $SHA is '$conclusion', not success"; exit 1; }
+          if gh release view "cloud-$SHA12" > /dev/null 2>&1; then echo "::error::release cloud-$SHA12 exists"; exit 1; fi
+          if [ -n "$(git ls-remote --tags origin "cloud-$SHA12")" ]; then echo "::error::tag cloud-$SHA12 exists"; exit 1; fi
+          { echo "sha=$SHA"; echo "sha12=$SHA12"; } >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: 3. Build the owner pages
+        env:
+          VITE_SUPPORT_PHONE: ${{ vars.VITE_SUPPORT_PHONE }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @pos/client build
+
+      - name: 4–5. Release tree and tarball
+        id: pack
+        env:
+          SHA: ${{ steps.meta.outputs.sha }}
+          SHA12: ${{ steps.meta.outputs.sha12 }}
+        run: |
+          set -euo pipefail
+          rel=$RUNNER_TEMP/rel
+          mkdir -p "$rel"
+          git archive "$SHA" | tar -x -C "$rel"
+          (cd "$rel" && pnpm install --frozen-lockfile --prod --filter '@pos/cloud...')
+          mkdir -p "$rel/apps/client/dist"
+          cp -r apps/client/dist/owner "$rel/apps/client/dist/owner"
+          find "$rel/apps/cloud/src/db/migrations" -maxdepth 1 -type f -name '*.sql' -printf '%f\n' | sort > "$RUNNER_TEMP/migrations.txt"
+          node -e '
+            const fs = require("fs");
+            const migrations = fs.readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean);
+            fs.writeFileSync(process.argv[2], JSON.stringify({ commit: process.env.SHA, sha12: process.env.SHA12, migrations }) + "\n");
+          ' "$RUNNER_TEMP/migrations.txt" "$rel/RELEASE"
+          marked=""
+          while IFS= read -r name; do
+            [ "$(head -n 1 "$rel/apps/cloud/src/db/migrations/$name")" = "-- data-migration" ] && marked="$marked $name"
+          done < "$RUNNER_TEMP/migrations.txt"
+          tarball=$RUNNER_TEMP/cloud-$SHA12.tar.gz
+          tar -czf "$tarball" -C "$rel" apps/cloud packages/domain packages/events node_modules apps/client/dist/owner RELEASE
+          hash=$(sha256sum "$tarball" | cut -d' ' -f1)
+          {
+            echo "tarball=$tarball"
+            echo "hash=$hash"
+            echo "marked=${marked# }"
+          } >> "$GITHUB_OUTPUT"
+          ls -lh "$tarball"
+
+      - name: 6. Smoke test — the tarball boots outside the checkout
+        env:
+          SHA12: ${{ steps.meta.outputs.sha12 }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          set -euo pipefail
+          smoke=$RUNNER_TEMP/smoke
+          mkdir -p "$smoke"
+          tar -xzf "$TARBALL" -C "$smoke"
+          cat > "$RUNNER_TEMP/smoke.env" <<EOF
+          DATABASE_URL=postgres://pos:pos@127.0.0.1:5433/pos_test
+          JWT_SECRET=smoke-jwt-secret-smoke-jwt-secret-0123
+          REFRESH_TOKEN_SECRET=smoke-refresh-secret-smoke-refresh-0123
+          HOST=127.0.0.1
+          PORT=3000
+          HUB_MIN_VERSION=0.0.0
+          EOF
+          sed -i 's/^ *//' "$RUNNER_TEMP/smoke.env"
+          cd "$smoke/apps/cloud"
+          node --env-file="$RUNNER_TEMP/smoke.env" --import tsx src/main.ts > "$RUNNER_TEMP/smoke.log" 2>&1 &
+          pid=$!
+          ok=false
+          for _ in $(seq 1 30); do
+            body=$(curl -s http://127.0.0.1:3000/v1/health || true)
+            if [ "$(echo "$body" | jq -r '.data.status // empty' 2>/dev/null)" = ok ] \
+              && [ "$(echo "$body" | jq -r '.data.version // empty' 2>/dev/null)" = "$SHA12" ]; then ok=true; break; fi
+            sleep 2
+          done
+          owner=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/owner/ || true)
+          kill "$pid" || true
+          if ! $ok || [ "$owner" != 200 ]; then
+            echo "::error::smoke failed (health ok=$ok, /owner/ $owner)"
+            cat "$RUNNER_TEMP/smoke.log"
+            exit 1
+          fi
+          echo "smoke OK: health version $SHA12, /owner/ 200"
+
+      - name: 7. shellcheck the box scripts
+        run: shellcheck apps/cloud/deploy/bin/* apps/cloud/deploy/setup.sh apps/cloud/deploy/laptop/pos-backup-pull
+
+      - name: 8. Publish
+        env:
+          SHA: ${{ steps.meta.outputs.sha }}
+          SHA12: ${{ steps.meta.outputs.sha12 }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          MARKED: ${{ steps.pack.outputs.marked }}
+        run: |
+          set -euo pipefail
+          notes="Migrations: $(tr '\n' ' ' < "$RUNNER_TEMP/migrations.txt")"
+          [ -z "$MARKED" ] || notes="$notes
+          DATA MIGRATION: $MARKED — take a manual DB snapshot first and deploy with --data-migration."
+          gh release create "cloud-$SHA12" "$TARBALL" --target "$SHA" --title "cloud $SHA12" --notes "$notes"
+
+      - name: 9. Deploy command
+        env:
+          SHA12: ${{ steps.meta.outputs.sha12 }}
+          HASH: ${{ steps.pack.outputs.hash }}
+          MARKED: ${{ steps.pack.outputs.marked }}
+        run: |
+          {
+            echo "## cloud-$SHA12"
+            if [ -n "$MARKED" ]; then
+              echo "**DATA MIGRATION: take a snapshot first** ($MARKED)"
+              echo '```'
+              echo "sudo pos-cloud-deploy cloud-$SHA12 --sha256 $HASH --data-migration"
+              echo '```'
+            else
+              echo '```'
+              echo "sudo pos-cloud-deploy cloud-$SHA12 --sha256 $HASH"
+              echo '```'
+            fi
+            echo "The deploy-note line comes from pos-cloud-deploy on the box (spec 09 §6.8 step 4)."
+          } >> "$GITHUB_STEP_SUMMARY"
