@@ -5,6 +5,7 @@ import { DirectorySchema } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { issueAdminBootstrap } from '../auth/bootstrap-tokens.js';
+import { ensureHubConsole } from '../auth/hub-console.js';
 import { applyStaffDirectory } from '../auth/apply-directory.js';
 import { swapDirectory } from '../auth/guards.js';
 import type { HubConfig } from '../config/schema.js';
@@ -109,6 +110,8 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupDeps): void
             },
           ]);
         }
+        // ⚠️ 05a v1.0.14 HA-6: the hub's own screen is paired as the "Hub console", in this transaction
+        ensureHubConsole(tx, deps);
         return issueAdminBootstrap(tx, 'setup', { clock: deps.clock, ids: deps.ids, secrets: deps.secrets });
       }).result;
       const next: HubConfig = {

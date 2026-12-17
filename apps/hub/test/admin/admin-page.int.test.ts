@@ -88,6 +88,7 @@ function fakeHub(): Hub & { fetch: (url: string, init?: unknown) => Promise<unkn
     '/admin/queries/lockouts': LOCKOUTS,
     '/admin/queries/staff': STAFF,
     '/admin/queries/stations': STATIONS,
+    '/admin/queries/kds-config': { points: [{ point_id: 'P1', name: 'Main pass', is_archived: false }] },
   };
   return Object.assign(hub, {
     fetch: (url: string, init?: unknown) => {
@@ -149,8 +150,10 @@ describe('hub admin page (M86)', () => {
     const urls = new Set([...script.matchAll(/'(\/(?:admin|auth|queries|commands)[a-z/_-]*)/g)].map((m) => m[1]));
     // 00 v1.9.2 (Q-43): plus 03b's kds-config and 03c's print-queue for the two home tiles, and the two pages' links
     // 07 §8: plus the Owner view page, its owner-sync-status tile and the Reset owner sync route
-    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
-    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device']);
+    // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): + /admin/queries/admin-session (re-read with every list load)
+    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
+    // ⚠️ Changed by 05a v1.0.14 (HA-7): plus set-device-profile (the admin Edit view)
+    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device', 'set-device-profile']);
   });
 
   it('[00 §8.2 M86] home: counts, kitchen screen not seen for 6 min, lockout chip; read-only admin gets no Approve; no Add a phone / Add a tablet (05a H-1)', async () => {
@@ -191,6 +194,22 @@ describe('hub admin page (M86)', () => {
     }
   });
 
+  it('[05a v1.0.14 HA-11] (QA28 #17) a phone without an owner shows its profile people or "everyone", never "Phone · — only"', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    const base = DEVICES.devices.find((d) => d.device_id === 'D3')!;
+    const phones = [
+      { ...base, device_id: 'P1', device_name: 'Shared phone', owner_staff_id: null, owner_name: null, access: 'everyone', people: [] },
+      { ...base, device_id: 'P2', device_name: 'Floor phone', owner_staff_id: null, owner_name: null, access: 'listed', people: [{ staff_id: 'S_WAIT', display_name: 'Bilal' }, { staff_id: 'S_ALI', display_name: 'Ali' }] },
+    ];
+    hub.answers['/admin/queries/devices'] = () => jsonResponse(200, { data: { ...DEVICES, devices: [...DEVICES.devices.filter((d) => d.device_type !== 'phone'), ...phones] } });
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#devices' });
+    const text = textOf(page.screen);
+    expect(text).toContain('Phone · everyone');
+    expect(text).toContain('Phone · Bilal, Ali only');
+    expect(text).not.toContain('— only');
+  });
+
   it('[00 §8.2 M86] screens and phones: grouped list, this screen, not-seen chip, owner; Remove asks for a reason, sends RevokeDevice and shows the result; read-only hides Remove', async () => {
     const source = await html();
     const hub = fakeHub();
@@ -200,7 +219,8 @@ describe('hub admin page (M86)', () => {
     for (const key of ['devices.group_cashier', 'devices.group_kitchen', 'devices.group_phone', 'devices.this_screen']) expect(text).toContain(EN[key as keyof typeof EN]);
     expect(text).toContain(EN['devices.not_seen'].replace('{n}', '6'));
     expect(text).toContain(EN['devices.type_kds'].replace('{station}', 'Degh'));
-    expect(text).toContain(EN['devices.type_phone'].replace('{owner}', 'Bilal'));
+    // ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #17): the kind line is deviceKindLine from the profile's people
+    expect(text).toContain('Phone · Bilal only');
     expect(text).toContain(EN['devices.seen_hour'].replace('{n}', '3'));
     // Pulse 00-S16: 4 columns; paired details and Remove moved into the row's ⋯ menu.
     expect(text).not.toContain(EN['devices.col_paired']);
@@ -396,8 +416,80 @@ describe('hub admin page (M86)', () => {
     const page = await runPage(source, { store: STORE, fetch: (url) => (url === '/admin/login-roster' ? Promise.resolve(jsonResponse(200, roster)) : Promise.reject(new Error(url))) });
     expect(textOf(page.screen)).toContain(EN['approve.who']);
     expect(page.findAll((el) => el.className.split(' ').includes('pos-pin__key'), page.screen).length).toBe(12);
+    // 05a v1.0.14 HA-11 (QA28 #10): one dot per digit typed (was 4 empty dots for a 6-digit PIN)
+    const dots = () => page.findAll((el) => el.className.split(' ').includes('pos-pin__dot'), page.screen).length;
+    const key = (label: string) => page.findAll((el) => el.className.split(' ').includes('pos-pin__key') && el.textContent === label, page.screen)[0]!;
+    expect(dots()).toBe(0);
+    for (const [n, digit] of ['1', '2', '3', '4', '5'].entries()) {
+      await page.click(key(digit));
+      expect(dots()).toBe(n + 1);
+    }
+    // ⚠️ Changed by 00 v1.21 (HP-5): a tab with no device token says where hub admin opens (never F02)
     const stranger = await runPage(source, { fetch: () => Promise.reject(new Error('no request expected')) });
-    expect(textOf(stranger.body)).toContain(EN['approve.needs_admin_title']);
+    expect(textOf(stranger.body)).toContain(EN['admin.not_here_title']);
+    expect(textOf(stranger.body)).toContain(EN['admin.ended_no_device']);
+    expect(textOf(stranger.body)).not.toContain(EN['global.repair_title']);
+  });
+
+  // 00 v1.21 HP-5 (QA28 #75): an ended admin session says why and how to sign in again; never "must be paired again".
+  // 05a v1.0.14 HA-6, 00 v1.21 HP-2: on the hub machine (localhost) a tab with no device token claims the Hub console
+  // and goes straight to the PIN sign-in; on a LAN address it does not ask.
+  it('[05a v1.0.14 HA-6] no device token on localhost → POST /pair/console, the token is stored, then the sign-in', async () => {
+    const source = await html();
+    const roster = { data: { staff: [{ staff_id: 'S_MGR', display_name: 'Imran', locked_until: null }], recovery_available: false } };
+    const asked: Array<{ url: string; auth?: string }> = [];
+    const fetch = (url: string, init?: unknown) => {
+      asked.push({ url, auth: ((init ?? {}) as { headers?: Record<string, string> }).headers?.authorization });
+      if (url === '/pair/console') return Promise.resolve(jsonResponse(200, { data: { device_id: 'D_CONSOLE', device_token: 'CONSOLE_TOKEN', device_type: 'cashier_kiosk' } }));
+      if (url === '/admin/login-roster') return Promise.resolve(jsonResponse(200, roster));
+      return Promise.reject(new Error(url));
+    };
+    const page = await runPage(source, { hostname: 'localhost', fetch });
+    expect(asked[0]!.url).toBe('/pair/console');
+    expect(asked.find((a) => a.url === '/admin/login-roster')?.auth).toBe('Bearer CONSOLE_TOKEN');
+    expect(page.store.get('token')).toBe('CONSOLE_TOKEN');
+    expect(textOf(page.screen)).toContain(EN['approve.who']);
+    const lan = await runPage(source, { fetch: () => Promise.reject(new Error('no request expected')) });
+    expect(textOf(lan.body)).toContain(EN['admin.not_here_title']);
+  });
+
+  it('[00 v1.21 HP-5] idle 401 → the sign-in says "ended after 3 min without use"; ended → "signed out"; the sign-in card says the shared timeout', async () => {
+    const source = await html();
+    const roster = { data: { staff: [{ staff_id: 'S_MGR', display_name: 'Imran', locked_until: null }], recovery_available: false } };
+    for (const [reason, line] of [['idle', 'Your admin session ended after 3 min without use. Sign in again with your PIN.'], ['ended', EN['admin.ended_signed_out']]] as const) {
+      const page = await runPage(source, {
+        store: STORE,
+        session: { ...SESSION, admin_idle_ttl_ms: '180000' },
+        hash: '#devices',
+        fetch: (url) =>
+          url === '/admin/login-roster'
+            ? Promise.resolve(jsonResponse(200, roster))
+            : Promise.resolve(jsonResponse(401, { error: { code: 'ADMIN_SESSION_REQUIRED', details: { reason } } })),
+      });
+      expect(textOf(page.screen)).toContain(line);
+      expect(textOf(page.screen)).toContain(EN['admin.shared_note']);
+      expect(textOf(page.body)).not.toContain('paired again');
+    }
+  });
+
+  it('[00 v1.21 HP-5] a first-admin (bootstrap) tab whose session ended says to open Hub admin on a paired screen, not F02', async () => {
+    const source = await html();
+    const page = await runPage(source, {
+      session: { ...SESSION, admin_bootstrap: '1' },
+      hash: '#devices',
+      fetch: (url) => (url === '/admin/login-roster' ? Promise.reject(new Error('no roster without a device')) : Promise.resolve(jsonResponse(401, { error: { code: 'ADMIN_SESSION_REQUIRED', details: { reason: 'idle' } } }))),
+    });
+    expect(textOf(page.body)).toContain(EN['admin.ended_no_device']);
+    expect(textOf(page.body)).not.toContain('paired again');
+  });
+
+  it('[05a v1.0.14 HA-3] the side nav shows the session\'s own timeout, as /admin/auth returned it (shown = stored)', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    const page = await runPage(source, { store: STORE, session: { ...SESSION, admin_idle_ttl_ms: '180000' }, fetch: hub.fetch, hash: '#devices' });
+    const note = page.findAll((el) => el.dataset?.adminIdle !== undefined, page.screen)[0];
+    expect(note?.dataset.adminIdle).toBe('180000');
+    expect(textOf(note!)).toBe('Signs out after 3 min without use');
   });
 });
 
@@ -439,6 +531,23 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
   const TABLET = { device_id: 'D4', device_name: 'Pass tablet', device_type: 'tablet', station_id: null, owner_staff_id: null, owner_name: null, access: 'everyone', people: [], screens: ['pass'], point_id: 'P1', profile_version: 1, needs_review: false, paired_at: NOW, paired_by_name: 'Arif', last_seen_at: NOW, revoked_at: null, revoked_by_name: null, revoked_reason: null, active_session: null };
   const sideNav = (page: PageSandbox) => page.findAll((el) => el.className === 'pos-sidenav')[0]!;
   const tileOf = (page: PageSandbox, href: string) => page.findAll((el) => el.className === 'pos-tile' && el.href === href)[0];
+
+  // 00 v1.21 HP-6 (QA28 #43): a role change shows on the next list load, without a new sign-in
+  it('[00 v1.21 HP-6] each list load re-reads /admin/queries/admin-session: a manage-devices grant shows Kitchen screens without a new sign-in', async () => {
+    dist.kitchen = build();
+    dist.printers = build();
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/queries/admin-session'] = () =>
+      jsonResponse(200, { data: { staff_id: 'S_MGR', display_name: 'Imran', idle_ttl_ms: 180_000, permissions: { 'manage-devices': true, 'manage-staff': true } } });
+    const before = { ...SESSION, admin_permissions: JSON.stringify({ 'manage-staff': true }) };
+    const page = await runPage(source, { store: STORE, session: before, fetch: hub.fetch });
+    await page.settle();
+    expect(hub.queried).toContain('/admin/queries/admin-session');
+    expect(JSON.parse(page.session.get('admin_permissions')!)).toMatchObject({ 'manage-devices': true });
+    const navLinks = page.findAll((el) => el.tagName === 'a' && el.className === 'pos-sidenav__item', sideNav(page)).map((el) => el.href);
+    expect(navLinks).toContain('/admin/kitchen-screens/');
+  });
 
   it('[00 §10 #165] with manage-devices the side-nav and home show Kitchen screens and Printers, each tile reads its query once on open; 404 / 403 → no status line; without manage-devices nothing', async () => {
     dist.kitchen = build();
@@ -731,15 +840,56 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     }
   });
 
-  it('[05a K-2] every non-kds Devices row links to the device edit form; a kds row, a read-only admin and a removed row do not', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-7, QA27 #14): the Edit link opens the admin Edit view (#edit=<id>), not /staff/#/devices
+  // 05a v1.0.14 HA-7 (QA27 #14): a device's access is edited in hub admin, after pairing, in the same admin session.
+  it('[05a v1.0.14 HA-7] #edit=D3: the phone\'s name, access, people and screens; Everyone → Listed people + Bilal → SetDeviceProfile with expected_version', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    const counter = { ...DEVICES.devices[0]! };
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#edit=D1' });
+    expect(textOf(page.screen)).toContain(EN['edit.title']);
+    expect(textOf(page.screen)).toContain(counter.device_name);
+    const pressed = (group: string) => page.find(group)!.children.filter((el) => el.getAttribute('aria-pressed') === 'true').map((el) => el.value);
+    expect(pressed('edit_access')).toEqual(['everyone']);
+    expect(pressed('edit_screens')).toEqual(['takeaway', 'cashier', 'manager']);
+    // every screen the kiosk offers is a labelled tile (inventory included, HA-8)
+    expect(page.find('edit_screens')!.children.map((el) => textOf(el))).not.toContain(EN['errors.unknown']);
+    await page.click(page.find('edit_access')!.children.find((el) => el.value === 'listed')!);
+    await page.click(page.find('edit_people')!.children.find((el) => el.value === 'S_WAIT')!);
+    await page.click(page.find('edit_save')!);
+    await page.settle();
+    expect(hub.sent.at(-1)).toMatchObject({
+      url: '/admin/commands/set-device-profile',
+      body: { command_type: 'SetDeviceProfile', payload: { device_id: 'D1', expected_version: 1, device_name: 'Counter 1', access: 'listed', staff_ids: ['S_WAIT'], screens: ['takeaway', 'cashier', 'manager'] } },
+    });
+    expect(textOf(page.screen)).toContain(EN['edit.saved'].replace('{name}', 'Counter 1'));
+  });
+
+  it('[05a v1.0.14 HA-7] a 409 CONFIG_STALE reloads the list and says it changed elsewhere; listed with nobody is refused before sending', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/commands/set-device-profile'] = () => jsonResponse(409, { error: { code: 'CONFIG_STALE', details: { device_id: 'D3', profile_version: 3 } } });
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#edit=D3' });
+    await page.click(page.find('edit_people')!.children.find((el) => el.value === 'S_WAIT')!);
+    await page.click(page.find('edit_save')!);
+    expect(hub.sent).toHaveLength(0);
+    expect(textOf(page.screen)).toContain(EN['edit.need_people']);
+    await page.click(page.find('edit_people')!.children.find((el) => el.value === 'S_WAIT')!);
+    await page.click(page.find('edit_save')!);
+    await page.settle();
+    expect(hub.sent).toHaveLength(1);
+    expect(textOf(page.screen)).toContain(EN['edit.stale']);
+  });
+
+  it('[05a v1.0.14 HA-7] [05a K-2] every non-kds Devices row links to the admin edit view; a kds row, a read-only admin and a removed row do not', async () => {
     const source = await html();
     const hub = fakeHub();
     hub.answers['/admin/queries/devices'] = () => jsonResponse(200, { data: { ...DEVICES, devices: [...DEVICES.devices, TABLET] } });
     const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#devices' });
-    const editLinks = (root: StubElement) => page.findAll((el) => el.tagName === 'a' && String(el.href).startsWith('/staff/#/devices?edit='), root);
+    const editLinks = (root: StubElement) => page.findAll((el) => el.tagName === 'a' && String(el.href).startsWith('#edit='), root);
     for (const id of ['D1', 'D3', 'D4']) {
       const links = editLinks(page.find(`device_${id}`)!);
-      expect(links.map((el) => el.href), id).toEqual([`/staff/#/devices?edit=${id}`]);
+      expect(links.map((el) => el.href), id).toEqual([`#edit=${id}`]);
       expect(textOf(links[0]!)).toBe(EN['devices.edit']);
     }
     expect(editLinks(page.find('device_D2')!)).toHaveLength(0);
@@ -805,17 +955,12 @@ describe('hub admin page: recover admin access (05a §6.11, M-8)', () => {
     expect(bootstrap.find('recover_admin')).toBeUndefined();
   });
 
-  it('[05a §6.11, G-g] an everyone device\'s 403 listed_device_only with recovery_available true shows the button; false shows none', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-1): the roster no longer answers an everyone device 403 listed_device_only; only
+  // the 200's recovery_available shows the button, so a 403 (whatever it says) shows none.
+  it('[05a v1.0.14 HA-1] [05a §6.11, G-g] a 403 roster never shows the recovery button', async () => {
     const source = await html();
-    const refused = (flag: boolean) => jsonResponse(403, { error: { code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin', reason: 'listed_device_only', recovery_available: flag } } });
-    const until = Date.now() + 1_800_000;
-    const on = (answers: Array<ReturnType<typeof jsonResponse>>) => ({
-      fetch: (url: string) => (url === '/admin/login-roster' ? Promise.resolve(refused(true)) : url === '/admin/recovery-link' ? Promise.resolve(answers.shift()) : Promise.reject(new Error(url))),
-    });
-    const page = await runPage(source, { store: STORE, fetch: on([jsonResponse(200, { data: { first_admin_url: 'http://h/admin/bootstrap#t=T', first_admin_qr_svg: '<svg id="qr"></svg>', expires_at: until } })]).fetch });
-    await page.click(page.find('recover_admin')!);
-    expect(page.find('recover_qr')!.innerHTML).toBe('<svg id="qr"></svg>');
-    const off = await runPage(source, { store: STORE, fetch: (url) => (url === '/admin/login-roster' ? Promise.resolve(refused(false)) : Promise.reject(new Error(url))) });
+    const refused = jsonResponse(403, { error: { code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin', reason: 'listed_device_only', recovery_available: true } } });
+    const off = await runPage(source, { store: STORE, fetch: (url) => (url === '/admin/login-roster' ? Promise.resolve(refused) : Promise.reject(new Error(url))) });
     expect(off.find('recover_admin')).toBeUndefined();
   });
 

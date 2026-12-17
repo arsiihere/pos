@@ -35,32 +35,24 @@ describe('[05a §6.8] devices query', () => {
     activity.drainDevices();
   });
 
-  it('[05a #16] admin_warning is 0 with no listed admin device, 1 with one, null with two', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-5): every unrevoked, profiled staff device can open hub admin, so each counts
+  // (everyone or listed, whoever is listed); a device with no profile does not.
+  it('[05a v1.0.14 HA-5] [05a #16] admin_warning is 0 with no profiled device, 1 with one, null with two', async () => {
     const h = await hub();
-    // An `everyone` device and a listed cashier (no manage-devices) do not count.
-    listedSeat(h, ALI, 'everyone');
-    withProfile(h, pairDevice(h, { type: 'tablet' }).deviceId, { access: 'listed', staff_ids: [BILAL], screens: ['manager'] });
-    const adminGet = (token: string, deviceToken: string) =>
-      h.app.inject({ method: 'GET', url: '/admin/queries/devices', headers: { authorization: `Bearer ${deviceToken}`, 'x-admin-session': token } });
-    const bindAdmin = (staffId: string) => {
-      const d = pairDevice(h, { type: 'tablet', profile: { access: 'listed', staff_ids: [staffId], screens: ['manager'] } });
-      return { s: openSession(h, { kind: 'admin', staffId, deviceId: d.deviceId, legacyProfile: false }), d };
-    };
-    const one = bindAdmin(ALI);
-    const r1 = await adminGet(one.s.token, one.d.token);
-    expect(r1.statusCode).toBe(200);
-    expect(r1.json().data.admin_warning).toBe(1);
-    const two = bindAdmin('S_OWNER');
-    const r2 = await adminGet(two.s.token, two.d.token);
-    expect(r2.json().data.admin_warning).toBeNull();
-    // 0: the listed admin devices are revoked (hub-admin session on no device still reads).
-    for (const d of [one.d, two.d]) h.deps.db.prepare('UPDATE devices SET revoked_at = ? WHERE device_id = ?').run(h.clock.branchNow(), d.deviceId);
-    const { loadDeviceProfiles } = await import('../../src/auth/device-profile');
-    loadDeviceProfiles(h.deps.db);
+    pairDevice(h, { type: 'tablet' }); // no profile: does not count
+    const adminGet = (token: string, deviceToken?: string) =>
+      h.app.inject({ method: 'GET', url: '/admin/queries/devices', headers: { ...(deviceToken === undefined ? {} : { authorization: `Bearer ${deviceToken}` }), 'x-admin-session': token } });
     const bootstrap = openSession(h, { kind: 'admin', staffId: 'S_OWNER' });
-    const r0 = await h.app.inject({ method: 'GET', url: '/admin/queries/devices', headers: { 'x-admin-session': bootstrap.token } });
+    const r0 = await adminGet(bootstrap.token);
     expect(r0.statusCode).toBe(200);
     expect(r0.json().data.admin_warning).toBe(0);
+    const counter = pairDevice(h, { type: 'cashier_kiosk', profile: { access: 'everyone', screens: ['cashier'] } });
+    const r1 = await adminGet(openSession(h, { kind: 'admin', staffId: ALI, deviceId: counter.deviceId, legacyProfile: false }).token, counter.token);
+    expect(r1.statusCode).toBe(200);
+    expect(r1.json().data.admin_warning).toBe(1);
+    withProfile(h, pairDevice(h, { type: 'tablet' }).deviceId, { access: 'listed', staff_ids: [BILAL], screens: ['dine_in'] });
+    const r2 = await adminGet(bootstrap.token);
+    expect(r2.json().data.admin_warning).toBeNull();
   });
 
   it('[05a §6.8] statement count = today (1; 2 with revoked) + 2, and staff adds none', async () => {

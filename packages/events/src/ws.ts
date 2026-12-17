@@ -296,6 +296,11 @@ export type WsBillHold = z.infer<typeof WsBillHold>;
 export const WsHeartbeat = z.object({ type: z.literal('heartbeat') });
 export type WsHeartbeat = z.infer<typeof WsHeartbeat>;
 
+// ⚠️ 00 v1.21 HP-6 (QA28 #43): after a commit holding StaffDirectoryApplied, to every staff-session socket; the client
+// re-reads GET /queries/session (permissions) and redraws. Carries nothing.
+export const WsPermissions = z.object({ type: z.literal('permissions') });
+export type WsPermissions = z.infer<typeof WsPermissions>;
+
 export const WsServerMessage = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('catch_up'),
@@ -337,6 +342,7 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsDeviceProfile,
   WsBillHold,
   WsHeartbeat,
+  WsPermissions,
 ]);
 export type WsServerMessage = z.infer<typeof WsServerMessage>;
 

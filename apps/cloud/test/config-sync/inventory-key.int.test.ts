@@ -578,7 +578,11 @@ describe('[08b §5.3, B15] snapshot inventory key', () => {
       .filter((path) => !path.startsWith(hubInventory))
       .filter((path) =>
         /\binventory\b|InventorySnapshot|InventoryElementsLenient|buildCostInputs|costing/.test(
-          readFileSync(path, 'utf8').replace(/^import [^;]*from '\.{1,2}\/(?:[\w-]+\/)*inventory\/[^']*';$/gm, ''),
+          readFileSync(path, 'utf8')
+            .replace(/^import [^;]*from '\.{1,2}\/(?:[\w-]+\/)*inventory\/[^']*';$/gm, '')
+            // ⚠️ Changed by 05a v1.0.14 (HA-8, QA27 #5): the hub strings label every SCREEN_KEYS screen, the 7th
+            // (05a v1.0.10) included; its label key `'screen.inventory'` names a screen, not the snapshot key
+            .replace(/'screen\.inventory'/g, ''),
         ),
       );
     expect(readers).toEqual([]);

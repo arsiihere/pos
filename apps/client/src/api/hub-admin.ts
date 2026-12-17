@@ -25,7 +25,31 @@ const STAFF_KEY = 'admin_staff_id';
 // clears the same keys it does (00 M89).
 const NAME_KEY = 'admin_name';
 const PERMISSIONS_KEY = 'admin_permissions';
-const SESSION_KEYS = [SESSION_KEY, STAFF_KEY, NAME_KEY, PERMISSIONS_KEY, 'admin_bootstrap'];
+// ⚠️ 00 v1.21 HP-5 (#75): the session's own idle TTL kept at sign-in, and why the last session ended (read once by the
+// sign-in, which says it with adminEndedLine).
+export const IDLE_KEY = 'admin_idle_ttl_ms';
+export const ENDED_KEY = 'admin_ended';
+export const SESSION_KEYS = [SESSION_KEY, STAFF_KEY, NAME_KEY, PERMISSIONS_KEY, 'admin_bootstrap', IDLE_KEY];
+
+/** HP-5: keep why the admin session ended (`details.reason`) and its TTL, before the session keys are cleared. */
+export function noteSessionEnded(storage: Storage, details: Record<string, unknown>): void {
+  const reason = typeof details['reason'] === 'string' ? details['reason'] : null;
+  const ttl = Number(storage.getItem(IDLE_KEY));
+  storage.setItem(ENDED_KEY, JSON.stringify({ reason, idle_ttl_ms: ttl > 0 ? ttl : null }));
+}
+
+/** HP-5: why the last admin session ended, read once (then forgotten); null = a plain sign-in. */
+export function takeSessionEnded(storage: Storage): { reason: string | null; idleTtlMs: number | null } | null {
+  const raw = storage.getItem(ENDED_KEY);
+  storage.removeItem(ENDED_KEY);
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw) as { reason?: unknown; idle_ttl_ms?: unknown };
+    return { reason: typeof parsed.reason === 'string' ? parsed.reason : null, idleTtlMs: typeof parsed.idle_ttl_ms === 'number' ? parsed.idle_ttl_ms : null };
+  } catch {
+    return null;
+  }
+}
 
 export type HubError =
   /** ⚠️ 00 v1.16 §8.7: `aborted` — the page itself let the request go (a newer selection, a PIN switch, an earlier
@@ -49,7 +73,50 @@ export interface HubAdminOptions {
   storage?: Storage;
   readDeviceToken?: () => Promise<string | null>;
   readDeviceId?: () => Promise<string | null>;
+  /** 05a v1.0.14 HA-6: claim the Hub console's token on the hub machine; true when a token is now stored. */
+  claimConsole?: () => Promise<boolean>;
   onSignedOut: () => void;
+}
+
+/** 05a v1.0.14 HA-6: the page runs on the hub machine itself (POST /pair/console answers a loopback socket only). */
+export function onHubMachine(hostname: string): boolean {
+  return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(hostname);
+}
+
+function writeDeviceKeys(keys: Record<string, string>): Promise<void> {
+  return new Promise((resolve) => {
+    let request: IDBOpenDBRequest;
+    try {
+      request = indexedDB.open('pos-device', 1);
+    } catch {
+      resolve();
+      return;
+    }
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains('device')) request.result.createObjectStore('device');
+    };
+    request.onsuccess = () => {
+      const tx = request.result.transaction('device', 'readwrite');
+      for (const [key, value] of Object.entries(keys)) tx.objectStore('device').put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    };
+    request.onerror = () => resolve();
+  });
+}
+
+/** 05a v1.0.14 HA-6, 00 v1.21 HP-2: on the hub machine, a tab with no device token claims the Hub console. */
+export async function claimHubConsole(fetchFn: (input: string, init?: RequestInit) => Promise<Response>, base = ''): Promise<boolean> {
+  if (typeof location === 'undefined' || !onHubMachine(location.hostname)) return false;
+  try {
+    const response = await fetchFn(base + '/pair/console', { method: 'POST' });
+    if (response.status !== 200) return false;
+    const data = ((await response.json()) as { data: { device_id: string; device_token: string; device_type: string } }).data;
+    await writeDeviceKeys({ token: data.device_token, device_id: data.device_id, device_type: data.device_type });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 type Reply = { status: number; body: unknown } | null;
@@ -175,6 +242,7 @@ export function createHubAdmin(options: HubAdminOptions) {
     if (reply.status >= 200 && reply.status < 300) return { ok: true, data: (reply.body as { data: T }).data };
     const error = errorOf(reply);
     if (signsOut && error.kind === 'api' && SIGNED_OUT.has(error.code)) {
+      noteSessionEnded(storage, error.details);
       clearSession();
       options.onSignedOut();
       return { ok: false, error: { kind: 'signed_out' } };
@@ -226,6 +294,11 @@ export function createHubAdmin(options: HubAdminOptions) {
     hasSession(): boolean {
       return storage.getItem(SESSION_KEY) !== null;
     },
+    /** HP-5: why the last admin session ended (read once). */
+    takeEnded: () => takeSessionEnded(storage),
+    /** HP-5: a tab with no device token cannot sign in here; the sign-in says where hub admin opens instead. */
+    hasDeviceToken: async (): Promise<boolean> =>
+      (await readDeviceToken()) !== null || ((await (options.claimConsole ?? (() => claimHubConsole(fetchFn, base)))()) && (await readDeviceToken()) !== null),
 
     // 00 §8.2: the admin roster and PIN login.
     roster: async (): Promise<HubResult<HubAdminRoster>> =>
@@ -238,6 +311,8 @@ export function createHubAdmin(options: HubAdminOptions) {
         storage.setItem(STAFF_KEY, answer.data.staff_id);
         storage.setItem(NAME_KEY, answer.data.display_name);
         if (answer.data.permissions !== undefined) storage.setItem(PERMISSIONS_KEY, JSON.stringify(answer.data.permissions));
+        storage.setItem(IDLE_KEY, String(answer.data.idle_ttl_ms));
+        storage.removeItem(ENDED_KEY);
       }
       return answer;
     },

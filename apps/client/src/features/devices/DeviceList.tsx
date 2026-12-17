@@ -153,7 +153,7 @@ function Ready({ api, data, reload, openRequestId, openEditId }: { api: DevicesA
           <span>{t(data.admin_warning === 0 ? 'devices.warn.none' : 'devices.warn.one')}</span>
         </div>
       )}
-      {open?.kind === 'approve' && <ApproveForm key={open.request.request_id} api={api} people={data.staff} request={open.request} onDone={done} onCancel={() => setOpen(null)} />}
+      {open?.kind === 'approve' && <ApproveForm key={open.request.request_id} api={api} people={data.staff} existingNames={live.map((d) => d.device_name)} request={open.request} onDone={done} onCancel={() => setOpen(null)} />}
       {open?.kind === 'edit' && <EditForm key={open.device.device_id} api={api} people={data.staff} device={open.device} onDone={done} onCancel={() => setOpen(null)} onReload={done} />}
       {shown.length === 0 && <p className="muted">{t('devices.empty')}</p>}
       {shown.map((g) => (

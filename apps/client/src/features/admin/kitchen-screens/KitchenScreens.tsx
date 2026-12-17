@@ -1,3 +1,4 @@
+import { adminEndedLine } from '@pos/domain';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePhone } from '../../../app/phone';
 import { newUlid } from '../../../app/ulid';
@@ -122,8 +123,15 @@ export function AdminSignIn({
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<HubError | null>(null);
+  // ⚠️ 00 v1.21 HP-5 (#75): why the last admin session ended (read once), and whether this tab has a device token
+  const [ended] = useState(() => api.takeEnded());
+  const [noDevice, setNoDevice] = useState(false);
 
   const load = useCallback(async () => {
+    if (!(await api.hasDeviceToken())) {
+      setNoDevice(true);
+      return;
+    }
     const answer = await api.roster();
     if (!answer.ok) {
       setOffline(answer.error.kind === 'network');
@@ -153,24 +161,18 @@ export function AdminSignIn({
 
   const banner = error === null ? null : loginError(error);
   const name = staff?.find((s) => s.staff_id === selected)?.display_name ?? '';
-  // BUG-15 (05a H-2; 00 HPA §6.13, M42): an `everyone` (or no-profile) device is refused the admin roster; the page
-  // says why and where to go instead — and, when the hub offers recovery (05a v1.0.3, `recovery_available`), links to
-  // the hub admin page, whose sign-in has Recover admin access
-  const listedOnly = error?.kind === 'api' && error.code === 'PERMISSION_DENIED' && error.details['reason'] === 'listed_device_only';
+  // ⚠️ Changed by 05a v1.0.14 (HA-1): the roster no longer refuses an `everyone` device (BUG-15's listed_device_only
+  // panel is gone). 00 v1.21 HP-5: a tab with no device token says where hub admin opens; after a session ended, the
+  // sign-in says why (adminEndedLine).
+  const endedWords = { idle: t('admin.ended.idle'), ended: t('admin.ended.signed_out'), no_device: t('admin.ended.no_device') };
+  const endedText = ended === null ? null : adminEndedLine(ended.reason, ended.idleTtlMs, true, endedWords);
   return (
     <div className={`pos-page${phone ? '' : ' pos-page--fit'}`}>
       <AppBar title={title} phone={phone} after={<Chip icon="lock">{t(chip)}</Chip>} />
-      {listedOnly ? (
-        <main className="pos-screen pos-screen--warn" data-admin-refused="listed_device_only">
-          <h2 className="pos-screen__title">{t('admin_03.login.listed_only')}</h2>
-          <p className="pos-screen__body">{t('admin_03.login.listed_only_body')}</p>
-          {error.details['recovery_available'] === true && (
-            <div className="pos-row pos-signin__retry">
-              <a className="pos-btn pos-btn--lg" href="/admin">
-                {t('admin_03.login.recover')}
-              </a>
-            </div>
-          )}
+      {noDevice ? (
+        <main className="pos-screen pos-screen--info" data-admin-refused="no_device">
+          <h2 className="pos-screen__title">{t('admin.ended.no_device_title')}</h2>
+          <p className="pos-screen__body">{adminEndedLine(ended?.reason ?? null, ended?.idleTtlMs ?? null, false, endedWords)}</p>
         </main>
       ) : offline ? (
         <main className="pos-screen pos-screen--warn">
@@ -198,6 +200,8 @@ export function AdminSignIn({
               <h2>{t('admin_stock.login.who')}</h2>
               <p>{t('admin_stock.login.pick')}</p>
             </div>
+            <p className="caption">{t('admin.shared_note')}</p>
+            {endedText !== null && banner === null && <Banner tone="info" icon="lock" text={endedText} />}
             <StaffTiles staff={staff} selectedId={selected} onPick={setSelected} />
             {banner !== null && selected === null && <Banner tone="danger" text={banner.text} detail={banner.detail} />}
           </section>

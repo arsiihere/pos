@@ -85,6 +85,7 @@ if (!token) {
       sessionStorage.setItem('admin_bootstrap', '1');
       sessionStorage.setItem('admin_name', data.display_name);
       sessionStorage.setItem('admin_permissions', JSON.stringify(data.permissions || {}));
+      sessionStorage.setItem('admin_idle_ttl_ms', String(data.idle_ttl_ms || '')); // 00 v1.21 HP-5
       showDone(data);
     },
     onExpired: showExpired,

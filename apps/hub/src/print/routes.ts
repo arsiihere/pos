@@ -96,7 +96,7 @@ export async function lanTestPrint(address: string, bytes: Uint8Array, o: { time
 function requireManageDevices(app: FastifyInstance, request: FastifyRequest): void {
   const staffId = request.session?.staff_id ?? null;
   // 05a §3.3a (B-1): resolved through the session's view; the 403 keeps its details (N-6).
-  const view = currentDirectory(app).forSession({ staff_id: staffId, device_id: request.session?.device_id ?? null }, deviceProfile);
+  const view = currentDirectory(app).forSession({ staff_id: staffId, device_id: request.session?.device_id ?? null, kind: request.session?.kind } /* 05a v1.0.14 HA-2: admin unmasked */, deviceProfile);
   const resolution = staffId === null ? ({ grant: 'not_granted' } as const) : view.resolve(staffId, 'manage-devices');
   if (resolution.grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'manage-devices', grant: resolution.grant });
 }

@@ -1,3 +1,4 @@
+import { pinDotCount } from '@pos/domain';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AlertBandSlot } from '../../alerts/band-slot';
 import { t } from '../../../i18n';
@@ -256,7 +257,8 @@ function PinPadView({ pad, up, locked, label, onSubmit }: { pad: PinPad; up: boo
   return (
     <>
       <div className="ph-pin" role="status" aria-label={fill(t('pin.digits'), { n: String(length) })}>
-        {Array.from({ length: Math.max(4, length) }, (_, i) => (
+        {/* ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #10): one dot per digit typed */}
+        {Array.from({ length: pinDotCount(length) }, (_, i) => (
           <span key={i} className={i < length ? 'on' : ''} />
         ))}
       </div>

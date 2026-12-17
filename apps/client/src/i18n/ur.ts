@@ -1566,10 +1566,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kitchen_screens.use_tablet': 'ٹیبلٹ کو پاس ٹیبلٹ بنائیں',
   'kitchen_screens.play': 'اس ڈیوائس پر چلائیں',
   'admin_03.nav.other_jobs': 'دوسرے کام',
-  'admin_03.login.listed_only': 'یہ اسکرین ہب ایڈمن کے صفحے نہیں کھول سکتی',
-  'admin_03.login.listed_only_body':
-    'یہ سب کے لیے ہے۔ یہ صفحہ اپنے فون پر یا ایسی ڈیوائس پر کھولیں جو "صرف درج لوگ" پر ہو اور اس میں آپ کا نام ہو۔ مینیجر اسے Devices میں بدل سکتا ہے۔',
-  'admin_03.login.recover': 'ایڈمن رسائی واپس لیں',
+  // 00 v1.21 HP-5, 05a v1.0.14 HA-3 — Urdu draft, needs native review
+  'admin.ended.idle': 'آپ کا ایڈمن سیشن {n} منٹ استعمال نہ ہونے پر ختم ہو گیا۔ اپنے PIN سے دوبارہ سائن اِن کریں۔',
+  'admin.ended.signed_out': 'آپ ہب ایڈمن سے سائن آؤٹ ہو گئے۔ اپنے PIN سے دوبارہ سائن اِن کریں۔',
+  'admin.ended.no_device': 'ایڈمن سیشن ختم — کسی جوڑی گئی اسکرین پر ہب ایڈمن کھولیں (ہب کمپیوٹر پر: ہب کنسول) اور اپنے PIN سے سائن اِن کریں',
+  'admin.ended.no_device_title': 'ہب ایڈمن کسی جوڑی گئی اسکرین پر کھولیں',
+  'admin.shared_note': 'مشترکہ اسکرین پر ہب ایڈمن 3 منٹ استعمال نہ ہونے پر سائن آؤٹ ہو جاتا ہے۔',
   // A5 alert cards (written without a frame text: listed under "Needs native review" in 03b/urdu-todo.md)
   'alerts.closed.moved_plain': 'منتقل',
   'alerts.closed.served': 'پیش ہو گیا',
@@ -1604,6 +1606,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.date_long': '{d} {month} {y}',
   'audit.action.given_back': 'واپس دیے', // ⚠️ 05 v1.0.61 QA8-8
   'audit.action.void_requested': 'ووئڈ مانگا',
+  'audit.action.admin_signed_in': 'ہب ایڈمن میں سائن اِن', // ⚠️ 04 v1.0.11 (05a v1.0.14 HA-4); Urdu to confirm
+  'audit.action.device_token_rotated': 'ہب کمپیوٹر پر ہب کنسول کھولا', // ⚠️ 04 v1.0.11 (00 v1.21 HP-2); Urdu to confirm
   'audit.action.void_answered': 'ووئڈ کا جواب',
   'audit.action.item_voided': 'آئٹم ووئڈ',
   'audit.action.item_moved_to_stock': 'ریڈی اسٹاک میں',
@@ -2443,8 +2447,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.group.pass': 'پاس',
   'devices.group.back_office': 'دفتر',
   'devices.needs_review': 'جانچ ضروری',
-  'devices.warn.none': 'کوئی ڈیوائس ڈیوائسیں نہیں سنبھال سکتی',
-  'devices.warn.one': 'صرف ایک ڈیوائس ڈیوائسیں سنبھال سکتی ہے — ایک بیک اپ شامل کریں',
+  'devices.warn.none': 'کوئی اسکرین ہب ایڈمن نہیں کھول سکتی',
+  'devices.warn.one': 'صرف ایک اسکرین ہب ایڈمن کھول سکتی ہے — ایک بیک اپ جوڑیں',
   'devices.hw.order_taker': 'آرڈر لینے والا ٹیبلٹ',
   'devices.hw.tablet': 'ٹیبلٹ',
   'devices.hw.cashier_kiosk': 'کیشیئر کیوسک',
@@ -2465,6 +2469,16 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.form.access': 'کون سائن اِن کر سکتا ہے',
   'devices.form.listed': 'چنے ہوئے لوگ',
   'devices.form.people': 'لوگ',
+  // ⚠️ 05a v1.0.14 HA-9 (QA28 #6): device names stay in English (as on the hub page)
+  'devices.suggest.counter': 'Counter {n}',
+  'devices.suggest.tablet': 'Tablet {n}',
+  'devices.suggest.phone': "{name}'s phone",
+  'devices.suggest.kds': 'Kitchen screen · {station}',
+  'devices.suggest.kds_none': 'Kitchen screen',
+  'devices.form.dropped_phone': '{screens} فون پر دستیاب نہیں — ہٹا دیا گیا۔',
+  'devices.form.dropped_tablet': '{screens} ٹیبلٹ پر دستیاب نہیں — ہٹا دیا گیا۔',
+  'devices.form.dropped_cashier_kiosk': '{screens} کیشیئر کیوسک پر دستیاب نہیں — ہٹا دیا گیا۔',
+  'devices.form.fell_back': 'اس کی معمول کی اسکرینیں چن لی گئیں۔',
   'devices.form.screens': 'اسکرینیں',
   'devices.form.point': 'پاس پوائنٹ',
   'devices.form.station': 'اسٹیشن',

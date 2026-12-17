@@ -131,13 +131,11 @@ export function registerSetDeviceProfile(app: FastifyInstance, deps: HubDeps): v
         validate(ctx, device.device_type, next);
         // 4. self-guard (M-6)
         const editor = ctx.actor.staffId;
-        if (ctx.actor.deviceId === payload.device_id && editor !== null) {
+        // ⚠️ 05a v1.0.14 HA-7: a staff session only (taking yourself off the list you signed in through); an admin
+        // session opens on any device by role, so it can never lock itself out (the old `losesAdmin` is gone).
+        if (ctx.actor.kind === 'staff' && ctx.actor.deviceId === payload.device_id && editor !== null) {
           const offList = next.access === 'listed' && !next.staff_ids.includes(editor);
-          const losesAdmin =
-            before.access === 'listed' &&
-            next.access === 'everyone' &&
-            (ctx.directory.resolve(editor, 'manage-devices').grant === 'allowed' || ctx.directory.resolve(editor, 'access-hub-admin').grant === 'allowed');
-          if (offList || losesAdmin) throw new DomainError('DEVICE_ACCESS_SELF', { device_id: payload.device_id });
+          if (offList) throw new DomainError('DEVICE_ACCESS_SELF', { device_id: payload.device_id });
         }
         // 5. the whole profile, version + 1 (N-4)
         const profile_version = version + 1;
@@ -169,7 +167,8 @@ export function registerSetDeviceProfile(app: FastifyInstance, deps: HubDeps): v
         const becameEveryone = before.access === 'listed' && next.access === 'everyone';
         const sessions = JSON.parse(device.sessions) as SessionRow[];
         for (const s of sessions) {
-          const removed = next.access === 'listed' && (s.staff_id === null || !next.staff_ids.includes(s.staff_id));
+          // ⚠️ 05a v1.0.14 HA-7: the list binds staff sessions only; a switch to everyone still ends admin sessions (M-6)
+          const removed = s.kind === 'staff' && next.access === 'listed' && (s.staff_id === null || !next.staff_ids.includes(s.staff_id));
           if (removed || (becameEveryone && s.kind === 'admin')) {
             endSession(ctx.tx, s, 'forced', editor, editor, ctx.actor.deviceId);
           }

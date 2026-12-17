@@ -118,7 +118,7 @@ describe('kitchen screens page', () => {
     expect(dialog?.textContent).toContain('Use as Pass tablet for…');
     // 05a K-2: the asked-for device comes first, linking to its edit form
     expect(dialog?.querySelector<HTMLElement>('[data-device]')?.dataset['device']).toBe('T5');
-    expect(dialog?.querySelector('[data-device="T5"] a')?.getAttribute('href')).toBe('/staff/#/devices?edit=T5');
+    expect(dialog?.querySelector('[data-device="T5"] a')?.getAttribute('href')).toBe('/admin#edit=T5');
   });
 
   it('[03b Q-48] warnings name the station, also an archived one; without HK6 fields → ids shown', async () => {
