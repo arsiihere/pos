@@ -93,7 +93,6 @@ export const EN = {
   // ⚠️ Changed by 05a v1.0.14 (HA-9, QA28 #6): templates of suggestDeviceName, N = the next free number
   'approve.suggest_kiosk': 'Counter {n}',
   'approve.suggest_tablet': 'Tablet {n}',
-  'approve.suggest_kds_of': '{station} screen',
   'approve.dropped_phone': '{screens} is not offered on a phone — taken off.',
   'approve.dropped_tablet': '{screens} is not offered on a tablet — taken off.',
   'approve.dropped_cashier_kiosk': '{screens} is not offered on a cashier screen — taken off.',

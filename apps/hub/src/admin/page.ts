@@ -31,7 +31,7 @@ const ctx = ${scriptJson({ ...ctx, offered: ctx.offered ?? { cashier_kiosk: scre
 const screen = document.getElementById('screen');
 const KDS_SILENT_MS = 120000; // Q8: a kitchen screen unseen for 2 min gets a warning
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-// ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list without inventory, QA27 #5)
+// ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list missing the 7th key, QA27 #5)
 const SCREEN_KEY = ${scriptJson(Object.fromEntries(SCREEN_KEYS.map((key) => [key, screenLabelKey(key)])))};
 const state = { editing: null, recovery: false, auth: null, deviceId: null, data: {}, tiles: {}, loadedAt: null, offline: false, notice: null, showRemoved: false, devicesWithRemoved: false, removedCount: null, lockoutsOpen: false, stopReconnect: null };
 function phone() {

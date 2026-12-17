@@ -1,6 +1,6 @@
 import { SCREEN_KEYS, screenLabelKey } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
-import { EN } from './strings';
+import { EN } from '../../src/lib/strings';
 
 // ⚠️ 05a v1.0.14 HA-8 (QA27 #5): a hub page's t() falls back to "Something went wrong. Try again." for a missing key,
 // so every screen key must have its label (the approve form showed that tile for `inventory`).

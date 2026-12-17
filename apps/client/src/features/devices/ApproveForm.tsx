@@ -71,7 +71,7 @@ export function usePlaces(api: DevicesApi) {
 }
 
 /** ⚠️ Changed by 05a v1.0.14 (HA-9, QA28 #6): one function (`suggestDeviceName`): the next free "Counter N" / "Tablet N"
- *  among the unrevoked devices (was a fixed "Counter 2"), "Ali's phone" once a person is picked, "{station} screen". */
+ *  among the unrevoked devices (was a fixed "Counter 2"), "Ali's phone" once a person is picked, "Kitchen screen" for a kds. */
 export function suggestName(hardware: DeviceType, firstPerson: string | null, existingNames: readonly string[] = [], station: string | null = null): string {
   const templates = {
     counter: t('devices.suggest.counter'),

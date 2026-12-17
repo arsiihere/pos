@@ -4616,7 +4616,7 @@ export const en = {
   'devices.suggest.counter': 'Counter {n}',
   'devices.suggest.tablet': 'Tablet {n}',
   'devices.suggest.phone': "{name}'s phone",
-  'devices.suggest.kds': '{station} screen',
+  'devices.suggest.kds': 'Kitchen screen · {station}',
   'devices.suggest.kds_none': 'Kitchen screen',
   // ⚠️ 05a v1.0.14 HA-10 (QA28 #7): a type switch keeps the choices and says what it took off
   'devices.form.dropped_phone': '{screens} is not offered on a phone — taken off.',

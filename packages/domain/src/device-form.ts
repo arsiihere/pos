@@ -36,7 +36,7 @@ export interface NameTemplates {
 /**
  * HA-9: the suggested device name. Kiosk "Counter N", tablet "Tablet N" with N the smallest n ≥ 1 no device in
  * `existingNames` (unrevoked devices) has; phone "{person}'s phone" ('' before a person is picked); kds
- * "{station} screen" ("Kitchen screen" before a station is picked).
+ * "Kitchen screen · {station}" ("Kitchen screen" before a station is picked; the kds name is unchanged).
  */
 export function suggestDeviceName(
   kind: string | null,

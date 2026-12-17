@@ -117,7 +117,7 @@ const end = document.getElementById('approve_end');
 const back = document.getElementById('approve_back');
 const topBanner = document.getElementById('approve_banner');
 const KIND_KEY = { cashier_kiosk: 'approve.kind_cashier', tablet: 'approve.kind_tablet', phone: 'approve.kind_phone', kds: 'approve.kind_kitchen' };
-// ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list without inventory, QA27 #5)
+// ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list missing the 7th key, QA27 #5)
 const SCREEN_KEY = ${scriptJson(Object.fromEntries(SCREEN_KEYS.map((key) => [key, screenLabelKey(key)])))};
 const KIND_ICON = { cashier_kiosk: 'screen', tablet: 'tablet', phone: 'phone', kds: 'flame' };
 // Crockford base32 without I L O U (M44 display codes).
@@ -323,7 +323,7 @@ async function approveForm(auth, deviceId, values) {
     return { access: 'everyone', staffIds: [], screens: ['takeaway', 'cashier', 'manager'] };
   };
   // ⚠️ Changed by 05a v1.0.14 (HA-9, QA28 #6): one function, the next free "Counter N" / "Tablet N" (was a fixed "Counter 2").
-  const nameTemplates = { counter: T['approve.suggest_kiosk'], tablet: T['approve.suggest_tablet'], phone: T['approve.suggest_phone_of'], kds: T['approve.suggest_kds_of'], kdsNone: T['approve.suggest_kds'] };
+  const nameTemplates = { counter: T['approve.suggest_kiosk'], tablet: T['approve.suggest_tablet'], phone: T['approve.suggest_phone_of'], kds: T['approve.preview_kds_name'], kdsNone: T['approve.suggest_kds'] };
   const suggestName = (k) => {
     const st = stations.find((item) => item.station_id === stationId);
     return suggestDeviceName(k, existingNames, nameTemplates, personName(profile.staffIds[0]) || null, st ? st.name : null);

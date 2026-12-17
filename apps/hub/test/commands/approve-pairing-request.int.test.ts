@@ -274,7 +274,8 @@ describe('ApprovePairingRequest', () => {
       actor_id: 'S_OWNER',
       device_id: 'hub-admin',
       // 05a §6.3 v2 payload (task 33): the suggested name and the §6.3 kiosk default.
-      payload: { display_code: 'ABS123', device_type: 'cashier_kiosk', device_name: EN['approve.suggest_kiosk'], access: 'everyone', screens: ['takeaway', 'cashier', 'manager'] },
+      // ⚠️ Changed by 05a v1.0.14 (HA-9, QA28 #6): the next free "Counter N" — this hub has no counter yet
+      payload: { display_code: 'ABS123', device_type: 'cashier_kiosk', device_name: EN['approve.suggest_kiosk'].replace('{n}', '1'), access: 'everyone', screens: ['takeaway', 'cashier', 'manager'] },
     });
     expect((sent[0]!.payload as Record<string, unknown>).station_id).toBeUndefined();
     expect(textOf(form())).toContain(EN['errors.PAIRING_REQUEST_NOT_FOUND']);

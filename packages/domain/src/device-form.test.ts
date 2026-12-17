@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SCREEN_KEYS, screensOffered } from './screens';
 import { adminEndedLine, adminIdleNote, adminIdleTtlMs, deviceKindLine, pinDotCount, profileForKind, screenLabelKey, suggestDeviceName, type FormProfile } from './device-form';
 
-const T = { counter: 'Counter {n}', tablet: 'Tablet {n}', phone: "{name}'s phone", kds: '{station} screen', kdsNone: 'Kitchen screen' };
+const T = { counter: 'Counter {n}', tablet: 'Tablet {n}', phone: "{name}'s phone", kds: 'Kitchen screen · {station}', kdsNone: 'Kitchen screen' };
 const W = { phone: 'Phone', tablet: 'Tablet', cashier: 'Cashier screen', kds: 'Kitchen screen · {station}', only: '{names} only', everyone: 'everyone' };
 
 describe('[05a v1.0.14 HA-3] adminIdleTtlMs', () => {
@@ -33,7 +33,7 @@ describe('[05a v1.0.14 HA-9] suggestDeviceName (#6)', () => {
     expect(suggestDeviceName('phone', [], T, null, null)).toBe('');
     expect(suggestDeviceName('phone', [], T, 'Ali', null)).toBe("Ali's phone");
     expect(suggestDeviceName('kds', [], T, null, null)).toBe('Kitchen screen');
-    expect(suggestDeviceName('kds', [], T, null, 'Grill')).toBe('Grill screen');
+    expect(suggestDeviceName('kds', [], T, null, 'Grill')).toBe('Kitchen screen · Grill');
     expect(suggestDeviceName(null, [], T, null, null)).toBe('');
   });
 });
