@@ -11,6 +11,7 @@ import type { AlertRow } from './store';
 import { FromLine, Ico, Tags, WaitRing, chipOf, detailLine, tableOf, toneOf } from './ui';
 import { handoverDetailsText, titleText } from './labels';
 import { counterReady03b, escalatedWho03b } from './labels-03b';
+import { oneNoApprover } from './one-state';
 
 // 01d §8.1 B01 (frames BannerUrgent, BannerStack, BannerResult, BannerKiosk, BannerPhone, BannerPortrait, DQ1, DQ3):
 // floating cards at the top-end under the top bar, at most 2 (newest on top), then the maroon "{n} more new ·
@@ -285,7 +286,8 @@ export function Banners({
   }, [results]);
   // ⚠️ 01d v1.3.38 QA25-3: the requests are the stack's — never a card of their own in the list below
   const stackIds = new Set(lockOnly || variant === 'sheet' ? [] : requests.map((r) => r.alert_id));
-  const shown = banners.filter((b) => !stackIds.has(b.alert_id) && !(b.kind === 'request_result' && pendingHandovers.isHandoverResult(b.alert_id)));
+  // ⚠️ 01d v1.3.42 QA28-5 (QA27 #22): one "No one can approve requests" card, never 3–4 stacked (one-state.ts)
+  const shown = oneNoApprover(banners).filter((b) => !stackIds.has(b.alert_id) && !(b.kind === 'request_result' && pendingHandovers.isHandoverResult(b.alert_id)));
   // ⚠️ 01d v1.3.11 §8.1 B01 (owner 2026-11-29 QA-R4, UX-8): one Running late banner at a time (the first in the store's
   // order, the newest); the others wait in the Inbox and count into "{n} more new"
   const firstSlip = shown.find((b) => b.kind === SLIP_KIND);

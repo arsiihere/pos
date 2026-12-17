@@ -3,6 +3,7 @@ import { mount, type Mounted } from '../../../test/dom';
 import { MIN, NOW, VOID_CARD, row } from '../../../test/alert-rows';
 import { Banners } from './Banner';
 import { Inbox, inboxSections } from './Inbox';
+import { oneNoApprover } from './one-state';
 import { createAlertStore } from './store';
 import { OpenCard } from './ui';
 import { fakeTimers, recordingSink, view } from './test-fakes';
@@ -87,5 +88,30 @@ describe('[05 v1.0.50 QD-13, R3-20] every request card names its bill and its ty
     const c = show(card('shift_variance', { requester: 'Ali', details: { amount: -55_000, counted_minor: 5_450_000, expected_minor: 5_505_000 } }));
     expect(c.title).toContain('Cash difference');
     expect(c.det).toContain('Counted Rs 54,500 · Should be Rs 55,050');
+  });
+});
+
+// ⚠️ 01d v1.3.42 QA28-5 (QA27 #22): after Start day the hub raised 3–4 no_approver alerts (one per permission); the
+// banners stacked them over the menu grid. One rule (one-state.ts `oneNoApprover`) for the banners and the Inbox.
+describe('[01d v1.3.42 QA28-5] one "No one can approve requests" banner, never a stack', () => {
+  const na = (i: number) =>
+    row({ alert_id: `NA-${i}`, kind: 'no_approver', family: 'action', set: 'recipient', raised_at: NOW - (5 - i) * 1000, lock: { kind_label_key: 'alert.no_approver.lock', table_code: null, point_code: null, requester_name: null }, card: { kind_label_key: 'alert.no_approver.card', table_code: null, point_code: null, requester_name: null, device_name: null, details: null } });
+
+  it('four open no_approver rows: the banners show one card (the newest) and count none into "more new"', () => {
+    const rows = [na(3), na(2), na(1), na(0)];
+    m = mount();
+    m.render(<Banners banners={rows} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    expect([...m.container.querySelectorAll('.abn')].map((e) => e.getAttribute('data-alert'))).toEqual(['NA-3']);
+    expect(m.container.querySelector('[data-more-new]')).toBeNull();
+    expect((m.container.textContent ?? '').split('No one can approve requests right now').length - 1).toBe(1);
+  });
+
+  it('shown = the one rule: the banner and the Inbox keep the same row', () => {
+    const rows = [na(0), na(2), na(1)];
+    expect(oneNoApprover(rows).map((r) => r.alert_id)).toEqual(['NA-2']);
+    expect(inboxSections(rows).open.map((r) => r.alert_id)).toEqual(['NA-2']);
+    m = mount();
+    m.render(<Banners banners={rows} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    expect([...m.container.querySelectorAll('.abn')].map((e) => e.getAttribute('data-alert'))).toEqual(['NA-2']);
   });
 });
