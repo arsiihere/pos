@@ -1,6 +1,7 @@
 import { UNDO_DONE_MS, type LineDetail } from '@pos/domain';
 import { KdsStationBody, StationPlanBody, type WsServerMessage } from '@pos/events';
 import type { KdsNowLine, KdsSnapshot, KdsStore } from './contracts';
+import { refundedAfterDay } from './refunded-day';
 
 // 03b v1.0.8 §3.3, §6.14, §6.16, §6.17 (K1): the KDS store of the station this screen's session belongs to.
 // - `catch_up` (sent on every (re)connect) replaces everything: Now rows from `kds_station.now`, details from both
@@ -256,6 +257,8 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
     arrived = new Map();
     leaving = new Map();
     archived = null;
+    // ⚠️ 03b v1.0.48 KQ28-5: a catch-up with the day not open ends the refunded notes (a close missed while offline)
+    refunded = refundedAfterDay(refunded, { day_open: rest.day_open });
     return true;
   }
 
@@ -340,9 +343,11 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
       }
       case 'BusinessDayOpened':
         meta = { ...meta, day_open: true };
+        refunded = refundedAfterDay(refunded, { event: type }); // ⚠️ 03b v1.0.48 KQ28-5
         return true;
       case 'BusinessDayClosed':
         meta = { ...meta, day_open: false };
+        refunded = refundedAfterDay(refunded, { event: type }); // ⚠️ 03b v1.0.48 KQ28-5
         return true;
       case 'LanesSet': {
         const lanes_on = int(p['lanes_on']);

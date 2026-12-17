@@ -1,9 +1,10 @@
+import { UNDO_DONE_MS } from '@pos/domain';
 import { useEffect, useReducer } from 'react';
 
 /**
  * ⚠️ 03b v1.0.42 KQ24-7 (QA24-7, lead ruling 12 Dec): ONE tap rule for the Pass and the KDS — every place that shows or
  * acts on these reads them here.
- * (1) "Done already? Tap again" shows for CONFIRM_MS after it appears; while it shows, a tap on it is its confirm (a
+ * (1) "Done already? Tap again" shows for CONFIRM_MS (⚠️ v1.0.48 KQ28-4: 30 s) after it appears; while it shows, a tap on it is its confirm (a
  *     finger that went down while it showed counts, KQ18-6); after, a tap on Done is a new Done.
  * (2) A button that takes the place of the one just tapped — the Undo in Done's place (KDS row, Pass takeover row, Pass
  *     line), Hand over in Ready's place (KQ21-F1) — ignores taps for UNDO_GUARD_MS after it appears, and is SHOWN inert
@@ -11,7 +12,12 @@ import { useEffect, useReducer } from 'react';
  * Was: the Pass ask never expired (QA24-7: 23:35 → 23:53), the Pass guard was 1 s and the KDS had none (a habitual second
  * tap 1.5 s after a Done undid it).
  */
-export const CONFIRM_MS = 5_000;
+/**
+ * ⚠️ 03b v1.0.48 KQ28-4 (QA27 #27: "needs a fast second tap, and a slow one does nothing"): 30 s, the Undo window's
+ * length (`UNDO_DONE_MS`) — a cook with busy hands taps again when they can; the ask still ends by itself (KQ24-7).
+ * Was 5 s.
+ */
+export const CONFIRM_MS = UNDO_DONE_MS;
 export const UNDO_GUARD_MS = 2_500;
 /**
  * ⚠️ 03b v1.0.43 KQ25-6 (QA25-6): Hand over in Ready's place ignores taps for 0.8 s — enough for an accidental double

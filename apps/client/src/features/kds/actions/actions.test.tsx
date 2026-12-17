@@ -140,7 +140,7 @@ describe('[03b §3.2] KDS taps', () => {
     m.click(m.button('Done', card('B')));
     await flush();
     expect(card('B').querySelector('.btn--confirm')).not.toBeNull();
-    timers.advance(5_000);
+    timers.advance(CONFIRM_MS);
     await flush();
     expect(card('B').querySelector('.btn--confirm')).toBeNull();
     expect(card('B').querySelector('.btn--done')).not.toBeNull();
@@ -242,7 +242,7 @@ describe('[03b §3.2] KDS taps', () => {
 
   // ⚠️ 03b v1.0.33 KQ18-6 (QA18-6, lead 10 Dec): the orange "Tap again" on screen when the finger goes down is the confirm,
   // even if its 5 s line runs out before the finger lifts (QA18: a second tap ~6 s later "did nothing" while it showed)
-  it('[03b v1.0.33 KQ18-6] QA18-6: a press on the shown "Tap again" confirms even when its 5 s line ends before the finger lifts', async () => {
+  it('[03b v1.0.33 KQ18-6] QA18-6: a press on the shown "Tap again" confirms even when its line (CONFIRM_MS) ends before the finger lifts', async () => {
     const calls: Calls = [];
     const timers = fakeTimers();
     const api = fakeApi({ doneItem: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 8_000, cook_ms: 1_200_000 }, 422), { ok: true, data: { done: ['A'] } }] }, calls);
@@ -252,11 +252,11 @@ describe('[03b §3.2] KDS taps', () => {
     await flush();
     const btn = card('A').querySelector('.btn--confirm')!;
     expect(btn).not.toBeNull();
-    timers.advance(4_900);
+    timers.advance(CONFIRM_MS - 100);
     act(() => {
       btn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
     });
-    // the line's 5 s run out while the finger is down: the button goes back to Done (the same element)
+    // the line's CONFIRM_MS (⚠️ v1.0.48 KQ28-4: 30 s) run out while the finger is down: the button goes back to Done (the same element)
     timers.advance(200);
     await flush();
     expect(card('A').querySelector('.btn--confirm')).toBeNull();
@@ -481,7 +481,7 @@ describe('[03b §3.2] KDS taps', () => {
   // ⚠️ 03b v1.0.27 KQ12-2 (QA12-18): "Done already? Tap again" stays at least 3 s after it appears — a re-render, a
   // frame for the row, another row's tap, a lost reply elsewhere or an earlier line's timer on the same row never clears
   // it sooner; it goes at MESSAGE_MS after it appeared
-  it('[03b v1.0.27 KQ12-2] the early-Done confirm stays at least 3 s: frames, ticks and other rows\' taps for 2.9 s leave it shown; it goes at MESSAGE_MS', async () => {
+  it('[03b v1.0.27 KQ12-2] the early-Done confirm stays at least 3 s: frames, ticks and other rows\' taps for 2.9 s leave it shown; it goes at CONFIRM_MS', async () => {
     const calls: Calls = [];
     const timers = fakeTimers();
     const askA = apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 60_000, cook_ms: 360_000 }, 422);
@@ -548,9 +548,9 @@ describe('[03b §3.2] KDS taps', () => {
       ['doneItem', { order_item_id: 'A' }],
       ['doneItem', { order_item_id: 'A' }],
     ]);
-    await step(1_800); // t = 6 900: < MESSAGE_MS after it appeared
+    await step(CONFIRM_MS - 3_100 - 100); // ⚠️ v1.0.48 KQ28-4: < CONFIRM_MS (30 s) after it appeared at t = 2 000
     expect(confirm()).not.toBeNull();
-    await step(100); // t = 7 000: MESSAGE_MS after it appeared
+    await step(100); // CONFIRM_MS after it appeared
     expect(confirm()).toBeNull();
     expect(card('A').querySelector('.btn--done')).not.toBeNull();
   });
@@ -581,7 +581,27 @@ describe('[03b v1.0.42 KQ24-7] the KDS tap rule', () => {
     expect(calls).toEqual([['undoDone', { order_item_id: 'A' }]]);
   });
 
-  it('the "Done already?" ask goes at CONFIRM_MS (5 s); a Done after it is a new Done (no confirm)', async () => {
+  // ⚠️ 03b v1.0.48 KQ28-4 (QA27 #27): "needs a fast second tap, and a slow one does nothing" — a tap 20 s later confirms
+  it('[03b v1.0.48 KQ28-4] a slow second tap (20 s after the ask) is its confirm', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const api = fakeApi({ doneItem: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 60_000, cook_ms: 360_000 }, 422), { ok: true, data: { done: ['A'] } }] }, calls);
+    m = mount();
+    m.render(<Harness api={api} rows={[row('A', { stage: 'cooking', started_at: 0 })]} nowMs={60_000} mode="two_tap" timers={timers} />);
+    m.click(m.button('Done', card('A')));
+    await flush();
+    await act(async () => timers.advance(20_000));
+    const confirm = card('A').querySelector('.btn--confirm');
+    expect(confirm, 'the ask still shows 20 s later').not.toBeNull();
+    m.click(confirm);
+    await flush();
+    expect(calls).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A', confirm: true }],
+    ]);
+  });
+
+  it('the "Done already?" ask goes at CONFIRM_MS (⚠️ 03b v1.0.48 KQ28-4: 30 s); a Done after it is a new Done (no confirm)', async () => {
     const calls: Calls = [];
     const timers = fakeTimers();
     const ask = apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 60_000, cook_ms: 360_000 }, 422);

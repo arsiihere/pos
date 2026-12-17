@@ -176,6 +176,16 @@ test.beforeAll(async ({ browser }) => {
   expect(answered.status, await answered.text()).toBe(200);
   await expect(ui.sheet(s2.page).locator('.bdg', { hasText: /Comped/ }).first()).toBeVisible({ timeout: 15_000 });
   await s2.context.close();
+  // ⚠️ 03b v1.0.48 KQ28-1 / 02a v1.1.35 DN-105 (owner ruling 11): T6's Raita and Kheer (the counter's, done at fire) wait
+  // on the Pass now, not at the counter — the Pass hands them to Bilal, so T6 has food with the waiter and "Serve · n
+  // ready" opens Mark served (QA25T-15) as before (food only at the Pass reads "n at the Pass", DN-101)
+  const ps = await ui.screenOn(browser, g.baseURL, g.pass);
+  await ui.signIn(ps.page, PEOPLE.kashif.name, PEOPLE.kashif.pin);
+  await expect(ui.passCard(ps.page, 'T6').locator('.pl', { hasText: 'Kheer' })).toBeVisible({ timeout: 15_000 });
+  // ⚠️ 03b v1.0.48 KQ28-6 (owner ruling 17): the Pass person taps Ready on each counter row first
+  for (const dish of ['Raita', 'Kheer']) await ui.passCounterReady(ui.passCard(ps.page, 'T6'), dish);
+  await ui.passHandOver(ps.page, 'T6', 'Bilal');
+  await ps.context.close();
   g.minutes(40);
 });
 test.afterAll(async () => {

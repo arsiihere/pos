@@ -389,7 +389,7 @@ describe('[03b #126 R3-M-3] live station metadata on a routed point', () => {
     expect(engine().lines.K1).toMatchObject({ station_id: FX.station, point_id: 'TA' });
     const first = frames()[0]!;
     expect(Object.keys(first).indexOf('stations')).toBeLessThan(Object.keys(first).indexOf('lines'));
-    expect(first.stations).toEqual([{ station_id: FX.station, name: nameOf(FX.station), lanes: { lanes_on: 1, lane_count: 1 }, dark: false, screenless: true }]);
+    expect(first.stations).toEqual([{ station_id: FX.station, name: nameOf(FX.station), lanes: { lanes_on: 1, lane_count: 1 }, dark: false, screenless: true, ready_at_once: false }]);
     expect(first.lines.map((l) => [l.order_item_id, l.station_id])).toEqual([['K1', FX.station]]);
 
     // the engine moves K1 to its alternate (a capacity re-plan): the alternate's station and K1's details again
@@ -399,7 +399,7 @@ describe('[03b #126 R3-M-3] live station metadata on a routed point', () => {
     await new Promise((r) => setTimeout(r, 30));
     const later = frames().slice(before);
     expect(later).toHaveLength(1);
-    expect(later[0]!.stations).toEqual([{ station_id: FX.zoneStation, name: nameOf(FX.zoneStation), lanes: { lanes_on: 1, lane_count: 1 }, dark: false, screenless: true }]);
+    expect(later[0]!.stations).toEqual([{ station_id: FX.zoneStation, name: nameOf(FX.zoneStation), lanes: { lanes_on: 1, lane_count: 1 }, dark: false, screenless: true, ready_at_once: false }]);
     expect(later[0]!.lines.map((l) => [l.order_item_id, l.station_id])).toEqual([['K1', FX.zoneStation]]);
     // a commit that references nothing new sends no station again
     hub.deps.writer.run((tx) => tx.append([{ stream_type: 'order', stream_id: 'O126', event_type: 'OrderBoosted', schema_version: 1, payload: { order_id: 'O126' }, occurred_at: hub.clock.branchNow(), actor_id: null, device_id: 'hub' }]));
