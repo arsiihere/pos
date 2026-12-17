@@ -150,6 +150,33 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing settings form', () => {
     expect((writes(calls, 'PUT')[1]?.body as { expected_version: string }).expected_version).toBe('v2');
   });
 
+  it('[01a v2.19 ST-4] QA27 #11: Discount reasons — rename, add and remove on the page; saved in the document, codes kept', async () => {
+    const calls = await render();
+    const group = m.container.querySelector('[data-group="discount-reasons"]')!;
+    const inputs = () => [...m.container.querySelectorAll<HTMLInputElement>('[data-group="discount-reasons"] input[name="discount_reasons"]')];
+    expect(inputs().map((i) => i.value)).toEqual(DOC.discount_reasons.map((r) => r.label));
+    setValue(inputs()[0]!, 'Loyal guest');
+    const add = [...group.querySelectorAll('button')].find((b) => b.textContent === t('billing.reasons.add'))!;
+    act(() => add.click());
+    setValue(inputs().at(-1)!, 'Eid offer');
+    act(() => group.querySelector<HTMLButtonElement>('[data-reason-remove]')!.click());
+    await save();
+    const body = writes(calls, 'PUT')[0]?.body as typeof DOC;
+    const loyal = body.discount_reasons.find((r) => r.label === 'Loyal guest');
+    expect(loyal).toBeUndefined(); // the first row (now "Loyal guest") was removed
+    expect(body.discount_reasons.at(-1)).toEqual({ code: 'eid_offer', label: 'Eid offer' });
+    expect(body.discount_reasons.slice(0, -1)).toEqual(DOC.discount_reasons.slice(1));
+  });
+
+  it('[01a v2.19 ST-4] an empty reason is refused before sending, with the reason count / length text', async () => {
+    const calls = await render();
+    const inputs = [...m.container.querySelectorAll<HTMLInputElement>('[data-group="discount-reasons"] input[name="discount_reasons"]')];
+    setValue(inputs[0]!, '  ');
+    await save();
+    expect(writes(calls, 'PUT')).toEqual([]);
+    expect(m.container.querySelector('[data-group="discount-reasons"] .pos-field__error')?.textContent).toBe('Each reason is 1 to 30 characters.');
+  });
+
   it('[A-1 (3)] a value outside the A-1 (3) bounds is refused before sending', async () => {
     const calls = await render();
     setValue(input('service_charge_bp') as HTMLInputElement, '31');

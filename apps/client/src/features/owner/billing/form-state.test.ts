@@ -174,3 +174,34 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing form state', () => {
     expect(fieldFor('payment_modes.0.tax_rate_bp')).toBe('payment_modes.0.tax_rate_bp');
   });
 });
+
+describe('[01a v2.19 ST-4] discount reasons (QA27 #11): edited on the Billing page, codes kept', () => {
+  it('the loaded reasons are the draft; renaming keeps the code; a new reason gets a code from its label, never a taken one', () => {
+    const draft = toDraft(doc);
+    expect(draft.discount_reasons.map((r) => r.label)).toEqual(['Regular customer', 'Staff', 'Owner guest', 'Complaint', 'Other']);
+    draft.discount_reasons[0] = { ...draft.discount_reasons[0]!, label: 'Loyal guest' };
+    draft.discount_reasons.splice(1, 1); // Staff removed in this edit
+    draft.discount_reasons.push({ code: null, label: 'Eid offer!' }, { code: null, label: 'Staff' }, { code: null, label: '۱۰ فیصد' });
+    const built = build(draft, doc);
+    expect(built.ok && built.body.discount_reasons).toEqual([
+      { code: 'regular_customer', label: 'Loyal guest' },
+      { code: 'owner_guest', label: 'Owner guest' },
+      { code: 'complaint', label: 'Complaint' },
+      { code: 'other', label: 'Other' },
+      { code: 'eid_offer', label: 'Eid offer!' },
+      { code: 'staff_2', label: 'Staff' },
+      { code: 'reason', label: '۱۰ فیصد' },
+    ]);
+  });
+
+  it('1–10 reasons of 1–30 characters; two equal names (any case) are refused', () => {
+    const draft = toDraft(doc);
+    expect(build({ ...draft, discount_reasons: [] }, doc)).toEqual({ ok: false, errors: { discount_reasons: 'reasons_count' } });
+    const eleven = Array.from({ length: 11 }, (_, i) => ({ code: null, label: `R${i}` }));
+    expect(build({ ...draft, discount_reasons: eleven }, doc)).toEqual({ ok: false, errors: { discount_reasons: 'reasons_count' } });
+    expect(build({ ...draft, discount_reasons: [{ code: null, label: '  ' }] }, doc)).toEqual({ ok: false, errors: { discount_reasons: 'reason_length' } });
+    expect(build({ ...draft, discount_reasons: [{ code: null, label: 'x'.repeat(31) }] }, doc)).toEqual({ ok: false, errors: { discount_reasons: 'reason_length' } });
+    expect(build({ ...draft, discount_reasons: [{ code: null, label: 'Staff' }, { code: 'staff', label: 'staff ' }] }, doc)).toEqual({ ok: false, errors: { discount_reasons: 'reasons_duplicate' } });
+    expect(fieldFor('discount_reasons.2.label')).toBe('discount_reasons');
+  });
+});

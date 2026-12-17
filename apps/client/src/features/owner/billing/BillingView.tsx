@@ -3,6 +3,7 @@ import { usePhone } from '../../../app/phone';
 import type { BillingDocument, CloudAdmin, Jurisdiction, TaxClass } from '../../../api/cloud-admin';
 import { ActionBar } from '../../../components/ActionBar';
 import { Banner } from '../../../components/Banner';
+import { Icon } from '../../../components/Icon';
 import { BusyButton } from '../../../components/BusyButton';
 import { Skeleton } from '../../../components/Skeleton';
 import { StaleBanner } from '../../../components/StaleBanner';
@@ -21,6 +22,8 @@ import {
   build,
   changedFields,
   ORDER_TYPES,
+  REASON_MAX_CHARS,
+  REASONS_MAX,
   referenceError,
   SHOW_KEYS,
   splitLines,
@@ -310,6 +313,49 @@ function BillingForm({
           {text('advance_daily_cap_minor', t('billing.advance_cap'), draft.advance_cap, (v) => set({ advance_cap: v }), t('billing.advance_cap_help'), true)}
           {text('drawer_drop_limit_minor', t('billing.drawer_drop'), draft.drawer_drop, (v) => set({ drawer_drop: v }), t('billing.drawer_drop_help'), true)}
           {text('open_bill_flag_minutes', t('billing.open_bill'), draft.open_bill_flag_minutes, (v) => set({ open_bill_flag_minutes: v }), t('billing.open_bill_help'), true)}
+        </section>
+
+        {/* ⚠️ 01a v2.19 ST-4 (QA28, QA27 #11): the discount reasons a cashier picks; a stored reason keeps its code */}
+        <section className={`pos-section pos-settings${errors['discount_reasons'] !== undefined ? ' pos-field--error' : ''}`} data-group="discount-reasons">
+          <div className="pos-section__head">
+            <h2>{t('billing.reasons')}</h2>
+            <p>{t('billing.reasons_help')}</p>
+          </div>
+          {draft.discount_reasons.map((reason, i) => (
+            <div key={i} className="pos-row">
+              <input
+                className="pos-input"
+                name="discount_reasons"
+                aria-label={fill(t('billing.reasons.label_n'), { n: String(i + 1) })}
+                value={reason.label}
+                onChange={(e) => set({ discount_reasons: draft.discount_reasons.map((r, j) => (j === i ? { ...r, label: e.target.value } : r)) })}
+              />
+              <button
+                type="button"
+                className="pos-btn"
+                data-reason-remove=""
+                aria-label={fill(t('billing.reasons.remove_n'), { name: reason.label })}
+                disabled={draft.discount_reasons.length <= 1}
+                onClick={() => set({ discount_reasons: draft.discount_reasons.filter((_, j) => j !== i) })}
+              >
+                <Icon name="x" />
+              </button>
+            </div>
+          ))}
+          {errors['discount_reasons'] !== undefined && (
+            <span className="pos-field__error">{fill(t(`billing.err.${errors['discount_reasons']}` as MessageKey), { n: String(REASONS_MAX), max: String(REASON_MAX_CHARS) })}</span>
+          )}
+          <div className="pos-row">
+            <button
+              type="button"
+              className="pos-btn"
+              disabled={draft.discount_reasons.length >= REASONS_MAX}
+              onClick={() => set({ discount_reasons: [...draft.discount_reasons, { code: null, label: '' }] })}
+            >
+              <Icon name="plus" />
+              {t('billing.reasons.add')}
+            </button>
+          </div>
         </section>
 
         <section className="pos-section pos-settings">
