@@ -28,6 +28,7 @@ import { formatRupees, parseRupees } from '../money';
 import { Page } from '../Shell';
 import { AppliesToDialog } from './AppliesToDialog';
 import { ChoiceBranchRow } from './ChoiceBranchRow';
+import { useRowSaves } from '../../../components/BranchRow';
 import { canBeKitchenItem, findChoiceGroup, targetName } from './choice';
 import { MenuRetry, useMenuPages } from './useMenuPages';
 
@@ -216,11 +217,14 @@ function Editor({
   const { key, renew } = useIdempotencyKey();
   const down = useCloudDown(api);
   const leave = useLeave();
+  const { register, saveAll } = useRowSaves();
   const phone = usePhone();
   const branchName = useBranchName();
 
   const archived = group !== null && group.archived_at !== null;
   const readOnly = !canEditTenant || archived;
+  // ⚠️ 01c v1.8 ST-5: without tenant rights the branch rows stay editable (§8 Read-only), so the page Save stays for them
+  const rowsOnly = !canEditTenant && !archived && group !== null;
   const title = group === null ? t('choice_group.new_title') : group.name;
   const items = useMemo(() => new Map(menu.items.map((item) => [item.item_id, item])), [menu]);
   const kitchenItems = menu.items.filter(canBeKitchenItem).sort((a, b) => a.name.localeCompare(b.name));
@@ -421,6 +425,13 @@ function Editor({
   }
 
   async function save() {
+    if (rowsOnly) {
+      setBusy(true);
+      const rowsSaved = await saveAll();
+      setBusy(false);
+      if (rowsSaved) navigate('/choice-groups');
+      return;
+    }
     if (!validate()) return;
     if (group === null) {
       setBusy(true);
@@ -452,19 +463,25 @@ function Editor({
       showError(result.error);
       return;
     }
-    const done = () => (rowDirty.size === 0 ? navigate('/choice-groups') : leave(() => navigate('/choice-groups')));
-    if (Object.keys(patch).length === 0) {
-      done();
+    // ⚠️ 01c v1.8 ST-5 (QA28, QA27 #4): one Save — the changed branch rows first (each its own PUT and version; the
+    // group's PATCH can change their version, §5.4), then the group's own PATCH; leaves only when all saved.
+    setBusy(true);
+    if (!(await saveAll())) {
+      setBusy(false);
       return;
     }
-    setBusy(true);
+    if (Object.keys(patch).length === 0) {
+      setBusy(false);
+      navigate('/choice-groups');
+      return;
+    }
     const result = await api.patchModifierGroup(group.modifier_group_id, {
       expected_version: group.version,
       ...patch,
     });
     setBusy(false);
     if (result.ok) {
-      done();
+      navigate('/choice-groups');
       return;
     }
     showError(result.error);
@@ -499,7 +516,7 @@ function Editor({
     })),
     ...(errors.links !== undefined ? [{ target: 'cg-links', label: labels.links }] : []),
   ];
-  const saveButton = !readOnly && (
+  const saveButton = (!readOnly || rowsOnly) && (
     <BusyButton primary busy={busy} disabled={down || stale} onClick={() => void save()}>
       {group === null ? t('choice_group.create') : t('choice_group.save')}
     </BusyButton>
@@ -945,16 +962,16 @@ function Editor({
                   entry={entry}
                   items={items}
                   menuDone={menuDone}
-                  down={down}
                   archived={archived}
                   onDirty={onRowDirty}
+                  register={register}
                 />
               ))}
             </div>
           </section>
         )}
       </div>
-      {phone && !readOnly && <ActionBar>{saveButton}</ActionBar>}
+      {phone && (!readOnly || rowsOnly) && <ActionBar>{saveButton}</ActionBar>}
       {editing !== null && (
         <OptionSheet
           row={editing.row}

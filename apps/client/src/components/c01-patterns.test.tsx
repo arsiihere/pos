@@ -105,11 +105,10 @@ describe('[01c §8] shared 01c patterns', () => {
     expect(m.container.querySelector('.pos-dialog__body')?.textContent).toBe('Still in use. Archive or move what uses it first.');
   });
 
-  it('[01c Q15] BranchRow: collapsed to name + chips; row Save (.pos-btn--row) only when dirty; stale shows in the row only', async () => {
-    const onSave = vi.fn();
+  it('[01c Q15, v1.8 ST-5] BranchRow: collapsed to name + chips; no Save of its own, an "Unsaved" chip when dirty; stale and a problem show in the row', async () => {
     const onReload = vi.fn();
-    const row = (props: { dirty: boolean; stale?: boolean }) => (
-      <BranchRow name="Johar Town" chips={<span className="pos-chip">Counted</span>} onSave={onSave} onReload={onReload} {...props}>
+    const row = (props: { dirty: boolean; stale?: boolean; problem?: boolean }) => (
+      <BranchRow name="Johar Town" chips={<span className="pos-chip">Counted</span>} onReload={onReload} {...props}>
         <input name="inside" />
       </BranchRow>
     );
@@ -118,24 +117,30 @@ describe('[01c §8] shared 01c patterns', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(toggle.getAttribute('aria-label')).toBe('Johar Town');
     expect(m.container.querySelector('input[name="inside"]')).toBeNull();
-    expect(m.container.querySelector('.pos-btn--row')).toBeNull();
+    expect(m.container.querySelector('[data-unsaved]')).toBeNull();
     await click(toggle);
     expect(m.container.querySelector('input[name="inside"]')).not.toBeNull();
     await m.render(row({ dirty: true }));
     const brow = m.container.querySelector('.pos-brow')!;
     expect(brow.classList.contains('is-dirty')).toBe(true);
-    const save = brow.querySelector<HTMLButtonElement>('.pos-brow__head .pos-btn--row')!;
-    expect(save.textContent).toBe('Save');
-    expect(save.getAttribute('aria-label')).toBe('Save Johar Town');
-    expect(save.classList.contains('pos-btn--primary')).toBe(false);
-    await click(save);
-    expect(onSave).toHaveBeenCalledOnce();
+    expect(brow.querySelector('.pos-brow__head button:not(.pos-brow__toggle)')).toBeNull();
+    expect(brow.querySelector('[data-unsaved]')?.textContent).toBe('Unsaved');
     await m.render(row({ dirty: true, stale: true }));
     const body = m.container.querySelector('.pos-brow__body')!;
     expect(body.querySelector('[data-stale]')).not.toBeNull();
-    expect(m.container.querySelector('.pos-brow__head .pos-btn--row')).toBeNull();
+    expect(m.container.querySelector('[data-unsaved]')).toBeNull();
     await click(button(body, 'Reload'));
     expect(onReload).toHaveBeenCalledOnce();
     expect(body.querySelector('input[name="inside"]')).not.toBeNull();
+  });
+
+  it('[01c v1.8 ST-5] a problem inside a closed row opens it', async () => {
+    const m2 = m;
+    await m2.render(
+      <BranchRow name="Gulberg" chips={null} dirty problem onReload={() => {}}>
+        <input name="inside" />
+      </BranchRow>,
+    );
+    expect(m2.container.querySelector('input[name="inside"]')).not.toBeNull();
   });
 });

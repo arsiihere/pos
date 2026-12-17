@@ -732,8 +732,9 @@ export const en = {
   'in_use.open': 'Open',
   'removed.title': 'Removed',
   'removed.restore': 'Restore',
-  'brow.save': 'Save',
-  'brow.save_for': 'Save {branch}',
+  // ⚠️ 01c v1.8 ST-5: a changed branch row (the page Save saves it)
+  'brow.unsaved': 'Unsaved',
+  'brow.unsaved_for': '{branch}: unsaved changes',
   'c01.at_each_branch': 'At each branch',
   'c01.archived_shown': 'Archived shown',
   'c01.none_archived': 'Nothing archived',

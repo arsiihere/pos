@@ -6,7 +6,7 @@ import { usePhone } from '../../../app/phone';
 import { navigate } from '../../../app/router';
 import { ActionBar } from '../../../components/ActionBar';
 import { Banner } from '../../../components/Banner';
-import { BranchRow } from '../../../components/BranchRow';
+import { BranchRow, useRowSave, useRowSaves, type RegisterRowSave } from '../../../components/BranchRow';
 import { BusyButton } from '../../../components/BusyButton';
 import { ErrorSummary, type FixEntry } from '../../../components/ErrorSummary';
 import { Gone } from '../../../components/Gone';
@@ -206,17 +206,18 @@ function Editor({
   const [stale, setStale] = useState(false);
   const [gone, setGone] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [leaveAfterSave, setLeaveAfterSave] = useState(false);
   const [rowDirty, setRowDirty] = useState<ReadonlySet<string>>(new Set());
   const { key, renew } = useIdempotencyKey();
   const down = useCloudDown(api);
   const leave = useLeave();
+  const { register, saveAll } = useRowSaves();
   const phone = usePhone();
   const branchName = useBranchName();
 
   const archived = deal !== null && deal.archived_at !== null;
   const readOnly = !canEditTenant || archived;
+  // ⚠️ 01c v1.8 ST-5: without tenant rights the branch rows stay editable (§8 Read-only), so the page Save stays for them
+  const rowsOnly = !canEditTenant && !archived && deal !== null;
   const title = deal === null ? t('deal.new_title') : deal.name;
   const unitOf = (part: PartDraft): SaleUnit | null => items.get(part.choices[0]?.item_id ?? '')?.sale_unit ?? null;
 
@@ -274,17 +275,10 @@ function Editor({
     parts: t('deal.parts'),
   };
   const changed = [
-    ...(saved ? [] : deal === null ? (name.trim() !== '' || parts.length > 0 ? [labels.name ?? ''] : []) : Object.keys(patch).map((k) => labels[k] ?? k)),
+    ...(deal === null ? (name.trim() !== '' || parts.length > 0 ? [labels.name ?? ''] : []) : Object.keys(patch).map((k) => labels[k] ?? k)),
     ...[...rowDirty].map(branchName),
   ];
   useDirtyForm(changed.length === 0 || gone ? null : { name: name.trim() || title, fields: changed });
-  // After a saved PATCH with branch rows still unsaved, ask about the rows only (review M5): the guard sees the
-  // saved fields as clean once this render has registered, so the leave runs from an effect.
-  useEffect(() => {
-    if (!leaveAfterSave) return;
-    setLeaveAfterSave(false);
-    leave(() => navigate('/deals'));
-  }, [leaveAfterSave, leave]);
 
   const onRowDirty = useCallback((branchId: string, dirty: boolean) => {
     setRowDirty((prev) => {
@@ -346,6 +340,13 @@ function Editor({
   }
 
   async function save() {
+    if (rowsOnly) {
+      setBusy(true);
+      const rowsSaved = await saveAll();
+      setBusy(false);
+      if (rowsSaved) navigate('/deals');
+      return;
+    }
     if (!validate()) return;
     if (deal === null) {
       setBusy(true);
@@ -373,20 +374,23 @@ function Editor({
       showError(result.error);
       return;
     }
-    const done = () => (rowDirty.size === 0 ? navigate('/deals') : leave(() => navigate('/deals')));
-    if (Object.keys(patch).length === 0) {
-      done();
+    // ⚠️ 01c v1.8 ST-5 (QA28, QA27 #4): one Save — the changed branch rows first (each its own PUT and version), then
+    // the deal's own PATCH; the page leaves only when all saved, and never asks "Discard your changes?" after Save.
+    setBusy(true);
+    const rowsSaved = await saveAll();
+    if (!rowsSaved) {
+      setBusy(false);
       return;
     }
-    setBusy(true);
+    if (Object.keys(patch).length === 0) {
+      setBusy(false);
+      navigate('/deals');
+      return;
+    }
     const result = await api.patchDeal(deal.deal_id, { expected_version: deal.version, ...patch });
     setBusy(false);
     if (result.ok) {
-      if (rowDirty.size === 0) navigate('/deals');
-      else {
-        setSaved(true);
-        setLeaveAfterSave(true);
-      }
+      navigate('/deals');
       return;
     }
     showError(result.error);
@@ -444,7 +448,7 @@ function Editor({
       errorFor(`parts.${i}`).length > 0 ? [{ target: `deal-part-${i}`, label: fill(t('deal.part_n'), { n: String(i + 1) }) }] : [],
     ),
   ];
-  const saveButton = !readOnly && (
+  const saveButton = (!readOnly || rowsOnly) && (
     <BusyButton primary busy={busy} disabled={down || stale || picking !== null} onClick={() => void save()}>
       {deal === null ? t('deal.create') : t('deal.save')}
     </BusyButton>
@@ -820,13 +824,14 @@ function Editor({
                   down={down}
                   onDirty={onRowDirty}
                   onGone={() => setGone(true)}
+                  register={register}
                 />
               ))}
             </div>
           )}
         </section>
       </div>
-      {phone && !readOnly && <ActionBar>{saveButton}</ActionBar>}
+      {phone && (!readOnly || rowsOnly) && <ActionBar>{saveButton}</ActionBar>}
       {pickingPart !== undefined && (
         <ChoicePicker
           part={pickingIndex + 1}
@@ -871,6 +876,7 @@ function DealBranchRow({
   down,
   onDirty,
   onGone,
+  register,
 }: {
   api: CloudAdmin;
   deal: Deal;
@@ -879,6 +885,7 @@ function DealBranchRow({
   down: boolean;
   onDirty: (branchId: string, dirty: boolean) => void;
   onGone: () => void;
+  register: RegisterRowSave;
 }) {
   const branchName = useBranchName();
   const [stored, setStored] = useState(entry);
@@ -918,7 +925,7 @@ function DealBranchRow({
     else reset(next);
   }
 
-  async function save() {
+  async function save(): Promise<boolean> {
     setError(undefined);
     setPriceError(undefined);
     let override: number | null = null;
@@ -926,7 +933,7 @@ function DealBranchRow({
       const parsed = parseRupees(price);
       if (!parsed.ok || parsed.value > MAX_MINOR) {
         setPriceError(t('deal.price_invalid'));
-        return;
+        return false;
       }
       override = parsed.value;
     }
@@ -940,7 +947,7 @@ function DealBranchRow({
     if (result.ok) {
       if (result.data.branch === null) await reread();
       else reset(result.data.branch);
-      return;
+      return true;
     }
     const code = apiCode(result.error);
     if (code === 'CONFIG_STALE') setStale(true);
@@ -950,7 +957,10 @@ function DealBranchRow({
     else if (code === 'BRANCH_NOT_FOUND') setError(t('stock_item.branch_gone'));
     else if (code === 'VALIDATION_FAILED') setPriceError(t('deal.price_invalid'));
     else setError(errorText(result.error) ?? undefined);
+    return false;
   }
+  // ⚠️ 01c v1.8 ST-5: the page Save saves this row
+  useRowSave(register, stored.branch_id, dirty, save);
 
   const warn = omissions({ parts: deal.parts, branches: [stored] }, items);
   const chips = (
@@ -990,10 +1000,9 @@ function DealBranchRow({
       chips={chips}
       dirty={dirty}
       busy={busy}
-      disabled={down}
       stale={stale}
       error={error}
-      onSave={() => void save()}
+      problem={priceError !== undefined}
       onReload={() => void reread()}
     >
       <div className="pos-brow__grid">
