@@ -1,14 +1,14 @@
 /// <reference types="node" />
-import { DomainError, type DeviceType } from '@pos/domain';
+import { adminIdleTtlMs, DomainError, type DeviceType } from '@pos/domain';
 import { verify } from '@node-rs/argon2';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { HubDeps } from '../server.js';
 import { sha256hex } from '../lib/hash.js';
 import { Semaphore } from '../lib/semaphore.js';
-import { deviceProfile, listedAdminDeviceCount } from './device-profile.js';
+import { deviceProfile, adminDeviceCount } from './device-profile.js';
 import { currentDirectory } from './guards.js';
-import { checkDeviceAccess, checkPin } from './pin.js';
+import { checkPin } from './pin.js';
 import { registerRecoveryLinkRoute } from './recovery-link.js';
 import { createSession, endSession, findSessionByToken, isIdleExpired } from './session-store.js';
 
@@ -40,11 +40,8 @@ export function registerAdminRoutes(app: FastifyInstance, deps: HubDeps, semapho
         allowed: ['tablet', 'cashier_kiosk', 'phone'],
       });
     }
-    // 05a §3.5: before 00 §3.5 step 2; not counted, no argon2, memory only. An `everyone` device, or one with no
-    // profile (v1.0.1 R-1, as `everyone`), signs no admin in; a `listed` one only its people.
-    const profile = deviceProfile(device.device_id);
-    if (profile === undefined || profile.access === 'everyone') throw listedDeviceOnly();
-    checkDeviceAccess(device, body.staff_id, profile);
+    // ⚠️ 05a v1.0.14 HA-1 (QA28, owner ruling 16): hub admin opens on any paired staff device, whatever its access and
+    // list; the person's own (unmasked) access-hub-admin decides, inside the PIN transaction below.
     const outcome = await checkPin(
       {
         db: deps.db,
@@ -57,18 +54,12 @@ export function registerAdminRoutes(app: FastifyInstance, deps: HubDeps, semapho
       },
       { staffId: body.staff_id, pin: body.pin, subject: { type: 'device', id: device.device_id }, eventDeviceId: device.device_id },
       (tx) => {
-        // 05a §3.3a: the admin grant through the session view of this device, so a profile edit committed while
-        // argon2 ran (now `everyone`, or the person off the list) is masked here.
-        const directory = currentDirectory(app).forSession({ staff_id: body.staff_id, device_id: device.device_id }, deviceProfile);
+        // HA-2: an admin session is never masked, so the grant is the person's role (the raw directory).
+        const directory = currentDirectory(app);
         const staff = directory.get(body.staff_id);
-        if (staff === undefined) return { allowed: false as const, masked: false };
-        const fresh = deviceProfile(device.device_id);
-        if (fresh?.access === 'listed' && !fresh.staff_ids.has(body.staff_id)) {
-          return { allowed: false as const, denied: true as const };
-        }
-        const admin = directory.resolve(body.staff_id, 'access-hub-admin');
-        if (admin.grant !== 'allowed') return { allowed: false as const, masked: admin.masked === 'listed_only' };
-        const idleTtlMs = directory.ttlFor(body.staff_id);
+        if (staff === undefined || !directory.hasAdmin(body.staff_id)) return { allowed: false as const };
+        // HA-3: the role's TTL on the person's own listed device, else at most 3 min (a shared screen).
+        const idleTtlMs = adminIdleTtlMs(deviceProfile(device.device_id), body.staff_id, directory.ttlFor(body.staff_id));
         const created = createSession(tx, {
           kind: 'admin',
           staffId: body.staff_id,
@@ -88,11 +79,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: HubDeps, semapho
         };
       },
     );
-    if (!outcome.allowed) {
-      if ('denied' in outcome) throw new DomainError('DEVICE_ACCESS_DENIED', { device_id: device.device_id });
-      if (outcome.masked) throw listedDeviceOnly();
-      throw new DomainError('PERMISSION_DENIED', { permission: 'access-hub-admin' });
-    }
+    if (!outcome.allowed) throw new DomainError('PERMISSION_DENIED', { permission: 'access-hub-admin' });
     return {
       data: {
         admin_session_token: outcome.admin_session_token,
@@ -142,8 +129,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: HubDeps, semapho
 
   app.get('/admin/login-roster', { config: { group: 'admin-bootstrap' } }, async (request) => {
     const directory = currentDirectory(app);
-    const scope = rosterScope(deps, request, directory);
-    const listed = scope.listed;
+    rosterAuth(deps, request);
     const locks = new Map<string, number | null>();
     const rows = deps.db
       .prepare(`SELECT subject_id, locked_until FROM auth_lockouts WHERE branch_id = ? AND subject_type = 'staff'`)
@@ -152,7 +138,8 @@ export function registerAdminRoutes(app: FastifyInstance, deps: HubDeps, semapho
     for (const row of rows) locks.set(row.subject_id, row.locked_until !== null && row.locked_until > now ? row.locked_until : null);
     const staff = directory
       .list()
-      .filter((member) => (listed === null ? directory.hasAdmin(member.staff_id) : listed.has(member.staff_id) && directory.resolve(member.staff_id, 'access-hub-admin').grant === 'allowed'))
+      // ⚠️ 05a v1.0.14 HA-1: every person whose own access-hub-admin is allowed, on any paired staff device
+      .filter((member) => directory.hasAdmin(member.staff_id))
       .map((member) => ({
         staff_id: member.staff_id,
         display_name: member.display_name,
@@ -160,12 +147,8 @@ export function registerAdminRoutes(app: FastifyInstance, deps: HubDeps, semapho
         locked_until: locks.get(member.staff_id) ?? null,
       }));
     // 05a §6.11: memory, no statement.
-    return { data: { staff, recovery_available: listedAdminDeviceCount(directory) === 0 } };
+    return { data: { staff, recovery_available: adminDeviceCount() === 0 } };
   });
-}
-
-function listedDeviceOnly(): DomainError {
-  return new DomainError('PERMISSION_DENIED', { permission: 'access-hub-admin', reason: 'listed_device_only' });
 }
 
 function loginBody(request: FastifyRequest): { staff_id: string; pin: string } {
@@ -193,12 +176,12 @@ function deviceFromBearer(db: Database.Database, request: FastifyRequest): Devic
     .get(sha256hex(token)) as DeviceHit | undefined;
 }
 
-/** `listed: null` = bootstrap token (whole directory's admins); else the people of the calling `listed` device. */
-function rosterScope(deps: HubDeps, request: FastifyRequest, directory: ReturnType<typeof currentDirectory>): { listed: ReadonlySet<string> | null } {
+/** The roster needs a live bootstrap token or a paired staff device (⚠️ 05a v1.0.14 HA-1: whatever its access). */
+function rosterAuth(deps: HubDeps, request: FastifyRequest): void {
   const bootstrap = headerValue(request, 'x-admin-bootstrap');
   if (bootstrap !== undefined) {
     if (!liveBootstrap(deps, bootstrap)) throw new DomainError('PAIRING_TOKEN_INVALID');
-    return { listed: null };
+    return;
   }
   const device = deviceFromBearer(deps.db, request);
   if (device === undefined) throw new DomainError('DEVICE_TOKEN_INVALID');
@@ -209,17 +192,6 @@ function rosterScope(deps: HubDeps, request: FastifyRequest, directory: ReturnTy
       allowed: ['tablet', 'cashier_kiosk', 'phone'],
     });
   }
-  // 05a H-2: `everyone`, or no profile (R-1, as `everyone`), is refused. v1.0.3 (G-g (a)): the refusal carries
-  // `recovery_available` (memory, no statement), so an upgraded `everyone` device can offer the recovery link (§6.11).
-  const profile = deviceProfile(device.device_id);
-  if (profile === undefined || profile.access === 'everyone') {
-    throw new DomainError('PERMISSION_DENIED', {
-      permission: 'access-hub-admin',
-      reason: 'listed_device_only',
-      recovery_available: listedAdminDeviceCount(directory) === 0,
-    });
-  }
-  return { listed: profile.staff_ids };
 }
 
 function liveBootstrap(deps: HubDeps, token: string): boolean {

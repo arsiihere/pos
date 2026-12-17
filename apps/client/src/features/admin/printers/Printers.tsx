@@ -16,9 +16,9 @@ import { ArchiveDialog } from './ArchiveDialog';
 import { BILL_SECTION_ID, BillPrinters, routeLabel } from './BillPrinters';
 import { CancelDialog } from './CancelDialog';
 import { OutputEditor } from './OutputEditor';
-import { OPTION_KEY, optionOf } from './output-modes';
 import { OUTPUTS_SECTION_ID, Outputs } from './Outputs';
 import { PrinterDialog } from './PrinterDialog';
+import { printerUsers } from './printer-users';
 import { jobWhat, Queue } from './Queue';
 import { Warnings } from './Warnings';
 import { STATUS_KEY, TestPrint, printerErrorText, type TestState } from './TestPrint';
@@ -28,10 +28,6 @@ import { STATUS_KEY, TestPrint, printerErrorText, type TestState } from './TestP
 // print-queue are read together on open, on Reload / Refresh and once after each own command (save, archive, test,
 // station output, cancel). Task A3 adds the warnings, Station outputs and Print queue sections.
 
-
-function inSentence(text: string): string {
-  return text.charAt(0).toLowerCase() + text.slice(1);
-}
 
 function connectionText(p: ConfigPrinter): string {
   // LAN / USB, the address and the paper size stay Latin and LTR (handoff PROMPT).
@@ -52,7 +48,8 @@ function PrinterCard({
 }: {
   printer: ConfigPrinter;
   live: QueuePrinter | undefined;
-  users: readonly StationOutput[];
+  /** 03c v1.0.37 PQ28-1: printerUsers(...) — stations and bill routes */
+  users: readonly string[];
   test: TestState | null;
   /** 00 M89: without manage-devices the card has no actions */
   readOnly: boolean;
@@ -63,7 +60,8 @@ function PrinterCard({
   const archived = printer.archived_at !== null;
   const status: PrinterStatus = live?.status ?? printer.last_status ?? 'unknown';
   const bad = !archived && (status === 'paper_out' || status === 'offline');
-  const usedBy = users.length === 0 ? t('printers.used_by_nothing') : users.map((u) => `${u.name ?? u.station_id} (${inSentence(t(OPTION_KEY[optionOf(u)]))})`).join(', ');
+  // ⚠️ Changed by 03c v1.0.37 (PQ28-1, QA28 #78): was station outputs only ("Used by nothing" on the bill printer)
+  const usedBy = users.length === 0 ? t('printers.used_by_nothing') : users.join(', ');
   const [usedBefore, usedAfter] = t('printers.used_by').split('{stations}');
   return (
     <article className={`pos-card pr${archived ? ' pr--off' : bad ? ' pr--bad' : ''}`}>
@@ -150,10 +148,13 @@ function Printers({ api, onSignedOut }: { api: PrintersApi; onSignedOut: () => v
   const latest = useRef(0);
   // the devices the Bill printers section read (names for the archive dialog's route list)
   const billDevices = useRef<readonly BillDevice[]>([]);
+  // 03c v1.0.37 PQ28-1: the same devices name the bill routes on the printer cards
+  const [routeDevices, setRouteDevices] = useState<readonly BillDevice[]>([]);
 
   const load = useCallback(async () => {
     const request = ++latest.current;
-    const [c, q] = await Promise.all([api.printConfig(), api.printQueue()]);
+    // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): each load re-reads the admin's permissions (a grant shows without a new sign-in)
+    const [c, q] = await Promise.all([api.printConfig(), api.printQueue(), api.refreshSession()]);
     if (request !== latest.current) return;
     if ((!c.ok && c.error.kind === 'signed_out') || (!q.ok && q.error.kind === 'signed_out')) {
       onSignedOut();
@@ -162,6 +163,7 @@ function Printers({ api, onSignedOut }: { api: PrintersApi; onSignedOut: () => v
     const failed = !c.ok ? c.error : !q.ok ? q.error : null;
     setProblem(failed === null ? null : errorText(failed));
     if (failed?.kind === 'api' && failed.code === 'PERMISSION_DENIED') setReadOnly(true);
+    else if (api.permission('manage-devices') !== null) setReadOnly(api.permission('manage-devices') === false);
     if (c.ok) setConfig(c.data);
     if (q.ok) setQueue(q.data);
   }, [api, onSignedOut]);
@@ -227,7 +229,9 @@ function Printers({ api, onSignedOut }: { api: PrintersApi; onSignedOut: () => v
     void api.logout().then(onSignedOut);
   };
 
-  const outputsOf = (printerId: string) => (config?.station_outputs ?? []).filter((o) => !o.archived && o.printer_id === printerId);
+  const cardRouteName = (id: string) =>
+    id.startsWith('device:') ? (routeDevices.find((d) => d.device_id === id.slice('device:'.length))?.device_name ?? id.slice('device:'.length)) : routeLabel(id, routeDevices, config?.zones, config?.floors);
+  const usersOf = (printerId: string) => printerUsers(printerId, config?.station_outputs ?? [], config?.bill_routes ?? [], cardRouteName);
   const stationName = (stationId: string) => config?.station_outputs.find((o) => o.station_id === stationId)?.name ?? stationId;
   const live = (printerId: string) => queue?.printers.find((p) => p.printer_id === printerId);
   const statusOf = (p: ConfigPrinter): PrinterStatus => live(p.printer_id)?.status ?? p.last_status ?? 'unknown';
@@ -289,7 +293,7 @@ function Printers({ api, onSignedOut }: { api: PrintersApi; onSignedOut: () => v
                     key={p.printer_id}
                     printer={p}
                     live={live(p.printer_id)}
-                    users={outputsOf(p.printer_id)}
+                    users={usersOf(p.printer_id)}
                     test={tests.get(p.printer_id) ?? null}
                     readOnly={readOnly}
                     onTest={() => void runTest(p)}
@@ -310,6 +314,7 @@ function Printers({ api, onSignedOut }: { api: PrintersApi; onSignedOut: () => v
                 const answer = await api.devices();
                 if (!answer.ok || !Array.isArray(answer.data?.devices)) return null;
                 billDevices.current = answer.data.devices;
+                setRouteDevices(answer.data.devices);
                 return answer.data.devices;
               }}
               save={async (payload, commandId) => settle(await api.setBillRoute(payload, commandId))}

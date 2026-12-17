@@ -79,7 +79,7 @@ export function ownerSync(app: FastifyInstance): OwnerSync {
 
 function requireCloseBusinessDay(app: FastifyInstance, request: FastifyRequest): string {
   const staffId = request.session?.staff_id ?? null;
-  const view = currentDirectory(app).forSession({ staff_id: staffId, device_id: request.session?.device_id ?? null }, deviceProfile);
+  const view = currentDirectory(app).forSession({ staff_id: staffId, device_id: request.session?.device_id ?? null, kind: request.session?.kind } /* 05a v1.0.14 HA-2: admin unmasked */, deviceProfile);
   const resolution = staffId === null ? ({ grant: 'not_granted' } as const) : view.resolve(staffId, 'close-business-day');
   if (staffId === null || resolution.grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'close-business-day', grant: resolution.grant });
   return staffId;

@@ -30,6 +30,38 @@ async function postedBody(userAgent: string): Promise<Record<string, unknown>> {
 }
 
 describe('pair page', () => {
+  // 00 v1.21 HP-3 (QA28 #9): every load used to POST a new request; three loads from one IP locked it out for 10 min.
+  it('[00 v1.21 HP-3] (QA28 #9) a reload shows the kept code again without a new request; an expired code (404) is forgotten and "New code" asks once', async () => {
+    let posts = 0;
+    let gone = false;
+    const fetch = (url: string) => {
+      if (url === '/pair/requests') {
+        posts += 1;
+        return Promise.resolve(jsonResponse(200, { data: { request_id: 'R' + posts, poll_secret: 'p', display_code: posts === 1 ? 'ABCDEF' : 'GHJKMN', approve_qr_svg: '<svg></svg>', expires_at: Date.now() + 581_000 } }));
+      }
+      return Promise.resolve(gone ? jsonResponse(404, { error: { code: 'PAIRING_REQUEST_NOT_FOUND' } }) : jsonResponse(200, { data: { status: 'pending' } }));
+    };
+    const first = await runPage(pairPage(), { userAgent: KIOSK, fetch });
+    while (!textOf(first.screen).includes('ABCDEF')) if (!(await first.advance())) break;
+    expect(posts).toBe(1);
+    const kept = Object.fromEntries(first.session);
+    expect(JSON.parse(kept['pos-pair-request']!)).toMatchObject({ request_id: 'R1', display_code: 'ABCDEF' });
+
+    const reload = await runPage(pairPage(), { userAgent: KIOSK, fetch, session: kept });
+    while (!textOf(reload.screen).includes('ABCDEF')) if (!(await reload.advance())) break;
+    expect(textOf(reload.screen)).toContain('ABCDEF');
+    expect(posts).toBe(1);
+
+    gone = true;
+    while (!textOf(reload.screen).includes(EN['pairing.code_expired'])) if (!(await reload.advance())) break;
+    expect(reload.session.has('pos-pair-request')).toBe(false);
+    const again = reload.findAll((el) => el.tagName === 'button' && textOf(el).includes(EN['pairing.new_code']))[0]!;
+    gone = false;
+    await reload.click(again);
+    while (!textOf(reload.screen).includes('GHJKMN')) if (!(await reload.advance())) break;
+    expect(posts).toBe(2);
+  });
+
   it('[05a §8] one flow for every device: code and the text "Ask someone with hub access to approve this screen"', async () => {
     expect(EN['pairing.title']).toBe('Ask someone with hub access to approve this screen');
     const page = await runPage(pairPage(), { userAgent: KIOSK, fetch: () => Promise.resolve(requestReply()) });

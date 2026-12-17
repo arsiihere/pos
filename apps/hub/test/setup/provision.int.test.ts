@@ -107,6 +107,11 @@ describe('POST /setup/provision', () => {
       true,
     );
     expect(stored.some((event) => event.event_type === 'StaffDirectoryApplied')).toBe(true);
+    // ⚠️ 05a v1.0.14 HA-6: the hub's own screen is paired as the "Hub console" in the same transaction
+    expect(ctx.hub.deps.db.prepare(`SELECT device_name, device_type FROM devices WHERE paired_by = 'hub-console'`).all()).toEqual([
+      { device_name: 'Hub console', device_type: 'cashier_kiosk' },
+    ]);
+    expect(stored.find((event) => event.event_type === 'DevicePaired')?.payload).toMatchObject({ pairing_request_id: 'hub-console' });
   });
 
   it('[00 §10 #16] after provisioning the setup routes are 404', async () => {
@@ -240,6 +245,8 @@ describe('POST /setup/provision', () => {
       .get(branchNow) as { n: number };
     expect(live.n).toBe(1);
     expect(events(ctx.hub).filter((event) => event.event_type === 'AdminBootstrapTokenIssued')).toHaveLength(2);
+    // 05a v1.0.14 HA-6: the retry makes no second Hub console
+    expect(ctx.hub.deps.db.prepare(`SELECT COUNT(*) FROM devices WHERE paired_by = 'hub-console'`).pluck().get()).toBe(1);
   });
 
   it('[00 §6.4] a flush failure after the provisioned config write still exits 0', async () => {

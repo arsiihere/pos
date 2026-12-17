@@ -6,6 +6,8 @@ import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 
 // 05a §6.11 (H-7, N-7, R-1, R-2): `POST /admin/recovery-link` at zero admin devices (M-8).
+// ⚠️ Changed by 05a v1.0.14 (HA-5): every profiled staff device now counts (any of them opens admin), so the caller here
+// is a device with no profile (an upgraded one before its review); count 0 needs no profiled device at all.
 
 const cleanups: Array<() => Promise<void>> = [];
 
@@ -16,7 +18,7 @@ describe('05a §6.11 admin recovery link', () => {
 
   it('[05a #16a] at 0 a bootstrap token is issued (issued_by recovery, device_id = caller); the link signs in with a PIN; a second press while it is live → 200 { already_issued_until } and the first link still works; no admin session needed; at ≥ 1 → 403 recovery_not_needed', async () => {
     const hub = await open();
-    const tablet = pairDevice(hub, { type: 'tablet', profile: { access: 'everyone', screens: ['dine_in'] } });
+    const tablet = pairDevice(hub, { type: 'tablet' });
 
     const issued = await press(hub, tablet.token);
     expect(issued.statusCode).toBe(200);
@@ -56,7 +58,7 @@ describe('05a §6.11 admin recovery link', () => {
 
   it('[05a #16a] approve half: the owner approves their phone from the recovery session; then the count is 1 and recovery is not needed', async () => {
     const hub = await open();
-    const tablet = pairDevice(hub, { type: 'tablet', profile: { access: 'everyone', screens: ['dine_in'] } });
+    const tablet = pairDevice(hub, { type: 'tablet' });
     const issued = await press(hub, tablet.token);
     expect(issued.statusCode).toBe(200);
     const url = issued.json().data.first_admin_url as string;
@@ -97,7 +99,7 @@ describe('05a §6.11 admin recovery link', () => {
 
   it('[05a #16a] any live bootstrap token (here one from setup) answers already_issued_until; a consumed or expired one does not; a kds device is refused', async () => {
     const hub = await open();
-    const tablet = pairDevice(hub, { type: 'tablet', profile: { access: 'everyone', screens: ['dine_in'] } });
+    const tablet = pairDevice(hub, { type: 'tablet' });
     const setup = issueAs(hub, 'setup');
     const live = await press(hub, tablet.token);
     expect(live.statusCode).toBe(200);
@@ -125,7 +127,7 @@ describe('05a §6.11 admin recovery link', () => {
 
   it('[05a §6.11 N-7] the admin-device-public group refuses an unknown token, a revoked device and a kds device; nothing is written', async () => {
     const hub = await open();
-    const tablet = pairDevice(hub, { type: 'tablet', profile: { access: 'everyone', screens: ['dine_in'] } });
+    const tablet = pairDevice(hub, { type: 'tablet' });
     const kds = pairDevice(hub, { type: 'kds', stationId: 'ST_GRILL' });
     hub.deps.db.prepare('UPDATE devices SET revoked_at = ? WHERE device_id = ?').run(hub.clock.branchNow(), tablet.deviceId);
 
@@ -145,7 +147,7 @@ describe('05a §6.11 admin recovery link', () => {
 
   it('[05a §6.11 R-1] statements: 1 read of live bootstrap tokens + the issueAdminBootstrap transaction', async () => {
     const hub = await open();
-    const tablet = pairDevice(hub, { type: 'tablet', profile: { access: 'everyone', screens: ['dine_in'] } });
+    const tablet = pairDevice(hub, { type: 'tablet' });
     const kds = pairDevice(hub, { type: 'kds', stationId: 'ST_GRILL' });
     const counter = statementCounter(hub.deps.db);
 

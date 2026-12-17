@@ -3192,16 +3192,22 @@ export const en = {
   'kitchen_screens.sign_in': 'Sign in to set up kitchen screens',
   'kitchen_screens.no_admins': 'No one here can set up kitchen screens',
   'admin_03.nav.other_jobs': 'Other jobs',
-  // BUG-15 (05a H-2, v1.0.3): the admin sign-in on a shared (`everyone`) device
-  'admin_03.login.listed_only': 'This screen cannot open the hub admin pages',
-  'admin_03.login.listed_only_body':
-    'It is shared by everyone. Open this page on your own phone or on a device set to "Only listed people" that lists you. A manager can change this device in Devices.',
-  'admin_03.login.recover': 'Recover admin access',
+  // ⚠️ Changed by 05a v1.0.14 (HA-1): BUG-15's listed_device_only sign-in panel is gone (admin opens on any paired
+  // screen). 00 v1.21 HP-5, 05a v1.0.14 HA-3 (QA28 #75): the admin session ended / timeout lines.
+  'admin.ended.idle': 'Your admin session ended after {n} min without use. Sign in again with your PIN.',
+  'admin.ended.signed_out': 'You were signed out of hub admin. Sign in again with your PIN.',
+  'admin.ended.no_device': 'Admin session ended — open Hub admin on a paired screen (on the hub computer: the Hub console) and sign in with your PIN',
+  'admin.ended.no_device_title': 'Open hub admin on a paired screen',
+  'admin.shared_note': 'On a shared screen, hub admin signs out after 3 min without use.',
   // A2 printers (frames Printers*, PrinterAdd, PrinterArchive, PrinterTest)
   'printers.section_help': 'Optional. Paper jobs never block the till or the kitchen screens.',
   'printers.none_title': 'No printers',
   'printers.archived': 'Archived',
   'printers.used_by_nothing': 'nothing',
+  // ⚠️ 03c v1.0.37 PQ28-1 (QA28 #78): the bill routes on a printer are listed too
+  'printers.used_all_bills': 'bill printer: all bills',
+  'printers.used_bills_of': 'bill printer: {route}',
+  'printers.used_reports': 'reports',
   'printers.edit_title': 'Edit {name}',
   'printers.name_help': '1–40 letters, different from your other printers',
   'printers.name_required': 'Give the printer a name',
@@ -3386,6 +3392,8 @@ export const en = {
   'audit.action.pin_lockout_cleared': 'PIN lock cleared',
   'audit.action.device_paired': 'Screen paired',
   'audit.action.device_revoked': 'Screen removed',
+  'audit.action.admin_signed_in': 'Signed in to hub admin', // ⚠️ 04 v1.0.11 (05a v1.0.14 HA-4)
+  'audit.action.device_token_rotated': 'Hub console opened on the hub computer', // ⚠️ 04 v1.0.11 (00 v1.21 HP-2)
   'audit.action.pairing_token_generated': 'Pairing code made',
   'audit.action.device_profile_set': 'Screen settings changed', // 05a §4.5 A-1
   'audit.action.station_paused': 'Station paused',
@@ -4582,8 +4590,8 @@ export const en = {
   'devices.group.pass': 'Pass',
   'devices.group.back_office': 'Back office',
   'devices.needs_review': 'needs review',
-  'devices.warn.none': 'No device can manage devices',
-  'devices.warn.one': 'Only one device can manage devices — add a backup',
+  'devices.warn.none': 'No screen can open hub admin', // ⚠️ 05a v1.0.14 HA-5
+  'devices.warn.one': 'Only one screen can open hub admin — pair a backup',
   'devices.hw.order_taker': 'Order taker tablet', // ⚠️ 05a v1.0.12 OT-1
   'devices.hw.tablet': 'Tablet',
   'devices.hw.cashier_kiosk': 'Cashier kiosk',
@@ -4604,6 +4612,17 @@ export const en = {
   'devices.form.access': 'Who can sign in',
   'devices.form.listed': 'Listed people',
   'devices.form.people': 'People',
+  // ⚠️ 05a v1.0.14 HA-9 (QA28 #6): suggestDeviceName templates, N = the next free number
+  'devices.suggest.counter': 'Counter {n}',
+  'devices.suggest.tablet': 'Tablet {n}',
+  'devices.suggest.phone': "{name}'s phone",
+  'devices.suggest.kds': 'Kitchen screen · {station}',
+  'devices.suggest.kds_none': 'Kitchen screen',
+  // ⚠️ 05a v1.0.14 HA-10 (QA28 #7): a type switch keeps the choices and says what it took off
+  'devices.form.dropped_phone': '{screens} is not offered on a phone — taken off.',
+  'devices.form.dropped_tablet': '{screens} is not offered on a tablet — taken off.',
+  'devices.form.dropped_cashier_kiosk': '{screens} is not offered on a cashier kiosk — taken off.',
+  'devices.form.fell_back': 'Its usual screens are chosen instead.',
   'devices.form.screens': 'Screens',
   'devices.form.point': 'Pass point',
   'devices.form.station': 'Station',

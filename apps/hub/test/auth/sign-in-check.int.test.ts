@@ -58,33 +58,32 @@ describe('[05a §3.5] sign-in check on /auth/pin and /admin/auth', () => {
     expect(res.json().data.device).toEqual({ screens: ['takeaway', 'cashier'], access: 'everyone', point_id: null });
   });
 
-  it('[05a #4e] /admin/auth on an everyone device → 403 listed_device_only, no PIN verified, no counter', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-1, HA-2): admin opens on an everyone device by the person's own role; the PIN is
+  // verified and a non-admin is refused PERMISSION_DENIED after it (counter reset, 00 §3.5).
+  it('[05a v1.0.14 HA-1] [05a #4e] /admin/auth on an everyone device: an admin signs in (shared, 3 min); a non-admin → 403 PERMISSION_DENIED', async () => {
     const h = await hub();
     const tablet = pairDevice(h, { type: 'tablet', profile: { access: 'everyone', screens: ['dine_in'] } });
-    const before = lockouts(h);
-    for (const pinValue of [PIN.b, '0000']) {
-      const res = await adminLogin(h, tablet.token, ALI, pinValue);
-      expect(res.statusCode).toBe(403);
-      expect(res.json().error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin', reason: 'listed_device_only' } });
-    }
-    expect(verifySpy).not.toHaveBeenCalled();
-    expect(lockouts(h)).toEqual(before);
-    expect(adminSessions(h, tablet.deviceId)).toEqual([]);
+    const ali = await adminLogin(h, tablet.token, ALI, PIN.b);
+    expect(ali.statusCode).toBe(200);
+    expect(ali.json().data.idle_ttl_ms).toBe(180_000);
+    expect(verifySpy).toHaveBeenCalledTimes(1);
+    const cash = await adminLogin(h, tablet.token, CASH, PIN.c);
+    expect(cash.statusCode).toBe(403);
+    expect(cash.json().error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin' } });
+    expect(adminSessions(h, tablet.deviceId)).toHaveLength(1);
   });
 
-  it('[05a §3.5] /admin/auth on a listed device: an unlisted admin → 403 DEVICE_ACCESS_DENIED before argon2; a listed admin signs in', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-1, HA-3): the list does not gate admin; it only decides the idle TTL (own = role TTL).
+  it('[05a v1.0.14 HA-1, HA-3] /admin/auth on a listed device: an unlisted admin signs in for 3 min; a listed admin keeps the role TTL', async () => {
     const h = await hub();
     const tablet = pairDevice(h, { type: 'tablet', profile: { access: 'listed', staff_ids: [ALI], screens: ['dine_in'] } });
-    const before = lockouts(h);
     const owner = await adminLogin(h, tablet.token, 'S_OWNER', PIN.a);
-    expect(owner.statusCode).toBe(403);
-    expect(owner.json().error).toMatchObject({ code: 'DEVICE_ACCESS_DENIED', details: { device_id: tablet.deviceId } });
-    expect(verifySpy).not.toHaveBeenCalled();
-    expect(lockouts(h)).toEqual(before);
-
+    expect(owner.statusCode).toBe(200);
+    expect(owner.json().data.idle_ttl_ms).toBe(180_000);
     const ali = await adminLogin(h, tablet.token, ALI, PIN.b);
     expect(ali.statusCode).toBe(200);
     expect(ali.json().data.staff_id).toBe(ALI);
+    expect(ali.json().data.idle_ttl_ms).toBe(3_600_000);
   });
 
   it('[05a #26] takeover between two listed people works; an unlisted person gets 403 DEVICE_ACCESS_DENIED before any takeover', async () => {
@@ -166,7 +165,8 @@ describe('[05a §3.5] sign-in check on /auth/pin and /admin/auth', () => {
       }
     });
 
-    it('[05a RF-1] /admin/auth on any no-profile device → 403 listed_device_only (mask half), no PIN verified', async () => {
+    // ⚠️ Changed by 05a v1.0.14 (HA-1): no profile no longer refuses admin; the role decides, shared TTL.
+    it('[05a v1.0.14 HA-1] [05a RF-1] /admin/auth on any no-profile staff device → the admin signs in (3 min)', async () => {
       const h = await hub();
       const devices = [
         pairDevice(h, { type: 'phone', ownerStaffId: ALI }),
@@ -174,20 +174,19 @@ describe('[05a §3.5] sign-in check on /auth/pin and /admin/auth', () => {
         pairDevice(h, { type: 'tablet' }),
         pairDevice(h, { type: 'cashier_kiosk' }),
       ];
-      const before = lockouts(h);
       for (const device of devices) {
         const res = await adminLogin(h, device.token, ALI, PIN.b);
-        expect(res.statusCode).toBe(403);
-        expect(res.json().error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin', reason: 'listed_device_only' } });
-        expect(adminSessions(h, device.deviceId)).toEqual([]);
+        expect(res.statusCode).toBe(200);
+        expect(res.json().data.idle_ttl_ms).toBe(180_000);
+        expect(adminSessions(h, device.deviceId)).toHaveLength(1);
       }
-      expect(verifySpy).not.toHaveBeenCalled();
-      expect(lockouts(h)).toEqual(before);
     });
   });
 
   describe('[05a §3.3a] the PIN hook resolves through the session view', () => {
-    it('[05a §3.3a] /admin/auth: the device switched to everyone while argon2 ran → the view masks access-hub-admin (403 listed_device_only), no admin session', async () => {
+    // ⚠️ Changed by 05a v1.0.14 (HA-2, HA-3): the admin session is never masked; the TTL reads the profile as it is
+    // when the session is written (shown = stored).
+    it('[05a v1.0.14 HA-2, HA-3] /admin/auth: the device switched to everyone while argon2 ran → signs in, with the shared 3-min TTL', async () => {
       const h = await hub();
       const tablet = pairDevice(h, { type: 'tablet', profile: { access: 'listed', staff_ids: [ALI], screens: ['dine_in'] } });
       const actual = await vi.importActual<typeof import('@node-rs/argon2')>('@node-rs/argon2');
@@ -197,12 +196,13 @@ describe('[05a §3.5] sign-in check on /auth/pin and /admin/auth', () => {
       });
       const res = await adminLogin(h, tablet.token, ALI, PIN.b);
       expect(verifySpy).toHaveBeenCalledTimes(1);
-      expect(res.statusCode).toBe(403);
-      expect(res.json().error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin', reason: 'listed_device_only' } });
-      expect(adminSessions(h, tablet.deviceId)).toEqual([]);
+      expect(res.statusCode).toBe(200);
+      expect(res.json().data.idle_ttl_ms).toBe(180_000);
+      const stored = h.deps.db.prepare("SELECT idle_ttl_ms FROM staff_sessions WHERE session_id = ?").pluck().get(res.json().data.session_id);
+      expect(stored).toBe(180_000);
     });
 
-    it('[05a §3.5] /admin/auth: the person taken off the list while argon2 ran → 403 DEVICE_ACCESS_DENIED, no admin session', async () => {
+    it('[05a v1.0.14 HA-3] /admin/auth: the person taken off the list while argon2 ran → signs in, now a shared 3-min session', async () => {
       const h = await hub();
       const tablet = pairDevice(h, { type: 'tablet', profile: { access: 'listed', staff_ids: [ALI, 'S_OWNER'], screens: ['dine_in'] } });
       const actual = await vi.importActual<typeof import('@node-rs/argon2')>('@node-rs/argon2');
@@ -212,9 +212,8 @@ describe('[05a §3.5] sign-in check on /auth/pin and /admin/auth', () => {
       });
       const res = await adminLogin(h, tablet.token, 'S_OWNER', PIN.a);
       expect(verifySpy).toHaveBeenCalledTimes(1);
-      expect(res.statusCode).toBe(403);
-      expect(res.json().error).toMatchObject({ code: 'DEVICE_ACCESS_DENIED', details: { device_id: tablet.deviceId } });
-      expect(adminSessions(h, tablet.deviceId)).toEqual([]);
+      expect(res.statusCode).toBe(200);
+      expect(res.json().data.idle_ttl_ms).toBe(180_000);
     });
 
     it('[05a §3.5] /auth/pin: the person taken off the list while argon2 ran → 403 DEVICE_ACCESS_DENIED, no session', async () => {

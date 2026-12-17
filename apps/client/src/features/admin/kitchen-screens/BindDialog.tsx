@@ -48,7 +48,7 @@ export function BindDialog({
           {ordered.map((d) => (
             <li key={d.device_id} className="pos-list__row" data-device={d.device_id}>
               <b>{d.device_name}</b>
-              <a className="pos-link" href={`/staff/#/devices?edit=${encodeURIComponent(d.device_id)}`}>
+              <a className="pos-link" href={`/admin#edit=${encodeURIComponent(d.device_id)}`} /* ⚠️ 05a v1.0.14 HA-7: edit in hub admin, same session */>
                 {t('devices.edit')}
               </a>
             </li>

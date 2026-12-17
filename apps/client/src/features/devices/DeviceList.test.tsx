@@ -100,17 +100,17 @@ describe('[05a §6.8, §3.2 M-12] needs review chip', () => {
 });
 
 describe('[05a §3.2 M-8] admin warnings', () => {
-  it('[05a M-8] admin_warning 0 shows "No device can manage devices"', async () => {
+  it('[05a M-8] admin_warning 0 shows "No screen can open hub admin"', async () => {
     setup({ admin_warning: 0 });
     await flush();
-    expect(m.text()).toContain('No device can manage devices');
-    expect(m.text()).not.toContain('Only one device can manage devices');
+    expect(m.text()).toContain('No screen can open hub admin');
+    expect(m.text()).not.toContain('Only one screen can open hub admin');
   });
-  it('[05a M-8] admin_warning 1 shows "Only one device can manage devices — add a backup"', async () => {
+  it('[05a M-8] admin_warning 1 shows "Only one screen can open hub admin — pair a backup"', async () => {
     setup({ admin_warning: 1 });
     await flush();
-    expect(m.text()).toContain('Only one device can manage devices — add a backup');
-    expect(m.text()).not.toContain('No device can manage devices');
+    expect(m.text()).toContain('Only one screen can open hub admin — pair a backup');
+    expect(m.text()).not.toContain('No screen can open hub admin');
   });
   it('[05a M-8] admin_warning null shows neither', async () => {
     setup({ admin_warning: null });
@@ -118,8 +118,8 @@ describe('[05a §3.2 M-8] admin warnings', () => {
     expect(m.text()).not.toContain('manage devices');
   });
   it('[05a M-8] the copy is the spec string', () => {
-    expect(en['devices.warn.none']).toBe('No device can manage devices');
-    expect(en['devices.warn.one']).toBe('Only one device can manage devices — add a backup');
+    expect(en['devices.warn.none']).toBe('No screen can open hub admin');
+    expect(en['devices.warn.one']).toBe('Only one screen can open hub admin — pair a backup');
   });
 });
 

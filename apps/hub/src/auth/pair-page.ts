@@ -204,6 +204,8 @@ function askAgain(start, body, waitMs, kind, iconName) {
 }
 // 05b M-3: native refused the last approval; its text stays over the new code.
 let pairNotice = '';
+// 00 v1.21 HP-3: this tab's live pairing request (request_id, poll_secret, code, QR, expires_at).
+const PAIR_KEY = 'pos-pair-request';
 function pairScreen(db) {
   let retried = false;
   // 05b H-2 / N-9: inside the app always 'tablet', whatever the query; ?hint=tablet is the same signal.
@@ -230,7 +232,24 @@ function pairScreen(db) {
         return res.status === 503 ? askAgain(start, t('pairing.hub_busy'), 0, 'warn', 'sync') : askAgain(start, errorText(error), 0, 'warn', 'alert');
       }
       retried = false;
-      const data = body.data;
+      keepRequest(body.data);
+      showCode(body.data);
+    });
+  };
+  // ⚠️ Changed by 00 v1.21 (HP-3, QA28 #9): the live request is kept for this tab; a reload shows it again instead of
+  // asking the hub for another (every load used to make a new request, and the third locked the IP out).
+  const keepRequest = (data) => {
+    try { sessionStorage.setItem(PAIR_KEY, JSON.stringify(data)); } catch {}
+  };
+  const dropRequest = () => {
+    try { sessionStorage.removeItem(PAIR_KEY); } catch {}
+  };
+  const keptRequest = () => {
+    let data = null;
+    try { data = JSON.parse(sessionStorage.getItem(PAIR_KEY) || 'null'); } catch {}
+    return data && data.request_id && data.poll_secret && data.expires_at - Date.now() > 5000 ? data : null;
+  };
+  const showCode = (data) => {
       const code = node('div', 'pos-code');
       const qr = node('div', 'pos-code__qr');
       qr.innerHTML = data.approve_qr_svg;
@@ -259,12 +278,14 @@ function pairScreen(db) {
         fetchRetry('/pair/requests/' + data.request_id, { headers: { 'X-Poll-Secret': data.poll_secret } }).then(async (polled) => {
           if (polled.status === 404) {
             live = false;
+            dropRequest();
             askAgain(start, t('pairing.code_expired'), 0, 'warn', 'clock');
             return;
           }
           const update = await json(polled);
           if (update.data && update.data.status === 'approved') {
             live = false;
+            dropRequest();
             await writeKey(db, 'token', update.data.device_token);
             await writeKey(db, 'device_id', update.data.device_id);
             await writeKey(db, 'device_type', update.data.device_type);
@@ -286,9 +307,10 @@ function pairScreen(db) {
         });
       };
       setTimeout(tick, 2000);
-    });
   };
-  start();
+  const kept = keptRequest();
+  if (kept) showCode(kept);
+  else start();
 }
 // 00-S13: iOS Safari outside the Home Screen app never pairs (00 §8.2 rule 2). 05a §8: shown first, the request
 // follows from the Home Screen app.

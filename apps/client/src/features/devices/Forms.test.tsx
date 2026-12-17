@@ -287,16 +287,54 @@ describe('[05a v1.0.2 G-f] the picker reads the devices reply, not the roster', 
 });
 
 describe('[05a §6.3] name suggestion', () => {
-  it('[05a §6.3] a request with no name gets "Counter 2" for a kiosk and "Ali\'s phone" once Ali is picked', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-9, QA28 #6): the next free number, "Counter 1" on a fresh hub (was a fixed "Counter 2")
+  it('[05a §6.3] [05a v1.0.14 HA-9] a request with no name gets the next free "Counter N" for a kiosk and "Ali\'s phone" once Ali is picked', async () => {
     const { api } = setup();
     const unnamed = (hint: PendingRequest['hardware_hint']): PendingRequest => ({ ...req(hint), device_name: '' });
     m.render(<ApproveForm api={api} people={STAFF} request={unnamed('cashier_kiosk')} onDone={() => {}} onCancel={() => {}} />);
+    await flush();
+    expect((field('name') as HTMLInputElement).value).toBe('Counter 1');
+    m.render(<ApproveForm key="c2" api={api} people={STAFF} existingNames={['Hub console', 'Counter 1']} request={unnamed('cashier_kiosk')} onDone={() => {}} onCancel={() => {}} />);
     await flush();
     expect((field('name') as HTMLInputElement).value).toBe('Counter 2');
     m.render(<ApproveForm key="p" api={api} people={STAFF} request={unnamed('phone')} onDone={() => {}} onCancel={() => {}} />);
     await flush();
     m.click(m.container.querySelector('[data-field="people"] input'));
     expect((field('name') as HTMLInputElement).value).toBe("Ali's phone");
+  });
+});
+
+describe('[05a v1.0.14 HA-10] (QA28 #7) switching the type keeps the choices', () => {
+  it('[05a v1.0.14 HA-10] a kiosk form with Dine in added, switched to a phone, keeps it, drops Cash desk and says so', async () => {
+    const { api, sent } = setup();
+    m.render(<ApproveForm api={api} people={STAFF} request={req('cashier_kiosk')} onDone={() => {}} onCancel={() => {}} />);
+    await flush();
+    const dineIn = [...m.container.querySelectorAll<HTMLInputElement>('[data-field="screens"] input')].find((i) => i.parentElement?.textContent === 'Dine in')!;
+    m.click(dineIn);
+    const hw = field('hardware') as HTMLSelectElement;
+    act(() => {
+      hw.value = 'phone';
+      hw.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(screensChecked()).toEqual(['Dine in', 'Takeaway', 'Manager tools']);
+    expect(m.container.querySelector('[data-kind-note]')?.textContent).toBe('Cash desk is not offered on a phone — taken off.');
+    type(field('code'), '4821');
+    m.click(m.button('Approve', m.container.querySelector('.dv__acts') ?? undefined));
+    await flush();
+    expect(sent[0]?.payload).toMatchObject({ device_type: 'phone', access: 'everyone', screens: ['takeaway', 'manager', 'dine_in'] });
+  });
+
+  it('[05a §6.3] an untouched form still takes the new type\'s defaults, with no note', async () => {
+    const { api } = setup();
+    m.render(<ApproveForm api={api} people={STAFF} request={req('cashier_kiosk')} onDone={() => {}} onCancel={() => {}} />);
+    await flush();
+    const hw = field('hardware') as HTMLSelectElement;
+    act(() => {
+      hw.value = 'tablet';
+      hw.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(screensChecked()).toEqual(['Dine in', 'Manager tools']);
+    expect(m.container.querySelector('[data-kind-note]')).toBeNull();
   });
 });
 

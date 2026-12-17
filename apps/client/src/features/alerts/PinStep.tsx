@@ -1,3 +1,4 @@
+import { pinDotCount } from '@pos/domain';
 import { useEffect, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
@@ -45,7 +46,8 @@ export function PinKeys({
   const openedAt = useRef(performance.now());
   const ghost = (e: MouseEvent<HTMLButtonElement>): boolean => guardMs > 0 && e.detail > 0 && performance.now() - openedAt.current < guardMs;
 
-  const dots = Math.max(4, length);
+  // ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #10): one dot per digit typed (was at least 4, read as "a 4-digit PIN")
+  const dots = pinDotCount(length);
   // focus moves into the pad when it opens, so keyboard digits work at once (kiosk)
   const keysRef = useRef<HTMLDivElement>(null);
   // ⚠️ 05 v1.0.91 QA26-6: the keys are heard wherever the focus is in the pad's layer (was the pad's own onKeyDown)

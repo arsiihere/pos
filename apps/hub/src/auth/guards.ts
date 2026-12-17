@@ -234,23 +234,25 @@ function requireSession(request: FastifyRequest, deps: GuardDeps): void {
 function requireAdmin(request: FastifyRequest, deps: GuardDeps, holder: { current: StaffDirectory }): void {
   const token = headerValue(request, 'x-admin-session');
   const session = token === undefined ? undefined : findSessionByToken(deps.db, token);
-  if (session === undefined || session.kind !== 'admin' || session.ended_at !== null) {
-    throw new DomainError('ADMIN_SESSION_REQUIRED');
-  }
-  if (session.device_id !== null && session.device_id !== request.device?.device_id) {
-    throw new DomainError('ADMIN_SESSION_REQUIRED');
-  }
+  // ⚠️ 00 v1.21 HP-5 (QA27 #75): the 401 says why, so the page can say the session expired (never "pair again").
+  if (session === undefined || session.kind !== 'admin') throw adminSessionRequired('missing');
+  if (session.ended_at !== null) throw adminSessionRequired(session.end_reason === 'idle_timeout' ? 'idle' : 'ended');
+  if (session.device_id !== null && session.device_id !== request.device?.device_id) throw adminSessionRequired('missing');
   if (isIdleExpired(session, deps.clock.branchNow())) {
     endIdle(deps, token!);
-    throw new DomainError('ADMIN_SESSION_REQUIRED');
+    throw adminSessionRequired('idle');
   }
-  // 05a §3.3a: the session's view, so an admin session bound to an `everyone` (or profile-less, R-1) device is refused
-  // here; a bootstrap session (no device) is not masked. Details unchanged (N-6).
+  // 05a §3.3a: the session's view. ⚠️ 05a v1.0.14 HA-2: an admin session's view is unmasked (its kind), so this is the
+  // person's role on any paired device. Details unchanged (N-6).
   if (session.staff_id === null || !holder.current.forSession(session, deviceProfile).hasAdmin(session.staff_id)) {
     throw new DomainError('PERMISSION_DENIED', { permission: 'access-hub-admin' });
   }
   request.session = session;
   request.authGen = deps.authGeneration.current();
+}
+
+function adminSessionRequired(reason: 'idle' | 'ended' | 'missing'): DomainError {
+  return new DomainError('ADMIN_SESSION_REQUIRED', { reason });
 }
 
 function endIdle(deps: GuardDeps, token: string): void {

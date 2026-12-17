@@ -156,6 +156,9 @@ export const AUDIT_ACTIONS = [
   'z_report_issued',
   // 05a row A-1 (04 v1.0.8 §3.6)
   'device_profile_set',
+  // ⚠️ 04 v1.0.11 (05a v1.0.14 HA-4, QA28): an admin sign-in, the Hub console claim
+  'admin_signed_in',
+  'device_token_rotated',
   // 05 V-4 and 02b TK-16 (04 v1.0.9 §3.6, Tier 1): mapped through billing's registerAuditAction
   // (CartCheckBillPrinted, subject type `hub`) and orders' registerRequestAction('hand_over_unpaid', …) /
   // registerAuditAction('UnpaidHandoverApproved', …)
@@ -545,6 +548,25 @@ const BUILT_IN: Record<string, AuditMap> = {
       },
     };
   },
+
+  // ⚠️ 04 v1.0.11 (05a v1.0.14 HA-4): only an admin sign-in is an audit action; a staff or station session maps to nothing.
+  SessionStarted: (e) => {
+    const p = e.payload;
+    if (p['kind'] !== 'admin') return null;
+    return {
+      action: 'admin_signed_in',
+      subject_type: 'device',
+      subject_id: str(p, 'device_id') ?? 'hub-admin',
+      detail: { session_id: str(p, 'session_id'), idle_ttl_ms: num(p, 'idle_ttl_ms') },
+    };
+  },
+
+  // ⚠️ 04 v1.0.11 (00 v1.21 HP-2): the Hub console's token was given to the hub computer's browser.
+  DeviceTokenRotated: (e) => ({
+    action: 'device_token_rotated',
+    subject_type: 'device',
+    subject_id: str(e.payload, 'device_id') ?? e.stream_id,
+  }),
 
   DeviceRevoked: (e) => ({
     action: 'device_revoked',
