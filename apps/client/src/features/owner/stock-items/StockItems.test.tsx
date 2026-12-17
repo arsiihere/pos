@@ -176,10 +176,11 @@ describe('[01c-S07] stock item form', () => {
   it('a page Reload with an unsaved branch row asks first', async () => {
     const { api } = fakeApi(handler((call) => (call.method === 'PATCH' ? fail(409, 'CONFIG_STALE', { entity: 'stock_item', id: 'SI1' }) : undefined)));
     await form(api, 'SI1');
-    await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
-    setValue(row('Johar Town').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]'), '3');
     setValue(m.container.querySelector<HTMLInputElement>('input[name="name"]'), 'Big pot');
     await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
+    // 01c v1.8 ST-5: the page Save sends the changed rows first, so the row is changed after the stale PATCH here
+    await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
+    setValue(row('Johar Town').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]'), '3');
     await click(button(m.container.querySelector('[data-stale]')!, 'Reload'));
     expect(m.container.querySelector('[role="dialog"]')).not.toBeNull();
     expect(row('Johar Town').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]')?.value).toBe('3');
@@ -245,14 +246,14 @@ describe('[01c-S07] stock item form', () => {
     setValue(row('Johar Town').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]'), '1.5');
     expect(row('Johar Town').classList.contains('is-dirty')).toBe(true);
     expect(row('Johar Town').querySelector('.pos-input-affix span')?.textContent).toBe('kg');
-    await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     const put = calls.find((c) => c.method === 'PUT')!;
     expect(put).toMatchObject({
       url: `/v1/admin/stock-items/SI1/branches/${B2}`,
       key: undefined,
       body: { expected_version: 'r2', station_id: 'S3', low_stock_threshold: 1500 },
     });
-    expect(row('Johar Town').querySelector('.pos-btn--row')).toBeNull();
+    expect(row('Johar Town').querySelector('[data-unsaved]')).toBeNull();
     expect(row('Johar Town').classList.contains('is-dirty')).toBe(false);
   });
 
@@ -263,7 +264,7 @@ describe('[01c-S07] stock item form', () => {
     await click(row('Gulberg').querySelector<HTMLButtonElement>('button[role="switch"]')!);
     expect(row('Gulberg').querySelector('select')).toBeNull();
     const reads = calls.filter((c) => c.url === '/v1/admin/stock-items').length;
-    await click(row('Gulberg').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ expected_version: 'r1', station_id: null });
     expect(calls.filter((c) => c.url === '/v1/admin/stock-items').length).toBe(reads + 1);
   });
@@ -274,7 +275,7 @@ describe('[01c-S07] stock item form', () => {
     await click(row('DHA').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     await click(row('DHA').querySelector<HTMLButtonElement>('button[role="switch"]')!);
     setValue(row('DHA').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]'), '2');
-    await click(row('DHA').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(row('DHA').querySelector('[data-stale]')).not.toBeNull();
     expect(m.container.querySelectorAll('[data-stale]')).toHaveLength(1);
     expect(row('DHA').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]')?.value).toBe('2');
@@ -291,7 +292,7 @@ describe('[01c-S07] stock item form', () => {
     await form(api, 'SI1');
     await click(row('Gulberg').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     setValue(row('Gulberg').querySelector<HTMLSelectElement>('select[name="station_id"]'), 'S2');
-    await click(row('Gulberg').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(row('Gulberg').querySelector('.pos-field--error .pos-field__error')?.textContent).toBe('This was archived. Pick another one.');
   });
 
@@ -334,15 +335,16 @@ describe('[01c-S07] stock item form', () => {
     expect(button(m.container, 'Back to Stock items')).toBeTruthy();
   });
 
-  it('read-only (can_edit_tenant false): own fields disabled and no Save, but branch rows stay editable', async () => {
+  it('read-only (can_edit_tenant false): own fields disabled; branch rows stay editable and the page Save saves them only (01c v1.8 ST-5)', async () => {
     const { api, calls } = fakeApi(handler((call) => (call.method === 'PUT' ? ok({ branch: { ...POT.branches[1], version: 'r2c', low_stock_threshold: 2000 } }) : undefined), false));
     await form(api, 'SI1');
     expect(m.container.querySelector<HTMLInputElement>('input[name="name"]')?.disabled).toBe(true);
-    expect(m.container.querySelector('.pos-appbar .pos-btn--primary')).toBeNull();
+    expect(m.container.querySelector('.pos-appbar .pos-btn--primary')?.textContent).toBe('Save');
     await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     setValue(row('Johar Town').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]'), '2');
-    await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ expected_version: 'r2', station_id: 'S3', low_stock_threshold: 2000 });
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
   });
 });
 

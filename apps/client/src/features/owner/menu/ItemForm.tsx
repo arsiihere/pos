@@ -39,11 +39,12 @@ import { useCloudDown } from '../cloud';
 import { errorText, isKeyMismatch, useIdempotencyKey, useReveal } from '../form';
 import { RecipeInUse } from '../recipes/RecipeInUse';
 import { recipeInUseIds } from '../recipes/recipes';
-import { useDirtyForm, useLeave } from '../guard';
+import { GuardProvider, useDirtyForm, useLeave } from '../guard';
 import { formatMinutes, parseMinutes } from '../minutes';
 import { formatRupees, parseRupees, shownRupees } from '../money';
 import { usePhone } from '../../../app/phone';
 import { Page } from '../Shell';
+import { RecipeDialog } from '../stations/StationDialogs';
 import { quantityAffix, quantityInput, unitOption } from '../stock-items/stock';
 import { linkStock, type LinkPlan, type LinkStep } from './linkStock';
 import { GoesWithPicker, goesWithState, sameGoesWith, useEveryItem, type GoesWithLink } from './GoesWith';
@@ -405,6 +406,8 @@ export function ItemForm({
     item !== null && (item.stock_time_ms !== null || item.routes.some((r) => r.stock_program_id !== null)),
   );
   const [stations, setStations] = useState<Record<string, StationRow[]> | null>(null);
+  // ⚠️ 01a v2.20 ST-3: the New batch recipe dialog, open over the form for one branch row
+  const [newRecipe, setNewRecipe] = useState<{ branchId: string; station: StationRow } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // ⚠️ 08b v1.0 B17 (AD-9, C-14): a recipe holds the item ("archive the recipe first", with links).
@@ -523,6 +526,26 @@ export function ItemForm({
     setRoutes({ ...routes, [branchId]: { station_id: stationId, program_id: firstProgram, stock_program_id: '', price } });
   }
 
+  // ⚠️ 01a v2.20 ST-3: after New batch recipe, re-read this branch's stations and choose the new recipe in its row.
+  async function recipeMade(branchId: string, station: StationRow) {
+    setNewRecipe(null);
+    const before = new Set(station.programs.map((p) => p.program_id));
+    const result = await api.listStations(branchId);
+    if (!result.ok) {
+      setError(errorText(result.error));
+      return;
+    }
+    const list: StationRow[] = result.data.stations;
+    setStations((prev) => ({ ...(prev ?? {}), [branchId]: list }));
+    const made = list.find((s) => s.station_id === station.station_id)?.programs.find((p) => active(p) && !before.has(p.program_id));
+    if (made === undefined) return;
+    setRoutes((prev) => {
+      const choice = prev[branchId] ?? NO_ROUTE;
+      return choice.station_id === station.station_id ? { ...prev, [branchId]: { ...choice, program_id: made.program_id } } : prev;
+    });
+    setProblems((prev) => prev.filter((p) => p.id !== `route-${branchId}`));
+  }
+
   function routeBody(branchId: string) {
     const choice = routes[branchId] ?? NO_ROUTE;
     const batch = stationOf(branchId, choice.station_id)?.station_type === 'batch';
@@ -537,7 +560,6 @@ export function ItemForm({
   // A time whose text was not touched keeps its stored _ms, which minutes with 2 decimals may not round-trip.
   const untouched = (text: string, ms: number | null | undefined) =>
     item !== null && ms != null && text === formatMinutes(ms);
-  const cookMs = untouched(cook, item?.cook_time_ms) ? (item?.cook_time_ms ?? null) : parseMinutes(cook);
   const prepMs = untouched(prep, item?.prep_buffer_ms)
     ? (item?.prep_buffer_ms ?? 0)
     : prep.trim() === ''
@@ -548,6 +570,28 @@ export function ItemForm({
     : stockTime.trim() === ''
       ? null
       : parseMinutes(stockTime);
+  // ⚠️ 01a v2.20 ST-1 (QA28, QA27 #2): the cooking time is asked only when the item is cooked by its own time. Not for
+  // a ready item, nor when every chosen station is "Ready at once" (is_counter) or a batch station (its recipe sets
+  // the time, §3.3). The API still needs cook_time_ms: the stored value on an edit, else 1 min, kept above the stock time.
+  const chosenStations = branchIds.flatMap((b) => {
+    const s = stationOf(b, (routes[b] ?? NO_ROUTE).station_id);
+    return s === undefined ? [] : [s];
+  });
+  const noCookWhy: MessageKey | null = readyItem
+    ? 'item.no_cook.ready'
+    : chosenStations.length === 0 || !chosenStations.every((s) => s.is_counter === true || s.station_type === 'batch')
+      ? null
+      : chosenStations.every((s) => s.station_type === 'batch')
+        ? 'item.no_cook.batch'
+        : chosenStations.every((s) => s.station_type !== 'batch')
+          ? 'item.no_cook.counter'
+          : 'item.no_cook.mixed';
+  const cookMs =
+    noCookWhy !== null
+      ? Math.min(MAX_COOK_MS, Math.max(item?.cook_time_ms ?? 60_000, stockTimeMs === null ? 0 : stockTimeMs + 60_000))
+      : untouched(cook, item?.cook_time_ms)
+        ? (item?.cook_time_ms ?? null)
+        : parseMinutes(cook);
   const priceValue = parseRupees(price);
   const weightPct = weightValue(weight);
   const knobMs: Record<Knob['name'], number | null | undefined> = {
@@ -583,7 +627,7 @@ export function ItemForm({
     if (name.trim() === '' || name.trim().length > 60)
       found.push({ id: 'item-name', section: 'item.section.customers', text: t('item.need_name') });
     if (!priceValue.ok) found.push({ id: 'item-price', section: 'item.section.price', text: t('item.need_price') });
-    if (cookMs === null || cookMs < 60_000 || cookMs > MAX_COOK_MS)
+    if (noCookWhy === null && (cookMs === null || cookMs < 60_000 || cookMs > MAX_COOK_MS))
       found.push({ id: 'item-cook_minutes', section: 'item.section.kitchen', text: t('item.need_cook') });
     if (prepMs === null) found.push({ id: 'item-prep_minutes', section: 'item.section.kitchen', text: t('item.need_prep') });
     if (stockTime.trim() !== '' && (stockTimeMs === null || (cookMs !== null && stockTimeMs >= cookMs))) {
@@ -595,8 +639,10 @@ export function ItemForm({
     }
     for (const b of branchIds) {
       const choice = routes[b] ?? NO_ROUTE;
-      if (stationOf(b, choice.station_id)?.station_type === 'batch' && choice.program_id === '') {
-        found.push({ id: `route-${b}`, section: 'item.section.kitchen', text: t('errors.reference.program_required') });
+      const routeStation = stationOf(b, choice.station_id);
+      if (routeStation?.station_type === 'batch' && choice.program_id === '') {
+        // ⚠️ 01a v2.20 ST-3: say where a recipe comes from (New batch recipe in this row)
+        found.push({ id: `route-${b}`, section: 'item.section.kitchen', text: fill(t('item.need_program'), { station: routeStation.name }) });
       }
       if (choice.station_id !== '' && overrideOf(choice.price) === undefined) {
         found.push({ id: `route-${b}`, section: 'item.branches_title', text: t('item.need_price') });
@@ -868,6 +914,8 @@ export function ItemForm({
   const category = categories.find((c) => c.category_id === categoryId);
   const problemFor = (id: string) => problems.find((p) => p.id === id)?.text;
   const soldAt = branchIds.filter((b) => (routes[b] ?? NO_ROUTE).station_id !== '').length;
+  // ⚠️ 01a v2.20 ST-2 (QA28, QA27 #3): an item sold at no branch says so outside the fold (Save is not blocked)
+  const soldNowhere = stations !== null && branchIds.length > 0 && soldAt === 0;
   const failedBranches = Object.keys(failed);
   const title = t(item === null ? 'owner.item.new' : 'owner.item.edit');
   const saveLabel = t(item === null ? 'item.add' : 'item.save');
@@ -983,7 +1031,7 @@ export function ItemForm({
               <li className="pos-list__row">
                 <span className="pos-list__name">
                   <strong>{t('item.section.kitchen')}</strong>
-                  <span>{fill(t('item.cook_n'), { n: formatMinutes(cookMs ?? 0) })}</span>
+                  <span>{noCookWhy !== null ? fill(t('item.no_cook'), { why: t(noCookWhy) }) : fill(t('item.cook_n'), { n: formatMinutes(cookMs ?? 0) })}</span>
                 </span>
                 <button
                   type="button"
@@ -1467,6 +1515,23 @@ export function ItemForm({
           {readySection}
           {drawSection}
 
+          {soldNowhere && !readOnly && (
+            <div className="pos-banner pos-banner--warn" role="status" data-sold-nowhere="">
+              <Icon name="alert" />
+              <p>{t('item.sold_nowhere')}</p>
+              <button
+                type="button"
+                className="pos-btn"
+                onClick={() => {
+                  flushSync(() => setFoldOpen(true));
+                  document.querySelector<HTMLElement>('[data-route-branch] select[name="station_id"]')?.focus();
+                }}
+              >
+                {t('item.choose_station')}
+              </button>
+            </div>
+          )}
+
           <Disclosure
             keepMounted
             icon="home"
@@ -1549,7 +1614,20 @@ export function ItemForm({
                             onChange={(next) => chooseStation(b, next)}
                           />
                           <div className="pos-routes__recipe">
-                            {station?.station_type === 'batch' ? (
+                            {station?.station_type === 'batch' && programs.length === 0 ? (
+                              // ⚠️ 01a v2.20 ST-3 (QA28, QA27 #13): no recipe yet — make one here
+                              <>
+                                <span className="pos-list__meta" data-no-program="">
+                                  {fill(t('item.no_program'), { station: station.name })}
+                                </span>
+                                {!readOnly && (
+                                  <button type="button" className="pos-btn" data-new-program="" onClick={() => setNewRecipe({ branchId: b, station })}>
+                                    <Icon name="plus" />
+                                    {t('item.new_program')}
+                                  </button>
+                                )}
+                              </>
+                            ) : station?.station_type === 'batch' ? (
                               <>
                                 <Select
                                   name="program_id"
@@ -1574,6 +1652,12 @@ export function ItemForm({
                                     if (next !== '') setKeptReady(true);
                                   }}
                                 />
+                                {!readOnly && (
+                                  <button type="button" className="pos-btn pos-btn--quiet" data-new-program="" onClick={() => setNewRecipe({ branchId: b, station })}>
+                                    <Icon name="plus" />
+                                    {t('item.new_program')}
+                                  </button>
+                                )}
                               </>
                             ) : (
                               station !== undefined && <span className="pos-list__meta">{t('item.no_recipe_needed')}</span>
@@ -1588,14 +1672,24 @@ export function ItemForm({
                 </div>
               )}
               <div className="pos-grid pos-grid--3">
-                <TextField
-                  name="cook_minutes"
-                  label={t('owner.item.cook_minutes')}
-                  value={cook}
-                  onChange={setCook}
-                  numeric
-                  error={problemFor('item-cook_minutes')}
-                />
+                {noCookWhy === null ? (
+                  <TextField
+                    name="cook_minutes"
+                    label={t('owner.item.cook_minutes')}
+                    value={cook}
+                    onChange={setCook}
+                    numeric
+                    error={problemFor('item-cook_minutes')}
+                  />
+                ) : (
+                  // ⚠️ 01a v2.20 ST-1: not asked; says why
+                  <div className="pos-field">
+                    <span className="pos-field__label">{t('owner.item.cook_minutes')}</span>
+                    <p className="pos-note" data-no-cook="">
+                      {fill(t('item.no_cook'), { why: t(noCookWhy) })}
+                    </p>
+                  </div>
+                )}
                 <TextField
                   name="prep_minutes"
                   label={t('owner.item.prep_minutes')}
@@ -1733,10 +1827,18 @@ export function ItemForm({
                 )}
               </p>
               <ul className="pos-summary__list">
-                <li>
-                  <Icon name="check" />
-                  {fill(t('menu.branches_of'), { n: String(soldAt), m: String(branchIds.length) })}
-                </li>
+                {soldNowhere ? (
+                  // ⚠️ 01a v2.20 ST-2
+                  <li data-summary-sold-nowhere="">
+                    <Icon name="alert" />
+                    {t('item.sold_nowhere_short')}
+                  </li>
+                ) : (
+                  <li>
+                    <Icon name="check" />
+                    {fill(t('menu.branches_of'), { n: String(soldAt), m: String(branchIds.length) })}
+                  </li>
+                )}
                 <li>
                   <Icon name="check" />
                   {hoursText}
@@ -1773,6 +1875,22 @@ export function ItemForm({
           onClose={() => setInUse(null)}
           onOpen={() => setInUse(null)}
         />
+      )}
+      {newRecipe !== null && (
+        // ⚠️ 01a v2.20 ST-3: the Stations page's own recipe dialog, in its own guard (its Cancel never asks about the item)
+        <GuardProvider>
+          <RecipeDialog
+            api={api}
+            branchId={newRecipe.branchId}
+            stationId={newRecipe.station.station_id}
+            stationName={newRecipe.station.name}
+            program={null}
+            onSaved={() => void recipeMade(newRecipe.branchId, newRecipe.station)}
+            onArchive={() => {}}
+            onMismatch={() => {}}
+            onClose={() => setNewRecipe(null)}
+          />
+        </GuardProvider>
       )}
       {archiving && base !== null && (
         <ConfirmDialog

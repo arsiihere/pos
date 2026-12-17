@@ -13,11 +13,40 @@ export const iso = (s: string): string => (language() === 'ur' ? `\u2068${s}\u20
 
 export const drNo = (no: number) => iso(fill(t('billing.report.z_no'), { no: String(no).padStart(4, '0') }));
 
+/**
+ * ⚠️ 07 v0.9.11 OV-3 (QA27 #80): a whole-date list names every session in the figures, oldest first — its report
+ * number, or "open day" for one with none yet (open, or still building). Was: the sessions without a number dropped.
+ */
+export function partList(sessions: ReadonlyArray<{ z_no: number | null }>): string {
+  const nos = sessions.map((s) => s.z_no).filter((no): no is number => no !== null).sort((a, b) => a - b);
+  const open = sessions.length - nos.length;
+  return [...nos.map(drNo), ...Array.from({ length: open }, () => t('owner_view.session.open_part'))].join(' + ');
+}
+
+/** One session's own part: "DR-0337", or "open day". */
+export const partOf = (s: { z_no: number | null }): string => (s.z_no === null ? t('owner_view.session.open_part') : drNo(s.z_no));
+
+/**
+ * ⚠️ 07 v0.9.11 OV-2 (QA27 #82): a session's place on its date, counted oldest first ("2nd / 3rd / {n}th day on this
+ * date"); null for the first (or only) one. `days` is the day list (newest first; z_no orders, open last).
+ */
+export function placeOnDate(days: readonly OwnerDayRow[] | null, id: string): { n: number; text: string; first: OwnerDayRow } | null {
+  const row = (days ?? []).find((d) => d.business_day_id === id);
+  if (row === undefined) return null;
+  const twins = (days ?? []).filter((d) => d.business_date === row.business_date);
+  if (twins.length < 2) return null;
+  const order = [...twins].sort((a, b) => (a.z_no ?? Number.MAX_SAFE_INTEGER) - (b.z_no ?? Number.MAX_SAFE_INTEGER) || twins.indexOf(b) - twins.indexOf(a));
+  const n = order.findIndex((d) => d.business_day_id === id) + 1;
+  if (n <= 1) return null;
+  return { n, text: ordinalText(n), first: order[0]! };
+}
+
+export const ordinalText = (n: number): string => (n === 2 ? t('owner_view.picker.second') : n === 3 ? t('owner_view.picker.third') : fill(t('owner_view.picker.nth'), { n: String(n) }));
+
 /** Q07-56 (v0.9.6 §20): a whole-date Home (no session picked) of a two-session date names every report, oldest first. */
 export function wholeDateReports(view: Pick<OwnerHomeView, 'scope' | 'sessions'>): string | null {
   if (view.scope !== 'date' || view.sessions.length < 2) return null;
-  const nos = view.sessions.map((s) => s.z_no).filter((no): no is number => no !== null).sort((a, b) => a - b);
-  return nos.length === 0 ? null : nos.map(drNo).join(' + ');
+  return partList(view.sessions);
 }
 
 /** "Today · 11 Dec", "Yesterday · 10 Dec", "Sat 5 Dec" — one date as the header names it. */
@@ -34,13 +63,8 @@ export const spanLabel = (range: OwnerRange): string => (range.from === range.to
 export function rangeLabel(range: OwnerRange, today: string | null, days: OwnerDayRow[] | null, yesterday?: string | null): string {
   if (range.from === range.to) {
     const base = dayName(range.from, today, yesterday);
-    const nos = (days ?? [])
-      .filter((d) => d.business_date === range.from)
-      .map((d) => d.z_no)
-      .filter((no): no is number => no !== null)
-      .sort((a, b) => a - b);
-    const twins = (days ?? []).filter((d) => d.business_date === range.from).length;
-    return twins > 1 && nos.length > 0 ? fill(t('owner_view.session.whole_date'), { d: base, list: nos.map(drNo).join(' + ') }) : base;
+    const twins = (days ?? []).filter((d) => d.business_date === range.from);
+    return twins.length > 1 ? fill(t('owner_view.session.whole_date'), { d: base, list: partList(twins) }) : base;
   }
   const span = iso(`${dayMonth(range.from)} – ${dayMonth(range.to)}`);
   return range.preset === '7' || range.preset === '28' ? `${t(`owner_view.range.${range.preset}`)} · ${span}` : span;
