@@ -120,8 +120,9 @@ export function createBillEligibility(o: { live: LiveBus; read: () => Promise<Hu
     if (!answer.ok) return null;
     const next = parseBills(answer.data, at);
     if (next === null) return null;
-    // a newer read was issued since: this answer is superseded
-    if (mine !== asked) return null;
+    // a newer read was issued since: this answer is superseded — it never becomes `current`, but ⚠️ 03b v1.0.48 KQ28-4
+    // (QA27 #49) the caller still gets it: a tap's own read is fresh for that tap (was null → "offline", the card orange)
+    if (mine !== asked) return next;
     current = next;
     changed();
     return next;
@@ -304,6 +305,8 @@ export function createCustomerHandover(d: CustomerHandoverDeps): CustomerHandove
   return {
     async tap(order, order_type, ident, part = false) {
       const orders: readonly PointOrder[] = Array.isArray(order) ? order : [order as PointOrder];
+      // ⚠️ 03b v1.0.48 KQ28-4: the epoch BEFORE the check — a bill change while it reads is re-checked before the send
+      const epoch = d.bills.epoch();
       const checked = await check(orders, order_type, part);
       // a refusal of any order refuses the bag (nothing is queued); an order gone meanwhile is left out
       // ⚠️ 03b v1.0.31 KQ16-1: a part hand-over leaves out an order of the bag with nothing done yet
@@ -316,7 +319,7 @@ export function createCustomerHandover(d: CustomerHandoverDeps): CustomerHandove
       });
       if (parts.length === 0) return checked.every((c) => !c.ok) ? { kind: 'gone' } : { kind: 'nothing' };
       const id = newUlid();
-      jobs.set(id, { parts, order_type, ident, epoch: d.bills.epoch(), ...(part ? { part: true } : {}) });
+      jobs.set(id, { parts, order_type, ident, epoch, ...(part ? { part: true } : {}) });
       const lines = parts.map((p) => ({ order_id: p.order.order_id, order_item_ids: p.ids }));
       d.handovers.start({ id, token_key: orders[0]!.order_id, ident, payload: { lines, customer_handover: true } });
       return { kind: 'started', id };
