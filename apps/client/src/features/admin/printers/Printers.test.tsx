@@ -5,6 +5,8 @@ import { STATUS, fakeHub, ok, refused, result, type Route } from '../kitchen-scr
 import { createPrintersApi, type PrintConfig, type TestPrintResult } from './api';
 import { PrintersApp } from './Printers';
 import { PRINT_CONFIG, PRINT_QUEUE } from './test-data';
+import { printerUsers } from './printer-users';
+import { routeLabel } from './BillPrinters';
 
 let m: Mounted;
 // jsdom has no scrollIntoView ("Go to Station outputs" scrolls to #station-outputs)
@@ -72,6 +74,18 @@ describe('printers page (03c-S01)', () => {
     expect(old.textContent).toContain('2 waiting');
     expect(old.textContent).toContain('Used by nothing');
     expect(() => m.button('Test print', old)).toThrow();
+  });
+
+  it('[03c v1.0.37 PQ28-1] (QA28 #78) each card shows printerUsers: the bill printer names its bill routes, never "Used by nothing"', async () => {
+    setup();
+    await flush();
+    const name = (id: string) => routeLabel(id, [], PRINT_CONFIG.zones, PRINT_CONFIG.floors);
+    for (const p of PRINT_CONFIG.printers) {
+      const users = printerUsers(p.printer_id, PRINT_CONFIG.station_outputs, PRINT_CONFIG.bill_routes, name);
+      const facts = [...card(p.name).querySelectorAll('.pr__facts')].map((el) => el.textContent ?? '');
+      expect(facts, p.name).toContain(`Used by ${users.length === 0 ? 'nothing' : users.join(', ')}`);
+    }
+    expect(card('Tandoor printer').textContent).toContain('bill printer: all bills');
   });
 
   it('[03c §6.2] archive in use → 409 CONFIG_IN_USE dialog naming the stations', async () => {

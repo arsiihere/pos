@@ -3204,6 +3204,10 @@ export const en = {
   'printers.none_title': 'No printers',
   'printers.archived': 'Archived',
   'printers.used_by_nothing': 'nothing',
+  // ⚠️ 03c v1.0.37 PQ28-1 (QA28 #78): the bill routes on a printer are listed too
+  'printers.used_all_bills': 'bill printer: all bills',
+  'printers.used_bills_of': 'bill printer: {route}',
+  'printers.used_reports': 'reports',
   'printers.edit_title': 'Edit {name}',
   'printers.name_help': '1–40 letters, different from your other printers',
   'printers.name_required': 'Give the printer a name',
