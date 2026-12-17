@@ -114,6 +114,7 @@ test('[05a v1.0.14 HA-1 – HA-6] [00 v1.21 HP-2, HP-5] set up a hub → Hub con
 
     // an hour passes: the first-admin session idles out; its "Approve a screen" says the session ended and where admin
     // opens (QA27 #75: it said "This device must be paired again")
+    await installer.waitForLoadState('networkidle'); // ⚠️ QA28 merge: no request in flight across the advance (as below)
     hub.clock.advance(3_600_001);
     await installer.getByRole('link', { name: EN['approve.title'] }).click();
     await expect(installer.getByText(EN['admin.ended_no_device'])).toBeVisible();
@@ -146,6 +147,10 @@ test('[05a v1.0.14 HA-1 – HA-6] [00 v1.21 HP-2, HP-5] set up a hub → Hub con
     await signInWithPin(desk, 'Manager', PIN.b);
     await expect(desk.locator('.pos-sidenav')).toBeVisible();
     await expect(desk.getByText(EN['admin.idle_note'].replace('{n}', '3'))).toBeVisible();
+    // ⚠️ QA28 merge (PR #722, tablet-landscape flake): the lists' load after sign-in is still in flight on a slow screen;
+    // a request served after the advance counts as use at the new time, so the session would not idle. The admin page has
+    // no socket: wait for its requests to finish, then let 3 min pass.
+    await desk.waitForLoadState('networkidle');
     // 3 min without use: the session ends and says so; the PIN opens it again
     hub.clock.advance(180_001);
     await desk.reload();
