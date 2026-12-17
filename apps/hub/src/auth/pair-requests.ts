@@ -19,6 +19,9 @@ const Body = z.object({
 
 const PENDING_CAP = 10;
 const PER_IP_CAP = 2;
+// ⚠️ Changed by 00 v1.21 (HP-3, QA28 #9): new requests per IP per window (was: a third pending one → 429 for up to 10 min).
+const PER_IP_WINDOW_LIMIT = 10;
+const PER_IP_WINDOW_MS = 600_000;
 
 export function clearExpiredDeliveryTokens(tx: WriterTx, now: number): void {
   tx.db.prepare('UPDATE pair_requests SET delivery_token = NULL WHERE delivery_token IS NOT NULL AND expires_at <= ?').run(now);
@@ -107,16 +110,30 @@ export function registerPairRequestRoutes(app: FastifyInstance, deps: HubDeps): 
 function createRequest(deps: HubDeps, tx: WriterTx, deviceName: string, hardwareHint: string | null, requesterIp: string) {
   const now = tx.clock.branchNow();
   const branchId = tx.branchId;
-  const oldest = tx.db
+  // 00 v1.21 HP-3 (M76): 10 new requests per IP per 10 min → 429 until the oldest of them leaves the window.
+  const recent = tx.db
     .prepare(
-      `SELECT MIN(expires_at) AS expires_at, COUNT(*) AS n
+      `SELECT MIN(created_at) AS created_at, COUNT(*) AS n
        FROM pair_requests
-       WHERE branch_id = ? AND requester_ip = ? AND approved_at IS NULL AND expires_at > ?`,
+       WHERE branch_id = ? AND requester_ip = ? AND created_at > ?`,
     )
-    .get(branchId, requesterIp, now) as { expires_at: number | null; n: number };
-  if (oldest.n >= PER_IP_CAP) {
-    throw new DomainError('IP_LOCKED_OUT', { retry_after_ms: (oldest.expires_at ?? now) - now });
+    .get(branchId, requesterIp, now - PER_IP_WINDOW_MS) as { created_at: number | null; n: number };
+  if (recent.n >= PER_IP_WINDOW_LIMIT) {
+    throw new DomainError('IP_LOCKED_OUT', { retry_after_ms: (recent.created_at ?? now) + PER_IP_WINDOW_MS - now });
   }
+  // 00 v1.21 HP-3: at the 2-pending cap the IP's oldest pending request is superseded (its screen's poll → 404).
+  tx.db
+    .prepare(
+      `UPDATE pair_requests SET expires_at = ?
+       WHERE request_id IN (
+         SELECT request_id FROM pair_requests
+         WHERE branch_id = ? AND requester_ip = ? AND approved_at IS NULL AND expires_at > ?
+         ORDER BY created_at, request_id
+         LIMIT MAX(0, (SELECT COUNT(*) FROM pair_requests
+                       WHERE branch_id = ? AND requester_ip = ? AND approved_at IS NULL AND expires_at > ?) - ?)
+       )`,
+    )
+    .run(now, branchId, requesterIp, now, branchId, requesterIp, now, PER_IP_CAP - 1);
   const pending = tx.db
     .prepare(
       `SELECT COUNT(*) AS n FROM pair_requests WHERE branch_id = ? AND approved_at IS NULL AND expires_at > ?`,
