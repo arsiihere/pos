@@ -17,6 +17,27 @@ export interface PinError {
 
 const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
+/** where (viewport px) the tap that opened the pad landed: on the Approve / Reject button */
+export interface OpenerTap {
+  x: number;
+  y: number;
+}
+
+/** how near the opening tap a ghost tap lands (a finger's width) */
+export const GHOST_RADIUS_PX = 24;
+
+/**
+ * ⚠️ 01d v1.3.42 QA28-6 (QA27 #38): THE ghost-tap rule of the answer sheet's PIN pad (was v1.3.9 BUG-13: every pointer
+ * tap for 400 ms). A double-tap on Approve puts ONE more tap where Approve was: only that tap is dropped — the first
+ * pointer tap within `guardMs` of opening, and (when the opening tap's point is known) only within
+ * `GHOST_RADIUS_PX` of it. Any other tap is a digit, however soon (QA27 #38: a fast PIN typed as the pad opened lost
+ * its first digits). Keyboard digits are never ghosts.
+ */
+export function ghostTap(tap: { sinceOpenMs: number; tapsBefore: number; x: number; y: number }, guardMs: number, opener: OpenerTap | null): boolean {
+  if (guardMs <= 0 || tap.sinceOpenMs >= guardMs || tap.tapsBefore > 0) return false;
+  return opener === null || Math.hypot(tap.x - opener.x, tap.y - opener.y) <= GHOST_RADIUS_PX;
+}
+
 export function PinKeys({
   length,
   disabled,
@@ -27,6 +48,7 @@ export function PinKeys({
   error,
   narrow = false,
   guardMs = 0,
+  opener = null,
 }: {
   length: number;
   disabled: boolean;
@@ -41,9 +63,17 @@ export function PinKeys({
    * are ignored — the second tap of a double-tap on Approve lands on a key. Keyboard digits always count.
    */
   guardMs?: number;
+  /** ⚠️ 01d v1.3.42 QA28-6: the tap that opened the pad (null: not known — the first tap in `guardMs` is the ghost) */
+  opener?: OpenerTap | null;
 }) {
   const openedAt = useRef(performance.now());
-  const ghost = (e: MouseEvent<HTMLButtonElement>): boolean => guardMs > 0 && e.detail > 0 && performance.now() - openedAt.current < guardMs;
+  const taps = useRef(0);
+  const ghost = (e: MouseEvent<HTMLButtonElement>): boolean => {
+    if (e.detail === 0) return false; // a keyboard "click" (Enter / Space on a key)
+    const dropped = ghostTap({ sinceOpenMs: performance.now() - openedAt.current, tapsBefore: taps.current, x: e.clientX, y: e.clientY }, guardMs, opener);
+    taps.current += 1;
+    return dropped;
+  };
 
   const dots = Math.max(4, length);
   // focus moves into the pad when it opens, so keyboard digits work at once (kiosk)
@@ -116,6 +146,7 @@ export function PinStep({
   topMessage,
   onBack,
   onClose,
+  opener = null,
 }: {
   title: string;
   sub: ReactNode;
@@ -129,6 +160,8 @@ export function PinStep({
   topMessage: string | null;
   onBack: () => void;
   onClose: () => void;
+  /** ⚠️ 01d v1.3.42 QA28-6: where the Approve / Reject tap that opened this step landed */
+  opener?: OpenerTap | null;
 }) {
   const length = useSyncExternalStore(pad.subscribe, () => pad.length());
   const disabledPad = useSyncExternalStore(pad.subscribe, () => pad.disabled());
@@ -159,6 +192,7 @@ export function PinStep({
           onSubmit={onSubmit}
           error={offline ? null : error}
           guardMs={400}
+          opener={opener}
         />
         {help !== null && <p className="pin__help">{help}</p>}
       </div>
