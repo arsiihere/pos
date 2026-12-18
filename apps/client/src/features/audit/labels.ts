@@ -89,6 +89,14 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   bill_taken_over: { group: 'bills_payments', tone: 'warn', icon: 'user' }, // ⚠️ 05 v1.0.50 S2
   held_removed: { group: 'bills_payments', tone: 'warn', icon: 'trashx' }, // ⚠️ 05 v1.0.72 QA14-12
   owner_sync_reset: { group: 'screens_pins', tone: 'info', icon: 'tablet' }, // 07 v0.9.1 §5.2: subject the hub device
+  // ⚠️ 13 v1.0 row AU-1 (04 v1.0.12): customers
+  customer_blacklisted: { group: 'orders_tables', tone: 'danger', icon: 'shield' },
+  customer_blacklist_lifted: { group: 'orders_tables', tone: 'ok', icon: 'undo' },
+  customer_phone_removed: { group: 'orders_tables', tone: 'warn', icon: 'trashx' },
+  customer_name_changed: { group: 'orders_tables', tone: 'info', icon: 'user' },
+  customer_address_changed: { group: 'orders_tables', tone: 'info', icon: 'list' },
+  customer_address_removed: { group: 'orders_tables', tone: 'warn', icon: 'trashx' },
+  customer_archived: { group: 'orders_tables', tone: 'warn', icon: 'box' },
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
   bill_reopened: { group: 'bills_payments', tone: 'warn', icon: 'undo' },

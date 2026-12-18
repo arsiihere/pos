@@ -55,6 +55,14 @@ describe('AUDIT_ACTIONS', () => {
         'held_removed',
         // 07 v0.9.1 §5.2
         'owner_sync_reset',
+        // ⚠️ 13 v1.0 row AU-1 (04 v1.0.12)
+        'customer_blacklisted',
+        'customer_blacklist_lifted',
+        'customer_phone_removed',
+        'customer_name_changed',
+        'customer_address_changed',
+        'customer_address_removed',
+        'customer_archived',
       ].sort(),
     );
   });

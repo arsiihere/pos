@@ -188,6 +188,15 @@ export const AUDIT_ACTIONS = [
   'held_removed',
   // 07 v0.9.1 §5.2, §1.4 R1: the owner sync reset (OwnerSyncReset, owner-view's registerAuditAction; subject the hub device)
   'owner_sync_reset',
+  // ⚠️ Changed by 13 v1.0 (row AU-1, 04 v1.0.12): customers (maps in apps/hub/src/customers/audit-map.ts);
+  // customer_archived is L (13 task 14), listed now so the action list changes once
+  'customer_blacklisted',
+  'customer_blacklist_lifted',
+  'customer_phone_removed',
+  'customer_name_changed',
+  'customer_address_changed',
+  'customer_address_removed',
+  'customer_archived',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

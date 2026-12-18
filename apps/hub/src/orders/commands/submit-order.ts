@@ -1,4 +1,4 @@
-import { BUSINESS_DAY_END_LOCAL_MS_DEFAULT, businessDayLatestMs, DomainError, PICKUP_MIN_LEAD_MS } from '@pos/domain';
+import { BUSINESS_DAY_END_LOCAL_MS_DEFAULT, businessDayLatestMs, DomainError, parsePhone, PICKUP_MIN_LEAD_MS } from '@pos/domain';
 import { availableStock, checkOrderable, dayDraws, openDayStartMs, planOrder, reserveStock, saleUnitsAvailable, type BusinessDay, type EngineState } from '@pos/engine';
 import type { BranchConfig, EventDraft, ItemAddedPayload, OrderPlacedPayload } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -29,11 +29,11 @@ import { zoneAlertDrafts } from '../zone-alerts.js';
 
 export const Option = z.object({ option_id: z.string().min(1), quantity: z.number().int().min(1), order_item_id: z.string().min(1).optional() }).strict();
 // §3.1: phone 10–13 digits, stored digits only (spaces, dashes and a leading + are dropped).
+// ⚠️ Changed by 13 v1.0 (row Q-1, 02b v1.0.68): the one validator is @pos/domain `parsePhone`.
 const Phone = z
   .string()
-  .regex(/^\+?[\d\s-]+$/)
-  .transform((p) => p.replace(/\D/g, ''))
-  .refine((p) => p.length >= 10 && p.length <= 13, 'phone must have 10–13 digits');
+  .refine((p) => parsePhone(p) !== null, 'phone must be 10–13 digits (+, spaces and dashes allowed)')
+  .transform((p) => parsePhone(p)!);
 export const Line = z
   .object({
     order_item_id: z.string().min(1),
