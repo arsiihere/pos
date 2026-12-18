@@ -8,11 +8,11 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 | 1 | Spikes S2 + S3 | not started | | needs the mini PC |
 | 2 | Host layer | in build branch | #730 | Linux lock = `flock` on a kept fd (same kernel lock); Windows parts unproven until S2 |
 | 3 | Call sites, P-0, A9d, A9e | in build branch | #730 | AD-3; `hostChecks()` real queries in task 13; A9d manifest value wired by the bundle entry |
-| 4 | Stop / exit contract | not started | | |
+| 4 | Stop / exit contract | in build branch | lane-10/stop-exit | `requestRestart` → exit 3 through runHub (integration) |
 | 5 | Bundle, package, T0 | in build branch | #728 | AD-2; T0 launcher rows wait for task 6; `DbAheadError` moved to task 4 |
 | 6 | Launcher | not started | | blocked by 1 (lock helper) |
 | 7 | Events E-1 | in build branch | #726 | `RestoreConfirmed.jump` per A24e / E-1 (§5 text lags: editorial) |
-| 8 | Backup | not started | | |
+| 8 | Backup | in build branch | lane-10/backup | AD-4; `/health last_backup`, admin banner, B-2 screen open |
 | 8b | 07 O-2 | in build branch | #727 | AD-1; cloud migration 0033 |
 | 9 | Key card | not started | | |
 | 10c | 05 B-1, B-2 | B-1: in build branch; B-2 waits for task 8 | #729 | migration 0046; hold = in-memory flag, boot read in 10b; pins named in the PR |
@@ -20,7 +20,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 | 10b | Restore part 2 | not started | | |
 | 11b | `launcher upgrade` | not started | | |
 | 11 | WinSW + Inno | not started | | blocked by 1 (Inno file exchange) |
-| 13 | Host checks, clock, quiet | not started | | |
+| 13 | Host checks, clock, quiet | in build branch | lane-10/host-checks | AD-5; Linux-only checks amber "not checked"; Windows queries for S2 |
 | 12 | Linux script | not started | | first to cut if late |
 | 14 | Runbooks | not started | | |
 | 15 | Live checks L1–L15 | not started | | |
@@ -32,7 +32,16 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 - **AD-2 (task 5, #728):** values the spec leaves open: `launcher_min` = `0.1.0`; manifest `min_client_version` = `1.0.0`; `built_at` ISO date; "above the last packaged build" is checked against the folders in the output folder. `src/cli.ts` `run` imports `main.ts` (kept). The Node download for `--build` is written but untested here (nodejs.org not reachable); first proof in spike S3.
 
 - **AD-3 (task 3, #730):** `opening_hours` = `{ opens, closes }` whole hours 0–23 (shape not in the spec; owner 2026-12-18: past midnight is common (till 02:00–03:00): `closes` < `opens` = after midnight, `opens` = `closes` = 24 h (spec 10 v0.20 A9c)). P-0 refuses only saving an **active** `usb` printer on Windows; archiving an old one is allowed.
+- **AD-4 (task 8):** `GET /admin/backup/status` twin beside the desk route (guards cannot serve both sessions on one path); "30 files" counts pair files; a same-minute run takes the next free minute.
+- **AD-5 (task 13):** Change settings = `GET /admin/queries/hub-addresses` + command `SetHubAddress` (`manage-devices`); `/health` carries `advertised_host_missing`; levels chosen where the spec gives none (cable Wi-Fi amber / none red, stick not found amber, AV / owner-sync / key card not printed amber, firewall missing red, wider amber); `pending_reboot` from `COMMITTED.at`; check texts are hub English (M82 string table to follow); A31 `<time>` shown ISO.
 - **Merge notes:** fixture count 102 → 109 when #726 and #729 both land; `RESTORE_HOLD` line in `errors.ts` is in #729 and lane A — keep one; #728 + #730: merge the `no-restricted-syntax` selectors into #730's hub blocks, `cli.ts` passes `host: thisHost()`, keep #728's removed entry guard with #730's `isHubOperator`; migration 0046 (#729) and cloud 0033 (#727) are taken.
+
+## For spec 10 v0.21 (found while building)
+- A22a: a day never closed plus a mid-day catch-up can stretch the gap to ~42 h; proposed: at boot, back up when no pair exists since the last closing (lane G).
+- A15e: the setup phase stays at step 7 in `boot.json`, so a hub in setup looks "booting"; proposed: the setup phase writes step 8 when it listens (lane F).
+- §4.2: name `/admin/backup/status`, `/admin/queries/hub-addresses`, `SetHubAddress`, `/health.advertised_host_missing` (AD-4, AD-5).
+- A25: after Change settings the M45 Host allowlist keeps the old address until the next start; say whether the hub restarts (exit 3) after the write.
+- 00 v1.22 body §6.4 step 8 and test 15 still say `exit(0)` (row H-3 overrides; editorial).
 
 ## Spec text fixed in spec 10 v0.20 (editorial, plus the owner's opening-hours answer)
 - §5 `RestoreConfirmed` lists no `jump`; A24e and Foundation v1.21 E-1 do (#726).
