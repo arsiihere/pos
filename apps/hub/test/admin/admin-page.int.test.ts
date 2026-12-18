@@ -152,9 +152,10 @@ describe('hub admin page (M86)', () => {
     // 07 §8: plus the Owner view page, its owner-sync-status tile and the Reset owner sync route
     // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): + /admin/queries/admin-session (re-read with every list load)
     // 10 §8 A25 (task 13): + /admin/queries/hub-addresses (Change hub address)
-    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/hub-addresses', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
+    // 10 §8 A23 (task 9): + print-key-card and 03c's print-config (the key card's printer choice)
+    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/hub-addresses', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/commands/print-key-card', '/admin/queries/owner-sync-status', '/admin/queries/print-config', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
     // ⚠️ Changed by 05a v1.0.14 (HA-7): plus set-device-profile (the admin Edit view)
-    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device', 'set-device-profile', 'set-hub-address']); // 10 A25: + set-hub-address
+    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'confirm-key-card', 'force-logout-session', 'revoke-device', 'set-device-profile', 'set-hub-address']); // 10 A25: + set-hub-address; 10 A23: + confirm-key-card
   });
 
   it('[00 §8.2 M86] home: counts, kitchen screen not seen for 6 min, lockout chip; read-only admin gets no Approve; no Add a phone / Add a tablet (05a H-1)', async () => {
@@ -1047,5 +1048,84 @@ describe('[10 §8 A30, A25] admin home: hub checks and the hub address', () => {
     expect(page2.find('host_checks')).toBeDefined();
     expect(page2.find('change_hub_address')).toBeUndefined();
     expect(textOf(page2.screen)).not.toContain(EN['admin.host.address_missing']);
+  });
+});
+
+// 10 §8, A23 (task 9): admin home shows "Backup key card not printed" until the card is confirmed; the Backup section's
+// "Print key card" lists the active LAN printers, sends print-key-card, then asks for the last 4 characters
+// (ConfirmKeyCard).
+describe('[10 §8 A23] admin home: backup key card', () => {
+  const NOT_PRINTED = [{ id: 'key_card', level: 'amber', detail: 'Backup key card not printed' }];
+  const PRINTERS = [
+    { printer_id: 'P1', name: 'Desk', connection: 'lan', archived_at: null },
+    { printer_id: 'P2', name: 'Old desk', connection: 'lan', archived_at: 1 },
+    { printer_id: 'P3', name: 'Kitchen USB', connection: 'usb', archived_at: null },
+  ];
+  function withHealth(rows: unknown[]) {
+    const hub = Object.assign(fakeHub(), { rows });
+    const inner = hub.fetch;
+    hub.fetch = (url: string, init?: unknown) => {
+      if (url === '/health') return Promise.resolve(jsonResponse(200, { data: { status: 'ready', host_checks: hub.rows } }));
+      if (url === '/admin/queries/print-config') {
+        hub.queried.push(url);
+        return Promise.resolve(jsonResponse(200, { data: { printers: PRINTERS } }));
+      }
+      return inner(url, init);
+    };
+    return hub;
+  }
+
+  it('not printed → the banner; Print key card → LAN printers only → print-key-card → last 4 → ConfirmKeyCard → banner gone', async () => {
+    const source = await html();
+    const hub = withHealth(NOT_PRINTED);
+    hub.answers['/admin/commands/print-key-card'] = () => jsonResponse(200, { data: { printed: true, status: 'clean' } });
+    hub.answers['/admin/commands/confirm-key-card'] = () => {
+      hub.rows = [{ id: 'key_card', level: 'green', detail: 'printed 2026-12-18' }]; // the hub's live key_card row
+      return jsonResponse(200, { data: { result: { key_card_printed_at: 1 } } });
+    };
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_not_printed']);
+    const section = page.find('key_card')!;
+    expect(textOf(section)).toContain(EN['admin.backup.title']);
+    await page.click(page.find('print_key_card')!);
+    expect(hub.queried).toContain('/admin/queries/print-config');
+    expect(page.find('key_card_printer_P2')).toBeUndefined();
+    expect(page.find('key_card_printer_P3')).toBeUndefined();
+    await page.click(page.find('key_card_printer_P1')!);
+    expect(hub.sent.find((s) => s.url === '/admin/commands/print-key-card')?.body).toEqual({ printer_id: 'P1' });
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_last4']);
+    page.find('key_card_last4')!.value = 'ab12';
+    await page.click(page.find('key_card_confirm')!);
+    expect(hub.sent.find((s) => s.url === '/admin/commands/confirm-key-card')?.body).toMatchObject({ command_type: 'ConfirmKeyCard', payload: { last4: 'ab12' } });
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_confirmed']);
+    expect(textOf(page.screen)).not.toContain(EN['admin.backup.key_card_not_printed']);
+  });
+
+  it('not printed by the printer → says so and keeps the printer choice; a wrong last 4 → says so', async () => {
+    const source = await html();
+    const hub = withHealth(NOT_PRINTED);
+    hub.answers['/admin/commands/print-key-card'] = () => jsonResponse(409, { error: { code: 'KEY_CARD_NOT_PRINTED', details: {} } });
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    await page.click(page.find('print_key_card')!);
+    await page.click(page.find('key_card_printer_P1')!);
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_not_sent'].replace('{printer}', 'Desk'));
+    expect(page.find('key_card_last4')).toBeUndefined();
+    hub.answers['/admin/commands/print-key-card'] = () => jsonResponse(200, { data: { printed: true, status: 'clean' } });
+    hub.answers['/admin/commands/confirm-key-card'] = () => jsonResponse(409, { error: { code: 'KEY_CARD_MISMATCH', details: {} } });
+    await page.click(page.find('key_card_printer_P1')!);
+    page.find('key_card_last4')!.value = 'ZZZZ';
+    await page.click(page.find('key_card_confirm')!);
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_mismatch']);
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_not_printed']);
+  });
+
+  it('printed → no banner; without manage-devices the banner shows but no Print key card', async () => {
+    const source = await html();
+    const printed = await runPage(source, { store: STORE, session: SESSION, fetch: withHealth([{ id: 'key_card', level: 'green', detail: 'printed 2026-12-18' }]).fetch });
+    expect(textOf(printed.screen)).not.toContain(EN['admin.backup.key_card_not_printed']);
+    const readOnly = { ...SESSION, admin_permissions: JSON.stringify({}) };
+    const page = await runPage(source, { store: STORE, session: readOnly, fetch: withHealth(NOT_PRINTED).fetch });
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_not_printed']);
+    expect(page.find('print_key_card')).toBeUndefined();
   });
 });
