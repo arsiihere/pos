@@ -37,7 +37,7 @@ const env = {
   },
   pidIsHub: (pid: number) => fakePidIsHub(home, pid),
   asRoot: process.env.T14_ROOT === '1',
-  workerEntry: { execPath: process.execPath, args: ['--import', 'tsx', new URL(import.meta.url).pathname], env: { T14_WORKER: '1', T14_ROOT: '0' } },
+  workerEntry: { execPath: process.execPath, args: ['--import', 'tsx', new URL(import.meta.url).pathname], env: { T14_WORKER: '1', T14_ROOT: '0', TMPDIR: '/tmp' } },
   freeBytes: () => Number(process.env.T14_FREE ?? String(1e12)),
   issueLink: async () => {
     let text = '';

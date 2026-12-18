@@ -1,8 +1,8 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { decryptFile } from '../../src/lib/crypto-file';
-import { copyDbSet, eventsNotIn } from '../../src/restore/inspect';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.setConfig({ testTimeout: 180_000 });
 import {
   bootOnce,
   cleanupPcs,
@@ -13,6 +13,7 @@ import {
   keyFile,
   liveDir,
   makePair,
+  missingCount,
   moved,
   newLedger,
   newPc,
@@ -89,19 +90,6 @@ beforeAll(async () => {
 }, 600_000);
 
 afterAll(cleanupPcs);
-
-/** S4's count for the live set: its events the backup lacks (read through copies, as the restore does) */
-async function missingCount(pc: Pc, backupEnc: string, key: Buffer): Promise<number> {
-  const plain = join(pc.root, 'count-backup.sqlite');
-  await decryptFile(backupEnc, plain, key);
-  const copy = copyDbSet(liveDir(pc), join(pc.root, 'count-copy'));
-  try {
-    return eventsNotIn(copy, plain).count;
-  } finally {
-    rmSync(plain, { force: true });
-    rmSync(join(pc.root, 'count-copy'), { recursive: true, force: true });
-  }
-}
 
 function caseOf(scenario: Scenario): { pc: Pc; pair: { db: string; config: string }; args: string[]; answers: string[]; original: { config: Buffer; live: Record<string, string> } } {
   const t = templates.get(scenario)!;

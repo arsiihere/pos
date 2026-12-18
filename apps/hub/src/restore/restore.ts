@@ -153,7 +153,15 @@ async function main(d: RestoreDeps, a: RestoreArgs): Promise<RestoreResult> {
     removeFile(journalPath, d.host);
     j = null;
   }
-  if (j === null) return fresh(ctx, cfg);
+  if (j === null) {
+    try {
+      return await fresh(ctx, cfg);
+    } catch (error) {
+      // a refusal before S1 (DAMAGED not typed): nothing was written
+      if (error instanceof StageFailure) refuse(error.msg, error.reason, error.details);
+      throw error;
+    }
+  }
   if (j.phase === 'aborting') refuse('RESTORE_UNFINISHED', 'run `pos-hub restore --abort`');
   const inputs = inputsOf(a);
   const mode = a.kind;

@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chownSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { boot, type BootHandle } from '../../src/lib/boot';
@@ -67,6 +67,9 @@ export function serviceHost(o: { home: string; configPath: string; wallNow: () =
         const after = readService(o.home);
         after.boots.push({ ok: true, data_dir: hub.deps.config.data_dir });
         writeService(o.home, after);
+        // the real service runs the hub as the hub user (A24-L): its run files belong to the owner of POS_HUB_HOME
+        const owner = statSync(o.home);
+        for (const name of readdirSync(run)) chownSync(join(run, name), owner.uid, owner.gid);
       } catch (error) {
         const after = readService(o.home);
         after.boots.push({ ok: false, error: (error as Error).message });

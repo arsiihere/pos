@@ -15,6 +15,8 @@ import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { unreachableOwnerCloud } from '../helpers/stub-owner-cloud';
 import { createProvisionedDb } from '../helpers/provisioned-db';
+import { decryptFile } from '../../src/lib/crypto-file';
+import { copyDbSet, eventsNotIn } from '../../src/restore/inspect';
 import { quiet, readService } from './fake-service';
 
 // 10 T14: a test PC (POS_HUB_HOME with config.json, data/, backups/, run/) and the steps the rows are made of.
@@ -246,7 +248,9 @@ export function restore(pc: Pc, args: string[], o: { cut?: string; nth?: number;
   });
   const lines = (r.stdout ?? '').trim().split('\n');
   let result: Record<string, unknown> | null = null;
-  for (const l of [...lines].reverse()) {
+  for (const line of [...lines].reverse()) {
+    const at = line.indexOf('{"level"'); // a prompt without a newline may precede it (piped input)
+    const l = at < 0 ? '' : line.slice(at);
     if (l.startsWith('{') && l.includes('"msg"')) {
       try {
         result = JSON.parse(l) as Record<string, unknown>;
@@ -299,3 +303,17 @@ export function clonePc(pc: Pc, name = 'clone'): Pc {
 }
 
 export const moved = (from: Pc, to: Pc, path: string): string => path.split(from.root).join(to.root);
+
+/** S4's count for the live set: its events the backup lacks (read through copies, as the restore does) */
+export async function missingCount(pc: Pc, backupEnc: string, key: Buffer): Promise<number> {
+  const plain = join(pc.root, 'count-backup.sqlite');
+  await decryptFile(backupEnc, plain, key);
+  const copy = copyDbSet(liveDir(pc), join(pc.root, 'count-copy'));
+  try {
+    return eventsNotIn(copy, plain).count;
+  } finally {
+    rmSync(plain, { force: true });
+    rmSync(join(pc.root, 'count-copy'), { recursive: true, force: true });
+  }
+}
+
