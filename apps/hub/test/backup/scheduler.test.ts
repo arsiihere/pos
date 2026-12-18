@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyLedger, foldBackupEvent, type BackupLedger, type RunPlan, type RunResult } from '../../src/backup/nightly';
 import { createBackupScheduler } from '../../src/backup/service';
-import { pairStem } from '../../src/backup/schedule';
+import { backupAgeCheck, pairStem } from '../../src/backup/schedule';
 
 // 10 v0.20 A19, A22a, row B-2: when the backup runs, and what GET /backup/status says. A fake runner folds the events
 // it would write into the ledger; the clock is injected (no timers).
@@ -141,5 +141,25 @@ describe('[10 A19, A22a] the scheduler', () => {
       { local: true, usb: true },
       { local: true, usb: true },
     ]);
+  });
+
+  it('T13 scenario A: local disk full and the stick read-only for 3 nights → backup_age amber then red with the reason; the heartbeat keeps the last good time', async () => {
+    const r = rig({ now: at('2026-12-15T23:10:00') });
+    await r.s.dayClosed(); // night 0: good
+    const good = r.ledger.facts.local.pairAt;
+    r.state.local = 'disk_full';
+    r.state.usb = false;
+    const levels: string[] = [];
+    for (const night of ['2026-12-16', '2026-12-17', '2026-12-18']) {
+      r.state.now = at(`${night}T11:45:00`);
+      levels.push(backupAgeCheck('local', r.state.now, r.ledger.facts.local).level);
+      r.state.now = at(`${night}T23:10:00`);
+      await r.s.dayClosed();
+    }
+    r.state.now = at('2026-12-19T11:45:00');
+    expect(levels).toEqual(['green', 'amber', 'red']);
+    expect(backupAgeCheck('local', r.state.now, r.ledger.facts.local)).toEqual({ id: 'backup_age', level: 'red', detail: 'local: 2026-12-15 23:10; failed: disk_full' });
+    expect(backupAgeCheck('usb', r.state.now, r.ledger.facts.usb)).toEqual({ id: 'backup_age', level: 'red', detail: 'usb: 2026-12-15 23:10; failed: not_found' });
+    expect(r.s.status()).toMatchObject({ state: 'failed', reason: 'disk_full', local_at: good });
   });
 });
