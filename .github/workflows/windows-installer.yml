@@ -1,13 +1,15 @@
-# 10 §6.4 I-1 / I-2 (plan task 11): the Windows installer on a GitHub Windows runner. One job: package a `--test` hub
-# with a stand-in launcher (tools/ci/installer/stub-launcher.mjs; the real launcher is plan task 6 / 11b), compile
-# PosHubSetup.iss with Inno Setup 6 (preinstalled, spike S2), run it silently, check the service account, start, the
-# firewall rule, the ACLs, the seed, the question files of upgrade mode, then uninstall and check what stays, then
-# reinstall over the kept data. Live checks L1 / L12 / L13 on the pilot mini PC (Windows 11, UAC, Defender on) stay.
+# 10 §6.4 I-1 / I-2 / I-3 (plan tasks 11, 11b): the Windows installer on a GitHub Windows runner with the REAL launcher
+# (src/launcher, bundled by package-hub.mjs as launcher\launcher.mjs). One job: two `--test` packages (build 1 and
+# build 2), PosHubSetup.iss compiled for each with Inno Setup 6 (preinstalled, spike S2); install build 1 silently
+# (the service runs the real `launcher run`, /health `setup`), the account, firewall, ACLs, seed; then the build 2
+# installer in upgrade mode runs the real `launcher upgrade`, whose question files the test answers (I-3, AD-8); the
+# same installer again (launcher.prev rule, HA17-10); uninstall and what stays; reinstall over the kept data.
+# Live checks L1 / L12 / L13 on the pilot mini PC (Windows 11, UAC, Defender on) stay.
 name: windows-installer
 
 on:
   push:
-    branches: ['lane-10/installer', 'spike/windows-*']
+    branches: ['lane-10/installer', 'spike/windows-*', 'spike/windows-installer-real']
   workflow_dispatch:
 
 concurrency:
@@ -21,7 +23,7 @@ jobs:
   installer:
     name: windows installer (I-1, I-2)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         shell: pwsh
@@ -47,17 +49,19 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @pos/client build
-      - name: Package a --test hub folder with the stand-in launcher
+      - name: Package two --test hub folders (build 1 and build 2) with the real launcher
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'pkg'
-          node apps/hub/package-hub.mjs win32 --test --out $out
-          if ($LASTEXITCODE -ne 0) { throw 'package-hub --test failed' }
-          $dir = Get-ChildItem $out -Directory | Where-Object { $_.Name -like 'pos-hub-*-win32-x64' } | Select-Object -First 1
-          Copy-Item tools/ci/installer/stub-launcher.mjs (Join-Path $dir.FullName 'launcher.mjs')
-          $version = (Get-Content (Join-Path $dir.FullName 'manifest.json') -Raw | ConvertFrom-Json).version
-          Write-Host "package $($dir.FullName) version $version"
-          "PKG_DIR=$($dir.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          "PKG_VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          foreach ($n in 1, 2) {
+            node apps/hub/package-hub.mjs win32 --test --build $n --out $out
+            if ($LASTEXITCODE -ne 0) { throw "package-hub --test --build $n failed" }
+            $dir = Join-Path $out "pos-hub-0.$n.0-win32-x64"
+            foreach ($f in 'launcher\launcher.mjs', 'pos-hub.exe', 'hub.mjs', 'manifest.json') { if (-not (Test-Path (Join-Path $dir $f))) { throw "$dir has no $f" } }
+            $m = Get-Content (Join-Path $dir 'manifest.json') -Raw | ConvertFrom-Json
+            Write-Host "package $dir version $($m.version) build $($m.build) test $($m.test) launcher.mjs sha256 $((Get-FileHash (Join-Path $dir 'launcher\launcher.mjs')).Hash)"
+            "PKG$($n)_DIR=$dir" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+            "PKG$($n)_VERSION=$($m.version)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          }
       - name: WinSW 2.12.0 x64, checked against apps/hub/deploy/windows/winsw.sha256
         run: |
           $exe = Join-Path $env:RUNNER_TEMP 'WinSW-x64.exe'
@@ -74,15 +78,19 @@ jobs:
           if (-not $iscc) { choco install innosetup -y --no-progress | Out-Null; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           Write-Host "ISCC $iscc $((Get-Item $iscc).VersionInfo.FileVersion)"
           $out = Join-Path $env:RUNNER_TEMP 'setup'
-          & $iscc /Q "/O$out" "/DPackageDir=$env:PKG_DIR" "/DWinSW=$env:WINSW_EXE" "/DAppVersion=$env:PKG_VERSION" /DAllowTest=1 apps/hub/deploy/windows/PosHubSetup.iss
-          if ($LASTEXITCODE -ne 0) { throw "ISCC PosHubSetup.iss exit $LASTEXITCODE" }
+          foreach ($n in 1, 2) {
+            $dir = [Environment]::GetEnvironmentVariable("PKG$($n)_DIR")
+            $ver = [Environment]::GetEnvironmentVariable("PKG$($n)_VERSION")
+            & $iscc /Q "/O$out" "/DPackageDir=$dir" "/DWinSW=$env:WINSW_EXE" "/DAppVersion=$ver" /DAllowTest=1 apps/hub/deploy/windows/PosHubSetup.iss
+            if ($LASTEXITCODE -ne 0) { throw "ISCC PosHubSetup.iss ($ver) exit $LASTEXITCODE" }
+            "SETUP$($n)_EXE=$(Join-Path $out "PosHubSetup-$ver.exe")" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          }
           & $iscc /Q "/O$out" tools/ci/installer/hours-test.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC hours-test.iss exit $LASTEXITCODE" }
           Get-ChildItem $out | ForEach-Object { Write-Host "$($_.Name) $($_.Length)" }
-          "SETUP_EXE=$(Join-Path $out "PosHubSetup-$env:PKG_VERSION.exe")" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "HOURS_EXE=$(Join-Path $out 'hours-test.exe')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-      - name: Install, check, upgrade through the question files, uninstall, check, reinstall
-        run: ./tools/ci/installer/windows-installer.ps1 -Setup $env:SETUP_EXE -HoursTest $env:HOURS_EXE -Cases apps/hub/test/lifecycle/opening-hours-cases.txt -Pin $env:WINSW_PIN -Out (Join-Path $env:RUNNER_TEMP 'installer-results')
+      - name: Install, check, upgrade with the real launcher through the question files, uninstall, check, reinstall
+        run: ./tools/ci/installer/windows-installer.ps1 -Setup $env:SETUP1_EXE -Setup2 $env:SETUP2_EXE -Pkg1 $env:PKG1_DIR -Pkg2 $env:PKG2_DIR -HoursTest $env:HOURS_EXE -Cases apps/hub/test/lifecycle/opening-hours-cases.txt -Pin $env:WINSW_PIN -Out (Join-Path $env:RUNNER_TEMP 'installer-results')
       - uses: actions/upload-artifact@v4
         if: always()
         with:
