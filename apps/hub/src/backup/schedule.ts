@@ -3,7 +3,8 @@ import type { HostCheck } from '../host/types.js';
 // 10 v0.20 §3.6: the pure parts of the nightly backup. Times are the hub clock (ms); names and calendar days are the
 // hub's local time (§7.1).
 //   A19   pair names `pos-<branch_id>-<YYYYMMDD>-<HHmm>.sqlite.enc` / `.config.enc`
-//   A22a  catch-up per destination: > 20 h → next quiet.ok, at boot at once; > 48 h → at once; 6 h after a failure
+//   A22a  catch-up per destination: > 20 h → next quiet.ok, at boot at once; > 48 h → at once; 6 h after a failure;
+//         v0.21 BR-1: at boot also at once when the destination has no pair since the last closing (opening_hours)
 //   A22b  backup_age per destination: amber > 26 h, red > 48 h, red when never; age from the pair's own time
 //   A20b  pruning per destination
 
@@ -67,11 +68,17 @@ export function failedSince(d: DestinationFacts): string | null {
   return d.completedAt === null || d.failedAt > d.completedAt ? d.failReason : null;
 }
 
-/** A22a: should the catch-up run this destination now. */
-export function catchUpDue(now: number, d: DestinationFacts, o: { atBoot: boolean; quietOk: boolean }): boolean {
+/**
+ * A22a: should the catch-up run this destination now. `lastClosing` (BR-1) = the newest closing by `opening_hours`
+ * (null: none configured, or open 24 h): at boot a destination with no pair since then runs at once, even when its
+ * newest pair is younger than 20 h (a day never closed after a mid-day catch-up).
+ */
+export function catchUpDue(now: number, d: DestinationFacts, o: { atBoot: boolean; quietOk: boolean; lastClosing?: number | null }): boolean {
   const age = d.pairAt === null ? Number.POSITIVE_INFINITY : now - d.pairAt;
-  if (age <= OVERDUE_MS) return false;
+  const sinceClosing = o.atBoot && o.lastClosing != null && (d.pairAt === null || d.pairAt < o.lastClosing);
+  if (age <= OVERDUE_MS && !sinceClosing) return false;
   if (failedSince(d) !== null && now - d.failedAt! < RETRY_MS) return false;
+  if (sinceClosing) return true;
   if (age > AT_ONCE_MS || o.atBoot) return true;
   return o.quietOk;
 }

@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { currentDirectory } from '../auth/guards.js';
 import { deviceProfile } from '../auth/device-profile.js';
 import type { HostCheck } from '../host/types.js';
+import { lastClosingAt, type OpeningHours } from '../lifecycle/opening-hours.js';
 import type { HubDeps } from '../server.js';
 import { createBackupLedger, runBackup, sweepBackupLeftovers, type BackupLedger, type RunPlan, type RunResult } from './nightly.js';
 import { backupAgeCheck, catchUpDue, DESTINATIONS, failedSince, HOUR_MS, OVERDUE_MS, RETRY_MS, type DestinationFacts } from './schedule.js';
@@ -23,6 +24,8 @@ export interface SchedulerDeps {
   ledger: () => BackupLedger;
   now: () => number;
   maintenanceHour: () => number;
+  /** A9c `opening_hours` (BR-1: the boot catch-up looks for a pair since the last closing); absent = the 20 h rule only */
+  openingHours?: () => OpeningHours | undefined;
   /** A15 quiet.ok — plan task 13 builds it; until then the wiring passes () => false */
   quietOk: () => boolean;
   /** A22: is a POSBACKUP volume there now */
@@ -79,7 +82,9 @@ export function createBackupScheduler(d: SchedulerDeps): BackupScheduler {
         return;
       }
       const facts = d.ledger().facts;
-      const when = { atBoot: o.atBoot === true, quietOk: d.quietOk() };
+      const atBoot = o.atBoot === true;
+      const oh = atBoot ? d.openingHours?.() : undefined;
+      const when = { atBoot, quietOk: d.quietOk(), lastClosing: oh === undefined ? null : lastClosingAt(oh, now) };
       const plan = { local: catchUpDue(now, facts.local, when), usb: catchUpDue(now, facts.usb, when) };
       if (!plan.usb && waitingForStick(now, facts.usb) && (probedAt === null || now - probedAt >= HOUR_MS)) {
         probedAt = now;
@@ -154,6 +159,7 @@ export function registerBackup(app: FastifyInstance, deps: HubDeps): void {
     ledger,
     now: () => deps.clock.branchNow(),
     maintenanceHour: () => deps.config.maintenance_hour,
+    openingHours: () => deps.config.opening_hours,
     quietOk: () => options?.quietOk?.() ?? false,
     probeUsb: async () => (await deps.host.findBackupVolume()) !== null,
     run: (plan) =>

@@ -57,15 +57,17 @@ function append(sim: Sim, event_type: string, payload: Record<string, unknown>):
 }
 
 /** One power-on: boot check, then a tick every 10 min until the PC goes off; `close` closes the day at 23:00. */
-async function day(sim: Sim, d: number, o: { close: boolean; usb: (now: number) => boolean }): Promise<void> {
+async function day(sim: Sim, d: number, o: { close: boolean; usb: (now: number) => boolean; bootAt?: [number, number] }): Promise<void> {
   const clock = sim.h.clock;
   const t = (hh: number, mm: number): number => DAY0 + d * 24 * H + hh * H + mm * MIN;
-  clock.set(t(11, 45));
+  const boot = o.bootAt === undefined ? t(11, 45) : t(...o.bootAt);
+  clock.set(boot);
   const ledger = createBackupLedger(sim.h.deps.db, sim.h.deps.writer, 'branch-1');
   const s = createBackupScheduler({
     ledger,
     now: () => clock.branchNow(),
     maintenanceHour: () => 4,
+    openingHours: () => ({ opens: 12, closes: 23 }),
     // A15b: idle < 30 → no; no day open → ok; else day_open (maintenance hour is when the PC is off)
     quietOk: () => clock.branchNow() - sim.lastPerson >= 30 * MIN && !sim.dayOpen,
     probeUsb: () => sim.host.findBackupVolume().then((v) => v !== null),
@@ -94,12 +96,12 @@ async function day(sim: Sim, d: number, o: { close: boolean; usb: (now: number) 
   usbAt();
   await s.tick({ atBoot: true });
   if (!sim.dayOpen) {
-    clock.set(t(11, 46));
+    clock.set(boot + MIN);
     const date = new Date(clock.branchNow());
     append(sim, 'BusinessDayOpened', { business_date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`, stock_units: {}, draws: {} });
     sim.dayOpen = true;
   }
-  for (let now = t(11, 55); now < t(23, 0); now += 10 * MIN) {
+  for (let now = boot + 10 * MIN; now < t(23, 0); now += 10 * MIN) {
     clock.set(now);
     sim.lastPerson = now; // a working restaurant: never 30 idle minutes
     usbAt();
@@ -156,5 +158,14 @@ describe('[10 T13] 60-day schedule simulation', () => {
     expect(kept).toHaveLength(7);
     expect(new Date(kept[0]!).getDate()).toBe(new Date(DAY0 + 3 * 24 * H).getDate()); // day 9 − 6
     expect(readdirSync(join(sim.usbRoot, 'pos-backups')).filter((f) => f.endsWith('.sqlite.enc'))).toHaveLength(7);
+  }, 120_000);
+
+  it('BR-1 (A22a): a day never closed + a mid-day catch-up (the PC on at 18:00 one day) → a backup at the next boot all the same; gaps ≤ 24 h + the closed hours', async () => {
+    const sim = await setup();
+    for (let d = 0; d < 10; d += 1) await day(sim, d, { close: false, usb: () => true, ...(d === 3 ? { bootAt: [18, 0] as [number, number] } : {}) });
+    const times = completed(sim, 'local').map((e) => pairTimeOf((e.payload as { file: string }).file)!);
+    expect(times.some((t) => t === DAY0 + 3 * 24 * H + 18 * H)).toBe(true); // the mid-day catch-up ran
+    expect(times.some((t) => t >= DAY0 + 4 * 24 * H && t < DAY0 + 5 * 24 * H), 'day 4 boot').toBe(true);
+    for (let i = 1; i < times.length; i += 1) expect(times[i]! - times[i - 1]!, `gap ${i}`).toBeLessThanOrEqual(24 * H + 13 * H);
   }, 120_000);
 });
