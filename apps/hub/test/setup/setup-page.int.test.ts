@@ -199,3 +199,27 @@ describe('setup page', () => {
     expect(override.documentElement.lang).toBe('en');
   });
 });
+
+// 10 §8, A30 (task 13): the hub checks on /setup, read from /health at load; a hub that does not answer shows none.
+describe('[10 A30] setup page: hub checks', () => {
+  it('lists each row with its level and detail; none → the panel stays hidden', async () => {
+    const rows = [
+      { id: 'firewall_rule', level: 'red', detail: 'firewall rule "POS Hub" missing' },
+      { id: 'cable_link', level: 'green', detail: 'enp1s0 (cable)' },
+    ];
+    const page = await runPage(setupPage(CHOICES), {
+      fetch: (url) => (url === '/health' ? Promise.resolve(jsonResponse(200, { data: { status: 'setup', host_checks: rows } })) : Promise.reject(new TypeError('unexpected'))),
+    });
+    await page.settle();
+    const box = page.byId('setup_checks');
+    expect(box.hidden).toBe(false);
+    const text = textOf(box);
+    expect(text).toContain(EN['admin.host.checks_title']);
+    expect(text).toContain(EN['admin.host.check.firewall_rule']);
+    expect(text).toContain('firewall rule "POS Hub" missing');
+    expect(text).toContain(EN['admin.host.level_red']);
+    const quiet = await runPage(setupPage(CHOICES), { fetch: () => Promise.reject(new TypeError('down')) });
+    await quiet.settle();
+    expect(quiet.byId('setup_checks').hidden).toBe(true);
+  });
+});

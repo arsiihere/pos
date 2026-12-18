@@ -151,9 +151,10 @@ describe('hub admin page (M86)', () => {
     // 00 v1.9.2 (Q-43): plus 03b's kds-config and 03c's print-queue for the two home tiles, and the two pages' links
     // 07 §8: plus the Owner view page, its owner-sync-status tile and the Reset owner sync route
     // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): + /admin/queries/admin-session (re-read with every list load)
-    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
+    // 10 §8 A25 (task 13): + /admin/queries/hub-addresses (Change hub address)
+    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/hub-addresses', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
     // ⚠️ Changed by 05a v1.0.14 (HA-7): plus set-device-profile (the admin Edit view)
-    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device', 'set-device-profile']);
+    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device', 'set-device-profile', 'set-hub-address']); // 10 A25: + set-hub-address
   });
 
   it('[00 §8.2 M86] home: counts, kitchen screen not seen for 6 min, lockout chip; read-only admin gets no Approve; no Add a phone / Add a tablet (05a H-1)', async () => {
@@ -992,5 +993,59 @@ describe('hub admin page: recover admin access (05a §6.11, M-8)', () => {
     const page = await runPage(source, { store: STORE, fetch: hub.fetch });
     await page.click(page.find('recover_admin')!);
     expect(page.find('recover_admin')).toBeUndefined();
+  });
+});
+
+// 10 §8, A30, A25 (task 13): the host-check panel on admin home, the advertised_host_missing banner, and Change settings
+// → hub address (offers this PC's addresses, SetHubAddress, the "give every tablet the new address" result).
+describe('[10 §8 A30, A25] admin home: hub checks and the hub address', () => {
+  const ROWS = [
+    { id: 'clock_skew', level: 'red', detail: "the PC's time is wrong" },
+    { id: 'firewall_rule', level: 'green', detail: 'TCP 3000, Private + Public, local subnet' },
+    { id: 'advertised_host', level: 'red', detail: '192.168.10.2 is not an address of this PC (now: 192.168.10.40)' },
+  ];
+  function withHealth(health: Record<string, unknown>) {
+    const hub = fakeHub();
+    const inner = hub.fetch;
+    hub.fetch = (url: string, init?: unknown) => {
+      if (url === '/health') return Promise.resolve(jsonResponse(200, { data: health }));
+      if (url === '/admin/queries/hub-addresses') {
+        hub.queried.push(url);
+        return Promise.resolve(jsonResponse(200, { data: { advertised_host: '192.168.10.2', addresses: ['192.168.10.40'], current_missing: true } }));
+      }
+      return inner(url, init);
+    };
+    return hub;
+  }
+
+  it('lists every check with its level and detail; advertised_host_missing → a banner; Change hub address sends SetHubAddress and says what to do', async () => {
+    const source = await html();
+    const hub = withHealth({ status: 'ready', host_checks: ROWS, advertised_host_missing: true });
+    hub.answers['/admin/commands/set-hub-address'] = () => jsonResponse(200, { data: { result: { advertised_host: '192.168.10.40', devices_need_new_address: true } } });
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    const panel = page.find('host_checks')!;
+    const text = textOf(panel);
+    expect(text).toContain(EN['admin.host.checks_title']);
+    expect(text).toContain(EN['admin.host.check.clock_skew']);
+    expect(text).toContain("the PC's time is wrong");
+    expect(text).toContain(EN['admin.host.level_red']);
+    expect(text).toContain(EN['admin.host.level_green']);
+    expect(textOf(page.screen)).toContain(EN['admin.host.address_missing']);
+    await page.click(page.find('change_hub_address')!);
+    expect(hub.queried).toContain('/admin/queries/hub-addresses');
+    await page.click(page.find('hub_address_192.168.10.40')!);
+    expect(hub.sent.find((s) => s.url === '/admin/commands/set-hub-address')?.body).toMatchObject({ command_type: 'SetHubAddress', payload: { advertised_host: '192.168.10.40' } });
+    expect(textOf(page.screen)).toContain(EN['admin.host.address_changed'].replace('{host}', '192.168.10.40'));
+  });
+
+  it('no checks yet (or an older hub) → no panel; without manage-devices no Change hub address', async () => {
+    const source = await html();
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: withHealth({ status: 'ready' }).fetch });
+    expect(page.find('host_checks')).toBeUndefined();
+    const readOnly = { ...SESSION, admin_permissions: JSON.stringify({}) };
+    const page2 = await runPage(source, { store: STORE, session: readOnly, fetch: withHealth({ status: 'ready', host_checks: ROWS, advertised_host_missing: false }).fetch });
+    expect(page2.find('host_checks')).toBeDefined();
+    expect(page2.find('change_hub_address')).toBeUndefined();
+    expect(textOf(page2.screen)).not.toContain(EN['admin.host.address_missing']);
   });
 });

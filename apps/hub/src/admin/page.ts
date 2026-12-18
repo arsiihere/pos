@@ -2,6 +2,7 @@ import { adminEndedLine, adminIdleNote, deviceKindLine, SCREEN_KEYS, screenLabel
 import { encodeCrockford128 } from '../auth/pair-page.js';
 import { signInClient } from '../auth/signin-client.js';
 import { globalStateClient } from '../lib/global-state.js';
+import { hostChecksClient } from '../lifecycle/host-checks-client.js';
 import { clientPrelude, pageHead, scriptJson } from '../lib/page.js';
 
 // 00-S16 … S20 and D01 … D03 (docs/design/handoff/00/00-design.md §1), M86: the hub admin home and its shell.
@@ -33,7 +34,7 @@ const KDS_SILENT_MS = 120000; // Q8: a kitchen screen unseen for 2 min gets a wa
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list missing the 7th key, QA27 #5)
 const SCREEN_KEY = ${scriptJson(Object.fromEntries(SCREEN_KEYS.map((key) => [key, screenLabelKey(key)])))};
-const state = { editing: null, recovery: false, auth: null, deviceId: null, data: {}, tiles: {}, loadedAt: null, offline: false, notice: null, showRemoved: false, devicesWithRemoved: false, removedCount: null, lockoutsOpen: false, stopReconnect: null };
+const state = { health: null, addresses: null, addressNotice: null, editing: null, recovery: false, auth: null, deviceId: null, data: {}, tiles: {}, loadedAt: null, offline: false, notice: null, showRemoved: false, devicesWithRemoved: false, removedCount: null, lockoutsOpen: false, stopReconnect: null };
 function phone() {
   return typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
 }
@@ -378,6 +379,56 @@ function otherLinks(className) {
   return links;
 }
 // Each tile reads its query once when home opens; a 404 / 403 / no answer → the tile without a status line.
+// 10 §8, A30, A25: the hub checks and the address banner come from /health (not a guest here: full fields)
+async function loadHealth() {
+  try {
+    const res = await call('/health', { cache: 'no-store' });
+    state.health = res.status === 200 && res.body.data ? res.body.data : null;
+  } catch {
+    state.health = null;
+  }
+}
+${hostChecksClient()}
+function hostChecksPanel() {
+  const rows = state.health && Array.isArray(state.health.host_checks) ? state.health.host_checks : [];
+  if (rows.length === 0) return null;
+  const box = node('section', 'pos-admin__section');
+  box.name = 'host_checks';
+  box.appendChild(node('h2', 'heading', t('admin.host.checks_title')));
+  for (const line of hostCheckLines(rows)) box.appendChild(line);
+  if (can('manage-devices')) box.appendChild(hubAddressControl());
+  return box;
+}
+function hubAddressControl() {
+  const box = node('div', '');
+  if (state.addressNotice) box.appendChild(banner('ok', state.addressNotice));
+  if (state.addresses === null) {
+    const open = button(t('admin.host.change_address'), '', 'reload', async () => {
+      const res = await call('/admin/queries/hub-addresses', { headers: headers() }).catch(() => null);
+      state.addresses = res && res.status === 200 ? res.body.data.addresses : [];
+      paint();
+    });
+    open.name = 'change_hub_address';
+    box.appendChild(open);
+    return box;
+  }
+  box.appendChild(node('p', 'caption', t(state.addresses.length === 0 ? 'admin.host.no_addresses' : 'admin.host.choose_address')));
+  for (const address of state.addresses) {
+    const pick = button(address, '', null, async () => {
+      setBusy(pick, true);
+      const done = await command('set-hub-address', 'SetHubAddress', { advertised_host: address });
+      setBusy(pick, false);
+      if (done === null) return;
+      state.addresses = null;
+      state.addressNotice = t('admin.host.address_changed', { host: done.result.advertised_host });
+      await loadHealth();
+      paint();
+    });
+    pick.name = 'hub_address_' + address;
+    box.appendChild(pick);
+  }
+  return box;
+}
 async function loadTiles() {
   const pages = modulePages().filter((p) => p.query !== null);
   const results = await Promise.all(pages.map((p) => call(p.query, { headers: headers() }).catch(() => null)));
@@ -784,6 +835,10 @@ function home() {
     tile(p.href, p.icon, p.key, line.num, line.small, line.chipNode);
   }
   const parts = adminWarnings().concat([tiles]);
+  // 10 A25: advertised_host red two runs in a row → the banner; A30: the hub checks under the tiles
+  if (state.health && state.health.advertised_host_missing === true) parts.unshift(banner('danger', t('admin.host.address_missing'), '', '', 'alert'));
+  const checks = hostChecksPanel();
+  if (checks) parts.push(checks);
   // v0.9.6 Q07-62 (§7.2): reset_required → the banner text, above the tiles
   if (state.tiles.ownerView && state.tiles.ownerView.status === 'reset_required') parts.unshift(banner('warn', t('admin.owner_sync.reset_banner'), '', '', 'alert'));
   if (ctx.links.ownerView && can('close-business-day')) parts.push(ownerResetControl());
@@ -1392,7 +1447,10 @@ function paint() {
 }
 async function render() {
   paint();
-  if ((await load(NEEDS[view()])) && view() === 'home') await loadTiles();
+  if ((await load(NEEDS[view()])) && view() === 'home') {
+    await loadTiles();
+    await loadHealth();
+  }
   paint();
 }
 function signIn(why) {
