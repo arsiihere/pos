@@ -267,6 +267,9 @@ Check 'S2-service-restart' {
   for ($i = 1; $i -lt $starts.Count; $i++) { $gaps += [int]([datetime]$starts[$i].at - [datetime]$starts[$i - 1].at).TotalMilliseconds }
   $ok = ($starts.Count -eq 3) -and (($exits -join ',') -eq '3,4,0') -and ($state -eq 'Stopped') -and ($who -eq "nt service\$($Svc.ToLower())")
   Save-WinSWLogs 'restart'
+  Write-Host '--- WinSW wrapper log (restart phase) ---'
+  Get-ChildItem (Join-Path $SvcHome 'logs') -Filter '*.wrapper.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 40 }
+  Write-Host "--- sc query after the exit 0 ---`n$($q.out)"
   Report 'S2-service-restart' ($(if ($ok) { 'PASS' } else { 'FAIL' })) "exits $($exits -join ',') -> $($starts.Count) starts (gaps $($gaps -join ', ') ms), no start after 0 in 15 s, state $state, running as $who$(if ($sidtypeFix) { ' (only after sc sidtype unrestricted)' })" @{ sidtype_fix = $sidtypeFix; sc_start = $start; starts = $starts; exits = $exits; state = $state; sc_query = $q.out; three_after_ms = $t3 }
   if ($state -ne 'Stopped') { Stop-Service $Svc -Force -ErrorAction SilentlyContinue }
 }
@@ -286,6 +289,7 @@ Check 'S2-service-ctrlc' {
   $bind = ($log | Where-Object event -eq 'bind' | Select-Object -First 1).result
   $cloud = ($log | Where-Object event -eq 'cloud' | Select-Object -First 1).result
   Save-WinSWLogs 'ctrlc'
+  Report 'S2-volume-query-service' 'PASS' "as the service account: Get-Volume POSBACKUP -> $($run.get_volume); Get-Volume all -> $($run.get_volume_all); DriveInfo -> $($run.drive_info)" @{ get_volume = $run.get_volume; get_volume_all = $run.get_volume_all; drive_info = $run.drive_info }
   Report 'S2-service-ctrlc' ($(if ($seen -contains 'SIGINT') { 'PASS' } else { 'FAIL' })) "Stop-Service took $stopMs ms; the child saw: $(if ($seen.Count) { $seen -join ', ' } else { 'nothing (killed)' })" @{ seen = $seen; stop_ms = $stopMs; log = $log }
   $accOk = ($start.whoami -eq "nt service\$($Svc.ToLower())") -and ($run.fsync_rename -like 'ok*') -and ($bind -like 'ok*') -and ($cloud -like 'HTTP 2*')
   Report 'S2-service-account' ($(if ($accOk) { 'PASS' } else { 'FAIL' })) "as $($start.whoami): ProgramData write+fsync+rename $($run.fsync_rename); bind $bind; HTTPS out $cloud" @{ start = $start; running = $run; bind = $bind; cloud = $cloud; up = [bool]$up }

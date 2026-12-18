@@ -70,6 +70,18 @@ if (plan.mode === 'exits') {
   fetch('https://api.github.com/zen', { headers: { 'user-agent': 'pos-spike' } })
     .then((r) => log('cloud', { result: `HTTP ${r.status}` }))
     .catch((error) => log('cloud', { result: `error: ${error.message}` }));
+  // run 5: A30's Get-Volume (backup_volume) and Win32_EncryptableVolume (disk_encryption) failed as this account;
+  // record the full errors and what .NET's DriveInfo sees instead
+  const psErr = (command) => {
+    try {
+      return `ok: ${execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000 }).trim()}`;
+    } catch (error) {
+      return `exit ${error.status}: ${String(error.stderr ?? error.message).slice(0, 600)}`;
+    }
+  };
+  facts.get_volume = psErr("Get-Volume -FileSystemLabel POSBACKUP -ErrorAction SilentlyContinue | Select-Object @{n='DriveLetter';e={[string]$_.DriveLetter}} | ConvertTo-Json -Compress");
+  facts.get_volume_all = psErr('Get-Volume | Select-Object DriveLetter, FileSystemLabel | ConvertTo-Json -Compress');
+  facts.drive_info = psErr('[IO.DriveInfo]::GetDrives() | Where-Object IsReady | Select-Object Name, VolumeLabel, DriveFormat, DriveType | ConvertTo-Json -Compress');
   log('running', facts);
   const t0 = ms();
   onStops((what) => {
