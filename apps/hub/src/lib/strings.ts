@@ -291,8 +291,9 @@ export const EN = {
   'admin.restore.sale_number': 'Highest receipt number on paper',
   'admin.restore.credit_number': 'Highest credit note number on paper',
   'admin.restore.confirm': 'Confirm numbers',
-  'admin.restore.none_found': 'None found (empty boxes)',
-  'admin.restore.number_invalid': 'Type a whole number in each box, or leave it empty and press None found.',
+  // 10 v0.21 BR-16: the one button for "one series found, the other none" (and for none at all)
+  'admin.restore.none_found': 'Confirm (an empty box = none found)',
+  'admin.restore.number_invalid': 'Type a whole number in each box, or leave it empty and press Confirm (an empty box = none found).',
   'admin.restore.second_old': 'The backup is {n} days old. Receipts printed after it are not on this hub. Confirm that you found no paper receipt or credit note.',
   'admin.restore.second_clock': 'The date could not be checked. Confirm that you found no paper receipt or credit note.',
   'admin.restore.second_go': 'Yes, none found',
