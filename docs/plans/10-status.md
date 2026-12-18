@@ -1,6 +1,6 @@
 # 10 Hub Appliance — status board
 
-Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` (owner 2026-12-18: lanes merge here, not into `main` yet; draft PR #731 runs the gate). Spec: `docs/specs/10_Hub_Appliance_Spec_v0.20.md` (APPROVED 2026-12-18).
+Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` (owner 2026-12-18: lanes merge here, not into `main` yet; draft PR #731 runs the gate). Spec: `docs/specs/10_Hub_Appliance_Spec_v0.21.md` (APPROVED 2026-12-18).
 
 | # | Task | State | PR / commit | Note |
 |---|---|---|---|---|
@@ -45,7 +45,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 ## CI on build/10-hub-appliance
 - Gate red since the restore merge: (1) golden day step 17's restart booted a provisioned config on a TestHub DB without `HubProvisioned` → `db_missing` (A3g second guard): fixed in `golden-fixture.ts` (writes it as the hub helper does); (2) T14 "Linux worker uid" needs root (real chown + uid switch); the GitHub runner is not root → it runs only as root (cloud sessions); **open:** a CI form (a sudo job for `test/restore/t14-rows`), owner to decide.
 
-## For spec 10 v0.21 (found while building)
+## Moved into spec 10 v0.21 §13 (BR-1 … BR-17); list kept as history
 - RB-7 (task 14): A24f's support step needs tooling: `launcher config --set` refuses `data_dir`, no command holds the operator lock for a hand step, no command decrypts a pair for reading `prior`; T14's "support step from a `switched` journal" has no test. Proposed: a developer-only `pos-hub support use-folder <dir>` that takes the lock, computes `prior` from every folder and the pair, writes `restored.json { hold: true }` and switches `data_dir` (still L-14-free: always held).
 - A restored hub shows "Backup key card not printed" (the pair's config has no `key_card_printed_at`); same key, so either carry it in `config.enc` or say "print once again" (RB-7 does the latter).
 - Confirm: one paper number found plus one series with none needs `none_found_confirmed` for that series; name the button better (RB-7 explains it).
