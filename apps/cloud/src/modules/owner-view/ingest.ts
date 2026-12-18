@@ -3,7 +3,6 @@ import { DomainError } from '@pos/domain';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import sjson from 'secure-json-parse';
 import type pg from 'pg';
-import { z } from 'zod';
 import { OWNER_DAY_SCHEMA_VERSION, type OwnerDay } from '@pos/domain';
 import { ownerDayHash } from '@pos/domain/hash';
 import {
@@ -27,19 +26,6 @@ import type { CloudTestHooks } from '../../server.js';
 // in its own plugin scope. The key guard runs in onRequest (a bad key is 401 before the body is buffered), the only
 // parser is the gzip one, and it is async (it never throws synchronously). Bad gzip / bad JSON / __proto__ → VALIDATION_FAILED { field: 'body' }; decoded > 8 MiB → 413.
 
-/**
- * 07 v0.9.12 row O-2: the heartbeat's optional `meta.last_backup_at { local, usb }` (hub-clock ms of the newest
- * BackupCompleted per destination, by the pair's own time; null = that destination never had one). Optional, so an old
- * hub that sends no `meta` keeps working. Added here on the shared envelope because this lane leaves @pos/events as it
- * is; the hub's sending side (10 task 8) moves it into OwnerPushRequest.
- */
-export const OwnerHeartbeatMeta = z
-  .object({ last_backup_at: z.object({ local: z.number().int().nullable(), usb: z.number().int().nullable() }).strict() })
-  .strict();
-export type OwnerHeartbeatMeta = z.infer<typeof OwnerHeartbeatMeta>;
-export const OwnerPushRequestO2 = OwnerPushRequest.extend({ meta: OwnerHeartbeatMeta.optional() });
-export type OwnerPushRequestO2 = z.infer<typeof OwnerPushRequestO2>;
-
 export function registerOwnerDaysIngest(app: FastifyInstance, deps: { pool: pg.Pool; clock: Clock; testHooks?: CloudTestHooks }): void {
   void app.register(async (scope) => {
     scope.removeAllContentTypeParsers();
@@ -52,7 +38,7 @@ export function registerOwnerDaysIngest(app: FastifyInstance, deps: { pool: pg.P
       async (request): Promise<OwnerPushResponse> => {
         deps.testHooks?.handlerStart?.('POST /v1/sync/owner-days');
         if (request.tenant === undefined) throw new DomainError('BRANCH_API_KEY_INVALID');
-        const parsed = OwnerPushRequestO2.safeParse(request.body);
+        const parsed = OwnerPushRequest.safeParse(request.body);
         if (!parsed.success) throw new DomainError('VALIDATION_FAILED', { field: 'body' });
         return { data: await ingestOwnerDays(deps.pool, deps.clock, request.tenant, parsed.data) };
       },
@@ -128,7 +114,7 @@ export async function ingestOwnerDays(
   pool: pg.Pool,
   clock: Clock,
   tenant: TenantContext,
-  push: OwnerPushRequestO2,
+  push: OwnerPushRequest,
 ): Promise<OwnerPushResponse['data']> {
   const branchId = tenant.branchIds[0]!;
   const results: Array<OwnerDocResult | undefined> = [];
