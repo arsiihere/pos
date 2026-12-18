@@ -25,19 +25,18 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v7
-      - name: Paths that differ only in case (NTFS folds them; run 1 lost Cart.tsx to cart.ts) -> case-sensitive folders
+      - name: Module paths that differ only in case (run 2 -> ./Cart resolved to cart.ts on NTFS) -> case-sensitive folders
         run: |
           $results = Join-Path $env:GITHUB_WORKSPACE 'spike-results'
           New-Item -ItemType Directory -Force $results | Out-Null
-          $groups = @(git ls-files | Group-Object { $_.ToLower() } | Where-Object Count -gt 1)
+          # stems: the path without a .ts/.tsx/.js/.jsx/.mjs extension; two stems equal but for case collide on NTFS
+          $files = @(git ls-files | Where-Object { $_ -match '\.(ts|tsx|js|jsx|mjs)$' -and $_ -notmatch '\.test\.' })
+          $groups = @($files | Group-Object { ($_ -replace '\.(ts|tsx|js|jsx|mjs)$', '').ToLower() } | Where-Object { @($_.Group | ForEach-Object { $_ -replace '\.(ts|tsx|js|jsx|mjs)$', '' } | Sort-Object -Unique -CaseSensitive).Count -gt 1 })
           $paths = @($groups | ForEach-Object { $_.Group })
           $dirs = @($paths | ForEach-Object { Split-Path $_ -Parent } | Sort-Object -Unique)
           $notes = @()
-          foreach ($d in $dirs) { $notes += (fsutil.exe file setCaseSensitiveInfo $d enable 2>&1 | Out-String).Trim() }
-          git config core.ignorecase false
-          foreach ($p in $paths) { cmd /c "git show HEAD:$p > `"$($p -replace '/', '\')`"" }
-          git status --porcelain
-          $detail = if ($paths.Count -eq 0) { 'no paths differ only in case' } else { "$($paths.Count) tracked paths differ only in case ($($paths -join ', ')): a plain Windows checkout keeps one of each, the client build fails; set case-sensitive: $($notes -join ' / ')" }
+          foreach ($d in $dirs) { $notes += "$d`: " + (fsutil.exe file setCaseSensitiveInfo $d enable 2>&1 | Out-String).Trim() }
+          $detail = if ($paths.Count -eq 0) { 'no module paths differ only in case' } else { "$($paths -join ' vs ') differ only in case: on a case-insensitive NTFS folder the import ./Cart finds cart.ts first and the client build fails (MISSING_EXPORT); worked around with $($notes -join ' / ')" }
           $status = if ($paths.Count -eq 0) { 'PASS' } else { 'FAIL' }
           Write-Host "SPIKE W-case-paths $status $detail"
           @{ id = 'W-case-paths'; status = $status; detail = $detail; data = @{ paths = $paths; fsutil = $notes } } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $results 'W-case-paths.json')
