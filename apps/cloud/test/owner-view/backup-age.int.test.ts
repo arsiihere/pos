@@ -75,3 +75,56 @@ describe('[07 v0.9.12 O-2] the latest meta.last_backup_at is stored per branch (
     expect(await stored()).toEqual({ local: 100, usb: 200 });
   });
 });
+
+// The alert on the owner app's branch card (GET /v1/admin/owner-view/branches). Ages are on the hub clock (N-4): the
+// read's now = last_hub_time + (cloud now − last_push_at). Clocks are injected; nothing waits.
+describe('[07 v0.9.12 O-2] the owner alert on the branch card: either destination older than 30 h, or null', () => {
+  const H = 1_765_430_100_000; // hub clock at the push
+  const HOUR = 3_600_000;
+  const beat = (hubTime: number, last_backup_at?: { local: number | null; usb: number | null }) =>
+    push(cloud, f.branchKey, body(1, [], { hub_time: hubTime, ...(last_backup_at === undefined ? {} : { meta: { last_backup_at } }) } as never));
+  const alert = async (): Promise<unknown> => {
+    const response = await cloud.app.inject({ method: 'GET', url: '/v1/admin/owner-view/branches', headers: { authorization: `Bearer ${f.tokenFor([...f.branches])}` } }); // minted at the moved clock
+    expect(response.statusCode).toBe(200);
+    const cards = response.json().data.cards as Array<{ branch_id: string; backup_alert?: unknown }>;
+    return cards.find((c) => c.branch_id === f.branches[0])!.backup_alert;
+  };
+
+  it('at the 30 h boundary: exactly 30 h is no alert, one ms more is', async () => {
+    expect(ok(await beat(H, { local: H - 29 * HOUR, usb: H - HOUR }))).toBe('ok');
+    expect(await alert()).toBe(false);
+    cloud.clock.set(T + HOUR); // the hub's now runs on with the cloud clock: local is 30 h old
+    expect(await alert()).toBe(false);
+    cloud.clock.set(T + HOUR + 1);
+    expect(await alert()).toBe(true);
+  });
+
+  it('the USB destination alone older than 30 h raises it', async () => {
+    await beat(H, { local: H, usb: H - 30 * HOUR - 1 });
+    expect(await alert()).toBe(true);
+  });
+
+  it('a destination that reported null raises it', async () => {
+    await beat(H, { local: H, usb: null });
+    expect(await alert()).toBe(true);
+  });
+
+  it('the next heartbeat with both fresh clears it', async () => {
+    await beat(H, { local: H - 31 * HOUR, usb: null });
+    expect(await alert()).toBe(true);
+    cloud.clock.set(T + 60_000);
+    await beat(H + 60_000, { local: H + 30_000, usb: H + 30_000 });
+    expect(await alert()).toBe(false);
+  });
+
+  it('an old hub that never sends it: no alert, and the card still reads', async () => {
+    await beat(H);
+    expect(await alert()).toBe(false);
+    cloud.clock.set(T + 100 * HOUR);
+    expect(await alert()).toBe(false);
+  });
+
+  it('a branch that never pushed: no alert', async () => {
+    expect(await alert()).toBe(false);
+  });
+});

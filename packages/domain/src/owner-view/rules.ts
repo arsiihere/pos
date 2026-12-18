@@ -69,6 +69,23 @@ export function notLiveState(sync: OwnerSyncFacts | null | undefined, sessionIds
   return hubSeen ? 'data_delayed' : 'hub_offline';
 }
 
+/** 07 v0.9.12 O-2 (Foundation v1.21 F-2, D53; owner 2026-12-18: was 24 h): the owner backup alert's age. */
+export const BACKUP_ALERT_AGE_MS = 30 * 60 * MIN;
+
+/** The heartbeat's `meta.last_backup_at`: hub-clock ms of the newest good backup per destination, null when none. */
+export interface OwnerLastBackupAt {
+  local: number | null;
+  usb: number | null;
+}
+
+/** 07 v0.9.12 O-2: the branch card's backup alert. Either destination older than 30 h, or one that reported null, fires
+ *  it; the next heartbeat with both fresh clears it. `last` null = the hub never sent it (an old hub): no alert. `now`
+ *  is hub-clock time (N-4), as every other comparison with now. */
+export function backupAlert(last: OwnerLastBackupAt | null, now: number): boolean {
+  if (last === null) return false;
+  return [last.local, last.usb].some((at) => at === null || now - at > BACKUP_ALERT_AGE_MS);
+}
+
 export interface OwnerRuleInput {
   now: number;
   minor_per_unit: number;
