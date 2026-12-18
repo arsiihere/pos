@@ -30,6 +30,18 @@ describe('[01a §10 #160] error text (S50 e)', () => {
     expect(errorText({ kind: 'logged_out' })).toBeNull();
   });
 
+  it('[10 v0.21 §9] RESTORE_CONFIRMATION_REQUIRED has its own sentence (not the generic text), in English and Urdu', () => {
+    const text = errorText({ kind: 'api', status: 422, code: 'RESTORE_CONFIRMATION_REQUIRED', details: { needed: 'none_found_confirmed', days: 2, jump: 10_000, clock_trusted: true } });
+    expect(text).toContain(en['errors.RESTORE_CONFIRMATION_REQUIRED']);
+    expect(text).not.toContain(en['errors.UNKNOWN']);
+    setLanguage('ur');
+    try {
+      expect(t('errors.RESTORE_CONFIRMATION_REQUIRED')).not.toBe(en['errors.RESTORE_CONFIRMATION_REQUIRED']);
+    } finally {
+      setLanguage('en');
+    }
+  });
+
   it('each CONFIG_REFERENCE_INVALID reason has its own text', () => {
     const texts = REASONS.map((reason) =>
       errorText({ kind: 'api', status: 422, code: 'CONFIG_REFERENCE_INVALID', details: { field: 'station_id', reason } }),
