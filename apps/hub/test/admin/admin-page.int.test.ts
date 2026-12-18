@@ -1283,7 +1283,7 @@ describe('[10 §8 A24d A24e] admin home: restore banner and Confirm', () => {
     hub.answers['/admin/commands/confirm-restore'] = () => {
       calls += 1;
       return calls === 1
-        ? jsonResponse(400, { error: { code: 'VALIDATION_FAILED', details: { field: 'confirm_large', issues: [] } } })
+        ? jsonResponse(422, { error: { code: 'RESTORE_CONFIRMATION_REQUIRED', details: { needed: 'confirm_large', days: 6, jump: 30_000, clock_trusted: true } } })
         : jsonResponse(200, { data: { result: { floors: { sale: 99_999 + 29_999, credit: 29_999 }, jump: 30_000, days: 6, next: { sale: 129_999, credit: 30_000 } } } });
     };
     const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
@@ -1294,5 +1294,35 @@ describe('[10 §8 A24d A24e] admin home: restore banner and Confirm', () => {
     expect(textOf(page.screen)).toContain(EN['admin.restore.large']);
     await page.click(page.find('restore_large')!);
     expect(confirmBody(hub).map((p) => (p as { confirm_large: boolean }).confirm_large)).toEqual([false, true]);
+  });
+
+  it('10 v0.21 §9: the screen reads `needed` of 422 RESTORE_CONFIRMATION_REQUIRED (old backup → the second confirmation; anything else → its sentence); a 400 never steers it', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, old_backup: false, second_confirmation: false });
+    const answers = [
+      jsonResponse(422, { error: { code: 'RESTORE_CONFIRMATION_REQUIRED', details: { needed: 'old_backup_confirmed', days: 6, jump: 30_000, clock_trusted: false } } }),
+      jsonResponse(200, { data: { result: { floors: { sale: 30_002, credit: 29_999 }, jump: 30_000, days: 6, next: { sale: 30_003, credit: 30_000 } } } }),
+    ];
+    hub.answers['/admin/commands/confirm-restore'] = () => answers.shift()!;
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    await page.click(page.find('restore_none')!);
+    expect(page.find('restore_second')).toBeDefined();
+    await page.click(page.find('restore_second')!);
+    expect(confirmBody(hub).map((p) => (p as { old_backup_confirmed: boolean }).old_backup_confirmed)).toEqual([false, true]);
+
+    const other = restoreHub({ ...HOLD, old_backup: false, second_confirmation: false });
+    const replies = [
+      jsonResponse(400, { error: { code: 'VALIDATION_FAILED', details: { field: 'confirm_large', issues: [] } } }),
+      jsonResponse(422, { error: { code: 'RESTORE_CONFIRMATION_REQUIRED', details: { needed: 'none_found_confirmed', days: 6, jump: 30_000, clock_trusted: true } } }),
+    ];
+    other.answers['/admin/commands/confirm-restore'] = () => replies.shift()!;
+    const p2 = await runPage(source, { store: STORE, session: MANAGER, fetch: other.fetch });
+    p2.find('restore_sale')!.value = '99999';
+    p2.find('restore_credit')!.value = '1';
+    await p2.click(p2.find('restore_go')!);
+    expect(p2.find('restore_large')).toBeUndefined();
+    expect(textOf(p2.screen)).toContain(EN['errors.VALIDATION_FAILED']);
+    await p2.click(p2.find('restore_go')!);
+    expect(textOf(p2.screen)).toContain(EN['errors.RESTORE_CONFIRMATION_REQUIRED']);
   });
 });

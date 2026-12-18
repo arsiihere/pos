@@ -607,11 +607,12 @@ function restoreSection() {
     setBusy(b, false);
     if (done === null) return;
     if (done.error) {
-      const field = done.error.details && done.error.details.field;
-      if (field === 'confirm_large') {
+      // 10 v0.21 §9: 422 RESTORE_CONFIRMATION_REQUIRED names the missing confirmation in needed
+      const needed = done.error.code === 'RESTORE_CONFIRMATION_REQUIRED' && done.error.details ? done.error.details.needed : null;
+      if (needed === 'confirm_large') {
         r.step = { large: true, payload: o };
         r.error = null;
-      } else if (field === 'old_backup_confirmed') {
+      } else if (needed === 'old_backup_confirmed') {
         r.step = { second: true, payload: o };
         r.error = null;
       } else r.error = done.error.code === 'RESTORE_NOT_HELD' ? t('errors.RESTORE_NOT_HELD') : errorText(done.error);
