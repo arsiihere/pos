@@ -10,7 +10,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 | 3 | Call sites, P-0, A9d, A9e | in build branch | #730 | AD-3; `hostChecks()` real queries in task 13; A9d manifest value wired by the bundle entry |
 | 4 | Stop / exit contract | in build branch | lane-10/stop-exit | `requestRestart` → exit 3 through runHub (integration) |
 | 5 | Bundle, package, T0 | in build branch | #728 | AD-2; T0 launcher rows wait for task 6; `DbAheadError` moved to task 4 |
-| 6 | Launcher | not started | | unblocked (S2-lock PASS) |
+| 6 | Launcher | in build branch | lane-10/launcher | AD-7; `launcher upgrade` = task 11b |
 | 7 | Events E-1 | in build branch | #726 | `RestoreConfirmed.jump` per A24e / E-1 (§5 text lags: editorial) |
 | 8 | Backup | in build branch | lane-10/backup | AD-4; `/health last_backup`, admin banner, B-2 screen open |
 | 8b | 07 O-2 | in build branch | #727 | AD-1; cloud migration 0033 |
@@ -35,9 +35,12 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 - **AD-4 (task 8):** `GET /admin/backup/status` twin beside the desk route (guards cannot serve both sessions on one path); "30 files" counts pair files; a same-minute run takes the next free minute.
 - **AD-5 (task 13):** Change settings = `GET /admin/queries/hub-addresses` + command `SetHubAddress` (`manage-devices`); `/health` carries `advertised_host_missing`; levels chosen where the spec gives none (cable Wi-Fi amber / none red, stick not found amber, AV / owner-sync / key card not printed amber, firewall missing red, wider amber); `pending_reboot` from `COMMITTED.at`; check texts are hub English (M82 string table to follow); A31 `<time>` shown ISO.
 - **AD-6 (task 9):** `print-key-card` is a plain admin route (a 00 §3.7 command would write `processed_commands`, which P-1 forbids); `ConfirmKeyCard { last4 }` is a command (`manage-devices`, no event); last 4 = the check group; a USB printer → 400 `VALIDATION_FAILED`; reuses `lanTestPrint` (no new helper in `lan.ts`, import cycle).
+- **AD-7 (task 6):** `src/launcher/run.ts` holds the run mode (testable; `main.ts` is the entry); build 0 always refused, `test: true` needs `--allow-test`; a re-run of `install` keeps `COMMITTED` when it is already the unique highest seq; the repair of `old` carries `COMMITTED` / `REJECTED` / `READY_ONCE`; a bad `--lock` token → `OPERATOR_BUSY` (other text); `launcher cli` writes nothing; `launcher config --set <json>` limited to `maintenance_hour`, `opening_hours`, no lock; the seed creates `data_dir` and `backup_dir`; process executable path read in `run.ts` (Linux `/proc`, Windows `Get-Process`, untested on Windows); the build that exited 4 is left out of A6g's choice.
 - **Merge notes:** fixture count 102 → 109 when #726 and #729 both land; `RESTORE_HOLD` line in `errors.ts` is in #729 and lane A — keep one; #728 + #730: merge the `no-restricted-syntax` selectors into #730's hub blocks, `cli.ts` passes `host: thisHost()`, keep #728's removed entry guard with #730's `isHubOperator`; migration 0046 (#729) and cloud 0033 (#727) are taken.
 
 ## For spec 10 v0.21 (found while building)
+- §7.4 row "A run file damaged" says the journal is read as `finishing`; A6j (v0.18, HA17-5) says absent, always — fix §7.4 (built: absent).
+- A6i on Linux: `operator.json` is owned by whoever writes it (root for an installer); say whether the hub user must own it.
 - Spike: `disk_encryption` (`Win32_EncryptableVolume`) is Access denied to `NT SERVICE\PosHub` → amber "not read" or another source.
 - Spike: under WinSW as the virtual account an exit 0 leaves the service "Running" with no child (`SignalStopped` access denied); the launcher exits 0 only after a stop (A4), so record it; never exit 0 on its own.
 - Spike: each A6i lock / try-lock costs ~2.5 s on Windows (PowerShell start); acceptable for operator commands, never on a request path.
