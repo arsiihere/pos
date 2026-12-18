@@ -203,6 +203,23 @@ export * from './events/hub/FiscalTokenSet.v1.js';
 export * from './events/inventory/GoodsReceived.v1.js';
 export * from './events/inventory/StockTransferReceived.v1.js';
 export * from './events/inventory/WasteRecorded.v1.js';
+export * from './events/customer/parts.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerCreated.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerNameSet.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerPhoneAdded.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerPhoneRemoved.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerPrimaryPhoneSet.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerAddressSaved.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerAddressRemoved.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerAddressUsed.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerBlacklisted.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerBlacklistLifted.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/OrderCustomerLinked.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerTagged.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerUntagged.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerNoteSet.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerBirthdaySet.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerArchived.v1.js'; // ⚠️ 13 v1.1 §6.0
 export * from './events/inventory/CountRecorded.v1.js';
 export * from './events/inventory/InventoryEntryReversed.v1.js';
 export * from './events/inventory/DailySheetClosed.v1.js';
