@@ -1,7 +1,9 @@
 ; 10 §6.4 I-2 (U4): the POS Hub installer for Windows, per machine, fixed AppId. Built on the pilot box until P2:
 ;   iscc /DPackageDir=<pos-hub-0.n.0-win32-x64 folder> /DWinSW=<WinSW-x64.exe v2.12.0> /DAppVersion=0.n.0 PosHubSetup.iss
 ;   (/DAllowTest=1 only for a `package-hub.mjs --test` package: passes --allow-test to the launcher, A6f / A10)
-; The package folder holds the hub build (A7) and the launcher (`launcher.mjs`, run by the package's own `pos-hub.exe`).
+; The package folder (package-hub.mjs) holds the hub build (A7), its Node binary `pos-hub.exe` and the launcher
+; `launcher\launcher.mjs`; the launcher is installed as {app}\launcher\ = launcher.mjs + that Node copy named
+; pos-hub-launcher.exe (A6d, §3.3, the same two files as src/launcher/install.ts installLauncher()).
 ; Two modes, chosen at start:
 ;   * install (no PosHub service with an app\current.json): pages "Opening hours" and "Time and network", then the
 ;     I-2 steps 3-5 ("must" steps stop at the first failure; best-effort steps are logged and shown amber), last page
@@ -11,7 +13,11 @@
 ;     writes the answers, keeps `alive` fresh, shows result.json. Every upgrade rule lives in the launcher.
 ; The config is never written from here: the seed goes through `launcher install --seed` (A9, A9a).
 ; Silent use (tests, support): /OPENS=HH:MM /CLOSES=HH:MM /TZ=<time zone id> /PRIVATE=0|1 and, in upgrade mode,
-; /ANSWERS=<file> (one answer per line, in question order; a question without one takes its default, else none).
+; /ANSWERS=<file> (one answer `value` per line, in question order; a question without one takes its default, else
+; none), or /ASKEXTERNAL=1 (no answer written here: another Administrator process writes `answer-<n>.json` into the
+; ask folder, e.g. the CI test; `alive` is kept fresh meanwhile).
+; Question files (AD-8): question-<n>.json { n, id, type, text, choices?: [{ value, text }], default? };
+; answer-<n>.json { id, value }; result.json { ok, outcome, text, at }.
 
 #ifndef PackageDir
   #error Define PackageDir, WinSW and AppVersion (see the header of this file)
@@ -283,12 +289,15 @@ begin
   Result := (P > 0) and (Copy(S, P, 4) = 'true');
 end;
 
-procedure JsonStrArray(S, Key: String; var Items: TArrayOfString);
+// "Key": [{ "value": "...", "text": "..." }, ...] (AD-8 choices); other members of each object are skipped when
+// they are strings; Values[i] / Texts[i] in order
+procedure JsonChoices(S, Key: String; var Values, Texts: TArrayOfString);
 var
   P, N: Integer;
-  V: String;
+  K, V, CurValue, CurText: String;
 begin
-  SetArrayLength(Items, 0);
+  SetArrayLength(Values, 0);
+  SetArrayLength(Texts, 0);
   P := JsonValuePos(S, Key);
   if P = 0 then Exit;
   if CharAt(S, P) <> '[' then Exit;
@@ -297,10 +306,32 @@ begin
   while P <= Length(S) do
   begin
     while IsSpace(CharAt(S, P)) or (CharAt(S, P) = ',') do P := P + 1;
-    if (CharAt(S, P) = ']') or (CharAt(S, P) = #0) then Exit;
-    if not JsonParseString(S, P, V) then Exit;
-    SetArrayLength(Items, N + 1);
-    Items[N] := V;
+    if CharAt(S, P) <> '{' then Exit;
+    P := P + 1;
+    CurValue := '';
+    CurText := '';
+    while P <= Length(S) do
+    begin
+      while IsSpace(CharAt(S, P)) or (CharAt(S, P) = ',') do P := P + 1;
+      if CharAt(S, P) = '}' then
+      begin
+        P := P + 1;
+        Break;
+      end;
+      if not JsonParseString(S, P, K) then Exit;
+      while IsSpace(CharAt(S, P)) do P := P + 1;
+      if CharAt(S, P) <> ':' then Exit;
+      P := P + 1;
+      while IsSpace(CharAt(S, P)) do P := P + 1;
+      if not JsonParseString(S, P, V) then Exit;
+      if K = 'value' then CurValue := V
+      else if K = 'text' then CurText := V;
+    end;
+    SetArrayLength(Values, N + 1);
+    SetArrayLength(Texts, N + 1);
+    Values[N] := CurValue;
+    if CurText = '' then CurText := CurValue;
+    Texts[N] := CurText;
     N := N + 1;
   end;
 end;
@@ -437,10 +468,11 @@ var
   M: String;
 begin
   M := ReadFileText(Incoming + '\manifest.json');
-  Result := (JsonStr(M, 'version', '') = '{#AppVersion}') and FileExists(Incoming + '\launcher.mjs') and FileExists(Incoming + '\pos-hub.exe');
+  Result := (JsonStr(M, 'version', '') = '{#AppVersion}') and FileExists(Incoming + '\launcher\launcher.mjs') and FileExists(Incoming + '\pos-hub.exe');
   StepDetail := Incoming + ': version ' + JsonStr(M, 'version', '(no manifest)') + ', build ' + IntToStr(JsonInt(M, 'build', 0));
   if JsonTrue(M, 'test') then StepDetail := StepDetail + ', TEST package';
-  if not FileExists(Incoming + '\launcher.mjs') then StepDetail := StepDetail + '; launcher.mjs missing';
+  if not FileExists(Incoming + '\launcher\launcher.mjs') then StepDetail := StepDetail + '; launcher\launcher.mjs missing';
+  if not FileExists(Incoming + '\pos-hub.exe') then StepDetail := StepDetail + '; pos-hub.exe missing';
 end;
 
 // U3: WinSW-x64.exe 2.12.0 as pinned by winsw.sha256
@@ -476,7 +508,9 @@ begin
 end;
 
 // A6d: every installer installs its own launcher (its own Node copy + launcher.mjs, from the package); the previous
-// launcher folder is kept as launcher.prev\ only when it differs from the package's (HA17-10)
+// launcher folder is kept as launcher.prev\ only when it differs from the package's (HA17-10). The launcher has no
+// mode that installs itself, so install mode does here what installLauncher() (src/launcher/install.ts) does; in
+// upgrade mode `launcher upgrade` step 3 calls installLauncher() itself and this step is not run.
 function StepLauncher: Boolean;
 var
   Dst, Prev: String;
@@ -485,7 +519,7 @@ begin
   Result := False;
   Dst := ExpandConstant('{app}\launcher');
   Prev := ExpandConstant('{app}\launcher.prev');
-  Same := SameFile(Incoming + '\pos-hub.exe', Dst + '\pos-hub-launcher.exe') and SameFile(Incoming + '\launcher.mjs', Dst + '\launcher.mjs');
+  Same := SameFile(Incoming + '\pos-hub.exe', Dst + '\pos-hub-launcher.exe') and SameFile(Incoming + '\launcher\launcher.mjs', Dst + '\launcher.mjs');
   if Same then
   begin
     StepDetail := 'this launcher is already installed (launcher.prev unchanged)';
@@ -505,7 +539,7 @@ begin
   end;
   ForceDirectories(Dst);
   // Copy-Item (FileCopy was renamed CopyFile in newer Inno Setup; PowerShell works with every version)
-  Result := Ps('Copy-Item -LiteralPath ''' + Incoming + '\pos-hub.exe'' -Destination ''' + Dst + '\pos-hub-launcher.exe'' -Force; Copy-Item -LiteralPath ''' + Incoming + '\launcher.mjs'' -Destination ''' + Dst + '\launcher.mjs'' -Force') = 0;
+  Result := Ps('Copy-Item -LiteralPath ''' + Incoming + '\pos-hub.exe'' -Destination ''' + Dst + '\pos-hub-launcher.exe'' -Force; Copy-Item -LiteralPath ''' + Incoming + '\launcher\launcher.mjs'' -Destination ''' + Dst + '\launcher.mjs'' -Force') = 0;
   if not Result then StepDetail := 'could not copy the launcher into ' + Dst;
 end;
 
@@ -850,7 +884,7 @@ var
   Combo: TNewComboBox;
   Browse, OkButton: TNewButton;
   QType, Def: String;
-  Choices: TArrayOfString;
+  Values, Texts: TArrayOfString;
   I: Integer;
 begin
   QType := JsonStr(Q, 'type', 'text');
@@ -870,17 +904,18 @@ begin
     Lbl.Caption := JsonStr(Q, 'text', '');
     if QType = 'choice' then
     begin
-      JsonStrArray(Q, 'choices', Choices);
+      JsonChoices(Q, 'choices', Values, Texts);
       Combo := TNewComboBox.Create(Form);
       Combo.Parent := Form;
       Combo.Style := csDropDownList;
       Combo.Left := ScaleX(12);
       Combo.Top := ScaleY(104);
       Combo.Width := Form.ClientWidth - ScaleX(24);
-      for I := 0 to GetArrayLength(Choices) - 1 do
+      // the person sees each choice's text; the answer is its value
+      for I := 0 to GetArrayLength(Values) - 1 do
       begin
-        Combo.Items.Add(Choices[I]);
-        if Choices[I] = Def then Combo.ItemIndex := I;
+        Combo.Items.Add(Texts[I]);
+        if Values[I] = Def then Combo.ItemIndex := I;
       end;
       if (Combo.ItemIndex < 0) and (Combo.Items.Count > 0) then Combo.ItemIndex := 0;
     end
@@ -915,7 +950,11 @@ begin
     OkButton.Top := Form.ClientHeight - ScaleY(36);
     // a closed window asks again: the launcher waits for an answer while `alive` is fresh
     repeat until Form.ShowModal = mrOk;
-    if Combo <> nil then Value := Combo.Text else Value := Edit.Text;
+    if Combo <> nil then
+    begin
+      if (Combo.ItemIndex >= 0) and (Combo.ItemIndex < GetArrayLength(Values)) then Value := Values[Combo.ItemIndex] else Value := '';
+    end
+    else Value := Edit.Text;
     Result := True;
   finally
     Form.Free;
@@ -946,7 +985,7 @@ var
   F: String;
 begin
   F := AskDir + '\answer-' + IntToStr(N) + '.json';
-  SaveStringToFile(F + '.tmp', '{"n":' + IntToStr(N) + ',"id":"' + JsonEscape(Id) + '","value":"' + JsonEscape(Value) + '"}', False);
+  SaveStringToFile(F + '.tmp', '{"id":"' + JsonEscape(Id) + '","value":"' + JsonEscape(Value) + '"}', False);
   if not RenameFile(F + '.tmp', F) then Log('answer ' + IntToStr(N) + ': rename failed');
 end;
 
@@ -955,7 +994,8 @@ var
   R, N: Integer;
   T, StartedAt, LastAliveAt, LaChangedAt: DWord;
   Timer: LongWord;
-  La, Q, Value, AnswersFile: String;
+  La, Q, Value, AnswersFile, UpLog: String;
+  AskExt: Boolean;
   S: AnsiString;
 begin
   OpenLog;
@@ -963,6 +1003,7 @@ begin
   if MustFailed then Exit;
   AnswersFile := ExpandConstant('{param:ANSWERS|}');
   if AnswersFile <> '' then LoadStringsFromFile(AnswersFile, Answers);
+  AskExt := WizardSilent and (ExpandConstant('{param:ASKEXTERNAL|0}') = '1');
   AnswerIdx := 0;
   // I-3 (HA17-2): run\ask-<id>\, Administrators only
   AskDir := Home + '\run\ask-' + GetDateTimeString('yyyymmddhhnnss', #0, #0);
@@ -977,8 +1018,11 @@ begin
   SetHubEnv;
   AskAliveOn := True;
   WriteAlive;
-  // A6d: `launcher upgrade` runs from the package folder, never from the launcher folder it replaces; not waited for
-  if not Exec(Incoming + '\pos-hub.exe', '"' + Incoming + '\launcher.mjs" upgrade "' + Incoming + '" --ask-dir "' + AskDir + '"' + AllowTestArg,
+  // A6d: `launcher upgrade` runs from the package folder (its Node, its launcher\launcher.mjs), never from the
+  // launcher folder it replaces; not waited for; its stdout (JSON log lines) and stderr go to logs\upgrade-<id>.log
+  UpLog := Home + '\logs\upgrade-' + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '.log';
+  AddStep('Upgrade log', 'green', UpLog);
+  if not Exec(ExpandConstant('{cmd}'), '/S /C ""' + Incoming + '\pos-hub.exe" "' + Incoming + '\launcher\launcher.mjs" upgrade "' + Incoming + '" --ask-dir "' + AskDir + '"' + AllowTestArg + ' > "' + UpLog + '" 2>&1"',
     Incoming, SW_HIDE, ewNoWait, R) then
   begin
     AddStep('Upgrade (launcher upgrade)', 'red', 'could not start the launcher from ' + Incoming + ': ' + SysErrorMessage(R));
@@ -1016,7 +1060,9 @@ begin
     begin
       Q := String(S);
       Log('question ' + IntToStr(N) + ' (' + JsonStr(Q, 'type', '?') + ', id ' + JsonStr(Q, 'id', '?') + ')');
-      if GetAnswer(Q, Value) then
+      if AskExt then
+        Log('question ' + IntToStr(N) + ': answered by another process (/ASKEXTERNAL=1)')
+      else if GetAnswer(Q, Value) then
         WriteAnswer(N, JsonStr(Q, 'id', ''), Value)
       else
       begin
@@ -1040,9 +1086,9 @@ begin
   if not UpgradeDone then
     AddStep('Upgrade (launcher upgrade)', 'red', 'the launcher stopped answering for 60 s: run the installer again')
   else if UpgradeOk then
-    AddStep('Upgrade (launcher upgrade)', 'green', JsonStr(UpgradeResult, 'message', '') + ' result.json: ' + UpgradeResult)
+    AddStep('Upgrade (launcher upgrade)', 'green', JsonStr(UpgradeResult, 'outcome', '?') + ': ' + JsonStr(UpgradeResult, 'text', '') + ' / result.json ' + UpgradeResult)
   else
-    AddStep('Upgrade (launcher upgrade)', 'red', JsonStr(UpgradeResult, 'message', '') + ' result.json: ' + UpgradeResult);
+    AddStep('Upgrade (launcher upgrade)', 'red', JsonStr(UpgradeResult, 'outcome', '?') + ': ' + JsonStr(UpgradeResult, 'text', '') + ' / result.json ' + UpgradeResult);
   if not UpgradeOk then MustFailed := True;
   if UpgradeDone then DelTree(AskDir, True, True, True);
 end;
