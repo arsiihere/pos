@@ -111,6 +111,7 @@ describe('health, heartbeat, HubStarted', () => {
       max_seq: 1,
       hub_version: '0.0.0',
       clock_alarm: null,
+      quiet: { ok: true, reason: 'ok', idle_minutes: expect.any(Number) }, // 10 A15c
     });
   });
 

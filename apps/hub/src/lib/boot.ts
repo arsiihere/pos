@@ -53,6 +53,7 @@ import { registerUiAssets } from './ui-assets.js';
 import type { ConfigClient } from '../sync/config-client.js';
 import type { OwnerSyncClient } from '../owner-view/cloud-client.js';
 import { noteCommitted } from '../sync/stock-version.js';
+import { bindQuiet, createQuiet, noteQuietEvents } from '../lifecycle/quiet.js';
 import { cryptoSecrets } from './secrets.js';
 import { thisHost } from '../host/index.js';
 import type { Host } from '../host/types.js';
@@ -233,9 +234,13 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     ctx.app = app;
     // 05a §5.2, D-6: logged here, where the hub logger exists (device ids only: no name, no token)
     if (ownerlessPhones.length > 0) app.log.warn({ device_ids: ownerlessPhones }, 'upgrade skipped phones with no owner; they stay without a profile');
-    registerHealth(app, () =>
-      healthRead(phase, current, true, isConfirmed(config), provisioned.branch_id, opened.alarm, staffBuildFor(app), db),
-    );
+    // 10 A15a–A15c: the quiet state, after the catch-up (05's tables are current); /health carries it
+    const quiet = createQuiet({ db, branchId: provisioned.branch_id, clock: deps.clock, state: deps.state, maintenanceHour: () => config.maintenance_hour });
+    bindQuiet(quiet);
+    registerHealth(app, () => ({
+      ...healthRead(phase, current, true, isConfirmed(config), provisioned.branch_id, opened.alarm, staffBuildFor(app), db),
+      quiet: quiet.read,
+    }));
     await runStep('5', ctx);
     warmCostInputsAtBoot(app.log); // 08 Part C C8: after step 5 swapped the stored config in
     current = '6';
@@ -329,6 +334,7 @@ function handle(
     step,
     async stop() {
       beat.stop();
+      bindQuiet(null);
       await app.close();
       ownerReadDb.close();
       readDb.close();
@@ -417,6 +423,7 @@ function createDeps(
       authGeneration,
       publish: (events) => {
         noteCommitted(events);
+        noteQuietEvents(events); // 10 A15a: last_person_event_at in memory
         publishSlot?.current(events);
       },
     }),

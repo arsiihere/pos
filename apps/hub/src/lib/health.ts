@@ -1,6 +1,7 @@
 import { DomainError, statusOf } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
+import type { QuietState } from '../lifecycle/quiet.js';
 import type { Clock } from './clock.js';
 
 // 10 §3.4 A10: the packaged build's version (`0.<build>.0`) is set by build.mjs's `define`; dev (tsx) is 0.0.0.
@@ -17,6 +18,8 @@ export interface HealthRead {
   // 05b H-1 (M-13): sha256 of the /staff/ index.html loaded at start; null when none is loaded.
   staffBuild: string | null;
   db: Database.Database;
+  /** 10 A15c: provisioned only; read per non-guest request */
+  quiet?: () => QuietState;
 }
 
 export function registerHealth(app: FastifyInstance, read: () => HealthRead): void {
@@ -34,6 +37,7 @@ export function registerHealth(app: FastifyInstance, read: () => HealthRead): vo
         hub_version: HUB_VERSION,
         clock_alarm: snap.clockAlarm,
         staff_build: snap.staffBuild,
+        ...(snap.quiet === undefined ? {} : { quiet: snap.quiet() }),
       },
     };
   });
