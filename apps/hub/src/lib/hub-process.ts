@@ -10,13 +10,15 @@ import { BootStopped, type StoppedHandle } from './boot.js';
 //   first); the host ignores later ones.
 // - A5a: a stop arms the hub's own hard exit, exit(1) 25 s later if still running.
 // - A4 exit codes: 0 only after a stop completed (onSigterm); 1 boot or stop() failed; 4 DB ahead (boot wrote
-//   run/db-ahead.json). 3 is provisioning's (setup/provision.ts).
+//   run/db-ahead.json); 3 for a requested restart (A31 clock, through boot's requestRestart) and provisioning's
+//   own exit(3) (setup/provision.ts).
 
 export const HARD_EXIT_MS = 25_000;
 
 export interface RunHubOptions<H extends StoppedHandle> {
   host: Pick<Host, 'onStop'>;
-  boot(stopRequested: () => boolean): Promise<H>;
+  /** `requestRestart` (10 A4 exit 3, A31 clock restart): the same stop as A5, then exit 3 instead of 0 */
+  boot(stopRequested: () => boolean, requestRestart: () => void): Promise<H>;
   onSigterm(handle: StoppedHandle, exit: (code: number) => void): Promise<void>;
   exit(code: number): void;
   /** default setTimeout */
@@ -28,18 +30,24 @@ export interface RunHubOptions<H extends StoppedHandle> {
 export async function runHub<H extends StoppedHandle>(o: RunHubOptions<H>): Promise<void> {
   const schedule = o.schedule ?? ((fn: () => void, ms: number): void => void setTimeout(fn, ms));
   let stopping = false;
+  let doneCode = 0;
   let booted: H | undefined;
-  o.host.onStop(() => {
+  // a stop that completes exits with doneCode (0, or 3 for a requested restart); a failed stop keeps its own code
+  const exitDone = (code: number): void => o.exit(code === 0 ? doneCode : code);
+  const stop = (code: number): void => {
+    if (stopping) return;
     stopping = true;
+    doneCode = code;
     schedule(() => o.exit(1), HARD_EXIT_MS);
-    if (booted !== undefined) void o.onSigterm(booted, o.exit);
-  });
+    if (booted !== undefined) void o.onSigterm(booted, exitDone);
+  };
+  o.host.onStop(() => stop(0));
   try {
-    booted = await o.boot(() => stopping);
+    booted = await o.boot(() => stopping, () => stop(3));
   } catch (error) {
     if (error instanceof BootStopped) {
-      if (error.handle !== undefined) await o.onSigterm(error.handle, o.exit);
-      else o.exit(0);
+      if (error.handle !== undefined) await o.onSigterm(error.handle, exitDone);
+      else o.exit(doneCode);
       return;
     }
     o.bootFailed(error);
@@ -47,5 +55,5 @@ export async function runHub<H extends StoppedHandle>(o: RunHubOptions<H>): Prom
     return;
   }
   // a request that arrived after boot's last check
-  if (stopping) await o.onSigterm(booted, o.exit);
+  if (stopping) await o.onSigterm(booted, exitDone);
 }

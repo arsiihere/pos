@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import type { Exec, NicKind, ServiceState } from './types.js';
+import type { Exec, HostCheck, NicKind, ServiceState } from './types.js';
 
 // 10 A3a: the Windows host's system queries. Each runs as
 //   execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', <constant>]), 10 s, JSON out.
@@ -51,6 +51,95 @@ export const LOCK_HELPER = [
   'try { Wait-Process -Id ([int]$env:POS_HUB_LOCK_PARENT) -ErrorAction Stop } catch {}',
   '$f.Close()',
 ].join('\n');
+
+// ------------------------------------------------------------------------------------------- A30 host checks
+// Unproven until spike S2 runs them as `NT SERVICE\PosHub` on the pilot box (some CIM classes may need elevation).
+
+/** A30 `firewall_rule` (A9b): the inbound `POS Hub` rule(s) with their port and address filters */
+export const FIREWALL_RULE = [
+  "$r = @(Get-NetFirewallRule -DisplayName 'POS Hub' -ErrorAction SilentlyContinue | Where-Object { [string]$_.Direction -eq 'Inbound' })",
+  '@($r | ForEach-Object {',
+  '  $p = $_ | Get-NetFirewallPortFilter; $a = $_ | Get-NetFirewallAddressFilter',
+  "  [pscustomobject]@{ Enabled = [string]$_.Enabled; Action = [string]$_.Action; Profile = [string]$_.Profile; Protocol = [string]$p.Protocol; LocalPort = (@($p.LocalPort) -join ','); RemoteAddress = (@($a.RemoteAddress) -join ',') }",
+  '}) | ConvertTo-Json -Compress',
+].join('\n');
+
+/** A30 `network_private` (§6.4 step 4: the installer asks for Private) */
+export const NETWORK_PROFILE =
+  "Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object InterfaceAlias, @{n='NetworkCategory';e={[string]$_.NetworkCategory}} | ConvertTo-Json -Compress";
+
+/** A30 `third_party_av`: Windows Security Center's registered antivirus products */
+export const ANTIVIRUS =
+  'Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue | Select-Object displayName, productState | ConvertTo-Json -Compress';
+
+/** A30 `disk_encryption` (HA16-12): BitLocker / device encryption of the system drive */
+export const DISK_ENCRYPTION =
+  "Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter (\"DriveLetter='\" + $env:SystemDrive + \"'\") -ErrorAction Stop | Select-Object ProtectionStatus | ConvertTo-Json -Compress";
+
+const listOf = (value: string): string[] =>
+  value
+    .split(',')
+    .map((v) => v.trim().toLowerCase())
+    .filter((v) => v.length > 0);
+
+/**
+ * A9b: green = an enabled Allow rule for TCP on exactly the staff port, Private and Public, from the local subnet;
+ * red = missing, off, blocking, another port or a profile missing (tablets cannot reach the hub); amber = open, but
+ * wider than A9b (other ports, any remote address, every profile).
+ */
+export function parseFirewallRule(value: unknown, port: number): HostCheck {
+  const list = rows(value);
+  if (list.length === 0) return { id: 'firewall_rule', level: 'red', detail: 'firewall rule "POS Hub" missing' };
+  let best: HostCheck = { id: 'firewall_rule', level: 'red', detail: 'firewall rule "POS Hub" does not open the staff port' };
+  for (const r of list) {
+    const ports = listOf(String(r.LocalPort ?? ''));
+    const profiles = listOf(String(r.Profile ?? ''));
+    const remote = listOf(String(r.RemoteAddress ?? ''));
+    const open =
+      String(r.Enabled) === 'True' &&
+      String(r.Action) === 'Allow' &&
+      String(r.Protocol).toUpperCase() === 'TCP' &&
+      ports.includes(String(port)) &&
+      (profiles.includes('any') || (profiles.includes('private') && profiles.includes('public')));
+    if (!open) continue;
+    const exact = ports.length === 1 && !profiles.includes('any') && !profiles.includes('domain') && remote.length === 1 && remote[0] === 'localsubnet';
+    if (exact) return { id: 'firewall_rule', level: 'green', detail: `TCP ${port}, Private + Public, local subnet` };
+    best = { id: 'firewall_rule', level: 'amber', detail: `TCP ${port} open, but wider than needed: run the installer again` };
+  }
+  return best;
+}
+
+/** A30: amber at most — a Public network profile, or none read */
+export function parseNetworkProfile(value: unknown): HostCheck {
+  const list = rows(value);
+  if (list.length === 0) return { id: 'network_private', level: 'amber', detail: 'no network profile read' };
+  const pub = list.filter((r) => String(r.NetworkCategory) === 'Public').map((r) => String(r.InterfaceAlias ?? '?'));
+  if (pub.length > 0) return { id: 'network_private', level: 'amber', detail: `${pub.join(', ')} ${pub.length === 1 ? 'is a' : 'are'} Public network${pub.length === 1 ? '' : 's'}: set it to Private` };
+  return { id: 'network_private', level: 'green', detail: 'Private' };
+}
+
+const DEFENDER = /^(windows|microsoft) defender/i;
+
+/** A30: any registered antivirus but Defender → amber (§6.4 step 4's exclusions are Defender's) */
+export function parseAntivirus(value: unknown): HostCheck {
+  const others = rows(value)
+    .map((r) => (typeof r.displayName === 'string' ? r.displayName : ''))
+    .filter((name) => name.length > 0 && !DEFENDER.test(name));
+  if (others.length === 0) return { id: 'third_party_av', level: 'green', detail: 'Microsoft Defender only' };
+  return { id: 'third_party_av', level: 'amber', detail: `${others.join(', ')}: add the hub folders (data*, backups) to its exclusions` };
+}
+
+/**
+ * A30 (HA16-12): amber when the system drive is encrypted and RB-5's recovery-key step is not recorded. Nothing records
+ * that step yet, so an encrypted drive is always amber. `ProtectionStatus` 0 off, 1 on, 2 unknown.
+ */
+export function parseDiskEncryption(value: unknown): HostCheck {
+  const [row] = rows(value);
+  const status = row?.ProtectionStatus;
+  if (status === 0) return { id: 'disk_encryption', level: 'green', detail: 'system drive not encrypted' };
+  if (status === 1) return { id: 'disk_encryption', level: 'amber', detail: 'system drive encrypted: keep its recovery key with the key card (RB-5)' };
+  return { id: 'disk_encryption', level: 'amber', detail: 'encryption state not read' };
+}
 
 /** runs one constant command; the trimmed stdout parsed as JSON (empty → null) */
 export async function runPs(exec: Exec, command: string, env?: Record<string, string>): Promise<unknown> {

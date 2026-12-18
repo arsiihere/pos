@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { spawn } from 'node:child_process';
 import { chmodSync, closeSync, existsSync, fsyncSync, openSync, statSync } from 'node:fs';
-import { installStop, nodeExec, nodeInterfaces, ownIPv4, type Interfaces } from './shared.js';
+import { backupVolumeCheck, cableLinkCheck, installStop, nodeExec, nodeInterfaces, ownIPv4, type Interfaces } from './shared.js';
 import type { Exec, Host, HostLock, NicKind, ServiceState, StopSource } from './types.js';
 
 // 10 §3.1 A1: the Linux host (systemd unit `pos-hub`, §3.3 folders). Unchanged behaviour of the hub on Linux.
@@ -26,7 +26,7 @@ export function createLinuxHost(deps: LinuxHostDeps = {}): Host {
   const ifaces = deps.ifaces ?? nodeInterfaces;
   const uid = deps.uid ?? (() => process.getuid!());
   const exists = deps.exists ?? existsSync;
-  return {
+  const host: Host = {
     os: 'linux',
     paths: { home: '/var/lib/pos-hub', config: '/etc/pos-hub/config.json' },
     fsyncDir(dir) {
@@ -49,8 +49,9 @@ export function createLinuxHost(deps: LinuxHostDeps = {}): Host {
     listOwnIPv4() {
       return ownIPv4(ifaces());
     },
-    hostChecks() {
-      return Promise.reject(new Error('hostChecks: the A30 host checks are built by plan task 13'));
+    async hostChecks(ctx) {
+      // A30 on Linux: only the checks the spec names a Linux source for; the hub shows the rest amber
+      return [cableLinkCheck(ifaces(), linuxNicKind, ctx.advertised_host), backupVolumeCheck(await host.findBackupVolume())];
     },
     async findBackupVolume() {
       // A22 (HA16-14): the automount is touched only when the labelled device exists; 5 s device timeout
@@ -93,6 +94,7 @@ export function createLinuxHost(deps: LinuxHostDeps = {}): Host {
       return uid() === statSync(ctx.dataDir).uid;
     },
   };
+  return host;
 }
 
 function linuxNicKind(name: string): NicKind {

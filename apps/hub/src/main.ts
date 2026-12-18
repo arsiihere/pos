@@ -32,7 +32,7 @@ const runFiles = createRunFiles({
 // the first request runs onSigterm (one synchronous snapshot, then the hub stops); a hard exit 25 s after a stop.
 void runHub({
   host,
-  boot: (stopRequested) =>
+  boot: (stopRequested, requestRestart) =>
     boot({
       configPath: process.env.POS_HUB_CONFIG ?? DEFAULT_CONFIG_PATH,
       wallNow: () => Date.now(),
@@ -41,6 +41,7 @@ void runHub({
       host,
       runFiles,
       stopRequested,
+      requestRestart,
     }),
   onSigterm: (handle, exit) => onSigterm(handle, exit),
   exit: (code) => process.exit(code),

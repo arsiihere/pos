@@ -130,7 +130,10 @@ describe('[10 A4, A5, A5a] runHub: the stop handler, exit codes, the hard exit',
     return { host: new FakeHost(), exits: [], sigterms: [], timers: [], failures: [], order: [] };
   }
 
-  function start(r: Rig, bootImpl: (stopRequested: () => boolean) => Promise<BootHandle>): Promise<void> {
+  function start(
+    r: Rig,
+    bootImpl: (stopRequested: () => boolean, requestRestart: () => void) => Promise<BootHandle>,
+  ): Promise<void> {
     const onStop = r.host.onStop.bind(r.host);
     r.host.onStop = (handler) => {
       r.order.push('onStop');
@@ -138,9 +141,9 @@ describe('[10 A4, A5, A5a] runHub: the stop handler, exit codes, the hard exit',
     };
     return runHub({
       host: r.host,
-      boot: (stopRequested) => {
+      boot: (stopRequested, requestRestart) => {
         r.order.push('boot');
-        return bootImpl(stopRequested);
+        return bootImpl(stopRequested, requestRestart);
       },
       onSigterm: async (handle, exit) => {
         r.sigterms.push(handle);
@@ -186,6 +189,32 @@ describe('[10 A4, A5, A5a] runHub: the stop handler, exit codes, the hard exit',
     r.host.requestStop();
     expect(r.sigterms).toEqual([fakeHandle]);
     expect(r.timers).toHaveLength(1);
+  });
+
+  it('[A4, A31] a requested restart after boot takes the same stop path (onSigterm, hard exit armed) and exits 3', async () => {
+    const r = rig();
+    let restart: () => void = () => undefined;
+    await start(r, async (_stop, requestRestart) => {
+      restart = requestRestart;
+      return fakeHandle;
+    });
+    restart();
+    await Promise.resolve();
+    expect(r.sigterms).toEqual([fakeHandle]);
+    expect(r.exits).toEqual([3]);
+    expect(r.timers).toHaveLength(1);
+    r.host.requestStop(); // a later stop changes nothing
+    expect(r.sigterms).toEqual([fakeHandle]);
+  });
+
+  it('[A4] a restart requested during boot ends boot at its next check and exits 3', async () => {
+    const r = rig();
+    await start(r, async (stopRequested, requestRestart) => {
+      requestRestart();
+      expect(stopRequested()).toBe(true);
+      throw new BootStopped();
+    });
+    expect(r.exits).toEqual([3]);
   });
 
   it('a stop that lands after boot made its last check still runs onSigterm once boot returns', async () => {

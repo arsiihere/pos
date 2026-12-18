@@ -1,6 +1,8 @@
 import { DomainError, statusOf } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
+import type { HostCheck } from '../host/types.js';
+import type { QuietState } from '../lifecycle/quiet.js';
 import type { Clock } from './clock.js';
 
 // 10 §3.4 A10: the packaged build's version (`0.<build>.0`) is set by build.mjs's `define`; dev (tsx) is 0.0.0.
@@ -17,6 +19,12 @@ export interface HealthRead {
   // 05b H-1 (M-13): sha256 of the /staff/ index.html loaded at start; null when none is loaded.
   staffBuild: string | null;
   db: Database.Database;
+  /** 10 A15c: provisioned only; read per non-guest request */
+  quiet?: () => QuietState;
+  /** 10 A30: the last host-check run (shown on /setup and admin home) */
+  hostChecks?: () => HostCheck[];
+  /** 10 A25: `advertised_host` red two runs in a row → the admin banner */
+  advertisedHostMissing?: () => boolean;
 }
 
 export function registerHealth(app: FastifyInstance, read: () => HealthRead): void {
@@ -34,6 +42,9 @@ export function registerHealth(app: FastifyInstance, read: () => HealthRead): vo
         hub_version: HUB_VERSION,
         clock_alarm: snap.clockAlarm,
         staff_build: snap.staffBuild,
+        ...(snap.quiet === undefined ? {} : { quiet: snap.quiet() }),
+        ...(snap.hostChecks === undefined ? {} : { host_checks: snap.hostChecks() }),
+        ...(snap.advertisedHostMissing === undefined ? {} : { advertised_host_missing: snap.advertisedHostMissing() }),
       },
     };
   });
