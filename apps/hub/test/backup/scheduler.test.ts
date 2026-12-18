@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import { emptyLedger, foldBackupEvent, type BackupLedger, type RunPlan, type RunResult } from '../../src/backup/nightly';
+import { createBackupScheduler } from '../../src/backup/service';
+import { backupAgeCheck, pairStem } from '../../src/backup/schedule';
+
+// 10 v0.20 A19, A22a, row B-2: when the backup runs, and what GET /backup/status says. A fake runner folds the events
+// it would write into the ledger; the clock is injected (no timers).
+const H = 3_600_000;
+const at = (iso: string): number => new Date(iso).getTime();
+
+function rig(o: { now: number; quiet?: boolean; usb?: boolean; local?: 'ok' | string }) {
+  const ledger: BackupLedger = emptyLedger();
+  const state = { now: o.now, quiet: o.quiet ?? false, usb: o.usb ?? true, local: o.local ?? 'ok', probes: 0 };
+  const plans: RunPlan[] = [];
+  let n = 0;
+  const fold = (event_type: string, payload: unknown): void => foldBackupEvent(ledger, { event_id: `E${(n += 1)}`, event_type, payload, recorded_at: state.now });
+  const s = createBackupScheduler({
+    ledger: () => ledger,
+    now: () => state.now,
+    maintenanceHour: () => 4,
+    quietOk: () => state.quiet,
+    probeUsb: async () => {
+      state.probes += 1;
+      return state.usb;
+    },
+    run: async (plan): Promise<RunResult> => {
+      plans.push(plan);
+      const file = `${pairStem('b', state.now)}.sqlite.enc`;
+      const r: RunResult = { local: null, usb: null };
+      if (plan.local) {
+        if (state.local === 'ok') {
+          fold('BackupCompleted', { destination: 'local', file, max_seq: 1, bytes: 1 });
+          r.local = { ok: true, file };
+        } else {
+          fold('BackupFailed', { destination: 'local', reason: state.local });
+          r.local = { ok: false, reason: state.local };
+        }
+      }
+      if (plan.usb) {
+        if (state.usb) {
+          fold('BackupCompleted', { destination: 'usb', file: ledger.facts.local.file ?? file, max_seq: 1, bytes: 1 });
+          r.usb = { ok: true, file };
+        } else {
+          fold('BackupFailed', { destination: 'usb', reason: 'not_found' });
+          r.usb = { ok: false, reason: 'not_found' };
+        }
+      }
+      return r;
+    },
+  });
+  return { s, state, plans, ledger, fold };
+}
+
+describe('[10 A19, A22a] the scheduler', () => {
+  it('right after the day close: both destinations, at once, whatever the ages; status running until it ends', async () => {
+    const r = rig({ now: at('2026-12-18T23:10:00') });
+    r.fold('BackupCompleted', { destination: 'local', file: `${pairStem('b', r.state.now - H)}.sqlite.enc`, max_seq: 1, bytes: 1 });
+    const closing = r.s.dayClosed();
+    expect(r.s.status().state).toBe('running'); // set before the run starts (row B-2 reads it right after the close)
+    await closing;
+    expect(r.plans).toEqual([{ local: true, usb: true }]);
+    expect(r.s.status()).toEqual({ state: 'done', reason: null, local_at: at('2026-12-18T23:10:00'), usb_at: at('2026-12-18T23:10:00') });
+  });
+
+  it('row B-2: done / local_only with the USB reason / failed with the local reason', async () => {
+    const usbMissing = rig({ now: at('2026-12-18T23:10:00'), usb: false });
+    await usbMissing.s.dayClosed();
+    expect(usbMissing.s.status()).toEqual({ state: 'local_only', reason: 'not_found', local_at: at('2026-12-18T23:10:00'), usb_at: null });
+    const diskFull = rig({ now: at('2026-12-18T23:10:00'), local: 'disk_full' });
+    await diskFull.s.dayClosed();
+    expect(diskFull.s.status()).toMatchObject({ state: 'failed', reason: 'disk_full', local_at: null });
+    expect(rig({ now: 1 }).s.status()).toEqual({ state: 'failed', reason: 'never', local_at: null, usb_at: null });
+  });
+
+  it('at maintenance_hour when the PC is on: once that hour', async () => {
+    const r = rig({ now: at('2026-12-18T03:50:00') });
+    r.fold('BackupCompleted', { destination: 'local', file: `${pairStem('b', r.state.now - H)}.sqlite.enc`, max_seq: 1, bytes: 1 });
+    r.fold('BackupCompleted', { destination: 'usb', file: `${pairStem('b', r.state.now - H)}.sqlite.enc`, max_seq: 1, bytes: 1 });
+    await r.s.tick();
+    expect(r.plans).toEqual([]);
+    for (const m of [0, 10, 20, 50]) {
+      r.state.now = at(`2026-12-18T04:${String(m).padStart(2, '0')}:00`);
+      await r.s.tick();
+    }
+    expect(r.plans).toEqual([{ local: true, usb: true }]);
+  });
+
+  it('catch-up: > 20 h waits for quiet.ok; at boot at once with the day open; > 48 h at once while working', async () => {
+    const r = rig({ now: at('2026-12-18T12:00:00') });
+    const pair = `${pairStem('b', r.state.now - 21 * H)}.sqlite.enc`;
+    r.fold('BackupCompleted', { destination: 'local', file: pair, max_seq: 1, bytes: 1 });
+    r.fold('BackupCompleted', { destination: 'usb', file: pair, max_seq: 1, bytes: 1 });
+    await r.s.tick();
+    expect(r.plans).toEqual([]);
+    await r.s.tick({ atBoot: true });
+    expect(r.plans).toEqual([{ local: true, usb: true }]);
+    const old = rig({ now: at('2026-12-18T12:00:00') });
+    old.fold('BackupCompleted', { destination: 'local', file: `${pairStem('b', old.state.now - 49 * H)}.sqlite.enc`, max_seq: 1, bytes: 1 });
+    old.fold('BackupCompleted', { destination: 'usb', file: `${pairStem('b', old.state.now - 3 * H)}.sqlite.enc`, max_seq: 1, bytes: 1 });
+    await old.s.tick();
+    expect(old.plans).toEqual([{ local: true, usb: false }]);
+  });
+
+  it('a failed USB is retried every 6 h; a stick that appears is probed at most once an hour and copied at once', async () => {
+    const r = rig({ now: at('2026-12-18T23:10:00'), usb: false });
+    await r.s.dayClosed();
+    r.state.now += 21 * H; // next evening; USB overdue, local fresh-ish (21 h → quiet only)
+    r.state.quiet = false;
+    const before = r.plans.length;
+    const startProbes = r.state.probes;
+    for (let i = 0; i < 6; i += 1) {
+      await r.s.tick();
+      r.state.now += 10 * 60_000;
+    }
+    // the 6 h retry is due (last failure 21 h ago): one USB attempt, then quiet for 6 h
+    expect(r.plans.slice(before)).toEqual([{ local: false, usb: true }]);
+    const failedAt = r.ledger.facts.usb.failedAt!;
+    // within the 6 h: probes at most once an hour, no run while the stick is away
+    const probesBefore = r.state.probes;
+    while (r.state.now < failedAt + 5 * H) {
+      await r.s.tick();
+      r.state.now += 10 * 60_000;
+    }
+    expect(r.state.probes - probesBefore).toBeLessThanOrEqual(5);
+    expect(r.plans.length).toBe(before + 1);
+    expect(startProbes).toBeLessThanOrEqual(r.state.probes);
+    r.state.usb = true;
+    r.state.now += H;
+    await r.s.tick();
+    expect(r.plans.at(-1)).toEqual({ local: false, usb: true });
+    expect(r.ledger.facts.usb.pairAt).not.toBeNull();
+  });
+
+  it('one run at a time: a tick while a run is going does nothing; a day close queues behind it', async () => {
+    const r = rig({ now: at('2026-12-18T12:00:00') });
+    const first = r.s.tick({ atBoot: true });
+    await r.s.tick({ atBoot: true });
+    const second = r.s.dayClosed();
+    await Promise.all([first, second]);
+    expect(r.plans).toEqual([
+      { local: true, usb: true },
+      { local: true, usb: true },
+    ]);
+  });
+
+  it('T13 scenario A: local disk full and the stick read-only for 3 nights → backup_age amber then red with the reason; the heartbeat keeps the last good time', async () => {
+    const r = rig({ now: at('2026-12-15T23:10:00') });
+    await r.s.dayClosed(); // night 0: good
+    const good = r.ledger.facts.local.pairAt;
+    r.state.local = 'disk_full';
+    r.state.usb = false;
+    const levels: string[] = [];
+    for (const night of ['2026-12-16', '2026-12-17', '2026-12-18']) {
+      r.state.now = at(`${night}T11:45:00`);
+      levels.push(backupAgeCheck('local', r.state.now, r.ledger.facts.local).level);
+      r.state.now = at(`${night}T23:10:00`);
+      await r.s.dayClosed();
+    }
+    r.state.now = at('2026-12-19T11:45:00');
+    expect(levels).toEqual(['green', 'amber', 'red']);
+    expect(backupAgeCheck('local', r.state.now, r.ledger.facts.local)).toEqual({ id: 'backup_age', level: 'red', detail: 'local: 2026-12-15 23:10; failed: disk_full' });
+    expect(backupAgeCheck('usb', r.state.now, r.ledger.facts.usb)).toEqual({ id: 'backup_age', level: 'red', detail: 'usb: 2026-12-15 23:10; failed: not_found' });
+    expect(r.s.status()).toMatchObject({ state: 'failed', reason: 'disk_full', local_at: good });
+  });
+});

@@ -45,6 +45,7 @@ import { httpCloudClient, type CloudClient } from '../setup/cloud-client.js';
 import { startConfirmTask } from '../setup/confirm-task.js';
 import { registerSetupRoutes } from '../setup/provision.js';
 import { appPath } from './app-path.js';
+import { startBackup } from '../backup/service.js';
 import { createBranchClock, type Clock } from './clock.js';
 import { createHostMatcher } from './net.js';
 import { readHeartbeat, registerHealth, startHeartbeat } from './health.js';
@@ -351,6 +352,8 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     } catch (error) {
       app.log.error({ err: (error as Error).message }, 'billing.refund_sweep_failed');
     }
+    // 10 A19, A20a, A22a: the backup's boot sweep and boot catch-up, then its 10-min check (stopped by app.close)
+    startBackup(app, { configPath: opts.configPath });
     run.ready(); // 10 A6a step 5: boot step 8
     beat.stop = () => {
       run.cancel();

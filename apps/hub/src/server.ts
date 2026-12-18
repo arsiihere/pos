@@ -35,6 +35,7 @@ import { registerCloseDailySheet } from './inventory/commands/close-daily-sheet.
 import { registerInventoryDayQuery } from './inventory/queries/inventory-day.js';
 import { registerDailySheetQueries } from './inventory/queries/daily-sheets.js';
 import { registerAppUpdateRoutes } from './app-update/routes.js';
+import { backupService, registerBackup } from './backup/service.js';
 import { registerAdminBootstrapRoutes } from './auth/admin-bootstrap.js';
 import { registerAdminRoutes } from './auth/admin-session.js';
 import { loadDeviceProfiles, refreshDeviceProfilesAfter } from './auth/device-profile.js';
@@ -339,7 +340,11 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   const ownerSyncOf = createOwnerSync({ writer: deps.writer, clock: deps.clock, client: () => deps.ownerSyncClient ?? ownerHttp });
   bindOwnerSync(app, ownerSyncOf);
   // 07 §7.2: the owner worker (its 60 s timer starts at boot step 6, sync/boot-steps.ts)
-  bindOwnerWorker(app, createOwnerWorker({ db: deps.db, ownerReadDb: deps.ownerReadDb, clock: deps.clock, state: deps.state, sync: ownerSyncOf, log: app.log }));
+  registerBackup(app, deps); // 10 A19–A22b: ledger, day-close hook, GET /backup/status; started at boot step 8
+  bindOwnerWorker(
+    app,
+    createOwnerWorker({ db: deps.db, ownerReadDb: deps.ownerReadDb, clock: deps.clock, state: deps.state, sync: ownerSyncOf, log: app.log, lastBackupAt: () => backupService(app).lastBackupAt() }),
+  );
   registerOwnerSyncRoutes(app);
   registerEngineHost(app, deps);
   return app;
