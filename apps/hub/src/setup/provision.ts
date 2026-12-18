@@ -146,7 +146,8 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupDeps): void
       } catch {
         // Config is already provisioned; exit even if the flush failed (M13 / §6.4).
       }
-      deps.exit(0);
+      // 10 A4, 00 v1.22 H-3: 3 = restart requested; the service wrapper restarts the launcher (was exit 0).
+      deps.exit(3);
     } finally {
       setupInProgress = false;
     }
