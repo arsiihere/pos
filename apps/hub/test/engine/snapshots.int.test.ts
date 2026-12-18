@@ -7,7 +7,8 @@ import { Writable } from 'node:stream';
 import { ENGINE_STATE_VERSION, initialEngineState, isOrderInEngine, noOrderInEngine, toCheckpoint, type EngineState } from '@pos/engine';
 import type { EventDraft, PosEvent } from '@pos/events';
 import { aBusinessDayClosed, aBusinessDayOpened, anEngineConfigApplied, anItemMadeUnavailable, anOrderBatch, aStockReleased, aStockSet } from '@pos/events/testing';
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openReadOnly } from '../../src/db/connection';
 import { afterEach, describe, expect, it } from 'vitest';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { hostFlags } from '../../src/engine-host/host-flags';
@@ -296,7 +297,7 @@ describe('03a task 21: snapshot and checkpoint writers', () => {
       await done;
       expect(exits).toEqual([0]);
       expect(booted.deps.db.open).toBe(false);
-      const db = new Database(join(cfg.dataDir, 'hub.sqlite'), { readonly: true });
+      const db = openReadOnly(join(cfg.dataDir, 'hub.sqlite'));
       try {
         const base = loadEngineBase(db, BRANCH, () => undefined);
         expect(base.snapshot_seq).toBe(lastSeq);
