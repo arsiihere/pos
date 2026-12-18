@@ -235,6 +235,9 @@ export const ErrorCatalogue = {
   // 10 v0.19 A3b / §9 (row P-0, 03c v1.0.38 P-0): a `usb` printer saved on a Windows hub; a broken rule, not a
   // malformed request (HA16-19)
   USB_NOT_SUPPORTED_ON_HOST: { status: 422 },
+  // 10 v0.21 §9 / A24e (owner 2026-12-18; foundation §6.2 append): the Confirm lacks a confirmation the rules require,
+  // details { needed: 'none_found_confirmed' | 'old_backup_confirmed' | 'confirm_large', days, jump, clock_trusted }
+  RESTORE_CONFIRMATION_REQUIRED: { status: 422 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

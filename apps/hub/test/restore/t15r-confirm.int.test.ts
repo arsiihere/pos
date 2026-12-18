@@ -181,7 +181,7 @@ describe('[10 A24e T15r] Confirm', () => {
     osClock(backupAt + 6 * DAY);
     expect(await holdView()).toMatchObject({ held: true, backup_at: backupAt, age_ms: 6 * DAY, days: 6, jump: 30_000, clock_trusted: true, old_backup: true, second_confirmation: true });
     const without = await confirm(NONE);
-    expect([without.status, without.body.error?.code, without.body.error?.details['field']]).toEqual([400, 'VALIDATION_FAILED', 'old_backup_confirmed']);
+    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'old_backup_confirmed', days: 6, jump: 30_000, clock_trusted: true }]);
     expect(isRestoreHeld()).toBe(true);
     const done = await confirm({ ...NONE, old_backup_confirmed: true });
     expect(done.status, JSON.stringify(done.body)).toBe(200);
@@ -207,21 +207,42 @@ describe('[10 A24e T15r] Confirm', () => {
     expect(repeats()).toEqual([]);
   });
 
-  it('null only with none_found_confirmed; a huge number needs confirm_large; Confirm twice → 409', async () => {
+  it('null only with none_found_confirmed; a huge number needs confirm_large (422 RESTORE_CONFIRMATION_REQUIRED); Confirm twice → 409', async () => {
     await start();
     await sales(1);
     osClock(hub.clock.branchNow());
     restoredBoot({ backup_at: hub.clock.branchNow() - DAY });
     const nulls = await confirm({ highest_sale_on_paper: null, highest_credit_on_paper: null });
-    expect([nulls.status, nulls.body.error?.details['field']]).toEqual([400, 'none_found_confirmed']);
+    expect([nulls.status, nulls.body.error?.code, nulls.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'none_found_confirmed', days: 2, jump: 10_000, clock_trusted: true }]);
     const huge = await confirm({ highest_sale_on_paper: 1 + 10_001, highest_credit_on_paper: 1 });
-    expect([huge.status, huge.body.error?.details['field']]).toEqual([400, 'confirm_large']);
+    expect([huge.status, huge.body.error?.code, huge.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'confirm_large', days: 2, jump: 10_000, clock_trusted: true }]);
     expect(events('RestoreConfirmed')).toEqual([]);
     const done = await confirm({ highest_sale_on_paper: 10_002, highest_credit_on_paper: 1, confirm_large: true });
     expect(done.body.data!.result).toMatchObject({ jump: 10_000, floors: { sale: 20_001, credit: 10_000 } });
     const again = await confirm({ highest_sale_on_paper: 10_002, highest_credit_on_paper: 1, confirm_large: true });
     expect([again.status, again.body.error?.code]).toEqual([409, 'RESTORE_NOT_HELD']);
     expect(events('RestoreConfirmed')).toHaveLength(1);
+  });
+
+  it('10 v0.21 §9: one code per call, the first missing confirmation in order; a malformed payload stays 400 VALIDATION_FAILED', async () => {
+    await start();
+    await sales(1);
+    const backupAt = hub.clock.branchNow();
+    osClock(backupAt + 4 * DAY);
+    restoredBoot({ backup_at: backupAt });
+    const all = { highest_sale_on_paper: null, highest_credit_on_paper: 50_000 };
+    const needed = async (p: Record<string, unknown>) => {
+      const r = await confirm(p);
+      return [r.status, r.body.error?.code, r.body.error?.details['needed']];
+    };
+    expect(await needed(all)).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', 'none_found_confirmed']);
+    expect(await needed({ ...all, none_found_confirmed: true })).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', 'old_backup_confirmed']);
+    expect(await needed({ ...all, none_found_confirmed: true, old_backup_confirmed: true })).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', 'confirm_large']);
+    const bad = await confirm({ highest_sale_on_paper: 'twelve', highest_credit_on_paper: null, none_found_confirmed: true });
+    expect([bad.status, bad.body.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
+    expect(isRestoreHeld()).toBe(true);
+    expect(events('RestoreConfirmed')).toEqual([]);
+    ok2(await confirm({ ...all, none_found_confirmed: true, old_backup_confirmed: true, confirm_large: true }));
   });
 
   it('HA17-6: backup 6 days old, the new PC\'s clock in 2020, no internet → date question + second confirmation; jump from the latest clock', async () => {
@@ -236,7 +257,7 @@ describe('[10 A24e T15r] Confirm', () => {
     const v = await holdView();
     expect(v).toMatchObject({ held: true, clock_trusted: false, second_confirmation: true, days: 1, jump: 10_000, confirm_at: hub.clock.branchNow() });
     const without = await confirm(NONE);
-    expect([without.status, without.body.error?.details['field']]).toEqual([400, 'old_backup_confirmed']);
+    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'old_backup_confirmed', days: 1, jump: 10_000, clock_trusted: false }]);
     expect(isRestoreHeld()).toBe(true);
     // RB-7 / the screen: the manager sets the date right before confirming (the date question), then Confirm
     hub.clock.set(backupAt + 6 * DAY);

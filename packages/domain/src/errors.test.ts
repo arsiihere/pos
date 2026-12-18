@@ -45,13 +45,15 @@ describe('errors', () => {
     expect(statusOf('PAYLOAD_TOO_LARGE')).toBe(413);
   });
 
-  it('[10 §9; F v1.21 F-5 §6.2] registers the hub appliance codes: four 409s and USB_NOT_SUPPORTED_ON_HOST 422', () => {
+  it('[10 §9; F v1.21 F-5 §6.2] registers the hub appliance codes: four 409s, USB_NOT_SUPPORTED_ON_HOST 422 and RESTORE_CONFIRMATION_REQUIRED 422', () => {
     const expected: Record<string, number> = {
       KEY_CARD_NOT_PRINTED: 409,
       KEY_CARD_MISMATCH: 409,
       RESTORE_NOT_HELD: 409,
       RESTORE_HOLD: 409,
       USB_NOT_SUPPORTED_ON_HOST: 422,
+      // 10 v0.21 §9 (owner 2026-12-18): the Confirm's missing confirmation (A24e)
+      RESTORE_CONFIRMATION_REQUIRED: 422,
     };
     for (const [code, status] of Object.entries(expected)) expect(ErrorCatalogue, code).toHaveProperty(code, { status });
     // 10 §9's CLI exits are not HTTP codes and stay out of the catalogue (F v1.21 F-5)

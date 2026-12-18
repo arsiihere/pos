@@ -3,6 +3,8 @@ import type { MessageKey } from './en';
 // S49: Urdu texts, same keys as en.ts; a missing key falls back to English
 // (docs/design/handoff/01a/urdu-todo.md). Source: frames OwnerMenuUrdu and StockUrdu.
 export const ur: Partial<Record<MessageKey, string>> = {
+  // 10 v0.21 §9: the restore Confirm's missing confirmation — draft, native read pending.
+  'errors.RESTORE_CONFIRMATION_REQUIRED': 'ایک اور تصدیق ضروری ہے۔ نمبر دیکھیں اور دوبارہ تصدیق کریں۔',
   // 08b recipes catalogue. Urdu review is tracked in 08b/urdu-todo.md.
   'owner.nav.recipes': 'ترکیبیں',
   'menu.no_recipe': 'ترکیب نہیں',

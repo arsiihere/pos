@@ -469,6 +469,8 @@ export const EN = {
   // 10 §9 (task 10b)
   'errors.RESTORE_HOLD': 'This hub was restored. Ask the manager to confirm before billing.',
   'errors.RESTORE_NOT_HELD': 'This hub is not waiting for a restore Confirm.',
+  // 10 v0.21 §9: the Confirm lacks a confirmation the screen did not ask for
+  'errors.RESTORE_CONFIRMATION_REQUIRED': 'One more confirmation is needed. Check the numbers and confirm again.',
   'errors.REGISTRATION_CODE_INVALID': 'This code is wrong, used or older than 24 hours.',
   'errors.REGISTRATION_CODE_INVALID_body': 'Ask for a new one.',
   'errors.REGISTRATION_CODE_KIND_UNSUPPORTED': 'This code is for replacing a hub.',

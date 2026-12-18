@@ -4178,6 +4178,8 @@ export const en = {
   'errors.PETTY_CASH_NOT_FOUND': "This advance can't be found",
   // 10 §8, A24d (HA5-27): the desk's one sentence while a restore is held (never the code)
   'errors.RESTORE_HOLD': 'This hub was restored. Ask the manager to confirm before billing.',
+  // 10 v0.21 §9 (owner 2026-12-18): the restore Confirm lacks a confirmation (`needed`); the Confirm screen asks it itself
+  'errors.RESTORE_CONFIRMATION_REQUIRED': 'One more confirmation is needed. Check the numbers and confirm again.',
   'errors.Z_REPORT_NOT_FOUND': "This day report can't be found",
   'errors.PETTY_ADVANCE_SETTLED': 'Already settled',
   'errors.PETTY_SETTLE_MISMATCH': 'Spent and returned must add up to {amount}',

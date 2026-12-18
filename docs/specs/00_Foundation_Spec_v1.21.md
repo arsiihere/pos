@@ -1725,7 +1725,7 @@ Paginated lists add `"meta": { "next_cursor": "<opaque>" | null }` (§6.3).
 
 > ⚠️ Changed by 05 v1.0.52 (lead 2026-12-01 DESK QA round 4, QA4-2): appended from 05 §9 (append only, no bump, R34) — 409 `DROP_OVER_DRAWER` (`{ expected_cash_minor, amount_minor }`: RecordPettyCash `kind: 'drop'` or its approval above the drawer's expected cash).
 
-> ⚠️ Changed by 10 Hub Appliance v0.19 (F-5): appended from 10 §9 (append only; code, status, `details` and when returned are 10's) — 409 `KEY_CARD_NOT_PRINTED`, `KEY_CARD_MISMATCH`, `RESTORE_NOT_HELD`; 409 `RESTORE_HOLD` (defined by 05 row B-1); 422 `USB_NOT_SUPPORTED_ON_HOST`.
+> ⚠️ Changed by 10 Hub Appliance v0.19 (F-5): appended from 10 §9 (append only; code, status, `details` and when returned are 10's) — 409 `KEY_CARD_NOT_PRINTED`, `KEY_CARD_MISMATCH`, `RESTORE_NOT_HELD`; 409 `RESTORE_HOLD` (defined by 05 row B-1); 422 `USB_NOT_SUPPORTED_ON_HOST`. 422 `RESTORE_CONFIRMATION_REQUIRED` (`{ needed, days, jump, clock_trusted }`: Confirm (A24e) without a confirmation the rules require; appended 2026-12-18, owner; 10 v0.21 §9).
 
 ### 6.3 Hub HTTP conventions
 
