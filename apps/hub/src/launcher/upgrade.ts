@@ -106,8 +106,9 @@ const YES_NO = [
 ];
 const SUPPORT = 'Cannot go back automatically: call support';
 
-export function defaultLauncherDir(os: HostOs, env: NodeJS.ProcessEnv): string {
-  return os === 'win32' ? join(env.ProgramFiles ?? 'C:\\Program Files', 'PosHub', 'launcher') : '/usr/lib/pos-hub/launcher';
+/** A6a / BR-6: a fixed path, never read from `ProgramFiles`; FakeHost and tests pass `launcherDir` explicitly */
+export function defaultLauncherDir(os: HostOs): string {
+  return os === 'win32' ? 'C:\\Program Files\\PosHub\\launcher' : '/usr/lib/pos-hub/launcher';
 }
 
 export async function defaultHealth(port: number): Promise<Health | null> {

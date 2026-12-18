@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { FakeHost } from '../../src/host/fake';
 import { readCurrent } from '../../src/launcher/choose';
 import { takeOperatorLock } from '../../src/launcher/lock';
-import { lastJson, NO_CHILD_LIMIT_MS, READY_LIMIT_MS, upgrade } from '../../src/launcher/upgrade';
+import { defaultLauncherDir, lastJson, NO_CHILD_LIMIT_MS, READY_LIMIT_MS, upgrade } from '../../src/launcher/upgrade';
 import { homeOwner, rootProxy, serveRoot, type IpcEnd } from '../../src/launcher/upgrade-root';
 import { tempHome, WALL } from './fixtures';
 import { installApp, keyOf, makeBuild, readJson, scenario, type Scenario } from './upgrade-fixtures';
@@ -111,6 +111,19 @@ describe('[10 T25] launcher upgrade: steps 1–4', () => {
     expect(changes).toBeGreaterThanOrEqual(30);
     expect(maxGap).toBeLessThan(60_000);
     expect(readCurrent({ home: s.home })).toBe('0.3.0');
+  });
+
+  it('BR-6: the launcher folder is a fixed path, never read from the environment (tests pass launcherDir explicitly)', () => {
+    expect(defaultLauncherDir('win32')).toBe('C:\\Program Files\\PosHub\\launcher');
+    expect(defaultLauncherDir('linux')).toBe('/usr/lib/pos-hub/launcher');
+    const saved = process.env.ProgramFiles;
+    process.env.ProgramFiles = 'D:\\Elsewhere';
+    try {
+      expect(defaultLauncherDir('win32')).toBe('C:\\Program Files\\PosHub\\launcher');
+    } finally {
+      if (saved === undefined) delete process.env.ProgramFiles;
+      else process.env.ProgramFiles = saved;
+    }
   });
 
   it('the same installer run twice → launcher.prev stays the good launcher (HA17-10)', async () => {

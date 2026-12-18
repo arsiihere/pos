@@ -82,7 +82,7 @@ async function main(mode: string | undefined, args: string[]): Promise<number> {
 
 /** I-3 / A24-L: root on Linux runs only the service manager and the launcher folder; the rest as POS_HUB_HOME's owner */
 async function upgradeEntry(args: string[]): Promise<number> {
-  const launcherDir = defaultLauncherDir(host.os, process.env);
+  const launcherDir = defaultLauncherDir(host.os);
   const app = { home, os: host.os, host, now, log };
   const worker = process.env[WORKER_ENV] === '1';
   const owner = worker ? null : homeOwner(host.os, process.getuid?.(), home);
