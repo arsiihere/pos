@@ -334,7 +334,8 @@ function reasonOf(error: unknown): string {
   if (code === 'ENOSPC') return 'disk_full';
   if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM') return 'read_only';
   if (code !== undefined) return code.toLowerCase();
-  return (error as Error).message || 'unknown';
+  const text = ((error as Error).message ?? '').trim().split('\n')[0]!.slice(0, 200);
+  return text.length > 0 ? text : 'unknown';
 }
 
 function fsyncFile(path: string): void {
