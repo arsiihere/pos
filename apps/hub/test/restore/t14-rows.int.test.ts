@@ -1,5 +1,7 @@
 import { chmodSync, chownSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -204,6 +206,35 @@ describe('T14 A6i operator lock', () => {
       expect(child.status, child.out).toBe(0);
       // the child neither took nor released the lock: operator.json is the holder's
       expect(JSON.parse(readFileSync(join(run, 'operator.json'), 'utf8')).token).toBe('tok-1');
+    } finally {
+      lock!.release();
+    }
+  });
+
+  it('HA18-5: a child given the token stops before its next change when its parent is gone (IPC disconnect)', async () => {
+    const { old, pair } = await oldWithPair();
+    const pc = newPc();
+    const run = join(pc.home, 'run');
+    mkdirSync(run, { recursive: true });
+    const lock = await createLinuxHost().lock(join(run, 'operator.lock'));
+    try {
+      writeFileSync(join(run, 'operator.json'), JSON.stringify({ token: 'tok-9', pid: process.pid, kind: 'upgrade', command: 'launcher upgrade', started_at: 1 }));
+      const child = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./restore-child.ts', import.meta.url)), ...pairArgs(pc, pair, old.key), '--lock', 'tok-9'], {
+        cwd: fileURLToPath(new URL('../..', import.meta.url)),
+        env: { ...process.env, POS_HUB_HOME: pc.home, POS_HUB_CONFIG: pc.configPath },
+        stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
+      });
+      let out = '';
+      child.stdout!.on('data', (c: Buffer) => (out += c.toString()));
+      const exited = new Promise<number | null>((resolve) => child.once('exit', (code) => resolve(code)));
+      await vi.waitFor(() => expect(out).toContain('OLD HUB IS OFF'), { timeout: 60_000, interval: 100 });
+      child.disconnect(); // the installer is gone
+      await new Promise((r) => setTimeout(r, 200));
+      child.stdin!.end('OLD HUB IS OFF\n');
+      expect(await exited).toBe(1);
+      expect(out).toContain('"msg":"parent_gone"');
+      expect(journalOf(pc)?.phase).toBe('staging');
+      expect(dataFolders(pc).filter((n) => !n.endsWith('.tmp'))).toEqual(['data']); // S6 never ran (only staged_dir.tmp)
     } finally {
       lock!.release();
     }
