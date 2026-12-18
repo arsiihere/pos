@@ -7,6 +7,7 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { backupService } from '../../src/backup/service';
 import { runMigrations } from '../../src/db/migrate';
 import { registerBootStep, type BootOptions } from '../../src/lib/boot';
 import { STAFF_DIST_DIR } from '../../src/lib/client-dist';
@@ -103,6 +104,12 @@ describe('health, heartbeat, HubStarted', () => {
     expect(guest.json()).toEqual({ data: { status: 'ready' } });
     expect(staff.statusCode).toBe(200);
     const staffIndex = join(STAFF_DIST_DIR, 'index.html');
+    // 10 §4.2 (00 v1.22 H-1): last_backup from the backup ledger, by the pairs' own time; the boot catch-up may be
+    // running, so the value read after it settles is the ledger's
+    await backupService(booted.app).idle();
+    const settled = await booted.app.inject({ method: 'GET', url: '/health', remoteAddress: '192.168.10.9', headers: { host: HOST } });
+    const at = backupService(booted.app).lastBackupAt();
+    expect(settled.json().data.last_backup).toEqual({ local_at: at.local, usb_at: at.usb });
     expect(staff.json().data).toEqual({
       staff_build: existsSync(staffIndex) ? sha256(readFileSync(staffIndex)) : null,
       status: 'ready',
@@ -116,6 +123,7 @@ describe('health, heartbeat, HubStarted', () => {
       quiet: { ok: true, reason: 'ok', idle_minutes: expect.any(Number) }, // 10 A15c
       host_checks: expect.any(Array), // 10 A30, §4.2
       advertised_host_missing: false, // 10 A25
+      last_backup: { local_at: expect.toBeOneOf([null, expect.any(Number)]), usb_at: expect.toBeOneOf([null, expect.any(Number)]) }, // 10 §4.2
     });
   });
 

@@ -332,6 +332,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       quiet: quiet.read,
       hostChecks: () => life.current?.hostChecks() ?? [],
       advertisedHostMissing: () => life.current?.checks.advertisedHostMissing() ?? false,
+      lastBackup: () => backupService(app).lastBackupAt(), // 10 §4.2 (00 v1.22 H-1)
     }));
     await runStep('5', ctx);
     warmCostInputsAtBoot(app.log); // 08 Part C C8: after step 5 swapped the stored config in

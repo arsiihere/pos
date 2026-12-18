@@ -25,6 +25,8 @@ export interface HealthRead {
   hostChecks?: () => HostCheck[];
   /** 10 A25: `advertised_host` red two runs in a row → the admin banner */
   advertisedHostMissing?: () => boolean;
+  /** 10 §4.2 (00 v1.22 H-1): the newest good pair's own time per destination (A22b), null = never */
+  lastBackup?: () => { local: number | null; usb: number | null };
 }
 
 export function registerHealth(app: FastifyInstance, read: () => HealthRead): void {
@@ -45,9 +47,14 @@ export function registerHealth(app: FastifyInstance, read: () => HealthRead): vo
         ...(snap.quiet === undefined ? {} : { quiet: snap.quiet() }),
         ...(snap.hostChecks === undefined ? {} : { host_checks: snap.hostChecks() }),
         ...(snap.advertisedHostMissing === undefined ? {} : { advertised_host_missing: snap.advertisedHostMissing() }),
+        ...(snap.lastBackup === undefined ? {} : { last_backup: lastBackupOf(snap.lastBackup()) }),
       },
     };
   });
+}
+
+function lastBackupOf(at: { local: number | null; usb: number | null }): { local_at: number | null; usb_at: number | null } {
+  return { local_at: at.local, usb_at: at.usb };
 }
 
 export function installHealthErrors(app: FastifyInstance): void {
