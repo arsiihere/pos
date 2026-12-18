@@ -3942,5 +3942,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.no_days_heard': 'ابھی کوئی دن نہیں · ہب جڑا ہے، آخری رابطہ {t}',
   'owner_view.no_data': 'اس برانچ سے ابھی کوئی ڈیٹا نہیں آیا',
   'owner_view.no_data_body': 'برانچ کا ہب پہلا دن بھیجے گا تو اعداد یہاں نظر آئیں گے۔',
+  'owner_view.all.backup_alert': 'بیک اپ 30 گھنٹے سے پرانا · ہب دیکھیں', // 07 v0.9.12 O-2
   'owner_view.all.no_day': 'اس تاریخ کو کوئی دن نہیں کھلا',
 };
