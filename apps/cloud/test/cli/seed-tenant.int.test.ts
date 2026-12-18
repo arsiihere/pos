@@ -90,8 +90,8 @@ describe('seed-tenant', () => {
     expect(ownerGrants.some((grant) => grant.permission === 'manage-devices')).toBe(true);
     const managerGrants = byRole.get('Manager') ?? [];
     expect(managerGrants.map((grant) => grant.permission).sort()).toEqual(
-      // 05 B-2 (01b v1.10, H6-13): Manager lacks the two Owner-only billing permissions
-      PERMISSIONS.filter((permission) => !['manage-roles', 'skip-blind-count', 'manage-fiscal-settings'].includes(permission)).sort(),
+      // 05 B-2 (01b v1.10, H6-13): Manager lacks the two Owner-only billing permissions; ⚠️ 13 v1.0 B-1 (12-Q26): and deliver-orders
+      PERMISSIONS.filter((permission) => !['manage-roles', 'skip-blind-count', 'manage-fiscal-settings', 'deliver-orders'].includes(permission)).sort(),
     );
     expect(managerGrants.every((grant) => grant.grant_type === 'allowed')).toBe(true);
     expect((byRole.get('Cashier') ?? []).slice().sort((a, b) => a.permission.localeCompare(b.permission))).toEqual([
@@ -100,6 +100,7 @@ describe('seed-tenant', () => {
       { permission: 'boost-order', grant_type: 'allowed', approver: null }, // 01b v1.13 (owner 2026-11-28 Q7)
       { permission: 'clean-table', grant_type: 'allowed', approver: null },
       { permission: 'close-without-buyer-id', grant_type: 'requires_approval', approver: 'Manager' }, // 05 B-2 (01b v1.10)
+      { permission: 'edit-customer', grant_type: 'allowed', approver: null }, // 13 v1.0 B-1
       { permission: 'manage-own-shift', grant_type: 'allowed', approver: null },
       { permission: 'mark-served', grant_type: 'allowed', approver: null }, // 01b v1.8.1 Q-23
       { permission: 'move-item-to-stock', grant_type: 'allowed', approver: null }, // 04 B-1 (01b v1.9)
@@ -232,13 +233,14 @@ describe('seed-tenant', () => {
     const of = (key: string) => grants.rows.filter((row) => row.role_id === roleId(key));
     expect(of('owner').map((row) => row.permission).sort()).toEqual([...PERMISSIONS].sort());
     expect(of('owner').every((row) => row.grant_type === 'allowed' && row.scope === 'branch')).toBe(true);
-    expect(of('manager').map((row) => row.permission).sort()).toEqual(PERMISSIONS.filter((p) => !['manage-roles', 'skip-blind-count', 'manage-fiscal-settings'].includes(p)).sort()); // 05 B-2
+    expect(of('manager').map((row) => row.permission).sort()).toEqual(PERMISSIONS.filter((p) => !['manage-roles', 'skip-blind-count', 'manage-fiscal-settings', 'deliver-orders'].includes(p)).sort()); // 05 B-2; 13 v1.0 B-1: + deliver-orders
     expect(of('cashier').map(({ permission, grant_type, approver_role_id }) => ({ permission, grant_type, approver_role_id })).sort((a, b) => a.permission.localeCompare(b.permission))).toEqual([
       { permission: 'apply-comp', grant_type: 'requires_approval', approver_role_id: roleId('manager') },
       { permission: 'apply-discount', grant_type: 'requires_approval', approver_role_id: roleId('manager') },
       { permission: 'boost-order', grant_type: 'allowed', approver_role_id: null }, // 01b v1.13 (owner 2026-11-28 Q7)
       { permission: 'clean-table', grant_type: 'allowed', approver_role_id: null },
       { permission: 'close-without-buyer-id', grant_type: 'requires_approval', approver_role_id: roleId('manager') }, // 05 B-2 (01b v1.10)
+      { permission: 'edit-customer', grant_type: 'allowed', approver_role_id: null }, // 13 v1.0 B-1
       { permission: 'manage-own-shift', grant_type: 'allowed', approver_role_id: null },
       { permission: 'mark-served', grant_type: 'allowed', approver_role_id: null }, // 01b v1.8.1 Q-23
       { permission: 'move-item-to-stock', grant_type: 'allowed', approver_role_id: null }, // 04 B-1 (01b v1.9)

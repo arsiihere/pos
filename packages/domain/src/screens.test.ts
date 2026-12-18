@@ -14,6 +14,7 @@ describe('device screens and permission lists', () => {
       'view-audit-log',
       'hand-over-unpaid', // 05a v1.0.7 L-1 (OR-7): approved on the manager's own listed device
       'close-daily-sheet', // 05a v1.0.6 (08d D-1): the daily sheet's close, on a listed person's session
+      'blacklist-customer', // 05a v1.0.15 L-1 (13 v1.0, owner 13-Q1): on the manager's own listed device
     ]);
   });
 

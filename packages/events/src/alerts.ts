@@ -3,10 +3,10 @@ import {
   ALERT_CLOSE_REASONS,
   ALERT_FAMILIES,
   ANSWER_METHODS,
-  PERMISSIONS,
   RECIPIENT_SETS,
   REQUEST_DECISIONS,
 } from '@pos/domain';
+import { ALERT_RAISED_PERMISSIONS_V10 } from './events/alert/permission-lists.js';
 
 // 01d §5.4: alert wire shapes shared by the hub and the clients (browser-safe: zod only).
 // Ids are non-empty strings, as everywhere in @pos/events (directory staff ids are not always ULIDs).
@@ -25,7 +25,8 @@ export const AlertCloseReasonSchema = z.enum(ALERT_CLOSE_REASONS);
 // §3.4: the raised target (and the shape every step target resolves through).
 export const AlertTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('person'), staff_id: Id }),
-  z.object({ kind: z.literal('permission'), permission: z.enum(PERMISSIONS), range_of: Id.optional() }),
+  // ⚠️ Changed by 13 v1.0 (row D-1): the permission arm reads AlertRaised v10's frozen list (D46), not the live PERMISSIONS.
+  z.object({ kind: z.literal('permission'), permission: z.enum(ALERT_RAISED_PERMISSIONS_V10), range_of: Id.optional() }),
   z.object({ kind: z.literal('team'), lead_staff_id: Id, depth: z.enum(['direct', 'all']) }),
   z.object({ kind: z.literal('answerers') }),
   z.object({ kind: z.literal('holders_informed') }),

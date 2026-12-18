@@ -2133,6 +2133,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'perm.count-inventory': 'انوینٹری گننا', // not in strings-table.md; Urdu to confirm
   'perm.close-daily-sheet': 'روزانہ شیٹ بند کرنا', // not in strings-table.md; Urdu to confirm
   'perm.reverse-inventory-entry': 'اپنے اندراج واپس لینا', // not in strings-table.md; Urdu to confirm
+  // ⚠️ Changed by 13 v1.0 (row B-1) / 12 v1.3 (row B-1)
+  'perm.edit-customer': 'کسٹمر میں تبدیلی',
+  'perm.blacklist-customer': 'کسٹمر کو بلیک لسٹ کرنا',
+  'perm.dispatch-delivery': 'رائیڈر کے ساتھ ڈلیوری بھیجنا',
+  'perm.deliver-orders': 'آرڈر پہنچانا (رائیڈر)',
+  'perm.settle-rider-cash': 'رائیڈر کا کیش حساب',
   'roles.out_of_date': 'یہ ایپ پرانی ہے — رولز بدلنے کے لیے دوبارہ لوڈ کریں', // not in strings-table.md; Urdu to confirm
   'roles.out_of_date_body': 'اس رول میں ایسی اجازت ہے جو ایپ کا یہ ورژن نہیں جانتا۔ ابھی محفوظ کرنے سے وہ ہٹ سکتی ہے۔', // not in strings-table.md; Urdu to confirm
   // ---- 02b-TK L-CLIENT-4 item 3 (02b v1.0.25 §8; 05 v1.0.35 §6.3a, §8): the takeaway cart footer's own line sum is labelled "Items" ----

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ALERT_RAISED_PERMISSIONS_V6_V9 } from './permission-lists.js';
 import { defineEvent } from '../../registry.js';
 import { AlertRaisedPayloadV5 } from './AlertRaised.v5.js';
 
@@ -7,55 +8,9 @@ import { AlertRaisedPayloadV5 } from './AlertRaised.v5.js';
 // the live @pos/domain PERMISSIONS, widened by 01b v1.12 B-5 `hand-over-unpaid` (02b's `hand_over_unpaid` holders right
 // stores it in `base_permission`). v1–v5 stay frozen (AlertRaised.v1.ts). A later widening of these enums is v7. The
 // upcaster v5 → v6 is the identity: every v5 value is in the wider enum. The kind `hand_over_unpaid` is a string.
-// ⚠️ Changed by 13 v1.0 (row D-1, 01d v1.3.43 §5.4): the list v6–v9 were stored with, frozen on 2026-12-18 (D46).
-// A permission added later widens AlertRaised v10, never v6–v9.
-export const ALERT_RAISED_PERMISSIONS_V6_V9 = [
-  'void-item',
-  'move-item-to-stock',
-  'mark-item-returned',
-  'apply-discount',
-  'apply-refund',
-  'apply-comp',
-  'reopen-bill',
-  'edit-menu',
-  'view-reports',
-  'take-order-anywhere',
-  'boost-order',
-  'approve-void',
-  'force-release-table-lock',
-  'reprint-ticket',
-  'view-audit-log',
-  'manage-roles',
-  'manage-staff',
-  'manage-devices',
-  'access-hub-admin',
-  'manage-stock',
-  'manage-stations',
-  'mark-served',
-  'take-order',
-  'clean-table',
-  'set-line-weight',
-  'manage-zone-stock',
-  'view-customer-contact',
-  'run-pass',
-  'take-payment',
-  'manage-own-shift',
-  'close-shift-for-others',
-  'skip-blind-count',
-  'record-petty-cash',
-  'remove-service-charge',
-  'close-business-day',
-  'open-cash-drawer',
-  'remove-comp',
-  'close-without-buyer-id',
-  'manage-fiscal-settings',
-  'hand-over-unpaid',
-  'receive-stock',
-  'record-waste',
-  'count-inventory',
-  'close-daily-sheet',
-  'reverse-inventory-entry',
-] as const;
+// ⚠️ Changed by 13 v1.0 (row D-1, 01d v1.3.43 §5.4): v6–v9 now read the frozen list of 2026-12-18 (permission-lists.ts);
+// a permission added later widens v10 / v11, never v6–v9.
+export { ALERT_RAISED_PERMISSIONS_V6_V9 };
 const Permission = z.enum(ALERT_RAISED_PERMISSIONS_V6_V9);
 const Id = z.string().min(1);
 // The §3.4 target as stored by v6–v9: alerts.ts AlertTargetSchema with its permission arm on the v6–v9 list.

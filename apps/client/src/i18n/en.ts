@@ -1241,6 +1241,12 @@ export const en = {
   'perm.count-inventory': 'Count inventory',
   'perm.close-daily-sheet': 'Close daily sheet',
   'perm.reverse-inventory-entry': 'Undo own entries',
+  // ⚠️ Changed by 13 v1.0 (row B-1) / 12 v1.3 (row B-1)
+  'perm.edit-customer': 'Edit customers',
+  'perm.blacklist-customer': 'Blacklist customers',
+  'perm.dispatch-delivery': 'Send deliveries with riders',
+  'perm.deliver-orders': 'Deliver orders (rider)',
+  'perm.settle-rider-cash': "Settle riders' cash",
   'errors.ROLE_NOT_FOUND': 'This role no longer exists. The page is refreshed.',
   'errors.STAFF_NAME_TAKEN': 'Someone working at this branch already has this name. Add a surname or an initial.',
   'errors.LAST_ADMIN_REQUIRED': 'Each branch needs someone who can sign in to the hub admin. Give that to someone else first.',

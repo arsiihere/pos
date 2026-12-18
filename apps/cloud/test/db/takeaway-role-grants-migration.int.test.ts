@@ -105,15 +105,19 @@ describe('[01b v1.12 §5.1c] cloud migration 0022_takeaway_role_grants.sql', () 
     // ⚠️ 01b v1.13 (owner 2026-11-28 Q7): the same run also has 0024's boost-order on tA's active default cashier
     // ⚠️ 08d D§5.1 (0029): and the five inventory keys on every active Owner + Manager (tA, tB both; tC its Owner)
     const inventoryKeys = ['receive-stock', 'record-waste', 'count-inventory', 'close-daily-sheet', 'reverse-inventory-entry'];
-    for (const g of added) expect(passIds.has(String(g.role_id)) || g.permission === 'hand-over-unpaid' || (g.role_id === 'rA-cash' && g.permission === 'boost-order') || inventoryKeys.includes(String(g.permission)), key(g)).toBe(true);
-    expect(added).toHaveLength(3 * 3 + 3 + 1 + 5 * 5);
+    // ⚠️ 13 v1.0 B-1 (0033): and the customer / delivery keys on active Owner, Manager and Cashier roles
+    const customerDeliveryKeys = ['edit-customer', 'blacklist-customer', 'dispatch-delivery', 'deliver-orders', 'settle-rider-cash'];
+    for (const g of added) expect(passIds.has(String(g.role_id)) || g.permission === 'hand-over-unpaid' || (g.role_id === 'rA-cash' && g.permission === 'boost-order') || inventoryKeys.includes(String(g.permission)) || customerDeliveryKeys.includes(String(g.permission)), key(g)).toBe(true);
+    // ⚠️ 13 v1.0 B-1 (0033): + 24 = tA Owner 5 + Manager 4 + Cashier 1, tB Owner 5 + Manager 4, tC Owner 5
+    expect(added).toHaveLength(3 * 3 + 3 + 1 + 5 * 5 + 24);
     // Cook keeps exactly run-pass + reprint-ticket.
     expect(after.filter((g) => g.role_id === 'rA-cook').map((g) => g.permission)).toEqual(['reprint-ticket', 'run-pass']);
     // +1 for the whole file, also where the same run adds Owner's and Manager's rows (tA); a migration writes no audit.
     // ⚠️ 01b v1.13 Q7: tA + 1 more by 0024 (its cashier gained boost-order)
     // ⚠️ 01b v1.15 R4-1: + 1 each by 0025 (the new Pass roles' 30 min)
     // ⚠️ 08d D§5.1: + 1 each by 0029 (the inventory keys on each tenant's active Owner)
-    expect(await versions(q)).toEqual({ tA: before.tA! + 4, tB: before.tB! + 3, tC: before.tC! + 3 });
+    // ⚠️ 13 v1.0 B-1: + 1 each by 0033 (the customer / delivery keys on each tenant's active Owner)
+    expect(await versions(q)).toEqual({ tA: before.tA! + 5, tB: before.tB! + 4, tC: before.tC! + 4 });
     expect((await q(`SELECT count(*)::int AS n FROM config_audit`)).rows[0]).toEqual({ n: 0 });
   });
 

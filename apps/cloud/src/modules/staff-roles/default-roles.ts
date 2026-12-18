@@ -28,7 +28,8 @@ function approvedByManager(permission: Permission): DefaultGrant {
 
 // ⚠️ Changed by 05 (row B-2), 01b v1.10 §6.15 (H6-13): Manager is "every permission but manage-roles" and that filter now
 // also excludes the two Owner-only billing permissions.
-const MANAGER_EXCLUDED: readonly Permission[] = ['manage-roles', 'skip-blind-count', 'manage-fiscal-settings'];
+// ⚠️ Changed by 13 v1.0 (row B-1; 12 v1.3 B-1, owner 12-Q26): + deliver-orders, so a Manager is never offered as a rider.
+const MANAGER_EXCLUDED: readonly Permission[] = ['manage-roles', 'skip-blind-count', 'manage-fiscal-settings', 'deliver-orders'];
 
 export const DEFAULT_ROLES: readonly DefaultRole[] = [
   {
@@ -76,6 +77,9 @@ export const DEFAULT_ROLES: readonly DefaultRole[] = [
       // ⚠️ Changed by 01b v1.13 (owner 2026-11-28 Q7): "Customer is here — cook now" at the counter (was: not boost-order).
       // Existing tenants get it from 0024_cashier_boost_order.sql.
       allowed('boost-order'),
+      // ⚠️ Changed by 13 v1.0 (row B-1, 01b v1.20): the counter keeps customer records up to date.
+      // Existing tenants get it from 0033_customer_delivery_grants.sql.
+      allowed('edit-customer'),
     ],
   },
   {

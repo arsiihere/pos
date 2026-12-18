@@ -65,8 +65,10 @@ describe('[01b v1.13 owner 2026-11-28 Q7] cloud migration 0024_cashier_boost_ord
     const after = await versions();
     // ⚠️ 08d D§5.1: + 1 by 0029 on tA and tB (the inventory keys on their active Manager; its own test:
     // inventory/receiving-migration.int.test.ts); tC has no Owner / Manager.
-    expect(after['tA']).toBe(before['tA']! + 2);
-    expect(after['tB']).toBe(before['tB']! + 1);
+    // ⚠️ 13 v1.0 B-1: + 1 by 0033 on tA and tB (customer / delivery keys on the Manager and Cashier; its own test:
+    // customer-delivery-grants-migration.int.test.ts)
+    expect(after['tA']).toBe(before['tA']! + 3);
+    expect(after['tB']).toBe(before['tB']! + 2);
     expect(after['tC']).toBe(before['tC']);
   });
 });

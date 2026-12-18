@@ -246,6 +246,7 @@ describe('[01b §5.1] cloud migration 0005_staff_roles.sql', () => {
     expect(added.rows.map((row) => row.line)).toEqual([
       'cashier:boost-order:allowed',
       'cashier:close-without-buyer-id:requires_approval',
+      'cashier:edit-customer:allowed', // ⚠️ 13 v1.0 B-1: 0033 (own test: customer-delivery-grants-migration.int.test.ts)
       'cashier:manage-own-shift:allowed',
       'cashier:mark-served:allowed',
       'cashier:move-item-to-stock:allowed',

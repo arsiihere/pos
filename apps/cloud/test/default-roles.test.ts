@@ -69,9 +69,9 @@ describe('default roles', () => {
     expect([...grants('cashier')].sort()).toEqual(
       // 04 B-1 (01b v1.9): + move-item-to-stock, void-item
       // 05 B-2 (01b v1.10): + the billing grants, see #90 below
-      // 01b v1.8.1 Q-23 (H10): + mark-served; 01b v1.13 (owner 2026-11-28 Q7): + boost-order
+      // 01b v1.8.1 Q-23 (H10): + mark-served; 01b v1.13 (owner 2026-11-28 Q7): + boost-order; 13 v1.0 B-1: + edit-customer
       [
-        'apply-comp', 'apply-discount', 'boost-order', 'clean-table', 'close-without-buyer-id', 'manage-own-shift', 'mark-served', 'move-item-to-stock', 'open-cash-drawer',
+        'apply-comp', 'apply-discount', 'boost-order', 'clean-table', 'edit-customer', 'close-without-buyer-id', 'manage-own-shift', 'mark-served', 'move-item-to-stock', 'open-cash-drawer',
         'record-petty-cash', 'remove-comp', 'remove-service-charge', 'reopen-bill', 'reprint-ticket', 'set-line-weight', 'take-order',
         'take-payment', 'view-customer-contact', 'void-item',
       ].sort(),
@@ -144,7 +144,8 @@ describe('default roles', () => {
   it('[05 #90] [B-2] [H6-13] Owner holds every permission; Manager every one but manage-roles, skip-blind-count, manage-fiscal-settings', () => {
     expect(grants('owner').sort()).toEqual([...PERMISSIONS].sort());
     expect(DEFAULT_ROLES.find((r) => r.default_key === 'owner')!.grants.every((g) => g.grant_type === 'allowed')).toBe(true);
-    expect(grants('manager').sort()).toEqual(PERMISSIONS.filter((p) => !['manage-roles', 'skip-blind-count', 'manage-fiscal-settings'].includes(p)).sort());
+    // ⚠️ Changed by 13 v1.0 (row B-1; 12 v1.3 B-1, 12-Q26): + deliver-orders
+    expect(grants('manager').sort()).toEqual(PERMISSIONS.filter((p) => !['manage-roles', 'skip-blind-count', 'manage-fiscal-settings', 'deliver-orders'].includes(p)).sort());
     const manager = DEFAULT_ROLES.find((r) => r.default_key === 'manager')!;
     expect(manager.grants.every((g) => g.grant_type === 'allowed')).toBe(true);
     expect(holders('skip-blind-count')).toEqual(['owner']);

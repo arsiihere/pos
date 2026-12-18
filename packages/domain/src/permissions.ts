@@ -52,6 +52,13 @@ export const PERMISSIONS = [
   'count-inventory',
   'close-daily-sheet',
   'reverse-inventory-entry',
+  // ⚠️ Changed by 13 v1.0 (row B-1, 01b v1.20): customers (group orders, scope branch, allowed-only; blacklist-customer
+  // listed-only) and 12 Delivery's three keys (12 v1.3 row B-1), so AlertRaised v10's frozen list is real (C3-8).
+  'edit-customer',
+  'blacklist-customer',
+  'dispatch-delivery',
+  'deliver-orders',
+  'settle-rider-cash',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -144,6 +151,12 @@ const GROUPS: Record<Permission, PermissionGroup> = {
   'count-inventory': 'menu_stock',
   'close-daily-sheet': 'menu_stock',
   'reverse-inventory-entry': 'menu_stock',
+  // ⚠️ Changed by 13 v1.0 (row B-1) / 12 v1.3 (row B-1): scope `branch` only (the default)
+  'edit-customer': 'orders',
+  'blacklist-customer': 'orders',
+  'dispatch-delivery': 'orders',
+  'deliver-orders': 'orders',
+  'settle-rider-cash': 'bills',
 };
 
 export const PERMISSION_CATALOGUE: readonly { key: Permission; group: PermissionGroup; scopes: readonly Scope[] }[] =
@@ -171,6 +184,12 @@ export const ALLOWED_ONLY_PERMISSIONS = [
   'count-inventory',
   'close-daily-sheet',
   'reverse-inventory-entry',
+  // ⚠️ Changed by 13 v1.0 (row B-1) / 12 v1.3 (row B-1): no approval flow exists for these five
+  'edit-customer',
+  'blacklist-customer',
+  'dispatch-delivery',
+  'deliver-orders',
+  'settle-rider-cash',
 ] as const satisfies readonly Permission[];
 
 // 01b B17: stable handles of the default roles (roles.default_key).
@@ -191,6 +210,8 @@ export const LISTED_ONLY_PERMISSIONS: readonly Permission[] = [
   'hand-over-unpaid',
   // ⚠️ Changed by 05a v1.0.6 (08d row D-1): closing the daily sheet is a manager act, on a listed person's session
   'close-daily-sheet',
+  // ⚠️ Changed by 05a v1.0.15 L-1 (13 v1.0 row L-1, owner 13-Q1): blacklisting is a manager act on their own listed device
+  'blacklist-customer',
 ];
 
 // ⚠️ Changed by 05a v1.0.6 §3.6 (08d row D-1): the `inventory` screen is hidden when the person holds none of these
