@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Module paths that differ only in case (run 2 -> ./Cart resolved to cart.ts on NTFS) -> case-sensitive folders
         run: |
-          $results = Join-Path $env:GITHUB_WORKSPACE 'spike-results'
+          $results = Join-Path $env:RUNNER_TEMP 'spike-results'
           New-Item -ItemType Directory -Force $results | Out-Null
           # stems: the path without a .ts/.tsx/.js/.jsx/.mjs extension; two stems equal but for case collide on NTFS
           $files = @(git ls-files | Where-Object { $_ -match '\.(ts|tsx|js|jsx|mjs)$' -and $_ -notmatch '\.test\.' })
@@ -59,7 +59,7 @@ jobs:
       - name: Package the win32 hub folder (--build, the nodejs.org download + SHASUMS path; --test only if that fails)
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'pkg'
-          $results = Join-Path $env:GITHUB_WORKSPACE 'spike-results'
+          $results = Join-Path $env:RUNNER_TEMP 'spike-results'
           New-Item -ItemType Directory -Force $results | Out-Null
           $build = (Get-Content apps/hub/deploy/BUILD).Trim()
           Write-Host "git status --porcelain (must be empty for --build):"
@@ -86,13 +86,13 @@ jobs:
             ConvertTo-Json -Depth 5 | Set-Content (Join-Path $results 'S3-package.json')
           "SPIKE_PACKAGE=$($dir.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Spike checks
-        run: ./tools/spike/windows-s2.ps1 -Package $env:SPIKE_PACKAGE -Repo $env:GITHUB_WORKSPACE
+        run: ./tools/spike/windows-s2.ps1 -Package $env:SPIKE_PACKAGE -Repo $env:GITHUB_WORKSPACE -Out (Join-Path $env:RUNNER_TEMP 'spike-results')
       - name: Results summary
         if: always()
-        run: node tools/spike/summary.mjs spike-results
+        run: node tools/spike/summary.mjs (Join-Path $env:RUNNER_TEMP 'spike-results')
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: spike-results
-          path: spike-results/
+          path: ${{ runner.temp }}/spike-results/
           if-no-files-found: warn

@@ -28,7 +28,19 @@ const ok = await until(async () => {
 }, 90_000, 250);
 const upMs = ms() - t0;
 let stop = null;
+let checks = [];
 if (ok === 'up') {
+  // A30: wait for the host checks to run once (as this user)
+  await until(async () => {
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/health`);
+      health = { status: r.status, body: await r.json() };
+      checks = health.body?.data?.host_checks ?? [];
+      return checks.length >= 5;
+    } catch {
+      return false;
+    }
+  }, 60_000, 1000);
   const t = ms();
   child.send({ type: 'stop' });
   await until(() => exited !== null, 40_000, 50);
@@ -40,7 +52,7 @@ report(
   id,
   pass ? 'PASS' : 'FAIL',
   ok === 'up'
-    ? `/health 200 after ${upMs} ms (phase ${health.body?.phase ?? health.body?.status ?? '?'}); IPC stop -> exit ${stop.code ?? 'none'} in ${stop.ms ?? '?'} ms`
+    ? `/health 200 after ${upMs} ms (status ${health.body?.data?.status}, provisioned ${health.body?.data?.provisioned}, hub_version ${health.body?.data?.hub_version}); host checks as this user: ${checks.map((c) => `${c.id}=${c.level}`).join(', ') || 'none'}; IPC stop -> exit ${stop.code ?? 'none'} in ${stop.ms ?? '?'} ms`
     : `hub not up (${ok ?? 'timeout'}${exited ? `, exit ${exited.code}` : ''}); tail: ${out.slice(-400)}`,
   { up_ms: upMs, health, stop, exited, tail: out.slice(-3000) },
 );

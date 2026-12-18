@@ -36,25 +36,30 @@ try {
   const dbBytes = statSync(file).size;
 
   const write = db.prepare("insert into w (at, v) values (?, randomblob(200))");
+  // one small transaction after another; every gap between two finished writes is kept
   const gaps = (durationMs, stopWhen) =>
     new Promise((resolve) => {
       let last = ms();
-      let max = 0;
-      let count = 0;
+      const all = [];
       const end = ms() + durationMs;
       const tick = () => {
         write.run(new Date().toISOString());
-        count += 1;
         const now = ms();
-        max = Math.max(max, now - last);
+        all.push(now - last);
         last = now;
-        if ((stopWhen ? stopWhen() : false) || (!stopWhen && now > end)) resolve({ max, count });
+        if (stopWhen ? stopWhen() : now > end) resolve(stats(all));
         else setImmediate(tick);
       };
       setImmediate(tick);
     });
+  const stats = (all) => {
+    const sorted = [...all].sort((a, b) => a - b);
+    const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
+    return { max: sorted.at(-1), p50: q(0.5), p99: q(0.99), over100: all.filter((g) => g > 100).length, count: all.length, top: sorted.slice(-5) };
+  };
 
-  const baseline = await gaps(3000);
+  await gaps(2000); // warm-up after the fill (first FULL commits, WAL growth)
+  const baseline = await gaps(10_000);
   let done = false;
   t = ms();
   const backup = db.backup(dest).then(() => {
@@ -71,8 +76,8 @@ try {
   report(
     'S2-backup-stall',
     integrity === 'ok' ? 'PASS' : 'FAIL',
-    `${(dbBytes / 2 ** 20).toFixed(0)} MB DB: db.backup() ${backupMs} ms, longest write stall ${during.max} ms over ${during.count} writes (baseline ${baseline.max} ms); copy quick_check ${integrity}; fill ${fillMs} ms`,
-    { db_bytes: dbBytes, dest_bytes: destBytes, fill_ms: fillMs, backup_ms: backupMs, stall_max_ms: during.max, writes_during: during.count, baseline_max_ms: baseline.max, baseline_writes: baseline.count, integrity },
+    `${(dbBytes / 2 ** 20).toFixed(0)} MB DB: db.backup() ${backupMs} ms, writes during it: max gap ${during.max} ms, p99 ${during.p99}, p50 ${during.p50}, ${during.over100} gaps > 100 ms of ${during.count}; writes alone (10 s): max ${baseline.max}, p99 ${baseline.p99}, p50 ${baseline.p50}, ${baseline.over100} > 100 ms of ${baseline.count}; copy quick_check ${integrity}; fill ${fillMs} ms`,
+    { db_bytes: dbBytes, dest_bytes: destBytes, fill_ms: fillMs, backup_ms: backupMs, during, baseline, integrity },
   );
 } catch (error) {
   report('S2-backup-stall', 'FAIL', `error: ${error.message}`, { stack: error.stack });

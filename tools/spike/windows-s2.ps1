@@ -3,11 +3,11 @@
 #   pwsh tools/spike/windows-s2.ps1 -Package <pos-hub-0.n.0-win32-x64 folder> -Repo <checkout>
 param(
   [Parameter(Mandatory = $true)][string]$Package,
-  [Parameter(Mandatory = $true)][string]$Repo
+  [Parameter(Mandatory = $true)][string]$Repo,
+  [Parameter(Mandatory = $true)][string]$Out
 )
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
-$Out = Join-Path $Repo 'spike-results'
 $env:SPIKE_OUT = $Out
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Spike = Join-Path $Repo 'tools\spike'
@@ -129,7 +129,7 @@ Check 'S2-ask' {
     $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
   }
   if (-not $iscc) { Report 'S2-ask' 'SKIP' 'Inno Setup not on the runner and choco install failed'; return }
-  $ver = (Get-Item $iscc).VersionInfo.ProductVersion
+  $ver = (Get-Item $iscc).VersionInfo.FileVersion
   $build = Join-Path $env:RUNNER_TEMP 'inno'
   New-Item -ItemType Directory -Force $build | Out-Null
   $c = Run $iscc @("/O$build", (Join-Path $Spike 'ask.iss'))
@@ -199,6 +199,8 @@ Check 'S2-service-install' {
   $qf = Run 'sc.exe' @('qfailure', $Svc)
   $sid1 = Run 'sc.exe' @('showsid', $Svc)
   $sidtype = Run 'sc.exe' @('qsidtype', $Svc)
+  # I-2 step 3 order: service + account first, then the A8 ACL by the service SID
+  $grantHomeAfter = Run 'icacls.exe' @($SvcHome, '/grant', "*${sid}:(OI)(CI)M")
   $nameDir2 = Join-Path $env:ProgramData 'PosHubSpikeAclName2'
   New-Item -ItemType Directory -Force $nameDir2 | Out-Null
   $grantNameAfter = Run 'icacls.exe' @($nameDir2, '/grant', "NT SERVICE\${Svc}:(OI)(CI)M")
@@ -206,10 +208,11 @@ Check 'S2-service-install' {
   $aclNow = Run 'icacls.exe' @($SvcHome)
   $startName = ([regex]'SERVICE_START_NAME\s*:\s*(.+)').Match($qc.out).Groups[1].Value.Trim()
   $script:serviceReady = ($install.code -eq 0) -and ($config.code -eq 0) -and ($startName -eq "NT SERVICE\$Svc")
-  $data = @{ winsw_sha256 = $hash; pinned = $pin; sid = $sid; showsid_before = $sid0.out; showsid_after = $sid1.out; qsidtype = $sidtype.out; acl_reset = $acl0; grant_sid_before = $grantSidBefore; grant_name_before = $grantNameBefore; grant_name_after = $grantNameAfter; grant_sid_after = $grantSidAfter; acl = $aclNow.out; install = $install; config = $config; qc = $qc.out; qfailure = $qf.out }
+  $data = @{ winsw_sha256 = $hash; pinned = $pin; sid = $sid; showsid_before = $sid0.out; showsid_after = $sid1.out; qsidtype = $sidtype.out; acl_reset = $acl0; grant_sid_before = $grantSidBefore; grant_name_before = $grantNameBefore; grant_name_after = $grantNameAfter; grant_sid_after = $grantSidAfter; grant_home_after = $grantHomeAfter; acl = $aclNow.out; install = $install; config = $config; qc = $qc.out; qfailure = $qf.out }
   Report 'S2-service-install' ($(if ($script:serviceReady) { 'PASS' } else { 'FAIL' })) "WinSW 2.12.0 x64 sha256 $hash ($(if ($pin) { 'matches pin' } else { 'no winsw.sha256 in the repo: recorded' })); install exit $($install.code); sc config obj= NT SERVICE\$Svc exit $($config.code), START_NAME $startName" $data
-  $aclOk = ($sid -ne '') -and ($grantSidBefore.code -eq 0) -and ($grantNameAfter.code -eq 0) -and ($grantSidAfter.code -eq 0)
-  Report 'S2-service-acl' ($(if ($aclOk) { 'PASS' } else { 'FAIL' })) "sc showsid before the service exists: $sid; icacls by SID before: exit $($grantSidBefore.code); by name before: exit $($grantNameBefore.code) ($(($grantNameBefore.out -split "`n")[0])); by name after: exit $($grantNameAfter.code); by SID after: exit $($grantSidAfter.code); qsidtype: $((($sidtype.out -split "`n") | Where-Object { $_ -match 'SERVICE_SID_TYPE' }) -join ' ')" $data
+  # run 4: a grant by SID before the service exists fails (1332): only the spec's order (service first) can work
+  $aclOk = ($sid -ne '') -and ($grantHomeAfter.code -eq 0) -and ($grantNameAfter.code -eq 0) -and ($grantSidAfter.code -eq 0)
+  Report 'S2-service-acl' ($(if ($aclOk) { 'PASS' } else { 'FAIL' })) "after the service exists: icacls by SID on ProgramData\PosHub exit $($grantHomeAfter.code), by name exit $($grantNameAfter.code), by SID exit $($grantSidAfter.code). Before it exists: sc showsid gives $sid, but icacls by that SID exit $($grantSidBefore.code); by name before: exit $($grantNameBefore.code) ($(($grantNameBefore.out -split "`n")[0])); by name after: exit $($grantNameAfter.code); by SID after: exit $($grantSidAfter.code); qsidtype: $((($sidtype.out -split "`n") | Where-Object { $_ -match 'SERVICE_SID_TYPE' }) -join ' ')" $data
 }
 
 function Reset-Plan($Plan) {
@@ -228,6 +231,29 @@ Check 'S2-service-restart' {
   Reset-Plan @{ mode = 'exits'; exits = @(3, 4, 0) }
   $sw = [Diagnostics.Stopwatch]::StartNew()
   $start = Run 'sc.exe' @('start', $Svc)
+  $first = Wait-Until { @(Read-Log (Join-Path $SpikeDir 'log.jsonl') | Where-Object event -eq 'start').Count -ge 1 } 20000 500
+  $sidtypeFix = $null
+  if (-not $first) {
+    # the account did not start: record why, then try with an unrestricted service SID (sc sidtype)
+    $q0 = Run 'sc.exe' @('query', $Svc)
+    $sidtypeFix = @{ query_before = $q0.out; sidtype = (Run 'sc.exe' @('sidtype', $Svc, 'unrestricted')); events = (Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager' } -MaxEvents 8 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id): $($_.Message)" }) }
+    Write-Host "service did not start: $($sidtypeFix | ConvertTo-Json -Depth 4)"
+    Stop-Service $Svc -Force -ErrorAction SilentlyContinue
+    Reset-Plan @{ mode = 'exits'; exits = @(3, 4, 0) }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $start = Run 'sc.exe' @('start', $Svc)
+    $first = Wait-Until { @(Read-Log (Join-Path $SpikeDir 'log.jsonl') | Where-Object event -eq 'start').Count -ge 1 } 20000 500
+    if (-not $first) {
+      # still nothing: the .NET Framework build of WinSW 2.12.0 in place of the self-contained x64 one
+      Stop-Service $Svc -Force -ErrorAction SilentlyContinue
+      Invoke-WebRequest -Uri 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW.NET461.exe' -OutFile $WinSW
+      $sidtypeFix.net461_sha256 = (Get-FileHash $WinSW -Algorithm SHA256).Hash.ToLower()
+      Save-WinSWLogs 'x64-failed'
+      Reset-Plan @{ mode = 'exits'; exits = @(3, 4, 0) }
+      $sw = [Diagnostics.Stopwatch]::StartNew()
+      $start = Run 'sc.exe' @('start', $Svc)
+    }
+  }
   $three = Wait-Until { @(Read-Log (Join-Path $SpikeDir 'log.jsonl') | Where-Object event -eq 'exit').Count -ge 3 } 60000 500
   $t3 = $sw.ElapsedMilliseconds
   Start-Sleep -Seconds 15   # a 4th start would come 2 s after the exit 0
@@ -241,7 +267,7 @@ Check 'S2-service-restart' {
   for ($i = 1; $i -lt $starts.Count; $i++) { $gaps += [int]([datetime]$starts[$i].at - [datetime]$starts[$i - 1].at).TotalMilliseconds }
   $ok = ($starts.Count -eq 3) -and (($exits -join ',') -eq '3,4,0') -and ($state -eq 'Stopped') -and ($who -eq "nt service\$($Svc.ToLower())")
   Save-WinSWLogs 'restart'
-  Report 'S2-service-restart' ($(if ($ok) { 'PASS' } else { 'FAIL' })) "exits $($exits -join ',') -> $($starts.Count) starts (gaps $($gaps -join ', ') ms), no start after 0 in 15 s, state $state, running as $who" @{ sc_start = $start; starts = $starts; exits = $exits; state = $state; sc_query = $q.out; three_after_ms = $t3 }
+  Report 'S2-service-restart' ($(if ($ok) { 'PASS' } else { 'FAIL' })) "exits $($exits -join ',') -> $($starts.Count) starts (gaps $($gaps -join ', ') ms), no start after 0 in 15 s, state $state, running as $who$(if ($sidtypeFix) { ' (only after sc sidtype unrestricted)' })" @{ sidtype_fix = $sidtypeFix; sc_start = $start; starts = $starts; exits = $exits; state = $state; sc_query = $q.out; three_after_ms = $t3 }
   if ($state -ne 'Stopped') { Stop-Service $Svc -Force -ErrorAction SilentlyContinue }
 }
 
@@ -282,7 +308,7 @@ Check 'S3-natives-service' {
   $null = Wait-Until {
     try { $script:health = (Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:18094/health' -TimeoutSec 5).Content } catch { return $false }
     $h = $script:health | ConvertFrom-Json
-    return @($h.host_checks).Count -ge 5
+    return @($h.data.host_checks).Count -ge 5
   } 90000 2000
   $sw = [Diagnostics.Stopwatch]::StartNew()
   Stop-Service $Svc
@@ -301,7 +327,7 @@ Check 'S3-natives-service' {
   # A30: each hostChecks() query as the service account
   if ($script:health) {
     $h = $script:health | ConvertFrom-Json
-    $rows = @($h.host_checks | Where-Object { $null -ne $_ })
+    $rows = @($h.data.host_checks | Where-Object { $null -ne $_ })
     $failed = @($rows | Where-Object { $_.detail -like 'check failed*' -or $_.detail -like '*not read*' })
     Report 'S2-hostchecks-service' ($(if ($rows.Count -gt 0 -and $failed.Count -eq 0) { 'PASS' } else { 'FAIL' })) "$($rows.Count) rows as the service account: $(($rows | ForEach-Object { "$($_.id)=$($_.level)" }) -join ', ')$(if ($failed.Count) { "; not read: $(($failed | ForEach-Object { "$($_.id): $($_.detail)" }) -join '; ')" })" @{ rows = $rows; health = $h }
   } else {
