@@ -45,6 +45,9 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 - A6i on Linux: `operator.json` is owned by whoever writes it (root for an installer); say whether the hub user must own it.
 - Spike: `disk_encryption` (`Win32_EncryptableVolume`) is Access denied to `NT SERVICE\PosHub` → amber "not read" or another source.
 - Spike: under WinSW as the virtual account an exit 0 leaves the service "Running" with no child (`SignalStopped` access denied); the launcher exits 0 only after a stop (A4), so record it; never exit 0 on its own.
+- `launcher install` copies without yielding, so no `launcher-alive` during the copy; an upgrade step 3 over 60 s would make the installer say "run again" while the launcher works (12 s on the runner; time it on the mini PC, HA18-6).
+- A6a "fixed path" vs `defaultLauncherDir` from `env.ProgramFiles` (correct from 32-bit Inno; make it fixed).
+- Uninstall (I-2): say what happens to the active-hours policy keys and the Defender exclusions (left today, AD-9).
 - Spike: each A6i lock / try-lock costs ~2.5 s on Windows (PowerShell start); acceptable for operator commands, never on a request path.
 - Spike: folder fsync is EPERM on Windows: A9a's `fsyncDir` stays a no-op there (record it).
 - Spike (code bug, fix in task 6/13 follow-up): `BACKUP_VOLUME` in `win32-ps.ts` exits 1 when no stick → "check failed"; must read as "not found".
