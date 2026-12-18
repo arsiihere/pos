@@ -35,6 +35,7 @@ export * from './events/hub/HubRestored.v1.js';
 export * from './events/hub/RestoreConfirmed.v1.js';
 export * from './events/hub/HubUpdated.v1.js';
 export * from './events/hub/HubUpdateRolledBack.v1.js';
+export * from './events/hub/AdvanceInvoiceNumbers.v1.js'; // 05 v1.0.97 B-1
 export * from './events/stock/StockSet.v1.js';
 export * from './events/stock/StockSet.v2.js';
 export * from './events/stock/StockAdded.v1.js';
