@@ -14,7 +14,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 | 7 | Events E-1 | in build branch | #726 | `RestoreConfirmed.jump` per A24e / E-1 (§5 text lags: editorial) |
 | 8 | Backup | in build branch | lane-10/backup | AD-4; `/health last_backup`, admin banner, B-2 screen open |
 | 8b | 07 O-2 | in build branch | #727 | AD-1; cloud migration 0033 |
-| 9 | Key card | not started | | |
+| 9 | Key card | in build branch | lane-10/key-card | AD-6; `src/backup/key-code.ts` used by restore S3 |
 | 10c | 05 B-1, B-2 | B-1: in build branch; B-2 waits for task 8 | #729 | migration 0046; hold = in-memory flag, boot read in 10b; pins named in the PR |
 | 10a | Restore part 1 | not started | | |
 | 10b | Restore part 2 | not started | | |
@@ -34,6 +34,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 - **AD-3 (task 3, #730):** `opening_hours` = `{ opens, closes }` whole hours 0–23 (shape not in the spec; owner 2026-12-18: past midnight is common (till 02:00–03:00): `closes` < `opens` = after midnight, `opens` = `closes` = 24 h (spec 10 v0.20 A9c)). P-0 refuses only saving an **active** `usb` printer on Windows; archiving an old one is allowed.
 - **AD-4 (task 8):** `GET /admin/backup/status` twin beside the desk route (guards cannot serve both sessions on one path); "30 files" counts pair files; a same-minute run takes the next free minute.
 - **AD-5 (task 13):** Change settings = `GET /admin/queries/hub-addresses` + command `SetHubAddress` (`manage-devices`); `/health` carries `advertised_host_missing`; levels chosen where the spec gives none (cable Wi-Fi amber / none red, stick not found amber, AV / owner-sync / key card not printed amber, firewall missing red, wider amber); `pending_reboot` from `COMMITTED.at`; check texts are hub English (M82 string table to follow); A31 `<time>` shown ISO.
+- **AD-6 (task 9):** `print-key-card` is a plain admin route (a 00 §3.7 command would write `processed_commands`, which P-1 forbids); `ConfirmKeyCard { last4 }` is a command (`manage-devices`, no event); last 4 = the check group; a USB printer → 400 `VALIDATION_FAILED`; reuses `lanTestPrint` (no new helper in `lan.ts`, import cycle).
 - **Merge notes:** fixture count 102 → 109 when #726 and #729 both land; `RESTORE_HOLD` line in `errors.ts` is in #729 and lane A — keep one; #728 + #730: merge the `no-restricted-syntax` selectors into #730's hub blocks, `cli.ts` passes `host: thisHost()`, keep #728's removed entry guard with #730's `isHubOperator`; migration 0046 (#729) and cloud 0033 (#727) are taken.
 
 ## For spec 10 v0.21 (found while building)
