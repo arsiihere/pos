@@ -24,11 +24,22 @@ export function writeHubConfigAtomic(
   host: Host = thisHost(),
   sleep: (ms: number) => void = sleepSync,
 ): void {
+  writeFileAtomic(path, JSON.stringify(cfg), fsImpl, host, sleep);
+}
+
+/** A9a's write for any small file (the config above; the A15e / A6a run files): temp + fsync + rename + fsyncDir */
+export function writeFileAtomic(
+  path: string,
+  text: string,
+  fsImpl?: FsImpl,
+  host: Pick<Host, 'fsyncDir' | 'secureFile'> = thisHost(),
+  sleep: (ms: number) => void = sleepSync,
+): void {
   const io = fsImpl ?? fs;
   const tmp = `${path}.tmp`;
   const fd = io.openSync(tmp, 'w', 0o600);
   try {
-    io.writeFileSync(fd, JSON.stringify(cfg));
+    io.writeFileSync(fd, text);
     io.fsyncSync(fd);
   } catch (error) {
     io.closeSync(fd);

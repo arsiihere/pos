@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { fixedClock, T } from '../../src/lib/clock';
 import { sha256hex } from '../../src/lib/hash';
 import { openDb, openReadOnly } from '../../src/db/connection';
-import { MigrationChecksumError, runMigrations } from '../../src/db/migrate';
+import { DbAheadError, MigrationChecksumError, runMigrations } from '../../src/db/migrate';
 
 const fixtures = fileURLToPath(new URL('./fixtures/migrations-a', import.meta.url));
 
@@ -53,6 +53,17 @@ describe('sqlite migrations', () => {
     await expect(runMigrations(db, { dir: migrations, clock: fixedClock(T) })).rejects.toBeInstanceOf(MigrationChecksumError);
     expect(db.pragma('user_version', { simple: true })).toBe(2);
     expect(db.prepare('SELECT name FROM a').pluck().get()).toBe('a');
+    db.close();
+  });
+
+  it('[10 A3f] a database ahead of the migration files throws DbAheadError { user_version, migrations_count }, nothing applied', async () => {
+    const dir = scratch(dirs);
+    const db = openDb(join(dir, 'pos.sqlite'));
+    db.pragma('user_version = 5');
+    const error = await runMigrations(db, { dir: fixtures, clock: fixedClock(T) }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DbAheadError);
+    expect(error).toMatchObject({ user_version: 5, migrations_count: 2 });
+    expect(db.pragma('user_version', { simple: true })).toBe(5);
     db.close();
   });
 

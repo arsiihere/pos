@@ -12,6 +12,18 @@ export class MigrationChecksumError extends Error {
   }
 }
 
+/** 10 A3f (HA5-27): the DB was migrated by a newer build; boot step 1a turns it into A4's exit 4 (A6g picks a build) */
+export class DbAheadError extends Error {
+  readonly user_version: number;
+  readonly migrations_count: number;
+  constructor(userVersion: number, migrationsCount: number, dir: string) {
+    super(`database version ${userVersion} is ahead of ${dir}`);
+    this.name = 'DbAheadError';
+    this.user_version = userVersion;
+    this.migrations_count = migrationsCount;
+  }
+}
+
 interface MigrationFile {
   version: number;
   name: string;
@@ -24,6 +36,8 @@ export async function runMigrations(
     dir: string;
     clock: Clock;
     backup?: (from: number, to: number) => Promise<void>;
+    /** 10 A5, A15e: runs before each pending file (boot writes boot.json, yields and checks for a stop) */
+    beforeFile?: (name: string) => Promise<void>;
   },
 ): Promise<{ from: number; to: number; applied: string[] }> {
   db.exec(
@@ -36,7 +50,7 @@ export async function runMigrations(
   );
   const files = listMigrations(opts.dir);
   const from = Number(db.pragma('user_version', { simple: true }));
-  if (from > files.length) throw new Error(`database version ${from} is ahead of ${opts.dir}`);
+  if (from > files.length) throw new DbAheadError(from, files.length, opts.dir);
   for (const file of files) {
     if (file.version > from) break;
     const checksum = sha256hex(readFileSync(file.path));
@@ -53,6 +67,7 @@ export async function runMigrations(
   }
   const applied: string[] = [];
   for (const file of pending) {
+    if (opts.beforeFile !== undefined) await opts.beforeFile(file.name);
     applyFile(db, file, opts.clock);
     applied.push(file.name);
   }
