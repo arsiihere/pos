@@ -22,7 +22,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 | 11 | WinSW + Inno | in build branch; aligned to the real launcher on spike/windows-installer-real | lane-10/installer, spike/windows-installer-real | AD-9; `windows-installer.yml` runs the real `launcher run` / `install --seed` / `upgrade` (no stand-in); live checks L1 / L12 / L13 on the pilot PC open |
 | 13 | Host checks, clock, quiet | in build branch | lane-10/host-checks | AD-5; Linux-only checks amber "not checked"; Windows queries for S2 |
 | 12 | Linux script | not started | | first to cut if late |
-| 14 | Runbooks | not started | | |
+| 14 | Runbooks | done (lane pushed) | lane-10/runbooks | `docs/runbooks/RB-5-hub-install.md`, `docs/runbooks/RB-7-hub-restore.md` (§7.6 names them `hub-install.md` / `hub-restore.md`: names per plan task 14); L1–L15 table with dates in RB-5 §11 (filled by task 15); "(text to confirm)" marks Windows / BIOS / router words and texts not in code |
 | 15 | Live checks L1–L15 | not started | | |
 | R | Rehearsal | not started | | ≈ Fri 12 Feb 2027 |
 
