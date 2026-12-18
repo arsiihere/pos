@@ -1,5 +1,5 @@
 import { undoOwnerView0045 } from '../db/owner-view-0045';
-import { CUSTOMERS_MIGRATION, undoCustomers0046 } from '../db/customers-0046';
+import { undoCustomers0046 } from '../db/customers-0046';
 import { undoSaleCost0042 } from '../db/sale-cost-0042';
 import { undoInventory0043 } from '../db/inventory-0043';
 import { undoServedRefunded0044 } from '../db/served-refunded-0044';
