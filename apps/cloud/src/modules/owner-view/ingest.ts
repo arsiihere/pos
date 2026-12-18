@@ -128,7 +128,7 @@ export async function ingestOwnerDays(
   pool: pg.Pool,
   clock: Clock,
   tenant: TenantContext,
-  push: OwnerPushRequest,
+  push: OwnerPushRequestO2,
 ): Promise<OwnerPushResponse['data']> {
   const branchId = tenant.branchIds[0]!;
   const results: Array<OwnerDocResult | undefined> = [];
@@ -207,14 +207,19 @@ export async function ingestOwnerDays(
     const openHeld = results.some((r) => r !== undefined && r.business_day_id === push.open_business_day_id && (r.result === 'stored' || r.result === 'unchanged'));
     const openAsOf = openHeld ? push.hub_time : push.open_as_of;
     // 4. freshness for heartbeats too; GREATEST so a restored cloud never hands out a generation twice (C-12); max_hub_seq
-    //    starts again (and needs_reset clears) when the generation rose
+    //    starts again (and needs_reset clears) when the generation rose. v0.9.12 O-2: the latest meta.last_backup_at; a
+    //    push without it (an old hub) keeps the stored value
     await repo.query(
       `UPDATE branch_owner_sync SET last_push_at = $4, last_hub_time = $5, open_business_day_id = $6, open_as_of = $7, utc_offset_ms = $10,
+              last_backup_at = COALESCE($11::jsonb, last_backup_at),
               generation = GREATEST(generation, $8),
               max_hub_seq = CASE WHEN $8 > generation THEN $9 ELSE GREATEST(max_hub_seq, $9) END,
               needs_reset = CASE WHEN $8 > generation THEN false ELSE needs_reset END
         WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`,
-      [branchId, now, push.hub_time, push.open_business_day_id, openAsOf, push.generation, push.hub_seq, push.utc_offset_ms],
+      [
+        branchId, now, push.hub_time, push.open_business_day_id, openAsOf, push.generation, push.hub_seq, push.utc_offset_ms,
+        push.meta === undefined ? null : JSON.stringify(push.meta.last_backup_at),
+      ],
     );
     return { status: 'ok', results: results as OwnerDocResult[] };
   });

@@ -47,3 +47,31 @@ describe('[07 v0.9.12 O-2] heartbeat wire: meta.last_backup_at', () => {
     }
   });
 });
+
+async function stored(): Promise<unknown> {
+  const { rows } = await cloud.pool.query(`SELECT last_backup_at FROM branch_owner_sync WHERE tenant_id = $1 AND branch_id = $2`, [f.tenantId, f.branches[0]]);
+  return rows[0]?.last_backup_at;
+}
+
+describe('[07 v0.9.12 O-2] the latest meta.last_backup_at is stored per branch (branch_owner_sync, step 4)', () => {
+  it('stores the latest values; nulls stay nulls', async () => {
+    await push(cloud, f.branchKey, body(1, [], { meta: { last_backup_at: { local: 100, usb: 200 } } } as never));
+    expect(await stored()).toEqual({ local: 100, usb: 200 });
+    await push(cloud, f.branchKey, body(1, [], { meta: { last_backup_at: { local: 300, usb: null } } } as never));
+    expect(await stored()).toEqual({ local: 300, usb: null });
+  });
+
+  it('a hub that never sent it has none; a later heartbeat without meta keeps the last values', async () => {
+    await push(cloud, f.branchKey, body(1, []));
+    expect(await stored()).toBeNull();
+    await push(cloud, f.branchKey, body(1, [], { meta: { last_backup_at: { local: 100, usb: 200 } } } as never));
+    await push(cloud, f.branchKey, body(1, []));
+    expect(await stored()).toEqual({ local: 100, usb: 200 });
+  });
+
+  it('a reset_required answer stores nothing (as every other field)', async () => {
+    await push(cloud, f.branchKey, body(2, [], { meta: { last_backup_at: { local: 100, usb: 200 } } } as never));
+    await push(cloud, f.branchKey, body(1, [], { meta: { last_backup_at: { local: 900, usb: 900 } } } as never));
+    expect(await stored()).toEqual({ local: 100, usb: 200 });
+  });
+});
