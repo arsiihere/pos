@@ -54,6 +54,7 @@ import type { ConfigClient } from '../sync/config-client.js';
 import type { OwnerSyncClient } from '../owner-view/cloud-client.js';
 import { noteCommitted } from '../sync/stock-version.js';
 import { bindQuiet, createQuiet, noteQuietEvents } from '../lifecycle/quiet.js';
+import { startHostLifecycle } from '../lifecycle/host-lifecycle.js';
 import { cryptoSecrets } from './secrets.js';
 import { thisHost } from '../host/index.js';
 import type { Host } from '../host/types.js';
@@ -104,6 +105,8 @@ export interface BootOptions {
   cloudClient?: CloudClient;
   // 07 §6.2, §7.2: the owner sync client; tests pass a stub (default: HTTP to cloud_base_url).
   ownerSyncClient?: OwnerSyncClient;
+  /** 10 A31: the clock restart's exit 3 (default process.exit(3)); tests pass a stub */
+  requestRestart?: () => void;
 }
 
 export interface BootHandle {
@@ -162,7 +165,10 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       attachRouteGuards(app, deps);
       phase = 'setup';
       current = '7';
-      registerHealth(app, () => healthRead(phase, current, false, false, null, null, null, db));
+      // 10 A30: the host checks also run in the setup phase (shown on /setup)
+      const life = startHostLifecycle({ deps, log: hubLog(opts), branchId: null });
+      beat.stop = life.stop;
+      registerHealth(app, () => ({ ...healthRead(phase, current, false, false, null, null, null, db), hostChecks: life.hostChecks }));
       registerUiAssets(app);
       registerSetupRoutes(app, {
         ...deps,
@@ -234,12 +240,15 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     ctx.app = app;
     // 05a §5.2, D-6: logged here, where the hub logger exists (device ids only: no name, no token)
     if (ownerlessPhones.length > 0) app.log.warn({ device_ids: ownerlessPhones }, 'upgrade skipped phones with no owner; they stay without a profile');
+    const life: { current?: ReturnType<typeof startHostLifecycle> } = {};
     // 10 A15a–A15c: the quiet state, after the catch-up (05's tables are current); /health carries it
     const quiet = createQuiet({ db, branchId: provisioned.branch_id, clock: deps.clock, state: deps.state, maintenanceHour: () => config.maintenance_hour });
     bindQuiet(quiet);
     registerHealth(app, () => ({
       ...healthRead(phase, current, true, isConfirmed(config), provisioned.branch_id, opened.alarm, staffBuildFor(app), db),
       quiet: quiet.read,
+      hostChecks: () => life.current?.hostChecks() ?? [],
+      advertisedHostMissing: () => life.current?.checks.advertisedHostMissing() ?? false,
     }));
     await runStep('5', ctx);
     warmCostInputsAtBoot(app.log); // 08 Part C C8: after step 5 swapped the stored config in
@@ -301,7 +310,11 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     } catch (error) {
       app.log.error({ err: (error as Error).message }, 'billing.refund_sweep_failed');
     }
+    // 10 A30, A31: host checks + the clock watch, boot + every 10 min (after listen, beside the other loops)
+    life.current = startHostLifecycle({ deps, log: app.log, branchId: provisioned.branch_id, requestRestart: opts.requestRestart });
+    const stopLife = life.current.stop;
     beat.stop = () => {
+      stopLife();
       stopConfirm();
       stopHeart();
       stopSweep();
@@ -341,6 +354,14 @@ function handle(
       db.close();
     },
   };
+}
+
+/** the setup phase has no Fastify logger (logger: false): one JSON line on the log stream, as the cloud URL warning */
+function hubLog(opts: BootOptions): { error(obj: object, msg: string): void; warn(obj: object, msg: string): void } {
+  const line = (level: number) => (obj: object, msg: string) => {
+    (opts.logStream ?? process.stdout).write(`${JSON.stringify({ level, time: opts.wallNow(), ...obj, msg })}\n`);
+  };
+  return { error: line(50), warn: line(40) };
 }
 
 function healthRead(

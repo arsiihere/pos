@@ -1,6 +1,7 @@
 import { DomainError, statusOf } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
+import type { HostCheck } from '../host/types.js';
 import type { QuietState } from '../lifecycle/quiet.js';
 import type { Clock } from './clock.js';
 
@@ -20,6 +21,10 @@ export interface HealthRead {
   db: Database.Database;
   /** 10 A15c: provisioned only; read per non-guest request */
   quiet?: () => QuietState;
+  /** 10 A30: the last host-check run (shown on /setup and admin home) */
+  hostChecks?: () => HostCheck[];
+  /** 10 A25: `advertised_host` red two runs in a row → the admin banner */
+  advertisedHostMissing?: () => boolean;
 }
 
 export function registerHealth(app: FastifyInstance, read: () => HealthRead): void {
@@ -38,6 +43,8 @@ export function registerHealth(app: FastifyInstance, read: () => HealthRead): vo
         clock_alarm: snap.clockAlarm,
         staff_build: snap.staffBuild,
         ...(snap.quiet === undefined ? {} : { quiet: snap.quiet() }),
+        ...(snap.hostChecks === undefined ? {} : { host_checks: snap.hostChecks() }),
+        ...(snap.advertisedHostMissing === undefined ? {} : { advertised_host_missing: snap.advertisedHostMissing() }),
       },
     };
   });

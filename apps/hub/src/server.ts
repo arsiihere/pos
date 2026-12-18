@@ -89,6 +89,7 @@ import { registerStaffRosterQuery } from './queries/staff-roster.js';
 import { registerStockQuery } from './queries/stock.js';
 import type { ProjectionRegistry } from './projections/registry.js';
 import { httpConfigClient, type ConfigClient } from './sync/config-client.js';
+import { noteClockSample } from './lifecycle/host-lifecycle.js';
 import { httpOwnerSyncClient, type OwnerSyncClient } from './owner-view/cloud-client.js';
 import { bindOwnerSync, createOwnerSync, registerOwnerSyncRoutes } from './owner-view/sync.js';
 import { bindOwnerWorker, createOwnerWorker } from './owner-view/worker.js';
@@ -327,7 +328,9 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
       writer: deps.writer,
       clock: deps.clock,
       client:
-        deps.configClient ?? httpConfigClient(deps.config.cloud_base_url, deps.config.provisioned?.branch_api_key ?? ''),
+        deps.configClient ??
+        // 10 A31: each poll's `Date` header / TLS date error feeds the clock watch
+        httpConfigClient(deps.config.cloud_base_url, deps.config.provisioned?.branch_api_key ?? '', undefined, { onSample: noteClockSample }),
       setDirectory: (d) => {
         swapDirectory(app, d);
       },
