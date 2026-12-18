@@ -12,10 +12,10 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 | 5 | Bundle, package, T0 | in build branch | #728 | AD-2; T0 launcher rows wait for task 6; `DbAheadError` moved to task 4 |
 | 6 | Launcher | in build branch | lane-10/launcher | AD-7; `launcher upgrade` = task 11b |
 | 7 | Events E-1 | in build branch | #726 | `RestoreConfirmed.jump` per A24e / E-1 (§5 text lags: editorial) |
-| 8 | Backup | in build branch | lane-10/backup | AD-4; `/health last_backup`, admin banner, B-2 screen open |
+| 8 | Backup | in build branch | lane-10/backup, lane-10/day-close-backup | AD-4; `/health last_backup`, admin banner and B-2 done |
 | 8b | 07 O-2 | in build branch | #727 | AD-1; cloud migration 0033 |
 | 9 | Key card | in build branch | lane-10/key-card | AD-6; `src/backup/key-code.ts` used by restore S3 |
-| 10c | 05 B-1, B-2 | B-1: in build branch; B-2 waits for task 8 | #729 | migration 0046; hold = in-memory flag, boot read in 10b; pins named in the PR |
+| 10c | 05 B-1, B-2 | in build branch (B-2: desk day-close screen; golden-day step 10 e2e written, `GD_B2_FAIL_FIRST`, first CI run pending) | #729 | migration 0046; hold = in-memory flag, boot read in 10b; pins named in the PR |
 | 10a | Restore part 1 | lane pushed | lane-10/restore | A3g + helper; ask.ts; pair / --pre-migrate / --abort / rule R / A24c / A24d boot read / A24-L; newer-data, booted, db-version; T14 rows of 10a (see the lane report for the rows not yet covered); AD-8 |
 | 10b | Restore part 2 | not started | | |
 | 11b | `launcher upgrade` | in build branch | lane-10/upgrade, lane-10/contract | AD-8; Linux gate T25 on `FakeHost`; on Windows run by the installer job with the real launcher (spike/windows-installer-real, AD-9) |
@@ -41,6 +41,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 - **Merge notes:** fixture count 102 → 109 when #726 and #729 both land; `RESTORE_HOLD` line in `errors.ts` is in #729 and lane A — keep one; #728 + #730: merge the `no-restricted-syntax` selectors into #730's hub blocks, `cli.ts` passes `host: thisHost()`, keep #728's removed entry guard with #730's `isHubOperator`; migration 0046 (#729) and cloud 0033 (#727) are taken.
 
 ## For spec 10 v0.21 (found while building)
+- B-2: the admin's own day close (`features/admin/stock` BusinessDay) shows no B-2 line, only the admin banner; rule whether it needs one. `<reason>` shown as words for known codes.
 - §7.4 row "A run file damaged" says the journal is read as `finishing`; A6j (v0.18, HA17-5) says absent, always — fix §7.4 (built: absent).
 - A6i on Linux: `operator.json` is owned by whoever writes it (root for an installer); say whether the hub user must own it.
 - Spike: `disk_encryption` (`Win32_EncryptableVolume`) is Access denied to `NT SERVICE\PosHub` → amber "not read" or another source.
