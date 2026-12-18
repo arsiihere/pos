@@ -1,0 +1,41 @@
+# 10 Hub Appliance — status board
+
+Plan: `docs/plans/10-plan.md`. Spec: `docs/specs/10_Hub_Appliance_Spec_v0.19.md` (APPROVED 2026-12-18).
+
+| # | Task | State | PR / commit | Note |
+|---|---|---|---|---|
+| 0 | §4.3 rows into their specs | docs #725; `errors.ts` in #730 | #725, #730 | |
+| 1 | Spikes S2 + S3 | not started | | needs the mini PC |
+| 2 | Host layer | PR open, CI | #730 | Linux lock = `flock` on a kept fd (same kernel lock); Windows parts unproven until S2 |
+| 3 | Call sites, P-0, A9d, A9e | PR open, CI | #730 | AD-3; `hostChecks()` real queries in task 13; A9d manifest value wired by the bundle entry |
+| 4 | Stop / exit contract | not started | | |
+| 5 | Bundle, package, T0 | PR open, CI | #728 | AD-2; T0 launcher rows wait for task 6; `DbAheadError` moved to task 4 |
+| 6 | Launcher | not started | | blocked by 1 (lock helper) |
+| 7 | Events E-1 | PR open, CI | #726 | `RestoreConfirmed.jump` per A24e / E-1 (§5 text lags: editorial) |
+| 8 | Backup | not started | | |
+| 8b | 07 O-2 | PR open, CI | #727 | AD-1; cloud migration 0033 |
+| 9 | Key card | not started | | |
+| 10c | 05 B-1, B-2 | B-1: PR open, CI; B-2 waits for task 8 | #729 | migration 0046; hold = in-memory flag, boot read in 10b; pins named in the PR |
+| 10a | Restore part 1 | not started | | |
+| 10b | Restore part 2 | not started | | |
+| 11b | `launcher upgrade` | not started | | |
+| 11 | WinSW + Inno | not started | | blocked by 1 (Inno file exchange) |
+| 13 | Host checks, clock, quiet | not started | | |
+| 12 | Linux script | not started | | first to cut if late |
+| 14 | Runbooks | not started | | |
+| 15 | Live checks L1–L15 | not started | | |
+| R | Rehearsal | not started | | ≈ Fri 12 Feb 2027 |
+
+## Deviations (AD-n)
+- **AD-1 (task 8b, #727):** `meta.last_backup_at` is accepted by a cloud-local schema (`OwnerPushRequestO2` in `apps/cloud/src/modules/owner-view/ingest.ts`), not yet by `OwnerPushRequest` in `@pos/events` (07 §6.2 puts the contract there). Task 8 adds `meta` to `@pos/events` and the cloud drops its local copy. Timestamps are epoch ms, like `hub_time`.
+
+- **AD-2 (task 5, #728):** values the spec leaves open: `launcher_min` = `0.1.0`; manifest `min_client_version` = `1.0.0`; `built_at` ISO date; "above the last packaged build" is checked against the folders in the output folder. `src/cli.ts` `run` imports `main.ts` (kept). The Node download for `--build` is written but untested here (nodejs.org not reachable); first proof in spike S3.
+
+- **AD-3 (task 3, #730):** `opening_hours` = `{ opens, closes }` whole hours 0–23 (shape not in the spec; **owner to confirm**). P-0 refuses only saving an **active** `usb` printer on Windows; archiving an old one is allowed.
+- **Merge notes:** fixture count 102 → 109 when #726 and #729 both land; `RESTORE_HOLD` line in `errors.ts` is in #729 and lane A — keep one; #728 + #730: merge the `no-restricted-syntax` selectors into #730's hub blocks, `cli.ts` passes `host: thisHost()`, keep #728's removed entry guard with #730's `isHubOperator`; migration 0046 (#729) and cloud 0033 (#727) are taken.
+
+## Spec text to fix in the next spec 10 version (editorial, no rule change)
+- §5 `RestoreConfirmed` lists no `jump`; A24e and Foundation v1.21 E-1 do (#726).
+- §4.3 B-1 says "the hold and floor reads add statements"; 05 v1.0.97 B-1 (followed) says only the floor read adds one: the hold is in memory, 0 statements (#729).
+- A3b says `400 USB_NOT_SUPPORTED_ON_HOST`; §9, Foundation F-5 and 03c P-0 say 422 (built: 422, #730).
+- §7.4 risk row still says the owner alert comes "after 24 h"; A22b, F-2 and O-2 say 30 h (#727).
