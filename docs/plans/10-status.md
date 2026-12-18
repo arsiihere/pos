@@ -11,9 +11,9 @@ Plan: `docs/plans/10-plan.md`. Spec: `docs/specs/10_Hub_Appliance_Spec_v0.19.md`
 | 4 | Stop / exit contract | not started | | |
 | 5 | Bundle, package, T0 | not started | | |
 | 6 | Launcher | not started | | blocked by 1 (lock helper) |
-| 7 | Events E-1 | not started | | |
+| 7 | Events E-1 | PR open, CI | #726 | `RestoreConfirmed.jump` per A24e / E-1 (§5 text lags: editorial) |
 | 8 | Backup | not started | | |
-| 8b | 07 O-2 | not started | | |
+| 8b | 07 O-2 | PR open, CI | #727 | AD-1; cloud migration 0033 |
 | 9 | Key card | not started | | |
 | 10c | 05 B-1, B-2 | not started | | |
 | 10a | Restore part 1 | not started | | |
@@ -27,4 +27,8 @@ Plan: `docs/plans/10-plan.md`. Spec: `docs/specs/10_Hub_Appliance_Spec_v0.19.md`
 | R | Rehearsal | not started | | ≈ Fri 12 Feb 2027 |
 
 ## Deviations (AD-n)
-None yet.
+- **AD-1 (task 8b, #727):** `meta.last_backup_at` is accepted by a cloud-local schema (`OwnerPushRequestO2` in `apps/cloud/src/modules/owner-view/ingest.ts`), not yet by `OwnerPushRequest` in `@pos/events` (07 §6.2 puts the contract there). Task 8 adds `meta` to `@pos/events` and the cloud drops its local copy. Timestamps are epoch ms, like `hub_time`.
+
+## Spec text to fix in the next spec 10 version (editorial, no rule change)
+- §5 `RestoreConfirmed` lists no `jump`; A24e and Foundation v1.21 E-1 do (#726).
+- §7.4 risk row still says the owner alert comes "after 24 h"; A22b, F-2 and O-2 say 30 h (#727).
