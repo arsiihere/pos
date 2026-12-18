@@ -1,14 +1,16 @@
 import { CARRY_OVER_REASONS } from '@pos/domain';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../../i18n';
-import { fill } from '../../../i18n/en';
 import { blockedOf } from '../../billing/DayCloseScreen';
 import { durationText } from '../../billing/money';
 import { Chip, Ico, Money, Num, Rs, SteadyLabel, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
-import type { ZPrintView } from '../../billing/contracts';
+import type { BackupStatusView, ZPrintView } from '../../billing/contracts';
+import { en, fill, type MessageKey } from '../../../i18n/en';
+import { supportText } from '../../../app/support';
+import { codeWords } from '../../audit/labels';
 import { followDocument } from '../../print/follow';
 import { checkRows, closableAt, refusalShown, type CheckRow, type DayRefusal } from './day-check';
 import type { KitchenOrderRow } from '../../billing/contracts';
@@ -86,6 +88,44 @@ const ICON = { ok: 'check', bad: 'x', warn: 'clock' } as const;
 /** ⚠️ 05 v1.0.76 QA17-19: the "Kitchen still working" entries shown before "+N more" (a phone screen) */
 const KITCHEN_SHOWN = 8;
 const kitchenLines = (o: KitchenOrderRow): string => o.lines.map(lineText).join(', ');
+
+// 05 v1.0.97 B-2 (10 v0.20 row B-2, A19, A22a, §4.2): the done screen reads GET /backup/status and says whether the PC
+// may be switched off. The backup starts after the close commits; the close never waits for it. "running" is read
+// again every 2 s until it ends; a refusal (an api answer) ends the reads, a lost read is tried again.
+const BACKUP_READ_MS = 2_000;
+function useBackupStatus(data: DayCloseProps['data'], active: boolean): BackupStatusView | null {
+  const [status, setStatus] = useState<BackupStatusView | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const read = async () => {
+      const r = await data.backupStatus();
+      if (!live) return;
+      if (r.ok) {
+        setStatus(r.data);
+        if (r.data.state !== 'running') return;
+      } else if (r.error.kind === 'api') return;
+      timer = setTimeout(() => void read(), BACKUP_READ_MS);
+    };
+    void read();
+    return () => {
+      live = false;
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [data, active]);
+  return status;
+}
+/** B-2's four texts; the USB reason in words (`billing.dayclose.backup.r.<code>`, else the code as words) */
+export function backupText(s: BackupStatusView): string {
+  if (s.state === 'running') return t('billing.dayclose.backup.running');
+  if (s.state === 'done') return t('billing.dayclose.backup.done');
+  if (s.state === 'failed') return supportText('billing.dayclose.backup.failed');
+  const code = s.reason ?? 'unknown';
+  const key = `billing.dayclose.backup.r.${code}`;
+  return fill(t('billing.dayclose.backup.local_only'), { reason: Object.hasOwn(en, key) ? t(key as MessageKey) : codeWords(code) });
+}
+const BACKUP_LOOK = { running: ['tk-banner tk-banner--warn', 'clock'], done: ['tk-banner', 'checkc'], local_only: ['tk-banner tk-banner--warn', 'warn'], failed: ['tk-banner tk-banner--danger', 'warn'] } as const;
 
 export function DayClose(p: DayCloseProps) {
   const { data } = p;
@@ -212,6 +252,7 @@ export function DayClose(p: DayCloseProps) {
     p.onClosed?.(date);
   };
 
+  const backup = useBackupStatus(data, done !== null);
   if (done !== null)
     return (
       <MgrRoot online={p.online} asOf={asOf} utcOffsetMs={p.utcOffsetMs}>
@@ -241,6 +282,12 @@ export function DayClose(p: DayCloseProps) {
                 <DtText k="close.done_p" v={{ n: <span className="mono" dir="ltr">{done.z === null ? '—' : reportLabel(done.z)}</span> }} />
               )}
             </p>
+            {backup !== null && (
+              <div className={`${BACKUP_LOOK[backup.state][0]} dk-u3-w620`} data-backup={backup.state} role={backup.state === 'failed' ? 'alert' : 'status'}>
+                <Ico n={BACKUP_LOOK[backup.state][1]} />
+                <span>{backupText(backup)}</span>
+              </div>
+            )}
             {p.exits.reports && (
               <div className="row">
                 <button type="button" className="tk-btn tk-btn--lg" onClick={() => p.onNavigate('/days')}>

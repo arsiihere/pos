@@ -3266,6 +3266,17 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.sl.bill_queued': 'قطار میں',
   'billing.dayclose.report_printed': "دن کی رپورٹ {n} {printer} پر پرنٹ ہو گئی۔ کل کا دن تب شروع ہوگا جب کوئی دن شروع کرے گا۔", // ⚠️ 05 v1.0.70
   'billing.dayclose.report_not_printed': "دن کی رپورٹ {n} · پرنٹ نہیں ہوئی · {printer}۔ پرنٹر واپس آنے پر پرنٹ ہو جائے گی۔", // ⚠️ 05 v1.0.70
+  // 05 v1.0.97 B-2 (10 row B-2): the day-close result's backup state
+  'billing.dayclose.backup.running': 'بیک اپ جاری ہے — کمپیوٹر بند نہ کریں',
+  'billing.dayclose.backup.done': 'بیک اپ مکمل: آپ کمپیوٹر بند کر سکتے ہیں',
+  'billing.dayclose.backup.local_only': 'بیک اپ اس کمپیوٹر پر محفوظ ہو گیا۔ USB ناکام: {reason}۔ آپ کمپیوٹر بند کر سکتے ہیں اور مینیجر کو بتائیں',
+  'billing.dayclose.backup.failed': 'بیک اپ ناکام: کمپیوٹر بند نہ کریں، سپورٹ کو{support} فون کریں',
+  'billing.dayclose.backup.r.not_found': 'USB اسٹک نہیں ملی',
+  'billing.dayclose.backup.r.disk_full': 'USB اسٹک بھری ہوئی ہے',
+  'billing.dayclose.backup.r.read_only': 'USB اسٹک پر لکھا نہیں جا سکتا',
+  'billing.dayclose.backup.r.hash_mismatch': 'کاپی کی جانچ درست نہیں نکلی',
+  'billing.dayclose.backup.r.local_failed': 'اس کمپیوٹر پر کاپی ناکام ہوئی',
+  'billing.dayclose.backup.r.never': 'USB اسٹک پر ابھی کوئی بیک اپ نہیں',
   'billing.desk.give_backs': "واپس دیں", // ⚠️ 05 v1.0.70
   'billing.desk.give_back_row': "{amount} واپس دیں · {ref}", // ⚠️ 05 v1.0.70
   'billing.desk.give_back_sub': "بل {bill} · {name} نے منظور کیا", // ⚠️ 05 v1.0.70

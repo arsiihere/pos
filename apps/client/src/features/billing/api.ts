@@ -14,6 +14,7 @@ import type {
   BillsTodayRow,
   BillView,
   CardSettlementRow,
+  BackupStatusView,
   CloseBusinessDayResult,
   CloseShiftResult,
   CloseSplitResult,
@@ -177,6 +178,8 @@ export interface BillingApi {
   zReportByNo(business_date: string, z_no: number): Promise<HubResult<ZReportView | null>>;
   /** 01a §6.18b with 05's guard (§6.25): `409 DAY_CLOSE_BLOCKED { reason, <list>, count }` while something blocks. */
   closeBusinessDay(): Promise<HubResult<CloseBusinessDayResult>>;
+  /** 10 v0.20 §4.2 (05 v1.0.97 B-2, `close-business-day`): the backup state the day-close result shows. */
+  backupStatus(): Promise<HubResult<BackupStatusView>>;
   /** §6.24 (`close-business-day`): orders that stay open into tomorrow. */
   carryOverOrders(payload: { order_ids: string[]; reason_code: string; note?: string }): Promise<HubResult<{ business_date: string; order_ids: string[] }>>;
   /** §6.22 (R-87, `view-reports`): print the open day's X, or the Z of a date (its latest `z_no`); no printer → `printed: false`. */
@@ -294,6 +297,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
       return r.ok ? { ok: true as const, data: r.data.data.reports.find((z) => z.z_no === z_no) ?? null } : r;
     },
     closeBusinessDay: () => command<CloseBusinessDayResult>('CloseBusinessDay', {}),
+    backupStatus: () => staff.query<BackupStatusView>('/backup/status'),
     carryOverOrders: (payload) => command('CarryOverOrders', payload),
     printReport: (payload) => command('PrintReport', payload),
     printShiftReport: (payload) => command('PrintShiftReport', payload),
