@@ -2,7 +2,8 @@
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { hostChoices } from '../lib/net.js';
-import type { Exec, HostCheck, NicKind, StopSource } from './types.js';
+import { nextClosedPeriod } from '../lifecycle/opening-hours.js';
+import type { Exec, HostCheck, HostCheckContext, NicKind, StopSource } from './types.js';
 
 // 10 A1: the parts both hosts share (the stop wiring of A5, the address list of A25, execFile without a shell).
 
@@ -61,4 +62,19 @@ export function backupVolumeCheck(root: string | null): HostCheck {
   return root === null
     ? { id: 'backup_volume', level: 'amber', detail: 'POSBACKUP USB drive not found' }
     : { id: 'backup_volume', level: 'green', detail: root };
+}
+
+const hh = (h: number): string => `${String(h).padStart(2, '0')}:00`;
+
+/**
+ * A30 `pending_reboot` (§6.4 step 5: the shutdown timeout takes effect only after one restart): the PC booted before
+ * the running build was installed → amber, naming the next closed period (A9c); null when the install time is unknown.
+ */
+export function pendingRebootCheck(ctx: HostCheckContext, bootedAt: number): HostCheck | null {
+  if (ctx.installed_at === null) return null;
+  if (bootedAt >= ctx.installed_at) return { id: 'pending_reboot', level: 'green', detail: 'restarted since the install' };
+  if (ctx.opening_hours === null) return { id: 'pending_reboot', level: 'amber', detail: 'restart the PC once, after closing' };
+  const closed = nextClosedPeriod(ctx.opening_hours, ctx.local_hour);
+  if (closed === null) return { id: 'pending_reboot', level: 'amber', detail: 'restart the PC once (open 24 h: choose the quietest hour)' };
+  return { id: 'pending_reboot', level: 'amber', detail: `restart the PC once, in the next closed period (${hh(closed.from)}–${hh(closed.to)})` };
 }

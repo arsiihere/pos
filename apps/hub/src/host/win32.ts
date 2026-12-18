@@ -1,11 +1,16 @@
 /// <reference types="node" />
 import { spawn as nodeSpawn } from 'node:child_process';
+import os from 'node:os';
 import { win32 } from 'node:path';
 import type { Readable } from 'node:stream';
-import { installStop, nodeExec, nodeInterfaces, ownIPv4, type Interfaces } from './shared.js';
-import type { Exec, Host, HostLock, StopSource } from './types.js';
+import { backupVolumeCheck, cableLinkCheck, installStop, nodeExec, nodeInterfaces, ownIPv4, pendingRebootCheck, type Interfaces } from './shared.js';
+import type { Exec, Host, HostCheck, HostLock, StopSource } from './types.js';
 import {
+  ANTIVIRUS,
   BACKUP_VOLUME,
+  DISK_ENCRYPTION,
+  FIREWALL_RULE,
+  NETWORK_PROFILE,
   FLUSH_VOLUME,
   LOCK_HELPER,
   NET_ADAPTERS,
@@ -16,7 +21,11 @@ import {
   SERVICE_START,
   SERVICE_STATE,
   SERVICE_STOP,
+  parseAntivirus,
   parseBackupVolume,
+  parseDiskEncryption,
+  parseFirewallRule,
+  parseNetworkProfile,
   parseLockLine,
   parseNetAdapters,
   parseOperator,
@@ -45,6 +54,8 @@ export interface Win32HostDeps {
   ifaces?: () => Interfaces;
   spawn?: LockSpawn;
   pid?: number;
+  /** seconds since the PC booted (default os.uptime) */
+  uptime?: () => number;
 }
 
 const realSpawn: LockSpawn = (file, args, opts) =>
@@ -55,7 +66,8 @@ export function createWin32Host(deps: Win32HostDeps = {}): Host {
   const ifaces = deps.ifaces ?? nodeInterfaces;
   const spawn = deps.spawn ?? realSpawn;
   const pid = deps.pid ?? process.pid;
-  return {
+  const uptime = deps.uptime ?? os.uptime;
+  const host: Host = {
     os: 'win32',
     paths: { home: HOME, config: win32.join(HOME, 'config.json') },
     fsyncDir() {
@@ -73,8 +85,25 @@ export function createWin32Host(deps: Win32HostDeps = {}): Host {
     listOwnIPv4() {
       return ownIPv4(ifaces());
     },
-    hostChecks() {
-      return Promise.reject(new Error('hostChecks: the A30 host checks are built by plan task 13'));
+    async hostChecks(ctx) {
+      // A30: one query after another (each 10 s at most); a failing query leaves only its own row amber
+      const rows: HostCheck[] = [];
+      const one = async (id: string, read: () => Promise<HostCheck | null>): Promise<void> => {
+        try {
+          const row = await read();
+          if (row !== null) rows.push(row);
+        } catch (error) {
+          rows.push({ id, level: 'amber', detail: `check failed: ${(error as Error).message}` });
+        }
+      };
+      await one('firewall_rule', async () => parseFirewallRule(await runPs(exec, FIREWALL_RULE), ctx.http_port));
+      await one('network_private', async () => parseNetworkProfile(await runPs(exec, NETWORK_PROFILE)));
+      await one('cable_link', async () => cableLinkCheck(ifaces(), await host.nicKind(), ctx.advertised_host));
+      await one('backup_volume', async () => backupVolumeCheck(await host.findBackupVolume()));
+      await one('pending_reboot', async () => pendingRebootCheck(ctx, ctx.now - uptime() * 1000));
+      await one('third_party_av', async () => parseAntivirus(await runPs(exec, ANTIVIRUS)));
+      await one('disk_encryption', async () => parseDiskEncryption(await runPs(exec, DISK_ENCRYPTION)));
+      return rows;
     },
     async findBackupVolume() {
       return parseBackupVolume(await runPs(exec, BACKUP_VOLUME));
@@ -104,6 +133,7 @@ export function createWin32Host(deps: Win32HostDeps = {}): Host {
       return parseOperator(await runPs(exec, OPERATOR));
     },
   };
+  return host;
 }
 
 function helperLock(spawn: LockSpawn, path: string, pid: number, readOnly: boolean): Promise<HostLock | null> {
