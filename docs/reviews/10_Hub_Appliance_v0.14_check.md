@@ -63,7 +63,7 @@ The command also runs on the current (new, failed) build, which may throw at imp
 **Fix** (not run): the repair rule applies whenever `upgrade.json` says `going_back`.
 
 **HA14-7 — A lost `hub.sqlite-wal` is not seen as lost data.** Run: the hub is killed after selling, the `-wal` is lost, next start (with or without a go-back) → **111–113 again**, no hold. The main file opens, contains the pre-migrate file's newest event, and has nothing newer. After a clean stop there is no `-wal` left (run: no repeat), and step b stops the hub first. *Likelihood: very low:* a kill or cut **and** the loss of that one file. Without a go-back this is today's hub behaviour.
-**Fix**: none for the pilot. Record it in §9 as a known limit: never copy or delete `hub.sqlite` without its `-wal`.
+**Fix**: none for the pilot. Record it in §7 as a known limit: never copy or delete `hub.sqlite` without its `-wal`.
 
 ## Nit
 
