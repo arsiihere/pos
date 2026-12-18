@@ -1,6 +1,6 @@
 # 10 Hub Appliance — status board
 
-Plan: `docs/plans/10-plan.md`. Spec: `docs/specs/10_Hub_Appliance_Spec_v0.19.md` (APPROVED 2026-12-18).
+Plan: `docs/plans/10-plan.md`. Spec: `docs/specs/10_Hub_Appliance_Spec_v0.20.md` (APPROVED 2026-12-18).
 
 | # | Task | State | PR / commit | Note |
 |---|---|---|---|---|
@@ -31,10 +31,10 @@ Plan: `docs/plans/10-plan.md`. Spec: `docs/specs/10_Hub_Appliance_Spec_v0.19.md`
 
 - **AD-2 (task 5, #728):** values the spec leaves open: `launcher_min` = `0.1.0`; manifest `min_client_version` = `1.0.0`; `built_at` ISO date; "above the last packaged build" is checked against the folders in the output folder. `src/cli.ts` `run` imports `main.ts` (kept). The Node download for `--build` is written but untested here (nodejs.org not reachable); first proof in spike S3.
 
-- **AD-3 (task 3, #730):** `opening_hours` = `{ opens, closes }` whole hours 0–23 (shape not in the spec; **owner to confirm**). P-0 refuses only saving an **active** `usb` printer on Windows; archiving an old one is allowed.
+- **AD-3 (task 3, #730):** `opening_hours` = `{ opens, closes }` whole hours 0–23 (shape not in the spec; owner 2026-12-18: past midnight is common (till 02:00–03:00): `closes` < `opens` = after midnight, `opens` = `closes` = 24 h (spec 10 v0.20 A9c)). P-0 refuses only saving an **active** `usb` printer on Windows; archiving an old one is allowed.
 - **Merge notes:** fixture count 102 → 109 when #726 and #729 both land; `RESTORE_HOLD` line in `errors.ts` is in #729 and lane A — keep one; #728 + #730: merge the `no-restricted-syntax` selectors into #730's hub blocks, `cli.ts` passes `host: thisHost()`, keep #728's removed entry guard with #730's `isHubOperator`; migration 0046 (#729) and cloud 0033 (#727) are taken.
 
-## Spec text to fix in the next spec 10 version (editorial, no rule change)
+## Spec text fixed in spec 10 v0.20 (editorial, plus the owner's opening-hours answer)
 - §5 `RestoreConfirmed` lists no `jump`; A24e and Foundation v1.21 E-1 do (#726).
 - §4.3 B-1 says "the hold and floor reads add statements"; 05 v1.0.97 B-1 (followed) says only the floor read adds one: the hold is in memory, 0 statements (#729).
 - A3b says `400 USB_NOT_SUPPORTED_ON_HOST`; §9, Foundation F-5 and 03c P-0 say 422 (built: 422, #730).

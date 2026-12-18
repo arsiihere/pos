@@ -1,6 +1,6 @@
 # 10 Hub Appliance — implementation plan
 
-Spec: `docs/specs/10_Hub_Appliance_Spec_v0.19.md` (**APPROVED**, owner 2026-12-18). The spec is the source of truth. This plan only orders the work and says when each task is done. If the plan and the spec disagree, the spec wins (CLAUDE.md): stop and ask.
+Spec: `docs/specs/10_Hub_Appliance_Spec_v0.20.md` (**APPROVED**, owner 2026-12-18). The spec is the source of truth. This plan only orders the work and says when each task is done. If the plan and the spec disagree, the spec wins (CLAUDE.md): stop and ask.
 
 Status board: `docs/plans/10-status.md`. Decision record: `docs/design/deploy/hub-appliance-decision.md`.
 
