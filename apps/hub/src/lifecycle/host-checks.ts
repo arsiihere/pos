@@ -34,6 +34,8 @@ export const NOT_CHECKED = 'not checked on this host';
 export const HOST_CHECK_INTERVAL_MS = 10 * 60_000;
 /** A23 (HA16-13): thermal paper fades */
 export const KEY_CARD_MAX_AGE_MS = 180 * 24 * 60 * 60_000;
+/** A23: the `key_card` detail until the card is confirmed; admin home shows its banner on it */
+export const KEY_CARD_NOT_PRINTED = 'Backup key card not printed';
 
 /** a source of extra rows (e.g. the backup lane's `backupAgeCheck(...)`, A22b); may throw: its rows turn amber */
 export type HostCheckSource = (ctx: HostCheckContext) => HostCheck[] | Promise<HostCheck[]>;
@@ -121,7 +123,8 @@ export function createHostChecks(deps: HostCheckDeps): HostChecks {
 
   return {
     run,
-    last: () => last,
+    // A23: `key_card` is a config read, so a confirm shows at once (not at the next 10-min run)
+    last: () => last.map((row) => (row.id === 'key_card' ? keyCard(deps.config.key_card_printed_at, deps.clock.branchNow()) : row)),
     advertisedHostMissing: () => missingRuns >= 2,
     start() {
       const tick = (): void => {
@@ -146,7 +149,7 @@ export function advertisedHost(host: Pick<Host, 'listOwnIPv4'>, advertised: stri
 
 /** A23: amber until printed ("Backup key card not printed"), amber again 180 days after `key_card_printed_at` */
 export function keyCard(printedAt: number | undefined, now: number): HostCheck {
-  if (printedAt === undefined) return { id: 'key_card', level: 'amber', detail: 'Backup key card not printed' };
+  if (printedAt === undefined) return { id: 'key_card', level: 'amber', detail: KEY_CARD_NOT_PRINTED };
   if (now - printedAt >= KEY_CARD_MAX_AGE_MS) return { id: 'key_card', level: 'amber', detail: 'print the key card again' };
   return { id: 'key_card', level: 'green', detail: `printed ${new Date(printedAt).toISOString().slice(0, 10)}` };
 }
