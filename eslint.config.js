@@ -107,6 +107,23 @@ export default tseslint.config(
     },
   },
   {
+    // 10 §3.1a A3c: in the bundle every module's import.meta.url is hub.mjs, so a file outside a module's own folder
+    // is found through appPath (src/lib/app-path.ts). Flat config replaces the rule's options, so the root list repeats.
+    files: ['apps/hub/src/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...forbiddenCalls,
+        {
+          selector:
+            "NewExpression[callee.name='URL'][arguments.0.value=/^\\.\\.\\//][arguments.1.object.type='MetaProperty'][arguments.1.property.name='url']",
+          message: '10 §3.1a A3c: a file outside this module’s folder is found through appPath (src/lib/app-path.ts).',
+        },
+      ],
+    },
+  },
+  {
     files: [
       'apps/*/src/lib/clock.ts',
       'apps/*/src/lib/ids.ts',
