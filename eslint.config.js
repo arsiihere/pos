@@ -131,6 +131,7 @@ export default tseslint.config(
       'apps/*/src/main.ts',
       'apps/cloud/src/cli/*.ts',
       'apps/hub/src/setup/issue-admin-bootstrap.ts',
+      'apps/hub/src/cli.ts', // 10 §3.1a A3e: the dispatcher hands the commands their wall clock
       'apps/hub/test/smoke/smoke.ts',
       '**/*.test.ts',
     ],

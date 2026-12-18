@@ -1,12 +1,11 @@
 /// <reference types="node" />
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { applyEvent, initialEngineState, type EngineState } from '@pos/engine';
 import QRCode from 'qrcode';
 import { issueAdminBootstrap } from '../auth/bootstrap-tokens.js';
 import { loadHubConfig } from '../config/load.js';
-import { DEFAULT_CONFIG_PATH, isProvisioned } from '../config/schema.js';
+import { isProvisioned } from '../config/schema.js';
 import { openDb } from '../db/connection.js';
 import { createAuthGeneration } from '../engine-host/auth-generation.js';
 import { createStateHolder } from '../engine-host/state-holder.js';
@@ -65,17 +64,3 @@ export async function runIssueAdminBootstrap(o: {
   }
 }
 
-const entry = process.argv[1];
-if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
-  runIssueAdminBootstrap({
-    configPath: process.env.POS_HUB_CONFIG ?? DEFAULT_CONFIG_PATH,
-    wallNow: Date.now,
-    monoNow: () => performance.now(),
-    uid: process.getuid!(),
-    out: process.stdout,
-  }).catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : 'issue-admin-bootstrap failed';
-    process.stderr.write(`${message}\n`);
-    process.exit(1);
-  });
-}
