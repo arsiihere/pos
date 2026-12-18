@@ -3,6 +3,7 @@ import { DomainError } from '@pos/domain';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import sjson from 'secure-json-parse';
 import type pg from 'pg';
+import { z } from 'zod';
 import { OWNER_DAY_SCHEMA_VERSION, type OwnerDay } from '@pos/domain';
 import { ownerDayHash } from '@pos/domain/hash';
 import {
@@ -26,6 +27,19 @@ import type { CloudTestHooks } from '../../server.js';
 // in its own plugin scope. The key guard runs in onRequest (a bad key is 401 before the body is buffered), the only
 // parser is the gzip one, and it is async (it never throws synchronously). Bad gzip / bad JSON / __proto__ → VALIDATION_FAILED { field: 'body' }; decoded > 8 MiB → 413.
 
+/**
+ * 07 v0.9.12 row O-2: the heartbeat's optional `meta.last_backup_at { local, usb }` (hub-clock ms of the newest
+ * BackupCompleted per destination, by the pair's own time; null = that destination never had one). Optional, so an old
+ * hub that sends no `meta` keeps working. Added here on the shared envelope because this lane leaves @pos/events as it
+ * is; the hub's sending side (10 task 8) moves it into OwnerPushRequest.
+ */
+export const OwnerHeartbeatMeta = z
+  .object({ last_backup_at: z.object({ local: z.number().int().nullable(), usb: z.number().int().nullable() }).strict() })
+  .strict();
+export type OwnerHeartbeatMeta = z.infer<typeof OwnerHeartbeatMeta>;
+export const OwnerPushRequestO2 = OwnerPushRequest.extend({ meta: OwnerHeartbeatMeta.optional() });
+export type OwnerPushRequestO2 = z.infer<typeof OwnerPushRequestO2>;
+
 export function registerOwnerDaysIngest(app: FastifyInstance, deps: { pool: pg.Pool; clock: Clock; testHooks?: CloudTestHooks }): void {
   void app.register(async (scope) => {
     scope.removeAllContentTypeParsers();
@@ -38,7 +52,7 @@ export function registerOwnerDaysIngest(app: FastifyInstance, deps: { pool: pg.P
       async (request): Promise<OwnerPushResponse> => {
         deps.testHooks?.handlerStart?.('POST /v1/sync/owner-days');
         if (request.tenant === undefined) throw new DomainError('BRANCH_API_KEY_INVALID');
-        const parsed = OwnerPushRequest.safeParse(request.body);
+        const parsed = OwnerPushRequestO2.safeParse(request.body);
         if (!parsed.success) throw new DomainError('VALIDATION_FAILED', { field: 'body' });
         return { data: await ingestOwnerDays(deps.pool, deps.clock, request.tenant, parsed.data) };
       },
@@ -114,7 +128,7 @@ export async function ingestOwnerDays(
   pool: pg.Pool,
   clock: Clock,
   tenant: TenantContext,
-  push: OwnerPushRequest,
+  push: OwnerPushRequestO2,
 ): Promise<OwnerPushResponse['data']> {
   const branchId = tenant.branchIds[0]!;
   const results: Array<OwnerDocResult | undefined> = [];
@@ -193,14 +207,19 @@ export async function ingestOwnerDays(
     const openHeld = results.some((r) => r !== undefined && r.business_day_id === push.open_business_day_id && (r.result === 'stored' || r.result === 'unchanged'));
     const openAsOf = openHeld ? push.hub_time : push.open_as_of;
     // 4. freshness for heartbeats too; GREATEST so a restored cloud never hands out a generation twice (C-12); max_hub_seq
-    //    starts again (and needs_reset clears) when the generation rose
+    //    starts again (and needs_reset clears) when the generation rose. v0.9.12 O-2: the latest meta.last_backup_at; a
+    //    push without it (an old hub) keeps the stored value
     await repo.query(
       `UPDATE branch_owner_sync SET last_push_at = $4, last_hub_time = $5, open_business_day_id = $6, open_as_of = $7, utc_offset_ms = $10,
+              last_backup_at = COALESCE($11::jsonb, last_backup_at),
               generation = GREATEST(generation, $8),
               max_hub_seq = CASE WHEN $8 > generation THEN $9 ELSE GREATEST(max_hub_seq, $9) END,
               needs_reset = CASE WHEN $8 > generation THEN false ELSE needs_reset END
         WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`,
-      [branchId, now, push.hub_time, push.open_business_day_id, openAsOf, push.generation, push.hub_seq, push.utc_offset_ms],
+      [
+        branchId, now, push.hub_time, push.open_business_day_id, openAsOf, push.generation, push.hub_seq, push.utc_offset_ms,
+        push.meta === undefined ? null : JSON.stringify(push.meta.last_backup_at),
+      ],
     );
     return { status: 'ok', results: results as OwnerDocResult[] };
   });

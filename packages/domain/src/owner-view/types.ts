@@ -489,6 +489,9 @@ export interface OwnerBranchCard {
   /** v0.9.7 Q07-19: the branch's last push (cloud clock), null when never; the cloud read fills it. Without a session
    *  the card's utc_offset_ms is the zone that push came with. */
   last_push_at: number | null;
+  /** 07 v0.9.12 O-2: the hub's last good local or USB backup is older than 30 h (or that destination has none); the cloud
+   *  read fills it from the heartbeat's `meta.last_backup_at` (`backupAlert`). False when the hub never sent it. */
+  backup_alert: boolean;
 }
 
 export interface OwnerBranchesView {

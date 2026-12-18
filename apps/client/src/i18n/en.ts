@@ -6223,6 +6223,7 @@ export const en = {
   'owner_view.no_days_heard': 'No days yet · hub connected, last heard {t}',
   'owner_view.no_data': 'No data from this branch yet',
   'owner_view.no_data_body': 'Figures show here once the branch’s hub sends its first day.',
+  'owner_view.all.backup_alert': 'Backup over 30 h old · check the hub', // 07 v0.9.12 O-2
   'owner_view.all.no_day': 'No day open on this date',
 } as const;
 
