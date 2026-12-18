@@ -493,7 +493,10 @@ describe('T14 A3g, S4, S6', () => {
 });
 
 describe('T14 A24-L', () => {
-  it('Linux worker uid: root drives the service, every file of the restore belongs to the owner of POS_HUB_HOME', async () => {
+  // This row drives the real root → hub-user split (chown to another uid, the worker under that uid): it needs root.
+  // Cloud sessions run the gate as root and run it; the GitHub runner is not root, so there it does not run (it failed
+  // there with EPERM on the test's own chown, not on the restore). Status board: the CI form is open (sudo job).
+  it.runIf(process.getuid?.() === 0)('Linux worker uid: root drives the service, every file of the restore belongs to the owner of POS_HUB_HOME', async () => {
     const { old, pair } = await oldWithPair();
     const pc = newPc();
     const NOBODY = 65534;
