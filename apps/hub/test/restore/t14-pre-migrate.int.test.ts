@@ -169,12 +169,12 @@ describe('newer-data and booted (I-3 steps f and 0)', () => {
     const r = cli(pc, 'newer-data', file);
     expect(r.status, r.out).toBe(0);
     const out = JSON.parse(r.out.trim().split('\n').pop()!);
-    expect(out).toMatchObject({ readable: true, held: false, newer: { person: 2, invoice: 0 } });
-    expect(typeof out.newer.last_at).toBe('number');
+    expect(out).toMatchObject({ readable: true, held: false, newer_events: 2, newer: { person: 2, invoice: 0 } });
+    expect(typeof out.last_at).toBe('number');
     expect(snapshot(pc.home)).toEqual(before);
     rmSync(join(liveDir(pc), 'hub.sqlite'));
     const lost = JSON.parse(cli(pc, 'newer-data', file).out.trim().split('\n').pop()!);
-    expect(lost).toMatchObject({ readable: false });
+    expect(lost).toMatchObject({ readable: false, reason: 'no_db' });
   });
 
   it('booted <dir> <restore_id>: true once the hub wrote this restore HubRestored there, else false', async () => {
@@ -184,9 +184,9 @@ describe('newer-data and booted (I-3 steps f and 0)', () => {
     expect(restore(pc, ['--pre-migrate', file, '--no-start']).status).toBe(0);
     const folder = liveDir(pc);
     const id = JSON.parse(readFileSync(join(folder, 'restored.json'), 'utf8')).restore_id as string;
-    expect(cli(pc, 'booted', folder, id).out.trim()).toBe('false');
+    expect(cli(pc, 'booted', folder, id).out.trim()).toBe('{"booted":false}');
     await bootOnce(pc);
-    expect(cli(pc, 'booted', folder, id).out.trim()).toBe('true');
-    expect(cli(pc, 'booted', folder, 'other').out.trim()).toBe('false');
+    expect(cli(pc, 'booted', folder, id).out.trim()).toBe('{"booted":true}');
+    expect(cli(pc, 'booted', folder, 'other').out.trim()).toBe('{"booted":false}');
   });
 });
