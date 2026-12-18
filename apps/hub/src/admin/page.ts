@@ -3,6 +3,7 @@ import { encodeCrockford128 } from '../auth/pair-page.js';
 import { signInClient } from '../auth/signin-client.js';
 import { globalStateClient } from '../lib/global-state.js';
 import { hostChecksClient } from '../lifecycle/host-checks-client.js';
+import { KEY_CARD_NOT_PRINTED } from '../lifecycle/host-checks.js';
 import { clientPrelude, pageHead, scriptJson } from '../lib/page.js';
 
 // 00-S16 … S20 and D01 … D03 (docs/design/handoff/00/00-design.md §1), M86: the hub admin home and its shell.
@@ -429,6 +430,86 @@ function hubAddressControl() {
   }
   return box;
 }
+// 10 §8, A23: "Backup key card not printed" while /health's key_card row says so (and not confirmed in this tab)
+function keyCardNotPrinted() {
+  if (state.keyCard && state.keyCard.confirmed) return false;
+  const rows = state.health && Array.isArray(state.health.host_checks) ? state.health.host_checks : [];
+  const row = rows.find((r) => r.id === 'key_card');
+  return Boolean(row) && row.detail === ${JSON.stringify(KEY_CARD_NOT_PRINTED)};
+}
+// 10 §8, A23: Backup → Print key card: an active LAN printer (03c's print-config), print-key-card (sent straight to it,
+// nothing stored), then the last 4 characters of the card (ConfirmKeyCard).
+function keyCardSection() {
+  const k = state.keyCard || (state.keyCard = { printers: null, sent: false, notice: null, error: null, confirmed: false });
+  const box = node('section', 'pos-admin__section');
+  box.name = 'key_card';
+  box.appendChild(node('h2', 'heading', t('admin.backup.title')));
+  if (k.notice) box.appendChild(banner('ok', k.notice));
+  if (k.error) box.appendChild(banner('danger', k.error));
+  if (k.sent) {
+    const input = node('input', 'pos-input');
+    input.name = 'key_card_last4';
+    input.setAttribute('maxlength', '4');
+    input.setAttribute('autocomplete', 'off');
+    box.appendChild(node('p', 'caption', t('admin.backup.key_card_last4')));
+    box.appendChild(input);
+    const ok = button(t('admin.backup.key_card_confirm'), 'pos-btn--primary', 'check', async () => {
+      setBusy(ok, true);
+      const done = await command('confirm-key-card', 'ConfirmKeyCard', { last4: input.value });
+      setBusy(ok, false);
+      if (done === null) return;
+      if (done.error) {
+        k.error = done.error.code === 'KEY_CARD_MISMATCH' ? t('admin.backup.key_card_mismatch') : errorText(done.error);
+        paint();
+        return;
+      }
+      state.keyCard = { printers: null, sent: false, notice: t('admin.backup.key_card_confirmed'), error: null, confirmed: true };
+      await loadHealth();
+      paint();
+    });
+    ok.name = 'key_card_confirm';
+    box.appendChild(ok);
+    return box;
+  }
+  if (k.printers === null) {
+    const open = button(t('admin.backup.print_key_card'), '', 'printer', async () => {
+      const res = await call('/admin/queries/print-config', { headers: headers() }).catch(() => null);
+      const all = res && res.status === 200 && res.body.data && Array.isArray(res.body.data.printers) ? res.body.data.printers : [];
+      k.printers = all.filter((p) => p.connection === 'lan' && p.archived_at === null);
+      k.notice = null;
+      k.error = null;
+      paint();
+    });
+    open.name = 'print_key_card';
+    box.appendChild(open);
+    return box;
+  }
+  box.appendChild(node('p', 'caption', t(k.printers.length === 0 ? 'admin.backup.no_lan_printer' : 'admin.backup.choose_printer')));
+  for (const p of k.printers) {
+    const pick = button(p.name, '', 'printer', async () => {
+      setBusy(pick, true);
+      let res = null;
+      try {
+        res = await call('/admin/commands/print-key-card', { method: 'POST', headers: headers(), body: JSON.stringify({ printer_id: p.printer_id }) });
+      } catch {
+        setOffline(true);
+      }
+      setBusy(pick, false);
+      if (res !== null && res.status === 200) {
+        k.sent = true;
+        k.error = null;
+      } else if (res !== null) {
+        const error = res.body.error || { code: 'INTERNAL_ERROR' };
+        if (error.code === 'ADMIN_SESSION_REQUIRED') return sessionGone(error);
+        k.error = error.code === 'KEY_CARD_NOT_PRINTED' ? t('admin.backup.key_card_not_sent', { printer: p.name }) : errorText(error);
+      }
+      paint();
+    });
+    pick.name = 'key_card_printer_' + p.printer_id;
+    box.appendChild(pick);
+  }
+  return box;
+}
 async function loadTiles() {
   const pages = modulePages().filter((p) => p.query !== null);
   const results = await Promise.all(pages.map((p) => call(p.query, { headers: headers() }).catch(() => null)));
@@ -839,6 +920,9 @@ function home() {
   if (state.health && state.health.advertised_host_missing === true) parts.unshift(banner('danger', t('admin.host.address_missing'), '', '', 'alert'));
   const checks = hostChecksPanel();
   if (checks) parts.push(checks);
+  // 10 A23: the key card banner until confirmed; the Backup section's Print key card (manage-devices)
+  if (keyCardNotPrinted()) parts.unshift(banner('warn', t('admin.backup.key_card_not_printed'), '', '', 'alert'));
+  if (can('manage-devices')) parts.push(keyCardSection());
   // v0.9.6 Q07-62 (§7.2): reset_required → the banner text, above the tiles
   if (state.tiles.ownerView && state.tiles.ownerView.status === 'reset_required') parts.unshift(banner('warn', t('admin.owner_sync.reset_banner'), '', '', 'alert'));
   if (ctx.links.ownerView && can('close-business-day')) parts.push(ownerResetControl());

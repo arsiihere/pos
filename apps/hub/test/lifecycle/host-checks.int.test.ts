@@ -7,6 +7,7 @@ import {
   CHECK_IDS,
   createHostChecks,
   KEY_CARD_MAX_AGE_MS,
+  KEY_CARD_NOT_PRINTED,
   NOT_CHECKED,
   printersReachable,
   registerHostCheckSource,
@@ -104,6 +105,15 @@ describe('[10 T27, A23] key_card', () => {
     expect((await row('key_card')).level).toBe('green');
     hub.clock.advance(1);
     expect(await row('key_card')).toEqual({ id: 'key_card', level: 'amber', detail: 'print the key card again' });
+  });
+
+  it('A23 confirm: last() reads key_card from the config at once, not 10 min later (admin home drops "not printed")', async () => {
+    const { hub, checks } = await setup();
+    await checks.run();
+    expect(checks.last().find((r) => r.id === 'key_card')).toEqual({ id: 'key_card', level: 'amber', detail: KEY_CARD_NOT_PRINTED });
+    hub.deps.config.key_card_printed_at = hub.clock.branchNow();
+    expect(checks.last().find((r) => r.id === 'key_card')?.level).toBe('green');
+    expect(checks.last().map((r) => r.id)).toEqual([...CHECK_IDS]);
   });
 });
 
