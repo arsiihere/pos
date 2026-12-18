@@ -61,7 +61,7 @@ export function bindDayClose(o: { clock: Clock; warn: WarnLog }): void {
 // §3.13 'shift_open': `{ shift_id, staff_name, opened_at, is_drawer, drawer_name }`, oldest first. Names from
 // `staff_names` (never stored with the shift, H16-5); ⚠️ 05 v1.0.47 QA-3 (F39): `drawer_name` = the drawer device's own
 // name (null when not a drawer shift). 1 statement.
-const OPEN_SHIFTS = `SELECT s.shift_id, n.display_name AS staff_name, s.opened_at, s.drawer_device_id IS NOT NULL AS is_drawer,
+export const OPEN_SHIFTS = `SELECT s.shift_id, n.display_name AS staff_name, s.opened_at, s.drawer_device_id IS NOT NULL AS is_drawer,
        d.device_name AS drawer_name, COUNT(*) OVER () AS count
   FROM shifts s LEFT JOIN staff_names n ON n.staff_id = s.staff_id LEFT JOIN devices d ON d.device_id = s.drawer_device_id
   WHERE s.state = 'open'
@@ -114,7 +114,7 @@ const BILLED = `CASE l.line_kind
 // alone; ≤ 40 bills, oldest first; `count` = the bills. Each row: the group's first order (its id, identifier parts,
 // placed_at), every order id of the group in placed order, and `gross_minor` = Σ the group's lines' 02b billed_minor
 // (only for a group with no bill to read a due from). 1 statement; the dues are keyBalances / seatingBalances (2).
-const UNBILLED = `WITH u AS (
+export const UNBILLED = `WITH u AS (
   SELECT o.order_id, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.placed_at, o.bill_key, so.seating_id,
          CASE WHEN o.order_type = 'dine_in' THEN COALESCE('s:' || so.seating_id, 'o:' || o.order_id)
               ELSE COALESCE('k:' || o.bill_key, 'o:' || o.order_id) END AS g
