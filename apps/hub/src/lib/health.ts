@@ -3,7 +3,9 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import type { Clock } from './clock.js';
 
-export const HUB_VERSION = '0.0.0';
+// 10 §3.4 A10: the packaged build's version (`0.<build>.0`) is set by build.mjs's `define`; dev (tsx) is 0.0.0.
+declare const __POS_HUB_VERSION__: string | undefined;
+export const HUB_VERSION = typeof __POS_HUB_VERSION__ === 'string' ? __POS_HUB_VERSION__ : '0.0.0';
 
 export interface HealthRead {
   status: 'booting' | 'setup' | 'ready';
