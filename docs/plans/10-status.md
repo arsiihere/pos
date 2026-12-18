@@ -42,6 +42,12 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 - **Merge notes:** fixture count 102 → 109 when #726 and #729 both land; `RESTORE_HOLD` line in `errors.ts` is in #729 and lane A — keep one; #728 + #730: merge the `no-restricted-syntax` selectors into #730's hub blocks, `cli.ts` passes `host: thisHost()`, keep #728's removed entry guard with #730's `isHubOperator`; migration 0046 (#729) and cloud 0033 (#727) are taken.
 
 ## For spec 10 v0.21 (found while building)
+- RB-7 (task 14): A24f's support step needs tooling: `launcher config --set` refuses `data_dir`, no command holds the operator lock for a hand step, no command decrypts a pair for reading `prior`; T14's "support step from a `switched` journal" has no test. Proposed: a developer-only `pos-hub support use-folder <dir>` that takes the lock, computes `prior` from every folder and the pair, writes `restored.json { hold: true }` and switches `data_dir` (still L-14-free: always held).
+- A restored hub shows "Backup key card not printed" (the pair's config has no `key_card_printed_at`); same key, so either carry it in `config.enc` or say "print once again" (RB-7 does the latter).
+- Confirm: one paper number found plus one series with none needs `none_found_confirmed` for that series; name the button better (RB-7 explains it).
+- `disk_encryption` can never turn green on an encrypted drive (nothing records RB-5's recovery-key step); add a record (e.g. Admin → "Recovery key stored" tick) or accept amber.
+- Changing opening hours after install has no UI (installer page read-only on an installed hub; `launcher config --set` exists): add Admin → Change settings → opening hours, or say it is a developer step.
+- RB file names: plan task 14 (`RB-5-hub-install.md`, `RB-7-hub-restore.md`) vs §7.6 (`hub-install.md`, `hub-restore.md`).
 - B-2: the admin's own day close (`features/admin/stock` BusinessDay) shows no B-2 line, only the admin banner; rule whether it needs one. `<reason>` shown as words for known codes.
 - §7.4 row "A run file damaged" says the journal is read as `finishing`; A6j (v0.18, HA17-5) says absent, always — fix §7.4 (built: absent).
 - A6i on Linux: `operator.json` is owned by whoever writes it (root for an installer); say whether the hub user must own it.
