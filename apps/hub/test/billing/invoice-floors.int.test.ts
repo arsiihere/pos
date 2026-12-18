@@ -1,6 +1,7 @@
 import type { PosEvent } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { nextInvoiceNumber } from '../../src/billing/invoice-number';
 import { BILLING_EVENT_TYPES, billingProjection } from '../../src/billing/projections/billing';
 import { createProjectionRegistry } from '../../src/projections/registry';
 import { statementCounter } from '../helpers/statement-counter';
@@ -108,5 +109,48 @@ describe('[05 v1.0.97 B-1] invoice_number_floors projection', () => {
     registry.register(billingProjection());
     registry.catchUp(db, branch());
     expect(floors()).toEqual(live);
+  });
+});
+
+/** A raw invoices row of `series` numbered `number` (only the NOT NULL columns; the numbering reads number and series). */
+function invoiceRow(series: 'sale' | 'credit', number: number): void {
+  db.prepare(
+    `INSERT INTO invoices (invoice_id, series, number, invoice_ref, bill_id, split_no, business_date, issued_at, order_type, jurisdiction_id,
+       adapter_key, currency_code, prices_include_tax, subtotal_minor, discount_minor, service_charge_minor, tax_minor, rounding_minor,
+       total_minor, change_minor, payment_class, has_buyer_id, buyer_id_refused, closed_by, doc_json)
+     VALUES (?, ?, ?, ?, 'B1', 1, '2025-10-20', 1, 'dine_in', 'PK', 'none', 'PKR', 1, 0, 0, 0, 0, 0, 0, 0, 'cash', 0, 0, 'S_CASH', '{}')`,
+  ).run(`${series}-${number}`, series, number, `X${series}${number}`);
+}
+
+const next = (series: 'sale' | 'credit') => hub.deps.writer.run((tx) => nextInvoiceNumber(tx, series)).result;
+
+describe('[05 v1.0.97 B-1] nextInvoiceNumber(tx, series): max(MAX(number), floor) + 1', () => {
+  it('no floor: MAX + 1 per series (1 on an empty series), as before', () => {
+    expect(next('sale')).toBe(1);
+    expect(next('credit')).toBe(1);
+    invoiceRow('sale', 1);
+    invoiceRow('sale', 2);
+    invoiceRow('credit', 1);
+    expect(next('sale')).toBe(3);
+    expect(next('credit')).toBe(2);
+  });
+
+  it('a floor above MAX: floor + 1, each series its own floor; a floor below MAX: MAX + 1', () => {
+    invoiceRow('sale', 7);
+    advance(10_130, 3);
+    invoiceRow('credit', 5);
+    expect(next('sale')).toBe(10_131);
+    expect(next('credit')).toBe(6);
+    invoiceRow('sale', 10_131);
+    expect(next('sale')).toBe(10_132);
+  });
+
+  it('[pins] 2 statements: the MAX read and the floor read', () => {
+    const counter = statementCounter(db);
+    hub.deps.writer.run((tx) => {
+      counter.reset();
+      nextInvoiceNumber(tx, 'sale');
+      expect(counter.count).toBe(2);
+    });
   });
 });

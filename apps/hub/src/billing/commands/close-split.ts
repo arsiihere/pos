@@ -93,6 +93,7 @@ import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bil
 import { runBillCloseAppenders } from '../close-hooks.js';
 import { holdFrames, requireHoldFree, takeHold } from '../hold.js';
 import { firePaidStep, unsentApplies } from '../unsent.js';
+import { nextInvoiceNumber } from '../invoice-number.js';
 
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
 
@@ -398,8 +399,9 @@ function closeSplitCommand(log: Log) {
       // the pure split recompute is the same money as the bill's (a divergence is a bug, never a silent invoice)
       if (pt.total_minor !== t.total_minor || pt.subtotal_minor !== t.subtotal_minor) throw new Error('CloseSplit: split recompute differs from the bill compute');
 
-      // step 5: the number (B13: MAX + 1 inside the single writer's transaction; `invoices_series_number` unique)
-      const number = db.prepare(`SELECT COALESCE(MAX(number), 0) + 1 FROM invoices WHERE series = 'sale'`).pluck().get() as number; // 7
+      // step 5: the number (B13: inside the single writer's transaction; `invoices_series_number` unique; ⚠️ 05 v1.0.97 B-1:
+      // max(MAX, floor) + 1, the floor read +1)
+      const number = nextInvoiceNumber(ctx.tx, 'sale'); // 7, 8
       const invoice_ref = saleInvoiceRef(billing.settings.receipt.invoice_prefix, number); // ⚠️ 05 v1.0.67 SM-9: one place
 
       // step 6: drafts
