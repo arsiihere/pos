@@ -1,0 +1,30 @@
+# 10 Hub Appliance — status board
+
+Plan: `docs/plans/10-plan.md`. Spec: `docs/specs/10_Hub_Appliance_Spec_v0.19.md` (APPROVED 2026-12-18).
+
+| # | Task | State | PR / commit | Note |
+|---|---|---|---|---|
+| 0 | §4.3 rows into their specs | docs done (PR #725); `errors.ts` open | #725 | |
+| 1 | Spikes S2 + S3 | not started | | needs the mini PC |
+| 2 | Host layer | not started | | |
+| 3 | Call sites, P-0, A9d, A9e | not started | | |
+| 4 | Stop / exit contract | not started | | |
+| 5 | Bundle, package, T0 | not started | | |
+| 6 | Launcher | not started | | blocked by 1 (lock helper) |
+| 7 | Events E-1 | not started | | |
+| 8 | Backup | not started | | |
+| 8b | 07 O-2 | not started | | |
+| 9 | Key card | not started | | |
+| 10c | 05 B-1, B-2 | not started | | |
+| 10a | Restore part 1 | not started | | |
+| 10b | Restore part 2 | not started | | |
+| 11b | `launcher upgrade` | not started | | |
+| 11 | WinSW + Inno | not started | | blocked by 1 (Inno file exchange) |
+| 13 | Host checks, clock, quiet | not started | | |
+| 12 | Linux script | not started | | first to cut if late |
+| 14 | Runbooks | not started | | |
+| 15 | Live checks L1–L15 | not started | | |
+| R | Rehearsal | not started | | ≈ Fri 12 Feb 2027 |
+
+## Deviations (AD-n)
+None yet.
