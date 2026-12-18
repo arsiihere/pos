@@ -14,6 +14,7 @@ import type { WriterTx } from '../engine-host/writer.js';
 import type { HubDeps } from '../server.js';
 import { backupDays, confirmClock, confirmPlan, jumpFor, OLD_BACKUP_MS, type ConfirmInput, type PerSeries } from './confirm-rules.js';
 import type { HeldRestore } from './first-boot.js';
+import { restoreFollowUps } from './follow-ups.js';
 import { clearRestoreHold, heldRestore } from './hold.js';
 
 // 10 v0.20 A24e, §4.2, §9: the manager's Confirm after a held restore.
@@ -164,6 +165,7 @@ export function registerRestoreConfirm(app: FastifyInstance, deps: HubDeps): voi
         });
         ctx.tx.onCommit(() => {
           clearRestoreHold(); // A24d: the hold ends with the commit that wrote RestoreConfirmed
+          void restoreFollowUps(app)?.run(); // A24e2: right after Confirm
         });
         return { events: drafts, result };
       },

@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import type { HubConfig } from '../config/schema.js';
 import type { Host, HostCheck, HostCheckContext } from '../host/types.js';
 import type { Clock } from '../lib/clock.js';
+import { readFollowUps, type FollowUpRow } from '../restore/follow-ups.js';
 
 // 10 §3.8 A30: the host checks — boot + every 10 min, on /setup and admin home, never blocking. The OS part comes from
 // `host.hostChecks(ctx)` (A1); the hub part is read here: `advertised_host` (A25), `key_card` (A23),
@@ -82,7 +83,6 @@ export function createHostChecks(deps: HostCheckDeps): HostChecks {
   let last: HostCheck[] = [];
   let missingRuns = 0;
   const printers = deps.db.prepare(PRINTERS_SQL);
-  const restoreFollowUp = deps.db.prepare(OWNER_SYNC_SQL);
 
   async function run(): Promise<HostCheck[]> {
     const now = wallNow();
@@ -107,7 +107,7 @@ export function createHostChecks(deps: HostCheckDeps): HostChecks {
     rows.push(advertisedHost(deps.host, ctx.advertised_host));
     rows.push(keyCard(deps.config.key_card_printed_at, deps.clock.branchNow()));
     await guard(['printers_reachable'], () => [printersReachable(printers.all() as PrinterRow[], deps.host.os === 'win32')]);
-    await guard(['owner_sync_reset'], () => [ownerSyncReset(restoreFollowUp.get({ branch: deps.config.provisioned?.branch_id ?? '' }) as FollowUpRow | undefined)]);
+    await guard(['owner_sync_reset'], () => [ownerSyncReset(readFollowUps(deps.db, deps.config.provisioned?.branch_id ?? '').row)]);
     const byId = new Map<string, HostCheck>();
     for (const row of rows) if (!byId.has(row.id)) byId.set(row.id, row);
     for (const id of CHECK_IDS) if (!byId.has(id)) byId.set(id, { id, level: 'amber', detail: NOT_CHECKED });
@@ -183,21 +183,10 @@ export function printersReachable(rows: readonly PrinterRow[], windows: boolean)
   return { id: 'printers_reachable', level: 'green', detail: rows.length === 0 ? 'no printers' : `${rows.length} answering` };
 }
 
-// A24e / HA8-10 (follow-ups derived from events): the newest restore outcome that makes the owner-sync reset due — a
-// `RestoreConfirmed`, or a `HubRestored` without a hold (a go-back) — and the newest `OwnerSyncReset`. Stream `hub`.
-const OWNER_SYNC_SQL = `SELECT
-  (SELECT MAX(seq) FROM events INDEXED BY events_branch_stream WHERE branch_id = @branch AND stream_type = 'hub'
-     AND (event_type = 'RestoreConfirmed' OR (event_type = 'HubRestored' AND json_extract(payload, '$.hold') = 0))) AS due_seq,
-  (SELECT MAX(seq) FROM events INDEXED BY events_branch_stream WHERE branch_id = @branch AND stream_type = 'hub'
-     AND event_type = 'OwnerSyncReset') AS reset_seq`;
-
-interface FollowUpRow {
-  due_seq: number | null;
-  reset_seq: number | null;
-}
-
+// A24e2 / HA8-10 (follow-ups derived from events): the reset is due after the newest `RestoreConfirmed` or `HubRestored`
+// without a hold (a go-back) until a later `OwnerSyncReset` — restore/follow-ups.ts's read, the one the hub acts on.
 /** after a confirmed restore or a go-back, amber until the owner-sync reset is recorded (07's `OwnerSyncReset`) */
-export function ownerSyncReset(row: FollowUpRow | undefined): HostCheck {
+export function ownerSyncReset(row: Pick<FollowUpRow, 'due_seq' | 'reset_seq'> | undefined): HostCheck {
   if (row?.due_seq == null) return { id: 'owner_sync_reset', level: 'green', detail: 'no restore' };
   if (row.reset_seq != null && row.reset_seq > row.due_seq) return { id: 'owner_sync_reset', level: 'green', detail: 'reset done after the restore' };
   return { id: 'owner_sync_reset', level: 'amber', detail: 'owner sync reset due after the restore' };

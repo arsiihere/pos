@@ -118,6 +118,8 @@ export interface BackupService {
   /** A22b: the two `backup_age` host checks (local, usb), for lane H's hostChecks() */
   ageChecks(now: number): HostCheck[];
   idle(): Promise<void>;
+  /** 10 A24e2: a pair now (both destinations), after a Confirm; nothing before boot step 8 started the service */
+  runNow(): Promise<void>;
 }
 
 export interface BackupStartOptions {
@@ -183,6 +185,7 @@ export function registerBackup(app: FastifyInstance, deps: HubDeps): void {
     },
     ageChecks: (now) => DESTINATIONS.map((d) => backupAgeCheck(d, now, ledger().facts[d])),
     idle: () => scheduler.idle(),
+    runNow: () => (options === null ? Promise.resolve() : scheduler.dayClosed()),
   };
   wired.set(app, {
     service,
