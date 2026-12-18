@@ -37,6 +37,9 @@ describe('[10 A9] seed config', () => {
       min_client_version: '1.2.0',
     });
     expect(existsSync(`${c.configPath}.tmp`)).toBe(false);
+    // the seeded folders exist, so the hub's setup phase can create its DB
+    expect(existsSync(join(c.home, 'data'))).toBe(true);
+    expect(existsSync(join(c.home, 'backups'))).toBe(true);
     expect(c.host.calls).toEqual([`secureFile ${c.configPath}.tmp`, `fsyncDir ${c.home}`]);
   });
 

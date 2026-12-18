@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync, renameSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { writeFileAtomic } from '../config/write.js';
 import type { Host } from '../host/types.js';
@@ -72,7 +72,7 @@ export function seedConfig(ctx: ConfigCtx, input: Obj, minClientVersion: string)
     renameSync(ctx.configPath, `${ctx.configPath}.bad`);
     ctx.log({ level: 40, time: ctx.now(), msg: 'config_unreadable_moved', path: `${ctx.configPath}.bad` });
   }
-  write(ctx, {
+  const cfg = {
     cloud_base_url: 'https://pos.linecard.co',
     http_port: 3000,
     data_dir: join(ctx.home, 'data'),
@@ -81,7 +81,11 @@ export function seedConfig(ctx: ConfigCtx, input: Obj, minClientVersion: string)
     ...input,
     cors_origins: ['http://localhost'],
     min_client_version: minClientVersion,
-  });
+  };
+  // the folders the seed names exist before the hub's setup phase creates its DB there
+  mkdirSync(cfg.data_dir as string, { recursive: true });
+  mkdirSync(cfg.backup_dir as string, { recursive: true });
+  write(ctx, cfg);
   return 'seeded';
 }
 
