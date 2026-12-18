@@ -25,6 +25,8 @@ export interface HealthRead {
   hostChecks?: () => HostCheck[];
   /** 10 A25: `advertised_host` red two runs in a row → the admin banner */
   advertisedHostMissing?: () => boolean;
+  /** 10 A24d, §4.2: the in-memory restore hold (provisioned only) */
+  restoreHeld?: () => boolean;
 }
 
 export function registerHealth(app: FastifyInstance, read: () => HealthRead): void {
@@ -45,6 +47,7 @@ export function registerHealth(app: FastifyInstance, read: () => HealthRead): vo
         ...(snap.quiet === undefined ? {} : { quiet: snap.quiet() }),
         ...(snap.hostChecks === undefined ? {} : { host_checks: snap.hostChecks() }),
         ...(snap.advertisedHostMissing === undefined ? {} : { advertised_host_missing: snap.advertisedHostMissing() }),
+        ...(snap.restoreHeld === undefined ? {} : { restore_held: snap.restoreHeld() }),
       },
     };
   });

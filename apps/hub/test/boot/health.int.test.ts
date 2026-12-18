@@ -116,6 +116,7 @@ describe('health, heartbeat, HubStarted', () => {
       quiet: { ok: true, reason: 'ok', idle_minutes: expect.any(Number) }, // 10 A15c
       host_checks: expect.any(Array), // 10 A30, §4.2
       advertised_host_missing: false, // 10 A25
+      restore_held: false, // 10 A24d, §4.2
     });
   });
 

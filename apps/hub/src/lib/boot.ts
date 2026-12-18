@@ -62,6 +62,7 @@ import { cryptoSecrets } from './secrets.js';
 import { thisHost } from '../host/index.js';
 import { checkRestoredJson, checkRestoredLength, writeHubRestored } from '../restore/first-boot.js';
 import { loadRestoreHold } from '../restore/hold.js';
+import { isRestoreHeld } from '../billing/restore-hold.js';
 import type { Host } from '../host/types.js';
 
 // 10 §3.1a A3c: bundle app/<v>/db/migrations, dev apps/hub/src/db/migrations.
@@ -332,6 +333,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       quiet: quiet.read,
       hostChecks: () => life.current?.hostChecks() ?? [],
       advertisedHostMissing: () => life.current?.checks.advertisedHostMissing() ?? false,
+      restoreHeld: isRestoreHeld, // 10 A24d, §4.2
     }));
     await runStep('5', ctx);
     warmCostInputsAtBoot(app.log); // 08 Part C C8: after step 5 swapped the stored config in

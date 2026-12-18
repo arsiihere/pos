@@ -93,6 +93,7 @@ import { httpConfigClient, type ConfigClient } from './sync/config-client.js';
 import { noteClockSample } from './lifecycle/host-lifecycle.js';
 import { registerHubAddress } from './lifecycle/hub-address.js';
 import { registerKeyCard } from './backup/key-card.js';
+import { registerRestoreConfirm } from './restore/confirm.js';
 import { httpOwnerSyncClient, type OwnerSyncClient } from './owner-view/cloud-client.js';
 import { bindOwnerSync, createOwnerSync, registerOwnerSyncRoutes } from './owner-view/sync.js';
 import { bindOwnerWorker, createOwnerWorker } from './owner-view/worker.js';
@@ -355,6 +356,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
     createOwnerWorker({ db: deps.db, ownerReadDb: deps.ownerReadDb, clock: deps.clock, state: deps.state, sync: ownerSyncOf, log: app.log, lastBackupAt: () => backupService(app).lastBackupAt() }),
   );
   registerOwnerSyncRoutes(app);
+  registerRestoreConfirm(app, deps); // 10 A24e: ConfirmRestore + the Confirm screen's facts; A24e2's follow-ups
   registerEngineHost(app, deps);
   return app;
 }
