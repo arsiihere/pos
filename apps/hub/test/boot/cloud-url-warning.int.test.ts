@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
-import { boot } from '../../src/lib/boot';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 // 09 §6.13 H-1 (T6): one pino-format warning line at boot, in both phases; boot continues.
 const WALL = 1_761_000_000_000;
@@ -41,7 +41,7 @@ describe('boot warning for a non-https cloud_base_url [09 §6.13]', () => {
       },
     });
     const cfg = writeConfig(cloudBaseUrl, provisioned);
-    const booted = await boot({
+    const booted = await bootProvisioned({
       configPath: cfg.path,
       wallNow: () => WALL,
       monoNow: () => 0,

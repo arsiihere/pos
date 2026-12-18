@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
@@ -9,11 +9,12 @@ import { DbAheadError } from '../../src/db/migrate';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { onSigterm } from '../../src/engine-host/snapshots';
 import { FakeHost } from '../../src/host/fake';
-import { boot, BootStopped, type BootHandle } from '../../src/lib/boot';
+import { BootStopped, type BootHandle } from '../../src/lib/boot';
 import { HARD_EXIT_MS, runHub } from '../../src/lib/hub-process';
 import type { RunFiles } from '../../src/lib/run-files';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned, provisionFor } from '../helpers/provisioned-db';
 
 // 10 §3.2 A4, A5, A5a (03a v1.2.25 row A-1): stop requests before and during boot, exit codes, the hard exit.
 // The real child process half of T5 is stop-child.int.test.ts.
@@ -45,8 +46,10 @@ describe('[10 A5] a stop request during boot', () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
-  const bootWith = (cfg: { path: string }, s: ReturnType<typeof stopAt>): Promise<BootHandle> =>
-    boot({
+  // 10 A3g: the provisioned DB holds setup's HubProvisioned and only migration 0001, so boot still runs the others
+  const bootWith = async (cfg: { path: string }, s: ReturnType<typeof stopAt>): Promise<BootHandle> => {
+    await provisionFor(cfg.path, { migrate: 'event_store' });
+    return bootProvisioned({
       configPath: cfg.path,
       wallNow: () => WALL,
       monoNow: () => 0,
@@ -56,16 +59,20 @@ describe('[10 A5] a stop request during boot', () => {
       runFiles: s.runFiles,
       stopRequested: s.stopRequested,
     });
+  };
 
-  it('a stop before the first step: BootStopped with nothing opened (no database file)', async () => {
+  it('a stop before the first step: BootStopped with nothing opened (the database file untouched)', async () => {
     const cfg = writeConfig();
     cleanups.push(cfg.cleanup);
+    await provisionFor(cfg.path, { migrate: 'event_store' });
+    const before = readFileSync(join(cfg.dataDir, 'hub.sqlite'));
     const s = stopAt((step) => step === '0');
     const error = await bootWith(cfg, s).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(BootStopped);
     expect((error as BootStopped).handle).toBeUndefined();
     expect(s.seen).toEqual([['0', null]]);
-    expect(existsSync(join(cfg.dataDir, 'hub.sqlite'))).toBe(false);
+    expect(readFileSync(join(cfg.dataDir, 'hub.sqlite')).equals(before)).toBe(true);
+    expect(existsSync(join(cfg.dataDir, 'hub.sqlite-wal'))).toBe(false);
   });
 
   it('a stop between migration files: the next file is not applied, the database is closed, no snapshot path', async () => {
@@ -78,7 +85,7 @@ describe('[10 A5] a stop request during boot', () => {
     expect((error as BootStopped).handle).toBeUndefined();
     const db = openReadOnly(join(cfg.dataDir, 'hub.sqlite'));
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(1);
+      expect(db.pragma('user_version', { simple: true })).toBe(2); // 0001 was there (A3g), the stop came before the 2nd pending file
     } finally {
       db.close();
     }

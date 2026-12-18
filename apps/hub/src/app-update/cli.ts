@@ -32,6 +32,7 @@ export async function runAppRelease(o: {
   });
   const [command, target, ...rest] = positionals;
   if (rest.length > 0 || target === undefined) throw new Error(USAGE);
+  // 10 A3g: the live DB of a provisioned hub; missing or 0 bytes → db_missing, nothing created
   const db = openDb(join(config.data_dir, 'hub.sqlite'));
   try {
     if (command === 'add') {

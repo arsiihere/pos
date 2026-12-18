@@ -19,12 +19,11 @@ import type Database from 'better-sqlite3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { defineAlertKind, unregisterAlertKind } from '../../src/alerts/kinds';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
 import { createAuthGeneration } from '../../src/engine-host/auth-generation';
 import { createStateHolder } from '../../src/engine-host/state-holder';
 import { createWriter, type Writer } from '../../src/engine-host/writer';
-import { boot } from '../../src/lib/boot';
 import { fixedClock, T } from '../../src/lib/clock';
 import { testIdGen } from '../../src/lib/ids';
 import { bindAlertProjectionLog, countStuckAlerts, registerAlertProjections } from '../../src/projections/alerts';
@@ -35,6 +34,8 @@ import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub } from '../helpers/test-hub';
 import { FAKE_STEP_1_MS, registerFakes, resetFakes } from './fakes';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 const migrations = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
 const TENANT = 'tenant-1';
@@ -710,14 +711,14 @@ describe('01d alerts projections', () => {
         provisioned: { tenant_id: TENANT, branch_id: BRANCH, branch_name: 'Main', branch_api_key: 'k' },
       }),
     );
-    const db = openDb(join(dataDir, 'hub.sqlite'));
+    const db = createDb(join(dataDir, 'hub.sqlite'));
     await runMigrations(db, { dir: migrations, clock: fixedClock(T) });
     const gone = raised('GONE', 'removed_kind', { details: { reason: 'do-not-log-me' } });
     insertRaw(db, 1, gone);
     insertRaw(db, 2, step('AttemptSent', 'GONE', 0, [person(ALI)]));
     db.close();
     const capture = createLogCapture();
-    const booted = await boot({
+    const booted = await bootProvisioned({
       configPath,
       wallNow: () => T + 10_000,
       monoNow: () => 0,

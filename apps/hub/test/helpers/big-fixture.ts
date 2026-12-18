@@ -70,7 +70,7 @@ function complete(path: string, n: number): boolean {
 }
 
 function fill(path: string, n: number): void {
-  const db = openDb(path);
+  const db = openDb(path, { create: true }) // 10 A3g: the fixture makes a new DB file;
   try {
     db.pragma('synchronous = OFF');
     applyMigrations(db);

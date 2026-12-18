@@ -5,7 +5,7 @@ import { availableStock, buildEngineState, dayDraws, dayStockUnit, openDayStartM
 import { parseEvent, type BranchConfig, type ConfigItem, type PosEvent } from '@pos/events';
 import { aBranchConfig, aBranchConfigItemStock } from '@pos/events/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { boot, type BootHandle } from '../../src/lib/boot';
+import { type BootHandle } from '../../src/lib/boot';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -13,6 +13,7 @@ import { configPoller } from '../../src/sync/config-poller';
 import { aDirectory } from '../helpers/fixtures';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 const BRANCH = 'branch-1';
 const HOST = '192.168.10.2:3000';
@@ -36,7 +37,7 @@ describe('business day across restart; units frozen per day (S33, S44)', () => {
     const cloud = stubConfigCloud();
     const time = { wall: at(6), mono: 0 };
     const start = async (): Promise<BootHandle> => {
-      const booted = await boot({
+      const booted = await bootProvisioned({
         configPath: cfg.path,
         wallNow: () => time.wall,
         monoNow: () => time.mono,

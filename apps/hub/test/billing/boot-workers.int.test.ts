@@ -6,10 +6,11 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { registerFiscalWorkerSeams, resetFiscalWorkerSeams } from '../../src/billing/index';
 import { FISCAL_LOOP_MS, fiscalWorkerSeams } from '../../src/billing/fiscal/worker';
-import { boot, registerBootStep, type BootContext } from '../../src/lib/boot';
+import { registerBootStep, type BootContext } from '../../src/lib/boot';
 import { createLogCapture } from '../helpers/log-capture';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 // 00 row H-3 (05 v1.0.7 §3.15, P0.18; G-21, PL-18): boot calls task 7's startBillingWorkers after listen, beside the
 // print worker, and joins its stop to beat.stop. Mirrors the 01d tick-loop boot test (test/boot/boot.int.test.ts):
@@ -68,7 +69,7 @@ async function bootWithProbe(): Promise<{
     vi.useRealTimers();
   });
   const capture = createLogCapture();
-  const booted = await boot({
+  const booted = await bootProvisioned({
     configPath: cfg.path,
     wallNow: () => WALL,
     monoNow: () => 0,

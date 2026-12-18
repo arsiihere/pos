@@ -14,11 +14,12 @@ import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { hostFlags } from '../../src/engine-host/host-flags';
 import { loadEngineBase, replayEngine } from '../../src/engine-host/replay';
 import { checkpointAfterPass, onSigterm, scheduleSnapshot, SNAPSHOT_EVERY, writeCheckpoint, writeSnapshotSync } from '../../src/engine-host/snapshots';
-import { boot, type BootHandle } from '../../src/lib/boot';
+import { type BootHandle } from '../../src/lib/boot';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 registerEngineBootSteps(() => performance.now());
 registerRestaurantBootSteps();
@@ -138,7 +139,7 @@ describe('03a task 21: snapshot and checkpoint writers', () => {
   // A monotonic source that moves, so two snapshots of one boot never share a taken_at.
   async function bootAt(cfg: { path: string }, wall: number): Promise<BootHandle> {
     let mono = 0;
-    const booted = await boot({ configPath: cfg.path, wallNow: () => wall, monoNow: () => (mono += 1), ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() });
+    const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => wall, monoNow: () => (mono += 1), ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() });
     return booted;
   }
 

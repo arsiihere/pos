@@ -9,10 +9,9 @@ import { kindOf } from '../../src/alerts/kinds';
 import { alerts } from '../../src/alerts/raise';
 import { currentDirectory } from '../../src/auth/guards';
 import type { CommandCtx } from '../../src/commands/registry';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
 import type { WriterTx } from '../../src/engine-host/writer';
-import { boot } from '../../src/lib/boot';
 import { fixedClock, T } from '../../src/lib/clock';
 import { zoneAlertDrafts } from '../../src/orders/zone-alerts';
 import { createLogCapture } from '../helpers/log-capture';
@@ -21,6 +20,8 @@ import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { FX, fixtureMenu, openDay } from './fixtures';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 // 02b §6.13 kinds zone_stock_low / zone_stock_out, §3.10 Alerts, §6.19 (stream table, 'zone:' + zone_id), §11 step 15.
 // The kinds come only through the static chain server.ts -> orders/index.ts -> orders/zone-kinds.ts (test-hub and boot
@@ -280,7 +281,7 @@ describe('[02b §6.13] kinds at module top level', () => {
         provisioned: { tenant_id: 'tenant-a', branch_id: 'branch-1', branch_name: 'Main', branch_api_key: 'k' },
       }),
     );
-    const db = openDb(join(dataDir, 'hub.sqlite'));
+    const db = createDb(join(dataDir, 'hub.sqlite'));
     await runMigrations(db, { dir: migrations, clock: fixedClock(T) });
     const insert = db.prepare(
       `INSERT INTO events (
@@ -314,7 +315,7 @@ describe('[02b §6.13] kinds at module top level', () => {
     });
     db.close();
     const capture = createLogCapture();
-    const booted = await boot({
+    const booted = await bootProvisioned({
       configPath,
       wallNow: () => T + 10_000,
       monoNow: () => 0,

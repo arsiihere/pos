@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeHost } from '../../src/host/fake';
-import { boot, type BootHandle } from '../../src/lib/boot';
+import { type BootHandle } from '../../src/lib/boot';
 import { CHECK_IDS } from '../../src/lifecycle/host-checks';
 import { noteClockSample } from '../../src/lifecycle/host-lifecycle';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 const HOST = '192.168.10.2:3000';
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -39,7 +40,7 @@ async function bootHub(provisioned: boolean, host: FakeHost): Promise<{ h: BootH
       ...(provisioned ? { advertised_host: '192.168.10.2', provisioned: { tenant_id: 'tenant-a', branch_id: 'branch-1', branch_name: 'Main', branch_api_key: 'k' } } : {}),
     }),
   );
-  const h = await boot({ configPath: path, wallNow: () => Date.now(), monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), host, requestRestart: () => undefined });
+  const h = await bootProvisioned({ configPath: path, wallNow: () => Date.now(), monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), host, requestRestart: () => undefined });
   cleanups.push(() => h.stop());
   return { h, home };
 }

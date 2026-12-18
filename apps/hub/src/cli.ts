@@ -5,10 +5,7 @@ import { DEFAULT_CONFIG_PATH } from './config/schema.js';
 // because it is the entry file: in the bundle every module's import.meta.url is hub.mjs. Each subcommand is loaded on
 // demand, so `run`'s boot registrations never happen for a CLI command. `run` is the default (the launcher spawns
 // `hub.mjs run`, A6a). The dev entries src/bin/*.ts put their subcommand in front of the arguments and import this.
-// ⚠️ Stubs until their tasks build them (10 plan tasks 10a, 11b): restore, restore-worker (A24-L), db-version,
-// newer-data (A24a), booted (I-3). verify-backup (A20) is built (task 8). P2 adds selftest, inspect-seq, record-update.
-
-const NOT_BUILT = ['restore', 'restore-worker', 'db-version', 'newer-data', 'booted'];
+// 10a built restore, restore-worker (A24, A24-L), db-version, newer-data (A24a) and booted (I-3 step 0). db-version (I-3 step d, A3g) is built (task 10a). verify-backup (A20) is built (task 8). P2 adds selftest, inspect-seq, record-update.
 
 const USAGE =
   'usage: hub [run | issue-admin-bootstrap | app-release | restore | restore-worker | db-version | verify-backup | newer-data <file> | booted <dir> <restore_id>]';
@@ -29,6 +26,7 @@ async function dispatch(command: string, args: string[]): Promise<void> {
       monoNow: () => performance.now(),
       host: thisHost(), // 10 A1 / A6h: the operator check is the Host's (isHubOperator)
       out: process.stdout,
+      reason: args[0] === '--reason' && args[1] === 'restore' ? 'restore' : 'cli', // 10 A24-S S8
     });
     return;
   }
@@ -37,13 +35,51 @@ async function dispatch(command: string, args: string[]): Promise<void> {
     await runAppRelease({ configPath: configPath(), args, wallNow: Date.now, out: process.stdout });
     return;
   }
+  if (command === 'restore' || command === 'restore-worker') {
+    // 10 A24 (pair, --pre-migrate, --abort), A24-L (Linux: root drives the service, the worker does the files)
+    const { runRestoreCommand, runRestoreWorker } = await import('./restore/command.js');
+    const { thisHost } = await import('./host/index.js');
+    const host = thisHost();
+    const env = {
+      home: process.env.POS_HUB_HOME ?? host.paths.home,
+      configPath: configPath(),
+      host,
+      out: process.stdout,
+      input: process.stdin,
+      wallNow: Date.now,
+      monoNow: () => performance.now(),
+    };
+    process.exitCode = command === 'restore' ? await runRestoreCommand(args, env) : await runRestoreWorker(args, env);
+    return;
+  }
+  if (command === 'newer-data') {
+    // 10 I-3 step f, A24a: read-only, through copies
+    const [file] = args;
+    if (file === undefined) throw new Error('usage: hub newer-data <file>');
+    const { runNewerData } = await import('./restore/queries.js');
+    await runNewerData({ configPath: configPath(), file, out: process.stdout });
+    return;
+  }
+  if (command === 'booted') {
+    // 10 I-3 step 0: has a hub booted on this restore's folder (its HubRestored)?
+    const [dir, restoreId] = args;
+    if (dir === undefined || restoreId === undefined) throw new Error('usage: hub booted <dir> <restore_id>');
+    const { runBooted } = await import('./restore/queries.js');
+    runBooted({ dir, restoreId, out: process.stdout });
+    return;
+  }
+  if (command === 'db-version') {
+    // 10 I-3 step d, A3g: read-only; `missing` for a missing / 0-byte / eventless DB (exit 0)
+    const { runDbVersion } = await import('./db/db-version.js');
+    runDbVersion({ configPath: configPath(), out: process.stdout });
+    return;
+  }
   if (command === 'verify-backup') {
     // 10 A20, A3g: checks a backup file in data_dir; never opens the live DB
     const { runVerifyBackup } = await import('./backup/verify.js');
     await runVerifyBackup({ configPath: configPath(), args, now: Date.now, out: process.stdout });
     return;
   }
-  if (NOT_BUILT.includes(command)) throw new Error(`${command}: not built yet`);
   process.stderr.write(`${USAGE}\n`);
   process.exit(2);
 }

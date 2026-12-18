@@ -15,6 +15,7 @@ import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import type { TestHub } from '../helpers/test-hub';
 import { append, answer, dealX2, FX, openSeating, post, raiseVoid, removeLine, signIn, STAFF, stagedOrder, startVoids, VX } from '../voids/fixtures';
 import { auditDirectory, withTestApply } from './fixtures';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 // 04 §5, §3.6, §6.6: projection `audit` (a2) over the real 0018 tables, fed real events through the hub's writer.
 // Tests 48, 54, 55, 55b, 55c. The kind's own `apply` is v7's; these tests swap in a minimal one (as the spike does) so
@@ -293,7 +294,7 @@ function bootDir(): { configPath: string } {
 }
 
 async function bootOnce(configPath: string, wall: number, body: (deps: Awaited<ReturnType<typeof boot>>['deps']) => void = () => undefined): Promise<void> {
-  const booted = await boot({ configPath, wallNow: () => wall, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+  const booted = await bootProvisioned({ configPath, wallNow: () => wall, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
   try {
     body(booted.deps);
   } finally {

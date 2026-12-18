@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { verifyBackup, verifyInChild } from '../../src/backup/verify';
-import { openDb } from '../../src/db/connection';
+
 import { encryptFile } from '../../src/lib/crypto-file';
+import { createDb } from '../helpers/db';
 
 // 10 v0.20 A20, A3g: `verify-backup <file> [--min-seq n]` decrypts into data_dir/nightly-verify-<ts>.sqlite,
 // PRAGMA integrity_check = ok, MAX(seq) ≥ n, deletes the temp file, exits 0. It never opens the live DB.
@@ -23,7 +24,7 @@ async function scratch(seqs = 5): Promise<{ dir: string; dataDir: string; file: 
   dirs.push(dir);
   const dataDir = join(dir, 'data');
   const plain = join(dir, 'copy.sqlite');
-  const db = openDb(plain);
+  const db = createDb(plain);
   db.exec('CREATE TABLE events (seq INTEGER PRIMARY KEY, x TEXT)');
   for (let i = 1; i <= seqs; i += 1) db.prepare('INSERT INTO events (seq, x) VALUES (?, ?)').run(i, 'e');
   db.close();

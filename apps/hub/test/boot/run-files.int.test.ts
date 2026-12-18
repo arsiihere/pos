@@ -6,14 +6,15 @@ import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { writeFileAtomic } from '../../src/config/write';
-import { openDb } from '../../src/db/connection';
+
 import { DbAheadError } from '../../src/db/migrate';
 import { FakeHost } from '../../src/host/fake';
-import { boot } from '../../src/lib/boot';
 import { HUB_VERSION } from '../../src/lib/health';
 import { createRunFiles, type RunFilesOptions } from '../../src/lib/run-files';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned, provisionFor } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 // 10 §3.4b A15e (T25's boot.json rows), §3.2 A6a step 5 (`run/ready`, HA16-9 / HA16-20), A4 (`run/db-ahead.json`).
 
@@ -131,7 +132,8 @@ describe('[10 A15e, A6a step 5, A4] run files', () => {
     cleanups.push(cfg.cleanup);
     const dir = join(cfg.home, 'run');
     const { files, written } = runFiles(dir);
-    const booted = await boot({
+    await provisionFor(cfg.path, { migrate: 'event_store' }); // 10 A3g: setup's DB holds 0001 and HubProvisioned
+    const booted = await bootProvisioned({
       configPath: cfg.path,
       wallNow: () => WALL,
       monoNow: () => 0,
@@ -144,7 +146,7 @@ describe('[10 A15e, A6a step 5, A4] run files', () => {
     const boots = written.filter((w) => w.name === 'boot.json').map((w) => w.body);
     for (const body of boots) expect(body).toMatchObject({ pid: 4242, version: HUB_VERSION, at: WALL });
     const perMigration = boots.filter((b) => b.migration !== null);
-    expect(perMigration.map((b) => b.migration)).toEqual(MIGRATIONS);
+    expect(perMigration.map((b) => b.migration)).toEqual(MIGRATIONS.slice(1));
     expect(perMigration.every((b) => b.step === 1)).toBe(true);
     const steps = boots.map((b) => b.step as number);
     expect([...steps].sort((a, b) => a - b)).toEqual(steps); // in step order
@@ -158,7 +160,7 @@ describe('[10 A15e, A6a step 5, A4] run files', () => {
     const cfg = writeConfig({ provisioned: false });
     cleanups.push(cfg.cleanup);
     const { files, written } = runFiles(join(cfg.home, 'run'));
-    const booted = await boot({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, logStream: quiet(), runFiles: files });
+    const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, logStream: quiet(), runFiles: files });
     cleanups.push(() => booted.stop());
     expect(written.at(-1)).toEqual({ name: 'ready', body: { version: HUB_VERSION, pid: 4242 } });
   });
@@ -166,12 +168,13 @@ describe('[10 A15e, A6a step 5, A4] run files', () => {
   it('[10 A3f, A4] a DB ahead of this build: step 1a writes run/db-ahead.json { user_version } and boot rejects with DbAheadError', async () => {
     const cfg = writeConfig({ provisioned: true });
     cleanups.push(cfg.cleanup);
-    const db = openDb(join(cfg.dataDir, 'hub.sqlite'));
+    await provisionFor(cfg.path); // 10 A3g: the second guard runs before the migrations' DB-ahead check
+    const db = createDb(join(cfg.dataDir, 'hub.sqlite'));
     db.pragma('user_version = 999');
     db.close();
     const dir = join(cfg.home, 'run');
     const { files } = runFiles(dir);
-    const error = await boot({
+    const error = await bootProvisioned({
       configPath: cfg.path,
       wallNow: () => WALL,
       monoNow: () => 0,

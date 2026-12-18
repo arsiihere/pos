@@ -6,13 +6,15 @@ import { fileURLToPath } from 'node:url';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
-import { boot, registerBootStep, type BootOptions } from '../../src/lib/boot';
+import { registerBootStep, type BootOptions } from '../../src/lib/boot';
 import { STAFF_DIST_DIR } from '../../src/lib/client-dist';
 import { fixedClock } from '../../src/lib/clock';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 // 05b H-1: the server reads STAFF_DIST_DIR / KDS_DIST_DIR at build time; a test may point them at a stand-in build or
 // a missing directory. Undefined = the real directory.
@@ -57,7 +59,7 @@ describe('health, heartbeat, HubStarted', () => {
       booting = { status: guest.statusCode, body: guest.json().data };
     });
     const readyCfg = writeConfig(true);
-    const ready = await boot(bootOpts(readyCfg));
+    const ready = await bootProvisioned(bootOpts(readyCfg));
     cleanups.push(() => ready.stop(), readyCfg.cleanup);
     const readyGuest = await ready.app.inject({
       method: 'GET',
@@ -66,7 +68,7 @@ describe('health, heartbeat, HubStarted', () => {
       headers: { host: HOST },
     });
     const setupCfg = writeConfig(false);
-    const setup = await boot(bootOpts(setupCfg));
+    const setup = await bootProvisioned(bootOpts(setupCfg));
     cleanups.push(() => setup.stop(), setupCfg.cleanup);
     const setupGuest = await setup.app.inject({
       method: 'GET',
@@ -83,7 +85,7 @@ describe('health, heartbeat, HubStarted', () => {
 
   it('[00 §10 #108] guest IP → { status } only', async () => {
     const cfg = writeConfig(true);
-    const booted = await boot(bootOpts(cfg));
+    const booted = await bootProvisioned(bootOpts(cfg));
     cleanups.push(() => booted.stop(), cfg.cleanup);
     const guest = await booted.app.inject({
       method: 'GET',
@@ -132,7 +134,7 @@ describe('health, heartbeat, HubStarted', () => {
     dist.staff = staffDir;
     dist.kds = kdsDir;
     const cfg = writeConfig(true);
-    const booted = await boot(bootOpts(cfg));
+    const booted = await bootProvisioned(bootOpts(cfg));
     cleanups.push(() => booted.stop(), cfg.cleanup);
     // a release replacing the file on disk takes effect at the next restart, like the page itself
     writeFileSync(join(staffDir, 'index.html'), 'changed after start');
@@ -152,7 +154,7 @@ describe('health, heartbeat, HubStarted', () => {
 
     dist.staff = join(tmpdir(), 'pos-health-staff-missing-does-not-exist');
     const bareCfg = writeConfig(true);
-    const bare = await boot(bootOpts(bareCfg));
+    const bare = await bootProvisioned(bootOpts(bareCfg));
     cleanups.push(() => bare.stop(), bareCfg.cleanup);
     const bareHealth = await bare.app.inject({ method: 'GET', url: '/health', remoteAddress: '192.168.10.9', headers: { host: HOST } });
     expect(bareHealth.json().data.staff_build).toBeNull();
@@ -161,7 +163,7 @@ describe('health, heartbeat, HubStarted', () => {
 
     // setup mode loads no staff build
     const setupCfg = writeConfig(false);
-    const setup = await boot(bootOpts(setupCfg));
+    const setup = await bootProvisioned(bootOpts(setupCfg));
     cleanups.push(() => setup.stop(), setupCfg.cleanup);
     const setupHealth = await setup.app.inject({ method: 'GET', url: '/health', remoteAddress: '192.168.10.9', headers: { host: HOST } });
     expect(setupHealth.json().data.staff_build).toBeNull();
@@ -169,17 +171,17 @@ describe('health, heartbeat, HubStarted', () => {
 
   it('[00 §10 #71] HubStarted hub_down_at from the heartbeat; null on first boot', async () => {
     const firstCfg = writeConfig(true);
-    const first = await boot(bootOpts(firstCfg));
+    const first = await bootProvisioned(bootOpts(firstCfg));
     const firstEvent = hubStarted(first.deps.db);
     await first.stop();
     firstCfg.cleanup();
 
     const secondCfg = writeConfig(true);
-    const db = openDb(join(secondCfg.dataDir, 'hub.sqlite'));
+    const db = createDb(join(secondCfg.dataDir, 'hub.sqlite'));
     await runMigrations(db, { dir: migrationsDir, clock: fixedClock(WALL) });
     db.prepare('INSERT INTO hub_heartbeat (branch_id, last_beat) VALUES (?, ?)').run('branch-1', DOWN_AT);
     db.close();
-    const second = await boot(bootOpts(secondCfg));
+    const second = await bootProvisioned(bootOpts(secondCfg));
     cleanups.push(() => second.stop(), secondCfg.cleanup);
     const secondEvent = hubStarted(second.deps.db);
     expect(firstEvent).toMatchObject({
@@ -197,7 +199,7 @@ describe('health, heartbeat, HubStarted', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     let mono = 0;
     const cfg = writeConfig(true);
-    const booted = await boot({
+    const booted = await bootProvisioned({
       configPath: cfg.path,
       wallNow: () => WALL,
       monoNow: () => mono,

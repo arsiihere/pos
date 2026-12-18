@@ -5,13 +5,14 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
-import { boot } from '../../src/lib/boot';
 import { fixedClock } from '../../src/lib/clock';
 import { buildBigFixture, PROJECTIONS } from '../helpers/big-fixture';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 const N = 1_000_000;
 const BRANCH = 'branch-1';
@@ -34,7 +35,7 @@ describe('boot budget', () => {
       mkdirSync(dataDir);
       const dbPath = join(dataDir, 'hub.sqlite');
       buildBigFixture(dbPath, N);
-      const db = openDb(dbPath);
+      const db = createDb(dbPath);
       const earlier = db.prepare('SELECT recorded_at FROM events WHERE branch_id = ? AND seq = ?').get(BRANCH, N) as {
         recorded_at: number;
       };
@@ -63,7 +64,7 @@ describe('boot budget', () => {
         }),
       );
       const started = performance.now();
-      const booted = await boot({ configPath, wallNow: () => DECOY_AT, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+      const booted = await bootProvisioned({ configPath, wallNow: () => DECOY_AT, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
       const elapsed = performance.now() - started;
       cleanups.push(() => booted.stop());
       const alarm = booted.deps.db
@@ -96,7 +97,7 @@ describe('boot budget', () => {
     const dataDir = join(dir, 'data');
     mkdirSync(dataDir);
     const configPath = writeConfig(dir, dataDir);
-    const db = openDb(join(dataDir, 'hub.sqlite'));
+    const db = createDb(join(dataDir, 'hub.sqlite'));
     await runMigrations(db, { dir: migrationsDir, clock: fixedClock(WALL) });
     const insert = db.prepare(
       `INSERT INTO events (
@@ -109,7 +110,7 @@ describe('boot budget', () => {
     insert.run('seed-2', BRANCH, 'staff', BRANCH, 'PresenceSet', JSON.stringify(presence), WALL, WALL, 2);
     db.close();
     // First boot (wall after the log): no alarm; catchUp writes every row.
-    const first = await boot({ configPath, wallNow: () => WALL + 1_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+    const first = await bootProvisioned({ configPath, wallNow: () => WALL + 1_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
     const fresh = presenceRows(first.deps.db);
     expect(fresh).toEqual([
       { staff_id: 'S1', present: 1, set_by: 'S_MGR', at: WALL },
@@ -117,14 +118,14 @@ describe('boot budget', () => {
     ]);
     await first.stop();
     // As a projection migration: delete the row; leave stale rows a reset must clear.
-    const between = openDb(join(dataDir, 'hub.sqlite'));
+    const between = createDb(join(dataDir, 'hub.sqlite'));
     expect(between.prepare(`DELETE FROM projection_checkpoints WHERE branch_id = ? AND projection = 'presence_today'`).run(BRANCH).changes).toBe(1);
     between.prepare(`INSERT INTO presence_today (staff_id, present, set_by, at) VALUES ('STALE', 0, 'X', 1)`).run();
     const lastAt = between.prepare('SELECT recorded_at FROM events WHERE branch_id = ? ORDER BY seq DESC LIMIT 1').pluck().get(BRANCH) as number;
     between.close();
     // Forced alarm: wall before the last recorded_at, so 3a appends a ClockAlarm (a live applyAll) before step 4.
     expect(lastAt).toBeGreaterThan(WALL - 60_000);
-    const second = await boot({ configPath, wallNow: () => WALL - 60_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+    const second = await bootProvisioned({ configPath, wallNow: () => WALL - 60_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
     cleanups.push(() => second.stop());
     const types = second.deps.db.prepare('SELECT event_type FROM events WHERE branch_id = ? AND seq > 2 ORDER BY seq').pluck().all(BRANCH);
     expect(types).toContain('ClockAlarm');
