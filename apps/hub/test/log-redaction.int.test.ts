@@ -24,6 +24,25 @@ describe('log redaction', () => {
     expect(setupSecrets.length).toBeGreaterThan(0);
     expect(authSecrets.length).toBeGreaterThan(0);
   });
+
+  it('[13 #13] a phone or search text in the query string never reaches the logs (13 v1.0 row H-1)', async () => {
+    const hub = await createTestHub();
+    cleanups.push(() => hub.close());
+    const phone = '03001234567';
+    const search = 'Rashid Lake City';
+    for (const url of [
+      `/v1/customers/search?phone=${phone}`,
+      `/v1/customers/search?q=${encodeURIComponent(search)}`,
+      `/v1/bills-today?x=1&q=${encodeURIComponent(search)}&phone=${phone}`,
+    ]) {
+      await hub.app.inject({ method: 'GET', url });
+    }
+    const logs = hub.logs();
+    expect(logs).toContain('phone=[Redacted]');
+    expect(logs).toContain('q=[Redacted]');
+    expect(logs).not.toContain(phone);
+    expect(logs).not.toContain('Rashid');
+  });
 });
 
 async function runSetup(): Promise<string[]> {

@@ -430,8 +430,9 @@ function statusCodeOf(error: unknown): number | undefined {
   return undefined;
 }
 
+// ⚠️ Changed by 13 v1.0 (row H-1, HPA v1.23): a typed phone or search text (`phone`, `q`) never reaches the request log.
 function redactQueryToken(url: string): string {
-  return url.replace(/([?&](?:t|device_token|session_token)=)[^&]*/g, '$1[Redacted]');
+  return url.replace(/([?&](?:t|device_token|session_token|phone|q)=)[^&]*/g, '$1[Redacted]');
 }
 
 function redactHeaders(headers: FastifyRequest['headers']): Record<string, unknown> {
