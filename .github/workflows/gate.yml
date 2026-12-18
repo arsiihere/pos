@@ -63,6 +63,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @pos/client build
       - run: pnpm exec vitest run --project @pos/hub --shard=${{ matrix.shard }}
+      # 10 A24-L (T14 "Linux worker uid"): the row needs root (real chown, worker under another uid); the runner is not
+      # root, so the normal run leaves it out (it.runIf). One step on shard 1 runs exactly that row as root.
+      - name: T14 Linux worker uid as root (10 A24-L)
+        if: matrix.shard == '1/2'
+        run: sudo -E env "PATH=$PATH" TMPDIR=/dev/shm pnpm exec vitest run --project @pos/hub apps/hub/test/restore/t14-rows.int.test.ts -t 'Linux worker uid'
 
   test-cloud:
     name: test cloud
