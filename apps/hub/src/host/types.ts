@@ -19,6 +19,21 @@ export interface HostCheck {
   detail: string;
 }
 
+/** A30: what the OS checks need from the hub (plan task 13) */
+export interface HostCheckContext {
+  /** the OS clock now */
+  now: number;
+  /** the hub's local hour of `now` */
+  local_hour: number;
+  /** A9b: the staff port the firewall rule must open */
+  http_port: number;
+  advertised_host: string | null;
+  /** A9c: `pending_reboot` names the next closed period */
+  opening_hours: { opens: number; closes: number } | null;
+  /** A6b: the running build's `COMMITTED.at`; null when unknown */
+  installed_at: number | null;
+}
+
 /** A6i: an exclusive OS lock, freed by `release()` or by the OS when this process ends */
 export interface HostLock {
   release(): void;
@@ -38,8 +53,8 @@ export interface Host {
   nicKind(): Promise<(name: string) => NicKind>;
   /** A25, A25a: this PC's non-internal IPv4 addresses, read at call time */
   listOwnIPv4(): string[];
-  /** A30: the OS part of the host checks (plan task 13) */
-  hostChecks(): Promise<HostCheck[]>;
+  /** A30: the OS part of the host checks; a check this host has no source for is left out (the hub shows it amber) */
+  hostChecks(ctx: HostCheckContext): Promise<HostCheck[]>;
   /** A22: the `POSBACKUP` volume's root, or null */
   findBackupVolume(): Promise<string | null>;
   /** A3b (P-0): a Windows hub never forks a USB child */
