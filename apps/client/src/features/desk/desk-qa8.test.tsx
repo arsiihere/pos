@@ -203,6 +203,43 @@ describe('[05 v1.0.61 QA8-19 R8-19] a tap on the done screen stops the jump to t
       vi.useRealTimers();
     }
   });
+
+  // ⚠️ 05 v1.0.72 QA14 NIT (R11-3): a tap stopped the jump, Shift did not — any key does (Shift, Control, Alt too)
+  for (const key of ['Shift', 'Control', 'Alt']) {
+    it(`Paid T7; ${key} pressed at 2.5 s → the done screen stays past 3 s`, async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
+      try {
+        const data = createFixtureDesk({ scenario: 'normal', now: clock });
+        m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+        await flush(8);
+        m.click(all('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!);
+        await flush(6);
+        clock += 700;
+        act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true })));
+        await flush(6);
+        m.click(all('.tk-notes button')[0]!);
+        await flush(4);
+        m.click($('.dk-paid')!);
+        await flush(12);
+        expect($('.dk-done')).not.toBeNull();
+        const tick = async (ms: number) => {
+          for (let i = 0; i < ms / 500; i += 1) {
+            clock += 500;
+            await act(async () => void vi.advanceTimersByTime(500));
+          }
+          await flush(4);
+        };
+        await tick(2_500);
+        act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+        await flush(4);
+        await tick(5_000);
+        expect($('.dk-done')).not.toBeNull();
+        expect(txt('.dk-done')).toContain('Staying on this bill');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  }
 });
 
 // ⚠️ 05 v1.0.61 QA8-16 (R8-16): the return sheet names the money it reverses as paid ("Card · HBL"), never just "Card"

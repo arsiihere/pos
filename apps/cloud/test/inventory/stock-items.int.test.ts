@@ -77,6 +77,8 @@ describe('08a stock items (§6.1–§6.3, I2, I9, I11 → 08b B16, C-5)', () => 
       code: null,
       cost_category: 'food',
       is_a_item: false,
+      must_weigh_on_receipt: false, // [08d cl2] C-1: the two receiving fields, defaults
+      track_piece_count: false, // [08d cl2]
       version: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     expect(await versions()).toEqual(before.map((v) => v + 1));
@@ -395,6 +397,8 @@ describe('08a stock items (§6.1–§6.3, I2, I9, I11 → 08b B16, C-5)', () => 
     await price({ id: 'P8', stockItemId: fx.ids.payeRaw, minor: 50000, createdAt: now - 7 });
     const payeCost = { branch_id: null, price_id: 'P8', per_stock_unit: { num: '50', den: '1' }, display_per: { unit: 'kg', minor: '50000', below_one_minor: false } };
     expect(cost((await list()).json().data.stock_items, fx.ids.payeRaw)).toEqual(payeCost);
+    // [08d cl2] C-2 (G-9): an A-item's stock_unit is locked (422 a_item_unit); untick paye raw so the unit changes still run
+    await cloud.pool.query(`UPDATE stock_items SET is_a_item = false WHERE tenant_id = $1 AND stock_item_id = $2`, [fx.f.tenantId, fx.ids.payeRaw]);
     const raw = await stockItem(cloud, fx.f, fx.ids.payeRaw);
     const toPiece = await patch(fx.ids.payeRaw, { expected_version: raw.version, stock_unit: 'piece' });
     expect(toPiece.statusCode, toPiece.body).toBe(200);

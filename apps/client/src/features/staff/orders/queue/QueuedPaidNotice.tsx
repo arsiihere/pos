@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
-import type { SeatingOrdersBody } from '../contracts';
+import { newUlid } from '../../../../app/ulid';
+import { navigate } from '../../../../app/router';
+import { fill } from '../../../../i18n/en';
+import { tableHref } from '../../shell/routes';
+import { pageMapStore } from '../../tables/map/map-store';
+import type { MapTile } from '../../tables/contracts';
+import type { Draft, DraftStore, SeatingOrdersBody } from '../contracts';
+import { createIdbDraftStore } from '../drafts/idb-drafts';
 import { ORDER_FRAMES, SEATING_FRAMES } from '../table-view/refetch';
 import { useHashRoute } from '../../../../app/router';
 import { t } from '../../../../i18n';
@@ -16,8 +23,51 @@ import { copyPayload } from './QueueLog';
 // of that seating — fresh ids, no `bill_order_id` — and leaves the log). Until the waiter chooses it stays here and in
 // the queue log. QA: T2 and T11, 2 of 2.
 
-/** a queued round the hub refused because its bill was paid (the queue log's entries with that code) */
-export const paidRefusals = (log: readonly QueueEntry[]): QueueEntry[] => log.filter((e) => e.state === 'log' && e.command_type === 'SubmitOrder' && e.log_reason === 'BILL_NOT_OPEN');
+// ⚠️ 02b QA19-33 (MAJOR, owner ruling): the whole bill paid on a counter closes the seating — the replay is refused
+// 409 TABLE_NEEDS_CLEANING, not BILL_NOT_OPEN, and lay in the queue log with no card. Both are a paid refusal; a dine-in
+// round refused TABLE_SEATING_CHANGED (the table cleaned meanwhile) is a refused round too. The card follows the table
+// as it is now: its seating still there → "T9's bill was paid before this round reached the kitchen · 1 × Kheer not
+// sent · Start a new bill on T9 / Discard"; the table free → "T9 was cleared … · Seat T9 again / Discard" (a free-table
+// draft with the round's lines, the table opened to seat it). The hub never opens the new bill by itself. Until the
+// waiter chooses, the round is "1 order not sent" on the tile and listed in Held.
+export const PAID_CODES: ReadonlySet<string> = new Set(['BILL_NOT_OPEN', 'TABLE_NEEDS_CLEANING']);
+
+/** a queued round the hub refused because its bill was paid (the queue log's entries with those codes) */
+export const paidRefusals = (log: readonly QueueEntry[]): QueueEntry[] => log.filter((e) => e.state === 'log' && e.command_type === 'SubmitOrder' && PAID_CODES.has(e.log_reason ?? ''));
+
+/** QA19-33: every refused dine-in round the waiter still has to decide on (paid, or its table cleaned meanwhile) */
+export const refusedRounds = (log: readonly QueueEntry[]): QueueEntry[] =>
+  log.filter(
+    (e) =>
+      e.state === 'log' &&
+      e.command_type === 'SubmitOrder' &&
+      (PAID_CODES.has(e.log_reason ?? '') || (e.log_reason === 'TABLE_SEATING_CHANGED' && (e.payload as { order_type?: string } | null)?.order_type === 'dine_in')),
+  );
+
+type MenuNames = { items?: Array<{ item_id: string; name: string; variant_name?: string | null }>; deals?: Array<{ deal_id: string; name: string }> } | null;
+
+/** QA19-33: the round's lines as the card says them ("1 × Kheer, 2 × Garlic Naan") */
+export function roundLines(e: QueueEntry, menu: MenuNames): string {
+  const lines = (e.payload as { lines?: Array<{ item_id?: string; deal_id?: string; quantity?: number }> } | null)?.lines ?? [];
+  const name = (l: { item_id?: string; deal_id?: string }) => {
+    const item = l.item_id === undefined ? undefined : menu?.items?.find((i) => i.item_id === l.item_id);
+    if (item !== undefined) return item.variant_name ? `${item.name} ${item.variant_name}` : item.name;
+    const deal = l.deal_id === undefined ? undefined : menu?.deals?.find((d) => d.deal_id === l.deal_id);
+    return deal?.name ?? t('queue.item');
+  };
+  return lines.map((l) => `${l.quantity ?? 1} × ${name(l)}`).join(', ');
+}
+
+/**
+ * QA19-33: which card the round gets, by its table now — 'paid' (its seating is still the table's: a new bill on it),
+ * 'free' (the table is free: seat it again), null (another party sat down: no card; it stays in Held and the queue log).
+ * No map read yet: by the refusal's code.
+ */
+export function roundCard(e: QueueEntry, tile: Pick<MapTile, 'state' | 'seating_id'> | null): 'paid' | 'free' | null {
+  if (tile === null) return PAID_CODES.has(e.log_reason ?? '') ? 'paid' : null;
+  if (tile.state === 'FREE') return 'free';
+  return tile.seating_id !== null && tile.seating_id === seatingOf(e) ? 'paid' : null;
+}
 
 /** the seating a refused round was for (its entry's, else its payload's) */
 export const seatingOf = (e: QueueEntry): string | null => e.seating_id ?? (e.payload as { seating_id?: string } | null)?.seating_id ?? null;
@@ -51,19 +101,119 @@ export function stillRelevant(e: QueueEntry, answer: Pick<SeatingOrdersBody, 'or
   return was.billed_at === undefined || was.billed_at === null || !Number.isFinite(last) || was.billed_at === last;
 }
 
-export function QueuedPaidNotice() {
+/** QA19-33: the table's name and its tile now (the page's map store; null before its first read) */
+function useTileOf(): (table_id: string | undefined) => MapTile | null {
+  const shell = useShell();
+  const store = pageMapStore(shell.live);
+  const [, setTick] = useState(0);
+  useEffect(() => store?.subscribe(() => setTick((n) => n + 1)), [store]);
+  return (table_id) => (table_id === undefined ? null : (store?.tile(table_id) ?? null));
+}
+
+/**
+ * QA19-33: one refused round's card — the shell's banner and the Held list show the same one. `kind` from roundCard;
+ * null = another party sat down meanwhile (Discard only; the queue log still offers its copy).
+ */
+export function RefusedRound({ e, kind, tile, drafts }: { e: QueueEntry; kind: 'paid' | 'free' | null; tile: MapTile | null; drafts?: DraftStore }) {
   const shell = useShell();
   const queue = queueOf(shell.enqueue);
-  const [list, setList] = useState<QueueEntry[]>(() => (queue === null ? [] : paidRefusals(queue.log())));
   const [busy, setBusy] = useState(false);
-  const route = useHashRoute();
+  if (queue === null) return null;
+  const table = tile?.name ?? e.label;
+  const lines = roundLines(e, shell.config.snapshot() as MenuNames);
+  const discard = async () => {
+    setBusy(true);
+    await queue.discard(e.entry_id).catch(() => undefined);
+    setBusy(false);
+  };
+  // the waiter's choice: the round goes again as a new bill of that seating (fresh ids, no bill_order_id), live
+  const newBill = async () => {
+    setBusy(true);
+    const { bill_order_id: _seen, ...rest } = copyPayload(e.payload as SubmitOrderPayload);
+    void _seen;
+    await shell.enqueue('SubmitOrder', rest, { label: e.label, ...(e.table_id === undefined ? {} : { table_id: e.table_id }), ...(e.seating_id === undefined ? {} : { seating_id: e.seating_id }) }).catch(() => undefined);
+    await queue.discard(e.entry_id).catch(() => undefined);
+    setBusy(false);
+  };
+  // the table is free: its lines become the table's free-table draft, and the table opens to seat it
+  const seatAgain = async () => {
+    const me = shell.me;
+    const table_id = e.table_id ?? (e.payload as { table_id?: string } | null)?.table_id;
+    if (me === null || table_id === undefined) return;
+    setBusy(true);
+    const { bill_order_id: _seen, seating_id: _s, ...rest } = copyPayload(e.payload as SubmitOrderPayload);
+    void _seen;
+    void _s;
+    const draft: Draft = {
+      draft_id: newUlid(),
+      device_id: shell.device.id,
+      staff_id: me.staff_id,
+      order_type: 'dine_in',
+      table_id,
+      free_table: true,
+      party_size: tile?.seats ?? 1,
+      cart: { copy_of: rest, from_entry_id: e.entry_id },
+      updated_at: Math.floor(shell.clock.nowMs()),
+      held: false,
+    };
+    try {
+      await (drafts ?? createIdbDraftStore()).put(draft);
+    } catch {
+      setBusy(false);
+      return shell.toasts.show({ tone: 'warn', text: t('queue.copy_failed') });
+    }
+    await queue.discard(e.entry_id).catch(() => undefined);
+    setBusy(false);
+    navigate(tableHref(table_id, null));
+  };
+  const head = kind === 'free' ? t('held.r.cleared') : t('held.r.paid');
+  return (
+    <div className="tk-banner tk-banner--warn" role="alert" data-queued-paid={e.entry_id}>
+      <Ico name="warn" />
+      <span className="grow">
+        <b>{fill(head, { table })}</b> · {fill(t('held.r.not_sent'), { lines })}
+      </span>
+      <button type="button" className="btn btn--lg" disabled={busy} onClick={() => void discard()}>
+        {t('held.discard')}
+      </button>
+      {kind === 'paid' && (
+        <button type="button" className="btn btn--lg btn--pri" disabled={busy} onClick={() => void newBill()}>
+          {fill(t('held.r.new_bill'), { table })}
+        </button>
+      )}
+      {kind === 'free' && (
+        <button type="button" className="btn btn--lg btn--pri" disabled={busy} onClick={() => void seatAgain()}>
+          {fill(t('held.r.seat_again'), { table })}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** QA19-33: the refused rounds of this device, each with its card kind (for Held) */
+export function useRefusedRounds(): Array<{ e: QueueEntry; kind: 'paid' | 'free' | null; tile: MapTile | null }> {
+  const shell = useShell();
+  const queue = queueOf(shell.enqueue);
+  const tileOf = useTileOf();
+  const [list, setList] = useState<QueueEntry[]>(() => (queue === null ? [] : refusedRounds(queue.log())));
   useEffect(() => {
     if (queue === null) return;
-    const read = () => setList(paidRefusals(queue.log()));
+    const read = () => setList(refusedRounds(queue.log()));
     read();
     return queue.subscribe(read);
   }, [queue]);
-  // QA7-13: each refusal's seating read again (on mount, on the queue and on order / seating frames); stale ones hide
+  return list.map((e) => {
+    const tile = tileOf(e.table_id);
+    return { e, kind: roundCard(e, tile), tile };
+  });
+}
+
+export function QueuedPaidNotice() {
+  const shell = useShell();
+  const queue = queueOf(shell.enqueue);
+  const rounds = useRefusedRounds();
+  const route = useHashRoute();
+  // QA7-13: each paid refusal's seating read again (on mount, on the queue and on order / seating frames); stale ones hide
   const [relevant, setRelevant] = useState<ReadonlySet<string>>(() => new Set());
   const [tick, setTick] = useState(0);
   useEffect(
@@ -73,11 +223,12 @@ export function QueuedPaidNotice() {
       }),
     [shell.live],
   );
-  const listKey = list.map((x) => x.entry_id).join(',');
+  const paid = rounds.filter((r) => r.kind === 'paid').map((r) => r.e);
+  const listKey = paid.map((x) => x.entry_id).join(',');
   useEffect(() => {
     let live = true;
     void Promise.all(
-      list.map(async (x) => {
+      paid.map(async (x) => {
         const seating = seatingOf(x);
         if (seating === null) return [x.entry_id, true] as const;
         const r = await shell.orders.seatingOrders(seating).catch(() => null);
@@ -89,33 +240,9 @@ export function QueuedPaidNotice() {
     return () => void (live = false);
   }, [listKey, tick, shell.orders]);
   // the newest relevant refusal first — a stale one never queues ahead of a real one
-  const e = [...list].sort((a, b) => b.queued_at - a.queued_at).find((x) => relevant.has(x.entry_id) && !shownHere(x, route));
-  if (queue === null || e === undefined) return null;
-  const discard = async () => {
-    setBusy(true);
-    await queue.discard(e.entry_id).catch(() => undefined);
-    setBusy(false);
-  };
-  const newBill = async () => {
-    setBusy(true);
-    const { bill_order_id: _seen, ...rest } = copyPayload(e.payload as SubmitOrderPayload);
-    void _seen;
-    await shell.enqueue('SubmitOrder', rest, { label: e.label, ...(e.table_id === undefined ? {} : { table_id: e.table_id }), ...(e.seating_id === undefined ? {} : { seating_id: e.seating_id }) }).catch(() => undefined);
-    await queue.discard(e.entry_id).catch(() => undefined);
-    setBusy(false);
-  };
-  return (
-    <div className="tk-banner tk-banner--warn" role="alert" data-queued-paid={e.entry_id}>
-      <Ico name="warn" />
-      <span className="grow">
-        <b>{e.label}</b> · {t('held.bill_paid')}
-      </span>
-      <button type="button" className="btn btn--lg" disabled={busy} onClick={() => void discard()}>
-        {t('held.discard')}
-      </button>
-      <button type="button" className="btn btn--lg btn--pri" disabled={busy} onClick={() => void newBill()}>
-        {t('held.new_bill')}
-      </button>
-    </div>
-  );
+  const r = [...rounds]
+    .sort((a, b) => b.e.queued_at - a.e.queued_at)
+    .find((x) => (x.kind === 'free' || (x.kind === 'paid' && relevant.has(x.e.entry_id))) && !shownHere(x.e, route));
+  if (queue === null || r === undefined) return null;
+  return <RefusedRound e={r.e} kind={r.kind} tile={r.tile} />;
 }

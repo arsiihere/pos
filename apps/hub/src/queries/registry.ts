@@ -120,7 +120,7 @@ function runQuery(
       db: deps.readDb,
       page,
       directory: currentDirectory(app).forSession(
-        { staff_id: request.session?.staff_id ?? null, device_id: request.session?.device_id ?? null },
+        { staff_id: request.session?.staff_id ?? null, device_id: request.session?.device_id ?? null, kind: request.session?.kind } /* 05a v1.0.14 HA-2: admin unmasked */,
         deviceProfile,
       ),
       device: request.device,

@@ -5,6 +5,8 @@ import { defineEvent } from '../../registry.js';
 export const OrderFoodServedPayload = z
   .object({
     order_id: z.string(),
+    // ⚠️ 03b v1.0.29 KQ14-1 (additive, R29): set inside a return's approval (as OrderFoodCleared's); folds ignore it.
+    alert_id: z.string().optional(),
   })
   .strict();
 export type OrderFoodServedPayload = z.infer<typeof OrderFoodServedPayload>;

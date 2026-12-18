@@ -53,6 +53,7 @@ import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js'
 import { cachedPricing, pricedBilling } from '../pricing.js';
 import { billTablesLabel } from '../queries/bill.js';
 import { kitchenBarText } from '../../print/render/jobs.js';
+import { isFreeLine, lineWeightsOf } from '../print/line-options.js';
 
 export const PrintCheckBillPayload = z.object({ bill_ref: BillRef, printer_id: z.string().min(1).optional() }).strict();
 
@@ -180,10 +181,12 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
     .map((l) => ({
       name: byId.get(l.order_item_id)?.name ?? l.order_item_id,
       units: l.units,
+      ...weighedText(byId.get(l.order_item_id)), // ⚠️ 05 v1.0.94 D7G-1: a weighed line prints its weight ("1.25 kg")
       unit_price_minor: l.unit_price_minor,
       amount_minor: l.base_minor,
       part_of: byId.get(l.order_item_id)?.part_of ?? null, // 05 v1.0.33 §3.16 (STAB-5): grouped by the Doc
       options: byId.get(l.order_item_id)?.options ?? [], // ⚠️ 05 v1.0.69 DQ2-1: under the line, by name (domain optionLines)
+      ...(isFreeLine(byId.get(l.order_item_id) ?? { comped_units: 0 }) ? { free: true } : {}), // ⚠️ 03c v1.0.35 PQ24-16: "Free"
     }));
   const doc_input: Omit<CheckBillDocInput, 'printed_at'> = {
     identifier: checkBillIdentifier(head, config, orders, business_date),
@@ -364,6 +367,13 @@ export const printCheckBillCommand = defineCommand({
     if (head.scope === 'seating' && head.seating !== null && head.seating.state !== 'CLOSED') {
       const marks = TableMarksChangedPayload.parse({ seating_id: head.seating.seating_id });
       drafts.push(draftOf(TableMarksChanged, { stream_type: 'table', stream_id: head.seating.primary_table_id, payload: marks, ...env }));
+      // ⚠️ 05 v1.0.71 QA13-7 (the ONE ask rule): a check bill printed from any device asks for the bill — 02a's own
+      // `BillRequested` (as RequestBill writes it), the one fact the desk, the tablet tile and count and the phone read;
+      // once (an asked seating is not asked again), only from a state RequestBill accepts (ORDERED / FOOD_ON_TABLE)
+      const s = head.seating;
+      if (s.bill_requested_at === null && (s.state === 'ORDERED' || s.state === 'FOOD_ON_TABLE')) {
+        drafts.push({ stream_type: 'table', stream_id: s.primary_table_id, event_type: 'BillRequested', schema_version: 1, payload: { seating_id: s.seating_id, table_id: s.primary_table_id, by_staff_id: ctx.actor.staffId } as EventDraft['payload'], ...env });
+      }
     }
     return {
       events: drafts,
@@ -374,4 +384,11 @@ export const printCheckBillCommand = defineCommand({
 
 export function registerPrintCheckBill(app: FastifyInstance): void {
   commandRegistry(app).register(printCheckBillCommand);
+}
+
+/** ⚠️ 05 v1.0.94 D7G-1: a weighed line's paper quantity — THE `lineWeightsOf` text ("1.25 kg"); a piece line: none */
+function weighedText(l: LineView | undefined): { units_text?: string } {
+  if (l === undefined) return {};
+  const w = lineWeightsOf([l])[l.order_item_id];
+  return w === undefined ? {} : { units_text: w };
 }

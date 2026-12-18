@@ -137,6 +137,15 @@ describe('[02b v1.0.38 S6b] a held round', () => {
     expect(m.container.querySelector('[data-send-held="ROUND_2"]')!.textContent).toBe('Send now');
     expect(m.text()).not.toContain('after karahi');
   });
+  // ⚠️ 02b v1.0.49 DN-B56 (QA15-4 MAJOR): the counter removed the held round at pay — "Removed at the counter", no Held / Send now
+  it('[02b v1.0.49 DN-B56] QA15-4: a held round removed at the counter (held_removed, no live units) reads "Removed at the counter", never Held, no Send now', () => {
+    m = mount();
+    const gone = { ...heldRound, held_removed: 2, lines: heldRound.lines.map((l) => ({ ...l, live_units: 0 })) };
+    show({ order: gone, n: 2, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-round-removed="ROUND_2"]')!.textContent).toBe('Removed at the counter');
+    expect(m.container.querySelector('[data-held-round]')).toBeNull();
+    expect(m.container.querySelector('[data-send-held]')).toBeNull();
+  });
   it('a paid (billed) round is never shown held', () => {
     m = mount();
     show({ order: { ...heldRound, billed: true }, onSendHeld: () => undefined });
@@ -246,5 +255,28 @@ describe('[02b v1.0.45 DN-B48] notes keep their quotes in place', () => {
     expect(ln).toHaveLength(1);
     expect(ln[0]!.hasAttribute('dir')).toBe(false);
     expect(ln[0]!.textContent).toBe('“kam namak 🌶️ نمک کم”');
+  });
+});
+
+// ⚠️ 02a v1.1.31 DN-95 (QA23-9 NIT): on T7, "Round 1 · Served · 2 items" counted the refunded Paye as served
+describe('[02a v1.1.31 DN-95, QA23-9] a refunded dish never counts as served', () => {
+  const t7: SeatingOrder = { ...served, lines: [sline('PAYE', { name: 'Paye', refunded: true, served_source: 'estimated' }), sline('PURI', { name: 'Halwa Puri' })] };
+  it('T7: Paye refunded, Halwa Puri served → "Served · 1 item · 1 refunded" (was "2 items")', () => {
+    m = mount();
+    show({ order: t7 });
+    expect(m.container.querySelector('[data-round-count="O2"]')!.textContent).toBe('1 dish · 1 refunded'); // ⚠️ 02a v1.1.33 DN-104: dishes (units)
+    expect(head().textContent).toContain('Served');
+  });
+  it('every dish refunded → "Refunded · 2 items", never "Served"', () => {
+    m = mount();
+    show({ order: { ...served, lines: [sline('A', { refunded: true }), sline('B', { refunded: true })] } });
+    expect(m.container.querySelector('[data-round-refunded="O2"]')!.textContent).toBe('Refunded');
+    expect(head().textContent).not.toContain('Served');
+    expect(m.container.querySelector('[data-round-count="O2"]')!.textContent).toBe('2 dishes'); // ⚠️ 02a v1.1.33 DN-104
+  });
+  it('the open round\'s served badge (mode served) of a refunded line reads "Refunded"', () => {
+    m = mount();
+    show({ order: t7, forceOpen: true });
+    expect(m.text()).toContain('Refunded');
   });
 });

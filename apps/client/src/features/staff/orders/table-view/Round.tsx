@@ -9,8 +9,9 @@ import type { SeatingLine, SeatingOrder, SubmitOrderPayload } from '../contracts
 import { MONEY_DIR, money } from '../money';
 import { cartLineMoney, configUnits, type CartLine } from '../order-screen/cart';
 import { LineRow } from '../view/LineRow';
-import { isReady, isServed, roundInFlight } from '../view/stage';
+import { isReady, isServed, roundInFlight, roundServedCounts, type LinePlace } from '../view/stage';
 import { isPaidSent } from './held-paid';
+import { qtyText } from '../../../../i18n/line-qty';
 
 // 02b v1.0.11 §8 Table view (02-S06 TableView, TableViewOffline; E2-ADD AC4; #36): one round = one order, headed by
 // its number, time and person, the order note (Q-7; none until H2) and its promise as a clock time ("Food at 8:29
@@ -34,6 +35,12 @@ export interface RoundProps {
   forceOpen?: boolean;
   /** ⚠️ 02b v1.0.38 S6b: Send on a held round (its lines go to the kitchen now) */
   onSendHeld?: (order_id: string) => void;
+  /** ⚠️ 02b v1.0.56 DN-B74 (QA21-13): an earlier paid round listed beside a new bill while its food is still to come */
+  paidEarlier?: boolean;
+  /** ⚠️ 02b v1.0.56 DN-B77 (QA21-30): the seating was refunded in full — a round its return closed reads "Refunded" */
+  refunded?: boolean;
+  /** ⚠️ 02a v1.1.33 DN-103 (QA25T-16): a line's place (handed over, the counter's, at the Pass); absent = the stage alone */
+  placeOf?: (line: SeatingLine) => LinePlace;
 }
 
 /** Parents first, each followed by its option children / deal parts, in the hub's order. */
@@ -63,17 +70,26 @@ export const noEta = (order: SeatingOrder): boolean => {
   return counted.length > 0 && counted.every((l) => isServed(l) || isReady(l));
 };
 
-export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs }: RoundProps) {
+/** ⚠️ 02b v1.0.49 DN-B56 (QA15-4): a held round the counter removed at pay (05 QA14-12): nothing of it is left */
+export const removedHeld = (order: SeatingOrder): boolean => (order.held_removed ?? 0) > 0 && !order.lines.some((l) => l.live_units > 0);
+
+export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs, paidEarlier = false, refunded = false, placeOf }: RoundProps) {
   // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): the hub's held_after says this held round is the naan chained after a karahi
   // round — "Held · after karahi" / Send naan; any other held round reads "Held" / Send now (the 60 s guess is gone)
   const afterKarahi = order.held_after === 'karahi';
   const done = allServed(order);
+  // ⚠️ 02b v1.0.56 DN-B77 (QA21-30): on a refunded seating a round whose every counted line the system closed (the
+  // return's ItemServed estimated, 03b KQ14-1; never tapped served) was never served: "Refunded", never "Served"
+  // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round whose every dish was refunded line by line (02b DN-B78) reads "Refunded" too
+  const counts = roundServedCounts(order.lines);
+  const refundClosed = done && ((refunded && order.lines.filter((l) => l.line_kind !== 'deal' && l.live_units > 0).every((l) => l.served_source === 'estimated')) || (counts.refunded > 0 && counts.served === 0));
   const [open, setOpen] = useState(forceOpen);
   useEffect(() => {
     if (forceOpen) setOpen(true);
   }, [forceOpen]);
   const folded = done && !open;
-  const items = order.lines.filter((l) => l.parent_order_item_id === null && l.live_units > 0).length;
+  // ⚠️ 02a v1.1.31 DN-95 (QA23-9): "Served · n items" counts only what was served; a refunded dish is "· 1 refunded"
+  const items = refundClosed ? counts.served + counts.refunded : counts.served;
   const note = order.order_note ?? null;
   return (
     <div className={order.cancelled ? 'rnd cx' : 'rnd'} data-order={order.order_id}>
@@ -95,6 +111,12 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
           </span>
         )}
         <span className="end">
+          {paidEarlier && (
+            <span className="stg c-ok" data-round-paid={order.order_id}>
+              <Ico name="check" />
+              {t('dn.st.paid')}
+            </span>
+          )}
           {/* ⚠️ 02b v1.0.38 S6b: a held round is on the bill, not in the kitchen — "Held" and Send */}
           {/* ⚠️ 02b v1.0.46 DN-B49 (QA12-6): Paid fired this held round — "Sent", never "Held", no Send */}
           {isPaidSent(order) && (
@@ -103,7 +125,15 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
               {t('dn.held.sent')}
             </span>
           )}
-          {order.held === true && !order.billed && (
+          {/* ⚠️ 02b v1.0.49 DN-B56 (QA15-4 MAJOR): the counter removed this held round at pay — "Removed at the counter",
+              never "Held" / Send now */}
+          {removedHeld(order) && (
+            <span className="stg c-mute" data-round-removed={order.order_id}>
+              <Ico name="x" />
+              {t('dn.held.round_removed')}
+            </span>
+          )}
+          {order.held === true && !order.billed && !removedHeld(order) && (
             <>
               <span className="stg c-warn" data-held-round={order.order_id} {...(afterKarahi ? { 'data-held-after': '' } : {})}>
                 <Ico name={afterKarahi ? 'bread' : 'clock'} />
@@ -119,11 +149,21 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
           )}
           {done ? (
             <>
-              <span className="stg c-mute">
-                <Ico name="check" />
-                {t('orders.served')}
+              {refundClosed ? (
+                <span className="stg c-mute" data-round-refunded={order.order_id}>
+                  <Ico name="undo" />
+                  {t('dn.st.refunded')}
+                </span>
+              ) : (
+                <span className="stg c-mute">
+                  <Ico name="check" />
+                  {t('orders.served')}
+                </span>
+              )}
+              <span className="m" data-round-count={order.order_id}>
+                {fill(t('dn.n.dishes'), { n: String(items) })}
+                {!refundClosed && counts.refunded > 0 && ` · ${fill(t('dn.rd.refunded_n'), { n: String(counts.refunded) })}`}
               </span>
-              <span className="m">{fill(t('cart.items'), { n: String(items) })}</span>
               <Ico name={open ? 'down' : 'chev'} />
             </>
           ) : (
@@ -158,7 +198,8 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
             selected={selected === line.order_item_id}
             onSelect={onSelect}
             below={below(line)}
-            held={order.held === true && !order.billed ? (afterKarahi ? 'after' : 'held') : null}
+            held={order.held === true && !order.billed && !removedHeld(order) ? (afterKarahi ? 'after' : 'held') : null}
+            place={placeOf?.(line) ?? null}
           >
             {controls(line)}
           </LineRow>
@@ -172,7 +213,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
  * (`cartLineMoney`, @pos/domain integer minor units, as the hub's buildSubmit prices them — frame TableViewOffline
  * "Rs 40"); a line the menu no longer knows, or a weight still to enter, shows "—".
  */
-function queuedLines(config: BranchConfig | null, payload: SubmitOrderPayload): Array<{ key: string; name: string; quantity: number | null; minor: number | null }> {
+function queuedLines(config: BranchConfig | null, payload: SubmitOrderPayload): Array<{ key: string; name: string; quantity: number | null; minor: number | null; qty: string }> {
   return payload.lines.map((l) => {
     const item = l.item_id === undefined ? undefined : config?.items.find((i) => i.item_id === l.item_id);
     const deal = l.deal_id === undefined ? undefined : config?.deals.find((d) => d.deal_id === l.deal_id);
@@ -186,7 +227,9 @@ function queuedLines(config: BranchConfig | null, payload: SubmitOrderPayload): 
       ...(l.deal_choices === undefined ? {} : { deal_choices: l.deal_choices }),
     };
     const m = config === null ? null : cartLineMoney(config, cartLine, configUnits(config));
-    return { key: l.order_item_id, name: item?.name ?? deal?.name ?? '—', quantity: piece ? (l.quantity ?? 1) : null, minor: m !== null && m.kind === 'ok' ? m.minor : null };
+    // ⚠️ 05 v1.0.94 D7G-1: a weighed line its weight ("1.25 kg"; was "1×"), "—" while none is entered
+    const qty = qtyText({ units: piece ? (l.quantity ?? 1) : 1, sale_unit: piece ? 'piece' : (item?.sale_unit ?? 'piece'), quantity: piece ? (l.quantity ?? 1) : (l.quantity ?? null) }) ?? '—';
+    return { key: l.order_item_id, name: item?.name ?? deal?.name ?? '—', quantity: piece ? (l.quantity ?? 1) : null, minor: m !== null && m.kind === 'ok' ? m.minor : null, qty };
   });
 }
 
@@ -214,7 +257,7 @@ export function QueuedRound({ payload, queuedAt, by, config, utcOffsetMs }: { pa
       </div>
       {queuedLines(config, payload).map((l) => (
         <div key={l.key} className="ol">
-          <span className="ol__q num">{l.quantity ?? 1}×</span>
+          <span className="ol__q num">{l.qty}</span>
           <span className="ol__n">
             <b>{l.name}</b>
           </span>

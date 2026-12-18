@@ -30,7 +30,8 @@ describe('[05 v1.0.51 QE-1, R3-16] the cashier desk’s alert strip', () => {
     await flush(4);
     const strip = host.querySelector<HTMLElement>('[data-strip]')!;
     expect(strip).not.toBeNull();
-    expect(strip.textContent).toContain('2 requests·Open');
+    // ⚠️ 05 v1.0.76 QA17 NIT 27: the requests this counter can ANSWER — never read as "Your requests waiting" (3)
+    expect(strip.textContent).toContain('2 requests to answer·Open');
     expect(strip.textContent).not.toContain('· ·');
     expect(strip.querySelector('button')!.textContent).toContain('Open');
     expect(strip.className).not.toContain('dk-alerts__strip--urgent');
@@ -72,6 +73,6 @@ describe('[05 v1.0.51 QE-1, R3-16] the cashier desk’s alert strip', () => {
   it('one request reads "1 request"', async () => {
     m.render(<DeskAlertStrip rows={[info('A1')]} nowMs={NOW} noApprover={false} onOpen={() => {}} />);
     await flush(4);
-    expect(host.querySelector('[data-strip]')!.textContent).toContain('1 request·Open');
+    expect(host.querySelector('[data-strip]')!.textContent).toContain('1 request to answer·Open');
   });
 });

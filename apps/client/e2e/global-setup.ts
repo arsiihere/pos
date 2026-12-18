@@ -330,6 +330,11 @@ export function dlTables(scenario: DlScenario, project: string): [string, string
     throw new Error(`dl e2e: no table pair for ${scenario} on ${project}`);
   return [a, b];
 }
+/**
+ * ⚠️ QA21 follow-up 6: dl-deeplinks' Pass test (tablet-landscape only) seats the 03b key `pass-kiosk-en`'s dine-in order
+ * on the second table of the 'void' pair of tablet-landscape (the void test uses the first only; the pool is full).
+ */
+export const DL_PASS_TABLE = (): string => dlTables("void", "tablet-landscape")[1];
 /** the seeded Naan line of a deep-link table (dlSeedTables) */
 export const dlLine = (table: string): string => `L-dl-${table}`;
 
@@ -453,7 +458,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     seedOfflineTables(hub);
     dlSeedTables(hub);
   }
-  const { printer, devices: devices03 } = await seed03(hub, { orders: !dayClose });
+  const { printer, devices: devices03 } = await seed03(hub, { orders: !dayClose, dineIn: { "pass-kiosk-en": DL_PASS_TABLE() } });
   // L-E2E-T1: the dry-run journeys' Pass tablets and the Manager's phone; bills, receipts and token slips print on the
   // fake LAN printer (03c §3.2 bill route `default`), so a journey reads the paper back (t1-support `printJobs`)
   const devicesT1 = seedT1(hub);

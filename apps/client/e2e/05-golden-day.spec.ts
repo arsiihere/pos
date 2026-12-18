@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { paperKindOf, paperProblems, shiftCashLines } from '@pos/domain';
 import { bootGoldenHub, itemId, KITCHEN_PRINTER, NADIA, optionOf, PEOPLE, priceOf, tableId, type GoldenDevice, type GoldenHub, type Who } from './golden-fixture';
 
 // ⚠️ 05 v1.0.57 THE GOLDEN DAY (docs/reviews/05-desk-qa6.md, lead triage process (1), binding): QA6's day replayed on
@@ -12,6 +13,21 @@ import { bootGoldenHub, itemId, KITCHEN_PRINTER, NADIA, optionOf, PEOPLE, priceO
 // rupees (⚠️ 05 v1.0.63 SC-1, owner 2026-12-05: Rs 1,730 × 5 % = 86.50 → Rs 87); tax on items + that charged amount at
 // the method's rate (cash 16 %, every other method 5 %); every method's total is whole rupees, to the nearest (R-Q1). A bill keeps the service charge % it was OPENED with (R6-1).
 
+// ⚠️ owner 2026-12-09 (CI speed, lane-05/ci-speed-2): the golden SERVICE is split into chunks of ~2–3 min that run in
+// parallel CI shards (02-golden-service-a … -f); the golden DAY stays ONE file. It is one serial money day: its ledger, the
+// shift closes, the day close (step 10, DR-0001), Day 2, Day 3 and the guards (16, 37) read every Day-1 step, so a chunk on a
+// hub of its own would close a smaller day. It runs ~4 min on CI, on the kiosk (not the long pole), in a shard of its own
+// (tools/ci/e2e-timings.json).
+// HOW TO ADD A GOLDEN STEP: add it HERE; a step that takes money, opens / pays / closes a bill or a shift, or prints a money
+// paper feeds the day: before step 10 (the day close).
+// Only when this file passes ~5 min in CI (owner 2026-12-09), start 05-golden-day-b.spec.ts for the steps that only check a
+// screen and leave no money behind: its own fresh hub (bootGoldenHub in its beforeAll), the helpers it needs moved from here
+// into 05-golden-day-shared.ts (exported; the ledger and every other module-level state reset in each chunk's beforeAll), the
+// same fail-first flags, under ~3 min on CI, added to tools/ci/e2e-timings.json after its first CI run (05- is in the lane
+// set of tools/ci/e2e-shard.mjs).
+// - fail first (QA10 process below): the round's flag next to the others (`const QA18_FAIL_FIRST =
+//   process.env['GD_QA18_FAIL_FIRST'] === '1';`) and `test.fail(QA18_FAIL_FIRST, '<ids>: fails on the base (fail first)')`
+//   as the step's first line; run once with GD_QA18_FAIL_FIRST=1 on the lane's base, then plain (the gate).
 test.describe.configure({ mode: 'serial' });
 // ⚠️ 05 v1.0.65 QA10 process ("fail first, then pass plain", binding): GD_FAIL_FIRST=1 marks every step of the CURRENT
 // QA round test.fail (⚠️ 05 v1.0.68: QA11, its R11 ids) — run on the lane's base it shows each one failing without stopping the serial day; the plain run
@@ -19,6 +35,12 @@ test.describe.configure({ mode: 'serial' });
 const FAIL_FIRST = process.env['GD_FAIL_FIRST'] === '1';
 // ⚠️ 05 v1.0.67 (system map r1 desk lane, same process): GD_SM_FAIL_FIRST=1 marks this lane's SM steps test.fail
 const SM_FAIL_FIRST = process.env['GD_SM_FAIL_FIRST'] === '1';
+// ⚠️ 05 v1.0.74 (QA round 16, desk lane, same process): GD_QA16_FAIL_FIRST=1 marks this lane's QA16 steps test.fail
+const QA16_FAIL_FIRST = process.env['GD_QA16_FAIL_FIRST'] === '1';
+// ⚠️ 05 v1.0.76 (QA round 17, desk lane, same process): GD_QA17_FAIL_FIRST=1 marks this lane's QA17 steps test.fail
+const QA17_FAIL_FIRST = process.env['GD_QA17_FAIL_FIRST'] === '1';
+// ⚠️ 05 v1.0.79 (QA round 18, desk lane, same process): GD_QA18_FAIL_FIRST=1 marks this lane's QA18 steps test.fail
+const QA18_FAIL_FIRST = process.env['GD_QA18_FAIL_FIRST'] === '1';
 test.use({ actionTimeout: 15_000 });
 
 const RS = 100;
@@ -481,7 +503,7 @@ test('[05 v1.0.57 golden day 3 · R6-4, R6-5, R6-25, R6-26] done screens and par
   }
 });
 
-test('[05 v1.0.57 golden day 4 · R6-6, R6-18] T14: paid in cash, a return (Mix Sabzi, Rs 548), reopened and closed again → Rs 3,812 (the credit note subtracted ONCE); the reopen paper says "Bill reopened"; the re-close receipt adds up and prints no cash it did not take (⚠️ 05 v1.0.61 R8-22: "Already paid", no Cash given / refund / Change)', async ({ request }) => {
+test('[05 v1.0.57 golden day 4 · R6-6, R6-18 · QA15-19] T14: paid in cash, a return (Mix Sabzi, Rs 548; ONE credit note, printed at the give-back), reopened and closed again → Rs 3,812 (the credit note subtracted ONCE); the reopen paper says "Bill reopened"; the re-close receipt adds up and prints no cash it did not take (⚠️ 05 v1.0.61 R8-22: "Already paid", no Cash given / refund / Change)', async ({ request }) => {
   const t14 = await dineIn(request, 'T14', ['T14'], [['Chicken Handi', 1], ['Mix Sabzi', 1], ['Garlic Naan', 4], ['Paye', 2]], 500, 8);
   const total = priced(itemsOf(t14.lines), 500, 'cash').total;
   expect(total).toBe(4_360 * RS);
@@ -509,13 +531,17 @@ test('[05 v1.0.57 golden day 4 · R6-6, R6-18] T14: paid in cash, a return (Mix 
   const after = await billOf(request, t14);
   const shown = after.summary.after_return_minor ?? after.summary.total_minor;
   expect.soft(shown, 'T14 after return + reopen = Rs 3,812').toBe(total - credit);
-  // the paper: the return's credit note says "Given back in cash Rs 548"; the reopen's says "Bill reopened"; the new
-  // receipt adds up — ⚠️ 05 v1.0.61 QA8-22 (R8-22; supersedes R6-18's cash lines): no cash was taken at the re-close,
-  // so the payments of the first close and the refund are one "Already paid Rs 3,812"; no Cash given, refund or Change
+  // the paper: the return's credit note names the give-back ("Return by Sana, paid out by Sana"; ⚠️ 05 v1.0.73 QA15-19:
+  // printed ONCE, at the give-back, its wording final — was "Given back in cash" printed at the approval, then a second
+  // original); the reopen's says "Bill reopened"; the new receipt adds up — ⚠️ 05 v1.0.61 QA8-22 (R8-22; supersedes
+  // R6-18's cash lines): no cash was taken at the re-close, so the payments of the first close and the refund are one
+  // "Already paid Rs 3,812"; no Cash given, refund or Change
   const slips = g.jobs(mark);
   const credits = slips.filter((j) => j.kind_label === 'Credit note');
-  expect.soft(credits.length, 'two credit notes (the return, the reopen)').toBe(2);
-  expect.soft(credits[0]?.text).toContain('Given back in cash');
+  expect.soft(credits.length, 'two credit notes (the return, the reopen) — QA15-19: one per return').toBe(2);
+  expect.soft(credits.filter((j) => !/Bill reopened/.test(j.text)).length, 'QA15-19: the return + give-back printed exactly ONE credit note').toBe(1);
+  expect.soft(credits[0]?.text, 'QA15-19: the wording after the give-back').toContain('Return by Sana, paid out by Sana');
+  expect.soft(credits[0]?.text, 'QA15-19: an original, never a DUPLICATE').not.toContain('DUPLICATE');
   expect.soft(credits[1]?.text ?? '', 'the reopen credit note').toContain('Bill reopened');
   expect.soft(credits[1]?.text ?? '', 'the reopen credit note').not.toContain('Given back in cash');
   await sana.ok(request, 'PrintBillDocument', { doc: 'receipt', ref_id: again.invoice_id });
@@ -1184,10 +1210,14 @@ test('[05 v1.0.61 golden day 14 · R8-9, R4-4] the kitchen printer is offline; T
   t10.order_ids.push(held);
   const printer = g.printing();
   try {
-    // the kitchen printer goes offline; its queue head keeps failing past the 30 s alert
+    // the kitchen printer goes offline. ⚠️ 02b v1.0.52 DN-B61 (QA17-39): paying no longer fires lines planned to finish
+    // together, so no earlier round's ticket need be queued here (every earlier one is cooked: empty); if one is, it fails
+    // first. The Paye's ticket, fired by the pay prompt's Send now, is the one that fails below (R8-9).
     printer.down();
     printer.pass();
-    await expect.poll(() => g.hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs j WHERE COALESCE(j.printer_id, (SELECT o.printer_id FROM station_outputs o WHERE o.station_id = j.station_id)) = ? AND j.attempts > 0 AND j.acked_at IS NULL`).pluck().get(KITCHEN_PRINTER) as number, { timeout: 20_000 }).toBeGreaterThan(0);
+    const queued = () => g.hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs j WHERE COALESCE(j.printer_id, (SELECT o.printer_id FROM station_outputs o WHERE o.station_id = j.station_id)) = ? AND j.acked_at IS NULL AND j.cancelled_at IS NULL`).pluck().get(KITCHEN_PRINTER) as number;
+    const failing = () => g.hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs j WHERE COALESCE(j.printer_id, (SELECT o.printer_id FROM station_outputs o WHERE o.station_id = j.station_id)) = ? AND j.attempts > 0 AND j.acked_at IS NULL`).pluck().get(KITCHEN_PRINTER) as number;
+    if (queued() > 0) await expect.poll(failing, { timeout: 20_000 }).toBeGreaterThan(0);
     minutes(1);
     printer.pass();
     const c2 = await deviceScreen(browser, g.counter2);
@@ -1199,7 +1229,21 @@ test('[05 v1.0.61 golden day 14 · R8-9, R4-4] the kitchen printer is offline; T
       const v = await billOf(request, t10, ali);
       const due = dueAt(v, 'card_meezan')!;
       await page.keyboard.press('*');
+      // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): a bill with held lines asks first — Send now fires the Paye (R4-4: the KDS
+      // has it, never silently), then the card is taken as before
+      const heldDlg = page.locator('[data-held-dlg]');
+      await expect(heldDlg, 'QA14-12: T10\'s held Paye is asked about before the card').toBeVisible({ timeout: 10_000 });
+      await expect.soft(heldDlg.locator('h2')).toHaveText('2 items held, not sent yet.');
+      await heldDlg.locator('[data-held-send]').click();
+      await expect(heldDlg).toHaveCount(0, { timeout: 15_000 });
+      await expect(page.locator('[data-held-banner]'), 'QA14-12: the bill is read again — nothing held').toHaveCount(0, { timeout: 15_000 });
+      // ⚠️ 02b v1.0.52 DN-B61: the pay prompt's Send now fired the Paye at once; its ticket is the kitchen queue's head and
+      // fails (the printer is off) before the card is taken
+      printer.pass();
+      await expect.poll(failing, { timeout: 20_000 }).toBeGreaterThan(0);
+      await page.keyboard.press('*');
       const methods = page.locator('[data-card-methods]');
+      await expect(methods.or(page.locator('.dk-pay .dk-ref')).first()).toBeVisible({ timeout: 10_000 });
       if (await methods.isVisible()) await methods.locator('[data-card-method="card_meezan"]').click();
       await expect(page.locator('.dk-pay .dk-ref')).toBeVisible();
       await page.keyboard.type(cardCode());
@@ -1468,6 +1512,79 @@ test('[05 v1.0.68 golden day 15e · QA11 R11-3, R11-1] Counter 2 pays a takeaway
     expect.soft(holds(), 'R11-1: opening from search never starts a hold').toBe(holdsBefore);
   } finally {
     await c2.context.close();
+  }
+});
+
+// ⚠️ 05 v1.0.73 QA15 (lead 2026-12-08, docs/reviews/00-qa15.md): GD_QA15_FAIL_FIRST=1 marks this lane's steps test.fail
+const QA15_FAIL_FIRST = process.env['GD_QA15_FAIL_FIRST'] === '1';
+
+// ⚠️ 05 v1.0.73 QA15-1 (BLOCKER): the done screen's auto "Next bill" ignored Esc, "/" and the typed text, and Enter ran
+// Next bill — QA typed "T8" + Enter and T9 opened (a fast cashier takes T8's money against T9). Any key stops the jump;
+// letters / digits type into the search; Enter with text opens the SEARCH result; Enter alone = Next bill.
+test('[05 v1.0.73 golden day 15f · QA15-1 BLOCKER] Counter 2 pays a token by card → Esc → "/" → another token\'s number → Enter → THAT token opens (never the next bill), also after the 3 s; again without Esc and at once', async ({ request, browser }) => {
+  test.fail(QA15_FAIL_FIRST, 'QA15-1: fails on the base (fail first)');
+  await ali.signIn(request);
+  const paidA = await key(request, 'Token QA15 A1', [['Chai', 1]], 500);
+  const paidB = await key(request, 'Token QA15 A2', [['Chai', 1]], 500);
+  const findA = await key(request, 'Token QA15 B', [['Chai', 2]], 500);
+  const findB = await key(request, 'Token QA15 C', [['Chai', 3]], 500);
+  const paidC = await key(request, 'Token QA15 A3', [['Chai', 1]], 500);
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    const payByCard = async (b: LedgerBill & { token: number | null }) => {
+      const due = dueAt(await billOf(request, b, ali), 'card')!;
+      await openOnDesk(page, tokenId(b));
+      await page.keyboard.press('*');
+      const methods = page.locator('[data-card-methods]');
+      if (await methods.isVisible()) await methods.locator('[data-card-method="card"]').click();
+      await expect(page.locator('.dk-pay .dk-ref')).toBeVisible();
+      await page.keyboard.type(cardCode());
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
+      ledger.invoices.push({ bill: b.label, by: 'ali', minor: due, at: now(), mode: 'card' });
+    };
+    const shown = (b: { token: number | null }) => new RegExp(`^(Token )?${tokenId(b)}$`);
+    // 1) Esc → "/" → the number → wait past the 3 s → Enter
+    await payByCard(paidA);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('/');
+    await page.keyboard.type(tokenId(findA));
+    await expect.soft(page.locator('.dk-rail input').first(), 'QA15-1: what is typed on the done screen goes into the search').toHaveValue(tokenId(findA));
+    await page.waitForTimeout(3_500);
+    await expect.soft(page.locator('.dk-done__hero'), 'QA15-1: typing stopped the jump').toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect.soft(page.locator('.dk-bh .dk-id'), 'QA15-1: Enter opens the searched token, never the next bill').toHaveText(shown(findA), { timeout: 10_000 });
+    // 2) no Esc: "/" → the number → Enter at once
+    await payByCard(paidB);
+    await page.keyboard.press('/');
+    await page.keyboard.type(tokenId(findB));
+    await page.keyboard.press('Enter');
+    await expect.soft(page.locator('.dk-bh .dk-id'), 'QA15-1: "/" + number + Enter (no Esc) opens the searched token').toHaveText(shown(findB), { timeout: 10_000 });
+    await page.waitForTimeout(1_500);
+    await expect.soft(page.locator('.dk-bh .dk-id'), 'QA15-1: and stays there').toHaveText(shown(findB));
+    // ⚠️ 05 v1.0.73 QA15-10 (MINOR): on the done screen the user menu opens ABOVE the pay / done panel — Switch user is
+    // the element under its own centre (it opened behind the panel: unreachable)
+    await payByCard(paidC);
+    await page.locator('header.top button.me').click();
+    const sw = page.locator('[role="menu"] [role="menuitem"]', { hasText: 'Switch user' });
+    await expect(sw).toBeVisible();
+    const onTop = await sw.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return hit !== null && el.contains(hit);
+    });
+    expect.soft(onTop, 'QA15-10: Switch user is on top of the done panel (reachable)').toBe(true);
+    await page.keyboard.press('Escape');
+  } finally {
+    await c2.context.close();
+  }
+  // the searched tokens are paid too (the ledger has them)
+  for (const b of [findA, findB]) {
+    const paid = await take(request, ali, b, 'cash');
+    await closeSplit(request, ali, b);
+    ledger.invoices.push({ bill: b.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
   }
 });
 
@@ -1909,7 +2026,8 @@ test('[05 v1.0.63 golden day 25 · R9-18 SC-1] the service charge is charged ONC
     ledger.invoices.push({ bill: 'T8', by: 'ali', minor: amount, at: now(), mode: 'cash' });
     await ali.ok(request, 'PrintBillDocument', { doc: 'receipt', ref_id: inv.invoice_id });
     const paper = g.jobs(mark8).filter((j) => j.kind_label !== 'Credit note').at(-1)!.text;
-    const sc = paperLine(paper, /Service charge/);
+    // ⚠️ 05 v1.0.79 QA18-24: a split part's paper names its charge a share ("Service charge (share)  61")
+    const sc = paperLine(paper, /Service charge \(share\)/);
     expect.soft(sc !== null && sc % RS === 0, `R9-18: half ${split_no}'s service charge is whole rupees:\n${paper}`).toBe(true);
     shares.push(sc ?? 0);
   }
@@ -1918,6 +2036,32 @@ test('[05 v1.0.63 golden day 25 · R9-18 SC-1] the service charge is charged ONC
 });
 
 // ------------------------------------------------------------------------------------------------ ⚠️ 05 v1.0.67 system map r1 (desk lane)
+
+/**
+ * ⚠️ 05 v1.0.79 QA18-20 (QA17 NIT 37 failed in use): the own-PIN field showed the desk's dots plus a grey bar. Focused,
+ * with its digits selected, the input itself draws nothing: no caret (the dots are the mark), no text, no selection —
+ * the field beside the dots is the same picture with the input hidden.
+ */
+async function ownPinFieldDrawsDotsOnly(page: Page): Promise<void> {
+  const input = page.locator('[data-disc-pin]');
+  await input.focus();
+  await input.evaluate((el: HTMLInputElement) => el.select());
+  const style = await input.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const sel = getComputedStyle(el, '::selection');
+    return { caret: s.caretColor, color: s.color, selection: sel.backgroundColor };
+  });
+  expect.soft(style, 'QA18-20: the own-PIN input draws no caret, text or selection').toEqual({ caret: 'rgba(0, 0, 0, 0)', color: 'rgba(0, 0, 0, 0)', selection: 'rgba(0, 0, 0, 0)' });
+  await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(el.value.length, el.value.length)); // the caret's place
+  const box = await input.boundingBox();
+  if (box === null) throw new Error('QA18-20: no own-PIN input');
+  const shot = () => page.screenshot({ clip: box, caret: 'initial', animations: 'disabled' });
+  const drawn = await shot();
+  await input.evaluate((el) => (el.style.visibility = 'hidden'));
+  const bare = await shot();
+  await input.evaluate((el) => (el.style.visibility = ''));
+  expect.soft(drawn.equals(bare), 'QA18-20: beside the dots the field is empty (no bar)').toBe(true);
+}
 
 /** ⚠️ 05 v1.0.67 SM-5: Nadia on the SHARED Counter 3 — a Person whose staff and PIN are NADIA's ('owais' only types the
  *  base: she is never one of the ledger's two drawers; her own drawer is `sm.nadiaDrawer`) */
@@ -2022,8 +2166,10 @@ test('[05 v1.0.67 golden day 27 · SM-5 (lead B5.2)] Nadia — the custom role "
     await page.locator('input[aria-label="Percent"]').fill('25');
     await page.getByRole('button', { name: 'Regular customer' }).click();
     await page.locator('[data-disc-pin]').fill(NADIA.pin);
-    await give.click();
-    await expect.soft(page.locator('.dk-why--danger'), 'SM-5: over the cap → refused with the max').toContainText(`The most you can give is ${rs(items / 5)}`, { timeout: 10_000 });
+    await ownPinFieldDrawsDotsOnly(page); // ⚠️ 05 v1.0.79 QA18-20
+    // ⚠️ 05 v1.0.73 QA15-15: the cap is checked as you type — the max shows before any Give, and Give stays off
+    await expect.soft(page.locator('.dk-why--danger'), 'SM-5 / QA15-15: over the cap → the max, as you type').toContainText(`The most you can give is ${rs(items / 5)}`, { timeout: 10_000 });
+    await expect.soft(give, 'QA15-15: over the cap Give stays off').toHaveAttribute('aria-disabled', 'true');
     // a wrong PIN: no discount
     await page.locator('input[aria-label="Percent"]').fill('15');
     await page.locator('[data-disc-pin]').fill('1234');
@@ -2067,7 +2213,7 @@ test('[05 v1.0.67 golden day 27 · SM-5 (lead B5.2)] Nadia — the custom role "
   sm.nadiaDrawer += paid;
 });
 
-test('[05 v1.0.67 golden day 28 · SM-6 (system map B5.4)] Ali asks a 10 % discount on Counter 2 and keeps the bill open; Imran says no on his phone → "Can\'t close yet: discount waiting for a manager" clears on the open bill at once (no reopen, no reload) and the cash pays it', async ({ request, browser }) => {
+test('[05 v1.0.67 golden day 28 · SM-6 (system map B5.4) · QA15-6, QA15-14] Ali asks a 10 % discount on Counter 2 and the bill stays open (nothing else opens); Imran says no on his phone → "Can\'t close yet: discount waiting for a manager" clears on the open bill at once (no reopen, no reload), the notice names the token, the same bill stays open, and the cash pays it', async ({ request, browser }) => {
   test.fail(SM_FAIL_FIRST, 'SM-6: fails on the base (fail first)');
   await ali.signIn(request);
   const b = await key(request, 'Token SM6', [['Chicken Tikka', 1], ['Raita', 1]], 500, { name: 'Walk-in' });
@@ -2084,11 +2230,17 @@ test('[05 v1.0.67 golden day 28 · SM-6 (system map B5.4)] Ali asks a 10 % disco
     const asked = page.waitForResponse((r) => r.url().endsWith('/commands/apply-discount'));
     await page.locator('[data-disc-ask]').click();
     const alert_id = ((await (await asked).json()) as { data: { result: { pending: { alert_id: string } } } }).data.result.pending.alert_id;
-    await openOnDesk(page, tokenId(b));
+    // ⚠️ 05 v1.0.73 QA15-6 (MAJOR): asking keeps THIS bill open — nothing opens by itself (was: the next bill opened)
+    const shownToken = new RegExp(`^(Token )?${tokenId(b)}$`);
+    await page.waitForTimeout(1_500);
+    await expect.soft(page.locator('.dk-bh .dk-id'), 'QA15-6: the asked bill stays open').toHaveText(shownToken);
     await expect(page.locator('.dk-pay'), 'the bill waits for the manager').toContainText('discount waiting for a manager', { timeout: 15_000 });
     await imran.signIn(request);
     await imran.ok(request, 'AnswerRequest', { alert_id, decision: 'reject', method: 'pin', pin: PEOPLE.imran.pin });
     await expect.soft(page.locator('.dk-pay'), 'SM-6: the no clears the wait on the open bill at once').not.toContainText('discount waiting for a manager', { timeout: 6_000 });
+    // ⚠️ 05 v1.0.73 QA15-14 / QA15-6: the no names its bill, and the same bill is still open (nothing opened by itself)
+    await expect.soft(page.locator('.tk-toast'), 'QA15-14: the rejection names its bill').toContainText(new RegExp(`Discount rejected · (Token )?${tokenId(b)}`), { timeout: 10_000 });
+    await expect.soft(page.locator('.dk-bh .dk-id'), 'QA15-6: after the answer the same bill is open').toHaveText(shownToken);
     await expect.soft(page.locator('.dk-method[data-method="cash"]'), 'SM-6: the bill can be paid').not.toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
   } finally {
@@ -2140,6 +2292,8 @@ test('[05 v1.0.67 golden day 29 · SM-3 (system map B2.7)] the customer display 
       await panel.getByRole('button', { name: /^Paid · print receipt/ }).click();
       await expect.soft(display.locator('[data-cd-thanks]'), 'SM-3: Thank you').toContainText('Thank you', { timeout: 10_000 });
       await expect.soft(display.locator('[data-cd-thanks]'), 'SM-3: Thank you · the amount').toContainText(rs(total));
+      // ⚠️ 05 v1.0.73 QA15-9: the method with the amount ("Thank you · Cash · Rs X", "… · Card · HBL · …")
+      await expect.soft(display.locator('[data-cd-method]'), 'QA15-9: the thanks names the method').toContainText(how === 'cash' ? 'Cash' : 'HBL');
       ledger.invoices.push({ bill: lb.label, by: 'ali', minor: total, at: now(), mode: how === 'cash' ? 'cash' : 'card' });
       if (how === 'cash') ledger.drawer.ali += total;
       await panel.getByRole('button', { name: 'Next customer' }).click();
@@ -2206,7 +2360,7 @@ function optionsUnder(text: string, item: RegExp): string[] {
   return out;
 }
 /** the lines of a check bill / receipt add up: Items + service charge + tax + rounding = the method's total (SC-2) */
-const linesSum = (text: string) => (paperLine(text, /Items/) ?? 0) + (paperLine(text, /Service charge/) ?? 0) + (paperLine(text, /Sales tax 16% \(cash\)/) ?? 0) + (paperLine(text, /Rounding/) ?? 0);
+const linesSum = (text: string) => (paperLine(text, /Items/) ?? 0) + (paperLine(text, /Service charge(?: \(share\))?/) ?? 0) + (paperLine(text, /Sales tax 16% \(cash\)/) ?? 0) + (paperLine(text, /Rounding/) ?? 0);
 
 test('[05 v1.0.69 golden day 32 · DQ2-1 (D2-18, D1-7), DQ2-2, DQ2-3 (D2-42, D1-36)] modifiers on every paper and the desk, name only: T3 has 4 Roghni Naan + Add butter (priced, Rs 20) and a Chicken Karahi Half Hot (free); Owais asks for the bill on his tablet; Ali opens T3 on Counter 2 (the options under their lines), prints the check bill, takes cash → the receipt and its DUPLICATE; a takeaway with the same options paid on the desk; 1 buttered naan returned → the credit note. Whole rupees everywhere (paise only on the tax / rounding lines, D2-42 by design); every paper adds up; no amount changes', async ({ request, browser }) => {
   test.fail(DQ2_FAIL_FIRST, 'DQ2-1: fails on the base (fail first)');
@@ -2448,10 +2602,692 @@ test('[05 v1.0.70 golden day 34 · QA12-3 MAJOR] an approved return\'s cash back
   }
 });
 
+// ⚠️ 05 v1.0.71 (desk-qa13-fix lane, same "fail first" process): GD_QA13_FAIL_FIRST=1 marks this lane's steps test.fail
+const QA13_FAIL_FIRST = process.env['GD_QA13_FAIL_FIRST'] === '1';
+
+test('[05 v1.0.71 golden day 35 · QA13-11 BLOCKER] Ali takes a cash bill with change given (Rs 1,000 for a token), in the shift where he gave cash back (step 34): his shift report slip (step 10) takes the change off ONCE and adds up', async ({ request }) => {
+  const tk = await key(request, 'Token Q13 (change)', [['Chicken Tikka', 1], ['Naan', 2]], 500, { name: 'Walk-in' });
+  await ali.signIn(request);
+  const due = dueAt(await billOf(request, tk, ali), 'cash')!;
+  const tendered = Math.ceil(due / (1_000 * RS)) * 1_000 * RS + (due % (1_000 * RS) === 0 ? 1_000 * RS : 0);
+  const paid = await take(request, ali, tk, 'cash', { tendered });
+  expect(tendered - paid, 'QA13-11: change was given').toBeGreaterThan(0);
+  await closeSplit(request, ali, tk);
+  ledger.invoices.push({ bill: tk.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+  // take() counted what was applied to the bill (tendered − change) in Ali's drawer, never the tendered
+});
+
+test('[05 v1.0.71 golden day 36 · QA13-7 / QA13-12 MAJOR, QA13-10] the counter printer OFF: Owais prints T1\'s check bill from his tablet → the tablet and Counter 2 both say "Not printed · Counter printer" and the bill is asked on both; the printer back → both "Printed"; a round added → "Old amount — print again" on both; Counter 2\'s exact search + Enter opens another bill over T1', async ({ request, browser }) => {
+  test.fail(QA13_FAIL_FIRST, 'QA13-7 / QA13-12 / QA13-10: fails on the base (fail first)');
+  const { counter } = g.printers;
+  await owais.signIn(request);
+  await ali.signIn(request);
+  // T1 was paid in step 19: cleaned, then seated again
+  await owais.ok(request, 'CleanTable', { table_id: tableId('T1'), seating_id: (ledger.bills.get('T1')!.ref as { seating_id: string }).seating_id, unserved_ok: true });
+  const t1 = await dineIn(request, 'T1 (QA13)', ['T1'], [['Chicken Tikka', 1], ['Naan', 2]], 500, 2);
+  const seating_id = (t1.ref as { seating_id: string }).seating_id;
+  // ⚠️ 02a v1.1.32 DN-98 (QA24-4): food done at the Pass is Food ready, which leads the tile's face before Bill asked
+  // (DN-60); the guests ate before asking for the check bill — T1's food is served, so the tile reads the ask
+  const t1Order = t1.order_ids[0]!;
+  await owais.ok(request, 'MarkServed', { lines: [{ order_id: t1Order, order_item_ids: lineIds(t1Order, t1.lines).map((l) => l.order_item_id) }] });
+  const askedAt = async () => (await ali.query<{ bills: Array<{ seating_id: string | null; asked_at: number | null }> }>(request, 'open-bills')).bills.find((b) => b.seating_id === seating_id)?.asked_at ?? null;
+  expect(await askedAt(), 'T1 not asked yet').toBeNull();
+  await counter.down();
+  const c2 = await deviceScreen(browser, g.counter2);
+  const tab = await deviceScreen(browser, g.tablet, { width: 1280, height: 800 });
+  try {
+    await signInScreen(c2.page, ali);
+    await openOnDesk(c2.page, 'T1');
+    await signInScreen(tab.page, owais);
+    await tab.page.evaluate(() => (window.location.hash = '#/tables?floor=GF_0'));
+    const tile = tab.page.locator(`[data-table="${tableId('T1')}"]`).first();
+    await expect(tile).toBeVisible({ timeout: 15_000 });
+    await tile.click();
+    const sh = tab.page.locator('section.tv[role="dialog"]');
+    await sh.locator('button[data-slot="bill"]').click();
+    // every text the tablet ever shows from here (the "sent" line lasts only until the job's frame: no visibility poll can catch it)
+    await tab.page.evaluate(() => {
+      const w = window as unknown as { __seen: string[] };
+      w.__seen = [];
+      new MutationObserver(() => w.__seen.push(document.body.innerText)).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    const printed = tab.page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/print-check-bill'), { timeout: 20_000 });
+    await sh.locator('[data-print-check]').click();
+    expect((await printed).status()).toBe(200);
+    // QA13-7: the tablet never says printed while the printer is off — "sent", then Not printed · Counter printer
+    await expect(tab.page.getByText('Not printed · Counter printer').first(), 'QA13-7: the tablet says Not printed · Counter printer').toBeVisible({ timeout: 20_000 });
+    const seen = await tab.page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+    expect.soft(seen.some((t) => t.includes('Check bill sent to Counter printer')), 'QA13-7: the tablet said sent first (a reply is queued, never printed)').toBe(true);
+    expect.soft(seen.some((t) => /Printed at Counter printer/.test(t)), 'QA13-7: never "Printed at", not even for a moment').toBe(false);
+    await expect.soft(tab.page.getByText(/Printed at Counter printer/), 'QA13-7: never "Printed at" while off').toHaveCount(0);
+    await expect(c2.page.locator('[data-check-print]'), 'QA13-7: the desk says Not printed · Counter printer').toContainText('Not printed · Counter printer', { timeout: 20_000 });
+    // QA13-12: one ask rule — printing a check bill from any device asks the bill everywhere
+    await expect.poll(askedAt, { timeout: 15_000, message: 'QA13-12: the desk\'s open-bills has the ask' }).not.toBeNull();
+    await sh.getByRole('button', { name: 'Close' }).first().click().catch(() => undefined);
+    await expect.poll(async () => (await tile.getAttribute('aria-label')) ?? '', { timeout: 20_000, message: 'QA13-12: the tablet tile says Bill asked' }).toMatch(/Bill asked/);
+    // the printer comes back: both say printed, live
+    minutes(1);
+    await counter.up();
+    minutes(1);
+    await expect(tab.page.getByText('Check bill printed').first(), 'QA13-7: the tablet follows the late print to "Check bill printed"').toBeVisible({ timeout: 45_000 });
+    await expect(c2.page.locator('[data-check-print="printed"]'), 'QA13-7: the desk follows the late print to Printed').toBeVisible({ timeout: 30_000 });
+    // a round added after the print → Old amount — print again, on both
+    minutes(1);
+    const round2 = oid('T1 (QA13)');
+    await owais.ok(request, 'SubmitOrder', { order_id: round2, order_type: 'dine_in', table_id: tableId('T1'), seating_id, lines: lineIds(round2, [['Soft drink', 1]]) });
+    g.cook(round2, lineIds(round2, [['Soft drink', 1]]).map((l) => l.order_item_id));
+    t1.lines = [...t1.lines, ['Soft drink', 1]];
+    t1.order_ids.push(round2);
+    await expect.soft(c2.page.locator('[data-check-print="old"]'), 'QA13-7: the desk says Old amount — print again').toContainText('Old amount — print again', { timeout: 20_000 });
+    await expect.poll(async () => (await tile.getAttribute('aria-label')) ?? '', { timeout: 20_000, message: 'QA13-7: the tablet says Old amount — print again' }).toMatch(/Old amount — print again/);
+    // QA13-10: T1 open on Counter 2; the exact search of another open bill + Enter opens THAT bill
+    const other = await key(request, 'Token Q13 (search)', [['Naan', 1]], 500, { name: 'Walk-in' });
+    const q = c2.page.locator('input[data-q]');
+    await q.fill(`token ${other.token}`);
+    await expect(deskRow(c2.page, String(other.token))).toBeVisible({ timeout: 15_000 });
+    await q.press('Enter');
+    await expect(c2.page.locator('.dk-bh .dk-id'), 'QA13-10: Enter opened the exact match over the open T1').toHaveText(new RegExp(`^(#|Token )?${other.token}$`), { timeout: 15_000 });
+    const paidOther = await take(request, ali, other, 'cash');
+    await closeSplit(request, ali, other);
+    ledger.invoices.push({ bill: other.label, by: 'ali', minor: paidOther, at: now(), mode: 'cash' });
+  } finally {
+    await counter.up();
+    await tab.context.close();
+    await c2.context.close();
+  }
+  const paid = await take(request, ali, t1, 'cash');
+  await closeSplit(request, ali, t1);
+  ledger.invoices.push({ bill: t1.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+});
+
+// ------------------------------------------------------------------------------------------------ ⚠️ 05 v1.0.72 QA round 14 (desk lane)
+
+// ⚠️ 05 v1.0.72 QA14-12 (MAJOR, owner ruling A; lead Q1): T8's 4 Naan were held ("not sent to the kitchen") yet charged
+// by card with no prompt. Paying a bill with held lines asks first: Send now fires them (never silent); Remove from bill
+// takes them off (02b's own removal, only by this counter's pay hold, only still-held lines): the bill's amount drops by
+// exactly their value (by design), the Money trail says so and the waiter's tablet is told. A held round is never carried.
+test('[05 v1.0.72 golden day 38 · QA14-12 MAJOR (owner ruling A, lead Q1)] held lines at pay: T3 has 4 Naan HELD and T1 2 Soft drinks HELD; the day close refuses to carry T3 and names the held Naan; Ali on Counter 2: T3 Cash → "4 items held, not sent yet." → Send now (fired, a toast) → paid; T1 Cash → "2 items held" → Remove from bill → T1 back to its amount without them; the Money trail "Held items removed at pay"; Owais\'s tablet "2 items removed at the counter"', async ({ request, browser }) => {
+  await owais.signIn(request);
+  await imran.signIn(request);
+  await ali.signIn(request);
+  // T3 (cleared in step 32): a sent round, then Owais HOLDS 4 Naan
+  const t3 = await dineIn(request, 'T3 (QA14 send)', ['T3'], [['Chicken Tikka', 1]], 500, 2);
+  const s3 = (t3.ref as { seating_id: string }).seating_id;
+  const h3 = oid('T3 QA14 held');
+  await owais.ok(request, 'SubmitOrder', { order_id: h3, order_type: 'dine_in', table_id: tableId('T3'), seating_id: s3, hold: true, lines: lineIds(h3, [['Naan', 4]]) });
+  t3.lines = [...t3.lines, ['Naan', 4]];
+  t3.order_ids.push(h3);
+  // T1 (paid in step 36): cleared, seated again; a sent round, then 2 Soft drinks HELD
+  await owais.ok(request, 'CleanTable', { table_id: tableId('T1'), seating_id: (ledger.bills.get('T1 (QA13)')!.ref as { seating_id: string }).seating_id, unserved_ok: true });
+  const t1 = await dineIn(request, 'T1 (QA14 remove)', ['T1'], [['Chicken Tikka', 1], ['Naan', 2]], 500, 2);
+  const s1 = (t1.ref as { seating_id: string }).seating_id;
+  const dueBase = dueAt(await billOf(request, t1, ali), 'cash')!;
+  const h1 = oid('T1 QA14 held');
+  await owais.ok(request, 'SubmitOrder', { order_id: h1, order_type: 'dine_in', table_id: tableId('T1'), seating_id: s1, hold: true, lines: lineIds(h1, [['Soft drink', 2]]) });
+  const dueWith = dueAt(await billOf(request, t1, ali), 'cash')!;
+  expect(dueWith, 'T1: the held drinks are on the bill').toBeGreaterThan(dueBase);
+  // the day close never carries a held round: refused, naming it (nothing carried)
+  const carried = await imran.command(request, 'CarryOverOrders', { order_ids: t3.order_ids, reason_code: 'customer_will_pay_later' });
+  expect.soft(carried.status, 'QA14-12: a bill with held lines is never carried').toBe(409);
+  expect.soft(carried.body.error?.code).toBe('DAY_CLOSE_BLOCKED');
+  expect.soft(carried.body.error?.details?.['reason'], 'QA14-12: the reason is the held lines').toBe('held_items');
+  const listed = (carried.body.error?.details?.['orders'] ?? []) as Array<{ order_id: string; lines: Array<{ name: string; units: number }> }>;
+  expect.soft(listed.map((o) => [o.order_id, o.lines.map((l) => `${l.units} × ${l.name}`)]), 'QA14-12: the held Naan are listed').toEqual([[h3, ['4 × Naan']]]);
+  const seatingOrders = (seating_id: string) => owais.query<{ orders: Array<{ order_id: string; held: boolean; held_removed?: number }> }>(request, `seating-orders?seating_id=${encodeURIComponent(seating_id)}`);
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    const dlg = page.locator('[data-held-dlg]');
+    // T3: Cash → the question first; Send now → the Naan fire (the toast says so); the bill keeps its amount
+    await openOnDesk(page, 'T3');
+    await page.locator('[data-method="cash"]').click();
+    await expect(dlg, 'QA14-12: Cash on T3 asks first').toBeVisible({ timeout: 10_000 });
+    await expect.soft(dlg.locator('h2')).toHaveText('4 items held, not sent yet.');
+    await expect.soft(dlg.locator('[data-held-send]')).toContainText('Send now');
+    await expect.soft(dlg.locator('[data-held-remove]')).toContainText('Remove from bill');
+    await dlg.locator('[data-held-send]').click();
+    await expect(dlg).toHaveCount(0, { timeout: 15_000 });
+    await expect.soft(page.locator('body'), 'QA14-12: Send now is never silent').toContainText('Held items sent to the kitchen (4)', { timeout: 10_000 });
+    // sent: no longer held (the kitchen fires it on its own plan, 03a)
+    expect.soft((await seatingOrders(s3)).orders.find((o) => o.order_id === h3)?.held, 'QA14-12: Send now sent the held Naan').toBe(false);
+    // T1: Cash → the question; Remove from bill → the drinks are gone; the bill is back to its amount without them
+    await openOnDesk(page, 'T1');
+    await page.locator('[data-method="cash"]').click();
+    await expect(dlg, 'QA14-12: Cash on T1 asks first').toBeVisible({ timeout: 10_000 });
+    await expect.soft(dlg.locator('h2')).toHaveText('2 items held, not sent yet.');
+    const removed = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/remove-items'), { timeout: 20_000 });
+    await dlg.locator('[data-held-remove]').click();
+    expect((await removed).status(), 'QA14-12: Remove from bill (lead Q1: the pay-hold holder, still-held lines)').toBe(200);
+    await expect(dlg).toHaveCount(0, { timeout: 15_000 });
+    const after = await billOf(request, t1, ali);
+    expect.soft(JSON.stringify(after).includes(`${h1}-L0`), 'QA14-12: the held drinks are off the bill').toBe(false);
+    expect.soft(dueAt(after, 'cash'), 'QA14-12: T1 is back to its amount without the drinks (an amount change by design)').toBe(dueBase);
+  } finally {
+    await c2.context.close();
+  }
+  // both bills paid in cash; the ledger has them
+  for (const b of [t3, t1]) {
+    const paid = await take(request, ali, b, 'cash');
+    await closeSplit(request, ali, b);
+    ledger.invoices.push({ bill: b.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+  }
+  expect.soft((await seatingOrders(s1)).orders.some((o) => o.held_removed === 2), 'QA14-12: the tablet\'s read names the 2 removed items').toBe(true);
+  // the waiter's tablet: "2 items removed at the counter" on T1; Imran's Money trail: the removal, who and how much
+  const tab = await deviceScreen(browser, g.tablet, { width: 1280, height: 800 });
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    await signInScreen(tab.page, owais);
+    await tab.page.evaluate(() => (window.location.hash = '#/tables?floor=GF_0'));
+    const tile = tab.page.locator(`[data-table="${tableId('T1')}"]`).first();
+    await expect(tile).toBeVisible({ timeout: 15_000 });
+    await tile.click();
+    await expect.soft(tab.page.locator('section.tv[role="dialog"]'), 'QA14-12: the waiter is told').toContainText('2 items removed at the counter', { timeout: 15_000 });
+    await signInScreen(phone.page, imran);
+    await phone.page.evaluate(() => (window.location.hash = '#/trail'));
+    await expect.soft(phone.page.locator('main'), 'QA14-12: the Money trail row').toContainText('Held items removed at pay', { timeout: 15_000 });
+  } finally {
+    await tab.context.close();
+    await phone.context.close();
+  }
+  // T3 is cleared again (day 2 seats T3)
+  await imran.signIn(request);
+  await imran.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: s3, unserved_ok: true });
+});
+
+// ⚠️ 05 v1.0.77 QA17-F1 (lead 9 Dec, desk bug): a held round fired by a PART payment read held = 1 until the whole bill
+// was paid — the desk asked "N items held, not sent yet · Send now" for food already in the kitchen and the day close
+// listed it as held. Once fired by any path it is held nowhere.
+test('[05 v1.0.77 golden day 38b · QA17-F1] T3 split by item: Owais\'s HELD 2 Naan alone on Person 1, the Tikka on Person 2; Ali takes Person 1 in cash → the Naan fire (PAID); the round is held nowhere — the seating\'s orders, the day close\'s held list, and Counter 2 asks nothing at Cash for Person 2 (never "Send now" for food in the kitchen)', async ({ request, browser }) => {
+  await owais.signIn(request);
+  await imran.signIn(request);
+  await ali.signIn(request);
+  const t3 = await dineIn(request, 'T3 (QA17-F1)', ['T3'], [['Chicken Tikka', 1]], 500, 2);
+  const s3 = (t3.ref as { seating_id: string }).seating_id;
+  const h = oid('T3 QA17-F1 held');
+  await owais.ok(request, 'SubmitOrder', { order_id: h, order_type: 'dine_in', table_id: tableId('T3'), seating_id: s3, hold: true, lines: lineIds(h, [['Naan', 2]]) });
+  t3.lines = [...t3.lines, ['Naan', 2]];
+  t3.order_ids.push(h);
+  const v = await billOf(request, t3, ali);
+  const ids = (n: string) => v.lines.filter((l) => l.name === n).map((l) => ({ order_item_id: l.order_item_id, units: l.units }));
+  await ali.ok(request, 'SetSplits', { bill_ref: t3.ref, mode: 'items', splits: [{ split_no: 1, lines: ids('Naan') }, { split_no: 2, lines: ids('Chicken Tikka') }] });
+  // Person 1 in cash (the hub's own path: the payment completing the split fires the held round, DN-B61)
+  const p1 = await take(request, ali, t3, 'cash', { split_no: 1 });
+  await closeSplit(request, ali, t3, 1);
+  ledger.invoices.push({ bill: t3.label, by: 'ali', minor: p1, at: now(), mode: 'cash' });
+  const seatingOrders = await owais.query<{ orders: Array<{ order_id: string; held: boolean; held_paid?: string | null }> }>(request, `seating-orders?seating_id=${encodeURIComponent(s3)}`);
+  const round = seatingOrders.orders.find((o) => o.order_id === h);
+  expect.soft(round?.held, 'QA17-F1: the fired round is not held (the bill is still open)').toBe(false);
+  expect.soft(round?.held_paid, 'DN-B49: it reads as sent at pay, never silently').toBe('plain');
+  const x = await imran.query<{ held_orders?: Array<{ order_id: string }> }>(request, 'x-report');
+  expect.soft((x.held_orders ?? []).map((o) => o.order_id), 'QA17-F1: the day close does not list it as held').not.toContain(h);
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    await openOnDesk(page, 'T3');
+    await expect.soft(page.locator('.dk-ln').filter({ hasText: 'Naan' }).filter({ hasText: /Held/ }), 'QA17-F1: no "Held" on the fired Naan').toHaveCount(0);
+    await page.locator('[data-method="cash"]').click();
+    await expect.soft(page.locator('.tk-notes button').first(), 'QA17-F1: Cash opens the pay panel').toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('[data-held-dlg]'), 'QA17-F1: never "Send now" for food already in the kitchen').toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+  } finally {
+    await c2.context.close();
+  }
+  // Person 2 paid; T3 cleared again (day 2 seats T3)
+  const p2 = await take(request, ali, t3, 'cash', { split_no: 2 });
+  await closeSplit(request, ali, t3, 2);
+  ledger.invoices.push({ bill: t3.label, by: 'ali', minor: p2, at: now(), mode: 'cash' });
+  await imran.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: s3, unserved_ok: true });
+});
+
+// ⚠️ 05 v1.0.74 (QA round 16, the desk rows): the MAJOR rows played on the golden day. GD_QA16_FAIL_FIRST=1 marks them
+// test.fail (run on the lane's base they fail without stopping the serial day; the plain run is the gate).
+/** the desk's name of an open-bills identifier ("#12" is "Token 12" on the rail) */
+const railName = (identifier: string) => identifier.replace(/^#(\d+)$/, 'Token $1');
+
+test('[05 v1.0.74 golden day 40 · QA16-6 MAJOR, QA16-5 MAJOR] Sana (Counter 1) is taking payment for every waiting bill; Ali pays a token in cash on Counter 2 → the automatic pick never opens a bill Counter 1 is paying (the next free one, or "All waiting bills are open at another counter"); opened by hand it still says "Counter 1 (Sana) is taking payment". Owais asks for T3\'s bill while Counter 2 has T3 open → T3 moves to Waiting to pay at once on BOTH counters and their To pay counts are equal', async ({ request, browser }) => {
+  test.fail(QA16_FAIL_FIRST, 'QA16-6, QA16-5: fail on the base (fail first, QA16 process)');
+  await owais.signIn(request);
+  await sana.signIn(request);
+  await ali.signIn(request);
+  // B: the token Ali pays; X: T3 (cleared in step 38), its bill asked — Counter 1 will be paying it
+  const b = await key(request, 'Token QA16-6 B', [['Chai', 1]], 500);
+  const x = await dineIn(request, 'T3 (QA16-6)', ['T3'], [['Chai', 2]], 500, 2);
+  const sx = (x.ref as { seating_id: string }).seating_id;
+  await owais.ok(request, 'RequestBill', { table_id: tableId('T3'), seating_id: sx });
+  await expect.poll(async () => (await openRow(request, x))?.asked_at ?? null, { timeout: 15_000, message: 'X is asked' }).not.toBeNull();
+  // Counter 1 starts paying EVERY waiting bill but B (X among them)
+  type Open = { bill_id: string | null; seating_id: string | null; order_id: string | null; asked_at: number | null; hold: unknown; identifier: string };
+  const open = (await ali.query<{ bills: Open[] }>(request, 'open-bills')).bills;
+  const held: Array<{ name: string; ref: LedgerBill['ref'] }> = [];
+  for (const r of open) {
+    if (r.asked_at === null || r.hold !== null || r.order_id === (b.ref as { order_id: string }).order_id) continue;
+    const ref = r.seating_id !== null ? { seating_id: r.seating_id } : { order_id: r.order_id! };
+    if ((await sana.command(request, 'StartPaying', { bill_ref: ref })).status === 200) held.push({ name: railName(r.identifier), ref });
+  }
+  expect(held.map((h) => h.name), 'Counter 1 is paying X').toContain('T3');
+  const heldNames = new Set(held.map((h) => h.name));
+  const c2 = await deviceScreen(browser, g.counter2);
+  const c1 = await deviceScreen(browser, g.counter1);
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    await recordToasts(page);
+    // Ali pays B in cash, exact (the automatic pick follows after 3 s)
+    await openOnDesk(page, tokenId(b));
+    await page.keyboard.press('/');
+    await expect(page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
+    await page.locator('.tk-notes button').first().click(); // Exact
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
+    const paidB = priced(itemsOf(b.lines), 500, 'cash').total;
+    ledger.drawer.ali += paidB;
+    ledger.invoices.push({ bill: b.label, by: 'ali', minor: paidB, at: now(), mode: 'cash' });
+    // QA16-6: the done screen never offers a bill Counter 1 is paying
+    const offered = flat(await page.locator('[data-next]').first().textContent({ timeout: 2_000 }).catch(() => null));
+    for (const n of heldNames) expect.soft(new RegExp(`${escapeRe(n)}(?!\\d)`).test(offered), `QA16-6: "Next bill" never names ${n} (Counter 1 is paying it): "${offered}"`).toBe(false);
+    // the jump (3 s): the next FREE bill, or nothing and the words
+    await expect(page.locator('.dk-done__hero')).toHaveCount(0, { timeout: 15_000 }).catch(() => undefined);
+    const opened = (await page.locator('.dk-bh .dk-id').count()) > 0 ? flat(await page.locator('.dk-bh .dk-id').first().textContent()) : null;
+    if (opened !== null) expect.soft(heldNames.has(opened), `QA16-6: the automatic pick opened ${opened}, a bill Counter 1 is paying`).toBe(false);
+    else await expect.soft(page.locator('body'), 'QA16-6: nothing free → the words').toContainText('All waiting bills are open at another counter');
+    // opened by hand: it opens, and says who is paying it
+    await openOnDesk(page, 'T3');
+    await expect.soft(page.locator('[data-hold="other"]'), 'QA16-6: by hand → the "X is paying" notice').toContainText(`Counter 1 (${PEOPLE.sana.name}) is taking payment`, { timeout: 10_000 });
+    // Counter 1 lets them all go
+    for (const h of held) {
+      const id = (await sana.query<BillView>(request, `bill?${refQuery(h.ref)}`)).bill_id;
+      if (id !== null) await sana.command(request, 'StopPaying', { bill_id: id });
+    }
+    // X (T3) paid in cash by Ali (the screen's session) and cleared
+    const paidX = await take(request, ali, x, 'cash');
+    await closeSplit(request, ali, x);
+    ledger.invoices.push({ bill: x.label, by: 'ali', minor: paidX, at: now(), mode: 'cash' });
+    await owais.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: sx, unserved_ok: true });
+
+    // ---- QA16-5: T3 (cleared in step 38), still eating; Counter 2 has it open; Owais asks for the bill on his tablet
+    const t3 = await dineIn(request, 'T3 (QA16-5)', ['T3'], [['Chai', 2]], 500, 2);
+    const s3 = (t3.ref as { seating_id: string }).seating_id;
+    try {
+      await signInScreen(c1.page, sana);
+      await toDesk(c1.page);
+      await openOnDesk(page, 'T3');
+      for (const p of [page, c1.page]) await expect(deskRow(p, 'T3').first(), 'T3 is still eating (not asked)').toHaveClass(/dk-row--quiet/, { timeout: 15_000 });
+      await owais.ok(request, 'RequestBill', { table_id: tableId('T3'), seating_id: s3 });
+      for (const [p, name] of [[page, 'Counter 2 (T3 open on it)'], [c1.page, 'Counter 1']] as const) await expect.soft(deskRow(p, 'T3').first(), `QA16-5: ${name} moves T3 to Waiting to pay at once`).not.toHaveClass(/dk-row--quiet/, { timeout: 10_000 });
+      const toPay = (p: Page) => p.locator('.dk-seg button:first-child .tk-chip').first().textContent();
+      await expect.poll(async () => [await toPay(page), await toPay(c1.page)].map((s) => flat(s)).join(' = '), { timeout: 10_000, message: 'QA16-5: both counters\' To pay counts are equal' }).toMatch(/^(\d+) = \1$/);
+    } finally {
+      // T3 paid in cash (the ledger has it) and cleared (day 2 seats T3)
+      await ali.signIn(request);
+      const paid = await take(request, ali, t3, 'cash');
+      await closeSplit(request, ali, t3);
+      ledger.invoices.push({ bill: t3.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+      await owais.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: s3, unserved_ok: true });
+    }
+  } finally {
+    await c2.context.close();
+    await c1.context.close();
+  }
+});
+
+test('[05 v1.0.74 golden day 41 · QA16-3 MAJOR] Counter 2\'s takeaway: Chicken Karahi — Half, Hot tapped, then Enter → added WITH Hot (Enter = Add to order, never the focused chip); Send · pay later → the order, the Karahi screen and the kitchen ticket say Hot; paid on the desk → the receipt "+ Hot"', async ({ request, browser }) => {
+  test.fail(QA16_FAIL_FIRST, 'QA16-3: fails on the base (fail first, QA16 process)');
+  await ali.signIn(request);
+  const ticketsBefore = g.kitchenTickets().length;
+  const kds = await kdsScreen(browser);
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await page.addInitScript(() => window.localStorage.setItem('pos.tk.rush', 'off'));
+    await signInScreen(page, ali);
+    await page.evaluate(() => (window.location.hash = '#/takeaway'));
+    await expect(page.locator('.osc--tk, .order--tk-phone')).toBeVisible({ timeout: 15_000 });
+    const karahi = page.locator('.mi[aria-label="Chicken Karahi — Half"]').first();
+    if (!(await karahi.isVisible().catch(() => false))) await page.getByRole('button', { name: /^Karahi\b/ }).first().click();
+    await karahi.click();
+    const hot = page.locator('.tk-chc', { hasText: /^Hot$/ }).first();
+    await expect(hot, 'the item sheet offers the spice').toBeVisible({ timeout: 10_000 });
+    await hot.click();
+    await expect(hot).toHaveAttribute('aria-pressed', 'true');
+    await hot.focus();
+    await page.keyboard.press('Enter'); // QA16-3: Enter = Add to order, the focused Hot chip never takes it
+    await expect(hot, 'the sheet closed: added').toHaveCount(0, { timeout: 10_000 });
+    const submit = page.waitForResponse((r) => r.url().endsWith('/commands/submit-order'));
+    await page.getByRole('button', { name: /^Send · pay later/ }).click();
+    const res = await submit;
+    expect(res.status(), await res.text()).toBe(200);
+    const sent = res.request().postDataJSON() as { payload: { order_id: string; lines: Array<{ order_item_id: string; item_id: string }> } };
+    const order_id = sent.payload.order_id;
+    const line = sent.payload.lines.find((l) => l.item_id === itemId('Chicken Karahi — Half'))!;
+    expect.soft(JSON.stringify(line), 'QA16-3: the line carries Hot').toContain(optionOf('Hot').option_id);
+    const token = ((await res.json()) as { data: { result: { token: number } } }).data.result.token;
+    const tk: LedgerBill & { token: number } = { label: `Token ${token}`, lines: [['Chicken Karahi — Half', 1]], sc_bp: 500, ref: { order_id }, order_ids: [order_id], token };
+    ledger.bills.set(tk.label, tk);
+    // the kitchen: the line fires; the Karahi screen's card and the kitchen ticket say Hot
+    minutes(30);
+    await expect.poll(() => ((g.hub.deps.state.get() as { lines: Record<string, { fired_at: number | null }> }).lines[line.order_item_id]?.fired_at ?? null) !== null, { timeout: 20_000, message: 'the Karahi fired' }).toBe(true);
+    await expect.soft(kds.page.locator(`[data-id="${line.order_item_id}"]`).first(), 'QA16-3: the Karahi screen says Hot').toContainText('Hot', { timeout: 30_000 });
+    await expect.poll(() => g.kitchenTickets().slice(ticketsBefore).join('\n'), { timeout: 30_000, message: 'QA16-3: the kitchen ticket says Hot' }).toMatch(/Karahi[\s\S]*\bHot\b/i);
+    // paid on the desk in cash, exact → the receipt "+ Hot"
+    g.cook(order_id, [line.order_item_id]);
+    const markR = g.mark();
+    await openOnDesk(page, String(token));
+    await page.keyboard.press('/');
+    await expect(page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
+    await page.locator('.tk-notes button').first().click(); // Exact
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
+    const total = priced(priceOf('Chicken Karahi — Half'), 500, 'cash').total;
+    ledger.drawer.ali += total;
+    ledger.invoices.push({ bill: tk.label, by: 'ali', minor: total, at: now(), mode: 'cash' });
+    await expect.poll(() => g.jobs(markR).filter((j) => j.kind_label === 'Receipt').length, { timeout: 20_000 }).toBeGreaterThan(0);
+    const receipt = g.jobs(markR).find((j) => j.kind_label === 'Receipt')!.text;
+    expect.soft(optionsUnder(receipt, /^1 Chicken Karahi/), `QA16-3: the receipt:\n${receipt}`).toEqual(['+ Hot']);
+  } finally {
+    await c2.context.close();
+    await kds.context.close();
+  }
+});
+
+test('[05 v1.0.74 golden day 42 · QA16-10 MAJOR, QA16-27, QA16-8 MAJOR] Imran on Counter 2: a token with a free Gulab Jamun → More › Undo a free item › Comped by mistake › Charge it again → the bill at full price (paid); Ali prints Token 7\'s credit note again from its paid bill → DUPLICATE; Imran\'s Today so far counts the held round removed at pay (step 38) under Voids, as the X', async ({ request, browser }) => {
+  test.fail(QA16_FAIL_FIRST, 'QA16-10, QA16-27, QA16-8: fail on the base (fail first, QA16 process)');
+  await imran.signIn(request);
+  await ali.signIn(request);
+  const tok = await key(request, 'Token QA16-10', [['Gulab Jamun ×2', 1], ['Chai', 1]], 500);
+  const jamun = `${(tok.ref as { order_id: string }).order_id}-L0`;
+  const comp = await imran.ok<{ pending?: { alert_id: string } }>(request, 'CompLine', { order_item_id: jamun, units: 1, reason_code: 'quality' });
+  if (comp.pending !== undefined) await approve(request, imran, comp.pending.alert_id);
+  const full = priced(itemsOf(tok.lines), 500, 'cash').total;
+  expect(dueAt(await billOf(request, tok, ali), 'cash'), 'the Gulab Jamun is free').toBeLessThan(full);
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    // ---- QA16-10: Imran (a manager) on Counter 2 (a kiosk: the names first)
+    await signInScreen(page, imran, true);
+    await openOnDesk(page, tokenId(tok));
+    await page.locator('.dk-acts .tk-btn', { hasText: 'More' }).click();
+    const item = page.locator('[data-more-comp]');
+    await expect(item, 'QA16-10: Undo a free item is offered').toBeVisible({ timeout: 10_000 });
+    await expect.soft(item, 'QA16-10: it works (never off with no reason)').not.toHaveAttribute('aria-disabled', 'true');
+    await item.click();
+    const dlg = page.locator('[data-comp-undo]');
+    await expect(dlg).toBeVisible({ timeout: 10_000 });
+    await expect.soft(dlg.locator('[data-comp-line]')).toHaveText('1 × Gulab Jamun ×2');
+    await dlg.getByRole('button', { name: 'Comped by mistake' }).click();
+    const removed = page.waitForResponse((r) => r.url().endsWith('/commands/remove-comp'), { timeout: 20_000 });
+    await dlg.getByRole('button', { name: 'Charge it again' }).click();
+    expect.soft((await removed).status(), 'QA16-10: RemoveComp taken (a manager: at once)').toBe(200);
+    await expect(dlg).toHaveCount(0, { timeout: 10_000 });
+    await expect.poll(async () => dueAt(await billOf(request, tok), 'cash'), { timeout: 10_000, message: 'QA16-10: the bill is back at full price' }).toBe(full);
+  } finally {
+    await c2.context.close();
+  }
+  // ---- QA16-27: Ali on Counter 2, Token 7's paid bill → each credit note can be printed again (DUPLICATE)
+  const c2b = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2b.page;
+    await signInScreen(page, ali);
+    const mark = g.mark();
+    await openPaid(page, tokenId(tok7));
+    const again = page.locator('[data-credit-reprint]');
+    await expect.soft(again, 'QA16-27: one button per credit note (two Naan returns)').toHaveCount(2, { timeout: 10_000 });
+    await again.first().click();
+    await expect.poll(() => g.jobs(mark).filter((j) => j.kind_label === 'Credit note').map((j) => j.text).join('\n'), { timeout: 20_000, message: 'QA16-27: the credit note printed again, marked DUPLICATE' }).toMatch(/DUPLICATE/);
+  } finally {
+    await c2b.context.close();
+  }
+  // the token paid (full price) in cash by Ali
+  await ali.signIn(request);
+  const paid = await take(request, ali, tok, 'cash');
+  expect.soft(paid, 'QA16-10: paid at full price').toBe(full);
+  await closeSplit(request, ali, tok);
+  ledger.invoices.push({ bill: tok.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+  // ---- QA16-8: Today so far's Voids = the X's voids + the held rounds removed at pay (step 38: 2 Soft drinks)
+  await imran.signIn(request);
+  const xr = (await imran.query<{ report: { voids: Array<{ count: number; value_minor: number }>; held_removed?: { count: number; value_minor: number } } }>(request, 'x-report')).report;
+  expect(xr.held_removed?.count ?? 0, 'step 38 removed a held round at pay').toBeGreaterThan(0);
+  const voids = { count: xr.voids.reduce((a, v) => a + v.count, 0) + (xr.held_removed?.count ?? 0), value: xr.voids.reduce((a, v) => a + v.value_minor, 0) + (xr.held_removed?.value_minor ?? 0) };
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    await signInScreen(phone.page, imran);
+    await phone.page.evaluate(() => (window.location.hash = '#/reports'));
+    const row = phone.page.locator('.dk-kv', { hasText: /^Voids/ }).first();
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await expect.poll(async () => flat(await row.textContent()), { timeout: 10_000, message: `QA16-8: Voids · ${voids.count} · ${rs(voids.value)} (the held round removed at pay included)` }).toMatch(new RegExp(`^Voids\\s*·\\s*${voids.count}\\s*${escapeRe(rs(voids.value))}$`));
+  } finally {
+    await phone.context.close();
+  }
+});
+
+// ⚠️ 05 v1.0.76 (QA round 17, the desk rows): the MAJOR rows played on the golden day. GD_QA17_FAIL_FIRST=1 marks them
+// test.fail (run on the lane's base they fail without stopping the serial day; the plain run is the gate).
+/** both pages' (fake) clocks and the hub clock on by `ms` together, in 3 s steps (the heartbeat's period) */
+async function runPagesOn(pages: Page[], ms: number): Promise<void> {
+  for (let t = 0; t < ms; t += 3_000) {
+    for (const p of pages) await p.clock.runFor(3_000);
+    g.hub.clock.advance(3_000);
+    await pages[0]!.waitForTimeout(200);
+  }
+}
+/** ⚠️ 05 v1.0.76 QA17-19: at the close the manager carries paid food the kitchen has not got yet (a confirm; the golden
+ * kitchen never finishes the day) and ticks "Kitchen still working" (cooking, not handed over, not served or late) */
+async function tickKitchen(page: Page): Promise<void> {
+  const carry = page.locator('[data-kitchen-carry]');
+  if ((await carry.count()) > 0) {
+    await carry.click();
+    await page.locator('[data-kitchen-carry-dlg] [data-kitchen-carry-yes]').click();
+    await expect(page.locator('[data-check-row="kitchen_unfired"]')).toContainText('Carried by the manager');
+  }
+  const tick = page.locator('[data-kitchen-tick] input');
+  if ((await tick.count()) > 0) await tick.check();
+}
+
+test('[05 v1.0.76 golden day 43 · QA17-2 MAJOR, QA17-1 MAJOR] Counter 2 with nothing open: Enter opens the bill waiting longest (the top of Waiting to pay); Ali opens Token QA17-1 and picks Cash, then leaves it (the tester\'s case, past 1 min): the other counters\' open bills show it held by Counter 2 (Ali) the whole time; 3 min with no input → "Still taking payment?"; no answer in 30 s → "Payment let go · nothing was charged here" and the bill is free', async ({ request, browser }) => {
+  test.fail(QA17_FAIL_FIRST, 'QA17-1, QA17-2: fail on the base (fail first, QA17 process)');
+  await sana.signIn(request);
+  await ali.signIn(request);
+  // a token asked (its check bill printed, DB-13)
+  const q = await key(request, 'Token QA17-1', [['Chai', 1]], 500);
+  await sana.ok(request, 'PrintCheckBill', { bill_ref: q.ref });
+  /** what another counter sees: the token's hold on the open-bills read (Counter 1 has no shift open at this hour) */
+  const holdOf = async () => {
+    const rows = (await sana.query<{ bills: Array<{ order_id: string | null; hold: { device_name?: string; staff_name?: string } | null }> }>(request, 'open-bills')).bills;
+    return rows.find((r) => r.order_id === (q.ref as { order_id: string }).order_id)?.hold ?? null;
+  };
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await page.clock.install();
+    await signInScreen(page, ali);
+    // ---- QA17-2: nothing open, Enter (after Esc) → the bill waiting longest
+    await toDesk(page);
+    const top = page.locator('.dk-rail .dk-row .dk-id').first();
+    await expect(top).toBeVisible({ timeout: 15_000 });
+    const opened = page.locator('.dk-bh .dk-id');
+    await expect(opened, 'nothing open').toHaveCount(0);
+    const topText = flat(await top.textContent());
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter');
+    await expect.soft(opened, 'QA17-2: Enter with nothing open opens the bill waiting longest').toHaveText(topText, { timeout: 10_000 });
+    // ---- QA17-1: Ali picks Cash on the token and leaves it
+    await openOnDesk(page, tokenId(q));
+    await page.keyboard.press('/');
+    const cashOn = page.locator('.dk-method.is-sel[data-method="cash"]');
+    await expect(cashOn).toBeVisible();
+    await expect.poll(holdOf, { timeout: 10_000, message: 'QA17-1: the token is held by Counter 2' }).not.toBeNull();
+    // eslint-disable-next-line no-restricted-syntax -- the page's own (fake) clock, read to pause it
+    const at = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(at + 1_000);
+    for (let m = 0; m < 3; m += 1) {
+      await runPagesOn([page], m < 2 ? 60_000 : 57_000);
+      await expect.soft(cashOn, `QA17-1: Counter 2 still on Cash (${m + 1} min untouched)`).toBeVisible();
+      expect.soft(await holdOf(), `QA17-1: still held by Counter 2 (${m + 1} min)`).not.toBeNull();
+    }
+    const ask = page.locator('[data-still-paying]');
+    await expect.soft(ask, 'QA17-1: not asked before 3 min').toHaveCount(0);
+    for (let i = 0; i < 10 && (await ask.count()) === 0; i += 1) await runPagesOn([page], 3_000);
+    await expect(ask, 'QA17-1: 3 min with no input → the ask').toContainText('Still taking payment?');
+    await runPagesOn([page], 24_000);
+    await expect.soft(cashOn, 'QA17-1: within the 30 s answer time the panel stays').toBeVisible();
+    expect.soft(await holdOf(), 'QA17-1: still held while asking').not.toBeNull();
+    await runPagesOn([page], 9_000);
+    await expect.soft(cashOn, 'QA17-1: no answer in 30 s → the panel closed').toHaveCount(0);
+    await expect.soft(page.locator('[data-let-go]'), 'QA17-1: the notice').toContainText('Payment let go · nothing was charged here');
+    await expect.poll(holdOf, { timeout: 5_000, message: 'QA17-1: let go → the bill is free' }).toBeNull();
+  } finally {
+    await c2.context.close();
+    // the token paid in cash by Ali (the ledger has it); any hold left lapses first
+    minutes(1);
+    const paid = await take(request, ali, q, 'cash');
+    await closeSplit(request, ali, q);
+    ledger.invoices.push({ bill: q.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+  }
+});
+
+test('[05 v1.0.76 golden day 44 · QA17-19 MAJOR] Token QA17-19 (Beef Nihari, 2 Chai) is paid; one of its lines waits to fire (not due yet: timed to finish with the other, as the tester\'s karahi) — paid food the kitchen never got; Imran\'s day close on his phone lists it under "Paid food the kitchen never got" and blocks the close; Carry asks "Close the day with paid food not made?" → Yes, carry it → "Carried by the manager"; "Kitchen still working" lists the food still cooking / not handed over and waits for the tick', async ({ request, browser }) => {
+  test.fail(QA17_FAIL_FIRST, 'QA17-19: fails on the base (fail first, QA17 process)');
+  await sana.signIn(request);
+  await ali.signIn(request);
+  await imran.signIn(request);
+  // the token is sent (one line fires, the other waits to finish with it: not fired yet) and paid in cash by Ali
+  const order_id = oid('Token QA17-19');
+  const lines: Lines = [['Beef Nihari', 1], ['Chai', 2]];
+  const r = await sana.ok<{ token?: number }>(request, 'SubmitOrder', { order_id, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: lineIds(order_id, lines) });
+  const u = { label: 'Token QA17-19', lines, sc_bp: 500, ref: { order_id }, order_ids: [order_id], token: r.token ?? null };
+  ledger.bills.set(u.label, u);
+  const paid = await take(request, ali, u, 'cash');
+  await closeSplit(request, ali, u);
+  ledger.invoices.push({ bill: u.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    const x = await imran.query<{ kitchen_open?: { unfired_paid: Array<{ order_id: string }> } }>(request, 'x-report');
+    expect.soft(x.kitchen_open?.unfired_paid.map((o) => o.order_id) ?? [], 'QA17-19: the hub reads the paid food the kitchen never got').toContain(order_id);
+    await signInScreen(phone.page, imran);
+    await phone.page.evaluate(() => (window.location.hash = '#/day-close'));
+    const unfired = phone.page.locator('[data-check-row="kitchen_unfired"]');
+    await expect(unfired, 'QA17-19: the row').toContainText('Paid food the kitchen never got', { timeout: 20_000 });
+    await expect.soft(unfired, 'QA17-19: it blocks the close').toHaveClass(/dk-check--bad/);
+    await expect.soft(phone.page.locator('[data-kitchen-unfired]'), 'QA17-19: it names the token and its food').toContainText(new RegExp(`Token ${tokenId(u)} \\d+ × (Beef Nihari|Chai)`));
+    await expect.soft(phone.page.locator('#dk-close-word'), 'QA17-19: no Close zone').toHaveCount(0);
+    // "Kitchen still working": a warning the manager ticks
+    const working = phone.page.locator('[data-check-row="kitchen"]');
+    await expect.soft(working, 'QA17-19: the Kitchen still working row').toContainText('Kitchen still working');
+    await expect.soft(phone.page.locator('[data-kitchen-item]').first(), 'QA17-19: it lists the food still cooking or waiting').toBeVisible();
+    await phone.page.locator('[data-kitchen-tick] input').check();
+    await expect.soft(working, 'QA17-19: ticked').toContainText('Checked with the kitchen');
+    // the carry, with a confirm
+    await phone.page.locator('[data-kitchen-carry]').click();
+    const dlg = phone.page.locator('[data-kitchen-carry-dlg]');
+    await expect.soft(dlg, 'QA17-19: the confirm').toContainText('Close the day with paid food not made?');
+    await expect.soft(dlg, 'QA17-19: the confirm names the token').toContainText(`Token ${tokenId(u)}`);
+    await dlg.locator('[data-kitchen-carry-yes]').click();
+    await expect.soft(unfired, 'QA17-19: carried by the manager').toContainText('Carried by the manager');
+  } finally {
+    await phone.context.close();
+    // the kitchen makes it (the close in step 10 sees it done, not handed over)
+    g.cook(order_id, lineIds(order_id, lines).map((l) => l.order_item_id));
+  }
+});
+
+/** ⚠️ 05 v1.0.79 QA18-2: a page hidden (a background tab) or shown again — the desk reads its hold when it is shown */
+async function setHidden(page: Page, hidden: boolean): Promise<void> {
+  await page.evaluate((h) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+}
+/** ⚠️ 05 v1.0.79 QA18-2 / QA18-3: a hidden, throttled tab — the page clock (and the hub's) jumps `step` at a time and
+ *  the desk's timers fire at most once per jump (Playwright's fastForward), as a background tab's do */
+async function throttledOn(page: Page, ms: number, step: number): Promise<void> {
+  for (let t = 0; t < ms; t += step) {
+    await page.clock.fastForward(step);
+    g.hub.clock.advance(step);
+    await page.waitForTimeout(200);
+  }
+}
+
+test('[05 v1.0.79 golden day 45 · QA18-2 MAJOR, QA18-3] Ali types a Card · HBL code for Token QA18-2 on Counter 2, then the network goes: (visible page) 12 s → the pay panel closes by 10 s, back → the hold is taken again and the panel returns with the code, "check it"; (hidden, throttled tab: no timer runs through the outage) 25 s → shown again with the hub back → never the old live panel: the hold is taken again first, back with "check it"; 3 min with no input on a hidden, throttled tab → "Still taking payment?" when shown, not 5½ min later', async ({ request, browser }) => {
+  test.fail(QA18_FAIL_FIRST, 'QA18-2, QA18-3: fail on the base (fail first, QA18 process)');
+  await sana.signIn(request);
+  await ali.signIn(request);
+  const q = await key(request, 'Token QA18-2', [['Chai', 1]], 500);
+  await sana.ok(request, 'PrintCheckBill', { bill_ref: q.ref });
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await page.clock.install();
+    await signInScreen(page, ali);
+    await openOnDesk(page, tokenId(q));
+    await page.keyboard.press('*');
+    await page.locator('[data-card-methods] [data-card-method="card"]').click();
+    await page.keyboard.type('HB4501');
+    const cardOn = page.locator('.dk-method.is-sel[data-method="card"]');
+    const code = page.locator('[data-code]');
+    await expect(code).toHaveText('HB4501');
+    const checkIt = 'The code typed before the hub came back is shown — check it, or type the code again.';
+    // eslint-disable-next-line no-restricted-syntax -- the page's own (fake) clock, read to pause it
+    const at = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(at + 1_000);
+    await runPagesOn([page], 3_000); // a heartbeat taken
+    // ---- QA18-2 (visible page): 12 s with no hub → closed by 10 s; back → taken again, "check it"
+    await c2.context.setOffline(true);
+    await runPagesOn([page], 6_000);
+    await expect.soft(cardOn, 'QA18-2: under 10 s the panel stays').toBeVisible();
+    await runPagesOn([page], 6_000);
+    await expect.soft(cardOn, 'QA18-2: 10 s or more with no hub → the panel is closed (visible page)').toHaveCount(0);
+    await c2.context.setOffline(false);
+    for (let i = 0; i < 15 && !(await page.locator('.dk-pay').textContent())?.includes(checkIt); i += 1) await runPagesOn([page], 3_000);
+    await expect.soft(cardOn, 'QA18-2: back, the bill still free → the panel returns').toBeVisible();
+    await expect.soft(code, 'QA18-2: with the code typed').toHaveText('HB4501');
+    await expect.soft(page.locator('.dk-pay'), 'QA18-2: and "check it"').toContainText(checkIt);
+    // ---- QA18-2 (hidden, throttled tab): 25 s with no hub and no timer in between; shown again with the hub back
+    await page.keyboard.press('Backspace'); // the code checked and typed again: the notice goes, the 3 min count starts again
+    await page.keyboard.type('1');
+    await expect(code).toHaveText('HB4501');
+    await runPagesOn([page], 3_000);
+    await expect(page.locator('.dk-pay')).not.toContainText(checkIt);
+    await setHidden(page, true);
+    await c2.context.setOffline(true);
+    await page.clock.fastForward(25_000);
+    g.hub.clock.advance(25_000);
+    await page.waitForTimeout(300);
+    await c2.context.setOffline(false);
+    await setHidden(page, false);
+    for (let i = 0; i < 15 && !(await page.locator('.dk-pay').textContent())?.includes(checkIt); i += 1) await runPagesOn([page], 3_000);
+    await expect.soft(page.locator('.dk-pay'), 'QA18-2: after 25 s in a hidden tab the old panel never goes live again — the hold is taken again, "check it"').toContainText(checkIt);
+    await expect.soft(cardOn, 'QA18-2: the bill still free → back').toBeVisible();
+    await expect.soft(code).toHaveText('HB4501');
+    // ---- QA18-3: 3 min with no input on a hidden, throttled tab (its timers fire every 5 s) → asked when shown
+    const ask = page.locator('[data-still-paying]');
+    await setHidden(page, true);
+    await throttledOn(page, 170_000, 5_000);
+    await expect.soft(ask, 'QA18-3: not asked before 3 min').toHaveCount(0);
+    await expect.soft(cardOn, 'QA18-3: the heartbeat (every throttled tick) keeps the hold').toBeVisible();
+    await throttledOn(page, 15_000, 5_000);
+    await setHidden(page, false);
+    await expect.soft(ask, 'QA18-3: 3 min with no input → "Still taking payment?" (asked at 3 min by wall clock)').toContainText('Still taking payment?', { timeout: 3_000 });
+    await page.locator('[data-still-letgo]').click();
+    await expect.soft(cardOn, 'Let go: the panel closes').toHaveCount(0);
+  } finally {
+    await c2.context.close();
+    minutes(1);
+    const paid = await take(request, ali, q, 'cash');
+    await closeSplit(request, ali, q);
+    ledger.invoices.push({ bill: q.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+  }
+});
+
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8, R10-7] the day close on Imran\'s phone (two tokens unpaid: "1 to fix" from the start, carried to tomorrow; DR-0001 lists them carried over): EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
   test.fail(FAIL_FIRST, 'R11-4, R11-5, R11-6: fails on the base (fail first, QA11 process)');
   await imran.signIn(request);
-  for (const r of await requestsOf(request, imran)) if (r.can_answer && r.kind !== 'petty_cash') await approve(request, imran, r.alert_id);
+  // ⚠️ 03a v1.2.24 LN-10 (owner ruling 17): the day's counter drinks are never tapped Ready here, so they run late like a
+  // dish; "Running late" is a notice the holder answers (Send what's ready / Wait), never a request a manager approves
+  // (R8-6) — it expires at the day close
+  for (const r of await requestsOf(request, imran)) if (r.can_answer && r.kind !== 'petty_cash' && r.kind !== 'slip_warning') await approve(request, imran, r.alert_id);
   for (const r of await requestsOf(request, imran, 'petty_cash')) await imran.command(request, 'AnswerRequest', { alert_id: r.alert_id, decision: 'reject', method: 'pin', pin: PEOPLE.imran.pin });
   // every open bill paid by Ali (cash) on Counter 2
   await ali.signIn(request);
@@ -2506,7 +3342,21 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8,
     if (m !== null) {
       const n = (x: string) => Number(x.replace(/,/g, ''));
       expect.soft(n(m[1]!) - n(m[2]!), 'QA12-11: Cash taken − Cash back = Net cash').toBe(n(m[3]!));
+      // ⚠️ 05 v1.0.71 QA13-11 BLOCKER: Ali gave change (step 35) and cash back (step 34) — the slip's three lines are the
+      // shift's own (THE rule of the close screen: shiftCashLines over the counted shift's read), the change taken off ONCE
+      const after = await ali.query<{ takings: Array<{ payment_class: 'cash' | 'digital'; in_minor: number | null; out_minor: number | null }>; float_minor: number; expected_minor: number; petty: Array<{ kind: string; amount_minor: number }>; cash_to_safe: { amount_minor: number } }>(request, `shift?shift_id=${aliShift.shift_id}`);
+      const lines = shiftCashLines({
+        takings: after.takings,
+        float_minor: after.float_minor,
+        petty_in_minor: after.petty.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount_minor, 0),
+        petty_out_minor: after.petty.filter((x) => x.kind !== 'in').reduce((a, x) => a + x.amount_minor, 0),
+        cash_to_safe_minor: after.cash_to_safe.amount_minor,
+        expected_minor: after.expected_minor,
+      });
+      expect.soft([n(m[1]!) * RS, -n(m[2]!) * RS, n(m[3]!) * RS], 'QA13-11: the slip\'s Cash taken / Cash back / Net cash = the screen\'s (shiftCashLines)').toEqual([lines.cash_taken_minor, -lines.cash_back_minor, lines.net_cash_minor]);
     }
+    const doc = g.jobs(mark12).find((j) => j.kind_label === 'Shift report')!.doc;
+    expect.soft(paperProblems('shift_report', doc), `QA13-11: Ali's shift report adds up on its own:\n${slip}`).toEqual([]);
   }
   // the card totals, typed per card method
   const x = await imran.query<{ report: { payments_by_mode: Array<{ mode_name: string; in_minor: number; out_minor: number }> } }>(request, 'x-report');
@@ -2550,6 +3400,9 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8,
     // Close first — until they are carried to tomorrow
     const unbilledRow = phone2.page.locator('[data-check-row="unbilled"]');
     await expect(unbilledRow).toBeVisible({ timeout: 20_000 });
+    // ⚠️ 05 v1.0.76 QA17-19: Imran ticks "Kitchen still working" first — the "1 to fix" is the unpaid tokens
+    if (!QA17_FAIL_FIRST) await expect.soft(phone2.page.locator('[data-check-row="kitchen"]'), 'QA17-19: the kitchen still working is listed at the close').toBeVisible();
+    await tickKitchen(phone2.page);
     await expect.soft(phone2.page.locator('main'), 'R10-8: "1 to fix" from the start').toContainText(/Close the day · 1 to fix/, { timeout: 10_000 });
     await expect.soft(phone2.page.locator('#dk-close-word'), 'R10-8: no Close zone while a token is unpaid').toHaveCount(0);
     const carryBtn = phone2.page.getByRole('button', { name: 'Carry to tomorrow' }).first();
@@ -2607,6 +3460,7 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8,
 
 test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-7, R10-3] the next day, all through the screens (Day 1 carried Token CA and CB unpaid and Ali\'s Bank / Raast payment still to verify: the desk lists the tokens "From yesterday", Token CA is paid; the day close lists "To verify · from <day 1>" and is never green on it; DR-0002 carries Token CB only and lists the payment to verify): Imran starts the day on Counter 2 → Sana opens her shift with Rs 5,000 on Counter 1 — no Day-1 tokens in Ready / hand over, no Day-1 alerts or toasts → T3 paid in cash, Token 21 by card → Sana closes Rs 10 SHORT (a reason first; Imran signs off on his phone: Short · Rs 10 · the reason) → Imran closes the day on his phone: the card totals start EMPTY → DR-0002 to the rupee', async ({ request, browser }) => {
   test.fail(FAIL_FIRST, 'R11-8, R11-6: fails on the base (fail first, QA11 process)');
+  // (QA16-9: this day's DR-0002 adds up on the base too — the Rs 1 case fails first in domain paper-check.test.ts; here it is a guard)
   minutes(60);
   // the carried tokens are Day 2's business ("From yesterday"), never in Ready / hand over
   const day1Tokens = [...ledger.bills.values()].filter((b) => 'order_id' in b.ref && (b as { token?: number | null }).token != null).map((b) => (b as unknown as { token: number }).token);
@@ -2638,7 +3492,7 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
   await sana.signIn(request);
   await owais.signIn(request);
   minutes(1);
-  const day2 = { cash: 0, card: 0 };
+  const day2 = { cash: 0, card: 0, wallet: 0 };
   const c1 = await deviceScreen(browser, g.counter1);
   try {
     await signInScreen(c1.page, sana);
@@ -2660,7 +3514,9 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
     // ⚠️ 05 v1.0.65 QA10-6 (R10-6): the desk lists Day 1's unpaid tokens apart — "From yesterday" — and its bills load
     await toDesk(page);
     const yesterday = page.locator('[data-from-yesterday]');
-    await expect.soft(yesterday, 'R10-6: a "From yesterday" group').toContainText('From yesterday', { timeout: 15_000 });
+    // ⚠️ 05 v1.0.72 QA14-21: the golden Day 2 has Day 1's date — the group names Day 1's report ("From DR-0001"), never
+    // "From yesterday" on the same date (was: 'From yesterday')
+    await expect.soft(yesterday, 'R10-6 / QA14-21: Day 1\'s tokens apart, named by DR-0001 (same date)').toContainText('From DR-0001', { timeout: 15_000 });
     for (const tok of carriedTokens) await expect.soft(yesterday, `R10-6: Token ${tok} is under From yesterday`).toContainText(new RegExp(`\\b${tok}\\b`));
     await expect.soft(page.locator('body'), 'R10-6: never "Bills didn\'t load"').not.toContainText(/Bills didn.t load/);
     // Token CA is paid today, in cash, on the desk
@@ -2704,6 +3560,14 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
     day2.card = priced(itemsOf(tok21.lines), 500, 'digital').total;
     await expect.soft(page.locator('.dk-done__hero')).toContainText(`Paid · ${rs(day2.card)}`);
     await page.keyboard.press('Escape');
+    // ⚠️ 05 v1.0.74 QA16-9 (MAJOR): DR-0002's case — a day whose payments mix cash, card, a wallet and a carried bill
+    // (Token CA): Token 22 by Easypaisa (Sana), verified by Imran; the paper guard reads DR-0002 exactly (below, step 37)
+    const tok22 = await key(request, 'Token 22 (day 2, wallet)', [['Kheer', 1], ['Chicken Tikka', 1]], 500, { name: 'Wallet customer' });
+    day2.wallet = await take(request, sana, tok22, 'easypaisa');
+    await closeSplit(request, sana, tok22);
+    ledger.invoices.push({ bill: 'Token 22 (day 2, wallet)', by: 'sana', minor: day2.wallet, at: now(), mode: 'easypaisa' });
+    await imran.signIn(request);
+    await imran.ok(request, 'VerifyPayment', { payment_id: (await billOf(request, tok22)).splits[0]!.payments[0]!.payment_id, outcome: 'verified' });
   } finally {
     await c1.context.close();
   }
@@ -2780,10 +3644,12 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
     await hbl.locator('input').press('Enter');
     const meezan = phone.page.locator('[data-card-method="card_meezan"]');
     if ((await meezan.count()) > 0) {
-      await expect.soft(meezan.locator('input'), 'R7-8: Meezan starts empty too').toHaveValue('');
+      // ⚠️ 05 v1.0.72 QA14-28: Meezan's POS total today is Rs 0 — pre-filled 0 (Save records it), never Day 1's figure (was: '')
+      await expect.soft(meezan.locator('input'), 'R7-8 / QA14-28: Meezan (POS Rs 0) starts at 0, never Day 1\'s total').toHaveValue('0');
       await meezan.locator('input').fill('0');
       await meezan.locator('input').press('Enter');
     }
+    await tickKitchen(phone.page); // ⚠️ 05 v1.0.76 QA17-19
     const word = phone.page.locator('#dk-close-word');
     await expect(word).toBeVisible({ timeout: 20_000 });
     await word.fill('CLOSE');
@@ -2796,7 +3662,10 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
   const report = g.jobs(mark).find((j) => /Day report/.test(j.kind_label ?? ''))!.text;
   expect.soft(report, 'Day 2 is DR-0002').toContain('DAY REPORT DR-0002');
   const n = (m: number) => (m / RS).toLocaleString('en-PK');
-  expect.soft(report, `DR-0002 sales = Rs ${n(day2.cash)} cash + Rs ${n(day2.card)} card`).toMatch(new RegExp(`SALES[\\s\\S]*?\\nTotal\\s+${n(day2.cash + day2.card)}\\b`));
+  expect.soft(report, `DR-0002 sales = Rs ${n(day2.cash)} cash + Rs ${n(day2.card)} card + Rs ${n(day2.wallet)} wallet`).toMatch(new RegExp(`SALES[\\s\\S]*?\\nTotal\\s+${n(day2.cash + day2.card + day2.wallet)}\\b`));
+  // ⚠️ 05 v1.0.74 QA16-9: DR-0002 (cash + card + wallet + a carried bill) adds up from its printed lines, exactly
+  const dr2 = g.jobs(mark).find((j) => /Day report/.test(j.kind_label ?? ''))!;
+  expect.soft(paperProblems('day_report', dr2.doc), `QA16-9: DR-0002's lines add up to its Total:\n${report}`).toEqual([]);
   const shifts = report.slice(report.indexOf('SHIFTS'));
   expect.soft(shifts, 'Sana: Rs 10 short against the ledger').toMatch(new RegExp(`${shiftWho('Sana')}\\s+Opening cash\\s+5,000\\s+Expected cash\\s+${n(ledger.drawer.sana)}\\s+Counted\\s+${n(ledger.drawer.sana - 10 * RS)}\\s+Difference\\s+-10`));
   expect.soft(shifts, 'Day 2 lists Sana only (no Day-1 shift)').not.toMatch(/^Ali\b/m);
@@ -2811,7 +3680,52 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
   expect.soft(report, 'R10-6: DR-0002 lists Day 1\'s Bank / Raast still to verify').toMatch(new RegExp(`To verify Bank / Raast Ali from ${day1From()}\\s+${(carry.walletMinor / RS).toLocaleString('en-PK')}`));
 });
 
-test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)] Sana has a Naan in the takeaway cart on Counter 1 while the day is not started; Imran starts Day 3 on Counter 2 → Counter 1 drops "The day hasn\'t started" LIVE (no reload) and can Send; T2 (dine-in) is still unpaid at the close → the phone\'s day close offers "Carry to tomorrow" for it (with Token CB) → DR-0003 lists T2 carried', async ({ request, browser }) => {
+// ⚠️ 05 v1.0.72 QA14-10 (MAJOR; lead Q2): QA marked a wallet payment Not received on the phone at 06:10, between the days;
+// it was never recorded (the POST never reached the hub: NET's request layer). The hub takes a mark between days; the
+// next day's Money trail starts at the previous close (it shows there) and its day report names who marked it.
+const QA14_10_NOTE = 'Bank says no such transfer';
+test('[05 v1.0.72 golden day 39 · QA14-10 MAJOR] between Day 2 and Day 3 (no day open) Imran marks Day 1\'s Bank / Raast payment (still to verify) Not received on his phone, with a reason and a note → the hub takes it (200)', async ({ browser }) => {
+  minutes(10); // some time after DR-0002 (QA marked at 06:10)
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    await signInScreen(phone.page, imran);
+    await phone.page.evaluate(() => (window.location.hash = '#/to-verify'));
+    const row = phone.page.locator('.ph-card', { hasText: `Token ${carry.wallet!.token}` });
+    await expect(row, 'QA14-10: Day 1\'s Raast payment is still to verify between the days').toBeVisible({ timeout: 15_000 });
+    await row.getByRole('button', { name: 'Not received' }).click();
+    const nr = phone.page.locator('[data-not-received]');
+    await expect(nr).toBeVisible();
+    await nr.getByRole('button', { name: 'Not in the account' }).click();
+    await nr.locator('#dk-nr-note').fill(QA14_10_NOTE);
+    const marked = phone.page.waitForResponse((r) => r.url().endsWith('/commands/verify-payment'), { timeout: 20_000 });
+    await nr.locator('.tk-btn--danger').click();
+    expect((await marked).status(), 'QA14-10: the hub takes a mark made between the days').toBe(200);
+    await expect(nr).toHaveCount(0, { timeout: 10_000 });
+  } finally {
+    await phone.context.close();
+  }
+});
+
+test('[05 v1.0.74 golden day 40b · QA16-1 MAJOR] Closed days on Imran\'s phone (DR-0001 and DR-0002 closed): the tapped row opens ITS report — DR-0001 tapped → DR-0001, DR-0002 tapped → DR-0002 (by the DR number, never by the date)', async ({ browser }) => {
+  test.fail(QA16_FAIL_FIRST, 'QA16-1: fails on the base (fail first, QA16 process)');
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    await signInScreen(phone.page, imran);
+    await phone.page.evaluate(() => (window.location.hash = '#/days'));
+    for (const no of [1, 2]) {
+      const dr = `DR-${String(no).padStart(4, '0')}`;
+      const row = phone.page.locator('tr', { hasText: dr }).first();
+      await expect(row, `${dr} is listed`).toBeVisible({ timeout: 15_000 });
+      await row.click();
+      await expect.soft(phone.page.locator(`[data-day-report-no="${no}"]`), `QA16-1: ${dr} tapped → ${dr}'s report`).toBeVisible({ timeout: 10_000 });
+      await expect.soft(phone.page.locator('[data-day-report-no]'), `QA16-1: one report, ${dr}'s`).toHaveCount(1);
+    }
+  } finally {
+    await phone.context.close();
+  }
+});
+
+test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)] Sana has a Naan in the takeaway cart on Counter 1 while the day is not started; Imran starts Day 3 on Counter 2 → Counter 1 drops "The day hasn\'t started" LIVE (no reload) and can Send; T2 (dine-in) is still unpaid at the close → the phone\'s day close offers "Carry to tomorrow" for it (with Token CB) → DR-0003 lists T2 carried; QA15-7 DR-0003 on screen names who marked the wallet money', async ({ request, browser }) => {
   minutes(60);
   const c1 = await deviceScreen(browser, g.counter1);
   try {
@@ -2839,8 +3753,23 @@ test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)]
   } finally {
     await c1.context.close();
   }
+  // ⚠️ 05 v1.0.72 QA14-10 (lead Q2): the mark made between the days is on Day 3's Money trail (it starts at the previous
+  // day's close): "After close · reason · note"; the Money trail badge = its list; Day 3's X names who marked it
+  const ph = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    await signInScreen(ph.page, imran);
+    await ph.page.evaluate(() => (window.location.hash = '#/trail'));
+    await expect.soft(ph.page.locator('main'), 'QA14-10: the between-days mark on the next day\'s Money trail').toContainText(`After close · Not in the account · ${QA14_10_NOTE}`, { timeout: 15_000 });
+    const rows = await ph.page.locator('.dk-tbl tbody tr').count();
+    await ph.page.evaluate(() => (window.location.hash = '#/manager'));
+    await expect.soft(ph.page.locator('button.dk-tool', { hasText: 'Money trail' }).locator('.tk-chip'), 'QA14-10: the Money trail badge = its list').toHaveText(String(rows), { timeout: 15_000 });
+  } finally {
+    await ph.context.close();
+  }
   await owais.signIn(request);
   await imran.signIn(request);
+  const x3 = await imran.query<{ report: { not_received?: { count: number; amount_minor: number } } }>(request, 'x-report');
+  expect.soft(x3.report.not_received, 'QA14-10: Day 3\'s X carries the mark').toMatchObject({ count: 1, amount_minor: carry.walletMinor });
   // ⚠️ 02a v1.1.18 DN-49: its food was never marked served — the manager says "Clean anyway" (unserved_ok)
   await imran.ok(request, 'CleanTable', { table_id: tableId('T2'), seating_id: (ledger.bills.get('T2')!.ref as { seating_id: string }).seating_id, unserved_ok: true });
   await dineIn(request, 'T2 (day 3)', ['T2'], [['Daal Mash', 1], ['Naan', 2]], 500);
@@ -2867,6 +3796,7 @@ test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)]
       await row.locator('input').fill('0');
       await row.locator('input').press('Enter');
     }
+    await tickKitchen(phone.page); // ⚠️ 05 v1.0.76 QA17-19
     const word = phone.page.locator('#dk-close-word');
     await expect(word).toBeVisible({ timeout: 20_000 });
     await word.fill('CLOSE');
@@ -2880,4 +3810,24 @@ test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)]
   expect.soft(report, 'Day 3 is DR-0003').toContain('DAY REPORT DR-0003');
   expect.soft(report, `SM-7: DR-0003 lists T2 carried:\n${report}`).toMatch(/T2[^\n]*carried/);
   expect.soft(report, `SM-7: DR-0003 lists Token ${carry.b!.token} carried`).toMatch(new RegExp(`(#|Token )${carry.b!.token} carried`));
+  // ⚠️ 05 v1.0.72 QA14-10: the day after the mark names it and who marked it
+  expect.soft(report, `QA14-10: DR-0003 — Wallet not received (1) marked by Imran:\n${report}`).toMatch(/Wallet not received \(1\) marked by Imran/);
+  // ⚠️ 05 v1.0.73 QA15-7 (MAJOR): the day report on the SCREEN (the Z list) names the marker too — never "marked by —"
+  await imran.signIn(request);
+  const zl = await imran.query<{ reports: Array<{ z_no: number; report: { not_received?: { marked_by?: string[] } }; staff_names: Record<string, string> }> }>(request, 'z-reports');
+  const dr3 = zl.reports.find((r) => r.z_no === 3);
+  expect.soft((dr3?.report.not_received?.marked_by ?? []).map((id) => dr3!.staff_names[id] ?? '—'), 'QA15-7: DR-0003 on screen — Wallet not received · marked by Imran').toEqual(['Imran']);
+});
+
+// ⚠️ 05 v1.0.71 QA13-11 (lead, required): THE PAPER GUARD over the golden days — every money document the hub printed
+// (receipts, check bills, credit notes, shift reports, Today so far, day reports, all three days) adds up to its own totals
+test('[05 v1.0.71 golden day 37 · QA13-11 GUARD] every printed money document of the golden days adds up to its own totals', async () => {
+  const papers = g.jobs(0).flatMap((j) => {
+    const kind = paperKindOf(j.kind_label, j.doc);
+    return kind === null ? [] : [{ kind, label: j.kind_label, text: j.text, problems: paperProblems(kind, j.doc) }];
+  });
+  expect(papers.length, 'the golden days printed money papers').toBeGreaterThan(20);
+  for (const k of ['receipt', 'check_bill', 'credit_note', 'shift_report', 'day_report'] as const) expect.soft(papers.some((x) => x.kind === k), `the guard read a ${k}`).toBe(true);
+  const bad = papers.filter((x) => x.problems.length > 0);
+  expect(bad.map((x) => `${x.label}: ${x.problems.map((p) => p.rule).join('; ')}\n${x.text}`), 'QA13-11 GUARD: every paper adds up').toEqual([]);
 });

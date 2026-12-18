@@ -80,18 +80,43 @@ test('[QA-R3 UX; 02b v1.0.33 QR3-5] an alert banner on the takeaway screen never
   await signInOn(page, device, lang, 'Owner');
   try {
     await takeawayTab(page);
-    await testAlertTo(page, device.device_id, info.project.name);
-    const banner = page.locator('.abns .abn').first();
-    await expect(banner).toBeVisible({ timeout: 15_000 });
-    // QA-R4: measured inside a retry — the stack may re-render (or a newer banner take the slot) between the two reads
-    await expect(async () => {
-      const b = await banner.boundingBox({ timeout: 1_000 });
-      expect(b, 'the banner box').not.toBeNull();
-      for (const part of ['.tk-ksearch .search', '.menu .pills']) {
-        const box = await page.locator(part).first().boundingBox();
-        if (box !== null) expect(overlaps(b!, box), `the banner covers ${part}`).toBe(false);
-      }
-    }).toPass({ timeout: 10_000 });
+    // ⚠️ QA17 follow-up (lead 9 Dec; CI red twice on tablet-landscape: "boundingBox: Timeout 1000ms" in a 10 s retry —
+    // the test banner hides itself after 4–6 s, so the retry ended up measuring a banner already gone). As UX-8 / #133: a
+    // recorder checks EVERY animation frame the banner is on screen, from its first (rAF: after React's commit, before the
+    // frame paints), for the stack over the item search or the category chips; it fails plainly if the banner never drew.
+    await page.evaluate(() => {
+      type Rec = { frames: number; hits: Array<{ frame: number; part: string }>; stop: boolean };
+      const w = window as unknown as { __qa3Rec: Rec };
+      w.__qa3Rec = { frames: 0, hits: [], stop: false };
+      const tick = () => {
+        const rec = w.__qa3Rec;
+        if (rec.stop) return;
+        const stack = document.querySelector('.abns');
+        if (stack !== null && stack.querySelector('.abn') !== null) {
+          rec.frames += 1;
+          const a = stack.getBoundingClientRect();
+          for (const part of ['.tk-ksearch .search', '.menu .pills']) {
+            const el = document.querySelector(part);
+            if (el === null) continue;
+            const b = el.getBoundingClientRect();
+            if (b.width > 0 && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) rec.hits.push({ frame: rec.frames, part });
+          }
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await testAlertTo(page, device.device_id, `${info.project.name}-${info.repeatEachIndex}-${info.retry}`);
+    type Rec = { frames: number; hits: Array<{ frame: number; part: string }> };
+    const rec = () => page.evaluate(() => (window as unknown as { __qa3Rec: Rec }).__qa3Rec);
+    await expect.poll(async () => (await rec()).frames, { timeout: 15_000, message: 'the alert banner never drew a frame on the takeaway screen' }).toBeGreaterThan(0);
+    // while it shows: up to 10 frames, or until it hides itself (a loaded machine draws only a few frames in 4–6 s)
+    await expect.poll(async () => (await rec()).frames >= 10 || (await page.locator('.abns .abn').count()) === 0, { timeout: 15_000 }).toBe(true);
+    const r = await rec();
+    await page.evaluate(() => {
+      (window as unknown as { __qa3Rec: { stop: boolean } }).__qa3Rec.stop = true;
+    });
+    expect(r.hits.slice(0, 5), `the banner covers the item search or the category chips on ${r.hits.length} of ${r.frames} frames`).toEqual([]);
   } finally {
     await signOut(page, info, lang);
   }

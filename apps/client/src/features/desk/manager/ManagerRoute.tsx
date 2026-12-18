@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RequestView } from '../../alerts/RequestsToAnswer';
-import { alertText, reasonText } from '../../alerts/labels';
+import { alertText, billChip, reasonText } from '../../alerts/labels';
 import { activeModes } from '../../billing/BillScreen';
-import type { BillingTransport } from '../../billing/api';
+import { billingApi, type BillingTransport } from '../../billing/api';
 import { BILL_LIST_FRAMES, SHIFT_FRAMES } from '../../billing/frames';
 import { useShell } from '../../staff/shell/hooks';
 import { dt } from '../i18n';
@@ -14,7 +14,7 @@ import { ManagerHome, type ManagerCan } from './ManagerHome';
 import { MoneyTrail } from './MoneyTrail';
 import { TodaySoFar } from './TodaySoFar';
 import { ToVerify } from './ToVerify';
-import { dayLabel } from './parts';
+import { dayHeader } from './parts';
 
 // 05 v1.0.43 DU-21 – DU-24 / 02b v1.0.37 SH-3: the Manager tools routes inside the staff shell — `#/manager` (home),
 // `#/reports` (Today so far), `#/days` (Closed days), `#/trail` (Money trail), `#/to-verify` (To verify),
@@ -40,10 +40,13 @@ export interface ManagerRouteProps {
 }
 
 /** a 01d request as Manager home lists it (the alert's own texts; the amount from its details) */
-function requestOf(v: RequestView): ManagerRequest {
+export function requestOf(v: RequestView): ManagerRequest {
+  // ⚠️ 05 v1.0.76 QA17 NIT 23: the bill leads when the alert's own words do not name it ("T12 · Void request")
+  const text = alertText(v);
+  const bill = billChip(v.card ?? v.lock);
   return {
     alert_id: v.alert_id,
-    title: alertText(v),
+    title: bill !== null && !text.includes(bill) ? `${bill} · ${text}` : text,
     reason: reasonText(v.card?.details?.reason ?? null, v.card ?? null),
     pct: null, // 01d v1.3.13 card total / % is not on today's request row
     who: v.card?.requester_name ?? v.lock.requester_name ?? null,
@@ -83,15 +86,18 @@ export function ManagerRoute(p: ManagerRouteProps) {
   const [closedHere, setClosedHere] = useState(false);
   useEffect(() => {
     let live = true;
-    void data.today().then((r) => live && r.ok && setDay(dayLabel(r.data.business_date)));
+    // ⚠️ 05 v1.0.72 QA14-21 (MINOR): the X itself (1 read; its `prev_day`) — a same-date Day 2 reads "8 Dec · DR-0002"
+    void billingApi(shell.api as unknown as BillingTransport)
+      .xReport()
+      .then((r) => live && r.ok && setDay(dayHeader(r.data.report.business_date, r.data.prev_day)));
     return () => void (live = false);
-  }, [data]);
+  }, [shell.api, p.dayOpen]); // ⚠️ 05 v1.0.74 QA16-15: read again when the day starts (a same-date Day 2 → DR-0002)
   useEffect(() => {
     const slot = shell.contextSlot;
     if (slot === undefined) return;
-    slot.set({ label: dt('shell.ctx.manager'), token: null, name: null, sub: day === null || p.dayOpen === 'closed' || closedHere ? '' : dt('shell.ctx.manager_sub', { d: day }), screen: 'manager' });
+    slot.set({ label: dt('shell.ctx.manager'), token: null, name: null, sub: day === null || p.dayOpen === 'closed' || closedHere ? '' : dt('shell.ctx.manager_sub', { d: day }), screen: 'manager', ...(p.screen === 'home' ? {} : { home: '/manager' }) }); // ⚠️ 05 v1.0.86 QA23-11
     return () => slot.set(null);
-  }, [shell.contextSlot, day, p.dayOpen, closedHere]);
+  }, [shell.contextSlot, day, p.dayOpen, closedHere, p.screen]);
 
   // ⚠️ 05 v1.0.47 QA-29 (F12): the screens read the hub again on the live bill frames (a payment, a removal, a To
   // verify answer) and on reconnect, as the Cash desk does
@@ -104,13 +110,16 @@ export function ManagerRoute(p: ManagerRouteProps) {
       }),
     [liveBus],
   );
-  const common = { data, online, now, utcOffsetMs: offset, onNavigate: p.onNavigate, toast, live };
+  const common = { data, online, now, utcOffsetMs: offset, onNavigate: p.onNavigate, toast, live, jobs: liveBus }; // ⚠️ 05 v1.0.71 QA13-13: + jobs
   // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a screen read while no day was open reads again once the day starts (Start day on this
   // phone or elsewhere) — never "Bills didn't load" until a manual reload
   const dayKey = p.dayOpen ?? 'unknown';
   // ⚠️ 05 v1.0.70 QA12-16: a day STARTED (closed → open, here or elsewhere) leaves the "Day closed · printing" screen —
   // the day close is mounted afresh for the new day (never keyed on every change: the close itself turns the day closed)
-  const starts = useDayStarts(dayKey, () => setClosedHere(false));
+  const starts = useDayStarts(dayKey, () => {
+    setClosedHere(false);
+    afterDayStart(p.screen, p.onNavigate);
+  });
   switch (p.screen) {
     case 'today':
       return <TodaySoFar key={dayKey} {...common} />;
@@ -128,6 +137,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
           meName={shell.me?.name ?? null}
           exits={p.exits ?? { closeShift: false, ownShift: false, bill: false, requests: false, reports: false }}
           onClosed={() => setClosedHere(true)}
+          minGapHours={shell.config.snapshot()?.day_min_gap_hours ?? null}
         />
       );
     default:
@@ -144,6 +154,14 @@ export function ManagerRoute(p: ManagerRouteProps) {
         />
       );
   }
+}
+
+/**
+ * ⚠️ 05 v1.0.86 QA23-11: a day started (here or elsewhere) while Close the day is on screen — the closed day's page, or
+ * its "closed · printing" — lands on Manager tools: nothing is left to close on a day that has just begun.
+ */
+export function afterDayStart(screen: string | undefined, onNavigate: (path: string) => void): void {
+  if (screen === 'day-close') onNavigate('/manager');
 }
 
 /** ⚠️ 05 v1.0.70 QA12-16: how many times a day STARTED while this screen was up (closed → open) — the day close's key */

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { clock12 } from '../../src/print/render/jobs';
 import { queueTakeawaySlipOnSubmit, slipHookTestHooks, type SubmitSlipInput } from '../../src/print/slip-hook';
 import { hubTime } from '../../src/lib/hub-time';
-import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
 import { append as kdsAppend } from '../kds/fixtures';
@@ -67,7 +67,7 @@ describe('[03c #65] queueTakeawaySlipOnSubmit (hook part)', () => {
     const input = inputOf(order_id);
     const { result, statements } = run(input);
     expect(result).toMatchObject({ printed: true, skipped: null });
-    expect(statements).toBe(4); // ⚠️ 03c v1.0.17 SL-7: + the token read (customer first name, items, total)
+    expect(statements).toBe(5); // ⚠️ 03c v1.0.17 SL-7: + the token read (customer first name, items, total); ⚠️ 03c v1.0.29 PQ17-3: + the amount to pay
     const [job] = slips();
     expect(job!.order_id).toBe(order_id);
     const texts = (JSON.parse(job!.payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text);
@@ -118,7 +118,7 @@ describe('[03c #65] queueTakeawaySlipOnSubmit (hook part)', () => {
     kdsAppend(hub, [{ stream_type: 'order', stream_id: root, event_type: 'OrdersBilled', payload: { order_ids: [root], bill_id: 'BL1' } }]);
     const { result, statements } = run(inputOf(add, { adds_to_order_id: root }));
     expect(result).toMatchObject({ printed: true });
-    expect(statements).toBe(4);
+    expect(statements).toBe(5); // ⚠️ 03c v1.0.29 PQ17-3: + the amount to pay
     expect(slips().at(-1)!.order_id).toBe(root);
   });
 
@@ -150,5 +150,28 @@ describe('[03c #65] queueTakeawaySlipOnSubmit (hook part)', () => {
       }),
     ).toThrow('later validation error');
     expect(slips()).toEqual([]);
+  });
+});
+
+// ⚠️ 03c v1.0.35 PQ24-14 (05 v1.0.88 QA24-14): the slip at send of a counter-only token says "Ready now" — the new
+// order's planned lines (not yet in the engine) with 05's one rule (`counterOnlyLines`)
+describe('[03c v1.0.35 PQ24-14] the slip at send of a counter-only token', () => {
+  const asCounter = (station_id: string) => {
+    const e = branchConfig()!;
+    swapBranchConfig({ ...currentConfigEntry()!, config: { ...e, stations: e.stations.map((s) => (s.station_id === station_id ? { ...s, is_counter: true } : s)) } });
+  };
+  const texts = () => (JSON.parse(slips().at(-1)!.payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text ?? '');
+  it('every new line on a counter station → "Ready now"; one line on a kitchen station → "Ready ~time"', () => {
+    routeDefault();
+    asCounter(FX.station);
+    const a = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;
+    const empty = { lines: {}, orders: {} } as unknown as SubmitSlipInput['state'];
+    run(inputOf(a, { lines: [{ order_item_id: 'A1', station_id: FX.station }], state: empty }));
+    expect(texts()).toContain('Ready now');
+    expect(texts().some((t) => t.startsWith('Ready ~'))).toBe(false);
+    const b = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'B1', item_id: FX.naan }, { order_item_id: 'B2', item_id: FX.naan }] }).order_id;
+    run(inputOf(b, { lines: [{ order_item_id: 'B1', station_id: FX.station }, { order_item_id: 'B2', station_id: FX.zoneStation }], state: empty }));
+    expect(texts()).not.toContain('Ready now');
+    expect(texts().some((t) => t.startsWith('Ready ~'))).toBe(true);
   });
 });

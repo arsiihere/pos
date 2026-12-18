@@ -108,6 +108,7 @@ describe('JWT guard: credential version and forced change', () => {
       modifierGroupId: 'X',
       dealId: 'X',
       recipeId: 'X', // 08b AD-2 (BIds gained recipeId)
+      mealPersonId: 'X', // 08c §6.8 (BIds gained mealPersonId)
       roleId: 'X',
       staffId: 'X',
       refreshToken: 'X',

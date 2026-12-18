@@ -26,6 +26,9 @@ import { seatingCode } from '../identifier.js';
 import {
   currencyExponent,
   DomainError,
+  lineShareOf,
+  returnLineText,
+  type LineShare,
   RETURN_REASONS,
   refundRateParts,
   returnedPart,
@@ -57,10 +60,12 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { canCredit } from '../fiscal/outbox.js';
 import { registerBillKindApply } from '../kinds/seam.js';
+import { refundCancelDrafts } from '../../orders/refund-cancel.js';
 import type { ReturnItemsDetails, ReturnItemsValues } from '../kinds/values.js';
 import { billAccess, ORDERS_OF_BILL, ordersOfBillParams, returnedUnitsOf } from '../queries/bill.js';
 import { billingAt, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
+import { lineWeightsSql } from '../print/line-options.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
 
@@ -107,8 +112,14 @@ SELECT i.invoice_id, i.invoice_ref, i.bill_id, i.split_no, i.business_date, i.or
        i.prices_include_tax, i.subtotal_minor, i.discount_minor, i.service_charge_minor, i.rounding_minor, i.total_minor,
        i.payment_class, i.has_buyer_id, i.buyer_id_refused, i.credited_by, i.doc_json, f.state AS outbox_state,
        b.state AS bill_state, b.sc_bp,
+       -- ⚠️ 05 v1.0.91 QA26-9: the receipt's split plan (an equal / amount split bills each line as a share of it)
+       (SELECT s.plan_json FROM bill_splits s WHERE s.bill_id = i.bill_id AND s.split_no = i.split_no) AS plan_json,
+       -- ⚠️ 05 v1.0.94 D7G-1: the receipt's weighed lines (sale unit, weight) — the request card names the weight
+       ${lineWeightsSql('i.doc_json')} AS weights_json,
        (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units))
           FROM bill_return_lines l JOIN bill_returns r ON r.return_id = l.return_id WHERE r.invoice_id = i.invoice_id) AS returned_json,
+       -- ⚠️ 05 v1.0.86 QA23-7: whether the bill had an approved return before this ask (Whole bill vs item returns)
+       EXISTS (SELECT 1 FROM bill_returns r WHERE r.bill_id = i.bill_id) AS bill_returned,
        (SELECT json_group_array(json_object('mode_id', p.mode_id, 'payment_class', p.payment_class, 'direction', p.direction, 'amount_minor', p.amount_minor))
           FROM (SELECT p.mode_id, p.payment_class, p.direction, p.amount_minor FROM json_each(json_extract(i.doc_json, '$.payment_ids')) j
                 JOIN bill_payments p ON p.payment_id = j.value ORDER BY j.key) p) AS payments_json
@@ -136,10 +147,15 @@ interface InvoiceRow {
   has_buyer_id: number;
   buyer_id_refused: number;
   credited_by: string | null;
+  /** ⚠️ 05 v1.0.86 QA23-7: 1 = the bill has an approved return already */
+  bill_returned: number;
   doc_json: string;
   outbox_state: string | null;
   bill_state: string;
   sc_bp: number;
+  /** ⚠️ 05 v1.0.91 QA26-9: the receipt's split plan (`lineShareOf`) */
+  plan_json: string | null;
+  weights_json: string | null; // ⚠️ 05 v1.0.94 D7G-1
   returned_json: string;
   payments_json: string;
 }
@@ -220,6 +236,17 @@ function requireCreditable(l: Loaded): void {
   }
 }
 
+/**
+ * ⚠️ 05 v1.0.86 QA23-7: THE Whole bill rule — the ask returns every unit left on its receipt and the bill had no approved
+ * return before it (Whole bill on one receipt, or each receipt's ask of Whole bill on a split bill, asked together).
+ * A bill emptied by item returns, one after another, is not one. 0 statements.
+ */
+export function wholeBillAsk(l: Pick<Loaded, 'row' | 'doc' | 'prior'>, lines: ReadonlyArray<{ order_item_id: string; units: number }>): boolean {
+  if (l.row.bill_returned === 1) return false;
+  const asked = unitsMap(lines);
+  return l.doc.lines.every((x) => (asked.get(x.order_item_id) ?? 0) >= x.units - (l.prior.get(x.order_item_id) ?? 0));
+}
+
 const unitsMap = (lines: ReadonlyArray<{ order_item_id: string; units: number }>): Map<string, number> => new Map(lines.map((x) => [x.order_item_id, x.units]));
 
 /**
@@ -287,14 +314,23 @@ function returnFromInvoice(ctx: CommandCtx, p: ReturnPayload): { events: EventDr
     has_note,
     note_id,
     credit_minor,
+    // ⚠️ 05 v1.0.86 QA23-7: a Whole bill ask — everything left on its receipt, the bill untouched by any return before
+    ...(wholeBillAsk(l, lines) ? { whole_bill: true as const } : {}),
   };
   const table_code = tableCodeOf(head);
   // DB-12 details `{ amount, reason, identifier, total }`: `total` waits for 01d DN-4's AlertDetailsBase field (lane note)
   // ⚠️ 05 v1.0.47 QA-14 (F44): + item = what comes back ("1 × Soft drink"), the invoice's line names (≤ 200)
-  const item = lines
-    .map((x) => `${x.units} × ${l.doc.lines.find((d) => d.order_item_id === x.order_item_id)?.name ?? x.order_item_id}`)
-    .join(', ')
-    .slice(0, 200);
+  // ⚠️ 05 v1.0.91 QA26-9: one share of a split line reads "½ of 1 × Chicken Karahi — Half" (returnLineText)
+  const share = lineShareOf(l.row.plan_json === null ? null : JSON.parse(l.row.plan_json));
+  const weighed = l.row.weights_json === null ? {} : (JSON.parse(l.row.weights_json) as Record<string, ['g' | 'ml', number]>);
+  const item = returnItemText(
+    lines.map((x) => ({
+      name: l.doc.lines.find((d) => d.order_item_id === x.order_item_id)?.name ?? x.order_item_id,
+      units: x.units,
+      ...(weighed[x.order_item_id] === undefined ? {} : { sale_unit: weighed[x.order_item_id]![0], quantity: weighed[x.order_item_id]![1] }), // ⚠️ 05 v1.0.94 D7G-1
+    })),
+    share,
+  );
   const details: ReturnItemsDetails = { amount: credit_minor, reason: p.reason_code, ...requestIdentifier(head, table_code), item };
   const display: AlertDisplay = { kind_label_key: 'alert.return_items.lock', table_code, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
   const raised = alerts.raise(ctx, {
@@ -385,10 +421,62 @@ export function applyReturnItems(ctx: AlertApplyCtx<ReturnItemsValues, ReturnIte
     approver_staff_id: answer.answerer_staff_id,
     alert_id: ctx.alert.alert_id,
   });
+  // ⚠️ 03b v1.0.29 KQ14-1, 02a v1.1.20 DN-58 (QA14-14 MAJOR): returned food not yet served is closed in the same batch
+  // (orders/refund-cancel.ts: "Refunded · don't cook"; no money). ⚠️ 05 v1.0.84 QA22-1 / 03b v1.0.38 KQ22-1: per LINE —
+  // each line every live sale invoice carrying it has returned in full, on every return (was: only once the whole bill
+  // was returned). +1 statement (the bill's live invoices with their returned units)
+  const closing = returnedLines(ctx.tx.db, row.bill_id, row.invoice_id, unitsMap(lines));
   return [
     draftOf(InvoiceCredited, { stream_type: 'bill', stream_id: row.bill_id, payload: credit, ...env }),
     draftOf(ItemsReturned, { stream_type: 'bill', stream_id: row.bill_id, payload: returned, ...env }),
+    ...(closing.length > 0 ? refundCancelDrafts(ctx.tx.db, ctx.state, closing, env, now, ctx.alert.alert_id) : []),
   ];
+}
+
+/** The bill's live sale invoices (not credited away), each with its lines and the units its returns took back. 1 statement. */
+const LIVE_INVOICES_RETURNED = `SELECT i.bill_id, i.invoice_id, i.doc_json,
+       (SELECT json_group_array(json_object('order_item_id', rl.order_item_id, 'units', rl.units))
+          FROM bill_returns r JOIN bill_return_lines rl ON rl.return_id = r.return_id WHERE r.invoice_id = i.invoice_id) AS returned
+  FROM invoices i WHERE i.bill_id IN (SELECT value FROM json_each(?)) AND i.series = 'sale' AND i.credited_by IS NULL`;
+
+type LiveInvoiceRow = { bill_id: string; invoice_id: string; doc_json: string; returned: string | null };
+
+/**
+ * ⚠️ 05 v1.0.84 QA22-1, 03b v1.0.38 KQ22-1 (supersedes KQ14-1's "the bill returned in full" gate, hostile H-1 / H-2 kept):
+ * the lines that every live sale invoice carrying them has returned in full — an items split, the invoice(s) holding the
+ * line's units; an equal / amount split, every invoice (each carries the line whole, B15); one invoice, that one — each
+ * with Σ its units over those invoices (what the bill sold of it; refundCancelDrafts closes a line only when that covers
+ * its live units). `pending` = the units of the return being applied on `current` (its rows are not written yet).
+ * Pure over the rows.
+ */
+export function fullyReturnedLines(rows: readonly LiveInvoiceRow[], current: string | null, pending: ReadonlyMap<string, number>): Array<{ order_item_id: string; units: number }> {
+  const sold = new Map<string, number>();
+  const open = new Set<string>();
+  for (const r of rows) {
+    const doc = JSON.parse(r.doc_json) as Pick<InvoiceDoc, 'lines'>;
+    const back = new Map<string, number>();
+    for (const x of JSON.parse(r.returned ?? '[]') as Array<{ order_item_id: string; units: number }>) back.set(x.order_item_id, (back.get(x.order_item_id) ?? 0) + x.units);
+    if (r.invoice_id === current) for (const [id, n] of pending) back.set(id, (back.get(id) ?? 0) + n);
+    const on = new Map<string, number>(); // a line's units on this invoice, summed (a doc may list a line twice)
+    for (const x of doc.lines) on.set(x.order_item_id, (on.get(x.order_item_id) ?? 0) + x.units);
+    for (const [id, units] of on) {
+      sold.set(id, (sold.get(id) ?? 0) + units);
+      if ((back.get(id) ?? 0) < units) open.add(id);
+    }
+  }
+  return [...sold].filter(([id]) => !open.has(id)).map(([order_item_id, units]) => ({ order_item_id, units }));
+}
+
+/** ⚠️ 05 v1.0.84 QA22-1: `fullyReturnedLines` of one bill, with the return being applied counted. 1 statement. */
+function returnedLines(db: Database.Database, bill_id: string, current: string, pending: ReadonlyMap<string, number>): Array<{ order_item_id: string; units: number }> {
+  return fullyReturnedLines(db.prepare(LIVE_INVOICES_RETURNED).all(JSON.stringify([bill_id])) as LiveInvoiceRow[], current, pending);
+}
+
+/** ⚠️ 05 v1.0.84 QA22-1 (the one-off sweep): `fullyReturnedLines` per bill, every bill in 1 statement. */
+export function returnedLinesOfBills(db: Database.Database, bill_ids: readonly string[]): Map<string, Array<{ order_item_id: string; units: number }>> {
+  const byBill = new Map<string, LiveInvoiceRow[]>();
+  for (const r of db.prepare(LIVE_INVOICES_RETURNED).all(JSON.stringify(bill_ids)) as LiveInvoiceRow[]) byBill.set(r.bill_id, [...(byBill.get(r.bill_id) ?? []), r]);
+  return new Map([...byBill].map(([bill_id, rows]) => [bill_id, fullyReturnedLines(rows, null, new Map())]));
 }
 
 // 05 §3.14, PL-5 seam: module top level, a module-level function, never a closure.
@@ -528,4 +616,20 @@ export function registerReturnItems(app: FastifyInstance): void {
       },
     }),
   );
+}
+
+/** ⚠️ 05 v1.0.47 QA-14 (F44): what comes back, for the request card ("1 × Paye", ≤ 200). ⚠️ 05 v1.0.74 QA16 NIT: grouped
+ *  by name in the order first named — "2 × Kulcha", never "1 × Kulcha, 1 × Kulcha" (two order lines of one item) */
+export function returnItemText(rows: ReadonlyArray<{ name: string; units: number; sale_unit?: 'piece' | 'g' | 'ml'; quantity?: number | null }>, share: LineShare = null): string {
+  // ⚠️ 05 v1.0.94 D7G-1: a weighed line is its own entry with its weight ("1.25 kg Fried Fish"), never summed by name
+  const byName = new Map<string, { units: number; sale_unit?: 'piece' | 'g' | 'ml'; quantity?: number | null }>();
+  rows.forEach((r, i) => {
+    const key = r.sale_unit === 'g' || r.sale_unit === 'ml' ? `${r.name}\u0000${i}` : r.name;
+    const had = byName.get(key);
+    byName.set(key, had === undefined ? { units: r.units, ...(r.sale_unit === undefined ? {} : { sale_unit: r.sale_unit, quantity: r.quantity ?? null }) } : { ...had, units: had.units + r.units });
+  });
+  return [...byName]
+    .map(([key, x]) => returnLineText(key.split('\u0000')[0]!, x.units, share, x)) // ⚠️ 05 v1.0.91 QA26-9: the one line text
+    .join(', ')
+    .slice(0, 200);
 }

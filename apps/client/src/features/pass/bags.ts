@@ -45,6 +45,8 @@ function merged(orders: PointOrder[]): PointOrder {
     pickup_at_ms: latest(pickups),
     boosted: orders.every((o) => o.pickup_at_ms == null || o.boosted === true),
     no_station_lines: counter,
+    // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): PAID only when every order of the bag is billed
+    paid: orders.every((o) => o.paid === true) ? true : undefined,
   };
 }
 
@@ -107,4 +109,15 @@ export function bagPending(bag: PassBag): Array<{ order: PointOrder; lines: Poin
 /** The order a line of the bag belongs to. */
 export function orderOfLine(bag: PassBag, order_item_id: string): PointOrder | undefined {
   return bag.orders.find((o) => o.lines.some((l) => l.order_item_id === order_item_id));
+}
+
+/**
+ * ⚠️ 03b v1.0.33 KQ18-5 (QA18-5): the state of a bag's lines (fired / stage / handed over) and its Ready, as one string. A
+ * card's error or notice is kept with this state and clears when it changes ("Not due yet" stayed on the T6 card after
+ * every line had printed, started and been marked done).
+ */
+export function bagLinesState(bag: PassBag): string {
+  return bag.orders
+    .map((o) => `${o.order_id}|${o.ready?.at ?? '-'}|${o.lines.map((l) => `${l.order_item_id}:${l.stage}:${l.fired_at ?? '-'}:${l.handed_over ? 1 : 0}`).join(',')}`)
+    .join(';');
 }

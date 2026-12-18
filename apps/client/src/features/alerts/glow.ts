@@ -8,19 +8,23 @@ import { announce } from './LiveRegion';
 const GLOW = 'pos-glow';
 const FALLBACK_MS = 2000;
 /** A running glow: its timer, and the observer that keeps the class through a re-render. */
-const running = new WeakMap<Element, { timer: ReturnType<typeof setTimeout>; keep: MutationObserver }>();
+const running = new WeakMap<Element, Map<string, { timer: ReturnType<typeof setTimeout>; keep: MutationObserver }>>();
 
-function stop(el: Element): void {
-  const r = running.get(el);
+function stop(el: Element, cls: string): void {
+  const r = running.get(el)?.get(cls);
   if (r === undefined) return;
   clearTimeout(r.timer);
   r.keep.disconnect();
-  running.delete(el);
+  running.get(el)?.delete(cls);
 }
 
 /** The glow length in ms: the element's computed --motion-glow, else 2 000. */
 export function glowLength(el: Element): number {
-  const ms = parseFloat(getComputedStyle(el).getPropertyValue('--motion-glow'));
+  // ⚠️ 01d v1.3.31 (QA19-6): Chrome can serialize the token as seconds ("2s", a registered <time>): read the unit, or the
+  // glow lasted 2 ms on the Pass
+  const raw = getComputedStyle(el).getPropertyValue('--motion-glow').trim();
+  const n = parseFloat(raw);
+  const ms = /\ds$/.test(raw) && !/ms$/.test(raw) ? n * 1000 : n;
   return Number.isFinite(ms) && ms > 0 ? ms : FALLBACK_MS;
 }
 
@@ -36,21 +40,31 @@ export interface FocusPlaceOptions {
  *  place, so no screen has to keep it in its own className). */
 export function focusPlace(el: HTMLElement, label: string, opts: FocusPlaceOptions = {}): void {
   el.scrollIntoView({ block: 'center', ...(opts.inline === undefined ? {} : { inline: opts.inline }), behavior: reducedMotion() ? 'auto' : 'smooth' });
-  stop(el);
-  el.classList.remove(GLOW);
+  flash(el, GLOW, glowLength(el));
+  announce(label);
+}
+
+/**
+ * Puts `cls` on `el` for `ms` (restarted on a repeat), kept through a re-render that rewrites the class attribute.
+ * ⚠️ 03b v1.0.42 KQ24-1: also the Pass line an alert's Open points at (`pl--hit`).
+ */
+export function flash(el: HTMLElement, cls: string, ms: number): void {
+  stop(el, cls);
+  el.classList.remove(cls);
   void el.offsetWidth; // restart the animation on a repeat tap
-  el.classList.add(GLOW);
+  el.classList.add(cls);
   // a re-render that sets className (React writes the whole attribute) would drop the class early: put it back in
-  // the same microtask, before the next paint, until the glow's length is over
+  // the same microtask, before the next paint, until the length is over
   const keep = new MutationObserver(() => {
-    if (!el.classList.contains(GLOW)) el.classList.add(GLOW);
+    if (!el.classList.contains(cls)) el.classList.add(cls);
   });
   keep.observe(el, { attributes: true, attributeFilter: ['class'] });
   const timer = setTimeout(() => {
     keep.disconnect();
-    running.delete(el);
-    el.classList.remove(GLOW);
-  }, glowLength(el));
-  running.set(el, { timer, keep });
-  announce(label);
+    running.get(el)?.delete(cls);
+    el.classList.remove(cls);
+  }, ms);
+  let mine = running.get(el);
+  if (mine === undefined) running.set(el, (mine = new Map()));
+  mine.set(cls, { timer, keep });
 }

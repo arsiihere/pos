@@ -155,3 +155,137 @@ for (const lang of LANGS) {
     }
   });
 }
+
+// ⚠️ 05 v1.0.72 QA14-27 (MINOR): on Counter 2 opening a bill scrolled the whole page and cut the top bar. Opening any
+// bill (the first, the last in a scrolled rail) leaves the page and every parent of the desk at the top: the shell's bar
+// is whole at y 0, at 1366 × 768 (a small counter screen), 1456 × 816 and 1920 × 1080.
+for (const lang of LANGS) {
+  test(`[05 v1.0.72 QA14-27] opening a bill never scrolls the page or cuts the top bar (${lang})`, async ({ browser }, info: TestInfo) => {
+    t1RunsHere(info);
+    test.skip(info.project.name !== 'kiosk' && info.project.name !== 'tablet-landscape', 'the counter desk (kiosk or a tablet counter)');
+    const run = t1Run('bag', info, lang);
+    const cash = await screen(browser, info.project.use.viewport!);
+    try {
+      const page = cash.page;
+      await rushOff(page);
+      await signInOn(page, deviceFor(info), lang, 'Owner');
+      await shiftOpen(page, lang);
+      for (let i = 0; i < 7; i++) await payLater(page, lang, run.items.main.name);
+      await page.evaluate(() => (window.location.hash = '#/bills'));
+      await expect(page.locator('.dk-list .dk-row').nth(6)).toBeAttached({ timeout: 15_000 });
+      for (const size of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }, { width: 1366, height: 768 }, ...SIZES]) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(300);
+        for (const which of ['first', 'last'] as const) {
+          const at = `${size.width} px ${lang} ${which}`;
+          const row = which === 'first' ? page.locator('.dk-list .dk-row').first() : page.locator('.dk-list .dk-row').last();
+          await row.click();
+          await expect(page.locator('.dk-acts .tk-btn').first()).toBeVisible({ timeout: 15_000 });
+          await page.waitForTimeout(300);
+          const scrolled = await page.evaluate(() => {
+            const out: string[] = [];
+            if (window.scrollY !== 0) out.push(`window ${window.scrollY}`);
+            // the page itself has nothing to scroll (a taller page lets any focus or key push the bar off)
+            const doc = document.scrollingElement!;
+            if (doc.scrollHeight > doc.clientHeight + 1) out.push(`page ${doc.scrollHeight} > ${doc.clientHeight}`);
+            const root = document.querySelector('.dk-root');
+            for (let el = root?.parentElement ?? null; el !== null; el = el.parentElement) if (el.scrollTop !== 0) out.push(`${el.tagName}.${el.className} ${el.scrollTop}`);
+            return out;
+          });
+          expect(scrolled, `${at} scrolled`).toEqual([]);
+          const bar = (await page.locator('header.top').boundingBox())!;
+          expect(bar.y, `${at} top bar`).toBeGreaterThanOrEqual(0);
+        }
+      }
+    } finally {
+      await closeAll(info, lang, cash);
+    }
+  });
+}
+
+// ⚠️ 05 v1.0.73 QA15 NIT (desk): "The header wraps and cuts off on the offline and inbox screens of Counter 1". The
+// QC-2 header rules applied only while the desk was on screen (`:has(.dk-root)`). On the inbox and with the hub offline,
+// at 1456 and 1920 px, en + ur: no text in the header runs onto a second line and nothing sits outside the bar.
+async function headerFaults(page: Page): Promise<string[]> {
+  return page.locator('header.top').evaluate((h) => {
+    const bad: string[] = [];
+    const hb = h.getBoundingClientRect();
+    if (h.scrollWidth > h.clientWidth + 1) bad.push(`the bar overflows (${h.scrollWidth} > ${h.clientWidth})`);
+    for (const el of Array.from(h.querySelectorAll<HTMLElement>('*'))) {
+      if (el.closest('[role="menu"]') !== null) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const name = `${el.tagName.toLowerCase()}.${String(el.className).trim().replace(/\s+/g, '.')}`;
+      if (r.top < hb.top - 1 || r.bottom > hb.bottom + 1) bad.push(`${name}: outside the bar [${Math.round(r.top)}–${Math.round(r.bottom)} vs ${Math.round(hb.top)}–${Math.round(hb.bottom)}] ${getComputedStyle(h).height} ${h.parentElement?.className}`);
+      // a text leaf on two lines = wrapped
+      if (el.children.length === 0 && (el.textContent ?? '').trim() !== '') {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const tops = new Set(Array.from(range.getClientRects()).filter((x) => x.width > 0).map((x) => Math.round(x.top)));
+        if (tops.size > 1) bad.push(`${name} "${(el.textContent ?? '').trim()}": wraps`);
+      }
+    }
+    return bad;
+  });
+}
+
+for (const lang of LANGS) {
+  test(`[05 v1.0.73 QA15-10, QA15 NIT] the person menu opens above the pay / done panel; the header never wraps or cuts off on the inbox and offline screens, 1456 and 1920 px (${lang})`, async ({ browser }, info: TestInfo) => {
+    t1RunsHere(info);
+    test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+    const run = t1Run('bag', info, lang);
+    const cash = await screen(browser, info.project.use.viewport!);
+    try {
+      const page = cash.page;
+      await rushOff(page);
+      await signInOn(page, deviceFor(info), lang, 'Owner');
+      await shiftOpen(page, lang);
+      const bad: string[] = [];
+      const check = async (where: string) => {
+        for (const size of SIZES) {
+          await page.setViewportSize(size);
+          await page.waitForTimeout(300);
+          bad.push(...(await headerFaults(page)).map((x) => `${where} ${size.width} px: ${x}`));
+        }
+      };
+      // ⚠️ 05 v1.0.73 QA15-10 (MINOR): the person menu opens ABOVE the counter's pay panel and its done panel (Switch
+      // user reachable): the menu item is the element under its own centre
+      const menuOnTop = async (where: string) => {
+        await page.locator('header.top button.me').click();
+        const item = page.locator('[role="menu"] [role="menuitem"]', { hasText: tr(lang, 'shell.me.switch') });
+        await expect(item).toBeVisible();
+        const top = await item.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return hit !== null && el.contains(hit);
+        });
+        if (!top) bad.push(`${where}: the person menu is under the panel`);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('[role="menu"]')).toHaveCount(0);
+      };
+      await takeawayTab(page);
+      await menuTile(page, run.items.main.name).click();
+      await page.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'c.send_pay'))}`) }).click();
+      const panel = page.locator('.tk-paypanel');
+      await expect(panel).toBeVisible();
+      await menuOnTop('pay panel');
+      await panel.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'p.exact'))}`) }).click();
+      await panel.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'p.done'))}`) }).click();
+      await expect(panel.getByText(tr(lang, 'p.next'))).toBeVisible();
+      await menuOnTop('done panel');
+      await page.evaluate(() => (window.location.hash = '#/requests'));
+      await page.waitForTimeout(1_000);
+      await check('inbox');
+      await cash.context.setOffline(true);
+      await expect(page.locator('header.top .tk-live--off')).toBeVisible({ timeout: 40_000 });
+      await check('inbox offline');
+      await page.evaluate(() => (window.location.hash = '#/bills'));
+      await page.waitForTimeout(1_000);
+      await check('desk offline');
+      await cash.context.setOffline(false);
+      expect(bad).toEqual([]);
+    } finally {
+      await closeAll(info, lang, cash);
+    }
+  });
+}

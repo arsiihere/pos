@@ -116,7 +116,7 @@ interface OpenReadyRow {
 }
 
 /**
- * §3.5 Handover. Statements 5 dine-in / 4 otherwise (owner ruling B4-3 (a)): the scoped order row (`passScopedOrders`),
+ * §3.5 Handover. Statements 5 dine-in / 4 otherwise (owner ruling B4-3 (a); ⚠️ 03b v1.0.28 KQ13-3: + 1 for a dine-in order whose seating is closed): the scoped order row (`passScopedOrders`),
  * `currentTableOf` for a dine-in, the receiver's open staff session, `pass_orders` + `pass_ready_lines` (one read),
  * `handover_lines`; + 01d's raise / close.
  */
@@ -223,7 +223,25 @@ function handover(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; re
   // §3.5 step 8
   const p: HandoverPayload = { handover_id, order_id, point_id, receiver_staff_id, order_item_ids: lines, alert_id: raised.alert_id, ready_alert_closed };
   events.push({ ...env, event_type: 'Handover', payload: p });
+  // ⚠️ 03b v1.0.28 KQ13-3 (QA13-3 MAJOR, lead ruling 2026-12-08): food of a CLEARED table (its seating cleaned with the
+  // food unserved, 02a v1.1.18 DN-49 "table cleared: pack or hand over") is finished by the hand-over itself: the table is
+  // free, so nobody has a Served button — the handed lines are served now (`ItemServed { source: 'tap' }`), they leave the
+  // Pass and nothing waits for a Served. 1 statement, only for a dine-in order with no open seating.
+  if (order.order_type === 'dine_in' && order.holder_staff_id === null && clearedTable(ctx.tx.db, order_id)) {
+    events.push({ ...env, event_type: 'ItemServed', payload: { order_item_ids: lines, source: 'tap', served_at: now } });
+  }
   return { events, result: { handover_id, served_card_alert_id: raised.alert_id, remaining } };
+}
+
+/** ⚠️ 03b v1.0.28 KQ13-3: the order's seating was cleaned (CLOSED, `close_reason = 'cleaned'`). 1 statement. */
+function clearedTable(db: Database.Database, order_id: string): boolean {
+  const row = db
+    .prepare(
+      `SELECT EXISTS (SELECT 1 FROM seating_orders so JOIN seatings s ON s.seating_id = so.seating_id
+                       WHERE so.order_id = ? AND s.state = 'CLOSED' AND s.close_reason = 'cleaned') AS cleared`,
+    )
+    .get(order_id) as { cleared: number };
+  return row.cleared === 1;
 }
 
 /** 1 statement: which of `ids` are in a hand-over (b14's read; no statement for an empty list). */

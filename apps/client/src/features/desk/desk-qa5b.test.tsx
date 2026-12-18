@@ -140,5 +140,8 @@ describe('[05 v1.0.55 QA5-38 R5-38] during an outage: "Hub offline", never "To p
     expect($('[data-due-offline]')).not.toBeNull();
     expect(txt('.dk-pay')).not.toMatch(/To pay\s*Rs 0\b/);
     expect(txt('.dk-pay')).toContain('Hub offline');
+    // ⚠️ 05 v1.0.76 QA17 NIT 26: once, never "Hub offline ⌁ Hub offline"
+    expect(txt('[data-due-offline]').match(/Hub offline/g)).toHaveLength(1);
+    expect(txt('[data-due-offline]')).toContain('To pay');
   });
 });

@@ -250,6 +250,9 @@ export const AlertInboxRow = AlertViewSchema.extend({
   // restart keeps "Rejected by Imran" (the live alert_closed frame carried them; the catch-up row did not)
   decision: RequestDecisionSchema.nullable().optional(),
   closed_by_name: z.string().nullable().optional(),
+  // ⚠️ 01d v1.3.24 (05 v1.0.76 QA17 NIT 28; additive): when it closed, so "Approved by Imran" reads the answer's time,
+  // never the request's
+  closed_at: z.number().int().nullable().optional(),
 });
 export const AlertsInboxResponse = z.object({
   data: z.object({ alerts: z.array(AlertInboxRow) }),
@@ -279,6 +282,8 @@ export const MyRequestRow = z.object({
   waiting_ms: int.min(0),
   ask_in_person: z.boolean(),
   lock: AlertLockSchema,
+  /** ⚠️ 01d v1.3.41 QA26-5 (additive): a pending request's people who may answer it now, signed in (`waitingFor`), by name */
+  waiting_for: z.array(z.string()).optional(),
 });
 export const MyRequestsResponse = z.object({ data: z.object({ requests: z.array(MyRequestRow) }) });
 

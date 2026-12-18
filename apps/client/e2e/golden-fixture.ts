@@ -258,7 +258,7 @@ export interface GoldenHub {
   imranPhone: GoldenDevice;
   kds: GoldenDevice;
   /** the hub's document print jobs after `mark`, as the paper reads */
-  jobs(mark: number): Array<{ kind_label: string | null; text: string; created_at: number }>;
+  jobs(mark: number): Array<{ kind_label: string | null; text: string; created_at: number; /** ⚠️ 05 v1.0.71 QA13-11: the paper guard reads it */ doc: Doc }>;
   mark(): number;
   /** the owner changes the service charge rate (a config apply, as the cloud's next snapshot) */
   setServiceCharge(bp: number): Promise<void>;
@@ -478,7 +478,7 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
     jobs: (mark) =>
       (hub.deps.db.prepare(`SELECT payload, created_at FROM print_jobs WHERE kind = 'document' AND rowid > ? ORDER BY rowid`).all(mark) as Array<{ payload: string; created_at: number }>).map((r) => {
         const p = JSON.parse(r.payload) as { doc: Doc; kind_label?: string };
-        return { kind_label: p.kind_label ?? null, text: renderText(p.doc, p.doc.width_cols ?? 48), created_at: r.created_at };
+        return { kind_label: p.kind_label ?? null, text: renderText(p.doc, p.doc.width_cols ?? 48), created_at: r.created_at, doc: p.doc };
       }),
     setServiceCharge: (bp) => applyConfig((cur) => ({ billing: { ...cur.billing!, service_charge_bp: bp } })),
     setBilling: (patch) => applyConfig((cur) => ({ billing: { ...cur.billing!, ...patch } as BranchConfig['billing'] })),

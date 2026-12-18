@@ -348,8 +348,14 @@ export const RequestResultValues = z.object({
 });
 export type RequestResultValues = z.infer<typeof RequestResultValues>;
 
-/** §3.12: the closer's note is signed-in-only context, never lock text; nothing else of the request's details. */
-export const RequestResultDetails = z.object({ reason: AlertDetailsBase.shape.reason }).strict();
+/**
+ * §3.12: the closer's note is signed-in-only context, never lock text. ⚠️ 01d v1.3.32 (05 v1.0.81 QA21-34): + the
+ * request's bill (`identifier`) and `amount`, signed-in card only (never on lock text), so the requester's inbox row
+ * reads "Discount · Token 4 · Rs 500 · Approved by Imran", never a bare "Request approved". Nothing else of it.
+ */
+export const RequestResultDetails = z
+  .object({ reason: AlertDetailsBase.shape.reason, identifier: AlertDetailsBase.shape.identifier, amount: AlertDetailsBase.shape.amount })
+  .strict();
 export type RequestResultDetails = z.infer<typeof RequestResultDetails>;
 
 /** §3.10 `request_result`: to the requester, raised in the answer / close transaction; closes on their seen. */

@@ -1,0 +1,186 @@
+import { UNDO_DONE_MS } from '@pos/domain';
+import { describe, expect, it } from 'vitest';
+import type { PointLine, PointOrder, PointStation } from '../contracts';
+import { cardLate, dishName, passStarts, plannedDone, readyByOf, refundedRow, rowView, type RowCtx } from './marks';
+
+// ⚠️ 03b v1.0.45 KR3-1, KR3-2, KR3-5: the one rule module of the Pass's dish rows and late states.
+
+function line(id: string, stage: PointLine['stage'], over: Partial<PointLine> = {}): PointLine {
+  return {
+    order_item_id: id,
+    order_id: 'O1',
+    station_id: 'ST-K',
+    point_id: 'PT',
+    identifier: { kind: 'table', label: 'T6' },
+    order_type: 'dine_in',
+    item_name: id,
+    units: 1,
+    line_kind: 'item',
+    for_parent: null,
+    deal_name: null,
+    options: [],
+    kitchen_note: null,
+    order_note: null,
+    return_of: null,
+    cook_ms: 10 * 60_000,
+    prep_ms: 0,
+    from_stock: false,
+    placed_by_name: null,
+    stage,
+    handed_over: false,
+    fired_at: 0,
+    ...over,
+  };
+}
+const order = (lines: PointLine[], over: Partial<PointOrder> = {}): PointOrder => ({ order_id: 'O1', identifier: { kind: 'table', label: 'T6' }, placed_at: 0, lines, ready: null, ...over });
+const screen: Pick<PointStation, 'screenless' | 'dark'> = { screenless: false, dark: false };
+const ctx = (over: Partial<RowCtx> = {}): RowCtx => ({ station: screen, cardReady: false, canRun: true, tags: [], ownDoneAt: null, nowMs: 1_000_000, ...over });
+const MIN = 60_000;
+
+describe('[03b v1.0.45 KR3-1] rowView: the state icon, its tone, the one thing at the end', () => {
+  it('ring = waiting, amber flame = cooking, muted tick = done; every tick green when the card is ready', () => {
+    expect(rowView(line('A', 'added'), ctx())).toMatchObject({ icon: 'ring', tone: 'mute', muted: false });
+    expect(rowView(line('A', 'cooking'), ctx())).toMatchObject({ icon: 'flame', tone: 'amber', muted: false });
+    expect(rowView(line('A', 'done'), ctx())).toMatchObject({ icon: 'tick', tone: 'mute', muted: true });
+    expect(rowView(line('A', 'done'), ctx({ cardReady: true }))).toMatchObject({ icon: 'tick', tone: 'ok' });
+    expect(rowView(line('A', 'added', { handed_over: true }), ctx())).toMatchObject({ icon: 'tick', muted: true });
+  });
+
+  // ⚠️ owner ruling 14 Dec 2026 (STAB-3 kept): the Pass can Start and Done any dish of any station
+  it('[owner 14 Dec] every station: a waiting line Start + Done (`start`), a cooking line Done — its own working screen, no screen, offline', () => {
+    for (const station of [{ screenless: false, dark: false }, { screenless: true, dark: false }, { screenless: false, dark: true }, null]) {
+      expect(rowView(line('A', 'cooking'), ctx({ station })).end).toEqual({ kind: 'done' });
+      expect(rowView(line('A', 'added'), ctx({ station })).end).toEqual({ kind: 'start' });
+    }
+    // the strip / red heading's rule (KR3-6) is still "no screen or offline"
+    expect(passStarts({ screenless: false, dark: false })).toBe(false);
+    expect(passStarts({ screenless: true, dark: false })).toBe(true);
+    expect(passStarts(null)).toBe(false);
+    // no pills for a person who does not run the Pass
+    expect(rowView(line('A', 'cooking'), ctx({ canRun: false })).end).toEqual({ kind: 'none' });
+  });
+
+  it('Undo m:ss in the same place for 30 s after this tablet\'s own Done; then nothing', () => {
+    const now = 1_000_000;
+    expect(rowView(line('A', 'done'), ctx({ ownDoneAt: now - 6_000, nowMs: now })).end).toEqual({ kind: 'undo', left_ms: UNDO_DONE_MS - 6_000 });
+    expect(rowView(line('A', 'done'), ctx({ ownDoneAt: now - UNDO_DONE_MS - 1, nowMs: now })).end).toEqual({ kind: 'none' });
+    expect(rowView(line('A', 'done'), ctx({ ownDoneAt: null })).end).toEqual({ kind: 'none' });
+  });
+});
+
+describe('[03b v1.0.45 KR3-2] icons instead of words', () => {
+  it('printed / prints later / no ticket = no mark; not printed = the orange printer-with-slash', () => {
+    for (const key of ['printed', 'prints_later', 'no_ticket'] as const) expect(rowView(line('A', 'done'), ctx({ tags: [{ key, label: key }] })).end).toEqual({ kind: 'none' });
+    expect(rowView(line('A', 'done'), ctx({ tags: [{ key: 'not_printed', label: 'Not printed' }] })).end).toEqual({ kind: 'not_printed', title: 'Not printed' });
+  });
+
+  it('not printed stays beside the pill (Start / Done / Undo never hide it)', () => {
+    const tags = [{ key: 'not_printed' as const, label: 'Not printed' }];
+    expect(rowView(line('A', 'cooking'), ctx({ tags })).end).toEqual({ kind: 'done', warn: 'Not printed' });
+    expect(rowView(line('A', 'done'), ctx({ tags, ownDoneAt: 1_000_000 - 1_000 })).end).toEqual({ kind: 'undo', left_ms: UNDO_DONE_MS - 1_000, warn: 'Not printed' });
+  });
+
+  it('next round = ⏲ (no time on the Pass); with the pills (any station): ⏲ + Start / Done (the early start)', () => {
+    expect(rowView(line('A', 'added', { fired_at: null }), ctx({ canRun: false })).end).toEqual({ kind: 'next_round', at: null });
+    expect(rowView(line('A', 'added', { fired_at: null }), ctx()).end).toEqual({ kind: 'start', next: { at: null } });
+  });
+
+  it('refunded = the red ⊘ with the name struck through', () => {
+    expect(refundedRow()).toEqual({ icon: 'refunded', tone: 'danger', muted: true, struck: true, end: { kind: 'none' }, late: null });
+  });
+
+  it('a priority line late by n minutes = ⏱ n (STAB-7); beside the pills too', () => {
+    expect(rowView(line('A', 'added', { priority: { minutes_late: 4 } } as Partial<PointLine>), ctx({ canRun: false })).end).toEqual({ kind: 'priority', minutes: 4 });
+    expect(rowView(line('A', 'added', { priority: { minutes_late: 4 } } as Partial<PointLine>), ctx()).end).toEqual({ kind: 'start', prio: { minutes: 4 } });
+    expect(rowView(line('A', 'cooking', { priority: { minutes_late: 0 } } as Partial<PointLine>), ctx()).end).toEqual({ kind: 'done', prio: { minutes: null } });
+  });
+});
+
+describe('[03b v1.0.45 KR3-5] cardLate: the one late rule', () => {
+  const base = { promiseMs: null, readyWindowMs: MIN } as const;
+
+  it('b · cooking past the ready-by (the latest planned done) → order late, minutes rounded up; on time → none', () => {
+    const o = order([line('A', 'cooking', { started_at: 0, cook_ms: 10 * MIN }), line('B', 'done')]);
+    expect(plannedDone(o.lines[0]!)).toBe(10 * MIN);
+    expect(readyByOf([o], null)).toBe(10 * MIN);
+    expect(cardLate([o], { ...base, nowMs: 10 * MIN, state: 'cooking' })).toBeNull();
+    expect(cardLate([o], { ...base, nowMs: 10 * MIN + 1, state: 'cooking' })).toEqual({ kind: 'order', minutes: 1 });
+    expect(cardLate([o], { ...base, nowMs: 16 * MIN + 30_000, state: 'cooking' })).toEqual({ kind: 'order', minutes: 7 });
+  });
+
+  it('b · the takeaway promise wins over the plan; a line not fired yet = no ready-by (never late by b)', () => {
+    const o = order([line('A', 'cooking', { started_at: 0, cook_ms: 30 * MIN })]);
+    expect(cardLate([o], { ...base, promiseMs: 5 * MIN, nowMs: 6 * MIN, state: 'cooking' })).toEqual({ kind: 'order', minutes: 1 });
+    const unfired = order([line('A', 'added', { fired_at: null })]);
+    expect(readyByOf([unfired], null)).toBeNull();
+    expect(cardLate([unfired], { ...base, nowMs: 99 * MIN, state: 'cooking' })).toBeNull();
+  });
+
+  it('c · dine-in marked ready and not handed over past the ready window → waiting; before it → none', () => {
+    const o = order([line('A', 'done')], { ready: { at: 2 * MIN, by: 'U1', lines: ['A'] } });
+    expect(cardLate([o], { ...base, nowMs: 2 * MIN + MIN - 1, state: 'sent' })).toBeNull();
+    expect(cardLate([o], { ...base, nowMs: 11 * MIN, state: 'sent' })).toEqual({ kind: 'waiting', minutes: 9 });
+    // ready but not marked: no c yet
+    expect(cardLate([o], { ...base, nowMs: 11 * MIN, state: 'ready' })).toBeNull();
+  });
+
+  it('c · takeaway: the hub\'s bag-ready pair (bag_ready_since + window), every open order of the bag past it', () => {
+    const tk = (id: string, since: number) => order([line(`${id}-L`, 'done', { order_id: id, order_type: 'takeaway' })], { order_id: id, identifier: { kind: 'token', token: 5, date: null }, bag_ready_since: since, bag_ready_window_ms: 5 * MIN });
+    expect(cardLate([tk('A', 0)], { ...base, nowMs: 4 * MIN, state: 'ready' })).toBeNull();
+    expect(cardLate([tk('A', 0)], { ...base, nowMs: 9 * MIN, state: 'ready' })).toEqual({ kind: 'waiting', minutes: 9 });
+    expect(cardLate([tk('A', 0), tk('B', 3 * MIN)], { ...base, nowMs: 9 * MIN, state: 'ready' })).toEqual({ kind: 'waiting', minutes: 6 });
+    expect(cardLate([tk('A', 0), tk('B', 8 * MIN)], { ...base, nowMs: 9 * MIN, state: 'ready' })).toBeNull();
+  });
+
+  it('no state / HOLD / everything handed over → never late', () => {
+    const o = order([line('A', 'cooking', { started_at: 0 })]);
+    expect(cardLate([o], { ...base, nowMs: 99 * MIN, state: 'hold' })).toBeNull();
+    expect(cardLate([o], { ...base, nowMs: 99 * MIN, state: 'none' })).toBeNull();
+    expect(cardLate([order([line('A', 'done', { handed_over: true })])], { ...base, nowMs: 99 * MIN, state: 'sent' })).toBeNull();
+  });
+});
+
+describe('[03b v1.0.45 KR3-15] dishName: the menu\'s " — " reads " · " on the Pass row', () => {
+  it('"Chicken Karahi — Half" → "Chicken Karahi · Half"; other names unchanged; no name → empty', () => {
+    expect(dishName('Chicken Karahi — Half')).toBe('Chicken Karahi · Half');
+    expect(dishName('Mutton Karahi —  Full')).toBe('Mutton Karahi · Full');
+    expect(dishName('Seekh Kabab')).toBe('Seekh Kabab');
+    expect(dishName('Half-and-half')).toBe('Half-and-half');
+    expect(dishName(null)).toBe('');
+  });
+});
+
+// ⚠️ 03b v1.0.48 KQ28-1 / KQ28-6 (owner rulings 11 and 12, QA27 #28): a "Ready at once" station's line is on the Pass, never
+// a Start: started at its fire (03a v1.2.24 LN-10) it shows a ring and ONE pill, Ready (a Done marked ready), late like
+// a dish; done: Undo m:ss then a tick; a held round's counter line shows only its ⏲. Drawn from rowView alone (shown = done).
+describe('[03b v1.0.48 KQ28-1, KQ28-6] a ready-at-once row', () => {
+  const counter: RowCtx['station'] = { screenless: true, dark: false, ready_at_once: true };
+  it('started at its fire (cooking): a ring, never the flame, and one Ready pill', () => {
+    const v = rowView(line('K1', 'cooking', { started_at: 1_000_000 - 10_000, cook_ms: MIN }), ctx({ station: counter }));
+    expect([v.icon, v.end]).toEqual(['ring', { kind: 'done', ready: true }]);
+  });
+  it('late like a dish: past cook_ms × 1.5 the row is orange with ⏱ minutes beside Ready', () => {
+    const v = rowView(line('K1', 'cooking', { started_at: 1_000_000 - 3 * MIN, cook_ms: MIN }), ctx({ station: counter }));
+    expect(v.late).toEqual({ kind: 'cooking_long', minutes: 3 });
+    expect(v.end).toEqual({ kind: 'done', ready: true, late: { minutes: 3 } });
+  });
+  it('done by this tablet: Undo m:ss, then a tick with nothing at its end', () => {
+    expect(rowView(line('K1', 'done'), ctx({ station: counter, ownDoneAt: 999_000 })).end.kind).toBe('undo');
+    const v = rowView(line('K1', 'done'), ctx({ station: counter, ownDoneAt: null }));
+    expect([v.icon, v.end.kind]).toEqual(['tick', 'none']);
+  });
+  it('not fired (a held round): the ⏲ next-round mark, never Start', () => {
+    const v = rowView(line('K1', 'added', { fired_at: null }), ctx({ station: counter, dueAt: 1_000_000 + 8 * MIN }));
+    expect(v.end).toEqual({ kind: 'next_round', at: 1_000_000 + 8 * MIN });
+    expect(rowView(line('K1', 'added', { fired_at: null }), ctx({ station: counter, dueAt: 1_000_000 - MIN })).end).toMatchObject({ kind: 'next_round', due: true });
+  });
+  it('fired, its inferred Start not seen yet: never a Start (a ring and nothing)', () => {
+    const v = rowView(line('K1', 'added'), ctx({ station: counter }));
+    expect([v.icon, v.end.kind]).toEqual(['ring', 'none']);
+  });
+  it('a kitchen station keeps its pills and its flame', () => {
+    expect(rowView(line('K1', 'added'), ctx()).end.kind).toBe('start');
+    const v = rowView(line('K1', 'cooking', { started_at: 1_000_000 - 10_000, cook_ms: MIN }), ctx());
+    expect([v.icon, v.end]).toEqual(['flame', { kind: 'done' }]);
+  });
+});

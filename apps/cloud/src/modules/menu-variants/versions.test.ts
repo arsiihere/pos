@@ -157,6 +157,8 @@ describe('menu-variants versions (01c §5.4, V13)', () => {
       code: null,
       cost_category: 'food' as const,
       is_a_item: false,
+      must_weigh_on_receipt: false, // [08d cl2] C-1: + the two receiving fields
+      track_piece_count: false, // [08d cl2]
     };
     const wire = toStockItemWire(row);
     expect(wire).toEqual({ ...row, version: wire.version });
@@ -171,6 +173,8 @@ describe('menu-variants versions (01c §5.4, V13)', () => {
         code: null,
         cost_category: 'food',
         is_a_item: false,
+        must_weigh_on_receipt: false, // [08d cl2]
+        track_piece_count: false, // [08d cl2]
       }),
     );
   });

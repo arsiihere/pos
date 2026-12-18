@@ -205,6 +205,34 @@ describe('hashOmit (00 v1.12 row H-4)', () => {
     }
   });
 
+  it('[08d G-13] a hashOmit path resolves through a z.union (and an optional union) when ANY member has the field', () => {
+    const goods = z.object({ supplier: z.string().optional(), lines: z.array(z.object({ id: z.string() })) }).strict();
+    const transfer = z.object({ from_label: z.string(), lines: z.array(z.object({ id: z.string() })) }).strict();
+    const waste = z
+      .object({ stage: z.string(), note: z.string().optional(), extra: z.object({ text: z.string() }).optional() })
+      .strict()
+      .superRefine(() => undefined);
+    const schema = z.object({ note: z.string(), replacement: z.union([goods, transfer, waste]).optional(), plain: z.union([z.string(), z.number()]) }).strict();
+    const register = (path: string) =>
+      createCommandRegistry().register(
+        defineCommand({
+          commandType: 'TestOmitUnion',
+          payloadSchema: schema,
+          sessionKind: 'device',
+          permission: 'reprint-ticket',
+          hashOmit: [path],
+          handle: () => ({ events: [], result: null }),
+        }),
+      );
+    for (const good of ['replacement', 'replacement.supplier', 'replacement.from_label', 'replacement.note', 'replacement.lines', 'replacement.extra.text', 'plain']) {
+      expect(() => register(good), good).not.toThrow();
+    }
+    // no member has it, an array step, a primitive member, an empty segment
+    for (const bad of ['replacement.nope', 'replacement.lines.0.id', 'replacement.lines.id', 'plain.length', 'replacement.', 'replacement.extra.nope']) {
+      expect(() => register(bad), bad).toThrow(/hashOmit/);
+    }
+  });
+
   async function hubWithDirectory(): Promise<TestHub> {
     const hub = await createTestHub();
     cleanups.push(() => hub.close());

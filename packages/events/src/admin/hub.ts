@@ -32,7 +32,8 @@ export const AdminAuthResponse = z.object({
     idle_ttl_ms: int,
     // 00 v1.3 M89
     // 05 R-37: plus manage-fiscal-settings (/admin/fiscal/) and close-business-day (Stock page, P0.6)
-    permissions: z.object({ 'manage-devices': z.boolean(), 'manage-staff': z.boolean(), 'manage-fiscal-settings': z.boolean(), 'close-business-day': z.boolean() }),
+    // ⚠️ Changed by 08c v1.1 (00 row H-1): plus view-reports (admin Food cost; allowed or requires_approval)
+    permissions: z.object({ 'manage-devices': z.boolean(), 'manage-staff': z.boolean(), 'manage-fiscal-settings': z.boolean(), 'close-business-day': z.boolean(), 'view-reports': z.boolean() }),
   }),
 });
 

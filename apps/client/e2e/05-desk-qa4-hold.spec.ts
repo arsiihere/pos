@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { escapeRe, hub, menuTile, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
+import { withLiveClock } from './03b-support';
 import { apiSession, closeAll, screen, t1Run, t1RunsHere, tr, type Lang } from './t1-support';
 
 // ⚠️ 05 v1.0.52 QA4-1 (R4-1, S2; docs/reviews/05-desk-qa4.md): the bill hold is visible on every counter LIVE. QA's
@@ -7,7 +8,8 @@ import { apiSession, closeAll, screen, t1Run, t1RunsHere, tr, type Lang } from '
 // Counter 2 already has the bill open (no reload), Counter 1 starts paying (Cash / Card / split) → Counter 2 frozen
 // within 2 s; Counter 2 can't start a payment (its key does nothing; the hub refuses another device with 409
 // BILL_HELD_ELSEWHERE); "I'll take it" → Counter 1 frozen live (⚠️ 05 v1.0.55 QA5-5: until the taker's hold ends —
-// then un-frozen, never back on a ready-to-pay screen); the 60 s expiry leaves neither counter on a pay screen.
+// then un-frozen, never back on a ready-to-pay screen). ⚠️ 05 v1.0.76 QA17-1: no 60 s expiry — the hold lives while the
+// holder's pay panel is open and connected (below).
 
 async function payLater(page: Page, lang: Lang, item: string): Promise<{ order_id: string; token: string }> {
   await takeawayTab(page);
@@ -113,7 +115,24 @@ for (const how of ['cash', 'card', 'split'] as const) {
   });
 }
 
-test('[05 v1.0.52 QA4-1 R4-1] 60 s with no activity: the hold ends — both counters un-held, neither on a pay screen', async ({ browser }, info: TestInfo) => {
+/** a pay-later token, its number read from the hub's answer (two in a row: the toast may still show the first) */
+async function payLaterToken(page: Page, lang: Lang, item: string): Promise<{ order_id: string; token: string }> {
+  await takeawayTab(page);
+  await menuTile(page, item).click();
+  const sent = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/submit-order'));
+  await page.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'c.send_later'))}`) }).click();
+  const res = await sent;
+  const order_id = (res.request().postDataJSON() as { payload: { order_id: string } }).payload.order_id;
+  const token = ((await res.json()) as { data?: { result?: { token?: number } } }).data?.result?.token;
+  return { order_id, token: token === undefined ? await sentToken(page) : String(token) };
+}
+
+// ⚠️ 05 v1.0.76 QA17-1 (MAJOR; replaces QA4-1's "60 s with no activity: the hold ends", the bug QA17 found): the
+// tester's case — Counter 2 picks Cash and waits over a minute (a customer counting notes). Real time on both pages and
+// the hub's clock at wall speed (withLiveClock): the hold stays, Counter 2's Cash pick stays, Counter 1 sees "taking
+// payment" the whole time; Counter 1 pays another token → its done screen's Next bill never names the held bill and
+// the jump never lands on it (QA16-6).
+test('[05 v1.0.76 QA17-1 · was QA4-1 R4-1] Cash picked and untouched for 70 s (the tester\'s case): the hold stays on both counters; Counter 1\'s Next bill / jump never lands on it', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info, 240_000);
   test.skip(info.project.name !== 'kiosk', 'two counters: the kiosk viewport');
   const lang: Lang = 'en';
@@ -128,20 +147,46 @@ test('[05 v1.0.52 QA4-1 R4-1] 60 s with no activity: the hold ends — both coun
     await rushOff(c2.page);
     await signInOn(c2.page, h.kiosk2, lang, 'Manager', '0123');
     await shiftOpen(c2.page, lang);
-    const { token } = await payLater(c1.page, lang, run.items.main.name);
-    await openOnDesk(c2.page, token);
-    await openOnDesk(c1.page, token);
-    await c1.page.keyboard.press('/');
-    await expect(c2.page.locator('[data-hold="other"]')).toBeVisible({ timeout: 2_000 });
-    // nobody touches Counter 1 for 60 s
-    await c1.page.waitForTimeout(62_000);
-    await expect(c1.page.locator('[data-hold]')).toHaveCount(0, { timeout: 10_000 });
-    await expect(payScreen(c1.page)).toHaveCount(0);
-    await expect(c2.page.locator('[data-hold]')).toHaveCount(0, { timeout: 10_000 });
-    await expect(payScreen(c2.page)).toHaveCount(0);
-    // the bill is back to its normal un-held view on both: the methods can be picked
-    await expect(c1.page.locator('.dk-pay .dk-method').first()).toBeVisible();
-    await expect(c2.page.locator('.dk-pay .dk-method').first()).toBeVisible();
+    const held = await payLaterToken(c1.page, lang, run.items.main.name);
+    const other = await payLaterToken(c1.page, lang, run.items.main.name);
+    expect(other.token, 'two tokens').not.toBe(held.token);
+    await openOnDesk(c2.page, held.token);
+    await c2.page.keyboard.press('/');
+    await expect(c2.page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
+    await openOnDesk(c1.page, held.token);
+    const taking = c1.page.locator('[data-hold="other"]');
+    await expect(taking).toContainText('is taking payment', { timeout: 5_000 });
+    await withLiveClock(async () => {
+      // nobody touches Counter 2 for 70 s (QA17: the hold was gone by about 1:10)
+      for (let s = 0; s < 7; s += 1) {
+        await c1.page.waitForTimeout(10_000);
+        await expect(taking, `Counter 1 still sees "taking payment" (${(s + 1) * 10} s)`).toContainText('is taking payment');
+      }
+      await expect(c2.page.locator('.dk-method.is-sel[data-method="cash"]'), 'Counter 2\'s Cash pick is still there').toBeVisible();
+      await expect(c2.page.locator('[data-still-paying]'), 'not asked before 3 min').toHaveCount(0);
+      // Counter 1 pays the other token in cash, exact; the done screen and its jump skip the held bill
+      await openOnDesk(c1.page, other.token);
+      await c1.page.keyboard.press('/');
+      await expect(c1.page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
+      await c1.page.locator('.tk-notes button').first().click(); // Exact
+      await c1.page.keyboard.press('Enter');
+      await expect(c1.page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
+      const nextText = (await c1.page.locator('[data-next]').first().textContent({ timeout: 2_000 }).catch(() => null)) ?? '';
+      expect(new RegExp(`(#|Token )${escapeRe(held.token)}(?!\\d)`).test(nextText), `Next bill never names the held bill: "${nextText}"`).toBe(false);
+      // ⚠️ Changed by 05 v1.0.81 QA21-5: the e2e hub runs no print worker (global-setup starts none; only the golden hubs
+      // do), so this receipt is never confirmed: after RECEIPT_CONFIRM_MS the done screen says "Not printed" and stays
+      // (no jump on its own). The cashier moves on as at the counter — Enter (Next bill) — and the jump still skips the
+      // held bill (QA16-6), which is this test's point
+      await expect(c1.page.locator('.dk-done'), 'an unconfirmed receipt says Not printed (QA21-5)').toContainText(tr(lang, 'billing.desk.not_printed_chip'), { timeout: 15_000 });
+      await c1.page.waitForTimeout(4_000);
+      await expect(c1.page.locator('.dk-done__hero'), 'Not printed stays: no jump on its own (QA21-5)').toBeVisible();
+      await c1.page.keyboard.press('Enter');
+      await expect(c1.page.locator('.dk-done__hero')).toHaveCount(0, { timeout: 15_000 });
+      const opened = (await c1.page.locator('.dk-bh .dk-id').count()) > 0 ? ((await c1.page.locator('.dk-bh .dk-id').first().textContent()) ?? '') : '';
+      expect(new RegExp(`^(#|Token )?${escapeRe(held.token)}$`).test(opened.trim()), `the jump never opens the held bill (opened "${opened}")`).toBe(false);
+      await expect(c2.page.locator('.dk-method.is-sel[data-method="cash"]'), 'still paying on Counter 2').toBeVisible();
+    });
+    await c2.page.keyboard.press('Escape');
   } finally {
     await closeAll(info, lang, c1, c2);
   }

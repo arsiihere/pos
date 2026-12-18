@@ -334,6 +334,23 @@ describe('websocket publish', () => {
     cleanups.pop();
     expect(await closing).toMatchObject({ code: 1012 });
   });
+
+  it('[05 v1.0.71 QA13-5] a staff socket gets a `heartbeat` frame every 5 s while nothing else happens (the client\'s "Live" proof); an alert-mode socket never does', async () => {
+    const hub = await open(cleanups);
+    await seedDirectory(hub);
+    const device = pairDevice(hub, { type: 'tablet' });
+    const staff = openSession(hub, { kind: 'staff', staffId: 'S_CASH', deviceId: device.deviceId });
+    const ws = await connect(hub);
+    ws.send({ type: 'auth', device_token: device.token, session_token: staff.token });
+    await ws.untilCount(1);
+    const kiosk = pairDevice(hub, { type: 'cashier_kiosk' });
+    const alert = await connect(hub);
+    alert.send({ type: 'auth', device_token: kiosk.token });
+    await alert.untilCount(1);
+    await waitUntil(() => ws.messages.filter((m) => (m as { type?: string }).type === 'heartbeat').length >= 2, 12_000);
+    expect(ws.messages.slice(1).every((m) => (m as { type?: string }).type === 'heartbeat')).toBe(true);
+    expect(alert.messages.some((m) => (m as { type?: string }).type === 'heartbeat')).toBe(false);
+  }, 20_000);
 });
 
 function eventPayload(message: unknown): Record<string, unknown> {

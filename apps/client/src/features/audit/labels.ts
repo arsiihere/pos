@@ -1,11 +1,12 @@
 import { AUDIT_ACTIONS, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
+import { isWeighed, itemText, type QtyLine } from '../../i18n/line-qty';
 import { t, type MessageKey } from '../../i18n';
 import { en, fill } from '../../i18n/en';
 import { billLabel } from '../../i18n/token-label';
 import type { AuditEntryView } from './api';
-import { amountText } from '../alerts/labels';
+import { amountText, ownerDiscountLabel } from '../alerts/labels';
 import { dt } from '../desk/i18n';
-import { REASON_KEY as DISCOUNT_REASON_KEY } from '../desk/flows/Discount';
+import { seedReasonKey } from '../desk/flows/Discount';
 import type { AuditIconName } from './icons';
 
 // 04 §3.6 action table → the words, tone and icon of an audit row (frames Audit, AuditActions); integrator O5: every
@@ -65,6 +66,8 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   pin_lockout_cleared: { group: 'screens_pins', tone: 'ok', icon: 'lock' },
   device_paired: { group: 'screens_pins', tone: 'info', icon: 'tablet' },
   device_revoked: { group: 'screens_pins', tone: 'danger', icon: 'tablet' },
+  admin_signed_in: { group: 'screens_pins', tone: 'info', icon: 'lock' }, // ⚠️ 04 v1.0.11 (05a v1.0.14 HA-4)
+  device_token_rotated: { group: 'screens_pins', tone: 'info', icon: 'tablet' }, // ⚠️ 04 v1.0.11 (00 v1.21 HP-2)
   pairing_token_generated: { group: 'screens_pins', tone: 'info', icon: 'tablet' },
   device_profile_set: { group: 'screens_pins', tone: 'info', icon: 'tablet' }, // 05a §4.5 A-1 (04 v1.0.8)
   // Bills and payments (05 row V-3, R-28)
@@ -84,6 +87,8 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   payment_not_received: { group: 'bills_payments', tone: 'danger', icon: 'trashx' }, // ⚠️ 05 v1.0.47 R-Q4
   unsent_packed: { group: 'bills_payments', tone: 'warn', icon: 'box' }, // ⚠️ 05 v1.0.48 QB-13
   bill_taken_over: { group: 'bills_payments', tone: 'warn', icon: 'user' }, // ⚠️ 05 v1.0.50 S2
+  held_removed: { group: 'bills_payments', tone: 'warn', icon: 'trashx' }, // ⚠️ 05 v1.0.72 QA14-12
+  owner_sync_reset: { group: 'screens_pins', tone: 'info', icon: 'tablet' }, // 07 v0.9.1 §5.2: subject the hub device
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
   bill_reopened: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
@@ -256,8 +261,11 @@ const DISCOUNT_ACTIONS: ReadonlySet<string> = new Set(['discount_requested', 'di
 function codeLabel(action: string, code: string, note: string | null): string | null {
   let words: string | null = null;
   if (DISCOUNT_ACTIONS.has(action)) {
-    const k = DISCOUNT_REASON_KEY[code];
-    if (k !== undefined) words = dt(k);
+    // ⚠️ 05 v1.0.96 DR-1: a seed the owner renamed reads the owner's label
+    const owner = ownerDiscountLabel(code);
+    const k = seedReasonKey(code, owner);
+    if (k !== null) words = dt(k);
+    else if (owner !== undefined) words = owner;
   } else {
     const prefix = REASON_KEYS[action];
     const k = prefix === undefined ? null : `${prefix}${code}`;
@@ -334,8 +342,13 @@ export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = de
   const table = (PAYMENT_ACTIONS.has(e.action) ? bill : null) ?? e.table_name ?? e.table_code ?? bill;
   // ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names its recipient
   const method = PAYMENT_ACTIONS.has(e.action) ? (e.payment_mode_name ?? null) : (e.advance_staff_name ?? null);
-  const item = typeof detail['item'] === 'string' ? detail['item'] : typeof detail['device_name'] === 'string' ? detail['device_name'] : method;
+  // ⚠️ 05 v1.0.81 QA21-9: a void / removal row names its item (the hub's `item_name`): "T9 · Garlic Naan ×1"
+  const item = typeof detail['item'] === 'string' ? detail['item'] : (e.item_name ?? null) !== null ? e.item_name! : typeof detail['device_name'] === 'string' ? detail['device_name'] : method;
   const units = typeof detail['units'] === 'number' ? detail['units'] : null;
+  // ⚠️ 05 v1.0.94 D7G-1: a weighed line's row reads its weight ("1.25 kg Fried Fish"), never "Fried Fish ×1"
+  if (item !== null && units !== null && e.item_qty != null && isWeighed({ sale_unit: e.item_qty.sale_unit as QtyLine['sale_unit'] })) {
+    return { table, text: itemText(item, { units, sale_unit: e.item_qty.sale_unit as QtyLine['sale_unit'], quantity: e.item_qty.quantity }) };
+  }
   // ⚠️ 05 v1.0.60 QA7-27 (R7-27): a name that already ends in a count ("Seekh Kabab ×6") takes its units in front —
   // "1 × Seekh Kabab ×6", never "Seekh Kabab ×6 ×1"
   if (item !== null && units !== null && /×\s*\d+$/.test(item)) return { table, text: `${units} × ${item}` };

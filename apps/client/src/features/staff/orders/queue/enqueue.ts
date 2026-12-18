@@ -70,6 +70,7 @@ export const createEnqueue: (deps: EnqueueDeps) => Enqueue = (deps) => {
   const enqueue: Enqueue = Object.assign(send, {
     pendingFor: (table_id: string) => queue.pendingFor(table_id),
     notSentFor: (table_id: string) => queue.notSentFor(table_id),
+    ordersNotSentFor: (table_id: string) => queue.ordersNotSentFor(table_id),
     pendingCount: () => queue.pendingCount(),
     subscribe: (listener: () => void) => queue.subscribe(listener),
   });

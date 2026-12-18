@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# pos-cloud-psql [--service <name>] [psql args…] — psql as poscloud through pg_service.conf (spec 09 §6.6).
+# The password stays in the service file; it never appears on a command line.
+set -euo pipefail
+
+die() { echo "pos-cloud-psql: $2" >&2; exit "$1"; }
+
+[ "$(id -u)" -eq 0 ] || die 2 "run with sudo"
+
+service=pos
+if [ "${1:-}" = "--service" ]; then
+  [ -n "${2:-}" ] || die 2 "--service needs a name"
+  service=$2
+  shift 2
+fi
+[[ "$service" =~ ^[a-z]+$ ]] || die 2 "service name must match ^[a-z]+\$: $service"
+
+# The variables are set after sudo, which drops the caller's environment.
+exec sudo -u poscloud env PGSERVICEFILE=/etc/pos-cloud/pg_service.conf PGSERVICE="$service" psql "$@"

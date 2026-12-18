@@ -112,12 +112,18 @@ export async function rushOff(page: Page): Promise<void> {
 export async function shiftOpen(page: Page, lang: Lang): Promise<void> {
   await page.evaluate(() => (window.location.hash = '#/shift'));
   const open = page.getByRole('button', { name: tr(lang, 'billing.shift.open') });
-  const title = page.getByText(tr(lang, 'billing.shift.open_title'));
+  // the classic shift screen's own step (ShiftScreen `.b5-step`), exactly: a bare getByText also matched "Open your shift
+  // to take money" / the open card's "Open your shift to start taking money" while #/shift was still mounting, chose this
+  // path with no classic form on the page, and waited out the test on its input (BUG-4, lane-05/desk-07f CI kiosk 3/6)
+  const title = page.locator('.b5-step').filter({ hasText: new RegExp(`^\\s*${escapeRe(tr(lang, 'billing.shift.open_title'))}\\s*$`) });
   // the shift screen reads the person's shift first: wait for its answer — the open form, or the open shift's state
   // chip — before deciding (a check while it still loads skipped opening, and the payment later got SHIFT_NOT_OPEN)
   // ⚠️ 05 v1.0.43 DU-20: my open shift is counted on the redrawn screen (data-shift-state=open); the classic screen's chip on a phone / portrait
   const isOpen = page.locator('.b5-bh .st.c-ok, [data-shift-state="open"]');
-  await expect(title.or(isOpen).first()).toBeVisible({ timeout: 15_000 });
+  // ⚠️ 05 v1.0.80 QA19-28: on the counter's wide screens no open shift shows the Cash desk's open card (one design)
+  const card = page.locator('[data-shift-state="none"] .dk-pay');
+  await expect(title.or(isOpen).or(card).first()).toBeVisible({ timeout: 15_000 });
+  if (await card.isVisible()) return openOnCard(page, lang, card);
   if (await title.isVisible()) {
     await page.locator('.b5-card input').first().fill('0');
     await open.click();
@@ -135,6 +141,48 @@ export async function shiftOpen(page: Page, lang: Lang): Promise<void> {
     }
     await expect(title).toHaveCount(0);
   }
+}
+
+/** ⚠️ 05 v1.0.80 QA19-28: the open card (OpenShiftCard): "Drawer is empty" (Starting cash 0), then Open shift. Another
+ *  person's shift on this drawer (said on load, or as the refusal) is closed by the test hub first, as shiftOpen does.
+ *  The card first draws as free (Open shift, chips) and turns into "{name}'s shift is open on this drawer" (no chips, no
+ *  Open shift) only when its `/queries/shift` read answers (ShiftOpen), so every decision here waits for that answer of a
+ *  freshly mounted card: deciding on the first paint clicked the chips of a card that then said held, and waited out the
+ *  test (lane-05/desk-07f CI: BUG-4 kiosk 3/6, 05-desk-qa6-screens kiosk 2/6). */
+async function openOnCard(page: Page, lang: Lang, card: ReturnType<Page['locator']>): Promise<void> {
+  const go = card.locator('[data-open-shift-go]');
+  const empty = card.locator('.dk-chips button', { hasText: lang === 'ur' ? 'دراز خالی ہے' : 'Drawer is empty' });
+  const held = card.locator('[role="alert"]');
+  // the card mounted afresh: away from #/shift until it is gone, back, and its own read of my shift answered
+  const reread = async (): Promise<{ open: boolean; holder: string | null }> => {
+    await page.evaluate(() => (window.location.hash = '#/takeaway'));
+    await expect(page.locator('[data-shift-state="none"]')).toHaveCount(0, { timeout: 15_000 });
+    const answer = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith('/queries/shift') && new URL(r.url()).search === '', { timeout: 15_000 });
+    await page.evaluate(() => (window.location.hash = '#/shift'));
+    const res = await answer;
+    if (res.ok()) return { open: true, holder: null };
+    const body = (await res.json()) as { error?: { code?: string; details?: { drawer_held_by?: { staff_name?: string } | null } } };
+    expect(body.error?.code, 'my shift: none open').toBe('SHIFT_NOT_FOUND');
+    const by = body.error?.details?.drawer_held_by;
+    return { open: false, holder: by == null ? null : (by.staff_name ?? '') };
+  };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const state = await reread();
+    if (state.open) break;
+    if (state.holder !== null) {
+      // the holder's drawer shift closed by the test hub (as their manager would), then the card read again
+      await expect(held).toBeVisible({ timeout: 15_000 });
+      await t1Hub({ kind: 'freeDrawer', name: state.holder });
+      continue;
+    }
+    await expect(held).toHaveCount(0);
+    await empty.click({ timeout: 15_000 });
+    await go.click({ timeout: 15_000 });
+    // opened (the card goes), or refused because another person took the drawer meanwhile (the card says whose)
+    await expect.poll(async () => (await card.count()) === 0 || (await held.count()) > 0, { timeout: 15_000 }).toBe(true);
+    if ((await card.count()) === 0) break;
+  }
+  await expect(card).toHaveCount(0, { timeout: 15_000 });
 }
 
 /** The token the sent toast names ("57 · sent · ready 1:42 PM"). */

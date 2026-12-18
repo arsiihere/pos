@@ -5,8 +5,10 @@ import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
 import { DtText, TText, dt } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { ManagerData, TodayView } from '../data/manager-types';
-import { Back, dayLabel, LoadFailed, MgrRoot, printToast, type Toast, loadFailed } from './parts';
+import { Back, DaySub, followReport, LoadFailed, MgrRoot, type Toast, loadFailed } from './parts';
+import type { LiveBus } from '../../staff/shell/live';
 import { idName } from '../Rail';
+import { methodName } from '../PayCol';
 
 // 05 v1.0.43 DU-22 (frame TodaySoFar, "was X report"; gen/frames_mgr.py `today`): the day so far in plain words
 // (DU-28) — four KPIs, money by how it was paid (change given on cash), discounts · free items · voids · reopens with
@@ -25,6 +27,8 @@ export interface ReportProps {
    * a screen reads the hub again on each. Absent = no live source (tests, an older shell).
    */
   live?: (onChange: () => void) => () => void;
+  /** ⚠️ 05 v1.0.71 QA13-13: the shell's live bus — a report print follows its job's `print_job` frame to the end */
+  jobs?: Pick<LiveBus, 'subscribe'>;
 }
 
 /** ⚠️ 05 v1.0.47 QA-29 (F12): read again on every live bill frame (the subscription follows `load`) */
@@ -54,7 +58,7 @@ export function TodaySoFar(p: ReportProps) {
     setBusy(true);
     const r = await data.printToday();
     setBusy(false);
-    p.toast(printToast(r));
+    followReport(r, p.toast, p.jobs);
   };
   const tm = (ms: number) => <Tm>{clockText(ms, p.utcOffsetMs)}</Tm>;
 
@@ -74,6 +78,10 @@ export function TodaySoFar(p: ReportProps) {
             <small>{dt('today.avg')}</small>
             {/* ⚠️ 05 v1.0.48 QB-11 (R2-17): whole rupees, never paisa */}
             <Money m={minorOf(majorOf(v.average_minor))} />
+            {/* ⚠️ 05 v1.0.74 QA16-23: the formula, as the DR states it (v1.0.73 QA15-16) */}
+            <span className="sub" data-avg-formula="">
+              {t('billing.report.per_bill')}
+            </span>
           </div>
           <div className="dk-kpi">
             <small>{dt('today.open')}</small>
@@ -91,8 +99,10 @@ export function TodaySoFar(p: ReportProps) {
             </h2>
             {v.by_mode.map((x) => (
               <div key={x.mode_name} className="dk-kv">
-                {/* ⚠️ 05 v1.0.50 S1 / QD-4: one card method reads "Card", several their own names; a wallet is its own line */}
-                {x.kind === 'cash' ? dt('pay.cash') : x.kind === 'card' && v.by_mode.filter((y) => y.kind === 'card').length === 1 ? dt('pay.card') : x.mode_name}
+                {/* ⚠️ 05 v1.0.50 S1 / QD-4: a wallet is its own line; ⚠️ 05 v1.0.74 QA16 NIT: a card always by its bank ("Card ·
+                    Meezan"), one card method or several — Day 2 read "Card" where Day 1 split by bank */}
+                {/* ⚠️ 05 v1.0.76 QA17-20: the "Card" word translated, the bank as named */}
+                {x.kind === 'cash' ? dt('pay.cash') : x.kind === 'card' ? methodName({ mode_id: '', name: x.mode_name, kind: 'card' }) : x.mode_name}
                 {x.to_verify !== undefined && (
                   <small className="dk-take__verify" data-unverified="">
                     {' · '}
@@ -282,16 +292,15 @@ export function TodaySoFar(p: ReportProps) {
           <Back onNavigate={p.onNavigate} />
           <div>
             <h1>{dt('today.title')}</h1>
-            {v !== null && (
-              <p>
-                <DtText k="today.sub" v={{ d: <Tm>{dayLabel(v.business_date)}</Tm> }} />
-              </p>
-            )}
+            {v !== null && <DaySub v={v} />}
           </div>
-          <button type="button" className="tk-btn tk-btn--lg" aria-disabled={busy || !p.online} onClick={() => void print()}>
-            <Ico n="print" />
-            {dt('today.print')}
-          </button>
+          {/* ⚠️ 05 v1.0.83 QA21-F2a: a closed day is read-only here — its day report prints from Closed days */}
+          {v?.closed === undefined && (
+            <button type="button" className="tk-btn tk-btn--lg" aria-disabled={busy || !p.online} onClick={() => void print()}>
+              <Ico n="print" />
+              {dt('today.print')}
+            </button>
+          )}
         </div>
         {failed && <LoadFailed onRetry={() => void load()} />}
         {body}

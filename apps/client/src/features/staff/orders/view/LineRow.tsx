@@ -1,3 +1,4 @@
+import { lineQtyText } from '@pos/domain';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { t } from '../../../../i18n';
 import { Ico } from '../../../alerts/ui';
@@ -5,7 +6,9 @@ import type { LineView, SeatingLine } from '../contracts';
 import { MONEY_DIR, money } from '../money';
 import { useLinePendingVoid } from '../../../voids/pending';
 import { VIco } from '../../../voids/icons';
-import { isServed, isWeightPending, lineBadges, lineStage, optionsText, stageText, type HeldRound } from './stage';
+import { useRevealInSheet } from '../../shell/reveal';
+import { isServedToGuest, isWeightPending, lineBadges, lineChip, optionsText, stageText, type HeldRound, type LinePlace } from './stage';
+import { qtyText } from '../../../../i18n/line-qty';
 
 // 02b v1.0.11 §8 Table view (frames TableView, OrderView, Stages): one order line `.ol` — units, name, the plain
 // options line (Q-7), the kitchen note in quotes, the stage pill, badges, the billed amount. A selected line opens its
@@ -24,31 +27,34 @@ export interface LineRowProps {
   below?: ReactNode;
   /** ⚠️ 02a v1.1.15 DN-22 (QA D1-31): the line's round is held ("Held", not "Later") */
   held?: HeldRound;
+  /** ⚠️ 02a v1.1.33 DN-103 (QA25T-16): the line's place (handed over / counter / at the Pass): the chip reads it first */
+  place?: LinePlace;
 }
 
 const hasStage = (line: SeatingLine | LineView): line is SeatingLine => 'stage' in line;
 
-/** "1.25 kg" for 1250 g; "0.5 L" for 500 ml. */
+/** "1.25 kg" for 1250 g; "0.5 L" for 500 ml — ⚠️ 02b v1.0.64 DN-B91: the one function (`lineQtyText`). */
 export function weightText(quantity: number, unit: 'g' | 'ml'): string {
-  const whole = quantity / 1000;
-  return `${whole.toLocaleString('en-US', { maximumFractionDigits: 3 })} ${unit === 'g' ? t('quantity.kg') : t('line.unit_l')}`;
+  return lineQtyText({ sale_unit: unit, quantity, units: 1 }, { kg: t('quantity.kg'), l: t('line.unit_l') })!;
 }
 
-export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, children, below, held = null }: LineRowProps) {
+export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, children, below, held = null, place = null }: LineRowProps) {
   const child = line.line_kind === 'option_child' || line.line_kind === 'deal_part';
   const struck = line.live_units === 0;
   const units = struck ? line.units : line.live_units;
   const weighed = line.sale_unit !== 'piece';
-  const stage = mode === 'stages' && hasStage(line) ? lineStage(line, held) : null;
+  const stage = mode === 'stages' && hasStage(line) ? lineChip(line, place, held) : null;
   const options = optionsText(line);
   // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-26): the sub-lines in order — options, the note as “<bdi>…</bdi>” (never a dir=auto
   // string: an Urdu tail would flip its quotes), the weight
   const note = line.kitchen_note !== null && line.kitchen_note !== '' ? line.kitchen_note : null;
-  const weight = weighed && line.quantity !== null ? weightText(line.quantity, line.sale_unit as 'g' | 'ml') : null;
+  void weighed;
   const badges = lineBadges(line);
   // a deal part's money lives in its deal line (§3.4): no amount on the part
   const price = line.line_kind === 'deal_part' ? '' : isWeightPending(line) ? '—' : money(line.billed_minor);
   const select = () => onSelect?.(line.order_item_id);
+  // ⚠️ 02a v1.1.33 DN-101 (QA25T-25): the line's actions open in view, above the sheet's action bar
+  const ctrl = useRevealInSheet<HTMLDivElement>(selected && children !== undefined);
   const onKey = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
@@ -66,7 +72,7 @@ export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, c
       data-line={line.order_item_id}
       {...(onSelect === undefined ? {} : { tabIndex: 0, 'aria-expanded': selected, onClick: select, onKeyDown: onKey })}
     >
-      <span className="ol__q num">{units}×</span>
+      <span className="ol__q num">{qtyText({ ...line, units }) ?? '—' /* ⚠️ 05 v1.0.94 D7G-1: a weighed line its weight, never "1×" */}</span>
       <span className="ol__n">
         <b>{child && line.line_kind === 'option_child' ? `+ ${line.name}` : line.name}</b>
         {pend !== null && pend.order_item_id === line.order_item_id && (
@@ -81,11 +87,12 @@ export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, c
             “<bdi>{note}</bdi>”
           </span>
         )}
-        {weight !== null && <span dir="auto">{weight}</span>}
+        {/* ⚠️ 05 v1.0.94 D7G-1: the weight is the quantity cell now (was a sub-line under "1×") */}
         {mode === 'served' && line.line_kind !== 'deal_part' && (
-          <span className={`bdg ${isServed(line) ? 'c-ok' : 'c-mute'}`}>
-            <Ico name={isServed(line) ? 'check' : 'clock'} />
-            {isServed(line) ? t('orders.served') : t('orders.not_served')}
+          // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a refunded dish reads "Refunded", never "Served"
+          <span className={`bdg ${isServedToGuest(line) ? 'c-ok' : 'c-mute'}`}>
+            <Ico name={isServedToGuest(line) ? 'check' : line.refunded === true ? 'undo' : 'clock'} />
+            {isServedToGuest(line) ? t('orders.served') : line.refunded === true ? t('stage.refunded') : t('orders.not_served')}
           </span>
         )}
         {badges.map((b) => (
@@ -107,7 +114,7 @@ export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, c
         </span>
       </span>
       {selected && children !== undefined && (
-        <div className="ol__ctrl" onClick={(e) => e.stopPropagation()}>
+        <div className="ol__ctrl" ref={ctrl} onClick={(e) => e.stopPropagation()}>
           {children}
         </div>
       )}

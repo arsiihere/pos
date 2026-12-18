@@ -21,13 +21,23 @@ async function owner(page: Page, lang: Lang, info: TestInfo): Promise<void> {
  * Remove one line from the token view (L-CLIENT-6b item 5, frame TokenRemove): Remove / cancel opens "Remove from token",
  * one unit of the line is picked on its stepper, and the red "Remove 1 {item}" sends RemoveItems.
  */
-async function removeLine(page: Page, lang: Lang, name: string): Promise<void> {
+async function removeLine(page: Page, lang: Lang, name: string, o: { cancels?: boolean } = {}): Promise<void> {
   await drawer(page).getByRole('button', { name: tr(lang, 'v.remove') }).click();
   const dialog = page.locator('.tk-remove');
   await expect(dialog).toBeVisible();
   const row = dialog.locator('.tk-il', { hasText: name });
   await row.locator('.tk-step button').nth(1).click();
   await expect(row.locator('.tk-step output')).toHaveText('1');
+  // ⚠️ 02b v1.0.64 DN-B90 (05 v1.0.93 D7F-4): the order's last line (the order is cancelled) asks why first; any other
+  // removal never does
+  const why = dialog.locator('[data-remove-reason]');
+  if (o.cancels === true) {
+    await expect(why).toBeVisible();
+    await expect(dialog.locator('.tk-btn--danger')).toHaveAttribute('aria-disabled', 'true');
+    await why.getByRole('button', { name: tr(lang, 'void.reason.customer_changed_mind') }).click();
+  } else {
+    await expect(why).toHaveCount(0);
+  }
   const removed = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/remove-items'), { timeout: 15_000 });
   await dialog.locator('.tk-btn--danger').click();
   expect((await removed).status()).toBe(200);
@@ -57,7 +67,7 @@ for (const lang of LANGS) {
       await capture(pass.page, info, `T1-12-removed-${info.project.name}-${lang}`, card);
 
       if (!(await drawer(page).isVisible())) await (await queueEntry(page, token)).click();
-      await removeLine(page, lang, run.items.main.name);
+      await removeLine(page, lang, run.items.main.name, { cancels: true });
       await expect(card).toHaveCount(0, { timeout: 15_000 });
       // qa1-fix: the cancelled token's drawer closes by itself (its token left the queue)
       await expect(drawer(page)).toHaveCount(0, { timeout: 15_000 });

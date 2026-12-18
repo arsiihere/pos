@@ -10,6 +10,8 @@ import {
   BranchSettingsPatchBody,
   ResponsibilitiesPutBody,
   ResponsibilityWire,
+  BranchEngineSettings,
+  BRANCH_ENGINE_SETTING_KEYS,
 } from "./staff";
 
 const STAFF = {
@@ -159,5 +161,31 @@ describe("[01b §5.3] admin staff wire shapes", () => {
       ],
     };
     expect(ResponsibilitiesPutBody.safeParse(body).success).toBe(true);
+  });
+});
+
+// ⚠️ 08d v1.0 (01b row B-2; 08 Part D S16): the two variance thresholds on the settings wire (as max_delay_default_ms).
+describe("[08d P0.5] BranchEngineSettings variance thresholds", () => {
+  const pct = BranchEngineSettings.shape.inventory_variance_pct_bp;
+  const value = BranchEngineSettings.shape.inventory_variance_value_minor;
+
+  it("[08d P0.5] inventory_variance_pct_bp is an integer 1 … 10 000, required on the branch wire", () => {
+    for (const ok of [1, 300, 10_000]) expect(pct.safeParse(ok).success, String(ok)).toBe(true);
+    for (const bad of [0, 10_001, 2.5, "300", null, undefined]) expect(pct.safeParse(bad).success, String(bad)).toBe(false);
+  });
+
+  it("[08d P0.5] inventory_variance_value_minor is an integer 0 … 100 000 000, required on the branch wire", () => {
+    for (const ok of [0, 50_000, 100_000_000]) expect(value.safeParse(ok).success, String(ok)).toBe(true);
+    for (const bad of [-1, 100_000_001, 0.5, "50000", null, undefined]) expect(value.safeParse(bad).success, String(bad)).toBe(false);
+  });
+
+  it("[08d P0.5] both are settings-PATCH keys; the PATCH takes either alone and refuses out-of-range values", () => {
+    expect(BRANCH_ENGINE_SETTING_KEYS).toContain("inventory_variance_pct_bp");
+    expect(BRANCH_ENGINE_SETTING_KEYS).toContain("inventory_variance_value_minor");
+    const v = "a".repeat(64);
+    expect(BranchSettingsPatchBody.safeParse({ expected_version: v, inventory_variance_pct_bp: 500 }).success).toBe(true);
+    expect(BranchSettingsPatchBody.safeParse({ expected_version: v, inventory_variance_value_minor: 0 }).success).toBe(true);
+    expect(BranchSettingsPatchBody.safeParse({ expected_version: v, inventory_variance_pct_bp: 0 }).success).toBe(false);
+    expect(BranchSettingsPatchBody.safeParse({ expected_version: v, inventory_variance_value_minor: 100_000_001 }).success).toBe(false);
   });
 });

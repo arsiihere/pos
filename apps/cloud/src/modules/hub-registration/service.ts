@@ -35,6 +35,7 @@ export async function registerHub(
 ): Promise<RegisterHubResult> {
   const now = deps.clock.branchNow();
   const client = await pool.connect();
+  let failed: Error | true | undefined; // 09 §6.3 C-6: a client whose transaction failed is destroyed on release
   try {
     await client.query('BEGIN');
     const hash = codeHash(input.registrationCode);
@@ -76,10 +77,11 @@ export async function registerHub(
       rotated,
     };
   } catch (error) {
+    failed = error instanceof Error ? error : true;
     await client.query('ROLLBACK');
     throw error;
   } finally {
-    client.release();
+    client.release(failed);
   }
 }
 
@@ -90,6 +92,7 @@ export async function confirmHub(
 ): Promise<{ branch_id: string; hub_confirmed_at: number }> {
   const now = deps.clock.branchNow();
   const client = await pool.connect();
+  let failed: Error | true | undefined; // 09 §6.3 C-6: a client whose transaction failed is destroyed on release
   try {
     await client.query('BEGIN');
     const locked = await client.query(
@@ -108,9 +111,10 @@ export async function confirmHub(
     await client.query('COMMIT');
     return { branch_id: input.branchId, hub_confirmed_at: confirmedAt };
   } catch (error) {
+    failed = error instanceof Error ? error : true;
     await client.query('ROLLBACK');
     throw error;
   } finally {
-    client.release();
+    client.release(failed);
   }
 }

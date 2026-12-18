@@ -63,10 +63,10 @@ export function liveDesk(d: LiveDeps): DeskData {
       const r = await api.openBills();
       if (!r.ok) return r;
       for (const b of r.data.bills) for (const k of refKeys(b)) askedAt.set(k, b.asked_at);
-      return { ok: true, data: { bills: r.data.bills.map(asRow), as_of_seq: r.data.as_of_seq, read_at: d.now(), give_backs: r.data.give_backs ?? [] } };
+      return { ok: true, data: { bills: r.data.bills.map(asRow), as_of_seq: r.data.as_of_seq, read_at: d.now(), give_backs: r.data.give_backs ?? [], day: r.data.day ?? null } };
     },
-    async bill(ref) {
-      const r = await api.bill(ref);
+    async bill(ref, o) {
+      const r = await api.bill(ref, o);
       if (!r.ok) return r;
       const key = Object.values(ref)[0] as string;
       return { ok: true, data: asBill(r.data, askedAt.get(key) ?? (r.data.bill_id !== null ? (askedAt.get(r.data.bill_id) ?? null) : null)) };
@@ -75,8 +75,9 @@ export function liveDesk(d: LiveDeps): DeskData {
       const r = await api.paymentModes();
       return r.ok ? { ok: true, data: r.data.modes } : r;
     },
-    async shift() {
-      const r = await api.shift();
+    async shift(shift_id?: string) {
+      // ⚠️ 05 v1.0.71 QA13-11: a closed shift by its id (the close screen's report, read again after the count)
+      const r = await (shift_id === undefined ? api.shift() : api.shift(shift_id));
       return r.ok ? { ok: true, data: asShift(r.data) } : r;
     },
     async billsToday(o) {
@@ -101,6 +102,11 @@ export function liveDesk(d: LiveDeps): DeskData {
       const r = await api.removeServiceCharge(p); // ⚠️ 05 v1.0.50 S7
       if (!r.ok) return r;
       return { ok: true, data: 'pending' in r.data ? { bill_id: r.data.bill_id, pending: r.data.pending } : { bill_id: 'bill_id' in r.data ? r.data.bill_id : '', changed: true } };
+    },
+    // ⚠️ 05 v1.0.74 QA16-10: Undo a free item
+    removeComp: async (p) => {
+      const r = await api.removeComp(p);
+      return r.ok ? { ok: true, data: 'pending' in r.data ? { pending: r.data.pending } : {} } : r;
     },
     applyDiscount: (p) => api.applyDiscount(p),
     printCheckBill: (p) => api.printCheckBill(p),

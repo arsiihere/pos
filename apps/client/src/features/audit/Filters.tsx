@@ -3,7 +3,8 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { initial } from '../alerts/ui';
 import type { AuditApi, AuditStaffRow } from './api';
-import { dayStart, daysRange, DAY_MS, dayCount, hubDate, hubMidnight, longDayText, MAX_DAYS, presetOf, presetRange, type DayRange, type Preset } from './days';
+import { businessRange, dayStart, daysRange, DAY_MS, dayCount, hubDate, hubMidnight, longDayText, MAX_DAYS, presetOf, presetRange, prevBusinessRange, type DayRange, type Preset } from './days';
+import type { BusinessDayWindow } from './api';
 import { AIco } from './icons';
 import { actionMeta, actionText, AUDIT_GROUPS, groupActions, groupText } from './labels';
 
@@ -189,21 +190,39 @@ export function ActionsPopover({ selected, onApply, onClose }: { selected: reado
 
 const PRESETS: readonly Preset[] = ['today', 'yesterday', 'last7', 'month'];
 
+/** ⚠️ 05 v1.0.83 QA21-F2b: a Date preset — the calendar ones, or a business day's (never the calendar day once one is known) */
+type Chip = { key: string; label: string; range: DayRange };
+
 export function DatePopover({
-  range,
+  range: picked,
   nowMs,
   utcOffsetMs: off,
+  business = null,
   onApply,
   onClose,
 }: {
   range: DayRange;
   nowMs: number;
   utcOffsetMs: number;
+  /** ⚠️ 05 v1.0.83 QA21-F2b: the hub's business day: the first two presets read "This business day" / "Previous business day" */
+  business?: BusinessDayWindow | null;
   onApply: (r: DayRange) => void;
   onClose: () => void;
 }) {
   const today = dayStart(nowMs, off);
-  const [draft, setDraft] = useState<DayRange>(range);
+  const [chosen, setDraft] = useState<DayRange>(picked);
+  // a business range runs from an opening to a close (not midnights): the calendar shows the days it touches
+  const draft = chosen.business === undefined ? chosen : daysRange(chosen.from, Math.min(chosen.to - 1, nowMs), off);
+  const prev = business === null ? null : prevBusinessRange(business);
+  const chips: Chip[] = [
+    ...(business === null
+      ? PRESETS.slice(0, 2).map((x) => ({ key: x, label: t(`audit.range.${x}`), range: presetRange(x, nowMs, off) }))
+      : [
+          { key: 'business', label: t('audit.range.business'), range: businessRange(business, nowMs) },
+          ...(prev === null ? [] : [{ key: 'prev_business', label: t('audit.range.prev_business'), range: prev }]),
+        ]),
+    ...PRESETS.slice(2).map((x) => ({ key: x, label: t(`audit.range.${x}`), range: presetRange(x, nowMs, off) })),
+  ];
   // the first tap of a new range: its other end comes next (within 31 days of it)
   const [anchor, setAnchor] = useState<number | null>(null);
   const last = draft.to - DAY_MS;
@@ -232,27 +251,26 @@ export function DatePopover({
   const heads = t('audit.range.weekheads').split(',');
   const monthTitle = fill(t('audit.range.month_title'), { month: t('audit.months_long').split(',')[month.m] ?? '', y: String(month.y) });
   const n = dayCount(draft);
-  const p = presetOf(draft, nowMs, off);
+  const p = chips.find((c) => c.range.from === chosen.from && c.range.to === chosen.to)?.key ?? (chosen.business === undefined ? presetOf(chosen, nowMs, off) : null);
   const go = (delta: number) => setMonth(({ y, m }) => ({ y: m + delta < 0 ? y - 1 : m + delta > 11 ? y + 1 : y, m: (m + delta + 12) % 12 }));
 
   return (
     <Popover label={t('audit.f.date')} wide onClose={onClose}>
       <div className="chips chips--pop">
-        {PRESETS.map((x) => (
+        {chips.map((x) => (
           <button
-            key={x}
+            key={x.key}
             type="button"
             className="chip"
-            aria-pressed={p === x}
+            aria-pressed={p === x.key}
             onClick={() => {
-              const r = presetRange(x, nowMs, off);
-              setDraft(r);
+              setDraft(x.range);
               setAnchor(null);
-              const d = hubDate(r.to - DAY_MS, off);
+              const d = hubDate(Math.min(x.range.to - 1, nowMs), off);
               setMonth({ y: d.y, m: d.m });
             }}
           >
-            {t(`audit.range.${x}`)}
+            {x.label}
           </button>
         ))}
       </div>
@@ -311,7 +329,7 @@ export function DatePopover({
         <button type="button" className="btn" onClick={onClose}>
           {t('audit.range.cancel')}
         </button>
-        <button type="button" className="btn btn--primary" onClick={() => onApply(draft)}>
+        <button type="button" className="btn btn--primary" onClick={() => onApply(chosen)}>
           {n === 1 ? t('audit.range.show_one') : fill(t('audit.range.show'), { n: String(n) })}
         </button>
       </div>

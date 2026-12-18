@@ -73,6 +73,7 @@ export function SignIn({
   onSignedIn,
   onBack,
   hubNowMs,
+  switchSub,
 }: {
   api: Pick<StaffApi, 'roster' | 'signIn'>;
   phone: boolean;
@@ -87,6 +88,8 @@ export function SignIn({
   onBack?: () => void;
   /** ⚠️ 02b v1.0.33 QR3-5: the hub's clock (S47), to turn the roster's `locked_until` into a countdown */
   hubNowMs?: () => number;
+  /** ⚠️ 05 v1.0.76 QA17-17: Switch user's sub-line on this device ("Hand the tablet to someone else") */
+  switchSub?: string;
 }) {
   const switching = onBack !== undefined;
   const queueLine = useSyncExternalStore(hooks.subscribe, hooks.queueLine);
@@ -251,7 +254,7 @@ export function SignIn({
             {t('shell.back')}
           </button>
           <b>{t('shell.me.switch')}</b>
-          <span className="muted">{t('shell.me.switch_sub')}</span>
+          <span className="muted">{switchSub ?? t('shell.me.switch_sub')}</span>
         </div>
       )}
       <div>

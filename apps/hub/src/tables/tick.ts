@@ -3,6 +3,7 @@ import type { TableLockReleasedPayload } from '@pos/events';
 import type { TickDef } from '../alerts/tick.js';
 import { cachedPrepare } from '../alerts/statements.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
+import { orderingDue, orderingIntents } from './ordering.js';
 
 // 02a §3.4, §6.5, T14: the lock tick `table_locks`, a module-level TickDef (ruling R3, as firesTick) registered once
 // by registerTables. [02a v1.1.2 §3.4] (owner ruling 2026-11-09): a live session keeps a lock only when it started at
@@ -37,12 +38,13 @@ function params(now: number): { now: number; ttl: number | null } {
 
 export const tableLocksTick: TickDef = {
   name: 'table_locks',
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): the same tick ends a silent "ordering" presence (ordering.ts; no new timer)
   due(db, _state, now) {
-    return cachedPrepare(db, TABLE_LOCKS_DUE_SQL).get(params(now)) !== undefined;
+    return cachedPrepare(db, TABLE_LOCKS_DUE_SQL).get(params(now)) !== undefined || orderingDue(db, now);
   },
   intents(tx, _state, now) {
     const rows = cachedPrepare(tx.db, TABLE_LOCKS_RELEASE_SQL).all(params(now)) as ReleaseRow[];
-    return rows.map((r): EventDraft => {
+    const releases = rows.map((r): EventDraft => {
       const payload: TableLockReleasedPayload = {
         table_id: r.table_id,
         seating_id: r.seating_id,
@@ -60,5 +62,6 @@ export const tableLocksTick: TickDef = {
         device_id: 'hub',
       };
     });
+    return [...releases, ...orderingIntents(tx.db, now)];
   },
 };

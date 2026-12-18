@@ -15,7 +15,9 @@ const OPEN_END = '9223372036854775807';
 // B15 (b): the active stock items, every kind.
 export function selectSnapshotItems(db: TenantSql): Promise<InventorySnapshot['items']> {
   return db.query(
-    `SELECT stock_item_id, kind, name, code, stock_unit, cost_category, is_a_item FROM stock_items
+    `SELECT stock_item_id, kind, name, code, stock_unit, cost_category, is_a_item,
+            must_weigh_on_receipt, track_piece_count -- 08d C-1 / S17 (D§5.1, R-b): 0029's item fields
+       FROM stock_items
       WHERE tenant_id = $1 AND archived_at IS NULL`,
   );
 }

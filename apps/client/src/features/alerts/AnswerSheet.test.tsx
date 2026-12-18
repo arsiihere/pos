@@ -427,3 +427,49 @@ describe('[04 §8] AnswerSheet for kind void_approval', () => {
     expect(s.fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+// ⚠️ 01d v1.3.42 QA28-6 (QA27 #38): a PIN typed while the pad was still opening lost its first digits. From the Approve
+// tap on, the typed digits go into the pad: while the hub is asked (the session answer in flight) and in the PIN step.
+describe('[01d v1.3.42 QA28-6] the PIN pad keeps digits typed while it opens', () => {
+  it('digits typed while the hub answers REQUEST_PIN_REQUIRED are in the pad when it opens; the answer sends them all', async () => {
+    const hub = link();
+    let release: (r: Response) => void = () => {};
+    const fetch = vi
+      .fn<() => Promise<Response>>()
+      .mockImplementationOnce(() => new Promise<Response>((res) => (release = res)))
+      .mockImplementation(async () => reply(200, OK));
+    const sender = createAnswerSender({ link: hub, context: () => CTX, fetch, newCommandId: () => '01JCMD' });
+    m = mount();
+    m.render(
+      <AnswerSheet row={requestRow({ alert_id: 'R1', answers: ['accept', 'decline'], needs_pin: null })} canAnswer me={{ staffId: 'S-IMRAN', name: 'Imran' }} sender={sender} link={hub} nowMs={NOW} utcOffsetMs={0} sheet={false} onClose={() => {}} onToast={() => {}} />,
+    );
+    m.click(m.button('Accept'));
+    // the hub is still being asked: the buttons are off, the focus fell to <body> — the cashier types the PIN
+    for (const d of '12') m.key(document.body, d);
+    release(reply(422, { error: { code: 'REQUEST_PIN_REQUIRED', details: { alert_id: 'R1' } } }));
+    await flush();
+    expect(m.container.querySelectorAll('.pin__dots i.f').length).toBe(2);
+    for (const d of '34') m.key(document.body, d);
+    m.key(document.body, 'Enter');
+    await flush();
+    const body = JSON.parse(((fetch.mock.calls[1] as unknown[])[1] as RequestInit).body as string) as { payload: Record<string, unknown> };
+    expect(body.payload).toEqual({ alert_id: 'R1', decision: 'accept', method: 'pin', pin: '1234' });
+  });
+
+  it('digits typed ahead are dropped when no PIN is asked (the session answer went through)', async () => {
+    const hub = link();
+    let release: (r: Response) => void = () => {};
+    const fetch = vi.fn<() => Promise<Response>>().mockImplementationOnce(() => new Promise<Response>((res) => (release = res)));
+    const sender = createAnswerSender({ link: hub, context: () => CTX, fetch, newCommandId: () => '01JCMD' });
+    m = mount();
+    m.render(
+      <AnswerSheet row={requestRow({ alert_id: 'R1', answers: ['accept', 'decline'], needs_pin: null })} canAnswer me={{ staffId: 'S-IMRAN', name: 'Imran' }} sender={sender} link={hub} nowMs={NOW} utcOffsetMs={0} sheet={false} onClose={() => {}} onToast={() => {}} />,
+    );
+    m.click(m.button('Accept'));
+    m.key(document.body, '1');
+    release(reply(200, { data: { result: { alert_id: 'R1', decision: 'accept', answered_at: NOW } } }));
+    await flush();
+    expect(m.container.querySelector('.pin__keys')).toBeNull();
+    expect(m.container.querySelectorAll('.pin__dots i.f').length).toBe(0);
+  });
+});

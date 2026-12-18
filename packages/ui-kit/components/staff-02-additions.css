@@ -91,6 +91,40 @@
 .pu.staff.phone > .phone-flow { display: flex; flex-direction: column; gap: 8px; flex: none; }
 .pu.staff.phone > .phone-flow:empty { display: none; }
 .pu.staff.phone > .phone-flow > :is(.toast, .tokc) { position: relative; inset: auto; bottom: auto; top: auto; transform: none; margin: 8px 12px 0; max-width: none; z-index: 20; }
+/* ⚠️ Changed by 01d v1.3.41 QA26-3 (the two rules above pushed the page): where the card sits in the page flow the shell
+   keeps ONE alert band of a fixed height — one card and its "{n} more new" line — always there, empty or not. The card is
+   drawn at a fixed height (its lines cut with "…"); the toast and the queued cards show inside the band over the card.
+   Nothing that comes or goes in it moves the page below. */
+/* the one fixed card height and "more" bar height of every reserved alert room (this band, a column's top room) */
+.pu.staff { --abn-fixed-h: 136px; --abn-more-h: 48px; }
+.pu.staff[lang="ur"] { --abn-fixed-h: 168px; }
+.pu.staff .ph-band { --ph-card-h: var(--abn-fixed-h); --ph-more-h: var(--abn-more-h); position: relative; z-index: 20; flex: none; height: calc(var(--ph-card-h) + 8px + var(--ph-more-h)); margin: 8px 12px 0; overflow: hidden; }
+/* the keyboard is up (DN-B85, data-kb): an EMPTY band steps aside with the header and the tab bar (the search results keep
+   the window); one that shows a card, the "waiting" line or a toast stays as it is (nothing moves) */
+html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phone-flow > *)) { display: none; }
+.pu.staff .ph-band > .ph-band__empty { position: absolute; inset: 0 0 auto; height: var(--ph-card-h); display: grid; place-items: center; border: 1px dashed var(--line, rgb(40 0 0 / 0.14)); border-radius: var(--r-xl); color: var(--muted); font-size: 14px; z-index: 0; }
+.pu.staff .ph-band > .abns--phone { position: relative; margin: 0; display: flex; flex-direction: column; gap: 8px; z-index: 20; pointer-events: auto; }
+/* the band is the layer over a sheet's scrim (z 20 over 10, #100); while a sheet is open only its cards and toasts take a tap
+   (its empty room lets every tap through to the sheet under it) and its placeholder is not drawn over it; with no sheet a drag
+   on the band scrolls the page (forwardBandScroll, QA19-2) */
+.pu.staff:has(.scrim--route) .ph-band { pointer-events: none; } /* over a sheet: only the cards and toasts take a tap */
+.pu.staff:has(.scrim--route) .ph-band > .ph-band__empty { visibility: hidden; }
+.pu.staff .ph-band > .abns--phone > :not(.abn__more) { height: var(--ph-card-h); min-height: 0; box-sizing: border-box; overflow: hidden; flex: none; }
+.pu.staff .ph-band > .abns--phone > .abn__more { height: var(--ph-more-h); min-height: 0; box-sizing: border-box; flex: none; }
+.pu.staff .ph-band .abns--phone .ac__body { gap: 2px; }
+.pu.staff .ph-band .abns--phone .ac__body > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pu.staff .ph-band > .phone-flow { position: absolute; inset: 0 0 auto; display: flex; flex-direction: column; gap: 8px; z-index: 30; pointer-events: auto; }
+.pu.staff .ph-band > .phone-flow:empty { display: none; }
+/* ⚠️ 01d v1.3.41 QA26-3 (integration, with 05 QA26-7): on a page that scrolls as one region (Manager tools) the band is
+   the first block of that region — part of the page layout: it scrolls away with the page, nothing slides under it and
+   its empty room never sits where a control is; the region is the page's root, the page under it at its own height */
+.dk-root.dk-mgr:has(> .ph-band-slot) { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.dk-root.dk-mgr:has(> .ph-band-slot) > .dk-page { overflow: visible; flex: 1 0 auto; }
+.dk-root.dk-mgr > .ph-band-slot { flex: none; }
+.dk-root.dk-mgr:has(> .ph-band-slot) .dk-u3-scroll { overflow-y: visible; } /* one scrolling region: no inner list scrolls on its own */
+.dk-u4-phone .ph-b > .ph-band-slot { flex: none; }
+.dk-u4-phone .ph-b > .ph-band-slot > .ph-band { margin: 0; }
+.pu.staff .ph-band > .phone-flow > :is(.toast, .tokc) { position: relative; inset: auto; bottom: auto; top: auto; transform: none; margin: 0; max-width: none; z-index: 30; }
 
 /* ⚠️ 02b v1.0.41 QA7-20 (R7-20): the "Ask for bill" confirm stands in place of the action buttons — across the whole
    row (it took one grid cell: one letter per line), at the buttons' own height, so the panel below never moves */
@@ -108,3 +142,24 @@
 .pu .ql__ic .ico { width: 24px; height: 24px; }
 /* ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): "table changed" has its way out in the message (Back to the floor / Open T1's order) */
 .pu .cart__msg .cart__acts { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+
+/* ⚠️ 02b v1.0.54 DN-B66 (QA18-17): the Sent dialog's "From the counter" head row spans the row — in the .sl grid's 40 px first column it wrapped one word per line */
+.sl.sl--h > b { grid-column: 1 / -1; white-space: nowrap; }
+
+/* ⚠️ 01d v1.3.41 QA26-3 (the whole class): the phone's top bar never changes height when the Requests bell or a badge
+   comes or goes (the title wrapped to two lines when the bell appeared, moving the page 27 px): one line, cut with "…" */
+.pu.staff .ph-top > .grow { flex: 1 1 auto; min-width: 0; }
+.pu.staff .ph-top h1 { white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; }
+.pu.staff .ph-top:not(.ph-top--takeaway) h1 { font-size: 24px; }
+.pu.staff .ph-top .sub { white-space: nowrap; } /* one line (the bell wrapped it, 38 px); never clipped: an Urdu line is taller than its box */
+.pu.staff .ph-top__live { flex: none; white-space: nowrap; }
+
+/* ⚠️ 01d v1.3.41 QA26-3: a floating stack in a column's always-kept top room (Banner.tsx `topRoomPx`, `data-room-top`:
+   the dine floor's side column, the order screen's cart) draws each card at the fixed height the room was sized for */
+.pu.staff .abns[data-room-top] > :not(.abn__more) { height: var(--abn-fixed-h); min-height: 0; box-sizing: border-box; overflow: hidden; flex: none; }
+.pu.staff .abns[data-room-top] > .abn__more { height: var(--abn-more-h); min-height: 0; box-sizing: border-box; }
+.pu.staff .abns[data-room-top] .ac__body { gap: 2px; }
+.pu.staff .abns[data-room-top] .ac__body > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* the fixed card keeps its Open beside the text (a stack card puts it on a row of its own, pulse-02 .abn--stack) */
+.pu.staff .abns[data-room-top] > .abn { grid-template-columns: auto minmax(0, 1fr) auto; }
+.pu.staff .abns[data-room-top] > .abn > .btn { grid-column: auto; }

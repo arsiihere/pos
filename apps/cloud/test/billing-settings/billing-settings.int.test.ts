@@ -126,8 +126,11 @@ beforeAll(async () => {
   // ⚠️ 01a v2.11 PT-3: to 0023, as the builder reads points.order_types.
   // ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2: to 0026, as the builder reads payment_mode_qr_images (0025 is 01b v1.15 R4-1)
   // ⚠️ 01a v2.15 CS-3: to 0027, as the builder reads stations.is_counter
-  ({ pool } = await scratchDatabaseAt(27));
-  app = buildCloudServer({ pool, env, clock, ids: seedIds('A'), secrets: testSecrets() });
+  // ⚠️ 08c A-1, A-2 (01a v2.16): to 0028, as the builder reads branch_engine_settings.comp_reason_chip_kinds and meal_people
+  // [08d cl1] G-3: the builder reads 0029 columns
+  // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a A-4): to 0031, as the builder reads dish_late_pct, pass_vibrate, pass_sound
+  ({ pool } = await scratchDatabaseAt(31));
+  app = buildCloudServer({ pool, env, clock, ids: seedIds('A'), secrets: testSecrets(), release: '0.0.0' });
   await app.ready();
   pk = await tenant('PKR', 'pk');
   eu = await tenant('EUR', 'eu');

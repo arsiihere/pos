@@ -25,7 +25,16 @@ export const ZReportSchema = obj({
       value_minor: Minor,
       by_reason: ByReason,
       entries: z.array(
-        obj({ requester_staff_id: z.string(), approver_staff_id: z.string().nullable(), method: z.string(), value_minor: Minor }),
+        obj({
+          requester_staff_id: z.string(),
+          approver_staff_id: z.string().nullable(),
+          method: z.string(),
+          value_minor: Minor,
+          // ⚠️ 07 v0.9.1 §4.3 (05 patch, owner Y-4; R29 additive): the reason, the bill, when it was decided
+          reason_code: z.string().optional(),
+          bill_id: z.string().optional(),
+          at: z.number().int().optional(),
+        }),
       ),
     }),
     service_charge_minor: Minor,
@@ -48,17 +57,32 @@ export const ZReportSchema = obj({
   payments_by_mode: z.array(obj({ mode_name: z.string(), in_minor: Minor, out_minor: Minor, change_minor: Minor })),
   comps: obj({ value_minor: Minor, voided_minor: Minor, removals: obj({ count: Count, value_minor: Minor }) }),
   voids: z.array(obj({ disposition: z.string().nullable(), count: Count, value_minor: Minor })),
+  // ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive)
+  held_removed: obj({ count: Count, value_minor: Minor }).optional(),
   reopens: obj({
     count: Count,
     value_minor: Minor,
-    entries: z.array(obj({ requester_staff_id: z.string(), approver_staff_id: z.string().nullable() })),
+    // ⚠️ 07 v0.9.1 §4.3 rows 3, 4 (05 patch, owner Y-4; R29 additive): when, why, how much and which bill
+    entries: z.array(
+      obj({
+        requester_staff_id: z.string(),
+        approver_staff_id: z.string().nullable(),
+        at: z.number().int().optional(),
+        reason_code: z.string().optional(),
+        value_minor: Minor.optional(),
+        bill_id: z.string().optional(),
+      }),
+    ),
   }),
+  // ⚠️ 07 v0.9.1 §4.3 row 5 (05 patch, owner Y-4; R29 additive): the day's return credits (no reopen's) by reason
+  returns_by_reason: z.record(z.string(), obj({ count: Count, value_minor: Minor })).optional(),
   petty_cash: z.array(obj({ category_name: z.string(), kind: z.string(), amount_minor: Minor })),
   // ⚠️ 05 v1.0.41 DB-9 (owner R7): the day's drops to the safe (R29 additive: absent on a Z issued before v1.0.41)
   cash_to_safe: obj({ count: Count, amount_minor: Minor }).optional(),
   open_advances: z.array(obj({ staff_id: z.string(), amount_minor: Minor, age_minutes: Count })),
   shifts: z.array(
     obj({
+      shift_id: z.string().optional(), // ⚠️ 07 v0.9.1 §4.3 (05 patch, owner Y-4; R29 additive)
       staff_id: z.string(),
       float_minor: NonNegativeMinor,
       expected_minor: Minor.nullable(),
@@ -74,6 +98,8 @@ export const ZReportSchema = obj({
       // ⚠️ 05 v1.0.62 QA9-20 (R9-20, R29 additive): the shift's open / close times (null = open)
       opened_at: z.number().int().optional(),
       closed_at: z.number().int().nullable().optional(),
+      // ⚠️ 07 v0.9.1 §4.3 (05 patch, owner Y-4; R29 additive): the counter's reason code; never the note's text
+      reason_code: z.string().optional(),
     }),
   ),
   variance_signoffs: z.array(
@@ -89,7 +115,8 @@ export const ZReportSchema = obj({
     }),
   ),
   pending_signoffs: z.array(obj({ shift_date: BusinessDate, staff_id: z.string(), amount_minor: Minor, reason_code: z.string().optional() })),
-  takings_by_taker: z.array(obj({ staff_id: z.string(), amount_minor: Minor })),
+  // ⚠️ 05 v1.0.71 QA13-20: + `out_minor` (the cash this taker paid out), additive
+  takings_by_taker: z.array(obj({ staff_id: z.string(), amount_minor: Minor, out_minor: NonNegativeMinor.optional() })),
   full_refunds: obj({ count: Count, value_minor: Minor }),
   fiscal: obj({ pending: Count, acked: Count, rejected: Count, not_required: Count }),
   bills: obj({ count: Count, average_minor: Minor }),

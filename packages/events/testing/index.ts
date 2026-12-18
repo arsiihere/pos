@@ -1,6 +1,9 @@
 import type { BranchConfig, ConfigItem } from '../src/config.js';
 import type { PosEvent } from '../src/envelope.js';
 import type { StockReservedPayload } from '../src/events/stock/StockReserved.v1.js';
+import { ORDER_COSTED_FIXTURES } from './order-costed.js';
+
+export { ORDER_COSTED_FIXTURES } from './order-costed.js';
 
 const T = 1_761_000_000_000;
 
@@ -503,7 +506,9 @@ export function aBranchConfig(overrides?: Partial<BranchConfig>): BranchConfig {
       zone_undo_ms: 300_000,
       slow_item_threshold_ms: 900_000,
       served_estimate_ms: null,
-      comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+      // ⚠️ 01a v2.19 CR-1 (QA28-3): the cloud default chips — the owner app's reasons (the kinds key stays absent here:
+      // 08c #38 reads a snapshot without it)
+      comp_reason_chips: ['Guest (free)', 'Remake / quality', 'Staff meal', 'Owner meal'],
     },
     goes_with: [],
     ...overrides,
@@ -627,6 +632,12 @@ export function anOrderPlaced(overrides?: Overrides): PosEvent {
 // ⚠️ 02b v1.0.25 §6.19 (R3-M-8): a bill change touching O1 and O2 that ended O2's effective approval.
 export function anOpenOrderBillChanged(overrides?: Overrides): PosEvent {
   return build(order('OpenOrderBillChanged', ORDER_ID, { order_ids: [ORDER_ID, 'O2'], approval_cleared_order_ids: ['O2'] }), overrides);
+}
+
+// 08 v1.4 Part C §6.7: OrderCosted v1 (the dine-in bill close fixture by default; order stream, id = order_id).
+export function anOrderCosted(overrides?: Overrides): PosEvent {
+  const payload = ORDER_COSTED_FIXTURES.dineInBillClose;
+  return build(order('OrderCosted', payload.order_id, payload), overrides);
 }
 
 export function anItemAdded(overrides?: Overrides): PosEvent {
@@ -1003,6 +1014,14 @@ export function aCardMachineReleased(overrides?: Overrides): PosEvent {
 /** ⚠️ 05 v1.0.50 S2: a live bill hold taken over by another counter (TakeOverBill). */
 export function aBillTakenOver(overrides?: Overrides): PosEvent {
   return build(bill('BillTakenOver', { bill_id: BILL_ID, from_device_id: 'D_DESK', from_staff_id: CASHIER_ID, by_staff_id: MANAGER_ID }), overrides);
+}
+
+/** ⚠️ 05 v1.0.72 QA14-12: a held round removed from the bill at pay by the hold's cashier (RemoveItems at_pay). */
+export function aHeldLinesRemoved(overrides?: Overrides): PosEvent {
+  return build(
+    bill('HeldLinesRemoved', { bill_id: BILL_ID, order_id: '01J00000000000000000000030', lines: [{ order_item_id: '01J00000000000000000000031', units: 1 }], amount_minor: 4000, by_staff_id: CASHIER_ID }),
+    overrides,
+  );
 }
 
 /** ⚠️ 05 v1.0.47 QA-10: the card marker taken off ("not charged"). */

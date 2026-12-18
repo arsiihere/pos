@@ -116,8 +116,10 @@ export async function activeVariantGroupIdsIn(repo: TenantLevelRepository, categ
 // 01c §5.1 stock_items as stored (archived_at a number).
 export type StockItemRecord = Omit<StockItemRow, 'archived_at'> & { archived_at: number | null };
 
-// 08a AD-2: the four inventory columns (C-7) ride along every stock-item read / RETURNING
-const STOCK_ITEM_COLUMNS = 'stock_item_id, name, stock_unit, carries_over, archived_at, kind, code, cost_category, is_a_item';
+// 08a AD-2: the four inventory columns (C-7) ride along every stock-item read / RETURNING; 08d C-1: and the two
+// receiving fields
+const STOCK_ITEM_COLUMNS =
+  'stock_item_id, name, stock_unit, carries_over, archived_at, kind, code, cost_category, is_a_item, must_weigh_on_receipt, track_piece_count';
 
 type RawStockItem = Omit<StockItemRecord, 'archived_at'> & { archived_at: string | null };
 
@@ -129,10 +131,23 @@ function stockItemRow(row: RawStockItem): StockItemRecord {
 // stock_items_active_code).
 export async function insertStockItem(repo: TenantLevelRepository, row: Omit<StockItemRecord, 'archived_at'>, now: number): Promise<StockItemRecord> {
   const rows = await repo.query<RawStockItem>(
-    `INSERT INTO stock_items (tenant_id, stock_item_id, name, stock_unit, carries_over, kind, code, cost_category, is_a_item, created_at, updated_at)
-     SELECT tenant_id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10 FROM tenants WHERE tenant_id = $1
+    `INSERT INTO stock_items (tenant_id, stock_item_id, name, stock_unit, carries_over, kind, code, cost_category, is_a_item,
+                              must_weigh_on_receipt, track_piece_count, created_at, updated_at)
+     SELECT tenant_id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12 FROM tenants WHERE tenant_id = $1
      RETURNING ${STOCK_ITEM_COLUMNS}`,
-    [row.stock_item_id, row.name, row.stock_unit, row.carries_over, row.kind, row.code, row.cost_category, row.is_a_item, now],
+    [
+      row.stock_item_id,
+      row.name,
+      row.stock_unit,
+      row.carries_over,
+      row.kind,
+      row.code,
+      row.cost_category,
+      row.is_a_item,
+      row.must_weigh_on_receipt,
+      row.track_piece_count,
+      now,
+    ],
   );
   return stockItemRow(rows[0]!);
 }
@@ -161,10 +176,23 @@ export async function lockStockItem(repo: TenantLevelRepository, stockItemId: st
 export async function updateStockItem(repo: TenantLevelRepository, row: StockItemRecord, now: number): Promise<StockItemRecord> {
   const rows = await repo.query<RawStockItem>(
     `UPDATE stock_items SET name = $3, stock_unit = $4, carries_over = $5, archived_at = $6, kind = $7, code = $8,
-            cost_category = $9, is_a_item = $10, updated_at = $11
+            cost_category = $9, is_a_item = $10, must_weigh_on_receipt = $11, track_piece_count = $12, updated_at = $13
       WHERE tenant_id = $1 AND stock_item_id = $2
       RETURNING ${STOCK_ITEM_COLUMNS}`,
-    [row.stock_item_id, row.name, row.stock_unit, row.carries_over, row.archived_at, row.kind, row.code, row.cost_category, row.is_a_item, now],
+    [
+      row.stock_item_id,
+      row.name,
+      row.stock_unit,
+      row.carries_over,
+      row.archived_at,
+      row.kind,
+      row.code,
+      row.cost_category,
+      row.is_a_item,
+      row.must_weigh_on_receipt,
+      row.track_piece_count,
+      now,
+    ],
   );
   return stockItemRow(rows[0]!);
 }

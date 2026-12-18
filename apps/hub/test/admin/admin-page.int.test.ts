@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EN } from '../../src/lib/strings';
 import { jsonResponse, runPage, textOf, type PageSandbox, type StubElement } from '../helpers/page-sandbox';
-import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { aDirectory, PIN } from '../helpers/fixtures';
+import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 
 // 00 v1.3 M86: the hub admin page (00-S16 … S20, D01 … D03).
 // 00 v1.9.2 (Q-43): GET /admin links the 03b / 03c admin entries only when their build exists. Each test starts
 // with no such build (whatever the client has built), and #165 points the dirs at a stand-in build.
-const dist = vi.hoisted(() => ({ kitchen: '/nonexistent/admin-kitchen-screens/', printers: '/nonexistent/admin-printers/', fiscal: '/nonexistent/admin-fiscal/' }));
+const dist = vi.hoisted(() => ({ kitchen: '/nonexistent/admin-kitchen-screens/', printers: '/nonexistent/admin-printers/', fiscal: '/nonexistent/admin-fiscal/', foodCost: '/nonexistent/admin-food-cost/', ownerView: '/nonexistent/admin-owner/' }));
 vi.mock('../../src/lib/client-dist', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/lib/client-dist')>();
   return {
@@ -22,6 +23,12 @@ vi.mock('../../src/lib/client-dist', async (importOriginal) => {
     },
     get ADMIN_FISCAL_DIST_DIR() {
       return dist.fiscal;
+    },
+    get ADMIN_FOOD_COST_DIST_DIR() {
+      return dist.foodCost;
+    },
+    get ADMIN_OWNER_DIST_DIR() {
+      return dist.ownerView;
     },
   };
 });
@@ -81,6 +88,7 @@ function fakeHub(): Hub & { fetch: (url: string, init?: unknown) => Promise<unkn
     '/admin/queries/lockouts': LOCKOUTS,
     '/admin/queries/staff': STAFF,
     '/admin/queries/stations': STATIONS,
+    '/admin/queries/kds-config': { points: [{ point_id: 'P1', name: 'Main pass', is_archived: false }] },
   };
   return Object.assign(hub, {
     fetch: (url: string, init?: unknown) => {
@@ -93,6 +101,14 @@ function fakeHub(): Hub & { fetch: (url: string, init?: unknown) => Promise<unkn
         const answer = hub.answers[url];
         if (answer) return Promise.resolve(answer());
         return Promise.resolve(jsonResponse(200, { data: data[url] }));
+      }
+      if (url === '/admin/owner-sync/reset') {
+        // 07 §6.2: no body
+        expect(request?.method).toBe('POST');
+        expect(request?.headers?.['x-admin-session']).toBe('adm');
+        hub.sent.push({ url, body: {} });
+        const answer = hub.answers[url];
+        return Promise.resolve(answer ? answer() : jsonResponse(200, { data: { generation: 2 } }));
       }
       if (url.startsWith('/admin/commands/')) {
         const body = JSON.parse(request!.body!) as Record<string, unknown>;
@@ -133,8 +149,11 @@ describe('hub admin page (M86)', () => {
     const script = page.body.slice(page.body.indexOf('<script>'));
     const urls = new Set([...script.matchAll(/'(\/(?:admin|auth|queries|commands)[a-z/_-]*)/g)].map((m) => m[1]));
     // 00 v1.9.2 (Q-43): plus 03b's kds-config and 03c's print-queue for the two home tiles, and the two pages' links
-    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/printers/', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
-    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device']);
+    // 07 §8: plus the Owner view page, its owner-sync-status tile and the Reset owner sync route
+    // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): + /admin/queries/admin-session (re-read with every list load)
+    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
+    // ⚠️ Changed by 05a v1.0.14 (HA-7): plus set-device-profile (the admin Edit view)
+    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device', 'set-device-profile']);
   });
 
   it('[00 §8.2 M86] home: counts, kitchen screen not seen for 6 min, lockout chip; read-only admin gets no Approve; no Add a phone / Add a tablet (05a H-1)', async () => {
@@ -175,6 +194,22 @@ describe('hub admin page (M86)', () => {
     }
   });
 
+  it('[05a v1.0.14 HA-11] (QA28 #17) a phone without an owner shows its profile people or "everyone", never "Phone · — only"', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    const base = DEVICES.devices.find((d) => d.device_id === 'D3')!;
+    const phones = [
+      { ...base, device_id: 'P1', device_name: 'Shared phone', owner_staff_id: null, owner_name: null, access: 'everyone', people: [] },
+      { ...base, device_id: 'P2', device_name: 'Floor phone', owner_staff_id: null, owner_name: null, access: 'listed', people: [{ staff_id: 'S_WAIT', display_name: 'Bilal' }, { staff_id: 'S_ALI', display_name: 'Ali' }] },
+    ];
+    hub.answers['/admin/queries/devices'] = () => jsonResponse(200, { data: { ...DEVICES, devices: [...DEVICES.devices.filter((d) => d.device_type !== 'phone'), ...phones] } });
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#devices' });
+    const text = textOf(page.screen);
+    expect(text).toContain('Phone · everyone');
+    expect(text).toContain('Phone · Bilal, Ali only');
+    expect(text).not.toContain('— only');
+  });
+
   it('[00 §8.2 M86] screens and phones: grouped list, this screen, not-seen chip, owner; Remove asks for a reason, sends RevokeDevice and shows the result; read-only hides Remove', async () => {
     const source = await html();
     const hub = fakeHub();
@@ -184,7 +219,8 @@ describe('hub admin page (M86)', () => {
     for (const key of ['devices.group_cashier', 'devices.group_kitchen', 'devices.group_phone', 'devices.this_screen']) expect(text).toContain(EN[key as keyof typeof EN]);
     expect(text).toContain(EN['devices.not_seen'].replace('{n}', '6'));
     expect(text).toContain(EN['devices.type_kds'].replace('{station}', 'Degh'));
-    expect(text).toContain(EN['devices.type_phone'].replace('{owner}', 'Bilal'));
+    // ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #17): the kind line is deviceKindLine from the profile's people
+    expect(text).toContain('Phone · Bilal only');
     expect(text).toContain(EN['devices.seen_hour'].replace('{n}', '3'));
     // Pulse 00-S16: 4 columns; paired details and Remove moved into the row's ⋯ menu.
     expect(text).not.toContain(EN['devices.col_paired']);
@@ -380,8 +416,80 @@ describe('hub admin page (M86)', () => {
     const page = await runPage(source, { store: STORE, fetch: (url) => (url === '/admin/login-roster' ? Promise.resolve(jsonResponse(200, roster)) : Promise.reject(new Error(url))) });
     expect(textOf(page.screen)).toContain(EN['approve.who']);
     expect(page.findAll((el) => el.className.split(' ').includes('pos-pin__key'), page.screen).length).toBe(12);
+    // 05a v1.0.14 HA-11 (QA28 #10): one dot per digit typed (was 4 empty dots for a 6-digit PIN)
+    const dots = () => page.findAll((el) => el.className.split(' ').includes('pos-pin__dot'), page.screen).length;
+    const key = (label: string) => page.findAll((el) => el.className.split(' ').includes('pos-pin__key') && el.textContent === label, page.screen)[0]!;
+    expect(dots()).toBe(0);
+    for (const [n, digit] of ['1', '2', '3', '4', '5'].entries()) {
+      await page.click(key(digit));
+      expect(dots()).toBe(n + 1);
+    }
+    // ⚠️ Changed by 00 v1.21 (HP-5): a tab with no device token says where hub admin opens (never F02)
     const stranger = await runPage(source, { fetch: () => Promise.reject(new Error('no request expected')) });
-    expect(textOf(stranger.body)).toContain(EN['approve.needs_admin_title']);
+    expect(textOf(stranger.body)).toContain(EN['admin.not_here_title']);
+    expect(textOf(stranger.body)).toContain(EN['admin.ended_no_device']);
+    expect(textOf(stranger.body)).not.toContain(EN['global.repair_title']);
+  });
+
+  // 00 v1.21 HP-5 (QA28 #75): an ended admin session says why and how to sign in again; never "must be paired again".
+  // 05a v1.0.14 HA-6, 00 v1.21 HP-2: on the hub machine (localhost) a tab with no device token claims the Hub console
+  // and goes straight to the PIN sign-in; on a LAN address it does not ask.
+  it('[05a v1.0.14 HA-6] no device token on localhost → POST /pair/console, the token is stored, then the sign-in', async () => {
+    const source = await html();
+    const roster = { data: { staff: [{ staff_id: 'S_MGR', display_name: 'Imran', locked_until: null }], recovery_available: false } };
+    const asked: Array<{ url: string; auth?: string }> = [];
+    const fetch = (url: string, init?: unknown) => {
+      asked.push({ url, auth: ((init ?? {}) as { headers?: Record<string, string> }).headers?.authorization });
+      if (url === '/pair/console') return Promise.resolve(jsonResponse(200, { data: { device_id: 'D_CONSOLE', device_token: 'CONSOLE_TOKEN', device_type: 'cashier_kiosk' } }));
+      if (url === '/admin/login-roster') return Promise.resolve(jsonResponse(200, roster));
+      return Promise.reject(new Error(url));
+    };
+    const page = await runPage(source, { hostname: 'localhost', fetch });
+    expect(asked[0]!.url).toBe('/pair/console');
+    expect(asked.find((a) => a.url === '/admin/login-roster')?.auth).toBe('Bearer CONSOLE_TOKEN');
+    expect(page.store.get('token')).toBe('CONSOLE_TOKEN');
+    expect(textOf(page.screen)).toContain(EN['approve.who']);
+    const lan = await runPage(source, { fetch: () => Promise.reject(new Error('no request expected')) });
+    expect(textOf(lan.body)).toContain(EN['admin.not_here_title']);
+  });
+
+  it('[00 v1.21 HP-5] idle 401 → the sign-in says "ended after 3 min without use"; ended → "signed out"; the sign-in card says the shared timeout', async () => {
+    const source = await html();
+    const roster = { data: { staff: [{ staff_id: 'S_MGR', display_name: 'Imran', locked_until: null }], recovery_available: false } };
+    for (const [reason, line] of [['idle', 'Your admin session ended after 3 min without use. Sign in again with your PIN.'], ['ended', EN['admin.ended_signed_out']]] as const) {
+      const page = await runPage(source, {
+        store: STORE,
+        session: { ...SESSION, admin_idle_ttl_ms: '180000' },
+        hash: '#devices',
+        fetch: (url) =>
+          url === '/admin/login-roster'
+            ? Promise.resolve(jsonResponse(200, roster))
+            : Promise.resolve(jsonResponse(401, { error: { code: 'ADMIN_SESSION_REQUIRED', details: { reason } } })),
+      });
+      expect(textOf(page.screen)).toContain(line);
+      expect(textOf(page.screen)).toContain(EN['admin.shared_note']);
+      expect(textOf(page.body)).not.toContain('paired again');
+    }
+  });
+
+  it('[00 v1.21 HP-5] a first-admin (bootstrap) tab whose session ended says to open Hub admin on a paired screen, not F02', async () => {
+    const source = await html();
+    const page = await runPage(source, {
+      session: { ...SESSION, admin_bootstrap: '1' },
+      hash: '#devices',
+      fetch: (url) => (url === '/admin/login-roster' ? Promise.reject(new Error('no roster without a device')) : Promise.resolve(jsonResponse(401, { error: { code: 'ADMIN_SESSION_REQUIRED', details: { reason: 'idle' } } }))),
+    });
+    expect(textOf(page.body)).toContain(EN['admin.ended_no_device']);
+    expect(textOf(page.body)).not.toContain('paired again');
+  });
+
+  it('[05a v1.0.14 HA-3] the side nav shows the session\'s own timeout, as /admin/auth returned it (shown = stored)', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    const page = await runPage(source, { store: STORE, session: { ...SESSION, admin_idle_ttl_ms: '180000' }, fetch: hub.fetch, hash: '#devices' });
+    const note = page.findAll((el) => el.dataset?.adminIdle !== undefined, page.screen)[0];
+    expect(note?.dataset.adminIdle).toBe('180000');
+    expect(textOf(note!)).toBe('Signs out after 3 min without use');
   });
 });
 
@@ -395,6 +503,8 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     dist.kitchen = '/nonexistent/admin-kitchen-screens/';
     dist.printers = '/nonexistent/admin-printers/';
     dist.fiscal = '/nonexistent/admin-fiscal/';
+    dist.foodCost = '/nonexistent/admin-food-cost/';
+    dist.ownerView = '/nonexistent/admin-owner/';
   });
   function build(): string {
     const dir = mkdtempSync(join(tmpdir(), 'admin-entry-'));
@@ -421,6 +531,23 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
   const TABLET = { device_id: 'D4', device_name: 'Pass tablet', device_type: 'tablet', station_id: null, owner_staff_id: null, owner_name: null, access: 'everyone', people: [], screens: ['pass'], point_id: 'P1', profile_version: 1, needs_review: false, paired_at: NOW, paired_by_name: 'Arif', last_seen_at: NOW, revoked_at: null, revoked_by_name: null, revoked_reason: null, active_session: null };
   const sideNav = (page: PageSandbox) => page.findAll((el) => el.className === 'pos-sidenav')[0]!;
   const tileOf = (page: PageSandbox, href: string) => page.findAll((el) => el.className === 'pos-tile' && el.href === href)[0];
+
+  // 00 v1.21 HP-6 (QA28 #43): a role change shows on the next list load, without a new sign-in
+  it('[00 v1.21 HP-6] each list load re-reads /admin/queries/admin-session: a manage-devices grant shows Kitchen screens without a new sign-in', async () => {
+    dist.kitchen = build();
+    dist.printers = build();
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/queries/admin-session'] = () =>
+      jsonResponse(200, { data: { staff_id: 'S_MGR', display_name: 'Imran', idle_ttl_ms: 180_000, permissions: { 'manage-devices': true, 'manage-staff': true } } });
+    const before = { ...SESSION, admin_permissions: JSON.stringify({ 'manage-staff': true }) };
+    const page = await runPage(source, { store: STORE, session: before, fetch: hub.fetch });
+    await page.settle();
+    expect(hub.queried).toContain('/admin/queries/admin-session');
+    expect(JSON.parse(page.session.get('admin_permissions')!)).toMatchObject({ 'manage-devices': true });
+    const navLinks = page.findAll((el) => el.tagName === 'a' && el.className === 'pos-sidenav__item', sideNav(page)).map((el) => el.href);
+    expect(navLinks).toContain('/admin/kitchen-screens/');
+  });
 
   it('[00 §10 #165] with manage-devices the side-nav and home show Kitchen screens and Printers, each tile reads its query once on open; 404 / 403 → no status line; without manage-devices nothing', async () => {
     dist.kitchen = build();
@@ -525,15 +652,244 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     expect(textOf(none.screen)).not.toContain(EN['admin.nav_fiscal']);
   });
 
-  it('[05a K-2] every non-kds Devices row links to the device edit form; a kds row, a read-only admin and a removed row do not', async () => {
+  it('[07 §8, §7.4; T28] /admin/owner/ shows with view-reports and a build; its tile reads owner-sync-status once and says each state; a malformed reply → no line', async () => {
+    dist.ownerView = build();
+    const source = await html();
+    const withPerm = (perms: Record<string, boolean>) => ({ ...SESSION, admin_permissions: JSON.stringify(perms) });
+    const status = async (data: unknown, perms: Record<string, boolean> = { 'view-reports': true }) => {
+      const hub = fakeHub();
+      hub.answers['/admin/queries/owner-sync-status'] = () => jsonResponse(200, { data });
+      const page = await runPage(source, { store: STORE, session: withPerm(perms), fetch: hub.fetch });
+      return { page, hub, tile: tileOf(page, '/admin/owner/') };
+    };
+    const ok = await status({ status: 'ok', status_at: NOW - 3_600_000, last_ok_at: NOW - 120_000, set_aside: 0, stale_count: 0, generation: 2 });
+    expect(EN['admin.nav_owner_view']).toBe('Owner view');
+    expect(page_nav(ok.page)).toEqual([EN['admin.nav_owner_view']]);
+    expect(ok.hub.queried.filter((u) => u === '/admin/queries/owner-sync-status')).toHaveLength(1);
+    expect(textOf(ok.tile!)).toContain(EN['admin.owner_sync.ok'].replace('{n}', '2'));
+    // v0.9.4 §7.4 (Q07-31, owner 2026-12-13): the tile's times are 12-hour local, like every owner screen ("7:01 PM")
+    const time = (ts: number) => { const d = new Date(ts); const h = d.getHours(); return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+    const offline = await status({ status: 'offline', status_at: NOW - 600_000, last_ok_at: NOW - 900_000, set_aside: 0, stale_count: 0, generation: 2 });
+    expect(textOf(offline.tile!)).toContain(EN['admin.owner_sync.offline'].replace('{t}', time(NOW - 600_000)));
+    // Q07-31: the line also says when the hub last sent (last_ok_at); none yet → no "last sent"
+    const lastSent = (ts: number) => EN['admin.owner_sync.last_sent'].replace('{t}', time(ts));
+    expect(EN['admin.owner_sync.last_sent']).toBe('last sent {t}');
+    expect(textOf(ok.tile!)).toContain(lastSent(NOW - 120_000));
+    expect(textOf(offline.tile!)).toContain(`${EN['admin.owner_sync.offline'].replace('{t}', time(NOW - 600_000))} · ${lastSent(NOW - 900_000)}`);
+    expect(textOf((await status({ status: 'unauthorized', status_at: NOW, last_ok_at: null, set_aside: 0, stale_count: 0, generation: 2 })).tile!)).not.toContain(EN['admin.owner_sync.last_sent'].replace(' {t}', ''));
+    expect(textOf((await status({ status: 'unauthorized', status_at: NOW, last_ok_at: null, set_aside: 0, stale_count: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.unauthorized']);
+    expect(textOf((await status({ status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.reset_required']);
+    expect(textOf((await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 3, stale_count: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.not_accepted'].replace('{n}', '3'));
+    // G-8: a stale doc (§7.2) → the Reset hint instead of the count
+    const stale = textOf((await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 3, stale_count: 1, generation: 2 })).tile!);
+    expect(EN['admin.owner_sync.may_need_reset']).toBe('Owner sync may need Reset (was this hub restored?)');
+    expect(stale).toContain(EN['admin.owner_sync.may_need_reset']);
+    expect(stale).not.toContain(EN['admin.owner_sync.not_accepted'].replace('{n}', '3'));
+    expect(textOf((await status({ status: 'starting' })).tile!)).toContain(EN['admin.owner_sync.starting']);
+    // a malformed 200 → the tile without a status line
+    const odd = await status({ status: 'ok' });
+    expect(odd.page.findAll((el) => el.className === 'pos-tile__num' || el.tagName === 'small' || el.className === 'pos-tile__foot', odd.tile!)).toHaveLength(0);
+    const odder = await status({ status: 'weird', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 1 });
+    expect(odder.page.findAll((el) => el.tagName === 'small' || el.className === 'pos-tile__foot', odder.tile!)).toHaveLength(0);
+    // no view-reports → no item, no tile, no read
+    const none = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 1 }, { 'manage-devices': true });
+    expect(none.tile).toBeUndefined();
+    expect(none.hub.queried.filter((u) => u.includes('owner-sync-status'))).toEqual([]);
+    // no build → hidden
+    dist.ownerView = '/nonexistent/admin-owner/';
+    const plain = await runPage(await html(), { store: STORE, session: withPerm({ 'view-reports': true }), fetch: fakeHub().fetch });
+    expect(textOf(plain.screen)).not.toContain(EN['admin.nav_owner_view']);
+    function page_nav(page: PageSandbox): string[] {
+      return page.findAll((el) => el.tagName === 'a' && el.className === 'pos-sidenav__item' && el.href === '/admin/owner/', sideNav(page)).map((el) => textOf(el));
+    }
+  });
+
+  it('[07 v0.9.6 §20 Q07-60, Q07-62] days not accepted are the main state (never "Up to date" beside them; 1 day / N days); reset_required shows the §7.2 banner', async () => {
+    dist.ownerView = build();
+    const source = await html();
+    const status = async (data: unknown) => {
+      const hub = fakeHub();
+      hub.answers['/admin/queries/owner-sync-status'] = () => jsonResponse(200, { data });
+      const page = await runPage(source, { store: STORE, session: { ...SESSION, admin_permissions: JSON.stringify({ 'view-reports': true }) }, fetch: hub.fetch });
+      return { page, tile: tileOf(page, '/admin/owner/') };
+    };
+    const upToDate = EN['admin.owner_sync.ok'].split(' ·')[0]!;
+    const one = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW - 60_000, set_aside: 1, stale_count: 0, generation: 2 });
+    expect(EN['admin.owner_sync.not_accepted_one']).toBe('1 day not accepted');
+    expect(textOf(one.tile!)).toContain(EN['admin.owner_sync.not_accepted_one']);
+    expect(textOf(one.tile!)).not.toContain(upToDate);
+    expect(textOf(one.tile!)).toContain(EN['admin.owner_sync.last_sent'].replace(' {t}', ''));
+    const three = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 3, stale_count: 0, generation: 2 });
+    expect(textOf(three.tile!)).toContain('3 days not accepted');
+    expect(textOf(three.tile!)).not.toContain(upToDate);
+    const stale = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 2, stale_count: 1, generation: 2 });
+    expect(textOf(stale.tile!)).toContain(EN['admin.owner_sync.may_need_reset']);
+    expect(textOf(stale.tile!)).not.toContain(upToDate);
+    // Q07-62: reset_required → the §7.2 banner on the admin home
+    expect(EN['admin.owner_sync.reset_banner']).toBe("Owner sync was reset by another hub or a restore. Press Reset if this is the branch's hub.");
+    const reset = await status({ status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 2 });
+    expect(all(reset.page)).toContain(EN['admin.owner_sync.reset_banner']);
+    expect(all(one.page)).not.toContain(EN['admin.owner_sync.reset_banner']);
+  });
+
+  it('[07 §6.2, §8 G-14; T26] Reset owner sync: close-business-day only; confirm → POST /admin/owner-sync/reset; offline / unauthorized → disabled with its reason; 503 → "nothing changed"', async () => {
+    dist.ownerView = build();
+    const source = await html();
+    const perms = { 'view-reports': true, 'close-business-day': true };
+    const run = async (data: unknown, p: Record<string, boolean> = perms) => {
+      const hub = fakeHub();
+      hub.answers['/admin/queries/owner-sync-status'] = () => jsonResponse(200, { data });
+      const page = await runPage(source, { store: STORE, session: { ...SESSION, admin_permissions: JSON.stringify(p) }, fetch: hub.fetch });
+      return { page, hub, reset: page.find('owner_sync_reset') };
+    };
+    const okData = { status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 1 };
+    // without close-business-day: no button
+    expect((await run(okData, { 'view-reports': true })).reset).toBeUndefined();
+    // offline / unauthorized → disabled with the reason
+    const off = await run({ ...okData, status: 'offline' });
+    expect(off.reset!.disabled).toBe(true);
+    expect(all(off.page)).toContain(EN['admin.owner_sync.reset_off_net']);
+    const key = await run({ ...okData, status: 'unauthorized' });
+    expect(key.reset!.disabled).toBe(true);
+    expect(all(key.page)).toContain(EN['admin.owner_sync.reset_off_key']);
+    // confirm → the route, then "done"
+    const r = await run(okData);
+    expect(r.reset!.disabled).toBe(false);
+    expect(textOf(r.reset!)).toContain(EN['admin.owner_sync.reset']);
+    await r.page.click(r.reset!);
+    expect(all(r.page)).toContain(EN['admin.owner_sync.confirm_t']);
+    expect(r.hub.sent).toHaveLength(0);
+    await r.page.click(r.page.find('dialog_confirm', r.page.body)!);
+    expect(r.hub.sent.map((x) => x.url)).toEqual(['/admin/owner-sync/reset']);
+    expect(all(r.page)).toContain(EN['admin.owner_sync.done']);
+    // 503 → nothing changed
+    const down = await run(okData);
+    down.hub.answers['/admin/owner-sync/reset'] = () => jsonResponse(503, { error: { code: 'SERVICE_UNAVAILABLE', details: { service: 'owner_sync' } } });
+    await down.page.click(down.reset!);
+    await down.page.click(down.page.find('dialog_confirm', down.page.body)!);
+    expect(all(down.page)).toContain(EN['admin.owner_sync.failed']);
+    // Q07-49: the admin session ended (hub restarted) → the dialog closes (no endless spinner) and the sign-in says why
+    const gone = await run(okData);
+    gone.hub.answers['/admin/owner-sync/reset'] = () => jsonResponse(401, { error: { code: 'ADMIN_SESSION_REQUIRED', details: {} } });
+    await gone.page.click(gone.reset!);
+    await gone.page.click(gone.page.find('dialog_confirm', gone.page.body)!);
+    expect(gone.page.find('dialog_confirm', gone.page.body)).toBeFalsy();
+    for (let i = 0; i < 5 && !textOf(gone.page.screen).includes(EN['approve.who']); i += 1) await gone.page.advance();
+    expect(textOf(gone.page.screen)).toContain(EN['approve.who']);
+    expect(EN['admin.owner_sync.session_gone']).toBe('Your sign-in ended, so nothing was reset. Sign in, then press Reset again.');
+    expect(textOf(gone.page.screen)).toContain(EN['admin.owner_sync.session_gone']);
+  });
+
+  it('[08c #35] [00 row H-1] /admin/food-cost/ shows in the side-nav and on home only with view-reports true and a build; false or a missing key (a sign-in before q2) is hidden', async () => {
+    dist.foodCost = build();
+    const source = await html();
+    const withPerm = (perms: Record<string, boolean>) => ({ ...SESSION, admin_permissions: JSON.stringify(perms) });
+    const navHas = (page: PageSandbox) => page.findAll((el) => el.tagName === 'a' && el.className === 'pos-sidenav__item' && el.href === '/admin/food-cost/', sideNav(page));
+    // holder: nav item "Food cost" + home tile, no status query (the figures are the page's own reads)
+    const holderHub = fakeHub();
+    const holder = await runPage(source, { store: STORE, session: withPerm({ 'manage-devices': true, 'manage-staff': true, 'view-reports': true }), fetch: holderHub.fetch });
+    expect(navHas(holder).map((el) => textOf(el))).toEqual([EN['admin.nav_food_cost']]);
+    expect(EN['admin.nav_food_cost']).toBe('Food cost');
+    expect(tileOf(holder, '/admin/food-cost/')).toBeDefined();
+    expect(textOf(tileOf(holder, '/admin/food-cost/')!)).toContain('Food cost');
+    expect(holderHub.queried.filter((u) => u.includes('food-cost'))).toEqual([]);
+    // view-reports alone (no device or fiscal rights) still shows it
+    const reportsOnly = await runPage(source, { store: STORE, session: withPerm({ 'manage-devices': false, 'manage-staff': false, 'view-reports': true }), fetch: fakeHub().fetch });
+    expect(navHas(reportsOnly)).toHaveLength(1);
+    expect(tileOf(reportsOnly, '/admin/food-cost/')).toBeDefined();
+    // false, and a session whose permissions lack the key → no item, no tile
+    for (const perms of [{ 'manage-devices': true, 'manage-staff': true, 'view-reports': false }, { 'manage-devices': true, 'manage-staff': true, 'manage-fiscal-settings': true }, {}] as Array<Record<string, boolean>>) {
+      const page = await runPage(source, { store: STORE, session: withPerm(perms), fetch: fakeHub().fetch });
+      expect(navHas(page), JSON.stringify(perms)).toHaveLength(0);
+      expect(tileOf(page, '/admin/food-cost/'), JSON.stringify(perms)).toBeUndefined();
+      expect(textOf(page.screen)).not.toContain(EN['admin.nav_food_cost']);
+    }
+    // no build → hidden even for a holder
+    dist.foodCost = '/nonexistent/admin-food-cost/';
+    const none = await runPage(await html(), { store: STORE, session: withPerm({ 'view-reports': true }), fetch: fakeHub().fetch });
+    expect(textOf(none.screen)).not.toContain(EN['admin.nav_food_cost']);
+  });
+
+  it('[08c #35] [00 row H-1] real sign-in: POST /admin/auth\'s view-reports (allowed or requires_approval → true, not granted → false) decides the Food cost entry and tile', async () => {
+    dist.foodCost = build();
+    const cases = [
+      ['allowed', true],
+      ['requires_approval', true],
+      ['not_granted', false],
+    ] as const;
+    for (const [grant, shown] of cases) {
+      const hub = await open();
+      const directory = await aDirectory({ directory_version: 2 });
+      const mgr = directory.roles.find((r) => r.role_id === 'R_MGR')!;
+      mgr.permissions = mgr.permissions.filter((p) => p.permission !== 'view-reports');
+      if (grant === 'allowed') mgr.permissions.push({ permission: 'view-reports', grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' });
+      if (grant === 'requires_approval') mgr.permissions.push({ permission: 'view-reports', grant_type: 'requires_approval', approver_role_id: 'R_OWNER', approver_role_ids: ['R_OWNER'], scope: 'branch' });
+      await seedDirectory(hub, directory);
+      const tablet = pairDevice(hub, { type: 'tablet', profile: { access: 'listed', staff_ids: ['S_MGR'], screens: ['manager'] } });
+      const auth = await hub.app.inject({ method: 'POST', url: '/admin/auth', headers: { authorization: `Bearer ${tablet.token}` }, payload: { staff_id: 'S_MGR', pin: PIN.b } });
+      expect(auth.statusCode, grant).toBe(200);
+      const data = auth.json().data as { permissions: Record<string, boolean> };
+      expect(data.permissions['view-reports'], grant).toBe(shown);
+      const source = (await hub.app.inject({ method: 'GET', url: '/admin' })).body;
+      // the page's other reads stay on the fake hub (its session token); the permissions are the real sign-in's
+      const session = { ...SESSION, admin_permissions: JSON.stringify(data.permissions) };
+      const page = await runPage(source, { store: STORE, session, fetch: fakeHub().fetch });
+      const nav = page.findAll((el) => el.tagName === 'a' && el.className === 'pos-sidenav__item' && el.href === '/admin/food-cost/', sideNav(page));
+      expect(nav.map((el) => textOf(el)), grant).toEqual(shown ? ['Food cost'] : []);
+      expect(tileOf(page, '/admin/food-cost/') !== undefined, grant).toBe(shown);
+    }
+  });
+
+  // ⚠️ Changed by 05a v1.0.14 (HA-7, QA27 #14): the Edit link opens the admin Edit view (#edit=<id>), not /staff/#/devices
+  // 05a v1.0.14 HA-7 (QA27 #14): a device's access is edited in hub admin, after pairing, in the same admin session.
+  it('[05a v1.0.14 HA-7] #edit=D3: the phone\'s name, access, people and screens; Everyone → Listed people + Bilal → SetDeviceProfile with expected_version', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    const counter = { ...DEVICES.devices[0]! };
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#edit=D1' });
+    expect(textOf(page.screen)).toContain(EN['edit.title']);
+    expect(textOf(page.screen)).toContain(counter.device_name);
+    const pressed = (group: string) => page.find(group)!.children.filter((el) => el.getAttribute('aria-pressed') === 'true').map((el) => el.value);
+    expect(pressed('edit_access')).toEqual(['everyone']);
+    expect(pressed('edit_screens')).toEqual(['takeaway', 'cashier', 'manager']);
+    // every screen the kiosk offers is a labelled tile (inventory included, HA-8)
+    expect(page.find('edit_screens')!.children.map((el) => textOf(el))).not.toContain(EN['errors.unknown']);
+    await page.click(page.find('edit_access')!.children.find((el) => el.value === 'listed')!);
+    await page.click(page.find('edit_people')!.children.find((el) => el.value === 'S_WAIT')!);
+    await page.click(page.find('edit_save')!);
+    await page.settle();
+    expect(hub.sent.at(-1)).toMatchObject({
+      url: '/admin/commands/set-device-profile',
+      body: { command_type: 'SetDeviceProfile', payload: { device_id: 'D1', expected_version: 1, device_name: 'Counter 1', access: 'listed', staff_ids: ['S_WAIT'], screens: ['takeaway', 'cashier', 'manager'] } },
+    });
+    expect(textOf(page.screen)).toContain(EN['edit.saved'].replace('{name}', 'Counter 1'));
+  });
+
+  it('[05a v1.0.14 HA-7] a 409 CONFIG_STALE reloads the list and says it changed elsewhere; listed with nobody is refused before sending', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/commands/set-device-profile'] = () => jsonResponse(409, { error: { code: 'CONFIG_STALE', details: { device_id: 'D3', profile_version: 3 } } });
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#edit=D3' });
+    await page.click(page.find('edit_people')!.children.find((el) => el.value === 'S_WAIT')!);
+    await page.click(page.find('edit_save')!);
+    expect(hub.sent).toHaveLength(0);
+    expect(textOf(page.screen)).toContain(EN['edit.need_people']);
+    await page.click(page.find('edit_people')!.children.find((el) => el.value === 'S_WAIT')!);
+    await page.click(page.find('edit_save')!);
+    await page.settle();
+    expect(hub.sent).toHaveLength(1);
+    expect(textOf(page.screen)).toContain(EN['edit.stale']);
+  });
+
+  it('[05a v1.0.14 HA-7] [05a K-2] every non-kds Devices row links to the admin edit view; a kds row, a read-only admin and a removed row do not', async () => {
     const source = await html();
     const hub = fakeHub();
     hub.answers['/admin/queries/devices'] = () => jsonResponse(200, { data: { ...DEVICES, devices: [...DEVICES.devices, TABLET] } });
     const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#devices' });
-    const editLinks = (root: StubElement) => page.findAll((el) => el.tagName === 'a' && String(el.href).startsWith('/staff/#/devices?edit='), root);
+    const editLinks = (root: StubElement) => page.findAll((el) => el.tagName === 'a' && String(el.href).startsWith('#edit='), root);
     for (const id of ['D1', 'D3', 'D4']) {
       const links = editLinks(page.find(`device_${id}`)!);
-      expect(links.map((el) => el.href), id).toEqual([`/staff/#/devices?edit=${id}`]);
+      expect(links.map((el) => el.href), id).toEqual([`#edit=${id}`]);
       expect(textOf(links[0]!)).toBe(EN['devices.edit']);
     }
     expect(editLinks(page.find('device_D2')!)).toHaveLength(0);
@@ -599,17 +955,12 @@ describe('hub admin page: recover admin access (05a §6.11, M-8)', () => {
     expect(bootstrap.find('recover_admin')).toBeUndefined();
   });
 
-  it('[05a §6.11, G-g] an everyone device\'s 403 listed_device_only with recovery_available true shows the button; false shows none', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-1): the roster no longer answers an everyone device 403 listed_device_only; only
+  // the 200's recovery_available shows the button, so a 403 (whatever it says) shows none.
+  it('[05a v1.0.14 HA-1] [05a §6.11, G-g] a 403 roster never shows the recovery button', async () => {
     const source = await html();
-    const refused = (flag: boolean) => jsonResponse(403, { error: { code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin', reason: 'listed_device_only', recovery_available: flag } } });
-    const until = Date.now() + 1_800_000;
-    const on = (answers: Array<ReturnType<typeof jsonResponse>>) => ({
-      fetch: (url: string) => (url === '/admin/login-roster' ? Promise.resolve(refused(true)) : url === '/admin/recovery-link' ? Promise.resolve(answers.shift()) : Promise.reject(new Error(url))),
-    });
-    const page = await runPage(source, { store: STORE, fetch: on([jsonResponse(200, { data: { first_admin_url: 'http://h/admin/bootstrap#t=T', first_admin_qr_svg: '<svg id="qr"></svg>', expires_at: until } })]).fetch });
-    await page.click(page.find('recover_admin')!);
-    expect(page.find('recover_qr')!.innerHTML).toBe('<svg id="qr"></svg>');
-    const off = await runPage(source, { store: STORE, fetch: (url) => (url === '/admin/login-roster' ? Promise.resolve(refused(false)) : Promise.reject(new Error(url))) });
+    const refused = jsonResponse(403, { error: { code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin', reason: 'listed_device_only', recovery_available: true } } });
+    const off = await runPage(source, { store: STORE, fetch: (url) => (url === '/admin/login-roster' ? Promise.resolve(refused) : Promise.reject(new Error(url))) });
     expect(off.find('recover_admin')).toBeUndefined();
   });
 

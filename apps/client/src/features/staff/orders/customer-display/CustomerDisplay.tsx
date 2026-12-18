@@ -103,14 +103,16 @@ function PayView({ pay, src }: { pay: PayDisplayMessage; src: string | null }) {
 }
 
 /** ⚠️ 05a v1.0.11 CD-3 (frame CustomerDisplayThanks) + 05 v1.0.60 QA7-2: "Thank you · Rs X" after Paid */
-function ThanksView({ minor }: { minor: number }) {
+function ThanksView({ minor, modeName }: { minor: number; modeName?: string | undefined }) {
   return (
     <div className="cd-thanks" data-cd-thanks="">
       <div className="cd-u4-ok">
         <DeskIco n="check" />
       </div>
       <div className="cd-u4-thanks">
-        <Bilingual label="cd.thank_you" /> · <Amount minor={minor} className="cd-u4-paid" />
+        {/* ⚠️ 05 v1.0.73 QA15-9: the method with the amount ("Thank you · Cash · Rs 329") */}
+        <Bilingual label="cd.thank_you" /> · {modeName ? <span data-cd-method="">{modeName} · </span> : null}
+        <Amount minor={minor} className="cd-u4-paid" />
       </div>
     </div>
   );
@@ -153,7 +155,7 @@ export function CustomerDisplay() {
           </>
         )}
         {message.kind === 'pay' && <PayView pay={message} src={qrSrc} />}
-        {message.kind === 'paid' && <ThanksView minor={message.amount_minor} />}
+        {message.kind === 'paid' && <ThanksView minor={message.amount_minor} modeName={message.mode_name} />}
       </section>
     </main>
   );

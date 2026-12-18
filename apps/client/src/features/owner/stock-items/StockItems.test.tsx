@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CloudAdmin } from '../../../api/cloud-admin';
+import todo08d from '../../../../../../docs/design/handoff/08d/urdu-todo.md?raw';
+import { en } from '../../../i18n/en';
 import { BranchNames } from '../branch';
 import { GuardProvider } from '../guard';
 import { button, click, fail, fakeApi, flush, mount, ok, setValue, type Call, type Mounted } from '../test-api';
@@ -46,7 +48,8 @@ const STATIONS: Record<string, unknown[]> = {
   [B2]: [station('S3', 'Karahi counter')],
   [B3]: [station('S4', 'Karahi counter')],
 };
-const INVENTORY = { kind: 'prepared', code: null, cost_category: 'food', is_a_item: false };
+// [08d C-1 UI] the wire carries the two receiving fields (01c C-1; cl2)
+const INVENTORY = { kind: 'prepared', code: null, cost_category: 'food', is_a_item: false, must_weigh_on_receipt: false, track_piece_count: false };
 const POT = {
   stock_item_id: 'SI1',
   name: 'Karahi pot',
@@ -173,10 +176,11 @@ describe('[01c-S07] stock item form', () => {
   it('a page Reload with an unsaved branch row asks first', async () => {
     const { api } = fakeApi(handler((call) => (call.method === 'PATCH' ? fail(409, 'CONFIG_STALE', { entity: 'stock_item', id: 'SI1' }) : undefined)));
     await form(api, 'SI1');
-    await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
-    setValue(row('Johar Town').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]'), '3');
     setValue(m.container.querySelector<HTMLInputElement>('input[name="name"]'), 'Big pot');
     await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
+    // 01c v1.8 ST-5: the page Save sends the changed rows first, so the row is changed after the stale PATCH here
+    await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
+    setValue(row('Johar Town').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]'), '3');
     await click(button(m.container.querySelector('[data-stale]')!, 'Reload'));
     expect(m.container.querySelector('[role="dialog"]')).not.toBeNull();
     expect(row('Johar Town').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]')?.value).toBe('3');
@@ -242,14 +246,14 @@ describe('[01c-S07] stock item form', () => {
     setValue(row('Johar Town').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]'), '1.5');
     expect(row('Johar Town').classList.contains('is-dirty')).toBe(true);
     expect(row('Johar Town').querySelector('.pos-input-affix span')?.textContent).toBe('kg');
-    await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     const put = calls.find((c) => c.method === 'PUT')!;
     expect(put).toMatchObject({
       url: `/v1/admin/stock-items/SI1/branches/${B2}`,
       key: undefined,
       body: { expected_version: 'r2', station_id: 'S3', low_stock_threshold: 1500 },
     });
-    expect(row('Johar Town').querySelector('.pos-btn--row')).toBeNull();
+    expect(row('Johar Town').querySelector('[data-unsaved]')).toBeNull();
     expect(row('Johar Town').classList.contains('is-dirty')).toBe(false);
   });
 
@@ -260,7 +264,7 @@ describe('[01c-S07] stock item form', () => {
     await click(row('Gulberg').querySelector<HTMLButtonElement>('button[role="switch"]')!);
     expect(row('Gulberg').querySelector('select')).toBeNull();
     const reads = calls.filter((c) => c.url === '/v1/admin/stock-items').length;
-    await click(row('Gulberg').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ expected_version: 'r1', station_id: null });
     expect(calls.filter((c) => c.url === '/v1/admin/stock-items').length).toBe(reads + 1);
   });
@@ -271,7 +275,7 @@ describe('[01c-S07] stock item form', () => {
     await click(row('DHA').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     await click(row('DHA').querySelector<HTMLButtonElement>('button[role="switch"]')!);
     setValue(row('DHA').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]'), '2');
-    await click(row('DHA').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(row('DHA').querySelector('[data-stale]')).not.toBeNull();
     expect(m.container.querySelectorAll('[data-stale]')).toHaveLength(1);
     expect(row('DHA').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]')?.value).toBe('2');
@@ -288,7 +292,7 @@ describe('[01c-S07] stock item form', () => {
     await form(api, 'SI1');
     await click(row('Gulberg').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     setValue(row('Gulberg').querySelector<HTMLSelectElement>('select[name="station_id"]'), 'S2');
-    await click(row('Gulberg').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(row('Gulberg').querySelector('.pos-field--error .pos-field__error')?.textContent).toBe('This was archived. Pick another one.');
   });
 
@@ -331,15 +335,16 @@ describe('[01c-S07] stock item form', () => {
     expect(button(m.container, 'Back to Stock items')).toBeTruthy();
   });
 
-  it('read-only (can_edit_tenant false): own fields disabled and no Save, but branch rows stay editable', async () => {
+  it('read-only (can_edit_tenant false): own fields disabled; branch rows stay editable and the page Save saves them only (01c v1.8 ST-5)', async () => {
     const { api, calls } = fakeApi(handler((call) => (call.method === 'PUT' ? ok({ branch: { ...POT.branches[1], version: 'r2c', low_stock_threshold: 2000 } }) : undefined), false));
     await form(api, 'SI1');
     expect(m.container.querySelector<HTMLInputElement>('input[name="name"]')?.disabled).toBe(true);
-    expect(m.container.querySelector('.pos-appbar .pos-btn--primary')).toBeNull();
+    expect(m.container.querySelector('.pos-appbar .pos-btn--primary')?.textContent).toBe('Save');
     await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-brow__toggle')!);
     setValue(row('Johar Town').querySelector<HTMLInputElement>('input[name="low_stock_threshold"]'), '2');
-    await click(row('Johar Town').querySelector<HTMLButtonElement>('.pos-btn--row')!);
+    await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ expected_version: 'r2', station_id: 'S3', low_stock_threshold: 2000 });
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
   });
 });
 
@@ -532,5 +537,137 @@ describe('[08a §8.2] stock item form: kind, code, cost category, A-item', () =>
     setValue(m.container.querySelector<HTMLSelectElement>('select[name="kind"]'), 'packet');
     await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(m.container.querySelector('#si-unit .pos-field__error')?.textContent).toBe('A packet is counted in g. Change Counted in to g.');
+  });
+});
+
+// 08d §8.4 (01c row C-1; 08 Part D S2, S4, S17): "Weigh on receipt" (g only), "Count pieces on receipt" (g / ml, not a
+// packet), and is_a_item shown on a prepared item as "Count daily". A switch the cloud would refuse (its 400) is
+// disabled and sent false, so a unit or kind change clears a stored flag in the same PATCH.
+describe('[08d C-1 UI] stock item form: receiving fields, Count daily', () => {
+  const MILK = { ...BEEF, stock_item_id: 'SI-MILK', name: 'Milk', stock_unit: 'ml', code: null, is_a_item: false, menu_cost: null };
+  const WEIGHED = { ...ONION, stock_item_id: 'SI-W', name: 'Chicken', must_weigh_on_receipt: true, track_piece_count: true };
+  const items = [POT, BEEF, ANDAY, TP1, MILK, WEIGHED];
+  const sw = (attr: string) => m.container.querySelector<HTMLButtonElement>(`[data-${attr}] button[role="switch"]`);
+  const help = (attr: string) => m.container.querySelector(`[data-${attr}] .pos-field__help`)?.textContent;
+  const save = () => click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
+
+  it('[08d C-1 UI] Weigh on receipt: a g item ticks it and the PATCH sends must_weigh_on_receipt; a piece or ml item cannot', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'PATCH' ? ok({ stock_item: BEEF }) : undefined), true, items));
+    await form(api, 'SI-BEEF');
+    expect(sw('weigh')).not.toBeNull();
+    expect(sw('weigh')?.textContent).toBe(en['stock_item.f08d_weigh']);
+    expect(sw('weigh')?.disabled).toBe(false);
+    expect(sw('weigh')?.getAttribute('aria-checked')).toBe('false');
+    expect(help('weigh')).toBe(en['stock_item.f08d_weigh_help']);
+    await click(sw('weigh')!);
+    await save();
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ expected_version: 'v1', must_weigh_on_receipt: true });
+
+    for (const id of ['SI-EGG', 'SI-MILK']) {
+      m.unmount();
+      m = mount();
+      await form(api, id);
+      expect(sw('weigh')?.disabled, id).toBe(true);
+      expect(help('weigh'), id).toBe(en['stock_item.f08d_weigh_g_only']);
+    }
+  });
+
+  it('[08d C-1 UI] Count pieces on receipt: g and ml items tick it (PATCH track_piece_count); a piece item and a packet cannot', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'PATCH' ? ok({ stock_item: MILK }) : undefined), true, items));
+    await form(api, 'SI-MILK');
+    expect(sw('pieces')?.textContent).toBe(en['stock_item.f08d_pieces']);
+    expect(sw('pieces')?.disabled).toBe(false);
+    expect(help('pieces')).toBe(en['stock_item.f08d_pieces_help']);
+    await click(sw('pieces')!);
+    await save();
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ expected_version: 'v1', track_piece_count: true });
+
+    for (const id of ['SI-BEEF', 'SI1']) {
+      m.unmount();
+      m = mount();
+      await form(api, id);
+      expect(sw('pieces')?.disabled, id).toBe(false);
+    }
+    for (const id of ['SI-EGG', 'SI-TP1']) {
+      m.unmount();
+      m = mount();
+      await form(api, id);
+      expect(sw('pieces')?.disabled, id).toBe(true);
+      expect(help('pieces'), id).toBe(en['stock_item.f08d_pieces_not_here']);
+    }
+  });
+
+  it('[08d C-1 UI] stored flags show ticked; a unit change away from g clears Weigh, a change to packet clears Count pieces, in the same PATCH', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'PATCH' ? ok({ stock_item: WEIGHED }) : undefined), true, items));
+    await form(api, 'SI-W');
+    expect(sw('weigh')?.getAttribute('aria-checked')).toBe('true');
+    expect(sw('pieces')?.getAttribute('aria-checked')).toBe('true');
+    await click(button(m.container, 'ml'));
+    expect(sw('weigh')?.getAttribute('aria-checked')).toBe('false');
+    expect(sw('weigh')?.disabled).toBe(true);
+    expect(sw('pieces')?.getAttribute('aria-checked')).toBe('true');
+    await save();
+    expect(calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toEqual({ expected_version: 'v1', stock_unit: 'ml', must_weigh_on_receipt: false });
+
+    m.unmount();
+    m = mount();
+    await form(api, 'SI-W');
+    setValue(m.container.querySelector<HTMLSelectElement>('select[name="kind"]'), 'packet');
+    expect(sw('pieces')?.getAttribute('aria-checked')).toBe('false');
+    expect(sw('weigh')?.getAttribute('aria-checked')).toBe('true');
+    await save();
+    expect(calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toEqual({ expected_version: 'v1', kind: 'packet', track_piece_count: false });
+  });
+
+  it('[08d C-1 UI] a rename of a g item stored with Weigh on receipt sends only the name (stored flags are not re-sent)', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'PATCH' ? ok({ stock_item: WEIGHED }) : undefined), true, items));
+    await form(api, 'SI-W');
+    expect(sw('weigh')?.getAttribute('aria-checked')).toBe('true');
+    setValue(m.container.querySelector<HTMLInputElement>('input[name="name"]'), 'Chicken (whole)');
+    await save();
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ expected_version: 'v1', name: 'Chicken (whole)' });
+  });
+
+  it('[08d C-1 UI] new: both receiving fields are sent on the POST when ticked', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'POST' ? ok({ stock_item: { ...BEEF, stock_item_id: 'SI9' } }) : undefined), true, items));
+    await form(api, 'new');
+    setValue(m.container.querySelector<HTMLSelectElement>('select[name="kind"]'), 'ingredient');
+    setValue(m.container.querySelector<HTMLInputElement>('input[name="name"]'), 'Chicken');
+    await click(button(m.container, 'g'));
+    await click(sw('weigh')!);
+    await click(sw('pieces')!);
+    await click(button(m.container, 'Create stock item'));
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+      name: 'Chicken',
+      stock_unit: 'g',
+      carries_over: false,
+      kind: 'ingredient',
+      cost_category: 'food',
+      is_a_item: false,
+      must_weigh_on_receipt: true,
+      track_piece_count: true,
+    });
+  });
+
+  it('[08d C-1 UI] on a prepared item is_a_item reads "Count daily" (M-5) and is sent as is_a_item; an ingredient keeps "A-item"', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'PATCH' ? ok({ stock_item: POT }) : undefined), true, items));
+    await form(api, 'SI1');
+    expect(sw('a-item')?.textContent).toBe(en['stock_item.f08d_count_daily']);
+    expect(help('a-item')).toBe(en['stock_item.f08d_count_daily_help']);
+    await click(sw('a-item')!);
+    await save();
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ expected_version: 'v1', is_a_item: true });
+
+    m.unmount();
+    m = mount();
+    await form(api, 'SI-BEEF');
+    expect(sw('a-item')?.textContent).toBe(en['stock_item.f08a_a_item']);
+    expect(sw('a-item')?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('[08d C-1 UI] every stock_item.f08d_* key has English and is listed in 08d/urdu-todo.md', () => {
+    const ours = Object.keys(en).filter((k) => k.startsWith('stock_item.f08d_'));
+    expect(ours.length).toBe(9);
+    for (const key of ours) expect(todo08d.includes(`| \`${key}\` |`), key).toBe(true);
   });
 });

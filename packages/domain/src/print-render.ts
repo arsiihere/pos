@@ -85,7 +85,15 @@ export function wrapText(text: string, cols: number): string[] {
       continue;
     }
     while (rem.length > cols) {
-      const i = rem.lastIndexOf(' ', cols);
+      let i = rem.lastIndexOf(' ', cols);
+      // ⚠️ 03c v1.0.29 PQ17-5 (QA17 NIT 30): never break at a name's " - " ("CHICKEN KARAHI -" / "HALF", or a next line
+      // starting "- HALF", which reads as a modifier bullet): break before the word ahead of the dash when there is one
+      const atDash = (k: number) => (k >= 2 && rem.slice(k - 2, k) === ' -') || rem.slice(k + 1, k + 3) === '- ';
+      if (i > 0 && atDash(i)) {
+        const dash = rem.slice(i - 2, i) === ' -' ? i - 2 : i;
+        const j = rem.lastIndexOf(' ', dash - 1);
+        if (j > 0) i = j;
+      }
       const head = i > 0 ? rem.slice(0, i) : '';
       const nextSpace = rem.indexOf(' ', i + 1);
       const nextWordLen = (nextSpace === -1 ? rem.length : nextSpace) - (i + 1);

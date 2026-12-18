@@ -1,6 +1,7 @@
 import { UNDO_DONE_MS, type LineDetail } from '@pos/domain';
 import { KdsStationBody, StationPlanBody, type WsServerMessage } from '@pos/events';
 import type { KdsNowLine, KdsSnapshot, KdsStore } from './contracts';
+import { refundedAfterDay } from './refunded-day';
 
 // 03b v1.0.8 §3.3, §6.14, §6.16, §6.17 (K1): the KDS store of the station this screen's session belongs to.
 // - `catch_up` (sent on every (re)connect) replaces everything: Now rows from `kds_station.now`, details from both
@@ -63,10 +64,31 @@ export interface KdsView extends KdsSnapshot {
    * reads "Priority" until the next frame carries the engine's minutes). Absent = none.
    */
   flagged?: ReadonlySet<string>;
+  /**
+   * ⚠️ 03b v1.0.29 KQ14-1 (QA14-14 MAJOR): lines this station held that a return closed (ItemServed { reason:
+   * 'refunded' }) — "Refunded · don't cook", until the cook taps OK. Absent = none.
+   */
+  refunded?: readonly RefundedNote[];
+}
+
+/** ⚠️ 03b v1.0.29 KQ14-1: one refunded line, named as its row was */
+export interface RefundedNote {
+  order_item_id: string;
+  identifier: LineDetail['identifier'] | null;
+  item_name: string | null;
+  units: number | null;
+  /** ⚠️ 03b v1.0.40 KQ23-5 (QA23-5): the line was Done when it was refunded — "don't serve · set aside", not "don't cook" */
+  done: boolean;
+  /** ⚠️ 03b v1.0.45 KR3-2: the line's station (the Pass card keeps the struck row under its heading); absent on the KDS */
+  station_id?: string;
+  /** ⚠️ 03b v1.0.45 KR3-2: the line's order (its card); absent on the KDS */
+  order_id?: string;
 }
 
 export interface KdsStoreImpl extends KdsStore {
   snapshot(): KdsView;
+  /** ⚠️ 03b v1.0.29 KQ14-1: OK on the "Refunded · don't cook" notice */
+  dismissRefunded(): void;
   /** drops Done rows whose undo window has passed (display tick; no hub read) */
   prune(): void;
 }
@@ -112,6 +134,7 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
   /** ⚠️ 03b v1.0.14 §3.3: the Next rows in their on-screen order (m-5) and the planned ids flagged by LinePrioritized (m-6) */
   let shown: string[] = [];
   let flagged = new Set<string>();
+  let refunded: RefundedNote[] = [];
   let view: KdsView = EMPTY;
   const listeners = new Set<() => void>();
 
@@ -136,6 +159,7 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
             plan,
             archived,
             flagged: new Set(flagged),
+            ...(refunded.length === 0 ? {} : { refunded: [...refunded] }),
           };
     for (const fn of [...listeners]) fn();
   }
@@ -233,6 +257,8 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
     arrived = new Map();
     leaving = new Map();
     archived = null;
+    // ⚠️ 03b v1.0.48 KQ28-5: a catch-up with the day not open ends the refunded notes (a close missed while offline)
+    refunded = refundedAfterDay(refunded, { day_open: rest.day_open });
     return true;
   }
 
@@ -250,7 +276,8 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
         const ids = (p['order_item_ids'] as unknown[]).flatMap((v) => (typeof v === 'string' && (isPaid || planned(v) !== undefined) && rowOf(v) === undefined ? [v] : []));
         // ⚠️ 03b v1.0.13 §3.3 (STAB-6): the fired load's name (FireDispatched.load_id fixes it, 03a §3.3)
         const load = str(p['load_id']);
-        const paid = isPaid ? { mark: 'paid' as const } : {};
+        // ⚠️ 03b v1.0.35 KQ21-10 (QA21-10): the pay prompt's Send now (`at_pay`) is sent now, not paid yet
+        const paid = isPaid ? { mark: p['at_pay'] === true ? ('pulled' as const) : ('paid' as const) } : {};
         for (const fired of ids) enter(fired, at, { ...(load === null ? {} : { load_id: load }), ...paid });
         return ids.length > 0;
       }
@@ -284,8 +311,18 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
         if (units !== null && (live === undefined || units < live)) return false;
         return remove([id]);
       }
-      case 'ItemServed':
-        return Array.isArray(p['order_item_ids']) && remove((p['order_item_ids'] as unknown[]).flatMap((v) => (typeof v === 'string' ? [v] : [])));
+      case 'ItemServed': {
+        if (!Array.isArray(p['order_item_ids'])) return false;
+        const ids = (p['order_item_ids'] as unknown[]).flatMap((v) => (typeof v === 'string' ? [v] : []));
+        // ⚠️ 03b v1.0.29 KQ14-1 (QA14-14): a refund's close — the held lines are named "Refunded · don't cook" first
+        if (p['reason'] === 'refunded') {
+          for (const id of ids.filter(held)) {
+            const d = details.get(id) ?? rowOf(id)?.detail ?? null;
+            refunded.push({ order_item_id: id, identifier: d?.identifier ?? null, item_name: d?.item_name ?? null, units: d?.units ?? null, done: rowOf(id)?.stage === 'done' });
+          }
+        }
+        return remove(ids);
+      }
       case 'LinePrioritized': {
         // ⚠️ 03b v1.0.14 §3.3, §6.17 (STAB-7, m-6): the chip at once, "Priority" without minutes (never from delay_ms);
         // the next station_plan carries the engine's minutes. An id this screen does not hold is ignored (Q-49).
@@ -306,9 +343,11 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
       }
       case 'BusinessDayOpened':
         meta = { ...meta, day_open: true };
+        refunded = refundedAfterDay(refunded, { event: type }); // ⚠️ 03b v1.0.48 KQ28-5
         return true;
       case 'BusinessDayClosed':
         meta = { ...meta, day_open: false };
+        refunded = refundedAfterDay(refunded, { event: type }); // ⚠️ 03b v1.0.48 KQ28-5
         return true;
       case 'LanesSet': {
         const lanes_on = int(p['lanes_on']);
@@ -380,6 +419,12 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
     },
     hold: (ids) => ids.filter(held),
     snapshot: () => view,
+    // ⚠️ 03b v1.0.29 KQ14-1: OK on the "Refunded · don't cook" notice
+    dismissRefunded() {
+      if (refunded.length === 0) return;
+      refunded = [];
+      changed();
+    },
     prune() {
       const now = deps.now();
       const gone = rows.filter((r) => r.stage === 'done' && r.done_at !== null && now - r.done_at >= UNDO_DONE_MS).map((r) => r.order_item_id);

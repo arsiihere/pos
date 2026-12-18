@@ -169,7 +169,9 @@ describe('[01d #95] Pass and Inbox places', () => {
     expect(passPlace({ type: 'order', order_id: 'O1' })).toBe(m.container.querySelector('article.pc[data-order="O1"]'));
     // another order (no card), another target type
     expect(passPlace({ type: 'order', order_id: 'O9' })).toBeNull();
-    expect(passPlace({ type: 'order_line', order_id: 'O1', order_item_id: 'NAAN' })).toBeNull();
+    // ⚠️ 03b v1.0.34 KQ19-6: an order_line target is its line's card (was null before QA19-6)
+    expect(passPlace({ type: 'order_line', order_id: 'O1', order_item_id: 'NAAN' })).toBe(m.container.querySelector('article.pc[data-order="O1"]'));
+    expect(passPlace({ type: 'order_line', order_id: 'O9', order_item_id: 'X9' })).toBeNull();
     // §3.13.6 n4: one label for the tap and the URL path: the card's identifier as shown; never an empty name
     expect(passOpenedText('O2')).toBe('Opened Pass card T9');
     expect(passOpenedText('O9', 'T12')).toBe('Opened Pass card T12');

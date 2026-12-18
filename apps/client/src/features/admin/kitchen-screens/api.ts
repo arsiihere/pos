@@ -1,4 +1,4 @@
-import { createHubAdmin, readDeviceKey, type HubAdminOptions, type HubError, type HubResult } from '../../../api/hub-admin';
+import { createHubAdmin, noteSessionEnded, readDeviceKey, SESSION_KEYS, type HubAdminOptions, type HubError, type HubResult } from '../../../api/hub-admin';
 
 // 03b §3.8, §6.9, §6.10, §6.12 (task A1): the hub client of /admin/kitchen-screens/ (and, through
 // createAdminPageApi, of /admin/printers/). Sign-in, roster, logout and the envelope ids come from 00's admin
@@ -11,7 +11,6 @@ export type { HubError, HubResult };
 const SESSION_KEY = 'admin_session_token';
 const STAFF_KEY = 'admin_staff_id';
 // The keys hub-admin.ts clears on a signed-out answer (00 M89: shared with /admin).
-const SESSION_KEYS = [SESSION_KEY, STAFF_KEY, 'admin_name', 'admin_permissions', 'admin_bootstrap'];
 const SIGNED_OUT = new Set(['ADMIN_SESSION_REQUIRED', 'SESSION_EXPIRED']);
 
 export type ScreenState = 'connected' | 'signed_out' | 'offline';
@@ -107,6 +106,7 @@ export function createAdminPageApi(options: HubAdminOptions) {
     if (status >= 200 && status < 300) return { ok: true, data: (json as { data: T }).data };
     const error = errorOf(status, json);
     if (error.kind === 'api' && SIGNED_OUT.has(error.code)) {
+      noteSessionEnded(storage, error.details);
       for (const key of SESSION_KEYS) storage.removeItem(key);
       options.onSignedOut();
       return { ok: false, error: { kind: 'signed_out' } };
@@ -140,6 +140,8 @@ export function createAdminPageApi(options: HubAdminOptions) {
 
   return {
     hasSession: admin.hasSession,
+    takeEnded: admin.takeEnded,
+    hasDeviceToken: admin.hasDeviceToken,
     roster: admin.roster,
     login: admin.login,
     logout: admin.logout,
@@ -152,6 +154,12 @@ export function createAdminPageApi(options: HubAdminOptions) {
       } catch {
         return null;
       }
+    },
+    /** 00 v1.21 HP-6 (QA28 #43): re-read who is signed in and what they may do; the stored permissions follow. */
+    async refreshSession(): Promise<void> {
+      const answer = await request<{ display_name: string; permissions: Record<string, boolean> }>('GET', '/admin/queries/admin-session');
+      if (!answer.ok || typeof answer.data?.permissions !== 'object') return;
+      storage.setItem('admin_permissions', JSON.stringify(answer.data.permissions));
     },
     query: <T>(resource: string) => request<T>('GET', `/admin/queries/${resource}`),
     post: <T>(path: string, body: unknown) => request<T>('POST', path, body),

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { useLanguage } from '../../app/language';
 import type { CloudAdmin, OwnerUser, StockItemKind } from '../../api/cloud-admin';
 import { forcedRoute, matchOwnerRoute, navigate, useHashRoute } from '../../app/router';
 import { ChangePassword } from './account/ChangePassword';
 import { ChoiceGroupForm } from './choice-groups/ChoiceGroupForm';
 import { ChoiceGroupList } from './choice-groups/ChoiceGroupList';
+import { Dashboard } from './dashboard/Dashboard';
 import { BranchPicker } from './BranchPicker';
 import { BranchesView } from './branches/BranchesView';
 import { BranchSettings } from './branches/BranchSettings';
@@ -14,6 +16,7 @@ import { DealList } from './deals/DealList';
 import { FloorsView } from './floors/FloorsView';
 import { GuardProvider, useLeave } from './guard';
 import { LoginView } from './login/LoginView';
+import { MealPeopleView } from './meal-people/MealPeopleView';
 import { MenuView } from './menu/MenuView';
 import { Shell } from './Shell';
 import { SizeGroupForm } from './size-groups/SizeGroupForm';
@@ -38,13 +41,17 @@ function newStockItem(id: string): { stockItemId: string; initialKind?: StockIte
   return preset === null ? { stockItemId: id } : { stockItemId: 'new', initialKind: preset[1] as StockItemKind };
 }
 
-// §8.1: the owner app. No token (or #/login) → login. #/ is the branch picker, skipped with one branch
+// §8.1: the owner app. No token (or #/login) → login. #/ goes to #/dashboard (07 v0.9.3 §8 A4); the branch picker
+// shows for a config page that needs a branch when none is picked
 // (S52); #/menu needs no branch (S52, Q7); #/floors and #/stations need one and fall back to the picker.
 // The cloud client clears the tokens and calls onLoggedOut after a refused refresh, so a re-render lands
 // on login.
 export function App({ api }: { api: CloudAdmin }) {
+  // ⚠️ 01a v2.18 LS-1, LS-2: a language picked in the menu or on the sign-in page redraws the whole app now (keyed by
+  // the language); the route, the signed-in session and the chosen branch are kept outside React and stay.
+  const lang = useLanguage();
   return (
-    <GuardProvider>
+    <GuardProvider key={lang}>
       <WithBranchNames api={api} />
     </GuardProvider>
   );
@@ -89,15 +96,15 @@ function Routes({
   const [branchId, setBranchId] = useState<string | null>(() => storedBranch(allowed));
 
   const loggedIn = user !== null && route !== '/login' && api.currentUser() !== null;
-  const single = allowed.length === 1;
   // 01b §8, B05: read each render, so a PASSWORD_CHANGE_REQUIRED answer (stored by the client) applies at once.
   const mustChange = loggedIn && (api.currentUser()?.must_change_password ?? false);
   const forced = loggedIn ? forcedRoute(route, mustChange) : null;
 
   useEffect(() => {
     if (forced !== null) navigate(forced);
-    else if (loggedIn && !mustChange && single && route === '/') navigate('/menu');
-  }, [forced, loggedIn, mustChange, single, route]);
+    // 07 v0.9.3 §8 (A4): the owner app lands on the Dashboard (one branch: its Dashboard; several: All branches)
+    else if (loggedIn && !mustChange && route === '/') navigate('/dashboard');
+  }, [forced, loggedIn, mustChange, route]);
 
   function chooseBranch(next: string) {
     storeBranch(next);
@@ -119,11 +126,10 @@ function Routes({
         api={api}
         onLoggedIn={(next) => {
           setUser(next);
-          const remembered = storedBranch(next.allowed_branch_ids);
-          setBranchId(remembered);
-          // ⚠️ 01b v1.15 R4-2 (owner 2026-11-29 QA-R4, UX-13): a remembered branch still allowed opens as the picker's
-          // Continue does (Floors), never "Which branch?"; one branch keeps S52 (the effect sends '/' on to Menu)
-          navigate(remembered !== null && next.allowed_branch_ids.length > 1 ? '/floors' : '/');
+          // 01b v1.15 R4-2: the remembered branch, still allowed, is kept for the config pages (no "Which branch?")
+          setBranchId(storedBranch(next.allowed_branch_ids));
+          // ⚠️ Changed by 07 v0.9.3 §8 (A4): sign-in lands on the Dashboard (was Floors / Menu)
+          navigate('/dashboard');
         }}
       />
     );
@@ -200,6 +206,18 @@ function Routes({
         {owner.name === 'recipe_edit' && (
           <RecipeEditor key={owner.id} api={api} recipeId={owner.id} branchIds={allowed} branchId={branchId} onBranch={chooseBranch} />
         )}
+        {/* 08 v1.4 Part C §8 item 3: the owner's Meal people (tenant-wide) */}
+        {owner.name === 'meal_people' && <MealPeopleView api={api} />}
+      </Shell>
+    );
+  }
+  // 07 v0.9.3 §8 (A4): #/dashboard and #/dashboard/<branch_id>; no branch pick needed (several → All branches)
+  const dashboard = /^\/dashboard(?:\/([^/?]+))?(?:\?.*)?$/.exec(route); // Q07-12: the view's place rides after `?`
+  if (dashboard !== null) {
+    const picked = dashboard[1] === undefined ? null : decodeURIComponent(dashboard[1]);
+    return (
+      <Shell route={route} userName={user.display_name} counts={{ branches: allowed.length }} onSignOut={signOut}>
+        <Dashboard api={api} branchIds={allowed} branchId={picked} />
       </Shell>
     );
   }

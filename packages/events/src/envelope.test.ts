@@ -37,7 +37,16 @@ describe('envelope', () => {
     const parsed = PosEventSchema.safeParse({ ...validEvent, stream_type: 'bill', stream_id: 'B1', event_type: 'BillOpened' });
     expect(parsed.success).toBe(true);
     expect(parsed.success && parsed.data.stream_type).toBe('bill');
-    expect(StreamTypeSchema.options).toEqual(['order', 'table', 'station', 'stock', 'shift', 'audit', 'hub', 'staff', 'bill']);
+    expect(StreamTypeSchema.options).toContain('bill');
+  });
+
+  it('[08d P0.2] inventory stream parses (F-1, 08 D S1): stream_type inventory, Zod only; the list is the old one plus inventory', () => {
+    for (const stream_id of ['grn:G1', 'xfer:T1', 'waste:W1', 'sheet:BD1']) {
+      const parsed = PosEventSchema.safeParse({ ...validEvent, stream_type: 'inventory', stream_id, event_type: 'GoodsReceived' });
+      expect(parsed.success, stream_id).toBe(true);
+      expect(parsed.success && parsed.data.stream_type).toBe('inventory');
+    }
+    expect(StreamTypeSchema.options).toEqual(['order', 'table', 'station', 'stock', 'shift', 'audit', 'hub', 'staff', 'bill', 'inventory']);
   });
 
   it('[F §4.1] PosCommandSchema requires command_id and device_id', () => {

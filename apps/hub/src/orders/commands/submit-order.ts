@@ -293,7 +293,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
 
   // Step 9: token (O12), takeaway only. ⚠️ Changed by 05 (row Q-6): nextToken only for a root order; an addition keeps
   // the token of the order it adds to (§3.11).
-  const token = payload.order_type !== 'takeaway' ? null : addsTo !== null ? addsTo.token : nextToken(ctx, business_date);
+  const token = payload.order_type !== 'takeaway' ? null : addsTo !== null ? addsTo.token : nextToken(ctx, business_date, state.business_day.opened_at);
 
   // §3.14 scope (v1.0.5 AD-36): dine-in is 02a's rule, decided by requireLock at step 2 (holder, or take-order-anywhere
   // covering the floor); no extra take-order `my_floors` check. Takeaway / parking: none.
@@ -373,6 +373,9 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
         placed_at: orderPlaced.recorded_at,
         pickup_at_ms: proposed.order.pickup_at_ms,
         groups: plan.groups.map((g) => ({ target_land_ms: g.target_land_ms, promise_ms: g.promise_ms })),
+        // ⚠️ 03c v1.0.35 PQ24-14: the new order's planned lines (not yet in the engine) and the engine for the earlier ones
+        lines: proposed.lines.map((l) => ({ order_item_id: l.order_item_id, station_id: l.station_id })),
+        state,
         device_id: ctx.actor.deviceId,
         queued_at: ctx.queuedAt,
         now,
@@ -509,12 +512,13 @@ function reachedItemIds(config: BranchConfig, payload: Pick<SubmitInput, 'lines'
 }
 
 // §3.3: 02a's current seating_orders (P-1c) joined to 02b's own order_lines; 1 statement.
+// ⚠️ 02b v1.0.60 DN-B79 (02a v1.1.31 DN-96 (5), QA23-9): a line closed by a return (`served_refunded`) never counts as served
 export function seatingHasServedFood(db: Database.Database, seating_id: string): boolean {
   const row = db
     .prepare(
       `SELECT EXISTS (
          SELECT 1 FROM seating_orders so JOIN order_lines ol ON ol.order_id = so.order_id
-          WHERE so.seating_id = ? AND ol.is_food = 1 AND ol.served_at IS NOT NULL
+          WHERE so.seating_id = ? AND ol.is_food = 1 AND ol.served_at IS NOT NULL AND ol.served_refunded = 0
        ) AS served`,
     )
     .get(seating_id) as { served: number };
@@ -534,9 +538,13 @@ function additionTarget(db: Database.Database, order_id: string, business_date: 
   return { token: row.token };
 }
 
-// §3.2 step 9 (O12), §3.11: 1 + MAX(token) over the orders of the business date (a reopened date continues).
-function nextToken(ctx: CommandCtx, business_date: string): number {
-  const row = ctx.tx.db.prepare('SELECT COALESCE(MAX(token), 0) + 1 AS token FROM orders WHERE business_date = ?').get(business_date) as { token: number };
+// §3.2 step 9 (O12), §3.11: 1 + MAX(token) over the orders of the business day. ⚠️ Changed by 02b v1.0.58 O12-QA22
+// (QA22-7): only orders placed since this business day opened count, so a second business day on the same date starts
+// at Token 1, and a day across midnight (one business_date) never restarts.
+function nextToken(ctx: CommandCtx, business_date: string, opened_at: number): number {
+  const row = ctx.tx.db
+    .prepare('SELECT COALESCE(MAX(token), 0) + 1 AS token FROM orders WHERE business_date = ? AND placed_at >= ?')
+    .get(business_date, opened_at) as { token: number };
   return row.token;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BillView, BillViewSplit } from './contracts';
-import { closedUnits, initialColumns, moveUnit, nextSplitNo, openUnits, parseMinor, unplacedOf } from './splits';
+import { closedUnits, initialColumns, moveUnit, nextSplitNo, openUnits, parseMinor, placeableUnits, unplacedOf, withRiders } from './splits';
 
 // 05 §3.8, §6.5 (task 36): the split editor's arithmetic over the open remainder — units only; money is the hub's.
 
@@ -93,5 +93,19 @@ describe('[05 §8 i18n; row F-6] parseMinor', () => {
     expect(parseMinor('', 2)).toBeNull();
     expect(parseMinor('-3', 2)).toBeNull();
     expect(parseMinor('abc', 2)).toBeNull();
+  });
+});
+
+describe('[05 v1.0.91 QA26-1] the bill screen\'s split editor offers exactly what the hub counts', () => {
+  const with_ = (lines: BillView['lines']): BillView => ({ ...bill([split({ split_no: 1 })]), lines });
+  it('returned units are never offered again (the hub: units_exceed)', () => {
+    expect(openUnits(with_([{ ...line('N', 'Naan', 4), returned_units: 1 }])).get('N')).toBe(3);
+  });
+  it('a deal\'s parts and an option child are not placed by hand; the plan adds them with their line, in its proportion', () => {
+    const b = with_([line('D', 'Family deal', 2), { ...line('P1', 'Chicken Karahi', 2), parent_order_item_id: 'D' }, { ...line('P2', 'Naan', 4), parent_order_item_id: 'D' }, line('K', 'Mutton Karahi', 1), { ...line('O', 'Extra raita', 1), parent_order_item_id: 'K' }]);
+    expect([...placeableUnits(b).keys()]).toEqual(['D', 'K']);
+    expect(withRiders(b, [{ order_item_id: 'D', units: 1 }])).toEqual([{ order_item_id: 'D', units: 1 }, { order_item_id: 'P1', units: 1 }, { order_item_id: 'P2', units: 2 }]);
+    expect(withRiders(b, [{ order_item_id: 'K', units: 1 }])).toEqual([{ order_item_id: 'K', units: 1 }, { order_item_id: 'O', units: 1 }]);
+    expect(initialColumns(b)[0]!.lines.has('P1'), 'never a column row').toBe(false);
   });
 });

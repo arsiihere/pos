@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
-import { itemCount, summaryOf } from './model';
+import { itemCount, receiptsOf, returnedText, summaryOf, unitsLeft, type DeskSplit } from './model';
 import { optionLines, type BillSummary } from '@pos/domain';
 import { money } from './format';
 import { groupBillLines } from '../billing/parts';
@@ -10,6 +10,8 @@ import type { DeskMethod } from './keymap';
 import type { DeskBill } from './data/types';
 import { t as i18n } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { reasonWithNote } from './reason-note';
+import { qtyText } from '../../i18n/line-qty';
 
 // 05 v1.0.43 DU-6, DU-7 (frames DeskBill, DeskServiceCharge, DeskTotalChanged, DeskBlocked, DeskHome): the bill column —
 // header, actions, lines, the totals of the picked method with the one-tap service charge row, the fiscal line; and
@@ -30,6 +32,8 @@ export const pct = (bp: number) => `${Number((bp / 100).toFixed(2))}%`;
 
 export interface BillColProps {
   bill: DeskBill;
+  /** ⚠️ 05 v1.0.81 QA21-1: the paid bill's receipts (the column's bill is the split bill folded into one) */
+  receipts?: DeskSplit[];
   /** ⚠️ 05 v1.0.50 S2: another counter is taking payment for this bill (or took it over from this one): dimmed, inert */
   frozen?: boolean;
   method: DeskMethod | null;
@@ -59,6 +63,7 @@ export interface BillColProps {
 
 export function BillCol(p: BillColProps) {
   const b = p.bill;
+  const rcs = p.receipts ?? receiptsOf(b);
   // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's summary for the picked method (or as the bill stands) — rendered, never recomputed
   const sum = p.summary ?? summaryOf(b, kindModes(p.kinds ?? {}), null);
   // ⚠️ 05 v1.0.57 P3 (R6-25): the tax row always shows its amount (the summary's method: cash when none is picked)
@@ -153,18 +158,21 @@ export function BillCol(p: BillColProps) {
         <div className="dk-lines__h">
           <span>{dt('bill.on_bill')}</span>
           <span>
-            <DtText k="bill.items" v={{ n: <Num>{itemCount(b)}</Num> }} />
+            <DtText k="bill.items" v={{ n: <Num>{itemCount(b, rcs)}</Num> }} />
           </span>
         </div>
         {groupBillLines(b.lines).map(({ line: l, parts }) => {
           // 05 v1.0.33 STAB-5: a split line's parts are one row (billing/parts.ts, the bill screen's rule; build-shots A-3)
           const returned = parts.some((x) => (x.returned_units ?? 0) > 0);
           // ⚠️ 05 v1.0.47 QA-29 (F43): struck only when every unit came back; a part return keeps the line, "1 returned"
-          const allBack = returned && parts.reduce((a, x) => a + (x.returned_units ?? 0), 0) >= l.units;
+          // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split bills the line on every receipt — struck only when every
+          // receipt's share is back (one share back leaves it standing, returnable on the other receipt)
+          // ⚠️ 05 v1.0.86 QA23-6: by `unitsLeft`, the one rule the header's "n items" reads too
+          const allBack = returned && parts.every((x) => unitsLeft(rcs, x) === 0);
           return (
             <div key={l.order_item_id} className={`dk-ln${allBack ? ' dk-ln--off' : ''}`}>
               <span className="q" dir="ltr">
-                {l.units}×
+                {qtyText(l) ?? '—' /* ⚠️ 05 v1.0.94 D7G-1: a weighed line its weight ("1.25 kg"), never "1×" */}
               </span>
               <span className="n">
                 <span className="dk-ln__name">{l.name}</span>
@@ -178,7 +186,8 @@ export function BillCol(p: BillColProps) {
                 )}
                 {l.added_after_close && <Chip tone="info">{dt('bill.tag.new')}</Chip>}
                 {/* ⚠️ 05 v1.0.45 DU-37 (05 v1.0.44 DB-42): a returned line keeps its invoiced price; the returned units beside it */}
-                {returned && <Chip tone="warn" icon="undo">{fill(i18n('billing.desk.returned_units'), { n: String(parts.reduce((a, x) => a + (x.returned_units ?? 0), 0)) })}</Chip>}
+                {/* ⚠️ 05 v1.0.90 QA25-9: one text with the struck rule — "returned" when every share came back */}
+                {returned && <Chip tone="warn" icon="undo">{returnedText(rcs, parts)}</Chip>}
                 {/* ⚠️ 05 v1.0.69 DQ2-1: every plain option under the line, by name only (the papers' text, domain optionLines) */}
                 {(l.options ?? []).length > 0 && (
                   <span className="dk-ln__opts">
@@ -206,7 +215,8 @@ export function BillCol(p: BillColProps) {
             </div>
           ) : r.kind === 'discount' ? (
             <div key={i} className="dk-tot__r dk-tot__r--minus" data-sum-row="discount">
-              {dt('bill.discount', { r: p.discountLabel ? p.discountLabel(b.discount?.reason_code ?? '') : (b.discount?.reason_code ?? '') })}
+              {/* ⚠️ 05 v1.0.88 QA23-8 (counter): the reason, then its typed note (THE join, reasonWithNote) */}
+              {dt('bill.discount', { r: reasonWithNote(p.discountLabel ? p.discountLabel(b.discount?.reason_code ?? '') : (b.discount?.reason_code ?? ''), b.discount?.note) })}
               <Money m={r.minor} />
             </div>
           ) : r.kind === 'service' ? (

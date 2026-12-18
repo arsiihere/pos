@@ -5,6 +5,7 @@ import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk, type FixtureOptions, type FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
+import { burstOver } from './testing/live-burst';
 
 /** ⚠️ 05 v1.0.54 QA5-40 (R5-40): no round-down preset — R opens the sheet, a Rs 100 discount is asked with a reason */
 async function askDiscount(container: HTMLElement): Promise<void> {
@@ -487,6 +488,7 @@ describe('[05 v1.0.47 QA-29, F22] a bill that changes while it is open refreshes
     expect($('.tk-change .money')!.textContent).toBe('Rs 3,376');
     data.internals().find({ seating_id: 'seat-T7' })!.lines.push([1, 'Kheer', 500]);
     act(() => live?.());
+    await burstOver();
     await flush(10);
     expect($('.dk-due .money')!.textContent).toBe('Rs 7,204');
     expect($('.tk-change .money')!.textContent).toBe('Rs 2,796');

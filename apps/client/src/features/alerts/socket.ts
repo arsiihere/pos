@@ -11,6 +11,8 @@ import type { AlertStore, IncomingRow, Timers } from './store';
 /** §8.2 / §5.4: reconnect backoff, capped at 5 s */
 export const BACKOFF_MS = [500, 1_000, 2_000, 4_000] as const;
 export const MAX_BACKOFF_MS = 5_000;
+/** ⚠️ 05 v1.0.71 QA13-5: no frame on a staff-session socket this long → down and open again (the hub beats every 5 s) */
+export const SILENCE_MS = 10_000;
 
 /**
  * 00 §6.21 / §3.7: closes after which reconnecting cannot help; no reconnect. 4409 (controller ruling, review fix
@@ -66,6 +68,8 @@ export interface AlertConnectionDeps {
   nativeShell?: boolean;
   /** 05b M-8: every (alert_id, step) handed to the store (the caller reports each once to native) */
   onShown?: (row: { alert_id: string; step: number }) => void;
+  /** ⚠️ 05 v1.0.71 QA13-5: the clock of `lastHeardAt` (default Date.now) */
+  now?: () => number;
 }
 
 export interface AlertConnection {
@@ -74,6 +78,8 @@ export interface AlertConnection {
   mode(): SocketMode;
   /** authenticated: the hub has sent its first frame (nothing is sent before auth succeeds, 00 §6.21) */
   isUp(): boolean;
+  /** ⚠️ 05 v1.0.71 QA13-5: when the last frame arrived (deps.now), null before any; screens say "as of hh:mm" */
+  lastHeardAt(): number | null;
   subscribe(listener: () => void): () => void;
   /** 05b §3.5 (N-5): after a final close the native check kept the device: open again in the current mode */
   retry(): void;
@@ -97,6 +103,10 @@ export function createAlertConnection(deps: AlertConnectionDeps): AlertConnectio
   let attempt = 0;
   let retry: unknown = null;
   let disposed = false;
+  /** ⚠️ 05 v1.0.71 QA13-5: the silence watchdog of a staff-session socket (the hub beats every 5 s) */
+  let silence: unknown = null;
+  let heardAt: number | null = null;
+  const now = deps.now ?? Date.now;
   /** §6 batch 3: `alert_id:step` already receipted (in memory; the hub drops repeats too) */
   const receipted = new Set<string>();
   const listeners = new Set<() => void>();
@@ -121,7 +131,32 @@ export function createAlertConnection(deps: AlertConnectionDeps): AlertConnectio
     s.onerror = null;
   }
 
+  function quiet(): void {
+    if (silence !== null) deps.timers.clearTimeout(silence);
+    silence = null;
+  }
+
+  /**
+   * ⚠️ 05 v1.0.71 QA13-5 (lead 2026-12-08, MAJOR): "Live" only while data is actually arriving. A staff-session socket
+   * hears a frame at least every 5 s (the hub's `heartbeat`); none for SILENCE_MS (a dropped forward, a stalled hub) →
+   * down ("Reconnecting…" on every screen) and a fresh socket, so a fresh catch-up. Alert mode has no heartbeat.
+   */
+  function heard(s: SocketLike): void {
+    quiet();
+    if (modeFor(session) !== 'session') return;
+    silence = deps.timers.setTimeout(() => {
+      silence = null;
+      if (socket !== s) return;
+      socket = null;
+      detach(s);
+      s.close(1000);
+      setUp(false);
+      scheduleReconnect();
+    }, SILENCE_MS);
+  }
+
   function closeCurrent(): void {
+    quiet();
     if (retry !== null) {
       deps.timers.clearTimeout(retry);
       retry = null;
@@ -162,8 +197,12 @@ export function createAlertConnection(deps: AlertConnectionDeps): AlertConnectio
     if (!parsed.success) return;
     const frame = parsed.data;
     attempt = 0; // authenticated: the backoff starts again from the first step
+    heardAt = now();
     setUp(true);
+    heard(s);
     switch (frame.type) {
+      case 'heartbeat':
+        return; // QA13-5: proof of life only
       case 'alert':
         deps.store.onAlert(frame.alert);
         shown(frame.alert);
@@ -227,6 +266,7 @@ export function createAlertConnection(deps: AlertConnectionDeps): AlertConnectio
     s.onerror = () => {}; // the close event follows
     s.onclose = (ev) => {
       if (socket !== s) return;
+      quiet();
       socket = null;
       detach(s);
       setUp(false);
@@ -255,6 +295,7 @@ export function createAlertConnection(deps: AlertConnectionDeps): AlertConnectio
     },
     mode: () => (socket === null && retry === null ? 'none' : modeFor(session)),
     isUp: () => up,
+    lastHeardAt: () => heardAt,
     retry() {
       if (disposed || socket !== null || retry !== null) return;
       attempt = 0;

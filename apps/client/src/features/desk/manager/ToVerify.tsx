@@ -1,28 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
-import { t } from '../../../i18n';
-import { Chip, Ico, Money, Num, Tm, off } from '../parts';
-import { DtText, dt, type DeskKey } from '../i18n';
+import { Chip, Ico, Money, Num, Tm } from '../parts';
+import { DtText, dt } from '../i18n';
 import { clockText } from '../format';
 import type { ToVerifyRow } from '../data/types';
-import { Back, errText, LoadFailed, MgrRoot, NotReceivedDialog, loadFailed } from './parts';
+import { Back, dayLabel, LoadFailed, MgrRoot, loadFailed } from './parts';
+import { useVerifyAnswer, VerifyButtons, walletText } from './verify-answer';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
-import type { NotReceivedReason } from '../../billing/contracts';
 import { idName } from '../Rail';
+import { listOrder, shownToVerify, type AnsweredHere } from '../data/to-verify-shown';
 
 // 05 v1.0.43 DU-23 (frame ToVerify; gen/frames_more.py `to_verify`; CHANGES D-22): the wallet / bank payments taken
 // on the QR (05 v1.0.41 DB-4 `GET /queries/to-verify`): time, bill, wallet, reference, amount, who took it, state;
 // Matched (`VerifyPayment { verified }`) or Not received (`{ not_received, reason_code }`; ⚠️ 05 v1.0.50 S5: the hub
 // marks the payment — a shortage on the shift that took it — and never reopens the bill) on the ones waiting. Unticked ones carry to tomorrow (never a day-close blocker). Offline: nothing sent (B12).
 
-const WALLET_KEY: Record<NonNullable<ToVerifyRow['wallet']>, DeskKey> = { easypaisa: 'qr.w.easypaisa', jazzcash: 'qr.w.jazzcash', bank_raast: 'qr.w.bank' };
-const walletText = (r: ToVerifyRow) => (r.wallet === null ? r.mode_name : dt(WALLET_KEY[r.wallet]));
-
 export function ToVerify(p: ReportProps) {
   const { data } = p;
-  const [rows, setRows] = useState<ToVerifyRow[] | null>(null);
+  const [hubRows, setRows] = useState<ToVerifyRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [asOf, setAsOf] = useState<number | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
   const load = useCallback(async () => {
     const r = await data.toVerify('all');
     setFailed(loadFailed(r)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
@@ -33,21 +29,13 @@ export function ToVerify(p: ReportProps) {
   }, [data, p.now]);
   useEffect(() => void load(), [load]);
   useLiveReload(p.live, load);
+  // ⚠️ 05 v1.0.90 QA25-5: the rows answered here — a carried one stays in its place with its result, like today's
+  const [answered, setAnswered] = useState<ReadonlyMap<string, AnsweredHere>>(new Map());
+  const rows = hubRows === null ? null : shownToVerify(hubRows, answered, listOrder);
   // ⚠️ 05 v1.0.47 QA-25 (F27, F28): Not received asks first (reason chips + note), never one tap
-  const [asking, setAsking] = useState<ToVerifyRow | null>(null);
-  const answer = async (row: ToVerifyRow, outcome: { outcome: 'verified' } | { outcome: 'not_received'; reason_code: NotReceivedReason; note: string }) => {
-    if (busy !== null || !p.online) return;
-    setBusy(row.payment_id);
-    const r = await data.verifyPayment(
-      outcome.outcome === 'verified'
-        ? { payment_id: row.payment_id, outcome: 'verified' }
-        : { payment_id: row.payment_id, outcome: 'not_received', reason_code: outcome.reason_code, ...(outcome.note === '' ? {} : { note: outcome.note }) },
-    );
-    setAsking(null);
-    if (!r.ok) p.toast({ text: r.error.kind === 'api' && r.error.code === 'PERMISSION_DENIED' && r.error.details['reason'] === 'own_payment' ? t('errors.PERMISSION_DENIED') : errText(r.error), tone: 'warn' });
-    await load();
-    setBusy(null);
-  };
+  // ⚠️ 05 v1.0.95 QA28-4a: the one answer (verify-answer.tsx), shared with Close the day's wallet row
+  const v = useVerifyAnswer(p, { after: load, onAnswered: (row, outcome) => setAnswered((m) => new Map(m).set(row.payment_id, { row, outcome })) });
+  // ⚠️ 05 v1.0.81 QA21-2: an earlier business day's payment still to verify stays here, named by its day, until ticked
   const waiting = (rows ?? []).filter((r) => r.state === 'unverified');
   const first = waiting[0]?.payment_id ?? null;
   const groups = new Map<string, { n: number; sum: number }>();
@@ -94,14 +82,21 @@ export function ToVerify(p: ReportProps) {
               </thead>
               <tbody>
                 {(rows ?? []).map((r) => {
-                  const offNow = busy !== null || !p.online;
                   return (
                     <tr key={r.payment_id} className={r.payment_id === first ? 'is-sel' : undefined}>
                       <td>
                         <Tm>{clockText(r.recorded_at, p.utcOffsetMs)}</Tm>
                       </td>
                       <td dir="ltr">
-                        <b>{idName(r.identifier)}</b>
+                        {/* ⚠️ 05 v1.0.84 QA22-10: the earlier day's date is said once — "Token 2 · from 11 Dec", never
+                            "Token 2 2026-12-11 · from 11 Dec" (the identifier's own date dropped when "from" names it) */}
+                        <b>{idName(r.from_business_date !== undefined && r.identifier.endsWith(` ${r.from_business_date}`) ? r.identifier.slice(0, -(r.from_business_date.length + 1)) : r.identifier)}</b>
+                        {r.from_business_date !== undefined && (
+                          <small className="dk-ver-from">
+                            {' · '}
+                            <DtText k="ver.from" v={{ day: <Tm>{dayLabel(r.from_business_date)}</Tm> }} />
+                          </small>
+                        )}
                       </td>
                       <td>{walletText(r)}</td>
                       <td className="mono" dir="ltr">
@@ -111,19 +106,10 @@ export function ToVerify(p: ReportProps) {
                         <Money m={r.amount_minor} />
                       </td>
                       <td>{r.taken_by_name ?? '—'}</td>
-                      <td>{state(r)}</td>
+                      <td className="dk-ver-state">{state(r)}</td>
                       <td>
-                        {r.state === 'unverified' && (
-                          <span className="row dk-x-gap8">
-                            <button type="button" className="tk-btn tk-btn--ok dk-x-h48" {...off(offNow)} onClick={() => void answer(r, { outcome: 'verified' })}>
-                              <Ico n="check" />
-                              {dt('ver.tick')}
-                            </button>
-                            <button type="button" className="tk-btn dk-x-h48" {...off(offNow)} onClick={() => !offNow && setAsking(r)}>
-                              {dt('ver.not_btn')}
-                            </button>
-                          </span>
-                        )}
+                        {/* ⚠️ 05 v1.0.86 QA23-12, v1.0.88 QA24-17: the buttons' place and order (VerifyButtons) */}
+                        <VerifyButtons row={r} v={v} online={p.online} />
                       </td>
                     </tr>
                   );
@@ -153,17 +139,7 @@ export function ToVerify(p: ReportProps) {
           </div>
         </div>
       </main>
-      {asking !== null && (
-        <NotReceivedDialog
-          wallet={walletText(asking)}
-          amount_minor={asking.amount_minor}
-          taker={asking.taken_by_name}
-          afterClose={asking.shift_closed === true}
-          online={p.online}
-          onCancel={() => setAsking(null)}
-          onConfirm={(reason_code, note) => answer(asking, { outcome: 'not_received', reason_code, note })}
-        />
-      )}
+      {v.dialog}
     </MgrRoot>
   );
 }

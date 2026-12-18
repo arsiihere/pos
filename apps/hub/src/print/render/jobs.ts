@@ -1,4 +1,4 @@
-import { groupByPartOf, printablePart, sumOptionTexts, type Doc, type DocBlock, type Identifier, type LineDetail } from '@pos/domain';
+import { groupByPartOf, lineQtyText, printablePart, sumOptionTexts, type Doc, type DocBlock, type Identifier, type LineDetail } from '@pos/domain';
 import { stationPlan, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import { buildLineDetails } from '../../kds/contracts.js';
@@ -41,7 +41,7 @@ export type RenderJob =
       units: number | null;
       is_reprint: boolean;
       /** 03c v1.0.8 §3.3 (04 Q-15): `payload.slip = 'moved'` → the MOVED TO STOCK slip; absent → CANCELLED */
-      slip?: 'moved';
+      slip?: 'moved' | 'refunded';
     }
   | {
       kind: 'first';
@@ -58,6 +58,8 @@ export type RenderJob =
 
 /** 03c v1.0.8 §3.5 text key `print.slip.moved_to_stock` ("moved to stock — finish cooking, keep"); paper text per 04 Q-17. */
 export const MOVED_TO_STOCK = 'MOVED TO STOCK - FINISH & KEEP';
+/** ⚠️ 03c v1.0.26 PQ14-1 (QA14-14): a line of a bill returned in full before it was served (English ASCII on paper) */
+export const REFUNDED_DONT_COOK = "REFUNDED - DON'T COOK";
 
 /** §3.5: a COMING UP older than this at send is stale. */
 export const COMING_UP_STALE_MS = 600_000;
@@ -96,6 +98,7 @@ interface Row {
   order_id: string;
   fired_at: number;
   show_taker: number | null;
+  output_mode: string | null; // ⚠️ 03c v1.0.29 PQ17-1
   show_order_id: number | null;
   order_item_id: string;
   done_at: number | null;
@@ -134,6 +137,7 @@ interface Row {
   r_tables: string;
   earlier_cancelled: number; // Σ units of the cancel jobs of this line before the one rendered (0 for other kinds)
   paid: number; // ⚠️ 05 v1.0.50 S6: 1 = fired by the bill's closing payment (or an old QB-13 "pack")
+  fired_now: number; // ⚠️ 03c v1.0.32 PQ21-10: 1 = a paid fire, the pay prompt's Send now included
   token_ready_at_ms: number | null; // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): a takeaway token's stored ready time
   order_ready_at_ms: number | null; // ⚠️ 03c v1.0.19 PQ1-2 (D1-17): the order's stored ready time (03a RT-1)
   weight_pending: number; // ⚠️ 03c v1.0.19 PQ1-4 (D1-9): 1 = a weighed line waiting for its weight
@@ -152,7 +156,7 @@ interface OrderPart {
 }
 
 const TICKET_SQL = `
-SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show_order_id,
+SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show_order_id, so.mode AS output_mode,
        tl.order_item_id, tl.done_at,
        l.line_kind, l.name, l.sale_unit, l.units, l.units - l.removed_units - l.voided_units AS live_units, l.kitchen_note,
        l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, l.served_at, l.quantity,
@@ -187,11 +191,17 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
            AND (j.created_at < @before_at OR (j.created_at = @before_at AND j.job_id < @before_id))) AS earlier_cancelled,
        -- ⚠️ 05 v1.0.50 S6: a dine-in / parking line fired by its bill's closing payment (FireDispatched.paid) — or, still
        -- readable, an old QB-13 "pack" (05 UnsentLinesPacked on its bill's stream): the ticket says PAID
+       -- ⚠️ 03c v1.0.32 PQ21-10 (03b KQ21-10, QA21-10): a fire by the pay prompt's Send now (at_pay) only once the money
+       -- is taken: its order billed when the ticket renders (a ticket queued behind an offline printer, printed after Paid)
        (COALESCE((SELECT json_extract(fe.payload, '$.paid') FROM events fe WHERE fe.event_id = t.fire_event_id), 0) = 1
+        AND (COALESCE((SELECT json_extract(fe.payload, '$.at_pay') FROM events fe WHERE fe.event_id = t.fire_event_id), 0) = 0
+             OR (SELECT o.billed_at FROM orders o WHERE o.order_id = l.order_id) IS NOT NULL)
         OR EXISTS (SELECT 1 FROM bill_orders bo
                  JOIN events pe ON pe.stream_type = 'bill' AND pe.stream_id = bo.bill_id AND pe.event_type = 'UnsentLinesPacked'
                  JOIN json_each(pe.payload, '$.order_item_ids') pj ON pj.value = tl.order_item_id
                 WHERE bo.order_id = l.order_id)) AS paid
+       -- ⚠️ 03c v1.0.32 PQ21-10: fired by a payment or by the pay prompt (paid, with or without at_pay): READY BY = fire + cook
+       , COALESCE((SELECT json_extract(fe.payload, '$.paid') FROM events fe WHERE fe.event_id = t.fire_event_id), 0) AS fired_now
   FROM tickets t
   JOIN ticket_lines tl ON tl.ticket_id = t.ticket_id
   JOIN order_lines l ON l.order_item_id = tl.order_item_id
@@ -211,6 +221,8 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
 interface TicketLine {
   order_item_id: string;
   done: boolean;
+  /** ⚠️ 03c v1.0.29 PQ17-1: a printer-only station's line done / served before its ticket was sent */
+  done_at_pass?: boolean;
   live_units: number;
   units: number;
   earlier_cancelled: number;
@@ -222,6 +234,8 @@ interface TicketLine {
   first: boolean; // engine mark boost / expedite
   /** ⚠️ 05 v1.0.50 S6: fired by the closing payment (the ticket says PAID) */
   paid: boolean;
+  /** ⚠️ 03c v1.0.32 PQ21-10: fired now by a payment or the pay prompt's Send now (READY BY = fire + cook) */
+  fired_now: boolean;
   part_of: string | null; // v1.0.15 (STAB-5)
   /** ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): the group's size and this part's 1-based index (count 0: not split) */
   part_count: number;
@@ -248,6 +262,8 @@ interface Ticket {
   party_size: number | null;
   customer_name: string | null;
   show_taker: boolean;
+  /** ⚠️ 03c v1.0.29 PQ17-1: the station's output is `printer` (no screen) */
+  printer_only: boolean;
   show_order_id: boolean;
   order_note: string | null;
   /** ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): the takeaway token's one stored ready time; null on any other ticket */
@@ -310,6 +326,7 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
     party_size: first.party_size,
     customer_name: first.customer_name,
     show_taker: first.show_taker !== 0,
+    printer_only: first.output_mode === 'printer',
     show_order_id: first.show_order_id !== 0,
     order_note: first.order_note,
     token_ready_at_ms: first.token_ready_at_ms ?? null,
@@ -341,6 +358,7 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
         return_of: d !== undefined ? d.return_of : fallbackReturn(r, state),
         first: mark === 'boost' || mark === 'expedite',
         paid: r.paid === 1,
+        fired_now: r.fired_now === 1,
         part_of: r.part_of,
         part_count: r.part_count,
         part_index: r.part_index,
@@ -420,6 +438,13 @@ export function kitchenBarText(id: Identifier): string {
  * ⚠️ 03c v1.0.17 SL-8: the station's ready-by — the latest booked cook end (land − carry) of the ticket's lines in the
  * engine (03c §4.2 `customerReadyAt`'s land), null when none is known. Memory only.
  */
+/** ⚠️ 03c v1.0.31 PQ19-12: the fire + the longest cook time of the ticket's lines in the engine; else the station's
+ *  ready-by; null (no READY BY line) when neither is known — never the fire time alone. Memory only. */
+function fireAndCook(state: EngineState, lines: readonly TicketLine[], fired_at: number): number | null {
+  const cooks = lines.map((l) => state.lines[l.order_item_id]?.cook_ms ?? 0).filter((ms) => ms > 0);
+  return cooks.length > 0 ? fired_at + Math.max(...cooks) : readyByOf(state, lines);
+}
+
 function readyByOf(state: EngineState, lines: readonly TicketLine[]): number | null {
   let at: number | null = null;
   for (const l of lines) {
@@ -445,10 +470,17 @@ function whoOf(t: Ticket): string | null {
 // prints `#…`; options and the kitchen note are `- ` lines (⚠️ 03c v1.0.19 PQ1-1, was `»`); the order note closes the ticket.
 const WEIGH_FIRST = 'Weigh first'; // ⚠️ 03c v1.0.19 PQ1-4 (D1-9)
 
-/** ⚠️ 03c v1.0.19 PQ1-4: 1250 g → "1.25 kg", 750 g → "750 g"; ml → "l" / "ml". */
+/**
+ * ⚠️ 03c v1.0.19 PQ1-4, ⚠️ Changed by 02b v1.0.64 DN-B91 (07 QA4): a weight on paper reads as on every screen — THE
+ * function `lineQtyText` ("1.25 kg", "0.75 kg", "0.5 L"; was "750 g" / "l").
+ */
+/** ⚠️ 05 v1.0.94 D7G-1: a slip's "<n> x <item>" — a weighed line its weight ("1.25 kg Fried Fish"; was "1 x Fried Fish") */
+function slipQty(l: Pick<TicketLine, 'name' | 'weight_text'>, units: number): string {
+  return l.weight_text !== null ? `${l.weight_text} ${l.name}` : `${units} x ${l.name}`;
+}
+
 export function weightText(quantity: number, unit: 'g' | 'ml'): string {
-  const big = unit === 'g' ? 'kg' : 'l';
-  return quantity >= 1000 ? `${Number((quantity / 1000).toFixed(3))} ${big}` : `${quantity} ${unit}`;
+  return lineQtyText({ sale_unit: unit, quantity, units: 1 })!;
 }
 /**
  * ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39): an item on paper — its name's printable part, its options, the kitchen note's
@@ -473,7 +505,10 @@ function itemOnPaper(l: TicketLine): KitchenTicketInput['items'][number] {
       ...(note.text !== '' ? [`NOTE: ${note.text}`] : []),
       ...(name.lost || note.lost || options.some((o) => o.lost) ? [NOTE_URDU] : []),
       ...(l.weight_pending ? [WEIGH_FIRST] : []), // ⚠️ PQ1-4
+      // ⚠️ 02b v1.0.64 DN-B91 (07 QA4: a 0.7 kg line had no weight on the ticket): the weight under a weighed line's name
+      ...(!l.weight_pending && l.weight_text !== null ? [l.weight_text] : []),
     ],
+    ...(l.done_at_pass === true ? { done_at_pass: true } : {}), // ⚠️ 03c v1.0.29 PQ17-1
   };
 }
 
@@ -502,8 +537,11 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
   // past at the fire; a remake / return ticket (a line with return_of) keeps its station's own ready-by (the promise
   // when the engine knows none); PAID keeps the fire time (PQ11-2); takeaway / parking unchanged
   const remake = lines.some((l) => l.return_of !== null);
-  const ready = paid
-    ? t.fired_at
+  // ⚠️ Changed by 03c v1.0.31 PQ19-12 (QA19-12, lead ruling): a PAID ticket's READY BY = its fire + the cook time of
+  // its lines (the longest), never the fire / print time itself (T1: "TANDOOR 4:57 PM · READY BY 4:57 PM", Late from 5:05)
+  // ⚠️ 03c v1.0.32 PQ21-10 (QA21-10): the pay prompt's Send now keeps that READY BY with no PAID bar
+  const ready = paid || lines.some((l) => l.fired_now)
+    ? fireAndCook(ctx.state, lines, t.fired_at)
     : remake
       ? (readyByOf(ctx.state, lines) ?? stored)
       : t.order_type === 'dine_in' && stored !== null
@@ -621,26 +659,36 @@ export function renderJob(ctx: RenderCtx, job: RenderJob): Doc | null {
   const ident = identifierText(t.identifier);
   if (job.kind === 'kitchen' || job.kind === 'reprint') {
     const every = job.kind === 'reprint';
+    // ⚠️ 03c v1.0.29 PQ17-1 (QA17-3, lead ruling 9 Dec): a printer-only station (no screen: Tandoor, BBQ, Handi) hears of a
+    // line only on paper, so its kitchen job prints every live line; one done or served before the send prints with
+    // DONE AT PASS - CHECK BEFORE MAKING under it (never cancelled `empty`). A screen / both station keeps the rule below.
+    if (job.kind === 'kitchen' && t.printer_only) {
+      const lines = groupParts(t.lines.filter((l) => l.live_units > 0)).map((l) => (l.done || l.served ? { ...l, done_at_pass: true } : l));
+      return lines.length === 0 ? null : ticketDoc(t, lines, ctx, job.is_reprint);
+    }
     // ⚠️ 03c v1.0.19 PQ1-5 (D1-1 guard): a served line never prints again
     const lines = groupParts(t.lines.filter((l) => l.live_units > 0 && !l.served && (every || !l.done)));
     return lines.length === 0 ? null : ticketDoc(t, lines, ctx, every || job.is_reprint);
   }
   if (job.kind === 'cancel') {
     const l = t.lines.find((x) => x.order_item_id === job.order_item_id);
-    if (l === undefined || l.done) return null;
+    // ⚠️ 03c v1.0.26 PQ14-1: the refund's own serve marks the line done in the same batch; its slip still prints
+    if (l === undefined || (l.done && job.slip !== 'refunded')) return null;
     // §3.5: a partial slip names its units, the units left are read at send (D2); a whole-line slip (units null)
     // names the units still to cancel = ordered units − the units of the line's earlier cancel jobs (02b M-5).
     // C1-2 (a), 03c v1.0.4 §3.5: a cancel with units that leaves no live units at send prints the whole form with
     // the job's units (a removal before the print made no cancel job, so "ordered − earlier" would overcount).
     const body =
       job.units === null
-        ? slipLine`${ident}  ${Math.max(0, l.units - l.earlier_cancelled)} x ${l.name}`
+        ? slipLine`${ident}  ${slipQty(l, Math.max(0, l.units - l.earlier_cancelled))}`
         : l.live_units === 0
-          ? slipLine`${ident}  ${job.units} x ${l.name}`
-          : slipLine`${ident}  - ${job.units} x ${l.name}  ${l.live_units} left`;
+          ? slipLine`${ident}  ${slipQty(l, job.units)}`
+          : slipLine`${ident}  - ${slipQty(l, job.units)}  ${l.live_units} left`;
     // v1.0.8 §3.5 (04 Q-15, Q-17): a moved share prints the bold MOVED TO STOCK line (`print.slip.moved_to_stock`,
     // English ASCII on paper), then the CANCELLED line's body without the word CANCELLED, same unit forms.
     const stock: SlipLine = { text: MOVED_TO_STOCK, lost: false };
+    // ⚠️ 03c v1.0.26 PQ14-1 (QA14-14): a refunded line prints the bold REFUNDED - DON'T COOK line, then the same body
+    if (job.slip === 'refunded') return slipDoc(t, [{ text: REFUNDED_DONT_COOK, lost: false }, body], ctx, job.is_reprint);
     return slipDoc(t, job.slip === 'moved' ? [stock, body] : [{ ...body, text: `CANCELLED  ${body.text}` }], ctx, job.is_reprint);
   }
   const ids = new Set(job.order_item_ids);
@@ -649,8 +697,9 @@ export function renderJob(ctx: RenderCtx, job: RenderJob): Doc | null {
   // ⚠️ 03c v1.0.19 PQ1-3 (D1-4): "MOVED  <item>  <from> -> <to>"; PQ1-4 (D1-9): "WEIGHED  <item>  <weight>" (two
   // spaces, as CANCELLED / FIRST: PC437 paper prints no "·")
   // ⚠️ 03c v1.0.24 PQ2-1 (lead 2026-12-07): every free text keeps its printable part, NAME_URDU under a lossy line
-  const item = (l: TicketLine): string => (l.live_units > 1 ? `${l.name} x${l.live_units}` : l.name);
+  // ⚠️ 05 v1.0.94 D7G-1: a weighed line names its weight ("Fried Fish 1.25 kg"), never a count
+  const item = (l: TicketLine): string => (l.weight_text !== null ? `${l.name} ${l.weight_text}` : l.live_units > 1 ? `${l.name} x${l.live_units}` : l.name);
   if (job.slip === 'table_moved') return slipDoc(t, lines.map((l) => slipLine`MOVED  ${item(l)}  ${job.from ?? ''} -> ${job.to ?? ''}`), ctx, job.is_reprint);
   if (job.slip === 'weighed') return slipDoc(t, lines.map((l) => slipLine`WEIGHED  ${l.name}  ${l.weight_text ?? ''}`), ctx, job.is_reprint);
-  return slipDoc(t, lines.map((l) => slipLine`FIRST  ${ident}  ${l.live_units} x ${l.name} (${job.reason})`), ctx, job.is_reprint);
+  return slipDoc(t, lines.map((l) => slipLine`FIRST  ${ident}  ${slipQty(l, l.live_units)} (${job.reason})`), ctx, job.is_reprint);
 }

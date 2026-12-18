@@ -1,9 +1,10 @@
+import { buildLineDetails } from '../../src/kds/details';
 import { renderText, type Doc } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import type { BranchConfig, PosEvent } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { encodeDoc } from '../../src/print/escpos';
-import { renderJob, type RenderCtx, type RenderJob } from '../../src/print/render/jobs';
+import { renderJob, weightText, type RenderCtx, type RenderJob } from '../../src/print/render/jobs';
 import { buildKitchenTicketDoc, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket';
 import { JOB_START } from '../../src/print/escpos';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -618,7 +619,21 @@ describe('[03c v1.0.19 PQ1] dine-in QA round 1', () => {
     expect(renderJob(ctx(48, off), { kind: 'reprint', ticket_id: t.ticket_id, is_reprint: true })).toBeNull();
   });
 
-  it('⚠️ 03c v1.0.23 PQ11-2 (05 v1.0.68 QA11-7, R11-7): a PAID ticket says READY BY = the time it fired — never a station estimate after it, never a stored time', async () => {
+  it('[02b v1.0.64 DN-B91] a weighed 0.7 kg line: the ticket prints "- 0.7 kg" under its name (never "700×", never no weight); a weight under 1 kg reads in kg as on the screens', async () => {
+    await start();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const order_id = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', item_id: FX.naan }] }).order_id;
+    const t = fireTicket(FX.station, order_id, ['N1']);
+    hub.deps.db.prepare("UPDATE order_lines SET sale_unit = 'g', quantity = 700 WHERE order_item_id = 'N1'").run();
+    const lines = renderText(renderJob(ctx(48, offsetFor(t.fired_at)), kitchen(t.ticket_id))!, 48).split('\n').map((l) => l.trim());
+    const at = lines.findIndex((l) => l.includes('NAAN'));
+    expect(lines[at + 1]).toBe('- 0.7 kg');
+    expect(lines.join('\n')).not.toContain('700');
+    expect(weightText(750, 'g')).toBe('0.75 kg');
+    expect(weightText(500, 'ml')).toBe('0.5 L');
+  });
+
+  it('⚠️ 03c v1.0.23 PQ11-2, Changed by 03c v1.0.31 PQ19-12: a PAID ticket says READY BY = its fire + cook — never the print time, never a stored time', async () => {
     await start();
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const order_id = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', item_id: FX.naan }] }).order_id;
@@ -632,7 +647,11 @@ describe('[03c v1.0.19 PQ1] dine-in QA round 1', () => {
     append(hub, [{ stream_type: 'bill', stream_id: 'B_PAID', event_type: 'UnsentLinesPacked', payload: { bill_id: 'B_PAID', order_item_ids: ['N1'], by_staff_id: 'S_CASH' } }]);
     const text = renderText(renderJob(ctx(48, off), kitchen(t.ticket_id))!, 48);
     expect(text).toContain('PAID');
-    expect(text).toMatch(/READY BY\s+1:22 PM/);
+    // ⚠️ Changed by 03c v1.0.31 PQ19-12 (QA19-12): READY BY = the fire + the line's cook time (the naan's 5 min: 1:27 PM),
+    // never the print time (T1's Roghni Naan said "TANDOOR 4:57 PM · READY BY 4:57 PM", then Late from 5:05)
+    expect(engine().lines['N1']!.cook_ms).toBe(5 * 60_000);
+    expect(text).toMatch(/READY BY\s+1:27 PM/);
+    expect(text).not.toMatch(/READY BY\s+1:22 PM/);
   });
 
   it('PQ1-3: TableMoved T4 → T7 with a printed not-done line → one MOVED slip "MOVED  Naan  T7 -> T4"; an unprinted ticket gets none', async () => {
@@ -665,6 +684,26 @@ describe('[03c v1.0.19 PQ1] dine-in QA round 1', () => {
     const [job] = slipJobs();
     expect(job).toEqual({ ticket_id: t.ticket_id, order_item_ids: ['N1'], slip: 'weighed' });
     expect(renderText(renderJob(ctx(48, offsetFor(t.fired_at)), firstJob(job!))!, 48)).toContain('WEIGHED  Naan  1.25 kg');
+  });
+  // ⚠️ 05 v1.0.94 D7G-1 (07 final kit): a weighed line's slips name its weight, never "1 x"; the KDS / Pass line
+  // detail carries the sale unit and weight (the screens' "1.25 kg")
+  it('[05 v1.0.94 D7G-1] weighed: MOVED "Naan 1.25 kg", FIRST "1.25 kg Naan", CANCELLED "1.25 kg Naan"; LineDetail { sale_unit: g, quantity: 1250 }', async () => {
+    await start();
+    printerAtStation();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const order_id = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', item_id: FX.naan }] }).order_id;
+    hub.deps.db.prepare("UPDATE order_lines SET sale_unit = 'g', quantity = 1250, line_total_minor = 100 WHERE order_item_id = 'N1'").run();
+    const t = fireTicket(FX.station, order_id, ['N1']);
+    sent(t.ticket_id);
+    const detail = buildLineDetails(hub.deps.db, engine(), ['N1']).get('N1');
+    expect(detail).toMatchObject({ sale_unit: 'g', quantity: 1250, units: 1 });
+    append(hub, [{ stream_type: 'table', stream_id: FX.table, event_type: 'TableMoved', payload: { seating_id: 'SEAT1', from_table_id: FX.table, to_table_id: 'T3', by_staff_id: 'S_WAIT' } }], { actor: 'S_WAIT' });
+    const [job] = slipJobs();
+    const text = renderText(renderJob(ctx(48, offsetFor(t.fired_at)), firstJob(job!))!, 48);
+    expect(text).toMatch(/MOVED {2}Naan 1\.25 kg {2}T4 -> /);
+    const first = renderText(renderJob(ctx(48, offsetFor(t.fired_at)), firstJob({ ticket_id: t.ticket_id, order_item_ids: ['N1'], slip: 'first' } as never))!, 48);
+    expect(first).toMatch(/FIRST .*1\.25 kg Naan/);
+    expect(first).not.toMatch(/1 x Naan/);
   });
 });
 

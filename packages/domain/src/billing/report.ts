@@ -32,7 +32,16 @@ export interface ReportInvoice {
   taxes: readonly ReportInvoiceTax[];
   fiscal_state: (typeof FISCAL_ROW_STATES)[number];
   /** Sale invoices with `discount_minor > 0`: the bill's discount (reason, requester, approver from the audit fold). */
-  discount: { reason_code: string; requester_staff_id: string; approver_staff_id: string | null } | null;
+  discount: {
+    reason_code: string;
+    requester_staff_id: string;
+    approver_staff_id: string | null;
+    /** ⚠️ 05 v1.0.79 QA18-8: the decision (its DiscountApplied event) — the parts of a split bill share it, so the
+     *  discount counts once; absent → one decision per invoice */
+    decision_id?: string | null;
+    /** ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): when the discount was decided (its DiscountApplied recorded_at) */
+    at?: number;
+  } | null;
   /** Credit invoices: the reopen's `reason_code` (BillReopened). */
   credit_reason_code: string | null;
   /**
@@ -61,6 +70,8 @@ export interface ReportShiftRow {
    *  apart by them (absent on an older caller, R29) */
   opened_at?: number;
   closed_at?: number | null;
+  /** ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): the counter's latest ShiftDifferenceExplained reason (null / absent: none) */
+  reason_code?: string | null;
 }
 
 /** ⚠️ 05 v1.0.68 QA11-6 (R11-6): the bills carried in / out — how many, and the money they still owe. */
@@ -99,12 +110,16 @@ export interface ReportInput {
   comp_removals: ReadonlyArray<{ comp_minor: number }>;
   /** 04 `ItemVoided` of the day. */
   voids: ReadonlyArray<{ disposition: string | null; units: number; refund_minor?: number | undefined; comp_voided_minor?: number | undefined }>;
+  /** ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive) */
+  held_removed?: ReadonlyArray<{ amount_minor: number }>;
   /**
    * `BillReopened` of the day with the credit invoices it issued (in `invoices`). `reopen_id` = the BillReopened
    * event's id (the caller supplies it; it is only echoed in a warning).
    */
-  reopens: ReadonlyArray<{ reopen_id: string; requester_staff_id: string; approver_staff_id: string | null; credit_invoice_ids: readonly string[] }>;
-  /** `BillClosedEmpty` of the day with the totals of its credit invoices. */
+  /** ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): + `at`, the reopen's audit `recorded_at` (absent: an older caller) */
+  reopens: ReadonlyArray<{ reopen_id: string; requester_staff_id: string; approver_staff_id: string | null; credit_invoice_ids: readonly string[]; at?: number }>;
+  /** `BillClosedEmpty` of the day with the totals of its credit invoices; ⚠️ 05 v1.0.80 QA19-21: and the return that
+   * leaves its bill returned in full, with the bill's return credits (once per bill). */
   full_refunds: ReadonlyArray<{ bill_id: string; credit_totals_minor: readonly number[] }>;
   /** Petty-cash entries on the day's shifts, with the category name joined (⚠️ 05 v1.0.41 DB-9: drops too, kind `drop`). */
   petty: ReadonlyArray<{ category_name: string; kind: string; amount_minor: number }>;
@@ -217,34 +232,43 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   const gross = sum(sales.map((i) => i.subtotal_minor), 'subtotal_minor');
   const salesTotal = sum(sales.map((i) => i.total_minor), 'total_minor');
 
-  // 05 v1.0.22 R-83 (3): discounts from the sale invoices' `discount_minor`; one count per invoice;
-  // method `approval` when the discount has an approver, else `direct`.
+  // 05 v1.0.22 R-83 (3): discounts from the sale invoices' `discount_minor`; method `approval` when the discount has an
+  // approver, else `direct`. ⚠️ 05 v1.0.79 QA18-8: counted once per DECISION (the bill's DiscountApplied), never per
+  // split part — one 10 % on T6 split in two is one discount of Rs 272 (count, by reason, By person), not 2 × Rs 136.
   const discounted = sales.filter((i) => int(i.discount_minor, 'discount_minor') > 0);
   const discountValue = sum(discounted.map((i) => i.discount_minor), 'discount_minor');
   const discountOf = (i: ReportInvoice) => {
     if (i.discount === null) throw new Error(`buildReport: sale invoice ${i.invoice_id} has a discount but no discount record`);
     return i.discount;
   };
+  const decisions = new Map<string, { first: string; bill_id: string; d: NonNullable<ReportInvoice['discount']>; value_minor: number }>();
+  for (const i of [...discounted].sort((a, b) => cmp([a.invoice_id], [b.invoice_id]))) {
+    const d = discountOf(i);
+    const k = d.decision_id != null ? `${i.bill_id}\u0000${d.decision_id}` : `\u0001${i.invoice_id}`;
+    const x = decisions.get(k);
+    if (x === undefined) decisions.set(k, { first: i.invoice_id, bill_id: i.bill_id, d, value_minor: i.discount_minor });
+    else x.value_minor += i.discount_minor;
+  }
+  const oneEach = [...decisions.values()];
   const discountByReason = groupBy(
-    discounted,
-    (i) => [discountOf(i).reason_code],
+    oneEach,
+    (x) => [x.d.reason_code],
     () => ({ count: 0, value_minor: 0 }),
-    (a, i) => {
+    (a, x) => {
       a.count += 1;
-      a.value_minor += i.discount_minor;
+      a.value_minor += x.value_minor;
     },
   ).map((g) => ({ reason_code: String(g.key[0]), count: g.acc.count, value_minor: g.acc.value_minor }));
-  const discountEntries = [...discounted]
-    .sort((a, b) => cmp([a.invoice_id], [b.invoice_id]))
-    .map((i) => {
-      const d = discountOf(i);
-      return {
-        requester_staff_id: d.requester_staff_id,
-        approver_staff_id: d.approver_staff_id,
-        method: d.approver_staff_id !== null ? 'approval' : 'direct', // 05 v1.0.22 R-83 (3)
-        value_minor: i.discount_minor,
-      };
-    });
+  const discountEntries = oneEach.map(({ d, bill_id, value_minor }) => ({
+    requester_staff_id: d.requester_staff_id,
+    approver_staff_id: d.approver_staff_id,
+    method: d.approver_staff_id !== null ? 'approval' : 'direct', // 05 v1.0.22 R-83 (3)
+    value_minor,
+    // ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): the reason, the bill and (when the caller has it) the time
+    reason_code: d.reason_code,
+    bill_id,
+    ...(d.at === undefined ? {} : { at: d.at }),
+  }));
 
   // §6.26 (J-2): one line per `invoice_taxes` key (tax code, profile, class). 05 v1.0.22 R-83 (2): a key that
   // carries two rate_bp or label values in the day is split into one row per (key, rate, label), never merged.
@@ -289,11 +313,14 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   const takingsByTaker = groupBy(
     input.takings,
     (t) => [t.taken_by_staff_id],
-    () => ({ amount_minor: 0 }),
+    () => ({ amount_minor: 0, out_minor: 0 }),
     (a, t) => {
       a.amount_minor += t.in_minor - t.out_minor;
+      a.out_minor += t.out_minor;
     },
-  ).map((g) => ({ staff_id: String(g.key[0]), amount_minor: int(g.acc.amount_minor, 'takings') }));
+    // ⚠️ 05 v1.0.71 QA13-20: the net stays; the cash a taker paid out (a give-back from their drawer) is named too, so
+    // the paper shows it on its own line, never netted silently. Absent when 0 (additive).
+  ).map((g) => ({ staff_id: String(g.key[0]), amount_minor: int(g.acc.amount_minor, 'takings'), ...(g.acc.out_minor > 0 ? { out_minor: int(g.acc.out_minor, 'takings out') } : {}) }));
 
   // 05 v1.0.22 R-83 (4): voids by disposition (04 G-8, from ItemVoided), counted in units; a void without
   // `refund_minor` is worth 0. Order: 04's VOID_DISPOSITIONS, then no disposition (null) last.
@@ -328,6 +355,28 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
     reopens.flatMap((r) => r.credit_invoice_ids.map((id) => creditTotal.get(id)!)),
     'reopen value',
   );
+  // ⚠️ 07 v0.9.1 §4.3 rows 4, 5 (05 patch, owner Y-4; R29 additive): each counted reopen's bill, reason and value from its
+  // own credit invoices; the day's other credits (returns) by their ItemsReturned reason, so Σ returns_by_reason =
+  // credits − reopens and a reopen and a return are each counted once.
+  const creditById = new Map(credits.map((c) => [c.invoice_id, c]));
+  const reopenAttribution = (r: (typeof reopens)[number]) => {
+    const first = r.credit_invoice_ids.length === 0 ? undefined : creditById.get(r.credit_invoice_ids[0]!);
+    if (first === undefined) return {};
+    return {
+      ...(first.credit_reason_code == null ? {} : { reason_code: first.credit_reason_code }),
+      value_minor: sum(r.credit_invoice_ids.map((id) => creditTotal.get(id)!), 'reopen entry value'),
+      bill_id: first.bill_id,
+    };
+  };
+  const countedReopenCredits = new Set(reopens.flatMap((r) => r.credit_invoice_ids));
+  const returnsByReason: Record<string, { count: number; value_minor: number }> = Object.create(null) as Record<string, { count: number; value_minor: number }>;
+  for (const c of credits) {
+    if (countedReopenCredits.has(c.invoice_id)) continue;
+    const key = c.credit_reason_code ?? '';
+    const acc = (returnsByReason[key] ??= { count: 0, value_minor: 0 });
+    acc.count += 1;
+    acc.value_minor = int(acc.value_minor + c.total_minor, 'returns_by_reason');
+  }
 
   // 05 v1.0.22 R-83 (6): bills = distinct bills of the day's sale invoices; average = sales total / count,
   // rounded half up. 05 v1.0.22 R-83 (6), integrator call: a day with no bills has average 0 (no division by zero).
@@ -346,13 +395,19 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   const returned = credits.filter((c) => !reopenCredits.has(c.invoice_id) && c.ref_invoice_id != null && paidIds.has(c.ref_invoice_id));
   // ⚠️ 05 v1.0.61 QA8-2 (R8-2): in whole currency units (half up)
   const unit = input.unit_minor ?? 1;
-  const average = billCount === 0 ? 0 : divHalfUp(sum(paidSales.map((i) => i.total_minor), 'total_minor') - sum(returned.map((c) => c.total_minor), 'total_minor'), billCount * unit) * unit;
+  // ⚠️ 05 v1.0.84 QA22-12 (lead ruling 11 Dec; supersedes v1.0.72's QA14 NIT, which left a bill refunded in full — and
+  // so a Rs 0 bill — out of the average only): the count and the average use ONE set, every paid bill of the day
+  const average =
+    billCount <= 0
+      ? 0
+      : divHalfUp(sum(paidSales.map((i) => i.total_minor), 'total_minor') - sum(returned.map((c) => c.total_minor), 'total_minor'), billCount * unit) * unit;
 
   // Shifts (B23). 05 v1.0.22 R-83 (8): the X hides expected (and so variance) for every shift not counted,
   // a skipped one too; the Z shows expected for every shift, a skipped one included.
   const shifts = sortBy(input.shifts, (s) => [s.staff_id, s.shift_id]).map((s) => {
     const hide = input.kind === 'x' && s.counted_minor === null; // 05 v1.0.22 R-83 (8)
     return {
+      shift_id: s.shift_id, // ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive)
       staff_id: s.staff_id,
       float_minor: int(s.float_minor, 'float_minor'),
       expected_minor: hide ? null : int(s.expected_cash_minor, 'expected_cash_minor'),
@@ -368,6 +423,8 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       ...((s.after_close ?? []).length > 0
         ? { after_close: s.after_close!.map((a) => ({ mode_name: a.mode_name, amount_minor: int(a.amount_minor, 'after_close.amount_minor'), signoff_state: null, by_staff_id: a.by_staff_id })) }
         : {}),
+      // ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): the counter's reason, only when there is one
+      ...(s.reason_code == null ? {} : { reason_code: s.reason_code }),
     };
   });
 
@@ -394,7 +451,7 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
     sales: {
       invoice_count: sales.length,
       gross_minor: gross,
-      discounts: { count: discounted.length, value_minor: discountValue, by_reason: discountByReason, entries: discountEntries },
+      discounts: { count: oneEach.length, value_minor: discountValue, by_reason: discountByReason, entries: discountEntries },
       service_charge_minor: sum(sales.map((i) => i.service_charge_minor), 'service_charge_minor'),
       net_minor: int(gross - discountValue, 'net'), // §3.1: Net = Σ line bases − discount
       taxes,
@@ -410,11 +467,19 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       removals: { count: input.comp_removals.length, value_minor: sum(input.comp_removals.map((c) => c.comp_minor), 'comp_minor') },
     },
     voids,
+    ...((input.held_removed ?? []).length === 0 ? {} : { held_removed: { count: input.held_removed!.length, value_minor: sum(input.held_removed!.map((h) => h.amount_minor), 'held removed') } }),
     reopens: {
       count: reopens.length,
       value_minor: reopenValue,
-      entries: reopens.map((r) => ({ requester_staff_id: r.requester_staff_id, approver_staff_id: r.approver_staff_id })),
+      entries: reopens.map((r) => ({
+        requester_staff_id: r.requester_staff_id,
+        approver_staff_id: r.approver_staff_id,
+        ...(r.at === undefined ? {} : { at: r.at }), // ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive)
+        ...reopenAttribution(r), // ⚠️ 07 v0.9.1 §4.3 row 4
+      })),
     },
+    // ⚠️ 07 v0.9.1 §4.3 row 5 (05 patch, Y-4; R29 additive): absent when the day has no return credit
+    ...(Object.keys(returnsByReason).length === 0 ? {} : { returns_by_reason: { ...returnsByReason } }),
     // ⚠️ 05 v1.0.41 DB-9 (owner R7): a drop to the safe is not an expense — its own "Cash to safe" line, never a petty row
     petty_cash: groupBy(
       input.petty.filter((p) => p.kind !== 'drop'),

@@ -69,7 +69,11 @@ describe('[08a §5.1, #27] cloud migration 0018_inventory_config.sql', () => {
     ]);
     const versions = (await q(`SELECT branch_id, config_version FROM branches ORDER BY branch_id`)).rows.map((r) => [r.branch_id, BigInt(String(r.config_version))]);
     // The whole folder runs. 0019 (08b A-6), 0021 (01a v2.11 MG-1) and 0027 (01a v2.15 CS-2) each bump every branch.
-    expect(versions).toEqual(preVersions.map(([b, v]) => [b, v + 3n]));
+    // 0028 (08c C§5.2) bumps every branch once more. [08c §5.2 release bump]
+    // 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
+    // 0031 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more. [03b v1.0.46 release bump]
+    // 0032 (01a v2.19 CR-1, QA28-3) bumps every branch once more. [01a v2.18 release bump]
+    expect(versions).toEqual(preVersions.map(([b, v]) => [b, v + 7n]));
     expect((await q(`SELECT count(*)::int AS n FROM config_audit`)).rows[0]).toEqual({ n: 0 });
   });
 
@@ -190,7 +194,8 @@ describe('[08a §5.1, #27] cloud migration 0018_inventory_config.sql', () => {
     expect(before).toHaveLength(23);
     const after = [...(await constraintDef('config_audit_entity_check')).matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]!);
     // ⚠️ 08b v1.0 A-5: the whole folder runs, and 0019_recipes.sql adds recipe, recipe_version and the action publish
-    expect(after).toEqual([...before, 'stock_item_unit', 'item_price', 'yield_profile', 'recipe', 'recipe_version']);
+    // 0028 (08c C§5.2 A-1) adds meal_person.
+    expect(after).toEqual([...before, 'stock_item_unit', 'item_price', 'yield_profile', 'recipe', 'recipe_version', 'meal_person']);
     expect(await constraintDef('config_audit_action_check')).toBe(preActionDef.replace("'branch_removed'::text", "'branch_removed'::text, 'publish'::text")); // 0018: actions unchanged
     for (const entity of after) await ins(entity);
     await expect(ins('recipe_line')).rejects.toMatchObject({ code: '23514', constraint: 'config_audit_entity_check' });

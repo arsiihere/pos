@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { orderCovered } from '../commands/mark-served.js';
 import type { OrderView } from '../contracts.js';
-import { HELD_AFTER_SQL, heldPaid, orderLines } from '../exports.js';
+import { HELD_AFTER_SQL, HELD_FIRED_AT_PAY_SQL, heldPaid, orderLines } from '../exports.js';
 import { pendingComps, toSeatingOrder, type PendingCompLog, type SeatingOrder } from './seating-orders.js';
 
 // ⚠️ 02b v1.0.11 §6.18a GET /queries/order-view (owner ruling 2026-11-12, Q-8; scope Q-27, §12.3 Q6): `{ order_id }` →
@@ -26,7 +26,8 @@ import { pendingComps, toSeatingOrder, type PendingCompLog, type SeatingOrder } 
 // ⚠️ 02b v1.0.45 DN-B38: + held_after (same statement)
 const ORDER = `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
        o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.held, o.day_closed_at, o.sent_after_reconnect,
-       o.phone IS NOT NULL AS has_phone, o.ready_at_ms, so.seating_id, ${HELD_AFTER_SQL} AS held_after
+       o.phone IS NOT NULL AS has_phone, o.ready_at_ms, so.seating_id, ${HELD_AFTER_SQL} AS held_after,
+       ${HELD_FIRED_AT_PAY_SQL} AS fired_at_pay -- ⚠️ 05 v1.0.77 QA17-F1
   FROM orders o
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
  WHERE o.order_id = ?`;
@@ -34,6 +35,7 @@ const ORDER = `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.
 type OrderRow = Omit<OrderView, 'follow_up' | 'cancelled' | 'billed' | 'held' | 'held_after' | 'held_paid' | 'sent_after_reconnect' | 'has_phone' | 'lines'> & {
   held: number;
   held_after: string | null;
+  fired_at_pay: number;
   follow_up: number;
   sent_after_reconnect: number;
   has_phone: number;

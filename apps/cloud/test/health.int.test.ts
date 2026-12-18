@@ -27,4 +27,11 @@ describe('GET /v1/health', () => {
     expect(down.statusCode).toBe(503);
     expect(down.json().error.code).toBe('SERVICE_UNAVAILABLE');
   });
+
+  it('[09 T4] version is the release passed to the server', async () => {
+    const cloud = await createTestCloud({ release: 'abcdef012345' });
+    cleanups.push(() => cloud.close());
+    const ok = await cloud.app.inject({ method: 'GET', url: '/v1/health' });
+    expect(ok.json()).toEqual({ data: { status: 'ok', version: 'abcdef012345', db: 'ok' } });
+  });
 });

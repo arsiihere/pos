@@ -35,6 +35,8 @@ describe('AUDIT_ACTIONS', () => {
         'petty_cash', 'drawer_opened', 'orders_carried_over', 'z_report_issued',
         // 05a row A-1 (04 v1.0.8 §3.6)
         'device_profile_set',
+        // ⚠️ 04 v1.0.11 (05a v1.0.14 HA-4)
+        'admin_signed_in', 'device_token_rotated',
         // 05 V-4 and 02b TK-16 (04 v1.0.9 §3.6, Tier 1)
         'cart_check_bill_printed', 'unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved',
         // ⚠️ 05 v1.0.41 DB-4, DB-5
@@ -49,6 +51,10 @@ describe('AUDIT_ACTIONS', () => {
         'unsent_packed',
         // 05 v1.0.50 S2
         'bill_taken_over',
+        // 05 v1.0.72 QA14-12
+        'held_removed',
+        // 07 v0.9.1 §5.2
+        'owner_sync_reset',
       ].sort(),
     );
   });

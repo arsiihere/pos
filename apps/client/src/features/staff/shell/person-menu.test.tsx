@@ -79,6 +79,14 @@ describe('[02b-TK TK-SH02] the person chip menu', () => {
     expect(out).toHaveBeenCalledTimes(1);
   });
 
+  // ⚠️ 05 v1.0.76 QA17-17: on a tablet Switch user reads "Hand the tablet to someone else"
+  it('[05 v1.0.76 QA17-17] a tablet: "Switch user · Hand the tablet to someone else"', () => {
+    m = mount();
+    m.render(<TopBar {...props({ menu: { onSwitch: () => {}, switchSub: 'Hand the tablet to someone else' } })} />);
+    m.click(chip(m.container));
+    expect(items()[0]!.textContent).toBe('Switch userHand the tablet to someone else');
+  });
+
   it('Escape or a tap outside closes it; no shift grant → no My shift; the old one-tap shift button is gone from the bar', () => {
     m = mount();
     m.render(<TopBar {...props({ menu: { onSwitch: () => {}, onLock: () => {}, shiftSub: null } })} />);
@@ -231,5 +239,20 @@ describe('[BUG-16; 02b v1.0.30 QK-3] the person menu language switch', () => {
     chooseLanguage('en', storage);
     expect(store.get('pos-lang')).toBe('en');
     expect(document.documentElement.getAttribute('dir')).toBe('ltr');
+  });
+});
+
+describe('[03b v1.0.45 KR3-7] the Pass: the alerts line in the person menu', () => {
+  it('the menu shows the alerts line under its header when given one; without it, none', () => {
+    m = mount();
+    m.render(<TopBar {...props({ menu: { onSwitch: () => {}, onLock: () => {}, alerts: <span className="bind">Alerts: Kashif — pauses at 11:00 PM</span> } })} />);
+    m.click(chip(m.container));
+    expect(menu()?.querySelector('.tk-pop__alerts')?.textContent).toBe('Alerts: Kashif — pauses at 11:00 PM');
+    m.unmount();
+    m = mount();
+    m.render(<TopBar {...props({ menu: { onSwitch: () => {}, onLock: () => {} } })} />);
+    m.click(chip(m.container));
+    expect(menu()).not.toBeNull();
+    expect(menu()?.querySelector('.tk-pop__alerts')).toBeNull();
   });
 });

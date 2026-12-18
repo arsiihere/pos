@@ -4,6 +4,7 @@ import { Ico, Rs, Tm } from '../parts';
 import type { AdvancesToday } from '../data/types';
 import type { DrawerReason, PettyPayload } from '../data/flows-types';
 import { AskCard, Dlg, minorOfText, Reasons, SegLocal, Sheet, Waiting, WaitingFoot } from './parts';
+import { NoteField, noteNeeded, noteReady } from '../reason-note';
 
 // 05 v1.0.43 DU-19 (frames PettySheet, PettyWaiting, PettyAdvance, AdvanceSettle, DrawerOpen, CashDropSheet;
 // gen/frames_flows.py `petty_*`, `drawer`; frames_r2.py `petty_advance`, `advance_settle`; frames_more.py `drop_sheet`):
@@ -13,7 +14,10 @@ import { AskCard, Dlg, minorOfText, Reasons, SegLocal, Sheet, Waiting, WaitingFo
 // confirms (DB-9). Every limit comes from the shift view, never a constant.
 
 /** settings `petty_categories` ids → the hand-off keys (any other shows its own name, owner data) */
-const CAT_KEY: Record<string, DeskKey> = { ice: 'petty.c.ice', supplies: 'petty.c.supplies', gas: 'petty.c.gas', transport: 'petty.c.transport', utilities: 'petty.c.utilities', other: 'petty.c.other' };
+// ⚠️ 05 v1.0.79 QA18-7: + the built-in "Staff advance" category (Urdu: عملے کو ایڈوانس, never the English data name)
+const CAT_KEY: Record<string, DeskKey> = { ice: 'petty.c.ice', supplies: 'petty.c.supplies', gas: 'petty.c.gas', transport: 'petty.c.transport', utilities: 'petty.c.utilities', staff_advance: 'petty.adv', other: 'petty.c.other' };
+/** a petty-cash category's label: a built-in one in the reader's language, the owner's own as named */
+export const categoryLabel = (c: { category_id: string; name: string }): string => (CAT_KEY[c.category_id] ? dt(CAT_KEY[c.category_id]!) : c.name);
 
 /** ⚠️ 05 v1.0.58 QA6 NIT ("Cash-in shows cash-out reasons"): the spending reasons of the hand-off (ice, supplies, gas,
  *  transport, utilities) are cash OUT only — Cash in lists the owner's other categories and "Other" (all of them when
@@ -176,7 +180,7 @@ export function PettySheet(p: PettyProps) {
       <>
         <div className="dk-fld">
           <label>{dt('petty.what')}</label>
-          <Reasons items={categoriesFor(tab, p.categories).map((c) => [c.category_id, CAT_KEY[c.category_id] ? dt(CAT_KEY[c.category_id]!) : c.name] as [string, ReactNode])} sel={cat} onSel={(c) => !waiting && setCat(c)} />
+          <Reasons items={categoriesFor(tab, p.categories).map((c) => [c.category_id, categoryLabel(c)] as [string, ReactNode])} sel={cat} onSel={(c) => !waiting && setCat(c)} />
         </div>
         <AmountIn label="petty.amount" value={amt} onChange={(v) => !waiting && setAmt(v)} />
         {tab === 'out' && <TextIn label="petty.to" value={to} onChange={setTo} />}
@@ -304,9 +308,14 @@ const DRAWER: Array<[DrawerReason, DeskKey]> = [
   ['other', 'drawer.r.other'],
 ];
 
-export function DrawerDialog({ busy, err, onClose, onOpen }: { busy: boolean; err: ReactNode | null; onClose: () => void; onOpen: (r: DrawerReason) => void }) {
+/**
+ * ⚠️ 05 v1.0.88 QA24-12: "Other" asks its note here (the hub refuses an open-drawer "Other" without one: §6.10) — the
+ * one rule of a reason's note (reason-note.tsx) drives the field's label and the Open button; the note goes with it.
+ */
+export function DrawerDialog({ busy, err, onClose, onOpen }: { busy: boolean; err: ReactNode | null; onClose: () => void; onOpen: (r: DrawerReason, note: string | null) => void }) {
   const [r, setR] = useState<DrawerReason | null>(null);
-  const ready = r !== null && !busy;
+  const [note, setNote] = useState('');
+  const ready = noteReady(r, note) && !busy;
   return (
     <Dlg
       title={dt('drawer.title')}
@@ -318,7 +327,7 @@ export function DrawerDialog({ busy, err, onClose, onOpen }: { busy: boolean; er
           <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>
             {dt('common.cancel')}
           </button>
-          <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...(ready ? {} : { 'aria-disabled': true as const })} onClick={() => ready && onOpen(r!)}>
+          <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...(ready ? {} : { 'aria-disabled': true as const })} onClick={() => ready && onOpen(r!, note.trim() === '' ? null : note.trim())}>
             <Ico n="drawer" />
             {dt('drawer.go')}
           </button>
@@ -326,6 +335,7 @@ export function DrawerDialog({ busy, err, onClose, onOpen }: { busy: boolean; er
       }
     >
       <Reasons items={DRAWER.map(([c, k]) => [c, dt(k)] as [DrawerReason, ReactNode])} sel={r} onSel={setR} />
+      {noteNeeded(r) && <NoteField needed reasonLabel={dt('drawer.r.other')} value={note} autoFocus onChange={setNote} />}
       <Err err={err} />
     </Dlg>
   );

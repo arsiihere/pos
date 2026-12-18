@@ -495,6 +495,25 @@ describe('[03b v1.0.16 §3.5 step 7, #104] Handover of every Ready line', () => 
     expect(alertRow(ready_id)).toMatchObject({ state: 'closed', close_reason: 'done' });
   });
 
+  it('[03b v1.0.28 KQ13-3, QA13-3] a cleared table (seating cleaned, food unserved): the hand-over serves the handed lines (ItemServed tap) — nothing waits for Served; an open table does not', async () => {
+    openDay(hub);
+    const cook_ = await seed({ receiver: true });
+    const order_id = dineIn(['L1', 'L2']);
+    cook(order_id, ['L1', 'L2']);
+    append(hub, [{ stream_type: 'table' as const, stream_id: FX.table, event_type: 'TableCleaned', payload: { seating_id: 'SEAT1', table_ids: [FX.table], reason: 'cleaned', by_staff_id: 'S_WAIT' } }]);
+    const reply = await handover(cook_, { order_id, point_id: POINT, receiver_staff_id: 'S_BRANCH' });
+    expect(reply.status, JSON.stringify(reply.error)).toBe(200);
+    const served = reply.events.find((e) => e.event_type === 'ItemServed');
+    expect(served?.payload).toMatchObject({ order_item_ids: ['L1', 'L2'], source: 'tap' });
+    expect(['L1', 'L2'].map((id) => engine().lines[id]?.stage ?? 'gone')).not.toContain('done');
+    // an open table: the waiter serves it from the sheet as before (no ItemServed from the hand-over)
+    const open = dineIn(['M1'], 'S_WAIT', 'SEAT2');
+    cook(open, ['M1']);
+    const second = await handover(cook_, { order_id: open, point_id: POINT, receiver_staff_id: 'S_BRANCH' });
+    expect(second.status, JSON.stringify(second.error)).toBe(200);
+    expect(second.events.map((e) => e.event_type)).not.toContain('ItemServed');
+  });
+
   it('dine-in: a Handover of every Ready line still closes the Ready done', async () => {
     openDay(hub);
     const cook_ = await seed({ receiver: true });

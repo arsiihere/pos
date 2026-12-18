@@ -25,6 +25,47 @@ export const CHECK_PRINTED_AS_OF = (b: string): string =>
   `(SELECT cbj.created_at FROM bill_print_jobs cbj JOIN print_jobs cpj ON cpj.job_id = cbj.job_id
      WHERE cbj.bill_id = ${b}.bill_id AND cbj.doc_kind = 'check' AND cpj.acked_at IS NOT NULL ORDER BY cpj.acked_at DESC LIMIT 1)`;
 
+/**
+ * ⚠️ 05 v1.0.94 D7G-2 (owner ruling 2026-12-15): the bills the line `l` (an `order_lines` alias) is on — its order's
+ * `bill_orders` rows, its seating's bills and its bill key's bills (open or paid). A row-set SQL subquery.
+ */
+const LINE_BILLS = (l: string): string =>
+  `SELECT lbo.bill_id FROM bill_orders lbo WHERE lbo.order_id = ${l}.order_id
+   UNION SELECT lb.bill_id FROM seating_orders lso JOIN bills lb ON lb.seating_id = lso.seating_id WHERE lso.order_id = ${l}.order_id
+   UNION SELECT lb.bill_id FROM orders lko JOIN bills lb ON lb.table_key = lko.bill_key WHERE lko.order_id = ${l}.order_id`;
+
+/**
+ * ⚠️ 07 v0.9.1 §4.3 (05 patch, owner Y-4; N-5): did a printed check of the bill SHOW a line before time `t`? 1 when some
+ * check print of `b` was acked before `t` AND that print's job was made (the tap, as `CHECK_PRINTED_AS_OF`) at or after
+ * the line was `added`; else 0. 07's E6 ("a void of a line that was on a printed check") reads it; scalar SQL.
+ */
+export const CHECK_SHOWED_BEFORE = (b: string, added: string, t: string): string =>
+  `EXISTS (SELECT 1 FROM bill_print_jobs cbj JOIN print_jobs cpj ON cpj.job_id = cbj.job_id
+     WHERE cbj.bill_id = ${b}.bill_id AND cbj.doc_kind = 'check' AND cpj.acked_at IS NOT NULL AND cpj.acked_at < ${t}
+       AND cbj.created_at >= ${added})`;
+
+/**
+ * ⚠️ 07 v0.9.7 §21 Q07-68 (with §4.3's CHECK_SHOWED_BEFORE): did a printed check of ANY bill the order was on show its
+ * line before `t`? The order's bills: its bill_orders rows, its seating's bills, and its bill key's bills (a takeaway /
+ * parking bill paid later has no bill_orders row while open). Open or paid. The key is a JOIN term only (07 R4-M-2), so
+ * it stays here in 05's file: 07's folder never names it (§7.5, T24a). 0 / 1, scalar SQL.
+ */
+export const ORDER_CHECK_SHOWED_BEFORE = (order: string, added: string, t: string): string =>
+  `(EXISTS (SELECT 1 FROM bill_orders obo JOIN bills ob ON ob.bill_id = obo.bill_id
+             WHERE obo.order_id = ${order} AND ${CHECK_SHOWED_BEFORE('ob', added, t)})
+    OR EXISTS (SELECT 1 FROM seating_orders oso JOIN bills ob ON ob.seating_id = oso.seating_id
+                WHERE oso.order_id = ${order} AND ${CHECK_SHOWED_BEFORE('ob', added, t)})
+    OR EXISTS (SELECT 1 FROM orders oko JOIN bills ob ON ob.table_key = oko.bill_key
+                WHERE oko.order_id = ${order} AND ${CHECK_SHOWED_BEFORE('ob', added, t)}))`;
+
+/**
+ * ⚠️ 07 re-check F2 (as ORDER_CHECK_SHOWED_BEFORE): the first order of bill `b` by its bill key, for a takeaway / parking
+ * bill paid later (no bill_orders row while open; the X finds its orders the same way). The key is a JOIN term only
+ * (07 R4-M-2), so it stays here in 05's file: 07's folder never names it (§7.5, T24a). Scalar SQL (an order id or NULL).
+ */
+export const BILL_KEY_FIRST_ORDER = (b: string): string =>
+  `(SELECT ko.order_id FROM bills kb JOIN orders ko ON ko.bill_key = kb.table_key WHERE kb.bill_id = ${b}.bill_id ORDER BY ko.order_id LIMIT 1)`;
+
 /** ⚠️ 05 v1.0.68 QA11-9: when a seating's newest live line was added (its open, unbilled orders) — scalar SQL */
 export const SEATING_LAST_ADDED = (seating: string): string =>
   `(SELECT MAX(cl.added_at) FROM seating_orders cx JOIN orders co ON co.order_id = cx.order_id JOIN order_lines cl ON cl.order_id = cx.order_id
@@ -62,3 +103,18 @@ export function checkBillPrintHook(o: { db: Database.Database; writer: Writer })
     holdFrames([r.bill_id]);
   };
 }
+
+/**
+ * ⚠️ 05 v1.0.94 D7G-2 (owner ruling 2026-12-15): THE "Removed after check bill" rule, one row per removal
+ * (`@removals`: JSON [{ seq, id, at }] — the `item_removed` audit row's seq, its order line, its time). A removal counts
+ * when (a) a printed check of any bill / bill key of the line's order showed the line before it — 07's own
+ * `ORDER_CHECK_SHOWED_BEFORE`, reused (07 "Void value (after print)", one rule) — AND (b) the bill was not already
+ * paid: no `bill_reopened` of any of the line's bills before the removal (a removal during the reopen of a paid bill is
+ * part of the refund / reopen). One statement; 0 / 1.
+ */
+export const REMOVALS_AFTER_CHECK = `
+SELECT json_extract(j.value, '$.seq') AS seq,
+       (${ORDER_CHECK_SHOWED_BEFORE('ol.order_id', 'ol.added_at', "json_extract(j.value, '$.at')")}
+        AND NOT EXISTS (SELECT 1 FROM audit_entries lra WHERE lra.action = 'bill_reopened' AND lra.subject_type = 'bill'
+                          AND lra.subject_id IN (${LINE_BILLS('ol')}) AND lra.seq < json_extract(j.value, '$.seq'))) AS after_check
+  FROM json_each(@removals) j JOIN order_lines ol ON ol.order_item_id = json_extract(j.value, '$.id')`;

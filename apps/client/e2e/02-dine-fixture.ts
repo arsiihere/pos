@@ -46,6 +46,8 @@ export const STATIONS = {
   tandoor: { station_id: 'GS_TANDOOR', name: 'Tandoor' },
   drinks: { station_id: 'GS_DRINKS', name: 'Drinks' },
   counter: { station_id: 'GS_COUNTER', name: 'Counter' },
+  // ⚠️ 03b v1.0.30 KQ15-1 (QA15-5): as the kit's Handi — no kitchen screen, its tickets on the kitchen printer
+  handi: { station_id: 'GS_HANDI', name: 'Handi' },
 } as const;
 export type StationKey = keyof typeof STATIONS;
 export const POINT = 'GP_PASS';
@@ -67,8 +69,10 @@ const ITEMS: Array<[string, string, number, StationKey, number, { weighed?: true
   ['Mint Margarita', 'Drinks', 350, 'drinks', 4],
   ['Raita', 'Sides', 120, 'counter', 1],
   ['Kheer', 'Desserts', 250, 'counter', 1],
+  ['Chicken Handi', 'Handi', 1350, 'handi', 15],
+  ['Daal Mash', 'Handi', 450, 'handi', 5],
 ];
-const CATEGORIES = ['Karahi', 'BBQ', 'Tandoor', 'Drinks', 'Sides', 'Desserts'];
+const CATEGORIES = ['Karahi', 'BBQ', 'Tandoor', 'Drinks', 'Sides', 'Desserts', 'Handi'];
 const FLOORS: Array<[string, string, Array<[string, number]>]> = [
   ['Main Hall', 'GZ_MAIN', [['T1', 4], ['T2', 4], ['T3', 4], ['T4', 4], ['T5', 4], ['T6', 6], ['T7', 6]]],
   ['Upper Hall', 'GZ_UPPER', [['T8', 4], ['T9', 4], ['T10', 4], ['T11', 4], ['T12', 6]]],
@@ -148,6 +152,7 @@ export function dineMenu(): BranchConfig {
       }),
       station('drinks', { capacity: 6 }),
       station('counter', { capacity: 20, is_counter: true }), // ⚠️ 01a v2.14 / 03a v1.2.18 LN-5 (lead 2026-12-07): the one marked counter
+      station('handi', { capacity: 4 }),
     ],
     stock_items: [],
     variant_groups: [],
@@ -214,9 +219,11 @@ export interface DineHub {
   counter1: DineDevice;
   imranPhone: DineDevice;
   pass: DineDevice;
-  kds: Record<Exclude<StationKey, 'counter'>, DineDevice>;
+  kds: Record<Exclude<StationKey, 'counter' | 'handi'>, DineDevice>;
   /** the hub's print jobs after `mark`, rendered as the paper reads (kitchen tickets and slips: `station_id` set) */
   slips(mark: number): Array<{ kind: string; station_id: string | null; text: string }>;
+  /** ⚠️ 03c v1.0.29 PQ17-1 (QA17-3): a ticket's kitchen paper rendered NOW, as the worker reads it when it sends the job */
+  paperAtSend(ticket_id: string): string;
   mark(): number;
   minutes(n: number): void;
   state(): EngineState;
@@ -242,7 +249,8 @@ const TABLET: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking',
 const KIOSK: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking', 'cashier', 'manager'];
 const PHONE: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking', 'manager'];
 
-export async function bootDineHub(): Promise<DineHub> {
+/** `o.menu`: a spec's own change to the kit menu (⚠️ 02b v1.0.62 DN-B83: the layout gate's required choice and longer category row) */
+export async function bootDineHub(o: { menu?: (m: BranchConfig) => BranchConfig } = {}): Promise<DineHub> {
   registerFiscalAdapter(noneAdapter);
   const port = await freePort();
   const hub = await createTestHub({ config: { advertised_host: '127.0.0.1', http_port: port } });
@@ -252,7 +260,7 @@ export async function bootDineHub(): Promise<DineHub> {
   const { now_ms, utc_offset_ms } = hubTime(hub.clock);
   hub.clock.advance(businessDayLatestMs(now_ms + before, 0, BUSINESS_DAY_END_LOCAL_MS_DEFAULT, utc_offset_ms) - before - now_ms);
   await seedDirectory(hub, await dineDirectory());
-  openDay(hub, { menu: dineMenu() });
+  openDay(hub, { menu: o.menu === undefined ? dineMenu() : o.menu(dineMenu()) });
   const branch_id = hub.deps.config.provisioned!.branch_id;
   const hubEvent = (event_type: string, payload: Record<string, unknown>) => {
     hub.clock.advance(1_000);
@@ -265,6 +273,7 @@ export async function bootDineHub(): Promise<DineHub> {
   for (const k of ['karahi', 'bbq', 'tandoor', 'drinks'] as const) {
     hubEvent('StationOutputSet', { station_id: STATIONS[k].station_id, mode: 'both', printer_id: 'PR_KITCHEN', show_taker: true, show_order_id: false });
   }
+  hubEvent('StationOutputSet', { station_id: STATIONS.handi.station_id, mode: 'printer', printer_id: 'PR_KITCHEN', show_taker: true, show_order_id: false });
   // the day's own config as the cloud's snapshot (the applied-config history a bill's pricing reads)
   {
     const cloud = hub.deps.configClient as StubConfigCloud;
@@ -312,7 +321,7 @@ export async function bootDineHub(): Promise<DineHub> {
       if (r.kind === 'document') doc = (p['doc'] as Doc | undefined) ?? null;
       else if (r.kind === 'kitchen' || r.kind === 'reprint') doc = renderJob(ctx, { kind: r.kind, ticket_id: p['ticket_id'] as string, is_reprint });
       else if (r.kind === 'cancel')
-        doc = renderJob(ctx, { kind: 'cancel', job_id: r.job_id, created_at: r.created_at, ticket_id: p['ticket_id'] as string, order_item_id: p['order_item_id'] as string, units: (p['units'] as number | null) ?? null, is_reprint, ...(p['slip'] === 'moved' ? { slip: 'moved' as const } : {}) });
+        doc = renderJob(ctx, { kind: 'cancel', job_id: r.job_id, created_at: r.created_at, ticket_id: p['ticket_id'] as string, order_item_id: p['order_item_id'] as string, units: (p['units'] as number | null) ?? null, is_reprint, ...(p['slip'] === 'moved' || p['slip'] === 'refunded' ? { slip: p['slip'] } : {}) }); // ⚠️ 03c v1.0.26 PQ14-1: as the worker
       else if (r.kind === 'first') doc = renderJob(ctx, { kind: 'first', ticket_id: p['ticket_id'] as string, order_item_ids: p['order_item_ids'] as string[], reason: p['reason'] as 'boost', is_reprint, ...(p['slip'] === 'table_moved' || p['slip'] === 'weighed' ? { slip: p['slip'] } : {}), ...(typeof p['from'] === 'string' ? { from: p['from'] } : {}), ...(typeof p['to'] === 'string' ? { to: p['to'] } : {}) });
       printed.push({ rowid: r.rowid, kind: r.kind, station_id: r.station_id, text: doc === null ? '' : renderText(doc, 48) });
     }
@@ -341,6 +350,10 @@ export async function bootDineHub(): Promise<DineHub> {
     slips: (mark) => {
       capture();
       return printed.filter((r) => r.rowid > mark).map(({ kind, station_id, text }) => ({ kind, station_id, text }));
+    },
+    paperAtSend: (ticket_id) => {
+      const doc = renderJob({ db: hub.deps.db, state: hub.deps.state.get() as EngineState, now: hub.clock.branchNow(), utc_offset_ms: hubTime(hub.clock).utc_offset_ms, width_cols: 48 }, { kind: 'kitchen', ticket_id, is_reprint: false });
+      return doc === null ? '' : renderText(doc, 48);
     },
     minutes: (n) => hub.clock.advance(n * MIN),
     state: () => hub.deps.state.get() as EngineState,

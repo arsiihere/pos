@@ -543,3 +543,62 @@ describe('[02b #62] eta-preview with no open day (§6.14 step 1)', () => {
     expect(eventCount()).toBe(before);
   });
 });
+
+// ⚠️ 05 v1.0.81 QA21-11 (docs/reviews/00-qa21.md): a takeaway Chai on a counter station (01a `is_counter`, "ready at
+// once", done at its fire, 03a LN-5): its ticket said READY NOW and the list "Ready — hand over", but the cart's "All
+// ready by" said 12:31. One answer: a counter line is in no promise group (the cart shows it "Now").
+describe('[05 v1.0.81 QA21-11] eta-preview: a counter-station line is in no promise', () => {
+  function counterMenu(): BranchConfig {
+    const m = fixtureMenu();
+    return {
+      ...m,
+      stations: m.stations.map((s) => (s.station_id === FX.zoneStation ? { ...s, is_counter: true } : s)),
+      items: m.items.map((i) => (i.item_id === FX.naan ? { ...i, station_id: FX.zoneStation } : i)),
+    };
+  }
+
+  it('[05 v1.0.81 QA21-11] a cart of counter lines only has no group (no "All ready by" time); with a kitchen line the group names the kitchen line only', async () => {
+    await setUp({ menu: counterMenu() });
+    const who = signIn();
+    const only = await preview(who, takeaway([line('C1', FX.naan)]));
+    expect(only.status, JSON.stringify(only.error)).toBe(200);
+    expect(only.data!.groups).toEqual([]);
+    expect(only.data!.lines.map((l) => l.key)).toEqual(['C1']);
+    const mixed = await preview(who, takeaway([line('K1', FX.piece), line('C1', FX.naan)]));
+    expect(mixed.status, JSON.stringify(mixed.error)).toBe(200);
+    expect(mixed.data!.groups.flatMap((g) => g.keys)).toEqual(['K1']);
+  });
+});
+
+// ⚠️ 02b v1.0.62 DN-B87 (QA25T-22, NIT; explained, no rule change): "Food together" is ONE promise for the group — its
+// latest line's customer time. Adding a dish that lands later moves the whole group to that dish (T2's 6:29 → 6:49 on
+// Chicken Tikka); every other line shows its own time, never after the group's (the family cart's naan 7:03 under 7:06).
+describe('[02b v1.0.62 DN-B87, QA25T-22] a promise group\'s time is its latest line; no line is after its group', () => {
+  const invariant = (p: Preview): void => {
+    expect(p.groups.length).toBeGreaterThan(0);
+    for (const g of p.groups) {
+      const times = p.lines.filter((l) => g.keys.includes(l.key) && l.ready_ms !== null).map((l) => l.ready_ms!);
+      expect(times.length).toBeGreaterThan(0);
+      for (const t of times) expect(t).toBeLessThanOrEqual(g.promise_ms);
+      expect(Math.max(...times)).toBe(g.promise_ms);
+    }
+  };
+
+  it('dine-in and takeaway, a mixed cart: each group = max of its lines; adding naan ×10 moves the group to the naan, never earlier', async () => {
+    await setUp();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const ali = signIn();
+    const one = await preview(ali, dineIn([line('k', FX.piece)]));
+    expect(one.status, JSON.stringify(one.error)).toBe(200);
+    invariant(one.data!);
+    const more = await preview(ali, dineIn([line('k', FX.piece), line('n', FX.naan, 10)]));
+    expect(more.status, JSON.stringify(more.error)).toBe(200);
+    invariant(more.data!);
+    const groupOf = (p: Preview, key: string) => p.groups.find((g) => g.keys.includes(key))!.promise_ms;
+    // the karahi's group never gets earlier when a dish joins; when the naan lands later, the group is the naan's time
+    expect(groupOf(more.data!, 'k')).toBeGreaterThanOrEqual(groupOf(one.data!, 'k'));
+    const tk = await preview(ali, takeaway(fullCart()));
+    expect(tk.status, JSON.stringify(tk.error)).toBe(200);
+    invariant(tk.data!);
+  });
+});

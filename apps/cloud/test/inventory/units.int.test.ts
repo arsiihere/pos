@@ -208,6 +208,8 @@ describe('08a item units POST (§6.5)', () => {
 
   it('[08a #29] N-1: ghee peti A (g, 12 kg) → stock_unit piece → peti B (piece) → stock_unit g: A current, B not; resolveUnit(ghee, peti) = 12 000 g', async () => {
     const fx = await inventoryFixture(cloud);
+    // [08d cl2] C-2 (G-9): an A-item's stock_unit is locked (422 a_item_unit); untick ghee so the unit changes still run
+    await cloud.pool.query(`UPDATE stock_items SET is_a_item = false WHERE tenant_id = $1 AND stock_item_id = $2`, [fx.f.tenantId, fx.ids.ghee]);
     const a = await created(fx, fx.ids.ghee, { unit_name: 'peti', factor_num: 12_000 });
     await setStockUnit(fx, fx.ids.ghee, 'piece');
     const b = await created(fx, fx.ids.ghee, { unit_name: 'peti', factor_num: 16 });

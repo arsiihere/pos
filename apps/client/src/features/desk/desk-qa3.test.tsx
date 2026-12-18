@@ -149,6 +149,21 @@ describe('[05 v1.0.50 QD-7, R3-7] the credit note prints after every return refu
   });
 });
 
+// ⚠️ 05 v1.0.76 QA17 NIT 33: "Print credit note … again · DUPLICATE" printed with no word on the screen
+describe('[05 v1.0.76 QA17 NIT 33] a credit note printed again says so', () => {
+  it('the give-back done, Print credit note again → a toast naming the credit note and DUPLICATE', async () => {
+    await flowsDesk('returned');
+    await openPaidRow();
+    await press('Enter');
+    await flush(12);
+    const btn = $('[data-credit-reprint]')!;
+    const ref = btn.getAttribute('data-credit-reprint')!;
+    m.click(btn);
+    await flush(8);
+    expect($('.dk-x-toast')!.textContent!.trim()).toBe(`Credit note ${ref} sent to the printer · DUPLICATE`);
+  });
+});
+
 describe('[05 v1.0.50 QD-11, R3-12 F43] one amount for a paid bill: its row, head and footer after a return / reopen / part pay', () => {
   const rowAmount = (id: string) => $(`[data-paid-row="${id}"] .dk-row__r .money`)!.textContent;
   const head = () => $('.dk-done__hero')!.textContent;

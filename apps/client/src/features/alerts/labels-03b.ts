@@ -4,6 +4,7 @@ import { newUlid } from '../../app/ulid';
 import { t, type MessageKey } from '../../i18n';
 import { en, fill } from '../../i18n/en';
 import type { Resolution } from '../staff/api';
+import { fillLine } from './fill-line';
 
 // 03b v1.0.8 §6.21, 03c v1.0.9 §6.10, §6.12 (task A5; frames AlertCards, AlertCardsUrdu, AlertLock, AlertLockDark,
 // ManagerAlerts, PassEscalated, ReadyPhone, ServedPhone): the texts of the four 03b / 03c alert kinds, for 01d's
@@ -38,18 +39,6 @@ function tableLabel(code: string | null | undefined): string | null {
   return /^[0-9]+$/.test(code) ? fill(t('alerts.table'), { code }) : code;
 }
 
-/** As labels.ts fillLine: a ` · ` part whose parameter is empty is dropped (Q-57: no "{waiting} waiting"). */
-function fillLine(template: string, values: Record<string, string | null>): string {
-  const has = (part: string) =>
-    [...part.matchAll(/\{(\w+)\}/g)].every(([, name]) => {
-      const v = values[name as string];
-      return v !== null && v !== undefined && v !== '';
-    });
-  const parts = template.split(' · ');
-  const kept = parts.filter(has);
-  const filled = (kept.length > 0 ? kept : parts).map((part) => part.replace(/\{(\w+)\}/g, (_whole, name: string) => values[name] ?? ''));
-  return filled.join(' · ').replace(/\s+/g, ' ').trim();
-}
 
 /** 03c §6.10: the problem word; an unknown problem is never shown raw (its part is dropped). */
 function problemText(problem: string | undefined): string | null {
@@ -91,7 +80,7 @@ export function text03b(row: Row03b, level: 'card' | 'lock'): string {
  * identifier): "Ready to serve", "Food handed to you", "Tandoor screen offline", "Tandoor printer · Out of paper".
  */
 export function title03b(row: Row03b): string {
-  const ready = readyTitle03b(row);
+  const ready = readyTitle03b(row) ?? servedTitle03b(row);
   if (ready !== null) return ready;
   const display = row.card ?? row.lock;
   const key = display.kind_label_key;
@@ -119,6 +108,19 @@ export function readyTitle03b(row: Row03b): string | null {
   if (code?.startsWith('#') === true || code === 'PARKING' || /^(#|PARKING\b)/.test(identifier)) return null;
   const n = lines.reduce((sum, l) => sum + l.quantity, 0);
   return fill(t('alert.ready_to_serve.dishes'), { identifier, n: String(n) });
+}
+
+/**
+ * ⚠️ 03b v1.0.35 KQ21-27 (QA21-27): a `served_card` card's toast and inbox title name the table from the card's
+ * `details.identifier`: "Food handed to you · T8" ("Food handed to you" named none: a table like "T8" has no lock-safe
+ * `table_code`, so no chip either). The title names the table, so the card shows no chip. A lock line, or a card with
+ * no identifier, keeps the kind's title (null here).
+ */
+export function servedTitle03b(row: Row03b): string | null {
+  if (row.kind !== 'served_card' || row.card === undefined) return null;
+  const identifier = row.card.details?.identifier;
+  if (identifier === undefined || identifier === '') return null;
+  return fill(t('alert.served_card.title'), { identifier });
 }
 
 /** The card's help line (card only): kds_offline, and printer_problem per problem. */

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AlertBandSlot } from '../../alerts/band-slot';
 import { t } from '../../../i18n';
 import { clockText, money } from '../format';
 import { dt, type DeskKey } from '../i18n';
@@ -10,6 +11,7 @@ import { NotReceivedDialog } from '../manager/parts';
 import type { NotReceivedReason } from '../../billing/contracts';
 import './styles';
 import { idName } from '../Rail';
+import { shownToVerify, type AnsweredHere } from '../data/to-verify-shown';
 
 // 05 v1.0.43 DU-25, DU-27 (lane U4; frame PhoneToVerify, gen/frames_more.py `phone_verify`; CHANGES D-22): the manager
 // ticks wallet payments on the phone — the ones waiting (05 v1.0.41 DB-4 `GET /queries/to-verify?state=unverified`,
@@ -31,11 +33,21 @@ export interface PhoneToVerifyProps {
   toast: (m: { text: string; tone: 'ok' | 'warn' }) => void;
 }
 
+/**
+ * ⚠️ 05 v1.0.86 QA23-12: the one order of the cards — newest first, then by payment id — so an answered card kept in
+ * the list never trades places with a card of the same time (the hub's list and this one agree on every tie).
+ */
+export const cardOrder = (a: ToVerifyRow, b: ToVerifyRow): number => b.recorded_at - a.recorded_at || (a.payment_id < b.payment_id ? -1 : a.payment_id > b.payment_id ? 1 : 0);
+
 export function PhoneToVerify(p: PhoneToVerifyProps) {
   const { api } = p;
   const [rows, setRows] = useState<ToVerifyRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  // ⚠️ 05 v1.0.86 QA23-12: the cards answered here stay in their place with their result until the screen is left, so
+  // the next card's Matched never moves under the finger (the list re-read drops them)
+  // ⚠️ 05 v1.0.90 QA25-5: the one rule with the desk (`shownToVerify`)
+  const [answered, setAnswered] = useState<ReadonlyMap<string, AnsweredHere>>(new Map());
   const load = useCallback(async () => {
     const all: ToVerifyRow[] = [];
     let cursor: string | null = null;
@@ -50,7 +62,7 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
       if (cursor === null) break;
     }
     setFailed(false);
-    setRows(all.filter((x) => x.state === 'unverified').sort((a, b) => b.recorded_at - a.recorded_at));
+    setRows(all.filter((x) => x.state === 'unverified').sort(cardOrder));
   }, [api]);
   useEffect(() => void load(), [load]);
   // ⚠️ 05 v1.0.47 QA-25 (F48): Not received asks first (reason chips + note), as on the manager screen
@@ -64,6 +76,7 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
         : { payment_id: row.payment_id, outcome: 'not_received', reason_code: outcome.reason_code, ...(outcome.note === '' ? {} : { note: outcome.note }) },
     );
     setAsking(null);
+    if (r.ok) setAnswered((m) => new Map(m).set(row.payment_id, { row, outcome: outcome.outcome }));
     if (!r.ok)
       p.toast({
         text: r.error.kind === 'api' && r.error.code === 'PERMISSION_DENIED' && r.error.details['reason'] === 'own_payment' ? t('errors.PERMISSION_DENIED') : `${dt('pay.err.title')}`,
@@ -72,13 +85,17 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
     await load();
     setBusy(null);
   };
-  const waiting = rows ?? [];
+  const waiting = (rows ?? []).filter((r) => !answered.has(r.payment_id));
   const total = waiting.reduce((a, r) => a + r.amount_minor, 0);
+  // the cards drawn: the ones waiting and the ones answered here, in the list's own order (newest first)
+  const cards = shownToVerify(waiting, answered, cardOrder);
   const offNow = busy !== null || !p.online;
   return (
     <div className="dk-root dk-root--phone dk-u4-phone" data-phone="verify">
-      <PhoneTop title={dt('ver.title')} sub={dt('ver.total', { n: String(waiting.length), m: money(total) })} count={null} onInbox={p.onInbox} />
+      <PhoneTop title={dt('ver.title')} sub={rows === null ? '—' : dt('ver.total', { n: String(waiting.length), m: money(total) })} count={null} onInbox={p.onInbox} />
       <div className="ph-b">
+        {/* ⚠️ 01d v1.3.41 QA26-3 (integration): the alert band at the top of the page's scrolling region */}
+        <AlertBandSlot />
         {!p.online && (
           <div className="tk-hint dk-u4-err" role="alert">
             <Ico n="wifioff" cls="ico ico--sm" />
@@ -94,15 +111,17 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
             </button>
           </div>
         )}
-        {rows !== null && waiting.length === 0 && (
+        {rows !== null && cards.length === 0 && (
           <div className="ph-card dk-u4-empty">
             <Ico n="check" />
             <b>{dt('ver.title')}</b>
             <small className="muted">{dt('ver.total', { n: '0', m: money(0) })}</small>
           </div>
         )}
-        {waiting.map((r) => (
-          <div key={r.payment_id} className="ph-card dk-u4-gap8">
+        {cards.map((r) => {
+          const done = answered.get(r.payment_id)?.outcome ?? null;
+          return (
+          <div key={r.payment_id} className="ph-card dk-u4-gap8" data-payment={r.payment_id}>
             <div className="row">
               <Chip tone="brand" icon="qr">
                 {walletText(r)}
@@ -122,17 +141,26 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
             <span className="mono dk-u4-ref" dir="ltr">
               {r.reference}
             </span>
-            <div className="ph-acts">
-              <button type="button" className="tk-btn" {...off(offNow)} onClick={() => !offNow && setAsking(r)}>
+            {/* ⚠️ 05 v1.0.86 QA23-12: an answered card keeps its buttons' room (hidden, inert) with its result on top */}
+            <div className={`ph-acts dk-ver-acts${done === null ? '' : ' is-done'}`}>
+              <button type="button" className="tk-btn" {...off(offNow || done !== null)} {...(done === null ? {} : { 'aria-hidden': true, tabIndex: -1 })} onClick={() => done === null && !offNow && setAsking(r)}>
                 {dt('ver.not_btn')}
               </button>
-              <button type="button" className="tk-btn tk-btn--ok" {...off(offNow)} onClick={() => void answer(r, { outcome: 'verified' })}>
+              <button type="button" className="tk-btn tk-btn--ok" {...off(offNow || done !== null)} {...(done === null ? {} : { 'aria-hidden': true, tabIndex: -1 })} onClick={() => done === null && void answer(r, { outcome: 'verified' })}>
                 <Ico n="check" />
                 {dt('ver.tick')}
               </button>
+              {done !== null && (
+                <span className="dk-ver-done" role="status">
+                  <Chip tone={done === 'verified' ? 'ok' : 'danger'} icon={done === 'verified' ? 'check' : 'x'}>
+                    {dt(done === 'verified' ? 'ver.matched' : 'ver.not')}
+                  </Chip>
+                </span>
+              )}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
       {asking !== null && (
         <NotReceivedDialog

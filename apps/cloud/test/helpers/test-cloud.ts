@@ -21,13 +21,19 @@ export interface TestCloud {
   close(): Promise<void>;
 }
 
-export async function createTestCloud(o?: { captureLogs?: boolean; testHooks?: CloudTestHooks }): Promise<TestCloud> {
+export async function createTestCloud(o?: {
+  captureLogs?: boolean;
+  testHooks?: CloudTestHooks;
+  env?: Partial<Record<string, string>>; // 09 §4.2: merged into the loadCloudEnv input (T1 sets HOST)
+  release?: string; // 09 §6.2: health version; default '0.0.0'
+}): Promise<TestCloud> {
   const env = loadCloudEnv({
     DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://pos:pos@127.0.0.1:5433/pos_test',
     JWT_SECRET: 'j'.repeat(32),
     REFRESH_TOKEN_SECRET: 'r'.repeat(32),
     PORT: '3001',
     HUB_MIN_VERSION: '1.0.0',
+    ...o?.env,
   });
   const pool = createPool(env.DATABASE_URL);
   const clock = fixedClock(1_761_000_000_000);
@@ -45,6 +51,7 @@ export async function createTestCloud(o?: { captureLogs?: boolean; testHooks?: C
     clock,
     ids: testIdGen(),
     secrets: testSecrets(),
+    release: o?.release ?? '0.0.0',
     logStream,
     ...(o?.testHooks !== undefined ? { testHooks: o.testHooks } : {}),
   });

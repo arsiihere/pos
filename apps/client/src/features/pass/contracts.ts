@@ -30,6 +30,8 @@ export type PointLine = LineDetail &
     stage: 'added' | 'cooking' | 'done';
     handed_over: boolean;
     started_at?: number | null;
+    /** ⚠️ 03b v1.0.33 KQ18-4: when the line fired (null = not yet; absent from an older hub = unknown) */
+    fired_at?: number | null;
     load_id?: string | null;
     priority?: { since_ms?: number; minutes_late: number | null } | null;
   };
@@ -41,6 +43,8 @@ export interface PointStation {
   dark: boolean;
   /** HK2, Q-45: no kitchen screen (the Pass shows "No screen" and Start / Done); absent before HK2 */
   screenless?: boolean;
+  /** ⚠️ 03b v1.0.48 KQ28-1: a "Ready at once" (counter) station — its lines arrive done, no Start / Done; absent = false */
+  ready_at_once?: boolean;
 }
 
 export interface PointOrder {
@@ -60,10 +64,12 @@ export interface PointOrder {
   boosted?: boolean;
   pickup_readiness?: { all_engine_lines_done: boolean; station_less_hold_until: number | null } | null;
   /** the live unserved non-deal station-less lines of a pickup order (shown on the card, outside pick / Handover) */
-  no_station_lines?: Array<{ order_item_id: string; item_name: string; units: number }>;
+  no_station_lines?: Array<{ order_item_id: string; item_name: string; units: number; /** ⚠️ 05 v1.0.94 D7G-1 */ sale_unit?: 'piece' | 'g' | 'ml' | null; quantity?: number | null }>;
   /** the R8 epoch (null without one): amber "not collected" at hub now ≥ their sum */
   bag_ready_since?: number | null;
   bag_ready_window_ms?: number | null;
+  /** ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): the order is billed (its bill paid) — the card shows PAID; absent = not / an older hub */
+  paid?: true;
 }
 
 /** §6.16 `point_lines.orders[]` / the metadata part of a `point_view` order. */

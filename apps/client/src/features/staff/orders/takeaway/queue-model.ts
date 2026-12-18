@@ -26,6 +26,8 @@ export interface QueueToken {
   phone: string | null;
   placed_at: number;
   promise_ms: number | null;
+  /** ⚠️ 05 v1.0.88 QA24-14: every order of the token is counter items only (open-orders `ready_now`) — "Ready now" */
+  ready_now?: boolean;
   ready: { n: number; m: number };
   paid: boolean;
   /** some line handed over, the rest not ready yet */
@@ -200,6 +202,7 @@ export function buildQueue(orders: readonly KnownOrder[], nowMs = -Infinity): Qu
       phone: phoned?.book?.phone ?? null,
       placed_at: sorted[0]!.row.placed_at,
       promise_ms: promises.length === 0 ? null : Math.max(...promises),
+      ready_now: sorted.every((o) => o.row.ready_now === true), // ⚠️ 05 v1.0.88 QA24-14
       ready,
       // BUG-12 (02b v1.0.25 §6.16): paid by the row's own `bill`, or by an OrdersBilled this device heard since (a kept
       // row the hub no longer lists, or a frame newer than the read); never Due only because the device has no copy

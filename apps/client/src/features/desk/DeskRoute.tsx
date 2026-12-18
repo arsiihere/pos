@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { latestRead } from './latest-read';
 import { useShell } from '../staff/shell/hooks';
 import { BILL_LIST_FRAMES } from '../billing/frames';
 import type { BillRef } from '../billing/contracts';
+import type { HubError } from '../../api/hub-admin';
 import type { BillingTransport } from '../billing/api';
 import type { LiveBus } from '../staff/shell/live';
 import { DeskScreen } from './DeskScreen';
@@ -16,7 +18,7 @@ import type { FlowsData } from './data/flows-types';
 import { groupRows, toPayCount } from './model';
 import { publishToPay, setDeskToPay } from '../alerts/DeskStrip';
 import { dt } from './i18n';
-import { shiftSubOf } from './shell-ctx';
+import { deskSubOf, shiftSubOf } from './shell-ctx';
 import { VoidSheet } from '../voids/VoidSheet';
 import type { SeatingLine } from '../staff/orders/contracts';
 import type { LineOrder } from '../staff/orders/view/LineActions';
@@ -100,12 +102,16 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
     void data.shift().then((r) => live && setShiftSub((prev) => shiftSubOf(prev, r, offset)));
     return () => void (live = false);
   }, [data, offset]);
+  const onShiftRead = useCallback((r: Parameters<typeof shiftSubOf>[1]) => setShiftSub((prev) => shiftSubOf(prev, r, offset)), [offset]);
+  // ⚠️ 05 v1.0.76 QA17-8: the day and its DR before the shift line ("Day 9 Dec · DR-0002 · Shift since …")
+  const [day, setDay] = useState<{ business_date: string; dr: string } | null>(null);
+  const onDay = useCallback((d: { business_date: string; dr: string } | null) => setDay((prev) => (prev?.dr === d?.dr && prev?.business_date === d?.business_date ? prev : d)), []);
   useEffect(() => {
     const slot = shell.contextSlot;
     if (slot === undefined) return;
-    slot.set({ label: dt('shell.ctx.desk'), token: null, name: null, sub: shiftSub, screen: 'cashier' });
+    slot.set({ label: dt('shell.ctx.desk'), token: null, name: null, sub: deskSubOf(day, shiftSub), screen: 'cashier' });
     return () => slot.set(null);
-  }, [shell.contextSlot, shiftSub]);
+  }, [shell.contextSlot, shiftSub, day]);
 
   // ⚠️ 05 v1.0.48 QB-13 (R2-34): "Void them (manager)" — the existing void request sheet for a line not sent yet (read
   // from the order view, as the order screens open it)
@@ -121,6 +127,23 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
     setVoidOf({ line, order: { order_id: o.order_id, order_type: o.order_type, ident: identifier, billed: o.billed, lines: o.lines, ...(o.seating_id !== null ? { seating_id: o.seating_id } : {}) } });
   };
 
+  // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): "Remove from bill" — 02b RemoveItems (the existing unsent-line removal, no new
+  // money path) of every live line of each held round, read from its order view; null = removed, else the refusal's text
+  // ⚠️ 05 v1.0.72 QA14-12 (lead Option 1): at pay — `at_pay: { bill_id }`, the hold's holder only, held lines only (hub)
+  const onRemoveHeld = async (order_ids: string[], bill_id: string): Promise<HubError | null> => {
+    for (const id of order_ids) {
+      const r = await shell.orders.orderView(id);
+      if (!r.ok) return r.error;
+      if (r.data.kind !== 'order') continue; // no longer an order of this bill: nothing held to remove
+      const o = r.data.order;
+      const lines = o.lines.filter((l) => l.parent_order_item_id === null && l.live_units > 0).map((l) => ({ order_item_id: l.order_item_id }));
+      if (lines.length === 0) continue;
+      const a = await shell.api.command('RemoveItems', { order_id: o.order_id, ...(o.seating_id !== null ? { seating_id: o.seating_id } : {}), at_pay: { bill_id }, lines });
+      if (!a.ok) return a.error;
+    }
+    return null;
+  };
+
   const rush = useSyncExternalStore(shell.rush?.subscribe ?? noSubscribe, () => shell.rush?.get()?.on === true);
   const subscribe = useMemo(() => subscribeBills(shell.live), [shell.live]);
 
@@ -128,6 +151,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
     <>
       <DeskScreen
         onVoid={(l, id) => void onVoid(l, id)}
+        onRemoveHeld={onRemoveHeld}
         data={shown}
         flows={flows}
         online={shell.online}
@@ -142,6 +166,9 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         rush={rush}
         openRef={openRef ?? null}
         subscribeLive={subscribe}
+        // ⚠️ 05 v1.0.73 QA15-8: the header's shift line follows the desk's own shift reads (Open shift, a PIN switch)
+        onShiftRead={onShiftRead}
+        onDay={onDay}
         tablet={shell.device.type === 'tablet'}
         // ⚠️ 05 v1.0.67 SM-5: the one discount rule (desk = phone)
         discountRight={discountRight(shell.permissions)}
@@ -166,13 +193,16 @@ export function useDeskCount(o: { enabled: boolean; transport: BillingTransport;
       setDeskToPay(null); // ⚠️ 05 v1.0.61 QA8-13: no Cash desk tab, no to-pay list
       return setN(null);
     }
-    const read = () =>
+    const latest = latestRead(); // ⚠️ 05 v1.0.90 IQ25-2: an older read answering late never wins
+    const read = () => {
+      const ticket = latest.start();
       void data.openBills().then((r) => {
-        if (!r.ok) return;
+        if (!r.ok || !latest.fresh(ticket)) return;
         publishToPay(r.data.bills); // ⚠️ 05 v1.0.61 QA8-13: the to-pay list on every tab (the inbox's Ready cards)
         const g = groupRows(r.data.bills);
         setN(toPayCount(g));
       });
+    };
     read();
     return subscribeBills(o.live)(read);
   }, [o.enabled, o.live, data]);

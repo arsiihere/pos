@@ -1,3 +1,4 @@
+import { adminEndedLine, adminIdleNote, deviceKindLine, SCREEN_KEYS, screenLabelKey, screensOffered } from '@pos/domain';
 import { encodeCrockford128 } from '../auth/pair-page.js';
 import { signInClient } from '../auth/signin-client.js';
 import { globalStateClient } from '../lib/global-state.js';
@@ -11,28 +12,38 @@ export function adminPage(ctx: {
   tenant_id: string;
   branch_id: string;
   branch_name: string;
-  links: { stock: boolean; kitchenScreens: boolean; printers: boolean; fiscal: boolean };
+  links: { stock: boolean; kitchenScreens: boolean; printers: boolean; fiscal: boolean; foodCost: boolean; ownerView: boolean };
+  /** 05a v1.0.14 HA-7: the screens each staff device type offers (screensOffered), for the Edit view */
+  offered?: Record<string, readonly string[]>;
 }): string {
   return `${pageHead({ title: 'admin.title', theme: 'light' })}
 <body class="pos-root">
 <div class="pos-page" id="screen"></div>
 <script>
 ${encodeCrockford128.toString()}
+${adminEndedLine.toString()}
+${adminIdleNote.toString()}
+${deviceKindLine.toString()}
 ${clientPrelude()}
 ${globalStateClient()}
 ${signInClient()}
-const ctx = ${scriptJson(ctx)};
+const ctx = ${scriptJson({ ...ctx, offered: ctx.offered ?? { cashier_kiosk: screensOffered('cashier_kiosk'), tablet: screensOffered('tablet'), phone: screensOffered('phone') } })};
 const screen = document.getElementById('screen');
 const KDS_SILENT_MS = 120000; // Q8: a kitchen screen unseen for 2 min gets a warning
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const SCREEN_KEY = { dine_in: 'screen.dine_in', takeaway: 'screen.takeaway', parking: 'screen.parking', cashier: 'screen.cashier', pass: 'screen.pass', manager: 'screen.manager' };
-const state = { recovery: false, auth: null, deviceId: null, data: {}, tiles: {}, loadedAt: null, offline: false, notice: null, showRemoved: false, devicesWithRemoved: false, removedCount: null, lockoutsOpen: false, stopReconnect: null };
+// ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list missing the 7th key, QA27 #5)
+const SCREEN_KEY = ${scriptJson(Object.fromEntries(SCREEN_KEYS.map((key) => [key, screenLabelKey(key)])))};
+const state = { editing: null, recovery: false, auth: null, deviceId: null, data: {}, tiles: {}, loadedAt: null, offline: false, notice: null, showRemoved: false, devicesWithRemoved: false, removedCount: null, lockoutsOpen: false, stopReconnect: null };
 function phone() {
   return typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
 }
 function view() {
   const name = (location.hash || '').replace(/^#/, '');
+  if (name.startsWith('edit=')) return 'edit'; // ⚠️ 05a v1.0.14 HA-7: a device's access settings, in admin
   return ['devices', 'sessions', 'lockouts'].includes(name) ? name : 'home';
+}
+function editId() {
+  return decodeURIComponent((location.hash || '').replace(/^#edit=/, ''));
 }
 function go(name) {
   state.notice = null;
@@ -63,6 +74,38 @@ function readKey(db, key) {
     read.onsuccess = () => resolve(read.result);
     read.onerror = () => resolve(undefined);
   });
+}
+// ⚠️ 05a v1.0.14 HA-6, 00 v1.21 HP-2: on the hub machine itself (localhost) a tab with no device token, or one the hub
+// refuses, claims the Hub console's token (POST /pair/console answers a loopback socket only).
+function onHubMachine() {
+  return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname);
+}
+async function claimConsole(db) {
+  if (!onHubMachine()) return null;
+  let res;
+  try {
+    res = await call('/pair/console', { method: 'POST' });
+  } catch {
+    return null;
+  }
+  if (res.status !== 200) return null;
+  const store = (key, value) => new Promise((resolve) => {
+    const write = db.transaction('device', 'readwrite').objectStore('device').put(value, key);
+    write.onsuccess = () => resolve();
+    write.onerror = () => resolve();
+  });
+  await store('token', res.body.data.device_token);
+  await store('device_id', res.body.data.device_id);
+  await store('device_type', res.body.data.device_type);
+  return res.body.data.device_token;
+}
+// a token the hub refuses, on the hub machine: claim again and reload (never F02 there)
+async function reclaimOnRefused(error) {
+  if (!onHubMachine() || !error || (error.code !== 'DEVICE_TOKEN_INVALID' && error.code !== 'DEVICE_REVOKED')) return false;
+  const db = await openDeviceDb();
+  if ((await claimConsole(db)) === null) return false;
+  location.reload();
+  return true;
 }
 function headers() {
   return Object.assign({ 'content-type': 'application/json', 'x-admin-session': sessionStorage.getItem('admin_session_token') }, state.auth);
@@ -127,14 +170,16 @@ function link(label, className, iconName, target) {
   return a;
 }
 // --- data ---
+// ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): every list load also re-reads who is signed in and what they may do ('me').
 const NEEDS = {
-  home: ['devices', 'sessions', 'lockouts'],
-  devices: ['devices', 'stations'],
-  sessions: ['sessions', 'stations'],
-  lockouts: ['lockouts', 'staff'],
+  home: ['devices', 'sessions', 'lockouts', 'me'],
+  devices: ['devices', 'stations', 'me'],
+  sessions: ['sessions', 'stations', 'me'],
+  lockouts: ['lockouts', 'staff', 'me'],
+  edit: ['devices', 'points', 'me'],
 };
 async function load(names) {
-  const urls = { devices: '/admin/queries/devices' + (state.showRemoved ? '?include_revoked=true' : ''), sessions: '/admin/queries/sessions', lockouts: '/admin/queries/lockouts', staff: '/admin/queries/staff', stations: '/admin/queries/stations' };
+  const urls = { devices: '/admin/queries/devices' + (state.showRemoved ? '?include_revoked=true' : ''), sessions: '/admin/queries/sessions', lockouts: '/admin/queries/lockouts', staff: '/admin/queries/staff', stations: '/admin/queries/stations', points: '/admin/queries/kds-config', me: '/admin/queries/admin-session' };
   let results;
   try {
     results = await Promise.all(names.map((name) => call(urls[name], { headers: headers() })));
@@ -148,10 +193,18 @@ async function load(names) {
     if (res.status === 200) {
       state.data[names[i]] = res.body.data;
       if (names[i] === 'devices') state.devicesWithRemoved = state.showRemoved;
+      if (names[i] === 'me' && res.body.data && res.body.data.permissions) {
+        sessionStorage.setItem('admin_permissions', JSON.stringify(res.body.data.permissions));
+        if (res.body.data.display_name) sessionStorage.setItem('admin_name', res.body.data.display_name);
+      }
       continue;
     }
     const error = res.body.error || {};
-    if (error.code === 'ADMIN_SESSION_REQUIRED' || error.code === 'PERMISSION_DENIED') {
+    if (error.code === 'ADMIN_SESSION_REQUIRED') {
+      await sessionGone(error);
+      return load(names);
+    }
+    if (error.code === 'PERMISSION_DENIED') {
       await signIn();
       return load(names);
     }
@@ -206,7 +259,7 @@ async function command(name, type, payload, commandId) {
     if (res.status === 200) return { result: res.body.data.result };
     const error = res.body.error || { code: 'INTERNAL_ERROR' };
     if (error.code === 'ADMIN_SESSION_REQUIRED') {
-      await signIn();
+      await sessionGone(error);
       return null;
     }
     if (error.code === 'SERVICE_UNAVAILABLE') {
@@ -278,6 +331,13 @@ function nav(current) {
   const lines = node('div');
   lines.appendChild(node('b', '', name));
   lines.appendChild(mixed('span', '', 'admin.branch_line', { host: location.host || '' }, 'host'));
+  // 05a v1.0.14 HA-3: the session's own idle timeout, as /admin/auth returned it (shown = stored)
+  const ttl = Number(sessionStorage.getItem('admin_idle_ttl_ms'));
+  if (ttl > 0) {
+    const note = node('span', 'caption', adminIdleNote(ttl, t('admin.idle_note')));
+    note.dataset.adminIdle = String(ttl);
+    lines.appendChild(note);
+  }
   who.appendChild(lines);
   foot.appendChild(who);
   foot.appendChild(button(t('admin.sign_out'), '', 'logout', signOut));
@@ -293,11 +353,15 @@ function stockLink(className) {
 }
 // 00 v1.9.2 §8.2 (Q-43): the 03b / 03c admin pages, shown when the hub serves the build and the admin has
 // manage-devices (both pages need it). 00 v1.12 row H-2: the Fiscal page, shown by manage-fiscal-settings; its page
-// body is 05's, so the tile has no status query.
+// body is 05's, so the tile has no status query. 08c (00 row H-1, M89): the Food cost page, shown by view-reports (true
+// for an allowed or requires_approval grant; a sign-in without the key hides it); its figures are the page's own reads.
 const MODULE_PAGES = [
   { name: 'kitchenScreens', href: '/admin/kitchen-screens/', icon: 'screen', key: 'admin.nav_kitchen_screens', query: '/admin/queries/kds-config', permission: 'manage-devices' },
   { name: 'printers', href: '/admin/printers/', icon: 'printer', key: 'admin.nav_printers', query: '/admin/queries/print-queue', permission: 'manage-devices' },
   { name: 'fiscal', href: '/admin/fiscal/', icon: 'lock', key: 'admin.nav_fiscal', query: null, permission: 'manage-fiscal-settings' },
+  { name: 'foodCost', href: '/admin/food-cost/', icon: 'gauge', key: 'admin.nav_food_cost', query: null, permission: 'view-reports' },
+  // 07 §8 (A1): the Owner view page; its tile line is the owner sync status (§7.4)
+  { name: 'ownerView', href: '/admin/owner/', icon: 'chart', key: 'admin.nav_owner_view', query: '/admin/queries/owner-sync-status', permission: 'view-reports' },
 ];
 function modulePages() {
   return MODULE_PAGES.filter((p) => ctx.links[p.name] === true && can(p.permission));
@@ -340,6 +404,7 @@ function tileLine(name, data) {
         : data.warnings.length > 0 ? chip('warn', 'alert', plural('admin.kitchen_warnings', data.warnings.length)) : null;
       return { num: String(screens.length), small: pass === 1 ? t('admin.tile_kitchen_one') : t('admin.tile_kitchen', { pass }), chipNode };
     }
+    if (name === 'ownerView') return ownerSyncLine(data);
     const waiting = data.printers.reduce((sum, p) => sum + p.waiting, 0);
     const problem = data.printers.find((p) => p.status === 'paper_out' || p.status === 'offline');
     const chipNode = problem ? chip('danger', 'printer', t('admin.printer_problem', { name: problem.name, problem: t(problem.status === 'paper_out' ? 'admin.printer_paper_out' : 'admin.printer_offline') })) : null;
@@ -347,6 +412,82 @@ function tileLine(name, data) {
   } catch {
     return NO_LINE;
   }
+}
+// 07 §7.4 (A1): "Up to date · N min ago" (last_ok_at), each with "· last sent HH:MM" (Q07-31) / "Offline since …" (status_at) / "Key refused" / "Reset required" /
+// "Starting"; set-aside docs: "1 day / N days not accepted", or "may need Reset" when one is STALE (G-8) — the main line of an
+// ok hub (v0.9.6 Q07-60), a chip beside any other state. Anything else → no line.
+const OWNER_SYNC_STATES = ['ok', 'offline', 'unauthorized', 'reset_required'];
+// v0.9.4 §7.4 (Q07-31, owner 2026-12-13): the owner-sync times are 12-hour local, like every owner screen ("7:01 PM")
+function h12(ts) {
+  const d = new Date(ts);
+  const h = d.getHours();
+  return (h % 12 === 0 ? 12 : h % 12) + ':' + String(d.getMinutes()).padStart(2, '0') + ' ' + (h < 12 ? 'AM' : 'PM');
+}
+function ownerSyncLine(data) {
+  if (data.status === 'starting') return { num: null, small: t('admin.owner_sync.starting'), chipNode: null };
+  if (!OWNER_SYNC_STATES.includes(data.status) || typeof data.status_at !== 'number' || typeof data.set_aside !== 'number' || typeof data.stale_count !== 'number') return NO_LINE;
+  if (data.status === 'ok' && typeof data.last_ok_at !== 'number') return NO_LINE;
+  // v0.9.6 Q07-60: days not accepted are the main state of an ok hub, never "Up to date" beside them (G-8: a stale doc
+  // says "may need Reset" instead of the count)
+  const refused = data.set_aside > 0 ? (data.stale_count > 0 ? t('admin.owner_sync.may_need_reset') : plural('admin.owner_sync.not_accepted', data.set_aside)) : null;
+  const small = data.status === 'ok' && refused !== null ? refused
+    : data.status === 'ok' ? t('admin.owner_sync.ok', { n: Math.max(0, Math.floor((Date.now() - data.last_ok_at) / 60000)) })
+    : data.status === 'offline' ? t('admin.owner_sync.offline', { t: h12(data.status_at) })
+    : data.status === 'unauthorized' ? t('admin.owner_sync.unauthorized')
+    : t('admin.owner_sync.reset_required');
+  // Q07-31: "· last sent HH:MM" whenever the hub has had an ok answer (last_ok_at)
+  const line = typeof data.last_ok_at === 'number' ? small + ' · ' + t('admin.owner_sync.last_sent', { t: h12(data.last_ok_at) }) : small;
+  // G-8: a stale doc (§7.2) says "may need Reset"; other set-aside docs say "N days not accepted"
+  const chipNode = data.status !== 'ok' && refused !== null ? chip('warn', 'alert', refused) : null;
+  return { num: null, small: line, chipNode };
+}
+// 07 §6.2, §8 (G-14): "Reset owner sync" for close-business-day, with a confirm. Off while the status says offline or a
+// refused key, with its reason; it re-enables on the next status read. The route takes no body.
+function ownerResetControl() {
+  const status = state.tiles.ownerView ? state.tiles.ownerView.status : null;
+  const reason = status === 'offline' ? 'admin.owner_sync.reset_off_net' : status === 'unauthorized' ? 'admin.owner_sync.reset_off_key' : null;
+  const box = node('section', 'pos-admin__section');
+  const press = button(t('admin.owner_sync.reset'), '', 'reload', ownerResetDialog);
+  press.name = 'owner_sync_reset';
+  press.disabled = reason !== null;
+  box.appendChild(press);
+  if (reason !== null) box.appendChild(node('p', 'caption', t(reason)));
+  return box;
+}
+function ownerResetDialog() {
+  dialog({
+    title: t('admin.owner_sync.confirm_t'),
+    body: t('admin.owner_sync.confirm_b'),
+    confirm: t('admin.owner_sync.confirm_go'),
+    danger: true,
+    icon: 'reload',
+    onConfirm: async () => {
+      const h = headers();
+      delete h['content-type'];
+      let res = null;
+      try {
+        res = await call('/admin/owner-sync/reset', { method: 'POST', headers: h });
+      } catch {
+        res = null;
+      }
+      const error = res && res.body && res.body.error;
+      if (error && error.code === 'ADMIN_SESSION_REQUIRED') {
+        // Q07-49: the dialog closes (this returns), then the sign-in says why; after it, home with the same banner
+        notice('danger', t('admin.owner_sync.session_gone'));
+        setTimeout(() => {
+          void signIn(t('admin.owner_sync.session_gone')).then(async () => {
+            await loadTiles();
+            paint();
+          });
+        }, 0);
+        return;
+      }
+      if (res && res.status === 200) notice('ok', t('admin.owner_sync.done'));
+      else notice('danger', t('admin.owner_sync.failed'));
+      await loadTiles();
+      paint();
+    },
+  });
 }
 function lockoutCount() {
   const l = state.data.lockouts;
@@ -643,6 +784,9 @@ function home() {
     tile(p.href, p.icon, p.key, line.num, line.small, line.chipNode);
   }
   const parts = adminWarnings().concat([tiles]);
+  // v0.9.6 Q07-62 (§7.2): reset_required → the banner text, above the tiles
+  if (state.tiles.ownerView && state.tiles.ownerView.status === 'reset_required') parts.unshift(banner('warn', t('admin.owner_sync.reset_banner'), '', '', 'alert'));
+  if (ctx.links.ownerView && can('close-business-day')) parts.push(ownerResetControl());
   // A phone has no side nav: the other jobs, the hub line and Sign out stay under the tiles.
   if (phone()) {
     const others = otherLinks('pos-btn pos-btn--block');
@@ -712,10 +856,11 @@ function adminWarnings() {
 const GROUPS = [['cashier_kiosk', 'devices.group_cashier'], ['kds', 'devices.group_kitchen'], ['tablet', 'devices.group_tablet'], ['phone', 'devices.group_phone']];
 const TYPE_ICON = { cashier_kiosk: 'screen', kds: 'flame', tablet: 'tablet', phone: 'phone' };
 const DEVICE_HEADS = ['devices.col_name', 'devices.col_seen', 'devices.col_session', ''];
+// ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #17): one function, deviceKindLine; a phone names its listed people (was the
+// removed owner_name: "Phone · — only").
 function deviceType(d) {
-  if (d.device_type === 'kds') return t('devices.type_kds', { station: stationName(d.station_id) });
-  if (d.device_type === 'phone') return t('devices.type_phone', { owner: d.owner_name || '—' });
-  return t(d.device_type === 'tablet' ? 'devices.type_tablet' : 'devices.type_cashier');
+  const words = { phone: T['devices.type_phone_word'], tablet: T['devices.type_tablet'], cashier: T['devices.type_cashier'], kds: T['devices.type_kds'], only: T['devices.type_only'], everyone: T['devices.type_everyone'] };
+  return deviceKindLine(Object.assign({}, d, { station_name: d.device_type === 'kds' ? stationName(d.station_id) : null }), words);
 }
 // In use (n) · Removed (n): the filter that replaced the Show removed switch; Removed refetches with include_revoked.
 function deviceTabs(all) {
@@ -827,12 +972,13 @@ function deviceRow(d, manage) {
   const seenText = ago(d.last_seen_at);
   const notSeen = silent ? chip('warn', 'clock', t('devices.not_seen', { n: d.last_seen_at === null ? '—' : Math.floor((Date.now() - d.last_seen_at) / 60000) })) : null;
   const who = d.active_session ? (d.active_session.kind === 'station' ? t('devices.kitchen_session') : d.active_session.display_name || '—') : t('devices.nobody');
-  // 05a K-2 (§8): Pass is set on the device itself; every non-kds row links to its edit form (the staff #/devices page).
+  // ⚠️ 05a v1.0.14 HA-7 (QA27 #14): every non-kds row edits its access settings here, in the same admin session
+  // (was /staff/#/devices, which needs a staff sign-in on a paired device).
   let passLink = null;
   if (!removed && d.device_type !== 'kds' && can('manage-devices')) {
-    passLink = node('a', 'pos-link', t('devices.edit'));
+    passLink = link(t('devices.edit'), 'pos-link', '', 'edit=' + encodeURIComponent(d.device_id));
+    passLink.className = 'pos-link';
     passLink.name = 'edit_' + d.device_id;
-    passLink.href = '/staff/#/devices?edit=' + encodeURIComponent(d.device_id);
   }
   // §6.8: who can sign in and the screens, from the profile (a kitchen screen has none).
   const profileText = d.device_type === 'kds' || !d.access ? null
@@ -871,6 +1017,109 @@ function deviceRow(d, manage) {
   li.appendChild(meta(who));
   li.appendChild(more || node('span'));
   return li;
+}
+// ⚠️ 05a v1.0.14 HA-7 (QA27 #14): edit a device's name, who can sign in, screens and Pass point from hub admin;
+// SetDeviceProfile with expected_version = the row's profile_version (409 CONFIG_STALE → reload).
+function editView() {
+  const all = state.data.devices ? state.data.devices.devices : null;
+  const d = all ? all.find((item) => item.device_id === editId() && item.revoked_at === null && item.device_type !== 'kds') : null;
+  if (all === null) return frame('devices', 'devices.title', [], [skeleton(4, 'pos-list--devices', DEVICE_HEADS)]);
+  if (!d) {
+    location.hash = '#devices';
+    notice('info', t('edit.gone'));
+    return render();
+  }
+  const staff = state.data.devices.staff || [];
+  const points = state.data.points ? (state.data.points.points || []).filter((p) => !p.is_archived) : [];
+  if (!state.editing || state.editing.device_id !== d.device_id) {
+    state.editing = { device_id: d.device_id, version: d.profile_version || 0, name: d.device_name, access: d.access || 'everyone', staffIds: (d.people || []).map((p) => p.staff_id), screens: (d.screens || []).slice(), pointId: d.point_id || null, commandId: newCommandId() };
+  }
+  const e = state.editing;
+  const parts = [];
+  const form = node('form', 'pos-card pos-stack');
+  form.name = 'edit_form';
+  form.addEventListener('submit', (event) => event.preventDefault());
+  form.appendChild(node('h2', 'title', d.device_name));
+  form.appendChild(node('p', 'caption', deviceType(d)));
+  const field = (labelKey, child) => {
+    const box = node('div', 'pos-field');
+    box.appendChild(node('span', 'pos-field__label', t(labelKey)));
+    box.appendChild(child);
+    return box;
+  };
+  const tiles = (name, items, isOn, onPick) => {
+    const box = node('div', 'pos-tiles');
+    box.name = name;
+    for (const [value, label] of items) {
+      const tile = node('button', 'pos-tile', label);
+      tile.type = 'button';
+      tile.value = value;
+      tile.setAttribute('aria-pressed', String(isOn(value)));
+      tile.addEventListener('click', () => { onPick(value); paint(); });
+      box.appendChild(tile);
+    }
+    return box;
+  };
+  const toggle = (list, value) => (list.includes(value) ? list.filter((item) => item !== value) : list.concat([value]));
+  const nameInput = node('input', 'pos-input');
+  nameInput.name = 'edit_name';
+  nameInput.value = e.name;
+  nameInput.setAttribute('maxlength', '40');
+  nameInput.addEventListener('input', () => { e.name = nameInput.value; });
+  form.appendChild(field('approve.name_label', nameInput));
+  const seg = node('div', 'pos-seg pos-seg--block');
+  seg.name = 'edit_access';
+  for (const [value, key] of [['everyone', 'approve.access_everyone'], ['listed', 'approve.access_listed']]) {
+    const opt = node('button', 'pos-seg__opt', t(key));
+    opt.type = 'button';
+    opt.value = value;
+    opt.setAttribute('aria-pressed', String(e.access === value));
+    opt.addEventListener('click', () => { e.access = value; if (value === 'everyone') e.staffIds = []; paint(); });
+    seg.appendChild(opt);
+  }
+  form.appendChild(field('approve.access_label', seg));
+  if (e.access === 'listed') form.appendChild(field('approve.people_label', tiles('edit_people', staff.map((p) => [p.staff_id, p.display_name]), (id) => e.staffIds.includes(id), (id) => { e.staffIds = toggle(e.staffIds, id); })));
+  const offered = ctx.offered[d.device_type] || [];
+  form.appendChild(field('approve.screens_label', tiles('edit_screens', offered.map((key) => [key, t(SCREEN_KEY[key])]), (key) => e.screens.includes(key), (key) => { e.screens = toggle(e.screens, key); if (!e.screens.includes('pass')) e.pointId = null; })));
+  if (e.screens.includes('pass')) form.appendChild(field('approve.point_label', tiles('edit_point', points.map((p) => [p.point_id, p.name]), (id) => e.pointId === id, (id) => { e.pointId = id; })));
+  const status = node('div');
+  status.name = 'edit_status';
+  form.appendChild(status);
+  const save = button(t('edit.save'), 'pos-btn--primary pos-btn--lg', 'check', async () => {
+    if (e.access === 'listed' && e.staffIds.length === 0) return status.replaceChildren(banner('danger', t('edit.need_people')));
+    if (e.screens.length === 0) return status.replaceChildren(banner('danger', t('edit.need_screen')));
+    if (e.screens.includes('pass') && !e.pointId) return status.replaceChildren(banner('danger', t('edit.need_point')));
+    const payload = { device_id: e.device_id, expected_version: e.version, device_name: e.name.trim().slice(0, 40) || d.device_name, access: e.access, screens: e.screens };
+    if (e.access === 'listed') payload.staff_ids = e.staffIds;
+    if (e.screens.includes('pass') && e.pointId) payload.point_id = e.pointId;
+    save.disabled = true;
+    const outcome = await command('set-device-profile', 'SetDeviceProfile', payload, e.commandId);
+    save.disabled = false;
+    if (outcome === null) return;
+    if (outcome.error) {
+      if (outcome.error.code === 'CONFIG_STALE') {
+        state.editing = null;
+        notice('warn', t('edit.stale'));
+        await load(NEEDS.edit);
+        return paint();
+      }
+      e.commandId = newCommandId();
+      return status.replaceChildren(banner('danger', errorText(outcome.error)));
+    }
+    state.editing = null;
+    location.hash = '#devices';
+    notice('ok', t('edit.saved', { name: payload.device_name }));
+    await render();
+  });
+  save.name = 'edit_save';
+  const cancel = link(t('edit.cancel'), '', '', 'devices');
+  cancel.name = 'edit_cancel';
+  const row = node('div', 'pos-row');
+  row.appendChild(save);
+  row.appendChild(cancel);
+  form.appendChild(row);
+  parts.push(form);
+  frame('devices', 'edit.title', [], parts);
 }
 function removeDialog(d) {
   const reason = node('input', 'pos-input');
@@ -1137,7 +1386,7 @@ function unlockDialog(item) {
   });
 }
 // --- sign-in, sign-out, routing ---
-const VIEWS = { home, devices: devicesView, sessions: sessionsView, lockouts: lockoutsView };
+const VIEWS = { home, devices: devicesView, sessions: sessionsView, lockouts: lockoutsView, edit: editView };
 function paint() {
   VIEWS[view()]();
 }
@@ -1146,12 +1395,15 @@ async function render() {
   if ((await load(NEEDS[view()])) && view() === 'home') await loadTiles();
   paint();
 }
-function signIn() {
+function signIn(why) {
   sessionStorage.removeItem('admin_session_token');
   return new Promise((resolve) => {
     const left = node('section', 'pos-stack');
+    if (why) left.appendChild(banner('danger', why));
     left.appendChild(node('p', 'caption', t('app.brand_admin')));
     left.appendChild(node('h1', 'title', t('approve.who')));
+    // 05a v1.0.14 HA-3: said before the PIN, so nobody is surprised by the short timeout
+    left.appendChild(node('p', 'caption', t('admin.shared_note')));
     const roster = node('div', 'pos-staff');
     left.appendChild(roster);
     const recoverSlot = node('div');
@@ -1171,8 +1423,8 @@ function signIn() {
       load: async () => {
         const res = await call('/admin/login-roster', { headers: state.auth });
         // §6.11 (v1.0.3 G-g): the 200 roster says it, and so does the 403 listed_device_only of an everyone device.
-        const says = res.status === 200 ? res.body.data.recovery_available
-          : res.status === 403 && res.body.error && res.body.error.details ? res.body.error.details.recovery_available : false;
+        // ⚠️ 05a v1.0.14 HA-1: the roster no longer refuses an everyone device, so only the 200 says it.
+        const says = res.status === 200 ? res.body.data.recovery_available : false;
         state.recovery = says === true && Boolean(state.auth.authorization);
         recoverSlot.replaceChildren(...(state.recovery ? [recoverControl()] : []));
         return res;
@@ -1183,29 +1435,53 @@ function signIn() {
         sessionStorage.setItem('admin_staff_id', data.staff_id);
         sessionStorage.setItem('admin_name', data.display_name);
         sessionStorage.setItem('admin_permissions', JSON.stringify(data.permissions || {}));
+        sessionStorage.setItem('admin_idle_ttl_ms', String(data.idle_ttl_ms || ''));
         resolve();
       },
       onExpired: notHere,
-      global: (error) => globalScreen(error, {}, { pairAgain: () => { location.href = '/pair'; } }),
+      global: (error) => {
+        if (onHubMachine() && error && (error.code === 'DEVICE_TOKEN_INVALID' || error.code === 'DEVICE_REVOKED')) {
+          void reclaimOnRefused(error).then((done) => { if (!done) globalScreen(error, {}, { pairAgain: () => { location.href = '/pair'; } }); });
+          return true;
+        }
+        return globalScreen(error, {}, { pairAgain: () => { location.href = '/pair'; } });
+      },
     });
   });
 }
 async function signOut() {
   const token = sessionStorage.getItem('admin_session_token');
   try { await fetch('/admin/auth/logout', { method: 'POST', headers: Object.assign({ 'x-admin-session': token }, state.auth) }); } catch {}
-  for (const key of ['admin_session_token', 'admin_staff_id', 'admin_name', 'admin_permissions', 'admin_bootstrap']) sessionStorage.removeItem(key);
-  if (!state.auth.authorization) return notHere();
+  for (const key of ['admin_session_token', 'admin_staff_id', 'admin_name', 'admin_permissions', 'admin_bootstrap', 'admin_idle_ttl_ms']) sessionStorage.removeItem(key);
+  if (!state.auth.authorization) return notHere(t('admin.ended_no_device'));
   state.data = {};
   await signIn();
   render();
 }
-function notHere() {
-  document.body.replaceChildren(stateScreen('info', 'screen', t('approve.needs_admin_title'), t('pairing.approve_needs_admin_device'), [node('p', 'caption', t('approve.first_admin_hint'))]));
+// ⚠️ 00 v1.21 HP-5: a tab with no device token (none, or a first-admin / recovery tab whose session ended) says where
+// hub admin opens — never 00-F02 "must be paired again".
+function notHere(line) {
+  document.body.replaceChildren(stateScreen('info', 'screen', t('admin.not_here_title'), line || t('admin.ended_no_device'), [node('p', 'caption', t('approve.first_admin_hint'))]));
+}
+// 00 v1.21 HP-5 (#75): the admin session ended — say why (adminEndedLine), then the sign-in; no device token → notHere.
+function endedLine(error) {
+  const reason = error && error.details && typeof error.details.reason === 'string' ? error.details.reason : null;
+  const ttl = Number(sessionStorage.getItem('admin_idle_ttl_ms')) || null;
+  return adminEndedLine(reason, ttl, Boolean(state.auth && state.auth.authorization), { idle: t('admin.ended_idle'), ended: t('admin.ended_signed_out'), no_device: t('admin.ended_no_device') });
+}
+function sessionGone(error) {
+  const line = endedLine(error);
+  if (!state.auth || !state.auth.authorization) {
+    for (const key of ['admin_session_token', 'admin_bootstrap']) sessionStorage.removeItem(key);
+    notHere(line);
+    return new Promise(() => {});
+  }
+  return signIn(line || undefined);
 }
 if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('hashchange', () => render());
 openDeviceDb().then(async (db) => {
-  const deviceToken = await readKey(db, 'token');
   const bootstrap = sessionStorage.getItem('admin_bootstrap') === '1';
+  const deviceToken = (await readKey(db, 'token')) || (bootstrap ? null : await claimConsole(db));
   if (!bootstrap && !deviceToken) return notHere();
   state.auth = bootstrap ? {} : { authorization: 'Bearer ' + deviceToken };
   state.deviceId = bootstrap ? 'hub-admin' : await readKey(db, 'device_id');

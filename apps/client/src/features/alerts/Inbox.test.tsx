@@ -130,3 +130,48 @@ describe('[05 v1.0.62 QA9-15 (R9-15)] "No one can approve" and "Running late" ar
     expect(ids(inboxSections([na('N2', 'open'), late('L2', 'open')])).sort()).toEqual(['L2', 'N2']);
   });
 });
+
+// ⚠️ 05 v1.0.72 QA14-17 (MINOR): Imran's phone tagged requests he can approve "Read only" — the inbox drew every request
+// missing from the (slow, QA14-5) requests-to-answer read as read-only. Read only now = the hub said this person may
+// not answer it (can_answer false); a request the read has not covered (yet) is never tagged.
+describe('[05 v1.0.72 QA14-17] "Read only" only when the hub says the person cannot answer', () => {
+  it('a request in readOnly → "Read only"; a request not in it (the read not back yet, or can_answer) → no tag', () => {
+    const mine = row({ alert_id: 'V1', card: VOID_CARD, raised_at: NOW - 2 * MIN });
+    const theirs = row({ alert_id: 'V2', card: VOID_CARD, raised_at: NOW - 3 * MIN });
+    m = mount();
+    m.render(<Inbox rows={[mine, theirs]} loading={false} offlineAt={null} nowMs={NOW} utcOffsetMs={0} onOpen={vi.fn()} readOnly={new Set(['V2'])} />);
+    expect(m.container.querySelector('[data-alert="V1"]')!.textContent).not.toContain('Read only');
+    expect(m.container.querySelector('[data-alert="V2"]')!.textContent).toContain('Read only');
+  });
+});
+
+describe('[05 v1.0.76 QA17 NIT 28] a closed request shows when it was answered', () => {
+  it('"Approved by Sana" with the answer time (inbox closed_at), never the request time', () => {
+    const at = (r: { raised_at: number; closed_at?: number | null }) => {
+      m?.unmount();
+      m = mount();
+      m.render(<Inbox rows={[row({ alert_id: 'C1', state: 'closed', close_reason: 'answered', decision: 'approve', by_name: 'Sana', ...r })]} loading={false} offlineAt={null} nowMs={NOW} utcOffsetMs={0} onOpen={() => {}} />);
+      return m.container.querySelector('[data-alert="C1"] .ar__e')!.textContent;
+    };
+    const raised = at({ raised_at: NOW - 40 * MIN });
+    const answered = at({ raised_at: NOW - 40 * MIN, closed_at: NOW - 17 * MIN });
+    expect(answered).not.toBe(raised);
+    expect(answered).toBe(at({ raised_at: NOW - 17 * MIN }));
+  });
+});
+
+describe('[05 v1.0.76 QA17 NIT 25] a token\'s request has its bill chip', () => {
+  it('"Discount · Token 8" (no table code, the token in the card\'s identifier) shows the Token 8 chip like the other cards', () => {
+    const disc = row({
+      alert_id: 'D8',
+      kind: 'discount',
+      lock: { kind_label_key: 'alert.discount.lock', table_code: null, point_code: null, requester_name: 'Sana' },
+      card: { kind_label_key: 'alert.discount.card', table_code: null, point_code: null, requester_name: 'Sana', device_name: null, details: { identifier: '#8', amount: 10_000, reason: 'regular' } },
+    });
+    m = mount();
+    m.render(<Inbox rows={[disc]} loading={false} offlineAt={null} nowMs={NOW} utcOffsetMs={0} onOpen={() => {}} />);
+    const r = m.container.querySelector('[data-alert="D8"]')!;
+    expect(r.querySelector('.tcode')!.textContent).toBe('Token 8');
+    expect(r.querySelector('.ac__title b')!.textContent!.match(/Token 8/g)).toBeNull();
+  });
+});

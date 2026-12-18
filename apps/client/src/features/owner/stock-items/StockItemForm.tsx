@@ -6,7 +6,7 @@ import { usePhone } from '../../../app/phone';
 import { navigate } from '../../../app/router';
 import { ActionBar } from '../../../components/ActionBar';
 import { Banner } from '../../../components/Banner';
-import { BranchRow } from '../../../components/BranchRow';
+import { BranchRow, useRowSave, useRowSaves, type RegisterRowSave } from '../../../components/BranchRow';
 import { BusyButton } from '../../../components/BusyButton';
 import { ErrorSummary, type FixEntry } from '../../../components/ErrorSummary';
 import { Gone } from '../../../components/Gone';
@@ -162,6 +162,9 @@ function Editor({
   const [code, setCode] = useState(item?.code ?? '');
   const [costCategory, setCostCategory] = useState<CostCategory>(item?.cost_category ?? 'food');
   const [aItem, setAItem] = useState(item?.is_a_item ?? false);
+  // 08d C-1 (S4, S17): the receiving flags as last ticked; what is sent is cut to what the cloud allows (below).
+  const [weigh, setWeigh] = useState(item?.must_weigh_on_receipt ?? false);
+  const [pieces, setPieces] = useState(item?.track_piece_count ?? false);
   // R4 (08a §6.3): a kind change refused while counted at a branch or drawn by an active dish.
   const [kindBlocked, setKindBlocked] = useState<string | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -175,17 +178,27 @@ function Editor({
   const { key, renew } = useIdempotencyKey();
   const down = useCloudDown(api);
   const leave = useLeave();
+  const { register, saveAll } = useRowSaves();
   const phone = usePhone();
   const branchName = useBranchName();
 
   const archived = item !== null && item.archived_at !== null;
   const readOnly = !canEditTenant || archived;
+  // ⚠️ 01c v1.8 ST-5: without tenant rights the branch rows stay editable (§8 Read-only), so the page Save stays for them
+  const rowsOnly = !canEditTenant && !archived && item !== null;
   const title = item === null ? t('stock_item.new_title') : item.name;
 
   const prepared = kind === 'prepared';
   // §3.3 R6: carries_over only on Prepared; §3.2: a packet is counted in g.
   const sentKeeps = prepared && keeps;
   const sentUnit: StockUnit = kind === 'packet' ? 'g' : unit;
+  // 08d C-1 (01c §3.3; 08 Part D S4, S17): the cloud's merged-row rule (its 400): weigh ⇒ g; piece count ⇒ g / ml and
+  // not a packet. A switch the rule forbids is disabled and sent false, so a unit or kind change clears a stored flag
+  // in the same PATCH (as the cloud asks).
+  const weighAllowed = sentUnit === 'g';
+  const piecesAllowed = sentUnit !== 'piece' && kind !== 'packet';
+  const sentWeigh = weighAllowed && weigh;
+  const sentPieces = piecesAllowed && pieces;
   const patch: Omit<PatchStockItemRequest, 'expected_version'> = {};
   if (item !== null) {
     if (name.trim() !== item.name) patch.name = name.trim();
@@ -195,15 +208,19 @@ function Editor({
     if (codeValue(code) !== item.code) patch.code = codeValue(code);
     if (costCategory !== item.cost_category) patch.cost_category = costCategory;
     if (aItem !== item.is_a_item) patch.is_a_item = aItem;
+    if (sentWeigh !== item.must_weigh_on_receipt) patch.must_weigh_on_receipt = sentWeigh;
+    if (sentPieces !== item.track_piece_count) patch.track_piece_count = sentPieces;
   }
-  const labels: Record<Field | 'carries_over' | 'kind' | 'cost_category' | 'is_a_item', string> = {
+  const labels: Record<Field | 'carries_over' | 'kind' | 'cost_category' | 'is_a_item' | 'must_weigh_on_receipt' | 'track_piece_count', string> = {
     name: t('stock_item.name'),
     stock_unit: t('stock_item.unit'),
     carries_over: t('stock_item.keeps_short'),
     kind: t('stock_item.f08a_kind'),
     code: t('stock_item.f08a_code'),
     cost_category: t('stock_item.f08a_cost_category'),
-    is_a_item: t('stock_inv.a_item'),
+    is_a_item: prepared ? t('stock_item.f08d_count_daily') : t('stock_inv.a_item'),
+    must_weigh_on_receipt: t('stock_item.f08d_weigh'),
+    track_piece_count: t('stock_item.f08d_pieces'),
   };
   const changed = [
     ...(item === null ? (name.trim() !== '' ? [labels.name] : []) : Object.keys(patch).map((k) => labels[k as keyof typeof labels])),
@@ -281,6 +298,13 @@ function Editor({
   }
 
   async function save() {
+    if (rowsOnly) {
+      setBusy(true);
+      const rowsSaved = await saveAll();
+      setBusy(false);
+      if (rowsSaved) navigate('/stock-items');
+      return;
+    }
     if (!validate()) return;
     if (item === null) {
       setBusy(true);
@@ -294,6 +318,9 @@ function Editor({
           ...(sentCode === null ? {} : { code: sentCode }),
           cost_category: costCategory,
           is_a_item: aItem,
+          // 08d C-1: the cloud's default is false, so only a ticked flag is sent
+          ...(sentWeigh ? { must_weigh_on_receipt: true } : {}),
+          ...(sentPieces ? { track_piece_count: true } : {}),
         },
         key,
       );
@@ -308,17 +335,22 @@ function Editor({
       showError(result.error);
       return;
     }
-    // A branch row with unsaved changes is asked about before the page is left (the rows save on their own).
-    const done = () => (rowDirty.size === 0 ? navigate('/stock-items') : leave(() => navigate('/stock-items')));
-    if (Object.keys(patch).length === 0) {
-      done();
+    // ⚠️ 01c v1.8 ST-5 (QA28, QA27 #4): one Save — the changed branch rows first (each its own PUT and version), then
+    // the stock item's own PATCH; the page leaves only when all saved, never asking "Discard your changes?" after Save.
+    setBusy(true);
+    if (!(await saveAll())) {
+      setBusy(false);
       return;
     }
-    setBusy(true);
+    if (Object.keys(patch).length === 0) {
+      setBusy(false);
+      navigate('/stock-items');
+      return;
+    }
     const result = await api.patchStockItem(item.stock_item_id, { expected_version: item.version, ...patch });
     setBusy(false);
     if (result.ok) {
-      done();
+      navigate('/stock-items');
       return;
     }
     showError(result.error);
@@ -343,7 +375,7 @@ function Editor({
   const fixes: FixEntry[] = (Object.keys(errors) as Field[])
     .filter((field) => errors[field] !== undefined)
     .map((field) => ({ target: FIELD_ID[field], label: labels[field] }));
-  const saveButton = !readOnly && (
+  const saveButton = (!readOnly || rowsOnly) && (
     <BusyButton primary busy={busy} disabled={down || stale} onClick={() => void save()}>
       {item === null ? t('stock_item.create') : t('stock_item.save')}
     </BusyButton>
@@ -520,8 +552,22 @@ function Editor({
               onChange={setKeeps}
             />
           )}
-          <div data-a-item="">
-            <Switch checked={aItem} disabled={readOnly} label={t('stock_item.f08a_a_item')} onChange={setAItem} />
+          {/* 08d C-1 (M-5, S2): on a prepared item is_a_item is "Count daily" (a tracked cooked item) */}
+          <div className="pos-field" data-a-item="">
+            <Switch checked={aItem} disabled={readOnly} label={t(prepared ? 'stock_item.f08d_count_daily' : 'stock_item.f08a_a_item')} onChange={setAItem} />
+            {prepared && <span className="pos-field__help">{t('stock_item.f08d_count_daily_help')}</span>}
+          </div>
+          {/* 08d C-1 (S4, S17): the receiving switches */}
+          <div className="pos-section__head pos-section__head--sub">
+            <h3>{t('stock_item.f08d_receiving')}</h3>
+          </div>
+          <div className="pos-field" data-weigh="">
+            <Switch checked={sentWeigh} disabled={readOnly || !weighAllowed} label={t('stock_item.f08d_weigh')} onChange={setWeigh} />
+            <span className="pos-field__help">{t(weighAllowed ? 'stock_item.f08d_weigh_help' : 'stock_item.f08d_weigh_g_only')}</span>
+          </div>
+          <div className="pos-field" data-pieces="">
+            <Switch checked={sentPieces} disabled={readOnly || !piecesAllowed} label={t('stock_item.f08d_pieces')} onChange={setPieces} />
+            <span className="pos-field__help">{t(piecesAllowed ? 'stock_item.f08d_pieces_help' : 'stock_item.f08d_pieces_not_here')}</span>
           </div>
           {item !== null && (
             <p className="pos-linkline">
@@ -560,9 +606,9 @@ function Editor({
                   unit={item.stock_unit}
                   entry={entry}
                   stations={stations.get(entry.branch_id) ?? []}
-                  down={down}
                   archived={archived}
                   onDirty={onRowDirty}
+                  register={register}
                 />
               ))}
             </div>
@@ -608,7 +654,7 @@ function Editor({
           </section>
         )}
       </div>
-      {phone && !readOnly && <ActionBar>{saveButton}</ActionBar>}
+      {phone && (!readOnly || rowsOnly) && <ActionBar>{saveButton}</ActionBar>}
       {inUse !== null && item !== null && (
         <InUseDialog
           name={item.name}
@@ -633,19 +679,19 @@ function StockBranchRow({
   unit,
   entry,
   stations,
-  down,
   archived,
   onDirty,
+  register,
 }: {
   api: CloudAdmin;
   stockItemId: string;
   unit: StockUnit;
   entry: StockItemBranch;
   stations: readonly { station_id: string; name: string; archived_at: number | null }[];
-  down: boolean;
   // An archived stock item's rows are shown, not edited (a set would get 422 stock_item_id archived, §6.9).
   archived: boolean;
   onDirty: (branchId: string, dirty: boolean) => void;
+  register: RegisterRowSave;
 }) {
   const branchName = useBranchName();
   // StockItemPhone: shorter chips ("Karahi counter", "Not counted") so the row Save fits beside them.
@@ -690,20 +736,20 @@ function StockBranchRow({
     else reset(next);
   }
 
-  async function save() {
+  async function save(): Promise<boolean> {
     setError(undefined);
     setFieldError({});
     let value: number | null = null;
     if (counted) {
       if (stationId === '') {
         setFieldError({ station: t('stock_item.station_required') });
-        return;
+        return false;
       }
       if (threshold.trim() !== '') {
         const parsed = parseQuantity(threshold, unit);
         if (!parsed.ok || parsed.value > MAX_THRESHOLD) {
           setFieldError({ threshold: t('stock_item.alert_invalid') });
-          return;
+          return false;
         }
         value = parsed.value;
       }
@@ -721,7 +767,7 @@ function StockBranchRow({
       // A removed row answers { branch: null }; its new "no row" version comes from a re-read (§5.4, §6.9).
       if (result.data.branch === null) await reread();
       else reset(result.data.branch);
-      return;
+      return true;
     }
     const code = apiCode(result.error);
     if (code === 'CONFIG_STALE') setStale(true);
@@ -732,7 +778,10 @@ function StockBranchRow({
     } else if (code === 'BRANCH_NOT_FOUND') setError(t('stock_item.branch_gone'));
     else if (code === 'VALIDATION_FAILED') setFieldError({ threshold: t('stock_item.alert_invalid') });
     else setError(errorText(result.error) ?? undefined);
+    return false;
   }
+  // ⚠️ 01c v1.8 ST-5: the page Save saves this row
+  useRowSave(register, stored.branch_id, dirty, save);
 
   const chips =
     stored.station_id === null ? (
@@ -760,10 +809,9 @@ function StockBranchRow({
       chips={chips}
       dirty={dirty}
       busy={busy}
-      disabled={down}
       stale={stale}
       error={error}
-      onSave={() => void save()}
+      problem={fieldError.station !== undefined || fieldError.threshold !== undefined}
       onReload={() => void reread()}
     >
       <div className="pos-brow__grid">

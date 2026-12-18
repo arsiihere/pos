@@ -476,6 +476,8 @@ export interface ResultOf {
   display: AlertDisplay;
   /** 01d v1.3 §3.10 note / §3.13.1: the request's target (`safeLink` on its values), stored as `values.link` */
   link: AlertLinkTarget | null;
+  /** ⚠️ 01d v1.3.32 (05 v1.0.81 QA21-34): the request's signed-in details — its bill and amount are copied (card only) */
+  details?: Record<string, unknown> | null;
 }
 
 /**
@@ -517,13 +519,21 @@ export function requestResultInput(
     link: request.link, // 01d v1.3 §3.10 note: the request's place
   };
   const note = outcome.note ?? null;
+  // ⚠️ 01d v1.3.32 (05 v1.0.81 QA21-34): the request's bill and amount, signed-in card only
+  const d = request.details ?? {};
+  const identifier = typeof d['identifier'] === 'string' && d['identifier'] !== '' ? d['identifier'].slice(0, 40) : null;
+  const amount = typeof d['amount'] === 'number' && Number.isSafeInteger(d['amount']) ? d['amount'] : null;
   return {
     kind: 'request_result',
     subject: request.subject,
     target: overrides.target ?? { kind: 'person', staff_id: request.requester_staff_id },
     values,
     display: request.display,
-    details: note === null || note === '' ? {} : { reason: note.slice(0, 200) },
+    details: {
+      ...(note === null || note === '' ? {} : { reason: note.slice(0, 200) }),
+      ...(identifier === null ? {} : { identifier }),
+      ...(amount === null ? {} : { amount }),
+    },
     dedupe_key: overrides.dedupe_key ?? `request_result:${request.alert_id}`,
   };
 }
@@ -538,7 +548,20 @@ interface CloseRow {
   display_json: string;
   /** 01d v1.3 §3.13.1: in the same SELECT, for the request_result's `values.link` (no statement added) */
   values_json: string;
+  /** ⚠️ 01d v1.3.32 (05 v1.0.81 QA21-34): same SELECT, the request's bill and amount for its result's card */
+  details_json: string | null;
   is_request: 0 | 1;
+}
+
+/** ⚠️ 01d v1.3.32: a stored request's details, guarded (unreadable → none; never throws). */
+function detailsOf(json: string | null): Record<string, unknown> | null {
+  if (json === null) return null;
+  try {
+    const v: unknown = JSON.parse(json);
+    return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** §6.1 close / §4.2 `closeMany`: one alert read for every id and one `raiseMany` for the request_result raises. */
@@ -563,7 +586,7 @@ function closeMany(ctx: AlertCtx, items: readonly CloseItem[]): EventDraft[] {
   const rows = cachedPrepare(
     tx.db,
     `SELECT alert_id, kind, state, subject_stream_type, subject_stream_id, requester_staff_id, display_json, values_json,
-            request_json IS NOT NULL AS is_request
+            details_json, request_json IS NOT NULL AS is_request
      FROM alerts WHERE alert_id IN (SELECT value FROM json_each(?))`,
   ).all(JSON.stringify(wanted.map((i) => i.alert_id))) as CloseRow[];
   const byId = new Map(rows.map((r) => [r.alert_id, r]));
@@ -594,6 +617,7 @@ function closeMany(ctx: AlertCtx, items: readonly CloseItem[]): EventDraft[] {
             display: JSON.parse(row.display_json) as AlertDisplay,
             // 01d v1.3 §3.13.1 (M4): guarded; a throw never aborts the merge / split / bill / clean that closes it
             link: storedRequestLink(row.kind, row.values_json),
+            details: detailsOf(row.details_json), // ⚠️ 01d v1.3.32 (05 v1.0.81 QA21-34)
           },
           { close_reason: item.reason, decision: null, by_staff_id: by, by_name: by === null ? null : (closerDirectory().get(by)?.display_name ?? null), note: item.note ?? null },
         ),

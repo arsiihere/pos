@@ -16,10 +16,14 @@ export interface TakeawaySlipInput {
   customer_first_name: string | null;
   token: number;
   ready_at_text: string | null;
+  /** ⚠️ 03c v1.0.35 PQ24-14: a token of counter items only — "Ready now" in place of `Ready ~time`; absent = false */
+  ready_now?: boolean;
   /** the token's live item lines */
   item_count: number;
   /** "Rs 1,210": the token's items */
   total_text: string;
+  /** ⚠️ 03c v1.0.29 PQ17-3 (QA17-15): "Card / digital Rs 5,040" — each other method's total when it differs; absent = none */
+  other_totals?: readonly string[];
   placed_at_text: string;
   /** 05 DB-14 `billCodeOf`: the only QR on the slip */
   bill_code: string;
@@ -59,7 +63,10 @@ export function buildTakeawaySlipDoc(input: TakeawaySlipInput, width_cols: 32 | 
     { text: 'TOKEN', align: 'center', bold: true },
     { text: String(token), w: big, h: big, align: 'center', bold: true },
   );
-  if (ready_at_text !== null) {
+  if (input.ready_now === true) {
+    // ⚠️ 03c v1.0.35 PQ24-14: the receipt's "Ready now" and the ticket's READY NOW (05 counterOnlyLines)
+    blocks.push({ text: 'Ready now', align: 'center', bold: true, ...(width_cols === 48 ? { w: 2 as const } : {}), h: 2 });
+  } else if (ready_at_text !== null) {
     blocks.push({ text: `Ready ~${ready_at_text}`, align: 'center', bold: true, ...(width_cols === 48 ? { w: 2 as const } : {}), h: 2 });
   }
   blocks.push(
@@ -67,6 +74,7 @@ export function buildTakeawaySlipDoc(input: TakeawaySlipInput, width_cols: 32 | 
       text: paid === null ? `${items} - ${input.total_text} - ${placed_at_text}` : `${items} - paid${paid.by === null ? '' : ` by ${paid.by}`} - ${placed_at_text}`,
       align: 'center',
     },
+    ...(paid === null ? (input.other_totals ?? []).map((text) => ({ text, align: 'center' as const })) : []),
     { qr: input.bill_code },
     { text: paid === null ? 'Pay at the counter: show this to scan' : 'Show this slip at the pickup window.', align: 'center' },
     { cut: true },

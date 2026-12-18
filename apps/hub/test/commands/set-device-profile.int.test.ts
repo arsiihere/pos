@@ -1,3 +1,4 @@
+import { SCREEN_KEYS } from '@pos/domain';
 import { aBranchConfig } from '@pos/events/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CommandDef } from '../../src/commands/registry';
@@ -177,7 +178,9 @@ function countHandle(): { calls: number[] } {
 }
 
 describe('[05a §6.4] SetDeviceProfile', () => {
-  it('[05a #9] removing the signed-in person ends their staff and admin sessions forced (ended_by = editor), closes their socket 4401 and pushes device_profile; the next /admin/queries/devices → 401', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-7): a list change ends only the staff sessions of the people taken off it; an admin
+  // session is not bound to the device's list (HA-1), so it stays.
+  it('[05a v1.0.14 HA-7] [05a #9] removing the signed-in person ends their staff session forced (ended_by = editor), closes their socket 4401 and pushes device_profile; their admin session stays', async () => {
     await start();
     const editor = editorSeat();
     const t = device('tablet', { access: 'listed', staff_ids: [ALI, MGR], screens: ['dine_in', 'manager'] }, 'Floor tablet');
@@ -191,23 +194,18 @@ describe('[05a §6.4] SetDeviceProfile', () => {
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     expect(r.result).toEqual({ device_id: t.deviceId, profile_version: 2 });
 
-    for (const id of [mgrStaff.sessionId, mgrAdmin.sessionId]) {
-      expect(session(id)).toEqual({ ended_at: expect.any(Number), end_reason: 'forced', ended_by: ALI });
-    }
+    expect(session(mgrStaff.sessionId)).toEqual({ ended_at: expect.any(Number), end_reason: 'forced', ended_by: ALI });
+    expect(session(mgrAdmin.sessionId).ended_at).toBeNull();
     expect(session(aliAdmin.sessionId).ended_at).toBeNull();
     expect((await adminDevices(aliAdmin)).statusCode).toBe(200);
     expect(sessionEnded().map((p) => [p['session_id'], p['kind'], p['reason'], p['ended_by']]).sort()).toEqual(
-      [
-        [mgrStaff.sessionId, 'staff', 'forced', ALI],
-        [mgrAdmin.sessionId, 'admin', 'forced', ALI],
-      ].sort(),
+      [[mgrStaff.sessionId, 'staff', 'forced', ALI]],
     );
 
     expect(await frame(mgrWs, 'device_profile')).toEqual({ type: 'device_profile', screens: ['dine_in'], access: 'listed', point_id: null });
     expect((await mgrWs.untilClose()).code).toBe(4401);
 
-    const late = await adminDevices(mgrAdmin);
-    expect(late.statusCode).toBe(401);
+    expect((await adminDevices(mgrAdmin)).statusCode).toBe(200);
 
     expect(lastProfile(t.deviceId)).toEqual({
       device_id: t.deviceId,
@@ -251,22 +249,25 @@ describe('[05a §6.4] SetDeviceProfile', () => {
     expect(h.deps.db.prepare('SELECT device_name FROM devices WHERE device_id = ?').pluck().get(t.deviceId)).toBe('Counter 1');
   });
 
-  it('[05a #11] an admin removing themself from the device they are on → 422 DEVICE_ACCESS_SELF; switching it to everyone → 422; on /commands too', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-7): the self-guard is for a staff session only; an admin session cannot lock itself
+  // out of hub admin by a list edit (HA-1), so its edit goes through.
+  it('[05a v1.0.14 HA-7] [05a #11] a staff session removing themself → 422 DEVICE_ACCESS_SELF; switching to everyone and an admin session\'s edit go through', async () => {
     await start();
     const e = device('tablet', { access: 'listed', staff_ids: [ALI, MGR], screens: ['manager'] });
     const admin = seat('admin', ALI, e);
     const staff = seat('device', ALI, e);
-    for (const s of [admin, staff]) {
-      const off = await edit(s, { device_id: e.deviceId, expected_version: 1, staff_ids: [MGR] });
-      expect(off.status).toBe(422);
-      expect(off.error).toMatchObject({ code: 'DEVICE_ACCESS_SELF', details: { device_id: e.deviceId } });
-      const open = await edit(s, { device_id: e.deviceId, expected_version: 1, access: 'everyone' });
-      expect(open.status).toBe(422);
-      expect(open.error).toMatchObject({ code: 'DEVICE_ACCESS_SELF', details: { device_id: e.deviceId } });
-    }
+    const off = await edit(staff, { device_id: e.deviceId, expected_version: 1, staff_ids: [MGR] });
+    expect(off.status).toBe(422);
+    expect(off.error).toMatchObject({ code: 'DEVICE_ACCESS_SELF', details: { device_id: e.deviceId } });
     expect(profileEvents(e.deviceId)).toHaveLength(1);
-    // removing someone else, staying on the list, is not the self-guard
-    expect((await edit(admin, { device_id: e.deviceId, expected_version: 1, staff_ids: [ALI] })).status).toBe(200);
+    // (b) is removed: switching your own device to everyone locks nobody out, from a staff session either
+    const f = device('tablet', { access: 'listed', staff_ids: [ALI], screens: ['manager'] });
+    const open = await edit(seat('device', ALI, f), { device_id: f.deviceId, expected_version: 1, access: 'everyone' });
+    expect(open.status, JSON.stringify(open.error)).toBe(200);
+    const byAdmin = await edit(admin, { device_id: e.deviceId, expected_version: 1, staff_ids: [MGR] });
+    expect(byAdmin.status, JSON.stringify(byAdmin.error)).toBe(200);
+    expect(session(admin.sessionId).ended_at).toBeNull();
+    expect(session(staff.sessionId)).toMatchObject({ end_reason: 'forced', ended_by: ALI });
   });
 
   it('[05a #11] [05a #4d] switching **another** device to everyone ends its admin sessions forced; its staff sessions stay; the next /admin/queries/devices → 401', async () => {
@@ -335,6 +336,28 @@ describe('[05a §6.4] SetDeviceProfile', () => {
     expect(lastProfile(tab.deviceId)).toMatchObject({ screens: ['pass', 'dine_in'], point_id: 'P1' });
     expect(h.deps.db.prepare('SELECT point_id FROM devices WHERE device_id = ?').pluck().get(tab.deviceId)).toBe('P1');
     expect(profileEvents(phone.deviceId)).toHaveLength(1);
+  });
+
+  // 05a v1.0.6 D-1: `inventory` is the 7th screen key; the cap is the key count, not a fixed 6 (owner ruling G-1 b)
+  it('[08d G-1] a device profile can hold all seven screens', async () => {
+    await start();
+    const editor = editorSeat();
+    const tab = device('tablet', { access: 'everyone', screens: ['dine_in'] });
+    const all = [...SCREEN_KEYS];
+    expect(all).toHaveLength(7);
+    const r = await edit(editor, { device_id: tab.deviceId, expected_version: 1, screens: all, point_id: 'P1' });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(lastProfile(tab.deviceId)).toMatchObject({ screens: all, point_id: 'P1' });
+    // owner G-1 condition: the refusal keeps its code and shape; only the number in the message is 7
+    const dup = await edit(editor, { device_id: tab.deviceId, expected_version: 2, screens: ['dine_in', 'dine_in'] });
+    expect(dup.status).toBe(400);
+    expect(dup.error).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { field: 'screens', issues: [{ path: 'screens', message: 'screens must be 1–7 unique screens offered for the hardware' }] },
+    });
+    const eight = await edit(editor, { device_id: tab.deviceId, expected_version: 2, screens: [...all, 'dine_in'], point_id: 'P1' });
+    expect(eight.status).toBe(400);
+    expect(eight.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'screens', message: 'Too big: expected array to have <=7 items' }] } });
   });
 
   it('[05a v1.0.2 G-e] the merge drops point_id when the merged screens lack pass, and staff_ids when the merged access is everyone; a sent point_id / staff_ids against them stays 400', async () => {

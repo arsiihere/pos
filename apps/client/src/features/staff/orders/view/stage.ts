@@ -28,6 +28,27 @@ export interface Badge {
 }
 
 export const isServed = (line: LineView & { stage?: SeatingLine['stage'] }): boolean => line.served_at !== null || line.stage === 'served';
+/** ⚠️ 02a v1.1.31 DN-95 (QA23-9): really served to the guest — closed by a return (`refunded`, 02b DN-B78) never counts
+ *  as served; the one predicate of every "Served" count, badge and chip */
+export const isServedToGuest = (line: LineView & { stage?: SeatingLine['stage'] }): boolean => isServed(line) && line.refunded !== true;
+
+/** ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round's top-level live lines, served (to the guest) and refunded — the round
+ *  header's "Served · {served} items · {refunded} refunded" */
+export function roundServedCounts(lines: readonly LineView[]): { served: number; refunded: number } {
+  // ⚠️ 02a v1.1.33 DN-104 (QA25T-21): in dishes (units, `dishCount`), the ready box's unit — was lines ("11 items" beside
+  // the box's "14 dishes")
+  const refunded = dishCount(lines.filter((l) => l.refunded === true));
+  return { served: dishCount(lines) - refunded, refunded };
+}
+
+/**
+ * ⚠️ 02a v1.1.33 DN-104 (QA25T-21): THE dish count of the waiter's screens — Σ live units of the dish lines (a deal
+ * counts its parts, never its header; an option child never counts on its own). The ready box, the Serve slot, "Served
+ * all n" (02a `serveGroups`, Σ live_units) and the round header's "Served · n dishes" count this one unit.
+ */
+export function dishCount(lines: readonly Pick<LineView, 'line_kind' | 'live_units'>[]): number {
+  return lines.reduce((n, l) => (l.line_kind === 'deal' || l.line_kind === 'option_child' || l.live_units <= 0 ? n : n + l.live_units), 0);
+}
 export const isWeightPending = (line: LineView): boolean => line.quantity === null;
 export const isReady = (line: SeatingLine): boolean => line.stage === 'done';
 
@@ -55,6 +76,8 @@ export function lineStage(line: SeatingLine, held: HeldRound = null): Stage | nu
   if (isReturned(line)) return { key: 'stage.sent_back', tone: 'danger', icon: 'undo' };
   if (line.zone_served) return { key: 'stage.counter_served', tone: 'ok', icon: 'tray' };
   if (isServed(line)) {
+    // ⚠️ 02b v1.0.58 DN-B78 (05 v1.0.84 QA22-1): closed by its return — never "Served" (the dish was never handed over)
+    if (line.refunded === true) return { key: 'stage.refunded', tone: 'mute', icon: 'undo' };
     if (line.stage === 'out_of_engine') return { key: 'stage.served_closed', tone: 'mute', icon: 'lock' };
     const by = (line as { served_by_name?: string | null }).served_by_name;
     return { key: 'stage.served', tone: 'mute', icon: 'check', ...(line.served_at === null ? {} : { at: line.served_at }), ...(typeof by === 'string' && by !== '' ? { by } : {}) };
@@ -75,6 +98,24 @@ export function lineStage(line: SeatingLine, held: HeldRound = null): Stage | nu
       // never in the engine: a no-station line; an option child with no station follows its parent
       return line.line_kind === 'option_child' ? null : { key: 'stage.no_kitchen', tone: 'mute', icon: 'info' };
   }
+}
+
+/** ⚠️ 02a v1.1.33 DN-103: a line's place on the floor (02a `serveWhere`: handed over, the counter's, at the Pass; null = none) */
+export type LinePlace = 'with_you' | 'counter' | 'at_pass' | null;
+
+/**
+ * ⚠️ 02a v1.1.33 DN-103 (QA25T-16): THE line chip — the line's hand-over before its engine stage. Served (and its
+ * kinds) first, then the place from 02a's `serveWhere` (DN-94: the one function behind the ready box) — "With you",
+ * "Ready at the Pass", "Counter ready" — then the engine stage (`lineStage`). "Not tracked" (the engine let the order
+ * go, `out_of_engine`) only for a line neither handed over nor served. `place` null = no tile known: the stage alone.
+ */
+export function lineChip(line: SeatingLine, place: LinePlace, held: HeldRound = null): Stage | null {
+  const stage = lineStage(line, held);
+  if (place === null || stage === null) return stage;
+  if (isServed(line) || line.zone_served || isReturned(line) || isWeightPending(line)) return stage;
+  if (place === 'with_you') return { key: 'stage.with_you', tone: 'ok', icon: 'check' };
+  if (place === 'counter') return { key: 'stage.counter_ready', tone: 'ok', icon: 'tray' };
+  return { key: 'stage.at_pass', tone: 'ok', icon: 'checkc' };
 }
 
 export function stageText(stage: Stage, utcOffsetMs: number): string {
@@ -115,16 +156,35 @@ export function servable(line: SeatingLine): boolean {
  */
 function lineAtStageOne(line: SeatingLine): boolean {
   if (line.live_units === 0 || line.zone_served) return false;
+  // ⚠️ 02b v1.0.61 DN-B82 (QA24-6 MINOR): a line whose kitchen ticket printed is past stage 1 — the hub's own check
+  // (readOrder `ticket_printed`, 409 ITEM_WRONG_STAGE { stage: 'printed' }); never offered as "not cooking yet"
+  if (line.ticket_printed === true) return false;
   if (line.stage === null) return line.served_at === null;
   return line.stage === 'added';
 }
 
+/** the live lines a remove of `line` cascades to (a deal's parts, an item's option children) */
+function cascade(line: SeatingLine, orderLines: readonly SeatingLine[]): SeatingLine[] {
+  const childKind = line.line_kind === 'deal' ? 'deal_part' : line.line_kind === 'item' ? 'option_child' : null;
+  return childKind === null ? [] : orderLines.filter((l) => l.parent_order_item_id === line.order_item_id && l.line_kind === childKind && l.live_units > 0);
+}
+
 export function atStageOne(line: SeatingLine, orderLines: readonly SeatingLine[]): boolean {
   if (line.live_units === 0 || line.zone_served) return false;
-  const childKind = line.line_kind === 'deal' ? 'deal_part' : line.line_kind === 'item' ? 'option_child' : null;
-  const children = childKind === null ? [] : orderLines.filter((l) => l.parent_order_item_id === line.order_item_id && l.line_kind === childKind && l.live_units > 0);
+  const children = cascade(line, orderLines);
   if (line.line_kind === 'deal') return children.length > 0 && children.every(lineAtStageOne);
   return lineAtStageOne(line) && children.every(lineAtStageOne);
+}
+
+/**
+ * ⚠️ 02b v1.0.61 DN-B82 (QA24-6): why a line is not a free removal — THE words' rule for every Remove dialog (the table
+ * view's `RemoveSheet`, the takeaway's `TkRemove`): `'printed'` = its kitchen ticket (or one it cascades to) printed
+ * ("Ticket printed · use Void"), `'cooking'` = past stage 1 otherwise ("Already cooking — use Void"); null = free
+ * (`atStageOne`, the hub's stage check).
+ */
+export function removeBlock(line: SeatingLine, orderLines: readonly SeatingLine[]): 'printed' | 'cooking' | null {
+  if (atStageOne(line, orderLines)) return null;
+  return [line, ...cascade(line, orderLines)].some((l) => l.ticket_printed === true && l.live_units > 0) ? 'printed' : 'cooking';
 }
 
 /** 02b §6.16 (AD-39 R3) ready n / m over the order's lines: deal headers left out, ready = served or done. */

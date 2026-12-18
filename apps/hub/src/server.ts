@@ -20,6 +20,19 @@ import { registerPrint } from './print/index.js';
 import { registerVoids } from './voids/index.js';
 import { registerAudit } from './audit/index.js';
 import { registerBilling } from './billing/index.js';
+import { registerCostInputs } from './inventory/inputs.js';
+import { registerCostOnBillClose } from './inventory/sale-cost/bill-close.js';
+import { registerCostOnDayClose } from './inventory/sale-cost/day-close.js';
+import { registerFoodCostQueries } from './inventory/queries/food-cost.js';
+import { registerOwnerViewQueries } from './owner-view/queries.js';
+import { registerReceiveGoods } from './inventory/commands/receive-goods.js';
+import { registerReceiveTransfer } from './inventory/commands/receive-transfer.js';
+import { registerRecordWaste } from './inventory/commands/record-waste.js';
+import { registerRecordCount } from './inventory/commands/record-count.js';
+import { registerReverseInventoryEntry } from './inventory/commands/reverse-inventory-entry.js';
+import { registerCloseDailySheet } from './inventory/commands/close-daily-sheet.js';
+import { registerInventoryDayQuery } from './inventory/queries/inventory-day.js';
+import { registerDailySheetQueries } from './inventory/queries/daily-sheets.js';
 import { registerAppUpdateRoutes } from './app-update/routes.js';
 import { registerAdminBootstrapRoutes } from './auth/admin-bootstrap.js';
 import { registerAdminRoutes } from './auth/admin-session.js';
@@ -29,6 +42,8 @@ import { registerStationSessionRoutes } from './auth/station-session.js';
 import { attachRouteGuards, swapDirectory, type RouteGroup } from './auth/guards.js';
 import { registerPairPage } from './auth/pair-page.js';
 import { registerPairRequestRoutes } from './auth/pair-requests.js';
+import { registerHubConsoleRoute } from './auth/hub-console.js'; // 00 v1.21 HP-2
+import { notFoundPage, registerDeepLinks, wantsHtmlPage } from './admin/deep-links.js'; // 00 v1.21 HP-4
 import { registerAddPrecookedStock } from './commands/add-precooked-stock.js';
 import { registerApprovePairingRequest } from './commands/approve-pairing-request.js';
 import { registerClearPinLockout } from './commands/clear-pin-lockout.js';
@@ -46,6 +61,8 @@ import { hubTime } from './lib/hub-time.js';
 import {
   ADMIN_KITCHEN_SCREENS_DIST_DIR,
   ADMIN_FISCAL_DIST_DIR,
+  ADMIN_FOOD_COST_DIST_DIR,
+  ADMIN_OWNER_DIST_DIR,
   ADMIN_PRINTERS_DIST_DIR,
   CLIENT_DIST_DIR,
   KDS_DIST_DIR,
@@ -58,6 +75,7 @@ import { registerUiAssets } from './lib/ui-assets.js';
 import { registerBranchConfigQuery } from './queries/branch-config.js';
 import { registerConfigStatusQuery } from './queries/config-status.js';
 import { registerDevicesQuery } from './queries/devices.js';
+import { registerAdminSessionQuery } from './queries/admin-session.js';
 import { registerQueryRoutes } from './queries/registry.js';
 import { registerSessionQuery } from './queries/session.js';
 import { registerActivityQuery } from './queries/activity.js';
@@ -70,6 +88,9 @@ import { registerStaffRosterQuery } from './queries/staff-roster.js';
 import { registerStockQuery } from './queries/stock.js';
 import type { ProjectionRegistry } from './projections/registry.js';
 import { httpConfigClient, type ConfigClient } from './sync/config-client.js';
+import { httpOwnerSyncClient, type OwnerSyncClient } from './owner-view/cloud-client.js';
+import { bindOwnerSync, createOwnerSync, registerOwnerSyncRoutes } from './owner-view/sync.js';
+import { bindOwnerWorker, createOwnerWorker } from './owner-view/worker.js';
 import { bindConfigPoller, createConfigPoller } from './sync/config-poller.js';
 // §6.22: registers the station validator at module load, before the server listens.
 import './sync/station-validator.js';
@@ -116,6 +137,8 @@ export interface HubDeps {
   config: HubConfig;
   db: Database.Database;
   readDb: Database.Database;
+  /** 07 §7.1 R6: a second read-only connection, used only by owner builds (so a build never holds readDb). */
+  ownerReadDb: Database.Database;
   clock: Clock;
   ids: IdGen;
   secrets: SecretGen;
@@ -126,6 +149,8 @@ export interface HubDeps {
   ownIPv4: string[];
   logStream?: NodeJS.WritableStream;
   configClient?: ConfigClient;
+  /** 07 §6.2: the cloud owner sync client (tests inject a fake). */
+  ownerSyncClient?: OwnerSyncClient;
   testHooks?: {
     betweenGuardAndWriter?: () => Promise<void>;
     betweenVerifyAndWriter?: () => Promise<void>;
@@ -200,8 +225,11 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerSetStationPause(app);
   registerPairPage(app);
   registerPairRequestRoutes(app, deps);
+  registerHubConsoleRoute(app, deps); // 05a v1.0.14 HA-6
+  registerDeepLinks(app); // 00 v1.21 HP-4
   registerQueryRoutes(app, deps);
   registerDevicesQuery(app);
+  registerAdminSessionQuery(app); // 00 v1.21 HP-6
   registerSessionsQuery(app);
   registerStationsQuery(app);
   registerLockoutsQuery(app);
@@ -237,6 +265,17 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerVoids(app, deps); // 04 §6.6
   registerAudit(app, deps); // 04 §6.6
   registerBilling(app, deps); // 05 §6.30
+  registerCostInputs(app, deps); // 08 Part C C8: the module-08 CostInputs memo, warmed after each config apply
+  registerCostOnBillClose(app); // 08 Part C §6.1 (05 Q-1, Q-2): the bill-close appender, after registerBilling; logger bound here (AD-17)
+  registerCostOnDayClose(app); // 08 Part C §6.2, C3 (01a A-3, 08c AD-2): the day-close appender, after 05's (registerBilling)
+  registerFoodCostQueries(app); // 08 Part C §6.5, §6.6 (00 H-1): GET /admin/queries/food-cost-days, food-cost-day
+  registerOwnerViewQueries(app); // 07 §6.1: owner-days, owner-home, owner-sales, owner-leaks, owner-sync-status
+  registerReceiveGoods(app); registerReceiveTransfer(app); registerRecordWaste(app); // 08 Part D §6.1–§6.3 (08d h3): the moves
+  registerRecordCount(app); // 08 Part D §6.4 RecordCount (08d h4)
+  registerReverseInventoryEntry(app); // 08 Part D §6.5 ReverseInventoryEntry (08d h5)
+  registerCloseDailySheet(app); // 08 Part D §6.7 CloseDailySheet (08d c1)
+  registerInventoryDayQuery(app); // 08 Part D §6.6 day view (08d h6)
+  registerDailySheetQueries(app); // 08 Part D §6.8, §6.9 GET /queries/daily-sheets, daily-sheet (08d c2)
   registerUiAssets(app);
   // §7.1: the built /admin/stock page; no credentials, like 00's admin pages (M79).
   registerClientDist(app, { prefix: '/admin/stock/', dir: CLIENT_DIST_DIR, routeConfig: { group: 'admin-page' } });
@@ -269,6 +308,10 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerClientDist(app, { prefix: '/admin/kitchen-screens/', dir: ADMIN_KITCHEN_SCREENS_DIST_DIR, routeConfig: { group: 'admin-page' } });
   registerClientDist(app, { prefix: '/admin/printers/', dir: ADMIN_PRINTERS_DIST_DIR, routeConfig: { group: 'admin-page' } });
   registerClientDist(app, { prefix: '/admin/fiscal/', dir: ADMIN_FISCAL_DIST_DIR, routeConfig: { group: 'admin-page' } });
+  // 08c (00 row H-1): the Food cost page
+  registerClientDist(app, { prefix: '/admin/food-cost/', dir: ADMIN_FOOD_COST_DIST_DIR, routeConfig: { group: 'admin-page' } });
+  // 07 §8: the Owner view page
+  registerClientDist(app, { prefix: '/admin/owner/', dir: ADMIN_OWNER_DIST_DIR, routeConfig: { group: 'admin-page' } });
   installCors(app, deps.config.cors_origins);
   bindConfigPoller(
     app,
@@ -285,6 +328,13 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
       log: app.log,
     }),
   );
+  // 07 §6.2: the owner sync (FIFO mutex + cloud client) and its reset route
+  const ownerHttp = httpOwnerSyncClient(deps.config.cloud_base_url, deps.config.provisioned?.branch_api_key ?? '');
+  const ownerSyncOf = createOwnerSync({ writer: deps.writer, clock: deps.clock, client: () => deps.ownerSyncClient ?? ownerHttp });
+  bindOwnerSync(app, ownerSyncOf);
+  // 07 §7.2: the owner worker (its 60 s timer starts at boot step 6, sync/boot-steps.ts)
+  bindOwnerWorker(app, createOwnerWorker({ db: deps.db, ownerReadDb: deps.ownerReadDb, clock: deps.clock, state: deps.state, sync: ownerSyncOf, log: app.log }));
+  registerOwnerSyncRoutes(app);
   registerEngineHost(app, deps);
   return app;
 }
@@ -343,12 +393,15 @@ export function installHubErrors(app: FastifyInstance, notFound?: (request: Fast
       notFound(request);
       return;
     }
+    // ⚠️ 00 v1.21 HP-4: a browser navigation gets the HTML not-found page, never raw JSON
+    if (wantsHtmlPage(request)) return reply.status(404).type('text/html; charset=utf-8').send(notFoundPage());
     return reply.status(404).send(errorBody('ROUTE_NOT_FOUND', 'ROUTE_NOT_FOUND', {}, String(request.id)));
   });
 
   app.setErrorHandler((error, request, reply) => {
     const requestId = String(request.id);
     if (error instanceof DomainError) {
+      if (error.code === 'ROUTE_NOT_FOUND' && wantsHtmlPage(request)) return reply.status(404).type('text/html; charset=utf-8').send(notFoundPage());
       const status = statusOf(error.code);
       const retryAfter = retryAfterHeader(status, error.details);
       if (retryAfter !== undefined) void reply.header('Retry-After', retryAfter);
@@ -362,6 +415,7 @@ export function installHubErrors(app: FastifyInstance, notFound?: (request: Fast
       return reply.status(400).send(errorBody('VALIDATION_FAILED', 'VALIDATION_FAILED', { issues }, requestId));
     }
     if (statusCodeOf(error) === 404) {
+      if (wantsHtmlPage(request)) return reply.status(404).type('text/html; charset=utf-8').send(notFoundPage());
       return reply.status(404).send(errorBody('ROUTE_NOT_FOUND', 'ROUTE_NOT_FOUND', {}, requestId));
     }
     request.log.error({ err: error }, 'unhandled error');

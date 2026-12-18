@@ -25,6 +25,9 @@ import { buildCatchUpState, type SocketCtx } from './catch-up.js';
 const AUTH_MS = 5_000;
 const PING_MS = 15_000;
 const PONG_MS = 30_000;
+// ⚠️ 05 v1.0.71 QA13-5: an app-level `heartbeat` frame on staff-session sockets (the client's 10 s "Live" proof).
+export const HEARTBEAT_MS = 5_000;
+const HEARTBEAT_FRAME = JSON.stringify({ type: 'heartbeat' });
 // 00 v1.6 H-1: a newer alert-mode auth for the same device replaces this socket.
 const ALERT_REPLACED = 4409;
 // A builder (alerts_open, catch-up) failed: RFC 6455 "internal error"; no WS_CLOSE code fits.
@@ -179,6 +182,9 @@ export function registerWs(app: FastifyInstance, deps: HubDeps): WsHub {
   // §3.7 revoke / rotation: alert-mode sockets get no event frames, so 00's closeFor never sees them.
   // This runs after commit and before publish; no frame is sent first.
   deps.writer.addAfterCommit((appended) => closeAlertSockets(alerts, appended));
+  // 00 v1.21 HP-6 (QA28 #43): a commit holding StaffDirectoryApplied → `{ type: 'permissions' }` to every staff-session
+  // socket (not one whose session this commit ended: it closes 4401 at publish); the client re-reads its session.
+  deps.writer.addAfterCommit((appended) => pushPermissions(open, appended));
   publishers.set(app, hub.publish);
   hubs.set(app, hub);
   app.register(websocket, {
@@ -234,6 +240,13 @@ function emitReceipt(alerts: AlertMode, log: FastifyBaseLogger, from: ReceiptFro
       log.error({ err, device_id: from.deviceId, alert_id: msg.alert_id }, 'ws receipt listener failed');
     }
   }
+}
+
+function pushPermissions(open: OpenSocket[], appended: PosEvent[]): void {
+  if (!appended.some((event) => event.event_type === 'StaffDirectoryApplied')) return;
+  const ended = new Set(appended.filter((event) => event.event_type === 'SessionEnded').map((event) => String(event.payload.session_id)));
+  const body = JSON.stringify({ type: 'permissions' } satisfies WsServerMessage);
+  for (const live of open) if (live.ctx.kind === 'staff' && !ended.has(live.ctx.sessionId)) live.socket.send(body);
 }
 
 function deliver(open: OpenSocket[], events: PosEvent[]): void {
@@ -357,7 +370,12 @@ function accept(
     counted = auth.deviceId;
     idlePause.socketOpened(deps.db, auth.deviceId);
     // Q8 (§6.17): a pong is a sign of life, so a kitchen screen that only holds its socket stays "seen" (15 s).
-    stopKeepalive = armKeepalive(socket, () => activity.deviceSeen(auth.deviceId, deps.clock.branchNow()));
+    const stopPings = armKeepalive(socket, () => activity.deviceSeen(auth.deviceId, deps.clock.branchNow()));
+    const beat = setInterval(() => socket.send(HEARTBEAT_FRAME), HEARTBEAT_MS); // cleared on close (above)
+    stopKeepalive = () => {
+      stopPings();
+      clearInterval(beat);
+    };
     socket.send(JSON.stringify({ type: 'catch_up', as_of_seq: asOfSeq, state }));
   });
 }

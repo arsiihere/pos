@@ -7,6 +7,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.util.Log
 import com.getcapacitor.JSObject
@@ -56,6 +59,11 @@ class PosNativePlugin : Plugin() {
 
     override fun handleOnDestroy() {
         if (::ipc.isInitialized) ipc.stop()
+    }
+
+    /** 05b v1.0.2 TB-1 (QA25T-2): Android Back, handed to the page (`addListener('back')`); no listener → nothing. */
+    fun back() {
+        notifyListeners(BackKey.EVENT, JSObject())
     }
 
     /** §4.2 `state` event; N-1 `service_started` → the last state + `needs_context: true`. */
@@ -235,6 +243,31 @@ class PosNativePlugin : Plugin() {
         val on = call.getBoolean("on") ?: return call.reject("on is required")
         ipc.send(Ipc.OP_SET_WAKE_LOCK, JSONObject().put("on", on))
         call.resolve()
+    }
+
+    /**
+     * ⚠️ 05b v1.0.3 TB-4 (03b v1.0.46 KR3-20): one short buzz when something on the Pass becomes late. `ms` is clamped
+     * to 1–1000 (the Pass sends 150). Resolves `{ ok }`: false when the device has no vibrator. The VIBRATE permission is
+     * in the manifest (a normal permission: granted at install).
+     */
+    @PluginMethod
+    fun vibrate(call: PluginCall) {
+        if (!allowed(call, "vibrate")) return
+        val ms = (call.getInt("ms") ?: return call.reject("ms is required")).coerceIn(1, 1000).toLong()
+        val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (context.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+        if (vibrator == null || !vibrator.hasVibrator()) return call.resolve(JSObject().put("ok", false))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(ms)
+        }
+        call.resolve(JSObject().put("ok", true))
     }
 
     @PluginMethod

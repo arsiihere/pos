@@ -124,6 +124,9 @@ function applyEvent(tx: Database.Database, event: PosEvent, mode: 'live' | 'catc
     }
     case 'ItemServed': {
       const p = event.payload as ItemServedPayload;
+      // ⚠️ 03c v1.0.26 PQ14-1 (QA14-14): a refund's close → a cancel job per printed, not-done line, slip 'refunded'
+      // (REFUNDED - DON'T COOK), before the lines are marked done below; jobs are live only (D1)
+      if (p.reason === 'refunded' && mode === 'live') for (const id of p.order_item_ids) cancelJob(tx, event, skip, id, null, 'refunded');
       tx.prepare(
         `UPDATE ticket_lines SET done_at = ? WHERE done_at IS NULL AND order_item_id IN (SELECT value FROM json_each(?))`,
       ).run(p.served_at ?? event.recorded_at, JSON.stringify(p.order_item_ids));
@@ -261,16 +264,21 @@ const PRINTED = `EXISTS (SELECT 1 FROM print_jobs j WHERE j.ticket_id = t.ticket
 // v1.0.8 (04 Q-15): a moved void share adds `slip: 'moved'` to the payload (0 extra reads: the field is on the event).
 function applyCancel(tx: Database.Database, event: PosEvent, skip: Skip): void {
   const p = event.payload as ItemRemovedPayload | ItemVoidedPayload;
+  // 03c v1.0.8 §3.3 (04 Q-15 b): the share 04 moved to stock (ItemVoided { disposition: 'moved' }) → the same cancel job
+  // with slip 'moved' (MOVED TO STOCK, §3.5); every other share and every ItemRemoved → no slip field → CANCELLED.
+  const moved = event.event_type === 'ItemVoided' && (p as ItemVoidedPayload).disposition === 'moved';
+  cancelJob(tx, event, skip, p.order_item_id, p.units ?? null, moved ? 'moved' : null);
+}
+
+/** One cancel job for the printed, not-done ticket line of `order_item_id` (1 read); none when there is no such line. */
+function cancelJob(tx: Database.Database, event: PosEvent, skip: Skip, order_item_id: string, units: number | null, slip: 'moved' | 'refunded' | null): void {
   const ticket = tx
     .prepare(
       `SELECT t.ticket_id, t.station_id, t.order_id FROM ticket_lines tl JOIN tickets t ON t.ticket_id = tl.ticket_id
        WHERE tl.order_item_id = ? AND tl.done_at IS NULL AND ${PRINTED}`,
     )
-    .get(p.order_item_id) as { ticket_id: string; station_id: string; order_id: string } | undefined;
+    .get(order_item_id) as { ticket_id: string; station_id: string; order_id: string } | undefined;
   if (ticket === undefined) return;
-  // 03c v1.0.8 §3.3 (04 Q-15 b): the share 04 moved to stock (ItemVoided { disposition: 'moved' }) → the same cancel job
-  // with slip 'moved' (MOVED TO STOCK, §3.5); every other share and every ItemRemoved → no slip field → CANCELLED.
-  const moved = event.event_type === 'ItemVoided' && (p as ItemVoidedPayload).disposition === 'moved';
   insertJobs(skip, ticket.station_id, () =>
     tx
       .prepare(
@@ -278,15 +286,12 @@ function applyCancel(tx: Database.Database, event: PosEvent, skip: Skip): void {
          VALUES (?, 'cancel', NULL, ?, ?, ?, ?, ?)`,
       )
       .run(
-        `${event.event_id}:cancel:1`,
+        // one event cancels one line (ItemRemoved / ItemVoided), or several (a refund's ItemServed): one job id per line
+        slip === 'refunded' ? `${event.event_id}:cancel:${order_item_id}` : `${event.event_id}:cancel:1`,
         ticket.station_id,
         ticket.ticket_id,
         ticket.order_id,
-        JSON.stringify(
-          moved
-            ? { ticket_id: ticket.ticket_id, order_item_id: p.order_item_id, units: p.units ?? null, slip: 'moved' }
-            : { ticket_id: ticket.ticket_id, order_item_id: p.order_item_id, units: p.units ?? null },
-        ),
+        JSON.stringify({ ticket_id: ticket.ticket_id, order_item_id, units, ...(slip === null ? {} : { slip }) }),
         event.recorded_at,
       ),
   );

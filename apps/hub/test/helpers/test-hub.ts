@@ -25,12 +25,14 @@ import { testSecrets } from '../../src/lib/secrets';
 import { createProjectionRegistry } from '../../src/projections/registry';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import type { ConfigClient } from '../../src/sync/config-client';
+import type { OwnerSyncClient } from '../../src/owner-view/cloud-client';
 import { noteCommitted, setStockVersion } from '../../src/sync/stock-version';
 import { buildHubServer, type HubDeps } from '../../src/server';
 import { publisherFor } from '../../src/ws/server';
 import { freshDb } from './db';
 import { aDirectory } from './fixtures';
 import { createLogCapture } from './log-capture';
+import { unreachableOwnerCloud } from './stub-owner-cloud';
 import { stubConfigCloud } from './stub-config-cloud';
 
 const migrationsDir = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
@@ -50,6 +52,8 @@ export async function createTestHub(o?: {
   config?: Partial<HubConfig>;
   testHooks?: { beforeCommit?: () => void; beforePublish?: () => void };
   configClient?: ConfigClient;
+  /** 07 §6.2: default: a cloud that is never reachable (no test reaches the network). */
+  ownerSyncClient?: OwnerSyncClient;
 }): Promise<TestHub> {
   swapBranchConfig(null);
   setStockVersion(0);
@@ -59,6 +63,7 @@ export async function createTestHub(o?: {
   const clock = fixedClock(1_761_000_000_000);
   await runMigrations(fx.db, { dir: migrationsDir, clock });
   const readDb = openReadOnly(fx.path);
+  const ownerReadDb = openReadOnly(fx.path); // 07 §7.1 R6
   const config = testConfig(fx.dir, o);
   // As boot with the step-3 replay over an empty log (03a §3.12).
   const state = createStateHolder<EngineState>(initialEngineState());
@@ -77,6 +82,7 @@ export async function createTestHub(o?: {
     config,
     db: fx.db,
     readDb,
+    ownerReadDb,
     clock,
     ids,
     secrets: testSecrets(),
@@ -101,6 +107,7 @@ export async function createTestHub(o?: {
     authGeneration,
     ownIPv4: ['192.168.10.2'],
     configClient: o?.configClient ?? stubConfigCloud(),
+    ownerSyncClient: o?.ownerSyncClient ?? unreachableOwnerCloud(),
   };
   const capture = createLogCapture();
   deps.logStream = capture.stream;
@@ -121,6 +128,7 @@ export async function createTestHub(o?: {
     logs: () => capture.text(),
     async close() {
       await app.close();
+      ownerReadDb.close();
       readDb.close();
       fx.cleanup();
     },

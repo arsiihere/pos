@@ -2,9 +2,8 @@ import { DomainError, type DeviceType } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import type { HubDeps } from '../server.js';
 import { issueAdminBootstrap } from './bootstrap-tokens.js';
-import { listedAdminDeviceCount } from './device-profile.js';
+import { adminDeviceCount } from './device-profile.js';
 import { qrSvg } from '../lib/qr.js';
-import { currentDirectory } from './guards.js';
 
 // 05a §6.11 (H-7; N-7, R-1, R-2): the recovery link at zero admin devices (M-8). Group `admin-device-public`: a device
 // token of a paired non-kds device, no admin session (00 §3.9). The link is the existing bootstrap path (00 §6.29).
@@ -22,7 +21,7 @@ export function registerRecoveryLinkRoute(app: FastifyInstance, deps: HubDeps): 
       });
     }
     // M-8 count: memory and the directory, no statement.
-    if (listedAdminDeviceCount(currentDirectory(app)) !== 0) {
+    if (adminDeviceCount() !== 0) {
       throw new DomainError('PERMISSION_DENIED', { reason: 'recovery_not_needed' });
     }
     // R-1: any live bootstrap token, whoever issued it (1 statement). No await between this read and the issue.

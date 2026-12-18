@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { hub, pairAs, signInPass, signOut, type Lang } from './03b-support';
+import { untilSignInLanded } from './helpers/dine-ui';
 import { t1Hub } from './hub-driver';
 import { t1Items, t1Key, t1OtherPoint, t1Point, type T1Flow } from './t1-fixture';
 
@@ -90,14 +91,17 @@ export async function passTablet(page: Page, flow: T1Flow, info: TestInfo, lang:
   await signInPass(page, name);
 }
 
-/** The Manager's own phone (listed), signed in with the Manager's PIN. */
+/** The Manager's own phone (listed), signed in with the Manager's PIN; returns once the sign-in has landed (lane-05
+ *  flaky-01: its landing is the phone's home, #/takeaway — a screen the caller opened before it was left by it). */
 export async function managerPhone(page: Page, lang: Lang): Promise<void> {
   const d = hub().devicesT1['managerPhone']!;
   await pairAs(page, { ...d, device_type: 'phone' }, lang);
   const pad = page.locator('.pin__keys');
+  const landed = untilSignInLanded(page);
   for (const digit of '0123') await pad.locator('.btn', { hasText: new RegExp(`^${digit}$`) }).click();
   await pad.locator('.btn--primary').click();
   await expect(pad).toHaveCount(0);
+  await landed;
 }
 
 /** The Pass card of a token. */
@@ -121,8 +125,10 @@ export async function cookLine(card: Locator, name: string): Promise<void> {
   await row.locator('.btn--done').click();
   const undo = row.locator('.btn--undo');
   // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the early-Done confirm is inside the Done button itself (.btn--confirm), not a block
-  await expect(undo.or(row.locator('.btn--confirm'))).toBeVisible();
-  if (!(await undo.isVisible())) await row.locator('.btn--done').click();
+  // ~~inside the Done button~~ ⚠️ 03b v1.0.42 KQ24-2: the ask is an overlay over the Done box in the page layer (`.pl__ask`), its tap the confirm
+  const ask = row.page().locator('.pl__ask.btn--confirm');
+  await expect(undo.or(ask)).toBeVisible();
+  if (!(await undo.isVisible())) await ask.click();
   await expect(undo).toBeVisible();
 }
 

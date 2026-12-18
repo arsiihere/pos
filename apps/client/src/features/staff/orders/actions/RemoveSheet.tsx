@@ -9,7 +9,9 @@ import type { RemoveItemsPayload, SeatingLine } from '../contracts';
 import { definitiveRefusal } from '../../tables/errors';
 import { showOrderError, Sheet, voidOffered, type LineOrder } from '../view/LineActions';
 import { VoidButton } from '../../../voids/ui';
-import { atStageOne, lineStage, stageText } from '../view/stage';
+import { reasonPayload, reasonReady, RemoveReason, takesLastLine, type RemoveReasonState } from '../../../voids/RemoveReason';
+import { lineStage, removeBlock, stageText } from '../view/stage';
+import { isWeighed, qtyText } from '../../../../i18n/line-qty';
 
 // 02b v1.0.11 §8 Table view, §3.5, §6.2 (frame 02b-D31 Remove): remove units of one order's lines before the kitchen
 // starts (stage 1), free, no approval. A line past stage 1 points to Void (04 §8: the line's own Void sheet, for the
@@ -48,8 +50,13 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
     });
   };
   const total = pending === null ? [...units.values()].reduce((a, b) => a + b, 0) : pending.payload.lines.reduce((a, l) => a + (l.units ?? 0), 0);
+  // ⚠️ 02b v1.0.64 DN-B90: the last live line goes (the order is cancelled) → a reason first
+  const [why, setWhy] = useState<RemoveReasonState>({ reason: null, note: '' });
+  const asksWhy = pending === null ? takesLastLine(order.lines, units) : pending.payload.reason !== undefined;
+  const whyOk = !asksWhy || pending !== null || reasonReady(why);
   const send = async () => {
-    if (total === 0 || busy) return;
+    if (total === 0 || busy || !whyOk) return;
+    const reason = asksWhy ? reasonPayload(why) : null;
     const attempt = pending ?? {
       commandId: newUlid(),
       payload: {
@@ -57,6 +64,7 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
         ...(order.seating_id === undefined ? {} : { seating_id: order.seating_id }),
         // 02b v1.0.21 §8 (STAB-5): n of a grouped row = n of its parts, one unit each
         lines: [...units].flatMap(([order_item_id, n]) => partEntries(order.lines, order_item_id, n)),
+        ...(reason === null ? {} : { reason }),
       },
     };
     setPending(attempt);
@@ -76,6 +84,16 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
     }
     setPending(null);
     setUnits(new Map());
+    // ⚠️ 02b QA19-7 (lead ruling): its kitchen ticket printed — past stage 1, so a void (04's request path: approval,
+    // Money trail, Voids, the cancel slip). The sheet says so and opens the Void sheet for that line.
+    const e = answer.error;
+    if (e.kind === 'api' && e.code === 'ITEM_WRONG_STAGE' && e.details['stage'] === 'printed') {
+      const printed = order.lines.find((l) => l.order_item_id === e.details['order_item_id']);
+      shell.toasts.show({ text: t('remove.printed'), tone: 'warn' });
+      onChanged();
+      if (printed !== undefined && onVoid !== undefined && voidOffered(shell, printed, order)) onVoid(printed);
+      return;
+    }
     showOrderError(shell, answer.error, onChanged);
   };
   return (
@@ -90,7 +108,7 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
           <button type="button" className="btn" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button type="button" className="btn btn--tone c-danger" disabled={total === 0 || busy} onClick={() => void send()}>
+          <button type="button" className="btn btn--tone c-danger" disabled={total === 0 || busy || !whyOk} onClick={() => void send()}>
             <Ico name="x" />
             {fill(t('remove.n'), { n: String(total) })}
           </button>
@@ -99,13 +117,14 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
     >
       <div className="pick">
         {rows.map((line) => {
-          if (!atStageOne(line, order.lines)) {
+          const block = removeBlock(line, order.lines); // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the hub's own check and its words
+          if (block !== null) {
             return (
-              <div key={line.order_item_id} className="ckr" aria-disabled="true" data-line={line.order_item_id}>
+              <div key={line.order_item_id} className="ckr" aria-disabled="true" data-line={line.order_item_id} data-remove-block={block}>
                 <span className="chk" />
                 <span>
                   <b>{line.name}</b>
-                  <small>{t('remove.use_void')}</small>
+                  <small>{t(block === 'printed' ? 'remove.printed_void' : 'remove.use_void')}</small>
                 </span>
                 {onVoid !== undefined && voidOffered(shell, line, order) ? (
                   <VoidButton approval={approval} onClick={() => onVoid(line)} />
@@ -119,7 +138,10 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
           const on = n !== undefined;
           const stage = lineStage(line);
           const stageWord = stage === null ? '' : stageText(stage, shell.clock.utcOffsetMs);
-          const sub = on
+          // ⚠️ 05 v1.0.94 D7G-1: a weighed line reads its weight ("1.25 kg"), never "1 of 1"
+          const sub = on && isWeighed(line)
+            ? (qtyText({ ...line, units: line.live_units }) ?? '')
+            : on
             ? fill(t('remove.of'), { n: String(n), m: String(line.live_units) })
             : line.line_kind === 'deal'
               ? fill(t('remove.parts_follow'), { stage: t('stage.later') })
@@ -163,6 +185,7 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
           );
         })}
       </div>
+      {asksWhy && <RemoveReason state={why} onChange={setWhy} disabled={pending !== null} />}
     </Sheet>
   );
 }

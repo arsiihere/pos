@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CloudAdmin, MenuItem, ModifierGroup, ModifierGroupBranch } from '../../../api/cloud-admin';
-import { BranchRow } from '../../../components/BranchRow';
+import { BranchRow, useRowSave, type RegisterRowSave } from '../../../components/BranchRow';
 import { Icon } from '../../../components/Icon';
 import { Switch } from '../../../components/Switch';
 import { fill } from '../../../i18n/en';
@@ -52,19 +52,19 @@ export function ChoiceBranchRow({
   entry,
   items,
   menuDone,
-  down,
   archived = false,
   onDirty,
+  register,
 }: {
   api: CloudAdmin;
   group: ModifierGroup;
   entry: ModifierGroupBranch;
   items: ReadonlyMap<string, MenuItem>;
   menuDone: boolean;
-  down: boolean;
   // An archived group's rows are shown, not edited (a PUT would get 422 modifier_group_id archived, §6.12a).
   archived?: boolean;
   onDirty: (branchId: string, dirty: boolean) => void;
+  register: RegisterRowSave;
 }) {
   const branchName = useBranchName();
   // The group as last read: a stale row's Reload rebuilds from the fresh option list too.
@@ -141,7 +141,7 @@ export function ChoiceBranchRow({
     else reset(next, fresh);
   }
 
-  async function save() {
+  async function save(): Promise<boolean> {
     setError(undefined);
     setPriceError(null);
     const bad = diff.find((d) => Number.isNaN(d.price_minor_override) || (d.price_minor_override ?? 0) > MAX_PRICE);
@@ -150,7 +150,7 @@ export function ChoiceBranchRow({
         id: bad.option_id,
         text: t('choice_group.price_invalid'),
       });
-      return;
+      return false;
     }
     setBusy(true);
     const result = await api.putModifierGroupBranch(group.modifier_group_id, stored.branch_id, {
@@ -160,7 +160,7 @@ export function ChoiceBranchRow({
     setBusy(false);
     if (result.ok) {
       reset(result.data.branch);
-      return;
+      return true;
     }
     const code = apiCode(result.error);
     if (code === 'CONFIG_STALE') setStale(true);
@@ -179,7 +179,10 @@ export function ChoiceBranchRow({
     } else if (code === 'MODIFIER_GROUP_NOT_FOUND') setError(t('choice_group.gone_title'));
     else if (code === 'BRANCH_NOT_FOUND') setError(t('choice_group.branch_gone'));
     else setError(errorText(result.error) ?? undefined);
+    return false;
   }
+  // ⚠️ 01c v1.8 ST-5: the page Save saves this row
+  useRowSave(register, stored.branch_id, dirty, save);
 
   const offeredCount = options.filter((o) => draft[o.option_id]?.offered !== false).length;
   const chips = (
@@ -225,10 +228,9 @@ export function ChoiceBranchRow({
       chips={chips}
       dirty={dirty}
       busy={busy}
-      disabled={down}
       stale={stale}
       error={error}
-      onSave={() => void save()}
+      problem={priceError !== null}
       onReload={() => void reread()}
     >
       {f1 && (

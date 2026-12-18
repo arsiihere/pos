@@ -202,23 +202,34 @@ export function TkQty({ value, min = 1, max, onChange }: { value: number; min?: 
  * unless a text field or a button has the focus (a button's own Enter stays that button's).
  */
 export function TkSheet({ onEnter, sheet, onClose, labelledBy = 'opt-t', children }: { onEnter(): void; sheet: boolean; onClose(): void; labelledBy?: string; children: ReactNode }) {
-  const enter = useRef(onEnter);
-  enter.current = onEnter;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || e.defaultPrevented) return;
-      const at = document.activeElement;
-      if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) return;
-      if (at instanceof HTMLButtonElement && !at.classList.contains('dlg__x')) return;
-      e.preventDefault();
-      enter.current();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  useEnterPrimary(onEnter, true);
   return (
     <Dialog sheet={sheet} labelledBy={labelledBy} onClose={onClose} className="dlg--w tk-sheet">
       {children}
     </Dialog>
   );
+}
+
+/**
+ * Enter = the sheet's primary while `on` (the desk's TkSheet; ⚠️ 02b v1.0.52 DN-B62 (QA17-6): the tablet's item dialog
+ * too) — unless a text field has the focus.
+ */
+export function useEnterPrimary(onEnter: () => void, on: boolean): void {
+  const enter = useRef(onEnter);
+  enter.current = onEnter;
+  useEffect(() => {
+    if (!on) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.defaultPrevented) return;
+      const at = document.activeElement;
+      if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) return;
+      // ⚠️ 05 v1.0.74 QA16-3 (MAJOR): Enter = the primary ("Add to order") always — a focused option chip, size or
+      // stepper never takes the key (tap Hot, then Enter unticked Hot and the Karahi reached the kitchen with no spice).
+      // The default is stopped so the browser never "clicks" the focused button too; one add, whatever has the focus.
+      e.preventDefault();
+      enter.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [on]);
 }

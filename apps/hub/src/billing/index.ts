@@ -64,6 +64,7 @@ import { billingProjection } from './projections/billing.js';
 import { shiftsProjection } from './projections/shifts.js';
 import { covers, registerBillQuery } from './queries/bill.js';
 import { billTileMarks } from './tile-marks.js';
+import { refundedTileMarks } from './refunded-tile-marks.js'; // ⚠️ 02a v1.1.20 DN-58 (QA14-14)
 import { registerBillPrintersQuery } from './queries/bill-printers.js'; // task 27
 import { registerOpenBillsQuery } from './queries/open-bills.js';
 import { registerBillByCodeQuery } from './queries/bill-by-code.js';
@@ -74,6 +75,8 @@ import { registerShiftQuery } from './queries/shift.js';
 import { registerVarianceReasonQuery } from './queries/variance-reason.js'; // ⚠️ 05 v1.0.46 DB-44
 import { registerRequestNoteQuery } from './queries/request-note.js'; // ⚠️ 05 v1.0.56 L3
 import { registerDiscountPreviewQuery } from './queries/discount-preview.js'; // ⚠️ 05 v1.0.57 P9
+import { registerSplitPreviewQuery } from './queries/split-preview.js'; // ⚠️ 05 v1.0.86 QA23-2
+import { registerRemovePreviewQuery } from './queries/remove-preview.js'; // ⚠️ 05 v1.0.93 D7F-3
 // ⚠️ 05 v1.0.41 DB-1, DB-4, DB-5 / 05a CD-2 (owner 2026-11-29 DESK-BUILD): payment modes, To verify, card settlement
 import { registerDeskMoneyCommands } from './commands/desk-money.js';
 import { registerDeskMoneyQueries } from './queries/desk-money.js';
@@ -100,6 +103,8 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerVarianceReasonQuery(app); // ⚠️ 05 v1.0.46 DB-44: the variance card's reason and note
   registerRequestNoteQuery(app); // ⚠️ 05 v1.0.56 L3: every manager card's reason and note
   registerDiscountPreviewQuery(app); // ⚠️ 05 v1.0.57 P9 (R6-11): the discount sheet's real new total
+  registerRemovePreviewQuery(app); // ⚠️ 05 v1.0.93 D7F-3: the Remove dialogs' "Bill goes from … to …"
+  registerSplitPreviewQuery(app); // ⚠️ 05 v1.0.86 QA23-2: the split sheet's quote, SetSplits' own
   // ⚠️ 05 v1.0.41 DB-18: the desk-guard read for advances
   registerAdvancesTodayQuery(app);
   // task 12 (§6.5): SetSplits
@@ -187,6 +192,7 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerOpenOrderBillChanged(deps.writer);
   // task 33 (§6.30, row T-4, R-30 / G-30): the table-tile marks reader, before listen (buildHubServer runs before it)
   registerTileMarks(billTileMarks);
+  registerTileMarks(refundedTileMarks); // ⚠️ 02a v1.1.20 DN-58 (QA14-14): "Refunded" on the tablet
   app.addHook('onClose', async () => {
     stopAudiences();
     bindHoldFrames(null);
@@ -221,6 +227,7 @@ export const BILL_STREAM: readonly string[] = [
   'UnsentLinesPacked', // ⚠️ 05 v1.0.48 QB-13; ⚠️ 05 v1.0.50 S6: no longer written, still readable (R29)
   'CardMachineReleased', // ⚠️ 05 v1.0.49 QC-3
   'BillTakenOver', // ⚠️ 05 v1.0.50 S2
+  'HeldLinesRemoved', // ⚠️ 05 v1.0.72 QA14-12
   'CheckBillPrinted',
   'BillSplitsSet',
   'DiscountFrozen',

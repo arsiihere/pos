@@ -9,7 +9,7 @@ import { defineCommand } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { replayEngine } from '../../src/engine-host/replay';
 import { doneItemCommand, startItemCommand } from '../../src/kds/commands/start-done';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { COOK, FX, append, appendOrder, cookDirectory, fireLines, fixtureMenu, openDay, pairKds, serveLines, signInCook } from './fixtures';
@@ -230,7 +230,8 @@ describe('[03b §6.1] StartItem', () => {
   it('[03b #2] unfired → added; single_tap → cooking; exited order → out_of_engine; unknown → ORDER_NOT_FOUND { order_id: null }; staff with / without run-pass', async () => {
     const pass = await cook();
     firedOrder({ U1: FX.naan }, { fire: false });
-    expect((await start(pass, 'U1')).error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'U1', stage: 'added' } });
+    // ⚠️ 03b v1.0.33 KQ18-4: an unfired line says so, with its planned fire (the Pass's "Due 1:38 · Start now?")
+    expect((await start(pass, 'U1')).error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'U1', stage: 'added', fired: false, due_at: engine().lines.U1!.fire_ms } });
 
     firedOrder({ T1: 'I_ST' });
     expect(engine().lines.T1).toMatchObject({ stage: 'added', fired_at: expect.any(Number) });
@@ -318,6 +319,41 @@ describe('[03b §6.1] StartItem', () => {
   });
 });
 
+// ------------------------------------------------------------------------------------------- ⚠️ 03b v1.0.33 KQ18-4
+
+describe('[03b v1.0.33 KQ18-4; QA18-4] StartItem { early: true } — the Pass\'s "Due 1:38 · Start now?"', () => {
+  it('an unfired line fires NOW with its ticket (its order\'s other unfired lines at its station, one FireDispatched pulled) and the tapped line starts; another station\'s line stays unfired', async () => {
+    const pass = await cook();
+    const order_id = firedOrder({ E1: FX.naan, E2: FX.naan, E3: 'I_ONE' }, { fire: false });
+    expect(engine().lines.E1).toMatchObject({ stage: 'added', fired_at: null });
+    const due = engine().lines.E1!.fire_ms;
+    expect(due).not.toBeNull();
+    // without early: refused, and it says the line has not fired and when it is due — never a silent "Not due yet"
+    const refused = await start(pass, 'E1');
+    expect(refused.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'E1', stage: 'added', fired: false, due_at: due } });
+    // Done on it says the same (the Pass offers Start now?, never "Mark done anyway")
+    expect((await done(pass, 'E1')).error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'E1', stage: 'added', fired: false, due_at: due } });
+
+    hub.clock.advance(1_000);
+    const now = hub.clock.branchNow();
+    const r = await send(pass, 'StartItem', { order_item_id: 'E1', early: true });
+    expect(r.status).toBe(200);
+    expect(r.result).toEqual({ started: ['E1'], fired: ['E1', 'E2'] });
+    expect(r.events.map((e) => [e.event_type, e.stream_id])).toEqual([
+      ['FireDispatched', FX.station],
+      ['ItemStarted', order_id],
+    ]);
+    expect(r.events[0]!.payload).toEqual({ station_id: FX.station, order_item_ids: ['E1', 'E2'], load_id: null, due_at: now, reason: 'pulled' });
+    expect(engine().lines.E1).toMatchObject({ stage: 'cooking', fired_at: expect.any(Number), started_at: now });
+    expect(engine().lines.E2).toMatchObject({ stage: 'added', fired_at: expect.any(Number) });
+    expect(engine().lines.E3).toMatchObject({ stage: 'added', fired_at: null });
+    // a fired line: early changes nothing (a plain Start)
+    const again = await send(pass, 'StartItem', { order_item_id: 'E2', early: true });
+    expect(again.status).toBe(200);
+    expect(again.events.map((e) => e.event_type)).toEqual(['ItemStarted']);
+  });
+});
+
 // ------------------------------------------------------------------------------------------- DoneItem
 
 describe('[03b §6.2] DoneItem', () => {
@@ -326,7 +362,7 @@ describe('[03b §6.2] DoneItem', () => {
     const order_id = firedOrder({ L1: FX.naan }); // naan: cook 5 min, fresh
     const early = await done(station, 'L1');
     expect(early.status).toBe(409);
-    expect(early.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'L1', stage: 'added' } });
+    expect(early.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'L1', stage: 'added', fired: true } });
 
     await start(station, 'L1');
     hub.clock.advance(2 * MIN); // 120 000 < 0.5 × 300 000
@@ -375,7 +411,7 @@ describe('[03b §6.2] DoneItem', () => {
 
     // single_tap / two_tap fresh fired added → "Tap Start first"
     firedOrder({ N1: 'I_ST' });
-    expect((await done(pass, 'N1')).error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'N1', stage: 'added' } });
+    expect((await done(pass, 'N1')).error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'N1', stage: 'added', fired: true } });
   });
 
   it('[03b #10] two Done taps → the second is ITEM_WRONG_STAGE { stage: done }; other station → PERMISSION_DENIED; unknown → ORDER_NOT_FOUND', async () => {
@@ -524,5 +560,29 @@ describe('[03b §3.2] b8 review fixes', () => {
     expect(r.events.map((e) => e.event_type)).toEqual(['ItemStarted', 'ItemStarted', 'ReservationsShifted']);
     expect(r.events[2]).toMatchObject({ stream_type: 'station', stream_id: BL, payload: expected!.payload });
     expectRebuildEqualsLive();
+  });
+});
+
+// ------------------------------------------------------------------------------------------- 03a v1.2.24 LN-10
+
+// ⚠️ 03a v1.2.24 LN-10 / 03b v1.0.48 KQ28-6 (owner ruling 17): a counter line is started at its fire and done by the
+// Pass's Ready tap — no "Done already?" ask (nothing cooks); a kitchen station keeps the ask (#5 above).
+describe('[03a v1.2.24 LN-10] DoneItem on a counter line', () => {
+  it('a counter station\'s line started at its fire is done by one tap at once — no ITEM_DONE_CONFIRM_REQUIRED; a kitchen line still asks', async () => {
+    const e = currentConfigEntry()!;
+    swapBranchConfig({ ...e, config: { ...e.config, stations: e.config.stations.map((s) => (s.station_id === ST ? { ...s, is_counter: true } : s)) } });
+    const order_id = firedOrder({ C1: 'I_ST', K1: FX.naan });
+    const at = hub.clock.branchNow();
+    append(hub, [
+      { stream_type: 'order', stream_id: order_id, event_type: 'ItemStarted', payload: { order_item_id: 'C1', started_at: at, source: 'inferred' } },
+      { stream_type: 'order', stream_id: order_id, event_type: 'ItemStarted', payload: { order_item_id: 'K1', started_at: at, source: 'tap' } },
+    ]);
+    hub.clock.advance(5_000);
+    const r = await done(kds(ST), 'C1');
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.result).toEqual({ done: ['C1'] });
+    expect(engine().lines.C1!.stage).toBe('done');
+    const k = await done(kds(FX.station), 'K1');
+    expect(k.error?.code).toBe('ITEM_DONE_CONFIRM_REQUIRED');
   });
 });

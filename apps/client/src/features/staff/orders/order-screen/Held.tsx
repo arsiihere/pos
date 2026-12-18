@@ -5,7 +5,7 @@ import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { useShell } from '../../shell/hooks';
-import { freeOrderHref, orderHref } from '../../shell/routes';
+import { orderHref } from '../../shell/routes';
 import { floorHref } from '../../tables/map/filters';
 import type { Draft } from '../contracts';
 import { MONEY_DIR, money } from '../money';
@@ -14,12 +14,13 @@ import { useDrafts } from './OrderScreen';
 import { toCart } from '../send/send';
 import { createStockMirror } from '../live/stock-mirror';
 import { newUlid } from '../../../../app/ulid';
-import { heldOnDevice } from './held-list';
+import { heldDineHref, heldOnDevice } from './held-list';
 import { hideName, hidePhone } from '../takeaway/mask';
 import { TakeawayHome } from '../takeaway/TakeawayHome';
 import { TkIco } from '../takeaway/icons';
 import { Ico } from '../../../alerts/ui';
 import type { Cart } from './cart';
+import { RefusedRound, useRefusedRounds } from '../queue/QueuedPaidNotice';
 
 // 02-S08 Held (02b §8 Ordering screen "Hold (device draft)"; CHANGES Q11): the orders held on this screen, newest
 // first; Resume opens it again (no longer held), Discard drops it. A held draft does not keep the table locked (the
@@ -154,16 +155,17 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
       await drafts.put({ ...open, cart: { ...into, lines: [...into.lines, ...held.lines] }, updated_at: Math.floor(shell.clock.nowMs()) }).catch(() => undefined);
       await drafts.remove(d.draft_id).catch(() => undefined);
     } else await drafts.put({ ...d, held: false }).catch(() => undefined);
-    if (d.free_table === true && d.table_id !== undefined) return navigate(freeOrderHref(d.table_id, d.party_size ?? 1));
     // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): the route carries the draft's table — a seating gone meanwhile offers the table's
-    // current order or Back, never a dead end
-    navigate(orderHref(d.order_type, d.order_type === 'dine_in' ? (d.seating_id ?? d.draft_id) : d.draft_id, null, d.order_type === 'dine_in' ? (d.table_id ?? null) : null));
+    // current order or Back, never a dead end (⚠️ 02a v1.1.33 DN-102: `heldDineHref`, with Open orders)
+    navigate(d.order_type === 'dine_in' ? heldDineHref(d) : orderHref(d.order_type, d.draft_id));
   };
   const discard = async (d: Draft) => {
     await drafts.remove(d.draft_id).catch(() => undefined);
     setList((l) => (l ?? []).filter((x) => x.draft_id !== d.draft_id));
   };
   const rows = list ?? [];
+  // ⚠️ 02b QA19-33: a refused queued round waits here too (its card: Start a new bill / Seat again / Discard)
+  const refused = useRefusedRounds();
   const tableName = (table_id: string | undefined): string | null => {
     const map = shell.live.part('tables') as { floors?: Array<{ zones: Array<{ tables: Array<{ table_id: string; name: string }> }> }> } | undefined;
     for (const f of map?.floors ?? []) for (const z of f.zones) for (const tb of z.tables) if (tb.table_id === table_id) return tb.name;
@@ -247,10 +249,13 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
           {t('shell.back')}
         </button>
         <h2>{t('held.title')}</h2>
-        <span className="cnt num">{rows.length}</span>
+        <span className="cnt num">{rows.length + refused.length}</span>
         <span className="end muted">{t(shared ? 'h.shared' : 'held.on_device')}</span>
       </div>
       <div className="lcard__b">
+        {refused.map((r) => (
+          <RefusedRound key={r.e.entry_id} e={r.e} kind={r.kind} tile={r.tile} drafts={drafts} />
+        ))}
         {rows.map((d) => {
           const cart = config === null ? null : toCart(d.cart, newUlid);
           const total = cart === null || config === null ? null : cartTotal(config, cart, units);

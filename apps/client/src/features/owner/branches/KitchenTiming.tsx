@@ -15,7 +15,9 @@ import { formatMinutes, parseMinutes } from '../minutes';
 // 01a v2.4.3 (03b v1.0.3 §4.5 A-2, owner ruling P15-1 (a) 2026-11-11): the Ready window (15–300 s) and KDS offline
 // (10–300 s) are typed in whole seconds (10 s is not two-decimal minutes); the served estimate stays in minutes.
 // 01a v2.7.3 §8.1 PT-4 (STAB-5): show_part_times_to_customers is a switch, like returns_boost
-type NumericKey = Exclude<keyof BranchEngineSettings, 'returns_boost' | 'comp_reason_chips' | 'served_estimate_ms' | 'show_part_times_to_customers' | 'max_delay_default_ms' | 'takeaway_slip_on_send'>;
+// ⚠️ 08c (01b row B-1): comp_reason_chip_kinds is not a number either (type only; the chips editor is 08c u1's)
+type NumericKey = Exclude<keyof BranchEngineSettings, 'returns_boost' | 'comp_reason_chips' | 'comp_reason_chip_kinds' | 'served_estimate_ms' | 'show_part_times_to_customers' | 'max_delay_default_ms' | 'takeaway_slip_on_send'
+  | 'inventory_variance_pct_bp' | 'inventory_variance_value_minor' | 'pass_vibrate' | 'pass_sound'>; // [08d cl1] variance thresholds: the branch settings page's (u0), not kitchen timing
 const storedOf = (base: BranchEngineSettings, key: NumericKey): number => base[key];
 interface Spec {
   key: NumericKey;
@@ -58,6 +60,8 @@ const ORDERING: Spec[] = [
 const KDS: Spec[] = [
   { key: 'ready_window_ms', kind: 'sec', min: 15_000, max: 300_000, label: 'branches.timing.ready_window_ms' },
   { key: 'kds_offline_ms', kind: 'sec', min: 10_000, max: 300_000, label: 'branches.timing.kds_offline_ms' },
+  // ⚠️ 03b v1.0.46 KR3-18 (01a A-4): a cooking dish is late on the Pass at this percent of its cooking time (110–400)
+  { key: 'dish_late_pct', kind: 'pct', min: 110, max: 400, label: 'branches.timing.dish_late_pct' },
 ];
 const SPECS: Spec[] = [...WEIGHTS, ...PADDINGS, ...OTHERS, ...ORDERING, ...KDS];
 // 03b §4.5 A-1: the served estimate, 1–30 min, or Off (null).
@@ -80,6 +84,9 @@ export type EngineState = Record<NumericKey, string> & {
   served_estimate_on: boolean;
   max_delay_default_ms: string;
   max_delay_unlimited: boolean;
+  /** ⚠️ 03b v1.0.46 KR3-20 (01a A-4): the Pass's buzz and sound when something becomes late */
+  pass_vibrate: boolean;
+  pass_sound: boolean;
 };
 
 export function engineState(base: BranchEngineSettings): EngineState {
@@ -90,6 +97,8 @@ export function engineState(base: BranchEngineSettings): EngineState {
     served_estimate_ms: formatMinutes(base.served_estimate_ms ?? SERVED_DEFAULT_MS),
     max_delay_default_ms: formatMinutes(base.max_delay_default_ms ?? MAX_DELAY.fallback),
     max_delay_unlimited: base.max_delay_default_ms === null,
+    pass_vibrate: base.pass_vibrate,
+    pass_sound: base.pass_sound,
   } as EngineState;
   for (const spec of SPECS) state[spec.key] = formatOf(spec, storedOf(base, spec.key));
   return state;
@@ -127,6 +136,8 @@ export function enginePatch(
   }
   if (state.returns_boost !== base.returns_boost) patch['returns_boost'] = state.returns_boost;
   if (state.show_part_times_to_customers !== base.show_part_times_to_customers) patch['show_part_times_to_customers'] = state.show_part_times_to_customers;
+  if (state.pass_vibrate !== base.pass_vibrate) patch['pass_vibrate'] = state.pass_vibrate;
+  if (state.pass_sound !== base.pass_sound) patch['pass_sound'] = state.pass_sound;
   // Off sends null and the box is not checked; On checks the box like the other times.
   if (!state.served_estimate_on) {
     if (base.served_estimate_ms !== null) patch['served_estimate_ms'] = null;
@@ -155,6 +166,8 @@ export function enginePatch(
 export const engineFieldLabel = (key: string): string | undefined => {
   if (key === 'returns_boost') return t('branches.timing.returns_boost');
   if (key === 'show_part_times_to_customers') return t('branches.timing.part_times');
+  if (key === 'pass_vibrate') return t('branches.timing.pass_vibrate');
+  if (key === 'pass_sound') return t('branches.timing.pass_sound');
   if (key === 'served_estimate_ms') return t('branches.timing.served_estimate_ms');
   if (key === 'max_delay_default_ms') return t('branches.timing.max_delay_default_ms');
   const spec = SPECS.find((s) => s.key === key);
@@ -291,6 +304,18 @@ export function KitchenTiming({
             <span className="pos-field__help">{t('branches.timing.served_estimate_help')}</span>
             {errors['served_estimate_ms'] !== undefined && <span className="pos-field__error">{errors['served_estimate_ms']}</span>}
           </div>
+          {/* ⚠️ 03b v1.0.46 KR3-20 (01a A-4): the Pass's buzz (on by default) and its short sound (off by default) */}
+          {(['pass_vibrate', 'pass_sound'] as const).map((key) => (
+            <div key={key} className="pos-field" data-field={key}>
+              <span className="pos-field__label">{t(`branches.timing.${key}`)}</span>
+              <Switch
+                checked={state[key]}
+                name={t(`branches.timing.${key}`)}
+                label={t(state[key] ? 'branches.timing.returns_on' : 'branches.timing.returns_off')}
+                onChange={(next) => onChange({ ...state, [key]: next })}
+              />
+            </div>
+          ))}
         </div>
       </div>
     </section>

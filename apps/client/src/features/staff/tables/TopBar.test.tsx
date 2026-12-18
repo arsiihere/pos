@@ -137,7 +137,8 @@ describe('[02a §8 Top bar] TopBar', () => {
         <PhoneTabs tabs={tabs} current="takeaway" />
       </>,
     );
-    expect(names(m.container.querySelector('header.ph-top')!)).toEqual(['Requests1', 'Inbox2']);
+    // ⚠️ 02b v1.0.62 DN-B86 (QA25T-14): the avatar is a button (it opens Me)
+    expect(names(m.container.querySelector('header.ph-top')!)).toEqual(['Requests1', 'Inbox2', 'A']);
     expect(m.container.querySelector('header.ph-top h1')?.textContent).toBe('Tables');
     expect(m.container.querySelector('header.ph-top .av')?.textContent).toBe('A');
     expect(m.container.querySelector('header.top')).toBeNull();
@@ -178,5 +179,25 @@ describe('[02a §8 Top bar] FloorControl', () => {
     expect(pick).toHaveBeenCalledWith('F2');
     m.render(<FloorControl floors={[]} selected={null} onSelect={pick} />);
     expect(m.container.querySelector('.seg')).toBeNull();
+  });
+});
+
+// ⚠️ 05 v1.0.80 QA19-16: the screen tabs stand still — the Cash desk tab keeps its count's room on its own screen (the
+// count is hidden there, never removed), so the tabs after it do not move when Cash desk is opened.
+describe('[05 v1.0.80 QA19-16] the waiting count keeps its room on the current tab', () => {
+  it('the Cash desk tab carries its count on every screen; on its own one the count is hidden (aria-hidden, the held class)', () => {
+    const tabs = [
+      { key: 'takeaway' as const, path: '/takeaway', label: 'Takeaway', hint: null },
+      { key: 'cashier' as const, path: '/bills', label: 'Cash desk', hint: null, count: 4 },
+    ];
+    m = mount();
+    m.render(<TopBar {...props({ tabs, currentTab: 'takeaway' })} />);
+    const count = () => m.container.querySelector<HTMLElement>('header.top nav.tabs-top a[href="#/bills"] .tk-count');
+    expect(count()!.textContent).toBe('4');
+    expect(count()!.className).not.toContain('tk-count--held');
+    m.render(<TopBar {...props({ tabs, currentTab: 'cashier' })} />);
+    expect(count(), 'its room stays on Cash desk itself').not.toBeNull();
+    expect(count()!.className).toContain('tk-count--held');
+    expect(count()!.getAttribute('aria-hidden')).toBe('true');
   });
 });

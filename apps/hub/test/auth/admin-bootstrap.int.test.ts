@@ -68,7 +68,8 @@ describe('first-admin bootstrap', () => {
     for (const staff of directory.staff) if (staff.staff_id === 'S_MGR') staff.denied_permissions = ['manage-staff', 'manage-fiscal-settings', 'close-business-day'];
     await seedDirectory(hub, directory);
     const owner = await bootstrap(hub, issue(hub).token, 'S_OWNER', PIN.a);
-    expect(owner.json().data.permissions).toEqual({ 'manage-devices': true, 'manage-staff': true, 'manage-fiscal-settings': true, 'close-business-day': true });
+    // ⚠️ 08c v1.1 (00 row H-1): + view-reports (allowed or requires_approval)
+    expect(owner.json().data.permissions).toEqual({ 'manage-devices': true, 'manage-staff': true, 'manage-fiscal-settings': true, 'close-business-day': true, 'view-reports': true });
     // 05a §3.5: `/admin/auth` signs in only on a listed device, and only its people
     const tablet = pairDevice(hub, { type: 'tablet', profile: { access: 'listed', staff_ids: ['S_MGR'], screens: ['manager'] } });
     const manager = await hub.app.inject({
@@ -78,7 +79,7 @@ describe('first-admin bootstrap', () => {
       payload: { staff_id: 'S_MGR', pin: PIN.b },
     });
     expect(manager.statusCode).toBe(200);
-    expect(manager.json().data.permissions).toEqual({ 'manage-devices': true, 'manage-staff': false, 'manage-fiscal-settings': false, 'close-business-day': false });
+    expect(manager.json().data.permissions).toEqual({ 'manage-devices': true, 'manage-staff': false, 'manage-fiscal-settings': false, 'close-business-day': false, 'view-reports': true });
   });
 
   it('[05 R-37] each of manage-fiscal-settings and close-business-day is true or false on its own in the admin permissions', async () => {
@@ -95,7 +96,8 @@ describe('first-admin bootstrap', () => {
       const tablet = pairDevice(hub, { type: 'tablet', profile: { access: 'listed', staff_ids: ['S_MGR'], screens: ['manager'] } });
       const manager = await hub.app.inject({ method: 'POST', url: '/admin/auth', headers: { authorization: `Bearer ${tablet.token}` }, payload: { staff_id: 'S_MGR', pin: PIN.b } });
       expect(manager.statusCode, denied).toBe(200);
-      expect(manager.json().data.permissions, denied).toEqual({ 'manage-devices': true, 'manage-staff': true, ...want });
+      // ⚠️ 08c v1.1 (00 row H-1): + view-reports
+      expect(manager.json().data.permissions, denied).toEqual({ 'manage-devices': true, 'manage-staff': true, 'view-reports': true, ...want });
     }
   });
 });

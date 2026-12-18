@@ -8,6 +8,19 @@ import { timeText } from './labels';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
 import { Ico, OpenCard, Ring, RowCard, initial, isRequest, tableOf } from './ui';
+import { dayText, hubMidnight, isoDay } from '../audit/days';
+import { oneNoApprover } from './one-state';
+
+/**
+ * ⚠️ 05 v1.0.83 QA21-F2b: the inbox's day header follows the business day, never the calendar day.
+ * ⚠️ 05 v1.0.86 QA23-4: a closed business day (no day open since) is labelled as such — "Business day · Sat 12 Dec ·
+ * closed" — even on its own calendar date; never "Today".
+ */
+export function todayHeader(businessDate: string | null, nowMs: number, utcOffsetMs: number, closed = false): string {
+  if (businessDate === null || (!closed && businessDate === isoDay(nowMs, utcOffsetMs))) return t('alerts.today');
+  const [y, m, d] = businessDate.split('-').map(Number) as [number, number, number];
+  return fill(t(closed ? 'alerts.today_business_closed' : 'alerts.today_business'), { date: dayText(hubMidnight(y, m - 1, d, utcOffsetMs), utcOffsetMs) });
+}
 
 // 01d §8.1, §6.7 (S01, frames Inbox, InboxLead, InboxEmpty, InboxLoading, InboxOffline): two list cards, Open
 // (big cards: open requests and action alerts) and Today (rows, newest first). A lead sees one "For <name>"
@@ -26,18 +39,68 @@ const STATE_KINDS: ReadonlySet<string> = new Set(['no_approver', 'slip_warning']
 const newestFirst = (a: AlertRow, b: AlertRow) => b.raised_at - a.raised_at || (a.alert_id < b.alert_id ? 1 : -1);
 
 /** §6.7 order: open action alerts first, then newest first. Open requests sit with them in the Open card. */
-export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null): InboxSections {
+/** ⚠️ 01d v1.3.31 (QA19-6, the QA18-1 hold): for INBOX_HOLD_MS after a tap on the Inbox its open list keeps the
+ *  order it had at the tap: a notice that arrives meanwhile goes after the held cards (never in at the top), so Answer
+ *  hits the card the finger aimed at; then the list takes its own order again. */
+export const INBOX_HOLD_MS = 1_000;
+
+export function heldOrder<T extends { alert_id: string }>(rows: readonly T[], held: readonly string[] | null): T[] {
+  if (held === null) return [...rows];
+  const byId = new Map(rows.map((r) => [r.alert_id, r]));
+  const kept = new Set(held);
+  return [...held.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])), ...rows.filter((r) => !kept.has(r.alert_id))];
+}
+
+function useInboxHold() {
+  const last = useRef<string[]>([]);
+  const hold = useRef<{ until: number; keys: string[] } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [, setTick] = useState(0);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const startHold = () => {
+    hold.current = { until: performance.now() + INBOX_HOLD_MS, keys: last.current };
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      hold.current = null;
+      setTick((n) => n + 1);
+    }, INBOX_HOLD_MS);
+  };
+  const holdOrder = <T extends { alert_id: string }>(rows: readonly T[]): T[] => {
+    const h = hold.current;
+    const out = heldOrder(rows, h !== null && performance.now() < h.until ? h.keys : null);
+    last.current = out.map((r) => r.alert_id);
+    return out;
+  };
+  return { holdOrder, startHold };
+}
+
+/**
+ * ⚠️ 05 v1.0.86 QA23-13: THE rule — a request a cash desk person can neither answer nor withdraw: one that reached them
+ * only as a holder told of it (`set: 'informed'`, 01d's holders_informed step: "T1 · Comp from Bilal") and was not raised
+ * on this device. The list and the badge both read it (through `inboxSections`).
+ */
+export function notMineToAct(r: Pick<AlertRow, 'set' | 'raised_device_id'>, deviceId: string | null | undefined): boolean {
+  return r.set === 'informed' && (deviceId == null || r.raised_device_id !== deviceId);
+}
+
+export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null, deviceId?: string | null): InboxSections {
   // ⚠️ 05 v1.0.61 QA8-13 (R8-13): on a cash desk device the Ready cards follow the desk's one rule (`toPay` given);
   // a tablet / phone (undefined) lists every one, as before
-  const rows = toPay === undefined ? all : all.filter((r) => readyToServe(r, toPay));
+  // ⚠️ 05 v1.0.86 QA23-13: and a cash desk device lists no request it can't act on (`notMineToAct`)
+  const rows = toPay === undefined ? all : all.filter((r) => readyToServe(r, toPay) && !notMineToAct(r, deviceId));
   const open: AlertRow[] = [];
   const today: AlertRow[] = [];
   const groups = new Map<string, AlertRow[]>();
   // ⚠️ 05 v1.0.50 QD-13 (R3-32): "No one can approve requests right now" is one state, not a list — only the newest
   // no_approver row is shown (QA saw it 7×)
-  const lastNoApprover = rows.filter((r) => r.kind === 'no_approver').sort(newestFirst)[0];
-  for (const r of rows) {
-    if (r.kind === 'no_approver' && r !== lastNoApprover) continue;
+  // ⚠️ 01d v1.3.42 QA28-5: the one rule shared with the banners (one-state.ts)
+  for (const r of oneNoApprover(rows)) {
     // ⚠️ 05 v1.0.62 QA9-15 (R9-15): "No one can approve" and "Running late" say how things ARE — once closed they are
     // not history ("stale" in QA9); they are listed only while open
     if (STATE_KINDS.has(r.kind) && r.state !== 'open') continue;
@@ -56,8 +119,8 @@ export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<stri
 
 /** ⚠️ 05 v1.0.70 QA12-12: the inbox badge — the unseen open rows the inbox LISTS (one "No one can approve", the desk's
  *  Ready rule), never every row the store holds (QA: a badge of 7 over 1 item) */
-export function inboxUnseen(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null): number {
-  const s = inboxSections(all, toPay);
+export function inboxUnseen(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null, deviceId?: string | null): number {
+  const s = inboxSections(all, toPay, deviceId);
   return [...s.open, ...s.today, ...s.groups.flatMap((g) => g.rows)].filter((r) => r.state === 'open' && !r.seen_by_me).length;
 }
 
@@ -104,9 +167,19 @@ export function Inbox({
   hasMore = false,
   onMore,
   toPay,
-  answerable,
+  readOnly,
+  businessDate = null,
+  deviceId,
+  businessDayClosed = false,
 }: {
   rows: readonly AlertRow[];
+  /**
+   * ⚠️ 05 v1.0.83 QA21-F2b: the business day the hub's list holds ("2026-12-10"); the header reads "Today" while it is the
+   * calendar date, else "Business day · Thu 10 Dec" (after midnight, between days). null = not known: "Today"
+   */
+  businessDate?: string | null;
+  /** ⚠️ 05 v1.0.86 QA23-4: that business day is closed (no day open since): the header says so */
+  businessDayClosed?: boolean;
   loading: boolean;
   /** B03: when the hub socket went down (the list is from then), or null while up */
   offlineAt: number | null;
@@ -117,15 +190,19 @@ export function Inbox({
   onMore?: () => void;
   /** ⚠️ 05 v1.0.61 QA8-13: the desk's to-pay bills on a cash desk device (null = not read yet); undefined elsewhere */
   toPay?: ReadonlySet<string> | null;
-  /** ⚠️ 05 v1.0.65 QA10-15 (R10-15): the requests this person may answer (requests-to-answer `can_answer`); any other
-   *  request — her own — is drawn read-only, never with "Answer". Absent: as before */
-  answerable?: ReadonlySet<string>;
+  /** ⚠️ 05 v1.0.65 QA10-15 (R10-15): the requests this person may NOT answer (requests-to-answer `can_answer: false`,
+   *  e.g. her own) are drawn read-only, never with "Answer". ⚠️ 05 v1.0.72 QA14-17: only those the hub said so — a
+   *  request the read has not covered (yet) is never "Read only". Absent: as before */
+  readOnly?: ReadonlySet<string>;
+  /** ⚠️ 05 v1.0.86 QA23-13: this device (a request raised here stays listed: its person can withdraw it) */
+  deviceId?: string | null;
 }) {
   // 01d v1.3 §3.13.5, §3.13.7 (dl cp7): `#/inbox?focus=alert:<id>` comes only through the URL, with no tap behind it (a
   // 9b notification, kept through the sign-in, §3.13.4). It glows that card through the tap's own arrival helper
   // (integrator ruling (a): the one glow path; it drops `focus`), and opens nothing. No card here → nothing glows.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+  const { holdOrder, startHold } = useInboxHold();
   useEffect(() => {
     const ask = () => {
       const hash = window.location.hash.replace(/^#/, '');
@@ -166,10 +243,11 @@ export function Inbox({
     );
   }
 
-  const s = inboxSections(rows, toPay);
+  const s = inboxSections(rows, toPay, deviceId);
+  const openRows = holdOrder(s.open);
   const todayCount = s.today.length + s.groups.reduce((n, g) => n + g.rows.length, 0);
   return (
-    <main className={`body body--two${offline === null ? '' : ' body--msg'}`}>
+    <main className={`body body--two${offline === null ? '' : ' body--msg'}`} onPointerDownCapture={startHold}>
       {offline}
       <section className="lcard">
         <div className="lcard__h">
@@ -178,12 +256,12 @@ export function Inbox({
           <div className="end" />
         </div>
         <div className="lcard__b">
-          {loading ? <SkeletonRows /> : s.open.map((r) => <OpenCard key={r.alert_id} row={r} nowMs={nowMs} utcOffsetMs={utcOffsetMs} readOnly={answerable !== undefined && isRequest(r) && !answerable.has(r.alert_id)} onOpen={() => onOpen(r)} />)}
+          {loading ? <SkeletonRows /> : openRows.map((r) => <OpenCard key={r.alert_id} row={r} nowMs={nowMs} utcOffsetMs={utcOffsetMs} readOnly={readOnly !== undefined && isRequest(r) && readOnly.has(r.alert_id)} onOpen={() => onOpen(r)} />)}
         </div>
       </section>
       <section className="lcard">
         <div className="lcard__h">
-          <h2>{t('alerts.today')}</h2>
+          <h2 data-business-date={businessDate ?? undefined}>{todayHeader(businessDate, nowMs, utcOffsetMs, businessDayClosed)}</h2>
           {!loading && <span className="cnt num">{todayCount}</span>}
           <div className="end" />
         </div>

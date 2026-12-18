@@ -92,6 +92,10 @@ export const CreateStockItemBody = z.object({
   code: StockItemCode.optional(),
   cost_category: CostCategory.optional(),
   is_a_item: z.boolean().optional(),
+  // 08d C-1 (08 Part D S4, S17): default false; the merged-row rules (weigh ⇒ g; piece count ⇒ g / ml, not packet) are
+  // the service's 400 (01c §3.3)
+  must_weigh_on_receipt: z.boolean().optional(),
+  track_piece_count: z.boolean().optional(),
 });
 
 // §6.8
@@ -106,6 +110,9 @@ export const PatchStockItemBody = z
     code: StockItemCode.optional(),
     cost_category: CostCategory.optional(),
     is_a_item: z.boolean().optional(),
+    // 08d C-1
+    must_weigh_on_receipt: z.boolean().optional(),
+    track_piece_count: z.boolean().optional(),
   })
   .refine(notVersionOnly, VERSION_ONLY);
 
@@ -132,6 +139,9 @@ export const StockItemWire = z.object({
   code: z.string().nullable(),
   cost_category: CostCategory,
   is_a_item: z.boolean(),
+  // 08d C-1: extended in place, in the version input
+  must_weigh_on_receipt: z.boolean(),
+  track_piece_count: z.boolean(),
   version: z.string(),
 });
 export type StockItemWire = z.infer<typeof StockItemWire>;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { CloseX, Dialog } from '../../../alerts/ui';
@@ -35,6 +35,15 @@ export function NoteSheet({
   const [text, setText] = useState(clamp(initial ?? '', max));
   // counted in UTF-16 units, as the hub's z.string().max() counts (submit-order.ts :46, :62)
   const length = text.length;
+  // ⚠️ 02b v1.0.56 DN-B75 (QA21-18): the cursor starts in the note, after its text — the Dialog focuses its first
+  // button (✕) only when the focus is not already inside, so typing is never lost and Space never closes it
+  const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = area.current;
+    if (el === null) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
   return (
     <Dialog sheet={sheet} labelledBy="note-t" onClose={onClose}>
       <div className="dlg__h">
@@ -49,7 +58,7 @@ export function NoteSheet({
           {t('note.label')}
           <span className="cntr num">{fill(t('note.count'), { n: String(length), max: String(max) })}</span>
         </span>
-        <textarea className="inp inp--note" dir="auto" maxLength={max} value={text} onChange={(e) => setText(clamp(e.target.value, max))} />
+        <textarea ref={area} className="inp inp--note" dir="auto" maxLength={max} value={text} onChange={(e) => setText(clamp(e.target.value, max))} />
       </label>
       <div className="acts">
         <button type="button" className="btn" onClick={onClose}>

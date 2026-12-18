@@ -26,6 +26,11 @@ export interface AlertStoreDeps {
   timers: Timers;
   /** G1-14d: kiosk, KDS and point tablets: one sound per step, then the badge only */
   alwaysOn: boolean;
+  /**
+   * ⚠️ 05 v1.0.86 QA23-4 (ruling QA9-5 "one clock"): the hub-aligned clock that stamps a live close (`closed_at` of an
+   * `alert_closed` frame, which carries no time) — never the device's own clock. Absent: Date.now (tests, older shells).
+   */
+  now?: () => number;
 }
 
 /** Any row shape the hub sends: a frame view, a catch-up row, an `alerts_open` row (fewer fields), an inbox row. */
@@ -50,6 +55,8 @@ export interface IncomingRow {
   /** ⚠️ 01d v1.3.24 (05 v1.0.62 QA9-8): the inbox / catch-up row's answer and closer, so a reload keeps them */
   decision?: RequestDecision | null | undefined;
   closed_by_name?: string | null | undefined;
+  /** ⚠️ 05 v1.0.76 QA17 NIT 28 (01d inbox row, additive): when it closed */
+  closed_at?: number | null | undefined;
   request_label_key?: string | null | undefined;
   /** v1.3 §3.13.1: the place the alert is about (lock-safe); null or absent → today's tap */
   target?: AlertLinkTarget | null | undefined;
@@ -74,6 +81,8 @@ export interface AlertRow extends AlertView {
   by_name: string | null;
   /** ⚠️ 01d v1.3.8 (owner 2026-11-28 Q10): the close's note from the `alert_closed` frame (why it closed), else absent */
   close_note?: string | null;
+  /** ⚠️ 05 v1.0.76 QA17 NIT 28: when it closed (the inbox row's, or the live alert_closed frame's arrival) */
+  closed_at?: number | null;
 }
 
 export interface AlertSnapshot {
@@ -93,6 +102,12 @@ export interface AlertStore {
   onCatchUp(rows: readonly IncomingRow[]): void;
   /** the inbox query (a page): listed without any sound */
   onInbox(rows: readonly IncomingRow[]): void;
+  /**
+   * ⚠️ 05 v1.0.86 QA23-4: a business day opened or closed — the inbox's first page was re-read for the day that starts
+   * at `dayStartMs` (hub ms, the day's `opened_at`). A row of an earlier day that the page no longer lists leaves, as
+   * the hub's list (01d §6.7: rows since the latest BusinessDayOpened, plus open personal notices it lists).
+   */
+  keepDay(dayStartMs: number, listed: readonly string[]): void;
   /** tapped: seen here (the caller sends MarkAlertsSeen) */
   open(alertId: string): void;
   /**
@@ -173,6 +188,7 @@ export function createAlertStore(deps: AlertStoreDeps): AlertStore {
       // ⚠️ 05 v1.0.50 QD-12 (F32): the request_result frame's own by_name (who answered) — it was dropped here
       by_name: row.by_name ?? (row.kind === 'request_result' ? null : (row.closed_by_name ?? null)) ?? old?.by_name ?? null,
       request_label_key: row.request_label_key ?? old?.request_label_key ?? null,
+      closed_at: row.closed_at ?? old?.closed_at ?? null,
     };
     const card = row.card ?? old?.card;
     if (card !== undefined) next.card = card;
@@ -286,7 +302,7 @@ export function createAlertStore(deps: AlertStoreDeps): AlertStore {
     },
 
     onClosed(frame) {
-      close(frame.alert_id, { close_reason: frame.reason, decision: frame.decision, by_name: frame.by_name, close_note: frame.note ?? null });
+      close(frame.alert_id, { close_reason: frame.reason, decision: frame.decision, by_name: frame.by_name, close_note: frame.note ?? null, closed_at: (deps.now ?? Date.now)() });
       changed();
     },
 
@@ -325,6 +341,20 @@ export function createAlertStore(deps: AlertStoreDeps): AlertStore {
         else if (row.seen_by_me) hideBanner(row.alert_id);
       }
       changed();
+    },
+
+    keepDay(dayStartMs, listed) {
+      const keep = new Set(listed);
+      let dropped = false;
+      for (const [id, row] of rows) {
+        if (keep.has(id) || row.raised_at >= dayStartMs || row.state === 'open') continue; // an open alert stays until it closes
+        stopRepeat(id);
+        hideBanner(id);
+        live.delete(id);
+        rows.delete(id);
+        dropped = true;
+      }
+      if (dropped) changed();
     },
 
     open(alertId) {

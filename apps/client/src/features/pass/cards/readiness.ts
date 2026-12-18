@@ -31,12 +31,41 @@ export function pickupReady(order: PointOrder, nowMs: number): boolean {
   return r.all_engine_lines_done && (r.station_less_hold_until === null || nowMs >= r.station_less_hold_until);
 }
 
+/**
+ * ⚠️ 03b v1.0.30 KQ15-2 (QA15-3 MAJOR): an open Ready that leaves a line of the card out (a counter Chai ticked while
+ * 4 Naan still cook — a line not in it and not done) is a PART ready — the card is not "Ready" (no Ready pill, no Handed to customer, the counter's
+ * Hand over held back); it shows "{n} of {all} ready" and keeps its state from the lines. An older hub's Ready with no
+ * `lines` covers the whole order, as before.
+ * ⚠️ 03b v1.0.42 KQ24-15 (QA24-15): the ONE function for a card's open Ready — the card's state (`sent`), the band's
+ * text and time and its Undo all read it. None when there is no Ready, or when lines are still at the Pass and none of
+ * them is in it (every dish of it handed over: "0 of 2 ready · 11:56 PM" showed a hand-over time for Naans not done);
+ * `whole` when it holds every open line (a line done since counts, v1.0.19; no open line left: as it was); else a part
+ * with n ≥ 1.
+ */
+export function openReady(order: PointOrder): 'whole' | { n: number; all: number } | null {
+  const r = order.ready;
+  if (r === null) return null;
+  if (r.lines === undefined) return 'whole';
+  const inReady = new Set(r.lines);
+  const open = order.lines.filter((l) => !l.handed_over);
+  const n = open.filter((l) => inReady.has(l.order_item_id)).length;
+  // every dish of the card handed over: the Ready stays as it was (Q-55: "Ready · 12:00 AM · Asif" over "Handed to
+  // Bilal · waiting for Served") — no dish there is not ready
+  if (open.length === 0) return 'whole';
+  if (n === 0) return null;
+  // a line done since (03b v1.0.19: a remade line finished later) keeps the Ready whole; a line still cooking does not
+  if (!open.some((l) => !inReady.has(l.order_item_id) && l.stage !== 'done')) return 'whole';
+  return { n, all: open.length };
+}
+
 export function readiness(order: PointOrder, nowMs = Number.NEGATIVE_INFINITY): Readiness {
   const open = order.lines.filter((l) => !l.handed_over);
+  // ⚠️ 03b v1.0.30 KQ15-2: "sent" only when the open Ready holds every open line (⚠️ v1.0.42 KQ24-15: openReady)
+  const sent = openReady(order) === 'whole';
   if (isPickup(order)) {
     // a pickup card has no HOLD hint (a held immediate group included); Ready follows the whole order
     const none = new Set<string>();
-    if (order.ready !== null) return { state: 'sent', held: none };
+    if (sent) return { state: 'sent', held: none };
     if (open.length === 0) return { state: 'none', held: none };
     return { state: pickupReady(order, nowMs) && open.some((l) => l.stage === 'done') ? 'ready' : 'cooking', held: none };
   }
@@ -55,13 +84,19 @@ export function readiness(order: PointOrder, nowMs = Number.NEGATIVE_INFINITY): 
     waiting = true;
     for (const id of g.done) held.add(id);
   }
-  if (order.ready !== null) return { state: 'sent', held };
+  if (sent) return { state: 'sent', held };
   if (open.length === 0) return { state: 'none', held };
   if (held.size > 0) return { state: 'hold', held };
-  // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4 / D2-14): the Pass hands over what is done, so a cooking immediate line no longer
-  // keeps the card from Ready (03b v1.0.23 KQ1-2 had any cooking line block it; the hub now takes the done lines)
-  if (!waiting && open.some((l) => l.stage === 'done')) return { state: 'ready', held };
+  // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2, owner ruling 9 Dec): the card is Ready only when EVERY open line is done (v1.0.26
+  // KQ2-2 had a cooking immediate line not block it); the done lines are still handed over on their own (Hand over)
+  if (!waiting && open.every((l) => l.stage === 'done')) return { state: 'ready', held };
   return { state: 'cooking', held };
+}
+
+/** ⚠️ 03b v1.0.31 KQ16-1 (QA16-2): "{n} of {all} ready" — the open (not handed over) lines done, of all open lines */
+export function doneCount(order: Pick<PointOrder, 'lines'>): { n: number; all: number } {
+  const open = order.lines.filter((l) => !l.handed_over);
+  return { n: open.filter((l) => l.stage === 'done').length, all: open.length };
 }
 
 /**

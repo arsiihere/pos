@@ -19,6 +19,7 @@ import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { appendOrder, FX, fixtureMenu, openDay, openSeating, type FixtureLine } from './fixtures';
 import { withOptionQuantity } from '../helpers/ledger-refs';
+import { connectWs, type WsClient } from '../helpers/ws-client';
 
 // 02b §6.8 CompLine, §6.12 kind `comp`, §3.9, §3.4 (comp, deal actions, cascades), §3.14; §11 step 14. Orders are seeded
 // with the shared fixtures; every other event (voids, remakes, bills) is a real event through the writer. The stale
@@ -296,6 +297,10 @@ describe('CompLine (02b §6.8, §3.9)', () => {
       requester_staff_id: 'S_ALI',
       alert_id: null,
       approver_staff_id: null,
+      // ⚠️ 08c v1.1 (02b row O-1; 08 C9, C11): stamped on every LineComped; 'quality' is no applied chip here → 'other'
+      comp_category: 'other',
+      consumed_by: null,
+      consumed_by_kind: null,
     });
     expect(lastStatements).toBe(2); // §6.8: line + children, open comp requests of the order
 
@@ -418,7 +423,8 @@ describe('CompLine (02b §6.8, §3.9)', () => {
     expect(a.status).toBe(200);
     const comped = ofType(a, 'LineComped');
     expect(comped).toEqual([
-      { order_item_id: 'N1', units: 1, value_minor: 3_335, reason_code: 'quality', note: null, requester_staff_id: 'S_OMAR', alert_id, approver_staff_id: 'S_MGR' },
+      // ⚠️ 08c v1.1 (02b row O-1; 08 C9, C11): + comp_category / consumed_by / consumed_by_kind on every LineComped
+      { order_item_id: 'N1', units: 1, value_minor: 3_335, reason_code: 'quality', note: null, requester_staff_id: 'S_OMAR', alert_id, approver_staff_id: 'S_MGR', comp_category: 'other', consumed_by: null, consumed_by_kind: null },
     ]);
     expect(a.events.find((e) => e.event_type === 'LineComped')).toMatchObject({ stream_type: 'order', stream_id: order_id });
     expect(alertRow(alert_id)).toMatchObject({ state: 'closed', close_reason: 'answered' });
@@ -1062,6 +1068,28 @@ describe('[02b #50] pending comp value and marker (§6.8, §6.15; Q-11)', () => 
     expect(comped.reduce((n, c) => n + c.value_minor, 0)).toBe(value_minor);
   });
 
+  it('[01d v1.3.41 QA26-5] seating-orders: pending_comp names the requester (never "Someone") and waits only for signed-in people who may answer it (a manager with a live socket; not the requester, not a comp-allowed waiter)', async () => {
+    await start();
+    const omar = signIn('S_OMAR');
+    const ali = signIn('S_ALI');
+    const mgr = signIn('S_MGR');
+    const sockets: WsClient[] = [];
+    try {
+      for (const who of [omar, ali, mgr]) {
+        const ws = await connectWs(hub.app);
+        ws.send({ type: 'auth', device_token: who.token, session_token: who.sessionToken });
+        await ws.untilCount(1);
+        sockets.push(ws);
+      }
+      dineIn([NAANS]);
+      const req = await compLine(omar, quality('N1', 1));
+      expect(req.status).toBe(200);
+      expect((await seatingLines(ali)).get('N1')).toMatchObject({ requester_name: 'S_OMAR', waiting_for: ['Manager'] });
+    } finally {
+      for (const ws of sockets) ws.close();
+    }
+  });
+
   it('[02b #50] a comp request with no amount gives pending_comp null, never 0', async () => {
     await start();
     const omar = signIn('S_OMAR');
@@ -1096,7 +1124,8 @@ describe('[02b #50] pending comp value and marker (§6.8, §6.15; Q-11)', () => 
     // approve
     let req = await ask(1);
     let marks = await seatingLines(ali);
-    expect(marks.get('N1')).toEqual({ alert_id: req.alert_id, units: 1, value_minor: 3_333 });
+    // ⚠️ Changed by 01d v1.3.41 QA26-5: the marker also names the requester and who it waits for (no socket open here → none)
+    expect(marks.get('N1')).toEqual({ alert_id: req.alert_id, units: 1, value_minor: 3_333, requester_name: 'S_OMAR', waiting_for: [] });
     expect(req.value_minor).toBe(3_333);
     expect(marks.get('P1')).toBeNull();
     expect((await answer(mgr, req.alert_id, 'approve')).status).toBe(200);
@@ -1117,10 +1146,41 @@ describe('[02b #50] pending comp value and marker (§6.8, §6.15; Q-11)', () => 
     // obsolete: a remove leaves fewer free units than requested (2 left uncomped, request 2, remove 1)
     req = await ask(2);
     marks = await seatingLines(ali);
-    expect(marks.get('N1')).toEqual({ alert_id: req.alert_id, units: 2, value_minor: req.value_minor });
+    expect(marks.get('N1')).toEqual({ alert_id: req.alert_id, units: 2, value_minor: req.value_minor, requester_name: 'S_OMAR', waiting_for: [] }); // ⚠️ Changed by 01d v1.3.41 QA26-5
     const removed = await post(ali, 'remove-items', 'RemoveItems', { order_id, seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', units: 1 }] });
     expect(removed.status).toBe(200);
     expect(alertRow(req.alert_id)).toMatchObject({ state: 'closed', close_reason: 'obsolete' });
     expect((await seatingLines(ali)).get('N1')).toBeNull();
+  });
+});
+
+// ⚠️ 02b v1.0.66 QA28-2 (QA27 #39, owner ruling 12): a comp on a takeaway or parking order is the dine-in comp — the
+// same command, approval and LineComped; its request card names the order as a void card does (`customerIdentifier`)
+describe('[02b v1.0.66 QA28-2] a takeaway / parking comp request names its order', () => {
+  it('takeaway → details.identifier "#<token>", parking → "PARKING LEB 1234 SEDAN", dine-in → none (its table_code); approve → LineComped for each', async () => {
+    await start();
+    const omar = signIn('S_OMAR');
+    const mgr = signIn('S_MGR');
+    const tk = takeaway([NAANS]);
+    const token = (hub.deps.db.prepare('SELECT token FROM orders WHERE order_id = ?').get(tk) as { token: number }).token;
+    const car = appendOrder(hub, { order_type: 'parking', placed_by: 'S_ALI', lines: [{ ...NAANS, order_item_id: 'P1' }] }).order_id;
+    const dine = dineIn([{ ...NAANS, order_item_id: 'D1' }]).order_id;
+    const raisedOf = async (id: string) => {
+      const r = await compLine(omar, quality(id, 1));
+      expect(r.status).toBe(200);
+      return ofType(r, 'AlertRaised')[0]! as { alert_id: string; details: Record<string, unknown>; display: Record<string, unknown> };
+    };
+    const a = await raisedOf('N1');
+    expect(a.details).toMatchObject({ item: 'Naan', identifier: `#${token}` });
+    expect(a.display).toMatchObject({ table_code: null });
+    const b = await raisedOf('P1');
+    expect(b.details).toMatchObject({ item: 'Naan', identifier: 'PARKING LEB 1234 SEDAN' });
+    const c = await raisedOf('D1');
+    expect(c.details).not.toHaveProperty('identifier');
+    expect(c.display.table_code).not.toBeNull();
+    for (const [x, order_id, id] of [[a, tk, 'N1'], [b, car, 'P1'], [c, dine, 'D1']] as const) {
+      expect((await answer(mgr, x.alert_id, 'approve')).status).toBe(200);
+      expect(lineView(order_id, id)).toMatchObject({ comped_units: 1 });
+    }
   });
 });

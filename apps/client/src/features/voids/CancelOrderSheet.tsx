@@ -18,6 +18,7 @@ import { VIco } from './icons';
 import { defaultDisposition, dispositionEnabled, listText, movedPartly, REASON_CHIPS, REASON_KEY, VOID_NOTE_MAX } from './model';
 import { pendingVoidsOf } from './pending';
 import { DISPOSITION_KEY, OffButton, VoidDialog, VoidMsg } from './ui';
+import { isWeighed, qtyText } from '../../i18n/line-qty';
 
 // 04 v1.0.5 §8 Cancel order ("Void all") and Cancel table (frames CancelOrder, CancelOrderWasteAll,
 // CancelOrderRemoveFailed, CancelOrderRetry; handoff decision 12; owner Q-VU1-1 (a), row S-1; §10 #59, #59b).
@@ -231,6 +232,8 @@ export function CancelOrderSheet({ rounds: given, mode, onClose, onDone, onChang
               ...(v.round.order.seating_id === undefined ? {} : { seating_id: v.round.order.seating_id }),
               // no units: all live units (02b §6.2)
               lines: part.map((p) => ({ order_item_id: p.order_item_id })),
+              // ⚠️ 02b v1.0.64 DN-B90: the sheet's one reason reaches the removals too (ItemRemoved, the audit row)
+              reason: { reason_code: reason!, ...(reason === 'other' ? { note: note.trim().slice(0, VOID_NOTE_MAX) } : {}) },
             },
           }),
         );
@@ -371,7 +374,7 @@ export function CancelOrderSheet({ rounds: given, mode, onClose, onDone, onChang
     return (
       <span>
         <b>
-          {line?.name ?? p.order_item_id} <span className="num">×{line?.live_units ?? 1}</span>
+          {line?.name ?? p.order_item_id} <span className="num">{line !== undefined && isWeighed(line) ? (qtyText({ ...line, units: line.live_units }) ?? '') : `×${line?.live_units ?? 1}`}</span>
         </b>
         <small>
           {stageChip(line?.line_kind === 'deal' ? firstChild : line)}

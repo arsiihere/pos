@@ -15,8 +15,12 @@ import { registerConfigSyncRoutes } from './modules/config-sync/routes.js';
 import { registerHealthRoutes } from './modules/health/routes.js';
 import { registerHubRegistrationRoutes } from './modules/hub-registration/routes.js';
 import { registerInventoryRoutes } from './modules/inventory/routes.js';
+import { registerMealPeopleRoutes } from './modules/meal-people/routes.js';
 import { registerMenuVariantRoutes } from './modules/menu-variants/routes.js';
 import { registerOwnerAuthRoutes } from './modules/owner-auth/routes.js';
+import { registerOwnerDaysIngest } from './modules/owner-view/ingest.js';
+import { registerOwnerViewReads } from './modules/owner-view/reads.js';
+import { registerOwnerSyncReset } from './modules/owner-view/reset.js';
 import { registerRecipeRoutes } from './modules/recipes/routes.js';
 import { registerRestaurantRoutes } from './modules/restaurant/routes.js';
 import { registerStaffRolesRoutes } from './modules/staff-roles/routes.js';
@@ -60,12 +64,20 @@ export interface CloudDeps {
   clock: Clock;
   ids: IdGen;
   secrets: SecretGen;
+  release: string; // 09 §6.2 C-3: the RELEASE sha12, 'dev' without a file
   logStream?: NodeJS.WritableStream;
   testHooks?: CloudTestHooks;
 }
 
+// 09 §6.1 C-1 / §1.5 S3: behind Caddy the app listens on loopback and the peer is always 127.0.0.1, so the
+// client IP (owner-login limiter) comes from X-Forwarded-For. Trusted only when HOST is loopback.
+function isLoopback(host: string | undefined): boolean {
+  return host === '127.0.0.1' || host === '::1';
+}
+
 export function buildCloudServer(deps: CloudDeps): FastifyInstance {
   const app = Fastify({
+    trustProxy: isLoopback(deps.env.HOST) ? 'loopback' : false,
     logger: {
       level: 'info',
       ...(deps.logStream !== undefined ? { stream: deps.logStream } : {}),
@@ -100,7 +112,11 @@ export function buildCloudServer(deps: CloudDeps): FastifyInstance {
   registerMenuVariantRoutes(app, deps);
   registerInventoryRoutes(app, deps); // 08a §6.4–§6.7
   registerRecipeRoutes(app, deps); // 08b §6
+  registerMealPeopleRoutes(app, deps); // 08c §6.8 (C11a)
   registerBillingSettingsRoutes(app, deps); // 05 row A-1 (4)
+  registerOwnerDaysIngest(app, deps); // 07 §6.2, §7.3: its own plugin scope
+  registerOwnerSyncReset(app, deps); // 07 §6.2: the default scope (C-14)
+  registerOwnerViewReads(app, deps); // 07 §6.3: owner reads (JWT)
   // §7.1, S21: the built owner pages, static and without tenant scope.
   registerClientDist(app, { prefix: '/owner/', dir: CLIENT_DIST_DIR, routeConfig: { tenantScope: 'none' } });
   return app;

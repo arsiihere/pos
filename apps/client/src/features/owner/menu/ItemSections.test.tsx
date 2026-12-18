@@ -88,6 +88,9 @@ function pot(extra: Partial<StockItem> = {}): StockItem {
     code: null,
     cost_category: 'food',
     is_a_item: false,
+    // [08d cl2] the wire gains the two receiving fields (01c C-1); u0 owns this screen's UI for them
+    must_weigh_on_receipt: false,
+    track_piece_count: false,
     menu_cost: null, // ⚠️ 08a C-5: the list adds menu_cost (client StockItem type)
     version: 'k1',
     branches: ['B1', 'B2', 'B3', 'B4'].map((b) => ({ branch_id: b, station_id: 'S1', low_stock_threshold: 1000, version: `${b}-v1` })),

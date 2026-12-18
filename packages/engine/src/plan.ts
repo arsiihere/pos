@@ -802,6 +802,31 @@ export function applyPass1(state: EngineState, p1: Pick<Pass1Result, 'moves' | '
   return p1.lands === undefined ? next : storeLands(next, p1.lands);
 }
 
+// ⚠️ 03a v1.2.20 FB-2 (QA18-23 / QA18-13, owner 10 Dec 2026): a line left its station (Done / served / handed over;
+// cancelled already re-plans through replanEnded) → pass 1 on that station, so bookings an overrun or a late Start
+// shifted move back. Never later: a waiting line (or load) pass 1 would move to a later fire is held where it is
+// (fixed input) and pass 1 runs again, until no fire gets later. FIFO stations never re-plan (§3.5.3 / AD-14).
+export function replanFreed(state: EngineState, station_id: string, t: number, event_id: string, o: SequenceOptions): EngineState {
+  const station = state.stations[station_id];
+  if (station === undefined || station.unfired.length === 0 || isFifo(state, station_id)) return state;
+  const held = new Set<string>();
+  for (let i = 0; i <= station.unfired.length; i++) {
+    const p1 = pass1P(state, [station_id], [], t, { prune: false, strict: o.strict, held });
+    const next = applyPass1(state, p1, event_id, o.strict);
+    const later = station.unfired.filter((id) => {
+      const a = state.lines[id]?.fire_ms ?? null;
+      const b = next.lines[id]?.fire_ms ?? null;
+      return a !== null && b !== null && b > a;
+    });
+    if (later.length === 0) return next;
+    for (const id of later) {
+      held.add(id);
+      for (const load of Object.values(station.loads)) if (load.order_item_ids.includes(id)) for (const m of load.order_item_ids) held.add(m);
+    }
+  }
+  return state;
+}
+
 // ---- 03a v1.2.10 §3.5.7 PR-4, PR-5 (STAB-7): the priority step of a re-plan -----------------------------------------
 //
 // Before pass 1 places the hidden lines of a station, the priority groups with a hidden priority line on it are placed

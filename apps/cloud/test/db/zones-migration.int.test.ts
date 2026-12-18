@@ -73,7 +73,7 @@ describe('[01a §5.2] cloud migration 0009_zones.sql', () => {
         zone_undo_ms: 300_000,
         slow_item_threshold_ms: 900_000,
         served_estimate_ms: 180_000, // 0012 (03b A-1) sets 180 000 on existing rows; 0009 left it null
-        comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+        comp_reason_chips: ['Guest (free)', 'Remake / quality', 'Staff meal', 'Owner meal'], // ⚠️ 01a v2.19 CR-1 (QA28-3): the owner app's reasons: the whole folder runs, and 0032 rewrites 0028's untouched default
       });
     }
     // a migration is not an owner write
@@ -82,7 +82,11 @@ describe('[01a §5.2] cloud migration 0009_zones.sql', () => {
     // ⚠️ 01a v2.7.3 PT-1 (STAB-5): 0016_part_times.sql bumps once more, as 0012 → 3.
     // ⚠️ 01a v2.7.5 MD-3 (STAB-7): 0017_max_delay.sql bumps every branch once more → 4.
     // 0019 (08b A-6), 0021 (01a v2.11 MG-1) and 0027 (01a v2.15 CS-2) each bump every branch.
-    expect((await q(`SELECT DISTINCT config_version::int AS v FROM branches`)).rows).toEqual([{ v: 7 }]);
+    // 0028 (08c C§5.2) bumps every branch once more → 8. [08c §5.2 release bump]
+    // 0029 (08d D§5.1) bumps every branch once more → 9. [08d §5.1 release bump]
+    // 0031 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more → 10. [03b v1.0.46 release bump]
+    // 0032 (01a v2.19 CR-1, QA28-3) bumps every branch once more → 11. [01a v2.18 release bump]
+    expect((await q(`SELECT DISTINCT config_version::int AS v FROM branches`)).rows).toEqual([{ v: 11 }]);
   });
 
   it('[01a A-1] zones: name 1–40 characters, a same-branch floor, unique active name per floor (case-insensitive)', async () => {
@@ -138,7 +142,9 @@ describe('[01a §5.2] cloud migration 0009_zones.sql', () => {
   });
 
   it('[01a A-1] comp_reason_chips: 1–10 labels of 1–30 characters, no NULL label', async () => {
-    const set = (chips: Array<string | null>) => q(`UPDATE branch_engine_settings SET comp_reason_chips = $1`, [chips]);
+    // [08c B-1] 0028's comp_reason_chip_kinds_valid wants one kind per chip: the kinds are set alongside, so the chips CHECK is the one under test.
+    const set = (chips: Array<string | null>) =>
+      q(`UPDATE branch_engine_settings SET comp_reason_chips = $1, comp_reason_chip_kinds = array_fill('other'::text, ARRAY[cardinality($1::text[])])`, [chips]);
     await set(['Late']);
     await set(Array.from({ length: 10 }, (_, i) => `Reason ${i}`));
     await set(['x'.repeat(30)]);

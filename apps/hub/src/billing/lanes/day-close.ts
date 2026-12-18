@@ -5,6 +5,9 @@
 //   'shift_open'        open shifts of any day (1, `shifts_open_staff`);
 //   'variance_pending'  shifts of any day with a pending sign-off (1, `shifts_signoff_pending`; R-76);
 //   'requests_open'     ⚠️ 05 v1.0.59 QA7-1 (R7-1): every open request, any kind (1, `alerts_open_requests`);
+//   'held_items'        ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): an open bill's held round (orders.held = 1, not billed, not
+//                       cancelled, carried or not) with its live lines — Send now or Remove from bill first; never
+//                       carried, never closed over (1, `heldItems`; CarryOverOrders refuses the same list);
 //   'unbilled_orders'   orders with billed_at and cancelled_at NULL, not carried for the open day (1), one row per
 //                       bill with its due (⚠️ v1.0.37 BUG-11: + keyBalances, seatingBalances, 2);
 //   'card_settlement_missing' ⚠️ 05 v1.0.41 DB-28 (round 2; replaces DB-5's "not a blocker"); ⚠️ 05 v1.0.50 S1: per active
@@ -15,11 +18,11 @@
 // Appender (row A-4): `ZReportIssued { business_date, z_no, report }` (hub stream; `report` = buildReport's Z).
 // ⚠️ 05 v1.0.59 QA7-1: it closes no request any more (was: the open 05 / 02b comp / hand_over_unpaid requests obsolete) —
 // `requests_open` refuses a close while one is open. 01a then appends 03a's releases and BusinessDayClosed.
-// Statements: the guard ≤ 6 (⚠️ v1.0.59: + `requests_open`; it stops at its first hit); the appender 8 — Z number (1),
+// Statements: the guard ≤ 7 (⚠️ v1.0.59: + `requests_open`; ⚠️ v1.0.72: + `held_items`; it stops at its first hit); the appender 8 — Z number (1),
 // buildReport's facts through 26b's loadReportInput (6, its Z statements 1–6), the Z's unverified and card
 // settlement (1). Bound ≤ 14: 6 + 8.
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
-import { buildReport, type ReportWarning } from '@pos/domain';
+import { buildReport, waiterLate, type ReportWarning } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { CARD_CHECK_AT_DAY_CLOSE_DEFAULT, draftOf, ZReportIssued, ZReportIssuedPayload, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -27,11 +30,12 @@ import type { DayCloseAppender, DayCloseGuard } from '../../commands/close-busin
 import type { CommandCtx } from '../../commands/registry.js';
 import type { Clock } from '../../lib/clock.js';
 import type { ReadOrderHead } from '../../orders/exports.js';
+import { roundInFlight, roundPromise } from '../../orders/round-promise.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { voidIdentifier } from '../../voids/identifier.js';
 import { hubBilling } from '../defaults.js';
 import { keyBalances, seatingBalances } from '../queries/key-balances.js';
-import { deskReport } from '../queries/desk-money.js';
+import { cardMethodsToType, deskReport } from '../queries/desk-money.js';
 import { loadReportInput } from '../queries/reports.js';
 
 /** §3.13: at most this many rows listed per reason; `count` is all of them. */
@@ -192,6 +196,143 @@ function identifierOf(state: Readonly<EngineState>, r: UnbilledRow): string {
   return voidIdentifier(state, head);
 }
 
+// ⚠️ 05 v1.0.72 QA14-12: the held rounds of open bills (optionally only those among `?` — a JSON array of order ids),
+// each with its live top-level lines (name, units), oldest first, ≤ DAY_CLOSE_LISTED. 1 statement.
+const HELD = `SELECT o.order_id, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.placed_at, o.bill_key,
+       so.seating_id, COUNT(*) OVER () AS count, '[]' AS order_ids_json, s.primary_table_id,
+       (SELECT json_group_array(st.table_id ORDER BY st.joined_at, st.table_id)
+          FROM seating_tables st WHERE st.seating_id = so.seating_id) AS table_ids_json,
+       0 AS gross_minor,
+       (SELECT json_group_array(json_object('name', l.name, 'units', l.units - l.removed_units - l.voided_units, 'sale_unit', l.sale_unit, 'quantity', l.quantity))
+          FROM order_lines l
+         WHERE l.order_id = o.order_id AND l.parent_order_item_id IS NULL AND l.units - l.removed_units - l.voided_units > 0) AS lines_json
+  FROM orders o
+  LEFT JOIN seating_orders so ON so.order_id = o.order_id
+  LEFT JOIN seatings s ON s.seating_id = so.seating_id
+ WHERE o.held = 1 AND o.billed_at IS NULL AND o.cancelled_at IS NULL
+   AND (? IS NULL OR o.order_id IN (SELECT value FROM json_each(?)))
+ ORDER BY o.placed_at, o.order_id
+ LIMIT ${DAY_CLOSE_LISTED}`;
+
+/** ⚠️ 05 v1.0.94 D7G-1 (additive): a line's sale unit and weight — a weighed line reads "1.25 kg Fried Fish" */
+export interface DayCloseLine {
+  name: string;
+  units: number;
+  sale_unit?: string | null;
+  quantity?: number | null;
+}
+export interface HeldBill {
+  order_id: string;
+  identifier: string;
+  lines: DayCloseLine[];
+}
+
+/**
+ * ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): the held (unsent) rounds still on open bills — the day close refuses to carry
+ * or close over them until the desk chose Send now or Remove from bill (`409 DAY_CLOSE_BLOCKED { reason: 'held_items',
+ * orders: [{ order_id, identifier, lines: [{ name, units }] }], count }`). `only` = these order ids (CarryOverOrders).
+ * A held round with no live line left holds nothing. 1 statement.
+ */
+export function heldItems(db: Database.Database, state: Readonly<EngineState>, only?: readonly string[]): { code: 'DAY_CLOSE_BLOCKED'; details: { reason: 'held_items'; orders: HeldBill[]; count: number } } | null {
+  const ids = only === undefined ? null : JSON.stringify(only);
+  const rows = db.prepare(HELD).all(ids, ids) as Array<UnbilledRow & { lines_json: string }>; // 1
+  // a split piece line is one row per part (02b STAB-5): the list reads one line per name ("4 × Naan")
+  const byName = (lines: HeldBill['lines']): HeldBill['lines'] => {
+    const out: HeldBill['lines'] = [];
+    for (const l of lines) {
+      // ⚠️ 05 v1.0.94 D7G-1: a weighed line keeps its own row (its weight), never summed by name
+      const had = l.sale_unit === 'g' || l.sale_unit === 'ml' ? undefined : out.find((x) => x.name === l.name && x.sale_unit !== 'g' && x.sale_unit !== 'ml');
+      if (had === undefined) out.push({ ...l });
+      else had.units += l.units;
+    }
+    return out;
+  };
+  const orders = rows.map((r) => ({ order_id: r.order_id, identifier: identifierOf(state, r), lines: byName(JSON.parse(r.lines_json) as HeldBill['lines']) })).filter((o) => o.lines.length > 0);
+  if (orders.length === 0) return null;
+  return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'held_items', orders, count: Math.max(orders.length, rows[0]!.count - (rows.length - orders.length)) } };
+}
+
+/** ⚠️ 05 v1.0.76 QA17-19: one order of the kitchen's open work, its lines grouped by name; `late_min` on the late list */
+export interface KitchenOrder {
+  order_id: string;
+  identifier: string;
+  order_type: string;
+  lines: DayCloseLine[];
+  late_min?: number;
+}
+/** ⚠️ 05 v1.0.76 QA17-19 (additive X field `kitchen_open`, R29): the kitchen still working at the day close */
+export interface KitchenOpen {
+  /** paid (billed) lines the kitchen never got (not fired; a held round not sent is `held_orders`, not here) */
+  unfired_paid: KitchenOrder[];
+  /** fired, not done (cooking) */
+  cooking: KitchenOrder[];
+  /** done, not served (dine-in) / not handed over (takeaway, parking) */
+  waiting: KitchenOrder[];
+  /** rounds past their promise with food in flight (the tile's own late rule, 02a DN-35) */
+  late: KitchenOrder[];
+}
+
+const KITCHEN = `SELECT o.order_id, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.placed_at, o.bill_key,
+       o.held, o.billed_at, o.ready_at_ms, s.closed_at AS seat_closed_at, so.seating_id, 0 AS count, '[]' AS order_ids_json, s.primary_table_id,
+       (SELECT json_group_array(st.table_id ORDER BY st.joined_at, st.table_id)
+          FROM seating_tables st WHERE st.seating_id = so.seating_id) AS table_ids_json,
+       0 AS gross_minor,
+       (SELECT json_group_object(l.order_item_id, json_object('name', l.name, 'sale_unit', l.sale_unit, 'quantity', l.quantity)) FROM order_lines l WHERE l.order_id = o.order_id) AS names_json
+  FROM orders o
+  LEFT JOIN seating_orders so ON so.order_id = o.order_id
+  LEFT JOIN seatings s ON s.seating_id = so.seating_id
+ WHERE o.order_id IN (SELECT value FROM json_each(?)) AND o.cancelled_at IS NULL
+ ORDER BY o.placed_at, o.order_id`;
+
+/**
+ * ⚠️ 05 v1.0.76 QA17-19 (MAJOR, lead ruling): the day-close checklist's "Kitchen still working" — from engine memory
+ * (the live food lines: not fired, fired, done) and 1 statement (the orders' heads and line names). A held round not
+ * sent is left out (`held_orders` names it). A cleared table (its seating closed) lists only its paid food never fired.
+ * At most DAY_CLOSE_LISTED orders per list.
+ */
+export function kitchenOpen(db: Database.Database, state: Readonly<EngineState>, now: number): KitchenOpen {
+  type Bucket = 'unfired' | 'cooking' | 'waiting';
+  const byOrder = new Map<string, Array<{ id: string; units: number; bucket: Bucket }>>();
+  for (const l of Object.values(state.lines ?? {})) {
+    if (l.units <= 0 || (l.stage !== 'added' && l.stage !== 'cooking' && l.stage !== 'done')) continue;
+    const bucket: Bucket = l.stage === 'done' ? 'waiting' : l.fired_at === null && l.stage === 'added' ? 'unfired' : 'cooking';
+    byOrder.set(l.order_id, [...(byOrder.get(l.order_id) ?? []), { id: l.order_item_id, units: l.units, bucket }]);
+  }
+  const out: KitchenOpen = { unfired_paid: [], cooking: [], waiting: [], late: [] };
+  if (byOrder.size === 0) return out;
+  const rows = db.prepare(KITCHEN).all(JSON.stringify([...byOrder.keys()])) as Array<UnbilledRow & { held: number; billed_at: number | null; ready_at_ms: number | null; seat_closed_at: number | null; names_json: string | null }>; // 1
+  const push = (list: KitchenOrder[], o: KitchenOrder) => void (list.length < DAY_CLOSE_LISTED && list.push(o));
+  for (const r of rows) {
+    const billed = r.billed_at !== null;
+    if (r.held === 1 && !billed) continue; // QA14-12: the held round's own list
+    const names = r.names_json === null ? {} : (JSON.parse(r.names_json) as Record<string, { name: string; sale_unit: string | null; quantity: number | null }>);
+    const identifier = identifierOf(state, r);
+    const grouped = (b: Bucket): KitchenOrder['lines'] => {
+      const lines: KitchenOrder['lines'] = [];
+      for (const l of byOrder.get(r.order_id)!.filter((x) => x.bucket === b)) {
+        const name = names[l.id]?.name ?? '';
+        const weighed = names[l.id]?.sale_unit === 'g' || names[l.id]?.sale_unit === 'ml'; // ⚠️ 05 v1.0.94 D7G-1
+        const had = weighed ? undefined : lines.find((x) => x.name === name && x.sale_unit == null);
+        if (had === undefined) lines.push(weighed ? { name, units: l.units, sale_unit: names[l.id]!.sale_unit, quantity: names[l.id]!.quantity } : { name, units: l.units });
+        else had.units += l.units;
+      }
+      return lines;
+    };
+    const head = { order_id: r.order_id, identifier, order_type: r.order_type };
+    const unfired = grouped('unfired');
+    if (billed && unfired.length > 0) push(out.unfired_paid, { ...head, lines: unfired });
+    if (r.seat_closed_at !== null) continue; // a cleared table: nobody waits for its food (paid food never fired stays)
+    const cooking = grouped('cooking');
+    if (cooking.length > 0) push(out.cooking, { ...head, lines: cooking });
+    const waiting = grouped('waiting');
+    if (waiting.length > 0) push(out.waiting, { ...head, lines: waiting });
+    const promise = roundPromise(state, { order_id: r.order_id, held: r.held === 1 && !billed, ready_at_ms: r.ready_at_ms }, now);
+    const late_min = waiterLate({ in_flight: promise !== null && roundInFlight(state, r.order_id, now), promise_ms: promise, now_ms: now });
+    if (late_min !== null) push(out.late, { ...head, lines: [...cooking, ...unfired], late_min });
+  }
+  return out;
+}
+
 /**
  * ⚠️ 05 v1.0.41 DB-28; ⚠️ 05 v1.0.50 S1 (replaces "per active card machine"): with the branch setting
  * `card_check_at_day_close` on (absent = on), the active CARD METHODS (`card`-kind modes) with no typed total for the
@@ -207,16 +348,17 @@ function cardSettlementMissing(db: Database.Database, state: Readonly<EngineStat
   const active = settings.payment_modes.filter((m) => m.kind === 'card' && m.is_active);
   if (active.length === 0) return null;
   // ⚠️ 05 v1.0.59 QA7-8 (R7-8): typed in THIS day session (a second session on the same date never inherits them)
-  const typed = new Set(db.prepare(`SELECT mode_id FROM card_method_settlements WHERE business_date = ? AND at >= ?`).pluck().all(day.business_date, day.opened_at) as string[]); // 1
-  const mode_ids = active.map((m) => m.mode_id).filter((id) => !typed.has(id));
+  // ⚠️ 05 v1.0.80 QA19-31: only a method with card money this day session (no Rs 0 total to save)
+  const toType = cardMethodsToType(db, settings, { day: day.business_date, opened_at: day.opened_at }); // 1
+  const mode_ids = active.map((m) => m.mode_id).filter((id) => toType.has(id));
   if (mode_ids.length === 0) return null;
   return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids, count: mode_ids.length } };
 }
 
 /**
  * §6.25 05 guard (rows A-3, R-76): `shift_open`, then `variance_pending`, then ⚠️ v1.0.59 `requests_open`, then
- * `unbilled_orders`; the first hit refuses `DAY_CLOSE_BLOCKED { reason, <list>, count }`, else null; ⚠️ DB-28: then
- * `card_settlement_missing`. ≤ 6 statements.
+ * ⚠️ v1.0.72 `held_items`, then `unbilled_orders`; the first hit refuses `DAY_CLOSE_BLOCKED { reason, <list>, count }`,
+ * else null; ⚠️ DB-28: then `card_settlement_missing`. ≤ 7 statements.
  */
 export const billingDayCloseGuard: DayCloseGuard = (db: Database.Database, state: Readonly<EngineState>) => {
   const open = db.prepare(OPEN_SHIFTS).all() as ShiftRow[]; // 1
@@ -253,8 +395,11 @@ export const billingDayCloseGuard: DayCloseGuard = (db: Database.Database, state
       },
     };
   }
-  const unbilled = unbilledOrders(db, state); // 4 – 6
-  if (unbilled.orders.length === 0) return cardSettlementMissing(db, state); // 5
+  // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): a held round on an open bill is never closed over (nor carried)
+  const held = heldItems(db, state); // 4
+  if (held !== null) return held;
+  const unbilled = unbilledOrders(db, state); // 5 – 7
+  if (unbilled.orders.length === 0) return cardSettlementMissing(db, state); // 6
   return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'unbilled_orders', orders: unbilled.orders, count: unbilled.count } };
 };
 

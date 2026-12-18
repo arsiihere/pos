@@ -8,8 +8,9 @@ import { Ico, type IconName } from '../../../alerts/ui';
 import { timeText } from '../../../alerts/labels';
 import type { SeatingOrder } from '../../orders/contracts';
 import { queueOf } from '../../orders/queue/enqueue';
+import { answerWithin } from '../../orders/send/no-answer';
 import { OrdersPart } from '../../orders/table-view/OrdersPart';
-import { paidSentHeld } from '../../orders/table-view/held-paid';
+import { paidSentHeld, removedAtCounter } from '../../orders/table-view/held-paid';
 import { useShell, type Shell } from '../../shell/hooks';
 import { orderHref } from '../../shell/routes';
 import type { MapTile, OpenTablePayload, SeatingRef, SeatingRound, TableMapBody } from '../contracts';
@@ -23,19 +24,24 @@ import { JoinPick } from '../dialogs/JoinPick';
 import { MovePick } from '../dialogs/MovePick';
 import { MoveOtherOwner, otherOwnerOf, type OtherOwner } from '../dialogs/MoveOtherOwner';
 import { Split } from '../dialogs/Split';
-import { TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
+import { SeatAnyway, TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
 import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
 import { routeFloor } from '../map/filters';
+import { pageMapStore } from '../map/map-store';
 import { paidState } from '../paid-state';
+import { faceText, tileFace, type TileFaceKind } from '../map/FloorTile';
 import { billHold } from './bill-hold';
 import { moreRows, type MoreRow } from './more-model';
 import { MoreSheet, offText, seatingLine } from './MoreSheet';
 import { QuickAdd } from './QuickAdd';
 import { SeatSheet } from './SeatSheet';
-import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
-import { promiseBox, readyServe, slotsOf, type Slot } from './u3-model';
-import { STATE_WORD, sheetModel, stateKey, type ActionId, type SheetAction } from './actions';
+import { ApprovalCard, AtPassRow, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
+import { promiseBox, serveGroups, slotsOf, type Slot } from './u3-model';
+import { STATE_WORD, sheetModel, type ActionId, type SheetAction } from './actions';
+
+/** ⚠️ 02a v1.1.29 DN-86: the header chip's tone for a face that is not a plain state word (else the state's tone) */
+const FACE_TONE: Partial<Record<TileFaceKind, string>> = { late: 'danger', ready: 'ok', with_you: 'ok' };
 
 // 02a §8 Open, Table sheet, Offline, Rules (02-S06 TableSheet*): one table's actions for the seating it shows,
 // over the dimmed map (a side panel; a bottom sheet on portrait / phone). Every command sends the shown
@@ -117,7 +123,12 @@ const tilesOf = (body: TableMapBody | null): MapTile[] => body?.floors.flatMap((
 /** The sheet's map: never replaced by an older body (as_of_seq), only the newest read answers. */
 function useSheetMap(shell: Shell): { body: TableMapBody | null; read: boolean; refresh: () => Promise<void>; readAt: { current: number | null } } {
   const { live, tables } = shell;
+  // ⚠️ 02a v1.1.21 DN-63 (QA15-2 MAJOR): the sheet starts from the page's map (the shared map store: the latest read or
+  // catch-up), never only the socket's first catch-up — offline, a table seated since the tablet connected read "Free"
+  const store = pageMapStore(live);
   const [body, setBody] = useState<TableMapBody | null>(() => {
+    const known = store?.current() ?? null;
+    if (known !== null) return known;
     const part = live.part('tables');
     return isMapBody(part) ? part : null;
   });
@@ -136,6 +147,15 @@ function useSheetMap(shell: Shell): { body: TableMapBody | null; read: boolean; 
       setRead(true);
     }
   }, [tables, apply]);
+  // DN-63: a newer map the page read meanwhile (by seq) reaches the open sheet too
+  useEffect(
+    () =>
+      store?.subscribe(() => {
+        const m = store.current();
+        if (m !== null) apply(m);
+      }),
+    [store, apply],
+  );
   useEffect(() => {
     void refresh();
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -193,7 +213,7 @@ type Dialog =
   | { kind: 'move' | 'join' | 'split'; seating: SeatingRef }
   | { kind: 'owner'; owner: OtherOwner; seating: SeatingRef }
   | { kind: 'call'; seating: SeatingRef }
-  | { kind: 'clean'; seating: SeatingRef; lockedBy: string | null }
+  | { kind: 'clean'; seating: SeatingRef; lockedBy: string | null; unserved: boolean }
   | null;
 
 export function TableSheet({ table_id, seating_id }: TableSheetProps) {
@@ -207,6 +227,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   useEffect(() => (typeof enqueueBus?.subscribe === 'function' ? enqueueBus.subscribe(bump) : undefined), [enqueueBus]);
   const hash = useHashRoute();
   const [dialog, setDialog] = useState<Dialog>(null);
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): "Seat anyway" answered for this sheet
+  const [seatAnyway, setSeatAnyway] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   // 04 v1.0.5 §8 Cancel table (row S-1, owner Q-VU1-1 (a)): the live rounds the orders part read, and the sheet
   const [rounds, setRounds] = useState<SeatingRound[]>([]);
@@ -323,15 +345,28 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     setDialog(null);
     void refresh();
   };
+  /**
+   * ⚠️ 02a v1.1.19 DN-54 (QA13-15 MINOR): this waiter's own Clean (Mark clean or Clean anyway) ends the sheet: it goes
+   * back to the map — no "This table changed — refreshed" (T18 is for someone else's change) and no Seat sheet for the
+   * table it just freed.
+   */
+  const cleaned = () => {
+    warned.current = true;
+    setDialog(null);
+    close();
+  };
 
-  async function run<T>(send: () => Promise<{ ok: true; data: T } | { ok: false; error: HubError }>, sent: SeatingRef | null = null): Promise<T | null> {
+  // ⚠️ 02a v1.1.19 DN-56 (QA13-8 MAJOR): a sheet command never waits on the hub forever (a stalled link held the one
+  // in-flight slot, so every later Add did nothing, with no message); after SEND_ANSWER_MS it reads as no answer
+  async function run<T>(send: () => Promise<{ ok: true; data: T } | { ok: false; error: HubError }>, sent: SeatingRef | null = null, noAnswer?: () => boolean): Promise<T | null> {
     if (inflight.current) return null;
     inflight.current = true;
     setBusy(true);
-    const answer = await send();
+    const answer = await answerWithin(send());
     inflight.current = false;
     setBusy(false);
     if (answer.ok) return answer.data;
+    if (answer.error.kind === 'network' && noAnswer?.() === true) return null;
     setDialog(null);
     failed(answer.error, sent);
     return null;
@@ -345,7 +380,14 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       return;
     }
     const payload: OpenTablePayload = shown === null ? { table_id } : { table_id, seating_id: shown };
-    const opened = await run(() => tables.openTable(payload), shown === null ? null : { table_id, seating_id: shown });
+    // ⚠️ 02a v1.1.19 DN-56 (QA13-8): no answer on my own seated table → the order screen opens as offline (DN-29: no
+    // lock; its Send queues): "Add" always opens the menu
+    const toOrder = () => {
+      if (shown === null || tile?.holder?.staff_id !== me?.staff_id || tile?.seating_id !== shown) return false;
+      navigate(orderHref('dine_in', shown, routeFloor(hash) ?? null, table_id));
+      return true;
+    };
+    const opened = await run(() => tables.openTable(payload), shown === null ? null : { table_id, seating_id: shown }, toOrder);
     // ⚠️ 02a v1.1.14 §8 (DN-7): the order screen keeps the floor it came from (its Back returns there)
     // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): the route carries the table
     if (opened !== null) navigate(orderHref('dine_in', opened.seating_id, routeFloor(hash) ?? null, table_id));
@@ -437,7 +479,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       case 'clean':
       case 'mark_clean':
         setMoreOpen(false);
-        if (ref !== null) setDialog({ kind: 'clean', seating: ref, lockedBy: model.lockedBy?.name ?? null });
+        if (ref !== null) setDialog({ kind: 'clean', seating: ref, lockedBy: model.lockedBy?.name ?? null, unserved: online && tile !== null && paidState(tile)?.kind === 'coming' });
         return;
     }
   }
@@ -537,10 +579,15 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const open = paid !== null && openSlot === 'bill' ? null : openSlot;
   /** ⚠️ 02a v1.1.18 DN-50 (QA12-6): a held round fired by Paid — never silent */
   const paidSent = paid === null ? null : paidSentHeld(orders);
+  const removedHeld = removedAtCounter(orders); // ⚠️ 05 v1.0.72 QA14-12 (lead ruling (3)): never silent
   const now = clock.nowMs();
   const askedAt = tile.bill_requested_at ?? (heldAsk ? now : null);
-  const ready = readyServe(orders);
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-1 MAJOR): ONE function for the box's lists, the Serve slot and "Served all n" — only the
+  // dishes the Pass handed over (and the counter's), never a dish still at the Pass
+  const groups = serveGroups(orders, tile);
+  const ready = groups.serve;
   const box = u3 ? promiseBox(orders, tile, now, heldAsk ? now : null) : null;
+  const face = tileFace(tile, now, clock.utcOffsetMs); // ⚠️ 02a v1.1.29 DN-86: the header chip = the tile's face
   // ⚠️ 02a v1.1.16 DN-23: More's rows (Cancel: 04 §8 S-1, a void-item grant and a live round)
   const more = u3 ? moreRows({ tile, me: me?.staff_id ?? null, perms: permissions, online, canCancel: cancelTable !== null }) : [];
   // ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): Bill "queued" once a RequestBill for this seating is in the queue
@@ -548,6 +595,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const u3slots = u3 ? slotsOf({
         model,
         ready: ready.dishes,
+        atPass: groups.at_pass.dishes, // ⚠️ 02a v1.1.33 DN-101: the slot counts what the box counts
         canServe: permissions.resolution('mark-served').grant !== 'denied',
         // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the held ask reads "Asking…", "asked · n min" only once the hub has it
         askedAt: tile.bill_requested_at,
@@ -578,7 +626,13 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         if (slot.action !== null) tap(slot.action);
         return;
       case 'serve':
-        if (!slot.off) setOpen((v) => (v === 'serve' ? null : 'serve'));
+        if (slot.off) return;
+        // ⚠️ 02a v1.1.33 DN-101 (QA25T-8): "{n} at the Pass" shows the box's Ready at the Pass rows (their own Served)
+        if (slot.sub.kind === 'serve_pass') {
+          document.querySelector('[data-at-pass]')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+          return;
+        }
+        setOpen((v) => (v === 'serve' ? null : 'serve'));
         return;
       case 'bill':
         if (slot.action === null) return;
@@ -622,7 +676,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         if (ref !== null) setDialog({ kind: 'call', seating: ref });
         return;
       case 'guests_left':
-        if (ref !== null) setDialog({ kind: 'clean', seating: ref, lockedBy: model.lockedBy?.name ?? null });
+        if (ref !== null) setDialog({ kind: 'clean', seating: ref, lockedBy: model.lockedBy?.name ?? null, unserved: online && tile !== null && paidState(tile)?.kind === 'coming' });
         return;
       case 'cancel':
         setCancelRounds(rounds);
@@ -758,6 +812,10 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   // ⚠️ 02b v1.0.42 §8 DN-2 / 02a v1.1.14 DN-G2 (frame SeatParty): a FREE table a taker may order at opens the seat sheet
   // — the party size, then the order screen with nothing booked (no OpenTable on the tap: no ghost seating)
   if (tile.seating_id === null && primary !== null && primary.id === 'take_order' && primary.off === null) {
+    // ⚠️ 02a v1.1.25 DN-78 (QA17-7): someone else's order screen is open here — asked first, Cancel the default
+    const ordering = tile.ordering ?? null;
+    if (ordering !== null && !ordering.mine && ordering.staff_id !== me?.staff_id && !seatAnyway)
+      return <SeatAnyway code={code} name={ordering.name ?? ''} onClose={close} onSeat={() => setSeatAnyway(true)} />;
     return (
       <div className={scrim}>
         <section className="tv dn-sh" role="dialog" aria-modal="true" data-route-sheet="" aria-label={fill(t('dn.seat.title'), { c: code })}>
@@ -790,11 +848,18 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
               <div className="tv__t">
                 <h2>{title}</h2>
                 <div className="tv__m">
-                  {/* ⚠️ 02a v1.1.18 DN-47: "Paid · N coming" / "Paid" (paidState, the one rule) */}
-                  <span className={`st c-${paid?.kind === 'coming' ? 'ordered' : word}`}>
-                    {paid === null ? t(stateKey(tile.state)) : paid.kind === 'coming' ? fill(t('dn.st.paid_n'), { n: String(paid.n) }) : t('dn.st.paid')}
+                  {/* ⚠️ 02a v1.1.29 DN-86 (QA21-4 MAJOR): the tile's face word — one state with the tile (tileFace, the one
+                      function; "Paid · N coming" / "Paid" through DN-47's paidState inside it), + the Paid chip as the tile's */}
+                  <span className={`st c-${FACE_TONE[face.kind] ?? (paid?.kind === 'coming' ? 'ordered' : word)}`} data-sheet-state={face.kind}>
+                    {faceText(face)}
                   </span>
-                  {minutes !== null && tile.opened_at !== null && (
+                  {face.paid === true && (
+                    <span className="tk-chip tk-chip--ok" data-paid-mark="">
+                      {t('dn.st.paid')}
+                    </span>
+                  )}
+                  {/* ⚠️ 02a v1.1.20 DN-59 (QA14-20): a paid / refunded sheet never reads "Open N min" (the bill is closed) */}
+                  {paid === null && minutes !== null && tile.opened_at !== null && (
                     <span className="i">
                       <Ico name="clock" />
                       <b className="num">{fill(t('sheet.open_for'), { n: String(minutes) })}</b>
@@ -821,7 +886,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                   )}
                 </div>
               </div>
-              {u3 && asOf !== null && (
+              {/* ⚠️ 02a v1.1.22 DN-73 (QA16-25): every offline sheet header says "as of" — a FREE tile too, never a bare "Free" */}
+              {asOf !== null && (
                 <span className="tk-chip tk-chip--danger dn-asof" data-as-of="">
                   {fill(t('dn.of.chip'), { t: asOf })}
                 </span>
@@ -871,10 +937,24 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 </div>
               )}
               {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}
-              {u3 && box !== null && <PromiseView box={box} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
+              {u3 && box !== null && <PromiseView box={box} groups={groups} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
+              {/* ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2): the dishes still at the Pass, each with "Served (I took it)" */}
+              {u3 && !groups.legacy && (
+                <AtPassRow
+                  group={groups.at_pass}
+                  canServe={permissions.resolution('mark-served').grant !== 'denied'}
+                  busy={served.busy}
+                  onServe={(e) => void served.serve(code, { lines: e.lines, dishes: e.units }, () => void refresh(), fill(t('dn.prom.took_label'), { n: String(e.units), name: e.name, c: code }))}
+                />
+              )}
               {u3 && paidSent !== null && (
                 <div className="tk-hint" role="status" data-paid-sent="">
                   {t(paidSent)}
+                </div>
+              )}
+              {u3 && removedHeld > 0 && (
+                <div className="tk-hint" role="status" data-held-removed="">
+                  {fill(t(removedHeld === 1 ? 'dn.held.removed_one' : 'dn.held.removed'), { n: String(removedHeld) })}
                 </div>
               )}
               {u3 && <ApprovalCard orders={orders} onChanged={() => void refresh()} />}
@@ -887,6 +967,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 onRounds={setRounds}
                 onOrders={setOrders}
                 u3={u3}
+                serveOpen={u3 && open === 'serve'}
+                onServeClose={() => setOpen((v) => (v === 'serve' ? null : v))}
               />
             </div>
           )}
@@ -895,7 +977,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
               {open !== 'bill' && open !== 'more' && <ServeBar code={code} ready={ready} busy={served.busy} onServe={() => void served.serve(code, ready, () => void refresh())} />}
               {open === 'bill' && <BillPart code={code} seating={ref} asked={askedAt !== null} canAsk={slots.slots[2].action !== null && slots.slots[2].action.off === null} />}
               <SlotsRow slots={slots.slots} open={open} onTap={tapSlot} onQuick={paid === null && slots.slots[0].action !== null && !slots.slots[0].off && ref !== null ? () => setQuick(true) : undefined} />
-              {offSlot}
+              {/* ⚠️ 02a v1.1.33 DN-101 (QA25T-11): no offline slot in the U3 foot — it never shows there (the U3 sheet
+                  has its own offline box, DN-29) and its 60 px kept an empty band under the slots */}
             </div>
           )}
         </section>
@@ -949,7 +1032,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       )}
       {dialog?.kind === 'call' && <CallWaiter code={code} seating={dialog.seating} onClose={() => setDialog(null)} onFailed={refused} />}
       {dialog?.kind === 'clean' && (
-        <Clean code={code} seating={dialog.seating} lockedBy={dialog.lockedBy} holderName={holderName} nameOf={nameOf} onClose={() => setDialog(null)} onCleaned={done} onFailed={refused} />
+        <Clean code={code} seating={dialog.seating} lockedBy={dialog.lockedBy} unserved={dialog.unserved} holderName={holderName} nameOf={nameOf} onClose={() => setDialog(null)} onCleaned={cleaned} onFailed={refused} />
       )}
       {dialog?.kind === 'owner' && (
         <MoveOtherOwner code={code} owner={dialog.owner} onClose={() => setDialog(null)} onHandOver={(staff_id) => setDialog({ kind: 'give', mode: 'hand', preset: staff_id, seating: dialog.seating })} />

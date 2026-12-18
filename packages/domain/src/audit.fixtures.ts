@@ -27,6 +27,10 @@ export const FROM_05 = [
   'unsent_packed',
   // ⚠️ 05 v1.0.50 S2: billing's registerAuditAction (BillTakenOver)
   'bill_taken_over',
+  // ⚠️ 05 v1.0.72 QA14-12: billing's registerAuditAction (HeldLinesRemoved)
+  'held_removed',
+  // 07 v0.9.1 §5.2: owner-view's registerAuditAction (OwnerSyncReset); not built in either
+  'owner_sync_reset',
 ];
 
 export const ENV_ACTOR = 'st-env';
@@ -122,6 +126,8 @@ export function fixtures(): Array<{ action: string; event: AuditEvent }> {
     { action: 'pin_lockout_cleared', event: ev('PinLockoutCleared', { subject_type: 'staff', subject_id: 'st-ali' }, { stream_type: 'staff', stream_id: 'st-ali' }) },
     { action: 'device_paired', event: ev('DevicePaired', { device_id: 'dev-4', device_name: 'Tab 4', device_type: 'tablet', station_id: null, owner_staff_id: null, pairing_token_id: 'pt-1', pairing_request_id: null }, { stream_type: 'hub', stream_id: 'br-1' }) },
     { action: 'device_profile_set', event: ev('DeviceProfileSet', { device_id: 'dev-4', device_name: 'Tab 4', access: 'everyone', staff_ids: [], screens: ['dine_in', 'manager'], point_id: null, profile_version: 1, cause: 'approved', needs_review: false }, { stream_type: 'hub', stream_id: 'br-1' }) },
+    { action: 'admin_signed_in', event: ev('SessionStarted', { session_id: 'se-9', kind: 'admin', staff_id: 'st-mgr', station_id: null, device_id: 'dev-4', idle_ttl_ms: 180_000 }, { stream_type: 'staff', stream_id: 'st-mgr' }) },
+    { action: 'device_token_rotated', event: ev('DeviceTokenRotated', { device_id: 'dev-4', pair_request_id: 'hub-console' }, { stream_type: 'hub', stream_id: 'dev-4', actor_id: null }) },
     { action: 'device_revoked', event: ev('DeviceRevoked', { device_id: 'dev-4', reason: 'lost', cause: 'manual' }, { stream_type: 'hub', stream_id: 'br-1' }) },
     { action: 'pairing_token_generated', event: ev('DevicePairingTokenGenerated', { pairing_token_id: 'pt-1', device_type: 'tablet', owner_staff_id: null, expires_at: 9_000 }, { stream_type: 'hub', stream_id: 'br-1' }) },
     { action: 'station_paused', event: ev('StationPauseSet', { station_id: 'grill', paused: true }, { stream_type: 'station', stream_id: 'grill' }) },

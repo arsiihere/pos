@@ -1,4 +1,5 @@
 import { t } from './index';
+import { fill } from './en';
 
 // ⚠️ 05 v1.0.55 QA5-18 (R5-18, R4-19, R3-29): ONE helper for a takeaway token's name on every screen — the desk, its
 // inbox and rail, the manager's phone (Today so far, To verify, the trail, day close), the request cards, the tablet and
@@ -10,17 +11,36 @@ export function tokenLabel(n: number | string): string {
   return `${t('send.token')} ${String(n).replace(/^#/, '')}`;
 }
 
-/** The hub's bill identifier as a person reads it: "#7" → "Token 7", "#7 2026-11-30" → "Token 7 2026-11-30"; any
- *  other identifier as it is; null / "" → null. */
+/** ⚠️ 05 v1.0.84 QA22-10: a business date "2026-12-11" as a person reads it, "11 Dec" (Urdu "11 دسمبر"). */
+export function shortDate(iso: string): string {
+  const [, m, d] = iso.split('-').map(Number) as [number, number, number];
+  return fill(t('audit.date_short'), { d: String(d), month: t('alerts.months').split(',')[m - 1] ?? '' });
+}
+
+/** An identifier's earlier-day date " 2026-11-30" (the hub's "#7 2026-11-30", a plate's "PARKING LEA-123 2026-11-30"). */
+const ISO_DAY = / (\d{4}-\d{2}-\d{2})$/;
+
+/** ⚠️ 05 v1.0.84 QA22-10: an identifier's earlier-day date as a person reads it — "#7 2026-11-30" → "#7 · 30 Nov" (the
+ *  screens that show the hub's identifier as it is: the bill, its sheets, open bills, the day close, the counter rail). */
+export function withShortDate(identifier: string): string {
+  return identifier.replace(ISO_DAY, (_all, iso: string) => ` · ${shortDate(iso)}`);
+}
+
+/** The hub's bill identifier as a person reads it: "#7" → "Token 7", "#7 2026-11-30" → "Token 7 · 30 Nov" (⚠️ 05 v1.0.84
+ *  QA22-10: never a raw ISO date); any other identifier as it is, its earlier-day date as "· 30 Nov"; null / "" → null. */
 export function billLabel(identifier: string | null | undefined): string | null {
   if (identifier === null || identifier === undefined) return null;
-  const s = identifier.trim();
-  if (s === '') return null;
+  const raw = identifier.trim();
+  if (raw === '') return null;
+  const s = withShortDate(raw);
   const m = /^#(\d+)(.*)$/.exec(s);
   return m === null ? s : `${tokenLabel(m[1]!)}${m[2]!}`;
 }
 
-/** A free text the hub wrote (an alert line, a trail row) with every "#7" inside it named "Token 7". */
+/** A free text the hub wrote (an alert line, a trail row) with every "#7" inside it named "Token 7" (⚠️ 05 v1.0.84
+ *  QA22-10: and an earlier day's "#7 2026-11-30" named "Token 7 · 30 Nov"). */
 export function withTokenLabels(text: string): string {
-  return text.replace(/(^|[\s(·,:])#(\d+)\b/g, (_all, pre: string, n: string) => `${pre}${tokenLabel(n)}`);
+  return text.replace(/(^|[\s(·,:])#(\d+)\b( (\d{4}-\d{2}-\d{2})\b)?/g, (_all, pre: string, n: string, _d: string | undefined, iso: string | undefined) =>
+    `${pre}${tokenLabel(n)}${iso === undefined ? '' : ` · ${shortDate(iso)}`}`,
+  );
 }

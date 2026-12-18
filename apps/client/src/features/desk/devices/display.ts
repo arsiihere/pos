@@ -42,7 +42,8 @@ export function createDeskDisplay(o: { modes: () => readonly PaymentModeRow[]; l
       if (p.kind === 'paid') {
         showing = false;
         clearTimeout(idle);
-        feed.publish(paidDisplay(p.amount_minor, o.lang()));
+        // ⚠️ 05 v1.0.73 QA15-9: the method with the amount
+        feed.publish(paidDisplay(p.amount_minor, o.lang(), p.mode_id === undefined ? null : (o.modes().find((m) => m.mode_id === p.mode_id)?.name ?? null)));
         return;
       }
       const mode = o.modes().find((m) => m.mode_id === p.mode_id);

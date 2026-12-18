@@ -334,6 +334,25 @@ describe('[03b v1.0.16 §3.5, R8 / D8] order-level counter alert', () => {
     expect(tick(), 'handled once').toBe(false);
   });
 
+  // ⚠️ 03b v1.0.35 KQ21-21 (QA21-21): Token 5, pickup 12:22, ready 12:10 — at 12:12 the Pass said "Ready 2 min ago — not
+  // collected". The window runs from the pickup: the epoch's since stays the ready time, its window reaches pickup + window
+  it('[03b v1.0.35 KQ21-21] a bag ready before its pickup: "not collected" (amber, step 1) only from pickup + the window; since = the ready time', async () => {
+    const { p1 } = await start();
+    const pickup = hub.clock.branchNow() + 12 * 60_000;
+    const order_id = appendOrder(hub, { order_type: 'takeaway', pickup_at_ms: pickup, lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;
+    cook(order_id, ['A1']);
+    expect((await send(p1, 'MarkReadyToServe', { order_id, point_id: 'P1' })).status).toBe(200);
+    const [c] = counterAlerts(order_id);
+    const since = recordedAt(c!.alert_id);
+    expect(epoch(order_id)).toMatchObject({ bag_ready_since: since, bag_ready_window_ms: pickup - since + 60_000 });
+    expect(c!.values).toMatchObject({ window_ms: pickup - since + 60_000 });
+    // a bag ready after its pickup (or with none) keeps the plain window
+    const late = appendOrder(hub, { order_type: 'takeaway', pickup_at_ms: hub.clock.branchNow() - 60_000, lines: [{ order_item_id: 'B1', item_id: FX.naan }] }).order_id;
+    cook(late, ['B1']);
+    expect((await send(p1, 'MarkReadyToServe', { order_id: late, point_id: 'P1' })).status).toBe(200);
+    expect(epoch(late)).toMatchObject({ bag_ready_window_ms: 60_000 });
+  });
+
   it('#116 (R8): Boost before the pickup clears the station-less hold, so the bag is complete at once', async () => {
     const { p1 } = await start();
     const order_id = appendOrder(hub, {

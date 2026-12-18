@@ -367,7 +367,7 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.report.payments` | Payments by mode |
 | `billing.report.mode_in` | {mode} · in |
 | `billing.report.mode_back` | {mode} · back |
-| `billing.report.mode_change` | {mode} · change given |
+| `billing.report.mode_change` | {mode} change given · already out of “in” (not added) |
 | `billing.report.brought_forward` | Brought forward |
 | `billing.report.carried_forward` | Carried forward |
 | `billing.report.shifts` | Shifts |
@@ -404,6 +404,7 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.report.comp_removals` | Comp removals |
 | `billing.report.voids` | Voids · {disposition} |
 | `billing.report.void_none` | No disposition |
+| `billing.report.held_removed` | Held items removed at pay |
 | `billing.report.reopens` | Reopens |
 | `billing.report.by_direct` | {name} |
 | `billing.report.by_approved` | asked {name}, approved {approver} |

@@ -12,7 +12,8 @@ import { KITCHEN_NOTE_MAX, NoteSheet, SavedKitchenNote, kitchenNoteButton } from
 import { OptionStepper, stepOption, stepsOption } from './OptionStepper';
 import { defaultOptions, groupsOf } from './preselect';
 import { WeightChoice, gramsOf, typed, type WeightMode } from './WeightChoice';
-import { TkAddon, TkNote, TkQty, TkSecHead, TkSheetFoot, TkSheetHead, minutesOf, readyLine, TkSheet } from './TkSheetParts';
+import { weightStartMode } from '../actions/weighed';
+import { TkAddon, TkNote, TkQty, TkSecHead, TkSheetFoot, TkSheetHead, minutesOf, readyLine, TkSheet, useEnterPrimary } from './TkSheetParts';
 import { TkIco } from '../takeaway/icons';
 
 // 02-D04 options sheet (handoff Options, OptionsUnmet, OptionsWeight, OptionsWeighLater; 02b §8 Ordering screen, §3.6;
@@ -24,6 +25,8 @@ import { TkIco } from '../takeaway/icons';
 export interface OptionsSheetProps {
   config: BranchConfig;
   inputs: AvailabilityInputs | null;
+  /** ⚠️ 02b v1.0.56 DN-B76 (QA21-25): false before Start day — the head shows no ready time (nothing can be sent) */
+  dayOpen?: boolean;
   /** 01c V20: the day-frozen sale unit (the stock mirror's), as the hub bills and checks the line */
   unitOf: UnitOf;
   /** one item, or the variants of a group (in sort order) */
@@ -32,6 +35,8 @@ export interface OptionsSheetProps {
   initial: CartLine | null;
   /** 02b-TK A2 item 3 (frame TileStates): the variant tapped on the tile, chosen when the sheet opens */
   start_item_id?: string;
+  /** ⚠️ 05 v1.0.72 QA14-1: the typed quantity ("4n") — a new piece line starts at it (never a weight) */
+  start_qty?: number;
   /** Q-7: a preselection (by name) instead of the defaults */
   preset?: CartOption[] | null;
   from_zone?: boolean;
@@ -49,8 +54,20 @@ export interface OptionsSheetProps {
 
 const REASON_KEY = { off: 'menu.not_available', unavailable: 'menu.not_available', not_now: 'opt.reason.not_now', not_counted: 'menu.not_counted', sold_out: 'opt.reason.sold_out' } as const;
 
+/**
+ * ⚠️ 02b v1.0.52 DN-B63 (QA17-35): ONE rule for a group on every device, from the menu data: at least one → "Choose n";
+ * else up to the picks the group really allows (its cap, or its options' own caps when lower); "Any amount" only when
+ * that reaches 20 (no real cap). Naan "Add butter" (0 to 1) is "Up to 1" on the desk and the tablet alike.
+ */
+export function groupPicks(g: ConfigModifierGroup): { kind: 'choose' | 'up_to' | 'any'; n: number } {
+  if (g.min_choices > 0) return { kind: 'choose', n: g.min_choices };
+  const n = Math.min(g.max_choices, g.options.reduce((s, o) => s + o.max_quantity, 0));
+  return n >= 20 ? { kind: 'any', n } : { kind: 'up_to', n };
+}
+
 function ruleText(g: ConfigModifierGroup): string {
-  return g.min_choices > 0 ? fill(t('opt.choose'), { n: String(g.min_choices) }) : fill(t('opt.up_to'), { n: String(g.max_choices) });
+  const r = groupPicks(g);
+  return r.kind === 'choose' ? fill(t('opt.choose'), { n: String(r.n) }) : r.kind === 'any' ? t('is.any') : fill(t('opt.up_to'), { n: String(r.n) });
 }
 
 /** The words on a disabled Add: the first group below its minimum, else a generic "not available". */
@@ -88,8 +105,9 @@ export function OptionsSheet(p: OptionsSheetProps) {
   // the item is on the menu here, so the mirror always has a unit for it (the config's until seeded)
   const unit = p.unitOf(item.item_id) ?? item.sale_unit;
   const weighed = unit !== 'piece';
-  const [units, setUnits] = useState(p.initial !== null && !weighed && p.initial.quantity !== null ? p.initial.quantity : 1);
-  const [mode, setMode] = useState<WeightMode>(p.initial !== null && p.initial.quantity === null ? 'later' : 'now');
+  const [units, setUnits] = useState(p.initial !== null && !weighed && p.initial.quantity !== null ? p.initial.quantity : p.initial === null && !weighed ? (p.start_qty ?? 1) : 1);
+  // ⚠️ 02b v1.0.66 QA28-7 (QA27 #45): a "Weighed when served" item starts on Weigh later, on both layouts (weighed.ts)
+  const [mode, setMode] = useState<WeightMode>(() => weightStartMode(startItem.requires_weighing, p.initial));
   const [text, setText] = useState(p.initial !== null && weighed && p.initial.quantity !== null ? String(p.initial.quantity / 1000) : '');
   const [note, setNote] = useState<string | undefined>(p.initial?.kitchen_note);
   const [noteOpen, setNoteOpen] = useState(false);
@@ -156,6 +174,8 @@ export function OptionsSheet(p: OptionsSheetProps) {
       return !keep.some((k) => g.options.some((o) => o.option_id === k.option_id));
     });
     setOptions([...keep, ...defaults]);
+    // ⚠️ 02b v1.0.66 QA28-7: a new line follows the picked variant's switch
+    if (p.initial === null) setMode(weightStartMode(next.requires_weighing, null));
   };
 
   const add = () => {
@@ -164,6 +184,8 @@ export function OptionsSheet(p: OptionsSheetProps) {
     added.current = true;
     p.onAdd({ ...line, key: p.initial?.key ?? p.newKey() });
   };
+  // ⚠️ 02b v1.0.52 DN-B62 (QA17-6 MINOR): the tablet's dialog takes Enter as the desk's sheet (05 v1.0.74 QA16-3)
+  useEnterPrimary(add, p.look !== 'tk' && !noteOpen);
   if (p.look === 'tk') {
     const vgTitle = item.variant_group_id === null ? item.name : (p.config.variant_groups.find((v) => v.variant_group_id === item.variant_group_id)?.name ?? item.name);
     const label = canAdd || violations.length === 0 ? t(editing ? 'is.save' : 'opt.add') : missingText(violations, groups);
@@ -171,7 +193,7 @@ export function OptionsSheet(p: OptionsSheetProps) {
     const unitWord = unit === 'g' ? 'kg' : 'L';
     return (
       <TkSheet onEnter={add} sheet={p.sheet} onClose={p.onClose}>
-        <TkSheetHead id="opt-t" name={vgTitle} sub={readyLine(p.config, p.inputs, item.item_id)} onClose={p.onClose} />
+        <TkSheetHead id="opt-t" name={vgTitle} sub={p.dayOpen === false ? null : readyLine(p.config, p.inputs, item.item_id)} onClose={p.onClose} />
         <div className="tk-sheet__b">
           {items.length > 1 && (
             <section>
@@ -215,7 +237,7 @@ export function OptionsSheet(p: OptionsSheetProps) {
                   ))}
                 </div>
                 {item.requires_weighing && (
-                  <button type="button" className="tk-btn tk-kg__later" aria-pressed={mode === 'later'} onClick={() => setMode(mode === 'later' ? 'now' : 'later')}>
+                  <button type="button" className="tk-btn tk-kg__later" aria-pressed={mode === 'later'} onClick={() => setMode('later')}>
                     <TkIco name="clock" />
                     {t('is.weigh_later')}
                   </button>
@@ -238,9 +260,9 @@ export function OptionsSheet(p: OptionsSheetProps) {
           {groups.map((g) => {
             const n = options.filter((o) => g.options.some((x) => x.option_id === o.option_id)).reduce((s, o) => s + o.quantity, 0);
             const cards = g.options.some((o) => stepsOption(g, o));
-            // "Any amount" (frame): no minimum and a cap no counter reaches (≥ 20 picks, the option max_quantity ceiling)
-            const anyAmount = g.min_choices === 0 && g.max_choices >= Math.min(20, g.options.reduce((s, o) => s + o.max_quantity, 0));
-            const rule = g.min_choices > 0 ? fill(t('is.pick'), { n: String(g.min_choices) }) : anyAmount ? t('is.any') : fill(t('is.up_to'), { n: String(g.max_choices) });
+            // ⚠️ 02b v1.0.52 DN-B63 (QA17-35): the tablet's rule (groupPicks), in the frame's words
+            const picks = groupPicks(g);
+            const rule = picks.kind === 'choose' ? fill(t('is.pick'), { n: String(picks.n) }) : picks.kind === 'any' ? t('is.any') : fill(t('is.up_to'), { n: String(picks.n) });
             return (
               <section key={g.modifier_group_id}>
                 <TkSecHead title={g.name} rule={rule} tone={g.min_choices > 0 ? (n >= g.min_choices ? 'ok' : 'need') : null} />

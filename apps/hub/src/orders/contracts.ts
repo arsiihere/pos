@@ -52,6 +52,12 @@ export interface LineView {
   added_at: number;
   served_at: number | null;
   served_source: 'tap' | 'estimated' | 'zone' | null;
+  /** ⚠️ 02b v1.0.58 DN-B78 (05 v1.0.84 QA22-1; additive, R29): closed by a return (`ItemServed { reason: 'refunded' }`,
+   *  migration 0044) — the tablet reads "Refunded"; absent otherwise (and from reads that do not select it) */
+  refunded?: true;
+  /** ⚠️ 02b v1.0.61 DN-B82 (QA24-6; additive, R29): the line's kitchen ticket printed — `TICKET_PRINTED`, the rule
+   *  RemoveItems' stage check reads (`readOrder`), in the same statement; a printed line is never removed free */
+  ticket_printed?: boolean;
   /** ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): `order_lines.served_by`, the staff whose `MarkServed` served it; read by
    *  `ordersOf` only (seating-orders turns it into `served_by_name`); absent from other reads */
   served_by?: string | null;
@@ -101,6 +107,8 @@ export interface OrderView {
   held_after: 'karahi' | null;
   /** ⚠️ 02b v1.0.46 DN-B49 (QA12-6; additive, R29): a held round fired by the bill's Paid (held = 1, billed) — 'after_karahi' = the naan round; null otherwise */
   held_paid: 'after_karahi' | 'plain' | null;
+  /** ⚠️ 05 v1.0.72 QA14-12 (additive, R29): units of this held round removed at the counter at pay; absent when none */
+  held_removed?: number;
   day_closed_at: number | null;
   sent_after_reconnect: boolean;
   has_phone: boolean;

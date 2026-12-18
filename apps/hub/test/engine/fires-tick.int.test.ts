@@ -66,6 +66,7 @@ describe('03a task 22: the fires tick', () => {
     // ⚠️ 03a v1.2.10 §6.2a step 7: the priority tick writes a LinePrioritized for a line 30 min late (No limit, the
     // ItemAdded copy is absent until 02b v1.0.24); this file counts the fires tick's transactions on such lines.
     unregisterTick('fires_alerts_priority');
+    unregisterTick('line_not_started'); // ⚠️ 03a v1.2.20 EF-2: this file counts the fires tick's transactions
     // 0006 seeds the no_approver flag dirty (01d's flag pass): start clean, so 01d's tick is idle (1 SELECT per pass).
     hub.deps.db.prepare('UPDATE alert_flags SET dirty = 0').run();
     log.error.mockClear();

@@ -1,5 +1,5 @@
 import type { LineDetail } from '@pos/domain';
-import type { KdsStationBody, WsServerMessage } from '@pos/events';
+import type { WsServerMessage } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { HubResult } from '../../api/hub-admin';
 import { flush, mount, type Mounted } from '../../../test/dom';
@@ -8,6 +8,7 @@ import { createLiveBus } from '../staff/shell/live';
 import type { PointLine, PointStation, PointViewBody } from './contracts';
 import { passLiveOf } from './live';
 import { PassScreen } from './PassScreen';
+import { UNDO_GUARD_MS } from '../kds/actions/tap-rule';
 
 // 03b v1.0.11 §3.4, §3.6, #88, #89 (STAB-5 phase 3; proposal §3.5, owner Q1 = b): a split line's parts (`part_of`,
 // 02b v1.0.20 §3.2 step 4a) on the Pass — one card row per part_of + stage + hand-over state; its Start / Done / Undo
@@ -42,17 +43,20 @@ const karahi = (id: string, stage: PointLine['stage']) => line(id, stage, { part
 const st = (station_id: string): PointStation => ({ station_id, name: station_id, lanes: { lanes_on: 1, lane_count: 1 }, dark: false });
 const order = (lines: PointLine[]): PointViewBody => ({
   point_id: 'PT',
-  stations: [st('TANDOOR'), st('KARAHI')],
+  // ⚠️ 03b v1.0.45 KR3-1: the Pass starts a no-screen station's dishes (Start per part is the Tandoor's here)
+  stations: [{ ...st('TANDOOR'), screenless: true }, st('KARAHI')],
   takeovers: [],
   orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T3' }, placed_at: 0, ready: null, lines }],
 });
 
+let clockNow = 1_000_000;
 function shellWith(answers: Record<string, Array<HubResult<unknown>>>) {
+  clockNow = 1_000_000;
   const live = createLiveBus();
   const sent: Array<{ type: string; payload: unknown }> = [];
   const shell = {
     live,
-    clock: { nowMs: () => 1_000_000, utcOffsetMs: 0 },
+    clock: { nowMs: () => clockNow, utcOffsetMs: 0 },
     api: {
       roster: () => new Promise(() => undefined),
       command: (type: string, payload: unknown) => {
@@ -88,17 +92,16 @@ function show(shell: Shell) {
   );
 }
 const ok = (data: unknown): HubResult<unknown> => ({ ok: true, data });
-const rows = () => [...m.container.querySelectorAll('.pc .pl')].map((r) => [r.getAttribute('data-id'), r.querySelector('.pl__t')?.textContent, r.querySelector('.stg')?.textContent]);
+const rows = () => [...m.container.querySelectorAll('.pc .pl')].map((r) => [r.getAttribute('data-id'), `${r.querySelector('.pl__nm')?.textContent ?? ''}${r.querySelector('.q') === null ? '' : ` ${r.querySelector('.q')!.textContent}`}`, r.getAttribute('data-state')]) // ⚠️ v1.0.45 KR3-1: the state icon, "Name ×n";
 const row = (id: string) => m.container.querySelector(`.pc .pl[data-id="${id}"]`)!;
 const ids = (sent: Array<{ type: string; payload: unknown }>, type: string) => sent.filter((c) => c.type === type).map((c) => (c.payload as { order_item_id: string }).order_item_id);
-const dialog = () => m.container.querySelector('[role="dialog"]')!;
 
 describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
   it('[03b #88] one row "3 x Naan" for three parts in one stage; two rows for two stages; Start / Done per part', async () => {
     const s = shellWith({ StartItem: [ok({ started: ['x'] })], DoneItem: [ok({ done: ['x'] })] });
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: order([line('N', 'added', { options: ['Raita'] }), line('N-p2', 'added', { options: ['Raita'] }), line('N-p3', 'added', { options: ['Raita'] })]) } });
     show(s.shell);
-    expect(rows()).toEqual([['N', '3\u00a0×Naan', 'waiting']]);
+    expect(rows()).toEqual([['N', 'Naan ×3', 'ring']]);
     expect(row('N').querySelector('.pl__o')?.textContent).toBe('3 x Raita');
     m.click(m.button('Start', row('N')));
     await flush();
@@ -107,8 +110,8 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     s.raw({ type: 'catch_up', as_of_seq: 2, state: { point_view: order([line('N', 'done'), line('N-p2', 'cooking'), line('N-p3', 'cooking')]) } });
     await flush();
     expect(rows()).toEqual([
-      ['N', '1\u00a0×Naan', 'done'],
-      ['N-p2', '2\u00a0×Naan', 'cooking'],
+      ['N', 'Naan', 'tick'],
+      ['N-p2', 'Naan ×2', 'flame'],
     ]);
     m.click(m.button('Done', row('N-p2')));
     await flush();
@@ -118,8 +121,15 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     s.raw({ type: 'event', seq: 3, event: { event_id: 'E3', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'N-p2', done_at: 1_000_000 } } });
     s.raw({ type: 'event', seq: 4, event: { event_id: 'E4', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'N-p3', done_at: 1_000_000 } } });
     await flush();
-    expect(rows()).toEqual([['N', '3\u00a0×Naan', 'done']]);
+    expect(rows()).toEqual([['N', 'Naan ×3', 'tick']]);
     s.sent.length = 0;
+    // ⚠️ 03b v1.0.34 KQ19-10, v1.0.42 KQ24-7: past the 2.5 s guard on a just-appeared Undo (redrawn: shown live)
+    clockNow += UNDO_GUARD_MS;
+    m.render(
+      <ShellContext.Provider value={s.shell}>
+        <PassScreen />
+      </ShellContext.Provider>,
+    );
     m.click(m.button('Undo', row('N')));
     await flush();
     expect(ids(s.sent, 'UndoDone').sort()).toEqual(['N-p2', 'N-p3']);
@@ -152,8 +162,8 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     m.click(m.button('Done', row('N')));
     await flush();
     expect(s.sent.filter((c) => c.type === 'DoneItem')).toHaveLength(1);
-    // ⚠️ 03b v1.0.26 KQ2-3: inside the Done button (was a card line)
-    expect(row('N').querySelector('.btn--confirm')?.textContent).toContain('Done already?');
+    // ⚠️ 03b v1.0.26 KQ2-3: ~~inside the Done button~~ (was a card line) ⚠️ v1.0.42 KQ24-2: over the Done box in the page layer
+    expect(m.container.querySelector('.pl__ask.btn--confirm')?.textContent).toContain('Done already?');
     m.click(m.button('Done', row('N')));
     await flush();
     expect(s.sent.slice(1).map((c) => c.payload)).toEqual(
@@ -166,50 +176,41 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
   });
 
   // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4): a cooking grouped row is greyed with no stepper (never pickable), no warning
-  it('[03b #88, KQ2-2] the Ready pick sheet: a stepper per done grouped row ("3 of 3"); a cooking grouped row greyed, never pickable; confirm sends the done ids', async () => {
-    const s = shellWith({ MarkReadyToServe: [ok({ alert_id: 'A1' })] });
+  // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2): no pick sheet any more — a grouped card with rows cooking reads "{n} of {all} ready", off
+  // ⚠️ 03b v1.0.45 KR3-4: no Ready to serve while it cannot act (was "3 of 5 ready", off)
+  it('[03b v1.0.31 KQ16-1, ⚠️ v1.0.45 KR3-4] three Naan parts done, two Karahi parts cooking → no Ready to serve, no pick sheet', async () => {
+    const s = shellWith({});
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: order([line('N', 'done'), line('N-p2', 'done'), line('N-p3', 'done'), karahi('K', 'cooking'), karahi('K-p2', 'cooking')]) } });
     show(s.shell);
-    m.click(m.button('Ready to serve'));
+    expect(m.container.querySelector('.btn--ready')).toBeNull();
     await flush();
-    const counts = () => [...dialog().querySelectorAll('.rdpick__row')].map((r) => [r.querySelector('.rdpick__t')?.textContent, r.querySelector('output')?.textContent]);
-    expect(counts()).toEqual([
-      ['3\u00a0×Naan', '3 of 3'],
-      ['2\u00a0×Karahi', undefined],
-    ]);
-    const karahiRow = dialog().querySelectorAll<HTMLElement>('.rdpick__row')[1]!;
-    expect(karahiRow.classList.contains('rdpick__row--off')).toBe(true);
-    expect(karahiRow.querySelector<HTMLInputElement>('input')!.disabled).toBe(true);
-    expect(dialog().querySelector('.msg.c-warn')).toBeNull();
-    m.click(m.button('Ready to serve (3)', dialog()));
-    await flush();
-    expect(s.sent).toEqual([expect.objectContaining({ type: 'MarkReadyToServe', payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['N', 'N-p2', 'N-p3'] } })]);
+    expect(m.container.querySelector('[role="dialog"]')).toBeNull();
+    expect(s.sent).toEqual([]);
   });
 
-  it('[03b #88] the hand-over sheet lists the done parts grouped: "3 x Naan"', async () => {
+  // ⚠️ 03b v1.0.46 KR3-17: Hand over opens the waiter list IN the card (no sheet, so no "hosum" summary): what goes is the
+  // card's own rows, the done parts still one row "Naan ×3" above the list
+  it('[03b #88, KR3-17] Hand over: the card keeps the done parts as one row "Naan ×3" and shows the waiter list under it', async () => {
     const s = shellWith({});
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: order([line('N', 'done'), line('N-p2', 'done'), line('N-p3', 'done')]) } });
     show(s.shell);
     m.click(m.button('Hand over'));
     await flush();
-    expect([...dialog().querySelectorAll('.hosum > span')].map((e) => e.textContent)).toEqual(['3\u00a0×Naan']);
+    const card = m.container.querySelector('article.pc')!;
+    expect(card.querySelector('[data-picker]')).not.toBeNull();
+    expect(rows()).toEqual([['N', 'Naan ×3', 'tick']]);
   });
 
-  it('[03b #89] a takeover section groups its Now rows as the KDS; its grouped Start sends one command per part', async () => {
+  // ⚠️ 03b v1.0.46 KR3-19: no takeover section; an offline station's split dish is one card row, its Start one command per part
+  it('[03b #89, KR3-19] an offline station\'s parts are one card row; its grouped Start sends one command per part', async () => {
     const s = shellWith({ StartItem: [ok({ started: ['x'] })] });
-    const now = (id: string): KdsStationBody['now'][number] => ({ ...detail(id, { part_of: 'N' }), stage: 'added', fired_at: 1_000, started_at: null, mark: null, done_undone: false });
-    s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: { ...order([]), orders: [] } } });
+    const v = order([line('N', 'added'), line('N-p2', 'added')]);
+    s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: { ...v, stations: v.stations.map((x) => (x.station_id === 'TANDOOR' ? { ...x, screenless: false, dark: true } : x)) } } });
     show(s.shell);
-    s.raw({
-      type: 'station_takeover',
-      station_id: 'TANDOOR',
-      active: true,
-      view: { station_id: 'TANDOOR', day_open: true, sound_volume: 70, has_printer: false, lanes: { lanes_on: 1, lane_count: 1 }, now: [now('N'), now('N-p2')], details: [] },
-    });
     await flush();
-    const sec = m.container.querySelector('section.tko')!;
-    expect([...sec.querySelectorAll('.kcards article.kl')].map((a) => [a.getAttribute('data-id'), a.querySelector('.kl__it')?.textContent])).toEqual([['N', '2\u00a0×Naan']]);
-    m.click(m.button('Start', sec.querySelector('article[data-id="N"]')!));
+    expect(m.container.querySelector('section.tko')).toBeNull();
+    expect(rows()).toEqual([['N', 'Naan ×2', 'ring']]);
+    m.click(m.button('Start', row('N')));
     await flush();
     expect(ids(s.sent, 'StartItem')).toEqual(['N', 'N-p2']);
   });

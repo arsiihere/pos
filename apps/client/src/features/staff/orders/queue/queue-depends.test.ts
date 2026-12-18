@@ -35,11 +35,11 @@ interface Rig {
   ops: string[];
   queue: CommandQueue;
   reads: { n: number };
-  tables: { answer: ReadonlyMap<string, string> | null | 'throw' };
+  tables: { answer: ReadonlyMap<string, string> | null | 'throw' | 'stall' };
   reload(): CommandQueue;
 }
 
-function rig(): Rig {
+function rig(o: { answerMs?: number } = {}): Rig {
   const backing: MemoryQueueBacking = new Map();
   const script: Answer[] = [];
   const calls: Call[] = [];
@@ -86,9 +86,11 @@ function rig(): Rig {
       store,
       onDeviceRevoked: () => {},
       newId: () => `01ENTRY${String(++n).padStart(4, '0')}`,
+      ...(o.answerMs === undefined ? {} : { answerMs: o.answerMs }),
       primaryTables: async () => {
         reads.n += 1;
         if (tables.answer === 'throw') throw new Error('offline');
+        if (tables.answer === 'stall') return new Promise<never>(() => undefined);
         return tables.answer;
       },
     });
@@ -332,5 +334,26 @@ describe('[02b v1.0.44 DN-B35] re-target before the first replay', () => {
     await r.queue.drain();
     expect(r.calls.slice(before).map((c) => c.body?.payload?.table_id)).toEqual(['T5', undefined]);
     expect(r.reads.n).toBe(0);
+  });
+});
+
+describe('[02b v1.0.47 DN-B51, QA13-2 review H-1] a stalled table-map read never blocks the drain', () => {
+  it('the re-target read gets no answer → after the answer window the round is sent unchanged (no re-target), the drain ends', async () => {
+    const r = rig({ answerMs: 30 });
+    await r.api.signIn('ali', '1234', false);
+    r.script.push('network');
+    expect(await r.queue.enqueue('SubmitOrder', dine('O1'), karahi)).toEqual({ status: 'queued', entry_id: FIRST });
+    // a reload: the adopted round was never attempted by this queue, so its first replay re-targets
+    r.api.drop();
+    r.queue.dispose();
+    const reloaded = r.reload();
+    await reloaded.ready;
+    await r.api.signIn('ali', '1234', false);
+    r.tables.answer = 'stall';
+    r.script.push(ok());
+    await reloaded.drain();
+    expect(r.reads.n).toBe(1);
+    expect(reloaded.queued()).toEqual([]);
+    expect(r.calls.at(-1)?.body?.payload?.table_id).toBe('T5');
   });
 });

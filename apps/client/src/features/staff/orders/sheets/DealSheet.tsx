@@ -22,10 +22,14 @@ import { timeText } from '../../../alerts/labels';
 export interface DealSheetProps {
   config: BranchConfig;
   inputs: AvailabilityInputs | null;
+  /** ⚠️ 02b v1.0.56 DN-B76 (QA21-25): false before Start day — no ready time in the head */
+  dayOpen?: boolean;
   /** 01c V20: the day-frozen sale unit (the stock mirror's) */
   unitOf: UnitOf;
   deal_id: string;
   initial: CartLine | null;
+  /** ⚠️ 05 v1.0.72 QA14-1: the typed quantity ("4n") — a new deal line starts at it */
+  start_qty?: number;
   sheet: boolean;
   newKey(): string;
   onAdd(line: CartLine): void;
@@ -97,7 +101,7 @@ export function DealSheet(p: DealSheetProps) {
     const options = defaultsOf(item_id);
     return { deal_part_id, item_id, order_item_id: p.newKey(), ...(options.length === 0 ? {} : { options }) };
   };
-  const [qty, setQty] = useState(p.initial?.quantity ?? 1);
+  const [qty, setQty] = useState(p.initial?.quantity ?? p.start_qty ?? 1);
   const onNotice = useRef(p.onNotice);
   onNotice.current = p.onNotice;
   const [note, setNote] = useState<string | undefined>(p.initial?.kitchen_note);
@@ -222,7 +226,8 @@ export function DealSheet(p: DealSheetProps) {
       const st = itemAvailability(c.item_id, p.inputs).state;
       return st.kind === 'about' ? [st.minutes] : st.kind === 'now' ? [0] : [];
     });
-    const ready = p.inputs === null || waits.length === 0 ? null : Math.max(...waits) === 0 ? t('is.ready_now') : fill(t('is.ready_by'), { t: ltr(timeText(p.inputs.nowMs + Math.max(...waits) * 60_000, p.inputs.utcOffsetMs)) });
+    // ⚠️ 02b v1.0.56 DN-B76 (QA21-25): no ready time before Start day
+    const ready = p.inputs === null || waits.length === 0 || p.dayOpen === false ? null : Math.max(...waits) === 0 ? t('is.ready_now') : fill(t('is.ready_by'), { t: ltr(timeText(p.inputs.nowMs + Math.max(...waits) * 60_000, p.inputs.utcOffsetMs)) });
     const partOptions = (part: (typeof parts)[number]) => {
       const chosen = live.find((c) => c.deal_part_id === part.deal_part_id);
       if (chosen === undefined || !offersOptions(p.config, chosen.item_id)) return null;

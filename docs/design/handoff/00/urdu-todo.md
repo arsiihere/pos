@@ -287,3 +287,4 @@ These keys in `apps/hub/src/lib/strings.ts` have English only; the pages show th
 - `lockouts.already_unlocked` — Already unlocked.
 
 - `admin.nav_fiscal` — Fiscal (hub admin `/admin/fiscal/` side-nav item and home tile, 05 row H-2). Urdu draft in `apps/hub/src/lib/strings.ts`: مالیاتی. Needs native review.
+- `admin.nav_food_cost` — Food cost (hub admin `/admin/food-cost/` side-nav item and home tile, 08c / 00 row H-1). Urdu draft in `apps/hub/src/lib/strings.ts`: کھانے کی لاگت. Needs native review.

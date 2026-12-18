@@ -114,7 +114,7 @@ function comp(order_id: string, id: string, units: number): void {
   const lines = orderLines(hub.deps.db, [order_id]).get(order_id)!;
   const parent = lines.find((l) => l.order_item_id === id)!;
   const kids = lines.filter((l) => l.parent_order_item_id === id);
-  const plan = planComp(parent, withOptionQuantity(hub.deps.db, kids), units, { reason_code: 'quality', note: null, requester_staff_id: 'S_ALI', alert_id: null, approver_staff_id: null });
+  const plan = planComp(parent, withOptionQuantity(hub.deps.db, kids), units, { reason_code: 'quality', note: null, requester_staff_id: 'S_ALI', alert_id: null, approver_staff_id: null, comp_category: 'other', consumed_by: null, consumed_by_kind: null }); // ⚠️ 08c (02b O-1 (4)): CompMeta's 3 fields
   append(plan.lines.map((p) => on(order_id, 'LineComped', p.payload)));
 }
 

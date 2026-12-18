@@ -27,6 +27,7 @@ interface Row {
   line_kind: 'item' | 'option_child' | 'deal' | 'deal_part';
   name: string;
   sale_unit: 'piece' | 'g' | 'ml';
+  quantity: number | null;
   live_units: number;
   kitchen_note: string | null;
   options_json: string | null; // 02b v1.0.7: the plain options [{ name, quantity }], NULL = none
@@ -53,7 +54,7 @@ interface Row {
 }
 
 const SQL = `
-SELECT l.order_item_id, l.order_id, l.line_kind, l.name, l.sale_unit, l.units - l.removed_units - l.voided_units AS live_units,
+SELECT l.order_item_id, l.order_id, l.line_kind, l.name, l.sale_unit, l.quantity, l.units - l.removed_units - l.voided_units AS live_units,
        l.kitchen_note, l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
        s.display_name AS placed_by_name,
        p.line_kind AS parent_kind, p.name AS parent_name,
@@ -86,7 +87,13 @@ function clearedSeatingTableOf(db: Database.Database, order_ids: readonly string
   return new Map(rows.map((r) => [r.order_id, r.primary_table_id]));
 }
 
-/** §3.1: a line's point is EngineLine.point_id, else its station's point (01a branchConfig); 0 statements. */
+/**
+ * §3.1: a line's point is EngineLine.point_id (the routed point, PT-1), else its station's point (01a branchConfig);
+ * 0 statements. ⚠️ 03b v1.0.48 KQ28-1 (owner ruling 11, QA27 #48): the same for EVERY station — a "Ready at once"
+ * (`is_counter`) line is on its order's Pass card like any dish (⚠️ 03a v1.2.24 LN-10: started at its fire, done by the Pass's Ready tap) and goes out with the
+ * order's hand-over. ~~v1.0.28 KQ13-1: a dine-in counter line had no point~~ (withdrawn). One rule for every Pass
+ * reader (catch-up, frames, line details, Ready, Hand over, audiences, bag-ready, idle hold) and the tile (02a DN-105).
+ */
 export function pointOfLine(state: EngineState, order_item_id: string): string | null {
   const line = state.lines[order_item_id];
   if (line === undefined) return null;
@@ -188,6 +195,8 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
       order_type: r.order_type,
       item_name: r.name,
       units: r.live_units,
+      sale_unit: r.line_kind === 'deal_part' ? 'piece' : r.sale_unit, // ⚠️ 05 v1.0.94 D7G-1 (a deal part is pieces, as `optionText`)
+      quantity: r.quantity,
       line_kind: r.line_kind as LineDetail['line_kind'],
       // A child at its own station shows its parent ("3 x Naan - for Chicken Karahi"); a deal part its deal.
       for_parent: r.line_kind === 'option_child' ? r.parent_name : null,

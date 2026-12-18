@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_ONLY_PERMISSIONS,
   DEFAULT_KEYS,
+  INVENTORY_PERMISSIONS,
+  LISTED_ONLY_PERMISSIONS,
   PERMISSIONS,
   PERMISSION_CATALOGUE,
   PERMISSION_SCOPES,
@@ -25,6 +27,8 @@ const BILLS = [
   'close-without-buyer-id',
   'manage-fiscal-settings',
 ];
+// ⚠️ Changed by 08d v1.0 (row B-1; 01b v1.11 §3.3, §4.2): the five inventory permissions, in the row's order.
+const INVENTORY = ['receive-stock', 'record-waste', 'count-inventory', 'close-daily-sheet', 'reverse-inventory-entry'];
 
 describe('permissions', () => {
   it('[00 §10 #74] a command declaring an unknown permission fails', () => {
@@ -34,7 +38,7 @@ describe('permissions', () => {
     expect(() => assertKnownPermissions(['manage-devices', 'access-hub-admin'])).not.toThrow();
   });
 
-  it('[00 §3.6, 01a S18, 01b B-1, B-2] catalogue has 40 unique entries (03b B-1: + run-pass; 05 row B-1: + 11 bills; 01b v1.12 B-5: + hand-over-unpaid)', () => {
+  it('[00 §3.6, 01a S18, 01b B-1, B-2] catalogue has 45 unique entries (03b B-1: + run-pass; 05 row B-1: + 11 bills; 01b v1.12 B-5: + hand-over-unpaid; 08d B-1: + 5 inventory)', () => {
     expect([...PERMISSIONS]).toEqual([
       'void-item',
       'move-item-to-stock',
@@ -66,8 +70,9 @@ describe('permissions', () => {
       'run-pass',
       ...BILLS,
       'hand-over-unpaid',
+      ...INVENTORY,
     ]);
-    expect(new Set(PERMISSIONS).size).toBe(40);
+    expect(new Set(PERMISSIONS).size).toBe(45);
   });
 
   it('[01b §3.3] PERMISSION_SCOPES', () => {
@@ -165,6 +170,7 @@ describe('permissions', () => {
       'open-cash-drawer',
       'manage-fiscal-settings',
       'hand-over-unpaid',
+      ...INVENTORY, // 08d B-1
     ]);
     const allowedOnly: readonly string[] = ALLOWED_ONLY_PERMISSIONS;
     for (const key of ['apply-discount', 'remove-service-charge', 'reopen-bill', 'remove-comp', 'close-without-buyer-id', 'record-petty-cash', 'apply-refund']) {
@@ -177,6 +183,26 @@ describe('permissions', () => {
     expect(PERMISSION_SCOPES['hand-over-unpaid']).toEqual(['branch']);
     const allowedOnly: readonly string[] = ALLOWED_ONLY_PERMISSIONS;
     expect(allowedOnly).toContain('hand-over-unpaid');
+  });
+
+  it('[08d P0.5] the five inventory permissions: group menu_stock, scope branch only, all allowed-only (01b B-1, 08 Part D S15)', () => {
+    const allowedOnly: readonly string[] = ALLOWED_ONLY_PERMISSIONS;
+    for (const key of INVENTORY) {
+      expect(PERMISSION_CATALOGUE.find((row) => row.key === key), key).toEqual({ key, group: 'menu_stock', scopes: ['branch'] });
+      expect(allowedOnly, key).toContain(key);
+    }
+    expect(PERMISSION_CATALOGUE.filter((row) => row.group === 'menu_stock').map((row) => row.key)).toEqual(['edit-menu', 'manage-stock', ...INVENTORY]);
+  });
+
+  it('[08d P0.5] close-daily-sheet is listed-only, the four other inventory keys are not (05a D-1)', () => {
+    const listedOnly: readonly string[] = LISTED_ONLY_PERMISSIONS;
+    expect(listedOnly).toContain('close-daily-sheet');
+    for (const key of INVENTORY.filter((k) => k !== 'close-daily-sheet')) expect(listedOnly, key).not.toContain(key);
+  });
+
+  it('[08d P0.5] INVENTORY_PERMISSIONS (the inventory screen is hidden when the person holds none, 05a §3.6 D-1) is the five S15 keys', () => {
+    expect([...INVENTORY_PERMISSIONS]).toEqual(INVENTORY);
+    assertKnownPermissions(INVENTORY_PERMISSIONS);
   });
 
   it('[01b B17, v1.12 B-4] DEFAULT_KEYS is the seven keys in order (+ pass)', () => {

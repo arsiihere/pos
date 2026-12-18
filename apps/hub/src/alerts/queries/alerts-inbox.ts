@@ -51,7 +51,7 @@ const PAGE_SQL = `
 // (2) the views of the page's ids
 const VIEWS_SQL = `
   SELECT a.alert_id, a.kind, a.family, a.step, a.display_json, a.details_json, a.values_json, a.request_json,
-         a.raised_at, a.raised_device_id, a.requester_staff_id, a.state, a.close_reason, a.decision, a.closed_by_staff_id, i.moved_to,
+         a.raised_at, a.raised_device_id, a.requester_staff_id, a.state, a.close_reason, a.decision, a.closed_by_staff_id, a.closed_at, i.moved_to,
          EXISTS (SELECT 1 FROM alert_recipients d WHERE d.device_id = @device_id AND d.alert_id = a.alert_id) AS to_device,
          (SELECT json_group_array(json_object('for_staff_id', r.for_staff_id, 'set', r.recipient_set))
             FROM alert_recipients r
@@ -76,6 +76,7 @@ interface ViewDbRow extends ViewRow {
   close_reason: z.infer<typeof AlertInboxRow>['close_reason'];
   decision: 'approve' | 'reject' | 'accept' | 'decline' | null;
   closed_by_staff_id: string | null;
+  closed_at: number | null;
   moved_to: string | null;
   to_device: 0 | 1;
   mine_json: string | null;
@@ -174,6 +175,7 @@ function buildInbox(ctx: QueryCtx): z.infer<typeof AlertsInboxResponse> {
         // ⚠️ 01d v1.3.24 (05 v1.0.62 QA9-8): the answer and the closer's name survive a reload / restart
         decision: v.decision ?? null,
         closed_by_name: v.closed_by_staff_id === null ? null : nameOf(directory, names(), v.closed_by_staff_id),
+        closed_at: v.closed_at, // ⚠️ 05 v1.0.76 QA17 NIT 28
       }),
     );
   }

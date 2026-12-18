@@ -19,6 +19,9 @@ const Body = z.object({
 
 const PENDING_CAP = 10;
 const PER_IP_CAP = 2;
+// ⚠️ Changed by 00 v1.21 (HP-3, QA28 #9): new requests per IP per window (was: a third pending one → 429 for up to 10 min).
+const PER_IP_WINDOW_LIMIT = 10;
+const PER_IP_WINDOW_MS = 600_000;
 
 export function clearExpiredDeliveryTokens(tx: WriterTx, now: number): void {
   tx.db.prepare('UPDATE pair_requests SET delivery_token = NULL WHERE delivery_token IS NOT NULL AND expires_at <= ?').run(now);
@@ -107,15 +110,30 @@ export function registerPairRequestRoutes(app: FastifyInstance, deps: HubDeps): 
 function createRequest(deps: HubDeps, tx: WriterTx, deviceName: string, hardwareHint: string | null, requesterIp: string) {
   const now = tx.clock.branchNow();
   const branchId = tx.branchId;
-  const oldest = tx.db
+  // 00 v1.21 HP-3 (M76): one read of this IP's requests — the new ones in the last 10 min (10 → 429 until the oldest of
+  // them leaves the window) and the pending ones (at the 2-pending cap the oldest is superseded: its poll → 404).
+  const mine = tx.db
     .prepare(
-      `SELECT MIN(expires_at) AS expires_at, COUNT(*) AS n
+      `SELECT COALESCE(SUM(created_at > ?), 0) AS recent,
+              MIN(CASE WHEN created_at > ? THEN created_at END) AS first_recent,
+              COALESCE(SUM(approved_at IS NULL AND expires_at > ?), 0) AS pending,
+              (SELECT request_id FROM pair_requests
+                WHERE branch_id = ? AND requester_ip = ? AND approved_at IS NULL AND expires_at > ?
+                ORDER BY created_at, request_id LIMIT 1) AS oldest_pending
        FROM pair_requests
-       WHERE branch_id = ? AND requester_ip = ? AND approved_at IS NULL AND expires_at > ?`,
+       WHERE branch_id = ? AND requester_ip = ?`,
     )
-    .get(branchId, requesterIp, now) as { expires_at: number | null; n: number };
-  if (oldest.n >= PER_IP_CAP) {
-    throw new DomainError('IP_LOCKED_OUT', { retry_after_ms: (oldest.expires_at ?? now) - now });
+    .get(now - PER_IP_WINDOW_MS, now - PER_IP_WINDOW_MS, now, branchId, requesterIp, now, branchId, requesterIp) as {
+    recent: number;
+    first_recent: number | null;
+    pending: number;
+    oldest_pending: string | null;
+  };
+  if (mine.recent >= PER_IP_WINDOW_LIMIT) {
+    throw new DomainError('IP_LOCKED_OUT', { retry_after_ms: (mine.first_recent ?? now) + PER_IP_WINDOW_MS - now });
+  }
+  if (mine.pending >= PER_IP_CAP && mine.oldest_pending !== null) {
+    tx.db.prepare('UPDATE pair_requests SET expires_at = ? WHERE request_id = ?').run(now, mine.oldest_pending);
   }
   const pending = tx.db
     .prepare(

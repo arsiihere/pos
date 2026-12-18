@@ -89,7 +89,8 @@ describe('[05a §10] device-access fixture', () => {
     const tablet = pairDevice(h, { type: 'tablet' }).deviceId;
     endSessionNow(h, openSession(h, { kind: 'staff', staffId: ALI, deviceId: tablet }).sessionId);
     openSession(h, { kind: 'admin', staffId: BILAL, deviceId: tablet });
-    expect(deviceProfile(tablet)).toMatchObject({ access: 'listed', staff_ids: new Set([ALI, BILAL]), screens: ['dine_in', 'takeaway', 'parking', 'cashier', 'manager'] });
+    // [08d P0.5] seventh screen key (G-1/G-2): the legacy profile holds every screen the tablet offers
+    expect(deviceProfile(tablet)).toMatchObject({ access: 'listed', staff_ids: new Set([ALI, BILAL]), screens: ['dine_in', 'takeaway', 'parking', 'cashier', 'manager', 'inventory'] });
     expect(h.deps.db.prepare('SELECT profile_version FROM device_profiles WHERE device_id = ?').get(tablet)).toEqual({ profile_version: 0 });
     expect(h.published.slice(before).flat().filter((e) => e.event_type === 'DeviceProfileSet')).toEqual([]);
     const kds = pairDevice(h, { type: 'kds', stationId: 'st-1' }).deviceId;

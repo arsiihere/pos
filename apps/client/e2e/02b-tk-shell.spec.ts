@@ -65,7 +65,9 @@ for (const lang of LANGS) {
       await chip(page).click();
       await expect(menu(page)).toBeVisible();
       await expect(chip(page)).toHaveAttribute('aria-expanded', 'true');
-      await expect(menuItem(page, lang, 'shell.me.switch')).toContainText(tr(lang, 'shell.me.switch_sub'));
+      // ⚠️ 05 v1.0.76 QA17-17: a tablet says "Hand the tablet to someone else" (the counter keeps "Hand the counter …")
+      const switchSub = deviceFor(info).device_type === 'tablet' ? 'shell.me.switch_sub_tablet' : 'shell.me.switch_sub';
+      await expect(menuItem(page, lang, 'shell.me.switch')).toContainText(tr(lang, switchSub));
       await expect(menuItem(page, lang, 'shell.me.lock')).toContainText(tr(lang, 'shell.me.lock_sub'));
       await expect(menuItem(page, lang, 'shell.me.signout')).toContainText(tr(lang, 'shell.me.signout_sub'));
       // still signed in: the name tiles are not back
@@ -144,7 +146,13 @@ for (const lang of LANGS) {
       await chip(page).click();
       const shift = menuItem(page, lang, 'shell.me.shift');
       await expect(shift).toBeVisible();
-      if ((await banner.count()) > 0) {
+      // ⚠️ 05 v1.0.76 QA17-17: a tablet has no drawer — never the "no shift open" banner or sub-line; an open shift
+      // still says when it opened
+      const tablet = deviceFor(info).device_type === 'tablet';
+      if (tablet) await expect(banner).toHaveCount(0);
+      if (tablet && !(await shift.innerText()).includes(tr(lang, 'shell.me.shift_open').split(/\{\w+\}/).map((w) => w.trim()).find((w) => w !== '')!)) {
+        await expect(shift).not.toContainText(tr(lang, 'shell.shift.closed'));
+      } else if ((await banner.count()) > 0) {
         await expect(shift).toContainText(tr(lang, 'shell.shift.closed'));
         await page.keyboard.press('Escape');
         await banner.getByRole('button', { name: tr(lang, 'shell.shift.open') }).click();

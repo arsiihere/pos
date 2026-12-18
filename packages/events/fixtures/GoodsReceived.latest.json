@@ -1,0 +1,47 @@
+{
+  "event_id": "01J00000000000000000000001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "inventory",
+  "stream_id": "grn:01J00000000000000000000060",
+  "event_type": "GoodsReceived",
+  "payload": {
+    "grn_id": "01J00000000000000000000060",
+    "business_day_id": "01J00000000000000000000030",
+    "business_date": "2025-10-20",
+    "mode": "quick_receive",
+    "supplier_name_freetext": "Rafiq Paye Wala",
+    "lines": [
+      {
+        "line_no": 1,
+        "stock_item_id": "PAYE",
+        "stock_unit": "g",
+        "unit_name": "kg",
+        "qty_num": 185,
+        "qty_den": 10,
+        "conv_num": 1000,
+        "conv_den": 1,
+        "qty_stock_units": 18500,
+        "piece_count": 92,
+        "price_total_minor": "3330000"
+      },
+      {
+        "line_no": 2,
+        "stock_item_id": "BEEF",
+        "stock_unit": "g",
+        "unit_name": "kg",
+        "qty_num": 12,
+        "qty_den": 1,
+        "conv_num": 1000,
+        "conv_den": 1,
+        "qty_stock_units": 12000
+      }
+    ]
+  }
+}

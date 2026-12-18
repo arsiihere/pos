@@ -12,3 +12,16 @@ export function currentBillOrders<T extends { billed: boolean; billed_at?: numbe
   const last = Math.max(...orders.map((o) => o.billed_at ?? -Infinity));
   return Number.isFinite(last) ? orders.filter((o) => o.billed_at === last) : [...orders];
 }
+
+type CookingLine = { line_kind?: string; live_units: number; served_at: number | null; stage?: string | null };
+
+/**
+ * ⚠️ 02b v1.0.56 DN-B74 (QA21-13): the earlier paid rounds whose food is not all served — shown beside the current
+ * bill's rounds (marked Paid), never in its total or order count. Once served they leave the list (QA7-7).
+ */
+export function paidStillCooking<T extends { billed: boolean; billed_at?: number | null; cancelled: boolean; lines: readonly CookingLine[] }>(orders: readonly T[]): T[] {
+  const shown = new Set(currentBillOrders(orders));
+  return orders.filter(
+    (o) => !shown.has(o) && o.billed && !o.cancelled && o.lines.some((l) => l.line_kind !== 'deal' && l.live_units > 0 && l.served_at === null && l.stage !== 'served'),
+  );
+}

@@ -33,6 +33,7 @@ import {
   type DocPayment,
   type FiscalSnapshot,
   type LineOptions,
+  type LineWeights,
 } from '@pos/domain';
 import {
   BillClosed,
@@ -58,8 +59,9 @@ import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { orderLines } from '../../orders/exports.js';
+import type { LineView } from '../../orders/contracts.js';
 import { receiptLabels } from '../print/ready-times.js';
-import { lineOptionsOf } from '../print/line-options.js';
+import { freeLinesOf, lineOptionsOf, lineWeightsOf } from '../print/line-options.js';
 import type { EngineState } from '@pos/engine';
 import { billPrinterFor, printDocument } from '../../print/api.js';
 import { registerDocumentFiller } from '../../print/worker.js';
@@ -76,6 +78,7 @@ import {
   closedByOf,
   billComputeBase,
   billLines,
+  lineBase,
   ONE_OPEN_SPLIT,
   ORDERS_OF_BILL,
   ordersOfBillParams,
@@ -87,6 +90,7 @@ import {
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { runBillCloseAppenders } from '../close-hooks.js';
 import { holdFrames, requireHoldFree, takeHold } from '../hold.js';
 import { firePaidStep, unsentApplies } from '../unsent.js';
 
@@ -369,9 +373,12 @@ function closeSplitCommand(log: Log) {
       // the split's invoice lines (J-2, R-17): compute's lines of this split; amount / equal splits invoice the line's
       // live units (H1-27: the whole line freezes at each such close); ⚠️ 05 v1.0.41 DB-25: less its returned units
       const wholeUnits = head.split_mode === 'amount' || head.split_mode === 'equal';
-      const splitLines: ComputeSplitLine[] = mine.lines
+      const ownLines: ComputeSplitLine[] = mine.lines
         .filter((l) => l.units > 0 || l.base_minor > 0)
         .map((l) => (wholeUnits ? { ...l, units: Math.max(0, (lineById.get(l.order_item_id)?.live_units ?? l.units) - (returnedUnits.get(l.order_item_id) ?? 0)) } : l));
+      // ⚠️ 05 v1.0.88 QA24-16 (1): every equal / amount share's invoice lists the bill's 0-base live lines (a comped dish,
+      // a deal's part) — the open part leaves them out once the first share closed them; the money is unchanged (0 base)
+      const splitLines = wholeUnits ? withZeroBaseLines(ownLines, lines, returnedUnits) : ownLines;
       const splitInput: ComputeSplitInput = {
         split_no: p.split_no,
         business_date: head.business_date,
@@ -465,6 +472,8 @@ function closeSplitCommand(log: Log) {
             drafts.push(draftOf(BillClosed, { stream_type: 'table', stream_id: head.seating.primary_table_id, payload: BillClosedPayload.parse({ seating_id: head.seating.seating_id }), ...env }));
           }
         }
+        // ⚠️ Changed by 08c (05 row Q-1): the bill-close appenders, after OrdersBilled / BillClosed, same append
+        drafts.push(...runBillCloseAppenders(ctx, { bill_id, order_ids }));
       }
       // H1-23, H6-2: comp / remove_comp requests on the units this split invoices; at the last close every one on the
       // bill's orders, ⚠️ run 3 (R3-M-4) every 02b hand_over_unpaid request whose named order is one of the bill's, and
@@ -524,6 +533,9 @@ function closeSplitCommand(log: Log) {
         buyer: buyerId === null ? null : { type_label: buyerId.label, last4: buyerId.value.slice(-4) },
         staff_id,
         line_options: lineOptionsOf(lines), // ⚠️ 05 v1.0.69 DQ2-1: the lines already read (0 statements)
+        line_weights: lineWeightsOf(lines), // ⚠️ 05 v1.0.94 D7G-1: a weighed line prints its weight (0 statements)
+        free_lines: freeLinesOf(lines), // ⚠️ 03c v1.0.35 PQ24-16: the comped lines print "Free" (0 statements)
+        split_part: splits.length > 1, // ⚠️ 05 v1.0.79 QA18-24: "Service charge (share)" (the splits already read)
       });
 
       const result: CloseSplitResult = {
@@ -643,6 +655,12 @@ function printReceipt(
     staff_id: string;
     /** ⚠️ 05 v1.0.69 DQ2-1: each line's plain options, printed under it */
     line_options: LineOptions;
+    /** ⚠️ 05 v1.0.94 D7G-1: the weighed lines' weights */
+    line_weights: LineWeights;
+    /** ⚠️ 03c v1.0.35 PQ24-16: the comped lines (their 0 prints "Free") */
+    free_lines: readonly string[];
+    /** ⚠️ 05 v1.0.79 QA18-24: the bill has more than one split */
+    split_part: boolean;
   },
 ): CloseSplitResult['receipt'] {
   const ids = { bill_id: o.bill_id, invoice_id: o.invoice.invoice_id };
@@ -671,6 +689,9 @@ function printReceipt(
         buyer: o.buyer,
         duplicate: null,
         line_options: o.line_options,
+        line_weights: o.line_weights, // ⚠️ 05 v1.0.94 D7G-1
+        free_lines: o.free_lines, // ⚠️ 03c v1.0.35 PQ24-16
+        split_part: o.split_part,
       },
       {
         width_cols: o.paper_width_mm === 58 ? 32 : 48,
@@ -742,3 +763,21 @@ export function registerCloseSplit(app: FastifyInstance): void {
   registerDocumentFiller(BUYER_ID_FILL, buyerIdFiller);
 }
 
+/**
+ * ⚠️ 05 v1.0.88 QA24-16 (1): an equal / amount share's invoice lines with the bill's 0-base live lines it does not list
+ * (`lineBase` 0: a comped dish, a deal's part; never a return line), each at its live units less its returned units,
+ * base 0 — in the bill's line order. The money of the invoice is unchanged (a 0 base adds no tax, no share). Pure.
+ */
+export function withZeroBaseLines(own: readonly ComputeSplitLine[], lines: readonly LineView[], returned: ReadonlyMap<string, number>): ComputeSplitLine[] {
+  const listed = new Set(own.map((l) => l.order_item_id));
+  const extra: ComputeSplitLine[] = [];
+  for (const l of lines) {
+    if (listed.has(l.order_item_id) || l.return_of !== null || lineBase(l) !== 0) continue;
+    const units = Math.max(0, l.live_units - (returned.get(l.order_item_id) ?? 0));
+    if (units === 0) continue;
+    extra.push({ order_item_id: l.order_item_id, line_kind: l.line_kind, units, unit_price_minor: l.unit_price_minor ?? 0, base_minor: 0, discount_minor: 0, tax_profile_id: l.tax_profile_id });
+  }
+  if (extra.length === 0) return [...own];
+  const at = new Map(lines.map((l, i) => [l.order_item_id, i]));
+  return [...own, ...extra].sort((a, b) => (at.get(a.order_item_id) ?? -1) - (at.get(b.order_item_id) ?? -1));
+}

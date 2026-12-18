@@ -44,6 +44,14 @@ export const PERMISSIONS = [
   // (02b's `hand_over_unpaid` holders right; group orders, scope branch, allowed-only, listed-only). Persisted alert
   // permission enums carry it from AlertRaised v6 on (01d v1.3.7 §5.4; v1–v5 are frozen without it).
   'hand-over-unpaid',
+  // ⚠️ Changed by 08d v1.0 (row B-1; 01b §3.3, §4.2): the A-item daily sheet (08 Part D S15). Group menu_stock, scope
+  // branch, allowed-only; defaults Owner + Manager (Manager = all but MANAGER_EXCLUDED). `reverse-inventory-entry` is
+  // "Undo own entries" (the handler narrows it, S19); `close-daily-sheet` is listed-only (05a row D-1).
+  'receive-stock',
+  'record-waste',
+  'count-inventory',
+  'close-daily-sheet',
+  'reverse-inventory-entry',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -130,6 +138,12 @@ const GROUPS: Record<Permission, PermissionGroup> = {
   'manage-fiscal-settings': 'bills',
   // ⚠️ Changed by 01b v1.12 B-5 (§4.2): scope `branch` only (the default)
   'hand-over-unpaid': 'orders',
+  // ⚠️ Changed by 08d v1.0 (row B-1): scope `branch` only (the default)
+  'receive-stock': 'menu_stock',
+  'record-waste': 'menu_stock',
+  'count-inventory': 'menu_stock',
+  'close-daily-sheet': 'menu_stock',
+  'reverse-inventory-entry': 'menu_stock',
 };
 
 export const PERMISSION_CATALOGUE: readonly { key: Permission; group: PermissionGroup; scopes: readonly Scope[] }[] =
@@ -151,6 +165,12 @@ export const ALLOWED_ONLY_PERMISSIONS = [
   'manage-fiscal-settings',
   // ⚠️ Changed by 01b v1.12 B-5 (§3.3, R2-M-3): an answer right; `requires_approval` makes no sense
   'hand-over-unpaid',
+  // ⚠️ Changed by 08d v1.0 (row B-1; 08 Part D S15): no approval flow exists for the five inventory permissions
+  'receive-stock',
+  'record-waste',
+  'count-inventory',
+  'close-daily-sheet',
+  'reverse-inventory-entry',
 ] as const satisfies readonly Permission[];
 
 // 01b B17: stable handles of the default roles (roles.default_key).
@@ -169,7 +189,19 @@ export const LISTED_ONLY_PERMISSIONS: readonly Permission[] = [
   'view-audit-log',
   // ⚠️ Changed by 05a v1.0.7 L-1 (OR-7; 02b TK-13): approving an unpaid hand-over is done on the manager's own listed device
   'hand-over-unpaid',
+  // ⚠️ Changed by 05a v1.0.6 (08d row D-1): closing the daily sheet is a manager act, on a listed person's session
+  'close-daily-sheet',
 ];
+
+// ⚠️ Changed by 05a v1.0.6 §3.6 (08d row D-1): the `inventory` screen is hidden when the person holds none of these
+// (after the mask), the five 08 Part D S15 permissions.
+export const INVENTORY_PERMISSIONS = [
+  'receive-stock',
+  'record-waste',
+  'count-inventory',
+  'close-daily-sheet',
+  'reverse-inventory-entry',
+] as const satisfies readonly Permission[];
 
 export const MONEY_PERMISSIONS: readonly Permission[] = [
   'void-item',

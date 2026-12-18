@@ -65,6 +65,8 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
     renderShell();
     const nav = container.querySelector('nav.pos-sidenav')!;
     expect(navOutline(nav)).toEqual([
+      '# Business', // 07 v0.9.3 §8 (A4): the first group, one entry
+      'Dashboard',
       '# Menu',
       'Items',
       'Size groups',
@@ -79,6 +81,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       'People',
       'Branches and settings [3]',
       'Billing',
+      'Meal people', // ⚠️ 08c v1.1 (01a row A-1; 08 Part C §8 item 3)
     ]);
     expect(nav.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe('#/staff');
     expect(nav.querySelector('a[aria-current="page"]')?.textContent).toBe('People');
@@ -87,8 +90,10 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
     expect(foot.querySelector('.pos-sidenav__who')?.textContent).toBe('Arif');
     expect(foot.querySelector('a.pos-sidenav__item')?.getAttribute('href')).toBe('#/account/password');
     expect(foot.querySelector('a.pos-sidenav__item')?.textContent).toBe('Change password');
-    expect(foot.querySelector('button')?.textContent).toBe('Sign out');
-    expect(foot.querySelector('button svg.pos-icon')).not.toBeNull();
+    // ⚠️ 01a v2.18 LS-1: Language — English / اردو sits between Change password and Sign out
+    expect([...foot.querySelectorAll('[data-owner-language] [role="radio"]')].map((r) => r.textContent)).toEqual(['English', 'اردو']);
+    expect(foot.querySelector('button.pos-btn--block')?.textContent).toBe('Sign out');
+    expect(foot.querySelector('button.pos-btn--block svg.pos-icon')).not.toBeNull();
     expect(container.querySelector('.pos-appbar button[aria-label="Menu"]')).toBeNull();
   });
 
@@ -97,6 +102,8 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
     renderShell();
     const nav = container.querySelector('nav.pos-sidenav')!;
     expect(navOutline(nav)).toEqual([
+      '# کاروبار',
+      'ڈیش بورڈ',
       '# مینیو',
       'آئٹم',
       'سائز گروپ',
@@ -111,6 +118,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       'لوگ',
       'برانچیں اور سیٹنگ [3]',
       'بلنگ',
+      'کھانے والے لوگ', // ⚠️ 08c v1.1 §8 item 3 (draft Urdu, 08c/urdu-todo.md)
     ]);
     expect(nav.querySelector('.pos-sidenav__foot a')?.textContent).toBe('پاس ورڈ بدلیں');
   });
@@ -138,6 +146,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
     let dialog = open();
     const nav = dialog.querySelector('nav.pos-sidenav')!;
     expect([...nav.querySelectorAll(':scope > a.pos-sidenav__item')].map((a) => a.getAttribute('href'))).toEqual([
+      '#/dashboard', // 07 v0.9.3 §8 (A4)
       '#/menu',
       '#/size-groups',
       '#/choice-groups',
@@ -150,11 +159,13 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       '#/staff',
       '#/branches',
       '#/billing',
+      '#/meal-people', // ⚠️ 08c v1.1 §8 item 3
     ]);
     expect(nav.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe('#/staff');
     const foot = nav.querySelector('.pos-sidenav__foot')!;
     expect(foot.querySelector('a')?.getAttribute('href')).toBe('#/account/password');
-    expect(foot.querySelector('button')?.textContent).toBe('Sign out');
+    expect(foot.querySelector('[data-owner-language]')).not.toBeNull(); // ⚠️ 01a v2.18 LS-1: also in the drawer
+    expect(foot.querySelector('button.pos-btn--block')?.textContent).toBe('Sign out');
 
     // Focus moves in and Tab stays inside.
     expect(dialog.contains(document.activeElement)).toBe(true);
@@ -230,7 +241,7 @@ describe('[owner decision 2026-10-30, 01c CHANGES §1] one People entry with tab
 });
 
 describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse layout', () => {
-  it('laptop: the shell fits the screen and only the content region scrolls; brand avatar, name and "Restaurant setup"', () => {
+  it('laptop: the shell fits the screen and only the content region scrolls; brand avatar, name and "Owner app" (07 §8 A4)', () => {
     renderShell();
     const main = container.querySelector('.pos-page.pos-page--fit > .pos-shell > .pos-shell__main > main.pos-content');
     expect(main).not.toBeNull();
@@ -238,7 +249,7 @@ describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse 
     const brand = container.querySelector('.pos-sidenav__brand')!;
     expect(brand.querySelector('.pos-avatar')?.textContent).toBe('A');
     expect(brand.querySelector('strong')?.textContent).toBe('Arif');
-    expect(brand.querySelector(':scope > div > span')?.textContent).toBe('Restaurant setup');
+    expect(brand.querySelector(':scope > div > span')?.textContent).toBe('Owner app');
     expect(container.querySelector('.pos-drawer__close')).toBeNull();
   });
 
@@ -297,6 +308,22 @@ describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse 
     expect(container.querySelector('.pos-picker__go > button.pos-btn--primary')?.textContent).toBe('Continue with Gulberg');
   });
 
+  // ⚠️ Changed by 01a v2.18 LS-2: the sign-in page has Urdu now, so it follows the chosen language (was pinned to
+  // English and LTR by 07 v0.9.8 Q07-90 while it had none; Q07-90's "never English under dir=rtl" still holds).
+  it('[01a v2.18 LS-2, Q07-90] sign in with Urdu chosen: the page shows its Urdu strings, with no English / LTR pin', () => {
+    setLanguage('ur');
+    try {
+      act(() => root.render(<LoginView api={api} onLoggedIn={() => {}} />));
+      const page = container.querySelector<HTMLElement>('.pos-page')!;
+      expect(page.querySelector('h1')?.textContent).toBe('ریسٹورنٹ ایک بار سیٹ کریں۔ ہر برانچ اسی پر چلے گی۔');
+      expect(page.querySelector('h1 em')?.textContent).toBe('ہر برانچ اسی پر چلے گی۔');
+      expect(page.hasAttribute('dir')).toBe(false);
+      expect(page.hasAttribute('lang')).toBe(false);
+    } finally {
+      setLanguage('en');
+    }
+  });
+
   it('sign in: brand aside with the second sentence marked; the Show button sits in the 56 px affix; a large block Sign in', () => {
     act(() => root.render(<LoginView api={api} onLoggedIn={() => {}} />));
     const aside = container.querySelector('.pos-login > aside.pos-login__aside')!;
@@ -326,5 +353,13 @@ describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse 
     const bar = container.querySelector('.pos-appbar.pos-appbar--phone')!;
     expect(bar.querySelector('button[aria-label="Menu"]')).toBeNull();
     expect(bar.querySelector('a[aria-label="Back to Roles"]')).not.toBeNull();
+  });
+});
+
+describe('[Q07-30, Q07-38; 07 §8] the owner sidebar sits in the owner-view layer', () => {
+  it('the side nav is inside .ov-shell, so the owner layer can size its header and labels', () => {
+    renderShell('/dashboard');
+    const nav = container.querySelector('nav.pos-sidenav');
+    expect(nav?.closest('.ov-shell')).not.toBeNull();
   });
 });

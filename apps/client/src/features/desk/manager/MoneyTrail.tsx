@@ -7,9 +7,10 @@ import { en, fill } from '../../../i18n/en';
 import { t, type MessageKey } from '../../../i18n';
 import { billLabel } from '../../../i18n/token-label';
 import type { MoneyFlagRow } from '../data/types';
-import type { TrailKind, TrailRow } from '../data/manager-types';
-import { Back, LoadFailed, MgrRoot, loadFailed } from './parts';
+import type { TrailDay, TrailKind, TrailRow } from '../data/manager-types';
+import { Back, LoadFailed, MgrRoot, dayLabel, loadFailed, reportLabel } from './parts';
 import type { ReportProps } from './TodaySoFar';
+import { reasonWithNote } from '../reason-note';
 
 // 05 v1.0.43 DU-23 (frame MoneyTrail; gen/frames_mgr.py `trail`; CHANGES D-15, D-26): every money change of the day —
 // time · what · bill · amount · reason · asked by (device) · approved by (device) — with its flags (05 v1.0.41 DB-15
@@ -18,12 +19,13 @@ import type { ReportProps } from './TodaySoFar';
 // yet: FIXTURE in PHASE 1); a flag joins its row by bill and time.
 
 type Filter = 'all' | 'flags' | TrailKind;
-const FILTERS: Array<[Filter, DeskKey]> = [
+const FILTERS: Array<[Filter, DeskKey | MessageKey]> = [
   ['all', 'trail.all'],
   ['flags', 'trail.flags'],
   ['discount', 'trail.k.discount'],
   ['free', 'trail.k.free'],
   ['void', 'trail.k.void'],
+  ['removed_after_check', 'desk.trail.removed_after_check'], // ⚠️ 05 v1.0.94 D7G-2
   ['reopen', 'trail.k.reopen'],
   ['return', 'trail.f.returns'],
   ['payment', 'trail.k.payment'],
@@ -32,7 +34,7 @@ const FILTERS: Array<[Filter, DeskKey]> = [
   ['diff', 'trail.k.diff'],
   ['drawer', 'trail.k.drawer'],
 ];
-const KIND_KEY: Record<Exclude<TrailKind, 'take_over' | 'drop'>, DeskKey> = {
+const KIND_KEY: Record<Exclude<TrailKind, 'take_over' | 'drop' | 'petty_out' | 'petty_in' | 'removed_after_check'>, DeskKey> = {
   discount: 'trail.k.discount',
   free: 'trail.k.free',
   void: 'trail.k.void',
@@ -53,13 +55,37 @@ const FLAG_KEY: Record<MoneyFlagRow['flag'], DeskKey> = {
   refund: 'trail.f.returns',
 };
 const isKey = (s: string): s is DeskKey => Object.hasOwn(DESK_STRINGS, s);
+/** a filter's words: a desk key, else a shared message key */
+const label = (k: DeskKey | MessageKey): string => (isKey(k) ? dt(k) : t(k));
+
+/** ⚠️ 05 v1.0.80 QA19-18: "Petty cash out" / "Petty cash in" */
+const pettyText = (k: 'petty_out' | 'petty_in'): string => t(k === 'petty_out' ? 'desk.sm4.petty_out' : 'desk.sm4.petty_in');
 
 /** ⚠️ 05 v1.0.48 QB-10 (R2-13): "Service charge on" / "Service charge off" by the row */
 function whatText(r: TrailRow): string {
   if (r.kind === 'take_over') return t('audit.action.bill_taken_over'); // ⚠️ 05 v1.0.50 S2
   if (r.kind === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.54 QA5-16 (R5-16)
+  if (r.kind === 'petty_out' || r.kind === 'petty_in') return pettyText(r.kind); // ⚠️ 05 v1.0.80 QA19-18
+  if (r.kind === 'removed_after_check') return t('desk.trail.removed_after_check'); // ⚠️ 05 v1.0.94 D7G-2
   if (r.kind === 'service' && r.on === true) return t('desk.trail.sc_on');
+  if (r.kind === 'free' && r.on === false) return t('desk.trail.comp_removed'); // ⚠️ 05 v1.0.76 QA17-14
   return dt(KIND_KEY[r.kind]);
+}
+
+/**
+ * ⚠️ 05 v1.0.84 QA22-14: the subtitle names the day the trail shows — "Every money change · today: …" on the open day,
+ * "· 11 Dec, closed: …" between a close and the next Start day ("· 12 Dec · DR-0003, closed" when two days share it)
+ */
+/** ⚠️ 05 v1.0.86 QA23-8: THE reason cell of a trail row — the reason in words, then the request's typed note
+ *  ("Other · Guest left"); was the reason alone */
+export function trailReason(r: Pick<TrailRow, 'reason' | 'note'>): string {
+  const words = isKey(r.reason) ? dt(r.reason) : Object.hasOwn(en, r.reason) ? t(r.reason as MessageKey) : r.reason;
+  return reasonWithNote(words, r.note); // ⚠️ 05 v1.0.88 QA23-8: THE join (reason-note.tsx)
+}
+
+export function trailSub(day: TrailDay | null): string {
+  const d = day === null || !day.closed ? dt('trail.day_today') : fill(dt('trail.day_closed'), { d: day.z_no === undefined ? dayLabel(day.business_date) : `${dayLabel(day.business_date)} · ${reportLabel(day.z_no)}` });
+  return fill(dt('trail.sub'), { day: d });
 }
 
 export function MoneyTrail(p: ReportProps) {
@@ -69,8 +95,10 @@ export function MoneyTrail(p: ReportProps) {
   const [filter, setFilter] = useState<Filter>('all');
   const [failed, setFailed] = useState(false);
   const [asOf, setAsOf] = useState<number | null>(null);
+  const [day, setDay] = useState<TrailDay | null>(null);
   const load = useCallback(async () => {
-    const [r, f] = await Promise.all([data.moneyTrail(), data.moneyFlags()]);
+    const [r, f, td] = await Promise.all([data.moneyTrail(), data.moneyFlags(), data.trailDay?.()]);
+    setDay(td?.ok === true ? td.data : null); // ⚠️ 05 v1.0.84 QA22-14
     setFailed(loadFailed(r)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (r.ok) {
       setRows(r.data);
@@ -94,20 +122,26 @@ export function MoneyTrail(p: ReportProps) {
   // money and are never netted into one figure ("Payment removed Rs 500 · Cash difference −Rs 33", was "Rs 467")
   const byPerson = useMemo(() => {
     const m = new Map<string, { n: number; kinds: Map<TrailRow['kind'], number> }>();
+    // ⚠️ 05 v1.0.79 QA18-10 (lead ruling): a Comp removed counts under the person who gave that comp (its line), so the
+    // pair nets in By person ("Zain · Free item Rs 0"), never "Zain Rs 110 · Sana −Rs 110"
+    const compBy = new Map((rows ?? []).filter((r) => r.kind === 'free' && r.on !== false && r.item !== undefined).map((r) => [r.item!, r.asked.name] as const));
     for (const r of rows ?? []) {
-      const x = m.get(r.asked.name) ?? { n: 0, kinds: new Map<TrailRow['kind'], number>() };
+      const who = r.kind === 'free' && r.on === false && r.item !== undefined ? (compBy.get(r.item) ?? r.asked.name) : r.asked.name;
+      const x = m.get(who) ?? { n: 0, kinds: new Map<TrailRow['kind'], number>() };
       // ⚠️ 05 v1.0.50 QD-13 (R3-21): a service charge taken off counts against its add (on + off + on = one charge)
-      const amount = (r.amount_minor ?? 0) * (r.kind === 'service' && r.on === false ? -1 : 1);
+      // ⚠️ 05 v1.0.76 QA17-14: and a comp undone counts against the comp (Comp removed)
+      const amount = (r.amount_minor ?? 0) * ((r.kind === 'service' || r.kind === 'free') && r.on === false ? -1 : 1);
       x.kinds.set(r.kind, (x.kinds.get(r.kind) ?? 0) + amount);
-      m.set(r.asked.name, { n: x.n + 1, kinds: x.kinds });
+      m.set(who, { n: x.n + 1, kinds: x.kinds });
     }
     // most entries first (the frame's order), then the day's order
     return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
   }, [rows]);
   const kindLabel = (k: TrailRow['kind']): string => {
     if (k === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.68 QA11 NIT: "Cash to safe", never the code "drop"
+    if (k === 'petty_out' || k === 'petty_in') return pettyText(k); // ⚠️ 05 v1.0.80 QA19-18: never the code
     const f = FILTERS.find(([x]) => x === k || (k === 'not_received' && x === 'payment'));
-    return f === undefined ? k : dt(f[1]);
+    return f === undefined ? k : label(f[1]);
   };
 
   return (
@@ -118,14 +152,14 @@ export function MoneyTrail(p: ReportProps) {
             <Back onNavigate={p.onNavigate} />
             <div>
               <h1>{dt('trail.title')}</h1>
-              <p>{dt('trail.sub')}</p>
+              <p>{trailSub(day)}</p>
             </div>
           </div>
           {failed && <LoadFailed onRetry={() => void load()} />}
           <div className="dk-filters">
             {FILTERS.map(([f, k]) => (
               <button key={f} type="button" className={f === filter ? 'is-sel' : ''} onClick={() => setFilter(f)}>
-                {dt(k)}
+                {label(k)}
               </button>
             ))}
           </div>
@@ -155,8 +189,9 @@ export function MoneyTrail(p: ReportProps) {
                     </td>
                     {/* ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names who got it ("To Arsalan"), never "—" */}
                     <td dir={r.kind === 'advance' && r.to != null ? 'auto' : 'ltr'}>{r.kind === 'advance' && r.to != null ? fill(t('desk.trail.advance_to'), { name: r.to }) : (billLabel(r.bill) ?? '—')}</td>
-                    <td>{r.amount_minor === null ? '—' : <Money m={r.amount_minor} />}</td>
-                    <td>{isKey(r.reason) ? dt(r.reason) : Object.hasOwn(en, r.reason) ? t(r.reason as MessageKey) : r.reason}</td>
+                    {/* ⚠️ 05 v1.0.76 QA17-14: Comp removed takes the money back (−) */}
+                    <td>{r.amount_minor === null ? '—' : <Money m={r.kind === 'free' && r.on === false ? -r.amount_minor : r.amount_minor} />}</td>
+                    <td>{trailReason(r)}</td>
                     <td>
                       <span className="who">
                         <b>{r.asked.name}</b>

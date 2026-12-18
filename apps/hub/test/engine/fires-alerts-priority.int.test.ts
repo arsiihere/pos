@@ -40,6 +40,7 @@ describe('03a v1.2.10 §6.2a step 7: the priority transaction of fires_alerts', 
     hub = await createTestHub();
     resetSlipReaders();
     for (const name of ['table_locks', 'pass_closures', 'ready_retarget', 'served_estimate', 'kds_presence', 'fiscal_outbox_stuck']) unregisterTick(name);
+    unregisterTick('line_not_started'); // ⚠️ 03a v1.2.20 EF-2: its kitchen notices are not this file's; this file counts the passes' transactions
     await seedDirectory(hub);
     hub.deps.db.prepare('UPDATE alert_flags SET dirty = 0').run();
     vi.spyOn(firesTick, 'due').mockReturnValue(false); // lines stay waiting; fires are appended by hand

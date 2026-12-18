@@ -69,6 +69,9 @@ describe('[01d §3.13.6] glow helper and live region', () => {
     expect(glowLength(place())).toBe(2000);
     expect(glowLength(place('nonsense'))).toBe(2000);
     expect(glowLength(place('0ms'))).toBe(2000);
+    // ⚠️ 01d v1.3.31 (QA19-6): Chrome's serialized seconds
+    expect(glowLength(place('2s'))).toBe(2000);
+    expect(glowLength(place('1.5s'))).toBe(1500);
   });
 
   it('[01d §3.13.2] smooth scroll to the centre without reduced motion; the class added and removed; no focus move', () => {

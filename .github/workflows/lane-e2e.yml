@@ -1,12 +1,12 @@
 # The lane pre-push e2e (CLAUDE.md "Cloud sessions and CI", owner 2026-11-29): exactly the set a lane runs before a
-# push — 02b-*, 02b-tk-*, t1-*, 03b-*, 05-* on the kiosk and on the landscape tablet as SEPARATE projects — on GitHub's runners in parallel instead of one after another on a
+# push — 02b-*, 02b-tk-*, t1-*, 03b-*, 05-*, 07-* (owner G-9 2026-12-12) on the kiosk and on the landscape tablet as SEPARATE projects — on GitHub's runners in parallel instead of one after another on a
 # 4-core dev box. Same specs, same assertions, same Playwright config; each shard is its own runner with its own test
 # hub (global setup), so no two runs share a CPU or a hub. The full gate (typecheck, lint, every vitest project) is
 # gate.yml on the same push. A lane's pre-push check = both workflows green on the pushed head; a PR only after that.
 # The day close journey is NOT here: gate.yml's kiosk e2e job already runs it on the same push, per language on a
 # fresh hub at two times of day (lead review, PR for lane-e2e).
-# Jobs per push: 9 here + 8 in gate.yml (its e2e is skipped on a lane push; the day close is its own job) = 17
-# (owner 2026-12-07: cap raised from 14 to 17 for speed; GitHub Free: 20 concurrent).
+# Jobs per push: 11 e2e shards here + 7 in gate.yml at once (the two result jobs run after) = 18 running
+# (owner 2026-12-08: cap 18 for a ~10-min run; GitHub Free: 20 concurrent; owner 2026-12-09: ~7 min).
 name: lane-e2e
 
 on:
@@ -25,22 +25,28 @@ env:
 
 jobs:
   e2e:
-    name: e2e (${{ matrix.project }} ${{ matrix.shard }})
+    name: e2e (${{ matrix.project }} ${{ matrix.i }}/${{ matrix.n }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # owner 2026-12-07 (CI speed): the kiosk runs every 05- desk spec (they skip on the tablet), so it gets more shards
+        # owner 2026-12-08 (CI speed): shards are cut by MEASURED time per spec file (tools/ci/e2e-shard.mjs +
+        # tools/ci/e2e-timings.json), not by file order — order-based shards ran 6 to 17 min. Owner 2026-12-09 (CI speed 2):
+        # the golden service is split into ~2-min chunk files, so no single file sets the wall time; kiosk 6, tablet 5
+        # (the 11th shard is the slot the day close freed: one job for both languages).
         include:
-          - { project: kiosk, shard: 1/5 }
-          - { project: kiosk, shard: 2/5 }
-          - { project: kiosk, shard: 3/5 }
-          - { project: kiosk, shard: 4/5 }
-          - { project: kiosk, shard: 5/5 }
-          - { project: tablet-landscape, shard: 1/3 }
-          - { project: tablet-landscape, shard: 2/3 }
-          - { project: tablet-landscape, shard: 3/3 }
+          - { project: kiosk, n: 6, i: 1 }
+          - { project: kiosk, n: 6, i: 2 }
+          - { project: kiosk, n: 6, i: 3 }
+          - { project: kiosk, n: 6, i: 4 }
+          - { project: kiosk, n: 6, i: 5 }
+          - { project: kiosk, n: 6, i: 6 }
+          - { project: tablet-landscape, n: 5, i: 1 }
+          - { project: tablet-landscape, n: 5, i: 2 }
+          - { project: tablet-landscape, n: 5, i: 3 }
+          - { project: tablet-landscape, n: 5, i: 4 }
+          - { project: tablet-landscape, n: 5, i: 5 }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -49,12 +55,20 @@ jobs:
           node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Drop the runner's Microsoft apt sources (their 403s stopped install-deps three times; we need none of them)
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources /etc/apt/sources.list.d/azure-cli*.list || true
       - name: Playwright's Chromium (the build apps/client's @playwright/test pins)
         run: pnpm --filter @pos/client exec playwright install --with-deps chromium
       - run: pnpm --filter @pos/client build
-      - name: The pre-push set (02b-, 02b-tk-, t1-, 03b-, 05-, 02-golden) + smoke + dine-in map, one project, one shard
+      - name: The pre-push set (02b-, 02b-tk-, t1-, 03b-, 05-, 02-golden, 07-) + smoke + dine-in map, one project, one shard
         working-directory: apps/client
-        run: pnpm exec playwright test --project ${{ matrix.project }} --shard ${{ matrix.shard }} --trace off 02b- t1- 03b- 05- 02-golden smoke 02a-map
+        # owner 2026-12-14: the shard that e2e-shard.mjs gives the owner layout audit runs it after its files (kiosk only)
+        run: |
+          files=$(node ../../tools/ci/e2e-shard.mjs ${{ matrix.project }} ${{ matrix.n }} ${{ matrix.i }})
+          if [ -n "$files" ]; then pnpm exec playwright test --project ${{ matrix.project }} --trace off $files; fi
+          if [ "$(node ../../tools/ci/e2e-shard.mjs ${{ matrix.project }} ${{ matrix.n }} ${{ matrix.i }} audit)" = 1 ]; then
+            pnpm exec playwright test -c playwright.owner-audit.config.ts --trace off
+          fi
       - name: Playwright results on failure
         if: failure()
         uses: actions/upload-artifact@v4

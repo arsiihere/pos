@@ -139,6 +139,9 @@ export const LineDetailSchema = z.object({
   moved_from: z.string().optional(),
   // ⚠️ 03b v1.0.23 KQ1-4 (D1-9): "Weigh first" until weighed; KQ1-3 (D1-3): fired by the bill's Paid. Additive, optional
   weight_pending: z.boolean().optional(),
+  // ⚠️ 05 v1.0.94 D7G-1 (additive): the sale unit and weight of a weighed line ("1.25 kg")
+  sale_unit: z.enum(['piece', 'g', 'ml']).nullable().optional(),
+  quantity: z.number().int().nonnegative().nullable().optional(),
   paid: z.boolean().optional(),
 });
 
@@ -155,7 +158,7 @@ export const PointOrderMetaSchema = z.object({
   pickup_at_ms: z.number().int().nullable(),
   boosted: z.boolean(),
   pickup_readiness: z.object({ all_engine_lines_done: z.boolean(), station_less_hold_until: z.number().int().nullable() }).nullable(),
-  no_station_lines: z.array(z.object({ order_item_id: Id, item_name: z.string(), units: z.number().int().min(1) })),
+  no_station_lines: z.array(z.object({ order_item_id: Id, item_name: z.string(), units: z.number().int().min(1), /* ⚠️ 05 v1.0.94 D7G-1 */ sale_unit: z.enum(['piece', 'g', 'ml']).nullable().optional(), quantity: z.number().int().nonnegative().nullable().optional() })),
   // ⚠️ 03b v1.0.16 §5, §6.15 (run 3 R3-M-9): the order's R8 epoch (null without one); amber at their sum on hub time
   bag_ready_since: z.number().int().nullable(),
   bag_ready_window_ms: z.number().int().nullable(),
@@ -170,6 +173,8 @@ export const PointStationSchema = z.object({
   lanes: z.object({ lanes_on: z.number().int().min(1).nullable(), lane_count: z.number().int().min(1) }),
   dark: z.boolean(),
   screenless: z.boolean(),
+  // ⚠️ 03b v1.0.48 KQ28-1: a "Ready at once" (01a `is_counter`) station — its lines arrive done, no Start / Done; absent = false
+  ready_at_once: z.boolean().optional(),
 });
 export type PointStation = z.infer<typeof PointStationSchema>;
 
@@ -256,6 +261,11 @@ export type WsPrintedLines = z.infer<typeof WsPrintedLines>;
 export const WsNotPrintedLines = z.object({ type: z.literal('not_printed_lines'), station_id: Id, order_item_ids: z.array(Id), printer_name: z.string() });
 export type WsNotPrintedLines = z.infer<typeof WsNotPrintedLines>;
 
+// ⚠️ 03c v1.0.30 PQ18-15 (QA18-15): a kitchen / reprint job cancelled as empty because its lines were finished on a kitchen
+// screen — no paper will ever come; the Pass says "No ticket · done on screen" (never "Not printed · <printer>")
+export const WsNoTicketLines = z.object({ type: z.literal('no_ticket_lines'), station_id: Id, order_item_ids: z.array(Id) });
+export type WsNoTicketLines = z.infer<typeof WsNoTicketLines>;
+
 // ⚠️ 03c v1.0.22 PQ10-4 (05 v1.0.65 QA10-9, QA10-10): a print job's final state (a slip, a check bill, a receipt, a kitchen ticket) —
 // its ack ('printed') or a failed send ('not_printed', 03c's one rule) — to the staff sockets, so the screen that queued
 // it ends its "printing" toast / line with the final state, live. Ids and the printer's name only.
@@ -281,6 +291,17 @@ export type WsDeviceProfile = z.infer<typeof WsDeviceProfile>;
 // desk re-reads the bill and the open-bills list. Sent to staff sockets that hold take-payment; carries the bill id only.
 export const WsBillHold = z.object({ type: z.literal('bill_hold'), bill_id: Id });
 export type WsBillHold = z.infer<typeof WsBillHold>;
+
+// ⚠️ 05 v1.0.71 QA13-5 (lead 2026-12-08, MAJOR): "Live" only while data is actually arriving. The hub's RFC 6455 pings
+// are invisible to a browser, so a staff-session socket also gets this frame every 5 s; a client that hears no frame
+// for 10 s says "Reconnecting…" and opens again. Additive; never on an alert-mode socket (the tablet app's native one).
+export const WsHeartbeat = z.object({ type: z.literal('heartbeat') });
+export type WsHeartbeat = z.infer<typeof WsHeartbeat>;
+
+// ⚠️ 00 v1.21 HP-6 (QA28 #43): after a commit holding StaffDirectoryApplied, to every staff-session socket; the client
+// re-reads GET /queries/session (permissions) and redraws. Carries nothing.
+export const WsPermissions = z.object({ type: z.literal('permissions') });
+export type WsPermissions = z.infer<typeof WsPermissions>;
 
 export const WsServerMessage = z.discriminatedUnion('type', [
   z.object({
@@ -318,9 +339,12 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsStationNotice,
   WsPrintedLines,
   WsNotPrintedLines,
+  WsNoTicketLines,
   WsPrintJob,
   WsDeviceProfile,
   WsBillHold,
+  WsHeartbeat,
+  WsPermissions,
 ]);
 export type WsServerMessage = z.infer<typeof WsServerMessage>;
 

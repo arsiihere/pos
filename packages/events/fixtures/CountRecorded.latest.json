@@ -1,0 +1,41 @@
+{
+  "event_id": "01J00000000000000000000001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "inventory",
+  "stream_id": "sheet:01J00000000000000000000030",
+  "event_type": "CountRecorded",
+  "payload": {
+    "business_day_id": "01J00000000000000000000030",
+    "business_date": "2025-10-20",
+    "stock_item_id": "PAYE-COOKED",
+    "stock_unit": "piece",
+    "kind": "closing",
+    "entered": {
+      "unit_name": "piece",
+      "qty_num": 14,
+      "qty_den": 1,
+      "conv_num": 1,
+      "conv_den": 1
+    },
+    "qty_stock_units": 14,
+    "is_estimated": false,
+    "required_set": {
+      "a_item_ids": [
+        "BEEF",
+        "GHEE",
+        "PAYE",
+        "TP-1"
+      ],
+      "cooked_item_ids": [
+        "PAYE-COOKED"
+      ]
+    }
+  }
+}

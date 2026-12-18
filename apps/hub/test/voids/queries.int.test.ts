@@ -9,6 +9,7 @@ import { aDirectory } from '../helpers/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { auditDirectory } from '../audit/fixtures';
+import { connectWs, type WsClient } from '../helpers/ws-client';
 import {
   answer,
   append,
@@ -312,6 +313,35 @@ describe('[04 §6.4] pending-voids', () => {
     expect(await handlerStatements(orderTaker, 'pending-voids', { seating_id: 'SEAT_T4' })).toBe(1);
     expect((await answer(hub, cashier, waste!, 'withdraw')).status).toBe(200);
     expect(((await get(orderTaker, 'pending-voids', { seating_id: 'SEAT_T4' })).data as { orders: unknown[] }).orders).toHaveLength(1);
+  });
+
+  it('[01d v1.3.41 QA26-5] pending-voids: each void names who it waits for — the signed-in people (a live socket) who may answer it, not the requester nor a reader who may not; still 1 statement', async () => {
+    hub = await startVoids();
+    const cashier = signIn(hub, STAFF.cashier);
+    const orderTaker = signIn(hub, STAFF.orderTaker);
+    const manager = signIn(hub, STAFF.manager);
+    const sockets: WsClient[] = [];
+    try {
+      for (const who of [cashier, orderTaker]) {
+        const ws = await connectWs(hub.app);
+        ws.send({ type: 'auth', device_token: who.token, session_token: who.sessionToken });
+        await ws.untilCount(1);
+        sockets.push(ws);
+      }
+      openSeating(hub, { table_id: VX.tables.T4, seating_id: 'SEAT_T4' });
+      const a = order({ seating_id: 'SEAT_T4', prefix: 'PA' });
+      await ask(cashier, a.order_id, [{ order_item_id: a.done, disposition: 'wastage' }]);
+      const read = async () => ((await get(orderTaker, 'pending-voids', { seating_id: 'SEAT_T4' })).data as { orders: Array<{ voids: Array<Record<string, unknown>> }> }).orders[0]!.voids[0]!;
+      expect(await read()).toMatchObject({ requester_staff_id: STAFF.cashier, waiting_for: [] }); // no approver signed in
+      const ws = await connectWs(hub.app);
+      ws.send({ type: 'auth', device_token: manager.token, session_token: manager.sessionToken });
+      await ws.untilCount(1);
+      sockets.push(ws);
+      expect(await read()).toMatchObject({ waiting_for: ['Manager'] });
+      expect(await handlerStatements(orderTaker, 'pending-voids', { seating_id: 'SEAT_T4' })).toBe(1);
+    } finally {
+      for (const ws of sockets) ws.close();
+    }
   });
 
   it('[04 §6.4] take-order or void-item or approve-void, each alone enough (any grant), else 403 { permissions }; exactly one of order_ids (1–40) / seating_id, else 400', async () => {

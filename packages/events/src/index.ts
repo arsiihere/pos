@@ -27,6 +27,7 @@ export * from './events/hub/BusinessDayOpened.v2.js';
 export * from './events/hub/BusinessDayClosed.v1.js';
 // 05 §6.29 (row Q-5; integrator ruling S-A (a))
 export * from './events/hub/OrdersCarriedOver.v1.js';
+export * from './events/hub/OwnerSyncReset.v1.js'; // 07 v0.9.1 §5.2
 export * from './events/stock/StockSet.v1.js';
 export * from './events/stock/StockSet.v2.js';
 export * from './events/stock/StockAdded.v1.js';
@@ -40,6 +41,9 @@ export * from './admin/staff.js';
 export * from './admin/menu-variants.js';
 export * from './admin/inventory.js';
 export * from './admin/recipes.js';
+export * from './admin/meal-people.js'; // 08c §6.8
+export * from './owner-view/owner-day.js'; // 07 v0.9.1 §5.3
+export * from './owner-view/push.js'; // 07 v0.9.3 §6.2: the push contract
 export * from './alerts.js';
 export * from './events/alert/AlertRaised.v1.js';
 export * from './events/alert/AlertRaised.v2.js';
@@ -85,6 +89,8 @@ export * from './events/order/OrderFoodCleared.v1.js';
 export * from './events/order/OrderCancelled.v1.js';
 export * from './events/order/LineWeightSet.v1.js';
 export * from './events/order/LineComped.v1.js';
+// 08 v1.4 Part C §6.7 (C1): the sale-cost fact; in no engine replay list, no device audience
+export * from './events/order/OrderCosted.v1.js';
 export * from './events/order/OrderContactSet.v1.js';
 export * from './events/order/OrdersBilled.v1.js';
 // ⚠️ Changed by 05 (rows Q-2, Q-4), 02b v1.0.16 §6.19
@@ -103,6 +109,8 @@ export * from './events/table/TableOpened.v1.js';
 export * from './events/table/TableLocked.v1.js';
 export * from './events/table/TableLockTouched.v1.js';
 export * from './events/table/TableLockReleased.v1.js';
+export * from './events/table/TableOrderingStarted.v1.js'; // ⚠️ 02a v1.1.25 DN-78
+export * from './events/table/TableOrderingEnded.v1.js'; // ⚠️ 02a v1.1.25 DN-78
 export * from './events/table/TableHolderChanged.v1.js';
 export * from './events/table/TableMoved.v1.js';
 export * from './events/table/TablesMerged.v1.js';
@@ -149,6 +157,7 @@ export * from './events/bill/CardPaymentCleared.v1.js'; // ⚠️ 05 v1.0.47 QA-
 export * from './events/bill/StrayCardChargeRecorded.v1.js'; // ⚠️ 05 v1.0.48 QB-1
 export * from './events/bill/CardMachineReleased.v1.js'; // ⚠️ 05 v1.0.49 QC-3
 export * from './events/bill/BillTakenOver.v1.js'; // ⚠️ 05 v1.0.50 S2
+export * from './events/bill/HeldLinesRemoved.v1.js'; // ⚠️ 05 v1.0.72 QA14-12
 export * from './events/bill/UnsentLinesPacked.v1.js'; // ⚠️ 05 v1.0.48 QB-13
 export * from './events/bill/CheckBillPrinted.v1.js';
 export * from './events/bill/BillSplitsSet.v1.js';
@@ -188,3 +197,13 @@ export * from './events/shift/PettyCashDropped.v1.js';
 export * from './events/shift/DrawerOpened.v1.js';
 export * from './events/hub/ZReportIssued.v1.js';
 export * from './events/hub/FiscalTokenSet.v1.js';
+
+// 08 v1.4 Part D §5.3 (S1): the inventory stream; in no engine replay list (C3)
+export * from './events/inventory/GoodsReceived.v1.js';
+export * from './events/inventory/StockTransferReceived.v1.js';
+export * from './events/inventory/WasteRecorded.v1.js';
+export * from './events/inventory/CountRecorded.v1.js';
+export * from './events/inventory/InventoryEntryReversed.v1.js';
+export * from './events/inventory/DailySheetClosed.v1.js';
+// 08 v1.4 Part D §4.2, §6: TodaysCostWire, the command payloads / results and the device query wires
+export * from './inventory/wire.js';

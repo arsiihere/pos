@@ -11,6 +11,7 @@ import { pendingCompsOf } from '../actions/pending-comps';
 import { RemoveSheet } from '../actions/RemoveSheet';
 import { SendBackSheet } from '../actions/SendBackSheet';
 import { WeightSheet } from '../actions/WeightSheet';
+import { lineWeighable } from '../actions/weighed';
 import { VoidSheet } from '../../../voids/VoidSheet';
 import { VoidButton } from '../../../voids/ui';
 import { useLinePendingVoid } from '../../../voids/pending';
@@ -138,7 +139,8 @@ export function Sheet({ title, sub, ident, wide = false, onClose, children, acti
               <Ico name="x" />
             </button>
           </div>
-          {children}
+          {/* ⚠️ 02b v1.0.62 DN-B83 (QA25T class rule): the body scrolls between the header and the actions */}
+          <div className="dlg__body">{children}</div>
           <div className="acts">{actions}</div>
         </div>
       </div>
@@ -202,16 +204,8 @@ export function LineActions({ line, order, servedCandidates, canTakeOrder, onCha
   const takeOrder = canTakeOrder ?? may('take-order');
   const live = line.live_units > 0;
   const stageOne = atStageOne(line, order.lines);
-  // §3.6: only a requires_weighing item (01c V18); a pending weight is one, else the branch config says so
-  const requiresWeighing = line.quantity === null || (shell.config.snapshot()?.items.find((i) => i.item_id === line.item_id)?.requires_weighing ?? false);
-  const weighable =
-    line.line_kind === 'item' &&
-    line.sale_unit !== 'piece' &&
-    requiresWeighing &&
-    line.return_of === null &&
-    live &&
-    line.comped_units + line.removed_units + line.voided_units === 0 &&
-    !order.billed;
+  // §3.6: only a requires_weighing item (01c V18); ⚠️ 02b v1.0.66 QA28-7: the one rule the counter's token uses too
+  const weighable = lineWeighable(line, order, shell.config.snapshot());
   const voidResolution = shell.permissions.resolution('void-item').grant;
   const showVoid = !stageOne && voidOffered(shell, line, order);
   // §3.8 Return: a whole served line, not zone-served, not already remade (then the replacement has it)

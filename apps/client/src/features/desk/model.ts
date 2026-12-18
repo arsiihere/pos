@@ -1,4 +1,6 @@
-import { summarizeView, type BillSummary } from '@pos/domain';
+import { lineShareOf, summarizeView, type BillSummary, type LineShare } from '@pos/domain';
+import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
 import type { Totals } from '../billing/contracts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill, DeskRow, PaymentModeRow } from './data/types';
@@ -20,17 +22,45 @@ export interface RailGroups {
 /** ⚠️ 05 v1.0.62 QA9-15 (R9-15): the ONE "bills to pay" count — the rail's To pay chip and the Cash desk tab badge
  *  (02b SH-1) both: Waiting to pay + Waiting for a manager (the badge was one higher than the chip) */
 export function toPayCount(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): number {
-  return g.asked.length + g.manager.length + (g.yesterday?.length ?? 0);
+  return toPayRows(g).length;
 }
+/** ⚠️ 05 v1.0.90 QA25-10: the To pay rows in the rail's order — the count, the rush list and the next-bill pick read these */
+export function toPayRows(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): DeskRow[] {
+  return [...g.asked, ...g.manager, ...(g.yesterday ?? [])];
+}
+
+/**
+ * ⚠️ 05 v1.0.90 QA25-10 (lead ruling): a takeaway / parking token not paid whose food is still being made (not asked:
+ * no bag ready, no check bill) and not handed over — a pay-later token. It is in Waiting to pay, marked "Pay later ·
+ * being made" (the ONE test the rail's mark and the groups read).
+ */
+export const payLaterMaking = (r: Pick<DeskRow, 'order_type' | 'asked_at' | 'unpaid_handover'>): boolean => r.order_type !== 'dine_in' && r.asked_at === null && r.unpaid_handover !== true;
+
+/**
+ * ⚠️ 05 v1.0.91 QA26-11: THE words of a pay-later token's mark — its food ready now (counter items only: the hub's
+ * `ready_now`, the rule its slip, receipt and the Pass read) → "Pay later · ready", else "Pay later · being made"; null =
+ * not a pay-later token (`payLaterMaking`). The rail's chip reads it.
+ */
+export const payLaterKey = (r: Pick<DeskRow, 'order_type' | 'asked_at' | 'unpaid_handover' | 'ready_now'>): 'billing.desk.pay_later_ready' | 'billing.desk.pay_later_making' | null =>
+  !payLaterMaking(r) ? null : r.ready_now === true ? 'billing.desk.pay_later_ready' : 'billing.desk.pay_later_making';
 
 export function groupRows(rows: readonly DeskRow[]): RailGroups {
   const manager = rows.filter((r) => r.has_open_request);
   const yesterday = rows.filter((r) => !r.has_open_request && r.from_earlier_day === true).sort((a, b) => a.opened_at - b.opened_at);
   const rest = rows.filter((r) => !r.has_open_request && r.from_earlier_day !== true);
-  const asked = rest.filter((r) => r.asked_at !== null).sort((a, b) => a.asked_at! - b.asked_at! || a.opened_at - b.opened_at);
-  const eating = rest.filter((r) => r.asked_at === null).sort((a, b) => a.opened_at - b.opened_at);
+  // ⚠️ 05 v1.0.81 QA21-3: an approved unpaid hand-over (the customer has the food and owes the money) leads Waiting to pay
+  // ⚠️ 05 v1.0.90 QA25-10 (lead ruling): every unpaid takeaway is To pay — handed over first, then the ready ones (oldest
+  // asked first), then the pay-later tokens still being made (oldest placed first)
+  const rank = (r: DeskRow) => (r.unpaid_handover === true ? 0 : payLaterMaking(r) ? 2 : 1);
+  const asked = rest
+    .filter((r) => r.asked_at !== null || payLaterMaking(r))
+    .sort((a, b) => rank(a) - rank(b) || (a.asked_at ?? 0) - (b.asked_at ?? 0) || a.opened_at - b.opened_at);
+  const eating = rest.filter((r) => r.asked_at === null && !payLaterMaking(r)).sort((a, b) => a.opened_at - b.opened_at);
   return { asked, manager, eating, yesterday };
 }
+
+/** ⚠️ 05 v1.0.90 QA25-10: the rush layout's trigger — the asked bills only (a pay-later token being made never turns it on) */
+export const rushCount = (g: Pick<RailGroups, 'asked'>): number => g.asked.filter((r) => !payLaterMaking(r)).length;
 
 /**
  * ⚠️ 05 v1.0.58 QA6-20 (R6-20): the rail never reorders under the finger — a row keeps the sort facts (`asked_at`,
@@ -54,8 +84,13 @@ export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_
     ids.forEach((k) => seen.add(k));
     const hit = ids.find((k) => memo.has(k));
     const m = hit === undefined ? undefined : memo.get(hit)!;
-    // while the cashier is on a pay screen (`frozen`) no known row moves at all, even into another group
-    const keep = m !== undefined && (isPinned || frozen || (m.asked_at === null) === (r.asked_at === null));
+    // ⚠️ 05 v1.0.74 QA16-5 (MAJOR): an ask (or any group change) moves the row AT ONCE on every counter — the open one,
+    // the pinned one and while paying included (Counter 2 listed its open T2 under "Still eating" after Bill asked, To
+    // pay 11 against Counter 1's 12). Within its group a known row still keeps its place (QA6-20): pinned / paying rows
+    // and every other row keep their sort facts.
+    void isPinned;
+    void frozen;
+    const keep = m !== undefined && (m.asked_at === null) === (r.asked_at === null);
     const facts = keep ? { asked_at: m.asked_at, opened_at: m.opened_at, seq: m.seq ?? next++ } : { asked_at: r.asked_at, opened_at: r.opened_at, seq: m?.seq ?? next++ };
     for (const k of ids) memo.set(k, facts);
     const row = facts.asked_at === r.asked_at && facts.opened_at === r.opened_at ? r : { ...r, asked_at: facts.asked_at, opened_at: facts.opened_at };
@@ -76,6 +111,10 @@ export const partPaid = (r: Pick<DeskRow, 'partly_paid' | 'paid_minor'>) => r.pa
  *  (R2-Q2), a reopen's new invoice already leaves the returned lines out — the row once subtracted the return from
  *  that new invoice again (T13: Rs 3,758 for Rs 3,932). */
 export const paidBillMinor = (r: { paid_minor: number }): number => r.paid_minor;
+
+/** ⚠️ 05 v1.0.71 QA13-17: a bill returned in full (the hub's net after returns is 0) — "Refunded · net Rs 0", no Return */
+export const refundedInFull = (r: { total_minor: number; returned_minor: number; net_minor?: number }): boolean =>
+  r.returned_minor > 0 && (r.net_minor ?? r.total_minor - r.returned_minor) <= 0;
 
 /** ⚠️ 05 v1.0.59 QA7-10 (R7-10 / R7-21): a closed bill's total as paid — every part, every split, after returns (money in −
  *  money out): the done screen's headline and the header chip, never the last part ("Paid · Rs 407" on a Rs 907 bill) */
@@ -123,7 +162,9 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
   const byId = rows.filter((r) => {
     const id = norm(r.identifier);
-    return id === query || id.includes(query) || norm(placeNumber(r.identifier)).startsWith(query) || id.replace(/^t/, '') === query || (r.place_name !== null && norm(r.place_name).startsWith(query));
+    // ⚠️ 05 v1.0.81 QA21-3: the customer name the row shows ("Hamza" finds Token 4 · Hamza); a name is letters only
+    const named = /\p{L}/u.test(query) && r.who_name != null && r.who_name.toLowerCase().split(/\s+/).some((w) => w.startsWith(query) || norm(r.who_name!).startsWith(query));
+    return id === query || id.includes(query) || norm(placeNumber(r.identifier)).startsWith(query) || id.replace(/^t/, '') === query || (r.place_name !== null && norm(r.place_name).startsWith(query)) || named;
   });
   // exact identifier first, then the rest in rail order
   byId.sort((a, b) => Number(norm(b.identifier).replace(/^t/, '') === query || norm(b.identifier) === query) - Number(norm(a.identifier).replace(/^t/, '') === query || norm(a.identifier) === query));
@@ -169,7 +210,17 @@ export function bestMatch<O extends { identifier: string }, P extends { identifi
   if (tab === 'paid' && p !== undefined) return { tab: 'paid', row: p };
   if (o !== undefined) return { tab: 'pay', row: o };
   if (p !== undefined) return { tab: 'paid', row: p };
-  return null;
+  // ⚠️ 05 v1.0.72 QA14-24 (lead ruling): no exact bill → the ONLY bill (both tabs) that one of its tables is exactly
+  // ("T3" → "T3 + T2") or whose name starts with the typed words ("Family" → "Family 1"); two or more → nothing
+  const only = (id: string) =>
+    id.split('+').some((part) => {
+      const x = part.trim().toLowerCase().replace(/\s+/g, ' ');
+      return exact(part) || x === said || x.startsWith(`${said} `);
+    });
+  const os = open.filter((r) => only(r.identifier));
+  const ps = paid.filter((r) => only(r.identifier));
+  if (os.length + ps.length !== 1) return null;
+  return os.length === 1 ? { tab: 'pay', row: os[0]! } : { tab: 'paid', row: ps[0]! };
 }
 
 /** ⚠️ 05 v1.0.52 QA4-10 (R4-10): what the Paid list sends the hub — "token 7" / "ٹوکن 7" is the number ("7") */
@@ -236,8 +287,22 @@ export function paidOn(bill: DeskBill): number {
   return (s?.payments ?? []).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
 }
 
-/** the lines' units, for "15 items" (returned units struck off, 05 v1.0.41 DB-12 / DB-25: frame ReopenGiveBack "14 items") */
-export const itemCount = (bill: DeskBill) => bill.lines.reduce((a, l) => a + l.units - (l.returned_units ?? 0), 0);
+/** the lines' units, for "15 items" (returned units struck off, 05 v1.0.41 DB-12 / DB-25: frame ReopenGiveBack "14 items")
+ *  ⚠️ 05 v1.0.86 QA23-6: each line by `unitsLeft` — never below 0 ("0 items" with Halwa Puri still on T7's bill) */
+export const itemCount = (bill: Pick<DeskBill, 'lines' | 'splits'>, receipts: readonly DeskSplit[] = receiptsOf(bill)) => bill.lines.reduce((a, l) => a + unitsLeft(receipts, l), 0);
+
+/**
+ * ⚠️ 05 v1.0.86 QA23-6: THE units of a bill line still on the bill — the header's count and the line's strike-through
+ * both read it. A line one receipt carries (or none yet): its units less those returned, never below 0. A line an equal
+ * / amount split bills on every receipt (each its share, v1.0.81 QA21-1): its units while any receipt still has its
+ * share, else 0 (both halves of T7's one Paye back → 0, never 1 − 2). `receipts`: the bill's receipts (`receiptsOf`; the
+ * desk column passes the paid bill's own, its bill being the split bill folded into one).
+ */
+export function unitsLeft(receipts: readonly DeskSplit[], l: { order_item_id: string; units: number; returned_units?: number | null }): number {
+  const on = receipts.filter((s) => (s.invoice?.lines ?? []).some((y) => y.order_item_id === l.order_item_id));
+  if (on.length > 1) return on.some((s) => (receiptLeft(s, l.order_item_id) ?? 0) > 0) ? l.units : 0;
+  return Math.max(0, l.units - (l.returned_units ?? 0));
+}
 
 /** DB-3: the effective reference rule of a mode — card default ^[A-Z0-9]{6}$ */
 export function referenceOk(mode: PaymentModeRow, ref: string): boolean {
@@ -251,3 +316,71 @@ export function referenceOk(mode: PaymentModeRow, ref: string): boolean {
     return true; // the owner page refuses a pattern that does not compile (DB-3); never block on our side
   }
 }
+
+// ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): a split bill is many receipts — every per-receipt action (the paid panel, Return an
+// item and its preview, Whole bill, Print again, the done screen) takes the receipt the cashier tapped, never the first.
+export type DeskSplit = DeskBill['splits'][number];
+
+/** The bill's receipts (closed splits with their sale invoice), in split order. */
+export const receiptsOf = (bill: Pick<DeskBill, 'splits'>): DeskSplit[] => bill.splits.filter((s) => s.invoice !== null);
+
+/** The receipt `invoice_id` names; the first receipt when it names none (an unsplit bill, an older caller). */
+export function receiptSplit(bill: Pick<DeskBill, 'splits'>, invoice_id: string | null | undefined): DeskSplit | null {
+  const all = receiptsOf(bill);
+  return all.find((s) => s.invoice!.invoice_id === invoice_id) ?? all[0] ?? null;
+}
+
+/** Units of a line left to return on a receipt (its units less those returned from it); null = the hub names no
+ *  receipt lines (an older hub: the bill's lines stand for its one receipt). */
+export function receiptLeft(s: DeskSplit | null, order_item_id: string): number | null {
+  const lines = s?.invoice?.lines;
+  if (lines === undefined) return null;
+  const l = lines.find((x) => x.order_item_id === order_item_id);
+  return l === undefined ? 0 : Math.max(0, l.units - l.returned_units);
+}
+
+/**
+ * ⚠️ 05 v1.0.90 QA25-9: the ONE text of a bill line's returns (the desk's bill column), from the same rule as the struck
+ * line (`unitsLeft`): every unit / share back → "returned" (no count: a 1 × line split in two read "2 returned"); a line
+ * billed on several receipts (equal / amount split) with some shares back → "{n} of {m} shares returned"; else the units
+ * back, never more than the line's units → "{n} returned". Null when nothing came back.
+ */
+export function returnedText(receipts: readonly DeskSplit[], parts: ReadonlyArray<{ order_item_id: string; units: number; returned_units?: number | null }>): string | null {
+  if (!parts.some((x) => (x.returned_units ?? 0) > 0)) return null;
+  if (parts.every((x) => unitsLeft(receipts, x) === 0)) return t('billing.desk.returned_all');
+  let shares = 0;
+  let sharesBack = 0;
+  for (const x of parts) {
+    const on = receipts.filter((s) => (s.invoice?.lines ?? []).some((y) => y.order_item_id === x.order_item_id));
+    if (on.length < 2) continue;
+    shares += on.length;
+    sharesBack += on.filter((s) => (receiptLeft(s, x.order_item_id) ?? 0) === 0).length;
+  }
+  if (shares > 0) return fill(t('billing.desk.returned_shares'), { n: String(sharesBack), m: String(shares) });
+  return fill(t('billing.desk.returned_units'), { n: String(parts.reduce((a, x) => a + Math.min(x.units, x.returned_units ?? 0), 0)) });
+}
+
+/** Units of a line returned from a receipt (0 when the hub names no receipt lines). */
+export const receiptReturned = (s: DeskSplit | null, order_item_id: string): number => s?.invoice?.lines?.find((x) => x.order_item_id === order_item_id)?.returned_units ?? 0;
+
+/** The OTHER receipts where a line still has units left — an equal or amount split bills the whole line on every
+ *  receipt, each its share: returning it on one receipt gives back that receipt's share only. */
+export function sharesElsewhere(bill: Pick<DeskBill, 'splits'>, invoice_id: string, order_item_id: string): Array<{ invoice_id: string; invoice_ref: string; left: number }> {
+  return receiptsOf(bill)
+    .filter((s) => s.invoice!.invoice_id !== invoice_id)
+    .map((s) => ({ invoice_id: s.invoice!.invoice_id, invoice_ref: s.invoice!.invoice_ref, left: receiptLeft(s, order_item_id) ?? 0 }))
+    .filter((x) => x.left > 0);
+}
+
+/**
+ * ⚠️ 05 v1.0.91 QA26-9: the share of each line on the receipt `invoice_id` (its split's plan: an equal split's ½, an
+ * amount split's part; none otherwise) — read with `returnLineText`, as the hub's return request reads it
+ */
+export function receiptShare(bill: Pick<DeskBill, 'splits'>, invoice_id: string | null | undefined): LineShare {
+  if (invoice_id == null) return null;
+  const s = bill.splits.find((x) => x.invoice?.invoice_id === invoice_id);
+  return s === undefined ? null : lineShareOf(s.plan);
+}
+
+/** The receipts with anything left to return (Whole bill on a split bill covers every one of them). */
+export const receiptsWithLeft = (bill: Pick<DeskBill, 'splits'>): DeskSplit[] => receiptsOf(bill).filter((s) => (s.invoice!.lines ?? []).some((l) => l.units - l.returned_units > 0));

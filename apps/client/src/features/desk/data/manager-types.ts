@@ -1,5 +1,5 @@
 import type { HubResult } from '../../../api/hub-admin';
-import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
+import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, KitchenOrderRow, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
 
 // 05 v1.0.43 DU-20 – DU-24 (shift + Manager tools): what My shift and Manager tools read and write — desk-build's
@@ -19,7 +19,8 @@ export type DiffReason = (typeof DIFF_REASONS)[number];
 
 export interface ShiftData {
   /** §6.16 + DB-20 / DB-4; 404 SHIFT_NOT_FOUND = no own open shift */
-  shift(): Promise<HubResult<DeskShift>>;
+  /** ⚠️ 05 v1.0.71 QA13-11: `shift_id` = that shift (a closed one too); absent = my open shift */
+  shift(shift_id?: string): Promise<HubResult<DeskShift>>;
   /** §6.17 + DB-10 `notes` (counted_minor = Σ notes, the screen's figure; the hub computes its own from the notes) */
   /** ⚠️ 05 v1.0.59 QA7-3: the reason (and its note) of a difference, given before the close */
   countShift(p: { shift_id: string; counted_minor: number; notes: ShiftNotes; reason_code?: DiffReason; note?: string }): Promise<HubResult<CountShiftResult>>;
@@ -55,6 +56,8 @@ export interface ByMode {
 /** §6.26 X (+ DG-12: every open bill from §6.2) as Today so far / Manager home read it */
 export interface TodayView {
   business_date: string;
+  /** ⚠️ 05 v1.0.74 QA16-15: the X's `prev_day` — a same-date Day 2 names itself "8 Dec · DR-0002" (dayHeader); absent = none */
+  prev_day?: { business_date: string; z_no: number } | null;
   issued_at: number;
   net_minor: number;
   bills: number;
@@ -82,6 +85,16 @@ export interface TodayView {
   shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null; /** ⚠️ 05 v1.0.54 R5-39: its own line */ not_received_minor?: number }>;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): `not_required` = invoices PRA does not need ("Not needed", never "sending…") */
   fiscal: { acked: number; pending: number; rejected: number; not_required: number };
+  /**
+   * ⚠️ 05 v1.0.83 QA21-F2a: between a close and the next Start day, the LAST CLOSED business day from its day report —
+   * read-only, labelled "Closed · 10 Dec" (its DR number); absent = the open day (the X)
+   */
+  closed?: {
+    business_date: string;
+    z_no: number;
+    /** ⚠️ 05 v1.0.84 QA22-8: another business day closed on the same date (its labels name the DR number); absent = no */
+    shared?: boolean;
+  };
 }
 
 /** §6.26 Z list row as Closed days shows it */
@@ -103,7 +116,13 @@ export interface ClosedDayRow {
 /** G-4 (no 05 row yet): one money change of the day (Money trail), read from the 04 audit log */
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): `not_received` = a wallet payment marked Not received (audit `payment_not_received`) */
 /** ⚠️ 05 v1.0.50 S1: `stray_card` (05 v1.0.48 QB-1) and `card_release` (05 v1.0.49 QC-3) removed with the card machines */
-export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'take_over' | 'drop'; // ⚠️ 05 v1.0.54 QA5-16: + drop (cash to safe) // ⚠️ 05 v1.0.50 S2: + take_over (bill_taken_over)
+export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'take_over' | 'drop' | 'petty_out' | 'petty_in' | 'removed_after_check'; // ⚠️ 05 v1.0.94 D7G-2: + removed_after_check (an item_removed with `after_check`) // ⚠️ 05 v1.0.80 QA19-18: + petty cash out / in // ⚠️ 05 v1.0.54 QA5-16: + drop (cash to safe) // ⚠️ 05 v1.0.50 S2: + take_over (bill_taken_over)
+/** ⚠️ 05 v1.0.84 QA22-14: the Money trail's day — its date, closed or not, its DR number when it shares its date */
+export interface TrailDay {
+  business_date: string;
+  closed: boolean;
+  z_no?: number;
+}
 export interface TrailRow {
   id: string;
   at: number;
@@ -113,6 +132,9 @@ export interface TrailRow {
   amount_minor: number | null;
   /** a desk string key of the reason (reason chips), else the text as given */
   reason: string;
+  /** ⚠️ 05 v1.0.86 QA23-8: the request's typed note, shown after the reason ("Other · Guest left"); absent / null when
+   *  none, or when `reason` already reads it (petty cash, a difference, a Not received mark) */
+  note?: string | null;
   /** ⚠️ 05 v1.0.47 QA-12 (F17): `asked.device` = the audit row's `device_name` (the device the act was recorded on);
    *  `approved.device` null ("—"): the audit row names one device only */
   asked: { name: string; device: string | null };
@@ -121,6 +143,8 @@ export interface TrailRow {
   on?: boolean;
   /** ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance row's recipient by name (null: not known) */
   to?: string | null;
+  /** ⚠️ 05 v1.0.79 QA18-10: a free-item row's line (`order_item_id`) — a Comp removed nets against that line's comp */
+  item?: string;
 }
 
 /** G-5: every day-close guard at once (read-only) */
@@ -138,6 +162,10 @@ export interface DayCheck {
    * which cannot tell a carried bill and name at most the root order: shown as a warning, the hub decides at Close.
    */
   unbilled: Array<{ order_ids: string[]; identifier: string; due_minor: number; open_minutes: number; confirmed: boolean }>;
+  /** ⚠️ 05 v1.0.74 QA16-17: the held rounds (the X's `held_orders`) — named in the unpaid row up front; absent = none */
+  held?: Array<{ identifier: string; lines: Array<{ name: string; units: number; /** ⚠️ 05 v1.0.94 D7G-1 */ sale_unit?: string | null; quantity?: number | null }> }>;
+  /** ⚠️ 05 v1.0.76 QA17-19: the kitchen still working (the X's `kitchen_open`); absent = none / an older hub */
+  kitchen?: { unfired_paid: KitchenOrderRow[]; cooking: KitchenOrderRow[]; waiting: KitchenOrderRow[]; late: KitchenOrderRow[] };
   /** ⚠️ 05 v1.0.50 S1 (DB-28): one row per card METHOD (a blocker until typed, while the branch's card check is on) */
   card: CardSettlementRow[];
   /** DB-4: unverified + flagged wallet payments (warn, never block) */
@@ -149,6 +177,8 @@ export interface DayCheck {
    *  `from_business_date`) — listed "To verify · from <day>", counted in the row (never green while one is open) */
   /** ⚠️ 05 v1.0.68 QA11-8: + `z_no`, the DR that closed that day session (absent from an older hub) */
   verify_from?: Array<{ business_date: string; z_no?: number; mode_name: string; name: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.76 QA17-13: today's wallet payments still to verify (already in `verify.count`), each named */
+  verify_today?: Array<{ mode_name: string; name: string; amount_minor: number }>;
   fiscal_pending: number;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): every invoice of the day is `not_required` (none sent, waiting or refused): "Not needed" */
   fiscal_not_needed?: boolean;
@@ -175,15 +205,17 @@ export interface ManagerRequest {
 
 export interface ManagerData {
   today(): Promise<HubResult<TodayView>>;
-  printToday(): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
+  printToday(): Promise<HubResult<{ printed: boolean; printer_name: string | null; job_id?: string | null }>>; // ⚠️ 05 v1.0.71 QA13-13: + job_id
   closedDays(cursor: string | null): Promise<HubResult<{ rows: ClosedDayRow[]; next_cursor: string | null }>>;
-  printDay(business_date: string): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
+  printDay(business_date: string): Promise<HubResult<{ printed: boolean; printer_name: string | null; job_id?: string | null }>>; // ⚠️ 05 v1.0.71 QA13-13: + job_id
   /** DB-4 */
   toVerify(state: 'unverified' | 'all'): Promise<HubResult<ToVerifyRow[]>>;
   /** ⚠️ 05 v1.0.47 QA-25; ⚠️ 05 v1.0.50 S5: Not received = `not_received` with its reason (+ note); the hub marks the payment (a shortage on its shift), never reopens the bill */
   verifyPayment(p: { payment_id: string; outcome: 'verified' } | { payment_id: string; outcome: 'not_received'; reason_code: NotReceivedReason; note?: string }): Promise<HubResult<{ changed: boolean }>>;
   /** G-4 */
   moneyTrail(): Promise<HubResult<TrailRow[]>>;
+  /** ⚠️ 05 v1.0.84 QA22-14: the business day the trail shows (open = today, else the last closed); absent = "today" */
+  trailDay?(): Promise<HubResult<TrailDay | null>>;
   /** DB-15 */
   moneyFlags(): Promise<HubResult<MoneyFlagRow[]>>;
   /** G-5 */

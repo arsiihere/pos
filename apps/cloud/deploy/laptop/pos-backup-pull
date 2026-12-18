@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# pos-backup-pull — copy the box's newest encrypted dump to this laptop (spec 09 §6.11).
+# Runs from a systemd user timer. The dump stays encrypted here: the age key lives only in the
+# password manager (spec §7.2 laptop rule).
+set -uo pipefail # not -e: every failure goes through fail()
+
+BOX=CHANGE_ME_STATIC_IP
+DIR=$HOME/pos-backups
+KEY=$HOME/.ssh/posbackup_ed25519
+
+if ! mkdir -p "$DIR" || ! cd "$DIR"; then
+  notify-send "POS backup pull failed: cannot use $DIR"
+  exit 1
+fi
+
+two_day_check() {
+  if [ ! -f last-new ] || [ $(( $(date +%s) - $(cat last-new) )) -gt 172800 ]; then
+    notify-send "POS backup: no new dump for 2 days"
+    echo "POS backup: no new dump for 2 days"
+  fi
+}
+
+fail() {
+  rm -f new.tmp
+  notify-send "POS backup pull failed: $1"
+  echo "POS backup pull failed: $1" >&2
+  two_day_check
+  exit 1
+}
+
+# 1. The box's forced command answers with latest.age.
+# -T: no terminal; the box key is restricted, so a terminal request only prints "PTY allocation request failed".
+if ! ssh -T -i "$KEY" -o BatchMode=yes -o ConnectTimeout=20 "posbackup@$BOX" > "$DIR/new.tmp"; then
+  fail "cannot reach the box (down, IP changed, or host key changed after a rebuild)"
+fi
+
+# 2.
+[ "$(stat -c %s new.tmp)" -ge 102400 ] || fail "file too small"
+
+# 3. Same file as last time → the box made no new dump.
+h=$(sha256sum new.tmp | cut -d' ' -f1)
+if [ -f last.sha256 ] && [ "$h" = "$(cat last.sha256)" ]; then
+  rm -f new.tmp
+else
+  mv new.tmp "pos-$(date -u +%Y-%m-%d).age" || fail "cannot save the file"
+  echo "$h" > last.sha256
+  date +%s > last-new
+fi
+
+# 4.
+two_day_check
+
+# 5. Keep the newest 30.
+n=0
+while IFS= read -r file; do
+  n=$((n + 1))
+  [ "$n" -le 30 ] && continue
+  rm -f -- "$file"
+done < <(find . -maxdepth 1 -type f -name 'pos-*.age' -printf '%f\n' | sort -r)
+exit 0

@@ -6,8 +6,10 @@
 // Order (00 §3.7 pipeline, then the handler): Zod `.strict()` (400; `order_ids` 1..40, a repeated id is a 400 at its
 // index) → the grant on `close-business-day` (403, the pipeline) → state: the open day (`409 BUSINESS_DAY_NOT_OPEN`),
 // each order known and not cancelled (`400 VALIDATION_FAILED` at `order_ids.<i>`) and not billed (`409 ORDER_BILLED
-// { order_id }`), in list order → scope (C8, last: the permission takes `branch` only, 01b) → `OrdersCarriedOver`.
-// Statements (00 envelope excluded), fixed: the orders read (1), the note into `bill_texts` (1, with a note) — 2.
+// { order_id }`), in list order → ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): no listed order is a held round with live lines
+// (`409 DAY_CLOSE_BLOCKED { reason: 'held_items', orders, count }`, the day-close guard's list: Send now or Remove from
+// bill first) → scope (C8, last: the permission takes `branch` only, 01b) → `OrdersCarriedOver`.
+// Statements (00 envelope excluded), fixed: the orders read (1), the held read (1), the note into `bill_texts` (1, with a note) — 3.
 // Privacy: `note` is free text → `hashOmit` (row H-4); its text only in `bill_texts` under `note_id` (H3-5).
 // A retransmit with the same command_id replays the stored answer (00 §3.7).
 import { CARRY_OVER_REASONS, DomainError } from '@pos/domain';
@@ -16,6 +18,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { heldItems } from '../lanes/day-close.js';
 
 /** §6.24 `{ order_ids: string[1..40], reason_code ∈ CARRY_OVER_REASONS, note? }`; §4.4 `note` ≤ 200. */
 export const CarryOverOrdersPayload = z
@@ -75,12 +78,16 @@ export function registerCarryOverOrders(app: FastifyInstance): void {
           if (r.cancelled_at !== null) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: `order_ids.${r.i}`, message: 'order cancelled' }] });
           if (r.billed_at !== null) throw new DomainError('ORDER_BILLED', { order_id: r.order_id });
         }
+        // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): a held round is never carried — the day close lists it (Send now or
+        // Remove from bill on the desk first)
+        const held = heldItems(ctx.tx.db, ctx.state, p.order_ids); // 2
+        if (held !== null) throw new DomainError(held.code, held.details);
 
         requireScope(ctx); // the last refusal (C8)
 
         const text = p.note === undefined || p.note.trim() === '' ? null : p.note;
         const note_id = text === null ? null : ctx.ids.next();
-        if (note_id !== null) ctx.tx.db.prepare(`INSERT INTO bill_texts (subject_id, field, text) VALUES (?, 'note', ?)`).run(note_id, text); // 2
+        if (note_id !== null) ctx.tx.db.prepare(`INSERT INTO bill_texts (subject_id, field, text) VALUES (?, 'note', ?)`).run(note_id, text); // 3
 
         const payload = OrdersCarriedOverPayload.parse({
           order_ids: p.order_ids,

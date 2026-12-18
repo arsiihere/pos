@@ -237,7 +237,10 @@ export function PayMixed(p: MixedProps) {
               Rs 0
             </span>
           ) : (
-            <Money m={p.amount} />
+            // ⚠️ 05 v1.0.86 QA21-33: a typed box (Ctrl+A selects it only)
+            <span data-typed-box="mixed">
+              <Money m={p.amount} />
+            </span>
           )}
         </div>
         <div className="dk-fld" data-then>
@@ -278,7 +281,8 @@ export function PayMixed(p: MixedProps) {
 const Due = ({ due, off }: { due: number; off?: boolean | undefined }) =>
   off === true ? (
     <div className="dk-due" data-due-offline="">
-      <span>{dt('shell.offline')}</span>
+      {/* ⚠️ 05 v1.0.76 QA17 NIT 26: "To pay · ⌁ Hub offline", never "Hub offline ⌁ Hub offline" */}
+      <span>{dt('pay.to_pay')}</span>
       <span className="row dk-x-gap6">
         <Ico n="wifioff" />
         {dt('shell.offline')}
@@ -369,7 +373,10 @@ export function PayCash(p: CashProps) {
                 onChange={(e) => p.onGave(minorOf(Number(e.target.value.replace(/\D/g, '').slice(0, 7))))}
               />
             ) : p.gave !== null ? (
-              <Money m={p.gave} />
+              // ⚠️ 05 v1.0.86 QA21-33: a typed box (Ctrl+A selects it only)
+              <span data-typed-box="gave">
+                <Money m={p.gave} />
+              </span>
             ) : (
               <span className="money dk-x-faint" dir="ltr">
                 Rs 0
@@ -499,7 +506,7 @@ export function PayCard(p: CardProps) {
               <span>
                 <Ico n="card" />
               </span>
-              <b dir="ltr" data-code>
+              <b dir="ltr" data-code data-typed-box="code">
                 {p.code}
               </b>
               <span className="cur" />
@@ -564,7 +571,8 @@ export const walletName = (m: Pick<PaymentModeRow, 'wallet' | 'name'>) => (m.wal
  * from the built-in ids (`cash`, `card`).
  */
 export function methodName(m: { mode_id: string; name: string; kind?: string | null; wallet?: string | null }): string {
-  const kind = m.kind ?? (m.mode_id === 'cash' ? 'cash' : m.mode_id === 'card' ? 'card' : null);
+  // ⚠️ 05 v1.0.76 QA17-20: a mode named "Card …" read without its kind is a card too ("Card · HBL" → "کارڈ · HBL")
+  const kind = m.kind ?? (m.mode_id === 'cash' ? 'cash' : m.mode_id === 'card' || /^card\b/i.test(m.name) ? 'card' : null);
   if (kind === 'cash') return dt('pay.cash');
   if (kind === 'card') {
     const card = dt('pay.card');
@@ -616,7 +624,7 @@ export function PayQr(p: QrProps) {
               <span>
                 <Ico n="qr" />
               </span>
-              <b dir="ltr" className="dk-x-refbig" data-ref>
+              <b dir="ltr" className="dk-x-refbig" data-ref data-typed-box="ref">
                 {p.reference}
               </b>
               <span className="cur" />
@@ -696,6 +704,8 @@ export interface DoneProps {
   waitChange: boolean;
   /** ⚠️ 05 v1.0.52 QA4-16: null = Esc kept this screen (no countdown) */
   nextIn: number | null;
+  /** ⚠️ 05 v1.0.74 QA16-6: why there is no Next bill (every waiting bill is being paid at another counter) */
+  nextNone?: string | null;
   onPrintTo: () => void;
   onReprint: () => void;
   onNext: () => void;
@@ -839,12 +849,21 @@ export function PayDone(p: DoneProps) {
         <span className="grow" />
         <div className="dk-next">
           <Ico n="info" />
-          <span className="grow">{p.change > 0 && p.waitChange ? dt('done.next_change') : p.nextIn === null ? t('billing.desk.done_stay') : <DtText k="done.next_sub" v={{ n: <Num>{p.nextIn}</Num> }} />}</span>
+          {/* ⚠️ 05 v1.0.76 QA17-16: no free bill to go to → no "opens in 2 s" / "press Enter" beside "All waiting bills are open…" */}
+          {/* ⚠️ 05 v1.0.80 QA19-24: the last bill paid (no next bill) → no "opens in 1 s, or press Enter" / "Enter for the next
+              one" with nothing to open (the change line stays: it is about the change in their hand) */}
+          <span className="grow">{p.next === null && p.nextNone != null ? null : p.change > 0 && p.waitChange ? dt('done.next_change') : p.next === null ? null : p.nextIn === null ? t('billing.desk.done_stay') : <DtText k="done.next_sub" v={{ n: <Num>{p.nextIn}</Num> }} />}</span>
           <button type="button" className="tk-btn" onClick={p.onReprint}>
             <Ico n="print" />
             {dt('done.reprint')}
           </button>
         </div>
+        {p.next === null && p.nextNone != null && (
+          <p className="dk-next" role="status" data-next-none>
+            <Ico n="info" />
+            <span className="grow">{p.nextNone}</span>
+          </p>
+        )}
         {p.next !== null && (
           <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" onClick={p.onNext} data-next>
             <DtText k="done.next" v={{ n: <Num>{p.next}</Num> }} /> <Kbd k="Enter" />
@@ -920,7 +939,7 @@ export function OpenShiftCard(p: OpenShiftProps) {
         <Pad onKey={p.onPad} />
       </div>
       <div className="dk-pay__f">
-        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(p.sending)} onClick={() => !p.sending && p.onOpen()}>
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(p.sending)} onClick={() => !p.sending && p.onOpen()} data-open-shift-go>
           <Ico n="cash" />
           <DtText k="shift.open_btn" v={{ n: <Rs m={p.amount} /> }} /> <Kbd k="Enter" />
         </button>

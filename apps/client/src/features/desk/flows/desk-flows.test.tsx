@@ -134,8 +134,12 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     m.click($('[data-split-go]'));
     await flush(10);
     expect($$('.dk-pay .dk-person').map((p) => p.querySelector('small')!.textContent)).toEqual(['paying now', 'waiting', 'waiting']);
+    // ⚠️ 05 v1.0.77 QA17-F4 (NIT 38 label): no method picked → the cash figure, no method named
+    expect(txt('.dk-pay__f .dk-u2-between > span')).toMatch(/^3 people left · Rs [0-9,]+$/);
     await press('/');
     await tap('Exact', '.tk-notes');
+    // a method picked (cash) → named
+    expect(txt('.dk-pay__f .dk-u2-between > span')).toMatch(/^3 people left · Rs [0-9,]+ by cash$/);
     expect(txt('.dk-paid')).toBe('Paid · print receipt · Person 1 Enter');
     await press('Enter');
     await flush(10);
@@ -146,7 +150,12 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     expect($('.dk-pay .dk-person.is-sel .money')!.textContent).toBe('Rs 1,998');
     // ⚠️ 05 v1.0.55 QA5-33 (R5-33): one method's figures; ⚠️ 05 v1.0.57 P3 (R6-26): the footer's method — the card is
     // picked, so the people left read the card figure, the same as the footer's "Left: card"
-    expect(txt('.dk-pay__f .dk-u2-between')).toBe('2 people left · Rs 3,998');
+    // ⚠️ 05 v1.0.77 QA17-F4 (NIT 38 label): a method picked → the footer names it
+    expect(txt('.dk-pay__f .dk-u2-between')).toBe('2 people left · Rs 3,998 by card');
+    // ⚠️ 05 v1.0.76 QA17 NIT 38: the people still to pay read the same method's figure, so their amounts add up to
+    // "2 people left" (was: the waiting person at cash — "2 people left · Rs 3,341" read as wrong beside 2,878 + 512)
+    const stillOpen = $$('.dk-pay .dk-person:not(.dk-person--done) .money').map((x) => Number(x.textContent!.replace(/\D/g, '')));
+    expect(stillOpen.reduce((a, x) => a + x, 0)).toBe(3_998);
     expect($$('.dk-tot__r').map((r) => r.textContent ?? '').at(-1)).toBe('Left: cardRs 3,998');
     // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the footer is the hub's summary of the WHOLE bill — Person 1's cash part taxed at cash,
     // the rest at card; "Total" (mixed), Already paid, Left by card; its rows add up (never a desk-summed "Total by card")
@@ -162,6 +171,32 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     expect(txt('.dk-done__hero')).toContain('Paid');
   });
 
+  // ⚠️ 05 v1.0.73 QA15-13 (MINOR): a split person's cash change was only a 6 s toast — it stays on the pay screen with the
+  // person's number until the next payment (or another bill)
+  it('[QA15-13] Person 1 pays Rs 2,500 cash for Rs 2,208 → "Person 1 · Change Rs 292" stays on the screen; the next payment clears it', async () => {
+    await desk();
+    await open('T7');
+    await press('S');
+    await tap('3', '.dk-chips');
+    m.click($('[data-split-go]'));
+    await flush(10);
+    await press('/');
+    for (const k of '2500') await press(k);
+    await press('Enter');
+    await flush(10);
+    // ⚠️ 05 v1.0.79 QA18-2: 9 s (was 10 s) — no 1 s tick runs here, so 10 s by the clock with no heartbeat is an outage
+    // that closes the pay panel (the wall-clock rule); the change line must still stay
+    clock += 9_000;
+    await flush(4);
+    expect(txt('[data-part-change]')).toBe('Person 1 · Give changeRs 292');
+    await press('*');
+    expect(txt('[data-part-change]')).toBe('Person 1 · Give changeRs 292');
+    for (const k of '73Q06A') await press(k);
+    await press('Enter');
+    await flush(10);
+    expect($('[data-part-change]')).toBeNull();
+  });
+
   it('Urdu: the split sheet and the people from the Urdu table, money LTR (SplitUrdu)', async () => {
     setLanguage('ur');
     await desk();
@@ -172,6 +207,10 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     await flush(10);
     expect(txt('.dk-pay .dk-person.is-sel small')).toBe('ابھی ادا کر رہا ہے');
     expect($('.dk-pay .dk-person .money')!.getAttribute('dir')).toBe('ltr');
+    // ⚠️ 05 v1.0.77 QA17-F4: the picked method named in Urdu too
+    expect(txt('.dk-pay__f .dk-u2-between > span')).not.toContain('سے');
+    await press('*');
+    expect(txt('.dk-pay__f .dk-u2-between > span')).toMatch(/^2 افراد باقی · کارڈ سے Rs [0-9,]+$/);
   });
 });
 
@@ -203,7 +242,9 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
     expect($('[data-disc-ask]')!.getAttribute('aria-disabled')).toBeNull();
   });
 
-  it('asked: the bill steps aside into "Waiting for a manager", the next bill opens, a toast offers it back (DiscountWaiting)', async () => {
+  // ⚠️ 05 v1.0.73 QA15-6 (MAJOR, lead): the desk never changes the open bill by itself — asking keeps the bill open (it
+  // shows the wait), the row reads "Waiting for manager"; supersedes D-2's "the next bill opens"
+  it('asked: the bill STAYS open, waiting for a manager; nothing else opens (DiscountWaiting, QA15-6)', async () => {
     const fx = await desk();
     await open('T7');
     await ask10();
@@ -211,26 +252,42 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
     await flush(12);
     expect($('.tk-sheet')).toBeNull();
     expect(fx.openRequests().map((r) => r.kind)).toEqual(['discount']);
-    expect(txt('.dk-bh h1')).toBe('Table 4 + 5');
-    expect(txt('.tk-toast')).toBe(' T7 moved to “Waiting for a manager”. Next bill opened.Open');
+    expect(txt('.dk-bh h1')).toBe('Table 7');
+    expect(txt('.tk-toast')).not.toContain('Next bill opened');
     const t7 = $$('.dk-row--wait').find((r) => (r.textContent ?? '').includes('Table 7'));
     expect(t7!.textContent).toContain('Waiting for manager · 0′');
-    await tap('Open', '.tk-toast');
-    expect(txt('.dk-bh h1')).toBe('Table 7');
   });
 
-  it('approved on the manager’s phone: back on top with "Approved", the new total and a toast (DiscountApproved)', async () => {
+  it('[QA15-6, QA15-14] rejected on the manager’s phone: the same bill stays open; the notice names the bill', async () => {
     const fx = await desk();
     await open('T7');
     await ask10();
     m.click($('[data-disc-ask]'));
     await flush(12);
+    fx.reject();
+    await frame();
+    await frame();
+    expect(txt('.dk-bh h1')).toBe('Table 7');
+    expect(txt('.tk-toast')).toContain('T7');
+    expect(txt('.tk-toast')).toContain('Discount rejected');
+  });
+
+  // ⚠️ 05 v1.0.76 QA17-9: an approved bill keeps its place (was: back on top) — one order on every counter
+  it('approved on the manager’s phone: in its place with "Back · approved", the new total and a toast (DiscountApproved)', async () => {
+    const fx = await desk();
+    await open('T7');
+    const order = () => $$('.dk-row .dk-id').map((x) => x.textContent);
+    const before = order();
+    await ask10();
+    m.click($('[data-disc-ask]'));
+    await flush(12);
     fx.approve();
     await frame();
-    expect($$('.dk-row .dk-id')[0]!.textContent).toBe('T7');
-    expect($$('.dk-row')[0]!.textContent).toContain('Approved');
-    expect($$('.dk-row')[0]!.querySelector('.dk-row__r .money')!.textContent).toBe('Rs 5,961');
-    expect(txt('.tk-toast')).toBe(' Imran approved Rs 571 off on T7 — it’s back at the top');
+    expect(order(), 'QA17-9: no jump').toEqual(before);
+    const t7 = $$('.dk-row').find((r) => r.querySelector('.dk-id')!.textContent === 'T7')!;
+    expect(t7.textContent).toContain('Back · approved');
+    expect(t7.querySelector('.dk-row__r .money')!.textContent).toBe('Rs 5,961');
+    expect(txt('.tk-toast')).toBe(' Discount Rs 571 off on T7 approved — it is back, in its place');
     await open('T7');
     expect(txt('.dk-bh__m')).toContain('Approved');
     expect(txt('.dk-tot__r--minus')).toBe('Discount · Regular customer−Rs 571');
@@ -244,15 +301,17 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
     m.render(<DeskScreen data={hubRows} flows={hubRows} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" subscribeLive={(cb) => ((live = cb), () => undefined)} />);
     await flush(8);
     await open('T7');
+    const order = () => $$('.dk-row .dk-id').map((x) => x.textContent);
+    const before = order();
     await ask10();
     m.click($('[data-disc-ask]'));
     await flush(12);
     fx.approve();
     await frame();
     await flush(10);
-    expect($$('.dk-row .dk-id')[0]!.textContent).toBe('T7');
-    expect($$('.dk-row')[0]!.textContent).toContain('Approved');
-    expect(txt('.tk-toast')).toBe(' Imran approved Rs 571 off on T7 — it’s back at the top');
+    expect(order(), 'QA17-9: no jump').toEqual(before);
+    expect($$('.dk-row').find((r) => r.querySelector('.dk-id')!.textContent === 'T7')!.textContent).toContain('Back · approved');
+    expect(txt('.tk-toast')).toBe(' Discount Rs 571 off on T7 approved — it is back, in its place');
     await open('T7');
     expect(txt('.dk-bh__m')).toContain('Approved');
   });
@@ -402,7 +461,7 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
     await frame();
     expect($('.tk-sheet')).toBeNull();
     expect(txt('.dk-bh__m')).toContain('Reopened');
-    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye1 returned']);
+    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Payereturned']); // ⚠️ 05 v1.0.90 QA25-9: all back → "returned"
     expect(txt('.dk-lines__h')).toContain('14 items');
     expect(txt('.dk-pay .tk-banner')).toBe('New total Rs 4,942 · already paid Rs 6,624');
     expect(txt('.dk-pay .tk-change--short')).toBe('Give backRs 1,682');
@@ -426,6 +485,25 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
     m.click($('.dk-paid'));
     await flush(12);
     expect($$('.dk-row .dk-id').map((x) => x.textContent)).not.toContain('T7');
+  });
+
+  it('[05 v1.0.93 D7F-6] the money back closed the bill itself (AddPayment bill_closed): no CloseSplit, never a red "already closed"', async () => {
+    const fx = await desk({ flows: 'reopened' });
+    const add = fx.addPayment.bind(fx);
+    let closes = 0;
+    fx.addPayment = async (p) => {
+      const r = await add(p);
+      return r.ok ? { ...r, data: { ...r.data, bill_closed: true } } : r;
+    };
+    fx.closeSplit = async () => {
+      closes += 1;
+      return { ok: false, error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: {} } } as Awaited<ReturnType<typeof fx.closeSplit>>;
+    };
+    await open('T7');
+    m.click($('.dk-paid'));
+    await flush(12);
+    expect(closes).toBe(0);
+    expect(m.container.textContent).not.toContain('already closed');
   });
 });
 
@@ -475,7 +553,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     await frame();
     expect($('.tk-sheet')).toBeNull();
     expect(txt('.dk-bh__m')).toContain('Paid · Rs'); // ⚠️ 05 v1.0.59 QA7-10 (R7-10): the chip says the paid total
-    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye1 returned']);
+    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Payereturned']); // ⚠️ 05 v1.0.90 QA25-9: all back → "returned"
     expect(txt('.dk-pay .dk-why')).toBe('Approved by Imran on their phone · 2:04 PM');
     expect($$('.dk-pay .dk-kv').map((k) => k.textContent)).toEqual(['Bill nowRs 4,942', 'Customer paidRs 6,624']);
     expect(txt('.dk-pay .tk-change--short')).toBe('Credit note issued · give backRs 1,682'); // ⚠️ 05 v1.0.48 QB-12
@@ -614,6 +692,25 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
     await tap('Take out', '.tk-sheet__f');
     expect($('.tk-sheet')).toBeNull();
     expect(fx.openRequests()).toEqual([]);
+  });
+
+  // ⚠️ 05 v1.0.76 QA17 NIT 34: petty cash out and in say they were written (a toast), as other desk actions do
+  it('[05 v1.0.76 QA17 NIT 34] Cash out Rs 400 → "Petty cash out · Rs 400 written"; Cash in → "Petty cash in · …"', async () => {
+    await desk();
+    await petty();
+    await tap('Ice', '.tk-sheet .dk-reasons');
+    await type(amount(), '400');
+    await tap('Take out', '.tk-sheet__f');
+    await flush(6);
+    expect(txt('.dk-x-toast').trim()).toBe('Petty cash out · Rs 400 written');
+    await petty();
+    await tap('Cash in', '.tk-sheet .dk-seg');
+    await flush(2);
+    m.click($$('.tk-sheet .dk-reasons button')[0]!);
+    await type(amount(), '1000');
+    m.click($$('.tk-sheet__f button').at(-1)!);
+    await flush(6);
+    expect(txt('.dk-x-toast').trim()).toBe('Petty cash in · Rs 1,000 written');
   });
 
   it('over the limit a manager approves; the waiting card (PettyWaiting)', async () => {

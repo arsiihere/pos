@@ -429,6 +429,11 @@ describe('01d alerts-inbox and the alerts catch-up part (task 34)', () => {
     // alerts projection's own columns), so a reload or a hub restart reads "Rejected by Owner", never "Closed"
     hub.deps.db.prepare(`UPDATE alerts SET close_reason = 'answered', decision = 'reject', closed_by_staff_id = ? WHERE alert_id = ?`).run(OWNER, closedAction);
     expect((await inboxRows(mgr)).rows.find((r) => r.alert_id === closedAction)).toMatchObject({ close_reason: 'answered', decision: 'reject', closed_by_name: 'Owner' });
+    // ⚠️ 05 v1.0.76 QA17 NIT 28: and when it closed (the answer's time, never the request's)
+    const closedAt = (hub.deps.db.prepare(`SELECT closed_at FROM alerts WHERE alert_id = ?`).get(closedAction) as { closed_at: number }).closed_at;
+    expect(typeof closedAt).toBe('number');
+    expect((await inboxRows(mgr)).rows.find((r) => r.alert_id === closedAction)).toMatchObject({ closed_at: closedAt });
+    expect(byId.get(action)).toMatchObject({ closed_at: null });
     expect(byId.get(forCash)).toMatchObject({ for_staff_id: CASH, for_staff_name: 'Cashier', moved_to_name: null });
     expect(byId.get('A_MOVED')).toMatchObject({ moved_to_name: 'Owner', step: 1 });
     // the person's own signed-in view: card (display + details), the AD-23 fields

@@ -1,4 +1,4 @@
-import { DomainError, SCREEN_KEYS, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
+import { adminEndedLine, DomainError, profileForKind, suggestDeviceName, SCREEN_KEYS, screenLabelKey, screensOffered, type DeviceType, type ScreenKey } from '@pos/domain';
 import type { EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import type Database from 'better-sqlite3';
@@ -28,7 +28,8 @@ const Payload = z
     station_id: z.string().min(1).optional(),
     access: z.enum(['everyone', 'listed']).optional(),
     staff_ids: z.array(z.string().min(1)).min(1).max(20).optional(),
-    screens: z.array(z.enum(SCREEN_KEYS)).min(1).max(6).optional(),
+    // [08d G-1] 05a v1.0.6 D-1: the cap is the key count (7 with the 08d screen key), not a fixed 6
+    screens: z.array(z.enum(SCREEN_KEYS)).min(1).max(SCREEN_KEYS.length).optional(),
     point_id: z.string().min(1).optional(),
   })
   .superRefine((p, issue) => {
@@ -102,6 +103,9 @@ function approvePage(ctx: { tenant_id: string; branch_id: string; offered: Recor
 </div>
 <script>
 ${encodeCrockford128.toString()}
+${adminEndedLine.toString()}
+${suggestDeviceName.toString()}
+${profileForKind.toString()}
 ${clientPrelude()}
 ${globalStateClient()}
 ${signInClient()}
@@ -113,7 +117,8 @@ const end = document.getElementById('approve_end');
 const back = document.getElementById('approve_back');
 const topBanner = document.getElementById('approve_banner');
 const KIND_KEY = { cashier_kiosk: 'approve.kind_cashier', tablet: 'approve.kind_tablet', phone: 'approve.kind_phone', kds: 'approve.kind_kitchen' };
-const SCREEN_KEY = { dine_in: 'screen.dine_in', takeaway: 'screen.takeaway', parking: 'screen.parking', cashier: 'screen.cashier', pass: 'screen.pass', manager: 'screen.manager' };
+// ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list missing the 7th key, QA27 #5)
+const SCREEN_KEY = ${scriptJson(Object.fromEntries(SCREEN_KEYS.map((key) => [key, screenLabelKey(key)])))};
 const KIND_ICON = { cashier_kiosk: 'screen', tablet: 'tablet', phone: 'phone', kds: 'flame' };
 // Crockford base32 without I L O U (M44 display codes).
 const CODE_RE = /^[0-9A-HJKMNP-TV-Z]{6}$/;
@@ -133,6 +138,38 @@ function readKey(db, key) {
     read.onsuccess = () => resolve(read.result);
     read.onerror = () => resolve(undefined);
   });
+}
+// ⚠️ 05a v1.0.14 HA-6, 00 v1.21 HP-2: on the hub machine itself (localhost) a tab with no device token, or one the hub
+// refuses, claims the Hub console's token (POST /pair/console answers a loopback socket only).
+function onHubMachine() {
+  return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname);
+}
+async function claimConsole(db) {
+  if (!onHubMachine()) return null;
+  let res;
+  try {
+    res = await call('/pair/console', { method: 'POST' });
+  } catch {
+    return null;
+  }
+  if (res.status !== 200) return null;
+  const store = (key, value) => new Promise((resolve) => {
+    const write = db.transaction('device', 'readwrite').objectStore('device').put(value, key);
+    write.onsuccess = () => resolve();
+    write.onerror = () => resolve();
+  });
+  await store('token', res.body.data.device_token);
+  await store('device_id', res.body.data.device_id);
+  await store('device_type', res.body.data.device_type);
+  return res.body.data.device_token;
+}
+// a token the hub refuses, on the hub machine: claim again and reload (never F02 there)
+async function reclaimOnRefused(error) {
+  if (!onHubMachine() || !error || (error.code !== 'DEVICE_TOKEN_INVALID' && error.code !== 'DEVICE_REVOKED')) return false;
+  const db = await openDeviceDb();
+  if ((await claimConsole(db)) === null) return false;
+  location.reload();
+  return true;
 }
 function deleteKey(db, key) {
   return new Promise((resolve) => {
@@ -172,12 +209,14 @@ function row(parts) {
   return box;
 }
 // 00-S06: no device token and no bootstrap session.
-function notHere() {
+function notHere(line) {
   const hint = node('p', 'caption', t('approve.first_admin_hint'));
+  // ⚠️ 00 v1.21 HP-5: a first-admin tab whose session ended says where admin opens, never F02
+  if (line) return document.body.replaceChildren(stateScreen('info', 'screen', t('admin.not_here_title'), line, [hint]));
   document.body.replaceChildren(stateScreen('info', 'screen', t('approve.needs_admin_title'), t('pairing.approve_needs_admin_device'), [hint]));
 }
 // 00-S07: admin sign-in in this tab.
-function signIn(auth) {
+function signIn(auth, why) {
   return new Promise((resolve) => {
     // Frame ApproveSignIn: no way back to the hub admin before someone signs in.
     back.hidden = true;
@@ -188,6 +227,9 @@ function signIn(auth) {
     const sub = node('p', 'body', t('approve.who_sub'));
     head.appendChild(sub);
     left.appendChild(head);
+    // 00 v1.21 HP-5: why the last admin session ended; 05a v1.0.14 HA-3: the shared-screen timeout
+    if (why) left.appendChild(banner('info', why));
+    left.appendChild(node('p', 'caption', t('admin.shared_note')));
     const roster = node('div', 'pos-staff');
     left.appendChild(roster);
     const card = node('form', 'pos-card pos-signin__card');
@@ -212,10 +254,17 @@ function signIn(auth) {
         sessionStorage.setItem('admin_staff_id', data.staff_id);
         sessionStorage.setItem('admin_name', data.display_name);
         sessionStorage.setItem('admin_permissions', JSON.stringify(data.permissions || {}));
+        sessionStorage.setItem('admin_idle_ttl_ms', String(data.idle_ttl_ms || ''));
         resolve();
       },
-      onExpired: notHere,
-      global: (error) => globalScreen(error, {}, { pairAgain }),
+      onExpired: () => notHere(),
+      global: (error) => {
+        if (onHubMachine() && error && (error.code === 'DEVICE_TOKEN_INVALID' || error.code === 'DEVICE_REVOKED')) {
+          void reclaimOnRefused(error).then((done) => { if (!done) globalScreen(error, {}, { pairAgain }); });
+          return true;
+        }
+        return globalScreen(error, {}, { pairAgain });
+      },
     });
   });
 }
@@ -238,7 +287,7 @@ async function approveForm(auth, deviceId, values) {
   try {
     const res = await call('/admin/queries/stations', { headers: adminHeaders(auth) });
     if (res.status === 200) stations = res.body.data.stations;
-    else if (res.body.error && res.body.error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId);
+    else if (res.body.error && res.body.error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId, res.body.error);
   } catch {
     topBanner.replaceChildren(renderGlobalState({ id: 'F01', mode: 'banner' }));
   }
@@ -246,12 +295,15 @@ async function approveForm(auth, deviceId, values) {
   let staff = [];
   let pending = [];
   let points = [];
+  let existingNames = [];
   try {
     const res = await call('/admin/queries/devices', { headers: adminHeaders(auth) });
     if (res.status === 200) {
       staff = res.body.data.staff || [];
+      // 05a v1.0.14 HA-9 (QA28 #6): the suggested name is the next free one among the unrevoked devices
+      existingNames = (res.body.data.devices || []).filter((d) => !d.revoked_at).map((d) => d.device_name);
       pending = res.body.data.pending_requests || [];
-    } else if (res.body.error && res.body.error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId);
+    } else if (res.body.error && res.body.error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId, res.body.error);
   } catch {}
   try {
     const res = await call('/admin/queries/kds-config', { headers: adminHeaders(auth) });
@@ -270,13 +322,14 @@ async function approveForm(auth, deviceId, values) {
     if (k === 'tablet') return { access: 'everyone', staffIds: [], screens: ['dine_in', 'manager'] };
     return { access: 'everyone', staffIds: [], screens: ['takeaway', 'cashier', 'manager'] };
   };
+  // ⚠️ Changed by 05a v1.0.14 (HA-9, QA28 #6): one function, the next free "Counter N" / "Tablet N" (was a fixed "Counter 2").
+  const nameTemplates = { counter: T['approve.suggest_kiosk'], tablet: T['approve.suggest_tablet'], phone: T['approve.suggest_phone_of'], kds: T['approve.preview_kds_name'], kdsNone: T['approve.suggest_kds'] };
   const suggestName = (k) => {
-    if (k === 'phone') { const who = personName(profile.staffIds[0]); return who ? t('approve.suggest_phone_of', { name: who }) : ''; }
-    if (k === 'cashier_kiosk') return t('approve.suggest_kiosk');
-    if (k === 'tablet') return t('approve.suggest_tablet');
-    if (k === 'kds') { const st = stations.find((item) => item.station_id === stationId); return st ? t('approve.preview_kds_name', { station: st.name }) : t('approve.suggest_kds'); }
-    return '';
+    const st = stations.find((item) => item.station_id === stationId);
+    return suggestDeviceName(k, existingNames, nameTemplates, personName(profile.staffIds[0]) || null, st ? st.name : null);
   };
+  // 05a v1.0.14 HA-10 (QA28 #7): once the approver changes access, people or screens, a type switch keeps them.
+  let touched = Boolean(kept.profile);
   let profile = Object.assign({ pointId: kept.pointId || null }, kept.profile || defaultsFor(kind));
   let nameEdited = Boolean(kept.nameEdited) || Boolean(waiting && waiting.device_name);
   let deviceName = kept.deviceName !== undefined ? kept.deviceName : waiting && waiting.device_name ? waiting.device_name : suggestName(kind);
@@ -295,6 +348,11 @@ async function approveForm(auth, deviceId, values) {
   seg.name = 'device_type';
   const kindField = field('approve.kind_label', seg);
   form.appendChild(kindField);
+  const kindNote = node('p', 'body pos-approve__kind-note');
+  kindNote.setAttribute('data-kind-note', '');
+  kindNote.setAttribute('role', 'status');
+  kindNote.hidden = true;
+  kindField.appendChild(kindNote);
   const tiles = node('div', 'pos-tiles');
   tiles.setAttribute('role', 'group');
   tiles.name = 'station_id';
@@ -366,7 +424,15 @@ async function approveForm(auth, deviceId, values) {
       kind = value;
       for (const other of opts) other.setAttribute('aria-pressed', String(other === opt));
       kindField.fail('');
-      profile = Object.assign({ pointId: null }, defaultsFor(kind));
+      // ⚠️ Changed by 05a v1.0.14 (HA-10, QA28 #7): was profile = defaultsFor(kind) on every switch, silently.
+      const switched = profileForKind(profile, touched, Object.assign({ pointId: null }, defaultsFor(kind)), kind === 'kds' ? [] : ctx.offered[kind] || []);
+      if (kind !== 'kds') profile = switched.profile;
+      else profile = Object.assign({ pointId: null }, defaultsFor(kind));
+      const notes = [];
+      if (kind !== 'kds' && switched.dropped.length > 0) notes.push(t({ phone: 'approve.dropped_phone', tablet: 'approve.dropped_tablet', cashier_kiosk: 'approve.dropped_cashier_kiosk' }[kind], { screens: switched.dropped.map((key) => t(SCREEN_KEY[key])).join(', ') }));
+      if (kind !== 'kds' && switched.fellBack && switched.dropped.length > 0) notes.push(t('approve.kind_fell_back'));
+      kindNote.textContent = notes.join(' ');
+      kindNote.hidden = notes.length === 0;
       if (!nameEdited) { deviceName = suggestName(kind); nameInput.value = deviceName; }
       paintProfile();
       preview();
@@ -420,10 +486,11 @@ async function approveForm(auth, deviceId, values) {
       opt.type = 'button';
       opt.value = value;
       opt.setAttribute('aria-pressed', String(profile.access === value));
-      opt.addEventListener('click', () => { profile.access = value; if (value === 'everyone') profile.staffIds = []; accessField.fail(''); paintProfile(); });
+      opt.addEventListener('click', () => { touched = true; profile.access = value; if (value === 'everyone') profile.staffIds = []; accessField.fail(''); paintProfile(); });
       accessSeg.appendChild(opt);
     }
     chooser(peopleBox, staff.map((p) => [p.staff_id, p.display_name]), (id) => profile.staffIds.includes(id), (id) => {
+      touched = true;
       profile.staffIds = toggle(profile.staffIds, id);
       peopleField.fail('');
       if (kind === 'phone' && !nameEdited) { deviceName = suggestName(kind); nameInput.value = deviceName; }
@@ -431,6 +498,7 @@ async function approveForm(auth, deviceId, values) {
     });
     const offered = staffDevice ? ctx.offered[kind] || [] : [];
     chooser(screensBox, offered.map((key) => [key, t(SCREEN_KEY[key])]), (key) => profile.screens.includes(key), (key) => {
+      touched = true;
       profile.screens = toggle(profile.screens, key);
       if (!profile.screens.includes('pass')) profile.pointId = null;
       screensField.fail('');
@@ -516,7 +584,7 @@ async function approveForm(auth, deviceId, values) {
     if (error.code === 'VALIDATION_FAILED') return codeField.fail(t('approve.err_code_format'));
     if (error.code === 'STATION_NOT_FOUND') return status.replaceChildren(banner('danger', errorText(error), errorBody(error)));
     if (error.code === 'PERMISSION_DENIED') return readOnly();
-    if (error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId);
+    if (error.code === 'ADMIN_SESSION_REQUIRED') return restart(auth, deviceId, error);
     if (globalScreen(error, {}, { pairAgain })) return;
     failed(auth, deviceId, error, { code: code.value, kind, stationId, deviceName: nameInput.value, nameEdited, profile, pointId: profile.pointId });
   };
@@ -548,15 +616,22 @@ function failed(auth, deviceId, error, values) {
   retry.addEventListener('click', () => approveForm(auth, deviceId, values));
   screen.replaceChildren(stateScreen('danger', 'alert', t('approve.failed'), errorText(error), [row([retry])]));
 }
-async function restart(auth, deviceId) {
+// ⚠️ 00 v1.21 HP-5 (#75): say why the session ended (adminEndedLine); a tab with no device token cannot sign in here.
+async function restart(auth, deviceId, error) {
   sessionStorage.removeItem('admin_session_token');
-  await signIn(auth);
+  const reason = error && error.details && typeof error.details.reason === 'string' ? error.details.reason : null;
+  const line = adminEndedLine(reason, Number(sessionStorage.getItem('admin_idle_ttl_ms')) || null, Boolean(auth.authorization), { idle: t('admin.ended_idle'), ended: t('admin.ended_signed_out'), no_device: t('admin.ended_no_device') });
+  if (!auth.authorization) {
+    sessionStorage.removeItem('admin_bootstrap');
+    return notHere(line);
+  }
+  await signIn(auth, line);
   approveForm(auth, deviceId);
 }
 openDeviceDb().then(async (db) => {
-  const deviceToken = await readKey(db, 'token');
-  const deviceId = await readKey(db, 'device_id');
   const bootstrap = sessionStorage.getItem('admin_bootstrap') === '1';
+  const deviceToken = (await readKey(db, 'token')) || (bootstrap ? null : await claimConsole(db));
+  const deviceId = await readKey(db, 'device_id');
   if (!bootstrap && !deviceToken) return notHere();
   const auth = bootstrap ? {} : { authorization: 'Bearer ' + deviceToken };
   if (!sessionStorage.getItem('admin_session_token')) await signIn(auth);

@@ -1,0 +1,24 @@
+/* Frame chrome for the hand-off only (not product CSS): the device box, the fold line and the yellow source stickies
+   (INHERITED S-15: spec notes are stickies, never UI). */
+html, body { margin: 0; padding: 0; background: #d9d4cc; }
+.fr { position: relative; overflow: hidden; background: var(--surface); color: var(--ink); font-family: var(--font-sans); }
+.fr .pos-page { min-height: 100%; }
+.fr-fold { position: absolute; inset-inline: 0; height: 0; border-top: 2px dashed #d0021b; z-index: 50; pointer-events: none; }
+.fr-fold span { position: absolute; inset-inline-end: 4px; top: -18px; font: 700 11px/14px system-ui, sans-serif; color: #d0021b; background: #fff; padding: 1px 4px; border-radius: 3px; direction: ltr; }
+.fr-tag { position: absolute; inset-block-start: 6px; inset-inline-start: 6px; z-index: 60; font: 800 11px/14px system-ui, sans-serif; background: #ffe866; color: #222; padding: 2px 6px; border-radius: 3px; box-shadow: 0 1px 2px #0004; direction: ltr; }
+/* source stickies: every figure carries data-src; the *Sources frames show them */
+.fr--src [data-src] { position: relative; outline: 1.5px dashed #b8860b; outline-offset: 1px; }
+.fr--src [data-src]::after { content: attr(data-src); position: absolute; inset-block-start: 100%; inset-inline-start: 0; z-index: 40; margin-top: 2px; font: 700 10px/12px ui-monospace, monospace; color: #222; background: #fff176; padding: 1px 4px; border-radius: 2px; white-space: nowrap; direction: ltr; text-align: left; box-shadow: 0 1px 2px #0003; letter-spacing: 0; text-transform: none; }
+.fr-note { position: absolute; z-index: 70; width: 240px; font: 600 12px/16px system-ui, sans-serif; background: #fff176; color: #222; padding: 8px 10px; border-radius: 3px; box-shadow: 0 2px 6px #0003; direction: ltr; text-align: left; }
+/* review board */
+.rv { padding: 32px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; font-family: var(--font-sans); }
+.rv h1 { grid-column: 1 / -1; margin: 0; font: 800 34px/40px var(--font-display); }
+.rv h1 small { display: block; font: 500 17px/24px var(--font-sans); color: var(--ink-muted); }
+.rv-card { background: var(--surface-raised); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.rv-card h2 { margin: 0; font: 800 18px/24px var(--font-sans); }
+.rv-card p { margin: 0; font: 500 14px/20px var(--font-sans); color: var(--ink-muted); }
+.rv-ba { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rv-ba > div { border-radius: 10px; padding: 10px 12px; font: 600 14px/20px var(--font-sans); }
+.rv-b { background: var(--danger-tint); color: var(--ink); } .rv-b::before { content: "Before · "; font-weight: 800; color: var(--danger); }
+.rv-a { background: var(--ok-tint); color: var(--ink); } .rv-a::before { content: "After · "; font-weight: 800; color: var(--ok); }
+.rv-taps { grid-column: 1 / -1; }

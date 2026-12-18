@@ -3,6 +3,7 @@ import { clockText } from './format';
 import { dt } from './i18n';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { dayLabel } from './manager/parts';
 
 // 02b v1.0.37 SH-3 (build-shots A-13): the shift line the desk routes put in the shell's context slot. "No shift open"
 // only when the hub says so (404 SHIFT_NOT_FOUND); a read that fails (offline, an error) keeps the last known line —
@@ -14,4 +15,11 @@ export function shiftSubOf(prev: string | null, r: HubResult<{ opened_at: number
   if (r.ok) return dt('shell.ctx.shift', { t: clockText(r.data.opened_at, utcOffsetMs) });
   if (r.error.kind === 'api' && r.error.code === 'SHIFT_NOT_FOUND') return dt('shell.ctx.no_shift');
   return prev;
+}
+
+/** ⚠️ 05 v1.0.76 QA17-8 (MINOR, lead ruling): the counter header names the day and its day report before the shift line
+ *  ("Day 9 Dec · DR-0002 · Shift since 12:51 PM · Counter 1 drawer"); the hub's open-bills `day` (null: no day open) */
+export function deskSubOf(day: { business_date: string; dr: string } | null, shift: string | null): string | null {
+  const d = day === null ? null : fill(t('billing.desk.ctx_day'), { d: dayLabel(day.business_date), dr: day.dr });
+  return d === null ? shift : shift === null ? d : `${d} · ${shift}`;
 }

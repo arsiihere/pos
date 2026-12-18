@@ -8,6 +8,12 @@ import { forceMoveNotice } from '../staff/tables/cards/ResultBanner';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { createLiveBus } from '../staff/shell/live';
 import { flush } from '../../../test/dom';
+// the ui-kit CSS read from disk (vitest serves `.css?raw` empty), as css-qa2.test.ts does
+/* eslint-disable no-restricted-imports */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+/* eslint-enable no-restricted-imports */
+const staffCss = readFileSync(join(__dirname, '../../../../../packages/ui-kit/components/pulse-staff.css'), 'utf8');
 
 // 01d §8.1 (B01), DQ3: at most 2 banners, newest on top, then "{n} more new · Open inbox"; Open is the tinted
 // button; no close and no snooze; lock text only on an always-on screen with nobody signed in.
@@ -52,6 +58,53 @@ describe('[01d §8.1 B01] Banners', () => {
     m = mount();
     m.render(<Banners banners={[]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
     expect(m.container.querySelector('.abns')).toBeNull();
+  });
+});
+
+describe('[01d v1.3.29 #134; QA18-1] Banners on a phone (single)', () => {
+  const act = (id: string, at: number) => row({ alert_id: id, family: 'action', raised_at: at });
+  const urg = (id: string, at: number) => row({ alert_id: id, family: 'urgent', raised_at: at });
+
+  it('one card, the most urgent (urgent > action, newest first) even when the action is newer; the rest in "{n} more new"', () => {
+    m = mount();
+    m.render(<Banners banners={[act('PRINTER', NOW), urg('RETURN', NOW - MIN), urg('OLD', NOW - 3 * MIN)]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+    const shown = [...m.container.querySelectorAll('.abn[data-alert]')].map((e) => [e.getAttribute('data-alert'), e.getAttribute('data-family')]);
+    expect(shown).toEqual([['RETURN', 'urgent']]);
+    expect(m.container.querySelector('[data-more-new]')?.textContent).toContain('2 more new');
+  });
+
+  it('keeps the room of the "more" bar (invisible) while its one card shows, so a first "1 more new" moves nothing', () => {
+    m = mount();
+    m.render(<Banners banners={[urg('A1', NOW)]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+    const room = m.container.querySelector<HTMLElement>('.abn__more--room')!;
+    expect(room.classList.contains('abn__more--room')).toBe(true);
+    expect(staffCss).toMatch(/\.abn__more\.abn__more--room \{ visibility: hidden; pointer-events: none; \}/);
+    expect(room.getAttribute('aria-hidden')).toBe('true');
+    expect(m.container.querySelector('[data-more-new]')).toBeNull();
+  });
+
+  it('for 1 s after a tap the card shown at the tap stays; a newer urgent one counts into "{n} more new", then takes the slot', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      m = mount();
+      const first = act('LATE', NOW - MIN);
+      m.render(<Banners banners={[first]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      m.render(<Banners banners={[urg('SAFE', NOW), first]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+      expect([...m.container.querySelectorAll('.abn[data-alert]')].map((e) => e.getAttribute('data-alert'))).toEqual(['LATE']);
+      expect(m.container.querySelector('[data-more-new]')?.textContent).toContain('1 more new');
+      vi.advanceTimersByTime(1_000);
+      m.render(<Banners banners={[urg('SAFE', NOW), first]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+      expect([...m.container.querySelectorAll('.abn[data-alert]')].map((e) => e.getAttribute('data-alert'))).toEqual(['SAFE']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('not single (a tablet): two cards as before', () => {
+    m = mount();
+    m.render(<Banners banners={[act('P', NOW), urg('R', NOW - MIN)]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    expect(m.container.querySelectorAll('.abn[data-alert]').length).toBe(2);
   });
 });
 
@@ -361,5 +414,82 @@ describe('[02b v1.0.34 QR4-7; 01d v1.3.11 #129] Running late: grouped items, one
     );
     expect([...m.container.querySelectorAll('.abn')].map((e) => e.getAttribute('data-alert'))).toEqual(['S3', 'X']);
     expect(m.container.querySelector('.abn__more')?.textContent).toContain('2 more new');
+  });
+});
+
+// ⚠️ 01d v1.3.28 #133 (6) (lead 9 Dec): on the takeaway screen the stack (at the screen's bottom) never reaches the item
+// search or the category chips: a short tablet menu shows only the cards that fit; the ones shown are the most urgent,
+// newest first; the rest count into "{n} more new", and the whole bar opens the Inbox.
+describe('[01d v1.3.28 #133 (6)] the takeaway stack shows only what fits under the chips', () => {
+  const screenEl = document.createElement('div');
+  const rect = (l: number, t: number, r: number, b: number) => ({ left: l, top: t, right: r, bottom: b, x: l, y: t, width: r - l, height: b - t, toJSON: () => ({}) }) as DOMRect;
+  let spy: ReturnType<typeof vi.spyOn> | null = null;
+  afterEach(() => {
+    spy?.mockRestore();
+    spy = null;
+    screenEl.remove();
+  });
+  /** a 1280 × 800 tablet: the chips end at 515 (a warning strip above the menu); each card 113 px, the bar 64 */
+  function tablet(): void {
+    screenEl.innerHTML = '<div class="osc osc--tk"><div class="tk-ksearch"><div class="search"></div></div><div class="menu"><nav class="pills"></nav></div></div>';
+    document.body.append(screenEl);
+    spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('abns')) {
+        const h = this.querySelectorAll('.abn').length * 123 + (this.querySelector('.abn__more') === null ? 0 : 74);
+        return rect(16, 784 - h, 486, 784);
+      }
+      if (this.classList.contains('pills')) return rect(12, 459, 828, 515);
+      if (this.classList.contains('search')) return rect(12, 395, 828, 451);
+      if (this.classList.contains('menu')) return rect(0, 385, 840, 800);
+      return rect(0, 0, 0, 0);
+    });
+  }
+  const info1 = row({ alert_id: 'I1', family: 'info', kind: 'test_alert', raised_at: NOW - 1 * MIN });
+  const info2 = row({ alert_id: 'I2', family: 'info', kind: 'test_alert', raised_at: NOW - 2 * MIN });
+  const act = row({ alert_id: 'A1', family: 'action', kind: 'test_alert', raised_at: NOW - 5 * MIN });
+  const urg = row({ alert_id: 'U1', family: 'urgent', raised_at: NOW - 6 * MIN });
+  const shownIds = () => [...m.container.querySelectorAll('.abn[data-alert]')].map((e) => e.getAttribute('data-alert'));
+
+  it('room for two: the two most urgent show (urgent, action), drawn in the store\'s order; the two info rows count into "2 more new"', () => {
+    screenEl.innerHTML = '<div class="osc osc--tk"><div class="menu"><nav class="pills"></nav></div></div>';
+    document.body.append(screenEl);
+    m = mount();
+    m.render(<Banners banners={[info1, info2, act, urg]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    expect(shownIds()).toEqual(['A1', 'U1']);
+    expect(m.text()).toContain('2 more new');
+  });
+
+  it('a short tablet menu: one card fits — the urgent one; "3 more new"; never over the chips; the whole bar opens the Inbox', () => {
+    tablet();
+    const onOpenInbox = vi.fn();
+    m = mount();
+    m.render(<Banners banners={[info1, info2, act, urg]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={onOpenInbox} />);
+    expect(shownIds()).toEqual(['U1']);
+    expect(m.text()).toContain('3 more new');
+    const stack = m.container.querySelector('.abns')!.getBoundingClientRect();
+    expect(stack.top, 'the stack ends below the chips').toBeGreaterThanOrEqual(515 + 8);
+    // the bar itself (not only its button) opens the full list
+    m.click(m.container.querySelector<HTMLElement>('[data-more-new]')!);
+    expect(onOpenInbox).toHaveBeenCalledOnce();
+    m.click(m.button('Open inbox'));
+    expect(onOpenInbox).toHaveBeenCalledTimes(2);
+  });
+
+  it('a hidden card is never more urgent than a shown one: two info rows and an action — the action shows', () => {
+    tablet();
+    m = mount();
+    m.render(<Banners banners={[info1, info2, act]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    expect(shownIds()).toEqual(['A1']);
+    expect(m.text()).toContain('2 more new');
+  });
+
+  it('a new set of cards starts again from two (one card and nothing hidden: no bar)', () => {
+    tablet();
+    m = mount();
+    m.render(<Banners banners={[info1, info2, act, urg]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    expect(shownIds()).toEqual(['U1']);
+    m.render(<Banners banners={[info1]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    expect(shownIds()).toEqual(['I1']);
+    expect(m.container.querySelector('[data-more-new]')).toBeNull();
   });
 });

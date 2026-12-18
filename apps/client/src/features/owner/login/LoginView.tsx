@@ -4,6 +4,7 @@ import { Banner } from '../../../components/Banner';
 import { BusyButton } from '../../../components/BusyButton';
 import { errorKey } from '../../../i18n/en';
 import { t } from '../../../i18n';
+import { LanguageRow } from '../LanguageRow';
 
 // §8.1 #/login (01a-S01): email + password → /v1/auth/login; tokens in sessionStorage (cloud-admin).
 // An empty field is marked before anything is sent. When the cloud can't be reached the banner says so,
@@ -39,6 +40,8 @@ export function LoginView({ api, onLoggedIn }: { api: CloudAdmin; onLoggedIn: (u
     else setError(loginError(result.error));
   }
 
+  // ⚠️ 01a v2.18 LS-2: the page follows the chosen language (its owner.login.* keys have Urdu); was pinned to English
+  // and LTR by 07 v0.9.8 Q07-90 while it had none. The picker sits at the top of the form column (shown on a phone).
   return (
     <div className="pos-page">
       <div className="pos-login">
@@ -55,6 +58,7 @@ export function LoginView({ api, onLoggedIn }: { api: CloudAdmin; onLoggedIn: (u
         </aside>
         <main className="pos-login__main">
           <form className="pos-stack pos-login__form" noValidate onSubmit={(e) => void submit(e)}>
+            <LanguageRow className="ov-lang--login" />
             <div className="pos-section__head">
               <h2>{t('owner.login.title')}</h2>
               <p>{t('owner.login.body')}</p>

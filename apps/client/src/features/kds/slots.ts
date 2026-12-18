@@ -11,6 +11,8 @@ import type { WsServerMessage } from '@pos/events';
 export interface LineTag {
   key: string;
   label: string;
+  /** ⚠️ 03b v1.0.34 KQ19-23: the line's print acks so far (a reprint's paper bumps it; the row's Reprint note clears) */
+  ack?: number;
 }
 
 /** Every slot action (Pass card and line row). 03b shows the returned toast, e.g. "Reprinting 2 tickets". */

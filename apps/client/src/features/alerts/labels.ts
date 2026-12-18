@@ -1,12 +1,15 @@
 import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
+import { withKitchenCard } from './kitchen-line';
 import { defaultBillingSettings } from '@pos/events';
-import type { AlertCard, AlertDetails, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
+import { compReasonText } from '../staff/orders/actions/comp-reasons';
+import type { AlertCard, AlertDetails, AlertLinkTarget, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
 import { billLabel } from '../../i18n/token-label';
 import { en, fill } from '../../i18n/en';
 import { shownRupees } from '../owner/money';
 import { REASON_KEY } from '../voids/model';
 import { isSilent } from './sounds';
+import { fillLine } from './fill-line';
 // 03b W0.6 (Q-58, Q-66): the 03b / 03c kinds' texts (lane A's file; it imports nothing from here)
 import { closedText03b, is03bKind, text03b, title03b } from './labels-03b';
 
@@ -29,6 +32,8 @@ interface Labelled {
   family: AlertFamily;
   lock: AlertLock;
   card?: AlertCard | undefined;
+  /** ⚠️ 03b v1.0.35 KQ21-7: the alert's place (01d §3.13.1), on every view */
+  target?: AlertLinkTarget | null | undefined;
   outcome?: RequestOutcome | null | undefined;
   /** ⚠️ 05 v1.0.62 QA9-8: a request_result's answerer (01d v1.3.15 `by_name`) and its request's label key (01d v1.3.24) */
   by_name?: string | null | undefined;
@@ -68,6 +73,8 @@ function withAddition(identifier: string | null, disposition: string | null | un
   return identifier !== null && disposition === 'alert.hand_over_unpaid.addition' ? `${identifier} ${t('pass.addition_tag')}` : identifier;
 }
 
+const itemWithCount = (l: { name: string; quantity: number }): string => (l.quantity > 1 ? `${l.quantity} × ${l.name}` : l.name);
+
 function params(d: AlertLock | AlertCard): Record<string, string | null> {
   return {
     table: tableLabel(d.table_code),
@@ -77,6 +84,13 @@ function params(d: AlertLock | AlertCard): Record<string, string | null> {
     // 02b-TK L-CLIENT-2 item 4 (02b v1.0.25 §6.12a, R3-m-4): "Hand over unpaid {identifier}" — card details only
     // ⚠️ 02b v1.0.27 §6.12a (owner 2026-11-28 Q10): a request for an addition-only bill reads "#14 (addition)"
     identifier: 'details' in d ? withAddition(billLabel(d.details?.identifier ?? null), d.details?.disposition) : null, // ⚠️ 05 v1.0.55 QA5-18: "Token 14"
+    // ⚠️ 03a v1.2.20 EF-2: `{item}` — a card listing exactly one line names it ("T12 · Chicken Karahi not started");
+    // ⚠️ 03a v1.2.21 NS-1 (QA19-8): with its count when more than one piece ("3 × Garlic Naan")
+    item: 'details' in d && d.details?.lines?.length === 1 ? itemWithCount(d.details.lines[0]!) : null,
+    // ⚠️ 03a v1.2.20 EF-2: "Tandoor: 3 lines not started · 6 min" (station_not_started, card details only)
+    station: 'details' in d ? (d.details?.station_name ?? null) : null,
+    count: 'details' in d && d.details?.quantity !== undefined ? String(d.details.quantity) : null,
+    minutes: 'details' in d && d.details?.minutes_late !== undefined ? String(d.details.minutes_late) : null,
   };
 }
 
@@ -100,20 +114,6 @@ function withKindName(kind: string, parts: readonly string[], line: string): str
   return line === '' ? t(nameKey) : `${t(nameKey)} · ${line}`;
 }
 
-/** Fills a ` · `-separated template; a part whose parameter is empty is dropped (no "T · …"). */
-function fillLine(template: string, values: Record<string, string | null>): string {
-  const has = (part: string) =>
-    [...part.matchAll(/\{(\w+)\}/g)].every(([, name]) => {
-      const v = values[name as string];
-      return v !== null && v !== undefined && v !== '';
-    });
-  const parts = template.split(' · ');
-  const kept = parts.filter(has);
-  const filled = (kept.length > 0 ? kept : parts).map((part) =>
-    part.replace(/\{(\w+)\}/g, (_whole, name: string) => values[name] ?? ''),
-  );
-  return filled.join(' · ').replace(/\s+/g, ' ').trim();
-}
 
 /**
  * 02b Q-25 (frame 02b-C03 CompRequests): a comp request has no table on a takeaway or parking order; its card
@@ -121,6 +121,16 @@ function fillLine(template: string, values: Record<string, string | null>): stri
  */
 function compTakeaway(a: Labelled, display: AlertLock): boolean {
   return a.kind === 'comp' && (display.table_code === null || display.table_code === undefined || display.table_code === '');
+}
+
+/**
+ * ⚠️ 02b v1.0.66 QA28-2 (QA27 #39): a takeaway / parking comp card names its order — "Comp · Token 14", "Comp · PARKING
+ * LEB 1234 SEDAN" — from the hub's `details.identifier` (as a void card); an older hub's card (none) keeps "Comp ·
+ * Takeaway order"
+ */
+function compCustomerText(display: AlertLock): string {
+  const id = 'details' in display ? tokenText((display as AlertCard).details?.identifier ?? null) : null;
+  return id === null ? t('comp.takeaway_card') : `${t('alert.comp.card')} · ${id}`;
 }
 
 /**
@@ -183,10 +193,14 @@ export function replacesText(a: Pick<Labelled, 'kind' | 'money'>): string | null
   return fill(t('alert.discount.replaces'), { what: r.kind === 'percent' ? `${Number((r.value / 100).toFixed(2))}%` : amountText(r.value) });
 }
 
-function textOf(a: Labelled, level: 'card' | 'lock'): string {
+function textOf(row: Labelled, level: 'card' | 'lock'): string {
+  // ⚠️ 03b v1.0.35 KQ21-7 (QA21-7): a kitchen notice on the screen that operates its station reads its card text, from
+  // that screen's own line (kitchen-line.ts); a phone keeps the hub's view
+  const a = withKitchenCard(row);
+  if (a !== row) level = 'card';
   if (is03bKind(a.kind)) return text03b(a, level);
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
-  if (compTakeaway(a, display)) return t('comp.takeaway_card');
+  if (compTakeaway(a, display)) return compCustomerText(display);
   const advance = advanceText(a, level) ?? dropText(a, level) ?? pettyText(a, level);
   if (advance !== null) return advance;
   const replaces = level === 'card' ? replacesText(a) : null;
@@ -217,8 +231,15 @@ function resultText(a: Labelled, display: AlertLock): string | null {
   if (a.kind !== 'request_result' || a.outcome == null) return null;
   const key = a.request_label_key ?? display.kind_label_key;
   if (!isKey(key) || key.startsWith('alert.request_result.')) return null;
-  const head = (t(key).split(' · ')[0] ?? '').trim();
-  if (head === '' || head.includes('{')) return null;
+  // ⚠️ 05 v1.0.81 QA21-34: a bill request's lock text starts with its table ("{table} · Discount · {requester}"): the
+  // request is its first plain part ("Discount"), never a bare "Request approved"; then the bill it was about and, on the
+  // signed-in card, its amount (01d v1.3.32: the result's card carries the request's `identifier` and `amount`) —
+  // "Discount · Token 4 · Rs 500 · Approved by Imran"
+  const head = (t(key).split(' · ').find((p) => p.trim() !== '' && !p.includes('{')) ?? '').trim();
+  if (head === '') return null;
+  const d = a.card?.details ?? null;
+  const bill = (d?.identifier !== undefined ? billLabel(d.identifier) : null) ?? tableLabel(display.table_code);
+  const amount = bill !== null && d?.amount !== undefined ? amountText(d.amount) : null;
   const by = a.by_name ?? null;
   const decided = a.outcome === 'approved' || a.outcome === 'rejected';
   const verdict =
@@ -227,7 +248,7 @@ function resultText(a: Labelled, display: AlertLock): string | null {
       : decided
         ? t(a.outcome === 'approved' ? 'alerts.result.approved' : 'alerts.result.rejected')
         : (t(`alert.request_result.${a.outcome}` as MessageKey).split(' · ')[0] ?? '');
-  return `${head} · ${verdict}`;
+  return [head, bill, amount, verdict].filter((x): x is string => x !== null && x !== '').join(' · ');
 }
 
 /** The signed-in text when the row has a card, else the lock text (AD-162/163: lock-only rows). */
@@ -239,11 +260,12 @@ export function alertText(a: Labelled): string {
  * C01 / D01 title (task 41): the alert's text without the parts the card shows on their own (the table chip and
  * "from <name>"), e.g. "Void request", "Test alert". Card text when the row has a card, else lock text.
  */
-export function titleText(a: Labelled): string {
+export function titleText(row: Labelled): string {
+  const a = withKitchenCard(row); // ⚠️ 03b v1.0.35 KQ21-7
   if (is03bKind(a.kind)) return title03b(a);
   const level = a.card !== undefined ? 'card' : 'lock';
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
-  if (compTakeaway(a, display)) return t('comp.takeaway_card');
+  if (compTakeaway(a, display)) return compCustomerText(display);
   const advance = advanceText(a, level) ?? dropText(a, level);
   if (advance !== null) return advance;
   const result = resultText(a, a.lock);
@@ -305,6 +327,11 @@ export function setDiscountReasonLabels(list: ReadonlyArray<{ code: string; labe
   discountReasonLabels = new Map((list ?? DEFAULT_DISCOUNT_REASONS).map((r) => [r.code, r.label]));
 }
 
+/** ⚠️ 05 v1.0.96 DR-1: the branch's own label for a discount reason code (undefined = none) */
+export function ownerDiscountLabel(code: string): string | undefined {
+  return discountReasonLabels.get(code);
+}
+
 export function reasonText(reason: string | null | undefined, card: { kind_label_key: string } | null | undefined): string | null {
   if (reason === null || reason === undefined || reason === '') return null;
   if (card?.kind_label_key.startsWith('alert.discount.') === true) return discountReasonLabels.get(reason) ?? reason;
@@ -317,6 +344,12 @@ export function reasonText(reason: string | null | undefined, card: { kind_label
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);
+  // ⚠️ 02b v1.0.66 QA28-3 (QA27 #47, owner ruling 14): a comp card's reason in the same words as the chip the waiter
+  // tapped (`compReasonText`: the owner app's reasons in the screen's language; an owner-typed label as typed)
+  if (card?.kind_label_key.startsWith('alert.comp.') === true) {
+    const words = compReasonText(code);
+    return note === null || note === '' ? words : fill(t('audit.reason.with_note'), { reason: words, note });
+  }
   const kind = KIND_REASONS.find((k) => card?.kind_label_key.startsWith(k.prefix) === true);
   if (kind !== undefined) {
     if (!kind.codes.includes(code)) return reason;

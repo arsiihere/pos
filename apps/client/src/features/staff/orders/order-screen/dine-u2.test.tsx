@@ -16,10 +16,15 @@ import { DraftStoreContext, OrderScreen } from './OrderScreen';
 // (D32), so a lost answer never makes a second round or seating. Back goes to the floor (?floor= kept); the leave
 // guard covers dine-in ("Keep it for T5"); the Send names the table; the table given away → OrderRefused.
 
-const lockState = vi.hoisted(() => ({ banner: null as unknown, canSend: true }));
-vi.mock('../../tables/lock/useTableLock', () => ({ useTableLock: () => ({ banner: lockState.banner, canSend: lockState.canSend, release: async () => {} }) }));
+const lockState = vi.hoisted(() => ({ banner: null as unknown, canSend: true, refs: [] as unknown[] }));
+vi.mock('../../tables/lock/useTableLock', () => ({
+  useTableLock: (ref: unknown) => {
+    lockState.refs.push(ref);
+    return { banner: lockState.banner, canSend: lockState.canSend, release: async () => {} };
+  },
+}));
 vi.mock('../../tables/lock/LockBanner', () => ({ LockBanner: () => null }));
-vi.mock('../../tables/offline/OfflineBar', () => ({ OfflineBar: () => null }));
+// the real offline bar (⚠️ 02b v1.0.62 DN-B84: its hint is checked here)
 const nav = vi.hoisted(() => ({ to: [] as string[] }));
 vi.mock('../../../../app/router', async (orig) => ({ ...(await orig<object>()), navigate: (p: string) => nav.to.push(p) }));
 
@@ -40,6 +45,16 @@ interface Rig {
   tile: { seating_id: string | null; holder: { staff_id: string; name: string } | null };
   online: boolean;
   slot: ReturnType<typeof createContextSlot>;
+  /** the order ids on the tile's seating (`seating-orders`) */
+  seatOrders?: string[];
+  /** hostile H-4: the seating-orders read has no answer */
+  ordersDown?: boolean;
+  /** ⚠️ 02a v1.1.24 DN-75 (QA17-11): T5 joined to T6 (4 seats each), the party */
+  joined?: { party: number };
+  /** ⚠️ 02b v1.0.62 DN-B84: the table-map read has no answer (the hub is down) */
+  mapDown?: boolean;
+  /** ⚠️ 02b v1.0.62 DN-B85: the portrait tablet (the phone layout) */
+  portrait?: boolean;
 }
 
 function shellWith(r: Rig) {
@@ -51,20 +66,21 @@ function shellWith(r: Rig) {
     },
     { pendingFor: () => 0, pendingCount: () => 0, subscribe: () => () => {} },
   );
-  const tile = () => ({ table_id: 'T5', seats: 4, seating_id: r.tile.seating_id, primary_table_id: null, name: 'T5', joined_table_names: [], holder: r.tile.holder, party_size: null });
+  const tile = () => ({ table_id: 'T5', seats: 4, seating_id: r.tile.seating_id, primary_table_id: r.joined === undefined ? null : 'T5', name: 'T5', joined_table_names: r.joined === undefined ? [] : ['T6'], holder: r.tile.holder, party_size: r.joined?.party ?? null });
+  const tiles = () => (r.joined === undefined ? [tile()] : [tile(), { ...tile(), table_id: 'T6', name: 'T6', joined_table_names: ['T5'] }]);
   return {
     device: { token: 'tok', id: 'DV1', type: 'tablet' },
     live: createLiveBus(),
     config: { config: () => null, snapshot: () => config, refresh: async () => {}, subscribe: () => () => {}, dispose: () => {} },
     orders: {
       etaPreview: async () => ({ ok: false, error: { kind: 'network' } }),
-      seatingOrders: async () => ({ ok: true, data: { orders: [], total_minor: 0 } }),
+      seatingOrders: async () => (r.ordersDown === true ? { ok: false, error: { kind: 'network' } } : { ok: true, data: { orders: (r.seatOrders ?? []).map((order_id) => ({ order_id })), total_minor: 0 } }),
       submitOrder: async (payload: SubmitOrderPayload, opts?: { commandId?: string }) => {
         r.submits.push({ payload, commandId: opts?.commandId });
         return r.answers.shift() ?? { ok: false, error: { kind: 'network' } };
       },
     },
-    tables: { tableMap: async () => ({ ok: true, data: { as_of_seq: 1, floors: [{ floor_id: 'F1', name: 'Ground', zones: [{ zone_id: 'Z1', tables: [tile()] }] }] } }) },
+    tables: { tableMap: async () => r.mapDown === true ? { ok: false, error: { kind: 'network' } } : ({ ok: true, data: { as_of_seq: 1, floors: [{ floor_id: 'F1', name: 'Ground', zones: [{ zone_id: 'Z1', tables: tiles() }] }] } }) },
     toasts: { show: (x: { text: string }) => void r.toasts.push(x.text) },
     api: { command: async () => ({ ok: true, data: {} }) },
     permissions: { allowed: () => true, requiresApproval: () => false, resolution: () => ({ grant: 'allowed', scope: 'branch' }), scope: () => 'branch' },
@@ -76,7 +92,7 @@ function shellWith(r: Rig) {
       return r.online;
     },
     phone: false,
-    portrait: false,
+    portrait: r.portrait === true,
   } as unknown as Shell;
 }
 
@@ -108,6 +124,7 @@ afterEach(() => {
   nav.to = [];
   lockState.banner = null;
   lockState.canSend = true;
+  lockState.refs = [];
 });
 
 describe('[02b v1.0.42 DN-2; 02a v1.1.14 DN-G2] the first Send of a free table opens it (no ghost seating)', () => {
@@ -128,6 +145,16 @@ describe('[02b v1.0.42 DN-2; 02a v1.1.14 DN-G2] the first Send of a free table o
     expect(await drafts.list('DV1', 'ST1')).toEqual([]);
   });
 
+  it('[02b v1.0.48 DN-B54] (QA14-26) no lock before the first Send; once it opened SEAT_NEW the lock hook holds that seating (it releases it when the screen closes, so "<name> ordering" clears)', async () => {
+    const r = rig({ answers: [sent] });
+    const { m } = await screen(r);
+    expect(lockState.refs.at(-1)).toBeNull();
+    addPaye(m);
+    m.click(m.button('Send to T5'));
+    await flush(12);
+    expect(lockState.refs.at(-1)).toEqual({ table_id: 'T5', seating_id: 'SEAT_NEW' });
+  });
+
   it('offline: Send stays off with "Needs the hub to seat T5"; nothing is sent or queued (D1-42)', async () => {
     const r = rig({ online: false });
     const { m } = await screen(r);
@@ -142,32 +169,97 @@ describe('[02b v1.0.42 DN-2; 02a v1.1.14 DN-G2] the first Send of a free table o
   });
 
   it('a lost answer keeps the ids: the draft stores them before the send, "Send again" resends the same command_id and order (D32: never a second round)', async () => {
-    const r = rig({ answers: [{ ok: false, error: { kind: 'network' } }, sent] });
+    // ⚠️ 02b v1.0.47 DN-B51 (QA13-2): no answer → re-checked at once by the same id; still none → "Not sent · Send again"
+    const r = rig({ answers: [{ ok: false, error: { kind: 'network' } }, { ok: false, error: { kind: 'network' } }, sent] });
     const { m, drafts } = await screen(r);
     addPaye(m);
     m.click(m.button('Send to T5'));
     await flush(12);
-    expect(r.submits).toHaveLength(1);
+    expect(r.submits).toHaveLength(2);
+    expect(r.submits[1]!.commandId).toBe(r.submits[0]!.commandId);
+    expect(m.text()).toContain('Not sent');
     const kept = (await drafts.list('DV1', 'ST1'))[0];
     expect(kept).toMatchObject({ free_table: true, table_id: 'T5', party_size: 6 });
     expect(kept?.inflight?.command_id).toBe(r.submits[0]!.commandId);
     expect(kept).not.toHaveProperty('seating_id');
     m.click(m.button('Send again'));
     await flush(12);
-    expect(r.submits).toHaveLength(2);
-    expect(r.submits[1]!.commandId).toBe(r.submits[0]!.commandId);
-    expect(r.submits[1]!.payload).toEqual(r.submits[0]!.payload);
+    expect(r.submits).toHaveLength(3);
+    expect(r.submits[2]!.commandId).toBe(r.submits[0]!.commandId);
+    expect(r.submits[2]!.payload).toEqual(r.submits[0]!.payload);
   });
 
-  it('a reload with an in-flight Send restores it: "Send again" resends the stored ids', async () => {
+  // ⚠️ 02b v1.0.48 DN-B53 (QA14-7 MAJOR): a cart kept after "Not sent" is never sent without a tap (was 02b v1.0.47
+  // DN-B51: checked with the hub by its ids at once — a send that had never reached the hub went to the kitchen on reopen)
+  const keptDraft = async () => {
     const drafts = createMemoryDraftStore();
     const payload = { order_id: 'O1', order_type: 'dine_in', open_table: { table_id: 'T5', party_size: 6 }, lines: [{ order_item_id: 'L1', item_id: 'I5', quantity: 1 }] } as unknown as SubmitOrderPayload;
     await drafts.put({ draft_id: 'D1', device_id: 'DV1', staff_id: 'ST1', order_type: 'dine_in', table_id: 'T5', free_table: true, party_size: 6, cart: { lines: [{ key: 'L1', item_id: 'I5', quantity: 1, options: [] }] }, updated_at: T, held: false, inflight: { command_id: 'C1', payload } });
+    return { drafts, payload };
+  };
+  it('[02b v1.0.48 DN-B53, QA14-7] a reload with an in-flight Send restores it and sends nothing: "1 order not sent · Send / Discard"; Send sends the stored ids', async () => {
+    const { drafts, payload } = await keptDraft();
     const r = rig({ answers: [sent] });
     const { m } = await screen(r, {}, drafts);
-    m.click(m.button('Send again'));
+    await flush(12);
+    expect(r.submits, 'QA14-7: never sent without a tap').toEqual([]);
+    const bar = m.container.querySelector('[data-unsent]');
+    expect(bar?.textContent).toContain('1 order not sent');
+    m.click(m.button('Send', bar as HTMLElement));
     await flush(12);
     expect(r.submits).toEqual([{ payload, commandId: 'C1' }]);
+    expect(m.container.querySelector('#send-t')?.textContent).toBe('Sent');
+  });
+  it('[02b v1.0.48 DN-B53, QA14-7] Discard drops the kept order: nothing sent, the draft removed, back to the floor', async () => {
+    const { drafts } = await keptDraft();
+    const r = rig({ answers: [sent] });
+    const { m } = await screen(r, {}, drafts);
+    await flush(8);
+    m.click(m.button('Discard', m.container.querySelector<HTMLElement>('[data-unsent]')!));
+    await flush(8);
+    expect(r.submits).toEqual([]);
+    expect(await drafts.list('DV1', 'ST1')).toEqual([]);
+    expect(nav.to.at(-1)).toMatch(/^\/tables/);
+  });
+  it('[02b v1.0.48 DN-B53, hostile H-4] the read has no answer: "Not sure 1 order was sent" — no Discard, nothing sent; Check again → the hub answers → "1 order not sent"', async () => {
+    const { drafts } = await keptDraft();
+    const r = rig({ answers: [sent], tile: { seating_id: 'S1', holder: { staff_id: 'ST1', name: 'Bilal' } }, ordersDown: true });
+    const { m } = await screen(r, {}, drafts);
+    await flush(12);
+    const bar = () => m.container.querySelector<HTMLElement>('[data-unsent]')!;
+    expect(bar().getAttribute('data-unsent')).toBe('unsure');
+    expect(bar().textContent).toContain('Not sure 1 order was sent');
+    expect(bar().textContent).not.toContain('Discard');
+    expect(r.submits).toEqual([]);
+    r.ordersDown = false;
+    m.click(m.button('Check again', bar()));
+    await flush(12);
+    expect(bar().textContent).toContain('1 order not sent');
+    expect(bar().textContent).toContain('Discard');
+    expect(r.submits).toEqual([]);
+  });
+  it('[02b v1.0.48 DN-B53, hostile H-4] Discard reads again first: the order reached the hub meanwhile → Sent (its stored answer), nothing dropped', async () => {
+    const { drafts } = await keptDraft();
+    const r = rig({ answers: [sent] });
+    const { m } = await screen(r, {}, drafts);
+    await flush(12);
+    r.tile = { seating_id: 'S1', holder: { staff_id: 'ST1', name: 'Bilal' } };
+    r.seatOrders = ['O1'];
+    m.click(m.button('Discard', m.container.querySelector<HTMLElement>('[data-unsent]')!));
+    await flush(12);
+    expect(r.submits.map((x) => x.commandId)).toEqual(['C1']);
+    expect(m.container.querySelector('#send-t')?.textContent).toBe('Sent');
+    expect(nav.to.some((x) => /^\/tables/.test(x))).toBe(false);
+  });
+  it('[02b v1.0.48 DN-B53, QA14-7] the kept order already on the hub (the read shows it on the table\'s seating): Sent, no banner', async () => {
+    const { drafts } = await keptDraft();
+    const r = rig({ answers: [sent], tile: { seating_id: 'S1', holder: { staff_id: 'ST1', name: 'Bilal' } }, seatOrders: ['O1'] });
+    const { m } = await screen(r, {}, drafts);
+    await flush(12);
+    expect(m.container.querySelector('[data-unsent]')).toBeNull();
+    // the same command id: the hub answers its stored 2xx (D32) — nothing new reaches the kitchen
+    expect(r.submits.map((x) => x.commandId)).toEqual(['C1']);
+    expect(m.container.querySelector('#send-t')?.textContent).toBe('Sent');
   });
 
   it('someone seated T5 first (409 TABLE_NOT_FREE, not our order): "Ali just seated T5"; nothing sent, the cart kept', async () => {
@@ -197,7 +289,18 @@ describe('[02a v1.1.14 §8 DN-7, DN-9] the dine-in order screen: Back, leave gua
   it('the bar: "Table T5", "Ground · 6 guests · Bilal", the code, and "‹ Floor" to the floor it came from', async () => {
     const r = rig();
     await screen(r);
-    expect(r.slot.get()).toMatchObject({ label: 'Table T5', code: 'T5', sub: 'Ground · 6 guests · Bilal', screen: 'dine_in', back_to: { route: '/tables?floor=F1', label: 'Floor' } });
+    // ⚠️ 02a v1.1.21 DN-66 (QA15 NIT): 6 guests at the 4-seat T5 warns in the bar too
+    expect(r.slot.get()).toMatchObject({ label: 'Table T5', code: 'T5', sub: 'Ground · ⚠ 6 guests · 4 seats · Bilal', screen: 'dine_in', back_to: { route: '/tables?floor=F1', label: 'Floor' } });
+  });
+
+  // ⚠️ 02a v1.1.24 DN-75 (QA17-11 MINOR): joined tables count the joined seats everywhere — T5 + T6 (4 + 4) for 8
+  it('[02a v1.1.24 DN-75] T5 joined to T6, 8 guests: the bar never warns "8 guests · 4 seats"', async () => {
+    const r = rig({ tile: { seating_id: 'SEAT5', holder: { staff_id: 'ST1', name: 'Bilal' } }, joined: { party: 8 } });
+    await screen(r, { id: 'SEAT5', free: null });
+    const sub = (r.slot.get() as { sub?: string } | null)?.sub ?? '';
+    expect(sub).toContain('8 guests');
+    expect(sub).not.toContain('⚠');
+    expect(sub).not.toContain('4 seats');
   });
 
   it('a seated table: Send is "Send to T5"; the cart has ×2 ×4 ×6 ×8 on the open line', async () => {
@@ -289,5 +392,64 @@ describe('[02a v1.1.14 §8 DN-10] OrderRefused: the table was given to someone e
     expect((await heldOnDevice(drafts, 'DV1', 'ST1')).map((d) => d.seating_id)).toEqual(['SEAT5']);
     const again = await screen(r, { id: 'SEAT5', free: null }, drafts);
     expect(again.m.container.querySelectorAll('.cart li.ln')).toHaveLength(0);
+  });
+});
+
+// ⚠️ 02b v1.0.62 DN-B84 (QA25T-5 MAJOR): Wi-Fi off with T5 free and a cart: the bar said Send still works while Send
+// was off; back online Send stayed off. The bar tells the truth, the cart is kept, Send turns on by itself.
+describe('[02b v1.0.62 DN-B84, QA25T-5] a free table offline → back online', () => {
+  it('opened offline (no map answer): the free hint, Send off, the cart kept; the hub back → Send on with no tap elsewhere; one Send seats T5 with every line', async () => {
+    const r = rig({ online: false, mapDown: true, answers: [sent] });
+    const { m, drafts } = await screen(r);
+    addPaye(m);
+    addPaye(m);
+    await flush(4);
+    expect(m.container.querySelector('.warnbar small')?.textContent).toBe('Seating a new table needs the hub · rounds on seated tables wait here');
+    expect(m.text()).not.toContain('Send still works');
+    const off = [...m.container.querySelectorAll('button')].find((b) => /^Send/.test(b.textContent ?? ''));
+    expect(off?.hasAttribute('disabled')).toBe(true);
+    expect((await drafts.list('DV1', 'ST1'))[0]).toMatchObject({ free_table: true, table_id: 'T5', held: false });
+    // the hub is back: the shell re-renders with online
+    r.online = true;
+    r.mapDown = false;
+    m.render(
+      <ShellContext.Provider value={shellWith(r)}>
+        <DraftStoreContext.Provider value={drafts}>
+          <OrderScreen order_type="dine_in" id="T5" free={{ guests: 6 }} floor="F1" />
+        </DraftStoreContext.Provider>
+      </ShellContext.Provider>,
+    );
+    await flush(12);
+    expect(m.container.querySelector('.warnbar')).toBeNull();
+    expect(m.text()).not.toContain('Needs the hub to seat T5');
+    const send = m.button('Send to T5');
+    expect(send.hasAttribute('disabled')).toBe(false);
+    expect(r.submits).toEqual([]); // nothing is sent without a tap
+    m.click(send);
+    await flush(12);
+    expect(r.submits).toHaveLength(1);
+    expect(r.submits[0]!.payload.lines.reduce((n, l) => n + (l.quantity ?? 0), 0)).toBe(2);
+  });
+});
+
+// ⚠️ 02b v1.0.62 DN-B85 (QA25T-10): the portrait cart had no Hold (landscape has one)
+describe('[02b v1.0.62 DN-B85, QA25T-10] the portrait cart holds', () => {
+  it('portrait, free T5 with Paye: the bar has Hold (off on an empty cart); Hold keeps it as a held draft of T5, nothing sent', async () => {
+    const r = rig({ portrait: true });
+    const { m, drafts } = await screen(r);
+    const hold = () => m.container.querySelector<HTMLButtonElement>('.sbar [data-sbar-hold]');
+    expect(hold()).not.toBeNull();
+    expect(hold()!.disabled).toBe(true);
+    m.click(m.container.querySelector('.ptabs button'));
+    await flush(2);
+    addPaye(m);
+    await flush(2);
+    expect(hold()!.disabled).toBe(false);
+    m.click(hold());
+    await flush(12);
+    expect(r.submits).toEqual([]);
+    const kept = await drafts.list('DV1', 'ST1');
+    expect(kept.filter((d) => d.held)).toHaveLength(1);
+    expect(kept.find((d) => d.held)).toMatchObject({ free_table: true, table_id: 'T5' });
   });
 });

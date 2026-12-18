@@ -26,7 +26,8 @@ const ENGINE_DEFAULTS = {
   queue_auto_send_max_ms: 14_400_000,
   zone_undo_ms: 300_000,
   slow_item_threshold_ms: 900_000,
-  comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+  comp_reason_chips: ['Guest (free)', 'Remake / quality', 'Staff meal', 'Owner meal'], // ⚠️ 01a v2.19 CR-1 (QA28-3): the owner app's reasons (0032's default)
+  comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'staff_meal', 'owner_meal'], // ⚠️ 01a v2.19 CR-1 (QA28-3): the owner app's reasons (0032's default, on the settings wire, AD-20)
   // 03b §4.5 B-2 (P0.15): on the owner wire; a row written after 0012 has served_estimate_ms null.
   served_estimate_ms: null,
   ready_window_ms: 60_000,
@@ -34,6 +35,13 @@ const ENGINE_DEFAULTS = {
   takeaway_slip_on_send: true,
   show_part_times_to_customers: true, // ⚠️ 01a v2.7.3 §5.2a PT-1 (STAB-5)
   max_delay_default_ms: 300_000, // ⚠️ 01a v2.7.5 §5.2a MD-2 (STAB-7)
+  // ⚠️ 08d v1.0 (01b row B-2, 01a row A-1; 08 Part D S16, §5.1): the variance thresholds, cloud column defaults.
+  inventory_variance_pct_bp: 300,
+  inventory_variance_value_minor: 50_000,
+  // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01b row B-3, 01a row A-4): the Pass's late factor, buzz and sound, 0031's defaults.
+  dish_late_pct: 150,
+  pass_vibrate: true,
+  pass_sound: false,
 };
 
 describe('GET / PATCH /v1/admin/branches/:branch_id/settings (01b §6.10, B16)', () => {

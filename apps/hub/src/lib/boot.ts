@@ -14,6 +14,7 @@ import { idlePause } from '../auth/session-store.js';
 import { startSweeper } from '../auth/session-sweeper.js';
 import { upgradeDevices } from '../auth/device-upgrade.js';
 import { StaffDirectory } from '../auth/staff-directory.js';
+import { isInsecureCloudUrl } from '../config/cloud-url.js';
 import { loadHubConfig } from '../config/load.js';
 import { isConfirmed, isProvisioned, type HubConfig } from '../config/schema.js';
 import { openDb, openReadOnly } from '../db/connection.js';
@@ -34,8 +35,13 @@ import { registerKdsProjections } from '../kds/index.js';
 import { registerPrintProjections } from '../print/index.js';
 import { registerAuditProjections } from '../audit/index.js';
 import { registerBillingProjections, startBillingWorkers } from '../billing/index.js';
+import '../owner-view/audit-map.js'; // 07 §1.4 R1: registered before the audit projection seals
 import { startPrintWorker } from '../print/boot.js';
+import { sweepRefundedLines } from '../billing/refund-sweep.js';
 import { registerTablesProjection } from '../tables/index.js';
+import { warmCostInputsAtBoot } from '../inventory/inputs.js';
+import { registerSaleCostProjection } from '../inventory/sale-cost/projection.js';
+import { registerInventoryProjection } from '../inventory/projections/inventory.js';
 import { publisherFor } from '../ws/server.js';
 import { httpCloudClient, type CloudClient } from '../setup/cloud-client.js';
 import { startConfirmTask } from '../setup/confirm-task.js';
@@ -46,6 +52,7 @@ import { readHeartbeat, registerHealth, startHeartbeat } from './health.js';
 import { ulidGen } from './ids.js';
 import { registerUiAssets } from './ui-assets.js';
 import type { ConfigClient } from '../sync/config-client.js';
+import type { OwnerSyncClient } from '../owner-view/cloud-client.js';
 import { noteCommitted } from '../sync/stock-version.js';
 import { cryptoSecrets } from './secrets.js';
 
@@ -87,6 +94,8 @@ export interface BootOptions {
   configClient?: ConfigClient;
   // 00 M41: the hub confirm client; tests pass a stub (default: HTTP to cloud_base_url).
   cloudClient?: CloudClient;
+  // 07 §6.2, §7.2: the owner sync client; tests pass a stub (default: HTTP to cloud_base_url).
+  ownerSyncClient?: OwnerSyncClient;
 }
 
 export interface BootHandle {
@@ -103,10 +112,23 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
   let current = '0';
   let phase: 'booting' | 'setup' | 'ready' = 'booting';
   const config = loadHubConfig(opts.configPath);
+  // 09 §6.13 H-1: a plain write, because the setup phase runs with `logger: false`, and first pairing is
+  // exactly when the branch API key crosses the wire.
+  if (isInsecureCloudUrl(config.cloud_base_url)) {
+    (opts.logStream ?? process.stdout).write(
+      `${JSON.stringify({
+        level: 40,
+        time: opts.wallNow(),
+        msg: 'cloud_base_url is not https: the branch API key would travel in plaintext',
+        cloud_base_url: config.cloud_base_url,
+      })}\n`,
+    );
+  }
   current = '1';
   deleteLeftoverPlaintext(config.data_dir);
   const db = openDb(join(config.data_dir, 'hub.sqlite'));
   let readDb: Database.Database | undefined;
+  let ownerReadDb: Database.Database | undefined;
   try {
     current = '1a';
     await runMigrations(db, {
@@ -115,9 +137,10 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       backup: makePreMigrateBackup({ db, config, secrets: cryptoSecrets }),
     });
     readDb = openReadOnly(join(config.data_dir, 'hub.sqlite'));
+    ownerReadDb = openReadOnly(join(config.data_dir, 'hub.sqlite')); // 07 §7.1 R6: owner builds only
     const provisioned = isProvisioned(config) ? config.provisioned : undefined;
     if (provisioned === undefined) {
-      const deps = createDeps(config, db, readDb, wallClock(opts.wallNow, opts.monoNow), opts.ifaces, opts.logStream);
+      const deps = createDeps(config, db, readDb, ownerReadDb, wallClock(opts.wallNow, opts.monoNow), opts.ifaces, opts.logStream);
       const app = Fastify({ logger: false, genReqId: () => deps.ids.next() });
       const allowHost = createHostMatcher({
         port: config.http_port,
@@ -142,7 +165,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
         },
       });
       if (opts.listen === true) await app.listen({ host: '0.0.0.0', port: config.http_port });
-      return handle(deps, app, db, readDb, () => current, beat);
+      return handle(deps, app, db, readDb, ownerReadDb, () => current, beat);
     }
     const ctx: BootContext = { config, db };
     current = '2';
@@ -159,8 +182,9 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
         : createBranchClock({ wallNow: opts.wallNow, monoNow: opts.monoNow, lastRecordedAt: row.recorded_at });
     ctx.clock = opened.clock;
     const publishSlot: { current: (events: PosEvent[]) => void } = { current: () => undefined };
-    const deps = createDeps(config, db, readDb, opened.clock, opts.ifaces, opts.logStream, publishSlot, ctx.initialState);
+    const deps = createDeps(config, db, readDb, ownerReadDb, opened.clock, opts.ifaces, opts.logStream, publishSlot, ctx.initialState);
     if (opts.configClient !== undefined) deps.configClient = opts.configClient;
+    if (opts.ownerSyncClient !== undefined) deps.ownerSyncClient = opts.ownerSyncClient;
     if (opened.alarm !== null) {
       const alarm = opened.alarm;
       deps.writer.run((tx) => {
@@ -206,6 +230,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       healthRead(phase, current, true, isConfirmed(config), provisioned.branch_id, opened.alarm, staffBuildFor(app), db),
     );
     await runStep('5', ctx);
+    warmCostInputsAtBoot(app.log); // 08 Part C C8: after step 5 swapped the stored config in
     current = '6';
     await runStep('6', ctx);
     current = '7';
@@ -257,6 +282,13 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     // ⚠️ 05 v1.0.47 R-Q2 / QA-5: `remove_service_charge` is live again; its open requests stay open across a restart
     // (v1.0.41 DB-6 closed them here as retired)
     const stopBilling = startBillingWorkers(deps, app.log);
+    // ⚠️ 05 v1.0.84 QA22-1: the one-off sweep of lines a return left cooking (QA22 T9, T7), once per hub start, after
+    // listen; a failure is logged and never stops the boot
+    try {
+      sweepRefundedLines(deps);
+    } catch (error) {
+      app.log.error({ err: (error as Error).message }, 'billing.refund_sweep_failed');
+    }
     beat.stop = () => {
       stopConfirm();
       stopHeart();
@@ -265,9 +297,10 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       stopPrint();
       stopBilling();
     };
-    return handle(deps, app, db, readDb, () => current, beat);
+    return handle(deps, app, db, readDb, ownerReadDb, () => current, beat);
   } catch (error) {
     stopConfirm();
+    ownerReadDb?.close();
     readDb?.close();
     db.close();
     throw error;
@@ -279,6 +312,7 @@ function handle(
   app: FastifyInstance,
   db: Database.Database,
   readDb: Database.Database,
+  ownerReadDb: Database.Database,
   step: () => string,
   beat: { stop: () => void },
 ): BootHandle {
@@ -289,6 +323,7 @@ function handle(
     async stop() {
       beat.stop();
       await app.close();
+      ownerReadDb.close();
       readDb.close();
       db.close();
     },
@@ -333,12 +368,15 @@ export function registerHubProjections(projections: ProjectionRegistry): void {
   registerAuditProjections(projections); // 04 §6.6: events only, order free (§5)
   registerBillingProjections(projections); // 05 §5, G-20: after orders, tables and audit
   projections.register(deviceProfilesProjection()); // 05a §5.1: after 03b device_roles (its point_id wins a catch-up)
+  registerSaleCostProjection(projections); // 08c §5.1: OrderCosted only, reads no other projection (order free)
+  registerInventoryProjection(projections); // 08 D§5.2 (Dp-13): the six D§5.2 tables, one projection; its own stream only
 }
 
 function createDeps(
   config: HubConfig,
   db: Database.Database,
   readDb: Database.Database,
+  ownerReadDb: Database.Database,
   clock: Clock,
   ifaces: string[] | undefined,
   logStream: NodeJS.WritableStream | undefined,
@@ -357,6 +395,7 @@ function createDeps(
     config,
     db,
     readDb,
+    ownerReadDb,
     clock,
     ids,
     secrets: cryptoSecrets,

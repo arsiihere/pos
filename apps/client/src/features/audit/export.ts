@@ -77,6 +77,8 @@ export function exportFileName(branchName: string, r: DayRange, utcOffsetMs: num
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'branch';
+  // ⚠️ 05 v1.0.81 QA21-19: a business-day range is named by its business date
+  if (r.business !== undefined) return `audit-${slug}-business-day-${r.business.business_date}.csv`;
   return `audit-${slug}-${isoDay(r.from, utcOffsetMs)}-to-${isoDay(r.to - DAY_MS, utcOffsetMs)}.csv`;
 }
 

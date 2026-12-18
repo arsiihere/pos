@@ -122,6 +122,22 @@ describe('[02b §3.12] Enqueue', () => {
     expect(s.enqueue.notSentFor?.('T4')).toBe(0);
   });
 
+  it('[02b QA19-33] a dine-in round refused on replay (its bill paid) is "1 order not sent" on its tile, never a plain "not sent"', async () => {
+    const s = setup();
+    await s.api.signIn('ali', '1', false);
+    s.answers.push('network');
+    const r = await s.enqueue('SubmitOrder', { order_id: 'O9', order_type: 'dine_in', table_id: 'T9', seating_id: 'S9', bill_order_id: 'R1', lines: [{ order_item_id: 'a', item_id: 'kheer', quantity: 1 }] }, { table_id: 'T9', seating_id: 'S9', label: 'T9' });
+    expect(r.status).toBe('queued');
+    const queue = queueOf(s.enqueue)!;
+    s.answers.push(json(409, { error: { code: 'TABLE_NEEDS_CLEANING', message: 'x', details: { table_id: 'T9' } } }));
+    reconnect(s.live);
+    await queue.drain();
+    expect(queue.log().map((e) => e.log_reason)).toEqual(['TABLE_NEEDS_CLEANING']);
+    expect([s.enqueue.ordersNotSentFor?.('T9'), s.enqueue.notSentFor?.('T9'), s.enqueue.ordersNotSentFor?.('T5')]).toEqual([1, 0, 0]);
+    await queue.discard(queue.log()[0]!.entry_id);
+    expect(s.enqueue.ordersNotSentFor?.('T9')).toBe(0);
+  });
+
   it('[02b §3.12] online: a 2xx is sent at once', async () => {
     const s = setup();
     await s.api.signIn('ali', '1', false);

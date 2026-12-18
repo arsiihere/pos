@@ -5,7 +5,7 @@
 // existing `409 SHIFT_ALREADY_OPEN { shift_id }` (no new error code). Printer: the `report` route, else
 // the default; none → `printed: false` (as PrintReport, R8). Staff names reach the Doc only (H16-5).
 // Statements: shiftView (5) + printer (2) + printDocument (2) = 9, fixed.
-import { buildShiftReportDoc, currencyExponent, DomainError } from '@pos/domain';
+import { buildShiftReportDoc, currencyExponent, DomainError, shiftCashLines } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand } from '../../commands/registry.js';
@@ -39,7 +39,13 @@ export function registerPrintShiftReport(app: FastifyInstance): void {
         }
         const at = ctx.clock.branchNow();
         const currency = config?.currency_code ?? 'PKR';
-        const net = (x: (typeof view.takings)[number]) => (x.in_minor ?? 0) - (x.out_minor ?? 0) - (x.change_minor ?? 0);
+        // ⚠️ 05 v1.0.71 QA13-11: in − out. A takings row's `in` is already tendered − change (PaymentAdded.amount_minor);
+        // v1.0.67 took the change off again here (Sana's slip: "Cash taken 3,530" for 4,020, Expected 9,020)
+        const net = (x: (typeof view.takings)[number]) => (x.in_minor ?? 0) - (x.out_minor ?? 0);
+        const petty_in_minor = view.petty.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount_minor, 0);
+        const petty_out_minor = view.petty.filter((x) => x.kind !== 'in').reduce((a, x) => a + x.amount_minor, 0);
+        // ⚠️ QA13-11: the one rule the close screen reads too (the slip adds up on its own: the paper guard)
+        const cash = shiftCashLines({ takings: view.takings, float_minor: view.float_minor, petty_in_minor, petty_out_minor, cash_to_safe_minor: view.cash_to_safe.amount_minor, expected_minor: view.expected_minor });
         const doc = buildShiftReportDoc(
           {
             staff_name: view.staff_name,
@@ -47,11 +53,12 @@ export function registerPrintShiftReport(app: FastifyInstance): void {
             opened_at: view.opened_at,
             closed_at: at,
             float_minor: view.float_minor,
-            cash_taken_minor: view.takings.filter((x) => x.payment_class === 'cash').reduce((a, x) => a + net(x), 0),
-            cash_back_minor: view.takings.filter((x) => x.payment_class === 'cash').reduce((a, x) => a + (x.out_minor ?? 0), 0), // ⚠️ 05 v1.0.70 QA12-11
+            cash_taken_minor: cash.net_cash_minor,
+            cash_back_minor: cash.cash_back_minor, // ⚠️ 05 v1.0.70 QA12-11
+            advances_returned_minor: cash.advances_returned_minor, // ⚠️ 05 v1.0.71 QA13-11
             methods: view.takings.filter((x) => x.payment_class !== 'cash').map((x) => ({ name: x.mode_name, net_minor: net(x) })),
-            petty_in_minor: view.petty.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount_minor, 0),
-            petty_out_minor: view.petty.filter((x) => x.kind !== 'in').reduce((a, x) => a + x.amount_minor, 0),
+            petty_in_minor,
+            petty_out_minor,
             cash_to_safe_minor: view.cash_to_safe.amount_minor,
             expected_minor: view.expected_minor,
             counted_minor: view.counted_minor,

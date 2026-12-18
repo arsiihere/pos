@@ -36,6 +36,7 @@ export function createTablesApi(staff: StaffTransport): TablesApi {
     openTable: cmd<OpenTablePayload, OpenTableResult>('OpenTable'),
     touchTableLock: cmd<SeatingRef, { touched: boolean }>('TouchTableLock'),
     releaseTableLock: cmd<SeatingRef, { released: boolean }>('ReleaseTableLock'),
+    markTableOrdering: cmd<{ table_id: string; on: boolean }, { ordering: boolean; staff_id?: string }>('MarkTableOrdering'),
     forceReleaseTableLock: cmd<ForceReleasePayload, { released: boolean }>('ForceReleaseTableLock'),
     takeOverTable: cmd<SeatingRef, { changed: boolean }>('TakeOverTable'),
     forceMoveTable: cmd<ForceMovePayload, { changed: boolean }>('ForceMoveTable'),

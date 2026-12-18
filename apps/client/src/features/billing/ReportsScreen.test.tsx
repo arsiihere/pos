@@ -39,11 +39,13 @@ function report(over: Partial<ReportDocInput> = {}): ReportDocInput {
         { tax_code: 'PST', label: 'Punjab sales tax on services', tax_profile_id: 'svc', payment_class: 'cash', rate_bp: 1_600, tax_minor: 3_784_000 },
         { tax_code: 'PST', label: 'Punjab sales tax on services', tax_profile_id: 'svc', payment_class: 'digital', rate_bp: 500, tax_minor: 871_350 },
       ],
-      rounding_minor: 3_850,
-      total_minor: 45_736_200,
+      // ⚠️ 05 v1.0.74 QA16-9 (owner OK): the fixture's lines add up to its Total (was rounding 3,850 / Total 457,362, which
+      // its own lines never reached); the rounding row is what the shown lines leave to the Total
+      rounding_minor: 3_950,
+      total_minor: 45_971_300,
     },
     credits: { count: 1, value_minor: 599_600, by_reason: [{ reason_code: 'wrong_payment_mode', count: 1, value_minor: 599_600 }] },
-    net_after_credits_minor: 45_136_600,
+    net_after_credits_minor: 45_371_700,
     payments_by_mode: [
       { mode_name: 'Cash', in_minor: 26_474_900, out_minor: 32_500, change_minor: 4_188_000 },
       { mode_name: 'Card', in_minor: 16_521_000, out_minor: 0, change_minor: 0 },
@@ -160,10 +162,10 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(v.container.querySelector('.b5-rep-line .b5-note')?.textContent).toBe('Today so far · Thu 19 Nov · issued 4:15 PM · PKR');
     const kpis = [...v.container.querySelectorAll('.b5-kpi')].map((k) => [k.querySelector('span')?.textContent, k.querySelector('b')?.textContent, k.querySelector('small')?.textContent]);
     expect(kpis).toEqual([
-      ['Net after credits', 'Rs 451,366', 'so far today'],
+      ['Net after credits', 'Rs 453,717', 'so far today'],
       // ⚠️ 05 v1.0.37 §6 (6) (BUG-20): Bills (customer bills) with the invoices named under it
       ['Bills', '86', '86 invoices · 1 credit note'],
-      ['Average bill', 'Rs 5,248', 'sales ÷ bills (a split bill counts once)'],
+      ['Average bill', 'Rs 5,248', 'net sales ÷ bills (every paid bill, Rs 0 and refunded ones too; a split bill counts once)'],
       ['Fiscal', '3 waiting', '83 accepted · 0 not accepted'],
     ]);
   });
@@ -173,7 +175,8 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     const v = await show(setup({ x: { ok: true, data: { report: { ...base, sales: { ...base.sales, invoice_count: 6 }, bills: { count: 5, average_minor: 100_000 } }, staff_names: NAMES } } }));
     const kpis = [...v.container.querySelectorAll('.b5-kpi')].map((k) => [k.querySelector('span')?.textContent, k.querySelector('b')?.textContent, k.querySelector('small')?.textContent]);
     expect(kpis[1]).toEqual(['Bills', '5', '6 invoices · 1 credit note']);
-    expect(kpis[2]).toEqual(['Average bill', 'Rs 1,000', 'sales ÷ bills (a split bill counts once)']);
+    expect(kpis[2]).toEqual(['Average bill', 'Rs 1,000', 'net sales ÷ bills (every paid bill, Rs 0 and refunded ones too; a split bill counts once)']);
+    // ⚠️ 05 v1.0.73 QA15-16: the line states the formula the figure uses (net of returns; a bill refunded in full is not in the divisor)
     expect(v.container.querySelector('.b5-kpis')?.textContent).not.toContain('Invoices');
   });
 
@@ -190,10 +193,10 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
       'Punjab sales tax on services · 16 % · cash37,840',
       'Punjab sales tax on services · 5 % · digital8,714',
       'Rounding+39',
-      'Total457,362',
+      'Total459,713',
       'Credits · 1−5,996',
       'Wrong payment type · 1−5,996',
-      'Net after credits451,366',
+      'Net after credits453,717',
     ]);
     expect(rows(v, 'Sales')[8]!.className).toContain('rnd');
   });
@@ -201,7 +204,7 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
   it('[05 v1.0.41 DB-31, DB-12] a return\'s credit reads its return reason by its label (Urdu draft too), never the code', async () => {
     const credits = { count: 3, value_minor: 300_000, by_reason: [{ reason_code: 'cold', count: 1, value_minor: 100_000 }, { reason_code: 'wrong_item', count: 1, value_minor: 100_000 }, { reason_code: 'late', count: 1, value_minor: 100_000 }] };
     const v = await show(setup({ x: { ok: true, data: { report: report({ credits }), staff_names: NAMES } } }));
-    expect(rowText(v, 'Sales').slice(10, 14)).toEqual(['Credits · 3−3,000', 'Cold · 1−1,000', 'Wrong item · 1−1,000', 'Late · 1−1,000']);
+    expect(rowText(v, 'Sales').slice(10, 14)).toEqual(['Credits · 3−3,000', 'Cold / not fresh · 1−1,000', 'Wrong item served · 1−1,000', 'Took too long · 1−1,000']); // ⚠️ 05 v1.0.76 QA17 NIT 36
     v.unmount();
     m = null;
     setLanguage('ur');
@@ -216,8 +219,10 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(rowText(v, 'Payments by mode')).toEqual([
       'Cash · in264,749',
       'Cash · back−325',
-      'Cash · change given41,880',
       'Card165,210',
+      // ⚠️ 05 v1.0.73 QA15-17: the change given is a memo outside the payment lines ("in" is already net of it) — never a
+      // line that adds into the section
+      'Cash change given · already out of “in” (not added)41,880',
       'Takings by person',
       'Sana300,000',
       'Brought forward0',
@@ -238,6 +243,30 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(rowText(v, 'Open bills')).toEqual(['Open now2', 'Open too longT2 · 4 h 12 min', 'OpenT7 · 46 min', 'Carried inToken 12']);
     expect(rowText(v, 'Petty cash')).toEqual(['Cash out · Supplies600', 'Open advancesAli · 1,000 · 2 h 00 min']);
     expect(rowText(v, 'Comps, voids, reopens')).toEqual(['Comps2,900', 'Comp removals1 · 1,450', 'Voids · Wastage3 · 900', 'Reopens1 · 5,996', 'asked Sana, approved Imran']);
+  });
+
+  it('[05 v1.0.71 QA13-20] takings by person: a give-back counts against who paid it out, on its own line — "Ali 3,318" then "Ali · cash back −2,010"', async () => {
+    const x = report({ takings_by_taker: [{ staff_id: 'S-SANA', amount_minor: 402_000 }, { staff_id: 'S-ALI', amount_minor: 130_800, out_minor: 201_000 }] });
+    const v = await show(setup({ x: { ok: true, data: { report: x, staff_names: NAMES } } }));
+    const r = rowText(v, 'Payments by mode');
+    const at = r.indexOf('Takings by person');
+    expect(r.slice(at + 1, at + 4)).toEqual(['Sana4,020', 'Ali3,318', 'Ali · cash back−2,010']);
+  });
+
+  it('[05 v1.0.79 QA18-9] the screen\'s report has the paper\'s WALLETS TO VERIFY: today\'s first ("To verify · JazzCash · Sana"), then an earlier day\'s ("To verify · from 18 Nov · …")', async () => {
+    const x = report({
+      unverified: {
+        count: 3,
+        amount_minor: 640_600,
+        entries: [
+          { payment_id: 'p0', mode_name: 'Bank / Raast', amount_minor: 135_000, taken_by_staff_id: 'S-SANA', state: 'unverified', from_business_date: '2026-11-18' },
+          { payment_id: 'p1', mode_name: 'JazzCash', amount_minor: 113_600, taken_by_staff_id: 'S-SANA', state: 'unverified' },
+          { payment_id: 'p2', mode_name: 'Easypaisa', amount_minor: 392_000, taken_by_staff_id: 'S-ALI', state: 'unverified' },
+        ],
+      },
+    });
+    const v = await show(setup({ x: { ok: true, data: { report: x, staff_names: NAMES } } }));
+    expect(rowText(v, 'Wallets to verify')).toEqual(['To verify · JazzCash · Sana1,136', 'To verify · Easypaisa · Ali3,920', 'To verify · from 18 Nov · Bank / Raast · Sana1,350']);
   });
 
   it('[§6] Retry fiscal now only with close-business-day: RetryFiscalNow {} → "{n} waiting — sending now"; reads the X again', async () => {
@@ -329,6 +358,12 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     const v = await show(setup({ grants: { 'close-business-day': { grant: 'allowed', scope: 'branch' } }, x: { ok: true, data: { report: report({ fiscal: { pending: 0, acked: 86, rejected: 0, not_required: 0 } }), staff_names: NAMES } } }));
     expect(v.buttons().some((b) => b.textContent === 'Retry fiscal now')).toBe(false);
     expect(v.container.querySelectorAll('.b5-kpi')[3]!.querySelector('b')?.textContent).toBe('All sent');
+  });
+
+  // ⚠️ 05 v1.0.72 QA14 NIT: Day 1's Z said "Fiscal: All sent" when nothing was sent (all 14 not required)
+  it('[05 v1.0.72 QA14 NIT] nothing needed sending (all not required) → "None required", never "All sent"', async () => {
+    const v = await show(setup({ x: { ok: true, data: { report: report({ fiscal: { pending: 0, acked: 0, rejected: 0, not_required: 14 } }), staff_names: NAMES } } }));
+    expect(v.container.querySelectorAll('.b5-kpi')[3]!.querySelector('b')?.textContent).toBe('None required');
   });
 
   // ⚠️ 05 v1.0.61 QA8-25 (lead 2026-12-04): the day's drops to the safe beside petty cash (never a petty line)
@@ -670,5 +705,38 @@ describe('[05 §8 i18n] texts', () => {
     setLanguage('ur');
     const v = await show(setup());
     expect(seg(v, 'Today so far')).toBeTruthy();
+  });
+});
+
+// ⚠️ 05 v1.0.73 QA15-17 (MINOR): DR-0001's "Comps, voids, reopens" had no row for the Rs 400 taken off at pay (T1 160 +
+// T8 240: held rounds removed, 05 v1.0.72 QA14-12) — the report names them under Comps, voids, reopens (absent when none)
+describe('[05 v1.0.73 QA15-17] held items removed at pay are listed under Comps, voids, reopens', () => {
+  it('"Held items removed at pay 2 · 400" after the voids; absent when none', async () => {
+    const x = report({ held_removed: { count: 2, value_minor: 40_000 } });
+    const v = await show(setup({ x: { ok: true, data: { report: x, staff_names: NAMES } } }));
+    expect(rowText(v, 'Comps, voids, reopens')).toEqual(['Comps2,900', 'Comp removals1 · 1,450', 'Voids · Wastage3 · 900', 'Held items removed at pay2 · 400', 'Reopens1 · 5,996', 'asked Sana, approved Imran']);
+  });
+});
+
+// ⚠️ 05 v1.0.74 QA16-9 (MAJOR): DR-0002 on screen read 2,920 + 147 + 355 + 43 + "+1" = 3,466 against a Total of 3,465
+describe('[05 v1.0.74 QA16-9] the Sales card adds up from its rows', () => {
+  it('DR-0002: taxes 354.56 / 42.55 shown 355 / 43 → Rounding 0, Total 3,465', async () => {
+    const sales = {
+      invoice_count: 3,
+      gross_minor: 292_000,
+      discounts: { count: 0, value_minor: 0, by_reason: [], entries: [] },
+      service_charge_minor: 14_700,
+      net_minor: 292_000,
+      taxes: [
+        { tax_code: 'PST', label: 'Sales tax', tax_profile_id: 'tp', payment_class: 'cash' as const, rate_bp: 1_600, tax_minor: 35_456 },
+        { tax_code: 'PST', label: 'Sales tax', tax_profile_id: 'tp', payment_class: 'digital' as const, rate_bp: 500, tax_minor: 4_255 },
+      ],
+      rounding_minor: 89,
+      total_minor: 346_500,
+    };
+    const x = report({ sales, credits: { count: 0, value_minor: 0, by_reason: [] }, net_after_credits_minor: 346_500 });
+    const v = await show(setup({ x: { ok: true, data: { report: x, staff_names: NAMES } } }));
+    expect(rowText(v, 'Sales').slice(0, 7)).toEqual(['Gross2,920', 'Discounts · 00', 'Net sales (items)2,920', 'Service charge147', 'Sales tax · 16 % · cash355', 'Sales tax · 5 % · digital43', 'Rounding0']);
+    expect(rowText(v, 'Sales')[7]).toBe('Total3,465');
   });
 });

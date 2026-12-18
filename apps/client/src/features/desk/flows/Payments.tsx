@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { clearTypedBoxSelection, typedBoxSelected } from '../typed-box';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { money } from '../format';
@@ -7,6 +8,7 @@ import { methodName } from '../PayCol';
 import { Ico, Money, Rs, Tm } from '../parts';
 import type { FlowPayment } from '../data/flows-types';
 import { AskCard, Dlg, Shield, Waiting } from './parts';
+import { NoteField, noteNeeded, noteReady } from '../reason-note';
 
 // 05 v1.0.43 DU-18 (frames MixedPay, FixCardCode; gen/frames_flows.py `pay_rows`, `fix_code`): the payments already on
 // a part-paid bill, above the pay panel. ⚠️ 05 v1.0.50 S3 (replaces the 2-minute undo, DB-19 `undo_until`): no timer —
@@ -78,7 +80,7 @@ export function PaymentsList({ payments, meId, ownRemovable, clock, onUndo, onFi
 }
 
 /** FixCardCode: what was typed (red), the correct code typed big, a manager says yes on their phone */
-export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWithdraw }: { payment: FlowPayment; waitingMin: number | null; busy: boolean; onClose: () => void; onAsk: (code: string) => void; onWithdraw: () => void }) {
+export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWithdraw, err = null }: { payment: FlowPayment; waitingMin: number | null; busy: boolean; onClose: () => void; onAsk: (code: string) => void; onWithdraw: () => void; /** ⚠️ 05 v1.0.91 QA26-1 (class): the hub's refusal, in the dialog */ err?: ReactNode }) {
   const [code, setCode] = useState('');
   // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a key outside letters and digits empties the box and says so — never trimmed silently
   const [junk, setJunk] = useState(false);
@@ -86,6 +88,15 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (waitingMin !== null) return;
+      // ⚠️ 05 v1.0.86 QA21-33: Ctrl+A selects this box only (the desk's handler does it); a selected box starts afresh
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (typedBoxSelected('fixcode') && (e.key === 'Backspace' || (e.key.length === 1 && /[0-9a-z]/i.test(e.key)))) {
+        clearTypedBoxSelection();
+        junkAt.current = null;
+        setJunk(false);
+        setCode(e.key === 'Backspace' ? '' : e.key.toUpperCase());
+        return;
+      }
       if (e.key === 'Backspace') {
         junkAt.current = null; // QA6-24: a person's key ends a refused burst
         if (code.length <= 1) setJunk(false);
@@ -129,6 +140,12 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
         </>
       }
     >
+      {err !== null && (
+        <div className="dk-why dk-why--danger" role="alert" data-fix-err="">
+          <Ico n="warn" />
+          {err}
+        </div>
+      )}
       <div className="dk-fld">
         <label>{dt('fixref.was')}</label>
         <div className="dk-ref dk-ref--err">
@@ -144,7 +161,9 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
           <span>
             <Ico n="card" />
           </span>
-          <b dir="ltr">{code}</b>
+          <b dir="ltr" data-typed-box="fixcode">
+            {code}
+          </b>
           <span className="cur" />
         </div>
         {junk && (
@@ -194,7 +213,7 @@ export function RemoveReasonDialog({ payment, own, busy, kinds, onClose, onPick 
             {dt('common.cancel')}
           </button>
           {other && (
-            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-rm-other-go {...(note.trim() === '' || busy ? { 'aria-disabled': true as const } : {})} onClick={() => note.trim() !== '' && !busy && onPick('other', note.trim())}>
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-rm-other-go {...(!noteReady('other', note) || busy ? { 'aria-disabled': true as const } : {})} onClick={() => noteReady('other', note) && !busy && onPick('other', note.trim())}>
               {own ? t('billing.desk.rm.remove') : dt('rm.ask')}
             </button>
           )}
@@ -208,14 +227,8 @@ export function RemoveReasonDialog({ payment, own, busy, kinds, onClose, onPick 
           </button>
         ))}
       </div>
-      {other && (
-        <div className="dk-fld">
-          <label>{dt('common.note')}</label>
-          <div className="dk-in">
-            <input dir="auto" maxLength={200} autoFocus value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-          </div>
-        </div>
-      )}
+      {/* ⚠️ 05 v1.0.88 QA24-12: "Note (required)" — the one rule of a reason's note (reason-note.tsx) */}
+      {other && <NoteField needed={noteNeeded('other')} reasonLabel={t('billing.pay_remove.reason.other')} value={note} autoFocus onChange={setNote} />}
     </Dlg>
   );
 }

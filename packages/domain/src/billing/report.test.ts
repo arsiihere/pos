@@ -151,12 +151,39 @@ describe('buildReport (05 §6.26, task 26a)', () => {
         { reason_code: 'staff', count: 2, value_minor: 15_000 },
       ],
       entries: [
-        { requester_staff_id: 's1', approver_staff_id: null, method: 'direct', value_minor: 10_000 },
-        { requester_staff_id: 's1', approver_staff_id: 's9', method: 'approval', value_minor: 5_000 },
-        { requester_staff_id: 's2', approver_staff_id: 's9', method: 'approval', value_minor: 2_500 },
+        // 07 v0.9.1 §4.3 (05 patch): + reason_code, bill_id (added keys only)
+        { requester_staff_id: 's1', approver_staff_id: null, method: 'direct', value_minor: 10_000, reason_code: 'staff', bill_id: 'b1' },
+        { requester_staff_id: 's1', approver_staff_id: 's9', method: 'approval', value_minor: 5_000, reason_code: 'staff', bill_id: 'b1' },
+        { requester_staff_id: 's2', approver_staff_id: 's9', method: 'approval', value_minor: 2_500, reason_code: 'complaint', bill_id: 'b1' },
       ],
     });
     expect(r.sales.net_minor).toBe(4 * 571_000 - 17_500);
+  });
+
+  it('[⚠️ 05 v1.0.79 QA18-8] one discount on a bill split in two (two sale invoices, one DiscountApplied): counted ONCE, by reason once, By person once with the whole amount (Zain −272)', () => {
+    const d = { reason_code: 'owner_guest', requester_staff_id: 'zain', approver_staff_id: null, decision_id: 'ev-disc-T6' };
+    const r = buildReport(
+      input({
+        invoices: [
+          sale({ invoice_id: 'p1', bill_id: 'T6', discount_minor: 13_600, discount: d }),
+          sale({ invoice_id: 'p2', bill_id: 'T6', discount_minor: 13_600, discount: d }),
+          sale({ invoice_id: 'x', bill_id: 'T4', discount_minor: 39_500, discount: { reason_code: 'regular_customer', requester_staff_id: 'ali', approver_staff_id: 'imran', decision_id: 'ev-disc-T4' } }),
+        ],
+      }),
+    );
+    expect(r.sales.discounts).toEqual({
+      count: 2,
+      value_minor: 66_700,
+      by_reason: [
+        { reason_code: 'owner_guest', count: 1, value_minor: 27_200 },
+        { reason_code: 'regular_customer', count: 1, value_minor: 39_500 },
+      ],
+      entries: [
+        // 07 v0.9.1 §4.3 (05 patch): + reason_code, bill_id (added keys only)
+        { requester_staff_id: 'zain', approver_staff_id: null, method: 'direct', value_minor: 27_200, reason_code: 'owner_guest', bill_id: 'T6' },
+        { requester_staff_id: 'ali', approver_staff_id: 'imran', method: 'approval', value_minor: 39_500, reason_code: 'regular_customer', bill_id: 'T4' },
+      ],
+    });
   });
 
   it('[R-83 (4)] voids by disposition from ItemVoided: count in units, missing refund = 0; voided comps', () => {
@@ -231,7 +258,8 @@ describe('buildReport (05 §6.26, task 26a)', () => {
         ],
       }),
     );
-    expect(r.reopens).toEqual({ count: 1, value_minor: 762_300, entries: [{ requester_staff_id: 's1', approver_staff_id: 's9' }] });
+    // 07 v0.9.1 §4.3 row 4 (05 patch): + reason_code, value_minor, bill_id (added keys only)
+    expect(r.reopens).toEqual({ count: 1, value_minor: 762_300, entries: [{ requester_staff_id: 's1', approver_staff_id: 's9', reason_code: 'price_error', value_minor: 762_300, bill_id: 'b1' }] });
     expect(r.full_refunds).toEqual({ count: 1, value_minor: 125_000 });
     // ⚠️ 05 v1.0.50 QD-12 (R2-17): the average is net of a return's credit on a paid bill; the count stays
     const ret = buildReport(
@@ -244,6 +272,20 @@ describe('buildReport (05 §6.26, task 26a)', () => {
       }),
     );
     expect(ret.bills).toEqual({ count: 2, average_minor: 175_000 });
+    // ⚠️ 05 v1.0.72 QA14 NIT: a bill refunded in full (its returns = its sales, net Rs 0) leaves the average (its divisor
+    // too); the count stays the day's bills. Day 1's average counted the fully refunded bill.
+    // ⚠️ 05 v1.0.84 QA22-12: superseded — the count and the average use one set: (300 + 100 − 100) ÷ 2
+    const full = buildReport(
+      input({
+        invoices: [
+          sale({ invoice_id: 's1', bill_id: 'b1', total_minor: 300_000 }),
+          sale({ invoice_id: 's2', bill_id: 'b2', total_minor: 100_000 }),
+          sale({ invoice_id: 'c1', series: 'credit', total_minor: 60_000, ref_invoice_id: 's2', credit_reason_code: 'cold' }),
+          sale({ invoice_id: 'c2', series: 'credit', total_minor: 40_000, ref_invoice_id: 's2', credit_reason_code: 'cold' }),
+        ],
+      }),
+    );
+    expect(full.bills).toEqual({ count: 2, average_minor: 150_000 });
     expect(r.open_advances).toEqual([
       { staff_id: 's2', amount_minor: 50_000, age_minutes: 300 },
       { staff_id: 's3', amount_minor: 10_000, age_minutes: 0 },
@@ -267,7 +309,8 @@ describe('buildReport (05 §6.26, task 26a)', () => {
       { warn: (w) => warnings.push(w) },
     );
     expect(warnings).toEqual([{ code: 'reopen_credit_missing', reopen_id: 'ev-bad', credit_invoice_id: 'nope' }]);
-    expect(r.reopens).toEqual({ count: 1, value_minor: 100_000, entries: [{ requester_staff_id: 's1', approver_staff_id: 's9' }] });
+    // 07 v0.9.1 §4.3 row 4 (05 patch): + reason_code, value_minor, bill_id (added keys only)
+    expect(r.reopens).toEqual({ count: 1, value_minor: 100_000, entries: [{ requester_staff_id: 's1', approver_staff_id: 's9', reason_code: 'price_error', value_minor: 100_000, bill_id: 'b0' }] });
     const clean = buildReport(input({ invoices, reopens: [{ reopen_id: 'ev-ok', requester_staff_id: 's1', approver_staff_id: 's9', credit_invoice_ids: ['c1'] }] }));
     expect(r).toEqual(clean);
     expect(r.sales.total_minor).toBe(662_300);
@@ -288,11 +331,12 @@ describe('buildReport (05 §6.26, task 26a)', () => {
 
   it('[§6.26, R-83 (8)] Z shifts: float, expected (skipped too), counted, variance, skipped, sign-off state', () => {
     const r = buildReport(input({ shifts }));
+    // 07 v0.9.1 §4.3 (05 patch): + shift_id (added key only)
     expect(r.shifts).toEqual([
-      { staff_id: 's1', float_minor: 500_000, expected_minor: 1_150_700, counted_minor: 1_150_000, variance_minor: -700, skipped: false, signoff_state: 'pending sign-off' },
-      { staff_id: 's2', float_minor: 0, expected_minor: 200_000, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null },
-      { staff_id: 's3', float_minor: 100_000, expected_minor: 400_000, counted_minor: 390_000, variance_minor: -10_000, skipped: false, signoff_state: 'disputed' },
-      { staff_id: 's4', float_minor: 100_000, expected_minor: 250_000, counted_minor: 250_000, variance_minor: 0, skipped: false, signoff_state: 'approved' },
+      { shift_id: 'sh1', staff_id: 's1', float_minor: 500_000, expected_minor: 1_150_700, counted_minor: 1_150_000, variance_minor: -700, skipped: false, signoff_state: 'pending sign-off' },
+      { shift_id: 'sh2', staff_id: 's2', float_minor: 0, expected_minor: 200_000, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null },
+      { shift_id: 'sh3', staff_id: 's3', float_minor: 100_000, expected_minor: 400_000, counted_minor: 390_000, variance_minor: -10_000, skipped: false, signoff_state: 'disputed' },
+      { shift_id: 'sh4', staff_id: 's4', float_minor: 100_000, expected_minor: 250_000, counted_minor: 250_000, variance_minor: 0, skipped: false, signoff_state: 'approved' },
     ]);
   });
 
@@ -355,7 +399,7 @@ describe('buildReport (05 §6.26, task 26a)', () => {
       { mode_name: 'Cash', in_minor: 1_300_000, out_minor: 662_400, change_minor: 87_900 },
     ]);
     expect(r.takings_by_taker).toEqual([
-      { staff_id: 's1', amount_minor: 737_600 },
+      { staff_id: 's1', amount_minor: 737_600, out_minor: 662_400 }, // ⚠️ 05 v1.0.71 QA13-20: + its cash back (the amount is unchanged)
       { staff_id: 's2', amount_minor: 300_000 },
     ]);
   });
@@ -514,10 +558,11 @@ describe('buildReport (05 §6.26, task 26a)', () => {
     const a = buildReport(full);
     const b = buildReport(flipped);
     expect(a.shifts.map((x) => x.staff_id)).toEqual(['s1', 's2', 's3', 's4']);
+    // 07 v0.9.1 §4.3 row 4 (05 patch): + reason_code, value_minor, bill_id (added keys only)
     expect(a.reopens.entries).toEqual([
-      { requester_staff_id: 's1', approver_staff_id: null },
-      { requester_staff_id: 's1', approver_staff_id: 's9' },
-      { requester_staff_id: 's2', approver_staff_id: null },
+      { requester_staff_id: 's1', approver_staff_id: null, reason_code: 'other', value_minor: 663_300, bill_id: 'b0' },
+      { requester_staff_id: 's1', approver_staff_id: 's9', reason_code: 'other', value_minor: 1_000, bill_id: 'b0' },
+      { requester_staff_id: 's2', approver_staff_id: null, reason_code: 'other', value_minor: 662_300, bill_id: 'b0' },
     ]);
     expect(a.open_bills.map((x) => x.identifier)).toEqual(['T4', 'T9']);
     expect(a.carried_over.map((x) => x.label)).toEqual(['#03', '#12']);
@@ -552,5 +597,103 @@ describe('buildReport (05 §6.26, task 26a)', () => {
 
   it('[money] a non-integer amount is refused', () => {
     expect(() => buildReport(input({ invoices: [sale({ total_minor: 1.5 })] }))).toThrow(RangeError);
+  });
+});
+
+// ⚠️ 05 v1.0.71 QA13-20 (MINOR): "Takings by taker" showed Ali at Rs 394 — his Rs 2,404 less the Rs 2,010 he paid out on
+// Sana's bill, netted silently; the credit note named Sana only. The give-back is Ali's (his drawer), on its own line.
+describe('[05 v1.0.71 QA13-20] a cash give-back counts against the person who paid it out, on its own line', () => {
+  it('buildReport: takings_by_taker keeps the net and names the cash back (out_minor) of each taker', () => {
+    const r = buildReport(
+      input({
+        takings: [
+          { mode_id: 'cash', mode_name: 'Cash', taken_by_staff_id: 'ali', in_minor: 240_400, out_minor: 201_000, change_minor: 0 },
+          { mode_id: 'cash', mode_name: 'Cash', taken_by_staff_id: 'sana', in_minor: 201_000, out_minor: 0, change_minor: 0 },
+        ],
+      }),
+    );
+    expect(r.takings_by_taker).toEqual([
+      { staff_id: 'ali', amount_minor: 39_400, out_minor: 201_000 },
+      { staff_id: 'sana', amount_minor: 201_000 },
+    ]);
+  });
+});
+
+// 07 v0.9.1 §4.3 (05 patch, owner Y-4; R29 additive): the report fields 07 reads instead of the audit log. Every key is
+// optional on the Z schema; `at` and a shift's `reason_code` appear only when the caller gives them (an older caller: none).
+describe('[07 T27] 05 patch: report attribution fields from existing statements (07 §4.3 rows 1–3, 6, 7)', () => {
+  it('discount entries carry at, reason_code and bill_id (07 §4.3 rows 1, 2)', () => {
+    const r = buildReport(
+      input({
+        invoices: [
+          sale({ invoice_id: 'i1', bill_id: 'T4', discount_minor: 39_500, discount: { reason_code: 'Eid-Offer', requester_staff_id: 'ali', approver_staff_id: 'imran', decision_id: 'ev-d1', at: ISSUED_AT - 30 * MIN } }),
+          sale({ invoice_id: 'i2', bill_id: 'T6', discount_minor: 5_000, discount: { reason_code: 'staff', requester_staff_id: 'zain', approver_staff_id: null } }),
+        ],
+      }),
+    );
+    expect(r.sales.discounts.entries).toEqual([
+      { requester_staff_id: 'ali', approver_staff_id: 'imran', method: 'approval', value_minor: 39_500, reason_code: 'Eid-Offer', bill_id: 'T4', at: ISSUED_AT - 30 * MIN },
+      { requester_staff_id: 'zain', approver_staff_id: null, method: 'direct', value_minor: 5_000, reason_code: 'staff', bill_id: 'T6' },
+    ]);
+  });
+
+  it('reopen entries carry at when the caller gives it (07 §4.3 row 3)', () => {
+    const r = buildReport(
+      input({
+        invoices: [sale({ invoice_id: 'c1', series: 'credit', total_minor: 100_000, credit_reason_code: 'price_error' })],
+        reopens: [{ reopen_id: 'ev-r1', requester_staff_id: 's1', approver_staff_id: 's9', credit_invoice_ids: ['c1'], at: ISSUED_AT - 5 * MIN }],
+      }),
+    );
+    expect(r.reopens.entries[0]).toMatchObject({ requester_staff_id: 's1', approver_staff_id: 's9', at: ISSUED_AT - 5 * MIN });
+    const older = buildReport(input({ invoices: [sale({ invoice_id: 'c1', series: 'credit', total_minor: 100_000 })], reopens: [{ reopen_id: 'ev-r1', requester_staff_id: 's1', approver_staff_id: null, credit_invoice_ids: ['c1'] }] }));
+    expect('at' in older.reopens.entries[0]!).toBe(false);
+  });
+
+  it('shifts carry shift_id, and reason_code when the counter gave one (07 §4.3 rows 6, 7)', () => {
+    const r = buildReport(
+      input({
+        shifts: [
+          { shift_id: 'sh1', staff_id: 's1', float_minor: 0, expected_cash_minor: 10_000, counted_minor: 9_000, variance_minor: -1_000, count_skipped: false, variance_state: 'pending', reason_code: 'counting_error' },
+          { shift_id: 'sh2', staff_id: 's2', float_minor: 0, expected_cash_minor: 10_000, counted_minor: 10_000, variance_minor: 0, count_skipped: false, variance_state: null },
+        ],
+      }),
+    );
+    expect(r.shifts.map((s) => [s.shift_id, s.reason_code])).toEqual([
+      ['sh1', 'counting_error'],
+      ['sh2', undefined],
+    ]);
+    expect('reason_code' in r.shifts[1]!).toBe(false);
+  });
+});
+
+// 07 v0.9.1 §4.3 rows 4, 5 (05 patch, owner Y-4; R29 additive): derived from data the input already has.
+describe('[07 T27] 05 patch: reopen attribution and returns by reason (07 §4.3 rows 4, 5; §3.4)', () => {
+  const reopenDay = () =>
+    input({
+      invoices: [
+        sale({ invoice_id: 'c1', bill_id: 'T4', series: 'credit', total_minor: 60_000, credit_reason_code: 'price_error', ref_invoice_id: 's4' }),
+        sale({ invoice_id: 'c2', bill_id: 'T4', series: 'credit', total_minor: 40_000, credit_reason_code: 'price_error', ref_invoice_id: 's5' }),
+        sale({ invoice_id: 'r1', bill_id: 'T6', series: 'credit', total_minor: 15_000, credit_reason_code: 'cold_food', ref_invoice_id: 's6' }),
+        sale({ invoice_id: 'r2', bill_id: 'T7', series: 'credit', total_minor: 5_000, credit_reason_code: 'cold_food', ref_invoice_id: 's7' }),
+        sale({ invoice_id: 'r3', bill_id: 'T8', series: 'credit', total_minor: 2_500, credit_reason_code: 'wrong_item', ref_invoice_id: 's8' }),
+      ],
+      reopens: [{ reopen_id: 'ev-r1', requester_staff_id: 's1', approver_staff_id: 's9', credit_invoice_ids: ['c1', 'c2'] }],
+    });
+
+  it('each reopen entry names its bill, its reason and its value (Σ its credits)', () => {
+    const r = buildReport(reopenDay());
+    expect(r.reopens.entries).toEqual([{ requester_staff_id: 's1', approver_staff_id: 's9', reason_code: 'price_error', value_minor: 100_000, bill_id: 'T4' }]);
+  });
+
+  it('returns_by_reason groups the credits no reopen names; Σ = credits − reopens, each counted once', () => {
+    const r = buildReport(reopenDay());
+    expect(r.returns_by_reason).toEqual({ cold_food: { count: 2, value_minor: 20_000 }, wrong_item: { count: 1, value_minor: 2_500 } });
+    const sum = Object.values(r.returns_by_reason!).reduce((s, x) => s + x.value_minor, 0);
+    expect(sum).toBe(r.credits.value_minor - r.reopens.value_minor);
+  });
+
+  it('a day with no return credit has no returns_by_reason (R29: absent when none)', () => {
+    const r = buildReport(input({ invoices: [sale({ invoice_id: 'c1', series: 'credit', total_minor: 1_000, credit_reason_code: 'x' })], reopens: [{ reopen_id: 'e', requester_staff_id: 's1', approver_staff_id: null, credit_invoice_ids: ['c1'] }] }));
+    expect('returns_by_reason' in r).toBe(false);
   });
 });

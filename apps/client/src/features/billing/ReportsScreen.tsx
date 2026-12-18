@@ -1,6 +1,7 @@
 import type { ReportDocInput } from '@pos/domain';
+import { withShortDate } from '../../i18n/token-label';
 import { defaultBillingSettings } from '@pos/events';
-import { BILL_REOPEN_REASONS_READ, currencyExponent } from '@pos/domain';
+import { BILL_REOPEN_REASONS_READ, currencyExponent, reportRoundingShown } from '@pos/domain';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
@@ -376,7 +377,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
   const day = (iso: string) => shortDayText(dateOf(iso), 0);
   const variance = (v: number) => (v === 0 ? t('billing.shift.exact') : fill(t(v < 0 ? 'billing.shift.short' : 'billing.shift.over'), { amount: amt(Math.abs(v)) }));
   const f = r.fiscal;
-  const fiscalKpi = f.rejected > 0 ? fill(t('billing.report.kpi_rejected'), { count: String(f.rejected) }) : f.pending > 0 ? fill(t('billing.report.kpi_waiting'), { count: String(f.pending) }) : t('billing.report.kpi_all_sent');
+  const fiscalKpi = f.rejected > 0 ? fill(t('billing.report.kpi_rejected'), { count: String(f.rejected) }) : f.pending > 0 ? fill(t('billing.report.kpi_waiting'), { count: String(f.pending) }) : f.acked === 0 ? t('billing.report.kpi_none_required') : t('billing.report.kpi_all_sent'); // ⚠️ 05 v1.0.72 QA14 NIT: nothing sent, nothing to send
   return (
     <>
       <div className="b5-kpis">
@@ -430,7 +431,8 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             {r.sales.taxes.map((x) => (
               <Row key={`${x.tax_code}|${x.tax_profile_id}|${x.payment_class}|${x.rate_bp}|${x.label}`} k={`${x.label} · ${rateText(x.rate_bp)} · ${t(x.payment_class === 'cash' ? 'billing.report.class_cash' : 'billing.report.class_digital')}`} v={amt(x.tax_minor)} />
             ))}
-            <Row cls="rnd" k={t('billing.report.rounding')} v={wholeSigned(r.sales.rounding_minor, code)} />
+            {/* ⚠️ 05 v1.0.74 QA16-9: what the rows shown leave to the Total (DR-0002 showed +1 and read 3,466 ≠ 3,465) */}
+            <Row cls="rnd" k={t('billing.report.rounding')} v={wholeSigned(reportRoundingShown(r.sales, currencyExponent(code)), code)} />
             <Row cls="b" k={t('billing.report.total')} v={amt(r.sales.total_minor)} />
             <Row k={fill(t('billing.report.credits'), { count: String(r.credits.count) })} v={neg(r.credits.value_minor)} />
             {r.credits.by_reason.map((c) => (
@@ -449,14 +451,25 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                 <Fragment key={p.mode_name}>
                   <Row k={fill(t('billing.report.mode_in'), { mode: p.mode_name })} v={amt(p.in_minor)} />
                   {p.out_minor > 0 && <Row cls="ind" k={fill(t('billing.report.mode_back'), { mode: p.mode_name })} v={neg(p.out_minor)} />}
-                  {p.change_minor > 0 && <Row cls="ind" k={fill(t('billing.report.mode_change'), { mode: p.mode_name })} v={amt(p.change_minor)} />}
                 </Fragment>
               ),
             )}
+            {/* ⚠️ 05 v1.0.73 QA15-17 (MINOR): the change given is a memo after the payment lines — "in" is already net of it,
+                so it never sits among the lines as if it added ("Cash · change given 1,521" unsigned) */}
+            {r.payments_by_mode
+              .filter((p) => p.change_minor > 0)
+              .map((p) => (
+                <Row key={`c${p.mode_name}`} cls="ind" k={fill(t('billing.report.mode_change'), { mode: p.mode_name })} v={amt(p.change_minor)} />
+              ))}
             {/* review m6: takings by taker under their own heading (Q10) */}
             {r.takings_by_taker.length > 0 && <Row k={t('billing.report.by_taker')} v="" />}
+            {/* ⚠️ 05 v1.0.71 QA13-20: a give-back counts against who paid it out — what they took, then their cash back on
+                its own line (never netted silently) */}
             {r.takings_by_taker.map((x) => (
-              <Row key={x.staff_id} cls="ind" k={name(x.staff_id)} v={amt(x.amount_minor)} />
+              <Fragment key={x.staff_id}>
+                <Row cls="ind" k={name(x.staff_id)} v={amt(x.amount_minor + (x.out_minor ?? 0))} />
+                {(x.out_minor ?? 0) > 0 && <Row cls="ind" k={fill(t('billing.report.taker_cash_back'), { name: name(x.staff_id) })} v={amt(-(x.out_minor ?? 0))} />}
+              </Fragment>
             ))}
             {/* §6.26, R-83 (5): rows by mode and staff only; no client total (D47) — none at all reads 0.00 */}
             {/* ⚠️ 05 v1.0.68 QA11-6 (R11-6): the carried bills, count + money (the same carried list) — never 0 when bills were carried */}
@@ -556,7 +569,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               <Row k={t('billing.report.open_now')} v={String(r.open_bills.length)} />
               {/* ⚠️ 05 v1.0.40 DG-12 (B10): every open bill of §6.2 (count = rows), the long-open ones marked */}
               {r.open_bills.map((b, i) => (
-                <Row key={`b${i}`} k={t(b.flagged ? 'billing.report.open_too_long' : 'billing.report.open_one')} v={`${b.identifier} · ${durationText(b.open_minutes)}`} />
+                <Row key={`b${i}`} k={t(b.flagged ? 'billing.report.open_too_long' : 'billing.report.open_one')} v={`${withShortDate(b.identifier)} · ${durationText(b.open_minutes)}`} />
               ))}
               {r.carried_over.map((c, i) => (
                 <Row key={`o${i}`} k={t(c.carried_in ? 'billing.report.carried_in' : 'billing.report.carried_over')} v={billText(c.label) ?? c.label} />
@@ -591,6 +604,8 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                 v={`${x.count} · ${amt(x.value_minor)}`}
               />
             ))}
+            {/* ⚠️ 05 v1.0.73 QA15-17: the held rounds removed at pay (05 v1.0.72 QA14-12), absent when none */}
+            {r.held_removed !== undefined && <Row k={t('billing.report.held_removed')} v={`${r.held_removed.count} · ${amt(r.held_removed.value_minor)}`} />}
             <Row k={t('billing.report.reopens')} v={`${r.reopens.count} · ${amt(r.reopens.value_minor)}`} />
             {r.reopens.entries.map((x, i) => (
               <Row
@@ -615,10 +630,35 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               />
             )}
           </Card>
+          {/* ⚠️ 05 v1.0.79 QA18-9: the paper's WALLETS TO VERIFY on the screen too (desk Reports, the phone's Closed days):
+              the day's own first, then those still open from an earlier day ("from 18 Nov", or its DR number) */}
+          {(r.unverified?.entries ?? []).length > 0 && (
+            <Card title={t('billing.report.wallets_to_verify')} icon="wallet">
+              {[...(r.unverified?.entries ?? []).filter((e) => e.from_business_date === undefined), ...(r.unverified?.entries ?? []).filter((e) => e.from_business_date !== undefined)].map((e) => (
+                <Row
+                  key={e.payment_id}
+                  k={
+                    e.from_business_date === undefined
+                      ? fill(t('billing.report.verify_row'), { mode: e.mode_name, name: name(e.taken_by_staff_id) })
+                      : fill(t('billing.day_close.verify_from'), { day: e.from_z_no !== undefined && e.from_business_date === r.business_date ? `DR-${String(e.from_z_no).padStart(4, '0')}` : shortDate(e.from_business_date), mode: e.mode_name, name: name(e.taken_by_staff_id) })
+                  }
+                  v={amt(e.amount_minor)}
+                />
+              ))}
+            </Card>
+          )}
         </div>
       </div>
     </>
   );
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '2026-11-18' → '18 Nov' (the day close's label) */
+function shortDate(date: string): string {
+  const [, mm, dd] = date.split('-');
+  const mi = Number(mm) - 1;
+  return mm === undefined || dd === undefined || MONTHS[mi] === undefined ? date : `${Number(dd)} ${MONTHS[mi]}`;
 }
 
 /** R-93: a Z row's print line (tone class on the kit's colour scale). */

@@ -1,0 +1,21 @@
+{
+  "event_id": "01J00000000000000000000001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "inventory",
+  "stream_id": "grn:01J00000000000000000000060",
+  "event_type": "InventoryEntryReversed",
+  "payload": {
+    "reversed_event_id": "01J00000000000000000000070",
+    "reversed_event_type": "GoodsReceived",
+    "business_day_id": "01J00000000000000000000030",
+    "business_date": "2025-10-20",
+    "note": "18500 kg typed for 18.5 kg"
+  }
+}

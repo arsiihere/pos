@@ -1,0 +1,129 @@
+import { expect, test } from '@playwright/test';
+import { bootDineHub, PEOPLE, type DineHub } from './02-dine-fixture';
+import * as ui from './helpers/dine-ui';
+import { Api, dineOrder, paidToken } from './03b-qa23-support';
+import { itemId } from './02-dine-fixture';
+import { registeredTicks, registerTick } from '../../hub/src/alerts/tick';
+import { loadDeviceMaps } from '../../hub/src/kds/device-roles';
+import { kdsPresenceTick } from '../../hub/src/kds/presence';
+
+// 03b v1.0.45 KR3-1–KR3-9 (docs/design/pass-r3/Final.webp, FinalUrdu.webp): the rush on the Pass at the TCL tablet's
+// 1333 × 728 and the e2e tablet's 1280 × 800, en and ur. The Karahi, BBQ and Drinks screens are on, the Tandoor's
+// dropped (the red strip, its dishes' Start / Done on the cards), the Handi and the Counter have none. Cards: cooking, one
+// past its ready-by (b), a dine-in ready and not collected (c), a 10-dish card, a paid takeaway with its bag ready, an
+// unpaid takeaway. With R3A_SHOTS=<dir> each screen is saved there (docs/design/pass-r3/built/ holds the committed set).
+
+test.describe.configure({ mode: 'default' });
+test.setTimeout(300_000);
+
+test.beforeEach(() => {
+  test.skip(test.info().project.name !== 'tablet-landscape', 'its own dine hub; each screen sets its own window');
+});
+
+let g: DineHub;
+test.afterEach(async () => {
+  await g?.close();
+});
+
+test('[03b v1.0.45 KR3-1–KR3-9] the rush on the Pass at 1333 × 728 and 1280 × 800, en and ur', async ({ browser, request }) => {
+  g = await bootDineHub();
+  // the dine hub pairs its kitchen screens after the hub loaded its device maps, and registers only the fires ticks:
+  // load the maps (the screens are known: "own screens" / "offline", not "no screen") and the presence tick, as boot does
+  loadDeviceMaps(g.hub.deps.db);
+  if (!registeredTicks().some((r) => r.name === kdsPresenceTick.name)) registerTick(kdsPresenceTick);
+  const bilal = new Api(g, 'bilal', g.tablet1);
+  const sana = new Api(g, 'sana', g.counter1);
+  const imran = new Api(g, 'imran', g.imranPhone);
+  const kashif = new Api(g, 'kashif', g.pass);
+  await sana.command(request, 'OpenShift', { float_minor: 5_000_00, as_drawer: true });
+  // the screens that are on; the Tandoor's comes on, then drops (a screen never seen reads "no screen", one that went
+  // away "offline")
+  const kds = [];
+  for (const k of ['karahi', 'bbq', 'drinks'] as const) kds.push(await ui.screenOn(browser, g.baseURL, g.kds[k], { path: '/kds/', viewport: { width: 800, height: 600 } }));
+  const tandoor = await ui.screenOn(browser, g.baseURL, g.kds.tandoor, { path: '/kds/', viewport: { width: 800, height: 600 } });
+  await tandoor.page.waitForTimeout(3_000);
+  await tandoor.context.close();
+
+  const t5 = await dineOrder(request, bilal, 'T5', ['Daal Mash', 'Raita']);
+  const tk1 = await paidToken(request, sana, ['Kheer', 'Fresh Lime']);
+  const t2 = await dineOrder(request, bilal, 'T2', ['Seekh Kabab ×6', 'Naan', 'Fresh Lime']);
+  const t1 = await dineOrder(request, bilal, 'T1', ['Chicken Karahi — Half', 'Garlic Naan', 'Raita']);
+  const t3 = await dineOrder(request, bilal, 'T3', ['Chicken Handi', 'Daal Mash']);
+  const t6 = await dineOrder(request, bilal, 'T6', ['Mutton Karahi — Half', 'Chicken Tikka', 'Malai Boti', 'Seekh Kabab ×6', 'Naan', 'Roghni Naan', 'Garlic Naan', 'Raita', 'Fresh Lime', 'Mint Margarita']);
+  // the unpaid takeaway: placed, not paid (Pays at counter)
+  const tk2 = `R3A-TK-${process.pid}`;
+  await sana.command(request, 'SubmitOrder', { order_id: tk2, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: [{ order_item_id: `${tk2}-0`, item_id: itemId('Mint Margarita'), quantity: 1 }, { order_item_id: `${tk2}-1`, item_id: itemId('Raita'), quantity: 1 }] });
+  for (let i = 0; i < 4; i += 1) {
+    g.minutes(1);
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  const firedAt = (id: string) => (g.state().lines[id] as unknown as { fired_at: number | null } | undefined)?.fired_at ?? null;
+  const stage = (id: string) => (g.state().lines[id] as unknown as { stage: string } | undefined)?.stage;
+  const start = async (id: string) => {
+    if (firedAt(id) !== null && stage(id) === 'added') await imran.command(request, 'StartItem', { order_item_id: id });
+  };
+  // T2's Seekh and T1's Karahi cook from the start (past their ready-by later: b); T5 and Token 1 are done
+  await start(t2.ids[0]!);
+  await start(t1.ids[0]!);
+  for (const id of [...t5.ids, ...tk1.ids]) {
+    await start(id);
+    // the Counter's dishes are done at fire (no screen, nothing to cook)
+    if (stage(id) === 'cooking') await imran.command(request, 'DoneItem', { order_item_id: id, confirm: true });
+  }
+  await kashif.command(request, 'MarkReadyToServe', { order_id: t5.order_id, point_id: 'GP_PASS' });
+  g.minutes(9);
+  await start(t6.ids[1]!);
+  await start(t3.ids[0]!);
+  g.minutes(18);
+  await new Promise((r) => setTimeout(r, 1_000));
+
+  const dir = process.env['R3A_SHOTS'];
+  for (const lang of ['en', 'ur'] as const) {
+    for (const vp of [{ width: 1333, height: 728 }, { width: 1280, height: 800 }]) {
+      const s = await ui.screenOn(browser, g.baseURL, g.pass, { viewport: vp, lang });
+      const page = s.page;
+      await ui.signIn(page, PEOPLE.kashif.name, PEOPLE.kashif.pin);
+      await expect(page.locator('article.pc')).toHaveCount(7, { timeout: 20_000 });
+      // the Tandoor's screen is off: the strip says so; the Handi and Counter have none
+      await expect(page.locator('.pstrip [data-offline]')).toHaveCount(1, { timeout: 20_000 });
+      await expect(page.locator('.pstrip [data-no-screen]')).toBeVisible();
+      if (lang === 'en' && vp.width === 1333) {
+        // Token 1's bag: Bag ready (one tap) before the shots
+        const bag = page.locator(`article.pc[data-order="${tk1.order_id}"] .pc__f .btn--ready`);
+        if (await bag.isVisible()) await bag.click();
+      }
+      await expect(page.locator('.toast')).toHaveCount(0, { timeout: 15_000 });
+      await page.waitForTimeout(2_000);
+      // the density (QA follow-up): dishes wholly visible per card, without scrolling
+      const seen = await page.evaluate(() =>
+        [...document.querySelectorAll('article.pc')].map((c) => {
+          const box = (c.querySelector('.pc__ls') ?? c).getBoundingClientRect();
+          const rows = [...c.querySelectorAll('.pl')];
+          const whole = rows.filter((r) => {
+            const b = r.getBoundingClientRect();
+            return b.height > 0 && b.top >= box.top - 0.5 && b.bottom <= box.bottom + 0.5;
+          });
+          return { id: c.querySelector('.pc__n')?.textContent ?? '', rows: rows.length, seen: whole.length };
+        }),
+      );
+      // ⚠️ KR3-10: every dish row is 48 px; KR3-11: the cards' area reaches the one reserved bottom row (the band)
+      const geo = await page.evaluate(() => {
+        const b = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+        return {
+          rows: [...new Set([...document.querySelectorAll('article.pc .pl')].map((e) => Math.round(e.getBoundingClientRect().height)))],
+          gap: Math.round(b('.pbanners').top - b('.pscroll').bottom),
+          foot: Math.round(window.innerHeight - b('.pbanners').bottom),
+          cardH: (document.querySelector('.pcards') as HTMLElement).dataset['cardH'],
+        };
+      });
+      expect(geo.rows, 'KR3-10: one 48 px track per dish row').toEqual([48]);
+      expect(geo.gap, 'KR3-11: no dock row between the cards and the band').toBeLessThanOrEqual(4);
+      expect(geo.foot, 'KR3-11: the page foot').toBeLessThanOrEqual(6);
+      console.log(`[r3a] ${vp.width}x${vp.height} ${lang} card ${geo.cardH}px; dishes seen / on card: ${seen.map((c) => `${c.id} ${c.seen}/${c.rows}`).join(', ')}`);
+      if (dir !== undefined) await page.screenshot({ path: `${dir}/rush-${vp.width}x${vp.height}-${lang}.png` });
+      await s.context.close();
+    }
+  }
+  for (const k of kds) await k.context.close();
+  void t3;
+});

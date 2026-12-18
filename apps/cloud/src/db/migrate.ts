@@ -4,9 +4,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type pg from 'pg';
 import type { Clock } from '../lib/clock.js';
-import { createPool } from './client.js';
+import { createMigrationPool, createPool } from './client.js';
 
-export { createPool };
+export { createMigrationPool, createPool };
 
 export class MigrationChecksumError extends Error {
   constructor(name: string) {

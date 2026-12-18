@@ -36,6 +36,8 @@ export interface PaidDisplayMessage {
   kind: 'paid';
   /** the money this close took (the closed part's payments) */
   amount_minor: number;
+  /** ⚠️ 05 v1.0.73 QA15-9: the method it was paid by ("Cash", "Card · HBL"); absent = not one method (or not known) */
+  mode_name?: string;
   lang: Language;
 }
 
@@ -50,8 +52,8 @@ export function payDisplay(mode: { name: string; qr: { url: string } | null }, a
   return { v: 1, kind: 'pay', mode_name: mode.name, amount_minor, qr_url: mode.qr?.url ?? null, lang };
 }
 
-export function paidDisplay(amount_minor: number, lang: Language): PaidDisplayMessage {
-  return { v: 1, kind: 'paid', amount_minor, lang };
+export function paidDisplay(amount_minor: number, lang: Language, mode_name?: string | null): PaidDisplayMessage {
+  return mode_name ? { v: 1, kind: 'paid', amount_minor, mode_name, lang } : { v: 1, kind: 'paid', amount_minor, lang };
 }
 
 export function idleDisplay(lang: Language): IdleDisplayMessage {
@@ -80,8 +82,12 @@ export function readDisplayMessage(value: unknown): DisplayMessage | null {
   if (lang !== 'en' && lang !== 'ur') return null;
   if (value['kind'] === 'idle') return keys(value, ['v', 'kind', 'lang']) ? { v: 1, kind: 'idle', lang } : null;
   if (value['kind'] === 'paid') {
-    if (!keys(value, ['v', 'kind', 'amount_minor', 'lang']) || !whole(value['amount_minor'])) return null;
-    return { v: 1, kind: 'paid', amount_minor: value['amount_minor'], lang };
+    // ⚠️ 05 v1.0.73 QA15-9: + the optional method name
+    const named = 'mode_name' in value;
+    if (!keys(value, named ? ['v', 'kind', 'amount_minor', 'mode_name', 'lang'] : ['v', 'kind', 'amount_minor', 'lang']) || !whole(value['amount_minor'])) return null;
+    const mode_name = value['mode_name'];
+    if (named && (typeof mode_name !== 'string' || mode_name === '' || mode_name.length > 80)) return null;
+    return named ? { v: 1, kind: 'paid', amount_minor: value['amount_minor'], mode_name: mode_name as string, lang } : { v: 1, kind: 'paid', amount_minor: value['amount_minor'], lang };
   }
   if (value['kind'] !== 'pay' || !keys(value, ['v', 'kind', 'mode_name', 'amount_minor', 'qr_url', 'lang'])) return null;
   const { mode_name, amount_minor, qr_url } = value;

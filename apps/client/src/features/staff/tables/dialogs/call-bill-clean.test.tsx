@@ -311,6 +311,16 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     expect(shell.localFlags.callSentAt('TB4')).toBeNull();
   });
 
+  it('[02a v1.1.19 DN-54, QA13-15] my own Clean ends the sheet: back to the map, no "This table changed" toast, no Seat sheet', async () => {
+    const { shell } = fakeShell({ tile: tile({ state: 'NEEDS_CLEANING', live_order_count: 0 }), queue: [{ status: 'sent', result: { reason: 'cleaned' } }] });
+    await render(shell);
+    m.click(m.button('Mark clean'));
+    m.click(m.button('Mark clean', dlg()!));
+    await flush();
+    expect(window.location.hash).toBe('#/tables');
+    expect(toast(shell)?.text).toBe('F4 is free');
+  });
+
   it('[02a §3.13] Mark clean on a table to clean: plain confirm; TABLE_SEATING_CHANGED on the send → toast + one map read', async () => {
     const toClean = tile({ state: 'NEEDS_CLEANING', live_order_count: 0 });
     const { shell, calls } = fakeShell({
@@ -376,6 +386,21 @@ describe('[02a v1.1.16 DN-27] CleanWarn and TABLE_NOT_YOURS from the refusal', (
     expect(cleans()[2]!.payload).toEqual({ table_id: 'TB4', seating_id: 'S1', unserved_ok: true });
     expect(cleanWarn()).toBeNull();
     expect(shell.toasts.current()?.text).toBe('F4 is free');
+  });
+
+  it('[02a v1.1.19 DN-53, QA13-14] the tile says 1 dish is still coming → Mark clean shows ONE warning (the hub\'s CleanWarn), never a generic "Mark F4 clean?" first', async () => {
+    const coming = tile({ state: 'NEEDS_CLEANING', live_order_count: 0, unserved_count: 1, holder: { staff_id: 'ST-OWA', name: 'Owais' } });
+    const unserved: EnqueueResult = {
+      status: 'refused',
+      error: { kind: 'api', status: 409, code: 'TABLE_HAS_UNSERVED', details: { table_id: 'TB4', count: 1, lines: [{ order_item_id: 'L1', name: 'Chicken karahi', units: 1 }] } },
+    };
+    const { shell, calls } = fakeShell({ tile: coming, queue: [unserved] });
+    await render(shell);
+    m.click(m.container.querySelector<HTMLElement>('[data-slot="clean"]')!);
+    expect(dlg()?.textContent ?? '').not.toContain('The table becomes free');
+    await flush();
+    expect(cleanWarn()!.querySelector('.dn-lock b')?.textContent).toBe('1 dish not served yet. Clean anyway?');
+    expect(sent(calls).filter((c) => c.name === 'enqueue:CleanTable').map((c) => c.payload)).toEqual([{ table_id: 'TB4', seating_id: 'S1' }]);
   });
 
   it('#132 Clean refused 409 TABLE_NOT_YOURS: holder ≠ me → "F4 is Bilal’s table — only Bilal or a manager can free it."; my table under Bilal\'s lock → "Bilal is ordering at F4 — ask Bilal or a manager."', async () => {

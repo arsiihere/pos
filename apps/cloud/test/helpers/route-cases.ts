@@ -1,4 +1,6 @@
+import { gzipSync } from 'node:zlib';
 import { defaultBillingSettings } from '@pos/events';
+import { body, ownerDoc, OWNER_DAYS_TYPE, pushDoc } from '../owner-view/helpers';
 
 // Tenant B's ids that a ROUTE_CASES entry may name in its path or payload.
 export interface BIds {
@@ -20,13 +22,15 @@ export interface BIds {
   modifierGroupId: string;
   dealId: string;
   recipeId: string; // 08b AD-2
+  mealPersonId: string; // 08c §6.8
   roleId: string;
   staffId: string;
   refreshToken: string;
 }
 
 // Every jwt / branch-key route, keyed "METHOD /url" (D54, M25). A body that is otherwise valid.
-export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?: unknown }> = {
+// `headers` (07 §7.3): a route whose body is not JSON names its content type.
+export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?: unknown; headers?: Record<string, string> }> = {
   'POST /v1/auth/logout': (ids) => ({ url: '/v1/auth/logout', payload: { refresh_token: ids.refreshToken } }),
   // a wrong current password: answered 401 without changing tenant A's credentials mid-sweep
   'POST /v1/auth/change-password': () => ({
@@ -35,6 +39,19 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   }),
   'POST /v1/hubs/confirm': () => ({ url: '/v1/hubs/confirm', payload: { hub_version: '1.0.0' } }),
   'GET /v1/sync/config': () => ({ url: '/v1/sync/config?config_version=0&directory_version=0' }),
+  // 07 T17: a real gzip body; a doc claiming tenant B's branch is rejected DOC_BRANCH_MISMATCH and echoes no B id
+  'POST /v1/sync/owner-days': (ids) => ({
+    url: '/v1/sync/owner-days',
+    headers: { 'content-type': OWNER_DAYS_TYPE },
+    payload: gzipSync(JSON.stringify(body(1, [pushDoc(ownerDoc(ids.branchId, 'DAY_CROSS_TENANT'))]))),
+  }),
+  'POST /v1/sync/owner-days/reset': () => ({ url: '/v1/sync/owner-days/reset' }), // 07 §6.2: no body, no content type
+  // 07 §6.3: tenant B's branch → 404 BRANCH_NOT_FOUND before any statement
+  'GET /v1/admin/owner-view/branches': () => ({ url: '/v1/admin/owner-view/branches' }), // the token's own branches only
+  'GET /v1/admin/owner-view/days': (ids) => ({ url: `/v1/admin/owner-view/days?branch_id=${ids.branchId}` }),
+  'GET /v1/admin/owner-view/home': (ids) => ({ url: `/v1/admin/owner-view/home?branch_id=${ids.branchId}` }),
+  'GET /v1/admin/owner-view/sales': (ids) => ({ url: `/v1/admin/owner-view/sales?branch_id=${ids.branchId}&from=2026-12-01&to=2026-12-02` }),
+  'GET /v1/admin/owner-view/leaks': (ids) => ({ url: `/v1/admin/owner-view/leaks?branch_id=${ids.branchId}&from=2026-12-01&to=2026-12-02` }),
   'GET /v1/admin/branches': () => ({ url: '/v1/admin/branches' }),
   'GET /v1/admin/branches/:branch_id/floors': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/floors` }),
   'POST /v1/admin/branches/:branch_id/floors': (ids) => ({
@@ -159,6 +176,10 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   'GET /v1/admin/recipes/:recipe_id': (ids) => ({ url: `/v1/admin/recipes/${ids.recipeId}` }),
   'POST /v1/admin/recipes/:recipe_id/publish': (ids) => ({ url: `/v1/admin/recipes/${ids.recipeId}/publish`, payload: { expected_version: 'stale' } }), // 08b §6.5 (AD-2)
   'PATCH /v1/admin/recipes/:recipe_id': (ids) => ({ url: `/v1/admin/recipes/${ids.recipeId}`, payload: { expected_version: 'stale', archived: true } }), // 08b §6.6 (AD-2)
+  // 08c §6.8 (C11a)
+  'GET /v1/admin/meal-people': () => ({ url: '/v1/admin/meal-people' }),
+  'POST /v1/admin/meal-people': () => ({ url: '/v1/admin/meal-people', payload: { name: 'Abbu', phone: '+923001234567' } }),
+  'PATCH /v1/admin/meal-people/:meal_person_id': (ids) => ({ url: `/v1/admin/meal-people/${ids.mealPersonId}`, payload: { archived: true } }),
   'GET /v1/admin/modifier-groups': () => ({ url: '/v1/admin/modifier-groups' }),
   'POST /v1/admin/modifier-groups': (ids) => ({
     url: '/v1/admin/modifier-groups',

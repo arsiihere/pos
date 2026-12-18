@@ -3,7 +3,7 @@
 // orders projection stores it as ready_at_ms, the engine as every group's P and the order's promise, seating-orders
 // reads it, and the tile's "Food together at" equals the sheet's (one @pos/domain foodTogetherAt over one per-round
 // promise).
-import { foodTogetherAt } from '@pos/domain';
+import { nextFoodAt } from '@pos/domain';
 import { SnapshotBillingSchema, type BranchConfig, type SnapshotBilling } from '@pos/events';
 import type { EngineState } from '@pos/engine';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -35,7 +35,7 @@ const ok = (r: Reply): Reply => {
   expect(r.status, JSON.stringify(r.error)).toBe(200);
   return r;
 };
-type Line = { is_food: boolean; line_kind: string; served_at: number | null; live_units: number };
+type Line = { is_food: boolean; line_kind: string; served_at: number | null; live_units: number; stage: string | null };
 type Round = { order_id: string; held: boolean; billed: boolean; cancelled: boolean; promise_ms: number | null; in_flight: boolean; lines: Line[] };
 async function rounds(seating_id: string): Promise<Round[]> {
   const res = await hub.app.inject({ method: 'GET', url: `/queries/seating-orders?seating_id=${seating_id}`, headers: { authorization: `Bearer ${tablet.token}`, 'x-session-token': tablet.sessionToken } });
@@ -50,9 +50,9 @@ const tileOf = (table_id: string) => {
   for (const f of body.floors) for (const z of f.zones) for (const t of z.tables) if (t.table_id === table_id) return t;
   throw new Error(`no tile ${table_id}`);
 };
-/** the sheet's "Food together at" from seating-orders, through the one @pos/domain function */
+/** ⚠️ 02a v1.1.29 DN-87 (QA21-14): "Next food at" from seating-orders, through the one @pos/domain function (food still to cook) */
 const sheetTogether = (rs: Round[]): number | null =>
-  foodTogetherAt(rs.map((r) => ({ ...r, unserved_food: r.lines.some((l) => l.is_food && l.line_kind !== 'deal' && l.served_at === null && l.live_units > 0) })));
+  nextFoodAt(rs.map((r) => ({ ...r, cooking: r.lines.some((l) => l.is_food && l.line_kind !== 'deal' && l.served_at === null && l.live_units > 0 && (l.stage === 'added' || l.stage === 'cooking')) })));
 
 describe('[02b v1.0.45 DN-B40] SendHeldOrder records the round\'s promise planned at the send', () => {
   it('[02b v1.0.45 DN-B40 / 03a v1.2.18 LN-7] HeldOrderSent.promise_ms = orders.ready_at_ms = seating-orders promise = the engine\'s P; tile next_promise_ms = the sheet\'s foodTogetherAt', async () => {
@@ -87,7 +87,7 @@ describe('[02b v1.0.45 DN-B40] SendHeldOrder records the round\'s promise planne
     expect(rs.find((r) => r.order_id === 'NAAN')).toMatchObject({ held: false, promise_ms: P });
     // one promise everywhere: the tile's "Food together at" = the sheet's
     expect(tileOf(VX.tables.T5).next_promise_ms).toBe(sheetTogether(rs));
-    expect(sheetTogether(rs)).toBe(Math.max(P, readyAt('KARAHI')!));
+    expect(sheetTogether(rs)).toBe(Math.min(P, readyAt('KARAHI')!)); // ⚠️ 02a v1.1.29 DN-87: the earliest owed
   });
 
   it('[02b v1.0.45 DN-B41] seating-orders carries in_flight per round: false before the fire, true once fired and not done', async () => {

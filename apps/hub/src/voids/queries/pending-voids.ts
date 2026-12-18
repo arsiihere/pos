@@ -7,7 +7,9 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import type { PendingVoid } from '../contracts.js';
+import type { WaitingCtx } from '../../orders/queries/seating-orders.js';
 import { pendingVoids, pendingVoidsOfSeating } from '../exports.js';
+import { wsHubFor } from '../../ws/server.js';
 
 const issue = (path: string, message: string) => ({ path: [path], message });
 
@@ -28,14 +30,16 @@ type PendingVoidsQuery = z.infer<typeof PendingVoidsQuery>;
 
 const READERS: readonly Permission[] = ['take-order', 'void-item', 'approve-void'];
 
-function pendingVoidsQuery(ctx: QueryCtx, q: PendingVoidsQuery): { orders: Array<{ order_id: string; voids: PendingVoid[] }> } {
+function pendingVoidsQuery(ctx: QueryCtx, q: PendingVoidsQuery, sessions: WaitingCtx['sessions']): { orders: Array<{ order_id: string; voids: PendingVoid[] }> } {
   const staffId = ctx.session?.staff_id ?? null;
   const granted = staffId !== null && READERS.some((p) => {
     const g = ctx.directory.resolve(staffId, p).grant;
     return g === 'allowed' || g === 'requires_approval';
   });
   if (!granted) throw new DomainError('PERMISSION_DENIED', { permissions: [...READERS] });
-  const map = q.seating_id !== undefined ? pendingVoidsOfSeating(ctx.db, q.seating_id, ctx.state) : pendingVoids(ctx.db, q.order_ids!, ctx.state);
+  // ⚠️ 01d v1.3.41 QA26-5: each void names who it waits for (the requester's card on the table sheet)
+  const who: WaitingCtx = { directory: ctx.directory, sessions };
+  const map = q.seating_id !== undefined ? pendingVoidsOfSeating(ctx.db, q.seating_id, ctx.state, who) : pendingVoids(ctx.db, q.order_ids!, ctx.state, who);
   return { orders: [...map].map(([order_id, voids]) => ({ order_id, voids })) };
 }
 
@@ -46,7 +50,7 @@ export function registerPendingVoidsQuery(app: FastifyInstance): void {
       sessionKind: 'device',
       session: 'required',
       querySchema: PendingVoidsQuery,
-      handle: (ctx, q) => ({ data: pendingVoidsQuery(ctx, q) }),
+      handle: (ctx, q) => ({ data: pendingVoidsQuery(ctx, q, () => wsHubFor(app).connectedSessions()) }),
     }),
   );
 }

@@ -221,7 +221,7 @@ describe('[02b §8 Table view] orders part', () => {
     await flush();
     const rounds = [...s.m.container.querySelectorAll('.rnd')].map((r) => r.querySelector('.rnd__h')?.textContent);
     // open rounds by time (Round 2, Round 3), the served round folded at the end
-    expect(rounds).toEqual(['Round 28:10 PM · AliFood at 8:29 PM', 'Round 38:14 PM · SanaFood at 8:38 PM', 'Round 17:45 PM · AliServed1 item']);
+    expect(rounds).toEqual(['Round 28:10 PM · AliFood at 8:29 PM', 'Round 38:14 PM · SanaFood at 8:38 PM', 'Round 17:45 PM · AliServed1 dish']); // ⚠️ 02a v1.1.33 DN-104: dishes
     const r = s.m.container.querySelector('.rnd[data-order="O2"]')!;
     expect([...r.querySelectorAll('.ol')].map((x) => [x.querySelector('.ol__n b')?.textContent, x.querySelector('.stg')?.textContent ?? null])).toEqual([
       ['Chicken Karahi — Full', 'Cooking'],
@@ -244,6 +244,57 @@ describe('[02b §8 Table view] orders part', () => {
     const s = part({ body: BODY, u3: true });
     await flush();
     expect(s.m.container.querySelector('[data-bill-so-far] span')?.textContent).toBe('Bill so far · before service charge and tax');
+  });
+
+  it('[02b v1.0.47 DN-B52, QA13-19b] a paid seating\'s sheet has no "Bill so far · before service charge and tax"', async () => {
+    const s = part({ body: BODY, u3: true, tiles: [tile('F4', { state: 'NEEDS_CLEANING', live_order_count: 0 })] });
+    await flush();
+    expect(s.m.container.querySelector('[data-bill-so-far]')).toBeNull();
+    expect(s.m.container.textContent).not.toContain('before service charge and tax');
+  });
+
+  // ⚠️ 02b v1.0.56 DN-B74 (QA21-13): T8 — Paye paid and still cooking, Start a new bill, Halwa Puri sent: both rounds
+  // listed, the paid one marked Paid; the order count and Bill so far are the new bill's only
+  it('[02b v1.0.56 DN-B74, QA21-13] a paid round still cooking stays listed beside the new bill, marked Paid, never counted', async () => {
+    const paye = sorder('PAYE', at(19, 50), [sline('Paye', { stage: 'cooking', billed_minor: 120_000 })], { billed: true, billed_at: at(20, 0) });
+    const halwa = sorder('HALWA', at(20, 10), [sline('Halwa', { name: 'Halwa Puri', stage: 'added', billed_minor: 40_000 })]);
+    const s = part({ body: { orders: [halwa, paye], total_minor: 160_000 }, u3: true });
+    await flush();
+    expect([...s.m.container.querySelectorAll('.rnd')].map((r) => r.getAttribute('data-order'))).toEqual(['PAYE', 'HALWA']);
+    expect(s.m.container.querySelector('.rnd[data-order="PAYE"] [data-round-paid]')?.textContent).toBe('Paid');
+    expect(s.m.container.querySelector('.rnd[data-order="HALWA"] [data-round-paid]')).toBeNull();
+    expect(s.m.container.querySelector('.tv__sec')!.textContent).toContain('1 order');
+    expect(s.m.container.querySelector('[data-bill-so-far] b')?.textContent).toBe('Rs 400');
+  });
+
+  it('[02b v1.0.56 DN-B74, QA21-13] once served, the paid round leaves the new bill\'s list (QA7-7)', async () => {
+    const paye = sorder('PAYE', at(19, 50), [sline('Paye', { stage: 'served', served_at: at(20, 5), billed_minor: 120_000 })], { billed: true, billed_at: at(20, 0) });
+    const halwa = sorder('HALWA', at(20, 10), [sline('Halwa', { name: 'Halwa Puri', stage: 'added', billed_minor: 40_000 })]);
+    const s = part({ body: { orders: [halwa, paye], total_minor: 160_000 }, u3: true });
+    await flush();
+    expect([...s.m.container.querySelectorAll('.rnd')].map((r) => r.getAttribute('data-order'))).toEqual(['HALWA']);
+  });
+
+  // ⚠️ 02b v1.0.56 DN-B77 (QA21-30): a bill returned in full closes its unserved food (ItemServed estimated, reason
+  // refunded, 03b KQ14-1): that round, never cooked, read "Served"
+  it('[02b v1.0.56 DN-B77, QA21-30] a refunded seating: the round its return closed reads "Refunded"; a round tapped served before it stays "Served"', async () => {
+    const tapped = sorder('TAP', at(19, 40), [sline('Tea', { stage: 'served', served_at: at(19, 50), served_source: 'tap' })], { billed: true, billed_at: at(20, 0) });
+    const closed = sorder('GONE', at(19, 45), [sline('Paye', { stage: 'served', served_at: at(20, 5), served_source: 'estimated' })], { billed: true, billed_at: at(20, 0) });
+    const s = part({ body: { orders: [tapped, closed], total_minor: 0 }, u3: true, tiles: [tile('F4', { state: 'NEEDS_CLEANING', live_order_count: 0, refunded: true })] });
+    await flush();
+    const head = (id: string) => s.m.container.querySelector(`.rnd[data-order="${id}"] .rnd__h`)!;
+    expect(head('GONE').querySelector('[data-round-refunded]')?.textContent).toBe('Refunded');
+    expect(head('GONE').textContent).not.toContain('Served');
+    expect(head('TAP').querySelector('[data-round-refunded]')).toBeNull();
+    expect(head('TAP').textContent).toContain('Served');
+  });
+
+  it('[02b v1.0.56 DN-B77] not refunded: a system-closed round still reads "Served"', async () => {
+    const closed = sorder('GONE', at(19, 45), [sline('Paye', { stage: 'served', served_at: at(20, 5), served_source: 'estimated' })], { billed: true, billed_at: at(20, 0) });
+    const s = part({ body: { orders: [closed], total_minor: 0 }, u3: true, tiles: [tile('F4', { state: 'NEEDS_CLEANING', live_order_count: 0 })] });
+    await flush();
+    expect(s.m.container.querySelector('[data-round-refunded]')).toBeNull();
+    expect(s.m.container.querySelector('.rnd[data-order="GONE"] .rnd__h')?.textContent).toContain('Served');
   });
 
   it('[02b §8 Table view] waiter: only Mark served', async () => {

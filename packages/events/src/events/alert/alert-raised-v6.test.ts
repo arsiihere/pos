@@ -73,8 +73,9 @@ describe('[01d v1.3.7 §5.4, #123] AlertRaised v6', () => {
     }
     for (const permission of PERMISSIONS) expect(accepts(6, permission), permission).toBe(true);
     for (const version of [1, 2, 3, 4, 5, 6]) expect(accepts(version, 'not-a-permission'), `v${version}`).toBe(false);
-    // the freeze is the list before 01b v1.12 B-5: the live list minus its one new key
-    expect([...ALERT_RAISED_PERMISSIONS_V1_V5]).toEqual(PERMISSIONS.filter((p) => p !== 'hand-over-unpaid'));
+    // the freeze is the list before 01b v1.12 B-5: the live list up to its one new key
+    // [08d P0.5] (owner ruling G-2): 08d row B-1 appends five keys after hand-over-unpaid, so the pre-B-5 list is the prefix
+    expect([...ALERT_RAISED_PERMISSIONS_V1_V5]).toEqual(PERMISSIONS.slice(0, PERMISSIONS.indexOf('hand-over-unpaid')));
   });
 
   it('hand-over-unpaid: v6 accepts it in the permission target arm, base_permission and range_permission; v1–v5 refuse it', () => {

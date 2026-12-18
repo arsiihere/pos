@@ -268,7 +268,14 @@ function handle(ctx: QueryCtx, draft: Draft, clock: Clock, asOfSeq: number): Eta
       ready.set(l.order_item_id, l.eta_ms + paddingOf(state, l.station_id, draft.order_type));
     }
     // promise_ms only, never target_land_ms (03a #9).
-    groups = plan.groups.map((g) => ({ promise_ms: g.promise_ms, keys: [...new Set(g.order_item_ids.map((i) => keyOf.get(i)!))] }));
+    // ⚠️ 05 v1.0.81 QA21-11: a line of a counter station (01a `is_counter`, "ready at once": Chai, done at its fire, 03a
+    // LN-5) is in no promise — the cart shows it "From the counter · Now" and its time never makes "All ready by"
+    // (the ticket's READY NOW, the receipt's "Ready now"); a group left with no line is dropped
+    const counters = new Set(config.stations.filter((s) => s.is_counter === true).map((s) => s.station_id));
+    const counterIds = new Set(plan.lines.filter((l) => counters.has(l.station_id)).map((l) => l.order_item_id));
+    groups = plan.groups
+      .map((g) => ({ promise_ms: g.promise_ms, keys: [...new Set(g.order_item_ids.filter((i) => !counterIds.has(i)).map((i) => keyOf.get(i)!))] }))
+      .filter((g) => g.keys.length > 0);
   }
 
   // Lines in draft order: a refused line lists every key it has with its refusal; the others are SubmitOrder's §3.2

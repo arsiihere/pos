@@ -70,9 +70,14 @@ const tok = (o: Partial<QueueToken> = {}): QueueToken => ({
   ...o,
 });
 
-function setup(o: { views: Record<string, OrderViewBody>; bills: Record<string, unknown>; grants?: Record<string, unknown> }) {
+function setup(o: { views: Record<string, OrderViewBody>; bills: Record<string, unknown>; grants?: Record<string, unknown>; preview?: (order_id: string, lines: unknown) => unknown }) {
   const live = createLiveBus();
   const query = vi.fn(async (path: string) => {
+    // ⚠️ 05 v1.0.93 D7F-3: the hub's remove-preview
+    if (path.startsWith('/queries/remove-preview?') && o.preview !== undefined) {
+      const q = new URLSearchParams(path.split('?')[1]);
+      return { ok: true, data: o.preview(q.get('order_id')!, JSON.parse(q.get('lines')!)) };
+    }
     if (!path.startsWith('/queries/bill?')) return { ok: false, error: { kind: 'network' } };
     const id = new URLSearchParams(path.split('?')[1]).get('order_id')!;
     return o.bills[id] === undefined ? { ok: false, error: { kind: 'api', status: 404, code: 'BILL_NOT_FOUND', details: {} } } : { ok: true, data: o.bills[id] };
@@ -328,7 +333,12 @@ describe('[02b-TK C2-4] remove / cancel from a token', () => {
   const cookingAndNew = () => view('O54', [sl('O54', 'A', 'Paye', 'cooking', { units: 2, live_units: 2 }), sl('O54', 'B', 'Lassi', 'added', { fired: false })]);
 
   it('[02b §3.5, §6.2] before the kitchen starts: Remove → RemoveItems on that order', async () => {
-    const s = setup({ views: { O54: cookingAndNew() }, bills: { O54: bill(null, 'projected', 180_000) }, grants: { 'take-order': { grant: 'allowed', scope: 'branch' } } });
+    const s = setup({
+      views: { O54: cookingAndNew() },
+      bills: { O54: bill(null, 'projected', 180_000) },
+      grants: { 'take-order': { grant: 'allowed', scope: 'branch' } },
+      preview: () => ({ before_minor: 180_000, after_minor: 155_000, paid_minor: 0 }),
+    });
     const command = s.shell.api.command as ReturnType<typeof vi.fn>;
     command.mockResolvedValue({ ok: true, data: { removed: [{ order_item_id: 'B', units: 1 }], cancelled: false, comp_requests_closed: [] } });
     const v = await show(s, tok());
@@ -341,12 +351,70 @@ describe('[02b-TK C2-4] remove / cancel from a token', () => {
     const paye = dlg.querySelector('[data-line="A"]')!;
     expect(paye.querySelector('.tk-step')).toBeNull();
     v.click(v.button('One more Lassi', lassi));
-    expect(dlg.textContent).toContain('Bill goes from Rs 1,800 to');
-    expect(dlg.textContent).toContain('Not paid yet, so no refund.');
+    await flush();
+    expect(dlg.querySelector('.tk-remove__bill')?.textContent).toBe('Bill goes from Rs 1,800 to Rs 1,550. Not paid yet, so no refund.');
+    expect(s.query.mock.calls.map((c) => c[0])).toContain(`/queries/remove-preview?order_id=O54&lines=${encodeURIComponent(JSON.stringify([{ order_item_id: 'B', units: 1 }]))}`);
     v.click(v.button('Remove 1 Lassi', dlg));
     await flush();
     expect(command.mock.calls[0]![0]).toBe('RemoveItems');
     expect(command.mock.calls[0]![1]).toEqual({ order_id: 'O54', lines: [{ order_item_id: 'B', units: 1 }] });
+  });
+
+  it('[05 v1.0.93 D7F-3] the only item removed: the bill line is the hub\'s compute — "to Rs 0", never the tax left over ("Rs 2,088 to Rs 288")', async () => {
+    const only = view('O54', [sl('O54', 'B', 'Lassi', 'added', { fired: false, line_total_minor: 180_000 })]);
+    const s = setup({
+      views: { O54: only },
+      bills: { O54: bill(null, 'projected', 208_800) },
+      grants: { 'take-order': { grant: 'allowed', scope: 'branch' } },
+      preview: () => ({ before_minor: 208_800, after_minor: 0, paid_minor: 0 }),
+    });
+    const v = await show(s, tok());
+    v.click(v.button('Remove / cancel'));
+    const dlg = document.body.querySelector<HTMLElement>('.tk-remove')!;
+    v.click(v.button('One more Lassi', dlg.querySelector('[data-line="B"]')!));
+    await flush();
+    expect(dlg.querySelector('.tk-remove__bill')?.textContent).toBe('Bill goes from Rs 2,088 to Rs 0. Not paid yet, so no refund.');
+  });
+
+  it('[05 v1.0.93 D7F-3 (item 4)] a reopened PAID token: the bill line says what was paid and what goes back, never "Not paid yet"', async () => {
+    const s = setup({
+      views: { O54: cookingAndNew() },
+      bills: { O54: bill(null, 'projected', 0) },
+      grants: { 'take-order': { grant: 'allowed', scope: 'branch' } },
+      preview: () => ({ before_minor: 180_000, after_minor: 155_000, paid_minor: 180_000 }),
+    });
+    const v = await show(s, tok());
+    v.click(v.button('Remove / cancel'));
+    const dlg = document.body.querySelector<HTMLElement>('.tk-remove')!;
+    v.click(v.button('One more Lassi', dlg.querySelector('[data-line="B"]')!));
+    await flush();
+    const text = dlg.querySelector('.tk-remove__bill')?.textContent ?? '';
+    expect(text).toBe('Bill goes from Rs 1,800 to Rs 1,550. Rs 1,800 was paid — give back Rs 250 from the bill.');
+    expect(text).not.toContain('Not paid yet');
+  });
+
+  it('[02b v1.0.64 DN-B90] the token\'s only line removed (the order is cancelled): reason chips first; RemoveItems carries the reason', async () => {
+    const only = view('O54', [sl('O54', 'B', 'Lassi', 'added', { fired: false })]);
+    const s = setup({ views: { O54: only }, bills: { O54: bill(null, 'projected', 20_000) }, grants: { 'take-order': { grant: 'allowed', scope: 'branch' } }, preview: () => ({ before_minor: 20_000, after_minor: 0, paid_minor: 0 }) });
+    const command = s.shell.api.command as ReturnType<typeof vi.fn>;
+    command.mockResolvedValue({ ok: true, data: { removed: [{ order_item_id: 'B', units: 1 }], cancelled: true, comp_requests_closed: [] } });
+    const v = await show(s, tok());
+    v.click(v.button('Remove / cancel'));
+    const dlg = document.body.querySelector<HTMLElement>('.tk-remove')!;
+    expect(dlg.querySelector('[data-remove-reason]')).toBeNull();
+    v.click(v.button('One more Lassi', dlg.querySelector('[data-line="B"]')!));
+    await flush();
+    expect(dlg.querySelector('[data-remove-reason]')).not.toBeNull();
+    const go = v.button('Remove 1 Lassi', dlg);
+    expect(go.getAttribute('aria-disabled')).toBe('true');
+    v.click(go);
+    await flush();
+    expect(command).not.toHaveBeenCalled();
+    v.click(v.button('Customer changed mind', dlg));
+    expect(go.getAttribute('aria-disabled')).toBe('false');
+    v.click(go);
+    await flush();
+    expect(command.mock.calls[0]![1]).toEqual({ order_id: 'O54', lines: [{ order_item_id: 'B', units: 1 }], reason: { reason_code: 'customer_changed_mind' } });
   });
 
   it('[04 §6.1] after the kitchen started: Void, marked for approval when void-item needs it', async () => {
@@ -405,3 +473,17 @@ describe('[02b-TK C2-4] remove / cancel from a token', () => {
   });
 });
 
+
+// ⚠️ 05 v1.0.94 D7G-1 (07 final kit: Fried Fish 1.25 kg read "1×" / blank on the order panel)
+describe('[05 v1.0.94 D7G-1] the order panel shows a weighed line\'s weight', () => {
+  it('"1.25 kg" in the quantity cell of Fried Fish; a piece line "2×"', async () => {
+    const s = setup({
+      views: { O54: view('O54', [sl('O54', 'F', 'Fried Fish', 'cooking', { sale_unit: 'g', quantity: 1_250 }), sl('O54', 'N', 'Naan', 'cooking', { units: 2, live_units: 2, quantity: 2 })]) },
+      bills: { O54: bill(null, 'projected', 180_000) },
+    });
+    const v = await show(s, tok());
+    const q = (id: string) => v.container.querySelector(`[data-line="${id}"] .tk-il__q`)!.textContent;
+    expect(q('F')).toBe('1.25 kg');
+    expect(q('N')).toBe('2×');
+  });
+});

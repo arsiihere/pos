@@ -810,6 +810,52 @@ describe('[05 §3.10, H6-6, H7-3, H8-4, row Q-7] BillClosedEmpty — AddPayment 
     expect(one(`SELECT COUNT(*) FROM invoices WHERE series = 'sale'`)).toBe(1);
   });
 
+  it('[05 v1.0.93 D7F-5, D7F-6] reopened paid token, its line removed, the cash given back: the token keeps its number (never "#0") and AddPayment says the bill closed', async () => {
+    await start();
+    const t = await closedTakeaway('TK');
+    const token = one('SELECT token FROM orders WHERE order_id = ?', t.order_id) as number;
+    expect(token).toBeGreaterThan(0);
+    ok(await reopen(manager, { bill_id: t.bill_id, reason_code: 'customer_returned_item' }));
+    ok(await post(hub, taker, 'remove-items', 'RemoveItems', { order_id: t.order_id, lines: [{ order_item_id: t.line }] }));
+    // the order is cancelled: the reopened bill still says which token it is
+    expect((await view({ bill_id: t.bill_id })).identifier).toBe(`#${token}`);
+    const list = await hub.app.inject({ method: 'GET', url: '/queries/open-bills', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    const row = (list.json() as { data: { bills: Array<{ bill_id: string | null; identifier: string }> } }).data.bills.find((b) => b.bill_id === t.bill_id);
+    expect(row?.identifier).toBe(`#${token}`);
+    const back = ok(await pay(cashier, { bill_id: t.bill_id }, 1, 'cash', 7_000, 'out'));
+    expect(ofType(back, 'BillClosedEmpty')).toHaveLength(1);
+    expect(back.result).toMatchObject({ bill_closed: true });
+    expect((await view({ bill_id: t.bill_id })).identifier).toBe(`#${token}`);
+  });
+
+  it('[05 v1.0.93 D7F-3] remove-preview: "Bill goes from … to …" is the bill RemoveItems then makes (tax and rounding included; the only item → Rs 0)', async () => {
+    await start();
+    const o = takeaway(3, 'RP'); // Rs 90.00 + 16 % 14.40 = Rs 104.40 → Rs 104.00
+    const preview = async (lines: unknown) => {
+      const res = await hub.app.inject({ method: 'GET', url: `/queries/remove-preview?${new URLSearchParams({ order_id: o.order_id, lines: JSON.stringify(lines) }).toString()}`, headers: { authorization: `Bearer ${taker.token}`, 'x-session-token': taker.sessionToken } });
+      expect(res.statusCode, res.body).toBe(200);
+      return (res.json() as { data: { before_minor: number; after_minor: number; paid_minor: number } }).data;
+    };
+    const before = (await view({ order_id: o.order_id })).totals_default.total_minor;
+    expect(before).toBe(10_400);
+    // the only item, every unit: Rs 0 (never the tax left over: "Rs 2,088 to Rs 288")
+    expect(await preview([{ order_item_id: o.line }])).toEqual({ before_minor: 10_400, after_minor: 0, paid_minor: 0 });
+    const one = await preview([{ order_item_id: o.line, units: 1 }]);
+    expect(one).toEqual({ before_minor: 10_400, after_minor: 7_000, paid_minor: 0 });
+    // shown = done: RemoveItems leaves the bill at the preview's figure
+    ok(await post(hub, taker, 'remove-items', 'RemoveItems', { order_id: o.order_id, lines: [{ order_item_id: o.line, units: 1 }] }));
+    expect((await view({ order_id: o.order_id })).totals_default.total_minor).toBe(one.after_minor);
+  });
+
+  it('[05 v1.0.93 D7F-3 (item 4)] remove-preview on a reopened PAID token: paid_minor is what was paid (the dialog says "give back", never "Not paid yet")', async () => {
+    await start();
+    const t = await closedTakeaway('RQ');
+    ok(await reopen(manager, { bill_id: t.bill_id, reason_code: 'customer_returned_item' }));
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/remove-preview?${new URLSearchParams({ order_id: t.order_id, lines: JSON.stringify([{ order_item_id: t.line, units: 1 }]) }).toString()}`, headers: { authorization: `Bearer ${taker.token}`, 'x-session-token': taker.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((res.json() as { data: unknown }).data).toEqual({ before_minor: 7_000, after_minor: 3_500, paid_minor: 7_000 });
+  });
+
   it('[05 #44k (c)] an empty close of a corrections-only bill (another bill open on the seating) → seating_id null, the table state unchanged', async () => {
     await start();
     const s = seated(2);
@@ -1104,8 +1150,14 @@ describe('[05 §3.16, §6.13, B19, R-75; E2E E-4] InvoiceCredited live-only prin
     expect(line).toBeDefined();
     const parsed = JSON.parse(line!) as Record<string, unknown>;
     expect(parsed).toMatchObject({ event_id: credit!.event_id, event_type: 'InvoiceCredited', seating_id: null, reason: 'no_printer' });
-    expect(line).not.toContain('5431');
-    expect(line).not.toContain('Buyer CS');
+    // ⚠️ 05 v1.0.79 G-7: the parsed fields, not the raw line — the line's own `time` (or a ULID) can hold the digits
+    // 5431 (~1 in 1,000 runs); a masked or bare last 4 stands on its own ("****5431", "5431"), never inside a number or id
+    for (const [key, value] of Object.entries(parsed)) {
+      const text = typeof value === 'string' ? value : JSON.stringify(value);
+      expect(text, key).not.toMatch(/(^|[^0-9A-Z])5431([^0-9A-Z]|$)/);
+      expect(text, key).not.toContain(cnic);
+      expect(text, key).not.toContain('Buyer CS');
+    }
   });
 
   it('[05 §3.16] the credit-note fold is 6 statements with 1 line and with 40 lines', async () => {

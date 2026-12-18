@@ -123,6 +123,13 @@ describe('[02a §8 Table map] filters', () => {
     }
   });
 
+  // ⚠️ 02a v1.1.22 DN-69 (QA16-2 MAJOR): counter items alone never count under Food ready (T1, T4, T5, T8, T13)
+  it('[02a v1.1.22 DN-69] QA16-2: a tile with only counter items ready counts under its state, never READY', () => {
+    expect(legendKey(tile('C1', { state: 'ORDERED', seating_id: 'S1', counter_ready_units: 2 }))).toBe('ORDERED');
+    expect(legendKey(tile('C2', { state: 'BILL_REQUESTED', seating_id: 'S2', bill_requested_at: 5, counter_ready_units: 1 }))).toBe('BILL_REQUESTED');
+    expect(stateCounts([tile('C1', { state: 'ORDERED', seating_id: 'S1', counter_ready_units: 2 })]).READY).toBe(0);
+  });
+
   it('[02a v1.1.18 DN-47] (QA12-1) the counter\'s counts read paidState: "Paid · N coming" counts under Cooking, never To clean; "Paid" under To clean; late / ready still first', () => {
     const tiles = [
       tile('P1', { state: 'NEEDS_CLEANING', seating_id: 'S1', food_pending: true, unserved_count: 1 }),
@@ -132,6 +139,85 @@ describe('[02a §8 Table map] filters', () => {
     ];
     expect(tiles.map(legendKey)).toEqual(['ORDERED', 'NEEDS_CLEANING', 'READY', 'LATE']);
     expect(stateCounts(tiles)).toMatchObject({ ORDERED: 1, NEEDS_CLEANING: 1, READY: 1, LATE: 1 });
+  });
+
+  // ⚠️ 02a v1.1.24 DN-76 (QA17-12 MINOR): the Late / Cooking chips count from the tiles' own live late rule
+  // (tileLateMin: now − late_promise_ms), never the map's older late_min — three tiles late = Late 3, at once
+  it('[02a v1.1.24 DN-76] a tile turning late since the map was read: its face reads Late and the chips count it Late, not Cooking', () => {
+    const now = 1_000_000;
+    const tiles = [
+      tile('L1', { state: 'ORDERED', seating_id: 'S1', late_min: 4, late_promise_ms: now - 4 * 60_000 }),
+      tile('L2', { state: 'ORDERED', seating_id: 'S2', late_min: null, late_promise_ms: now - 2 * 60_000 }),
+      tile('L3', { state: 'ORDERED', seating_id: 'S3', late_min: null, late_promise_ms: now + 5 * 60_000 }),
+    ];
+    expect(tiles.map((x) => tileFace(x, now).kind)).toEqual(['late', 'late', expect.not.stringMatching(/^late$/)]);
+    expect(stateCounts(tiles, now)).toMatchObject({ LATE: 2, ORDERED: 1 });
+  });
+
+  // ⚠️ 02a v1.1.24 DN-77 (QA17 NIT 32): one row per table — a paid table whose food is late reads "Late 9 min" once,
+  // never also "Paid · 8 coming"
+  it('[02a v1.1.24 DN-77] NIT 32: T2 paid with its food late is one Needs-you row (Late); paid with food on time stays "Paid · n coming"', () => {
+    const tiles = [
+      tile('T2', { state: 'NEEDS_CLEANING', seating_id: 'S2', food_pending: true, unserved_count: 8, late_min: 9, late_promise_ms: 1 }),
+      tile('T3', { state: 'NEEDS_CLEANING', seating_id: 'S3', food_pending: true, unserved_count: 2 }),
+    ];
+    const rows = needsYou({ tiles, staffId: null, role: 'manager', nowMs: 10, calls: [] });
+    expect(rows.map((r) => [r.table_id, r.kind, r.food ?? false])).toEqual([
+      ['T2', 'late', false],
+      ['T3', 'clean', true],
+    ]);
+  });
+
+  // ⚠️ 02a v1.1.30 DN-93 (QA22-5): T7 handed over at the Pass read "with you · serve now" on the tile but "paid · 3
+  // coming" in Needs you. The row takes its words from the tile's face.
+  it('[02a v1.1.30 DN-93] QA22-5: a paid table the Pass handed food to reads "With you · serve now" in Needs you, as its tile', () => {
+    const tiles = [
+      tile('T7', { state: 'NEEDS_CLEANING', seating_id: 'S7', food_pending: true, unserved_count: 3, handed_units: 3 }),
+      tile('T9', { state: 'NEEDS_CLEANING', seating_id: 'S9', food_pending: true, unserved_count: 1, handed_units: 1, cooking_rounds: 1 }),
+      tile('T3', { state: 'NEEDS_CLEANING', seating_id: 'S3', food_pending: true, unserved_count: 2 }),
+    ];
+    for (const role of ['manager', 'cashier', 'taker'] as const) {
+      const rows = needsYou({ tiles, staffId: null, role, everyone: true, nowMs: 10, calls: [] });
+      const byTable = new Map(rows.map((r) => [r.table_id, r]));
+      expect(tileFace(tiles[0]!, 10).kind, role).toBe('with_you');
+      // ⚠️ 02a v1.1.32 DN-97: its own kind, `with_you` (was a `clean` row carrying `with_you`)
+      expect([byTable.get('T7')?.kind, byTable.get('T9')?.kind], role).toEqual(['with_you', 'with_you']);
+      expect(byTable.get('T7')?.with_you, role).toBe(0);
+      expect(byTable.get('T9')?.with_you).toBe(1);
+      expect(byTable.get('T3')?.with_you).toBeUndefined();
+      expect([byTable.get('T3')?.food, byTable.get('T3')?.count]).toEqual([true, 2]);
+    }
+  });
+
+  it('[02a v1.1.30 DN-93] QA22-5: a paid table whose face reads Late is its Late row for every role (the cashier too), never "Paid · n coming"', () => {
+    const tiles = [tile('T2', { state: 'NEEDS_CLEANING', seating_id: 'S2', food_pending: true, unserved_count: 2, late_promise_ms: 1 })];
+    const rows = needsYou({ tiles, staffId: null, role: 'cashier', nowMs: 10 * 60_000, calls: [] });
+    expect(rows.map((r) => [r.table_id, r.kind])).toEqual([['T2', 'late']]);
+  });
+
+  it('[02a QA19-22] a paid table with food ready is one Needs-you row (Food ready), never also "Paid · n coming"', () => {
+    const tiles = [tile('Family 1', { state: 'NEEDS_CLEANING', seating_id: 'SF', food_pending: true, unserved_count: 3, ready_lines: 2 })];
+    const rows = needsYou({ tiles, staffId: null, role: 'manager', nowMs: 10, calls: [] });
+    expect(rows.map((r) => [r.table_id, r.kind])).toEqual([['Family 1', 'ready']]);
+  });
+
+  it('[02a v1.1.20 DN-60] (QA14-22) the Bill asked chip = Needs you\'s Bill asked rows: an asked table whose face reads Ready / Late first still counts; a joined table once; the chip\'s filter keeps it', () => {
+    const tiles = [
+      tile('T4', { state: 'BILL_REQUESTED', seating_id: 'S4', bill_requested_at: 5, ready_units: 2 }),
+      tile('T5', { state: 'BILL_REQUESTED', seating_id: 'S5', bill_requested_at: 5, late_min: 3, late_promise_ms: 1 }),
+      tile('T6', { state: 'BILL_REQUESTED', seating_id: 'S6', bill_requested_at: 5, joined_table_names: ['T6', 'T7'] }),
+      tile('T7', { state: 'BILL_REQUESTED', seating_id: 'S6', bill_requested_at: 5, joined_table_names: ['T6', 'T7'] }),
+      tile('T8', { state: 'NEEDS_CLEANING', seating_id: 'S8', bill_requested_at: 5 }),
+    ];
+    const rows = needsYou({ tiles, staffId: null, role: 'manager', nowMs: 10, calls: [] }).filter((i) => i.kind === 'bill');
+    expect(rows.map((i) => i.table_id)).toEqual(['T4', 'T5', 'T6']);
+    const c = stateCounts(tiles);
+    expect(c.BILL_REQUESTED).toBe(rows.length);
+    expect(c).toMatchObject({ READY: 1, LATE: 1 });
+    const body: TableMapBody = { as_of_seq: 1, floors: [{ floor_id: 'F1', name: 'F', archived: false, zones: [{ zone_id: 'Z1', name: 'Z', tables: tiles }] }] };
+    const kept = floorSections(body, { floor_id: null, filter: 'all', staffId: null, state: 'BILL_REQUESTED' }).flatMap((x) => x.tiles.map((t) => t.table_id));
+    expect(kept).toEqual(expect.arrayContaining(['T4', 'T5', 'T6']));
+    expect(kept).not.toContain('T8');
   });
 
   it('[02a §8 Table map] counts per state and minutes open from the hub clock', () => {
@@ -186,7 +272,7 @@ describe('[02a §8 Table map] Needs you', () => {
       staffId: 'ST-ALI',
       role: 'taker',
       nowMs: NOW,
-      late: new Map(),
+      
       calls: [],
       ...over,
     });
@@ -195,19 +281,19 @@ describe('[02a §8 Table map] Needs you', () => {
     const tiles = [tile('F4', { state: 'ORDERED', holder: ALI, seating_id: 'S4', late_promise_ms: NOW - 3 * 60_000, next_promise_ms: NOW + 10 * 60_000 })];
     const late = lateOfTiles(tiles, NOW);
     expect(late.get('F4')).toBe(3);
-    const row = base({ tiles, late }).find((i) => i.kind === 'late')!;
+    const row = base({ tiles }).find((i) => i.kind === 'late')!;
     expect(row.at).toBe(NOW - 3 * 60_000);
   });
 
   it('[02a §8 Table map] taker: my tables with Bill asked, late food, plus someone ordering on a table of my zone', () => {
     const tiles = [
       tile('F6', { state: 'BILL_REQUESTED', holder: ALI, bill_requested_at: NOW - 4 * 60_000, seating_id: 'S6' }),
-      tile('F4', { state: 'ORDERED', holder: ALI, seating_id: 'S4' }),
+      tile('F4', { state: 'ORDERED', holder: ALI, seating_id: 'S4', late_promise_ms: NOW - 6 * 60_000 }),
       tile('F7', { state: 'SEATED', holder: BILAL, assignee: ALI, lock: { ...BILAL, mine: false }, seating_id: 'S7' }),
       tile('F8', { state: 'NEEDS_CLEANING', holder: ALI, seating_id: 'S8' }),
       tile('F20', { state: 'BILL_REQUESTED', holder: SARA, bill_requested_at: NOW - 60_000 }),
     ];
-    const items = base({ tiles, late: new Map([['F4', 6]]) });
+    const items = base({ tiles });
     // ⚠️ 02a-DINE DN-4 (lane U1a): sorted by urgency — late, Bill asked, someone ordering, To clean
     expect(items.map((i) => `${i.table_id}:${i.kind}`)).toEqual(['F4:late', 'F6:bill', 'F7:ordering', 'F8:clean']);
     expect(items[1]).toMatchObject({ minutes: 4, mine: true });
@@ -222,7 +308,7 @@ describe('[02a §8 Table map] Needs you', () => {
       tile('F4', { state: 'ORDERED', holder: ALI }),
     ];
     const calls = [{ table_id: 'F4', requester: 'Ali', raised_at: NOW - 2 * 60_000, alert_id: 'C1' }];
-    const items = base({ role: 'waiter', staffId: 'ST-RASHID', tiles, late: new Map([['F4', 6]]), calls });
+    const items = base({ role: 'waiter', staffId: 'ST-RASHID', tiles, calls });
     expect(items.map((i) => `${i.table_id}:${i.kind}`)).toEqual(['F4:call', 'F8:clean']);
   });
 
@@ -239,10 +325,10 @@ describe('[02a §8 Table map] Needs you', () => {
   it('[02b v1.0.41 QA7-23 R7-23] a joined table (T4 + T5) is one line per need, counted once — also once it is paid and waits for cleaning', () => {
     const joined = { joined_table_names: ['T4', 'T5'], primary_table_id: 'T4' };
     const open = [
-      tile('T4', { ...joined, state: 'BILL_REQUESTED', holder: ALI, bill_requested_at: NOW - 60_000, seating_id: 'S45' }),
-      tile('T5', { ...joined, state: 'BILL_REQUESTED', holder: ALI, bill_requested_at: NOW - 60_000, seating_id: 'S45' }),
+      tile('T4', { ...joined, state: 'BILL_REQUESTED', holder: ALI, bill_requested_at: NOW - 60_000, seating_id: 'S45', late_promise_ms: NOW - 3 * 60_000 }),
+      tile('T5', { ...joined, state: 'BILL_REQUESTED', holder: ALI, bill_requested_at: NOW - 60_000, seating_id: 'S45', late_promise_ms: NOW - 3 * 60_000 }),
     ];
-    const items = base({ tiles: open, late: new Map([['T4', 3], ['T5', 3]]) });
+    const items = base({ tiles: open });
     // the row ORDER is 02a-DINE DN-4's (tested there); QA7-23 only asks that each need is listed once
     expect(items.map((i) => `${i.name}:${i.kind}`).sort()).toEqual(['T4 + T5:bill', 'T4 + T5:late']);
     const paid = [tile('T4', { ...joined, state: 'NEEDS_CLEANING', holder: ALI, seating_id: null }), tile('T5', { ...joined, state: 'NEEDS_CLEANING', holder: ALI, seating_id: null })];
@@ -351,7 +437,22 @@ describe('[02a-DINE U1a] floor rules', () => {
       tile('F2', { state: 'BILL_REQUESTED', seating_id: 'S9', holder: ALI, bill_requested_at: NOW - 2 * 60_000, joined_table_names: ['F1', 'F2'] }),
       tile('G4', { state: 'BILL_REQUESTED', seating_id: 'S4', holder: ALI, bill_requested_at: NOW - 9 * 60_000 }),
     ];
-    const items = needsYou({ tiles, staffId: ME, role: 'taker', nowMs: NOW, late: new Map(), calls: [] });
+    const items = needsYou({ tiles, staffId: ME, role: 'taker', nowMs: NOW, calls: [] });
     expect(items.map((i) => `${i.name}:${i.minutes}`)).toEqual(['G4:9', 'F1 + F2:2']);
+  });
+
+  // ⚠️ 02a v1.1.22 DN-72 (QA16-13 MINOR): Everyone shows everyone — a taker's Needs you on Everyone lists every seating's
+  // Food ready / late / Bill asked / To clean rows (with the holder's name); Mine keeps their own
+  it('[02a v1.1.22 DN-72] QA16-13: a taker on Everyone sees every asked bill; on Mine only theirs', () => {
+    const NOW = 10_000_000;
+    const other = { staff_id: 'ST-OWAIS', name: 'Owais' };
+    const tiles = [
+      tile('G4', { state: 'BILL_REQUESTED', seating_id: 'S4', holder: ALI, bill_requested_at: NOW - 9 * 60_000 }),
+      tile('G5', { state: 'BILL_REQUESTED', seating_id: 'S5', holder: other, bill_requested_at: NOW - 3 * 60_000 }),
+    ];
+    const mine = needsYou({ tiles, staffId: ME, role: 'taker', nowMs: NOW, calls: [] });
+    expect(mine.filter((i) => i.kind === 'bill').map((i) => i.name)).toEqual(['G4']);
+    const all = needsYou({ tiles, staffId: ME, role: 'taker', everyone: true, nowMs: NOW, calls: [] });
+    expect(all.filter((i) => i.kind === 'bill').map((i) => `${i.name}:${i.who ?? ''}`)).toEqual(['G4:', 'G5:Owais']);
   });
 });

@@ -1,0 +1,6 @@
+[Unit]
+Description=POS backup pull
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/pos-backup-pull

@@ -106,6 +106,17 @@ describe('[05 v1.0.60 QA7-2 R7-2] the customer display screen', () => {
     expect(view.text()).toContain('Welcome');
   });
 
+  // ⚠️ 05 v1.0.73 QA15-9 (MINOR): the display showed only "Thank you · Rs 329" — the method goes with the amount
+  it('[QA15-9] Paid by one method: "Thank you · Cash · Rs 329"; the reader takes the optional name, refuses an empty one', async () => {
+    expect(readDisplayMessage({ v: 1, kind: 'paid', amount_minor: 32_900, mode_name: 'Cash', lang: 'en' })).toEqual({ v: 1, kind: 'paid', amount_minor: 32_900, mode_name: 'Cash', lang: 'en' });
+    expect(readDisplayMessage({ v: 1, kind: 'paid', amount_minor: 32_900, mode_name: '', lang: 'en' })).toBeNull();
+    view.render(<CustomerDisplay />);
+    deliver({ v: 1, kind: 'paid', amount_minor: 61_700, mode_name: 'Card · HBL', lang: 'en' });
+    await flush(5);
+    expect($('[data-cd-method]')!.textContent).toBe('Card · HBL · ');
+    expect($('[data-cd-thanks]')!.textContent).toContain('Rs 617');
+  });
+
   it('a new pay replaces the thanks at once (the next bill, never the last one)', async () => {
     view.render(<CustomerDisplay />);
     deliver({ v: 1, kind: 'paid', amount_minor: 125_500, lang: 'en' });
@@ -127,6 +138,13 @@ describe('[05 v1.0.60 QA7-2 R7-2] the desk\'s sender', () => {
     { mode_id: 'cash', name: 'Cash', kind: 'cash', qr: null },
     { mode_id: 'easypaisa', name: 'Easypaisa', kind: 'static_qr', qr: { url: '/assets/payment-qr/easypaisa?v=1', sha256: 'x' } },
   ] as never[];
+
+  it('[QA15-9] paid with its method → the thanks names it', () => {
+    const d = createDeskDisplay({ modes: () => modes, lang: () => 'en' });
+    d.show({ kind: 'paid', amount_minor: 32_900, mode_id: 'cash' });
+    d.close();
+    expect(Channel.sent[0]).toEqual({ v: 1, kind: 'paid', amount_minor: 32_900, mode_name: 'Cash', lang: 'en' });
+  });
 
   it('pay → the mode and amount; paid → thanks; null → idle; clear / close → idle', () => {
     const d = createDeskDisplay({ modes: () => modes, lang: () => 'en' });

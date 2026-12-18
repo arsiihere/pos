@@ -50,10 +50,10 @@ describe('bind dialog (05a K-2, 03b-D03)', () => {
     const rows = [...dialog().querySelectorAll<HTMLElement>('[data-device]')];
     expect(rows.map((r) => r.dataset['device'])).toEqual(['T-PASS', 'T-DEGH', 'T5', 'PH1']);
     expect(rows.map((r) => r.querySelector('a')?.getAttribute('href'))).toEqual([
-      '/staff/#/devices?edit=T-PASS',
-      '/staff/#/devices?edit=T-DEGH',
-      '/staff/#/devices?edit=T5',
-      '/staff/#/devices?edit=PH1',
+      '/admin#edit=T-PASS',
+      '/admin#edit=T-DEGH',
+      '/admin#edit=T5',
+      '/admin#edit=PH1',
     ]);
     expect(dialog().querySelector('.pos-tile')).toBeNull();
     expect(() => m.button('Save', dialog())).toThrow();

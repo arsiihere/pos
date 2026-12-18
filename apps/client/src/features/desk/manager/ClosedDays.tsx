@@ -8,7 +8,7 @@ import { Chip, Money } from '../parts';
 import { dt } from '../i18n';
 import { money } from '../format';
 import type { ClosedDayRow } from '../data/manager-types';
-import { Back, dayLabel, LoadFailed, MgrRoot, printToast, reportLabel, loadFailed } from './parts';
+import { Back, closedDayLabel, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
 import type { ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-22 (frame ClosedDays, "was Z reports"; gen/frames_mgr.py `closed_days`): one row per closed day —
@@ -48,7 +48,7 @@ export function ClosedDays(p: ReportProps) {
     setBusy(true);
     const r = await data.printDay(row.business_date);
     setBusy(false);
-    p.toast(printToast(r));
+    followReport(r, p.toast, p.jobs); // ⚠️ 05 v1.0.71 QA13-13
   };
   const diff = (df: number) => (df === 0 ? <Chip tone="ok">0</Chip> : <Chip tone={df < 0 ? 'danger' : 'warn'}>{df < 0 ? money(df) : `+${money(df)}`}</Chip>);
   const printed = (row: ClosedDayRow) =>
@@ -92,7 +92,8 @@ export function ClosedDays(p: ReportProps) {
                 {rows.map((r, i) => (
                   <tr key={r.z_no} className={i === sel ? 'is-sel' : undefined} onClick={() => setSel(i)}>
                     <td>
-                      <b dir="ltr">{dayLabel(r.business_date)}</b>
+                      {/* ⚠️ 05 v1.0.84 QA22-8: two business days on one date — the day names its DR number ("12 Dec · DR-0003") */}
+                      <b dir="ltr">{closedDayLabel({ ...r, shared: rows.some((o) => o.business_date === r.business_date && o.z_no !== r.z_no) })}</b>
                     </td>
                     <td className="mono" dir="ltr">
                       {reportLabel(r.z_no)}
@@ -118,7 +119,8 @@ export function ClosedDays(p: ReportProps) {
               </tbody>
             </table>
             {/* ⚠️ 05 v1.0.65 QA10-17 (R10-17): a tapped closed day OPENS — its day report below the list (desk and phone) */}
-            {rows[sel] !== undefined && <DayReport business_date={rows[sel].business_date} utcOffsetMs={p.utcOffsetMs} />}
+            {/* ⚠️ 05 v1.0.74 QA16-1: the TAPPED row's report — by its DR number, never by its date (two closes on 8 Dec showed DR-0002 for DR-0001) */}
+            {rows[sel] !== undefined && <DayReport key={rows[sel].z_no} business_date={rows[sel].business_date} z_no={rows[sel].z_no} utcOffsetMs={p.utcOffsetMs} />}
             {next !== null && (
               <button type="button" className="tk-btn tk-btn--block" onClick={() => void load(next)}>
                 {t('billing.report.older')}
@@ -131,24 +133,27 @@ export function ClosedDays(p: ReportProps) {
   );
 }
 
-/** ⚠️ 05 v1.0.65 QA10-17: the selected closed day's report (the stored Z, `GET /queries/z-reports?business_date`) */
-function DayReport({ business_date, utcOffsetMs }: { business_date: string; utcOffsetMs: number }) {
-  const shell = useContext(ShellContext);
+/** ⚠️ 05 v1.0.65 QA10-17: the selected closed day's report (the stored Z, `GET /queries/z-reports?business_date`);
+ *  ⚠️ 05 v1.0.74 QA16-1: the one with this DR number (`z_no`) */
+function DayReport({ business_date, z_no, utcOffsetMs }: { business_date: string; z_no: number; utcOffsetMs: number }) {
+  // ⚠️ 05 v1.0.80 QA19-2: keyed on the shell's transport, never on the shell value — a new value (alerts, clock,
+  // online) read the report again and drew it empty, so the list collapsed and the scroll jumped back to the top
+  const api = useContext(ShellContext)?.api ?? null;
   const [z, setZ] = useState<ZReportView | null>(null);
   useEffect(() => {
-    if (shell === null) return;
+    if (api === null) return;
     let live = true;
     setZ(null);
-    void billingApi(shell.api as unknown as BillingTransport)
-      .zReportOf(business_date)
-      .then((r) => live && r.ok && setZ(r.data.data.reports[0] ?? null));
+    void billingApi(api as unknown as BillingTransport)
+      .zReportByNo(business_date, z_no)
+      .then((r) => live && r.ok && setZ(r.data));
     return () => {
       live = false;
     };
-  }, [shell, business_date]);
+  }, [api, business_date, z_no]);
   if (z === null) return null;
   return (
-    <section className="dk-card" data-day-report={business_date}>
+    <section className="dk-card" data-day-report={business_date} data-day-report-no={z_no}>
       <ReportBody report={z.report} names={z.staff_names} offset={utcOffsetMs} retry={null} />
     </section>
   );

@@ -1,6 +1,6 @@
 // owned by lane T, task 27a3 (was the W0.6 stub)
 import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { currentBillOrders } from './current-bill';
+import { currentBillOrders, paidStillCooking } from './current-bill';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
@@ -21,12 +21,15 @@ import { releasable } from '../late/ReleaseSheet';
 import { lateCards, LateAlertsContext, type SlipRef } from '../late/late-groups';
 import { money, MONEY_DIR } from '../money';
 import { queueOf } from '../queue/enqueue';
-import { LineActions, servedCandidatesOf, type LineOrder } from '../view/LineActions';
+import { MarkServedSheet } from '../actions/MarkServedSheet';
+import { enqueueMeta, LineActions, servedCandidatesOf, type LineOrder } from '../view/LineActions';
 import { isWeightPending } from '../view/stage';
 import { concerns, createLiveReader, idsOf, ORDER_FRAMES, SEATING_FRAMES, type LiveReader } from './refetch';
 import { allServed, QueuedRound, Round } from './Round';
 import { ZoneUndo } from './ZoneUndo';
 import { groupParts } from '../view/parts';
+import { paidState } from '../../tables/paid-state';
+import { preTicked, serveWhere } from '../../tables/sheet/u3-model';
 
 // 02b v1.0.11 §8 Table view, Zone items, Late cards (02-S06 TableView*, ZoneUndo*, 02b-C04): the orders part of 02a's
 // table sheet for one seating — late cards on top (O18 / Q-10), then "Orders · n orders · Rs total · + n to weigh",
@@ -50,7 +53,7 @@ const lastRead = new Map<string, { body: SeatingOrdersBody; at: number }>();
 /** tests: forget the page's reads */
 export const resetLastReads = (): void => lastRead.clear();
 
-export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRounds, onOrders, u3 = false }: OrdersPartProps) => {
+export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRounds, onOrders, u3 = false, serveOpen = false, onServeClose }: OrdersPartProps) => {
   const shell = useShell();
   const rows = useContext(LateAlertsContext);
   const drafts = useDrafts();
@@ -162,13 +165,23 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
 
   const tiles = tilesOf(shell.live.part('tables'));
   const names = table_ids.map((id) => tiles.find((x) => x.table_id === id)?.name ?? null).filter((x): x is string => x !== null);
+  const primaryTile = tiles.find((x) => x.table_id === primary_table_id);
+  const paidHere = primaryTile !== undefined && primaryTile.seating_id === seating_id && paidState(primaryTile) !== null;
+  // ⚠️ 02b v1.0.56 DN-B77 (QA21-30): the seating's bills were returned in full (02a DN-58's `refunded`)
+  const refundedHere = paidHere && primaryTile !== undefined && primaryTile.refunded === true;
   const ident = names.length > 0 ? names.join(' + ') : (tiles.find((x) => x.table_id === primary_table_id)?.name ?? '—');
   const caught = shell.live.part('orders') as OrdersCatchUp | undefined;
   const slips = caught?.open_slips === undefined && liveSlips === null ? undefined : [...(caught?.open_slips ?? []).filter((s) => !(liveSlips ?? []).some((x) => x.alert_id === s.alert_id)), ...(liveSlips ?? [])];
 
   // 02b v1.0.21 §8 (STAB-5): a split line's parts show as one row per stage (groupParts); the commands name the parts
   // ⚠️ 02b v1.0.41 QA7-7 (R7-7): only the CURRENT bill's orders — a paid bill's rounds never show beside the new bill's
-  const orders = useMemo(() => currentBillOrders(body?.orders ?? []).sort((a, b) => a.placed_at - b.placed_at).map((o) => ({ ...o, lines: groupParts(o.lines) })), [body]);
+  // ⚠️ 02b v1.0.56 DN-B74 (QA21-13): plus an earlier paid round whose food is still to come (marked Paid, never counted)
+  const orders = useMemo(
+    () => [...currentBillOrders(body?.orders ?? []), ...paidStillCooking(body?.orders ?? [])].sort((a, b) => a.placed_at - b.placed_at).map((o) => ({ ...o, lines: groupParts(o.lines) })),
+    [body],
+  );
+  const billCount = useMemo(() => currentBillOrders(body?.orders ?? []).length, [body]);
+  const paidEarlier = useMemo(() => new Set(paidStillCooking(body?.orders ?? []).map((o) => o.order_id)), [body]);
   // the hub's seating total while the seating has one bill (DB-41 and all); after a paid bill, the current bill's lines
   const shownTotal = useMemo(() => (body === null ? 0 : body.orders.every((x) => !x.billed) ? body.total_minor : billTotalOf(currentBillOrders(body.orders))), [body]);
   // 04 §8 Pending tag: pending-voids with every read of the seating's orders. ⚠️ 05 v1.0.47 QA-24 (F21, DB-41): the
@@ -211,7 +224,12 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
     );
     // liveKey names every order's state; ident and the seating change with seating_id
   }, [liveKey, ident, seating_id, onRounds === undefined]);
-  const candidates = orders.flatMap((o, i) => servedCandidatesOf(o.lines).map((c) => ({ ...c, round: fill(t('order.round'), { n: String(i + 1) }) })));
+  // ⚠️ 02a v1.1.31 DN-96 (3) (QA23-1 with QA16-2): Mark served pre-ticks only what the Pass handed over (and the
+  // counter's) — the same serveWhere as the sheet; a dish done at the Pass is listed unticked, tickable on purpose
+  const serveTile = primaryTile !== undefined && primaryTile.seating_id === seating_id ? primaryTile : null;
+  const candidates = orders.flatMap((o, i) =>
+    servedCandidatesOf(o.lines).map((c) => ({ ...c, ready: preTicked(c.line as SeatingLine, serveTile), round: fill(t('order.round'), { n: String(i + 1) }) })),
+  );
   const cards = lateCards({
     orders,
     slips,
@@ -264,6 +282,20 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
 
   return (
     <>
+      {/* ⚠️ 02a v1.1.33 DN-102 (QA25T-15): the Serve slot's Mark served — the seating's candidates, pre-ticked as a line's */}
+      {serveOpen && candidates.length > 0 && (
+        <MarkServedSheet
+          ident={ident}
+          candidates={candidates}
+          meta={(label) => enqueueMeta({ seating_id, table_id: primary_table_id }, label)}
+          onClose={() => onServeClose?.()}
+          onDone={() => {
+            onServeClose?.();
+            reread();
+          }}
+          onChanged={reread}
+        />
+      )}
       {shown.map((card) => (
         <LateCard
           key={card.key}
@@ -282,7 +314,7 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
             fill(t('tv.updated'), { time: timeText(readAt, offset) })
           ) : body !== null && orders.length > 0 ? (
             <>
-              {fill(t('tv.n_orders'), { n: String(orders.length) })}
+              {fill(t('tv.n_orders'), { n: String(billCount) })}
               {/* ⚠️ 02a v1.1.15 DN-22: the U3 sheet shows the total under the rounds ("Bill so far") */}
               {!u3 && (
                 <>
@@ -322,11 +354,17 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           controls={controls(o)}
           below={below}
           forceOpen={forced === o.order_id}
+          paidEarlier={paidEarlier.has(o.order_id)}
+          refunded={refundedHere}
+          // ⚠️ 02a v1.1.33 DN-103 (QA25T-16): the chip reads the hand-over first (`serveWhere`, the ready box's function)
+          placeOf={(l) => (serveTile?.handed_item_ids === undefined ? null : serveWhere(l, serveTile))}
           // ⚠️ 02b v1.0.38 S6b: Send on a held round (queued like any command; the frame re-reads the rounds)
           onSendHeld={(order_id) => void shell.enqueue('SendHeldOrder', { order_id }, { label: `${t(o.held_after === 'karahi' ? 'dn.held.send_naan' : 'dn.held.send_now')} · ${fill(t('order.round'), { n: String(numberOf.get(order_id) ?? 0) })}` }).then(() => reread())}
         />
       ))}
-      {u3 && body !== null && orders.length > 0 && (
+      {/* ⚠️ 02b v1.0.47 DN-B52 (QA13-19b NIT): a paid seating's sheet never reads "Bill so far · before service charge
+          and tax" — the bill is closed (02a DN-47's paidState, the tile's own rule) */}
+      {u3 && body !== null && orders.length > 0 && !paidHere && (
         <div className="dn-tot" data-bill-so-far="">
           <span>{t('dn.total')}</span>
           <b className="money num" dir={MONEY_DIR}>

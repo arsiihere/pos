@@ -20,7 +20,7 @@
 // The Z list is 1 statement with a cursor (F §6.3), the stored `ZReportIssued.report` and its staff names, and
 // (05 v1.0.32 R-93) each Z's `print` state in the same statement.
 // Logs carry ids only: `buildReport`'s warnings go to the hub log as { code, reopen_id, credit_invoice_id }.
-import { unbilledOrders, type UnbilledOrder } from '../lanes/day-close.js';
+import { heldItems, kitchenOpen, unbilledOrders, type HeldBill, type KitchenOpen, type UnbilledOrder } from '../lanes/day-close.js';
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
 import { buildReport, DomainError, type ReportDocInput, type ReportInput, type ReportWarning } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
@@ -34,7 +34,7 @@ import type { DocumentJobState } from '../../print/document-jobs.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { hubBilling } from '../defaults.js';
 import { deskReport, afterCloseOfShift, notReceivedOfShift } from './desk-money.js';
-import { deskIdentifier, openBills } from './open-bills.js';
+import { deskIdentifier, openBills, type OpenBillRow } from './open-bills.js';
 import { NOT_PRINTED_WHEN } from '../../print/not-printed.js';
 
 type Warn = (w: ReportWarning) => void;
@@ -52,7 +52,11 @@ SELECT i.invoice_id, i.series, i.bill_id, i.ref_invoice_id, i.subtotal_minor, i.
        CASE WHEN i.series = 'sale' AND i.discount_minor > 0 THEN (
          SELECT json_object('reason_code', json_extract(e.payload, '$.reason_code'),
                 'requester_staff_id', json_extract(e.payload, '$.requester_staff_id'),
-                'approver_staff_id', json_extract(e.payload, '$.approver_staff_id'))
+                'approver_staff_id', json_extract(e.payload, '$.approver_staff_id'),
+                -- ⚠️ 05 v1.0.79 QA18-8: the decision, so a split bill's parts count its discount once
+                'decision_id', e.event_id,
+                -- ⚠️ 07 v0.9.1 §4.3 row 1 (05 patch, owner Y-4; R29 additive): when it was decided
+                'at', e.recorded_at)
            FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = i.bill_id AND e.seq < f.ord AND e.event_type = 'DiscountApplied'
           ORDER BY e.seq DESC LIMIT 1) END AS discount,
        CASE WHEN i.series = 'credit' THEN COALESCE(
@@ -99,7 +103,9 @@ SELECT s.shift_id, s.staff_id, s.float_minor, s.counted_minor, s.variance_minor,
        s.variance_state,
        (SELECT json_group_array(json_object('mode_id', t.mode_id, 'taken_by_staff_id', t.taken_by_staff_id,
                'in_minor', t.in_minor, 'out_minor', t.out_minor, 'change_minor', t.change_minor))
-          FROM shift_takings t WHERE t.shift_id = s.shift_id) AS takings
+          FROM shift_takings t WHERE t.shift_id = s.shift_id) AS takings,
+       -- ⚠️ 07 v0.9.1 §4.3 row 7 (05 patch, owner Y-4; R29 additive): the counter's reason, statement 4's own subquery
+       (SELECT json_extract(e.payload, '$.reason_code') FROM events e WHERE e.stream_type = 'shift' AND e.stream_id = s.shift_id AND e.event_type = 'ShiftDifferenceExplained' ORDER BY e.seq DESC LIMIT 1) AS reason_code
 FROM shifts s WHERE s.business_date = @day AND s.opened_at >= @opened_at -- R-85: shifts of this session (no shift spans a close)
 ORDER BY s.shift_id`;
 interface ShiftRow {
@@ -119,6 +125,8 @@ interface ShiftRow {
   /** ⚠️ 05 v1.0.62 QA9-20 */
   opened_at: number;
   closed_at: number | null;
+  /** ⚠️ 07 v0.9.1 §4.3 row 7: the latest ShiftDifferenceExplained reason (null: none) */
+  reason_code: string | null;
 }
 
 // 3. Petty cash on the day's shifts (petty_cash_shift) + every advance not settled (petty_cash_open).
@@ -161,22 +169,49 @@ interface SignoffRow {
 // 5. The day's audit rows (audit_entries_action) for voids, comps, comp removals, reopens, credits and full refunds,
 // with the events they map (by event_id), after the day's BusinessDayOpened seq; a BillClosedEmpty with the totals of
 // its credit invoices.
+// ⚠️ 05 v1.0.80 QA19-21: a return's credit (InvoiceCredited with `return_id`) that leaves every live sale invoice of its
+// bill returned in full (by units, its own and the earlier returns' lines) is a full refund too, with the totals of the
+// bill's return credits up to it (`credit_totals`) and whether one of them has not been given back yet (`unrefunded`:
+// the X counts a return's credit once its money went back, R2-Q2). Statement 5 stays one statement.
+// ⚠️ 05 v1.0.86 QA23-7: only when every return of the bill up to it was a Whole bill ask (`whole_bill` in its request's
+// values, return-items `wholeBillAsk`) — a bill emptied by item returns is not a full refund.
+const RETURN_CREDITS = `FROM bill_returns br JOIN invoices c ON c.invoice_id = br.credit_invoice_id
+          WHERE br.bill_id = json_extract(e.payload, '$.bill_id') AND c.number <= json_extract(e.payload, '$.number')`;
 const DAY_EVENTS = `
 SELECT e.seq, e.event_id, e.event_type, e.payload,
+       a.recorded_at, -- ⚠️ 07 v0.9.1 §4.3 row 3 (05 patch, owner Y-4; R29 additive): a reopen's time
        CASE WHEN e.event_type = 'BillClosedEmpty' THEN (
          SELECT json_group_array(c.total_minor) FROM invoices c
-          WHERE c.invoice_id IN (SELECT value FROM json_each(e.payload, '$.credit_invoice_ids'))) END AS credit_totals
+          WHERE c.invoice_id IN (SELECT value FROM json_each(e.payload, '$.credit_invoice_ids')))
+            WHEN e.event_type = 'InvoiceCredited' AND json_extract(e.payload, '$.return_id') IS NOT NULL AND NOT EXISTS (
+         SELECT 1 FROM invoices s, json_each(s.doc_json, '$.lines') l
+          WHERE s.bill_id = json_extract(e.payload, '$.bill_id') AND s.series = 'sale' AND s.credited_by IS NULL
+            AND json_extract(l.value, '$.units') > (
+              SELECT COALESCE(SUM(rl.units), 0) FROM bill_returns br JOIN bill_return_lines rl ON rl.return_id = br.return_id
+                JOIN invoices c ON c.invoice_id = br.credit_invoice_id
+               WHERE br.invoice_id = s.invoice_id AND rl.order_item_id = json_extract(l.value, '$.order_item_id')
+                 AND c.number <= json_extract(e.payload, '$.number')))
+            -- ⚠️ 05 v1.0.86 QA23-7: and every return of the bill up to it was a Whole bill ask (never item returns)
+            AND NOT EXISTS (
+         SELECT 1 ${RETURN_CREDITS} AND NOT EXISTS (
+           SELECT 1 FROM alerts al WHERE al.alert_id = br.alert_id AND json_extract(al.values_json, '$.whole_bill') = 1)) THEN (
+         SELECT json_group_array(c.total_minor) ${RETURN_CREDITS}) END AS credit_totals,
+       CASE WHEN e.event_type = 'InvoiceCredited' AND json_extract(e.payload, '$.return_id') IS NOT NULL THEN EXISTS (
+         SELECT 1 ${RETURN_CREDITS} AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded
 FROM audit_entries a JOIN events e ON e.event_id = a.event_id
-WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_reopened', 'invoice_credited', 'bill_closed_empty')
+WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_reopened', 'invoice_credited', 'bill_closed_empty', 'held_removed')
   AND a.recorded_at >= @opened_at
   AND a.seq > (SELECT MAX(d.seq) FROM audit_entries d WHERE d.action = 'day_opened')
 ORDER BY e.seq`;
 interface DayEventRow {
   seq: number;
   event_id: string;
+  /** ⚠️ 07 v0.9.1 §4.3 row 3: the audit row's recorded_at */
+  recorded_at: number;
   event_type: string;
   payload: string;
   credit_totals: string | null;
+  unrefunded: number;
 }
 
 // 6. Carried forward: live payments on the open splits of the open bills (bills_open, bill_payments_split), with the
@@ -280,7 +315,10 @@ const Z_PRINT = `
 const Z_LIST = `
 SELECT z.business_date, z.z_no, z.issued_at, z.report_json,
        (SELECT json_group_object(n.staff_id, n.display_name) FROM staff_names n
-         WHERE n.staff_id IN (SELECT j.value FROM json_tree(z.report_json) j WHERE j.key IN ${STAFF_KEYS} AND j.type = 'text')) AS names,
+         WHERE n.staff_id IN (SELECT j.value FROM json_tree(z.report_json) j WHERE j.type = 'text' AND (j.key IN ${STAFF_KEYS}
+           -- ⚠️ 05 v1.0.73 QA15-7: + who marked wallet money Not received (an array: its elements' key is their index) and
+           -- the after-close entries' actor (reportStaffIds' ids, as the X)
+           OR j.path LIKE '%."marked_by"' OR j.path LIKE '%.marked_by' OR j.key = 'by_staff_id'))) AS names,
        ${Z_PRINT} AS print_json,
        -- ⚠️ 05 v1.0.50 QD-13 (R3-25): who closed the day — the actor of the Z's own audit row (audit_entries_action)
        (SELECT n.display_name FROM audit_entries a LEFT JOIN staff_names n ON n.staff_id = a.actor_staff_id
@@ -342,7 +380,14 @@ function orderLabel(o: OrderFacts, tableName: ReadonlyMap<string, string>, day: 
  * The `buildReport` input of one day, from statements 1–6 (+ 7–9 for an X, 05 v1.0.40 DG-12): X 9, Z 6, fixed whatever the number of
  * invoices, shifts, payments or events. Names are not read (the report carries staff ids only, H16-5).
  */
-export function loadReportInput(db: Database.Database, config: BranchConfig, day: ReportDay): ReportInput {
+/**
+ * ⚠️ 07 v0.9.1 §4.3 row 9 (05 patch, owner Y-4): the report input plus the X's open-bills rows (§6.2's own list, the rows
+ * statements 7–9 already read; [] for a Z). Never in the report: 07's owner fold reads it (ages and labels) and drops
+ * `identifier`, `customer_name` and `phone_last4` (07 §7.5).
+ */
+export type LoadedReportInput = ReportInput & { open_bill_rows: readonly OpenBillRow[] };
+
+export function loadReportInput(db: Database.Database, config: BranchConfig, day: ReportDay): LoadedReportInput {
   const billing = hubBilling(config);
   const modeName = new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
   const categoryName = new Map(billing.settings.petty_categories.map((c) => [c.category_id, c.name]));
@@ -403,9 +448,11 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const voids: Array<ReportInput['voids'][number]> = [];
   const comps: Array<{ value_minor: number }> = [];
   const comp_removals: Array<{ comp_minor: number }> = [];
-  const reopens: Array<{ reopen_id: string; requester_staff_id: string; approver_staff_id: string | null; credit_invoice_ids: string[] }> = [];
+  const reopens: Array<{ reopen_id: string; requester_staff_id: string; approver_staff_id: string | null; credit_invoice_ids: string[]; at: number }> = [];
   const lastReopen = new Map<string, (typeof reopens)[number]>();
   const full_refunds: Array<{ bill_id: string; credit_totals_minor: number[] }> = [];
+  // ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive)
+  const held_removed: Array<{ amount_minor: number }> = [];
   for (const e of eventRows) {
     const pl = JSON.parse(e.payload) as Record<string, unknown>;
     switch (e.event_type) {
@@ -429,6 +476,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
           requester_staff_id: pl['requester_staff_id'] as string,
           approver_staff_id: (pl['approver_staff_id'] as string | null | undefined) ?? null,
           credit_invoice_ids: [] as string[],
+          at: e.recorded_at, // ⚠️ 07 v0.9.1 §4.3 row 3
         };
         reopens.push(r);
         lastReopen.set(pl['bill_id'] as string, r);
@@ -437,10 +485,21 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       case 'InvoiceCredited':
         // ⚠️ 05 v1.0.41 DB-12: a return's partial credit (`return_id`) belongs to no reopen
         if (pl['return_id'] === undefined) lastReopen.get(pl['bill_id'] as string)?.credit_invoice_ids.push(pl['invoice_id'] as string);
+        // ⚠️ 05 v1.0.80 QA19-21: the return that leaves the bill returned in full ("Whole bill", or the last of several)
+        else if (e.credit_totals !== null && !(day.kind === 'x' && e.unrefunded === 1))
+          full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: JSON.parse(e.credit_totals) as number[] });
         break;
-      case 'BillClosedEmpty':
-        full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: e.credit_totals === null ? [] : (JSON.parse(e.credit_totals) as number[]) });
+      case 'HeldLinesRemoved':
+        held_removed.push({ amount_minor: pl['amount_minor'] as number });
         break;
+      case 'BillClosedEmpty': {
+        // ⚠️ 05 v1.0.93 D7F-7 (07 QA4: "full refunds 3" for one refund and two cancellations): a full refund credits a sale
+        // invoice; a bill closed empty with none (an order cancelled before payment) is no refund
+        const invoices = pl['credit_invoice_ids'];
+        if (Array.isArray(invoices) && invoices.length > 0)
+          full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: e.credit_totals === null ? [] : (JSON.parse(e.credit_totals) as number[]) });
+        break;
+      }
     }
   }
 
@@ -501,6 +560,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     comps,
     comp_removals,
     voids,
+    held_removed,
     reopens,
     full_refunds,
     petty: pettyRows
@@ -519,6 +579,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       variance_state: s.variance_state,
       opened_at: s.opened_at, // ⚠️ 05 v1.0.62 QA9-20 (R9-20)
       closed_at: s.closed_at,
+      reason_code: s.reason_code, // ⚠️ 07 v0.9.1 §4.3 row 7
       // ⚠️ 05 v1.0.57 P8 (R6-10): the After close lines (Not received after the shift closed), names from the settings;
       // ⚠️ 05 v1.0.59 QA7-1 (R7-1): each with the manager who marked it (the sign-off; no request)
       after_close: (JSON.parse(s.after_close ?? '[]') as Array<{ mode_id: string; amount_minor: number; by_staff_id: string }>).map((a) => ({ mode_name: modeName.get(a.mode_id) ?? a.mode_id, amount_minor: a.amount_minor, by_staff_id: a.by_staff_id })),
@@ -533,6 +594,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     ...(brought_bills === undefined ? {} : { brought_bills }),
     brought_forward,
     carried_forward,
+    open_bill_rows: openRows, // ⚠️ 07 v0.9.1 §4.3 row 9: X only; buildReport never copies it
   };
 }
 
@@ -593,6 +655,18 @@ export interface XReportLiveView extends XReportView {
   /** ⚠️ 05 v1.0.65 QA10-8 (R10-8; additive, R29): the day close's own unpaid list (the guard's `unbilled_orders`, with
    *  every order id), so the checklist is red from the start and offers Carry at once */
   unbilled_orders: UnbilledOrder[];
+  /** ⚠️ 05 v1.0.72 QA14-10 (lead Q2; additive, R29): when the previous business day closed (its Z's `issued_at`); null =
+   *  no earlier Z. The Money trail starts here, so a mark made between days ("After close") is on Day 2's trail */
+  prev_closed_at: number | null;
+  /** ⚠️ 05 v1.0.72 QA14-21 (additive, R29): the previous business day — its date and Z number (same statement); null = none.
+   *  On a day with the same date the header names this day by its report number (DR-n+1) */
+  prev_day: { business_date: string; z_no: number } | null;
+  /** ⚠️ 05 v1.0.74 QA16-17 (additive, R29): the held (unsent) rounds the day close refuses over (the guard's own
+   *  `held_items` list) — the checklist names them up front, never only after Carry or Close was tried */
+  held_orders: HeldBill[];
+  /** ⚠️ 05 v1.0.76 QA17-19 (additive, R29): the kitchen still working — paid lines not fired, cooking, not served /
+   *  handed over, late — the day-close checklist's "Kitchen still working" */
+  kitchen_open: KitchenOpen;
 }
 
 /** 05 v1.0.32 §6.26 (R-93): the state of a Z's latest print job; 'expired' = its 03c row was swept by retention. */
@@ -615,13 +689,14 @@ export interface ZReportView extends XReportView {
   closed_by_name: string | null;
 }
 
-function requireViewReports(directory: StaffDirectory, staffId: string | null): void {
+// ⚠️ Changed by 08c v1.1 (00 row H-1): exported for the hub admin Food cost reads (08 Part C §6.5, §6.6).
+export function requireViewReports(directory: StaffDirectory, staffId: string | null): void {
   const grant = staffId === null ? 'not_granted' : directory.resolve(staffId, 'view-reports').grant;
   if (grant !== 'allowed' && grant !== 'requires_approval') throw new DomainError('PERMISSION_DENIED', { permission: 'view-reports', grant });
 }
 
 /**
- * §6.26 X: the open day through `buildReport`. 12 statements (⚠️ 05 v1.0.47 QA-3: + the open shifts; ⚠️ 05 v1.0.41
+ * §6.26 X: the open day through `buildReport`. ⚠️ 05 v1.0.76 QA17-19: + the kitchen still working (1). ⚠️ 05 v1.0.74 QA16-17: + the held rounds (1). ⚠️ 05 v1.0.72 QA14-10: + the previous close (1). 12 statements (⚠️ 05 v1.0.47 QA-3: + the open shifts; ⚠️ 05 v1.0.41
  * DB-4 / DB-5: + 1; 05 v1.0.40 DG-12: was 8); 0 when refused.
  */
 export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
@@ -636,7 +711,13 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
   const waiting = ctx.db.prepare(WAITING).all() as XWaitingRequest[]; // 13 ⚠️ 05 v1.0.54 QA5-9
   const unbilled_orders = unbilledOrders(ctx.db, ctx.state).orders; // 14 – 16 ⚠️ 05 v1.0.65 QA10-8
-  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders };
+  // 17 ⚠️ 05 v1.0.72 QA14-10 (lead Q2): the previous day's close — the Money trail's window starts there
+  const prev = ctx.db.prepare('SELECT issued_at, business_date, z_no FROM z_reports WHERE issued_at <= ? ORDER BY issued_at DESC LIMIT 1').get(day.opened_at) as { issued_at: number; business_date: string; z_no: number } | undefined;
+  const prev_closed_at = prev?.issued_at ?? null;
+  const prev_day = prev === undefined ? null : { business_date: prev.business_date, z_no: prev.z_no }; // ⚠️ 05 v1.0.72 QA14-21
+  const held_orders = heldItems(ctx.db, ctx.state)?.details.orders ?? []; // 18 ⚠️ 05 v1.0.74 QA16-17
+  const kitchen_open = kitchenOpen(ctx.db, ctx.state, ctx.now); // 19 ⚠️ 05 v1.0.76 QA17-19
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day, held_orders, kitchen_open };
 }
 
 export const XReportQuery = z.object({}).strict();
@@ -687,6 +768,79 @@ export function zReports(ctx: QueryCtx, q: z.infer<typeof ZReportsQuery>): { dat
   };
 }
 
+// ⚠️ 05 v1.0.81 QA21-6, QA21-19 (MAJOR / MINOR; lead rule "business day, never calendar day"): the business day's window
+// — the open day, else the last closed one (the state keeps it, `closed_at` set) — for every "today" range a screen
+// builds (the Money trail, the Activity log's default date). A day opened 23:31 and closed 00:14 is one window, before
+// and after midnight, also right after the close and until the next Start day. No money in it: any device session reads it.
+export const BusinessDayQuery = z.object({}).strict();
+
+export interface BusinessDayView {
+  /** null = no business day was ever opened */
+  day: {
+    business_date: string;
+    opened_at: number;
+    /** null = open */
+    closed_at: number | null;
+    /** the previous business day's close (its Z `issued_at`); null = none. The Money trail starts here (QA14-10) */
+    prev_closed_at: number | null;
+    /** this day's report number once closed; null while open */
+    z_no: number | null;
+    /**
+     * ⚠️ 05 v1.0.83 QA21-F2b: the previous business day's opening and date (its BusinessDayOpened) — the Activity log's
+     * "Previous business day" is [prev_opened_at, prev_closed_at]; null = none (absent = an older hub)
+     */
+    prev_opened_at?: number | null;
+    prev_business_date?: string | null;
+    /**
+     * ⚠️ 05 v1.0.84 QA22-9: the previous business day's close (its BusinessDayClosed `recorded_at`, as this day's
+     * `closed_at`) — the end of "Previous business day", so its own Day report issued and Day closed rows are in it
+     * (its Z `issued_at` is read before they are recorded); null = none (absent = an older hub)
+     */
+    prev_day_closed_at?: number | null;
+    /** ⚠️ 05 v1.0.84 QA22-8: the previous business day's report number (its Z); null = none (absent = an older hub) */
+    prev_z_no?: number | null;
+  } | null;
+}
+
+/** ⚠️ 05 v1.0.81: 1 statement (0 with no business day). */
+export function businessDay(ctx: QueryCtx): BusinessDayView {
+  const day = ctx.state.business_day;
+  if (day === null) return { day: null };
+  const r = ctx.db
+    .prepare(
+      `SELECT (SELECT issued_at FROM z_reports WHERE issued_at <= @opened_at ORDER BY issued_at DESC LIMIT 1) AS prev_closed_at,
+              (SELECT MIN(z_no) FROM z_reports WHERE @closed_at IS NOT NULL AND issued_at >= @opened_at) AS z_no,
+              p.recorded_at AS prev_opened_at, json_extract(p.payload, '$.business_date') AS prev_business_date,
+              (SELECT recorded_at FROM events WHERE stream_type = 'hub' AND event_type = 'BusinessDayClosed' AND recorded_at <= @opened_at
+                ORDER BY seq DESC LIMIT 1) AS prev_day_closed_at,
+              (SELECT MAX(z_no) FROM z_reports WHERE issued_at <= @opened_at) AS prev_z_no
+         FROM (SELECT 1) LEFT JOIN (SELECT recorded_at, payload FROM events
+                                     WHERE stream_type = 'hub' AND event_type = 'BusinessDayOpened' AND recorded_at < @opened_at
+                                     ORDER BY seq DESC LIMIT 1) p`,
+    )
+    .get({ opened_at: day.opened_at, closed_at: day.closed_at }) as {
+    prev_closed_at: number | null;
+    z_no: number | null;
+    prev_opened_at: number | null;
+    prev_business_date: string | null;
+    prev_day_closed_at: number | null;
+    prev_z_no: number | null;
+  };
+  return {
+    day: {
+      business_date: day.business_date,
+      opened_at: day.opened_at,
+      closed_at: day.closed_at,
+      prev_closed_at: r.prev_closed_at,
+      z_no: r.z_no,
+      prev_opened_at: r.prev_opened_at,
+      prev_business_date: r.prev_business_date,
+      prev_day_closed_at: r.prev_day_closed_at,
+      prev_z_no: r.prev_z_no,
+    },
+  };
+}
+
 export function registerReportQueries(app: FastifyInstance): void {
   // R-84 (2): ids only, never a name or an amount
   const warn: Warn = (w) => app.log.warn({ code: w.code, reopen_id: w.reopen_id, credit_invoice_id: w.credit_invoice_id }, 'billing.report_warning');
@@ -697,6 +851,15 @@ export function registerReportQueries(app: FastifyInstance): void {
       session: 'required',
       querySchema: XReportQuery,
       handle: (ctx) => ({ data: xReport(ctx, warn) }),
+    }),
+  );
+  queryRegistry(app).register(
+    defineQuery({
+      resource: 'business-day',
+      sessionKind: 'device',
+      session: 'required',
+      querySchema: BusinessDayQuery,
+      handle: (ctx) => ({ data: businessDay(ctx) }),
     }),
   );
   queryRegistry(app).register(

@@ -39,27 +39,27 @@ export function waiterLate(a: { in_flight: boolean; promise_ms: number | null; n
   return lateMinutes(a.now_ms, a.promise_ms!);
 }
 
-/** ⚠️ 02b v1.0.45 DN-B39: one round (order) as `foodTogetherAt` reads it. */
+/** ⚠️ 02a v1.1.29 DN-87 (was 02b v1.0.45 DN-B39's `foodTogetherAt` round): one round (order) as `nextFoodAt` reads it. */
 export interface PromisedRound {
   /** the round's stored promise (seating-orders `promise_ms`; null = none: held, out of the engine) */
   promise_ms: number | null;
   held: boolean;
-  billed: boolean;
   cancelled: boolean;
-  /** some live food line of the round is not served */
-  unserved_food: boolean;
+  /** some live food line of the round is not served and still to cook (not done yet) — the kitchen still owes it */
+  cooking: boolean;
 }
 
 /**
- * ⚠️ 02b v1.0.45 DN-B39 / 02a v1.1.17 DN-34: "Food together at" — the latest promise over the live (not cancelled),
- * not held, not billed rounds with unserved food; null when none. The tile's `next_promise_ms`, the sheet and the phone
- * call this one function, so they show one time.
+ * ⚠️ 02a v1.1.29 DN-87 (QA21-14): the earliest promise still owed — the smallest promise over the live (not
+ * cancelled), not held rounds with food still to cook, whatever their bill; null when none. The tile's
+ * `next_promise_ms` and the sheet call this one function, so they show one time. (Was DN-B39 / DN-34's
+ * `foodTogetherAt`: the latest promise, which a second round moved later.)
  */
-export function foodTogetherAt(rounds: readonly PromisedRound[]): number | null {
+export function nextFoodAt(rounds: readonly PromisedRound[]): number | null {
   let at: number | null = null;
   for (const r of rounds) {
-    if (r.cancelled || r.held || r.billed || !r.unserved_food || r.promise_ms === null) continue;
-    if (at === null || r.promise_ms > at) at = r.promise_ms;
+    if (r.cancelled || r.held || !r.cooking || r.promise_ms === null) continue;
+    if (at === null || r.promise_ms < at) at = r.promise_ms;
   }
   return at;
 }

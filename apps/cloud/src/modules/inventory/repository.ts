@@ -37,7 +37,9 @@ const ms = (x: Big): number => Number(big(x));
 const msOrNull = (x: Big | null): number | null => (x === null ? null : ms(x));
 
 // The C-7 stock-item columns (menu-variants STOCK_ITEM_COLUMNS, which that module does not export).
-const STOCK_ITEM_COLUMNS = 'stock_item_id, name, stock_unit, carries_over, archived_at, kind, code, cost_category, is_a_item';
+// [08d cl2] G-8: + the two 08d C-1 receiving fields (the wire and its version carry them)
+const STOCK_ITEM_COLUMNS =
+  'stock_item_id, name, stock_unit, carries_over, archived_at, kind, code, cost_category, is_a_item, must_weigh_on_receipt, track_piece_count';
 
 type RawStockItem = Omit<StockItemRecord, 'archived_at'> & { archived_at: Big | null };
 

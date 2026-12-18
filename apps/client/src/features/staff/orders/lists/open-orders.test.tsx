@@ -373,3 +373,63 @@ describe('[05 v1.0.68 QA11 NIT] an offline tablet shows the last known orders', 
     expect(v.container.querySelector('[role="alert"]')).toBeNull();
   });
 });
+
+// ⚠️ 02a v1.1.33 DN-102 (QA25T-10): portrait "Open orders" read "No open orders" while T3's round was held on the device
+describe('[02a v1.1.33 DN-102, QA25T-10] Open orders lists this person\'s held dine-in drafts', () => {
+  it('T3 held (Chai, Paye) with no open order: one held row, not "No open orders"; a tap opens T3\'s order screen; another person\'s draft is not listed', async () => {
+    const { createMemoryDraftStore } = await import('../drafts/memory-drafts');
+    const drafts = createMemoryDraftStore();
+    await drafts.put({ draft_id: 'H3', device_id: 'dev-1', staff_id: 'sana', order_type: 'dine_in', table_id: 'T3', table_name: 'T3', free_table: true, party_size: 2, cart: { lines: [{ key: 'L1', item_id: 'I1', quantity: 1, options: [] }, { key: 'L2', item_id: 'I2', quantity: 1, options: [] }] }, updated_at: NOW, held: true });
+    await drafts.put({ draft_id: 'HX', device_id: 'dev-1', staff_id: 'bilal', order_type: 'dine_in', table_id: 'T4', table_name: 'T4', free_table: true, party_size: 2, cart: { lines: [{ key: 'L1', item_id: 'I1', quantity: 1, options: [] }] }, updated_at: NOW, held: true });
+    const s = setup({ rows: [], screens: ['dine_in'], phone: true });
+    const v = await show(s, <OpenOrders type="dine_in" />, drafts);
+    await flush(4);
+    const held = [...v.container.querySelectorAll<HTMLElement>('[data-held-row]')];
+    expect(held.map((r) => r.dataset['heldRow'])).toEqual(['H3']);
+    expect(held[0]!.textContent).toContain('T3 · Held · not sent');
+    expect(held[0]!.textContent).toContain('2 items');
+    expect(v.text()).not.toContain('No open orders');
+    v.click(held[0]!);
+    expect(window.location.hash).toBe('#/order/dine_in/T3?free=1&guests=2');
+  });
+});
+
+// ⚠️ 02a v1.1.33 DN-103 (QA25T-16): every dine-in row read "Not tracked" — even with its food handed over
+describe('[02a v1.1.33 DN-103, QA25T-16] a dine-in row reads "Not tracked" only with no live line', () => {
+  it('T1 with 3 live lines: no "Not tracked" chip; an abandoned row with none keeps it', async () => {
+    const t1 = row({ order_id: 'D1', order_type: 'dine_in', table_key: 'dine_in:S9', token: null, promise_ms: null, ready: { n: 0, m: 3 }, placed_by: { staff_id: 'ali', name: 'Ali' }, table_id: 'T9' });
+    const v = await show(setup({ rows: [t1], screens: ['dine_in'] }));
+    const [d1] = rowsOf(v);
+    expect(d1).toBeDefined();
+    expect(d1!.textContent).not.toContain('Not tracked');
+  });
+});
+
+// ⚠️ 02b v1.0.66 QA28-1 (QA27 #29, Major): a counter with the Parking screen starts a parking order from that screen —
+// New car order opens the plate / car type step straight away (never Dine in › New order › Parking)
+describe('[02b v1.0.66 QA28-1] the Parking screen starts a parking order', () => {
+  const drafts: DraftStore = { put: vi.fn(async () => {}), get: vi.fn(async () => null), list: vi.fn(async () => []), remove: vi.fn(async () => {}) } as unknown as DraftStore;
+  it('a kiosk with the Parking screen: New car order → the parking details step (plate, car type), not the Takeaway / Parking choice', async () => {
+    const v = await show(setup({ screens: ['takeaway', 'parking', 'dine_in', 'cashier'], device: 'cashier_kiosk', takeOrder: true }), <OpenOrders />, drafts);
+    const btn = v.container.querySelector<HTMLButtonElement>('[data-new-car]');
+    expect(btn?.textContent).toBe('New car order');
+    act(() => btn!.click());
+    await flush();
+    const dlg = v.container.querySelector('[role="dialog"]');
+    expect(dlg).not.toBeNull();
+    expect(dlg!.textContent).not.toContain('Takeaway');
+    expect(dlg!.querySelector('input')).not.toBeNull();
+  });
+  it('no Parking screen on the profile, a dine-in list or a dine-in-only profile: no New car order', async () => {
+    for (const [screens, node] of [
+      [['takeaway', 'cashier'], <OpenOrders key="a" />],
+      [['dine_in'], <OpenOrders key="b" />],
+      [['takeaway', 'parking', 'dine_in'], <OpenOrders key="c" type="dine_in" />],
+    ] as const) {
+      const v = await show(setup({ screens: [...screens], device: 'cashier_kiosk', takeOrder: true }), node, drafts);
+      expect(v.container.querySelector('[data-new-car]')).toBeNull();
+      v.unmount();
+      view = null;
+    }
+  });
+});

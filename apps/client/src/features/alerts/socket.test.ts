@@ -423,3 +423,39 @@ describe('alert socket', () => {
     expect(sockets).toHaveLength(1);
   });
 });
+
+describe('[05 v1.0.71 QA13-5 MAJOR] "Live" only while data is actually arriving (heartbeat)', () => {
+  it('a staff socket with no frame for 10 s is down ("Reconnecting…") and opens again; heartbeats keep it up and never reach onFrame', () => {
+    const onFrame = vi.fn();
+    const { last, sockets, conn, timers } = setup('tablet', 'sess-1', { onFrame });
+    last().open();
+    last().frame(catchUp([]));
+    expect(conn.isUp()).toBe(true);
+    for (let i = 0; i < 6; i += 1) {
+      timers.advance(5_000);
+      last().frame({ type: 'heartbeat' });
+    }
+    expect(conn.isUp()).toBe(true);
+    expect(sockets).toHaveLength(1);
+    expect(onFrame).toHaveBeenCalledTimes(1); // the catch-up only
+    timers.advance(9_999);
+    expect(conn.isUp()).toBe(true);
+    timers.advance(1); // the forward dropped: the socket is "open" but nothing arrives
+    expect(conn.isUp()).toBe(false);
+    expect(sockets[0]!.closedWith).not.toBeNull();
+    timers.advance(5_000);
+    expect(sockets).toHaveLength(2); // a fresh socket → a fresh catch-up
+    last().open();
+    last().frame(catchUp([]));
+    expect(conn.isUp()).toBe(true);
+  });
+
+  it('an alert-mode socket (no heartbeats from the hub) is never dropped for silence', () => {
+    const { last, sockets, conn, timers } = setup('cashier_kiosk', null);
+    last().open();
+    last().frame(alertsOpen([]));
+    timers.advance(60_000);
+    expect(conn.isUp()).toBe(true);
+    expect(sockets).toHaveLength(1);
+  });
+});

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { escapeRe, menuTile, plain, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
-import { apiSession, capture, hubPlan, planEta, queueEntry, runId, closeAll, cookLine, deviceFor, hubFire, hubNow, printMark, LANGS, passCard, passTablet, printedJob, screen, t1Key, t1Run, t1RunsHere, tokenName, tr } from './t1-support';
+import { apiSession, capture, hubPlan, t1Hub, planEta, queueEntry, runId, closeAll, cookLine, deviceFor, hubFire, hubNow, printMark, LANGS, passCard, passTablet, printedJob, screen, t1Key, t1Run, t1RunsHere, tokenName, tr } from './t1-support';
 import { t1Station } from './t1-fixture';
 
 // L-E2E-T1 group A — the owner's dry-run checklist ("Takeaway Tier 1 — Restaurant Dry Run Checklist"), the takeaway
@@ -92,8 +92,9 @@ for (const lang of LANGS) {
       const card = passCard(pass.page, token);
       await expect(card).toBeVisible({ timeout: 15_000 });
       await expect(card.locator('.pl', { hasText: run.items.main.name })).toBeVisible();
-      // ⚠️ 03b v1.0.17 §8: the readiness pill (the station line shows only for 2+ stations)
-      await expect(card.locator('.rd')).toBeVisible();
+      // ⚠️ 03b v1.0.45 KR3-3 (was the readiness pill): the head's type line and minutes; KR3-1: a state icon per dish
+      await expect(card.locator('.pc__ty')).toBeVisible();
+      await expect(card.locator('.pl', { hasText: run.items.main.name }).locator('.pl__si .pi')).toBeVisible();
       await capture(pass.page, info, `T1-16-pass-card-${info.project.name}-${lang}`, card);
     } finally {
       await closeAll(info, lang, pass, cash);
@@ -120,7 +121,7 @@ for (const lang of LANGS) {
       // "Handed to customer" while it cooks)
       await cookLine(card, run.items.main.name);
       await expect(card).not.toHaveClass(/\bready\b/);
-      await expect(card.locator('.rd')).not.toHaveText(tr(lang, 'pass.ready'));
+      await expect(card.locator('.pc__f .btn--ready')).toHaveCount(0); // ⚠️ 03b v1.0.45 KR3-4 (was: the pill not "Ready")
       await expect(card.locator('.btn--customer')).toHaveCount(0);
       await capture(pass.page, info, `T1-17-half-bag-${info.project.name}-${lang}`, card);
       await cookLine(card, run.items.drink.name);
@@ -337,6 +338,10 @@ test('[BUG-4; 01b v1.13 Q7; 02b §6.6, §8] the cashier gets Customer is here on
   const cash = await screen(browser, info.project.use.viewport!);
   const api = await apiSession(request, 'S_OWNER');
   try {
+    // an earlier spec on the shared e2e hub can leave Usman a shift without the drawer (05-desk-qa5-leftovers opens one
+    // through the API): he starts with no open shift (05-desk-guard pattern), so his counter opens his own drawer shift
+    // (lane-05/ci-speed-2: a new shard order ran that spec first, and the cash was refused `drawer_of_other`)
+    await t1Hub({ kind: 'closeShifts', staff_id: 'S_USMAN' });
     await counter(cash.page, lang, info, 'Usman');
     const page = cash.page;
     // the paid pickup through the counter: +15 min, Send & pay, cash

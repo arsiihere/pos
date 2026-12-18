@@ -1,3 +1,4 @@
+import { pinDotCount } from '@pos/domain';
 import { EN, UR, type StringKey } from './strings.js';
 import { uiVersion } from './ui-assets.js';
 
@@ -28,6 +29,8 @@ const ICONS = {
   box: '<path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5L12 12l8.5-4.5"/><path d="M12 12v9"/>',
   printer: '<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="7.5" rx="2"/><path d="M7 14h10v6.5H7z"/>',
   gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>',
+  // 07 §8: the Owner view entry
+  chart: '<path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V7"/><path d="M17 16v-8"/>',
   qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2z"/><path d="M18 18h2v2h-2z"/><path d="M14 18h2"/><path d="M18 14h2"/>',
   logout: '<path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
@@ -234,7 +237,8 @@ function banner(kind, text, detail, name, iconName) {
 // 00-S03/S07: the kit PIN pad (dots + keys, Delete, Sign in). The digits live in a hidden password input named
 // "pin"; the 6th digit submits (handoff 00-S03). Physical keys work too (kiosk keyboard).
 export function pinPadClient(): string {
-  return `function pinPad(onSubmit) {
+  return `${pinDotCount.toString()}
+function pinPad(onSubmit) {
   const box = node('div', 'pos-pin');
   box.setAttribute('aria-label', t('pin.label'));
   const input = node('input');
@@ -248,7 +252,8 @@ export function pinPadClient(): string {
   const keys = node('div', 'pos-pin__keys');
   const render = () => {
     const parts = [];
-    for (let i = 0; i < Math.max(4, input.value.length); i += 1) parts.push(node('span', 'pos-pin__dot' + (i < input.value.length ? ' is-filled' : '')));
+    // ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #10): one dot per digit typed (was 4 empty dots for any PIN length)
+    for (let i = 0; i < pinDotCount(input.value.length); i += 1) parts.push(node('span', 'pos-pin__dot is-filled'));
     dots.replaceChildren(...parts);
     dots.setAttribute('aria-label', t('pin.typed', { n: input.value.length }));
   };

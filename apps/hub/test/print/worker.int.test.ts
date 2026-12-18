@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SendResult } from '../../src/print/transport/lan';
+import { notPrinted } from '../../src/print/not-printed';
 import { RETRY_DELAYS_MS, createPrintWorker, type PrintWorker, type PrinterTransport } from '../../src/print/worker';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
 import { FX, appendOrder, append as kdsAppend, fireLines, openDay, removeLine } from '../kds/fixtures';
@@ -199,7 +200,10 @@ describe('[03c §3.7] print worker', () => {
     expect(job(id)).toMatchObject({ attempts: 5, sent_at: null, is_reprint: 1 }); // a byte went out once: stays a reprint
     clock.advance(RETRY_DELAYS_MS[2]!);
     await turns();
-    expect(t.sends.at(-1)).toContain('REPRINT');
+    // ⚠️ Changed by 03c v1.0.34 PQ22-3 (QA22-3): the job waited under 60 s on the hub clock (retries on the fake timers):
+    // its unacked re-send prints no header, never REPRINT (was PRINTED LATE by is_reprint, PQ21-12)
+    expect(t.sends.at(-1)).not.toContain('PRINTED LATE');
+    expect(t.sends.at(-1)).not.toContain('REPRINT');
     t.settle(OK);
     await turns();
     expect(job(id)).toMatchObject({ acked_at: hub.clock.branchNow(), attempts: 5, last_error: null });
@@ -225,7 +229,7 @@ describe('[03c §3.7] print worker', () => {
     expect(stuck.pending()).toBe(1);
   });
 
-  it('[03c #24] restart: a sent-not-acked row (no send in flight in this process) is resent once with REPRINT', async () => {
+  it('[03c #24] restart: a sent-not-acked row (no send in flight in this process) is resent once with PRINTED LATE (03c v1.0.32 PQ21-12)', async () => {
     printer('PR1');
     output(FX.station, 'both', 'PR1');
     order('A', [{ n: 1 }]);
@@ -237,24 +241,27 @@ describe('[03c §3.7] print worker', () => {
     // the previous process sent A and died before the ack; B was reset by the boot step (c16) already
     hub.deps.db.prepare(`UPDATE print_jobs SET sent_at = 1, sent_printer_id = 'PR1' WHERE job_id = ?`).run(a);
     hub.deps.db.prepare(`UPDATE print_jobs SET is_reprint = 1 WHERE job_id = ?`).run(b);
+    hub.clock.advance(61_000); // ⚠️ 03c v1.0.34 PQ22-3: the restart came > 60 s after the jobs were queued
     const t = scripted();
     const w = worker(() => t);
     w.pass();
     w.pass(); // a second loop while A is in flight sends nothing more
     expect(t.sends).toHaveLength(1);
-    expect(t.sends[0]).toContain('REPRINT');
+    expect(t.sends[0]).toContain('PRINTED LATE - sent'); // ⚠️ 03c v1.0.34 PQ22-3: waited > 60 s → PRINTED LATE, never REPRINT
+    expect(t.sends[0]).not.toContain('REPRINT');
     expect(job(a)).toMatchObject({ is_reprint: 1, sent_at: hub.clock.branchNow() });
     t.settle(OK);
     await turns();
     expect(t.sends).toHaveLength(2);
-    expect(t.sends[1]).toContain('REPRINT');
+    expect(t.sends[1]).toContain('PRINTED LATE');
+    expect(t.sends[1]).not.toContain('REPRINT');
     t.settle(OK);
     await turns();
     expect([job(a).acked_at, job(b).acked_at].every((x) => x !== null)).toBe(true);
     expect(t.sends).toHaveLength(2);
   });
 
-  it('[03c #28, #6] printer back: stale cancel / first / coming_up and an empty kitchen job are cancelled, not sent', async () => {
+  it('[03c #28, #6] printer back: stale cancel / first / coming_up are cancelled, not sent; a printer-only station\'s done kitchen job still prints (v1.0.29)', async () => {
     printer('PR1');
     output(FX.station, 'printer', 'PR1');
     const a = order('A', [{ n: 1, quantity: 2 }]);
@@ -288,9 +295,15 @@ describe('[03c §3.7] print worker', () => {
     clock.advance(RETRY_DELAYS_MS[0]!); // printer back
     await turns();
     for (let i = 0; i < 4; i += 1) w.pass();
-    expect(t.sends).toHaveLength(down + 1);
+    // ⚠️ Changed by 03c v1.0.29 PQ17-1 (QA17-3): at a printer-only station B's ticket still prints, B1 marked DONE AT PASS
+    expect(t.sends).toHaveLength(down + 2);
+    expect(t.sends[down + 1]).toContain('DONE AT PASS - CHECK BEFORE MAKING');
     const now = hub.clock.branchNow();
-    expect(job(`${ticketOf('B1')}:kitchen`)).toMatchObject({ cancelled_at: now, last_error: 'empty', sent_at: null });
+    expect(job(`${ticketOf('B1')}:kitchen`)).toMatchObject({ cancelled_at: null, last_error: 'connect_failed:ECONNREFUSED' });
+    t.settle(OK); // B printed; the stale jobs behind it are cancelled, not sent
+    await turns();
+    for (let i = 0; i < 4; i += 1) w.pass();
+    expect(t.sends).toHaveLength(down + 2);
     expect(job(cancelId)).toMatchObject({ cancelled_at: now, last_error: 'stale', sent_at: null });
     expect(job(firstId)).toMatchObject({ cancelled_at: now, last_error: 'stale', sent_at: null });
     expect(job('CU')).toMatchObject({ cancelled_at: now, last_error: 'stale', sent_at: null });
@@ -371,6 +384,108 @@ describe('[03c §3.7] print worker', () => {
     expect(job('BAD')).toMatchObject({ cancelled_at: hub.clock.branchNow(), last_error: 'render_failed', sent_at: null });
     expect(t.sends).toHaveLength(1);
     expect(t.sends[0]).toContain('1 x NAAN');
+  });
+
+  // ⚠️ 03c v1.0.29 PQ17-1 (QA17-3, lead ruling 9 Dec): a printer-only station's (Tandoor, BBQ, Handi) kitchen job prints
+  // every live line; a line done or served before the send is printed with DONE AT PASS - CHECK BEFORE MAKING under it
+  it('[03c v1.0.29 PQ17-1] printer-only station: lines done / served before the send still print, marked DONE AT PASS; never cancelled empty', async () => {
+    printer('PR1');
+    output(FX.station, 'printer', 'PR1');
+    const a = order('A', [{ n: 1 }, { n: 2 }, { n: 3 }]);
+    fireLines(hub, FX.station, ['A1', 'A2', 'A3']);
+    const at = hub.clock.branchNow() + 1_000; // the next append's time (after the fire: a done-at-fire line is a counter line)
+    kdsAppend(hub, [
+      { stream_type: 'order', stream_id: a, event_type: 'ItemDone', payload: { order_item_id: 'A1', done_at: at, source: 'tap' } },
+      { stream_type: 'order', stream_id: a, event_type: 'ItemServed', payload: { order_item_ids: ['A2'], source: 'tap', served_at: at } },
+    ]);
+    const t = scripted();
+    const w = worker(() => t);
+    w.pass();
+    expect(t.sends).toHaveLength(1);
+    expect(job(`${ticketOf('A1')}:kitchen`)).toMatchObject({ cancelled_at: null, last_error: null });
+    const text = t.sends[0]!;
+    expect(text.match(/DONE AT PASS - CHECK BEFORE MAKING/g)).toHaveLength(2);
+    expect(text.match(/1 x NAAN/g)).toHaveLength(3);
+  });
+
+  it('[03c v1.0.29 PQ17-1] a both-mode station keeps today\'s rule: every line done before the send → cancelled empty, no paper', async () => {
+    printer('PR1');
+    output(FX.station, 'both', 'PR1');
+    const a = order('A', [{ n: 1 }]);
+    fireLines(hub, FX.station, ['A1']);
+    kdsAppend(hub, [{ stream_type: 'order', stream_id: a, event_type: 'ItemDone', payload: { order_item_id: 'A1', done_at: hub.clock.branchNow() + 1_000, source: 'tap' } }]);
+    const t = scripted();
+    const w = worker(() => t);
+    w.pass();
+    expect(t.sends).toHaveLength(0);
+    expect(job(`${ticketOf('A1')}:kitchen`)).toMatchObject({ last_error: 'empty', sent_at: null });
+  });
+
+  // ⚠️ 03c v1.0.30 PQ18-15 (QA18-15): Token 2's karahi fired while the kitchen printer was off ("Not printed · Kitchen
+  // printer"), the Karahi cook marked it Done on the KDS, the job was cancelled empty — the Pass kept "Not printed".
+  // The cancel now runs the `noTicket` hook (the `no_ticket_lines` frame: "No ticket · done on screen"); no `failed`.
+  it('[03c v1.0.30 PQ18-15] QA18-15: a both-mode job cancelled empty (done on the screen) runs noTicket, never failed, and is not "Not printed"', async () => {
+    printer('PR1');
+    output(FX.station, 'both', 'PR1');
+    const a = order('A', [{ n: 1 }]);
+    fireLines(hub, FX.station, ['A1']);
+    kdsAppend(hub, [{ stream_type: 'order', stream_id: a, event_type: 'ItemDone', payload: { order_item_id: 'A1', done_at: hub.clock.branchNow() + 1_000, source: 'tap' } }]);
+    const id = `${ticketOf('A1')}:kitchen`;
+    const noTicket: string[] = [];
+    const failedJobs: string[] = [];
+    const t = scripted();
+    const w = worker(() => t, { noTicket: (j) => noTicket.push(j.job_id), failed: (j) => failedJobs.push(j.job_id) });
+    w.pass();
+    expect(job(id)).toMatchObject({ last_error: 'empty', sent_at: null });
+    expect(noTicket).toEqual([id]);
+    expect(failedJobs).toEqual([]);
+    expect(notPrinted(hub.deps.db, [a])).toEqual([]);
+  });
+
+  // ⚠️ 03c v1.0.30 PQ18-26 (QA18-26; QA17 NIT 30 reported fixed, failed in use): kitchen ticket #001 printed "1 x CHICKEN"
+  // / "KARAHI - HALF" — on 80 mm the 2× item line holds 24 characters. The real ticket, as sent to the printer.
+  it('[03c v1.0.30 PQ18-26] QA18-26: the real 80 mm kitchen ticket prints "1 x CHICKEN KARAHI - HALF" on one line, tall; "4 x NAAN" keeps double size', async () => {
+    const entry = currentConfigEntry()!;
+    const items = entry.config.items.map((i) => (i.item_id === FX.naan ? { ...i, name: 'Chicken Karahi - Half' } : i));
+    swapBranchConfig({ ...entry, config: { ...entry.config, items } });
+    printer('PR1');
+    output(FX.station, 'printer', 'PR1');
+    order('A', [{ n: 1 }]);
+    fireLines(hub, FX.station, ['A1']);
+    swapBranchConfig(entry);
+    order('B', [{ n: 1, quantity: 4 }]);
+    fireLines(hub, FX.station, ['B1']);
+    const t = scripted();
+    const w = worker(() => t);
+    w.pass();
+    t.settle({ ok: true });
+    await turns();
+    w.pass();
+    const text = t.sends.join('');
+    const GS_SIZE = '\x1d!';
+    // the whole name on one line, in double height only (GS ! 0x01): never "1 x CHICKEN" then "KARAHI - HALF"
+    expect(text).toContain(`${GS_SIZE}\x011 x CHICKEN KARAHI - HALF\n`);
+    expect(text).not.toMatch(/1 x CHICKEN\s*\n/);
+    // a short name keeps double width and height (GS ! 0x11)
+    expect(text).toContain(`${GS_SIZE}\x114 x NAAN`);
+  });
+
+  it('[03c v1.0.29 PQ17-1] a kitchen job that ends without paper (render failed) is NOT PRINTED for every screen and writes a print_fold_skips row', async () => {
+    printer('PR1');
+    output(FX.station, 'printer', 'PR1');
+    const a = order('A', [{ n: 1 }]);
+    fireLines(hub, FX.station, ['A1']);
+    const id = `${ticketOf('A1')}:kitchen`;
+    hub.deps.db.prepare(`UPDATE print_jobs SET payload = 'not json' WHERE job_id = ?`).run(id);
+    const failedJobs: string[] = [];
+    const t = scripted();
+    const w = worker(() => t, { failed: (j) => failedJobs.push(j.job_id) });
+    w.pass();
+    expect(t.sends).toHaveLength(0);
+    expect(job(id)).toMatchObject({ last_error: 'render_failed', sent_at: null });
+    expect(failedJobs).toEqual([id]);
+    expect(notPrinted(hub.deps.db, [a])).toEqual([{ printer_name: 'PR1', order_item_ids: ['A1'] }]);
+    expect(hub.deps.db.prepare('SELECT station_id, reason FROM print_fold_skips WHERE event_id = ?').get(id)).toEqual({ station_id: FX.station, reason: 'render_failed' });
   });
 
   it('[03c §3.7, review] the station moves to another printer mid-send: the job is never sent twice; the ack names the printer that printed it', async () => {
@@ -465,15 +580,117 @@ describe('[03c §3.7] print worker', () => {
     expect(clock.pending()).toBe(1); // the loop timer, re-armed
   });
 
-  it('[03c §3.5, review] a document job re-sent (is_reprint) carries the REPRINT header', () => {
+  it('[03c §3.5, review] a document job re-sent (is_reprint, never acked) carries the PRINTED LATE header (03c v1.0.32 PQ21-12)', () => {
     printer('PR1');
     hub.deps.db
       .prepare(`INSERT INTO print_jobs (job_id, kind, printer_id, station_id, payload, created_at, is_reprint) VALUES ('DOC', 'document', 'PR1', NULL, ?, 1, 1)`)
       .run(JSON.stringify({ doc: { blocks: [{ text: 'BILL 42' }] } }));
     const t = scripted();
     worker(() => t).pass();
-    expect(t.sends[0]).toContain('REPRINT');
-    expect(t.sends[0]!.indexOf('REPRINT')).toBeLessThan(t.sends[0]!.indexOf('BILL 42'));
+    expect(t.sends[0]).toContain('PRINTED LATE'); // ⚠️ 03c v1.0.32 PQ21-12 (QA21-12): an unacked re-send is PRINTED LATE, never REPRINT
+    expect(t.sends[0]).not.toContain('REPRINT');
+    expect(t.sends[0]!.indexOf('PRINTED LATE')).toBeLessThan(t.sends[0]!.indexOf('BILL 42'));
+  });
+
+  it('[03c v1.0.32 PQ21-12] QA21-12: a kitchen ticket first sent after the printer came back is PRINTED LATE; a person\'s reprint and a suspect recovery stay REPRINT', async () => {
+    printer('PR1');
+    output(FX.station, 'both', 'PR1');
+    order('A', [{ n: 1 }]);
+    fireLines(hub, FX.station, ['A1']);
+    const tk = ticketOf('A1');
+    const a = `${tk}:kitchen`;
+    // the printer was down: a byte went out once, never acked (attempts 1, is_reprint 1)
+    hub.deps.db.prepare(`UPDATE print_jobs SET is_reprint = 1, attempts = 1 WHERE job_id = ?`).run(a);
+    const ins = hub.deps.db.prepare(
+      `INSERT INTO print_jobs (job_id, kind, printer_id, station_id, ticket_id, payload, created_at, is_reprint) VALUES (?, 'reprint', NULL, ?, ?, ?, ?, 1)`,
+    );
+    ins.run(`${tk}:reprint:x`, FX.station, tk, JSON.stringify({ ticket_id: tk }), hub.clock.branchNow() + 1);
+    ins.run(`${tk}:recover:5`, FX.station, tk, JSON.stringify({ ticket_id: tk }), hub.clock.branchNow() + 2);
+    hub.clock.advance(15 * 60_000); // ⚠️ 03c v1.0.34 PQ22-3: the printer came back 15 min later — the wait decides
+    const t = scripted();
+    worker(() => t).pass();
+    expect(t.sends[0]).toContain('PRINTED LATE - sent');
+    expect(t.sends[0]).not.toContain('REPRINT');
+    t.settle(OK);
+    await turns();
+    expect(t.sends[1]).toContain('REPRINT');
+    expect(t.sends[1]).not.toContain('PRINTED LATE');
+    t.settle(OK);
+    await turns();
+    expect(t.sends[2]).toContain('REPRINT');
+    expect(t.sends[2]).not.toContain('PRINTED LATE');
+  });
+
+  // ⚠️ 03c v1.0.34 PQ22-3 (QA22-3): the wait decides PRINTED LATE (first byte > 60 s after queued), never is_reprint;
+  // the header names when the job was sent: "** PRINTED LATE - sent HH:MM **" ("·" is " - " on PC437 paper, PQ17-1)
+  it('[03c v1.0.34 PQ22-3] a first send 2 min after queued is PRINTED LATE with its sent time; a re-send within 60 s has no header; reprint / recover stay REPRINT', async () => {
+    const hhmm = (at: number): string => {
+      const d = new Date(at);
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+    printer('PR1');
+    output(FX.station, 'both', 'PR1');
+    order('A', [{ n: 1 }]);
+    order('B', [{ n: 1 }]);
+    fireLines(hub, FX.station, ['A1']);
+    const queued = hub.clock.branchNow();
+    const a = `${ticketOf('A1')}:kitchen`;
+    // B: queued, its first copy went out unacked (is_reprint 1), re-sent within 60 s: no header at all
+    fireLines(hub, FX.station, ['B1']);
+    const b = `${ticketOf('B1')}:kitchen`;
+    hub.deps.db.prepare(`UPDATE print_jobs SET is_reprint = 1 WHERE job_id = ?`).run(b);
+    const tk = ticketOf('A1');
+    const ins = hub.deps.db.prepare(
+      `INSERT INTO print_jobs (job_id, kind, printer_id, station_id, ticket_id, payload, created_at, is_reprint) VALUES (?, 'reprint', NULL, ?, ?, ?, ?, 1)`,
+    );
+    // the printer refused the connection; it comes back at queued + 2 min (B: exactly 60 s after its queue time)
+    hub.clock.advance(2 * 60_000);
+    hub.deps.db.prepare(`UPDATE print_jobs SET created_at = ? WHERE job_id = ?`).run(hub.clock.branchNow() - 60_000, b);
+    // a person's reprint and a suspect recovery copy, queued after B and sent ~60 s later: REPRINT, the wait never matters
+    ins.run(`${tk}:reprint:x`, FX.station, tk, JSON.stringify({ ticket_id: tk }), hub.clock.branchNow() - 59_999);
+    ins.run(`${tk}:recover:5`, FX.station, tk, JSON.stringify({ ticket_id: tk }), hub.clock.branchNow() - 59_998);
+    const t = scripted();
+    worker(() => t).pass();
+    // A: a first send (is_reprint 0), 2 min after queued → PRINTED LATE with the time it was sent from the till
+    expect(job(a).is_reprint).toBe(0);
+    expect(t.sends[0]).toContain(`** PRINTED LATE - sent ${hhmm(queued)} **`);
+    expect(t.sends[0]).not.toContain('REPRINT');
+    t.settle(OK);
+    await turns();
+    // B: an unacked re-send exactly 60 s after queued → no header (never REPRINT, never PRINTED LATE)
+    expect(t.sends[1]).not.toContain('PRINTED LATE');
+    expect(t.sends[1]).not.toContain('REPRINT');
+    t.settle(OK);
+    await turns();
+    for (const i of [2, 3]) {
+      expect(t.sends[i]).toContain('REPRINT');
+      expect(t.sends[i]).not.toContain('PRINTED LATE');
+      t.settle(OK);
+      await turns();
+    }
+    expect(t.sends).toHaveLength(4);
+  });
+
+  it('[03c v1.0.34 PQ22-3] a document job sent 61 s after queued carries "** PRINTED LATE - sent HH:MM **" above its first line; at 60 s none', () => {
+    printer('PR1');
+    const now = hub.clock.branchNow();
+    const doc = JSON.stringify({ doc: { blocks: [{ text: 'BILL 42' }] } });
+    const ins = hub.deps.db.prepare(
+      `INSERT INTO print_jobs (job_id, kind, printer_id, station_id, payload, created_at, is_reprint) VALUES (?, 'document', 'PR1', NULL, ?, ?, 0)`,
+    );
+    ins.run('LATE', doc, now - 61_000);
+    const t = scripted();
+    worker(() => t).pass();
+    const d = new Date(now - 61_000);
+    const sent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    expect(t.sends[0]).toContain(`** PRINTED LATE - sent ${sent} **`);
+    expect(t.sends[0]!.indexOf('PRINTED LATE')).toBeLessThan(t.sends[0]!.indexOf('BILL 42'));
+    const t2 = scripted();
+    ins.run('ONTIME', doc, now - 60_000);
+    hub.deps.db.prepare(`UPDATE print_jobs SET acked_at = 1 WHERE job_id = 'LATE'`).run();
+    worker(() => t2).pass();
+    expect(t2.sends[0]).toContain('BILL 42');
+    expect(t2.sends[0]).not.toContain('PRINTED LATE');
   });
 
   it('[03c §3.7, review] a send that settles after stop writes nothing (c16 re-sends it with REPRINT)', async () => {

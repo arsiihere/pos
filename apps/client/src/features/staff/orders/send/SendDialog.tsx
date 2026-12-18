@@ -1,3 +1,4 @@
+import { lineQtyText } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
@@ -5,6 +6,7 @@ import { timeText } from '../../../alerts/labels';
 import { Dialog, Ico, Ring } from '../../../alerts/ui';
 import type { CarType, SubmitResult } from '../contracts';
 import type { Cart, CartLine } from '../order-screen/cart';
+import { sentTimes } from './sent-times';
 
 // 02-D07 (handoff Sending, Sent, SentToken, SentParking, SentQueued, SentZoneEmpty; 02b §8 Ordering screen, Types,
 // Queue, §10 #35 / #36): "Sending to the kitchen…" until the hub's 2xx — never "Sent" before it; then the final
@@ -24,7 +26,12 @@ export type SendView =
       held?: { lines: CartLine[]; after: boolean };
     }
   /** `logged`: it went straight to the queue log (IR-12) — "Send again" there, not when the hub is back */
-  | { kind: 'queued'; logged?: true };
+  | { kind: 'queued'; logged?: true }
+  /** ⚠️ 02b v1.0.47 DN-B51 (QA13-2): no answer yet — "Not sure it was sent · Checking…" (the hub is asked by the same id) */
+  | { kind: 'checking'; sub: string }
+  /** ⚠️ 02b v1.0.47 DN-B51 (QA13-2): sent, re-checked, still no answer — "Not sent · Send again" (the cart is kept with
+   *  its ids; Send again sends exactly them). Its Send again is this dialog's own button: nothing covers it */
+  | { kind: 'not_sent'; sub: string };
 
 export interface SendDialogProps {
   view: SendView;
@@ -36,15 +43,22 @@ export interface SendDialogProps {
   sheet: boolean;
   onDone(): void;
   onNew(): void;
+  /** ⚠️ 02b v1.0.47 DN-B51: "Send again" of the not_sent view (the same command id) */
+  onSendAgain?(): void;
+  /** ⚠️ 02b v1.0.47 DN-B51: close the not_sent view, the cart stays (with Send again on the screen) */
+  onKeep?(): void;
 }
 
 const CAR: Record<CarType, 'order.parking.small' | 'order.parking.sedan' | 'order.parking.large'> = { mini: 'order.parking.small', sedan: 'order.parking.sedan', large: 'order.parking.large' };
 
-function nameOf(config: BranchConfig, cart: Cart, key: string): { q: string; name: string } {
+export function nameOf(config: BranchConfig, cart: Cart, key: string): { q: string; name: string; held: string } {
   const line = cart.lines.find((l) => l.key === key);
-  if (line === undefined) return { q: '', name: '' };
+  if (line === undefined) return { q: '', name: '', held: '' };
   const name = line.deal_id !== undefined ? (config.deals.find((d) => d.deal_id === line.deal_id)?.name ?? '') : (config.items.find((i) => i.item_id === line.item_id)?.name ?? '');
-  return { q: line.quantity === null ? '' : `${line.quantity}×`, name };
+  // ⚠️ 02b v1.0.64 DN-B91 (07 QA4: a 0.7 kg line read "700×"): the one quantity text — "2×", "0.7 kg"
+  const sale_unit = line.deal_id !== undefined ? 'piece' : (config.items.find((i) => i.item_id === line.item_id)?.sale_unit ?? 'piece');
+  const q = line.quantity === null && sale_unit === 'piece' ? '' : (lineQtyText({ sale_unit, quantity: line.quantity, units: line.quantity ?? 1 }, { kg: t('quantity.kg'), l: t('line.unit_l') }) ?? '');
+  return { q, name, held: sale_unit === 'piece' ? (line.quantity === null ? '' : String(line.quantity)) : q };
 }
 
 export function SendDialog(p: SendDialogProps) {
@@ -61,6 +75,41 @@ export function SendDialog(p: SendDialogProps) {
         </div>
       </Dialog>
     );
+  // ⚠️ 02b v1.0.47 DN-B51 (QA13-2 MAJOR): never "Sending…" forever, never lost
+  if (p.view.kind === 'checking')
+    return (
+      <Dialog sheet={p.sheet} labelledBy="send-t" onClose={noop}>
+        <div className="done" aria-live="polite" data-send="checking">
+          <Ring size={110} pct={null} tone="warn">
+            <Ico name="send" />
+          </Ring>
+          <strong id="send-t">{t('send.unsure')}</strong>
+          <span>{t('send.checking')}</span>
+          <span>{p.view.sub}</span>
+        </div>
+      </Dialog>
+    );
+  if (p.view.kind === 'not_sent')
+    return (
+      <Dialog sheet={p.sheet} labelledBy="send-t" onClose={p.onKeep ?? noop}>
+        <div className="done" role="alert" data-send="not_sent">
+          <Ring size={110} pct={null} tone="warn">
+            <Ico name="wifioff" />
+          </Ring>
+          <strong id="send-t">{t('send.not_sent')}</strong>
+          <span>{t('send.not_sent_sub')}</span>
+          <span>{p.view.sub}</span>
+        </div>
+        <div className="acts">
+          <button type="button" className="btn" onClick={p.onKeep}>
+            {t('send.keep')}
+          </button>
+          <button type="button" className="btn btn--primary" onClick={p.onSendAgain}>
+            {t('dn.send.retry')}
+          </button>
+        </div>
+      </Dialog>
+    );
   if (p.view.kind === 'queued')
     return (
       <Dialog sheet={p.sheet} labelledBy="send-t" onClose={p.onDone}>
@@ -72,16 +121,41 @@ export function SendDialog(p: SendDialogProps) {
           {/* ⚠️ 05 v1.0.58 QA6 NIT: "Token after sending." never on a dine-in order (takeaway and parking keep it) */}
           <span>{t(p.view.logged === true ? 'queue.in_log' : p.order_type !== 'dine_in' ? 'send.not_yet_sub' : 'send.not_yet_sub_no_token')}</span>
         </div>
-        <div className="acts acts--1">
-          <button type="button" className="btn btn--primary" onClick={p.onDone}>
-            {t('draft.ok')}
-          </button>
-        </div>
+        {/* ⚠️ 02b v1.0.47 DN-B51 (QA13-2): a dine-in order waiting to send offers Send again (the same command id) */}
+        {p.view.logged !== true && p.order_type === 'dine_in' && p.onSendAgain !== undefined ? (
+          <div className="acts">
+            <button type="button" className="btn" onClick={p.onDone}>
+              {t('draft.ok')}
+            </button>
+            <button type="button" className="btn btn--primary" onClick={p.onSendAgain}>
+              {t('dn.send.retry')}
+            </button>
+          </div>
+        ) : (
+          <div className="acts acts--1">
+            <button type="button" className="btn btn--primary" onClick={p.onDone}>
+              {t('draft.ok')}
+            </button>
+          </div>
+        )}
       </Dialog>
     );
 
   const { result, cart, updated, zone_empty, held } = p.view;
-  const promise = result === undefined || result.groups.length === 0 ? null : Math.max(...result.groups.map((g) => g.promise_ms));
+  // ⚠️ 02b v1.0.52 DN-B64 (QA17-21): a group made only of counter-station lines (served as ready: the kit's drinks,
+  // sweets) is not the food's — its lines are listed under "From the counter" with their own time, and the header's
+  // "Food together at" is the latest promise of the groups holding food (all groups' when there is none)
+  const counterItem = (key: string) => {
+    const line = cart.lines.find((l) => l.key === key.replace(/-p\d+$/, ''));
+    const item = line === undefined ? undefined : p.config.items.find((i) => i.item_id === line.item_id);
+    return item !== undefined && p.config.stations.some((s) => s.station_id === item.station_id && (s as { is_counter?: boolean }).is_counter === true);
+  };
+  // ⚠️ 02b v1.0.51 DN-B59, v1.0.52 DN-B64; ⚠️ Changed by v1.0.67 DN-B93 (QA27 #46): every time shown here — each line's
+  // and the header's — comes from ONE function over the lines shown (`sentTimes`), so the header says what they say
+  const shownLines = result === undefined ? [] : result.lines.filter((l) => cart.lines.some((c) => c.key === l.order_item_id));
+  const times = sentTimes(result?.groups ?? [], shownLines, counterItem);
+  const promise = times.readyBy;
+  const atCounter = times.atCounter;
   const done = (
     <button type="button" className="btn btn--primary" onClick={p.onDone}>
       <Ico name="check" />
@@ -131,9 +205,9 @@ export function SendDialog(p: SendDialogProps) {
         {p.title !== null && <span className="tcode j">{p.title}</span>}
         <div className="dlg__t">
           <h2 id="send-t">{t('send.sent')}</h2>
-          {promise !== null && (
+          {times.header !== null && (
             <div className="ac__who">
-              {t('send.food_together_at')} <b className="num">{timeText(promise, p.utcOffsetMs)}</b>
+              {t(times.header.key)} <b className="num">{timeText(times.header.time, p.utcOffsetMs)}</b>
             </div>
           )}
         </div>
@@ -152,9 +226,9 @@ export function SendDialog(p: SendDialogProps) {
       )}
       {result !== undefined && (
         <div className="slines">
-          {result.lines
-            .filter((l) => cart.lines.some((c) => c.key === l.order_item_id))
-            .map((l) => {
+          {(() => {
+            const shown = shownLines;
+            const row = (l: (typeof shown)[number]) => {
               const n = nameOf(p.config, cart, l.order_item_id);
               const moved = updated !== null && n.name === updated.name;
               return (
@@ -163,11 +237,27 @@ export function SendDialog(p: SendDialogProps) {
                   <b>{n.name}</b>
                   <span className={moved ? 'eta moved' : 'eta'} dir="ltr">
                     <Ico name="clock" />
-                    <span className="num">{l.eta_ms === null || l.zone_served ? t('cart.now') : timeText(l.eta_ms, p.utcOffsetMs)}</span>
+                    <span className="num">{(() => {
+                      const at = times.at(l);
+                      return at === null ? t('cart.now') : timeText(at, p.utcOffsetMs);
+                    })()}</span>
                   </span>
                 </div>
               );
-            })}
+            };
+            const counter = shown.filter((l) => atCounter(l.order_item_id));
+            return [
+              ...shown.filter((l) => !atCounter(l.order_item_id)).map(row),
+              ...(counter.length === 0
+                ? []
+                : [
+                    <div key="counter-h" className="sl sl--h" data-counter-head="">
+                      <b>{t('cart.from_counter')}</b>
+                    </div>,
+                    ...counter.map(row),
+                  ]),
+            ];
+          })()}
         </div>
       )}
       {/* ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): what this Send held on the bill — "4 Naan held · after karahi" / "2 Kheer held" */}
@@ -177,7 +267,7 @@ export function SendDialog(p: SendDialogProps) {
             const n = nameOf(p.config, { lines: held.lines }, l.key);
             return (
               <div key={l.key} className="sl">
-                <b>{fill(t(held.after ? 'send.held_after' : 'send.held'), { n: l.quantity === null ? '' : String(l.quantity), name: n.name }).trim()}</b>
+                <b>{fill(t(held.after ? 'send.held_after' : 'send.held'), { n: n.held, name: n.name }).trim()}</b>
               </div>
             );
           })}

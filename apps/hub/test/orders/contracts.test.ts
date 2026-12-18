@@ -60,6 +60,8 @@ describe('[02b §4.2] contracts', () => {
       added_at: number;
       served_at: number | null;
       served_source: 'tap' | 'estimated' | 'zone' | null;
+      refunded?: true; // ⚠️ 02b v1.0.58 DN-B78 (05 v1.0.84 QA22-1): closed by a return
+      ticket_printed?: boolean; // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): its kitchen ticket printed (TICKET_PRINTED)
       served_by?: string | null; // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43)
       is_food: boolean;
       kitchen_note: string | null;
@@ -88,6 +90,7 @@ describe('[02b §4.2] contracts', () => {
       held: boolean; // ⚠️ 02b v1.0.38 S6b (0038_orders_held)
       held_after: 'karahi' | null; // ⚠️ 02b v1.0.45 DN-B38
       held_paid: 'after_karahi' | 'plain' | null; // ⚠️ 02b v1.0.46 DN-B49
+      held_removed?: number; // ⚠️ 05 v1.0.72 QA14-12 (lead Q1, additive R29): units removed at the counter at pay
       day_closed_at: number | null;
       sent_after_reconnect: boolean;
       has_phone: boolean;

@@ -27,6 +27,14 @@ describe('[03c §3.6, 05 row P-4] renderText from @pos/domain', () => {
     expect(toPc437('漢').lossy).toBe(true);
   });
 
+  // ⚠️ 03c v1.0.29 PQ17-5 (QA17 NIT 30): a name's " - " never ends a line ("1 x CHICKEN KARAHI -" / "HALF")
+  it('[03c v1.0.29 PQ17-5] NIT 30: the wrap keeps " - " with the words around it; too long for a line, it still breaks', () => {
+    expect(wrapText('1 x CHICKEN KARAHI - HALF', 24)).toEqual(['1 x CHICKEN', 'KARAHI - HALF']);
+    expect(wrapText('1 x CHICKEN KARAHI - HALF', 25)).toEqual(['1 x CHICKEN KARAHI - HALF']);
+    expect(wrapText('aaaa - bbbb', 6)).toEqual(['aaaa -', 'bbbb']);
+    expect(wrapText('- Extra raita', 8)).toEqual(['- Extra', 'raita']);
+  });
+
   it('[05 #86, row P-3] a QR block previews as "[QR] <payload>" (mapped and wrapped like text); no other output', () => {
     const url = 'https://pra.test/?PRAInvNo=123';
     const doc: Doc = { blocks: [{ text: 'PRA invoice no. 123' }, { qr: url }, { qr: 'AB', size: 8 }] };

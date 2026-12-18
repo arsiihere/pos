@@ -6,7 +6,7 @@ import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { phoneRequestOf, phoneRequests } from '../data/devices-live';
 import { createPhoneFake, createVerifyFake, FAKE_PHONE_REQUESTS, type PhoneFake } from '../testing/devices-fake';
 import { PhoneApprovals } from './PhoneApprovals';
-import { PhoneToVerify } from './PhoneToVerify';
+import { cardOrder, PhoneToVerify } from './PhoneToVerify';
 
 // 05 v1.0.43 DU-25, DU-27, DU-29 (lane U4; CHANGES D-16, DG-14; frames PhoneApprove, PhoneApprovePin, PhoneVariance,
 // PhoneToVerify, PhoneApproveUrdu): the approver's own phone on the test-only fake (frames' data, 2:04 PM PKT,
@@ -108,17 +108,19 @@ describe('[05 v1.0.43 DU-25] PhoneApprove: the request card on the approver’s 
 });
 
 describe('[05 v1.0.43 DU-25] PhoneApprovePin: approve with the approver’s own PIN (01d AnswerRequest, PIN in the pad)', () => {
-  it('Approve opens the PIN: "Your PIN to approve", 4 dots, the 3 × 4 keypad (empty key, 0, ⌫); nothing sent yet', async () => {
+  // ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #10): no dots before a digit is typed (was 4 empty ones), one per digit typed
+  it('Approve opens the PIN: "Your PIN to approve", no dots yet, the 3 × 4 keypad (empty key, 0, ⌫); nothing sent yet', async () => {
     const { fx } = await phone();
     m.click(m.button('Approve'));
     await flush(2);
     expect($('.ph-card b.dk-u4-center')!.textContent).toBe('Your PIN to approve');
-    expect($$('.ph-pin span').length).toBe(4);
+    expect($$('.ph-pin span').length).toBe(0);
     expect(txt('.tk-keypad button')).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']);
     expect($('.ph-acts')).toBeNull();
     expect($('.dk-u4-mini')).toBeNull();
     await keys('1', '2');
     expect($$('.ph-pin span.on').length).toBe(2);
+    expect($$('.ph-pin span').length).toBe(2);
     expect(($('.dk-u4-pinok') as HTMLButtonElement).disabled).toBe(true);
     expect(fx.answers()).toEqual([]);
   });
@@ -431,13 +433,31 @@ describe('[05 v1.0.43 DU-25] PhoneToVerify: the manager ticks wallet payments on
     expect([...cards[0]!.querySelectorAll('.ph-acts button')].map((b) => b.textContent)).toEqual(['Not received', 'Matched']);
   });
 
-  it('Matched sends VerifyPayment { verified } and the card leaves', async () => {
+  // ⚠️ 05 v1.0.86 QA23-12 (was: the card leaves): the card stays in its place with "Matched" until the screen is left,
+  // so the next card's buttons never move under the finger; the waiting count drops
+  it('Matched sends VerifyPayment { verified }; the card stays in its place, marked Matched', async () => {
     const data = await verify();
     m.click($$('.ph-b > .ph-card')[0]!.querySelector('.tk-btn--ok'));
     await flush(8);
     expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-1', outcome: 'verified' } }]);
-    expect($$('.ph-b > .ph-card')).toHaveLength(2);
+    const cards = $$('.ph-b > .ph-card');
+    expect(cards).toHaveLength(3);
+    expect(cards[0]!.querySelector('.dk-ver-done')!.textContent).toBe('Matched');
+    expect([...cards[0]!.querySelectorAll('.ph-acts button')].every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
+    m.click(cards[0]!.querySelector('.tk-btn--ok'));
+    await flush(4);
+    expect(data.calls).toHaveLength(1); // an answered card's hidden button sends nothing
     expect($('.ph-top2 small')!.textContent).toBe('2 to verify · Rs 2,424');
+  });
+
+  it('[05 v1.0.86 QA23-12] cards of the same time keep their order after an answer (the one order: newest, then payment id)', () => {
+    const at = 1_000;
+    const rows = ['P-9', 'P-2', 'P-5'].map((payment_id) => ({ payment_id, recorded_at: at }) as Parameters<typeof cardOrder>[0]);
+    const order = [...rows].sort(cardOrder).map((r) => r.payment_id);
+    expect(order).toEqual(['P-2', 'P-5', 'P-9']);
+    // an answered card appended after the waiting ones sorts back into its own place
+    const waiting = rows.filter((r) => r.payment_id !== 'P-2');
+    expect([...waiting, rows[1]!].sort(cardOrder).map((r) => r.payment_id)).toEqual(order);
   });
 
   it('[05 v1.0.47 QA-25, F48] Not received asks first (reason chips + note), then sends { not_received, reason_code }; To verify reads the hub again', async () => {
@@ -452,8 +472,10 @@ describe('[05 v1.0.43 DU-25] PhoneToVerify: the manager ticks wallet payments on
     await flush(8);
     expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-1', outcome: 'not_received', reason_code: 'wrong_amount' } }]);
     expect($('[data-not-received]')).toBeNull();
-    // the same hub figure as the manager screen after the action: the payment is gone from the list and the count
-    expect($$('.ph-b > .ph-card')).toHaveLength(2);
+    // the same hub figure as the manager screen after the action: the count drops; ⚠️ 05 v1.0.86 QA23-12: the card
+    // stays in its place, marked Not received
+    expect($$('.ph-b > .ph-card')).toHaveLength(3);
+    expect($$('.ph-b > .ph-card')[0]!.querySelector('.dk-ver-done')!.textContent).toBe('Not received');
     expect($('.ph-top2 small')!.textContent).toBe('2 to verify · Rs 2,424');
   });
 

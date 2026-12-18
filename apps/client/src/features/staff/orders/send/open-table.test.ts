@@ -50,14 +50,15 @@ describe('[02b DN-2] sendOpenTable', () => {
   });
 
   it('a lost answer (network) keeps the ids; the retry resends the SAME command_id and payload, never a new order', async () => {
-    const x = deps({ answers: [{ ok: false, error: { kind: 'network' } }, { ok: true, data: result('SEAT9') }] });
+    const x = deps({ answers: [{ ok: false, error: { kind: 'network' } }, { ok: false, error: { kind: 'network' } }, { ok: true, data: result('SEAT9') }] });
     const first = await sendOpenTable(x.d, null, () => payload());
-    expect(first.kind).toBe('needs_hub');
+    expect(first).toMatchObject({ kind: 'needs_hub', tried: true });
     const kept = (first as { inflight: OpenTableInflight }).inflight;
     const build = vi.fn(() => payload('O2'));
     const again = await sendOpenTable(x.d, kept, build);
     expect(build).not.toHaveBeenCalled();
     expect(x.sent.map((s) => [s.commandId, s.payload.order_id])).toEqual([
+      ['cmd-1', 'O1'],
       ['cmd-1', 'O1'],
       ['cmd-1', 'O1'],
     ]);
@@ -103,5 +104,28 @@ describe('[02b DN-2] sendOpenTable', () => {
       expect((await sendOpenTable(x.d, null, () => payload())).kind).toBe(kind);
       expect(x.stored.at(-1)).toBeNull();
     }
+  });
+
+  // ⚠️ 02b v1.0.47 DN-B51 (QA13-2 MAJOR): no answer → "Not sure it was sent · Checking…" → a re-check by the same id
+  it('[02b v1.0.47 DN-B51] no answer: onUnsure, then the hub is asked again by the SAME command_id and payload; its answer ends it (Sent)', async () => {
+    const x = deps({ answers: [{ ok: false, error: { kind: 'network' } }, { ok: true, data: result('SEAT9') }] });
+    const unsure = vi.fn();
+    const out = await sendOpenTable({ ...x.d, onUnsure: unsure }, null, () => payload());
+    expect(unsure).toHaveBeenCalledTimes(1);
+    expect(x.sent.map((s) => s.commandId)).toEqual(['cmd-1', 'cmd-1']);
+    expect(x.sent[1]!.payload).toBe(x.sent[0]!.payload);
+    expect(out).toMatchObject({ kind: 'sent', seating_id: 'SEAT9' });
+  });
+
+  it('[02b v1.0.47 DN-B51] still no answer after the re-check → needs_hub tried (Not sent · Send again), ids kept; a definite answer is never re-checked', async () => {
+    const x = deps({ answers: [] });
+    const out = await sendOpenTable({ ...x.d, onUnsure: vi.fn() }, null, () => payload());
+    expect(out).toEqual({ kind: 'needs_hub', inflight: { command_id: 'cmd-1', payload: payload() }, tried: true });
+    expect(x.stored.at(-1)).toEqual({ command_id: 'cmd-1', payload: payload() });
+    const y = deps({ answers: [{ ok: false, error: { kind: 'api', status: 409, code: 'ITEM_SOLD_OUT', details: {} } }] });
+    const unsure = vi.fn();
+    await sendOpenTable({ ...y.d, onUnsure: unsure }, null, () => payload());
+    expect(unsure).not.toHaveBeenCalled();
+    expect(y.sent).toHaveLength(1);
   });
 });

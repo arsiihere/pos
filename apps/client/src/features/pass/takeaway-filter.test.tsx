@@ -176,7 +176,8 @@ describe('[02b-tk C3-4] Pass takeaway filter', () => {
 
   // ⚠️ 03b v1.0.21 §3.4 (owner 2026-11-28 QA-R3, UX), test 142: on a takeaway bag the staff Hand over is a small quiet
   // icon (never the tinted primary look), disabled until the whole bag is ready (every line done)
-  it('[03b #142] a takeaway bag: Hand over is a small secondary icon, disabled while a line cooks, enabled when all are done', async () => {
+  // ⚠️ 03b v1.0.45 KR3-4: shown only while it can act (was shown disabled while a line cooks)
+  it('[03b #142, ⚠️ v1.0.45 KR3-4] a takeaway bag: Hand over is a small secondary icon, absent while a line cooks, shown when all are done', async () => {
     const two = (stage: PointLine['stage']): PointOrder => {
       const base = card('O53', 10, 'takeaway');
       return { ...base, lines: [base.lines[0]!, { ...base.lines[0]!, order_item_id: 'O53-L2', stage }] };
@@ -186,16 +187,16 @@ describe('[02b-tk C3-4] Pass takeaway filter', () => {
     show(s.shell);
     await flush();
     const hand = () => m.container.querySelector<HTMLButtonElement>('.pc[data-order="O53"] button[title="Hand over"]')!;
-    expect(hand()).not.toBeNull();
-    expect(hand().classList.contains('pc__ib2')).toBe(true);
-    expect(hand().classList.contains('btn--quiet')).toBe(true);
-    expect(hand().classList.contains('pc__ib2--sm')).toBe(true);
-    expect(hand().disabled).toBe(true);
+    expect(hand()).toBeNull();
     m.unmount();
     const t = shellWith([promises([['O53', BASE + 11 * 60_000]])]);
     t.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([two('done')]) } });
     show(t.shell);
     await flush();
+    expect(hand()).not.toBeNull();
+    expect(hand().classList.contains('pc__ib2')).toBe(true);
+    expect(hand().classList.contains('btn--quiet')).toBe(true);
+    expect(hand().classList.contains('pc__ib2--sm')).toBe(true);
     expect(hand().disabled).toBe(false);
   });
 

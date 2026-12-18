@@ -1,0 +1,316 @@
+/* 07 Owner View — the ov- layer. Loaded after tokens.css and components/bundle.css by the owner and admin-owner
+   entries (07 §8).
+
+   Owner rule, 2026-12-12 (design sign-off, direction C): every --ov-* token is defined from a Pulse theme token in
+   tokens.css, never a raw colour, so another restaurant's --brand-* values, or data-theme="dark", restyle the owner
+   view with no layout or token edit. The C frames' inline hex values (docs/design/handoff/07-owner-view/design-c/)
+   are drawing values only. Fonts follow the same rule: no new font, no family named here; the C frames' Plus Jakarta
+   Sans is a drawing value only. apps/client/src/features/owner-view/css-tokens.test.ts holds this file to both.
+
+   Batch 6 adds the component rules (from the hand-off's design/pulse-07-owner.css, restyled to direction C) below
+   the tokens: logical properties only (Urdu mirrors), and no text under 14px (07 §8: anything the owner must read is
+   at least 14px; css-tokens.test.ts holds it). */
+
+/* ---------- tokens (direction C), per theme so they resolve inside a themed subtree ---------- */
+:root, [data-theme="light"], [data-theme="dark"] {
+  /* surfaces */
+  --ov-page: var(--surface-sunken);                 /* page behind the cards */
+  --ov-card: var(--surface-raised);                 /* cards, pills, header buttons */
+  --ov-tile: var(--surface-sunken);                 /* neutral icon tile, inline buttons */
+  --ov-line: var(--line);                           /* row separators */
+  /* text */
+  --ov-ink: var(--ink);
+  --ov-muted: var(--ink-muted);
+  /* the hero (big number) */
+  --ov-hero: var(--chrome);
+  --ov-on-hero: var(--on-chrome);
+  --ov-on-hero-muted: var(--on-chrome-muted);
+  --ov-accent: var(--action);                       /* delta chip, today's line, primary action */
+  --ov-on-accent: var(--on-action);
+  --ov-usual-line: var(--on-chrome-muted);          /* dashed usual line on the hero */
+  /* Leakage hero: a deep tone of the brand, so Leakage reads apart from Sales */
+  --ov-leak-hero: color-mix(in oklab, var(--chrome-deep) 45%, var(--ink));
+  --ov-on-leak-hero: var(--surface-raised);
+  /* status */
+  --ov-urgent: var(--danger);
+  --ov-urgent-bg: var(--danger-tint);
+  --ov-good: var(--ok);
+  --ov-good-bg: var(--ok-tint);
+  --ov-landed-bg: var(--warn-tint);                 /* the row a Needs-your-eye tap lands on */
+  --ov-landed-edge: var(--action);
+  /* type: Pulse's fonts only */
+  --ov-font: var(--font-sans);                      /* text */
+  --ov-font-display: var(--font-display);           /* big numbers and headings (C draws them at weight 800) */
+  --ov-font-urdu: var(--font-urdu);                 /* Urdu text; numbers, times and names stay in --ov-font, LTR */
+  /* shape */
+  --ov-radius-card: var(--radius-xl);
+  --ov-radius-hero: calc(var(--radius-xl) + 2px);
+  --ov-shadow-card: var(--shadow-raise);
+  --ov-shadow-hero: 0 18px 40px color-mix(in oklab, var(--chrome) 20%, transparent);
+}
+
+/* dark: --ink is light here, so the Leakage hero mixes the brand into the raised surface instead */
+[data-theme="dark"] {
+  --ov-leak-hero: color-mix(in oklab, var(--chrome) 35%, var(--surface-raised));
+  --ov-on-leak-hero: var(--ink);
+  --ov-shadow-hero: var(--shadow-pop);
+}
+
+/* ---------- page and header ---------- */
+.ov-root { min-block-size: 100%; background: var(--ov-page); color: var(--ov-ink); font-family: var(--ov-font); font-size: 16px; }
+/* Q07-64 (v0.9.7 §21): the owner app's content box (.pos-content, which the kit scrolls in the shell); the view keeps
+   its own padding */
+.pos-content.ov-content { display: block; padding: 0; gap: 0; background: var(--ov-page); }
+.ov-root small { font-size: 14px; } /* QA1 MINOR: never the browser's "smaller" (~13 px) */
+[lang="ur"] .ov-root { font-family: var(--ov-font-urdu); }
+.ov-ltr, .ov-money { direction: ltr; unicode-bidi: isolate; font-family: var(--ov-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov-short { white-space: nowrap; font-variant-numeric: tabular-nums; } /* Q07-94: a short total; in Urdu its figure is isolated inside, the unit word follows */
+.ov-ltr.ov-wrap { white-space: normal; overflow-wrap: anywhere; } /* Q07-39: a long name breaks, never widens the page */
+.ov-page { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); max-inline-size: 1200px; margin-inline: auto; }
+.ov-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--ov-card); border-block-end: 1px solid var(--ov-line); }
+.ov-head__branch { display: flex; flex: 1 1 8rem; flex-direction: column; min-inline-size: 0; }
+.ov-head__branch small { font-size: 14px; color: var(--ov-muted); }
+/* Q07-83 (v0.9.8 §22): the branch name wraps, never cut; the date chip's parts ("Sat 5 Dec", "DR-0337") never split */
+.ov-head__branch b { font: 800 18px/24px var(--ov-font-display); overflow-wrap: anywhere; }
+.ov-session__part { white-space: nowrap; unicode-bidi: isolate; }
+.ov-back { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: 44px; font-size: 15px; font-weight: 700; color: var(--ov-ink); text-decoration: none; }
+.ov-session { appearance: none; display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: 44px; margin-inline-start: auto; padding-inline: var(--space-3); border: 1px solid var(--ov-line); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 16px/20px var(--ov-font); cursor: pointer; }
+.ov-session .pos-icon { inline-size: 20px; block-size: 20px; }
+.ov-fresh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); font: 600 15px/20px var(--ov-font); color: var(--ov-muted); background: var(--ov-card); }
+.ov-fresh--live { color: var(--ov-good); }
+.ov-fresh--stale { color: var(--ov-urgent); }
+.ov-dot { display: inline-block; inline-size: 10px; block-size: 10px; margin-inline-end: var(--space-1); border-radius: 50%; background: var(--ok-fill); }
+.ov-fresh--stale .ov-dot { background: var(--danger-fill); }
+.ov-live { display: inline-flex; align-items: center; font-size: 14px; font-weight: 700; color: var(--ov-good); }
+
+/* ---------- tabs and chips ---------- */
+.ov-top { position: sticky; inset-block-start: 0; z-index: 2; background: var(--ov-page); } /* Q07-58: header, strip and tabs stay */
+.ov-tabs { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--ov-page); }
+.ov-tab, .ov-chip { appearance: none; flex: none; min-block-size: 44px; padding-inline: var(--space-4); border: 1px solid var(--ov-line); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 15px/20px var(--ov-font); cursor: pointer; }
+.ov-chip[data-range="custom"] { display: inline-flex; align-items: center; gap: var(--space-1); } /* QA1 MINOR: Pick dates carries its calendar icon */
+.ov-tab { flex: 1; }
+.ov-tab[aria-pressed="true"], .ov-chip[aria-pressed="true"] { background: var(--ov-hero); border-color: var(--ov-hero); color: var(--ov-on-hero); }
+.ov-range-wrap { display: flex; flex-direction: column; gap: var(--space-2); }
+.ov-range { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-block-end: 2px; } /* Q07-37: wraps at 391 px, never off-screen */
+.ov-root > .ov-range { padding: var(--space-2) var(--space-4); }
+.ov-pick { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.ov-pick label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 14px; color: var(--ov-muted); }
+.ov-pick input { min-block-size: 44px; font: 600 16px/20px var(--ov-font); }
+
+/* ---------- banners and notes ---------- */
+.ov-banner, .ov-notlive, .ov-note { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); font: 600 15px/21px var(--ov-font); }
+.ov-banner { margin: var(--space-2) var(--space-4) 0; }
+.ov-banner .pos-icon, .ov-notlive .pos-icon, .ov-note .pos-icon { inline-size: 22px; block-size: 22px; flex: none; }
+.ov-banner--warn, .ov-notlive { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
+.ov-notlive b { display: block; font: 800 17px/22px var(--ov-font); }
+.ov-notlive span, .ov-banner span { color: var(--ov-ink); }
+.ov-note:has(> b) { flex-direction: column; gap: var(--space-1); } /* Q07-97: a note's label above its body, never a narrow wrapped column */
+.ov-note--info, .ov-help { background: var(--info-tint); color: var(--ov-ink); }
+.ov-help { margin: 0; padding: var(--space-3); border-radius: var(--radius-md); font-size: 14px; line-height: 20px; }
+.ov-note-s { margin: 0; font-size: 14px; color: var(--ov-muted); }
+.ov-same { padding: var(--space-3) var(--space-4); } /* Q07-84: the hub page's note keeps off the screen edge (Urdu glyphs overhang) */
+.ov-loading { margin: 0; padding: var(--space-6); text-align: center; font-size: 16px; color: var(--ov-muted); }
+.ov-stamp { display: block; font-size: 14px; color: var(--ov-muted); }
+.ov-foot { display: flex; flex-direction: column; gap: var(--space-1); font-size: 14px; color: var(--ov-muted); }
+
+/* stale: dimmed with its time, never zeroed, never live (07 §8) */
+.is-stale :is(.ov-hero__v, .ov-big, .ov-kpi__v, .ov-chart, .ov-split, .ov-bcard__v, .ov-rows) { opacity: 0.55; }
+.ov-bcard.is-stale { border: 2px solid var(--ov-urgent); }
+.ov-bcard__stale { font-size: 14px; color: var(--ov-urgent); }
+
+/* ---------- the one line, the hero ---------- */
+.ov-line { margin: 0; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--ov-card); box-shadow: var(--ov-shadow-card); border-inline-start: 4px solid var(--ov-accent); font: 800 19px/27px var(--ov-font-display); }
+.ov-hero { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5); border-radius: var(--ov-radius-hero); background: var(--ov-hero); color: var(--ov-on-hero); box-shadow: var(--ov-shadow-hero); }
+.ov-hero--leak { background: var(--ov-leak-hero); color: var(--ov-on-leak-hero); }
+.ov-hero__h { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font: 700 15px/20px var(--ov-font); color: var(--ov-on-hero-muted); }
+.ov-hero--leak .ov-hero__h { color: inherit; }
+.ov-hero__v, .ov-big { margin: 0; font: 800 44px/1.05 var(--ov-font-display); letter-spacing: -0.02em; }
+.ov-big { font-size: 34px; color: var(--ov-ink); }
+.ov-hero__s, .ov-hero__usual, .ov-hero__cmp { margin: 0; font: 600 15px/21px var(--ov-font); }
+.ov-hero__cmp { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); } /* Q07-25: the chip never touches its words */
+.ov-hero__usual { color: var(--ov-on-hero-muted); }
+.ov-hero__pair, .ov-pair { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); font: 600 15px/20px var(--ov-font); }
+.ov-pill { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
+
+/* delta: arrow + word + colour; never colour alone */
+.ov-delta { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); font: 800 15px/20px var(--ov-font); background: var(--ov-card); color: var(--ov-ink); }
+.ov-delta--good { color: var(--ov-good); background: var(--ov-good-bg); }
+.ov-delta--bad { color: var(--ov-urgent); background: var(--ov-urgent-bg); } /* Q07-35: tone, not direction */
+.ov-up { color: var(--ov-good); }
+.ov-down { color: var(--ov-urgent); }
+
+/* ---------- cards, KPIs ---------- */
+.ov-card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--ov-radius-card); background: var(--ov-card); box-shadow: var(--ov-shadow-card); min-inline-size: 0; }
+.ov-card__h { display: flex; align-items: center; gap: var(--space-2); margin: 0; font: 800 18px/24px var(--ov-font-display); }
+.ov-card__h h2 { margin: 0; font: inherit; }
+.ov-card__h .pos-icon { inline-size: 22px; block-size: 22px; color: var(--ov-muted); }
+.ov-card__p { margin: 0; font: 500 15px/21px var(--ov-font); color: var(--ov-muted); }
+.ov-card--yday { border: 2px solid var(--ov-hero); }
+.ov-yday__v { margin: 0; font: 800 30px/36px var(--ov-font-display); }
+.ov-yday__cmp { margin: 0; font-size: 15px; }
+.ov-error h2, .ov-building h2 { margin: 0; font: 800 19px/25px var(--ov-font-display); }
+.ov-error p, .ov-building p { margin: 0; font-size: 15px; color: var(--ov-muted); }
+.ov-building { align-items: center; text-align: center; padding: var(--space-6) var(--space-4); }
+.ov-progress { inline-size: 100%; max-inline-size: 280px; block-size: 8px; border-radius: var(--radius-pill); background: linear-gradient(90deg, var(--info-fill), var(--ov-tile)); }
+.ov-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); }
+.ov-kpi { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--ov-card); box-shadow: var(--ov-shadow-card); min-inline-size: 0; }
+.ov-kpi__l { margin: 0; font: 700 15px/20px var(--ov-font); color: var(--ov-muted); }
+.ov-kpi__v { font: 800 26px/32px var(--ov-font-display); }
+.ov-kpi__s { font: 500 14px/19px var(--ov-font); color: var(--ov-muted); }
+.ov-tile { display: inline-grid; place-items: center; inline-size: 40px; block-size: 40px; flex: none; border-radius: 50%; background: var(--ov-tile); color: var(--ov-muted); }
+.ov-tile .pos-icon { inline-size: 22px; block-size: 22px; }
+.ov-tile--urgent { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
+.ov-tag { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--ov-tile); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
+.ov-tag--bad { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
+.ov-tag--good { background: var(--ov-good-bg); color: var(--ov-good); }
+.ov-flag { font-size: 14px; font-weight: 700; color: var(--warn); }
+.ov-missing { font-weight: 800; }
+.ov-missing__why { margin-inline-start: var(--space-1); font: 500 14px/20px var(--ov-font); color: var(--ov-muted); }
+.ov-more { appearance: none; display: flex; align-items: center; justify-content: space-between; min-block-size: 48px; padding: 0; border: 0; background: none; color: var(--ov-accent); font: 700 15px/20px var(--ov-font); cursor: pointer; }
+
+/* ---------- key-value rows, rows with bars ---------- */
+.ov-kv { display: flex; align-items: baseline; gap: var(--space-2); min-block-size: 40px; padding-block: var(--space-2); border-block-end: 1px solid var(--ov-line); font: 600 15px/20px var(--ov-font); }
+.ov-kv:last-child { border-block-end: 0; }
+.ov-kv__v { margin-inline-start: auto; font-weight: 800; }
+.ov-rows, .ov-split, .ov-openbills, .ov-shifts, .ov-srows, .ov-kinds, .ov-rules, .ov-ev, .ov-bcards { margin: 0; padding: 0; list-style: none; }
+.ov-rows, .ov-split { display: flex; flex-direction: column; gap: var(--space-2); }
+.ov-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: baseline; font: 600 15px/20px var(--ov-font); }
+/* Q07-91 (v0.9.9 §23): a Latin label's LTR isolate is not stretched, so it keeps the row's start (the right in Urdu) */
+.ov-row > .ov-ltr { justify-self: start; }
+.ov-row--total { border-block-start: 1px solid var(--ov-line); padding-block-start: var(--space-2); font-weight: 800; }
+.ov-row--median { border-block-start: 2px dashed var(--ov-line); padding-block-start: var(--space-2); color: var(--ov-muted); } /* QA1 MINOR: the team median line */
+.ov-row--bar .ov-bar { grid-column: 1 / -1; }
+.ov-split > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); font: 600 15px/20px var(--ov-font); }
+.ov-split > li .ov-bar { grid-column: 1 / -1; }
+.ov-split__l { font-weight: 700; }
+.ov-bar { position: relative; display: block; block-size: 8px; border-radius: var(--radius-pill); background: var(--ov-tile); overflow: hidden; }
+.ov-bar__fill { display: block; block-size: 100%; inline-size: var(--w, 0%); border-radius: inherit; background: var(--ov-hero); }
+.ov-bar--accent .ov-bar__fill { background: var(--ov-accent); }
+.ov-bar--muted .ov-bar__fill { background: var(--ov-muted); }
+.ov-legend { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-3); font: 600 14px/19px var(--ov-font); color: var(--ov-muted); }
+
+/* hourly bars: the same --w share drawn upwards */
+.ov-bars { display: flex; align-items: stretch; gap: var(--space-1); block-size: 160px; margin: 0; padding: 0; list-style: none; }
+.ov-bars__col { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; min-inline-size: 0; }
+.ov-bars__col .ov-bar { flex: 1; block-size: auto; display: flex; align-items: flex-end; background: none; border-radius: 4px 4px 0 0; }
+.ov-bars__col .ov-bar--muted { position: absolute; inset: 0 0 22px; pointer-events: none; }
+.ov-bars__col .ov-bar__fill { inline-size: 100%; block-size: var(--w, 0%); border-radius: 4px 4px 0 0; }
+.ov-bars__col .ov-bar--muted .ov-bar__fill { background: none; border-block-start: 2px dashed var(--ov-muted); }
+.ov-bars__x { display: flex; justify-content: center; block-size: 20px; font: 600 14px/20px var(--ov-font); color: var(--ov-muted); white-space: nowrap; } /* Q07-84: a Latin line box (never clipped in Urdu); a label may spill into its unlabelled neighbours */
+
+/* ---------- chart (so far vs usual) ---------- */
+.ov-chart { margin: 0; color: var(--ov-on-hero); }
+.ov-chart svg { display: block; inline-size: 100%; block-size: auto; }
+.ov-chart__today { stroke: var(--ov-accent); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.ov-chart__usual { stroke: var(--ov-usual-line); stroke-width: 2; stroke-dasharray: 5 5; }
+.ov-chart__now { fill: var(--ov-accent); stroke: var(--ov-on-hero); stroke-width: 2; }
+.ov-chart__axis { display: flex; justify-content: space-between; font: 600 14px/18px var(--ov-font); color: var(--ov-on-hero-muted); }
+.ov-chart figcaption { position: relative; padding-block-end: 18px; }
+/* Q-4: the "Now" caption under the now dot; kept inside the chart at either end */
+.ov-chart__nowcap { position: absolute; inset-block-end: 0; left: var(--at, 100%); transform: translateX(-50%); font: 700 14px/18px var(--ov-font); color: var(--ov-on-hero); white-space: nowrap; }
+.ov-chart__nowcap[data-edge="start"] { transform: none; }
+.ov-chart__nowcap[data-edge="end"] { transform: translateX(-100%); }
+
+/* ---------- needs your eye ---------- */
+.ov-eye { padding: 0; overflow: hidden; gap: 0; }
+.ov-eye > .ov-card__h { padding: var(--space-3) var(--space-4); border-block-end: 1px solid var(--ov-line); }
+.ov-eye--clear { color: var(--ov-good); }
+.ov-eye > .ov-more { padding-inline: var(--space-4); border-block-start: 1px solid var(--ov-line); } /* Q07-88: "N more" off the card edge */
+.ov-clear { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); color: var(--ov-good); font: 700 16px/22px var(--ov-font); }
+.ov-rule { appearance: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); inline-size: 100%; min-block-size: 64px; padding: var(--space-3) var(--space-4); border: 0; border-block-start: 1px solid var(--ov-line); background: none; color: var(--ov-ink); text-align: start; font: 600 15px/20px var(--ov-font); cursor: pointer; }
+.ov-rules > li:first-child .ov-rule { border-block-start: 0; }
+.ov-rule__t { font: 700 16px/21px var(--ov-font); }
+.ov-rule__v { font: 800 16px/20px var(--ov-font); text-align: end; }
+.ov-sev { display: inline-block; font: 800 14px/18px var(--ov-font); color: var(--warn); }
+.ov-rule--urgent .ov-sev { color: var(--ov-urgent); }
+
+/* ---------- open bills, the marked row ---------- */
+.ov-openbill { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; border-block-end: 1px solid var(--ov-line); font: 600 15px/20px var(--ov-font); }
+.ov-openbill:last-child { border-block-end: 0; }
+:is(.ov-openbill, .ov-evr, .ov-shift).is-hl { background: var(--ov-landed-bg); box-shadow: inset 4px 0 0 var(--ov-landed-edge); padding-inline: var(--space-3); }
+[dir="rtl"] :is(.ov-openbill, .ov-evr, .ov-shift).is-hl { box-shadow: inset -4px 0 0 var(--ov-landed-edge); }
+.ov-landed { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--ov-landed-bg); font: 600 14px/20px var(--ov-font); }
+
+/* ---------- tables ---------- */
+.ov-table { inline-size: 100%; border-collapse: collapse; font: 600 15px/20px var(--ov-font); }
+.ov-table th { text-align: start; font: 700 14px/18px var(--ov-font); color: var(--ov-muted); padding: var(--space-2); border-block-end: 1px solid var(--ov-line); }
+.ov-table td { padding: var(--space-2); border-block-end: 1px solid var(--ov-line); vertical-align: top; }
+.ov-item__cat { display: block; font: 600 14px/18px var(--ov-font); } /* Q07-86: item, then its category below */
+
+/* ---------- leakage ---------- */
+.ov-leakage, .ov-sales { display: flex; flex-direction: column; gap: var(--space-4); }
+.ov-kinds { display: flex; flex-direction: column; border-radius: var(--ov-radius-card); background: var(--ov-card); box-shadow: var(--ov-shadow-card); overflow: hidden; }
+.ov-kind { appearance: none; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; inline-size: 100%; min-block-size: 64px; padding: var(--space-3) var(--space-4); border: 0; border-block-start: 1px solid var(--ov-line); background: none; color: var(--ov-ink); text-align: start; font: 600 15px/20px var(--ov-font); cursor: pointer; }
+.ov-kinds > li:first-child > .ov-kind, .ov-kinds > .ov-kind:first-child { border-block-start: 0; }
+.ov-kind__t { font: 700 16px/21px var(--ov-font); }
+.ov-bcard__date { display: block; font: 600 14px/19px var(--ov-font); color: var(--ov-muted); } /* Q07-65: a card's own date */
+/* Q07-25 (v0.9.6 §20): the count sits under the kind's name, never run into it */
+.ov-kind__s { display: block; font: 500 14px/19px var(--ov-font); color: var(--ov-muted); }
+.ov-kind__v { text-align: end; font: 800 17px/22px var(--ov-font); }
+.ov-kind.is-zero { grid-template-columns: minmax(0, 1fr) auto; color: var(--ov-muted); cursor: default; } /* Q07-13: two cells, no tile */
+.ov-people { display: flex; flex-direction: column; gap: var(--space-2); }
+.ov-evr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; border-block-start: 1px solid var(--ov-line); font: 500 14px/20px var(--ov-font); }
+.ov-evr__h { display: contents; }
+.ov-evr__label { font: 700 16px/21px var(--ov-font); }
+.ov-evr__chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.ov-shift { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; border-block-end: 1px solid var(--ov-line); font: 500 14px/20px var(--ov-font); }
+.ov-shift:last-child { border-block-end: 0; }
+/* Q07-75 (v0.9.8 §22): at ≤ 800 px a shift row stacks (name and chip, then the time range and amounts); nothing overlaps */
+@media (max-width: 800px) { .ov-shift { grid-template-columns: minmax(0, 1fr); } }
+.ov-shift__h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font: 800 16px/21px var(--ov-font); }
+
+/* ---------- all branches ---------- */
+.ov-bcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); }
+.ov-bcard { appearance: none; display: flex; flex-direction: column; gap: var(--space-2); inline-size: 100%; padding: var(--space-4); border: 1px solid var(--ov-line); border-radius: var(--ov-radius-card); background: var(--ov-card); color: var(--ov-ink); box-shadow: var(--ov-shadow-card); text-align: start; font: 600 15px/20px var(--ov-font); cursor: pointer; }
+.ov-bcard__h { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font: 800 18px/24px var(--ov-font-display); }
+.ov-bcard__h > b { min-inline-size: 0; overflow-wrap: anywhere; } /* Q07-92: the title wraps */
+.ov-bcard__v { font: 800 26px/32px var(--ov-font-display); }
+.ov-bcard__cmp { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ov-bcard__f { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font-size: 15px; color: var(--ov-muted); }
+
+/* ---------- session picker (a sheet) ---------- */
+.ov-scrim { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; background: var(--scrim); }
+.ov-sheet { display: flex; flex-direction: column; inline-size: 100%; max-inline-size: 560px; max-block-size: 86vh; background: var(--ov-card); border-start-start-radius: var(--ov-radius-card); border-start-end-radius: var(--ov-radius-card); box-shadow: var(--shadow-pop); overflow: hidden; }
+.ov-sheet__h { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-4); border-block-end: 1px solid var(--ov-line); font: 800 20px/26px var(--ov-font-display); }
+.ov-sheet__h h2 { margin: 0; font: inherit; }
+.ov-sheet__h .pos-btn { margin-inline-start: auto; min-block-size: 44px; }
+.ov-srows { overflow-y: auto; }
+.ov-srow { appearance: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-3); align-items: center; inline-size: 100%; min-block-size: 64px; padding: var(--space-2) var(--space-4); border: 0; border-block-end: 1px solid var(--ov-line); background: none; color: var(--ov-ink); text-align: start; cursor: pointer; }
+.ov-srow[aria-current="true"] { background: var(--accent-tint); }
+.ov-srow__t { font: 700 16px/21px var(--ov-font); }
+.ov-srow__s { grid-column: 1; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; font: 500 14px/19px var(--ov-font); color: var(--ov-muted); }
+.ov-srow__v { grid-row: 1 / 3; grid-column: 2; font: 800 16px/20px var(--ov-font); text-align: end; }
+
+/* ---------- Urdu: text in the Urdu face, numbers stay LTR in --ov-font ---------- */
+[lang="ur"] :is(.ov-line, .ov-card__h, .ov-card__p, .ov-kpi__l, .ov-rule__t, .ov-kind__t, .ov-note, .ov-banner, .ov-tab, .ov-chip) { font-family: var(--ov-font-urdu); line-height: 1.9; }
+[lang="ur"] .ov-ltr, [lang="ur"] .ov-money { font-family: var(--ov-font); }
+/* Q07-84 (v0.9.9 §23): the Urdu font's space is ~2 px; a little room each side so "2:31 PM تک" reads as two words */
+[dir="rtl"] .ov-ltr { margin-inline: 0.125em; }
+/* Q07-1: Food cost's "Unreliable — recipes cover N %" on the items card */
+.ov-note--warn { background: var(--warn-tint); color: var(--ov-ink); }
+/* Q07-4: the section a no-ref rule lands on (a card, or a kind's hero): an outline in the landed colour, plus the
+   "You came from Needs your eye" words where the screen has them — never colour alone */
+:is(.ov-card, .ov-hero)[data-landed-section] { outline: 3px solid var(--ov-landed-edge); outline-offset: 2px; scroll-margin-block-start: var(--space-12); }
+
+/* Q07-30, Q07-38: the owner app's sidebar (.ov-shell is on the owner app's shell only). */
+.ov-shell :is(.pos-sidenav__brand span, .pos-sidenav__group, .pos-sidenav__item small, .pos-sidenav__who, .pos-sidenav__who span) { font-size: 14px; }
+[lang="ur"] .ov-shell .pos-sidenav__brand > div { gap: var(--space-2); }
+[lang="ur"] .ov-shell .pos-sidenav__brand :is(strong, span) { line-height: 2.4; overflow: visible; }
+/* the kit sets .pos-sidenav .caption to 12px with !important; the owner's name line must still read at 14px */
+.ov-shell .pos-sidenav .caption { font-size: 14px !important; }
+/* Q07-43: "and N more" beyond the 50 rows sent is a count, not a link */
+.ov-more[data-beyond] { color: var(--ov-muted); cursor: default; }
+
+/* ---------- ⚠️ 01a v2.18 LS-1 – LS-3: Language — English / اردو (02b QK-3's picker; 48px targets as the staff app) ----------
+   In the owner app's side nav foot (and its phone drawer), at the top of the sign-in form, and on /admin/owner/. */
+.ov-lang { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.ov-lang__label { font-size: 14px; font-weight: 600; color: var(--ov-muted); }
+.pos-sidenav .ov-lang__label { color: var(--on-chrome-muted); }
+.ov-lang .lang-pick { display: inline-flex; gap: var(--space-2); }
+.ov-lang .lang-pick button { min-block-size: 48px; min-inline-size: 64px; padding-inline: var(--space-3); border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); color: var(--ink); font-weight: 700; font-size: 16px; cursor: pointer; }
+.ov-lang .lang-pick button[aria-checked="true"] { background: var(--ink); color: var(--surface-raised); border-color: var(--ink); }
+/* in the dark side nav: the nav's own colours (the chosen language is marked like the current page) */
+.pos-sidenav .ov-lang .lang-pick button { background: transparent; color: var(--on-chrome); border-color: var(--chrome-raise); }
+.pos-sidenav .ov-lang .lang-pick button[aria-checked="true"] { background: var(--action); color: var(--on-action); border-color: var(--action); }
+.ov-lang--login { justify-content: flex-end; }
+.ov-lang--hub { padding: 0 var(--space-4) var(--space-4); }

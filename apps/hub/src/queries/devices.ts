@@ -1,8 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { DomainError } from '@pos/domain';
-import { currentDirectory } from '../auth/guards.js';
-import { listedAdminDeviceCount } from '../auth/device-profile.js';
+import { adminDeviceCount } from '../auth/device-profile.js';
 import { activity } from '../auth/session-store.js';
 import { defineQuery, queryRegistry } from './registry.js';
 
@@ -88,7 +87,7 @@ export function registerDevicesQuery(app: FastifyInstance): void {
              WHERE approved_at IS NULL AND expires_at > ? ORDER BY created_at, request_id`,
           )
           .all(ctx.now) as Array<{ request_id: string; device_name: string; hardware_hint: string | null; created_at: number }>;
-        const listedAdmins = listedAdminDeviceCount(currentDirectory(app));
+        const listedAdmins = adminDeviceCount();
         const staff = ctx.directory
           .list()
           .map((p) => ({ staff_id: p.staff_id, display_name: p.display_name }))

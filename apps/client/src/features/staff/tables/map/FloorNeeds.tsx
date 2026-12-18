@@ -3,7 +3,8 @@ import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import type { LegendKey, NeedsItem, NeedsKind, StateFilter } from './filters';
-import { DN_TONE, DN_WORD, DnIco, type DnIconName } from './FloorTile';
+import { DN_TONE, DN_WORD, DnIco, withYouRowText, type DnIconName } from './FloorTile';
+import { paidWordKey } from '../paid-state';
 
 // ⚠️ 02a-DINE DN-4 (lane U1a; frames Floor*, FloorEmpty*, FloorOffline*, FloorKiosk): Needs you — one row per seating,
 // sorted (filters.ts needsYou), from today's data only: late (my own slip rows), Bill asked with its age, calls,
@@ -13,8 +14,10 @@ import { DN_TONE, DN_WORD, DnIco, type DnIconName } from './FloorTile';
 // ⚠️ U1b (02a v1.1.14 DN-G3, DN-G18): + Food ready · n dishes, Naan waiting, Paid · food coming from the hub's tile
 // fields, late from `late_min`; "Floor now" for a manager adds the waiting approvals, information only (no button:
 // they are answered on the manager's own device, ruling C-3).
+// ⚠️ 01d v1.3.36 QA23-3: on that own device (a phone or tablet, never the kiosk) the approval row says "Tap to answer"
+// and opens the table's sheet with the request's Approve / Reject on top (shell.answerHere).
 
-const ICON: Record<NeedsKind, DnIconName> = { ready: 'check', late: 'late', naan: 'late', bill: 'bill', call: 'call', ordering: 'lock', approval: 'lock', clean: 'clean' };
+const ICON: Record<NeedsKind, DnIconName> = { ready: 'check', with_you: 'ordered', late: 'late', naan: 'late', bill: 'bill', call: 'call', ordering: 'lock', approval: 'lock', clean: 'clean' };
 
 const APPROVAL_TITLE = { void: 'dn.ny.void_wait', comp: 'dn.ny.comp_wait', discount: 'dn.ny.discount_wait' } as const;
 
@@ -32,9 +35,13 @@ function title(item: NeedsItem): string {
       return item.minutes === null ? t('dn.st.late') : fill(t('dn.ny.late'), { n: String(item.minutes) });
     case 'call':
       return t('tables.ny.call');
+    case 'with_you':
+      // ⚠️ 02a v1.1.30 DN-93 (QA22-5); ⚠️ 02a v1.1.32 DN-97 (QA24-4): the tile's face words, for every seating
+      return withYouRowText(item.with_you ?? 0);
     case 'clean':
       // ⚠️ 02a v1.1.18 DN-47 (QA12-1): "Paid · 3 coming" — the tile's words (paidState); the same row turns "To clean"
-      return item.food === true ? fill(t('dn.st.paid_n'), { n: String(item.count ?? 0) }) : t('dn.st.clean');
+      // ⚠️ 02a v1.1.33 DN-100 (QA25T-7): THE paid word (`paidWordKey`) — "To clean" / "Refunded" as the tile
+      return fill(t(paidWordKey(item.paid ?? (item.food === true ? { kind: 'coming', n: item.count ?? 0 } : { kind: 'paid' }))), { n: String(item.count ?? 0) });
     case 'ordering':
       return fill(t('tables.ny.ordering'), { name: item.who ?? '' });
   }
@@ -51,7 +58,8 @@ function sub(item: NeedsItem, asOf: string | null, utcOffsetMs: number): string 
     case 'naan':
       return at === null ? null : fill(t('dn.ny.naan_sub'), { t: at });
     case 'approval':
-      return t('dn.ny.approve_own');
+      // ⚠️ 01d v1.3.36 QA23-3: "Tap to answer" where this person answers it (their own device), else as before
+      return item.answerable === true ? t('dn.ny.approve_here') : t('dn.ny.approve_own');
     case 'bill':
       return item.mine === true ? t('dn.ny.bill_sub') : (item.who ?? null);
     case 'late':
@@ -60,6 +68,7 @@ function sub(item: NeedsItem, asOf: string | null, utcOffsetMs: number): string 
       return item.who ? fill(t('tables.ny.by_ago'), { name: item.who, n }) : fill(t('tables.ny.ago'), { n });
     case 'ordering':
       return t('tables.ny.ordering_sub');
+    case 'with_you':
     case 'clean':
       return item.mine === true ? null : (item.who ?? null);
   }
@@ -167,7 +176,8 @@ export function NeedsStrip({ items, asOf, utcOffsetMs = 0, onOpen }: NeedsProps)
 // ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): Late and Ready are chips too (after Cooking, where they come from)
 const LEGEND: LegendKey[] = ['FREE', 'SEATED', 'ORDERED', 'LATE', 'READY', 'FOOD_ON_TABLE', 'BILL_REQUESTED', 'NEEDS_CLEANING'];
 const LEGEND_TONE: Record<LegendKey, string> = { ...DN_TONE, LATE: 'late', READY: 'ready' };
-const LEGEND_WORD: Record<LegendKey, MessageKey> = { ...DN_WORD, LATE: 'dn.st.late', READY: 'dn.st.ready' };
+// ⚠️ 02a v1.1.33 DN-100: the to-clean chip is THE paid word (a paid table with nothing coming)
+const LEGEND_WORD: Record<LegendKey, MessageKey> = { ...DN_WORD, NEEDS_CLEANING: paidWordKey({ kind: 'paid' }), LATE: 'dn.st.late', READY: 'dn.st.ready' };
 
 /** The legend: eight chips, colour + word + count, each tile counted once by its face; a tap keeps those tiles on the
  *  floor, a second tap shows all. */

@@ -17,16 +17,18 @@ export interface DialogFrameProps {
   sub?: string;
   /** the wide list dialogs (dlg--w: hand over, force move, move, join, split) */
   wide?: boolean;
+  /** ⚠️ 02a v1.1.25 DN-78: the button focused at open (a selector inside the dialog); the first button by default */
+  focus?: string;
   onClose(): void;
   children: ReactNode;
 }
 
-export function DialogFrame({ code, title, sub, wide = false, onClose, children }: DialogFrameProps) {
+export function DialogFrame({ code, title, sub, wide = false, focus, onClose, children }: DialogFrameProps) {
   const { phone, portrait } = useShell();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    box.current?.querySelector<HTMLElement>('button')?.focus();
-  }, []);
+    box.current?.querySelector<HTMLElement>(focus ?? 'button')?.focus();
+  }, [focus]);
   return (
     <div className={phone || portrait ? 'scrim scrim--sheet' : 'scrim'}>
       <div
@@ -110,6 +112,34 @@ export function TableBusyOwn({ code, onClose, onOpenHere }: TableBusyOwnProps) {
         </button>
         <button type="button" className="btn btn--primary" onClick={onOpenHere}>
           {t('busy.open_here')}
+        </button>
+      </div>
+    </DialogFrame>
+  );
+}
+
+export interface SeatAnywayProps {
+  code: string;
+  /** the waiter whose order screen is open on the free table (the tile's `ordering`) */
+  name: string;
+  onClose(): void;
+  onSeat(): void;
+}
+
+/**
+ * ⚠️ 02a v1.1.25 DN-78 (QA17-7): someone else has the FREE table's order screen open (before the first send) —
+ * "<name> is ordering at T1 · Seat anyway?". Cancel is the default (focused); Seat anyway goes on to the seat sheet.
+ * Nothing is locked: it never blocks a seat or a send.
+ */
+export function SeatAnyway({ code, name, onClose, onSeat }: SeatAnywayProps) {
+  return (
+    <DialogFrame code={code} title={fill(t('seat.anyway.title'), { name, table: code })} focus="[data-default]" onClose={onClose}>
+      <div className="acts">
+        <button type="button" className="btn" data-default="" onClick={onClose}>
+          {t('common.cancel')}
+        </button>
+        <button type="button" className="btn btn--primary" onClick={onSeat}>
+          {t('seat.anyway.go')}
         </button>
       </div>
     </DialogFrame>

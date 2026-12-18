@@ -1,8 +1,7 @@
 import { aBranchConfig } from '@pos/events/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { deviceProfile, listedAdminDeviceCount } from '../../src/auth/device-profile';
-import { currentDirectory } from '../../src/auth/guards';
-import { jsonResponse, runPage } from '../helpers/page-sandbox';
+import { deviceProfile, adminDeviceCount } from '../../src/auth/device-profile';
+import { jsonResponse, runPage, textOf } from '../helpers/page-sandbox';
 import { registerStationValidator } from '../../src/auth/station-validator';
 import { sha256hex } from '../../src/lib/hash';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -384,13 +383,63 @@ describe('/admin/approve form (05a §6.3, §8, D-3; plan task 33)', () => {
     return { hub, session, html };
   };
   const tile = (page: Awaited<ReturnType<typeof runPage>>, group: string, value: string) => page.find(group)!.children.find((el) => el.value === value)!;
+
+  // 00 v1.21 HP-5 (QA28 #75): the bootstrap session idles out while the form is open → the page says the session ended
+  // and where admin opens (the Hub console), never 00-F02 "This device must be paired again".
+  it('[00 v1.21 HP-5] a bootstrap tab whose admin session idled out says where to open admin, not "must be paired again"', async () => {
+    const { hub, session, html } = await setup();
+    hub.clock.advance(3_600_001);
+    const page = await runPage(html, { session, fetch: realFetch(hub) });
+    await page.settle();
+    const text = textOf(page.body);
+    expect(text).toContain('Admin session ended — open Hub admin on a paired screen (on the hub computer: the Hub console)');
+    expect(text).not.toContain('paired again');
+  });
   const pressed = (page: Awaited<ReturnType<typeof runPage>>, group: string) => page.find(group)!.children.filter((el) => el.getAttribute('aria-pressed') === 'true').map((el) => el.value);
 
-  it('[05a §6.3] [05a D-3] the page submits a valid v2 payload for each hardware, with the §6.3 defaults and a suggested name; the phone counts as a listed admin device', async () => {
+  it('[05a v1.0.14 HA-9] (QA28 #6) the suggested name is the next free one: fresh hub "Counter 1"; with Counter 1 and Tablet 1 paired, "Counter 2" and "Tablet 2"', async () => {
     const { hub, session, html } = await setup();
-    expect(listedAdminDeviceCount(currentDirectory(hub.app))).toBe(0);
+    const nameFor = async (index: number) => {
+      const page = await runPage(html, { session, fetch: realFetch(hub) });
+      await page.settle();
+      await page.click(page.find('device_type')!.children[index]!);
+      return page.find('device_name')!.value;
+    };
+    expect(await nameFor(0)).toBe('Counter 1');
+    expect(await nameFor(1)).toBe('Tablet 1');
+    pairDevice(hub, { name: 'Counter 1', type: 'cashier_kiosk' });
+    pairDevice(hub, { name: 'Tablet 1', type: 'tablet' });
+    expect(await nameFor(0)).toBe('Counter 2');
+    expect(await nameFor(1)).toBe('Tablet 2');
+  });
+
+  it('[05a v1.0.14 HA-10] (QA28 #7) switching the screen type keeps chosen access, people and screens; a screen the type lacks is dropped and the form says so', async () => {
+    const { hub, session, html } = await setup();
+    const page = await runPage(html, { session, fetch: realFetch(hub) });
+    await page.settle();
+    await page.click(page.find('device_type')!.children[0]!); // cashier screen: everyone, takeaway + cashier + manager
+    expect(pressed(page, 'screens')).toEqual(['takeaway', 'cashier', 'manager']);
+    await page.click(tile(page, 'access', 'listed'));
+    await page.click(tile(page, 'staff_ids', 'S_OWNER'));
+    await page.click(tile(page, 'screens', 'dine_in'));
+    await page.click(page.find('device_type')!.children[2]!); // phone: no Cash desk
+    expect(pressed(page, 'access')).toEqual(['listed']);
+    expect(pressed(page, 'staff_ids')).toEqual(['S_OWNER']);
+    expect(pressed(page, 'screens').sort()).toEqual(['dine_in', 'manager', 'takeaway']);
+    const note = page.findAll((el) => el.getAttribute('data-kind-note') !== null)[0]!;
+    expect(note.hidden).toBe(false);
+    expect(textOf(note)).toBe('Cash desk is not offered on a phone — taken off.');
+    await page.click(page.find('device_type')!.children[1]!); // tablet keeps all three, no note
+    expect(pressed(page, 'screens').sort()).toEqual(['dine_in', 'manager', 'takeaway']);
+    expect(note.hidden).toBe(true);
+  });
+
+  it('[05a §6.3] [05a D-3] the page submits a valid v2 payload for each hardware, with the §6.3 defaults and a suggested name; each counts as an admin device (v1.0.14 HA-5)', async () => {
+    const { hub, session, html } = await setup();
+    expect(adminDeviceCount()).toBe(0);
     const cases = [
-      { index: 0, type: 'cashier_kiosk', name: 'Counter 2', access: 'everyone', screens: ['takeaway', 'cashier', 'manager'], staff: [] as string[] },
+      // ⚠️ Changed by 05a v1.0.14 (HA-9, QA28 #6): a fresh hub suggests "Counter 1" (was the fixed "Counter 2")
+      { index: 0, type: 'cashier_kiosk', name: 'Counter 1', access: 'everyone', screens: ['takeaway', 'cashier', 'manager'], staff: [] as string[] },
       { index: 1, type: 'tablet', name: 'Tablet 1', access: 'everyone', screens: ['dine_in', 'manager'], staff: [] as string[] },
       { index: 2, type: 'phone', name: "Owner's phone", access: 'listed', screens: ['dine_in'], staff: ['S_OWNER'] },
     ];
@@ -410,7 +459,8 @@ describe('/admin/approve form (05a §6.3, §8, D-3; plan task 33)', () => {
       const profile = deviceProfile(id!)!;
       expect({ access: profile.access, screens: profile.screens, staff: [...profile.staff_ids] }, c.type).toEqual({ access: c.access, screens: c.screens, staff: c.staff });
     }
-    expect(listedAdminDeviceCount(currentDirectory(hub.app))).toBe(1);
+    // ⚠️ Changed by 05a v1.0.14 (HA-5): every profiled staff device opens hub admin, so all three count
+    expect(adminDeviceCount()).toBe(3);
 
     // kds: a station and nothing of the profile
     const station = aBranchConfig().stations.find((st) => !st.is_archived)?.station_id;
@@ -455,7 +505,8 @@ describe('/admin/approve form (05a §6.3, §8, D-3; plan task 33)', () => {
     const sent: Array<Record<string, unknown>> = [];
     const page = await runPage(html, { session, fetch: realFetch(hub, sent) });
     await page.click(page.find('device_type')!.children[1]!);
-    expect(page.find('screens')!.children.map((el) => el.value)).toEqual(['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager']);
+    // [08d P0.5] seventh screen key (G-2)
+    expect(page.find('screens')!.children.map((el) => el.value)).toEqual(['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager', 'inventory']);
     page.find('display_code')!.value = req.display_code;
     await page.click(tile(page, 'screens', 'pass'));
     expect(page.find('point_id')!.children.map((el) => el.value)).toEqual(['P1']); // P_OLD is archived

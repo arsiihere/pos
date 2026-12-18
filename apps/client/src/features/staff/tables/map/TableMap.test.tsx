@@ -233,6 +233,8 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
   });
 
   it('[02a v1.1.14 DN-G3] late from the tile\'s late_min (Q-17 replaced): red tile "Late 6 min"; Needs you sorted late → bill → ordering', () => {
+    // ⚠️ 02a v1.1.22 DN-72 (QA16-13): this is Mine's list (Everyone adds every seating's rows)
+    window.localStorage.setItem('pos.staff.dine_filter.DEV', 'mine');
     const c = show(setup({ map: LATE_MAP }));
     const f4 = tileOf(c, 'F4 + F5');
     expect(f4?.className).toContain('dn-t--late');
@@ -242,9 +244,13 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     expect(c.textContent).not.toContain('Bill paid');
     expect(rowsOf(c)).toEqual(['F4+F5|Late 6 min|', 'F6|Bill asked 4 min|Ask cash or card · they pay at the counter', 'F7|Bilal is ordering|Your zone · his table']);
     expect(c.querySelector('.dn-ny__h .tk-chip')?.textContent).toBe('3');
+    // ⚠️ 02a v1.1.22 DN-72 (QA16-13): the Bill asked chip = the list's Bill asked rows
+    const bill = [...c.querySelectorAll<HTMLButtonElement>('.dn-lgd button')].find((b) => b.textContent?.startsWith('Bill asked'));
+    expect(bill?.querySelector('b')?.textContent).toBe(String(rowsOf(c).filter((r) => r.includes('Bill asked')).length));
   });
 
   it('[02a-DINE DN-4] nothing for me: "All your tables are fine"', () => {
+    window.localStorage.setItem('pos.staff.dine_filter.DEV', 'mine'); // ⚠️ 02a v1.1.22 DN-72: Mine's list
     const c = show(setup({ me: { staff_id: 'ST-NOBODY', name: 'Zed' } }));
     expect(c.querySelector('.dn-side .tk-empty')?.textContent).toContain('All your tables are fine');
     expect(c.querySelectorAll('.dn-nyr')).toHaveLength(0);
@@ -348,7 +354,7 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     expect(cw.querySelector('.dn-dock')).toBeNull();
     expect(rowsOf(cw)).toEqual(['F4+F5|Call|Ali · 2 min ago', 'F8|To clean|']);
     m.click(tileOf(cw, 'F1'));
-    expect(w.toasts.current()?.text).toBe('F1 is free');
+    expect(w.toasts.current()?.text).toBe('F1 is free · Only order takers can seat a table'); // [02a v1.1.36 DN-106]
     expect(window.location.hash).toBe('#/tables');
   });
 
@@ -369,7 +375,8 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     expect(empty.textContent).toContain('Ask the owner to add floors and tables.');
     m.unmount();
     const off = show(setup({ online: false, pending: { F6: 2 }, map: LATE_MAP }));
-    expect(off.querySelector('.dn-bannerrow')?.textContent).toMatch(/^Hub offline — orders wait here and go when it’s back\. Floor as of \d+:\d\d [AP]M\.$/);
+    // ⚠️ 02a QA19-15: it says what can wait (a round on an open bill) and what can't (a new table)
+    expect(off.querySelector('.dn-bannerrow')?.textContent).toMatch(/^Hub offline — a round on an open bill waits here and goes when it’s back; a new table needs the hub\. Floor as of \d+:\d\d [AP]M\.$/);
     expect(off.querySelector('.dn-map')?.classList.contains('is-stale')).toBe(true);
     expect(off.querySelector('.dn-nyr small')?.textContent).toMatch(/^as of \d+:\d\d [AP]M — may have changed$/);
     expect([...off.querySelectorAll('.dn-dock .tk-btn')].map((b) => b.textContent)).toEqual(['Open orders', 'Waiting to send2']);
@@ -436,9 +443,11 @@ describe('[02a v1.1.17 DN-42] the floor legend', () => {
     const c = show(setup({ map }));
     m.click(m.button('Everyone'));
     const legend = [...c.querySelectorAll<HTMLElement>('.dn-lgd button')];
-    expect(legend.map((b) => b.textContent)).toEqual(['Free 4', 'Seated 1', 'Cooking 0', 'Late 1', 'Food ready 1', 'Eating 0', 'Bill asked 0', 'To clean 1']);
-    const total = legend.reduce((n, b) => n + Number(b.querySelector('b')?.textContent), 0);
-    expect(total).toBe(8); // every tile on the floors, once (the archived group is not counted)
+    // ⚠️ Changed by 02a v1.1.20 DN-60 (QA14-22): F6's bill was asked — its face reads Food ready, and the Bill asked
+    // chip counts it too (= Needs you); every other chip still counts each tile once, by its face
+    expect(legend.map((b) => b.textContent)).toEqual(['Free 4', 'Seated 1', 'Cooking 0', 'Late 1', 'Food ready 1', 'Eating 0', 'Bill asked 1', 'To clean 1']);
+    const total = legend.filter((b) => !b.textContent?.startsWith('Bill asked')).reduce((n, b) => n + Number(b.querySelector('b')?.textContent), 0);
+    expect(total).toBe(8); // every tile on the floors, once by its face (the archived group is not counted)
     expect(legend[3]?.className).toContain('s-late');
     expect(legend[4]?.className).toContain('s-ready');
     m.click(legend[3]!);
@@ -483,6 +492,15 @@ describe('[02a §8 Table map] the phone view', () => {
     m.click(ph.querySelectorAll<HTMLElement>('.chipsx .chip')[1]);
     await hashTo(window.location.hash);
     expect(names(ph)).toEqual(['R1', 'OLD']);
+  });
+
+  it('[02a v1.1.36 DN-106] phone: a free tile tapped without Order taker says why and does not open', () => {
+    const w = setup({ phone: true, perms: {}, me: { staff_id: 'ST-RASHID', name: 'Rashid' } });
+    const ph = show(w);
+    const f1 = [...ph.querySelectorAll<HTMLElement>('.tt')].find((e) => e.querySelector('.tt__n')?.textContent === 'F1')!;
+    m.click(f1);
+    expect(w.toasts.current()?.text).toBe('F1 is free · Only order takers can seat a table');
+    expect(window.location.hash).toBe('#/tables');
   });
 
   it('[02a §8 Table map] phone: Mine = tables I hold or am assigned; late and waiting flags on the tiles', () => {

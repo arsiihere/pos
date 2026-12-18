@@ -1,19 +1,25 @@
 import { CARRY_OVER_REASONS } from '@pos/domain';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { blockedOf } from '../../billing/DayCloseScreen';
 import { durationText } from '../../billing/money';
-import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
+import { Chip, Ico, Money, Num, Rs, SteadyLabel, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
 import type { ZPrintView } from '../../billing/contracts';
 import { followDocument } from '../../print/follow';
-import { checkRows, type CheckRow } from './day-check';
-import { dayLabel, errText, LoadFailed, MgrRoot, printToast, reportLabel, loadFailed } from './parts';
+import { checkRows, closableAt, refusalShown, type CheckRow, type DayRefusal } from './day-check';
+import type { KitchenOrderRow } from '../../billing/contracts';
+import { closedDayLabel, DaySub, dayHeader, dayLabel, errText, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import { idName } from '../Rail';
+import { NoteField, noteNeeded, noteReady } from '../reason-note';
+import { itemText, type QtyLine } from '../../../i18n/line-qty';
+import type { ToVerifyRow } from '../data/types';
+import { listOrder, shownToVerify, type AnsweredHere } from '../data/to-verify-shown';
+import { useVerifyAnswer, VerifyButtons } from './verify-answer';
 
 // 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; gen/frames_mgr.py
 // `checklist`, `day_close*`; CHANGES D-14, D-22, D-25): every day-close blocker at once (GAPS G-5 check, read-only)
@@ -41,6 +47,8 @@ export interface DayCloseProps extends ReportProps {
   exits: DayCloseExits;
   /** ⚠️ 05 v1.0.50 QD-8 (R3-25): the day closed here (the header leaves "Day 30 Nov · open") */
   onClosed?: (business_date: string) => void;
+  /** ⚠️ 05 v1.0.95 QA28-4b: the branch's `day_min_gap_hours` (the applied config), for when "opened too recently" lifts; absent = unknown */
+  minGapHours?: number | null;
 }
 
 const REASON_KEY: Record<DiffReason, DeskKey> = {
@@ -55,7 +63,29 @@ const CARRY_TEXT = (r: (typeof CARRY_OVER_REASONS)[number]) =>
 
 /** what a 409 DAY_CLOSE_BLOCKED adds to the check (the hub's own list wins for that guard) */
 type Hub = Partial<Pick<DayCheck, 'voids' | 'shifts' | 'diffs' | 'unbilled'>>;
+
+/** ⚠️ 05 v1.0.94 D7G-1: a held / kitchen list line — "4 × Naan", a weighed line "1.25 kg Fried Fish" (`itemText`) */
+type DayLine = { name: string; units: number; sale_unit?: string | null; quantity?: number | null };
+const lineText = (l: DayLine): string => itemText(l.name, { units: l.units, sale_unit: (l.sale_unit ?? null) as QtyLine['sale_unit'], quantity: l.quantity ?? null });
+
+/**
+ * ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): the hub's `held_items` refusal (Carry or Close) as one line naming each held
+ * round — "Not sent yet: T8 · 4 × Naan. Send now or Remove from bill on the Cash desk first."; null = another refusal
+ */
+export function heldRefusal(details: Record<string, unknown>): string | null {
+  if (details['reason'] !== 'held_items' || !Array.isArray(details['orders'])) return null;
+  return heldText(details['orders'] as Array<{ identifier?: string; lines?: DayLine[] }>);
+}
+/** ⚠️ 05 v1.0.74 QA16-17: the same line from the X's held list (the checklist, up front) */
+export function heldText(orders: ReadonlyArray<{ identifier?: string; lines?: ReadonlyArray<DayLine> }>): string {
+  const list = orders.map((o) => [o.identifier ?? '', ...(o.lines ?? []).map(lineText)].filter((x) => x !== '').join(' · ')).join('; ');
+  return fill(t('held.dayclose'), { list });
+}
 const ICON = { ok: 'check', bad: 'x', warn: 'clock' } as const;
+/** ⚠️ 05 v1.0.76 QA17-19: "2 × Mutton Karahi Full, 1 × Naan" */
+/** ⚠️ 05 v1.0.76 QA17-19: the "Kitchen still working" entries shown before "+N more" (a phone screen) */
+const KITCHEN_SHOWN = 8;
+const kitchenLines = (o: KitchenOrderRow): string => o.lines.map(lineText).join(', ');
 
 export function DayClose(p: DayCloseProps) {
   const { data } = p;
@@ -66,8 +96,12 @@ export function DayClose(p: DayCloseProps) {
   const [asOf, setAsOf] = useState<number | null>(null);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<DayRefusal | null>(null);
   const [carry, setCarry] = useState(false);
+  // ⚠️ 05 v1.0.76 QA17-19: the paid-not-fired orders the manager carried (after the confirm), the confirm open, the tick
+  const [kCarried, setKCarried] = useState<ReadonlySet<string>>(new Set());
+  const [kAsk, setKAsk] = useState(false);
+  const [kTicked, setKTicked] = useState(false);
   const [done, setDone] = useState<{ date: string; z: number | null; print?: ZPrintView | null } | null>(null);
   // ⚠️ 05 v1.0.70 QA12-2 (R11-2 / R10-2): the day report's line follows its print job (THE document follow) — "is
   // printing" until the printer's ack ("printed on X") or a failed send ("Not printed · X"), never left standing
@@ -87,14 +121,21 @@ export function DayClose(p: DayCloseProps) {
     });
   }, [zPending, doneDate, data]);
 
+  // ⚠️ 05 v1.0.95 QA28-4a (QA27 #53): the wallet payments still to verify, each with its Matched / Not received here
+  const [ver, setVer] = useState<ToVerifyRow[] | null>(null);
+  const [verAnswered, setVerAnswered] = useState<ReadonlyMap<string, AnsweredHere>>(new Map());
+  // ⚠️ 05 v1.0.95 QA28-4b (QA27 #56): which read the refusal message answered (a newer read decides again)
+  const reads = useRef(0);
   const load = useCallback(async () => {
-    const [c, x] = await Promise.all([data.dayCheck(), data.today()]);
+    const [c, x, v] = await Promise.all([data.dayCheck(), data.today(), data.toVerify('unverified')]);
     setFailed(loadFailed(c)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (c.ok) {
+      reads.current += 1;
       setRead(c.data);
       setAsOf(p.now());
     }
     if (x.ok) setToday(x.data);
+    if (v.ok) setVer(v.data);
   }, [data, p.now]);
   useEffect(() => void load(), [load]);
   // ⚠️ 05 v1.0.50 QD-7 (F39, R3-14): the page is live — a shift closed or opened elsewhere, a payment: read again, and
@@ -105,17 +146,34 @@ export function DayClose(p: DayCloseProps) {
     setHub((h) => ({ ...(h.voids === undefined ? {} : { voids: h.voids }), ...(h.unbilled === undefined ? {} : { unbilled: h.unbilled }) }));
   }, [load]);
   useLiveReload(p.live, reload);
+  // ⚠️ 05 v1.0.95 QA28-4a (QA27 #53): the wallet row ticks its payments here, the To verify way (verify-answer.tsx);
+  // a row answered here keeps its place with its result (QA25-5's rule), the checklist reads again
+  const verify = useVerifyAnswer(p, { after: load, onAnswered: (row, outcome) => setVerAnswered((m) => new Map(m).set(row.payment_id, { row, outcome })) });
+  const verRows = ver === null ? null : shownToVerify(ver, verAnswered, listOrder);
 
   const check: DayCheck | null = read === null ? null : { ...read, ...hub };
-  const rows = check === null ? [] : checkRows(check);
+  const rows = check === null ? [] : checkRows(check, { carried: kCarried, ticked: kTicked });
   // ⚠️ 05 v1.0.65 QA10-8 (R10-8): every red row blocks — the Close button never looks ready before the hub says no
-  const bad = rows.filter((r) => r.state === 'bad').length;
-  const d = today === null ? '' : dayLabel(today.business_date);
+  // ⚠️ 05 v1.0.76 QA17-19: and the kitchen warning until it is ticked
+  const bad = rows.filter((r) => r.state === 'bad' || r.mustTick === true).length;
+  // ⚠️ 05 v1.0.84 QA22-8: a same-date Day 3 is "Close the day · 12 Dec · DR-0003" (the previous DR + 1, as Today so far)
+  const d = today === null ? '' : dayHeader(today.business_date, today.prev_day);
+
+  // ⚠️ 05 v1.0.95 QA28-4b (QA27 #56): the message shown is `refusalShown` of the refusal (one rule); a time-lifted
+  // refusal re-renders at its time
+  const [, tick] = useState(0);
+  const until = refusal?.kind === 'recent' ? refusal.until : null;
+  useEffect(() => {
+    if (until === null) return;
+    const id = setTimeout(() => tick((n) => n + 1), Math.max(0, until - p.now()) + 50);
+    return () => clearTimeout(id);
+  }, [until, p]);
+  const msg = refusalShown(refusal, { read: reads.current, now: p.now(), held: (read?.held ?? []).length > 0 });
 
   const closeDay = async () => {
     if (busy || !p.online || typed !== 'CLOSE' || bad > 0) return;
     setBusy(true);
-    setMsg(null);
+    setRefusal(null);
     const r = await data.closeDay();
     if (!r.ok) {
       setBusy(false);
@@ -128,13 +186,20 @@ export function DayClose(p: DayCloseProps) {
         else if (b.reason === 'unbilled_orders') setHub((h) => ({ ...h, unbilled: b.rows.map((o) => ({ order_ids: o.order_ids, identifier: o.identifier, due_minor: o.total_minor, open_minutes: o.open_minutes, confirmed: true })) }));
         // DB-28: a machine's total is missing after all — read the machines again (their rows turn red)
         else if (r.error.details['reason'] === 'card_settlement_missing') await load();
-        else setMsg(t('billing.dayclose.blocked_generic'));
-      } else setMsg(errText(r.error));
+        else {
+          const held = heldRefusal(r.error.details);
+          setRefusal(held === null ? { kind: 'other', text: t('billing.dayclose.blocked_generic'), read: reads.current } : { kind: 'held', text: held, read: reads.current });
+        }
+      } else setRefusal({ kind: 'other', text: errText(r.error), read: reads.current });
       return;
     }
     if (!r.data.changed || r.data.business_date === null) {
       setBusy(false);
-      setMsg(t(r.data.reason === 'opened_recently' ? 'billing.dayclose.opened_recently' : 'billing.dayclose.not_open'));
+      setRefusal(
+        r.data.reason === 'opened_recently'
+          ? { kind: 'recent', text: t('billing.dayclose.opened_recently'), read: reads.current, until: closableAt(r.data.opened_at, p.minGapHours) }
+          : { kind: 'other', text: t('billing.dayclose.not_open'), read: reads.current },
+      );
       return;
     }
     const date = r.data.business_date;
@@ -182,7 +247,40 @@ export function DayClose(p: DayCloseProps) {
                   <Ico n="eye" />
                   {dt('days.title')}
                 </button>
-                <button type="button" className="tk-btn tk-btn--lg" {...off(!p.online)} onClick={() => void (p.online ? data.printDay(done.date).then((r) => p.toast(printToast(r))) : undefined)}>
+                <button type="button" className="tk-btn tk-btn--lg" {...off(!p.online)} onClick={() => void (p.online ? data.printDay(done.date).then((r) => followReport(r, p.toast, p.jobs)) : undefined)}>
+                  <Ico n="print" />
+                  {dt('done.reprint')}
+                </button>
+              </div>
+            )}
+          </div>
+        </main>
+      </MgrRoot>
+    );
+
+  // ⚠️ 05 v1.0.83 QA21-F2a: between a close and the next Start day the screen shows the last closed day, read-only
+  // ("Closed · 10 Dec · DR-0001 · nothing can change"), with Closed days and Print again — never an empty checklist
+  const lastClosed = read === null && !failed ? (today?.closed ?? null) : null;
+  if (lastClosed !== null)
+    return (
+      <MgrRoot online={p.online} asOf={asOf} utcOffsetMs={p.utcOffsetMs}>
+        <main className="dk-page dk-u3-center">
+          <div className="tk-empty dk-u3-w720" data-day-closed-view="">
+            <div className="tk-empty__ic dk-u3-icok">
+              <Ico n="lock" />
+            </div>
+            <b>
+              {/* ⚠️ 05 v1.0.84 QA22-8: two business days on the date → its DR number too */}
+              {dt('close.title')} · <Tm>{closedDayLabel(lastClosed)}</Tm>
+            </b>
+            <DaySub v={today!} />
+            {p.exits.reports && (
+              <div className="row">
+                <button type="button" className="tk-btn tk-btn--lg" onClick={() => p.onNavigate('/days')}>
+                  <Ico n="eye" />
+                  {dt('days.title')}
+                </button>
+                <button type="button" className="tk-btn tk-btn--lg" {...off(!p.online)} onClick={() => void (p.online ? data.printDay(lastClosed.business_date).then((r) => followReport(r, p.toast, p.jobs)) : undefined)}>
                   <Ico n="print" />
                   {dt('done.reprint')}
                 </button>
@@ -198,14 +296,37 @@ export function DayClose(p: DayCloseProps) {
     // ⚠️ 05 v1.0.50 S1 (R3-10): the card totals stay on screen once typed (green when they match), so a total can be fixed
     // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the wallet row names the money carried from an earlier day
     // ⚠️ 05 v1.0.65 QA10-6 (R10-6): and every wallet payment still to verify from an earlier day ("To verify · from <day>")
-    if (check !== null && r.id === 'verify' && ((check.carried ?? []).length > 0 || (check.verify_from ?? []).length > 0))
+    // ⚠️ 05 v1.0.76 QA17-13: and today's ("To verify · today · JazzCash · Ali") — every unverified wallet is listed
+    if (check !== null && r.id === 'verify' && ((check.carried ?? []).length > 0 || (check.verify_from ?? []).length > 0 || (check.verify_today ?? []).length > 0 || (verRows ?? []).length > 0))
       return (
         <div className="dk-sub" data-carried>
           <div className="dk-sub__inline">
-            {(check.verify_from ?? []).map((c, i) => (
+            {/* ⚠️ 05 v1.0.95 QA28-4a: each payment to verify with its Matched / Not received, in the same words as before */}
+            {verRows !== null &&
+              verRows.map((v) => {
+                const zNo = v.from_business_date === undefined ? undefined : (check.verify_from ?? []).find((c) => c.business_date === v.from_business_date)?.z_no;
+                const text =
+                  v.from_business_date === undefined
+                    ? fill(t('billing.day_close.verify_today'), { mode: v.mode_name, name: v.taken_by_name ?? '—' })
+                    : fill(t('billing.day_close.verify_from'), { day: zNo !== undefined && today?.business_date === v.from_business_date ? reportLabel(zNo) : dayLabel(v.from_business_date), mode: v.mode_name, name: v.taken_by_name ?? '—' });
+                return (
+                  <span key={v.payment_id} className="dk-x-contents" data-verify-row={v.payment_id} {...(v.from_business_date === undefined ? { 'data-verify-today': '' } : { 'data-verify-from': '' })}>
+                    {text}
+                    <Money m={v.amount_minor} />
+                    <VerifyButtons row={v} v={verify} online={p.online} />
+                  </span>
+                );
+              })}
+            {verRows === null && (check.verify_from ?? []).map((c, i) => (
               <span key={`v${i}`} className="dk-x-contents" data-verify-from="">
                 {/* ⚠️ 05 v1.0.68 QA11-8 (R11-8): the DR number when both days share a date ("from DR-0001"), else the day */}
                 {fill(t('billing.day_close.verify_from'), { day: c.z_no !== undefined && today?.business_date === c.business_date ? reportLabel(c.z_no) : dayLabel(c.business_date), mode: c.mode_name, name: c.name })}
+                <Money m={c.amount_minor} />
+              </span>
+            ))}
+            {verRows === null && (check.verify_today ?? []).map((c, i) => (
+              <span key={`t${i}`} className="dk-x-contents" data-verify-today="">
+                {fill(t('billing.day_close.verify_today'), { mode: c.mode_name, name: c.name })}
                 <Money m={c.amount_minor} />
               </span>
             ))}
@@ -218,6 +339,57 @@ export function DayClose(p: DayCloseProps) {
           </div>
         </div>
       );
+    // ⚠️ 05 v1.0.76 QA17-19: the kitchen rows list their orders (and the carry / the tick) while there is something to say
+    if (check !== null && check.kitchen !== undefined && r.id === 'kitchen_unfired') {
+      const left = check.kitchen.unfired_paid.filter((o) => !kCarried.has(o.order_id));
+      return (
+        <div className="dk-sub" data-kitchen-unfired>
+          <div className="dk-sub__inline">
+            {check.kitchen.unfired_paid.map((o) => (
+              <span key={o.order_id} className="dk-x-contents">
+                <b dir="ltr">{idName(o.identifier)}</b> {kitchenLines(o)}
+              </span>
+            ))}
+            {left.length > 0 && (
+              <button type="button" className="tk-btn dk-u3-auto" data-kitchen-carry onClick={() => setKAsk(true)}>
+                <Ico n="cal" />
+                {t('billing.day_close.kitchen_carry')}
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+    if (check !== null && check.kitchen !== undefined && r.id === 'kitchen' && r.n > 0) {
+      const k = check.kitchen;
+      const item = (o: KitchenOrderRow, what: string) => (
+        <span key={`${what}-${o.order_id}`} className="dk-x-contents" data-kitchen-item={what}>
+          <b dir="ltr">{idName(o.identifier)}</b> {what} · {kitchenLines(o)}
+        </span>
+      );
+      // a late order is listed once (its cooking food is the lateness); at most KITCHEN_SHOWN entries, then "+N more"
+      const late = new Set(k.late.map((o) => o.order_id));
+      const items = [
+        ...k.late.map((o) => item(o, fill(t('billing.day_close.k.late'), { n: String(o.late_min ?? 0) }))),
+        ...k.cooking.filter((o) => !late.has(o.order_id)).map((o) => item(o, t('billing.day_close.k.cooking'))),
+        ...k.waiting.map((o) => item(o, t(o.order_type === 'dine_in' ? 'billing.day_close.k.waiting_dine' : 'billing.day_close.k.waiting_tk'))),
+      ];
+      return (
+        <div className="dk-sub" data-kitchen-working>
+          <div className="dk-sub__inline">
+            {items.slice(0, KITCHEN_SHOWN)}
+            {items.length > KITCHEN_SHOWN && (
+              <span className="dk-x-contents" data-kitchen-more>
+                {fill(t('item.more_n'), { n: String(items.length - KITCHEN_SHOWN) })}
+              </span>
+            )}
+            <label className="dk-u3-auto" data-kitchen-tick>
+              <input type="checkbox" checked={kTicked} onChange={(e) => setKTicked(e.currentTarget.checked)} /> {t('billing.day_close.kitchen_tick')}
+            </label>
+          </div>
+        </div>
+      );
+    }
     if (check === null || (r.state !== 'bad' && !(r.id === 'unbilled' && r.state === 'warn') && r.id !== 'card')) return null;
     if (r.id === 'voids')
       return (
@@ -294,6 +466,13 @@ export function DayClose(p: DayCloseProps) {
                 </span>
               </span>
             ))}
+            {/* ⚠️ 05 v1.0.74 QA16-17 (MINOR): a held round is named up front — never only after Carry was tapped */}
+            {(check.held ?? []).length > 0 && (
+              <span className="dk-why dk-why--danger" role="alert" data-held-list>
+                <Ico n="warn" />
+                {heldText(check.held!)}
+              </span>
+            )}
             {/* ⚠️ 05 v1.0.52 QA4-25: the row is red from the start; Carry once the hub named the orders (their ids) */}
             {r.state === 'bad' && check.unbilled.some((o) => o.confirmed) && (
               <button type="button" className="tk-btn dk-u3-auto" {...off(!p.online)} onClick={() => p.online && setCarry(true)}>
@@ -318,7 +497,8 @@ export function DayClose(p: DayCloseProps) {
           onSave={async (total, note) => {
             const res = await data.recordCardSettlement({ mode_id: c.mode_id, typed_total_minor: total, ...(note === '' ? {} : { note }) });
             if (!res.ok) p.toast({ text: errText(res.error), tone: 'warn' });
-            await load();
+            // ⚠️ 05 v1.0.72 QA14-28: the row answers when the hub does; the checklist is read again behind it
+            void load();
             return res.ok;
           }}
         />
@@ -343,6 +523,7 @@ export function DayClose(p: DayCloseProps) {
           {sub(r)}
         </CheckLine>
       ))}
+      {verify.dialog}
       {msg !== null && (
         <div className="tk-banner tk-banner--warn dk-x-r14" role="alert">
           <Ico n="warn" />
@@ -372,13 +553,15 @@ export function DayClose(p: DayCloseProps) {
         ) : (
           <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger" aria-disabled="true">
             <Ico n="lock" />
-            {/* ⚠️ 05 v1.0.54 QA5-9 (R5-9): "N to fix" = every red row */}
-            <DtText k="close.btn_off" v={{ n: <Num>{rows.filter((r) => r.state === 'bad').length}</Num> }} />
+            {/* ⚠️ 05 v1.0.54 QA5-9 (R5-9): "N to fix" = every red row (⚠️ 05 v1.0.76 QA17-19: and the kitchen tick) */}
+            <DtText k="close.btn_off" v={{ n: <Num>{bad}</Num> }} />
           </button>
         ))}
     </>
   );
-  const side = !ready && check !== null && today !== null && (
+  // ⚠️ 05 v1.0.91 QA26-7 (NIT): "Today so far" stays when the last row turns green (was `!ready && …`): the column never
+  // leaves under a saved total, so the page keeps its width and the Save buttons stay put
+  const side = check !== null && today !== null && (
     <div className="dk-side dk-u3-side480">
       <div className="dk-card">
         <h2>
@@ -410,6 +593,28 @@ export function DayClose(p: DayCloseProps) {
         <div className="dk-main">{main}</div>
         {side}
       </main>
+      {kAsk && check?.kitchen !== undefined && (
+        <div className="tk-dlg dk-dlg--700" role="dialog" aria-modal="true" data-kitchen-carry-dlg>
+          <h2>{t('billing.day_close.kitchen_carry_q')}</h2>
+          <p>{fill(t('billing.day_close.kitchen_carry_p'), { list: check.kitchen.unfired_paid.filter((o) => !kCarried.has(o.order_id)).map((o) => `${idName(o.identifier)} · ${kitchenLines(o)}`).join('; ') })}</p>
+          <div className="tk-dlg__acts">
+            <button type="button" className="tk-btn tk-btn--lg" data-safe onClick={() => setKAsk(false)}>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              className="tk-btn tk-btn--lg tk-btn--danger"
+              data-kitchen-carry-yes
+              onClick={() => {
+                setKCarried(new Set([...kCarried, ...check.kitchen!.unfired_paid.map((o) => o.order_id)]));
+                setKAsk(false);
+              }}
+            >
+              {t('billing.day_close.kitchen_carry_yes')}
+            </button>
+          </div>
+        </div>
+      )}
       {carry && check !== null && (
         <CarryDialog
           n={check.unbilled.filter((o) => o.confirmed).length}
@@ -419,7 +624,8 @@ export function DayClose(p: DayCloseProps) {
             // the hub's own list only: §6.2 rows name at most a bill's root order
             const order_ids = check.unbilled.filter((o) => o.confirmed).flatMap((o) => o.order_ids);
             const r = await data.carryOver({ order_ids, reason_code, ...(note === '' ? {} : { note }) });
-            if (!r.ok) return errText(r.error);
+            // ⚠️ 05 v1.0.72 QA14-12: a held round is never carried — the refusal lists it
+            if (!r.ok) return (r.error.kind === 'api' ? heldRefusal(r.error.details) : null) ?? errText(r.error);
             setCarry(false);
             // the carried orders leave the list; the next Close asks the hub afresh
             setHub((h) => (h.unbilled === undefined ? h : { ...h, unbilled: h.unbilled.filter((o) => !o.order_ids.some((id) => r.data.order_ids.includes(id))) }));
@@ -446,7 +652,7 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
               <DtText k={r.sub} v={{ n: <Num>{r.n}</Num> }} />
             </small>
           ) : (
-            r.text !== undefined && <small>{t(r.text)}</small>
+            r.text !== undefined && <small>{fill(t(r.text), { n: String(r.n) })}</small>
           )}
         </div>
       </div>
@@ -462,7 +668,12 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
  * when it matches. Whole rupees only (QA-4, F53).
  */
 function CardRow(p: { id: string; name: string; pos: number; typed: number | null; online: boolean; onSave: (total_minor: number, note: string) => Promise<boolean> }) {
-  const [text, setText] = useState(p.typed === null ? '' : String(majorOf(p.typed)));
+  // ⚠️ 05 v1.0.72 QA14-28 (MINOR): a method with POS Rs 0 starts with 0 typed (Save records it; nothing is saved unasked)
+  const [text, setText] = useState(p.typed === null ? (p.pos === 0 ? '0' : '') : String(majorOf(p.typed)));
+  // ⚠️ 05 v1.0.72 QA14-28: the total the hub just took — the row shows it before the checklist is read again
+  const [took, setTook] = useState<number | null>(null);
+  useEffect(() => setTook(null), [p.typed]);
+  const stored = took ?? p.typed;
   const [note, setNote] = useState('');
   const [why, setWhy] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -472,8 +683,8 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
   const typed = /^\d{1,9}$/.test(plain) ? minorOf(Number(plain)) : null;
   const refused = text !== '' && typed === null;
   const diff = typed === null ? null : typed - p.pos;
-  const saved = p.typed !== null && typed === p.typed;
-  const matches = saved && p.typed === p.pos;
+  const saved = stored !== null && typed === stored;
+  const matches = saved && stored === p.pos;
   /** `ask`: Save / Enter say "write why" when the note is missing; a blur only waits for it */
   const save = (ask: boolean) => {
     if (typed === null || !p.online || busy) return;
@@ -483,7 +694,10 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
     }
     if (saved) return; // the hub has this total already
     setBusy(true);
-    void p.onSave(typed, diff === 0 ? '' : note.trim()).finally(() => setBusy(false));
+    void p
+      .onSave(typed, diff === 0 ? '' : note.trim())
+      .then((ok) => ok && setTook(typed))
+      .finally(() => setBusy(false));
   };
   return (
     <div className={`dk-sub${matches ? ' dk-sub--ok' : ''}`} data-card-method={p.id}>
@@ -505,24 +719,28 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
             }}
           />
         </span>
+        {/* ⚠️ 05 v1.0.90 QA25-11: Save never moves — one width for Save / Saving…, and the row's state in a fixed slot
+            after it (it used to push Save left: the row packs to its end) */}
         <button type="button" className="tk-btn" data-card-save="" {...off(typed === null || !p.online || busy)} onClick={() => save(true)}>
-          {t('billing.card_check.save')}
+          <SteadyLabel text={busy ? t('billing.card_check.saving') : t('billing.card_check.save')} others={[t('billing.card_check.save'), t('billing.card_check.saving')]} />
         </button>
-        {matches && (
-          <Chip tone="ok" icon="check">
-            {t('billing.card_check.match')}
-          </Chip>
-        )}
-        {diff !== null && diff !== 0 && (
-          <Chip tone={diff < 0 ? 'danger' : 'warn'}>
-            {dt(diff < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(diff)} />
-          </Chip>
-        )}
-        {refused && (
-          <span className="dk-u3-msg" role="alert" data-whole-rupees="">
-            {t('desk.card.whole_rupees')}
-          </span>
-        )}
+        <span className="dk-cardst" data-card-status="">
+          {matches && (
+            <Chip tone="ok" icon="check">
+              {t('billing.card_check.match')}
+            </Chip>
+          )}
+          {diff !== null && diff !== 0 && (
+            <Chip tone={diff < 0 ? 'danger' : 'warn'}>
+              {dt(diff < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(diff)} />
+            </Chip>
+          )}
+          {refused && (
+            <span className="dk-u3-msg" role="alert" data-whole-rupees="">
+              {t('desk.card.whole_rupees')}
+            </span>
+          )}
+        </span>
       </div>
       {diff !== null && diff !== 0 && (
         <div className="dk-fld">
@@ -555,13 +773,15 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
   );
 }
 
-function CarryDialog({ n, online, onClose, onCarry }: { n: number; online: boolean; onClose: () => void; onCarry: (reason: string, note: string) => Promise<string | null> }) {
+/** ⚠️ 05 v1.0.88 QA24-12: exported for its test (desk-qa24.test.tsx) */
+export function CarryDialog({ n, online, onClose, onCarry }: { n: number; online: boolean; onClose: () => void; onCarry: (reason: string, note: string) => Promise<string | null> }) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const needNote = reason === 'other' && note.trim() === '';
-  const ok = reason !== null && !needNote && !busy && online;
+  // ⚠️ 05 v1.0.88 QA24-12: the one rule of a reason's note (reason-note.tsx) — the field's label and this button
+  const needNote = reason !== null && !noteReady(reason, note);
+  const ok = noteReady(reason, note) && !busy && online;
   return (
     <>
       <div className="tk-scrim" onClick={onClose} />
@@ -576,14 +796,7 @@ function CarryDialog({ n, online, onClose, onCarry }: { n: number; online: boole
             </button>
           ))}
         </div>
-        {reason === 'other' && (
-          <div className="dk-fld">
-            <label>{t('billing.sheet.note')}</label>
-            <div className="dk-in">
-              <input className="dk-u3-note" dir="auto" maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-            </div>
-          </div>
-        )}
+        {noteNeeded(reason) && <NoteField needed reasonLabel={CARRY_TEXT('other')} value={note} inputClass="dk-u3-note" onChange={setNote} />}
         {err !== null && <span className="dk-u3-msg">{err}</span>}
         <div className="tk-dlg__acts">
           <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>

@@ -185,6 +185,8 @@ describe('[05 v1.0.50 QD-4, R3-4] the petty limit counts the shift total of cash
       { kind: 'out', amount: 500_000, who: STAFF.cashier, device: 'Counter 1' },
       { kind: 'out', amount: 500_000, who: STAFF.cashier, device: 'Counter 1' }, // the approved one: asked on Counter 1
     ]);
+    // ⚠️ 05 v1.0.81 QA21-31: each row names its category (the trail's reason was blank)
+    expect(rows.map((e) => (e as { category_name?: string | null }).category_name).sort()).toEqual(['Other', 'Supplies', 'Transport']);
   });
 });
 

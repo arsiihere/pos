@@ -58,6 +58,8 @@ export type Resolution = (
 export interface SessionRef {
   staff_id: string | null;
   device_id: string | null;
+  /** ⚠️ 05a v1.0.14 HA-2: an `admin` session is never masked (absent = a staff session's view) */
+  kind?: string;
 }
 
 const LISTED_ONLY: ReadonlySet<string> = new Set(LISTED_ONLY_PERMISSIONS);
@@ -450,12 +452,16 @@ export class StaffDirectory {
 
   // M89: what the admin pages may show; the command pipeline stays the authority.
   // 05 row H-2: `manage-fiscal-settings` decides the /admin/fiscal/ entry; R-37: `close-business-day` for the Stock page.
-  adminPermissions(staffId: string): { 'manage-devices': boolean; 'manage-staff': boolean; 'manage-fiscal-settings': boolean; 'close-business-day': boolean } {
+  // ⚠️ Changed by 08c v1.1 (00 row H-1): `view-reports` (the admin Food cost page) is true for `allowed` OR
+  // `requires_approval` — a read cannot be approved (05 §6.23a), as `requireViewReports`; the other four stay allowed-only.
+  adminPermissions(staffId: string): { 'manage-devices': boolean; 'manage-staff': boolean; 'manage-fiscal-settings': boolean; 'close-business-day': boolean; 'view-reports': boolean } {
+    const reports = this.resolve(staffId, 'view-reports').grant;
     return {
       'manage-devices': this.resolve(staffId, 'manage-devices').grant === 'allowed',
       'manage-staff': this.resolve(staffId, 'manage-staff').grant === 'allowed',
       'manage-fiscal-settings': this.resolve(staffId, 'manage-fiscal-settings').grant === 'allowed',
       'close-business-day': this.resolve(staffId, 'close-business-day').grant === 'allowed',
+      'view-reports': reports === 'allowed' || reports === 'requires_approval',
     };
   }
 
@@ -484,6 +490,8 @@ export class SessionDirectory extends StaffDirectory {
   override resolve(staffId: string, permission: Permission): Resolution {
     const raw = super.resolve(staffId, permission);
     if (raw.grant !== 'allowed' || staffId !== this.session.staff_id || this.session.device_id === null) return raw;
+    // ⚠️ 05a v1.0.14 HA-2 (QA28, owner ruling 16): hub admin is by role on any paired device
+    if (this.session.kind === 'admin') return raw;
     // R-1: no profile counts as `everyone` (fail-closed, permissions only).
     if (this.profileOf(this.session.device_id)?.access === 'listed') return raw;
     if (LISTED_ONLY.has(permission)) return { grant: 'not_granted', masked: 'listed_only' };

@@ -10,6 +10,7 @@ import type { KdsRow, KdsView } from '../store';
 import { createKdsApi, useKdsActions, type CompletionMode } from './actions';
 import { LOAD_NOTICE_MS, loadNotice, type LoadNotice } from './batch';
 import { RowActions } from './DoneEarly';
+import { CONFIRM_MS, UNDO_GUARD_MS } from './tap-rule';
 import { GiveMeMore } from './GiveMeMore';
 import { InlineError } from './InlineError';
 
@@ -74,7 +75,7 @@ function Harness({ api, rows, nowMs, mode, timers, up = true }: { api: KdsApi; r
       up={up}
       banner={load === null ? undefined : <div className="kbn c-info">{load.text}</div>}
       {...(load === null ? {} : { highlight: load.ids })}
-      actionsFor={(r) => <RowActions row={r} mode={mode} nowMs={nowMs} up={up} state={actions.stateOf(r.order_item_id)} onTap={(a, c) => void actions.tap(r, a, c)} />}
+      actionsFor={(r) => <RowActions row={r} mode={mode} nowMs={nowMs} clock={() => nowMs} up={up} state={actions.stateOf(r.order_item_id)} onTap={(a, c, f) => void actions.tap(r, a, c, f)} onDismiss={() => actions.dismiss(r.order_item_id)} />}
       messageFor={(r) => <InlineError msg={actions.stateOf(r.order_item_id).msg} />}
       nextFooter={<GiveMeMore api={api} stationId="ST" up={up} timers={timers} />}
     />
@@ -139,7 +140,7 @@ describe('[03b §3.2] KDS taps', () => {
     m.click(m.button('Done', card('B')));
     await flush();
     expect(card('B').querySelector('.btn--confirm')).not.toBeNull();
-    timers.advance(5_000);
+    timers.advance(CONFIRM_MS);
     await flush();
     expect(card('B').querySelector('.btn--confirm')).toBeNull();
     expect(card('B').querySelector('.btn--done')).not.toBeNull();
@@ -239,6 +240,36 @@ describe('[03b §3.2] KDS taps', () => {
     ]);
   });
 
+  // ⚠️ 03b v1.0.33 KQ18-6 (QA18-6, lead 10 Dec): the orange "Tap again" on screen when the finger goes down is the confirm,
+  // even if its 5 s line runs out before the finger lifts (QA18: a second tap ~6 s later "did nothing" while it showed)
+  it('[03b v1.0.33 KQ18-6] QA18-6: a press on the shown "Tap again" confirms even when its line (CONFIRM_MS) ends before the finger lifts', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const api = fakeApi({ doneItem: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 8_000, cook_ms: 1_200_000 }, 422), { ok: true, data: { done: ['A'] } }] }, calls);
+    m = mount();
+    m.render(<Harness api={api} rows={[row('A', { stage: 'cooking', started_at: 0 })]} nowMs={8_000} mode="two_tap" timers={timers} />);
+    m.click(m.button('Done', card('A')));
+    await flush();
+    const btn = card('A').querySelector('.btn--confirm')!;
+    expect(btn).not.toBeNull();
+    timers.advance(CONFIRM_MS - 100);
+    act(() => {
+      btn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    });
+    // the line's CONFIRM_MS (⚠️ v1.0.48 KQ28-4: 30 s) run out while the finger is down: the button goes back to Done (the same element)
+    timers.advance(200);
+    await flush();
+    expect(card('A').querySelector('.btn--confirm')).toBeNull();
+    act(() => {
+      btn.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+    });
+    await flush();
+    expect(calls).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A', confirm: true }],
+    ]);
+  });
+
   it('[03b v1.0.22 P4-2] the load notice shows only when another card changed: a grouped row naming its own parts shows none', async () => {
     const timers = fakeTimers();
     const api = fakeApi({ doneItem: [{ ok: true, data: { done: ['A1', 'A2'] } }] }, []);
@@ -250,17 +281,36 @@ describe('[03b §3.2] KDS taps', () => {
     expect(m.container.querySelector('.kbn')).toBeNull();
   });
 
-  it('[03b §3.2] two_tap Done before Start → "Tap Start first" inline', async () => {
+  // ⚠️ 03b v1.0.43 KQ25-7 (QA25-7): ~~"Tap Start first" inline and a hot Start~~ — "Not started yet · Start and mark done /
+  // Cancel"; Cancel leaves the row as it was (nothing sent, no line), Start and mark done sends Start then Done (confirm)
+  it('[03b v1.0.43 KQ25-7] two_tap Done before Start → "Not started yet · Start and mark done / Cancel"', async () => {
     const calls: Calls = [];
-    const api = fakeApi({ doneItem: [apiErr('ITEM_WRONG_STAGE', { stage: 'added' })] }, calls);
+    const api = fakeApi({ doneItem: [apiErr('ITEM_WRONG_STAGE', { stage: 'added', fired: true }), apiErr('ITEM_WRONG_STAGE', { stage: 'added', fired: true }), { ok: true, data: { done: ['A'] } }], startItem: [{ ok: true, data: { started: ['A'] } }] }, calls);
     m = mount();
     // the screen thought the station was single-tap (mode not loaded right): Done on an added line
     m.render(<Harness api={api} rows={[row('A')]} nowMs={1_000} mode="single_tap" timers={fakeTimers()} />);
     m.click(m.button('Done', card('A')));
     await flush();
-    expect(card('A').querySelector('.kl__msg')?.textContent).toBe('Tap Start first');
-    expect(card('A').querySelector('.kl__msg')?.className).toBe('kl__msg c-warn');
-    expect(card('A').querySelector('.btn--start.hot')).not.toBeNull();
+    const dlg = () => document.querySelector('.dlg.pass-confirm');
+    expect(dlg()?.querySelector('h2')?.textContent).toBe('Not started yet');
+    expect(dlg()?.querySelector('[data-confirm="ok"]')?.textContent).toBe('Start and mark done');
+    expect(card('A').querySelector('.kl__msg')).toBeNull();
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!);
+    await flush();
+    expect(dlg()).toBeNull();
+    expect(card('A').querySelector('.kl__msg')).toBeNull();
+    expect(calls.map((c) => c[0])).toEqual(['doneItem']);
+    m.click(m.button('Done', card('A')));
+    await flush();
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="ok"]')!);
+    await flush();
+    expect(dlg()).toBeNull();
+    expect(calls).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A' }],
+      ['startItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A', confirm: true }],
+    ]);
   });
 
   it('[03b #72] 409 ITEM_WRONG_STAGE { stage: "done" } (the loser) shows no error', async () => {
@@ -367,18 +417,44 @@ describe('[03b §3.2] KDS taps', () => {
       m.click(m.button('Give me more'));
       await flush();
     };
-    await tapAll(); // every reply lost: nothing shows (B06 covers a dead socket)
-    expect(m.container.querySelectorAll('.kl__msg')).toHaveLength(0);
+    // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4): every reply lost → Start / Done / Undo asked again once (same id), then "Not saved ·
+    // try again" (was: nothing shown)
+    await tapAll();
+    expect([...m.container.querySelectorAll('.kl__msg')].map((x) => x.textContent)).toEqual(['Not saved · try again', 'Not saved · try again', 'Not saved · try again']);
     lose = false;
     await tapAll(); // the cook taps again: the same ids, the hub replays
     const byType = (type: string) => bodies.filter((b) => b.command_type === type).map((b) => b.command_id);
     for (const type of ['StartItem', 'DoneItem', 'UndoDone', 'GiveMeMore']) {
       const sent = byType(type);
-      expect(sent, type).toHaveLength(2);
-      expect(sent[0], type).toBe(sent[1]);
+      expect(sent, type).toHaveLength(type === 'GiveMeMore' ? 2 : 3);
+      expect(new Set(sent).size, type).toBe(1);
     }
     await tapAll(); // answered: the next intent gets a new id
     expect(new Set(byType('GiveMeMore')).size).toBe(2);
+  });
+
+  it('[03b v1.0.28 KQ13-4, QA13-4] a Start the hub never answers never spins: after the answer window it is asked again with the same id; still none → "Not saved · try again", the button live again; the hanging fetch is aborted', async () => {
+    const bodies: Array<{ command_id: string }> = [];
+    const aborted: boolean[] = [];
+    const fetch = (_url: string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        bodies.push(JSON.parse(init!.body as string) as { command_id: string });
+        init!.signal?.addEventListener('abort', () => {
+          aborted.push(true);
+          reject(new DOMException('aborted', 'AbortError'));
+        });
+      });
+    const api = createKdsApi({ fetch, meta: { tenantId: 'T', branchId: 'B', branchName: '', hubNowMs: 0, utcOffsetMs: 0 }, deviceId: 'D', deviceToken: 'DEV', sessionToken: 'SS', nowMs: () => 0, answerMs: 20 });
+    m = mount();
+    m.render(<Harness api={api} rows={[row('A')]} nowMs={300_000} mode="two_tap" timers={fakeTimers()} />);
+    m.click(m.button('Start', card('A')));
+    await new Promise((r) => setTimeout(r, 80));
+    await flush();
+    expect(card('A').textContent).toContain('Not saved · try again');
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]!.command_id).toBe(bodies[1]!.command_id);
+    expect(aborted).toEqual([true, true]);
+    expect(m.button('Start', card('A')).hasAttribute('disabled')).toBe(false);
   });
 
   it('[03b §3.2] Give me more → pulled null → "Nothing to pull"', async () => {
@@ -405,14 +481,15 @@ describe('[03b §3.2] KDS taps', () => {
   // ⚠️ 03b v1.0.27 KQ12-2 (QA12-18): "Done already? Tap again" stays at least 3 s after it appears — a re-render, a
   // frame for the row, another row's tap, a lost reply elsewhere or an earlier line's timer on the same row never clears
   // it sooner; it goes at MESSAGE_MS after it appeared
-  it('[03b v1.0.27 KQ12-2] the early-Done confirm stays at least 3 s: frames, ticks and other rows\' taps for 2.9 s leave it shown; it goes at MESSAGE_MS', async () => {
+  it('[03b v1.0.27 KQ12-2] the early-Done confirm stays at least 3 s: frames, ticks and other rows\' taps for 2.9 s leave it shown; it goes at CONFIRM_MS', async () => {
     const calls: Calls = [];
     const timers = fakeTimers();
     const askA = apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 60_000, cook_ms: 360_000 }, 422);
     // A: first a refused Done with its own line (its 5 s timer starts), then the confirm; B: a confirm, a lost reply, a line
     const replies: Record<string, Array<HubResult<unknown>>> = {
       A: [apiErr('INTERNAL_ERROR', {}, 500), askA],
-      B: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 1_000, cook_ms: 360_000 }, 422), { ok: false, error: { kind: 'network' } }, apiErr('PERMISSION_DENIED', {}, 403)],
+      // ⚠️ 03b v1.0.28 KQ13-4: a lost reply is asked again once (same id) — both lost
+      B: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 1_000, cook_ms: 360_000 }, 422), { ok: false, error: { kind: 'network' } }, { ok: false, error: { kind: 'network' } }, apiErr('PERMISSION_DENIED', {}, 403)],
     };
     const api = {
       ...fakeApi({ startItem: [{ ok: true, data: { started: ['C'] } }] }, calls),
@@ -471,10 +548,78 @@ describe('[03b §3.2] KDS taps', () => {
       ['doneItem', { order_item_id: 'A' }],
       ['doneItem', { order_item_id: 'A' }],
     ]);
-    await step(1_800); // t = 6 900: < MESSAGE_MS after it appeared
+    await step(CONFIRM_MS - 3_100 - 100); // ⚠️ v1.0.48 KQ28-4: < CONFIRM_MS (30 s) after it appeared at t = 2 000
     expect(confirm()).not.toBeNull();
-    await step(100); // t = 7 000: MESSAGE_MS after it appeared
+    await step(100); // CONFIRM_MS after it appeared
     expect(confirm()).toBeNull();
     expect(card('A').querySelector('.btn--done')).not.toBeNull();
+  });
+});
+
+// ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): Token 3's White Karahi, past the early window — the first Done tap was Done at once;
+// the habitual second tap 1.5 s later landed on Undo and undid it (twice). One rule (tap-rule.ts): the Undo in Done's
+// place is shown disabled and ignores taps for UNDO_GUARD_MS (2.5 s) after the Done; the ask expires at CONFIRM_MS.
+describe('[03b v1.0.42 KQ24-7] the KDS tap rule', () => {
+  it('QA24-7: a tap on Undo 1.5 s after the Done does nothing and the Undo shows disabled; at 2.5 s it is live and undoes', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const api = fakeApi({ undoDone: [{ ok: true, data: { undone: ['A'], ready_undone: [] } }] }, calls);
+    m = mount();
+    const show = (nowMs: number) => m.render(<Harness api={api} rows={[row('A', { stage: 'done', started_at: 0, done_at: 400_000 })]} nowMs={nowMs} mode="two_tap" timers={timers} />);
+    show(400_000 + 1_500);
+    const undo = () => card('A').querySelector<HTMLButtonElement>('.btn--undo')!;
+    expect(undo().disabled).toBe(true); // shown inert = ignored
+    m.click(undo());
+    await flush();
+    expect(calls).toEqual([]);
+    show(400_000 + UNDO_GUARD_MS - 1);
+    expect(undo().disabled).toBe(true);
+    show(400_000 + UNDO_GUARD_MS);
+    expect(undo().disabled).toBe(false); // shown live = acts
+    m.click(undo());
+    await flush();
+    expect(calls).toEqual([['undoDone', { order_item_id: 'A' }]]);
+  });
+
+  // ⚠️ 03b v1.0.48 KQ28-4 (QA27 #27): "needs a fast second tap, and a slow one does nothing" — a tap 20 s later confirms
+  it('[03b v1.0.48 KQ28-4] a slow second tap (20 s after the ask) is its confirm', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const api = fakeApi({ doneItem: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 60_000, cook_ms: 360_000 }, 422), { ok: true, data: { done: ['A'] } }] }, calls);
+    m = mount();
+    m.render(<Harness api={api} rows={[row('A', { stage: 'cooking', started_at: 0 })]} nowMs={60_000} mode="two_tap" timers={timers} />);
+    m.click(m.button('Done', card('A')));
+    await flush();
+    await act(async () => timers.advance(20_000));
+    const confirm = card('A').querySelector('.btn--confirm');
+    expect(confirm, 'the ask still shows 20 s later').not.toBeNull();
+    m.click(confirm);
+    await flush();
+    expect(calls).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A', confirm: true }],
+    ]);
+  });
+
+  it('the "Done already?" ask goes at CONFIRM_MS (⚠️ 03b v1.0.48 KQ28-4: 30 s); a Done after it is a new Done (no confirm)', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const ask = apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 60_000, cook_ms: 360_000 }, 422);
+    const api = fakeApi({ doneItem: [ask, ask, ask] }, calls);
+    m = mount();
+    m.render(<Harness api={api} rows={[row('A', { stage: 'cooking', started_at: 0 })]} nowMs={60_000} mode="two_tap" timers={timers} />);
+    m.click(m.button('Done', card('A')));
+    await flush();
+    expect(card('A').querySelector('.btn--confirm')).not.toBeNull();
+    await act(async () => timers.advance(CONFIRM_MS - 1));
+    expect(card('A').querySelector('.btn--confirm')).not.toBeNull();
+    await act(async () => timers.advance(1));
+    expect(card('A').querySelector('.btn--confirm')).toBeNull();
+    m.click(m.button('Done', card('A')));
+    await flush();
+    expect(calls).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A' }],
+    ]);
   });
 });

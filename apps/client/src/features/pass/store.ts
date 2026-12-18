@@ -1,6 +1,8 @@
 import type { LineDetail } from '@pos/domain';
+import type { RefundedNote } from '../kds/store';
 import { KdsStationBody, type WsServerMessage } from '@pos/events';
 import type { PassSnapshot, PassStore, PointLine, PointOrder, PointOrderMeta, PointStation, PointViewBody, ServeFields } from './contracts';
+import { REFUND_DAY_EVENTS, refundedAfterDay } from '../kds/refunded-day';
 
 // 03b v1.0.8 §3.4, §3.6, §6.15–§6.17 (P1): the Pass store of the point this tablet belongs to.
 // - `catch_up` (every (re)connect) replaces everything from `point_view`; `seen_at` is emptied (catch-up orders carry
@@ -36,10 +38,14 @@ export interface PassView extends PassSnapshot {
   archived: ReadonlyMap<string, number>;
   /** ⚠️ 03b v1.0.16 §6.16 (R3-M-1): a `point_view_refresh { view: null }` retired this tablet's point (until the next catch-up) */
   retired: boolean;
+  /** ⚠️ 03b v1.0.29 KQ14-1 (QA14-14 MAJOR): lines a full refund closed — "Refunded · don't cook" until OK; absent = none */
+  refunded?: readonly RefundedNote[];
 }
 
 export interface PassStoreImpl extends PassStore {
   snapshot(): PassView;
+  /** ⚠️ 03b v1.0.29 KQ14-1: OK on the "Refunded · don't cook" notice */
+  dismissRefunded(): void;
   /**
    * Q-55: this tablet's MarkReadyToServe answered `{ alert_id }` (not `already`) for `staff_id`: the Ready with that
    * alert id shows that person, whether its frame came before or after the reply.
@@ -118,6 +124,7 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
   /** §6.16 (R3-M-1): the last refresh's as_of_seq (events through it are superseded); a retired point (view null) */
   let supersededThrough = Number.NEGATIVE_INFINITY;
   let retired = false;
+  let refunded: RefundedNote[] = [];
   let snap: PassView = EMPTY;
   const listeners = new Set<() => void>();
 
@@ -133,6 +140,7 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
             seen_at: new Map(seen),
             archived: new Map(archived),
             retired: false,
+            ...(refunded.length === 0 ? {} : { refunded: [...refunded] }),
           };
     for (const fn of [...listeners]) fn();
   }
@@ -290,6 +298,12 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
 
   function onEvent(type: string, p: Record<string, unknown>): boolean {
     if (point === null) return false;
+    // ⚠️ 03b v1.0.48 KQ28-5 (QA27 #73): a refunded note ends with its business day (one rule, kds/refunded-day.ts)
+    if (REFUND_DAY_EVENTS.has(type)) {
+      if (refunded.length === 0) return false;
+      refunded = refundedAfterDay(refunded, { event: type });
+      return true;
+    }
     const id = str(p['order_item_id']);
     switch (type) {
       case 'ItemStarted': {
@@ -298,12 +312,28 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
         // ⚠️ 03b v1.0.13 §3.4 (STAB-7): Start ends priority (03a PR-4), so the chip goes
         return id !== null && updateLines(new Set([id]), (l) => ({ ...l, stage: 'cooking', started_at: at, priority: null }));
       }
+      // ⚠️ 03b v1.0.33 KQ18-4: a fired line is known as fired (the print guard is only for those; an unfired one offers Start now?)
+      case 'FireDispatched': {
+        const fired = new Set(ids(p['order_item_ids']));
+        const at = deps.now();
+        return fired.size > 0 && updateLines(fired, (l) => (l.fired_at === null ? { ...l, fired_at: at } : l));
+      }
       case 'ItemDone':
         return id !== null && updateLines(new Set([id]), (l) => ({ ...l, stage: 'done' }));
       case 'ItemDoneUndone':
         return id !== null && updateLines(new Set([id]), (l) => ({ ...l, stage: 'cooking' }));
-      case 'ItemServed':
-        return dropLines(new Set(ids(p['order_item_ids'])));
+      case 'ItemServed': {
+        const gone = new Set(ids(p['order_item_ids']));
+        // ⚠️ 03b v1.0.29 KQ14-1 (QA14-14): a refund's close — the card's lines are named "Refunded · don't cook" first
+        if (p['reason'] === 'refunded') {
+          for (const id of gone) {
+            const o = orderOfLine(id);
+            const l = o?.lines.find((x) => x.order_item_id === id);
+            if (o !== undefined && l !== undefined) refunded.push({ order_item_id: id, identifier: o.identifier, item_name: l.item_name, units: l.units, done: l.stage === 'done', station_id: l.station_id, order_id: o.order_id }); // ⚠️ 03b v1.0.45 KR3-2
+          }
+        }
+        return dropLines(gone);
+      }
       case 'ItemReturned':
         return id !== null && dropLines(new Set([id]));
       case 'ItemRemoved':
@@ -332,6 +362,20 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
         return updateLines(new Set(ids(p['order_item_ids'])), (l) => (l.priority != null || l.stage !== 'added' ? l : { ...l, priority: { minutes_late: null } }));
       case 'ItemsReleased':
         return updateLines(new Set([...ids(p['released']), ...ids(p['expedite'])]), (l) => ({ ...l, serve_mode: 'immediate' }));
+      // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): a billed order's card shows PAID (its bill's last split closed); unbilled clears it
+      case 'OrdersBilled':
+      case 'OrdersUnbilled': {
+        const named = new Set(ids(p['order_ids']));
+        if (!orders.some((o) => named.has(o.order_id))) return false;
+        const on = type === 'OrdersBilled';
+        orders = orders.map((o) => {
+          if (!named.has(o.order_id)) return o;
+          const { paid: _p, ...rest } = o;
+          void _p;
+          return on ? { ...rest, paid: true as const } : rest;
+        });
+        return true;
+      }
       case 'PassBagReadyChanged': {
         // ⚠️ 03b v1.0.16 §6.22 (R3-M-9): the order's R8 epoch starts (`ready`) or clears (null), whatever point
         const order_id = str(p['order_id']);
@@ -432,6 +476,12 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
     },
     hold: (list) => list.filter(held),
     snapshot: () => snap,
+    // ⚠️ 03b v1.0.29 KQ14-1: OK on the "Refunded · don't cook" notice
+    dismissRefunded() {
+      if (refunded.length === 0) return;
+      refunded = [];
+      changed();
+    },
     claimReady(alert_id, staff_id) {
       claims.set(alert_id, staff_id);
       const order_id = [...readyAlert].find(([, a]) => a === alert_id)?.[0];

@@ -200,6 +200,28 @@ describe('[02a §8] useTableLock', () => {
     off.m.unmount();
     await flush();
     expect(off.calls.release).toEqual([]);
+    // ⚠️ 02a v1.1.22 DN-71 (QA16-14): … until the hub is back — the catch-up sends it once ("Bilal ordering" never stays
+    // on a table Bilal left while offline)
+    off.catchUp(MAP);
+    await flush();
+    expect(off.calls.release).toEqual([REF]);
+    off.catchUp(MAP);
+    await flush();
+    expect(off.calls.release).toEqual([REF]);
+  });
+
+  it('[02a v1.1.22 DN-71] QA16-14: an owed Release is dropped when the same seating\'s screen opens again before the hub is back', async () => {
+    const off = harness({ online: false });
+    off.render();
+    off.m.unmount();
+    await flush();
+    const again = harness({ online: false });
+    again.render();
+    await flush();
+    off.catchUp(MAP);
+    await flush();
+    expect(off.calls.release).toEqual([]);
+    again.m.unmount();
   });
 
   it('[02a §8 Banners] TableLockReleased force → "Your table F7 was released by Imran: Went home"; draft kept', async () => {

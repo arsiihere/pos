@@ -5,6 +5,7 @@ import { branchConfig } from '../../hub/src/sync/branch-config-holder';
 import { configPoller } from '../../hub/src/sync/config-poller';
 import type { StubConfigCloud } from '../../hub/test/helpers/stub-config-cloud';
 import { append, appendOrder, fireLines, pairDevice, pairPassTablet } from '../../hub/test/kds/fixtures';
+import { openSeating } from '../../hub/test/orders/fixtures';
 import { fakeLanPrinter, type FakeLanPrinter } from '../../hub/test/print/fixtures';
 import { appendDeviceProfile, type TestHub } from '../../hub/test/helpers/test-hub';
 
@@ -96,7 +97,12 @@ export interface Devices03 {
   [name: string]: { token: string; device_id: string };
 }
 
-export async function seed03(hub: TestHub, o: { orders?: boolean } = {}): Promise<{ printer: FakeLanPrinter; devices: Devices03 }> {
+/**
+ * `dineIn`: key → table id. ⚠️ QA21 follow-up 6 (dl-deeplinks): that key's order is a dine-in order on a seating of the
+ * table (Ali holds it), not a takeaway — a takeaway's per-point Ready reaches no device (03b v1.0.20 §6.21), so only a
+ * dine-in Ready escalates to the Pass's point.
+ */
+export async function seed03(hub: TestHub, o: { orders?: boolean; dineIn?: Readonly<Record<string, string>> } = {}): Promise<{ printer: FakeLanPrinter; devices: Devices03 }> {
   const devices: Devices03 = {};
   const printer = await fakeLanPrinter();
   hubEvent(hub, 'PrinterSaved', { printer_id: printerId, name: 'Kitchen printer', connection: 'lan', address: printer.address, paper_width_mm: 80, archived: false });
@@ -142,7 +148,11 @@ export async function seed03(hub: TestHub, o: { orders?: boolean } = {}): Promis
         }
         const lines = LINES_03.map((l) => ({ order_item_id: lineId(key, l.n), item_id: itemId(key, l.n), quantity: l.units }));
         const pickup = flow === 'tkpass' ? { pickup_at_ms: hub.clock.branchNow() + TK_PICKUP_AFTER_MS } : {};
-        appendOrder(hub, { order_type: 'takeaway', order_id: `O3-${key}`, placed_by: 'S_ALI', lines, ...pickup });
+        const table = o.dineIn?.[key];
+        if (table !== undefined) {
+          openSeating(hub, { table_id: table, seating_id: `seat-03-${key}`, holder_staff_id: 'S_ALI' });
+          appendOrder(hub, { order_type: 'dine_in', seating_id: `seat-03-${key}`, order_id: `O3-${key}`, placed_by: 'S_ALI', lines });
+        } else appendOrder(hub, { order_type: 'takeaway', order_id: `O3-${key}`, placed_by: 'S_ALI', lines, ...pickup });
         fireLines(hub, station, lines.map((l) => l.order_item_id));
       }
   return { printer, devices };

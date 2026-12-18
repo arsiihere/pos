@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { registerLineAction } from '../../kds/slots';
+import { registerPassCardAction } from '../../kds/slots';
 import type { HubResult } from '../../../api/hub-admin';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { ShellContext, type Shell } from '../../staff/shell/hooks';
@@ -38,6 +38,8 @@ function line(id: string, stage: PointLine['stage'], station_id = 'ST-T'): Point
     handed_over: false,
   };
 }
+/** ⚠️ 03b v1.0.31 KQ16-1 (QA16-2): Ready to serve acts only on an all-done card (no pick sheet) */
+const DONE = (v: PointViewBody): PointViewBody => ({ ...v, orders: v.orders.map((o) => ({ ...o, lines: o.lines.map((l) => ({ ...l, stage: 'done' as const })) })) });
 const VIEW: PointViewBody = {
   point_id: 'PT',
   stations: [
@@ -86,13 +88,14 @@ function show(shell: Shell) {
 }
 
 // 02b-tk C3-4: the order-type filter chips are a view control (no command), on whatever the socket or the grant
-const actions = () => m.buttons().filter((b) => b.closest('.pfilter') === null);
+// ⚠️ 03b v1.0.40 KQ23-15: so is Tidy (the dock's lay-out button); the banners sit in the bottom dock, not above the grid
+const actions = () => m.buttons().filter((b) => b.closest('.pfilter') === null && !b.hasAttribute('data-tidy'));
 
 describe('[03b §8] Pass states', () => {
   it('[03b §8] socket down → offline banner, every button off, cards stay', () => {
     const s = setup({ online: false });
     show(s.shell);
-    const bar = m.container.querySelector('main.pass > .warnbar');
+    const bar = m.container.querySelector('main.pass .pdock .warnbar');
     expect(bar?.getAttribute('role')).toBe('status');
     expect(bar?.textContent).toBe('No connection to the hub — reconnecting…Buttons are off; taps are not saved');
     expect(m.container.querySelectorAll('article.pc')).toHaveLength(1);
@@ -104,22 +107,19 @@ describe('[03b §8] Pass states', () => {
   it('[03b §3.9] signed-in person without run-pass → read-only banner, no buttons', () => {
     const s = setup({ runPass: false });
     show(s.shell);
-    expect(m.container.querySelector('main.pass > .ro[role="status"]')?.textContent).toBe('You can see the Pass but not run it. Ask a manager.');
+    expect(m.container.querySelector('main.pass .pdock .ro[role="status"]')?.textContent).toBe('You can see the Pass but not run it. Ask a manager.');
     expect(m.container.querySelectorAll('article.pc')).toHaveLength(1);
     expect(actions()).toHaveLength(0);
     expect(m.container.querySelector('.warnbar')).toBeNull();
   });
 
   it('[03b §3.10] point archived → danger banner, actions hidden', async () => {
-    const s = setup({ answers: { MarkReadyToServe: [{ ok: false, error: { kind: 'api', status: 404, code: 'POINT_NOT_FOUND', details: {} } }] } });
+    const s = setup({ answers: { MarkReadyToServe: [{ ok: false, error: { kind: 'api', status: 404, code: 'POINT_NOT_FOUND', details: {} } }] }, view: DONE(VIEW) });
     show(s.shell);
     m.click(m.button('Ready to serve'));
     await flush();
-    // 03b v1.0.10 §3.4: RAITA is not done, so the pick sheet opens; confirm it (NAAN ticked)
-    m.click(m.button('Ready to serve (1)', m.container.querySelector('[role="dialog"]')!));
-    await flush();
     expect(s.sent).toEqual(['MarkReadyToServe']);
-    expect(m.container.querySelector('main.pass > .msg.c-danger[role="alert"]')?.textContent).toBe('This Pass point is archived. Ask a manager to set up this tablet again.');
+    expect(m.container.querySelector('main.pass .pdock .msg.c-danger[role="alert"]')?.textContent).toBe('This Pass point is archived. Ask a manager to set up this tablet again.');
     expect(m.container.querySelectorAll('article.pc')).toHaveLength(1);
     expect(actions()).toHaveLength(0);
     // a new catch-up (the tablet bound again, or the point back) clears it
@@ -129,33 +129,20 @@ describe('[03b §8] Pass states', () => {
     expect(actions().length).toBeGreaterThan(0);
   });
 
-  it('[03b §3.10; #208 P-7] point archived → a takeover row\'s Reprint goes too, the rows stay', async () => {
-    const off = registerLineAction((_line, ctx) => (ctx.surface === 'takeover' && ctx.has_printer ? { key: 'reprint', label: 'Reprint', run: () => Promise.resolve({ toast: 'x' }) } : null));
+  // ⚠️ 03b v1.0.46 KR3-19: the takeover panel (and its per-row Reprint) is gone; the card's Reprint (KR3-3) prints the
+  // offline station's dishes too — and goes with the point archived, the rows staying (§3.10, #208 P-7)
+  it('[03b §3.10; #208 P-7, KR3-19] point archived → the card\'s Reprint goes too, an offline station\'s rows stay', async () => {
+    const off = registerPassCardAction(() => ({ key: 'reprint', label: 'Reprint', run: () => Promise.resolve({ toast: 'x' }) }));
     try {
-      const withTakeover: PointViewBody = {
-        ...VIEW,
-        takeovers: [
-          {
-            station_id: 'ST-T',
-            day_open: true,
-            sound_volume: 70,
-            has_printer: true,
-            lanes: { lanes_on: 2, lane_count: 2 },
-            now: [{ ...line('NAAN', 'added'), priority: null, stage: 'added', fired_at: 1, started_at: null, mark: null, done_undone: false }],
-            details: [],
-          },
-        ],
-      };
-      const s = setup({ answers: { MarkReadyToServe: [{ ok: false, error: { kind: 'api', status: 404, code: 'POINT_NOT_FOUND', details: {} } }] }, view: withTakeover });
+      const dark: PointViewBody = { ...DONE(VIEW), stations: VIEW.stations.map((st) => (st.station_id === 'ST-T' ? { ...st, dark: true } : st)) };
+      const s = setup({ answers: { MarkReadyToServe: [{ ok: false, error: { kind: 'api', status: 404, code: 'POINT_NOT_FOUND', details: {} } }] }, view: dark });
       show(s.shell);
-      expect(m.buttons().some((b) => b.textContent === 'Reprint')).toBe(true);
+      expect(m.container.querySelector('article.pc .pc__rp[aria-label="Reprint"]')).not.toBeNull();
       m.click(m.button('Ready to serve'));
       await flush();
-      m.click(m.button('Ready to serve (1)', m.container.querySelector('[role="dialog"]')!)); // 03b v1.0.10: the pick sheet
-      await flush();
-      expect(m.container.querySelector('main.pass > .msg.c-danger')).not.toBeNull();
-      expect(m.container.querySelectorAll('section.tko article.kl')).toHaveLength(1);
-      expect(m.buttons().some((b) => b.textContent === 'Reprint')).toBe(false);
+      expect(m.container.querySelector('main.pass .pdock .msg.c-danger')).not.toBeNull();
+      expect(m.container.querySelectorAll('article.pc .pl[data-id="NAAN"]')).toHaveLength(1);
+      expect(m.container.querySelector('article.pc .pc__rp[aria-label="Reprint"]')).toBeNull();
     } finally {
       off();
     }

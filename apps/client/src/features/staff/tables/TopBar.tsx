@@ -53,6 +53,17 @@ export interface TopBarProps {
   onSignOut: () => void;
 }
 
+/** the context slot's box; a link (`<a className="tk-ctx">`) when the slot names a home route */
+function CtxBox({ home, children }: { home: string | undefined; children: ReactNode }) {
+  return home === undefined ? (
+    <div className="tk-ctx">{children}</div>
+  ) : (
+    <a className="tk-ctx tk-ctx--link" href={`#${home}`} data-ctx-home={home}>
+      {children}
+    </a>
+  );
+}
+
 function IconButton({ icon, label, count, onClick }: { icon: IconName; label: string; count: number | null; onClick: () => void }) {
   const badge = count === null ? null : badgeText(count);
   return (
@@ -102,7 +113,10 @@ export function TopBar(p: TopBarProps) {
           <div className="end">
             {p.requests !== null && <IconButton icon="shield" label={t('alerts.nav.requests')} count={p.requests} onClick={() => p.onNavigate('/requests')} />}
             <IconButton icon="tray" label={t('alerts.nav.inbox')} count={p.inbox} onClick={() => p.onNavigate('/inbox')} />
-            <span className="av av--me av--48">{initial(p.person.name)}</span>
+            {/* ⚠️ 02b v1.0.62 DN-B86 (QA25T-14): the avatar is a real button — it opens Me (the person, the language, sign out) */}
+            <button type="button" className="av av--me av--48 ph-me" aria-label={`${t('tabs.me')} · ${p.person.name}`} onClick={() => p.onNavigate('/me')}>
+              {initial(p.person.name)}
+            </button>
           </div>
         )}
       </header>
@@ -117,20 +131,22 @@ export function TopBar(p: TopBarProps) {
       <header className="top">
         {/* ⚠️ 02b-TK L-CLIENT-6b item 4: Back before the context slot while the token view is open */}
         {p.context?.back === true && (
-          <button type="button" className="tk-back" onClick={() => window.dispatchEvent(new Event(TK_BACK_EVENT))}>
+          <button type="button" className="tk-back" aria-label={t('shell.back')} onClick={() => window.dispatchEvent(new Event(TK_BACK_EVENT))}>
             <Ico name="back" />
-            {t('shell.back')}
+            <span className="tk-back__l">{t('shell.back')}</span>
           </button>
         )}
         {/* ⚠️ 02a v1.1.14 §8 (DN-7): the dine-in order screen's "‹ Floor" (the leave guard asks first) */}
         {p.context?.back_to !== undefined && (
-          <button type="button" className="tk-back" onClick={() => p.onNavigate(p.context!.back_to!.route)}>
+          <button type="button" className="tk-back" aria-label={p.context.back_to.label} onClick={() => p.onNavigate(p.context!.back_to!.route)}>
             <Ico name="back" />
-            {p.context.back_to.label}
+            {/* ⚠️ 02b v1.0.62 DN-B84 (QA25T-11): on a narrow header the label hides (the arrow stays, the name is its label) */}
+            <span className="tk-back__l">{p.context.back_to.label}</span>
           </button>
         )}
         {p.context != null ? (
-          <div className="tk-ctx">
+          // ⚠️ 05 v1.0.86 QA23-11: on a Manager tools sub-page the slot ("Manager tools · Day … · open") goes home
+          <CtxBox home={p.context.home}>
             {p.context.code !== undefined ? (
               <span className="tcode tk-ctx__code" dir="ltr">
                 {p.context.code}
@@ -147,7 +163,7 @@ export function TopBar(p: TopBarProps) {
               {p.context.sub !== null && <small>{p.context.sub}</small>}
               {p.bind}
             </div>
-          </div>
+          </CtxBox>
         ) : (
           <div className="brand">
             <div className="mark" aria-hidden="true">
@@ -170,7 +186,8 @@ export function TopBar(p: TopBarProps) {
                 {tab.label}
                 {tab.hint !== null && <small className="hint">{tab.hint}</small>}
                 {/* ⚠️ 02b v1.0.37 SH-1: the Cash desk tab's waiting count, shown on the other tabs */}
-                {tab.count != null && tab.count > 0 && p.currentTab !== tab.key && <span className="tk-count num">{tab.count}</span>}
+                {/* ⚠️ 05 v1.0.80 QA19-16: on its own tab the count keeps its room, hidden — the tabs never move */}
+                {tab.count != null && tab.count > 0 && (p.currentTab !== tab.key ? <span className="tk-count num">{tab.count}</span> : <span className="tk-count num tk-count--held" aria-hidden="true">{tab.count}</span>)}
               </a>
             ))}
           </nav>

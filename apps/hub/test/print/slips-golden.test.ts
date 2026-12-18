@@ -1,4 +1,4 @@
-import { buildCheckBillDoc, buildReceiptDoc, type CheckBillDocInput, type DocContext, type FiscalSaleInvoiceFields, type FiscalSnapshot, type ReceiptDocInput } from '@pos/domain';
+import { buildCheckBillDoc, buildReceiptDoc, paperProblems, renderDocText, type CheckBillDocInput, type DocContext, type FiscalSaleInvoiceFields, type FiscalSnapshot, type ReceiptDocInput } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import { encodeDoc, JOB_START } from '../../src/print/escpos.js';
 import { buildKitchenTicketDoc, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket.js';
@@ -229,6 +229,7 @@ describe('[05 v1.0.41 DB-16, DB-17; 03c v1.0.17 SL-4, SL-5] receipts = the golde
         const { actual, expected } = goldenLines(doc, cols, `${name}.${mm}`);
         expect(actual).toEqual(expected);
         expect(qrPayloads(doc, cols)).toEqual(r.qr);
+        expect(paperProblems('receipt', doc), '05 v1.0.71 QA13-11: the paper guard').toEqual([]);
       });
     }
   }
@@ -263,6 +264,7 @@ describe('[05 v1.0.41 DB-17; 03c v1.0.17 SL-6] check bill = the golden render', 
       const doc = buildCheckBillDoc(input(), docCtx(cols));
       const { actual, expected } = goldenLines(doc, cols, `check-bill.${mm}`);
       expect(actual).toEqual(expected);
+      expect(paperProblems('check_bill', doc), '05 v1.0.71 QA13-11: the paper guard').toEqual([]);
       expect(qrPayloads(doc, cols), 'the bill code is the only QR (DB-14)').toEqual(['POSB:7F3K21Q9']);
     });
   }
@@ -291,6 +293,18 @@ describe('[03c v1.0.17 SL-1, SL-2] the bytes of every golden slip', () => {
         expect(doc.blocks.some((b) => 'feed' in b)).toBe(false);
         expect(doc.blocks.filter((b) => 'text' in b)[0]).toBeDefined(); // something prints on line 1
       }
+    });
+  }
+});
+
+// ⚠️ 05 v1.0.81 QA21-11: a token of counter-station lines only (Chai, "ready at once") prints "Ready now" on its receipt,
+// as its kitchen ticket's READY NOW — never the stored padded time (was "Ready ~12:31")
+describe('[05 v1.0.81 QA21-11] a counter-only token\'s receipt says Ready now', () => {
+  for (const cols of [48, 32] as const) {
+    it(`[05 v1.0.81 QA21-11] ${cols} cols: "Ready now - show this at pickup", no time`, () => {
+      const text = renderDocText(buildReceiptDoc({ ...cardTakeaway(), token_block: { token: 57, ready_text: null, ready_now: true } }, docCtx(cols)), cols);
+      expect(text).toContain('Ready now - show this at pickup');
+      expect(text).not.toMatch(/Ready ~/);
     });
   }
 });

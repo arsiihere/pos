@@ -63,8 +63,10 @@ describe('[01b v1.13 owner 2026-11-28 Q7] cloud migration 0024_cashier_boost_ord
 
   it('directory_version +1 only for a tenant that gained a row', async () => {
     const after = await versions();
-    expect(after['tA']).toBe(before['tA']! + 1);
-    expect(after['tB']).toBe(before['tB']);
+    // ⚠️ 08d D§5.1: + 1 by 0029 on tA and tB (the inventory keys on their active Manager; its own test:
+    // inventory/receiving-migration.int.test.ts); tC has no Owner / Manager.
+    expect(after['tA']).toBe(before['tA']! + 2);
+    expect(after['tB']).toBe(before['tB']! + 1);
     expect(after['tC']).toBe(before['tC']);
   });
 });

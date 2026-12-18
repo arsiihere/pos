@@ -1,0 +1,31 @@
+{
+  "event_id": "01J00000000000000000000001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "inventory",
+  "stream_id": "waste:01J00000000000000000000062",
+  "event_type": "WasteRecorded",
+  "payload": {
+    "waste_id": "01J00000000000000000000062",
+    "business_day_id": "01J00000000000000000000030",
+    "business_date": "2025-10-20",
+    "stage": "raw",
+    "stock_item_id": "GHEE",
+    "stock_unit": "g",
+    "unit_name": "g",
+    "qty_num": 500,
+    "qty_den": 1,
+    "conv_num": 1,
+    "conv_den": 1,
+    "qty_stock_units": 500,
+    "reason": "spoiled",
+    "unit_cost_micro": "120000000",
+    "unit_cost_source": "mwa"
+  }
+}

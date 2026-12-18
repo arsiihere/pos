@@ -21,10 +21,13 @@ const base: KitchenTicketInput = {
 const rows = (t: KitchenTicketInput, cols: 32 | 48) => layoutDoc(buildKitchenTicketDoc(t, cols), cols).map((r) => ('text' in r ? String(r.text).trim() : ''));
 
 describe('[03c v1.0.24 PQ2-3] kitchen ticket items: the quantity on the name line, wrapping at a word', () => {
-  it('[03c v1.0.24 PQ2-3] "1 x CHICKEN KARAHI FULL PLATE" on 80 mm (2×, 24 per line) starts with its quantity and wraps under itself; never "1 x" alone', () => {
-    const r = rows({ ...base, items: [{ units: 1, name: 'Chicken Karahi Full Plate', mods: [] }] }, 48);
-    expect(r).toEqual(expect.arrayContaining(['1 x CHICKEN KARAHI FULL', 'PLATE']));
-    expect(r.indexOf('PLATE')).toBe(r.indexOf('1 x CHICKEN KARAHI FULL') + 1);
+  // ⚠️ 03c v1.0.30 PQ18-26 (QA18-26) narrows PQ2-3: on 80 mm a line past 24 prints double height only (48 per line), so
+  // "1 x CHICKEN KARAHI FULL PLATE" is one line; it wraps under itself only past 48
+  it('[03c v1.0.24 PQ2-3; v1.0.30 PQ18-26] on 80 mm a long item starts with its quantity, is one tall line up to 48 and wraps under itself past it; never "1 x" alone', () => {
+    expect(rows({ ...base, items: [{ units: 1, name: 'Chicken Karahi Full Plate', mods: [] }] }, 48)).toContain('1 x CHICKEN KARAHI FULL PLATE');
+    const r = rows({ ...base, items: [{ units: 1, name: 'Chicken Karahi Full Plate With Extra Butter Naan', mods: [] }] }, 48);
+    expect(r).toEqual(expect.arrayContaining(['1 x CHICKEN KARAHI FULL PLATE WITH EXTRA BUTTER', 'NAAN']));
+    expect(r.indexOf('NAAN')).toBe(r.indexOf('1 x CHICKEN KARAHI FULL PLATE WITH EXTRA BUTTER') + 1);
     expect(r.some((t) => /^\d+ x$/.test(t)), 'the quantity is never alone on a line').toBe(false);
     const four = rows(base, 48);
     expect(four.some((t) => t.startsWith('4 x CHICKEN'))).toBe(true);

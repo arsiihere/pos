@@ -1,6 +1,6 @@
 // ⚠️ 01a v2.15 CS-3 (with CS-2; 03a v1.2.18 LN-5; 03b v1.0.26 KQ2-2): the counter switch end to end — owner PATCH in
 // the real cloud → the config snapshot → the real hub poller over HTTP applies it → the next Lassi fired at the counter
-// is done at its fire (never late, never waiting on the Pass). Control first: unmarked, the same Lassi is not.
+// is ~~done~~ started at its fire and done by the Pass's Ready tap (⚠️ 03a v1.2.24 LN-10). Control first: unmarked, the same Lassi is not.
 import type { AddressInfo } from 'node:net';
 import { nextDueAt, type EngineState } from '../../../../packages/engine/src/index';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -20,7 +20,7 @@ import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
 const COUNTER = 'ST-COUNTER';
 const LASSI = 'IT-LASSI';
 
-describe('[01a v2.15 CS-2, CS-3] counter switch end to end: cloud → snapshot → hub → a Lassi done at fire', () => {
+describe('[01a v2.15 CS-2, CS-3] counter switch end to end: cloud → snapshot → hub → a Lassi started at fire, Ready on the Pass', () => {
   let cloud: TestCloud;
   let base: string;
   let hub: TestHub | undefined;
@@ -39,7 +39,7 @@ describe('[01a v2.15 CS-2, CS-3] counter switch end to end: cloud → snapshot �
     hub = undefined;
   });
 
-  it('control: unmarked, the Lassi fires and waits (not done); owner switches Counter on → the next poll applies is_counter: true → the next Lassi is started + done at its fire (inferred), before its promise, and the Pass hands it over', async () => {
+  it('control: unmarked, the Lassi fires and waits (not done); owner switches Counter on → the next poll applies is_counter: true → the next Lassi is started at its fire (inferred), the Pass taps Ready (LN-10) and hands it over', async () => {
     const f = await restaurantFixture(cloud);
     await seedMenu(cloud.pool, f);
     const branch = f.branches[0];
@@ -99,30 +99,54 @@ describe('[01a v2.15 CS-2, CS-3] counter switch end to end: cloud → snapshot �
     const patched = await cloud.app.inject({ method: 'PATCH', url: `/v1/admin/branches/${branch}/stations/${COUNTER}`, ...owner(f), payload: { is_counter: true } });
     expect(patched.statusCode, patched.body).toBe(200);
     expect(patched.json().data.station.is_counter).toBe(true);
-    const hashBefore = (h.deps.db.prepare('SELECT snapshot_hash FROM config_snapshots').get() as { snapshot_hash: string }).snapshot_hash;
+    // The applied snapshot's hash is branch_config's pointer: config_snapshots is insert-only and keeps the old body too, and an
+    // unordered read of it scans the snapshot_hash index (the lowest hash, not the applied one).
+    const appliedHash = () => (h.deps.db.prepare('SELECT snapshot_hash FROM branch_config WHERE branch_id = ?').get(branch) as { snapshot_hash: string }).snapshot_hash;
+    const hashBefore = appliedHash();
     expect((await poller.pollOnce()).outcome).toBe('applied');
     expect(counterOf()).toBe(true);
-    expect((h.deps.db.prepare('SELECT snapshot_hash FROM config_snapshots').get() as { snapshot_hash: string }).snapshot_hash).not.toBe(hashBefore);
+    expect(appliedHash()).not.toBe(hashBefore);
+    expect(h.deps.db.prepare('SELECT count(*) AS n FROM config_snapshots').get()).toEqual({ n: 2 }); // both bodies kept, the new one applied
     // hub-only: the engine config never carries it (03a engine timing untouched)
     expect(JSON.stringify(engine().config?.stations.find((s: { station_id: string }) => s.station_id === COUNTER))).not.toContain('is_counter');
 
-    // (3) the next Lassi: started and done at its fire, inferred, before its promise; never waiting on the Pass.
+    // ⚠️ 03a v1.2.24 LN-10 (owner ruling 17; was: started and done at its fire): the next Lassi is started at its fire
+    // (inferred), no ItemDone — it waits on the Pass for its Ready tap.
     const order_id = lassiOrder('L2');
     fireUntil('L2');
     const line = engine().lines.L2!;
-    expect(line.stage).toBe('done');
-    expect(line.done_at).toBe(line.fired_at);
-    expect(line.done_at!).toBeLessThanOrEqual(engine().orders[order_id]!.promise_ms);
-    const done = h.deps.db
-      .prepare(`SELECT json_extract(payload, '$.source') AS source FROM events WHERE event_type = 'ItemDone' AND json_extract(payload, '$.order_item_id') = 'L2'`)
+    expect(line.stage).toBe('cooking');
+    expect(line.started_at).toBe(line.fired_at);
+    expect(line.done_at).toBeNull();
+    const started = h.deps.db
+      .prepare(`SELECT json_extract(payload, '$.source') AS source FROM events WHERE event_type = 'ItemStarted' AND json_extract(payload, '$.order_item_id') = 'L2'`)
       .all();
-    expect(done).toEqual([{ source: 'inferred' }]);
+    expect(started).toEqual([{ source: 'inferred' }]);
+    expect(h.deps.db.prepare(`SELECT count(*) AS n FROM events WHERE event_type = 'ItemDone'`).get()).toEqual({ n: 0 });
 
     // A Cook at the Pass (run-pass). The cloud's directory is already applied, so the test directory goes in above its version.
     await seedDirectory(h, await cookDirectory({ directory_version: 1_000_000 }));
     const tablet = pairPassTablet(h, { pointId: pass.point_id });
     const session = openSession(h, { kind: 'staff', staffId: COOK.staff, deviceId: tablet.deviceId });
     const cook = { token: tablet.token, sessionToken: session.token, deviceId: tablet.deviceId };
+    // LN-10: the Cook taps Ready on the Lassi — DoneItem, never the early "Done already?" ask
+    const tapped = await h.app.inject({
+      method: 'POST',
+      url: '/commands/done-item',
+      headers: { authorization: `Bearer ${cook.token}`, 'x-session-token': cook.sessionToken },
+      payload: {
+        command_id: 'cmd-done-L2',
+        tenant_id: f.tenantId,
+        branch_id: branch,
+        command_type: 'DoneItem',
+        payload: { order_item_id: 'L2' },
+        occurred_at: h.clock.branchNow(),
+        actor_id: COOK.staff,
+        device_id: cook.deviceId,
+      },
+    });
+    expect(tapped.statusCode, tapped.body).toBe(200);
+    expect(engine().lines.L2!.stage).toBe('done');
     const ready = await h.app.inject({
       method: 'POST',
       url: '/commands/mark-ready-to-serve',

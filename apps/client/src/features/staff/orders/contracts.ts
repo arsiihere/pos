@@ -24,6 +24,9 @@ export interface PendingComp {
   alert_id: string;
   units: number;
   value_minor: number;
+  /** ⚠️ 01d v1.3.41 QA26-5 (additive): who asked (the request's display), and who it waits for (hub `waitingFor`) */
+  requester_name?: string | null;
+  waiting_for?: string[];
 }
 
 /** 02b §4.2 `LineView` (hub orders/contracts.ts). Money in minor units (paisa). */
@@ -61,6 +64,11 @@ export interface LineView {
   added_at: number;
   served_at: number | null;
   served_source: 'tap' | 'estimated' | 'zone' | null;
+  /** ⚠️ 02b v1.0.58 DN-B78 (05 v1.0.84 QA22-1): closed by a return (the hub's served_refunded) — "Refunded"; absent otherwise */
+  refunded?: true;
+  /** ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the line's kitchen ticket printed — the hub's RemoveItems check (`TICKET_PRINTED`);
+   *  a printed line is never offered as a free removal; absent = an older hub */
+  ticket_printed?: boolean;
   is_food: boolean;
   kitchen_note: string | null;
   /** H2 (Q-7); absent until H2 lands → no options line */
@@ -100,6 +108,8 @@ export interface SeatingOrder {
   held_after?: 'karahi' | null;
   /** ⚠️ 02b v1.0.46 DN-B49 (QA12-6): a held round fired by the bill's Paid (the hub's reads say held = false once billed); absent = an older hub */
   held_paid?: 'after_karahi' | 'plain' | null;
+  /** ⚠️ 05 v1.0.72 QA14-12: units of this held round the counter removed from the bill at pay; absent = none */
+  held_removed?: number;
   has_phone: boolean;
   /** EngineOrder.promise_ms while the order is in the engine, else null */
   promise_ms: number | null;
@@ -141,6 +151,9 @@ export interface OpenOrder {
   from_date: string | null;
   ready: { n: number; m: number };
   promise_ms: number | null;
+  /** ⚠️ 05 v1.0.88 QA24-14: counter items only ("Ready at once") — the row reads "Ready now", never `promise_ms` (the
+   *  receipt's and the slip's rule, hub `counterOnlyLines`); absent = an older hub (false) */
+  ready_now?: boolean;
   abandoned: boolean;
   /** H4 (Q-9); absent until H4 → catch-up placed_by + staff-roster names */
   placed_by?: { staff_id: string; name: string | null };
@@ -322,6 +335,8 @@ export interface RemoveItemsPayload {
   /** required for dine-in */
   seating_id?: string;
   lines: Array<{ order_item_id: string; units?: number }>;
+  /** ⚠️ 02b v1.0.64 DN-B90: why, when the removal takes the order's last live line */
+  reason?: { reason_code: string; note?: string };
 }
 export interface CompLinePayload {
   order_item_id: string;
@@ -329,6 +344,9 @@ export interface CompLinePayload {
   /** Q-19: a config chip's label, or 'other' (then `note` is required) */
   reason_code: string;
   note?: string;
+  /** 08c C11 (02b O-2): who ate — a meal person (owner_meal chip, required) or a staff member (staff_meal, optional) */
+  consumed_by?: string;
+  consumed_by_kind?: 'staff' | 'meal_person';
 }
 export type CompResult = { comped: true; value_minor: number } | { alert_id: string; pending: true; value_minor?: number };
 
