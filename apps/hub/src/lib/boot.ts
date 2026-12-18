@@ -244,6 +244,8 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
         },
       });
       if (opts.listen === true) await app.listen({ host: '0.0.0.0', port: config.http_port });
+      // 10 v0.21 BR-2 (A15e): a hub in setup is not "booting" — boot.json step 8 once it listens (/health keeps step 7)
+      run.boot('8', null);
       // 10 A6a step 5 (HA16-20): the setup phase is ready too
       run.ready();
       beat.stop = () => run.cancel();
