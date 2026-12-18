@@ -251,27 +251,28 @@ begin
   Result := JsonValuePos(S, Key) > 0;
 end;
 
-function JsonStr(S, Key, Default: String): String;
+function JsonStr(S, Key, Def: String): String;
 var
   P: Integer;
+  V: String;
 begin
-  Result := Default;
+  Result := Def;
   P := JsonValuePos(S, Key);
   if P = 0 then Exit;
-  if not JsonParseString(S, P, Result) then Result := Default;
+  if JsonParseString(S, P, V) then Result := V;
 end;
 
-function JsonInt(S, Key: String; Default: Integer): Integer;
+function JsonInt(S, Key: String; Def: Integer): Integer;
 var
   P, Q: Integer;
 begin
-  Result := Default;
+  Result := Def;
   P := JsonValuePos(S, Key);
   if P = 0 then Exit;
   Q := P;
   if CharAt(S, Q) = '-' then Q := Q + 1;
   while (CharAt(S, Q) >= '0') and (CharAt(S, Q) <= '9') do Q := Q + 1;
-  Result := StrToIntDef(Copy(S, P, Q - P), Default);
+  Result := StrToIntDef(Copy(S, P, Q - P), Def);
 end;
 
 function JsonTrue(S, Key: String): Boolean;
@@ -1078,8 +1079,8 @@ begin
     if Closes < Opens then T := T + ' (next day)';
     T := T + ', in whole hours.';
   end;
-  T := T + #13#10 + 'Windows will not restart for updates between ' + TwoDigits(ActStart) + ':00 and ' + TwoDigits(ActEnd) + ':00.' +
-    #13#10 + 'Nightly maintenance and backup hour: ' + TwoDigits(MaintHour) + ':00.';
+  T := T + #13#10 + 'Windows will not restart for updates between ' + TwoDigits(ActStart) + ':00 and ' + TwoDigits(ActEnd) + ':00.' + #13#10 +
+    'Nightly maintenance and backup hour: ' + TwoDigits(MaintHour) + ':00.';
   if WhileOpen then T := T + #13#10 + 'The restaurant has no closed hour: the backup will run while it may be open.';
   if KeptHours then T := T + #13#10 + 'Kept from the configuration already on this PC.';
   HoursInfo.Caption := T;
