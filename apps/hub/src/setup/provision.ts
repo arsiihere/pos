@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { BlockList } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { DomainError, ErrorCatalogue, type ErrorCode } from '@pos/domain';
 import { DirectorySchema } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -53,7 +54,7 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupDeps): void
   app.get('/setup', { config: { group: 'setup' } }, async (_request, reply) => {
     // M84: still 404 once provisioned (F §5.6), with a page instead of the bare error.
     if (isProvisioned(deps.config)) return reply.code(404).type('text/html; charset=utf-8').send(setupAlreadyPage());
-    return reply.type('text/html; charset=utf-8').send(setupPage(hostChoices()));
+    return reply.type('text/html; charset=utf-8').send(setupPage(hostChoices(networkInterfaces(), await deps.host.nicKind())));
   });
 
   app.post('/setup/provision', { config: { group: 'setup' } }, async (request, reply) => {
@@ -61,7 +62,8 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupDeps): void
     if (setupInProgress) throw new DomainError('SETUP_IN_PROGRESS');
     setupInProgress = true;
     try {
-      const input = parseProvision(request.body, deps.ownIPv4);
+      // 10 A25a: this PC's addresses at request time (DHCP may have moved them since boot)
+      const input = parseProvision(request.body, deps.host.listOwnIPv4());
       const code = normaliseCode(input.registration_code);
       if (!CODE_RE.test(code)) invalid('registration_code', 'malformed code');
       if (deps.config.setup_attempt_id === undefined) {

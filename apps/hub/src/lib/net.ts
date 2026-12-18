@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { BlockList } from 'node:net';
-import os from 'node:os';
+import type os from 'node:os';
+import type { NicKind } from '../host/types.js';
 
 export function createNetMatcher(cidrs: string[]): (ip: string) => boolean {
   const list = new BlockList();
@@ -24,28 +25,21 @@ export interface HostChoice {
   name: string;
 }
 
-// M85: the setup page's address tiles: non-internal IPv4 without link-local, cable (en*/eth*) first, then Wi-Fi (wl*).
-export function hostChoices(ifaces: ReturnType<typeof os.networkInterfaces> = os.networkInterfaces()): HostChoice[] {
+// M85: the setup page's address tiles: non-internal IPv4 without link-local, cable first, then Wi-Fi.
+// ⚠️ 10 A26: the adapter's kind comes from the Host (`host.nicKind()`: Linux by name, Windows `Get-NetAdapter`);
+// a `hidden` adapter (Windows `Virtual`) is left out.
+export function hostChoices(ifaces: ReturnType<typeof os.networkInterfaces>, kindOf: (name: string) => NicKind): HostChoice[] {
   const choices: HostChoice[] = [];
   for (const [name, entries] of Object.entries(ifaces)) {
+    const kind = kindOf(name);
+    if (kind === 'hidden') continue;
     for (const entry of entries ?? []) {
       if (entry.internal || entry.family !== 'IPv4' || entry.address.startsWith('169.254.')) continue;
-      const kind = /^(en|eth)/.test(name) ? 'cable' : /^wl/.test(name) ? 'wifi' : 'other';
       choices.push({ address: entry.address, kind, name });
     }
   }
   const rank = { cable: 0, wifi: 1, other: 2 };
   return choices.sort((a, b) => rank[a.kind] - rank[b.kind]);
-}
-
-export function listOwnIPv4(ifaces: ReturnType<typeof os.networkInterfaces> = os.networkInterfaces()): string[] {
-  const addresses: string[] = [];
-  for (const entries of Object.values(ifaces)) {
-    for (const entry of entries ?? []) {
-      if (!entry.internal && entry.family === 'IPv4') addresses.push(entry.address);
-    }
-  }
-  return addresses;
 }
 
 export function createHostMatcher(o: {

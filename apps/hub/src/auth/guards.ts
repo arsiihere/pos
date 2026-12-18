@@ -111,6 +111,8 @@ export interface GuardDeps {
   writer: Writer;
   clock: Clock;
   authGeneration: AuthGeneration;
+  /** 10 A9d: the running build's manifest `min_client_version` (absent in dev: the config value alone) */
+  manifestMinClientVersion?: string;
 }
 
 export function attachRouteGuards(app: FastifyInstance, deps: GuardDeps): void {
@@ -158,7 +160,7 @@ export function attachRouteGuards(app: FastifyInstance, deps: GuardDeps): void {
       if (request.wsClose !== undefined) return;
       const header = request.headers['x-client-version'];
       const version = Array.isArray(header) ? header[0] : header;
-      if (version !== undefined && version.length > 0 && isBelow(version, deps.config.min_client_version)) {
+      if (version !== undefined && version.length > 0 && isBelow(version, minClientVersionInForce(deps.config.min_client_version, deps.manifestMinClientVersion))) {
         if (request.routeOptions.config.group === 'ws') {
           request.wsClose = 4426;
           return;
@@ -303,6 +305,12 @@ function headerValue(request: FastifyRequest, name: string): string | undefined 
 
 function isGroup(value: unknown): value is RouteGroup {
   return typeof value === 'string' && GROUPS.has(value as RouteGroup);
+}
+
+/** 10 A9d (HA5-18): the higher of the config value and the running build's manifest value */
+export function minClientVersionInForce(config: string, manifest: string | undefined): string {
+  if (manifest === undefined) return config;
+  return isBelow(config, manifest) ? manifest : config;
 }
 
 function isBelow(version: string, min: string): boolean {
