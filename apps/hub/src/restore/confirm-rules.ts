@@ -9,7 +9,8 @@ import { TRUST_WINDOW_MS } from '../lifecycle/clock-check.js';
 // - Per series floor = max(DB max, stored floor, prior max, prior floor, paper) + jump − 1 (05's next = floor + 1).
 // - `null` paper numbers only with `none_found_confirmed`; "none found" with a backup more than 3 days old (or an
 //   untrusted clock) also needs `old_backup_confirmed`; a paper number more than the jump above every known value needs
-//   `confirm_large`.
+//   `confirm_large`. 10 v0.21 §9 (owner 2026-12-18): a missing one → 422 RESTORE_CONFIRMATION_REQUIRED `{ needed, … }`, one
+//   per call: the first missing in that order.
 
 export const DAY_MS = 86_400_000;
 export const JUMP_MIN = 10_000;
@@ -45,22 +46,22 @@ export function confirmClock(o: { hub_now: number; os_now: number; clock_ok_at: 
 
 export type ConfirmPlan =
   | { ok: true; days: number; jump: number; old_backup: boolean; floors: PerSeries }
-  | { ok: false; days: number; jump: number; old_backup: boolean; field: 'none_found_confirmed' | 'old_backup_confirmed' | 'confirm_large'; message: string };
+  | { ok: false; days: number; jump: number; old_backup: boolean; needed: Needed };
+
+export type Needed = 'none_found_confirmed' | 'old_backup_confirmed' | 'confirm_large';
 
 export function confirmPlan(o: { input: ConfirmInput; known: PerSeries; backup_at: number; at: number; clock_trusted: boolean }): ConfirmPlan {
   const days = backupDays(o.backup_at, o.at);
   const jump = jumpFor(days);
   const old_backup = o.at - o.backup_at > OLD_BACKUP_MS;
   const paper: Record<Series, number | null> = { sale: o.input.highest_sale_on_paper, credit: o.input.highest_credit_on_paper };
-  const refuse = (field: 'none_found_confirmed' | 'old_backup_confirmed' | 'confirm_large', message: string): ConfirmPlan => ({ ok: false, days, jump, old_backup, field, message });
+  const refuse = (needed: Needed): ConfirmPlan => ({ ok: false, days, jump, old_backup, needed });
   const noneFound = paper.sale === null || paper.credit === null;
-  if (noneFound && !o.input.none_found_confirmed) return refuse('none_found_confirmed', 'a number left empty needs "none found" confirmed');
-  if (noneFound && (old_backup || !o.clock_trusted) && !o.input.old_backup_confirmed) {
-    return refuse('old_backup_confirmed', old_backup ? `the backup is ${days} days old: confirm "none found" again` : "today's date is not checked: confirm \"none found\" again");
-  }
+  if (noneFound && !o.input.none_found_confirmed) return refuse('none_found_confirmed');
+  if (noneFound && (old_backup || !o.clock_trusted) && !o.input.old_backup_confirmed) return refuse('old_backup_confirmed');
   for (const s of ['sale', 'credit'] as const) {
     const p = paper[s];
-    if (p !== null && p > o.known[s] + jump && !o.input.confirm_large) return refuse('confirm_large', `the ${s} number is more than ${jump} above every known number`);
+    if (p !== null && p > o.known[s] + jump && !o.input.confirm_large) return refuse('confirm_large');
   }
   const floor = (s: Series): number => Math.max(o.known[s], paper[s] ?? 0) + jump - 1;
   return { ok: true, days, jump, old_backup, floors: { sale: floor('sale'), credit: floor('credit') } };

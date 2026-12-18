@@ -43,20 +43,20 @@ describe('[10 A24e] confirmPlan: floors per series = max(known, paper) + jump �
   });
 
   it('null only with none_found_confirmed (per series)', () => {
-    expect(confirmPlan({ ...base, input: { ...none, none_found_confirmed: false } })).toMatchObject({ ok: false, field: 'none_found_confirmed' });
-    expect(confirmPlan({ ...base, input: { ...none, none_found_confirmed: false, highest_sale_on_paper: 140 } })).toMatchObject({ ok: false, field: 'none_found_confirmed' });
+    expect(confirmPlan({ ...base, input: { ...none, none_found_confirmed: false } })).toMatchObject({ ok: false, needed: 'none_found_confirmed' });
+    expect(confirmPlan({ ...base, input: { ...none, none_found_confirmed: false, highest_sale_on_paper: 140 } })).toMatchObject({ ok: false, needed: 'none_found_confirmed' });
   });
 
   it('backup more than 3 days old + "none found" → old_backup_confirmed needed; with paper numbers it is not', () => {
     const old = { ...base, backup_at: T - 3 * DAY - MIN };
-    expect(confirmPlan({ ...old, input: none })).toMatchObject({ ok: false, field: 'old_backup_confirmed', days: 4 });
+    expect(confirmPlan({ ...old, input: none })).toMatchObject({ ok: false, needed: 'old_backup_confirmed', days: 4 });
     expect(confirmPlan({ ...old, input: { ...none, old_backup_confirmed: true } })).toMatchObject({ ok: true, jump: 20_000 });
     expect(confirmPlan({ ...old, input: { ...none, none_found_confirmed: false, highest_sale_on_paper: 200, highest_credit_on_paper: 9 } })).toMatchObject({ ok: true });
     expect(confirmPlan({ ...base, backup_at: T - 3 * DAY, input: none })).toMatchObject({ ok: true }); // exactly 3 days: not "more than"
   });
 
   it('the clock not trusted + "none found" → the second confirmation too, whatever the age', () => {
-    expect(confirmPlan({ ...base, clock_trusted: false, input: none })).toMatchObject({ ok: false, field: 'old_backup_confirmed' });
+    expect(confirmPlan({ ...base, clock_trusted: false, input: none })).toMatchObject({ ok: false, needed: 'old_backup_confirmed' });
     expect(confirmPlan({ ...base, clock_trusted: false, input: { ...none, old_backup_confirmed: true } })).toMatchObject({ ok: true });
   });
 
@@ -64,8 +64,17 @@ describe('[10 A24e] confirmPlan: floors per series = max(known, paper) + jump �
     const edge = { ...none, none_found_confirmed: false, highest_sale_on_paper: 130 + 10_000, highest_credit_on_paper: 1 };
     expect(confirmPlan({ ...base, input: edge })).toMatchObject({ ok: true });
     const big = { ...edge, highest_sale_on_paper: 130 + 10_001 };
-    expect(confirmPlan({ ...base, input: big })).toMatchObject({ ok: false, field: 'confirm_large' });
+    expect(confirmPlan({ ...base, input: big })).toMatchObject({ ok: false, needed: 'confirm_large' });
     expect(confirmPlan({ ...base, input: { ...big, confirm_large: true } })).toMatchObject({ ok: true, floors: { sale: 130 + 10_001 + 9_999 } });
-    expect(confirmPlan({ ...base, input: { ...edge, highest_credit_on_paper: 7 + 10_001 } })).toMatchObject({ ok: false, field: 'confirm_large' });
+    expect(confirmPlan({ ...base, input: { ...edge, highest_credit_on_paper: 7 + 10_001 } })).toMatchObject({ ok: false, needed: 'confirm_large' });
+  });
+
+  it('10 v0.21 §9: one missing confirmation per call, the first in the order none found → old backup → large', () => {
+    const old = { ...base, backup_at: T - 3 * DAY - MIN };
+    const all = { highest_sale_on_paper: null, highest_credit_on_paper: 7 + 20_001, none_found_confirmed: false, old_backup_confirmed: false, confirm_large: false };
+    expect(confirmPlan({ ...old, input: all })).toMatchObject({ ok: false, needed: 'none_found_confirmed' });
+    expect(confirmPlan({ ...old, input: { ...all, none_found_confirmed: true } })).toMatchObject({ ok: false, needed: 'old_backup_confirmed' });
+    expect(confirmPlan({ ...old, input: { ...all, none_found_confirmed: true, old_backup_confirmed: true } })).toMatchObject({ ok: false, needed: 'confirm_large', jump: 20_000 });
+    expect(confirmPlan({ ...old, input: { ...all, none_found_confirmed: true, old_backup_confirmed: true, confirm_large: true } })).toMatchObject({ ok: true });
   });
 });

@@ -21,9 +21,10 @@ import { clearRestoreHold, heldRestore } from './hold.js';
 // - POST /admin/commands/confirm-restore (00 §3.7 command `ConfirmRestore`, admin with `close-business-day`):
 //   `{ highest_sale_on_paper, highest_credit_on_paper, none_found_confirmed, old_backup_confirmed, confirm_large }`.
 //   Not held (A24d's in-memory hold) → 409 RESTORE_NOT_HELD. The rules are confirm-rules.ts; a missing confirmation →
-//   400 VALIDATION_FAILED `{ field, issues }` (§9 names no code for it). One writer transaction: 2 reads (the highest
-//   number per series; the stored floors), then 05's `AdvanceInvoiceNumbers { reason: 'restore', floors }` and
-//   `RestoreConfirmed { by, floors, jump }` (stream `hub`). After the commit the in-memory hold is cleared and A24e2's
+//   422 RESTORE_CONFIRMATION_REQUIRED `{ needed, days, jump, clock_trusted }` (10 v0.21 §9, owner 2026-12-18; the first
+//   missing in the order none found → old backup → large); a malformed payload stays 400 VALIDATION_FAILED. One
+//   writer transaction: 2 reads (the highest number per series; the stored floors), then 05's
+//   `AdvanceInvoiceNumbers { reason: 'restore', floors }` and `RestoreConfirmed { by, floors, jump }` (stream `hub`). After the commit the in-memory hold is cleared and A24e2's
 //   follow-ups run (follow-ups.ts).
 // - GET /admin/queries/restore-hold (admin with `close-business-day`): the Confirm screen's facts — `backup_at`, its
 //   age, the jump now, whether the clock is trusted (the date question) and whether "none found" needs the second
@@ -81,7 +82,7 @@ export interface ConfirmClockFacts {
   clock_ok_at: number | null;
 }
 
-/** inside the writer transaction: the two drafts and the result; throws RESTORE_NOT_HELD / VALIDATION_FAILED */
+/** inside the writer transaction: the two drafts and the result; throws RESTORE_NOT_HELD / RESTORE_CONFIRMATION_REQUIRED */
 export function confirmRestoreDrafts(o: {
   tx: Pick<WriterTx, 'db' | 'branchId'>;
   held: HeldRestore | null;
@@ -95,7 +96,7 @@ export function confirmRestoreDrafts(o: {
   const known = knownNumbers(o.tx.db, o.tx.branchId, o.held.prior);
   const plan = confirmPlan({ input: o.input, known, backup_at: o.held.backup_at, at, clock_trusted });
   if (!plan.ok) {
-    throw new DomainError('VALIDATION_FAILED', { field: plan.field, issues: [{ path: plan.field, message: plan.message }], days: plan.days, jump: plan.jump, clock_trusted });
+    throw new DomainError('RESTORE_CONFIRMATION_REQUIRED', { needed: plan.needed, days: plan.days, jump: plan.jump, clock_trusted });
   }
   const meta = { stream_type: 'hub' as const, stream_id: o.tx.branchId, occurred_at: o.clock.hub_now, actor_id: o.by, device_id: o.device_id };
   return {
