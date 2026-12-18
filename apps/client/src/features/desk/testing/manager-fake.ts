@@ -325,6 +325,8 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
       return ok(r);
     },
     zOf: async () => ok(closed ? { z_no: 214 } : null),
+    // 05 v1.0.97 B-2: after the close the backup is done (local and USB at the close's minute)
+    backupStatus: async () => ok(closed ? { state: 'done' as const, reason: null, local_at: pkt(14, 4), usb_at: pkt(14, 4) } : { state: 'failed' as const, reason: 'never', local_at: null, usb_at: null }),
   };
 }
 

@@ -5769,6 +5769,18 @@ export const en = {
   'dn.sl.bill_queued': 'queued',
   'billing.dayclose.report_printed': "Day report {n} printed on {printer}. Tomorrow starts when someone starts the day.", // ⚠️ 05 v1.0.70
   'billing.dayclose.report_not_printed': "Day report {n} · Not printed · {printer}. It prints when the printer is back.", // ⚠️ 05 v1.0.70
+  // 05 v1.0.97 B-2 (10 row B-2, A19, A22a): the day-close result's backup state (GET /backup/status), B-2's words;
+  // {reason} = the USB failure in words (billing.dayclose.backup.r.*, else the code as words); {support} as app/support.ts
+  'billing.dayclose.backup.running': 'Backup running — do not switch off the PC',
+  'billing.dayclose.backup.done': 'Backup done: you may switch off',
+  'billing.dayclose.backup.local_only': 'Backup saved on this PC. USB failed: {reason}. You may switch off and tell the manager',
+  'billing.dayclose.backup.failed': 'Backup failed: do not switch off, call support{support}',
+  'billing.dayclose.backup.r.not_found': 'no USB stick found',
+  'billing.dayclose.backup.r.disk_full': 'the USB stick is full',
+  'billing.dayclose.backup.r.read_only': 'the USB stick cannot be written to',
+  'billing.dayclose.backup.r.hash_mismatch': 'the copy did not check out',
+  'billing.dayclose.backup.r.local_failed': 'the copy on this PC failed',
+  'billing.dayclose.backup.r.never': 'no backup on the USB stick yet',
   'billing.desk.give_backs': "Give back", // ⚠️ 05 v1.0.70
   'billing.desk.give_back_row': "Give back {amount} · {ref}", // ⚠️ 05 v1.0.70
   'billing.desk.give_back_sub': "Bill {bill} · approved by {name}", // ⚠️ 05 v1.0.70

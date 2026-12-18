@@ -718,6 +718,15 @@ export interface CloseBusinessDayResult {
   reason?: 'not_open' | 'opened_recently';
 }
 
+/** 10 v0.20 §4.2 `GET /backup/status` (05 v1.0.97 B-2; desk session with `close-business-day`, or admin): the backup
+ *  state — `reason` is the local failure (`failed`) or the USB one (`local_only`); times are the pairs' own (A22b). */
+export interface BackupStatusView {
+  state: 'running' | 'done' | 'local_only' | 'failed';
+  reason: string | null;
+  local_at: number | null;
+  usb_at: number | null;
+}
+
 /** ⚠️ 05 v1.0.41 §6.13b (DB-12): units of a sale invoice, or 'all' (everything left); `other` needs a note. */
 export interface ReturnFromInvoicePayload {
   invoice_id: string;

@@ -95,6 +95,13 @@ function fakeHub(): Hub & { fetch: (url: string, init?: unknown) => Promise<unkn
       if (hub.down) return Promise.reject(new TypeError('down'));
       const request = init as { method?: string; body?: string; headers?: Record<string, string> } | undefined;
       if (url === '/health') return Promise.resolve(jsonResponse(200, {}));
+      // 10 §4.2, §8 (AD-4): the admin twin of GET /backup/status; unanswered here → no banner (an older hub)
+      if (url === '/admin/backup/status') {
+        expect(request?.headers?.['x-admin-session']).toBe('adm');
+        hub.queried.push(url);
+        const answer = hub.answers[url];
+        return Promise.resolve(answer ? answer() : jsonResponse(404, { error: { code: 'NOT_FOUND' } }));
+      }
       if (url.startsWith('/admin/queries/')) {
         expect(request?.headers?.['x-admin-session']).toBe('adm');
         hub.queried.push(url);
@@ -153,7 +160,8 @@ describe('hub admin page (M86)', () => {
     // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): + /admin/queries/admin-session (re-read with every list load)
     // 10 §8 A25 (task 13): + /admin/queries/hub-addresses (Change hub address)
     // 10 §8 A23 (task 9): + print-key-card and 03c's print-config (the key card's printer choice)
-    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/hub-addresses', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/commands/print-key-card', '/admin/queries/owner-sync-status', '/admin/queries/print-config', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
+    // 10 §8 A22a, row B-2: + /admin/backup/status (the backup state banner, AD-4's admin twin)
+    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/backup/status', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/hub-addresses', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/commands/print-key-card', '/admin/queries/owner-sync-status', '/admin/queries/print-config', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
     // ⚠️ Changed by 05a v1.0.14 (HA-7): plus set-device-profile (the admin Edit view)
     expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'confirm-key-card', 'force-logout-session', 'revoke-device', 'set-device-profile', 'set-hub-address']); // 10 A25: + set-hub-address; 10 A23: + confirm-key-card
   });
@@ -1048,6 +1056,62 @@ describe('[10 §8 A30, A25] admin home: hub checks and the hub address', () => {
     expect(page2.find('host_checks')).toBeDefined();
     expect(page2.find('change_hub_address')).toBeUndefined();
     expect(textOf(page2.screen)).not.toContain(EN['admin.host.address_missing']);
+  });
+});
+
+// 10 §8, A22a, row B-2 (05 v1.0.97 B-2): admin home's backup state banner from GET /admin/backup/status — B-2's four
+// texts; "running" is read again until it ends (then "you may switch off").
+describe('[10 §8 A22a, row B-2] admin home: the backup state banner', () => {
+  const status = (state: string, reason: string | null = null) => () => jsonResponse(200, { data: { state, reason, local_at: null, usb_at: null } });
+  const bannerText = (page: PageSandbox) => {
+    const b = page.find('backup_state');
+    return b === undefined ? null : textOf(b);
+  };
+
+  it('running → "Backup running — do not switch off the PC", read again until done → "Backup done: you may switch off"; then no more reads', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/backup/status'] = status('running');
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(bannerText(page)).toBe('Backup running — do not switch off the PC');
+    const reads = () => hub.queried.filter((u) => u === '/admin/backup/status').length;
+    const first = reads();
+    hub.answers['/admin/backup/status'] = status('done');
+    while (reads() === first && (await page.advance()));
+    expect(reads()).toBe(first + 1);
+    expect(bannerText(page)).toBe('Backup done: you may switch off');
+    const after = reads();
+    while (await page.advance());
+    expect(reads()).toBe(after);
+  });
+
+  it('local_only names the USB reason in words; failed says call support (a danger banner)', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/backup/status'] = status('local_only', 'not_found');
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(bannerText(page)).toBe('Backup saved on this PC. USB failed: no USB stick found. You may switch off and tell the manager');
+    hub.answers['/admin/backup/status'] = status('local_only', 'eio_error');
+    const page2 = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(bannerText(page2)).toBe('Backup saved on this PC. USB failed: Eio error. You may switch off and tell the manager');
+    hub.answers['/admin/backup/status'] = status('failed', 'disk_full');
+    const page3 = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(bannerText(page3)).toBe('Backup failed: do not switch off, call support');
+    expect(page3.findAll((el) => el.className.includes('pos-banner--danger') && el.children.some((c) => c.name === 'backup_state')).length).toBe(1);
+  });
+
+  it('the status read refused or missing → no banner, home as before', async () => {
+    const source = await html();
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: fakeHub().fetch });
+    expect(page.find('backup_state')).toBeUndefined();
+    expect(page.find('host_checks')).toBeUndefined();
+  });
+
+  it('the four texts are B-2\'s words', () => {
+    expect(EN['admin.backup.state_running']).toBe('Backup running — do not switch off the PC');
+    expect(EN['admin.backup.state_done']).toBe('Backup done: you may switch off');
+    expect(EN['admin.backup.state_local_only']).toBe('Backup saved on this PC. USB failed: {reason}. You may switch off and tell the manager');
+    expect(EN['admin.backup.state_failed']).toBe('Backup failed: do not switch off, call support');
   });
 });
 

@@ -35,7 +35,7 @@ const KDS_SILENT_MS = 120000; // Q8: a kitchen screen unseen for 2 min gets a wa
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list missing the 7th key, QA27 #5)
 const SCREEN_KEY = ${scriptJson(Object.fromEntries(SCREEN_KEYS.map((key) => [key, screenLabelKey(key)])))};
-const state = { health: null, addresses: null, addressNotice: null, editing: null, recovery: false, auth: null, deviceId: null, data: {}, tiles: {}, loadedAt: null, offline: false, notice: null, showRemoved: false, devicesWithRemoved: false, removedCount: null, lockoutsOpen: false, stopReconnect: null };
+const state = { health: null, addresses: null, addressNotice: null, editing: null, recovery: false, auth: null, deviceId: null, data: {}, tiles: {}, loadedAt: null, offline: false, notice: null, showRemoved: false, devicesWithRemoved: false, removedCount: null, lockoutsOpen: false, stopReconnect: null, backup: null, backupTimer: null };
 function phone() {
   return typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
 }
@@ -388,6 +388,41 @@ async function loadHealth() {
   } catch {
     state.health = null;
   }
+}
+// 10 §8, A22a, row B-2 (05 v1.0.97 B-2): the backup state banner from GET /admin/backup/status (AD-4's admin twin);
+// "running" is read again every 3 s while home is open, until it ends; a refused or missing read → no banner
+const BACKUP_READ_MS = 3000;
+async function loadBackup() {
+  try {
+    const res = await call('/admin/backup/status', { headers: headers(), cache: 'no-store' });
+    state.backup = res.status === 200 && res.body.data ? res.body.data : null;
+  } catch {
+    state.backup = null;
+  }
+}
+function watchBackup() {
+  if (state.backupTimer || !state.backup || state.backup.state !== 'running') return;
+  state.backupTimer = setTimeout(async () => {
+    state.backupTimer = null;
+    if (view() !== 'home') return;
+    await loadBackup();
+    if (view() === 'home') paint();
+    watchBackup();
+  }, BACKUP_READ_MS);
+}
+function backupReason(code) {
+  const key = 'admin.backup.r.' + (code || 'unknown');
+  if (Object.prototype.hasOwnProperty.call(T, key)) return t(key);
+  const words = String(code || 'unknown');
+  return words.charAt(0).toUpperCase() + words.slice(1).replace(/_/g, ' ');
+}
+function backupBanner() {
+  const b = state.backup;
+  if (!b) return null;
+  if (b.state === 'running') return banner('warn', t('admin.backup.state_running'), '', 'backup_state', 'clock');
+  if (b.state === 'done') return banner('ok', t('admin.backup.state_done'), '', 'backup_state');
+  if (b.state === 'local_only') return banner('warn', t('admin.backup.state_local_only', { reason: backupReason(b.reason) }), '', 'backup_state', 'alert');
+  return banner('danger', t('admin.backup.state_failed'), '', 'backup_state');
 }
 ${hostChecksClient()}
 function hostChecksPanel() {
@@ -920,6 +955,9 @@ function home() {
   if (state.health && state.health.advertised_host_missing === true) parts.unshift(banner('danger', t('admin.host.address_missing'), '', '', 'alert'));
   const checks = hostChecksPanel();
   if (checks) parts.push(checks);
+  // 10 A22a, row B-2: the backup state, above the tiles
+  const backup = backupBanner();
+  if (backup) parts.unshift(backup);
   // 10 A23: the key card banner until confirmed; the Backup section's Print key card (manage-devices)
   if (keyCardNotPrinted()) parts.unshift(banner('warn', t('admin.backup.key_card_not_printed'), '', '', 'alert'));
   if (can('manage-devices')) parts.push(keyCardSection());
@@ -1534,8 +1572,10 @@ async function render() {
   if ((await load(NEEDS[view()])) && view() === 'home') {
     await loadTiles();
     await loadHealth();
+    await loadBackup();
   }
   paint();
+  watchBackup();
 }
 function signIn(why) {
   sessionStorage.removeItem('admin_session_token');
