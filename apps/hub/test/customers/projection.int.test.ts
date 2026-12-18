@@ -133,3 +133,28 @@ describe('[13 v1.1 §5] the customers projection', () => {
   });
 });
 
+describe('[13 v1.1 §3.8, row AU-1] customer audit rows', () => {
+  it('blacklist, lift, phone removed, manual name, address replace and removed / evicted are audited with ids only; routine events are not', async () => {
+    hub = await createTestHub();
+    history();
+    write([{ event_type: 'CustomerAddressRemoved', payload: { customer_id: C1, address_id: 'A2', reason: 'evicted' } }]);
+    write([{ event_type: 'CustomerNameSet', payload: { customer_id: C2, name: 'Sana B', source: 'manual' } }]);
+    const rows = db()
+      .prepare("SELECT action, subject_type, subject_id, reason, order_id, detail_json AS detail FROM audit_entries WHERE action LIKE 'customer_%' ORDER BY seq")
+      .all() as Array<{ action: string; subject_type: string; subject_id: string; reason: string | null; order_id: string | null; detail: string }>;
+    const detail = (r: (typeof rows)[number]) => { const d = JSON.parse(r.detail) as Record<string, unknown>; delete d.envelope_actor_id; return d; };
+    expect(rows.map((r) => [r.action, r.subject_type, r.subject_id, r.reason, r.order_id, detail(r)])).toEqual([
+      ['customer_address_changed', 'customer', C1, null, null, { address_id: 'A1' }],
+      ['customer_blacklisted', 'customer', C1, 'refused', 'O1', { entry_id: 'E1', order_id: 'O1' }],
+      ['customer_blacklisted', 'customer', C1, 'other', null, { entry_id: 'E2', order_id: null }],
+      ['customer_blacklist_lifted', 'customer', C1, null, null, { entry_ids: ['E1'] }],
+      ['customer_phone_removed', 'customer', C1, null, null, {}],
+      ['customer_address_removed', 'customer', C2, 'removed', null, { address_id: 'A3' }],
+      ['customer_address_removed', 'customer', C1, 'evicted', null, { address_id: 'A2' }],
+      ['customer_name_changed', 'customer', C2, null, null, {}],
+    ]);
+    // ids only: no phone, name, address or note anywhere in an audit row
+    const all = JSON.stringify(rows);
+    for (const secret of ['0300', '0321', 'Rashid', 'Sana', 'Lake City']) expect(all).not.toContain(secret);
+  });
+});
