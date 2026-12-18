@@ -124,12 +124,13 @@ describe('[13 v1.1 §5] the customers projection', () => {
     expect(s.customer_addresses).toHaveLength(1);
   });
 
-  it('[13 §5, 00 H-2] the projection is registered right after `orders`, with its checkpoint row', async () => {
+  it('[13 §5, 00 H-2] the projection is registered after `orders` (last, so 03b / 03c keep their place), with its checkpoint row', async () => {
     hub = await createTestHub();
     write([{ event_type: 'CustomerCreated', payload: { customer_id: C1, name: null, phone: '03001234567', source: 'manual', order_id: null } }]);
     const names = (db().prepare('SELECT projection FROM projection_checkpoints WHERE branch_id = ? ORDER BY rowid').pluck().all(branchId()) as string[]);
     expect(names).toContain('customers');
-    expect(names.indexOf('customers')).toBe(names.indexOf('orders') + 1);
+    expect(names.indexOf('customers')).toBeGreaterThan(names.indexOf('orders'));
+    expect(names.at(-1)).toBe('customers');
   });
 });
 

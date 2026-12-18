@@ -364,7 +364,6 @@ export function registerHubProjections(projections: ProjectionRegistry): void {
   registerAlertProjections(projections);
   registerTablesProjection(projections);
   registerOrdersProjection(projections);
-  registerCustomersProjection(projections); // ⚠️ 13 v1.1 §5: right after `orders`
   // 03b §5, 03c §3.3: 02b orders → 03b kds → 03c print (the folds read 02b's rows).
   registerKdsProjections(projections);
   registerPrintProjections(projections);
@@ -373,6 +372,9 @@ export function registerHubProjections(projections: ProjectionRegistry): void {
   projections.register(deviceProfilesProjection()); // 05a §5.1: after 03b device_roles (its point_id wins a catch-up)
   registerSaleCostProjection(projections); // 08c §5.1: OrderCosted only, reads no other projection (order free)
   registerInventoryProjection(projections); // 08 D§5.2 (Dp-13): the six D§5.2 tables, one projection; its own stream only
+  // ⚠️ 13 v1.1 §5: after `orders` — last, so 03b / 03c keep their place right after `orders` (03b §5, 03c §3.3); the
+  // customer stream only, reads no other projection (order free)
+  registerCustomersProjection(projections);
 }
 
 function createDeps(
