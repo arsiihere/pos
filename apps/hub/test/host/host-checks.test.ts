@@ -99,6 +99,24 @@ describe('[10 T27, A30, A3a] Windows host: commands (constants) and parsers (fix
     expect(parseDiskEncryption({ ProtectionStatus: 2 })).toMatchObject({ level: 'amber' });
   });
 
+  it('v0.21 BR-3 (A30, spike S2): a refused query (Access denied to the service account) → amber "not read", never red', async () => {
+    expect(DISK_ENCRYPTION).toMatch(/^try \{/);
+    expect(DISK_ENCRYPTION).toMatch(/catch \{[^}]*Refused/);
+    expect(parseDiskEncryption({ Refused: true })).toEqual({ id: 'disk_encryption', level: 'amber', detail: 'encryption state not read' });
+    for (const value of [null, {}, [], 'x', { ProtectionStatus: 'Access denied' }, { ProtectionStatus: 7 }, { Refused: true }]) {
+      expect(parseDiskEncryption(value).level, JSON.stringify(value)).not.toBe('red');
+    }
+    const host = createWin32Host({
+      ifaces: () => ({}),
+      exec: async (_file, args) => {
+        if (args[3] === DISK_ENCRYPTION) throw Object.assign(new Error('Command failed: Access denied'), { stdout: '', code: 1 });
+        return { stdout: '', stderr: '' };
+      },
+    });
+    const rows = await host.hostChecks(ctx());
+    expect(rows.find((r) => r.id === 'disk_encryption')).toEqual({ id: 'disk_encryption', level: 'amber', detail: 'encryption state not read' });
+  });
+
   it('pending_reboot: booted before the install → amber naming the next closed period; after → green; install time unknown → left out', () => {
     const installed = 1_761_000_000_000 - 3_600_000;
     expect(pendingRebootCheck(ctx({ installed_at: installed }), installed - 1)).toEqual({ id: 'pending_reboot', level: 'amber', detail: 'restart the PC once, in the next closed period (03:00–12:00)' });

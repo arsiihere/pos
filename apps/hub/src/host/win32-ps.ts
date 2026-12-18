@@ -72,9 +72,15 @@ export const NETWORK_PROFILE =
 export const ANTIVIRUS =
   'Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue | Select-Object displayName, productState | ConvertTo-Json -Compress';
 
-/** A30 `disk_encryption` (HA16-12): BitLocker / device encryption of the system drive */
-export const DISK_ENCRYPTION =
-  "Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter (\"DriveLetter='\" + $env:SystemDrive + \"'\") -ErrorAction Stop | Select-Object ProtectionStatus | ConvertTo-Json -Compress";
+/**
+ * A30 `disk_encryption` (HA16-12): BitLocker / device encryption of the system drive. v0.21 BR-3: the service account
+ * may not read `Win32_EncryptableVolume` (spike S2: Access denied) → `{ Refused: true }`, exit 0 (amber "not read").
+ */
+export const DISK_ENCRYPTION = [
+  "try { Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter (\"DriveLetter='\" + $env:SystemDrive + \"'\") -ErrorAction Stop | Select-Object ProtectionStatus | ConvertTo-Json -Compress }",
+  'catch { [pscustomobject]@{ Refused = $true } | ConvertTo-Json -Compress }',
+  'exit 0',
+].join('\n');
 
 const listOf = (value: string): string[] =>
   value
@@ -131,7 +137,8 @@ export function parseAntivirus(value: unknown): HostCheck {
 
 /**
  * A30 (HA16-12): amber when the system drive is encrypted and RB-5's recovery-key step is not recorded. Nothing records
- * that step yet, so an encrypted drive is always amber. `ProtectionStatus` 0 off, 1 on, 2 unknown.
+ * that step on the hub (v0.21 BR-3: RB-5's L-table does), so an encrypted drive is always amber. `ProtectionStatus` 0
+ * off, 1 on, 2 unknown; a refused query (BR-3) or anything else → amber "not read". Never red.
  */
 export function parseDiskEncryption(value: unknown): HostCheck {
   const [row] = rows(value);
