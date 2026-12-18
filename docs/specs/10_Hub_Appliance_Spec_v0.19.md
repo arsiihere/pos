@@ -1,8 +1,8 @@
-# 10 Hub Appliance — Module Spec v0.19 (FOR OWNER APPROVAL)
+# 10 Hub Appliance — Module Spec v0.19 (APPROVED, owner 2026-12-18)
 
 | | |
 |---|---|
-| Doc | Module spec (Module mode, 12 sections), **v0.19 — for owner approval** (the v0.18 check: 0 Major, "ready for owner approval"). Runs 1–10 and the v0.10–v0.18 checks folded in (§12.5). Self-contained: no rule refers to an earlier version's text. |
+| Doc | Module spec (Module mode, 12 sections), **v0.19 — APPROVED** (owner, 2026-12-18; the v0.18 check: 0 Major, "ready for owner approval"). Runs 1–10 and the v0.10–v0.18 checks folded in (§12.5). Self-contained: no rule refers to an earlier version's text. |
 | Source | Decision record `docs/design/deploy/hub-appliance-decision.md` (2026-12-18). Where this spec and the record differ, this spec wins (§1.5). |
 | Depends on | Foundation v1.20 (§1, §4.1, §5.8, §5.10, D48, D53, D63); 00 Hub Platform & Access v1.21 (§3.10, §6.4, M13, M21, M45, M58, M72, M85, M97, M100, §7.13); 03a v1.2.24 (§3.12, AD-33); 03c v1.0.37 (§3.2, §3.7, §5); 05 Billing v1.0.96 (B13, invoice numbering, day-close guard, carry-over); 07 Owner View (hub reset `POST /admin/owner-sync/reset`, `docs/runbooks/owner-sync.md`); 09 Cloud Deploy v0.12 (release model, laptop rule §7.2). |
 | Blocks | Installing the pilot hub (end of Feb 2027); selling the hub to other restaurants. |
@@ -836,4 +836,4 @@ Runs 1–4: closures recorded in each run's file and in this spec's earlier vers
 | HA18-6 | Minor | Package outside `{tmp}`; failed step 3 restarts the service; `launcher-alive` | I-3, T25 |
 | HA18-7 | Nit | Gap bound; 6 h is the catch-up's; USB age from the pair's time; volume retry hourly; `alive` by change on the monotonic clock | A22a, A22b, I-3, T13 |
 
-**Conclusion (v0.19):** 0 Major in the v0.18 check; v0.19 changes text only, as that check gave it. **Ready for owner approval.** After approval: §4.3 rows into their specs (owner approves H-2, H-3, A-1, B-1, B-2, O-2 and the D53 30 h change), `docs/plans/10-hub-appliance-plan.md`, spike S2 / S3 in the first week on the mini PC (the Windows lock helper and Inno Setup's file exchange decide task 6), then the build in §11's order.
+**Conclusion (v0.19):** 0 Major in the v0.18 check; v0.19 changes text only, as that check gave it. **APPROVED by the owner on 2026-12-18.** After approval: §4.3 rows into their specs (owner approves H-2, H-3, A-1, B-1, B-2, O-2 and the D53 30 h change), `docs/plans/10-hub-appliance-plan.md`, spike S2 / S3 in the first week on the mini PC (the Windows lock helper and Inno Setup's file exchange decide task 6), then the build in §11's order.
