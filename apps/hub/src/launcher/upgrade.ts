@@ -86,6 +86,8 @@ export interface UpgradeDeps {
   launcherOps?: LauncherOps;
   /** a repeating timer for launcher-alive (tests) */
   every?: (ms: number, fn: () => void) => () => void;
+  /** step 3's file copy (tests: a slow disk, BR-5) */
+  copyFile?: (from: string, to: string) => void;
   /** tests cut after a named step */
   afterStep?: (step: string) => void;
 }
@@ -773,7 +775,18 @@ class Upgrade {
   }
 
   private installCtx(): InstallCtx {
-    return { ...this.app, host: this.d.host, configPath: this.d.configPath, launcherVersion: this.d.launcherVersion, pid: this.d.pid, newToken: this.d.newToken, write: this.d.write };
+    return {
+      ...this.app,
+      host: this.d.host,
+      configPath: this.d.configPath,
+      launcherVersion: this.d.launcherVersion,
+      pid: this.d.pid,
+      newToken: this.d.newToken,
+      write: this.d.write,
+      // BR-5: the copy is synchronous, so it pulses launcher-alive itself (this process holds the lock)
+      alive: () => this.asker.pulse(),
+      ...(this.d.copyFile === undefined ? {} : { copyFile: this.d.copyFile }),
+    };
   }
 
   private installArgs(): string[] {

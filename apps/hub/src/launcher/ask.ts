@@ -17,7 +17,8 @@ import type { Log } from './runfiles.js';
 //   → the question's default, or InstallerGone where there is none (the caller stops before its next change and
 //   writes result.json).
 // - `launcher-alive`: written by the launcher every 5 s (the installer says "run the installer again" after 60 s
-//   without a change).
+//   without a change). A long synchronous step (`launcher install`'s copy, BR-5) calls `pulse()` between its parts, so
+//   the beat goes on while the timer cannot run.
 // - `result.json`: the last file, written only by the process that holds the operator lock.
 
 export type QuestionType = 'choice' | 'text' | 'secret' | 'file';
@@ -51,6 +52,8 @@ export interface Asker {
   installerGone(): boolean;
   /** writes `launcher-alive` now and every 5 s; returns the stop */
   startAlive(): () => void;
+  /** BR-5: writes `launcher-alive` when the last one is 5 s old (between the parts of a long synchronous step) */
+  pulse(): void;
   result(body: { ok: boolean; outcome: string; text: string }): void;
 }
 
@@ -91,7 +94,18 @@ export function folderAsker(d: AskDeps): Asker {
   let lastSig = signature(alivePath);
   let lastChange = d.monoNow();
   let beats = 0;
+  let lastBeat = d.monoNow();
   const write = (name: string, body: unknown): void => writeFileAtomic(join(d.dir, name), JSON.stringify(body), undefined, d.host);
+
+  const beat = (): void => {
+    beats += 1;
+    lastBeat = d.monoNow();
+    try {
+      write('launcher-alive', { n: beats, at: d.wallNow() });
+    } catch (error) {
+      d.log({ level: 40, time: d.wallNow(), msg: 'launcher_alive_failed', err: (error as Error).message });
+    }
+  };
 
   const gone = (): boolean => {
     const sig = signature(alivePath);
@@ -154,14 +168,6 @@ export function folderAsker(d: AskDeps): Asker {
     },
     installerGone: gone,
     startAlive() {
-      const beat = (): void => {
-        beats += 1;
-        try {
-          write('launcher-alive', { n: beats, at: d.wallNow() });
-        } catch (error) {
-          d.log({ level: 40, time: d.wallNow(), msg: 'launcher_alive_failed', err: (error as Error).message });
-        }
-      };
       beat();
       const every =
         d.every ??
@@ -171,6 +177,9 @@ export function folderAsker(d: AskDeps): Asker {
           return () => clearInterval(t);
         });
       return every(LAUNCHER_ALIVE_MS, beat);
+    },
+    pulse() {
+      if (d.monoNow() - lastBeat >= LAUNCHER_ALIVE_MS) beat();
     },
     result(body) {
       write('result.json', { ...body, at: d.wallNow() });

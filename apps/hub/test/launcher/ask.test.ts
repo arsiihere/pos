@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeHost } from '../../src/host/fake';
-import { ALIVE_TIMEOUT_MS, folderAsker, InstallerGone, nextQuestionNumber, type AskDeps } from '../../src/launcher/ask';
+import { ALIVE_TIMEOUT_MS, folderAsker, LAUNCHER_ALIVE_MS, InstallerGone, nextQuestionNumber, type AskDeps } from '../../src/launcher/ask';
 import { tempHome, WALL } from './fixtures';
 
 // 10 §6.4 I-3 (HA17-2, HA18-1, HA18-6, HA18-7): the launcher's side of the question files. `question-<n>.json`
@@ -134,5 +134,23 @@ describe('[10 I-3] question files (launcher side)', () => {
     expect(beat).toBe(null);
     ask.result({ ok: true, outcome: 'installed', text: 'done' });
     expect(JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'))).toEqual({ ok: true, outcome: 'installed', text: 'done', at: WALL });
+  });
+  it('BR-5: pulse() between the parts of a long synchronous step writes launcher-alive once 5 s have passed since the last one', () => {
+    const { dir, deps, advance } = setup();
+    const ask = folderAsker(deps);
+    const stop = ask.startAlive();
+    const read = (): string => readFileSync(join(dir, 'launcher-alive'), 'utf8');
+    const first = read();
+    advance(LAUNCHER_ALIVE_MS - 1);
+    ask.pulse();
+    expect(read()).toBe(first);
+    advance(1);
+    ask.pulse();
+    const second = read();
+    expect(second).not.toBe(first);
+    expect(JSON.parse(second)).toMatchObject({ n: 2 });
+    ask.pulse();
+    expect(read()).toBe(second);
+    stop();
   });
 });

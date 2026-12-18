@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeHost } from '../../src/host/fake';
@@ -76,6 +76,25 @@ describe('[10 A6f] launcher install', () => {
     expect(c.host.calls).toContain(`flushVolume ${join(c.home, 'app')}`);
     expect(existsSync(join(c.home, 'run/operator.json'))).toBe(false);
     expect(await new FakeHost().lock(join(c.home, 'run/operator.lock'))).not.toBeNull();
+  });
+
+  it('BR-5: alive() between every copied and checked file and during the busy-file retry waits', async () => {
+    const files = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`lib/f${i}.js`, `// ${i}\n`]));
+    let busy = 3;
+    let beats = 0;
+    const c = ctx(undefined, {
+      sleep: () => undefined,
+      alive: () => (beats += 1),
+      copyFile: (from, to) => {
+        if (from.endsWith('f2.js') && busy-- > 0) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+        copyFileSync(from, to);
+      },
+    });
+    const p = pkg(c, 11, { files });
+    expect(await install(c, [p])).toBe(0);
+    // 9 files copied (8 listed + manifest.json), 8 checked, 3 busy waits
+    expect(beats).toBeGreaterThanOrEqual(9 + 8 + 3);
+    expect(readFileSync(join(c.home, 'app/0.11.0/lib/f2.js'), 'utf8')).toBe('// 2\n');
   });
 
   it('install twice: the same end state (idempotent)', async () => {

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { spawn, type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { appendFileSync, chownSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chownSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ import { takeOperatorLock } from '../../src/launcher/lock';
 import { lastJson, NO_CHILD_LIMIT_MS, READY_LIMIT_MS, upgrade } from '../../src/launcher/upgrade';
 import { homeOwner, rootProxy, serveRoot, type IpcEnd } from '../../src/launcher/upgrade-root';
 import { tempHome, WALL } from './fixtures';
-import { installApp, keyOf, readJson, scenario, type Scenario } from './upgrade-fixtures';
+import { installApp, keyOf, makeBuild, readJson, scenario, type Scenario } from './upgrade-fixtures';
 
 // 10 §6.4 I-3, T25 (HA16-4, HA17-2): `launcher upgrade <package> --ask-dir <folder>` on FakeHost, the installer's
 // answers written as files, three test builds side by side (0.1.0, 0.2.0 installed; the package 0.3.0). The hub
@@ -76,6 +76,41 @@ describe('[10 T25] launcher upgrade: steps 1–4', () => {
     expect(s.installer.asked).toEqual([]);
     expect(existsSync(join(s.askDir, 'launcher-alive'))).toBe(true);
     expect(run(s, 'operator.json')).toBe(null);
+  });
+
+  it('BR-5: a slow step 3 (40 files, 7 s each) keeps launcher-alive changing: the installer never sees 60 s without a change', async () => {
+    const s = setup();
+    const files = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`lib/f${i}.js`, `// file ${i}\n`]));
+    makeBuild(s.pkg, 3, { launcher: 'launcher L3', files });
+    const alivePath = join(s.askDir, 'launcher-alive');
+    let last = '';
+    let lastChange = 0;
+    let maxGap = 0;
+    let changes = 0;
+    let copies = 0;
+    const deps = {
+      ...s.deps(),
+      copyFile: (from: string, to: string) => {
+        copyFileSync(from, to);
+        copies += 1;
+        s.world.mono += 7_000;
+        s.installer.tick();
+        const now = existsSync(alivePath) ? readFileSync(alivePath, 'utf8') : '';
+        if (now !== last) {
+          last = now;
+          lastChange = s.world.mono;
+          changes += 1;
+        }
+        maxGap = Math.max(maxGap, s.world.mono - lastChange);
+      },
+    };
+    rmSync(join(s.askDir, 'result.json'), { force: true });
+    const code = await upgrade(deps, [s.pkg, '--ask-dir', s.askDir, '--allow-test']);
+    expect(code).toBe(0);
+    expect(copies).toBeGreaterThanOrEqual(40);
+    expect(changes).toBeGreaterThanOrEqual(30);
+    expect(maxGap).toBeLessThan(60_000);
+    expect(readCurrent({ home: s.home })).toBe('0.3.0');
   });
 
   it('the same installer run twice → launcher.prev stays the good launcher (HA17-10)', async () => {

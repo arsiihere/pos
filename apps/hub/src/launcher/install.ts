@@ -38,6 +38,8 @@ import { readRunFile } from './runfiles.js';
 //      current.json (A6i: the pointers re-read right before). The repair of `old` during a go-back stops after step 4
 //      (files only: current.json stays until I-3 step i).
 //   6. host.flushVolume(); 7. cleanup (A6e). Exit 0 ok; 2 refused; 1 failed (nothing points at a new folder).
+//   BR-5: under `launcher upgrade` (the lock holder, an ask folder) `alive` is called between files in steps 3–4 and in
+//   every busy-file retry wait, so `launcher-alive` keeps changing while the copy blocks the event loop (HA18-6).
 
 export interface InstallCtx extends AppCtx {
   host: Pick<Host, 'fsyncDir' | 'secureFile' | 'lock' | 'flushVolume'>;
@@ -52,6 +54,10 @@ export interface InstallCtx extends AppCtx {
   parent?: ParentWatch;
   /** called after each step (tests cut here) */
   afterStep?: (step: string) => void;
+  /** BR-5: `launcher upgrade`'s `launcher-alive` pulse (only when it runs under upgrade with an ask folder) */
+  alive?: () => void;
+  /** one file of step 4 (default copyFileSync; tests: a slow disk) */
+  copyFile?: (from: string, to: string) => void;
 }
 
 const MARKERS = ['COMMITTED', 'REJECTED', 'READY_ONCE'];
@@ -92,9 +98,10 @@ export function compareVersions(a: string, b: string): number {
 
 const sha256 = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex');
 
-/** the full size + SHA-256 check of a folder against a manifest */
-export function verifyFolder(dir: string, manifest: Manifest): boolean {
+/** the full size + SHA-256 check of a folder against a manifest; `each` before every file (BR-5) */
+export function verifyFolder(dir: string, manifest: Manifest, each?: () => void): boolean {
   for (const [rel, { size, sha256: want }] of Object.entries(manifest.files)) {
+    each?.();
     const path = join(dir, rel);
     try {
       if (statSync(path).size !== size || sha256(path) !== want) return false;
@@ -173,6 +180,10 @@ export async function install(ctx: InstallCtx, args: readonly string[]): Promise
 async function installLocked(ctx: InstallCtx, pkgDir: string, seed: string | undefined, allowTest: boolean, passed: boolean): Promise<number> {
   const step = (name: string): void => ctx.afterStep?.(name);
   const change = (): void => ctx.parent?.check();
+  const alive = ctx.alive;
+  // BR-5: a busy-file wait (up to 10 s) pulses between its 100 ms steps
+  const waits: Pick<AppCtx, 'sleep'> = alive === undefined ? ctx : { sleep: (ms) => { (ctx.sleep ?? sleepSync)(ms); alive(); } };
+  const copyFile = ctx.copyFile ?? ((from: string, to: string) => copyFileSync(from, to));
   const run = runCtx(ctx);
 
   // 1. refusals
@@ -229,7 +240,7 @@ async function installLocked(ctx: InstallCtx, pkgDir: string, seed: string | und
   let markers: Record<string, string> = {};
   let keep = false;
   if (existsSync(target)) {
-    if (existing !== null && verifyFolder(target, manifest)) keep = true;
+    if (existing !== null && verifyFolder(target, manifest, alive)) keep = true;
     else {
       markers = readMarkers(target);
       if (readCurrent(ctx) !== v) retryBusy(ctx, () => rmSync(target, { recursive: true, force: true }));
@@ -248,12 +259,13 @@ async function installLocked(ctx: InstallCtx, pkgDir: string, seed: string | und
       change();
       const to = join(partial, rel);
       mkdirSync(dirname(to), { recursive: true });
-      retryBusy(ctx, () => copyFileSync(join(pkgDir, rel), to));
+      retryBusy(waits, () => copyFile(join(pkgDir, rel), to));
       fsyncFile(to);
+      alive?.();
       if (first) step('copying');
       first = false;
     }
-    if (!verifyFolder(partial, manifest)) {
+    if (!verifyFolder(partial, manifest, alive)) {
       rmSync(partial, { recursive: true, force: true });
       throw new Failed(`the package's files do not match its manifest (${pkgDir})`);
     }

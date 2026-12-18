@@ -70,12 +70,12 @@ if (plan.waitParent) {
 }
 
 /** a package / build folder for 0.<n>.0 (test, runnable hub.mjs); `launcher` adds launcher/launcher.mjs */
-export function makeBuild(dir: string, n: number, o: { migrations?: number; launcher?: string } = {}): void {
+export function makeBuild(dir: string, n: number, o: { migrations?: number; launcher?: string; files?: Record<string, string> } = {}): void {
   writeBuild(dir, {
     build: n,
     test: true,
     migrations: o.migrations ?? n,
-    files: { 'bin/node': NODE_WRAPPER, 'hub.mjs': hubScript(versionOf(n)), ...(o.launcher === undefined ? {} : { 'launcher/launcher.mjs': o.launcher }) },
+    files: { 'bin/node': NODE_WRAPPER, 'hub.mjs': hubScript(versionOf(n)), ...(o.launcher === undefined ? {} : { 'launcher/launcher.mjs': o.launcher }), ...o.files },
   });
   chmodSync(join(dir, 'bin/node'), 0o755);
 }
