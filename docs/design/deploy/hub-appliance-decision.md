@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-17, updated 2026-12-18 (LAN-only pilot; reviews runs 1–4; owner decisions on keys, invoice numbers, firewall, opening hours) |
-| Status | **PROPOSED** (owner to approve). Spec: `docs/specs/10_Hub_Appliance_Spec_v0.9.md` (hostile runs 1–8 folded in; hostile run 9 in a fresh session next). Where the spec differs from this record, the spec wins (spec §1.5). |
+| Status | **PROPOSED** (owner to approve). Spec: `docs/specs/10_Hub_Appliance_Spec_v0.10.md` (hostile runs 1–9 folded in; a focused check of run 9's four Majors next, then approval). Where the spec differs from this record, the spec wins (spec §1.5). |
 | Scope | The hub only. Cashier kiosk, tablets, KDS and a tray app are out (tray app: "later", §L of the spec). |
 | Pilot | Arif Chatkhara, one branch, end of Feb 2027, **LAN printers only** (owner, 2026-12-18). |
 
