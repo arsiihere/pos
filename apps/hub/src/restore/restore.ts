@@ -95,7 +95,7 @@ export class RestoreExit extends Error {
 }
 
 /** a failure inside S2–S7: an early end in `staging`, an R failure after the switch */
-class StageFailure extends Error {
+export class StageFailure extends Error {
   constructor(
     readonly msg: string,
     readonly reason: string,
@@ -804,7 +804,7 @@ function safeToDelete(d: RestoreDeps, dir: string): boolean {
 // ---------------------------------------------------------------- service
 
 /** S2: stop through the service manager; wait up to 60 s for the hub / launcher PIDs of child.json / launcher.json */
-async function stopService(d: RestoreDeps): Promise<void> {
+export async function stopService(d: Pick<RestoreDeps, 'host' | 'home' | 'log' | 'wallNow' | 'monoNow' | 'pidIsHub' | 'sleep'>): Promise<void> {
   await d.host.service.stop();
   const runDir = join(d.home, 'run');
   const started = d.monoNow();

@@ -1046,6 +1046,7 @@ describe('[10 §8 A30, A25] admin home: hub checks and the hub address', () => {
     await page.click(page.find('hub_address_192.168.10.40')!);
     expect(hub.sent.find((s) => s.url === '/admin/commands/set-hub-address')?.body).toMatchObject({ command_type: 'SetHubAddress', payload: { advertised_host: '192.168.10.40' } });
     expect(textOf(page.screen)).toContain(EN['admin.host.address_changed'].replace('{host}', '192.168.10.40'));
+    expect(textOf(page.screen)).toContain('The hub restarts at the next quiet moment'); // v0.21 BR-12
   });
 
   it('no checks yet (or an older hub) → no panel; without manage-devices no Change hub address', async () => {
@@ -1246,6 +1247,18 @@ describe('[10 §8 A24d A24e] admin home: restore banner and Confirm', () => {
     expect(confirmBody(hub)).toEqual([{ highest_sale_on_paper: 250, highest_credit_on_paper: 7, none_found_confirmed: false, old_backup_confirmed: false, confirm_large: false }]);
     expect(textOf(page.screen)).toContain(EN['admin.restore.confirmed'].replace('{n}', '10250'));
     expect(textOf(page.screen)).not.toContain(EN['admin.restore.banner']);
+  });
+
+  it('v0.21 BR-16: one series found, the other none → the button reads "Confirm (an empty box = none found)"', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, backup_at: NOW - 2 * DAY, age_ms: 2 * DAY, days: 2, jump: 10_000, old_backup: false, second_confirmation: false });
+    hub.answers['/admin/commands/confirm-restore'] = () => jsonResponse(200, { data: { result: { floors: { sale: 10_249, credit: 10_000 }, jump: 10_000, days: 2, next: { sale: 10_250, credit: 10_001 } } } });
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    const button = page.find('restore_none')!;
+    expect(textOf(button)).toBe('Confirm (an empty box = none found)');
+    page.find('restore_sale')!.value = '250';
+    await page.click(button);
+    expect(confirmBody(hub)).toEqual([{ highest_sale_on_paper: 250, highest_credit_on_paper: null, none_found_confirmed: true, old_backup_confirmed: false, confirm_large: false }]);
   });
 
   it('old backup + "none found" → the second confirmation naming the age → old_backup_confirmed', async () => {

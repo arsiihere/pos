@@ -102,7 +102,8 @@ export function createWin32Host(deps: Win32HostDeps = {}): Host {
       await one('backup_volume', async () => backupVolumeCheck(await host.findBackupVolume()));
       await one('pending_reboot', async () => pendingRebootCheck(ctx, ctx.now - uptime() * 1000));
       await one('third_party_av', async () => parseAntivirus(await runPs(exec, ANTIVIRUS)));
-      await one('disk_encryption', async () => parseDiskEncryption(await runPs(exec, DISK_ENCRYPTION)));
+      // v0.21 BR-3: a query that fails all the same (refused, timeout) reads as "not read", never "check failed"
+      await one('disk_encryption', async () => parseDiskEncryption(await runPs(exec, DISK_ENCRYPTION).catch(() => null)));
       return rows;
     },
     async findBackupVolume() {

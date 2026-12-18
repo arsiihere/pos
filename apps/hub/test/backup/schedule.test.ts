@@ -7,6 +7,7 @@ import {
   prunePlan,
   type DestinationFacts,
 } from '../../src/backup/schedule';
+import { lastClosingAt } from '../../src/lifecycle/opening-hours';
 
 // 10 v0.20 §3.6: the pure parts of the nightly backup — names (A19), catch-up (A22a), pruning (A20b), age (A22b).
 // The vitest root sets TZ = Asia/Karachi (no DST): local time below is +05:00.
@@ -52,6 +53,26 @@ describe('[10 A22a] catch-up per destination', () => {
     // a failure older than the last good backup does not count
     const old = { ...done(now - 21 * H), failedAt: now - 22 * H, failReason: 'x' };
     expect(catchUpDue(now, old, { atBoot: true, quietOk: false })).toBe(true);
+  });
+});
+
+describe('[10 v0.21 BR-1] at boot: a pair since the last closing', () => {
+  it('lastClosingAt: the newest `closes`:00 at or before now; after midnight; none when open 24 h', () => {
+    expect(lastClosingAt({ opens: 12, closes: 23 }, at('2026-12-18T11:45:00'))).toBe(at('2026-12-17T23:00:00'));
+    expect(lastClosingAt({ opens: 12, closes: 23 }, at('2026-12-18T23:00:00'))).toBe(at('2026-12-18T23:00:00'));
+    expect(lastClosingAt({ opens: 12, closes: 3 }, at('2026-12-18T11:45:00'))).toBe(at('2026-12-18T03:00:00'));
+    expect(lastClosingAt({ opens: 12, closes: 3 }, at('2026-12-18T02:00:00'))).toBe(at('2026-12-17T03:00:00'));
+    expect(lastClosingAt({ opens: 9, closes: 9 }, at('2026-12-18T11:45:00'))).toBeNull();
+  });
+  it('a pair younger than 20 h but before the last closing → at once at boot only; the 6 h wait after a failure still holds', () => {
+    const now = at('2026-12-18T11:45:00');
+    const lastClosing = at('2026-12-17T23:00:00');
+    const midDay = done(at('2026-12-17T18:00:00'));
+    expect(catchUpDue(now, midDay, { atBoot: true, quietOk: false, lastClosing })).toBe(true);
+    expect(catchUpDue(now, midDay, { atBoot: false, quietOk: true, lastClosing })).toBe(false);
+    expect(catchUpDue(now, midDay, { atBoot: true, quietOk: false, lastClosing: null })).toBe(false);
+    expect(catchUpDue(now, done(at('2026-12-17T23:05:00')), { atBoot: true, quietOk: false, lastClosing })).toBe(false);
+    expect(catchUpDue(now, { ...midDay, failedAt: now - H, failReason: 'disk_full' }, { atBoot: true, quietOk: false, lastClosing })).toBe(false);
   });
 });
 

@@ -40,6 +40,12 @@ describe('[10 §3.1a A3e] src/cli.ts dispatcher', () => {
     }
   });
 
+  it('10 v0.21 BR-7: support (developer-only, not in the usage line) reaches its command: a wrong form → its usage, exit 2', () => {
+    const r = tsx('src/cli.ts', 'support', 'use-folder');
+    expect(r.status).toBe(2);
+    expect(r.stdout).toContain('usage: pos-hub support use-folder <dir> <db.enc> <config.enc>');
+  });
+
   it('the dev entries src/bin/*.ts run their subcommand', () => {
     for (const bin of ['src/bin/issue-admin-bootstrap.ts', 'src/bin/app-release.ts']) {
       const r = tsx(bin, 'mark-good', '1');

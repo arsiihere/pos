@@ -78,3 +78,15 @@ export function nextClosedPeriod(oh: OpeningHours, hour: number): { from: number
   if (openLength(oh) === 24) return null;
   return { from: isOpenHour(oh, hour) ? oh.closes : mod24(hour), to: oh.opens };
 }
+
+/**
+ * 10 v0.21 BR-1 (A22a): the newest closing (hub local time, `closes`:00) at or before `now`; null when the restaurant is
+ * open 24 h (no closing).
+ */
+export function lastClosingAt(oh: OpeningHours, now: number): number | null {
+  if (openLength(oh) === 24) return null;
+  const d = new Date(now);
+  d.setHours(oh.closes, 0, 0, 0);
+  if (d.getTime() > now) d.setDate(d.getDate() - 1);
+  return d.getTime();
+}

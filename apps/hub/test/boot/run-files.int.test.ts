@@ -156,13 +156,16 @@ describe('[10 A15e, A6a step 5, A4] run files', () => {
     expect(JSON.parse(readFileSync(join(dir, 'ready'), 'utf8'))).toEqual({ version: HUB_VERSION, pid: 4242 });
   });
 
-  it('[10 A6a step 5, HA16-20] the setup phase writes ready when it starts listening', async () => {
+  it('[10 A6a step 5, HA16-20, v0.21 BR-2] the setup phase writes boot.json step 8, then ready, when it starts listening', async () => {
     const cfg = writeConfig({ provisioned: false });
     cleanups.push(cfg.cleanup);
     const { files, written } = runFiles(join(cfg.home, 'run'));
     const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, logStream: quiet(), runFiles: files });
     cleanups.push(() => booted.stop());
     expect(written.at(-1)).toEqual({ name: 'ready', body: { version: HUB_VERSION, pid: 4242 } });
+    // 10 v0.21 BR-2 (A15e): a hub in setup is not "booting": step 8 when it listens, before ready
+    expect(written.at(-2)).toEqual({ name: 'boot.json', body: { pid: 4242, version: HUB_VERSION, step: 8, migration: null, at: WALL } });
+    expect(JSON.parse(readFileSync(join(cfg.home, 'run', 'boot.json'), 'utf8'))).toMatchObject({ step: 8, migration: null });
   });
 
   it('[10 A3f, A4] a DB ahead of this build: step 1a writes run/db-ahead.json { user_version } and boot rejects with DbAheadError', async () => {

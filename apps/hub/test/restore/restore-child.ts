@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { Writable } from 'node:stream';
 import { runRestoreCommand, runRestoreWorker } from '../../src/restore/command';
+import { runSupportCommand, runSupportWorker } from '../../src/restore/support';
 import { runIssueAdminBootstrap } from '../../src/setup/issue-admin-bootstrap';
 import { FakeHost } from '../../src/host/fake';
 import { fakePidIsHub, serviceHost } from './fake-service';
@@ -9,7 +10,7 @@ import { fakePidIsHub, serviceHost } from './fake-service';
 // T14_CUT=<point> kills this process with a real SIGKILL at that checkpoint (T14_CUT_NTH=n: at its n-th pass). The
 // production entry (src/cli.ts) passes no cut hook. Time: the waits of S2 / S8 run on a virtual monotonic clock (each
 // sleep advances it by its full length and waits 1 / 50 of it), so "5 min without a child" ends in seconds.
-// T14_WORKER=1 runs as A24-L's worker.
+// T14_WORKER=1 runs as A24-L's worker. `support …` runs `pos-hub support …` (10 v0.21 BR-7) instead of restore.
 
 const home = process.env.POS_HUB_HOME!;
 const configPath = process.env.POS_HUB_CONFIG!;
@@ -53,7 +54,15 @@ const env = {
 };
 
 const argv = process.argv.slice(2);
-const code = await (process.env.T14_WORKER === '1' ? runRestoreWorker(argv, env) : runRestoreCommand(argv, env));
+const supportRun = argv[0] === 'support' || argv[0] === 'use-folder';
+const supportArgv = argv[0] === 'support' ? argv.slice(1) : argv;
+const code = await (supportRun
+  ? process.env.T14_WORKER === '1'
+    ? runSupportWorker(supportArgv, env)
+    : runSupportCommand(supportArgv, env)
+  : process.env.T14_WORKER === '1'
+    ? runRestoreWorker(argv, env)
+    : runRestoreCommand(argv, env));
 const hub = host.hub();
 if (hub !== null) await hub.stop();
 process.exit(code);

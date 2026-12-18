@@ -252,7 +252,8 @@ export const EN = {
   'admin.host.change_address': 'Change hub address',
   'admin.host.choose_address': "Choose this PC's address",
   'admin.host.no_addresses': 'This PC has no network address.',
-  'admin.host.address_changed': 'Hub address set to {host}. Give every tablet and screen the new address: print their QR codes again.',
+  // 10 v0.21 BR-12: the hub takes the new address after its restart at the next quiet moment
+  'admin.host.address_changed': 'Hub address set to {host}. The hub restarts at the next quiet moment. Give every tablet and screen the new address: print their QR codes again.',
   // 10 §8, A23 (task 9): the Backup section's key card
   'admin.backup.title': 'Backup',
   'admin.backup.key_card_not_printed': 'Backup key card not printed',
@@ -291,8 +292,9 @@ export const EN = {
   'admin.restore.sale_number': 'Highest receipt number on paper',
   'admin.restore.credit_number': 'Highest credit note number on paper',
   'admin.restore.confirm': 'Confirm numbers',
-  'admin.restore.none_found': 'None found (empty boxes)',
-  'admin.restore.number_invalid': 'Type a whole number in each box, or leave it empty and press None found.',
+  // 10 v0.21 BR-16: the one button for "one series found, the other none" (and for none at all)
+  'admin.restore.none_found': 'Confirm (an empty box = none found)',
+  'admin.restore.number_invalid': 'Type a whole number in each box, or leave it empty and press Confirm (an empty box = none found).',
   'admin.restore.second_old': 'The backup is {n} days old. Receipts printed after it are not on this hub. Confirm that you found no paper receipt or credit note.',
   'admin.restore.second_clock': 'The date could not be checked. Confirm that you found no paper receipt or credit note.',
   'admin.restore.second_go': 'Yes, none found',

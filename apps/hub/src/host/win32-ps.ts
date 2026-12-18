@@ -15,9 +15,16 @@ export const PS_TIMEOUT_MS = 10_000;
 /** A26: the adapters, for the setup tiles */
 export const NET_ADAPTERS = 'Get-NetAdapter | Select-Object Name, PhysicalMediaType, Virtual | ConvertTo-Json -Compress';
 
-/** A22: the `POSBACKUP` volume by label */
-export const BACKUP_VOLUME =
-  "Get-Volume -FileSystemLabel POSBACKUP -ErrorAction SilentlyContinue | Select-Object @{n='DriveLetter';e={[string]$_.DriveLetter}} | ConvertTo-Json -Compress";
+/**
+ * A22: the `POSBACKUP` volume by label. v0.21 BR-4 (spike S2): with no match `Get-Volume -FileSystemLabel` writes a
+ * non-terminating error and `powershell -Command` exits 1 even when it is hidden, so the result is collected, `[]`
+ * printed when empty and the exit is 0: no stick reads "not found", never "check failed".
+ */
+export const BACKUP_VOLUME = [
+  "$v = @(Get-Volume -FileSystemLabel POSBACKUP -ErrorAction SilentlyContinue | Select-Object @{n='DriveLetter';e={[string]$_.DriveLetter}})",
+  "if ($v.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject $v -Compress }",
+  'exit 0',
+].join('\n');
 
 /** A6f step 6 (HA5-25): the drive letter comes from `POS_HUB_DRIVE` */
 export const FLUSH_VOLUME = "$ErrorActionPreference = 'Stop'; Write-VolumeCache -DriveLetter $env:POS_HUB_DRIVE";
@@ -72,9 +79,15 @@ export const NETWORK_PROFILE =
 export const ANTIVIRUS =
   'Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue | Select-Object displayName, productState | ConvertTo-Json -Compress';
 
-/** A30 `disk_encryption` (HA16-12): BitLocker / device encryption of the system drive */
-export const DISK_ENCRYPTION =
-  "Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter (\"DriveLetter='\" + $env:SystemDrive + \"'\") -ErrorAction Stop | Select-Object ProtectionStatus | ConvertTo-Json -Compress";
+/**
+ * A30 `disk_encryption` (HA16-12): BitLocker / device encryption of the system drive. v0.21 BR-3: the service account
+ * may not read `Win32_EncryptableVolume` (spike S2: Access denied) → `{ Refused: true }`, exit 0 (amber "not read").
+ */
+export const DISK_ENCRYPTION = [
+  "try { Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter (\"DriveLetter='\" + $env:SystemDrive + \"'\") -ErrorAction Stop | Select-Object ProtectionStatus | ConvertTo-Json -Compress }",
+  'catch { [pscustomobject]@{ Refused = $true } | ConvertTo-Json -Compress }',
+  'exit 0',
+].join('\n');
 
 const listOf = (value: string): string[] =>
   value
@@ -131,7 +144,8 @@ export function parseAntivirus(value: unknown): HostCheck {
 
 /**
  * A30 (HA16-12): amber when the system drive is encrypted and RB-5's recovery-key step is not recorded. Nothing records
- * that step yet, so an encrypted drive is always amber. `ProtectionStatus` 0 off, 1 on, 2 unknown.
+ * that step on the hub (v0.21 BR-3: RB-5's L-table does), so an encrypted drive is always amber. `ProtectionStatus` 0
+ * off, 1 on, 2 unknown; a refused query (BR-3) or anything else → amber "not read". Never red.
  */
 export function parseDiskEncryption(value: unknown): HostCheck {
   const [row] = rows(value);
@@ -169,7 +183,7 @@ export function parseNetAdapters(value: unknown): (name: string) => NicKind {
   return (name) => kinds.get(name) ?? 'other';
 }
 
-/** A22: the first volume with a one-letter drive → `E:\` */
+/** A22: the first volume with a one-letter drive → `E:\`; `[]` / none (BR-4) or no letter → null ("not found") */
 export function parseBackupVolume(value: unknown): string | null {
   for (const row of rows(value)) {
     if (typeof row.DriveLetter === 'string' && /^[A-Za-z]$/.test(row.DriveLetter)) return `${row.DriveLetter.toUpperCase()}:\\`;

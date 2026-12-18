@@ -58,6 +58,7 @@ import { noteCommitted } from '../sync/stock-version.js';
 import { bindQuiet, createQuiet, noteQuietEvents, quietOk } from '../lifecycle/quiet.js';
 import { registerHostCheckSource } from '../lifecycle/host-checks.js';
 import { startHostLifecycle } from '../lifecycle/host-lifecycle.js';
+import { startAddressRestart } from '../lifecycle/hub-address.js';
 import { cryptoSecrets } from './secrets.js';
 import { thisHost } from '../host/index.js';
 import { checkRestoredJson, checkRestoredLength, writeHubRestored } from '../restore/first-boot.js';
@@ -244,6 +245,8 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
         },
       });
       if (opts.listen === true) await app.listen({ host: '0.0.0.0', port: config.http_port });
+      // 10 v0.21 BR-2 (A15e): a hub in setup is not "booting" — boot.json step 8 once it listens (/health keeps step 7)
+      run.boot('8', null);
       // 10 A6a step 5 (HA16-20): the setup phase is ready too
       run.ready();
       beat.stop = () => run.cancel();
@@ -401,6 +404,15 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     // 10 A19, A20a, A22a: the backup's boot sweep and boot catch-up, then its 10-min check (stopped by app.close);
     // the catch-up waits for quiet.ok (A15, lifecycle/quiet.ts)
     startBackup(app, { configPath: opts.configPath, quietOk });
+    // 10 v0.21 BR-12: after Change settings → hub address, restart (exit 3) at the next quiet.ok
+    const addressRestart = startAddressRestart(app, {
+      quietOk,
+      requestRestart:
+        opts.requestRestart ??
+        (() => {
+          process.exit(3);
+        }),
+    });
     // 10 A24e2: the restore follow-ups (07's reset, a backup pair) derived from events: now, then every 10 min
     const stopFollowUps = startRestoreFollowUps(app);
     // 10 A22b: the backup's two backup_age rows go into the A30 list
@@ -411,6 +423,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     run.ready(); // 10 A6a step 5: boot step 8
     beat.stop = () => {
       run.cancel();
+      addressRestart.stop();
       stopFollowUps();
       stopAgeSource();
       stopLife();

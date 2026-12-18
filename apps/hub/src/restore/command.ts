@@ -184,7 +184,7 @@ function resultFile(r: RestoreResult | RestoreExit): { ok: boolean; outcome: str
   return { ok: r.code === 0, outcome, text: r.reason ?? outcome };
 }
 
-function report(env: CommandEnv, r: RestoreResult | RestoreExit): number {
+export function report(env: CommandEnv, r: RestoreResult | RestoreExit): number {
   const line: Record<string, unknown> = { level: r.code === 0 ? 30 : 50, time: env.wallNow(), msg: r.msg ?? 'restored' };
   if (r.reason !== undefined) line.reason = r.reason;
   if (r.details !== undefined) line.details = r.details;
@@ -192,9 +192,10 @@ function report(env: CommandEnv, r: RestoreResult | RestoreExit): number {
   return r.code;
 }
 
-type Held = { holder: boolean; release(): void } | { refused: RestoreExit };
+export type Held = { holder: boolean; release(): void } | { refused: RestoreExit };
 
-async function takeLock(env: CommandEnv, runDir: string, token: string | undefined, argv: string[], log: Log): Promise<Held> {
+/** A6i; `label` names the holder in operator.json (default: this restore command) */
+export async function takeLock(env: CommandEnv, runDir: string, token: string | undefined, argv: string[], log: Log, label: { kind: string; command: string } = { kind: 'restore', command: `restore ${argv.join(' ')}` }): Promise<Held> {
   const lockPath = join(runDir, 'operator.lock');
   const opPath = join(runDir, 'operator.json');
   const busy = (): RestoreExit => {
@@ -215,7 +216,7 @@ async function takeLock(env: CommandEnv, runDir: string, token: string | undefin
   const lock = await env.host.lock(lockPath);
   if (lock === null) return { refused: busy() };
   removeFile(opPath, env.host); // HA18-5: a leftover operator.json goes first
-  writeJson(opPath, { token: randomBytes(16).toString('hex'), pid: process.pid, kind: 'restore', command: `restore ${argv.join(' ')}`, started_at: env.wallNow() }, env.host);
+  writeJson(opPath, { token: randomBytes(16).toString('hex'), pid: process.pid, kind: label.kind, command: label.command, started_at: env.wallNow() }, env.host);
   return {
     holder: true,
     release: () => {
@@ -225,13 +226,13 @@ async function takeLock(env: CommandEnv, runDir: string, token: string | undefin
   };
 }
 
-async function readKey(ask: Ask, keyFile: string | undefined): Promise<Buffer | null> {
+export async function readKey(ask: Ask, keyFile: string | undefined): Promise<Buffer | null> {
   const text = keyFile !== undefined ? readFileSync(keyFile, 'utf8') : await ask.ask({ key: 'key', type: 'secret', text: 'The backup key from the key card' });
   const parsed = parseKeyCode(text);
   return parsed.ok ? parsed.key : null;
 }
 
-function pidAlive(pid: number): boolean {
+export function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -241,7 +242,7 @@ function pidAlive(pid: number): boolean {
 }
 
 // A6a step 2: alive and its executable is app/<v>/bin/node (Linux) or the launcher's node; Windows: alive only
-function hubPid(env: CommandEnv, pid: number): boolean {
+export function hubPid(env: CommandEnv, pid: number): boolean {
   if (!pidAlive(pid)) return false;
   if (env.host.os !== 'linux') return true;
   try {
@@ -268,9 +269,9 @@ function linkFromHub(env: CommandEnv): Promise<string> {
 // ---------------------------------------------------------------- A24-L
 
 /** Linux root: spawn `restore-worker` as the owner of POS_HUB_HOME; answer its service requests; relay its exit */
-async function runAsRootParent(argv: string[], env: CommandEnv): Promise<number> {
+export async function runAsRootParent(argv: string[], env: CommandEnv, worker = 'restore-worker'): Promise<number> {
   const owner = statSync(env.home);
-  const entry = env.workerEntry ?? defaultWorkerEntry();
+  const entry = env.workerEntry ?? defaultWorkerEntry(worker);
   const child: ChildProcess = spawn(entry.execPath, [...entry.args, ...argv], {
     uid: owner.uid,
     gid: owner.gid,
@@ -280,9 +281,9 @@ async function runAsRootParent(argv: string[], env: CommandEnv): Promise<number>
   return serveWorker(child, env.host);
 }
 
-function defaultWorkerEntry(): { execPath: string; args: string[]; env?: NodeJS.ProcessEnv } {
+function defaultWorkerEntry(worker: string): { execPath: string; args: string[]; env?: NodeJS.ProcessEnv } {
   const execArgv = BUNDLED ? [] : ['--import', pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href];
-  return { execPath: process.execPath, args: [...execArgv, appPath('hub.mjs'), 'restore-worker'] };
+  return { execPath: process.execPath, args: [...execArgv, appPath('hub.mjs'), worker] };
 }
 
 interface ServiceRequest {

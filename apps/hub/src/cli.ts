@@ -52,6 +52,24 @@ async function dispatch(command: string, args: string[]): Promise<void> {
     process.exitCode = command === 'restore' ? await runRestoreCommand(args, env) : await runRestoreWorker(args, env);
     return;
   }
+  if (command === 'support' || command === 'support-worker') {
+    // 10 v0.21 BR-7 (A24f): developer-only `support use-folder <dir> <db.enc> <config.enc>` (RB-7 §8); deliberately not
+    // in USAGE, any installer or screen (L-14). support-worker = its A24-L file half on Linux.
+    const { runSupportCommand, runSupportWorker } = await import('./restore/support.js');
+    const { thisHost } = await import('./host/index.js');
+    const host = thisHost();
+    const env = {
+      home: process.env.POS_HUB_HOME ?? host.paths.home,
+      configPath: configPath(),
+      host,
+      out: process.stdout,
+      input: process.stdin,
+      wallNow: Date.now,
+      monoNow: () => performance.now(),
+    };
+    process.exitCode = command === 'support' ? await runSupportCommand(args, env) : await runSupportWorker(args, env);
+    return;
+  }
   if (command === 'newer-data') {
     // 10 I-3 step f, A24a: read-only, through copies
     const [file] = args;
