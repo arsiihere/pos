@@ -197,6 +197,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     ctx.clock = opened.clock;
     const publishSlot: { current: (events: PosEvent[]) => void } = { current: () => undefined };
     const deps = createDeps(config, db, readDb, ownerReadDb, opened.clock, hostEnv(opts), opts.logStream, publishSlot, ctx.initialState);
+    deps.configPath = opts.configPath; // 10 A25: Change settings writes advertised_host here
     if (opts.configClient !== undefined) deps.configClient = opts.configClient;
     if (opts.ownerSyncClient !== undefined) deps.ownerSyncClient = opts.ownerSyncClient;
     if (opened.alarm !== null) {

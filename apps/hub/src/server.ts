@@ -90,6 +90,7 @@ import { registerStockQuery } from './queries/stock.js';
 import type { ProjectionRegistry } from './projections/registry.js';
 import { httpConfigClient, type ConfigClient } from './sync/config-client.js';
 import { noteClockSample } from './lifecycle/host-lifecycle.js';
+import { registerHubAddress } from './lifecycle/hub-address.js';
 import { httpOwnerSyncClient, type OwnerSyncClient } from './owner-view/cloud-client.js';
 import { bindOwnerSync, createOwnerSync, registerOwnerSyncRoutes } from './owner-view/sync.js';
 import { bindOwnerWorker, createOwnerWorker } from './owner-view/worker.js';
@@ -151,6 +152,8 @@ export interface HubDeps {
   ownIPv4: string[];
   /** 10 A1: every OS-specific behaviour (tests: FakeHost, A3) */
   host: Host;
+  /** 10 A25: the running hub's config file, for Change settings' A9a write (boot sets it) */
+  configPath?: string;
   /** 10 A9d: the running build's manifest `min_client_version`; absent in dev */
   manifestMinClientVersion?: string;
   logStream?: NodeJS.WritableStream;
@@ -235,6 +238,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerHubConsoleRoute(app, deps); // 05a v1.0.14 HA-6
   registerDeepLinks(app); // 00 v1.21 HP-4
   registerQueryRoutes(app, deps);
+  registerHubAddress(app, deps); // 10 A25: Change settings → hub address (query + command)
   registerDevicesQuery(app);
   registerAdminSessionQuery(app); // 00 v1.21 HP-6
   registerSessionsQuery(app);
