@@ -264,6 +264,18 @@ export const EN = {
   'admin.backup.key_card_confirm': 'Confirm',
   'admin.backup.key_card_mismatch': 'These are not the last 4 characters of the card. Check the card and try again.',
   'admin.backup.key_card_confirmed': 'Key card confirmed. Keep it away from the hub and the USB drive.',
+  // 10 §8, A22a, row B-2 (05 v1.0.97 B-2): admin home's backup state banner (GET /admin/backup/status), B-2's words;
+  // {reason} = the USB failure in words (admin.backup.r.<code>, else the code as words)
+  'admin.backup.state_running': 'Backup running — do not switch off the PC',
+  'admin.backup.state_done': 'Backup done: you may switch off',
+  'admin.backup.state_local_only': 'Backup saved on this PC. USB failed: {reason}. You may switch off and tell the manager',
+  'admin.backup.state_failed': 'Backup failed: do not switch off, call support',
+  'admin.backup.r.not_found': 'no USB stick found',
+  'admin.backup.r.disk_full': 'the USB stick is full',
+  'admin.backup.r.read_only': 'the USB stick cannot be written to',
+  'admin.backup.r.hash_mismatch': 'the copy did not check out',
+  'admin.backup.r.local_failed': 'the copy on this PC failed',
+  'admin.backup.r.never': 'no backup on the USB stick yet',
   'admin.owner_sync.may_need_reset': 'Owner sync may need Reset (was this hub restored?)',
   'admin.owner_sync.starting': 'Starting',
   'admin.owner_sync.last_sent': 'last sent {t}',
