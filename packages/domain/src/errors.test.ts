@@ -386,3 +386,27 @@ describe('[05 §9] billing codes', () => {
     expect(statusOf('DEVICE_NOT_OWNED')).toBe(403);
   });
 });
+
+describe('[13 v1.0 §9] customer codes', () => {
+  it('[13 v1.0 §9, Foundation v1.22 §6.2] each customer code has its status', () => {
+    const expected: Record<string, number> = {
+      CUSTOMER_NOT_FOUND: 404,
+      CUSTOMER_ALREADY_EXISTS: 409,
+      CUSTOMER_PHONE_TAKEN: 409,
+      CUSTOMER_PHONE_LIMIT: 409,
+      CUSTOMER_PHONE_NOT_FOUND: 404,
+      CUSTOMER_LAST_PHONE: 409,
+      CUSTOMER_ADDRESS_NOT_FOUND: 404,
+      CUSTOMER_ADDRESS_EXISTS: 409,
+      CUSTOMER_ADDRESS_LIMIT: 409,
+      CUSTOMER_ORDER_MISMATCH: 422,
+      CUSTOMER_BLACKLIST_ENTRY_EXISTS: 409,
+      CUSTOMER_ARCHIVED: 409,
+      CUSTOMER_TAG_INVALID: 422,
+      CUSTOMER_TAG_LIMIT: 409,
+    };
+    for (const [code, status] of Object.entries(expected)) {
+      expect(ErrorCatalogue, code).toHaveProperty(code, { status });
+    }
+  });
+});

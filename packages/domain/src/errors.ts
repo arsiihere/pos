@@ -226,6 +226,21 @@ export const ErrorCatalogue = {
   // 07 v0.9.1 §9 (owner R3-m-2; foundation v1.19 §6.2, the first 413 row): the cloud owner-days ingest's body limit,
   // details { limit_bytes } (1 048 576 compressed from bodyLimit; 8 388 608 decoded from the gzip parser)
   PAYLOAD_TOO_LARGE: { status: 413 },
+  // ⚠️ Changed by 13 v1.0 §9 (Customers; Foundation v1.22 §6.2): 403 PERMISSION_DENIED { reason: 'contact_masked' } reuses the foundation code
+  CUSTOMER_NOT_FOUND: { status: 404 },
+  CUSTOMER_ALREADY_EXISTS: { status: 409 },
+  CUSTOMER_PHONE_TAKEN: { status: 409 },
+  CUSTOMER_PHONE_LIMIT: { status: 409 },
+  CUSTOMER_PHONE_NOT_FOUND: { status: 404 },
+  CUSTOMER_LAST_PHONE: { status: 409 },
+  CUSTOMER_ADDRESS_NOT_FOUND: { status: 404 },
+  CUSTOMER_ADDRESS_EXISTS: { status: 409 },
+  CUSTOMER_ADDRESS_LIMIT: { status: 409 },
+  CUSTOMER_ORDER_MISMATCH: { status: 422 },
+  CUSTOMER_BLACKLIST_ENTRY_EXISTS: { status: 409 },
+  CUSTOMER_ARCHIVED: { status: 409 },
+  CUSTOMER_TAG_INVALID: { status: 422 },
+  CUSTOMER_TAG_LIMIT: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

@@ -420,3 +420,14 @@ describe('[01d v1.3 §3.13.2, §3.13.6] deep-link texts', () => {
     }
   });
 });
+
+describe('[13 v1.0 §9] customer error strings', () => {
+  it('every 13 code has an en and ur string', () => {
+    const codes = ['CUSTOMER_NOT_FOUND', 'CUSTOMER_ALREADY_EXISTS', 'CUSTOMER_PHONE_TAKEN', 'CUSTOMER_PHONE_LIMIT', 'CUSTOMER_PHONE_NOT_FOUND', 'CUSTOMER_LAST_PHONE', 'CUSTOMER_ADDRESS_NOT_FOUND', 'CUSTOMER_ADDRESS_EXISTS', 'CUSTOMER_ADDRESS_LIMIT', 'CUSTOMER_ORDER_MISMATCH', 'CUSTOMER_BLACKLIST_ENTRY_EXISTS', 'CUSTOMER_ARCHIVED', 'CUSTOMER_TAG_INVALID', 'CUSTOMER_TAG_LIMIT', 'PERMISSION_DENIED.contact_masked'];
+    for (const code of codes) {
+      const key = `errors.${code}`;
+      expect(key in en, key).toBe(true);
+      expect(key in ur, key).toBe(true);
+    }
+  });
+});
