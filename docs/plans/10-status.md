@@ -1,21 +1,21 @@
 # 10 Hub Appliance — status board
 
-Plan: `docs/plans/10-plan.md`. Spec: `docs/specs/10_Hub_Appliance_Spec_v0.20.md` (APPROVED 2026-12-18).
+Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` (owner 2026-12-18: lanes merge here, not into `main` yet; draft PR #731 runs the gate). Spec: `docs/specs/10_Hub_Appliance_Spec_v0.20.md` (APPROVED 2026-12-18).
 
 | # | Task | State | PR / commit | Note |
 |---|---|---|---|---|
 | 0 | §4.3 rows into their specs | docs #725; `errors.ts` in #730 | #725, #730 | |
 | 1 | Spikes S2 + S3 | not started | | needs the mini PC |
-| 2 | Host layer | PR open, CI | #730 | Linux lock = `flock` on a kept fd (same kernel lock); Windows parts unproven until S2 |
-| 3 | Call sites, P-0, A9d, A9e | PR open, CI | #730 | AD-3; `hostChecks()` real queries in task 13; A9d manifest value wired by the bundle entry |
+| 2 | Host layer | in build branch | #730 | Linux lock = `flock` on a kept fd (same kernel lock); Windows parts unproven until S2 |
+| 3 | Call sites, P-0, A9d, A9e | in build branch | #730 | AD-3; `hostChecks()` real queries in task 13; A9d manifest value wired by the bundle entry |
 | 4 | Stop / exit contract | not started | | |
-| 5 | Bundle, package, T0 | PR open, CI | #728 | AD-2; T0 launcher rows wait for task 6; `DbAheadError` moved to task 4 |
+| 5 | Bundle, package, T0 | in build branch | #728 | AD-2; T0 launcher rows wait for task 6; `DbAheadError` moved to task 4 |
 | 6 | Launcher | not started | | blocked by 1 (lock helper) |
-| 7 | Events E-1 | PR open, CI | #726 | `RestoreConfirmed.jump` per A24e / E-1 (§5 text lags: editorial) |
+| 7 | Events E-1 | in build branch | #726 | `RestoreConfirmed.jump` per A24e / E-1 (§5 text lags: editorial) |
 | 8 | Backup | not started | | |
-| 8b | 07 O-2 | PR open, CI | #727 | AD-1; cloud migration 0033 |
+| 8b | 07 O-2 | in build branch | #727 | AD-1; cloud migration 0033 |
 | 9 | Key card | not started | | |
-| 10c | 05 B-1, B-2 | B-1: PR open, CI; B-2 waits for task 8 | #729 | migration 0046; hold = in-memory flag, boot read in 10b; pins named in the PR |
+| 10c | 05 B-1, B-2 | B-1: in build branch; B-2 waits for task 8 | #729 | migration 0046; hold = in-memory flag, boot read in 10b; pins named in the PR |
 | 10a | Restore part 1 | not started | | |
 | 10b | Restore part 2 | not started | | |
 | 11b | `launcher upgrade` | not started | | |
