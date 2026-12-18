@@ -93,7 +93,7 @@ describe('[10 I-3, AD-8] one question-file format (launcher and hub)', () => {
     await child.ask({ key: 'ok', type: 'text', text: 'ok?' });
     w.advance(30_000);
     for (const b of beats) b();
-    child.result({ ok: true });
+    child.result({ ok: true, outcome: 'done', text: 'done' });
     child.close();
     expect(existsSync(join(w.dir, 'launcher-alive'))).toBe(false);
     expect(existsSync(join(w.dir, 'result.json'))).toBe(false);

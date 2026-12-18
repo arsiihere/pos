@@ -46,9 +46,11 @@ describe('folderAsk', () => {
       writeFileSync(join(dir, 'alive'), String(Math.random()));
     });
     const ask = folderAsk({ dir, ...d, isLockHolder: true });
-    const value = await ask.ask({ id: 'old_hub_off', type: 'text', text: 'Type OLD HUB IS OFF' });
+    const value = await ask.ask({ key: 'old_hub_off', type: 'text', text: 'Type OLD HUB IS OFF' });
     expect(value).toBe('OLD HUB IS OFF');
-    expect(readJson(join(dir, 'question-4.json'))).toEqual({ n: 4, id: 'old_hub_off', type: 'text', text: 'Type OLD HUB IS OFF' });
+    const q = readJson(join(dir, 'question-4.json'));
+    expect(q).toMatchObject({ n: 4, type: 'text', text: 'Type OLD HUB IS OFF' });
+    expect(String(q.id)).toMatch(/^old_hub_off-/); // AD-8: `<key>-<random>`
   });
 
   it('an answer with another id is ignored; a secret answer is deleted as soon as it is read', async () => {
@@ -57,11 +59,11 @@ describe('folderAsk', () => {
     const d = driver(() => {
       writeFileSync(join(dir, 'alive'), String(step));
       step += 1;
-      if (step === 2) writeFileSync(join(dir, 'answer-1.json'), JSON.stringify({ n: 1, id: 'other', value: 'nope' }));
-      if (step === 4) writeFileSync(join(dir, 'answer-1.json'), JSON.stringify({ n: 1, id: 'key', value: 'SECRET-KEY' }));
+      if (step === 2) writeFileSync(join(dir, 'answer-1.json'), JSON.stringify({ id: 'other', value: 'nope' }));
+      if (step === 4) writeFileSync(join(dir, 'answer-1.json'), JSON.stringify({ id: readJson(join(dir, 'question-1.json')).id, value: 'SECRET-KEY' }));
     });
     const ask = folderAsk({ dir, ...d, isLockHolder: true });
-    expect(await ask.ask({ id: 'key', type: 'secret', text: 'Backup key' })).toBe('SECRET-KEY');
+    expect(await ask.ask({ key: 'key', type: 'secret', text: 'Backup key' })).toBe('SECRET-KEY');
     expect(existsSync(join(dir, 'answer-1.json'))).toBe(false);
   });
 
@@ -70,9 +72,9 @@ describe('folderAsk', () => {
     writeFileSync(join(dir, 'alive'), '1'); // written once, never changed again
     const d = driver(() => undefined);
     const ask = folderAsk({ dir, ...d, isLockHolder: true });
-    expect(await ask.ask({ id: 'install_anyway', type: 'choice', text: 'Install anyway?', choices: ['Yes', 'No'], default: 'No' })).toBe('No');
+    expect(await ask.ask({ key: 'install_anyway', type: 'choice', text: 'Install anyway?', choices: [{ value: 'Yes', text: 'Yes' }, { value: 'No', text: 'No' }], default: 'No' })).toBe('No');
     const started = d.monoNow();
-    await expect(ask.ask({ id: 'files', type: 'file', text: 'The backup DB file' })).rejects.toBeInstanceOf(AskTimeout);
+    await expect(ask.ask({ key: 'files', type: 'file', text: 'The backup DB file' })).rejects.toBeInstanceOf(AskTimeout);
     expect(d.monoNow() - started).toBeGreaterThanOrEqual(60_000);
   });
 
@@ -80,25 +82,25 @@ describe('folderAsk', () => {
     const dir = tmp();
     const d = driver((t) => {
       writeFileSync(join(dir, 'alive'), String(t));
-      if (t > 200_000) writeFileSync(join(dir, 'answer-1.json'), JSON.stringify({ id: 'q', value: 'late' }));
+      if (t > 200_000) writeFileSync(join(dir, 'answer-1.json'), JSON.stringify({ id: readJson(join(dir, 'question-1.json')).id, value: 'late' }));
     });
     const ask = folderAsk({ dir, ...d, isLockHolder: true });
-    expect(await ask.ask({ id: 'q', type: 'text', text: 'q' })).toBe('late');
+    expect(await ask.ask({ key: 'q', type: 'text', text: 'q' })).toBe('late');
   });
 
   it('launcher-alive is written while waiting; result.json only by the lock holder', async () => {
     const dir = tmp();
     const d = driver((t) => {
       writeFileSync(join(dir, 'alive'), String(t));
-      if (t >= 10_000) writeFileSync(join(dir, 'answer-1.json'), JSON.stringify({ id: 'q', value: 'x' }));
+      if (t >= 10_000) writeFileSync(join(dir, 'answer-1.json'), JSON.stringify({ id: readJson(join(dir, 'question-1.json')).id, value: 'x' }));
     });
     const holder = folderAsk({ dir, ...d, isLockHolder: true });
-    await holder.ask({ id: 'q', type: 'text', text: 'q' });
+    await holder.ask({ key: 'q', type: 'text', text: 'q' });
     expect(existsSync(join(dir, 'launcher-alive'))).toBe(true);
-    holder.result({ ok: true });
-    expect(readJson(join(dir, 'result.json'))).toEqual({ ok: true });
+    holder.result({ ok: true, outcome: 'done', text: 'done' });
+    expect(readJson(join(dir, 'result.json'))).toMatchObject({ ok: true, outcome: 'done', text: 'done' });
     const child = folderAsk({ dir: tmp(), ...d, isLockHolder: false });
-    child.result({ ok: false });
+    child.result({ ok: false, outcome: 'failed', text: 'failed' });
     expect(readdirSync(dirs.at(-1)!)).not.toContain('result.json');
   });
 });
@@ -110,10 +112,10 @@ describe('consoleAsk', () => {
     let printed = '';
     output.on('data', (c: Buffer) => (printed += c.toString()));
     const ask = consoleAsk({ input, output });
-    const first = ask.ask({ id: 'go', type: 'choice', text: 'Go back?', choices: ['Yes', 'No'], default: 'No' });
+    const first = ask.ask({ key: 'go', type: 'choice', text: 'Go back?', choices: [{ value: 'Yes', text: 'Yes' }, { value: 'No', text: 'No' }], default: 'No' });
     input.write('\n');
     expect(await first).toBe('No');
-    const second = ask.ask({ id: 'count', type: 'text', text: 'Type the count' });
+    const second = ask.ask({ key: 'count', type: 'text', text: 'Type the count' });
     input.write('12\n');
     expect(await second).toBe('12');
     expect(printed).toContain('Go back? [Yes/No] (No)');
@@ -123,7 +125,7 @@ describe('consoleAsk', () => {
   it('a closed input with no default → AskTimeout (the command stops before its next change)', async () => {
     const input = new PassThrough();
     const ask = consoleAsk({ input, output: new PassThrough() });
-    const p = ask.ask({ id: 'key', type: 'secret', text: 'Backup key' });
+    const p = ask.ask({ key: 'key', type: 'secret', text: 'Backup key' });
     input.end();
     await expect(p).rejects.toBeInstanceOf(AskTimeout);
   });
