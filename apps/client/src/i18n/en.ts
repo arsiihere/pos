@@ -4176,6 +4176,8 @@ export const en = {
   'billing.reprint_credit': 'Reprint credit note',
   // ---- 05 client (task 43b): 05 §8 "Errors" / §9 codes of 05-2 (brief §6.8) and the 05-2 kind labels (brief §6.7). Urdu: docs/design/handoff/05/urdu-todo.md ----
   'errors.PETTY_CASH_NOT_FOUND': "This advance can't be found",
+  // 10 §8, A24d (HA5-27): the desk's one sentence while a restore is held (never the code)
+  'errors.RESTORE_HOLD': 'This hub was restored. Ask the manager to confirm before billing.',
   'errors.Z_REPORT_NOT_FOUND': "This day report can't be found",
   'errors.PETTY_ADVANCE_SETTLED': 'Already settled',
   'errors.PETTY_SETTLE_MISMATCH': 'Spent and returned must add up to {amount}',
