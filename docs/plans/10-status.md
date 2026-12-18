@@ -16,7 +16,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 | 8b | 07 O-2 | in build branch | #727 | AD-1; cloud migration 0033 |
 | 9 | Key card | not started | | |
 | 10c | 05 B-1, B-2 | B-1: in build branch; B-2 waits for task 8 | #729 | migration 0046; hold = in-memory flag, boot read in 10b; pins named in the PR |
-| 10a | Restore part 1 | not started | | |
+| 10a | Restore part 1 | lane pushed | lane-10/restore | A3g + helper; ask.ts; pair / --pre-migrate / --abort / rule R / A24c / A24d boot read / A24-L; newer-data, booted, db-version; T14 rows of 10a (see the lane report for the rows not yet covered); AD-6 |
 | 10b | Restore part 2 | not started | | |
 | 11b | `launcher upgrade` | not started | | |
 | 11 | WinSW + Inno | not started | | blocked by 1 (Inno file exchange) |
@@ -34,6 +34,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 - **AD-3 (task 3, #730):** `opening_hours` = `{ opens, closes }` whole hours 0–23 (shape not in the spec; owner 2026-12-18: past midnight is common (till 02:00–03:00): `closes` < `opens` = after midnight, `opens` = `closes` = 24 h (spec 10 v0.20 A9c)). P-0 refuses only saving an **active** `usb` printer on Windows; archiving an old one is allowed.
 - **AD-4 (task 8):** `GET /admin/backup/status` twin beside the desk route (guards cannot serve both sessions on one path); "30 files" counts pair files; a same-minute run takes the next free minute.
 - **AD-5 (task 13):** Change settings = `GET /admin/queries/hub-addresses` + command `SetHubAddress` (`manage-devices`); `/health` carries `advertised_host_missing`; levels chosen where the spec gives none (cable Wi-Fi amber / none red, stick not found amber, AV / owner-sync / key card not printed amber, firewall missing red, wider amber); `pending_reboot` from `COMMITTED.at`; check texts are hub English (M82 string table to follow); A31 `<time>` shown ISO.
+- **AD-6 (task 10a):** values the spec leaves open: the folder answer is `answer-<n>.json { id, value }`; `db-version` prints `missing` or `{ user_version, schema_versions }`; `newer-data` prints `{ readable, reason?, held, newer?: { person, invoice, other, last_at } }`; `booted` prints `true` / `false`; failures without a §9 code exit 2 with `restore_key_invalid`, `restore_backup_unreadable`, `restore_disk_space`, `restore_refused`, `restore_not_ready`; a pair restore on a PC without a config seeds `backup_dir = <home>/backups`, `min_client_version = 1.0.0`; `backup_at` = `recorded_at` of the newest event; Windows S2 PID check = alive only (no exe path) until S2.
 - **Merge notes:** fixture count 102 → 109 when #726 and #729 both land; `RESTORE_HOLD` line in `errors.ts` is in #729 and lane A — keep one; #728 + #730: merge the `no-restricted-syntax` selectors into #730's hub blocks, `cli.ts` passes `host: thisHost()`, keep #728's removed entry guard with #730's `isHubOperator`; migration 0046 (#729) and cloud 0033 (#727) are taken.
 
 ## For spec 10 v0.21 (found while building)
