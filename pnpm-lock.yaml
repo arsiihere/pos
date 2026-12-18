@@ -313,6 +313,9 @@ importers:
       '@types/node':
         specifier: 22.19.1
         version: 22.19.1
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
 
   packages/domain:
     devDependencies:
