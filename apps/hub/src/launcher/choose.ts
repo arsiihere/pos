@@ -151,8 +151,11 @@ export function writeCurrent(ctx: AppCtx, version: string): void {
   writeFileAtomic(join(appDir(ctx), 'current.json'), JSON.stringify({ version }), undefined, ctx.host, ctx.sleep);
 }
 
-/** A6b rules 2–4; rule 3 logs `current_json_fallback` and rewrites `current.json`; rule 4 logs `no_runnable_build` */
-export function chooseBuild(ctx: AppCtx): { version: string } | null {
+/**
+ * A6b rules 2–4; rule 3 logs `current_json_fallback` and rewrites `current.json` (not with `rewrite: false`: the
+ * operator command, A6h, only picks); rule 4 logs `no_runnable_build`
+ */
+export function chooseBuild(ctx: AppCtx, o: { rewrite?: boolean } = {}): { version: string } | null {
   const current = readCurrent(ctx);
   if (current !== null && isRunnable(ctx, current)) return { version: current };
   const best = candidates(ctx)[0];
@@ -161,7 +164,7 @@ export function chooseBuild(ctx: AppCtx): { version: string } | null {
     return null;
   }
   ctx.log({ level: 50, time: ctx.now(), msg: 'current_json_fallback', chosen: best.version, current });
-  writeCurrent(ctx, best.version);
+  if (o.rewrite !== false) writeCurrent(ctx, best.version);
   return { version: best.version };
 }
 
