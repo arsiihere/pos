@@ -15,7 +15,7 @@ import { StaffDirectory } from '../auth/staff-directory.js';
 import { isInsecureCloudUrl } from '../config/cloud-url.js';
 import { loadHubConfig } from '../config/load.js';
 import { isConfirmed, isProvisioned, type HubConfig } from '../config/schema.js';
-import { openDb, openReadOnly } from '../db/connection.js';
+import { DbMissingError, dbFileMissing, hasHubProvisioned, openDb, openReadOnly } from '../db/connection.js';
 import { DbAheadError, runMigrations } from '../db/migrate.js';
 import { deleteLeftoverPlaintext, makePreMigrateBackup } from '../db/pre-migrate-backup.js';
 import { createAuthGeneration } from '../engine-host/auth-generation.js';
@@ -177,11 +177,17 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     );
   }
   await enter('1');
+  const dbPath = join(config.data_dir, 'hub.sqlite');
+  // 10 A3g (HA13-1, HA14-1): a provisioned hub never creates its live DB; only the setup phase does
+  const provisionedAtStart = isProvisioned(config) ? config.provisioned : undefined;
+  if (provisionedAtStart !== undefined && dbFileMissing(dbPath)) throw new DbMissingError(dbPath);
   deleteLeftoverPlaintext(config.data_dir);
-  const db = openDb(join(config.data_dir, 'hub.sqlite'));
+  const db = openDb(dbPath, { create: provisionedAtStart === undefined });
   let readDb: Database.Database | undefined;
   let ownerReadDb: Database.Database | undefined;
   try {
+    // 10 A3g second guard (HA15-4), before the migrations: this branch's HubProvisioned must be in the DB
+    if (provisionedAtStart !== undefined && !hasHubProvisioned(db, provisionedAtStart.branch_id)) throw new DbMissingError(dbPath);
     await enter('1a');
     try {
       await runMigrations(db, {

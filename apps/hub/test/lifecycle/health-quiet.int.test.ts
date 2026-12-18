@@ -4,10 +4,11 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { boot, type BootHandle } from '../../src/lib/boot';
+import { type BootHandle } from '../../src/lib/boot';
 import { quietOk } from '../../src/lifecycle/quiet';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 const WALL = 1_761_000_000_000;
 const HOST = '192.168.10.2:3000';
@@ -35,7 +36,7 @@ async function bootHub(provisioned: boolean): Promise<BootHandle> {
       ...(provisioned ? { provisioned: { tenant_id: 'tenant-a', branch_id: 'branch-1', branch_name: 'Main', branch_api_key: 'k' } } : {}),
     }),
   );
-  const handle = await boot({ configPath: path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), ifaces: ['192.168.10.2'] });
+  const handle = await bootProvisioned({ configPath: path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), ifaces: ['192.168.10.2'] });
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   cleanups.push(() => handle.stop());
   return handle;

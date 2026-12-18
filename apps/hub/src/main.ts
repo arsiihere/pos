@@ -47,6 +47,12 @@ void runHub({
   exit: (code) => process.exit(code),
   bootFailed: (error) => {
     flushEngineBootLog();
+    // 10 A3g, A24c: a refusal with a `fix` is one error line { msg, fix } (db_missing, restored_db_short, …)
+    const fix = (error as { fix?: unknown } | null)?.fix;
+    if (error instanceof Error && typeof fix === 'string') {
+      process.stdout.write(`${JSON.stringify({ level: 50, time: Date.now(), msg: error.message, fix })}\n`);
+      return;
+    }
     const message = error instanceof Error ? error.message : 'boot failed';
     process.stderr.write(`${message}\n`);
   },

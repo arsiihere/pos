@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fixedClock, T } from '../../src/lib/clock';
 import { sha256hex } from '../../src/lib/hash';
-import { openDb, openReadOnly } from '../../src/db/connection';
+import { openReadOnly } from '../../src/db/connection';
 import { DbAheadError, MigrationChecksumError, runMigrations } from '../../src/db/migrate';
+import { createDb } from '../helpers/db';
 
 const fixtures = fileURLToPath(new URL('./fixtures/migrations-a', import.meta.url));
 
@@ -18,7 +19,7 @@ describe('sqlite migrations', () => {
 
   it('[F §6.8] applies pending files and records checksums', async () => {
     const dir = scratch(dirs);
-    const db = openDb(join(dir, 'pos.sqlite'));
+    const db = createDb(join(dir, 'pos.sqlite'));
     const result = await runMigrations(db, { dir: fixtures, clock: fixedClock(T) });
     expect(result).toEqual({ from: 0, to: 2, applied: ['0001_a.sql', '0002_b.sql'] });
     expect(db.prepare('SELECT name FROM a').pluck().get()).toBe('a');
@@ -47,7 +48,7 @@ describe('sqlite migrations', () => {
     const dir = scratch(dirs);
     const migrations = join(dir, 'migrations');
     cpSync(fixtures, migrations, { recursive: true });
-    const db = openDb(join(dir, 'pos.sqlite'));
+    const db = createDb(join(dir, 'pos.sqlite'));
     await runMigrations(db, { dir: migrations, clock: fixedClock(T) });
     writeFileSync(join(migrations, '0001_a.sql'), 'CREATE TABLE a (id INTEGER PRIMARY KEY);\n', 'utf8');
     await expect(runMigrations(db, { dir: migrations, clock: fixedClock(T) })).rejects.toBeInstanceOf(MigrationChecksumError);
@@ -58,7 +59,7 @@ describe('sqlite migrations', () => {
 
   it('[10 A3f] a database ahead of the migration files throws DbAheadError { user_version, migrations_count }, nothing applied', async () => {
     const dir = scratch(dirs);
-    const db = openDb(join(dir, 'pos.sqlite'));
+    const db = createDb(join(dir, 'pos.sqlite'));
     db.pragma('user_version = 5');
     const error = await runMigrations(db, { dir: fixtures, clock: fixedClock(T) }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(DbAheadError);
@@ -72,7 +73,7 @@ describe('sqlite migrations', () => {
     const migrations = join(dir, 'migrations');
     mkdirSync(migrations);
     writeFileSync(join(migrations, '0001_a.sql'), 'CREATE TABLE a (id INTEGER PRIMARY KEY);\n');
-    const db = openDb(join(dir, 'pos.sqlite'));
+    const db = createDb(join(dir, 'pos.sqlite'));
     const calls: Array<[number, number]> = [];
     const backup = (from: number, to: number) => {
       calls.push([from, to]);
@@ -96,7 +97,7 @@ describe('sqlite migrations', () => {
       join(migrations, '0002_b.sql'),
       'CREATE TABLE b (id INTEGER PRIMARY KEY);\nINSERT INTO missing (id) VALUES (1);\n',
     );
-    const db = openDb(join(dir, 'pos.sqlite'));
+    const db = createDb(join(dir, 'pos.sqlite'));
     await expect(runMigrations(db, { dir: migrations, clock: fixedClock(T) })).rejects.toThrow();
     expect(db.pragma('user_version', { simple: true })).toBe(1);
     expect(db.prepare('SELECT id FROM a').pluck().get()).toBe(1);
@@ -108,7 +109,7 @@ describe('sqlite migrations', () => {
   it('[F §6.8] openDb sets WAL and synchronous FULL', () => {
     const dir = scratch(dirs);
     const path = join(dir, 'pos.sqlite');
-    const db = openDb(path);
+    const db = createDb(path);
     expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
     expect(db.pragma('synchronous', { simple: true })).toBe(2);
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
@@ -140,7 +141,7 @@ describe('sqlite migrations', () => {
        DROP TABLE parent;
        ALTER TABLE parent_new RENAME TO parent;`,
     );
-    const db = openDb(join(dir, 'pos.sqlite'));
+    const db = createDb(join(dir, 'pos.sqlite'));
     await runMigrations(db, { dir: migrations, clock: fixedClock(T) });
     expect(db.prepare('SELECT label FROM parent').pluck().get()).toBe('kept');
     expect(db.prepare('SELECT parent_id FROM child').pluck().get()).toBe(1);
@@ -151,7 +152,7 @@ describe('sqlite migrations', () => {
     mkdirSync(badDir);
     writeFileSync(join(badDir, '0001_a.sql'), "CREATE TABLE parent (id INTEGER PRIMARY KEY);\nINSERT INTO parent (id) VALUES (1);\nCREATE TABLE child (id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL REFERENCES parent(id));\n");
     writeFileSync(join(badDir, '0002_b.sql'), '-- migrate:foreign-keys-off\nINSERT INTO child (id, parent_id) VALUES (1, 99);\n');
-    const bad = openDb(join(dir, 'bad.sqlite'));
+    const bad = createDb(join(dir, 'bad.sqlite'));
     await expect(runMigrations(bad, { dir: badDir, clock: fixedClock(T) })).rejects.toThrow();
     expect(bad.pragma('user_version', { simple: true })).toBe(1);
     expect(bad.prepare('SELECT COUNT(*) FROM child').pluck().get()).toBe(0);

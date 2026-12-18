@@ -7,13 +7,14 @@ import { applyStaffDirectory } from '../../src/auth/apply-directory';
 import { swapDirectory } from '../../src/auth/guards';
 import { activity, createSession, idlePause } from '../../src/auth/session-store';
 import { sweepOnce } from '../../src/auth/session-sweeper';
-import { boot, type BootHandle } from '../../src/lib/boot';
+import { type BootHandle } from '../../src/lib/boot';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { aDirectory } from '../helpers/fixtures';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { connectWs, type WsClient } from '../helpers/ws-client';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 // 00 v1.8 M95 (02b H-1): the paused idle clock. All time moves on the hub test clock; no timing asserts.
 const TTL = 300_000; // 5 min
@@ -284,7 +285,7 @@ describe('00 M95 paused idle clock', () => {
     const wall = { now: 1_761_000_000_000 };
     const mono = { now: 0 };
     const start = (): Promise<BootHandle> =>
-      boot({ configPath: cfg.path, wallNow: () => wall.now, monoNow: () => mono.now, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+      bootProvisioned({ configPath: cfg.path, wallNow: () => wall.now, monoNow: () => mono.now, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
 
     // boot 1: seed the directory, a tablet and a waiter session (no socket ever opens)
     const first = await start();

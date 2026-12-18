@@ -14,9 +14,8 @@ import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
-import { boot } from '../../src/lib/boot';
 import { auditProjection } from '../../src/audit/projection';
 import { ORDERS_EVENT_TYPES } from '../../src/orders/projection';
 import { fixedClock, T } from '../../src/lib/clock';
@@ -28,6 +27,8 @@ import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
 import { appendOrder, FX, openDay, openSeating, removeLine } from '../kds/fixtures';
 import { PASS_EVENT_TYPES } from '../../src/kds/pass-projection';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 // 02b v1.0.12 §5 (04 §4.5 Q-14, owner 2026-11-12 20:21), task u10, test 51 (migration half): hub migration
 // 0019_order_line_station adds order_lines.station_id and deletes the `orders` checkpoint, so the next boot resets
@@ -142,7 +143,7 @@ describe('[02b #51] hub migration 0019_order_line_station (02b v1.0.12 §5; 04 Q
     cleanups.push(cfg.cleanup);
     const file = join(cfg.dataDir, 'hub.sqlite');
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
-    const copy = openDb(file);
+    const copy = createDb(file);
     toPre0019(copy);
     expect(checkpoint(copy, 'orders')).toBe(maxSeq);
     expect(checkpoint(copy, 'kitchen_tickets')).toBe(maxSeq);
@@ -154,7 +155,7 @@ describe('[02b #51] hub migration 0019_order_line_station (02b v1.0.12 §5; 04 Q
     copy.close();
 
     const wall = lastRecordedAt - 60_000; // the wall clock behind the last event: boot step 3a writes ClockAlarm
-    const booted = await boot({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });
+    const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });
     cleanups.push(() => booted.stop());
     const db = booted.deps.db;
     expect(db.pragma('user_version', { simple: true })).toBe(46); // 05 v1.0.97 B-1: +0046_invoice_number_floors; 07 §5.1: +0045_owner_view; ⚠️ 02b v1.0.58 DN-B78: +0044_order_lines_served_refunded; 08d §5.2: +0043_inventory; ⚠️ 08c §5.1: +0042_sale_cost; ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): +0041_order_lines_served_by; ⚠️ 05 v1.0.57 P1: +0040_config_applied; ⚠️ 05 v1.0.56 L1: +0039_orders_ready_at; ⚠️ 02b v1.0.38 S6b: +0038_orders_held; ⚠️ 05 v1.0.50 S2: +0037_bill_holds; ⚠️ 05 v1.0.50 S5: +0036_payment_not_received; ⚠️ 05 v1.0.50 S1: +0035_card_method_settlements; ⚠️ 05 v1.0.49 QC-5: +0034_bill_print_jobs_total; +0030 – 0033: 05 v1.0.41 0030_billing_desk, 0031_billing_returns, 0032_petty_drop, 0033_invoice_taxes_by_mode; +0029: 02b v1.0.25 0029_orders_takeaway; // +0028: 03b v1.0.16 0028_pass_bag_ready; // +0027: 05a §5.1 0027_device_profiles // +0026: 02b v1.0.20 migration 0026_order_line_part_of (STAB-5) // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)

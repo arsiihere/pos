@@ -11,7 +11,7 @@ import { registerBillCloseAppender, resetBillCloseAppenders } from '../../src/bi
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { costInputsFor } from '../../src/inventory/inputs';
-import { boot, type BootHandle } from '../../src/lib/boot';
+import { type BootHandle } from '../../src/lib/boot';
 import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { configPoller } from '../../src/sync/config-poller';
@@ -20,6 +20,7 @@ import { stubConfigCloud, type StubConfigCloud } from '../helpers/stub-config-cl
 import { createTestHub, type TestHub } from '../helpers/test-hub';
 import { dineInBill, startKit, type Kit } from './fixtures/bills';
 import { VX } from '../billing/fixtures';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 vi.mock('@pos/domain', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@pos/domain')>();
@@ -205,7 +206,7 @@ describe('[08c C8] CostInputs memo at boot', () => {
     cleanups.push(cfg.cleanup);
     const start = async (cloud: StubConfigCloud): Promise<{ booted: BootHandle; logs: () => string }> => {
       const capture = createLogCapture();
-      const booted = await boot({ configPath: cfg.path, wallNow: () => 1_761_000_000_000, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: cloud, logStream: capture.stream });
+      const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => 1_761_000_000_000, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: cloud, logStream: capture.stream });
       return { booted, logs: capture.text };
     };
     // first boot: no config yet → step 6 polls once → the apply warms the memo (onCommit)

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openReadOnly } from '../../src/db/connection';
+import { provisionFor } from '../helpers/provisioned-db';
 
 // 10 T5 (A5, 03a v1.2.25 row A-1) with a real child process: the hub as the launcher spawns it (`cli.ts run`, an IPC
 // channel), stopped by SIGTERM, IPC `stop`, IPC `disconnect`, and during a boot with blocking steps. The hard exit's
@@ -54,6 +55,7 @@ async function startHub(entry: string[]): Promise<Hub> {
       provisioned: { tenant_id: 'tenant-a', branch_id: 'branch-1', branch_name: 'Main', branch_api_key: 'test-branch-api-key', confirmed_at: 1 },
     }),
   );
+  await provisionFor(configPath); // 10 A3g: a provisioned config needs its DB with HubProvisioned
   const child = spawn(process.execPath, ['--import', 'tsx', ...entry], {
     cwd: HUB,
     env: { ...process.env, POS_HUB_CONFIG: configPath, POS_HUB_HOME: home },

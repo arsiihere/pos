@@ -8,7 +8,7 @@ import { performance } from 'node:perf_hooks';
 import { Writable } from 'node:stream';
 import { getAlertIntents, type EngineState } from '@pos/engine';
 import type { EngineConfig, EventDraft, PosEvent } from '@pos/events';
-import { openDb } from '../../src/db/connection';
+
 import { aBranchConfig, aBusinessDayClosed, aBusinessDayOpened, anEngineConfigApplied, anOrderBatch, anOrderLinesAdded } from '@pos/events/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { alerts } from '../../src/alerts/raise';
@@ -22,13 +22,15 @@ import { onSigterm } from '../../src/engine-host/snapshots';
 import { rawDbOf, readOnlyDb } from '../../src/engine-host/read-only-tx';
 import { registerSlipReaders, resetSlipReaders } from '../../src/engine-host/slip-readers';
 import type { WriterTx } from '../../src/engine-host/writer';
-import { boot, type BootContext, type BootHandle } from '../../src/lib/boot';
+import { type BootContext, type BootHandle } from '../../src/lib/boot';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { draftOf, fakeSlipReaders, fakeSubmit, fakeTap, type FakeOrder, type FakeSlipReaders, type FakeTableEntry } from './fakes';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 registerEngineBootSteps(() => performance.now());
 registerRestaurantBootSteps();
@@ -1229,7 +1231,7 @@ describe('[03a AD-8] a dropped line is never silent across a restart (review I1)
     cleanups.push(cfg.cleanup);
     const W = 1_762_000_000_000;
     const bootAt = (wall: number): Promise<BootHandle> =>
-      boot({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() }).then((h) => (resetSlipReaders(), h)); // SG-6: boot registered 02a's pair; these tests rely on the §4.4 stub
+      bootProvisioned({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() }).then((h) => (resetSlipReaders(), h)); // SG-6: boot registered 02a's pair; these tests rely on the §4.4 stub
     const rows = (h: BootHandle): Array<{ dedupe_key: string; state: string }> =>
       h.deps.db.prepare(`SELECT dedupe_key, state FROM alerts WHERE kind = ? ORDER BY raised_seq`).all(ENGINE_ALERT_KINDS.lineDropped) as Array<{ dedupe_key: string; state: string }>;
     const write = (h: BootHandle, events: readonly PosEvent[]): void => {
@@ -1252,7 +1254,7 @@ describe('[03a AD-8] a dropped line is never silent across a restart (review I1)
     await h1.stop();
     stopped = true;
     // A crash writes no SIGTERM snapshot: remove the one stop wrote, so boot replays both drops.
-    const file = openDb(join(dataDirOf(cfg.path), 'hub.sqlite'));
+    const file = createDb(join(dataDirOf(cfg.path), 'hub.sqlite'));
     file.prepare('DELETE FROM engine_snapshots').run();
     file.close();
     const h3 = await bootAt(W + MIN);
@@ -1285,7 +1287,7 @@ describe('[03a AD-8] a dropped line is never silent across a restart (review I1)
     cleanups.push(cfg.cleanup);
     return {
       path: cfg.path,
-      bootAt: (wall: number) => boot({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() }).then((h) => (resetSlipReaders(), h)),
+      bootAt: (wall: number) => bootProvisioned({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() }).then((h) => (resetSlipReaders(), h)),
     };
   }
   const droppedRows = (h: BootHandle): Array<{ dedupe_key: string; state: string }> =>
@@ -1361,7 +1363,7 @@ describe('[03a AD-8] a dropped line is never silent across a restart (review I1)
     // Crash: no pass ran and no SIGTERM snapshot exists.
     await h1.stop();
     stopped = true;
-    const file = openDb(join(dataDirOf(path), 'hub.sqlite'));
+    const file = createDb(join(dataDirOf(path), 'hub.sqlite'));
     file.prepare('DELETE FROM engine_snapshots').run();
     file.close();
     const h2 = await bootAt(W + MIN);

@@ -8,6 +8,7 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openReadOnly } from '../../src/db/connection';
+import { provisionFor } from '../helpers/provisioned-db';
 
 // 10 §6.2 T0 (gate, Linux, no network): build.mjs + `package-hub.mjs <os> --test` into a temp folder outside the
 // checkout; the packaged linux folder starts unprovisioned (/health setup, /setup, a /ui/ file) and provisioned
@@ -53,6 +54,7 @@ async function startPackaged(name: string, config: Record<string, unknown>): Pro
   const dir = pkg('linux');
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, TZ: process.env.TZ, POS_HUB_CONFIG: configPath };
   let err = '';
+  await provisionFor(configPath); // 10 A3g: a provisioned config needs its DB with HubProvisioned
   const child = spawn(join(dir, 'bin/node'), [join(dir, 'hub.mjs'), 'run'], { cwd: home, env, stdio: ['ignore', 'ignore', 'pipe'] });
   child.stderr?.on('data', (chunk: Buffer) => (err += chunk.toString('utf8')));
   children.push(child);

@@ -17,13 +17,14 @@ import { firesTick, onFreezeEntry, setEngineConfigOf } from '../../src/engine-ho
 import { hostFlags } from '../../src/engine-host/host-flags';
 import { readOnlyDb } from '../../src/engine-host/read-only-tx';
 import type { WriterTx } from '../../src/engine-host/writer';
-import { boot, type BootContext, type BootHandle } from '../../src/lib/boot';
+import { type BootContext, type BootHandle } from '../../src/lib/boot';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub, pairDevice, type TestHub } from '../helpers/test-hub';
 import { draftOf, fakeSubmit, fakeTap, type FakeOrder } from './fakes';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 // As main.ts: the engine steps (and the fires tick, right after 01d's `alerts`), then the restaurant steps.
 registerEngineBootSteps(() => performance.now());
@@ -579,7 +580,7 @@ describe('[03a #60] missed fires after a restart', () => {
     let mono = 0;
     const bootAt = (wall: number): Promise<BootHandle> => {
       mono = 0;
-      return boot({ configPath: cfg.path, wallNow: () => wall, monoNow: () => mono, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() });
+      return bootProvisioned({ configPath: cfg.path, wallNow: () => wall, monoNow: () => mono, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() });
     };
     const h1 = await bootAt(W);
     let stopped = false;

@@ -31,6 +31,7 @@ export async function runIssueAdminBootstrap(o: {
   if (!(await o.host.isHubOperator('issue-admin-bootstrap', { dataDir: config.data_dir }))) {
     throw new Error('refusing to run: not the hub operator');
   }
+  // 10 A3g: the live DB of a provisioned hub; missing or 0 bytes → db_missing, nothing created
   const db = openDb(join(config.data_dir, 'hub.sqlite'));
   try {
     const row = db

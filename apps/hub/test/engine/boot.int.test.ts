@@ -31,13 +31,14 @@ import { hostFlags } from '../../src/engine-host/host-flags';
 import { engineReducer, foldEngineBatch, touchedStations } from '../../src/engine-host/reducer';
 import { runMigrations } from '../../src/db/migrate';
 import { fixedClock, T } from '../../src/lib/clock';
-import { boot, registerBootStep, type BootContext, type BootHandle } from '../../src/lib/boot';
+import { registerBootStep, type BootContext, type BootHandle } from '../../src/lib/boot';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { noteCommitted, setStockVersion, STOCK_VERSION_EVENTS, stockVersion } from '../../src/sync/stock-version';
 import { freshDb } from '../helpers/db';
 import { createLogCapture } from '../helpers/log-capture';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 const WALL = 1_761_000_000_000;
 const BRANCH = 'branch-1';
@@ -169,14 +170,14 @@ describe('03a boot steps 2, 3, 6 and the engine reducer', () => {
   async function restart(prepare: (db: Database.Database, next: number) => void, wall = WALL + 60_000): Promise<{ booted: BootHandle; logs: () => LogLine[]; headBefore: number }> {
     const cfg = writeConfig();
     cleanups.push(cfg.cleanup);
-    const first = await boot({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() });
+    const first = await bootProvisioned({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() });
     prepare(first.deps.db, first.deps.writer.lastSeq() + 1);
     await first.stop();
     // ⚠️ 10 A22a: the first boot's own catch-up backup commits before its stop returns; the second boot starts here
     const headBefore = first.deps.writer.lastSeq();
     const capture = createLogCapture();
     setStockVersion(-1);
-    const booted = await boot({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: capture.stream });
+    const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: capture.stream });
     cleanups.push(() => booted.stop());
     return { booted, logs: () => linesOf(capture.text()), headBefore };
   }
@@ -606,7 +607,7 @@ describe('03a boot steps 2, 3, 6 and the engine reducer', () => {
     it('[task 20 review] a failed boot: flushEngineBootLog writes the step 2 line and the diagnostics folded before the throw, once', async () => {
       const cfg = writeConfig();
       cleanups.push(cfg.cleanup);
-      const first = await boot({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() });
+      const first = await bootProvisioned({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() });
       insertRaw(first.deps.db, stamped([set, breach], first.deps.writer.lastSeq() + 1));
       // E-5 (a): a test-only trigger. Step 3's id-set read (the one statement with json_array_length, after the replay
       // folded the breach) fails as a DB failure would; the class's prepare is restored in finally.
@@ -623,7 +624,7 @@ describe('03a boot steps 2, 3, 6 and the engine reducer', () => {
         return prepare.call(this, sql);
       };
       try {
-        await expect(boot({ configPath: cfg.path, wallNow: () => WALL + 1_000, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() })).rejects.toThrow('forced id-set read failure');
+        await expect(bootProvisioned({ configPath: cfg.path, wallNow: () => WALL + 1_000, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() })).rejects.toThrow('forced id-set read failure');
       } finally {
         proto.prepare = prepare;
       }
