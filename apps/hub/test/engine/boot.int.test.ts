@@ -166,17 +166,19 @@ describe('03a boot steps 2, 3, 6 and the engine reducer', () => {
   });
 
   // A first boot migrates the file and leaves HubStarted at seq 1; `prepare` writes what the next boot finds.
-  async function restart(prepare: (db: Database.Database, next: number) => void, wall = WALL + 60_000): Promise<{ booted: BootHandle; logs: () => LogLine[] }> {
+  async function restart(prepare: (db: Database.Database, next: number) => void, wall = WALL + 60_000): Promise<{ booted: BootHandle; logs: () => LogLine[]; headBefore: number }> {
     const cfg = writeConfig();
     cleanups.push(cfg.cleanup);
     const first = await boot({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() });
     prepare(first.deps.db, first.deps.writer.lastSeq() + 1);
     await first.stop();
+    // ⚠️ 10 A22a: the first boot's own catch-up backup commits before its stop returns; the second boot starts here
+    const headBefore = first.deps.writer.lastSeq();
     const capture = createLogCapture();
     setStockVersion(-1);
     const booted = await boot({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: capture.stream });
     cleanups.push(() => booted.stop());
-    return { booted, logs: () => linesOf(capture.text()) };
+    return { booted, logs: () => linesOf(capture.text()), headBefore };
   }
   function quiet(): Writable {
     return new Writable({ write: (_chunk, _enc, done) => done() });
@@ -529,11 +531,8 @@ describe('03a boot steps 2, 3, 6 and the engine reducer', () => {
     });
 
     it('[03a invariant] a boot appends no engine event: only HubStarted', async () => {
-      let lastBefore = 0;
-      const { booted } = await restart((db, next) => {
-        lastBefore = next - 1;
-      });
-      const after = booted.deps.db.prepare('SELECT event_type FROM events WHERE seq > ?').pluck().all(lastBefore);
+      const { booted, headBefore } = await restart(() => undefined);
+      const after = booted.deps.db.prepare('SELECT event_type FROM events WHERE seq > ?').pluck().all(headBefore);
       expect(after).toEqual(['HubStarted']);
     });
   });

@@ -90,6 +90,8 @@ export interface OwnerWorkerDeps {
   state: StateHolder<EngineState>;
   sync: OwnerSync;
   log: FastifyBaseLogger;
+  /** 10 A22b, 07 O-2: the heartbeat's meta.last_backup_at */
+  lastBackupAt?: () => { local: number | null; usb: number | null };
 }
 
 export function createOwnerWorker(deps: OwnerWorkerDeps): OwnerWorker {
@@ -155,7 +157,7 @@ export function createOwnerWorker(deps: OwnerWorkerDeps): OwnerWorker {
 
   /** Step 3, under the mutex the reset shares; its wait is bounded like the reset's (§6.2). */
   async function step3(open: { id: string | null; current: boolean }): Promise<boolean> {
-    const r = await deps.sync.mutex.run(RESET_WAIT_MS, () => pushOwnerDays({ db: deps.db, clock: deps.clock, client: deps.sync.client() }, open));
+    const r = await deps.sync.mutex.run(RESET_WAIT_MS, () => pushOwnerDays({ db: deps.db, clock: deps.clock, client: deps.sync.client(), lastBackupAt: deps.lastBackupAt }, open));
     return !r.timed_out;
   }
 
