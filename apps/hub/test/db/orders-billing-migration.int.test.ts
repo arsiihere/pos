@@ -1,6 +1,7 @@
 import { undoDelivery0049, undoDeliveryDesign0050, undoOrdersDelivery0048 } from './orders-delivery-0048';
 import { undoOwnerView0045 } from './owner-view-0045';
 import { undoCustomers0047 } from './customers-0047';
+import { INVOICE_FLOORS_MIGRATION, undoInvoiceFloors0046 } from './invoice-floors-0046';
 import { undoSaleCost0042 } from '../db/sale-cost-0042';
 import { undoInventory0043 } from '../db/inventory-0043';
 import { undoServedRefunded0044 } from '../db/served-refunded-0044';
@@ -57,6 +58,7 @@ function toPre0021(db: Database.Database): void {
   undoDelivery0049(db); // ⚠️ 12 v1.3 §5: 0049 first
   undoOrdersDelivery0048(db); // ⚠️ 12 v1.3 Q-1 (a): 0048 first
   undoCustomers0047(db); // ⚠️ 13 v1.1 §5: 0047 runs after it (undone first)
+  undoInvoiceFloors0046(db); // 05 v1.0.97 B-1: 0046 runs after it (undone first)
   undoOwnerView0045(db); // 07 §5.1: 0045 runs after it (undone first)
   undoServedRefunded0044(db); // ⚠️ 02b v1.0.58 DN-B78: 0044 runs after it (undone first)
   undoInventory0043(db); // 08d §5.2: 0043 runs after it (undone first)
@@ -220,7 +222,7 @@ describe('[05 #82] hub migration 0021_orders_billing (02b v1.0.16 §5; 05 rows Q
     toPre0021(copy);
     expect(checkpoint(copy, 'orders')).toBe(maxSeq);
     expect(checkpoint(copy, 'kitchen_tickets')).toBe(maxSeq);
-    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0022_bill_routes.sql', '0023_billing.sql', '0024_billing_payments_shift.sql', '0025_billing_z_reports_key.sql', '0026_order_line_part_of.sql', '0027_device_profiles.sql', '0028_pass_bag_ready.sql', '0029_orders_takeaway.sql', '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql', '0042_sale_cost.sql', '0043_inventory.sql', '0044_order_lines_served_refunded.sql', '0045_owner_view.sql', '0047_customers.sql', '0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql']); // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0022_bill_routes.sql', '0023_billing.sql', '0024_billing_payments_shift.sql', '0025_billing_z_reports_key.sql', '0026_order_line_part_of.sql', '0027_device_profiles.sql', '0028_pass_bag_ready.sql', '0029_orders_takeaway.sql', '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql', '0042_sale_cost.sql', '0043_inventory.sql', '0044_order_lines_served_refunded.sql', '0045_owner_view.sql', INVOICE_FLOORS_MIGRATION, '0047_customers.sql', '0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql']); // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85) // ⚠️ 05 v1.0.97 B-1 (lane-10 a7c4424e): + 0046
     expect(checkpoint(copy, 'orders')).toBeUndefined();
     expect(checkpoint(copy, 'kitchen_tickets'), '0021 keeps the kitchen_tickets checkpoint row').toBe(maxSeq);
     expect(copy.prepare("SELECT COUNT(*) FROM order_lines WHERE tax_profile_id IS NOT NULL OR unit_price_minor IS NOT NULL").pluck().get(), 'no UPDATE: the refold fills them').toBe(0);
@@ -230,7 +232,7 @@ describe('[05 #82] hub migration 0021_orders_billing (02b v1.0.16 §5; 05 rows Q
     const booted = await boot({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });
     cleanups.push(() => booted.stop());
     const db = booted.deps.db;
-    expect(db.pragma('user_version', { simple: true })).toBe(49); // ⚠️ 12 v1.5 §5: +0050_delivery_design; 12 v1.3 §5: +0049_delivery; Q-1 (a): +0048_orders_delivery; ⚠️ 13 v1.1 §5: +0047_customers; 07 §5.1: +0045_owner_view; ⚠️ 02b v1.0.58 DN-B78: +0044_order_lines_served_refunded; 08d §5.2: +0043_inventory; ⚠️ 08c §5.1: +0042_sale_cost; ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): +0041_order_lines_served_by; ⚠️ 05 v1.0.57 P1: +0040_config_applied; ⚠️ 05 v1.0.56 L1: +0039_orders_ready_at; ⚠️ 02b v1.0.38 S6b: +0038_orders_held; ⚠️ 05 v1.0.50 S2: +0037_bill_holds; ⚠️ 05 v1.0.50 S5: +0036_payment_not_received; ⚠️ 05 v1.0.50 S1: +0035_card_method_settlements; ⚠️ 05 v1.0.49 QC-5: +0034_bill_print_jobs_total; +0030 – 0033: 05 v1.0.41 0030_billing_desk, 0031_billing_returns, 0032_petty_drop, 0033_invoice_taxes_by_mode; +0029: 02b v1.0.25 0029_orders_takeaway; // +0028: 03b v1.0.16 0028_pass_bag_ready; // +0027: 05a §5.1 0027_device_profiles // +0026: 02b v1.0.20 migration 0026_order_line_part_of (STAB-5) // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
+    expect(db.pragma('user_version', { simple: true })).toBe(50); // ⚠️ 05 v1.0.97 B-1 (lane-10 a7c4424e): +0046_invoice_number_floors; ⚠️ 12 v1.5 §5: +0050_delivery_design; 12 v1.3 §5: +0049_delivery; Q-1 (a): +0048_orders_delivery; ⚠️ 13 v1.1 §5: +0047_customers; 07 §5.1: +0045_owner_view; ⚠️ 02b v1.0.58 DN-B78: +0044_order_lines_served_refunded; 08d §5.2: +0043_inventory; ⚠️ 08c §5.1: +0042_sale_cost; ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): +0041_order_lines_served_by; ⚠️ 05 v1.0.57 P1: +0040_config_applied; ⚠️ 05 v1.0.56 L1: +0039_orders_ready_at; ⚠️ 02b v1.0.38 S6b: +0038_orders_held; ⚠️ 05 v1.0.50 S2: +0037_bill_holds; ⚠️ 05 v1.0.50 S5: +0036_payment_not_received; ⚠️ 05 v1.0.50 S1: +0035_card_method_settlements; ⚠️ 05 v1.0.49 QC-5: +0034_bill_print_jobs_total; +0030 – 0033: 05 v1.0.41 0030_billing_desk, 0031_billing_returns, 0032_petty_drop, 0033_invoice_taxes_by_mode; +0029: 02b v1.0.25 0029_orders_takeaway; // +0028: 03b v1.0.16 0028_pass_bag_ready; // +0027: 05a §5.1 0027_device_profiles // +0026: 02b v1.0.20 migration 0026_order_line_part_of (STAB-5) // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
     expect(db.prepare('SELECT event_type FROM events WHERE seq > ? ORDER BY seq').pluck().all(maxSeq)[0], 'boot wrote ClockAlarm before its catch-up').toBe('ClockAlarm');
     expect(rowsOf(db), 'every old line has tax_profile_id and unit_price_minor; rows equal the live fold').toEqual(liveLines);
     expect(ordersOf(db), 'orders rows equal the live fold').toEqual(liveOrders);

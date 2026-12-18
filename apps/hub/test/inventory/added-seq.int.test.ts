@@ -1,6 +1,7 @@
 import { DELIVERY_MIGRATION, ORDERS_DELIVERY_MIGRATION, undoDelivery0049, undoDeliveryDesign0050, undoOrdersDelivery0048 } from '../db/orders-delivery-0048';
 import { OWNER_VIEW_MIGRATION, undoOwnerView0045 } from '../db/owner-view-0045';
 import { CUSTOMERS_MIGRATION, undoCustomers0047 } from '../db/customers-0047';
+import { INVOICE_FLOORS_MIGRATION, undoInvoiceFloors0046 } from '../db/invoice-floors-0046';
 // 08 v1.4 Part C §10.3 test 36 (02b row O-3, §5.1): order_lines.added_seq = the seq of the ItemAdded copy order_lines
 // keeps (the first by seq). Filled by applyAdded's existing INSERT (no new statement); a pre-0042 database gets it from
 // the refold 0042 forces (orders checkpoint deleted).
@@ -93,6 +94,7 @@ describe('[08c #36] order_lines.added_seq (02b O-3)', () => {
     undoDelivery0049(copy); // ⚠️ 12 v1.3 §5: 0049 first
     undoOrdersDelivery0048(copy); // ⚠️ 12 v1.3 Q-1 (a): 0048 first
     undoCustomers0047(copy); // ⚠️ 13 v1.1 §5: 0047 runs after it (undone first)
+    undoInvoiceFloors0046(copy); // 05 v1.0.97 B-1: 0046 runs after it (undone first)
     undoOwnerView0045(copy); // 07 §5.1: 0045 runs after it (undone first)
     undoServedRefunded0044(copy); // ⚠️ 02b v1.0.58 DN-B78: 0044 runs after it (undone first)
     undoInventory0043(copy); // 08d §5.2: 0043 runs after it (undone first)
@@ -101,7 +103,7 @@ describe('[08c #36] order_lines.added_seq (02b O-3)', () => {
     copy.pragma('user_version = 41');
     const others = copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all();
 
-    expect(await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).toEqual({ from: 41, to: 49, applied: [SALE_COST_MIGRATION, INVENTORY_MIGRATION, SERVED_REFUNDED_MIGRATION, OWNER_VIEW_MIGRATION, CUSTOMERS_MIGRATION, ORDERS_DELIVERY_MIGRATION, DELIVERY_MIGRATION, '0050_delivery_design.sql'] }); // ⚠️ 12 v1.3: + 0048 // ⚠️ 13 v1.1 §5: + 0047; // ⚠️ 02b v1.0.58 DN-B78: + 0044
+    expect(await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).toEqual({ from: 41, to: 50, applied: [SALE_COST_MIGRATION, INVENTORY_MIGRATION, SERVED_REFUNDED_MIGRATION, OWNER_VIEW_MIGRATION, INVOICE_FLOORS_MIGRATION, CUSTOMERS_MIGRATION, ORDERS_DELIVERY_MIGRATION, DELIVERY_MIGRATION, '0050_delivery_design.sql'] }); // ⚠️ 12 v1.3: + 0048 // ⚠️ 13 v1.1 §5: + 0047; // ⚠️ 02b v1.0.58 DN-B78: + 0044
     expect(copy.prepare("SELECT COUNT(*) FROM projection_checkpoints WHERE projection = 'orders'").pluck().get()).toBe(0);
     expect(copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all()).toEqual(others);
     expect([...storedSeqs(copy).values()].every((v) => v === null)).toBe(true); // no data UPDATE: the refold fills it
