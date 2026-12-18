@@ -1,7 +1,8 @@
 /// <reference types="node" />
 import { execFile } from 'node:child_process';
 import os from 'node:os';
-import type { Exec, StopSource } from './types.js';
+import { hostChoices } from '../lib/net.js';
+import type { Exec, HostCheck, NicKind, StopSource } from './types.js';
 
 // 10 A1: the parts both hosts share (the stop wiring of A5, the address list of A25, execFile without a shell).
 
@@ -41,4 +42,23 @@ export function ownIPv4(ifaces: Interfaces): string[] {
     }
   }
   return addresses;
+}
+
+/**
+ * A30 `cable_link` (A26 kinds; RB-5 "hub on cable"): the adapter carrying `advertised_host` (or, without it, the best
+ * address, cable first) is a cable → green; Wi-Fi or another kind → amber; no usable address → red.
+ */
+export function cableLinkCheck(ifaces: Interfaces, kindOf: (name: string) => NicKind, advertised: string | null): HostCheck {
+  const choices = hostChoices(ifaces, kindOf);
+  const choice = choices.find((c) => c.address === advertised) ?? choices[0];
+  if (choice === undefined) return { id: 'cable_link', level: 'red', detail: 'no network address' };
+  if (choice.kind === 'cable') return { id: 'cable_link', level: 'green', detail: `${choice.name} (cable)` };
+  return { id: 'cable_link', level: 'amber', detail: `${choice.name} (${choice.kind === 'wifi' ? 'Wi-Fi' : 'not a cable'}): connect the hub by cable` };
+}
+
+/** A30 `backup_volume` (A22's lookup): the `POSBACKUP` volume found → green, else amber */
+export function backupVolumeCheck(root: string | null): HostCheck {
+  return root === null
+    ? { id: 'backup_volume', level: 'amber', detail: 'POSBACKUP USB drive not found' }
+    : { id: 'backup_volume', level: 'green', detail: root };
 }
