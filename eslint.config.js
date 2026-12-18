@@ -180,8 +180,13 @@ export default tseslint.config(
   },
   {
     files: ['apps/hub/src/host/**/*.ts', 'apps/hub/src/launcher/**/*.ts'],
-    ignores: ['**/*.test.ts'],
+    ignores: ['**/*.test.ts', 'apps/hub/src/launcher/main.ts'],
     rules: { 'no-restricted-syntax': ['error', ...forbiddenCalls, newDatabaseInSource, urlOutsideModule] },
+  },
+  // 10 A6a: the launcher's entry creates its clocks and hands them to every mode (as src/cli.ts does for the hub)
+  {
+    files: ['apps/hub/src/launcher/main.ts'],
+    rules: { 'no-restricted-syntax': ['error', newDatabaseInSource, urlOutsideModule] },
   },
   {
     files: hubClockExempt,

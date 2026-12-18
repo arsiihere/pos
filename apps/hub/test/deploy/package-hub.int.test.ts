@@ -13,7 +13,9 @@ import { openReadOnly } from '../../src/db/connection';
 // checkout; the packaged linux folder starts unprovisioned (/health setup, /setup, a /ui/ file) and provisioned
 // (/health ready, /staff/, /kds/, an /admin/ page), with its own Node binary, from a cwd outside the checkout.
 // Running hub.mjs (argv[1] = hub.mjs) writes no admin bootstrap token (A3e: the entry guards are gone).
-// ⚠️ T0's `launcher install --allow-test` twice and `launcher run` rows wait for the launcher (10 plan task 6).
+// The launcher rows (10 plan task 6): the package carries `launcher/launcher.mjs` (Node builtins only, A6a); the packaged
+// launcher with the package's own Node runs `install <package> --allow-test` twice (the same end state, A6f) and
+// `run` (the hub child answers /health, READY_ONCE, a stop → one IPC stop → exit 0, A6a).
 const HUB = fileURLToPath(new URL('../../', import.meta.url));
 const REPO = fileURLToPath(new URL('../../../../', import.meta.url));
 const VERSION = '0.1.0';
@@ -180,4 +182,79 @@ describe('[10 §6.2 T0] the packaged --test folder', () => {
     }
     expect(existsSync(join(work, 'ready/data/hub.sqlite'))).toBe(true);
   }, 60_000);
+
+  it.each(['linux', 'win32'])('%s: launcher/launcher.mjs is in the package and imports Node builtins only (A6a)', (os) => {
+    const text = readFileSync(join(pkg(os), 'launcher/launcher.mjs'), 'utf8');
+    const specifiers = [...text.matchAll(/(?:^|[;\s])(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => m[1] ?? m[2]);
+    expect(specifiers.length).toBeGreaterThan(0);
+    expect(specifiers.filter((sp) => !sp!.startsWith('node:'))).toEqual([]);
+    expect(text).not.toContain('better-sqlite3');
+  });
+
+  describe('the packaged launcher (linux)', () => {
+    const home = join(work, 'launcher-home');
+    const launcher = (args: string[], env: NodeJS.ProcessEnv = {}): ReturnType<typeof spawnSync> =>
+      spawnSync(join(pkg('linux'), 'bin/node'), [join(pkg('linux'), 'launcher/launcher.mjs'), ...args], {
+        cwd: work,
+        encoding: 'utf8',
+        timeout: 120_000,
+        env: { PATH: process.env.PATH, TZ: process.env.TZ, POS_HUB_HOME: home, POS_HUB_CONFIG: join(home, 'config.json'), ...env },
+      });
+    function appTree(): Record<string, string> {
+      const out: Record<string, string> = {};
+      for (const f of walk(join(home, 'app'))) out[f] = createHash('sha256').update(readFileSync(join(home, 'app', f))).digest('hex');
+      return out;
+    }
+    let port = 0;
+
+    it('install <package> without --allow-test is refused (a test package); with it, twice → exit 0, the same end state (A6f)', async () => {
+      port = await freePort();
+      mkdirSync(home, { recursive: true });
+      const seed = JSON.stringify({ http_port: port, cloud_base_url: 'http://127.0.0.1:9', maintenance_hour: 4 });
+      const refused = launcher(['install', pkg('linux'), '--seed', seed]);
+      expect(refused.status, String(refused.stderr)).toBe(2);
+      const first = launcher(['install', pkg('linux'), '--allow-test', '--seed', seed]);
+      expect(first.status, String(first.stderr)).toBe(0);
+      const once = appTree();
+      expect(once['current.json']).toBeDefined();
+      expect(JSON.parse(readFileSync(join(home, 'app/current.json'), 'utf8'))).toEqual({ version: VERSION });
+      expect(JSON.parse(readFileSync(join(home, 'app', VERSION, 'COMMITTED'), 'utf8'))).toMatchObject({ seq: 1 });
+      const second = launcher(['install', pkg('linux'), '--allow-test', '--seed', seed]);
+      expect(second.status, String(second.stderr)).toBe(0);
+      expect(appTree()).toEqual(once);
+      expect(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'))).toMatchObject({ http_port: port, data_dir: join(home, 'data') });
+    }, 240_000);
+
+    it('run: spawns the installed hub, /health answers, ready → READY_ONCE, a stop → exit 0', async () => {
+      const proc = spawn(join(pkg('linux'), 'bin/node'), [join(pkg('linux'), 'launcher/launcher.mjs'), 'run'], {
+        cwd: work,
+        env: { PATH: process.env.PATH, TZ: process.env.TZ, POS_HUB_HOME: home, POS_HUB_CONFIG: join(home, 'config.json') },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      children.push(proc);
+      let out = '';
+      proc.stdout?.on('data', (c: Buffer) => (out += c.toString('utf8')));
+      proc.stderr?.on('data', (c: Buffer) => (out += c.toString('utf8')));
+      let ok = false;
+      for (let i = 0; i < 300 && !ok; i += 1) {
+        if (proc.exitCode !== null) throw new Error(`launcher exited ${proc.exitCode}: ${out}`);
+        try {
+          ok = (await fetch(`http://127.0.0.1:${port}/health`)).ok;
+        } catch {
+          // not listening yet
+        }
+        if (!ok) await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(ok, out).toBe(true);
+      for (let i = 0; i < 100 && !existsSync(join(home, 'app', VERSION, 'READY_ONCE')); i += 1) await new Promise((r) => setTimeout(r, 100));
+      expect(existsSync(join(home, 'app', VERSION, 'READY_ONCE')), out).toBe(true);
+      const child = JSON.parse(readFileSync(join(home, 'run/child.json'), 'utf8'));
+      expect(child).toMatchObject({ launcher_pid: proc.pid, version: VERSION });
+      expect(JSON.parse(readFileSync(join(home, 'run/launcher.json'), 'utf8'))).toEqual({ version: VERSION, pid: proc.pid });
+      const exited = new Promise<number | null>((r) => proc.once('exit', (code) => r(code)));
+      proc.kill('SIGTERM');
+      expect(await exited, out).toBe(0);
+      expect(() => process.kill(child.pid, 0)).toThrow();
+    }, 120_000);
+  });
 });

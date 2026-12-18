@@ -150,6 +150,8 @@ async function main() {
     await buildHub({ outdir: bundle, version });
     copyFile(join(bundle, 'hub.mjs'), join(partial, 'hub.mjs'));
     if (os === 'linux') copyFile(join(bundle, 'usb-child.mjs'), join(partial, 'usb-child.mjs')); // A7: Linux only
+    // A6a / A6d: every installer installs the package's own launcher (with the package's Node, §3.3)
+    copyFile(join(bundle, 'launcher.mjs'), join(partial, 'launcher/launcher.mjs'));
   } finally {
     rmSync(bundle, { recursive: true, force: true });
   }
