@@ -16,7 +16,7 @@ import { isInsecureCloudUrl } from '../config/cloud-url.js';
 import { loadHubConfig } from '../config/load.js';
 import { isConfirmed, isProvisioned, type HubConfig } from '../config/schema.js';
 import { openDb, openReadOnly } from '../db/connection.js';
-import { runMigrations } from '../db/migrate.js';
+import { DbAheadError, runMigrations } from '../db/migrate.js';
 import { deleteLeftoverPlaintext, makePreMigrateBackup } from '../db/pre-migrate-backup.js';
 import { createAuthGeneration } from '../engine-host/auth-generation.js';
 import { engineReducer, foldEngineBatch } from '../engine-host/reducer.js';
@@ -50,6 +50,7 @@ import { createHostMatcher } from './net.js';
 import { readHeartbeat, registerHealth, startHeartbeat } from './health.js';
 import { ulidGen } from './ids.js';
 import { registerUiAssets } from './ui-assets.js';
+import { NO_RUN_FILES, type RunFiles } from './run-files.js';
 import type { ConfigClient } from '../sync/config-client.js';
 import type { OwnerSyncClient } from '../owner-view/cloud-client.js';
 import { noteCommitted } from '../sync/stock-version.js';
@@ -97,6 +98,8 @@ export interface BootOptions {
   /** 10 A9d: the running build's manifest `min_client_version` (absent in dev) */
   manifestMinClientVersion?: string;
   logStream?: NodeJS.WritableStream;
+  /** 10 A15e, A6a step 5, A4: run/boot.json, run/ready, run/db-ahead.json (main.ts; tests that boot in process: none) */
+  runFiles?: RunFiles;
   // 01a §3.4: the config poll client; tests pass a stub (default: HTTP to cloud_base_url).
   configClient?: ConfigClient;
   // 00 M41: the hub confirm client; tests pass a stub (default: HTTP to cloud_base_url).
@@ -118,6 +121,13 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
   let stopConfirm: () => void = () => undefined;
   let current = '0';
   let phase: 'booting' | 'setup' | 'ready' = 'booting';
+  const run = opts.runFiles ?? NO_RUN_FILES;
+  // 10 A15e: boot.json at each step
+  const enter = (step: string): void => {
+    current = step;
+    run.boot(step, null);
+  };
+  enter('0');
   const config = loadHubConfig(opts.configPath);
   // 09 §6.13 H-1: a plain write, because the setup phase runs with `logger: false`, and first pairing is
   // exactly when the branch API key crosses the wire.
@@ -131,18 +141,27 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       })}\n`,
     );
   }
-  current = '1';
+  enter('1');
   deleteLeftoverPlaintext(config.data_dir);
   const db = openDb(join(config.data_dir, 'hub.sqlite'));
   let readDb: Database.Database | undefined;
   let ownerReadDb: Database.Database | undefined;
   try {
-    current = '1a';
-    await runMigrations(db, {
-      dir: migrationsDir,
-      clock: { branchNow: () => opts.wallNow() },
-      backup: makePreMigrateBackup({ db, config, secrets: cryptoSecrets }),
-    });
+    enter('1a');
+    try {
+      await runMigrations(db, {
+        dir: migrationsDir,
+        clock: { branchNow: () => opts.wallNow() },
+        backup: makePreMigrateBackup({ db, config, secrets: cryptoSecrets }),
+        beforeFile: async (name) => {
+          run.boot('1a', name); // 10 A15e: before each migration file
+        },
+      });
+    } catch (error) {
+      // 10 A3f, A4: the launcher reads db-ahead.json when the hub exits 4 (A6g)
+      if (error instanceof DbAheadError) run.dbAhead(error.user_version);
+      throw error;
+    }
     readDb = openReadOnly(join(config.data_dir, 'hub.sqlite'));
     ownerReadDb = openReadOnly(join(config.data_dir, 'hub.sqlite')); // 07 §7.1 R6: owner builds only
     const provisioned = isProvisioned(config) ? config.provisioned : undefined;
@@ -160,7 +179,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       });
       attachRouteGuards(app, deps);
       phase = 'setup';
-      current = '7';
+      enter('7');
       registerHealth(app, () => healthRead(phase, current, false, false, null, null, null, db));
       registerUiAssets(app);
       registerSetupRoutes(app, {
@@ -172,14 +191,17 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
         },
       });
       if (opts.listen === true) await app.listen({ host: '0.0.0.0', port: config.http_port });
+      // 10 A6a step 5 (HA16-20): the setup phase is ready too
+      run.ready();
+      beat.stop = () => run.cancel();
       return handle(deps, app, db, readDb, ownerReadDb, () => current, beat);
     }
     const ctx: BootContext = { config, db };
-    current = '2';
+    enter('2');
     await runStep('2', ctx);
-    current = '3';
+    enter('3');
     await runStep('3', ctx);
-    current = '3a';
+    enter('3a');
     const row = db
       .prepare('SELECT recorded_at FROM events WHERE branch_id = ? ORDER BY seq DESC LIMIT 1')
       .get(provisioned.branch_id) as { recorded_at: number } | undefined;
@@ -209,14 +231,14 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       });
     }
     registerAccessReconcile({ projections: deps.projections, writer: deps.writer, clock: deps.clock });
-    current = '4';
+    enter('4');
     const caught = deps.projections.catchUp(db, provisioned.branch_id);
     const eventsReplayed = Object.values(caught.replayed).reduce((sum, count) => sum + count, 0);
-    current = '4a';
+    enter('4a');
     void StaffDirectory.load(db);
-    current = '4b';
+    enter('4b');
     restoreEmptyStaffSessions(db, deps.writer, deps.clock, provisioned.branch_id);
-    current = '4c';
+    enter('4c');
     // 05a §5.3, §6.10: the upgrade step — after the catch-up (device_profiles is current), before the server build and
     // listen (its maps load the new profiles): 1 read, one writer.run, nothing on a later boot.
     let ownerlessPhones: string[] = [];
@@ -226,7 +248,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     // 00 M95: every device starts paused at HubStarted.hub_down_at (boot time on a first boot), before any contact.
     const hubDownAt = readHeartbeat(db, provisioned.branch_id);
     idlePause.boot(db, hubDownAt ?? deps.clock.branchNow());
-    current = '5';
+    enter('5');
     const app = buildHubServer(deps);
     const publish = publisherFor(app);
     if (publish !== undefined) publishSlot.current = publish;
@@ -238,9 +260,9 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     );
     await runStep('5', ctx);
     warmCostInputsAtBoot(app.log); // 08 Part C C8: after step 5 swapped the stored config in
-    current = '6';
+    enter('6');
     await runStep('6', ctx);
-    current = '7';
+    enter('7');
     if (!isConfirmed(config)) {
       stopConfirm = startConfirmTask({
         cloud: opts.cloudClient ?? httpCloudClient(config.cloud_base_url),
@@ -276,7 +298,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
         },
       ]);
     });
-    current = '8';
+    enter('8');
     phase = 'ready';
     const stopHeart = startHeartbeat(db, deps.clock, provisioned.branch_id);
     const stopSweep = startSweeper(deps, app.log);
@@ -296,7 +318,9 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     } catch (error) {
       app.log.error({ err: (error as Error).message }, 'billing.refund_sweep_failed');
     }
+    run.ready(); // 10 A6a step 5: boot step 8
     beat.stop = () => {
+      run.cancel();
       stopConfirm();
       stopHeart();
       stopSweep();

@@ -36,6 +36,8 @@ export async function runMigrations(
     dir: string;
     clock: Clock;
     backup?: (from: number, to: number) => Promise<void>;
+    /** 10 A5, A15e: runs before each pending file (boot writes boot.json, yields and checks for a stop) */
+    beforeFile?: (name: string) => Promise<void>;
   },
 ): Promise<{ from: number; to: number; applied: string[] }> {
   db.exec(
@@ -65,6 +67,7 @@ export async function runMigrations(
   }
   const applied: string[] = [];
   for (const file of pending) {
+    if (opts.beforeFile !== undefined) await opts.beforeFile(file.name);
     applyFile(db, file, opts.clock);
     applied.push(file.name);
   }
