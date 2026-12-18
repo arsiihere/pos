@@ -2,10 +2,8 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadHubConfig } from '../config/load.js';
-import { DEFAULT_CONFIG_PATH } from '../config/schema.js';
 import { openDb } from '../db/connection.js';
 import { apkDir, apkPath } from './routes.js';
 
@@ -131,16 +129,3 @@ function versionCodeOf(raw: string | undefined): number {
   return code;
 }
 
-const entry = process.argv[1];
-if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
-  runAppRelease({
-    configPath: process.env.POS_HUB_CONFIG ?? DEFAULT_CONFIG_PATH,
-    args: process.argv.slice(2),
-    wallNow: Date.now,
-    out: process.stdout,
-  }).catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : 'app-release failed';
-    process.stderr.write(`${message}\n`);
-    process.exit(1);
-  });
-}

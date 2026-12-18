@@ -1,7 +1,6 @@
 /// <reference types="node" />
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { DomainError } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import '@pos/events';
@@ -46,6 +45,7 @@ import { publisherFor } from '../ws/server.js';
 import { httpCloudClient, type CloudClient } from '../setup/cloud-client.js';
 import { startConfirmTask } from '../setup/confirm-task.js';
 import { registerSetupRoutes } from '../setup/provision.js';
+import { appPath } from './app-path.js';
 import { createBranchClock, type Clock } from './clock.js';
 import { createHostMatcher } from './net.js';
 import { readHeartbeat, registerHealth, startHeartbeat } from './health.js';
@@ -56,7 +56,8 @@ import type { OwnerSyncClient } from '../owner-view/cloud-client.js';
 import { noteCommitted } from '../sync/stock-version.js';
 import { cryptoSecrets } from './secrets.js';
 
-const migrationsDir = fileURLToPath(new URL('../db/migrations', import.meta.url));
+// 10 §3.1a A3c: bundle app/<v>/db/migrations, dev apps/hub/src/db/migrations.
+const migrationsDir = appPath('db/migrations');
 
 export interface BootContext {
   config: HubConfig;

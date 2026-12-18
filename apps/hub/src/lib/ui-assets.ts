@@ -2,12 +2,13 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { DomainError } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
+import { appPath } from './app-path.js';
 
 // M81: the kit is read once; only listed .css / .woff2 files are servable, so no request path can leave it.
-const KIT_DIR = fileURLToPath(new URL('../../../../packages/ui-kit/', import.meta.url));
+// 10 §3.1a A3c: found through appPath (bundle: app/<v>/ui-kit/).
+const KIT_DIR = appPath('ui-kit/');
 const TYPES: Record<string, string> = { '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
 const CACHE = 'public, max-age=31536000, immutable';
 
