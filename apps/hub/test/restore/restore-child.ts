@@ -1,0 +1,59 @@
+/// <reference types="node" />
+import { Writable } from 'node:stream';
+import { runRestoreCommand, runRestoreWorker } from '../../src/restore/command';
+import { runIssueAdminBootstrap } from '../../src/setup/issue-admin-bootstrap';
+import { FakeHost } from '../../src/host/fake';
+import { fakePidIsHub, serviceHost } from './fake-service';
+
+// 10 T14: `pos-hub restore …` as its own process, with the test PC's service (fake-service.ts) and the cut hook:
+// T14_CUT=<point> kills this process with a real SIGKILL at that checkpoint (T14_CUT_NTH=n: at its n-th pass). The
+// production entry (src/cli.ts) passes no cut hook. Time: the waits of S2 / S8 run on a virtual monotonic clock (each
+// sleep advances it by its full length and waits 1 / 50 of it), so "5 min without a child" ends in seconds.
+// T14_WORKER=1 runs as A24-L's worker.
+
+const home = process.env.POS_HUB_HOME!;
+const configPath = process.env.POS_HUB_CONFIG!;
+const cutAt = process.env.T14_CUT;
+let cutPasses = Number(process.env.T14_CUT_NTH ?? '1');
+let virtual = 0;
+const wallNow = (): number => Number(process.env.T14_WALL ?? '1762000000000') + virtual;
+const host = serviceHost({ home, configPath, wallNow });
+
+const env = {
+  home,
+  configPath,
+  host,
+  out: process.stdout,
+  input: process.stdin,
+  wallNow,
+  monoNow: () => virtual,
+  sleep: async (ms: number) => {
+    virtual += ms;
+    await new Promise((r) => setTimeout(r, Math.max(1, Math.floor(ms / 50))));
+  },
+  cut: (point: string) => {
+    process.stdout.write(`cut-point ${point}\n`);
+    if (point === cutAt && (cutPasses -= 1) === 0) process.kill(process.pid, 'SIGKILL');
+  },
+  pidIsHub: (pid: number) => fakePidIsHub(home, pid),
+  asRoot: process.env.T14_ROOT === '1',
+  workerEntry: { execPath: process.execPath, args: ['--import', 'tsx', new URL(import.meta.url).pathname], env: { T14_WORKER: '1', T14_ROOT: '0' } },
+  freeBytes: () => Number(process.env.T14_FREE ?? String(1e12)),
+  issueLink: async () => {
+    let text = '';
+    const out = new Writable({
+      write(c, _e, cb) {
+        text += String(c);
+        cb();
+      },
+    });
+    await runIssueAdminBootstrap({ configPath, wallNow, monoNow: () => virtual, host: new FakeHost(), out, reason: 'restore' });
+    return text.split('\n').filter((l) => l.startsWith('http') || l.includes('Change settings')).join('\n');
+  },
+};
+
+const argv = process.argv.slice(2);
+const code = await (process.env.T14_WORKER === '1' ? runRestoreWorker(argv, env) : runRestoreCommand(argv, env));
+const hub = host.hub();
+if (hub !== null) await hub.stop();
+process.exit(code);

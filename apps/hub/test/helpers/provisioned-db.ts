@@ -27,6 +27,8 @@ export interface ProvisionedDbOptions {
   at?: number;
   /** default 'all'; 'event_store' = only 0001 applied (boot migrates the rest, for tests of the migration steps) */
   migrate?: 'all' | 'event_store';
+  /** the event's seq (default 0, see appendHubProvisioned); 1 = as setup writes it */
+  seq?: number;
 }
 
 /** creates `<dataDir>/hub.sqlite`, migrated, holding one `HubProvisioned` of the branch (seq 0, see below); returns its path */
@@ -39,7 +41,7 @@ export async function createProvisionedDb(dataDir: string, o: ProvisionedDbOptio
   const db = openDb(path, { create: true });
   try {
     await runMigrations(db, { dir: o.migrate === 'event_store' ? eventStoreOnly() : migrationsDir, clock: fixedClock(at) });
-    appendHubProvisioned(db, { tenant, branch, at });
+    appendHubProvisioned(db, { tenant, branch, at, seq: o.seq });
   } finally {
     db.close();
   }

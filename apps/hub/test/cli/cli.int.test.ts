@@ -32,7 +32,7 @@ describe('[10 §3.1a A3e] src/cli.ts dispatcher', () => {
     );
   });
 
-  it.each(['restore', 'restore-worker', 'newer-data', 'booted'])(
+  it.each(['newer-data', 'booted'])(
     '%s is dispatched and says it is not built yet, exit 1',
     (command) => {
       const r = tsx('src/cli.ts', command);

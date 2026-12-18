@@ -22,6 +22,8 @@ export async function runIssueAdminBootstrap(o: {
   monoNow: () => number;
   host: Host;
   out: NodeJS.WritableStream;
+  /** 10 A24-S S8: `--reason restore` — issued_by 'restore'; the link with localhost and the restored advertised_host */
+  reason?: 'cli' | 'restore';
 }): Promise<{ url: string; expires_at: number }> {
   const config = loadHubConfig(o.configPath);
   if (!isProvisioned(config) || config.provisioned === undefined || config.advertised_host === undefined) {
@@ -58,9 +60,17 @@ export async function runIssueAdminBootstrap(o: {
       publish: () => undefined,
     });
     registerAccessReconcile({ projections, writer, clock });
-    const issued = writer.run((tx) => issueAdminBootstrap(tx, 'cli', { clock, ids, secrets: cryptoSecrets })).result;
+    const reason = o.reason ?? 'cli';
+    const issued = writer.run((tx) => issueAdminBootstrap(tx, reason, { clock, ids, secrets: cryptoSecrets })).result;
     const url = `http://${config.advertised_host}:${config.http_port}/admin/bootstrap#t=${issued.token}`;
     const qr = await QRCode.toString(url, { type: 'terminal', small: true });
+    if (reason === 'restore') {
+      // 10 A24-S S8: only the hosts the hub accepts (M45): localhost and the restored advertised_host
+      o.out.write(`http://localhost:${config.http_port}/admin/bootstrap#t=${issued.token}\n`);
+      if (!o.host.listOwnIPv4().includes(config.advertised_host)) {
+        o.out.write(`${config.advertised_host} is not an address of this PC: use Admin → Change settings to choose one (A25)\n`);
+      }
+    }
     o.out.write(`${url}\n${new Date(issued.expires_at).toISOString()}\n${qr}`);
     return { url, expires_at: issued.expires_at };
   } finally {

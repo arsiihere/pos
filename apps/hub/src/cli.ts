@@ -5,10 +5,10 @@ import { DEFAULT_CONFIG_PATH } from './config/schema.js';
 // because it is the entry file: in the bundle every module's import.meta.url is hub.mjs. Each subcommand is loaded on
 // demand, so `run`'s boot registrations never happen for a CLI command. `run` is the default (the launcher spawns
 // `hub.mjs run`, A6a). The dev entries src/bin/*.ts put their subcommand in front of the arguments and import this.
-// ⚠️ Stubs until their tasks build them (10 plan tasks 10a, 11b): restore, restore-worker (A24-L),
-// newer-data (A24a), booted (I-3). db-version (I-3 step d, A3g) is built (task 10a). verify-backup (A20) is built (task 8). P2 adds selftest, inspect-seq, record-update.
+// ⚠️ Stubs until their tasks build them (10 plan task 10a): newer-data (A24a), booted (I-3). restore and
+// restore-worker (A24, A24-L) are built. db-version (I-3 step d, A3g) is built (task 10a). verify-backup (A20) is built (task 8). P2 adds selftest, inspect-seq, record-update.
 
-const NOT_BUILT = ['restore', 'restore-worker', 'newer-data', 'booted'];
+const NOT_BUILT = ['newer-data', 'booted'];
 
 const USAGE =
   'usage: hub [run | issue-admin-bootstrap | app-release | restore | restore-worker | db-version | verify-backup | newer-data <file> | booted <dir> <restore_id>]';
@@ -29,12 +29,30 @@ async function dispatch(command: string, args: string[]): Promise<void> {
       monoNow: () => performance.now(),
       host: thisHost(), // 10 A1 / A6h: the operator check is the Host's (isHubOperator)
       out: process.stdout,
+      reason: args[0] === '--reason' && args[1] === 'restore' ? 'restore' : 'cli', // 10 A24-S S8
     });
     return;
   }
   if (command === 'app-release') {
     const { runAppRelease } = await import('./app-update/cli.js');
     await runAppRelease({ configPath: configPath(), args, wallNow: Date.now, out: process.stdout });
+    return;
+  }
+  if (command === 'restore' || command === 'restore-worker') {
+    // 10 A24 (pair, --pre-migrate, --abort), A24-L (Linux: root drives the service, the worker does the files)
+    const { runRestoreCommand, runRestoreWorker } = await import('./restore/command.js');
+    const { thisHost } = await import('./host/index.js');
+    const host = thisHost();
+    const env = {
+      home: process.env.POS_HUB_HOME ?? host.paths.home,
+      configPath: configPath(),
+      host,
+      out: process.stdout,
+      input: process.stdin,
+      wallNow: Date.now,
+      monoNow: () => performance.now(),
+    };
+    process.exitCode = command === 'restore' ? await runRestoreCommand(args, env) : await runRestoreWorker(args, env);
     return;
   }
   if (command === 'db-version') {

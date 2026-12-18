@@ -60,6 +60,8 @@ import { registerHostCheckSource } from '../lifecycle/host-checks.js';
 import { startHostLifecycle } from '../lifecycle/host-lifecycle.js';
 import { cryptoSecrets } from './secrets.js';
 import { thisHost } from '../host/index.js';
+import { setRestoreHeld } from '../billing/restore-hold.js';
+import { checkRestoredJson, checkRestoredLength, readRestoreHold, writeHubRestored } from '../restore/first-boot.js';
 import type { Host } from '../host/types.js';
 
 // 10 §3.1a A3c: bundle app/<v>/db/migrations, dev apps/hub/src/db/migrations.
@@ -180,6 +182,8 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
   const dbPath = join(config.data_dir, 'hub.sqlite');
   // 10 A3g (HA13-1, HA14-1): a provisioned hub never creates its live DB; only the setup phase does
   const provisionedAtStart = isProvisioned(config) ? config.provisioned : undefined;
+  // 10 A24c: an unreadable restored.json → do not start (before anything opens the DB)
+  const restored = provisionedAtStart === undefined ? null : checkRestoredJson(config.data_dir);
   if (provisionedAtStart !== undefined && dbFileMissing(dbPath)) throw new DbMissingError(dbPath);
   deleteLeftoverPlaintext(config.data_dir);
   const db = openDb(dbPath, { create: provisionedAtStart === undefined });
@@ -187,6 +191,8 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
   let ownerReadDb: Database.Database | undefined;
   try {
     // 10 A3g second guard (HA15-4), before the migrations: this branch's HubProvisioned must be in the DB
+    // 10 A24c: before the migrations, a restored DB shorter than its backup does not start (restored_db_short)
+    if (restored !== null) checkRestoredLength(db, restored);
     if (provisionedAtStart !== undefined && !hasHubProvisioned(db, provisionedAtStart.branch_id)) throw new DbMissingError(dbPath);
     await enter('1a');
     try {
@@ -281,6 +287,20 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     await enter('4');
     const caught = deps.projections.catchUp(db, provisioned.branch_id);
     const eventsReplayed = Object.values(caught.replayed).reduce((sum, count) => sum + count, 0);
+    // 10 A24c: after boot step 4, HubRestored once per restore_id, then restored.json is deleted
+    if (restored !== null) {
+      writeHubRestored({
+        db,
+        writer: deps.writer,
+        branchId: provisioned.branch_id,
+        dataDir: config.data_dir,
+        restored,
+        now: () => deps.clock.branchNow(),
+        fsyncDir: (dir) => deps.host.fsyncDir(dir),
+      });
+    }
+    // 10 A24d: the hold, read once at boot from stream hub, kept in memory (05 B-1's flag)
+    setRestoreHeld(readRestoreHold(db, provisioned.branch_id));
     await enter('4a');
     void StaffDirectory.load(db);
     await enter('4b');
