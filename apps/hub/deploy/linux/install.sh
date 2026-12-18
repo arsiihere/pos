@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# 10 §6.4 I-4: the Linux hub installer. Run as root from this folder (it reads its sibling files):
+# 10 §6.4 I-4: the Linux hub installer. It comes in the package (BR-14: <package>/deploy/linux/, with the units and the
+# pos-hub wrapper, all in its manifest); run it as root from there:
 #   sudo ./install.sh <package dir> --opens <H[:MM]> --closes <H[:MM]> [--allow-test]   first install / repair
 #   sudo ./install.sh <package dir> [--allow-test]                                     upgrade (an installed hub)
 #   sudo ./install.sh --uninstall [--delete-data]                                      remove; data kept by default
-# <package dir> = pos-hub-<version>-linux-x64/ from `node apps/hub/package-hub.mjs linux` (A7, A7a).
+# <package dir> = pos-hub-<version>-linux-x64/ from `node apps/hub/package-hub.mjs linux` (A7, A7a). The units and the
+# wrapper are installed from the package's deploy/linux/ (its root-owned copy), so they always match the package.
 #
 # Users (A24-L, A8): the service and every launcher mode that writes into POS_HUB_HOME run as `poshub`
 # (system user, no login). Root does only what needs root: the user, the folders' owners, /usr/lib/pos-hub/launcher/,
@@ -115,7 +117,8 @@ oh_flag() {
 stage_package() {
   local src=$1 tmp bad
   [ -d "$src" ] || die "$src is not a package folder (pos-hub-<version>-linux-x64/)"
-  for f in manifest.json bin/node launcher/launcher.mjs hub.mjs; do
+  for f in manifest.json bin/node launcher/launcher.mjs hub.mjs \
+    deploy/linux/pos-hub deploy/linux/pos-hub.service deploy/linux/media-posbackup.mount deploy/linux/media-posbackup.automount; do
     [ -f "$src/$f" ] || die "$src has no $f: not a hub package"
   done
   if [ -L "$INCOMING" ]; then die "$INCOMING is a symbolic link: remove it and run again"; fi
@@ -201,8 +204,9 @@ make_folders() {
   chmod 0750 "$LOG_DIR"
 }
 
+# BR-14: from the package's deploy/linux/ (the staged copy)
 install_units() {
-  local here=$1
+  local here=$1/deploy/linux
   install -m 0755 "$here/pos-hub" "$BIN"
   install -m 0644 "$here/pos-hub.service" "$here/media-posbackup.mount" "$here/media-posbackup.automount" "$UNIT_DIR/"
   # Foundation §5.8: chrony-wait before time-sync.target, 30 s so the wait fits the boot budget
@@ -237,7 +241,7 @@ clock_checks() {
 # ---- modes --------------------------------------------------------------------------------------------------
 
 install_mode() {
-  local src=$1 here=$2 opens_at=$3 closes_at=$4 allow_test=$5 seed hours opens closes maint while_open code stamp
+  local src=$1 opens_at=$2 closes_at=$3 allow_test=$4 seed hours opens closes maint while_open code stamp
   [ -n "$opens_at" ] && [ -n "$closes_at" ] || die "a first install needs the opening hours: --opens <H[:MM]> --closes <H[:MM]> (e.g. --opens 12 --closes 3 for 12:00 to 03:00)"
   hours=$(oh_seed "$(oh_flag "$opens_at")" "$(oh_flag "$closes_at")") || die "--opens / --closes take a time of day, H or H:MM from 0 to 24"
   read -r opens closes maint while_open <<<"$hours"
@@ -254,7 +258,7 @@ install_mode() {
   make_folders
   step "3. launcher, pos-hub command, units"
   install_launcher "$PKG"
-  install_units "$here"
+  install_units "$PKG"
   step "4. hub build and settings (launcher install --seed, as $HUB_USER)"
   stamp=$(date +%Y%m%d-%H%M%S)
   code=0
@@ -458,8 +462,7 @@ EOF
 }
 
 main() {
-  local here pkg_src='' opens_at='' closes_at='' allow_test='' uninstall=0 delete_data=0
-  here=$(dirname "$(readlink -f "$0")")
+  local pkg_src='' opens_at='' closes_at='' allow_test='' uninstall=0 delete_data=0
   while [ $# -gt 0 ]; do
     case $1 in
       --opens) [ $# -ge 2 ] || usage; opens_at=$2; shift 2 ;;
@@ -484,7 +487,7 @@ main() {
       if [ -n "$opens_at$closes_at" ]; then warn "an installed hub keeps its opening hours: --opens / --closes ignored"; fi
       upgrade_mode "$pkg_src" "$allow_test"
     else
-      install_mode "$pkg_src" "$here" "$opens_at" "$closes_at" "$allow_test"
+      install_mode "$pkg_src" "$opens_at" "$closes_at" "$allow_test"
     fi
   fi
   if [ ${#WARNINGS[@]} -gt 0 ]; then

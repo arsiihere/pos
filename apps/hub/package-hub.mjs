@@ -4,6 +4,7 @@
 //   --build <n>  a release build: n = deploy/BUILD, clean tree, n above the last build packaged into <out>; the target
 //                OS's Node binary from nodejs.org, checked against SHASUMS256.txt (same version as the running Node).
 //   --test       build n (default 1), dirty tree allowed, the running Node binary copied (no download), manifest.test.
+// linux also carries deploy/linux/ (install.sh + units + pos-hub, BR-14).
 // Fails when any part is missing: a native for the OS, the migrations, the ui-kit, any client build client-dist.ts serves.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -181,6 +182,13 @@ async function main() {
     fail(`${native.argon2} is not installed (pnpm-workspace.yaml supportedArchitectures, HA16-6)`);
   }
   cpSync(argon2Platform, join(partial, 'node_modules', native.argon2), { recursive: true, dereference: true });
+
+  // BR-14 (I-4): the Linux installer travels in the package: deploy/linux/ (install.sh, the units, the pos-hub wrapper)
+  if (os === 'linux') {
+    for (const f of ['install.sh', 'pos-hub.service', 'media-posbackup.mount', 'media-posbackup.automount', 'pos-hub'])
+      copyFile(join(HUB_DIR, 'deploy/linux', f), join(partial, 'deploy/linux', f));
+    for (const f of ['install.sh', 'pos-hub']) chmodSync(join(partial, 'deploy/linux', f), 0o755);
+  }
 
   // migrations, ui-kit (only what ui-assets.ts serves), client builds
   const migrations = readdirSync(join(HUB_DIR, 'src/db/migrations')).filter((f) => f.endsWith('.sql'));

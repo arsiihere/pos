@@ -132,6 +132,21 @@ describe('[10 §6.2 T0] the packaged --test folder', () => {
     expect(files.some((f) => f.startsWith('client/dist/owner/'))).toBe(false);
   });
 
+  it('BR-14: linux carries deploy/linux/ (install.sh, the units, the pos-hub wrapper) as in the checkout, in the manifest; win32 does not', () => {
+    const dir = pkg('linux');
+    const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as { files: Record<string, unknown> };
+    for (const f of ['install.sh', 'pos-hub.service', 'media-posbackup.mount', 'media-posbackup.automount', 'pos-hub']) {
+      const rel = `deploy/linux/${f}`;
+      expect(manifest.files[rel], rel).toBeDefined();
+      expect(readFileSync(join(dir, rel), 'utf8'), rel).toBe(readFileSync(join(HUB, rel), 'utf8'));
+    }
+    for (const f of ['install.sh', 'pos-hub']) expect(statSync(join(dir, 'deploy/linux', f)).mode & 0o777, f).toBe(0o755);
+    expect(walk(dir).filter((f) => f.startsWith('deploy/')).sort()).toEqual(
+      ['install.sh', 'media-posbackup.automount', 'media-posbackup.mount', 'pos-hub', 'pos-hub.service'].map((f) => `deploy/linux/${f}`),
+    );
+    expect(walk(pkg('win32')).some((f) => f.startsWith('deploy/'))).toBe(false);
+  });
+
   it('win32: pos-hub.exe, hub.mjs, only the win32 natives (packaged on Linux, HA16-6), no usb-child.mjs', () => {
     const files = walk(pkg('win32'));
     expect(files).toContain('pos-hub.exe');

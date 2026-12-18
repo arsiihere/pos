@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,7 +55,10 @@ if (mode === 'upgrade') {
 process.exit(9);
 `;
 
-function stubPackage(root: string, opts: { version?: string; tag?: string; os?: string } = {}): string {
+const DEPLOY_FILES = ['install.sh', 'pos-hub.service', 'media-posbackup.mount', 'media-posbackup.automount', 'pos-hub'];
+
+/** BR-14: a package carries deploy/linux/ (package-hub.mjs linux); `unitTag` marks its units to tell them apart */
+function stubPackage(root: string, opts: { version?: string; tag?: string; os?: string; unitTag?: string; noDeploy?: boolean } = {}): string {
   const pkg = join(root, 'src', `pos-hub-${opts.version ?? '0.3.0'}-linux-x64`);
   mkdirSync(join(pkg, 'bin'), { recursive: true });
   mkdirSync(join(pkg, 'launcher'), { recursive: true });
@@ -64,6 +67,13 @@ function stubPackage(root: string, opts: { version?: string; tag?: string; os?: 
   writeFileSync(join(pkg, 'bin/node'), `#!/bin/sh\nexec '${process.execPath}' "$@"\n`);
   chmodSync(join(pkg, 'bin/node'), 0o755);
   writeFileSync(join(pkg, 'launcher/launcher.mjs'), `const TAG = ${JSON.stringify(opts.tag ?? 'a')};\n${STUB_LAUNCHER}`);
+  if (opts.noDeploy !== true) {
+    mkdirSync(join(pkg, 'deploy/linux'), { recursive: true });
+    for (const f of DEPLOY_FILES) copyFileSync(join(DIR, f), join(pkg, 'deploy/linux', f));
+    if (opts.unitTag !== undefined)
+      for (const f of ['pos-hub.service', 'media-posbackup.mount', 'media-posbackup.automount', 'pos-hub'])
+        writeFileSync(join(pkg, 'deploy/linux', f), `${readFileSync(join(DIR, f), 'utf8')}# ${opts.unitTag}\n`);
+  }
   return pkg;
 }
 
@@ -73,8 +83,11 @@ function newRoot(): string {
   return r;
 }
 
-function run(root: string, args: string[], o: { input?: string; env?: Record<string, string> } = {}) {
-  const res = spawnSync('bash', [SCRIPT, ...args], {
+/** BR-14: install.sh runs from the package (`<pkg>/deploy/linux/install.sh`); `script` for another copy */
+function run(root: string, args: string[], o: { input?: string; env?: Record<string, string>; script?: string } = {}) {
+  const pkgArg = args.find((a) => !a.startsWith('--') && existsSync(join(a, 'deploy/linux/install.sh')));
+  const script = o.script ?? (pkgArg === undefined ? SCRIPT : join(pkgArg, 'deploy/linux/install.sh'));
+  const res = spawnSync('bash', [script, ...args], {
     env: { ...process.env, POS_HUB_TEST_PREFIX: join(root, 'fs'), ...o.env },
     input: o.input ?? '',
     encoding: 'utf8',
@@ -166,8 +179,8 @@ describe('[10 A9c, T24] install.sh opening hours = the case table', () => {
 describe('[10 I-4] install.sh in a test root', () => {
   it('first install: root-owned package copy, launcher, wrapper, units, chrony drop-in, `launcher install --seed` with the hours, enable + start', () => {
     const root = newRoot();
-    const pkg = stubPackage(root);
-    const res = run(root, [pkg, '--opens', '12', '--closes', '3']);
+    const pkg = stubPackage(root, { unitTag: 'from the package' });
+    const res = run(root, [pkg, '--opens', '12', '--closes', '3'], { script: SCRIPT });
     expect(res.out).toContain('Open http://localhost:3000/setup');
     expect(res.code).toBe(0);
 
@@ -181,10 +194,13 @@ describe('[10 I-4] install.sh in a test root', () => {
     expect(mode(join(launcher, 'node'))).toBe(0o755);
     expect(readFileSync(join(launcher, 'launcher.mjs'), 'utf8')).toBe(readFileSync(join(pkg, 'launcher/launcher.mjs'), 'utf8'));
     expect(existsSync(`${launcher}.prev`)).toBe(false);
-    expect(readFileSync(fsOf(root, 'usr/bin/pos-hub'), 'utf8')).toBe(readFileSync(join(DIR, 'pos-hub'), 'utf8'));
+    // BR-14: the wrapper and the units are the package's own (its root-owned copy), whichever install.sh ran
+    expect(readFileSync(fsOf(root, 'usr/bin/pos-hub'), 'utf8')).toBe(readFileSync(join(pkg, 'deploy/linux/pos-hub'), 'utf8'));
+    expect(readFileSync(fsOf(root, 'usr/bin/pos-hub'), 'utf8')).toContain('# from the package');
     expect(mode(fsOf(root, 'usr/bin/pos-hub'))).toBe(0o755);
     for (const u of ['pos-hub.service', 'media-posbackup.mount', 'media-posbackup.automount'])
-      expect(readFileSync(fsOf(root, `etc/systemd/system/${u}`), 'utf8')).toBe(readFileSync(join(DIR, u), 'utf8'));
+      expect(readFileSync(fsOf(root, `etc/systemd/system/${u}`), 'utf8')).toBe(readFileSync(join(pkg, 'deploy/linux', u), 'utf8'));
+    for (const f of ['deploy/linux/install.sh', 'deploy/linux/pos-hub.service']) expect(mode(join(incoming, f)) & 0o022).toBe(0);
     expect(readFileSync(fsOf(root, 'etc/systemd/system/chrony-wait.service.d/pos-hub.conf'), 'utf8')).toContain('[Service]\nTimeoutStartSec=30s\n');
     expect(mode(fsOf(root, 'var/lib/pos-hub'))).toBe(0o750);
     expect(mode(fsOf(root, 'etc/pos-hub'))).toBe(0o750);
@@ -233,6 +249,27 @@ describe('[10 I-4] install.sh in a test root', () => {
     expect(lres.code).not.toBe(0);
     expect(lres.out).toContain('link or special file');
     expect(readdirSync(fsOf(ln, 'var/lib/pos-hub-incoming'))).toEqual([]);
+    // BR-14: a package without deploy/linux/ (an older package-hub.mjs) is not a Linux hub package
+    const nd = newRoot();
+    const nres = run(nd, [stubPackage(nd, { noDeploy: true }), '--opens', '12', '--closes', '3']);
+    expect(nres.code).not.toBe(0);
+    expect(nres.out).toMatch(/has no deploy\/linux\/\S+: not a hub package/);
+    expect(existsSync(fsOf(nd, 'var/lib/pos-hub-incoming'))).toBe(false);
+  });
+
+  it('BR-14: run from the package folder itself (sudo ./install.sh <package> from <package>/deploy/linux)', () => {
+    const root = newRoot();
+    const pkg = stubPackage(root);
+    const res = spawnSync('bash', ['./install.sh', pkg, '--opens', '12', '--closes', '3'], {
+      cwd: join(pkg, 'deploy/linux'),
+      env: { ...process.env, POS_HUB_TEST_PREFIX: join(root, 'fs') },
+      input: '',
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    expect(`${res.stdout}${res.stderr}`).toContain('Open http://localhost:3000/setup');
+    expect(res.status).toBe(0);
+    expect(readFileSync(fsOf(root, 'etc/systemd/system/pos-hub.service'), 'utf8')).toBe(readFileSync(join(DIR, 'pos-hub.service'), 'utf8'));
   });
 
   it('A6d: the same installer again keeps no launcher.prev; another launcher → the installed one becomes launcher.prev; a repair stops the service first', () => {
