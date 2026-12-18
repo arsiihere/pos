@@ -66,8 +66,8 @@ describe('[07 §5.2, T11] OwnerSyncReset → audit owner_sync_reset', () => {
     counter.reset();
     hub.deps.writer.run((tx) => tx.append([draft(hub!, 'HubStarted', { hub_down_at: null, hub_up_at: 1, events_replayed: 0, missed_fires: 0, boot_ms: 1 }, null)]));
     const plain = counter.count;
-    expect(plain).toBe(24); // the 00 pipeline + one checkpoint upsert per registered projection; no 07 projection (R1)
-    expect(reset).toBe(25);
+    expect(plain).toBe(25); // ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE (00 M48, one per registered projection per append); the 00 pipeline + one checkpoint upsert per registered projection; no 07 projection (R1)
+    expect(reset).toBe(26); // ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE
     expect(reset - plain).toBe(1); // the audit fold's one INSERT; nothing else folds it
   });
 });

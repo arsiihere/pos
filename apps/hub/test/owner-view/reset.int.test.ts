@@ -70,7 +70,7 @@ describe('[07 §6.2, T26] Reset owner sync', () => {
     cloud.answers.push({ kind: 'ok', generation: 2 });
     const counter = statementCounter(hub.deps.db);
     await ownerSync(hub.app).reset({ reason: 'admin', actor_id: 'S_MGR', device_id: device.deviceId });
-    expect(counter.count).toBe(27);
+    expect(counter.count).toBe(28); // ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE (00 M48, one per registered projection per append)
   });
 
   it('without close-business-day → 403 and the cloud is never called', async () => {
