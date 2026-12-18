@@ -23,6 +23,13 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 | 13 | Host checks, clock, quiet | in build branch | lane-10/host-checks | AD-5; Linux-only checks amber "not checked"; Windows queries for S2 |
 | 14 | Runbooks | done (lane pushed) | lane-10/runbooks | `docs/runbooks/RB-5-hub-install.md`, `docs/runbooks/RB-7-hub-restore.md` (§7.6 names them `hub-install.md` / `hub-restore.md`: names per plan task 14); L1–L15 table with dates in RB-5 §11 (filled by task 15); "(text to confirm)" marks Windows / BIOS / router words and texts not in code |
 | 12 | Linux script | lane pushed | lane-10/linux-script | AD-11; `install.sh` + units, run in a test root (`test/deploy/linux-install.int.test.ts`), shellcheck in gate.yml's checks job; L16 waits for the first Linux hub (L-15) |
+| BR-1 | A22a boot backup since the last closing | lane pushed | lane-10/br-hub | `lastClosingAt` (opening-hours.ts); per destination, the 6 h retry wait still holds; 60-day simulation row "mid-day catch-up" (gap was ~42 h) |
+| BR-2 | A15e setup phase writes `boot.json` step 8 | lane pushed | lane-10/br-hub | `/health` in setup keeps its step |
+| BR-3 | A30 `disk_encryption` refused → amber "not read" | lane pushed | lane-10/br-hub | PowerShell `try/catch` → `{ Refused: true }`, exit 0; a failing query reads "not read" too; never red |
+| BR-4 | `BACKUP_VOLUME` no stick → "not found" | lane pushed | lane-10/br-hub | `[]` + `exit 0`; Windows run of the new text is for S2 / the pilot box |
+| BR-7 | `pos-hub support use-folder` | lane pushed | lane-10/br-hub | `src/restore/support.ts`, `support` / `support-worker` in `cli.ts` (not in USAGE); test `test/restore/t14-support.int.test.ts`; RB-7 §8 uses it |
+| BR-12 | restart at the next `quiet.ok` after `SetHubAddress` | lane pushed | lane-10/br-hub | `startAddressRestart` (hub-address.ts) at boot step 8, checks every minute only while a change waits; command result unchanged |
+| BR-16 | Confirm button "Confirm (an empty box = none found)" | lane pushed | lane-10/br-hub | string table only (`admin.restore.none_found`, `number_invalid`); RB-7 §5 |
 | 15 | Live checks L1–L15 | not started | | |
 | R | Rehearsal | not started | | ≈ Fri 12 Feb 2027 |
 

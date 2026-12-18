@@ -116,8 +116,8 @@ A manager who may close the business day signs in (the link from §4 step 9), an
    - "Highest receipt number on paper": the number on the newest receipt you found.
    - "Highest credit note number on paper": the number on the newest credit note.
 4. Both numbers found → **Confirm numbers**.
-   Only one found → type it, leave the other box empty, press **None found (empty boxes)**.
-   Nothing found at all → both empty, **None found (empty boxes)**.
+   Only one found → type it, leave the other box empty, press **Confirm (an empty box = none found)**.
+   Nothing found at all → both empty, **Confirm (an empty box = none found)**.
    - **Never "None found" for the receipts after a second restore of the same branch** (HA17-6): read the paper
      receipts and type the highest number. (If the branch never printed a credit note, the credit box may stay empty;
      text to confirm with the owner.)
@@ -127,7 +127,7 @@ A manager who may close the business day signs in (the link from §4 step 9), an
    - "The date could not be checked. Confirm that you found no paper receipt or credit note." → same.
    - "This number is much higher than the hub's numbers. Check it on the receipt." → check the receipt; right →
      **Yes, the number is right**; a typo → correct the box.
-   - "Type a whole number in each box, or leave it empty and press None found." → only digits.
+   - "Type a whole number in each box, or leave it empty and press Confirm (an empty box = none found)." → only digits.
 6. "Confirmed. Billing continues; the next receipt number is <n>." → done. The next receipts jump to a much higher
    number on purpose (at least 10 000 above every number found). That is correct; tell the cashier.
    "This hub is not waiting for a restore Confirm." → it was already confirmed.
@@ -186,83 +186,55 @@ An upgrade failed and the installer started going back to the old version, but i
 2. When the installer says "Went back to <version>" (or the hub runs again), run the restore again (§4) if it is
    still needed.
 3. "The go-back failed again after it switched: call support" or any "call support" → call support. The developer
-   clears the go-back (§8 step 9) and then a pair restore works.
+   clears the go-back (§8 step 5) and then a pair restore works.
 
-## 8. Developer only: support step for an older or newer data folder (A24f, until L-14)
+## 8. Developer only: support step for an older or newer data folder (A24f, BR-7, until L-14)
 
 Use when §1 question 2 found a folder with data the backup lacks, and the owner decided to work on that folder
-instead of the backup (or after a restore, to go back to the earlier folder). Never by restaurant staff. Always
-`hold: true`: the hub sells nothing until Confirm with the paper numbers.
+instead of the backup (or after a restore, to go back to the earlier folder). Never by restaurant staff. The command
+always holds the hub (`hold: true`): it sells nothing until Confirm with the paper numbers (§5).
 
 **Before you start**
-- AnyDesk into the hub PC; PowerShell **as Administrator**.
-- Bring a `sqlite3.exe` (from sqlite.org, version ≥ 3.37) into `C:\support\` — read only copies with it, never the
-  live files.
-- No other hub command may run: `C:\ProgramData\PosHub\run\operator.json` must not exist (close every other
-  Terminal and the installer). The spec asks for the operator lock (A6i) here; no command takes it for a hand step
-  today (see the note at the end), so this check is the stand-in.
+- AnyDesk into the hub PC; PowerShell **as Administrator**. Close every other Terminal and the installer: the
+  command takes the operator lock (A6i) and refuses with `OPERATOR_BUSY` while another hub command runs.
+- The **newest** backup pair of this branch (the stick's `pos-backups\`, §3) and the key card.
 
 **Steps**
-1. Stop the hub and wait for STOPPED:
-   ```powershell
-   sc.exe stop PosHub; do { Start-Sleep 2; $s = (sc.exe query PosHub | Select-String STATE) } until ("$s" -match 'STOPPED'); $s
-   ```
-2. List the data folders and the live one:
+1. List the data folders and the live one (to name the chosen folder):
    ```powershell
    $home_ = 'C:\ProgramData\PosHub'
    Get-ChildItem $home_ -Directory | Where-Object { $_.Name -match '^data(-.*)?$' } | Select Name, LastWriteTime
    (Get-Content "$home_\config.json" -Raw | ConvertFrom-Json).data_dir
-   Get-ChildItem "$home_\run" -Filter restore-in-progress; Get-Content "$home_\run\upgrade.json" -ErrorAction SilentlyContinue
    ```
-3. For **every** data folder (one at a time): copy its DB set (all three files) to a scratch folder and read it there.
+2. Run the support command with the chosen folder and the pair; type the key from the key card when asked:
    ```powershell
-   $f = 'data'   # then each data-<id>
-   $c = "C:\support\check-$f"; New-Item -ItemType Directory -Force $c | Out-Null
-   Copy-Item "$home_\$f\hub.sqlite*" $c        # hub.sqlite, hub.sqlite-wal, hub.sqlite-shm together
-   C:\support\sqlite3.exe "$c\hub.sqlite" "PRAGMA integrity_check; SELECT DISTINCT branch_id FROM events; SELECT MAX(seq), (SELECT recorded_at FROM events ORDER BY seq DESC LIMIT 1) FROM events; SELECT series, MAX(number) FROM invoices GROUP BY series; SELECT series, MAX(floor) FROM invoice_number_floors GROUP BY series; SELECT payload FROM events WHERE stream_type='hub' AND event_type='HubRestored' ORDER BY seq DESC LIMIT 1;"
-   Get-Content "$home_\$f\restored.json" -ErrorAction SilentlyContinue
+   pos-hub support use-folder "$home_\data" E:\pos-backups\pos-<branch>-<YYYYMMDD>-<HHmm>.sqlite.enc E:\pos-backups\pos-<branch>-<YYYYMMDD>-<HHmm>.config.enc
    ```
-   Write down per folder: branch, `MAX(seq)`, newest `recorded_at`, highest `sale` / `credit` number, highest `sale` /
-   `credit` floor, the `prior` of its newest `HubRestored` and of any `restored.json`. A folder whose
-   `integrity_check` is not `ok` or that cannot be opened goes into `unread` (its folder name). Only folders of **this
-   branch** count for the numbers. Delete `C:\support\check-*` afterwards (they hold sales data).
-   The backup pair cannot be read directly (no decrypt command). Its numbers are in the folder a restore of it made
-   (`data-<id>` of that restore); if it was never restored on this PC, put nothing for it and rely on the paper numbers
-   at Confirm.
-4. `prior` = per series (`sale`, `credit`) the highest `max` and the highest `floor` over every folder and every
-   `prior` found in step 3 (`null` when none).
-5. Into the **chosen folder** write `restored.json` (UTF-8, no BOM; `restore_id` new and never used before;
-   `backup_max_seq` = that folder's own `MAX(seq)` (≥ 1); `backup_at` = its newest `recorded_at` in Unix ms):
-   ```powershell
-   $chosen = "$home_\data"   # the folder the owner chose
-   $rj = '{"restore_id":"support-20270210-1","mode":"pair","hold":true,"backup_max_seq":4711,"backup_at":1770000000000,"prior":{"sale":{"max":1200,"floor":null},"credit":{"max":14,"floor":null},"unread":[]}}'
-   [IO.File]::WriteAllText("$chosen\restored.json.tmp", $rj); Move-Item -Force "$chosen\restored.json.tmp" "$chosen\restored.json"
-   ```
-6. Keep `config.json` and change **only** `data_dir` to the chosen folder. The spec says with `launcher config`
-   (A9a), but the built `launcher config --set` refuses `data_dir` (AD-7: `maintenance_hour`, `opening_hours` only),
-   so by hand, temp + rename:
-   ```powershell
-   Copy-Item "$home_\config.json" "$home_\config.json.before-support-$(Get-Date -f yyyyMMddHHmm)"
-   $cfg = Get-Content "$home_\config.json" -Raw | ConvertFrom-Json
-   $cfg.data_dir = $chosen
-   [IO.File]::WriteAllText("$home_\config.json.new", ($cfg | ConvertTo-Json -Depth 20 -Compress)); Move-Item -Force "$home_\config.json.new" "$home_\config.json"
-   (Get-Content "$home_\config.json" -Raw | ConvertFrom-Json).data_dir
-   ```
-   The `config.json.before-support-*` copy holds the branch key and the backup key: delete it once the hub runs.
-7. Last, in this order: if `run\upgrade.json` says `"phase":"going_back"` remove it; then remove
-   `run\restore-in-progress` if it exists.
+   It checks everything before it changes anything (the folder is a data folder of this PC with a readable DB of the
+   config's branch; the pair decrypts with the key and is of that branch), then: stops the service; reads `prior` (per
+   series the highest receipt / credit-note number and stored floor) from **every** data folder on the PC, each through
+   a copy, and from the pair (decrypted into a temporary `support-<id>.tmp` folder, deleted at the end); writes
+   `restored.json { hold: true, … }` into the chosen folder; changes **only** `data_dir` in `config.json` (A9a); removes
+   `run\upgrade.json` if it says `going_back`, then `run\restore-in-progress`; starts the service.
+3. The last line is JSON. `"msg":"support_use_folder_done"` → done. Refusals change nothing:
+   - `usage` → the form of step 2 (three paths).
+   - `support_not_a_data_folder` → the folder is not `data` / `data-*` in `C:\ProgramData\PosHub`, or has no `hub.sqlite`.
+   - `support_folder_unreadable` → that folder's DB is damaged or of another branch: choose another folder.
+   - `restore_key_invalid` → type the key again from the card; `restore_backup_unreadable` → wrong key, a damaged pair,
+     or a pair of another branch: use the newest good pair of this branch.
+   - `restore_config_unreadable` → the config has no branch yet (a restore cut before its config write): run the same
+     restore again (§4) instead.
+   - `RESTORE_HUB_RUNNING` → the service did not stop in 60 s: §6.
+4. Admin home shows the restore banner and "Confirm the restore"; the manager does §5 with the paper numbers.
+5. Only to clear an open go-back for a pair restore (§7 step 3), without changing folders: with the service stopped
+   (`sc.exe stop PosHub`), remove `run\upgrade.json` when it says `going_back`, start the service, then the pair restore (§4):
    ```powershell
    if ((Get-Content "$home_\run\upgrade.json" -Raw -ErrorAction SilentlyContinue) -match '"going_back"') { Remove-Item "$home_\run\upgrade.json" }
-   Remove-Item "$home_\run\restore-in-progress" -ErrorAction SilentlyContinue
+   sc.exe start PosHub
    ```
-8. `sc.exe start PosHub`. Admin home shows the restore banner and "Confirm the restore"; the manager does §5 with the
-   paper numbers. `restored.json` disappears from the folder once the hub has booted (it became `HubRestored`).
-9. Only to clear an open go-back for a pair restore (§7 step 3): with the service stopped, remove `run\upgrade.json`
-   (step 7's first line), start the service, then the pair restore (§4).
 
-Linux (after the pilot): the same with `sudo systemctl stop pos-hub`, folders under `/var/lib/pos-hub/`, the config
-`/etc/pos-hub/config.json`, every file written **as `poshub`** (`sudo -u poshub …`), backup files copied into
-`/var/lib/pos-hub/restore-in/` before `sudo pos-hub restore <db.enc> <config.enc>` (A24-L).
+Linux (after the pilot): `sudo pos-hub support use-folder /var/lib/pos-hub/data <db.enc> <config.enc>` with the pair
+copied into `/var/lib/pos-hub/restore-in/` first (the file half runs as `poshub`, A24-L).
 
 ## 9. Developer only: old data folders (A24-P, L-15)
 
@@ -277,7 +249,9 @@ Clean up by hand, only:
    ```powershell
    C:\support\sqlite3.exe "C:\support\check-old\hub.sqlite" "ATTACH 'C:\support\check-live\hub.sqlite' AS live; SELECT COUNT(*) FROM main.events WHERE event_id NOT IN (SELECT event_id FROM live.events);"
    ```
-   (both copied with all three files, as §8 step 3). `0` → the folder may go.
+   (both copied with all three files: `hub.sqlite`, `-wal`, `-shm`, into `C:\support\check-<name>\`; bring a
+   `sqlite3.exe` ≥ 3.37 from sqlite.org into `C:\support\` and read only the copies; delete the copies afterwards,
+   they hold sales data). `0` → the folder may go.
 4. Move the whole folder (all files together) to an external disk first; delete it from the PC only after the owner
    agrees. Write the date and folder here:
 
