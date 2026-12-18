@@ -15,6 +15,7 @@ import { noneAdapter } from '../../src/billing/fiscal/none';
 import { registerFiscalAdapter, resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { registerBillKindApply, resetBillKindApplies } from '../../src/billing/kinds/seam';
 import type { BillView } from '../../src/billing/queries/bill';
+import { setRestoreHeld } from '../../src/billing/restore-hold';
 import type { CommandCtx, CommandDef } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { billingProjection } from '../../src/billing/projections/billing';
@@ -730,6 +731,30 @@ describe('[05 v1.0.97 B-1] the three numbering sites go through nextInvoiceNumbe
     expect(returned!.number).toBe(10_008); // return-items
     const reopened = ok(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id: b.bill_id, reason_code: 'wrong_payment_mode' }));
     expect(ofType(reopened, 'InvoiceCredited').map((e) => (e.payload as { number: number }).number)).toEqual([10_009]); // reopen-bill
+  });
+});
+
+describe('[05 v1.0.97 B-1; 10 A24d] while the restore hold is on, sale, return and reopen are all refused 409 RESTORE_HOLD', () => {
+  it('held: CloseSplit, the return\'s approve and ReopenBill → RESTORE_HOLD, no invoice written; released: the close goes through', async () => {
+    await start();
+    const b = await closedT7();
+    const asked = ok(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: b.lines.paye, units: 1 }], reason_code: 'cold' }));
+    const { alert_id } = asked.result!['pending'] as { alert_id: string };
+    const second = t7();
+    ok(await pay({ seating_id: second.seating_id }, 'cash', 662_400));
+    const invoices = () => one('SELECT COUNT(*) FROM invoices') as number;
+    const before = invoices();
+    setRestoreHeld(true);
+    try {
+      refused(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: { seating_id: second.seating_id }, split_no: 1, expected_total_minor: 662_400 }), 409, 'RESTORE_HOLD');
+      refused(await answer(hub, manager, alert_id, 'approve'), 409, 'RESTORE_HOLD');
+      refused(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id: b.bill_id, reason_code: 'wrong_payment_mode' }), 409, 'RESTORE_HOLD');
+      expect(invoices()).toBe(before);
+    } finally {
+      setRestoreHeld(false);
+    }
+    ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: { seating_id: second.seating_id }, split_no: 1, expected_total_minor: 662_400 }));
+    expect(invoices()).toBe(before + 1);
   });
 });
 

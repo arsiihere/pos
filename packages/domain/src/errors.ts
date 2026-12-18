@@ -226,6 +226,7 @@ export const ErrorCatalogue = {
   // 07 v0.9.1 §9 (owner R3-m-2; foundation v1.19 §6.2, the first 413 row): the cloud owner-days ingest's body limit,
   // details { limit_bytes } (1 048 576 compressed from bodyLimit; 8 388 608 decoded from the gzip parser)
   PAYLOAD_TOO_LARGE: { status: 413 },
+  RESTORE_HOLD: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;
