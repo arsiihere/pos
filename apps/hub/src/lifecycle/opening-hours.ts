@@ -20,6 +20,35 @@ function openLength(oh: OpeningHours): number {
   return length === 0 ? 24 : length;
 }
 
+const TIME = /^(\d{1,2}):(\d{2})$/;
+
+/** "H:MM" / "HH:MM", 0:00–24:00 → minutes after midnight (24:00 = 1440) */
+function minutesOf(text: string): number {
+  const m = TIME.exec(text.trim());
+  if (m === null) throw new Error(`opening hours: "${text}" is not H:MM`);
+  const [h, min] = [Number(m[1]), Number(m[2])];
+  if (h > 24 || min > 59 || (h === 24 && min !== 0)) throw new Error(`opening hours: "${text}" is not a time of day`);
+  return h * 60 + min;
+}
+
+/**
+ * A9c: the installer page's "opens at" / "closes at" rounded OUTWARDS to whole hours (opening down, closing up).
+ * A closing time at or before the opening time closes after midnight; equal times, or a closed gap that the rounding
+ * swallows, = open 24 h (`opens` = `closes`). The installer's Pascal (deploy/windows/opening-hours.iss) does the same,
+ * both checked against test/lifecycle/opening-hours-cases.txt (T24).
+ */
+export function roundOpeningHours(opensAt: string, closesAt: string): OpeningHours {
+  const open = minutesOf(opensAt) % 1440;
+  const close = minutesOf(closesAt) % 1440;
+  const opens = Math.floor(open / 60);
+  const length = mod24min(close - open);
+  if (length === 0) return { opens, closes: opens };
+  const hours = Math.ceil(((open % 60) + length) / 60);
+  return { opens, closes: hours >= 24 ? opens : mod24(opens + hours) };
+}
+
+const mod24min = (m: number): number => ((m % 1440) + 1440) % 1440;
+
 /** the hour `h:00–h+1:00` lies inside the open period */
 export function isOpenHour(oh: OpeningHours, h: number): boolean {
   return mod24(h - oh.opens) < openLength(oh);

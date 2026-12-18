@@ -2,8 +2,9 @@
 // midnight, `opens` = `closes` = open 24 h. Active hours = the open period capped at 18 h ending at closing;
 // `maintenance_hour` = 4 if 04:00–05:00 is closed, else the first full closed hour after closing; no full closed hour
 // (open 24 h) → 4, and the backup runs while the restaurant may be open.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { activeHours, isOpenHour, maintenanceHour, nextClosedPeriod } from '../../src/lifecycle/opening-hours';
+import { activeHours, isOpenHour, maintenanceHour, nextClosedPeriod, roundOpeningHours } from '../../src/lifecycle/opening-hours';
 
 describe('[10 A9c] opening hours', () => {
   it('12–3 (past midnight): open 12:00 to 03:00 next day; maintenance 4; active 12–3; next closed 03–12', () => {
@@ -41,4 +42,36 @@ describe('[10 A9c] opening hours', () => {
     expect(activeHours({ opens: 6, closes: 3 })).toEqual({ start: 9, end: 3 });
     expect(activeHours({ opens: 9, closes: 22 })).toEqual({ start: 9, end: 22 });
   });
+});
+
+// T24: the installer page's rounding outwards and the derived values, from the case table the installer's Pascal is
+// checked against too (Windows installer job), so the two implementations cannot drift apart.
+const CASES = readFileSync(new URL('./opening-hours-cases.txt', import.meta.url), 'utf8')
+  .split(/\r?\n/)
+  .map((line) => line.trim())
+  .filter((line) => line !== '' && !line.startsWith('#'))
+  .map((line) => line.split('|').map((part) => part.trim().split(/\s+/)));
+
+describe('[10 A9c, T24] the installer page: rounding outwards, active hours, maintenance_hour (shared case table)', () => {
+  it('the table has valid and invalid rows', () => {
+    expect(CASES.filter((c) => c[1]?.[0] === 'invalid').length).toBeGreaterThan(3);
+    expect(CASES.filter((c) => c.length === 4).length).toBeGreaterThan(15);
+  });
+
+  for (const [input, ...rest] of CASES) {
+    const [opensAt, closesAt] = input as [string, string];
+    if (rest[0]?.[0] === 'invalid') {
+      it(`${opensAt} – ${closesAt} is refused`, () => {
+        expect(() => roundOpeningHours(opensAt, closesAt)).toThrow(/opening hours/);
+      });
+      continue;
+    }
+    const [[opens, closes], [start, end], [hour, whileOpen]] = rest.map((part) => part.map(Number)) as number[][];
+    it(`${opensAt} – ${closesAt} → ${opens}–${closes}, active ${start}–${end}, maintenance ${hour}${whileOpen ? ' (while open)' : ''}`, () => {
+      const oh = roundOpeningHours(opensAt, closesAt);
+      expect(oh).toEqual({ opens, closes });
+      expect(activeHours(oh)).toEqual({ start, end });
+      expect(maintenanceHour(oh)).toEqual({ hour, while_open: whileOpen === 1 });
+    });
+  }
 });
