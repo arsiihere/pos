@@ -261,10 +261,10 @@ L8–L10 are Part P2 (automatic updates). L16 is the Linux check, needed before 
 ## 13. Linux hubs (after the pilot)
 
 Linux hubs come after the pilot (L-15); the first one needs live check L16 first. The install script
-`deploy/linux/install.sh` (I-4) is not built yet (plan task 12). Differences from Windows, for when it exists:
+`deploy/linux/install.sh` (I-4) ships inside the linux package (spec 10 v0.21 BR-14). Differences from Windows:
 - BIOS clock stays **UTC** (not local time).
-- `sudo ./install.sh <package folder>` installs user `poshub`, `/etc/pos-hub/config.json`, data in `/var/lib/pos-hub/`,
+- `sudo <package folder>/deploy/linux/install.sh <package folder> --opens <hour> --closes <hour>` installs user `poshub`, `/etc/pos-hub/config.json`, data in `/var/lib/pos-hub/`,
   the service `pos-hub` and the automount of the `POSBACKUP` stick at `/media/posbackup` (exFAT).
-- There is no "Result" page or opening-hours page yet (text to confirm when task 12 is built).
+- There is no "Result" page: the script prints the result on its last lines; opening hours come from `--opens` / `--closes`.
 - Every other step of this runbook (key card, USB stick, stay until both backups, switch off only after "Backup done",
   the hub checks, the clock texts) is the same.

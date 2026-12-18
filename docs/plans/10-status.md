@@ -68,7 +68,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 - A15e: the setup phase stays at step 7 in `boot.json`, so a hub in setup looks "booting"; proposed: the setup phase writes step 8 when it listens (lane F).
 - §4.2: name `/admin/backup/status`, `/admin/queries/hub-addresses`, `SetHubAddress`, `/health.advertised_host_missing` (AD-4, AD-5).
 - A25: after Change settings the M45 Host allowlist keeps the old address until the next start; say whether the hub restarts (exit 3) after the write.
-- I-4 / §3.3: say how `install.sh` and its units reach the box (not in the package today: the operator copies `apps/hub/deploy/linux/` beside the package), and where root unpacks the package (built: `/var/lib/pos-hub-incoming/<version>/`, root-owned, readable; AD-11).
+- I-4 / §3.3: say how `install.sh` and its units reach the box (done in v0.21 BR-14: `deploy/linux/` is in the package), and where root unpacks the package (built: `/var/lib/pos-hub-incoming/<version>/`, root-owned, readable; AD-11).
 - I-3 says the Linux ask folder belongs to the hub user (HA18-2); the lane brief said root-owned: built per the spec.
 - §7.7 is titled "(Windows hub)"; the Linux items live only in Foundation §5.8 (F-2 says 10 §7.7 has both): add a Linux line to §7.7.
 - `apps/hub/deploy/hub.service` (the QA kit's unit, spec 10 v0.20 line 106) and `deploy/linux/pos-hub.service` both run as `poshub`; a box must have only one of them enabled (`hub` vs `pos-hub`); a runbook line in task 14.
@@ -79,3 +79,6 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 - §4.3 B-1 says "the hold and floor reads add statements"; 05 v1.0.97 B-1 (followed) says only the floor read adds one: the hold is in memory, 0 statements (#729).
 - A3b says `400 USB_NOT_SUPPORTED_ON_HOST`; §9, Foundation F-5 and 03c P-0 say 422 (built: 422, #730).
 - §7.4 risk row still says the owner alert comes "after 24 h"; A22b, F-2 and O-2 say 30 h (#727).
+
+## For spec 10 v0.22
+- BR-6 pins the launcher to `C:\Program Files\PosHub\launcher`; the installer uses `{commonpf64}\PosHub`. Same on a normal C: install. Proposal: the installer blocks when `{commonpf64}` is not `C:\Program Files` (Windows on another drive is not supported in the pilot).
