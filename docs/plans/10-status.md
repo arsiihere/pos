@@ -9,7 +9,7 @@ Plan: `docs/plans/10-plan.md`. Spec: `docs/specs/10_Hub_Appliance_Spec_v0.19.md`
 | 2 | Host layer | not started | | |
 | 3 | Call sites, P-0, A9d, A9e | not started | | |
 | 4 | Stop / exit contract | not started | | |
-| 5 | Bundle, package, T0 | not started | | |
+| 5 | Bundle, package, T0 | PR open, CI | #728 | AD-2; T0 launcher rows wait for task 6; `DbAheadError` moved to task 4 |
 | 6 | Launcher | not started | | blocked by 1 (lock helper) |
 | 7 | Events E-1 | PR open, CI | #726 | `RestoreConfirmed.jump` per A24e / E-1 (§5 text lags: editorial) |
 | 8 | Backup | not started | | |
@@ -28,6 +28,8 @@ Plan: `docs/plans/10-plan.md`. Spec: `docs/specs/10_Hub_Appliance_Spec_v0.19.md`
 
 ## Deviations (AD-n)
 - **AD-1 (task 8b, #727):** `meta.last_backup_at` is accepted by a cloud-local schema (`OwnerPushRequestO2` in `apps/cloud/src/modules/owner-view/ingest.ts`), not yet by `OwnerPushRequest` in `@pos/events` (07 §6.2 puts the contract there). Task 8 adds `meta` to `@pos/events` and the cloud drops its local copy. Timestamps are epoch ms, like `hub_time`.
+
+- **AD-2 (task 5, #728):** values the spec leaves open: `launcher_min` = `0.1.0`; manifest `min_client_version` = `1.0.0`; `built_at` ISO date; "above the last packaged build" is checked against the folders in the output folder. `src/cli.ts` `run` imports `main.ts` (kept). The Node download for `--build` is written but untested here (nodejs.org not reachable); first proof in spike S3.
 
 ## Spec text to fix in the next spec 10 version (editorial, no rule change)
 - §5 `RestoreConfirmed` lists no `jump`; A24e and Foundation v1.21 E-1 do (#726).
