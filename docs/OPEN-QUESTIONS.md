@@ -169,3 +169,16 @@ Full text: `docs/specs/01d_Notifications_Requests_Spec_v1.3.md` §3.13, §12.4, 
 | 12-Q21 | Does the branch's tax authority (PRA for Lake City) accept a COD delivery's invoice issued at settle, hours after the customer got the food? If not, 12 OQ-11's "Rider to collect" close at dispatch is specified. | Owner → PRA / tax adviser | before the gate date | 12 §3.10, BL-5 |
 | 12-Q3 note | **Closed 2026-12-08 by owner 12-Q31:** every delivery return refunds in cash (05 v1.0.50 S8). | — | — | — |
 | 13-Q2 note | Address text is hub-only (`customer_texts`); when cloud sync (06) comes, addresses need their own encrypted copy to reach other branches. | 06 spec | when 06 starts | 06 |
+
+## 12/13 lanes — lead answers 2026-12-18 (origin/main @ c56c4516)
+
+| # | Answer | Effect |
+|---|---|---|
+| 12-Q20 | 05 **not** declared stable (v1.0.96); gate stays off; cut-off 31 Jan 2027 | 12 tasks 1–8 and 13 tasks 1–9 start now; 12 tasks 9–10 wait |
+| Hands-off | 10 Hub Appliance lanes touch billing (`lane-10/invoice-floors`, 05 v1.0.97, hub 0046); invoice numbering files hands-off; check `git log origin/lane-10/*` before touching a billing file | plan notes |
+| Design | handoff (195 frames) is with the owner, not in the repo; 94 frames PROPOSED | client task 11 waits; PROPOSED frames need spec rows first |
+| Numbers | next free: 05 v1.0.98, 02b v1.0.68, 01d v1.3.43, 03b v1.0.49, 03c v1.0.39, 05a v1.0.15, 01a v2.21, 01b v1.20, 04 v1.0.12, Foundation v1.22, 00 HPA v1.23, 03a v1.2.26, 02a v1.1.37, 07 v0.9.13; hub 0047, cloud 0034 | 12 v1.3, 13 v1.0 headers |
+| Tax | owner to confirm the real rates (QA27 said 16 % / 5 %, owner later said 8 %); do not touch tax rules | no tax change in 12 / 13 |
+| Pilot date | owner to confirm; plan on 28 Feb 2027 | plans use P = pilot slice, no date pressure |
+| Base | `origin/module-02b-tk` (37 docs commits behind `main`; wait for "tk synced") | lanes merge `origin/module-02b-tk` before every push |
+
