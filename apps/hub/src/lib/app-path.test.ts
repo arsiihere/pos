@@ -14,6 +14,7 @@ describe('[10 §3.1a A3c] appPath', () => {
     expect(appPathIn('dev', REPO, 'ui-kit/')).toBe(`${REPO}packages/ui-kit/`);
     expect(appPathIn('dev', REPO, 'client/dist/staff/')).toBe(`${REPO}apps/client/dist/staff/`);
     expect(appPathIn('dev', REPO, 'usb-child.mjs')).toBe(`${REPO}apps/hub/src/print/transport/usb-child.ts`);
+    expect(appPathIn('dev', REPO, 'hub.mjs')).toBe(`${REPO}apps/hub/src/cli.ts`); // 10 A20
   });
 
   it('bundled: every name is relative to the folder of hub.mjs', () => {
@@ -31,5 +32,6 @@ describe('[10 §3.1a A3c] appPath', () => {
     expect(existsSync(appPath('db/migrations'))).toBe(true);
     expect(existsSync(appPath('ui-kit/tokens.css'))).toBe(true);
     expect(existsSync(appPath('usb-child.mjs'))).toBe(true);
+    expect(existsSync(appPath('hub.mjs'))).toBe(true);
   });
 });

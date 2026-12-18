@@ -5,10 +5,10 @@ import { DEFAULT_CONFIG_PATH } from './config/schema.js';
 // because it is the entry file: in the bundle every module's import.meta.url is hub.mjs. Each subcommand is loaded on
 // demand, so `run`'s boot registrations never happen for a CLI command. `run` is the default (the launcher spawns
 // `hub.mjs run`, A6a). The dev entries src/bin/*.ts put their subcommand in front of the arguments and import this.
-// ⚠️ Stubs until their tasks build them (10 plan tasks 8, 10a, 11b): restore, restore-worker (A24-L), db-version,
-// verify-backup (A20), newer-data (A24a), booted (I-3). P2 adds selftest, inspect-seq, record-update.
+// ⚠️ Stubs until their tasks build them (10 plan tasks 10a, 11b): restore, restore-worker (A24-L), db-version,
+// newer-data (A24a), booted (I-3). verify-backup (A20) is built (task 8). P2 adds selftest, inspect-seq, record-update.
 
-const NOT_BUILT = ['restore', 'restore-worker', 'db-version', 'verify-backup', 'newer-data', 'booted'];
+const NOT_BUILT = ['restore', 'restore-worker', 'db-version', 'newer-data', 'booted'];
 
 const USAGE =
   'usage: hub [run | issue-admin-bootstrap | app-release | restore | restore-worker | db-version | verify-backup | newer-data <file> | booted <dir> <restore_id>]';
@@ -35,6 +35,12 @@ async function dispatch(command: string, args: string[]): Promise<void> {
   if (command === 'app-release') {
     const { runAppRelease } = await import('./app-update/cli.js');
     await runAppRelease({ configPath: configPath(), args, wallNow: Date.now, out: process.stdout });
+    return;
+  }
+  if (command === 'verify-backup') {
+    // 10 A20, A3g: checks a backup file in data_dir; never opens the live DB
+    const { runVerifyBackup } = await import('./backup/verify.js');
+    await runVerifyBackup({ configPath: configPath(), args, now: Date.now, out: process.stdout });
     return;
   }
   if (NOT_BUILT.includes(command)) throw new Error(`${command}: not built yet`);

@@ -32,7 +32,7 @@ describe('[10 §3.1a A3e] src/cli.ts dispatcher', () => {
     );
   });
 
-  it.each(['restore', 'restore-worker', 'db-version', 'verify-backup', 'newer-data', 'booted'])(
+  it.each(['restore', 'restore-worker', 'db-version', 'newer-data', 'booted'])(
     '%s is dispatched and says it is not built yet, exit 1',
     (command) => {
       const r = tsx('src/cli.ts', command);
@@ -41,9 +41,9 @@ describe('[10 §3.1a A3e] src/cli.ts dispatcher', () => {
     },
   );
 
-  it('issue-admin-bootstrap and app-release reach their commands (the config is read)', () => {
-    for (const command of ['issue-admin-bootstrap', 'app-release']) {
-      const r = tsx('src/cli.ts', command, 'mark-good', '1');
+  it('issue-admin-bootstrap, app-release and verify-backup (10 A20) reach their commands (the config is read)', () => {
+    for (const [command, ...rest] of [['issue-admin-bootstrap', 'mark-good', '1'], ['app-release', 'mark-good', '1'], ['verify-backup', 'pos-b-20261218-2310.sqlite.enc']]) {
+      const r = tsx('src/cli.ts', command!, ...rest);
       expect(r.status).toBe(1);
       expect(r.stderr).toContain(MISSING_CONFIG);
     }

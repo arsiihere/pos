@@ -11,6 +11,7 @@ const DEV: ReadonlyArray<readonly [string, string]> = [
   ['ui-kit/', 'packages/ui-kit/'],
   ['client/dist/', 'apps/client/dist/'],
   ['usb-child.mjs', 'apps/hub/src/print/transport/usb-child.ts'],
+  ['hub.mjs', 'apps/hub/src/cli.ts'], // 10 A20: the verify-backup child runs the hub's own entry
 ];
 
 export type AppPathMode = 'bundled' | 'dev';
