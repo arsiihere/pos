@@ -5,12 +5,12 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 | # | Task | State | PR / commit | Note |
 |---|---|---|---|---|
 | 0 | §4.3 rows into their specs | docs #725; `errors.ts` in #730 | #725, #730 | |
-| 1 | Spikes S2 + S3 | not started | | needs the mini PC |
+| 1 | Spikes S2 + S3 | Windows-runner part done (`docs/plans/10-spikes.md`); mini-PC part open | spike/windows-s2 | lock helper and Inno file exchange PASS → tasks 6 and 11 unblocked |
 | 2 | Host layer | in build branch | #730 | Linux lock = `flock` on a kept fd (same kernel lock); Windows parts unproven until S2 |
 | 3 | Call sites, P-0, A9d, A9e | in build branch | #730 | AD-3; `hostChecks()` real queries in task 13; A9d manifest value wired by the bundle entry |
 | 4 | Stop / exit contract | in build branch | lane-10/stop-exit | `requestRestart` → exit 3 through runHub (integration) |
 | 5 | Bundle, package, T0 | in build branch | #728 | AD-2; T0 launcher rows wait for task 6; `DbAheadError` moved to task 4 |
-| 6 | Launcher | not started | | blocked by 1 (lock helper) |
+| 6 | Launcher | not started | | unblocked (S2-lock PASS) |
 | 7 | Events E-1 | in build branch | #726 | `RestoreConfirmed.jump` per A24e / E-1 (§5 text lags: editorial) |
 | 8 | Backup | in build branch | lane-10/backup | AD-4; `/health last_backup`, admin banner, B-2 screen open |
 | 8b | 07 O-2 | in build branch | #727 | AD-1; cloud migration 0033 |
@@ -19,7 +19,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 | 10a | Restore part 1 | not started | | |
 | 10b | Restore part 2 | not started | | |
 | 11b | `launcher upgrade` | not started | | |
-| 11 | WinSW + Inno | not started | | blocked by 1 (Inno file exchange) |
+| 11 | WinSW + Inno | not started | | unblocked (S2-ask PASS) |
 | 13 | Host checks, clock, quiet | in build branch | lane-10/host-checks | AD-5; Linux-only checks amber "not checked"; Windows queries for S2 |
 | 12 | Linux script | not started | | first to cut if late |
 | 14 | Runbooks | not started | | |
@@ -38,6 +38,12 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 - **Merge notes:** fixture count 102 → 109 when #726 and #729 both land; `RESTORE_HOLD` line in `errors.ts` is in #729 and lane A — keep one; #728 + #730: merge the `no-restricted-syntax` selectors into #730's hub blocks, `cli.ts` passes `host: thisHost()`, keep #728's removed entry guard with #730's `isHubOperator`; migration 0046 (#729) and cloud 0033 (#727) are taken.
 
 ## For spec 10 v0.21 (found while building)
+- Spike: `disk_encryption` (`Win32_EncryptableVolume`) is Access denied to `NT SERVICE\PosHub` → amber "not read" or another source.
+- Spike: under WinSW as the virtual account an exit 0 leaves the service "Running" with no child (`SignalStopped` access denied); the launcher exits 0 only after a stop (A4), so record it; never exit 0 on its own.
+- Spike: each A6i lock / try-lock costs ~2.5 s on Windows (PowerShell start); acceptable for operator commands, never on a request path.
+- Spike: folder fsync is EPERM on Windows: A9a's `fsyncDir` stays a no-op there (record it).
+- Spike (code bug, fix in task 6/13 follow-up): `BACKUP_VOLUME` in `win32-ps.ts` exits 1 when no stick → "check failed"; must read as "not found".
+- Spike (client, outside 10): `order-screen/Cart.tsx` vs `cart.ts` differ only in case; a Windows build fails (P2 B-4 Windows release leg). Rename one.
 - A22a: a day never closed plus a mid-day catch-up can stretch the gap to ~42 h; proposed: at boot, back up when no pair exists since the last closing (lane G).
 - A15e: the setup phase stays at step 7 in `boot.json`, so a hub in setup looks "booting"; proposed: the setup phase writes step 8 when it listens (lane F).
 - §4.2: name `/admin/backup/status`, `/admin/queries/hub-addresses`, `SetHubAddress`, `/health.advertised_host_missing` (AD-4, AD-5).
