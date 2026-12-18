@@ -8,7 +8,7 @@ import { performance } from 'node:perf_hooks';
 import { Writable } from 'node:stream';
 import { getAlertIntents, type EngineState } from '@pos/engine';
 import type { EngineConfig, EventDraft, PosEvent } from '@pos/events';
-import Database from 'better-sqlite3';
+import { openDb } from '../../src/db/connection';
 import { aBranchConfig, aBusinessDayClosed, aBusinessDayOpened, anEngineConfigApplied, anOrderBatch, anOrderLinesAdded } from '@pos/events/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { alerts } from '../../src/alerts/raise';
@@ -1252,7 +1252,7 @@ describe('[03a AD-8] a dropped line is never silent across a restart (review I1)
     await h1.stop();
     stopped = true;
     // A crash writes no SIGTERM snapshot: remove the one stop wrote, so boot replays both drops.
-    const file = new Database(join(dataDirOf(cfg.path), 'hub.sqlite'));
+    const file = openDb(join(dataDirOf(cfg.path), 'hub.sqlite'));
     file.prepare('DELETE FROM engine_snapshots').run();
     file.close();
     const h3 = await bootAt(W + MIN);
@@ -1361,7 +1361,7 @@ describe('[03a AD-8] a dropped line is never silent across a restart (review I1)
     // Crash: no pass ran and no SIGTERM snapshot exists.
     await h1.stop();
     stopped = true;
-    const file = new Database(join(dataDirOf(path), 'hub.sqlite'));
+    const file = openDb(join(dataDirOf(path), 'hub.sqlite'));
     file.prepare('DELETE FROM engine_snapshots').run();
     file.close();
     const h2 = await bootAt(W + MIN);

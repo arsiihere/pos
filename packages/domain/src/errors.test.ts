@@ -45,6 +45,21 @@ describe('errors', () => {
     expect(statusOf('PAYLOAD_TOO_LARGE')).toBe(413);
   });
 
+  it('[10 §9; F v1.21 F-5 §6.2] registers the hub appliance codes: four 409s and USB_NOT_SUPPORTED_ON_HOST 422', () => {
+    const expected: Record<string, number> = {
+      KEY_CARD_NOT_PRINTED: 409,
+      KEY_CARD_MISMATCH: 409,
+      RESTORE_NOT_HELD: 409,
+      RESTORE_HOLD: 409,
+      USB_NOT_SUPPORTED_ON_HOST: 422,
+    };
+    for (const [code, status] of Object.entries(expected)) expect(ErrorCatalogue, code).toHaveProperty(code, { status });
+    // 10 §9's CLI exits are not HTTP codes and stay out of the catalogue (F v1.21 F-5)
+    for (const code of ['OPERATOR_BUSY', 'RESTORE_HUB_RUNNING', 'RESTORE_SWITCHED', 'RESTORE_GO_BACK_OPEN']) {
+      expect(ErrorCatalogue, code).not.toHaveProperty(code);
+    }
+  });
+
   it('[08d P0.2] registers the 08 D§9 inventory codes (F-3); BUSINESS_DAY_NOT_FOUND stays 08c\'s one entry (Dp-10); INVENTORY_SHEET_CLOSED appended though reserved (Dp-7)', () => {
     const expected: Record<string, number> = {
       INVENTORY_NOT_CONFIGURED: 409,

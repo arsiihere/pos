@@ -1,5 +1,4 @@
 /// <reference types="node" />
-import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { DomainError } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
@@ -55,6 +54,8 @@ import type { ConfigClient } from '../sync/config-client.js';
 import type { OwnerSyncClient } from '../owner-view/cloud-client.js';
 import { noteCommitted } from '../sync/stock-version.js';
 import { cryptoSecrets } from './secrets.js';
+import { thisHost } from '../host/index.js';
+import type { Host } from '../host/types.js';
 
 // 10 §3.1a A3c: bundle app/<v>/db/migrations, dev apps/hub/src/db/migrations.
 const migrationsDir = appPath('db/migrations');
@@ -89,7 +90,12 @@ export interface BootOptions {
   wallNow: () => number;
   monoNow: () => number;
   listen?: boolean;
+  /** tests: this hub's addresses (overrides host.listOwnIPv4) */
   ifaces?: string[];
+  /** 10 A1, A3: the OS layer (default: this process's host; tests pass a FakeHost) */
+  host?: Host;
+  /** 10 A9d: the running build's manifest `min_client_version` (absent in dev) */
+  manifestMinClientVersion?: string;
   logStream?: NodeJS.WritableStream;
   // 01a §3.4: the config poll client; tests pass a stub (default: HTTP to cloud_base_url).
   configClient?: ConfigClient;
@@ -141,7 +147,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     ownerReadDb = openReadOnly(join(config.data_dir, 'hub.sqlite')); // 07 §7.1 R6: owner builds only
     const provisioned = isProvisioned(config) ? config.provisioned : undefined;
     if (provisioned === undefined) {
-      const deps = createDeps(config, db, readDb, ownerReadDb, wallClock(opts.wallNow, opts.monoNow), opts.ifaces, opts.logStream);
+      const deps = createDeps(config, db, readDb, ownerReadDb, wallClock(opts.wallNow, opts.monoNow), hostEnv(opts), opts.logStream);
       const app = Fastify({ logger: false, genReqId: () => deps.ids.next() });
       const allowHost = createHostMatcher({
         port: config.http_port,
@@ -183,7 +189,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
         : createBranchClock({ wallNow: opts.wallNow, monoNow: opts.monoNow, lastRecordedAt: row.recorded_at });
     ctx.clock = opened.clock;
     const publishSlot: { current: (events: PosEvent[]) => void } = { current: () => undefined };
-    const deps = createDeps(config, db, readDb, ownerReadDb, opened.clock, opts.ifaces, opts.logStream, publishSlot, ctx.initialState);
+    const deps = createDeps(config, db, readDb, ownerReadDb, opened.clock, hostEnv(opts), opts.logStream, publishSlot, ctx.initialState);
     if (opts.configClient !== undefined) deps.configClient = opts.configClient;
     if (opts.ownerSyncClient !== undefined) deps.ownerSyncClient = opts.ownerSyncClient;
     if (opened.alarm !== null) {
@@ -379,7 +385,7 @@ function createDeps(
   readDb: Database.Database,
   ownerReadDb: Database.Database,
   clock: Clock,
-  ifaces: string[] | undefined,
+  env: { host: Host; manifestMinClientVersion?: string },
   logStream: NodeJS.WritableStream | undefined,
   publishSlot?: { current: (events: PosEvent[]) => void },
   initialState?: unknown,
@@ -417,18 +423,19 @@ function createDeps(
     state,
     projections,
     authGeneration,
-    ownIPv4: ifaces ?? localIPv4(),
+    // 10 A25a: the boot-time list feeds the Host-header matcher; the M58 check reads host.listOwnIPv4() per request
+    ownIPv4: env.host.listOwnIPv4(),
+    host: env.host,
+    manifestMinClientVersion: env.manifestMinClientVersion,
     logStream: logStream ?? process.stdout,
   };
   return deps;
 }
 
-function localIPv4(): string[] {
-  const found: string[] = [];
-  for (const entries of Object.values(networkInterfaces())) {
-    for (const entry of entries ?? []) {
-      if (entry.family === 'IPv4') found.push(entry.address);
-    }
-  }
-  return found;
+/** 10 A1: the host this boot uses; a test's `ifaces` stand in for the host's live addresses */
+function hostEnv(opts: BootOptions): { host: Host; manifestMinClientVersion?: string } {
+  const base = opts.host ?? thisHost();
+  const ifaces = opts.ifaces;
+  const host: Host = ifaces === undefined ? base : Object.create(base, { listOwnIPv4: { value: () => [...ifaces] } });
+  return { host, manifestMinClientVersion: opts.manifestMinClientVersion };
 }

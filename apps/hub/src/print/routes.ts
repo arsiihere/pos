@@ -133,10 +133,13 @@ export function registerPrintRoutes(app: FastifyInstance, deps: HubDeps, o: Prin
     const bytes = encodeDoc(buildPrinterTestDoc(width), width);
     // usblp allows one open (c19 review): while the worker's child uses the device, the test reports `busy` and never
     // opens it; otherwise its own child prints and reads back (a worker job starting meanwhile fails EBUSY and retries)
+    // ⚠️ 10 A3b (P-0): a `usb` row on a Windows hub is never forked or opened
     const result: TestPrintResult =
       p.connection === 'lan'
         ? await lanTestPrint(p.address, bytes, { timers: o.timers })
-        : usbBusy(p.address)
+        : !deps.host.usbPrinter.supported
+          ? { printed: false, status: 'unknown', error: 'usb_not_supported_on_host' }
+          : usbBusy(p.address)
           ? { printed: false, status: 'unknown', error: 'busy' }
           : await usbTestPrint(p.address, bytes, { timers: o.timers });
     const done = deps.clock.branchNow();

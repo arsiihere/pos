@@ -226,7 +226,15 @@ export const ErrorCatalogue = {
   // 07 v0.9.1 §9 (owner R3-m-2; foundation v1.19 §6.2, the first 413 row): the cloud owner-days ingest's body limit,
   // details { limit_bytes } (1 048 576 compressed from bodyLimit; 8 388 608 decoded from the gzip parser)
   PAYLOAD_TOO_LARGE: { status: 413 },
+  // 10 v0.19 §9 (foundation v1.21 F-5 §6.2 append): the key card (A23) and the restore hold (A24d / A24e; RESTORE_HOLD
+  // defined by 05 row B-1). 10's CLI exits (OPERATOR_BUSY, RESTORE_*) are not HTTP codes and stay in 10 §9.
+  KEY_CARD_NOT_PRINTED: { status: 409 },
+  KEY_CARD_MISMATCH: { status: 409 },
+  RESTORE_NOT_HELD: { status: 409 },
   RESTORE_HOLD: { status: 409 },
+  // 10 v0.19 A3b / §9 (row P-0, 03c v1.0.38 P-0): a `usb` printer saved on a Windows hub; a broken rule, not a
+  // malformed request (HA16-19)
+  USB_NOT_SUPPORTED_ON_HOST: { status: 422 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

@@ -16,7 +16,7 @@ import { bindTicketsLog, ticketsProjection } from '../tickets-projection.js';
 export function register(app: FastifyInstance, deps: HubDeps): void {
   // c7, 03c §3.3, §7: `print.fold_skipped` (ids and reasons only); boot replays before this log exists
   bindTicketsLog(deps.projections, (line) => app.log.warn(line, 'print.fold_skipped'));
-  registerSavePrinter(app); // c5, 03c §6.2
+  registerSavePrinter(app, deps.host); // c5, 03c §6.2; 10 A3b (P-0)
   registerSetStationOutput(app); // c5, 03c §6.3
   registerSetBillRoute(app); // P0.16, 03c §6.13 (05 row P-1)
   registerReprintTicket(app); // c9, 03c §6.1

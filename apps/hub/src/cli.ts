@@ -22,11 +22,12 @@ async function dispatch(command: string, args: string[]): Promise<void> {
   }
   if (command === 'issue-admin-bootstrap') {
     const { runIssueAdminBootstrap } = await import('./setup/issue-admin-bootstrap.js');
+    const { thisHost } = await import('./host/index.js');
     await runIssueAdminBootstrap({
       configPath: configPath(),
       wallNow: Date.now,
       monoNow: () => performance.now(),
-      uid: process.getuid!(),
+      host: thisHost(), // 10 A1 / A6h: the operator check is the Host's (isHubOperator)
       out: process.stdout,
     });
     return;

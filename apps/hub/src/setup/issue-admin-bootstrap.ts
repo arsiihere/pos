@@ -1,5 +1,4 @@
 /// <reference types="node" />
-import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyEvent, initialEngineState, type EngineState } from '@pos/engine';
 import QRCode from 'qrcode';
@@ -7,6 +6,7 @@ import { issueAdminBootstrap } from '../auth/bootstrap-tokens.js';
 import { loadHubConfig } from '../config/load.js';
 import { isProvisioned } from '../config/schema.js';
 import { openDb } from '../db/connection.js';
+import type { Host } from '../host/types.js';
 import { createAuthGeneration } from '../engine-host/auth-generation.js';
 import { createStateHolder } from '../engine-host/state-holder.js';
 import { createWriter } from '../engine-host/writer.js';
@@ -20,14 +20,17 @@ export async function runIssueAdminBootstrap(o: {
   configPath: string;
   wallNow: () => number;
   monoNow: () => number;
-  uid: number;
+  host: Host;
   out: NodeJS.WritableStream;
 }): Promise<{ url: string; expires_at: number }> {
   const config = loadHubConfig(o.configPath);
   if (!isProvisioned(config) || config.provisioned === undefined || config.advertised_host === undefined) {
     throw new Error('run setup instead');
   }
-  if (o.uid !== statSync(config.data_dir).uid) throw new Error(`refusing to run as uid ${o.uid}`);
+  // 10 A1, A6h (row H-2): Linux = the owner of data_dir; Windows = an elevated Administrator (or the service account)
+  if (!(await o.host.isHubOperator('issue-admin-bootstrap', { dataDir: config.data_dir }))) {
+    throw new Error('refusing to run: not the hub operator');
+  }
   const db = openDb(join(config.data_dir, 'hub.sqlite'));
   try {
     const row = db

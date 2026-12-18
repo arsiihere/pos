@@ -34,6 +34,8 @@ import { aDirectory } from './fixtures';
 import { createLogCapture } from './log-capture';
 import { unreachableOwnerCloud } from './stub-owner-cloud';
 import { stubConfigCloud } from './stub-config-cloud';
+import { FakeHost } from '../../src/host/fake';
+import type { Host } from '../../src/host/types';
 
 const migrationsDir = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
 const DEFAULT_HOST = '192.168.10.2:3000';
@@ -54,6 +56,10 @@ export async function createTestHub(o?: {
   configClient?: ConfigClient;
   /** 07 §6.2: default: a cloud that is never reachable (no test reaches the network). */
   ownerSyncClient?: OwnerSyncClient;
+  /** 10 A3: the hub's Host (default: a Linux FakeHost with this hub's address) */
+  host?: Host;
+  /** 10 A9d: the running build's manifest min_client_version */
+  manifestMinClientVersion?: string;
 }): Promise<TestHub> {
   swapBranchConfig(null);
   setStockVersion(0);
@@ -106,6 +112,8 @@ export async function createTestHub(o?: {
     projections,
     authGeneration,
     ownIPv4: ['192.168.10.2'],
+    host: o?.host ?? new FakeHost({ ipv4: ['192.168.10.2'] }),
+    manifestMinClientVersion: o?.manifestMinClientVersion,
     configClient: o?.configClient ?? stubConfigCloud(),
     ownerSyncClient: o?.ownerSyncClient ?? unreachableOwnerCloud(),
   };

@@ -28,6 +28,41 @@ const forbiddenCalls = [
   },
 ];
 
+// 10 A2: OS-specific `process` members live behind the Host (apps/hub/src/host/, src/launcher/)
+const hostOnlyMembers = [
+  {
+    selector: 'MemberExpression[object.name="process"][property.name=/^(platform|getuid|geteuid|getgid)$/]',
+    message: '10 A2: OS-specific process members only in apps/hub/src/host/ or src/launcher/; use the Host.',
+  },
+];
+
+// 10 A3g: a lost DB is never recreated: every database opens through apps/hub/src/db/connection.ts
+const newDatabaseInSource = {
+  selector: 'NewExpression[callee.name="Database"]',
+  message: '10 A3g: open databases only through apps/hub/src/db/connection.ts.',
+};
+const newDatabaseInTests = {
+  selector: 'NewExpression[callee.name="Database"]:not([arguments.0.value=":memory:"])',
+  message: '10 A3g: open databases through apps/hub/src/db/connection.ts (tests may use :memory:).',
+};
+
+// 10 §3.1a A3c (lane B): a file outside a module's own folder is found through appPath, never `new URL('../…', import.meta.url)`.
+const urlOutsideModule = {
+  selector:
+    "NewExpression[callee.name='URL'][arguments.0.value=/^\\.\\.\\//][arguments.1.object.type='MetaProperty'][arguments.1.property.name='url']",
+  message: '10 §3.1a A3c: a file outside this module’s folder is found through appPath (src/lib/app-path.ts).',
+};
+
+// the hub files the F §6.7 clock / id bans exempt (they create the Clock, the IdGen, the SecretGen or the entry)
+const hubClockExempt = [
+  'apps/hub/src/lib/clock.ts',
+  'apps/hub/src/lib/ids.ts',
+  'apps/hub/src/lib/secrets.ts',
+  'apps/hub/src/main.ts',
+  'apps/hub/src/setup/issue-admin-bootstrap.ts',
+  'apps/hub/src/cli.ts', // 10 §3.1a A3e: the dispatcher hands the commands their wall clock
+];
+
 const dbClientImports = {
   patterns: [
     {
@@ -115,11 +150,7 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...forbiddenCalls,
-        {
-          selector:
-            "NewExpression[callee.name='URL'][arguments.0.value=/^\\.\\.\\//][arguments.1.object.type='MetaProperty'][arguments.1.property.name='url']",
-          message: '10 §3.1a A3c: a file outside this module’s folder is found through appPath (src/lib/app-path.ts).',
-        },
+        urlOutsideModule,
       ],
     },
   },
@@ -138,6 +169,36 @@ export default tseslint.config(
     rules: {
       'no-restricted-syntax': 'off',
     },
+  },
+  // 10 A2, A3g (T4): OS-specific `process` members only in apps/hub/src/host/ and src/launcher/; `new Database(` only
+  // in apps/hub/src/db/connection.ts (tests may open `:memory:`). Flat config replaces the rule's options, so the
+  // F §6.7 bans repeat where they applied before; the files the block above exempts from them keep that exemption.
+  {
+    files: ['apps/hub/src/**/*.ts'],
+    ignores: ['apps/hub/src/**/*.test.ts', 'apps/hub/src/host/**', 'apps/hub/src/launcher/**', 'apps/hub/src/db/connection.ts', ...hubClockExempt],
+    rules: { 'no-restricted-syntax': ['error', ...forbiddenCalls, ...hostOnlyMembers, newDatabaseInSource, urlOutsideModule] },
+  },
+  {
+    files: ['apps/hub/src/host/**/*.ts', 'apps/hub/src/launcher/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...forbiddenCalls, newDatabaseInSource, urlOutsideModule] },
+  },
+  {
+    files: hubClockExempt,
+    rules: { 'no-restricted-syntax': ['error', ...hostOnlyMembers, newDatabaseInSource, urlOutsideModule] },
+  },
+  {
+    files: ['apps/hub/src/db/connection.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...forbiddenCalls, ...hostOnlyMembers, urlOutsideModule] },
+  },
+  {
+    files: ['apps/hub/test/**/*.ts'],
+    ignores: ['**/*.test.ts', 'apps/hub/test/smoke/smoke.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...forbiddenCalls, newDatabaseInTests] },
+  },
+  {
+    files: ['apps/hub/**/*.test.ts', 'apps/hub/test/smoke/smoke.ts'],
+    rules: { 'no-restricted-syntax': ['error', newDatabaseInTests] },
   },
   {
     files: ['apps/cloud/src/db/**/*.ts'],
