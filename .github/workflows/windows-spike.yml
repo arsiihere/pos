@@ -25,6 +25,22 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v7
+      - name: Paths that differ only in case (NTFS folds them; run 1 lost Cart.tsx to cart.ts) -> case-sensitive folders
+        run: |
+          $results = Join-Path $env:GITHUB_WORKSPACE 'spike-results'
+          New-Item -ItemType Directory -Force $results | Out-Null
+          $groups = @(git ls-files | Group-Object { $_.ToLower() } | Where-Object Count -gt 1)
+          $paths = @($groups | ForEach-Object { $_.Group })
+          $dirs = @($paths | ForEach-Object { Split-Path $_ -Parent } | Sort-Object -Unique)
+          $notes = @()
+          foreach ($d in $dirs) { $notes += (fsutil.exe file setCaseSensitiveInfo $d enable 2>&1 | Out-String).Trim() }
+          git config core.ignorecase false
+          foreach ($p in $paths) { cmd /c "git show HEAD:$p > `"$($p -replace '/', '\')`"" }
+          git status --porcelain
+          $detail = if ($paths.Count -eq 0) { 'no paths differ only in case' } else { "$($paths.Count) tracked paths differ only in case ($($paths -join ', ')): a plain Windows checkout keeps one of each, the client build fails; set case-sensitive: $($notes -join ' / ')" }
+          $status = if ($paths.Count -eq 0) { 'PASS' } else { 'FAIL' }
+          Write-Host "SPIKE W-case-paths $status $detail"
+          @{ id = 'W-case-paths'; status = $status; detail = $detail; data = @{ paths = $paths; fsutil = $notes } } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $results 'W-case-paths.json')
       - uses: pnpm/action-setup@v6          # version from package.json "packageManager"
       - uses: actions/setup-node@v7
         with:
