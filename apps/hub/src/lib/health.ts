@@ -27,6 +27,8 @@ export interface HealthRead {
   advertisedHostMissing?: () => boolean;
   /** 10 §4.2 (00 v1.22 H-1): the newest good pair's own time per destination (A22b), null = never */
   lastBackup?: () => { local: number | null; usb: number | null };
+  /** 10 A24d, §4.2: the in-memory restore hold (provisioned only) */
+  restoreHeld?: () => boolean;
 }
 
 export function registerHealth(app: FastifyInstance, read: () => HealthRead): void {
@@ -48,6 +50,7 @@ export function registerHealth(app: FastifyInstance, read: () => HealthRead): vo
         ...(snap.hostChecks === undefined ? {} : { host_checks: snap.hostChecks() }),
         ...(snap.advertisedHostMissing === undefined ? {} : { advertised_host_missing: snap.advertisedHostMissing() }),
         ...(snap.lastBackup === undefined ? {} : { last_backup: lastBackupOf(snap.lastBackup()) }),
+        ...(snap.restoreHeld === undefined ? {} : { restore_held: snap.restoreHeld() }),
       },
     };
   });

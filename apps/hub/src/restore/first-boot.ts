@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
-import type { EventDraft } from '@pos/events';
+import type { EventDraft, HubRestoredPayload, RestorePrior } from '@pos/events';
 import type { Writer } from '../engine-host/writer.js';
 import { readRestoredJson, type RestoredJson } from './files.js';
 import { rmSync } from 'node:fs';
@@ -76,16 +76,24 @@ export function writeHubRestored(o: {
   o.fsyncDir(o.dataDir);
 }
 
-/** A24d: read once at boot (stream `hub` of this branch, newest first) */
-export function readRestoreHold(db: Database.Database, branchId: string): boolean {
-  const last = db
-    .prepare(
-      `SELECT seq, payload FROM events WHERE stream_type = 'hub' AND stream_id = ? AND event_type = 'HubRestored' ORDER BY seq DESC LIMIT 1`,
-    )
-    .get(branchId) as { seq: number; payload: string } | undefined;
-  if (last === undefined || !(JSON.parse(last.payload) as { hold: boolean }).hold) return false;
-  const confirmed = db
-    .prepare(`SELECT 1 FROM events WHERE stream_type = 'hub' AND stream_id = ? AND event_type = 'RestoreConfirmed' AND seq > ? LIMIT 1`)
-    .get(branchId, last.seq);
-  return confirmed === undefined;
+/** A24d (HA16-8): the newest `HubRestored` of this branch's stream `hub` — `events_stream` (stream_type, stream_id, seq), newest first */
+export const HOLD_RESTORED_SQL = `SELECT seq, payload FROM events WHERE stream_type = 'hub' AND stream_id = ? AND event_type = 'HubRestored' ORDER BY seq DESC LIMIT 1`;
+/** A24d: a `RestoreConfirmed` after it — `events_stream` (stream_type, stream_id, seq > ?) */
+export const HOLD_CONFIRMED_SQL = `SELECT 1 FROM events WHERE stream_type = 'hub' AND stream_id = ? AND event_type = 'RestoreConfirmed' AND seq > ? LIMIT 1`;
+
+export interface HeldRestore {
+  seq: number;
+  restore_id: string;
+  backup_at: number;
+  prior: RestorePrior;
+}
+
+/** A24d: read once at boot (stream `hub` of this branch, newest first, two index lookups); null = not held */
+export function readRestoreHold(db: Database.Database, branchId: string): HeldRestore | null {
+  const last = db.prepare(HOLD_RESTORED_SQL).get(branchId) as { seq: number; payload: string } | undefined;
+  if (last === undefined) return null;
+  const p = JSON.parse(last.payload) as HubRestoredPayload;
+  if (!p.hold) return null;
+  if (db.prepare(HOLD_CONFIRMED_SQL).get(branchId, last.seq) !== undefined) return null;
+  return { seq: last.seq, restore_id: p.restore_id, backup_at: p.backup_at, prior: p.prior };
 }

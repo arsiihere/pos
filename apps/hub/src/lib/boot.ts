@@ -60,8 +60,10 @@ import { registerHostCheckSource } from '../lifecycle/host-checks.js';
 import { startHostLifecycle } from '../lifecycle/host-lifecycle.js';
 import { cryptoSecrets } from './secrets.js';
 import { thisHost } from '../host/index.js';
-import { setRestoreHeld } from '../billing/restore-hold.js';
-import { checkRestoredJson, checkRestoredLength, readRestoreHold, writeHubRestored } from '../restore/first-boot.js';
+import { checkRestoredJson, checkRestoredLength, writeHubRestored } from '../restore/first-boot.js';
+import { loadRestoreHold } from '../restore/hold.js';
+import { startRestoreFollowUps } from '../restore/follow-ups.js';
+import { isRestoreHeld } from '../billing/restore-hold.js';
 import type { Host } from '../host/types.js';
 
 // 10 §3.1a A3c: bundle app/<v>/db/migrations, dev apps/hub/src/db/migrations.
@@ -299,8 +301,8 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
         fsyncDir: (dir) => deps.host.fsyncDir(dir),
       });
     }
-    // 10 A24d: the hold, read once at boot from stream hub, kept in memory (05 B-1's flag)
-    setRestoreHeld(readRestoreHold(db, provisioned.branch_id));
+    // 10 A24d: the hold, read once at boot from stream hub, kept in memory (05 B-1's flag + backup_at / prior)
+    loadRestoreHold(db, provisioned.branch_id);
     await enter('4a');
     void StaffDirectory.load(db);
     await enter('4b');
@@ -333,6 +335,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       hostChecks: () => life.current?.hostChecks() ?? [],
       advertisedHostMissing: () => life.current?.checks.advertisedHostMissing() ?? false,
       lastBackup: () => backupService(app).lastBackupAt(), // 10 §4.2 (00 v1.22 H-1)
+      restoreHeld: isRestoreHeld, // 10 A24d, §4.2
     }));
     await runStep('5', ctx);
     warmCostInputsAtBoot(app.log); // 08 Part C C8: after step 5 swapped the stored config in
@@ -398,6 +401,8 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     // 10 A19, A20a, A22a: the backup's boot sweep and boot catch-up, then its 10-min check (stopped by app.close);
     // the catch-up waits for quiet.ok (A15, lifecycle/quiet.ts)
     startBackup(app, { configPath: opts.configPath, quietOk });
+    // 10 A24e2: the restore follow-ups (07's reset, a backup pair) derived from events: now, then every 10 min
+    const stopFollowUps = startRestoreFollowUps(app);
     // 10 A22b: the backup's two backup_age rows go into the A30 list
     const stopAgeSource = registerHostCheckSource((ctx) => backupService(app).ageChecks(ctx.now));
     // 10 A30, A31: host checks + the clock watch, boot + every 10 min (after listen, beside the other loops)
@@ -406,6 +411,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     run.ready(); // 10 A6a step 5: boot step 8
     beat.stop = () => {
       run.cancel();
+      stopFollowUps();
       stopAgeSource();
       stopLife();
       stopConfirm();

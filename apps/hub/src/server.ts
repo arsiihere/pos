@@ -93,6 +93,8 @@ import { httpConfigClient, type ConfigClient } from './sync/config-client.js';
 import { noteClockSample } from './lifecycle/host-lifecycle.js';
 import { registerHubAddress } from './lifecycle/hub-address.js';
 import { registerKeyCard } from './backup/key-card.js';
+import { registerRestoreConfirm } from './restore/confirm.js';
+import { bindRestoreFollowUps, createRestoreFollowUps } from './restore/follow-ups.js';
 import { httpOwnerSyncClient, type OwnerSyncClient } from './owner-view/cloud-client.js';
 import { bindOwnerSync, createOwnerSync, registerOwnerSyncRoutes } from './owner-view/sync.js';
 import { bindOwnerWorker, createOwnerWorker } from './owner-view/worker.js';
@@ -355,6 +357,18 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
     createOwnerWorker({ db: deps.db, ownerReadDb: deps.ownerReadDb, clock: deps.clock, state: deps.state, sync: ownerSyncOf, log: app.log, lastBackupAt: () => backupService(app).lastBackupAt() }),
   );
   registerOwnerSyncRoutes(app);
+  registerRestoreConfirm(app, deps); // 10 A24e: ConfirmRestore + the Confirm screen's facts
+  // 10 A24e2: the follow-ups after a restore (07's reset, a backup pair), started at boot step 8
+  bindRestoreFollowUps(
+    app,
+    createRestoreFollowUps({
+      db: deps.db,
+      branchId: deps.config.provisioned?.branch_id ?? 'branch-unset',
+      reset: (actorId) => ownerSyncOf.reset({ reason: 'admin', actor_id: actorId, device_id: 'hub' }),
+      backup: () => backupService(app).runNow(),
+      log: app.log,
+    }),
+  );
   registerEngineHost(app, deps);
   return app;
 }

@@ -1,0 +1,174 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DomainError } from '@pos/domain';
+import { AdvanceInvoiceNumbers, draftOf, RestoreConfirmed, type EventDraft, type RestorePrior } from '@pos/events';
+import type Database from 'better-sqlite3';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { deviceProfile } from '../auth/device-profile.js';
+import { currentDirectory } from '../auth/guards.js';
+import { commandRegistry } from '../commands/route.js';
+import { defineCommand } from '../commands/registry.js';
+import type { WriterTx } from '../engine-host/writer.js';
+import type { HubDeps } from '../server.js';
+import { backupDays, confirmClock, confirmPlan, jumpFor, OLD_BACKUP_MS, type ConfirmInput, type PerSeries } from './confirm-rules.js';
+import type { HeldRestore } from './first-boot.js';
+import { restoreFollowUps } from './follow-ups.js';
+import { clearRestoreHold, heldRestore } from './hold.js';
+
+// 10 v0.20 A24e, §4.2, §9: the manager's Confirm after a held restore.
+// - POST /admin/commands/confirm-restore (00 §3.7 command `ConfirmRestore`, admin with `close-business-day`):
+//   `{ highest_sale_on_paper, highest_credit_on_paper, none_found_confirmed, old_backup_confirmed, confirm_large }`.
+//   Not held (A24d's in-memory hold) → 409 RESTORE_NOT_HELD. The rules are confirm-rules.ts; a missing confirmation →
+//   400 VALIDATION_FAILED `{ field, issues }` (§9 names no code for it). One writer transaction: 2 reads (the highest
+//   number per series; the stored floors), then 05's `AdvanceInvoiceNumbers { reason: 'restore', floors }` and
+//   `RestoreConfirmed { by, floors, jump }` (stream `hub`). After the commit the in-memory hold is cleared and A24e2's
+//   follow-ups run (follow-ups.ts).
+// - GET /admin/queries/restore-hold (admin with `close-business-day`): the Confirm screen's facts — `backup_at`, its
+//   age, the jump now, whether the clock is trusted (the date question) and whether "none found" needs the second
+//   confirmation; `unread` for A24d's "the old numbers could not be read".
+// The clock: hub clock, OS clock (`Date.now`), the last cloud `Date` (`run/clock-ok` under POS_HUB_HOME or the host
+// home, as lifecycle/host-lifecycle.ts reads it; an unreadable file reads as absent, A6j).
+
+const Paper = z.number().int().positive().nullable();
+export const ConfirmRestorePayload = z
+  .object({
+    highest_sale_on_paper: Paper,
+    highest_credit_on_paper: Paper,
+    none_found_confirmed: z.boolean().default(false),
+    old_backup_confirmed: z.boolean().default(false),
+    confirm_large: z.boolean().default(false),
+  })
+  .strict();
+
+/** 1 statement: the highest invoice number per series (the `invoices_series_number` index) */
+export const MAX_PER_SERIES_SQL = `SELECT series, MAX(number) AS n FROM invoices GROUP BY series`;
+/** 1 statement: 05's stored floors of this branch */
+export const FLOORS_SQL = `SELECT series, floor AS n FROM invoice_number_floors WHERE branch_id = ?`;
+
+/** per series max(DB max, stored floor, prior max, prior floor); 2 statements */
+export function knownNumbers(db: Database.Database, branchId: string, prior: RestorePrior): PerSeries {
+  const known: PerSeries = {
+    sale: Math.max(prior.sale.max ?? 0, prior.sale.floor ?? 0),
+    credit: Math.max(prior.credit.max ?? 0, prior.credit.floor ?? 0),
+  };
+  const rows = [
+    ...(db.prepare(MAX_PER_SERIES_SQL).all() as Array<{ series: string; n: number | null }>),
+    ...(db.prepare(FLOORS_SQL).all(branchId) as Array<{ series: string; n: number | null }>),
+  ];
+  for (const r of rows) if ((r.series === 'sale' || r.series === 'credit') && r.n !== null) known[r.series] = Math.max(known[r.series], r.n);
+  return known;
+}
+
+export function runDirOf(deps: Pick<HubDeps, 'host'>): string {
+  return join(process.env.POS_HUB_HOME ?? deps.host.paths.home, 'run');
+}
+
+/** `run/clock-ok` `{ at }`; absent or unreadable → null (A6j) */
+export function readClockOkAt(runDir: string): number | null {
+  try {
+    const at = (JSON.parse(readFileSync(join(runDir, 'clock-ok'), 'utf8')) as { at?: unknown }).at;
+    return typeof at === 'number' && Number.isFinite(at) ? at : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface ConfirmClockFacts {
+  hub_now: number;
+  os_now: number;
+  clock_ok_at: number | null;
+}
+
+/** inside the writer transaction: the two drafts and the result; throws RESTORE_NOT_HELD / VALIDATION_FAILED */
+export function confirmRestoreDrafts(o: {
+  tx: Pick<WriterTx, 'db' | 'branchId'>;
+  held: HeldRestore | null;
+  input: ConfirmInput;
+  by: string;
+  device_id: string;
+  clock: ConfirmClockFacts;
+}): { drafts: EventDraft[]; result: { floors: PerSeries; jump: number; days: number; next: PerSeries } } {
+  if (o.held === null) throw new DomainError('RESTORE_NOT_HELD');
+  const { at, clock_trusted } = confirmClock(o.clock);
+  const known = knownNumbers(o.tx.db, o.tx.branchId, o.held.prior);
+  const plan = confirmPlan({ input: o.input, known, backup_at: o.held.backup_at, at, clock_trusted });
+  if (!plan.ok) {
+    throw new DomainError('VALIDATION_FAILED', { field: plan.field, issues: [{ path: plan.field, message: plan.message }], days: plan.days, jump: plan.jump, clock_trusted });
+  }
+  const meta = { stream_type: 'hub' as const, stream_id: o.tx.branchId, occurred_at: o.clock.hub_now, actor_id: o.by, device_id: o.device_id };
+  return {
+    drafts: [
+      draftOf(AdvanceInvoiceNumbers, { ...meta, payload: { reason: 'restore', floors: plan.floors } }),
+      draftOf(RestoreConfirmed, { ...meta, payload: { by: o.by, floors: plan.floors, jump: plan.jump } }),
+    ],
+    result: { floors: plan.floors, jump: plan.jump, days: plan.days, next: { sale: plan.floors.sale + 1, credit: plan.floors.credit + 1 } },
+  };
+}
+
+/** the Confirm screen's facts (0 statements: the hold is in memory) */
+export function restoreHoldView(held: HeldRestore | null, clock: ConfirmClockFacts) {
+  if (held === null) return { held: false as const };
+  const { at, clock_trusted } = confirmClock(clock);
+  const days = backupDays(held.backup_at, at);
+  const old_backup = at - held.backup_at > OLD_BACKUP_MS;
+  return {
+    held: true as const,
+    restore_id: held.restore_id,
+    backup_at: held.backup_at,
+    age_ms: Math.max(0, at - held.backup_at),
+    days,
+    jump: jumpFor(days),
+    confirm_at: at,
+    clock_trusted,
+    old_backup,
+    /** "none found" needs `old_backup_confirmed` */
+    second_confirmation: old_backup || !clock_trusted,
+    unread: held.prior.unread,
+  };
+}
+
+function requireCloseBusinessDay(app: FastifyInstance, request: FastifyRequest): void {
+  const staffId = request.session?.staff_id ?? null;
+  const view = currentDirectory(app).forSession({ staff_id: staffId, device_id: request.session?.device_id ?? null, kind: request.session?.kind }, deviceProfile);
+  const resolution = staffId === null ? ({ grant: 'not_granted' } as const) : view.resolve(staffId, 'close-business-day');
+  if (staffId === null || resolution.grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'close-business-day', grant: resolution.grant });
+}
+
+export function registerRestoreConfirm(app: FastifyInstance, deps: HubDeps): void {
+  // A24e names the OS clock itself beside the hub clock (as host-lifecycle.ts's clock watch reads it: `osNow: Date.now`)
+  const facts = (): ConfirmClockFacts => {
+    const osNow = Date.now;
+    return { hub_now: deps.clock.branchNow(), os_now: osNow(), clock_ok_at: readClockOkAt(runDirOf(deps)) };
+  };
+
+  app.get('/admin/queries/restore-hold', { config: { group: 'admin' } }, async (request) => {
+    requireCloseBusinessDay(app, request);
+    return { data: restoreHoldView(heldRestore(), facts()) };
+  });
+
+  commandRegistry(app).register(
+    defineCommand({
+      commandType: 'ConfirmRestore',
+      payloadSchema: ConfirmRestorePayload,
+      sessionKind: 'admin',
+      permission: 'close-business-day',
+      handle(ctx, payload) {
+        const { drafts, result } = confirmRestoreDrafts({
+          tx: ctx.tx,
+          held: heldRestore(),
+          input: payload,
+          by: ctx.actor.staffId ?? ctx.actor.sessionId,
+          device_id: ctx.actor.deviceId,
+          clock: facts(),
+        });
+        ctx.tx.onCommit(() => {
+          clearRestoreHold(); // A24d: the hold ends with the commit that wrote RestoreConfirmed
+          void restoreFollowUps(app)?.run(); // A24e2: right after Confirm
+        });
+        return { events: drafts, result };
+      },
+    }),
+  );
+}

@@ -124,6 +124,7 @@ describe('health, heartbeat, HubStarted', () => {
       host_checks: expect.any(Array), // 10 A30, §4.2
       advertised_host_missing: false, // 10 A25
       last_backup: { local_at: expect.toBeOneOf([null, expect.any(Number)]), usb_at: expect.toBeOneOf([null, expect.any(Number)]) }, // 10 §4.2
+      restore_held: false, // 10 A24d, §4.2
     });
   });
 
