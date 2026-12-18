@@ -14,6 +14,7 @@ import {
   NET_ADAPTERS,
   NETWORK_PROFILE,
   parseAntivirus,
+  parseBackupVolume,
   parseDiskEncryption,
   parseFirewallRule,
   parseNetworkProfile,
@@ -115,6 +116,19 @@ describe('[10 T27, A30, A3a] Windows host: commands (constants) and parsers (fix
     });
     const rows = await host.hostChecks(ctx());
     expect(rows.find((r) => r.id === 'disk_encryption')).toEqual({ id: 'disk_encryption', level: 'amber', detail: 'encryption state not read' });
+  });
+
+  it('v0.21 BR-4 (A22, spike S2): no POSBACKUP volume → "not found", never "check failed" (the command exits 0 with [])', async () => {
+    expect(BACKUP_VOLUME).toMatch(/\$v\.Count -eq 0\) \{ '\[\]' \}/);
+    expect(BACKUP_VOLUME).toMatch(/\nexit 0$/);
+    for (const value of [null, [], {}, { DriveLetter: '\u0000' }, [{ DriveLetter: null }]]) expect(parseBackupVolume(value), JSON.stringify(value)).toBeNull();
+    const host = createWin32Host({
+      ifaces: () => ({}),
+      exec: async (_file, args) => ({ stdout: args[3] === BACKUP_VOLUME ? '[]\r\n' : '', stderr: '' }),
+    });
+    expect(await host.findBackupVolume()).toBeNull();
+    const rows = await host.hostChecks(ctx());
+    expect(rows.find((r) => r.id === 'backup_volume')).toEqual({ id: 'backup_volume', level: 'amber', detail: 'POSBACKUP USB drive not found' });
   });
 
   it('pending_reboot: booted before the install → amber naming the next closed period; after → green; install time unknown → left out', () => {
