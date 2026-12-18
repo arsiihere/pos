@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeHost } from '../../src/host/fake';
+import { startAddressRestart } from '../../src/lifecycle/hub-address';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { aDirectory } from '../helpers/fixtures';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
@@ -80,5 +81,35 @@ describe('[10 T27, A25] Change settings → advertised_host', () => {
     const { set, offer } = await setup('S_WAIT');
     expect((await set('192.168.10.40')).body.error?.code).toBe('PERMISSION_DENIED');
     expect((await offer()).body.error?.code).toBe('PERMISSION_DENIED');
+  });
+
+  it('v0.21 BR-12: after SetHubAddress the hub restarts (requestRestart) at the next quiet.ok, once; none without a change', async () => {
+    const { hub, set } = await setup();
+    let quiet = true;
+    const restarts: number[] = [];
+    const watch = startAddressRestart(hub.app, { quietOk: () => quiet, requestRestart: () => restarts.push(hub.clock.branchNow()), timers: false });
+    cleanups.push(() => watch.stop());
+    watch.check();
+    expect(restarts).toEqual([]); // nothing changed yet
+    quiet = false;
+    const r = await set('192.168.10.40');
+    expect(r.body.data?.result).toEqual({ advertised_host: '192.168.10.40', devices_need_new_address: true });
+    watch.check();
+    expect(restarts).toEqual([]); // the restaurant works: wait
+    quiet = true;
+    watch.check();
+    expect(restarts).toHaveLength(1);
+    watch.check();
+    expect(restarts).toHaveLength(1);
+  });
+
+  it('v0.21 BR-12: a change before boot step 8 started the watch restarts at its first quiet check', async () => {
+    const { hub, set } = await setup();
+    await set('192.168.10.40');
+    const restarts: string[] = [];
+    const watch = startAddressRestart(hub.app, { quietOk: () => true, requestRestart: () => restarts.push('exit 3'), timers: false });
+    cleanups.push(() => watch.stop());
+    watch.check();
+    expect(restarts).toEqual(['exit 3']);
   });
 });

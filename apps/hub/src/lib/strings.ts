@@ -252,7 +252,8 @@ export const EN = {
   'admin.host.change_address': 'Change hub address',
   'admin.host.choose_address': "Choose this PC's address",
   'admin.host.no_addresses': 'This PC has no network address.',
-  'admin.host.address_changed': 'Hub address set to {host}. Give every tablet and screen the new address: print their QR codes again.',
+  // 10 v0.21 BR-12: the hub takes the new address after its restart at the next quiet moment
+  'admin.host.address_changed': 'Hub address set to {host}. The hub restarts at the next quiet moment. Give every tablet and screen the new address: print their QR codes again.',
   // 10 §8, A23 (task 9): the Backup section's key card
   'admin.backup.title': 'Backup',
   'admin.backup.key_card_not_printed': 'Backup key card not printed',

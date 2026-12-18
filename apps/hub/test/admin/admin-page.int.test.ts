@@ -1046,6 +1046,7 @@ describe('[10 §8 A30, A25] admin home: hub checks and the hub address', () => {
     await page.click(page.find('hub_address_192.168.10.40')!);
     expect(hub.sent.find((s) => s.url === '/admin/commands/set-hub-address')?.body).toMatchObject({ command_type: 'SetHubAddress', payload: { advertised_host: '192.168.10.40' } });
     expect(textOf(page.screen)).toContain(EN['admin.host.address_changed'].replace('{host}', '192.168.10.40'));
+    expect(textOf(page.screen)).toContain('The hub restarts at the next quiet moment'); // v0.21 BR-12
   });
 
   it('no checks yet (or an older hub) → no panel; without manage-devices no Change hub address', async () => {
