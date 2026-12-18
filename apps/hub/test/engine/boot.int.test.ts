@@ -795,7 +795,8 @@ describe('03a boot steps 2, 3, 6 and the engine reducer', () => {
   it('[03a §6.3] main.ts registers the engine boot steps', () => {
     const source = readFileSync(fileURLToPath(new URL('../../src/main.ts', import.meta.url)), 'utf8');
     expect(source).toMatch(/import \{ flushEngineBootLog, registerEngineBootSteps \} from '\.\/engine-host\/boot-steps\.js';/);
-    expect(source).toMatch(/\.catch\(\(error: unknown\) => \{\n {2}flushEngineBootLog\(\);/);
+    // 10 A4: the failure path is runHub's bootFailed (exit 1 / 4 follows)
+    expect(source).toMatch(/bootFailed: \(error\) => \{\n {4}flushEngineBootLog\(\);/);
     expect(source.indexOf('registerEngineBootSteps(monoNow)')).toBeGreaterThan(-1);
     expect(source.indexOf('registerEngineBootSteps(monoNow)')).toBeLessThan(source.indexOf('boot({'));
   });
