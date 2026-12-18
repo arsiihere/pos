@@ -131,7 +131,7 @@ export async function runRestoreCommand(argv: string[], env: CommandEnv): Promis
   if ('refused' in held) return report(env, held.refused);
   let parentGone = false;
   if (parsed.lock !== undefined && typeof process.send === 'function') process.once('disconnect', () => (parentGone = true));
-  const ask = parsed.askDir === undefined ? consoleAsk({ input: env.input, output: env.out }) : folderAsk({ dir: parsed.askDir, monoNow: env.monoNow, isLockHolder: held.holder, host: env.host });
+  const ask = parsed.askDir === undefined ? consoleAsk({ input: env.input, output: env.out }) : folderAsk({ dir: parsed.askDir, monoNow: env.monoNow, wallNow: env.wallNow, isLockHolder: held.holder, host: env.host });
   try {
     const deps: RestoreDeps = {
       home: env.home,
@@ -164,11 +164,11 @@ export async function runRestoreCommand(argv: string[], env: CommandEnv): Promis
       fromInstallerToken: parsed.lock !== undefined,
     };
     const result = await runRestore(deps, parsed.args);
-    ask.result({ ...result });
+    ask.result(resultFile(result));
     return report(env, result);
   } catch (error) {
     if (error instanceof RestoreExit) {
-      ask.result({ code: error.code, msg: error.msg, reason: error.reason });
+      ask.result(resultFile(error));
       return report(env, error);
     }
     throw error;
@@ -176,6 +176,12 @@ export async function runRestoreCommand(argv: string[], env: CommandEnv): Promis
     ask.close();
     held.release();
   }
+}
+
+/** I-3 `result.json` { ok, outcome, text } (the folder adds `at`): outcome = the result's msg, text = its reason */
+function resultFile(r: RestoreResult | RestoreExit): { ok: boolean; outcome: string; text: string } {
+  const outcome = r.msg ?? 'restored';
+  return { ok: r.code === 0, outcome, text: r.reason ?? outcome };
 }
 
 function report(env: CommandEnv, r: RestoreResult | RestoreExit): number {
@@ -220,7 +226,7 @@ async function takeLock(env: CommandEnv, runDir: string, token: string | undefin
 }
 
 async function readKey(ask: Ask, keyFile: string | undefined): Promise<Buffer | null> {
-  const text = keyFile !== undefined ? readFileSync(keyFile, 'utf8') : await ask.ask({ id: 'key', type: 'secret', text: 'The backup key from the key card' });
+  const text = keyFile !== undefined ? readFileSync(keyFile, 'utf8') : await ask.ask({ key: 'key', type: 'secret', text: 'The backup key from the key card' });
   const parsed = parseKeyCode(text);
   return parsed.ok ? parsed.key : null;
 }
