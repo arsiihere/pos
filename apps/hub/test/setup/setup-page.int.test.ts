@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createLinuxHost } from '../../src/host/linux';
 import { hostChoices } from '../../src/lib/net';
 import { EN, UR } from '../../src/lib/strings';
 import { setupPage } from '../../src/setup/page';
@@ -19,7 +20,7 @@ async function advanceUntil(page: PageSandbox, done: () => boolean): Promise<voi
 }
 
 describe('setup page', () => {
-  it('[00 §10 #137] M85 address tiles: own IPv4 only, link-local and internal removed, cable first', () => {
+  it('[00 §10 #137] M85 address tiles: own IPv4 only, link-local and internal removed, cable first', async () => {
     const choices = hostChoices({
       lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true, netmask: '255.0.0.0', mac: '', cidr: null }],
       wlp2s0: [
@@ -30,7 +31,7 @@ describe('setup page', () => {
         { address: '169.254.3.3', family: 'IPv4', internal: false, netmask: '255.255.0.0', mac: '', cidr: null },
         { address: '192.168.0.107', family: 'IPv4', internal: false, netmask: '255.255.255.0', mac: '', cidr: null },
       ],
-    });
+    }, await createLinuxHost().nicKind());
     expect(choices).toEqual(CHOICES);
   });
 

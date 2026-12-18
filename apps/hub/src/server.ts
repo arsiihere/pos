@@ -4,6 +4,7 @@ import type Database from 'better-sqlite3';
 import Fastify, { type FastifyInstance, type FastifyRequest, LogController } from 'fastify';
 import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { HubConfig } from './config/schema.js';
+import type { Host } from './host/types.js';
 import type { AuthGeneration } from './engine-host/auth-generation.js';
 import { registerEngineHost } from './engine-host/index.js';
 import type { EngineState } from '@pos/engine';
@@ -147,6 +148,10 @@ export interface HubDeps {
   projections: ProjectionRegistry;
   authGeneration: AuthGeneration;
   ownIPv4: string[];
+  /** 10 A1: every OS-specific behaviour (tests: FakeHost, A3) */
+  host: Host;
+  /** 10 A9d: the running build's manifest `min_client_version`; absent in dev */
+  manifestMinClientVersion?: string;
   logStream?: NodeJS.WritableStream;
   configClient?: ConfigClient;
   /** 07 §6.2: the cloud owner sync client (tests inject a fake). */
@@ -201,6 +206,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   attachRouteGuards(app, {
     config: deps.config,
     ownIPv4: deps.ownIPv4,
+    manifestMinClientVersion: deps.manifestMinClientVersion,
     db: deps.db,
     writer: deps.writer,
     clock: deps.clock,

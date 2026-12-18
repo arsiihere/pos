@@ -6,6 +6,7 @@ import { Writable } from 'node:stream';
 import { issueAdminBootstrap } from '../../src/auth/bootstrap-tokens';
 import { writeHubConfigAtomic } from '../../src/config/write';
 import { sha256hex } from '../../src/lib/hash';
+import { createLinuxHost } from '../../src/host/linux';
 import { runIssueAdminBootstrap } from '../../src/setup/issue-admin-bootstrap';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PIN } from '../helpers/fixtures';
@@ -114,7 +115,7 @@ async function runCli(
     configPath,
     wallNow: () => hub.clock.branchNow(),
     monoNow: () => 0,
-    uid,
+    host: createLinuxHost({ uid: () => uid }),
     out,
   });
   return { ...issued, output };
