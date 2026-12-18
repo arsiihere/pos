@@ -1,0 +1,74 @@
+# 10 §11 spikes S2 / S3, the parts a GitHub Windows runner can run (owner 2026-12-18: no Windows machine on a good
+# connection, the pilot mini PC not here yet). One job. Results: the spike-results artifact and the job summary;
+# recorded in docs/plans/10-spikes.md. Power loss, BIOS, USB sticks, reboot timing and Windows 11 stay for the mini PC.
+name: windows-spike
+
+on:
+  push:
+    branches: ['spike/windows-*']
+  workflow_dispatch:
+
+concurrency:
+  group: windows-spike
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: '1'
+
+jobs:
+  spike:
+    name: windows spike S2 / S3
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6          # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @pos/client build
+      - name: Package the win32 hub folder (--build, the nodejs.org download + SHASUMS path; --test only if that fails)
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'pkg'
+          $results = Join-Path $env:GITHUB_WORKSPACE 'spike-results'
+          New-Item -ItemType Directory -Force $results | Out-Null
+          $build = (Get-Content apps/hub/deploy/BUILD).Trim()
+          Write-Host "git status --porcelain (must be empty for --build):"
+          git status --porcelain
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $log = & node apps/hub/package-hub.mjs win32 --build $build --out $out 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $log
+          $mode = 'build'
+          if ($code -ne 0) {
+            Write-Host "SPIKE S3-package FAIL --build $build exited $code; falling back to --test"
+            $mode = 'test'
+            $log2 = & node apps/hub/package-hub.mjs win32 --test --build $build --out $out 2>&1 | Out-String
+            Write-Host $log2
+            if ($LASTEXITCODE -ne 0) { throw "package-hub --test failed too" }
+          }
+          $dir = Get-ChildItem $out -Directory | Where-Object { $_.Name -like 'pos-hub-*-win32-x64' } | Select-Object -First 1
+          $manifest = Get-Content (Join-Path $dir.FullName 'manifest.json') -Raw | ConvertFrom-Json
+          $exeHash = (Get-FileHash (Join-Path $dir.FullName 'pos-hub.exe') -Algorithm SHA256).Hash.ToLower()
+          $status = if ($mode -eq 'build') { 'PASS' } else { 'FAIL' }
+          $detail = "mode --$mode, $($dir.Name), node $($manifest.node), pos-hub.exe sha256 $exeHash, $($manifest.files.PSObject.Properties.Count) files, $([int]$sw.Elapsed.TotalSeconds) s"
+          Write-Host "SPIKE S3-package $status $detail"
+          @{ id = 'S3-package'; status = $status; detail = $detail; data = @{ mode = $mode; first_exit = $code; first_log = $log; dir = $dir.FullName; node = $manifest.node; test = $manifest.test; exe_sha256 = $exeHash } } |
+            ConvertTo-Json -Depth 5 | Set-Content (Join-Path $results 'S3-package.json')
+          "SPIKE_PACKAGE=$($dir.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Spike checks
+        run: ./tools/spike/windows-s2.ps1 -Package $env:SPIKE_PACKAGE -Repo $env:GITHUB_WORKSPACE
+      - name: Results summary
+        if: always()
+        run: node tools/spike/summary.mjs spike-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spike-results
+          path: spike-results/
+          if-no-files-found: warn
