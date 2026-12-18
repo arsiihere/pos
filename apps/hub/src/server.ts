@@ -92,6 +92,7 @@ import type { ProjectionRegistry } from './projections/registry.js';
 import { httpConfigClient, type ConfigClient } from './sync/config-client.js';
 import { noteClockSample } from './lifecycle/host-lifecycle.js';
 import { registerHubAddress } from './lifecycle/hub-address.js';
+import { registerKeyCard } from './backup/key-card.js';
 import { httpOwnerSyncClient, type OwnerSyncClient } from './owner-view/cloud-client.js';
 import { bindOwnerSync, createOwnerSync, registerOwnerSyncRoutes } from './owner-view/sync.js';
 import { bindOwnerWorker, createOwnerWorker } from './owner-view/worker.js';
@@ -240,6 +241,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerDeepLinks(app); // 00 v1.21 HP-4
   registerQueryRoutes(app, deps);
   registerHubAddress(app, deps); // 10 A25: Change settings → hub address (query + command)
+  registerKeyCard(app, deps); // 10 A23: print-key-card (direct LAN send, 03c P-1) + ConfirmKeyCard
   registerDevicesQuery(app);
   registerAdminSessionQuery(app); // 00 v1.21 HP-6
   registerSessionsQuery(app);
