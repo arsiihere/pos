@@ -153,9 +153,10 @@ describe('hub admin page (M86)', () => {
     // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): + /admin/queries/admin-session (re-read with every list load)
     // 10 §8 A25 (task 13): + /admin/queries/hub-addresses (Change hub address)
     // 10 §8 A23 (task 9): + print-key-card and 03c's print-config (the key card's printer choice)
-    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/hub-addresses', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/commands/print-key-card', '/admin/queries/owner-sync-status', '/admin/queries/print-config', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
+    // 10 §8 A24e (task 10b): + /admin/queries/restore-hold and confirm-restore
+    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/hub-addresses', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/commands/print-key-card', '/admin/queries/owner-sync-status', '/admin/queries/print-config', '/admin/queries/print-queue', '/admin/queries/restore-hold', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
     // ⚠️ Changed by 05a v1.0.14 (HA-7): plus set-device-profile (the admin Edit view)
-    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'confirm-key-card', 'force-logout-session', 'revoke-device', 'set-device-profile', 'set-hub-address']); // 10 A25: + set-hub-address; 10 A23: + confirm-key-card
+    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'confirm-key-card', 'confirm-restore', 'force-logout-session', 'revoke-device', 'set-device-profile', 'set-hub-address']); // 10 A25: + set-hub-address; 10 A23: + confirm-key-card
   });
 
   it('[00 §8.2 M86] home: counts, kitchen screen not seen for 6 min, lockout chip; read-only admin gets no Approve; no Add a phone / Add a tablet (05a H-1)', async () => {
@@ -1127,5 +1128,107 @@ describe('[10 §8 A23] admin home: backup key card', () => {
     const page = await runPage(source, { store: STORE, session: readOnly, fetch: withHealth(NOT_PRINTED).fetch });
     expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_not_printed']);
     expect(page.find('print_key_card')).toBeUndefined();
+  });
+});
+
+// 10 v0.20 §8, A24d, A24e (task 10b): while /health says restore_held, admin home shows the restore banner (and "the old
+// numbers could not be read" when prior.unread is not empty) and, for close-business-day, the Confirm: the backup's
+// time and age, the date question when the clock is not trusted, the paper numbers, "none found" with the second
+// confirmation for an old backup or an untrusted date, and the large-number confirmation.
+describe('[10 §8 A24d A24e] admin home: restore banner and Confirm', () => {
+  const DAY = 86_400_000;
+  const MANAGER = { ...SESSION, admin_permissions: JSON.stringify({ 'manage-devices': true, 'close-business-day': true }) };
+  function restoreHub(hold: Record<string, unknown>) {
+    const hub = Object.assign(fakeHub(), { held: true, hold });
+    const inner = hub.fetch;
+    hub.fetch = (url: string, init?: unknown) => {
+      if (url === '/health') return Promise.resolve(jsonResponse(200, { data: { status: 'ready', host_checks: [], restore_held: hub.held } }));
+      if (url === '/admin/queries/restore-hold') {
+        hub.queried.push(url);
+        return Promise.resolve(jsonResponse(200, { data: hub.held ? hub.hold : { held: false } }));
+      }
+      return inner(url, init);
+    };
+    return hub;
+  }
+  const HOLD = { held: true, restore_id: 'r-1', backup_at: NOW - 6 * DAY, age_ms: 6 * DAY, days: 6, jump: 30_000, confirm_at: NOW, clock_trusted: true, old_backup: true, second_confirmation: true, unread: [] };
+  const confirmBody = (hub: ReturnType<typeof restoreHub>) => hub.sent.filter((s) => s.url === '/admin/commands/confirm-restore').map((s) => (s.body as { payload: unknown }).payload);
+
+  it('held → the banner for everyone; no Confirm without close-business-day; not held → neither', async () => {
+    const source = await html();
+    const readOnly = await runPage(source, { store: STORE, session: SESSION, fetch: restoreHub(HOLD).fetch });
+    expect(textOf(readOnly.screen)).toContain(EN['admin.restore.banner']);
+    expect(readOnly.find('restore_confirm')).toBeUndefined();
+    const free = restoreHub(HOLD);
+    free.held = false;
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: free.fetch });
+    expect(textOf(page.screen)).not.toContain(EN['admin.restore.banner']);
+    expect(page.find('restore_confirm')).toBeUndefined();
+  });
+
+  it('the backup time and age; paper numbers → ConfirmRestore; done → the next number, banner gone', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, backup_at: NOW - 2 * DAY, age_ms: 2 * DAY, days: 2, jump: 10_000, old_backup: false, second_confirmation: false });
+    hub.answers['/admin/commands/confirm-restore'] = () => {
+      hub.held = false;
+      return jsonResponse(200, { data: { result: { floors: { sale: 10_249, credit: 10_006 }, jump: 10_000, days: 2, next: { sale: 10_250, credit: 10_007 } } } });
+    };
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    const section = page.find('restore_confirm')!;
+    expect(textOf(section)).toContain(EN['admin.restore.age_days'].replace('{n}', '2'));
+    page.find('restore_sale')!.value = '250';
+    page.find('restore_credit')!.value = '7';
+    await page.click(page.find('restore_go')!);
+    expect(confirmBody(hub)).toEqual([{ highest_sale_on_paper: 250, highest_credit_on_paper: 7, none_found_confirmed: false, old_backup_confirmed: false, confirm_large: false }]);
+    expect(textOf(page.screen)).toContain(EN['admin.restore.confirmed'].replace('{n}', '10250'));
+    expect(textOf(page.screen)).not.toContain(EN['admin.restore.banner']);
+  });
+
+  it('old backup + "none found" → the second confirmation naming the age → old_backup_confirmed', async () => {
+    const source = await html();
+    const hub = restoreHub(HOLD);
+    hub.answers['/admin/commands/confirm-restore'] = () => jsonResponse(200, { data: { result: { floors: { sale: 30_002, credit: 29_999 }, jump: 30_000, days: 6, next: { sale: 30_003, credit: 30_000 } } } });
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    await page.click(page.find('restore_none')!);
+    expect(confirmBody(hub)).toEqual([]);
+    expect(textOf(page.screen)).toContain(EN['admin.restore.second_old'].replace('{n}', '6'));
+    await page.click(page.find('restore_second')!);
+    expect(confirmBody(hub)).toEqual([{ highest_sale_on_paper: null, highest_credit_on_paper: null, none_found_confirmed: true, old_backup_confirmed: true, confirm_large: false }]);
+  });
+
+  it('the clock not trusted → the date question first; No → the fix text and no Confirm; Yes → the form, "none found" asks twice', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, backup_at: NOW - DAY, age_ms: DAY, days: 1, jump: 10_000, old_backup: false, clock_trusted: false, second_confirmation: true });
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    expect(page.find('restore_date_question')).toBeDefined();
+    expect(page.find('restore_go')).toBeUndefined();
+    await page.click(page.find('restore_date_no')!);
+    expect(textOf(page.screen)).toContain(EN['admin.restore.date_fix']);
+    expect(page.find('restore_go')).toBeUndefined();
+    const again = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    await again.click(again.find('restore_date_yes')!);
+    await again.click(again.find('restore_none')!);
+    expect(textOf(again.screen)).toContain(EN['admin.restore.second_clock']);
+    expect(again.find('restore_second')).toBeDefined();
+  });
+
+  it('a number far above the jump → the large-number confirmation → confirm_large; unread prior → the extra banner', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, old_backup: false, second_confirmation: false, unread: ['data-old'] });
+    let calls = 0;
+    hub.answers['/admin/commands/confirm-restore'] = () => {
+      calls += 1;
+      return calls === 1
+        ? jsonResponse(400, { error: { code: 'VALIDATION_FAILED', details: { field: 'confirm_large', issues: [] } } })
+        : jsonResponse(200, { data: { result: { floors: { sale: 99_999 + 29_999, credit: 29_999 }, jump: 30_000, days: 6, next: { sale: 129_999, credit: 30_000 } } } });
+    };
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    expect(textOf(page.screen)).toContain(EN['admin.restore.unread']);
+    page.find('restore_sale')!.value = '99999';
+    page.find('restore_credit')!.value = '1';
+    await page.click(page.find('restore_go')!);
+    expect(textOf(page.screen)).toContain(EN['admin.restore.large']);
+    await page.click(page.find('restore_large')!);
+    expect(confirmBody(hub).map((p) => (p as { confirm_large: boolean }).confirm_large)).toEqual([false, true]);
   });
 });

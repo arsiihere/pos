@@ -510,6 +510,127 @@ function keyCardSection() {
   }
   return box;
 }
+// 10 §8, A24d, A24e (task 10b): the restore hold. /health.restore_held → the banner on admin home; with
+// close-business-day the Confirm (GET /admin/queries/restore-hold for the backup's time and age, the date question
+// and the second confirmation; ConfirmRestore with the two paper numbers).
+async function loadRestore() {
+  state.restore = state.restore || { view: null, dateOk: null, step: null, notice: null, error: null, large: false };
+  if (!(state.health && state.health.restore_held === true) || !can('close-business-day')) {
+    state.restore.view = null;
+    return;
+  }
+  const res = await call('/admin/queries/restore-hold', { headers: headers() }).catch(() => null);
+  state.restore.view = res && res.status === 200 && res.body.data && res.body.data.held === true ? res.body.data : null;
+}
+function restoreHeld() {
+  return Boolean(state.health && state.health.restore_held === true);
+}
+function restoreAge(v) {
+  const h = Math.floor(v.age_ms / 3600000);
+  return h < 24 ? t('admin.restore.age_hours', { n: h }) : t('admin.restore.age_days', { n: Math.floor(h / 24) });
+}
+function restoreSection() {
+  const r = state.restore;
+  const v = r.view;
+  const box = node('section', 'pos-admin__section');
+  box.name = 'restore_confirm';
+  box.appendChild(node('h2', 'heading', t('admin.restore.title')));
+  const d = new Date(v.backup_at);
+  box.appendChild(node('p', '', t('admin.restore.backup_at', { date: d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear(), time: hhmm(v.backup_at), age: restoreAge(v) })));
+  if (r.error) box.appendChild(banner('danger', r.error));
+  if (!v.clock_trusted && r.dateOk !== true) {
+    const today = new Date(v.confirm_at);
+    const q = node('p', '', t('admin.restore.date_question', { date: today.getDate() + ' ' + MONTHS[today.getMonth()] + ' ' + today.getFullYear() }));
+    q.name = 'restore_date_question';
+    box.appendChild(q);
+    if (r.dateOk === false) {
+      box.appendChild(banner('warn', t('admin.restore.date_fix')));
+      return box;
+    }
+    const yes = button(t('admin.restore.date_yes'), 'pos-btn--primary', 'check', () => { r.dateOk = true; paint(); });
+    yes.name = 'restore_date_yes';
+    const no = button(t('admin.restore.date_no'), '', '', () => { r.dateOk = false; paint(); });
+    no.name = 'restore_date_no';
+    box.appendChild(yes);
+    box.appendChild(no);
+    return box;
+  }
+  const send = async (b, o) => {
+    const read = (name) => {
+      const raw = String(r.inputs[name].value || '').trim();
+      return raw === '' ? null : /^[0-9]+$/.test(raw) && Number(raw) > 0 ? Number(raw) : undefined;
+    };
+    const sale = read('sale');
+    const credit = read('credit');
+    if (sale === undefined || credit === undefined || (!o.none && (sale === null || credit === null))) {
+      r.error = t('admin.restore.number_invalid');
+      return paint();
+    }
+    const payload = { highest_sale_on_paper: sale, highest_credit_on_paper: credit, none_found_confirmed: o.none, old_backup_confirmed: o.second === true, confirm_large: o.large === true };
+    setBusy(b, true);
+    const done = await command('confirm-restore', 'ConfirmRestore', payload);
+    setBusy(b, false);
+    if (done === null) return;
+    if (done.error) {
+      const field = done.error.details && done.error.details.field;
+      if (field === 'confirm_large') {
+        r.step = { large: true, payload: o };
+        r.error = null;
+      } else if (field === 'old_backup_confirmed') {
+        r.step = { second: true, payload: o };
+        r.error = null;
+      } else r.error = done.error.code === 'RESTORE_NOT_HELD' ? t('errors.RESTORE_NOT_HELD') : errorText(done.error);
+      return paint();
+    }
+    r.view = null;
+    r.step = null;
+    r.error = null;
+    r.notice = t('admin.restore.confirmed', { n: done.result.next.sale });
+    await loadHealth();
+    paint();
+  };
+  r.inputs = r.inputs || {};
+  box.appendChild(node('p', 'caption', t('admin.restore.paper_help')));
+  for (const [name, key] of [['sale', 'admin.restore.sale_number'], ['credit', 'admin.restore.credit_number']]) {
+    const old = r.inputs[name];
+    const input = node('input', 'pos-input');
+    input.name = 'restore_' + name;
+    input.setAttribute('inputmode', 'numeric');
+    input.setAttribute('autocomplete', 'off');
+    if (old) input.value = old.value;
+    r.inputs[name] = input;
+    box.appendChild(node('p', 'caption', t(key)));
+    box.appendChild(input);
+  }
+  if (r.step && r.step.large) {
+    box.appendChild(banner('warn', t('admin.restore.large')));
+    const large = button(t('admin.restore.large_go'), 'pos-btn--primary', 'check', () => send(large, Object.assign({}, r.step.payload, { large: true })));
+    large.name = 'restore_large';
+    box.appendChild(large);
+    return box;
+  }
+  if (r.step && r.step.second) {
+    box.appendChild(banner('warn', v.old_backup ? t('admin.restore.second_old', { n: v.days }) : t('admin.restore.second_clock')));
+    const second = button(t('admin.restore.second_go'), 'pos-btn--primary', 'check', () => send(second, Object.assign({}, r.step.payload, { second: true })));
+    second.name = 'restore_second';
+    box.appendChild(second);
+    return box;
+  }
+  const go = button(t('admin.restore.confirm'), 'pos-btn--primary', 'check', () => send(go, { none: false }));
+  go.name = 'restore_go';
+  const none = button(t('admin.restore.none_found'), '', '', () => {
+    // A24e: "none found" with an old backup or an unchecked date asks a second time before anything is sent
+    if (v.second_confirmation) {
+      r.step = { second: true, payload: { none: true } };
+      return paint();
+    }
+    return send(none, { none: true });
+  });
+  none.name = 'restore_none';
+  box.appendChild(go);
+  box.appendChild(none);
+  return box;
+}
 async function loadTiles() {
   const pages = modulePages().filter((p) => p.query !== null);
   const results = await Promise.all(pages.map((p) => call(p.query, { headers: headers() }).catch(() => null)));
@@ -923,6 +1044,14 @@ function home() {
   // 10 A23: the key card banner until confirmed; the Backup section's Print key card (manage-devices)
   if (keyCardNotPrinted()) parts.unshift(banner('warn', t('admin.backup.key_card_not_printed'), '', '', 'alert'));
   if (can('manage-devices')) parts.push(keyCardSection());
+  // 10 A24d, A24e: the restore banner (and "the old numbers could not be read"), then the Confirm for close-business-day
+  if (state.restore && state.restore.notice) parts.unshift(banner('ok', state.restore.notice));
+  if (restoreHeld()) {
+    const v = state.restore && state.restore.view;
+    if (v && v.unread.length > 0) parts.unshift(banner('danger', t('admin.restore.unread'), '', '', 'alert'));
+    parts.unshift(banner('danger', t('admin.restore.banner'), '', '', 'alert'));
+    if (v) parts.push(restoreSection());
+  }
   // v0.9.6 Q07-62 (§7.2): reset_required → the banner text, above the tiles
   if (state.tiles.ownerView && state.tiles.ownerView.status === 'reset_required') parts.unshift(banner('warn', t('admin.owner_sync.reset_banner'), '', '', 'alert'));
   if (ctx.links.ownerView && can('close-business-day')) parts.push(ownerResetControl());
@@ -1534,6 +1663,7 @@ async function render() {
   if ((await load(NEEDS[view()])) && view() === 'home') {
     await loadTiles();
     await loadHealth();
+    await loadRestore();
   }
   paint();
 }
