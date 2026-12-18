@@ -31,6 +31,7 @@ import { deviceProfilesProjection } from '../projections/device-profiles.js';
 import { createProjectionRegistry, type ProjectionRegistry } from '../projections/registry.js';
 import { buildHubServer, installHubErrors, staffBuildFor, type HubDeps } from '../server.js';
 import { registerOrdersProjection } from '../orders/index.js';
+import { registerCustomersProjection } from '../customers/projection.js';
 import { registerKdsProjections } from '../kds/index.js';
 import { registerPrintProjections } from '../print/index.js';
 import { registerAuditProjections } from '../audit/index.js';
@@ -362,6 +363,7 @@ export function registerHubProjections(projections: ProjectionRegistry): void {
   registerAlertProjections(projections);
   registerTablesProjection(projections);
   registerOrdersProjection(projections);
+  registerCustomersProjection(projections); // ⚠️ 13 v1.1 §5: right after `orders`
   // 03b §5, 03c §3.3: 02b orders → 03b kds → 03c print (the folds read 02b's rows).
   registerKdsProjections(projections);
   registerPrintProjections(projections);
