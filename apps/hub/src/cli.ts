@@ -69,7 +69,7 @@ async function dispatch(command: string, args: string[]): Promise<void> {
     return;
   }
   if (command === 'db-version') {
-    // 10 I-3 step d, A3g: read-only; `missing` for a missing / 0-byte / eventless DB (exit 0)
+    // 10 I-3 step d, A3g, A10: read-only; `{"missing":true}` for a missing / 0-byte / eventless DB (exit 0; status AD-8)
     const { runDbVersion } = await import('./db/db-version.js');
     runDbVersion({ configPath: configPath(), out: process.stdout });
     return;

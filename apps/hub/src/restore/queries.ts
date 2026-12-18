@@ -6,9 +6,13 @@ import { decryptFile } from '../lib/crypto-file.js';
 import { copyDbSet, hasEvent, newerEvents, readDbFacts, restoredJsonPrior } from './inspect.js';
 
 // 10 v0.20 read-only questions the installer asks (I-3), each through copies, never opening the live files:
-// - `newer-data <file>` (step f, A24a's rules): one JSON line { readable, reason?, held, newer?: { person, invoice,
-//   other, last_at } }. `readable` false = no DB file, 0 bytes, damaged, or without the file's newest event.
-// - `booted <dir> <restore_id>` (step 0): `true` when the DB in <dir> holds this restore's HubRestored, else `false`.
+// The JSON is the last stdout line; exit 0 (status AD-8, the launcher's contract):
+// - `newer-data <file>` (step f, A24a's rules): `{ readable: false, reason, held: true }` (the live set has no DB file,
+//   0 bytes, is damaged, or lacks the file's newest event) or `{ readable: true, held, newer_events, last_at, newer }`:
+//   `newer_events` = person + invoice events above the file's MAX(seq) (what A24a refuses without --force), `last_at` =
+//   the newest of the events above it (ms | null, as RESTORE_NEWER_DATA's), `newer` = { person, invoice, other } detail.
+//   A file that cannot be decrypted or read exits 1 (step e verified it; the launcher says "call support").
+// - `booted <dir> <restore_id>` (step 0): `{ booted: true }` when the DB in <dir> holds this restore's HubRestored.
 
 export async function runNewerData(o: { configPath: string; file: string; out: NodeJS.WritableStream }): Promise<void> {
   const config = loadHubConfig(o.configPath);
@@ -39,7 +43,14 @@ export async function runNewerData(o: { configPath: string; file: string; out: N
     }
     if (facts.integrity !== 'ok') return answer({ readable: false, reason: 'damaged', held: true });
     if (!hasEvent(copy, file.newest.event_id)) return answer({ readable: false, reason: 'newest_event_missing', held: true });
-    answer({ readable: true, held: facts.held || rj.hold || rj.bad, newer: newerEvents(copy, file.max_seq) });
+    const newer = newerEvents(copy, file.max_seq);
+    answer({
+      readable: true,
+      held: facts.held || rj.hold || rj.bad,
+      newer_events: newer.person + newer.invoice,
+      last_at: newer.last_at,
+      newer: { person: newer.person, invoice: newer.invoice, other: newer.other },
+    });
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -55,5 +66,5 @@ export function runBooted(o: { dir: string; restoreId: string; out: NodeJS.Writa
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
-  o.out.write(`${booted}\n`);
+  o.out.write(`${JSON.stringify({ booted })}\n`);
 }

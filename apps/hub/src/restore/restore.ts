@@ -859,7 +859,7 @@ const sameInputs = (x: Array<[string, string]>, y: Array<[string, string]>): boo
 async function typed(d: RestoreDeps, id: string, text: string, expected: string): Promise<void> {
   let answer: string;
   try {
-    answer = await d.ask.ask({ id, type: 'text', text });
+    answer = await d.ask.ask({ key: id, type: 'text', text });
   } catch {
     throw new StageFailure('restore_no_answer', 'no answer');
   }

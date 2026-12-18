@@ -135,7 +135,7 @@ describe('A3g: a lost DB is never recreated', () => {
     }
   });
 
-  it('db-version prints `missing` and exits 0 for a missing, 0-byte or eventless DB (I-3 step d)', async () => {
+  it('db-version prints {"missing":true} and exits 0 for a missing, 0-byte or eventless DB (I-3 step d, AD-8)', async () => {
     const s = site();
     const run = () =>
       spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'db-version'], {
@@ -145,17 +145,43 @@ describe('A3g: a lost DB is never recreated', () => {
         timeout: 60_000,
       });
     let r = run();
-    expect([r.status, r.stdout.trim()]).toEqual([0, 'missing']);
+    expect([r.status, r.stdout.trim()]).toEqual([0, '{"missing":true}']);
     expect(existsSync(s.db)).toBe(false);
     writeFileSync(s.db, '');
     r = run();
-    expect([r.status, r.stdout.trim()]).toEqual([0, 'missing']);
+    expect([r.status, r.stdout.trim()]).toEqual([0, '{"missing":true}']);
     expect(statSync(s.db).size).toBe(0);
     rmSync(s.db);
     const db = openDb(s.db, { create: true });
     await runMigrations(db, { dir: migrationsDir, clock: fixedClock(WALL) });
     db.close();
     r = run();
-    expect([r.status, r.stdout.trim()]).toEqual([0, 'missing']);
+    expect([r.status, r.stdout.trim()]).toEqual([0, '{"missing":true}']);
+  });
+
+  it('db-version: user_version and the event versions this build does not know (A10, HA9-11, AD-8)', async () => {
+    const s = site();
+    await createProvisionedDb(s.dataDir, { tenant_id: 'tenant-a', branch_id: 'branch-1', at: WALL, seq: 1 });
+    const run = () =>
+      spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'db-version'], {
+        cwd: hubRoot,
+        env: { ...process.env, POS_HUB_CONFIG: s.path },
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
+    let r = run();
+    expect(r.status, r.stderr).toBe(0);
+    const known = JSON.parse(r.stdout.trim().split('\n').pop()!);
+    const db = openDb(s.db);
+    const userVersion = Number(db.pragma('user_version', { simple: true }));
+    expect(known).toMatchObject({ missing: false, user_version: userVersion, unknown_event_versions: [], schema_versions: { HubProvisioned: 1 } });
+    // a newer build wrote a version this build does not know (events are append-only: a new row)
+    db.prepare(
+      `INSERT INTO events (event_id, tenant_id, branch_id, stream_type, stream_id, event_type, schema_version, payload, occurred_at, recorded_at, actor_id, device_id, seq)
+       VALUES ('future-1', 'tenant-a', 'branch-1', 'hub', 'branch-1', 'HubProvisioned', 99, '{}', 1, 1, NULL, 'hub', (SELECT MAX(seq) + 1 FROM events))`,
+    ).run();
+    db.close();
+    r = run();
+    expect(JSON.parse(r.stdout.trim().split('\n').pop()!)).toMatchObject({ missing: false, unknown_event_versions: [{ type: 'HubProvisioned', schema_version: 99 }] });
   });
 });
