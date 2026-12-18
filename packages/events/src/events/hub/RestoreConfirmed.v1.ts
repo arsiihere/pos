@@ -16,6 +16,7 @@ export const RestoreConfirmedPayload = z
     jump: z.number().int().min(10_000),
   })
   .strict();
+export type RestoreConfirmedPayload = z.infer<typeof RestoreConfirmedPayload>;
 
 export const RestoreConfirmed = defineEvent({
   eventType: 'RestoreConfirmed',

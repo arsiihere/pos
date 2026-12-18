@@ -20,6 +20,7 @@ export const RestorePrior = z
     unread: z.array(z.string().min(1)),
   })
   .strict();
+export type RestorePrior = z.infer<typeof RestorePrior>;
 
 // 10 v0.19 §5, A24c, A24d (Foundation v1.21 E-1, F-3): a restore booted. Stream `hub`, stream id = the branch id
 // (HA16-8). Held = `hold: true` with no later `RestoreConfirmed` (A24d). `backup_at` = the time (Unix ms) of the
@@ -34,6 +35,7 @@ export const HubRestoredPayload = z
     prior: RestorePrior,
   })
   .strict();
+export type HubRestoredPayload = z.infer<typeof HubRestoredPayload>;
 
 export const HubRestored = defineEvent({
   eventType: 'HubRestored',
