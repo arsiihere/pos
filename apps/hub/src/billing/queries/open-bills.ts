@@ -29,6 +29,7 @@ import { VOID_KIND } from '../../voids/contracts.js';
 import { counterOnlyLines } from '../../print/render/ready-at.js';
 import type { EngineState } from '@pos/engine';
 import { BILL_REQUEST_KINDS, closedComputeSplits, closedServiceCharge, computeModes, openComputeLines, planOf, precheckBlocks, RETURNED_JSON, returnedUnitsOf, type ClosedScInvoice } from './bill.js';
+import { deliveryChargeItemId, deliveryLabel } from '../delivery-locks.js';
 
 // 02b §3.4 billed_minor per line (the same expression as orders/exports.ts BILLED, which 02b does not export), with the
 // §3.1 base rules on top: a deal part and a return line 0, never below 0. Pinned against the bill view by the tests.
@@ -47,9 +48,9 @@ export const NOT_IN_CORRECTIONS = `NOT EXISTS (SELECT 1 FROM bill_orders bo JOIN
  * The lines of `orders` (a FROM clause naming `o` and the joined `l`) as JSON rows, in the bill view's order (orders by
  * placed_at, order_id; lines by added_at, insertion): id, kind, profile, §3.1 base, live units, unit price (H6-18).
  */
-export const lineRows = (from: string, precheck = false): string => `(SELECT json_group_array(json_object('id', z.id, 'k', z.k, 'p', z.p, 'b', z.b, 'u', z.u, 'up', z.up${precheck ? ", 'w', z.w, 'v', z.v" : ''})) FROM (
+export const lineRows = (from: string, precheck = false): string => `(SELECT json_group_array(json_object('id', z.id, 'k', z.k, 'p', z.p, 'b', z.b, 'u', z.u, 'up', z.up, 'i', z.i${precheck ? ", 'w', z.w, 'v', z.v" : ''})) FROM (
   SELECT l.order_item_id AS id, l.line_kind AS k, l.tax_profile_id AS p, ${LINE_BASE} AS b,
-         l.units - l.removed_units - l.voided_units AS u, l.unit_price_minor AS up${precheck ? `, ${PRECHECK_FLAGS}` : ''}
+         l.units - l.removed_units - l.voided_units AS u, l.unit_price_minor AS up, l.item_id AS i${precheck ? `, ${PRECHECK_FLAGS}` : ''}
   FROM ${from} ORDER BY o.placed_at, o.order_id, l.added_at, l.rowid) z)`;
 
 /**
@@ -177,6 +178,8 @@ export interface Sum {
   b: number;
   u: number;
   up: number | null;
+  /** ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-1 (a)): the line's item (the delivery charge line is not discountable) */
+  i?: string | null;
   /** ⚠️ 05 v1.0.41 DB-13 (PRECHECK_FLAGS): weight pending, pending void; open-bills only */
   w?: number;
   v?: number;
@@ -693,7 +696,7 @@ export function openPart(
     closed.set(c.id, { units: cur.units + c.units, share: cur.share + c.share });
   }
   const lines = openComputeLines(
-    x.sums.map((l) => ({ order_item_id: l.id, line_kind: l.k, live_units: l.u, base_minor: l.b, tax_profile_id: l.p, unit_price_minor: l.up })),
+    x.sums.map((l) => ({ order_item_id: l.id, line_kind: l.k, live_units: l.u, base_minor: l.b, tax_profile_id: l.p, unit_price_minor: l.up, discountable: l.i == null || l.i !== deliveryChargeItemId() })),
     closed,
     returnedUnitsOf(b?.returned_json), // ⚠️ 05 v1.0.41 DB-25
   );
@@ -785,6 +788,8 @@ export function deskIdentifier(
   const r = x.root;
   if (r === null) return '';
   if (r.order_type === 'parking') return `PARKING ${r.car_number ?? ''} ${(r.car_type ?? 'sedan').toUpperCase()}`.slice(0, 40);
+  // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery key reads "DELIVERY D12"
+  if (r.order_type === 'delivery') return deliveryLabel(r.token, r.business_date === today ? null : r.business_date);
   return (r.business_date === today ? `#${r.token ?? 0}` : `#${r.token ?? 0} ${r.business_date}`).slice(0, 40);
 }
 

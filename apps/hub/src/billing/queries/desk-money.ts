@@ -11,6 +11,7 @@
 //   (the day's unverified list + the card methods' check in 1 statement).
 // "Unverified" in a count = a live `static_qr` `in` (verify_state set) with no answer or a `flagged` one.
 import { DomainError, type ReportCardMethod, type ReportNotReceived, type ReportUnverified } from '@pos/domain';
+import { deliveryLabel } from '../delivery-locks.js';
 import { CARD_CHECK_AT_DAY_CLOSE_DEFAULT, type BillingSettings, type BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -267,6 +268,8 @@ function identifier(r: ToVerifySqlRow, tables: ReadonlyMap<string, string>, root
   }
   if (root === null) return '';
   if (root.order_type === 'parking') return `PARKING ${root.car_number ?? ''} ${(root.car_type ?? 'sedan').toUpperCase()}`.slice(0, 40);
+  // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery key reads "DELIVERY D12"
+  if (root.order_type === 'delivery') return deliveryLabel(root.token, root.business_date === today ? null : (root.business_date ?? null));
   return (root.business_date === today ? `#${root.token ?? 0}` : `#${root.token ?? 0} ${root.business_date ?? ''}`).slice(0, 40);
 }
 

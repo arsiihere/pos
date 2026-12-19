@@ -4,6 +4,7 @@
 // `ChargeApplied { source: 'rule' }` (⚠️ 05 v1.0.50 S7: the branch's one setting — on → its rate, every bill; 0 → none). The drafts are the caller's to
 // append in its own writer transaction; nothing is written here. The `bill` query reads the same row (projected bill).
 import { DomainError, type ComputeRules } from '@pos/domain';
+import { deliveryLabel } from '../delivery-locks.js';
 import { RETURN_CARRY_SQL } from '../return-carry.js';
 import { CHECK_OLD_AMOUNT, CHECK_PRINTED_AT } from '../check-printed.js';
 import { BillOpened, BillOpenedPayload, ChargeApplied, ChargeAppliedPayload, draftOf, serviceChargeRateFor, serviceChargeSetting, type BranchConfig, type EventDraft } from '@pos/events';
@@ -238,7 +239,7 @@ function keyLabel(json: string | null, today: string | null): string | null {
   if (o.order_type === 'parking') return `PARKING ${o.car_number ?? ''}`.trim().slice(0, 40);
   if (o.token === null) return null;
   // ⚠️ Changed by 12 v1.3 (05 v1.0.98 row BL-0 (a)): a delivery key reads "DELIVERY D12" (another day: "+ date")
-  if (o.order_type === 'delivery') return (o.business_date === today || o.business_date === null ? `DELIVERY D${o.token}` : `DELIVERY D${o.token} ${o.business_date}`).slice(0, 40);
+  if (o.order_type === 'delivery') return deliveryLabel(o.token, o.business_date === today || o.business_date === null ? null : o.business_date); // ⚠️ 05 v1.0.99 BL-6: one function
   return (o.business_date === today || o.business_date === null ? `#${o.token}` : `#${o.token} ${o.business_date}`).slice(0, 40);
 }
 

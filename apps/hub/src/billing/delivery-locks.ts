@@ -38,3 +38,36 @@ export function branchCanCredit(db: Database.Database): boolean {
   if (adapter === null || rule === null) return false;
   return canCredit({ capabilities: { ordering: adapter.capabilities.ordering, credit: adapter.capabilities.credit }, credit_support: rule.credit_support });
 }
+
+/**
+ * ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-1 (a), 12 CH-1): the tenant's delivery charge item (the snapshot's
+ * `delivery.charge_item`), null when the snapshot has none. In memory, 0 statements.
+ */
+export function deliveryChargeItemId(): string | null {
+  return branchConfig()?.delivery?.charge_item?.item_id ?? null;
+}
+
+/** ⚠️ 05 v1.0.99 row BL-6 (12 annex A): a delivery key's identifier "DELIVERY D12" (another day: "+ date"), ≤ 40. */
+export function deliveryLabel(token: number | null, date: string | null): string {
+  return (date === null ? `DELIVERY D${token ?? 0}` : `DELIVERY D${token ?? 0} ${date}`).slice(0, 40);
+}
+
+const DELIVERY_KEY = 'SELECT root_order_id, state, pay_plan FROM delivery_keys WHERE bill_key = ?';
+
+/**
+ * ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-1 (b), 12 CH-5): refuse `409 DELIVERY_BILL_FROZEN { order_id, state }` on a
+ * delivery key while it is OUT or DELIVERED (the rider holds the money). `cod_one_split` (SetSplits): an unpaid COD key
+ * is one split until SETTLED, in every state. `desk_payment` (AddPayment): a branch that cannot credit takes no desk
+ * payment on a delivery (COD at the door only, 12-Q15). Any other key: 0 statements; a delivery key: 1 (+ 1 credit check).
+ */
+export function requireDeliveryNotFrozen(db: Database.Database, bill_key: string | null, o: { cod_one_split?: boolean; desk_payment?: boolean } = {}): void {
+  if (bill_key === null || !bill_key.startsWith('delivery:')) return;
+  const k = db.prepare(DELIVERY_KEY).get(bill_key) as { root_order_id: string; state: string; pay_plan: string } | undefined; // 1
+  if (k === undefined) return;
+  const frozen =
+    k.state === 'out' ||
+    k.state === 'delivered' ||
+    (o.cod_one_split === true && k.pay_plan === 'cod' && k.state !== 'settled' && k.state !== 'cancelled') ||
+    (o.desk_payment === true && !branchCanCredit(db)); // 1
+  if (frozen) throw new DomainError('DELIVERY_BILL_FROZEN', { order_id: k.root_order_id, state: k.state });
+}

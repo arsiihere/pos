@@ -431,8 +431,8 @@ export function defaultBillingSettings(tenant: { currency_code: string; currency
       default_pos_id: null,
       device_pos_ids: [],
       integration_status: 'integrated',
-      // Q17: delivery is not fiscalized by default
-      fiscalize_by_order_type: { dine_in: true, takeaway: true, parking: true, delivery: false },
+      // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-5; was Q17 false): a new doc fiscalizes delivery; stored docs keep theirs
+      fiscalize_by_order_type: { dine_in: true, takeaway: true, parking: true, delivery: true },
       stuck_after_ms: 1_800_000,
       switched_at: null,
       adapter_settings: {},

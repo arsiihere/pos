@@ -186,11 +186,15 @@ export function namesOf(config: BranchConfig | null, staff: ReadonlyArray<{ staf
  * there), a row Food cost cannot cost (`cost_minor` null) counts its units as uncosted; an item's category from the
  * current config, a deal's null ("Deals"); a weighed item (config requires_weighing) says `weighed: true` (v0.9.5, Q07-23). Food cost's own rows, so deal headers and parts follow its rules (C1, m12).
  */
-function itemsOf(config: BranchConfig, rows: FoodCostDay['items']): OwnerItem[] {
+export function itemsOf(config: BranchConfig, rows: FoodCostDay['items']): OwnerItem[] {
   const category = new Map(config.items.map((it) => [it.item_id, it.category_id] as const));
   const weighed = new Set(config.items.filter((it) => it.requires_weighing).map((it) => it.item_id));
   const out: OwnerItem[] = [];
+  // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6, 12 CH-1, test 2b): the delivery charge item is no item sale (its
+  // system category `delivery_charge` is hidden from item reports); it stays in Sales
+  const charge = config.delivery?.charge_item?.item_id ?? null;
   for (const r of rows) {
+    if (charge !== null && 'item_id' in r && r.item_id === charge) continue;
     // v0.9.6 Q07-1: Food cost's own row status goes with the row (a margin only for 'costed')
     const figures = { units: r.units_sold, sales_minor: Number(r.revenue_minor), ...(r.cost_minor === null ? { cost_minor: 0, uncosted_units: r.units_sold } : { cost_minor: r.cost_minor, uncosted_units: 0 }), status: r.status };
     if ('deal_id' in r) out.push({ deal_id: r.deal_id, line_kind: 'deal', category_id: null, ...figures });

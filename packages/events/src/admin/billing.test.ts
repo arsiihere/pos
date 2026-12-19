@@ -491,6 +491,11 @@ describe('[05 P0.9b] built-in default document (A-1 (5); R-10, R-14, R-15)', () 
     expect(d.petty_categories.every((c) => c.is_active)).toBe(true);
   });
 
+  it('[12 BL-5] [05 v1.0.99 BL-5] a new document fiscalizes every order type, delivery included', () => {
+    const d = defaultBillingSettings({ currency_code: 'PKR', currency_exponent: 2 });
+    expect(d.fiscal.fiscalize_by_order_type).toEqual({ dine_in: true, takeaway: true, parking: true, delivery: true });
+  });
+
   it('[05 row A-1 (5) R-14] invoice_prefix and receipt header / footer empty; the A-1 (3) defaults', () => {
     const d = defaultBillingSettings({ currency_code: 'PKR', currency_exponent: 2 });
     expect(d.receipt.invoice_prefix).toBe('');
@@ -502,7 +507,7 @@ describe('[05 P0.9b] built-in default document (A-1 (5); R-10, R-14, R-15)', () 
     expect(d.fiscal.stuck_after_ms).toBe(1_800_000);
     expect(d.variance_threshold_minor).toBe(10_000);
     expect(d.petty_cash_limit_minor).toBe(500_000);
-    expect(d.fiscal.fiscalize_by_order_type.delivery).toBe(false);
+    expect(d.fiscal.fiscalize_by_order_type.delivery).toBe(true); // ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-5; was Q17 false)
     expect(d.rate_overrides).toEqual([]);
   });
 
