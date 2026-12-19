@@ -13,7 +13,6 @@ export const DeliverySettingsBody = z
     default_charge_minor: Minor,
     short_threshold_minor: Minor,
     float_max_minor: Minor,
-    max_orders_per_trip: z.number().int().min(1).max(30),
   })
   .strict();
 export type DeliverySettingsBody = z.infer<typeof DeliverySettingsBody>;

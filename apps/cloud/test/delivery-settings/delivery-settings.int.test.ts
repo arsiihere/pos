@@ -45,7 +45,7 @@ describe('[12 row A-1] delivery config', () => {
     return id;
   };
   const noId = (rules: Array<Record<string, unknown>>) => rules.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'rule_id')));
-  const SETTINGS = { enabled: true, default_charge_minor: 10_000, short_threshold_minor: 50_000, float_max_minor: 300_000, max_orders_per_trip: 4 };
+  const SETTINGS = { enabled: true, default_charge_minor: 10_000, short_threshold_minor: 50_000, float_max_minor: 300_000 };
   const snapshotOf = async (f: RestaurantFixture, i = 0) => {
     const client = await cloud.pool.connect();
     try {
@@ -63,7 +63,7 @@ describe('[12 row A-1] delivery config', () => {
     const f = await restaurantFixture(cloud);
     const pk = await call(f, 'GET', branchUrl(f, 'delivery-settings'));
     expect(pk.statusCode, pk.body).toBe(200);
-    expect(pk.json().data.settings).toEqual({ branch_id: f.branches[0], saved: false, enabled: false, default_charge_minor: 0, short_threshold_minor: 0, float_max_minor: 200_000, max_orders_per_trip: 3 });
+    expect(pk.json().data.settings).toEqual({ branch_id: f.branches[0], saved: false, enabled: false, default_charge_minor: 0, short_threshold_minor: 0, float_max_minor: 200_000 });
     await cloud.pool.query(`UPDATE tenants SET currency_code = 'KWD' WHERE tenant_id = $1`, [f.tenantId]);
     expect((await call(f, 'GET', branchUrl(f, 'delivery-settings'))).json().data.settings.float_max_minor).toBe(2_000_000);
     expect((await snapshotOf(f)).delivery).toBeUndefined();

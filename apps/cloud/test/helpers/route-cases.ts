@@ -252,7 +252,7 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   'GET /v1/admin/branches/:branch_id/delivery-settings': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/delivery-settings` }),
   'PUT /v1/admin/branches/:branch_id/delivery-settings': (ids) => ({
     url: `/v1/admin/branches/${ids.branchId}/delivery-settings`,
-    payload: { enabled: false, default_charge_minor: 0, short_threshold_minor: 0, float_max_minor: 200_000, max_orders_per_trip: 3 },
+    payload: { enabled: false, default_charge_minor: 0, short_threshold_minor: 0, float_max_minor: 200_000 },
   }),
   'GET /v1/admin/branches/:branch_id/delivery-areas': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/delivery-areas` }),
   'PUT /v1/admin/branches/:branch_id/delivery-areas': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/delivery-areas`, payload: { areas: [] } }),

@@ -60,7 +60,6 @@ export function deliveryDefaults(currencyCode: string): DeliverySettingsBody {
     default_charge_minor: 0,
     short_threshold_minor: 0,
     float_max_minor: 2_000 * 10 ** currencyExponent(currencyCode),
-    max_orders_per_trip: 3,
   };
 }
 
@@ -197,7 +196,7 @@ export async function selectSnapshotDelivery(level: TenantSql, branchId: string)
   const rows = await level.query<{ currency_code: string; settings: DeliverySettingsBody | null; areas: DeliveryAreaWire[]; rules: DeliveryChargeRuleWire[]; item: DeliveryChargeItemWire | null }>(
     `SELECT t.currency_code,
             (SELECT json_build_object('enabled', s.enabled, 'default_charge_minor', s.default_charge_minor, 'short_threshold_minor', s.short_threshold_minor,
-                                      'float_max_minor', s.float_max_minor, 'max_orders_per_trip', s.max_orders_per_trip)
+                                      'float_max_minor', s.float_max_minor)
                FROM delivery_settings s WHERE s.tenant_id = t.tenant_id AND s.branch_id = $2) AS settings,
             COALESCE((SELECT json_agg(json_build_object('area_id', a.area_id, 'name', a.name, 'travel_ms', a.travel_ms, 'min_order_minor', a.min_order_minor,
                                                         'is_active', a.is_active, 'sort', a.sort) ORDER BY a.sort, a.area_id COLLATE "C")

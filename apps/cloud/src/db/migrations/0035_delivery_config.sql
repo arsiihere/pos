@@ -3,14 +3,13 @@
 -- Money is stored in minor units (the owner app enters major units × 10^exponent; test 47). Expand only.
 
 -- One row per branch once the owner saves it; no row = the defaults (delivery off). Owner confirms the defaults on
--- first enable (A-1).
+-- first enable (A-1). ⚠️ 12 v1.4 (owner 12-Q35, 2026-12-19): no per-trip order limit, so no max_orders_per_trip.
 CREATE TABLE delivery_settings (
   tenant_id TEXT NOT NULL, branch_id TEXT NOT NULL,
   enabled BOOLEAN NOT NULL DEFAULT false,
   default_charge_minor BIGINT NOT NULL DEFAULT 0 CHECK (default_charge_minor BETWEEN 0 AND 1000000000),
   short_threshold_minor BIGINT NOT NULL CHECK (short_threshold_minor BETWEEN 0 AND 1000000000),
   float_max_minor BIGINT NOT NULL CHECK (float_max_minor BETWEEN 0 AND 1000000000),
-  max_orders_per_trip INT NOT NULL CHECK (max_orders_per_trip BETWEEN 1 AND 30),
   created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
   PRIMARY KEY (tenant_id, branch_id),
   FOREIGN KEY (tenant_id, branch_id) REFERENCES branches (tenant_id, branch_id));
