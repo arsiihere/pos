@@ -116,16 +116,17 @@ function useBackupStatus(data: DayCloseProps['data'], active: boolean): BackupSt
   }, [data, active]);
   return status;
 }
-/** B-2's four texts; the USB reason in words (`billing.dayclose.backup.r.<code>`, else the code as words) */
+/** B-2's five texts (`due`: 10 v0.22 BR-23); the USB reason in words (`billing.dayclose.backup.r.<code>`, else the code as words) */
 export function backupText(s: BackupStatusView): string {
   if (s.state === 'running') return t('billing.dayclose.backup.running');
   if (s.state === 'done') return t('billing.dayclose.backup.done');
+  if (s.state === 'due') return t('billing.dayclose.backup.due');
   if (s.state === 'failed') return supportText('billing.dayclose.backup.failed');
   const code = s.reason ?? 'unknown';
   const key = `billing.dayclose.backup.r.${code}`;
   return fill(t('billing.dayclose.backup.local_only'), { reason: Object.hasOwn(en, key) ? t(key as MessageKey) : codeWords(code) });
 }
-const BACKUP_LOOK = { running: ['tk-banner tk-banner--warn', 'clock'], done: ['tk-banner', 'checkc'], local_only: ['tk-banner tk-banner--warn', 'warn'], failed: ['tk-banner tk-banner--danger', 'warn'] } as const;
+const BACKUP_LOOK = { running: ['tk-banner tk-banner--warn', 'clock'], due: ['tk-banner tk-banner--warn', 'warn'], done: ['tk-banner', 'checkc'], local_only: ['tk-banner tk-banner--warn', 'warn'], failed: ['tk-banner tk-banner--danger', 'warn'] } as const;
 
 export function DayClose(p: DayCloseProps) {
   const { data } = p;

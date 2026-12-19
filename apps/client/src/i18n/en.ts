@@ -5779,6 +5779,7 @@ export const en = {
   'billing.dayclose.backup.done': 'Backup done: you may switch off',
   'billing.dayclose.backup.local_only': 'Backup saved on this PC. USB failed: {reason}. You may switch off and tell the manager',
   'billing.dayclose.backup.failed': 'Backup failed: do not switch off, call support{support}',
+  'billing.dayclose.backup.due': 'Backup not made since closing', // 10 v0.22 BR-23
   'billing.dayclose.backup.r.not_found': 'no USB stick found',
   'billing.dayclose.backup.r.disk_full': 'the USB stick is full',
   'billing.dayclose.backup.r.read_only': 'the USB stick cannot be written to',

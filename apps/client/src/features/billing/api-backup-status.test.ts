@@ -13,13 +13,14 @@ describe('[05 v1.0.97 B-2; 10 §4.2] backupStatus', () => {
     expect(query).toHaveBeenCalledWith('/backup/status');
   });
 
-  it('the four B-2 texts are the spec copy; every backup key is in ur with its placeholders', () => {
+  it('the five B-2 texts are the spec copy; every backup key is in ur with its placeholders', () => {
     expect(en['billing.dayclose.backup.running']).toBe('Backup running — do not switch off the PC');
     expect(en['billing.dayclose.backup.done']).toBe('Backup done: you may switch off');
     expect(en['billing.dayclose.backup.local_only']).toBe('Backup saved on this PC. USB failed: {reason}. You may switch off and tell the manager');
     expect(en['billing.dayclose.backup.failed']).toBe('Backup failed: do not switch off, call support{support}');
+    expect(en['billing.dayclose.backup.due']).toBe('Backup not made since closing'); // 10 v0.22 BR-23
     const keys = Object.keys(en).filter((k) => k.startsWith('billing.dayclose.backup.')) as Array<keyof typeof en>;
-    expect(keys.length).toBe(10);
+    expect(keys.length).toBe(11);
     for (const k of keys) {
       const u = ur[k];
       expect(u, k).toBeDefined();
