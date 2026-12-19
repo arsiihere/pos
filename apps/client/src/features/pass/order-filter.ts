@@ -36,7 +36,9 @@ export function writePassFilter(f: PassFilter): void {
 
 export function orderTypeOf(order: PointOrder): PassOrderType {
   const first = order.lines[0];
-  if (first !== undefined) return first.order_type;
+  // ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (m)): a delivery line counts under Takeaway until the Delivery chip of 12 task 11
+  // (after the design round); no delivery reaches a Pass while the billing gate is off
+  if (first !== undefined) return first.order_type === 'delivery' ? 'takeaway' : first.order_type;
   return order.identifier.kind === 'token' ? 'takeaway' : order.identifier.kind === 'parking' ? 'parking' : 'dine_in';
 }
 

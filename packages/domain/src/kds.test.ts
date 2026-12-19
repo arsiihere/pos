@@ -30,7 +30,7 @@ describe('[03b §4.4] kds types', () => {
       station_id: string;
       point_id: string;
       identifier: Identifier;
-      order_type: 'dine_in' | 'takeaway' | 'parking';
+      order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery'; // ⚠️ 12 v1.4 Q-1 (m)
       item_name: string;
       units: number;
       // ⚠️ 05 v1.0.94 D7G-1 / 03b v1.0.46: a weighed line's sale unit and weight (additive)

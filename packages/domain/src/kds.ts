@@ -16,7 +16,8 @@ export interface LineDetail {
   station_id: string;
   point_id: string;
   identifier: Identifier;
-  order_type: 'dine_in' | 'takeaway' | 'parking';
+  // ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (m), D3-m39): + delivery on the wire
+  order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery';
   item_name: string;
   units: number; // live units
   /** ⚠️ 05 v1.0.94 D7G-1 (additive): the sale unit and weight (g / ml; null while it waits for a weight) — a weighed
