@@ -3,9 +3,11 @@ import type {
   BlacklistedCodApprovedPayload,
   BlacklistedCodUsedPayload,
   DeliveryAddressSetPayload,
+  DeliveryAreaPauseSetPayload,
   DeliveryCameBackPayload,
   DeliveryDeliveredPayload,
   DeliveryDetailsSetPayload,
+  DeliveryPayPlanSetPayload,
   InvoiceCreditedPayload,
   InvoiceIssuedPayload,
   ItemsReturnedPayload,
@@ -14,6 +16,8 @@ import type {
   OrdersBilledPayload,
   OrdersUnbilledPayload,
   PosEvent,
+  RiderMarkedInPayload,
+  RiderMarkedOutPayload,
   RiderSettledPayload,
   RiderShortApprovedPayload,
   RiderShortBookedPayload,
@@ -51,6 +55,11 @@ export const DELIVERY_EVENT_TYPES = [
   'BlacklistedCodApproved',
   'BlacklistedCodUsed',
   'RiderShortApproved',
+  // ⚠️ 12 v1.5 DR-5, DR-7, DR-15 (RiderSlipReprinted changes no table)
+  'DeliveryAreaPauseSet',
+  'DeliveryPayPlanSet',
+  'RiderMarkedIn',
+  'RiderMarkedOut',
 ] as const;
 
 /** The projection tables (every §5 table but `delivery_texts`). */
@@ -64,6 +73,8 @@ export const DELIVERY_TABLES = [
   'rider_receivables',
   'rider_receivable_moves',
   'delivery_permits',
+  'delivery_area_pauses', // ⚠️ 12 v1.5 DR-5
+  'rider_attendance', // ⚠️ 12 v1.5 DR-15
 ] as const;
 
 const DELIVERY_KEY = 'delivery:';
@@ -181,9 +192,9 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
     case 'DeliveryDetailsSet': {
       const p = event.payload as DeliveryDetailsSetPayload;
       tx.prepare(
-        `INSERT INTO delivery_keys (bill_key, root_order_id, customer_id, address_id, area_id, area_name, pay_plan, charge_line_id, promised_at, state, business_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?)`,
-      ).run(`${DELIVERY_KEY}${p.order_id}`, p.order_id, p.customer_id, p.address_id, p.area_id, p.area_name, p.pay_plan, p.charge_line_id, p.promised_at, p.business_date);
+        `INSERT INTO delivery_keys (bill_key, root_order_id, customer_id, address_id, area_id, area_name, pay_plan, charge_line_id, promised_at, state, business_date, pays_with_minor)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?)`,
+      ).run(`${DELIVERY_KEY}${p.order_id}`, p.order_id, p.customer_id, p.address_id, p.area_id, p.area_name, p.pay_plan, p.charge_line_id, p.promised_at, p.business_date, p.pays_with_minor ?? null);
       return;
     }
     case 'DeliveryAddressSet': {
@@ -196,7 +207,7 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
       tx.prepare('INSERT INTO delivery_trips (trip_id, rider_staff_id, dispatched_at, float_minor, float_shift_id) VALUES (?, ?, ?, ?, ?)').run(p.trip_id, p.rider_staff_id, at, p.float_minor, p.shift_id ?? null);
       for (const order_id of p.order_ids) {
         tx.prepare(
-          `UPDATE delivery_keys SET state = 'out', trip_id = ?, rider_staff_id = ?, dispatched_at = ?, came_back_reason = NULL, came_back_id = NULL
+          `UPDATE delivery_keys SET state = 'out', trip_id = ?, rider_staff_id = ?, dispatched_at = ?, came_back_reason = NULL, came_back_id = NULL, came_back_at = NULL
             WHERE root_order_id = ? AND state IN ('waiting', 'came_back')`,
         ).run(p.trip_id, p.rider_staff_id, at, order_id);
       }
@@ -213,7 +224,7 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
     }
     case 'DeliveryCameBack': {
       const p = event.payload as DeliveryCameBackPayload;
-      tx.prepare("UPDATE delivery_keys SET state = 'came_back', came_back_reason = ?, came_back_id = ? WHERE root_order_id = ? AND state = 'out'").run(p.reason, p.came_back_id, p.order_id);
+      tx.prepare("UPDATE delivery_keys SET state = 'came_back', came_back_reason = ?, came_back_id = ?, came_back_at = ? WHERE root_order_id = ? AND state = 'out'").run(p.reason, p.came_back_id, p.came_back_at, p.order_id);
       return;
     }
     case 'RiderSettled': {
@@ -283,6 +294,30 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
         p.business_date,
         JSON.stringify(p),
       );
+      return;
+    }
+    // ⚠️ 12 v1.5 DR-7: the switch to COD (and its tender)
+    case 'DeliveryPayPlanSet': {
+      const p = event.payload as DeliveryPayPlanSetPayload;
+      tx.prepare('UPDATE delivery_keys SET pay_plan = ?, pays_with_minor = ? WHERE root_order_id = ?').run(p.pay_plan, p.pays_with_minor ?? null, p.order_id);
+      return;
+    }
+    // ⚠️ 12 v1.5 DR-5: a pause until a time; null lifts it (deletes the row)
+    case 'DeliveryAreaPauseSet': {
+      const p = event.payload as DeliveryAreaPauseSetPayload;
+      if (p.until_ms === null) tx.prepare('DELETE FROM delivery_area_pauses WHERE area_id = ?').run(p.area_id);
+      else tx.prepare('INSERT INTO delivery_area_pauses (area_id, until_ms, set_by, set_at) VALUES (?, ?, ?, ?) ON CONFLICT (area_id) DO UPDATE SET until_ms = excluded.until_ms, set_by = excluded.set_by, set_at = excluded.set_at').run(p.area_id, p.until_ms, event.actor_id ?? '', at);
+      return;
+    }
+    // ⚠️ 12 v1.5 DR-15: in (again after out → a new in_since) / out
+    case 'RiderMarkedIn': {
+      const p = event.payload as RiderMarkedInPayload;
+      tx.prepare('INSERT INTO rider_attendance (business_date, staff_id, in_since) VALUES (?, ?, ?) ON CONFLICT (business_date, staff_id) DO UPDATE SET in_since = excluded.in_since, out_at = NULL').run(p.business_date, p.rider_staff_id, at);
+      return;
+    }
+    case 'RiderMarkedOut': {
+      const p = event.payload as RiderMarkedOutPayload;
+      tx.prepare('UPDATE rider_attendance SET out_at = ? WHERE business_date = ? AND staff_id = ?').run(at, p.business_date, p.rider_staff_id);
       return;
     }
   }
