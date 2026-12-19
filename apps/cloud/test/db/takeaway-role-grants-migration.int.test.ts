@@ -109,7 +109,9 @@ describe('[01b v1.12 §5.1c] cloud migration 0022_takeaway_role_grants.sql', () 
     const customerDeliveryKeys = ['edit-customer', 'blacklist-customer', 'dispatch-delivery', 'deliver-orders', 'settle-rider-cash'];
     for (const g of added) expect(passIds.has(String(g.role_id)) || g.permission === 'hand-over-unpaid' || (g.role_id === 'rA-cash' && g.permission === 'boost-order') || inventoryKeys.includes(String(g.permission)) || customerDeliveryKeys.includes(String(g.permission)), key(g)).toBe(true);
     // ⚠️ 13 v1.0 B-1 (0033): + 24 = tA Owner 5 + Manager 4 + Cashier 1, tB Owner 5 + Manager 4, tC Owner 5
-    expect(added).toHaveLength(3 * 3 + 3 + 1 + 5 * 5 + 24);
+    // ⚠️ 12 v1.3 B-1 (0034): + 5 = deliver-orders on each tenant's new Rider role (3) and tA's Cashier dispatch-delivery,
+    // settle-rider-cash (2); all in customerDeliveryKeys above
+    expect(added).toHaveLength(3 * 3 + 3 + 1 + 5 * 5 + 24 + 5);
     // Cook keeps exactly run-pass + reprint-ticket.
     expect(after.filter((g) => g.role_id === 'rA-cook').map((g) => g.permission)).toEqual(['reprint-ticket', 'run-pass']);
     // +1 for the whole file, also where the same run adds Owner's and Manager's rows (tA); a migration writes no audit.
@@ -117,7 +119,8 @@ describe('[01b v1.12 §5.1c] cloud migration 0022_takeaway_role_grants.sql', () 
     // ⚠️ 01b v1.15 R4-1: + 1 each by 0025 (the new Pass roles' 30 min)
     // ⚠️ 08d D§5.1: + 1 each by 0029 (the inventory keys on each tenant's active Owner)
     // ⚠️ 13 v1.0 B-1: + 1 each by 0033 (the customer / delivery keys on each tenant's active Owner)
-    expect(await versions(q)).toEqual({ tA: before.tA! + 5, tB: before.tB! + 4, tC: before.tC! + 4 });
+    // ⚠️ 12 v1.3 B-1: + 1 each by 0034 (each tenant's Rider role)
+    expect(await versions(q)).toEqual({ tA: before.tA! + 6, tB: before.tB! + 5, tC: before.tC! + 5 });
     expect((await q(`SELECT count(*)::int AS n FROM config_audit`)).rows[0]).toEqual({ n: 0 });
   });
 
@@ -132,7 +135,9 @@ describe('[01b v1.12 §5.1c] cloud migration 0022_takeaway_role_grants.sql', () 
     const grants = await grantRows(q);
     const roles = await passRoles(q);
     const v = await versions(q);
-    await q(backfillSql);
+    // ⚠️ 12 v1.3 B-1: 0034 widened the CHECK with 'rider' and wrote Rider rows; 0022's own CHECK would refuse them, so the
+    // re-run carries the CHECK as it now stands (the rest of 0022 runs as written)
+    await q(backfillSql.replace("'cook','pass'))", "'cook','pass','rider'))"));
     expect(await grantRows(q)).toEqual(grants);
     expect(await passRoles(q)).toEqual(roles);
     expect(await versions(q)).toEqual(v);

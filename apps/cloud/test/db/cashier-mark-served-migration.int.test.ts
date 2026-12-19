@@ -82,7 +82,8 @@ describe('[01b v1.8.1 §6.15] cloud migration 0020_cashier_mark_served.sql', () 
     // Pass role moves to 30 min; its own test: pass-role-idle-migration.int.test.ts).
     // ⚠️ 08d D§5.1: + 1 by 0029 (the inventory keys on the active Manager; its own test: receiving-migration.int.test.ts).
     // ⚠️ 13 v1.0 B-1: + 1 by 0033 (customer / delivery keys; its own test: customer-delivery-grants-migration.int.test.ts).
-    expect((await versions()).tA).toBe(before.tA! + 6);
+    // ⚠️ 12 v1.3 B-1: + 1 by 0034 (the Rider role and the cashier's delivery keys; its own test: rider-role-migration.int.test.ts).
+    expect((await versions()).tA).toBe(before.tA! + 7);
     // 0020 adds only mark-served; boost-order is 0024's, on the active default cashiers only
     expect((await q(`SELECT role_id FROM role_permissions WHERE permission = 'boost-order' ORDER BY role_id`)).rows).toEqual([{ role_id: 'rA-cash' }, { role_id: 'rB-cash' }]);
     // ⚠️ 01b v1.12 §5.1c: 0022's hand-over-unpaid row on the manager is left out.
@@ -104,8 +105,9 @@ describe('[01b v1.8.1 §6.15] cloud migration 0020_cashier_mark_served.sql', () 
     // ⚠️ 01b v1.15 (R4-1): + 1 by 0025 (the new Pass role's 30 min)
     // ⚠️ 08d D§5.1: + 1 by 0029 (the inventory keys on tB's active Manager)
     // ⚠️ 13 v1.0 B-1: + 1 by 0033 (customer / delivery keys on tB's Manager and Cashier)
-    expect(after.tB).toBe(before.tB! + 5);
-    expect(after.tC).toBe(before.tC! + 2); // archived default cashier and the key-less "Cashier" both skipped by 0020
+    // ⚠️ 12 v1.3 B-1: + 1 each by 0034 (every tenant's Rider role)
+    expect(after.tB).toBe(before.tB! + 6);
+    expect(after.tC).toBe(before.tC! + 3); // archived default cashier and the key-less "Cashier" both skipped by 0020
 
     const grantsBefore = await allGrants();
     await q(readFileSync(backfill, 'utf8'));

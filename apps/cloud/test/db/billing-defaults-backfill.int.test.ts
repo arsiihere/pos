@@ -62,7 +62,7 @@ describe('[05 #90] [B-2] cloud migration 0015_billing_defaults_backfill.sql', ()
     // the seed runs on this 0015 database (the Pass role holds none of the B-2 permissions).
     await pool.query(`ALTER TABLE roles DROP CONSTRAINT roles_default_key_check;
       ALTER TABLE roles ADD CONSTRAINT roles_default_key_check
-        CHECK (default_key IN ('owner','manager','cashier','order_taker','waiter','cook','pass'))`);
+        CHECK (default_key IN ('owner','manager','cashier','order_taker','waiter','cook','pass','rider'))`); // ⚠️ 12 v1.3 B-1: + rider (0034)
     sql = readFileSync(backfill, 'utf8');
   });
   afterAll(async () => {

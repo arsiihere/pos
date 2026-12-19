@@ -217,8 +217,9 @@ describe('[01b §5.1] cloud migration 0005_staff_roles.sql', () => {
       'Order taker:order_taker',
       'Owner:owner',
       'Pass:pass', // ⚠️ 01b v1.12 §5.1c: 0022 (same migrate run) adds the Pass role; 0005 itself creates none
+      'Rider:rider', // ⚠️ 12 v1.3 B-1: and 0034 the Rider role
     ]);
-    expect((await pool.query(`SELECT count(*)::int - 1 AS n FROM roles`)).rows).toEqual(rolesBefore.rows); // − the 0022 Pass role
+    expect((await pool.query(`SELECT count(*)::int - 2 AS n FROM roles`)).rows).toEqual(rolesBefore.rows); // − the 0022 Pass role and the 0034 Rider role
     const grantsAfter = await pool.query(
       `SELECT tenant_id, role_id, permission, grant_type, approver_role_id FROM role_permissions ORDER BY role_id, permission`,
     );
@@ -246,6 +247,7 @@ describe('[01b §5.1] cloud migration 0005_staff_roles.sql', () => {
     expect(added.rows.map((row) => row.line)).toEqual([
       'cashier:boost-order:allowed',
       'cashier:close-without-buyer-id:requires_approval',
+      'cashier:dispatch-delivery:allowed', // ⚠️ 12 v1.3 B-1: 0034 (own test: rider-role-migration.int.test.ts)
       'cashier:edit-customer:allowed', // ⚠️ 13 v1.0 B-1: 0033 (own test: customer-delivery-grants-migration.int.test.ts)
       'cashier:manage-own-shift:allowed',
       'cashier:mark-served:allowed',
@@ -255,6 +257,7 @@ describe('[01b §5.1] cloud migration 0005_staff_roles.sql', () => {
       'cashier:remove-comp:requires_approval',
       'cashier:remove-service-charge:requires_approval',
       'cashier:reopen-bill:requires_approval',
+      'cashier:settle-rider-cash:allowed', // ⚠️ 12 v1.3 B-1: 0034
       'cashier:take-payment:allowed',
       'cashier:void-item:requires_approval',
       'order_taker:manage-own-shift:allowed',
@@ -265,6 +268,7 @@ describe('[01b §5.1] cloud migration 0005_staff_roles.sql', () => {
       'pass:mark-served:allowed',
       'pass:reprint-ticket:allowed',
       'pass:run-pass:allowed',
+      'rider:deliver-orders:allowed', // ⚠️ 12 v1.3 B-1: 0034 adds the Rider role's one grant
     ]);
     await expect(
       pool.query(

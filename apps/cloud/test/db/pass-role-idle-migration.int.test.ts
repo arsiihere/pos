@@ -24,7 +24,7 @@ async function versions(): Promise<Record<string, number>> {
   return Object.fromEntries(rows.map((r) => [r.tenant_id, Number(r.directory_version)]));
 }
 async function idle(): Promise<Array<[string, number]>> {
-  return (await q(`SELECT role_id, session_idle_ttl_ms FROM roles ORDER BY role_id`)).rows.map((r) => [r.role_id, Number(r.session_idle_ttl_ms)]);
+  return (await q(`SELECT role_id, session_idle_ttl_ms FROM roles WHERE default_key IS DISTINCT FROM 'rider' ORDER BY role_id` /* ⚠️ 12 v1.3 B-1: 0034's Rider roles (its own test) left out */)).rows.map((r) => [r.role_id, Number(r.session_idle_ttl_ms)]);
 }
 
 beforeAll(async () => {
@@ -59,8 +59,9 @@ describe('[01b v1.15 owner 2026-11-29 QA-R4 R4-1] cloud migration 0025_pass_role
 
   it('directory_version +1 only for a tenant whose Pass role changed', async () => {
     const after = await versions();
-    expect(after['tA']).toBe(before['tA']! + 1);
-    expect(after['tB']).toBe(before['tB']);
-    expect(after['tC']).toBe(before['tC']);
+    // ⚠️ 12 v1.3 B-1: + 1 each by 0034 (every tenant gains its Rider role; its own test: rider-role-migration.int.test.ts)
+    expect(after['tA']).toBe(before['tA']! + 2);
+    expect(after['tB']).toBe(before['tB']! + 1);
+    expect(after['tC']).toBe(before['tC']! + 1);
   });
 });

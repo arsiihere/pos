@@ -59,6 +59,7 @@ describe('seed-tenant', () => {
       { name: 'Order taker', session_idle_ttl_ms: 900_000 },
       { name: 'Owner', session_idle_ttl_ms: 3_600_000 },
       { name: 'Pass', session_idle_ttl_ms: 1_800_000 } /* ⚠️ 01b v1.15 R4-1 (owner 2026-11-29 QA-R4): 30 min */,
+      { name: 'Rider', session_idle_ttl_ms: 14_400_000 } /* ⚠️ 12 v1.3 B-1 (12-Q23): 4 h */,
       { name: 'Waiter', session_idle_ttl_ms: 300_000 },
     ]);
 
@@ -100,6 +101,7 @@ describe('seed-tenant', () => {
       { permission: 'boost-order', grant_type: 'allowed', approver: null }, // 01b v1.13 (owner 2026-11-28 Q7)
       { permission: 'clean-table', grant_type: 'allowed', approver: null },
       { permission: 'close-without-buyer-id', grant_type: 'requires_approval', approver: 'Manager' }, // 05 B-2 (01b v1.10)
+      { permission: 'dispatch-delivery', grant_type: 'allowed', approver: null }, // ⚠️ 12 v1.3 B-1 (12-Q26)
       { permission: 'edit-customer', grant_type: 'allowed', approver: null }, // 13 v1.0 B-1
       { permission: 'manage-own-shift', grant_type: 'allowed', approver: null },
       { permission: 'mark-served', grant_type: 'allowed', approver: null }, // 01b v1.8.1 Q-23
@@ -111,6 +113,7 @@ describe('seed-tenant', () => {
       { permission: 'reopen-bill', grant_type: 'requires_approval', approver: 'Manager' },
       { permission: 'reprint-ticket', grant_type: 'allowed', approver: null },
       { permission: 'set-line-weight', grant_type: 'allowed', approver: null },
+      { permission: 'settle-rider-cash', grant_type: 'allowed', approver: null }, // ⚠️ 12 v1.3 B-1 (12-Q26)
       { permission: 'take-order', grant_type: 'allowed', approver: null },
       { permission: 'take-payment', grant_type: 'allowed', approver: null },
       { permission: 'view-customer-contact', grant_type: 'allowed', approver: null },
@@ -206,7 +209,7 @@ describe('seed-tenant', () => {
       name: string;
     }>(`SELECT role_id, default_key, session_idle_ttl_ms, archived_at, name FROM roles WHERE tenant_id = $1`, [created.tenant_id]);
     const byKey = new Map(roles.rows.map((row) => [row.default_key, row]));
-    expect([...byKey.keys()].sort()).toEqual(['cashier', 'cook', 'manager', 'order_taker', 'owner', 'pass', 'waiter']);
+    expect([...byKey.keys()].sort()).toEqual(['cashier', 'cook', 'manager', 'order_taker', 'owner', 'pass', 'rider', 'waiter'] /* ⚠️ 12 v1.3 B-1: + rider */);
     expect(Object.fromEntries([...byKey].map(([key, row]) => [key, row.session_idle_ttl_ms / 60_000]))).toEqual({
       owner: 60,
       manager: 60,
@@ -215,6 +218,7 @@ describe('seed-tenant', () => {
       waiter: 5,
       cook: 5,
       pass: 30, // ⚠️ 01b v1.15 R4-1 (owner 2026-11-29 QA-R4)
+      rider: 240, // ⚠️ 12 v1.3 B-1 (12-Q23)
     });
     const roleId = (key: string) => byKey.get(key)!.role_id;
     expect(roleId('order_taker')).not.toBe(roleId('waiter'));
@@ -240,6 +244,7 @@ describe('seed-tenant', () => {
       { permission: 'boost-order', grant_type: 'allowed', approver_role_id: null }, // 01b v1.13 (owner 2026-11-28 Q7)
       { permission: 'clean-table', grant_type: 'allowed', approver_role_id: null },
       { permission: 'close-without-buyer-id', grant_type: 'requires_approval', approver_role_id: roleId('manager') }, // 05 B-2 (01b v1.10)
+      { permission: 'dispatch-delivery', grant_type: 'allowed', approver_role_id: null }, // ⚠️ 12 v1.3 B-1 (12-Q26)
       { permission: 'edit-customer', grant_type: 'allowed', approver_role_id: null }, // 13 v1.0 B-1
       { permission: 'manage-own-shift', grant_type: 'allowed', approver_role_id: null },
       { permission: 'mark-served', grant_type: 'allowed', approver_role_id: null }, // 01b v1.8.1 Q-23
@@ -251,6 +256,7 @@ describe('seed-tenant', () => {
       { permission: 'reopen-bill', grant_type: 'requires_approval', approver_role_id: roleId('manager') },
       { permission: 'reprint-ticket', grant_type: 'allowed', approver_role_id: null },
       { permission: 'set-line-weight', grant_type: 'allowed', approver_role_id: null },
+      { permission: 'settle-rider-cash', grant_type: 'allowed', approver_role_id: null }, // ⚠️ 12 v1.3 B-1 (12-Q26)
       { permission: 'take-order', grant_type: 'allowed', approver_role_id: null },
       { permission: 'take-payment', grant_type: 'allowed', approver_role_id: null },
       { permission: 'view-customer-contact', grant_type: 'allowed', approver_role_id: null },

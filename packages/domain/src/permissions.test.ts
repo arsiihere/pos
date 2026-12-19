@@ -210,7 +210,7 @@ describe('permissions', () => {
     assertKnownPermissions(INVENTORY_PERMISSIONS);
   });
 
-  it('[01b B17, v1.12 B-4] DEFAULT_KEYS is the seven keys in order (+ pass)', () => {
-    expect([...DEFAULT_KEYS]).toEqual(['owner', 'manager', 'cashier', 'order_taker', 'waiter', 'cook', 'pass']);
+  it('[01b B17, v1.12 B-4; 12 v1.3 B-1] DEFAULT_KEYS is the eight keys in order (+ pass, + rider)', () => {
+    expect([...DEFAULT_KEYS]).toEqual(['owner', 'manager', 'cashier', 'order_taker', 'waiter', 'cook', 'pass', 'rider']);
   });
 });

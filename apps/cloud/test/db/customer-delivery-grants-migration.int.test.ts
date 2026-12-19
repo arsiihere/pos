@@ -1,14 +1,14 @@
-import { fileURLToPath } from 'node:url';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from '../../src/db/migrate';
 import { fixedClock } from '../../src/lib/clock';
-import { dropScratchDatabases, scratchDatabaseAt } from '../helpers/scratch-db';
+import { dropScratchDatabases, migrationsUpTo, scratchDatabaseAt } from '../helpers/scratch-db';
 
 // ⚠️ 13 v1.0 row B-1 (01b v1.20; 12 v1.3 row B-1): a scratch database migrated to 0032 (the predecessor of 0033) with
-// tenants seeded before the customer and delivery keys existed, then the real folder (with 0034).
+// tenants seeded before the customer and delivery keys existed, then the folder up to 0033 (0034's Rider role and Cashier grants are 0034's test).
 
-const migrationsDir = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
+// ⚠️ Changed by 12 v1.3 (row B-1): up to 0033 only; 0034 adds Cashier and Rider grants of the same keys
+const migrationsDir = migrationsUpTo(33);
 const T = 1_761_000_000_000;
 
 let pool: pg.Pool;
