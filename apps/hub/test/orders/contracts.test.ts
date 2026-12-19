@@ -165,6 +165,9 @@ describe('[02b §4.2] contracts', () => {
       order_note?: string;
       serve_mode?: 'sync' | 'immediate'; // 02b v1.0.21
       pickup_at_ms?: number | null; // ⚠️ 02b v1.0.25 §3.2 step 2b (R4, G-2)
+      adds_to_order_id?: string; // ⚠️ 12 v1.4 (02b v1.0.69 Q-1 c): a delivery addition's root
+      // ⚠️ 12 v1.4 (02b v1.0.69 Q-1 e): a delivery root's charge line, set by SubmitOrder only
+      delivery_charge?: { order_item_id: string; item: { item_id: string; name: string; tax_class_id: string; category_id: string }; charge_of: (amount_minor: number) => number };
       lines: Array<{
         order_item_id: string;
         item_id?: string;
