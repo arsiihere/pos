@@ -169,6 +169,8 @@ Full text: `docs/specs/01d_Notifications_Requests_Spec_v1.3.md` §3.13, §12.4, 
 | 12-Q20 note | **Answered 2026-12-19 by the owner:** billing is complete; 05 declared stable at v1.0.96 (`main`); the 12 billing gate is ON (12 v1.4 header). |
 | 12-Q37 note | **Closed 2026-12-19 by the owner:** every rider short is approved by a manager, any amount; no threshold setting (12 v1.4 S-6). |
 | 12-Q35 note | **Closed 2026-12-19 by the owner:** no limit on deliveries per trip ("jitnay marzi"); the `max_orders_per_trip` setting is removed (12 v1.4); a trip's payload stays ≤ 30 orders, as `SettleRider`. | — | — | — |
+| 12-Q38 note | **Closed 2026-12-20 by the owner:** the delivery routing warnings (03b K-1 `routing_gaps`) show only at a branch whose delivery is enabled (12 v1.4 K-1, 03b v1.0.49). | — | — | — |
+| 12-Q39 note | **Closed 2026-12-20 by the owner:** `SetDeliveryCharge` on a SETTLED or CANCELLED delivery → `DELIVERY_CHARGE_LOCKED` (12 v1.4 #6). | — | — | — |
 | 12-Q21 | Does the branch's tax authority (PRA for Lake City) accept a COD delivery's invoice issued at settle, hours after the customer got the food? If not, 12 OQ-11's "Rider to collect" close at dispatch is specified. | Owner → PRA / tax adviser | before the gate date | 12 §3.10, BL-5 |
 | 12-Q3 note | **Closed 2026-12-08 by owner 12-Q31:** every delivery return refunds in cash (05 v1.0.50 S8). | — | — | — |
 | 13-Q2 note | Address text is hub-only (`customer_texts`); when cloud sync (06) comes, addresses need their own encrypted copy to reach other branches. | 06 spec | when 06 starts | 06 |

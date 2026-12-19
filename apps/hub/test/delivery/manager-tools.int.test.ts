@@ -142,6 +142,17 @@ describe('[12 #6, CH-2] SetDeliveryCharge', () => {
     expect((await setCharge(dispatcher(), c.order_id, 0, 'x'.repeat(101))).status).toBe(400);
   });
 
+  it('[12 v1.4 #6, 12-Q39 owner 2026-12-20] CANCELLED → CHARGE_LOCKED; SETTLED → CHARGE_LOCKED; no event, no audit', async () => {
+    const c = await root();
+    ok(await h.call(dispatcher(), 'RemoveItems', { order_id: c.order_id, lines: [{ order_item_id: c.line }, { order_item_id: chargeLine(c.order_id)!.order_item_id }] }));
+    expect((await setCharge(dispatcher(), c.order_id, 0)).error).toMatchObject({ code: 'DELIVERY_CHARGE_LOCKED', details: { state: 'cancelled' } });
+    // SETTLED is reached by SettleRider (#8, task 10); the key's state is set directly until then.
+    const s = await root();
+    db().prepare("UPDATE delivery_keys SET state = 'settled' WHERE root_order_id = ?").run(s.order_id);
+    expect((await setCharge(dispatcher(), s.order_id, 0)).error).toMatchObject({ code: 'DELIVERY_CHARGE_LOCKED', details: { state: 'settled' } });
+    expect(db().prepare("SELECT COUNT(*) FROM audit_entries WHERE action = 'delivery_charge_set'").pluck().get()).toBe(0);
+  });
+
   it('a requires_approval grant of remove-service-charge → 403 (allowed only); without the permission → 403', async () => {
     const d = await root();
     expect((await setCharge(h.who('S_D_CASH'), d.order_id, 0)).error).toMatchObject({ code: 'PERMISSION_DENIED', details: { grant: 'requires_approval' } });

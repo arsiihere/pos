@@ -119,7 +119,8 @@ export interface RoutingGap {
  * 03b v1.0.16 §6.12, §3.8, PT-6: every active station × order type (dine_in, takeaway, parking; ⚠️ 12 v1.4 K-1: delivery) whose routePoint result
  * is a fallback or a tie. Ties are suppressed only in the legacy setup (every active point `'all'` or absent), where
  * every type ties at the station default by design. Order: station name, order type, station id; tied ids lexical
- * (routePoint). From branchConfig() only: memory, 0 statements, at most stations × ROUTING_WARN_ORDER_TYPES.length rows.
+ * (routePoint). ⚠️ Changed by 12 v1.4 (row K-1, owner 2026-12-20): the delivery rows only while `config.delivery.enabled`.
+ * From branchConfig() only: memory, 0 statements, at most stations × ROUTING_WARN_ORDER_TYPES.length rows.
  */
 export function routingGaps(config: BranchConfig | null): RoutingGap[] {
   if (config === null) return [];
@@ -127,10 +128,11 @@ export function routingGaps(config: BranchConfig | null): RoutingGap[] {
   const active = points.filter((p) => !p.is_archived);
   const legacy = active.every((p) => p.order_types === undefined || p.order_types === 'all');
   const names = new Map(config.points.map((p) => [p.point_id, p.name]));
+  const types = ROUTING_WARN_ORDER_TYPES.filter((t) => t !== 'delivery' || config.delivery?.enabled === true);
   const out: RoutingGap[] = [];
   for (const station of config.stations) {
     if (station.is_archived) continue;
-    for (const order_type of ROUTING_WARN_ORDER_TYPES) {
+    for (const order_type of types) {
       const routed = routePoint(points, station, order_type);
       if (routed === null || routed.reason === 'match' || (routed.reason === 'tie' && legacy)) continue;
       out.push({

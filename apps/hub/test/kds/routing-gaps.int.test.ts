@@ -1,4 +1,4 @@
-import type { BranchConfig } from '@pos/events';
+import type { BranchConfig, SnapshotDelivery } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
@@ -20,12 +20,19 @@ const point = (point_id: string, name: string, order_types?: Point['order_types'
   point_id, name, sort_order: 0, is_archived: false, ...(order_types === undefined ? {} : { order_types }),
 });
 
-/** Karahi (S1) and Counter (S2) on default point Main; plus an archived station Old. */
-function menu(points: Point[]): BranchConfig {
+// 03b v1.0.49 K-1 (owner 2026-12-20): delivery rows only while the branch's delivery is on.
+const DELIVERY_ON: SnapshotDelivery = {
+  enabled: true, default_charge_minor: 0, float_max_minor: 0, areas: [], charge_rules: [],
+  charge_item: { item_id: 'IT_DELIVERY', name: 'Delivery charge', tax_class_id: 'TC_NONE', category_id: 'delivery_charge' },
+};
+
+/** Karahi (S1) and Counter (S2) on default point Main; plus an archived station Old. Delivery on unless `delivery` says otherwise (null: no delivery block). */
+function menu(points: Point[], delivery: SnapshotDelivery | null = DELIVERY_ON): BranchConfig {
   const base = fixtureMenu();
   const [s1, s2] = base.stations as [BranchConfig['stations'][number], BranchConfig['stations'][number]];
   return {
     ...base,
+    ...(delivery === null ? {} : { delivery }),
     points,
     stations: [
       { ...s1, name: 'Karahi', point_id: 'MAIN' },
@@ -35,10 +42,10 @@ function menu(points: Point[]): BranchConfig {
   };
 }
 
-async function gaps(points: Point[]): Promise<{ gaps: unknown[]; statements: number }> {
+async function gaps(points: Point[], delivery: SnapshotDelivery | null = DELIVERY_ON): Promise<{ gaps: unknown[]; statements: number }> {
   hub = await createTestHub({ provisioned: true });
   await seedDirectory(hub, await cookDirectory());
-  openDay(hub, { menu: menu(points) });
+  openDay(hub, { menu: menu(points, delivery) });
   const device = pairDevice(hub, { type: 'tablet', name: 'Admin tab' });
   const session = openSession(hub, { kind: 'admin', staffId: 'S_OWNER', deviceId: device.deviceId }).token;
   const { queryRegistry } = await import('../../src/queries/registry');
@@ -98,6 +105,13 @@ describe('[03b v1.0.16 §6.12 PT-6, #131] kds-config routing_gaps', () => {
   it('[12 v1.4 K-1, test 48] a delivery point: delivery routes there (no warning); without one delivery falls back', async () => {
     const r = await gaps([point('MAIN', 'Main', ['dine_in', 'takeaway', 'parking']), point('DL', 'Delivery', ['delivery'])]);
     expect(r.gaps).toEqual([]);
+  });
+
+  it('[03b v1.0.49 K-1, owner 2026-12-20] delivery off or not set up: no delivery rows, the other types still warn', async () => {
+    const pts = [point('MAIN', 'Main', ['dine_in']), point('TA', 'Takeaway', ['takeaway'])];
+    const others = [fallback('S2', 'Counter', 'parking'), fallback('S1', 'Karahi', 'parking')];
+    expect((await gaps(pts, { ...DELIVERY_ON, enabled: false })).gaps).toEqual(others);
+    expect((await gaps(pts, null)).gaps).toEqual(others);
   });
 
   it('the legacy setup (every active point all / absent) warns nothing: its ties are suppressed', async () => {
