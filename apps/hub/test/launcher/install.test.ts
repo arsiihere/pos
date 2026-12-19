@@ -64,6 +64,15 @@ const journal = (home: string, phase: string, mode = 'pair'): void =>
   writeFileSync(join(home, 'run', 'restore-in-progress'), JSON.stringify({ id: 'r', mode, phase, staged_dir: join(home, 'data-r') }));
 
 describe('[10 A6f] launcher install', () => {
+  it('[BR-28] config missing and a data-<id> folder on the PC → exit 2 config_missing_with_data, no config, no build installed', async () => {
+    const c = ctx();
+    mkdirSync(join(c.home, 'data-01JRESTORED'), { recursive: true });
+    expect(await install(c, [pkg(c, 11), '--seed', '{}'])).toBe(2);
+    expect(c.out.join('')).toMatch(/^install refused: config_missing_with_data: .*data-01JRESTORED.*RB-7 §8/);
+    expect(existsSync(c.configPath)).toBe(false);
+    expect(existsSync(join(c.home, 'app/current.json'))).toBe(false);
+  });
+
   it('first install: copies through .partial, verifies, COMMITTED seq 1, current.json, seed config, flush, operator lock released', async () => {
     const c = ctx();
     const p = pkg(c, 11);

@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { writeFileAtomic } from '../config/write.js';
 import type { Host } from '../host/types.js';
@@ -9,7 +9,8 @@ import type { Log } from './runfiles.js';
 // config/write.ts: temp + fsync + rename + fsyncDir + owner-only, EPERM / EACCES / EBUSY retried 10 s).
 // - `seedConfig` (install --seed): writes config.json only when it is missing; "missing" = absent, or unparseable and
 //   without a `provisioned` block (then moved to `config.json.bad`). Installers never write advertised_host,
-//   guest_network_cidrs or provisioned.
+//   guest_network_cidrs or provisioned. v0.22 BR-28: never when a `data*` folder other than `<home>/data` exists
+//   (it may be the live set of an earlier restore): `config_missing_with_data`, nothing written; RB-7 §8 is the way back.
 // - `launcher config --set <json>` ("Change settings", A9c): maintenance_hour and opening_hours, nothing else.
 // Node builtins only (no zod in the launcher, A6a): the checks are by hand.
 
@@ -51,6 +52,18 @@ function write(ctx: ConfigCtx, cfg: Obj): void {
   writeFileAtomic(ctx.configPath, JSON.stringify(cfg), undefined, ctx.host, ctx.sleep);
 }
 
+/** BR-28: the directories named `data*` under home other than `data` itself */
+function otherDataFolders(home: string): string[] {
+  let entries;
+  try {
+    entries = readdirSync(home, { withFileTypes: true });
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 'ENOENT') return [];
+    throw error;
+  }
+  return entries.filter((e) => e.isDirectory() && e.name.startsWith('data') && e.name !== 'data').map((e) => e.name).sort();
+}
+
 /** A9: the seed when config.json is missing; 'kept' leaves an existing (or unreadable provisioned) config untouched */
 export function seedConfig(ctx: ConfigCtx, input: Obj, minClientVersion: string): 'seeded' | 'kept' {
   checkFields(input, SEED_FIELDS);
@@ -69,6 +82,16 @@ export function seedConfig(ctx: ConfigCtx, input: Obj, minClientVersion: string)
       parsed = undefined;
     }
     if (isObj(parsed) || /"provisioned"\s*:/.test(text)) return 'kept';
+  }
+  const others = otherDataFolders(ctx.home);
+  if (others.length > 0) {
+    ctx.log({ level: 50, time: ctx.now(), msg: 'config_missing_with_data', folders: others });
+    throw new Error(
+      `config_missing_with_data: config.json is missing or empty but ${others.join(', ')} exists in ${ctx.home}; ` +
+        'no new config is written (it would point at an older data folder). Call support: RB-7 §8 (use-folder).',
+    );
+  }
+  if (text !== null) {
     renameSync(ctx.configPath, `${ctx.configPath}.bad`);
     ctx.log({ level: 40, time: ctx.now(), msg: 'config_unreadable_moved', path: `${ctx.configPath}.bad` });
   }
