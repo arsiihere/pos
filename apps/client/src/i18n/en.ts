@@ -3689,6 +3689,7 @@ export const en = {
   'void.disposition.other': 'Other',
   'void.disposition.other.hint': 'Say what happens to it',
   'void.disposition.other.placeholder': 'What happens to it? (required)',
+  'void.disposition.none': 'Delivery charge (no food)', // ⚠️ 12 v1.4 (04 row V-1): the charge line's disposition on a void request card
   'void.disposition.moved_partly': 'Cooked parts to stock, the rest released',
   'void.disposition.moved_partly.hint': 'Cooking or cooked parts go to ready stock; parts not started are let go',
   'void.block.stock_not_tracked': 'Stock not tracked for this item',

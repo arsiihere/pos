@@ -93,7 +93,8 @@ function previewOne(base: Omit<PlanInput, 'entries' | 'path'>, line: ReadOrderLi
   // rule 7 per disposition: `moved` blocked by stage / stock / day / grant (the planner's own order of checks)
   const dispositions = VOID_DISPOSITIONS.map((disposition) => {
     try {
-      return { disposition, enabled: true, block: null, line_dispositions: plan(disposition).line_dispositions };
+      // ⚠️ 12 v1.4 V-1: the preview plans only the four offered dispositions, so `none` never comes back here
+      return { disposition, enabled: true, block: null, line_dispositions: plan(disposition).line_dispositions as Record<string, VoidDisposition | null> };
     } catch (e) {
       if (isCode(e, 'VOID_NOT_ALLOWED')) return { disposition, enabled: false, block: e.details.reason as VoidBlock, line_dispositions: {} };
       if (isCode(e, 'PERMISSION_DENIED') && e.details.reason === 'move_not_granted') return { disposition, enabled: false, block: 'move_not_granted' as const, line_dispositions: {} };

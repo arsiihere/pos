@@ -1,11 +1,12 @@
 // 04 §3.1–§3.3 (task v3): the void planner, shared by VoidItems (direct and approval paths, v4 / v6) and the kind's
 // read-only `apply` (v7). `planVoidEntries` is pure over readOrder's rows, the open requests the caller read and engine
 // state (0 statements); `voidDrafts` builds the effect drafts with ONE withStockEffects and ONE lineChangeDrafts.
-import { DomainError, type VoidDisposition, type VoidReasonCode } from '@pos/domain';
+import { DomainError, type VoidLineDisposition as VoidDisposition, type VoidReasonCode } from '@pos/domain'; // ⚠️ 12 v1.4 V-1: + none
 import { isOrderInEngine, openDayStartMs, type EngineState } from '@pos/engine';
 import type { EventDraft, ItemMovedToStockPayload, ItemVoidedPayload } from '@pos/events';
 import type { CommandCtx } from '../commands/registry.js';
 import { openDayStockCtx, withStockEffects } from '../commands/set-precooked-stock.js';
+import { branchConfig } from '../sync/branch-config-holder.js';
 import type { LineChangeDrafts } from '../orders/contracts.js';
 import type { ReadOrderLine } from '../orders/exports.js';
 import { gmlDealPartPartial, liveUnits, planVoid, type PlannedLine } from '../orders/ledger.js';
@@ -173,6 +174,8 @@ export function planVoidEntries(input: PlanInput): PlannedEntry[] {
   }
 
   const earlier = new Set<string>();
+  const chargeItem = branchConfig()?.delivery?.charge_item?.item_id ?? null;
+  const isChargeLine = (l: { item_id: string | null }): boolean => chargeItem !== null && l.item_id === chargeItem;
   return input.entries.map((entry, i) => {
     const at = `lines.${i}`;
     // rule 1
@@ -180,7 +183,9 @@ export function planVoidEntries(input: PlanInput): PlannedEntry[] {
     if (line === undefined) throw invalid(`${at}.order_item_id`, 'not a line of this order');
     // rule 4 (V1). The `zone_undo` stage value is judged on the named line only (accepted: a cascade child is never a
     // zone line on its own; the refusal names the line the caller asked for).
-    if (!past(line)) {
+    // ⚠️ 12 v1.4 (04 row V-1, D-5): the delivery charge line (no station, never cooked) voids at any stage, so a
+    // cooked delivery's cancel voids it with the food (disposition `none`)
+    if (!past(line) && !isChargeLine(line)) {
       throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: line.order_item_id, stage: line.zone_served && zoneInUndo(line) ? 'zone_undo' : 'added' });
     }
     // rule 5

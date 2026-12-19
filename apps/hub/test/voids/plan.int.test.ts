@@ -1,7 +1,7 @@
 // 04 §3.1–§3.3 (task v3), plan half of §10 tests 4, 4b–4f, 5, 6, 11, 11b, 13, 14b: voids/plan.ts run inside the hub's
 // real writer on real orders (fixtures), its drafts appended and folded as VoidItems / apply will (v4, v7). The command
 // half (HTTP, D32, scope, statements of the command) is v4's.
-import { DomainError, type VoidDisposition } from '@pos/domain';
+import { DomainError, type VoidLineDisposition } from '@pos/domain';
 import { isOrderInEngine, type EngineState } from '@pos/engine';
 import type { EventDraft } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -66,7 +66,7 @@ interface Run {
 interface Ran {
   planned: PlannedEntry[];
   drafts: EventDraft[];
-  voided: Array<{ order_item_id: string; units: number; refund_minor: number; comp_voided_minor: number; disposition: VoidDisposition | null }>;
+  voided: Array<{ order_item_id: string; units: number; refund_minor: number; comp_voided_minor: number; disposition: VoidLineDisposition | null }>; // 12 V-1: + none
   cancelled: boolean;
   /** statements of planVoidEntries / voidDrafts alone (readOrder and listOpen excluded) */
   planStatements: number;
