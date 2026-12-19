@@ -8,6 +8,7 @@ import type { Enqueue } from '../../tables/contracts';
 import { storedReadyOf, type CarType, type Draft, type DraftStore, type EtaPreviewBody, type LineOption, type SubmitOrderPayload, type SubmitResult } from '../contracts';
 import { markNotSent, plainOf, toSubmitLines, type Cart, type CartLine, type DraftTarget, type NotSent } from '../order-screen/cart';
 import { takeawayContact } from '../order-screen/contact';
+import { deliverySubmitOf } from '../delivery/shared/intake-model';
 import { pickupError, pickupProblemText } from '../order-screen/pickup';
 import { preselect } from '../sheets/preselect';
 
@@ -49,19 +50,25 @@ export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, 
     // 02b-TK C1-2: the name trimmed, the phone as the hub's digits; nothing typed → no takeaway part
     ...(takeaway === undefined ? {} : { takeaway }),
     ...(target.order_type === 'parking' && cart.parking !== undefined ? { parking: { ...cart.parking } } : {}),
+    // ⚠️ 12 v1.4 §6.1 #1, §3.3: a delivery root carries its delivery part (the door time from the time row); an
+    // addition carries none (it names its root below)
+    ...(target.order_type === 'delivery' && cart.adds_to === undefined && cart.delivery !== undefined
+      ? { delivery: deliverySubmitOf({ ...cart.delivery, ...(cart.pickup === undefined ? {} : { deliver_at_ms: cart.pickup.at_ms }) }) }
+      : {}),
     ...(cart.order_note === undefined ? {} : { order_note: cart.order_note }),
     ...(cart.serve_mode === undefined ? {} : { serve_mode: cart.serve_mode }),
     // 02b-TK C2-3 (02b §3.2 step 2): a takeaway addition names its root; it keeps the root's token (step 9)
-    ...(target.order_type === 'takeaway' && cart.adds_to !== undefined ? { adds_to_order_id: cart.adds_to.order_id } : {}),
+    ...((target.order_type === 'takeaway' || target.order_type === 'delivery') && cart.adds_to !== undefined ? { adds_to_order_id: cart.adds_to.order_id } : {}),
     // ⚠️ 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §6.1, §3.2 step 2b, §3.12; R4): the pickup, frozen with the payload; a
     // queued Send keeps it as typed and the hub checks it against the accepted queued_at
     ...(target.order_type === 'takeaway' && cart.pickup !== undefined ? { pickup_at_ms: cart.pickup.at_ms } : {}),
     // ⚠️ 02b v1.0.38 S6b: a held round on the table's / car's open bill
-    ...(opts.hold === true && target.order_type !== 'takeaway' ? { hold: true as const } : {}),
+    // ⚠️ 12 v1.4 (02b Q-1 (c)): never for a delivery (the hub refuses hold and bill_order_id there)
+    ...(opts.hold === true && target.order_type !== 'takeaway' && target.order_type !== 'delivery' ? { hold: true as const } : {}),
     // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a naan-after-karahi held round says so (the hub takes it with hold only)
     ...(opts.hold === true && opts.after_karahi === true && target.order_type === 'dine_in' ? { after_karahi: true as const } : {}),
     // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): the bill the tablet saw — the hub refuses the round if it was paid meanwhile
-    ...(opts.bill_order_id !== undefined && target.order_type !== 'takeaway' ? { bill_order_id: opts.bill_order_id } : {}),
+    ...(opts.bill_order_id !== undefined && target.order_type !== 'takeaway' && target.order_type !== 'delivery' ? { bill_order_id: opts.bill_order_id } : {}),
     lines: toSubmitLines(cart),
   };
   return deepFreeze(structuredClone(payload));
