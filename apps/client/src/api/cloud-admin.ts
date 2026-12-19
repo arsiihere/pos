@@ -103,6 +103,17 @@ import type {
   MealPersonWire,
   PatchMealPersonRequest,
 } from '@pos/events';
+// ⚠️ 12 v1.4 §11 task 2b (01a v2.21 A-1): the owner's delivery pages
+import type {
+  DeliveryAreasBody,
+  DeliveryAreaWire,
+  DeliveryChargeItemBody,
+  DeliveryChargeItemWire,
+  DeliveryChargeRulesBody,
+  DeliveryChargeRuleWire,
+  DeliverySettingsBody,
+  DeliverySettingsWire,
+} from '@pos/events';
 
 // §8.1: the owner app's cloud client for §6.2–§6.16 and the 00 owner login. Tokens live in
 // sessionStorage (cleared when the tab closes). On 401 JWT_INVALID it refreshes once and repeats the
@@ -691,6 +702,20 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     createMealPerson: (body: CreateMealPersonRequest, key: string) => call<MealPersonData>('POST', '/v1/admin/meal-people', body, key),
     patchMealPerson: (mealPersonId: string, body: PatchMealPersonRequest, key: string) =>
       call<MealPersonData>('PATCH', `/v1/admin/meal-people/${id(mealPersonId)}`, body, key),
+    // ⚠️ 12 v1.4 §11 task 2b (01a v2.21 A-1): delivery settings, areas and charge rules per branch, the charge item per
+    // tenant. Each PUT sends the whole document / list (a branch write, no Idempotency-Key).
+    getDeliverySettings: (branchId: string) => call<{ settings: DeliverySettingsWire }>('GET', `${branch(branchId)}/delivery-settings`),
+    putDeliverySettings: (branchId: string, body: DeliverySettingsBody) =>
+      call<{ settings: DeliverySettingsWire }>('PUT', `${branch(branchId)}/delivery-settings`, body),
+    getDeliveryAreas: (branchId: string) => call<{ branch_id: string; areas: DeliveryAreaWire[] }>('GET', `${branch(branchId)}/delivery-areas`),
+    putDeliveryAreas: (branchId: string, body: DeliveryAreasBody) =>
+      call<{ branch_id: string; areas: DeliveryAreaWire[] }>('PUT', `${branch(branchId)}/delivery-areas`, body),
+    getDeliveryChargeRules: (branchId: string) =>
+      call<{ branch_id: string; rules: DeliveryChargeRuleWire[] }>('GET', `${branch(branchId)}/delivery-charge-rules`),
+    putDeliveryChargeRules: (branchId: string, body: DeliveryChargeRulesBody) =>
+      call<{ branch_id: string; rules: DeliveryChargeRuleWire[] }>('PUT', `${branch(branchId)}/delivery-charge-rules`, body),
+    getDeliveryChargeItem: () => call<{ charge_item: DeliveryChargeItemWire | null }>('GET', '/v1/admin/delivery/charge-item'),
+    putDeliveryChargeItem: (body: DeliveryChargeItemBody) => call<{ charge_item: DeliveryChargeItemWire | null }>('PUT', '/v1/admin/delivery/charge-item', body),
     getTeamTree: (branchId: string) => call<{ branch_id: string; roots: TeamNode[] }>('GET', `${branch(branchId)}/team-tree`),
 
     // 01b §6.11: the new pair replaces the stored one (every older token stops working); the user no
