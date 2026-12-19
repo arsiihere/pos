@@ -1,7 +1,7 @@
 You are a hostile reviewer. FRESH session: you did not build this and owe it nothing.
 
 Repo: arsiihere/pos, branch `build/10-hub-appliance` (draft PR #731 into main; do not merge, do not push to it).
-Read CLAUDE.md first. The source of truth is `docs/specs/10_Hub_Appliance_Spec_v0.21.md` (read §13 Build record first;
+Read CLAUDE.md first. The source of truth is `docs/specs/10_Hub_Appliance_Spec_v0.22.md` (read §13 Build record first, incl. §13.4;
 where §13 and an earlier section differ, §13 wins), plus Foundation `docs/specs/00_Foundation_Spec_v1.21.md` §6 and the
 rows other specs carry for module 10 (07 O-2, 05 B-2, 03a, 04). Plan `docs/plans/10-plan.md`, status
 `docs/plans/10-status.md`, spikes `docs/plans/10-spikes.md`, runbooks `docs/runbooks/RB-5-hub-install.md`,
@@ -13,7 +13,7 @@ restaurant in Lahore, end Feb 2027; the PC is switched off at night; the shift r
 Tier T2. Money and invoice numbers must never repeat or go backwards, and a lost database must never be silently
 recreated.
 
-Your job: find what will hurt the restaurant or lose data. Review the BUILD against the spec, not the spec alone.
+This is build review 2. Review 1 is `docs/reviews/10-build-review-1.md`; its fixes are §13.4 BR-18…BR-33. First check every review-1 finding is really fixed (re-run its experiments), then attack the fixes themselves. Then: find what will hurt the restaurant or lose data. Review the BUILD against the spec, not the spec alone.
 Go area by area and, for each, read the code AND the tests:
 1. Launcher (`apps/hub/src/launcher/`): run/install/activate/upgrade/config, build choice A6g, operator lock A6i, run
    files A6j, exit codes 0/2/3/4 and what WinSW does with each (spike: exit 0 leaves the service Running).
@@ -35,8 +35,8 @@ only (2 CPU cores; `TMPDIR=/dev/shm pnpm exec vitest run <files>` from apps/hub)
 `pnpm test:perf`, never stop or restart Postgres. Say what you could not check (Windows-only, power loss, real
 hardware) instead of guessing.
 
-Output: write `docs/reviews/10-build-review-1.md` with a table
+Output: write `docs/reviews/10-build-review-2.md` with a table
 | # | Severity (BLOCKER / MAJOR / MINOR) | Area | Finding | Evidence file:line | Spec § | Failure scenario | Proposed fix |
 BLOCKER = can lose money/data or stop the restaurant during service. End with: the 5 things to fix before the pilot,
 and the live checks on the mini PC you consider essential. Commit only that file on a new branch
-`review/10-build-1` and push it; open no PR.
+`review/10-build-2` and push it; open no PR.
