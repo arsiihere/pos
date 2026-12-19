@@ -19,6 +19,8 @@ export * from './currency.js';
 export * from './phone.js';
 // ⚠️ Changed by 13 v1.0 (§3.3 maskCard): the customer card and its V-2 masks
 export * from './customer-card.js';
+// ⚠️ Changed by 12 v1.3 (CR-6): the pure delivery charge
+export * from './delivery/charge.js';
 export * from './billing/index.js';
 export * from './inventory/index.js';
 export * from './owner-view/index.js'; // 07 v0.9.1 §5.3
