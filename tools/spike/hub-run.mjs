@@ -2,11 +2,13 @@
 // 10 §11 spike S2 / S3: start the packaged win32 hub (`<pos-hub.exe> <hub.mjs> run`) as the runner user with a config
 // in a temp folder, the way the launcher does (fork + IPC, A6a), wait for /health, then stop it with IPC
 // { type: 'stop' } (A5) and record how it ends.
-//   node hub-run.mjs <id> <pos-hub.exe> <hub.mjs> <home> <config> <port>
+//   node hub-run.mjs <id> <pos-hub.exe> <hub.mjs> <home> <config> <port> [expect-db-missing]
+// expect-db-missing (10 v0.23 BR-42): a provisioned config with no live DB must not start (A3g: a provisioned hub never
+// creates its DB): PASS = exit 1 with `db_missing`. A provisioned hub that runs is the installer job's (setup path).
 import { fork } from 'node:child_process';
 import { ms, report, until } from './lib.mjs';
 
-const [id, node, hub, home, config, port] = process.argv.slice(2);
+const [id, node, hub, home, config, port, expect] = process.argv.slice(2);
 const child = fork(hub, ['run'], { execPath: node, env: { ...process.env, POS_HUB_HOME: home, POS_HUB_CONFIG: config }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
 let out = '';
 child.stdout.on('data', (d) => (out = (out + d.toString()).slice(-6000)));
@@ -47,6 +49,18 @@ if (ok === 'up') {
   stop = exited === null ? { timeout: true } : { code: exited.code, signal: exited.signal, ms: exited.at - t };
   if (exited === null) child.kill();
 } else if (exited === null) child.kill();
+if (expect === 'expect-db-missing') {
+  const refused = ok === 'exited' && exited?.code === 1 && out.includes('"msg":"db_missing"');
+  report(
+    id,
+    refused ? 'PASS' : 'FAIL',
+    refused
+      ? `A3g: a provisioned config without a live DB is refused (exit 1, db_missing, fix "pos-hub restore <backup pair>"); the provisioned hub that runs is in windows-installer (release-provision)`
+      : `expected exit 1 with db_missing, got ${ok ?? 'timeout'}${exited ? ` exit ${exited.code}` : ''}; tail: ${out.slice(-400)}`,
+    { exited, tail: out.slice(-3000) },
+  );
+  process.exit(0);
+}
 const pass = ok === 'up' && stop !== null && stop.code === 0;
 report(
   id,

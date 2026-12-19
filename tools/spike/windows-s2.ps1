@@ -105,7 +105,7 @@ Check 'S3-hub-user' {
 Check 'S3-hub-provisioned-user' {
   $dir = Join-Path $env:RUNNER_TEMP 'hub-prov'
   $cfg = New-HubConfig $dir 18092 $true
-  & $Node (Join-Path $Spike 'hub-run.mjs') 'S3-hub-provisioned-user' $HubExe $HubMjs $dir $cfg 18092
+  & $Node (Join-Path $Spike 'hub-run.mjs') 'S3-hub-provisioned-user' $HubExe $HubMjs $dir $cfg 18092 'expect-db-missing'
 }
 
 # ---------------------------------------------------------------------------------------------- S2-backup-stall
