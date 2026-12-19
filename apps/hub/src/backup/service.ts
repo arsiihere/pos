@@ -119,7 +119,9 @@ export function createBackupScheduler(d: SchedulerDeps): BackupScheduler {
       if (busy > 0) return { state: 'running', reason: null, ...at };
       const localFail = failedSince(local) ?? (local.pairAt === null ? 'never' : null);
       if (localFail !== null) return { state: 'failed', reason: localFail, ...at };
-      // v0.22 BR-23: done / local_only (both "you may switch off") only with a local pair since the last closing
+      // v0.22 BR-23: done / local_only (both "you may switch off") only after closing — never while the business day is
+      // open — and with a local pair since the last closing
+      if (ledger.day !== null && !ledger.day.closed) return { state: 'due', reason: null, ...at };
       if (local.pairAt! < closingFloor(d.now(), d.openingHours?.(), ledger.closedAt)) return { state: 'due', reason: null, ...at };
       const usbFail = failedSince(usb) ?? (usb.pairAt === null ? 'never' : null);
       if (usbFail !== null) return { state: 'local_only', reason: usbFail, ...at };

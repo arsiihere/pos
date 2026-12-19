@@ -213,6 +213,26 @@ describe('[10 v0.22 BR-23, R1-7] B-2 done only with a pair since the last closin
     expect(r.s.status().state).toBe('due');
   });
 
+  it('the review\'s first case: 21:00 in service (day open) with an 11:00 pair → due, never "you may switch off"; the close → running → done', async () => {
+    const r = rig({ now: at('2026-12-18T11:00:00'), openingHours: OH, usb: true });
+    pair(r, r.state.now);
+    pair(r, r.state.now, 'usb');
+    r.state.now = at('2026-12-18T12:05:00');
+    r.fold('BusinessDayOpened', {});
+    r.state.now = at('2026-12-18T21:00:00');
+    expect(r.s.status()).toEqual({ state: 'due', reason: null, local_at: at('2026-12-18T11:00:00'), usb_at: at('2026-12-18T11:00:00') });
+    // a USB failure does not turn an open day into local_only either
+    r.fold('BackupFailed', { destination: 'usb', reason: 'not_found' });
+    expect(r.s.status().state).toBe('due');
+    // the day close: running at once, then done with tonight's pair
+    r.state.now = at('2026-12-19T02:10:00');
+    r.fold('BusinessDayClosed', {});
+    const closing = r.s.dayClosed();
+    expect(r.s.status().state).toBe('running');
+    await closing;
+    expect(r.s.status()).toMatchObject({ state: 'done', local_at: at('2026-12-19T02:10:00') });
+  });
+
   it('no opening_hours: the closing is the newest day close, else 24 h ago; a USB failure after a fresh local pair is still local_only', async () => {
     const r = rig({ now: at('2026-12-18T21:00:00'), usb: false });
     pair(r, r.state.now - 25 * H);

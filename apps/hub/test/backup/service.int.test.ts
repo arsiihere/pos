@@ -23,10 +23,12 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-async function hub(): Promise<{ h: TestHub; backupDir: string }> {
+async function hub(o: { usb?: boolean } = {}): Promise<{ h: TestHub; backupDir: string }> {
   const backupDir = join(mkdtempSync(join(tmpdir(), 'pos-svc-')), 'backups');
   dirs.push(join(backupDir, '..'));
-  const h = await createTestHub({ config: { backup_dir: backupDir }, host: new FakeHost({ ipv4: ['192.168.10.2'], backupVolume: null }) });
+  const usbRoot = o.usb === true ? mkdtempSync(join(tmpdir(), 'pos-svc-usb-')) : null;
+  if (usbRoot !== null) dirs.push(usbRoot);
+  const h = await createTestHub({ config: { backup_dir: backupDir }, host: new FakeHost({ ipv4: ['192.168.10.2'], backupVolume: usbRoot }) });
   hubs.push(h);
   h.clock.set(new Date('2026-12-18T11:00:00').getTime());
   const directory = await aDirectory();
@@ -90,6 +92,23 @@ describe('[10 A19 HA16-2] a backup right after close-business-day', () => {
     const closeAt = h.clock.branchNow() - (h.clock.branchNow() % 60_000);
     expect(done.json()).toEqual({ data: { state: 'local_only', reason: 'not_found', local_at: closeAt, usb_at: null } });
     expect(readdirSync(backupDir).length).toBe(before + 2);
+  });
+});
+
+describe('[10 v0.22 BR-23] the desk day close: due while the day is open, running → done right after the close', () => {
+  it('stick there: boot pair, day opened → due; close-business-day → running, then done', async () => {
+    const { h } = await hub({ usb: true });
+    const a = admin(h);
+    startBackup(h.app, { configPath: '/unused', verify: inProcessVerify(h), timers: false });
+    await backupService(h.app).idle();
+    expect((await command(h, a, 'open-business-day', 'OpenBusinessDay', 'open-1')).statusCode).toBe(200);
+    h.clock.advance(9 * H);
+    expect((await deskStatus(h, 'S_MGR')).json().data.state).toBe('due');
+    expect((await command(h, a, 'close-business-day', 'CloseBusinessDay', 'close-1')).json().data.result.reason).toBe('closed');
+    expect((await deskStatus(h, 'S_MGR')).json().data.state).toBe('running');
+    await backupService(h.app).idle();
+    const closeAt = h.clock.branchNow() - (h.clock.branchNow() % 60_000);
+    expect((await deskStatus(h, 'S_MGR')).json()).toEqual({ data: { state: 'done', reason: null, local_at: closeAt, usb_at: closeAt } });
   });
 });
 
