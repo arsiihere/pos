@@ -1,7 +1,7 @@
 import type { HubResult } from '../../../api/hub-admin';
 import { newUlid } from '../../../app/ulid';
 import { t } from '../../../i18n';
-import { tokenLabel } from '../../../i18n/token-label';
+import { deliveryLabel, tokenLabel } from '../../../i18n/token-label';
 import { errorKey, fill } from '../../../i18n/en';
 import { timeText } from '../../alerts/labels';
 import type { MarkServedPayload, OrderViewAnswer, OrderViewBody, SeatingLine } from '../../staff/orders/contracts';
@@ -363,5 +363,6 @@ export function customerButton(o: { up: boolean; localDone: boolean; pickupOk: b
 /** §8 `pass.handed_undo`: the token ("#48") or "PARKING" */
 export function customerIdent(order: Pick<PointOrder, 'identifier'>): string {
   const id = order.identifier;
-  return id.kind === 'token' ? tokenLabel(id.token) : id.kind === 'parking' ? 'PARKING' : id.label;
+  // ⚠️ 12 v1.3 ID-1: a delivery reads "D12"
+  return id.kind === 'token' ? tokenLabel(id.token) : id.kind === 'delivery' ? deliveryLabel(id.token) : id.kind === 'parking' ? 'PARKING' : id.label;
 }

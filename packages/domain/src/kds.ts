@@ -6,7 +6,9 @@ export type Identifier =
   // "T4 + T5", "Family 2"; ⚠️ 03b v1.0.27 KQ12-1: `cleared` = the table was marked clean with this food not served
   | { kind: 'table'; label: string; cleared?: boolean }
   | { kind: 'token'; token: number; date: string | null }
-  | { kind: 'parking'; car_number: string; car_type: 'sedan' | 'mini' | 'large' };
+  | { kind: 'parking'; car_number: string; car_type: 'sedan' | 'mini' | 'large' }
+  // ⚠️ Changed by 12 v1.3 (row ID-1): a delivery order, "D12" (tokens are counted per order type)
+  | { kind: 'delivery'; token: number; date: string | null };
 
 export interface LineDetail {
   order_item_id: string;

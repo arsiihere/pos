@@ -18,7 +18,9 @@ describe('[03b §4.4] kds types', () => {
       car_number: string;
       car_type: 'sedan' | 'mini' | 'large';
     }>();
-    expectTypeOf<Identifier['kind']>().toEqualTypeOf<'table' | 'token' | 'parking'>();
+    // ⚠️ 12 v1.3 ID-1: + delivery ("D12")
+    expectTypeOf<Extract<Identifier, { kind: 'delivery' }>>().toEqualTypeOf<{ kind: 'delivery'; token: number; date: string | null }>();
+    expectTypeOf<Identifier['kind']>().toEqualTypeOf<'table' | 'token' | 'parking' | 'delivery'>();
   });
 
   it('[03b §4.4] LineDetail has exactly the spec fields and types', () => {

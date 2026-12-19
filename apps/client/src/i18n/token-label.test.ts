@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from './index';
 import { shownId } from '../features/desk/Rail';
-import { billLabel, tokenLabel, withShortDate, withTokenLabels } from './token-label';
+import { billLabel, deliveryLabel, tokenLabel, withShortDate, withTokenLabels } from './token-label';
 
 // ⚠️ 05 v1.0.55 QA5-18 (R5-18): "Token 7" everywhere, one helper
 describe('[05 v1.0.55 QA5-18 R5-18] token label helper', () => {
@@ -43,5 +43,12 @@ describe('[05 v1.0.55 QA5-18 R5-18] token label helper', () => {
     expect(withShortDate('T7')).toBe('T7');
     expect(shownId('#2 2026-12-11')).toBe('2 · 11 Dec');
     expect(shownId('#2')).toBe('2');
+  });
+});
+
+describe('[12 v1.3 ID-1] deliveryLabel', () => {
+  it('a delivery order reads D12 in every language', () => {
+    expect(deliveryLabel(12)).toBe('D12');
+    expect(deliveryLabel('D7')).toBe('D7');
   });
 });

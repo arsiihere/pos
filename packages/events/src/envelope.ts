@@ -12,6 +12,9 @@ export const StreamTypeSchema = z.enum([
   'bill', // 05 row F-1 (Foundation v1.14 §4.1): stream id = bill_id
   'inventory', // 08 Part D row F-1 (S1): grn:<grn_id>, xfer:<transfer_id>, waste:<waste_id>, sheet:<business_day_id>; Zod only, no DB CHECK; never replayed by the engine
   'customer', // ⚠️ Changed by 13 v1.0 (row F-1, Foundation v1.22 §4.1): stream id = customer_id; Zod only, no DB CHECK; replayed by 13's projection only
+  // ⚠️ Changed by 12 v1.3 (row F-1, Foundation v1.22 §4.1): stream id = the root order_id, trip_id, settlement_id,
+  // receivable_id or the permit's alert_id (12 §6.1); Zod only, no DB CHECK; replayed by 12's projection only
+  'delivery',
 ]);
 
 export const PosEventSchema = z.object({

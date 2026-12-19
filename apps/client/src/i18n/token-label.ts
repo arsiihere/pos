@@ -11,6 +11,11 @@ export function tokenLabel(n: number | string): string {
   return `${t('send.token')} ${String(n).replace(/^#/, '')}`;
 }
 
+/** ⚠️ 12 v1.3 (row ID-1): a delivery order's code, "D12" in every language (its own per-type token count). */
+export function deliveryLabel(n: number | string): string {
+  return `D${String(n).replace(/^D/, '')}`;
+}
+
 /** ⚠️ 05 v1.0.84 QA22-10: a business date "2026-12-11" as a person reads it, "11 Dec" (Urdu "11 دسمبر"). */
 export function shortDate(iso: string): string {
   const [, m, d] = iso.split('-').map(Number) as [number, number, number];

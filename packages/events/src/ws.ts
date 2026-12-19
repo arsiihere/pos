@@ -110,6 +110,8 @@ const IdentifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('table'), label: z.string(), cleared: z.boolean().optional() }),
   z.object({ kind: z.literal('token'), token: z.number().int(), date: z.string().nullable() }),
   z.object({ kind: z.literal('parking'), car_number: z.string(), car_type: z.enum(['sedan', 'mini', 'large']) }),
+  // ⚠️ Changed by 12 v1.3 (row ID-1): a delivery order ("D12")
+  z.object({ kind: z.literal('delivery'), token: z.number().int(), date: z.string().nullable() }),
 ]);
 export const LineDetailSchema = z.object({
   order_item_id: Id,

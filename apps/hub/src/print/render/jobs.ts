@@ -69,10 +69,12 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** 03b §3.1 identifier text: "T4 + T5", "#12", "#12 10 Nov", "PARKING LEB 1234 SEDAN". */
 export function identifierText(id: Identifier): string {
   if (id.kind === 'table') return id.label;
-  if (id.kind === 'token') {
-    if (id.date === null) return `#${id.token}`;
+  if (id.kind === 'token' || id.kind === 'delivery') {
+    // ⚠️ Changed by 12 v1.3 (row ID-1): a delivery reads "D12"
+    const mark = id.kind === 'token' ? '#' : 'D';
+    if (id.date === null) return `${mark}${id.token}`;
     const [, m, d] = id.date.split('-');
-    return `#${id.token} ${Number(d)} ${MONTHS[Number(m) - 1] ?? m}`;
+    return `${mark}${id.token} ${Number(d)} ${MONTHS[Number(m) - 1] ?? m}`;
   }
   return `PARKING ${id.car_number} ${id.car_type.toUpperCase()}`;
 }
@@ -431,6 +433,8 @@ const reprintHeader = (is_reprint: boolean): DocBlock[] => (is_reprint ? [{ text
 export function kitchenBarText(id: Identifier): string {
   if (id.kind === 'table') return `TABLE ${id.label.split(' + ').map((p) => /^T([0-9]+)$/.exec(p)?.[1] ?? p).join(' + ')}`;
   if (id.kind === 'token') return `TOKEN ${identifierText(id).replace(/^#/, '')}`;
+  // ⚠️ Changed by 12 v1.3 (row K-1, ID-1): "DELIVERY D12"
+  if (id.kind === 'delivery') return `DELIVERY ${identifierText(id)}`;
   return `PARKING ${id.car_number}`;
 }
 

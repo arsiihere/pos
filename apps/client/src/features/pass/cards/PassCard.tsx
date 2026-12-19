@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
-import { tokenLabel } from '../../../i18n/token-label';
+import { deliveryLabel, tokenLabel } from '../../../i18n/token-label';
 import { timeText } from '../../alerts/labels';
 import { lineTags, onSlotsChanged, passCardActions, runSlotAction } from '../../kds/slots';
 import { dayLabel } from '../../kds/station/Identifier';
@@ -125,6 +125,15 @@ function Ident({ order }: { order: PointOrder }) {
     return (
       <span className="pc__n">
         {tokenLabel(id.token)}
+        {id.date !== null && <small>{dayLabel(id.date)}</small>}
+      </span>
+    );
+  }
+  if (id.kind === 'delivery') {
+    // ⚠️ 12 v1.3 ID-1: "D12" (+ an earlier day's date)
+    return (
+      <span className="pc__n">
+        {deliveryLabel(id.token)}
         {id.date !== null && <small>{dayLabel(id.date)}</small>}
       </span>
     );
