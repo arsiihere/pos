@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeHost } from '../../src/host/fake';
-import { startAddressRestart } from '../../src/lifecycle/hub-address';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { aDirectory } from '../helpers/fixtures';
+import { connectWs } from '../helpers/ws-client';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -83,33 +83,39 @@ describe('[10 T27, A25] Change settings → advertised_host', () => {
     expect((await offer()).body.error?.code).toBe('PERMISSION_DENIED');
   });
 
-  it('v0.21 BR-12: after SetHubAddress the hub restarts (requestRestart) at the next quiet.ok, once; none without a change', async () => {
+  it('v0.22 BR-19: after SetHubAddress an HTTP request and a WebSocket upgrade with the new Host pass at once; the old one still passes; an unknown Host is refused', async () => {
     const { hub, set } = await setup();
-    let quiet = true;
-    const restarts: number[] = [];
-    const watch = startAddressRestart(hub.app, { quietOk: () => quiet, requestRestart: () => restarts.push(hub.clock.branchNow()), timers: false });
-    cleanups.push(() => watch.stop());
-    watch.check();
-    expect(restarts).toEqual([]); // nothing changed yet
-    quiet = false;
-    const r = await set('192.168.10.40');
-    expect(r.body.data?.result).toEqual({ advertised_host: '192.168.10.40', devices_need_new_address: true });
-    watch.check();
-    expect(restarts).toEqual([]); // the restaurant works: wait
-    quiet = true;
-    watch.check();
-    expect(restarts).toHaveLength(1);
-    watch.check();
-    expect(restarts).toHaveLength(1);
+    hub.app.get('/g/addr', { config: { group: 'health' } }, async () => ({ data: { ok: true } }));
+    const get = async (host: string) => hub.app.inject({ method: 'GET', url: '/g/addr', headers: { host } });
+    expect((await get('192.168.10.40:3000')).json().error.code).toBe('HOST_NOT_ALLOWED'); // not yet chosen
+    expect((await set('192.168.10.40')).status).toBe(200);
+    expect((await get('192.168.10.40:3000')).statusCode).toBe(200);
+    expect((await get('192.168.10.2:3000')).statusCode).toBe(200); // the address in use at start, until the next start
+    expect((await get('localhost:3000')).statusCode).toBe(200);
+    const unknown = await get('192.168.10.41:3000');
+    expect(unknown.statusCode).toBe(403);
+    expect(unknown.json().error.code).toBe('HOST_NOT_ALLOWED');
+    // the WebSocket upgrade: past the Host guard the hub waits for the auth frame (a non-auth frame closes 4401);
+    // a refused Host closes 4403 before auth
+    const fresh = await connectWs(hub.app, { headers: { host: '192.168.10.40:3000' } });
+    fresh.send({ type: 'hello' });
+    expect((await fresh.untilClose()).code).toBe(4401);
+    const old = await connectWs(hub.app, { headers: { host: '192.168.10.2:3000' } });
+    old.send({ type: 'hello' });
+    expect((await old.untilClose()).code).toBe(4401);
+    const foreign = await connectWs(hub.app, { headers: { host: '192.168.10.41:3000' } });
+    expect((await foreign.untilClose()).code).toBe(4403);
   });
 
-  it('v0.21 BR-12: a change before boot step 8 started the watch restarts at its first quiet check', async () => {
-    const { hub, set } = await setup();
+  it('v0.22 BR-19: a second change lets the newest address in; the one chosen between is no longer the config and is refused', async () => {
+    const { hub, host, set } = await setup();
+    host.ipv4 = ['192.168.10.2', '192.168.10.40', '192.168.10.41'];
+    hub.app.get('/g/addr', { config: { group: 'health' } }, async () => ({ data: { ok: true } }));
+    const get = async (h: string) => (await hub.app.inject({ method: 'GET', url: '/g/addr', headers: { host: h } })).statusCode;
     await set('192.168.10.40');
-    const restarts: string[] = [];
-    const watch = startAddressRestart(hub.app, { quietOk: () => true, requestRestart: () => restarts.push('exit 3'), timers: false });
-    cleanups.push(() => watch.stop());
-    watch.check();
-    expect(restarts).toEqual(['exit 3']);
+    await set('192.168.10.41');
+    expect(await get('192.168.10.41:3000')).toBe(200);
+    expect(await get('192.168.10.2:3000')).toBe(200);
+    expect(await get('192.168.10.40:3000')).toBe(403);
   });
 });

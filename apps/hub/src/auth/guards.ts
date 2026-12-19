@@ -126,6 +126,8 @@ export function attachRouteGuards(app: FastifyInstance, deps: GuardDeps): void {
     port: deps.config.http_port,
     advertisedHost: deps.config.advertised_host ?? null,
     ownIPv4: deps.ownIPv4,
+    // 10 v0.22 BR-19: the live config (SetHubAddress updates `deps.config.advertised_host`) — a new address passes at once
+    liveHost: () => deps.config.advertised_host,
   });
   const guestNet = createNetMatcher(deps.config.guest_network_cidrs ?? []);
   const handlers: Record<string, onRequestHookHandler> = {
