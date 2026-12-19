@@ -3279,6 +3279,15 @@ export const en = {
   'fiscal.saved': 'Saved',
   'fiscal.none': 'No POS IDs in the branch fiscal settings',
   'fiscal.load_failed': 'Could not read the credentials.',
+  // 13 v1.1 row H-2 (00 HPA): the hub admin Backfill customers page (§6.1a)
+  'customers_backfill.title': 'Backfill customers',
+  'customers_backfill.sign_in': 'Sign in to backfill customers',
+  'customers_backfill.no_admins': 'No one here can use the hub admin',
+  'customers_backfill.help': 'Links the orders placed before customers existed to a customer by their phone. Safe to run again; it continues where it stopped.',
+  'customers_backfill.run': 'Run backfill',
+  'customers_backfill.running': 'Running…',
+  'customers_backfill.totals': '{linked} orders linked · {created} customers created · {remaining} left',
+  'customers_backfill.done': 'All orders with a phone are linked.',
   // 08 v1.4 Part C §6.5, §6.6, §8 item 4 (00 row H-1): the hub admin Food cost page. Every money figure is labelled
   // "Menu cost" (I12). The C18 note says "day report" where the spec says "Z report": 05 v1.0.54 R5-49 bans the Z
   // name on screen (qa5-guards.test.ts). Urdu: docs/design/handoff/08c/urdu-todo.md.

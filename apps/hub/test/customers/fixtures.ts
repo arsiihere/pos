@@ -124,7 +124,7 @@ export async function startCustomers(): Promise<CustomersHub> {
     return w;
   };
   const query: CustomersHub['query'] = async (w, resource, params) => {
-    const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+    const qs = new URLSearchParams(Object.entries(params).map(([k, v]): [string, string] => [k, String(v)])).toString();
     const res = await hub.app.inject({ method: 'GET', url: `/queries/${resource}?${qs}`, headers: { authorization: `Bearer ${w.token}`, 'x-session-token': w.sessionToken } });
     return { status: res.statusCode, body: res.json(), raw: res.body };
   };

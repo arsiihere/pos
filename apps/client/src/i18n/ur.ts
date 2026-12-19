@@ -6,6 +6,15 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // 08b recipes catalogue. Urdu review is tracked in 08b/urdu-todo.md.
   'owner.nav.recipes': 'ترکیبیں',
   'menu.no_recipe': 'ترکیب نہیں',
+  // 13 v1.1 row H-2: hub admin Backfill customers — drafts, native read pending
+  'customers_backfill.title': 'کسٹمرز بیک فِل',
+  'customers_backfill.sign_in': 'کسٹمرز بیک فِل کے لیے سائن اِن کریں',
+  'customers_backfill.no_admins': 'یہاں کوئی ہب ایڈمن استعمال نہیں کر سکتا',
+  'customers_backfill.help': 'کسٹمرز سے پہلے کے آرڈرز کو فون نمبر سے کسٹمر کے ساتھ جوڑتا ہے۔ دوبارہ چلانا محفوظ ہے؛ جہاں رکا تھا وہیں سے چلتا ہے۔',
+  'customers_backfill.run': 'بیک فِل چلائیں',
+  'customers_backfill.running': 'چل رہا ہے…',
+  'customers_backfill.totals': '{linked} آرڈرز جوڑے · {created} کسٹمرز بنے · {remaining} باقی',
+  'customers_backfill.done': 'فون والے تمام آرڈرز جُڑ گئے۔',
   // 08 v1.4 Part C §8 item 4 (00 row H-1): hub admin Food cost — drafts, native read pending (08c/urdu-todo.md).
   'food_cost.title': 'کھانے کی لاگت',
   'food_cost.days_title': 'کاروباری دن',

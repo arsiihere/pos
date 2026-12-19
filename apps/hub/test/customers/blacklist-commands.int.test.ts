@@ -1,7 +1,6 @@
 // ⚠️ 13 v1.1 §6.1 #9 – #10, §3.6 (B-1 – B-4); §10 tests 9, 10, 12 (part); §11 task 7.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { blacklistCommands } from '../../src/customers/commands/blacklist-commands';
-import { openSession, pairDevice } from '../helpers/test-hub';
 import { countHandlers, ok, startCustomers, ulid, type CustomersHub } from './fixtures';
 
 let h: CustomersHub;
@@ -87,9 +86,7 @@ describe('[13 #10] LiftCustomerBlacklist', () => {
 describe('[13 #12] blacklist-customer is listed-only', () => {
   it('a manager on an `everyone` device → 403, nothing appended; a cashier (no blacklist-customer) → 403', async () => {
     const id = await customer();
-    const kiosk = pairDevice(h.hub, { type: 'cashier_kiosk', profile: { access: 'everyone', screens: ['takeaway', 'cashier', 'manager'] } });
-    const session = openSession(h.hub, { kind: 'staff', staffId: 'S_C_MGR', deviceId: kiosk.deviceId });
-    const everyone = { staffId: 'S_C_MGR', deviceId: kiosk.deviceId, token: kiosk.token, sessionToken: session.token };
+    const everyone = h.everyone('S_C_MGR');
     const cashier = h.listed('S_C_CASH');
     const before = db().prepare('SELECT COUNT(*) FROM events').pluck().get();
     const refused = await h.call(everyone, 'BlacklistCustomer', { customer_id: id, entry_id: ulid(), reason: 'refused' });

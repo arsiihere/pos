@@ -10,7 +10,7 @@ import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpe
 // 00 v1.3 M86: the hub admin page (00-S16 … S20, D01 … D03).
 // 00 v1.9.2 (Q-43): GET /admin links the 03b / 03c admin entries only when their build exists. Each test starts
 // with no such build (whatever the client has built), and #165 points the dirs at a stand-in build.
-const dist = vi.hoisted(() => ({ kitchen: '/nonexistent/admin-kitchen-screens/', printers: '/nonexistent/admin-printers/', fiscal: '/nonexistent/admin-fiscal/', foodCost: '/nonexistent/admin-food-cost/', ownerView: '/nonexistent/admin-owner/' }));
+const dist = vi.hoisted(() => ({ kitchen: '/nonexistent/admin-kitchen-screens/', printers: '/nonexistent/admin-printers/', fiscal: '/nonexistent/admin-fiscal/', foodCost: '/nonexistent/admin-food-cost/', ownerView: '/nonexistent/admin-owner/', customers: '/nonexistent/admin-customers/' }));
 vi.mock('../../src/lib/client-dist', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/lib/client-dist')>();
   return {
@@ -26,6 +26,9 @@ vi.mock('../../src/lib/client-dist', async (importOriginal) => {
     },
     get ADMIN_FOOD_COST_DIST_DIR() {
       return dist.foodCost;
+    },
+    get ADMIN_CUSTOMERS_DIST_DIR() {
+      return dist.customers;
     },
     get ADMIN_OWNER_DIST_DIR() {
       return dist.ownerView;
@@ -151,7 +154,8 @@ describe('hub admin page (M86)', () => {
     // 00 v1.9.2 (Q-43): plus 03b's kds-config and 03c's print-queue for the two home tiles, and the two pages' links
     // 07 §8: plus the Owner view page, its owner-sync-status tile and the Reset owner sync route
     // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): + /admin/queries/admin-session (re-read with every list load)
-    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
+    // ⚠️ Changed by 13 v1.0 (00 HPA row H-2): + the Backfill customers page link
+    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/customers/backfill/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
     // ⚠️ Changed by 05a v1.0.14 (HA-7): plus set-device-profile (the admin Edit view)
     expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device', 'set-device-profile']);
   });
@@ -505,6 +509,7 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     dist.fiscal = '/nonexistent/admin-fiscal/';
     dist.foodCost = '/nonexistent/admin-food-cost/';
     dist.ownerView = '/nonexistent/admin-owner/';
+    dist.customers = '/nonexistent/admin-customers/';
   });
   function build(): string {
     const dir = mkdtempSync(join(tmpdir(), 'admin-entry-'));
@@ -702,6 +707,19 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     function page_nav(page: PageSandbox): string[] {
       return page.findAll((el) => el.tagName === 'a' && el.className === 'pos-sidenav__item' && el.href === '/admin/owner/', sideNav(page)).map((el) => textOf(el));
     }
+  });
+
+  it('[13 row H-2] Backfill customers shows for any admin when its build exists (side nav, no tile read); no build → hidden', async () => {
+    dist.customers = build();
+    const hub = fakeHub();
+    const page = await runPage(await html(), { store: STORE, session: { ...SESSION, admin_permissions: JSON.stringify({}) }, fetch: hub.fetch });
+    expect(EN['admin.nav_customers_backfill']).toBe('Backfill customers');
+    const links = page.findAll((el) => el.tagName === 'a' && el.className === 'pos-sidenav__item' && el.href === '/admin/customers/backfill/', sideNav(page)).map((el) => textOf(el));
+    expect(links).toEqual([EN['admin.nav_customers_backfill']]);
+    expect(hub.queried.filter((u) => u.includes('customer'))).toEqual([]);
+    dist.customers = '/nonexistent/admin-customers/';
+    const plain = await runPage(await html(), { store: STORE, session: SESSION, fetch: fakeHub().fetch });
+    expect(textOf(plain.screen)).not.toContain(EN['admin.nav_customers_backfill']);
   });
 
   it('[07 v0.9.6 §20 Q07-60, Q07-62] days not accepted are the main state (never "Up to date" beside them; 1 day / N days); reset_required shows the §7.2 banner', async () => {

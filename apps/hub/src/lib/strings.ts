@@ -222,6 +222,7 @@ export const EN = {
   'admin.nav_food_cost': 'Food cost',
   // 07 §7.4, §8 (handoff strings-table): the Owner view entry, its sync status line and Reset owner sync
   'admin.nav_owner_view': 'Owner view',
+  'admin.nav_customers_backfill': 'Backfill customers', // 13 row H-2
   'admin.owner_sync': 'Owner sync',
   'admin.owner_sync.ok': 'Up to date · {n} min ago',
   'admin.owner_sync.offline': 'Offline since {t}',
@@ -516,6 +517,7 @@ export const UR: Partial<Record<StringKey, string>> = {
   'admin.nav_food_cost': 'کھانے کی لاگت',
   // 07 §7.4, §8
   'admin.nav_owner_view': 'مالک کا منظر',
+  'admin.nav_customers_backfill': 'کسٹمرز بیک فِل', // 13 row H-2
   'admin.owner_sync': 'مالک سے ہم آہنگی',
   'admin.owner_sync.ok': 'تازہ ترین · {n} منٹ پہلے',
   'admin.owner_sync.offline': '{t} سے آف لائن',

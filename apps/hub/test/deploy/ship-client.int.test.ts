@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 // that fails the test if it is ever called.
 const SCRIPT = fileURLToPath(new URL('../../deploy/ship-client.sh', import.meta.url));
 
-const ALL = ['admin-stock', 'staff', 'kds', 'admin-kitchen-screens', 'admin-printers', 'admin-fiscal', 'admin-food-cost'];
+const ALL = ['admin-stock', 'staff', 'kds', 'admin-kitchen-screens', 'admin-printers', 'admin-fiscal', 'admin-food-cost', 'admin-customers']; // + 13 row H-2
 
 function git(cwd: string, ...args: string[]): void {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -124,7 +124,7 @@ describe('ship-client.sh', () => {
     expect(m?.[1]?.trim().split(/\s+/)).toEqual(ALL);
   });
 
-  it.each(['kds', 'admin-kitchen-screens', 'admin-printers', 'admin-fiscal', 'admin-food-cost'])('[HK7] refuses when dist/%s/index.html is missing, before any ssh', (name) => {
+  it.each(['kds', 'admin-kitchen-screens', 'admin-printers', 'admin-fiscal', 'admin-food-cost', 'admin-customers'])('[HK7] refuses when dist/%s/index.html is missing, before any ssh', (name) => {
     const dir = checkout(ALL.filter((b) => b !== name));
     dirs.push(dir);
     const r = run(dir);

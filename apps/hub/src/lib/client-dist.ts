@@ -121,3 +121,5 @@ function load(app: FastifyInstance, dir: string): Map<string, ClientFile> {
   }
   return files;
 }
+// ⚠️ 13 v1.1 row H-2 (00 HPA): the built Backfill customers admin entry (/admin/customers/backfill/), served the same way.
+export const ADMIN_CUSTOMERS_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-customers/', import.meta.url));
