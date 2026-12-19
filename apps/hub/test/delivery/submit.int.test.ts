@@ -205,7 +205,7 @@ describe('[12 test 6] blacklist and pay plan', () => {
     expect(cod.error).toMatchObject({ code: 'DELIVERY_PREPAID_ONLY', details: { open_entries: 1 } });
     ok(await submit(wait(), deliveryOrder({ delivery: { phone: '03215555555', pay_plan: 'prepaid' } })));
     // a permit that does not exist
-    expect((await submit(wait(), deliveryOrder({ delivery: { phone: '03215555555', cod_override_alert_id: 'AL_NOPE' } }))).error).toMatchObject({ code: 'DELIVERY_PERMIT_INVALID', details: { alert_id: 'AL_NOPE', reason: 'not_found' } });
+    expect((await submit(wait(), deliveryOrder({ delivery: { phone: '03215555555', cod_override_alert_id: 'AL_NOPE' } }))).error).toMatchObject({ code: 'DELIVERY_PERMIT_INVALID', details: { alert_id: 'AL_NOPE', reason: 'not_approved' } });
   });
 
   it('prepaid at a branch whose adapter cannot credit → PREPAID_UNAVAILABLE; COD there is placed', async () => {

@@ -1,5 +1,5 @@
 import { registerAuditAction, registerRequestAction, type AuditEvent } from '@pos/domain';
-import type { DeliveryAddressSetPayload, DeliveryCameBackPayload } from '@pos/events';
+import type { DeliveryAddressSetPayload, DeliveryCameBackPayload, LinePriceSetPayload } from '@pos/events';
 
 // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12), §11 task 1d: delivery's audit table, registered at this module's load (imported by
 // delivery/index.ts, which server.ts and boot import statically) before the `audit` projection is built and sealed.
@@ -20,4 +20,12 @@ registerAuditAction('DeliveryCameBack', (e) => {
 registerAuditAction('DeliveryAddressSet', (e) => {
   const p = e.payload as DeliveryAddressSetPayload;
   return { action: 'delivery_address_changed', ...subject(e), order_id: p.order_id, detail: { area_id: p.area_id, address_id: p.address_id } };
+});
+
+// ⚠️ 12 v1.4 §6.1 #6 (§11 task 8c): a manager's re-price is audited; an address change's re-run is not (its
+// DeliveryAddressSet carries the audit). Detail: the line and the new amount; the reason text stays in delivery_texts.
+registerAuditAction('LinePriceSet', (e) => {
+  const p = e.payload as LinePriceSetPayload;
+  if (p.reason !== 'manager') return null;
+  return { action: 'delivery_charge_set', ...subject(e), order_id: e.stream_id, amount_minor: p.price_minor, detail: { order_item_id: p.order_item_id, note_id: p.note_id } };
 });
