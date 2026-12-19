@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, createReadStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFile, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { EventDraft, PosEvent } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -26,6 +27,8 @@ const USB_FOLDER = 'pos-backups';
 const RENAME_TRIES = 50; // A9a (HA16-9): EPERM / EACCES / EBUSY retried for up to 10 s
 const RENAME_WAIT_MS = 200;
 const RETRY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
+/** v0.22 BR-20: a host command that failed (exit code, time-out) or an error with nothing to say */
+const HOST_COMMAND_FAILED = 'host_command_failed';
 
 interface DayRef {
   id: string;
@@ -43,6 +46,8 @@ export interface BackupLedger {
   facts: Record<Destination, DestinationFacts>;
   completed: Record<Destination, CompletedPair[]>;
   day: DayRef | null;
+  /** v0.22 BR-23: the newest BusinessDayClosed's recorded_at (null = never) */
+  closedAt: number | null;
 }
 
 type LedgerEvent = Pick<PosEvent, 'event_id' | 'event_type' | 'recorded_at'> & { payload: unknown };
@@ -50,7 +55,7 @@ type LedgerEvent = Pick<PosEvent, 'event_id' | 'event_type' | 'recorded_at'> & {
 const LEDGER_TYPES = ['BusinessDayOpened', 'BusinessDayClosed', 'BackupCompleted', 'BackupFailed'];
 
 export function emptyLedger(): BackupLedger {
-  return { facts: { local: { ...NO_FACTS }, usb: { ...NO_FACTS } }, completed: { local: [], usb: [] }, day: null };
+  return { facts: { local: { ...NO_FACTS }, usb: { ...NO_FACTS } }, completed: { local: [], usb: [] }, day: null, closedAt: null };
 }
 
 export function foldBackupEvent(l: BackupLedger, e: LedgerEvent): void {
@@ -58,6 +63,7 @@ export function foldBackupEvent(l: BackupLedger, e: LedgerEvent): void {
     l.day = { id: e.event_id, closed: false };
   } else if (e.event_type === 'BusinessDayClosed') {
     if (l.day !== null) l.day.closed = true;
+    l.closedAt = Math.max(l.closedAt ?? e.recorded_at, e.recorded_at);
   } else if (e.event_type === 'BackupCompleted') {
     const p = e.payload as { destination: Destination; file: string; max_seq: number; bytes: number };
     l.completed[p.destination].push({ file: p.file, max_seq: p.max_seq, bytes: p.bytes, day: l.day });
@@ -159,11 +165,21 @@ export async function runBackup(d: BackupRunDeps, plan: RunPlan): Promise<RunRes
   }
   if (plan.usb) {
     let pair = source;
-    if (pair === null && result.local === null) pair = newerLocalPair(d);
-    if (pair === null && result.local === null) return result; // the stick already holds the newest local pair
+    let root: string | null | undefined;
     try {
+      if (pair === null && result.local === null) {
+        pair = newerLocalPair(d);
+        if (pair === null) {
+          // v0.22 BR-24: before "already on USB", look on the stick (a replaced, empty stick gets the pair)
+          const missing = newestLocalPair(d);
+          if (missing === null) return result;
+          root = await d.host.findBackupVolume();
+          if (root === null || onStick(root, missing)) return result; // the stick already holds the newest local pair
+          pair = missing;
+        }
+      }
       if (pair === null) throw new BackupError('local_failed');
-      const dir = await copyToUsb(d, pair);
+      const dir = await copyToUsb(d, pair, root);
       result.usb = { ok: true, file: `${pair.stem}.sqlite.enc` };
       completed(d, 'usb', pair, dir);
     } catch (error) {
@@ -202,7 +218,7 @@ async function makeLocalPair(d: BackupRunDeps): Promise<Pair> {
     try {
       maxSeq = (await d.verify(dbNew, liveMax)).max_seq;
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = (error as { code?: unknown } | null)?.code;
       if (code !== undefined) throw error;
       throw new BackupError(`verify_failed: ${(error as Error).message}`);
     }
@@ -243,9 +259,21 @@ function pairConfig(c: HubConfig): Record<string, unknown> {
 /** A22a: the newest good local pair, when it is newer than the stick's and both its files are still there. */
 function newerLocalPair(d: BackupRunDeps): Pair | null {
   const l = d.ledger();
+  if (l.facts.usb.pairAt !== null && l.facts.local.pairAt !== null && l.facts.usb.pairAt >= l.facts.local.pairAt) return null;
+  return newestLocalPair(d);
+}
+
+/** v0.22 BR-24: both files of the pair are in the stick's folder */
+function onStick(root: string, pair: Pair): boolean {
+  const dir = join(root, USB_FOLDER);
+  return existsSync(join(dir, `${pair.stem}.sqlite.enc`)) && existsSync(join(dir, `${pair.stem}.config.enc`));
+}
+
+/** the newest good local pair when both its files are still there */
+function newestLocalPair(d: BackupRunDeps): Pair | null {
+  const l = d.ledger();
   const local = l.facts.local;
   if (local.file === null || local.pairAt === null) return null;
-  if (l.facts.usb.pairAt !== null && l.facts.usb.pairAt >= local.pairAt) return null;
   const entry = [...l.completed.local].reverse().find((c) => c.file === local.file)!;
   const stem = local.file.replace(/\.sqlite\.enc$/, '');
   const dir = d.config.backup_dir;
@@ -253,21 +281,15 @@ function newerLocalPair(d: BackupRunDeps): Pair | null {
   return { dir, stem, max_seq: entry.max_seq, bytes: entry.bytes };
 }
 
-async function copyToUsb(d: BackupRunDeps, pair: Pair): Promise<string> {
-  const root = await d.host.findBackupVolume();
+async function copyToUsb(d: BackupRunDeps, pair: Pair, found?: string | null): Promise<string> {
+  const root = found === undefined ? await d.host.findBackupVolume() : found;
   if (root === null) throw new BackupError('not_found');
   const dir = join(root, USB_FOLDER);
   mkdirSync(dir, { recursive: true });
   sweepFolder(dir);
   const names = [`${pair.stem}.config.enc`, `${pair.stem}.sqlite.enc`];
   try {
-    for (const name of names) {
-      const target = join(dir, `${name}.new`);
-      copyFileSync(join(pair.dir, name), target);
-      fsyncFile(target);
-      // A20: the USB copy is checked by SHA-256 equality with the local file it was copied from
-      if (sha256File(target) !== sha256File(join(pair.dir, name))) throw new BackupError('hash_mismatch');
-    }
+    for (const name of names) await copyVerified(join(pair.dir, name), join(dir, `${name}.new`));
     for (const name of names) await renameRetry(d, join(dir, `${name}.new`), join(dir, name));
   } catch (error) {
     for (const name of names) rmSync(join(dir, `${name}.new`), { force: true });
@@ -328,27 +350,48 @@ function prune(d: BackupRunDeps, destination: Destination, dir: string): void {
   for (const f of prunePlan({ files, completed: completedFor(d.ledger(), destination), now: d.clock.branchNow() })) rmSync(join(dir, f), { force: true });
 }
 
+/**
+ * A21 / v0.22 BR-20 (R1-1): the reason in words for any error, and it never throws (it runs inside `runBackup`'s
+ * catch). `code` may be a string (Node fs), a number (execFile's exit code) or null (execFile's time-out kill): a
+ * non-string code, or nothing to say, is `host_command_failed`.
+ */
 function reasonOf(error: unknown): string {
-  if (error instanceof BackupError) return error.message;
-  const code = (error as NodeJS.ErrnoException).code;
-  if (code === 'ENOSPC') return 'disk_full';
-  if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM') return 'read_only';
-  if (code !== undefined) return code.toLowerCase();
-  const text = ((error as Error).message ?? '').trim().split('\n')[0]!.slice(0, 200);
-  return text.length > 0 ? text : 'unknown';
-}
-
-function fsyncFile(path: string): void {
-  const fd = openSync(path, 'r+');
   try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
+    if (error instanceof BackupError) return error.message;
+    const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+    if (code === 'ENOSPC') return 'disk_full';
+    if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM') return 'read_only';
+    if (typeof code === 'string' && code.length > 0) return code.toLowerCase();
+    if (code !== undefined) return HOST_COMMAND_FAILED;
+    const message = (error as { message?: unknown } | null)?.message;
+    const text = typeof message === 'string' ? message.trim().split('\n')[0]!.slice(0, 200) : '';
+    return text.length > 0 ? text : HOST_COMMAND_FAILED;
+  } catch {
+    return HOST_COMMAND_FAILED;
   }
 }
 
-function sha256File(path: string): string {
-  return createHash('sha256').update(readFileSync(path)).digest('hex');
+/**
+ * A19b / A20: byte copy, fsync, then SHA-256 equality of the copy with its source (else `hash_mismatch`).
+ * v0.22 BR-21 (R1-6): all off the main thread — the copy and the fsync run in libuv's thread pool (`fs.promises`),
+ * the hashes read in chunks (streams), so the event loop is never held by a stick that writes slowly; no size limit.
+ */
+export async function copyVerified(from: string, to: string): Promise<void> {
+  await copyFile(from, to);
+  const fh = await open(to, 'r+');
+  try {
+    await fh.sync();
+  } finally {
+    await fh.close();
+  }
+  const [copied, source] = await Promise.all([sha256File(to), sha256File(from)]);
+  if (copied !== source) throw new BackupError('hash_mismatch');
+}
+
+async function sha256File(path: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path, { highWaterMark: 1024 * 1024 })) hash.update(chunk as Buffer);
+  return hash.digest('hex');
 }
 
 function sweepFolder(dir: string): void {

@@ -213,6 +213,25 @@ describe('[10 A19, A19a, A19b, A20, A21] runBackup', () => {
     expect(backupEvents(h)).toHaveLength(count);
   });
 
+  it('v0.22 BR-24 (R1-21): a replaced, empty stick → the newest local pair is looked for on it and copied; then nothing again', async () => {
+    const { h, backupDir, host } = await hubWithEvents();
+    await runBackup(deps(h), { local: true, usb: true });
+    const fresh = tmp('usb-new');
+    host.backupVolume = fresh;
+    h.clock.advance(2 * 3_600_000);
+    const count = backupEvents(h).length;
+    const r = await runBackup(deps(h), { local: false, usb: true });
+    expect(r.usb).toEqual({ ok: true, file: 'pos-branch-1-20261218-2310.sqlite.enc' });
+    expect(readdirSync(join(fresh, 'pos-backups')).sort()).toEqual(readdirSync(backupDir).sort());
+    expect(backupEvents(h).slice(count).map((e) => e.payload)).toEqual([expect.objectContaining({ destination: 'usb', file: 'pos-branch-1-20261218-2310.sqlite.enc' })]);
+    // both files there now → "already on USB": no copy, no event
+    expect(await runBackup(deps(h), { local: false, usb: true })).toEqual({ local: null, usb: null });
+    expect(backupEvents(h)).toHaveLength(count + 1);
+    // the stick away → still nothing to do here (the not_found row is the catch-up's)
+    host.backupVolume = null;
+    expect(await runBackup(deps(h), { local: false, usb: true })).toEqual({ local: null, usb: null });
+  });
+
   it('A20b: pruning keeps a file with no matching event (a restored hub\'s older file)', async () => {
     const { h, backupDir } = await hubWithEvents({ usb: false });
     mkdirSync(backupDir, { recursive: true });

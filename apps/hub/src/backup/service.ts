@@ -14,7 +14,8 @@ import { verifyInChild } from './verify.js';
 // at boot step 8 and every 10 min, and dayClosed() right after a close-business-day commit.
 
 export interface BackupStatus {
-  state: 'running' | 'done' | 'local_only' | 'failed';
+  /** v0.22 BR-23: `due` = no local pair since the last closing (and no run going) */
+  state: 'running' | 'done' | 'due' | 'local_only' | 'failed';
   reason: string | null;
   local_at: number | null;
   usb_at: number | null;
@@ -45,6 +46,18 @@ export interface BackupScheduler {
 }
 
 const dayOf = (ms: number): string => new Date(ms).toDateString();
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * v0.22 BR-23 (R1-7): the last closing a "backup since closing" is measured from — the newest closing by
+ * `opening_hours` (none configured, or open 24 h: 24 h ago), or the newest day close when that is later (a day closed
+ * before the rounded closing hour; its run killed by a restart leaves no pair after it). Pair times are whole minutes
+ * (their names), so the close counts from its minute.
+ */
+export function closingFloor(now: number, oh: OpeningHours | undefined, closedAt: number | null): number {
+  const byHours = (oh === undefined ? null : lastClosingAt(oh, now)) ?? now - DAY_MS;
+  return closedAt === null ? byHours : Math.max(byHours, closedAt - (closedAt % 60_000));
+}
 
 export function createBackupScheduler(d: SchedulerDeps): BackupScheduler {
   let busy = 0;
@@ -66,10 +79,11 @@ export function createBackupScheduler(d: SchedulerDeps): BackupScheduler {
     return chain;
   }
 
-  /** A22a: the stick is overdue but in its 6 h wait after a failure — probe at most once an hour for it to appear */
+  /** A22a: the stick is overdue but in its 6 h wait after a failure — probe at most once an hour for it to appear.
+   *  v0.22 BR-20: only a stick that was not there can appear; any other failure (the stick was there) waits 6 h. */
   function waitingForStick(now: number, f: DestinationFacts): boolean {
     const age = f.pairAt === null ? Number.POSITIVE_INFINITY : now - f.pairAt;
-    return age > OVERDUE_MS && failedSince(f) !== null && now - f.failedAt! < RETRY_MS;
+    return age > OVERDUE_MS && failedSince(f) === 'not_found' && now - f.failedAt! < RETRY_MS;
   }
 
   return {
@@ -81,10 +95,12 @@ export function createBackupScheduler(d: SchedulerDeps): BackupScheduler {
         await enqueue({ local: true, usb: true });
         return;
       }
-      const facts = d.ledger().facts;
+      const ledger = d.ledger();
+      const facts = ledger.facts;
       const atBoot = o.atBoot === true;
-      const oh = atBoot ? d.openingHours?.() : undefined;
-      const when = { atBoot, quietOk: d.quietOk(), lastClosing: oh === undefined ? null : lastClosingAt(oh, now) };
+      // BR-1 / v0.22 BR-23: at boot, a destination with no pair since the last closing (incl. a day close whose run was
+      // killed) runs at once
+      const when = { atBoot, quietOk: d.quietOk(), lastClosing: atBoot ? closingFloor(now, d.openingHours?.(), ledger.closedAt) : null };
       const plan = { local: catchUpDue(now, facts.local, when), usb: catchUpDue(now, facts.usb, when) };
       if (!plan.usb && waitingForStick(now, facts.usb) && (probedAt === null || now - probedAt >= HOUR_MS)) {
         probedAt = now;
@@ -97,11 +113,16 @@ export function createBackupScheduler(d: SchedulerDeps): BackupScheduler {
       return enqueue({ local: true, usb: true });
     },
     status() {
-      const { local, usb } = d.ledger().facts;
+      const ledger = d.ledger();
+      const { local, usb } = ledger.facts;
       const at = { local_at: local.pairAt, usb_at: usb.pairAt };
       if (busy > 0) return { state: 'running', reason: null, ...at };
       const localFail = failedSince(local) ?? (local.pairAt === null ? 'never' : null);
       if (localFail !== null) return { state: 'failed', reason: localFail, ...at };
+      // v0.22 BR-23: done / local_only (both "you may switch off") only after closing — never while the business day is
+      // open — and with a local pair since the last closing
+      if (ledger.day !== null && !ledger.day.closed) return { state: 'due', reason: null, ...at };
+      if (local.pairAt! < closingFloor(d.now(), d.openingHours?.(), ledger.closedAt)) return { state: 'due', reason: null, ...at };
       const usbFail = failedSince(usb) ?? (usb.pairAt === null ? 'never' : null);
       if (usbFail !== null) return { state: 'local_only', reason: usbFail, ...at };
       return { state: 'done', reason: null, ...at };

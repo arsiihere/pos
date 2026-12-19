@@ -5,7 +5,7 @@ import type { HostCheck } from '../host/types.js';
 //   A19   pair names `pos-<branch_id>-<YYYYMMDD>-<HHmm>.sqlite.enc` / `.config.enc`
 //   A22a  catch-up per destination: > 20 h → next quiet.ok, at boot at once; > 48 h → at once; 6 h after a failure;
 //         v0.21 BR-1: at boot also at once when the destination has no pair since the last closing (opening_hours)
-//   A22b  backup_age per destination: amber > 26 h, red > 48 h, red when never; age from the pair's own time
+//   A22b  backup_age_local / backup_age_usb (v0.22 BR-22): amber > 26 h, red > 48 h, red when never; age from the pair's own time
 //   A20b  pruning per destination
 
 export type Destination = 'local' | 'usb';
@@ -88,13 +88,13 @@ function localMinute(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** A22b: host check `backup_age` for one destination (lane H's hostChecks() calls it per destination). */
+/** A22b: host check `backup_age_<destination>` for one destination (v0.22 BR-22: one id each, so both rows show). */
 export function backupAgeCheck(destination: Destination, now: number, d: DestinationFacts): HostCheck {
   const reason = failedSince(d);
   const detail = `${destination}: ${d.pairAt === null ? 'never' : localMinute(d.pairAt)}${reason === null ? '' : `; failed: ${reason}`}`;
   const age = d.pairAt === null ? Number.POSITIVE_INFINITY : now - d.pairAt;
   const level = age > RED_MS ? 'red' : age > AMBER_MS ? 'amber' : 'green';
-  return { id: 'backup_age', level, detail };
+  return { id: `backup_age_${destination}`, level, detail };
 }
 
 /**

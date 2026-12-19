@@ -490,7 +490,7 @@ describe('[05 v1.0.43 DU-24; D-14] all green → type CLOSE (frames DayCloseRead
 // day close itself never waits for the backup: the done screen is up before the first read answers.
 describe('[05 v1.0.97 B-2; 10 row B-2] the day-close result shows the backup state', () => {
   type Status = Awaited<ReturnType<ManagerData['backupStatus']>>;
-  const st = (state: 'running' | 'done' | 'local_only' | 'failed', reason: string | null = null): Status => ({ ok: true, data: { state, reason, local_at: null, usb_at: null } });
+  const st = (state: 'running' | 'due' | 'done' | 'local_only' | 'failed', reason: string | null = null): Status => ({ ok: true, data: { state, reason, local_at: null, usb_at: null } });
   async function closeWith(answers: () => Status | Promise<Status>, button = 'Close day 28 Nov · print day report') {
     data.setScenario('ready');
     const reads: number[] = [];
@@ -527,6 +527,13 @@ describe('[05 v1.0.97 B-2; 10 row B-2] the day-close result shows the backup sta
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('10 v0.22 BR-23: due → "Backup not made since closing" (a warning, never "you may switch off")', async () => {
+    await closeWith(() => st('due'));
+    expect(backup()!.dataset['backup']).toBe('due');
+    expect(backup()!.className).toContain('tk-banner--warn');
+    expect(backup()!.textContent).toBe('Backup not made since closing');
   });
 
   it('local_only names the USB reason in words: "Backup saved on this PC. USB failed: no USB stick found. You may switch off and tell the manager"', async () => {

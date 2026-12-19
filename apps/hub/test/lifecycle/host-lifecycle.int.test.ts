@@ -71,6 +71,11 @@ describe('[10 A30, §4.2] /health.host_checks from boot', () => {
     expect(rows.map((r) => r.id)).toEqual([...CHECK_IDS]);
     expect(rows.find((r) => r.id === 'firewall_rule')?.level).toBe('green');
     expect(rows.find((r) => r.id === 'clock_skew')?.level).toBe('green');
+    // v0.22 BR-22 (R1-5): the backup's two rows, both in the list (no backup yet: both red "never")
+    expect(rows.filter((r) => r.id.startsWith('backup_age'))).toEqual([
+      { id: 'backup_age_local', level: 'red', detail: 'local: never' },
+      { id: 'backup_age_usb', level: 'red', detail: 'usb: never' },
+    ]);
     expect(data.advertised_host_missing).toBe(false);
     const now = Date.now();
     noteClockSample({ kind: 'date', cloud_at: now, os_at: now });

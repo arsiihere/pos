@@ -9,7 +9,7 @@ import { oldDataFolders, withOldDataSize } from '../host/shared.js';
 // 10 §3.8 A30: the host checks — boot + every 10 min, on /setup and admin home, never blocking. The OS part comes from
 // `host.hostChecks(ctx)` (A1); the hub part is read here: `advertised_host` (A25), `key_card` (A23),
 // `printers_reachable` (A26a), `owner_sync_reset` (A24e follow-up). Other modules add rows through
-// `registerHostCheckSource` (the backup's `backup_age`, A22b; the clock's `clock_skew`, A31). A row no source gave is
+// `registerHostCheckSource` (the backup's `backup_age_local` / `backup_age_usb`, A22b, v0.22 BR-22; the clock's `clock_skew`, A31). A row no source gave is
 // amber "not checked on this host", so the list always carries every A30 id.
 
 /** A30's list, in the order the panels show it */
@@ -19,7 +19,8 @@ export const CHECK_IDS = [
   'network_private',
   'cable_link',
   'backup_volume',
-  'backup_age',
+  'backup_age_local',
+  'backup_age_usb',
   'pending_reboot',
   'third_party_av',
   'advertised_host',
