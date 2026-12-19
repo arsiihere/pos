@@ -23,6 +23,7 @@ import { printDocument } from '../../print/api.js';
 import { billPrinterFor } from '../../print/bill-routes.js';
 import { clock12 } from '../../print/render/jobs.js';
 import { buildRiderSlipDoc, collectLines } from '../../print/render/rider-slip.js';
+import { doorModes } from '../door-modes.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 
@@ -135,11 +136,7 @@ function printRiderSlips(
   const textOf = (id: string, field: string) => texts.find((t) => t.subject_id === id && t.field === field)?.text ?? null;
   const unpaid = keys.filter((k) => !paid.has(k.order_id)).map((k) => k.bill_key!);
   const dues = keyCashDue(db, unpaid); // 0–2
-  const f = billing.settings.fiscal;
-  const fiscalized = f.fiscalize_by_order_type.delivery && billing.jurisdiction.adapter_key !== 'none' && (f.switched_at === null || ctx.clock.branchNow() >= Date.parse(f.switched_at));
-  const accepted = billing.settings.payment_modes.filter(
-    (m) => m.is_active && (m.payment_class === 'cash' || (m.kind !== 'card' && (!fiscalized || m.authority_codes.some((c) => c.adapter_key === billing.jurisdiction.adapter_key)))),
-  );
+  const accepted = doorModes(billing, ctx.clock.branchNow());
   const { utc_offset_ms } = hubTime(ctx.clock);
   const today = (ctx.state as EngineState).business_day?.business_date ?? null;
   for (const k of keys) {
