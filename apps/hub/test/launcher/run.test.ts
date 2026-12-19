@@ -341,4 +341,20 @@ describe('[10 A6a step 2] the executable check', () => {
     expect(defaultExePath('linux')(process.pid)).toBe(realpathSync(process.execPath));
     expect(defaultExePath('linux')(2 ** 22 + 7)).toBeNull();
   });
+
+  it('[BR-42, R2-14] defaultExePath (Windows): Get-Process -ErrorAction SilentlyContinue, stderr not passed on; a gone PID → null', () => {
+    const calls: Array<{ file: string; args: readonly string[]; opts: { env?: NodeJS.ProcessEnv; stdio?: unknown } }> = [];
+    const out = new Map<string, string>([['42', 'C:\\ProgramData\\PosHub\\app\\0.3.0\\pos-hub.exe\r\n'], ['43', '']]);
+    const exec = (file: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; stdio?: unknown }): string => {
+      calls.push({ file, args, opts });
+      return out.get(opts.env?.POS_HUB_PID ?? '') ?? '';
+    };
+    const exe = defaultExePath('win32', exec);
+    expect(exe(42)).toBe('C:\\ProgramData\\PosHub\\app\\0.3.0\\pos-hub.exe');
+    expect(exe(43)).toBeNull();
+    const command = calls[0]?.args.at(-1) ?? '';
+    expect(command).toContain('Get-Process -Id $env:POS_HUB_PID -ErrorAction SilentlyContinue');
+    expect(command).not.toContain('-ErrorAction Stop');
+    expect(calls[0]?.opts.stdio).toEqual(['ignore', 'pipe', 'ignore']);
+  });
 });
