@@ -1,7 +1,7 @@
 import { EN } from '../../src/lib/strings';
 import { request as httpRequest } from 'node:http';
 import type { DirectoryInput } from '@pos/events';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256hex } from '../../src/lib/hash';
 import { qrSvg } from '../../src/lib/qr';
 import { loadHubConfig } from '../../src/config/load';
@@ -259,7 +259,8 @@ describe('POST /setup/provision', () => {
     const res = await post(ctx.hub);
     expect(res.statusCode).toBe(500);
     expect(isProvisioned(loadHubConfig(ctx.configPath))).toBe(true);
-    expect(ctx.exits).toEqual([3]);
+    // the exit waits until the answer has left (at most 5 s): it follows the 500
+    await vi.waitFor(() => expect(ctx.exits).toEqual([3]), { timeout: 6_000 });
   });
 
   it('[00 §10 #105] empty cidrs, an advertised host that is not ours, and a malformed code are 400', async () => {

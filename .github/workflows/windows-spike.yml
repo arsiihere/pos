@@ -7,7 +7,7 @@ name: windows-spike
 # and on every PR into main that touches the hub, so merged code has been through Windows before the pilot.
 on:
   push:
-    branches: ['spike/windows-*', 'build/10-*', 'lane-10/r1-launcher']
+    branches: ['spike/windows-*', 'build/10-*', 'lane-10/r1-launcher', 'lane-10/r2-windows']
   pull_request:
     branches: ['main']
     paths: ['apps/hub/**']

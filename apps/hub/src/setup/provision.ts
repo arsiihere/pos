@@ -146,6 +146,9 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupDeps): void
       } catch {
         // Config is already provisioned; exit even if the flush failed (M13 / §6.4).
       }
+      // M13 / §6.4: let the answer (it carries the first-admin link) leave the socket before the exit, at most 5 s
+      // (build review 2: the exit cut it in 3 of 4 CI provisions).
+      await responseFlushed(reply.raw, 5_000);
       // 10 A4, 00 v1.22 H-3: 3 = restart requested; the service wrapper restarts the launcher (was exit 0).
       deps.exit(3);
     } finally {
@@ -196,4 +199,18 @@ function validCidr(cidr: string): boolean {
 
 function normaliseCode(input: string): string {
   return input.replace(/[\s-]/g, '').toUpperCase();
+}
+
+function responseFlushed(res: import('node:http').ServerResponse, limitMs: number): Promise<void> {
+  if (res.writableFinished || res.destroyed) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, limitMs);
+    timer.unref?.();
+    res.once('finish', done);
+    res.once('close', done);
+  });
 }

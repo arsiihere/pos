@@ -67,16 +67,22 @@ export function isHubExe(os: HostOs, app: string, exe: string | null): boolean {
   return parts.length === 3 && parts[0] !== '..' && parts[0] !== '' && parts[1] === 'bin' && parts[2] === 'node';
 }
 
-/** the OS's executable path of a process: Linux /proc/<pid>/exe; Windows Get-Process (A3a: a constant command, the PID through env) */
-export function defaultExePath(os: HostOs): (pid: number) => string | null {
+/** the Windows PID check (A3a: a constant command, the PID through env); a gone PID prints nothing (R2-14: no error block) */
+export const PID_EXE_PS = '(Get-Process -Id $env:POS_HUB_PID -ErrorAction SilentlyContinue).Path';
+
+type ExecText = (file: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; timeout?: number; windowsHide?: boolean; encoding: 'utf8'; stdio: ['ignore', 'pipe', 'ignore'] }) => string;
+
+/** the OS's executable path of a process: Linux /proc/<pid>/exe; Windows Get-Process (BR-42: stderr is not passed on) */
+export function defaultExePath(os: HostOs, exec: ExecText = execFileSync): (pid: number) => string | null {
   if (os === 'win32') {
     return (pid) => {
       try {
-        const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-Process -Id $env:POS_HUB_PID -ErrorAction Stop).Path'], {
+        const out = exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', PID_EXE_PS], {
           env: { ...process.env, POS_HUB_PID: String(pid) },
           timeout: 10_000,
           windowsHide: true,
           encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
         }).trim();
         return out.length > 0 ? out : null;
       } catch {
