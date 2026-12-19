@@ -63,6 +63,7 @@ T2 Production. Justification: real concurrency races exist in P1 (stock reservat
 - Power-loss and crash-durability proof happens only on the pilot hardware (03a task 28 style manual checks), never on a dev laptop.
 - Production never changes: the hub stays SQLite WAL + `synchronous=FULL`, and cloud Postgres keeps fsync on.
 - No timing asserts in the normal gate (03a AD-32). Timing lives in `test:perf`.
+- **Local pre-push check (owner 2026-12-20, test time):** on a dev or cloud machine, run `pnpm -w typecheck && pnpm -w lint` and only the tests related to the changed files (`vitest related <files>` / `vitest --changed origin/<lane-branch>`, under `TMPDIR=/dev/shm` and the flock). The full test suite runs in CI (`gate.yml` + `lane-e2e.yml`), which stays the lane's pre-push check; a failure CI finds is fixed and pushed once. Never skip or loosen a test.
 
 ## Cloud sessions and CI (owner rule, 2026-11-11)
 - **CI:** `.github/workflows/gate.yml` runs the normal gate on every PR into `main` or a `module-*` branch and on every push to them: a `postgres:16` service on port 5433 with the same three test-only settings, SQLite under `TMPDIR=/dev/shm`. A PR merges only with the gate green. `.github/workflows/tablet.yml` (05b) builds the Android app (`apps/tablet`, outside the pnpm workspace, own npm lockfile) and runs its Gradle unit tests on changes under `apps/tablet/**`; it is a required check for those changes (owner sets it in branch protection).
