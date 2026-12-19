@@ -1,5 +1,5 @@
 import { registerAuditAction, registerRequestAction, type AuditEvent } from '@pos/domain';
-import type { DeliveryAddressSetPayload, DeliveryCameBackPayload, LinePriceSetPayload } from '@pos/events';
+import type { DeliveryAddressSetPayload, DeliveryCameBackPayload, LinePriceSetPayload, RiderShortRepaidPayload, RiderShortWrittenOffPayload } from '@pos/events';
 
 // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12), §11 task 1d: delivery's audit table, registered at this module's load (imported by
 // delivery/index.ts, which server.ts and boot import statically) before the `audit` projection is built and sealed.
@@ -28,4 +28,15 @@ registerAuditAction('LinePriceSet', (e) => {
   const p = e.payload as LinePriceSetPayload;
   if (p.reason !== 'manager') return null;
   return { action: 'delivery_charge_set', ...subject(e), order_id: e.stream_id, amount_minor: p.price_minor, detail: { order_item_id: p.order_item_id, note_id: p.note_id } };
+});
+
+// ⚠️ 12 v1.4 §6.1 #9, #10 (§11 task 10): the short ledger moves. Subject: the receivable; detail ids and codes, the
+// write-off note stays in delivery_texts.
+registerAuditAction('RiderShortRepaid', (e) => {
+  const p = e.payload as RiderShortRepaidPayload;
+  return { action: 'rider_short_repaid', subject_type: 'rider_receivable', subject_id: p.receivable_id, amount_minor: p.amount_minor, detail: { repayment_id: p.repayment_id, rider_staff_id: p.rider_staff_id, mode_id: p.mode_id, shift_id: p.shift_id } };
+});
+registerAuditAction('RiderShortWrittenOff', (e) => {
+  const p = e.payload as RiderShortWrittenOffPayload;
+  return { action: 'rider_short_written_off', subject_type: 'rider_receivable', subject_id: p.receivable_id, amount_minor: p.amount_minor, reason: p.reason_code, detail: { write_off_id: p.write_off_id, rider_staff_id: p.rider_staff_id, has_note: p.has_note } };
 });
