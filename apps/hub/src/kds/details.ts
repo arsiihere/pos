@@ -162,6 +162,8 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
       return gonePrimary === undefined ? { kind: 'table', label } : { kind: 'table', label, cleared: true };
     }
     if (o.order_type === 'takeaway') return { kind: 'token', token: o.token ?? 0, date: o.business_date === today ? null : o.business_date };
+    // ⚠️ 12 v1.4 row K-1 (ID-1): a delivery's "D12" on every screen and ticket
+    if (o.order_type === 'delivery') return { kind: 'delivery', token: o.token ?? 0, date: o.business_date === today ? null : o.business_date };
     return { kind: 'parking', car_number: o.car_number ?? '', car_type: o.car_type ?? 'sedan' };
   };
 

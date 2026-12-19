@@ -127,6 +127,8 @@ interface Row {
   primary_table_id: string | null;
   party_size: number | null; // ⚠️ 03c v1.0.17 SL-8: the who line ("Bilal - 4 guests")
   customer_name: string | null; // ⚠️ 03c v1.0.17 SL-8: the who line, first name only (takeaway / parking)
+  d_area: string | null; // ⚠️ 12 v1.4 row P-1: a delivery's area (the who line; the customer's name never prints)
+  d_paid: number | null; // ⚠️ 12 v1.4 row P-2: a delivery key's paid state at print (every live order billed)
   tables: string; // JSON table ids of the open seating, join order
   r_order_item_id: string | null;
   r_name: string | null;
@@ -176,6 +178,10 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
                  ORDER BY c0.added_at, c0.rowid) c) AS options,
        o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note, o.ready_at_ms AS order_ready_at_ms,
        s.display_name AS placed_by_name, se.primary_table_id, se.party_size, o.customer_name,
+       -- ⚠️ 12 v1.4 rows P-1, P-2: a delivery's area and its key's paid state, inside this statement (0 extra)
+       (SELECT k.area_name FROM delivery_keys k WHERE o.order_type = 'delivery' AND o.table_key = 'delivery:' || k.root_order_id) AS d_area,
+       (SELECT CASE WHEN COUNT(*) > 0 AND SUM(d.billed) = COUNT(*) THEN 1 ELSE 0 END FROM delivery_orders d
+         WHERE o.order_type = 'delivery' AND d.bill_key = o.table_key AND d.cancelled = 0) AS d_paid,
        (SELECT MAX(tk.ready_at_ms) FROM orders tk WHERE o.order_type = 'takeaway' AND tk.order_type = 'takeaway'
            AND tk.business_date = o.business_date AND tk.token = o.token AND tk.cancelled_at IS NULL) AS token_ready_at_ms,
        (SELECT json_group_array(st.table_id)
@@ -263,6 +269,8 @@ interface Ticket {
   placed_by_name: string | null;
   party_size: number | null;
   customer_name: string | null;
+  /** ⚠️ 12 v1.4 rows P-1, P-2: a delivery's area and paid state; null on every other ticket */
+  delivery: { area: string; paid: boolean } | null;
   show_taker: boolean;
   /** ⚠️ 03c v1.0.29 PQ17-1: the station's output is `printer` (no screen) */
   printer_only: boolean;
@@ -290,6 +298,11 @@ function fallbackIdentifier(r: OrderPart, state: EngineState): Identifier {
   if (r.order_type === 'takeaway') {
     const today = state.business_day?.business_date ?? null;
     return { kind: 'token', token: r.token ?? 0, date: r.business_date === today ? null : r.business_date };
+  }
+  // ⚠️ 12 v1.4 row P-1 (jobs.ts:272-276): a delivery's "D12"
+  if (r.order_type === 'delivery') {
+    const today = state.business_day?.business_date ?? null;
+    return { kind: 'delivery', token: r.token ?? 0, date: r.business_date === today ? null : r.business_date };
   }
   return { kind: 'parking', car_number: r.car_number ?? '', car_type: r.car_type ?? 'sedan' };
 }
@@ -327,6 +340,7 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
     placed_by_name: first.placed_by_name,
     party_size: first.party_size,
     customer_name: first.customer_name,
+    delivery: first.order_type === 'delivery' ? { area: first.d_area ?? '', paid: first.d_paid === 1 } : null,
     show_taker: first.show_taker !== 0,
     printer_only: first.output_mode === 'printer',
     show_order_id: first.show_order_id !== 0,
@@ -460,11 +474,16 @@ function readyByOf(state: EngineState, lines: readonly TicketLine[]): number | n
   return at;
 }
 
-/** SL-8 who line: customer first name (takeaway / parking), the taker (station toggle), guests (dine-in). */
+/**
+ * SL-8 who line: customer first name (takeaway / parking), the taker (station toggle), guests (dine-in). ⚠️ 12 v1.4 row
+ * P-1 (D3-m37, jobs.ts:434): a delivery prints its area in the name's place — the customer's name never, no rider line.
+ */
 function whoOf(t: Ticket): string | null {
   const parts: string[] = [];
   const first = t.customer_name?.trim().split(/\s+/)[0] ?? '';
-  if (t.order_type !== 'dine_in' && first !== '') parts.push(first.slice(0, 16));
+  if (t.delivery !== null) {
+    if (t.delivery.area !== '') parts.push(t.delivery.area);
+  } else if (t.order_type !== 'dine_in' && first !== '') parts.push(first.slice(0, 16));
   if (t.show_taker && t.placed_by_name !== null) parts.push(t.placed_by_name);
   if (t.order_type === 'dine_in' && t.party_size !== null && t.party_size > 0) parts.push(`${t.party_size} guests`);
   return parts.length === 0 ? null : parts.join(' - ');
@@ -558,6 +577,7 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
       bar,
       first: lines.some((l) => l.first) ? `FIRST - ${bar} IS EATING` : null,
       paid, // ⚠️ 05 v1.0.50 S6
+      ...(t.delivery === null ? {} : { delivery_paid: t.delivery.paid }), // ⚠️ 12 v1.4 row P-2
       reprint: is_reprint,
       station: stationP.text,
       fired_text: clock12(t.fired_at, ctx.utc_offset_ms),

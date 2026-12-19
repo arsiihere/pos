@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { encodeDoc, JOB_START } from '../../src/print/escpos.js';
 import { buildKitchenTicketDoc, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket.js';
 import { buildTakeawaySlipDoc, type TakeawaySlipInput } from '../../src/print/render/takeaway-slip.js';
+import { buildRiderSlipDoc, collectLines, type RiderSlipInput } from '../../src/print/render/rider-slip.js';
 import { buildPrinterTestDoc, TEST_SLIP_QR } from '../../src/print/render/test-slip.js';
 import { goldenLines, qrPayloads } from './golden.js';
 
@@ -32,8 +33,9 @@ const KITCHEN: Record<string, (cols: 32 | 48) => KitchenTicketInput> = {
     bar: 'PARKING LEA-4471', first: null, reprint: false, station: 'Breakfast', fired_text: '8:12 AM', ready_by_text: '8:20 AM', who: 'White Corolla - runner Asad', returns: [],
     items: [{ units: 2, name: 'Halwa Puri', mods: ['aloo alag'] }, { units: 2, name: 'Chanay', mods: ['no onion'] }], note: null,
   }),
+  // ⚠️ Changed by 12 v1.4 rows P-1, P-2 (D3-m37): the area in the who line, no rider line, no customer name; NOT PAID
   'kitchen-delivery': () => ({
-    bar: 'DELIVERY D12', first: null, reprint: false, station: 'Biryani', fired_text: '2:10 PM', ready_by_text: '2:25 PM', who: 'Rider Faisal - out by 2:30 PM', returns: [],
+    bar: 'DELIVERY D12', first: null, reprint: false, station: 'Biryani', fired_text: '2:10 PM', ready_by_text: '2:25 PM', who: 'Lake City', delivery_paid: false, returns: [],
     items: [{ units: 2, name: 'Chicken Biryani', mods: ['raita alag'] }, { units: 1, name: 'Zarda', mods: [] }], note: null,
   }),
 };
@@ -307,4 +309,43 @@ describe('[05 v1.0.81 QA21-11] a counter-only token\'s receipt says Ready now', 
       expect(text).not.toMatch(/Ready ~/);
     });
   }
+});
+
+// ⚠️ 12 v1.4 §3.6 R-6 (03c row P-1, owner 12-Q37, T5-M2): the rider slip — COLLECT with each door price (one line per
+// price), or PAID; no customer name, no internal ids.
+const RIDER: RiderSlipInput = {
+  reprint: false,
+  token_label: 'D12',
+  area: 'Lake City',
+  time_text: '2:30 PM',
+  address: 'House 5, Street 2, Block C',
+  landmark: 'Near the mosque',
+  phone: '0300 1234567',
+  items: [{ units: 2, name: 'Chicken Biryani' }, { units: 1, name: 'Zarda' }],
+  collect: ['Cash Rs 1,740', 'JazzCash / Easypaisa Rs 1,580'],
+};
+
+describe('[12 R-6, 03c P-1] rider slips = the golden renders', () => {
+  for (const [cols, mm] of WIDTHS) {
+    for (const [name, input] of [
+      ['rider-slip-collect', RIDER],
+      ['rider-slip-paid', { ...RIDER, landmark: null, collect: null }],
+    ] as const) {
+      it(`[P-1] ${name}.${mm}`, () => {
+        const { actual, expected } = goldenLines(buildRiderSlipDoc(input, cols), cols, `${name}.${mm}`);
+        expect(actual).toEqual(expected);
+      });
+    }
+  }
+
+  it('[test 57] collect lines: methods with one price merged, cash first; one bare amount when every price is equal', () => {
+    const rs = (m: number) => `Rs ${(m / 100).toLocaleString('en-US')}`;
+    expect(collectLines([{ name: 'Cash', due_minor: 174_000 }, { name: 'JazzCash', due_minor: 158_000 }, { name: 'Easypaisa', due_minor: 158_000 }], rs)).toEqual(['Cash Rs 1,740', 'JazzCash / Easypaisa Rs 1,580']);
+    expect(collectLines([{ name: 'Cash', due_minor: 174_000 }, { name: 'JazzCash', due_minor: 174_000 }], rs)).toEqual(['Rs 1,740']);
+  });
+
+  it('[R-6] nothing on the slip is the customer name', () => {
+    const doc = buildRiderSlipDoc({ ...RIDER, ...({ customer_name: 'Ahmed Raza' } as object) } as RiderSlipInput, 48);
+    expect(JSON.stringify(doc)).not.toContain('Ahmed');
+  });
 });

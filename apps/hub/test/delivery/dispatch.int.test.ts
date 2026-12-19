@@ -9,6 +9,9 @@ import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub,
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
 import { fixtureMenu, FX, openDay } from '../orders/fixtures';
 import { raiseVoid } from '../voids/fixtures';
+import { fireLines } from '../kds/fixtures';
+import { renderJob } from '../../src/print/render/jobs';
+import type { EngineState } from '@pos/engine';
 
 const DELIVERY: SnapshotDelivery = {
   enabled: true,
@@ -63,7 +66,7 @@ async function placed(o: { pay_plan?: 'cod' | 'prepaid'; adds_to?: string } = {}
   const line = `DSP${seq}`;
   const payload =
     o.adds_to === undefined
-      ? { order_id, order_type: 'delivery', delivery: { phone: '03001234567', pay_plan: o.pay_plan ?? 'cod', area_id: 'A1', address_text: 'House 5' }, lines: [{ order_item_id: line, item_id: FX.naan, quantity: 1 }] }
+      ? { order_id, order_type: 'delivery', delivery: { phone: '03001234567', customer_name: 'Ahmed Raza', pay_plan: o.pay_plan ?? 'cod', area_id: 'A1', address_text: 'House 5' }, lines: [{ order_item_id: line, item_id: FX.naan, quantity: 1 }] }
       : { order_id, order_type: 'delivery', adds_to_order_id: o.adds_to, lines: [{ order_item_id: line, item_id: FX.naan, quantity: 1 }] };
   ok(await h.call(dispatcher(), 'SubmitOrder', payload));
   return { order_id, line };
@@ -102,7 +105,7 @@ describe('[12 #2] DispatchTrip', () => {
     ready(d.order_id);
     const trip_id = ulid();
     const r = ok(await dispatch([d.order_id], { trip_id }));
-    expect(r.result).toEqual({ trip_id, printed: 0 });
+    expect(r.result).toEqual({ trip_id, printed: false }); // no bill printer for the device: no job, never a refusal
     expect(keyState(d.order_id)).toEqual({ state: 'out', trip_id, rider_staff_id: 'S_D_RIDER' });
     const served = r.events.filter((e) => e.event_type === 'ItemServed').flatMap((e) => (e.payload as { order_item_ids: string[]; source: string }).order_item_ids);
     const charge = db().prepare("SELECT order_item_id FROM order_lines WHERE order_id = ? AND item_id = 'IT_DELIVERY'").pluck().get(d.order_id);
@@ -173,5 +176,70 @@ describe('[12 #2] DispatchTrip', () => {
     const r = ok(await dispatch([a.order_id, b.order_id]));
     const trip = (r.events[0]!.payload as { trip_id: string }).trip_id;
     expect([keyState(a.order_id), keyState(b.order_id)].map((k) => (k as { trip_id: string }).trip_id)).toEqual([trip, trip]);
+  });
+});
+
+describe('[12 R-6, 03c P-1] the rider slip', () => {
+  const printer = (scope: 'device' | 'default', ref: string, width: 58 | 80 = 80) => {
+    db().prepare("INSERT INTO printers (printer_id, name, connection, address, paper_width_mm, archived_at, updated_at) VALUES ('PR1', 'Counter', 'lan', '10.0.0.9', ?, NULL, 0)").run(width);
+    db().prepare("INSERT INTO bill_routes (scope, ref_id, printer_id) VALUES (?, ?, 'PR1')").run(scope, ref);
+  };
+  const slips = () =>
+    (db().prepare("SELECT order_id, payload FROM print_jobs WHERE kind = 'document' AND json_extract(payload, '$.kind_label') = 'Rider slip'").all() as Array<{ order_id: string; payload: string }>).map((j) => ({
+      order_id: j.order_id,
+      text: (JSON.parse(j.payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text ?? '').join('\n'),
+    }));
+
+  it('one slip per key on the device bill printer: D-token, area, address, phone, items without the charge line, COLLECT cash; a paid key PAID', async () => {
+    printer('device', dispatcher().deviceId);
+    const a = await placed();
+    const b = await placed();
+    ready(a.order_id);
+    ready(b.order_id);
+    // b paid at the desk before dispatch (its orders billed): the slip says PAID
+    db().prepare('UPDATE delivery_orders SET billed = 1 WHERE bill_key = ?').run(`delivery:${b.order_id}`);
+    const r = ok(await dispatch([a.order_id, b.order_id]));
+    expect(r.result!['printed']).toBe(true);
+    const [sa, sb] = [slips().find((x) => x.order_id === a.order_id)!, slips().find((x) => x.order_id === b.order_id)!];
+    expect(sa.text).toMatch(/DELIVERY D\d+/);
+    expect(sa.text).toContain('LAKE CITY');
+    expect(sa.text).toContain('House 5');
+    expect(sa.text).toContain('Phone: 03001234567');
+    expect(sa.text).toContain('1 x NAAN');
+    expect(sa.text).not.toMatch(/DELIVERY CHARGE/);
+    expect(sa.text).toContain('COLLECT');
+    // naan Rs 30 + the Rs 100 default charge = Rs 130, one price (cash only accepted)
+    expect(sa.text).toContain('Rs 130');
+    expect(sb.text).toContain('PAID');
+    expect(sb.text).not.toContain('COLLECT');
+  });
+
+  it('an archived printer → no job, printed false', async () => {
+    printer('default', '');
+    db().prepare("UPDATE printers SET archived_at = 1 WHERE printer_id = 'PR1'").run();
+    const a = await placed();
+    ready(a.order_id);
+    expect(ok(await dispatch([a.order_id])).result!['printed']).toBe(false);
+    expect(slips()).toEqual([]);
+  });
+});
+
+describe('[12 test 48, rows P-1, P-2] the delivery kitchen ticket', () => {
+  it('DELIVERY D<n>, the area in the who line, no customer name, NOT PAID; PAID once the key is billed', async () => {
+    const d = await placed();
+    const station = (h.hub.deps.state.get() as EngineState).lines[d.line]!.station_id!;
+    const fire = fireLines(h.hub, station, [d.line]).find((e) => e.event_type === 'FireDispatched')!;
+    const ticket_id = `${fire.event_id}:${d.order_id}`;
+    const text = () => {
+      const doc = renderJob({ db: db(), state: h.hub.deps.state.get() as EngineState, now: h.hub.clock.branchNow(), utc_offset_ms: 0, width_cols: 48 }, { kind: 'kitchen', ticket_id, is_reprint: false })!;
+      return doc.blocks.map((b) => ('text' in b ? b.text : '')).join('\n');
+    };
+    const t = text();
+    expect(t).toMatch(/^DELIVERY D\d+$/m);
+    expect(t).toContain('Lake City');
+    expect(t).toMatch(/^NOT PAID$/m);
+    expect(t).not.toMatch(/Rider|Ahmed/);
+    db().prepare('UPDATE delivery_orders SET billed = 1 WHERE bill_key = ?').run(`delivery:${d.order_id}`);
+    expect(text()).toMatch(/^PAID$/m);
   });
 });
