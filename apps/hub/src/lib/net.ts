@@ -42,18 +42,33 @@ export function hostChoices(ifaces: ReturnType<typeof os.networkInterfaces>, kin
   return choices.sort((a, b) => rank[a.kind] - rank[b.kind]);
 }
 
+// 00 M45 allowlist: localhost, 127.0.0.1 and the advertised host in use at start (setup mode: this PC's own addresses).
+// 10 v0.22 BR-19 (replaces BR-12): `liveHost` reads the live config's `advertised_host` on each check, so a new address
+// (SetHubAddress) passes at once; the address in use at start keeps passing until the next start. The live entry is
+// cached until the value changes.
 export function createHostMatcher(o: {
   port: number;
   advertisedHost: string | null;
   ownIPv4: string[];
+  liveHost?: () => string | null | undefined;
 }): (hostHeader: string | undefined) => boolean {
   const allowed = new Set<string>([`localhost:${o.port}`, `127.0.0.1:${o.port}`]);
   if (o.advertisedHost !== null) allowed.add(`${o.advertisedHost.toLowerCase()}:${o.port}`);
   else for (const ip of o.ownIPv4) allowed.add(`${ip.toLowerCase()}:${o.port}`);
+  let liveSeen: string | null = o.advertisedHost;
+  let liveEntry: string | null = null;
   return (hostHeader) => {
     if (hostHeader === undefined || hostHeader.length === 0) return false;
     const normalised = normaliseHost(hostHeader);
-    return normalised !== null && allowed.has(normalised);
+    if (normalised === null) return false;
+    if (allowed.has(normalised)) return true;
+    if (o.liveHost === undefined) return false;
+    const live = o.liveHost() ?? null;
+    if (live !== liveSeen) {
+      liveSeen = live;
+      liveEntry = live === null ? null : `${live.toLowerCase()}:${o.port}`;
+    }
+    return liveEntry !== null && normalised === liveEntry;
   };
 }
 
