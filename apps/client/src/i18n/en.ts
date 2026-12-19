@@ -4258,6 +4258,13 @@ export const en = {
   'alert.petty_settle.name': 'Settle advance',
   'alert.petty_settle.card': 'Settle advance · spent {amount}',
   'alert.petty_settle.lock': 'Settle advance · {requester}',
+  // ⚠️ 12 v1.3 row D-1: the delivery request kinds (the answer cards' two-button form is task 11)
+  'alert.blacklisted_cod.name': 'Cash order, blacklisted customer',
+  'alert.blacklisted_cod.card': 'Cash on delivery for {identifier} · blacklisted',
+  'alert.blacklisted_cod.lock': 'Cash on delivery · {requester}',
+  'alert.rider_short.name': 'Rider short',
+  'alert.rider_short.card': 'Rider short · {identifier} · {amount}',
+  'alert.rider_short.lock': 'Rider short · {requester}',
   'alert.shift_variance.name': 'Cash difference',
   'alert.shift_variance.card': 'Cash difference · {requester} · {amount}',
   'alert.shift_variance.lock': 'Cash difference · {requester}',
@@ -5381,6 +5388,17 @@ export const en = {
   'audit.action.customer_address_changed': 'Customer address changed',
   'audit.action.customer_address_removed': 'Customer address removed',
   'audit.action.customer_archived': 'Customer archived',
+  // ⚠️ 12 v1.3 row AU-1
+  'audit.action.delivery_came_back': 'Delivery came back',
+  'audit.action.delivery_address_changed': 'Delivery address changed',
+  'audit.action.delivery_marked_by_desk': 'Delivery marked by the desk',
+  'audit.action.rider_settled': 'Rider settled',
+  'audit.action.rider_short_booked': 'Rider short booked as owed',
+  'audit.action.rider_short_repaid': 'Rider short repaid',
+  'audit.action.rider_short_written_off': 'Rider short written off',
+  'audit.action.delivery_charge_set': 'Delivery charge changed',
+  'audit.action.blacklisted_cod_requested': 'Cash on delivery asked for a blacklisted customer',
+  'audit.action.blacklisted_cod_answered': 'Cash on delivery for a blacklisted customer answered',
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
   'billing.desk.next_all_held': 'All waiting bills are open at another counter', // ⚠️ 05 v1.0.74 QA16-6: the automatic pick found only bills another counter is paying

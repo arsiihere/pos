@@ -2769,6 +2769,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.today.cash_to_safe': 'سیف میں نقد', // ⚠️ 05 v1.0.61 QA8-25
   'desk.sent_to': '{names} کو بھیجا · {n} منٹ',
   // ---- end 05 v1.0.48 QA2 client manager ----
+  // ⚠️ 12 v1.3 row D-1 (Urdu drafts)
+  'alert.blacklisted_cod.name': 'کیش آرڈر، بلیک لسٹ کسٹمر',
+  'alert.blacklisted_cod.card': '{identifier} کے لیے کیش آن ڈیلیوری · بلیک لسٹ',
+  'alert.blacklisted_cod.lock': 'کیش آن ڈیلیوری · {requester}',
+  'alert.rider_short.name': 'رائیڈر کی کمی',
+  'alert.rider_short.card': 'رائیڈر کی کمی · {identifier} · {amount}',
+  'alert.rider_short.lock': 'رائیڈر کی کمی · {requester}',
   'alert.shift_variance.name': 'کیش کا فرق',
   'alert.shift_variance.card': 'کیش کا فرق · {requester} · {amount}',
   'alert.shift_variance.lock': 'کیش کا فرق · {requester}',
@@ -2863,6 +2870,17 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.customer_address_changed': 'کسٹمر کا پتہ بدلا',
   'audit.action.customer_address_removed': 'کسٹمر کا پتہ ہٹایا گیا',
   'audit.action.customer_archived': 'کسٹمر آرکائیو ہوا',
+  // ⚠️ 12 v1.3 row AU-1 (Urdu drafts)
+  'audit.action.delivery_came_back': 'ڈیلیوری واپس آئی',
+  'audit.action.delivery_address_changed': 'ڈیلیوری کا پتہ بدلا',
+  'audit.action.delivery_marked_by_desk': 'ڈیسک نے ڈیلیوری درج کی',
+  'audit.action.rider_settled': 'رائیڈر کا حساب ہوا',
+  'audit.action.rider_short_booked': 'رائیڈر کی کمی ادھار میں درج',
+  'audit.action.rider_short_repaid': 'رائیڈر نے کمی ادا کی',
+  'audit.action.rider_short_written_off': 'رائیڈر کی کمی معاف',
+  'audit.action.delivery_charge_set': 'ڈیلیوری چارج بدلا',
+  'audit.action.blacklisted_cod_requested': 'بلیک لسٹ کسٹمر کے لیے کیش آن ڈیلیوری مانگی',
+  'audit.action.blacklisted_cod_answered': 'بلیک لسٹ کسٹمر کی کیش آن ڈیلیوری کا جواب',
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
   'billing.desk.next_all_held': 'انتظار کے سب بل کسی اور کاؤنٹر پر کھلے ہیں',

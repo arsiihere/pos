@@ -220,6 +220,9 @@ export * from './events/customer/CustomerUntagged.v1.js'; // ⚠️ 13 v1.1 §6.
 export * from './events/customer/CustomerNoteSet.v1.js'; // ⚠️ 13 v1.1 §6.0
 export * from './events/customer/CustomerBirthdaySet.v1.js'; // ⚠️ 13 v1.1 §6.0
 export * from './events/customer/CustomerArchived.v1.js'; // ⚠️ 13 v1.1 §6.0
+// ⚠️ 12 v1.3 §6.1 (row D-1): the two permit-approval events (the rest of 12's events land with task 4)
+export * from './events/delivery/BlacklistedCodApproved.v1.js';
+export * from './events/delivery/RiderShortApproved.v1.js';
 export * from './events/inventory/CountRecorded.v1.js';
 export * from './events/inventory/InventoryEntryReversed.v1.js';
 export * from './events/inventory/DailySheetClosed.v1.js';

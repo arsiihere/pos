@@ -56,6 +56,8 @@ export type AnswerFacts = {
   method: 'session' | 'pin' | 'in_person';
   device_id: string;
   answered_at: number;
+  /** ⚠️ Changed by 12 v1.3 (row D-1 b; 01d v1.3.44): the answer's decision_values (rider_short approve only) */
+  decision_values?: { book_as_owed: boolean };
 };
 
 /** §3.5, exactly: the §3.2 fields, read inside the answer transaction. */

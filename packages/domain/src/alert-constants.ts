@@ -50,5 +50,8 @@ export const MANAGER_REQUEST_KINDS = [
   'void_approval',
   'comp',
   'hand_over_unpaid',
+  // ⚠️ Changed by 12 v1.3 (row D-1 a, owner 12-Q28): cash on delivery for a blacklisted customer; a rider's short
+  'blacklisted_cod',
+  'rider_short',
 ] as const;
 export type ManagerRequestKind = (typeof MANAGER_REQUEST_KINDS)[number];

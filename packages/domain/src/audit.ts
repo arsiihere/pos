@@ -197,6 +197,18 @@ export const AUDIT_ACTIONS = [
   'customer_address_changed',
   'customer_address_removed',
   'customer_archived',
+  // ⚠️ Changed by 12 v1.3 (row AU-1, 04 v1.0.12): delivery (maps in apps/hub/src/delivery/audit-map.ts, with each
+  // event's task); the blacklisted_cod request pair; rider_short uses 05's money_request_raised / _answered
+  'delivery_came_back',
+  'delivery_address_changed',
+  'delivery_marked_by_desk',
+  'rider_settled',
+  'rider_short_booked',
+  'rider_short_repaid',
+  'rider_short_written_off',
+  'delivery_charge_set',
+  'blacklisted_cod_requested',
+  'blacklisted_cod_answered',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

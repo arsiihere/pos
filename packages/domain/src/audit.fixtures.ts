@@ -34,6 +34,8 @@ export const FROM_05 = [
   // ⚠️ 13 v1.0 row AU-1 (04 v1.0.12): customers' registerAuditAction (apps/hub/src/customers/audit-map.ts); not built in
   'customer_blacklisted', 'customer_blacklist_lifted', 'customer_phone_removed', 'customer_name_changed',
   'customer_address_changed', 'customer_address_removed', 'customer_archived',
+  // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12): delivery's registerAuditAction / registerRequestAction (apps/hub/src/delivery/audit-map.ts)
+  'delivery_came_back', 'delivery_address_changed', 'delivery_marked_by_desk', 'rider_settled', 'rider_short_booked', 'rider_short_repaid', 'rider_short_written_off', 'delivery_charge_set', 'blacklisted_cod_requested', 'blacklisted_cod_answered',
 ];
 
 export const ENV_ACTOR = 'st-env';

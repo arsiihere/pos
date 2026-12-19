@@ -38,6 +38,7 @@ import { registerAuditProjections } from '../audit/index.js';
 import { registerBillingProjections, startBillingWorkers } from '../billing/index.js';
 import '../owner-view/audit-map.js'; // 07 §1.4 R1: registered before the audit projection seals
 import '../customers/audit-map.js'; // ⚠️ 13 v1.1 §3.8 (AU-1): registered before the audit projection seals
+import '../delivery/index.js'; // ⚠️ 12 v1.3 (D-1, AU-1): the delivery kinds and audit maps, before the projections replay
 import { startPrintWorker } from '../print/boot.js';
 import { sweepRefundedLines } from '../billing/refund-sweep.js';
 import { registerTablesProjection } from '../tables/index.js';

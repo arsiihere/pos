@@ -185,6 +185,10 @@ export const AnswerRequestPayload = z
     method: AnswerMethodSchema,
     answerer_staff_id: Id.optional(),
     pin: z.string().regex(/^\d{4,6}$/).optional(),
+    // ⚠️ Changed by 12 v1.3 (row D-1 b; 01d v1.3.44, R29 additive): the manager's decision on a rider_short approve
+    // (book the short as the rider's debt, or as a loss). Allowed only for rider_short, required on its approve:
+    // checked by AnswerRequest against the kind (§6.2 (2)).
+    decision_values: z.object({ book_as_owed: z.boolean() }).strict().optional(),
   })
   .superRefine((p, ctx) => {
     const inPerson = p.method === 'in_person';
