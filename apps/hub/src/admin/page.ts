@@ -631,6 +631,8 @@ function restoreSection() {
     paint();
   };
   r.inputs = r.inputs || {};
+  // 10 v0.23 BR-34: without a fresh clock-ok the jump is 50 000 bigger; the screen names it
+  if (!v.clock_trusted) box.appendChild(node('p', '', t('admin.restore.jump_untrusted', { n: v.jump })));
   box.appendChild(node('p', 'caption', t('admin.restore.paper_help')));
   for (const [name, key] of [['sale', 'admin.restore.sale_number'], ['credit', 'admin.restore.credit_number']]) {
     const old = r.inputs[name];

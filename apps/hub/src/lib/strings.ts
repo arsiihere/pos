@@ -293,6 +293,7 @@ export const EN = {
   'admin.restore.date_yes': 'Yes, the date is right',
   'admin.restore.date_no': 'No',
   'admin.restore.date_fix': "Set the PC's date and time first, then open this page again.",
+  'admin.restore.jump_untrusted': 'The time could not be checked on the internet, so the receipt numbers jump by {n} after Confirm. That is on purpose.',
   'admin.restore.paper_help': 'Find the newest paper receipt and the newest credit note of this branch and type their numbers. Leave a box empty if you found none.',
   'admin.restore.sale_number': 'Highest receipt number on paper',
   'admin.restore.credit_number': 'Highest credit note number on paper',

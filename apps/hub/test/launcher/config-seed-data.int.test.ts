@@ -54,7 +54,7 @@ async function confirmOn(pc: Pc): Promise<void> {
 const ctxOf = (pc: Pc): ConfigCtx => ({ home: pc.home, configPath: pc.configPath, host: new FakeHost(), now: () => WALL, log: () => undefined, write: () => undefined });
 
 describe('[10 BR-28] no seed over a PC with another data folder', () => {
-  it('the reviewer\'s run: restored hub sells 10 003 / 10 004, config lost → the seed refuses, data/ is never used again, no 4 or 5', async () => {
+  it('the reviewer\'s run: restored hub sells 60 007 / 60 008 (v0.23 BR-34), config lost → the seed refuses, data/ is never used again, no 4 or 5', async () => {
     const ledger = newLedger();
     const pc = await provisionedPc();
     expect(await sell(pc, ledger, 3)).toEqual([1, 2, 3]);
@@ -63,14 +63,14 @@ describe('[10 BR-28] no seed over a PC with another data folder', () => {
     expect(r.status, r.out).toBe(0);
     expect(liveDir(pc)).not.toBe(join(pc.home, 'data'));
     await confirmOn(pc);
-    expect(await sell(pc, ledger, 2)).toEqual([10_007, 10_008]); // 10 v0.22 BR-18: jump 10 000 + 4 × 1 minute
+    expect(await sell(pc, ledger, 2)).toEqual([60_007, 60_008]); // 10 v0.22 BR-18: jump 10 000 + 4 × 1 minute; v0.23 BR-34: offline + 50 000
 
     rmSync(pc.configPath); // lost
     expect(() => seedConfig(ctxOf(pc), { maintenance_hour: 4 }, '1.0.0')).toThrow(/^config_missing_with_data: .*data-/);
     expect(existsSync(pc.configPath)).toBe(false);
     // no config → no hub boots on data/, so no number is sold there again
     await expect(sell(pc, ledger, 2)).rejects.toThrow();
-    expect(ledger.sold.map((s) => s.number)).toEqual([1, 2, 3, 10_007, 10_008]);
+    expect(ledger.sold.map((s) => s.number)).toEqual([1, 2, 3, 60_007, 60_008]);
     expect(ledger.repeats()).toEqual([]);
   });
 

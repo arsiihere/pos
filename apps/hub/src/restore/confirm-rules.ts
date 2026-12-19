@@ -15,6 +15,9 @@ import { TRUST_WINDOW_MS } from '../lifecycle/clock-check.js';
 //   untrusted clock) also needs `old_backup_confirmed`; a paper number more than the jump above every known value needs
 //   `confirm_large`. 10 v0.21 §9 (owner 2026-12-18): a missing one → 422 RESTORE_CONFIRMATION_REQUIRED `{ needed, … }`, one
 //   per call: the first missing in that order.
+// - v0.23 BR-34 (R2-1, R2-13, owner 2026-12-19): with no fresh `clock-ok` the jump adds 50 000 (≈ 8.7 days at 4 a minute):
+//   an OS clock behind and offline can no longer make the minute term ≈ 0. "The Confirm" is also the latest of the
+//   newest `at` in restores.json and the newest event time of the restored DB (the trust still comes from clock-ok alone).
 
 export const DAY_MS = 86_400_000;
 export const JUMP_MIN = 10_000;
@@ -22,6 +25,8 @@ export const JUMP_PER_DAY = 5_000;
 export const MINUTE_MS = 60_000;
 /** v0.22 BR-18 */
 export const JUMP_PER_MINUTE = 4;
+/** v0.23 BR-34: added when the Confirm has no fresh `clock-ok` */
+export const JUMP_UNTRUSTED = 50_000;
 /** "more than 3 days old" */
 export const OLD_BACKUP_MS = 3 * DAY_MS;
 
@@ -49,15 +54,23 @@ export function jumpFor(days: number, minutes = 0): number {
   return Math.max(JUMP_MIN, JUMP_PER_DAY * days) + JUMP_PER_MINUTE * minutes;
 }
 
-/** the jump of a Confirm at `at` for a backup of `backupAt` (A24e + BR-18) */
-export function jumpAt(backupAt: number, at: number): { days: number; jump: number } {
+/** the jump of a Confirm at `at` for a backup of `backupAt` (A24e + BR-18; + 50 000 when the clock is not trusted, BR-34) */
+export function jumpAt(backupAt: number, at: number, clockTrusted = true): { days: number; jump: number } {
   const days = backupDays(backupAt, at);
-  return { days, jump: jumpFor(days, backupMinutes(backupAt, at)) };
+  return { days, jump: jumpFor(days, backupMinutes(backupAt, at)) + (clockTrusted ? 0 : JUMP_UNTRUSTED) };
 }
 
-export function confirmClock(o: { hub_now: number; os_now: number; clock_ok_at: number | null }): { at: number; clock_trusted: boolean } {
+export function confirmClock(o: {
+  hub_now: number;
+  os_now: number;
+  clock_ok_at: number | null;
+  /** BR-34: the newest `at` of the PC restore record (null = none) */
+  record_at?: number | null;
+  /** BR-34: the newest event time of the restored DB (null = none) */
+  newest_event_at?: number | null;
+}): { at: number; clock_trusted: boolean } {
   const ok = o.clock_ok_at;
-  const at = Math.max(o.hub_now, o.os_now, ok ?? Number.NEGATIVE_INFINITY);
+  const at = Math.max(o.hub_now, o.os_now, ...[ok, o.record_at, o.newest_event_at].filter((t): t is number => typeof t === 'number' && Number.isFinite(t)));
   const clock_trusted = ok !== null && ok <= o.os_now && o.os_now - ok <= TRUST_WINDOW_MS;
   return { at, clock_trusted };
 }
@@ -79,7 +92,7 @@ export function confirmPlan(o: {
   /** BR-18: the record could not be read whole */
   record_damaged?: boolean;
 }): ConfirmPlan {
-  const { days, jump } = jumpAt(o.backup_at, o.at);
+  const { days, jump } = jumpAt(o.backup_at, o.at, o.clock_trusted);
   const rec = o.recorded ?? null;
   const known: PerSeries = rec === null ? o.known : { sale: Math.max(o.known.sale, rec.sale), credit: Math.max(o.known.credit, rec.credit) };
   const old_backup = o.at - o.backup_at > OLD_BACKUP_MS;

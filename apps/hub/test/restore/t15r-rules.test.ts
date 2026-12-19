@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backupDays, backupMinutes, confirmClock, confirmPlan, jumpFor } from '../../src/restore/confirm-rules';
+import { backupDays, backupMinutes, confirmClock, confirmPlan, jumpAt, jumpFor } from '../../src/restore/confirm-rules';
 
 // 10 v0.20 A24e (HA16-1, HA17-6), T15r: the jump by the backup's age, the clock-safe "now", the confirmations.
 const DAY = 86_400_000;
@@ -122,5 +122,28 @@ describe('[10 v0.22 BR-18] the PC restore record: per series floor ≥ every rec
     expect(confirmPlan({ ...r, input: { ...none, none_found_confirmed: false } })).toMatchObject({ ok: false, needed: 'none_found_confirmed' });
     expect(confirmPlan({ ...r, input: none })).toMatchObject({ ok: false, needed: 'confirm_large', jump: 10_240 });
     expect(confirmPlan({ ...r, input: { ...none, confirm_large: true } })).toMatchObject({ ok: true, floors: { sale: 10_002 + 10_239 } });
+  });
+});
+
+describe('[10 v0.23 BR-34] untrusted clock: + 50 000; minutes / days from the latest of every known time', () => {
+  it('no fresh clock-ok → jump = max(10 000, 5 000 × days) + 4 × minutes + 50 000; the plan and its refusals name the bigger jump', () => {
+    expect(jumpAt(T - 60 * MIN, T, false)).toEqual({ days: 1, jump: 10_000 + 240 + 50_000 });
+    expect(jumpAt(T - 60 * MIN, T, true)).toEqual({ days: 1, jump: 10_240 });
+    expect(jumpAt(T - 60 * MIN, T)).toEqual({ days: 1, jump: 10_240 }); // trusted unless said
+    const base = { known: { sale: 3, credit: 0 }, backup_at: T - 60 * MIN, at: T };
+    expect(confirmPlan({ ...base, clock_trusted: false, input: none })).toMatchObject({ ok: false, needed: 'old_backup_confirmed', jump: 60_240 });
+    expect(confirmPlan({ ...base, clock_trusted: false, input: { ...none, old_backup_confirmed: true } })).toMatchObject({ ok: true, jump: 60_240, floors: { sale: 3 + 60_239, credit: 60_239 } });
+    // a paper number is "large" against the bigger jump
+    const paper = { ...none, none_found_confirmed: false, highest_sale_on_paper: 3 + 60_240, highest_credit_on_paper: 1 };
+    expect(confirmPlan({ ...base, clock_trusted: false, input: paper })).toMatchObject({ ok: true });
+    expect(confirmPlan({ ...base, clock_trusted: false, input: { ...paper, highest_sale_on_paper: 3 + 60_241 } })).toMatchObject({ ok: false, needed: 'confirm_large' });
+  });
+
+  it('the Confirm time = the latest of hub, OS, clock-ok, the newest restores.json `at` and the newest event time; trust still only from a fresh clock-ok', () => {
+    const behind = T - 5 * 60 * MIN; // the review's X1: OS 5 h behind, offline
+    expect(confirmClock({ hub_now: behind, os_now: behind, clock_ok_at: null, record_at: T, newest_event_at: null })).toEqual({ at: T, clock_trusted: false });
+    expect(confirmClock({ hub_now: behind, os_now: behind, clock_ok_at: null, record_at: null, newest_event_at: T + MIN })).toEqual({ at: T + MIN, clock_trusted: false });
+    expect(confirmClock({ hub_now: T, os_now: T, clock_ok_at: T - MIN, record_at: T + DAY, newest_event_at: null })).toEqual({ at: T + DAY, clock_trusted: true });
+    expect(confirmClock({ hub_now: T, os_now: behind, clock_ok_at: null })).toEqual({ at: T, clock_trusted: false }); // both optional
   });
 });

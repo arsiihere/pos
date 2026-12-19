@@ -1319,6 +1319,16 @@ describe('[10 §8 A24d A24e] admin home: restore banner and Confirm', () => {
     expect(again.find('restore_second')).toBeDefined();
   });
 
+  it('v0.23 BR-34: the clock not trusted → after the date question the screen names the bigger jump; a trusted clock shows no such line', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, backup_at: NOW - DAY, age_ms: DAY, days: 1, jump: 60_008, old_backup: false, clock_trusted: false, second_confirmation: true });
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    await page.click(page.find('restore_date_yes')!);
+    expect(textOf(page.find('restore_confirm')!)).toContain(EN['admin.restore.jump_untrusted'].replace('{n}', '60008'));
+    const fine = await runPage(source, { store: STORE, session: MANAGER, fetch: restoreHub({ ...HOLD, old_backup: false, second_confirmation: false }).fetch });
+    expect(textOf(fine.find('restore_confirm')!)).not.toContain(EN['admin.restore.jump_untrusted'].split('{n}')[0]!);
+  });
+
   it('a number far above the jump → the large-number confirmation → confirm_large; unread prior → the extra banner', async () => {
     const source = await html();
     const hub = restoreHub({ ...HOLD, old_backup: false, second_confirmation: false, unread: ['data-old'] });

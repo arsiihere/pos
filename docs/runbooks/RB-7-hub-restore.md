@@ -115,6 +115,9 @@ A manager who may close the business day signs in (the link from §4 step 9), an
    - date right → **Yes, the date is right**;
    - date wrong → **No** → "Set the PC's date and time first, then open this page again." (Settings → Time & language →
      Date & time; text to confirm). Then reload admin home.
+   - After **Yes** the page also says "The time could not be checked on the internet, so the receipt numbers jump by
+     <n> after Confirm. That is on purpose." (v0.23 BR-34: 50 000 more than with a checked time.) Normal; go on. If the
+     internet can be connected, connect it, wait 10 minutes and reload: the time is then checked and the jump smaller.
 3. "Find the newest paper receipt and the newest credit note of this branch and type their numbers. Leave a box empty
    if you found none."
    - "Highest receipt number on paper": the number on the newest receipt you found.
@@ -138,7 +141,8 @@ A manager who may close the business day signs in (the link from §4 step 9), an
    - "Type a whole number in each box, or leave it empty and press Confirm (an empty box = none found)." → only digits.
 6. "Confirmed. Billing continues; the next receipt number is <n>." → done. The next receipts jump to a much higher
    number on purpose (10 000 above every number found, or 5 000 per day of the backup's age if more, plus 4 for
-   every minute since the backup was made, BR-18). That is correct; tell the cashier.
+   every minute since the backup was made, BR-18; plus 50 000 more when the time could not be checked on the internet,
+   BR-34). That is correct; tell the cashier.
    "This hub is not waiting for a restore Confirm." → it was already confirmed.
 
 **After Confirm**
