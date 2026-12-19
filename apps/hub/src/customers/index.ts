@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { registerCustomerBackfill } from './backfill.js';
 import { registerCustomerBlacklistCommands } from './commands/blacklist-commands.js';
 import { registerCustomerAddressCommands } from './commands/address-commands.js';
 import { registerCustomerPhoneCommands } from './commands/phone-commands.js';
@@ -10,4 +11,5 @@ export function registerCustomers(app: FastifyInstance): void {
   registerCustomerAddressCommands(app); // §6.1 #6 – #8
   registerCustomerBlacklistCommands(app); // §6.1 #9 – #10
   registerCustomerQueries(app); // §6.2 Q1 – Q3
+  registerCustomerBackfill(app); // §6.1 #11, §6.1a
 }
