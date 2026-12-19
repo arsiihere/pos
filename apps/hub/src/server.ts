@@ -18,6 +18,7 @@ import { registerCustomers } from './customers/index.js';
 import { registerOrders } from './orders/index.js';
 import { registerDeliveryCommands } from './delivery/commands/index.js';
 import { registerDeliveryBoardFrames } from './delivery/board-frames.js';
+import { registerDeliveryDayClose } from './delivery/day-close.js';
 import { registerDeliveryBoardQuery } from './delivery/queries/board.js';
 import { registerKds } from './kds/index.js';
 import { registerPrint } from './print/index.js';
@@ -272,6 +273,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerDeliveryCommands(app); // ⚠️ 12 v1.4 §6.1: the delivery commands
   registerDeliveryBoardQuery(app); // ⚠️ 12 v1.4 Q1 (task 8)
   registerDeliveryBoardFrames(app, deps); // ⚠️ 12 v1.4 §3.11 D3-M16: delivery_board_changed
+  registerDeliveryDayClose(); // ⚠️ 12 v1.4 (03c P-1 (c)): unprinted rider slips cancelled at day close
   registerCustomers(app); // ⚠️ 13 v1.1 §6
   // 03b / 03c (G-7): each module's wiring entry; their lanes fill kds/lanes/*.ts and print/lanes/*.ts.
   registerKds(app, deps);
