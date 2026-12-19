@@ -447,13 +447,19 @@ function Provision([string]$Code) {
   if (-not $setup) { return @{ ok = $false; why = 'no setup phase in 180 s'; health = (Health) } }
   $ip = Own-IPv4
   $body = @{ registration_code = $Code; guest_network_cidrs = @('10.254.0.0/24'); advertised_host = $ip } | ConvertTo-Json -Compress
+  $resp = $null
+  $lost = ''
   try {
     $resp = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:3000/setup/provision' -ContentType 'application/json' -Body $body -TimeoutSec 30
   } catch {
-    return @{ ok = $false; why = "POST /setup/provision: $($_.Exception.Message) $($_.ErrorDetails.Message)"; health = (Health) }
+    # run 50465783680: the hub exits 3 right after `reply.send` and the answer can be cut ("forcibly closed"); M13 /
+    # 10 §6.4 accept that (the config is already provisioned). Only an HTTP error answer is a failure here.
+    if ($_.Exception.Response) { return @{ ok = $false; why = "POST /setup/provision: $($_.Exception.Message) $($_.ErrorDetails.Message)"; health = (Health) } }
+    $lost = "the answer was cut by the hub's exit ($($_.Exception.Message))"
   }
   $h = Ready-Health
-  return @{ ok = [bool]$h; why = $(if ($h) { '' } else { 'not ready in 180 s' }); health = $h; branch = $resp.data.branch_id; ip = $ip }
+  $branch = if ($resp) { $resp.data.branch_id } else { $h.data.branch_id }
+  return @{ ok = [bool]$h -and (-not $resp -or $resp.data.branch_id -eq $h.data.branch_id); why = (@($(if ($h) { '' } else { 'not ready in 180 s' }), $lost) | Where-Object { $_ }) -join '; '; health = $h; branch = $branch; ip = $ip; answer_cut = [bool]$lost }
 }
 function Pids() {
   return "$((Json-File (Join-Path $Home_ 'run\launcher.json')).pid)/$((Json-File (Join-Path $Home_ 'run\child.json')).pid)"
@@ -623,7 +629,7 @@ Check 'usb-stick' {
   $usb = Check-Row $h2 'backup_age_usb'
   $amber = @($h2.data.host_checks | Where-Object { $_.detail -match 'not flushed' } | ForEach-Object { "$($_.id) $($_.level) $($_.detail)" })
   $ok = $stopped -and $p.ok -and [bool]$h -and $pairOk -and $stopped2 -and ($usb.detail -notmatch 'failed|never')
-  Report 'usb-stick' $ok "$volFacts; fresh hub provisioned: $($p.ok) $($p.why); USB backup as NT SERVICE\PosHub: usb_at $($h.data.last_backup.usb_at); on the stick: [$($files -join ', ')]; after a restart backup_age_usb $($usb.level) '$($usb.detail)'; flush warnings: [$($amber -join ' ; ')]; log lines on flush: [$($flushLines -join ' / ')]$(if (-not $ok) { "; hub log: $(Hub-Log 40)" })"
+  Report 'usb-stick' $ok "$volFacts; fresh hub provisioned: $($p.ok) $($p.why); USB backup as NT SERVICE\PosHub: usb_at $($h.data.last_backup.usb_at); on the stick: [$($files -join ', ')]; after a restart backup_age_usb $($usb.level) '$($usb.detail)'; Write-VolumeCache (fsync + flush after the rename, A22): $(if ($amber.Count -eq 0) { 'no failure recorded' } else { 'refused' }); flush warnings: [$($amber -join ' ; ')]; log lines on flush: [$($flushLines -join ' / ')]$(if (-not $ok) { "; hub log: $(Hub-Log 40)" })"
   Set-Content -Encoding ascii $dp @("select vdisk file=`"$vhd`"", 'detach vdisk')
   & diskpart.exe /s $dp | Out-Null
 }
