@@ -1,5 +1,13 @@
 # 05a Device Access + Screens — Module Spec
 
+## 12 Delivery rows (12 v1.4 §4.3) — v1.0.15
+
+**v1.0.15 — APPROVED (owner, with 12 Delivery v1.2 on 2026-12-08; carried by 12 v1.4).** Applied by lane `lane-05/delivery-12` (12 §11 task 8). Markers "⚠️ Changed by 12 v1.4 (05a v1.0.15 row S-1)" in the code.
+
+| Row | Change |
+|---|---|
+| S-1 | `SCREEN_KEYS` + `'delivery'`, the **8th** key, after `inventory` (`packages/domain/src/screens.ts`; every bound reads `SCREEN_KEYS.length`). `screensOffered`: on `cashier_kiosk` and `tablet` only (like `cashier`); never on `phone` or `kds`. No default, pairing suggestion or upgrade profile gets it (annex A, `auth/device-upgrade.ts`, `approve-pairing-request.ts`). Label `Delivery` (hub `screen.delivery`, client `alerts.screen.delivery`, Urdu to confirm); Devices list group Counter. The `ready_to_serve` counter alert of a delivery bag reaches devices showing `delivery` (03b row K-1). **The screen itself is 12 task 11** (after the design round): until then the staff shell hides the tab (`screenHeld('delivery')` false) and the client fallback never adds it. Desk rail Riders and (L) `device_type 'rider'` stay with tasks 11 / 12. Tests 13 (screen devices), `screens.test.ts`. |
+
 ## 13 Customers rows (13 v1.0 §4.3) — v1.0.15
 
 **v1.0.15 — APPROVED (owner 2026-12-08, with 13 Customers v0.9; carried by 13 v1.0, base sync 2026-12-18).** Applied by lane `lane-05/customers-13`. Markers "⚠️ Changed by 13 v1.0 (row X)" sit in the code and in every section a row names.

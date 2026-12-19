@@ -2352,6 +2352,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.screen.pass': 'پاس',
   'alerts.screen.manager': 'مینیجر ٹولز',
   'alerts.screen.inventory': 'انوینٹری', // [08d P0.5] 05a v1.0.6 D-1 (owner ruling G-2); not in strings-table.md; Urdu to confirm
+  'alerts.screen.delivery': 'ڈیلیوری', // ⚠️ 12 v1.4 (05a v1.0.15 row S-1); Urdu to confirm
   'alerts.device.tablet': 'ٹیبلٹ',
   'alerts.device.cashier_kiosk': 'کیشیئر کیوسک',
   'alerts.device.phone': 'فون',

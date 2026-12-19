@@ -17,6 +17,8 @@ export const SCREEN_ROUTE: Record<ScreenKey, string> = {
   manager: '/manager',
   // 05a v1.0.6 D-1: the Inventory screen (08 Part D §8.1; 08d u1, features/inventory)
   inventory: '/inventory',
+  // ⚠️ 12 v1.4 (05a v1.0.15 row S-1): the Delivery screen's route; the screen itself is 12 task 11 (after the design round)
+  delivery: '/delivery',
 };
 
 /** §3.6: `manager` needs one of these (after the mask). */
@@ -27,7 +29,7 @@ export const isScreenKey = (s: string): s is ScreenKey => (SCREEN_KEYS as readon
 /** No profile on the hub: today's order by hardware (Pass first where the catch-up says there is a point). */
 export function fallbackScreens(type: DeviceType, hasPoint: boolean): ScreenKey[] {
   // [08d P0.5] 05a v1.0.6 D-1: `inventory` is offered but never given automatically, so the fallback leaves it out
-  const base = screensOffered(type).filter((k) => k !== 'pass' && k !== 'manager' && k !== 'inventory');
+  const base = screensOffered(type).filter((k) => k !== 'pass' && k !== 'manager' && k !== 'inventory' && k !== 'delivery');
   const list: ScreenKey[] = type === 'cashier_kiosk' ? ['takeaway', 'parking', 'dine_in', 'cashier'] : base;
   const out: ScreenKey[] = [...(hasPoint ? (['pass'] as const) : []), ...list.filter((k) => k !== 'pass')];
   if (screensOffered(type).includes('manager')) out.push('manager');
@@ -51,6 +53,9 @@ export function screenHeld(key: ScreenKey, p: Permissions): boolean {
     // [08d P0.5] 05a v1.0.6 §3.6 (D-1): Inventory needs any of the five 08 Part D S15 permissions (after the mask)
     case 'inventory':
       return INVENTORY_PERMISSIONS.some((x) => p.allowed(x));
+    // ⚠️ 12 v1.4 (05a v1.0.15 row S-1): no Delivery screen before 12 task 11, so its tab stays hidden until then
+    case 'delivery':
+      return false;
     default:
       return true;
   }

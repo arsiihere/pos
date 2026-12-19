@@ -1828,6 +1828,7 @@ export const en = {
   'alerts.screen.pass': 'Pass',
   'alerts.screen.manager': 'Manager tools',
   'alerts.screen.inventory': 'Inventory', // [08d P0.5] 05a v1.0.6 D-1: the 7th screen key (owner ruling G-2)
+  'alerts.screen.delivery': 'Delivery', // ⚠️ 12 v1.4 (05a v1.0.15 row S-1): the 8th screen key
   // 05a §8 (D-2): no "Approve here"; an everyone device cannot answer a money card; the downgraded request's text
   'answer.approve_on_listed': 'Approve on a listed device',
   // ⚠️ 01d v1.3.12 (owner 2026-11-29 DESK-QA, DN-1): an `answer_elsewhere` kind on the device it was raised on

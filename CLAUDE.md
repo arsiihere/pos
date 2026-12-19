@@ -54,7 +54,7 @@ T2 Production. Justification: real concurrency races exist in P1 (stock reservat
 - No N+1: list/batch endpoints use a fixed number of queries.
 - Small commits, one task per commit. Don't touch files outside the current task.
 - Whole-append statement pins count pre-08c + 3 (sale_cost, table_ordering, inventory checkpoint UPDATEs); a new projection adds 1 and says so.
-- Screen keys: use SCREEN_KEYS.length (7 today, `inventory` is the 7th); never hardcode the count.
+- Screen keys: use SCREEN_KEYS.length (8 today, `delivery` is the 8th, 12 S-1; `inventory` the 7th); never hardcode the count.
 
 ## Test environment (owner rule, 2026-11-08)
 - The normal gate runs on RAM. Hub SQLite test files go under `TMPDIR=/dev/shm`: `TMPDIR=/dev/shm flock /tmp/pos-gate.lock -c "pnpm -w typecheck && pnpm -w lint && pnpm -w test"`. These tests check behaviour, not speed or durability.
