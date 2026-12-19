@@ -221,7 +221,7 @@ describe('T14 A6i operator lock', () => {
       writeFileSync(join(run, 'operator.json'), JSON.stringify({ token: 'tok-9', pid: process.pid, kind: 'upgrade', command: 'launcher upgrade', started_at: 1 }));
       const child = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./restore-child.ts', import.meta.url)), ...pairArgs(pc, pair, old.key), '--lock', 'tok-9'], {
         cwd: fileURLToPath(new URL('../..', import.meta.url)),
-        env: { ...process.env, POS_HUB_HOME: pc.home, POS_HUB_CONFIG: pc.configPath },
+        env: { ...process.env, POS_HUB_HOME: pc.home, POS_HUB_CONFIG: pc.configPath, POS_HUB_TEST: '1' }, // BR-41: --key-file in a test build
         stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
       });
       let out = '';

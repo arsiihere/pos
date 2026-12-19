@@ -8,13 +8,14 @@ import type { Host } from '../host/types.js';
 import { consoleAsk } from '../lib/ask.js';
 import { decryptFile } from '../lib/crypto-file.js';
 import { ulidGen } from '../lib/ids.js';
-import { hubPid, ipcService, migrationsCount, readKey, report, runAsRootParent, takeLock, type CommandEnv } from './command.js';
+import { hubPid, ipcService, isTestBuild, KEY_FILE_REFUSED, migrationsCount, readKey, report, runAsRootParent, takeLock, type CommandEnv } from './command.js';
 import { EMPTY_PRIOR, JournalSchema, mergePrior, readRunFile, removeFile, UpgradeJsonSchema, writeJson, type Log, type Prior } from './files.js';
 import { copyDbSet, dataSets, readDbFacts, restoredJsonPrior, type DbFacts } from './inspect.js';
 import { RestoreExit, StageFailure, startIfStopped, stopService, type RestoreResult } from './restore.js';
 
 // 10 v0.21 BR-7 (A24f, HA11-6, HA13-4): RB-7's support step as one developer-only command, until L-14.
-//   pos-hub support use-folder <dir> <db.enc> <config.enc> [--key-file <file>]   (the key file is for tests only, A6h)
+//   pos-hub support use-folder <dir> <db.enc> <config.enc> [--key-file <file>]   (the key file is for tests only, A6h;
+//   v0.23 BR-41: only in a test build, command.ts `isTestBuild`)
 // Not offered by any installer or screen. The operator lock (A6i) is taken before any question; the key is prompted
 // (A23 key code). Every check runs before the first write (A24: a refusal changes nothing):
 //   <dir> is a data folder of this PC (`data` / `data-*` under home) with a readable DB of the config's branch; the
@@ -39,13 +40,16 @@ interface Parsed {
 }
 
 function parse(argv: string[]): Parsed {
+  let parsed: Parsed;
   try {
     const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { 'key-file': { type: 'string' } } });
     if (positionals[0] !== 'use-folder' || positionals.length !== 4) throw new Error('usage');
-    return { dir: resolve(positionals[1]!), db: positionals[2]!, config: positionals[3]!, keyFile: values['key-file'] };
+    parsed = { dir: resolve(positionals[1]!), db: positionals[2]!, config: positionals[3]!, keyFile: values['key-file'] };
   } catch {
     throw new RestoreExit(2, 'usage', SUPPORT_USAGE);
   }
+  if (parsed.keyFile !== undefined && !isTestBuild()) throw new RestoreExit(2, 'usage', KEY_FILE_REFUSED); // BR-41
+  return parsed;
 }
 
 const refuse = (msg: string, reason: string, details?: Record<string, unknown>): never => {

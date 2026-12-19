@@ -230,7 +230,7 @@ export interface Run {
   result: Record<string, unknown> | null;
 }
 
-/** `pos-hub restore …` as its own process; `cut` kills it with SIGKILL at that checkpoint */
+/** `pos-hub restore …` as its own process (a test build: POS_HUB_TEST=1); `cut` kills it with SIGKILL at that checkpoint */
 export function restore(pc: Pc, args: string[], o: { cut?: string; nth?: number; answers?: string[]; env?: Record<string, string> } = {}): Run {
   const r: SpawnSyncReturns<string> = spawnSync(process.execPath, ['--import', 'tsx', CHILD, ...args], {
     cwd: HUB,
@@ -238,6 +238,7 @@ export function restore(pc: Pc, args: string[], o: { cut?: string; nth?: number;
       ...process.env,
       POS_HUB_HOME: pc.home,
       POS_HUB_CONFIG: pc.configPath,
+      POS_HUB_TEST: '1', // 10 v0.23 BR-41: `--key-file` only in a test build
       T14_WALL: String(WALL),
       ...(o.cut === undefined ? {} : { T14_CUT: o.cut, T14_CUT_NTH: String(o.nth ?? 1) }),
       ...o.env,
