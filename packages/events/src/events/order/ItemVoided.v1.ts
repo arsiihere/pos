@@ -1,4 +1,4 @@
-import { VOID_DISPOSITIONS, VOID_REASON_CODES } from '@pos/domain';
+import { VOID_LINE_DISPOSITIONS, VOID_REASON_CODES } from '@pos/domain';
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
 
@@ -15,7 +15,7 @@ export const ItemVoidedPayload = z.object({
   disposition_note: z.string().nullable().optional(),
   requester_staff_id: z.string().optional(),
   reason_code: z.enum(VOID_REASON_CODES).optional(),
-  disposition: z.enum(VOID_DISPOSITIONS).nullable().optional(),
+  disposition: z.enum(VOID_LINE_DISPOSITIONS).nullable().optional(), // ⚠️ 12 v1.4 V-1: + none (charge line); an added member keeps every stored value valid
 });
 export type ItemVoidedPayload = z.infer<typeof ItemVoidedPayload>;
 

@@ -673,7 +673,8 @@ export function deviceAllowed(kind: Pick<AlertKind, 'excludesDevice'> | undefine
  */
 export function pickupOnDineOnly(values: Record<string, unknown>, deviceId: string): boolean {
   if (!isDineOnlyTablet(deviceId)) return false;
-  if (values.counter_screen === 'takeaway' || values.counter_screen === 'parking') return true;
+  // ⚠️ 12 v1.4 K-1: a delivery bag's counter alert too
+  if (values.counter_screen === 'takeaway' || values.counter_screen === 'parking' || values.counter_screen === 'delivery') return true;
   const ids: unknown[] = typeof values.order_id === 'string' ? [values.order_id] : Array.isArray(values.order_ids) ? values.order_ids : [];
   return ids.some((id) => typeof id === 'string' && counterScreenOfOrder(id) !== null);
 }

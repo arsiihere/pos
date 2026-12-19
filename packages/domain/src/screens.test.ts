@@ -27,8 +27,15 @@ describe('device screens and permission lists', () => {
     expect(LISTED_ONLY_PERMISSIONS.filter((p) => (MONEY_PERMISSIONS as readonly string[]).includes(p))).toEqual([]);
   });
 
-  it('[05a §3.6] SCREEN_KEYS are the seven keys in order (08d D-1: + inventory after manager)', () => {
-    expect([...SCREEN_KEYS]).toEqual(['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager', 'inventory']);
+  it('[05a §3.6] SCREEN_KEYS are the eight keys in order (08d D-1: + inventory after manager; 12 S-1: + delivery last)', () => {
+    expect([...SCREEN_KEYS]).toEqual(['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager', 'inventory', 'delivery']);
+  });
+
+  it('[12 S-1] delivery is offered on cashier_kiosk and tablet only (05a v1.0.15)', () => {
+    expect(screensOffered('cashier_kiosk')).toContain('delivery');
+    expect(screensOffered('tablet')).toContain('delivery');
+    expect(screensOffered('phone')).not.toContain('delivery');
+    expect(screensOffered('kds')).not.toContain('delivery');
   });
 
   it('[08d P0.5] inventory is offered on every staff device type, never on kds (05a v1.0.6 D-1)', () => {

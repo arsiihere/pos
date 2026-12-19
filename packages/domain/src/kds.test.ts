@@ -117,7 +117,7 @@ describe('[03b PT-1] routePoint', () => {
 
   it('exports the order-type lists', () => {
     expect(POINT_ORDER_TYPES).toEqual(['dine_in', 'takeaway', 'delivery', 'parking']);
-    expect(ROUTING_WARN_ORDER_TYPES).toEqual(['dine_in', 'takeaway', 'parking']);
+    expect(ROUTING_WARN_ORDER_TYPES).toEqual(['dine_in', 'takeaway', 'parking', 'delivery']); // 12 K-1: + delivery
     expect(domain.routePoint).toBe(routePoint);
   });
 

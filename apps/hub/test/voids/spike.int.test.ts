@@ -10,7 +10,7 @@
 //     in v7, because no line guard exists until u3;
 //   - T-2 pre-scan (u4, G-17): pinned by the test 10c case below (an `it.fails` until u4 landed);
 //   - the audit-row half runs on a2's real `audit` fold.
-import { DomainError, type VoidDisposition } from '@pos/domain';
+import { DomainError, type VoidLineDisposition as VoidDisposition } from '@pos/domain'; // 12 V-1: the stored values take none too
 import { openDayStartMs, stockEffects, type EngineState } from '@pos/engine';
 import type { EventDraft } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';

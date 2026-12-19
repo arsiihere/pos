@@ -116,10 +116,10 @@ export interface RoutingGap {
 }
 
 /**
- * 03b v1.0.16 §6.12, §3.8, PT-6: every active station × order type (dine_in, takeaway, parking) whose routePoint result
+ * 03b v1.0.16 §6.12, §3.8, PT-6: every active station × order type (dine_in, takeaway, parking; ⚠️ 12 v1.4 K-1: delivery) whose routePoint result
  * is a fallback or a tie. Ties are suppressed only in the legacy setup (every active point `'all'` or absent), where
  * every type ties at the station default by design. Order: station name, order type, station id; tied ids lexical
- * (routePoint). From branchConfig() only: memory, 0 statements, at most stations × 3 rows.
+ * (routePoint). From branchConfig() only: memory, 0 statements, at most stations × ROUTING_WARN_ORDER_TYPES.length rows.
  */
 export function routingGaps(config: BranchConfig | null): RoutingGap[] {
   if (config === null) return [];

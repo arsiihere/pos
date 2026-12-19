@@ -5,7 +5,7 @@
 // is skipped, rule 6 (b) is that lock) → scope `branch` last (C8). Statements: 1 readOrder + 2 listOpen
 // (`alerts_open_kind`) = 3, + direct 2 (lineChangeDrafts in `close` mode) or + 01d's raiseMany bound (request), +1 per
 // other registered line guard (05's; +0 otherwise); the append excluded. Engine state, directory and config in memory.
-import { DomainError, VOID_DISPOSITIONS, VOID_REASON_CODES } from '@pos/domain';
+import { DomainError, VOID_LINE_DISPOSITIONS, VOID_REASON_CODES } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { alerts } from '../../alerts/raise.js';
@@ -16,13 +16,14 @@ import { COMP_KIND } from '../../orders/line-change.js';
 import { plannedLineGuardEntries, requireLineGuard } from '../../orders/line-guard.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { VOID_KIND, voidLineGuard } from '../contracts.js';
+import { checkChargeDispositions, requireDeliveryNotFrozen } from '../delivery.js';
 import { voidRaiseInputs } from '../kind.js';
 import { planVoidEntries, voidDrafts } from '../plan.js';
 
 const Entry = z.object({
   order_item_id: z.string().min(1),
   units: z.number().int().min(1).optional(),
-  disposition: z.enum(VOID_DISPOSITIONS),
+  disposition: z.enum(VOID_LINE_DISPOSITIONS), // ⚠️ 12 v1.4 V-1: + none, the delivery charge line's only
 });
 
 export const VoidItemsPayload = z
@@ -63,6 +64,9 @@ function voidItems(ctx: CommandCtx, p: Payload): { events: ReturnType<typeof voi
   // step 2
   const { order, lines } = readOrder(ctx, p.order_id);
   if (order.billed_at !== null) throw new DomainError('ORDER_BILLED', { order_id: order.order_id });
+  // ⚠️ 12 v1.4 (04 row V-1): the delivery freeze (CH-5, +1 statement for a delivery) and the charge line's `none`
+  requireDeliveryNotFrozen(ctx.tx.db, order);
+  checkChargeDispositions(lines, p.lines);
   // step 3: the order's open void and comp requests (rule 6)
   const subject = { stream_type: 'order' as const, stream_id: order.order_id };
   const open_voids = alerts.listOpen(ctx.tx.db, { kind: VOID_KIND, subject });

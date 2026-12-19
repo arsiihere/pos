@@ -17,6 +17,7 @@ import { addressUsedDrafts, blacklistState } from '../../customers/exports.js';
 import { servedDrafts, type ServeEntry } from '../../orders/commands/mark-served.js';
 import { orderLines } from '../../orders/exports.js';
 import { keyCashDue } from '../../billing/delivery-reads.js';
+import { allPointsReady } from '../../kds/exports.js';
 import { hubBilling } from '../../billing/defaults.js';
 import { printDocument } from '../../print/api.js';
 import { billPrinterFor } from '../../print/bill-routes.js';
@@ -86,23 +87,6 @@ interface KeyRow {
   orders_json: string | null;
   request_open: number;
   returned: number;
-}
-
-// 1: the points that are Ready (03b pass_orders.ready_at) for the keys' orders
-const READY_POINTS = `SELECT order_id, point_id FROM pass_orders WHERE ready_at IS NOT NULL AND order_id IN (SELECT value FROM json_each(?))`;
-
-/**
- * 03b K-1 `allPointsReady` (0 statements here: the caller reads READY_POINTS once): every point that holds a live
- * engine line of the order has its Ready; a line with no point is ready (R-2).
- */
-function pointsReady(state: EngineState, order_ids: ReadonlySet<string>, ready: ReadonlySet<string>): Set<string> {
-  const notReady = new Set<string>();
-  for (const line of Object.values(state.lines)) {
-    if (!order_ids.has(line.order_id) || line.point_id === null) continue;
-    if (line.stage === 'served' || line.stage === 'removed' || line.stage === 'voided' || line.stage === 'returned') continue;
-    if (!ready.has(`${line.order_id}\u0000${line.point_id}`)) notReady.add(line.order_id);
-  }
-  return notReady;
 }
 
 // 0–1: the caller's own open shift with a drawer (R-4)
@@ -215,8 +199,9 @@ function dispatchTrip(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
   const keys = db.prepare(KEYS).all({ ids: JSON.stringify(p.order_ids) }) as KeyRow[];
   const ordersOf = new Map(keys.map((k) => [k.order_id, JSON.parse(k.orders_json ?? '[]') as Array<{ order_id: string; cancelled: number; billed: number }>]));
   const allOrders = [...ordersOf.values()].flat().map((o) => o.order_id);
-  const readyRows = db.prepare(READY_POINTS).all(JSON.stringify(allOrders)) as Array<{ order_id: string; point_id: string }>;
-  const notReady = pointsReady(state, new Set(allOrders), new Set(readyRows.map((r) => `${r.order_id}\u0000${r.point_id}`)));
+  // 03b K-1 `allPointsReady` (1)
+  const readiness = allPointsReady(db, state, allOrders);
+  const notReady = new Set([...readiness].filter(([, r]) => r.points_ready < r.points).map(([id]) => id));
   const paidKeys = new Set<string>();
   for (const k of keys) {
     if (k.bill_key === null || k.state === null) refuse(k.order_id, 'not_delivery');

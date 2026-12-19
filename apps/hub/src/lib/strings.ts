@@ -116,6 +116,7 @@ export const EN = {
   'screen.cashier': 'Cash desk',
   'screen.pass': 'Pass',
   'screen.manager': 'Manager tools',
+  'screen.delivery': 'Delivery', // ⚠️ 12 v1.4 (05a v1.0.15 row S-1)
   'screen.inventory': 'Inventory', // ⚠️ 05a v1.0.14 HA-8 (QA27 #5): the 7th key had no label, so t() fell back to "Something went wrong"
   'devices.access_everyone': 'Everyone',
   'devices.access_listed': 'Only {names}',

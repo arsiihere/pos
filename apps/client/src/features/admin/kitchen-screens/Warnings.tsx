@@ -14,6 +14,7 @@ const TYPE_KEY = {
   dine_in: 'owner.points.type.dine_in',
   takeaway: 'owner.points.type.takeaway',
   parking: 'owner.points.type.parking',
+  delivery: 'owner.points.type.delivery', // ⚠️ 12 v1.4 (03b v1.0.49 row K-1)
 } as const;
 
 // 03b v1.0.16 §3.8, §6.12 (run 3 R3-M-2; 01a v2.11 PT-4): one line per routing gap. A fallback names the Pass the

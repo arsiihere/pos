@@ -1,5 +1,5 @@
 import { noteVoidApply } from './lanes/handover-close.js';
-import { DomainError, VOID_DISPOSITIONS, VOID_REASON_CODES, type VoidReasonCode } from '@pos/domain';
+import { DomainError, VOID_LINE_DISPOSITIONS, VOID_REASON_CODES, type VoidReasonCode } from '@pos/domain';
 import { AlertDetailsBase, type AlertDisplay, type AlertTarget, type EventDraft } from '@pos/events';
 import { z } from 'zod';
 import { APPROVAL_TIER_STEPS, defineAlertKind, type AlertApplyCtx, type AnswerFacts } from '../alerts/kinds.js';
@@ -11,6 +11,7 @@ import { lineChangeDrafts } from '../orders/line-change.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { currentTableOf } from '../tables/reads.js';
 import { VOID_KIND } from './contracts.js';
+import { requireDeliveryNotFrozen } from './delivery.js';
 import { voidIdentifier } from './identifier.js';
 import { planVoidEntries, voidDrafts, type PlannedEntry, type VoidLineState } from './plan.js';
 
@@ -26,10 +27,10 @@ export const VoidValues = z.object({
   units: z.number().int().min(1),
   reason_code: z.enum(VOID_REASON_CODES),
   note: z.string().max(200).nullable(),
-  disposition: z.enum(VOID_DISPOSITIONS),
+  disposition: z.enum(VOID_LINE_DISPOSITIONS), // ⚠️ 12 v1.4 V-1
   disposition_note: z.string().max(200).nullable(),
   touched_ids: z.array(z.string().min(1)).min(1).max(40),
-  line_dispositions: z.record(z.string().min(1), z.enum(VOID_DISPOSITIONS).nullable()),
+  line_dispositions: z.record(z.string().min(1), z.enum(VOID_LINE_DISPOSITIONS).nullable()),
   refund_minor: z.number().int().min(0),
   comp_voided_minor: z.number().int().min(0),
 });
@@ -59,6 +60,8 @@ function applyVoid(ctx: AlertApplyCtx<VoidValues, VoidDetails>, answer: AnswerFa
   if (requester === null) throw new Error('04 apply: void request without requester');
   const { order, lines } = readOrder(ctx, v.order_id);
   if (order.billed_at !== null) throw new DomainError('ORDER_BILLED', { order_id: order.order_id });
+  // ⚠️ 12 v1.4 (04 row V-1, CH-5): approved while the delivery is OUT / DELIVERED → refused at apply (stays open)
+  requireDeliveryNotFrozen(ctx.tx.db, order);
   const planned = planVoidEntries({
     order_id: order.order_id,
     lines,

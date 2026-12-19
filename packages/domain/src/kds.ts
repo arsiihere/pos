@@ -87,8 +87,8 @@ export function sumOptionTexts(lists: ReadonlyArray<readonly string[]>): string[
 // effective default (D7). Every active point covers every station (PT-2). The result does not depend on input order.
 export const POINT_ORDER_TYPES = ['dine_in', 'takeaway', 'delivery', 'parking'] as const; // the 01a A-9 / PT-2 enum
 export type PointOrderType = (typeof POINT_ORDER_TYPES)[number];
-// kds-config routing_gaps (PT-6); 'delivery' joins when delivery orders ship.
-export const ROUTING_WARN_ORDER_TYPES = ['dine_in', 'takeaway', 'parking'] as const;
+// kds-config routing_gaps (PT-6). ⚠️ Changed by 12 v1.4 (03b v1.0.49 row K-1): + 'delivery', now that delivery orders ship.
+export const ROUTING_WARN_ORDER_TYPES = ['dine_in', 'takeaway', 'parking', 'delivery'] as const;
 
 export interface RoutablePoint {
   point_id: string;

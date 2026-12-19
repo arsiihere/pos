@@ -2,11 +2,12 @@
 
 ## 12 Delivery rows (12 v1.3 §4.3) — v1.0.12
 
-**v1.0.12 — APPROVED (owner, with 12 Delivery v1.2 on 2026-12-08; carried by 12 v1.3, base sync 2026-12-18).** Applied by lane `lane-05/delivery-12`. Markers "⚠️ Changed by 12 v1.3 (row X)" sit in the code and in every section a row names. Row V-1 lands with 12 task 8.
+**v1.0.12 — APPROVED (owner, with 12 Delivery v1.2 on 2026-12-08; carried by 12 v1.3, base sync 2026-12-18).** Applied by lane `lane-05/delivery-12`. Markers "⚠️ Changed by 12 v1.3 (row X)" sit in the code and in every section a row names. Row V-1 lands with 12 task 8 (built, below; its return-voids export and the RemoveComp freeze go with task 9).
 
 | Row | Change |
 |---|---|
 | AU-1 | Actions + maps: `delivery_came_back`, `delivery_address_changed`, `delivery_marked_by_desk` (L fallback), `rider_settled`, `rider_short_booked`, `rider_short_repaid`, `rider_short_written_off`, `delivery_charge_set`; request pairs for both kinds. |
+| V-1 | **Built (12 §11 task 8, test 38).** Disposition **`none`** (`CHARGE_LINE_DISPOSITION`, `VOID_LINE_DISPOSITIONS` = the four + `none`; `VOID_DISPOSITIONS`, the sheet's list and the report order, unchanged): the delivery charge line (the snapshot's `delivery.charge_item.item_id`) takes only `none`, and `none` is refused on any other line → `400 VALIDATION_FAILED { path: lines.N.disposition }`; `ItemVoided.disposition` and the request values accept it (an added member keeps stored values valid). The charge line voids **at any stage** (it is never cooked), so a cooked delivery's cancel voids it with the food (12 D-5); nothing cooked → 02b stage-1 remove of every line, charge included. **Freeze (12 CH-5):** `VoidItems` (direct and at raise) and the approved request's `apply` refuse `409 DELIVERY_BILL_FROZEN { order_id, state }` while the key is OUT or DELIVERED (1 statement, delivery orders only; the request stays open, its requester withdraws it); CAME_BACK lifts it. `voids/delivery.ts`. Request card label `void.disposition.none`. **Not here:** `RemoveComp`'s freeze (a 05 billing command, with the BL rows of 12 task 9) and the return-voids export for 05's return apply (12 task 9). The identifier arm (`voids/identifier.ts`) landed with ID-1. |
 
 ## 13 Customers rows (13 v1.0 §4.3) — v1.0.12
 

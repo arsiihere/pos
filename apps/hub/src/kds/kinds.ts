@@ -19,7 +19,8 @@ export const ReadyToServeValues = z.object({
   window_ms: z.number(),
   // ⚠️ 03b v1.0.16 §6.21 (R8; run 3 verify V-03): the order-level counter alert's gate (01d v1.3.7 D-7); a per-point
   // Ready omits it, so its COUNTER entries reach nobody
-  counter_screen: z.enum(['takeaway', 'parking']).optional(),
+  // ⚠️ Changed by 12 v1.4 (03b v1.0.49 row K-1, D4-M2): + 'delivery' (an added member keeps every stored value valid)
+  counter_screen: z.enum(['takeaway', 'parking', 'delivery']).optional(),
   table_label: z.string().optional(), // ⚠️ 03b v1.0.23 KQ1-5 (D1-11): the card's identifier label
 });
 export type ReadyToServeValues = z.infer<typeof ReadyToServeValues>;
@@ -51,6 +52,8 @@ export function readyExcludesStaff(values: ReadyToServeValues, staff_id: string,
   if (values.counter_screen === undefined) return counterScreenOfOrder(values.order_id) !== null;
   if (placerOfOrder(values.order_id) === staff_id) return false;
   if (directory.resolve(staff_id, 'take-order').grant === 'allowed') return false;
+  // ⚠️ 12 v1.4 (03b v1.0.49 row K-1): a delivery bag's Ready reaches the dispatchers too
+  if (values.counter_screen === 'delivery' && directory.resolve(staff_id, 'dispatch-delivery').grant === 'allowed') return false;
   const m = directory.resolve(staff_id, 'force-release-table-lock');
   return !(m.grant === 'allowed' && m.scope === 'branch');
 }

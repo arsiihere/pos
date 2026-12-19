@@ -2352,6 +2352,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.screen.pass': 'پاس',
   'alerts.screen.manager': 'مینیجر ٹولز',
   'alerts.screen.inventory': 'انوینٹری', // [08d P0.5] 05a v1.0.6 D-1 (owner ruling G-2); not in strings-table.md; Urdu to confirm
+  'alerts.screen.delivery': 'ڈیلیوری', // ⚠️ 12 v1.4 (05a v1.0.15 row S-1); Urdu to confirm
   'alerts.device.tablet': 'ٹیبلٹ',
   'alerts.device.cashier_kiosk': 'کیشیئر کیوسک',
   'alerts.device.phone': 'فون',
@@ -3769,6 +3770,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'void.note.placeholder': 'وجہ لکھیں',
   'void_all.disposition_note': 'دیگر لائنوں کا کیا ہوگا؟',
   'void.disposition.other.placeholder': 'اس کا کیا ہوگا؟ (ضروری)',
+  'void.disposition.none': 'ڈیلیوری چارج (کھانا نہیں)', // ⚠️ 12 v1.4 (04 row V-1); Urdu to confirm
   'void_all.removed_now': 'ہٹائی گئی لائنیں فوراً چلی جاتی ہیں۔',
   'void_all.each_waits': 'ہر ووئڈ لائن مینیجر کا انتظار کرتی ہے۔',
   'void.amount.direct': 'فوراً بل اور کچن سے ہٹ جاتا ہے۔',
