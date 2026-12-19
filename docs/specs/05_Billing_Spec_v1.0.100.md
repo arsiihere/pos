@@ -1,0 +1,9 @@
+# 05 Billing — Module Spec
+
+## 12 Delivery money rows BL-4, BL-7 (12 v1.4 §3.8, §4.3, §11 task 10) — v1.0.100
+
+**v1.0.100 — APPROVED with 12 Delivery v1.2 (owner, 2026-12-08; carried by 12 v1.3 / v1.4); the billing gate is ON (owner 2026-12-19, 12-Q20).** On **v1.0.99** (rows BL-1, BL-2, BL-3, BL-5, BL-6); v1.0.97 is the 10 Hub Appliance lanes' (`lane-10/*`, renumbered at merge). Applied by lane `lane-05/delivery-12` (12 §11 task 10). No migration (12's `0048_delivery` holds the settlement and receivable tables), no new error code (12 §9's codes are in §6.2).
+
+| Row | Change | Status |
+|---|---|---|
+| BL-7 | `serviceChargeRateFor(sc, 'delivery')` returns **0** for every scope (`every_bill`, `dine_in`, absent): no delivery bill opens with a rule service charge (owner 12-Q32, H4-M2). The owner Billing page hint "(never on delivery)" is client task 11. | Built (test 44, service-charge part). |
