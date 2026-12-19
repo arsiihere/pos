@@ -30,6 +30,9 @@ export const PaymentAddedPayload = z
     tax_rate_bp: RateBp.optional(),
     /** ⚠️ 05 v1.0.41 DB-12 (R29 additive): an `out` that gives back a return's money (`RecordReturnRefund`); absent = not a refund */
     return_id: z.string().optional(),
+    /** ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-2, R29 additive): the rider who collected it (every 12 #8 payment);
+     *  absent on a desk payment */
+    collected_by_staff_id: z.string().min(1).optional(),
   })
   .strict()
   .refine(
