@@ -13,6 +13,11 @@
 // orders of the bill (1), orderLines (1), pendingVoids (1), the note into `bill_texts` (1, with a note) — 5 / 6.
 // Owner ruling of 2026-11-20 (task 18): WaiveBuyerId statements are ≤ 6 (was ≤ 4; goes into the next spec bump).
 // The kind's `apply`: openBillOf (1), read-only.
+// ⚠️ Changed by 12 v1.3 (05 v1.0.98 row BL-0 (f); D6-M1, D7-m1, D7-n1): `{ order_id }` (xor `bill_id`) names a key with
+// no bill yet (a COD delivery nobody opened at the desk): §6 ensure bill drafts `BillOpened` (+ its rule `ChargeApplied`)
+// in this transaction, before `BuyerIdWaived` or the request; no hold, no payment. "Not required" / "already waived"
+// write nothing (no bill is opened for them). Statements: ensure bill (1) in place of openBillOf; a bill opened here
+// skips SPLITS_OF_BILL and reads its orders by key.
 // Privacy: the command takes no buyer data at all; the note is free text → `hashOmit: ['note']` (row H-4, H16-7),
 // its text only in `bill_texts` (H3-5); values / details / the event carry ids, flags and the net only.
 import { seatingCode } from '../identifier.js';
@@ -31,12 +36,15 @@ import { ruleInForce } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, CloseWithoutBuyerIdValues } from '../kinds/values.js';
 import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow, computePayment } from '../queries/bill.js';
-import { billingForBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
+import { billingForBill, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payload
 
-/** §6.11 `{ bill_id, note? }`; §4.4: `note` ≤ 200. */
-export const WaiveBuyerIdPayload = z.object({ bill_id: z.string().min(1), note: z.string().max(200).optional() }).strict();
+/** §6.11 `{ bill_id, note? }`; §4.4: `note` ≤ 200. ⚠️ 05 v1.0.98 BL-0 (f): or `{ order_id, note? }` (exactly one). */
+export const WaiveBuyerIdPayload = z.union([
+  z.object({ bill_id: z.string().min(1), note: z.string().max(200).optional() }).strict(),
+  z.object({ order_id: z.string().min(1), note: z.string().max(200).optional() }).strict(),
+]);
 type Payload = z.infer<typeof WaiveBuyerIdPayload>;
 
 // ------------------------------------------------------------------------------------------------ shared steps
@@ -71,14 +79,14 @@ function requireScope(ctx: CommandCtx, head: BillHead): void {
  * closed splits' invoices + the open remainder at the default class) above the jurisdiction's threshold (`null` =
  * never). Reads SPLITS_OF_BILL, orders, orderLines, pendingVoids (4); compute is pure.
  */
-function buyerRule(ctx: CommandCtx, head: BillHead): { required: boolean; net_minor: number } {
+function buyerRule(ctx: CommandCtx, head: BillHead, created = false): { required: boolean; net_minor: number } {
   const db = ctx.tx.db;
   const config = branchConfig();
   if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const bill_id = head.bill_id as string;
-  const rows = db.prepare(SPLITS_OF_BILL).all(bill_id) as SplitRow[]; // 1
+  const rows = created ? [] : (db.prepare(SPLITS_OF_BILL).all(bill_id) as SplitRow[]); // 1 (0 for a bill opened here)
   const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
-  const orders = db.prepare(ORDERS_OF_BILL).all({ ...ordersOfBillParams(head), bill_id }) as Array<{ order_id: string }>; // 1
+  const orders = db.prepare(ORDERS_OF_BILL).all({ ...ordersOfBillParams(head), bill_id: created ? null : bill_id }) as Array<{ order_id: string }>; // 1
   const order_ids = orders.map((o) => o.order_id);
   const byOrder = orderLines(db, order_ids); // 1
   const voids = pendingVoids(db, order_ids); // 1
@@ -125,12 +133,21 @@ function tableCodeOf(head: BillHead): string | null {
 
 // ------------------------------------------------------------------------------------------------ WaiveBuyerId
 
+/** ⚠️ 05 v1.0.98 BL-0 (f): `{ order_id }` through ensure bill (its drafts kept for the answer that writes), else readOpen. */
+function headOf(ctx: CommandCtx, p: Payload): { head: BillHead; opening: EventDraft[] } {
+  if ('bill_id' in p) return { head: readOpen(ctx.tx.db, p.bill_id, ctx.state.business_day?.business_date ?? null), opening: [] }; // 1
+  const { head, events } = ensureBill(ctx, { order_id: p.order_id }); // 1
+  requireOpen(head);
+  return { head, opening: events };
+}
+
 function waiveBuyerId(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: unknown } {
-  const head = readOpen(ctx.tx.db, p.bill_id, ctx.state.business_day?.business_date ?? null); // 1
-  const bill_id = p.bill_id;
+  const { head, opening } = headOf(ctx, p); // 1
+  const bill_id = head.bill_id as string;
   requireScope(ctx, head); // the last refusal (C8); "not required" / "already waived" below are answers
-  const rule = buyerRule(ctx, head); // 4
-  if (!rule.required) return { events: [], result: { bill_id, changed: false, reason: 'not_required' } };
+  const rule = buyerRule(ctx, head, opening.length > 0); // 3 / 4
+  // ⚠️ 05 v1.0.98 BL-0 (f): an answer that writes nothing opens no bill (`opening` dropped)
+  if (!rule.required) return { events: [], result: { bill_id: opening.length > 0 ? null : bill_id, changed: false, reason: 'not_required' } };
   if (head.buyer_waived) return { events: [], result: { bill_id, changed: false } };
   const requester = ctx.actor.staffId as string; // requireScope refused a session with no staff
   // the request's values carry note_id, and the dedupe hit is known only after raise: knowing it earlier would cost a
@@ -156,12 +173,13 @@ function waiveBuyerId(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
     });
     // owner R-59 pattern: a second ask answers 200 with the request already open; a dedupe hit writes no note
     if (!raised.deduped) writeNote(ctx, note);
-    return { events: raised.events, result: { bill_id, pending: { alert_id: raised.alert_id } } };
+    // ⚠️ 05 v1.0.98 BL-0 (f) (D7-m1): the bill's opening drafts before the request
+    return { events: [...opening, ...raised.events], result: { bill_id, pending: { alert_id: raised.alert_id } } };
   }
 
   writeNote(ctx, note);
   const waived = waivedDraft(ctx, { bill_id, has_note: note.has_note, note_id: note.note_id, requester_staff_id: requester, approver_staff_id: null, alert_id: null });
-  return { events: [waived], result: { bill_id, changed: true } };
+  return { events: [...opening, waived], result: { bill_id, changed: true } };
 }
 
 /**

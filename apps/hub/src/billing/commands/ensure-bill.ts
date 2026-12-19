@@ -24,7 +24,8 @@ export const BillRef = z.union([
 ]);
 export type BillRef = z.infer<typeof BillRef>;
 
-export type BillOrderType = 'dine_in' | 'takeaway' | 'parking';
+// ⚠️ Changed by 12 v1.3 (05 v1.0.98 row BL-0; D3-M8): + delivery (the type arm only; a delivery bill opens from 12 task 7b)
+export type BillOrderType = 'dine_in' | 'takeaway' | 'parking' | 'delivery';
 export type BillState = 'projected' | 'open' | 'partly_paid' | 'closed';
 
 export interface BillDiscountState {
@@ -236,6 +237,8 @@ function keyLabel(json: string | null, today: string | null): string | null {
   const o = JSON.parse(json) as { order_type: string; token: number | null; car_number: string | null; business_date: string | null };
   if (o.order_type === 'parking') return `PARKING ${o.car_number ?? ''}`.trim().slice(0, 40);
   if (o.token === null) return null;
+  // ⚠️ Changed by 12 v1.3 (05 v1.0.98 row BL-0 (a)): a delivery key reads "DELIVERY D12" (another day: "+ date")
+  if (o.order_type === 'delivery') return (o.business_date === today || o.business_date === null ? `DELIVERY D${o.token}` : `DELIVERY D${o.token} ${o.business_date}`).slice(0, 40);
   return (o.business_date === today || o.business_date === null ? `#${o.token}` : `#${o.token} ${o.business_date}`).slice(0, 40);
 }
 

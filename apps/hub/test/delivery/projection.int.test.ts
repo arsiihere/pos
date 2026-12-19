@@ -102,6 +102,23 @@ describe('[12 §3.2] delivery fold', () => {
     ]);
   });
 
+  // ⚠️ 12 v1.3 test 19c (task 7a, 05 v1.0.98 BL-0; H4-n8): the 05 / 02b events of a reopen appended directly (a delivery
+  // submit lands in 7b)
+  it('[19c] reopen of a paid WAITING key (InvoiceCredited without return_id) → state unchanged, that invoice dead', () => {
+    placed('O1', 'O1');
+    details('O1', 'C1', 'prepaid');
+    fold('BillOpened', { bill_id: 'B1', bill_key: 'delivery:O1' });
+    fold('OrdersBilled', { order_ids: ['O1'], bill_id: 'B1' });
+    fold('InvoiceIssued', { invoice_id: 'I1', bill_id: 'B1', total_minor: 300_000, lines: [{ units: 2 }, { units: 1 }] });
+    const before = key('O1');
+    expect(before).toMatchObject({ state: 'waiting' });
+    fold('BillReopened', { bill_id: 'B1', mode: 'full' });
+    fold('InvoiceCredited', { ref_invoice_id: 'I1', bill_id: 'B1' });
+    fold('OrdersUnbilled', { order_ids: ['O1'], bill_id: 'B1' });
+    expect(key('O1')).toEqual(before);
+    expect(db.prepare('SELECT invoice_id, dead, units_returned FROM delivery_invoices').all()).toEqual([{ invoice_id: 'I1', dead: 1, units_returned: 0 }]);
+  });
+
   it('the short ledger and permits: booked, repaid, written off; a used permit', () => {
     fold('RiderShortApproved', { alert_id: 'AL1', rider_staff_id: 'R1', requester_id: 'S1', shift_id: 'SH1', order_ids: [], trip_ids: [], given_minor: 0, should_minor: 0, short_minor: 10_000, book_as_owed: true, business_date: '2026-12-19' });
     fold('RiderSettled', { settlement_id: 'X1', rider_staff_id: 'R1', shift_id: 'SH1', order_ids: [], trip_ids: [], should_minor: 10_000, given_minor: 0, float_minor: 0, drawer_delta_minor: 0, short_minor: 10_000, extra_minor: 0, short_reason_code: 'lost', has_note: false, approval_alert_id: 'AL1', business_date: '2026-12-19' });
