@@ -95,6 +95,7 @@ export * from './events/order/LineComped.v1.js';
 // 08 v1.4 Part C §6.7 (C1): the sale-cost fact; in no engine replay list, no device audience
 export * from './events/order/OrderCosted.v1.js';
 export * from './events/order/OrderContactSet.v1.js';
+export * from './events/order/LinePriceSet.v1.js'; // ⚠️ 12 v1.3 CH-2 (02b Q-1 f)
 export * from './events/order/OrdersBilled.v1.js';
 // ⚠️ Changed by 05 (rows Q-2, Q-4), 02b v1.0.16 §6.19
 export * from './events/order/OrdersUnbilled.v1.js';
@@ -225,6 +226,17 @@ export * from './events/customer/CustomerArchived.v1.js'; // ⚠️ 13 v1.1 §6.
 // ⚠️ 12 v1.3 §6.1 (row D-1): the two permit-approval events (the rest of 12's events land with task 4)
 export * from './events/delivery/BlacklistedCodApproved.v1.js';
 export * from './events/delivery/RiderShortApproved.v1.js';
+// ⚠️ 12 v1.3 §6.1 (§11 task 4): the delivery P events
+export * from './events/delivery/DeliveryDetailsSet.v1.js';
+export * from './events/delivery/DeliveryAddressSet.v1.js';
+export * from './events/delivery/TripDispatched.v1.js';
+export * from './events/delivery/DeliveryDelivered.v1.js';
+export * from './events/delivery/DeliveryCameBack.v1.js';
+export * from './events/delivery/BlacklistedCodUsed.v1.js';
+export * from './events/delivery/RiderSettled.v1.js';
+export * from './events/delivery/RiderShortBooked.v1.js';
+export * from './events/delivery/RiderShortRepaid.v1.js';
+export * from './events/delivery/RiderShortWrittenOff.v1.js';
 export * from './events/inventory/CountRecorded.v1.js';
 export * from './events/inventory/InventoryEntryReversed.v1.js';
 export * from './events/inventory/DailySheetClosed.v1.js';
