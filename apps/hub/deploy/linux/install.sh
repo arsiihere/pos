@@ -242,7 +242,7 @@ clock_checks() {
 
 install_mode() {
   local src=$1 opens_at=$2 closes_at=$3 allow_test=$4 seed hours opens closes maint while_open code stamp
-  [ -n "$opens_at" ] && [ -n "$closes_at" ] || die "a first install needs the opening hours: --opens <H[:MM]> --closes <H[:MM]> (e.g. --opens 12 --closes 3 for 12:00 to 03:00)"
+  if [ -z "$opens_at" ] || [ -z "$closes_at" ]; then die "a first install needs the opening hours: --opens <H[:MM]> --closes <H[:MM]> (e.g. --opens 12 --closes 3 for 12:00 to 03:00)"; fi
   hours=$(oh_seed "$(oh_flag "$opens_at")" "$(oh_flag "$closes_at")") || die "--opens / --closes take a time of day, H or H:MM from 0 to 24"
   read -r opens closes maint while_open <<<"$hours"
   seed="{\"opening_hours\":{\"opens\":$opens,\"closes\":$closes},\"maintenance_hour\":$maint}"
@@ -481,7 +481,7 @@ main() {
     [ -z "$pkg_src" ] || usage
     uninstall_mode "$delete_data"
   else
-    [ -n "$pkg_src" ] && [ "$delete_data" = 0 ] || usage
+    if [ -z "$pkg_src" ] || [ "$delete_data" != 0 ]; then usage; fi
     pkg_src=$(readlink -f "$pkg_src")
     if [ -f "$UNIT_DIR/pos-hub.service" ] && [ -f "$HOME_DIR/app/current.json" ]; then
       if [ -n "$opens_at$closes_at" ]; then warn "an installed hub keeps its opening hours: --opens / --closes ignored"; fi
