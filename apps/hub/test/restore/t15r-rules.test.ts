@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backupDays, confirmClock, confirmPlan, jumpFor } from '../../src/restore/confirm-rules';
+import { backupDays, backupMinutes, confirmClock, confirmPlan, jumpFor } from '../../src/restore/confirm-rules';
 
 // 10 v0.20 A24e (HA16-1, HA17-6), T15r: the jump by the backup's age, the clock-safe "now", the confirmations.
 const DAY = 86_400_000;
@@ -76,5 +76,50 @@ describe('[10 A24e] confirmPlan: floors per series = max(known, paper) + jump �
     expect(confirmPlan({ ...old, input: { ...all, none_found_confirmed: true } })).toMatchObject({ ok: false, needed: 'old_backup_confirmed' });
     expect(confirmPlan({ ...old, input: { ...all, none_found_confirmed: true, old_backup_confirmed: true } })).toMatchObject({ ok: false, needed: 'confirm_large', jump: 20_000 });
     expect(confirmPlan({ ...old, input: { ...all, none_found_confirmed: true, old_backup_confirmed: true, confirm_large: true } })).toMatchObject({ ok: true });
+  });
+});
+
+describe('[10 v0.22 BR-18] jump = max(10 000, 5 000 × days, 4 × minutes), minutes rounded up from backup_at to the Confirm', () => {
+  it('minutes rounded up; 4 × minutes wins past 2 500 minutes; the day term below it', () => {
+    expect(backupMinutes(T - MIN + 1, T)).toBe(1);
+    expect(backupMinutes(T - 61 * MIN, T)).toBe(61);
+    expect(backupMinutes(T + MIN, T)).toBe(0);
+    expect(jumpFor(backupDays(T - 60 * MIN, T), backupMinutes(T - 60 * MIN, T))).toBe(10_000);
+    expect(jumpFor(2, 2_501)).toBe(10_004);
+    expect(jumpFor(backupDays(T - 6 * DAY, T), backupMinutes(T - 6 * DAY, T))).toBe(4 * 6 * 1_440); // 34 560 > 30 000
+    expect(jumpFor(1, 1)).toBe(10_000);
+  });
+
+  it('confirmPlan reports the new jump (screen and 422 details)', () => {
+    const at = T;
+    const backup_at = T - 3 * DAY - 10 * MIN; // 4 days, 4 330 minutes → 17 320 < 20 000
+    expect(confirmPlan({ known: { sale: 1, credit: 1 }, backup_at, at, clock_trusted: true, input: none })).toMatchObject({ ok: false, needed: 'old_backup_confirmed', jump: 20_000 });
+    const older = T - 5 * DAY; // 7 200 minutes → 28 800 > 25 000
+    expect(confirmPlan({ known: { sale: 1, credit: 1 }, backup_at: older, at, clock_trusted: true, input: { ...none, old_backup_confirmed: true } })).toMatchObject({ ok: true, jump: 28_800, floors: { sale: 28_800 } });
+  });
+});
+
+describe('[10 v0.22 BR-18] the PC restore record: per series floor ≥ every recorded floor + jump − 1', () => {
+  const base = { known: { sale: 3, credit: 0 }, backup_at: T - 60 * MIN, at: T, clock_trusted: true };
+
+  it('a recorded floor above the known values lifts the floor by a whole jump', () => {
+    expect(confirmPlan({ ...base, recorded: { sale: 10_002, credit: 9_999 }, record_damaged: false, input: none })).toMatchObject({
+      ok: true,
+      jump: 10_000,
+      floors: { sale: 10_002 + 9_999, credit: 9_999 + 9_999 },
+    });
+  });
+
+  it('recorded floors below the known values change nothing', () => {
+    expect(confirmPlan({ ...base, known: { sale: 50_000, credit: 0 }, recorded: { sale: 10_002, credit: 0 }, record_damaged: false, input: none })).toMatchObject({
+      floors: { sale: 50_000 + 9_999, credit: 9_999 },
+    });
+  });
+
+  it('a damaged record → confirm_large needed (after the none-found and old-backup questions); with it the parsable floors still count', () => {
+    const r = { ...base, recorded: { sale: 10_002, credit: 0 }, record_damaged: true };
+    expect(confirmPlan({ ...r, input: { ...none, none_found_confirmed: false } })).toMatchObject({ ok: false, needed: 'none_found_confirmed' });
+    expect(confirmPlan({ ...r, input: none })).toMatchObject({ ok: false, needed: 'confirm_large', jump: 10_000 });
+    expect(confirmPlan({ ...r, input: { ...none, confirm_large: true } })).toMatchObject({ ok: true, floors: { sale: 10_002 + 9_999 } });
   });
 });

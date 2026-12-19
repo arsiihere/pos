@@ -1,3 +1,4 @@
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,7 +12,7 @@ import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { unreachableOwnerCloud } from '../helpers/stub-owner-cloud';
 import { quiet } from './fake-service';
-import { bootOnce, cleanupPcs, keyFile, makePair, missingCount, newLedger, newPc, provisionedPc, restore, sell, WALL, type Pc } from './pc';
+import { bootOnce, cleanupPcs, keyFile, liveDir, makePair, missingCount, newLedger, newPc, provisionedPc, restore, sell, WALL, type Pc } from './pc';
 
 // 10 v0.20 T15r on real restores (10a's CLI, A24c's first boot, A24d's boot read): Confirm writes the floors from the
 // restored DB and S4's `prior`; every number any PC sold goes into one ledger and none repeats.
@@ -40,7 +41,7 @@ async function confirmOn(pc: Pc, input: ConfirmInput = NONE, wall = WALL): Promi
   });
   try {
     return h.deps.writer.run((tx) => {
-      const { drafts, result } = confirmRestoreDrafts({ tx, held: heldRestore(), input, by: 'S_MGR', device_id: 'hub', clock: { hub_now: tx.clock.branchNow(), os_now: wall, clock_ok_at: null } });
+      const { drafts, result } = confirmRestoreDrafts({ tx, held: heldRestore(), input, by: 'S_MGR', device_id: 'hub', clock: { hub_now: tx.clock.branchNow(), os_now: wall, clock_ok_at: null }, record: { home: pc.home, host: new FakeHost() } });
       tx.append(drafts);
       tx.onCommit(clearRestoreHold);
       return result;
@@ -84,6 +85,33 @@ describe('[10 T15r] Confirm after a real pair restore', () => {
     const r = await confirmOn(pc);
     expect(r.floors.sale).toBe(10_004 + 9_999);
     expect(await sell(pc, ledger, 1)).toEqual([20_004]);
+    expect(ledger.repeats()).toEqual([]);
+  });
+
+  it('v0.22 BR-18, review R1-2 (a): the first restored folder damaged, the same pair restored again on this PC, "none found" → the PC restore record keeps numbers unique', async () => {
+    const ledger = newLedger();
+    const old = await provisionedPc();
+    await sell(old, ledger, 3);
+    const pair = await makePair(old, join(old.root, 'stick'));
+    const pc = newPc();
+    expect(restore(pc, pairArgs(pc, pair, old.key), { answers: ['OLD HUB IS OFF'] }).status).toBe(0);
+    const first = await confirmOn(pc);
+    expect(first.floors.sale).toBe(3 + 9_999);
+    expect(await sell(pc, ledger, 3)).toEqual([10_003, 10_004, 10_005]);
+    // the record lives in <home>, outside every data folder: it survives the switch to data-<id> and the damage
+    const firstDir = liveDir(pc);
+    expect(firstDir).not.toBe(join(pc.home, 'data'));
+    expect(JSON.parse(readFileSync(join(pc.home, 'restores.json'), 'utf8'))).toMatchObject([{ floors: { sale: 10_002 } }]);
+    expect(existsSync(join(firstDir, 'restores.json'))).toBe(false);
+    writeFileSync(join(firstDir, 'hub.sqlite'), Buffer.alloc(8_192, 7)); // damaged: S4 cannot read it (prior.unread)
+    rmSync(join(firstDir, 'hub.sqlite-wal'), { force: true });
+    const again = restore(pc, pairArgs(pc, pair, old.key), { answers: ['DAMAGED', 'OLD HUB IS OFF'] });
+    expect(again.status, again.out).toBe(0);
+    expect(liveDir(pc)).not.toBe(firstDir);
+    expect((await bootOnce(pc)).held).toBe(true);
+    const r = await confirmOn(pc);
+    expect(r.floors.sale).toBe(10_002 + 9_999);
+    expect(await sell(pc, ledger, 3)).toEqual([20_002, 20_003, 20_004]);
     expect(ledger.repeats()).toEqual([]);
   });
 });

@@ -64,7 +64,7 @@ async function confirmOn(pc: Pc, input: ConfirmInput = NONE): Promise<{ floors: 
   });
   try {
     return h.deps.writer.run((tx) => {
-      const { drafts, result } = confirmRestoreDrafts({ tx, held: heldRestore(), input, by: 'S_MGR', device_id: 'hub', clock: { hub_now: tx.clock.branchNow(), os_now: WALL, clock_ok_at: null } });
+      const { drafts, result } = confirmRestoreDrafts({ tx, held: heldRestore(), input, by: 'S_MGR', device_id: 'hub', clock: { hub_now: tx.clock.branchNow(), os_now: WALL, clock_ok_at: null }, record: { home: pc.home, host: new FakeHost() } });
       tx.append(drafts);
       tx.onCommit(clearRestoreHold);
       return result;

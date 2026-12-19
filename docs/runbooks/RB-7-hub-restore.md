@@ -118,9 +118,13 @@ A manager who may close the business day signs in (the link from §4 step 9), an
 4. Both numbers found → **Confirm numbers**.
    Only one found → type it, leave the other box empty, press **Confirm (an empty box = none found)**.
    Nothing found at all → both empty, **Confirm (an empty box = none found)**.
-   - **Never "None found" for the receipts after a second restore of the same branch** (HA17-6): read the paper
-     receipts and type the highest number. (If the branch never printed a credit note, the credit box may stay empty;
-     text to confirm with the owner.)
+   - **Never "None found" for the receipts after a second restore of the same branch, above all not for the same
+     backup again** (HA17-6, v0.22 BR-18): read the paper receipts and type the highest number. (If the branch never
+     printed a credit note, the credit box may stay empty; text to confirm with the owner.) The hub PC keeps its own
+     record of every Confirm (`C:\ProgramData\PosHub\restores.json`, outside the data folders) and starts the next
+     numbers a whole jump above it, but that record is gone when the PC itself is lost: only the paper is safe then.
+     Never delete or edit `restores.json`. If it was damaged, the hub asks the large-number confirmation once
+     ("This number is much higher…"): answer as in step 5.
 5. Second confirmations:
    - "The backup is <n> days old. Receipts printed after it are not on this hub. Confirm that you found no paper receipt
      or credit note." → only if that is really true: **Yes, none found**. Otherwise search again and type the number.
@@ -129,7 +133,8 @@ A manager who may close the business day signs in (the link from §4 step 9), an
      **Yes, the number is right**; a typo → correct the box.
    - "Type a whole number in each box, or leave it empty and press Confirm (an empty box = none found)." → only digits.
 6. "Confirmed. Billing continues; the next receipt number is <n>." → done. The next receipts jump to a much higher
-   number on purpose (at least 10 000 above every number found). That is correct; tell the cashier.
+   number on purpose (at least 10 000 above every number found, more the older the backup: 4 per minute since it
+   was made, BR-18). That is correct; tell the cashier.
    "This hub is not waiting for a restore Confirm." → it was already confirmed.
 
 **After Confirm**

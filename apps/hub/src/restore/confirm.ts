@@ -12,10 +12,11 @@ import { commandRegistry } from '../commands/route.js';
 import { defineCommand } from '../commands/registry.js';
 import type { WriterTx } from '../engine-host/writer.js';
 import type { HubDeps } from '../server.js';
-import { backupDays, confirmClock, confirmPlan, jumpFor, OLD_BACKUP_MS, type ConfirmInput, type PerSeries } from './confirm-rules.js';
+import { confirmClock, confirmPlan, jumpAt, OLD_BACKUP_MS, type ConfirmInput, type PerSeries } from './confirm-rules.js';
 import type { HeldRestore } from './first-boot.js';
 import { restoreFollowUps } from './follow-ups.js';
 import { clearRestoreHold, heldRestore } from './hold.js';
+import { appendRestoreRecord, readRestoreRecord } from './record.js';
 
 // 10 v0.20 A24e, §4.2, §9: the manager's Confirm after a held restore.
 // - POST /admin/commands/confirm-restore (00 §3.7 command `ConfirmRestore`, admin with `close-business-day`):
@@ -31,6 +32,10 @@ import { clearRestoreHold, heldRestore } from './hold.js';
 //   confirmation; `unread` for A24d's "the old numbers could not be read".
 // The clock: hub clock, OS clock (`Date.now`), the last cloud `Date` (`run/clock-ok` under POS_HUB_HOME or the host
 // home, as lifecycle/host-lifecycle.ts reads it; an unreadable file reads as absent, A6j).
+// v0.22 BR-18 (R1-2): the jump also grows with the minutes since `backup_at`; the PC restore record
+// `<home>/restores.json` (the same home) is read before the plan (its floors are known values; damaged → `confirm_large`)
+// and appended inside the transaction, before the commit: a Confirm that cannot record itself does not commit; a
+// record whose commit then fails only lifts a later floor.
 
 const Paper = z.number().int().positive().nullable();
 export const ConfirmRestorePayload = z
@@ -62,8 +67,13 @@ export function knownNumbers(db: Database.Database, branchId: string, prior: Res
   return known;
 }
 
+/** `<home>`: POS_HUB_HOME (main.ts, §7.5) or the host's home */
+export function homeOf(deps: Pick<HubDeps, 'host'>): string {
+  return process.env.POS_HUB_HOME ?? deps.host.paths.home;
+}
+
 export function runDirOf(deps: Pick<HubDeps, 'host'>): string {
-  return join(process.env.POS_HUB_HOME ?? deps.host.paths.home, 'run');
+  return join(homeOf(deps), 'run');
 }
 
 /** `run/clock-ok` `{ at }`; absent or unreadable → null (A6j) */
@@ -90,14 +100,18 @@ export function confirmRestoreDrafts(o: {
   by: string;
   device_id: string;
   clock: ConfirmClockFacts;
+  /** BR-18: the PC restore record's folder (`<home>`) and its A9a write */
+  record: { home: string; host: Pick<HubDeps['host'], 'fsyncDir' | 'secureFile'> };
 }): { drafts: EventDraft[]; result: { floors: PerSeries; jump: number; days: number; next: PerSeries } } {
   if (o.held === null) throw new DomainError('RESTORE_NOT_HELD');
   const { at, clock_trusted } = confirmClock(o.clock);
   const known = knownNumbers(o.tx.db, o.tx.branchId, o.held.prior);
-  const plan = confirmPlan({ input: o.input, known, backup_at: o.held.backup_at, at, clock_trusted });
+  const rec = readRestoreRecord(o.record.home);
+  const plan = confirmPlan({ input: o.input, known, backup_at: o.held.backup_at, at, clock_trusted, recorded: rec.floors, record_damaged: rec.damaged });
   if (!plan.ok) {
     throw new DomainError('RESTORE_CONFIRMATION_REQUIRED', { needed: plan.needed, days: plan.days, jump: plan.jump, clock_trusted });
   }
+  appendRestoreRecord(o.record.home, { restore_id: o.held.restore_id, backup_at: o.held.backup_at, floors: plan.floors, at }, { host: o.record.host, now: () => o.clock.os_now });
   const meta = { stream_type: 'hub' as const, stream_id: o.tx.branchId, occurred_at: o.clock.hub_now, actor_id: o.by, device_id: o.device_id };
   return {
     drafts: [
@@ -112,7 +126,7 @@ export function confirmRestoreDrafts(o: {
 export function restoreHoldView(held: HeldRestore | null, clock: ConfirmClockFacts) {
   if (held === null) return { held: false as const };
   const { at, clock_trusted } = confirmClock(clock);
-  const days = backupDays(held.backup_at, at);
+  const { days, jump } = jumpAt(held.backup_at, at);
   const old_backup = at - held.backup_at > OLD_BACKUP_MS;
   return {
     held: true as const,
@@ -120,7 +134,7 @@ export function restoreHoldView(held: HeldRestore | null, clock: ConfirmClockFac
     backup_at: held.backup_at,
     age_ms: Math.max(0, at - held.backup_at),
     days,
-    jump: jumpFor(days),
+    jump,
     confirm_at: at,
     clock_trusted,
     old_backup,
@@ -163,6 +177,7 @@ export function registerRestoreConfirm(app: FastifyInstance, deps: HubDeps): voi
           by: ctx.actor.staffId ?? ctx.actor.sessionId,
           device_id: ctx.actor.deviceId,
           clock: facts(),
+          record: { home: homeOf(deps), host: deps.host },
         });
         ctx.tx.onCommit(() => {
           clearRestoreHold(); // A24d: the hold ends with the commit that wrote RestoreConfirmed

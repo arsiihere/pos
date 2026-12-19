@@ -30,6 +30,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 | BR-7 | `pos-hub support use-folder` | lane pushed | lane-10/br-hub | `src/restore/support.ts`, `support` / `support-worker` in `cli.ts` (not in USAGE); test `test/restore/t14-support.int.test.ts`; RB-7 §8 uses it |
 | BR-12 | restart at the next `quiet.ok` after `SetHubAddress` | lane pushed | lane-10/br-hub | `startAddressRestart` (hub-address.ts) at boot step 8, checks every minute only while a change waits; command result unchanged |
 | BR-16 | Confirm button "Confirm (an empty box = none found)" | lane pushed | lane-10/br-hub | string table only (`admin.restore.none_found`, `number_invalid`); RB-7 §5 |
+| BR-18 | Restore jump by minutes + PC restore record (R1-2) | lane pushed | lane-10/r1-restore | `jumpFor(days, minutes)` (confirm-rules.ts); `src/restore/record.ts` (`<home>/restores.json`, A9a; damaged → `confirm_large`, renamed `.bad-<time>` only by the Confirm that goes through, its floors keep counting); written inside the Confirm transaction before the commit. Review sequence (a) tested (t15r-pc); **(b) still repeats** with the spec's `max(…, 4 × minutes)` until ~2 500 min after `backup_at` (spec question, see lane report). T15r's "jump 30 000 for 6 days" is now 34 560 |
 | 15 | Live checks L1–L15 | not started | | |
 | R | Rehearsal | not started | | ≈ Fri 12 Feb 2027 |
 
