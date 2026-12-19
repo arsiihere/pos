@@ -22,6 +22,8 @@ interface ServiceFile {
   state: ServiceState;
   pid: number | null;
   starts: number;
+  /** T14_STOP_SLOW: state() reads left in `stopping` before `stopped` */
+  stopping_polls?: number;
   boots: Array<{ ok: boolean; error?: string; data_dir?: string }>;
 }
 
@@ -78,6 +80,21 @@ export function serviceHost(o: { home: string; configPath: string; wallNow: () =
     },
     async stop(): Promise<void> {
       if (process.env.T14_STOP_FAILS === '1') return; // S2's RESTORE_HUB_RUNNING
+      // R1-8 / BR-25: Windows' Stop-Service cut by a time limit — the call fails, the service is `stopping` for
+      // T14_STOP_SLOW state() reads (S2's polls), then `stopped`
+      const slow = Number(process.env.T14_STOP_SLOW ?? '0');
+      if (slow > 0) {
+        if (hub !== null) {
+          const h = hub;
+          hub = null;
+          await h.stop();
+        }
+        const s = readService(o.home);
+        s.state = 'stopping';
+        s.stopping_polls = slow;
+        writeService(o.home, s);
+        throw new Error('Command failed: powershell.exe … Stop-Service (timed out)');
+      }
       if (hub !== null) {
         const h = hub;
         hub = null;
@@ -88,7 +105,13 @@ export function serviceHost(o: { home: string; configPath: string; wallNow: () =
       writeService(o.home, s);
     },
     async state(): Promise<ServiceState> {
-      return readService(o.home).state;
+      const s = readService(o.home);
+      if (s.state === 'stopping') {
+        s.stopping_polls = (s.stopping_polls ?? 0) - 1;
+        if (s.stopping_polls <= 0) s.state = 'stopped';
+        writeService(o.home, s);
+      }
+      return s.state;
     },
   };
   // A6i across processes: the real Linux lock (flock on a kept descriptor), not FakeHost's in-process set

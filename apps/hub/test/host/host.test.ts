@@ -331,7 +331,8 @@ describe('[10 A1, A3, A3a] Windows host: pure parts with a stubbed exec', () => 
       expect(call.args.slice(0, 3)).toEqual(PS_PREFIX);
       expect(call.args).toHaveLength(4);
       expect(COMMANDS).toContain(call.args[3]);
-      expect(call.timeout).toBe(10_000);
+      // 10 v0.22 BR-25 (R1-8): Stop-Service may take the hub's whole stop; S2 waits up to 60 s for it, not 10 s
+      expect(call.timeout).toBe(call.args[3] === SERVICE_STOP ? 60_000 : 10_000);
       expect(call.args[3]).not.toContain('pos-backups');
     }
     const flush = calls.find((c) => c.args[3] === FLUSH_VOLUME)!;

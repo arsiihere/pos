@@ -32,6 +32,12 @@ import { copyDbSet, dataSets, dbSetBytes, eventsNotIn, hasEvent, headerUserVersi
 // after it the restore only goes forward (rule R). Every decision on a second run reads `config.data_dir`.
 // `checkpoint(name)` runs before each change: the test cut hook (a real SIGKILL in T14) and A6i's "a child whose
 // parent is gone stops before its next change". It is a no-op in production apart from that check.
+// v0.22 BR-25 (R1-3, R1-8, R1-17, R1-22): a refusal changes nothing — the files given are checked (present, a file,
+// readable) before S1 (`restore_file_missing` / `restore_file_unreadable`); any other error after S1 is an early end
+// in `staging` (`restore_refused` with the error) and an R failure after the switch, so the service is started again
+// and the last line is the JSON result; S2 waits for `stopped` and no hub PID (a failed or cut `Stop-Service` call
+// included), and the service is started again once a `stopping` one has stopped; a cut restore's config is decrypted
+// into `<home>/tmp/`, never beside the backup.
 
 export const SERVICE_WAIT_MS = 60_000; // S2
 export const CHILD_WAIT_MS = 5 * 60_000; // S8 (HA10-8)
@@ -128,13 +134,17 @@ export async function runRestore(d: RestoreDeps, a: RestoreArgs): Promise<Restor
     if (error instanceof RestoreExit) {
       return { code: error.code, msg: error.msg, reason: error.reason, details: error.details };
     }
-    throw error;
+    // BR-25 (R1-22): the last line is always the JSON result, never a stack trace
+    const e = error as Error;
+    d.log({ level: 50, time: d.wallNow(), msg: 'restore_error', err: e?.message ?? String(error) });
+    return { code: 1, msg: 'restore_failed', reason: `${e?.message ?? String(error)}: run the same restore again, or \`pos-hub restore --abort\`` };
   }
 }
 
 async function main(d: RestoreDeps, a: RestoreArgs): Promise<RestoreResult> {
   const runDir = join(d.home, 'run');
   const journalPath = join(runDir, 'restore-in-progress');
+  removePlainLeftovers(d.home); // BR-25: a decrypted config left by a cut (R (c)) holds the branch key
   const runFile = <T>(name: string, schema: Parameters<typeof readRunFile<T>>[1]) => readRunFile(join(runDir, name), schema, { log: d.log, now: d.wallNow });
   // A24-0 (0): an upgrade being undone belongs to the installer (HA11-3); a plain --abort names it (A24b)
   const upgrade = runFile('upgrade.json', UpgradeJsonSchema);
@@ -147,6 +157,8 @@ async function main(d: RestoreDeps, a: RestoreArgs): Promise<RestoreResult> {
   // (2) the journal (A6j: unreadable = absent)
   let j = runFile('restore-in-progress', JournalSchema);
   if (a.kind === 'abort') return abort(d, a, j, journalPath);
+  // BR-25: the files given, before anything changes; after the switch a go-back's R needs no file (A24-0 R (c))
+  if (a.kind === 'pair' || (j?.phase !== 'switched' && j?.phase !== 'finishing')) checkInputFiles(a);
   const ctx: Ctx = { d, a, runDir, journalPath };
   if (j?.phase === 'done') {
     await startIfStopped(d);
@@ -246,9 +258,10 @@ async function stageFromS2(ctx: Ctx, cfg: ConfigRead, j: Journal, key: Buffer, m
     await stopService(d); // S2
     st = await s3ToS6(ctx, cfg, j, key, m);
   } catch (error) {
-    if (!(error instanceof StageFailure)) throw error;
-    if (!m.restage) return earlyEnd(ctx, j, error);
-    return rFailed(ctx, j, error);
+    if (error instanceof RestoreExit) throw error;
+    const f = asStageFailure(error);
+    if (!m.restage) return earlyEnd(ctx, j, f);
+    return rFailed(ctx, j, f);
   }
   // S7: the journal first, then the one config write
   d.checkpoint('S7');
@@ -625,15 +638,20 @@ async function ruleR(ctx: Ctx, cfg0: ConfigRead, j: Journal, inputs: Array<[stri
   } else {
     key = await keyFor(ctx, cfg0);
   }
+  try {
+    return await ruleRSteps(ctx, j, inputs, key);
+  } catch (error) {
+    if (error instanceof RestoreExit) throw error;
+    return rFailed(ctx, j, asStageFailure(error)); // BR-25: R (e), with a JSON last line
+  }
+}
+
+async function ruleRSteps(ctx: Ctx, j: Journal, inputs: Array<[string, string]>, key: Buffer): Promise<RestoreResult> {
+  const { d, a } = ctx;
   // (a) never stop a booting hub: wait as S8 does; then stop
   const booting = await waitWhileBooting(ctx);
   if (booting) return rFailed(ctx, j, new StageFailure('RESTORE_HUB_RUNNING', 'the hub is still starting'));
-  try {
-    await stopService(d);
-  } catch (error) {
-    if (error instanceof StageFailure) return rFailed(ctx, j, error);
-    throw error;
-  }
+  await stopService(d);
   d.checkpoint('R.stopped');
   // (b) S7a's checks on staged_dir
   const cfg = readConfig(d.configPath);
@@ -647,8 +665,9 @@ async function ruleR(ctx: Ctx, cfg0: ConfigRead, j: Journal, inputs: Array<[stri
       let backupCfg: Record<string, unknown> | null = null;
       if (a.kind === 'pair') {
         try {
-          backupCfg = await decryptJson(a.config, key);
-        } catch {
+          backupCfg = await decryptJson(d, a.config, key);
+        } catch (error) {
+          if (error instanceof RestoreExit) throw error;
           return rFailed(ctx, j, new StageFailure('restore_backup_unreadable', 'the backup config file cannot be decrypted with this key'));
         }
       }
@@ -803,24 +822,56 @@ function safeToDelete(d: RestoreDeps, dir: string): boolean {
 
 // ---------------------------------------------------------------- service
 
-/** S2: stop through the service manager; wait up to 60 s for the hub / launcher PIDs of child.json / launcher.json */
-export async function stopService(d: Pick<RestoreDeps, 'host' | 'home' | 'log' | 'wallNow' | 'monoNow' | 'pidIsHub' | 'sleep'>): Promise<void> {
-  await d.host.service.stop();
-  const runDir = join(d.home, 'run');
+type ServiceDeps = Pick<RestoreDeps, 'host' | 'home' | 'log' | 'wallNow' | 'monoNow' | 'pidIsHub' | 'sleep'>;
+
+/**
+ * S2: stop through the service manager; wait up to 60 s (from the request) for the service to say `stopped` (or
+ * `missing`) and for the PIDs of child.json / launcher.json whose executable is a hub or launcher binary to be gone.
+ * BR-25: a failed or cut stop call (Windows: `Stop-Service` stopped by its time limit while the hub still stops) is
+ * logged and waited out like any slow stop.
+ */
+export async function stopService(d: ServiceDeps): Promise<void> {
   const started = d.monoNow();
+  let stopError: string | undefined;
+  try {
+    await d.host.service.stop();
+  } catch (error) {
+    stopError = (error as Error).message;
+    d.log({ level: 40, time: d.wallNow(), msg: 'service_stop_failed', err: stopError });
+  }
+  const runDir = join(d.home, 'run');
   for (;;) {
     const pids = [
       readRunFile(join(runDir, 'child.json'), ChildJsonSchema, { log: d.log, now: d.wallNow })?.pid,
       readRunFile(join(runDir, 'launcher.json'), LauncherJsonSchema, { log: d.log, now: d.wallNow })?.pid,
     ].filter((p): p is number => p !== undefined && d.pidIsHub(p));
-    if (pids.length === 0) return;
-    if (d.monoNow() - started >= SERVICE_WAIT_MS) throw new StageFailure('RESTORE_HUB_RUNNING', 'the hub service could not be stopped', { pids });
+    const state = await serviceState(d);
+    if (pids.length === 0 && (state === 'stopped' || state === 'missing')) return;
+    if (d.monoNow() - started >= SERVICE_WAIT_MS) {
+      throw new StageFailure('RESTORE_HUB_RUNNING', 'the hub service could not be stopped', { pids, state, ...(stopError === undefined ? {} : { stop_error: stopError }) });
+    }
     await d.sleep(POLL_MS);
   }
 }
 
-async function startIfStopped(d: RestoreDeps): Promise<void> {
-  if ((await d.host.service.state()) === 'stopped') await d.host.service.start();
+/** the service manager's state; a failed query reads as `unknown` (waited on, never started over) */
+async function serviceState(d: Pick<RestoreDeps, 'host'>): Promise<string> {
+  try {
+    return await d.host.service.state();
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** BR-25: start the service when it is `stopped`; a `stopping` one is waited for (up to S2's 60 s) and then started */
+export async function startIfStopped(d: Pick<RestoreDeps, 'host' | 'monoNow' | 'sleep'>): Promise<void> {
+  const started = d.monoNow();
+  let state = await serviceState(d);
+  while ((state === 'stopping' || state === 'unknown') && d.monoNow() - started < SERVICE_WAIT_MS) {
+    await d.sleep(POLL_MS);
+    state = await serviceState(d);
+  }
+  if (state === 'stopped') await d.host.service.start();
 }
 
 // ---------------------------------------------------------------- helpers
@@ -866,14 +917,56 @@ async function typed(d: RestoreDeps, id: string, text: string, expected: string)
   if (answer.trim() !== expected) throw new StageFailure('restore_refused', `"${expected}" was not typed`);
 }
 
-async function decryptJson(file: string, key: Buffer): Promise<Record<string, unknown>> {
-  const tmp = `${file}.${process.pid}.json`;
+const PLAIN_PREFIX = 'restore-config-';
+
+/** BR-25 (R1-17, H-2): into `<home>/tmp/` as S3 decrypts into the home, never beside the backup (the USB stick) */
+async function decryptJson(d: RestoreDeps, file: string, key: Buffer): Promise<Record<string, unknown>> {
+  const dir = join(d.home, 'tmp');
+  ensureDir(dir);
+  const tmp = join(dir, `${PLAIN_PREFIX}${process.pid}.json`);
   try {
     await decryptFile(file, tmp, key);
+    d.checkpoint('R.config.decrypted');
     return JSON.parse(readFileSync(tmp, 'utf8')) as Record<string, unknown>;
   } finally {
     rmSync(tmp, { force: true });
   }
+}
+
+/** a decrypted config left by a cut in `<home>/tmp/` */
+function removePlainLeftovers(home: string): void {
+  const dir = join(home, 'tmp');
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) if (name.startsWith(PLAIN_PREFIX)) rmSync(join(dir, name), { force: true });
+}
+
+/** BR-25: every file the command names exists, is a file and can be read — checked before S1 */
+function checkInputFiles(a: Exclude<RestoreArgs, { kind: 'abort' }>): void {
+  for (const file of a.kind === 'pair' ? [a.db, a.config] : [a.file]) {
+    let isFile: boolean;
+    try {
+      isFile = statSync(file).isFile();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT' || (error as NodeJS.ErrnoException).code === 'ENOTDIR') {
+        refuse('restore_file_missing', `the file ${file} does not exist: check the path`, { file });
+      }
+      refuse('restore_file_unreadable', `the file ${file} cannot be read`, { file });
+    }
+    if (!isFile!) refuse('restore_file_unreadable', `${file} is not a file`, { file });
+    try {
+      closeSync(openSync(file, 'r'));
+    } catch {
+      refuse('restore_file_unreadable', `the file ${file} cannot be read`, { file });
+    }
+  }
+}
+
+/** BR-25: an error that is not one of the restore's own → `restore_refused` with its text */
+function asStageFailure(error: unknown): StageFailure {
+  if (error instanceof StageFailure) return error;
+  const e = error as NodeJS.ErrnoException;
+  if (e?.code === 'ENOSPC') return new StageFailure('restore_disk_space', 'not enough disk space');
+  return new StageFailure('restore_refused', `unexpected error: ${e?.message ?? String(error)}`, e?.code === undefined ? undefined : { code: e.code });
 }
 
 function ensureDir(dir: string): void {

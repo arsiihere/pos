@@ -8,10 +8,10 @@ import type { Host } from '../host/types.js';
 import { consoleAsk } from '../lib/ask.js';
 import { decryptFile } from '../lib/crypto-file.js';
 import { ulidGen } from '../lib/ids.js';
-import { hubPid, ipcService, readKey, report, runAsRootParent, takeLock, type CommandEnv } from './command.js';
+import { hubPid, ipcService, migrationsCount, readKey, report, runAsRootParent, takeLock, type CommandEnv } from './command.js';
 import { EMPTY_PRIOR, JournalSchema, mergePrior, readRunFile, removeFile, UpgradeJsonSchema, writeJson, type Log, type Prior } from './files.js';
 import { copyDbSet, dataSets, readDbFacts, restoredJsonPrior, type DbFacts } from './inspect.js';
-import { RestoreExit, StageFailure, stopService, type RestoreResult } from './restore.js';
+import { RestoreExit, StageFailure, startIfStopped, stopService, type RestoreResult } from './restore.js';
 
 // 10 v0.21 BR-7 (A24f, HA11-6, HA13-4): RB-7's support step as one developer-only command, until L-14.
 //   pos-hub support use-folder <dir> <db.enc> <config.enc> [--key-file <file>]   (the key file is for tests only, A6h)
@@ -25,6 +25,9 @@ import { RestoreExit, StageFailure, stopService, type RestoreResult } from './re
 // newest event time>, prior }` into <dir>; `config.json` with only `data_dir` changed (A9a); as the last steps
 // `run/upgrade.json` when it says `going_back`, then `run/restore-in-progress`; start the service. Always held: the
 // hub sells nothing until Confirm with the paper numbers (A24e).
+// v0.22 BR-25 (R1-20): the folder's `user_version` ≤ this build's migrations_count is checked with the other refusals,
+// before the stop (`RESTORE_BUILD_TOO_OLD`); any refusal or error after the stop starts the service again (on whichever
+// folder the config then names) and ends with the JSON result line.
 
 export const SUPPORT_USAGE = 'usage: pos-hub support use-folder <dir> <db.enc> <config.enc>';
 
@@ -134,55 +137,75 @@ async function useFolder(env: CommandEnv, p: Parsed, log: Log, key: () => Promis
     if (chosenBefore === null || !chosenBefore.branches.includes(branch!) || chosenBefore.newest === null) {
       refuse('support_folder_unreadable', `${p.dir}: its DB cannot be read, or is not of branch ${branch}`);
     }
+    if (chosenBefore!.user_version > migrationsCount()) {
+      refuse('RESTORE_BUILD_TOO_OLD', 'this build is older than the folder: install a newer build first', { user_version: chosenBefore!.user_version, migrations_count: migrationsCount() });
+    }
     // S2: the service stopped (a running hub never writes the folder while it is read)
     const sleep = env.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    const svc = { host, home, log, wallNow: env.wallNow, monoNow: env.monoNow, pidIsHub: env.pidIsHub ?? ((pid: number) => hubPid(env, pid)), sleep };
     try {
-      await stopService({ host, home, log, wallNow: env.wallNow, monoNow: env.monoNow, pidIsHub: env.pidIsHub ?? ((pid) => hubPid(env, pid)), sleep });
+      await stopService(svc);
     } catch (error) {
+      await startIfStopped(svc); // BR-25: a refused stop never leaves the hub stopped
       if (error instanceof StageFailure) refuse(error.msg, error.reason, error.details);
       throw error;
     }
-    // prior: every data folder of the PC (through copies, as S4) and the pair
-    let prior: Prior = mergePrior({ ...EMPTY_PRIOR, unread: [] }, pair!.prior);
-    let chosen: DbFacts | null = null;
-    for (const set of sets) {
-      prior = mergePrior(prior, restoredJsonPrior(set).prior);
-      const db = join(set, 'hub.sqlite');
-      if (!existsSync(db) || statSync(db).size === 0) continue;
-      const copyDir = join(tmp, `check-${basename(set)}`);
-      try {
-        const facts = factsOrNull(copyDbSet(set, copyDir));
-        if (facts === null) prior = mergePrior(prior, { ...EMPTY_PRIOR, unread: [basename(set)] });
-        else if (facts.branches.includes(branch!)) prior = mergePrior(prior, facts.prior);
-        if (resolve(set) === p.dir) chosen = facts;
-      } finally {
-        rmSync(copyDir, { recursive: true, force: true });
-      }
+    try {
+      return await afterStop(env, p, log, { sets, branch: branch!, pair: pair!, tmp });
+    } catch (error) {
+      await startIfStopped(svc); // BR-25: a late refusal or error starts the service again
+      if (error instanceof RestoreExit) throw error;
+      const e = error as NodeJS.ErrnoException;
+      throw new RestoreExit(2, 'restore_refused', `unexpected error: ${e?.message ?? String(error)}`, e?.code === undefined ? undefined : { code: e.code });
     }
-    if (chosen === null || chosen.newest === null) return refuse('support_folder_unreadable', `${p.dir}: its DB cannot be read`);
-    const restoreId = ulidGen({ branchNow: env.wallNow }).next().toLowerCase();
-    writeJson(
-      join(p.dir, 'restored.json'),
-      { restore_id: restoreId, mode: 'pair', hold: true, backup_max_seq: chosen.max_seq, backup_at: chosen.newest.recorded_at, prior },
-      host,
-    );
-    // A9a: the present config, only data_dir changed (re-read right before the write, A6i)
-    const fresh = readConfigRaw(env.configPath);
-    writeHubConfigAtomic(env.configPath, { ...fresh.raw, data_dir: p.dir } as HubConfig, undefined, host);
-    // the last steps (A24f (3), HA13-4): a going_back upgrade.json, then the restore journal
-    const runDir = join(home, 'run');
-    const upgrade = readRunFile(join(runDir, 'upgrade.json'), UpgradeJsonSchema, { log, now: env.wallNow });
-    if (upgrade?.phase === 'going_back') removeFile(join(runDir, 'upgrade.json'), host);
-    if (existsSync(join(runDir, 'restore-in-progress'))) {
-      readRunFile(join(runDir, 'restore-in-progress'), JournalSchema, { log, now: env.wallNow }); // A6j: a bad one is renamed and logged
-      removeFile(join(runDir, 'restore-in-progress'), host);
-    }
-    await host.service.start();
-    env.out.write(`The hub starts on ${p.dir}, held: confirm the receipt numbers on admin home (Confirm the restore).\n`);
-    return { code: 0, msg: 'support_use_folder_done', details: { data_dir: p.dir, restore_id: restoreId } };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+/** after S2: prior, restored.json, the config switch, the last steps, the start */
+async function afterStop(env: CommandEnv, p: Parsed, log: Log, o: { sets: string[]; branch: string; pair: DbFacts; tmp: string }): Promise<RestoreResult> {
+  const { home, host } = env;
+  const { sets, branch, pair, tmp } = o;
+  env.cut?.('support.stopped');
+  // prior: every data folder of the PC (through copies, as S4) and the pair
+  let prior: Prior = mergePrior({ ...EMPTY_PRIOR, unread: [] }, pair.prior);
+  let chosen: DbFacts | null = null;
+  for (const set of sets) {
+    prior = mergePrior(prior, restoredJsonPrior(set).prior);
+    const db = join(set, 'hub.sqlite');
+    if (!existsSync(db) || statSync(db).size === 0) continue;
+    const copyDir = join(tmp, `check-${basename(set)}`);
+    try {
+      const facts = factsOrNull(copyDbSet(set, copyDir));
+      if (facts === null) prior = mergePrior(prior, { ...EMPTY_PRIOR, unread: [basename(set)] });
+      else if (facts.branches.includes(branch)) prior = mergePrior(prior, facts.prior);
+      if (resolve(set) === p.dir) chosen = facts;
+    } finally {
+      rmSync(copyDir, { recursive: true, force: true });
+    }
+  }
+  if (chosen === null || chosen.newest === null) return refuse('support_folder_unreadable', `${p.dir}: its DB cannot be read`);
+  const restoreId = ulidGen({ branchNow: env.wallNow }).next().toLowerCase();
+  writeJson(
+    join(p.dir, 'restored.json'),
+    { restore_id: restoreId, mode: 'pair', hold: true, backup_max_seq: chosen.max_seq, backup_at: chosen.newest.recorded_at, prior },
+    host,
+  );
+  // A9a: the present config, only data_dir changed (re-read right before the write, A6i)
+  const fresh = readConfigRaw(env.configPath);
+  writeHubConfigAtomic(env.configPath, { ...fresh.raw, data_dir: p.dir } as HubConfig, undefined, host);
+  // the last steps (A24f (3), HA13-4): a going_back upgrade.json, then the restore journal
+  const runDir = join(home, 'run');
+  const upgrade = readRunFile(join(runDir, 'upgrade.json'), UpgradeJsonSchema, { log, now: env.wallNow });
+  if (upgrade?.phase === 'going_back') removeFile(join(runDir, 'upgrade.json'), host);
+  if (existsSync(join(runDir, 'restore-in-progress'))) {
+    readRunFile(join(runDir, 'restore-in-progress'), JournalSchema, { log, now: env.wallNow }); // A6j: a bad one is renamed and logged
+    removeFile(join(runDir, 'restore-in-progress'), host);
+  }
+  await host.service.start();
+  env.out.write(`The hub starts on ${p.dir}, held: confirm the receipt numbers on admin home (Confirm the restore).\n`);
+  return { code: 0, msg: 'support_use_folder_done', details: { data_dir: p.dir, restore_id: restoreId } };
 }
 
 function factsOrNull(path: string): DbFacts | null {

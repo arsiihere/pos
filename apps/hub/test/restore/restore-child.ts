@@ -10,11 +10,13 @@ import { fakePidIsHub, serviceHost } from './fake-service';
 // T14_CUT=<point> kills this process with a real SIGKILL at that checkpoint (T14_CUT_NTH=n: at its n-th pass). The
 // production entry (src/cli.ts) passes no cut hook. Time: the waits of S2 / S8 run on a virtual monotonic clock (each
 // sleep advances it by its full length and waits 1 / 50 of it), so "5 min without a child" ends in seconds.
-// T14_WORKER=1 runs as A24-L's worker. `support …` runs `pos-hub support …` (10 v0.21 BR-7) instead of restore.
+// T14_WORKER=1 runs as A24-L's worker. T14_THROW=<point>: a raw error at that checkpoint (BR-25). `support …` runs `pos-hub support …` (10 v0.21 BR-7) instead of restore.
 
 const home = process.env.POS_HUB_HOME!;
 const configPath = process.env.POS_HUB_CONFIG!;
 const cutAt = process.env.T14_CUT;
+// 10 v0.22 BR-25: T14_THROW=<point> throws a raw (non-restore) error at that checkpoint
+const throwAt = process.env.T14_THROW;
 let cutPasses = Number(process.env.T14_CUT_NTH ?? '1');
 let virtual = 0;
 const wallNow = (): number => Number(process.env.T14_WALL ?? '1762000000000') + virtual;
@@ -35,6 +37,7 @@ const env = {
   cut: (point: string) => {
     process.stdout.write(`cut-point ${point}\n`);
     if (point === cutAt && (cutPasses -= 1) === 0) process.kill(process.pid, 'SIGKILL');
+    if (point === throwAt) throw Object.assign(new Error(`EIO: i/o error, injected at ${point}`), { code: 'EIO' });
   },
   pidIsHub: (pid: number) => fakePidIsHub(home, pid),
   asRoot: process.env.T14_ROOT === '1',

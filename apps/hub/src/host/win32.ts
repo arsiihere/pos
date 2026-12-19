@@ -21,6 +21,7 @@ import {
   SERVICE_START,
   SERVICE_STATE,
   SERVICE_STOP,
+  SERVICE_STOP_TIMEOUT_MS,
   parseAntivirus,
   parseBackupVolume,
   parseDiskEncryption,
@@ -120,7 +121,7 @@ export function createWin32Host(deps: Win32HostDeps = {}): Host {
         await runPs(exec, SERVICE_START);
       },
       async stop() {
-        await runPs(exec, SERVICE_STOP);
+        await runPs(exec, SERVICE_STOP, undefined, SERVICE_STOP_TIMEOUT_MS); // BR-25: not the 10 s query limit
       },
       async state() {
         return parseServiceState(await runPs(exec, SERVICE_STATE));

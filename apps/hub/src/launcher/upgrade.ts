@@ -806,7 +806,8 @@ function installingOf(up: UpgradeState): UpgradeState {
   return rest;
 }
 
-function isLauncherExe(os: HostOs, launcherDir: string, exe: string): boolean {
+/** A6a step 2: `exe` lies in the launcher's folder (or its `.prev`); also S2 of a restore (10 v0.22 BR-25) */
+export function isLauncherExe(os: HostOs, launcherDir: string, exe: string): boolean {
   const norm = (p: string): string => (os === 'win32' ? p.toLowerCase() : p);
   const sep = os === 'win32' ? '\\' : '/';
   return [launcherDir, `${launcherDir}.prev`].some((dir) => norm(exe).startsWith(norm(dir) + sep));

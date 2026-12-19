@@ -11,6 +11,8 @@ import type { Exec, HostCheck, NicKind, ServiceState } from './types.js';
 export const PS_FILE = 'powershell.exe';
 export const PS_ARGS = ['-NoProfile', '-NonInteractive', '-Command'] as const;
 export const PS_TIMEOUT_MS = 10_000;
+/** 10 v0.22 BR-25 (R1-8): `Stop-Service` waits for the hub's whole stop (A5a up to ~30 s); S2 allows it 60 s */
+export const SERVICE_STOP_TIMEOUT_MS = 60_000;
 
 /** A26: the adapters, for the setup tiles */
 export const NET_ADAPTERS = 'Get-NetAdapter | Select-Object Name, PhysicalMediaType, Virtual | ConvertTo-Json -Compress';
@@ -155,10 +157,10 @@ export function parseDiskEncryption(value: unknown): HostCheck {
   return { id: 'disk_encryption', level: 'amber', detail: 'encryption state not read' };
 }
 
-/** runs one constant command; the trimmed stdout parsed as JSON (empty → null) */
-export async function runPs(exec: Exec, command: string, env?: Record<string, string>): Promise<unknown> {
+/** runs one constant command; the trimmed stdout parsed as JSON (empty → null); 10 s unless `timeoutMs` */
+export async function runPs(exec: Exec, command: string, env?: Record<string, string>, timeoutMs: number = PS_TIMEOUT_MS): Promise<unknown> {
   const { stdout } = await exec(PS_FILE, [...PS_ARGS, command], {
-    timeout: PS_TIMEOUT_MS,
+    timeout: timeoutMs,
     env: env === undefined ? undefined : { ...process.env, ...env },
   });
   const text = stdout.trim();

@@ -1,12 +1,14 @@
 /// <reference types="node" />
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, readlinkSync, statfsSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statfsSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parseKeyCode } from '../backup/key-code.js';
+import { defaultExePath, isHubExe } from '../launcher/run.js';
+import { defaultLauncherDir, isLauncherExe } from '../launcher/upgrade.js';
 import type { Host, ServiceState } from '../host/types.js';
 import { consoleAsk, folderAsk, type Ask } from '../lib/ask.js';
 import { appPath, BUNDLED } from '../lib/app-path.js';
@@ -143,7 +145,7 @@ export async function runRestoreCommand(argv: string[], env: CommandEnv): Promis
       wallNow: env.wallNow,
       monoNow: env.monoNow,
       sleep: env.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
-      migrationsCount: readdirSync(appPath('db/migrations')).filter((n) => n.endsWith('.sql')).length,
+      migrationsCount: migrationsCount(),
       newId: (() => {
         const ids = ulidGen({ branchNow: env.wallNow });
         return () => ids.next().toLowerCase();
@@ -241,16 +243,23 @@ export function pidAlive(pid: number): boolean {
   }
 }
 
-// A6a step 2: alive and its executable is app/<v>/bin/node (Linux) or the launcher's node; Windows: alive only
-export function hubPid(env: CommandEnv, pid: number): boolean {
+/** this build's migrations_count (S3, S7a; BR-25 `use-folder`) */
+export function migrationsCount(): number {
+  return readdirSync(appPath('db/migrations')).filter((n) => n.endsWith('.sql')).length;
+}
+
+/**
+ * A6a step 2's rule for S2 (10 v0.22 BR-25, R1-16, both OSes): alive and its executable is `app/<v>/pos-hub.exe`
+ * (Windows, via the launcher's `Get-Process` path) or `app/<v>/bin/node` (Linux), or lies in the launcher's folder.
+ * A PID reused by another program, or one whose path cannot be read, is not the hub.
+ */
+export function hubPid(env: Pick<CommandEnv, 'home' | 'host'>, pid: number, exePath: (pid: number) => string | null = defaultExePath(env.host.os)): boolean {
   if (!pidAlive(pid)) return false;
-  if (env.host.os !== 'linux') return true;
-  try {
-    const exe = readlinkSync(`/proc/${pid}/exe`);
-    return (exe.startsWith(join(env.home, 'app')) && exe.endsWith('/bin/node')) || exe.startsWith('/usr/lib/pos-hub/launcher/');
-  } catch {
-    return false;
-  }
+  const os = env.host.os;
+  const exe = exePath(pid);
+  if (exe === null) return false;
+  const app = (os === 'win32' ? win32 : posix).join(env.home, 'app');
+  return isHubExe(os, app, exe) || isLauncherExe(os, defaultLauncherDir(os), exe);
 }
 
 /** S8: the running hub's own command prints the link (M72) */

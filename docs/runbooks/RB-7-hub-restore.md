@@ -92,7 +92,11 @@ one with the highest date and time in the name; both files of the pair have the 
 
 **Reading the last line.** The restore always ends with one line like
 `{"level":50,"time":…,"msg":"RESTORE_HUB_RUNNING","reason":"the hub service could not be stopped"}`. The word after
-`"msg":` says what happened; find it in §6. `"msg":"restored"` = success.
+`"msg":` says what happened; find it in §6. `"msg":"restored"` = success. A refusal or an error before the restore
+switched to the backup changes nothing and starts the hub again (BR-25): the old hub keeps working.
+**If a restore will not go on** ("another restore is unfinished", a mistyped path from an earlier try, any message you
+cannot fix): type `pos-hub restore --abort`, Enter. Before the switch it removes what the restore made and starts
+the hub again; after the switch it refuses (`RESTORE_SWITCHED`) and changes nothing. Then start again from step 3.
 
 ## 5. The hold and Confirm (A24d, A24e)
 
@@ -156,6 +160,8 @@ A manager who may close the business day signs in (the link from §4 step 9), an
 | `not_operator` "refusing to run: not the hub operator" | The Terminal is not "Admin". | §4 step 1 again. |
 | `'pos-hub' is not recognized…` (Windows text to confirm) | The hub is not installed, or the Terminal was opened before the install. | Install (RB-5 §4), open a new Terminal (Admin). |
 | `usage` | The command line is wrong. | Two file paths, each in quotes, nothing else. |
+| `restore_file_missing` "the file <path> does not exist: check the path" | A typo in a path, or the stick is not in. Nothing changed; the hub runs as before. | Copy both paths again (§4 step 2), run again. |
+| `restore_file_unreadable` "the file <path> cannot be read" / "<path> is not a file" | A folder instead of the file, or the stick is failing. Nothing changed. | Copy the path of the file itself; another stick port; else the same pair from the old PC's `backups` folder. |
 | `OPERATOR_BUSY` "… is running: close that window, then run again" | Another window (a restore or the installer) is working on the hub. | Close / finish that window, run again. |
 | `restore_key_invalid` "the key does not match its check group: type it again from the key card" | A typo in the key. | Run again, type carefully. |
 | `restore_key_invalid` "this is not the key of the restored backup" | Another key than the first try. | Use the key card of this branch. |
@@ -166,8 +172,11 @@ A manager who may close the business day signs in (the link from §4 step 9), an
 | `restore_disk_space` "not enough disk space" | The PC is too full. | Free space (not in `C:\ProgramData\PosHub`), run again. |
 | `restore_refused` ""OLD HUB IS OFF" was not typed" (or "DAMAGED", or the number) | You typed something else. Nothing was changed; the hub runs as before. | Run again when ready (or call support, §1 question 2). |
 | `restore_no_answer` | No answer was given. Nothing changed. | Run again. |
-| `RESTORE_HUB_RUNNING` "the hub service could not be stopped" / "the hub is still starting" | The hub did not stop in 60 s. | Wait 2 minutes, run again. Again → restart the PC, run again. |
-| `RESTORE_UNFINISHED` "the restore has switched: run the same restore again to finish it" / "another restore is unfinished: run it again with the same files, or `--abort`" | A restore was cut (power, window closed). | Run **the same command with the same two files** again. |
+| `RESTORE_HUB_RUNNING` "the hub service could not be stopped" / "the hub is still starting" | The hub did not stop in 60 s. Nothing changed; the hub is started again. | Wait 2 minutes, run again. Again → restart the PC, run again. |
+| `restore_refused` "unexpected error: …" | Something failed while the restore was preparing (before the switch). Nothing of the hub's data changed; the hub is started again. | Run again. Again → the next newest pair; still → call support with the line. |
+| `restore_failed` "…: run the same restore again, or `pos-hub restore --abort`" | An unexpected error. | Run the same command again. If it then says `RESTORE_UNFINISHED` "another restore is unfinished" → `pos-hub restore --abort`, then run again. Again → call support with the line. |
+| `RESTORE_UNFINISHED` "the restore has switched: run the same restore again to finish it" | A restore was cut after the switch (power, window closed). | Run **the same command with the same two files** again. |
+| `RESTORE_UNFINISHED` "another restore is unfinished: run it again with the same files, or `--abort`" | A restore was cut before the switch, or an earlier try used other files (a typo). | Run the same command with the same two files again; if you do not have them or it repeats: `pos-hub restore --abort`, Enter, then run the restore again. |
 | `RESTORE_UNFINISHED` "run `pos-hub restore --abort`" | An abort was cut. | Type `pos-hub restore --abort`, Enter. Then start again. |
 | `RESTORE_SWITCHED` "the restore has already switched to the backup; run the same restore again to finish it" | You typed `--abort` after the restore had already switched. Nothing changed. | Run the same restore again (it only goes forward). |
 | `restore_not_ready` "The hub did not become ready in time. Run the same restore again (it continues), or install a fixed build first." | The hub did not start on the restored data. | Run the same command again. Again → call support. |
@@ -230,6 +239,10 @@ always holds the hub (`hold: true`): it sells nothing until Confirm with the pap
    - `restore_config_unreadable` → the config has no branch yet (a restore cut before its config write): run the same
      restore again (§4) instead.
    - `RESTORE_HUB_RUNNING` → the service did not stop in 60 s: §6.
+   - `RESTORE_BUILD_TOO_OLD` → the folder was written by a newer build than the one installed: install that build
+     first (BR-25; checked before the service stops).
+   - `restore_refused` "unexpected error: …" after the service stopped → the service is started again on the folder
+     `config.json` names (BR-25). Fix the cause from the text, run again.
 4. Admin home shows the restore banner and "Confirm the restore"; the manager does §5 with the paper numbers.
 5. Only to clear an open go-back for a pair restore (§7 step 3), without changing folders: with the service stopped
    (`sc.exe stop PosHub`), remove `run\upgrade.json` when it says `going_back`, start the service, then the pair restore (§4):
