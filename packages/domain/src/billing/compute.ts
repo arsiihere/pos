@@ -35,6 +35,11 @@ export interface ComputeLine {
   base_minor: number;
   /** The line's tax profile (01a tax class, `ItemAdded.tax_class_id`); null = untaxed. */
   tax_profile_id: string | null;
+  /**
+   * ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-1 (a), 12 CH-3): false = the line takes no share of the whole-bill discount
+   * (the delivery charge line); absent = true.
+   */
+  discountable?: boolean;
 }
 
 /** One rate row of a tax (row A-1 `jurisdiction_tax_rates`, overrides already applied by the snapshot). */
@@ -1331,7 +1336,8 @@ export function spreadLineTaxes(input: ComputeSplitInput): ComputeLineTaxes {
 
 /** Each open line's discount share (§3.5 (2), B7, R3). */
 function discountShares(lines: readonly ComputeLine[], discount: ComputeDiscount | null): bigint[] {
-  const bases = lines.map((l) => BigInt(l.base_minor));
+  // ⚠️ 05 v1.0.99 BL-1 (a): a non-discountable line counts as base 0 in the percent base and every cap
+  const bases = lines.map((l) => (l.discountable === false ? 0n : BigInt(l.base_minor)));
   if (discount === null) return bases.map(() => 0n);
   if (discount.frozen === null) {
     const sum = bases.reduce((a, b) => a + b, 0n);
