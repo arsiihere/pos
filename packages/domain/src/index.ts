@@ -21,6 +21,8 @@ export * from './phone.js';
 export * from './customer-card.js';
 // ⚠️ Changed by 12 v1.3 (CR-6): the pure delivery charge
 export * from './delivery/charge.js';
+// ⚠️ 12 v1.5 DR-10: printable delivery texts
+export * from './delivery/printable.js';
 export * from './billing/index.js';
 export * from './inventory/index.js';
 export * from './owner-view/index.js'; // 07 v0.9.1 §5.3

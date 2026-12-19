@@ -95,8 +95,15 @@ function ready(order_id: string): void {
   );
 }
 
-const dispatch = (order_ids: string[], o: { rider?: string; float_minor?: number; trip_id?: string } = {}) =>
-  h.call(dispatcher(), 'DispatchTrip', { trip_id: o.trip_id ?? ulid(), rider_staff_id: o.rider ?? 'S_D_RIDER', order_ids, ...(o.float_minor === undefined ? {} : { float_minor: o.float_minor }) });
+// ⚠️ 12 v1.5 R-1 (owner 12-Q45): a rider is marked in (DR-15 #15) before he is dispatched
+const RIDERS = ['S_D_RIDER', 'S_D_RIDER2'];
+const markIn = async (rider: string) => {
+  if (RIDERS.includes(rider)) ok(await h.call(dispatcher(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: rider, present: true }));
+};
+const dispatch = async (order_ids: string[], o: { rider?: string; float_minor?: number; trip_id?: string } = {}) => {
+  await markIn(o.rider ?? 'S_D_RIDER');
+  return h.call(dispatcher(), 'DispatchTrip', { trip_id: o.trip_id ?? ulid(), rider_staff_id: o.rider ?? 'S_D_RIDER', order_ids, ...(o.float_minor === undefined ? {} : { float_minor: o.float_minor }) });
+};
 const keyState = (root: string) => db().prepare('SELECT state, trip_id, rider_staff_id FROM delivery_keys WHERE root_order_id = ?').get(root);
 
 describe('[12 #2] DispatchTrip', () => {

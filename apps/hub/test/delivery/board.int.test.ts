@@ -155,6 +155,7 @@ describe('[12 Q1, test 34] delivery-board', () => {
     for (const x of [a, b, c]) cookAndReady(x.order_id);
     expect(board().body.data.deliveries.map((x) => x.ready)).toEqual([{ points_ready: 1, points: 1 }, { points_ready: 1, points: 1 }, { points_ready: 1, points: 1 }]);
     const trip_id = ulid();
+    ok(await h.call(desk(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true })); // 12 v1.5 R-1 (12-Q45)
     ok(await h.call(desk(), 'DispatchTrip', { trip_id, rider_staff_id: 'S_D_RIDER', order_ids: [a.order_id, b.order_id, c.order_id] }));
     ok(await h.call(desk(), 'MarkDeliveryDelivered', { order_id: a.order_id, trip_id }));
     ok(await h.call(desk(), 'MarkDeliveryCameBack', { order_id: b.order_id, trip_id, came_back_id: ulid(), reason: 'wrong_address' }));

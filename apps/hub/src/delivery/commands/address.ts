@@ -12,6 +12,8 @@ import { deliveryChargeLocked } from '../../billing/delivery-locks.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { savedAddress } from '../../customers/exports.js';
+import { requirePrintable } from '../../orders/delivery-submit.js';
+import { requireAreaNotPaused } from '../pauses.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 
 export const SetDeliveryAddressPayload = z
@@ -61,6 +63,9 @@ export const SetDeliveryAddress = defineCommand({
     if (k.state !== 'waiting' && k.state !== 'came_back') throw new DomainError('DELIVERY_NOT_EDITABLE', { order_id: p.order_id, state: k.state });
     const area = delivery.areas.find((a) => a.area_id === p.area_id && a.is_active);
     if (area === undefined) throw new DomainError('DELIVERY_AREA_INVALID', { area_id: p.area_id });
+    // ⚠️ 12 v1.5 DR-10: printable texts; DR-5: a paused area refuses (1)
+    requirePrintable([['address_text', p.address_text], ['landmark', p.landmark]]);
+    requireAreaNotPaused(db, area.area_id, ctx.clock.branchNow());
     let saved: { address_text: string; landmark: string | null } | null = null;
     if (p.address_id !== undefined) {
       const a = k.customer_id === null ? null : savedAddress(ctx, k.customer_id, p.address_id); // 0–1

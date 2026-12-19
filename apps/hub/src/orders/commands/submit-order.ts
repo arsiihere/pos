@@ -388,7 +388,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
   const delivered =
     root === null || link === null || charge === undefined || promised_at === null
       ? null
-      : deliveryDrafts(ctx, { root, order_id: payload.order_id, customer_id: link.customer_id, charge_line_id: charge.order_item_id, charge_minor: charge.line_total_minor ?? 0, promised_at, business_date });
+      : deliveryDrafts(ctx, { root, order_id: payload.order_id, customer_id: link.customer_id, charge_line_id: charge.order_item_id, charge_minor: charge.line_total_minor ?? 0, promised_at, business_date, due_minor: itemAdded.reduce((sum, a) => sum + (a.line_kind === 'deal_part' ? 0 : (a.line_total_minor ?? 0)), 0) });
   const events: EventDraft[] = [
     ...lockDrafts,
     onOrder('OrderPlaced', placed),

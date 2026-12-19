@@ -2,13 +2,24 @@
 // in the §3.3 order — gate, area, pay plan, pickup, customer, blacklist / permit, saved address — then the drafts that
 // follow 02b's batch (13's address save, `DeliveryDetailsSet`, `BlacklistedCodUsed`) and the hub-state texts. The gate
 // is `deps.deliveryBillingReady` (default off until 12 task 10; tests turn it on) ∧ the branch's `delivery.enabled`.
-import { deliveryCharge, DomainError } from '@pos/domain';
+import { deliveryCharge, DomainError, isPrintableText } from '@pos/domain';
 import { BlacklistedCodUsed, BlacklistedCodUsedPayload, DeliveryDetailsSet, DeliveryDetailsSetPayload, draftOf, type BranchConfig, type EventDraft, type SnapshotDelivery } from '@pos/events';
 import { z } from 'zod';
 import { branchCanCredit, deliveryChargeLocked } from '../billing/delivery-locks.js';
 import type { CommandCtx } from '../commands/registry.js';
 import { addressDrafts, blacklistState, customerOfPhone, savedAddress, writeCustomerTexts, type KnownCustomer } from '../customers/exports.js';
+import { requireAreaNotPaused } from '../delivery/pauses.js';
 import type { SubmitInput } from './contracts.js';
+
+/**
+ * ⚠️ 12 v1.5 DR-10: texts the receipt printer can print, else 400 VALIDATION_FAILED `{ path, message: 'not_printable' }`
+ * (checked in the handler: the fields are hashOmit, so a Zod issue there would carry only its code). 0 statements.
+ */
+export function requirePrintable(fields: ReadonlyArray<[path: string, text: string | null | undefined]>): void {
+  for (const [path, text] of fields) {
+    if (text !== null && text !== undefined && !isPrintableText(text)) throw new DomainError('VALIDATION_FAILED', { issues: [{ path, message: 'not_printable' }] });
+  }
+}
 
 /** §6.1 #1 `delivery` (D3-B2: no buyer_id). `address_id` xor `address_text` is checked with the order's shape. */
 export const DeliveryPayload = (Phone: z.ZodType<string, string>) =>
@@ -26,6 +37,8 @@ export const DeliveryPayload = (Phone: z.ZodType<string, string>) =>
       note: z.string().trim().max(200).optional(),
       deliver_at_ms: z.number().int().optional(),
       cod_override_alert_id: z.string().min(1).optional(),
+      // ⚠️ 12 v1.5 DR-3: COD tender ("they give Rs X"), ≥ the key's cash due at submit
+      pays_with_minor: z.number().int().min(0).optional(),
     })
     .strict();
 export type DeliveryInput = {
@@ -41,6 +54,7 @@ export type DeliveryInput = {
   note?: string;
   deliver_at_ms?: number;
   cod_override_alert_id?: string;
+  pays_with_minor?: number;
 };
 
 /** §3.3 row 1: the billing gate and the branch setting; either off → `409 DELIVERY_DISABLED`. 0 statements. */
@@ -84,9 +98,17 @@ function permitRefusal(p: PermitRow | undefined, customer_id: string, staff_id: 
 export function deliveryRootChecks(ctx: CommandCtx, delivery: SnapshotDelivery, d: DeliveryInput): DeliveryRoot {
   const area = delivery.areas.find((a) => a.area_id === d.area_id && a.is_active);
   if (area === undefined) throw new DomainError('DELIVERY_AREA_INVALID', { area_id: d.area_id });
+  // ⚠️ 12 v1.5 DR-10: printable address and landmark
+  requirePrintable([['delivery.address_text', d.address_text], ['delivery.landmark', d.landmark]]);
+  // ⚠️ 12 v1.5 DR-5: a paused area refuses (1)
+  requireAreaNotPaused(ctx.tx.db, area.area_id, ctx.clock.branchNow());
+  // ⚠️ 12 v1.5 DR-3: a tender on COD only
+  if (d.pays_with_minor !== undefined && d.pay_plan !== 'cod') throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'delivery.pays_with_minor', message: 'cod_only' }] });
   if (d.pay_plan === 'prepaid' && !branchCanCredit(ctx.tx.db)) throw new DomainError('DELIVERY_PREPAID_UNAVAILABLE', {});
   const pickup_at_ms = d.deliver_at_ms === undefined ? null : d.deliver_at_ms - area.travel_ms;
   const known = customerOfPhone(ctx, d.phone); // 1
+  // ⚠️ 12 v1.5 DR-10: a new customer's name must print
+  if (known === null) requirePrintable([['delivery.customer_name', d.customer_name]]);
   let permit_alert_id: string | null = null;
   if (known !== null && d.pay_plan === 'cod') {
     const bl = blacklistState(ctx, known.customer_id); // 1
@@ -149,9 +171,13 @@ export function deliveryAdditionTarget(ctx: CommandCtx, order_id: string, busine
  */
 export function deliveryDrafts(
   ctx: CommandCtx,
-  o: { root: DeliveryRoot; order_id: string; customer_id: string; charge_line_id: string; charge_minor: number; promised_at: number; business_date: string },
+  o: { root: DeliveryRoot; order_id: string; customer_id: string; charge_line_id: string; charge_minor: number; promised_at: number; business_date: string; due_minor: number },
 ): { drafts: EventDraft[]; address_id: string | null; address_saved: boolean; texts: ReturnType<typeof addressDrafts>['texts'] } {
   const { d, area, saved } = o.root;
+  // ⚠️ 12 v1.5 DR-3: the tender covers the cash due at submit (nothing is paid yet: the order's own total)
+  if (d.pays_with_minor !== undefined && d.pays_with_minor < o.due_minor) {
+    throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'delivery.pays_with_minor', message: 'below_due' }] });
+  }
   const envelope = { occurred_at: ctx.clock.branchNow(), actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId };
   const drafts: EventDraft[] = [];
   let address_id = saved?.address_id ?? null;
@@ -189,6 +215,7 @@ export function deliveryDrafts(
     has_note: (d.note ?? '') !== '',
     cod_override_alert_id: o.root.permit_alert_id,
     business_date: o.business_date,
+    ...(d.pays_with_minor === undefined ? {} : { pays_with_minor: d.pays_with_minor }),
   });
   drafts.push(draftOf(DeliveryDetailsSet, { stream_type: 'delivery', stream_id: o.order_id, payload: details, ...envelope }));
   if (o.root.permit_alert_id !== null) {

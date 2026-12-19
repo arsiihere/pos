@@ -5453,6 +5453,14 @@ export const en = {
   'audit.action.delivery_charge_set': 'Delivery charge changed',
   'audit.action.blacklisted_cod_requested': 'Cash on delivery asked for a blacklisted customer',
   'audit.action.blacklisted_cod_answered': 'Cash on delivery for a blacklisted customer answered',
+  'audit.action.delivery_area_paused': 'Delivery area paused',
+  'audit.action.delivery_area_resumed': 'Delivery area opened again',
+  'audit.action.rider_slip_reprinted': 'Rider slip printed again',
+  'audit.action.delivery_pay_plan_changed': 'Delivery changed to cash at the door',
+  'audit.action.rider_marked_in': 'Rider marked in',
+  'audit.action.rider_marked_out': 'Rider marked out',
+  'audit.action.blacklist_requested': 'Blacklisting asked from a delivery',
+  'audit.action.blacklist_request_answered': 'Blacklisting request answered',
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
   'billing.desk.next_all_held': 'All waiting bills are open at another counter', // ⚠️ 05 v1.0.74 QA16-6: the automatic pick found only bills another counter is paying

@@ -1,5 +1,14 @@
 import { registerAuditAction, registerRequestAction, type AuditEvent } from '@pos/domain';
-import type { DeliveryAddressSetPayload, DeliveryCameBackPayload, LinePriceSetPayload } from '@pos/events';
+import type {
+  DeliveryAddressSetPayload,
+  DeliveryAreaPauseSetPayload,
+  DeliveryCameBackPayload,
+  DeliveryPayPlanSetPayload,
+  LinePriceSetPayload,
+  RiderMarkedInPayload,
+  RiderMarkedOutPayload,
+  RiderSlipReprintedPayload,
+} from '@pos/events';
 
 // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12), §11 task 1d: delivery's audit table, registered at this module's load (imported by
 // delivery/index.ts, which server.ts and boot import statically) before the `audit` projection is built and sealed.
@@ -28,4 +37,26 @@ registerAuditAction('LinePriceSet', (e) => {
   const p = e.payload as LinePriceSetPayload;
   if (p.reason !== 'manager') return null;
   return { action: 'delivery_charge_set', ...subject(e), order_id: e.stream_id, amount_minor: p.price_minor, detail: { order_item_id: p.order_item_id, note_id: p.note_id } };
+});
+
+// ⚠️ 12 v1.5 (04 v1.0.13 rows DR-5, DR-6, DR-7, DR-15; §11 task 11a): the design-round maps. Detail: ids only.
+registerAuditAction('DeliveryAreaPauseSet', (e) => {
+  const p = e.payload as DeliveryAreaPauseSetPayload;
+  return { action: p.until_ms === null ? 'delivery_area_resumed' : 'delivery_area_paused', subject_type: 'area', subject_id: p.area_id, detail: { until_ms: p.until_ms } };
+});
+registerAuditAction('RiderSlipReprinted', (e) => {
+  const p = e.payload as RiderSlipReprintedPayload;
+  return { action: 'rider_slip_reprinted', ...subject(e), order_id: p.order_id, detail: { reprint_id: p.reprint_id } };
+});
+registerAuditAction('DeliveryPayPlanSet', (e) => {
+  const p = e.payload as DeliveryPayPlanSetPayload;
+  return { action: 'delivery_pay_plan_changed', ...subject(e), order_id: p.order_id, detail: { pay_plan: p.pay_plan } };
+});
+registerAuditAction('RiderMarkedIn', (e) => {
+  const p = e.payload as RiderMarkedInPayload;
+  return { action: 'rider_marked_in', subject_type: 'staff', subject_id: p.rider_staff_id, detail: { business_date: p.business_date } };
+});
+registerAuditAction('RiderMarkedOut', (e) => {
+  const p = e.payload as RiderMarkedOutPayload;
+  return { action: 'rider_marked_out', subject_type: 'staff', subject_id: p.rider_staff_id, detail: { business_date: p.business_date } };
 });

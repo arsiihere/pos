@@ -25,6 +25,7 @@ import { clock12 } from '../../print/render/jobs.js';
 import { buildRiderSlipDoc, collectLines } from '../../print/render/rider-slip.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { isMarkedIn } from './attendance.js';
 
 export const DispatchTripPayload = z
   .object({
@@ -97,7 +98,7 @@ function refuse(order_id: string, reason: NotDispatchable): never {
 }
 
 /** R-1: holds `deliver-orders` (allowed) and does not hold `dispatch-delivery`. 0 statements (directory in memory). */
-function requireRider(ctx: CommandCtx, rider_staff_id: string): void {
+export function requireRider(ctx: CommandCtx, rider_staff_id: string): void {
   const rider = ctx.directory.resolve(rider_staff_id, 'deliver-orders');
   const dispatcher = ctx.directory.resolve(rider_staff_id, 'dispatch-delivery');
   const holdsDispatch = dispatcher.grant === 'allowed' || dispatcher.grant === 'requires_approval';
@@ -194,6 +195,8 @@ function dispatchTrip(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
     throw new DomainError('TRIP_ALREADY_EXISTS', { trip_id: p.trip_id });
   }
   requireRider(ctx, p.rider_staff_id);
+  // ⚠️ 12 v1.5 R-1 (owner 12-Q45): the rider is marked in for the open business day (DR-15), 1 statement
+  if (!isMarkedIn(db, p.rider_staff_id, state.business_day.business_date)) throw new DomainError('RIDER_NOT_IN', { rider_staff_id: p.rider_staff_id });
 
   // R-2 (1 + 1): the keys, then the Ready points of every order of every key
   const keys = db.prepare(KEYS).all({ ids: JSON.stringify(p.order_ids) }) as KeyRow[];

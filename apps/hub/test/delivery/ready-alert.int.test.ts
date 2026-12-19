@@ -143,6 +143,7 @@ describe('[12 test 13, K-1] the delivery bag Ready', () => {
     expect(new Set(epochs.map((e) => e.alert_id))).toEqual(new Set([a!.alert_id]));
 
     // dispatch serves every live line: the alert closes (nothing left to serve)
+    ok(await h.call(desk(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true })); // 12 v1.5 R-1 (12-Q45)
     ok(await h.call(desk(), 'DispatchTrip', { trip_id: ulid(), rider_staff_id: 'S_D_RIDER', order_ids: [root.order_id] }));
     expect(counterAlerts()).toEqual([expect.objectContaining({ alert_id: a!.alert_id, state: 'closed', close_reason: 'done' })]);
     expect(db().prepare('SELECT COUNT(*) FROM pass_bag_ready').pluck().get()).toBe(0);

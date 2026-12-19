@@ -104,7 +104,11 @@ function ready(order_id: string): void {
     ),
   );
 }
-const dispatch = (order_ids: string[], trip_id = ulid()) => h.call(dispatcher(), 'DispatchTrip', { trip_id, rider_staff_id: 'S_D_RIDER', order_ids });
+// ⚠️ 12 v1.5 R-1 (owner 12-Q45): a rider is marked in (DR-15 #15) before he is dispatched
+const dispatch = async (order_ids: string[], trip_id = ulid()) => {
+  ok(await h.call(dispatcher(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true }));
+  return h.call(dispatcher(), 'DispatchTrip', { trip_id, rider_staff_id: 'S_D_RIDER', order_ids });
+};
 const billed = (order_id: string) => {
   db().prepare('UPDATE orders SET billed_at = 1 WHERE order_id = ?').run(order_id);
   db().prepare('UPDATE delivery_orders SET billed = 1 WHERE order_id = ?').run(order_id);
