@@ -11,7 +11,6 @@ export const DeliverySettingsBody = z
   .object({
     enabled: z.boolean(),
     default_charge_minor: Minor,
-    short_threshold_minor: Minor,
     float_max_minor: Minor,
   })
   .strict();

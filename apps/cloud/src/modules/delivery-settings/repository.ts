@@ -17,10 +17,9 @@ export async function selectBranchSettings(
     currency_code: string;
     enabled: boolean | null;
     default_charge_minor: string | null;
-    short_threshold_minor: string | null;
     float_max_minor: string | null;
   }>(
-    `SELECT t.currency_code, s.enabled, s.default_charge_minor, s.short_threshold_minor, s.float_max_minor
+    `SELECT t.currency_code, s.enabled, s.default_charge_minor, s.float_max_minor
        FROM branches b
        JOIN tenants t ON t.tenant_id = b.tenant_id
        LEFT JOIN delivery_settings s ON s.tenant_id = b.tenant_id AND s.branch_id = b.branch_id
@@ -37,7 +36,6 @@ export async function selectBranchSettings(
         : {
             enabled: r.enabled,
             default_charge_minor: n(r.default_charge_minor)!,
-            short_threshold_minor: n(r.short_threshold_minor)!,
             float_max_minor: n(r.float_max_minor)!,
           },
   };
@@ -45,11 +43,11 @@ export async function selectBranchSettings(
 
 export async function upsertSettings(db: TenantSql, branchId: string, s: DeliverySettingsBody, now: number): Promise<void> {
   await db.query(
-    `INSERT INTO delivery_settings (tenant_id, branch_id, enabled, default_charge_minor, short_threshold_minor, float_max_minor, created_at, updated_at)
-     SELECT tenant_id, $2, $3, $4, $5, $6, $7, $7 FROM tenants WHERE tenant_id = $1
+    `INSERT INTO delivery_settings (tenant_id, branch_id, enabled, default_charge_minor, float_max_minor, created_at, updated_at)
+     SELECT tenant_id, $2, $3, $4, $5, $6, $6 FROM tenants WHERE tenant_id = $1
      ON CONFLICT (tenant_id, branch_id) DO UPDATE SET enabled = EXCLUDED.enabled, default_charge_minor = EXCLUDED.default_charge_minor,
-       short_threshold_minor = EXCLUDED.short_threshold_minor, float_max_minor = EXCLUDED.float_max_minor, updated_at = EXCLUDED.updated_at`,
-    [branchId, s.enabled, s.default_charge_minor, s.short_threshold_minor, s.float_max_minor, now],
+       float_max_minor = EXCLUDED.float_max_minor, updated_at = EXCLUDED.updated_at`,
+    [branchId, s.enabled, s.default_charge_minor, s.float_max_minor, now],
   );
 }
 

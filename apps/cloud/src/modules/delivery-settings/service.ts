@@ -58,7 +58,6 @@ export function deliveryDefaults(currencyCode: string): DeliverySettingsBody {
   return {
     enabled: false,
     default_charge_minor: 0,
-    short_threshold_minor: 0,
     float_max_minor: 2_000 * 10 ** currencyExponent(currencyCode),
   };
 }
@@ -195,7 +194,7 @@ export async function putDeliveryChargeItem(deps: DeliverySettingsDeps, req: Del
 export async function selectSnapshotDelivery(level: TenantSql, branchId: string): Promise<SnapshotDelivery | undefined> {
   const rows = await level.query<{ currency_code: string; settings: DeliverySettingsBody | null; areas: DeliveryAreaWire[]; rules: DeliveryChargeRuleWire[]; item: DeliveryChargeItemWire | null }>(
     `SELECT t.currency_code,
-            (SELECT json_build_object('enabled', s.enabled, 'default_charge_minor', s.default_charge_minor, 'short_threshold_minor', s.short_threshold_minor,
+            (SELECT json_build_object('enabled', s.enabled, 'default_charge_minor', s.default_charge_minor,
                                       'float_max_minor', s.float_max_minor)
                FROM delivery_settings s WHERE s.tenant_id = t.tenant_id AND s.branch_id = $2) AS settings,
             COALESCE((SELECT json_agg(json_build_object('area_id', a.area_id, 'name', a.name, 'travel_ms', a.travel_ms, 'min_order_minor', a.min_order_minor,
@@ -212,7 +211,7 @@ export async function selectSnapshotDelivery(level: TenantSql, branchId: string)
   const r = rows[0];
   if (r === undefined || (r.settings === null && r.item === null)) return undefined;
   const num = (v: unknown) => (v === null ? null : Number(v));
-  const settings = r.settings === null ? deliveryDefaults(r.currency_code) : { ...r.settings, default_charge_minor: Number(r.settings.default_charge_minor), short_threshold_minor: Number(r.settings.short_threshold_minor), float_max_minor: Number(r.settings.float_max_minor) };
+  const settings = r.settings === null ? deliveryDefaults(r.currency_code) : { ...r.settings, default_charge_minor: Number(r.settings.default_charge_minor), float_max_minor: Number(r.settings.float_max_minor) };
   return {
     ...settings,
     areas: r.areas.map((a) => ({ ...a, min_order_minor: num(a.min_order_minor) })),
