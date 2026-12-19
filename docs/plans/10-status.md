@@ -98,3 +98,5 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 
 ## For spec 10 v0.22
 - BR-6 pins the launcher to `C:\Program Files\PosHub\launcher`; the installer uses `{commonpf64}\PosHub`. Same on a normal C: install. Proposal: the installer blocks when `{commonpf64}` is not `C:\Program Files` (Windows on another drive is not supported in the pilot).
+- BR-26: the wait for a hanging stop has no limit of its own (Setup waits while the service manager stays `stopping`); propose a cap (e.g. 5 min, then "call support").
+- BR-33 rest: a USB-less backup run and a restore refusal as `NT SERVICE\PosHub` in `windows-installer.yml` (a provisioned config + an `exec` mode in `tools/spike/stub-service.mjs`), after the r1-restore lane merges (~half a day).
