@@ -88,7 +88,7 @@ export function seedConfig(ctx: ConfigCtx, input: Obj, minClientVersion: string)
     ctx.log({ level: 50, time: ctx.now(), msg: 'config_missing_with_data', folders: others });
     throw new Error(
       `config_missing_with_data: config.json is missing or empty but ${others.join(', ')} exists in ${ctx.home}; ` +
-        'no new config is written (it would point at an older data folder). Call support: RB-7 §8 (use-folder).',
+        'no new config is written (it would point at an older data folder). Call support: RB-7 §8: pos-hub support use-folder <data folder> <db.enc> <config.enc>.',
     );
   }
   if (text !== null) {

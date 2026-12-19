@@ -615,7 +615,8 @@ function restoreSection() {
       // 10 v0.21 §9: 422 RESTORE_CONFIRMATION_REQUIRED names the missing confirmation in needed
       const needed = done.error.code === 'RESTORE_CONFIRMATION_REQUIRED' && done.error.details ? done.error.details.needed : null;
       if (needed === 'confirm_large') {
-        r.step = { large: true, payload: o };
+        // 10 v0.23 BR-40: caused only by a damaged restores.json → its own text
+        r.step = { large: true, damaged: done.error.details.record_damaged === true, payload: o };
         r.error = null;
       } else if (needed === 'old_backup_confirmed') {
         r.step = { second: true, payload: o };
@@ -631,6 +632,8 @@ function restoreSection() {
     paint();
   };
   r.inputs = r.inputs || {};
+  // 10 v0.23 BR-34: without a fresh clock-ok the jump is 50 000 bigger; the screen names it
+  if (!v.clock_trusted) box.appendChild(node('p', '', t('admin.restore.jump_untrusted', { n: v.jump })));
   box.appendChild(node('p', 'caption', t('admin.restore.paper_help')));
   for (const [name, key] of [['sale', 'admin.restore.sale_number'], ['credit', 'admin.restore.credit_number']]) {
     const old = r.inputs[name];
@@ -644,8 +647,8 @@ function restoreSection() {
     box.appendChild(input);
   }
   if (r.step && r.step.large) {
-    box.appendChild(banner('warn', t('admin.restore.large')));
-    const large = button(t('admin.restore.large_go'), 'pos-btn--primary', 'check', () => send(large, Object.assign({}, r.step.payload, { large: true })));
+    box.appendChild(banner('warn', t(r.step.damaged ? 'admin.restore.record_damaged' : 'admin.restore.large')));
+    const large = button(t(r.step.damaged ? 'admin.restore.record_damaged_go' : 'admin.restore.large_go'), 'pos-btn--primary', 'check', () => send(large, Object.assign({}, r.step.payload, { large: true })));
     large.name = 'restore_large';
     box.appendChild(large);
     return box;

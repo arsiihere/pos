@@ -255,14 +255,14 @@ describe('[10 A24e T15r] Confirm', () => {
     osClock(Date.UTC(2020, 0, 1), { clockOk: null });
     restoredBoot({ backup_at: backupAt });
     const v = await holdView();
-    expect(v).toMatchObject({ held: true, clock_trusted: false, second_confirmation: true, days: 1, jump: 10_008, confirm_at: hub.clock.branchNow() }); // BR-18: 10 000 + 4 × 2 minutes
+    expect(v).toMatchObject({ held: true, clock_trusted: false, second_confirmation: true, days: 1, jump: 60_008, confirm_at: hub.clock.branchNow() }); // BR-18: 10 000 + 4 × 2 minutes; v0.23 BR-34: + 50 000 (the screen names it)
     const without = await confirm(NONE);
-    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'old_backup_confirmed', days: 1, jump: 10_008, clock_trusted: false }]);
+    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'old_backup_confirmed', days: 1, jump: 60_008, clock_trusted: false }]);
     expect(isRestoreHeld()).toBe(true);
     // RB-7 / the screen: the manager sets the date right before confirming (the date question), then Confirm
     hub.clock.set(backupAt + 6 * DAY);
     const done = await confirm({ ...NONE, old_backup_confirmed: true });
-    expect(done.body.data!.result).toMatchObject({ jump: 64_560 }); // v0.22 BR-18: 30 000 + 4 × 8 640 minutes
+    expect(done.body.data!.result).toMatchObject({ jump: 114_560 }); // v0.22 BR-18: 30 000 + 4 × 8 640 minutes; v0.23 BR-34: still no clock-ok → + 50 000
     await sales(2);
     expect(repeats()).toEqual([]);
   });
@@ -273,7 +273,16 @@ describe('[10 A24e T15r] Confirm', () => {
     hub.clock.set(backupAt + DAY);
     osClock(backupAt, { clockOk: backupAt + 5 * DAY });
     restoredBoot({ backup_at: backupAt });
-    expect(await holdView()).toMatchObject({ days: 5, jump: 53_800, clock_trusted: false }); // v0.22 BR-18: 25 000 + 4 × 7 200 minutes
+    expect(await holdView()).toMatchObject({ days: 5, jump: 103_800, clock_trusted: false }); // v0.22 BR-18: 25 000 + 4 × 7 200 minutes; v0.23 BR-34: + 50 000
+  });
+
+  it('v0.23 BR-34: the minutes also count from the newest `at` of restores.json (this PC\'s clock went back after an earlier Confirm)', async () => {
+    await start();
+    const backupAt = hub.clock.branchNow();
+    writeFileSync(join(home, 'restores.json'), JSON.stringify([{ restore_id: 'r-0', backup_at: backupAt, floors: { sale: 1, credit: 1 }, at: backupAt + 2 * DAY }]));
+    osClock(backupAt + 60_000);
+    restoredBoot({ backup_at: backupAt });
+    expect(await holdView()).toMatchObject({ days: 2, jump: 10_000 + 4 * 2_880, clock_trusted: true, confirm_at: backupAt + 2 * DAY });
   });
 
   it('HA10-2 without any sale after the restore: a spare PC with older data (to 10, prior) and the other hub\'s backup (to 13) restored → "none found" → next above 13 + the jump', async () => {
@@ -352,7 +361,7 @@ describe('[10 v0.22 BR-18 T15r] the PC restore record <home>/restores.json', () 
     osClock(backupAt + 60_000);
     restoredBoot({ backup_at: backupAt, restore_id: 'r-1' });
     const without = await confirm(NONE);
-    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'confirm_large', days: 1, jump: 10_004, clock_trusted: true }]);
+    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'confirm_large', days: 1, jump: 10_004, clock_trusted: true, record_damaged: true }]); // v0.23 BR-40
     expect(readdirSync(home).filter((n) => n.startsWith('restores.json.bad-'))).toEqual([]); // a refusal changes nothing
     const done = await confirm({ ...NONE, confirm_large: true });
     expect(done.body.data!.result).toMatchObject({ floors: { sale: 70_000 + 10_003, credit: 5 + 10_003 } });

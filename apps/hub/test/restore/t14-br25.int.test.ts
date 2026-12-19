@@ -1,5 +1,6 @@
 /// <reference types="node" />
-import { readdirSync, readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +8,8 @@ vi.setConfig({ testTimeout: 180_000 });
 import { FakeHost } from '../../src/host/fake';
 import { hubPid, type CommandEnv } from '../../src/restore/command';
 import { openDb } from '../../src/db/connection';
+import { encryptFile } from '../../src/lib/crypto-file';
+import { readService } from './fake-service';
 import { cleanupPcs, config, dataFolders, journalOf, keyFile, liveDir, makePair, newLedger, newPc, provisionedPc, restore, sell, serviceState, snapshot, type Pc } from './pc';
 
 // 10 v0.22 BR-25 (review R1-3, R1-8, R1-16, R1-17, R1-20, R1-22): a refusal changes nothing. Every input is checked
@@ -208,5 +211,106 @@ describe('[10 BR-25 R1-20] support use-folder: user_version before the stop; a l
     lastLineIsResult(r.out);
     expect(config(old)).toEqual(cfg);
     expect(serviceState(old)).toBe('running');
+  });
+});
+
+// 10 v0.23 BR-37 (review R2-4, R2-7): the key (the pair's config decrypts and names a branch), the backup's user_version
+// (its header, read through the key) and every file are checked before S1; the early end never throws and always ends
+// with the service started (a `stopping` one waited for up to 120 s, then started).
+describe('[10 BR-37 R2-4] key, branch and user_version before S1 (review X4)', () => {
+  const untouched = (pc: Pc, startsBefore: number, out: string): void => {
+    expect(out).not.toContain('cut-point S1');
+    expect(journalOf(pc)).toBeNull();
+    expect(serviceState(pc)).toBe('running');
+    expect(readService(pc.home).starts).toBe(startsBefore); // never stopped and started again
+    expect(dataFolders(pc)).toEqual(['data']);
+  };
+
+  it('a well-formed key of another branch on a running hub → restore_backup_unreadable before the stop', async () => {
+    const { pair } = await oldWithPair();
+    const other = await provisionedPc('other');
+    const pc = newPc();
+    running(pc);
+    const starts = readService(pc.home).starts;
+    const r = restore(pc, pairArgs(pc, pair, other.key), { answers: ['OLD HUB IS OFF'] });
+    expect([r.status, r.result?.msg], r.out).toEqual([2, 'restore_backup_unreadable']);
+    lastLineIsResult(r.out);
+    untouched(pc, starts, r.out);
+    expect(existsSync(join(pc.home, 'tmp')) ? readdirSync(join(pc.home, 'tmp')) : []).toEqual([]); // no plaintext left
+  });
+
+  it('a backup newer than this build → RESTORE_BUILD_TOO_OLD before the stop', async () => {
+    const old = await provisionedPc();
+    await sell(old, newLedger(), 1);
+    const db = openDb(join(liveDir(old), 'hub.sqlite'));
+    db.pragma('user_version = 999');
+    db.close();
+    const pair = await makePair(old, join(old.root, 'stick'));
+    const pc = newPc();
+    running(pc);
+    const starts = readService(pc.home).starts;
+    const r = restore(pc, pairArgs(pc, pair, old.key), { answers: ['OLD HUB IS OFF'] });
+    expect([r.status, r.result?.msg], r.out).toEqual([2, 'RESTORE_BUILD_TOO_OLD']);
+    expect(r.result?.details).toMatchObject({ user_version: 999 });
+    untouched(pc, starts, r.out);
+  });
+
+  it('a pair config with no provisioned branch → restore_backup_unreadable (branch) before the stop', async () => {
+    const { old, pair } = await oldWithPair();
+    const plain = join(old.root, 'no-branch.json');
+    writeFileSync(plain, JSON.stringify({ cloud_base_url: 'https://cloud.example', http_port: 3000 }));
+    const cfg = join(old.root, 'stick', 'no-branch.config.enc');
+    await encryptFile(plain, cfg, old.key, randomBytes(12));
+    const pc = newPc();
+    running(pc);
+    const starts = readService(pc.home).starts;
+    const r = restore(pc, [pair.db, cfg, '--key-file', keyFile(pc, old.key)], { answers: ['OLD HUB IS OFF'] });
+    expect([r.status, r.result?.msg], r.out).toEqual([2, 'restore_backup_unreadable']);
+    expect(String(r.result?.reason)).toContain('branch');
+    untouched(pc, starts, r.out);
+  });
+
+  it('--pre-migrate with a file newer than this build → RESTORE_BUILD_TOO_OLD before the stop', async () => {
+    const old = await provisionedPc();
+    const db = openDb(join(liveDir(old), 'hub.sqlite'));
+    db.pragma('user_version = 999');
+    db.close();
+    const pair = await makePair(old, join(old.root, 'stick'));
+    running(old);
+    const starts = readService(old.home).starts;
+    const r = restore(old, ['--pre-migrate', pair.db, '--no-start']);
+    expect([r.status, r.result?.msg], r.out).toEqual([2, 'RESTORE_BUILD_TOO_OLD']);
+    untouched(old, starts, r.out);
+  });
+});
+
+describe('[10 BR-37 R2-7] the early end never throws and always starts the service', () => {
+  it.each([500, 5_000])('a stop still `stopping` after S2\'s 60 s (%i polls of 250 ms) → early end; the service waited for up to 120 s, then started', async (polls) => {
+    const { old, pair } = await oldWithPair();
+    const pc = newPc();
+    running(pc);
+    const r = restore(pc, pairArgs(pc, pair, old.key), { answers: ['OLD HUB IS OFF'], env: { T14_STOP_SLOW: String(polls) } });
+    expect([r.status, r.result?.msg], r.out).toEqual([2, 'RESTORE_HUB_RUNNING']);
+    lastLineIsResult(r.out);
+    expect(journalOf(pc)).toBeNull();
+    expect(serviceState(pc)).toBe('running');
+  });
+
+  it('a delete in the early end fails with EBUSY (Defender holds the staged DB) → the item is left and named, the service started, JSON last line; the next run deletes it and restores', async () => {
+    const { old, pair } = await oldWithPair();
+    const pc = newPc();
+    running(pc);
+    const r = restore(pc, pairArgs(pc, pair, old.key), { answers: ['OLD HUB IS OFF'], env: { T14_THROW: 'S6.renamed', T14_RM_BUSY: '1' } });
+    expect([r.status, r.result?.msg], r.out).toEqual([2, 'restore_refused']);
+    lastLineIsResult(r.out);
+    expect(r.out).not.toMatch(/\n\s+at /);
+    expect(r.out).toMatch(/could not be deleted now \(EBUSY\)/);
+    expect(serviceState(pc)).toBe('running');
+    const left = dataFolders(pc).filter((n) => n !== 'data');
+    expect(left).toHaveLength(1);
+    expect(journalOf(pc)?.phase ?? 'none').toMatch(/^(done|none)$/); // the launcher starts the hub on `done` (A6a)
+    const again = restore(pc, pairArgs(pc, pair, old.key), { answers: ['OLD HUB IS OFF'] });
+    expect([again.status, again.result?.msg], again.out).toEqual([0, 'restored']);
+    expect(dataFolders(pc)).not.toContain(left[0]);
   });
 });

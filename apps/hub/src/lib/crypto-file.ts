@@ -46,6 +46,24 @@ export async function decryptFile(src: string, dst: string, key: Buffer): Promis
   }
 }
 
+/**
+ * 10 v0.23 BR-37: the first `n` plaintext bytes of an encrypted file, read without the tag (GCM is CTR inside), so not
+ * authenticated: only for a check before anything changes (the full decrypt still checks the tag). Throws on a short or
+ * bad file.
+ */
+export function decryptHead(src: string, key: Buffer, n: number): Buffer {
+  const iv = readIv(src);
+  const fd = openSync(src, 'r');
+  try {
+    const body = Buffer.alloc(n);
+    if (readSync(fd, body, 0, n, HEADER) !== n) throw new Error('short file');
+    const decipher = createDecipheriv('aes-256-gcm', key, iv);
+    return decipher.update(body);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 class HoldTag extends Transform {
   private pending = Buffer.alloc(0);
 

@@ -19,7 +19,7 @@ afterEach(() => rmSync(home, { recursive: true, force: true }));
 
 describe('[10 v0.22 BR-18] readRestoreRecord', () => {
   it('absent → no floors, not damaged', () => {
-    expect(readRestoreRecord(home)).toEqual({ entries: [], floors: null, damaged: false });
+    expect(readRestoreRecord(home)).toEqual({ entries: [], floors: null, damaged: false, latest_at: null });
   });
 
   it('every recorded floor counts: the highest per series', () => {
@@ -40,6 +40,18 @@ describe('[10 v0.22 BR-18] readRestoreRecord', () => {
     writeFileSync(join(home, `${RESTORES_FILE}.bad-20261219T120000000Z`), '[{"floors":{"sale":55000,"credit":1}');
     writeFileSync(join(home, RESTORES_FILE), JSON.stringify([entry('a', 10_002)]));
     expect(readRestoreRecord(home)).toMatchObject({ floors: { sale: 55_000, credit: 1 }, damaged: false });
+  });
+});
+
+describe('[10 v0.23 BR-34] readRestoreRecord: the newest `at` of every file (a time the Confirm counts from)', () => {
+  it('the newest entry `at`; from a damaged file and a .bad-<time> file the `at` values that parse (never `backup_at`)', () => {
+    writeFileSync(join(home, RESTORES_FILE), JSON.stringify([{ ...entry('a', 1), at: T - 5 }, { ...entry('b', 2), at: T + 7 }]));
+    expect(readRestoreRecord(home).latest_at).toBe(T + 7);
+    writeFileSync(join(home, RESTORES_FILE), `[{"restore_id":"a","backup_at":${T + 999},"floors":{"sale":1,"credit":0},"at":${T + 3}},{"restore_id":"b","at":`);
+    writeFileSync(join(home, `${RESTORES_FILE}.bad-20261219T120000000Z`), `[{"floors":{"sale":5,"credit":1},"at":${T + 11}`);
+    expect(readRestoreRecord(home)).toMatchObject({ damaged: true, latest_at: T + 11 });
+    rmSync(join(home, `${RESTORES_FILE}.bad-20261219T120000000Z`));
+    expect(readRestoreRecord(home).latest_at).toBe(T + 3);
   });
 });
 

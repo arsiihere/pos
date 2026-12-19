@@ -11,7 +11,7 @@ import { defaultExePath, isHubExe } from '../launcher/run.js';
 import { defaultLauncherDir, isLauncherExe } from '../launcher/upgrade.js';
 import type { Host, ServiceState } from '../host/types.js';
 import { consoleAsk, folderAsk, type Ask } from '../lib/ask.js';
-import { appPath, BUNDLED } from '../lib/app-path.js';
+import { appPath, BUNDLED, runningBuildDir } from '../lib/app-path.js';
 import { ulidGen } from '../lib/ids.js';
 import { OperatorJsonSchema, readRunFile, removeFile, writeJson, type Log } from './files.js';
 import { runRestore, RestoreExit, type RestoreArgs, type RestoreDeps, type RestoreResult } from './restore.js';
@@ -20,7 +20,8 @@ import { runRestore, RestoreExit, type RestoreArgs, type RestoreDeps, type Resto
 //   restore <db.enc> <config.enc>
 //   restore --pre-migrate <file> [--force] [--damaged-confirmed] [--no-start]
 //   restore --abort [--from-installer]
-// common: [--lock <token>] [--ask-dir <dir>] [--key-file <file>] (the key file is for tests only, A6h).
+// common: [--lock <token>] [--ask-dir <dir>] [--key-file <file>] (the key file is for tests only, A6h; v0.23 BR-41: only
+// in a test build — a `test: true` manifest of the running build or POS_HUB_TEST=1 — a release build refuses it).
 // There is no `--undo` and no "use this folder" (L-14): any other option is a usage error (exit 2).
 // A6h: `host.isHubOperator('restore')`. A6i: the operator lock (`run/operator.lock` + `run/operator.json`) is taken
 // before any question, or passed on with `--lock <token>`. A24-L (Linux): root only drives the service manager; every
@@ -53,6 +54,8 @@ export interface CommandEnv {
   workerEntry?: { execPath: string; args: string[]; env?: NodeJS.ProcessEnv };
   /** A24-L: run as root's parent (default: on Linux, where the restore operator is root, A1) */
   asRoot?: boolean;
+  /** tests: a folder delete in the early end (BR-37's EBUSY row); production passes none */
+  removeDir?: (dir: string) => void;
 }
 
 interface Parsed {
@@ -62,7 +65,20 @@ interface Parsed {
   keyFile?: string;
 }
 
-export function parseRestoreArgs(argv: string[]): Parsed {
+export const KEY_FILE_REFUSED = '--key-file exists only in test builds: type the key from the key card';
+
+/** 10 v0.23 BR-41: a test build = POS_HUB_TEST=1, or the running build's `manifest.json` says `test: true` (A7a) */
+export function isTestBuild(env: NodeJS.ProcessEnv = process.env, buildDir: string | null = runningBuildDir()): boolean {
+  if (env.POS_HUB_TEST === '1') return true;
+  if (buildDir === null) return false;
+  try {
+    return (JSON.parse(readFileSync(join(buildDir, 'manifest.json'), 'utf8')) as { test?: unknown }).test === true;
+  } catch {
+    return false;
+  }
+}
+
+export function parseRestoreArgs(argv: string[], testBuild: boolean = isTestBuild()): Parsed {
   let values: Record<string, string | boolean | undefined>;
   let positionals: string[];
   try {
@@ -85,6 +101,7 @@ export function parseRestoreArgs(argv: string[]): Parsed {
   } catch {
     throw new RestoreExit(2, 'usage', USAGE);
   }
+  if (values['key-file'] !== undefined && !testBuild) throw new RestoreExit(2, 'usage', KEY_FILE_REFUSED);
   const common = { lock: values.lock as string | undefined, askDir: values['ask-dir'] as string | undefined, keyFile: values['key-file'] as string | undefined };
   if (values.abort === true) {
     if (positionals.length > 0 || values['pre-migrate'] !== undefined) throw new RestoreExit(2, 'usage', USAGE);
@@ -164,6 +181,7 @@ export async function runRestoreCommand(argv: string[], env: CommandEnv): Promis
       }),
       readKey: () => readKey(ask, parsed.keyFile),
       fromInstallerToken: parsed.lock !== undefined,
+      removeDir: env.removeDir,
     };
     const result = await runRestore(deps, parsed.args);
     ask.result(resultFile(result));

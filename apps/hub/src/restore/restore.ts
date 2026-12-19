@@ -6,7 +6,7 @@ import { HubConfigSchema, type HubConfig } from '../config/schema.js';
 import { writeHubConfigAtomic } from '../config/write.js';
 import type { Host } from '../host/types.js';
 import type { Ask } from '../lib/ask.js';
-import { decryptFile } from '../lib/crypto-file.js';
+import { decryptFile, decryptHead } from '../lib/crypto-file.js';
 import {
   BootJsonSchema,
   ChildJsonSchema,
@@ -38,8 +38,16 @@ import { copyDbSet, dataSets, dbSetBytes, eventsNotIn, hasEvent, headerUserVersi
 // and the last line is the JSON result; S2 waits for `stopped` and no hub PID (a failed or cut `Stop-Service` call
 // included), and the service is started again once a `stopping` one has stopped; a cut restore's config is decrypted
 // into `<home>/tmp/`, never beside the backup.
+// v0.23 BR-37 (R2-4, R2-7, R2-9): before S1 (a fresh run and a `staging` re-run) the key is proven by decrypting the
+// pair's config (into `<home>/tmp/`; it must name a provisioned branch) and the backup DB's `user_version` is read from
+// its first page through the key (`decryptHead`; a header that is not SQLite = wrong key or damaged) — a wrong key card
+// or a newer backup is refused with the hub still running. The early end never throws: every clean-up step is
+// guarded, a delete that fails (`EBUSY` / `EPERM`: Defender holding a file) leaves that item, names it and keeps the
+// journal at `done` (the launcher starts on `done`, A6a; the next run deletes it); the service is always started
+// (a `stopping` one waited for up to 120 s, then started anyway).
 
 export const SERVICE_WAIT_MS = 60_000; // S2
+export const START_WAIT_MS = 120_000; // BR-37: the early end's wait for `stopping` before it starts the service
 export const CHILD_WAIT_MS = 5 * 60_000; // S8 (HA10-8)
 export const READY_WAIT_MS = 180_000; // S8, from the new child (HA9-10)
 const POLL_MS = 250;
@@ -78,6 +86,8 @@ export interface RestoreDeps {
   readKey(): Promise<Buffer | null>;
   /** the command was given the operator lock's token by the installer (A24-0 (0), A24b) */
   fromInstallerToken: boolean;
+  /** tests: a folder delete (default rmSync recursive); BR-37's EBUSY row */
+  removeDir?: (dir: string) => void;
 }
 
 export interface RestoreResult {
@@ -161,6 +171,7 @@ async function main(d: RestoreDeps, a: RestoreArgs): Promise<RestoreResult> {
   if (a.kind === 'pair' || (j?.phase !== 'switched' && j?.phase !== 'finishing')) checkInputFiles(a);
   const ctx: Ctx = { d, a, runDir, journalPath };
   if (j?.phase === 'done') {
+    deleteMade(d, j.staged_dir); // BR-37: what an early end could not delete
     await startIfStopped(d);
     removeFile(journalPath, d.host);
     j = null;
@@ -181,6 +192,7 @@ async function main(d: RestoreDeps, a: RestoreArgs): Promise<RestoreResult> {
   if (j.phase === 'staging') {
     if (j.mode === mode && sameInputs(j.inputs, inputs) && j.force === force) {
       const key = await keyFor(ctx, cfg);
+      await checkBeforeS1(ctx, key); // BR-37
       return stageFromS2(ctx, cfg, j, key, { restage: false });
     }
     refuse('RESTORE_UNFINISHED', 'another restore is unfinished: run it again with the same files, or `--abort`');
@@ -196,6 +208,7 @@ async function main(d: RestoreDeps, a: RestoreArgs): Promise<RestoreResult> {
 async function fresh(ctx: Ctx, cfg: ConfigRead): Promise<RestoreResult> {
   const { d, a } = ctx;
   const key = await keyFor(ctx, cfg);
+  await checkBeforeS1(ctx, key); // BR-37
   let damaged = false;
   if (a.kind === 'pair' && cfg.parsed === null) {
     // A24-0 (1): missing or unreadable config → no journal yet; the person types DAMAGED
@@ -234,6 +247,37 @@ async function keyFor(ctx: Ctx, cfg: ConfigRead): Promise<Buffer> {
   const k = cfg.parsed?.backup_encryption_key;
   if (k === undefined) refuse('restore_no_key', 'the config has no backup key');
   return Buffer.from(k!, 'base64');
+}
+
+/**
+ * BR-37 (R2-4): before S1 — the pair's config decrypts with the key (proves the key) and names a provisioned branch;
+ * the backup DB's header `user_version` (through the key) ≤ this build's migrations_count. Refusals write nothing.
+ */
+async function checkBeforeS1(ctx: Ctx, key: Buffer): Promise<void> {
+  const { d, a } = ctx;
+  const unreadable = (): never => refuse('restore_backup_unreadable', 'the backup files cannot be decrypted with this key, or are damaged');
+  if (a.kind === 'pair') {
+    let cfg: Record<string, unknown>;
+    try {
+      cfg = await decryptJson(d, a.config, key, 'pre.config.decrypted');
+    } catch (error) {
+      if (error instanceof RestoreExit) throw error;
+      return unreadable();
+    }
+    const branch = (cfg?.provisioned as { branch_id?: unknown } | undefined)?.branch_id;
+    if (typeof branch !== 'string' || branch === '') refuse('restore_backup_unreadable', 'the backup pair does not belong together (branch)');
+  }
+  let head: Buffer;
+  try {
+    head = decryptHead(a.kind === 'pair' ? a.db : a.file, key, 100);
+  } catch {
+    return unreadable();
+  }
+  if (head.subarray(0, 16).toString('latin1') !== 'SQLite format 3\u0000') return unreadable();
+  const userVersion = head.readUInt32BE(60);
+  if (userVersion > d.migrationsCount) {
+    refuse('RESTORE_BUILD_TOO_OLD', 'this build is older than the backup: install a newer build first', { user_version: userVersion, migrations_count: d.migrationsCount });
+  }
 }
 
 // ---------------------------------------------------------------- S2 – S8
@@ -534,6 +578,19 @@ async function s6(ctx: Ctx, cfg: ConfigRead, j: Journal, s: S6In): Promise<void>
   d.checkpoint('S6.done');
 }
 
+/**
+ * S7's pair config: this PC's seed fields (the present config without the pair's fields) + the backup's fields + the
+ * checked key + `data_dir`. 10 v0.23 BR-36: `use-folder` with no config builds the config the same way.
+ */
+export function pairConfig(o: { current: Record<string, unknown> | null; backupCfg: Record<string, unknown> | null; key: Buffer; home: string; dataDir: string }): HubConfig {
+  const seed: Record<string, unknown> = { ...(o.current ?? {}) };
+  for (const k of ['provisioned', 'advertised_host', 'guest_network_cidrs', 'cloud_base_url', 'http_port', 'backup_encryption_key', 'setup_attempt_id', 'key_card_printed_at']) delete seed[k];
+  seed.backup_dir ??= join(o.home, 'backups');
+  seed.min_client_version ??= '1.0.0';
+  const fromBackup = Object.fromEntries(Object.entries(o.backupCfg ?? {}).filter(([, v]) => v !== undefined && v !== null));
+  return HubConfigSchema.parse({ ...seed, ...fromBackup, backup_encryption_key: o.key.toString('base64'), data_dir: o.dataDir });
+}
+
 /** S7's config write: pair = the backup's fields + this PC's seed fields + the checked key; pre_migrate = data_dir only */
 function writeSwitchConfig(ctx: Ctx, j: Journal, backupCfg: Record<string, unknown> | null, key: Buffer): void {
   const { d, a } = ctx;
@@ -543,12 +600,7 @@ function writeSwitchConfig(ctx: Ctx, j: Journal, backupCfg: Record<string, unkno
   const current = readConfig(d.configPath).parsed;
   let next: HubConfig;
   if (a.kind === 'pair') {
-    const seed: Record<string, unknown> = { ...(current ?? {}) };
-    for (const k of ['provisioned', 'advertised_host', 'guest_network_cidrs', 'cloud_base_url', 'http_port', 'backup_encryption_key', 'setup_attempt_id', 'key_card_printed_at']) delete seed[k];
-    seed.backup_dir ??= join(d.home, 'backups');
-    seed.min_client_version ??= '1.0.0';
-    const fromBackup = Object.fromEntries(Object.entries(backupCfg ?? {}).filter(([, v]) => v !== undefined && v !== null));
-    next = HubConfigSchema.parse({ ...seed, ...fromBackup, backup_encryption_key: key.toString('base64'), data_dir: j.staged_dir });
+    next = pairConfig({ current: current as Record<string, unknown> | null, backupCfg, key, home: d.home, dataDir: j.staged_dir });
   } else {
     if (current === null) throw new RestoreExit(2, 'restore_config_unreadable', 'the config cannot be read');
     next = { ...current, data_dir: j.staged_dir };
@@ -751,17 +803,36 @@ async function rFailed(ctx: Ctx, j: Journal, f: StageFailure): Promise<RestoreRe
 
 // ---------------------------------------------------------------- early end, abort
 
-/** only in `staging`: delete what this restore made; journal done; start the service; remove the journal; exit 2 */
+/**
+ * only in `staging`: delete what this restore made; journal done; start the service; remove the journal; exit 2.
+ * BR-37: never throws — each step guarded; an item that cannot be deleted is left and named, and the journal stays
+ * `done` (the launcher starts on it; the next run deletes the item); the service is always started.
+ */
 async function earlyEnd(ctx: Ctx, j: Journal, f: StageFailure): Promise<RestoreResult> {
   const { d } = ctx;
-  d.checkpoint('end');
-  deleteMade(d, j.staged_dir);
-  writeJson(ctx.journalPath, { ...j, phase: 'done' }, d.host);
-  d.checkpoint('end.done');
-  await startIfStopped(d);
-  removeFile(ctx.journalPath, d.host);
+  const guard = (step: string, fn: () => void): boolean => {
+    try {
+      fn();
+      return true;
+    } catch (error) {
+      d.log({ level: 40, time: d.wallNow(), msg: 'restore_early_end_step_failed', step, err: (error as Error)?.message ?? String(error) });
+      return false;
+    }
+  };
+  guard('checkpoint', () => d.checkpoint('end'));
+  const left = deleteMade(d, j.staged_dir);
+  for (const l of left) d.say(`${l.dir} could not be deleted now (${l.code}): it is left; the next restore run deletes it.`);
+  const done = guard('journal_done', () => writeJson(ctx.journalPath, { ...j, phase: 'done' }, d.host));
+  guard('checkpoint', () => d.checkpoint('end.done'));
+  try {
+    await startIfStopped(d, START_WAIT_MS, true);
+  } catch (error) {
+    d.log({ level: 50, time: d.wallNow(), msg: 'restore_early_end_start_failed', err: (error as Error)?.message ?? String(error) });
+    d.say('The hub service could not be started again: start it (sc.exe start PosHub) or restart the PC.');
+  }
+  if (left.length === 0 || !done) guard('journal_remove', () => removeFile(ctx.journalPath, d.host));
   d.say(`${f.reason}. Nothing of the hub's data was changed.`);
-  return { code: 2, msg: f.msg, reason: f.reason, details: f.details };
+  return { code: 2, msg: f.msg, reason: f.reason, details: left.length === 0 ? f.details : { ...f.details, left: left.map((l) => l.dir) } };
 }
 
 async function abort(d: RestoreDeps, a: Extract<RestoreArgs, { kind: 'abort' }>, j: Journal | null, journalPath: string): Promise<RestoreResult> {
@@ -790,18 +861,30 @@ async function abort(d: RestoreDeps, a: Extract<RestoreArgs, { kind: 'abort' }>,
   return { code: 0, msg: 'aborted' };
 }
 
-/** deletes `staged_dir.tmp` and `staged_dir`, never the folder the config names, never one holding a HubRestored */
-function deleteMade(d: RestoreDeps, staged: string): void {
+/**
+ * deletes `staged_dir.tmp` and `staged_dir`, never the folder the config names, never one holding a HubRestored.
+ * BR-37: never throws; returns the items it could not delete (EBUSY / EPERM / …), left for the next run.
+ */
+function deleteMade(d: RestoreDeps, staged: string): Array<{ dir: string; code: string }> {
+  const left: Array<{ dir: string; code: string }> = [];
+  const remove = d.removeDir ?? ((dir: string) => rmSync(dir, { recursive: true, force: true }));
   for (const dir of [`${staged}.tmp`, staged]) {
-    if (!existsSync(dir)) continue;
-    if (!safeToDelete(d, dir)) continue;
-    rmSync(dir, { recursive: true, force: true });
+    try {
+      if (!existsSync(dir)) continue;
+      if (!safeToDelete(d, dir)) continue;
+      remove(dir);
+    } catch (error) {
+      const code = String((error as NodeJS.ErrnoException)?.code ?? 'error');
+      d.log({ level: 40, time: d.wallNow(), msg: 'restore_delete_failed', dir, code });
+      left.push({ dir, code });
+    }
   }
   try {
     d.host.fsyncDir(d.home);
   } catch {
     // best effort
   }
+  return left;
 }
 
 /** A6i: re-read the config right before; never its data_dir; never a folder whose DB holds a HubRestored (HA9-2) */
@@ -863,15 +946,19 @@ async function serviceState(d: Pick<RestoreDeps, 'host'>): Promise<string> {
   }
 }
 
-/** BR-25: start the service when it is `stopped`; a `stopping` one is waited for (up to S2's 60 s) and then started */
-export async function startIfStopped(d: Pick<RestoreDeps, 'host' | 'monoNow' | 'sleep'>): Promise<void> {
+/**
+ * BR-25: start the service when it is `stopped`; a `stopping` one is waited for (up to `waitMs`) and then started.
+ * BR-37: the early end waits up to 120 s and then starts it anyway (`force`: a service still `stopping` or `unknown`
+ * after the wait is started too; only a running one is left alone).
+ */
+export async function startIfStopped(d: Pick<RestoreDeps, 'host' | 'monoNow' | 'sleep'>, waitMs = SERVICE_WAIT_MS, force = false): Promise<void> {
   const started = d.monoNow();
   let state = await serviceState(d);
-  while ((state === 'stopping' || state === 'unknown') && d.monoNow() - started < SERVICE_WAIT_MS) {
+  while ((state === 'stopping' || state === 'unknown') && d.monoNow() - started < waitMs) {
     await d.sleep(POLL_MS);
     state = await serviceState(d);
   }
-  if (state === 'stopped') await d.host.service.start();
+  if (state === 'stopped' || (force && (state === 'stopping' || state === 'unknown'))) await d.host.service.start();
 }
 
 // ---------------------------------------------------------------- helpers
@@ -920,13 +1007,13 @@ async function typed(d: RestoreDeps, id: string, text: string, expected: string)
 const PLAIN_PREFIX = 'restore-config-';
 
 /** BR-25 (R1-17, H-2): into `<home>/tmp/` as S3 decrypts into the home, never beside the backup (the USB stick) */
-async function decryptJson(d: RestoreDeps, file: string, key: Buffer): Promise<Record<string, unknown>> {
+async function decryptJson(d: RestoreDeps, file: string, key: Buffer, point = 'R.config.decrypted'): Promise<Record<string, unknown>> {
   const dir = join(d.home, 'tmp');
   ensureDir(dir);
   const tmp = join(dir, `${PLAIN_PREFIX}${process.pid}.json`);
   try {
     await decryptFile(file, tmp, key);
-    d.checkpoint('R.config.decrypted');
+    d.checkpoint(point);
     return JSON.parse(readFileSync(tmp, 'utf8')) as Record<string, unknown>;
   } finally {
     rmSync(tmp, { force: true });

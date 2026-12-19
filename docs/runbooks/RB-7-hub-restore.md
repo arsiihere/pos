@@ -115,6 +115,9 @@ A manager who may close the business day signs in (the link from §4 step 9), an
    - date right → **Yes, the date is right**;
    - date wrong → **No** → "Set the PC's date and time first, then open this page again." (Settings → Time & language →
      Date & time; text to confirm). Then reload admin home.
+   - After **Yes** the page also says "The time could not be checked on the internet, so the receipt numbers jump by
+     <n> after Confirm. That is on purpose." (v0.23 BR-34: 50 000 more than with a checked time.) Normal; go on. If the
+     internet can be connected, connect it, wait 10 minutes and reload: the time is then checked and the jump smaller.
 3. "Find the newest paper receipt and the newest credit note of this branch and type their numbers. Leave a box empty
    if you found none."
    - "Highest receipt number on paper": the number on the newest receipt you found.
@@ -127,8 +130,9 @@ A manager who may close the business day signs in (the link from §4 step 9), an
      printed a credit note, the credit box may stay empty; text to confirm with the owner.) The hub PC keeps its own
      record of every Confirm (`C:\ProgramData\PosHub\restores.json`, outside the data folders) and starts the next
      numbers a whole jump above it, but that record is gone when the PC itself is lost: only the paper is safe then.
-     Never delete or edit `restores.json`. If it was damaged, the hub asks the large-number confirmation once
-     ("This number is much higher…"): answer as in step 5.
+     Never delete or edit `restores.json`. If it was damaged, the hub asks once: "The PC's restore record is damaged:
+     the numbers jump higher. Confirm to go on." → **Confirm** (v0.23 BR-40; the numbers you typed, if any, stay as
+     they are).
 5. Second confirmations:
    - "The backup is <n> days old. Receipts printed after it are not on this hub. Confirm that you found no paper receipt
      or credit note." → only if that is really true: **Yes, none found**. Otherwise search again and type the number.
@@ -138,7 +142,8 @@ A manager who may close the business day signs in (the link from §4 step 9), an
    - "Type a whole number in each box, or leave it empty and press Confirm (an empty box = none found)." → only digits.
 6. "Confirmed. Billing continues; the next receipt number is <n>." → done. The next receipts jump to a much higher
    number on purpose (10 000 above every number found, or 5 000 per day of the backup's age if more, plus 4 for
-   every minute since the backup was made, BR-18). That is correct; tell the cashier.
+   every minute since the backup was made, BR-18; plus 50 000 more when the time could not be checked on the internet,
+   BR-34). That is correct; tell the cashier.
    "This hub is not waiting for a restore Confirm." → it was already confirmed.
 
 **After Confirm**
@@ -165,15 +170,16 @@ A manager who may close the business day signs in (the link from §4 step 9), an
 | `OPERATOR_BUSY` "… is running: close that window, then run again" | Another window (a restore or the installer) is working on the hub. | Close / finish that window, run again. |
 | `restore_key_invalid` "the key does not match its check group: type it again from the key card" | A typo in the key. | Run again, type carefully. |
 | `restore_key_invalid` "this is not the key of the restored backup" | Another key than the first try. | Use the key card of this branch. |
-| `restore_backup_unreadable` "the backup files cannot be decrypted with this key, or are damaged" | Wrong key card (another branch), or the file is damaged. | Check the key card's branch name. Right card → try the same pair from the old PC's `backups` folder if you have it; else the **next newest** pair, and tell the manager the backup is older. |
-| `restore_backup_unreadable` "the backup pair does not belong together (branch)" | The two files are not one pair. | Both names must be equal before `.sqlite.enc` / `.config.enc`. |
+| `restore_backup_unreadable` "the backup files cannot be decrypted with this key, or are damaged" | Wrong key card (another branch), or the file is damaged. Checked before the hub is stopped (BR-37): nothing changed, the hub runs as before. | Check the key card's branch name. Right card → try the same pair from the old PC's `backups` folder if you have it; else the **next newest** pair, and tell the manager the backup is older. |
+| `restore_backup_unreadable` "the backup pair does not belong together (branch)" | The two files are not one pair (or the config file names no branch). Nothing changed. | Both names must be equal before `.sqlite.enc` / `.config.enc`. |
 | `restore_backup_unreadable` "the backup database is damaged or empty" / "cannot be read" | The file is damaged. | As above: the next newest pair. |
-| `RESTORE_BUILD_TOO_OLD` "this build is older than the backup: install a newer build first" | The installer on this PC is older than the hub that made the backup. | Get the newest installer from the developer, install it (RB-5 §4), run the restore again. |
+| `RESTORE_BUILD_TOO_OLD` "this build is older than the backup: install a newer build first" | The installer on this PC is older than the hub that made the backup. Checked before the hub is stopped: nothing changed. | Get the newest installer from the developer, install it (RB-5 §4), run the restore again. |
 | `restore_disk_space` "not enough disk space" | The PC is too full. | Free space (not in `C:\ProgramData\PosHub`), run again. |
 | `restore_refused` ""OLD HUB IS OFF" was not typed" (or "DAMAGED", or the number) | You typed something else. Nothing was changed; the hub runs as before. | Run again when ready (or call support, §1 question 2). |
 | `restore_no_answer` | No answer was given. Nothing changed. | Run again. |
-| `RESTORE_HUB_RUNNING` "the hub service could not be stopped" / "the hub is still starting" | The hub did not stop in 60 s. Nothing changed; the hub is started again. | Wait 2 minutes, run again. Again → restart the PC, run again. |
+| `RESTORE_HUB_RUNNING` "the hub service could not be stopped" / "the hub is still starting" | The hub did not stop in 60 s. Nothing changed; the hub is started again (the restore waits up to 2 more minutes for it to finish stopping, then starts it, BR-37). | Wait 2 minutes, run again. Again → restart the PC, run again. |
 | `restore_refused` "unexpected error: …" | Something failed while the restore was preparing (before the switch). Nothing of the hub's data changed; the hub is started again. | Run again. Again → the next newest pair; still → call support with the line. |
+| "<folder> could not be deleted now (EBUSY): it is left; the next restore run deletes it." (with a `restore_refused` / other early-end line) | Windows (often Defender) still held a file of the half-made folder. Nothing of the hub's data changed; the hub is started again. | Nothing now. The next `pos-hub restore …` (or `--abort`) deletes the folder first. |
 | `restore_failed` "…: run the same restore again, or `pos-hub restore --abort`" | An unexpected error. | Run the same command again. If it then says `RESTORE_UNFINISHED` "another restore is unfinished" → `pos-hub restore --abort`, then run again. Again → call support with the line. |
 | `RESTORE_UNFINISHED` "the restore has switched: run the same restore again to finish it" | A restore was cut after the switch (power, window closed). | Run **the same command with the same two files** again. |
 | `RESTORE_UNFINISHED` "another restore is unfinished: run it again with the same files, or `--abort`" | A restore was cut before the switch, or an earlier try used other files (a typo). | Run the same command with the same two files again; if you do not have them or it repeats: `pos-hub restore --abort`, Enter, then run the restore again. |
@@ -205,7 +211,11 @@ An upgrade failed and the installer started going back to the old version, but i
 ## 8. Developer only: support step for an older or newer data folder (A24f, BR-7, until L-14)
 
 Use when §1 question 2 found a folder with data the backup lacks, and the owner decided to work on that folder
-instead of the backup (or after a restore, to go back to the earlier folder). Never by restaurant staff. The command
+instead of the backup (or after a restore, to go back to the earlier folder). Also when `config.json` is lost: the installer
+or the launcher log says `config_missing_with_data` ("config.json is missing or empty but data-… exists … Call
+support: RB-7 §8: pos-hub support use-folder <data folder> <db.enc> <config.enc>", BR-28): then choose the folder
+the hub last ran on (normally the newest `data-<id>`, step 1) and the newest pair; the command writes a new
+`config.json` from the pair (branch, keys, settings) with `data_dir` = that folder (v0.23 BR-36). Never by restaurant staff. The command
 always holds the hub (`hold: true`): it sells nothing until Confirm with the paper numbers (§5).
 
 **Before you start**
@@ -225,10 +235,12 @@ always holds the hub (`hold: true`): it sells nothing until Confirm with the pap
    pos-hub support use-folder "$home_\data" E:\pos-backups\pos-<branch>-<YYYYMMDD>-<HHmm>.sqlite.enc E:\pos-backups\pos-<branch>-<YYYYMMDD>-<HHmm>.config.enc
    ```
    It checks everything before it changes anything (the folder is a data folder of this PC with a readable DB of the
-   config's branch; the pair decrypts with the key and is of that branch), then: stops the service; reads `prior` (per
+   config's branch — or, with no `config.json`, of the pair's branch; the pair decrypts with the key and is of that
+   branch), then: stops the service; reads `prior` (per
    series the highest receipt / credit-note number and stored floor) from **every** data folder on the PC, each through
    a copy, and from the pair (decrypted into a temporary `support-<id>.tmp` folder, deleted at the end); writes
-   `restored.json { hold: true, … }` into the chosen folder; changes **only** `data_dir` in `config.json` (A9a); removes
+   `restored.json { hold: true, … }` into the chosen folder; changes **only** `data_dir` in `config.json` (A9a; with `config.json` missing or empty: writes it from the pair,
+   as a restore does, with `data_dir` = the chosen folder, BR-36); removes
    `run\upgrade.json` if it says `going_back`, then `run\restore-in-progress`; starts the service.
 3. The last line is JSON. `"msg":"support_use_folder_done"` → done. Refusals change nothing:
    - `usage` → the form of step 2 (three paths).
@@ -236,8 +248,10 @@ always holds the hub (`hold: true`): it sells nothing until Confirm with the pap
    - `support_folder_unreadable` → that folder's DB is damaged or of another branch: choose another folder.
    - `restore_key_invalid` → type the key again from the card; `restore_backup_unreadable` → wrong key, a damaged pair,
      or a pair of another branch: use the newest good pair of this branch.
-   - `restore_config_unreadable` → the config has no branch yet (a restore cut before its config write): run the same
-     restore again (§4) instead.
+   - `restore_config_unreadable` "the config has no provisioned branch…" → the config has no branch yet (a restore cut
+     before its config write): run the same restore again (§4) instead. "the config cannot be read" → `config.json`
+     is there but damaged (and names a branch): copy it aside for support, delete it, run step 2 again (it then writes
+     a new one from the pair).
    - `RESTORE_HUB_RUNNING` → the service did not stop in 60 s: §6.
    - `RESTORE_BUILD_TOO_OLD` → the folder was written by a newer build than the one installed: install that build
      first (BR-25; checked before the service stops).
