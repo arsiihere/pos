@@ -10,7 +10,7 @@ import type { PointLine, PointOrder, PointStation } from '../contracts';
 import { orderTypeOf } from '../order-filter';
 import { PassIcon } from './icons';
 import { LineRow } from './LineRow';
-import { dishName, refundedRow, rowView, type CardLate, type RowEnd } from './marks';
+import { deliveryPaidMark, dishName, refundedRow, rowView, type CardLate, type RowEnd } from './marks';
 import { dishColumns } from '../layout';
 import { groupLines, type PassRow } from './parts';
 import { readiness, type ReadinessState } from './readiness';
@@ -235,7 +235,9 @@ export function PassCard({
   const [puBefore, puAfter = ''] = t('pass.pickup_label').split('{time}');
   const mins = Math.max(0, Math.floor((now - order.placed_at) / 60_000));
   // ⚠️ KR3-3 (KQ16-2): a billed order is " · Paid" on any card (was the PAID chip); the screen's bill read wins
-  const paidShown = paid ?? (order.paid === true ? 'paid' : null);
+  // ⚠️ 12 v1.4 P-2: a delivery bag shows its own bold PAID / NOT PAID in place of " · Paid"
+  const deliveryPaid = deliveryPaidMark(order);
+  const paidShown = deliveryPaid !== null ? null : (paid ?? (order.paid === true ? 'paid' : null));
   const typeIcon = type === 'dine_in' ? 'dine_in' : type === 'parking' ? 'car' : 'bag';
 
   return (
@@ -258,6 +260,11 @@ export function PassCard({
                 {' · '}
                 <b>{t(paidShown === 'paid' ? 'pass.r3.paid' : 'pass.r3.unpaid')}</b>
               </span>
+            )}
+            {deliveryPaid !== null && (
+              <b className="pc__dp" data-delivery-paid={deliveryPaid}>
+                {t(deliveryPaid === 'paid' ? 'dd.pass.paid' : 'dd.pass.not_paid')}
+              </b>
             )}
             {order.pickup_at_ms != null && (
               // ⚠️ v1.0.17 (frame PackerPass): a phone (pickup) order shows the phone glyph
