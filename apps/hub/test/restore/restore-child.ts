@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { rmSync } from 'node:fs';
 import { Writable } from 'node:stream';
 import { runRestoreCommand, runRestoreWorker } from '../../src/restore/command';
 import { runSupportCommand, runSupportWorker } from '../../src/restore/support';
@@ -10,7 +11,7 @@ import { fakePidIsHub, serviceHost } from './fake-service';
 // T14_CUT=<point> kills this process with a real SIGKILL at that checkpoint (T14_CUT_NTH=n: at its n-th pass). The
 // production entry (src/cli.ts) passes no cut hook. Time: the waits of S2 / S8 run on a virtual monotonic clock (each
 // sleep advances it by its full length and waits 1 / 50 of it), so "5 min without a child" ends in seconds.
-// T14_WORKER=1 runs as A24-L's worker. T14_THROW=<point>: a raw error at that checkpoint (BR-25). `support …` runs `pos-hub support …` (10 v0.21 BR-7) instead of restore.
+// T14_RM_BUSY=1: deletes of data-<id> folders fail with EBUSY (BR-37). T14_WORKER=1 runs as A24-L's worker. T14_THROW=<point>: a raw error at that checkpoint (BR-25). `support …` runs `pos-hub support …` (10 v0.21 BR-7) instead of restore.
 
 const home = process.env.POS_HUB_HOME!;
 const configPath = process.env.POS_HUB_CONFIG!;
@@ -40,6 +41,14 @@ const env = {
     if (point === throwAt) throw Object.assign(new Error(`EIO: i/o error, injected at ${point}`), { code: 'EIO' });
   },
   pidIsHub: (pid: number) => fakePidIsHub(home, pid),
+  // 10 v0.23 BR-37: T14_RM_BUSY=1 → every delete of a data-<id> folder fails with EBUSY (Defender holding a file)
+  removeDir:
+    process.env.T14_RM_BUSY === '1'
+      ? (dir: string) => {
+          if (/[/\\]data-[^/\\]+$/.test(dir)) throw Object.assign(new Error(`EBUSY: resource busy or locked, rmdir '${dir}'`), { code: 'EBUSY' });
+          rmSync(dir, { recursive: true, force: true });
+        }
+      : undefined,
   asRoot: process.env.T14_ROOT === '1',
   workerEntry: { execPath: process.execPath, args: ['--import', 'tsx', new URL(import.meta.url).pathname], env: { T14_WORKER: '1', T14_ROOT: '0', TMPDIR: '/tmp' } },
   freeBytes: () => Number(process.env.T14_FREE ?? String(1e12)),

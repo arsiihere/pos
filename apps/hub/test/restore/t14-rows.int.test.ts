@@ -57,13 +57,11 @@ describe('T14 refusals write nothing', () => {
     void old;
   });
 
+  // 10 v0.23 BR-37 (R2-4): another key and a backup newer than this build are refused before S1 (they were early ends)
   it.each([
     ['another key (check group right)', 'key', 'restore_backup_unreadable'],
     ['build too old (backup user_version above this build)', 'build', 'RESTORE_BUILD_TOO_OLD'],
-    ['OLD HUB IS OFF not typed', 'old_hub', 'restore_refused'],
-    ['not enough disk space', 'disk', 'restore_disk_space'],
-    ['the wrong count of newer events', 'count', 'restore_refused'],
-  ])('%s → early end: exit 2, nothing left, the config and the live set unchanged, the service started', async (_name, kind, msg) => {
+  ])('%s → refused before S1: exit 2, no journal, nothing written, the service untouched', async (_name, kind, msg) => {
     const old = await provisionedPc();
     await sell(old, newLedger(), 2);
     if (kind === 'build') {
@@ -72,16 +70,29 @@ describe('T14 refusals write nothing', () => {
       db.close();
     }
     const pair = await makePair(old, join(old.root, 'stick'));
-    if (kind === 'build') {
-      const db = openDb(join(liveDir(old), 'hub.sqlite'));
-      db.pragma('user_version = 46');
-      db.close();
-    }
+    const pc = newPc();
+    const before = snapshot(pc.home);
+    const r = restore(pc, pairArgs(pc, pair, kind === 'key' ? randomBytes(32) : old.key), { answers: ['OLD HUB IS OFF'] });
+    expect([r.status, r.result?.msg], r.out).toEqual([2, msg]);
+    expect(r.out).not.toContain('cut-point S1');
+    expect(journalOf(pc)).toBeNull();
+    expect(snapshot(pc.home, (rel) => noService(rel) && !rel.startsWith('key-'))).toEqual(before);
+    expect(serviceState(pc)).toBe('stopped');
+  });
+
+  it.each([
+    ['OLD HUB IS OFF not typed', 'old_hub', 'restore_refused'],
+    ['not enough disk space', 'disk', 'restore_disk_space'],
+    ['the wrong count of newer events', 'count', 'restore_refused'],
+  ])('%s → early end: exit 2, nothing left, the config and the live set unchanged, the service started', async (_name, kind, msg) => {
+    const old = await provisionedPc();
+    await sell(old, newLedger(), 2);
+    const pair = await makePair(old, join(old.root, 'stick'));
     const pc = kind === 'count' ? old : newPc();
     if (kind === 'count') await sell(old, newLedger(), 1);
     const liveBefore = snapshot(join(pc.home, 'data'));
     const configBefore = readFileSync(pc.configPath);
-    const key = kind === 'key' ? randomBytes(32) : old.key;
+    const key = old.key;
     const answers = kind === 'old_hub' ? ['no'] : kind === 'count' ? ['1', 'OLD HUB IS OFF'] : ['OLD HUB IS OFF'];
     // cut right before the early end starts the service: nothing of the live set was touched by the restore
     const cutRun = restore(pc, pairArgs(pc, pair, key), { answers, cut: 'end.done', env: kind === 'disk' ? { T14_FREE: '1' } : {} });

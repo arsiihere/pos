@@ -11,7 +11,7 @@ import { ulidGen } from '../lib/ids.js';
 import { hubPid, ipcService, isTestBuild, KEY_FILE_REFUSED, migrationsCount, readKey, report, runAsRootParent, takeLock, type CommandEnv } from './command.js';
 import { EMPTY_PRIOR, JournalSchema, mergePrior, readRunFile, removeFile, UpgradeJsonSchema, writeJson, type Log, type Prior } from './files.js';
 import { copyDbSet, dataSets, readDbFacts, restoredJsonPrior, type DbFacts } from './inspect.js';
-import { RestoreExit, StageFailure, startIfStopped, stopService, type RestoreResult } from './restore.js';
+import { RestoreExit, StageFailure, START_WAIT_MS, startIfStopped, stopService, type RestoreResult } from './restore.js';
 
 // 10 v0.21 BR-7 (A24f, HA11-6, HA13-4): RB-7's support step as one developer-only command, until L-14.
 //   pos-hub support use-folder <dir> <db.enc> <config.enc> [--key-file <file>]   (the key file is for tests only, A6h;
@@ -150,14 +150,14 @@ async function useFolder(env: CommandEnv, p: Parsed, log: Log, key: () => Promis
     try {
       await stopService(svc);
     } catch (error) {
-      await startIfStopped(svc); // BR-25: a refused stop never leaves the hub stopped
+      await startIfStopped(svc, START_WAIT_MS, true); // BR-25, BR-37: a refused stop never leaves the hub stopped
       if (error instanceof StageFailure) refuse(error.msg, error.reason, error.details);
       throw error;
     }
     try {
       return await afterStop(env, p, log, { sets, branch: branch!, pair: pair!, tmp });
     } catch (error) {
-      await startIfStopped(svc); // BR-25: a late refusal or error starts the service again
+      await startIfStopped(svc, START_WAIT_MS, true); // BR-25, BR-37: a late refusal or error starts the service again
       if (error instanceof RestoreExit) throw error;
       const e = error as NodeJS.ErrnoException;
       throw new RestoreExit(2, 'restore_refused', `unexpected error: ${e?.message ?? String(error)}`, e?.code === undefined ? undefined : { code: e.code });

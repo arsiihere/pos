@@ -54,6 +54,8 @@ export interface CommandEnv {
   workerEntry?: { execPath: string; args: string[]; env?: NodeJS.ProcessEnv };
   /** A24-L: run as root's parent (default: on Linux, where the restore operator is root, A1) */
   asRoot?: boolean;
+  /** tests: a folder delete in the early end (BR-37's EBUSY row); production passes none */
+  removeDir?: (dir: string) => void;
 }
 
 interface Parsed {
@@ -179,6 +181,7 @@ export async function runRestoreCommand(argv: string[], env: CommandEnv): Promis
       }),
       readKey: () => readKey(ask, parsed.keyFile),
       fromInstallerToken: parsed.lock !== undefined,
+      removeDir: env.removeDir,
     };
     const result = await runRestore(deps, parsed.args);
     ask.result(resultFile(result));
