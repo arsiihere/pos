@@ -134,10 +134,10 @@ describe('[10 T25] launcher upgrade: steps 1–4', () => {
     expect(launcherText(s, '.prev')).toBe('launcher L2');
   });
 
-  it('step 2 writes upgrade.json after the stop: { from, to, phase: installing, started_at }', async () => {
+  it('step 2 writes upgrade.json after the stop: { from, to, phase: installing, started_at, step3_at (BR-26) }', async () => {
     const s = setup();
     await runUpgrade(s, { cut: '2' });
-    expect(run(s, 'upgrade.json')).toEqual({ from: '0.2.0', to: '0.3.0', phase: 'installing', started_at: expect.any(Number) });
+    expect(run(s, 'upgrade.json')).toEqual({ from: '0.2.0', to: '0.3.0', phase: 'installing', started_at: expect.any(Number), step3_at: expect.any(Number) });
     expect(s.world.host.calls).toContain('service.stop');
   });
 
@@ -150,6 +150,30 @@ describe('[10 T25] launcher upgrade: steps 1–4', () => {
     expect(readCurrent({ home: s.home })).toBe('0.2.0');
     expect(run(s, 'upgrade.json')).toBe(null);
     expect(s.world.host.calls.filter((c) => c.startsWith('service.'))).toEqual(['service.stop', 'service.start']);
+  });
+
+  it('[BR-26] the hub does not stop within 60 s → wait for the stop to end, start the service again: "nothing changed; the hub runs again"', async () => {
+    const s = setup();
+    const world = s.world;
+    let stopAt: number | null = null;
+    world.host.service.stop = async () => {
+      world.host.calls.push('service.stop');
+      world.host.serviceState = 'stopping';
+      stopAt = world.mono;
+    };
+    world.host.service.state = async () => {
+      if (stopAt !== null && world.host.serviceState === 'stopping' && world.mono - stopAt >= 95_000) world.host.serviceState = 'stopped';
+      return world.host.serviceState;
+    };
+    const { code, result } = await runUpgrade(s);
+    expect(code).toBe(1);
+    expect(result).toMatchObject({ ok: false, outcome: 'not_stopped', text: 'The hub did not stop within 60 s: nothing changed; the hub runs again' });
+    expect(world.mono).toBeGreaterThanOrEqual(95_000);
+    expect(s.world.host.calls.filter((c) => c.startsWith('service.'))).toEqual(['service.stop', 'service.start']);
+    expect(world.host.serviceState).toBe('running');
+    expect(run(s, 'upgrade.json')).toBe(null);
+    expect(readCurrent({ home: s.home })).toBe('0.2.0');
+    expect(launcherText(s)).toBe('launcher L2');
   });
 
   it('the 180 s limit starts at the new child: a 120 s clock wait does not fail a good build (HA9-10)', async () => {
@@ -377,7 +401,7 @@ describe('[10 T25] go-back (step 5 a–j)', () => {
     for (let round = 1; round <= 2; round += 1) {
       const { result } = await runUpgrade(s);
       expect(result).toMatchObject({ outcome: 'go_back_failed' });
-      expect(run(s, 'upgrade.json')).toEqual({ from: '0.2.0', to: '0.3.0', phase: 'installing', started_at: expect.any(Number) });
+      expect(run(s, 'upgrade.json')).toEqual({ from: '0.2.0', to: '0.3.0', phase: 'installing', started_at: expect.any(Number), step3_at: expect.any(Number) });
       expect(lastService(s)).toBe('service.start');
       const abort = s.calls().filter((c) => c.key === 'restore-abort');
       expect(abort).toHaveLength(round);
@@ -571,10 +595,32 @@ describe('[10 T25] step 0: unfinished work first', () => {
     rmSync(join(s.home, 'app/0.2.0/READY_ONCE'));
     s.installer.answers = { unfinished_upgrade: 'install', not_answering: 'yes' };
     await runUpgrade(s, { cut: '2' });
-    expect(run(s, 'upgrade.json')).toEqual({ from: '0.1.0', to: '0.4.0', phase: 'installing', started_at: WALL - 5 });
+    expect(run(s, 'upgrade.json')).toEqual({ from: '0.1.0', to: '0.4.0', phase: 'installing', started_at: WALL - 5, step3_at: expect.any(Number) });
     expect(appFile(s, '0.2.0', 'REJECTED')).toMatchObject({ reason: 'never_ready' });
     const { result } = await runUpgrade(s, {});
     expect(result).toMatchObject({ outcome: 'installed' });
+  });
+
+  it('[BR-26, R1-19] "Install this" with a launcher that starts no child: step 3\'s own time (step3_at) is compared, so launcher.prev is put back', async () => {
+    const s = setup({ pkgLauncher: 'launcher L3 BROKEN' });
+    // attempt 1 (to 0.2.0) began long ago; 0.2.0 has run since (its child.json is newer than that started_at)
+    writeFileSync(join(s.home, 'run/upgrade.json'), JSON.stringify({ from: '0.1.0', to: '0.2.0', phase: 'installing', started_at: WALL - 50 }));
+    writeFileSync(join(s.home, 'run/child.json'), JSON.stringify({ launcher_pid: 7, pid: 7, version: '0.2.0', started_at: WALL - 10 }));
+    s.plan({ '0.3.0': { run: { ready: false } }, '0.1.0': { 'db-version': { stdout: { missing: false, user_version: 1, unknown_event_versions: [] } } } });
+    s.installer.answers = { unfinished_upgrade: 'install', not_answering: 'yes', go_back: 'yes' };
+    const { result } = await runUpgrade(s);
+    expect(result).toMatchObject({ outcome: 'went_back' });
+    expect(launcherText(s)).toBe('launcher L2');
+  });
+
+  it('[BR-26] step 2 stores step3_at on every attempt; started_at stays the first attempt\'s', async () => {
+    const s = setup({ pkgBuild: 4 });
+    writeFileSync(join(s.home, 'run/upgrade.json'), JSON.stringify({ from: '0.1.0', to: '0.2.0', phase: 'installing', started_at: WALL - 5, step3_at: WALL - 5 }));
+    s.installer.answers = { unfinished_upgrade: 'install', not_answering: 'yes' };
+    await runUpgrade(s, { cut: '2' });
+    const up = run(s, 'upgrade.json')!;
+    expect(up).toMatchObject({ from: '0.1.0', to: '0.4.0', started_at: WALL - 5 });
+    expect(up.step3_at).toBeGreaterThanOrEqual(WALL);
   });
 
   it('going_back whose old build is this package and is damaged → install repairs it first (current.json untouched), then the go-back finishes; the failed build is never asked', async () => {
