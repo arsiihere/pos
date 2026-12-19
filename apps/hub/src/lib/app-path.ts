@@ -34,3 +34,8 @@ const BASE = fileURLToPath(new URL(BUNDLED ? './' : '../../../../', import.meta.
 export function appPath(rel: string): string {
   return appPathIn(BUNDLED ? 'bundled' : 'dev', BASE, rel);
 }
+
+/** 10 v0.22 BR-29: the running build's folder (`app/<v>/`, where hub.mjs lies) when bundled; null in dev */
+export function runningBuildDir(): string | null {
+  return BUNDLED ? BASE : null;
+}
