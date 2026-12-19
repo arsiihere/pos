@@ -145,7 +145,7 @@ The hub now makes its first backup by itself (it has none yet; it runs at the st
 | Network type | OK | "… is a Public network: set it to Private" → step 5 table. |
 | Network cable | OK | "… (Wi-Fi): connect the hub by cable". |
 | Backup USB drive | OK | "POSBACKUP USB drive not found" → the stick is missing or its name is not exactly `POSBACKUP`. |
-| Last backup | OK (one row "local: …", one row "usb: …") | See step 7.5. |
+| Last backup | **Two** rows, both OK: one "local: …", one "usb: …" (v0.22 BR-22) | See step 7.5. A red row also shows a red banner on admin home: "Last backup too old or missing: …". |
 | PC restart | OK "restarted since the install" | "restart the PC once, in the next closed period (…)" → restart it. |
 | Antivirus | OK "Microsoft Defender only" | "…: add the hub folders (data*, backups) to its exclusions". |
 | Hub address | OK | "… is not an address of this PC" → router reservation; or the button **Change hub address** (then print the tablets' QR codes again). |
@@ -159,8 +159,9 @@ The hub now makes its first backup by itself (it has none yet; it runs at the st
    POSBACKUP stick → folder `pos-backups`: there are two files with today's date, `….sqlite.enc` and `….config.enc`.
    - Only `local` is OK, `usb: never` or "failed: …": check the stick (name `POSBACKUP`, exFAT, not full, not
      read-only), plug it in again, then **restart the PC**: at the start the hub copies the backup to the stick at
-     once. (Without a restart it tries again within the hour.)
-   - No `local` row after 10 minutes: call support. Do not leave.
+     once. (Without a restart it tries again within the hour when the stick was not found, else after 6 hours.)
+   - `local` not OK ("local: never" or "failed: …") after 10 minutes: call support. Do not leave.
+   - Only one "Last backup" row: the hub build is older than spec 10 v0.22 (BR-22); call support. Do not leave.
    - Banner "Backup failed: do not switch off, call support": call support. Do not leave.
 
 ## 8. The backup key card (A23, A23a, HA16-13)

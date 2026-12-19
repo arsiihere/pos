@@ -56,10 +56,15 @@ describe('[10 T27, A30] the check list', () => {
 
   it('the extra-check hook: a registered source (the backup lane’s backup_age) gives its rows; unregistered → amber', async () => {
     const { checks, row } = await setup();
-    const off = registerHostCheckSource(() => [{ id: 'backup_age', level: 'red', detail: 'usb never backed up' }]);
-    expect(await row('backup_age')).toEqual({ id: 'backup_age', level: 'red', detail: 'usb never backed up' });
+    // v0.22 BR-22 (R1-5): the two backup rows have their own ids, so both stay in the list
+    const off = registerHostCheckSource(() => [
+      { id: 'backup_age_local', level: 'green', detail: 'local: 2026-12-18 23:10' },
+      { id: 'backup_age_usb', level: 'red', detail: 'usb: never' },
+    ]);
+    expect(await row('backup_age_local')).toEqual({ id: 'backup_age_local', level: 'green', detail: 'local: 2026-12-18 23:10' });
+    expect(await row('backup_age_usb')).toEqual({ id: 'backup_age_usb', level: 'red', detail: 'usb: never' });
     off();
-    expect((await checks.run()).find((r) => r.id === 'backup_age')).toEqual({ id: 'backup_age', level: 'amber', detail: NOT_CHECKED });
+    expect((await checks.run()).find((r) => r.id === 'backup_age_usb')).toEqual({ id: 'backup_age_usb', level: 'amber', detail: NOT_CHECKED });
     const offThrow = registerHostCheckSource(() => {
       throw new Error('boom');
     });

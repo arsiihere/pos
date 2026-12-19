@@ -424,6 +424,10 @@ function backupBanner() {
   if (b.state === 'local_only') return banner('warn', t('admin.backup.state_local_only', { reason: backupReason(b.reason) }), '', 'backup_state', 'alert');
   return banner('danger', t('admin.backup.state_failed'), '', 'backup_state');
 }
+function backupAgeRed() {
+  const rows = state.health && Array.isArray(state.health.host_checks) ? state.health.host_checks : [];
+  return rows.filter((row) => typeof row.id === 'string' && row.id.indexOf('backup_age_') === 0 && row.level === 'red');
+}
 ${hostChecksClient()}
 function hostChecksPanel() {
   const rows = state.health && Array.isArray(state.health.host_checks) ? state.health.host_checks : [];
@@ -1080,6 +1084,8 @@ function home() {
   // 10 A22a, row B-2: the backup state, above the tiles
   const backup = backupBanner();
   if (backup) parts.unshift(backup);
+  // 10 A22b, v0.22 BR-22: a red backup_age_* row (local or USB) → a danger banner with its detail
+  for (const row of backupAgeRed().reverse()) parts.unshift(banner('danger', t('admin.backup.age_red', { detail: row.detail }), '', 'backup_age_red', 'alert'));
   // 10 A23: the key card banner until confirmed; the Backup section's Print key card (manage-devices)
   if (keyCardNotPrinted()) parts.unshift(banner('warn', t('admin.backup.key_card_not_printed'), '', '', 'alert'));
   if (can('manage-devices')) parts.push(keyCardSection());

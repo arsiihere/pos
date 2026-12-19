@@ -240,7 +240,8 @@ export const EN = {
   'admin.host.check.network_private': 'Network type',
   'admin.host.check.cable_link': 'Network cable',
   'admin.host.check.backup_volume': 'Backup USB drive',
-  'admin.host.check.backup_age': 'Last backup',
+  'admin.host.check.backup_age_local': 'Last backup',
+  'admin.host.check.backup_age_usb': 'Last backup',
   'admin.host.check.pending_reboot': 'PC restart',
   'admin.host.check.third_party_av': 'Antivirus',
   'admin.host.check.advertised_host': 'Hub address',
@@ -277,6 +278,8 @@ export const EN = {
   'admin.backup.r.hash_mismatch': 'the copy did not check out',
   'admin.backup.r.local_failed': 'the copy on this PC failed',
   'admin.backup.r.never': 'no backup on the USB stick yet',
+  // 10 A22b, v0.22 BR-22: admin home's banner for a red backup_age_* row; {detail} = the row's detail
+  'admin.backup.age_red': 'Last backup too old or missing: {detail}. Check the USB stick, or call support',
   // 10 §8, A24d, A24e (task 10b): the restore banner and Confirm
   'admin.restore.banner': 'This hub was restored from a backup. Billing is stopped until a manager confirms the receipt numbers.',
   'admin.restore.unread': 'The old numbers could not be read: check the paper receipts.',

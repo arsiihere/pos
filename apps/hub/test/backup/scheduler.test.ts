@@ -158,8 +158,8 @@ describe('[10 A19, A22a] the scheduler', () => {
     }
     r.state.now = at('2026-12-19T11:45:00');
     expect(levels).toEqual(['green', 'amber', 'red']);
-    expect(backupAgeCheck('local', r.state.now, r.ledger.facts.local)).toEqual({ id: 'backup_age', level: 'red', detail: 'local: 2026-12-15 23:10; failed: disk_full' });
-    expect(backupAgeCheck('usb', r.state.now, r.ledger.facts.usb)).toEqual({ id: 'backup_age', level: 'red', detail: 'usb: 2026-12-15 23:10; failed: not_found' });
+    expect(backupAgeCheck('local', r.state.now, r.ledger.facts.local)).toEqual({ id: 'backup_age_local', level: 'red', detail: 'local: 2026-12-15 23:10; failed: disk_full' });
+    expect(backupAgeCheck('usb', r.state.now, r.ledger.facts.usb)).toEqual({ id: 'backup_age_usb', level: 'red', detail: 'usb: 2026-12-15 23:10; failed: not_found' });
     expect(r.s.status()).toMatchObject({ state: 'failed', reason: 'disk_full', local_at: good });
   });
 });
