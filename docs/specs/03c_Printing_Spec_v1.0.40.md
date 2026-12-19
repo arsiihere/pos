@@ -2,12 +2,12 @@
 
 ## 12 Delivery rows (12 v1.5 §4.3a) — v1.0.40
 
-**v1.0.40 — DRAFT (12 Delivery v1.5 design round, owner answers 2026-12-20, 12-Q40; needs the owner's approval with 12 v1.5).** On v1.0.39. Markers "⚠️ Changed by 12 v1.5 (row DR-n)" go in the code and in every section a row names.
+**v1.0.40 — APPROVED (owner 2026-12-20, with 12 Delivery v1.5; design round answers 12-Q40 – Q44).** On v1.0.39. Markers "⚠️ Changed by 12 v1.5 (row DR-n)" go in the code and in every section a row names.
 
 | Row | Change |
 |---|---|
 | DR-8 | P-2: the delivery kitchen ticket prints **PAID**, **NOT PAID** (unpaid prepaid) or **CASH AT DOOR** (unpaid COD). Goldens `kitchen-delivery-*`. |
-| DR-9 | Rider slip (P-1 b) adds: the customer's name; "by {promised time}" beside the dispatch time; the delivery charge line among the items; "Rider {first name} · bag {n} of {m}" (dispatch order); "THEY GIVE Rs {pays_with} · BRING CHANGE Rs {change}" when 12 DR-3's tender is set and the change > 0. The kitchen ticket still prints no customer name. Goldens `rider-slip-*`. |
+| DR-9 | Rider slip (P-1 b) adds: the customer's name; "by {promised time}" beside the dispatch time; the delivery charge line among the items; "Rider {first name} · bag {n} of {m}" (dispatch order); "THEY GIVE Rs {pays_with} · BRING CHANGE Rs {change}" when 12 DR-3's tender is set and the change > 0; the **order note** ("NOTE: …", owner 12-Q44). The kitchen ticket still prints no customer name. Goldens `rider-slip-*`. |
 | DR-6 | Rider slip reprint: same doc, `is_reprint: true` adds "REPRINT"; before dispatch the slip prints "NOT SENT YET" and no rider, float or bag line. |
 | DR-10 | The **printable set** used by 12's intake check: printable ASCII (letters, digits, space and `.,-/#&()'":;`). Named export for the hub validators. |
 

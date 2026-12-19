@@ -2,11 +2,11 @@
 
 ## 12 Delivery rows (12 v1.5 §4.3a) — v1.0.13
 
-**v1.0.13 — DRAFT (12 Delivery v1.5 design round, owner answers 2026-12-20, 12-Q40; needs the owner's approval with 12 v1.5).** On v1.0.12. Markers "⚠️ Changed by 12 v1.5 (row DR-n)" go in the code and in every section a row names.
+**v1.0.13 — APPROVED (owner 2026-12-20, with 12 Delivery v1.5; design round answers 12-Q40 – Q44).** On v1.0.12. Markers "⚠️ Changed by 12 v1.5 (row DR-n)" go in the code and in every section a row names.
 
 | Row | Change |
 |---|---|
-| DR-5, DR-6, DR-7 (AU-1) | Audit actions + event maps: `delivery_area_paused` / `delivery_area_resumed` (`DeliveryAreaPauseSet`, subject `area`), `rider_slip_reprinted` (`RiderSlipReprinted`, subject `order`), `delivery_pay_plan_changed` (`DeliveryPayPlanSet`, subject `order`). Labels in every tenant language. |
+| DR-5, DR-6, DR-7 (AU-1) | Audit actions + event maps: `delivery_area_paused` / `delivery_area_resumed` (`DeliveryAreaPauseSet`, subject `area`), `rider_slip_reprinted` (`RiderSlipReprinted`, subject `order`), `delivery_pay_plan_changed` (`DeliveryPayPlanSet`, subject `order`), `rider_marked_in` / `rider_marked_out` (DR-15, subject `staff`), request pair `blacklist_requested` / `blacklist_request_approved` / `blacklist_request_rejected` (DR-16, subject `customer`). Labels in every tenant language. |
 
 
 ## 12 Delivery rows (12 v1.3 §4.3) — v1.0.12

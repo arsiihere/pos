@@ -2,11 +2,12 @@
 
 ## 12 Delivery rows (12 v1.5 §4.3a) — v1.2
 
-**v1.2 — DRAFT (12 Delivery v1.5 design round, owner answers 2026-12-20, 12-Q40; needs the owner's approval with 12 v1.5).** On v1.1. Markers "⚠️ Changed by 12 v1.5 (row DR-n)" go in the code and in every section a row names.
+**v1.2 — APPROVED (owner 2026-12-20, with 12 Delivery v1.5; design round answers 12-Q40 – Q44).** On v1.1. Markers "⚠️ Changed by 12 v1.5 (row DR-n)" go in the code and in every section a row names.
 
 | Row | Change |
 |---|---|
 | DR-11 | §6.2 Q1 `customer-by-phone`: the card gains `orders_count` (COUNT over `customer_orders` in statement 1) and `open_deliveries: [{ order_id, token_label, state, rider_name?, dispatched_at?, promised_at }]` (≤ 3, the customer's open delivery keys; one more statement). Same permission and masking as the card. Q3 `customer-search` items gain `orders_count` (joined, same statements). |
+| DR-16 | B-1 / 13-Q12: a cashier without `blacklist-customer` sends a **real request** from 12's came-back sheet (12 kind `blacklist_request`); the approver's answer applies #9 `BlacklistCustomer` (reason from 12 D-4, the came-back note, actor = the approver). The text-only "Ask a manager" stays on the 13 screens. |
 | DR-1 | §3.7 V-1: **exception** — on a device whose profile shows the 12 `delivery` screen, 12's `delivery-board` sends the customer name, the order's phone and the delivery address unmasked (owner 12-Q40 (7)). V-1 masking stays for every 13 query, the card included. |
 
 

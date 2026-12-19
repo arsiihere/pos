@@ -2,7 +2,7 @@
 
 ## 12 Delivery rows (12 v1.5 §4.3a) — v2.22
 
-**v2.22 — DRAFT (12 Delivery v1.5 design round, owner answers 2026-12-20, 12-Q40; needs the owner's approval with 12 v1.5).** On v2.21. Markers "⚠️ Changed by 12 v1.5 (row DR-n)" go in the code and in every section a row names.
+**v2.22 — APPROVED (owner 2026-12-20, with 12 Delivery v1.5; design round answers 12-Q40 – Q44).** On v2.21. Markers "⚠️ Changed by 12 v1.5 (row DR-n)" go in the code and in every section a row names.
 
 | Row | Change |
 |---|---|
