@@ -39,9 +39,15 @@ export interface OpenSlip {
   order_ids: string[];
 }
 
-/** O17: the contact audience of OrderContactSet, for the catch-up too. */
-export function seesContact(socket: Pick<SocketCtx, 'kind' | 'deviceType' | 'staffId'>, placed_by: string): boolean {
-  return socket.deviceType === 'cashier_kiosk' || (socket.kind === 'staff' && socket.staffId !== null && socket.staffId === placed_by);
+/**
+ * O17: the contact audience of OrderContactSet, for the catch-up too. ⚠️ Changed by 12 v1.4 §3.11 (02b v1.0.69 row
+ * Q-1 (h), D3-M15, D4-m12): a delivery's contact reaches only sockets signed in as its placer — a cashier kiosk no
+ * longer gets it unless the placer is signed in there.
+ */
+export function seesContact(socket: Pick<SocketCtx, 'kind' | 'deviceType' | 'staffId'>, placed_by: string, order_type?: string): boolean {
+  const placer = socket.staffId !== null && socket.staffId === placed_by;
+  if (order_type === 'delivery') return placer;
+  return socket.deviceType === 'cashier_kiosk' || (socket.kind === 'staff' && placer);
 }
 
 export function ordersCatchUpPart(clock: Clock): CatchUpPart {
@@ -60,7 +66,7 @@ export function ordersCatchUpPart(clock: Clock): CatchUpPart {
             pickup_at_ms: r.pickup_at_ms,
             planned_ready_at_ms: plannedReadyAt(state, r.order_id, r.order_type, now),
           };
-          return seesContact(socket, r.placed_by) ? { ...view, customer_name: r.customer_name, phone: r.phone } : view;
+          return seesContact(socket, r.placed_by, r.order_type) ? { ...view, customer_name: r.customer_name, phone: r.phone } : view;
         }),
         zone_stock: zoneStockBody(db, branchConfig()),
         open_slips: alerts.listOpen(db, { kind: ENGINE_ALERT_KINDS.slip }).map((a) => ({

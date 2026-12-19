@@ -10,6 +10,10 @@ import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { fakeAdapter } from '../billing/fiscal/fake-adapter';
 import { ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
 import { fixtureMenu, FX, openDay } from '../orders/fixtures';
+import type { PosEvent } from '@pos/events';
+import { ordersCatchUpPart } from '../../src/orders/catch-up';
+import { audienceAllows } from '../../src/ws/audience';
+import type { SocketCtx } from '../../src/ws/catch-up';
 
 const DELIVERY: SnapshotDelivery = {
   enabled: true,
@@ -223,5 +227,56 @@ describe('[12 test 7] promise and deliver-at', () => {
     expect(db().prepare('SELECT pickup_at_ms FROM orders WHERE order_id = ?').pluck().get(id)).toBe(now + 3 * 3_600_000 - 1_800_000);
     const early = await submit(wait(), deliveryOrder({ delivery: { deliver_at_ms: now + 1_800_000 + 60_000 } }));
     expect(early.error).toMatchObject({ code: 'PICKUP_TIME_INVALID', details: { reason: 'too_early' } });
+  });
+});
+
+describe('[12 test 36, §3.11] delivery contact audiences (row Q-1 (h), (i))', () => {
+  const socket = (o: Partial<SocketCtx>): SocketCtx => ({ deviceId: 'D', deviceType: 'waiter_tablet', sessionId: 'S', kind: 'staff', staffId: null, stationId: null, asOfSeq: 0, ...o }) as SocketCtx;
+  const eventOf = (type: string, order_id: string): PosEvent => {
+    const row = db().prepare('SELECT * FROM events WHERE event_type = ? AND stream_id = ?').get(type, order_id) as Record<string, unknown>;
+    return { ...row, payload: JSON.parse(row['payload'] as string) } as unknown as PosEvent;
+  };
+
+  it('OrderContactSet of a delivery reaches only sockets signed in as its placer (a kiosk too, only with the placer); a takeaway keeps O17; no other frame carries contact', async () => {
+    await start();
+    const r = ok(await submit(wait(), deliveryOrder({ delivery: { customer_name: 'Ahmed', note: 'Gate 2', landmark: 'Mosque' } })));
+    const id = (r.events.find((e) => e.event_type === 'OrderPlaced')!.payload as { order_id: string }).order_id;
+    const contact = eventOf('OrderContactSet', id);
+    expect(audienceAllows(contact, socket({ staffId: 'S_C_WAIT' }))).toBe(true);
+    expect(audienceAllows(contact, socket({ staffId: 'S_C_WAIT', deviceType: 'cashier_kiosk' }))).toBe(true);
+    expect(audienceAllows(contact, socket({ staffId: 'S_C_CASH', deviceType: 'cashier_kiosk' }))).toBe(false);
+    expect(audienceAllows(contact, socket({ staffId: null, deviceType: 'cashier_kiosk' }))).toBe(false);
+    expect(audienceAllows(contact, socket({ staffId: 'S_C_MGR' }))).toBe(false);
+    // a takeaway's contact: the kiosk and the placer (O17, unchanged)
+    const t = ok(await submit(wait(), { order_id: ulid(), order_type: 'takeaway', takeaway: { phone: '03001112222' }, lines: [{ order_item_id: 'TKC', item_id: FX.naan, quantity: 1 }] }));
+    const tid = (t.events.find((e) => e.event_type === 'OrderPlaced')!.payload as { order_id: string }).order_id;
+    expect(audienceAllows(eventOf('OrderContactSet', tid), socket({ staffId: 'S_C_CASH', deviceType: 'cashier_kiosk' }))).toBe(true);
+    // no other event of the delivery carries the address, the landmark, the note or the phone
+    const others = db().prepare("SELECT event_type, payload FROM events WHERE (stream_id = ? OR payload LIKE ?) AND event_type <> 'OrderContactSet' AND event_type NOT LIKE 'Customer%'").all(id, `%${id}%`) as Array<{ event_type: string; payload: string }>;
+    expect(others.length).toBeGreaterThan(2);
+    for (const e of others) expect(e.payload, e.event_type).not.toMatch(/House 5|Gate 2|Mosque|03001234567/);
+  });
+
+  it('catch-up: a delivery row carries contact only for its placer’s sockets', async () => {
+    await start();
+    const r = ok(await submit(wait(), deliveryOrder({ delivery: { customer_name: 'Ahmed' } })));
+    const id = (r.events.find((e) => e.event_type === 'OrderPlaced')!.payload as { order_id: string }).order_id;
+    const part = ordersCatchUpPart(h.hub.clock);
+    const row = (s: SocketCtx) => (part.build(db(), h.hub.deps.state.get(), s) as { orders: Array<Record<string, unknown>> }).orders.find((o) => o.order_id === id)!;
+    expect(row(socket({ staffId: 'S_C_WAIT' }))).toMatchObject({ customer_name: 'Ahmed', phone: '03001234567' });
+    for (const s of [socket({ staffId: 'S_C_CASH', deviceType: 'cashier_kiosk' }), socket({ staffId: 'S_C_MGR' })]) expect(row(s)).not.toHaveProperty('phone');
+  });
+
+  it('eta-preview: a draft with a delivery object → 400; the logged URL never shows the draft', async () => {
+    await start();
+    const w = wait();
+    const draft = JSON.stringify({ order_type: 'delivery', delivery: { phone: '03009998888', pay_plan: 'cod', area_id: 'A1', address_text: 'Secret street' }, lines: [{ key: 'a', item_id: FX.naan, quantity: 1 }] });
+    const res = await h.hub.app.inject({ method: 'GET', url: `/queries/eta-preview?draft=${encodeURIComponent(draft)}`, headers: { authorization: `Bearer ${w.token}`, 'x-session-token': w.sessionToken } });
+    expect(res.statusCode).toBe(400);
+    expect(h.hub.logs()).not.toMatch(/03009998888|Secret/);
+    const plain = JSON.stringify({ order_type: 'delivery', lines: [{ key: 'a', item_id: FX.naan, quantity: 1 }] });
+    const ok2 = await h.hub.app.inject({ method: 'GET', url: `/queries/eta-preview?draft=${encodeURIComponent(plain)}`, headers: { authorization: `Bearer ${w.token}`, 'x-session-token': w.sessionToken } });
+    expect(ok2.statusCode, ok2.body).toBe(200);
+    expect((ok2.json() as { data: { pickup_bounds: unknown } }).data.pickup_bounds).not.toBeNull();
   });
 });

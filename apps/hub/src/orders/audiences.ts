@@ -1,3 +1,5 @@
+import type { PosEvent } from '@pos/events';
+import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { currentDirectory } from '../auth/guards.js';
 import { registerEventAudience } from '../ws/audience.js';
@@ -48,8 +50,22 @@ for (const eventType of [...ORDER_EVENT_TYPES, ...ZONE_EVENT_TYPES, ...KITCHEN_P
 }
 
 // O17: cashier kiosks and the placer's sockets only. OrderContactSet is appended in the submit batch (§3.2 step 10),
-// so its envelope actor_id is the OrderPlaced actor_id (placed_by).
-registerEventAudience('OrderContactSet', (event, socket) => event.actor_id !== null && seesContact(socket, event.actor_id));
+// so its envelope actor_id is the OrderPlaced actor_id (placed_by). ⚠️ Changed by 12 v1.4 §3.11 (02b v1.0.69 row Q-1
+// (h), D3-M15): the order's type decides — a delivery's contact goes to the placer's sockets only. Registered per
+// server (it reads `orders.order_type` on the read connection: 1 statement per frame, memoised per event).
+export function registerContactAudience(readDb: Database.Database): () => void {
+  const typeOf = readDb.prepare('SELECT order_type FROM orders WHERE order_id = ?').pluck();
+  const types = new WeakMap<PosEvent, string | null>();
+  return registerEventAudience('OrderContactSet', (event, socket) => {
+    if (event.actor_id === null) return false;
+    let type = types.get(event);
+    if (type === undefined) {
+      type = (typeOf.get(event.stream_id) as string | undefined) ?? null;
+      types.set(event, type);
+    }
+    return seesContact(socket, event.actor_id, type ?? undefined);
+  });
+}
 
 /**
  * LineComped → cashier kiosks and sockets whose staff hold `apply-comp` (granted, with or without approval), resolved

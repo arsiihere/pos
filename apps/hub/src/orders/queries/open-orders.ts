@@ -225,7 +225,8 @@ function linesSummary(lines: readonly LineView[]): { lines_summary: OpenOrder['l
   return { lines_summary: all.slice(0, SUMMARY_MAX), lines_more: Math.max(0, all.length - SUMMARY_MAX) };
 }
 
-export type OpenOrdersFilter = { order_type: 'takeaway' | 'parking' | 'all'; abandoned: boolean };
+// ⚠️ 12 v1.4 annex A (02b v1.0.69 row Q-1 (j)): 'all' includes delivery; a `delivery` filter value
+export type OpenOrdersFilter = { order_type: 'takeaway' | 'parking' | 'delivery' | 'all'; abandoned: boolean };
 
 export function openOrdersBody(
   db: Database.Database,
@@ -234,7 +235,7 @@ export function openOrdersBody(
   filter: OpenOrdersFilter,
   now: number,
 ): { orders: OpenOrder[] } {
-  const types: OrderType[] = filter.order_type === 'all' ? ['takeaway', 'parking'] : [filter.order_type];
+  const types: OrderType[] = filter.order_type === 'all' ? ['takeaway', 'parking', 'delivery'] : [filter.order_type];
   const rows = openOrderRows(db, filter.abandoned ? 'all' : types);
   const lines = orderLines(db, rows.map((r) => r.order_id));
   // §6.16 R5 (v1.0.4; owner 2026-11-11 G-1): "today" is the open day's date only; after BusinessDayClosed the engine keeps
@@ -344,7 +345,7 @@ export function registerOpenOrdersQuery(app: FastifyInstance): void {
       sessionKind: 'device',
       session: 'required',
       querySchema: z.object({
-        order_type: z.enum(['takeaway', 'parking', 'all']).optional(),
+        order_type: z.enum(['takeaway', 'parking', 'delivery', 'all']).optional(),
         abandoned: z.enum(['true', 'false']).optional(),
       }),
       handle(ctx, q) {

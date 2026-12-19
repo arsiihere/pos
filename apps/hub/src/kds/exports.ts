@@ -13,10 +13,11 @@ export const HANDOVERS_DUE_LIMIT = 200;
 // ⚠️ 02b v1.0.25 §3.7 (run 1 M-2, row TK-9; owner 2026-11-26): a takeaway's hand-over is Pass → counter, never to the
 // customer, so 02b's served_estimate tick skips it; filtered here (0 extra statements) so takeaway hand-overs, which
 // stay unsettled until the counter's MarkServed, never fill the LIMIT ahead of dine-in / parking ones.
+// ⚠️ Changed by 12 v1.4 (02b v1.0.69 row Q-1 (k)): a delivery is served at dispatch (12 R-8), never estimated — skipped too.
 export const HANDOVERS_DUE_SQL = `SELECT handover_id, order_id FROM handovers
   WHERE open_lines > 0 AND handed_at <= ?
     AND EXISTS (SELECT 1 FROM handover_lines l WHERE l.handover_id = handovers.handover_id AND l.settled_at IS NULL)
-    AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.order_id = handovers.order_id AND o.order_type = 'takeaway')
+    AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.order_id = handovers.order_id AND o.order_type IN ('takeaway', 'delivery'))
   ORDER BY handed_at, handover_id LIMIT ${HANDOVERS_DUE_LIMIT}`;
 
 export const HANDOVERS_DUE_LINES_SQL = `SELECT handover_id, order_item_id FROM handover_lines

@@ -119,7 +119,8 @@ export const LineDetailSchema = z.object({
   station_id: Id,
   point_id: Id,
   identifier: IdentifierSchema,
-  order_type: z.enum(['dine_in', 'takeaway', 'parking']),
+  // ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (m), D3-m39): + delivery on the wire
+  order_type: z.enum(['dine_in', 'takeaway', 'parking', 'delivery']),
   item_name: z.string(),
   units: z.number().int(),
   line_kind: z.enum(['item', 'option_child', 'deal_part']),

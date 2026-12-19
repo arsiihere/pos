@@ -24,7 +24,7 @@ import { registerSeatingTotals } from '../tables/handover.js';
 import { seatingTotals } from './exports.js';
 import { registerCompLine } from './commands/comp-line.js';
 import { registerRequestUnpaidHandover } from './commands/request-unpaid-handover.js';
-import { registerLineCompedAudience } from './audiences.js'; // §6.19: its fixed audiences register at this module's load
+import { registerContactAudience, registerLineCompedAudience } from './audiences.js'; // §6.19: its fixed audiences register at this module's load
 import { registerOrdersCatchUp } from './catch-up.js';
 import { registerOpenOrdersQuery } from './queries/open-orders.js';
 import { registerOrderContactQuery } from './queries/order-contact.js';
@@ -75,9 +75,11 @@ export function registerOrders(app: FastifyInstance, deps: HubDeps): void {
   registerOrderViewQuery(app); // ⚠️ 02b v1.0.11 §6.18a (Q-8; countsAsActivity false)
   const stopOrdersCatchUp = registerOrdersCatchUp(deps.clock); // catch-up part `orders`; removed when this server closes
   const stopCompAudience = registerLineCompedAudience(app); // §6.19 LineComped (directory per server)
+  const stopContactAudience = registerContactAudience(deps.readDb); // ⚠️ 12 v1.4 §3.11: OrderContactSet by order type
   app.addHook('onClose', async () => {
     stopOrdersCatchUp();
     stopCompAudience();
+    stopContactAudience();
   });
 
   // ⚠️ 02b v1.0.25 OR-7 (lane L-ORDERS-1 unpaid, U-2): RequestUnpaidHandover (§6.4a; not queueable)
