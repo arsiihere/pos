@@ -61,7 +61,21 @@ export interface DeliveryRoot {
 }
 
 // 1: an unused blacklisted-COD permit for this customer (BlacklistedCodApproved folded, not yet used)
-const PERMIT = "SELECT subject_id, used_by FROM delivery_permits WHERE alert_id = ? AND kind = 'blacklisted_cod'";
+const PERMIT = "SELECT subject_id, requester_id, business_date, used_by FROM delivery_permits WHERE alert_id = ? AND kind = 'blacklisted_cod'";
+
+type PermitRow = { subject_id: string; requester_id: string; business_date: string; used_by: string | null };
+
+/**
+ * §6.2 permit misuse → `reason`: no approved permit for this customer (unknown, rejected, open, another customer's) →
+ * `not_approved`; used → `used`; another requester's → `other_requester`; another business day's → `expired`.
+ */
+function permitRefusal(p: PermitRow | undefined, customer_id: string, staff_id: string | null, business_date: string | null): string | null {
+  if (p === undefined || p.subject_id !== customer_id) return 'not_approved';
+  if (p.used_by !== null) return 'used';
+  if (p.requester_id !== staff_id) return 'other_requester';
+  if (p.business_date !== business_date) return 'expired';
+  return null;
+}
 
 /**
  * §3.3 rows 3 – 8 for a root order (after the gate and the payload): area (0), pay plan (0–1: `branchCanCredit` for a
@@ -78,8 +92,8 @@ export function deliveryRootChecks(ctx: CommandCtx, delivery: SnapshotDelivery, 
     const bl = blacklistState(ctx, known.customer_id); // 1
     if (bl.blacklisted) {
       if (d.cod_override_alert_id === undefined) throw new DomainError('DELIVERY_PREPAID_ONLY', { open_entries: bl.open_entries, last_at: bl.last_at });
-      const p = ctx.tx.db.prepare(PERMIT).get(d.cod_override_alert_id) as { subject_id: string; used_by: string | null } | undefined; // 1
-      const reason = p === undefined ? 'not_found' : p.subject_id !== known.customer_id ? 'other_customer' : p.used_by !== null ? 'used' : null;
+      const p = ctx.tx.db.prepare(PERMIT).get(d.cod_override_alert_id) as PermitRow | undefined; // 1
+      const reason = permitRefusal(p, known.customer_id, ctx.actor.staffId, ctx.state.business_day?.business_date ?? null);
       if (reason !== null) throw new DomainError('DELIVERY_PERMIT_INVALID', { alert_id: d.cod_override_alert_id, reason });
       permit_alert_id = d.cod_override_alert_id;
     }
