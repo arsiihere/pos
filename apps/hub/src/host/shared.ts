@@ -1,6 +1,8 @@
 /// <reference types="node" />
 import { execFile } from 'node:child_process';
+import { readdirSync, statSync } from 'node:fs';
 import os from 'node:os';
+import { join, resolve as resolvePath } from 'node:path';
 import { hostChoices } from '../lib/net.js';
 import { nextClosedPeriod } from '../lifecycle/opening-hours.js';
 import type { Exec, HostCheck, HostCheckContext, NicKind, StopSource } from './types.js';
@@ -62,6 +64,50 @@ export function backupVolumeCheck(root: string | null): HostCheck {
   return root === null
     ? { id: 'backup_volume', level: 'amber', detail: 'POSBACKUP USB drive not found' }
     : { id: 'backup_volume', level: 'green', detail: root };
+}
+
+/** BR-32 (A24-P): count and total bytes of the `data` / `data-*` folders under `home` other than the live `dataDir` */
+export function oldDataFolders(home: string, dataDir: string): { count: number; bytes: number } {
+  const live = resolvePath(dataDir);
+  let count = 0;
+  let bytes = 0;
+  let entries;
+  try {
+    entries = readdirSync(home, { withFileTypes: true });
+  } catch {
+    return { count, bytes };
+  }
+  for (const e of entries) {
+    if (!e.isDirectory() || !(e.name === 'data' || e.name.startsWith('data-'))) continue;
+    const dir = join(home, e.name);
+    if (resolvePath(dir) === live) continue;
+    count += 1;
+    for (const f of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+      if (!f.isFile()) continue;
+      try {
+        bytes += statSync(join(f.parentPath, f.name)).size;
+      } catch {
+        // gone meanwhile
+      }
+    }
+  }
+  return { count, bytes };
+}
+
+const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
+function sizeText(bytes: number): string {
+  let n = bytes;
+  let u = 0;
+  while (n >= 1024 && u < UNITS.length - 1) {
+    n /= 1024;
+    u += 1;
+  }
+  return u === 0 ? `${n} B` : `${n.toFixed(1)} ${UNITS[u]}`;
+}
+
+/** BR-32: the `backup_volume` row (level as the volume lookup gave it) with the old data folders' total size */
+export function withOldDataSize(row: HostCheck, old: { count: number; bytes: number }): HostCheck {
+  return { ...row, detail: `${row.detail}; old data folders: ${old.count === 0 ? 'none' : `${old.count}, ${sizeText(old.bytes)}`}` };
 }
 
 const hh = (h: number): string => `${String(h).padStart(2, '0')}:00`;

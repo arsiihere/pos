@@ -6,8 +6,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeHost } from '../../src/host/fake';
 import { type BootHandle } from '../../src/lib/boot';
-import { CHECK_IDS } from '../../src/lifecycle/host-checks';
-import { noteClockSample } from '../../src/lifecycle/host-lifecycle';
+import { CHECK_IDS, registerHostCheckSource } from '../../src/lifecycle/host-checks';
+import { noteClockSample, startHostLifecycle } from '../../src/lifecycle/host-lifecycle';
+import { pendingRebootCheck } from '../../src/host/shared';
+import type { HostCheck } from '../../src/host/types';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { bootProvisioned } from '../helpers/provisioned-db';
@@ -69,6 +71,11 @@ describe('[10 A30, §4.2] /health.host_checks from boot', () => {
     expect(rows.map((r) => r.id)).toEqual([...CHECK_IDS]);
     expect(rows.find((r) => r.id === 'firewall_rule')?.level).toBe('green');
     expect(rows.find((r) => r.id === 'clock_skew')?.level).toBe('green');
+    // v0.22 BR-22 (R1-5): the backup's two rows, both in the list (no backup yet: both red "never")
+    expect(rows.filter((r) => r.id.startsWith('backup_age'))).toEqual([
+      { id: 'backup_age_local', level: 'red', detail: 'local: never' },
+      { id: 'backup_age_usb', level: 'red', detail: 'usb: never' },
+    ]);
     expect(data.advertised_host_missing).toBe(false);
     const now = Date.now();
     noteClockSample({ kind: 'date', cloud_at: now, os_at: now });
@@ -78,5 +85,40 @@ describe('[10 A30, §4.2] /health.host_checks from boot', () => {
     noteClockSample({ kind: 'date', cloud_at: now + 1, os_at: now + 1 });
     expect(JSON.parse(readFileSync(join(home, 'run', 'clock-ok'), 'utf8'))).toEqual({ at: now }); // a stopped hub listens no more
     expect(existsSync(join(home, 'run', 'clock-restart'))).toBe(false);
+  });
+});
+
+describe('[10 v0.22 BR-29] pending_reboot reads COMMITTED.at of the running build (wiring)', () => {
+  const rowOf = (rows: HostCheck[]): HostCheck | undefined => rows.find((r) => r.id === 'pending_reboot');
+  const quietLog = { error: () => undefined, warn: () => undefined };
+
+  it('booted before the install → amber; after → green; no COMMITTED (dev) → not checked', async () => {
+    const installedAt = Date.now() - 60_000;
+    for (const [bootedAt, level] of [[installedAt - 1_000, 'amber'], [installedAt + 1_000, 'green']] as const) {
+      // the Windows host's own row (win32.ts): pendingRebootCheck with the context the lifecycle builds
+      const off = registerHostCheckSource((ctx) => {
+        const row = pendingRebootCheck(ctx, bootedAt);
+        return row === null ? [] : [row];
+      });
+      const { h, home } = await bootHub(false, new FakeHost({ ipv4: ['192.168.10.2'] }));
+      const build = join(home, 'app', '0.12.0');
+      mkdirSync(build, { recursive: true });
+      writeFileSync(join(build, 'COMMITTED'), JSON.stringify({ at: installedAt, seq: 3 }));
+      const life = startHostLifecycle({ deps: h.deps, log: quietLog, branchId: null, buildDir: build });
+      try {
+        const row = rowOf(await life.checks.run());
+        expect(row?.level, String(bootedAt)).toBe(level);
+        expect(row?.detail).not.toBe('not checked on this host');
+      } finally {
+        life.stop();
+      }
+      const none = startHostLifecycle({ deps: h.deps, log: quietLog, branchId: null, buildDir: join(home, 'app', '0.13.0') });
+      try {
+        expect(rowOf(await none.checks.run())).toEqual({ id: 'pending_reboot', level: 'amber', detail: 'not checked on this host' });
+      } finally {
+        none.stop();
+        off();
+      }
+    }
   });
 });

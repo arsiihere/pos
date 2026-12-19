@@ -198,8 +198,9 @@ export async function runMode(d: RunDeps): Promise<number> {
   for (;;) {
     const code = await spawnAndWatch(version);
     if (code !== 4 || stopRequested) {
-      if (code === 0) recordLastStop(run);
-      return code;
+      if (code === 0 && stopRequested) recordLastStop(run);
+      // BR-30: an exit 0 nobody asked for is a failure, so the service manager starts the hub again
+      return code === 0 && !stopRequested ? 1 : code;
     }
     // 6. A6g
     const ahead = readRunFile(run, 'db-ahead.json');
@@ -244,10 +245,11 @@ export async function runMode(d: RunDeps): Promise<number> {
       };
       const checkReady = (): void => {
         if (readySeen) return;
-        const ready = readRunFile(run, 'ready');
-        if (ready === null || ready.version !== v || ready.pid !== pid) return;
-        readySeen = true;
         try {
+          // BR-30: the read is inside the try (a held or odd `ready` is tried again at the next poll)
+          const ready = readRunFile(run, 'ready');
+          if (ready === null || ready.version !== v || ready.pid !== pid) return;
+          readySeen = true;
           const once = join(dir, 'READY_ONCE');
           if (!exists(once)) writeFileAtomic(once, JSON.stringify({ at: d.wallNow() }), undefined, d.host, d.sleepSync);
           const upgrade = readRunFile(run, 'upgrade.json');

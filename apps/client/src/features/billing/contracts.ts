@@ -721,7 +721,8 @@ export interface CloseBusinessDayResult {
 /** 10 v0.20 §4.2 `GET /backup/status` (05 v1.0.97 B-2; desk session with `close-business-day`, or admin): the backup
  *  state — `reason` is the local failure (`failed`) or the USB one (`local_only`); times are the pairs' own (A22b). */
 export interface BackupStatusView {
-  state: 'running' | 'done' | 'local_only' | 'failed';
+  /** `due` (10 v0.22 BR-23): no backup since the last closing, or the day still open — never "you may switch off" */
+  state: 'running' | 'due' | 'done' | 'local_only' | 'failed';
   reason: string | null;
   local_at: number | null;
   usb_at: number | null;

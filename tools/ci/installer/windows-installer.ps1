@@ -3,7 +3,8 @@
 # install build 1 (the service runs `launcher run`), checks; the build 2 installer in upgrade mode runs the real
 # `launcher upgrade` (the service stopped first, so it asks its real "not answering" question): once answered by this
 # script writing answer-<n>.json (/ASKEXTERNAL=1), once by the installer itself (/ANSWERS); uninstall, checks;
-# reinstall over the kept data. Every check prints `INSTALLER <id> PASS|FAIL <detail>`; the run fails if any FAILs.
+# reinstall over the kept data. v0.22: upgrade-acl (BR-27, the A8 step in upgrade mode) and operator-busy (BR-31).
+# Every check prints `INSTALLER <id> PASS|FAIL <detail>`; the run fails if any FAILs.
 #   pwsh windows-installer.ps1 -Setup <0.1.0.exe> -Setup2 <0.2.0.exe> -Pkg1 <dir> -Pkg2 <dir> -HoursTest <exe> -Cases <txt> -Pin <sha> -Out <dir>
 param(
   [Parameter(Mandatory = $true)][string]$Setup,
@@ -279,7 +280,18 @@ Check 'pos-hub-cmd' {
 # anyway?", choices yes / no, default yes); this script answers `yes` by writing answer-<n>.json.
 Check 'upgrade' {
   $stopped = Stop-Hub
+  # BR-27 (R1-9): ProgramData\PosHub as a folder copied in by RB-7 §2 looks: inheritance from ProgramData on again
+  # (Users, CREATOR OWNER); the upgrade-mode installer runs the A8 step and takes it back
+  $drift = Run 'icacls.exe' @($Home_, '/inheritance:e')
+  $driftRules = Acl-Rules $Home_
   $u = Run-Setup-Answering 'upgrade' $Setup2 @{ not_answering = 'yes' } 600000
+  $acl = Get-Acl $Home_
+  $after = Acl-Rules $Home_
+  $others = @($after | Where-Object { $_.who -notin @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators', 'NT SERVICE\PosHub') })
+  $childOthers = @(Acl-Rules (Join-Path $Home_ 'config.json') | Where-Object { $_.who -notin @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators', 'NT SERVICE\PosHub') })
+  $aclStep = @(Install-Lines | Where-Object { $_ -match ' (GREEN|RED) Folder permissions \(A8\)' }) | Select-Object -Last 1
+  $driftOk = ($drift.code -eq 0) -and (@($driftRules | Where-Object { $_.inherited }).Count -gt 0)
+  Report 'upgrade-acl' ($driftOk -and $acl.AreAccessRulesProtected -and ($others.Count -eq 0) -and ($childOthers.Count -eq 0) -and ($aclStep -match ' GREEN ')) "inheritance switched on before the upgrade: $driftOk ($(($driftRules | ForEach-Object { "$($_.who)=$($_.rights)$(if ($_.inherited) { ' (inherited)' })" }) -join '; ')); after: protected $($acl.AreAccessRulesProtected), others on the folder $($others.Count), on config.json $($childOthers.Count) ($(($childOthers | ForEach-Object { "$($_.who)=$($_.rights)" }) -join '; ')); install.log: $aclStep"
   $u.questions | Format-Table n, key, type, default, choices, shape, answered | Out-String | Write-Host
   $q1 = @($u.questions | Where-Object { $_.key -eq 'not_answering' }) | Select-Object -First 1
   $line = Upgrade-Line
@@ -321,6 +333,35 @@ Check 'upgrade-again' {
   $asked = $setupLog -match 'question 1 \(choice, id not_answering-'
   $ok = $stopped -and ($u.code -eq 0) -and $asked -and ($line -match ' GREEN ') -and ($line -match '"outcome":"installed"') -and ($current -eq $Version2) -and $h -and $mjs -and $prevMjs
   Report 'upgrade-again' $ok "service stopped first: $stopped; $Setup2 again exit $($u.code) in $($u.ms) ms; the installer answered question 1 (not_answering) from /ANSWERS: $asked; install.log: $line; app\current.json $current; /health 0.2.0: $([bool]$h); launcher = build 2's: $mjs; launcher.prev still build 1's: $prevMjs"
+}
+
+# BR-31 (R1-18): a second installer while the first one's launcher holds the operator lock (A6i) -> its launcher exits
+# with OPERATOR_BUSY and no result.json; Setup notices the exit and shows that line (not "stopped answering").
+# The holder is build 2's installer waiting for its first question (/ASKEXTERNAL=1, not answered yet); the second is
+# build 1's installer (another incoming\<version> folder, so Setup's own file copy does not touch the running one).
+Check 'operator-busy' {
+  $stopped = Stop-Hub
+  $before = @(Get-ChildItem (Join-Path $Home_ 'run') -Directory -Filter 'ask-*' -ErrorAction SilentlyContinue | ForEach-Object FullName)
+  $holder = Start-Process -FilePath $Setup2 -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$(Join-Path $Out 'setup-busy-holder.log')", '/ASKEXTERNAL=1') -PassThru
+  $null = $holder.Handle
+  $dir = Wait-Until { @(Get-ChildItem (Join-Path $Home_ 'run') -Directory -Filter 'ask-*' -ErrorAction SilentlyContinue | Where-Object { ($_.FullName -notin $before) -and (Test-Path (Join-Path $_.FullName 'question-1.json')) } | ForEach-Object FullName) | Select-Object -First 1 } 180000 500
+  $held = Test-Path (Join-Path $Home_ 'run\operator.json')
+  $b = Run-Setup 'busy' @() $Setup
+  $line = Upgrade-Line
+  $setupLog = if (Test-Path $b.log) { Get-Content $b.log -Raw } else { '' }
+  $timedOut = $setupLog -match 'stopped answering'
+  if ($dir) {
+    $q = Read-Question (Join-Path $dir 'question-1.json')
+    $tmp = Join-Path $dir 'answer-1.json.tmp'
+    [IO.File]::WriteAllText($tmp, (@{ id = [string]$q.id; value = 'yes' } | ConvertTo-Json -Compress))
+    Move-Item -Force $tmp (Join-Path $dir 'answer-1.json')
+  }
+  $done = $holder.WaitForExit(600000)
+  if (-not $done) { Stop-Process -Id $holder.Id -Force -ErrorAction SilentlyContinue }
+  $holderLine = Upgrade-Line
+  $h = Wait-Until { $x = Health; if ($x -and $x.data.hub_version -eq $Version2) { $x } else { $null } } 60000 1000
+  $ok = $stopped -and [bool]$dir -and $held -and ($line -match ' RED Upgrade') -and ($line -match 'OPERATOR_BUSY') -and (-not $timedOut) -and $done -and ($holderLine -match ' GREEN ') -and [bool]$h
+  Report 'operator-busy' $ok "holder asked question 1: $([bool]$dir), operator.json present: $held; second installer exit $($b.code) in $($b.ms) ms, its line: $line; 'stopped answering' in its log: $timedOut; holder finished: $done, its line: $holderLine; /health 0.2.0: $([bool]$h)"
 }
 
 # ---------------------------------------------------------------------------------------------------- uninstall

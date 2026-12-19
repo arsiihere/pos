@@ -7,9 +7,14 @@
 # Live checks L1 / L12 / L13 on the pilot mini PC (Windows 11, UAC, Defender on) stay.
 name: windows-installer
 
+# 10 v0.22 §13.4 BR-33 (R1-10): also on the module-10 build branches and the lane that changes the launcher / installer,
+# and on every PR into main that touches the hub, so merged code has been through Windows before the pilot.
 on:
   push:
-    branches: ['lane-10/installer', 'spike/windows-*', 'spike/windows-installer-real']
+    branches: ['lane-10/installer', 'spike/windows-*', 'spike/windows-installer-real', 'build/10-*', 'lane-10/r1-launcher']
+  pull_request:
+    branches: ['main']
+    paths: ['apps/hub/**']
   workflow_dispatch:
 
 concurrency:

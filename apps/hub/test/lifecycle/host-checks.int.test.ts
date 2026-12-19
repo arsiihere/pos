@@ -56,10 +56,15 @@ describe('[10 T27, A30] the check list', () => {
 
   it('the extra-check hook: a registered source (the backup lane’s backup_age) gives its rows; unregistered → amber', async () => {
     const { checks, row } = await setup();
-    const off = registerHostCheckSource(() => [{ id: 'backup_age', level: 'red', detail: 'usb never backed up' }]);
-    expect(await row('backup_age')).toEqual({ id: 'backup_age', level: 'red', detail: 'usb never backed up' });
+    // v0.22 BR-22 (R1-5): the two backup rows have their own ids, so both stay in the list
+    const off = registerHostCheckSource(() => [
+      { id: 'backup_age_local', level: 'green', detail: 'local: 2026-12-18 23:10' },
+      { id: 'backup_age_usb', level: 'red', detail: 'usb: never' },
+    ]);
+    expect(await row('backup_age_local')).toEqual({ id: 'backup_age_local', level: 'green', detail: 'local: 2026-12-18 23:10' });
+    expect(await row('backup_age_usb')).toEqual({ id: 'backup_age_usb', level: 'red', detail: 'usb: never' });
     off();
-    expect((await checks.run()).find((r) => r.id === 'backup_age')).toEqual({ id: 'backup_age', level: 'amber', detail: NOT_CHECKED });
+    expect((await checks.run()).find((r) => r.id === 'backup_age_usb')).toEqual({ id: 'backup_age_usb', level: 'amber', detail: NOT_CHECKED });
     const offThrow = registerHostCheckSource(() => {
       throw new Error('boom');
     });
@@ -167,5 +172,39 @@ describe('[10 T27, A24e] owner_sync_reset', () => {
     hub.deps.db.prepare(`INSERT INTO events (event_id, tenant_id, branch_id, stream_type, stream_id, event_type, schema_version, payload, occurred_at, recorded_at, actor_id, device_id, seq)
       VALUES ('E_C1', 'tenant-a', 'branch-1', 'hub', 'branch-1', 'RestoreConfirmed', 1, '{}', 4, 4, 'S_MGR', 'D1', 900004)`).run();
     expect((await row('owner_sync_reset')).level).toBe('amber');
+  });
+});
+
+describe('[10 v0.22 BR-32, A24-P] backup_volume shows the total size of the old data folders', () => {
+  it('data / data-* folders other than the live one are summed (recursively); the level stays the volume\'s; none → "none"', async () => {
+    const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const home = mkdtempSync(join(tmpdir(), 'pos-br32-'));
+    cleanups.push(() => rmSync(home, { recursive: true, force: true }));
+    const host = new FakeHost({ ipv4: ['192.168.10.2'], checks: [{ id: 'backup_volume', level: 'green', detail: 'E:\\' }] });
+    const hub: TestHub = await createTestHub({ provisioned: true, host });
+    cleanups.push(() => hub.close());
+    const live = join(home, 'data-01LIVE');
+    const config = { ...hub.deps.config, data_dir: live };
+    const checks = createHostChecks({ host, config, db: hub.deps.db, clock: hub.deps.clock, log: { error: () => undefined }, home });
+    const volume = async (): Promise<HostCheck> => (await checks.run()).find((r) => r.id === 'backup_volume')!;
+
+    mkdirSync(live);
+    writeFileSync(join(live, 'hub.sqlite'), Buffer.alloc(9_000_000)); // the live set never counts
+    expect(await volume()).toEqual({ id: 'backup_volume', level: 'green', detail: 'E:\\; old data folders: none' });
+
+    mkdirSync(join(home, 'data'));
+    writeFileSync(join(home, 'data', 'hub.sqlite'), Buffer.alloc(1_048_576));
+    mkdirSync(join(home, 'data-01OLD', 'apk'), { recursive: true });
+    writeFileSync(join(home, 'data-01OLD', 'hub.sqlite-wal'), Buffer.alloc(524_288));
+    writeFileSync(join(home, 'data-01OLD', 'apk', 'a.apk'), Buffer.alloc(524_288));
+    writeFileSync(join(home, 'data-notes.txt'), 'not a folder');
+    mkdirSync(join(home, 'backups'));
+    writeFileSync(join(home, 'backups', 'x.enc'), Buffer.alloc(5_000_000)); // not a data folder
+    expect(await volume()).toEqual({ id: 'backup_volume', level: 'green', detail: 'E:\\; old data folders: 2, 2.0 MB' });
+
+    host.checks = [{ id: 'backup_volume', level: 'amber', detail: 'POSBACKUP USB drive not found' }];
+    expect(await volume()).toEqual({ id: 'backup_volume', level: 'amber', detail: 'POSBACKUP USB drive not found; old data folders: 2, 2.0 MB' });
   });
 });

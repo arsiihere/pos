@@ -3273,6 +3273,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.dayclose.backup.done': 'بیک اپ مکمل: آپ کمپیوٹر بند کر سکتے ہیں',
   'billing.dayclose.backup.local_only': 'بیک اپ اس کمپیوٹر پر محفوظ ہو گیا۔ USB ناکام: {reason}۔ آپ کمپیوٹر بند کر سکتے ہیں اور مینیجر کو بتائیں',
   'billing.dayclose.backup.failed': 'بیک اپ ناکام: کمپیوٹر بند نہ کریں، سپورٹ کو{support} فون کریں',
+  'billing.dayclose.backup.due': 'بند ہونے کے بعد بیک اپ نہیں بنا', // ⚠️ 10 v0.22 BR-23 draft, native read pending
   'billing.dayclose.backup.r.not_found': 'USB اسٹک نہیں ملی',
   'billing.dayclose.backup.r.disk_full': 'USB اسٹک بھری ہوئی ہے',
   'billing.dayclose.backup.r.read_only': 'USB اسٹک پر لکھا نہیں جا سکتا',

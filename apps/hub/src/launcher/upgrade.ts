@@ -21,7 +21,8 @@ import { readRunFile, removeRunFile, writeRunFile, type Journal, type Log, type 
 //      continued as a go-back; a restore journal finished first (going_back: abort in `aborting`, else from step h);
 //      REJECTED `not_ready_with_restore`; `upgrade.json` not `served` → finish / go back / install this.
 //   1. /health: setup or quiet → go on; not quiet → ask (default No); booting → wait 120 s; no answer → ask (Yes).
-//   2. stop, wait for SERVICE_STOPPED and the PIDs (60 s); then `upgrade.json { from, to, phase, started_at }`.
+//   2. stop, wait for SERVICE_STOPPED and the PIDs (60 s; BR-26: else wait for the stop to end, start again, exit 1);
+//      then `upgrade.json { from, to, phase, started_at, step3_at }` (step3_at per attempt, BR-26).
 //   3. the package's launcher (launcher.prev kept, A6d); `launcher install`. A failure → service started on
 //      current.json's build, upgrade.json removed.
 //   4. start; /health up to 180 s from the new child in child.json (no new child in 5 min → fail) for ready / setup
@@ -286,7 +287,7 @@ class Upgrade {
     const prior = start.mode === 'fresh' ? null : start.prior;
     const quiet = await this.step1();
     if (quiet !== null) return quiet;
-    if (!(await this.stopService())) return { exit: 1, outcome: 'not_stopped', text: 'The hub did not stop within 60 s: nothing changed' };
+    if (!(await this.stopService())) return this.notStopped();;
     this.step2(prior);
     this.cut('2');
     const installed = await this.step3();
@@ -474,6 +475,8 @@ class Upgrade {
       prior === null
         ? { ...(current === null ? {} : { from: current }), to: this.pkgVersion, phase: 'installing', started_at: this.d.wallNow() }
         : { ...installingOf(prior), to: this.pkgVersion };
+    // BR-26 (R1-19): this attempt's step 3 time, for 5b's "did the new launcher start a child?"
+    state.step3_at = this.d.wallNow();
     writeRunFile(this.rc, 'upgrade.json', state);
   }
 
@@ -498,7 +501,7 @@ class Upgrade {
   private async finishOther(prior: UpgradeState): Promise<Outcome> {
     const to = prior.to;
     if (to === undefined || !isRunnable(this.app, to)) return { exit: 1, outcome: 'failed', text: `${to ?? 'The new build'} is not installed: run the installer again and choose Install` };
-    if (!(await this.stopService())) return { exit: 1, outcome: 'not_stopped', text: 'The hub did not stop within 60 s: nothing changed' };
+    if (!(await this.stopService())) return this.notStopped();;
     if ((await this.waitHealthy(to)) === 'ok') {
       removeRunFile(this.rc, 'upgrade.json');
       return { exit: 0, outcome: 'installed', text: `Installed ${to}` };
@@ -551,9 +554,9 @@ class Upgrade {
       if (answer !== 'yes') return { exit: 1, outcome: 'kept_new', text: `${to ?? 'The new build'} stays installed` };
     }
     // b
-    if (!(await this.stopService())) return { exit: 1, outcome: 'not_stopped', text: 'The hub did not stop within 60 s: nothing changed' };
+    if (!(await this.stopService())) return this.notStopped();;
     const child = readRunFile(this.rc, 'child.json');
-    const startedAt = typeof up?.started_at === 'number' ? up.started_at : null;
+    const startedAt = typeof up?.step3_at === 'number' ? up.step3_at : typeof up?.started_at === 'number' ? up.started_at : null;
     if (startedAt !== null && (child === null || child.started_at < startedAt)) await this.ops.restorePrev();
     // c
     const old = this.pickOld(up, to);
@@ -752,6 +755,23 @@ class Upgrade {
     if (isAbsolute(name) && existsSync(name)) return name;
     for (const dir of [cfg.backup_dir, cfg.data_dir]) if (existsSync(join(dir, name))) return join(dir, name);
     return null;
+  }
+
+  /**
+   * BR-26 (I-3 step 2's "else abort, nothing changed"): the stop was already asked, so wait for it to end (the
+   * launcher kills its child 30 s after the stop at the latest), then start the service again.
+   */
+  private async notStopped(): Promise<Outcome> {
+    this.d.write('The hub did not stop within 60 s: waiting for it to stop, then starting it again\n');
+    this.d.log({ level: 40, time: this.d.wallNow(), msg: 'upgrade_stop_timeout' });
+    for (;;) {
+      const state = await this.d.host.service.state();
+      if (state === 'stopped' || state === 'missing') break;
+      if (state === 'running') break; // never stopped (the request was refused): it runs already
+      await this.d.sleep(POLL_MS);
+    }
+    if ((await this.d.host.service.state()) !== 'running') await this.d.host.service.start();
+    return { exit: 1, outcome: 'not_stopped', text: 'The hub did not stop within 60 s: nothing changed; the hub runs again' };
   }
 
   /** step 2 / 5b: SERVICE_STOPPED and the PIDs of child.json / launcher.json gone (a reused PID is ignored), 60 s */

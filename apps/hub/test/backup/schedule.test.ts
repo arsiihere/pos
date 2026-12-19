@@ -79,16 +79,16 @@ describe('[10 v0.21 BR-1] at boot: a pair since the last closing', () => {
 describe('[10 A22b] backup_age per destination: age from the pair\'s own time', () => {
   const now = at('2026-12-18T12:00:00');
   it('green ≤ 26 h, amber > 26 h, red > 48 h, red when never; detail = its time and the last BackupFailed.reason since', () => {
-    expect(backupAgeCheck('local', now, done(now - 26 * H))).toEqual({ id: 'backup_age', level: 'green', detail: 'local: 2026-12-17 10:00' });
+    expect(backupAgeCheck('local', now, done(now - 26 * H))).toEqual({ id: 'backup_age_local', level: 'green', detail: 'local: 2026-12-17 10:00' });
     expect(backupAgeCheck('usb', now, done(now - 26 * H - 60_000)).level).toBe('amber');
     expect(backupAgeCheck('usb', now, done(now - 48 * H)).level).toBe('amber');
     expect(backupAgeCheck('usb', now, { ...done(now - 48 * H - 60_000), failedAt: now - H, failReason: 'read_only' })).toEqual({
-      id: 'backup_age',
+      id: 'backup_age_usb',
       level: 'red',
       detail: 'usb: 2026-12-16 11:59; failed: read_only',
     });
-    expect(backupAgeCheck('usb', now, none)).toEqual({ id: 'backup_age', level: 'red', detail: 'usb: never' });
-    expect(backupAgeCheck('local', now, { ...none, failedAt: now, failReason: 'disk_full' })).toEqual({ id: 'backup_age', level: 'red', detail: 'local: never; failed: disk_full' });
+    expect(backupAgeCheck('usb', now, none)).toEqual({ id: 'backup_age_usb', level: 'red', detail: 'usb: never' });
+    expect(backupAgeCheck('local', now, { ...none, failedAt: now, failReason: 'disk_full' })).toEqual({ id: 'backup_age_local', level: 'red', detail: 'local: never; failed: disk_full' });
     // the pair time, not the copy time: a stick filled today with a 30 h old pair is amber
     expect(backupAgeCheck('usb', now, { ...done(now - 30 * H), completedAt: now }).level).toBe('amber');
   });

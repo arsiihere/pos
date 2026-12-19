@@ -1050,6 +1050,26 @@ describe('[10 §8 A30, A25] admin home: hub checks and the hub address', () => {
     expect(textOf(page.screen)).not.toContain('restart');
   });
 
+  it('v0.22 BR-22 (R1-5): a red backup_age_* row → a danger banner on admin home naming it; green / amber → none', async () => {
+    const source = await html();
+    const rows = [
+      { id: 'backup_age_local', level: 'green', detail: 'local: 2026-12-18 23:10' },
+      { id: 'backup_age_usb', level: 'red', detail: 'usb: never; failed: not_found' },
+    ];
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: withHealth({ status: 'ready', host_checks: rows }).fetch });
+    const red = page.findAll((el) => el.className.includes('pos-banner--danger') && el.children.some((c) => c.name === 'backup_age_red'));
+    expect(red).toHaveLength(1);
+    expect(textOf(red[0]!)).toContain(EN['admin.backup.age_red'].replace('{detail}', 'usb: never; failed: not_found'));
+    // both rows are in the panel, each with its detail
+    const panel = textOf(page.find('host_checks')!);
+    expect(panel).toContain('local: 2026-12-18 23:10');
+    expect(panel).toContain('usb: never; failed: not_found');
+    const amber = [{ id: 'backup_age_local', level: 'amber', detail: 'local: 2026-12-17 20:00' }, { id: 'backup_age_usb', level: 'green', detail: 'usb: 2026-12-18 23:10' }];
+    const page2 = await runPage(source, { store: STORE, session: SESSION, fetch: withHealth({ status: 'ready', host_checks: amber }).fetch });
+    expect(page2.findAll((el) => el.name === 'backup_age_red')).toHaveLength(0);
+    expect(EN['admin.backup.age_red']).toBe('Last backup too old or missing: {detail}. Check the USB stick, or call support');
+  });
+
   it('no checks yet (or an older hub) → no panel; without manage-devices no Change hub address', async () => {
     const source = await html();
     const page = await runPage(source, { store: STORE, session: SESSION, fetch: withHealth({ status: 'ready' }).fetch });
@@ -1101,6 +1121,15 @@ describe('[10 §8 A22a, row B-2] admin home: the backup state banner', () => {
     const page3 = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
     expect(bannerText(page3)).toBe('Backup failed: do not switch off, call support');
     expect(page3.findAll((el) => el.className.includes('pos-banner--danger') && el.children.some((c) => c.name === 'backup_state')).length).toBe(1);
+  });
+
+  it('v0.22 BR-23: due → "Backup not made since closing" (a warning, never "you may switch off")', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/backup/status'] = status('due');
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(bannerText(page)).toBe('Backup not made since closing');
+    expect(page.findAll((el) => el.className.includes('pos-banner--warn') && el.children.some((c) => c.name === 'backup_state')).length).toBe(1);
   });
 
   it('the status read refused or missing → no banner, home as before', async () => {

@@ -4,11 +4,12 @@ import type { HubConfig } from '../config/schema.js';
 import type { Host, HostCheck, HostCheckContext } from '../host/types.js';
 import type { Clock } from '../lib/clock.js';
 import { readFollowUps, type FollowUpRow } from '../restore/follow-ups.js';
+import { oldDataFolders, withOldDataSize } from '../host/shared.js';
 
 // 10 §3.8 A30: the host checks — boot + every 10 min, on /setup and admin home, never blocking. The OS part comes from
 // `host.hostChecks(ctx)` (A1); the hub part is read here: `advertised_host` (A25), `key_card` (A23),
 // `printers_reachable` (A26a), `owner_sync_reset` (A24e follow-up). Other modules add rows through
-// `registerHostCheckSource` (the backup's `backup_age`, A22b; the clock's `clock_skew`, A31). A row no source gave is
+// `registerHostCheckSource` (the backup's `backup_age_local` / `backup_age_usb`, A22b, v0.22 BR-22; the clock's `clock_skew`, A31). A row no source gave is
 // amber "not checked on this host", so the list always carries every A30 id.
 
 /** A30's list, in the order the panels show it */
@@ -18,7 +19,8 @@ export const CHECK_IDS = [
   'network_private',
   'cable_link',
   'backup_volume',
-  'backup_age',
+  'backup_age_local',
+  'backup_age_usb',
   'pending_reboot',
   'third_party_av',
   'advertised_host',
@@ -63,6 +65,8 @@ export interface HostCheckDeps {
   localHour?: (now: number) => number;
   /** A6b: the running build's `COMMITTED.at` (launcher install); null when unknown (dev, launcher not yet built) */
   installedAt?: () => number | null;
+  /** BR-32: the hub's home, where the `data*` folders lie (default POS_HUB_HOME, else the host's home) */
+  home?: string;
 }
 
 export interface HostChecks {
@@ -111,6 +115,11 @@ export function createHostChecks(deps: HostCheckDeps): HostChecks {
     const byId = new Map<string, HostCheck>();
     for (const row of rows) if (!byId.has(row.id)) byId.set(row.id, row);
     for (const id of CHECK_IDS) if (!byId.has(id)) byId.set(id, { id, level: 'amber', detail: NOT_CHECKED });
+    // BR-32 (A24-P): the old data folders' total size on the backup_volume row
+    await guard([], () => {
+      byId.set('backup_volume', withOldDataSize(byId.get('backup_volume')!, oldDataFolders(deps.home ?? process.env.POS_HUB_HOME ?? deps.host.paths.home, deps.config.data_dir)));
+      return [];
+    });
     const result = [...byId.values()].sort((a, b) => (ORDER.get(a.id) ?? CHECK_IDS.length) - (ORDER.get(b.id) ?? CHECK_IDS.length));
     // A25: two red runs in a row → error log (once, at the second) + admin banner; never rewrites the config
     if (byId.get('advertised_host')?.level === 'red') {
