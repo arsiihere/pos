@@ -49,14 +49,20 @@ const dayOf = (ms: number): string => new Date(ms).toDateString();
 const DAY_MS = 24 * HOUR_MS;
 
 /**
- * v0.22 BR-23 (R1-7): the last closing a "backup since closing" is measured from — the newest closing by
- * `opening_hours` (none configured, or open 24 h: 24 h ago), or the newest day close when that is later (a day closed
- * before the rounded closing hour; its run killed by a restart leaves no pair after it). Pair times are whole minutes
- * (their names), so the close counts from its minute.
+ * v0.22 BR-23 (R1-7), v0.23 BR-39 (R2-6): the last closing a "backup since closing" is measured from. With
+ * `opening_hours`: the latest closing hour not later than now, unless its business day (after the closing hour before
+ * it) already has a day close — then that day close is the closing (a day closed at 02:16 with closing 03:00 stays
+ * covered by its 02:16 pair after 03:00); a day close after the closing hour is the closing too. No `opening_hours`, or
+ * open 24 h: the later of 24 h ago and the newest day close. Pair times are whole minutes (their names), so the close
+ * counts from its minute.
  */
 export function closingFloor(now: number, oh: OpeningHours | undefined, closedAt: number | null): number {
-  const byHours = (oh === undefined ? null : lastClosingAt(oh, now)) ?? now - DAY_MS;
-  return closedAt === null ? byHours : Math.max(byHours, closedAt - (closedAt % 60_000));
+  const closeMinute = closedAt === null ? null : closedAt - (closedAt % 60_000);
+  const byHours = oh === undefined ? null : lastClosingAt(oh, now);
+  if (byHours === null) return closeMinute === null ? now - DAY_MS : Math.max(now - DAY_MS, closeMinute);
+  if (closedAt === null) return byHours;
+  const before = lastClosingAt(oh!, byHours - 1)!;
+  return closedAt > before ? closeMinute! : byHours;
 }
 
 export function createBackupScheduler(d: SchedulerDeps): BackupScheduler {
@@ -117,6 +123,8 @@ export function createBackupScheduler(d: SchedulerDeps): BackupScheduler {
       const { local, usb } = ledger.facts;
       const at = { local_at: local.pairAt, usb_at: usb.pairAt };
       if (busy > 0) return { state: 'running', reason: null, ...at };
+      // v0.23 BR-39 (R2-12): no pair yet and no closing yet (a new hub) is due, not "call support"
+      if (local.pairAt === null && failedSince(local) === null && ledger.closedAt === null) return { state: 'due', reason: null, ...at };
       const localFail = failedSince(local) ?? (local.pairAt === null ? 'never' : null);
       if (localFail !== null) return { state: 'failed', reason: localFail, ...at };
       // v0.22 BR-23: done / local_only (both "you may switch off") only after closing — never while the business day is

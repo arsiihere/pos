@@ -116,7 +116,8 @@ describe('[10 §4.2, row B-2, HA17-9] GET /backup/status', () => {
   it('a desk session with close-business-day, or admin; without the permission 403; without a session 401', async () => {
     const { h } = await hub();
     startBackup(h.app, { configPath: '/unused', verify: inProcessVerify(h), timers: false, atBoot: false });
-    expect((await deskStatus(h, 'S_MGR')).json()).toEqual({ data: { state: 'failed', reason: 'never', local_at: null, usb_at: null } });
+    // v0.23 BR-39 (R2-12): a hub with no pair and no closing yet is due, not failed
+    expect((await deskStatus(h, 'S_MGR')).json()).toEqual({ data: { state: 'due', reason: null, local_at: null, usb_at: null } });
     const cashier = await deskStatus(h, 'S_CASH');
     expect(cashier.statusCode).toBe(403);
     expect(cashier.json().error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'close-business-day' } });
@@ -125,7 +126,7 @@ describe('[10 §4.2, row B-2, HA17-9] GET /backup/status', () => {
     const a = admin(h);
     const viaAdmin = await h.app.inject({ method: 'GET', url: '/admin/backup/status', headers: { authorization: `Bearer ${a.device.token}`, 'x-admin-session': a.session.token } });
     expect(viaAdmin.statusCode).toBe(200);
-    expect(viaAdmin.json().data.state).toBe('failed');
+    expect(viaAdmin.json().data.state).toBe('due');
   });
 });
 

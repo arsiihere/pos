@@ -70,7 +70,8 @@ describe('[10 A19, A22a] the scheduler', () => {
     const diskFull = rig({ now: at('2026-12-18T23:10:00'), local: 'disk_full' });
     await diskFull.s.dayClosed();
     expect(diskFull.s.status()).toMatchObject({ state: 'failed', reason: 'disk_full', local_at: null });
-    expect(rig({ now: 1 }).s.status()).toEqual({ state: 'failed', reason: 'never', local_at: null, usb_at: null });
+    // v0.23 BR-39 (R2-12): a brand-new hub (no pair, no closing, no failure) is due, not failed
+    expect(rig({ now: 1 }).s.status()).toEqual({ state: 'due', reason: null, local_at: null, usb_at: null });
   });
 
   it('at maintenance_hour when the PC is on: once that hour', async () => {
@@ -244,5 +245,61 @@ describe('[10 v0.22 BR-23, R1-7] B-2 done only with a pair since the last closin
   it('the B-2 text for due is "Backup not made since closing"', async () => {
     const { EN } = await import('../../src/lib/strings');
     expect(EN['admin.backup.state_due']).toBe('Backup not made since closing');
+  });
+});
+
+// 10 v0.23 §13.5 BR-39 (R2-6, R2-12): the closing backup counts. "The last closing" = the newest of the day close and the
+// latest closing hour not later than now that is not already covered by a day close of its business day; a pair made
+// after the day close is that closing's backup. The review's run X3, and the install-day banner.
+describe('[10 v0.23 BR-39, R2-6, R2-12] the closing backup counts; a new hub is due', () => {
+  const OH = { opens: 12, closes: 3 };
+  const pair = (r: ReturnType<typeof rig>, ms: number, destination: 'local' | 'usb' = 'local') =>
+    r.fold('BackupCompleted', { destination, file: `${pairStem('b', ms)}.sqlite.enc`, max_seq: 1, bytes: 1 });
+
+  it('X3: day closed 02:16 (closes 03) with its pair → 02:20 done, 03:05 still done; boot at 11:00 backs up nothing', async () => {
+    const r = rig({ now: at('2026-12-17T12:05:00'), openingHours: OH });
+    r.fold('BusinessDayOpened', {});
+    r.state.now = at('2026-12-18T02:16:20');
+    r.fold('BusinessDayClosed', {});
+    await r.s.dayClosed();
+    r.state.now = at('2026-12-18T02:20:00');
+    expect(r.s.status()).toEqual({ state: 'done', reason: null, local_at: at('2026-12-18T02:16:00'), usb_at: at('2026-12-18T02:16:00') });
+    r.state.now = at('2026-12-18T03:05:00');
+    expect(r.s.status().state).toBe('done');
+    r.state.now = at('2026-12-18T11:00:00');
+    await r.s.tick({ atBoot: true });
+    expect(r.plans).toEqual([{ local: true, usb: true }]); // the closing run only
+    expect(r.s.status().state).toBe('done');
+  });
+
+  it('the next business day: opened and not closed → due; the 03:00 after a day with no close (shut all day) → due again', () => {
+    const r = rig({ now: at('2026-12-18T02:16:00'), openingHours: OH });
+    r.fold('BusinessDayOpened', {});
+    r.fold('BusinessDayClosed', {});
+    pair(r, at('2026-12-18T02:16:00'));
+    pair(r, at('2026-12-18T02:16:00'), 'usb');
+    r.state.now = at('2026-12-19T03:05:00'); // no day opened on the 18th: the 19th's 03:00 closing has no backup after it
+    expect(r.s.status().state).toBe('due');
+    r.state.now = at('2026-12-18T12:05:00');
+    r.fold('BusinessDayOpened', {});
+    expect(r.s.status().state).toBe('due');
+  });
+
+  it('a pair made before the day close is not the closing backup, even before the closing hour', () => {
+    const r = rig({ now: at('2026-12-18T01:00:00'), openingHours: OH });
+    pair(r, at('2026-12-18T01:00:00'));
+    pair(r, at('2026-12-18T01:00:00'), 'usb');
+    r.fold('BusinessDayOpened', {});
+    r.state.now = at('2026-12-18T02:16:00');
+    r.fold('BusinessDayClosed', {});
+    r.state.now = at('2026-12-18T03:05:00');
+    expect(r.s.status().state).toBe('due');
+  });
+
+  it('a brand-new hub: due before the first pair (never "call support"); a recorded local failure is still failed', async () => {
+    const r = rig({ now: at('2026-12-18T15:00:00'), openingHours: OH, local: 'disk_full' });
+    expect(r.s.status()).toEqual({ state: 'due', reason: null, local_at: null, usb_at: null });
+    await r.s.dayClosed();
+    expect(r.s.status()).toMatchObject({ state: 'failed', reason: 'disk_full' });
   });
 });
