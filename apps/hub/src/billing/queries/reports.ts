@@ -370,7 +370,8 @@ function orderLabel(o: OrderFacts, tableName: ReadonlyMap<string, string>, day: 
   }
   // ⚠️ 05 v1.0.68 QA11 NIT: a key bill's label is the desk's own identifier (open-bills deskIdentifier: "#10",
   // "PARKING LEB 118 SEDAN"), so every reader turns it into "Token 10" / "Parking · LEB 118" the same way
-  if (o.order_type === 'parking' || o.order_type === 'takeaway') {
+  // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery key reads "DELIVERY D12"
+  if (o.order_type === 'parking' || o.order_type === 'takeaway' || o.order_type === 'delivery') {
     return deskIdentifier({ order_type: o.order_type, table_ids: [], root: { order_type: o.order_type, token: o.token, car_number: o.car_number, car_type: o.car_type ?? null, business_date: o.business_date ?? '' } }, new Map(), day);
   }
   return fallback;

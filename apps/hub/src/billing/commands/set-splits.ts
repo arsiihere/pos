@@ -39,6 +39,7 @@ import {
   computePayment,
 } from '../queries/bill.js';
 import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { requireDeliveryNotFrozen } from '../delivery-locks.js';
 import { requireHoldFree } from '../hold.js';
 
 // ------------------------------------------------------------------------------------------------ payload
@@ -136,6 +137,7 @@ export const SetSplits = defineCommand({
   handle(ctx, p) {
     const { head, events, created, hold } = ensureBill(ctx, p.bill_ref); // 1
     if (head.state === 'closed' || head.absorbed) throw new DomainError('BILL_NOT_OPEN', { bill_id: head.bill_id, state: head.absorbed ? 'absorbed' : head.state });
+    requireDeliveryNotFrozen(ctx.tx.db, head.bill_key, { cod_one_split: true }); // ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-1 (b), 12 CH-5): the delivery freeze: a COD key is one split
     const bill_id = head.bill_id as string;
     const db = ctx.tx.db;
     const config = branchConfig();

@@ -233,6 +233,8 @@ export function checkBillIdentifier(head: BillHead, config: BranchConfig, orders
   const root = orders[0];
   if (root !== undefined && root.order_type === 'parking') return kitchenBarText({ kind: 'parking', car_number: root.car_number ?? '', car_type: 'sedan' });
   if (root === undefined) return identifierOf(head, config, orders, today);
+  // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery check bill reads "DELIVERY D12" (03c's type line)
+  if (root.order_type === 'delivery') return kitchenBarText({ kind: 'delivery', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date });
   return customerLabel(kitchenBarText({ kind: 'token', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date })); // ⚠️ 05 v1.0.54 QA5-18 guard
 }
 

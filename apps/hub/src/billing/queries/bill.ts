@@ -43,6 +43,7 @@ import { pendingVoids } from '../../voids/exports.js';
 import { billingForBill, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
 import { holdView, type BillHoldView } from '../hold.js';
 import type { HubBilling } from '../defaults.js';
+import { deliveryChargeItemId, deliveryLabel } from '../delivery-locks.js';
 
 type PaymentClass = 'cash' | 'digital';
 
@@ -565,6 +566,8 @@ export interface OpenLineInput {
   base_minor: number;
   tax_profile_id: string | null;
   unit_price_minor: number | null;
+  /** ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-1 (a)): false for the delivery charge line */
+  discountable?: boolean;
 }
 
 /**
@@ -598,7 +601,7 @@ export function openComputeLines(
     const units = Math.max(0, r.units - c.units);
     const base = Math.max(0, r.base_minor - c.share);
     if (units === 0 && base === 0) continue;
-    out.push({ order_item_id: l.order_item_id, line_kind: l.line_kind, units, unit_price_minor: l.unit_price_minor ?? 0, base_minor: base, tax_profile_id: l.tax_profile_id });
+    out.push({ order_item_id: l.order_item_id, line_kind: l.line_kind, units, unit_price_minor: l.unit_price_minor ?? 0, base_minor: base, tax_profile_id: l.tax_profile_id, ...(l.discountable === false ? { discountable: false } : {}) });
   }
   return out;
 }
@@ -750,7 +753,7 @@ export function billComputeBase(o: {
       rules: billRules(o.rules, head),
       tax_profiles: billing.tax_profiles,
       lines: openComputeLines(
-        o.lines.map((l) => ({ order_item_id: l.order_item_id, line_kind: l.line_kind, live_units: l.live_units, base_minor: lineBase(l), tax_profile_id: l.tax_profile_id, unit_price_minor: l.unit_price_minor })),
+        o.lines.map((l) => ({ order_item_id: l.order_item_id, line_kind: l.line_kind, live_units: l.live_units, base_minor: lineBase(l), tax_profile_id: l.tax_profile_id, unit_price_minor: l.unit_price_minor, discountable: l.item_id === null || l.item_id !== deliveryChargeItemId() })),
         closedUnits,
         returnedUnits,
       ),
@@ -862,10 +865,13 @@ export function identifierOf(head: BillHead, config: BranchConfig, orders: reado
     // ⚠️ 05 v1.0.93 D7F-5: every order cancelled (a reopened token, its only line removed) → the key's root, never "#0"
     const root = orders[0] ?? head.key_root ?? undefined;
     if (root !== undefined && root.order_type === 'parking') id = { kind: 'parking', car_number: root.car_number ?? '', car_type: (root.car_type ?? 'sedan') as 'sedan' };
+    // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery key reads "DELIVERY D12"
+    else if (root !== undefined && root.order_type === 'delivery') id = { kind: 'delivery', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date };
     else id = { kind: 'token', token: root?.token ?? 0, date: root === undefined || root.business_date === today ? null : root.business_date };
   }
   if (id.kind === 'table') return id.label.slice(0, 40);
   if (id.kind === 'token') return (id.date === null ? `#${id.token}` : `#${id.token} ${id.date}`).slice(0, 40);
+  if (id.kind === 'delivery') return deliveryLabel(id.token, id.date);
   return `PARKING ${id.car_number} ${id.car_type.toUpperCase()}`.slice(0, 40);
 }
 

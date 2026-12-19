@@ -33,6 +33,7 @@ import { registerBillKindApply } from '../kinds/seam.js';
 import type { DiscountRequestDetails, DiscountValues } from '../kinds/values.js';
 import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, RETURNED_JSON, returnedUnitsOf, toTotals, type Totals } from '../queries/bill.js';
 import { billingForBill, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
+import { requireDeliveryNotFrozen } from '../delivery-locks.js';
 import { requireHoldFree } from '../hold.js';
 
 /**
@@ -194,6 +195,7 @@ function appliedDraft(ctx: CommandCtx, p: DiscountAppliedPayload): EventDraft {
 function applyDiscount(ctx: CommandCtx, p: ApplyPayload): { events: EventDraft[]; result: unknown } {
   const { head, events, created, hold } = ensureBill(ctx, p.bill_ref); // 1
   const bill_id = requireOpen(head);
+  requireDeliveryNotFrozen(ctx.tx.db, head.bill_key); // ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-1 (b), 12 CH-5): the delivery freeze
   if (!created) {
     const open = alerts.byDedupeKey(ctx.tx.db, 'discount', `discount:${bill_id}`); // 1
     if (open !== null) throw new DomainError('DISCOUNT_PENDING', { alert_id: open });
@@ -274,6 +276,7 @@ export function applyDiscountRequest(ctx: AlertApplyCtx<DiscountValues, Discount
   const { head, missing } = openBillOf(ctx.tx.db, { bill_id: v.bill_id }, ctx.state.business_day?.business_date ?? null); // 1
   if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id: v.bill_id });
   requireOpen(head);
+  requireDeliveryNotFrozen(ctx.tx.db, head.bill_key); // ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-1 (b), 12 CH-5): the delivery freeze (refused at apply; the request stays open)
   const priced = priceOf(ctx.tx.db, head, false, v); // 3
   return [
     appliedDraft(ctx, {
@@ -321,6 +324,7 @@ function removeDiscount(ctx: CommandCtx, p: RemovePayload): { events: EventDraft
   if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id: p.bill_id });
   const bill_id = requireOpen(head);
   requireScope(ctx, head);
+  requireDeliveryNotFrozen(ctx.tx.db, head.bill_key); // ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-1 (b), 12 CH-5): the delivery freeze
   if (head.discount === null) return { events: [], result: { bill_id, changed: false } };
   const note = noteOf(ctx, p.note);
   writeNote(ctx, note);

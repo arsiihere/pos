@@ -181,7 +181,7 @@ function printBillDocumentCommand(log: Log) {
 
       const { head } = openBillOf(db, { bill_id: row.bill_id }, ctx.state.business_day?.business_date ?? null); // 2
       const orders = db.prepare(ORDERS_OF_BILL).all(ordersOfBillParams(head)) as Array<{
-        order_type: 'dine_in' | 'takeaway' | 'parking';
+        order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery'; // ⚠️ 05 v1.0.99 BL-6
         placed_by: string;
         token: number | null;
         car_number: string | null;

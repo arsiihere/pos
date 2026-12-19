@@ -47,6 +47,7 @@ import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { firePaidStep } from '../unsent.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { requireDeliveryNotFrozen } from '../delivery-locks.js';
 import { BILL_HOLD_JSON, holdFrames, liveHold, parseHold, requireHoldFree, takeHold } from '../hold.js';
 import { deskPaymentFacts, normalizedReference } from './payment-desk.js';
 
@@ -133,6 +134,7 @@ export const AddPayment = defineCommand({
     // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
     if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
     if (head.absorbed) throw notOpen(head, false);
+    requireDeliveryNotFrozen(db, head.bill_key, { desk_payment: true }); // ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-1 (b), 12 CH-5): the delivery freeze
     const bill_id = head.bill_id as string;
     const config = branchConfig();
     if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
@@ -346,6 +348,8 @@ interface PaymentOfRow {
   shift_id: string;
   added_at: number;
   removed_at: number | null;
+  /** ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-1 (b)): the bill's key (`delivery:` + root for a delivery) */
+  bill_key: string | null;
   /** ⚠️ 05 v1.0.58 QA6-12: the shift's business date and the bill's identifier facts (BILL_IDENTIFIER_JSON) */
   shift_day: string | null;
   ident_json: string | null;
@@ -373,7 +377,7 @@ interface PaymentOfRow {
 const PAYMENT_OF = `
 SELECT p.payment_id, p.bill_id, p.split_no, p.mode_id, p.payment_class, p.direction, p.amount_minor, p.tendered_minor,
        p.taken_by_staff_id, p.shift_id, p.added_at, p.removed_at,
-       b.state AS bill_state, b.absorbed_into, b.reopen_count, b.scope,
+       b.state AS bill_state, b.absorbed_into, b.reopen_count, b.scope, b.table_key AS bill_key,
        s.state AS split_state, sh.state AS shift_state,
        st.seating_id AS s_id, st.state AS s_state, st.holder_staff_id AS s_holder, st.primary_table_id AS s_primary_table_id,
        st.bill_requested_at AS s_bill_requested_at, st.opened_at AS s_opened_at,
@@ -467,6 +471,7 @@ export const RemovePayment = defineCommand({
     // ⚠️ 05 v1.0.54 QA5-7 (R5-7): someone else's payment is never a silent 403 — the ask goes on as DG-5's manager
     // request below (holders of close-shift-for-others approve); `not_own_payment` is no longer returned
     const row = requireRemovable(found, p.payment_id);
+    requireDeliveryNotFrozen(db, row.bill_key); // ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-1 (b), 12 CH-5): the delivery freeze
 
     // C8: the scope last
     const config = branchConfig();
@@ -533,6 +538,7 @@ export function applyRemovePayment(ctx: AlertApplyCtx<RemovePaymentValues, BillR
   const requester = ctx.alert.requester_staff_id;
   if (requester === null) throw new Error(`remove_payment ${ctx.alert.alert_id}: a request always has a requester`);
   const row = requireRemovable(ctx.tx.db.prepare(PAYMENT_OF).get(v.payment_id) as PaymentOfRow | undefined, v.payment_id); // 1
+  requireDeliveryNotFrozen(ctx.tx.db, row.bill_key); // ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-1 (b), 12 CH-5): the delivery freeze (refused at apply; the request stays open)
   return [removedDraft(ctx, row, { reason_code: v.reason_code, has_note: v.has_note }, { actor: requester, approver: answer.answerer_staff_id, alert_id: ctx.alert.alert_id })];
 }
 
