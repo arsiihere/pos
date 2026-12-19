@@ -59,6 +59,9 @@ export const PERMISSIONS = [
   'dispatch-delivery',
   'deliver-orders',
   'settle-rider-cash',
+  // ⚠️ Changed by 12 v1.5 (row DR-5, 01b v1.21): pause a delivery area (group orders, scope branch, allowed-only;
+  // defaults Owner + Manager). Allowed-only, so never in an approval alert (AlertRaised v10's frozen list is unchanged).
+  'pause-delivery-area',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -157,6 +160,8 @@ const GROUPS: Record<Permission, PermissionGroup> = {
   'dispatch-delivery': 'orders',
   'deliver-orders': 'orders',
   'settle-rider-cash': 'bills',
+  // ⚠️ Changed by 12 v1.5 (row DR-5): scope `branch` only (the default)
+  'pause-delivery-area': 'orders',
 };
 
 export const PERMISSION_CATALOGUE: readonly { key: Permission; group: PermissionGroup; scopes: readonly Scope[] }[] =
@@ -190,6 +195,8 @@ export const ALLOWED_ONLY_PERMISSIONS = [
   'dispatch-delivery',
   'deliver-orders',
   'settle-rider-cash',
+  // ⚠️ Changed by 12 v1.5 (row DR-5, 01b v1.21): allowed-only
+  'pause-delivery-area',
 ] as const satisfies readonly Permission[];
 
 // 01b B17: stable handles of the default roles (roles.default_key).

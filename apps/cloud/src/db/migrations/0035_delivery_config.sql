@@ -65,3 +65,19 @@ ALTER TABLE config_audit ADD CONSTRAINT config_audit_entity_check CHECK (entity 
   'recipe','recipe_version',
   'meal_person',
   'delivery_settings','delivery_areas','delivery_charge_rules','delivery_charge_item'));
+
+-- ⚠️ 12 v1.5 row DR-5 (01b v1.21): `pause-delivery-area` for the active default Owner and Manager roles (0033 pattern:
+-- by default_key, ON CONFLICT DO NOTHING, directory_version + 1 once per tenant that changed).
+WITH defaults (default_key, permission) AS (
+  VALUES ('owner', 'pause-delivery-area'), ('manager', 'pause-delivery-area')
+), wanted AS (
+  SELECT r.tenant_id, r.role_id, d.permission
+    FROM defaults d JOIN roles r ON r.default_key = d.default_key AND r.archived_at IS NULL
+), granted AS (
+  INSERT INTO role_permissions (tenant_id, role_id, permission, grant_type, approver_role_id, scope)
+  SELECT tenant_id, role_id, permission, 'allowed', NULL, 'branch' FROM wanted
+  ON CONFLICT (tenant_id, role_id, permission) DO NOTHING
+  RETURNING tenant_id
+)
+UPDATE tenants SET directory_version = directory_version + 1
+WHERE tenant_id IN (SELECT DISTINCT tenant_id FROM granted);

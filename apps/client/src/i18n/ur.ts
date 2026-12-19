@@ -1003,6 +1003,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.DELIVERY_NOT_EDITABLE': 'یہ آرڈر اب بدلا نہیں جا سکتا۔',
   'errors.ORDER_NOT_DELIVERY': 'یہ ڈیلیوری آرڈر نہیں۔',
   'errors.DELIVERY_CHARGE_LOCKED': 'ڈیلیوری چارج اب بدلا نہیں جا سکتا۔',
+  'errors.DELIVERY_AREA_PAUSED': 'اس علاقے کی ڈیلیوری ابھی بند ہے۔',
+  'errors.DELIVERY_PAY_PLAN_INVALID': 'یہ آرڈر اب دروازے پر کیش میں نہیں بدل سکتا۔',
+  'errors.RIDER_NOT_IN': 'پہلے اس رائیڈر کی حاضری لگائیں۔',
+  'errors.RIDER_ON_TRIP': 'یہ رائیڈر ابھی ٹرپ پر ہے۔ پہلے اس کا حساب کریں۔',
   'errors.DELIVERY_BILL_FROZEN': 'رائیڈر کے باہر ہونے تک بل طے ہے۔',
   'errors.DELIVERY_PERMIT_PENDING': 'کیش آن ڈیلیوری کی اجازت کے لیے مینیجر کا انتظار ہے۔',
   'errors.DELIVERY_PERMIT_INVALID': 'یہ اجازت استعمال نہیں ہو سکتی۔ مینیجر سے دوبارہ پوچھیں۔',
@@ -2220,6 +2224,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'perm.dispatch-delivery': 'رائیڈر کے ساتھ ڈلیوری بھیجنا',
   'perm.deliver-orders': 'آرڈر پہنچانا (رائیڈر)',
   'perm.settle-rider-cash': 'رائیڈر کا کیش حساب',
+  'perm.pause-delivery-area': 'ڈیلیوری کا علاقہ روکیں',
   'roles.out_of_date': 'یہ ایپ پرانی ہے — رولز بدلنے کے لیے دوبارہ لوڈ کریں', // not in strings-table.md; Urdu to confirm
   'roles.out_of_date_body': 'اس رول میں ایسی اجازت ہے جو ایپ کا یہ ورژن نہیں جانتا۔ ابھی محفوظ کرنے سے وہ ہٹ سکتی ہے۔', // not in strings-table.md; Urdu to confirm
   // ---- 02b-TK L-CLIENT-4 item 3 (02b v1.0.25 §8; 05 v1.0.35 §6.3a, §8): the takeaway cart footer's own line sum is labelled "Items" ----

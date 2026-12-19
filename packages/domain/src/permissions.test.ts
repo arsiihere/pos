@@ -40,7 +40,7 @@ describe('permissions', () => {
     expect(() => assertKnownPermissions(['manage-devices', 'access-hub-admin'])).not.toThrow();
   });
 
-  it('[00 §3.6, 01a S18, 01b B-1, B-2] catalogue has 50 unique entries (03b B-1: + run-pass; 05 row B-1: + 11 bills; 01b v1.12 B-5: + hand-over-unpaid; 08d B-1: + 5 inventory; 13 / 12 B-1: + 5 customers and delivery)', () => {
+  it('[00 §3.6, 01a S18, 01b B-1, B-2] catalogue has 51 unique entries (12 v1.5 DR-5: + pause-delivery-area; 03b B-1: + run-pass; 05 row B-1: + 11 bills; 01b v1.12 B-5: + hand-over-unpaid; 08d B-1: + 5 inventory; 13 / 12 B-1: + 5 customers and delivery)', () => {
     expect([...PERMISSIONS]).toEqual([
       'void-item',
       'move-item-to-stock',
@@ -74,8 +74,9 @@ describe('permissions', () => {
       'hand-over-unpaid',
       ...INVENTORY,
       ...CUSTOMERS_DELIVERY,
+      'pause-delivery-area', // 12 v1.5 DR-5
     ]);
-    expect(new Set(PERMISSIONS).size).toBe(50); // 13 v1.0 / 12 v1.3 B-1: + 5
+    expect(new Set(PERMISSIONS).size).toBe(51); // 13 v1.0 / 12 v1.3 B-1: + 5; 12 v1.5 DR-5: + 1
   });
 
   it('[01b §3.3] PERMISSION_SCOPES', () => {
@@ -176,6 +177,7 @@ describe('permissions', () => {
       'hand-over-unpaid',
       ...INVENTORY, // 08d B-1
       ...CUSTOMERS_DELIVERY, // 13 v1.0 / 12 v1.3 B-1
+      'pause-delivery-area', // 12 v1.5 DR-5
     ]);
     const allowedOnly: readonly string[] = ALLOWED_ONLY_PERMISSIONS;
     for (const key of ['apply-discount', 'remove-service-charge', 'reopen-bill', 'remove-comp', 'close-without-buyer-id', 'record-petty-cash', 'apply-refund']) {
