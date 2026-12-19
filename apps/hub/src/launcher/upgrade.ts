@@ -33,6 +33,8 @@ import { readRunFile, removeRunFile, writeRunFile, type Journal, type Log, type 
 
 export const HEALTH_TIMEOUT_MS = 5_000;
 export const STOP_WAIT_MS = 60_000;
+/** BR-38: after the 60 s stop wait, the wait for the stop to end is limited too */
+export const STOP_END_LIMIT_MS = 300_000;
 export const BOOT_WAIT_MS = 120_000;
 export const READY_LIMIT_MS = 180_000;
 export const NO_CHILD_LIMIT_MS = 300_000;
@@ -759,19 +761,35 @@ class Upgrade {
 
   /**
    * BR-26 (I-3 step 2's "else abort, nothing changed"): the stop was already asked, so wait for it to end (the
-   * launcher kills its child 30 s after the stop at the latest), then start the service again.
+   * launcher kills its child 30 s after the stop at the latest), then start the service again. BR-38: that wait is
+   * at most 5 min, then "call support" (nothing started, nothing changed); a throwing `state()` is a "not yet".
    */
   private async notStopped(): Promise<Outcome> {
     this.d.write('The hub did not stop within 60 s: waiting for it to stop, then starting it again\n');
     this.d.log({ level: 40, time: this.d.wallNow(), msg: 'upgrade_stop_timeout' });
+    const from = this.d.monoNow();
     for (;;) {
-      const state = await this.d.host.service.state();
+      const state = await this.serviceState();
       if (state === 'stopped' || state === 'missing') break;
       if (state === 'running') break; // never stopped (the request was refused): it runs already
+      if (this.d.monoNow() - from >= STOP_END_LIMIT_MS) {
+        this.d.log({ level: 50, time: this.d.wallNow(), msg: 'upgrade_stop_stuck', state });
+        return { exit: 1, outcome: 'not_stopped', text: 'The hub did not stop: call support' };
+      }
       await this.d.sleep(POLL_MS);
     }
-    if ((await this.d.host.service.state()) !== 'running') await this.d.host.service.start();
+    if ((await this.serviceState()) !== 'running') await this.d.host.service.start();
     return { exit: 1, outcome: 'not_stopped', text: 'The hub did not stop within 60 s: nothing changed; the hub runs again' };
+  }
+
+  /** BR-38: `service.state()` that throws (Get-Service / systemctl failed) reads as `null` = not known yet */
+  private async serviceState(): Promise<string | null> {
+    try {
+      return await this.d.host.service.state();
+    } catch (error) {
+      this.d.log({ level: 40, time: this.d.wallNow(), msg: 'service_state_failed', err: (error as Error).message });
+      return null;
+    }
   }
 
   /** step 2 / 5b: SERVICE_STOPPED and the PIDs of child.json / launcher.json gone (a reused PID is ignored), 60 s */
@@ -783,7 +801,7 @@ class Upgrade {
     }
     const from = this.d.monoNow();
     for (;;) {
-      const state = await this.d.host.service.state();
+      const state = await this.serviceState();
       const pids = [readRunFile(this.rc, 'child.json')?.pid, readRunFile(this.rc, 'launcher.json')?.pid].filter((p): p is number => typeof p === 'number');
       const running = pids.some((pid) => {
         const p = this.d.pidExe(pid);

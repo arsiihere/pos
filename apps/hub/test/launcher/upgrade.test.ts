@@ -176,6 +176,67 @@ describe('[10 T25] launcher upgrade: steps 1–4', () => {
     expect(launcherText(s)).toBe('launcher L2');
   });
 
+  it('[BR-38] the hub stays stopping for ever → after 5 min "The hub did not stop: call support" (exit 1), nothing changed', async () => {
+    const s = setup();
+    const world = s.world;
+    let stopAt: number | null = null;
+    world.host.service.stop = async () => {
+      world.host.calls.push('service.stop');
+      world.host.serviceState = 'stopping';
+      stopAt = world.mono;
+    };
+    const { code, result } = await runUpgrade(s);
+    expect(code).toBe(1);
+    expect(result).toMatchObject({ ok: false, outcome: 'not_stopped', text: 'The hub did not stop: call support' });
+    expect(stopAt).not.toBe(null);
+    expect(world.mono - (stopAt ?? 0)).toBeGreaterThanOrEqual(5 * 60_000);
+    expect(world.mono - (stopAt ?? 0)).toBeLessThan(6 * 60_000 + 10_000); // the 60 s stop wait, then at most 5 min
+    expect(s.world.host.calls.filter((c) => c.startsWith('service.'))).toEqual(['service.stop']);
+    expect(readCurrent({ home: s.home })).toBe('0.2.0');
+    expect(launcherText(s)).toBe('launcher L2');
+  });
+
+  it('[BR-38] a throwing service.state() while waiting for the stop is caught: the wait goes on, then the service is started again', async () => {
+    const s = setup();
+    const world = s.world;
+    let stopAt: number | null = null;
+    world.host.service.stop = async () => {
+      world.host.calls.push('service.stop');
+      world.host.serviceState = 'stopping';
+      stopAt = world.mono;
+    };
+    world.host.service.state = async () => {
+      if (stopAt !== null && world.mono - stopAt >= 60_000 && world.mono - stopAt < 80_000) throw new Error('Get-Service: RPC server unavailable');
+      if (stopAt !== null && world.host.serviceState === 'stopping' && world.mono - stopAt >= 95_000) world.host.serviceState = 'stopped';
+      return world.host.serviceState;
+    };
+    const { code, result } = await runUpgrade(s);
+    expect(code).toBe(1);
+    expect(result).toMatchObject({ ok: false, outcome: 'not_stopped', text: 'The hub did not stop within 60 s: nothing changed; the hub runs again' });
+    expect(s.world.host.calls.filter((c) => c.startsWith('service.'))).toEqual(['service.stop', 'service.start']);
+    expect(world.host.serviceState).toBe('running');
+  });
+
+  it('[BR-38] service.state() throws for ever → after 5 min "The hub did not stop: call support" (exit 1)', async () => {
+    const s = setup();
+    const world = s.world;
+    let stopAt: number | null = null;
+    world.host.service.stop = async () => {
+      world.host.calls.push('service.stop');
+      world.host.serviceState = 'stopping';
+      stopAt = world.mono;
+    };
+    world.host.service.state = async () => {
+      if (stopAt !== null && world.mono - stopAt >= 60_000) throw new Error('Get-Service: RPC server unavailable');
+      return world.host.serviceState;
+    };
+    const { code, result } = await runUpgrade(s);
+    expect(code).toBe(1);
+    expect(result).toMatchObject({ ok: false, outcome: 'not_stopped', text: 'The hub did not stop: call support' });
+    expect(world.mono - (stopAt ?? 0)).toBeGreaterThanOrEqual(5 * 60_000);
+    expect(s.world.host.calls.filter((c) => c.startsWith('service.'))).toEqual(['service.stop']);
+  });
+
   it('the 180 s limit starts at the new child: a 120 s clock wait does not fail a good build (HA9-10)', async () => {
     const s = setup();
     s.plan({ '0.3.0': { run: { clockWaitMs: 120_000, readyAfterMs: 150_000 } } });
