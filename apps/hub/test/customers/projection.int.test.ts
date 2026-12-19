@@ -130,7 +130,8 @@ describe('[13 v1.1 §5] the customers projection', () => {
     const names = (db().prepare('SELECT projection FROM projection_checkpoints WHERE branch_id = ? ORDER BY rowid').pluck().all(branchId()) as string[]);
     expect(names).toContain('customers');
     expect(names.indexOf('customers')).toBeGreaterThan(names.indexOf('orders'));
-    expect(names.at(-1)).toBe('customers');
+    // ⚠️ 12 v1.3 §5: 12's `delivery` is registered after customers
+    expect(names.slice(-2)).toEqual(['customers', 'delivery']);
   });
 });
 

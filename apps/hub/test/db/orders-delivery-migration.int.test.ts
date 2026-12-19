@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { runMigrations } from '../../src/db/migrate';
 import { fixedClock, T } from '../../src/lib/clock';
 import { nextToken } from '../../src/orders/commands/submit-order';
-import { undoOrdersDelivery0047 } from './orders-delivery-0047';
+import { undoDelivery0048, undoOrdersDelivery0047 } from './orders-delivery-0047';
 
 const migrations = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
 
@@ -30,14 +30,15 @@ describe('[12 Q-1 (a), (b)] 0047_orders_delivery', () => {
   it('a 0046 database: the rows and every column are kept, the CHECK takes delivery, the indexes are the old ones + the two token ones, the orders checkpoint is gone', async () => {
     const db = await migrated();
     const after = { columns: columns(db), indexes: indexes(db) };
+    undoDelivery0048(db);
     undoOrdersDelivery0047(db);
     db.pragma('user_version = 46');
-    db.prepare('DELETE FROM migration_checksums WHERE version = 47').run();
+    db.prepare('DELETE FROM migration_checksums WHERE version >= 47').run();
     expect(() => insert(db, 'D0', 'delivery', 1)).toThrow(/CHECK/);
     insert(db, 'O1', 'takeaway', 7);
     db.prepare("INSERT OR REPLACE INTO projection_checkpoints (branch_id, projection, last_seq) VALUES ('b1', 'orders', 9), ('b1', 'alerts', 9)").run();
     const before = { columns: columns(db), indexes: indexes(db) };
-    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T) })).toMatchObject({ from: 46, to: 47, applied: ['0047_orders_delivery.sql'] });
+    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T) })).toMatchObject({ from: 46, to: 48, applied: ['0047_orders_delivery.sql', '0048_delivery.sql'] });
     expect(columns(db)).toEqual(before.columns);
     expect(indexes(db)).toEqual([...before.indexes, 'orders_token_delivery', 'orders_token_other'].sort());
     expect({ columns: columns(db), indexes: indexes(db) }).toEqual(after);

@@ -31,6 +31,7 @@ import { deviceProfilesProjection } from '../projections/device-profiles.js';
 import { createProjectionRegistry, type ProjectionRegistry } from '../projections/registry.js';
 import { buildHubServer, installHubErrors, staffBuildFor, type HubDeps } from '../server.js';
 import { registerOrdersProjection } from '../orders/index.js';
+import { registerDeliveryProjection } from '../delivery/projection.js';
 import { registerCustomersProjection } from '../customers/projection.js';
 import { registerKdsProjections } from '../kds/index.js';
 import { registerPrintProjections } from '../print/index.js';
@@ -376,6 +377,7 @@ export function registerHubProjections(projections: ProjectionRegistry): void {
   // ⚠️ 13 v1.1 §5: after `orders` — last, so 03b / 03c keep their place right after `orders` (03b §5, 03c §3.3); the
   // customer stream only, reads no other projection (order free)
   registerCustomersProjection(projections);
+  registerDeliveryProjection(projections); // ⚠️ 12 v1.3 §5: after orders, billing and customers (last)
 }
 
 function createDeps(

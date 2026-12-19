@@ -344,6 +344,6 @@ describe('[01d #72] (b) (c), [01d #71] copy kinds when the request kind has no l
     // [08c k1] + 1 on raise / answer / closeMany: the `sale_cost` checkpoint (08 Part C §5.1, C19; 00 M48), with DN-78's above (tk sync 2)
     // [08d sync] +1 inventory checkpoint UPDATE on top of 08c's table_ordering +1 (Dp-13, 08c AD-35 pattern; AD-12, AD-40): raise, answer, closeMany
     // ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE (00 M48, one per registered projection per append): raise, answer, closeMany
-    expect(real).toEqual({ raise: 50, inbox: 4, inboxQuery: 2, requestsToAnswer: 4, requestsToAnswerQuery: 2, answer: 60, closeMany: 48 });
+    expect(real).toEqual({ raise: 51, inbox: 4, inboxQuery: 2, requestsToAnswer: 4, requestsToAnswerQuery: 2, answer: 61, closeMany: 49 }); // ⚠️ 12 v1.3 §5: + 1, the `delivery` checkpoint UPDATE (00 M48, one per registered projection per append);
   });
 });

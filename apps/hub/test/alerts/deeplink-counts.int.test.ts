@@ -52,11 +52,11 @@ const V125 = {
    *  +1 since 05 task 11: the `billing_prints` one; +1 since 05a task 6: the `device_profiles` one;
    *  [08c k1] +1: the `sale_cost` checkpoint UPDATE (08 Part C §5.1, C19 / OQ-11 (a); 00 M48, one per registered projection per append);
    *  +1 since 02a v1.1.25 DN-78: the `table_ordering` one) */
-  rejectWithout: 70, // ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE (00 M48, one per registered projection per append); [08d sync] +1 inventory checkpoint UPDATE on top of 08c's table_ordering +1 (Dp-13, 08c AD-35 pattern; AD-12, AD-40)
+  rejectWithout: 71, // ⚠️ 12 v1.3 §5: + 1, the `delivery` checkpoint UPDATE (00 M48, one per registered projection per append); ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE (00 M48, one per registered projection per append); [08d sync] +1 inventory checkpoint UPDATE on top of 08c's table_ordering +1 (Dp-13, 08c AD-35 pattern; AD-12, AD-40)
   /** … linked kind with result_also_to, the :also raised (holder ≠ requester) */
-  rejectWithAlso: 80, // ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE (00 M48, one per registered projection per append); [08c k1] +1 (sale_cost checkpoint; C19 / OQ-11 (a)); +1 02a v1.1.25 DN-78 (table_ordering); [08d sync] +1 inventory checkpoint UPDATE on top of 08c's table_ordering +1 (Dp-13, 08c AD-35 pattern; AD-12, AD-40)
+  rejectWithAlso: 81, // ⚠️ 12 v1.3 §5: + 1, the `delivery` checkpoint UPDATE (00 M48, one per registered projection per append); ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE (00 M48, one per registered projection per append); [08c k1] +1 (sale_cost checkpoint; C19 / OQ-11 (a)); +1 02a v1.1.25 DN-78 (table_ordering); [08d sync] +1 inventory checkpoint UPDATE on top of 08c's table_ordering +1 (Dp-13, 08c AD-35 pattern; AD-12, AD-40)
   /** … linked kind with result_also_to, the :also dropped (holder = requester): +2 over without, as 01d #67 */
-  rejectWithAlsoDropped: 72, // ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE (00 M48, one per registered projection per append); [08c k1] +1 (sale_cost checkpoint; C19 / OQ-11 (a)); +1 02a v1.1.25 DN-78 (table_ordering); [08d sync] +1 inventory checkpoint UPDATE on top of 08c's table_ordering +1 (Dp-13, 08c AD-35 pattern; AD-12, AD-40)
+  rejectWithAlsoDropped: 73, // ⚠️ 12 v1.3 §5: + 1, the `delivery` checkpoint UPDATE (00 M48, one per registered projection per append); ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE (00 M48, one per registered projection per append); [08c k1] +1 (sale_cost checkpoint; C19 / OQ-11 (a)); +1 02a v1.1.25 DN-78 (table_ordering); [08d sync] +1 inventory checkpoint UPDATE on top of 08c's table_ordering +1 (Dp-13, 08c AD-35 pattern; AD-12, AD-40)
 };
 
 async function directory(): Promise<DirectoryInput> {

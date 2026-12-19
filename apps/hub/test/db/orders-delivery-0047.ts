@@ -18,3 +18,15 @@ export function undoOrdersDelivery0047(db: Database.Database): void {
   if (back === SQL) throw new Error('undoOrdersDelivery0047: the migration text changed');
   db.exec(back);
 }
+
+// ⚠️ 12 v1.3 §5 (task 6): hub migration 0048_delivery — undone before 0047 by the rewind tests.
+export const DELIVERY_MIGRATION = '0048_delivery.sql';
+
+/** Undoes 0048's schema: the nine projection tables and the hub-state delivery_texts (their indexes go with them). */
+export function undoDelivery0048(db: Database.Database): void {
+  db.exec(
+    ['delivery_orders', 'delivery_keys', 'delivery_bills', 'delivery_invoices', 'delivery_trips', 'rider_settlements', 'rider_receivables', 'rider_receivable_moves', 'delivery_permits', 'delivery_texts']
+      .map((t) => `DROP TABLE IF EXISTS ${t};`)
+      .join(' '),
+  );
+}
