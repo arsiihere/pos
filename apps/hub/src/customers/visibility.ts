@@ -20,13 +20,5 @@ export function requireContactVisible(ctx: DirectoryCtx): void {
   if (!contactVisibleToCaller(ctx)) throw new DomainError('PERMISSION_DENIED', { reason: 'contact_masked' });
 }
 
-/** V-2: name → first letter + `•••`; null stays null. */
-export function maskName(name: string | null): string | null {
-  if (name === null) return null;
-  return `${[...name][0] ?? ''}•••`;
-}
-
-/** V-2: phone → first 4 + `•••••` (always 5 bullets) + last 2 (`0300•••••67`). */
-export function maskPhone(phone: string): string {
-  return `${phone.slice(0, 4)}•••••${phone.slice(-2)}`;
-}
+// V-2 mask shapes: `maskName`, `maskPhone`, `maskCard` live in `@pos/domain` (customer-card.ts), shared with the client.
+export { maskName, maskPhone } from '@pos/domain';
