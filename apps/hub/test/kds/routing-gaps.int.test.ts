@@ -6,7 +6,7 @@ import { createTestHub, openSession, seedDirectory, type TestHub } from '../help
 import { cookDirectory, fixtureMenu, openDay, pairDevice } from './fixtures';
 
 // 03b v1.0.16 §6.12, §3.8, PT-6 (run 3 R3-M-2; plan PT-4), test 131 (hub part): kds-config `routing_gaps`, one entry
-// per active station × order type (dine_in, takeaway, parking) that only reaches a fallback point or a tie, from
+// per active station × order type (dine_in, takeaway, parking; 12 K-1: delivery) that only reaches a fallback point or a tie, from
 // branchConfig() and routePoint (memory, 0 extra statements; the handler stays at 3).
 
 let hub: TestHub;
@@ -67,14 +67,15 @@ const fallback = (station_id: string, station_name: string, order_type: string) 
 describe('[03b v1.0.16 §6.12 PT-6, #131] kds-config routing_gaps', () => {
   it('Main dine-in only and one takeaway point: parking falls back at every active station; every wire field; archived station omitted; 3 statements', async () => {
     const r = await gaps([point('MAIN', 'Main', ['dine_in']), point('TA', 'Takeaway', ['takeaway'])]);
-    expect(r.gaps).toEqual([fallback('S2', 'Counter', 'parking'), fallback('S1', 'Karahi', 'parking')]);
+    // 12 v1.4 K-1: delivery is a routing-warning type too (no point takes it here)
+    expect(r.gaps).toEqual([fallback('S2', 'Counter', 'parking'), fallback('S2', 'Counter', 'delivery'), fallback('S1', 'Karahi', 'parking'), fallback('S1', 'Karahi', 'delivery')]);
     expect(r.statements).toBe(3);
   });
 
   it('a second takeaway point: a tie listing both specific candidates in lexical order, at the station default', async () => {
     const r = await gaps([point('MAIN', 'Main', ['dine_in']), point('TB', 'Takeaway 2', ['takeaway']), point('TA', 'Takeaway', ['takeaway'])]);
     const tie = (station_id: string, station_name: string) => ({ station_id, station_name, order_type: 'takeaway', reason: 'tie', point_id: 'MAIN', point_name: 'Main', tied_point_ids: ['TA', 'TB'] });
-    expect(r.gaps).toEqual([tie('S2', 'Counter'), fallback('S2', 'Counter', 'parking'), tie('S1', 'Karahi'), fallback('S1', 'Karahi', 'parking')]);
+    expect(r.gaps).toEqual([tie('S2', 'Counter'), fallback('S2', 'Counter', 'parking'), fallback('S2', 'Counter', 'delivery'), tie('S1', 'Karahi'), fallback('S1', 'Karahi', 'parking'), fallback('S1', 'Karahi', 'delivery')]);
   });
 
   it('the default among the tied points: tie at the default', async () => {
@@ -86,10 +87,17 @@ describe('[03b v1.0.16 §6.12 PT-6, #131] kds-config routing_gaps', () => {
       row('S2', 'Counter', 'dine_in', 'fallback', []),
       row('S2', 'Counter', 'takeaway', 'tie', ['MAIN', 'TA']),
       row('S2', 'Counter', 'parking', 'fallback', []),
+      row('S2', 'Counter', 'delivery', 'fallback', []), // 12 v1.4 K-1
       row('S1', 'Karahi', 'dine_in', 'fallback', []),
       row('S1', 'Karahi', 'takeaway', 'tie', ['MAIN', 'TA']),
       row('S1', 'Karahi', 'parking', 'fallback', []),
+      row('S1', 'Karahi', 'delivery', 'fallback', []),
     ]);
+  });
+
+  it('[12 v1.4 K-1, test 48] a delivery point: delivery routes there (no warning); without one delivery falls back', async () => {
+    const r = await gaps([point('MAIN', 'Main', ['dine_in', 'takeaway', 'parking']), point('DL', 'Delivery', ['delivery'])]);
+    expect(r.gaps).toEqual([]);
   });
 
   it('the legacy setup (every active point all / absent) warns nothing: its ties are suppressed', async () => {

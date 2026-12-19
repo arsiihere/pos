@@ -33,7 +33,7 @@ export interface KdsConfig {
   routing_gaps?: Array<{
     station_id: string;
     station_name: string;
-    order_type: 'dine_in' | 'takeaway' | 'parking';
+    order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery'; // ⚠️ 12 v1.4 K-1: + delivery
     reason: 'fallback' | 'tie';
     point_id: string;
     point_name: string;
