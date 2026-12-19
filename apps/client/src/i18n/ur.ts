@@ -4113,6 +4113,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.charge_free': 'مفت',
   'dl.min_order': '{area}: کم از کم آرڈر {min} — {short} اور',
   'dl.deliver_at': 'دروازے پر',
+  'dl.soonest': 'جلد از جلد',
   'dl.missing.phone': 'پہلے فون نمبر لکھیں',
   'dl.missing.area': 'علاقہ چنیں',
   'dl.missing.address': 'پتہ لکھیں',

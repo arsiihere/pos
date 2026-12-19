@@ -48,6 +48,8 @@ export interface CartProps {
   actions: LineActions;
   onNote(): void;
   onHold(): void;
+  /** ⚠️ 12 v1.4 §8: no Hold on a delivery (Hold is a PROPOSED frame, not specified) */
+  noHold?: boolean;
   onSend(): void;
   /** 02b v1.0.21 §8 (STAB-5): the order's serve switch */
   serve?: { state: ServeMode | 'mixed'; onSet(mode: ServeMode): void } | undefined;
@@ -322,7 +324,7 @@ export function Cart(p: CartProps) {
                   t(p.note === undefined ? 'cart.note' : 'c.note_edit')
                 )}
               </button>
-              <button type="button" className="btn" disabled={empty} onClick={p.onHold}>
+              {p.noHold !== true && <button type="button" className="btn" disabled={empty} onClick={p.onHold}>
                 {t('cart.hold')}
                 {p.holdKey === true && (
                   <>
@@ -332,7 +334,7 @@ export function Cart(p: CartProps) {
                     </span>
                   </>
                 )}
-              </button>
+              </button>}
               {/* L-CLIENT-6a item 5: Print check bill sits in the Note · Hold row, so Send keeps its room */}
               {p.itemsLabel === true && p.checkBill}
             </div>

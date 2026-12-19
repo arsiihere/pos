@@ -11,9 +11,20 @@ vi.mock('../../../../app/router', async (orig) => ({ ...(await orig<object>()), 
 
 const T = Date.UTC(2025, 9, 20, 15);
 
-function render(initial: 'takeaway' | 'parking' | null = null) {
+// ⚠️ 12 v1.4 §8: the sheet reads the snapshot's delivery, the profile's screens and take-order (New delivery)
+const DELIVERY = { enabled: true, default_charge_minor: 0, float_max_minor: 0, areas: [], charge_rules: [], charge_item: { item_id: 'IT_D', name: 'Delivery charge', tax_class_id: 'TC', category_id: 'delivery_charge' } };
+function render(initial: 'takeaway' | 'parking' | null = null, o: { screens?: string[]; delivery?: typeof DELIVERY } = {}) {
   const drafts = createMemoryDraftStore();
-  const shell = { device: { token: 'tok', id: 'DV1', type: 'tablet' }, me: { staff_id: 'ST1', name: 'Ali' }, clock: { nowMs: () => T, utcOffsetMs: 0 }, phone: false, portrait: false } as unknown as Shell;
+  const shell = {
+    device: { token: 'tok', id: 'DV1', type: 'tablet' },
+    me: { staff_id: 'ST1', name: 'Ali' },
+    clock: { nowMs: () => T, utcOffsetMs: 0 },
+    phone: false,
+    portrait: false,
+    config: { snapshot: () => (o.delivery === undefined ? null : { delivery: o.delivery }) },
+    permissions: { allowed: (p: string) => p === 'take-order' },
+    ...(o.screens === undefined ? {} : { screens: o.screens }),
+  } as unknown as Shell;
   const closed: number[] = [];
   const m = mount();
   m.render(
@@ -45,6 +56,22 @@ describe('[02b §8 Types] new order', () => {
     expect([...m.container.querySelectorAll('.bchip')].map((b) => b.textContent)).toEqual(['Takeaway', 'Parking']);
     m.click(m.button('Takeaway'));
     expect(m.text()).toContain('Both optional. The token comes after Send.');
+    m.unmount();
+  });
+
+  it('[12 v1.4 §8] New delivery: offered with delivery on and the Delivery screen on the device; it opens a delivery draft at once', async () => {
+    expect([...render(null, { delivery: DELIVERY }).m.container.querySelectorAll('.bchip')].map((b) => b.textContent)).toEqual(['Takeaway', 'Parking']);
+    document.body.innerHTML = '';
+    expect([...render(null, { screens: ['delivery'], delivery: { ...DELIVERY, enabled: false } }).m.container.querySelectorAll('.bchip')].map((b) => b.textContent)).toEqual(['Takeaway', 'Parking']);
+    document.body.innerHTML = '';
+    const { m, drafts, closed } = render(null, { screens: ['takeaway', 'delivery'], delivery: DELIVERY });
+    expect([...m.container.querySelectorAll('.bchip')].map((b) => b.textContent)).toEqual(['Takeaway', 'Parking', 'Delivery']);
+    m.click(m.button('Delivery'));
+    await flush();
+    const all = await drafts.listDevice('DV1');
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ order_type: 'delivery', cart: { lines: [], delivery: { pay_plan: 'cod' } } });
+    expect(closed).toEqual([1]);
     m.unmount();
   });
 

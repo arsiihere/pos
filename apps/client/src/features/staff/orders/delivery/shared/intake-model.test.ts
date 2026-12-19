@@ -1,6 +1,6 @@
 import type { SnapshotDelivery } from '@pos/events';
 import { describe, expect, it } from 'vitest';
-import { chargeOf, deliveryMissing, deliverySubmitOf, minOrderShortOf, payFirstOf, type CartDelivery } from './intake-model';
+import { chargeOf, deliveryMissing, deliveryOffered, deliverySubmitOf, minOrderShortOf, payFirstOf, type CartDelivery } from './intake-model';
 
 // 12 v1.4 §8 "Delivery — New order", §3.3 (CR rules, area, address), §6.1 #1 payload; 13 §6.2 card.
 
@@ -78,5 +78,16 @@ describe('[12 v1.4 §8] delivery intake model', () => {
       deliver_at_ms: 99,
       cod_override_alert_id: 'AL1',
     });
+  });
+});
+
+describe('[12 v1.4 §8, 05a S-1] where New delivery is offered', () => {
+  it('only with delivery on, the device showing the Delivery screen, and take-order', () => {
+    expect(deliveryOffered(D, ['takeaway', 'delivery'], true)).toBe(true);
+    expect(deliveryOffered({ ...D, enabled: false }, ['delivery'], true)).toBe(false);
+    expect(deliveryOffered(undefined, ['delivery'], true)).toBe(false);
+    expect(deliveryOffered(D, ['takeaway'], true)).toBe(false);
+    expect(deliveryOffered(D, undefined, true)).toBe(false);
+    expect(deliveryOffered(D, ['delivery'], false)).toBe(false);
   });
 });

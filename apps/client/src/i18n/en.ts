@@ -6394,6 +6394,7 @@ export const en = {
   'dl.charge_free': 'Free',
   'dl.min_order': '{area}: minimum order {min} — {short} more',
   'dl.deliver_at': 'At the door',
+  'dl.soonest': 'Soonest',
   'dl.missing.phone': 'Add the phone first',
   'dl.missing.area': 'Choose the area',
   'dl.missing.address': 'Add the address',

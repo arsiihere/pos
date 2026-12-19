@@ -84,3 +84,9 @@ export function deliverySubmitOf(d: CartDelivery): DeliverySubmit {
     ...(d.pay_plan === 'cod' && d.permit?.state === 'approved' ? { cod_override_alert_id: d.permit.alert_id } : {}),
   };
 }
+
+/** 05a S-1 + 12 §8: New delivery is offered where the branch's delivery is on, the device shows the Delivery screen
+ *  (its profile), and the person may take orders. */
+export function deliveryOffered(cfg: SnapshotDelivery | undefined, screens: readonly string[] | undefined, takeOrder: boolean): boolean {
+  return cfg?.enabled === true && cfg.charge_item !== null && (screens ?? []).includes('delivery') && takeOrder;
+}

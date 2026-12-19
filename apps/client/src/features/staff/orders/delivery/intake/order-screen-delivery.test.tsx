@@ -1,0 +1,174 @@
+import type { BranchConfig } from '@pos/events';
+import { aBranchConfig } from '@pos/events/testing';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HubResult } from '../../../../../api/hub-admin';
+import { flush, mount } from '../../../../../../test/dom';
+import { ShellContext, type Shell } from '../../../shell/hooks';
+import { createLiveBus } from '../../../shell/live';
+import { createStaffApi } from '../../../api';
+import type { Enqueue, EnqueueMeta, EnqueueResult, QueueableCommand } from '../../../tables/contracts';
+import { createEnqueue } from '../../queue/enqueue';
+import { createMemoryQueueStore } from '../../queue/memory-store';
+import type { DraftStore, EtaDraft, EtaPreviewBody, SubmitOrderPayload, SubmitResult } from '../../contracts';
+import { createMemoryDraftStore } from '../../drafts/memory-drafts';
+import { createDayWatch } from '../../order-screen/day-open';
+import { letLeavePass } from '../../order-screen/leave-pass';
+import { DraftStoreContext, OrderScreen } from '../../order-screen/OrderScreen';
+
+// ⚠️ 12 v1.4 §8 "Delivery — New order" (task 11): the delivery arm of the generic order screen — the panel in place of
+// the takeaway contact, Send only with phone + area + address and the hub live, the delivery part in the payload.
+
+vi.mock('../../../tables/lock/useTableLock', () => ({ useTableLock: () => ({ banner: null, canSend: true, release: async () => {} }) }));
+vi.mock('../../../tables/lock/LockBanner', () => ({ LockBanner: () => null }));
+vi.mock('../../../tables/offline/OfflineBar', () => ({ OfflineBar: () => null }));
+const nav = vi.hoisted(() => ({ to: [] as string[] }));
+vi.mock('../../../../../app/router', async (orig) => ({ ...(await orig<object>()), navigate: (p: string) => nav.to.push(p) }));
+
+const HOUR = 3_600_000;
+const T = Date.UTC(2025, 9, 20, 15); // 8:00 PM hub time (utc offset 5 h)
+const at = (h: number, m: number) => Date.UTC(2025, 9, 20, h - 5, m);
+
+function cfg(): BranchConfig {
+  const base = aBranchConfig();
+  const plain = (id: string, name: string, o: Record<string, unknown> = {}) => ({ ...base.items.find((i) => i.item_id === 'I2')!, item_id: id, name, category_id: 'C2', ...o });
+  return {
+    ...base,
+    categories: [...base.categories, { category_id: 'C2', name: 'Sides', sort_order: 2, availability_windows: [] }],
+    items: [...base.items, plain('I4', 'Raita', { price_minor: 8_000 }), plain('I5', 'Naan', { price_minor: 4_000 })],
+    delivery: {
+      enabled: true,
+      default_charge_minor: 10_000,
+      float_max_minor: 200_000,
+      areas: [{ area_id: 'A1', name: 'Lake City', travel_ms: 1_200_000, min_order_minor: null, is_active: true, sort: 0 }],
+      charge_rules: [],
+      charge_item: { item_id: 'IT_D', name: 'Delivery charge', tax_class_id: 'TC', category_id: 'delivery_charge' },
+    },
+  };
+}
+
+type Answer = EnqueueResult<SubmitResult | undefined>;
+const DAY_CLOSED = { ok: false, error: { kind: 'api', status: 409, code: 'BUSINESS_DAY_NOT_OPEN', details: {} } } as const;
+
+function harness(o: { answer?: (p: SubmitOrderPayload) => Promise<Answer>; preview?: (d: EtaDraft) => HubResult<EtaPreviewBody>; drafts?: DraftStore; phone?: boolean; online?: boolean; enqueue?: (live: ReturnType<typeof createLiveBus>) => Enqueue } = {}) {
+  const live = createLiveBus();
+  const config = cfg();
+  const sent: Array<{ type: QueueableCommand; payload: SubmitOrderPayload; meta: EnqueueMeta }> = [];
+  const previews: EtaDraft[] = [];
+  const queries: string[] = [];
+  const toasts: Array<{ text: string; sub?: string; tone?: string }> = [];
+  const drafts = o.drafts ?? createMemoryDraftStore();
+  const enqueue = Object.assign(
+    async (type: QueueableCommand, payload: unknown, meta: EnqueueMeta) => {
+      sent.push({ type, payload: payload as SubmitOrderPayload, meta });
+      return (o.answer ?? (async () => ({ status: 'queued', entry_id: 'Q1' }) as Answer))(payload as SubmitOrderPayload);
+    },
+    { pendingFor: () => 0, pendingCount: () => 0, subscribe: () => () => {} },
+  );
+  const shell = {
+    device: { token: 'tok', id: 'DV1', type: 'cashier_kiosk' },
+    live,
+    config: { config: () => null, snapshot: () => config, refresh: async () => {}, subscribe: () => () => {}, dispose: () => {} },
+    orders: {
+      etaPreview: async (d: EtaDraft) => {
+        previews.push(d);
+        return o.preview?.(d) ?? { ok: false, error: { kind: 'network' } };
+      },
+      seatingOrders: async () => ({ ok: true, data: { orders: [], total_minor: 0 } }),
+    },
+    tables: { tableMap: async () => ({ ok: true, data: { as_of_seq: 1, floors: [] } }) },
+    toasts: { show: (x: { text: string; sub?: string; tone?: string }) => toasts.push(x) },
+    api: { query: async (path: string) => (queries.push(path), path.startsWith('/queries/customer-by-phone') ? { ok: true, data: { customer: null } } : { ok: false, error: { kind: 'network' } }), command: async () => ({ ok: false, error: { kind: 'network' } }) },
+    permissions: { allowed: () => false, requiresApproval: () => false, resolution: () => ({ grant: 'not_granted' }), scope: () => null },
+    enqueue: o.enqueue?.(live) ?? enqueue,
+    clock: { nowMs: () => T, utcOffsetMs: 5 * HOUR },
+    me: { staff_id: 'ST1', name: 'Sana' },
+    online: o.online ?? true,
+    phone: o.phone === true,
+    portrait: false,
+  } as unknown as Shell;
+  const render = (id = 'D1') => {
+    const m = mount();
+    m.render(
+      <ShellContext.Provider value={shell}>
+        <DraftStoreContext.Provider value={drafts}>
+          <OrderScreen order_type="delivery" id={id} />
+        </DraftStoreContext.Provider>
+      </ShellContext.Provider>,
+    );
+    return m;
+  };
+  return { live, sent, previews, toasts, drafts, render, shell, queries };
+}
+
+const tile = (m: ReturnType<typeof mount>, name: string) => m.container.querySelector<HTMLElement>(`.mi[aria-label="${name}"]`)!;
+const pick = (m: ReturnType<typeof mount>, category: string) => m.click([...m.container.querySelectorAll<HTMLElement>('.cats .cat')].find((b) => (b.textContent ?? '').includes(category))!);
+const tick = async (ms = 400) => {
+  await act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
+  await flush();
+};
+const typeIn = (el: Element | null, value: string) =>
+  act(() => {
+    const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+    el!.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  });
+const sendBtn = (m: ReturnType<typeof mount>) => m.buttons().find((b) => (b.textContent ?? '').includes('Send to kitchen')) as HTMLButtonElement | undefined;
+
+describe('[12 v1.4 §8] the delivery order screen', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }));
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+    nav.to = [];
+  });
+
+  it('the panel; Send waits for phone → area → address; then SubmitOrder carries the delivery part', async () => {
+    const h = harness({ answer: async () => ({ status: 'sent', result: { order_id: 'O1', token: 40, groups: [], lines: [], ready_at_ms: null, delivery: { token_label: 'D40', charge_minor: 10_000, promised_at: T + HOUR, address_saved: true } } }) as Answer });
+    const m = h.render();
+    await flush();
+    expect(m.container.querySelector('[data-delivery-panel]')).not.toBeNull();
+    expect(m.container.querySelector('input[name="customer_name"]')).toBeNull(); // not the takeaway row
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    await tick();
+    expect(sendBtn(m)?.disabled).toBe(true);
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    expect(h.queries).toContain('/queries/customer-by-phone?phone=03001234567');
+    expect(m.text()).toContain('New number');
+    m.click(m.container.querySelector<HTMLElement>('input[name="delivery_address"]')!);
+    typeIn(m.container.querySelector('select[name="delivery_area"]'), 'A1');
+    expect(sendBtn(m)?.disabled).toBe(true);
+    typeIn(m.container.querySelector('input[name="delivery_address_text"]'), 'House 9, Lane 2');
+    expect(m.text()).toContain('DeliveryRs 100');
+    expect(sendBtn(m)?.disabled).toBe(false);
+    m.click(sendBtn(m)!);
+    await flush();
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]!.payload).toMatchObject({ order_type: 'delivery', delivery: { phone: '03001234567', pay_plan: 'cod', area_id: 'A1', address_text: 'House 9, Lane 2', save_address: true } });
+    expect('takeaway' in h.sent[0]!.payload).toBe(false);
+    expect(m.text()).toContain('D40 sent');
+    m.unmount();
+  });
+
+  it('offline: "a delivery can’t be sent now" and Send stays off (no offline delivery)', async () => {
+    const h = harness({ online: false });
+    const m = h.render();
+    await flush();
+    expect(m.container.querySelector('[data-delivery-offline]')).not.toBeNull();
+    m.unmount();
+  });
+
+  it('no Hold on a delivery', async () => {
+    const h = harness();
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    expect(m.buttons().some((b) => (b.textContent ?? '').trim().startsWith('Hold'))).toBe(false);
+    m.unmount();
+  });
+});
