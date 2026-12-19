@@ -1046,7 +1046,8 @@ describe('[10 §8 A30, A25] admin home: hub checks and the hub address', () => {
     await page.click(page.find('hub_address_192.168.10.40')!);
     expect(hub.sent.find((s) => s.url === '/admin/commands/set-hub-address')?.body).toMatchObject({ command_type: 'SetHubAddress', payload: { advertised_host: '192.168.10.40' } });
     expect(textOf(page.screen)).toContain(EN['admin.host.address_changed'].replace('{host}', '192.168.10.40'));
-    expect(textOf(page.screen)).toContain('The hub restarts at the next quiet moment'); // v0.21 BR-12
+    expect(textOf(page.screen)).toContain('Screens can use the new address now'); // v0.22 BR-19
+    expect(textOf(page.screen)).not.toContain('restart');
   });
 
   it('v0.22 BR-22 (R1-5): a red backup_age_* row → a danger banner on admin home naming it; green / amber → none', async () => {
