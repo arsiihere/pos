@@ -17,6 +17,8 @@ import { registerTables } from './tables/index.js';
 import { registerCustomers } from './customers/index.js';
 import { registerOrders } from './orders/index.js';
 import { registerDeliveryCommands } from './delivery/commands/index.js';
+import { registerDeliveryBoardFrames } from './delivery/board-frames.js';
+import { registerDeliveryBoardQuery } from './delivery/queries/board.js';
 import { registerKds } from './kds/index.js';
 import { registerPrint } from './print/index.js';
 import { registerVoids } from './voids/index.js';
@@ -268,6 +270,8 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerTables(app, deps);
   registerOrders(app, deps);
   registerDeliveryCommands(app); // ⚠️ 12 v1.4 §6.1: the delivery commands
+  registerDeliveryBoardQuery(app); // ⚠️ 12 v1.4 Q1 (task 8)
+  registerDeliveryBoardFrames(app, deps); // ⚠️ 12 v1.4 §3.11 D3-M16: delivery_board_changed
   registerCustomers(app); // ⚠️ 13 v1.1 §6
   // 03b / 03c (G-7): each module's wiring entry; their lanes fill kds/lanes/*.ts and print/lanes/*.ts.
   registerKds(app, deps);

@@ -306,6 +306,9 @@ export type WsHeartbeat = z.infer<typeof WsHeartbeat>;
 export const WsPermissions = z.object({ type: z.literal('permissions') });
 export type WsPermissions = z.infer<typeof WsPermissions>;
 
+// ⚠️ 12 v1.4 §3.11 (D3-M16), Q1: a delivery key changed — devices showing the Delivery screen refetch `delivery-board`
+export const WsDeliveryBoardChanged = z.object({ type: z.literal('delivery_board_changed'), bill_keys: z.array(z.string().min(1)) });
+
 export const WsServerMessage = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('catch_up'),
@@ -348,6 +351,7 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsBillHold,
   WsHeartbeat,
   WsPermissions,
+  WsDeliveryBoardChanged,
 ]);
 export type WsServerMessage = z.infer<typeof WsServerMessage>;
 
