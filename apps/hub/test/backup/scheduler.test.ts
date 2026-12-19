@@ -8,7 +8,7 @@ import { backupAgeCheck, pairStem } from '../../src/backup/schedule';
 const H = 3_600_000;
 const at = (iso: string): number => new Date(iso).getTime();
 
-function rig(o: { now: number; quiet?: boolean; usb?: boolean; local?: 'ok' | string }) {
+function rig(o: { now: number; quiet?: boolean; usb?: boolean; local?: 'ok' | string; openingHours?: { opens: number; closes: number } }) {
   const ledger: BackupLedger = emptyLedger();
   const state = { now: o.now, quiet: o.quiet ?? false, usb: o.usb ?? true, local: o.local ?? 'ok', probes: 0 };
   const plans: RunPlan[] = [];
@@ -18,6 +18,7 @@ function rig(o: { now: number; quiet?: boolean; usb?: boolean; local?: 'ok' | st
     ledger: () => ledger,
     now: () => state.now,
     maintenanceHour: () => 4,
+    openingHours: () => o.openingHours,
     quietOk: () => state.quiet,
     probeUsb: async () => {
       state.probes += 1;
@@ -161,5 +162,67 @@ describe('[10 A19, A22a] the scheduler', () => {
     expect(backupAgeCheck('local', r.state.now, r.ledger.facts.local)).toEqual({ id: 'backup_age_local', level: 'red', detail: 'local: 2026-12-15 23:10; failed: disk_full' });
     expect(backupAgeCheck('usb', r.state.now, r.ledger.facts.usb)).toEqual({ id: 'backup_age_usb', level: 'red', detail: 'usb: 2026-12-15 23:10; failed: not_found' });
     expect(r.s.status()).toMatchObject({ state: 'failed', reason: 'disk_full', local_at: good });
+  });
+});
+
+// 10 v0.22 §13.4 BR-23 (R1-7): "Backup done" means a local pair after the last closing — the closing by opening_hours,
+// or the day close itself when that was later — and no run going; otherwise `due`. The review's three `done` cases.
+describe('[10 v0.22 BR-23, R1-7] B-2 done only with a pair since the last closing', () => {
+  const OH = { opens: 12, closes: 3 };
+  const pair = (r: ReturnType<typeof rig>, ms: number, destination: 'local' | 'usb' = 'local') =>
+    r.fold('BackupCompleted', { destination, file: `${pairStem('b', ms)}.sqlite.enc`, max_seq: 1, bytes: 1 });
+
+  it('a 47 h old pair (both destinations) → due "not made since closing", never done', async () => {
+    const r = rig({ now: at('2026-12-18T21:00:00'), openingHours: OH });
+    pair(r, r.state.now - 47 * H);
+    pair(r, r.state.now - 47 * H, 'usb');
+    expect(r.s.status()).toEqual({ state: 'due', reason: null, local_at: r.state.now - 47 * H, usb_at: r.state.now - 47 * H });
+  });
+
+  it('the day closed at 02:16 and the closing backup was killed by a restart → 02:17 due; the boot catch-up runs at once', async () => {
+    const r = rig({ now: at('2026-12-18T02:16:30'), openingHours: OH });
+    pair(r, at('2026-12-17T11:00:00'));
+    pair(r, at('2026-12-17T11:00:00'), 'usb');
+    r.fold('BusinessDayOpened', {});
+    r.fold('BusinessDayClosed', {}); // its run never ended: no BackupCompleted after it
+    r.state.now = at('2026-12-18T02:17:00');
+    expect(r.s.status().state).toBe('due');
+    await r.s.tick({ atBoot: true });
+    expect(r.plans).toEqual([{ local: true, usb: true }]);
+    expect(r.s.status().state).toBe('done');
+  });
+
+  it('in service at 21:00: a day closed at 20:30 whose backup never came (11:00 pair) → due; the pair after the close → done', async () => {
+    const r = rig({ now: at('2026-12-18T20:30:00'), openingHours: OH });
+    pair(r, at('2026-12-18T11:00:00'));
+    pair(r, at('2026-12-18T11:00:00'), 'usb');
+    r.fold('BusinessDayOpened', {});
+    r.fold('BusinessDayClosed', {});
+    r.state.now = at('2026-12-18T21:00:00');
+    expect(r.s.status().state).toBe('due');
+    await r.s.dayClosed();
+    expect(r.s.status()).toMatchObject({ state: 'done', local_at: at('2026-12-18T21:00:00') });
+  });
+
+  it('a pair made after the 03:00 closing (the 11:00 boot backup) is the backup since closing: done at 21:00; at 03:30 the next day due', () => {
+    const r = rig({ now: at('2026-12-18T21:00:00'), openingHours: OH });
+    pair(r, at('2026-12-18T11:00:00'));
+    pair(r, at('2026-12-18T11:00:00'), 'usb');
+    expect(r.s.status().state).toBe('done');
+    r.state.now = at('2026-12-19T03:30:00');
+    expect(r.s.status().state).toBe('due');
+  });
+
+  it('no opening_hours: the closing is the newest day close, else 24 h ago; a USB failure after a fresh local pair is still local_only', async () => {
+    const r = rig({ now: at('2026-12-18T21:00:00'), usb: false });
+    pair(r, r.state.now - 25 * H);
+    expect(r.s.status().state).toBe('due');
+    await r.s.dayClosed();
+    expect(r.s.status()).toMatchObject({ state: 'local_only', reason: 'not_found' });
+  });
+
+  it('the B-2 text for due is "Backup not made since closing"', async () => {
+    const { EN } = await import('../../src/lib/strings');
+    expect(EN['admin.backup.state_due']).toBe('Backup not made since closing');
   });
 });

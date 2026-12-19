@@ -1122,6 +1122,15 @@ describe('[10 §8 A22a, row B-2] admin home: the backup state banner', () => {
     expect(page3.findAll((el) => el.className.includes('pos-banner--danger') && el.children.some((c) => c.name === 'backup_state')).length).toBe(1);
   });
 
+  it('v0.22 BR-23: due → "Backup not made since closing" (a warning, never "you may switch off")', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/backup/status'] = status('due');
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(bannerText(page)).toBe('Backup not made since closing');
+    expect(page.findAll((el) => el.className.includes('pos-banner--warn') && el.children.some((c) => c.name === 'backup_state')).length).toBe(1);
+  });
+
   it('the status read refused or missing → no banner, home as before', async () => {
     const source = await html();
     const page = await runPage(source, { store: STORE, session: SESSION, fetch: fakeHub().fetch });

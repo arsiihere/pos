@@ -45,6 +45,8 @@ export interface BackupLedger {
   facts: Record<Destination, DestinationFacts>;
   completed: Record<Destination, CompletedPair[]>;
   day: DayRef | null;
+  /** v0.22 BR-23: the newest BusinessDayClosed's recorded_at (null = never) */
+  closedAt: number | null;
 }
 
 type LedgerEvent = Pick<PosEvent, 'event_id' | 'event_type' | 'recorded_at'> & { payload: unknown };
@@ -52,7 +54,7 @@ type LedgerEvent = Pick<PosEvent, 'event_id' | 'event_type' | 'recorded_at'> & {
 const LEDGER_TYPES = ['BusinessDayOpened', 'BusinessDayClosed', 'BackupCompleted', 'BackupFailed'];
 
 export function emptyLedger(): BackupLedger {
-  return { facts: { local: { ...NO_FACTS }, usb: { ...NO_FACTS } }, completed: { local: [], usb: [] }, day: null };
+  return { facts: { local: { ...NO_FACTS }, usb: { ...NO_FACTS } }, completed: { local: [], usb: [] }, day: null, closedAt: null };
 }
 
 export function foldBackupEvent(l: BackupLedger, e: LedgerEvent): void {
@@ -60,6 +62,7 @@ export function foldBackupEvent(l: BackupLedger, e: LedgerEvent): void {
     l.day = { id: e.event_id, closed: false };
   } else if (e.event_type === 'BusinessDayClosed') {
     if (l.day !== null) l.day.closed = true;
+    l.closedAt = Math.max(l.closedAt ?? e.recorded_at, e.recorded_at);
   } else if (e.event_type === 'BackupCompleted') {
     const p = e.payload as { destination: Destination; file: string; max_seq: number; bytes: number };
     l.completed[p.destination].push({ file: p.file, max_seq: p.max_seq, bytes: p.bytes, day: l.day });

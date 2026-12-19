@@ -421,6 +421,7 @@ function backupBanner() {
   if (!b) return null;
   if (b.state === 'running') return banner('warn', t('admin.backup.state_running'), '', 'backup_state', 'clock');
   if (b.state === 'done') return banner('ok', t('admin.backup.state_done'), '', 'backup_state');
+  if (b.state === 'due') return banner('warn', t('admin.backup.state_due'), '', 'backup_state', 'alert');
   if (b.state === 'local_only') return banner('warn', t('admin.backup.state_local_only', { reason: backupReason(b.reason) }), '', 'backup_state', 'alert');
   return banner('danger', t('admin.backup.state_failed'), '', 'backup_state');
 }

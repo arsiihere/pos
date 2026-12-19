@@ -272,6 +272,8 @@ export const EN = {
   'admin.backup.state_done': 'Backup done: you may switch off',
   'admin.backup.state_local_only': 'Backup saved on this PC. USB failed: {reason}. You may switch off and tell the manager',
   'admin.backup.state_failed': 'Backup failed: do not switch off, call support',
+  // v0.22 BR-23 (row B-2): no local pair since the last closing, no run going
+  'admin.backup.state_due': 'Backup not made since closing',
   'admin.backup.r.not_found': 'no USB stick found',
   'admin.backup.r.disk_full': 'the USB stick is full',
   'admin.backup.r.read_only': 'the USB stick cannot be written to',
