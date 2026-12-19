@@ -1,5 +1,6 @@
 import { phoneKey, type CustomerBlacklistState } from '@pos/domain';
 import type { EventDraft } from '@pos/events';
+import type Database from 'better-sqlite3';
 import type { CommandCtx } from '../commands/registry.js';
 import { draft } from './commands/phone-commands.js';
 import { contactVisibleToCaller } from './visibility.js';
@@ -51,7 +52,12 @@ export function linkCustomerAtSubmit(
 
 /** V-3 / 12 G1-11, 1 read: blacklisted, open entries, the newest open entry's time, and the newest 5 open `{ reason, at }`. */
 export function blacklistState(ctx: Pick<CommandCtx, 'tx'>, customer_id: string): CustomerBlacklistState {
-  const rows = ctx.tx.db
+  return blacklistStateOf(ctx.tx.db, customer_id);
+}
+
+/** `blacklistState` on a plain connection (13's queries read on the read connection). */
+export function blacklistStateOf(db: Database.Database, customer_id: string): CustomerBlacklistState {
+  const rows = db
     .prepare(
       `SELECT reason, at, COUNT(*) OVER () AS open_entries FROM customer_blacklist
         WHERE customer_id = ? AND lifted_at IS NULL ORDER BY at DESC, entry_id DESC LIMIT 5`,

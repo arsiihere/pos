@@ -2,6 +2,7 @@
 //   R_C_MGR  — edit-customer, blacklist-customer, take-order, view-customer-contact (branch): contact visible
 //   R_C_CASH — edit-customer, take-order, view-customer-contact (own_tables): contact masked for commands (V-1 / A-6)
 //   R_C_WAIT — take-order only
+//   R_C_NONE — reprint-ticket only (none of 13's permissions)
 import { defineCommand, type CommandDef } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import type { DirectoryInput } from '@pos/events';
@@ -25,8 +26,9 @@ export async function customersDirectory(): Promise<DirectoryInput> {
       role('R_C_MGR', [grant('edit-customer'), grant('blacklist-customer'), grant('take-order'), grant('view-customer-contact')]),
       role('R_C_CASH', [grant('edit-customer'), grant('take-order'), grant('view-customer-contact', 'own_tables')]),
       role('R_C_WAIT', [grant('take-order')]),
+      role('R_C_NONE', [grant('reprint-ticket')]),
     ],
-    staff: [...base.staff, person('S_C_MGR', 'R_C_MGR'), person('S_C_CASH', 'R_C_CASH'), person('S_C_WAIT', 'R_C_WAIT')],
+    staff: [...base.staff, person('S_C_MGR', 'R_C_MGR'), person('S_C_CASH', 'R_C_CASH'), person('S_C_WAIT', 'R_C_WAIT'), person('S_C_NONE', 'R_C_NONE')],
   };
 }
 
@@ -35,6 +37,7 @@ export interface Who {
   deviceId: string;
   token: string;
   sessionToken: string;
+  sessionId: string;
 }
 
 export interface Reply {
@@ -50,7 +53,11 @@ export interface CustomersHub {
   who(staffId: string): Who;
   /** (a cashier kiosk paired without a profile is `listed` by default) a `listed` cashier kiosk for this staff member (05a R-1; `blacklist-customer` is listed-only) */
   listed(staffId: string): Who;
+  /** a cashier kiosk whose profile is `everyone` (05a R-1: listed-only permissions refused there) */
+  everyone(staffId: string): Who;
   call(who: Who, type: string, payload: Record<string, unknown>, o?: { commandId?: string }): Promise<Reply>;
+  /** GET /queries/<resource> as `who` */
+  query(who: Who, resource: string, params: Record<string, string | number>): Promise<{ status: number; body: { data?: unknown; meta?: { next_cursor?: string | null }; error?: { code: string; details: Record<string, unknown> } }; raw: string }>;
   counter: ReturnType<typeof statementCounter>;
 }
 
@@ -66,7 +73,7 @@ export async function startCustomers(): Promise<CustomersHub> {
     if (known !== undefined) return known;
     const device = pairDevice(hub, { type: 'cashier_kiosk' });
     const session = openSession(hub, { kind: 'staff', staffId, deviceId: device.deviceId });
-    const w = { staffId, deviceId: device.deviceId, token: device.token, sessionToken: session.token };
+    const w = { staffId, deviceId: device.deviceId, token: device.token, sessionToken: session.token, sessionId: session.sessionId };
     sessions.set(staffId, w);
     return w;
   };
@@ -76,7 +83,7 @@ export async function startCustomers(): Promise<CustomersHub> {
     if (known !== undefined) return known;
     const device = pairDevice(hub, { type: 'cashier_kiosk', profile: { access: 'listed', staff_ids: [staffId], screens: ['manager'] } });
     const session = openSession(hub, { kind: 'staff', staffId, deviceId: device.deviceId });
-    const w = { staffId, deviceId: device.deviceId, token: device.token, sessionToken: session.token };
+    const w = { staffId, deviceId: device.deviceId, token: device.token, sessionToken: session.token, sessionId: session.sessionId };
     sessions.set(key, w);
     return w;
   };
@@ -106,7 +113,22 @@ export async function startCustomers(): Promise<CustomersHub> {
             .all(JSON.stringify(body.data.event_ids)) as Array<{ event_type: string; stream_type: string; stream_id: string; payload: string }>).map((e) => ({ ...e, payload: JSON.parse(e.payload) as Record<string, unknown> }));
     return { status: res.statusCode, replay: res.headers['idempotent-replay'] === 'true', result: body.data?.result, error: body.error, events };
   };
-  return { hub, who, listed, call, counter: statementCounter(hub.deps.db) };
+  const everyone = (staffId: string): Who => {
+    const key = `everyone:${staffId}`;
+    const known = sessions.get(key);
+    if (known !== undefined) return known;
+    const device = pairDevice(hub, { type: 'cashier_kiosk', profile: { access: 'everyone', screens: ['takeaway', 'cashier', 'manager'] } });
+    const session = openSession(hub, { kind: 'staff', staffId, deviceId: device.deviceId });
+    const w = { staffId, deviceId: device.deviceId, token: device.token, sessionToken: session.token, sessionId: session.sessionId };
+    sessions.set(key, w);
+    return w;
+  };
+  const query: CustomersHub['query'] = async (w, resource, params) => {
+    const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/${resource}?${qs}`, headers: { authorization: `Bearer ${w.token}`, 'x-session-token': w.sessionToken } });
+    return { status: res.statusCode, body: res.json(), raw: res.body };
+  };
+  return { hub, who, listed, everyone, call, query, counter: statementCounter(hub.deps.db) };
 }
 
 export const ok = (r: Reply): Reply => {
