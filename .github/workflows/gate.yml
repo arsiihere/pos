@@ -67,7 +67,10 @@ jobs:
       # root, so the normal run leaves it out (it.runIf). One step on shard 1 runs exactly that row as root.
       - name: T14 Linux worker uid as root (10 A24-L)
         if: matrix.shard == '1/2'
-        run: sudo -E env "PATH=$PATH" TMPDIR=/dev/shm pnpm exec vitest run --project @pos/hub apps/hub/test/restore/t14-rows.int.test.ts -t 'Linux worker uid'
+        # the worker runs as `nobody` and loads tsx from the checkout: the runner's home (0750) must be traversable
+        run: |
+          chmod o+x "$HOME" "$HOME/work" "$HOME/work/pos"
+          sudo -E env "PATH=$PATH" TMPDIR=/dev/shm pnpm exec vitest run --project @pos/hub apps/hub/test/restore/t14-rows.int.test.ts -t 'Linux worker uid'
 
   test-cloud:
     name: test cloud
