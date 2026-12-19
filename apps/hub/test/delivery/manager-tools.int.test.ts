@@ -1,3 +1,4 @@
+// The cooked half of D-5 (tests 18, 18b: 04 VoidItems of every line, charge line disposition `none`) waits for 04 row V-1.
 // ⚠️ 12 v1.4 §3.3 Additions, §3.4 CR-4 / CH-2, §3.7 D-4, §6.1 #6 SetDeliveryCharge, #7 RequestBlacklistedCod, §6.2
 // permits; §10 tests 3, 24, 59, 60 and the CH-2 lock order; §11 task 8c. Real commands over HTTP; a point's Ready is
 // appended as 03b's ReadyToServe; "paid" = an order of the key billed (orders.billed_at, BL-0 (c)).
@@ -269,5 +270,26 @@ describe('[12 test 60, D-4] came-back blacklist reason mapping (13-Q11)', () => 
       const r = ok(await h.call(listed, 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id, came_back_id: ulid(), reason, blacklist: true, ...(note === undefined ? {} : { note }) }));
       expect(r.events.find((e) => e.event_type === 'CustomerBlacklisted')!.payload, reason).toMatchObject({ reason: mapped, order_id: d.order_id });
     }
+  });
+});
+
+describe('[12 test 38 (nothing cooked), D-5] unpaid cancel', () => {
+  it('[38] WAITING, nothing cooked: stage-1 remove of every line incl. the charge → OrderCancelled, CANCELLED', async () => {
+    const d = await root();
+    const charge = chargeLine(d.order_id)!.order_item_id;
+    const r = ok(await h.call(dispatcher(), 'RemoveItems', { order_id: d.order_id, lines: [{ order_item_id: d.line }, { order_item_id: charge }] }));
+    expect(r.events.map((e) => e.event_type)).toContain('OrderCancelled');
+    expect(db().prepare('SELECT state FROM delivery_keys WHERE root_order_id = ?').pluck().get(d.order_id)).toBe('cancelled');
+  });
+
+  it('[38] with an addition: each order removed in turn; the key CANCELLED only when both are', async () => {
+    const d = await root();
+    const add = ok((await placed({ adds_to: d.order_id })).reply);
+    const addId = add.events.find((e) => e.event_type === 'OrderPlaced')!.stream_id;
+    const addLine = (add.events.find((e) => e.event_type === 'ItemAdded')!.payload as { order_item_id: string }).order_item_id;
+    ok(await h.call(dispatcher(), 'RemoveItems', { order_id: addId, lines: [{ order_item_id: addLine }] }));
+    expect(db().prepare('SELECT state FROM delivery_keys WHERE root_order_id = ?').pluck().get(d.order_id)).toBe('waiting');
+    ok(await h.call(dispatcher(), 'RemoveItems', { order_id: d.order_id, lines: [{ order_item_id: d.line }, { order_item_id: chargeLine(d.order_id)!.order_item_id }] }));
+    expect(db().prepare('SELECT state FROM delivery_keys WHERE root_order_id = ?').pluck().get(d.order_id)).toBe('cancelled');
   });
 });
