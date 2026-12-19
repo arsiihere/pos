@@ -13,7 +13,7 @@ import { requireContactVisible } from '../visibility.js';
 // (V-4). `sessionKind: 'device'`, not queueable. Unknown customer → 404 CUSTOMER_NOT_FOUND.
 
 export const PHONE_LIMIT = 5;
-const Ulid = z.string().regex(ULID_RE);
+export const Ulid = z.string().regex(ULID_RE);
 /** P-1: `parsePhone`; a refused phone reports its path and code only (never the value). */
 export const Phone = z
   .string()
@@ -21,7 +21,7 @@ export const Phone = z
   .transform((p) => parsePhone(p)!);
 const Name = z.string().trim().min(1).max(40);
 
-const draft = (ctx: CommandCtx, customer_id: string, event_type: string, payload: Record<string, unknown>): EventDraft =>
+export const draft = (ctx: CommandCtx, customer_id: string, event_type: string, payload: Record<string, unknown>): EventDraft =>
   ({
     stream_type: 'customer',
     stream_id: customer_id,

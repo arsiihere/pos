@@ -2,6 +2,8 @@
 //   R_C_MGR  — edit-customer, blacklist-customer, take-order, view-customer-contact (branch): contact visible
 //   R_C_CASH — edit-customer, take-order, view-customer-contact (own_tables): contact masked for commands (V-1 / A-6)
 //   R_C_WAIT — take-order only
+import { defineCommand, type CommandDef } from '../../src/commands/registry';
+import { commandRegistry } from '../../src/commands/route';
 import type { DirectoryInput } from '@pos/events';
 import { expect } from 'vitest';
 import { aDirectory } from '../helpers/fixtures';
@@ -46,6 +48,8 @@ export interface Reply {
 export interface CustomersHub {
   hub: TestHub;
   who(staffId: string): Who;
+  /** a `listed` cashier kiosk for this staff member (05a R-1; `blacklist-customer` is listed-only) */
+  listed(staffId: string): Who;
   call(who: Who, type: string, payload: Record<string, unknown>, o?: { commandId?: string }): Promise<Reply>;
   counter: ReturnType<typeof statementCounter>;
 }
@@ -64,6 +68,16 @@ export async function startCustomers(): Promise<CustomersHub> {
     const session = openSession(hub, { kind: 'staff', staffId, deviceId: device.deviceId });
     const w = { staffId, deviceId: device.deviceId, token: device.token, sessionToken: session.token };
     sessions.set(staffId, w);
+    return w;
+  };
+  const listed = (staffId: string): Who => {
+    const key = `listed:${staffId}`;
+    const known = sessions.get(key);
+    if (known !== undefined) return known;
+    const device = pairDevice(hub, { type: 'cashier_kiosk', profile: { access: 'listed', staff_ids: [staffId], screens: ['manager'] } });
+    const session = openSession(hub, { kind: 'staff', staffId, deviceId: device.deviceId });
+    const w = { staffId, deviceId: device.deviceId, token: device.token, sessionToken: session.token };
+    sessions.set(key, w);
     return w;
   };
   const call: CustomersHub['call'] = async (w, type, payload, o = {}) => {
@@ -92,7 +106,7 @@ export async function startCustomers(): Promise<CustomersHub> {
             .all(JSON.stringify(body.data.event_ids)) as Array<{ event_type: string; stream_type: string; stream_id: string; payload: string }>).map((e) => ({ ...e, payload: JSON.parse(e.payload) as Record<string, unknown> }));
     return { status: res.statusCode, replay: res.headers['idempotent-replay'] === 'true', result: body.data?.result, error: body.error, events };
   };
-  return { hub, who, call, counter: statementCounter(hub.deps.db) };
+  return { hub, who, listed, call, counter: statementCounter(hub.deps.db) };
 }
 
 export const ok = (r: Reply): Reply => {
@@ -105,4 +119,30 @@ let idSeq = 0;
 export function ulid(): string {
   idSeq += 1;
   return `01J${String(idSeq).padStart(23, '0')}`;
+}
+
+/**
+ * §6.1 handler-statement convention: register each real handler again as `Test<Type>`, counting the statements of its
+ * own `handle` only (the SG-3 pattern). Returns a getter for the last count.
+ */
+export function countHandlers(h: CustomersHub, defs: readonly CommandDef[]): () => number {
+  let last = -1;
+  const registry = commandRegistry(h.hub.app);
+  for (const def of defs) {
+    registry.register(
+      defineCommand({
+        ...def,
+        commandType: `Test${def.commandType}`,
+        handle(ctx, payload, cmd) {
+          h.counter.reset();
+          try {
+            return def.handle(ctx, payload, cmd);
+          } finally {
+            last = h.counter.count;
+          }
+        },
+      }),
+    );
+  }
+  return () => last;
 }
