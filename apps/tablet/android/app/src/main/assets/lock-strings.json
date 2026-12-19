@@ -60,6 +60,7 @@
     "en": {
       "alert.answered_on_requester_device.lock": "You answered a request at {device}",
       "alert.approval_receipt.lock": "You answered a request · {table}",
+      "alert.blacklisted_cod.lock": "Cash on delivery · {requester}",
       "alert.call_waiter.lock": "{table} · Call waiter",
       "alert.cash_drop.lock": "Cash to safe · {requester}",
       "alert.close_without_buyer_id.lock": "{table} · No buyer details · {requester}",
@@ -88,6 +89,7 @@
       "alert.request_result.rejected": "Request rejected · {table}",
       "alert.request_result.withdrawn": "You withdrew the request · {table}",
       "alert.return_items.lock": "{table} · Return items · {requester}",
+      "alert.rider_short.lock": "Rider short · {requester}",
       "alert.served_card.lock": "Food handed over · {table}",
       "alert.shift_variance.lock": "Cash difference · {requester}",
       "alert.slip_warning.lock": "{table} · Running late",
@@ -105,6 +107,7 @@
     "ur": {
       "alert.answered_on_requester_device.lock": "آپ نے {device} پر درخواست کا جواب دیا",
       "alert.approval_receipt.lock": "آپ نے درخواست کا جواب دیا · {table}",
+      "alert.blacklisted_cod.lock": "کیش آن ڈیلیوری · {requester}",
       "alert.call_waiter.lock": "{table} · ویٹر بلایا",
       "alert.cash_drop.lock": "سیف میں نقد · {requester}",
       "alert.comp.lock": "{table} · مفت · {requester}",
@@ -125,6 +128,7 @@
       "alert.request_result.rejected": "درخواست رد · {table}",
       "alert.request_result.withdrawn": "آپ نے درخواست واپس لے لی · {table}",
       "alert.return_items.lock": "{table} · اشیاء واپسی · {requester}",
+      "alert.rider_short.lock": "رائیڈر کی کمی · {requester}",
       "alert.served_card.lock": "کھانا حوالے ہو گیا · {table}",
       "alert.shift_variance.lock": "کیش کا فرق · {requester}",
       "alert.slip_warning.lock": "{table} · دیر ہو رہی ہے",
