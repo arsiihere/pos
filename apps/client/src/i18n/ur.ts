@@ -3,6 +3,8 @@ import type { MessageKey } from './en';
 // S49: Urdu texts, same keys as en.ts; a missing key falls back to English
 // (docs/design/handoff/01a/urdu-todo.md). Source: frames OwnerMenuUrdu and StockUrdu.
 export const ur: Partial<Record<MessageKey, string>> = {
+  // 10 v0.21 §9: the restore Confirm's missing confirmation — draft, native read pending.
+  'errors.RESTORE_CONFIRMATION_REQUIRED': 'ایک اور تصدیق ضروری ہے۔ نمبر دیکھیں اور دوبارہ تصدیق کریں۔',
   // 08b recipes catalogue. Urdu review is tracked in 08b/urdu-todo.md.
   'owner.nav.recipes': 'ترکیبیں',
   'menu.no_recipe': 'ترکیب نہیں',
@@ -3266,6 +3268,18 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.sl.bill_queued': 'قطار میں',
   'billing.dayclose.report_printed': "دن کی رپورٹ {n} {printer} پر پرنٹ ہو گئی۔ کل کا دن تب شروع ہوگا جب کوئی دن شروع کرے گا۔", // ⚠️ 05 v1.0.70
   'billing.dayclose.report_not_printed': "دن کی رپورٹ {n} · پرنٹ نہیں ہوئی · {printer}۔ پرنٹر واپس آنے پر پرنٹ ہو جائے گی۔", // ⚠️ 05 v1.0.70
+  // 05 v1.0.97 B-2 (10 row B-2): the day-close result's backup state
+  'billing.dayclose.backup.running': 'بیک اپ جاری ہے — کمپیوٹر بند نہ کریں',
+  'billing.dayclose.backup.done': 'بیک اپ مکمل: آپ کمپیوٹر بند کر سکتے ہیں',
+  'billing.dayclose.backup.local_only': 'بیک اپ اس کمپیوٹر پر محفوظ ہو گیا۔ USB ناکام: {reason}۔ آپ کمپیوٹر بند کر سکتے ہیں اور مینیجر کو بتائیں',
+  'billing.dayclose.backup.failed': 'بیک اپ ناکام: کمپیوٹر بند نہ کریں، سپورٹ کو{support} فون کریں',
+  'billing.dayclose.backup.due': 'بند ہونے کے بعد بیک اپ نہیں بنا', // ⚠️ 10 v0.22 BR-23 draft, native read pending
+  'billing.dayclose.backup.r.not_found': 'USB اسٹک نہیں ملی',
+  'billing.dayclose.backup.r.disk_full': 'USB اسٹک بھری ہوئی ہے',
+  'billing.dayclose.backup.r.read_only': 'USB اسٹک پر لکھا نہیں جا سکتا',
+  'billing.dayclose.backup.r.hash_mismatch': 'کاپی کی جانچ درست نہیں نکلی',
+  'billing.dayclose.backup.r.local_failed': 'اس کمپیوٹر پر کاپی ناکام ہوئی',
+  'billing.dayclose.backup.r.never': 'USB اسٹک پر ابھی کوئی بیک اپ نہیں',
   'billing.desk.give_backs': "واپس دیں", // ⚠️ 05 v1.0.70
   'billing.desk.give_back_row': "{amount} واپس دیں · {ref}", // ⚠️ 05 v1.0.70
   'billing.desk.give_back_sub': "بل {bill} · {name} نے منظور کیا", // ⚠️ 05 v1.0.70
@@ -3942,5 +3956,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.no_days_heard': 'ابھی کوئی دن نہیں · ہب جڑا ہے، آخری رابطہ {t}',
   'owner_view.no_data': 'اس برانچ سے ابھی کوئی ڈیٹا نہیں آیا',
   'owner_view.no_data_body': 'برانچ کا ہب پہلا دن بھیجے گا تو اعداد یہاں نظر آئیں گے۔',
+  'owner_view.all.backup_alert': 'بیک اپ 30 گھنٹے سے پرانا · ہب دیکھیں', // 07 v0.9.12 O-2
   'owner_view.all.no_day': 'اس تاریخ کو کوئی دن نہیں کھلا',
 };

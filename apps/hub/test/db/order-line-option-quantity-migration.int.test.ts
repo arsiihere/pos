@@ -1,4 +1,5 @@
 import { undoOwnerView0045 } from './owner-view-0045';
+import { undoInvoiceFloors0046 } from './invoice-floors-0046';
 import { undoSaleCost0042 } from '../db/sale-cost-0042';
 import { undoInventory0043 } from '../db/inventory-0043';
 import { undoServedRefunded0044 } from '../db/served-refunded-0044';
@@ -13,9 +14,8 @@ import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
-import { boot } from '../../src/lib/boot';
 import { fixedClock, T } from '../../src/lib/clock';
 import { freshDb } from '../helpers/db';
 import { dropBilling0023 } from './billing-0023';
@@ -23,6 +23,8 @@ import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
 import { appendOrder, FX, openDay } from '../kds/fixtures';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 // 02b v1.0.13 §5 (owner 2026-11-12 21:03 PKT, 04 Q-19 (b); 01c §3.4.8 Q4), task u11, test 39 (column half): hub
 // migration 0020_order_line_option_quantity adds order_lines.option_quantity (= ItemAdded.option_quantity) and deletes
@@ -57,6 +59,7 @@ const checkpoint = (db: Database.Database, projection: string) => db.prepare('SE
 
 /** Back to a pre-0020 hub: the column (and 0021's) gone, 0020 / 0021 not applied; every projection and checkpoint as it was. */
 function toPre0020(db: Database.Database): void {
+  undoInvoiceFloors0046(db); // 05 v1.0.97 B-1: 0046 runs after it (undone first)
   undoOwnerView0045(db); // 07 §5.1: 0045 runs after it (undone first)
   undoServedRefunded0044(db); // ⚠️ 02b v1.0.58 DN-B78: 0044 runs after it (undone first)
   undoInventory0043(db); // 08d §5.2: 0043 runs after it (undone first)
@@ -132,16 +135,16 @@ describe('[02b #39] hub migration 0020_order_line_option_quantity (02b v1.0.13 �
     cleanups.push(cfg.cleanup);
     const file = join(cfg.dataDir, 'hub.sqlite');
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
-    const copy = openDb(file);
+    const copy = createDb(file);
     toPre0020(copy);
     expect(checkpoint(copy, 'orders')).toBe(maxSeq);
     copy.close();
 
     const wall = lastRecordedAt - 60_000; // the wall clock behind the last event: boot step 3a writes ClockAlarm
-    const booted = await boot({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });
+    const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });
     cleanups.push(() => booted.stop());
     const db = booted.deps.db;
-    expect(db.pragma('user_version', { simple: true })).toBe(45); // 07 §5.1: +0045_owner_view; ⚠️ 02b v1.0.58 DN-B78: +0044_order_lines_served_refunded; 08d §5.2: +0043_inventory; ⚠️ 08c §5.1: +0042_sale_cost; ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): +0041_order_lines_served_by; ⚠️ 05 v1.0.57 P1: +0040_config_applied; ⚠️ 05 v1.0.56 L1: +0039_orders_ready_at; ⚠️ 02b v1.0.38 S6b: +0038_orders_held; ⚠️ 05 v1.0.50 S2: +0037_bill_holds; ⚠️ 05 v1.0.50 S5: +0036_payment_not_received; ⚠️ 05 v1.0.50 S1: +0035_card_method_settlements; ⚠️ 05 v1.0.49 QC-5: +0034_bill_print_jobs_total; +0030 – 0033: 05 v1.0.41 0030_billing_desk, 0031_billing_returns, 0032_petty_drop, 0033_invoice_taxes_by_mode; +0029: 02b v1.0.25 0029_orders_takeaway; // +0028: 03b v1.0.16 0028_pass_bag_ready; // +0027: 05a §5.1 0027_device_profiles // +0026: 02b v1.0.20 migration 0026_order_line_part_of (STAB-5) // 02b v1.0.16: 0021, 03c 0022, 05 0023, 0024 and 0025 run after it // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
+    expect(db.pragma('user_version', { simple: true })).toBe(46); // 05 v1.0.97 B-1: +0046_invoice_number_floors; 07 §5.1: +0045_owner_view; ⚠️ 02b v1.0.58 DN-B78: +0044_order_lines_served_refunded; 08d §5.2: +0043_inventory; ⚠️ 08c §5.1: +0042_sale_cost; ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): +0041_order_lines_served_by; ⚠️ 05 v1.0.57 P1: +0040_config_applied; ⚠️ 05 v1.0.56 L1: +0039_orders_ready_at; ⚠️ 02b v1.0.38 S6b: +0038_orders_held; ⚠️ 05 v1.0.50 S2: +0037_bill_holds; ⚠️ 05 v1.0.50 S5: +0036_payment_not_received; ⚠️ 05 v1.0.50 S1: +0035_card_method_settlements; ⚠️ 05 v1.0.49 QC-5: +0034_bill_print_jobs_total; +0030 – 0033: 05 v1.0.41 0030_billing_desk, 0031_billing_returns, 0032_petty_drop, 0033_invoice_taxes_by_mode; +0029: 02b v1.0.25 0029_orders_takeaway; // +0028: 03b v1.0.16 0028_pass_bag_ready; // +0027: 05a §5.1 0027_device_profiles // +0026: 02b v1.0.20 migration 0026_order_line_part_of (STAB-5) // 02b v1.0.16: 0021, 03c 0022, 05 0023, 0024 and 0025 run after it // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
     expect(db.prepare('SELECT event_type FROM events WHERE seq > ? ORDER BY seq').pluck().all(maxSeq)[0], 'boot wrote ClockAlarm before its catch-up').toBe('ClockAlarm');
     expect(rowsOf(db), 'every old line has its option_quantity; rows equal the fresh fold').toEqual(live);
     expect(checkpoint(db, 'orders')).toBeGreaterThanOrEqual(maxSeq);

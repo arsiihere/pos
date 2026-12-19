@@ -453,6 +453,7 @@ describe('[08c §6.1 read 1, C6] remake and deal columns pinned (read 1 run dire
 describe('[08c #24; 05 Q-2] CloseSplit statements with the appender (meterCommand: handler and folds apart)', () => {
   // The kit's dine-in close (no printer routed, no receipt job) is 05's count without the print statements: 9 at an
   // earlier split and 10 at the last one with no appender. The 05 pinned test (receipt printed) moves 13 → 14 (Q-2).
+  // ⚠️ 05 v1.0.97 B-1 (pin): every close + 1, nextInvoiceNumber's floor read: 9 → 10, 10 → 11, with the appender 11 → 12.
   it('[08c #24] last split: 05\'s handler count + 1 read (10 → 11); an earlier split unchanged (9), no fold added; folds + 2 per OrderCosted (its event row + its sale_cost fold)', async () => {
     const k = await startCosted();
     const meter = meterCommand(k.hub, 'close-split');
@@ -486,9 +487,9 @@ describe('[08c #24; 05 Q-2] CloseSplit statements with the appender (meterComman
     const without2 = await twoOrders('M4', VX.tables.T4);
     registerBillCloseAppender(costOnBillClose);
 
-    expect({ with: withHook.earlier, without: without.earlier }).toEqual({ with: { handler: 9, folds: without.earlier.folds }, without: { handler: 9, folds: without.earlier.folds } });
-    expect({ last: withHook.last.handler, reference: without.last.handler }).toEqual({ last: 11, reference: 10 });
-    expect({ last: withHook2.handler, reference: without2.handler }).toEqual({ last: 11, reference: 10 });
+    expect({ with: withHook.earlier, without: without.earlier }).toEqual({ with: { handler: 10, folds: without.earlier.folds }, without: { handler: 10, folds: without.earlier.folds } });
+    expect({ last: withHook.last.handler, reference: without.last.handler }).toEqual({ last: 12, reference: 11 });
+    expect({ last: withHook2.handler, reference: without2.handler }).toEqual({ last: 12, reference: 11 });
     // folds: per OrderCosted its event row and its sale_cost fold (one statement for all its lines)
     expect(withHook.last.folds - without.last.folds).toBe(2); // 1 order
     expect(withHook2.folds - without2.folds).toBe(4); // 2 orders
@@ -502,7 +503,7 @@ describe('[08c #24; 05 Q-2] CloseSplit statements with the appender (meterComman
       await dineInBill(k, { prefix: `L${n}`, lines: n, table_id });
       counts.push(meter.handler!);
     }
-    expect(counts).toEqual([11, 11]);
+    expect(counts).toEqual([12, 12]); // ⚠️ 05 v1.0.97 B-1 (pin): + the floor read (was 11)
   });
 });
 

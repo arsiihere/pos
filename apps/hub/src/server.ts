@@ -4,6 +4,7 @@ import type Database from 'better-sqlite3';
 import Fastify, { type FastifyInstance, type FastifyRequest, LogController } from 'fastify';
 import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { HubConfig } from './config/schema.js';
+import type { Host } from './host/types.js';
 import type { AuthGeneration } from './engine-host/auth-generation.js';
 import { registerEngineHost } from './engine-host/index.js';
 import type { EngineState } from '@pos/engine';
@@ -34,6 +35,7 @@ import { registerCloseDailySheet } from './inventory/commands/close-daily-sheet.
 import { registerInventoryDayQuery } from './inventory/queries/inventory-day.js';
 import { registerDailySheetQueries } from './inventory/queries/daily-sheets.js';
 import { registerAppUpdateRoutes } from './app-update/routes.js';
+import { backupService, registerBackup } from './backup/service.js';
 import { registerAdminBootstrapRoutes } from './auth/admin-bootstrap.js';
 import { registerAdminRoutes } from './auth/admin-session.js';
 import { loadDeviceProfiles, refreshDeviceProfilesAfter } from './auth/device-profile.js';
@@ -88,6 +90,11 @@ import { registerStaffRosterQuery } from './queries/staff-roster.js';
 import { registerStockQuery } from './queries/stock.js';
 import type { ProjectionRegistry } from './projections/registry.js';
 import { httpConfigClient, type ConfigClient } from './sync/config-client.js';
+import { noteClockSample } from './lifecycle/host-lifecycle.js';
+import { registerHubAddress } from './lifecycle/hub-address.js';
+import { registerKeyCard } from './backup/key-card.js';
+import { registerRestoreConfirm } from './restore/confirm.js';
+import { bindRestoreFollowUps, createRestoreFollowUps } from './restore/follow-ups.js';
 import { httpOwnerSyncClient, type OwnerSyncClient } from './owner-view/cloud-client.js';
 import { bindOwnerSync, createOwnerSync, registerOwnerSyncRoutes } from './owner-view/sync.js';
 import { bindOwnerWorker, createOwnerWorker } from './owner-view/worker.js';
@@ -147,6 +154,12 @@ export interface HubDeps {
   projections: ProjectionRegistry;
   authGeneration: AuthGeneration;
   ownIPv4: string[];
+  /** 10 A1: every OS-specific behaviour (tests: FakeHost, A3) */
+  host: Host;
+  /** 10 A25: the running hub's config file, for Change settings' A9a write (boot sets it) */
+  configPath?: string;
+  /** 10 A9d: the running build's manifest `min_client_version`; absent in dev */
+  manifestMinClientVersion?: string;
   logStream?: NodeJS.WritableStream;
   configClient?: ConfigClient;
   /** 07 §6.2: the cloud owner sync client (tests inject a fake). */
@@ -201,6 +214,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   attachRouteGuards(app, {
     config: deps.config,
     ownIPv4: deps.ownIPv4,
+    manifestMinClientVersion: deps.manifestMinClientVersion,
     db: deps.db,
     writer: deps.writer,
     clock: deps.clock,
@@ -228,6 +242,8 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerHubConsoleRoute(app, deps); // 05a v1.0.14 HA-6
   registerDeepLinks(app); // 00 v1.21 HP-4
   registerQueryRoutes(app, deps);
+  registerHubAddress(app, deps); // 10 A25: Change settings → hub address (query + command)
+  registerKeyCard(app, deps); // 10 A23: print-key-card (direct LAN send, 03c P-1) + ConfirmKeyCard
   registerDevicesQuery(app);
   registerAdminSessionQuery(app); // 00 v1.21 HP-6
   registerSessionsQuery(app);
@@ -321,7 +337,9 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
       writer: deps.writer,
       clock: deps.clock,
       client:
-        deps.configClient ?? httpConfigClient(deps.config.cloud_base_url, deps.config.provisioned?.branch_api_key ?? ''),
+        deps.configClient ??
+        // 10 A31: each poll's `Date` header / TLS date error feeds the clock watch
+        httpConfigClient(deps.config.cloud_base_url, deps.config.provisioned?.branch_api_key ?? '', undefined, { onSample: noteClockSample }),
       setDirectory: (d) => {
         swapDirectory(app, d);
       },
@@ -333,8 +351,24 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   const ownerSyncOf = createOwnerSync({ writer: deps.writer, clock: deps.clock, client: () => deps.ownerSyncClient ?? ownerHttp });
   bindOwnerSync(app, ownerSyncOf);
   // 07 §7.2: the owner worker (its 60 s timer starts at boot step 6, sync/boot-steps.ts)
-  bindOwnerWorker(app, createOwnerWorker({ db: deps.db, ownerReadDb: deps.ownerReadDb, clock: deps.clock, state: deps.state, sync: ownerSyncOf, log: app.log }));
+  registerBackup(app, deps); // 10 A19–A22b: ledger, day-close hook, GET /backup/status; started at boot step 8
+  bindOwnerWorker(
+    app,
+    createOwnerWorker({ db: deps.db, ownerReadDb: deps.ownerReadDb, clock: deps.clock, state: deps.state, sync: ownerSyncOf, log: app.log, lastBackupAt: () => backupService(app).lastBackupAt() }),
+  );
   registerOwnerSyncRoutes(app);
+  registerRestoreConfirm(app, deps); // 10 A24e: ConfirmRestore + the Confirm screen's facts
+  // 10 A24e2: the follow-ups after a restore (07's reset, a backup pair), started at boot step 8
+  bindRestoreFollowUps(
+    app,
+    createRestoreFollowUps({
+      db: deps.db,
+      branchId: deps.config.provisioned?.branch_id ?? 'branch-unset',
+      reset: (actorId) => ownerSyncOf.reset({ reason: 'admin', actor_id: actorId, device_id: 'hub' }),
+      backup: () => backupService(app).runNow(),
+      log: app.log,
+    }),
+  );
   registerEngineHost(app, deps);
   return app;
 }

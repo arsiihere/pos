@@ -22,6 +22,12 @@ export const OwnerPushRequest = z
     open_business_day_id: IdKey.nullable(),
     open_as_of: Int.nullable(),
     docs: z.array(z.unknown()).max(OWNER_PUSH_MAX_DOCS),
+    // v0.9.12 O-2 (10 A22b, AD-1): hub-clock ms of the newest BackupCompleted per destination, by the pair's own time
+    // (its file name); null = that destination never had one. Optional: an old hub sends no meta.
+    meta: z
+      .object({ last_backup_at: z.object({ local: Int.nullable(), usb: Int.nullable() }).strict() })
+      .strict()
+      .optional(),
   })
   .strict();
 export type OwnerPushRequest = z.infer<typeof OwnerPushRequest>;

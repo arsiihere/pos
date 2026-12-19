@@ -4,13 +4,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { anAlertRaised } from '@pos/events/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
-import { boot } from '../../src/lib/boot';
 import { fixedClock, T } from '../../src/lib/clock';
 import { createLogCapture } from '../helpers/log-capture';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 // 02a v1.1.3 §3.9, §11 step 12: the table_handover kind is registered at module top level, so a hub that boots with an
 // open handover in its event log replays it as a known kind. Deliberately its own file: it imports NOTHING from
@@ -49,7 +50,7 @@ describe('02a §11 step 12: kinds at module top level', () => {
         provisioned: { tenant_id: TENANT, branch_id: BRANCH, branch_name: 'Main', branch_api_key: 'k' },
       }),
     );
-    const db = openDb(join(dataDir, 'hub.sqlite'));
+    const db = createDb(join(dataDir, 'hub.sqlite'));
     await runMigrations(db, { dir: migrations, clock: fixedClock(T) });
     const raised = anAlertRaised({
       stream_type: 'table',
@@ -85,7 +86,7 @@ describe('02a §11 step 12: kinds at module top level', () => {
     ).run(TENANT, BRANCH, raised.stream_type, raised.stream_id, raised.event_type, JSON.stringify(raised.payload), T, T, ALI, raised.device_id);
     db.close();
     const capture = createLogCapture();
-    const booted = await boot({
+    const booted = await bootProvisioned({
       configPath,
       wallNow: () => T + 10_000,
       monoNow: () => 0,

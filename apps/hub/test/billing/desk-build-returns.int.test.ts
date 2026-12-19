@@ -15,6 +15,7 @@ import { noneAdapter } from '../../src/billing/fiscal/none';
 import { registerFiscalAdapter, resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { registerBillKindApply, resetBillKindApplies } from '../../src/billing/kinds/seam';
 import type { BillView } from '../../src/billing/queries/bill';
+import { setRestoreHeld } from '../../src/billing/restore-hold';
 import type { CommandCtx, CommandDef } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { billingProjection } from '../../src/billing/projections/billing';
@@ -295,8 +296,8 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
     registerBillKindApply('return_items', { apply: applyReturnItems });
     registerBillKindApply('reopen_bill', { apply: applyReopenBill }); // the reset dropped it too (DB-25's reopen below)
     // ⚠️ 05 v1.0.84 QA22-1: every return reads the bill's live invoices (+1) and closes the Paye it returned in full, not
-    // served yet (refund-cancel's read, +1): 2 → 4, ≤ 10 kept
-    expect(applyCount).toBe(4);
+    // served yet (refund-cancel's read, +1): 2 → 4, ≤ 10 kept; ⚠️ 05 v1.0.97 B-1 (pin): + 1, the credit number's floor read → 5
+    expect(applyCount).toBe(5);
     const [credited] = ofType(approve, 'InvoiceCredited').map((e) => e.payload);
     const [returned] = ofType(approve, 'ItemsReturned').map((e) => e.payload);
     const return_id = asked.result!['return_id'] as string;
@@ -587,7 +588,7 @@ describe('[05 v1.0.41 DB-12 #65ac] \'all\', a second return on what is left, a r
     // the original is now fully credited: Σ credits = the original total
     expect(one(`SELECT SUM(total_minor) FROM invoices WHERE series = 'credit' AND ref_invoice_id = ?`, b.invoice_id)).toBe(662_400);
     expect(one('SELECT credited_by FROM invoices WHERE invoice_id = ?', b.invoice_id)).toBe(credit['invoice_id']);
-    expect(handled['reopen-bill']).toBe(6);
+    expect(handled['reopen-bill']).toBe(7); // ⚠️ 05 v1.0.97 B-1 (pin): + 1, the credit number's floor read (was 6)
   });
 });
 
@@ -713,6 +714,47 @@ describe('[05 v1.0.56 L5, R5-2 follow-up] after a return, reopen → re-close ne
     const v = await view(b.ref);
     expect(v.totals_default.total_minor).toBe(662_400);
     expect(v.splits[0]!.balance_minor).toBe(0);
+  });
+});
+
+// ================================================================================================= 05 v1.0.97 B-1
+
+describe('[05 v1.0.97 B-1] the three numbering sites go through nextInvoiceNumber: a stored floor is honoured', () => {
+  it('floors sale 10,130 / credit 10,007 (AdvanceInvoiceNumbers): close → S10131, return → C10008, reopen → C10009', async () => {
+    await start();
+    hubEvents([{ stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type: 'AdvanceInvoiceNumbers', payload: { reason: 'restore', floors: { sale: 10_130, credit: 10_007 } } }]);
+    const number = (invoice_id: string) => one('SELECT number FROM invoices WHERE invoice_id = ?', invoice_id) as number;
+    const b = await closedT7();
+    expect(number(b.invoice_id)).toBe(10_131); // close-split
+    const { approve } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
+    const [returned] = ofType(approve, 'InvoiceCredited').map((e) => e.payload as { credit_invoice_id: string; number: number });
+    expect(returned!.number).toBe(10_008); // return-items
+    const reopened = ok(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id: b.bill_id, reason_code: 'wrong_payment_mode' }));
+    expect(ofType(reopened, 'InvoiceCredited').map((e) => (e.payload as { number: number }).number)).toEqual([10_009]); // reopen-bill
+  });
+});
+
+describe('[05 v1.0.97 B-1; 10 A24d] while the restore hold is on, sale, return and reopen are all refused 409 RESTORE_HOLD', () => {
+  it('held: CloseSplit, the return\'s approve and ReopenBill → RESTORE_HOLD, no invoice written; released: the close goes through', async () => {
+    await start();
+    const b = await closedT7();
+    const asked = ok(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: b.lines.paye, units: 1 }], reason_code: 'cold' }));
+    const { alert_id } = asked.result!['pending'] as { alert_id: string };
+    const second = t7();
+    ok(await pay({ seating_id: second.seating_id }, 'cash', 662_400));
+    const invoices = () => one('SELECT COUNT(*) FROM invoices') as number;
+    const before = invoices();
+    setRestoreHeld(true);
+    try {
+      refused(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: { seating_id: second.seating_id }, split_no: 1, expected_total_minor: 662_400 }), 409, 'RESTORE_HOLD');
+      refused(await answer(hub, manager, alert_id, 'approve'), 409, 'RESTORE_HOLD');
+      refused(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id: b.bill_id, reason_code: 'wrong_payment_mode' }), 409, 'RESTORE_HOLD');
+      expect(invoices()).toBe(before);
+    } finally {
+      setRestoreHeld(false);
+    }
+    ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: { seating_id: second.seating_id }, split_no: 1, expected_total_minor: 662_400 }));
+    expect(invoices()).toBe(before + 1);
   });
 });
 

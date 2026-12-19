@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { BlockList } from 'node:net';
-import os from 'node:os';
+import type os from 'node:os';
+import type { NicKind } from '../host/types.js';
 
 export function createNetMatcher(cidrs: string[]): (ip: string) => boolean {
   const list = new BlockList();
@@ -24,13 +25,16 @@ export interface HostChoice {
   name: string;
 }
 
-// M85: the setup page's address tiles: non-internal IPv4 without link-local, cable (en*/eth*) first, then Wi-Fi (wl*).
-export function hostChoices(ifaces: ReturnType<typeof os.networkInterfaces> = os.networkInterfaces()): HostChoice[] {
+// M85: the setup page's address tiles: non-internal IPv4 without link-local, cable first, then Wi-Fi.
+// ⚠️ 10 A26: the adapter's kind comes from the Host (`host.nicKind()`: Linux by name, Windows `Get-NetAdapter`);
+// a `hidden` adapter (Windows `Virtual`) is left out.
+export function hostChoices(ifaces: ReturnType<typeof os.networkInterfaces>, kindOf: (name: string) => NicKind): HostChoice[] {
   const choices: HostChoice[] = [];
   for (const [name, entries] of Object.entries(ifaces)) {
+    const kind = kindOf(name);
+    if (kind === 'hidden') continue;
     for (const entry of entries ?? []) {
       if (entry.internal || entry.family !== 'IPv4' || entry.address.startsWith('169.254.')) continue;
-      const kind = /^(en|eth)/.test(name) ? 'cable' : /^wl/.test(name) ? 'wifi' : 'other';
       choices.push({ address: entry.address, kind, name });
     }
   }
@@ -38,28 +42,33 @@ export function hostChoices(ifaces: ReturnType<typeof os.networkInterfaces> = os
   return choices.sort((a, b) => rank[a.kind] - rank[b.kind]);
 }
 
-export function listOwnIPv4(ifaces: ReturnType<typeof os.networkInterfaces> = os.networkInterfaces()): string[] {
-  const addresses: string[] = [];
-  for (const entries of Object.values(ifaces)) {
-    for (const entry of entries ?? []) {
-      if (!entry.internal && entry.family === 'IPv4') addresses.push(entry.address);
-    }
-  }
-  return addresses;
-}
-
+// 00 M45 allowlist: localhost, 127.0.0.1 and the advertised host in use at start (setup mode: this PC's own addresses).
+// 10 v0.22 BR-19 (replaces BR-12): `liveHost` reads the live config's `advertised_host` on each check, so a new address
+// (SetHubAddress) passes at once; the address in use at start keeps passing until the next start. The live entry is
+// cached until the value changes.
 export function createHostMatcher(o: {
   port: number;
   advertisedHost: string | null;
   ownIPv4: string[];
+  liveHost?: () => string | null | undefined;
 }): (hostHeader: string | undefined) => boolean {
   const allowed = new Set<string>([`localhost:${o.port}`, `127.0.0.1:${o.port}`]);
   if (o.advertisedHost !== null) allowed.add(`${o.advertisedHost.toLowerCase()}:${o.port}`);
   else for (const ip of o.ownIPv4) allowed.add(`${ip.toLowerCase()}:${o.port}`);
+  let liveSeen: string | null = o.advertisedHost;
+  let liveEntry: string | null = null;
   return (hostHeader) => {
     if (hostHeader === undefined || hostHeader.length === 0) return false;
     const normalised = normaliseHost(hostHeader);
-    return normalised !== null && allowed.has(normalised);
+    if (normalised === null) return false;
+    if (allowed.has(normalised)) return true;
+    if (o.liveHost === undefined) return false;
+    const live = o.liveHost() ?? null;
+    if (live !== liveSeen) {
+      liveSeen = live;
+      liveEntry = live === null ? null : `${live.toLowerCase()}:${o.port}`;
+    }
+    return liveEntry !== null && normalised === liveEntry;
   };
 }
 

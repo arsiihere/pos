@@ -5,11 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { initialEngineState, type EngineState } from '@pos/engine';
 import type { EventDraft } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
-import { boot, type BootHandle } from '../../src/lib/boot';
+import { type BootHandle } from '../../src/lib/boot';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { setStockVersion, stockVersion } from '../../src/sync/stock-version';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 const WALL = 1_761_000_000_000;
 // As main.ts (03a A-15: step 3 is the engine's replay).
@@ -61,7 +62,7 @@ describe('engine state through boot (S15)', () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
   async function start(path: string, wall: number): Promise<BootHandle> {
-    const booted = await boot({ configPath: path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud() });
+    const booted = await bootProvisioned({ configPath: path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: stubConfigCloud() });
     cleanups.push(() => booted.stop());
     return booted;
   }

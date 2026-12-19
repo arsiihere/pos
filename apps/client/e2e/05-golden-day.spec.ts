@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { paperKindOf, paperProblems, shiftCashLines } from '@pos/domain';
+import { backupService } from '../../hub/src/backup/service';
 import { bootGoldenHub, itemId, KITCHEN_PRINTER, NADIA, optionOf, PEOPLE, priceOf, tableId, type GoldenDevice, type GoldenHub, type Who } from './golden-fixture';
 
 // ⚠️ 05 v1.0.57 THE GOLDEN DAY (docs/reviews/05-desk-qa6.md, lead triage process (1), binding): QA6's day replayed on
@@ -41,6 +42,9 @@ const QA16_FAIL_FIRST = process.env['GD_QA16_FAIL_FIRST'] === '1';
 const QA17_FAIL_FIRST = process.env['GD_QA17_FAIL_FIRST'] === '1';
 // ⚠️ 05 v1.0.79 (QA round 18, desk lane, same process): GD_QA18_FAIL_FIRST=1 marks this lane's QA18 steps test.fail
 const QA18_FAIL_FIRST = process.env['GD_QA18_FAIL_FIRST'] === '1';
+// 05 v1.0.97 B-2 (10 row B-2, lane-10/day-close-backup, same process): GD_B2_FAIL_FIRST=1 marks step 10 test.fail (the
+// day-close result's backup state is new there)
+const B2_FAIL_FIRST = process.env['GD_B2_FAIL_FIRST'] === '1';
 test.use({ actionTimeout: 15_000 });
 
 const RS = 100;
@@ -3283,6 +3287,7 @@ test('[05 v1.0.79 golden day 45 · QA18-2 MAJOR, QA18-3] Ali types a Card · HBL
 
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8, R10-7] the day close on Imran\'s phone (two tokens unpaid: "1 to fix" from the start, carried to tomorrow; DR-0001 lists them carried over): EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
   test.fail(FAIL_FIRST, 'R11-4, R11-5, R11-6: fails on the base (fail first, QA11 process)');
+  test.fail(B2_FAIL_FIRST, 'B-2: fails on the base (fail first)');
   await imran.signIn(request);
   // ⚠️ 03a v1.2.24 LN-10 (owner ruling 17): the day's counter drinks are never tapped Ready here, so they run late like a
   // dish; "Running late" is a notice the holder answers (Send what's ready / Wait), never a request a manager approves
@@ -3418,6 +3423,26 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8,
     await word.fill('CLOSE');
     await phone2.page.locator('.dk-zone .tk-btn--danger').click();
     await expect(phone2.page.locator('.tk-empty b').first()).toBeVisible({ timeout: 20_000 });
+    // 05 v1.0.97 B-2 (10 row B-2, A19): the day-close result reads GET /backup/status — the backup the close started (the
+    // hub booted at step 17, so boot step 8 armed it) — and shows B-2's text for the hub's own state; "running" ends
+    const backupLine = phone2.page.locator('[data-backup]');
+    await expect.soft(backupLine, 'B-2: the day-close result shows the backup state').toBeVisible({ timeout: 20_000 });
+    await expect.soft(backupLine, 'B-2: "Backup running" ends (the backup finishes; the screen reads it again)').not.toHaveAttribute('data-backup', 'running', { timeout: 60_000 });
+    await backupService(g.hub.app).idle();
+    const hubBackup = backupService(g.hub.app).status();
+    const usbWords: Record<string, string> = { not_found: 'no USB stick found', disk_full: 'the USB stick is full', read_only: 'the USB stick cannot be written to', hash_mismatch: 'the copy did not check out', local_failed: 'the copy on this PC failed', never: 'no backup on the USB stick yet' };
+    const b2 = {
+      running: 'Backup running — do not switch off the PC',
+      done: 'Backup done: you may switch off',
+      local_only: `Backup saved on this PC. USB failed: ${usbWords[hubBackup.reason ?? ''] ?? hubBackup.reason}. You may switch off and tell the manager`,
+      failed: 'Backup failed: do not switch off, call support',
+    }[hubBackup.state];
+    await expect.soft(backupLine, `B-2: the screen's state is the hub's (${JSON.stringify(hubBackup)})`).toHaveAttribute('data-backup', hubBackup.state, { timeout: 10_000 });
+    await expect.soft(backupLine, 'B-2: in B-2\'s words').toHaveText(b2);
+    // A19 (1): the run the close started tried the PC copy (a local BackupCompleted / BackupFailed after BusinessDayClosed)
+    const closedSeq = g.hub.deps.db.prepare(`SELECT MAX(seq) FROM events WHERE event_type = 'BusinessDayClosed'`).pluck().get() as number;
+    const runs = g.hub.deps.db.prepare(`SELECT event_type FROM events WHERE seq > ? AND event_type IN ('BackupCompleted', 'BackupFailed') AND json_extract(payload, '$.destination') = 'local'`).pluck().all(closedSeq);
+    expect.soft(runs.length, 'A19 (1): a backup right after the close').toBeGreaterThan(0);
   } finally {
     await phone2.context.close();
   }

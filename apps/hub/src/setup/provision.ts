@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { BlockList } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { DomainError, ErrorCatalogue, type ErrorCode } from '@pos/domain';
 import { DirectorySchema } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -53,7 +54,7 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupDeps): void
   app.get('/setup', { config: { group: 'setup' } }, async (_request, reply) => {
     // M84: still 404 once provisioned (F §5.6), with a page instead of the bare error.
     if (isProvisioned(deps.config)) return reply.code(404).type('text/html; charset=utf-8').send(setupAlreadyPage());
-    return reply.type('text/html; charset=utf-8').send(setupPage(hostChoices()));
+    return reply.type('text/html; charset=utf-8').send(setupPage(hostChoices(networkInterfaces(), await deps.host.nicKind())));
   });
 
   app.post('/setup/provision', { config: { group: 'setup' } }, async (request, reply) => {
@@ -61,7 +62,8 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupDeps): void
     if (setupInProgress) throw new DomainError('SETUP_IN_PROGRESS');
     setupInProgress = true;
     try {
-      const input = parseProvision(request.body, deps.ownIPv4);
+      // 10 A25a: this PC's addresses at request time (DHCP may have moved them since boot)
+      const input = parseProvision(request.body, deps.host.listOwnIPv4());
       const code = normaliseCode(input.registration_code);
       if (!CODE_RE.test(code)) invalid('registration_code', 'malformed code');
       if (deps.config.setup_attempt_id === undefined) {
@@ -144,7 +146,11 @@ export function registerSetupRoutes(app: FastifyInstance, deps: SetupDeps): void
       } catch {
         // Config is already provisioned; exit even if the flush failed (M13 / §6.4).
       }
-      deps.exit(0);
+      // M13 / §6.4: let the answer (it carries the first-admin link) leave the socket before the exit, at most 5 s
+      // (build review 2: the exit cut it in 3 of 4 CI provisions).
+      await responseFlushed(reply.raw, 5_000);
+      // 10 A4, 00 v1.22 H-3: 3 = restart requested; the service wrapper restarts the launcher (was exit 0).
+      deps.exit(3);
     } finally {
       setupInProgress = false;
     }
@@ -193,4 +199,18 @@ function validCidr(cidr: string): boolean {
 
 function normaliseCode(input: string): string {
   return input.replace(/[\s-]/g, '').toUpperCase();
+}
+
+function responseFlushed(res: import('node:http').ServerResponse, limitMs: number): Promise<void> {
+  if (res.writableFinished || res.destroyed) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, limitMs);
+    timer.unref?.();
+    res.once('finish', done);
+    res.once('close', done);
+  });
 }

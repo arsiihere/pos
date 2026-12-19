@@ -12,7 +12,6 @@ import { alertsTick, startTickLoop, TICK_MS } from '../../src/alerts/tick';
 import { applyStaffDirectory } from '../../src/auth/apply-directory';
 import { swapDirectory } from '../../src/auth/guards';
 import { activity, createSession } from '../../src/auth/session-store';
-import { boot } from '../../src/lib/boot';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { VOID_KIND } from '../../src/voids/contracts';
@@ -24,6 +23,7 @@ import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub, endSessionNow, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { connectWs, type WsClient } from '../helpers/ws-client';
 import { registerFakes, resetFakes } from './fakes';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 // 01d task 31: the `no_approver` warning (§3.9, §3.10), the tick's flag pass (§3.5 read (2), m1) and BF-7
 // (AD-3 / P-7: the same flag pass closes `obsolete` the open personal notices of people no longer in `staff`).
@@ -652,7 +652,7 @@ describe('01d no_approver on a booted hub (task 31)', () => {
   // as main.ts: the step-3 engine fold, so the restarted hub knows the business day is open
   registerEngineBootSteps();
   registerRestaurantBootSteps();
-  const bootIt = (path: string) => boot({ configPath: path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });
+  const bootIt = (path: string) => bootProvisioned({ configPath: path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });
   // the offline cloud makes boot log `hub confirm failed`; these tests do not read the log
   function quiet(): Writable {
     return new Writable({ write: (_chunk, _enc, done) => done() });

@@ -3,9 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
-import { boot } from '../../src/lib/boot';
 import { fixedClock, T } from '../../src/lib/clock';
 import { registerPrintBootSteps, resumePrintQueue } from '../../src/print/boot';
 import { createLogCapture } from '../helpers/log-capture';
@@ -14,6 +13,8 @@ import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub } from '../helpers/test-hub';
 import { fakeLanPrinter } from './fixtures';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 // 03c §3.7, F §5.8 step 5, H-11 (task c16): resumePrintQueue at boot step 5 and the worker started after listen,
 // end to end through the real boot(). The printer is a real TCP fake on 127.0.0.1; waits poll for a condition.
@@ -78,7 +79,7 @@ describe('[03c §3.7, H-11] restart end to end', () => {
         provisioned: { tenant_id: TENANT, branch_id: BRANCH, branch_name: 'Main', branch_api_key: 'k' },
       }),
     );
-    const db = openDb(join(dataDir, 'hub.sqlite'));
+    const db = createDb(join(dataDir, 'hub.sqlite'));
     await runMigrations(db, { dir: migrations, clock: fixedClock(T) });
     // the printer comes from the event log (print_config is rebuilt at boot); the job row is the worker's own state
     db.prepare(
@@ -100,7 +101,7 @@ describe('[03c §3.7, H-11] restart end to end', () => {
 
     registerPrintBootSteps();
     const capture = createLogCapture();
-    const booted = await boot({
+    const booted = await bootProvisioned({
       configPath,
       wallNow: () => T + 10_000,
       monoNow: () => 0,

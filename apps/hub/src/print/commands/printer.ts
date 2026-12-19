@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import type { Host } from '../../host/types.js';
 
 // 03c §3.2, §6.2 (task c5): SavePrinter (admin, manage-devices, §3.10). Writes PrinterSaved on hub / branch_id.
 // Statements: 1 per call (the active-name read on a save, the in-use read on an archive; §6.2 bounds it at 2).
@@ -100,6 +101,22 @@ export const savePrinterCommand = defineCommand({
   },
 });
 
-export function registerSavePrinter(app: FastifyInstance): void {
-  commandRegistry(app).register(savePrinterCommand);
+/**
+ * ⚠️ 10 A3b, row P-0 (03c v1.0.38 P-0): a Windows hub has no `usb` printers. Saving one active (new, or an existing
+ * row such as a Linux backup restored on Windows) → 422 USB_NOT_SUPPORTED_ON_HOST, nothing written; archiving it is
+ * allowed (its jobs already fail without a USB child, A3b). Linux unchanged.
+ */
+export function savePrinterCommandOn(host: Pick<Host, 'usbPrinter'>): typeof savePrinterCommand {
+  if (host.usbPrinter.supported) return savePrinterCommand;
+  return defineCommand({
+    ...savePrinterCommand,
+    handle(ctx, payload, command) {
+      if (payload.connection === 'usb' && !payload.archived) throw new DomainError('USB_NOT_SUPPORTED_ON_HOST');
+      return savePrinterCommand.handle(ctx, payload, command);
+    },
+  });
+}
+
+export function registerSavePrinter(app: FastifyInstance, host: Pick<Host, 'usbPrinter'>): void {
+  commandRegistry(app).register(savePrinterCommandOn(host));
 }

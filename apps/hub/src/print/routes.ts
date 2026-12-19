@@ -1,7 +1,5 @@
 import { DomainError } from '@pos/domain';
 import { fork } from 'node:child_process';
-import { createRequire } from 'node:module';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { deviceProfile } from '../auth/device-profile.js';
@@ -11,7 +9,7 @@ import { encodeDoc } from './escpos.js';
 import { buildPrinterTestDoc } from './render/test-slip.js';
 import { createPrintStatus, parseStatus, readLanStatus, recoverSuspects, type PrinterStatus, type PrintStatus } from './status.js';
 import { nodeTimers, sendLan, type PrintTimers } from './transport/lan.js';
-import { usbBusy } from './transport/usb.js';
+import { usbBusy, usbChildCommand } from './transport/usb.js';
 
 // 03c §6.4, §6.5, §3.10 (task c19): the hub admin print routes (admin session; `manage-devices` checked in the handler).
 // - POST /admin/print/test { printer_id } — outside the FIFO (its own LAN connection / its own USB child, never the
@@ -43,8 +41,6 @@ interface PrinterRow {
   paper_width_mm: number;
 }
 
-const CHILD = fileURLToPath(new URL('./transport/usb-child.ts', import.meta.url));
-const TSX = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 
 type FromChild =
   | { type: 'ready' }
@@ -59,7 +55,8 @@ type FromChild =
 export function usbTestPrint(devicePath: string, bytes: Uint8Array, o: { timers?: PrintTimers; deadlineMs?: number } = {}): Promise<TestPrintResult> {
   const timers = o.timers ?? nodeTimers;
   return new Promise<TestPrintResult>((resolve) => {
-    const proc = fork(CHILD, [devicePath], { execArgv: ['--import', TSX], serialization: 'advanced', stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+    const command = usbChildCommand(); // 10 §3.1a A3c, A3d
+    const proc = fork(command.file, [devicePath], { execArgv: command.execArgv, serialization: 'advanced', stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
     let printed = false;
     let settled = false;
     const finish = (r: TestPrintResult): void => {
@@ -136,10 +133,13 @@ export function registerPrintRoutes(app: FastifyInstance, deps: HubDeps, o: Prin
     const bytes = encodeDoc(buildPrinterTestDoc(width), width);
     // usblp allows one open (c19 review): while the worker's child uses the device, the test reports `busy` and never
     // opens it; otherwise its own child prints and reads back (a worker job starting meanwhile fails EBUSY and retries)
+    // ⚠️ 10 A3b (P-0): a `usb` row on a Windows hub is never forked or opened
     const result: TestPrintResult =
       p.connection === 'lan'
         ? await lanTestPrint(p.address, bytes, { timers: o.timers })
-        : usbBusy(p.address)
+        : !deps.host.usbPrinter.supported
+          ? { printed: false, status: 'unknown', error: 'usb_not_supported_on_host' }
+          : usbBusy(p.address)
           ? { printed: false, status: 'unknown', error: 'busy' }
           : await usbTestPrint(p.address, bytes, { timers: o.timers });
     const done = deps.clock.branchNow();
