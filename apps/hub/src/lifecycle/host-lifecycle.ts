@@ -2,6 +2,7 @@
 import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import type { HostCheck } from '../host/types.js';
+import { runningBuildDir } from '../lib/app-path.js';
 import type { HubDeps } from '../server.js';
 import { createClockWatch, type ClockSample, type ClockWatch } from './clock-check.js';
 import { createHostChecks, registerHostCheckSource, type HostChecks } from './host-checks.js';
@@ -33,6 +34,20 @@ export interface HostLifecycleOptions {
   requestRestart?: () => void;
   /** `run/` (default `<POS_HUB_HOME or host home>/run`) */
   runDir?: string;
+  /** BR-29: the running build's folder, whose `COMMITTED.at` feeds `pending_reboot` (default: hub.mjs's folder; dev: none) */
+  buildDir?: string | null;
+}
+
+/** BR-29 (A6b): `COMMITTED.at` of the build in `dir`, read at each run (null when absent or unreadable) */
+function committedAt(dir: string | null): number | null {
+  if (dir === null) return null;
+  try {
+    const v: unknown = JSON.parse(readFileSync(join(dir, 'COMMITTED'), 'utf8'));
+    const at = (v as { at?: unknown } | null)?.at;
+    return typeof at === 'number' && Number.isFinite(at) ? at : null;
+  } catch {
+    return null;
+  }
 }
 
 export function startHostLifecycle(o: HostLifecycleOptions): HostLifecycle {
@@ -65,7 +80,8 @@ export function startHostLifecycle(o: HostLifecycleOptions): HostLifecycle {
     const own = watch;
     unregister.push(registerHostCheckSource(() => [own.check()]));
   }
-  const checks = createHostChecks({ host: deps.host, config: deps.config, db: deps.db, clock: deps.clock, log: o.log });
+  const buildDir = o.buildDir === undefined ? runningBuildDir() : o.buildDir;
+  const checks = createHostChecks({ host: deps.host, config: deps.config, db: deps.db, clock: deps.clock, log: o.log, installedAt: () => committedAt(buildDir) });
   const stopTimer = checks.start();
   return {
     checks,

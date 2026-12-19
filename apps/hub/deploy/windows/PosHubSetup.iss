@@ -12,10 +12,15 @@
 ;     `launcher upgrade <package> --ask-dir run\ask-<id>\` (I-3), started without waiting; shows each question file,
 ;     writes the answers, keeps `alive` fresh, shows result.json. Every upgrade rule lives in the launcher.
 ; The config is never written from here: the seed goes through `launcher install --seed` (A9, A9a).
-; Silent use (tests, support): /OPENS=HH:MM /CLOSES=HH:MM /TZ=<time zone id> /PRIVATE=0|1 and, in upgrade mode,
+; Silent use (tests, support): /OPENS=HH:MM /CLOSES=HH:MM /TZ=<time zone id> /PRIVATE=0|1. Only in a /DAllowTest=1
+; build (v0.22 BR-31; never in the shipped installer, so no answer file with a key is ever asked for), in upgrade mode:
 ; /ANSWERS=<file> (one answer `value` per line, in question order; a question without one takes its default, else
 ; none), or /ASKEXTERNAL=1 (no answer written here: another Administrator process writes `answer-<n>.json` into the
 ; ask folder, e.g. the CI test; `alive` is kept fresh meanwhile).
+; Upgrade mode runs the A8 permissions step first too (v0.22 BR-27: a PosHub folder copied in by RB-7 §2 gets A8's
+; rights; the step can be repeated). Setup notices the launcher process ending (`launcher-exit` in the ask folder,
+; written by the cmd wrapper) and, without result.json, shows the last line of logs\upgrade-<id>.log (BR-31: e.g.
+; OPERATOR_BUSY reaches the person).
 ; Question files (AD-8): question-<n>.json { n, id, type, text, choices?: [{ value, text }], default? };
 ; answer-<n>.json { id, value }; result.json { ok, outcome, text, at }.
 
@@ -989,21 +994,45 @@ begin
   if not RenameFile(F + '.tmp', F) then Log('answer ' + IntToStr(N) + ': rename failed');
 end;
 
+// BR-31: the last non-empty line of the upgrade log (the launcher's words, e.g. "OPERATOR_BUSY: ...")
+function LastLogLine(Path: String): String;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := '(no log: ' + Path + ')';
+  if not LoadStringsFromFile(Path, Lines) then Exit;
+  for I := GetArrayLength(Lines) - 1 downto 0 do
+    if Trim(Lines[I]) <> '' then
+    begin
+      Result := Trim(Lines[I]);
+      Exit;
+    end;
+end;
+
 procedure DoUpgrade;
 var
   R, N: Integer;
   T, StartedAt, LastAliveAt, LaChangedAt: DWord;
   Timer: LongWord;
-  La, Q, Value, AnswersFile, UpLog: String;
+  La, Q, Value, AnswersFile, UpLog, ExitFile, LauncherExit: String;
   AskExt: Boolean;
   S: AnsiString;
 begin
   OpenLog;
   RunMust('Package', 1);
+  // BR-27 (A8): the permissions again (a PosHub folder copied in, RB-7 §2); repeatable
+  RunMust('Folder permissions (A8)', 5);
   if MustFailed then Exit;
+#ifdef AllowTest
   AnswersFile := ExpandConstant('{param:ANSWERS|}');
   if AnswersFile <> '' then LoadStringsFromFile(AnswersFile, Answers);
   AskExt := WizardSilent and (ExpandConstant('{param:ASKEXTERNAL|0}') = '1');
+#else
+  // BR-31: /ANSWERS and /ASKEXTERNAL exist only in a /DAllowTest=1 build
+  AnswersFile := '';
+  AskExt := False;
+#endif
   AnswerIdx := 0;
   // I-3 (HA17-2): run\ask-<id>\, Administrators only
   AskDir := Home + '\run\ask-' + GetDateTimeString('yyyymmddhhnnss', #0, #0);
@@ -1022,7 +1051,9 @@ begin
   // launcher folder it replaces; not waited for; its stdout (JSON log lines) and stderr go to logs\upgrade-<id>.log
   UpLog := Home + '\logs\upgrade-' + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '.log';
   AddStep('Upgrade log', 'green', UpLog);
-  if not Exec(ExpandConstant('{cmd}'), '/S /C ""' + Incoming + '\pos-hub.exe" "' + Incoming + '\launcher\launcher.mjs" upgrade "' + Incoming + '" --ask-dir "' + AskDir + '"' + AllowTestArg + ' > "' + UpLog + '" 2>&1"',
+  // BR-31: the wrapper writes launcher-exit (the exit code) when the launcher process ends, whatever the reason
+  ExitFile := AskDir + '\launcher-exit';
+  if not Exec(ExpandConstant('{cmd}'), '/V:ON /S /C "("' + Incoming + '\pos-hub.exe" "' + Incoming + '\launcher\launcher.mjs" upgrade "' + Incoming + '" --ask-dir "' + AskDir + '"' + AllowTestArg + ' > "' + UpLog + '" 2>&1) & echo !errorlevel!>"' + ExitFile + '""',
     Incoming, SW_HIDE, ewNoWait, R) then
   begin
     AddStep('Upgrade (launcher upgrade)', 'red', 'could not start the launcher from ' + Incoming + ': ' + SysErrorMessage(R));
@@ -1036,6 +1067,7 @@ begin
   La := '';
   N := 1;
   UpgradeResult := '';
+  LauncherExit := '';
   while True do
   begin
     T := GetTickCount;
@@ -1047,6 +1079,13 @@ begin
     if LoadStringFromFile(AskDir + '\result.json', S) and (Pos('}', String(S)) > 0) then
     begin
       UpgradeResult := String(S);
+      Break;
+    end;
+    // BR-31: the launcher process ended; result.json is read once more (written before its exit)
+    if LoadStringFromFile(ExitFile, S) and (Trim(String(S)) <> '') then
+    begin
+      LauncherExit := Trim(String(S));
+      if LoadStringFromFile(AskDir + '\result.json', S) and (Pos('}', String(S)) > 0) then UpgradeResult := String(S);
       Break;
     end;
     if LoadStringFromFile(AskDir + '\launcher-alive', S) and (String(S) <> La) then
@@ -1083,7 +1122,9 @@ begin
   AskAliveOn := False;
   UpgradeDone := UpgradeResult <> '';
   UpgradeOk := UpgradeDone and JsonTrue(UpgradeResult, 'ok');
-  if not UpgradeDone then
+  if (not UpgradeDone) and (LauncherExit <> '') then
+    AddStep('Upgrade (launcher upgrade)', 'red', 'the launcher ended (exit ' + LauncherExit + '): ' + LastLogLine(UpLog))
+  else if not UpgradeDone then
     AddStep('Upgrade (launcher upgrade)', 'red', 'the launcher stopped answering for 60 s: run the installer again')
   else if UpgradeOk then
     AddStep('Upgrade (launcher upgrade)', 'green', JsonStr(UpgradeResult, 'outcome', '?') + ': ' + JsonStr(UpgradeResult, 'text', '') + ' / result.json ' + UpgradeResult)

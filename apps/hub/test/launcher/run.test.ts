@@ -24,6 +24,8 @@ interface ChildPlan {
   dbAhead?: number;
   ignoreStop?: boolean;
   stopCode?: number;
+  /** BR-30: `run/ready` is first a folder (a read error other than ENOENT), then the real file */
+  readyAfterDir?: boolean;
 }
 
 function childScript(version: string, plan: ChildPlan): string {
@@ -41,6 +43,11 @@ process.on('message', (m) => {
   }
 });
 if (plan.ready) writeFileSync(join(run, 'ready'), JSON.stringify({ version: '${version}', pid: process.pid }));
+if (plan.readyAfterDir) {
+  const { mkdirSync, rmdirSync } = await import('node:fs');
+  mkdirSync(join(run, 'ready'));
+  setTimeout(() => { rmdirSync(join(run, 'ready')); writeFileSync(join(run, 'ready'), JSON.stringify({ version: '${version}', pid: process.pid })); }, 150);
+}
 if (plan.dbAhead !== undefined) {
   writeFileSync(join(run, 'db-ahead.json'), JSON.stringify({ user_version: plan.dbAhead }));
   process.exit(4);
@@ -116,6 +123,25 @@ describe('[10 A6a] launcher run (T7)', () => {
       const child = JSON.parse(readFileSync(join(home, 'run/child.json'), 'utf8'));
       expect(child).toEqual({ launcher_pid: process.pid, pid: Number(childLog(home)[0]!.split(' ')[3]), version: '0.11.0', started_at: WALL });
     }
+  });
+
+  it('[BR-30] a child exit 0 without a requested stop → the launcher exits 1 (the service manager restarts); no last-stop', async () => {
+    const home = tempHome(cleanups);
+    current(home, build(home, 11, { exit: 0 }));
+    const d = deps(home);
+    expect(await runMode(d)).toBe(1);
+    expect(existsSync(join(home, 'run/last-stop'))).toBe(false);
+  });
+
+  it('[BR-30] checkReady: a read error other than ENOENT is logged and tried again, never ends the launcher', async () => {
+    const home = tempHome(cleanups);
+    current(home, build(home, 12, { readyAfterDir: true, stopCode: 0 }));
+    const d = deps(home);
+    const done = runMode(d);
+    await until(() => existsSync(join(home, 'app/0.12.0/READY_ONCE')), 'READY_ONCE after the folder');
+    expect(d.logs.some((l) => l.msg === 'ready_marks_failed')).toBe(true);
+    d.host.requestStop();
+    expect(await done).toBe(0);
   });
 
   it('a stop sends one IPC stop (never a signal), waits, exits with the child code; a second stop request sends nothing more', async () => {
