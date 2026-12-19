@@ -1,5 +1,13 @@
 # 04 Voids + Audit — Module Spec
 
+## 12 Delivery rows (12 v1.3 §4.3) — v1.0.12
+
+**v1.0.12 — APPROVED (owner, with 12 Delivery v1.2 on 2026-12-08; carried by 12 v1.3, base sync 2026-12-18).** Applied by lane `lane-05/delivery-12`. Markers "⚠️ Changed by 12 v1.3 (row X)" sit in the code and in every section a row names. Row V-1 lands with 12 task 8.
+
+| Row | Change |
+|---|---|
+| AU-1 | Actions + maps: `delivery_came_back`, `delivery_address_changed`, `delivery_marked_by_desk` (L fallback), `rider_settled`, `rider_short_booked`, `rider_short_repaid`, `rider_short_written_off`, `delivery_charge_set`; request pairs for both kinds. |
+
 ## 13 Customers rows (13 v1.0 §4.3) — v1.0.12
 
 **v1.0.12 — APPROVED (owner 2026-12-08, with 13 Customers v0.9; carried by 13 v1.0, base sync 2026-12-18).** Applied by lane `lane-05/customers-13`. Markers "⚠️ Changed by 13 v1.0 (row X)" sit in the code and in every section a row names.

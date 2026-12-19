@@ -1,5 +1,13 @@
 # POS — Foundation Spec v1.22
 
+## 12 Delivery rows (12 v1.3 §4.3) — v1.22
+
+**v1.22 — APPROVED (owner, with 12 Delivery v1.2 on 2026-12-08; carried by 12 v1.3, base sync 2026-12-18).** Applied by lane `lane-05/delivery-12`. Markers "⚠️ Changed by 12 v1.3 (row X)" sit in the code and in every section a row names. The §6.2 codes are appended in §6.2 (no bump, R34).
+
+| Row | Change |
+|---|---|
+| F-1 | `stream_type` `'delivery'` (stream ids: root `order_id` for `DeliveryDetailsSet` / `DeliveryAddressSet` / `DeliveryDelivered` / `DeliveryCameBack` / `DoorPaymentRecorded`, `DoorPaymentOwedBack` (L); `trip_id`; `settlement_id`; `receivable_id` for `RiderShortBooked` / `RiderShortRepaid` / `RiderShortWrittenOff`; `alert_id` for the permit events). §6.2 gains §9's codes (no bump needed). |
+
 ## 13 Customers rows (13 v1.0 §4.3) — v1.22
 
 **v1.22 — APPROVED (owner 2026-12-08, with 13 Customers v0.9; carried by 13 v1.0, base sync 2026-12-18).** Applied by lane `lane-05/customers-13`. Markers "⚠️ Changed by 13 v1.0 (row X)" sit in the code and in every section a row names.

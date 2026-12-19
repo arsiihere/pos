@@ -1,5 +1,13 @@
 # 01b Staff and Roles — Module Spec v1.20
 
+## 12 Delivery rows (12 v1.3 §4.3) — v1.20
+
+**v1.20 — APPROVED (owner, with 12 Delivery v1.2 on 2026-12-08; carried by 12 v1.3, base sync 2026-12-18).** Applied by lane `lane-05/delivery-12`. Markers "⚠️ Changed by 12 v1.3 (row X)" sit in the code and in every section a row names.
+
+| Row | Change |
+|---|---|
+| B-1 | `dispatch-delivery` (orders, `branch`, allowed-only); `deliver-orders` (orders, `branch`, allowed-only); `settle-rider-cash` (bills, `branch`, allowed-only, not money) — the three keys land in **13's task 1d** (frozen v10 list). **Owner keeps every permission** (`PERMISSIONS.map(allowed)`, test `[05 #90]` stays green; its hard-coded Manager exclusion list (`apps/cloud/test/default-roles.test.ts:147`) gains `deliver-orders` (D5-m7)); **`MANAGER_EXCLUDED` gains `deliver-orders`** in the same commit (`default-roles.ts:31`); the rider picker excludes anyone holding `dispatch-delivery` (R-1). **Rider role:** `roles_default_key_check` widened with `rider` (cloud, `0022` pattern), `DefaultRole.name` + seed "Rider" (`deliver-orders` only; idle TTL 4 h = the cloud CHECK cap); backfill + `directory_version`. Defaults: owner (all), manager and cashier `dispatch-delivery`, `settle-rider-cash` (owner 12-Q26, D4-M7). |
+
 ## 13 Customers rows (13 v1.0 §4.3) — v1.20
 
 **v1.20 — APPROVED (owner 2026-12-08, with 13 Customers v0.9; carried by 13 v1.0, base sync 2026-12-18).** Applied by lane `lane-05/customers-13`. Markers "⚠️ Changed by 13 v1.0 (row X)" sit in the code and in every section a row names.
