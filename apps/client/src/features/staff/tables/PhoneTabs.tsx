@@ -61,6 +61,9 @@ export function TabGlyph({ screen }: { screen: ScreenKey }) {
       return <Ico name="hand" />;
     case 'manager':
       return <Ico name="shield" />;
+    // ⚠️ 12 §11 task 11 (05a S-1): the Delivery tab
+    case 'delivery':
+      return <Ico name="bag" />;
   }
 }
 

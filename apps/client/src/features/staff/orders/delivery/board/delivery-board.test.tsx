@@ -1,0 +1,222 @@
+import { act } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flush, mount, type Mounted } from '../../../../../../test/dom';
+import { ShellContext, type Shell } from '../../../shell/hooks';
+import { createLiveBus } from '../../../shell/live';
+import { createRushSlot } from '../../../shell/rush-slot';
+import { UNDO_MS } from '../../takeaway/handover';
+import type { BoardDelivery, DeliveryBoardData } from './board-model';
+import { DeliveryBoard } from './DeliveryBoard';
+
+// ⚠️ 12 v1.4 §8 Delivery — Board (§11 task 11; frames Board, BoardPicked, LoadCheck, LoadCheckMixed, SendUndo,
+// BoardRush, BoardEmpty): Q1 read and re-read on `delivery_board_changed`; sections; pick; the load check; #2 after the
+// 5 s Undo; a refusal per bag (R-2); rush at 10 (12-Q40 (15)); the empty board; the portrait tabs.
+
+const MIN = 60_000;
+const NOW = 1_797_000_000_000;
+const ready = { points_ready: 1, points: 1 };
+const d = (order_id: string, o: Partial<BoardDelivery> = {}): BoardDelivery => ({
+  order_id,
+  bill_key: `delivery:${order_id}`,
+  token_label: order_id,
+  state: 'waiting',
+  area_name: 'Garden Block',
+  pay_plan: 'cod',
+  paid: false,
+  cash_due_minor: 100_000,
+  promised_at: NOW + 15 * MIN,
+  late: false,
+  ready,
+  ...o,
+});
+const owais = { staff_id: 'S_O', name: 'Owais' };
+const BOARD: DeliveryBoardData = {
+  deliveries: [
+    d('D22', { ready: { points_ready: 0, points: 1 } }),
+    d('D24', { ready: { points_ready: 1, points: 2 }, area_name: 'Old Town' }),
+    d('D16', { cash_due_minor: 174_000 }),
+    d('D18', { paid: true, cash_due_minor: 0 }),
+    d('D19', { pay_plan: 'prepaid', area_name: 'Canal Road', promised_at: NOW + 30 * MIN }),
+    d('D17', { area_name: 'Lake View', late: true, promised_at: NOW - 2 * MIN }),
+    d('D11', { state: 'came_back', area_name: 'Old Town', came_back_reason: 'wrong_address', cash_due_minor: 120_000 }),
+    d('D10', { state: 'delivered', rider: owais, trip_id: 'T1', promised_at: NOW - 5 * MIN }),
+    d('D12', { state: 'out', rider: owais, trip_id: 'T1' }),
+  ],
+  riders: [{ staff_id: 'S_O', name: 'Owais', out_deliveries: 1, out_since: NOW - 25 * MIN }],
+};
+
+const SNAPSHOT = { delivery: { areas: [{ area_id: 'A1', name: 'Garden Block', travel_ms: 15 * MIN }] } };
+
+let m: Mounted | null = null;
+afterEach(() => {
+  m?.unmount();
+  m = null;
+  vi.useRealTimers();
+  window.localStorage.clear();
+});
+
+function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown; portrait?: boolean } = {}) {
+  const live = createLiveBus();
+  const queries: string[] = [];
+  const commands: Array<{ type: string; payload: unknown }> = [];
+  const toasts: Array<{ text: string; sub?: string; tone?: string; action?: { label: string; run(): void } }> = [];
+  const rush = createRushSlot();
+  const slots: unknown[] = [];
+  const shell = {
+    device: { token: 'tok', id: 'DV1', type: 'cashier_kiosk' },
+    live,
+    api: {
+      query: async (path: string) => {
+        queries.push(path);
+        return o.board?.() ?? { ok: true, data: BOARD };
+      },
+      command: async (type: string, payload: unknown) => {
+        commands.push({ type, payload });
+        return o.dispatch?.(payload) ?? { ok: true, data: { trip_id: (payload as { trip_id: string }).trip_id, printed: true } };
+      },
+    },
+    config: { subscribe: () => () => {}, snapshot: () => SNAPSHOT },
+    clock: { nowMs: () => NOW, utcOffsetMs: 5 * 60 * MIN },
+    toasts: { show: (x: (typeof toasts)[number]) => toasts.push(x), current: () => null, clear() {}, subscribe: () => () => {} },
+    rush,
+    contextSlot: { set: (v: unknown) => slots.push(v), get: () => null, subscribe: () => () => {} },
+    phone: false,
+    portrait: o.portrait ?? false,
+  } as unknown as Shell;
+  return { shell, live, queries, commands, toasts, rush, slots };
+}
+
+async function render(h: ReturnType<typeof harness>, props: Parameters<typeof DeliveryBoard>[0] = {}) {
+  m = mount();
+  m.render(
+    <ShellContext.Provider value={h.shell}>
+      <DeliveryBoard {...props} />
+    </ShellContext.Provider>,
+  );
+  await flush();
+  return m;
+}
+
+const q = (sel: string) => m!.container.querySelector<HTMLElement>(sel);
+const qa = (sel: string) => [...m!.container.querySelectorAll<HTMLElement>(sel)];
+
+describe('[12 §8 Board] sections', () => {
+  it('kitchen (n of m ready), ready by area (came back first, late, Not paid greyed), the road lane; the bar context', async () => {
+    const h = harness();
+    await render(h);
+    expect(h.queries).toEqual(['/queries/delivery-board']);
+    expect(qa('.dl-kit .dl-k').map((e) => e.dataset['order'])).toEqual(['D22', 'D24']);
+    expect(q('.dl-kit [data-order="D24"]')!.textContent).toContain('1 of 2 ready');
+    expect(qa('.dl-rdy .dl-bag').map((e) => e.dataset['order'])).toEqual(['D11', 'D17', 'D16', 'D18', 'D19']);
+    expect(q('[data-order="D11"]')!.textContent).toContain('Wrong address');
+    expect(q('[data-order="D17"]')!.textContent).toContain('Late 2 min');
+    expect(q('[data-order="D19"]')!.className).toContain('dl-bag--off');
+    expect(q('[data-area="Garden Block"]')!.textContent).toContain('15 min ride');
+    expect(qa('.dl-road .dl-stop').map((e) => e.textContent)).toEqual(['D10', 'D12']);
+    expect(q('[data-rider="S_O"]')!.textContent).toContain('Out since');
+    expect(h.slots.at(-1)).toMatchObject({ label: 'Delivery board', sub: '9 open · 1 late', screen: 'delivery' });
+  });
+
+  it('reads Q1 again on delivery_board_changed (debounced), not on another frame', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const h = harness();
+    await render(h);
+    act(() => {
+      h.live.frame({ type: 'delivery_board_changed', bill_keys: ['delivery:D16'] });
+      h.live.frame({ type: 'delivery_board_changed', bill_keys: ['delivery:D18'] });
+      h.live.frame({ type: 'bill_hold', bill_id: 'B1' });
+    });
+    await act(async () => void vi.advanceTimersByTime(200));
+    await flush();
+    expect(h.queries).toEqual(['/queries/delivery-board', '/queries/delivery-board']);
+  });
+
+  it('empty board', async () => {
+    const h = harness({ board: () => ({ ok: true, data: { deliveries: [], riders: [] } }) });
+    await render(h, { onNewOrder: () => {} });
+    expect(m!.text()).toContain('No deliveries yet');
+    expect(m!.text()).toContain('New order');
+  });
+});
+
+describe('[12 §8 Board, G-B17, G-B18, G-B16, #2] pick, load check, send with undo', () => {
+  it('pick an area, the picked bar; a rider lane offers Send; the load check warns; the trip goes after 5 s', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const h = harness();
+    await render(h);
+    m!.click(m!.button('Pick 2'));
+    expect(q('.dl-sum')!.textContent).toContain('2 picked');
+    expect(q('.dl-sum')!.textContent).toContain('Rs 1,740');
+    m!.click(q('[data-order="D11"]'));
+    m!.click(m!.button('Send 3 bags with Owais'));
+    const sheet = document.querySelector<HTMLElement>('.dl-load')!;
+    expect(sheet.textContent).toContain('Load Owais’s bag');
+    expect(sheet.textContent).toContain('2 areas on one trip: Old Town, Garden Block');
+    expect(sheet.textContent).toContain('D17 for Lake View is late and still here');
+    m!.click(m!.button('More change money', sheet));
+    m!.click(m!.button('More change money', sheet));
+    expect(sheet.textContent).toContain('Brings back');
+    expect(sheet.textContent).toContain('Rs 3,940');
+    m!.click(m!.button('Send Owais', sheet));
+    expect(document.querySelector('.dl-load')).toBeNull();
+    expect(h.toasts.at(-1)).toMatchObject({ text: 'Owais goes with D11 D16 D18', sub: 'Slips print in 5 s' });
+    // the bags leave Ready at once; nothing is sent before the Undo time
+    expect(q('[data-order="D16"]')).toBeNull();
+    expect(h.commands).toEqual([]);
+    await act(async () => void vi.advanceTimersByTime(UNDO_MS));
+    await flush();
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0]).toMatchObject({ type: 'DispatchTrip', payload: { rider_staff_id: 'S_O', order_ids: ['D11', 'D16', 'D18'], float_minor: 100_000 } });
+    expect(h.toasts.at(-1)!.text).toBe('Owais is on the road with D11 D16 D18');
+  });
+
+  it('Undo: never sent; a refusal names the bag and the reason', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const h = harness({ dispatch: (p) => ({ ok: false, error: { kind: 'api', status: 409, code: 'DELIVERY_NOT_DISPATCHABLE', details: { order_id: (p as { order_ids: string[] }).order_ids[0], reason: 'not_ready' } } }) });
+    await render(h);
+    m!.click(q('[data-order="D16"]'));
+    m!.click(m!.button('Send 1 bag with Owais'));
+    m!.click(m!.button('Send Owais', document.querySelector('.dl-load')!));
+    act(() => h.toasts.at(-1)!.action!.run());
+    await act(async () => void vi.advanceTimersByTime(UNDO_MS));
+    expect(h.commands).toEqual([]);
+    expect(q('[data-order="D16"]')).not.toBeNull();
+    m!.click(q('[data-order="D16"]'));
+    m!.click(m!.button('Send 1 bag with Owais'));
+    m!.click(m!.button('Send Owais', document.querySelector('.dl-load')!));
+    await act(async () => void vi.advanceTimersByTime(UNDO_MS));
+    await flush();
+    expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text: 'D16 cannot go: not ready yet' });
+  });
+
+  it('a bag that cannot go opens the drawer slot (lane DETAIL)', async () => {
+    const h = harness();
+    
+    await render(h, { renderDrawer: (id, close) => <button type="button" data-drawer={id} onClick={close}>drawer {id}</button> });
+    m!.click(q('[data-order="D19"]'));
+    expect(q('[data-drawer="D19"]')).not.toBeNull();
+    m!.click(q('[data-drawer="D19"]'));
+    expect(q('[data-drawer]')).toBeNull();
+
+  });
+});
+
+describe('[12-Q40 (15)] rush and [G-B25] portrait tabs', () => {
+  it('rush at 10 open deliveries on the shell pill', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => d(`D${30 + i}`));
+    const h = harness({ board: () => ({ ok: true, data: { deliveries: many, riders: [] } }) });
+    await render(h);
+    expect(h.rush.get()).toMatchObject({ on: true, count: 10 });
+    expect(q('[data-rush]')).not.toBeNull();
+  });
+
+  it('portrait: Kitchen · Ready · Road tabs, one section at a time', async () => {
+    const h = harness({ portrait: true });
+    await render(h);
+    expect(q('.dl-rdy')!.hidden).toBe(false);
+    expect(q('.dl-kit')!.hidden).toBe(true);
+    m!.click(m!.button('Road'));
+    expect(q('.dl-road')!.hidden).toBe(false);
+    expect(q('.dl-rdy')!.hidden).toBe(true);
+  });
+});

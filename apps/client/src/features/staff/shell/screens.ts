@@ -17,7 +17,7 @@ export const SCREEN_ROUTE: Record<ScreenKey, string> = {
   manager: '/manager',
   // 05a v1.0.6 D-1: the Inventory screen (08 Part D §8.1; 08d u1, features/inventory)
   inventory: '/inventory',
-  // ⚠️ 12 v1.4 (05a v1.0.15 row S-1): the Delivery screen's route; the screen itself is 12 task 11 (after the design round)
+  // ⚠️ 12 v1.4 (05a v1.0.15 row S-1): the Delivery screen's route; ⚠️ 12 §11 task 11: the board (delivery/board)
   delivery: '/delivery',
 };
 
@@ -53,9 +53,10 @@ export function screenHeld(key: ScreenKey, p: Permissions): boolean {
     // [08d P0.5] 05a v1.0.6 §3.6 (D-1): Inventory needs any of the five 08 Part D S15 permissions (after the mask)
     case 'inventory':
       return INVENTORY_PERMISSIONS.some((x) => p.allowed(x));
-    // ⚠️ 12 v1.4 (05a v1.0.15 row S-1): no Delivery screen before 12 task 11, so its tab stays hidden until then
+    // ⚠️ 12 v1.4 §8, §11 task 11 (05a v1.0.15 row S-1): the board reads Q1, so the tab needs Q1's permission —
+    // `take-order` or `dispatch-delivery` (allowed)
     case 'delivery':
-      return false;
+      return p.allowed('take-order') || p.allowed('dispatch-delivery');
     default:
       return true;
   }
@@ -105,6 +106,7 @@ export function screenOfPath(path: string, orderType?: string, listType?: string
   if (path === '/bills' || path === '/bill') return 'cashier';
   if (path === '/pass') return 'pass';
   if (path === '/inventory') return 'inventory'; // 08d u1
+  if (path === '/delivery') return 'delivery'; // ⚠️ 12 §11 task 11
   // ⚠️ 05 v1.0.86 QA23-11: every Manager tools page (Money trail, Closed days, To verify too) is the Manager tools tab
   if (['/manager', '/reports', '/day-close', '/days', '/trail', '/to-verify', '/audit', '/test-alert', '/devices'].includes(path) || path.startsWith('/receipts/')) return 'manager';
   return null;
@@ -116,7 +118,8 @@ const DESK_CONTEXT_ROUTES = ['/shift', '/manager', '/reports', '/days', '/trail'
 
 /** whether the top bar shows the context slot on this route (the screen there fills it; elsewhere the brand block) */
 export const fillsContext = (path: string, routeKey: ScreenKey | 'me' | null): boolean =>
-  routeKey === 'takeaway' || routeKey === 'cashier' || DESK_CONTEXT_ROUTES.includes(path);
+  // ⚠️ 12 §8 Board: "Delivery board · 19 open · 4 late"
+  routeKey === 'takeaway' || routeKey === 'cashier' || routeKey === 'delivery' || DESK_CONTEXT_ROUTES.includes(path);
 
 const LAST_TAB_KEY = 'pos.staff.last_tab';
 
