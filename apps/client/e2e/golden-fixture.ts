@@ -312,6 +312,8 @@ export interface FakePrinter {
 async function fakePrinter(): Promise<FakePrinter> {
   const port = await freePort();
   const sockets = new Set<Socket>();
+  // a connection that down() cuts is not paper: the printer went off mid-job (its 'close' can fire after down() resolved)
+  const cut = new WeakSet<Socket>();
   const printed: string[] = [];
   let server: Server | null = null;
   const text = (bytes: Buffer) => [...bytes].map((b) => (b === 10 || (b >= 32 && b < 127) ? String.fromCharCode(b) : ' ')).join('');
@@ -328,7 +330,7 @@ async function fakePrinter(): Promise<FakePrinter> {
         socket.on('error', () => undefined);
         socket.on('close', () => {
           sockets.delete(socket);
-          if (buf.length > 8) printed.push(text(buf));
+          if (buf.length > 8 && !cut.has(socket)) printed.push(text(buf));
         });
       });
       srv.once('error', reject);
@@ -337,7 +339,10 @@ async function fakePrinter(): Promise<FakePrinter> {
     });
   const stop = () =>
     new Promise<void>((resolve) => {
-      for (const s of sockets) s.destroy();
+      for (const s of sockets) {
+        cut.add(s);
+        s.destroy();
+      }
       if (server === null) return resolve();
       server.close(() => resolve());
       server = null;
