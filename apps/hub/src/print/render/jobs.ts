@@ -129,6 +129,7 @@ interface Row {
   customer_name: string | null; // ⚠️ 03c v1.0.17 SL-8: the who line, first name only (takeaway / parking)
   d_area: string | null; // ⚠️ 12 v1.4 row P-1: a delivery's area (the who line; the customer's name never prints)
   d_paid: number | null; // ⚠️ 12 v1.4 row P-2: a delivery key's paid state at print (every live order billed)
+  d_plan: 'cod' | 'prepaid' | null; // ⚠️ 12 v1.5 DR-8: the key's pay plan (CASH AT DOOR for an unpaid COD)
   tables: string; // JSON table ids of the open seating, join order
   r_order_item_id: string | null;
   r_name: string | null;
@@ -180,6 +181,7 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
        s.display_name AS placed_by_name, se.primary_table_id, se.party_size, o.customer_name,
        -- ⚠️ 12 v1.4 rows P-1, P-2: a delivery's area and its key's paid state, inside this statement (0 extra)
        (SELECT k.area_name FROM delivery_keys k WHERE o.order_type = 'delivery' AND o.table_key = 'delivery:' || k.root_order_id) AS d_area,
+       (SELECT k.pay_plan FROM delivery_keys k WHERE o.order_type = 'delivery' AND o.table_key = 'delivery:' || k.root_order_id) AS d_plan,
        (SELECT CASE WHEN COUNT(*) > 0 AND SUM(d.billed) = COUNT(*) THEN 1 ELSE 0 END FROM delivery_orders d
          WHERE o.order_type = 'delivery' AND d.bill_key = o.table_key AND d.cancelled = 0) AS d_paid,
        (SELECT MAX(tk.ready_at_ms) FROM orders tk WHERE o.order_type = 'takeaway' AND tk.order_type = 'takeaway'
@@ -270,7 +272,7 @@ interface Ticket {
   party_size: number | null;
   customer_name: string | null;
   /** ⚠️ 12 v1.4 rows P-1, P-2: a delivery's area and paid state; null on every other ticket */
-  delivery: { area: string; paid: boolean } | null;
+  delivery: { area: string; paid: boolean; cod: boolean } | null;
   show_taker: boolean;
   /** ⚠️ 03c v1.0.29 PQ17-1: the station's output is `printer` (no screen) */
   printer_only: boolean;
@@ -340,7 +342,7 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
     placed_by_name: first.placed_by_name,
     party_size: first.party_size,
     customer_name: first.customer_name,
-    delivery: first.order_type === 'delivery' ? { area: first.d_area ?? '', paid: first.d_paid === 1 } : null,
+    delivery: first.order_type === 'delivery' ? { area: first.d_area ?? '', paid: first.d_paid === 1, cod: first.d_plan === 'cod' } : null,
     show_taker: first.show_taker !== 0,
     printer_only: first.output_mode === 'printer',
     show_order_id: first.show_order_id !== 0,
@@ -577,7 +579,7 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
       bar,
       first: lines.some((l) => l.first) ? `FIRST - ${bar} IS EATING` : null,
       paid, // ⚠️ 05 v1.0.50 S6
-      ...(t.delivery === null ? {} : { delivery_paid: t.delivery.paid }), // ⚠️ 12 v1.4 row P-2
+      ...(t.delivery === null ? {} : { delivery_paid: t.delivery.paid, delivery_cod: t.delivery.cod }), // ⚠️ 12 v1.4 row P-2; 12 v1.5 DR-8
       reprint: is_reprint,
       station: stationP.text,
       fired_text: clock12(t.fired_at, ctx.utc_offset_ms),

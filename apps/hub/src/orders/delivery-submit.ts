@@ -91,6 +91,13 @@ function permitRefusal(p: PermitRow | undefined, customer_id: string, staff_id: 
   return null;
 }
 
+/** §3.3 blacklist: the cash-once permit must be this customer's, unused, the caller's, today's (1). Shared with 12 v1.5 #14. */
+export function requireCodPermit(ctx: CommandCtx, alert_id: string, customer_id: string): void {
+  const p = ctx.tx.db.prepare(PERMIT).get(alert_id) as PermitRow | undefined;
+  const reason = permitRefusal(p, customer_id, ctx.actor.staffId, ctx.state.business_day?.business_date ?? null);
+  if (reason !== null) throw new DomainError('DELIVERY_PERMIT_INVALID', { alert_id, reason });
+}
+
 /**
  * §3.3 rows 3 – 8 for a root order (after the gate and the payload): area (0), pay plan (0–1: `branchCanCredit` for a
  * prepaid order), pickup (0), customer (1), blacklist (0–1) + permit (0–1), saved address (0–1). Throws the first refusal.
@@ -114,9 +121,7 @@ export function deliveryRootChecks(ctx: CommandCtx, delivery: SnapshotDelivery, 
     const bl = blacklistState(ctx, known.customer_id); // 1
     if (bl.blacklisted) {
       if (d.cod_override_alert_id === undefined) throw new DomainError('DELIVERY_PREPAID_ONLY', { open_entries: bl.open_entries, last_at: bl.last_at });
-      const p = ctx.tx.db.prepare(PERMIT).get(d.cod_override_alert_id) as PermitRow | undefined; // 1
-      const reason = permitRefusal(p, known.customer_id, ctx.actor.staffId, ctx.state.business_day?.business_date ?? null);
-      if (reason !== null) throw new DomainError('DELIVERY_PERMIT_INVALID', { alert_id: d.cod_override_alert_id, reason });
+      requireCodPermit(ctx, d.cod_override_alert_id, known.customer_id); // 1
       permit_alert_id = d.cod_override_alert_id;
     }
   }

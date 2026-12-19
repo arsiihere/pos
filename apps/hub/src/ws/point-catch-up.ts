@@ -59,7 +59,7 @@ export interface PointViewBody {
   // ⚠️ 03b v1.0.16 §6.15 (run 3 R3-B-1, R3-M-5): + the order metadata (pickup_at_ms, boosted, pickup_readiness, no_station_lines)
   orders: Array<
     // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): `paid: true` = the order is billed (its bill's last split closed); absent = not
-    { order_id: string; identifier: LineDetail['identifier']; placed_at: number; lines: PointLine[]; ready: { at: number; by: string | null; lines: string[] } | null; paid?: true } & Omit<
+    { order_id: string; identifier: LineDetail['identifier']; placed_at: number; lines: PointLine[]; ready: { at: number; by: string | null; lines: string[] } | null; paid?: true; /** ⚠️ 12 v1.5 DR-8: a COD delivery, CASH AT DOOR while not paid */ cod?: true } & Omit<
       PointOrderMeta,
       'order_id'
     >
@@ -192,7 +192,10 @@ SELECT 'b' AS k, order_id AS id, bag_ready_since AS at, NULL AS by, bag_ready_wi
  WHERE order_id IN (SELECT value FROM json_each(@orders))
 UNION ALL
 SELECT 'p' AS k, order_id AS id, NULL AS at, NULL AS by, NULL AS rl FROM orders
- WHERE billed_at IS NOT NULL AND order_id IN (SELECT value FROM json_each(@orders))`;
+ WHERE billed_at IS NOT NULL AND order_id IN (SELECT value FROM json_each(@orders))
+UNION ALL
+SELECT 'c' AS k, o.order_id AS id, NULL AS at, NULL AS by, NULL AS rl FROM orders o JOIN delivery_keys k ON o.table_key = 'delivery:' || k.root_order_id
+ WHERE o.order_type = 'delivery' AND k.pay_plan = 'cod' AND o.order_id IN (SELECT value FROM json_each(@orders))`;
 
 interface SettingsRow {
   station_id: string;
@@ -265,9 +268,10 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
   const handed = new Set<string>();
   const pairs = new Map<string, { bag_ready_since: number; bag_ready_window_ms: number }>();
   const paid = new Set<string>();
+  const cod = new Set<string>(); // ⚠️ 12 v1.5 DR-8
   if (orderIds.length > 0) {
     const rows = db.prepare(PASS_SQL).all({ point_id, orders: JSON.stringify(orderIds), lines: JSON.stringify(lineIds) }) as Array<{
-      k: 'r' | 'h' | 'b' | 'p';
+      k: 'r' | 'h' | 'b' | 'p' | 'c';
       id: string;
       at: number | null;
       by: string | null;
@@ -277,6 +281,7 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
       if (r.k === 'r') ready.set(r.id, { at: r.at!, by: r.by, lines: JSON.parse(String(r.rl ?? '[]')) as string[] });
       else if (r.k === 'b') pairs.set(r.id, { bag_ready_since: r.at!, bag_ready_window_ms: Number(r.rl) });
       else if (r.k === 'p') paid.add(r.id);
+      else if (r.k === 'c') cod.add(r.id);
       else handed.add(r.id);
     }
   }
@@ -295,7 +300,7 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
     if (lines.length === 0) continue;
     const { order_id: _id, ...m } = meta.get(order_id)!;
     void _id;
-    orders.push({ order_id, identifier: lines[0]!.identifier, placed_at: order.placed_at, lines, ready: ready.get(order_id) ?? null, ...m, ...(paid.has(order_id) ? { paid: true as const } : {}) });
+    orders.push({ order_id, identifier: lines[0]!.identifier, placed_at: order.placed_at, lines, ready: ready.get(order_id) ?? null, ...m, ...(paid.has(order_id) ? { paid: true as const } : {}), ...(cod.has(order_id) ? { cod: true as const } : {}) });
   }
   orders.sort((a, b) => a.placed_at - b.placed_at || (a.order_id < b.order_id ? -1 : a.order_id > b.order_id ? 1 : 0));
 

@@ -38,6 +38,15 @@ const KITCHEN: Record<string, (cols: 32 | 48) => KitchenTicketInput> = {
     bar: 'DELIVERY D12', first: null, reprint: false, station: 'Biryani', fired_text: '2:10 PM', ready_by_text: '2:25 PM', who: 'Lake City', delivery_paid: false, returns: [],
     items: [{ units: 2, name: 'Chicken Biryani', mods: ['raita alag'] }, { units: 1, name: 'Zarda', mods: [] }], note: null,
   }),
+  // ⚠️ 12 v1.5 DR-8 (03c v1.0.40, test 68): an unpaid COD delivery prints CASH AT DOOR; a paid one PAID
+  'kitchen-delivery-cod': () => ({
+    bar: 'DELIVERY D12', first: null, reprint: false, station: 'Biryani', fired_text: '2:10 PM', ready_by_text: '2:25 PM', who: 'Lake City', delivery_paid: false, delivery_cod: true, returns: [],
+    items: [{ units: 2, name: 'Chicken Biryani', mods: ['raita alag'] }, { units: 1, name: 'Zarda', mods: [] }], note: null,
+  }),
+  'kitchen-delivery-paid': () => ({
+    bar: 'DELIVERY D12', first: null, reprint: false, station: 'Biryani', fired_text: '2:10 PM', ready_by_text: '2:25 PM', who: 'Lake City', delivery_paid: true, delivery_cod: true, returns: [],
+    items: [{ units: 2, name: 'Chicken Biryani', mods: ['raita alag'] }, { units: 1, name: 'Zarda', mods: [] }], note: null,
+  }),
 };
 
 describe('[03c v1.0.17 SL-8, SL-9] kitchen tickets and the printer test slip = the golden renders', () => {
@@ -330,6 +339,10 @@ describe('[12 R-6, 03c P-1] rider slips = the golden renders', () => {
     for (const [name, input] of [
       ['rider-slip-collect', RIDER],
       ['rider-slip-paid', { ...RIDER, landmark: null, collect: null }],
+      // ⚠️ 12 v1.5 DR-9, DR-3, 12-Q44 (tests 69, 81): name, by-time, the charge line, rider and bag, tender, note
+      ['rider-slip-full', { ...RIDER, customer_name: 'Ahmed Raza', by_text: '2:55 PM', items: [...RIDER.items, { units: 1, name: 'Delivery charge' }], rider_line: 'Rider Asad - bag 1 of 3', collect: ['Rs 1,740'], tender_line: 'THEY GIVE Rs 2,000 - BRING CHANGE Rs 260', note: 'Gate 2, do not ring the bell' }],
+      // ⚠️ 12 v1.5 DR-6 (test 66): a reprint before dispatch — REPRINT, NOT SENT YET, no rider line
+      ['rider-slip-reprint-unsent', { ...RIDER, reprint: true, not_sent: true, customer_name: 'Ahmed Raza', by_text: '2:55 PM', rider_line: 'Rider Asad - bag 1 of 3', collect: ['Rs 1,740'] }],
     ] as const) {
       it(`[P-1] ${name}.${mm}`, () => {
         const { actual, expected } = goldenLines(buildRiderSlipDoc(input, cols), cols, `${name}.${mm}`);
@@ -344,8 +357,10 @@ describe('[12 R-6, 03c P-1] rider slips = the golden renders', () => {
     expect(collectLines([{ name: 'Cash', due_minor: 174_000 }, { name: 'JazzCash', due_minor: 174_000 }], rs)).toEqual(['Rs 1,740']);
   });
 
-  it('[R-6] nothing on the slip is the customer name', () => {
-    const doc = buildRiderSlipDoc({ ...RIDER, ...({ customer_name: 'Ahmed Raza' } as object) } as RiderSlipInput, 48);
-    expect(JSON.stringify(doc)).not.toContain('Ahmed');
+  // ⚠️ Changed by 12 v1.5 DR-9 (owner 12-Q40 (18)): the rider slip now prints the customer's name (the kitchen ticket
+  // still prints none — its own golden test above)
+  it('[12 v1.5 DR-9] the customer name prints only when given', () => {
+    expect(JSON.stringify(buildRiderSlipDoc(RIDER, 48))).not.toContain('Ahmed');
+    expect(JSON.stringify(buildRiderSlipDoc({ ...RIDER, customer_name: 'Ahmed Raza' }, 48))).toContain('Ahmed Raza');
   });
 });
