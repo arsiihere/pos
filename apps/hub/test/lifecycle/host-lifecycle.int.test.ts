@@ -6,10 +6,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeHost } from '../../src/host/fake';
 import { type BootHandle } from '../../src/lib/boot';
-import { CHECK_IDS } from '../../src/lifecycle/host-checks';
+import { CHECK_IDS, registerHostCheckSource } from '../../src/lifecycle/host-checks';
 import { noteClockSample, startHostLifecycle } from '../../src/lifecycle/host-lifecycle';
 import { pendingRebootCheck } from '../../src/host/shared';
-import type { HostCheck, HostCheckContext } from '../../src/host/types';
+import type { HostCheck } from '../../src/host/types';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { bootProvisioned } from '../helpers/provisioned-db';
@@ -84,24 +84,18 @@ describe('[10 A30, §4.2] /health.host_checks from boot', () => {
 });
 
 describe('[10 v0.22 BR-29] pending_reboot reads COMMITTED.at of the running build (wiring)', () => {
-  class RebootHost extends FakeHost {
-    constructor(readonly bootedAt: number) {
-      super({ ipv4: ['192.168.10.2'] });
-    }
-    override async hostChecks(ctx: HostCheckContext): Promise<HostCheck[]> {
-      const row = pendingRebootCheck(ctx, this.bootedAt);
-      return row === null ? [] : [row];
-    }
-  }
-
   const rowOf = (rows: HostCheck[]): HostCheck | undefined => rows.find((r) => r.id === 'pending_reboot');
   const quietLog = { error: () => undefined, warn: () => undefined };
 
   it('booted before the install → amber; after → green; no COMMITTED (dev) → not checked', async () => {
     const installedAt = Date.now() - 60_000;
     for (const [bootedAt, level] of [[installedAt - 1_000, 'amber'], [installedAt + 1_000, 'green']] as const) {
-      const host = new RebootHost(bootedAt);
-      const { h, home } = await bootHub(false, host);
+      // the Windows host's own row (win32.ts): pendingRebootCheck with the context the lifecycle builds
+      const off = registerHostCheckSource((ctx) => {
+        const row = pendingRebootCheck(ctx, bootedAt);
+        return row === null ? [] : [row];
+      });
+      const { h, home } = await bootHub(false, new FakeHost({ ipv4: ['192.168.10.2'] }));
       const build = join(home, 'app', '0.12.0');
       mkdirSync(build, { recursive: true });
       writeFileSync(join(build, 'COMMITTED'), JSON.stringify({ at: installedAt, seq: 3 }));
@@ -118,6 +112,7 @@ describe('[10 v0.22 BR-29] pending_reboot reads COMMITTED.at of the running buil
         expect(rowOf(await none.checks.run())).toEqual({ id: 'pending_reboot', level: 'amber', detail: 'not checked on this host' });
       } finally {
         none.stop();
+        off();
       }
     }
   });
