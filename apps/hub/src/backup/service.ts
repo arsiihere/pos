@@ -66,10 +66,11 @@ export function createBackupScheduler(d: SchedulerDeps): BackupScheduler {
     return chain;
   }
 
-  /** A22a: the stick is overdue but in its 6 h wait after a failure — probe at most once an hour for it to appear */
+  /** A22a: the stick is overdue but in its 6 h wait after a failure — probe at most once an hour for it to appear.
+   *  v0.22 BR-20: only a stick that was not there can appear; any other failure (the stick was there) waits 6 h. */
   function waitingForStick(now: number, f: DestinationFacts): boolean {
     const age = f.pairAt === null ? Number.POSITIVE_INFINITY : now - f.pairAt;
-    return age > OVERDUE_MS && failedSince(f) !== null && now - f.failedAt! < RETRY_MS;
+    return age > OVERDUE_MS && failedSince(f) === 'not_found' && now - f.failedAt! < RETRY_MS;
   }
 
   return {

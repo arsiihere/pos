@@ -26,6 +26,8 @@ const USB_FOLDER = 'pos-backups';
 const RENAME_TRIES = 50; // A9a (HA16-9): EPERM / EACCES / EBUSY retried for up to 10 s
 const RENAME_WAIT_MS = 200;
 const RETRY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
+/** v0.22 BR-20: a host command that failed (exit code, time-out) or an error with nothing to say */
+const HOST_COMMAND_FAILED = 'host_command_failed';
 
 interface DayRef {
   id: string;
@@ -202,7 +204,7 @@ async function makeLocalPair(d: BackupRunDeps): Promise<Pair> {
     try {
       maxSeq = (await d.verify(dbNew, liveMax)).max_seq;
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = (error as { code?: unknown } | null)?.code;
       if (code !== undefined) throw error;
       throw new BackupError(`verify_failed: ${(error as Error).message}`);
     }
@@ -328,14 +330,25 @@ function prune(d: BackupRunDeps, destination: Destination, dir: string): void {
   for (const f of prunePlan({ files, completed: completedFor(d.ledger(), destination), now: d.clock.branchNow() })) rmSync(join(dir, f), { force: true });
 }
 
+/**
+ * A21 / v0.22 BR-20 (R1-1): the reason in words for any error, and it never throws (it runs inside `runBackup`'s
+ * catch). `code` may be a string (Node fs), a number (execFile's exit code) or null (execFile's time-out kill): a
+ * non-string code, or nothing to say, is `host_command_failed`.
+ */
 function reasonOf(error: unknown): string {
-  if (error instanceof BackupError) return error.message;
-  const code = (error as NodeJS.ErrnoException).code;
-  if (code === 'ENOSPC') return 'disk_full';
-  if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM') return 'read_only';
-  if (code !== undefined) return code.toLowerCase();
-  const text = ((error as Error).message ?? '').trim().split('\n')[0]!.slice(0, 200);
-  return text.length > 0 ? text : 'unknown';
+  try {
+    if (error instanceof BackupError) return error.message;
+    const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+    if (code === 'ENOSPC') return 'disk_full';
+    if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM') return 'read_only';
+    if (typeof code === 'string' && code.length > 0) return code.toLowerCase();
+    if (code !== undefined) return HOST_COMMAND_FAILED;
+    const message = (error as { message?: unknown } | null)?.message;
+    const text = typeof message === 'string' ? message.trim().split('\n')[0]!.slice(0, 200) : '';
+    return text.length > 0 ? text : HOST_COMMAND_FAILED;
+  } catch {
+    return HOST_COMMAND_FAILED;
+  }
 }
 
 function fsyncFile(path: string): void {
