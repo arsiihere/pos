@@ -545,10 +545,12 @@ function additionTarget(db: Database.Database, order_id: string, business_date: 
 // §3.2 step 9 (O12), §3.11: 1 + MAX(token) over the orders of the business day. ⚠️ Changed by 02b v1.0.58 O12-QA22
 // (QA22-7): only orders placed since this business day opened count, so a second business day on the same date starts
 // at Token 1, and a day across midnight (one business_date) never restarts.
-function nextToken(ctx: CommandCtx, business_date: string, opened_at: number): number {
-  const row = ctx.tx.db
-    .prepare('SELECT COALESCE(MAX(token), 0) + 1 AS token FROM orders WHERE business_date = ? AND placed_at >= ?')
-    .get(business_date, opened_at) as { token: number };
+// ⚠️ Changed by 12 v1.3 (02b v1.0.69 row Q-1 (b), D6-M2): tokens are counted per type — delivery D12 apart from
+// takeaway #12 — two statements of the same shape (indexes orders_token_delivery / orders_token_other), one chosen.
+const NEXT_TOKEN_DELIVERY = "SELECT COALESCE(MAX(token), 0) + 1 AS token FROM orders WHERE business_date = ? AND placed_at >= ? AND order_type = 'delivery'";
+const NEXT_TOKEN_OTHER = "SELECT COALESCE(MAX(token), 0) + 1 AS token FROM orders WHERE business_date = ? AND placed_at >= ? AND order_type <> 'delivery'";
+export function nextToken(ctx: Pick<CommandCtx, 'tx'>, business_date: string, opened_at: number, order_type: string = 'takeaway'): number {
+  const row = ctx.tx.db.prepare(order_type === 'delivery' ? NEXT_TOKEN_DELIVERY : NEXT_TOKEN_OTHER).get(business_date, opened_at) as { token: number };
   return row.token;
 }
 

@@ -6,8 +6,9 @@ import type { BranchConfig, EventDraft, ItemAddedPayload } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { CommandCtx } from '../commands/registry.js';
 
-/** §4.4: the order types 02b takes (03a's `delivery` is refused until P2). */
-export type OrderType = 'dine_in' | 'takeaway' | 'parking';
+/** §4.4: the order types 02b takes. ⚠️ Changed by 12 v1.3 (02b v1.0.69 row Q-1 (b)): + delivery (submit behind the
+ *  billing gate, task 7b). */
+export type OrderType = 'dine_in' | 'takeaway' | 'parking' | 'delivery';
 /** §4.4 (S10). */
 export type CarType = 'sedan' | 'mini' | 'large';
 

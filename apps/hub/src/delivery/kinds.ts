@@ -32,7 +32,7 @@ export const RiderShortValues = z
     given_minor: Minor,
     should_minor: Minor,
     short_minor: Minor,
-    short_reason_code: z.string().min(1).max(40),
+    short_reason_code: z.enum(['counted_wrong', 'change_given', 'lost', 'other']), // §5 rider_settlements
   })
   .strict();
 export type RiderShortValues = z.infer<typeof RiderShortValues>;

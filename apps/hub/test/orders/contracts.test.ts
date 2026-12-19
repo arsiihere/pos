@@ -73,7 +73,7 @@ describe('[02b §4.2] contracts', () => {
     // plan "02b exports" OrderView, plus the §5 orders columns (no contact values: has_phone only, O17).
     expectTypeOf<OrderView>().toEqualTypeOf<{
       order_id: string;
-      order_type: 'dine_in' | 'takeaway' | 'parking';
+      order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery'; // ⚠️ 12 v1.3 (02b v1.0.69 Q-1 b)
       table_key: string;
       business_date: string;
       token: number | null;
@@ -157,7 +157,7 @@ describe('[02b §4.2] contracts', () => {
     // §6.1 SubmitOrder payload.
     expectTypeOf<SubmitInput>().toEqualTypeOf<{
       order_id: string;
-      order_type: 'dine_in' | 'takeaway' | 'parking';
+      order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery'; // ⚠️ 12 v1.3 (02b v1.0.69 Q-1 b)
       table_id?: string;
       seating_id?: string;
       takeaway?: { customer_name?: string; phone?: string };

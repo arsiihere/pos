@@ -1,3 +1,4 @@
+import { undoOrdersDelivery0047 } from '../db/orders-delivery-0047';
 import { undoOwnerView0045 } from '../db/owner-view-0045';
 import { undoCustomers0046 } from '../db/customers-0046';
 import { undoSaleCost0042 } from '../db/sale-cost-0042';
@@ -400,6 +401,7 @@ describe('[05 v1.0.41 DB-26, DB-27] migration 0033 refolds billing', () => {
     const file = join(cfg.dataDir, 'hub.sqlite');
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
+    undoOrdersDelivery0047(copy); // ⚠️ 12 v1.3 Q-1 (a): 0047 first
     undoCustomers0046(copy); // ⚠️ 13 v1.1 §5: 0046 runs after it (undone first)
     undoOwnerView0045(copy); // 07 §5.1: 0045 runs after it (undone first)
     undoServedRefunded0044(copy); // ⚠️ 02b v1.0.58 DN-B78: 0044 runs after it (undone first)
@@ -416,7 +418,7 @@ describe('[05 v1.0.41 DB-26, DB-27] migration 0033 refolds billing', () => {
     copy.prepare('DELETE FROM migration_checksums WHERE version >= 33').run(); // ⚠️ at merge: 0033 (was 0030 on lane A2)
     copy.pragma('user_version = 32');
     expect(copy.prepare('SELECT COUNT(*) FROM invoice_taxes').pluck().get(), 'the old key summed each invoice’s two digital rows into one').toBe(2);
-    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([INVOICE_TAXES_MIGRATION, BILL_PRINT_TOTAL_MIGRATION, CARD_METHODS_MIGRATION, '0036_payment_not_received.sql', BILL_HOLDS_MIGRATION, ORDERS_HELD_MIGRATION, '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql', '0042_sale_cost.sql', '0043_inventory.sql', '0044_order_lines_served_refunded.sql', '0045_owner_view.sql', '0046_customers.sql']); // ⚠️ 02b v1.0.38 S6b: + 0038; // ⚠️ 05 v1.0.50 S2: + 0037; ⚠️ 05 v1.0.50 S5: + 0036 (a rebuild, re-runs as is); ⚠️ 05 v1.0.50 S1: + 0035; // ⚠️ 05 v1.0.49 QC-5: + 0034
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([INVOICE_TAXES_MIGRATION, BILL_PRINT_TOTAL_MIGRATION, CARD_METHODS_MIGRATION, '0036_payment_not_received.sql', BILL_HOLDS_MIGRATION, ORDERS_HELD_MIGRATION, '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql', '0042_sale_cost.sql', '0043_inventory.sql', '0044_order_lines_served_refunded.sql', '0045_owner_view.sql', '0046_customers.sql', '0047_orders_delivery.sql']); // ⚠️ 02b v1.0.38 S6b: + 0038; // ⚠️ 05 v1.0.50 S2: + 0037; ⚠️ 05 v1.0.50 S5: + 0036 (a rebuild, re-runs as is); ⚠️ 05 v1.0.50 S1: + 0035; // ⚠️ 05 v1.0.49 QC-5: + 0034
     copy.close();
 
     const booted = await boot({ configPath: cfg.path, wallNow: () => lastRecordedAt + 60_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });

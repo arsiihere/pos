@@ -1,3 +1,4 @@
+import { ORDERS_DELIVERY_MIGRATION, undoOrdersDelivery0047 } from '../db/orders-delivery-0047';
 import { OWNER_VIEW_MIGRATION, undoOwnerView0045 } from '../db/owner-view-0045';
 import { CUSTOMERS_MIGRATION, undoCustomers0046 } from '../db/customers-0046';
 // 08 v1.4 Part C §10.3 test 36 (02b row O-3, §5.1): order_lines.added_seq = the seq of the ItemAdded copy order_lines
@@ -88,6 +89,7 @@ describe('[08c #36] order_lines.added_seq (02b O-3)', () => {
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
     cleanups.push(() => { copy.close(); });
+    undoOrdersDelivery0047(copy); // ⚠️ 12 v1.3 Q-1 (a): 0047 first
     undoCustomers0046(copy); // ⚠️ 13 v1.1 §5: 0046 runs after it (undone first)
     undoOwnerView0045(copy); // 07 §5.1: 0045 runs after it (undone first)
     undoServedRefunded0044(copy); // ⚠️ 02b v1.0.58 DN-B78: 0044 runs after it (undone first)
@@ -97,7 +99,7 @@ describe('[08c #36] order_lines.added_seq (02b O-3)', () => {
     copy.pragma('user_version = 41');
     const others = copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all();
 
-    expect(await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).toEqual({ from: 41, to: 46, applied: [SALE_COST_MIGRATION, INVENTORY_MIGRATION, SERVED_REFUNDED_MIGRATION, OWNER_VIEW_MIGRATION, CUSTOMERS_MIGRATION] }); // ⚠️ 13 v1.1 §5: + 0046; // ⚠️ 02b v1.0.58 DN-B78: + 0044
+    expect(await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).toEqual({ from: 41, to: 47, applied: [SALE_COST_MIGRATION, INVENTORY_MIGRATION, SERVED_REFUNDED_MIGRATION, OWNER_VIEW_MIGRATION, CUSTOMERS_MIGRATION, ORDERS_DELIVERY_MIGRATION] }); // ⚠️ 12 v1.3: + 0047 // ⚠️ 13 v1.1 §5: + 0046; // ⚠️ 02b v1.0.58 DN-B78: + 0044
     expect(copy.prepare("SELECT COUNT(*) FROM projection_checkpoints WHERE projection = 'orders'").pluck().get()).toBe(0);
     expect(copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all()).toEqual(others);
     expect([...storedSeqs(copy).values()].every((v) => v === null)).toBe(true); // no data UPDATE: the refold fills it

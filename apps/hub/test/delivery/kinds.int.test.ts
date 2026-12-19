@@ -51,8 +51,8 @@ const RIDER_SHORT: RaiseInput = {
   requester_staff_id: STAFF.cashier,
   request: {},
   subject: { stream_type: 'shift', stream_id: 'SH1' },
-  values: { rider_staff_id: 'S_RIDER', requester_id: STAFF.cashier, shift_id: 'SH1', attempt_id: 'AT1', order_ids: ['O1', 'O2'], trip_ids: ['TR1'], given_minor: 150_000, should_minor: 160_000, short_minor: 10_000, short_reason_code: 'lost_change' },
-  details: { identifier: 'Imran', amount: 10_000, counted_minor: 150_000, expected_minor: 160_000, reason: 'lost_change' },
+  values: { rider_staff_id: 'S_RIDER', requester_id: STAFF.cashier, shift_id: 'SH1', attempt_id: 'AT1', order_ids: ['O1', 'O2'], trip_ids: ['TR1'], given_minor: 150_000, should_minor: 160_000, short_minor: 10_000, short_reason_code: 'lost' },
+  details: { identifier: 'Imran', amount: 10_000, counted_minor: 150_000, expected_minor: 160_000, reason: 'lost' },
   dedupe_key: 'rider_short:AT1',
 } as unknown as RaiseInput;
 const BLACKLISTED_COD: RaiseInput = {

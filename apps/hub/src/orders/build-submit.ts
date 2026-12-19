@@ -67,6 +67,9 @@ function orderOf(input: SubmitInput, ctx: BuildSubmitCtx): ProposedOrder['order'
     case 'parking':
       if (input.parking === undefined) invalid('parking', 'parking needs car_number and car_type');
       return { ...base, table_id: null, table_key: `parking:${input.parking.car_number.toUpperCase().replace(/[\s-]/g, '')}` };
+    case 'delivery':
+      // ⚠️ 12 v1.3 (02b v1.0.69 row Q-1 (c)): the delivery submit lands with 12 task 7b, behind the billing gate
+      return invalid('order_type', 'delivery orders are not taken yet');
   }
 }
 

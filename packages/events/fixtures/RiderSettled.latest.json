@@ -27,7 +27,7 @@
     "drawer_delta_minor": 150000,
     "short_minor": 10000,
     "extra_minor": 0,
-    "short_reason_code": "lost_change",
+    "short_reason_code": "lost",
     "has_note": false,
     "approval_alert_id": null,
     "business_date": "2026-12-19"
