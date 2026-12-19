@@ -246,6 +246,18 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   'PATCH /v1/admin/branches/:branch_id/settings': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/settings`, payload: { expected_version: 'v', tax_enabled: true } }),
   // 05 row A-1 (4) (01a v2.6 §6.25, §6.26; C7): a schema-valid document, so the branch guard answers.
   'GET /v1/admin/branches/:branch_id/billing': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/billing` }),
+  // ⚠️ 12 v1.3 row A-1 (01a v2.21): the delivery config
+  'GET /v1/admin/delivery/charge-item': () => ({ url: '/v1/admin/delivery/charge-item' }),
+  'PUT /v1/admin/delivery/charge-item': (ids) => ({ url: '/v1/admin/delivery/charge-item', payload: { name: 'Delivery charge', tax_class_id: ids.taxClassId } }),
+  'GET /v1/admin/branches/:branch_id/delivery-settings': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/delivery-settings` }),
+  'PUT /v1/admin/branches/:branch_id/delivery-settings': (ids) => ({
+    url: `/v1/admin/branches/${ids.branchId}/delivery-settings`,
+    payload: { enabled: false, default_charge_minor: 0, short_threshold_minor: 0, float_max_minor: 200_000, max_orders_per_trip: 3 },
+  }),
+  'GET /v1/admin/branches/:branch_id/delivery-areas': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/delivery-areas` }),
+  'PUT /v1/admin/branches/:branch_id/delivery-areas': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/delivery-areas`, payload: { areas: [] } }),
+  'GET /v1/admin/branches/:branch_id/delivery-charge-rules': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/delivery-charge-rules` }),
+  'PUT /v1/admin/branches/:branch_id/delivery-charge-rules': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/delivery-charge-rules`, payload: { rules: [] } }),
   'PUT /v1/admin/branches/:branch_id/billing': (ids) => ({
     url: `/v1/admin/branches/${ids.branchId}/billing`,
     payload: { expected_version: 'v', ...defaultBillingSettings({ currency_code: 'PKR', currency_exponent: 2 }) },

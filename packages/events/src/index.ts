@@ -21,6 +21,8 @@ export * from './events/staff/SessionEnded.v1.js';
 export * from './events/staff/StaffPinLockedOut.v1.js';
 export * from './events/staff/PinLockoutCleared.v1.js';
 export * from './config.js';
+// ⚠️ 12 v1.3 row A-1: the delivery config wires and the snapshot key
+export * from './config-delivery.js';
 export * from './events/hub/BranchConfigApplied.v1.js';
 export * from './events/hub/BusinessDayOpened.v1.js';
 export * from './events/hub/BusinessDayOpened.v2.js';

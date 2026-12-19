@@ -1,3 +1,4 @@
+import { SnapshotDeliverySchema } from './config-delivery.js';
 import {
   CREDIT_SUPPORT,
   MIXED_CLASS_RULES,
@@ -558,6 +559,9 @@ export const BranchConfigSnapshotSchemaV4 = BranchConfigSnapshotSchemaV4Base.ext
   // ⚠️ Changed by 08c (01a row A-2; 08 C11a; AD-5): the tenant's Meal people, names only (the phone never leaves the
   // cloud); archived people kept with active: false. Optional, elements .passthrough(); absent → an empty list.
   meal_people: z.array(z.object({ meal_person_id: z.string(), name: z.string(), active: z.boolean() }).passthrough()).optional(),
+  // ⚠️ Changed by 12 v1.3 (01a row A-1): the branch's delivery settings, areas, charge rules and the tenant's charge
+  // item; absent = delivery off on this branch
+  delivery: SnapshotDeliverySchema.optional(),
 });
 
 export { BUSINESS_DAY_END_LOCAL_MS_DEFAULT } from '@pos/domain';

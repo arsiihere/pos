@@ -1,0 +1,76 @@
+import { z } from 'zod';
+
+// ⚠️ 12 v1.3 row A-1 (01a v2.21), §11 task 2a: the owner routes' bodies and answers, and the snapshot key `delivery`.
+// Money in minor units (the owner app converts major × 10^exponent). Shared by the cloud, the hub and the owner app.
+
+const Minor = z.number().int().min(0).max(1_000_000_000);
+const Id = z.string().min(1).max(64);
+const Name = z.string().trim().min(1).max(60);
+
+export const DeliverySettingsBody = z
+  .object({
+    enabled: z.boolean(),
+    default_charge_minor: Minor,
+    short_threshold_minor: Minor,
+    float_max_minor: Minor,
+    max_orders_per_trip: z.number().int().min(1).max(30),
+  })
+  .strict();
+export type DeliverySettingsBody = z.infer<typeof DeliverySettingsBody>;
+export const DeliverySettingsWire = DeliverySettingsBody.extend({ branch_id: Id, saved: z.boolean() });
+export type DeliverySettingsWire = z.infer<typeof DeliverySettingsWire>;
+export const DeliverySettingsResponse = z.object({ data: z.object({ settings: DeliverySettingsWire }) });
+
+export const DeliveryAreaBody = z
+  .object({
+    area_id: Id.optional(), // absent = a new area (the cloud mints its id)
+    name: Name,
+    travel_ms: z.number().int().min(0).max(7_200_000),
+    min_order_minor: Minor.nullable(),
+    is_active: z.boolean(),
+  })
+  .strict();
+export const DeliveryAreasBody = z.object({ areas: z.array(DeliveryAreaBody).max(100) }).strict();
+export type DeliveryAreasBody = z.infer<typeof DeliveryAreasBody>;
+export const DeliveryAreaWire = DeliveryAreaBody.extend({ area_id: Id, sort: z.number().int() });
+export type DeliveryAreaWire = z.infer<typeof DeliveryAreaWire>;
+export const DeliveryAreasResponse = z.object({ data: z.object({ branch_id: Id, areas: z.array(DeliveryAreaWire) }) });
+
+/** CR-1: `min` inclusive, `max` exclusive; both set → min < max (400 at the path). */
+export const DeliveryChargeRuleBody = z
+  .object({
+    area_id: Id.nullable(),
+    min_amount_minor: Minor.nullable(),
+    max_amount_minor: Minor.min(1).nullable(),
+    charge_minor: Minor,
+  })
+  .strict()
+  .refine((r) => r.min_amount_minor === null || r.max_amount_minor === null || r.min_amount_minor < r.max_amount_minor, {
+    path: ['max_amount_minor'],
+    message: 'max_amount_minor must be above min_amount_minor',
+  });
+export const DeliveryChargeRulesBody = z.object({ rules: z.array(DeliveryChargeRuleBody).max(50) }).strict();
+export type DeliveryChargeRulesBody = z.infer<typeof DeliveryChargeRulesBody>;
+export const DeliveryChargeRuleWire = z.object({
+  rule_id: Id,
+  area_id: Id.nullable(),
+  min_amount_minor: Minor.nullable(),
+  max_amount_minor: Minor.nullable(),
+  charge_minor: Minor,
+});
+export type DeliveryChargeRuleWire = z.infer<typeof DeliveryChargeRuleWire>;
+export const DeliveryChargeRulesResponse = z.object({ data: z.object({ branch_id: Id, rules: z.array(DeliveryChargeRuleWire) }) });
+
+export const DeliveryChargeItemBody = z.object({ name: Name, tax_class_id: Id }).strict();
+export type DeliveryChargeItemBody = z.infer<typeof DeliveryChargeItemBody>;
+export const DeliveryChargeItemWire = z.object({ item_id: Id, name: z.string(), tax_class_id: Id, category_id: Id });
+export type DeliveryChargeItemWire = z.infer<typeof DeliveryChargeItemWire>;
+export const DeliveryChargeItemResponse = z.object({ data: z.object({ charge_item: DeliveryChargeItemWire.nullable() }) });
+
+/** The snapshot key: absent = delivery off on this branch (no settings row and no charge item). */
+export const SnapshotDeliverySchema = DeliverySettingsBody.extend({
+  areas: z.array(DeliveryAreaWire),
+  charge_rules: z.array(DeliveryChargeRuleWire),
+  charge_item: DeliveryChargeItemWire.nullable(),
+}).passthrough();
+export type SnapshotDelivery = z.infer<typeof SnapshotDeliverySchema>;
