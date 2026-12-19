@@ -48,7 +48,7 @@ export function registerOrders(app: FastifyInstance, deps: HubDeps): void {
   // wave 1 lane C (buildSubmit, zone routing)
 
   // wave 2 lane A (SubmitOrder, zone-served submit, eta-preview)
-  registerSubmitOrder(app); // §6.1 (queueable, §3.12)
+  registerSubmitOrder(app, deps); // §6.1 (queueable, §3.12); ⚠️ 12 v1.4: deps.deliveryBillingReady
   registerEtaPreviewQuery(app, deps.writer, deps.clock); // §6.14 (countsAsActivity false)
 
   // wave 2 lane B (RemoveItems + lineChangeDrafts, SetLineWeight, CompLine, comp kind)

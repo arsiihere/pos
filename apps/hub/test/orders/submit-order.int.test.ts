@@ -359,14 +359,18 @@ describe('02b SubmitOrder (§6.1, §3.2)', () => {
     expect((long.error!.details.issues as Array<{ path: string }>).map((i) => i.path).sort()).toEqual(['lines.0.kitchen_note', 'order_note']);
   });
 
-  it('[02b #1] delivery → 400 VALIDATION_FAILED at order_type (AD-17: 400, not 422); nothing appended', async () => {
+  // ⚠️ Changed by 12 v1.4 (02b v1.0.69 row Q-1 (c), (d)): delivery is taken — a root needs its `delivery` object, and
+  // the billing gate stays off by default (deps.deliveryBillingReady absent); 12's own submit tests run with it on
+  it('[02b #1, 12 test 1] delivery: no `delivery` object → 400 at delivery; with it, the gate off → 409 DELIVERY_DISABLED; nothing appended', async () => {
     await setUp();
     const cashier = signIn('S_CASHIER');
     const before = eventCount();
     const r = await submit(cashier, { order_id: 'O1', order_type: 'delivery', lines: [item('L1', FX.naan)] });
     expect(r.status).toBe(400);
     expect(r.error!.code).toBe('VALIDATION_FAILED');
-    expect((r.error!.details.issues as Array<{ path: string }>).map((i) => i.path)).toEqual(['order_type']);
+    expect((r.error!.details.issues as Array<{ path: string }>).map((i) => i.path)).toEqual(['delivery']);
+    const gated = await submit(cashier, { order_id: 'O1', order_type: 'delivery', delivery: { phone: '03001234567', pay_plan: 'cod', area_id: 'A1', address_text: 'House 1' }, lines: [item('L1', FX.naan)] });
+    expect([gated.status, gated.error!.code]).toEqual([409, 'DELIVERY_DISABLED']);
     expect(eventCount()).toBe(before);
   });
 

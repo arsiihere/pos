@@ -211,6 +211,14 @@ export interface SubmitInput {
   serve_mode?: 'sync' | 'immediate';
   /** ⚠️ 02b v1.0.25 §3.1 Pickup time, §3.2 step 2b (R4, G-2): takeaway only; checked by SubmitOrder before the build */
   pickup_at_ms?: number | null;
+  /** ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (c)): a delivery addition names its root (the root's `table_key` is taken) */
+  adds_to_order_id?: string;
+  /**
+   * ⚠️ 12 v1.4 §3.4 CH-1, CR-3 (02b row Q-1 (e)): a delivery root's charge line — the hub-minted id, the tenant's charge
+   * item and the charge of the order's other lines (`charge_of(amount_minor)`, CR-6). Set by SubmitOrder, never by the
+   * payload; absent on an addition and on every other order type.
+   */
+  delivery_charge?: { order_item_id: string; item: { item_id: string; name: string; tax_class_id: string; category_id: string }; charge_of: (amount_minor: number) => number };
   /** 1–40 */
   lines: Array<{
     order_item_id: string;

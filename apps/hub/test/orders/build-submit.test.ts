@@ -548,11 +548,20 @@ describe('buildSubmit — ProposedOrder [02b §3.2 step 7, §3.1]', () => {
     expect(other.proposed.order.table_key).toBe(out.proposed.order.table_key);
   });
 
-  it('[02b §3.1] delivery → VALIDATION_FAILED path order_type', () => {
-    const input = { order_id: 'O1', order_type: 'delivery', lines: [{ order_item_id: 'L1', item_id: FX.naan, quantity: 1 }] } as unknown as SubmitInput;
-    const e = caught(() => buildSubmit(menu(), input, ctx({ primary_table_id: null })));
-    expect(e.code).toBe('VALIDATION_FAILED');
-    expect(e.details).toEqual({ issues: [{ path: 'order_type', message: expect.any(String) }] });
+  // ⚠️ Changed by 12 v1.4 (02b v1.0.69 row Q-1 (c), (e)): delivery identity 'delivery:' + root (an addition its root's);
+  // the root's charge line last: the charge of the other lines, no station
+  it('[02b §3.1, 12 Q-1 (c), (e)] delivery: table_key delivery:root, an addition the root\'s; the charge line from charge_of(Σ lines)', () => {
+    const lines = [{ order_item_id: 'L1', item_id: FX.naan, quantity: 2 }];
+    const charge = { order_item_id: 'CH1', item: { item_id: 'IT_DLV', name: 'Delivery charge', tax_class_id: 'TC', category_id: 'delivery_charge' }, charge_of: (a: number) => (a >= 6_000 ? 0 : 15_000) };
+    const root = buildSubmit(menu(), { order_id: 'O1', order_type: 'delivery', lines, delivery_charge: charge } as SubmitInput, ctx({ primary_table_id: null }));
+    expect(root.proposed.order.table_key).toBe('delivery:O1');
+    const line = root.itemAdded.find((a) => a.order_item_id === 'CH1')!;
+    expect(line).toMatchObject({ line_kind: 'item', item_id: 'IT_DLV', station_id: null, quantity: 1, price_minor: 0, line_total_minor: 0, category_id: 'delivery_charge' });
+    const one = buildSubmit(menu(), { order_id: 'O2', order_type: 'delivery', lines: [{ ...lines[0]!, quantity: 1 }], delivery_charge: charge } as SubmitInput, ctx({ primary_table_id: null }));
+    expect(one.itemAdded.at(-1)).toMatchObject({ order_item_id: 'CH1', line_total_minor: 15_000 });
+    const added = buildSubmit(menu(), { order_id: 'O3', order_type: 'delivery', adds_to_order_id: 'O1', lines } as SubmitInput, ctx({ primary_table_id: null }));
+    expect(added.proposed.order.table_key).toBe('delivery:O1');
+    expect(added.itemAdded.map((a) => a.order_item_id)).toEqual(['L1']);
   });
 });
 

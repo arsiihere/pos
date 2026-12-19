@@ -49,7 +49,9 @@ const LineDraft = Line.omit({ order_item_id: true, options: true, deal_choices: 
     .array(z.object({ deal_part_id: z.string().min(1), item_id: z.string().min(1), key: Key, options: z.array(OptionDraft).optional() }).strict())
     .optional(),
 });
-const DraftObject = PayloadObject.omit({ order_id: true, lines: true }).extend({ lines: z.array(LineDraft).min(1).max(40) });
+// ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (i)): a delivery draft carries no `delivery` object — no contact reaches a GET URL
+// (a draft with one is 400 at the query, before anything is logged)
+const DraftObject = PayloadObject.omit({ order_id: true, lines: true, delivery: true }).extend({ lines: z.array(LineDraft).min(1).max(40) });
 type Draft = z.infer<typeof DraftObject>;
 type DraftLine = Draft['lines'][number];
 
@@ -209,7 +211,8 @@ function handle(ctx: QueryCtx, draft: Draft, clock: Clock, asOfSeq: number): Eta
   const { now_ms: now, utc_offset_ms } = hubTime(clock);
   // ⚠️ Step 2b (02b v1.0.25 §6.14; R4, G-2, m-8): never queued, so t0 = now; a refused pickup refuses the whole preview
   // (422 PICKUP_TIME_INVALID), a checked one reaches proposed.order.pickup_at_ms through buildSubmit. 0 statements.
-  const pickup_bounds = draft.order_type === 'takeaway' ? pickupBounds(state.business_day, config, now, utc_offset_ms) : null;
+  // ⚠️ 12 v1.4 (annex A): a delivery draft has the takeaway pickup bounds too
+  const pickup_bounds = draft.order_type === 'takeaway' || draft.order_type === 'delivery' ? pickupBounds(state.business_day, config, now, utc_offset_ms) : null;
   if (pickup_bounds !== null && draft.pickup_at_ms !== undefined && draft.pickup_at_ms !== null) checkPickup(draft.pickup_at_ms, state.business_day, pickup_bounds);
 
   // §3.3 follow_up (dine-in): 1 statement. The draft's table routes the lines (§3.10; no seating read).

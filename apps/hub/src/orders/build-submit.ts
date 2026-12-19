@@ -27,7 +27,8 @@ type Line = SubmitInput['lines'][number];
 type Zone = BranchConfig['floors'][number]['zones'][number];
 
 const DAY_MS = 86_400_000;
-const ORDER_TYPES: readonly string[] = ['dine_in', 'takeaway', 'parking'] satisfies OrderType[];
+// ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (c)): + delivery
+const ORDER_TYPES: readonly string[] = ['dine_in', 'takeaway', 'parking', 'delivery'] satisfies OrderType[];
 // A deal line has no item, so no 01a A-11 knobs; the engine never reads them (not an engine line, 03a :245). The
 // 01a v2.1 §5.2a item defaults stand in (03a §4.5: weight 100, max_early_ms 60 000, no late / carry limit).
 const DEAL_KNOBS = { weight_pct: 100, max_early_ms: 60_000, max_late_ms: null, max_carry_ms: null } as const;
@@ -57,7 +58,9 @@ function checkIds(input: SubmitInput): void {
 // §3.1: the order's engine identity. dine_in: the seating; takeaway: the order; parking: car_number_norm.
 function orderOf(input: SubmitInput, ctx: BuildSubmitCtx): ProposedOrder['order'] {
   // ⚠️ 02b v1.0.25 §3.1 Pickup time (R4, G-2): a takeaway's checked pickup (§3.2 step 2b); never another type's
-  const base = { order_type: input.order_type, follow_up: false, pickup_at_ms: input.order_type === 'takeaway' ? (input.pickup_at_ms ?? null) : null };
+  // ⚠️ 12 v1.4 §3.3 (02b row Q-1 (c)): a delivery's pickup = deliver_at − travel, set by SubmitOrder before the build
+  const pickup = input.order_type === 'takeaway' || input.order_type === 'delivery' ? (input.pickup_at_ms ?? null) : null;
+  const base = { order_type: input.order_type, follow_up: false, pickup_at_ms: pickup };
   switch (input.order_type) {
     case 'dine_in':
       if (input.seating_id === undefined) invalid('seating_id', 'dine_in needs seating_id');
@@ -68,8 +71,8 @@ function orderOf(input: SubmitInput, ctx: BuildSubmitCtx): ProposedOrder['order'
       if (input.parking === undefined) invalid('parking', 'parking needs car_number and car_type');
       return { ...base, table_id: null, table_key: `parking:${input.parking.car_number.toUpperCase().replace(/[\s-]/g, '')}` };
     case 'delivery':
-      // ⚠️ 12 v1.3 (02b v1.0.69 row Q-1 (c)): the delivery submit lands with 12 task 7b, behind the billing gate
-      return invalid('order_type', 'delivery orders are not taken yet');
+      // ⚠️ 12 v1.4 §2, §3.3 (02b row Q-1 (c), D4-m18): 'delivery:' + root; an addition takes its root's table_key
+      return { ...base, table_id: null, table_key: `delivery:${input.adds_to_order_id ?? input.order_id}` };
   }
 }
 
@@ -431,6 +434,48 @@ export const buildSubmit: BuildSubmit = (config, input, ctx) => {
       zoneCandidates.push(line.order_item_id);
     }
   });
+
+  // ⚠️ 12 v1.4 §3.4 CH-1, CR-3 (02b row Q-1 (e)): a delivery root's charge line, last — line_kind 'item', quantity 1, the
+  // charge of the other lines (Σ line_total_minor before discount, service charge and tax; a pending weight adds 0),
+  // no station (not an engine line, no ticket), not a ready item
+  if (input.delivery_charge !== undefined) {
+    const c = input.delivery_charge;
+    const amount = itemAdded.reduce((a, l) => a + (l.line_total_minor ?? 0), 0);
+    const price_minor = c.charge_of(amount);
+    itemAdded.push({
+      ...none,
+      order_id: input.order_id,
+      order_item_id: c.order_item_id,
+      line_kind: 'item',
+      item_id: c.item.item_id,
+      deal_id: null,
+      variant_group_id: null,
+      variant_group_name: null,
+      variant_name: null,
+      name: c.item.name,
+      category_id: c.item.category_id,
+      requires_weighing: false,
+      quantity: 1,
+      sale_unit: 'piece',
+      price_minor,
+      tax_class_id: c.item.tax_class_id,
+      station_id: null,
+      program_id: null,
+      stock_program_id: null,
+      program_cook_time_ms: null,
+      stock_program_cook_time_ms: null,
+      serve_mode: null,
+      prep_buffer_ms: null,
+      cook_time_ms: null,
+      stock_time_ms: null,
+      out_of_stock_behaviour: null,
+      stock_draws: [],
+      options: [],
+      line_total_minor: price_minor,
+      is_ready_item: false,
+      max_delay_ms: null,
+    });
+  }
 
   // 03a §4.2 / §3.5.5 (D8, D9), 01a A-9 / A-10: ⚠️ 03b v1.0.16 PT-R1: the line's point is the one routePoint picks for
   // its station and the order type (was: its station's point); the alternates are the station's rows allowing the order

@@ -153,6 +153,11 @@ export interface HubDeps {
   configClient?: ConfigClient;
   /** 07 §6.2: the cloud owner sync client (tests inject a fake). */
   ownerSyncClient?: OwnerSyncClient;
+  /**
+   * ⚠️ 12 v1.4 build gate (§11 task 7b; flipped on by task 10): delivery submits are refused `409 DELIVERY_DISABLED`
+   * until this answers true. Absent = false. Tests turn it on.
+   */
+  deliveryBillingReady?: () => boolean;
   testHooks?: {
     betweenGuardAndWriter?: () => Promise<void>;
     betweenVerifyAndWriter?: () => Promise<void>;

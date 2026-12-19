@@ -8,14 +8,14 @@
 // The key money is computed as §6.2a `keyBalances` computes it (the same open part, before pending voids). Config and
 // the staff directory are in memory.
 import { DomainError, type ComputeBillResult } from '@pos/domain';
+// the two leaf reads 02b's SubmitOrder also calls (a leaf module: orders → billing at load would be an import cycle)
+export { branchCanCredit, deliveryChargeLocked } from './delivery-locks.js';
 import type Database from 'better-sqlite3';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { VOID_KIND } from '../voids/contracts.js';
 import { billingAt, type BillOrderType } from './commands/ensure-bill.js';
 import { ruleInForce, type HubBilling } from './defaults.js';
 import { NONE_ADAPTER_KEY } from './fiscal/none.js';
-import { canCredit } from './fiscal/outbox.js';
-import { fiscalAdapterFor } from './fiscal/port.js';
 import { BILL_HOLD_JSON, liveHold, parseHold } from './hold.js';
 import { PRICING_HASH_SQL, pricedBilling, pricingOf } from './pricing.js';
 import { lineRows, NOT_IN_CORRECTIONS, OPEN_SPLIT_COLUMNS, openPart, type OpenPartBill, type Sum } from './queries/open-bills.js';
@@ -146,18 +146,6 @@ export function keyCashDue(db: Database.Database, bill_keys: readonly string[]):
   return out;
 }
 
-// 1: an order of the key billed, or a live payment on the key's live bill (non-closed, non-absorbed)
-const CHARGE_LOCKED = `SELECT
-  EXISTS (SELECT 1 FROM orders o WHERE o.bill_key = @bill_key AND o.billed_at IS NOT NULL)
-  OR EXISTS (SELECT 1 FROM bill_payments p JOIN bills b ON b.bill_id = p.bill_id
-             WHERE b.scope = 'key' AND b.table_key = @bill_key AND b.state <> 'closed' AND b.absorbed_into IS NULL
-               AND p.removed_at IS NULL)`;
-
-/** BL-0 (c) (12 CH-2): the key's delivery charge can no longer be re-priced; 1 statement. */
-export function deliveryChargeLocked(db: Database.Database, bill_key: string): boolean {
-  return (db.prepare(CHARGE_LOCKED).pluck().get({ bill_key }) as number) === 1;
-}
-
 /** R-46 / G-42, as `CloseSplit`'s fiscal snapshot: fiscalize for the order type ∧ after `switched_at` ∧ adapter ≠ none. */
 function fiscalRequired(billing: HubBilling, order_type: BillOrderType, now: number): boolean {
   const f = billing.settings.fiscal;
@@ -216,22 +204,4 @@ function blockerOf(r: KeyRow, billing: HubBilling, compute: ComputeBillResult, o
   const live = liveHold(parseHold(r.hold_json), o.now);
   if (live !== null && live.device_id !== o.device_id) return 'held_elsewhere';
   return null;
-}
-
-/**
- * BL-0 (e) (12 CH-5, D4-m8): can an invoice the branch issues now be credited — the snapshot `CloseSplit` freezes
- * today (the adapter's `capabilities.credit`, the rule in force's `credit_support`) through `canCredit`; a branch on the
- * `none` adapter credits locally → true. 1 statement (the billing day).
- */
-export function branchCanCredit(db: Database.Database): boolean {
-  const config = branchConfig();
-  const day = db.prepare('SELECT business_date FROM billing_day WHERE k = 1').pluck().get() as string | undefined; // 1
-  if (config === null || day === undefined || day === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
-  const { billing } = billingAt(config, day);
-  const adapter_key = billing.jurisdiction.adapter_key;
-  if (adapter_key === NONE_ADAPTER_KEY) return true;
-  const adapter = fiscalAdapterFor(adapter_key);
-  const rule = ruleInForce(billing, day);
-  if (adapter === null || rule === null) return false;
-  return canCredit({ capabilities: { ordering: adapter.capabilities.ordering, credit: adapter.capabilities.credit }, credit_support: rule.credit_support });
 }
