@@ -38,11 +38,12 @@ interface CustomerRow {
   name: string | null;
   primary_phone_key: string | null;
   archived_at: number | null;
+  blacklist_open: number;
 }
 
 /** 1 statement: the customer, or 404 / 409 archived (§6.1 common rules). */
 export function customerOrThrow(ctx: CommandCtx, customer_id: string): CustomerRow {
-  const row = ctx.tx.db.prepare('SELECT customer_id, name, primary_phone_key, archived_at FROM customers WHERE customer_id = ?').get(customer_id) as CustomerRow | undefined;
+  const row = ctx.tx.db.prepare('SELECT customer_id, name, primary_phone_key, archived_at, blacklist_open FROM customers WHERE customer_id = ?').get(customer_id) as CustomerRow | undefined;
   if (row === undefined) throw new DomainError('CUSTOMER_NOT_FOUND', { customer_id });
   if (row.archived_at !== null) throw new DomainError('CUSTOMER_ARCHIVED', { customer_id });
   return row;

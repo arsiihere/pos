@@ -48,7 +48,7 @@ export interface Reply {
 export interface CustomersHub {
   hub: TestHub;
   who(staffId: string): Who;
-  /** a `listed` cashier kiosk for this staff member (05a R-1; `blacklist-customer` is listed-only) */
+  /** (a cashier kiosk paired without a profile is `listed` by default) a `listed` cashier kiosk for this staff member (05a R-1; `blacklist-customer` is listed-only) */
   listed(staffId: string): Who;
   call(who: Who, type: string, payload: Record<string, unknown>, o?: { commandId?: string }): Promise<Reply>;
   counter: ReturnType<typeof statementCounter>;
