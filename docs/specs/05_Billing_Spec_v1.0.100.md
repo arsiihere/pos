@@ -7,3 +7,4 @@
 | Row | Change | Status |
 |---|---|---|
 | BL-7 | `serviceChargeRateFor(sc, 'delivery')` returns **0** for every scope (`every_bill`, `dine_in`, absent): no delivery bill opens with a rule service charge (owner 12-Q32, H4-M2). The owner Billing page hint "(never on delivery)" is client task 11. | Built (test 44, service-charge part). |
+| BL-4 (a) shifts fold | `SHIFTS_EVENT_TYPES` + `TripDispatched` (− `float_minor` on the payload's `shift_id`; none / 0 → no move), `RiderSettled` (+ `drawer_delta_minor` on `shift_id`), `RiderShortRepaid` (+ `amount_minor` on `shift_id`). Events only, rebuild = live. | Built (tests 25, 28 fold parts). |

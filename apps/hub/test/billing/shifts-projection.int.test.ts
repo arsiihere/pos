@@ -269,6 +269,9 @@ describe('[05 §5] shifts projection', () => {
         'PaymentAdded',
         'PaymentRemoved',
         'StrayCardChargeRecorded', // ⚠️ 05 v1.0.48 QB-1: a stray card charge counts in its shift's card line
+        'TripDispatched', // ⚠️ 12 v1.4 BL-4 (05 v1.0.100): float out
+        'RiderSettled', // ⚠️ 12 v1.4 BL-4: + drawer_delta_minor
+        'RiderShortRepaid', // ⚠️ 12 v1.4 BL-4: + amount
       ].sort(),
     );
     for (const t of ['BillOpened', 'BillReopened', 'InvoiceIssued', 'BusinessDayOpened']) expect(SHIFTS_EVENT_TYPES).not.toContain(t);
