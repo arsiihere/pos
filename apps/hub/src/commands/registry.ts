@@ -33,7 +33,9 @@ export interface CommandCtx {
 }
 
 /** 00 v1.6 §3.7 H-3: the only commands that may declare `permission: 'checked-in-handler'`. */
-export const HANDLER_CHECKED_COMMANDS = ['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen'] as const;
+// ⚠️ Changed by 12 v1.3 (row H-1, 00 HPA v1.23; D3-m3): + the rider's door commands, which check the rider or the
+// dispatcher in the handler (MarkDeliveryDelivered, MarkDeliveryCameBack task 8; RecordDoorPayment L)
+export const HANDLER_CHECKED_COMMANDS = ['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'RecordDoorPayment'] as const;
 
 /** 00 v1.6 §3.5 H-3: read-only context for `preRead` / `pinCheck` (built by the pipeline in 01d task 6). */
 export interface PreReadCtx {

@@ -43,6 +43,15 @@ describe('log redaction', () => {
     expect(logs).not.toContain(phone);
     expect(logs).not.toContain('Rashid');
   });
+
+  it('[12 row H-1] a delivery draft in the query string never reaches the logs', async () => {
+    const hub = await createTestHub();
+    cleanups.push(() => hub.close());
+    await hub.app.inject({ method: 'GET', url: `/queries/delivery-board?draft=${encodeURIComponent('House 12 Street 4')}&x=1` });
+    const logs = hub.logs();
+    expect(logs).toContain('draft=[Redacted]');
+    expect(logs).not.toContain('Street');
+  });
 });
 
 async function runSetup(): Promise<string[]> {

@@ -437,7 +437,8 @@ function statusCodeOf(error: unknown): number | undefined {
 
 // ⚠️ Changed by 13 v1.0 (row H-1, HPA v1.23): a typed phone or search text (`phone`, `q`) never reaches the request log.
 function redactQueryToken(url: string): string {
-  return url.replace(/([?&](?:t|device_token|session_token|phone|q)=)[^&]*/g, '$1[Redacted]');
+  // ⚠️ Changed by 12 v1.3 (row H-1): + draft (a delivery draft's address text in a query)
+  return url.replace(/([?&](?:t|device_token|session_token|phone|q|draft)=)[^&]*/g, '$1[Redacted]');
 }
 
 function redactHeaders(headers: FastifyRequest['headers']): Record<string, unknown> {

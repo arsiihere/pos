@@ -238,7 +238,7 @@ describe('command route', () => {
   });
 
   it('[00 H-3] the registry rejects checked-in-handler on a command not in HANDLER_CHECKED_COMMANDS', () => {
-    expect(HANDLER_CHECKED_COMMANDS).toEqual(['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen']);
+    expect(HANDLER_CHECKED_COMMANDS).toEqual(['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'RecordDoorPayment']); // ⚠️ 12 v1.3 H-1
     const registry = createCommandRegistry();
     expect(() => registry.register(handlerChecked('TestNoop2'))).toThrow(/HANDLER_CHECKED_COMMANDS/);
     expect(registry.byPath('test-noop2')).toBeUndefined();
