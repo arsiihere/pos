@@ -1,0 +1,533 @@
+import type { Permission } from '@pos/domain';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { navigate } from '../../../../../app/router';
+import { newUlid } from '../../../../../app/ulid';
+import type { HubError } from '../../../../../api/hub-admin';
+import { t, type MessageKey } from '../../../../../i18n';
+import { errorKey, fill } from '../../../../../i18n/en';
+import { timeText } from '../../../../alerts/labels';
+import { Dialog, Ico } from '../../../../alerts/ui';
+import { billingApi } from '../../../../billing/api';
+import { useShell } from '../../../shell/hooks';
+import type { Shell } from '../../../shell/hooks';
+import type { OrderViewBody, SeatingLine } from '../../contracts';
+import { useLiveRefetch } from '../../lists/OpenOrders';
+import { MONEY_DIR, money } from '../../money';
+import { groupParts } from '../../view/parts';
+import { isServed } from '../../view/stage';
+import { orderErrorKey, type LineOrder } from '../../view/LineActions';
+import { billFact, readyNow } from '../../takeaway/TokenView';
+import { TkRemove } from '../../takeaway/TkRemove';
+import { TkIco } from '../../takeaway/icons';
+import { ltr } from '../../sheets/TkSheetParts';
+import '../../takeaway/styles';
+import { deliveryDetailApi } from './api';
+import { actionsOf, addressPreview, CAME_BACK_REASONS, chargePresets, stateOf, type BoardDelivery, type CameBackReason, type Offer, type WhyNot } from './model';
+
+// 12 v1.4 §8, §11 task 11 (design round, owner 2026-12-20; frames DeliveryReady 1920 / 800, DeliveryOut, DeliveryNotPaid,
+// CameBack, CameBackWhy, ChangeAddress, CancelDelivery, DeliveryCharge): one delivery, opened from the board — the takeaway
+// drawer's shape (`tk-drawer`, the token view's facts and item rows) with the delivery's own facts and actions.
+// Data: its Q1 `delivery-board` row (state, area, pay plan, paid, cash due, promise, late, readiness, rider, trip),
+// the root's `order-view`, the root's bill (05). Actions: #3 Delivered, #4 Came back (+ blacklist for a holder of
+// `blacklist-customer`), #5 address, #6 charge (manager), cancel through the takeaway Remove dialog (D-5; D-6 waits for
+// task 9), Add items (02b `adds_to_order_id`) through the order screen. What the hub would refuse is greyed with why
+// (G-B22); the hub's refusal stays the guard.
+// Waits for 12 v1.5 (GAPS-board): the customer's name, address, landmark, phone and "Taken by" (G-B1, G-B8, G-B9), "pays
+// with" (G-B10), Print slip again (G-B11), Collect at the door instead (G-B12), "Back for n min" (G-B2). Nothing of
+// those is shown until the hub gives it.
+
+export interface DeliveryDrawerProps {
+  order_id: string;
+  onClose(): void;
+  /** the board's Send (a Ready or came-back delivery); absent = not offered here */
+  onSend?: ((row: BoardDelivery) => void) | undefined;
+  /** the order screen's Add items for this delivery; absent = Add items not offered */
+  onAddItems?: ((row: BoardDelivery) => void) | undefined;
+}
+
+/** A hub refusal's words: the delivery codes' own text, else the order screens' (02b) mapping. */
+export function deliveryErrorKey(error: HubError): MessageKey {
+  if (error.kind === 'api' && error.code.startsWith('DELIVERY_')) return errorKey(error.code);
+  return orderErrorKey(error);
+}
+
+const WHY: Record<Exclude<WhyNot, null>, MessageKey> = {
+  out: 'dd.why.out',
+  delivered: 'dd.why.delivered',
+  came_back: 'dd.why.came_back',
+  paid: 'dd.why.paid',
+  manager: 'dd.why.manager',
+};
+
+const STATE: Record<ReturnType<typeof stateOf>['key'], MessageKey> = {
+  kitchen: 'dd.state.kitchen',
+  ready: 'dd.state.ready',
+  out: 'dd.state.out',
+  came_back: 'dd.state.came_back',
+  delivered: 'dd.state.delivered',
+};
+
+function OfferButton({ offer, label, icon, onClick, data }: { offer: Offer; label: MessageKey; icon?: 'plus' | 'trash' | 'cash' | 'note'; onClick(): void; data: string }) {
+  if (!offer.show) return null;
+  const off = offer.why !== null;
+  return (
+    <button type="button" className="tk-btn" aria-disabled={off} data-dd={data} onClick={() => !off && onClick()}>
+      {icon !== undefined && <TkIco name={icon} />}
+      <span className="col">
+        <span>{t(label)}</span>
+        {off && <small data-why={offer.why}>{t(WHY[offer.why!])}</small>}
+      </span>
+    </button>
+  );
+}
+
+function lineChip(l: SeatingLine): MessageKey {
+  if (isServed(l)) return 'v.given';
+  if (readyNow(l)) return 'v.ready';
+  if (l.stage === 'cooking') return 'v.cooking';
+  return 'v.waiting';
+}
+
+export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: DeliveryDrawerProps) {
+  const shell = useShell();
+  const shellRef = useRef(shell);
+  shellRef.current = shell;
+  const offset = shell.clock.utcOffsetMs;
+  const [row, setRow] = useState<BoardDelivery | null>(null);
+  const [gone, setGone] = useState(false);
+  const [order, setOrder] = useState<OrderViewBody | null>(null);
+  const [bill, setBill] = useState<ReturnType<typeof billFact> | null>(null);
+  const [sheet, setSheet] = useState<'came_back' | 'address' | 'charge' | 'cancel' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const request = useRef(0);
+  const load = useCallback(async () => {
+    const mine = ++request.current;
+    const s = shellRef.current;
+    const [board, view, b] = await Promise.all([deliveryDetailApi(s.api).board(), s.orders.orderView(order_id), billingApi(s.api).bill({ order_id })]);
+    if (mine !== request.current) return;
+    if (board.ok) {
+      const found = board.data.deliveries.find((d) => d.order_id === order_id) ?? null;
+      setRow(found);
+      setGone(found === null);
+    }
+    setOrder(view.ok && view.data.kind === 'order' ? view.data.order : null);
+    setBill(b.ok ? billFact(b.data) : null);
+  }, [order_id]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useLiveRefetch(shell.live, () => void load());
+
+  const snapshot = (shell.config as typeof shell.config | undefined)?.snapshot() ?? null;
+  const delivery = snapshot?.delivery ?? null;
+  const chargeItemId = delivery?.charge_item?.item_id ?? null;
+  const lines = useMemo(() => groupParts(order?.lines ?? []).filter((l) => l.line_kind !== 'deal' && l.line_kind !== 'option_child' && l.live_units > 0), [order]);
+  const chargeLine = lines.find((l) => l.item_id !== null && l.item_id === chargeItemId) ?? null;
+  const food = lines.filter((l) => l !== chargeLine);
+
+  const fail = (error: HubError) => {
+    shellRef.current.toasts.show({ text: t(deliveryErrorKey(error)), tone: 'warn' });
+    if (error.kind === 'api') void load();
+  };
+  const run = async (go: () => Promise<{ ok: true } | { ok: false; error: HubError }>, done: string) => {
+    if (busy) return false;
+    setBusy(true);
+    try {
+      const answer = await go();
+      if (!answer.ok) {
+        fail(answer.error);
+        return false;
+      }
+      shellRef.current.toasts.show({ text: done, tone: 'ok' });
+      void load();
+      return true;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (row === null) {
+    return (
+      <>
+        <button type="button" className="tk-scrim--fixed" aria-label={t('common.close')} onClick={onClose} />
+        <section className="tk-drawer" role="dialog" aria-modal="true" aria-label={t('dd.charge')}>
+          <div className="tk-drawer__h">
+            <button type="button" className="tk-x" aria-label={t('common.close')} onClick={onClose}>
+              <Ico name="x" />
+            </button>
+          </div>
+          <div className="tk-drawer__b">{gone && <p className="tk-msg" role="status">{t('dd.gone')}</p>}</div>
+        </section>
+      </>
+    );
+  }
+
+  const st = stateOf(row);
+  const acts = actionsOf(row, (p) => shell.permissions.allowed(p as Permission));
+  const d = row.token_label;
+  const api = deliveryDetailApi(shell.api);
+  const chargeLocked = bill?.paid === true || (chargeLine !== null && chargeLine.comped_units > 0);
+  // the remove / void sheets only branch on dine-in (a seating); a delivery is a counter order there, as takeaway (the
+  // client OrderType gains 'delivery' with the order screen's delivery arm)
+  const lineOrder: LineOrder | null = order === null ? null : { order_id: order.order_id, order_type: 'takeaway', ident: d, billed: order.billed, lines: groupParts(order.lines) };
+  const amountMinor = food.reduce((n, l) => n + (l.line_total_minor === null || l.units === 0 ? 0 : Math.round((l.line_total_minor * l.live_units) / l.units)), 0);
+  const fullScreen = shell.phone || shell.portrait;
+
+  return (
+    <>
+      {!fullScreen && <button type="button" className="tk-scrim--fixed" aria-label={t('common.close')} onClick={onClose} />}
+      <section className={fullScreen ? 'tk-drawer tk-drawer--phone' : 'tk-drawer'} role="dialog" aria-modal="true" aria-label={d} data-delivery={row.order_id} data-state={row.state}>
+        <div className="tk-drawer__h">
+          <span className="tk-tv__tok" dir="ltr">
+            {d}
+          </span>
+          <div className="tk-tv__who">
+            <b dir="auto">{row.area_name}</b>
+            {order !== null && <small>{fill(t('v.placed'), { t: timeText(order.placed_at, offset), who: order.placed_by.name ?? '—' })}</small>}
+          </div>
+          <button type="button" className="tk-x" aria-label={t('common.close')} onClick={onClose}>
+            <Ico name="x" />
+          </button>
+        </div>
+        <div className="tk-drawer__b">
+          <div className="tk-facts">
+            <div className="tk-fact" data-fact="state">
+              <b>{st.key === 'kitchen' && st.ready !== null ? fill(t('dd.state.kitchen_n'), { n: String(st.ready.n), m: String(st.ready.m) }) : t(STATE[st.key])}</b>
+            </div>
+            <div className={row.late ? 'tk-fact tk-fact--late' : 'tk-fact'} data-fact="door">
+              <small>
+                {t('dd.door_by')}
+                {row.late && <span className="tk-chip tk-chip--danger">{t('dd.late')}</span>}
+              </small>
+              <b dir="ltr">{timeText(row.promised_at, offset)}</b>
+            </div>
+            <div className={`tk-fact ${row.paid ? 'tk-fact--paid' : 'tk-fact--due'}`} data-fact="money">
+              <small>{row.pay_plan === 'cod' && !row.paid ? t('dd.collect') : t('dd.total')}</small>
+              <b>
+                {row.paid ? (
+                  t('dd.paid')
+                ) : row.pay_plan === 'cod' ? (
+                  <span dir={MONEY_DIR}>{money(row.cash_due_minor)}</span>
+                ) : (
+                  t('dd.not_paid')
+                )}
+              </b>
+            </div>
+            <div className="tk-fact" data-fact="rider">
+              <small>{t('dd.rider')}</small>
+              <b dir="auto">{row.rider?.name ?? '—'}</b>
+            </div>
+          </div>
+          {row.state === 'came_back' && row.came_back_reason !== undefined && (
+            <div className="tk-banner tk-banner--warn" role="status" data-came-back={row.came_back_reason}>
+              <span>{(CAME_BACK_REASONS as readonly string[]).includes(row.came_back_reason) ? t(`dd.reason.${row.came_back_reason as CameBackReason}`) : row.came_back_reason}</span>
+            </div>
+          )}
+          <div className="col">
+            {food.map((l) => (
+              <div key={l.order_item_id} className={isServed(l) ? 'tk-il tk-il--done' : 'tk-il'} data-line={l.order_item_id}>
+                <span className="tk-il__q num" dir="ltr">
+                  {l.live_units}
+                </span>
+                <div className="tk-il__n">
+                  <b>
+                    <bdi>{l.name}</bdi>
+                  </b>
+                </div>
+                <span className="tk-chip">{t(lineChip(l))}</span>
+                {l.line_total_minor !== null && (
+                  <span className="num" dir={MONEY_DIR}>
+                    {money(l.units === 0 ? 0 : Math.round((l.line_total_minor * l.live_units) / l.units))}
+                  </span>
+                )}
+              </div>
+            ))}
+            {chargeLine !== null && (
+              <div className="tk-il" data-line="charge">
+                <span className="tk-il__q" />
+                <div className="tk-il__n">
+                  <b>{chargeLine.name}</b>
+                </div>
+                <span className="num" dir={MONEY_DIR}>
+                  {money(chargeLine.line_total_minor ?? 0)}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="tk-drawer__f">
+          {acts.delivered.show && (
+            <div className="tk-grid2">
+              <button type="button" className="tk-btn tk-btn--lg" data-dd="came_back" disabled={busy} onClick={() => setSheet('came_back')}>
+                {t('dd.came_back')}
+              </button>
+              <button
+                type="button"
+                className="tk-btn tk-btn--xl tk-btn--ok"
+                data-dd="delivered"
+                disabled={busy}
+                onClick={() => void run(() => api.delivered({ order_id: row.order_id, trip_id: row.trip_id! }), fill(t('dd.done.delivered'), { d }))}
+              >
+                <TkIco name="check" />
+                {t('dd.delivered')}
+              </button>
+            </div>
+          )}
+          {onSend !== undefined && (st.key === 'ready' || st.key === 'came_back') && shell.permissions.allowed('dispatch-delivery') && (
+            <button type="button" className="tk-btn tk-btn--xl tk-btn--primary" data-dd="send" onClick={() => onSend(row)}>
+              {t('dd.state.out')}
+            </button>
+          )}
+          <div className="tk-grid3">
+            {onAddItems !== undefined && <OfferButton offer={acts.add} label="dd.add" icon="plus" data="add" onClick={() => onAddItems(row)} />}
+            <OfferButton offer={acts.address} label="dd.address" icon="note" data="address" onClick={() => setSheet('address')} />
+            {delivery !== null && <OfferButton offer={acts.charge} label="dd.charge" icon="cash" data="charge" onClick={() => setSheet('charge')} />}
+            <OfferButton offer={acts.cancel} label="dd.cancel" icon="trash" data="cancel" onClick={() => setSheet('cancel')} />
+          </div>
+        </div>
+      </section>
+      {sheet === 'came_back' && (
+        <CameBackSheet
+          d={d}
+          canBlacklist={shell.permissions.allowed('blacklist-customer')}
+          busy={busy}
+          onClose={() => setSheet(null)}
+          onGo={async (reason, note, blacklist) => {
+            const ok = await run(
+              () =>
+                api.cameBack({
+                  order_id: row.order_id,
+                  trip_id: row.trip_id!,
+                  came_back_id: newUlid(shellRef.current.clock.nowMs()),
+                  reason,
+                  ...(note === '' ? {} : { note }),
+                  ...(blacklist ? { blacklist: true } : {}),
+                }),
+              fill(t('dd.cb.done'), { d }),
+            );
+            if (ok) setSheet(null);
+          }}
+        />
+      )}
+      {sheet === 'address' && delivery !== null && (
+        <AddressSheet
+          shell={shell}
+          d={d}
+          row={row}
+          amountMinor={amountMinor}
+          chargeLocked={chargeLocked}
+          busy={busy}
+          onClose={() => setSheet(null)}
+          onGo={async (area_id, address_text, landmark) => {
+            const ok = await run(() => api.setAddress({ order_id: row.order_id, area_id, address_text, landmark }), fill(t('dd.addr.done'), { d }));
+            if (ok) setSheet(null);
+          }}
+        />
+      )}
+      {sheet === 'charge' && delivery !== null && (
+        <ChargeSheet
+          d={d}
+          presets={chargePresets(delivery.charge_rules, delivery.default_charge_minor)}
+          current={chargeLine?.line_total_minor ?? null}
+          busy={busy}
+          onClose={() => setSheet(null)}
+          onGo={async (amount_minor, reason) => {
+            if (busy) return;
+            setBusy(true);
+            try {
+              const answer = await api.setCharge({ order_id: row.order_id, note_id: newUlid(shellRef.current.clock.nowMs()), amount_minor, reason });
+              if (!answer.ok) return fail(answer.error);
+              shellRef.current.toasts.show({ text: answer.data.changed ? fill(t('dd.ch.done'), { d }) : t('dd.ch.same'), tone: 'ok' });
+              setSheet(null);
+              void load();
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      )}
+      {sheet === 'cancel' && lineOrder !== null && (
+        <TkRemove
+          ident={d}
+          orders={[lineOrder]}
+          bill={bill === null ? null : { paid: bill.paid, amount_minor: bill.amount_minor }}
+          onClose={() => setSheet(null)}
+          onDone={() => {
+            setSheet(null);
+            void load();
+          }}
+          onChanged={() => void load()}
+          onBill={() => navigate(`/bill?order_id=${encodeURIComponent(row.order_id)}`)}
+        />
+      )}
+    </>
+  );
+}
+
+/** 12 #4 D-4 (frame CameBackWhy): the reason, a note (needed for Other), and the blacklist for a holder of it. */
+export function CameBackSheet(p: { d: string; canBlacklist: boolean; busy: boolean; onClose(): void; onGo(reason: CameBackReason, note: string, blacklist: boolean): void }) {
+  const [reason, setReason] = useState<CameBackReason | null>(null);
+  const [note, setNote] = useState('');
+  const [blacklist, setBlacklist] = useState(false);
+  const trimmed = note.trim();
+  const ready = reason !== null && (reason !== 'other' || trimmed !== '') && !p.busy;
+  return (
+    <Dialog sheet={false} labelledBy="dd-cb-t" onClose={p.onClose} className="dlg--w tk-dlg dd-sheet dd-sheet--came_back">
+      <h2 id="dd-cb-t" className="tk-dlg__t">
+        {fill(t('dd.cb.title'), { d: ltr(p.d) })}
+      </h2>
+      <div className="row wrap" role="group" aria-labelledby="dd-cb-t">
+        {CAME_BACK_REASONS.map((r) => (
+          <button key={r} type="button" className="tk-chip" aria-pressed={reason === r} data-reason={r} onClick={() => setReason(r)}>
+            {t(`dd.reason.${r}`)}
+          </button>
+        ))}
+      </div>
+      <label className="col">
+        <span>{t('dd.cb.note')}</span>
+        <input type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} data-dd-note="" />
+      </label>
+      {p.canBlacklist && (
+        <label className="row">
+          <input type="checkbox" checked={blacklist} onChange={(e) => setBlacklist(e.target.checked)} data-dd-blacklist="" />
+          <span>{t('dd.cb.blacklist')}</span>
+        </label>
+      )}
+      <div className="tk-dlg__acts">
+        <button type="button" className="tk-btn" onClick={p.onClose}>
+          {t('common.cancel')}
+        </button>
+        <button type="button" className="tk-btn tk-btn--primary" aria-disabled={!ready} data-dd-go="" onClick={() => ready && p.onGo(reason!, trimmed, blacklist)}>
+          {t('dd.cb.go')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** An address the slip printer can print: owner 12-Q40 (6) — English letters only (no Urdu / Arabic script). */
+export const printable = (s: string): boolean => !/\p{Script=Arabic}/u.test(s);
+
+/** 12 #5 D-7 (frame ChangeAddress): area, house and street, landmark; the new charge and door time before Save (G-B23). */
+export function AddressSheet(p: { shell: Shell; d: string; row: BoardDelivery; amountMinor: number; chargeLocked: boolean; busy: boolean; onClose(): void; onGo(area_id: string, address_text: string, landmark: string | null): void }) {
+  const delivery = (p.shell.config as typeof p.shell.config | undefined)?.snapshot()?.delivery ?? null;
+  const areas = (delivery?.areas ?? []).filter((a) => a.is_active).sort((a, b) => a.sort - b.sort);
+  const current = areas.find((a) => a.name === p.row.area_name)?.area_id ?? '';
+  const [area, setArea] = useState(current);
+  const [text, setText] = useState('');
+  const [landmark, setLandmark] = useState('');
+  const offset = p.shell.clock.utcOffsetMs;
+  const preview =
+    delivery === null || area === ''
+      ? null
+      : addressPreview({ delivery, from_area_name: p.row.area_name, to_area_id: area, amount_minor: p.amountMinor, promised_at: p.row.promised_at, came_back: p.row.state === 'came_back', now: p.shell.clock.nowMs(), charge_locked: p.chargeLocked });
+  const english = printable(text) && printable(landmark);
+  const ready = area !== '' && text.trim() !== '' && english && !p.busy;
+  return (
+    <Dialog sheet={false} labelledBy="dd-addr-t" onClose={p.onClose} className="dlg--w tk-dlg dd-sheet dd-sheet--address">
+      <h2 id="dd-addr-t" className="tk-dlg__t">
+        {fill(t('dd.addr.title'), { d: ltr(p.d) })}
+      </h2>
+      <label className="col">
+        <span>{t('dd.addr.area')}</span>
+        <select value={area} onChange={(e) => setArea(e.target.value)} data-dd-area="">
+          {areas.map((a) => (
+            <option key={a.area_id} value={a.area_id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="col">
+        <span>{t('dd.addr.text')}</span>
+        <input type="text" maxLength={200} value={text} onChange={(e) => setText(e.target.value)} data-dd-text="" />
+      </label>
+      <label className="col">
+        <span>{t('dd.addr.landmark')}</span>
+        <input type="text" maxLength={100} value={landmark} onChange={(e) => setLandmark(e.target.value)} data-dd-landmark="" />
+      </label>
+      {!english && (
+        <p className="tk-hint" role="alert" data-dd-english="">
+          {t('dd.addr.english')}
+        </p>
+      )}
+      {preview !== null && (
+        <div className="tk-facts" data-dd-preview="">
+          <div className="tk-fact">
+            <small>{t('dd.addr.new_charge')}</small>
+            <b dir={MONEY_DIR}>{preview.charge_minor === null ? t('dd.addr.charge_kept') : money(preview.charge_minor)}</b>
+          </div>
+          <div className="tk-fact">
+            <small>{t('dd.addr.door_by')}</small>
+            <b dir="ltr">{timeText(preview.door_at, offset)}</b>
+          </div>
+        </div>
+      )}
+      <div className="tk-dlg__acts">
+        <button type="button" className="tk-btn" onClick={p.onClose}>
+          {t('common.cancel')}
+        </button>
+        <button type="button" className="tk-btn tk-btn--primary" aria-disabled={!ready} data-dd-go="" onClick={() => ready && p.onGo(area, text.trim(), landmark.trim() === '' ? null : landmark.trim())}>
+          {t('dd.addr.save')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Rupees typed → minor units; null when not a whole, non-negative amount. */
+export function rupeesToMinor(s: string): number | null {
+  const v = s.trim().replace(/,/g, '');
+  if (!/^\d{1,7}$/.test(v)) return null;
+  return Number(v) * 100;
+}
+
+/** 12 #6 CH-2 (frame DeliveryCharge): Free / a preset from the rules / an amount, and why (1–100 chars). */
+export function ChargeSheet(p: { d: string; presets: number[]; current: number | null; busy: boolean; onClose(): void; onGo(amount_minor: number, reason: string): void }) {
+  const [amount, setAmount] = useState<number | null>(p.current);
+  const [typed, setTyped] = useState('');
+  const [reason, setReason] = useState('');
+  const typedMinor = typed === '' ? null : rupeesToMinor(typed);
+  const value = typed === '' ? amount : typedMinor;
+  const ready = value !== null && reason.trim() !== '' && !p.busy;
+  return (
+    <Dialog sheet={false} labelledBy="dd-ch-t" onClose={p.onClose} className="dlg--w tk-dlg dd-sheet dd-sheet--charge">
+      <h2 id="dd-ch-t" className="tk-dlg__t">
+        {fill(t('dd.ch.title'), { d: ltr(p.d) })}
+      </h2>
+      <div className="row wrap" role="group" aria-labelledby="dd-ch-t">
+        {p.presets.map((m) => (
+          <button
+            key={m}
+            type="button"
+            className="tk-chip"
+            aria-pressed={typed === '' && amount === m}
+            data-preset={m}
+            onClick={() => {
+              setTyped('');
+              setAmount(m);
+            }}
+          >
+            {m === 0 ? t('dd.ch.free') : <span dir={MONEY_DIR}>{money(m)}</span>}
+          </button>
+        ))}
+      </div>
+      <label className="col">
+        <span>{t('dd.ch.amount')}</span>
+        <input type="text" inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} data-dd-amount="" dir="ltr" />
+      </label>
+      <label className="col">
+        <span>{t('dd.ch.why')}</span>
+        <input type="text" maxLength={100} value={reason} onChange={(e) => setReason(e.target.value)} data-dd-reason="" />
+      </label>
+      <div className="tk-dlg__acts">
+        <button type="button" className="tk-btn" onClick={p.onClose}>
+          {t('common.cancel')}
+        </button>
+        <button type="button" className="tk-btn tk-btn--primary" aria-disabled={!ready} data-dd-go="" onClick={() => ready && p.onGo(value!, reason.trim())}>
+          {t('dd.ch.save')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
