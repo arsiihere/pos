@@ -161,11 +161,21 @@ export async function runBackup(d: BackupRunDeps, plan: RunPlan): Promise<RunRes
   }
   if (plan.usb) {
     let pair = source;
-    if (pair === null && result.local === null) pair = newerLocalPair(d);
-    if (pair === null && result.local === null) return result; // the stick already holds the newest local pair
+    let root: string | null | undefined;
     try {
+      if (pair === null && result.local === null) {
+        pair = newerLocalPair(d);
+        if (pair === null) {
+          // v0.22 BR-24: before "already on USB", look on the stick (a replaced, empty stick gets the pair)
+          const missing = newestLocalPair(d);
+          if (missing === null) return result;
+          root = await d.host.findBackupVolume();
+          if (root === null || onStick(root, missing)) return result; // the stick already holds the newest local pair
+          pair = missing;
+        }
+      }
       if (pair === null) throw new BackupError('local_failed');
-      const dir = await copyToUsb(d, pair);
+      const dir = await copyToUsb(d, pair, root);
       result.usb = { ok: true, file: `${pair.stem}.sqlite.enc` };
       completed(d, 'usb', pair, dir);
     } catch (error) {
@@ -245,9 +255,21 @@ function pairConfig(c: HubConfig): Record<string, unknown> {
 /** A22a: the newest good local pair, when it is newer than the stick's and both its files are still there. */
 function newerLocalPair(d: BackupRunDeps): Pair | null {
   const l = d.ledger();
+  if (l.facts.usb.pairAt !== null && l.facts.local.pairAt !== null && l.facts.usb.pairAt >= l.facts.local.pairAt) return null;
+  return newestLocalPair(d);
+}
+
+/** v0.22 BR-24: both files of the pair are in the stick's folder */
+function onStick(root: string, pair: Pair): boolean {
+  const dir = join(root, USB_FOLDER);
+  return existsSync(join(dir, `${pair.stem}.sqlite.enc`)) && existsSync(join(dir, `${pair.stem}.config.enc`));
+}
+
+/** the newest good local pair when both its files are still there */
+function newestLocalPair(d: BackupRunDeps): Pair | null {
+  const l = d.ledger();
   const local = l.facts.local;
   if (local.file === null || local.pairAt === null) return null;
-  if (l.facts.usb.pairAt !== null && l.facts.usb.pairAt >= local.pairAt) return null;
   const entry = [...l.completed.local].reverse().find((c) => c.file === local.file)!;
   const stem = local.file.replace(/\.sqlite\.enc$/, '');
   const dir = d.config.backup_dir;
@@ -255,8 +277,8 @@ function newerLocalPair(d: BackupRunDeps): Pair | null {
   return { dir, stem, max_seq: entry.max_seq, bytes: entry.bytes };
 }
 
-async function copyToUsb(d: BackupRunDeps, pair: Pair): Promise<string> {
-  const root = await d.host.findBackupVolume();
+async function copyToUsb(d: BackupRunDeps, pair: Pair, found?: string | null): Promise<string> {
+  const root = found === undefined ? await d.host.findBackupVolume() : found;
   if (root === null) throw new BackupError('not_found');
   const dir = join(root, USB_FOLDER);
   mkdirSync(dir, { recursive: true });
