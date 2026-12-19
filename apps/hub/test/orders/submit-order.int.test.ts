@@ -725,12 +725,12 @@ describe('02b SubmitOrder (§6.1, §3.2)', () => {
     expect((await submit(signIn('S_CASHIER'), takeaway('N3', [item('N3L', FX.naan)]))).result!.token).toBe(2);
   });
 
-  it('[02b §3.2 step 10] takeaway contact → OrderContactSet last (O17), digits only; OrderPlaced has has_phone, no contact; parking phone alone', async () => {
+  it('[02b §3.2 step 10] takeaway contact → OrderContactSet last of the order stream (O17; ⚠️ Changed by 13 v1.0, 02b row Q-2: then the customer link), digits only; OrderPlaced has has_phone, no contact; parking phone alone', async () => {
     await setUp();
     const cashier = signIn('S_CASHIER');
     const r = await submit(cashier, takeaway('O1', [item('L1', FX.naan)], { takeaway: { customer_name: 'Ahmed', phone: '0300-123 4567' } }));
     expect(r.status).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['OrderPlaced', 'ItemAdded', 'OrderContactSet']);
+    expect(r.events.map((e) => e.event_type)).toEqual(['OrderPlaced', 'ItemAdded', 'OrderContactSet', 'CustomerCreated', 'OrderCustomerLinked']);
     expect(r.events[2]).toMatchObject({ stream_type: 'order', stream_id: 'O1', payload: { order_id: 'O1', customer_name: 'Ahmed', phone: '03001234567' } });
     const placed = r.events[0]!.payload;
     expect(placed.has_phone).toBe(true);
@@ -745,7 +745,7 @@ describe('02b SubmitOrder (§6.1, §3.2)', () => {
     expect(name.events.at(-1)!.payload).toEqual({ order_id: 'O2', customer_name: 'Sana', phone: null });
     expect(name.events[0]!.payload.has_phone).toBe(false);
     const park = await submit(cashier, { order_id: 'O3', order_type: 'parking', parking: { car_number: 'ABC 1', car_type: 'sedan', phone: '923001234567' }, lines: [item('L3', FX.naan)] });
-    expect(park.events.at(-1)!.payload).toEqual({ order_id: 'O3', customer_name: null, phone: '923001234567' });
+    expect(park.events.find((e) => e.event_type === 'OrderContactSet')!.payload).toEqual({ order_id: 'O3', customer_name: null, phone: '923001234567' }); // 02b row Q-2: the customer link follows
     const bare = await submit(cashier, takeaway('O4', [item('L4', FX.naan)]));
     expect(bare.events.map((e) => e.event_type)).toEqual(['OrderPlaced', 'ItemAdded']);
     for (const phone of ['12345', '12345678901234', 'call me']) {
@@ -1641,5 +1641,57 @@ describe('[02b DN-2, 02a DN-G2] SubmitOrder { open_table }', () => {
     expect(r.error).toEqual({ code: 'PERMISSION_DENIED', details: { reason: 'outside_scope', table_ids: [FX.table] } });
     expect(seatings()).toEqual([]);
     expect((await submit(signIn('S_FLOORED'), firstSend('F2', [item('L2', FX.naan)]))).status).toBe(200);
+  });
+});
+
+// ⚠️ Changed by 13 v1.0 (02b v1.0.68 row Q-2; 13 v1.1 §3.4): find-or-create the customer at submit; 13 tests 14, 15.
+describe('[02b row Q-2] [13 #14] [13 #15] SubmitOrder links the customer', () => {
+  const customers = () => hub.deps.db.prepare('SELECT customer_id, name FROM customers ORDER BY customer_id').all() as Array<{ customer_id: string; name: string | null }>;
+  const customerEvents = (r: Reply) => r.events.filter((e) => e.stream_type === 'customer').map((e) => e.event_type);
+
+  it('[13 #14] new phone → CustomerCreated + OrderCustomerLinked right after OrderContactSet; known → link only; a typed name fills an empty name, never overwrites; no phone → none; + 1 handler statement', async () => {
+    await setUp();
+    const cashier = signIn('S_CASHIER');
+    const counted = countHandle();
+    const none = await submit(cashier, takeaway('T0', [item('L0', FX.naan)], { takeaway: { customer_name: 'Ahmed' } }));
+    const fresh = await submit(cashier, takeaway('T1', [item('L1', FX.naan)], { takeaway: { phone: '0300 1234567' } }));
+    const named = await submit(cashier, takeaway('T2', [item('L2', FX.naan)], { takeaway: { customer_name: 'Ahmed', phone: '+923001234567' } }));
+    const kept = await submit(cashier, takeaway('T3', [item('L3', FX.naan)], { takeaway: { customer_name: 'bhai', phone: '03001234567' } }));
+    const known = await submit(cashier, takeaway('T4', [item('L4', FX.naan)], { takeaway: { phone: '03001234567' } }));
+    counted.restore();
+    expect(customerEvents(none)).toEqual([]);
+    const types = fresh.events.map((e) => e.event_type);
+    expect(types.slice(types.indexOf('OrderContactSet'))).toEqual(['OrderContactSet', 'CustomerCreated', 'OrderCustomerLinked']);
+    const id = customers()[0]!.customer_id;
+    expect(fresh.events.find((e) => e.event_type === 'CustomerCreated')!.payload).toEqual({ customer_id: id, name: null, phone: '03001234567', source: 'order', order_id: 'T1' });
+    expect(customerEvents(named)).toEqual(['CustomerNameSet', 'OrderCustomerLinked']);
+    expect(customerEvents(kept)).toEqual(['OrderCustomerLinked']);
+    expect(customerEvents(known)).toEqual(['OrderCustomerLinked']);
+    expect(customers()).toEqual([{ customer_id: id, name: 'Ahmed' }]);
+    expect(hub.deps.db.prepare('SELECT order_id FROM customer_orders WHERE customer_id = ? ORDER BY order_id').pluck().all(id)).toEqual(['T1', 'T2', 'T3', 'T4']);
+    const [base, ...withPhone] = counted.calls;
+    expect(withPhone).toEqual([base! + 1, base! + 1, base! + 1, base! + 1]);
+  });
+
+  it('[13 #14] with print_slip the customer events are in the same appended batch, before the slip job', async () => {
+    await setUp();
+    const r = await submit(signIn('S_CASHIER'), takeaway('T1', [item('L1', FX.naan)], { takeaway: { phone: '03001234567', print_slip: true } }));
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(customerEvents(r)).toEqual(['CustomerCreated', 'OrderCustomerLinked']);
+    const seqs = hub.deps.db.prepare("SELECT event_type, seq FROM events WHERE event_type IN ('OrderPlaced', 'OrderCustomerLinked')").all() as Array<{ seq: number }>;
+    expect(seqs).toHaveLength(2);
+  });
+
+  it('[13 #15] a failure after the customer drafts rolls the whole submit back', async () => {
+    await setUp();
+    const cashier = signIn('S_CASHIER');
+    const before = eventCount();
+    hub.deps.db.exec("CREATE TEMP TRIGGER fail_link BEFORE INSERT ON customer_orders BEGIN SELECT RAISE(ABORT, 'forced'); END");
+    const r = await submit(cashier, takeaway('T1', [item('L1', FX.naan)], { takeaway: { phone: '03001234567' } }));
+    hub.deps.db.exec('DROP TRIGGER fail_link');
+    expect(r.status).toBe(500);
+    expect(eventCount()).toBe(before);
+    expect(customers()).toEqual([]);
+    expect(hub.deps.db.prepare("SELECT COUNT(*) FROM orders WHERE order_id = 'T1'").pluck().get()).toBe(0);
   });
 });

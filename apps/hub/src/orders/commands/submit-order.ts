@@ -4,6 +4,7 @@ import type { BranchConfig, EventDraft, ItemAddedPayload, OrderPlacedPayload } f
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { linkCustomerAtSubmit } from '../../customers/exports.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { readyAtAccept } from '../ready-at-accept.js';
 import { queueTakeawaySlipOnSubmit, type SubmitSlipResult } from '../../print/slip-hook.js';
@@ -345,6 +346,9 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
     // O5 / 03a Q-6: served in the submit batch; never printed, never food (no OrderFoodServed).
     ...(zoneIds.length === 0 ? [] : [onOrder('ItemServed', { order_item_ids: zoneIds, source: 'zone' })]),
     ...(customer_name === null && phone === null ? [] : [onOrder('OrderContactSet', { order_id: payload.order_id, customer_name, phone })]),
+    // ⚠️ Changed by 13 v1.0 (02b v1.0.68 row Q-2; 13 §3.4): find-or-create the customer and link the order, right after
+    // OrderContactSet, when the order has a phone (+1 read; 2 – 4 events). Silent; never refuses the order.
+    ...(phone === null ? [] : linkCustomerAtSubmit(ctx, { order_id: payload.order_id, phone, customer_name }).drafts),
     // §3.10 Alerts: zone_stock_low / zone_stock_out for the counts this batch lowers, last.
     ...(zone.changes.length === 0 ? [] : zoneAlertDrafts(ctx, zone.changes)),
   ];
