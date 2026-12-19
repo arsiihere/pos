@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, createReadStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFile, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { EventDraft, PosEvent } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -288,13 +289,7 @@ async function copyToUsb(d: BackupRunDeps, pair: Pair, found?: string | null): P
   sweepFolder(dir);
   const names = [`${pair.stem}.config.enc`, `${pair.stem}.sqlite.enc`];
   try {
-    for (const name of names) {
-      const target = join(dir, `${name}.new`);
-      copyFileSync(join(pair.dir, name), target);
-      fsyncFile(target);
-      // A20: the USB copy is checked by SHA-256 equality with the local file it was copied from
-      if (sha256File(target) !== sha256File(join(pair.dir, name))) throw new BackupError('hash_mismatch');
-    }
+    for (const name of names) await copyVerified(join(pair.dir, name), join(dir, `${name}.new`));
     for (const name of names) await renameRetry(d, join(dir, `${name}.new`), join(dir, name));
   } catch (error) {
     for (const name of names) rmSync(join(dir, `${name}.new`), { force: true });
@@ -376,17 +371,27 @@ function reasonOf(error: unknown): string {
   }
 }
 
-function fsyncFile(path: string): void {
-  const fd = openSync(path, 'r+');
+/**
+ * A19b / A20: byte copy, fsync, then SHA-256 equality of the copy with its source (else `hash_mismatch`).
+ * v0.22 BR-21 (R1-6): all off the main thread — the copy and the fsync run in libuv's thread pool (`fs.promises`),
+ * the hashes read in chunks (streams), so the event loop is never held by a stick that writes slowly; no size limit.
+ */
+export async function copyVerified(from: string, to: string): Promise<void> {
+  await copyFile(from, to);
+  const fh = await open(to, 'r+');
   try {
-    fsyncSync(fd);
+    await fh.sync();
   } finally {
-    closeSync(fd);
+    await fh.close();
   }
+  const [copied, source] = await Promise.all([sha256File(to), sha256File(from)]);
+  if (copied !== source) throw new BackupError('hash_mismatch');
 }
 
-function sha256File(path: string): string {
-  return createHash('sha256').update(readFileSync(path)).digest('hex');
+async function sha256File(path: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path, { highWaterMark: 1024 * 1024 })) hash.update(chunk as Buffer);
+  return hash.digest('hex');
 }
 
 function sweepFolder(dir: string): void {

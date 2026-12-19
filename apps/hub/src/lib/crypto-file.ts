@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { createCipheriv, createDecipheriv, type DecipherGCM } from 'node:crypto';
-import { closeSync, createReadStream, createWriteStream, fsyncSync, openSync, readSync, renameSync, unlinkSync } from 'node:fs';
+import { closeSync, createReadStream, createWriteStream, openSync, readSync, renameSync, unlinkSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -18,7 +19,7 @@ export async function encryptFile(src: string, dst: string, key: Buffer, iv: Buf
       for await (const chunk of source) yield chunk as Buffer;
       yield cipher.getAuthTag();
     }, createWriteStream(tmp, { mode: 0o600 }));
-    syncFile(tmp);
+    await syncFile(tmp);
     renameSync(tmp, dst);
   } catch (error) {
     removeTmp(tmp);
@@ -37,7 +38,7 @@ export async function decryptFile(src: string, dst: string, key: Buffer): Promis
       decipher,
       createWriteStream(tmp, { mode: 0o600 }),
     );
-    syncFile(tmp);
+    await syncFile(tmp);
     renameSync(tmp, dst);
   } catch (error) {
     removeTmp(tmp);
@@ -86,12 +87,13 @@ function readIv(src: string): Buffer {
   }
 }
 
-function syncFile(path: string): void {
-  const fd = openSync(path, 'r+');
+/** 10 v0.22 BR-21: the fsync runs in libuv's thread pool, never on the hub's main thread (a backup's large file) */
+async function syncFile(path: string): Promise<void> {
+  const fh = await open(path, 'r+');
   try {
-    fsyncSync(fd);
+    await fh.sync();
   } finally {
-    closeSync(fd);
+    await fh.close();
   }
 }
 
