@@ -39,7 +39,7 @@ const isEngineState = (s: unknown): s is EngineState =>
 const LIVE = new Set(['added', 'cooking', 'done']);
 
 /** B3-3: the events that change a line's live units (as ws/kds-catch-up.ts). */
-const UNIT_CHANGES: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 'LineWeightSet']);
+const UNIT_CHANGES: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 'LineWeightSet', 'LinePriceSet']); // ⚠️ 12 v1.4 Q-1 (f)
 
 /**
  * Q-46: the engine line's serve group and mode, so the Pass computes Ready / HOLD (a return or released line is `immediate`).

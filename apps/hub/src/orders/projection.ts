@@ -9,6 +9,7 @@ import type {
   LineCompedPayload,
   LineCompRemovedPayload,
   LineWeightSetPayload,
+  LinePriceSetPayload,
   OrderCancelledPayload,
   OrderContactSetPayload,
   OrderPlacedPayload,
@@ -39,6 +40,7 @@ export const ORDERS_EVENT_TYPES: readonly string[] = [
   'ItemReturned',
   'ItemServed',
   'LineWeightSet',
+  'LinePriceSet', // ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (f)): a delivery charge line re-priced
   'LineComped',
   'OrderContactSet',
   'OrderCancelled',
@@ -145,6 +147,13 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
         `UPDATE order_lines SET quantity = ?, line_total_minor = ?, refundable_minor = ?, unit_price_minor = ?
          WHERE order_item_id = ?`,
       ).run(p.quantity, p.line_total_minor, p.line_total_minor, p.line_total_minor, p.order_item_id);
+      return;
+    }
+    case 'LinePriceSet': {
+      // ⚠️ 12 v1.4 §3.4 CH-2 (02b v1.0.69 row Q-1 (f)): a charge line's new price (quantity 1, one unit): its unit price,
+      // total and refundable amount, as LineWeightSet sets a weighed line's (same statement)
+      const p = event.payload as LinePriceSetPayload;
+      tx.prepare('UPDATE order_lines SET line_total_minor = ?, refundable_minor = ?, unit_price_minor = ? WHERE order_item_id = ?').run(p.price_minor, p.price_minor, p.price_minor, p.order_item_id);
       return;
     }
     case 'LineComped': {

@@ -1,4 +1,5 @@
-import { registerRequestAction } from '@pos/domain';
+import { registerAuditAction, registerRequestAction, type AuditEvent } from '@pos/domain';
+import type { DeliveryAddressSetPayload, DeliveryCameBackPayload } from '@pos/events';
 
 // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12), §11 task 1d: delivery's audit table, registered at this module's load (imported by
 // delivery/index.ts, which server.ts and boot import statically) before the `audit` projection is built and sealed.
@@ -9,3 +10,14 @@ import { registerRequestAction } from '@pos/domain';
 // blacklisted_cod: its own pair (02b's hand_over_unpaid pattern); rider_short is money: 05's money_request pair
 registerRequestAction('blacklisted_cod', { requested: 'blacklisted_cod_requested', answered: 'blacklisted_cod_answered' });
 registerRequestAction('rider_short', { requested: 'money_request_raised', answered: 'money_request_answered' });
+
+// ⚠️ 12 v1.4 §11 task 8b: the outcome and address maps. Subject: the delivery (its root order). Detail: ids and codes.
+const subject = (e: AuditEvent) => ({ subject_type: 'order', subject_id: e.stream_id });
+registerAuditAction('DeliveryCameBack', (e) => {
+  const p = e.payload as DeliveryCameBackPayload;
+  return { action: 'delivery_came_back', ...subject(e), reason: p.reason, order_id: p.order_id, detail: { trip_id: p.trip_id, came_back_id: p.came_back_id, has_note: p.has_note } };
+});
+registerAuditAction('DeliveryAddressSet', (e) => {
+  const p = e.payload as DeliveryAddressSetPayload;
+  return { action: 'delivery_address_changed', ...subject(e), order_id: p.order_id, detail: { area_id: p.area_id, address_id: p.address_id } };
+});
