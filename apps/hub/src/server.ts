@@ -14,6 +14,7 @@ import type { IdGen } from './lib/ids.js';
 import type { SecretGen } from './lib/secrets.js';
 import { registerAlerts } from './alerts/index.js';
 import { registerTables } from './tables/index.js';
+import { registerCustomers } from './customers/index.js';
 import { registerOrders } from './orders/index.js';
 import { registerKds } from './kds/index.js';
 import { registerPrint } from './print/index.js';
@@ -259,6 +260,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerAlerts(app, deps);
   registerTables(app, deps);
   registerOrders(app, deps);
+  registerCustomers(app); // ⚠️ 13 v1.1 §6
   // 03b / 03c (G-7): each module's wiring entry; their lanes fill kds/lanes/*.ts and print/lanes/*.ts.
   registerKds(app, deps);
   registerPrint(app, deps);
