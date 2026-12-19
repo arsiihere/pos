@@ -1,6 +1,6 @@
 # 10 Hub Appliance — status board
 
-Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` (owner 2026-12-18: lanes merge here, not into `main` yet; draft PR #731 runs the gate). Spec: `docs/specs/10_Hub_Appliance_Spec_v0.23.md` (APPROVED 2026-12-18).
+Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` (owner 2026-12-18: lanes merge here, not into `main` yet; draft PR #731 runs the gate). Spec: `docs/specs/10_Hub_Appliance_Spec_v0.24.md` (APPROVED 2026-12-18).
 
 | # | Task | State | PR / commit | Note |
 |---|---|---|---|---|
@@ -124,7 +124,7 @@ Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` 
 - BR-26: the wait for a hanging stop has no limit of its own (Setup waits while the service manager stays `stopping`); propose a cap (e.g. 5 min, then "call support"). → v0.23 BR-38, built.
 - BR-33 rest: a USB-less backup run and a restore refusal as `NT SERVICE\PosHub` in `windows-installer.yml` (a provisioned config + an `exec` mode in `tools/spike/stub-service.mjs`), after the r1-restore lane merges (~half a day). → v0.23 BR-42, built with the real installed hub provisioned through the setup path (no stub needed).
 
-## For spec 10 v0.24 (lane-10/win10-checks, live finding 2026-12-19)
+## In spec 10 v0.24 §13.6 BR-43…BR-45 (lane-10/win10-checks, live finding 2026-12-19)
 - A3a says every query has a 10 s time-out; built: the read queries (A30 checks, A26 adapters, A22 `POSBACKUP`) 30 s, one at a time (the lead's fix order). Service start / state, operator, flush and the lock helper keep 10 s; `Stop-Service` 60 s (BR-25).
 - A26 names `Get-NetAdapter` and A22 `Get-Volume` as the source; built: a second source inside the same constant when the cmdlet answers nothing (`Win32_NetworkAdapter`, `Win32_Volume`), and for A30 `firewall_rule` netsh's text, `network_private` the registry profiles. A3a "JSON output" holds (netsh's text travels as a JSON string).
 - A30 "not read" texts (as BR-3): `firewall rule not read`, `network type not read`, `<adapter>: adapter type not read`, `POSBACKUP USB drive not read`, `antivirus not read`, `restart state not read`, with " (timed out)" / " (query failed)". `no network profile read` is now `network type not read`.
