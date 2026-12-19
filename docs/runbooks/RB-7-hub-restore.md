@@ -130,8 +130,9 @@ A manager who may close the business day signs in (the link from §4 step 9), an
      printed a credit note, the credit box may stay empty; text to confirm with the owner.) The hub PC keeps its own
      record of every Confirm (`C:\ProgramData\PosHub\restores.json`, outside the data folders) and starts the next
      numbers a whole jump above it, but that record is gone when the PC itself is lost: only the paper is safe then.
-     Never delete or edit `restores.json`. If it was damaged, the hub asks the large-number confirmation once
-     ("This number is much higher…"): answer as in step 5.
+     Never delete or edit `restores.json`. If it was damaged, the hub asks once: "The PC's restore record is damaged:
+     the numbers jump higher. Confirm to go on." → **Confirm** (v0.23 BR-40; the numbers you typed, if any, stay as
+     they are).
 5. Second confirmations:
    - "The backup is <n> days old. Receipts printed after it are not on this hub. Confirm that you found no paper receipt
      or credit note." → only if that is really true: **Yes, none found**. Otherwise search again and type the number.

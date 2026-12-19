@@ -15,6 +15,7 @@ import { TRUST_WINDOW_MS } from '../lifecycle/clock-check.js';
 //   untrusted clock) also needs `old_backup_confirmed`; a paper number more than the jump above every known value needs
 //   `confirm_large`. 10 v0.21 §9 (owner 2026-12-18): a missing one → 422 RESTORE_CONFIRMATION_REQUIRED `{ needed, … }`, one
 //   per call: the first missing in that order.
+// - v0.23 BR-40 (R2-10): a `confirm_large` caused only by a damaged record carries `record_damaged: true` (422 details).
 // - v0.23 BR-34 (R2-1, R2-13, owner 2026-12-19): with no fresh `clock-ok` the jump adds 50 000 (≈ 8.7 days at 4 a minute):
 //   an OS clock behind and offline can no longer make the minute term ≈ 0. "The Confirm" is also the latest of the
 //   newest `at` in restores.json and the newest event time of the restored DB (the trust still comes from clock-ok alone).
@@ -77,7 +78,7 @@ export function confirmClock(o: {
 
 export type ConfirmPlan =
   | { ok: true; days: number; jump: number; old_backup: boolean; floors: PerSeries }
-  | { ok: false; days: number; jump: number; old_backup: boolean; needed: Needed };
+  | { ok: false; days: number; jump: number; old_backup: boolean; needed: Needed; record_damaged?: true };
 
 export type Needed = 'none_found_confirmed' | 'old_backup_confirmed' | 'confirm_large';
 
@@ -97,7 +98,7 @@ export function confirmPlan(o: {
   const known: PerSeries = rec === null ? o.known : { sale: Math.max(o.known.sale, rec.sale), credit: Math.max(o.known.credit, rec.credit) };
   const old_backup = o.at - o.backup_at > OLD_BACKUP_MS;
   const paper: Record<Series, number | null> = { sale: o.input.highest_sale_on_paper, credit: o.input.highest_credit_on_paper };
-  const refuse = (needed: Needed): ConfirmPlan => ({ ok: false, days, jump, old_backup, needed });
+  const refuse = (needed: Needed, extra: { record_damaged?: true } = {}): ConfirmPlan => ({ ok: false, days, jump, old_backup, needed, ...extra });
   const noneFound = paper.sale === null || paper.credit === null;
   if (noneFound && !o.input.none_found_confirmed) return refuse('none_found_confirmed');
   if (noneFound && (old_backup || !o.clock_trusted) && !o.input.old_backup_confirmed) return refuse('old_backup_confirmed');
@@ -105,7 +106,8 @@ export function confirmPlan(o: {
     const p = paper[s];
     if (p !== null && p > known[s] + jump && !o.input.confirm_large) return refuse('confirm_large');
   }
-  if (o.record_damaged === true && !o.input.confirm_large) return refuse('confirm_large');
+  // v0.23 BR-40: this confirm_large comes only from the damaged record (no paper number is the cause): the screen says so
+  if (o.record_damaged === true && !o.input.confirm_large) return refuse('confirm_large', { record_damaged: true });
   const floor = (s: Series): number => Math.max(known[s], paper[s] ?? 0) + jump - 1;
   return { ok: true, days, jump, old_backup, floors: { sale: floor('sale'), credit: floor('credit') } };
 }

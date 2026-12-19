@@ -361,7 +361,7 @@ describe('[10 v0.22 BR-18 T15r] the PC restore record <home>/restores.json', () 
     osClock(backupAt + 60_000);
     restoredBoot({ backup_at: backupAt, restore_id: 'r-1' });
     const without = await confirm(NONE);
-    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'confirm_large', days: 1, jump: 10_004, clock_trusted: true }]);
+    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'confirm_large', days: 1, jump: 10_004, clock_trusted: true, record_damaged: true }]); // v0.23 BR-40
     expect(readdirSync(home).filter((n) => n.startsWith('restores.json.bad-'))).toEqual([]); // a refusal changes nothing
     const done = await confirm({ ...NONE, confirm_large: true });
     expect(done.body.data!.result).toMatchObject({ floors: { sale: 70_000 + 10_003, credit: 5 + 10_003 } });

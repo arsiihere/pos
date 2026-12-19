@@ -147,3 +147,13 @@ describe('[10 v0.23 BR-34] untrusted clock: + 50 000; minutes / days from the la
     expect(confirmClock({ hub_now: T, os_now: behind, clock_ok_at: null })).toEqual({ at: T, clock_trusted: false }); // both optional
   });
 });
+
+describe('[10 v0.23 BR-40] a confirm_large caused only by a damaged record says so', () => {
+  const base = { known: { sale: 3, credit: 0 }, backup_at: T - 60 * MIN, at: T, clock_trusted: true, recorded: { sale: 10_002, credit: 0 } };
+  it('"none found" with a damaged record → confirm_large with record_damaged; a large paper number too → no record_damaged (the number is the cause)', () => {
+    expect(confirmPlan({ ...base, record_damaged: true, input: none })).toEqual({ ok: false, days: 1, jump: 10_240, old_backup: false, needed: 'confirm_large', record_damaged: true });
+    const big = { ...none, none_found_confirmed: false, highest_sale_on_paper: 10_002 + 10_241, highest_credit_on_paper: 1 };
+    expect(confirmPlan({ ...base, record_damaged: true, input: big })).toEqual({ ok: false, days: 1, jump: 10_240, old_backup: false, needed: 'confirm_large' });
+    expect(confirmPlan({ ...base, record_damaged: false, input: big })).toEqual({ ok: false, days: 1, jump: 10_240, old_backup: false, needed: 'confirm_large' });
+  });
+});

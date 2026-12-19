@@ -306,6 +306,8 @@ export const EN = {
   'admin.restore.second_go': 'Yes, none found',
   'admin.restore.large': "This number is much higher than the hub's numbers. Check it on the receipt.",
   'admin.restore.large_go': 'Yes, the number is right',
+  'admin.restore.record_damaged': "The PC's restore record is damaged: the numbers jump higher. Confirm to go on.",
+  'admin.restore.record_damaged_go': 'Confirm',
   'admin.restore.confirmed': 'Confirmed. Billing continues; the next receipt number is {n}.',
   'admin.owner_sync.may_need_reset': 'Owner sync may need Reset (was this hub restored?)',
   'admin.owner_sync.starting': 'Starting',

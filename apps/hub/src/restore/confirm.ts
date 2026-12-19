@@ -124,7 +124,8 @@ export function confirmRestoreDrafts(o: {
   const known = knownNumbers(o.tx.db, o.tx.branchId, o.held.prior);
   const plan = confirmPlan({ input: o.input, known, backup_at: o.held.backup_at, at, clock_trusted, recorded: rec.floors, record_damaged: rec.damaged });
   if (!plan.ok) {
-    throw new DomainError('RESTORE_CONFIRMATION_REQUIRED', { needed: plan.needed, days: plan.days, jump: plan.jump, clock_trusted });
+    // v0.23 BR-40: `record_damaged: true` only when the damaged record alone asks for confirm_large
+    throw new DomainError('RESTORE_CONFIRMATION_REQUIRED', { needed: plan.needed, days: plan.days, jump: plan.jump, clock_trusted, ...(plan.record_damaged === true ? { record_damaged: true } : {}) });
   }
   appendRestoreRecord(o.record.home, { restore_id: o.held.restore_id, backup_at: o.held.backup_at, floors: plan.floors, at }, { host: o.record.host, now: () => o.clock.os_now });
   const meta = { stream_type: 'hub' as const, stream_id: o.tx.branchId, occurred_at: o.clock.hub_now, actor_id: o.by, device_id: o.device_id };

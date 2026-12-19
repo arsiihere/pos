@@ -1329,6 +1329,29 @@ describe('[10 §8 A24d A24e] admin home: restore banner and Confirm', () => {
     expect(textOf(fine.find('restore_confirm')!)).not.toContain(EN['admin.restore.jump_untrusted'].split('{n}')[0]!);
   });
 
+  it('v0.23 BR-40: a 422 confirm_large caused only by a damaged restores.json → its own text (not "check the number"), then confirm_large', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, old_backup: false, second_confirmation: false });
+    let calls = 0;
+    hub.answers['/admin/commands/confirm-restore'] = () => {
+      calls += 1;
+      return calls === 1
+        ? jsonResponse(422, { error: { code: 'RESTORE_CONFIRMATION_REQUIRED', details: { needed: 'confirm_large', days: 6, jump: 30_000, clock_trusted: true, record_damaged: true } } })
+        : jsonResponse(200, { data: { result: { floors: { sale: 59_999, credit: 29_999 }, jump: 30_000, days: 6, next: { sale: 60_000, credit: 30_000 } } } });
+    };
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    await page.click(page.find('restore_none')!);
+    expect(textOf(page.screen)).toContain(EN['admin.restore.record_damaged']);
+    expect(EN['admin.restore.record_damaged']).toBe("The PC's restore record is damaged: the numbers jump higher. Confirm to go on.");
+    expect(textOf(page.screen)).not.toContain(EN['admin.restore.large']);
+    await page.click(page.find('restore_large')!);
+    expect(confirmBody(hub)).toEqual([
+      { highest_sale_on_paper: null, highest_credit_on_paper: null, none_found_confirmed: true, old_backup_confirmed: false, confirm_large: false },
+      { highest_sale_on_paper: null, highest_credit_on_paper: null, none_found_confirmed: true, old_backup_confirmed: false, confirm_large: true },
+    ]);
+    expect(textOf(page.screen)).toContain(EN['admin.restore.confirmed'].replace('{n}', '60000'));
+  });
+
   it('a number far above the jump → the large-number confirmation → confirm_large; unread prior → the extra banner', async () => {
     const source = await html();
     const hub = restoreHub({ ...HOLD, old_backup: false, second_confirmation: false, unread: ['data-old'] });
