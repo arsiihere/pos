@@ -59,6 +59,12 @@ describe('[10 §5, F E-1] hub backup and restore events v1', () => {
     }
   });
 
+  it('[10 v0.23 BR-35, R2-2] BackupCompleted may carry flush: \'failed\' (a verified, renamed pair whose flush failed); optional, nothing else', () => {
+    expect(ok(BackupCompletedPayload, { ...completed, destination: 'usb', flush: 'failed' })).toBe(true);
+    expect(ok(BackupCompletedPayload, { ...completed, destination: 'usb' })).toBe(true);
+    for (const flush of ['ok', '', 'FAILED', true, null]) expect(ok(BackupCompletedPayload, { ...completed, destination: 'usb', flush }), String(flush)).toBe(false);
+  });
+
   it('[10 A21, A22] BackupFailed { destination, reason }: reason a non-empty text (e.g. usb not_found); strict', () => {
     expect(ok(BackupFailedPayload, { destination: 'usb', reason: 'not_found' })).toBe(true);
     expect(ok(BackupFailedPayload, { destination: 'local', reason: 'ENOSPC' })).toBe(true);

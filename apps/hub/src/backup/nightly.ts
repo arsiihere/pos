@@ -20,6 +20,9 @@ import { NO_FACTS, pairStem, pairTimeOf, prunePlan, type Destination, type Desti
 //   A20b  pruning per destination after a good pair.
 //   A21   BackupCompleted { destination, file, max_seq, bytes } / BackupFailed { destination, reason } on stream `hub`.
 //   A22a  USB only → the newest good local pair is byte-copied (no new DB copy).
+//   v0.23 BR-35 (R2-2): once both USB files are copied, hashed and renamed, a failed flush (fsync of the folder,
+//         `Write-VolumeCache`) is `BackupCompleted usb` with `flush: 'failed'` (an amber warning, no retry); any failure
+//         before the rename stays `BackupFailed usb`.
 // The ledger is this module's in-memory view of the hub stream: read once (one statement on events_stream), then
 // folded from every commit (writer after-commit hook).
 
@@ -65,13 +68,14 @@ export function foldBackupEvent(l: BackupLedger, e: LedgerEvent): void {
     if (l.day !== null) l.day.closed = true;
     l.closedAt = Math.max(l.closedAt ?? e.recorded_at, e.recorded_at);
   } else if (e.event_type === 'BackupCompleted') {
-    const p = e.payload as { destination: Destination; file: string; max_seq: number; bytes: number };
+    const p = e.payload as { destination: Destination; file: string; max_seq: number; bytes: number; flush?: 'failed' };
     l.completed[p.destination].push({ file: p.file, max_seq: p.max_seq, bytes: p.bytes, day: l.day });
     const f = l.facts[p.destination];
     const pairAt = pairTimeOf(p.file);
     if (pairAt !== null && (f.pairAt === null || pairAt >= f.pairAt)) {
       f.pairAt = pairAt;
       f.file = p.file;
+      f.flushFailed = p.flush === 'failed';
     }
     f.completedAt = Math.max(f.completedAt ?? e.recorded_at, e.recorded_at);
   } else if (e.event_type === 'BackupFailed') {
@@ -132,7 +136,7 @@ export interface RunPlan {
   usb: boolean;
 }
 
-export type DestinationResult = { ok: true; file: string } | { ok: false; reason: string } | null;
+export type DestinationResult = { ok: true; file: string; flush?: 'failed' } | { ok: false; reason: string } | null;
 
 export interface RunResult {
   local: DestinationResult;
@@ -179,9 +183,9 @@ export async function runBackup(d: BackupRunDeps, plan: RunPlan): Promise<RunRes
         }
       }
       if (pair === null) throw new BackupError('local_failed');
-      const dir = await copyToUsb(d, pair, root);
-      result.usb = { ok: true, file: `${pair.stem}.sqlite.enc` };
-      completed(d, 'usb', pair, dir);
+      const { dir, flushFailed } = await copyToUsb(d, pair, root);
+      result.usb = flushFailed ? { ok: true, file: `${pair.stem}.sqlite.enc`, flush: 'failed' } : { ok: true, file: `${pair.stem}.sqlite.enc` };
+      completed(d, 'usb', pair, dir, flushFailed);
     } catch (error) {
       const reason = reasonOf(error);
       result.usb = { ok: false, reason };
@@ -281,7 +285,7 @@ function newestLocalPair(d: BackupRunDeps): Pair | null {
   return { dir, stem, max_seq: entry.max_seq, bytes: entry.bytes };
 }
 
-async function copyToUsb(d: BackupRunDeps, pair: Pair, found?: string | null): Promise<string> {
+async function copyToUsb(d: BackupRunDeps, pair: Pair, found?: string | null): Promise<{ dir: string; flushFailed: boolean }> {
   const root = found === undefined ? await d.host.findBackupVolume() : found;
   if (root === null) throw new BackupError('not_found');
   const dir = join(root, USB_FOLDER);
@@ -295,9 +299,14 @@ async function copyToUsb(d: BackupRunDeps, pair: Pair, found?: string | null): P
     for (const name of names) rmSync(join(dir, `${name}.new`), { force: true });
     throw error;
   }
-  d.host.fsyncDir(dir);
-  await d.host.flushVolume(dir);
-  return dir;
+  // v0.23 BR-35: both files are on the stick under their names — from here a failure is a warning, never a failed backup
+  try {
+    d.host.fsyncDir(dir);
+    await d.host.flushVolume(dir);
+    return { dir, flushFailed: false };
+  } catch {
+    return { dir, flushFailed: true };
+  }
 }
 
 async function renameRetry(d: BackupRunDeps, from: string, to: string): Promise<void> {
@@ -315,8 +324,10 @@ async function renameRetry(d: BackupRunDeps, from: string, to: string): Promise<
   }
 }
 
-function completed(d: BackupRunDeps, destination: Destination, pair: Pair, dir: string): void {
-  append(d, { event_type: 'BackupCompleted', payload: { destination, file: `${pair.stem}.sqlite.enc`, max_seq: pair.max_seq, bytes: pair.bytes } });
+function completed(d: BackupRunDeps, destination: Destination, pair: Pair, dir: string, flushFailed = false): void {
+  const payload: Record<string, unknown> = { destination, file: `${pair.stem}.sqlite.enc`, max_seq: pair.max_seq, bytes: pair.bytes };
+  if (flushFailed) payload.flush = 'failed';
+  append(d, { event_type: 'BackupCompleted', payload });
   try {
     prune(d, destination, dir);
   } catch {

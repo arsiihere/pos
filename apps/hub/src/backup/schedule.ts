@@ -31,9 +31,14 @@ export interface DestinationFacts {
   /** the newest BackupFailed's recorded_at and reason */
   failedAt: number | null;
   failReason: string | null;
+  /** v0.23 BR-35: the newest pair's BackupCompleted says `flush: 'failed'` */
+  flushFailed?: boolean;
 }
 
-export const NO_FACTS: DestinationFacts = { pairAt: null, file: null, completedAt: null, failedAt: null, failReason: null };
+export const NO_FACTS: DestinationFacts = { pairAt: null, file: null, completedAt: null, failedAt: null, failReason: null, flushFailed: false };
+
+/** v0.23 BR-35 (R2-2): the amber `backup_age_usb` line while the newest USB pair's flush failed */
+export const USB_NOT_FLUSHED = 'USB stick not flushed: remove it only after Windows says it is safe';
 
 const pad = (n: number, w = 2): string => String(n).padStart(w, '0');
 
@@ -88,12 +93,14 @@ function localMinute(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** A22b: host check `backup_age_<destination>` for one destination (v0.22 BR-22: one id each, so both rows show). */
+/** A22b: host check `backup_age_<destination>` for one destination (v0.22 BR-22: one id each, so both rows show).
+ *  v0.23 BR-35: a newest pair whose flush failed is at least amber, with USB_NOT_FLUSHED. */
 export function backupAgeCheck(destination: Destination, now: number, d: DestinationFacts): HostCheck {
   const reason = failedSince(d);
-  const detail = `${destination}: ${d.pairAt === null ? 'never' : localMinute(d.pairAt)}${reason === null ? '' : `; failed: ${reason}`}`;
+  const notFlushed = d.flushFailed === true && d.pairAt !== null;
+  const detail = `${destination}: ${d.pairAt === null ? 'never' : localMinute(d.pairAt)}${reason === null ? '' : `; failed: ${reason}`}${notFlushed ? `; ${USB_NOT_FLUSHED}` : ''}`;
   const age = d.pairAt === null ? Number.POSITIVE_INFINITY : now - d.pairAt;
-  const level = age > RED_MS ? 'red' : age > AMBER_MS ? 'amber' : 'green';
+  const level = age > RED_MS ? 'red' : age > AMBER_MS || notFlushed ? 'amber' : 'green';
   return { id: `backup_age_${destination}`, level, detail };
 }
 
