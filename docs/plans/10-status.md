@@ -1,6 +1,6 @@
 # 10 Hub Appliance — status board
 
-Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` (owner 2026-12-18: lanes merge here, not into `main` yet; draft PR #731 runs the gate). Spec: `docs/specs/10_Hub_Appliance_Spec_v0.22.md` (APPROVED 2026-12-18).
+Plan: `docs/plans/10-plan.md`. **Integration branch:** `build/10-hub-appliance` (owner 2026-12-18: lanes merge here, not into `main` yet; draft PR #731 runs the gate). Spec: `docs/specs/10_Hub_Appliance_Spec_v0.23.md` (APPROVED 2026-12-18).
 
 | # | Task | State | PR / commit | Note |
 |---|---|---|---|---|
