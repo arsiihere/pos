@@ -19,6 +19,7 @@ import type { Exec, Host } from '../../src/host/types';
 import { createWin32Host } from '../../src/host/win32';
 import {
   BACKUP_VOLUME,
+  HOST_QUERY_TIMEOUT_MS,
   FLUSH_VOLUME,
   LOCK_HELPER,
   NET_ADAPTERS,
@@ -306,9 +307,10 @@ describe('[10 A1, A3, A3a] Windows host: pure parts with a stubbed exec', () => 
   const PS_PREFIX = ['-NoProfile', '-NonInteractive', '-Command'];
   const COMMANDS = [NET_ADAPTERS, BACKUP_VOLUME, FLUSH_VOLUME, SERVICE_START, SERVICE_STOP, SERVICE_STATE, OPERATOR];
 
-  it('every query is powershell.exe -NoProfile -NonInteractive -Command <constant>, 10 s; input only in env', async () => {
+  it('every query is powershell.exe -NoProfile -NonInteractive -Command <constant>, 10 s (read queries 30 s); input only in env', async () => {
     expect(PS_ARGS).toEqual(PS_PREFIX);
     expect(PS_TIMEOUT_MS).toBe(10_000);
+    expect(HOST_QUERY_TIMEOUT_MS).toBe(30_000);
     const { exec, calls } = stubExec((call) => {
       const command = call.args[3];
       if (command === NET_ADAPTERS) return '[]';
@@ -331,8 +333,9 @@ describe('[10 A1, A3, A3a] Windows host: pure parts with a stubbed exec', () => 
       expect(call.args.slice(0, 3)).toEqual(PS_PREFIX);
       expect(call.args).toHaveLength(4);
       expect(COMMANDS).toContain(call.args[3]);
-      // 10 v0.22 BR-25 (R1-8): Stop-Service may take the hub's whole stop; S2 waits up to 60 s for it, not 10 s
-      expect(call.timeout).toBe(call.args[3] === SERVICE_STOP ? 60_000 : 10_000);
+      // 10 v0.22 BR-25 (R1-8): Stop-Service may take the hub's whole stop; S2 waits up to 60 s for it, not 10 s.
+      // Live finding (Windows 10 laptop, 2026-12-19): the read queries (adapters, POSBACKUP) get 30 s, one at a time.
+      expect(call.timeout).toBe(call.args[3] === SERVICE_STOP ? 60_000 : [NET_ADAPTERS, BACKUP_VOLUME].includes(call.args[3]!) ? 30_000 : 10_000);
       expect(call.args[3]).not.toContain('pos-backups');
     }
     const flush = calls.find((c) => c.args[3] === FLUSH_VOLUME)!;

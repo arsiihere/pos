@@ -141,13 +141,13 @@ The hub now makes its first backup by itself (it has none yet; it runs at the st
 | Row | Must be | If not |
 |---|---|---|
 | Clock | OK | See §10 "Clock texts". |
-| Firewall | OK | "firewall rule "POS Hub" missing" → run the installer again. |
-| Network type | OK | "… is a Public network: set it to Private" → step 5 table. |
-| Network cable | OK | "… (Wi-Fi): connect the hub by cable". |
-| Backup USB drive | OK | "POSBACKUP USB drive not found" → the stick is missing or its name is not exactly `POSBACKUP`. |
+| Firewall | OK | "firewall rule "POS Hub" missing" → run the installer again. "firewall rule not read …" → wait 10 minutes; still there: call support. |
+| Network type | OK | "… is a Public network: set it to Private" → step 5 table. "network type not read …" → check by hand: Settings → Network → the network's properties shows **Private**; then go on. |
+| Network cable | OK | "… (Wi-Fi): connect the hub by cable". "…: adapter type not read …" → check by hand that the hub's cable is plugged in. "no network address" → the PC has no network: connect it. |
+| Backup USB drive | OK | "POSBACKUP USB drive not found" → the stick is missing or its name is not exactly `POSBACKUP`. "POSBACKUP USB drive not read …" → wait 10 minutes; still there: call support. |
 | Last backup | **Two** rows, both OK: one "local: …", one "usb: …" (v0.22 BR-22) | See step 7.5. A red row also shows a red banner on admin home: "Last backup too old or missing: …". |
 | PC restart | OK "restarted since the install" | "restart the PC once, in the next closed period (…)" → restart it. |
-| Antivirus | OK "Microsoft Defender only" | "…: add the hub folders (data*, backups) to its exclusions". |
+| Antivirus | OK "Microsoft Defender only" | "…: add the hub folders (data*, backups) to its exclusions". "antivirus not read …" → wait 10 minutes; still there: call support. |
 | Hub address | OK | "… is not an address of this PC" → router reservation; or the button **Change hub address** (then print the tablets' QR codes again). |
 | Backup key card | OK "printed <date>" | Step 8. |
 | Printers | OK | Check the named printer. |

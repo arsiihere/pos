@@ -17,6 +17,8 @@ import {
   parseBackupVolume,
   parseDiskEncryption,
   parseFirewallRule,
+  parseNetAdapters,
+  parseNetshFirewall,
   parseNetworkProfile,
 } from '../../src/host/win32-ps';
 import type { HostCheckContext } from '../../src/host/types';
@@ -77,10 +79,10 @@ describe('[10 T27, A30, A3a] Windows host: commands (constants) and parsers (fix
   });
 
   it('network_private: amber at most', () => {
-    expect(parseNetworkProfile([{ InterfaceAlias: 'Ethernet', NetworkCategory: 'Private' }])).toMatchObject({ id: 'network_private', level: 'green' });
-    expect(parseNetworkProfile({ InterfaceAlias: 'Ethernet', NetworkCategory: 'DomainAuthenticated' }).level).toBe('green');
-    expect(parseNetworkProfile([{ InterfaceAlias: 'Ethernet', NetworkCategory: 'Public' }])).toEqual({ id: 'network_private', level: 'amber', detail: 'Ethernet is a Public network: set it to Private' });
-    expect(parseNetworkProfile(null).level).toBe('amber');
+    expect(parseNetworkProfile([{ InterfaceAlias: 'Ethernet', NetworkCategory: 'Private' }], 0)).toMatchObject({ id: 'network_private', level: 'green' });
+    expect(parseNetworkProfile({ InterfaceAlias: 'Ethernet', NetworkCategory: 'DomainAuthenticated' }, 0).level).toBe('green');
+    expect(parseNetworkProfile([{ InterfaceAlias: 'Ethernet', NetworkCategory: 'Public' }], 0)).toEqual({ id: 'network_private', level: 'amber', detail: 'Ethernet is a Public network: set it to Private' });
+    expect(parseNetworkProfile(null, 0)).toEqual({ id: 'network_private', level: 'amber', detail: 'network type not read' });
   });
 
   it('third_party_av: Defender only → green; another product → amber naming it', () => {
@@ -171,11 +173,232 @@ describe('[10 T27, A30, A3a] Windows host: commands (constants) and parsers (fix
       third_party_av: 'green',
       disk_encryption: 'green',
     });
-    expect(rows.find((r) => r.id === 'firewall_rule')?.detail).toBe('check failed: timeout');
+    // live finding 2026-12-19: a failed query reads "not read", never "check failed: <command>"
+    expect(rows.find((r) => r.id === 'firewall_rule')?.detail).toBe('firewall rule not read (query failed)');
     expect(seen).toEqual(expect.arrayContaining([FIREWALL_RULE, NETWORK_PROFILE, NET_ADAPTERS, BACKUP_VOLUME, ANTIVIRUS, DISK_ENCRYPTION]));
   });
 
   it('the firewall rule query reads the port from no input: the hub compares it (A3a)', () => {
     expect(FIREWALL_RULE).toContain("-DisplayName 'POS Hub'");
+  });
+});
+
+// Live finding (owner's Windows 10 laptop, release 0.1.0, service as `NT SERVICE\PosHub`, 2026-12-19): the checks read
+// either "check failed: Command failed: powershell.exe … <command>" (several PowerShells at once after boot, the 10 s
+// limit) or empty answers (the virtual account reads the NetSecurity / NetConnection / NetAdapter cmdlets as nothing,
+// while an Administrator sees the rule, the Private profile and the adapters). Fix: 30 s, one query at a time, "not
+// read" for a failed query, and a second source inside each constant when the cmdlet answers nothing.
+describe('[10 A30, A26, A22, A3a] Windows host on a Windows 10 service account: fallbacks, time-out, one at a time', () => {
+  const NETSH_RULE = [
+    '',
+    'Rule Name:                            POS Hub',
+    '----------------------------------------------------------------------',
+    'Enabled:                              Yes',
+    'Direction:                            In',
+    'Profiles:                             Private,Public',
+    'Grouping:                             ',
+    'LocalIP:                              Any',
+    'RemoteIP:                             LocalSubnet',
+    'Protocol:                             TCP',
+    'LocalPort:                            3000',
+    'RemotePort:                           Any',
+    'Edge traversal:                       No',
+    'InterfaceTypes:                       Any',
+    'Security:                             NotRequired',
+    'Rule source:                          Local Setting',
+    'Action:                               Allow',
+    '',
+    'Ok.',
+    '',
+  ].join('\r\n');
+
+  it('netsh text: the rule fields (Enabled, Direction, Profiles, LocalPort, Protocol, RemoteIP, Action), names in any case', () => {
+    expect(parseNetshFirewall(NETSH_RULE)).toEqual([
+      { Enabled: 'True', Direction: 'Inbound', Action: 'Allow', Profile: 'Private,Public', Protocol: 'TCP', LocalPort: '3000', RemoteAddress: 'LocalSubnet' },
+    ]);
+    const odd = NETSH_RULE.replace('Enabled:', 'ENABLED:').replace('RemoteIP:', 'remoteip:').replace('Rule Name:', 'rule name:').replace('LocalPort:', 'Local Port:');
+    expect(parseNetshFirewall(odd)).toEqual(parseNetshFirewall(NETSH_RULE));
+    // two rules of that name (an older one disabled), and an outbound one: inbound only
+    const two = `${NETSH_RULE.replace('Yes', 'No')}\r\n${NETSH_RULE.replace('Direction:                            In', 'Direction: Out')}\r\n${NETSH_RULE}`;
+    expect(parseNetshFirewall(two)?.map((r) => r.Enabled)).toEqual(['False', 'True']);
+    expect(parseNetshFirewall('\r\nNo rules match the specified criteria.\r\n')).toEqual([]);
+    for (const text of ['', 'The requested operation requires elevation (Run as administrator).', 'An error occurred']) {
+      expect(parseNetshFirewall(text), text).toBeNull();
+    }
+  });
+
+  it('firewall_rule from netsh when the cmdlet answers nothing: the same A9b rules; unreadable → amber "not read", never red', () => {
+    expect(FIREWALL_RULE).toContain('netsh');
+    expect(FIREWALL_RULE).toContain('advfirewall firewall show rule');
+    expect(FIREWALL_RULE).toMatch(/\nexit 0$/);
+    expect(parseFirewallRule({ Netsh: NETSH_RULE }, 3000)).toEqual({ id: 'firewall_rule', level: 'green', detail: 'TCP 3000, Private + Public, local subnet' });
+    expect(parseFirewallRule({ Netsh: NETSH_RULE.replace('LocalSubnet', 'Any') }, 3000).level).toBe('amber');
+    expect(parseFirewallRule({ Netsh: NETSH_RULE.replace('Private,Public', 'Private') }, 3000).level).toBe('red');
+    expect(parseFirewallRule({ Netsh: NETSH_RULE.replace('Action:                               Allow', 'Action: Block') }, 3000).level).toBe('red');
+    expect(parseFirewallRule({ Netsh: NETSH_RULE }, 3001).level).toBe('red');
+    expect(parseFirewallRule({ Netsh: 'No rules match the specified criteria.' }, 3000)).toEqual({ id: 'firewall_rule', level: 'red', detail: 'firewall rule "POS Hub" missing' });
+    for (const value of [{ Netsh: '' }, { Netsh: 'Access is denied.' }, { Netsh: null }]) {
+      expect(parseFirewallRule(value, 3000), JSON.stringify(value)).toEqual({ id: 'firewall_rule', level: 'amber', detail: 'firewall rule not read' });
+    }
+  });
+
+  // registry rows as NETWORK_PROFILE prints them: LastConnected = DateLastConnected (SYSTEMTIME, local time) as text
+  const local = (ms: number): string => {
+    const d = new Date(ms);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
+  const booted = new Date(2026, 11, 19, 9, 0, 0).getTime();
+
+  it('network_private from the registry (NetworkList\\Profiles, Category 0 Public / 1 Private / 2 Domain): the networks joined since boot', () => {
+    expect(NETWORK_PROFILE).toContain('NetworkList\\Profiles');
+    expect(NETWORK_PROFILE).toContain('DateLastConnected');
+    expect(NETWORK_PROFILE).toMatch(/\nexit 0$/);
+    const rows = [
+      { ProfileName: 'Arif Chatkhara', Category: 1, LastConnected: local(booted + 40_000) },
+      { ProfileName: 'Cafe guest', Category: 0, LastConnected: local(booted - 86_400_000) },
+    ];
+    expect(parseNetworkProfile({ Registry: rows }, booted)).toEqual({ id: 'network_private', level: 'green', detail: 'Private' });
+    expect(parseNetworkProfile({ Registry: rows[0] }, booted).level).toBe('green');
+    expect(parseNetworkProfile({ Registry: [{ ...rows[0], Category: 2 }] }, booted).level).toBe('green');
+    expect(parseNetworkProfile({ Registry: [rows[0], { ...rows[1], LastConnected: local(booted + 60_000) }] }, booted)).toEqual({
+      id: 'network_private',
+      level: 'amber',
+      detail: 'Cafe guest is a Public network: set it to Private',
+    });
+    // nothing joined since boot, no rows, an unreadable key, rows without a date or category → amber "not read", never red
+    for (const value of [{ Registry: [rows[1]] }, { Registry: [] }, { Registry: null }, { Registry: [{ ProfileName: 'x', Category: 1, LastConnected: '' }] }, { Registry: [{ ProfileName: 'x', LastConnected: local(booted + 1) }] }]) {
+      expect(parseNetworkProfile(value, booted), JSON.stringify(value)).toEqual({ id: 'network_private', level: 'amber', detail: 'network type not read' });
+    }
+  });
+
+  it('adapters from Win32_NetworkAdapter when Get-NetAdapter answers nothing: Wi-Fi is never a cable', () => {
+    expect(NET_ADAPTERS).toContain('Win32_NetworkAdapter');
+    expect(NET_ADAPTERS).toMatch(/\nexit 0$/);
+    const kind = parseNetAdapters({
+      Win32: [
+        { NetConnectionID: 'Ethernet', Name: 'Realtek PCIe GbE Family Controller', AdapterTypeID: 0, PhysicalAdapter: true, NetEnabled: true },
+        // Windows reports most Wi-Fi adapters as Ethernet 802.3 (AdapterTypeID 0): the names decide
+        { NetConnectionID: 'Wi-Fi 2', Name: 'Intel(R) Wi-Fi 6 AX201 160MHz', AdapterTypeID: 0, PhysicalAdapter: true, NetEnabled: true },
+        { NetConnectionID: 'WLAN', Name: 'Realtek RTL8822CE 802.11ac PCIe Adapter', AdapterTypeID: 0, PhysicalAdapter: true, NetEnabled: true },
+        { NetConnectionID: 'Network 3', Name: 'Qualcomm Atheros QCA9377 Wireless Network Adapter', AdapterTypeID: 0, PhysicalAdapter: true, NetEnabled: true },
+        { NetConnectionID: 'Wireless 9', Name: 'Some adapter', AdapterTypeID: 9, PhysicalAdapter: true, NetEnabled: true },
+        { NetConnectionID: 'Bluetooth Network Connection', Name: 'Bluetooth Device (Personal Area Network)', AdapterTypeID: 0, PhysicalAdapter: true, NetEnabled: false },
+        { NetConnectionID: 'Local Area Connection* 16', Name: 'Microsoft Wi-Fi Direct Virtual Adapter #3', AdapterTypeID: 0, PhysicalAdapter: false, NetEnabled: false },
+        { NetConnectionID: 'vEthernet (WSL)', Name: 'Hyper-V Virtual Ethernet Adapter', AdapterTypeID: 0, PhysicalAdapter: false, NetEnabled: true },
+        { NetConnectionID: 'USB LAN', Name: 'ASIX AX88179 USB 3.0 to Gigabit Ethernet Adapter', AdapterTypeID: 0, PhysicalAdapter: true, NetEnabled: true },
+        { NetConnectionID: 'Odd', Name: 'Thing', AdapterTypeID: 3, PhysicalAdapter: true, NetEnabled: true },
+      ],
+    });
+    expect(
+      ['Ethernet', 'Wi-Fi 2', 'WLAN', 'Network 3', 'Wireless 9', 'Bluetooth Network Connection', 'Local Area Connection* 16', 'vEthernet (WSL)', 'USB LAN', 'Odd', 'missing'].map(kind),
+    ).toEqual(['cable', 'wifi', 'wifi', 'wifi', 'wifi', 'other', 'hidden', 'hidden', 'cable', 'other', 'other']);
+    expect(parseNetAdapters({ Win32: { NetConnectionID: 'Ethernet', Name: 'Intel(R) Ethernet Connection I219-V', AdapterTypeID: 0, PhysicalAdapter: true } })('Ethernet')).toBe('cable');
+    expect(parseNetAdapters({ Win32: null })('Ethernet')).toBe('other');
+  });
+
+  it('POSBACKUP from Win32_Volume when Get-Volume answers nothing (still "[]" and exit 0 when neither finds it)', () => {
+    expect(BACKUP_VOLUME).toContain("Win32_Volume -Filter \"Label='POSBACKUP'\"");
+    expect(parseBackupVolume([{ DriveLetter: 'F' }])).toBe('F:\\');
+  });
+
+  it('the live laptop: empty cmdlets, netsh / registry / Win32 answer → firewall green, network Private, Wi-Fi 2 amber (not "no network address")', async () => {
+    const at = booted + 2 * 3_600_000;
+    const host = createWin32Host({
+      ifaces: () => ({ 'Wi-Fi 2': [v4('192.168.18.186')], 'Loopback Pseudo-Interface 1': [{ ...v4('127.0.0.1'), internal: true }] }),
+      uptime: () => (at - booted) / 1000,
+      exec: async (_file, args) => {
+        const command = args[3]!;
+        if (command === FIREWALL_RULE) return { stdout: JSON.stringify({ Netsh: NETSH_RULE }), stderr: '' };
+        if (command === NETWORK_PROFILE) return { stdout: JSON.stringify({ Registry: [{ ProfileName: 'Home', Category: 1, LastConnected: local(booted + 30_000) }] }), stderr: '' };
+        if (command === NET_ADAPTERS) return { stdout: JSON.stringify({ Win32: [{ NetConnectionID: 'Wi-Fi 2', Name: 'Intel(R) Wi-Fi 6 AX201', AdapterTypeID: 0, PhysicalAdapter: true, NetEnabled: true }] }), stderr: '' };
+        if (command === BACKUP_VOLUME) return { stdout: '[]', stderr: '' };
+        return { stdout: '', stderr: '' };
+      },
+    });
+    const rows = await host.hostChecks(ctx({ now: at, advertised_host: '192.168.18.186' }));
+    const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+    expect(by.firewall_rule).toEqual({ id: 'firewall_rule', level: 'green', detail: 'TCP 3000, Private + Public, local subnet' });
+    expect(by.network_private).toEqual({ id: 'network_private', level: 'green', detail: 'Private' });
+    expect(by.cable_link).toEqual({ id: 'cable_link', level: 'amber', detail: 'Wi-Fi 2 (Wi-Fi): connect the hub by cable' });
+    expect(by.backup_volume).toEqual({ id: 'backup_volume', level: 'amber', detail: 'POSBACKUP USB drive not found' });
+  });
+
+  it('a timed-out or failed query → the row amber "<thing> not read (timed out)", never the command; 30 s each', async () => {
+    const timeouts: number[] = [];
+    const host = createWin32Host({
+      ifaces: () => ({ 'Wi-Fi 2': [v4('192.168.18.186')] }),
+      uptime: () => 60,
+      exec: async (_file, args, opts) => {
+        timeouts.push(opts.timeout);
+        // node's execFile on its time-out: killed, SIGTERM, the message holds the whole command line
+        throw Object.assign(new Error(`Command failed: powershell.exe -NoProfile -NonInteractive -Command ${args[3]}`), { killed: true, signal: 'SIGTERM', code: null, stdout: '' });
+      },
+    });
+    const rows = await host.hostChecks(ctx({ advertised_host: '192.168.18.186' }));
+    const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+    expect(by.firewall_rule).toEqual({ id: 'firewall_rule', level: 'amber', detail: 'firewall rule not read (timed out)' });
+    expect(by.network_private).toEqual({ id: 'network_private', level: 'amber', detail: 'network type not read (timed out)' });
+    // the address comes from os.networkInterfaces(): only the adapter's type is unread
+    expect(by.cable_link).toEqual({ id: 'cable_link', level: 'amber', detail: 'Wi-Fi 2: adapter type not read (timed out)' });
+    expect(by.backup_volume).toEqual({ id: 'backup_volume', level: 'amber', detail: 'POSBACKUP USB drive not read (timed out)' });
+    expect(by.third_party_av).toEqual({ id: 'third_party_av', level: 'amber', detail: 'antivirus not read (timed out)' });
+    expect(by.disk_encryption).toEqual({ id: 'disk_encryption', level: 'amber', detail: 'encryption state not read' });
+    for (const row of rows) {
+      expect(row.detail, row.id).not.toMatch(/powershell|Command failed|check failed|Get-/i);
+      expect(row.level, row.id).not.toBe('red');
+    }
+    expect(new Set(timeouts)).toEqual(new Set([30_000]));
+  });
+
+  it('no address on any adapter stays red "no network address" even when the adapter query fails', async () => {
+    const host = createWin32Host({
+      ifaces: () => ({}),
+      exec: async () => {
+        throw Object.assign(new Error('Command failed: powershell.exe'), { code: 1, stdout: '' });
+      },
+    });
+    const rows = await host.hostChecks(ctx({ advertised_host: null }));
+    expect(rows.find((r) => r.id === 'cable_link')).toEqual({ id: 'cable_link', level: 'red', detail: 'no network address' });
+  });
+
+  it('PowerShell queries run one after another: hostChecks, nicKind and findBackupVolume called at once never overlap', async () => {
+    let running = 0;
+    let most = 0;
+    const host = createWin32Host({
+      ifaces: () => ({ Ethernet: [v4('192.168.1.20')] }),
+      exec: async () => {
+        running += 1;
+        most = Math.max(most, running);
+        await new Promise((r) => setTimeout(r, 5));
+        running -= 1;
+        return { stdout: '', stderr: '' };
+      },
+    });
+    await Promise.all([host.hostChecks(ctx()), host.hostChecks(ctx()), host.nicKind(), host.findBackupVolume(), host.findBackupVolume()]);
+    expect(most).toBe(1);
+    // a failing query does not block the ones after it
+    let n = 0;
+    const flaky = createWin32Host({
+      exec: async () => {
+        n += 1;
+        if (n === 1) throw new Error('boom');
+        return { stdout: '[]', stderr: '' };
+      },
+    });
+    await expect(flaky.findBackupVolume()).rejects.toThrow('boom');
+    expect(await flaky.findBackupVolume()).toBeNull();
+  });
+});
+
+describe('[10 A30, A25] cable_link: a hub address in os.networkInterfaces() is never "no network address"', () => {
+  it('the hub address on an adapter the adapter query calls virtual → amber, not red', () => {
+    const kind = (name: string) => (name === 'Wi-Fi 2' ? 'hidden' : 'other');
+    expect(cableLinkCheck({ 'Wi-Fi 2': [v4('192.168.18.186')] }, kind, '192.168.18.186')).toEqual({
+      id: 'cable_link',
+      level: 'amber',
+      detail: 'Wi-Fi 2 (not a cable): connect the hub by cable',
+    });
+    expect(cableLinkCheck({ 'Wi-Fi 2': [v4('192.168.18.186')] }, kind, null).level).toBe('red');
   });
 });

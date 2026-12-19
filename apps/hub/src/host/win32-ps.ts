@@ -11,11 +11,23 @@ import type { Exec, HostCheck, NicKind, ServiceState } from './types.js';
 export const PS_FILE = 'powershell.exe';
 export const PS_ARGS = ['-NoProfile', '-NonInteractive', '-Command'] as const;
 export const PS_TIMEOUT_MS = 10_000;
+/**
+ * Live finding (Windows 10 laptop, 2026-12-19): the read queries (A30 host checks, A26 adapters, A22 `POSBACKUP`) get
+ * 30 s and run one at a time (win32.ts queue): cold PowerShells started together after boot overran 10 s.
+ */
+export const HOST_QUERY_TIMEOUT_MS = 30_000;
 /** 10 v0.22 BR-25 (R1-8): `Stop-Service` waits for the hub's whole stop (A5a up to ~30 s); S2 allows it 60 s */
 export const SERVICE_STOP_TIMEOUT_MS = 60_000;
 
-/** A26: the adapters, for the setup tiles */
-export const NET_ADAPTERS = 'Get-NetAdapter | Select-Object Name, PhysicalMediaType, Virtual | ConvertTo-Json -Compress';
+/**
+ * A26: the adapters, for the setup tiles. Live finding 2026-12-19: as `NT SERVICE\PosHub` on Windows 10 `Get-NetAdapter`
+ * can answer nothing; then `Win32_NetworkAdapter` (root/cimv2) as `{ Win32: [...] }`.
+ */
+export const NET_ADAPTERS = [
+  '$a = @(Get-NetAdapter -ErrorAction SilentlyContinue | Select-Object Name, PhysicalMediaType, Virtual)',
+  "if ($a.Count -gt 0) { ConvertTo-Json -InputObject $a -Compress } else { $w = @(Get-CimInstance -ClassName Win32_NetworkAdapter -ErrorAction SilentlyContinue | Where-Object { $_.NetConnectionID } | Select-Object NetConnectionID, Name, AdapterTypeID, PhysicalAdapter, NetEnabled); [pscustomobject]@{ Win32 = $w } | ConvertTo-Json -Compress -Depth 3 }",
+  'exit 0',
+].join('\n');
 
 /**
  * A22: the `POSBACKUP` volume by label. v0.21 BR-4 (spike S2): with no match `Get-Volume -FileSystemLabel` writes a
@@ -24,6 +36,8 @@ export const NET_ADAPTERS = 'Get-NetAdapter | Select-Object Name, PhysicalMediaT
  */
 export const BACKUP_VOLUME = [
   "$v = @(Get-Volume -FileSystemLabel POSBACKUP -ErrorAction SilentlyContinue | Select-Object @{n='DriveLetter';e={[string]$_.DriveLetter}})",
+  // live finding 2026-12-19: Get-Volume may answer nothing to the service account; Win32_Volume (`E:`) as the second source
+  "if ($v.Count -eq 0) { $v = @(Get-CimInstance -ClassName Win32_Volume -Filter \"Label='POSBACKUP'\" -ErrorAction SilentlyContinue | Select-Object @{n='DriveLetter';e={([string]$_.DriveLetter).TrimEnd(':')}}) }",
   "if ($v.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject $v -Compress }",
   'exit 0',
 ].join('\n');
@@ -64,18 +78,43 @@ export const LOCK_HELPER = [
 // ------------------------------------------------------------------------------------------- A30 host checks
 // Unproven until spike S2 runs them as `NT SERVICE\PosHub` on the pilot box (some CIM classes may need elevation).
 
-/** A30 `firewall_rule` (A9b): the inbound `POS Hub` rule(s) with their port and address filters */
+/**
+ * A30 `firewall_rule` (A9b): the inbound `POS Hub` rule(s) with their port and address filters. Live finding
+ * 2026-12-19: as `NT SERVICE\PosHub` on Windows 10 `Get-NetFirewallRule` answers nothing; then the text of
+ * `netsh advfirewall firewall show rule name="POS Hub" verbose` (no admin rights needed) as `{ Netsh: <text> }`.
+ */
 export const FIREWALL_RULE = [
   "$r = @(Get-NetFirewallRule -DisplayName 'POS Hub' -ErrorAction SilentlyContinue | Where-Object { [string]$_.Direction -eq 'Inbound' })",
-  '@($r | ForEach-Object {',
-  '  $p = $_ | Get-NetFirewallPortFilter; $a = $_ | Get-NetFirewallAddressFilter',
-  "  [pscustomobject]@{ Enabled = [string]$_.Enabled; Action = [string]$_.Action; Profile = [string]$_.Profile; Protocol = [string]$p.Protocol; LocalPort = (@($p.LocalPort) -join ','); RemoteAddress = (@($a.RemoteAddress) -join ',') }",
-  '}) | ConvertTo-Json -Compress',
+  'if ($r.Count -gt 0) {',
+  '  @($r | ForEach-Object {',
+  '    $p = $_ | Get-NetFirewallPortFilter; $a = $_ | Get-NetFirewallAddressFilter',
+  "    [pscustomobject]@{ Enabled = [string]$_.Enabled; Action = [string]$_.Action; Profile = [string]$_.Profile; Protocol = [string]$p.Protocol; LocalPort = (@($p.LocalPort) -join ','); RemoteAddress = (@($a.RemoteAddress) -join ',') }",
+  '  }) | ConvertTo-Json -Compress',
+  '} else {',
+  "  $t = (& netsh.exe advfirewall firewall show rule 'name=POS Hub' verbose 2>&1 | Out-String)",
+  '  [pscustomobject]@{ Netsh = [string]$t } | ConvertTo-Json -Compress',
+  '}',
+  'exit 0',
 ].join('\n');
 
-/** A30 `network_private` (§6.4 step 4: the installer asks for Private) */
-export const NETWORK_PROFILE =
-  "Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object InterfaceAlias, @{n='NetworkCategory';e={[string]$_.NetworkCategory}} | ConvertTo-Json -Compress";
+/**
+ * A30 `network_private` (§6.4 step 4: the installer asks for Private). Live finding 2026-12-19: as the service account
+ * on Windows 10 `Get-NetConnectionProfile` answers nothing; then the registry's network profiles (`Category` 0 Public,
+ * 1 Private, 2 Domain; `DateLastConnected` = SYSTEMTIME, local time) as `{ Registry: [{ ProfileName, Category,
+ * LastConnected }] }`; the hub reads the ones joined since boot (`parseNetworkProfile`).
+ */
+export const NETWORK_PROFILE = [
+  "$p = @(Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object InterfaceAlias, @{n='NetworkCategory';e={[string]$_.NetworkCategory}})",
+  'if ($p.Count -gt 0) { ConvertTo-Json -InputObject $p -Compress } else {',
+  "  $k = @(Get-ChildItem -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\NetworkList\\Profiles' -ErrorAction SilentlyContinue | ForEach-Object {",
+  '    $v = Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue; $d = $v.DateLastConnected; $at = \'\'',
+  "    if ($d -is [byte[]] -and $d.Length -ge 14) { $at = '{0:D4}-{1:D2}-{2:D2}T{3:D2}:{4:D2}:{5:D2}' -f [BitConverter]::ToUInt16($d, 0), [BitConverter]::ToUInt16($d, 2), [BitConverter]::ToUInt16($d, 6), [BitConverter]::ToUInt16($d, 8), [BitConverter]::ToUInt16($d, 10), [BitConverter]::ToUInt16($d, 12) }",
+  '    [pscustomobject]@{ ProfileName = [string]$v.ProfileName; Category = $v.Category; LastConnected = $at }',
+  '  })',
+  '  [pscustomobject]@{ Registry = $k } | ConvertTo-Json -Compress -Depth 3',
+  '}',
+  'exit 0',
+].join('\n');
 
 /** A30 `third_party_av`: Windows Security Center's registered antivirus products */
 export const ANTIVIRUS =
@@ -103,7 +142,13 @@ const listOf = (value: string): string[] =>
  * wider than A9b (other ports, any remote address, every profile).
  */
 export function parseFirewallRule(value: unknown, port: number): HostCheck {
-  const list = rows(value);
+  let list = rows(value);
+  const [first] = list;
+  if (list.length === 1 && first !== undefined && 'Netsh' in first) {
+    const fromNetsh = typeof first.Netsh === 'string' ? parseNetshFirewall(first.Netsh) : null;
+    if (fromNetsh === null) return { id: 'firewall_rule', level: 'amber', detail: 'firewall rule not read' };
+    list = fromNetsh;
+  }
   if (list.length === 0) return { id: 'firewall_rule', level: 'red', detail: 'firewall rule "POS Hub" missing' };
   let best: HostCheck = { id: 'firewall_rule', level: 'red', detail: 'firewall rule "POS Hub" does not open the staff port' };
   for (const r of list) {
@@ -124,13 +169,74 @@ export function parseFirewallRule(value: unknown, port: number): HostCheck {
   return best;
 }
 
-/** A30: amber at most — a Public network profile, or none read */
-export function parseNetworkProfile(value: unknown): HostCheck {
-  const list = rows(value);
-  if (list.length === 0) return { id: 'network_private', level: 'amber', detail: 'no network profile read' };
+/**
+ * netsh's English `show rule … verbose` text → rows in FIREWALL_RULE's shape, inbound only; field names in any case,
+ * spaces ignored. "No rules match" → `[]` (missing); no rule block at all (denied, an error, empty) → null (not read).
+ */
+export function parseNetshFirewall(text: string): Array<Record<string, string>> | null {
+  const blocks: Array<Map<string, string>> = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*([^:]+?)\s*:\s*(.*?)\s*$/.exec(line);
+    if (m === null) continue;
+    const key = m[1]!.replace(/\s+/g, '').toLowerCase();
+    if (key === 'rulename') blocks.push(new Map());
+    blocks.at(-1)?.set(key, m[2]!);
+  }
+  if (blocks.length === 0) return /no rules match/i.test(text) ? [] : null;
+  const out: Array<Record<string, string>> = [];
+  for (const b of blocks) {
+    const direction = (b.get('direction') ?? '').toLowerCase();
+    if (direction !== 'in' && direction !== 'inbound') continue;
+    out.push({
+      Enabled: /^(yes|true)$/i.test(b.get('enabled') ?? '') ? 'True' : 'False',
+      Direction: 'Inbound',
+      Action: b.get('action') ?? '',
+      Profile: b.get('profiles') ?? b.get('profile') ?? '',
+      Protocol: b.get('protocol') ?? '',
+      LocalPort: b.get('localport') ?? '',
+      RemoteAddress: b.get('remoteip') ?? b.get('remoteaddress') ?? '',
+    });
+  }
+  return out;
+}
+
+const NETWORK_NOT_READ: HostCheck = { id: 'network_private', level: 'amber', detail: 'network type not read' };
+/** registry rows dated a little before boot still count (clock steps at start-up) */
+const BOOT_SLACK_MS = 60_000;
+const CATEGORY: Record<number, string> = { 0: 'Public', 1: 'Private', 2: 'DomainAuthenticated' };
+
+/**
+ * A30: amber at most — a Public network profile, or none read. `bootedAt` (OS ms) picks the registry fallback's
+ * current networks: those whose `DateLastConnected` (local time) is since boot.
+ */
+export function parseNetworkProfile(value: unknown, bootedAt: number): HostCheck {
+  let list = rows(value);
+  const [first] = list;
+  if (list.length === 1 && first !== undefined && 'Registry' in first) {
+    list = rows(first.Registry).flatMap((r) => {
+      const at = typeof r.LastConnected === 'string' && r.LastConnected.length > 0 ? new Date(r.LastConnected).getTime() : NaN;
+      const category = typeof r.Category === 'number' ? CATEGORY[r.Category] : undefined;
+      if (!Number.isFinite(at) || at < bootedAt - BOOT_SLACK_MS || category === undefined) return [];
+      return [{ InterfaceAlias: typeof r.ProfileName === 'string' && r.ProfileName.length > 0 ? r.ProfileName : '?', NetworkCategory: category }];
+    });
+  }
+  if (list.length === 0) return NETWORK_NOT_READ;
   const pub = list.filter((r) => String(r.NetworkCategory) === 'Public').map((r) => String(r.InterfaceAlias ?? '?'));
   if (pub.length > 0) return { id: 'network_private', level: 'amber', detail: `${pub.join(', ')} ${pub.length === 1 ? 'is a' : 'are'} Public network${pub.length === 1 ? '' : 's'}: set it to Private` };
   return { id: 'network_private', level: 'green', detail: 'Private' };
+}
+
+/**
+ * A30 (live finding 2026-12-19): a query that failed or timed out → its row amber "<thing> not read", with only
+ * "(timed out)" / "(query failed)" from the error: never the command line node puts in the message.
+ */
+export function notRead(id: string, thing: string, error: unknown): HostCheck {
+  return { id, level: 'amber', detail: `${thing} not read (${timedOut(error) ? 'timed out' : 'query failed'})` };
+}
+
+/** node's execFile on its time-out kills the child: `killed` true (signal SIGTERM) */
+export function timedOut(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { killed?: unknown }).killed === true;
 }
 
 const DEFENDER = /^(windows|microsoft) defender/i;
@@ -172,10 +278,32 @@ function rows(value: unknown): Array<Record<string, unknown>> {
   return list.filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null);
 }
 
+const WIRELESS = /wi-?fi|wireless|wlan|802\.11/i;
+const BLUETOOTH = /bluetooth/i;
+
+/**
+ * Live finding 2026-12-19, `Win32_NetworkAdapter` rows (keyed by `NetConnectionID`, the name os.networkInterfaces()
+ * uses): not `PhysicalAdapter` → hidden; a wireless name or `AdapterTypeID` 9 → wifi (Windows reports most Wi-Fi
+ * adapters as Ethernet 802.3, so the names decide first); Bluetooth → other; `AdapterTypeID` 0 → cable; else other.
+ */
+function win32AdapterKind(row: Record<string, unknown>): NicKind {
+  const names = `${String(row.NetConnectionID ?? '')} ${String(row.Name ?? '')}`;
+  if (row.PhysicalAdapter !== true) return 'hidden';
+  if (WIRELESS.test(names) || row.AdapterTypeID === 9) return 'wifi';
+  if (BLUETOOTH.test(names)) return 'other';
+  return row.AdapterTypeID === 0 ? 'cable' : 'other';
+}
+
 /** A26: `Virtual` hidden; `802.3` cable; `Native 802.11` / `Wireless LAN` wifi; an unknown name `other` */
 export function parseNetAdapters(value: unknown): (name: string) => NicKind {
   const kinds = new Map<string, NicKind>();
-  for (const row of rows(value)) {
+  const list = rows(value);
+  const [first] = list;
+  if (list.length === 1 && first !== undefined && 'Win32' in first) {
+    for (const row of rows(first.Win32)) if (typeof row.NetConnectionID === 'string') kinds.set(row.NetConnectionID, win32AdapterKind(row));
+    return (name) => kinds.get(name) ?? 'other';
+  }
+  for (const row of list) {
     if (typeof row.Name !== 'string') continue;
     const media = typeof row.PhysicalMediaType === 'string' ? row.PhysicalMediaType : '';
     const kind: NicKind =

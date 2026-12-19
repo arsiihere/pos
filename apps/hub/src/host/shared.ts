@@ -54,7 +54,13 @@ export function ownIPv4(ifaces: Interfaces): string[] {
 export function cableLinkCheck(ifaces: Interfaces, kindOf: (name: string) => NicKind, advertised: string | null): HostCheck {
   const choices = hostChoices(ifaces, kindOf);
   const choice = choices.find((c) => c.address === advertised) ?? choices[0];
-  if (choice === undefined) return { id: 'cable_link', level: 'red', detail: 'no network address' };
+  if (choice === undefined) {
+    // live finding 2026-12-19: the hub address in os.networkInterfaces() is never "no network address", even on an
+    // adapter the adapter query calls virtual
+    const owner = advertised === null ? undefined : Object.entries(ifaces).find(([, list]) => (list ?? []).some((e) => !e.internal && e.family === 'IPv4' && e.address === advertised));
+    if (owner !== undefined) return { id: 'cable_link', level: 'amber', detail: `${owner[0]} (not a cable): connect the hub by cable` };
+    return { id: 'cable_link', level: 'red', detail: 'no network address' };
+  }
   if (choice.kind === 'cable') return { id: 'cable_link', level: 'green', detail: `${choice.name} (cable)` };
   return { id: 'cable_link', level: 'amber', detail: `${choice.name} (${choice.kind === 'wifi' ? 'Wi-Fi' : 'not a cable'}): connect the hub by cable` };
 }

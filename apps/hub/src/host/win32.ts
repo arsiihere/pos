@@ -3,6 +3,7 @@ import { spawn as nodeSpawn } from 'node:child_process';
 import os from 'node:os';
 import { win32 } from 'node:path';
 import type { Readable } from 'node:stream';
+import { hostChoices } from '../lib/net.js';
 import { backupVolumeCheck, cableLinkCheck, installStop, nodeExec, nodeInterfaces, ownIPv4, pendingRebootCheck, type Interfaces } from './shared.js';
 import type { Exec, Host, HostCheck, HostLock, StopSource } from './types.js';
 import {
@@ -12,6 +13,7 @@ import {
   FIREWALL_RULE,
   NETWORK_PROFILE,
   FLUSH_VOLUME,
+  HOST_QUERY_TIMEOUT_MS,
   LOCK_HELPER,
   NET_ADAPTERS,
   OPERATOR,
@@ -31,6 +33,7 @@ import {
   parseNetAdapters,
   parseOperator,
   parseServiceState,
+  notRead,
   runPs,
 } from './win32-ps.js';
 
@@ -68,6 +71,14 @@ export function createWin32Host(deps: Win32HostDeps = {}): Host {
   const spawn = deps.spawn ?? realSpawn;
   const pid = deps.pid ?? process.pid;
   const uptime = deps.uptime ?? os.uptime;
+  // Live finding (Windows 10 laptop, 2026-12-19): the read queries (host checks, adapters, POSBACKUP) run one at a time,
+  // in call order, each with 30 s from its own start; a failure does not hold up the next.
+  let tail: Promise<unknown> = Promise.resolve();
+  const query = (command: string): Promise<unknown> => {
+    const run = tail.then(() => runPs(exec, command, undefined, HOST_QUERY_TIMEOUT_MS));
+    tail = run.catch(() => undefined);
+    return run;
+  };
   const host: Host = {
     os: 'win32',
     paths: { home: HOME, config: win32.join(HOME, 'config.json') },
@@ -81,34 +92,47 @@ export function createWin32Host(deps: Win32HostDeps = {}): Host {
       installStop(deps.proc ?? process, ['SIGINT', 'SIGBREAK'], handler);
     },
     async nicKind() {
-      return parseNetAdapters(await runPs(exec, NET_ADAPTERS));
+      return parseNetAdapters(await query(NET_ADAPTERS));
     },
     listOwnIPv4() {
       return ownIPv4(ifaces());
     },
     async hostChecks(ctx) {
-      // A30: one query after another (each 10 s at most); a failing query leaves only its own row amber
+      // A30: one query after another (30 s each, the queue above); a failing query leaves only its own row amber
+      // "<thing> not read" (live finding 2026-12-19: never "check failed: <command line>")
       const rows: HostCheck[] = [];
-      const one = async (id: string, read: () => Promise<HostCheck | null>): Promise<void> => {
+      const bootedAt = ctx.now - uptime() * 1000;
+      const one = async (id: string, thing: string, read: () => Promise<HostCheck | null>): Promise<void> => {
         try {
           const row = await read();
           if (row !== null) rows.push(row);
         } catch (error) {
-          rows.push({ id, level: 'amber', detail: `check failed: ${(error as Error).message}` });
+          rows.push(notRead(id, thing, error));
         }
       };
-      await one('firewall_rule', async () => parseFirewallRule(await runPs(exec, FIREWALL_RULE), ctx.http_port));
-      await one('network_private', async () => parseNetworkProfile(await runPs(exec, NETWORK_PROFILE)));
-      await one('cable_link', async () => cableLinkCheck(ifaces(), await host.nicKind(), ctx.advertised_host));
-      await one('backup_volume', async () => backupVolumeCheck(await host.findBackupVolume()));
-      await one('pending_reboot', async () => pendingRebootCheck(ctx, ctx.now - uptime() * 1000));
-      await one('third_party_av', async () => parseAntivirus(await runPs(exec, ANTIVIRUS)));
+      await one('firewall_rule', 'firewall rule', async () => parseFirewallRule(await query(FIREWALL_RULE), ctx.http_port));
+      await one('network_private', 'network type', async () => parseNetworkProfile(await query(NETWORK_PROFILE), bootedAt));
+      // A25, A26: the addresses come from os.networkInterfaces() (no PowerShell); only the adapter type is queried
+      await one('cable_link', 'network cable', async () => {
+        const list = ifaces();
+        try {
+          return cableLinkCheck(list, await host.nicKind(), ctx.advertised_host);
+        } catch (error) {
+          const choices = hostChoices(list, () => 'other');
+          const choice = choices.find((c) => c.address === ctx.advertised_host) ?? choices[0];
+          if (choice === undefined) return cableLinkCheck(list, () => 'other', ctx.advertised_host);
+          return notRead('cable_link', `${choice.name}: adapter type`, error);
+        }
+      });
+      await one('backup_volume', 'POSBACKUP USB drive', async () => backupVolumeCheck(await host.findBackupVolume()));
+      await one('pending_reboot', 'restart state', async () => pendingRebootCheck(ctx, bootedAt));
+      await one('third_party_av', 'antivirus', async () => parseAntivirus(await query(ANTIVIRUS)));
       // v0.21 BR-3: a query that fails all the same (refused, timeout) reads as "not read", never "check failed"
-      await one('disk_encryption', async () => parseDiskEncryption(await runPs(exec, DISK_ENCRYPTION).catch(() => null)));
+      await one('disk_encryption', 'encryption state', async () => parseDiskEncryption(await query(DISK_ENCRYPTION).catch(() => null)));
       return rows;
     },
     async findBackupVolume() {
-      return parseBackupVolume(await runPs(exec, BACKUP_VOLUME));
+      return parseBackupVolume(await query(BACKUP_VOLUME));
     },
     usbPrinter: { supported: false },
     async flushVolume(path) {
