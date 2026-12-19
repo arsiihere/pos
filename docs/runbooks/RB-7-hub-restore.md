@@ -210,7 +210,11 @@ An upgrade failed and the installer started going back to the old version, but i
 ## 8. Developer only: support step for an older or newer data folder (A24f, BR-7, until L-14)
 
 Use when §1 question 2 found a folder with data the backup lacks, and the owner decided to work on that folder
-instead of the backup (or after a restore, to go back to the earlier folder). Never by restaurant staff. The command
+instead of the backup (or after a restore, to go back to the earlier folder). Also when `config.json` is lost: the installer
+or the launcher log says `config_missing_with_data` ("config.json is missing or empty but data-… exists … Call
+support: RB-7 §8: pos-hub support use-folder <data folder> <db.enc> <config.enc>", BR-28): then choose the folder
+the hub last ran on (normally the newest `data-<id>`, step 1) and the newest pair; the command writes a new
+`config.json` from the pair (branch, keys, settings) with `data_dir` = that folder (v0.23 BR-36). Never by restaurant staff. The command
 always holds the hub (`hold: true`): it sells nothing until Confirm with the paper numbers (§5).
 
 **Before you start**
@@ -230,10 +234,12 @@ always holds the hub (`hold: true`): it sells nothing until Confirm with the pap
    pos-hub support use-folder "$home_\data" E:\pos-backups\pos-<branch>-<YYYYMMDD>-<HHmm>.sqlite.enc E:\pos-backups\pos-<branch>-<YYYYMMDD>-<HHmm>.config.enc
    ```
    It checks everything before it changes anything (the folder is a data folder of this PC with a readable DB of the
-   config's branch; the pair decrypts with the key and is of that branch), then: stops the service; reads `prior` (per
+   config's branch — or, with no `config.json`, of the pair's branch; the pair decrypts with the key and is of that
+   branch), then: stops the service; reads `prior` (per
    series the highest receipt / credit-note number and stored floor) from **every** data folder on the PC, each through
    a copy, and from the pair (decrypted into a temporary `support-<id>.tmp` folder, deleted at the end); writes
-   `restored.json { hold: true, … }` into the chosen folder; changes **only** `data_dir` in `config.json` (A9a); removes
+   `restored.json { hold: true, … }` into the chosen folder; changes **only** `data_dir` in `config.json` (A9a; with `config.json` missing or empty: writes it from the pair,
+   as a restore does, with `data_dir` = the chosen folder, BR-36); removes
    `run\upgrade.json` if it says `going_back`, then `run\restore-in-progress`; starts the service.
 3. The last line is JSON. `"msg":"support_use_folder_done"` → done. Refusals change nothing:
    - `usage` → the form of step 2 (three paths).
@@ -241,8 +247,10 @@ always holds the hub (`hold: true`): it sells nothing until Confirm with the pap
    - `support_folder_unreadable` → that folder's DB is damaged or of another branch: choose another folder.
    - `restore_key_invalid` → type the key again from the card; `restore_backup_unreadable` → wrong key, a damaged pair,
      or a pair of another branch: use the newest good pair of this branch.
-   - `restore_config_unreadable` → the config has no branch yet (a restore cut before its config write): run the same
-     restore again (§4) instead.
+   - `restore_config_unreadable` "the config has no provisioned branch…" → the config has no branch yet (a restore cut
+     before its config write): run the same restore again (§4) instead. "the config cannot be read" → `config.json`
+     is there but damaged (and names a branch): copy it aside for support, delete it, run step 2 again (it then writes
+     a new one from the pair).
    - `RESTORE_HUB_RUNNING` → the service did not stop in 60 s: §6.
    - `RESTORE_BUILD_TOO_OLD` → the folder was written by a newer build than the one installed: install that build
      first (BR-25; checked before the service stops).

@@ -11,7 +11,7 @@ import { ulidGen } from '../lib/ids.js';
 import { hubPid, ipcService, isTestBuild, KEY_FILE_REFUSED, migrationsCount, readKey, report, runAsRootParent, takeLock, type CommandEnv } from './command.js';
 import { EMPTY_PRIOR, JournalSchema, mergePrior, readRunFile, removeFile, UpgradeJsonSchema, writeJson, type Log, type Prior } from './files.js';
 import { copyDbSet, dataSets, readDbFacts, restoredJsonPrior, type DbFacts } from './inspect.js';
-import { RestoreExit, StageFailure, START_WAIT_MS, startIfStopped, stopService, type RestoreResult } from './restore.js';
+import { pairConfig, RestoreExit, StageFailure, START_WAIT_MS, startIfStopped, stopService, type RestoreResult } from './restore.js';
 
 // 10 v0.21 BR-7 (A24f, HA11-6, HA13-4): RB-7's support step as one developer-only command, until L-14.
 //   pos-hub support use-folder <dir> <db.enc> <config.enc> [--key-file <file>]   (the key file is for tests only, A6h;
@@ -29,6 +29,9 @@ import { RestoreExit, StageFailure, START_WAIT_MS, startIfStopped, stopService, 
 // v0.22 BR-25 (R1-20): the folder's `user_version` ≤ this build's migrations_count is checked with the other refusals,
 // before the stop (`RESTORE_BUILD_TOO_OLD`); any refusal or error after the stop starts the service again (on whichever
 // folder the config then names) and ends with the JSON result line.
+// v0.23 BR-36 (R2-5, owner 2026-12-19): with `config.json` missing or empty (as BR-28's seed reads it: absent, or not
+// JSON and without a `provisioned` block) the branch is the pair's; the config is then written from the pair (restore.ts `pairConfig`: branch, keys, settings; the checked key; data_dir = <dir>)
+// instead of changing only `data_dir`. BR-28's message names this command.
 
 export const SUPPORT_USAGE = 'usage: pos-hub support use-folder <dir> <db.enc> <config.enc>';
 
@@ -109,10 +112,10 @@ async function useFolder(env: CommandEnv, p: Parsed, log: Log, key: () => Promis
   }
   const dbPath = join(p.dir, 'hub.sqlite');
   if (!existsSync(dbPath) || statSync(dbPath).size === 0) refuse('support_not_a_data_folder', `${p.dir} has no hub.sqlite`);
-  // the present config: kept, only data_dir changes
-  const raw = readConfigRaw(env.configPath);
-  const branch = raw.parsed.provisioned?.branch_id;
-  if (branch === undefined) refuse('restore_config_unreadable', 'the config has no provisioned branch: finish the restore first (pos-hub restore <the same files>)');
+  // the present config: kept, only data_dir changes; BR-36: missing or empty → the pair's branch and config
+  const present = readConfigOrNone(env.configPath);
+  const configBranch = present?.parsed.provisioned?.branch_id;
+  if (present !== null && configBranch === undefined) refuse('restore_config_unreadable', 'the config has no provisioned branch: finish the restore first (pos-hub restore <the same files>)');
   const k = await key();
   if (k === null) refuse('restore_key_invalid', 'the key does not match its check group: type it again from the key card');
   removeLeftovers(home);
@@ -133,7 +136,8 @@ async function useFolder(env: CommandEnv, p: Parsed, log: Log, key: () => Promis
     }
     const pair = factsOrNull(pairDb);
     const pairBranch = (pairCfg.provisioned as { branch_id?: unknown } | undefined)?.branch_id;
-    if (pair === null || pairBranch !== branch || !pair.branches.includes(branch!)) {
+    const branch = configBranch ?? (typeof pairBranch === 'string' && pairBranch !== '' ? pairBranch : undefined);
+    if (pair === null || branch === undefined || pairBranch !== branch || !pair.branches.includes(branch)) {
       refuse('restore_backup_unreadable', 'the backup pair is damaged or not of this branch');
     }
     const chosenBefore = factsOrNull(copyDbSet(p.dir, join(tmp, 'check-chosen')));
@@ -155,7 +159,7 @@ async function useFolder(env: CommandEnv, p: Parsed, log: Log, key: () => Promis
       throw error;
     }
     try {
-      return await afterStop(env, p, log, { sets, branch: branch!, pair: pair!, tmp });
+      return await afterStop(env, p, log, { sets, branch: branch!, pair: pair!, tmp, fromPair: present === null ? { cfg: pairCfg, key: k! } : null });
     } catch (error) {
       await startIfStopped(svc, START_WAIT_MS, true); // BR-25, BR-37: a late refusal or error starts the service again
       if (error instanceof RestoreExit) throw error;
@@ -168,7 +172,12 @@ async function useFolder(env: CommandEnv, p: Parsed, log: Log, key: () => Promis
 }
 
 /** after S2: prior, restored.json, the config switch, the last steps, the start */
-async function afterStop(env: CommandEnv, p: Parsed, log: Log, o: { sets: string[]; branch: string; pair: DbFacts; tmp: string }): Promise<RestoreResult> {
+async function afterStop(
+  env: CommandEnv,
+  p: Parsed,
+  log: Log,
+  o: { sets: string[]; branch: string; pair: DbFacts; tmp: string; fromPair: { cfg: Record<string, unknown>; key: Buffer } | null },
+): Promise<RestoreResult> {
   const { home, host } = env;
   const { sets, branch, pair, tmp } = o;
   env.cut?.('support.stopped');
@@ -196,9 +205,17 @@ async function afterStop(env: CommandEnv, p: Parsed, log: Log, o: { sets: string
     { restore_id: restoreId, mode: 'pair', hold: true, backup_max_seq: chosen.max_seq, backup_at: chosen.newest.recorded_at, prior },
     host,
   );
-  // A9a: the present config, only data_dir changed (re-read right before the write, A6i)
-  const fresh = readConfigRaw(env.configPath);
-  writeHubConfigAtomic(env.configPath, { ...fresh.raw, data_dir: p.dir } as HubConfig, undefined, host);
+  // A9a: the present config, only data_dir changed (re-read right before the write, A6i); BR-36: none → from the pair
+  const fresh = readConfigOrNone(env.configPath);
+  let next: HubConfig;
+  if (o.fromPair !== null) {
+    if (fresh !== null) return refuse('restore_config_unreadable', 'a config appeared while the command ran: run it again');
+    next = pairConfig({ current: null, backupCfg: o.fromPair.cfg, key: o.fromPair.key, home, dataDir: p.dir });
+  } else {
+    if (fresh?.parsed.provisioned?.branch_id !== branch) return refuse('restore_config_unreadable', 'the config changed while the command ran: run it again');
+    next = { ...fresh.raw, data_dir: p.dir } as HubConfig;
+  }
+  writeHubConfigAtomic(env.configPath, next, undefined, host);
   // the last steps (A24f (3), HA13-4): a going_back upgrade.json, then the restore journal
   const runDir = join(home, 'run');
   const upgrade = readRunFile(join(runDir, 'upgrade.json'), UpgradeJsonSchema, { log, now: env.wallNow });
@@ -221,14 +238,27 @@ function factsOrNull(path: string): DbFacts | null {
   }
 }
 
-function readConfigRaw(path: string): { raw: Record<string, unknown>; parsed: HubConfig } {
+/**
+ * the present config; null = BR-36's "missing or empty" (as BR-28's seed reads it: absent, blank, or not JSON and
+ * without a `provisioned` block). Any other unreadable config is refused (it may hold the branch).
+ */
+function readConfigOrNone(path: string): { raw: Record<string, unknown>; parsed: HubConfig } | null {
+  let text: string;
   try {
-    const raw = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
-    const parsed = HubConfigSchema.safeParse(raw);
-    if (parsed.success) return { raw, parsed: parsed.data };
-  } catch {
-    // below
+    text = readFileSync(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    return refuse('restore_config_unreadable', 'the config cannot be read');
   }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    if (!/"provisioned"\s*:/.test(text)) return null;
+    return refuse('restore_config_unreadable', 'the config cannot be read');
+  }
+  const parsed = HubConfigSchema.safeParse(raw);
+  if (parsed.success) return { raw: raw as Record<string, unknown>, parsed: parsed.data };
   return refuse('restore_config_unreadable', 'the config cannot be read');
 }
 

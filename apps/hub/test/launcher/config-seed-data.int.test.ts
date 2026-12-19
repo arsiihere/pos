@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeHost } from '../../src/host/fake';
@@ -11,8 +11,8 @@ import { clearRestoreHold, heldRestore } from '../../src/restore/hold';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { unreachableOwnerCloud } from '../helpers/stub-owner-cloud';
-import { quiet } from '../restore/fake-service';
-import { cleanupPcs, keyFile, liveDir, makePair, newLedger, provisionedPc, restore, sell, WALL, type Pc } from '../restore/pc';
+import { quiet, readService } from '../restore/fake-service';
+import { cleanupPcs, keyFile, liveDir, makePair, newLedger, provisionedPc, restore, sell, serviceState, WALL, type Pc } from '../restore/pc';
 
 vi.setConfig({ testTimeout: 180_000 });
 
@@ -93,5 +93,47 @@ describe('[10 BR-28] no seed over a PC with another data folder', () => {
     rmSync(only.configPath);
     writeFileSync(join(only.home, 'data-notes.txt'), 'x');
     expect(seedConfig(ctxOf(only), {}, '1.0.0')).toBe('seeded');
+  });
+});
+
+// 10 v0.23 BR-36 (review R2-5, X2): the way back BR-28 names works. `use-folder` with config.json missing or empty takes
+// branch, keys and settings from the decrypted pair config (as a pair restore does), writes the config (A9a) with
+// data_dir = the chosen folder and goes on as BR-7 (held; Confirm with the paper numbers).
+describe('[10 BR-36] use-folder without a config: the way back from config_missing_with_data', () => {
+  it('the seed\'s message names the command', async () => {
+    const pc = await provisionedPc();
+    mkdirSync(join(pc.home, 'data-01JABC'));
+    rmSync(pc.configPath);
+    expect(() => seedConfig(ctxOf(pc), {}, '1.0.0')).toThrow(/RB-7 §8: pos-hub support use-folder <data folder> <db\.enc> <config\.enc>/);
+  });
+
+  it.each(['missing', 'empty'])('X2, config %s: the seed refuses → use-folder on the restored folder → a running hub on it, held; Confirm → no lower number, no repeat', async (how) => {
+    const ledger = newLedger();
+    const pc = await provisionedPc();
+    expect(await sell(pc, ledger, 3)).toEqual([1, 2, 3]);
+    const pair = await makePair(pc, join(pc.root, 'stick'));
+    expect(restore(pc, [pair.db, pair.config, '--key-file', keyFile(pc, pc.key)], { answers: ['OLD HUB IS OFF'] }).status).toBe(0);
+    const restored = liveDir(pc);
+    const before = JSON.parse(readFileSync(pc.configPath, 'utf8')) as Record<string, unknown>;
+    await confirmOn(pc);
+    const sold = await sell(pc, ledger, 2);
+    expect(sold).not.toBe('held');
+
+    if (how === 'missing') rmSync(pc.configPath);
+    else writeFileSync(pc.configPath, '');
+    expect(() => seedConfig(ctxOf(pc), { maintenance_hour: 4 }, '1.0.0')).toThrow(/config_missing_with_data/);
+
+    const r = restore(pc, ['support', 'use-folder', restored, pair.db, pair.config, '--key-file', keyFile(pc, pc.key)]);
+    expect([r.status, r.result?.msg], r.out).toEqual([0, 'support_use_folder_done']);
+    const cfg = JSON.parse(readFileSync(pc.configPath, 'utf8')) as Record<string, unknown>;
+    expect(cfg).toMatchObject({ data_dir: restored, provisioned: before.provisioned, backup_encryption_key: pc.key.toString('base64'), advertised_host: before.advertised_host });
+    expect(serviceState(pc)).toBe('running');
+    expect(readService(pc.home).boots.at(-1)).toEqual({ ok: true, data_dir: restored });
+    expect(await sell(pc, ledger, 1)).toBe('held'); // BR-7: always held
+    await confirmOn(pc);
+    const after = await sell(pc, ledger, 2);
+    expect(after).not.toBe('held');
+    expect((after as number[])[0]).toBeGreaterThan(Math.max(...(sold as number[])));
+    expect(ledger.repeats()).toEqual([]);
   });
 });

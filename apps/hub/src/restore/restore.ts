@@ -578,6 +578,19 @@ async function s6(ctx: Ctx, cfg: ConfigRead, j: Journal, s: S6In): Promise<void>
   d.checkpoint('S6.done');
 }
 
+/**
+ * S7's pair config: this PC's seed fields (the present config without the pair's fields) + the backup's fields + the
+ * checked key + `data_dir`. 10 v0.23 BR-36: `use-folder` with no config builds the config the same way.
+ */
+export function pairConfig(o: { current: Record<string, unknown> | null; backupCfg: Record<string, unknown> | null; key: Buffer; home: string; dataDir: string }): HubConfig {
+  const seed: Record<string, unknown> = { ...(o.current ?? {}) };
+  for (const k of ['provisioned', 'advertised_host', 'guest_network_cidrs', 'cloud_base_url', 'http_port', 'backup_encryption_key', 'setup_attempt_id', 'key_card_printed_at']) delete seed[k];
+  seed.backup_dir ??= join(o.home, 'backups');
+  seed.min_client_version ??= '1.0.0';
+  const fromBackup = Object.fromEntries(Object.entries(o.backupCfg ?? {}).filter(([, v]) => v !== undefined && v !== null));
+  return HubConfigSchema.parse({ ...seed, ...fromBackup, backup_encryption_key: o.key.toString('base64'), data_dir: o.dataDir });
+}
+
 /** S7's config write: pair = the backup's fields + this PC's seed fields + the checked key; pre_migrate = data_dir only */
 function writeSwitchConfig(ctx: Ctx, j: Journal, backupCfg: Record<string, unknown> | null, key: Buffer): void {
   const { d, a } = ctx;
@@ -587,12 +600,7 @@ function writeSwitchConfig(ctx: Ctx, j: Journal, backupCfg: Record<string, unkno
   const current = readConfig(d.configPath).parsed;
   let next: HubConfig;
   if (a.kind === 'pair') {
-    const seed: Record<string, unknown> = { ...(current ?? {}) };
-    for (const k of ['provisioned', 'advertised_host', 'guest_network_cidrs', 'cloud_base_url', 'http_port', 'backup_encryption_key', 'setup_attempt_id', 'key_card_printed_at']) delete seed[k];
-    seed.backup_dir ??= join(d.home, 'backups');
-    seed.min_client_version ??= '1.0.0';
-    const fromBackup = Object.fromEntries(Object.entries(backupCfg ?? {}).filter(([, v]) => v !== undefined && v !== null));
-    next = HubConfigSchema.parse({ ...seed, ...fromBackup, backup_encryption_key: key.toString('base64'), data_dir: j.staged_dir });
+    next = pairConfig({ current: current as Record<string, unknown> | null, backupCfg, key, home: d.home, dataDir: j.staged_dir });
   } else {
     if (current === null) throw new RestoreExit(2, 'restore_config_unreadable', 'the config cannot be read');
     next = { ...current, data_dir: j.staged_dir };
