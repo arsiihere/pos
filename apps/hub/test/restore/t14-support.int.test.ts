@@ -127,9 +127,9 @@ describe('[10 BR-7, T14] pos-hub support use-folder', () => {
     expect((await bootOnce(old)).held).toBe(true);
     expect(await sell(old, ledger, 1)).toBe('held');
     const c = await confirmOn(old);
-    expect(c.floors.sale).toBe(5 + 9_999);
+    expect(c.floors.sale).toBe(5 + 10_003); // BR-18: jump 10 000 + 4 × 1 minute
     const next = await sell(old, ledger, 2);
-    expect(next).toEqual([10_005, 10_006]);
+    expect(next).toEqual([10_009, 10_010]);
     expect(ledger.repeats()).toEqual([]);
   });
 
@@ -150,8 +150,8 @@ describe('[10 BR-7, T14] pos-hub support use-folder', () => {
     expect(hr).toMatchObject({ hold: true, restored_max_seq: folderMax }); // the folder's own MAX(seq), not the pair's
     expect((hr.prior as { sale: { max: number } }).sale.max).toBe(7);
     const c = await confirmOn(pc);
-    expect(c.floors.sale).toBe(7 + 9_999);
-    expect(await sell(pc, ledger, 1)).toEqual([10_007]);
+    expect(c.floors.sale).toBe(7 + 10_003);
+    expect(await sell(pc, ledger, 1)).toEqual([10_011]);
     expect(ledger.repeats()).toEqual([]);
   });
 

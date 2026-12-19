@@ -137,8 +137,8 @@ A manager who may close the business day signs in (the link from §4 step 9), an
      **Yes, the number is right**; a typo → correct the box.
    - "Type a whole number in each box, or leave it empty and press Confirm (an empty box = none found)." → only digits.
 6. "Confirmed. Billing continues; the next receipt number is <n>." → done. The next receipts jump to a much higher
-   number on purpose (at least 10 000 above every number found, more the older the backup: 4 per minute since it
-   was made, BR-18). That is correct; tell the cashier.
+   number on purpose (10 000 above every number found, or 5 000 per day of the backup's age if more, plus 4 for
+   every minute since the backup was made, BR-18). That is correct; tell the cashier.
    "This hub is not waiting for a restore Confirm." → it was already confirmed.
 
 **After Confirm**

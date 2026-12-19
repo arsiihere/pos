@@ -63,9 +63,9 @@ describe('[10 T15r] Confirm after a real pair restore', () => {
     expect((await bootOnce(pc)).held).toBe(true);
     expect(await sell(pc, ledger, 1)).toBe('held');
     const r = await confirmOn(pc);
-    expect(r).toMatchObject({ jump: 10_000, floors: { sale: 3 + 9_999 } });
+    expect(r).toMatchObject({ jump: 10_004, floors: { sale: 3 + 10_003 } }); // BR-18: the Confirm is 1 minute (rounded up) after the backup's newest event
     expect((await bootOnce(pc)).held).toBe(false); // the next boot reads it confirmed
-    expect(await sell(pc, ledger, 3)).toEqual([10_003, 10_004, 10_005]);
+    expect(await sell(pc, ledger, 3)).toEqual([10_007, 10_008, 10_009]);
     expect(ledger.repeats()).toEqual([]);
   });
 
@@ -77,14 +77,14 @@ describe('[10 T15r] Confirm after a real pair restore', () => {
     const pc = newPc();
     expect(restore(pc, pairArgs(pc, pair, old.key), { answers: ['OLD HUB IS OFF'] }).status).toBe(0);
     await confirmOn(pc);
-    expect(await sell(pc, ledger, 2)).toEqual([10_003, 10_004]);
+    expect(await sell(pc, ledger, 2)).toEqual([10_007, 10_008]);
     const count = String(await missingCount(pc, pair.db, old.key));
     const again = restore(pc, pairArgs(pc, pair, old.key), { answers: [count, 'OLD HUB IS OFF'] });
     expect(again.status, again.out).toBe(0);
     expect((await bootOnce(pc)).held).toBe(true);
     const r = await confirmOn(pc);
-    expect(r.floors.sale).toBe(10_004 + 9_999);
-    expect(await sell(pc, ledger, 1)).toEqual([20_004]);
+    expect(r.floors.sale).toBe(10_008 + 10_003);
+    expect(await sell(pc, ledger, 1)).toEqual([20_012]);
     expect(ledger.repeats()).toEqual([]);
   });
 
@@ -96,12 +96,12 @@ describe('[10 T15r] Confirm after a real pair restore', () => {
     const pc = newPc();
     expect(restore(pc, pairArgs(pc, pair, old.key), { answers: ['OLD HUB IS OFF'] }).status).toBe(0);
     const first = await confirmOn(pc);
-    expect(first.floors.sale).toBe(3 + 9_999);
-    expect(await sell(pc, ledger, 3)).toEqual([10_003, 10_004, 10_005]);
+    expect(first.floors.sale).toBe(3 + 10_003);
+    expect(await sell(pc, ledger, 3)).toEqual([10_007, 10_008, 10_009]);
     // the record lives in <home>, outside every data folder: it survives the switch to data-<id> and the damage
     const firstDir = liveDir(pc);
     expect(firstDir).not.toBe(join(pc.home, 'data'));
-    expect(JSON.parse(readFileSync(join(pc.home, 'restores.json'), 'utf8'))).toMatchObject([{ floors: { sale: 10_002 } }]);
+    expect(JSON.parse(readFileSync(join(pc.home, 'restores.json'), 'utf8'))).toMatchObject([{ floors: { sale: 10_006 } }]);
     expect(existsSync(join(firstDir, 'restores.json'))).toBe(false);
     writeFileSync(join(firstDir, 'hub.sqlite'), Buffer.alloc(8_192, 7)); // damaged: S4 cannot read it (prior.unread)
     rmSync(join(firstDir, 'hub.sqlite-wal'), { force: true });
@@ -110,8 +110,30 @@ describe('[10 T15r] Confirm after a real pair restore', () => {
     expect(liveDir(pc)).not.toBe(firstDir);
     expect((await bootOnce(pc)).held).toBe(true);
     const r = await confirmOn(pc);
-    expect(r.floors.sale).toBe(10_002 + 9_999);
-    expect(await sell(pc, ledger, 3)).toEqual([20_002, 20_003, 20_004]);
+    expect(r.floors.sale).toBe(10_006 + 10_003);
+    expect(await sell(pc, ledger, 3)).toEqual([20_010, 20_011, 20_012]);
     expect(ledger.repeats()).toEqual([]);
   });
+
+  it.each([60, 24 * 60, 2_600])(
+    'v0.22 BR-18, review R1-2 (b): the first restored PC lost, the same pair restored on another PC %i min later, "none found" → the jump by the minutes keeps numbers unique',
+    async (minutes) => {
+      const ledger = newLedger();
+      const old = await provisionedPc();
+      await sell(old, ledger, 3);
+      const pair = await makePair(old, join(old.root, 'stick'));
+      const pc1 = newPc('pc1');
+      expect(restore(pc1, pairArgs(pc1, pair, old.key), { answers: ['OLD HUB IS OFF'] }).status).toBe(0);
+      await confirmOn(pc1);
+      // the first restored hub sells 3 a minute (under BR-18's 4), then its PC is lost with its restores.json
+      const first = await sell(pc1, ledger, 3 * minutes > 300 ? 300 : 3 * minutes);
+      expect(first).not.toBe('held');
+      const pc2 = newPc('pc2');
+      expect(restore(pc2, pairArgs(pc2, pair, old.key), { answers: ['OLD HUB IS OFF'] }).status).toBe(0);
+      const later = WALL + minutes * 60_000;
+      await confirmOn(pc2, NONE, later);
+      expect(await sell(pc2, ledger, 3, later)).not.toBe('held');
+      expect(ledger.repeats()).toEqual([]);
+    },
+  );
 });

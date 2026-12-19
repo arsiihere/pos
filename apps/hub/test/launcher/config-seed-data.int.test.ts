@@ -42,7 +42,7 @@ async function confirmOn(pc: Pc): Promise<void> {
   });
   try {
     h.deps.writer.run((tx) => {
-      const { drafts } = confirmRestoreDrafts({ tx, held: heldRestore(), input: NONE, by: 'S_MGR', device_id: 'hub', clock: { hub_now: tx.clock.branchNow(), os_now: WALL, clock_ok_at: null } });
+      const { drafts } = confirmRestoreDrafts({ tx, held: heldRestore(), input: NONE, by: 'S_MGR', device_id: 'hub', clock: { hub_now: tx.clock.branchNow(), os_now: WALL, clock_ok_at: null }, record: { home: pc.home, host: new FakeHost() } });
       tx.append(drafts);
       tx.onCommit(clearRestoreHold);
     });
@@ -63,14 +63,14 @@ describe('[10 BR-28] no seed over a PC with another data folder', () => {
     expect(r.status, r.out).toBe(0);
     expect(liveDir(pc)).not.toBe(join(pc.home, 'data'));
     await confirmOn(pc);
-    expect(await sell(pc, ledger, 2)).toEqual([10_003, 10_004]);
+    expect(await sell(pc, ledger, 2)).toEqual([10_007, 10_008]); // 10 v0.22 BR-18: jump 10 000 + 4 × 1 minute
 
     rmSync(pc.configPath); // lost
     expect(() => seedConfig(ctxOf(pc), { maintenance_hour: 4 }, '1.0.0')).toThrow(/^config_missing_with_data: .*data-/);
     expect(existsSync(pc.configPath)).toBe(false);
     // no config → no hub boots on data/, so no number is sold there again
     await expect(sell(pc, ledger, 2)).rejects.toThrow();
-    expect(ledger.sold.map((s) => s.number)).toEqual([1, 2, 3, 10_003, 10_004]);
+    expect(ledger.sold.map((s) => s.number)).toEqual([1, 2, 3, 10_007, 10_008]);
     expect(ledger.repeats()).toEqual([]);
   });
 

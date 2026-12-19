@@ -171,7 +171,7 @@ describe('[10 A24e T15r] Confirm', () => {
     expect(events('RestoreConfirmed')).toEqual([]);
   });
 
-  it('HA16-1: backup 6 days old, 2 000 sales a day lost, "none found" (second confirmation) → jump 34 560 (v0.22 BR-18: 4 × 8 640 minutes), no number twice', async () => {
+  it('HA16-1: backup 6 days old, 2 000 sales a day lost, "none found" (second confirmation) → jump 64 560 (v0.22 BR-18: 30 000 + 4 × 8 640 minutes), no number twice', async () => {
     await start();
     await sales(3);
     const backupAt = hub.clock.branchNow();
@@ -179,22 +179,22 @@ describe('[10 A24e T15r] Confirm', () => {
     restoredBoot({ backup_at: backupAt });
     hub.clock.set(backupAt + 6 * DAY);
     osClock(backupAt + 6 * DAY);
-    expect(await holdView()).toMatchObject({ held: true, backup_at: backupAt, age_ms: 6 * DAY, days: 6, jump: 34_560, clock_trusted: true, old_backup: true, second_confirmation: true });
+    expect(await holdView()).toMatchObject({ held: true, backup_at: backupAt, age_ms: 6 * DAY, days: 6, jump: 64_560, clock_trusted: true, old_backup: true, second_confirmation: true });
     const without = await confirm(NONE);
-    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'old_backup_confirmed', days: 6, jump: 34_560, clock_trusted: true }]);
+    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'old_backup_confirmed', days: 6, jump: 64_560, clock_trusted: true }]);
     expect(isRestoreHeld()).toBe(true);
     const done = await confirm({ ...NONE, old_backup_confirmed: true });
     expect(done.status, JSON.stringify(done.body)).toBe(200);
-    expect(done.body.data!.result).toMatchObject({ jump: 34_560, days: 6, floors: { sale: 3 + 34_559, credit: 34_559 }, next: { sale: 34_563, credit: 34_560 } });
+    expect(done.body.data!.result).toMatchObject({ jump: 64_560, days: 6, floors: { sale: 3 + 64_559, credit: 64_559 }, next: { sale: 64_563, credit: 64_560 } });
     expect(isRestoreHeld()).toBe(false);
-    expect(events('AdvanceInvoiceNumbers')).toEqual([{ reason: 'restore', floors: { sale: 34_562, credit: 34_559 } }]);
-    expect(events('RestoreConfirmed')).toEqual([{ by: STAFF.manager, floors: { sale: 34_562, credit: 34_559 }, jump: 34_560 }]);
-    expect(await sales(3)).toEqual([34_563, 34_564, 34_565]);
+    expect(events('AdvanceInvoiceNumbers')).toEqual([{ reason: 'restore', floors: { sale: 64_562, credit: 64_559 } }]);
+    expect(events('RestoreConfirmed')).toEqual([{ by: STAFF.manager, floors: { sale: 64_562, credit: 64_559 }, jump: 64_560 }]);
+    expect(await sales(3)).toEqual([64_563, 64_564, 64_565]);
     expect(repeats()).toEqual([]);
     expect(await holdView()).toEqual({ held: false });
   });
 
-  it('HA16-1: backup 4 days old → jump 23 040 (v0.22 BR-18: 4 × 5 760 minutes); paper numbers → floors + jump over the largest', async () => {
+  it('HA16-1: backup 4 days old → jump 43 040 (v0.22 BR-18: 20 000 + 4 × 5 760 minutes); paper numbers → floors + jump over the largest', async () => {
     await start();
     await sales(2);
     const backupAt = hub.clock.branchNow();
@@ -202,8 +202,8 @@ describe('[10 A24e T15r] Confirm', () => {
     osClock(backupAt + 4 * DAY);
     restoredBoot({ backup_at: backupAt, prior: { sale: { max: 40, floor: null }, credit: { max: 3, floor: null }, unread: [] } });
     const done = await confirm({ highest_sale_on_paper: 502, highest_credit_on_paper: null, none_found_confirmed: true, old_backup_confirmed: true });
-    expect(done.body.data!.result).toMatchObject({ jump: 23_040, floors: { sale: 502 + 23_039, credit: 3 + 23_039 } });
-    expect(await sales(1)).toEqual([23_542]);
+    expect(done.body.data!.result).toMatchObject({ jump: 43_040, floors: { sale: 502 + 43_039, credit: 3 + 43_039 } });
+    expect(await sales(1)).toEqual([43_542]);
     expect(repeats()).toEqual([]);
   });
 
@@ -213,13 +213,13 @@ describe('[10 A24e T15r] Confirm', () => {
     osClock(hub.clock.branchNow());
     restoredBoot({ backup_at: hub.clock.branchNow() - DAY });
     const nulls = await confirm({ highest_sale_on_paper: null, highest_credit_on_paper: null });
-    expect([nulls.status, nulls.body.error?.code, nulls.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'none_found_confirmed', days: 2, jump: 10_000, clock_trusted: true }]);
-    const huge = await confirm({ highest_sale_on_paper: 1 + 10_001, highest_credit_on_paper: 1 });
-    expect([huge.status, huge.body.error?.code, huge.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'confirm_large', days: 2, jump: 10_000, clock_trusted: true }]);
+    expect([nulls.status, nulls.body.error?.code, nulls.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'none_found_confirmed', days: 2, jump: 15_764, clock_trusted: true }]);
+    const huge = await confirm({ highest_sale_on_paper: 1 + 15_765, highest_credit_on_paper: 1 }); // BR-18: jump 10 000 + 4 × 1 441
+    expect([huge.status, huge.body.error?.code, huge.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'confirm_large', days: 2, jump: 15_764, clock_trusted: true }]);
     expect(events('RestoreConfirmed')).toEqual([]);
-    const done = await confirm({ highest_sale_on_paper: 10_002, highest_credit_on_paper: 1, confirm_large: true });
-    expect(done.body.data!.result).toMatchObject({ jump: 10_000, floors: { sale: 20_001, credit: 10_000 } });
-    const again = await confirm({ highest_sale_on_paper: 10_002, highest_credit_on_paper: 1, confirm_large: true });
+    const done = await confirm({ highest_sale_on_paper: 15_767, highest_credit_on_paper: 1, confirm_large: true });
+    expect(done.body.data!.result).toMatchObject({ jump: 15_764, floors: { sale: 15_767 + 15_763, credit: 1 + 15_763 } });
+    const again = await confirm({ highest_sale_on_paper: 15_767, highest_credit_on_paper: 1, confirm_large: true });
     expect([again.status, again.body.error?.code]).toEqual([409, 'RESTORE_NOT_HELD']);
     expect(events('RestoreConfirmed')).toHaveLength(1);
   });
@@ -255,14 +255,14 @@ describe('[10 A24e T15r] Confirm', () => {
     osClock(Date.UTC(2020, 0, 1), { clockOk: null });
     restoredBoot({ backup_at: backupAt });
     const v = await holdView();
-    expect(v).toMatchObject({ held: true, clock_trusted: false, second_confirmation: true, days: 1, jump: 10_000, confirm_at: hub.clock.branchNow() });
+    expect(v).toMatchObject({ held: true, clock_trusted: false, second_confirmation: true, days: 1, jump: 10_008, confirm_at: hub.clock.branchNow() }); // BR-18: 10 000 + 4 × 2 minutes
     const without = await confirm(NONE);
-    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'old_backup_confirmed', days: 1, jump: 10_000, clock_trusted: false }]);
+    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'old_backup_confirmed', days: 1, jump: 10_008, clock_trusted: false }]);
     expect(isRestoreHeld()).toBe(true);
     // RB-7 / the screen: the manager sets the date right before confirming (the date question), then Confirm
     hub.clock.set(backupAt + 6 * DAY);
     const done = await confirm({ ...NONE, old_backup_confirmed: true });
-    expect(done.body.data!.result).toMatchObject({ jump: 34_560 }); // v0.22 BR-18: 4 × 8 640 minutes
+    expect(done.body.data!.result).toMatchObject({ jump: 64_560 }); // v0.22 BR-18: 30 000 + 4 × 8 640 minutes
     await sales(2);
     expect(repeats()).toEqual([]);
   });
@@ -273,18 +273,18 @@ describe('[10 A24e T15r] Confirm', () => {
     hub.clock.set(backupAt + DAY);
     osClock(backupAt, { clockOk: backupAt + 5 * DAY });
     restoredBoot({ backup_at: backupAt });
-    expect(await holdView()).toMatchObject({ days: 5, jump: 28_800, clock_trusted: false }); // v0.22 BR-18: 4 × 7 200 minutes
+    expect(await holdView()).toMatchObject({ days: 5, jump: 53_800, clock_trusted: false }); // v0.22 BR-18: 25 000 + 4 × 7 200 minutes
   });
 
-  it('HA10-2 without any sale after the restore: a spare PC with older data (to 10, prior) and the other hub\'s backup (to 13) restored → "none found" → next above 13 + 9 999', async () => {
+  it('HA10-2 without any sale after the restore: a spare PC with older data (to 10, prior) and the other hub\'s backup (to 13) restored → "none found" → next above 13 + the jump', async () => {
     // (T15r's 100 / 130 scaled to 10 / 13 sales through the close path)
     await start();
     await sales(13); // the other hub's backup: invoices 1 … 13
     osClock(hub.clock.branchNow());
     restoredBoot({ backup_at: hub.clock.branchNow() - DAY, prior: { sale: { max: 10, floor: null }, credit: { max: null, floor: null }, unread: [] } });
     const done = await confirm(NONE);
-    expect(done.body.data!.result).toMatchObject({ floors: { sale: 13 + 9_999, credit: 9_999 } });
-    expect(await sales(1)).toEqual([13 + 10_000]);
+    expect(done.body.data!.result).toMatchObject({ jump: 15_764, floors: { sale: 13 + 15_763, credit: 15_763 } }); // BR-18: 10 000 + 4 × 1 441
+    expect(await sales(1)).toEqual([13 + 15_764]);
     expect(repeats()).toEqual([]);
   });
 
@@ -296,13 +296,16 @@ describe('[10 A24e T15r] Confirm', () => {
     hub.clock.set(backupAt + DAY);
     restoredBoot({ backup_at: backupAt, restore_id: 'r-1' });
     ok2(await confirm(NONE));
-    const firstRun = await sales(3); // 10 002 …
-    expect(firstRun[0]).toBe(10_002);
-    // that hub is lost; the same backup (to 2) restored again: S4's prior = the lost set's max 10 004 and floor 10 001
+    const firstRun = await sales(3); // 2 + 15 764 (BR-18: 10 000 + 4 × 1 441) …
+    expect(firstRun).toEqual([15_766, 15_767, 15_768]);
+    // that hub is lost; the same backup (to 2) restored again: S4's prior = the lost set's max 15 768 and floor 15 765
     clearRestoreHold();
-    restoredBoot({ backup_at: backupAt, restore_id: 'r-2', prior: { sale: { max: 10_004, floor: 10_001 }, credit: { max: null, floor: 9_999 }, unread: [] } });
-    ok2(await confirm(NONE));
-    expect(await sales(1)).toEqual([10_004 + 10_000]);
+    restoredBoot({ backup_at: backupAt, restore_id: 'r-2', prior: { sale: { max: 15_768, floor: 15_765 }, credit: { max: null, floor: 15_763 }, unread: [] } });
+    const second = await confirm(NONE);
+    ok2(second);
+    const jump = second.body.data!.result['jump'] as number;
+    expect(jump).toBeGreaterThanOrEqual(15_764);
+    expect(await sales(1)).toEqual([15_768 + jump]);
     expect(repeats()).toEqual([]);
   });
 });
@@ -318,14 +321,15 @@ describe('[10 v0.22 BR-18 T15r] the PC restore record <home>/restores.json', () 
     osClock(backupAt + DAY);
     restoredBoot({ backup_at: backupAt, restore_id: 'r-1' });
     ok2(await confirm(NONE));
-    expect(record()).toEqual([{ restore_id: 'r-1', backup_at: backupAt, floors: { sale: 2 + 9_999, credit: 9_999 }, at: expect.any(Number) }]);
+    expect(record()).toEqual([{ restore_id: 'r-1', backup_at: backupAt, floors: { sale: 2 + 15_763, credit: 15_763 }, at: expect.any(Number) }]); // BR-18: jump 10 000 + 4 × 1 441
     expect((record() as Array<{ at: number }>)[0]!.at).toBeGreaterThanOrEqual(backupAt + DAY);
     expect(existsSync(join(hub.deps.config.data_dir, 'restores.json'))).toBe(false);
     clearRestoreHold();
     restoredBoot({ backup_at: backupAt, restore_id: 'r-2' });
-    ok2(await confirm(NONE));
+    const second = await confirm(NONE);
+    ok2(second);
     expect(record()).toHaveLength(2);
-    expect((record() as Array<{ restore_id: string; floors: { sale: number } }>)[1]).toMatchObject({ restore_id: 'r-2', floors: { sale: 10_001 + 9_999 } });
+    expect((record() as Array<{ restore_id: string; floors: { sale: number } }>)[1]).toMatchObject({ restore_id: 'r-2', floors: { sale: 15_765 + (second.body.data!.result['jump'] as number) - 1 } });
   });
 
   it('a recorded floor above everything the DB and prior know → the floor is a whole jump above it', async () => {
@@ -336,8 +340,8 @@ describe('[10 v0.22 BR-18 T15r] the PC restore record <home>/restores.json', () 
     osClock(backupAt + 60_000);
     restoredBoot({ backup_at: backupAt, restore_id: 'r-1' });
     const done = await confirm(NONE);
-    expect(done.body.data!.result).toMatchObject({ jump: 10_000, floors: { sale: 70_000 + 9_999, credit: 9_999 + 5 } });
-    expect(await sales(1)).toEqual([80_000]);
+    expect(done.body.data!.result).toMatchObject({ jump: 10_004, floors: { sale: 70_000 + 10_003, credit: 5 + 10_003 } }); // BR-18: 1 minute
+    expect(await sales(1)).toEqual([80_004]);
   });
 
   it('a damaged record → 422 confirm_large; with it: renamed .bad-<time>, its parsable floors still count, a new record written', async () => {
@@ -348,12 +352,12 @@ describe('[10 v0.22 BR-18 T15r] the PC restore record <home>/restores.json', () 
     osClock(backupAt + 60_000);
     restoredBoot({ backup_at: backupAt, restore_id: 'r-1' });
     const without = await confirm(NONE);
-    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'confirm_large', days: 1, jump: 10_000, clock_trusted: true }]);
+    expect([without.status, without.body.error?.code, without.body.error?.details]).toEqual([422, 'RESTORE_CONFIRMATION_REQUIRED', { needed: 'confirm_large', days: 1, jump: 10_004, clock_trusted: true }]);
     expect(readdirSync(home).filter((n) => n.startsWith('restores.json.bad-'))).toEqual([]); // a refusal changes nothing
     const done = await confirm({ ...NONE, confirm_large: true });
-    expect(done.body.data!.result).toMatchObject({ floors: { sale: 70_000 + 9_999, credit: 5 + 9_999 } });
+    expect(done.body.data!.result).toMatchObject({ floors: { sale: 70_000 + 10_003, credit: 5 + 10_003 } });
     expect(readdirSync(home).filter((n) => n.startsWith('restores.json.bad-'))).toHaveLength(1);
-    expect(record()).toEqual([{ restore_id: 'r-1', backup_at: backupAt, floors: { sale: 79_999, credit: 10_004 }, at: expect.any(Number) }]);
+    expect(record()).toEqual([{ restore_id: 'r-1', backup_at: backupAt, floors: { sale: 80_003, credit: 10_008 }, at: expect.any(Number) }]);
   });
 });
 

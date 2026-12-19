@@ -2,8 +2,9 @@ import { TRUST_WINDOW_MS } from '../lifecycle/clock-check.js';
 
 // 10 v0.20 A24e (HA16-1, HA17-6): the Confirm's rules, pure.
 // - Jump (U9 "at least +10 000") = max(10 000, 5 000 × days); days = whole days from `backup_at` to the Confirm,
-//   rounded up (5 000 = 2.5 × README R6's 2 000 orders a day per branch). v0.22 BR-18 (R1-2, owner 2026-12-19): also
-//   ≥ 4 × minutes, minutes = whole minutes from `backup_at` to the Confirm, rounded up.
+//   rounded up (5 000 = 2.5 × README R6's 2 000 orders a day per branch). v0.22 BR-18 (R1-2, owner 2026-12-19; lead
+//   2026-12-19: additive): + 4 × minutes, minutes = whole minutes from `backup_at` to the Confirm, rounded up — a later
+//   restore of the same backup always starts above an earlier one while sales average under 4 a minute.
 // - "The Confirm" = the latest of the hub clock, the OS clock and the last cloud `Date` (`run/clock-ok`). The clock is
 //   trusted only with a fresh `clock-ok`: A31's trust window (a `Date` agreement within the last 10 min of the OS
 //   clock). Not trusted → the screen asks whether today's date is right and "none found" needs the second confirmation.
@@ -45,7 +46,7 @@ export function backupMinutes(backupAt: number, at: number): number {
 }
 
 export function jumpFor(days: number, minutes = 0): number {
-  return Math.max(JUMP_MIN, JUMP_PER_DAY * days, JUMP_PER_MINUTE * minutes);
+  return Math.max(JUMP_MIN, JUMP_PER_DAY * days) + JUMP_PER_MINUTE * minutes;
 }
 
 /** the jump of a Confirm at `at` for a backup of `backupAt` (A24e + BR-18) */
