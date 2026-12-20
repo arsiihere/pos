@@ -498,3 +498,22 @@ describe('[12 v1.6 §8 drawer; QA bugs 18, 22] notes, amounts, Escape, the charg
     expect(q('[data-dd-go]')!.getAttribute('aria-disabled')).toBe('true');
   });
 });
+
+// 12 delivery QA ui (owner QA round 2, bug 35; 12 v1.6 D-4, Q1 came_back_note): the chosen came-back reason is marked,
+// and the note typed with it is shown afterwards with the reason
+describe('[12 v1.6 D-4; QA bug 35] came back: the chosen reason, the note shown later', () => {
+  it('the picked reason is pressed (marked); the others are not', async () => {
+    await show(setup({ row: row({ state: 'out', trip_id: 'T1' }), grants: ['take-order', 'dispatch-delivery'] }));
+    await click('[data-dd="came_back"]');
+    await click('[data-reason="other"]');
+    expect(q('[data-reason="other"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q('[data-reason="refused"]')!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a came-back delivery shows its reason and the typed note', async () => {
+    await show(setup({ row: row({ state: 'came_back', came_back_reason: 'other', came_back_note: 'Gate locked, nobody home' }), grants: ['take-order'] }));
+    const banner = q('[data-came-back="other"]')!;
+    expect(banner.textContent).toContain('Gate locked, nobody home');
+    expect(q('[data-came-back-note]')!.textContent).toBe('Gate locked, nobody home');
+  });
+});

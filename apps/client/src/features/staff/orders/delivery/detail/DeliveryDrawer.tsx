@@ -346,6 +346,12 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
           {row.state === 'came_back' && row.came_back_reason !== undefined && (
             <div className="tk-banner tk-banner--warn" role="status" data-came-back={row.came_back_reason}>
               <span>{(CAME_BACK_REASONS as readonly string[]).includes(row.came_back_reason) ? t(`dd.reason.${row.came_back_reason as CameBackReason}`) : row.came_back_reason}</span>
+              {/* 12 delivery QA ui (bug 35; v1.6 Q1 came_back_note): the note typed with Came back is shown with it */}
+              {row.came_back_note != null && row.came_back_note.trim() !== '' && (
+                <span className="dd-cb-note" data-came-back-note="" dir="auto">
+                  {row.came_back_note}
+                </span>
+              )}
             </div>
           )}
           <div className="col">
