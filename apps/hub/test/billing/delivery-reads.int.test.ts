@@ -232,7 +232,9 @@ describe('[05 v1.0.98 BL-0 (b), (c)] keyCashDue, deliveryChargeLocked', () => {
     expect(due.get(a.key)!.dues_by_mode.map((d) => d.mode_id)).toEqual(['cash', 'card', 'voucher']);
     expect(due.get(a.key)!.dues_by_mode.find((d) => d.mode_id === 'card')!.due_minor).toBe(6_300); // 60.00 + 5 %
     expect(due.get(b.key)).toMatchObject({ cash_due_minor: 50_000 });
-    expect(due.get('takeaway:none')).toEqual({ bill_id: null, cash_due_minor: 0, dues_by_mode: [] });
+    // ⚠️ 12 v1.6 S-2, S-4 (#8): + total_minor (the inner close's expected total) and open (something unbilled)
+    expect(due.get(a.key)).toMatchObject({ open: true, total_minor: 7_000 });
+    expect(due.get('takeaway:none')).toEqual({ bill_id: null, cash_due_minor: 0, dues_by_mode: [], total_minor: 0, open: false });
 
     expect(deliveryChargeLocked(db(), a.key)).toBe(false);
     await pay(a.order_id, 2_000);

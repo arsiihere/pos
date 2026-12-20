@@ -26,6 +26,10 @@ export interface KeyCashDue {
   cash_due_minor: number;
   /** per active mode with a rate, in mode order: Σ over the open splits of its due and refund due */
   dues_by_mode: Array<{ mode_id: string; due_minor: number; refund_due_minor: number }>;
+  /** ⚠️ 12 v1.6 S-4 (#8): Σ over the open splits of the as-paid total — the inner close's `expected_total_minor`; 0 when nothing is unbilled */
+  total_minor: number;
+  /** ⚠️ 12 v1.6 S-2 (#8): the key has an unbilled part to close (false = already billed / paid) */
+  open: boolean;
 }
 
 /** The first `CloseSplit` refusal (§6.12, §3.3) a key's open split would raise if paid in full; 12 S-5's `blocker`. */
@@ -129,19 +133,21 @@ export function keyCashDue(db: Database.Database, bill_keys: readonly string[]):
   if (bill_keys.length === 0) return out;
   for (const { row, compute } of keyParts(db, bill_keys)) {
     if (compute === null) {
-      out.set(row.bill_key, { bill_id: row.bill_id, cash_due_minor: 0, dues_by_mode: [] });
+      out.set(row.bill_key, { bill_id: row.bill_id, cash_due_minor: 0, dues_by_mode: [], total_minor: 0, open: false });
       continue;
     }
     const byMode = new Map<string, { mode_id: string; due_minor: number; refund_due_minor: number }>();
     let cash = 0;
+    let total = 0;
     for (const s of compute.splits) {
       cash += s.cash_due_minor;
+      total += s.totals.as_paid.total_minor;
       for (const d of s.dues_by_mode) {
         const cur = byMode.get(d.mode_id) ?? { mode_id: d.mode_id, due_minor: 0, refund_due_minor: 0 };
         byMode.set(d.mode_id, { mode_id: d.mode_id, due_minor: cur.due_minor + d.due_minor, refund_due_minor: cur.refund_due_minor + d.refund_due_minor });
       }
     }
-    out.set(row.bill_key, { bill_id: row.bill_id, cash_due_minor: cash, dues_by_mode: [...byMode.values()] });
+    out.set(row.bill_key, { bill_id: row.bill_id, cash_due_minor: cash, dues_by_mode: [...byMode.values()], total_minor: total, open: compute.splits.length > 0 });
   }
   return out;
 }
