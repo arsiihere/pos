@@ -4381,6 +4381,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dd.pays_with': '{x} دے گا، {y} واپس لے جائیں',
   'dd.reprint': 'پرچی دوبارہ چھاپیں',
   'dd.reprint.done': '{d} کی پرچی پرنٹر کو بھیج دی',
+  'dd.reprint.no_printer': 'پرچی کا پرنٹر نہیں لگا — پرچی نہیں چھپی', // QA 2026-12-20 bug 16
   'dd.pay_plan': 'اس کی بجائے دروازے پر نقد لیں',
   'dd.pp.done': '{d}: دروازے پر نقد',
   'dd.addr.saved': 'محفوظ پتے',

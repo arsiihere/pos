@@ -6666,6 +6666,7 @@ export const en = {
   'dd.pays_with': 'Pays with {x}, bring {y}',
   'dd.reprint': 'Print slip again',
   'dd.reprint.done': 'Slip for {d} sent to the printer',
+  'dd.reprint.no_printer': 'No slip printer is set up — the slip was not printed', // QA 2026-12-20 bug 16
   'dd.pay_plan': 'Collect at the door instead',
   'dd.pp.done': '{d}: cash at the door',
   'dd.addr.saved': 'Saved addresses',

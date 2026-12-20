@@ -161,7 +161,8 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
     shellRef.current.toasts.show({ text: t(deliveryErrorKey(error)), tone: 'warn' });
     if (error.kind === 'api') void load();
   };
-  const run = async (go: () => Promise<{ ok: true } | { ok: false; error: HubError }>, done: string) => {
+  // QA 2026-12-20 bug 16 (12 v1.5 #13 `printed`): `done` may read the answer, so a reprint with no slip printer says so
+  const run = async <T,>(go: () => Promise<{ ok: true; data?: T } | { ok: false; error: HubError }>, done: string | ((data: T | undefined) => { text: string; tone: 'ok' | 'warn' })) => {
     if (busy) return false;
     setBusy(true);
     try {
@@ -170,7 +171,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
         fail(answer.error);
         return false;
       }
-      shellRef.current.toasts.show({ text: done, tone: 'ok' });
+      shellRef.current.toasts.show(typeof done === 'string' ? { text: done, tone: 'ok' } : done(answer.data));
       void load();
       return true;
     } finally {
@@ -390,7 +391,12 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
               label="dd.reprint"
               icon="note"
               data="reprint"
-              onClick={() => void run(() => api.reprint({ order_id: row.order_id, reprint_id: newUlid(shellRef.current.clock.nowMs()) }), fill(t('dd.reprint.done'), { d }))}
+              onClick={() =>
+                void run(
+                  () => api.reprint({ order_id: row.order_id, reprint_id: newUlid(shellRef.current.clock.nowMs()) }),
+                  (data) => (data?.printed === false ? { text: t('dd.reprint.no_printer'), tone: 'warn' } : { text: fill(t('dd.reprint.done'), { d }), tone: 'ok' }),
+                )
+              }
             />
             <OfferButton offer={acts.payPlan} label="dd.pay_plan" icon="cash" data="pay_plan" onClick={() => void payPlan()} />
           </div>

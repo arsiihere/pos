@@ -244,6 +244,22 @@ describe('[12 v1.5 §8, DR-1 – DR-3, DR-6, DR-7] one delivery opened: the v1.5
     expect((s.command.mock.calls[0]![1] as { reprint_id: string }).reprint_id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
   });
 
+  it('QA 2026-12-20 bug 16: Print slip again with no slip printer (#13 printed: false) says so, never "sent"', async () => {
+    const s = setup({ row: v15(), grants: ['take-order'], command: () => ({ ok: true, data: { changed: true, printed: false } }) });
+    await show(s);
+    const toast = vi.spyOn(s.shell.toasts, 'show');
+    await click('[data-dd="reprint"]');
+    expect(toast).toHaveBeenCalledWith({ text: 'No slip printer is set up — the slip was not printed', tone: 'warn' });
+  });
+
+  it('QA 2026-12-20 bug 16: a printed reprint still says it was sent', async () => {
+    const s = setup({ row: v15(), grants: ['take-order'], command: () => ({ ok: true, data: { changed: true, printed: true } }) });
+    await show(s);
+    const toast = vi.spyOn(s.shell.toasts, 'show');
+    await click('[data-dd="reprint"]');
+    expect(toast).toHaveBeenCalledWith({ text: 'Slip for D16 sent to the printer', tone: 'ok' });
+  });
+
   it('[DeliveryNotPaid] Collect at the door instead sends #14 COD', async () => {
     const s = setup({ row: v15({ pay_plan: 'prepaid' }), grants: ['take-order'] });
     await show(s);

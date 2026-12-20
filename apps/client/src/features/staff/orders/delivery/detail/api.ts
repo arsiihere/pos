@@ -14,7 +14,7 @@ export interface DeliveryDetailApi {
   /** #5: a typed address, or (⚠️ 12 v1.5 §8) a saved one of the customer by `address_id` */
   setAddress(p: { order_id: string; area_id: string; address_text: string; landmark: string | null } | { order_id: string; area_id: string; address_id: string }): Promise<HubResult<unknown>>;
   /** ⚠️ 12 v1.5 DR-6 #13 Print slip again */
-  reprint(p: { order_id: string; reprint_id: string }): Promise<HubResult<unknown>>;
+  reprint(p: { order_id: string; reprint_id: string }): Promise<HubResult<{ changed: boolean; printed: boolean }>>;
   /** ⚠️ 12 v1.5 DR-7 #14 Collect at the door instead (a blacklisted customer: the cash-once permit's alert id) */
   payPlan(p: { order_id: string; pay_plan: 'cod'; permit_alert_id?: string }): Promise<HubResult<{ changed: boolean }>>;
   setCharge(p: { order_id: string; note_id: string; amount_minor: number; reason: string }): Promise<HubResult<{ changed: boolean }>>;
@@ -28,7 +28,7 @@ export function deliveryDetailApi(staff: StaffTransport): DeliveryDetailApi {
     cameBack: (p) => staff.command('MarkDeliveryCameBack', p),
     setAddress: (p) => staff.command('SetDeliveryAddress', p),
     setCharge: (p) => staff.command<{ changed: boolean }>('SetDeliveryCharge', p),
-    reprint: (p) => staff.command('ReprintRiderSlip', p),
+    reprint: (p) => staff.command<{ changed: boolean; printed: boolean }>('ReprintRiderSlip', p),
     payPlan: (p) => staff.command<{ changed: boolean }>('SetDeliveryPayPlan', p),
   };
 }
