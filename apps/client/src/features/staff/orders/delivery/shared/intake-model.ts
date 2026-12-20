@@ -27,6 +27,8 @@ export interface CartDelivery {
   note?: string;
   deliver_at_ms?: number;
   permit?: CartPermit;
+  /** ⚠️ 12 v1.5 DR-3: "they'll give Rs X" (COD only), in minor units */
+  pays_with_minor?: number;
 }
 
 export const DELIVERY_START: CartDelivery = { pay_plan: 'cod' };
@@ -82,6 +84,7 @@ export function deliverySubmitOf(d: CartDelivery): DeliverySubmit {
     ...(note === undefined ? {} : { note }),
     ...(d.deliver_at_ms === undefined ? {} : { deliver_at_ms: d.deliver_at_ms }),
     ...(d.pay_plan === 'cod' && d.permit?.state === 'approved' ? { cod_override_alert_id: d.permit.alert_id } : {}),
+    ...(d.pay_plan === 'cod' && d.pays_with_minor !== undefined ? { pays_with_minor: d.pays_with_minor } : {}),
   };
 }
 
@@ -89,4 +92,85 @@ export function deliverySubmitOf(d: CartDelivery): DeliverySubmit {
  *  (its profile), and the person may take orders. */
 export function deliveryOffered(cfg: SnapshotDelivery | undefined, screens: readonly string[] | undefined, takeOrder: boolean): boolean {
   return cfg?.enabled === true && cfg.charge_item !== null && (screens ?? []).includes('delivery') && takeOrder;
+}
+
+// ⚠️ 12 v1.5 §8 order screen (task 11b): the pure rules of DR-3, DR-4, DR-10, DR-11, DR-14 and the read-back line.
+
+/** DR-3: the hub's refusals of a tender, checked first (`cod_only`, `below_due`); none = fine. */
+export function tenderProblem(d: CartDelivery, due_minor: number): 'cod_only' | 'below_due' | null {
+  if (d.pays_with_minor === undefined) return null;
+  if (d.pay_plan !== 'cod') return 'cod_only';
+  return d.pays_with_minor < due_minor ? 'below_due' : null;
+}
+
+/** DR-3: the change the rider takes ("Bring change Rs 2,790"); null when no tender was typed. */
+export function changeToBring(pays_with_minor: number | undefined, due_minor: number): number | null {
+  return pays_with_minor === undefined ? null : Math.max(0, pays_with_minor - due_minor);
+}
+
+const NOTE = 100; // Rs 1 in minor units (PKR, exponent 2)
+const above = (due: number, step: number) => (Math.floor(due / step) + 1) * step;
+
+/** DR-3 keypad: the notes a customer most likely hands over, strictly above the amount due (at most 3). */
+export function tenderPresets(due_minor: number): number[] {
+  if (due_minor <= 0) return [];
+  const xs = [above(due_minor, 500 * NOTE), above(due_minor, 1_000 * NOTE), above(due_minor, 5_000 * NOTE)];
+  xs.push(xs[2]! + 5_000 * NOTE);
+  return [...new Set(xs)].sort((a, b) => a - b).slice(0, 3);
+}
+
+interface AreaLike {
+  area_id: string;
+  name: string;
+  aliases?: string[] | undefined;
+  is_active: boolean;
+  sort: number;
+}
+
+/** DR-4: active areas whose name or nickname starts with the typed text, or has a word that does; sort order. */
+export function areaMatches<A extends AreaLike>(areas: readonly A[], q: string): A[] {
+  const needle = q.trim().toLowerCase();
+  const hit = (s: string) => {
+    const x = s.toLowerCase();
+    return x.startsWith(needle) || x.split(/[^a-z0-9]+/).some((w) => w.startsWith(needle));
+  };
+  return areas
+    .filter((a) => a.is_active && (needle === '' || hit(a.name) || (a.aliases ?? []).some(hit)))
+    .sort((a, b) => a.sort - b.sort);
+}
+
+/** DR-10 (03c printable set): printable ASCII letters, digits, space and . , - / # & ( ) ' " : ; */
+const PRINTABLE = /^[A-Za-z0-9 .,\-/#&()'":;]*$/;
+export function printableText(s: string): boolean {
+  return PRINTABLE.test(s);
+}
+
+/** DR-10: the first typed text paper cannot print (Send waits on it), or null. */
+export function notPrintable(d: CartDelivery): 'address' | 'landmark' | 'customer_name' | null {
+  const a = d.address;
+  if (a?.kind === 'new' && !printableText(a.text)) return 'address';
+  if (a?.kind === 'new' && a.landmark !== undefined && !printableText(a.landmark)) return 'landmark';
+  if (d.customer_name !== undefined && !printableText(d.customer_name)) return 'customer_name';
+  return null;
+}
+
+/** DR-11, 12-Q40 (1): an open delivery of the caller takes more items only while it waits; else a new order. */
+export function openDeliveryAction(od: { state: string }): 'add' | 'new' {
+  return od.state === 'waiting' ? 'add' : 'new';
+}
+
+/** DR-14: "Longer than usual" when the kitchen part of the promise is over the setting, or rush is on. */
+export function longerThanUsual(kitchen_ms: number | null, slow_kitchen_ms: number, rush: boolean): boolean {
+  return rush || (kitchen_ms !== null && kitchen_ms > slow_kitchen_ms);
+}
+
+/** §8 read-back line: "Sara, Garden Block, 41-B, Street 6. Rs 2,210 cash, at the door by 2:07 PM." */
+export function readBackOf(o: { name: string | null; area: string; address: string | null; landmark: string | null; pay_plan: 'cod' | 'prepaid'; total_minor: number; door_ms: number | null }) {
+  return {
+    who: o.name,
+    where: [o.area, o.address, o.landmark].filter((x): x is string => x !== null && x.trim() !== '').join(', '),
+    total_minor: o.total_minor,
+    how: o.pay_plan === 'cod' ? ('cash' as const) : ('paid_first' as const),
+    door_ms: o.door_ms,
+  };
 }

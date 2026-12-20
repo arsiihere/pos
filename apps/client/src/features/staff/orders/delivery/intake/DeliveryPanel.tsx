@@ -6,17 +6,32 @@ import { Ico } from '../../../../alerts/ui';
 import { waitingForText } from '../../../../alerts/waiting-for';
 import { MONEY_DIR, money } from '../../money';
 import { phoneBad } from '../../order-screen/contact';
-import { ADDRESS_MAX, chargeOf, deliveryMissing, LANDMARK_MAX, minOrderShortOf, NOTE_MAX, payFirstOf, type CartAddress, type CartDelivery } from '../shared/intake-model';
+import { DELIVERY_SLOW_KITCHEN_MS_DEFAULT } from '@pos/events';
+import { useState } from 'react';
+import { ADDRESS_MAX, areaMatches, changeToBring, chargeOf, deliveryMissing, LANDMARK_MAX, longerThanUsual, minOrderShortOf, NOTE_MAX, notPrintable, openDeliveryAction, payFirstOf, readBackOf, tenderPresets, tenderProblem, type CartAddress, type CartDelivery } from '../shared/intake-model';
 
 // ⚠️ 12 v1.4 §8 "Delivery — New order" (task 11; frames OrderNew, OrderRegular, OrderNewCustomer, OrderPayFirst,
 // OrderPermitWait, OrderMasked; docs/design/handoff/12/GAPS-call.md rows marked exists / client-only): the delivery part
 // of the generic order screen's cart — phone → 13 card (masked on the hub below `branch`), saved-address picker or New
 // (area, address, landmark, Save for next time), COD pre-selected / Pay first, a blacklisted number pays first unless a
 // manager allows cash once (#7 permit), note, the charge preview (CR rules) and the area's minimum. No data of its own:
-// the screen passes the card and the permit actions (useDeliveryIntake). Left out until 12 v1.5 rules them (GAPS-call):
-// the orders count, the read-back line, "they'll give", area nicknames, "longer than usual", the open-delivery banner.
+// the screen passes the card and the permit actions (useDeliveryIntake).
+// ⚠️ 12 v1.5 §8 (task 11b): the order count and the open-delivery banner (DR-11; Add only while WAITING), "They'll give"
+// with the change to bring (DR-3), area search by nickname (DR-4), English letters only (DR-10), "Longer than usual"
+// (DR-14) and the read-back line. Repeat an old order (DR-12) waits for the hub's customer-orders.
 
-export type CardState = { kind: 'none' } | { kind: 'looking' } | { kind: 'failed' } | { kind: 'new' } | { kind: 'card'; card: CustomerCard };
+/** ⚠️ 12 v1.5 DR-11 (13 v1.2 Q1): the card's order count and the caller's open deliveries (≤ 3). */
+export interface OpenDelivery {
+  order_id: string;
+  token_label: string;
+  state: string;
+  rider_name?: string | undefined;
+  dispatched_at?: number | undefined;
+  promised_at: number;
+}
+export type DeliveryCard = CustomerCard & { orders_count?: number; open_deliveries?: OpenDelivery[] };
+
+export type CardState = { kind: 'none' } | { kind: 'looking' } | { kind: 'failed' } | { kind: 'new' } | { kind: 'card'; card: DeliveryCard };
 
 export interface DeliveryPanelProps {
   value: CartDelivery;
@@ -33,6 +48,13 @@ export interface DeliveryPanelProps {
   onAskCash?: (() => void) | undefined;
   /** 01d WithdrawRequest of my pending permit */
   onTakeBack?: (() => void) | undefined;
+  /** ⚠️ 12 v1.5 DR-11: add this order's items to the caller's waiting delivery (#1 `adds_to_order_id`) */
+  onAddTo?: ((order_id: string) => void) | undefined;
+  /** ⚠️ 12 v1.5 DR-14 + read-back: the promise's parts (kitchen from eta-preview, the area's ride, the door time) */
+  promise?: { kitchen_ms: number | null; ride_ms: number; door_ms: number | null } | null | undefined;
+  /** the order screen's rush (the Delivery screen's override) */
+  rush?: boolean | undefined;
+  timeText?: ((ms: number) => string) | undefined;
 }
 
 const LABELS = ['home', 'office', 'other'] as const;
@@ -49,6 +71,34 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
   const charge = chargeOf(p.cfg, d.area_id, p.items_minor);
   const short = minOrderShortOf(p.cfg, d.area_id, p.items_minor);
   const missing = deliveryMissing(d);
+  const [areaQ, setAreaQ] = useState('');
+  const found = areaMatches(p.cfg.areas, areaQ);
+  const due = p.items_minor + (charge ?? 0);
+  const tender = tenderProblem(d, due);
+  const change = changeToBring(d.pays_with_minor, due);
+  const badText = notPrintable(d);
+  const timeOf = p.timeText ?? ((ms: number) => String(ms));
+  const slow = longerThanUsual(p.promise?.kitchen_ms ?? null, p.cfg.slow_kitchen_ms ?? DELIVERY_SLOW_KITCHEN_MS_DEFAULT, p.rush === true);
+  const saved = d.address?.kind === 'saved' ? (card?.addresses.find((a) => a.address_id === (d.address as { address_id: string }).address_id) ?? null) : null;
+  const readBack =
+    missing !== null
+      ? null
+      : readBackOf({
+          name: card?.name ?? d.customer_name ?? null,
+          area: areaName(d.area_id) ?? '',
+          address: d.address?.kind === 'new' ? d.address.text : (saved?.address_text ?? null),
+          landmark: d.address?.kind === 'new' ? (d.address.landmark ?? null) : (saved?.landmark ?? null),
+          pay_plan: payFirst ? 'prepaid' : d.pay_plan,
+          total_minor: due,
+          door_ms: p.promise?.door_ms ?? null,
+        });
+  const NotPrintable = ({ field }: { field: NonNullable<typeof badText> }) =>
+    badText !== field ? null : (
+      <span className="fld__e" role="alert" data-not-printable={field}>
+        <Ico name="warn" />
+        {t('dl.v15.english_only')}
+      </span>
+    );
   const typing = d.address?.kind === 'new' ? d.address : null;
   const setAddress = (a: CartAddress | undefined) => {
     const { address: _drop, ...rest } = d;
@@ -105,12 +155,33 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
           <label className="fld">
             <span className="fld__l">{t('dl.name')}</span>
             <input className="inp" name="delivery_name" dir="auto" autoComplete="off" maxLength={40} value={d.customer_name ?? ''} disabled={p.disabled} onChange={(e) => set({ customer_name: e.target.value })} />
+            <NotPrintable field="customer_name" />
           </label>
         )}
       </div>
       {p.card.kind === 'looking' && <p className="muted">{t('dl.looking')}</p>}
       {p.card.kind === 'failed' && <p className="muted">{t('dl.lookup_failed')}</p>}
       {p.card.kind === 'new' && <p className="muted" data-new-number="">{t('dl.new_customer')}</p>}
+      {card?.orders_count !== undefined && card.orders_count > 0 && (
+        <span className="tk-chip" data-orders-count="">
+          {fill(t('dl.v15.orders_count'), { n: String(card.orders_count) })}
+        </span>
+      )}
+      {(card?.open_deliveries ?? []).map((od) => (
+        <div key={od.order_id} className="tk-banner tk-banner--info" role="status" data-open-delivery={od.order_id}>
+          <b dir="ltr">{od.token_label}</b> {t('dl.v15.already_open')}
+          <span>
+            {od.rider_name !== undefined ? fill(t('dl.v15.with_rider'), { rider: od.rider_name }) : ''}
+            {od.dispatched_at !== undefined ? ` · ${fill(t('dl.v15.left_at'), { time: timeOf(od.dispatched_at) })}` : ''}
+            {` · ${fill(t('dl.v15.door_by'), { time: timeOf(od.promised_at) })}`}
+          </span>
+          {openDeliveryAction(od) === 'add' && p.onAddTo !== undefined && (
+            <button type="button" className="btn" data-add-to={od.order_id} disabled={p.disabled} onClick={() => p.onAddTo?.(od.order_id)}>
+              {fill(t('dl.v15.add_to'), { token: od.token_label })}
+            </button>
+          )}
+        </div>
+      ))}
 
       {blacklisted && (
         <div className="tk-banner tk-banner--warn" role="status" data-pay-first="">
@@ -161,12 +232,18 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
 
       {(typing !== null || (d.address?.kind === 'saved' && d.area_id === undefined)) && (
         <label className="fld">
+          <span className="fld__l">{t('dl.v15.area_search')}</span>
+          <input className="inp" name="delivery_area_search" dir="ltr" autoComplete="off" placeholder={t('dl.v15.area_search_ph')} value={areaQ} disabled={p.disabled} onChange={(e) => setAreaQ(e.target.value)} />
+        </label>
+      )}
+      {(typing !== null || (d.address?.kind === 'saved' && d.area_id === undefined)) && (
+        <label className="fld">
           <span className="fld__l">{t('dl.area')}</span>
           <select className="inp" name="delivery_area" value={d.area_id ?? ''} disabled={p.disabled} onChange={(e) => set({ area_id: e.target.value })}>
             <option value="" disabled>
               {t('dl.area_pick')}
             </option>
-            {areas.map((a) => (
+            {found.map((a) => (
               <option key={a.area_id} value={a.area_id}>
                 {a.name}
               </option>
@@ -189,10 +266,12 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
               disabled={p.disabled}
               onChange={(e) => setAddress({ ...typing, text: e.target.value })}
             />
+            <NotPrintable field="address" />
           </label>
           <label className="fld">
             <span className="fld__l">{t('dl.landmark')}</span>
             <input className="inp" name="delivery_landmark" dir="ltr" autoComplete="off" maxLength={LANDMARK_MAX} value={typing.landmark ?? ''} disabled={p.disabled} onChange={(e) => setAddress({ ...typing, landmark: e.target.value })} />
+            <NotPrintable field="landmark" />
           </label>
           <div className="seg" role="group" aria-label={t('dl.address')}>
             {LABELS.map((l) => (
@@ -217,6 +296,50 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
         </button>
       </div>
 
+      {d.pay_plan === 'cod' && !payFirst && (
+        <div className="fld" data-tender="">
+          <span className="fld__l">{t('dl.v15.they_give')}</span>
+          <div className="bchips">
+            <button type="button" className="bchip" data-tender-exact="" aria-pressed={d.pays_with_minor === due} disabled={p.disabled || due <= 0} onClick={() => set({ pays_with_minor: due })}>
+              {t('dl.v15.exact')}
+            </button>
+            {tenderPresets(due).map((x) => (
+              <button key={x} type="button" className="bchip num" dir={MONEY_DIR} data-tender-preset="" aria-pressed={d.pays_with_minor === x} disabled={p.disabled} onClick={() => set({ pays_with_minor: x })}>
+                {money(x)}
+              </button>
+            ))}
+            {d.pays_with_minor !== undefined && (
+              <button
+                type="button"
+                className="bchip"
+                disabled={p.disabled}
+                onClick={() => {
+                  const { pays_with_minor: _x, ...rest } = d;
+                  void _x;
+                  p.onChange(rest);
+                }}
+              >
+                {t('dl.v15.tender_clear')}
+              </button>
+            )}
+          </div>
+          {change !== null && tender === null && (
+            <div className="tk-row" data-change="">
+              <span>{t('dl.v15.bring_change')}</span>
+              <b className="num" dir={MONEY_DIR}>
+                {money(change)}
+              </b>
+            </div>
+          )}
+          {tender !== null && (
+            <span className="fld__e" role="alert" data-tender-problem={tender}>
+              <Ico name="warn" />
+              {t(tender === 'below_due' ? 'dl.v15.below_due' : 'dl.v15.cod_only')}
+            </span>
+          )}
+        </div>
+      )}
+
       <label className="fld">
         <span className="fld__l">{t('dl.note')}</span>
         <input className="inp" name="delivery_note" dir="auto" autoComplete="off" maxLength={NOTE_MAX} value={d.note ?? ''} disabled={p.disabled} onChange={(e) => set({ note: e.target.value })} />
@@ -235,6 +358,26 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
           <Ico name="warn" />
           {fill(t('dl.min_order'), { area: areaName(d.area_id) ?? '', min: money(short + p.items_minor), short: money(short) })}
         </span>
+      )}
+      {p.promise != null && slow && (
+        <div className="tk-banner tk-banner--warn" role="status" data-longer="">
+          <b>{t('dl.v15.longer')}</b>
+        </div>
+      )}
+      {readBack !== null && (
+        <div className="tk-readback" data-read-back="">
+          <b>{t('dl.v15.read_back')}</b>
+          <span dir="auto">
+            {readBack.who === null ? '' : `${readBack.who}, `}
+            {readBack.where}. {money(readBack.total_minor)} {t(readBack.how === 'cash' ? 'dl.v15.cash' : 'dl.v15.paid_first')}
+            {readBack.door_ms === null ? '' : `, ${fill(t('dl.v15.door_by'), { time: timeOf(readBack.door_ms) })}`}.
+          </span>
+          {p.promise != null && p.promise.kitchen_ms !== null && (
+            <small className="muted" data-promise-parts="">
+              {fill(t('dl.v15.kitchen_ride'), { kitchen: String(Math.ceil(p.promise.kitchen_ms / 60_000)), ride: String(Math.ceil(p.promise.ride_ms / 60_000)) })}
+            </small>
+          )}
+        </div>
       )}
       {missing !== null && (
         <small className="muted" data-delivery-missing={missing}>

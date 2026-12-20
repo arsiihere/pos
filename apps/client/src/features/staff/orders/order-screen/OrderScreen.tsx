@@ -70,7 +70,7 @@ import { phoneBad } from './contact';
 import { DeliveryPanel } from '../delivery/intake/DeliveryPanel';
 import { useCashPermit, useDeliveryCard } from '../delivery/intake/use-intake';
 import { shortDate } from '../delivery/shared/format';
-import { DELIVERY_START, deliveryMissing, payFirstOf, type CartDelivery } from '../delivery/shared/intake-model';
+import { chargeOf, DELIVERY_START, deliveryMissing, notPrintable, payFirstOf, tenderProblem, type CartDelivery } from '../delivery/shared/intake-model';
 import { CustomerRow } from './CustomerRow';
 import { PickupRow } from './PickupRow';
 import { pickupPassed, type PickupBounds } from './pickup';
@@ -105,7 +105,7 @@ import { groupParts, type GroupedLine } from '../view/parts';
 import { servable } from '../view/stage';
 import { takeawayContext, type ContextSlotValue } from '../../shell/context-slot';
 import { keyEntries, keyMatches, MAX_KEY_QTY, parseKeyQuery, type KeyEntry } from './keyboard';
-import { readRushOverride, rushOn, toggledOverride, writeRushOverride } from '../takeaway/rush';
+import { DELIVERY_RUSH_KEY, readRushOverride, rushOn, toggledOverride, writeRushOverride } from '../takeaway/rush';
 import { deltaText } from './delta';
 import { DrinksFirst, ServeChoice } from './ServeChoice';
 
@@ -1246,7 +1246,13 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   const contactBad = order_type === 'takeaway' && phoneBad(cart.takeaway?.phone);
   // ⚠️ 12 v1.4 §8 "Delivery — New order": a delivery root needs its phone, area and address; a delivery is never
   // queued (02b Q-1 (l); owner 2026-12-20: no offline delivery), so Send waits for the hub
-  const deliveryBlocked = order_type === 'delivery' && (!shell.online || (cart.adds_to === undefined && deliveryMissing(cart.delivery ?? DELIVERY_START) !== null));
+  // ⚠️ 12 v1.5 DR-10, DR-3: and while a typed text can't be printed or the tender is below the amount due
+  const deliveryCharge = order_type === 'delivery' && cart.adds_to === undefined && config?.delivery != null ? chargeOf(config.delivery, cart.delivery?.area_id, total ?? 0) : null;
+  const deliveryBlocked =
+    order_type === 'delivery' &&
+    (!shell.online ||
+      (cart.adds_to === undefined &&
+        (deliveryMissing(cart.delivery ?? DELIVERY_START) !== null || notPrintable(cart.delivery ?? DELIVERY_START) !== null || tenderProblem(cart.delivery ?? DELIVERY_START, (total ?? 0) + (deliveryCharge ?? 0)) !== null)));
   // ⚠️ 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §3.2 step 2b, §8): a pickup the hub refused waits to be changed
   // ⚠️ 02b v1.0.42 DN-2 (D1-42): a FREE table's first Send needs the hub (it opens the table); a table seated meanwhile by
   // someone else stops it — unless our own Send is in flight (its retry returns our order, D32)
@@ -1931,7 +1937,6 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     actions,
     onNote: () => (cartFrozen() ? undefined : setSheet({ kind: 'order_note' })),
     onHold: () => void onHold(),
-    noHold: order_type === 'delivery',
     onSend: () => void onSend(),
     pay: canPay ? { online: shell.online, onSendPay: () => void onSend({ pay: true }) } : undefined,
     checkBill,
@@ -1957,6 +1962,20 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       ),
   };
   const deliveryCfg = order_type === 'delivery' ? (config?.delivery ?? null) : null;
+  // ⚠️ 12 v1.5 DR-14 + read-back: the kitchen part (eta-preview's ready − now), the area's ride, the door time (asked, or
+  // soonest = ready + ride)
+  const rideMs = deliveryCfg?.areas.find((a) => a.area_id === cart.delivery?.area_id)?.travel_ms ?? null;
+  const nowMs = shell.clock.nowMs();
+  const deliveryPromise =
+    rideMs === null ? null : { kitchen_ms: ready === null ? null : Math.max(0, ready - nowMs), ride_ms: rideMs, door_ms: cart.pickup?.at_ms ?? (ready === null ? null : ready + rideMs) };
+  // ⚠️ 12 v1.5 DR-11 (12-Q40 (1)): the caller's waiting delivery takes this cart's items as an addition (#1
+  // adds_to_order_id; its own delivery block is not sent)
+  const addToDelivery = (order_id: string) => {
+    if (sending.current) return;
+    const od = deliveryCard.kind === 'card' ? deliveryCard.card.open_deliveries?.find((o) => o.order_id === order_id) : undefined;
+    const token = od === undefined ? null : Number(/^D(\d+)/.exec(od.token_label)?.[1] ?? NaN);
+    setCart((c) => ({ ...c, adds_to: { order_id, token: token === null || Number.isNaN(token) ? null : token } }));
+  };
   const deliveryPanel =
     order_type !== 'delivery' || deliveryCfg === null || cart.adds_to !== undefined ? null : (
       <>
@@ -1971,6 +1990,10 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           onChange={setDelivery}
           onAskCash={permit.ask === undefined ? undefined : () => void permit.ask?.()}
           onTakeBack={permit.takeBack === undefined ? undefined : () => void permit.takeBack?.()}
+          onAddTo={(order_id) => addToDelivery(order_id)}
+          promise={deliveryPromise}
+          rush={readRushOverride(DELIVERY_RUSH_KEY) === true}
+          timeText={(ms) => timeText(ms, utcOffsetMs)}
         />
         {!shell.online && (
           <p className="fld__e" role="status" data-delivery-offline="">
@@ -2541,7 +2564,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           )}
         </div>
         {cartProps.day}
-        {!dayNotOpen && tab !== 'queue' && <SendBar phoneTakeaway={book !== null} count={count} total_minor={total} ready_by={ready} utcOffsetMs={utcOffsetMs} problems={problems.size} canSend={canSend} primary={primary} pay={cartProps.pay} onSend={() => void onSend()} {...(book === null && order_type !== 'delivery' ? { onHold: cartProps.onHold } : {})} />}
+        {!dayNotOpen && tab !== 'queue' && <SendBar phoneTakeaway={book !== null} count={count} total_minor={total} ready_by={ready} utcOffsetMs={utcOffsetMs} problems={problems.size} canSend={canSend} primary={primary} pay={cartProps.pay} onSend={() => void onSend()} {...(book === null ? { onHold: cartProps.onHold } : {})} />}
         {draftBack}
         {sheetView}
         {sendView}
@@ -2569,7 +2592,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         ) : (
           menu
         )}
-        <Cart {...cartProps} customer={customer} overlay={payView(false)} itemsLabel={order_type === 'takeaway'} />
+        <Cart {...cartProps} customer={customer} overlay={payView(false)} itemsLabel={order_type === 'takeaway'} {...(order_type === 'delivery' && cart.adds_to === undefined ? { deliveryLine: { charge_minor: deliveryCharge } } : {})} />
       </div>
       {draftBack}
       {sheetView}
