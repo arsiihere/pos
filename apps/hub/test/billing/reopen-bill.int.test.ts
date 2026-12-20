@@ -300,6 +300,11 @@ async function closedTakeaway(prefix: string, mode_id = 'cash', total = 7_000) {
 }
 
 const invoiceIdOf = (r: Reply) => r.result!['invoice_id'] as string;
+async function readAs<T>(who: Who, url: string): Promise<T> {
+  const res = await hub.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
+  expect(res.statusCode, res.body).toBe(200);
+  return (res.json() as { data: T }).data;
+}
 
 /** An open 05 request on the bill through 01d's real raiseMany (its own command is another task's), as the Manager. */
 function raiseOnBill(kind: string, bill_id: string, values: Record<string, unknown>, dedupe_key: string): string {
@@ -1328,6 +1333,46 @@ describe('[05 v1.0.101 FB-10, test FB-t9] FiscalizeLater', () => {
     const na = await later(manager, invoiceIdOf(t.sale));
     expect([na.status, na.error]).toEqual([422, { code: 'FISCAL_NOT_AVAILABLE', details: {} }]);
     expect(count()).toBe(0);
+  });
+
+  // ⚠️ 05 v1.0.101 FB-3 (FB4 lane): the X / Z split by kind on a branch with an authority, and a Final bill of Day 1
+  // sent on Day 2 counted once, on Day 2, as "Sent later (earlier days)" — Day 1's Z stays as it was
+  it('[FB-3] X splits Sent / System only; a Day 1 invoice sent on Day 2 → Day 2 by_fiscal.sent_later, Day 1 Z unchanged', async () => {
+    const o = { adapter_key: 'FAKE', fiscalize: ALL_OFF };
+    await start(o);
+    const entry = currentConfigEntry()!;
+    swapBranchConfig({ ...entry, config: { ...entry.config, day_min_gap_hours: 0 } });
+    const t = await closedTakeaway('SL');
+    const id = invoiceIdOf(t.sale);
+    const tax = db().prepare('SELECT SUM(tax_minor) FROM invoice_taxes WHERE invoice_id = ?').pluck().get(id) as number;
+    type X = { report: { sales: { by_fiscal?: Record<string, unknown> } } };
+    const x1 = await readAs<X>(manager, '/queries/x-report');
+    expect(x1.report.sales.by_fiscal).toEqual({
+      authority: 'FAKE',
+      sent: { invoice_count: 0, gross_minor: 0, tax_minor: 0 },
+      system_only: { invoice_count: 1, gross_minor: 7_000, tax_minor: tax },
+    });
+    // close Day 1 (both shifts counted, card settlement recorded)
+    const shifts = db().prepare('SELECT shift_id, staff_id FROM shifts WHERE closed_at IS NULL').all() as Array<{ shift_id: string; staff_id: string }>;
+    for (const s of shifts) ok(await post(hub, s.staff_id === STAFF.cashier ? cashier : manager, 'count-shift', 'CountShift', { shift_id: s.shift_id, counted_minor: s.staff_id === STAFF.cashier ? 7_000 : 0 }));
+    ok(await post(hub, manager, 'record-card-settlement', 'RecordCardSettlement', { mode_id: 'card', typed_total_minor: 0 }));
+    ok(await post(hub, manager, 'close-business-day', 'CloseBusinessDay', {}));
+    const z1 = db().prepare('SELECT payload FROM events WHERE event_type = ? ORDER BY seq DESC LIMIT 1').pluck().get('ZReportIssued') as string;
+    // Day 2, the next morning
+    const next = hub.clock.branchNow() + 24 * 3_600_000;
+    hub.clock.set(next);
+    db().prepare('UPDATE staff_sessions SET last_activity_at = ?').run(next);
+    openDay(hub, { menu: menu(billingDoc(o)), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+    expect(ok(await later(manager, id)).result).toEqual({ changed: true });
+    const x2 = await readAs<X>(manager, '/queries/x-report');
+    expect(x2.report.sales.by_fiscal).toEqual({
+      authority: 'FAKE',
+      sent: { invoice_count: 0, gross_minor: 0, tax_minor: 0 },
+      system_only: { invoice_count: 0, gross_minor: 0, tax_minor: 0 },
+      sent_later: { invoice_count: 1, gross_minor: 7_000, tax_minor: tax },
+    });
+    // Day 1's Z is history: the stored report is unchanged
+    expect(db().prepare('SELECT payload FROM events WHERE event_type = ? AND payload = ?').pluck().get('ZReportIssued', z1)).toBe(z1);
   });
 
   it('an invoice closed Final with the authority → changed false, nothing written', async () => {

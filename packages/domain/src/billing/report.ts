@@ -107,6 +107,12 @@ export interface ReportInput {
    * adapter ≠ none (after `switched_at`), else a sent invoice's snapshot key on that day. Absent = no split (older callers).
    */
   fiscal_authority?: string;
+  /**
+   * ⚠️ Changed by 05 v1.0.101 (row FB-10 Reports, FB-3): the day's `InvoiceFiscalizedLater` of invoices issued on an
+   * earlier business day (that day's Z already printed) — the sending day's third line "Sent later (earlier days)".
+   * Read only with `fiscal_authority`. Absent or empty = no line.
+   */
+  fiscal_sent_later?: ReadonlyArray<{ gross_minor: number; tax_minor: number }>;
   /** `shift_takings` rows of the day's shifts, with the mode name joined. */
   takings: ReadonlyArray<{ mode_id: string; mode_name: string; taken_by_staff_id: string; in_minor: number; out_minor: number; change_minor: number }>;
   /** 02b `LineComped` of the day. */
@@ -458,7 +464,19 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   }
   // the caller names the authority (FB-3: the day close does when the adapter ≠ none or a day's invoice was sent, from
   // that invoice's snapshot); not named → no split, the X / Z byte-identical to v1.0.100
-  const byFiscal = input.fiscal_authority === undefined ? {} : { by_fiscal: { authority: input.fiscal_authority.toUpperCase(), sent, system_only: systemOnly } };
+  // ⚠️ 05 v1.0.101 FB-10 (Reports): an earlier day's invoice sent today — its own day's Z stays as it was (history)
+  const later = input.fiscal_sent_later ?? [];
+  const sentLater =
+    later.length === 0
+      ? {}
+      : {
+          sent_later: {
+            invoice_count: later.length,
+            gross_minor: later.reduce((a, l) => a + int(l.gross_minor, 'sent_later.gross_minor'), 0),
+            tax_minor: later.reduce((a, l) => a + int(l.tax_minor, 'sent_later.tax_minor'), 0),
+          },
+        };
+  const byFiscal = input.fiscal_authority === undefined ? {} : { by_fiscal: { authority: input.fiscal_authority.toUpperCase(), sent, system_only: systemOnly, ...sentLater } };
 
   const fiscal = { pending: 0, acked: 0, rejected: 0, not_required: 0 };
   for (const i of input.invoices) fiscal[i.fiscal_state] += 1;
