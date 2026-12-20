@@ -81,3 +81,9 @@ export function writeOffCheck(reason: WriteOffReason | null, note: string): bool
 export function cashModes<M extends { payment_class: 'cash' | 'digital' }>(modes: readonly M[]): M[] {
   return modes.filter((m) => m.payment_class === 'cash');
 }
+
+/** the desk shows Riders when the branch's delivery is on and this person may read Q2 (`settle-rider-cash`) */
+export function ridersOnDesk(snapshot: unknown, allowed: (permission: 'settle-rider-cash') => boolean): boolean {
+  const d = (snapshot as { delivery?: { enabled?: boolean } } | null)?.delivery;
+  return d?.enabled === true && allowed('settle-rider-cash');
+}

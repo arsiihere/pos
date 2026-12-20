@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cashModes, repayCheck, riderRows, writeOffCheck, type RiderCash } from './model';
+import { cashModes, repayCheck, riderRows, ridersOnDesk, writeOffCheck, type RiderCash } from './model';
 
 // 12 v1.5 §8 desk Riders (§11 task 11b; frames RiderReturn, DebtRepay): the Riders section of the desk rail from Q2
 // `rider-cash`, and the checks of #9 RepayRiderShort / #10 WriteOffRiderShort before they are sent.
@@ -60,5 +60,15 @@ describe('[12 v1.4 #9, #10] checks before sending', () => {
       { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital' as const, is_active: true, sort_order: 2 },
     ];
     expect(cashModes(modes).map((m) => m.mode_id)).toEqual(['cash']);
+  });
+});
+
+describe('[12 v1.5 §8] ridersOnDesk', () => {
+  it('only with delivery on and settle-rider-cash (Q2 refuses everyone else)', () => {
+    const on = { delivery: { enabled: true } };
+    expect(ridersOnDesk(on, (p) => p === 'settle-rider-cash')).toBe(true);
+    expect(ridersOnDesk(on, () => false)).toBe(false);
+    expect(ridersOnDesk({ delivery: { enabled: false } }, () => true)).toBe(false);
+    expect(ridersOnDesk(null, () => true)).toBe(false);
   });
 });

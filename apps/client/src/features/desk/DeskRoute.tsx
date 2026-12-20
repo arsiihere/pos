@@ -7,6 +7,8 @@ import type { HubError } from '../../api/hub-admin';
 import type { BillingTransport } from '../billing/api';
 import type { LiveBus } from '../staff/shell/live';
 import { DeskScreen } from './DeskScreen';
+import { DeskRiders } from '../staff/orders/delivery/cash/DeskRiders';
+import { ridersOnDesk } from '../staff/orders/delivery/cash/model';
 import { liveDesk } from './data/live';
 import { liveFlows } from './data/flows-live';
 import type { DeskData, PaymentModeRow } from './data/types';
@@ -172,6 +174,8 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         tablet={shell.device.type === 'tablet'}
         // ⚠️ 05 v1.0.67 SM-5: the one discount rule (desk = phone)
         discountRight={discountRight(shell.permissions)}
+        // ⚠️ 12 v1.5 §8 desk Riders (task 11b): Q2 `rider-cash` — delivery on and settle-rider-cash
+        {...(ridersOnDesk(shell.config.snapshot(), (k) => shell.permissions.allowed(k)) ? { riders: <DeskRiders /> } : {})}
         // DB-1: the owner's uploaded QR of the picked wallet (the hub's asset route, fetched with this device's token)
         qrImage={(m) => (m.qr === null ? null : <QrImage url={m.qr.url} alt={m.name} />)}
         {...(onTool ? { onTool } : {})}
