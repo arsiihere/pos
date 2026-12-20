@@ -96,9 +96,13 @@ test('[12 v1.5 §8 b2b · tests 14, 60; DR-16; R-2] refused at the door: the man
     await outThenBack(page, order_id, 'rider', label, 'refused', true);
     expect(d.hub.deps.db.prepare(`SELECT COUNT(*) FROM events WHERE event_type = 'CustomerBlacklisted' AND json_extract(payload, '$.reason') = 'refused'`).pluck().get()).toBe(1);
     await drawer(page).getByRole('button', { name: tr('common.close') }).first().click();
-    // R-2: a blacklisted number's COD bag is refused at Send, with its reason
-    await sendWith(page, order_id, 'rider', label);
-    await expect(page.getByText(tr('dl.send.refused', { token: label, reason: tr('dl.send.reason.cod_blacklisted') }))).toBeVisible({ timeout: 15_000 });
+    // R-2, ⚠️ 12 v1.6 (QA round 2 bug 33): a blacklisted number's COD bag is refused at PICK time, before Send —
+    // marked "Blacklisted · pay first", not pickable, a tap opens the delivery (the hub still refuses it at Send: R-2 hub tests)
+    const b = bag(page, order_id);
+    await expect(b.locator('[data-blacklisted]')).toHaveText(tr('dl.board.blacklisted'), { timeout: 15_000 });
+    await expect(b).not.toHaveAttribute('aria-pressed', /./);
+    await b.click();
+    await expect(drawer(page)).toBeVisible();
     expect(keyOf(order_id).state).toBe('came_back');
   } finally {
     await s.context.close();

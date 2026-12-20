@@ -93,14 +93,17 @@ for (const lang of LANGS) {
       await drawer(page).locator('[data-dd="cancel"]').click();
       const sheet = page.locator('.tk-remove');
       await expect(sheet).toBeVisible();
-      // every live line of BOTH orders is in the one sheet (the root's food and charge line, the addition's food)
+      // every live FOOD line of BOTH orders is in the one sheet (the root's food, the addition's food); ⚠️ 12 v1.6 (QA
+      // bugs 12/13, CH-2 / D-5): the charge line is never offered on its own — it goes with the last food, in the same command
       const rows = sheet.locator('.tk-il[data-line]:not([data-remove-block])');
-      await expect(rows).toHaveCount(3);
-      for (let i = 0; i < 3; i += 1) await rows.nth(i).locator('.tk-step button').last().click();
+      await expect(rows).toHaveCount(2);
+      for (let i = 0; i < 2; i += 1) await rows.nth(i).locator('.tk-step button').last().click();
       await sheet.locator('[data-remove-reason] .chip').first().click();
       await sheet.locator('.tk-btn--danger').click();
       await expect.poll(() => cancelledCount(root) + cancelledCount(addition), { timeout: 10_000 }).toBe(2);
       await expect.poll(() => keyOf(root).state, { timeout: 10_000 }).toBe('cancelled');
+      // …and the charge line went with the food: no live unit left on any line of the root (food or charge)
+      expect(d.hub.deps.db.prepare('SELECT COALESCE(SUM(units - removed_units - voided_units), 0) FROM order_lines WHERE order_id = ?').pluck().get(root)).toBe(0);
     } finally {
       await s.context.close();
     }
