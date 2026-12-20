@@ -185,6 +185,22 @@ describe('[12 Q1, test 34] delivery-board', () => {
     expect([late.get(a.order_id), late.get(b.order_id), late.get(c.order_id)]).toEqual([false, false, true]); // only OUT / WAITING are late
   });
 
+  it('[⚠️ 12 v1.5 step-8 review F-m17; DR-2] a rider on two open trips: one `trip` with every open stop in dispatch order, from the first dispatch, back-by the later', async () => {
+    const [a, b] = [await placed(), await placed()];
+    for (const x of [a, b]) cookAndReady(x.order_id);
+    ok(await h.call(desk(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true }));
+    const t1 = ulid();
+    ok(await h.call(desk(), 'DispatchTrip', { trip_id: t1, rider_staff_id: 'S_D_RIDER', order_ids: [a.order_id] }));
+    const first = board(true).body.data.riders[0]!.trip!;
+    h.hub.clock.advance(60_000);
+    ok(await h.call(desk(), 'DispatchTrip', { trip_id: ulid(), rider_staff_id: 'S_D_RIDER', order_ids: [b.order_id] }));
+    const trip = board(true).body.data.riders[0]!.trip!;
+    expect(trip.stops.map((x) => x.order_id)).toEqual([a.order_id, b.order_id]);
+    expect(trip.trip_id).toBe(t1);
+    expect(trip.dispatched_at).toBe(first.dispatched_at);
+    expect(trip.back_by).toBe(first.back_by + 60_000);
+  });
+
   // ⚠️ Changed by 12 v1.5 DR-1, DR-2 (Q1 4 → 6: + roster ∪ pauses, + floats)
   it('6 statements at 150 open keys; `truncated` past 300 (300 rows sent)', async () => {
     const d = await placed();
