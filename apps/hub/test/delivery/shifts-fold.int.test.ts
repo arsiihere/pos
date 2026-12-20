@@ -62,7 +62,7 @@ describe('[12 v1.4 BL-4, S-4, S-8; tests 25, 28] shifts fold of rider money', ()
       p.reset!(hub.deps.db);
       for (const e of events) {
         if (!p.eventTypes.includes(e['event_type'] as string)) continue;
-        p.apply(hub.deps.db, { ...e, payload: JSON.parse(e['payload'] as string) } as unknown as PosEvent);
+        p.apply(hub.deps.db, { ...e, payload: JSON.parse(e['payload'] as string) } as unknown as PosEvent, 'catchup');
       }
     })();
     expect(hub.deps.db.prepare('SELECT shift_id, expected_cash_minor FROM shifts ORDER BY shift_id').all()).toEqual(live);
