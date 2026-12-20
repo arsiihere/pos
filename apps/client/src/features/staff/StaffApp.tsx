@@ -100,6 +100,7 @@ import { dt } from '../desk/i18n';
 import type { BillingTransport } from '../billing/api';
 import './qa5-sizes';
 import { useKeyboardUp } from './shell/keyboard';
+import { requestClosed } from '../alerts/request-closes';
 
 // 01d task 41: the hub-served staff entry /staff/ (spec §8.1; hand-off PROMPT "Staff entry shell"). Maroon 80 px
 // top bar: brand block (mark, branch, device; the third line is the B05 slot, task 42), the segmented nav
@@ -453,6 +454,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       onClosed(frame) {
         closedSeen.current.add(frame.alert_id);
         store.onClosed(frame);
+        // ⚠️ 12 v1.5 §8 (owner 2026-12-20): a requester's wait outside the store (the delivery cash-once permit) hears it
+        requestClosed(frame.alert_id);
         setCloses((m) => new Map(m).set(frame.alert_id, frame));
         // ⚠️ 01d v1.3.37 QA24-5: a closed void request leaves its line's waiting box at once (then the orders are read again)
         if (voidShell.current !== null) pendingVoidsOf(voidShell.current).forget(frame.alert_id);
