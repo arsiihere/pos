@@ -5,6 +5,7 @@ import {
   DISCOUNT_KINDS,
   PETTY_KINDS,
   RETURN_REASONS,
+  VOID_DISPOSITIONS,
 } from '@pos/domain';
 import { AlertDetailsBase } from '@pos/events';
 import { z } from 'zod';
@@ -172,6 +173,8 @@ export const ReturnItemsValues = z.object({
   credit_minor: z.number().int().min(0),
   /** ⚠️ 05 v1.0.86 QA23-7 (additive): a Whole bill ask (`wholeBillAsk`); absent = an item return (and every older ask) */
   whole_bill: z.literal(true).optional(),
+  /** ⚠️ 12 v1.5 (05 row BL-3, 12 D-6): the request-level disposition of the return-voids (04's set; absent = `wastage`) */
+  disposition: z.enum(VOID_DISPOSITIONS).optional(),
 });
 export type ReturnItemsValues = z.infer<typeof ReturnItemsValues>;
 

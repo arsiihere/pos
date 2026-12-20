@@ -2787,6 +2787,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.return_reason.quality': 'ذائقہ / معیار',
   'billing.return_reason.late': 'بہت دیر ہو گئی',
   'billing.return_reason.other': 'دیگر',
+  // ⚠️ 12 v1.5 (05 row BL-3): the delivery reasons (a paid delivery cancel, 12 D-6)
+  'billing.return_reason.delivery_came_back': 'ڈیلیوری واپس آئی',
+  'billing.return_reason.delivery_cancelled': 'ڈیلیوری منسوخ',
   // ---- 05 v1.0.41 DESK-BUILD lane B (DB-11, DB-13, DB-14): draft, see docs/plans/05-urdu-todo.md ----
   'errors.BILL_CODE_NOT_FOUND': 'اس کوڈ کا کوئی بل نہیں ملا — دوبارہ اسکین کریں یا تلاش کریں',
   // ⚠️ 05 v1.0.47 R-Q3 (QA-8): draft, see docs/plans/05-urdu-todo.md
