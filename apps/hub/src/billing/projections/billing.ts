@@ -1,4 +1,5 @@
 import type {
+  AdvanceInvoiceNumbersPayload,
   BillClosedEmptyPayload,
   BillOpenedPayload,
   BillReopenedPayload,
@@ -77,6 +78,7 @@ export const BILLING_EVENT_TYPES: readonly string[] = [
   'SeatingSplit', // 02a; §3.9 / H2-15 by order_id
   'BusinessDayOpened', // 01a; the current day key
   'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12: bill_returns / bill_return_lines
+  'AdvanceInvoiceNumbers', // ⚠️ 05 v1.0.97 B-1: invoice_number_floors (hub stream)
 ];
 
 /** Every table of `billing` (§5), cleared by reset. */
@@ -98,6 +100,7 @@ const BILLING_TABLES = [
   'card_method_settlements', // ⚠️ 05 v1.0.50 S1 (0035; 0030's card_settlements is abandoned)
   'bill_returns', // ⚠️ 05 v1.0.41 DB-12
   'bill_return_lines',
+  'invoice_number_floors', // ⚠️ 05 v1.0.97 B-1 (0046)
 ] as const;
 
 /** §5: the `billing` projection. */
@@ -158,6 +161,15 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
     }
     case 'BillSplitsSet':
       return applySplitsSet(tx, event.payload as BillSplitsSetPayload);
+    case 'AdvanceInvoiceNumbers': {
+      // ⚠️ 05 v1.0.97 B-1: the only writer of the floors; both series in 1 statement (the pin: +1 on its own append only)
+      const p = event.payload as AdvanceInvoiceNumbersPayload;
+      tx.prepare(
+        `INSERT INTO invoice_number_floors (branch_id, series, floor) VALUES (?, 'sale', ?), (?, 'credit', ?)
+         ON CONFLICT (branch_id, series) DO UPDATE SET floor = excluded.floor`,
+      ).run(event.branch_id, p.floors.sale, event.branch_id, p.floors.credit);
+      return;
+    }
     case 'DiscountApplied': {
       // §5 discount_json { kind, value, reason_code, alert_id, frozen_minor }; frozen only by DiscountFrozen (R-41).
       const p = event.payload as DiscountAppliedPayload;

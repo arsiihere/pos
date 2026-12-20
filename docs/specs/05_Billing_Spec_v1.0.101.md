@@ -46,6 +46,8 @@ None on the hub (events only; the projections read `fiscal` from the event paylo
 
 ### Tests (05 §10 append)
 
+- **⚠️ Floor (lead ruling 2026-12-20):** the Final bill close, the Final with PRA close and `FiscalizeLater` take every invoice number through `nextInvoiceNumber` (05 v1.0.97 B-1; no new MAX+1 site); each has a test that its number is never below the stored floor (`invoice_number_floors`).
+
 | # | Test |
 |---|---|
 | FB-t1 | Close without `fiscalize`: byte-identical to v1.0.100 for each order type and setting (fixtures from the existing close-split tests), `fiscal.choice` set only when available. |
