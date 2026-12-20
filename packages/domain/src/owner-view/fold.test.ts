@@ -78,6 +78,17 @@ describe('[07 v0.9.2 §3.2, A3; T29 fold] clock-hour buckets', () => {
     expect(doc.sums.money.order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 2_000, bills: 1 }, parking: { sales_minor: 2_000, bills: 1 } });
   });
 
+  it('[12 v1.6 (QA) R3-02] a delivery bill (rider settle) folds: it counts in Sales, Bills and its hour, in no order-type row (12-Q42)', () => {
+    const doc = foldOwnerDay(inputs([sale('B1', at(10), 5_000, 'dine_in'), sale('B2', at(11), 1_520, 'delivery'), credit('B2', at(12), 520, false, 'delivery')]));
+    const { order_type, hours, sales_minor } = doc.sums.money;
+    const bills = hours.reduce((n, b) => n + b.bills, 0);
+    expect(order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 0, bills: 0 }, parking: { sales_minor: 0, bills: 0 } });
+    expect(hours[11]).toEqual({ sales_minor: 1_520, bills: 1 });
+    expect(hours[12]).toEqual({ sales_minor: -520, bills: 0 });
+    expect(hours.reduce((n, b) => n + b.sales_minor, 0)).toBe(sales_minor);
+    expect([sales_minor, bills]).toEqual([6_000, 2]);
+  });
+
   it('[v0.9.8 §22 Q-21] a sale a reopen undid (undone) adds no bill; the bill counts once, at its next sale if paid again; Σ order-type bills = Σ hour bills = the report\'s bills', () => {
     const undone = (v: OwnerInvoiceRow): OwnerInvoiceRow => ({ ...v, undone: true });
     const doc = foldOwnerDay(

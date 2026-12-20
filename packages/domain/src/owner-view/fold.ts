@@ -38,7 +38,8 @@ export interface OwnerInvoiceRow {
   bill_id: string;
   issued_at: number;
   total_minor: number;
-  order_type: 'dine_in' | 'takeaway' | 'parking';
+  /** 12 v1.6 (QA) R3-02: delivery counts in Sales, Bills and the hours, in no order-type row (07 facts deferred, 12-Q42). */
+  order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery';
   /** A return's credit whose money has not gone back yet (the X leaves it out). */
   unrefunded: boolean;
   /** v0.9.8 Q-21: a sale a reopen credit of this session undid (05's report counts no bill for it); absent = false. */
@@ -130,7 +131,7 @@ export interface OwnerWasteRow {
 
 /** Read 12: the facts of a bill's or an order's §7.5 label (never a plate, a name or a phone). */
 export interface OwnerLabelFacts {
-  order_type: 'dine_in' | 'takeaway' | 'parking' | null;
+  order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery' | null;
   table_id: string | null;
   token: number | null;
   car_type: string | null;
@@ -170,13 +171,13 @@ function timeline(i: OwnerInputs) {
     const h = Math.max(0, Math.floor((v.issued_at - day0) / HOUR));
     const cell = h < OWNER_HOURS_MAX ? (hours[h] ??= sb()) : h_over;
     const signed = v.series === 'sale' ? v.total_minor : -v.total_minor;
-    const kind = order_type[v.order_type];
+    const kind = v.order_type === 'delivery' ? null : order_type[v.order_type];
     cell.sales_minor += signed;
-    kind.sales_minor += signed;
+    if (kind !== null) kind.sales_minor += signed;
     if (v.series === 'sale' && v.undone !== true && !seen.has(v.bill_id)) {
       seen.add(v.bill_id);
       cell.bills += 1;
-      kind.bills += 1;
+      if (kind !== null) kind.bills += 1;
     }
   }
   for (let h = 0; h < hours.length; h += 1) hours[h] ??= sb();
@@ -231,6 +232,7 @@ function labeller(i: OwnerInputs) {
     const table = f?.table_id ?? table_id;
     if (f?.order_type === 'takeaway') return `#${f.token ?? '—'}`;
     if (f?.order_type === 'parking') return `Parking ${f.car_type?.toUpperCase() ?? '—'}`; // Q07-36: "Parking SEDAN"
+    if (f?.order_type === 'delivery') return `D${f.token ?? '—'}`; // 12 v1.6 (QA) R3-02: the D-token (12 K-1 identifier)
     return `Table ${(table === null ? undefined : n.tables[table]) ?? '—'}`;
   };
   return {

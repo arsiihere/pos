@@ -304,6 +304,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 **Insight** (owner (20)): lives in the **owner view (07)**, late = delivered more than **10 min** after `promised_at`, counted only for keys with a tapped Delivered (#3); a key marked delivered by the settle has no time and is shown as "no time". **Deferred — owner: required, later (12-Q42)**: how 07 gets delivery facts (07 is cloud-side) is designed then; no 07 row in v1.5.
 
+> ⚠️ v1.6 (QA 2026-12-21, R3-02): until 12-Q42 designs the delivery facts, 07's day fold takes a settled delivery bill like any other bill — it counts in Sales, Bills and its clock hour (07 T1: Σ hours = Sales) and in **no** `order_type` row (the doc keeps its three keys; no contract change); its evidence label is the D-token (`D12`, 12 K-1). Before this the fold read `order_type.delivery` (absent) and every day build failed from the first rider settle (`owner_view.build_failed`).
+
 **Bank transfer at the door** (owner (17)): any branch mode that passes S-12 (non-cash, not card, tax rate set, authority code when fiscalized) is accepted, so a bank-transfer mode needs no rule change — note only.
 
 **Design fixes, no spec change** (README of the hand-off): SettleShort en / ur threshold text (12-Q37); BlacklistAdd gains "Wrong address" (13 has it); DebtRepay gains Write off (#10, manager); OrderOffline dropped (owner (5)).
