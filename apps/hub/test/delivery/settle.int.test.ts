@@ -186,6 +186,12 @@ describe('[12 tests 26 – 28] [S-6, S-7, S-8] a short asks a manager; approved 
     expect(r.events.map((e) => e.event_type)).not.toContain('InvoiceIssued');
     expect(keyRow(a.order_id).state).toBe('out');
     expect((await settle({ order_ids: [a.order_id], given_minor: should - 500, short_reason_code: 'lost' })).error).toMatchObject({ code: 'DELIVERY_SETTLE_PENDING', details: { alert_id: pending.alert_id } });
+    // [test 29] [D-1 (a)] note_now: the reason note to the approver only, from delivery_texts, never stored on the alert
+    type Row = { alert_id: string; can_answer: boolean; note_now?: string };
+    const rows = async (who: Who) => ((await h.query(who, 'requests-to-answer', {})).body.data as { requests: Row[] }).requests.filter((x) => x.alert_id === pending.alert_id);
+    expect(await rows(h.who('S_MGR'))).toEqual([expect.objectContaining({ can_answer: true, note_now: 'dropped a note' })]);
+    for (const x of await rows(dispatcher())) expect(x).not.toHaveProperty('note_now'); // the requester
+    expect(count(`SELECT COUNT(*) FROM alerts WHERE alert_id = '${pending.alert_id}' AND (details_json LIKE '%dropped a note%' OR values_json LIKE '%dropped a note%')`)).toBe(0);
   });
 
   it('a short without a reason code → VALIDATION_FAILED', async () => {
