@@ -188,6 +188,17 @@ describe('[12 tests 4, 4b] addresses', () => {
   });
 });
 
+describe('[12 v1.6 §8 QA bug 14] a known caller’s name', () => {
+  it('a repeat order with no typed name carries the customer’s saved name in OrderContactSet (the board, the drawer and the bill read it); a typed name still wins', async () => {
+    await start();
+    ok(await submit(wait(), deliveryOrder({ delivery: { customer_name: 'QA Two' } })));
+    const again = ok(await submit(wait(), deliveryOrder()));
+    expect(again.events.find((e) => e.event_type === 'OrderContactSet')!.payload).toMatchObject({ customer_name: 'QA Two', phone: '03001234567' });
+    const typed = ok(await submit(wait(), deliveryOrder({ delivery: { customer_name: 'Brother' } })));
+    expect(typed.events.find((e) => e.event_type === 'OrderContactSet')!.payload).toMatchObject({ customer_name: 'Brother' });
+  });
+});
+
 describe('[12 test 5] refusals', () => {
   it('an inactive or unknown area → 422; address both / neither → 400; another customer’s address_id → 404', async () => {
     await start();
