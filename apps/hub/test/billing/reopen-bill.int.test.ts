@@ -1335,10 +1335,24 @@ describe('[05 v1.0.101 FB-10, test FB-t9] FiscalizeLater', () => {
     expect(count()).toBe(0);
   });
 
+  // ⚠️ 05 v1.0.103 FB-13c: the paid list marks a system-only invoice (the "Send to {AUTHORITY}" button); sent → unmarked
+  it('[FB-13c] bills-today marks a system-only invoice system_only; after FiscalizeLater the mark is gone; a Final-with-authority invoice never has it', async () => {
+    await start({ adapter_key: 'FAKE', fiscalize: { ...ALL_OFF, dine_in: true } });
+    const t = await closedTakeaway('BT');
+    const id = invoiceIdOf(t.sale);
+    type Rows = { bills: Array<{ bill_id: string; invoices: Array<{ invoice_id: string; system_only?: true }> }> };
+    const inv = async (bill_id: string) => (await readAs<Rows>(manager, '/queries/bills-today?state=paid')).bills.find((b) => b.bill_id === bill_id)!.invoices[0]!;
+    expect((await inv(t.bill_id)).system_only).toBe(true);
+    ok(await later(manager, id));
+    expect('system_only' in (await inv(t.bill_id))).toBe(false);
+    const s = await closedTwoSplits('BS'); // dine-in: Final with the authority by default
+    expect('system_only' in (await inv(s.bill_id))).toBe(false);
+  });
+
   // ⚠️ 05 v1.0.101 FB-3 (FB4 lane): the X / Z split by kind on a branch with an authority, and a Final bill of Day 1
   // sent on Day 2 counted once, on Day 2, as "Sent later (earlier days)" — Day 1's Z stays as it was
   it('[FB-3] X splits Sent / System only; a Day 1 invoice sent on Day 2 → Day 2 by_fiscal.sent_later, Day 1 Z unchanged', async () => {
-    const o = { adapter_key: 'FAKE', fiscalize: ALL_OFF };
+    const o = { adapter_key: 'FAKE' as const, fiscalize: ALL_OFF };
     await start(o);
     const entry = currentConfigEntry()!;
     swapBranchConfig({ ...entry, config: { ...entry.config, day_min_gap_hours: 0 } });

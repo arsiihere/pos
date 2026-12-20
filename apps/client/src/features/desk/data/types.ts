@@ -131,6 +131,8 @@ export interface DeskData {
   moneyFlags(): Promise<HubResult<MoneyFlagRow[]>>;
   /** ⚠️ 05 v1.0.48 QB-9 (R2-11): the PRA status (§6.27) the bill's footer reads; absent = not known (no line) */
   fiscalStatus?(): Promise<HubResult<FiscalStatusView>>;
+  /** ⚠️ 05 v1.0.103 FB-13c */
+  fiscalizeLater?(invoice_id: string): Promise<HubResult<{ changed: boolean } | { pending: { alert_id: string } }>>;
 
   addPayment(p: AddPaymentPayload): Promise<HubResult<AddPaymentResult>>;
   closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number; fiscalize?: boolean; approval_alert_id?: string }): Promise<HubResult<CloseSplitResult>>; // ⚠️ 05 v1.0.103 FB-12, FB-13

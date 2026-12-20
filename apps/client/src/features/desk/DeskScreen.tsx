@@ -1248,6 +1248,47 @@ export function DeskScreen(p: DeskScreenProps) {
     await data.printBillDocument({ doc: 'receipt', ref_id: inv.invoice_id });
     await refreshPaid();
   };
+  // ⚠️ 05 v1.0.103 FB-13c (FB-10, FB-13 (2)): "Send to {AUTHORITY}" on a paid Final bill — sent at once, or a manager
+  // asked (the screen waits on my request; the approve sends it itself, so nothing is re-sent here)
+  const [sendBusy, setSendBusy] = useState(false);
+  const sendAuthority = fiscal?.final_choice?.available === true ? (fiscal.final_choice.authority ?? null) : null;
+  const sendLater = async (invoice_id: string) => {
+    if (sendAuthority === null || data.fiscalizeLater === undefined) return;
+    const authority = sendAuthority;
+    setSendBusy(true);
+    setErr(null);
+    const r = await data.fiscalizeLater(invoice_id);
+    if (!r.ok) {
+      setSendBusy(false);
+      setErr(r.error.kind === 'network' ? fill(t('billing.final.send_failed'), { authority }) : errText(r.error));
+      return;
+    }
+    const asked = pendingOf(r.data);
+    if (asked !== null) {
+      showToast({ node: fill(t('billing.final.send_asked'), { authority }), tone: 'dark' }, 60_000);
+      const flows = p.flows;
+      const outcome = await waitFinalPermit({
+        alert_id: asked,
+        readState: async (id) => {
+          if (flows === undefined) return 'gone';
+          const q = await flows.request(id);
+          if (!q.ok) return 'pending';
+          return q.data.state === 'pending' ? 'pending' : q.data.state === 'approved' ? 'approved' : q.data.state === 'closed' ? 'gone' : 'rejected';
+        },
+        alive: () => aliveRef.current,
+      });
+      setFlowToast(null);
+      if (outcome === 'stopped') return;
+      setSendBusy(false);
+      if (outcome === 'refused') setErr(t('billing.final.send_refused'));
+      else showToast({ node: (<><Ico n="check" /> {fill(t('billing.final.sent_to'), { authority })}</>), tone: 'ok' });
+      await refreshPaid();
+      return;
+    }
+    setSendBusy(false);
+    showToast({ node: (<><Ico n="check" /> {fill(t('billing.final.sent_to'), { authority })}</>), tone: 'ok' });
+    await refreshPaid();
+  };
   // ⚠️ 05 v1.0.74 QA16-27: a credit note printed again — the hub's reprint, marked DUPLICATE #n
   const reprintCredit = async (credit_invoice_id: string) => {
     const r = await data.printBillDocument({ doc: 'credit_note', ref_id: credit_invoice_id });
@@ -2533,6 +2574,7 @@ export function DeskScreen(p: DeskScreenProps) {
         onReopen={() => (setFlowErr(null), setFlow({ kind: 'reopen' }))}
         onScreen={p.flows?.showBillOnScreen === undefined ? null : () => p.flows?.showBillOnScreen?.(paidRow.bill_id)}
         verify={paidVerify}
+        {...(sendAuthority !== null && data.fiscalizeLater !== undefined ? { sendLater: { authority: sendAuthority.toUpperCase(), busy: sendBusy, onSend: (id: string) => void sendLater(id) } } : {})}
       />
     );
   else if (reopenedOpen && refundDue > 0) {

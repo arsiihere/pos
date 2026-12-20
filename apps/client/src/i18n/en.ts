@@ -4214,6 +4214,12 @@ export const en = {
   'billing.final.refused': 'The manager said no to the Final bill. Close it as Final with the tax office instead.',
   'billing.final.with': 'Final with {authority}',
   'billing.final.no_code': 'This payment has no {authority} code',
+  // ⚠️ 05 v1.0.103 FB-13c: "Send to {AUTHORITY}" on a paid Final bill
+  'billing.final.send_to': 'Send to {authority}',
+  'billing.final.sent_to': 'Sent to {authority}',
+  'billing.final.send_asked': 'Asked a manager to send this bill to {authority}.',
+  'billing.final.send_refused': 'The manager said no. The bill stays system only.',
+  'billing.final.send_failed': 'Not sent to {authority}. Try again.',
   'billing.closed_empty': 'Closed · nothing billed · money given back',
   'billing.total_changed': 'The total changed to {amount} — check it and close again',
   'billing.done': 'Done',

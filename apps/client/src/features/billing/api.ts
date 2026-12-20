@@ -191,6 +191,8 @@ export interface BillingApi {
   printShiftReport(payload: { shift_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   /** §6.27: the fiscal line's figures (never a token). */
   fiscalStatus(): Promise<HubResult<FiscalStatusView>>;
+  /** ⚠️ 05 v1.0.101 FB-10 / v1.0.103 FB-13c: "Send to {AUTHORITY}" — sent, already sent, or a manager asked */
+  fiscalizeLater(invoice_id: string): Promise<HubResult<{ changed: boolean } | { pending: { alert_id: string } }>>;
   /** §6.28 (`close-business-day`): resend the pending invoices now (a rejected one is not resent). */
   retryFiscalNow(): Promise<HubResult<{ pending_count: number }>>;
   /** §6.20 (approvable): an advance / cash out / cash in on the caller's money shift; `{ pending }` when a request was raised. */
@@ -311,6 +313,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     printReport: (payload) => command('PrintReport', payload),
     printShiftReport: (payload) => command('PrintShiftReport', payload),
     fiscalStatus: () => staff.query<FiscalStatusView>('/queries/fiscal-status'),
+    fiscalizeLater: (invoice_id) => command('FiscalizeLater', { invoice_id }),
     retryFiscalNow: () => command<{ pending_count: number }>('RetryFiscalNow', {}),
     recordPettyCash: (payload) => command<RecordPettyCashResult>('RecordPettyCash', payload),
     advancesToday: (staff_id) => staff.query<AdvancesToday>(`/queries/advances-today?staff_id=${encodeURIComponent(staff_id)}`),

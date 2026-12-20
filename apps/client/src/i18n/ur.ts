@@ -2341,6 +2341,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.final.refused': 'مینیجر نے فائنل بل سے انکار کیا۔ ٹیکس آفس والے فائنل سے بند کریں۔',
   'billing.final.with': 'فائنل {authority} کے ساتھ',
   'billing.final.no_code': 'اس ادائیگی کا {authority} کوڈ نہیں ہے',
+  // ⚠️ 05 v1.0.103 FB-13c
+  'billing.final.send_to': '{authority} کو بھیجیں',
+  'billing.final.sent_to': '{authority} کو بھیج دیا',
+  'billing.final.send_asked': 'یہ بل {authority} کو بھیجنے کے لیے مینیجر سے پوچھا ہے۔',
+  'billing.final.send_refused': 'مینیجر نے انکار کیا۔ بل صرف سسٹم میں رہے گا۔',
+  'billing.final.send_failed': '{authority} کو نہیں بھیجا گیا۔ دوبارہ کوشش کریں۔',
   'billing.closed_empty': 'بند · کچھ بل نہیں · پیسے واپس',
   'billing.check_printed_toast': 'چیک بل پرنٹ ہو گیا',
   'billing.no_printer': 'بل کا پرنٹر نہیں لگا — گاہک کو اسکرین دکھائیں',
