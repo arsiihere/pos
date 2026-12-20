@@ -3947,6 +3947,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.sales_help': 'ٹیکس اور سروس چارج شامل ہیں۔ واپسی سے پہلے، فروخت میں ٹیکس {tax} اور سروس چارج {sc} تھا۔',
   'owner_view.sales_help_tax': 'ٹیکس شامل ہے۔ واپسی سے پہلے، فروخت میں ٹیکس {tax} تھا۔',
   'owner_view.unrefunded': '{rs} کی واپسی ابھی لوٹائی نہیں گئی؛ دن بند ہونے پر فروخت اتنی کم ہو جائے گی۔',
+  // ⚠️ 07 v0.9.13 FB-O1
+  'owner_view.fiscal_sent': '{authority} کو بھیجا: {rs} (ٹیکس {tax})',
+  'owner_view.fiscal_system_only': 'صرف سسٹم میں: {rs} (ٹیکس {tax})',
+  'owner_view.fiscal_sent_later': 'پچھلے دنوں کے بل آج {authority} کو بھیجے: {rs} (ٹیکس {tax})',
   'owner_view.leak_whole_day': 'اب تک، پورے عام {wd} سے',
   'owner_view.eye.title': 'توجہ طلب',
   'owner_view.eye.high': 'فوری',

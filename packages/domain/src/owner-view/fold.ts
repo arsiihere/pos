@@ -456,6 +456,20 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
         by_mode: r.payments_by_mode.map((m) => ({ mode_name: m.mode_name, net_minor: m.in_minor - m.out_minor })),
         // C-7: net per taker; v0.9.7 Q07-63: 05's amount_minor is already in − out (report.ts), taken as is
         takings: r.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor })),
+        // ⚠️ 07 v0.9.13 FB-O1: the report's by_fiscal (05 FB-3) as is; no authority → absent
+        ...(r.sales.by_fiscal === undefined
+          ? {}
+          : {
+              fiscal: {
+                authority: r.sales.by_fiscal.authority,
+                sent_gross_minor: r.sales.by_fiscal.sent.gross_minor,
+                sent_tax_minor: r.sales.by_fiscal.sent.tax_minor,
+                system_only_gross_minor: r.sales.by_fiscal.system_only.gross_minor,
+                system_only_tax_minor: r.sales.by_fiscal.system_only.tax_minor,
+                sent_later_gross_minor: r.sales.by_fiscal.sent_later?.gross_minor ?? 0,
+                sent_later_tax_minor: r.sales.by_fiscal.sent_later?.tax_minor ?? 0,
+              },
+            }),
       },
       items: [...i.items],
       ...(i.items_meta === undefined ? {} : { items_meta: { ...i.items_meta } }),

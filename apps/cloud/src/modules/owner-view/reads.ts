@@ -343,6 +343,64 @@ export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, 
   return composeBranches(dates.size === 1 ? [...dates][0]! : null, cards);
 }
 
+// ---- ⚠️ 07 v0.9.13 FB-O1 (05 FB-9): "For the year" — Sent to {AUTHORITY} / System only per branch, one grouped read ----
+
+const FiscalYearQuery = z.object({ year: z.string().regex(/^\d{4}$/) }).strict();
+
+/** One statement: the visible days of the year (business dates 1 Jan … 31 Dec) per allowed branch. `days_without` =
+ * days whose doc has no split (no authority, or an older hub): the panel shows "—" for a branch with any (never a guess). */
+export const OWNER_FISCAL_YEAR_SQL = `
+SELECT v.branch_id, COUNT(*)::int AS days, COUNT(*) FILTER (WHERE v.sent_gross_minor IS NULL)::int AS days_without,
+       MAX(v.doc #>> '{sums,money,fiscal,authority}') AS authority,
+       COALESCE(SUM(v.sent_gross_minor), 0)::float8 AS sent_gross_minor, COALESCE(SUM(v.sent_tax_minor), 0)::float8 AS sent_tax_minor,
+       COALESCE(SUM(v.system_only_gross_minor), 0)::float8 AS system_only_gross_minor, COALESCE(SUM(v.system_only_tax_minor), 0)::float8 AS system_only_tax_minor,
+       COALESCE(SUM(v.sent_later_gross_minor), 0)::float8 AS sent_later_gross_minor, COALESCE(SUM(v.sent_later_tax_minor), 0)::float8 AS sent_later_tax_minor
+  FROM ${visibleOwnerDaysSql()} v
+ WHERE v.business_date >= $3 AND v.business_date <= $4
+ GROUP BY v.branch_id
+ ORDER BY v.branch_id`;
+
+export interface OwnerFiscalYearRow {
+  branch_id: string;
+  days: number;
+  days_without: number;
+  authority: string | null;
+  sent_gross_minor: number;
+  sent_tax_minor: number;
+  system_only_gross_minor: number;
+  system_only_tax_minor: number;
+  sent_later_gross_minor: number;
+  sent_later_tax_minor: number;
+}
+
+export interface OwnerFiscalYearLine {
+  /** null when any day of the year has no split ("—"). Sent includes earlier days' bills sent later; System only is
+   * what is still system only (a bill sent later leaves it). */
+  sent: { gross_minor: number; tax_minor: number } | null;
+  system_only: { gross_minor: number; tax_minor: number } | null;
+}
+
+export function fiscalYearLine(r: Pick<OwnerFiscalYearRow, 'days_without' | 'sent_gross_minor' | 'sent_tax_minor' | 'system_only_gross_minor' | 'system_only_tax_minor' | 'sent_later_gross_minor' | 'sent_later_tax_minor'>): OwnerFiscalYearLine {
+  if (r.days_without > 0) return { sent: null, system_only: null };
+  return {
+    sent: { gross_minor: r.sent_gross_minor + r.sent_later_gross_minor, tax_minor: r.sent_tax_minor + r.sent_later_tax_minor },
+    system_only: { gross_minor: r.system_only_gross_minor - r.sent_later_gross_minor, tax_minor: r.system_only_tax_minor - r.sent_later_tax_minor },
+  };
+}
+
+export async function ownerFiscalYear(deps: OwnerReadDeps, tenant: TenantContext, year: string): Promise<unknown> {
+  // Only the token's allowed branches are read ($2), as ownerBranches.
+  const rows = await new TenantScopedRepository(tenant, deps.pool).query<OwnerFiscalYearRow>(OWNER_FISCAL_YEAR_SQL, [`${year}-01-01`, `${year}-12-31`]);
+  const branches = rows.map((r) => ({ branch_id: r.branch_id, authority: r.authority, days: r.days, ...fiscalYearLine(r) }));
+  const all = rows.length === 0 ? { sent: null, system_only: null } : fiscalYearLine(rows.reduce((a, r) => ({
+    days_without: a.days_without + r.days_without,
+    sent_gross_minor: a.sent_gross_minor + r.sent_gross_minor, sent_tax_minor: a.sent_tax_minor + r.sent_tax_minor,
+    system_only_gross_minor: a.system_only_gross_minor + r.system_only_gross_minor, system_only_tax_minor: a.system_only_tax_minor + r.system_only_tax_minor,
+    sent_later_gross_minor: a.sent_later_gross_minor + r.sent_later_gross_minor, sent_later_tax_minor: a.sent_later_tax_minor + r.sent_later_tax_minor,
+  }), { days_without: 0, sent_gross_minor: 0, sent_tax_minor: 0, system_only_gross_minor: 0, system_only_tax_minor: 0, sent_later_gross_minor: 0, sent_later_tax_minor: 0 }));
+  return { year, branches, all };
+}
+
 export function registerOwnerViewReads(app: FastifyInstance, deps: OwnerReadDeps): void {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/v1/admin/owner-view/days', { config: { tenantScope: 'jwt' }, schema: { querystring: DaysQuery } }, async (request) => {
@@ -356,6 +414,11 @@ export function registerOwnerViewReads(app: FastifyInstance, deps: OwnerReadDeps
   routes.get('/v1/admin/owner-view/branches', { config: { tenantScope: 'jwt' }, schema: { querystring: BranchesQuery } }, async (request) => {
     deps.testHooks?.handlerStart?.('GET /v1/admin/owner-view/branches');
     return { data: await ownerBranches(deps, tenantOf(request.tenant), request.query.business_date, request.query.previous === 'true') };
+  });
+  // ⚠️ 07 v0.9.13 FB-O1: the year panel
+  routes.get('/v1/admin/owner-view/fiscal-year', { config: { tenantScope: 'jwt' }, schema: { querystring: FiscalYearQuery } }, async (request) => {
+    deps.testHooks?.handlerStart?.('GET /v1/admin/owner-view/fiscal-year');
+    return { data: await ownerFiscalYear(deps, tenantOf(request.tenant), request.query.year) };
   });
   for (const part of ['sales', 'leaks'] as const) {
     routes.get(`/v1/admin/owner-view/${part}`, { config: { tenantScope: 'jwt' }, schema: { querystring: RangeQuery } }, async (request) => {

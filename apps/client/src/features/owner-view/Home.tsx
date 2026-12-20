@@ -183,6 +183,20 @@ export function Home({
             <SalesHelp tax={money_.sale_tax_minor} sc={money_.sale_service_charge_minor} />
           </p>
         )}
+        {/* ⚠️ 07 v0.9.13 FB-O1 (05 FB-9): Sent to {AUTHORITY} / System only, gross and tax; no split → no lines */}
+        {money_ !== null && money_.fiscal != null && (
+          <p data-fiscal>
+            <Tx k="owner_view.fiscal_sent" v={{ authority: <Ltr>{money_.fiscal.authority}</Ltr>, rs: <Rs minor={money_.fiscal.sent_gross_minor} />, tax: <Rs minor={money_.fiscal.sent_tax_minor} /> }} />
+            <br />
+            <Tx k="owner_view.fiscal_system_only" v={{ rs: <Rs minor={money_.fiscal.system_only_gross_minor} />, tax: <Rs minor={money_.fiscal.system_only_tax_minor} /> }} />
+            {money_.fiscal.sent_later_gross_minor !== 0 && (
+              <>
+                <br />
+                <Tx k="owner_view.fiscal_sent_later" v={{ authority: <Ltr>{money_.fiscal.authority}</Ltr>, rs: <Rs minor={money_.fiscal.sent_later_gross_minor} />, tax: <Rs minor={money_.fiscal.sent_later_tax_minor} /> }} />
+              </>
+            )}
+          </p>
+        )}
         {money_ !== null && view.open && money_.unrefunded_credits_minor > 0 && (
           <p data-unrefunded>
             <Tx k="owner_view.unrefunded" v={{ rs: <Rs minor={money_.unrefunded_credits_minor} /> }} />

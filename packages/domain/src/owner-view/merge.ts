@@ -6,6 +6,7 @@ import {
   type OwnerDay,
   type OwnerDayAnyVersion,
   type OwnerEvidence,
+  type OwnerFiscalSplit,
   type OwnerItemsMeta,
   type OwnerItemStatus,
   type OwnerLeakKind,
@@ -107,6 +108,23 @@ function mergeMoney(docs: readonly OwnerDayAnyVersion[], dates: readonly string[
     by_mode: sumBy(ms.map((m) => m.by_mode), 'mode_name', 'net_minor'),
     takings: sumBy(ms.map((m) => m.takings), 'staff_id', 'net_minor'),
     by_date: [...byDate.values()],
+    fiscal: mergeFiscal(ms),
+  };
+}
+
+/** ⚠️ 07 v0.9.13 FB-O1: Σ per kind when every day carries the split (one authority); a day without it → null ("—"). */
+export function mergeFiscal(ms: ReadonlyArray<Sums['money']>): OwnerFiscalSplit | null {
+  if (ms.length === 0 || ms.some((m) => m.fiscal === undefined)) return null;
+  const fs = ms.map((m) => m.fiscal!);
+  const f = (k: Exclude<keyof (typeof fs)[number], 'authority'>) => fs.reduce((a, x) => a + x[k], 0);
+  return {
+    authority: fs[0]!.authority,
+    sent_gross_minor: f('sent_gross_minor'),
+    sent_tax_minor: f('sent_tax_minor'),
+    system_only_gross_minor: f('system_only_gross_minor'),
+    system_only_tax_minor: f('system_only_tax_minor'),
+    sent_later_gross_minor: f('sent_later_gross_minor'),
+    sent_later_tax_minor: f('sent_later_tax_minor'),
   };
 }
 

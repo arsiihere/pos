@@ -92,6 +92,7 @@ const MONEY = {
     { staff_id: 'S2', net_minor: 1_830_000 },
   ],
   by_date: [{ business_date: '2026-12-11', sales_minor: 20_764_000, bills: 138 }],
+  fiscal: null, // ⚠️ 07 v0.9.13 FB-O1: no authority in the fixture
 };
 
 const BASELINE = { weekday: 5, dates: ['2026-11-13', '2026-11-20', '2026-11-27', '2026-12-04'], n: 4 };

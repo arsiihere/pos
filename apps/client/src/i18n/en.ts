@@ -6231,6 +6231,10 @@ export const en = {
   'owner_view.sales_help': 'Includes tax and service charge. Before returns, sales had tax {tax} and service charge {sc}.',
   'owner_view.sales_help_tax': 'Includes tax. Before returns, sales had tax {tax}.',
   'owner_view.unrefunded': '{rs} of returns not yet refunded; Sales will drop by this at close.',
+  // ⚠️ 07 v0.9.13 FB-O1 (05 FB-9): the day's tax-office split
+  'owner_view.fiscal_sent': 'Sent to {authority}: {rs} (tax {tax})',
+  'owner_view.fiscal_system_only': 'System only: {rs} (tax {tax})',
+  'owner_view.fiscal_sent_later': 'Earlier days sent to {authority} today: {rs} (tax {tax})',
   'owner_view.leak_whole_day': 'so far, vs a usual whole {wd}',
   'owner_view.eye.title': 'Needs your eye',
   'owner_view.eye.high': 'Urgent',

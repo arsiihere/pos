@@ -175,3 +175,16 @@ describe('[07 T6] mergeOwnerDays', () => {
     expect(() => mergeOwnerDays([])).toThrow();
   });
 });
+
+// ⚠️ 07 v0.9.13 FB-O1: the split sums only when every merged day carries it — never a guessed split
+describe('[07 v0.9.13 FB-O1] merged money.fiscal', () => {
+  const F = { authority: 'PRA', sent_gross_minor: 30_000, sent_tax_minor: 4_800, system_only_gross_minor: 10_000, system_only_tax_minor: 1_600, sent_later_gross_minor: 0, sent_later_tax_minor: 0 };
+  it('two days with the split → summed; one day without it → null', () => {
+    const [d1, d2] = twoSessions();
+    d1.sums.money.fiscal = { ...F };
+    d2.sums.money.fiscal = { ...F, sent_later_gross_minor: 5_000, sent_later_tax_minor: 800 };
+    expect(mergeOwnerDays([d1, d2]).money!.fiscal).toEqual({ authority: 'PRA', sent_gross_minor: 60_000, sent_tax_minor: 9_600, system_only_gross_minor: 20_000, system_only_tax_minor: 3_200, sent_later_gross_minor: 5_000, sent_later_tax_minor: 800 });
+    delete d2.sums.money.fiscal;
+    expect(mergeOwnerDays([d1, d2]).money!.fiscal).toBeNull();
+  });
+});
