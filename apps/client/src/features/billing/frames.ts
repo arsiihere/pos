@@ -23,6 +23,7 @@ const BILL_FRAMES = [
   'InvoiceCredited',
   'FiscalNumberAssigned',
   'FiscalSubmitRejected',
+  'InvoiceFiscalizedLater', // ⚠️ 05 v1.0.101 FB-10: "Send to PRA" changes a closed bill's invoice
   'BillReopened',
   'BillClosedEmpty',
   'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12
