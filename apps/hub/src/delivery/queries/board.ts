@@ -33,7 +33,10 @@ SELECT k.bill_key, k.root_order_id, k.state, k.area_id, k.area_name, k.pay_plan,
        (SELECT COALESCE(SUM(l.units - l.removed_units - l.voided_units), 0) FROM order_lines l JOIN delivery_orders d ON d.order_id = l.order_id
           WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND l.order_item_id <> k.charge_line_id AND l.line_kind IN ('item', 'deal')) AS items_count,
        (SELECT json_group_array(json_object('order_id', d.order_id, 'cancelled', d.cancelled, 'billed', d.billed))
-          FROM delivery_orders d WHERE d.bill_key = k.bill_key) AS orders_json
+          FROM delivery_orders d WHERE d.bill_key = k.bill_key) AS orders_json,
+       -- ⚠️ 12 v1.6 (QA round 2, bug 33): R-2 cod_blacklisted's customer half, inside this read (0 extra statements)
+       (k.state = 'came_back' AND k.pay_plan = 'cod' AND k.customer_id IS NOT NULL
+          AND EXISTS (SELECT 1 FROM customer_blacklist b WHERE b.customer_id = k.customer_id AND b.lifted_at IS NULL)) AS blacklisted
   FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
  WHERE k.state NOT IN ('settled', 'cancelled')
  ORDER BY k.promised_at, k.bill_key
@@ -76,6 +79,7 @@ interface KeyRow {
   landmark: string | null;
   items_count: number;
   orders_json: string;
+  blacklisted: 0 | 1;
 }
 
 export interface BoardDelivery {
@@ -93,6 +97,8 @@ export interface BoardDelivery {
   rider?: { staff_id: string; name: string };
   trip_id?: string;
   came_back_reason?: string;
+  /** ⚠️ 12 v1.6 (QA bug 33; R-2): a came-back unpaid COD key of a blacklisted customer — DispatchTrip refuses it */
+  cod_blacklisted?: true;
   // ⚠️ 12 v1.5 DR-1: on a `delivery`-screen device only
   customer_name?: string | null;
   phone?: string | null;
@@ -192,6 +198,7 @@ export function deliveryBoard(
         ...(k.rider_staff_id === null ? {} : { rider: { staff_id: k.rider_staff_id, name: nameOf(k.rider_staff_id) } }),
         ...(k.trip_id === null ? {} : { trip_id: k.trip_id }),
         ...(k.came_back_reason === null ? {} : { came_back_reason: k.came_back_reason }),
+        ...(k.blacklisted === 1 && !paid ? { cod_blacklisted: true as const } : {}),
         ...(full
           ? {
               customer_name: k.customer_name,

@@ -22,6 +22,8 @@ export interface BoardDelivery {
   rider?: { staff_id: string; name: string };
   trip_id?: string;
   came_back_reason?: string;
+  /** ⚠️ 12 v1.6 (QA round 2, bug 33; R-2): a came-back unpaid COD key of a blacklisted customer — the hub refuses it */
+  cod_blacklisted?: true;
   // ⚠️ 12 v1.5 DR-1: on a `delivery`-screen device only
   customer_name?: string | null;
   phone?: string | null;

@@ -77,3 +77,26 @@ describe('[12 v1.6 QA bug 40 · DR-8] the Pass CASH AT DOOR mark follows SetDeli
   });
 });
 
+// ⚠️ 12 v1.6 (QA round 2, bug 33; R-2 `cod_blacklisted`, 13 blacklist): the board row of a came-back unpaid COD key whose
+// customer is blacklisted says so (`cod_blacklisted: true`), so the bag is marked and cannot be picked — DispatchTrip's
+// refusal stays the guard. Inside the keys read: 0 extra statements. A flag only, no customer detail (§3.11).
+describe('[12 v1.6 QA bug 33 · R-2] the board marks a came-back COD bag of a blacklisted customer', () => {
+  it('came back + COD + unpaid + blacklisted → cod_blacklisted: true; not blacklisted, or paid → absent', async () => {
+    const mk = async () => {
+      const order_id = ulid();
+      ok(await h.call(dispatcher(), 'SubmitOrder', { order_id, order_type: 'delivery', delivery: { phone: '03001234567', customer_name: 'Ahmed Raza', pay_plan: 'cod', area_id: 'A1', address_text: 'House 5' }, lines: [{ order_item_id: `L${order_id}`, item_id: FX.naan, quantity: 1 }] }));
+      return order_id;
+    };
+    const a = await mk();
+    const b = await mk();
+    const db = h.hub.deps.db;
+    db.prepare("UPDATE delivery_keys SET state = 'came_back', came_back_reason = 'refused', came_back_at = 1 WHERE root_order_id IN (?, ?)").run(a, b);
+    const rows = async () => (((await h.query(dispatcher(), 'delivery-board', {})).body.data as { deliveries: Array<{ order_id: string; cod_blacklisted?: boolean }> }).deliveries);
+    expect((await rows()).find((x) => x.order_id === a)?.cod_blacklisted).toBeUndefined();
+    const customer = db.prepare('SELECT customer_id FROM delivery_keys WHERE root_order_id = ?').pluck().get(a) as string;
+    db.prepare("INSERT INTO customer_blacklist (entry_id, customer_id, reason, at) VALUES ('BL1', ?, 'refused', 1)").run(customer);
+    expect((await rows()).find((x) => x.order_id === a)?.cod_blacklisted).toBe(true);
+    db.prepare('UPDATE delivery_orders SET billed = 1 WHERE bill_key = ?').run(`delivery:${b}`);
+    expect((await rows()).find((x) => x.order_id === b)?.cod_blacklisted).toBeUndefined();
+  });
+});

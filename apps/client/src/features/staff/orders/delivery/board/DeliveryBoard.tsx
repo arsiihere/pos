@@ -231,6 +231,12 @@ function Bag({ x, nowMs, utcOffsetMs, selected, onToggle, onOpen }: { x: BoardDe
       <span className="dl-bag__n">
         <bdi>{x.area_name}</bdi>
         {back && x.came_back_reason !== undefined && <small>{reasonText('dl.board.reason.came_back.', x.came_back_reason)}</small>}
+        {/* ⚠️ 12 v1.6 (QA round 2, bug 33; R-2): why this bag cannot be picked */}
+        {x.cod_blacklisted === true && (
+          <span className="tk-chip tk-chip--danger" data-blacklisted="">
+            <span className="dl-l">{t('dl.board.blacklisted')}</span>
+          </span>
+        )}
         <Customer x={x} />
       </span>
       <span className="dl-bag__f">

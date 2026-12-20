@@ -4315,6 +4315,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.load.float': 'کھلے پیسے',
   'dl.load.float_less': 'کھلے پیسے کم',
   'dl.load.float_more': 'کھلے پیسے زیادہ',
+  'dl.board.blacklisted': 'بلیک لسٹ · پہلے ادائیگی', // ⚠️ 12 v1.6 (QA bug 33; R-2)
   'dl.load.total_float': '+ کھلے پیسے',
   'dl.load.brings_back': 'واپس لائے گا',
   'dl.load.send': '{name} کو بھیجیں',
