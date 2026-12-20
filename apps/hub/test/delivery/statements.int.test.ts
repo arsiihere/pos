@@ -225,3 +225,65 @@ describe('[12 v1.5 §6.1, R-8, test 32] handler statements of every 12 command (
     });
   });
 });
+
+// ⚠️ 12 v1.5 §6.1 common, F §6.3 rule 4, D32, test 40 (step-8 review F-7): a retransmit (the same command_id) answers
+// exactly as the first time, also when its free text differs; nothing is written twice. #8 SettleRider is not built
+// (blocked on 05 CloseSplit, BL-4); #11 is the rider app (L).
+describe('[12 v1.5 test 40] retransmit #1 – #7, #9, #10 with different free text', () => {
+  async function twice(type: string, first: Record<string, unknown>, second: Record<string, unknown>) {
+    const commandId = `rt-${ulid()}`;
+    const a = await h.call(dispatcher(), type, first, { commandId });
+    const eventsBefore = db().prepare('SELECT COUNT(*) FROM events').pluck().get();
+    const b = await h.call(dispatcher(), type, second, { commandId });
+    expect(b.status).toBe(a.status);
+    expect(b.replay).toBe(true);
+    expect(b.result).toEqual(a.result);
+    expect(b.error).toEqual(a.error);
+    expect(db().prepare('SELECT COUNT(*) FROM events').pluck().get()).toBe(eventsBefore);
+    return a;
+  }
+
+  it('#1 (note, landmark, address text), #2, #3, #4 (note), #5 (address text, landmark), #6 (reason): the second answer is the first', async () => {
+    const order_id = ulid();
+    const lines = [{ order_item_id: ulid(), item_id: FX.naan, quantity: 1 }];
+    const base = { order_id, order_type: 'delivery', lines };
+    const a = await twice(
+      'SubmitOrder',
+      { ...base, delivery: { phone: '03001234567', customer_name: 'Ahmed Raza', pay_plan: 'cod', area_id: 'A1', address_text: 'House 5', landmark: 'Mosque', note: 'Ring twice' } },
+      { ...base, delivery: { phone: '03001234567', customer_name: 'Ahmed Raza', pay_plan: 'cod', area_id: 'A1', address_text: 'House 6', landmark: 'Park', note: 'Call first' } },
+    );
+    expect(a.status).toBe(200);
+    expect(db().prepare("SELECT text FROM delivery_texts WHERE subject_id = ? AND field = 'address_text'").pluck().get(order_id)).toBe('House 5');
+    ready(order_id);
+    await markIn('S_D_RIDER');
+    const trip_id = ulid();
+    expect((await twice('DispatchTrip', { trip_id, rider_staff_id: 'S_D_RIDER', order_ids: [order_id] }, { trip_id, rider_staff_id: 'S_D_RIDER', order_ids: [order_id] })).status).toBe(200);
+    const came_back_id = ulid();
+    await twice('MarkDeliveryCameBack', { order_id, trip_id, came_back_id, reason: 'other', note: 'Gate locked' }, { order_id, trip_id, came_back_id, reason: 'other', note: 'Nobody home' });
+    expect(db().prepare("SELECT text FROM delivery_texts WHERE subject_id = ? AND field = 'came_back_note'").pluck().get(came_back_id)).toBe('Gate locked');
+    await twice('SetDeliveryAddress', { order_id, area_id: 'A2', address_text: 'House 9', landmark: 'Bank' }, { order_id, area_id: 'A2', address_text: 'House 10', landmark: 'School' });
+    expect(db().prepare("SELECT text FROM delivery_texts WHERE subject_id = ? AND field = 'address_text'").pluck().get(order_id)).toBe('House 9');
+    const note_id = ulid();
+    await twice('SetDeliveryCharge', { order_id, note_id, amount_minor: 5_000, reason: 'Regular' }, { order_id, note_id, amount_minor: 5_000, reason: 'Friend of the owner' });
+    expect(db().prepare("SELECT text FROM delivery_texts WHERE subject_id = ? AND field = 'charge_reason'").pluck().get(note_id)).toBe('Regular');
+    // #3 on a second trip
+    ready(order_id);
+    const trip2 = ulid();
+    ok(await h.call(dispatcher(), 'DispatchTrip', { trip_id: trip2, rider_staff_id: 'S_D_RIDER', order_ids: [order_id] }));
+    expect((await twice('MarkDeliveryDelivered', { order_id, trip_id: trip2 }, { order_id, trip_id: trip2 })).status).toBe(200);
+  });
+
+  it('#7, #9, #10 (note): the second answer is the first', async () => {
+    const bl = await placed({ phone: '03215555555', pay_plan: 'prepaid' });
+    ok(await h.call(h.listed('S_C_MGR'), 'BlacklistCustomer', { customer_id: customerOf(bl), entry_id: ulid(), reason: 'refused' }));
+    expect((await twice('RequestBlacklistedCod', { customer_id: customerOf(bl) }, { customer_id: customerOf(bl) })).status).toBe(200);
+    ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
+    const rc = booked(6_000);
+    const repayment_id = ulid();
+    expect((await twice('RepayRiderShort', { repayment_id, receivable_id: rc, amount_minor: 1_000, mode_id: 'cash' }, { repayment_id, receivable_id: rc, amount_minor: 1_000, mode_id: 'cash' })).status).toBe(200);
+    const write_off_id = ulid();
+    await twice('WriteOffRiderShort', { write_off_id, receivable_id: rc, amount_minor: 1_000, reason_code: 'other', note: 'Gone' }, { write_off_id, receivable_id: rc, amount_minor: 1_000, reason_code: 'other', note: 'Left for Karachi' });
+    expect(db().prepare("SELECT text FROM delivery_texts WHERE subject_id = ? AND field = 'write_off_note'").pluck().get(write_off_id)).toBe('Gone');
+    expect(db().prepare('SELECT amount_minor - repaid_minor - written_off_minor FROM rider_receivables WHERE receivable_id = ?').pluck().get(rc)).toBe(4_000);
+  });
+});

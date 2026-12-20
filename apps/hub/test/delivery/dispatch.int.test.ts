@@ -147,6 +147,39 @@ describe('[12 #2] DispatchTrip', () => {
     expect((await dispatch([v.order_id])).error).toMatchObject({ details: { order_id: v.order_id, reason: 'cancel_pending' } });
   });
 
+  it('[10, review F-7] came back, blacklisted since, COD unpaid → cod_blacklisted; an open remove_payment / reopen_bill request on the key’s bill → cancel_pending; an open close_without_buyer_id does not block', async () => {
+    // the key's bill and an open request on it, seeded in their projection rows (the subject is R-2's read; the
+    // requests' own raise paths are 05's)
+    const openOn = (bill_id: string, kind: string) =>
+      db()
+        .prepare(
+          `INSERT INTO alerts (alert_id, kind, family, subject_stream_type, subject_stream_id, dedupe_key, raised_device_id, raised_seq, target_json, values_json, display_json, state, raised_at)
+           VALUES (?, ?, 'action', 'bill', ?, ?, 'D_FIXTURE', 0, '{}', '{}', '{}', 'open', 0)`,
+        )
+        .run(ulid(), kind, bill_id, `${kind}:${bill_id}`);
+    for (const kind of ['remove_payment', 'reopen_bill', 'close_without_buyer_id'] as const) {
+      const k = await placed();
+      ready(k.order_id);
+      const bill_key = db().prepare('SELECT bill_key FROM delivery_keys WHERE root_order_id = ?').pluck().get(k.order_id) as string;
+      const bill_id = ulid();
+      db().prepare('INSERT INTO delivery_bills (bill_id, bill_key) VALUES (?, ?)').run(bill_id, bill_key);
+      openOn(bill_id, kind);
+      const r = await dispatch([k.order_id]);
+      if (kind === 'close_without_buyer_id') expect(r.status).toBe(200);
+      else expect(r.error).toMatchObject({ details: { order_id: k.order_id, reason: 'cancel_pending' } });
+    }
+    // last: the blacklist below makes every later order of this phone prepaid only
+    const d = await placed();
+    ready(d.order_id);
+    const trip_id = ulid();
+    ok(await dispatch([d.order_id], { trip_id }));
+    ok(await h.call(dispatcher(), 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id, came_back_id: ulid(), reason: 'refused' }));
+    const customer_id = db().prepare('SELECT customer_id FROM delivery_keys WHERE root_order_id = ?').pluck().get(d.order_id) as string;
+    ok(await h.call(h.listed('S_C_MGR'), 'BlacklistCustomer', { customer_id, entry_id: ulid(), reason: 'refused' }));
+    expect((await dispatch([d.order_id])).error).toMatchObject({ code: 'DELIVERY_NOT_DISPATCHABLE', details: { order_id: d.order_id, reason: 'cod_blacklisted' } });
+
+  });
+
   it('[9] prepaid and unpaid → not_paid; an order that is no delivery root → not_delivery', async () => {
     const d = await placed({ pay_plan: 'prepaid' });
     ready(d.order_id);
