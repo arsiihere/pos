@@ -101,6 +101,18 @@ describe('[12 v1.6 QA bugs 29, 32 · 12 P-2, DR-8] a delivery bag on the Pass is
   });
 });
 
+describe('[12 v1.6 (QA) R3-01 · 12 K-1 identifier DELIVERY D12] a delivery bag says Delivery on the Pass', () => {
+  it('the card header reads "Delivery", never "Takeaway"', async () => {
+    const s = shellWith(() => openOrders([{ order_id: 'O13', order_type: 'delivery', bill: { state: 'due', due_minor: 50_000 } }]));
+    s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([bag('O13', 13, { cod: true })]) } });
+    show(s.shell);
+    await flush();
+    const ty = pc('O13').querySelector('.pc__ty')!;
+    expect(ty.textContent).toContain('Delivery');
+    expect(ty.textContent).not.toContain('Takeaway');
+  });
+});
+
 describe('[12 v1.6 QA bug 40 · DR-8] the kitchen mark follows a pay-plan change on an open Pass', () => {
   it('a live point_lines.orders entry with cod: true turns NOT PAID into CASH AT DOOR without a reload', async () => {
     const s = shellWith(() => openOrders([{ order_id: 'O15', order_type: 'delivery', bill: { state: 'due', due_minor: 72_000 } }]));

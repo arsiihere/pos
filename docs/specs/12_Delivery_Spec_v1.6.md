@@ -283,6 +283,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, R3-13): the screens read the same rider money as the paper. (1) The close screen passes the shift's `rider` to `shiftCashLines` and shows "Rider change money out" (−), "Rider cash back", "Rider short repaid" (non-zero only) — 05 DZ-5 as written; it had left `rider` out, so a written-off short showed as "Advances returned −120". (2) The Reports screen shows the Z / X's **Riders** and **Delivery open** cards (05 DZ-4's lines, as QA18-9 put the paper's wallets on screen; "change money", never "float", R5-49). (5) A credit with return reason `delivery_cancelled` / `delivery_came_back` reads its label, never the code.
 
+> ⚠️ v1.6 (QA 2026-12-21, R3-01): the Pass card of a delivery bag says **Delivery** (K-1's identifier `DELIVERY D12`), never "Takeaway"; the Pass filter chips are unchanged (a delivery still counts under Takeaway) until the owner rules on a Delivery chip.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |

@@ -254,7 +254,8 @@ export function PassCard({
         <span className="pc__hm">
           <span className="pc__ty" data-type={type}>
             <PassIcon name={typeIcon} />
-            <span>{t(`pass.filter.${type}`)}</span>
+            {/* ⚠️ 12 v1.6 (QA) R3-01: a delivery bag says Delivery (12 K-1 identifier DELIVERY D12); the filter still counts it under Takeaway */}
+            <span>{order.lines[0]?.order_type === 'delivery' || order.identifier.kind === 'delivery' ? t('order.delivery') : t(`pass.filter.${type}`)}</span>
             {paidShown !== null && (
               <span className="pc__pd" data-paid={paidShown}>
                 {' · '}
