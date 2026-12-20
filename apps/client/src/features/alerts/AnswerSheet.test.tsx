@@ -395,6 +395,14 @@ describe('[04 §8] AnswerSheet for kind void_approval', () => {
     expect(m.container.querySelector('h2')?.textContent).toBe('Void request');
   });
 
+  it('[12 v1.6 #7, owner 12-Q51] the cash-once permit card: "Open entries" and "Order total", the D-number in the identifier', () => {
+    setup({ row: { kind: 'blacklisted_cod', card: { ...VOID_CARD, kind_label_key: 'alert.blacklisted_cod.card', details: { identifier: 'D12 · A•••', quantity: 2, amount: 97_000, reason: 'refused' } } } });
+    const facts = [...m.container.querySelectorAll('.facts .fact')].map((f) => [f.querySelector('span')?.textContent, f.querySelector('b')?.textContent]);
+    expect(facts).toContainEqual(['Open entries', '2']);
+    expect(facts.find((f) => f[0] === 'Order total')?.[1]).toContain('970');
+    expect(m.text()).not.toContain('Quantity');
+  });
+
   it('[04 §8] an unknown disposition key is never shown raw', () => {
     setup({ row: { card: { ...card, details: { ...card.details, disposition: 'void.disposition.later' } } } });
     expect(m.container.querySelector('.fact--disp')).toBeNull();

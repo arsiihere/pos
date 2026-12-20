@@ -599,6 +599,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'answer.item': 'آئٹم',
   'answer.quantity': 'تعداد',
   'answer.amount': 'رقم',
+  // ⚠️ 12 v1.6 #7 (owner 12-Q51): the cash-once permit card
+  'answer.open_entries': 'کھلی شکایات',
+  'answer.order_total': 'آرڈر کی کل رقم',
   'answer.reason': 'وجہ',
   'answer.approve': 'منظور',
   'answer.reject': 'رد کریں',
@@ -4251,6 +4254,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dd.cb.blacklist': 'اس نمبر کو بلیک لسٹ کریں',
   'dd.cb.go': 'واپس آیا لکھیں',
   'dd.cb.done': '{d} واپس آ گیا',
+  'dd.cb.ask_blacklist': 'یہ نمبر بلیک لسٹ کرنے کے لیے مینیجر سے پوچھیں', // ⚠️ 12 v1.5 DR-16 (QA round 2 bug 34)
+  'dd.cb.done_asked': '{d} واپس آ گیا — نمبر بلیک لسٹ کرنے کے لیے مینیجر سے پوچھ لیا',
   'dd.done.delivered': '{d} پہنچ گیا',
   'dd.addr.title': '{d} کا نیا پتہ',
   'dd.addr.area': 'علاقہ',
@@ -4383,6 +4388,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dd.pays_with': '{x} دے گا، {y} واپس لے جائیں',
   'dd.reprint': 'پرچی دوبارہ چھاپیں',
   'dd.reprint.done': '{d} کی پرچی پرنٹر کو بھیج دی',
+  'dd.reprint.no_printer': 'پرچی کا پرنٹر نہیں لگا — پرچی نہیں چھپی', // QA 2026-12-20 bug 16
   'dd.pay_plan': 'اس کی بجائے دروازے پر نقد لیں',
   'dd.pp.done': '{d}: دروازے پر نقد',
   'dd.addr.saved': 'محفوظ پتے',

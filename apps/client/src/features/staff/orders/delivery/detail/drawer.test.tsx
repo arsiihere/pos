@@ -6,6 +6,7 @@ import { createPermissions } from '../../../shell/permissions';
 import { createToastBus } from '../../../shell/toast';
 import type { OrderViewBody, SeatingLine } from '../../contracts';
 import { aLine, at } from '../../takeaway/test-fixtures';
+import { setLanguage } from '../../../../../i18n';
 import { DeliveryDrawer, printable, rupeesToMinor } from './DeliveryDrawer';
 import { LOOKUP_MS } from '../intake/use-intake';
 import type { BoardDelivery } from './model';
@@ -151,11 +152,12 @@ describe('[12 §8] one delivery opened', () => {
     expect(s.command).toHaveBeenCalledWith('MarkDeliveryDelivered', { order_id: 'O16', trip_id: 'T1' });
   });
 
-  it('[CameBackWhy] a reason first; Other needs a note; blacklist only for its holder; #4 with a fresh id', async () => {
+  it('[CameBackWhy] a reason first; Other needs a note; ⚠️ 12 v1.5 DR-16: the non-holder gets the ask tick, unticked; #4 with a fresh id', async () => {
     const s = setup({ row: row({ state: 'out', trip_id: 'T1' }), grants: ['take-order', 'dispatch-delivery'] });
     await show(s);
     await click('[data-dd="came_back"]');
     expect(q('[data-dd-blacklist]')).toBeNull();
+    expect((q('[data-dd-ask-blacklist]') as HTMLInputElement).checked).toBe(false);
     expect(q('[data-dd-go]')!.getAttribute('aria-disabled')).toBe('true');
     await click('[data-reason="other"]');
     expect(q('[data-dd-go]')!.getAttribute('aria-disabled')).toBe('true');
@@ -166,6 +168,21 @@ describe('[12 §8] one delivery opened', () => {
     expect(payload).toMatchObject({ order_id: 'O16', trip_id: 'T1', reason: 'other', note: 'Gate locked' });
     expect((payload as { came_back_id: string }).came_back_id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
     expect(payload).not.toHaveProperty('blacklist');
+    expect(payload).not.toHaveProperty('ask_blacklist');
+  });
+
+  it('QA 2026-12-20 round 2 bug 34 (⚠️ 12 v1.5 DR-16, 12-Q41): a cashier without blacklist-customer asks a manager — #4 ask_blacklist', async () => {
+    const s = setup({ row: row({ state: 'out', trip_id: 'T1' }), grants: ['take-order', 'dispatch-delivery'], command: () => ({ ok: true, data: { changed: true, state: 'came_back', blacklist_request: { alert_id: 'AL1', changed: true } } }) });
+    await show(s);
+    const toast = vi.spyOn(s.shell.toasts, 'show');
+    await click('[data-dd="came_back"]');
+    expect(q('[data-dd-ask-blacklist]')!.closest('label')!.textContent).toBe('Ask a manager to blacklist this number');
+    await click('[data-reason="wrong_address"]');
+    await click('[data-dd-ask-blacklist]');
+    await click('[data-dd-go]');
+    expect(s.command.mock.calls[0]![1]).toMatchObject({ reason: 'wrong_address', ask_blacklist: true });
+    expect(s.command.mock.calls[0]![1]).not.toHaveProperty('blacklist');
+    expect(toast).toHaveBeenCalledWith({ text: 'D16 came back — a manager was asked to blacklist the number', tone: 'ok' });
   });
 
   it('[CameBackWhy] a holder of blacklist-customer can blacklist with the reason', async () => {
@@ -173,6 +190,7 @@ describe('[12 §8] one delivery opened', () => {
     await show(s);
     await click('[data-dd="came_back"]');
     await click('[data-reason="wrong_address"]');
+    expect(q('[data-dd-ask-blacklist]')).toBeNull();
     await click('[data-dd-blacklist]');
     await click('[data-dd-go]');
     expect(s.command.mock.calls[0]![1]).toMatchObject({ reason: 'wrong_address', blacklist: true });
@@ -244,6 +262,32 @@ describe('[12 v1.5 §8, DR-1 – DR-3, DR-6, DR-7] one delivery opened: the v1.5
     expect((s.command.mock.calls[0]![1] as { reprint_id: string }).reprint_id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
   });
 
+  it('QA 2026-12-20 bug 26: the charge row reads the screen label in the screen language, not the bill name', async () => {
+    setLanguage('ur');
+    try {
+      await show(setup({ row: v15(), grants: ['take-order'] }));
+      expect(q('[data-line="charge"] b')!.textContent).toBe('ڈلیوری چارج');
+    } finally {
+      setLanguage('en');
+    }
+  });
+
+  it('QA 2026-12-20 bug 16: Print slip again with no slip printer (#13 printed: false) says so, never "sent"', async () => {
+    const s = setup({ row: v15(), grants: ['take-order'], command: () => ({ ok: true, data: { changed: true, printed: false } }) });
+    await show(s);
+    const toast = vi.spyOn(s.shell.toasts, 'show');
+    await click('[data-dd="reprint"]');
+    expect(toast).toHaveBeenCalledWith({ text: 'No slip printer is set up — the slip was not printed', tone: 'warn' });
+  });
+
+  it('QA 2026-12-20 bug 16: a printed reprint still says it was sent', async () => {
+    const s = setup({ row: v15(), grants: ['take-order'], command: () => ({ ok: true, data: { changed: true, printed: true } }) });
+    await show(s);
+    const toast = vi.spyOn(s.shell.toasts, 'show');
+    await click('[data-dd="reprint"]');
+    expect(toast).toHaveBeenCalledWith({ text: 'Slip for D16 sent to the printer', tone: 'ok' });
+  });
+
   it('[DeliveryNotPaid] Collect at the door instead sends #14 COD', async () => {
     const s = setup({ row: v15({ pay_plan: 'prepaid' }), grants: ['take-order'] });
     await show(s);
@@ -275,7 +319,8 @@ describe('[12 v1.5 §8, DR-1 – DR-3, DR-6, DR-7] one delivery opened: the v1.5
     await click('[data-dd="pay_plan"]');
     expect(q('[data-dd-permit]')).not.toBeNull();
     await click('[data-dd-permit-ask]');
-    expect(s.command).toHaveBeenCalledWith('RequestBlacklistedCod', { customer_id: 'C1' });
+    // ⚠️ 12 v1.6 #7 (owner 12-Q51): the ask names this delivery, so the manager's card shows its D-number and cash due
+    expect(s.command).toHaveBeenCalledWith('RequestBlacklistedCod', { customer_id: 'C1', order_id: 'O16' });
     await flush();
     await click('[data-dd="pay_plan"]');
     expect(s.command).toHaveBeenLastCalledWith('SetDeliveryPayPlan', { order_id: 'O16', pay_plan: 'cod', permit_alert_id: '01HZZZZZZZZZZZZZZZZZZZZZZZ' });

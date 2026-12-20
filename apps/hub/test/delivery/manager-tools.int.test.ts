@@ -4,6 +4,7 @@
 // appended as 03b's ReadyToServe; "paid" = an order of the key billed (orders.billed_at, BL-0 (c)).
 import type { BranchConfig, DirectoryInput, SnapshotDelivery } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { keyCashDue } from '../../src/billing/delivery-reads';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
@@ -43,8 +44,9 @@ async function directory(): Promise<DirectoryInput> {
       role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('deliver-orders'), grant('blacklist-customer'), grant('remove-service-charge')]),
       role('R_D_CASH', [grant('take-order'), ask('remove-service-charge')]),
       role('R_D_RIDER', [grant('deliver-orders')]),
+      role('R_D_DISPONLY', [grant('dispatch-delivery')]), // ⚠️ 12-Q49 test 66b: the Delivery screen by dispatch-delivery alone
     ],
-    staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_CASH', 'R_D_CASH'), person('S_D_CASH2', 'R_D_CASH'), person('S_D_RIDER', 'R_D_RIDER')],
+    staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_CASH', 'R_D_CASH'), person('S_D_CASH2', 'R_D_CASH'), person('S_D_RIDER', 'R_D_RIDER'), person('S_D_DISPONLY', 'R_D_DISPONLY')],
   } as DirectoryInput;
 }
 
@@ -293,6 +295,24 @@ describe('[12 test 24, #7, §6.2] the blacklisted COD permit', () => {
     expect(version).toBe(11);
   });
 
+  it('[12 v1.6 #7 test 24b, owner 12-Q51] the card shows the amount: the counter\'s cart total before the order; with order_id the D-number and the hub\'s own cash due', async () => {
+    const cash = h.who('S_D_CASH');
+    const customer_id = await blacklisted();
+    const withAmount = ok(await h.call(cash, 'RequestBlacklistedCod', { customer_id, amount: 97_000 }));
+    const d1 = (withAmount.events.find((e) => e.event_type === 'AlertRaised')!.payload as { details: Record<string, unknown> }).details;
+    expect(d1).toMatchObject({ identifier: 'A•••', amount: 97_000 });
+    ok(await h.call(cash, 'WithdrawRequest', { alert_id: (withAmount.result!['pending'] as { alert_id: string }).alert_id }));
+    // an existing delivery of the customer: identifier "D<token> · masked", amount = keyCashDue (payload amount ignored)
+    const order = (h.hub.deps.db.prepare("SELECT o.order_id, o.token, k.bill_key FROM orders o JOIN delivery_keys k ON k.root_order_id = o.order_id JOIN customer_orders c ON c.order_id = o.order_id WHERE c.customer_id = ? ORDER BY o.token LIMIT 1").get(customer_id)) as { order_id: string; token: number; bill_key: string };
+    const due = keyCashDue(h.hub.deps.db, [order.bill_key]).get(order.bill_key)!.cash_due_minor;
+    expect(due).toBeGreaterThan(0);
+    const onOrder = ok(await h.call(cash, 'RequestBlacklistedCod', { customer_id, order_id: order.order_id, amount: 1 }));
+    const d2 = (onOrder.events.find((e) => e.event_type === 'AlertRaised')!.payload as { details: Record<string, unknown> }).details;
+    expect(d2).toMatchObject({ identifier: `D${order.token} · A•••`, amount: due });
+    ok(await h.call(cash, 'WithdrawRequest', { alert_id: (onOrder.result!['pending'] as { alert_id: string }).alert_id }));
+    expect((await h.call(cash, 'RequestBlacklistedCod', { customer_id, order_id: 'NOPE' })).error).toMatchObject({ code: 'ORDER_NOT_DELIVERY' });
+  });
+
   it('a rejected request → not_approved; a permit of another business day → expired; another customer’s permit → not_approved', async () => {
     const cash = h.who('S_D_CASH');
     const customer_id = await blacklisted();
@@ -363,13 +383,27 @@ describe('[12 v1.5 test 66, DR-6] rider slip reprint', () => {
     );
   const reprint = (order_id: string, reprint_id = ulid()) => h.call(dispatcher(), 'ReprintRiderSlip', { order_id, reprint_id });
 
-  it('[12 v1.5 #13, owner 12-Q46 2026-12-20; 00 v1.24 H-A1] anyone signed in may reprint: a rider holding only deliver-orders', async () => {
+  it('[12 v1.6 #13 test 66b, owner 12-Q49 2026-12-20; 00 v1.25 H-B2] only whoever has the Delivery screen may reprint: take-order or dispatch-delivery', async () => {
     printer();
     const d = await root();
-    const kiosk = pairDevice(h.hub, { type: 'cashier_kiosk', name: 'Counter 2', profile: { access: 'everyone', screens: ['takeaway'] } });
-    db().prepare("INSERT INTO bill_routes (scope, ref_id, printer_id) VALUES ('device', ?, 'PR1')").run(kiosk.deviceId);
+    const kioskFor = (name: string) => {
+      const k = pairDevice(h.hub, { type: 'cashier_kiosk', name, profile: { access: 'everyone', screens: ['takeaway', 'delivery'] } });
+      db().prepare("INSERT INTO bill_routes (scope, ref_id, printer_id) VALUES ('device', ?, 'PR1')").run(k.deviceId);
+      return k;
+    };
+    const kiosk = kioskFor('Counter 2');
+    // a rider holding only deliver-orders has no Delivery screen → 403, nothing written
     const rider = signInOn(h.hub, 'S_D_RIDER', kiosk) as unknown as Who;
-    expect(ok(await h.call(rider, 'ReprintRiderSlip', { order_id: d.order_id, reprint_id: ulid() })).result).toEqual({ changed: true, printed: true });
+    const before = db().prepare('SELECT COUNT(*) FROM events').pluck().get() as number; // after the sign-in's own event
+    const refused = await h.call(rider, 'ReprintRiderSlip', { order_id: d.order_id, reprint_id: ulid() });
+    expect(refused.status).toBe(403);
+    expect(refused.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'dispatch-delivery' } });
+    expect(db().prepare('SELECT COUNT(*) FROM events').pluck().get()).toBe(before);
+    // take-order alone (a cashier) and dispatch-delivery alone both hold the screen
+    const cashier = signInOn(h.hub, 'S_D_CASH', kioskFor('Counter 3')) as unknown as Who;
+    expect(ok(await h.call(cashier, 'ReprintRiderSlip', { order_id: d.order_id, reprint_id: ulid() })).result).toEqual({ changed: true, printed: true });
+    const disp = signInOn(h.hub, 'S_D_DISPONLY', kioskFor('Counter 4')) as unknown as Who;
+    expect(ok(await h.call(disp, 'ReprintRiderSlip', { order_id: d.order_id, reprint_id: ulid() })).result).toEqual({ changed: true, printed: true });
   });
 
   it('before dispatch: REPRINT, NOT SENT YET, no rider; after: the rider and bag; retransmit → one job; CANCELLED → NOT_EDITABLE; audit row', async () => {

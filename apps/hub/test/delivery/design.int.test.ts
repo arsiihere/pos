@@ -128,6 +128,19 @@ describe('[⚠️ 12 v1.5 step-8 review F-m7; DR-10, DR-9] the order note and a 
     ok(await submit({})); // the phone is now a known customer
     await at({ customer_name: 'احمد' }, 'delivery.customer_name');
   });
+
+  it('QA 2026-12-20 bug 5: a refused Send logs its code and field path, never the typed text', async () => {
+    await submit({ note: 'گھنٹی مت بجائیں' });
+    const line = h.hub
+      .logs()
+      .split('\n')
+      .filter((l) => l.includes('"msg":"request refused"'))
+      .map((l) => JSON.parse(l) as { code?: string; paths?: string[]; issues?: unknown; request_id?: string; level?: number })
+      .at(-1);
+    expect(line).toMatchObject({ code: 'VALIDATION_FAILED', paths: ['delivery.note:not_printable'], level: 30 });
+    expect(typeof line?.request_id).toBe('string');
+    expect(h.hub.logs()).not.toContain('گھنٹی');
+  });
 });
 
 describe('[12 v1.5 tests 79, 79b, 79c, DR-15, 12-Q45] rider attendance', () => {

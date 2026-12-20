@@ -43,7 +43,7 @@ import { actionsOf, addressPreview, CAME_BACK_REASONS, changeOf, chargePresets, 
 // it (DR-1) and the tender with the change to bring (DR-3); #13 Print slip again (DR-6), #14 Collect at the door instead
 // (DR-7, a blacklisted number through the cash-once permit #7), the delivery's additions (open-orders on its bill key),
 // the customer's saved addresses in the address sheet (13 Q1 card), the address refusals (`DELIVERY_AREA_PAUSED`, DR-10
-// `not_printable`) told in the sheet. The DR-16 "Ask a manager to blacklist" tick waits for the hub.
+// `not_printable`) told in the sheet. DR-16: a caller without `blacklist-customer` gets "Ask a manager to blacklist" (#4 `ask_blacklist`).
 
 export interface DeliveryDrawerProps {
   order_id: string;
@@ -158,7 +158,8 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
   // ⚠️ 12 v1.5 §8: the customer (13 Q1 by the delivery's phone) for the saved addresses and the cash-once permit
   const card = useDeliveryCard(shell, row?.phone ?? undefined);
   const customer = card.kind === 'card' ? card.card : null;
-  const permit = useCashPermit(shell, cash, customer?.customer_id ?? null, setCash);
+  // ⚠️ 12 v1.6 #7 (owner 12-Q51): the card names this delivery (the hub adds its D-number and cash due)
+  const permit = useCashPermit(shell, cash, customer?.customer_id ?? null, setCash, () => ({ order_id }));
 
   const snapshot = (shell.config as typeof shell.config | undefined)?.snapshot() ?? null;
   const delivery = snapshot?.delivery ?? null;
@@ -174,7 +175,8 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
     shellRef.current.toasts.show({ text: t(deliveryErrorKey(error)), tone: 'warn' });
     if (error.kind === 'api') void load();
   };
-  const run = async (go: () => Promise<{ ok: true } | { ok: false; error: HubError }>, done: string) => {
+  // QA 2026-12-20 bug 16 (12 v1.5 #13 `printed`): `done` may read the answer, so a reprint with no slip printer says so
+  const run = async <T,>(go: () => Promise<{ ok: true; data?: T } | { ok: false; error: HubError }>, done: string | ((data: T | undefined) => { text: string; tone: 'ok' | 'warn' })) => {
     if (busy) return false;
     setBusy(true);
     try {
@@ -183,7 +185,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
         fail(answer.error);
         return false;
       }
-      shellRef.current.toasts.show({ text: done, tone: 'ok' });
+      shellRef.current.toasts.show(typeof done === 'string' ? { text: done, tone: 'ok' } : done(answer.data));
       void load();
       return true;
     } finally {
@@ -380,7 +382,8 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
               <div className="tk-il" data-line="charge">
                 <span className="tk-il__q" />
                 <div className="tk-il__n">
-                  <b>{chargeLine.name}</b>
+                  {/* QA 2026-12-20 bug 26: the screen label in the screen's language; the owner's "Name on the bill" stays for the bill and slips */}
+                  <b>{t('dd.charge')}</b>
                 </div>
                 <span className="num" dir={MONEY_DIR}>
                   {money(chargeLine.line_total_minor ?? 0)}
@@ -422,7 +425,12 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
               label="dd.reprint"
               icon="note"
               data="reprint"
-              onClick={() => void run(() => api.reprint({ order_id: row.order_id, reprint_id: newUlid(shellRef.current.clock.nowMs()) }), fill(t('dd.reprint.done'), { d }))}
+              onClick={() =>
+                void run(
+                  () => api.reprint({ order_id: row.order_id, reprint_id: newUlid(shellRef.current.clock.nowMs()) }),
+                  (data) => (data?.printed === false ? { text: t('dd.reprint.no_printer'), tone: 'warn' } : { text: fill(t('dd.reprint.done'), { d }), tone: 'ok' }),
+                )
+              }
             />
             <OfferButton offer={acts.payPlan} label="dd.pay_plan" icon="cash" data="pay_plan" onClick={() => void payPlan()} />
           </div>
@@ -435,6 +443,8 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
           busy={busy}
           onClose={() => setSheet(null)}
           onGo={async (reason, note, blacklist) => {
+            // ⚠️ 12 v1.5 DR-16 (QA 2026-12-20 round 2 bug 34): the tick is a blacklist for its holder, an ask for everyone else
+            const holder = shell.permissions.allowed('blacklist-customer');
             const ok = await run(
               () =>
                 api.cameBack({
@@ -443,9 +453,9 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
                   came_back_id: newUlid(shellRef.current.clock.nowMs()),
                   reason,
                   ...(note === '' ? {} : { note }),
-                  ...(blacklist ? { blacklist: true } : {}),
+                  ...(blacklist ? (holder ? { blacklist: true } : { ask_blacklist: true }) : {}),
                 }),
-              fill(t('dd.cb.done'), { d }),
+              (data) => ({ text: fill(t(data?.blacklist_request !== undefined ? 'dd.cb.done_asked' : 'dd.cb.done'), { d }), tone: 'ok' }),
             );
             if (ok) setSheet(null);
           }}
@@ -547,7 +557,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
   );
 }
 
-/** 12 #4 D-4 (frame CameBackWhy): the reason, a note (needed for Other), and the blacklist for a holder of it. */
+/** 12 #4 D-4 (frame CameBackWhy): the reason, a note (needed for Other), and the blacklist for a holder of it (⚠️ DR-16: else the ask). */
 export function CameBackSheet(p: { d: string; canBlacklist: boolean; busy: boolean; onClose(): void; onGo(reason: CameBackReason, note: string, blacklist: boolean): void }) {
   const [reason, setReason] = useState<CameBackReason | null>(null);
   const [note, setNote] = useState('');
@@ -570,10 +580,15 @@ export function CameBackSheet(p: { d: string; canBlacklist: boolean; busy: boole
         <span>{t('dd.cb.note')}</span>
         <input type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} data-dd-note="" />
       </label>
-      {p.canBlacklist && (
+      {p.canBlacklist ? (
         <label className="row">
           <input type="checkbox" checked={blacklist} onChange={(e) => setBlacklist(e.target.checked)} data-dd-blacklist="" />
           <span>{t('dd.cb.blacklist')}</span>
+        </label>
+      ) : (
+        <label className="row">
+          <input type="checkbox" checked={blacklist} onChange={(e) => setBlacklist(e.target.checked)} data-dd-ask-blacklist="" />
+          <span>{t('dd.cb.ask_blacklist')}</span>
         </label>
       )}
       <div className="tk-dlg__acts">

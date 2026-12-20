@@ -1063,7 +1063,13 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     if (sending.current) return; // the cart is frozen while it is sent
     setCart((c) => ({ ...c, delivery: next }));
   };
-  const permit = useCashPermit(shell, order_type === 'delivery' ? cart.delivery : undefined, deliveryCard.kind === 'card' && deliveryCard.card.blacklist.blacklisted ? deliveryCard.card.customer_id : null, setDelivery);
+  // ⚠️ 12 v1.6 #7 (owner 12-Q51): the manager's card shows the cart total with the delivery charge
+  const permitAbout = () => {
+    const items = total ?? 0;
+    const charge = config?.delivery != null ? (chargeOf(config.delivery, cart.delivery?.area_id, items) ?? 0) : 0;
+    return { amount: items + charge };
+  };
+  const permit = useCashPermit(shell, order_type === 'delivery' ? cart.delivery : undefined, deliveryCard.kind === 'card' && deliveryCard.card.blacklist.blacklisted ? deliveryCard.card.customer_id : null, setDelivery, permitAbout);
   if (config === null) {
     return (
       <div className="osc" dir={ur ? 'rtl' : 'ltr'}>

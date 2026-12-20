@@ -51,6 +51,9 @@ describe('[12 v1.5 DR-10] printable texts', () => {
     expect(notPrintable({ ...cod, address: { kind: 'new', text: 'گلبرگ', save: true } })).toBe('address');
     expect(notPrintable({ ...cod, address: { kind: 'new', text: 'ok', landmark: 'مسجد', save: true } })).toBe('landmark');
     expect(notPrintable({ ...cod, customer_name: 'علی' })).toBe('customer_name');
+    // QA 2026-12-20 bug 5 (12 v1.6 DR-10, DR-9): the rider note prints on the rider slip, so it is checked too
+    expect(notPrintable({ ...cod, note: 'گھنٹی بجائیں' })).toBe('note');
+    expect(notPrintable({ ...cod, note: 'ring twice' })).toBeNull();
     expect(notPrintable(cod)).toBeNull();
     expect(notPrintable({ ...cod, address: { kind: 'saved', address_id: 'AD1' } })).toBeNull();
   });

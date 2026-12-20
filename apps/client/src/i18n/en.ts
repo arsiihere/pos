@@ -1885,6 +1885,9 @@ export const en = {
   'answer.item': 'Item',
   'answer.quantity': 'Quantity',
   'answer.amount': 'Amount',
+  // ⚠️ 12 v1.6 #7 (owner 12-Q51): the cash-once permit card
+  'answer.open_entries': 'Open entries',
+  'answer.order_total': 'Order total',
   'answer.reason': 'Reason',
   'answer.approve': 'Approve',
   'answer.reject': 'Reject',
@@ -6536,6 +6539,8 @@ export const en = {
   'dd.cb.blacklist': 'Blacklist this number',
   'dd.cb.go': 'Mark as came back',
   'dd.cb.done': '{d} came back',
+  'dd.cb.ask_blacklist': 'Ask a manager to blacklist this number', // ⚠️ 12 v1.5 DR-16 (QA round 2 bug 34)
+  'dd.cb.done_asked': '{d} came back — a manager was asked to blacklist the number',
   'dd.done.delivered': '{d} delivered',
   'dd.addr.title': 'New address for {d}',
   'dd.addr.area': 'Area',
@@ -6668,6 +6673,7 @@ export const en = {
   'dd.pays_with': 'Pays with {x}, bring {y}',
   'dd.reprint': 'Print slip again',
   'dd.reprint.done': 'Slip for {d} sent to the printer',
+  'dd.reprint.no_printer': 'No slip printer is set up — the slip was not printed', // QA 2026-12-20 bug 16
   'dd.pay_plan': 'Collect at the door instead',
   'dd.pp.done': '{d}: cash at the door',
   'dd.addr.saved': 'Saved addresses',

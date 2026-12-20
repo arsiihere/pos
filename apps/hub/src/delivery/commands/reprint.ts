@@ -1,6 +1,7 @@
 // ⚠️ 12 v1.5 DR-6, §6.1 #13 `ReprintRiderSlip` (§11 task 11a, test 66; owner 12-Q40 (11)): the rider slip again, any
-// time but CANCELLED (409 DELIVERY_NOT_EDITABLE), `any-staff` (⚠️ owner 12-Q46, 2026-12-20; 00 v1.24 H-A1: anyone
-// signed in, no grant). On a key
+// time but CANCELLED (409 DELIVERY_NOT_EDITABLE). ⚠️ 12 v1.6 (QA, owner 12-Q49, 2026-12-20; 00 v1.25 H-B2, replaces
+// 12-Q46's `any-staff`): whoever has the Delivery screen — `take-order` or `dispatch-delivery` allowed (Q1 / S-1),
+// checked here before any read (HANDLER_CHECKED_COMMANDS), else 403 PERMISSION_DENIED. On a key
 // not on the road (WAITING, CAME_BACK) it prints REPRINT + NOT SENT YET and no rider line; on the road or after
 // (OUT, DELIVERED, SETTLED) it prints the trip's rider and the bag's place in it. The device's bill printer; no printer
 // → `printed: false`. Event `RiderSlipReprinted { order_id, reprint_id }` on the root's delivery stream (audit
@@ -10,7 +11,7 @@ import { DomainError, ULID_RE } from '@pos/domain';
 import { draftOf, RiderSlipReprinted, RiderSlipReprintedPayload, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { defineCommand } from '../../commands/registry.js';
+import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { orderLines } from '../../orders/exports.js';
 import { printRiderSlips } from '../slips.js';
@@ -44,12 +45,21 @@ interface KeyRow {
 
 const ON_TRIP = new Set(['out', 'delivered', 'settled']);
 
+/** ⚠️ 12-Q49 (00 v1.25 H-B2): the Delivery screen's permissions, as Q1 `delivery-board` (MAY_SEE). 0 statements. */
+function requireDeliveryScreen(ctx: CommandCtx): void {
+  const staff = ctx.actor.staffId;
+  if (staff !== null && (['take-order', 'dispatch-delivery'] as const).some((x) => ctx.directory.resolve(staff, x).grant === 'allowed')) return;
+  const r = staff === null ? null : ctx.directory.resolve(staff, 'dispatch-delivery');
+  throw new DomainError('PERMISSION_DENIED', { permission: 'dispatch-delivery', grant: r?.grant ?? 'not_granted' });
+}
+
 export const ReprintRiderSlip = defineCommand({
   commandType: 'ReprintRiderSlip',
   payloadSchema: ReprintRiderSlipPayload,
   sessionKind: 'device',
-  permission: 'any-staff', // ⚠️ owner 12-Q46 (2026-12-20), 00 v1.24 H-A1: anyone signed in may reprint; still audited (DR-6)
+  permission: 'checked-in-handler', // ⚠️ 00 v1.25 H-B2 (owner 12-Q49): take-order or dispatch-delivery; still audited (DR-6)
   handle(ctx, p): { events: EventDraft[]; result: { changed: boolean; printed: boolean } } {
+    requireDeliveryScreen(ctx);
     const db = ctx.tx.db;
     const k = db.prepare(KEY).get(p.order_id) as KeyRow | undefined; // 1
     if (k === undefined) throw new DomainError('ORDER_NOT_DELIVERY', { order_id: p.order_id });

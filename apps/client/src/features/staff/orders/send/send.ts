@@ -155,6 +155,13 @@ const ORDER_CODES = new Set([
   'VALIDATION_FAILED',
 ]);
 
+// QA 2026-12-20 bug 5 (12 v1.6 DR-10): the hub sends `details.issues[{ path, message: 'not_printable' }]`
+function notPrintableRefusal(details: unknown): boolean {
+  const d = details as { message?: unknown; issues?: unknown } | undefined;
+  if (d?.message === 'not_printable') return true;
+  return Array.isArray(d?.issues) && d.issues.some((i) => (i as { message?: unknown } | null)?.message === 'not_printable');
+}
+
 /**
  * The toast of a refused Send, by the hub's code (02b §9, 02a §9; plan Global constraints): TABLE_SEATING_CHANGED is
  * "This table changed — refreshed" (the screen reads the map once more); the 02a table codes use 02a's texts; an
@@ -172,7 +179,7 @@ export function refusalText(config: BranchConfig, outcome: Extract<SendOutcome, 
   // ⚠️ 12 v1.5 §8 (DR-5, DR-7, DR-10): a delivery refusal in its own words — a paused area, delivery off, a pay plan
   // the hub won't take, an address paper can't print
   if (code.startsWith('DELIVERY_')) return t(errorKey(code));
-  if (code === 'VALIDATION_FAILED' && (details as { message?: unknown } | undefined)?.message === 'not_printable') return t('dl.v15.english_only');
+  if (code === 'VALIDATION_FAILED' && notPrintableRefusal(details)) return t('dl.v15.english_only');
   if (ORDER_CODES.has(code)) {
     const d = (details ?? {}) as { item_id?: unknown; deal_id?: unknown };
     const item =

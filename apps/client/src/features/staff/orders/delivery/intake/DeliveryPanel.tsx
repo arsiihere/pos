@@ -420,6 +420,7 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
       <label className="fld">
         <span className="fld__l">{t('dl.note')}</span>
         <input className="inp" name="delivery_note" dir="auto" autoComplete="off" maxLength={NOTE_MAX} value={d.note ?? ''} disabled={p.disabled} onChange={(e) => set({ note: e.target.value })} />
+        <NotPrintable field="note" />
       </label>
 
       {charge !== null && (
