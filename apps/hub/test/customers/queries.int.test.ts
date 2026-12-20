@@ -53,11 +53,12 @@ async function richCustomer() {
 }
 
 describe('[13 #16, #18, #19, #24, #32] customer-by-phone', () => {
-  it('[13 #16] [13 #19] branch → full card in 3 reads; none → masked, blacklist block identical', async () => {
+  // ⚠️ Changed by 12 v1.5 DR-11 (13 v1.2): + 1 read, the open deliveries (test 71)
+  it('[13 #16] [13 #19] branch → full card in 4 reads; none → masked, blacklist block identical', async () => {
     await richCustomer();
     const counter = reads();
     const full = (await card(mgr(), '+92 300 1234567'))!;
-    expect(counter.count).toBe(3);
+    expect(counter.count).toBe(4);
     expect(full).toMatchObject({ contact_visible: true, name: 'Rashid' });
     expect(full.phones.map((p) => [p.phone, p.is_primary])).toEqual([
       ['03001234567', true],

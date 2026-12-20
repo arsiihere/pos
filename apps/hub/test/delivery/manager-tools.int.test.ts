@@ -382,3 +382,22 @@ describe('[12 v1.5 test 67, DR-7] prepaid → COD', () => {
     expect(r.events.find((e) => e.event_type === 'BlacklistedCodUsed')!.payload).toEqual({ alert_id: pending.alert_id, order_id: d.order_id });
   });
 });
+
+describe('[12 v1.5 test 71, DR-11] the customer card: orders count and open deliveries', () => {
+  it('customer-by-phone: orders_count, open_deliveries (≤ 3) with the rider and dispatch time when OUT; customer-search items carry orders_count', async () => {
+    const a = await root({ phone: '03217777777' });
+    const b = await root({ phone: '03217777777' });
+    ready(b.order_id);
+    ok(await dispatch([b.order_id]));
+    const r = await h.query(h.listed('S_C_MGR'), 'customer-by-phone', { phone: '03217777777' });
+    expect(r.status, r.raw).toBe(200);
+    const c = (r.body.data as { customer: { orders_count: number; open_deliveries: Array<Record<string, unknown>> } }).customer;
+    expect(c.orders_count).toBe(2);
+    const byId = new Map(c.open_deliveries.map((d) => [d['order_id'], d]));
+    expect(byId.get(a.order_id)).toMatchObject({ state: 'waiting', token_label: expect.stringMatching(/^D\d+$/) });
+    expect(byId.get(a.order_id)).not.toHaveProperty('rider_name');
+    expect(byId.get(b.order_id)).toMatchObject({ state: 'out', rider_name: expect.any(String), dispatched_at: expect.any(Number) });
+    const s = await h.query(h.listed('S_C_MGR'), 'customer-search', { q: '03217777777' });
+    expect((s.body.data as { items: Array<{ orders_count: number }> }).items[0]!.orders_count).toBe(2);
+  });
+});

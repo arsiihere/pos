@@ -36,10 +36,13 @@ interface CustomerHead {
   name: string | null;
   primary_phone_key: string | null;
   archived_at: number | null;
+  orders_count: number; // ⚠️ 12 v1.5 DR-11
   typed: string; // JSON array of phone keys the caller typed on linked orders
 }
 
+// ⚠️ 12 v1.5 DR-11 (13 v1.2): + the customer's orders count (statement 1)
 const HEAD = `SELECT c.customer_id, c.name, c.primary_phone_key, c.archived_at,
+       (SELECT COUNT(*) FROM customer_orders co WHERE co.customer_id = c.customer_id) AS orders_count,
        (SELECT json_group_array(DISTINCT o.phone_key) FROM customer_orders co JOIN orders o ON o.order_id = co.order_id
          WHERE co.customer_id = c.customer_id AND o.placed_by = @staff AND o.phone_key IS NOT NULL) AS typed
   FROM customers c`;
@@ -109,10 +112,36 @@ const PhoneQ = z.string().refine((p) => parsePhone(p) !== null, 'phone must be 1
 
 // ---- Q1 customer-by-phone ----------------------------------------------------------------------------------------
 
-export function customerByPhone(ctx: QueryCtx, phone: string): { customer: CustomerCard | null } {
+// ⚠️ 12 v1.5 DR-11 (13 v1.2): the customer's open delivery keys (≤ 3), rider and dispatch when out — 1 statement
+const OPEN_DELIVERIES = `SELECT k.root_order_id AS order_id, k.state, k.rider_staff_id, k.dispatched_at, k.promised_at, o.token, o.business_date
+  FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
+ WHERE k.customer_id = ? AND k.state NOT IN ('settled', 'cancelled') ORDER BY k.promised_at, k.root_order_id LIMIT 3`;
+
+export interface OpenDelivery {
+  order_id: string;
+  token_label: string;
+  state: string;
+  rider_name?: string;
+  dispatched_at?: number;
+  promised_at: number;
+}
+
+/** Q1. 3 statements (head, contacts, open deliveries); 1 when no customer. */
+export function customerByPhone(ctx: QueryCtx, phone: string): { customer: (CustomerCard & { orders_count: number; open_deliveries: OpenDelivery[] }) | null } {
   const staffId = requireOneOf(ctx, ['take-order', 'view-customer-contact', 'edit-customer']);
   const head = headByKey(ctx.db, phoneKey(parsePhone(phone)!), staffId);
-  return { customer: head === undefined ? null : cardOf(ctx, staffId, head) };
+  if (head === undefined) return { customer: null };
+  const today = ctx.state.business_day?.business_date ?? null;
+  const open = (ctx.db.prepare(OPEN_DELIVERIES).all(head.customer_id) as Array<{ order_id: string; state: string; rider_staff_id: string | null; dispatched_at: number | null; promised_at: number; token: number | null; business_date: string }>).map(
+    (r): OpenDelivery => ({
+      order_id: r.order_id,
+      token_label: r.business_date === today ? `D${r.token ?? 0}` : `D${r.token ?? 0} ${r.business_date}`,
+      state: r.state,
+      ...(r.state === 'out' && r.rider_staff_id !== null ? { rider_name: ctx.directory.get(r.rider_staff_id)?.display_name ?? r.rider_staff_id, dispatched_at: r.dispatched_at! } : {}),
+      promised_at: r.promised_at,
+    }),
+  );
+  return { customer: { ...cardOf(ctx, staffId, head), orders_count: head.orders_count, open_deliveries: open } };
 }
 
 // ---- Q2 customer-view --------------------------------------------------------------------------------------------
@@ -231,11 +260,13 @@ export function customerSearch(ctx: QueryCtx, q: string, cursor: string | null, 
   // (2) primary phone + blacklist counter of the page (one IN)
   const rows = ctx.db
     .prepare(
-      `SELECT c.customer_id, c.name, c.blacklist_open, p.phone FROM customers c
+      `SELECT c.customer_id, c.name, c.blacklist_open, p.phone,
+              (SELECT COUNT(*) FROM customer_orders co WHERE co.customer_id = c.customer_id) AS orders_count -- ⚠️ 12 v1.5 DR-11
+         FROM customers c
          LEFT JOIN customer_phones p ON p.phone_key = c.primary_phone_key
         WHERE c.customer_id IN (SELECT value FROM json_each(?))`,
     )
-    .all(JSON.stringify(page.map((r) => r.customer_id))) as Array<{ customer_id: string; name: string | null; blacklist_open: number; phone: string | null }>;
+    .all(JSON.stringify(page.map((r) => r.customer_id))) as Array<{ customer_id: string; name: string | null; blacklist_open: number; phone: string | null; orders_count: number }>;
   const byId = new Map(rows.map((r) => [r.customer_id, r]));
   // V-1: the full card needs `view-customer-contact` at `branch`; otherwise the list is masked (V-2)
   const v = ctx.directory.resolve(staffId, 'view-customer-contact');
@@ -248,6 +279,7 @@ export function customerSearch(ctx: QueryCtx, q: string, cursor: string | null, 
       primary_phone: r.phone === null ? null : full ? r.phone : maskPhone(r.phone),
       blacklisted: r.blacklist_open > 0,
       open_entries: r.blacklist_open,
+      orders_count: r.orders_count, // ⚠️ 12 v1.5 DR-11
     };
   });
   return { data: { items }, meta: { next_cursor } };
