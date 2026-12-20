@@ -57,3 +57,15 @@ export function loadCheck(sel: ReadonlySet<string>, all: readonly BoardDelivery[
   const lateLeft = all.filter((x) => !sel.has(x.order_id) && x.late && pickable(x)).sort(byPromise);
   return { bags: p.bags, areas, lateLeft, to_collect_minor: p.to_collect_minor, float_minor, brings_back_minor: p.to_collect_minor + float_minor };
 }
+
+/** ⚠️ 12 v1.6 DR-3 (QA R3-03): the float hint on Send — Σ `change_minor` of the picked keys rounded up to Rs 500 (client
+ *  only; the float stays the cashier's number, R-4). */
+export function changeHint(sel: ReadonlySet<string>, all: readonly BoardDelivery[]): number {
+  const sum = all.filter((x) => sel.has(x.order_id)).reduce((n, x) => n + Math.max(0, x.change_minor ?? 0), 0);
+  return Math.ceil(sum / FLOAT_STEP_MINOR) * FLOAT_STEP_MINOR;
+}
+
+/** ⚠️ 12 v1.6 DR-3 (QA R3-03): the load check's change money starts at the hint, capped at `float_max_minor`. */
+export function startFloat(hint_minor: number, max_minor: number | null): number {
+  return max_minor === null ? hint_minor : Math.min(hint_minor, Math.floor(max_minor / FLOAT_STEP_MINOR) * FLOAT_STEP_MINOR);
+}

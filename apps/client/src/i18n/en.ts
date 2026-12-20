@@ -6653,6 +6653,8 @@ export const en = {
   'dl.load.float': 'Change money',
   'dl.load.float_less': 'Less change money',
   'dl.load.float_more': 'More change money',
+  'dl.load.float_hint': 'Customers need {amount} change', // ⚠️ 12 v1.6 DR-3 (QA R3-03)
+  'dl.load.float_short': 'Customers need {need} change — the most change money is {max}. Send fewer bags, or tell the rider.',
   'dl.load.float_max': 'Most {amount}', // ⚠️ 12 v1.6 (QA bug 27; R-4): the branch's change-money cap
   'dl.board.blacklisted': 'Blacklisted · pay first', // ⚠️ 12 v1.6 (QA bug 33; R-2 cod_blacklisted)
   'dl.load.total_float': '+ Change money',

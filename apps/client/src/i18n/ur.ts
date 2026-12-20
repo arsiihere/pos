@@ -4368,6 +4368,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.load.float': 'کھلے پیسے',
   'dl.load.float_less': 'کھلے پیسے کم',
   'dl.load.float_more': 'کھلے پیسے زیادہ',
+  'dl.load.float_hint': 'گاہکوں کو {amount} کھلے چاہئیں', // ⚠️ 12 v1.6 DR-3 (QA R3-03)
+  'dl.load.float_short': 'گاہکوں کو {need} کھلے چاہئیں — زیادہ سے زیادہ کھلے پیسے {max}۔ کم بیگ بھیجیں یا رائیڈر کو بتائیں۔',
   'dl.load.float_max': 'زیادہ سے زیادہ {amount}', // ⚠️ 12 v1.6 (QA bug 27; R-4)
   'dl.board.blacklisted': 'بلیک لسٹ · پہلے ادائیگی', // ⚠️ 12 v1.6 (QA bug 33; R-2)
   'dl.load.total_float': '+ کھلے پیسے',

@@ -285,6 +285,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, R3-01): the Pass card of a delivery bag says **Delivery** (K-1's identifier `DELIVERY D12`), never "Takeaway"; the Pass filter chips are unchanged (a delivery still counts under Takeaway) until the owner rules on a Delivery chip.
 
+> ⚠️ v1.6 (QA 2026-12-21, R3-03): DR-3's float hint as built: the load check shows "Customers need Rs N change" (Σ `change_minor` of the picked keys, up to Rs 500) and its change money **starts there**, capped at `float_max_minor`; over the cap it warns "Customers need Rs N change — the most change money is Rs M. Send fewer bags, or tell the rider." The cashier can still step it (R-4: the float stays the cashier's number; the hub's cap check unchanged).
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
