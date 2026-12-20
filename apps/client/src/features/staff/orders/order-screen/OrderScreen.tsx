@@ -1453,6 +1453,20 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       shellRef.current.toasts.show({ text: fill(t('dn.c.not_sent'), { why: notSentWhy(config, held.lines[0]!.not_sent!) }), tone: 'warn' });
       return { lines: held.lines };
     };
+    // ⚠️ 12 v1.6 (QA) bug 11: a pay-first delivery's Send & pay (the only dialog-path Send & pay, canPay) — sent → the
+    // Take payment panel gets the order at once (it waited on "Sending to the kitchen…" for an id set on the takeaway
+    // path only) and no Sent dialog covers it (its Done left the screen, no money taken); queued → no payment now
+    if (andPay && outcome.kind === 'sent') {
+      announceCompIt(payload, frozen);
+      const r = outcome.result;
+      sending.current = false;
+      setSend(null);
+      setCart(EMPTY_CART);
+      setPay({ order_id: payload.order_id, ident: r?.delivery?.token_label ?? null, name: payload.delivery?.customer_name ?? null, promise_ms: r?.delivery?.promised_at ?? null, send_and_pay: true });
+      shellRef.current.toasts.show({ text: fill(t('dl.sent'), { d: r?.delivery?.token_label ?? t('order.delivery') }), tone: 'ok' });
+      return;
+    }
+    if (andPay && outcome.kind === 'queued') setPay(null);
     if (outcome.kind === 'sent') {
       announceCompIt(payload, frozen);
       const r = outcome.result;
