@@ -267,6 +267,9 @@ export const ErrorCatalogue = {
   RIDER_RECEIVABLE_CLOSED: { status: 409 },
   TRIP_ALREADY_EXISTS: { status: 409 },
   SETTLEMENT_ALREADY_EXISTS: { status: 409 },
+  // ⚠️ 12 v1.4 §9 / Foundation v1.22 list it as reused, but no earlier spec added it: appended here (S-4 gives 422;
+  // §11 task 10, #8 / #9 cash mode checks)
+  PAYMENT_MODE_INVALID: { status: 422 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

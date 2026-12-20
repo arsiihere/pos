@@ -386,6 +386,9 @@ function registerBillingAudiences(app: FastifyInstance, deps: HubDeps): () => vo
     return owner === socket.staffId;
   };
 
+  const forOthers = (_event: PosEvent, socket: SocketCtx): boolean =>
+    socket.kind === 'staff' && socket.staffId !== null && directory().resolve(socket.staffId, 'close-shift-for-others').grant === 'allowed';
+
   const reportAudience = (_event: PosEvent, socket: SocketCtx): boolean => {
     if (socket.kind !== 'staff' || socket.staffId === null) return false;
     const d = directory();
@@ -399,6 +402,10 @@ function registerBillingAudiences(app: FastifyInstance, deps: HubDeps): () => vo
     [BILL_STREAM, billAudience],
     [SHIFT_STREAM, shiftAudience],
     [REPORT_EVENTS, reportAudience],
+    // ⚠️ Changed by 12 v1.4 (§3.11, row BL-4, 05 v1.0.100): rider money by `payload.shift_id` (a no-float trip names no
+    // shift: managers only); a write-off has no shift and reaches `close-shift-for-others` holders only (D5-m2, D6-n1)
+    [['TripDispatched', 'RiderSettled', 'RiderShortBooked', 'RiderShortRepaid'], shiftAudience],
+    [['RiderShortWrittenOff'], forOthers],
     [['FiscalTokenSet'], adminOnly],
     // ⚠️ 05 v1.0.35 §6.29 (run 3 R3-M-7): CartCheckBillPrinted reaches no socket (its audit row is the trail)
     [['CartCheckBillPrinted'], adminOnly],

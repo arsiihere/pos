@@ -438,6 +438,7 @@ describe('[12 v1.3 §9] delivery codes', () => {
       RIDER_RECEIVABLE_CLOSED: 409,
       TRIP_ALREADY_EXISTS: 409,
       SETTLEMENT_ALREADY_EXISTS: 409,
+      PAYMENT_MODE_INVALID: 422, // 12 v1.4 S-4 (task 10)
     };
     for (const [code, status] of Object.entries(expected)) {
       expect(ErrorCatalogue, code).toHaveProperty(code, { status });

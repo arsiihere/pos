@@ -1,4 +1,7 @@
 import type {
+  RiderSettledPayload,
+  RiderShortRepaidPayload,
+  TripDispatchedPayload,
   HandoverCountedPayload,
   PaymentAddedPayload,
   PaymentRemovedPayload,
@@ -47,6 +50,10 @@ export const SHIFTS_EVENT_TYPES: readonly string[] = [
   'PaymentRemoved',
   // ⚠️ 05 v1.0.48 R2-Q1 (QB-1): card money charged on a paid bill counts in its shift's card line (an `in` of its mode)
   'StrayCardChargeRecorded',
+  // ⚠️ Changed by 12 v1.4 (row BL-4, 05 v1.0.100): rider money on the drawer — float out (−), settle (+ drawer_delta), repay (+)
+  'TripDispatched',
+  'RiderSettled',
+  'RiderShortRepaid',
 ];
 
 /** Every table of `shifts` (§5), cleared by reset. */
@@ -91,6 +98,26 @@ function applyShifts(tx: Database.Database, event: PosEvent): void {
       // ⚠️ 05 v1.0.48 R2-Q1 (QB-1): a digital `in` on the (shift, mode, taker) takings row; never cash, no change
       const p = event.payload as StrayCardChargeRecordedPayload;
       return movePayment(tx, { shift_id: p.shift_id, mode_id: p.mode_id, payment_class: 'digital', direction: 'in', amount_minor: p.amount_minor, taken_by_staff_id: p.by_staff_id }, 0, 1);
+    }
+    case 'TripDispatched': {
+      // ⚠️ 12 v1.4 BL-4, R-4: the float leaves the float's drawer shift; a trip with no float (no shift_id) moves nothing
+      const p = event.payload as TripDispatchedPayload;
+      if (p.shift_id === undefined || p.float_minor === 0) return;
+      tx.prepare('UPDATE shifts SET expected_cash_minor = expected_cash_minor - ? WHERE shift_id = ?').run(p.float_minor, p.shift_id);
+      return;
+    }
+    case 'RiderSettled': {
+      // ⚠️ 12 v1.4 BL-4, S-4: exactly drawer_delta_minor (Σ float − short + extra) on the settling shift; the COD cash due
+      // itself comes in through the inner AddPayment's PaymentAdded, so expected cash moves by `given` in all
+      const p = event.payload as RiderSettledPayload;
+      tx.prepare('UPDATE shifts SET expected_cash_minor = expected_cash_minor + ? WHERE shift_id = ?').run(p.drawer_delta_minor, p.shift_id);
+      return;
+    }
+    case 'RiderShortRepaid': {
+      // ⚠️ 12 v1.4 BL-4, S-8: cash in on the repaying shift (any shift, any day)
+      const p = event.payload as RiderShortRepaidPayload;
+      tx.prepare('UPDATE shifts SET expected_cash_minor = expected_cash_minor + ? WHERE shift_id = ?').run(p.amount_minor, p.shift_id);
+      return;
     }
     case 'PettyCashAdvanced':
       return insertPetty(tx, event.payload as PettyCashAdvancedPayload, 'advance', -1, at);
