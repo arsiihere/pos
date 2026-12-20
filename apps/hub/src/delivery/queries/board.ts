@@ -117,7 +117,8 @@ export interface BoardRider {
   out_deliveries: number;
   out_since?: number;
   trip?: { trip_id: string; dispatched_at: number; stops: Array<{ order_id: string; token_label: string; area_name: string; promised_at: number; state: string }>; back_by: number };
-  to_hand_in_minor: number;
+  /** ⚠️ 12 v1.5 DR-2 (step-8 review F-m1): rider cash only on a Delivery-screen device (`full`), as DR-1's fields */
+  to_hand_in_minor?: number;
 }
 
 export interface DeliveryBoard {
@@ -246,7 +247,7 @@ export function deliveryBoard(
               back_by: trip.dispatched_at + 2 * Math.max(0, ...stops.map((k) => travel.get(k.area_id) ?? 0)) + BACK_GRACE_MS,
             },
           }),
-      to_hand_in_minor,
+      ...(full ? { to_hand_in_minor } : {}),
     });
   }
   riders.sort((a, b) => (a.out_since ?? Infinity) - (b.out_since ?? Infinity) || (a.in_since ?? Infinity) - (b.in_since ?? Infinity) || (a.staff_id < b.staff_id ? -1 : 1));
