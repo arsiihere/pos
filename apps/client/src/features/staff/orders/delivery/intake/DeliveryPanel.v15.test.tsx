@@ -108,6 +108,13 @@ describe('[12 v1.5 §8] the delivery panel, v1.5 parts', () => {
     expect(q('[data-not-printable="address"]')).not.toBeNull();
   });
 
+  it('QA 2026-12-20 bug 5 (DR-10, DR-9): an Urdu rider note says so at the note field', () => {
+    const { q } = setup({ ...ready, address: { kind: 'new', text: 'House 4', save: true }, note: 'گھنٹی بجائیں' }, { kind: 'new' });
+    const alert = q('[data-not-printable="note"]');
+    expect(alert?.textContent).toBe("Write this in English letters. Paper can't print Urdu yet.");
+    expect(alert?.closest('label')?.querySelector('input[name="delivery_note"]')).toBeInstanceOf(HTMLInputElement);
+  });
+
   it('DR-14 + read-back: the line to read out; Longer than usual over the kitchen setting', () => {
     const slow = { kitchen_ms: 46 * 60_000, ride_ms: 15 * 60_000, door_ms: 9_000_000 };
     const { q, render } = setup({ ...ready, customer_name: 'Sara' }, { kind: 'card', card: card({ name: 'Sara' }) }, { promise: slow, rush: false, timeText: (ms: number) => `T${ms}` });

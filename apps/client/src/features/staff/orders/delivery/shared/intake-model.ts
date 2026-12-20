@@ -146,11 +146,13 @@ export function printableText(s: string): boolean {
 }
 
 /** DR-10: the first typed text paper cannot print (Send waits on it), or null. */
-export function notPrintable(d: CartDelivery): 'address' | 'landmark' | 'customer_name' | null {
+export function notPrintable(d: CartDelivery): 'address' | 'landmark' | 'customer_name' | 'note' | null {
   const a = d.address;
   if (a?.kind === 'new' && !printableText(a.text)) return 'address';
   if (a?.kind === 'new' && a.landmark !== undefined && !printableText(a.landmark)) return 'landmark';
   if (d.customer_name !== undefined && !printableText(d.customer_name)) return 'customer_name';
+  // QA 2026-12-20 bug 5 (12 v1.6 DR-10, DR-9): the rider note prints on the rider slip; the hub refuses it too
+  if (d.note !== undefined && !printableText(d.note)) return 'note';
   return null;
 }
 

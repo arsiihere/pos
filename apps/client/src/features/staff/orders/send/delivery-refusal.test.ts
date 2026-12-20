@@ -15,4 +15,8 @@ describe('[12 v1.5] delivery refusals at Send', () => {
     const r = { kind: 'refused' as const, error: { kind: 'api' as const, status: 400, code: 'VALIDATION_FAILED', message: 'x', details: { path: 'delivery.address_text', message: 'not_printable' }, request_id: 'R1' } };
     expect(refusalText(aBranchConfig(), r)).toBe("Write this in English letters. Paper can't print Urdu yet.");
   });
+  it('QA 2026-12-20 bug 5: the hub\'s real shape (details.issues[]) on the rider note says the same, not "not complete"', () => {
+    const r = { kind: 'refused' as const, error: { kind: 'api' as const, status: 400, code: 'VALIDATION_FAILED', message: 'x', details: { issues: [{ path: 'delivery.note', message: 'not_printable' }] }, request_id: 'R1' } };
+    expect(refusalText(aBranchConfig(), r)).toBe("Write this in English letters. Paper can't print Urdu yet.");
+  });
 });
