@@ -441,7 +441,7 @@ v0.4's unused columns (`has_landmark`, `has_note`, `came_back_at`, `dispatched_b
 
 ### 6.1 Commands
 
-Common: staff session, `sessionKind: 'device'`, `countsAsActivity: true`; F §6.3 rule 4; retransmit → identical (D32), also with different free text. Client ids reused under a new `command_id`: same subject → `{ changed: false }`, another → `…_ALREADY_EXISTS`.
+Common: staff session, `sessionKind: 'device'`, `countsAsActivity: true`; F §6.3 rule 4; retransmit → identical (D32), also with different free text. Client ids reused under a new `command_id`: same subject → `{ changed: false }`, another → `…_ALREADY_EXISTS`. ⚠️ v1.5 (step-8 review F-m6, developer note for owner review): two ids are exceptions. **#13 `reprint_id`** is checked on its own delivery's stream (1 statement on `events_stream`); the same id on another delivery prints that delivery's slip and is audited there — a global check would scan every delivery event (no index on the payload) or need a table, for a ULID clash that only a client bug makes. **#15 `attendance_id`** is the tap's id only: the subject is (rider, business day) and the state decides (`in` again → `{ changed: false }`, D-3 style); the events carry no `attendance_id`, so there is no other subject to clash with.
 
 **#1 `SubmitOrder` (delivery)** — 02b's takeaway payload with `order_type: 'delivery'` and (D3-B2: **no `buyer_id`**):
 
