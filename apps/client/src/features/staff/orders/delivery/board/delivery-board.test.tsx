@@ -353,3 +353,56 @@ describe('[12 v1.5 §8, DR-1, DR-2, DR-5, DR-15, 12-Q45; tests 75, 79] the board
     expect(q('[data-drawer="D16"]')).not.toBeNull();
   });
 });
+
+// ⚠️ 12 v1.5 §8 Board, DR-2: the rider-lane time axis (frames Board_1920_en, Board_1280_en, BoardRoad_800_en,
+// Board_1920_ur). One window now − 65 … now + 45 min: Owais out at now − 25 (36.36 %), back-by now + 16 (73.64 %);
+// D10 promised now − 5 (54.55 %), D12 now + 15 (72.73 %); home right of D12 (wide + 8 %).
+describe('[12 v1.5 §8 Board, DR-2] the rider-lane time axis', () => {
+  const pct = (el: HTMLElement | null) => Number(el!.dataset['pct']);
+  it('kiosk: axis ticks with the now label, the now line, the trip bar and leg, stops at their promise, home after the last stop', async () => {
+    const h = harness();
+    await render(h);
+    expect(q('.dl-road .dl-axis .dl-axis__now')!.textContent).toMatch(/\d{1,2}:\d{2}/);
+    expect(qa('.dl-road .dl-axis i').length).toBeGreaterThan(3);
+    expect(pct(q('.dl-road .dl-now i'))).toBeCloseTo(59.0909, 3);
+    const lane = q('.dl-road [data-rider="S_O"]')!;
+    expect(pct(lane.querySelector('.dl-bar'))).toBeCloseTo(36.3636, 3);
+    expect(Number(lane.querySelector<HTMLElement>('.dl-bar')!.dataset['width'])).toBeCloseTo(37.2727, 3);
+    expect(lane.querySelector('.dl-leg')!.textContent).toMatch(/\d{1,2}:\d{2}/);
+    const stops = [...lane.querySelectorAll<HTMLElement>('.dl-lane__t > .dl-stop')];
+    expect(stops.map((s) => s.textContent)).toEqual(['D10', 'D12']);
+    expect(pct(stops[0]!)).toBeCloseTo(54.5454, 3);
+    expect(pct(stops[1]!)).toBeCloseTo(72.7272, 3);
+    expect(pct(lane.querySelector('.dl-home'))).toBeCloseTo(80.7272, 3);
+    expect(lane.querySelector('.dl-toks')).toBeNull();
+    // a stop on the axis is still one tap that opens its delivery
+    m!.unmount();
+    await render(harness(), { renderDrawer: (id) => <i data-drawer={id} /> });
+    m!.click(qa('.dl-road [data-rider="S_O"] .dl-stop')[1]!);
+    expect(q('[data-drawer="D12"]')).not.toBeNull();
+  });
+
+  it('a free rider has no track; behind back-by the bar runs to now, marked over, home at now', async () => {
+    const behind: DeliveryBoardData = { ...BOARD, riders: BOARD.riders.map((r) => (r.staff_id === 'S_O' ? { ...r, trip: { ...r.trip!, back_by: NOW - 14 * MIN } } : r)) };
+    const h = harness({ board: () => ({ ok: true, data: behind }) });
+    await render(h);
+    expect(q('.dl-road [data-rider="S_A"] .dl-bar')).toBeNull();
+    const lane = q('.dl-road [data-rider="S_O"]')!;
+    expect(lane.querySelector('.dl-bar')!.className).toContain('dl-bar--over');
+    expect(Number(lane.querySelector<HTMLElement>('.dl-bar')!.dataset['width'])).toBeCloseTo(59.0909 - 36.3636, 3);
+    expect(pct(lane.querySelector('.dl-home'))).toBeCloseTo(Math.max(59.0909, 72.7272 + 8), 3);
+  });
+
+  it('landscape tablet and portrait: the compact gaps (13 % between stops, 11.5 % to home)', async () => {
+    const close: DeliveryBoardData = { ...BOARD, deliveries: BOARD.deliveries.map((x) => (x.order_id === 'D10' ? { ...x, promised_at: NOW + 14 * MIN } : x)) };
+    for (const o of [{ deviceType: 'tablet' }, { deviceType: 'tablet', portrait: true }]) {
+      const h = harness({ ...o, board: () => ({ ok: true, data: close }) });
+      await render(h);
+      const stops = qa('.dl-road [data-rider="S_O"] .dl-lane__t > .dl-stop');
+      expect(pct(stops[1]!) - pct(stops[0]!)).toBeCloseTo(13, 6);
+      expect(pct(q('.dl-road [data-rider="S_O"] .dl-home')) - pct(stops[1]!)).toBeCloseTo(11.5, 6);
+      m!.unmount();
+      m = null;
+    }
+  });
+});
