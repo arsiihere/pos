@@ -349,7 +349,8 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
               <div className="tk-il" data-line="charge">
                 <span className="tk-il__q" />
                 <div className="tk-il__n">
-                  <b>{chargeLine.name}</b>
+                  {/* QA 2026-12-20 bug 26: the screen label in the screen's language; the owner's "Name on the bill" stays for the bill and slips */}
+                  <b>{t('dd.charge')}</b>
                 </div>
                 <span className="num" dir={MONEY_DIR}>
                   {money(chargeLine.line_total_minor ?? 0)}

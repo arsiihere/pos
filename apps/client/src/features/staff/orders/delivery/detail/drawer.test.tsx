@@ -6,6 +6,7 @@ import { createPermissions } from '../../../shell/permissions';
 import { createToastBus } from '../../../shell/toast';
 import type { OrderViewBody, SeatingLine } from '../../contracts';
 import { aLine, at } from '../../takeaway/test-fixtures';
+import { setLanguage } from '../../../../../i18n';
 import { DeliveryDrawer, printable, rupeesToMinor } from './DeliveryDrawer';
 import { LOOKUP_MS } from '../intake/use-intake';
 import type { BoardDelivery } from './model';
@@ -242,6 +243,16 @@ describe('[12 v1.5 §8, DR-1 – DR-3, DR-6, DR-7] one delivery opened: the v1.5
     expect(s.command.mock.calls[0]![0]).toBe('ReprintRiderSlip');
     expect(s.command.mock.calls[0]![1]).toMatchObject({ order_id: 'O16' });
     expect((s.command.mock.calls[0]![1] as { reprint_id: string }).reprint_id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+  });
+
+  it('QA 2026-12-20 bug 26: the charge row reads the screen label in the screen language, not the bill name', async () => {
+    setLanguage('ur');
+    try {
+      await show(setup({ row: v15(), grants: ['take-order'] }));
+      expect(q('[data-line="charge"] b')!.textContent).toBe('ڈلیوری چارج');
+    } finally {
+      setLanguage('en');
+    }
   });
 
   it('QA 2026-12-20 bug 16: Print slip again with no slip printer (#13 printed: false) says so, never "sent"', async () => {
