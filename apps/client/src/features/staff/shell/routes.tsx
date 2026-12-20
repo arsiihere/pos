@@ -115,7 +115,8 @@ function withQuery(base: string, params: Record<string, string | null | undefine
 
 const focusOf = (focus: StaffFocus | undefined) => (focus === undefined ? null : focusValue(focus));
 
-const ORDER_TYPES: readonly OrderType[] = ['dine_in', 'takeaway', 'parking'];
+// ⚠️ 12 v1.4 §8: + delivery (the generic order screen)
+const ORDER_TYPES: readonly OrderType[] = ['dine_in', 'takeaway', 'parking', 'delivery'];
 
 const id = (s: string) => decodeURIComponent(s);
 

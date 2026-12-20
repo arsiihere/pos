@@ -36,7 +36,7 @@ export type SendView =
 export interface SendDialogProps {
   view: SendView;
   config: BranchConfig;
-  order_type: 'dine_in' | 'takeaway' | 'parking';
+  order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery';
   utcOffsetMs: number;
   /** the identity line ("F4 + F5 · Round 2") */
   title: string | null;
@@ -162,12 +162,45 @@ export function SendDialog(p: SendDialogProps) {
       {t('send.done')}
     </button>
   );
+  // ⚠️ 12 v1.4 §8 "Send → D12" (frame OrderSent): the hub's D-label, the name, the door time; an address the cashier
+  // asked to save that the hub did not save (5 already) says so
+  if (p.order_type === 'delivery' && result?.delivery !== undefined) {
+    const dl = result.delivery;
+    const name = cart.delivery?.customer_name?.trim() ?? '';
+    const door = fill(t('dl.sent_by'), { time: timeText(dl.promised_at, p.utcOffsetMs) });
+    const asked = cart.delivery?.address?.kind === 'new' && cart.delivery.address.save;
+    return (
+      <Dialog sheet={p.sheet} labelledBy="send-t" onClose={p.onDone}>
+        <div className="token">
+          <small id="send-t">{fill(t('dl.sent'), { d: dl.token_label })}</small>
+          <b className="num" dir="ltr">
+            {dl.token_label}
+          </b>
+          <span dir="auto">{name === '' ? door : `${name} · ${door}`}</span>
+          {asked && !dl.address_saved && <span className="fld__e">{t('dl.address_not_saved')}</span>}
+        </div>
+        <div className="acts">
+          <button type="button" className="btn" onClick={p.onNew}>
+            {t('dl.new_delivery')}
+          </button>
+          {done}
+        </div>
+      </Dialog>
+    );
+  }
   if (p.order_type !== 'dine_in' && result !== undefined) {
     const by = promise === null ? '' : ` · ${fill(t('send.ready_by'), { time: timeText(promise, p.utcOffsetMs) })}`;
     return (
       <Dialog sheet={p.sheet} labelledBy="send-t" onClose={p.onDone}>
         <div className="token">
-          {p.order_type === 'takeaway' ? (
+          {p.order_type === 'delivery' ? (
+            // ⚠️ 12 v1.4 §3.3: an addition keeps its root's D-token (no delivery part in its result)
+            <>
+              <small id="send-t">{t('order.delivery')}</small>
+              <b className="num" dir="ltr">{`D${result.token ?? ''}`}</b>
+              <span>{by}</span>
+            </>
+          ) : p.order_type === 'takeaway' ? (
             <>
               <small id="send-t">{t('send.token')}</small>
               <b className="num">{result.token}</b>
@@ -192,7 +225,7 @@ export function SendDialog(p: SendDialogProps) {
         </div>
         <div className="acts">
           <button type="button" className="btn" onClick={p.onNew}>
-            {t(p.order_type === 'takeaway' ? 'send.new_takeaway' : 'send.new_parking')}
+            {t(p.order_type === 'takeaway' ? 'send.new_takeaway' : p.order_type === 'delivery' ? 'dl.new_delivery' : 'send.new_parking')}
           </button>
           {done}
         </div>
