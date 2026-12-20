@@ -1,4 +1,4 @@
-import { ALERT_CONSTANTS, REQUEST_DECISIONS, SCREEN_KEYS, type AlertFamily, type Permission, type RECIPIENT_SETS } from '@pos/domain';
+import { ALERT_CONSTANTS, REQUEST_DECISIONS, SCREEN_KEYS, type AlertFamily, type RECIPIENT_SETS } from '@pos/domain';
 import {
   AlertDetailsBase,
   AlertLinkTargetSchema,
