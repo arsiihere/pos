@@ -17,9 +17,18 @@ export function DeliveryBoardPage() {
     const href = await startOrder({ drafts, device_id: shell.device.id, staff_id: shell.me.staff_id, order_type: 'delivery', details: { delivery: DELIVERY_START }, nowMs: Math.floor(shell.clock.nowMs()) });
     navigate(href);
   };
+  // 12 delivery QA ui (bug 22; 12 v1.6 §8 "Add only while WAITING", the drawer's offer says why otherwise): Add items
+  // opens a delivery draft that adds to this delivery — the order screen's add-to path (02b `adds_to_order_id`)
+  const addItems = async (row: { order_id: string; token_label: string }, onClose: () => void) => {
+    if (shell.me === null) return;
+    const n = Number(/^D(\d+)/.exec(row.token_label)?.[1] ?? NaN);
+    const href = await startOrder({ drafts, device_id: shell.device.id, staff_id: shell.me.staff_id, order_type: 'delivery', details: { adds_to: { order_id: row.order_id, token: Number.isNaN(n) ? null : n } }, nowMs: Math.floor(shell.clock.nowMs()) });
+    onClose();
+    navigate(href);
+  };
   return (
     <DeliveryBoard
-      renderDrawer={(order_id, onClose) => <DeliveryDrawer order_id={order_id} onClose={onClose} />}
+      renderDrawer={(order_id, onClose) => <DeliveryDrawer order_id={order_id} onClose={onClose} {...(canOrder ? { onAddItems: (row) => void addItems(row, onClose) } : {})} />}
       {...(canOrder ? { onNewOrder: () => void newOrder() } : {})}
     />
   );

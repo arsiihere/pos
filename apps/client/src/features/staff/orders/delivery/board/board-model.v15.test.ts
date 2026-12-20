@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardDelivery, BoardRider } from '../shared/board-types';
-import { backForMin, buildBoard, findDeliveries, firstName, readyInMin, sendRiders } from './board-model';
+import { backForMin, buildBoard, findDeliveries, firstName, readyBehindMin, readyInMin, sendRiders } from './board-model';
 
 // ⚠️ 12 v1.5 §8 Board (§11 task 11b; DR-1, DR-2, DR-5, DR-15, 12-Q45; tests 75, 79): the board's v1.5 parts — riders
 // from the day's attendance (free / out / not in), lanes with the trip's stops in dispatch order and back-by, Send only
@@ -89,6 +89,13 @@ describe('[12 v1.5 DR-1, test 75] find, names, times', () => {
     expect(findDeliveries(all, 'lake').map((x) => x.order_id)).toEqual(['D12']);
     expect(findDeliveries(all, 'd13').map((x) => x.order_id)).toEqual(['D13']);
     expect(findDeliveries(all, '  ')).toEqual([]);
+  });
+
+  it('12 delivery QA ui (bug 21): past the kitchen estimate, whole minutes behind; none before it or without one', () => {
+    expect(readyBehindMin(d({ order_id: 'X', ready_eta_ms: NOW - 3 * MIN - 10_000 }), NOW)).toBe(3);
+    expect(readyBehindMin(d({ order_id: 'X', ready_eta_ms: NOW - 10_000 }), NOW)).toBe(0);
+    expect(readyBehindMin(d({ order_id: 'X', ready_eta_ms: NOW + MIN }), NOW)).toBeNull();
+    expect(readyBehindMin(d({ order_id: 'X', ready_eta_ms: null }), NOW)).toBeNull();
   });
 
   it('first name, "back for n min" and "ready in n min"', () => {

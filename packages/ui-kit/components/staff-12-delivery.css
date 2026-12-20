@@ -706,3 +706,26 @@
 .dl-strip{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface-raised)}
 .dl-strip>.tk-btn{margin-inline-start:auto;min-height:44px}
 .dl-strip-sheet .dl-board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+
+/* 12 delivery QA ui (owner QA 2026-12-20, kiosk 1920 × 1080; 12 v1.6 §8): a kitchen card keeps its size and the column
+   scrolls (bug 15); the find result is a compact strip above the board, not half the screen; a late kitchen card is
+   marked and the address wraps to two lines (bug 21); "No rider is in yet" and a paused area read as warnings; a
+   disabled delivery button looks disabled (Takeaway strip "Send bags" with 0 ready); every text box in a delivery sheet
+   has a border at rest and the picked charge preset is marked (bug 18); the drawer lays the contact out a line each, its
+   buttons wrap their words, and a toast shows above it (bug 22). */
+.dl-kit .dl-scroll>*{flex:none}
+.dl .dl-found{flex:none;max-height:min(40vh,360px);overflow-y:auto;padding:8px 20px 12px;border-bottom:1px solid var(--line)}
+.dl-who .dl-addr{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.25}
+.dl-k--late{border-color:var(--danger-fill);background:var(--danger-tint)}
+.dl-k--late .dl-late{display:inline-flex}
+.dl-idle--warn{background:var(--warn-tint);color:var(--warn)}
+.dl-paused{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 20px 8px;padding:8px 16px;border-radius:12px;background:var(--warn-tint);color:var(--warn);font-weight:800;font-size:16px}
+:is(.dl,.dl-strip,.tk-drawer[data-delivery],.dd-sheet) .tk-btn[disabled]{opacity:.45;box-shadow:none;cursor:not-allowed}
+.dd-sheet :is(input:not([type]),input[type=text],input[type=search],textarea,select){min-height:52px;padding:0 14px;border:1.5px solid var(--line-strong);border-radius:12px;background:var(--surface-raised);color:var(--ink);font:600 18px/1.2 var(--font-sans)}
+.dd-sheet :is(input,textarea,select):focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-tint);outline:none}
+.dd-sheet .tk-chip{border:1.5px solid var(--line-strong);background:var(--surface-raised);min-height:44px}
+.dd-sheet .tk-chip[aria-pressed=true]{border-color:var(--accent);background:var(--accent-tint);box-shadow:inset 0 0 0 2px var(--accent)}
+.tk-drawer[data-delivery] .tk-drawer__f .tk-btn{white-space:normal;height:auto;min-height:56px;line-height:1.2;text-align:center;overflow-wrap:anywhere}
+[data-dd-contact]>*{display:block}
+[data-dd-order-note]{white-space:pre-wrap}
+.pu:has(.tk-drawer[data-delivery]) .toast{z-index:35}

@@ -142,6 +142,19 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
     void load();
   }, [load]);
   useLiveRefetch(shell.live, () => void load());
+  // 12 delivery QA ui (bug 26 / directive 5): Escape closes the drawer — not while one of its sheets is open (the sheet's
+  // own Escape closes the sheet first)
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (sheet !== null || voiding !== null) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      onCloseRef.current();
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [sheet, voiding]);
   // ⚠️ 12 v1.5 §8: the customer (13 Q1 by the delivery's phone) for the saved addresses and the cash-once permit
   const card = useDeliveryCard(shell, row?.phone ?? undefined);
   const customer = card.kind === 'card' ? card.card : null;
@@ -269,7 +282,11 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
                 ) : row.pay_plan === 'cod' ? (
                   <span dir={MONEY_DIR}>{money(row.cash_due_minor)}</span>
                 ) : (
-                  t('dd.not_paid')
+                  // 12 delivery QA ui (bug 22): an unpaid pay-first delivery shows what is to pay, then Not paid
+                  <>
+                    {bill !== null && !bill.paid && <span dir={MONEY_DIR}>{money(bill.amount_minor)} </span>}
+                    <span className="tk-chip tk-chip--danger">{t('dd.not_paid')}</span>
+                  </>
                 )}
               </b>
             </div>
@@ -289,6 +306,12 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
                 </span>
               )}
             </div>
+          )}
+          {order?.order_note != null && order.order_note.trim() !== '' && (
+            // 12 delivery QA ui (bug 22): the order note (02b Q-7 OrderView.order_note) is shown with the delivery
+            <p className="tk-hint" data-dd-order-note="" dir="auto">
+              {fill(t('dd.order_note'), { note: order.order_note })}
+            </p>
           )}
           {change !== null && (
             <p className="tk-hint" data-dd-change="">
@@ -687,12 +710,13 @@ export function rupeesToMinor(s: string): number | null {
 
 /** 12 #6 CH-2 (frame DeliveryCharge): Free / a preset from the rules / an amount, and why (1–100 chars). */
 export function ChargeSheet(p: { d: string; presets: number[]; current: number | null; busy: boolean; onClose(): void; onGo(amount_minor: number, reason: string): void }) {
-  const [amount, setAmount] = useState<number | null>(p.current);
+  // 12 delivery QA ui (bug 18): a preset fills Amount (so the manager sees what will be saved) and the chip matching
+  // Amount is marked; the delivery's charge now says "No change" and Save stays off
   const [typed, setTyped] = useState('');
   const [reason, setReason] = useState('');
-  const typedMinor = typed === '' ? null : rupeesToMinor(typed);
-  const value = typed === '' ? amount : typedMinor;
-  const ready = value !== null && reason.trim() !== '' && !p.busy;
+  const value = typed.trim() === '' ? null : rupeesToMinor(typed);
+  const same = value !== null && value === p.current;
+  const ready = value !== null && !same && reason.trim() !== '' && !p.busy;
   return (
     <Dialog sheet={false} labelledBy="dd-ch-t" onClose={p.onClose} className="dlg--w tk-dlg dd-sheet dd-sheet--charge">
       <h2 id="dd-ch-t" className="tk-dlg__t">
@@ -704,12 +728,9 @@ export function ChargeSheet(p: { d: string; presets: number[]; current: number |
             key={m}
             type="button"
             className="tk-chip"
-            aria-pressed={typed === '' && amount === m}
+            aria-pressed={value === m}
             data-preset={m}
-            onClick={() => {
-              setTyped('');
-              setAmount(m);
-            }}
+            onClick={() => setTyped(String(m / 100))}
           >
             {m === 0 ? t('dd.ch.free') : <span dir={MONEY_DIR}>{money(m)}</span>}
           </button>
@@ -719,6 +740,11 @@ export function ChargeSheet(p: { d: string; presets: number[]; current: number |
         <span>{t('dd.ch.amount')}</span>
         <input type="text" inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} data-dd-amount="" dir="ltr" />
       </label>
+      {same && (
+        <p className="tk-hint" role="status" data-dd-same="">
+          {fill(t('dd.ch.no_change'), { x: money(p.current!) })}
+        </p>
+      )}
       <label className="col">
         <span>{t('dd.ch.why')}</span>
         <input type="text" maxLength={100} value={reason} onChange={(e) => setReason(e.target.value)} data-dd-reason="" />

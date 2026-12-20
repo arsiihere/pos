@@ -10,7 +10,7 @@ import { createDelayed, UNDO_MS } from '../../takeaway/handover';
 import { useHubNow } from '../../takeaway/QueueRail';
 import { DELIVERY_RUSH_KEY, DELIVERY_RUSH_OPEN, readRushOverride, rushOn, toggledOverride, writeRushOverride } from '../../takeaway/rush';
 import { createBoardApi, type DispatchTripPayload } from './api';
-import { backForMin, buildBoard, findDeliveries, firstName, lateMin, pickable, readyInMin, sendRiders, type AreaGroup, type BoardDelivery, type BoardModel, type DeliveryBoardData, type RiderLane, type RosterRider } from './board-model';
+import { backForMin, buildBoard, findDeliveries, lateMin, pickable, readyBehindMin, readyInMin, sendRiders, type AreaGroup, type BoardDelivery, type BoardModel, type DeliveryBoardData, type RiderLane, type RosterRider } from './board-model';
 import { axisTicks, axisWindow, laneTrack, pctOf, type AxisDensity, type AxisWindow } from './axis';
 
 /** S35 d: the time axis places marks through CSS custom properties the ui-kit rules read (`--at`, `--w`), not inline style */
@@ -138,7 +138,8 @@ function PayMark({ x }: { x: BoardDelivery }) {
 
 /** ⚠️ 12 v1.5 DR-1: "Rania · 4 items", then the address and the phone (Delivery-screen devices only carry them). */
 function Customer({ x }: { x: BoardDelivery }) {
-  const name = firstName(x.customer_name);
+  // 12 delivery QA ui (bug 21): the full name (DR-1 sends it full; "QA" for "QA One" helped nobody), cut by the box
+  const name = (x.customer_name ?? '').trim() === '' ? null : x.customer_name!.trim();
   const items = x.items_count === undefined ? null : x.items_count === 1 ? t('dl.board.item_one') : f('dl.board.items', { n: x.items_count });
   const addr = [x.address_text, x.landmark].filter((v): v is string => typeof v === 'string' && v !== '').join(', ');
   if (name === null && items === null && addr === '' && (x.phone ?? '') === '') return null;
@@ -168,8 +169,12 @@ function Customer({ x }: { x: BoardDelivery }) {
 function KitchenRow({ x, nowMs, utcOffsetMs, onOpen }: { x: BoardDelivery; nowMs: number; utcOffsetMs: number; onOpen?: (id: string) => void }) {
   const partly = x.ready.points > 1 && x.ready.points_ready > 0;
   const readyIn = readyInMin(x, nowMs);
+  // 12 delivery QA ui (bug 21; §8 "late red"): a late card says "Late n min" (the hub's flag, as the bags), and past
+  // the kitchen's estimate "Kitchen n min behind" instead of the "ready in" vanishing
+  const late = lateMin(x, nowMs);
+  const behind = readyIn === null ? readyBehindMin(x, nowMs) : null;
   return (
-    <button type="button" className="dl-k" data-order={x.order_id} onClick={() => onOpen?.(x.order_id)}>
+    <button type="button" className={late === null ? 'dl-k' : 'dl-k dl-k--late'} data-order={x.order_id} onClick={() => onOpen?.(x.order_id)}>
       <b className="tok" dir="ltr">
         {x.token_label}
       </b>
@@ -181,6 +186,11 @@ function KitchenRow({ x, nowMs, utcOffsetMs, onOpen }: { x: BoardDelivery; nowMs
         <small>
           {partly && <span>{f('dl.board.of_ready', { n: x.ready.points_ready, m: x.ready.points })} </span>}
           {readyIn !== null && <span data-ready-in="">{f('dl.board.ready_in', { n: readyIn })} </span>}
+          {behind !== null && behind > 0 && (
+            <span className="dl-late" data-ready-behind="">
+              {f('dl.board.ready_behind', { n: behind })}
+            </span>
+          )}
           {x.pay_plan === 'prepaid' && !x.paid && (
             <span className="tk-chip tk-chip--danger">
               <span className="dl-l">{t('dl.board.not_paid')}</span>
@@ -189,6 +199,7 @@ function KitchenRow({ x, nowMs, utcOffsetMs, onOpen }: { x: BoardDelivery; nowMs
         </small>
       </span>
       <i>
+        {late !== null && <b className="dl-late" data-late="">{f('dl.board.late_min', { n: late })}</b>}
         <small className={x.late ? 'dl-late' : undefined}>{fill(t('dl.board.by'), { t: timeText(x.promised_at, utcOffsetMs) })}</small>
       </i>
     </button>
@@ -709,6 +720,10 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part }: DeliveryBoardP
       </div>
     );
 
+  const pausedNames = areaRows.flatMap((a) => {
+    const until = model.paused.get(a.area_id);
+    return until === undefined || until <= nowMs ? [] : [{ area_id: a.area_id, name: a.name, until_ms: until }];
+  });
   const hidePending = (xs: readonly BoardDelivery[]) => xs.filter((x) => !pending.has(x.order_id));
   const areas = model.areas.map((g) => ({ ...g, bags: hidePending(g.bags) })).filter((g) => g.bags.length > 0);
   const cameBack = hidePending(model.cameBack);
@@ -807,7 +822,12 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part }: DeliveryBoardP
         {model.lanes.map((lane) => (
           <Lane key={lane.staff_id} lane={lane} utcOffsetMs={utcOffsetMs} sendCount={p.bags.length} onSend={setLoadFor} win={win} nowMs={nowMs} density={density} {...(onOpen === undefined ? {} : { onOpen })} />
         ))}
-        {sendRiders(model).length === 0 && <p className="dl-idle">{t('dl.board.no_riders')}</p>}
+        {sendRiders(model).length === 0 && (
+          // 12 delivery QA ui (bug 21): a warning, not the green "free" pill
+          <p className="dl-idle dl-idle--warn" role="status">
+            {t('dl.board.no_riders')}
+          </p>
+        )}
       </div>
     </section>
   );
@@ -850,6 +870,15 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part }: DeliveryBoardP
           </button>
         )}
       </div>
+      {pausedNames.length > 0 && !sendOnly && (
+        // 12 delivery QA ui (bug 19; DR-5): the board says which areas are paused and until when
+        <p className="dl-paused" role="status" data-paused-areas="">
+          <Ico name="pin" />
+          {pausedNames.map((p2) => (
+            <span key={p2.area_id}>{fill(t('dl.board.paused'), { area: p2.name, t: timeText(p2.until_ms, utcOffsetMs) })}</span>
+          ))}
+        </p>
+      )}
       {query.trim() !== '' && <FindResults found={found} utcOffsetMs={utcOffsetMs} {...(onOpen === undefined ? {} : { onOpen })} />}
       {tabs && (
         <nav className="tk-tabs dl-tabs" role="tablist">

@@ -438,3 +438,63 @@ describe('[12 v1.6 D-6, BL-3] paid cancel: one return per receipt', () => {
     expect(q('[data-pc-asked]')).toBeNull();
   });
 });
+
+// 12 delivery QA ui (owner QA 2026-12-20, bugs 18, 22; 12 v1.6 §8 drawer): the order note shown, an unpaid delivery
+// shows its amount, Escape closes the drawer (not under an open sheet), the picked charge preset is marked and fills
+// Amount, the same amount says "No change" before Save
+describe('[12 v1.6 §8 drawer; QA bugs 18, 22] notes, amounts, Escape, the charge sheet', () => {
+  it('the order note is shown in the drawer', async () => {
+    const lines = [line('L1', 'Grilled Chicken', { line_total_minor: 95_000 })];
+    await show(setup({ row: v15(), grants: ['take-order'], views: { O16: { ...view(lines), order_note: 'Ring twice, baby asleep' } } }));
+    expect(q('[data-dd-order-note]')!.textContent).toBe('Order note: Ring twice, baby asleep');
+  });
+
+  it('no order note → no note line', async () => {
+    await show(setup({ row: v15(), grants: ['take-order'] }));
+    expect(q('[data-dd-order-note]')).toBeNull();
+  });
+
+  it('an unpaid pay-first delivery shows Total with its amount and Not paid', async () => {
+    await show(setup({ row: v15({ pay_plan: 'prepaid', cash_due_minor: 0 }), grants: ['take-order'] }));
+    const money = q('[data-fact="money"]')!.textContent!;
+    expect(money).toContain('Total');
+    expect(money).toContain('1,050');
+    expect(money).toContain('Not paid');
+  });
+
+  it('Escape closes the drawer; with a sheet open it leaves the drawer', async () => {
+    const closed: string[] = [];
+    m = mount();
+    const s = setup({ row: row(), grants: ['take-order', 'remove-service-charge'] });
+    m.render(
+      <ShellContext.Provider value={s.shell}>
+        <DeliveryDrawer order_id="O16" onClose={() => closed.push('x')} />
+      </ShellContext.Provider>,
+    );
+    await flush();
+    await click('[data-dd="charge"]');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await flush();
+    expect(closed).toEqual([]); // the sheet's own Escape closed the sheet only
+    expect(q('.dd-sheet--charge')).toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await flush();
+    expect(closed).toEqual(['x']);
+  });
+
+  it('a preset is marked and fills Amount; a typed amount marks its preset; the current amount says No change and Save is off', async () => {
+    await show(setup({ row: row(), grants: ['take-order', 'remove-service-charge'] }));
+    await click('[data-dd="charge"]');
+    await click('[data-preset="15000"]');
+    expect(q('[data-preset="15000"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect((q('[data-dd-amount]') as HTMLInputElement).value).toBe('150');
+    await type('[data-dd-amount]', '250');
+    expect(q('[data-preset="25000"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q('[data-preset="15000"]')!.getAttribute('aria-pressed')).toBe('false');
+    await type('[data-dd-reason]', 'Regular customer');
+    expect(q('[data-dd-go]')!.getAttribute('aria-disabled')).toBe('false');
+    await type('[data-dd-amount]', '100'); // the delivery's charge now (Rs 100)
+    expect(q('[data-dd-same]')!.textContent).toBe('No change: the charge is already Rs 100');
+    expect(q('[data-dd-go]')!.getAttribute('aria-disabled')).toBe('true');
+  });
+});

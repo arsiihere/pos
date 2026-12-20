@@ -6782,6 +6782,11 @@ export const en = {
   'answer.short_owed': '{name} owes it',
   'answer.short_loss': 'Approve as a loss',
   'answer.short_rider': 'The rider',
+  // 12 delivery QA ui (owner QA 2026-12-20; 12 v1.6 §8 board, drawer)
+  'dl.board.ready_behind': 'Kitchen {n} min behind',
+  'dl.board.paused': '{area} paused until {t}',
+  'dd.order_note': 'Order note: {note}',
+  'dd.ch.no_change': 'No change: the charge is already {x}',
 } as const;
 
 export type MessageKey = keyof typeof en;

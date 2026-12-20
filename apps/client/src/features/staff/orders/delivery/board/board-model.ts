@@ -190,6 +190,13 @@ export function backForMin(x: Pick<BoardDelivery, 'state' | 'came_back_at'>, now
   return Math.max(0, Math.floor((nowMs - x.came_back_at) / 60_000));
 }
 
+/** 12 delivery QA ui (bug 21): whole minutes the kitchen is past its estimate ("Kitchen 3 min behind"); null when
+ *  unknown or not yet due — "ready in" does not just vanish when the estimate passes. */
+export function readyBehindMin(x: Pick<BoardDelivery, 'ready_eta_ms'>, nowMs: number): number | null {
+  if (x.ready_eta_ms === undefined || x.ready_eta_ms === null || x.ready_eta_ms > nowMs) return null;
+  return Math.floor((nowMs - x.ready_eta_ms) / 60_000);
+}
+
 /** DR-1: minutes until the kitchen's estimate, rounded up ("ready in 4 min"); null when unknown or due. */
 export function readyInMin(x: Pick<BoardDelivery, 'ready_eta_ms'>, nowMs: number): number | null {
   if (x.ready_eta_ms === undefined || x.ready_eta_ms === null || x.ready_eta_ms <= nowMs) return null;
