@@ -652,7 +652,7 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
               <DtText k={r.sub} v={{ n: <Num>{r.n}</Num> }} />
             </small>
           ) : (
-            r.text !== undefined && <small>{fill(t(r.text), { n: String(r.n) })}</small>
+            r.text !== undefined && <small>{fill(t(r.text), { n: String(r.n), ...(r.vars ?? {}) })}</small>
           )}
         </div>
       </div>
