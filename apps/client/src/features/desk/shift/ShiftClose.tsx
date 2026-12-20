@@ -512,7 +512,8 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
   const lines =
     after === null
       ? { cash_taken_minor: r.expected_minor - sh.float_minor - pettyIn + pettyOut + sh.cash_to_safe.amount_minor, cash_back_minor: 0, net_cash_minor: r.expected_minor - sh.float_minor - pettyIn + pettyOut + sh.cash_to_safe.amount_minor, advances_returned_minor: 0 }
-      : shiftCashLines({ takings: after.takings, float_minor: after.float_minor, petty_in_minor: pettyIn, petty_out_minor: pettyOut, cash_to_safe_minor: after.cash_to_safe.amount_minor, expected_minor: r.expected_minor });
+      : shiftCashLines({ takings: after.takings, float_minor: after.float_minor, petty_in_minor: pettyIn, petty_out_minor: pettyOut, cash_to_safe_minor: after.cash_to_safe.amount_minor, expected_minor: r.expected_minor, ...(after.rider === undefined ? {} : { rider: after.rider }) }); // ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 QA R3-13)
+  const rider = after?.rider;
   return (
     <div className="dk-root dk-root--kiosk">
       <main className="dk-page">
@@ -563,6 +564,10 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
                 ...(pettyIn !== 0 ? ([['desk.sm4.petty_in', pettyIn]] as const) : []),
                 ...(pettyOut !== 0 ? ([['desk.sm4.petty_out', -pettyOut]] as const) : []),
                 ...(sh.cash_to_safe.amount_minor !== 0 ? ([['desk.sm4.to_safe', -sh.cash_to_safe.amount_minor]] as const) : []),
+                // ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 QA R3-13 (1)): rider money as its own lines, never "Advances returned"
+                ...(rider !== undefined && rider.floats_out_minor !== 0 ? ([['desk.sm4.rider_out', -rider.floats_out_minor]] as const) : []),
+                ...(rider !== undefined && rider.cash_back_minor !== 0 ? ([['desk.sm4.rider_back', rider.cash_back_minor]] as const) : []),
+                ...(rider !== undefined && rider.short_repaid_minor !== 0 ? ([['desk.sm4.rider_repaid', rider.short_repaid_minor]] as const) : []),
                 ...(lines.advances_returned_minor !== 0 ? ([['desk.sm4.advances_returned', lines.advances_returned_minor]] as const) : []),
                 ['desk.sm4.expected', r.expected_minor],
                 ['desk.sm4.counted', counted],

@@ -247,6 +247,25 @@ describe('[05 v1.0.71 QA13-11] the shift report on screen = the slip: Cash taken
   });
 });
 
+describe('[12 v1.6 (QA) R3-13 (1); 05 v1.0.102 DZ-5] rider money on the close screen', () => {
+  // the QA day: 5,500 change money out to the rider, 5,380 back (5,000 + 500 − a 120 short), so the expected cash is 120
+  // under "opening + net cash"; that is rider money, never "Advances returned −120"
+  it('Rider change money out −5,500 · Rider cash back 5,380 as their own lines; no "Advances returned"', async () => {
+    await screen({}, { rider: { floats_out_minor: 550_000, cash_back_minor: 538_000, short_repaid_minor: 0 }, expected: 5_493_000 });
+    await countFrame();
+    await press('Enter');
+    await flush(6);
+    m.click(m.button('Wrong change given'));
+    m.click(m.button('Yes, close shift'));
+    await flush(10);
+    const rows = $$('[data-shift-report] .dk-kv').map((d) => d.textContent);
+    expect(rows).toContain('Rider change money out−Rs 5,500');
+    expect(rows).toContain('Rider cash backRs 5,380');
+    expect(rows.some((r) => (r ?? '').startsWith('Rider short repaid'))).toBe(false);
+    expect(rows.some((r) => (r ?? '').startsWith('Advances returned'))).toBe(false);
+  });
+});
+
 describe('[05 v1.0.40 DG-7; D-13] Hand over the drawer (frame ShiftHandover)', () => {
   it('next cashier from the roster (never me or the shift’s person); the same count; confirm with the name; HandoverCount', async () => {
     await screen();

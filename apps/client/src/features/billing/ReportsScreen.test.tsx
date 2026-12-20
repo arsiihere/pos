@@ -214,6 +214,28 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(text).not.toContain('wrong_item');
   });
 
+  it('[12 v1.6 (QA) R3-13 (5)] a delivery cancel / came-back credit reads its label ("Delivery cancelled"), never the code', async () => {
+    const credits = { count: 3, value_minor: 300_000, by_reason: [{ reason_code: 'delivery_cancelled', count: 2, value_minor: 200_000 }, { reason_code: 'delivery_came_back', count: 1, value_minor: 100_000 }] };
+    const v = await show(setup({ x: { ok: true, data: { report: report({ credits }), staff_names: NAMES } } }));
+    expect(rowText(v, 'Sales').slice(10, 13)).toEqual(['Credits · 3−3,000', 'Delivery cancelled · 2−2,000', 'Delivery came back · 1−1,000']);
+    v.unmount();
+    m = null;
+  });
+
+  it('[12 v1.6 (QA) R3-13 (2); 05 v1.0.102 DZ-4, QA18-9] the screen has the paper\'s RIDERS and DELIVERY OPEN (no "float" on screen, R5-49); zero lines left out', async () => {
+    const delivery = {
+      riders: [{ rider_staff_id: 'S-BILAL', floats_out_minor: 550_000, floats_returned_minor: 550_000, cod_collected_minor: 304_000, short_loss_minor: 0, short_owed_minor: 12_000, owed_repaid_minor: 0, owed_written_off_minor: 12_000, extra_minor: 0, trips: 5, delivered: 4, came_back: 1, avg_delivered_minutes: 3 }],
+      open: { paid_out: { count: 0, amount_minor: 0 }, refunds_owed: { count: 1, amount_minor: 104_000 }, money_held: { count: 0, amount_minor: 0 }, floats: [{ rider_staff_id: 'S-BILAL', amount_minor: 50_000, age_minutes: 40 }], receivables: [] },
+    };
+    const v = await show(setup({ x: { ok: true, data: { report: report({ delivery }), staff_names: NAMES } } }));
+    const riders = rowText(v, 'Riders');
+    expect(riders).toEqual(['Bilal', 'Change money out5,500', 'Change money back5,500', 'COD collected3,040', 'Short (owed)120', 'Owed written off120', 'Trips 5 · delivered 4 · came back 1', 'Avg to door3 min']);
+    expect(rowText(v, 'Delivery open')).toEqual(['Refunds owed (1)1,040', 'Change money out · Bilal · 40 min500']);
+    expect(v.container.textContent).not.toMatch(/float/i);
+    v.unmount();
+    m = null;
+  });
+
   it('Payments by mode (in / back / change given), takings by person; shifts with their state (uncounted: no expected); fiscal; open bills; petty; comps, voids, reopens', async () => {
     const v = await show(setup());
     expect(rowText(v, 'Payments by mode')).toEqual([

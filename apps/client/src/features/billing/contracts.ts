@@ -531,6 +531,8 @@ export interface ShiftView {
   unverified?: { count: number; amount_minor: number };
   /** ⚠️ 05 v1.0.50 S5 / v1.0.54 R5-39: this shift's wallet money marked Not received — its own shortage line, never in the cash difference */
   not_received_minor?: number;
+  /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 QA R3-13): the shift's rider money (the hub's shiftView sends it with a delivery block) */
+  rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number };
   /** ⚠️ 05 v1.0.41 DB-9 */
   cash_to_safe: ShiftCashToSafe;
   /** ⚠️ 05 v1.0.41 DB-20: this device's drawer is held by another person's open shift (DG-6), else null */

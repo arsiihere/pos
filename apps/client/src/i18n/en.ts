@@ -4578,6 +4578,25 @@ export const en = {
   'billing.report.gross': 'Gross',
   'billing.report.discounts': 'Discounts · {count}',
   'billing.report.service_charge': 'Service charge',
+  // ⚠️ 12 v1.6 (QA) R3-13 (2): the Riders and Delivery open cards of the Reports screen (05 v1.0.102 DZ-4; no "float", R5-49)
+  'billing.report.riders': 'Riders',
+  'billing.report.rider.floats_out': 'Change money out',
+  'billing.report.rider.floats_back': 'Change money back',
+  'billing.report.rider.cod': 'COD collected',
+  'billing.report.rider.short_loss': 'Short (loss)',
+  'billing.report.rider.short_owed': 'Short (owed)',
+  'billing.report.rider.repaid': 'Owed repaid',
+  'billing.report.rider.written_off': 'Owed written off',
+  'billing.report.rider.extra': 'Extra',
+  'billing.report.rider.trips': 'Trips {trips} · delivered {delivered} · came back {back}',
+  'billing.report.rider.avg': 'Avg to door',
+  'billing.report.rider.minutes': '{n} min',
+  'billing.report.delivery_open': 'Delivery open',
+  'billing.report.open.paid_out': 'Paid on the road ({n})',
+  'billing.report.open.refunds_owed': 'Refunds owed ({n})',
+  'billing.report.open.money_held': 'Money held, cancelled ({n})',
+  'billing.report.open.float': 'Change money out · {name} · {at}',
+  'billing.report.open.owed': 'Owed · {name} · from {at}',
   'billing.report.net_sales': 'Net sales (items)',
   'billing.report.class_cash': 'cash',
   'billing.report.class_digital': 'digital',
@@ -6000,6 +6019,9 @@ export const en = {
   'desk.sm4.cash_back': "Cash back (returns)", // ⚠️ 05 v1.0.70
   'desk.sm4.net_cash': "Net cash", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
+  'desk.sm4.rider_out': 'Rider change money out', // ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 QA R3-13; no "float" on screen, R5-49)
+  'desk.sm4.rider_back': 'Rider cash back',
+  'desk.sm4.rider_repaid': 'Rider short repaid',
   'desk.sm4.advances_returned': "Advances returned", // ⚠️ 05 v1.0.71
   'desk.sm4.petty_in': 'Petty cash in', // ⚠️ 05 v1.0.76 QA17-4
   'desk.sm4.petty_out': 'Petty cash out', // ⚠️ 05 v1.0.76 QA17-4

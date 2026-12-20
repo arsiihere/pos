@@ -33,7 +33,7 @@ export interface ShiftFixture extends ShiftData {
 }
 
 /** ⚠️ 05 v1.0.54 R5-39: `expected` (the drawer's cash) and `notReceived` (wallet money marked Not received) for QA's replay */
-export function createShiftFixture(o: { none?: boolean; expected?: number; notReceived?: number; pettyIn?: number; toSafe?: number } = {}): ShiftFixture {
+export function createShiftFixture(o: { none?: boolean; expected?: number; notReceived?: number; pettyIn?: number; toSafe?: number; rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number } } = {}): ShiftFixture {
   const EXPECTED = o.expected ?? EXPECTED_MINOR;
   const calls: ShiftFixture['calls'] = [];
   let closed = false;
@@ -70,6 +70,7 @@ export function createShiftFixture(o: { none?: boolean; expected?: number; notRe
     unverified: { count: 3, amount_minor: 842_000 }, // DB-4
     not_received_minor: o.notReceived ?? 0, // ⚠️ 05 v1.0.50 S5
     bills_count: 132, // U-4
+    ...(o.rider === undefined ? {} : { rider: o.rider }), // ⚠️ 12 v1.6 (QA) R3-13 (1); 05 v1.0.102 DZ-5
   });
   const counted = (p: { counted_minor: number }): CountShiftResult => ({
     shift_id: 'SH-SANA',

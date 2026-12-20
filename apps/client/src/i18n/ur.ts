@@ -2667,6 +2667,25 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.pay_remove.own_row': '{name} نے ہٹائی (اپنی ادائیگی)',
   'billing.report.credit_reason.wrong_item_billed': 'غلط آئٹم بل میں',
   'billing.report.credit_reason.wrong_payment_mode': 'غلط ادائیگی کی قسم',
+  // ⚠️ 12 v1.6 (QA) R3-13 (2): رپورٹ اسکرین — رائیڈر اور کھلی ڈیلیوری (05 DZ-4)
+  'billing.report.riders': 'رائیڈر',
+  'billing.report.rider.floats_out': 'کھلے پیسے دیے',
+  'billing.report.rider.floats_back': 'کھلے پیسے واپس',
+  'billing.report.rider.cod': 'دروازے پر وصول',
+  'billing.report.rider.short_loss': 'کمی (نقصان)',
+  'billing.report.rider.short_owed': 'کمی (واجب)',
+  'billing.report.rider.repaid': 'واجب ادا',
+  'billing.report.rider.written_off': 'واجب معاف',
+  'billing.report.rider.extra': 'زائد',
+  'billing.report.rider.trips': 'چکر {trips} · پہنچائے {delivered} · واپس {back}',
+  'billing.report.rider.avg': 'دروازے تک اوسط',
+  'billing.report.rider.minutes': '{n} منٹ',
+  'billing.report.delivery_open': 'کھلی ڈیلیوری',
+  'billing.report.open.paid_out': 'راستے میں، ادا شدہ ({n})',
+  'billing.report.open.refunds_owed': 'واپسی باقی ({n})',
+  'billing.report.open.money_held': 'منسوخ، پیسے رکے ({n})',
+  'billing.report.open.float': 'کھلے پیسے باہر · {name} · {at}',
+  'billing.report.open.owed': 'واجب · {name} · {at} سے',
   'billing.report.shift_times': '{from} – {to}', // ⚠️ 05 v1.0.62 QA9-20: draft
   'billing.report.shift_now': 'ابھی', // ⚠️ 05 v1.0.62 QA9-20: draft
   'billing.report.credit_reason.customer_returned_item': 'گاہک نے آئٹم واپس کیا',
@@ -3492,6 +3511,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.sm4.cash_back': "واپس دیا گیا کیش (واپسی)", // ⚠️ 05 v1.0.70
   'desk.sm4.net_cash': "خالص کیش", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "ہر بل: ڈائن اِن، ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے سب بلوں پر سروس چارج لگتا ہے۔", // ⚠️ 05 v1.0.70
+  'desk.sm4.rider_out': 'رائیڈر کو کھلے پیسے', // ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 QA R3-13; no "float" on screen, R5-49)
+  'desk.sm4.rider_back': 'رائیڈر سے کیش واپس',
+  'desk.sm4.rider_repaid': 'رائیڈر کی کمی ادا',
   'desk.sm4.advances_returned': "واپس آئے ایڈوانس", // ⚠️ 05 v1.0.71
   'desk.sm4.petty_in': 'پیٹی کیش اندر', // ⚠️ 05 v1.0.76 QA17-4
   'desk.sm4.petty_out': 'پیٹی کیش باہر', // ⚠️ 05 v1.0.76 QA17-4
