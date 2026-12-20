@@ -55,3 +55,21 @@ describe('hub pages on the UI kit', () => {
     for (const key of Object.keys(UR)) expect(EN, `UR ${key}`).toHaveProperty([key]);
   });
 });
+
+// ⚠️ QA 2026-12-20 (owner manual run): the hub runs under tsx (apps/hub/deploy/hub.service), whose esbuild keepNames
+// wraps inner functions in `__name(fn, "name")`. A page script that inlines `fn.toString()` then throws
+// `__name is not defined` in the browser (/admin/approve was blank). Every page script defines the helper.
+describe('[QA 2026-12-20] inlined functions keep working under tsx keepNames', () => {
+  it('every page script defines __name, and a keepNames-style body runs with it', async () => {
+    for (const page of PAGES) {
+      const html = await page.html();
+      const script = html.slice(html.indexOf('<script'), html.indexOf('</script>'));
+      expect(script, page.name).toContain('var __name');
+    }
+    const html = await served('/admin/approve');
+    const script = html.slice(html.indexOf('<script>') + 8, html.indexOf('</script>'));
+    const shim = script.slice(script.indexOf('var __name'), script.indexOf('\n', script.indexOf('var __name')));
+    const run = new Function(`${shim}\nfunction outer() { const inner = __name(() => 7, "inner"); return inner(); }\nreturn outer();`);
+    expect(run()).toBe(7);
+  });
+});

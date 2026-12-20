@@ -671,7 +671,7 @@ export function registerSubmitOrder(app: FastifyInstance, deps?: Pick<HubDeps, '
       // ⚠️ 12 v1.4 §6.1 #1 (02b row Q-1 (d)): a delivery's free text never reaches payload_hash
       hashOmit: ['delivery.customer_name', 'delivery.address_text', 'delivery.landmark', 'delivery.note'],
       // ⚠️ 12 v1.4 build gate: read at each call (default off until 12 task 10)
-      handle: (ctx, payload) => handle(ctx, payload, app.log, () => deps?.deliveryBillingReady?.() ?? false),
+      handle: (ctx, payload) => handle(ctx, payload, app.log, () => deps?.deliveryBillingReady?.() ?? true /* ⚠️ owner 12-Q20 (2026-12-19): the billing gate is ON */),
     }),
   );
 }
