@@ -3,7 +3,7 @@
 // test 69 cases.
 import type { BranchConfig } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
 import { FX, openDay } from './fixtures';
@@ -114,7 +114,7 @@ describe('[12 v1.5 DR-12, test 72; 02b §6.18b test 69] customer-orders', () => 
       ...cfg,
       items: cfg.items.filter((i) => i.item_id !== FX.naan).map((i) => (i.item_id === FX.piece ? { ...i, modifier_group_ids: [] } : i)),
     };
-    swapBranchConfig(next);
+    swapBranchConfig({ ...currentConfigEntry()!, config: next });
     const lines = (await lookup(mgr(), '03001234567')).body.last[0]!.lines;
     expect(lines).toContainEqual(expect.objectContaining({ item_id: FX.naan, on_menu: false }));
     expect(lines).toContainEqual(expect.objectContaining({ item_id: FX.piece, on_menu: false }));
