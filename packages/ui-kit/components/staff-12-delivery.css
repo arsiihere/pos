@@ -706,3 +706,59 @@
 .dl-strip{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface-raised)}
 .dl-strip>.tk-btn{margin-inline-start:auto;min-height:44px}
 .dl-strip-sheet .dl-board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+
+/* 12 delivery QA ui (owner QA 2026-12-20, kiosk 1920 × 1080; 12 v1.6 §8): a kitchen card keeps its size and the column
+   scrolls (bug 15); the find result is a compact strip above the board, not half the screen; a late kitchen card is
+   marked and the address wraps to two lines (bug 21); "No rider is in yet" and a paused area read as warnings; a
+   disabled delivery button looks disabled (Takeaway strip "Send bags" with 0 ready); every text box in a delivery sheet
+   has a border at rest and the picked charge preset is marked (bug 18); the drawer lays the contact out a line each, its
+   buttons wrap their words, and a toast shows above it (bug 22). */
+.dl-kit .dl-scroll>*{flex:none}
+.dl .dl-found{flex:none;max-height:min(40vh,360px);overflow-y:auto;padding:8px 20px 12px;border-bottom:1px solid var(--line)}
+.dl-who .dl-addr{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.25}
+.dl-k--late{border-color:var(--danger-fill);background:var(--danger-tint)}
+.dl-k--late .dl-late{display:inline-flex}
+.dl-idle--warn{background:var(--warn-tint);color:var(--warn)}
+.dl-paused{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 20px 8px;padding:8px 16px;border-radius:12px;background:var(--warn-tint);color:var(--warn);font-weight:800;font-size:16px}
+:is(.dl,.dl-strip,.tk-drawer[data-delivery],.dd-sheet) .tk-btn[disabled]{opacity:.45;box-shadow:none;cursor:not-allowed}
+.dd-sheet :is(input:not([type]),input[type=text],input[type=search],textarea,select){min-height:52px;padding:0 14px;border:1.5px solid var(--line-strong);border-radius:12px;background:var(--surface-raised);color:var(--ink);font:600 18px/1.2 var(--font-sans)}
+.dd-sheet :is(input,textarea,select):focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-tint);outline:none}
+.dd-sheet .tk-chip{border:1.5px solid var(--line-strong);background:var(--surface-raised);min-height:44px}
+.dd-sheet .tk-chip[aria-pressed=true]{border-color:var(--accent);background:var(--accent-tint);box-shadow:inset 0 0 0 2px var(--accent)}
+.tk-drawer[data-delivery] .tk-drawer__f .tk-btn{white-space:normal;height:auto;min-height:56px;line-height:1.2;text-align:center;overflow-wrap:anywhere}
+[data-dd-contact]>*{display:block}
+[data-dd-order-note]{white-space:pre-wrap}
+.pu:has(.tk-drawer[data-delivery]) .toast{z-index:35}
+/* 12 delivery QA ui (round 2, bug 41): a delivered stop reads as done (tick, green), not as still to come; an earlier
+   trip's delivered keys sit small under the rider's name */
+.dl-stop--axis.dl-stop--done{background:var(--ok-tint);color:var(--ok);border-color:var(--ok-fill);opacity:.85}
+.dl-stop--done>span::before{content:"\2713\00a0"}
+.dl-prev{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px}
+.dl-prev__t{min-height:32px;padding:0 8px;border-radius:8px;border:1.5px solid var(--ok-fill);background:var(--ok-tint);color:var(--ok);font:800 15px/1 var(--font-display)}
+/* 12 delivery QA ui (owner QA round 2; 12 v1.6 §8 Board, drawer):
+   bug 28 — the card's customer block reuses `.dl-who`, the order form's panel class (flex:none, padding, background,
+   border): on a card it does not shrink and spilled over the next card's address and phone; on a card it is a plain
+   shrinking block, the card clips; the area header wraps so "Pick 3" never sits under the area name; on the board the
+   alert banners sit below its header row, not over New order / Areas.
+   bug 35 — the came-back note sits under its reason. bug 38 — a pickable bag's Open button.
+   bug 39 — the Takeaway "Send bags" sheet is wide enough for bags and lanes side by side, stacked on a narrow screen.
+   bug 42 — Urdu lines (taller script) in rider lanes and the drawer's buttons get room. */
+:is(.dl-bag,.dl-k,.dl-found) .dl-who{flex:1 1 100%;padding:0;background:none;border:0;gap:2px;min-width:0}
+.dl-bag{min-width:0;overflow:hidden}
+.dl-bag__n{flex-wrap:wrap;min-width:0}
+.dl-g__h{flex-wrap:wrap;row-gap:6px}
+.dl-g__h b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pu.staff:has(.dl-tools) .abns{top:168px}
+.dd-cb-note{display:block;margin-top:4px;font-weight:600;white-space:pre-wrap}
+.dl-bagw{position:relative;min-width:0;display:grid}
+.dl-bagw>.dl-bag{min-height:128px}
+.dl-bag__open{position:absolute;inset-block-end:8px;inset-inline-end:8px;z-index:1;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;border:1.5px solid var(--control-edge);background:var(--surface-raised);color:var(--accent-ink)}
+.dl-bag__open .ico{width:22px;height:22px}
+.dl-strip-sheet{width:min(1240px,calc(100vw - 48px))}
+.dl-strip-sheet .dl-bags{grid-template-columns:repeat(auto-fill,minmax(178px,1fr))}
+.dl-strip-sheet section>h2{flex-wrap:wrap;row-gap:6px}
+@media (max-width:1100px){.dl-strip-sheet .dl-board{grid-template-columns:minmax(0,1fr)}}
+[dir=rtl] .dl-lane__w :is(b,small){line-height:1.65}
+[dir=rtl] .dl-lane__w{gap:10px;padding-block:6px}
+[dir=rtl] .tk-drawer[data-delivery] .tk-drawer__f .tk-btn{line-height:1.6;padding-block:6px}
+[dir=rtl] .dl-prev{line-height:1.6}

@@ -16,7 +16,7 @@ import { DELIVERY_START, deliveryOffered } from '../delivery/shared/intake-model
 // After the details, a new device draft holds them (its id is the new order's) and the order screen opens on it.
 
 /** Writes the new order's draft (empty cart with its details) and returns its route. */
-export async function startOrder(o: { drafts: DraftStore; device_id: string; staff_id: string; order_type: Exclude<OrderType, 'dine_in'>; details: Pick<Cart, 'takeaway' | 'parking' | 'delivery'>; nowMs: number; newId?: () => string }): Promise<string> {
+export async function startOrder(o: { drafts: DraftStore; device_id: string; staff_id: string; order_type: Exclude<OrderType, 'dine_in'>; details: Pick<Cart, 'takeaway' | 'parking' | 'delivery' | 'adds_to'>; nowMs: number; newId?: () => string }): Promise<string> {
   const draft_id = (o.newId ?? newUlid)();
   const cart: Cart = { lines: [], ...o.details };
   await o.drafts.put({ draft_id, device_id: o.device_id, staff_id: o.staff_id, order_type: o.order_type, cart, updated_at: o.nowMs, held: false }).catch(() => undefined);

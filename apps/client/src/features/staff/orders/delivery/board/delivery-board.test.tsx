@@ -260,15 +260,14 @@ describe('[12 v1.5 §8, DR-1, DR-2, DR-5, DR-15, 12-Q45; tests 75, 79] the board
     ),
   });
 
-  it('the card: D-number, first name, items, address and phone; Back for n min; ready in n min', async () => {
+  it('the card: D-number, full name (QA bug 21: callers ask by name, DR-1 sends it full), items, address and phone; Back for n min; ready in n min', async () => {
     const h = harness({ board: () => ({ ok: true, data: rich() }) });
     await render(h);
     const card = q('[data-order="D16"]')!.textContent!;
     expect(card).toContain('D16');
-    expect(card).toContain('Rania · 4 items');
+    expect(card).toContain('Rania Khan · 4 items');
     expect(card).toContain('House 12, Street 4, near the mosque');
     expect(card).toContain('0300 1234567');
-    expect(card).not.toContain('Khan');
     expect(q('[data-order="D11"]')!.textContent).toContain('Back for 12 min');
     expect(q('.dl-kit [data-order="D22"]')!.textContent).toContain('ready in 4 min');
   });
@@ -404,5 +403,96 @@ describe('[12 v1.5 §8 Board, DR-2] the rider-lane time axis', () => {
       m!.unmount();
       m = null;
     }
+  });
+});
+
+// 12 delivery QA ui (owner QA 2026-12-20, bugs 15, 19, 21; 12 v1.6 §8 Board "late red"): a late kitchen card says so,
+// the kitchen estimate turns into "n min behind" instead of vanishing, a paused area shows on the board, "No rider is in
+// yet" reads as a warning, the find result is one compact strip
+describe('[12 v1.6 §8 Board; QA bugs 15, 19, 21] kitchen cards, paused areas, the no-rider warning', () => {
+  const kitchenBoard = (): DeliveryBoardData => ({
+    deliveries: [
+      d('D30', { ready: { points_ready: 0, points: 1 }, late: true, promised_at: NOW - 31 * MIN, customer_name: 'QA One' }),
+      d('D31', { ready: { points_ready: 0, points: 1 }, ready_eta_ms: NOW - 3 * MIN }),
+      d('D32', { ready: { points_ready: 0, points: 1 }, ready_eta_ms: NOW + 6 * MIN }),
+    ],
+    riders: [],
+    paused_areas: [{ area_id: 'A4', until_ms: NOW + 60 * MIN }],
+  });
+
+  it('a late kitchen card is marked "Late n min"; the full name shows', async () => {
+    await render(harness({ board: () => ({ ok: true, data: kitchenBoard() }) }));
+    const card = q('.dl-kit [data-order="D30"]')!;
+    expect(card.className).toContain('dl-k--late');
+    expect(card.textContent).toContain('Late 31 min');
+    expect(card.textContent).toContain('QA One');
+    expect(q('.dl-kit [data-order="D32"]')!.className).not.toContain('dl-k--late');
+  });
+
+  it('past its ready estimate a card says how far behind the kitchen is; before it, "ready in"', async () => {
+    await render(harness({ board: () => ({ ok: true, data: kitchenBoard() }) }));
+    expect(q('.dl-kit [data-order="D31"] [data-ready-behind]')!.textContent).toBe('Kitchen 3 min behind');
+    expect(q('.dl-kit [data-order="D32"]')!.textContent).toContain('ready in 6 min');
+  });
+
+  it('a paused area shows on the board until when', async () => {
+    await render(harness({ board: () => ({ ok: true, data: kitchenBoard() }) }));
+    expect(q('.dl-paused')!.getAttribute('role')).toBe('status');
+    expect(q('.dl-paused')!.textContent).toContain('Old Town paused until');
+  });
+
+  it('"No rider is in yet" is a warning banner', async () => {
+    await render(harness({ board: () => ({ ok: true, data: kitchenBoard() }) }));
+    const idle = qa('.dl-road .dl-idle').find((e) => e.textContent!.includes('No rider is in yet'))!;
+    expect(idle.className).toContain('dl-idle--warn');
+    expect(idle.getAttribute('role')).toBe('status');
+  });
+});
+
+// 12 delivery QA ui (owner QA round 2, bug 37): "No rider is in yet" showed while Asad was marked in and on the road.
+// With riders in but none free the board says every rider is out; the "mark riders in" text only when nobody is in.
+describe('[12 v1.6 §8 Board, DR-15; QA bug 37] no free rider vs no rider in', () => {
+  it('riders in, all on a trip → "Every rider is out", not "No rider is in yet"', async () => {
+    const data: DeliveryBoardData = {
+      deliveries: [d('D14', { state: 'out', rider: { staff_id: 'S_A', name: 'Asad' }, trip_id: 'T9' })],
+      riders: [
+        { staff_id: 'S_A', name: 'Asad', state: 'out', in_since: NOW - 60 * MIN, out_deliveries: 1, out_since: NOW - 5 * MIN, trip: { trip_id: 'T9', dispatched_at: NOW - 5 * MIN, stops: [{ order_id: 'D14', token_label: 'D14', area_name: 'DHA', promised_at: NOW + 20 * MIN, state: 'out' }], back_by: NOW + 30 * MIN } },
+        { staff_id: 'S_K', name: 'Kashif', state: 'not_in', out_deliveries: 0 },
+      ],
+    };
+    await render(harness({ board: () => ({ ok: true, data }) }));
+    const road = q('.dl-road')!.textContent!;
+    expect(road).not.toContain('No rider is in yet');
+    expect(road).toContain('Every rider is out');
+  });
+
+  it('nobody in → "No rider is in yet"', async () => {
+    const data: DeliveryBoardData = { deliveries: [], riders: [{ staff_id: 'S_K', name: 'Kashif', state: 'not_in', out_deliveries: 0 }] };
+    await render(harness({ board: () => ({ ok: true, data }) }));
+    expect(q('.dl-road')!.textContent).toContain('No rider is in yet');
+  });
+});
+
+// 12 delivery QA ui (owner QA round 2, bug 38): a Ready bag's tap picks it for a trip, so it needs its own way into
+// the delivery — an "Open" button on the bag (a came-back bag too); a pick still toggles
+describe('[12 v1.6 §8 Board; QA bug 38] ready and came-back bags open without search', () => {
+  it('a pickable Ready bag has Open (opens the drawer); tapping the bag still picks it', async () => {
+    await render(harness(), { renderDrawer: (id) => <i data-drawer={id} /> });
+    const open = q('[data-open-bag="D17"]')!;
+    expect(open.getAttribute('aria-label')).toBe('Open D17');
+    m!.click(open);
+    expect(q('[data-drawer="D17"]')).not.toBeNull();
+    expect(q('[data-order="D17"]')!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a came-back bag opens too', async () => {
+    await render(harness(), { renderDrawer: (id) => <i data-drawer={id} /> });
+    m!.click(q('[data-open-bag="D11"]'));
+    expect(q('[data-drawer="D11"]')).not.toBeNull();
+  });
+
+  it('no drawer slot → no Open button', async () => {
+    await render(harness());
+    expect(q('[data-open-bag]')).toBeNull();
   });
 });

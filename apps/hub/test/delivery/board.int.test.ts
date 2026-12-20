@@ -163,6 +163,7 @@ describe('[12 Q1, test 34] delivery-board', () => {
     const rows = new Map(board().body.data.deliveries.map((x) => [x.order_id, x]));
     expect(rows.get(a.order_id)).toMatchObject({ state: 'delivered', rider: { staff_id: 'S_D_RIDER', name: 'Bilal' }, trip_id, late: false });
     expect(rows.get(b.order_id)).toMatchObject({ state: 'came_back', came_back_reason: 'wrong_address' });
+    expect(board(true).body.data.deliveries.find((x) => x.order_id === b.order_id)).toMatchObject({ came_back_note: null }); // 12 delivery QA ui (bug 35): no note typed
     expect(rows.get(c.order_id)).toMatchObject({ state: 'out', rider: { staff_id: 'S_D_RIDER', name: 'Bilal' } });
     // ⚠️ Changed by 12 v1.5 DR-2, DR-15 (test 62): every rider of the day — the trip's stops in dispatch order, back-by, to hand in
     const riders = board(true).body.data.riders; // a Delivery-screen device: rider cash (DR-2, F-m1)
@@ -228,6 +229,22 @@ describe('[12 Q1, test 34] delivery-board', () => {
   });
 
   // ⚠️ 12 v1.5 DR-1, DR-5, DR-15 (tests 61, 62, 65, 79)
+  // 12 delivery QA ui (owner QA round 2, bug 35; 12 v1.6 §8 drawer, D-4): the note typed for "Other" is shown with the
+  // came-back delivery — on a Delivery-screen device only (DR-1, as the address), in the same KEYS statement
+  it('[QA bug 35] a came-back delivery carries its typed note on a delivery-screen device; another device none', async () => {
+    const a = await placed();
+    cookAndReady(a.order_id);
+    const trip_id = ulid();
+    ok(await h.call(desk(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true }));
+    ok(await h.call(desk(), 'DispatchTrip', { trip_id, rider_staff_id: 'S_D_RIDER', order_ids: [a.order_id] }));
+    ok(await h.call(desk(), 'MarkDeliveryCameBack', { order_id: a.order_id, trip_id, came_back_id: ulid(), reason: 'other', note: 'Gate locked, nobody home' }));
+    const full = (await h.query(desk(), 'delivery-board', {})).body.data as DeliveryBoard;
+    expect(full.deliveries.find((x) => x.order_id === a.order_id)).toMatchObject({ state: 'came_back', came_back_reason: 'other', came_back_note: 'Gate locked, nobody home' });
+    const plain = signInOn(h.hub, 'S_D_ONLY', pairDevice(h.hub, { type: 'cashier_kiosk', name: 'Till 8', profile: { access: 'everyone', screens: ['takeaway', 'cashier'] } })) as unknown as Who;
+    const masked = (await h.query(plain, 'delivery-board', {})).body.data as DeliveryBoard;
+    expect(masked.deliveries.find((x) => x.order_id === a.order_id)).not.toHaveProperty('came_back_note');
+  });
+
   it('[61] a delivery-screen device gets name, phone, address, landmark, items, placer, came-back time, ready estimate, tender change; another device none; paused areas; a rider not in', async () => {
     const r = await h.call(desk(), 'SubmitOrder', {
       order_id: ulid(),

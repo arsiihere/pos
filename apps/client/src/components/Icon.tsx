@@ -132,6 +132,8 @@ const PATHS = {
   back: <path d="M15 5l-7 7 7 7" />,
   forward: <path d="M9 5l7 7-7 7" />,
   chevron: <path d="M6 9.5l6 6 6-6" />,
+  // 12 delivery QA ui (bug 2): an up chevron for "Move up" in a stacked list (chevron is the down one)
+  'chevron-up': <path d="M6 14.5l6-6 6 6" />,
   wifi: (
     <>
       <path d="M2.5 8.5a14 14 0 0 1 19 0" />

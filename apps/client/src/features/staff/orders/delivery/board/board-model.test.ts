@@ -84,6 +84,7 @@ describe('[12 v1.4 §8 Board] buildBoard', () => {
           { order_id: 'D10', token_label: 'D10', done: true, late: false, promised_at: NOW - 5 * MIN },
           { order_id: 'D13', token_label: 'D13', done: false, late: false, promised_at: NOW + 10 * MIN },
         ],
+        earlier: [], // 12 delivery QA ui (bug 41): no earlier trip on a round-1 rider
         to_collect_minor: 200_000,
       },
     ]);

@@ -533,6 +533,8 @@ Permit misuse → `409 DELIVERY_PERMIT_INVALID { alert_id, reason: 'used' | 'oth
 | Q2 | `rider-cash` | `settle-rider-cash` | **5** (H4-m5): the rider's OUT / DELIVERED keys (≤ 60) + `area_name`; `keyCashDue` + `closeBlockers` batch; open floats; open receivables + day's Σ short | `{ riders: [{ staff_id, name, out_since, out_now, deliveries: [{ order_id, bill_id (null before a bill exists), token_label, state, door_dues: [{ mode_ids, due_minor }] (the slip's door prices, same mode filter as R-6, 12-Q37), area_name, paid, cash_due_minor, delivered_at, blocker? }], came_back: [{ order_id, token_label, area_name, reason }], floats: [{ trip_id, float_minor, dispatched_at }], should_bring_minor, short_today_minor, receivables: [{ receivable_id, open_minor, business_date }] }] }` |
 | Q3 | `my-trips` (L) | the trip's rider | **2** | §6.4 |
 
+
+> ⚠️ v1.6 (QA 2026-12-20, owner QA round 2 bug 35, D-4): Q1 `deliveries[]` gains **`came_back_note`** (string | null) — the note typed with Came back ("Other" needs one), `delivery_texts` field `came_back_note` by the key's `came_back_id`; on a Delivery-screen device only (DR-1, as the address); read in the same KEYS statement (statement count unchanged). The drawer shows it with the reason.
 ### 6.4 Rider app (L)
 
 `apps/rider` (Capacitor, own package id, `app_releases`); pairing `device_type 'rider'` listed to one rider; the rider's PIN; #3 / #4 queueable and `checked-in-handler` (H-1); `X-Queued-At` ≥ `dispatched_at`; `my-trips` stored on the phone and wiped when the trip ends or on sign-out; conflicts → "The desk marked this order {state}". The dispatcher keeps the fallback (D-1).

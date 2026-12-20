@@ -30,6 +30,7 @@ SELECT k.bill_key, k.root_order_id, k.state, k.area_id, k.area_name, k.pay_plan,
        o.token, o.business_date, o.customer_name, o.phone, o.placed_by, o.placed_at,
        (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'address_text') AS address_text,
        (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'landmark') AS landmark,
+       (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.came_back_id AND t.field = 'came_back_note') AS came_back_note,
        (SELECT COALESCE(SUM(l.units - l.removed_units - l.voided_units), 0) FROM order_lines l JOIN delivery_orders d ON d.order_id = l.order_id
           WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND l.order_item_id <> k.charge_line_id AND l.line_kind IN ('item', 'deal')) AS items_count,
        (SELECT json_group_array(json_object('order_id', d.order_id, 'cancelled', d.cancelled, 'billed', d.billed))
@@ -77,6 +78,7 @@ interface KeyRow {
   placed_at: number;
   address_text: string | null;
   landmark: string | null;
+  came_back_note: string | null;
   items_count: number;
   orders_json: string;
   blacklisted: 0 | 1;
@@ -108,6 +110,8 @@ export interface BoardDelivery {
   placed_by_name?: string;
   placed_at?: number;
   came_back_at?: number | null;
+  /** 12 delivery QA ui (bug 35; D-4): the note typed when it came back ("Other" needs one); DR-1 device only */
+  came_back_note?: string | null;
   ready_eta_ms?: number | null;
   pays_with_minor?: number | null;
   change_minor?: number | null;
@@ -209,6 +213,7 @@ export function deliveryBoard(
               placed_by_name: nameOf(k.placed_by),
               placed_at: k.placed_at,
               came_back_at: k.came_back_at,
+              came_back_note: k.came_back_note,
               ready_eta_ms: readyEta(state, live.map((o) => o.order_id)),
               pays_with_minor: k.pays_with_minor,
               change_minor: k.pays_with_minor === null || paid ? null : Math.max(0, k.pays_with_minor - cash_due_minor),

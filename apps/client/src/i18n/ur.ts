@@ -4499,4 +4499,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'answer.short_owed': '{name} کے ذمے',
   'answer.short_loss': 'نقصان کے طور پر منظور',
   'answer.short_rider': 'رائیڈر',
+  // 12 delivery QA ui (owner QA 2026-12-20; 12 v1.6 §8 board, drawer)
+  'dl.board.ready_behind': 'کچن {n} منٹ پیچھے',
+  'dl.board.paused': '{area} {t} تک بند',
+  'dd.order_note': 'آرڈر نوٹ: {note}',
+  'dl.board.earlier': 'پہنچا دیا، حساب باقی:',
+  'dl.board.all_out': 'سب رائیڈر باہر ہیں۔ ایک کے واپس آنے تک بیگ یہیں رہیں گے۔',
+  'dl.board.open_bag': '{d} کھولیں',
+  'dd.ch.no_change': 'کوئی تبدیلی نہیں: چارج پہلے ہی {x} ہے',
 };

@@ -46,6 +46,8 @@ export interface RiderLane {
   behind_min: number | null;
   /** the trip's stops in dispatch order (DR-2), else the lane's keys by promise */
   stops: LaneStop[];
+  /** 12 delivery QA ui (bug 41): DELIVERED keys of an earlier trip, still to settle — kept off the open trip's axis */
+  earlier: LaneStop[];
   /** Σ cash due of the lane's keys (Q1 `cash_due_minor`) */
   to_collect_minor: number;
   /** DR-2: cash due of his OUT / DELIVERED keys + open floats; null on a round-1 Q1 */
@@ -96,8 +98,17 @@ export function lateMin(x: Pick<BoardDelivery, 'late' | 'promised_at'>, nowMs: n
   return Math.max(0, Math.floor((nowMs - x.promised_at) / 60_000));
 }
 
+/**
+ * 12 delivery QA ui (owner QA round 2, bug 31): Q1's `late` is the hub's flag when the board was read (WAITING or OUT and
+ * now > promise, hub `delivery/queries/board.ts`). The board's clock ticks, so the same rule is applied at the tick —
+ * a delivery turns late on an open board without a refresh. Never clears a hub `late`.
+ */
+export function withLate(list: readonly BoardDelivery[], nowMs: number): BoardDelivery[] {
+  return list.map((x) => (x.late || !((x.state === 'waiting' || x.state === 'out') && nowMs > x.promised_at) ? x : { ...x, late: true }));
+}
+
 export function buildBoard(data: DeliveryBoardData, o: { nowMs: number; travelMs: ReadonlyMap<string, number> }): BoardModel {
-  const list = [...data.deliveries].sort(byPromise);
+  const list = withLate(data.deliveries, o.nowMs).sort(byPromise);
   const waiting = list.filter((x) => x.state === 'waiting');
   const kitchenAll = waiting.filter((x) => !allReady(x));
   const later = kitchenAll.filter((x) => x.promised_at - o.nowMs > LATER_MS);
@@ -124,6 +135,7 @@ export function buildBoard(data: DeliveryBoardData, o: { nowMs: number; travelMs
       out_at: r?.trip?.dispatched_at ?? null,
       behind_min: back_by !== null && o.nowMs > back_by ? Math.floor((o.nowMs - back_by) / 60_000) : null,
       stops: [],
+      earlier: [],
       to_collect_minor: 0,
       to_hand_in_minor: r?.to_hand_in_minor ?? null,
     };
@@ -132,7 +144,11 @@ export function buildBoard(data: DeliveryBoardData, o: { nowMs: number; travelMs
   for (const x of road) {
     const r = x.rider!;
     const lane = lanesById.get(r.staff_id) ?? laneOf(r.staff_id, r.name);
-    lane.stops.push({ order_id: x.order_id, token_label: x.token_label, done: x.state === 'delivered', late: x.late, promised_at: x.promised_at });
+    const stop: LaneStop = { order_id: x.order_id, token_label: x.token_label, done: x.state === 'delivered', late: x.late, promised_at: x.promised_at };
+    // 12 delivery QA ui (bug 41; DR-2): a delivered key from an earlier trip is not a stop of the open trip
+    const trip = riderOf.get(r.staff_id)?.trip;
+    const earlier = trip !== undefined && x.state === 'delivered' && x.trip_id !== trip.trip_id && !trip.stops.some((s) => s.order_id === x.order_id);
+    (earlier ? lane.earlier : lane.stops).push(stop);
     lane.to_collect_minor += x.cash_due_minor;
     lanesById.set(r.staff_id, lane);
   }
@@ -190,6 +206,13 @@ export function firstName(name: string | null | undefined): string | null {
 export function backForMin(x: Pick<BoardDelivery, 'state' | 'came_back_at'>, nowMs: number): number | null {
   if (x.state !== 'came_back' || x.came_back_at === undefined || x.came_back_at === null) return null;
   return Math.max(0, Math.floor((nowMs - x.came_back_at) / 60_000));
+}
+
+/** 12 delivery QA ui (bug 21): whole minutes the kitchen is past its estimate ("Kitchen 3 min behind"); null when
+ *  unknown or not yet due — "ready in" does not just vanish when the estimate passes. */
+export function readyBehindMin(x: Pick<BoardDelivery, 'ready_eta_ms'>, nowMs: number): number | null {
+  if (x.ready_eta_ms === undefined || x.ready_eta_ms === null || x.ready_eta_ms > nowMs) return null;
+  return Math.floor((nowMs - x.ready_eta_ms) / 60_000);
 }
 
 /** DR-1: minutes until the kitchen's estimate, rounded up ("ready in 4 min"); null when unknown or due. */
