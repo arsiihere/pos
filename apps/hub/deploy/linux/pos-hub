@@ -1,0 +1,7 @@
+#!/bin/sh
+# 10 §3.2 A6h, §3.3: the operator command on Linux (/usr/bin/pos-hub). Sets the hub's folders and runs the launcher
+# in cli mode, which runs `hub.mjs <args>` of the build A6b picks (or `--build <version>`). Exit code = the hub's.
+POS_HUB_HOME=/var/lib/pos-hub
+POS_HUB_CONFIG=/etc/pos-hub/config.json
+export POS_HUB_HOME POS_HUB_CONFIG
+exec /usr/lib/pos-hub/launcher/node /usr/lib/pos-hub/launcher/launcher.mjs cli "$@"

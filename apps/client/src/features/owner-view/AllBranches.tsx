@@ -188,6 +188,12 @@ function BranchCard({ card, name, dated, onOpen }: { card: OwnerBranchCard; name
           {t(WHY[card.not_live])}
         </span>
       )}
+      {/* 07 v0.9.12 O-2: the hub's last good local or USB backup is over 30 h old (or missing) */}
+      {card.backup_alert && (
+        <span className="ov-card__p" data-backup-alert>
+          {t('owner_view.all.backup_alert')}
+        </span>
+      )}
       {card.business_day_id === null ? (
         // Q07-19 (v0.9.6 §20): a hub that never pushed is "Not synced yet". v0.9.8 §22 Q07-19: a card with no date
         // (business_date null: no day for what was asked, Today or Yesterday) is "No days yet · …, last heard h:mm";

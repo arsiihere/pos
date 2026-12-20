@@ -1,0 +1,35 @@
+<!--
+  10 §6.4 I-1, U3, A6, A5: the POS Hub Windows service. WinSW 2.12.0 (WinSW-x64.exe, pinned by winsw.sha256), installed
+  by PosHubSetup.iss as C:\Program Files\PosHub\pos-hub-service.exe beside this file (pos-hub-service.xml).
+  It runs the launcher (A6a `run`) with the launcher's own Node copy; the launcher picks and spawns the hub build.
+  %BASE% = the folder of pos-hub-service.exe. Every value is expanded by WinSW from the service's environment.
+  The account is set after `install` by the installer: sc.exe config PosHub obj= "NT SERVICE\PosHub" (spike S2: works,
+  no LocalSystem fallback). WinSW 2.12.0 has no pre-shutdown element (HA5-9): the shutdown time comes from
+  WaitToKillServiceTimeout = 30000, set by the installer.
+-->
+<service>
+  <id>PosHub</id>
+  <name>POS Hub</name>
+  <description>Restaurant POS hub (orders, billing, printing) for this branch's devices.</description>
+  <executable>%BASE%\launcher\pos-hub-launcher.exe</executable>
+  <arguments>"%BASE%\launcher\launcher.mjs" run</arguments>
+  <workingdirectory>%ProgramData%\PosHub</workingdirectory>
+  <!-- §7.5: POS_HUB_HOME (new) and POS_HUB_CONFIG are set by the service and by pos-hub.cmd -->
+  <env name="POS_HUB_HOME" value="%ProgramData%\PosHub"/>
+  <env name="POS_HUB_CONFIG" value="%ProgramData%\PosHub\config.json"/>
+  <startmode>Automatic</startmode>
+  <!-- A6: any exit of the launcher is followed by a start 2 s later, no start limit (this single element repeats,
+       WrapperService.cs OnProcessCompleted); exit 0 only after a stop request (A4), so never restarted then -->
+  <onfailure action="restart" delay="2 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <!-- stop: WinSW sends Ctrl+C (the launcher sees SIGINT, A5) to the launcher first; the launcher sends IPC stop to the
+       hub and waits (A6a step 4, its own 30 s kill); WinSW kills what is left after 30 s -->
+  <stopparentprocessfirst>true</stopparentprocessfirst>
+  <stoptimeout>30 sec</stoptimeout>
+  <!-- logs: the launcher's and the hub's stdout / stderr, rolled by size, 10 MB × 8, in ProgramData\PosHub\logs -->
+  <logpath>%ProgramData%\PosHub\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

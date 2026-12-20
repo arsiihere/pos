@@ -1,13 +1,12 @@
 /// <reference types="node" />
-import { statSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { applyEvent, initialEngineState, type EngineState } from '@pos/engine';
 import QRCode from 'qrcode';
 import { issueAdminBootstrap } from '../auth/bootstrap-tokens.js';
 import { loadHubConfig } from '../config/load.js';
-import { DEFAULT_CONFIG_PATH, isProvisioned } from '../config/schema.js';
+import { isProvisioned } from '../config/schema.js';
 import { openDb } from '../db/connection.js';
+import type { Host } from '../host/types.js';
 import { createAuthGeneration } from '../engine-host/auth-generation.js';
 import { createStateHolder } from '../engine-host/state-holder.js';
 import { createWriter } from '../engine-host/writer.js';
@@ -21,14 +20,20 @@ export async function runIssueAdminBootstrap(o: {
   configPath: string;
   wallNow: () => number;
   monoNow: () => number;
-  uid: number;
+  host: Host;
   out: NodeJS.WritableStream;
+  /** 10 A24-S S8: `--reason restore` — issued_by 'restore'; the link with localhost and the restored advertised_host */
+  reason?: 'cli' | 'restore';
 }): Promise<{ url: string; expires_at: number }> {
   const config = loadHubConfig(o.configPath);
   if (!isProvisioned(config) || config.provisioned === undefined || config.advertised_host === undefined) {
     throw new Error('run setup instead');
   }
-  if (o.uid !== statSync(config.data_dir).uid) throw new Error(`refusing to run as uid ${o.uid}`);
+  // 10 A1, A6h (row H-2): Linux = the owner of data_dir; Windows = an elevated Administrator (or the service account)
+  if (!(await o.host.isHubOperator('issue-admin-bootstrap', { dataDir: config.data_dir }))) {
+    throw new Error('refusing to run: not the hub operator');
+  }
+  // 10 A3g: the live DB of a provisioned hub; missing or 0 bytes → db_missing, nothing created
   const db = openDb(join(config.data_dir, 'hub.sqlite'));
   try {
     const row = db
@@ -55,9 +60,17 @@ export async function runIssueAdminBootstrap(o: {
       publish: () => undefined,
     });
     registerAccessReconcile({ projections, writer, clock });
-    const issued = writer.run((tx) => issueAdminBootstrap(tx, 'cli', { clock, ids, secrets: cryptoSecrets })).result;
+    const reason = o.reason ?? 'cli';
+    const issued = writer.run((tx) => issueAdminBootstrap(tx, reason, { clock, ids, secrets: cryptoSecrets })).result;
     const url = `http://${config.advertised_host}:${config.http_port}/admin/bootstrap#t=${issued.token}`;
     const qr = await QRCode.toString(url, { type: 'terminal', small: true });
+    if (reason === 'restore') {
+      // 10 A24-S S8: only the hosts the hub accepts (M45): localhost and the restored advertised_host
+      o.out.write(`http://localhost:${config.http_port}/admin/bootstrap#t=${issued.token}\n`);
+      if (!o.host.listOwnIPv4().includes(config.advertised_host)) {
+        o.out.write(`${config.advertised_host} is not an address of this PC: use Admin → Change settings to choose one (A25)\n`);
+      }
+    }
     o.out.write(`${url}\n${new Date(issued.expires_at).toISOString()}\n${qr}`);
     return { url, expires_at: issued.expires_at };
   } finally {
@@ -65,17 +78,3 @@ export async function runIssueAdminBootstrap(o: {
   }
 }
 
-const entry = process.argv[1];
-if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
-  runIssueAdminBootstrap({
-    configPath: process.env.POS_HUB_CONFIG ?? DEFAULT_CONFIG_PATH,
-    wallNow: Date.now,
-    monoNow: () => performance.now(),
-    uid: process.getuid!(),
-    out: process.stdout,
-  }).catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : 'issue-admin-bootstrap failed';
-    process.stderr.write(`${message}\n`);
-    process.exit(1);
-  });
-}

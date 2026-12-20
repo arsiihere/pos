@@ -1,0 +1,26 @@
+# 10 §6.4 I-4, A6, A6a, A24-L, §7.5: the hub service runs the launcher (installed by deploy/linux/install.sh).
+# The launcher runs as the hub user and spawns the hub (A6a); root never runs hub code. Exit 0 = a stop: not
+# restarted; any other exit (3 = restart requested, 1, …) → started again after 2 s, without a start limit (A6).
+# SIGTERM reaches the launcher (one IPC stop to its child, 30 s, A6a step 4) and the hub (its own A5 stop);
+# TimeoutStopSec covers the launcher's 30 s window.
+[Unit]
+Description=POS hub (launcher)
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=poshub
+Group=poshub
+Environment=POS_HUB_CONFIG=/etc/pos-hub/config.json
+Environment=POS_HUB_HOME=/var/lib/pos-hub
+ExecStart=/usr/lib/pos-hub/launcher/node /usr/lib/pos-hub/launcher/launcher.mjs run
+Restart=on-failure
+RestartSec=2
+KillMode=control-group
+KillSignal=SIGTERM
+TimeoutStopSec=35
+
+[Install]
+WantedBy=multi-user.target

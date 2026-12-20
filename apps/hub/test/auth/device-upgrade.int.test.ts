@@ -6,13 +6,14 @@ import { LISTED_ONLY_PERMISSIONS, MONEY_PERMISSIONS, type Permission } from '@po
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deviceProfile } from '../../src/auth/device-profile';
 import { upgradeDevices } from '../../src/auth/device-upgrade';
-import { boot, type BootHandle } from '../../src/lib/boot';
+import { type BootHandle } from '../../src/lib/boot';
 import { ALI, directoryWith } from '../helpers/device-access';
 import { PIN } from '../helpers/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 // 05a §5.3, §6.10 (plan task 28): the upgrade boot step — after the projection catch-up, before listen; 1 read, one
 // writer.run appending one DeviceProfileSet { cause: 'upgrade', needs_review: true, profile_version: 1 } per unrevoked
@@ -93,7 +94,7 @@ describe('[05a §5.3, §6.10] upgrade boot step', () => {
     const cfg = writeConfig();
     cleanups.push(cfg.cleanup);
     const start = (): Promise<BootHandle> =>
-      boot({ configPath: cfg.path, wallNow: () => 1_761_000_000_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+      bootProvisioned({ configPath: cfg.path, wallNow: () => 1_761_000_000_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
 
     // boot 1: devices paired before 05a (rows with no profile), as the old pairing paths left them
     const first = await start();
@@ -151,7 +152,7 @@ describe('[05a §5.3, §6.10] upgrade boot step', () => {
     const cfg = writeConfig();
     cleanups.push(cfg.cleanup);
     const start = (): Promise<BootHandle> =>
-      boot({ configPath: cfg.path, wallNow: () => 1_761_000_000_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+      bootProvisioned({ configPath: cfg.path, wallNow: () => 1_761_000_000_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
     const first = await start();
     const h1 = asHub(first);
     const kiosk = pairDevice(h1, { type: 'cashier_kiosk', name: 'Counter' }).deviceId;

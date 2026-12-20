@@ -69,7 +69,7 @@ export function startPrintWorker(deps: HubDeps, log: PrintWorkerLog): () => void
     pass: (now) => guarded(log, 'pass', [() => status.hooks.pass(now), () => fallback.pass(now)]),
     noTicket: (job, at) => guarded(log, 'noTicket', [() => noTicket(job, at)]),
   };
-  const worker = createPrintWorker({ db: deps.db, state: deps.state, clock: deps.clock, hooks, log });
+  const worker = createPrintWorker({ db: deps.db, state: deps.state, clock: deps.clock, usbChild: deps.host.usbPrinter.supported, hooks, log }); // 10 A3b
   worker.start();
   return () => {
     worker.stop();

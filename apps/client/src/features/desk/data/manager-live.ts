@@ -469,6 +469,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       // ⚠️ 05 v1.0.70 QA12-2: + the day report's print (the done screen follows it to Printed / Not printed)
       return ok(z === undefined ? null : { z_no: z.z_no, print: z.print });
     },
+    backupStatus: () => api.backupStatus(), // 05 v1.0.97 B-2
   };
 }
 

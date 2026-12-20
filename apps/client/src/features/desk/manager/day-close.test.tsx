@@ -485,6 +485,116 @@ describe('[05 v1.0.43 DU-24; D-14] all green → type CLOSE (frames DayCloseRead
   });
 });
 
+// 05 v1.0.97 B-2 (10 v0.20 row B-2, A19, A22a, §4.2 GET /backup/status; T13 HA17-9): after the close the done screen
+// reads the backup state and shows one of the four texts as B-2 words them; "running" is read again until it ends. The
+// day close itself never waits for the backup: the done screen is up before the first read answers.
+describe('[05 v1.0.97 B-2; 10 row B-2] the day-close result shows the backup state', () => {
+  type Status = Awaited<ReturnType<ManagerData['backupStatus']>>;
+  const st = (state: 'running' | 'due' | 'done' | 'local_only' | 'failed', reason: string | null = null): Status => ({ ok: true, data: { state, reason, local_at: null, usb_at: null } });
+  async function closeWith(answers: () => Status | Promise<Status>, button = 'Close day 28 Nov · print day report') {
+    data.setScenario('ready');
+    const reads: number[] = [];
+    const hub: ManagerData = { ...data, backupStatus: async () => (reads.push(1), answers()) };
+    await screen({ with: hub });
+    typeInto($('.dk-fld input') as HTMLInputElement, 'CLOSE');
+    m.click(m.button(button));
+    await flush(10);
+    return reads;
+  }
+  const backup = () => $('[data-backup]');
+
+  it('running → "Backup running — do not switch off the PC", read again every 2 s until done → "Backup done: you may switch off"; then no more reads', async () => {
+    let now: Status = st('running');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const reads = await closeWith(() => now);
+      expect(backup()!.dataset['backup']).toBe('running');
+      expect(backup()!.textContent).toBe('Backup running — do not switch off the PC');
+      const first = reads.length;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2_100)));
+      await flush(4);
+      expect(reads.length).toBe(first + 1);
+      expect(backup()!.textContent).toBe('Backup running — do not switch off the PC');
+      now = st('done');
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2_100)));
+      await flush(4);
+      expect(backup()!.dataset['backup']).toBe('done');
+      expect(backup()!.textContent).toBe('Backup done: you may switch off');
+      const settled = reads.length;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+      await flush(4);
+      expect(reads.length).toBe(settled);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('10 v0.22 BR-23: due → "Backup not made since closing" (a warning, never "you may switch off")', async () => {
+    await closeWith(() => st('due'));
+    expect(backup()!.dataset['backup']).toBe('due');
+    expect(backup()!.className).toContain('tk-banner--warn');
+    expect(backup()!.textContent).toBe('Backup not made since closing');
+  });
+
+  it('local_only names the USB reason in words: "Backup saved on this PC. USB failed: no USB stick found. You may switch off and tell the manager"', async () => {
+    await closeWith(() => st('local_only', 'not_found'));
+    expect(backup()!.dataset['backup']).toBe('local_only');
+    expect(backup()!.textContent).toBe('Backup saved on this PC. USB failed: no USB stick found. You may switch off and tell the manager');
+  });
+
+  it('local_only with a reason the screen has no words for: the code as words, never the raw code', async () => {
+    await closeWith(() => st('local_only', 'eio_error'));
+    expect(backup()!.textContent).toBe('Backup saved on this PC. USB failed: Eio error. You may switch off and tell the manager');
+  });
+
+  it('failed → "Backup failed: do not switch off, call support" (no support number set); with VITE_SUPPORT_PHONE the number is added', async () => {
+    await closeWith(() => st('failed', 'disk_full'));
+    expect(backup()!.dataset['backup']).toBe('failed');
+    expect(backup()!.getAttribute('role')).toBe('alert');
+    expect(backup()!.textContent).toBe('Backup failed: do not switch off, call support');
+    m.unmount();
+    m = mount();
+    vi.stubEnv('VITE_SUPPORT_PHONE', '0300 1234567');
+    try {
+      await closeWith(() => st('failed', 'disk_full'));
+      expect(backup()!.textContent).toBe('Backup failed: do not switch off, call support on 0300 1234567');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('the close never waits for the backup: the done screen is up while the first read is still out, with no backup line yet', async () => {
+    let answer: (s: Status) => void = () => undefined;
+    await closeWith(() => new Promise<Status>((r) => (answer = r)));
+    expect($('.tk-empty b')!.textContent).toBe('Day 28 Nov closed · DR-0214');
+    expect(backup()).toBeNull();
+    answer(st('done'));
+    await flush(4);
+    expect(backup()!.textContent).toBe('Backup done: you may switch off');
+  });
+
+  it('the hub refuses the read (an api answer) → no backup line and no more reads; the done screen stays', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const reads = await closeWith(() => ({ ok: false, error: { kind: 'api', status: 403, code: 'PERMISSION_DENIED', details: {} } }));
+      expect(backup()).toBeNull();
+      const n = reads.length;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(6_000)));
+      await flush(4);
+      expect(reads.length).toBe(n);
+      expect($('.tk-empty b')!.textContent).toBe('Day 28 Nov closed · DR-0214');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Urdu: the USB-failed state and its reason in Urdu', async () => {
+    setLanguage('ur');
+    await closeWith(() => st('local_only', 'not_found'), 'دن 28 Nov بند کریں · رپورٹ پرنٹ');
+    expect(backup()!.textContent).toBe('بیک اپ اس کمپیوٹر پر محفوظ ہو گیا۔ USB ناکام: USB اسٹک نہیں ملی۔ آپ کمپیوٹر بند کر سکتے ہیں اور مینیجر کو بتائیں');
+  });
+});
+
 describe('[05 v1.0.43 DU-29] Urdu RTL (frame DayCloseUrdu)', () => {
   it('the drawn texts from the Urdu table', async () => {
     setLanguage('ur');

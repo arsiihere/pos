@@ -1,0 +1,18 @@
+{
+  "event_id": "01J00000000000000000000001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1766100000000,
+  "recorded_at": 1766100000000,
+  "actor_id": null,
+  "device_id": "hub",
+  "seq": 4211,
+  "stream_type": "hub",
+  "stream_id": "01J00000000000000000000003",
+  "event_type": "BackupFailed",
+  "payload": {
+    "destination": "usb",
+    "reason": "not_found"
+  }
+}

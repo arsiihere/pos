@@ -78,6 +78,8 @@ export interface PrintWorkerOptions {
   clock: Clock;
   timers?: PrintTimers;
   transportFor?: TransportFor;
+  /** ⚠️ 10 A3b (P-0): false on a Windows hub: a `usb` row is never forked, its sends fail at once (default true) */
+  usbChild?: boolean;
   hooks?: PrintWorkerHooks;
   log?: PrintWorkerLog;
 }
@@ -114,6 +116,9 @@ interface PrinterState {
 }
 
 const STALE_KINDS = new Set(['cancel', 'first', 'coming_up']);
+
+/** 10 A3b: a `usb` row on a Windows hub: every send fails at once, nothing forked or opened */
+const USB_NOT_ON_HOST: SendResult = { ok: false, error: 'connect_failed', detail: 'usb_not_supported_on_host', wrote: false };
 
 /**
  * 03c §3.7 (05 row P-5): `fn(db, ref)` → the text that replaces the block, or null when there is no row (→ `last4`;
@@ -267,6 +272,11 @@ export function createPrintWorker(o: PrintWorkerOptions): PrintWorker {
     if (st.transport !== null && st.key === key) return st.transport;
     st.transport?.close();
     const p: TransportPrinter = { printer_id: row.printer_id, connection: row.connection, address: row.address };
+    if (row.connection === 'usb' && o.usbChild === false) {
+      st.transport = { send: async () => USB_NOT_ON_HOST, close: () => undefined };
+      st.key = key;
+      return st.transport;
+    }
     st.transport =
       o.transportFor?.(p) ??
       (row.connection === 'lan'

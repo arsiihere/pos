@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createLinuxHost } from '../../src/host/linux';
 import { hostChoices } from '../../src/lib/net';
 import { EN, UR } from '../../src/lib/strings';
 import { setupPage } from '../../src/setup/page';
@@ -19,7 +20,7 @@ async function advanceUntil(page: PageSandbox, done: () => boolean): Promise<voi
 }
 
 describe('setup page', () => {
-  it('[00 §10 #137] M85 address tiles: own IPv4 only, link-local and internal removed, cable first', () => {
+  it('[00 §10 #137] M85 address tiles: own IPv4 only, link-local and internal removed, cable first', async () => {
     const choices = hostChoices({
       lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true, netmask: '255.0.0.0', mac: '', cidr: null }],
       wlp2s0: [
@@ -30,7 +31,7 @@ describe('setup page', () => {
         { address: '169.254.3.3', family: 'IPv4', internal: false, netmask: '255.255.0.0', mac: '', cidr: null },
         { address: '192.168.0.107', family: 'IPv4', internal: false, netmask: '255.255.255.0', mac: '', cidr: null },
       ],
-    });
+    }, await createLinuxHost().nicKind());
     expect(choices).toEqual(CHOICES);
   });
 
@@ -196,5 +197,29 @@ describe('setup page', () => {
     expect(english.documentElement).toMatchObject({ lang: 'en', dir: 'ltr' });
     const override = await runPage(setupPage(CHOICES), { fetch, search: '?lang=en', language: 'ur-PK', local: { 'pos-lang': 'ur' } });
     expect(override.documentElement.lang).toBe('en');
+  });
+});
+
+// 10 §8, A30 (task 13): the hub checks on /setup, read from /health at load; a hub that does not answer shows none.
+describe('[10 A30] setup page: hub checks', () => {
+  it('lists each row with its level and detail; none → the panel stays hidden', async () => {
+    const rows = [
+      { id: 'firewall_rule', level: 'red', detail: 'firewall rule "POS Hub" missing' },
+      { id: 'cable_link', level: 'green', detail: 'enp1s0 (cable)' },
+    ];
+    const page = await runPage(setupPage(CHOICES), {
+      fetch: (url) => (url === '/health' ? Promise.resolve(jsonResponse(200, { data: { status: 'setup', host_checks: rows } })) : Promise.reject(new TypeError('unexpected'))),
+    });
+    await page.settle();
+    const box = page.byId('setup_checks');
+    expect(box.hidden).toBe(false);
+    const text = textOf(box);
+    expect(text).toContain(EN['admin.host.checks_title']);
+    expect(text).toContain(EN['admin.host.check.firewall_rule']);
+    expect(text).toContain('firewall rule "POS Hub" missing');
+    expect(text).toContain(EN['admin.host.level_red']);
+    const quiet = await runPage(setupPage(CHOICES), { fetch: () => Promise.reject(new TypeError('down')) });
+    await quiet.settle();
+    expect(quiet.byId('setup_checks').hidden).toBe(true);
   });
 });

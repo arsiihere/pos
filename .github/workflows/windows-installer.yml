@@ -1,0 +1,125 @@
+# 10 §6.4 I-1 / I-2 / I-3 (plan tasks 11, 11b): the Windows installer on a GitHub Windows runner with the REAL launcher
+# (src/launcher, bundled by package-hub.mjs as launcher\launcher.mjs). One job: two `--test` packages (build 1 and
+# build 2), PosHubSetup.iss compiled for each with Inno Setup 6 (preinstalled, spike S2); install build 1 silently
+# (the service runs the real `launcher run`, /health `setup`), the account, firewall, ACLs, seed; then the build 2
+# installer in upgrade mode runs the real `launcher upgrade`, whose question files the test answers (I-3, AD-8); the
+# same installer again (launcher.prev rule, HA17-10); uninstall and what stays; reinstall over the kept data.
+# v0.23 BR-42 (R2-3): also the RELEASE form: a `--build <deploy/BUILD>` package and PosHubSetup.iss without /DAllowTest,
+# installed on a clean ProgramData, provisioned through the real setup path against a stand-in cloud, then a boot
+# backup with no stick, a wrong-key restore by the operator, a USB backup onto a POSBACKUP VHD, a release repair.
+# Live checks L1 / L12 / L13 on the pilot mini PC (Windows 11, UAC, Defender on) stay.
+name: windows-installer
+
+# 10 v0.22 §13.4 BR-33 (R1-10): also on the module-10 build branches and the lane that changes the launcher / installer,
+# and on every PR into main that touches the hub, so merged code has been through Windows before the pilot.
+on:
+  push:
+    branches: ['lane-10/installer', 'spike/windows-*', 'spike/windows-installer-real', 'build/10-*', 'lane-10/r1-launcher', 'lane-10/r2-windows']
+  pull_request:
+    branches: ['main']
+    paths: ['apps/hub/**']
+  workflow_dispatch:
+
+concurrency:
+  group: windows-installer
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: '1'
+
+jobs:
+  installer:
+    name: windows installer (I-1, I-2)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - name: Module paths that differ only in case -> case-sensitive folders (spike W-1; the client build needs it on NTFS)
+        run: |
+          $files = @(git ls-files | Where-Object { $_ -match '\.(ts|tsx|js|jsx|mjs)$' -and $_ -notmatch '\.test\.' })
+          $groups = @($files | Group-Object { ($_ -replace '\.(ts|tsx|js|jsx|mjs)$', '').ToLower() } | Where-Object { @($_.Group | ForEach-Object { $_ -replace '\.(ts|tsx|js|jsx|mjs)$', '' } | Sort-Object -Unique -CaseSensitive).Count -gt 1 })
+          $dirs = @($groups | ForEach-Object { $_.Group } | ForEach-Object { Split-Path $_ -Parent } | Sort-Object -Unique)
+          foreach ($d in $dirs) {
+            $tmp = "$d.casefix"
+            Move-Item $d $tmp
+            New-Item -ItemType Directory $d | Out-Null
+            fsutil.exe file setCaseSensitiveInfo $d enable
+            Get-ChildItem -Force $tmp | Move-Item -Destination $d
+            Remove-Item $tmp
+          }
+      - uses: pnpm/action-setup@v6          # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @pos/client build
+      - name: Package the release hub folder (BR-42; --build = deploy/BUILD, clean tree, Node from nodejs.org)
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'pkg-release'
+          $build = (Get-Content apps/hub/deploy/BUILD).Trim()
+          git status --porcelain
+          node apps/hub/package-hub.mjs win32 --build $build --out $out
+          if ($LASTEXITCODE -ne 0) { throw "package-hub --build $build failed" }
+          $dir = (Get-ChildItem $out -Directory | Where-Object { $_.Name -like 'pos-hub-*-win32-x64' } | Select-Object -First 1).FullName
+          $m = Get-Content (Join-Path $dir 'manifest.json') -Raw | ConvertFrom-Json
+          if ($m.test) { throw "$dir is a test package" }
+          Write-Host "release package $dir version $($m.version) build $($m.build) test $($m.test)"
+          "PKGR_DIR=$dir" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "PKGR_VERSION=$($m.version)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Package two --test hub folders (build 1 and build 2) with the real launcher
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'pkg'
+          foreach ($n in 1, 2) {
+            node apps/hub/package-hub.mjs win32 --test --build $n --out $out
+            if ($LASTEXITCODE -ne 0) { throw "package-hub --test --build $n failed" }
+            $dir = Join-Path $out "pos-hub-0.$n.0-win32-x64"
+            foreach ($f in 'launcher\launcher.mjs', 'pos-hub.exe', 'hub.mjs', 'manifest.json') { if (-not (Test-Path (Join-Path $dir $f))) { throw "$dir has no $f" } }
+            $m = Get-Content (Join-Path $dir 'manifest.json') -Raw | ConvertFrom-Json
+            Write-Host "package $dir version $($m.version) build $($m.build) test $($m.test) launcher.mjs sha256 $((Get-FileHash (Join-Path $dir 'launcher\launcher.mjs')).Hash)"
+            "PKG$($n)_DIR=$dir" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+            "PKG$($n)_VERSION=$($m.version)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          }
+      - name: WinSW 2.12.0 x64, checked against apps/hub/deploy/windows/winsw.sha256
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'WinSW-x64.exe'
+          Invoke-WebRequest -Uri 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe' -OutFile $exe
+          $pin = (Get-Content apps/hub/deploy/windows/winsw.sha256 -Raw).Trim().Split()[0].ToLower()
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          Write-Host "WinSW-x64.exe sha256 $hash, pin $pin"
+          if ($hash -ne $pin) { throw "WinSW-x64.exe sha256 $hash differs from winsw.sha256 $pin" }
+          "WINSW_EXE=$exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "WINSW_PIN=$pin" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Compile PosHubSetup.iss and the hours test with ISCC
+        run: |
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { choco install innosetup -y --no-progress | Out-Null; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          Write-Host "ISCC $iscc $((Get-Item $iscc).VersionInfo.FileVersion)"
+          $out = Join-Path $env:RUNNER_TEMP 'setup'
+          foreach ($n in 1, 2) {
+            $dir = [Environment]::GetEnvironmentVariable("PKG$($n)_DIR")
+            $ver = [Environment]::GetEnvironmentVariable("PKG$($n)_VERSION")
+            & $iscc /Q "/O$out" "/DPackageDir=$dir" "/DWinSW=$env:WINSW_EXE" "/DAppVersion=$ver" /DAllowTest=1 apps/hub/deploy/windows/PosHubSetup.iss
+            if ($LASTEXITCODE -ne 0) { throw "ISCC PosHubSetup.iss ($ver) exit $LASTEXITCODE" }
+            "SETUP$($n)_EXE=$(Join-Path $out "PosHubSetup-$ver.exe")" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          }
+          # BR-42: the release form, no /DAllowTest (no /ANSWERS, no /ASKEXTERNAL, no --allow-test; BR-31's #else path)
+          $outR = Join-Path $env:RUNNER_TEMP 'setup-release'
+          & $iscc /Q "/O$outR" "/DPackageDir=$env:PKGR_DIR" "/DWinSW=$env:WINSW_EXE" "/DAppVersion=$env:PKGR_VERSION" apps/hub/deploy/windows/PosHubSetup.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC PosHubSetup.iss release ($env:PKGR_VERSION) exit $LASTEXITCODE" }
+          "SETUPR_EXE=$(Join-Path $outR "PosHubSetup-$env:PKGR_VERSION.exe")" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          & $iscc /Q "/O$out" tools/ci/installer/hours-test.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC hours-test.iss exit $LASTEXITCODE" }
+          Get-ChildItem $out | ForEach-Object { Write-Host "$($_.Name) $($_.Length)" }
+          "HOURS_EXE=$(Join-Path $out 'hours-test.exe')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Install, check, upgrade with the real launcher through the question files, uninstall, check, reinstall; release form
+        run: ./tools/ci/installer/windows-installer.ps1 -Setup $env:SETUP1_EXE -Setup2 $env:SETUP2_EXE -Pkg1 $env:PKG1_DIR -Pkg2 $env:PKG2_DIR -HoursTest $env:HOURS_EXE -Cases apps/hub/test/lifecycle/opening-hours-cases.txt -Pin $env:WINSW_PIN -Out (Join-Path $env:RUNNER_TEMP 'installer-results') -ReleaseSetup $env:SETUPR_EXE -ReleasePkg $env:PKGR_DIR
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-results
+          path: ${{ runner.temp }}/installer-results/
+          if-no-files-found: warn

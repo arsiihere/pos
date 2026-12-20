@@ -26,6 +26,8 @@ import { createTestHub, openSession, pairDevice, seedDirectory, type DeviceProfi
 import { openDay } from '../../hub/test/orders/fixtures';
 import { toStage } from '../../hub/test/voids/fixtures';
 import { boot, type BootHandle } from '../../hub/src/lib/boot';
+import { hasHubProvisioned, openDb } from '../../hub/src/db/connection';
+import { appendHubProvisioned } from '../../hub/test/helpers/provisioned-db';
 import { registerEngineBootSteps } from '../../hub/src/engine-host/boot-steps';
 import { registerRestaurantBootSteps } from '../../hub/src/sync/boot-steps';
 import { registerPrintBootSteps } from '../../hub/src/print/boot';
@@ -310,6 +312,8 @@ export interface FakePrinter {
 async function fakePrinter(): Promise<FakePrinter> {
   const port = await freePort();
   const sockets = new Set<Socket>();
+  // a connection that down() cuts is not paper: the printer went off mid-job (its 'close' can fire after down() resolved)
+  const cut = new WeakSet<Socket>();
   const printed: string[] = [];
   let server: Server | null = null;
   const text = (bytes: Buffer) => [...bytes].map((b) => (b === 10 || (b >= 32 && b < 127) ? String.fromCharCode(b) : ' ')).join('');
@@ -326,7 +330,7 @@ async function fakePrinter(): Promise<FakePrinter> {
         socket.on('error', () => undefined);
         socket.on('close', () => {
           sockets.delete(socket);
-          if (buf.length > 8) printed.push(text(buf));
+          if (buf.length > 8 && !cut.has(socket)) printed.push(text(buf));
         });
       });
       srv.once('error', reject);
@@ -335,7 +339,10 @@ async function fakePrinter(): Promise<FakePrinter> {
     });
   const stop = () =>
     new Promise<void>((resolve) => {
-      for (const s of sockets) s.destroy();
+      for (const s of sockets) {
+        cut.add(s);
+        s.destroy();
+      }
       if (server === null) return resolve();
       server.close(() => resolve());
       server = null;
@@ -440,6 +447,15 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
     else await hub.app.close();
     deps.db.close();
     deps.readDb.close();
+    // 10 v0.20 A3g (second guard): a provisioned boot needs this branch's HubProvisioned, which setup writes and a
+    // TestHub's DB lacks; write it as the hub test helper does (seq 0, in front of the day's events)
+    const restartDb = openDb(join(dir, 'hub.sqlite'), { create: false });
+    try {
+      if (!hasHubProvisioned(restartDb, provisioned.branch_id))
+        appendHubProvisioned(restartDb, { tenant: provisioned.tenant_id, branch: provisioned.branch_id, at: provisioned.confirmed_at ?? at });
+    } finally {
+      restartDb.close();
+    }
     const cfgDir = join(dir, 'restart');
     mkdirSync(cfgDir, { recursive: true });
     const configPath = join(cfgDir, 'config.json');

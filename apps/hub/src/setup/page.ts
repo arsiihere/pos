@@ -1,4 +1,5 @@
 import { globalStateClient } from '../lib/global-state.js';
+import { hostChecksClient } from '../lifecycle/host-checks-client.js';
 import type { HostChoice } from '../lib/net.js';
 import { EN } from '../lib/strings.js';
 import { clientPrelude, esc, fieldHtml, iconSvg, pageHead, scriptJson, tag } from '../lib/page.js';
@@ -42,6 +43,7 @@ ${fieldHtml({ id: 'guest_network_cidrs', label: 'setup.cidr_label', help: 'setup
   <div class="pos-setup__status" id="setup_status" aria-live="polite"></div>
 </div>
 </form>
+<section class="pos-card pos-setup__card" id="setup_checks" hidden></section>
 </main>
 </div>
 <section class="pos-page" id="setup_done" hidden></section>
@@ -58,6 +60,19 @@ const offline = document.getElementById('setup_offline');
 const done = document.getElementById('setup_done');
 const host = document.getElementById('advertised_host');
 const tilesBox = document.getElementById('host_tiles');
+// 10 §8, A30: the hub checks (never block setup); a hub that does not answer shows none
+const checksBox = document.getElementById('setup_checks');
+checksBox.hidden = true;
+${hostChecksClient()}
+fetch('/health', { cache: 'no-store' })
+  .then((res) => res.json())
+  .then((body) => {
+    const rows = body && body.data && Array.isArray(body.data.host_checks) ? body.data.host_checks : [];
+    if (rows.length === 0) return;
+    checksBox.replaceChildren(node('h2', 'heading', t('admin.host.checks_title')), ...hostCheckLines(rows));
+    checksBox.hidden = false;
+  })
+  .catch(() => undefined);
 document.getElementById('setup_host').textContent = location.host || '';
 document.getElementById('setup_steps').setAttribute('aria-label', t('setup.next_title'));
 // M85: one tile per address (address big, kind small), "Other address" reveals the typed field; Ethernet is preselected.

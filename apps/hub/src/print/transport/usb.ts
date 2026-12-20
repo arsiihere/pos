@@ -1,6 +1,7 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
+import { appPath, BUNDLED } from '../../lib/app-path.js';
 import { PRINT_WRITE_TIMEOUT_MS, nodeTimers, type PrintTimers, type SendResult } from './lan.js';
 
 // 03c §3.7, D3 (c13): the USB transport. One child process per USB printer (usb-child.ts, `child_process.fork`)
@@ -14,10 +15,16 @@ import { PRINT_WRITE_TIMEOUT_MS, nodeTimers, type PrintTimers, type SendResult }
 // read in flight). One process per device (D3): status.ts reaches the worker's transport through `usbStatus(path)`,
 // which never forks a child of its own — no transport for that path → no answer.
 
-const CHILD = fileURLToPath(new URL('./usb-child.ts', import.meta.url));
-// the hub runs as `node --import tsx` (deploy/hub.service); the child loads the same loader by absolute URL, so it
-// works from any cwd and under the test runner
-const TSX = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+/**
+ * 10 §3.1a A3c, A3d: the USB child's file (appPath) and Node flags, resolved by the function that forks it. Bundled:
+ * app/<v>/usb-child.mjs, no execArgv. Dev (`node --import tsx`, deploy/hub.service, the tests): usb-child.ts with the
+ * same loader by absolute URL, so it works from any cwd and under the test runner.
+ */
+export function usbChildCommand(): { file: string; execArgv: string[] } {
+  const file = appPath('usb-child.mjs');
+  if (BUNDLED) return { file, execArgv: [] };
+  return { file, execArgv: ['--import', pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href] };
+}
 
 export interface UsbTransportOptions {
   timers?: PrintTimers;
@@ -101,8 +108,9 @@ export function createUsbTransport(devicePath: string, o: UsbTransportOptions = 
   let closed = false;
 
   const spawn = (): Child => {
-    const proc = fork(CHILD, [devicePath], {
-      execArgv: ['--import', TSX],
+    const command = usbChildCommand();
+    const proc = fork(command.file, [devicePath], {
+      execArgv: command.execArgv,
       serialization: 'advanced',
       stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
     });

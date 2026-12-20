@@ -9,7 +9,7 @@ Monorepo: pnpm + Turborepo
 | Monorepo | pnpm + Turborepo |
 | Hub runtime | Node.js 22 LTS + Fastify 5 |
 | Hub database | SQLite 3 (WAL, synchronous=FULL) via better-sqlite3 |
-| Hub deployment | systemd service on headless Ubuntu LTS mini PC; no Docker on restaurant hardware |
+| Hub deployment | Windows 11 service (WinSW) or systemd unit running the launcher (spec 10 §3.2) with a bundled Node build; Windows-first mini PC, Linux kept; no Docker on restaurant hardware (foundation v1.21 F-1) |
 | Cloud runtime | Node.js 22 LTS + Fastify 5 — same framework as the hub (D55) |
 | Cloud database | Amazon Lightsail managed PostgreSQL 16, Standard plan, private mode (foundation v1.20 F-1, 09) |
 | Cloud hosting | Amazon Lightsail ap-southeast-1 (Singapore), `pos.linecard.co`, systemd + Caddy, no Docker (README R40, 09) |
@@ -28,7 +28,7 @@ Monorepo: pnpm + Turborepo
 T2 Production. Justification: real concurrency races exist in P1 (stock reservation, table locking, void approvals); immutable audit log is a story requirement; but scale is small (3 branches, ~10 concurrent devices/branch, ~200 orders/rush) — T3 patterns are not justified until P3/P4.
 
 ## Source of truth
-- The only source of truth is **docs/specs/00_Foundation_Spec_v1.20.md** (APPROVED), extended by the module specs listed in docs/specs/README.md. This file, the stories and the plans summarise it; if anything here disagrees with the spec, the spec wins.
+- The only source of truth is **docs/specs/00_Foundation_Spec_v1.21.md** (APPROVED), extended by the module specs listed in docs/specs/README.md. This file, the stories and the plans summarise it; if anything here disagrees with the spec, the spec wins.
 - The foundation changes only through a version bump approved by the owner, with a changelog and 'Changed by' markers (README R34). Appending an error code that a module spec defines (§6.2) needs no bump.
 - Every module spec follows the Shared Standards in foundation §6 and does not redefine them.
 - If code and spec disagree, STOP and ask; never silently diverge.

@@ -38,4 +38,19 @@ describe('net', () => {
     expect(match('localhost.:3000')).toBe(true);
     expect(match('LocalHost.:3000')).toBe(true);
   });
+
+  it('[10 v0.22 BR-19] host matcher reads the live address: the start address and the newest one pass, an earlier change no longer', () => {
+    let live: string | null = '192.168.10.2';
+    const match = createHostMatcher({ port: 3000, advertisedHost: '192.168.10.2', ownIPv4: [], liveHost: () => live });
+    expect(match('192.168.10.40:3000')).toBe(false);
+    live = '192.168.10.40';
+    expect(match('192.168.10.40:3000')).toBe(true);
+    expect(match('192.168.10.2:3000')).toBe(true);
+    live = '192.168.10.41';
+    expect(match('192.168.10.41:3000')).toBe(true);
+    expect(match('192.168.10.40:3000')).toBe(false);
+    expect(match('192.168.10.2:3000')).toBe(true);
+    expect(match('localhost:3000')).toBe(true);
+    expect(match('evil.example:3000')).toBe(false);
+  });
 });
