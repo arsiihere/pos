@@ -93,3 +93,14 @@ describe('[00 v1.16 CR-6; QA14-3] live bus reread', () => {
     expect(heard).toEqual(['c10', 'reconnect']);
   });
 });
+
+// ⚠️ 12 v1.4 §3.11 (D3-M16), Q1: `delivery_board_changed { bill_keys }` reaches the Delivery screen, which reads Q1 again.
+describe('[12 §3.11] delivery_board_changed', () => {
+  it('is published with its bill keys', () => {
+    const bus = createLiveBus(() => 0);
+    const seen: unknown[] = [];
+    bus.subscribe((m) => seen.push(m));
+    bus.frame({ type: 'delivery_board_changed', bill_keys: ['delivery:O1'] });
+    expect(seen).toEqual([{ kind: 'delivery_board_changed', bill_keys: ['delivery:O1'] }]);
+  });
+});

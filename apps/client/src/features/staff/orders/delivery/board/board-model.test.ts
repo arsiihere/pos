@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { buildBoard, lateMin, pickable, type BoardDelivery } from './board-model';
+
+// 12 v1.4 §8 Delivery — Board (task 11), §6.3 Q1; frames Board, BoardRush, BoardEmpty (design hand-off 12, GAPS-board
+// "exists" rows: sections, area groups, late, Paid / Not paid, cash to collect, 1 of 2 ready).
+
+const MIN = 60_000;
+const NOW = 1_000 * MIN;
+
+const d = (o: Partial<BoardDelivery> & { order_id: string }): BoardDelivery => ({
+  bill_key: `delivery:${o.order_id}`,
+  token_label: o.order_id,
+  state: 'waiting',
+  area_name: 'Garden Block',
+  pay_plan: 'cod',
+  paid: false,
+  cash_due_minor: 100_000,
+  promised_at: NOW + 20 * MIN,
+  late: false,
+  ready: { points_ready: 0, points: 1 },
+  ...o,
+});
+
+const travel = new Map([
+  ['Garden Block', 15 * MIN],
+  ['Lake View', 20 * MIN],
+]);
+
+describe('[12 v1.4 §8 Board] buildBoard', () => {
+  it('kitchen = waiting and not every point ready, by promise; later today = promised past the later window', () => {
+    const b = buildBoard({ deliveries: [d({ order_id: 'D2', promised_at: NOW + 30 * MIN }), d({ order_id: 'D1' }), d({ order_id: 'D9', promised_at: NOW + 6 * 60 * MIN })], riders: [] }, { nowMs: NOW, travelMs: travel });
+    expect(b.kitchen.map((x) => x.order_id)).toEqual(['D1', 'D2']);
+    expect(b.later.map((x) => x.order_id)).toEqual(['D9']);
+    expect(b.counts).toEqual({ open: 3, late: 0 });
+  });
+
+  it('ready = waiting with every point ready, grouped by area (earliest promise first) with the ride time; came back first', () => {
+    const ready = { points_ready: 1, points: 1 };
+    const b = buildBoard(
+      {
+        deliveries: [
+          d({ order_id: 'D16', ready, promised_at: NOW + 15 * MIN }),
+          d({ order_id: 'D17', ready, area_name: 'Lake View', promised_at: NOW - 2 * MIN, late: true }),
+          d({ order_id: 'D18', ready, promised_at: NOW + 20 * MIN }),
+          d({ order_id: 'D11', state: 'came_back', area_name: 'Old Town', came_back_reason: 'wrong_address' }),
+        ],
+        riders: [],
+      },
+      { nowMs: NOW, travelMs: travel },
+    );
+    expect(b.cameBack.map((x) => x.order_id)).toEqual(['D11']);
+    expect(b.areas.map((g) => [g.area_name, g.travel_ms, g.bags.map((x) => x.order_id)])).toEqual([
+      ['Lake View', 20 * MIN, ['D17']],
+      ['Garden Block', 15 * MIN, ['D16', 'D18']],
+    ]);
+    expect(b.readyCount).toBe(4);
+    expect(b.counts).toEqual({ open: 4, late: 1 });
+  });
+
+  it('on the road: one lane per rider out (Q1 riders order), its stops out and delivered by promise', () => {
+    const rider = { staff_id: 'S_O', name: 'Owais' };
+    const b = buildBoard(
+      {
+        deliveries: [
+          d({ order_id: 'D13', state: 'out', rider, trip_id: 'T1', promised_at: NOW + 10 * MIN }),
+          d({ order_id: 'D10', state: 'delivered', rider, trip_id: 'T1', promised_at: NOW - 5 * MIN }),
+        ],
+        riders: [{ staff_id: 'S_O', name: 'Owais', out_deliveries: 1, out_since: NOW - 25 * MIN }],
+      },
+      { nowMs: NOW, travelMs: travel },
+    );
+    expect(b.lanes).toEqual([
+      {
+        staff_id: 'S_O',
+        name: 'Owais',
+        out_since: NOW - 25 * MIN,
+        stops: [
+          { order_id: 'D10', token_label: 'D10', done: true, late: false, promised_at: NOW - 5 * MIN },
+          { order_id: 'D13', token_label: 'D13', done: false, late: false, promised_at: NOW + 10 * MIN },
+        ],
+        to_collect_minor: 200_000,
+      },
+    ]);
+    expect(b.roadCount).toBe(2);
+  });
+
+  it('a rider back with only delivered keys still has a lane (out_since from the earliest stop is unknown: null)', () => {
+    const rider = { staff_id: 'S_F', name: 'Faisal' };
+    const b = buildBoard({ deliveries: [d({ order_id: 'D3', state: 'delivered', rider, trip_id: 'T0' })], riders: [] }, { nowMs: NOW, travelMs: travel });
+    expect(b.lanes.map((l) => [l.name, l.out_since, l.stops.map((s) => s.done)])).toEqual([['Faisal', null, [true]]]);
+  });
+
+  it('empty', () => {
+    const b = buildBoard({ deliveries: [], riders: [] }, { nowMs: NOW, travelMs: travel });
+    expect(b.empty).toBe(true);
+  });
+});
+
+describe('[12 v1.4 R-2] pickable', () => {
+  it('a ready waiting bag or a came-back bag, not a prepaid one not paid (R-2 not_paid)', () => {
+    const ready = { points_ready: 2, points: 2 };
+    expect(pickable(d({ order_id: 'A', ready }))).toBe(true);
+    expect(pickable(d({ order_id: 'B', state: 'came_back' }))).toBe(true);
+    expect(pickable(d({ order_id: 'C', ready, pay_plan: 'prepaid', paid: false }))).toBe(false);
+    expect(pickable(d({ order_id: 'E', ready, pay_plan: 'prepaid', paid: true }))).toBe(true);
+    expect(pickable(d({ order_id: 'F' }))).toBe(false);
+    expect(pickable(d({ order_id: 'G', state: 'out', ready }))).toBe(false);
+  });
+});
+
+describe('lateMin', () => {
+  it('whole minutes past the promise for a late bag, else null', () => {
+    expect(lateMin(d({ order_id: 'A', late: true, promised_at: NOW - 2 * MIN - 5_000 }), NOW)).toBe(2);
+    expect(lateMin(d({ order_id: 'A', late: false, promised_at: NOW - 2 * MIN }), NOW)).toBeNull();
+  });
+});
