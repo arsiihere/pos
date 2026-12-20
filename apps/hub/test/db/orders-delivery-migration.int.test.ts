@@ -33,13 +33,13 @@ describe('[12 Q-1 (a), (b)] 0048_orders_delivery', () => {
     undoDeliveryDesign0050(db); // ⚠️ 12 v1.5 §5: 0050 first
     undoDelivery0049(db);
     undoOrdersDelivery0048(db);
-    db.pragma('user_version = 46');
-    db.prepare('DELETE FROM migration_checksums WHERE version >= 47').run();
+    db.pragma('user_version = 47'); // ⚠️ lead 2026-12-20: 0046 is lane-10's invoice floors, this lane's migrations moved one up
+    db.prepare('DELETE FROM migration_checksums WHERE version >= 48').run();
     expect(() => insert(db, 'D0', 'delivery', 1)).toThrow(/CHECK/);
     insert(db, 'O1', 'takeaway', 7);
     db.prepare("INSERT OR REPLACE INTO projection_checkpoints (branch_id, projection, last_seq) VALUES ('b1', 'orders', 9), ('b1', 'alerts', 9)").run();
     const before = { columns: columns(db), indexes: indexes(db) };
-    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T) })).toMatchObject({ from: 46, to: 49, applied: ['0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql'] });
+    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T) })).toMatchObject({ from: 47, to: 50, applied: ['0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql'] });
     expect(columns(db)).toEqual(before.columns);
     expect(indexes(db)).toEqual([...before.indexes, 'orders_token_delivery', 'orders_token_other'].sort());
     expect({ columns: columns(db), indexes: indexes(db) }).toEqual(after);
