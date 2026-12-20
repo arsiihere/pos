@@ -75,7 +75,10 @@ export interface PointOrder {
 }
 
 /** §6.16 `point_lines.orders[]` / the metadata part of a `point_view` order. */
-export type PointOrderMeta = Required<Pick<PointOrder, 'order_id' | 'pickup_at_ms' | 'boosted' | 'pickup_readiness' | 'no_station_lines' | 'bag_ready_since' | 'bag_ready_window_ms'>>;
+export type PointOrderMeta = Required<Pick<PointOrder, 'order_id' | 'pickup_at_ms' | 'boosted' | 'pickup_readiness' | 'no_station_lines' | 'bag_ready_since' | 'bag_ready_window_ms'>> & {
+  /** ⚠️ 12 v1.6 (QA round 2, bug 40; DR-8): a delivery order's COD plan, live; absent = not a delivery / an older hub */
+  cod?: boolean;
+};
 
 /** §6.15 catch-up part `point_view` (orders oldest first; `takeovers` = the bodies of this point's dark stations). */
 export interface PointViewBody {

@@ -5,14 +5,14 @@ import type { HubResult } from '../../api/hub-admin';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { createLiveBus } from '../staff/shell/live';
-import type { PointLine, PointOrder, PointViewBody } from './contracts';
+import type { PointLine, PointOrder, PointOrderMeta, PointViewBody } from './contracts';
 import { passLiveOf } from './live';
 import { PassScreen } from './PassScreen';
 
 // ⚠️ 12 v1.6 (QA round 2, bugs 29, 32, 40; 12 P-2 + DR-8, 03b v1.0.49 P-2 / v1.0.50 DR-8; owner 17 Dec "delivery bags on
 // the Pass like takeaway"): a delivery bag on the Pass shows PAID / NOT PAID / CASH AT DOOR and that mark never blocks —
 // no takeaway Due panel ("Pays at counter"), no Ask a manager, no "Handed to customer" (the rider's dispatch serves a
-// delivery, K-1); the Pass→staff Hand over stays as for takeaway.
+// delivery, K-1); the Pass→staff Hand over stays as for takeaway. A pay-plan change reaches an open Pass live.
 
 const HOUR = 3_600_000;
 const BASE = Date.UTC(2025, 9, 20, 8);
@@ -28,6 +28,9 @@ function bag(order_id: string, token: number, over: Partial<PointOrder> = {}): P
   const l: PointLine = { ...detail(`${order_id}-L1`, order_id, identifier), stage: 'done', handed_over: false };
   return { order_id, identifier, placed_at: BASE - 60_000, ready: { at: BASE - 30_000, by: null, lines: [l.order_item_id] }, lines: [l], ...over } as PointOrder;
 }
+const meta = (order_id: string, over: Partial<PointOrderMeta> = {}): PointOrderMeta => ({
+  order_id, pickup_at_ms: null, boosted: false, pickup_readiness: null, no_station_lines: [], bag_ready_since: null, bag_ready_window_ms: null, ...over,
+});
 const view = (orders: PointOrder[]): PointViewBody => ({ point_id: 'PT', stations: [{ station_id: 'KARAHI', name: 'Karahi', lanes: { lanes_on: 1, lane_count: 1 }, dark: false }], takeovers: [], orders });
 const openOrders = (rows: Array<Record<string, unknown>>): HubResult<unknown> => ({ ok: true, data: { orders: rows } });
 
@@ -98,3 +101,15 @@ describe('[12 v1.6 QA bugs 29, 32 · 12 P-2, DR-8] a delivery bag on the Pass is
   });
 });
 
+describe('[12 v1.6 QA bug 40 · DR-8] the kitchen mark follows a pay-plan change on an open Pass', () => {
+  it('a live point_lines.orders entry with cod: true turns NOT PAID into CASH AT DOOR without a reload', async () => {
+    const s = shellWith(() => openOrders([{ order_id: 'O15', order_type: 'delivery', bill: { state: 'due', due_minor: 72_000 } }]));
+    s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([bag('O15', 15)]) } });
+    show(s.shell);
+    await flush();
+    expect(mark('O15')).toBe('not_paid');
+    s.raw({ type: 'point_lines', point_id: 'PT', lines: [], orders: [{ ...meta('O15'), cod: true }] } as WsServerMessage);
+    await flush();
+    expect(mark('O15')).toBe('cash_at_door');
+  });
+});

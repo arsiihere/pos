@@ -197,6 +197,10 @@ UNION ALL
 SELECT 'c' AS k, o.order_id AS id, NULL AS at, NULL AS by, NULL AS rl FROM orders o JOIN delivery_keys k ON o.table_key = 'delivery:' || k.root_order_id
  WHERE o.order_type = 'delivery' AND k.pay_plan = 'cod' AND o.order_id IN (SELECT value FROM json_each(@orders))`;
 
+// ⚠️ 12 v1.6 (QA round 2, bug 40; DR-8): the COD delivery orders among the given ids (the 'c' rows of PASS_SQL, alone)
+const COD_SQL = `SELECT o.order_id FROM orders o JOIN delivery_keys k ON o.table_key = 'delivery:' || k.root_order_id
+ WHERE o.order_type = 'delivery' AND k.pay_plan = 'cod' AND o.order_id IN (SELECT value FROM json_each(?))`;
+
 interface SettingsRow {
   station_id: string;
   sound_volume: number | null;
@@ -298,8 +302,10 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
       return [{ ...d, ...serveOf(state, id, now, memo), stage: state.lines[id]!.stage as PointLine['stage'], handed_over: handed.has(id), started_at: state.lines[id]!.started_at, fired_at: state.lines[id]!.fired_at }];
     });
     if (lines.length === 0) continue;
-    const { order_id: _id, ...m } = meta.get(order_id)!;
+    // the catch-up's COD mark is the 'c' rows below (orderMetaOf never sets `cod`; only the live path adds it)
+    const { order_id: _id, cod: _cod, ...m } = meta.get(order_id)!;
     void _id;
+    void _cod;
     orders.push({ order_id, identifier: lines[0]!.identifier, placed_at: order.placed_at, lines, ready: ready.get(order_id) ?? null, ...m, ...(paid.has(order_id) ? { paid: true as const } : {}), ...(cod.has(order_id) ? { cod: true as const } : {}) });
   }
   orders.sort((a, b) => a.placed_at - b.placed_at || (a.order_id < b.order_id ? -1 : a.order_id > b.order_id ? 1 : 0));
@@ -512,6 +518,15 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
     // ⚠️ 03b v1.0.16 §6.16 (R3-M-5): the orders this commit named (OrderBoosted, cooking or settlement at any point,
     // additions, returns, PassBagReadyChanged: all on the order stream); their metadata goes to every Pass showing them
     const named = new Set(appended.filter((e) => e.stream_type === 'order').map((e) => e.stream_id));
+    // ⚠️ 12 v1.6 (QA round 2, bug 40; DR-8): a `delivery` stream event (DeliveryPayPlanSet, …) names every order of its
+    // key (the root and its additions share `table_key` 'delivery:' + root; memory), so its CASH AT DOOR mark goes out
+    const roots = new Set<string>();
+    for (const e of appended) {
+      if (e.stream_type !== 'delivery') continue;
+      const p = e.payload as { order_id?: unknown; order_ids?: unknown };
+      for (const r of Array.isArray(p.order_ids) ? p.order_ids : [p.order_id]) if (typeof r === 'string') roots.add(`delivery:${r}`);
+    }
+    if (roots.size > 0) for (const id in state.orders) if (roots.has(state.orders[id]!.table_key)) named.add(id);
     const byPoint = new Map<string, Set<string>>();
     const ordersAt = new Map<string, Set<string>>();
     const cardsAt = new Map<string, string[]>();
@@ -575,6 +590,15 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
     const counterOrders = [...metaWanted].filter((id) => ['takeaway', 'parking'].includes(state.orders[id]?.order_type ?? ''));
     const pairs = counterOrders.length === 0 ? new Map<string, { bag_ready_since: number; bag_ready_window_ms: number }>() : bagReadyAtOf(deps.db, counterOrders);
     const meta = metaWanted.size === 0 ? new Map<string, PointOrderMeta>() : orderMetaOf(deps.db, state, [...metaWanted], pairs);
+    // ⚠️ 12 v1.6 (QA round 2, bug 40; DR-8): the COD plan of the named delivery orders (1 statement, only with one among them)
+    const deliveryOrders = [...metaWanted].filter((id) => state.orders[id]?.order_type === 'delivery');
+    if (deliveryOrders.length > 0) {
+      const cods = new Set(deps.db.prepare(COD_SQL).pluck().all(JSON.stringify(deliveryOrders)) as string[]);
+      for (const id of deliveryOrders) {
+        const m = meta.get(id);
+        if (m !== undefined) meta.set(id, { ...m, cod: cods.has(id) });
+      }
+    }
     // ⚠️ R3-M-3: one shared settings read across the stations gained in this commit (0 without one)
     const stationSettings = settingsOf(deps.db, [...allStations]);
     const ws = wsHubFor(app);

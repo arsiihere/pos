@@ -165,6 +165,9 @@ export const PointOrderMetaSchema = z.object({
   // ⚠️ 03b v1.0.16 §5, §6.15 (run 3 R3-M-9): the order's R8 epoch (null without one); amber at their sum on hub time
   bag_ready_since: z.number().int().nullable(),
   bag_ready_window_ms: z.number().int().nullable(),
+  // ⚠️ 12 v1.6 (QA round 2, bug 40; DR-8, 03b v1.0.50): a delivery order's COD plan (CASH AT DOOR while not paid), so a
+  // pay-plan change (prepaid → COD, DR-12) reaches an open Pass live; absent on a non-delivery order / an older hub
+  cod: z.boolean().optional(),
 });
 export type PointOrderMeta = z.infer<typeof PointOrderMetaSchema>;
 
