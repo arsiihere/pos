@@ -109,9 +109,9 @@ describe('[12 §8, G-B23] change address preview (the hub result is the truth)',
 });
 
 describe('[12 v1.5 DR-6, DR-7, §8] Print slip again and Collect at the door instead', () => {
-  it('#13 reprint: any state on the board for take-order (12-Q46)', () => {
+  it('#13 reprint: any state on the board, for anyone signed in (owner 12-Q46, 2026-12-20; 00 v1.24 H-A1)', () => {
     for (const state of ['waiting', 'out', 'delivered', 'came_back'] as const) expect(actionsOf(row({ state }), may('take-order')).reprint).toEqual({ show: true, why: null });
-    expect(actionsOf(row(), may()).reprint.show).toBe(false);
+    expect(actionsOf(row(), may()).reprint).toEqual({ show: true, why: null });
   });
   it('#14 pay plan: only an unpaid prepaid delivery; WAITING / CAME_BACK, else why', () => {
     expect(actionsOf(row(), may('take-order')).payPlan.show).toBe(false); // already COD
