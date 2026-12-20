@@ -6536,6 +6536,8 @@ export const en = {
   'dd.cb.blacklist': 'Blacklist this number',
   'dd.cb.go': 'Mark as came back',
   'dd.cb.done': '{d} came back',
+  'dd.cb.ask_blacklist': 'Ask a manager to blacklist this number', // ⚠️ 12 v1.5 DR-16 (QA round 2 bug 34)
+  'dd.cb.done_asked': '{d} came back — a manager was asked to blacklist the number',
   'dd.done.delivered': '{d} delivered',
   'dd.addr.title': 'New address for {d}',
   'dd.addr.area': 'Area',

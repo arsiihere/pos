@@ -10,7 +10,7 @@ export interface DeliveryDetailApi {
   /** ⚠️ 12 v1.5 §8: open delivery orders (02b open-orders, `order_type=delivery`): a delivery's additions share its bill key */
   openDeliveries(): Promise<HubResult<{ orders: Array<{ order_id: string; table_key: string }> }>>;
   delivered(p: { order_id: string; trip_id: string }): Promise<HubResult<unknown>>;
-  cameBack(p: { order_id: string; trip_id: string; came_back_id: string; reason: CameBackReason; note?: string; blacklist?: boolean }): Promise<HubResult<unknown>>;
+  cameBack(p: { order_id: string; trip_id: string; came_back_id: string; reason: CameBackReason; note?: string; blacklist?: boolean; ask_blacklist?: boolean }): Promise<HubResult<{ changed: boolean; state: string; blacklist_request?: { alert_id: string; changed: boolean } }>>;
   /** #5: a typed address, or (⚠️ 12 v1.5 §8) a saved one of the customer by `address_id` */
   setAddress(p: { order_id: string; area_id: string; address_text: string; landmark: string | null } | { order_id: string; area_id: string; address_id: string }): Promise<HubResult<unknown>>;
   /** ⚠️ 12 v1.5 DR-6 #13 Print slip again */
@@ -25,7 +25,7 @@ export function deliveryDetailApi(staff: StaffTransport): DeliveryDetailApi {
     board: () => staff.query<DeliveryBoardBody>('/queries/delivery-board'),
     openDeliveries: () => staff.query<{ orders: Array<{ order_id: string; table_key: string }> }>('/queries/open-orders?order_type=delivery'),
     delivered: (p) => staff.command('MarkDeliveryDelivered', p),
-    cameBack: (p) => staff.command('MarkDeliveryCameBack', p),
+    cameBack: (p) => staff.command<{ changed: boolean; state: string; blacklist_request?: { alert_id: string; changed: boolean } }>('MarkDeliveryCameBack', p),
     setAddress: (p) => staff.command('SetDeliveryAddress', p),
     setCharge: (p) => staff.command<{ changed: boolean }>('SetDeliveryCharge', p),
     reprint: (p) => staff.command<{ changed: boolean; printed: boolean }>('ReprintRiderSlip', p),

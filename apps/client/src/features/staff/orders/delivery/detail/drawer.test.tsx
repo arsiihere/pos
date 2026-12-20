@@ -152,11 +152,12 @@ describe('[12 §8] one delivery opened', () => {
     expect(s.command).toHaveBeenCalledWith('MarkDeliveryDelivered', { order_id: 'O16', trip_id: 'T1' });
   });
 
-  it('[CameBackWhy] a reason first; Other needs a note; blacklist only for its holder; #4 with a fresh id', async () => {
+  it('[CameBackWhy] a reason first; Other needs a note; ⚠️ 12 v1.5 DR-16: the non-holder gets the ask tick, unticked; #4 with a fresh id', async () => {
     const s = setup({ row: row({ state: 'out', trip_id: 'T1' }), grants: ['take-order', 'dispatch-delivery'] });
     await show(s);
     await click('[data-dd="came_back"]');
     expect(q('[data-dd-blacklist]')).toBeNull();
+    expect((q('[data-dd-ask-blacklist]') as HTMLInputElement).checked).toBe(false);
     expect(q('[data-dd-go]')!.getAttribute('aria-disabled')).toBe('true');
     await click('[data-reason="other"]');
     expect(q('[data-dd-go]')!.getAttribute('aria-disabled')).toBe('true');
@@ -167,6 +168,21 @@ describe('[12 §8] one delivery opened', () => {
     expect(payload).toMatchObject({ order_id: 'O16', trip_id: 'T1', reason: 'other', note: 'Gate locked' });
     expect((payload as { came_back_id: string }).came_back_id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
     expect(payload).not.toHaveProperty('blacklist');
+    expect(payload).not.toHaveProperty('ask_blacklist');
+  });
+
+  it('QA 2026-12-20 round 2 bug 34 (⚠️ 12 v1.5 DR-16, 12-Q41): a cashier without blacklist-customer asks a manager — #4 ask_blacklist', async () => {
+    const s = setup({ row: row({ state: 'out', trip_id: 'T1' }), grants: ['take-order', 'dispatch-delivery'], command: () => ({ ok: true, data: { changed: true, state: 'came_back', blacklist_request: { alert_id: 'AL1', changed: true } } }) });
+    await show(s);
+    const toast = vi.spyOn(s.shell.toasts, 'show');
+    await click('[data-dd="came_back"]');
+    expect(q('[data-dd-ask-blacklist]')!.closest('label')!.textContent).toBe('Ask a manager to blacklist this number');
+    await click('[data-reason="wrong_address"]');
+    await click('[data-dd-ask-blacklist]');
+    await click('[data-dd-go]');
+    expect(s.command.mock.calls[0]![1]).toMatchObject({ reason: 'wrong_address', ask_blacklist: true });
+    expect(s.command.mock.calls[0]![1]).not.toHaveProperty('blacklist');
+    expect(toast).toHaveBeenCalledWith({ text: 'D16 came back — a manager was asked to blacklist the number', tone: 'ok' });
   });
 
   it('[CameBackWhy] a holder of blacklist-customer can blacklist with the reason', async () => {
@@ -174,6 +190,7 @@ describe('[12 §8] one delivery opened', () => {
     await show(s);
     await click('[data-dd="came_back"]');
     await click('[data-reason="wrong_address"]');
+    expect(q('[data-dd-ask-blacklist]')).toBeNull();
     await click('[data-dd-blacklist]');
     await click('[data-dd-go]');
     expect(s.command.mock.calls[0]![1]).toMatchObject({ reason: 'wrong_address', blacklist: true });

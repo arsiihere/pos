@@ -43,7 +43,7 @@ import { actionsOf, addressPreview, CAME_BACK_REASONS, changeOf, chargePresets, 
 // it (DR-1) and the tender with the change to bring (DR-3); #13 Print slip again (DR-6), #14 Collect at the door instead
 // (DR-7, a blacklisted number through the cash-once permit #7), the delivery's additions (open-orders on its bill key),
 // the customer's saved addresses in the address sheet (13 Q1 card), the address refusals (`DELIVERY_AREA_PAUSED`, DR-10
-// `not_printable`) told in the sheet. The DR-16 "Ask a manager to blacklist" tick waits for the hub.
+// `not_printable`) told in the sheet. DR-16: a caller without `blacklist-customer` gets "Ask a manager to blacklist" (#4 `ask_blacklist`).
 
 export interface DeliveryDrawerProps {
   order_id: string;
@@ -410,6 +410,8 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
           busy={busy}
           onClose={() => setSheet(null)}
           onGo={async (reason, note, blacklist) => {
+            // ⚠️ 12 v1.5 DR-16 (QA 2026-12-20 round 2 bug 34): the tick is a blacklist for its holder, an ask for everyone else
+            const holder = shell.permissions.allowed('blacklist-customer');
             const ok = await run(
               () =>
                 api.cameBack({
@@ -418,9 +420,9 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
                   came_back_id: newUlid(shellRef.current.clock.nowMs()),
                   reason,
                   ...(note === '' ? {} : { note }),
-                  ...(blacklist ? { blacklist: true } : {}),
+                  ...(blacklist ? (holder ? { blacklist: true } : { ask_blacklist: true }) : {}),
                 }),
-              fill(t('dd.cb.done'), { d }),
+              (data) => ({ text: fill(t(data?.blacklist_request !== undefined ? 'dd.cb.done_asked' : 'dd.cb.done'), { d }), tone: 'ok' }),
             );
             if (ok) setSheet(null);
           }}
@@ -522,7 +524,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
   );
 }
 
-/** 12 #4 D-4 (frame CameBackWhy): the reason, a note (needed for Other), and the blacklist for a holder of it. */
+/** 12 #4 D-4 (frame CameBackWhy): the reason, a note (needed for Other), and the blacklist for a holder of it (⚠️ DR-16: else the ask). */
 export function CameBackSheet(p: { d: string; canBlacklist: boolean; busy: boolean; onClose(): void; onGo(reason: CameBackReason, note: string, blacklist: boolean): void }) {
   const [reason, setReason] = useState<CameBackReason | null>(null);
   const [note, setNote] = useState('');
@@ -545,10 +547,15 @@ export function CameBackSheet(p: { d: string; canBlacklist: boolean; busy: boole
         <span>{t('dd.cb.note')}</span>
         <input type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} data-dd-note="" />
       </label>
-      {p.canBlacklist && (
+      {p.canBlacklist ? (
         <label className="row">
           <input type="checkbox" checked={blacklist} onChange={(e) => setBlacklist(e.target.checked)} data-dd-blacklist="" />
           <span>{t('dd.cb.blacklist')}</span>
+        </label>
+      ) : (
+        <label className="row">
+          <input type="checkbox" checked={blacklist} onChange={(e) => setBlacklist(e.target.checked)} data-dd-ask-blacklist="" />
+          <span>{t('dd.cb.ask_blacklist')}</span>
         </label>
       )}
       <div className="tk-dlg__acts">

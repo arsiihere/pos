@@ -4251,6 +4251,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dd.cb.blacklist': 'اس نمبر کو بلیک لسٹ کریں',
   'dd.cb.go': 'واپس آیا لکھیں',
   'dd.cb.done': '{d} واپس آ گیا',
+  'dd.cb.ask_blacklist': 'یہ نمبر بلیک لسٹ کرنے کے لیے مینیجر سے پوچھیں', // ⚠️ 12 v1.5 DR-16 (QA round 2 bug 34)
+  'dd.cb.done_asked': '{d} واپس آ گیا — نمبر بلیک لسٹ کرنے کے لیے مینیجر سے پوچھ لیا',
   'dd.done.delivered': '{d} پہنچ گیا',
   'dd.addr.title': '{d} کا نیا پتہ',
   'dd.addr.area': 'علاقہ',
