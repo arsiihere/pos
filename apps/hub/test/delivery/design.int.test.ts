@@ -165,7 +165,10 @@ describe('[12 v1.5 tests 79, 79b, 79c, DR-15, 12-Q45] rider attendance', () => {
   });
 
   it('[79] no open business day → BUSINESS_DAY_NOT_OPEN', async () => {
-    h.hub.deps.state.get().business_day = null;
+    await h.hub.close();
+    who.clear();
+    h = await startCustomers(); // a hub with no day opened
+    await seedDirectory(h.hub, await directory());
     expect((await attendance(true)).error).toMatchObject({ code: 'BUSINESS_DAY_NOT_OPEN' });
   });
 });

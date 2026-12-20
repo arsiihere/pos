@@ -7,6 +7,8 @@ import { registerChargeCommand } from './charge.js';
 import { registerDispatchTrip } from './dispatch-trip.js';
 import { registerMarkCommands } from './mark.js';
 import { registerPauseCommand } from './pause.js';
+import { registerPayPlanCommand } from './pay-plan.js';
+import { registerReprintCommand } from './reprint.js';
 
 export function registerDeliveryCommands(app: FastifyInstance): void {
   registerDispatchTrip(app); // #2 (§11 task 8a)
@@ -16,4 +18,6 @@ export function registerDeliveryCommands(app: FastifyInstance): void {
   registerBlacklistedCodCommand(app); // #7 (§11 task 8c)
   registerPauseCommand(app); // #12 (12 v1.5 DR-5, task 11a)
   registerAttendanceCommand(app); // #15 (12 v1.5 DR-15, task 11a)
+  registerReprintCommand(app); // #13 (12 v1.5 DR-6, task 11a)
+  registerPayPlanCommand(app); // #14 (12 v1.5 DR-7, task 11a)
 }

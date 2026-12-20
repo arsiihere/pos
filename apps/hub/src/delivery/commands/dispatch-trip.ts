@@ -6,7 +6,7 @@
 // 1, blacklist per came-back COD unpaid key 0–n, orderLines 1, shift 0–1; the rider slips (R-6, 03c P-1): the device's
 // bill printer 1 + its width 0–1, then — with a printer — texts 1, keyCashDue 0–2 (the unpaid keys), 2 per slip job.
 // No printer (none, or archived) → no job, `printed: false`, never a refusal (D3-M13).
-import { currencyExponent, currencyText, DomainError, formatMoney, MANAGER_REQUEST_KINDS, ULID_RE, type Doc } from '@pos/domain';
+import { DomainError, MANAGER_REQUEST_KINDS, ULID_RE } from '@pos/domain';
 import { isOrderInEngine, type EngineState } from '@pos/engine';
 import { draftOf, TripDispatched, TripDispatchedPayload, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -16,16 +16,10 @@ import { commandRegistry } from '../../commands/route.js';
 import { addressUsedDrafts, blacklistState } from '../../customers/exports.js';
 import { servedDrafts, type ServeEntry } from '../../orders/commands/mark-served.js';
 import { orderLines } from '../../orders/exports.js';
-import { keyCashDue } from '../../billing/delivery-reads.js';
 import { allPointsReady } from '../../kds/exports.js';
-import { hubBilling } from '../../billing/defaults.js';
-import { printDocument } from '../../print/api.js';
-import { billPrinterFor } from '../../print/bill-routes.js';
-import { clock12 } from '../../print/render/jobs.js';
-import { buildRiderSlipDoc, collectLines } from '../../print/render/rider-slip.js';
-import { hubTime } from '../../lib/hub-time.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { isMarkedIn } from './attendance.js';
+import { printRiderSlips, type SlipKey } from '../slips.js';
 
 export const DispatchTripPayload = z
   .object({
@@ -61,8 +55,9 @@ const TRIP_OF = `SELECT t.rider_staff_id, (SELECT json_group_array(k.root_order_
 // bills (R-2 cancel_pending; close_without_buyer_id never blocks, H4-m11), a live invoice with units returned
 const KEYS = `
 WITH wanted AS (SELECT key AS n, value AS order_id FROM json_each(@ids))
-SELECT w.order_id, k.bill_key, k.state, k.pay_plan, k.customer_id, k.address_id, k.area_name,
+SELECT w.order_id, k.bill_key, k.state, k.pay_plan, k.customer_id, k.address_id, k.area_name, k.promised_at, k.pays_with_minor,
   (SELECT o.phone FROM orders o WHERE o.order_id = k.root_order_id) AS phone,
+  (SELECT o.customer_name FROM orders o WHERE o.order_id = k.root_order_id) AS customer_name,
   (SELECT o.token FROM orders o WHERE o.order_id = k.root_order_id) AS token,
   (SELECT o.business_date FROM orders o WHERE o.order_id = k.root_order_id) AS business_date,
   (SELECT json_group_array(json_object('order_id', d.order_id, 'cancelled', d.cancelled, 'billed', d.billed))
@@ -82,7 +77,10 @@ interface KeyRow {
   customer_id: string | null;
   address_id: string | null;
   area_name: string | null;
+  promised_at: number | null;
+  pays_with_minor: number | null;
   phone: string | null;
+  customer_name: string | null;
   token: number | null;
   business_date: string | null;
   orders_json: string | null;
@@ -105,75 +103,8 @@ export function requireRider(ctx: CommandCtx, rider_staff_id: string): void {
   if (rider.grant !== 'allowed' || holdsDispatch) throw new DomainError('RIDER_INVALID', { rider_staff_id });
 }
 
-export const RIDER_SLIP_KIND_LABEL = 'Rider slip';
-
-// 1: the orders' own address / landmark copies (§3.3 append)
-const TEXTS = "SELECT subject_id, field, text FROM delivery_texts WHERE field IN ('address_text', 'landmark') AND subject_id IN (SELECT value FROM json_each(?))";
-
-/**
- * R-6 (03c P-1): one rider slip per key on the dispatching device's bill printer, inside the transaction. COLLECT from
- * `keyCashDue`'s dues: cash and each active wallet-class mode S-12 would accept (payment_class ≠ cash, kind ≠ card, a
- * rate, an authority code when the bill is fiscalized); a paid key → PAID. Returns whether slips were written.
- */
-function printRiderSlips(
-  ctx: CommandCtx,
-  keys: KeyRow[],
-  paid: ReadonlySet<string>,
-  lines: ReturnType<typeof orderLines>,
-  ordersOf: Map<string, Array<{ order_id: string }>>,
-  charge_item_id: string | null,
-): boolean {
-  const db = ctx.tx.db;
-  const printer_id = billPrinterFor(db, { device_id: ctx.actor.deviceId ?? undefined }); // 1
-  const printer = printer_id === null ? undefined : (db.prepare('SELECT paper_width_mm FROM printers WHERE printer_id = ? AND archived_at IS NULL').get(printer_id) as { paper_width_mm: number } | undefined);
-  if (printer_id === null || printer === undefined) return false;
-  const cols = printer.paper_width_mm <= 58 ? 32 : 48;
-  const config = branchConfig()!;
-  const billing = hubBilling(config);
-  const exponent = currencyExponent(config.currency_code);
-  const money = (minor: number) => `${currencyText(config.currency_code)} ${formatMoney(minor, exponent)}`.trim();
-  const texts = db.prepare(TEXTS).all(JSON.stringify(keys.map((k) => k.order_id))) as Array<{ subject_id: string; field: string; text: string }>; // 1
-  const textOf = (id: string, field: string) => texts.find((t) => t.subject_id === id && t.field === field)?.text ?? null;
-  const unpaid = keys.filter((k) => !paid.has(k.order_id)).map((k) => k.bill_key!);
-  const dues = keyCashDue(db, unpaid); // 0–2
-  const f = billing.settings.fiscal;
-  const fiscalized = f.fiscalize_by_order_type.delivery && billing.jurisdiction.adapter_key !== 'none' && (f.switched_at === null || ctx.clock.branchNow() >= Date.parse(f.switched_at));
-  const accepted = billing.settings.payment_modes.filter(
-    (m) => m.is_active && (m.payment_class === 'cash' || (m.kind !== 'card' && (!fiscalized || m.authority_codes.some((c) => c.adapter_key === billing.jurisdiction.adapter_key)))),
-  );
-  const { utc_offset_ms } = hubTime(ctx.clock);
-  const today = (ctx.state as EngineState).business_day?.business_date ?? null;
-  for (const k of keys) {
-    const items = new Map<string, number>();
-    for (const o of ordersOf.get(k.order_id) ?? []) {
-      for (const l of lines.get(o.order_id) ?? []) {
-        if (l.live_units <= 0 || l.item_id === charge_item_id || l.line_kind === 'option_child' || l.line_kind === 'deal_part') continue;
-        items.set(l.name, (items.get(l.name) ?? 0) + l.live_units);
-      }
-    }
-    const due = dues.get(k.bill_key!);
-    const prices = paid.has(k.order_id) || due === undefined ? null : accepted.flatMap((m) => {
-      const d = due.dues_by_mode.find((x) => x.mode_id === m.mode_id);
-      return d === undefined ? [] : [{ name: m.name, due_minor: d.due_minor }];
-    });
-    const doc: Doc = buildRiderSlipDoc(
-      {
-        reprint: false,
-        token_label: `D${k.token ?? 0}${k.business_date === today ? '' : ` ${k.business_date}`}`,
-        area: k.area_name ?? '',
-        time_text: clock12(ctx.clock.branchNow(), utc_offset_ms),
-        address: textOf(k.order_id, 'address_text') ?? '',
-        landmark: textOf(k.order_id, 'landmark'),
-        phone: k.phone,
-        items: [...items].map(([name, units]) => ({ units, name })),
-        collect: prices === null ? null : prices.length === 0 ? [money(due!.cash_due_minor)] : collectLines(prices, money),
-      },
-      cols,
-    );
-    printDocument(ctx.tx, printer_id, doc, { kind_label: RIDER_SLIP_KIND_LABEL, order_id: k.order_id }); // 2
-  }
-  return true;
-}
+// ⚠️ 12 v1.5: the slips moved to delivery/slips.ts (shared with #13); the label is re-exported here
+export { RIDER_SLIP_KIND_LABEL } from '../slips.js';
 
 function dispatchTrip(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { trip_id: string; printed: boolean; changed?: false } } {
   const db = ctx.tx.db;
@@ -253,7 +184,22 @@ function dispatchTrip(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
     if (k.customer_id !== null && k.address_id !== null) events.push(...addressUsedDrafts(ctx, k.customer_id, k.address_id, k.order_id));
   }
   // R-6: the rider slips, inside the transaction (no printer → printed false, never a refusal)
-  const printed = printRiderSlips(ctx, keys, paidKeys, lines, ordersOf, delivery.charge_item?.item_id ?? null);
+  // ⚠️ 12 v1.5 DR-9: the rider's first name and each bag's place in the trip (dispatch order)
+  const rider_first_name = (ctx.directory.get(p.rider_staff_id)?.display_name ?? p.rider_staff_id).split(' ')[0]!;
+  const slipKeys: SlipKey[] = keys.map((k, i) => ({
+    order_id: k.order_id,
+    bill_key: k.bill_key!,
+    area_name: k.area_name ?? '',
+    phone: k.phone,
+    token: k.token,
+    business_date: k.business_date,
+    customer_name: k.customer_name,
+    promised_at: k.promised_at!,
+    pays_with_minor: k.pays_with_minor,
+    paid: paidKeys.has(k.order_id),
+    trip: { rider_first_name, position: i + 1, of: keys.length },
+  }));
+  const printed = printRiderSlips(ctx, slipKeys, lines, ordersOf, { reprint: false, not_sent: false });
   return { events, result: { trip_id: p.trip_id, printed } };
 }
 

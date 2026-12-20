@@ -486,7 +486,7 @@ Event **`DeliveryDetailsSet { order_id, customer_id, address_id \| null, area_id
 
 **⚠️ v1.5 #12 `SetDeliveryAreaPause`** (`pause-delivery-area`): DR-5. Statements 2 + 1 append. Audit.
 
-**⚠️ v1.5 #13 `ReprintRiderSlip`** (`take-order` or `dispatch-delivery`): DR-6. Result `{ changed, printed }`.
+**⚠️ v1.5 #13 `ReprintRiderSlip`** (`take-order` or `dispatch-delivery`; ⚠️ task 11a: built with `take-order` only — a second permission needs 00 H-3's `HANDLER_CHECKED_COMMANDS`, a foundation bump, open as 12-Q46; every default dispatcher role holds `take-order`): DR-6. Result `{ changed, printed }`.
 
 **⚠️ v1.5 #14 `SetDeliveryPayPlan`** (`take-order`): DR-7. Result `{ changed }`. Statements 3 + permit read.
 
