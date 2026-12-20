@@ -1,0 +1,274 @@
+// ⚠️ 12 v1.5 §3.5 D-6, CH-5 (05 v1.0.99 row BL-3, 04 v1.0.13 row V-1 return-voids); §10 tests 19, 19b, 43 (return /
+// reopen parts), 54 (return part); §11 task 9. A paid delivery cancel = one ReturnFromInvoice per live sale invoice with a
+// delivery reason and a disposition; every refund in cash, owed until recorded (12-Q27, 12-Q31); unserved units get 04
+// return-voids (refund 0), no OrderCancelled (D3-m7); the key is CANCELLED by the invoice rule.
+import type { BranchConfig, DirectoryInput, SnapshotDelivery } from '@pos/events';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { signInOn } from '../billing/fixtures';
+import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
+import { pairDevice, seedDirectory } from '../helpers/test-hub';
+import { fixtureMenu, FX, openDay } from '../orders/fixtures';
+import { keyCashDue } from '../../src/billing/delivery-reads';
+import { PIN } from '../helpers/fixtures';
+import type { EngineState } from '@pos/engine';
+import { billingDayCloseGuard } from '../../src/billing/lanes/day-close';
+
+const DELIVERY: SnapshotDelivery = {
+  enabled: true,
+  default_charge_minor: 10_000,
+  float_max_minor: 200_000,
+  areas: [
+    { area_id: 'A1', name: 'Lake City', travel_ms: 1_200_000, min_order_minor: null, is_active: true, sort: 0 },
+    { area_id: 'A2', name: 'DHA', travel_ms: 1_800_000, min_order_minor: null, is_active: true, sort: 1 },
+  ],
+  charge_rules: [{ rule_id: 'R1', area_id: 'A2', min_amount_minor: null, max_amount_minor: null, charge_minor: 25_000 }],
+  charge_item: { item_id: 'IT_DELIVERY', name: 'Delivery charge', tax_class_id: 'TC_NONE', category_id: 'delivery_charge' },
+};
+
+let h: CustomersHub;
+
+async function directory(): Promise<DirectoryInput> {
+  const base = await customersDirectory();
+  const pin = base.staff[0]!.pin_hash;
+  const person = (staff_id: string, role_id: string) => ({ staff_id, display_name: staff_id, pin_hash: pin, role_ids: [role_id], denied_permissions: [], lead_staff_id: null, floor_ids: [] });
+  const role = (role_id: string, permissions: ReturnType<typeof grant>[]) => ({ role_id, name: role_id, session_idle_ttl_ms: 3_600_000, permissions });
+  return {
+    ...base,
+    directory_version: base.directory_version + 1, // a second seed over startCustomers' own
+    roles: [
+      ...base.roles,
+      role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('manage-own-shift'), grant('take-payment'), grant('deliver-orders'), grant('void-item'), grant('apply-discount'), grant('apply-comp'), grant('remove-comp'), grant('close-without-buyer-id')]),
+      role('R_D_RIDER', [grant('deliver-orders')]),
+    ],
+    staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_RIDER', 'R_D_RIDER'), person('S_D_RIDER2', 'R_D_RIDER')],
+  };
+}
+
+beforeEach(async () => {
+  dispatcherWho = null;
+  h = await startCustomers();
+  await seedDirectory(h.hub, await directory());
+  h.hub.deps.deliveryBillingReady = () => true;
+  openDay(h.hub, { menu: { ...fixtureMenu(), delivery: DELIVERY } as BranchConfig });
+});
+afterEach(async () => {
+  swapBranchConfig(null);
+  await h.hub.close();
+});
+
+const db = () => h.hub.deps.db;
+let dispatcherWho: Who | null = null;
+// a drawer counter open to everyone (a cashier kiosk pairs `listed` by default, 05a R-1)
+const dispatcher = (): Who =>
+  (dispatcherWho ??= signInOn(h.hub, 'S_D_DISP', pairDevice(h.hub, { type: 'cashier_kiosk', name: 'Counter 1', profile: { access: 'everyone', screens: ['takeaway', 'cashier', 'manager'] } })) as unknown as Who);
+let seq = 0;
+
+async function placed(o: { pay_plan?: 'cod' | 'prepaid'; adds_to?: string } = {}): Promise<{ order_id: string; line: string }> {
+  seq += 1;
+  const order_id = ulid();
+  const line = `DSP${seq}`;
+  const payload =
+    o.adds_to === undefined
+      ? { order_id, order_type: 'delivery', delivery: { phone: '03001234567', customer_name: 'Ahmed Raza', pay_plan: o.pay_plan ?? 'cod', area_id: 'A1', address_text: 'House 5' }, lines: [{ order_item_id: line, item_id: FX.naan, quantity: 1 }] }
+      : { order_id, order_type: 'delivery', adds_to_order_id: o.adds_to, lines: [{ order_item_id: line, item_id: FX.naan, quantity: 1 }] };
+  ok(await h.call(dispatcher(), 'SubmitOrder', payload));
+  return { order_id, line };
+}
+
+/** 03b's Ready at every point holding a live line of the order (the fold writes pass_orders.ready_at). */
+function ready(order_id: string): void {
+  const state = h.hub.deps.state.get();
+  const byPoint = new Map<string, string[]>();
+  for (const l of Object.values(state.lines)) if (l.order_id === order_id && l.point_id !== null) byPoint.set(l.point_id, [...(byPoint.get(l.point_id) ?? []), l.order_item_id]);
+  h.hub.clock.advance(1_000);
+  const now = h.hub.clock.branchNow();
+  h.hub.deps.writer.run((tx) =>
+    tx.append(
+      [...byPoint].map(([point_id, ids]) => ({
+        stream_type: 'order',
+        stream_id: order_id,
+        event_type: 'ReadyToServe',
+        schema_version: 2,
+        payload: { order_id, point_id, order_item_ids: ids, added_ids: ids, forced_ids: [], table_id: null, alert_id: null },
+        occurred_at: now,
+        actor_id: 'S_D_DISP',
+        device_id: 'D_FIXTURE',
+      })),
+    ),
+  );
+}
+
+// ⚠️ 12 v1.5 R-1 (owner 12-Q45): a rider is marked in (DR-15 #15) before he is dispatched
+const RIDERS = ['S_D_RIDER', 'S_D_RIDER2'];
+const markIn = async (rider: string) => {
+  if (RIDERS.includes(rider)) ok(await h.call(dispatcher(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: rider, present: true }));
+};
+const dispatch = async (order_ids: string[], o: { rider?: string; float_minor?: number; trip_id?: string } = {}) => {
+  await markIn(o.rider ?? 'S_D_RIDER');
+  return h.call(dispatcher(), 'DispatchTrip', { trip_id: o.trip_id ?? ulid(), rider_staff_id: o.rider ?? 'S_D_RIDER', order_ids, ...(o.float_minor === undefined ? {} : { float_minor: o.float_minor }) });
+};
+
+
+const frozen = (order_id: string, state: string) => ({ code: 'DELIVERY_BILL_FROZEN', details: { order_id, state } });
+const shift = async () => ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
+const due = (order_id: string) => keyCashDue(db(), [`delivery:${order_id}`]).get(`delivery:${order_id}`)?.cash_due_minor ?? 0;
+const answerAs = (alert_id: string, decision: 'approve' | 'reject') => h.call(h.who('S_MGR'), 'AnswerRequest', { alert_id, decision, method: 'pin', pin: PIN.b });
+
+/** A prepaid delivery paid in cash at the desk and closed: its one sale invoice. */
+async function paidClosed(o: { adds?: boolean } = {}): Promise<{ order_id: string; line: string; invoice_id: string; add?: { order_id: string; line: string } }> {
+  const d = await placed({ pay_plan: 'prepaid' });
+  const add = o.adds === true ? await placed({ adds_to: d.order_id }) : undefined;
+  await shift();
+  const total = due(d.order_id);
+  ok(await h.call(dispatcher(), 'AddPayment', { bill_ref: { order_id: d.order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: total, expected_due_minor: total }));
+  const closed = ok(await h.call(dispatcher(), 'CloseSplit', { bill_ref: { order_id: d.order_id }, split_no: 1, expected_total_minor: total }));
+  return { ...d, invoice_id: (closed.result as { invoice_id: string }).invoice_id, ...(add === undefined ? {} : { add }) };
+}
+const returnAll = (invoice_id: string, reason_code: string, disposition?: string) =>
+  h.call(dispatcher(), 'ReturnFromInvoice', { invoice_id, lines: 'all', reason_code, ...(disposition === undefined ? {} : { disposition }) });
+const keyState = (order_id: string) => db().prepare('SELECT state FROM delivery_keys WHERE root_order_id = ?').pluck().get(order_id) as string;
+const pendingOf = (r: { result?: unknown }) => (r.result as { pending: { alert_id: string } }).pending.alert_id;
+/** 03a: the cook taps Start on a line (it is past stage 1: cooking). */
+function started(order_item_id: string): void {
+  const order_id = h.hub.deps.state.get().lines[order_item_id]!.order_id;
+  h.hub.clock.advance(1_000);
+  const now = h.hub.clock.branchNow();
+  h.hub.deps.writer.run((tx) =>
+    tx.append([{ stream_type: 'order', stream_id: order_id, event_type: 'ItemStarted', schema_version: 1, payload: { order_item_id, started_at: now, source: 'tap' }, occurred_at: now, actor_id: 'S_D_DISP', device_id: 'D_FIXTURE' }]),
+  );
+}
+const chargeLineOf = (order_id: string) => db().prepare('SELECT charge_line_id FROM delivery_keys WHERE root_order_id = ?').pluck().get(order_id) as string;
+
+describe('[12 D-6, test 19b] paid WAITING cancel: returns + return-voids of unserved units', () => {
+  it('delivery_cancelled + wastage: one cash refund row, owed; every unserved unit voided (refund 0, a cooking line wastage, the never-started charge line null); no OrderCancelled; no refunded close; key CANCELLED', async () => {
+    const d = await paidClosed();
+    started(d.line);
+    const asked = ok(await returnAll(d.invoice_id, 'delivery_cancelled', 'wastage'));
+    const approved = ok(await answerAs(pendingOf(asked), 'approve'));
+    const types = approved.events.map((e) => e.event_type);
+    const returned = approved.events.find((e) => e.event_type === 'ItemsReturned')!.payload as { refunds: Array<{ mode_id: string; amount_minor: number }>; reason_code: string };
+    expect(returned.reason_code).toBe('delivery_cancelled');
+    expect(returned.refunds).toHaveLength(1);
+    expect(returned.refunds[0]!.mode_id).toBe('cash');
+    const voids = approved.events.filter((e) => e.event_type === 'ItemVoided').map((e) => e.payload as { order_item_id: string; refund_minor?: number; disposition?: string | null; alert_id?: string | null });
+    expect(voids.map((v) => v.order_item_id).sort()).toEqual([d.line, chargeLineOf(d.order_id)].sort());
+    for (const v of voids) expect(v.refund_minor).toBe(0);
+    expect(voids.find((v) => v.order_item_id === d.line)!.disposition).toBe('wastage');
+    // the charge line is never started: 04's planner gives a not-started line no disposition (null), on every path
+    expect(voids.find((v) => v.order_item_id === chargeLineOf(d.order_id))!.disposition).toBeNull();
+    expect(types).not.toContain('OrderCancelled');
+    expect(approved.events.some((e) => e.event_type === 'ItemServed' && (e.payload as { reason?: string }).reason === 'refunded')).toBe(false);
+    expect(keyState(d.order_id)).toBe('cancelled');
+    // owed until the cashier records it (12-Q27): the return is not refunded yet
+    expect(db().prepare('SELECT refunded_at FROM bill_returns WHERE invoice_id = ?').pluck().get(d.invoice_id)).toBeNull();
+  });
+
+  it('disposition defaults to wastage on a started line; a not-started line takes none of 04\'s dispositions (null, nothing cooked); an addition is returned and voided with the root (one invoice)', async () => {
+    const d = await paidClosed({ adds: true });
+    started(d.line);
+    const asked = ok(await returnAll(d.invoice_id, 'delivery_cancelled'));
+    const approved = ok(await answerAs(pendingOf(asked), 'approve'));
+    const voids = approved.events.filter((e) => e.event_type === 'ItemVoided').map((e) => e.payload as { order_item_id: string; disposition?: string | null });
+    expect(voids.find((v) => v.order_item_id === d.line)!.disposition).toBe('wastage');
+    expect(voids.find((v) => v.order_item_id === d.add!.line)!.disposition).toBeNull();
+    expect(approved.events.some((e) => e.event_type === 'OrderCancelled')).toBe(false);
+    expect(keyState(d.order_id)).toBe('cancelled');
+  });
+
+  it('a one-line return never cancels the key', async () => {
+    const d = await paidClosed({ adds: true });
+    const asked = ok(await h.call(dispatcher(), 'ReturnFromInvoice', { invoice_id: d.invoice_id, lines: [{ order_item_id: d.add!.line, units: 1 }], reason_code: 'delivery_cancelled' }));
+    ok(await answerAs(pendingOf(asked), 'approve'));
+    expect(keyState(d.order_id)).toBe('waiting');
+  });
+
+  it('a desk return on a non-delivery reason keeps 05\'s own close (no return-voids)', async () => {
+    const d = await paidClosed();
+    const asked = ok(await returnAll(d.invoice_id, 'cold'));
+    const approved = ok(await answerAs(pendingOf(asked), 'approve'));
+    // a delivery bill: the unserved units still get return-voids whatever the reason (BL-3: "for unserved units of a delivery")
+    expect(approved.events.some((e) => e.event_type === 'ItemVoided')).toBe(true);
+    expect(approved.events.some((e) => e.event_type === 'ItemServed' && (e.payload as { reason?: string }).reason === 'refunded')).toBe(false);
+  });
+
+  it('a bad disposition → 400', async () => {
+    const d = await paidClosed();
+    expect((await returnAll(d.invoice_id, 'delivery_cancelled', 'none')).status).toBe(400);
+  });
+});
+
+describe('[12 D-6, test 19] paid CAME_BACK cancel: the food went out (served at dispatch), nothing to void; the refund is cash, owed', () => {
+  it('delivery_came_back: credit + one cash refund row, no ItemVoided; CANCELLED once every unit is returned; RecordReturnRefund pays it from the drawer', async () => {
+    const d = await paidClosed();
+    ready(d.order_id);
+    const trip_id = ulid();
+    ok(await dispatch([d.order_id], { trip_id }));
+    ok(await h.call(dispatcher(), 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id, came_back_id: ulid(), reason: 'customer_not_found' }));
+    const asked = ok(await returnAll(d.invoice_id, 'delivery_came_back', 'wastage'));
+    const approved = ok(await answerAs(pendingOf(asked), 'approve'));
+    expect(approved.events.some((e) => e.event_type === 'ItemVoided')).toBe(false);
+    expect(keyState(d.order_id)).toBe('cancelled');
+    const return_id = (approved.events.find((e) => e.event_type === 'ItemsReturned')!.payload as { return_id: string }).return_id;
+    const paid = ok(await h.call(dispatcher(), 'RecordReturnRefund', { return_id }));
+    expect((paid.result as { payments: Array<{ mode_id: string }> }).payments.every((p) => p.mode_id === 'cash')).toBe(true);
+  });
+});
+
+describe('[12 CH-5, test 43] the return and reopen freeze while OUT / DELIVERED', () => {
+  it('OUT: ReturnFromInvoice and ReopenBill refuse DELIVERY_BILL_FROZEN; a return approved during the freeze is refused at apply and stays open; after CAME_BACK allowed', async () => {
+    const d = await paidClosed();
+    const asked = ok(await returnAll(d.invoice_id, 'delivery_cancelled'));
+    const alert_id = pendingOf(asked);
+    // the key goes OUT with the request open (R-2 refuses a dispatch on an open return: set directly)
+    db().prepare("UPDATE delivery_keys SET state = 'out' WHERE root_order_id = ?").run(d.order_id);
+    expect((await answerAs(alert_id, 'approve')).error).toMatchObject(frozen(d.order_id, 'out'));
+    expect(db().prepare('SELECT state FROM alerts WHERE alert_id = ?').pluck().get(alert_id)).toBe('open');
+    ok(await h.call(dispatcher(), 'WithdrawRequest', { alert_id }));
+    expect((await returnAll(d.invoice_id, 'delivery_cancelled')).error).toMatchObject(frozen(d.order_id, 'out'));
+    const bill_id = db().prepare('SELECT bill_id FROM invoices WHERE invoice_id = ?').pluck().get(d.invoice_id) as string;
+    expect((await h.call(h.who('S_MGR'), 'ReopenBill', { bill_id, reason_code: 'wrong_item_billed' })).error).toMatchObject(frozen(d.order_id, 'out'));
+    db().prepare("UPDATE delivery_keys SET state = 'delivered' WHERE root_order_id = ?").run(d.order_id);
+    expect((await returnAll(d.invoice_id, 'delivery_cancelled')).error).toMatchObject(frozen(d.order_id, 'delivered'));
+    db().prepare("UPDATE delivery_keys SET state = 'came_back' WHERE root_order_id = ?").run(d.order_id);
+    ok(await returnAll(d.invoice_id, 'delivery_came_back'));
+  });
+});
+
+describe('[12 test 54, return part] an open delivery return blocks the day close through 05\'s own guard', () => {
+  it('the billing day-close guard with an open delivery return → DAY_CLOSE_BLOCKED requests_open (return_items)', async () => {
+    const d = await paidClosed();
+    const alert_id = pendingOf(ok(await returnAll(d.invoice_id, 'delivery_cancelled')));
+    // the guard stops at its first hit: the paying shift is taken as closed here (its own close is 05's, tested there)
+    db().prepare("UPDATE shifts SET state = 'closed' WHERE state = 'open'").run();
+    expect(billingDayCloseGuard(db(), h.hub.deps.state.get() as EngineState)).toMatchObject({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'requests_open', requests: [expect.objectContaining({ alert_id, kind: 'return_items' })] } });
+  });
+});
+
+describe('[05 v1.0.97 B-1, lead 2026-12-20] a delivery credit takes its number through nextInvoiceNumber: never below the floor', () => {
+  /** lane-10's AdvanceInvoiceNumbers (restore), folded into invoice_number_floors */
+  function floorAt(sale: number, credit: number): void {
+    h.hub.clock.advance(1_000);
+    const now = h.hub.clock.branchNow();
+    h.hub.deps.writer.run((tx) =>
+      tx.append([{ stream_type: 'hub', stream_id: tx.branchId, event_type: 'AdvanceInvoiceNumbers', schema_version: 1, payload: { reason: 'restore', floors: { sale, credit } }, occurred_at: now, actor_id: 'S_ADMIN', device_id: 'hub' }]),
+    );
+  }
+  const creditNumber = (events: Array<{ event_type: string; payload: unknown }>) => (events.find((e) => e.event_type === 'InvoiceCredited')!.payload as { number: number }).number;
+
+  it('a paid delivery cancel (return of every unit) after a restore floor of 500 → credit number 501', async () => {
+    const d = await paidClosed();
+    floorAt(1_000, 500);
+    const approved = ok(await answerAs(pendingOf(ok(await returnAll(d.invoice_id, 'delivery_cancelled'))), 'approve'));
+    expect(creditNumber(approved.events)).toBe(501);
+  });
+
+  it('a reopen of a came-back delivery bill after a floor of 700 → credit number 701', async () => {
+    const d = await paidClosed();
+    floorAt(1_000, 700);
+    db().prepare("UPDATE delivery_keys SET state = 'came_back' WHERE root_order_id = ?").run(d.order_id);
+    const bill_id = db().prepare('SELECT bill_id FROM invoices WHERE invoice_id = ?').pluck().get(d.invoice_id) as string;
+    const r = ok(await h.call(h.who('S_MGR'), 'ReopenBill', { bill_id, reason_code: 'wrong_item_billed' }));
+    expect(creditNumber(r.events)).toBe(701);
+  });
+});

@@ -1,0 +1,356 @@
+import { useEffect, useRef, useState } from 'react';
+import type { HubError } from '../../../../../api/hub-admin';
+import { newUlid } from '../../../../../app/ulid';
+import { t, type MessageKey } from '../../../../../i18n';
+import { errorKey, fill } from '../../../../../i18n/en';
+import { timeText } from '../../../../alerts/labels';
+import { onRequestClosed } from '../../../../alerts/request-closes';
+import { CloseX, Dialog } from '../../../../alerts/ui';
+import { activeModes } from '../../../../billing/BillScreen';
+import { minorOf } from '../../../../desk/format';
+import { NoteGrid, useNoteCount } from '../../../../desk/note-count';
+import { Chip, Money } from '../../../../desk/parts';
+import { useShell } from '../../../shell/hooks';
+import { money } from '../../money';
+import { PERMIT_POLL_MS, permitStateOf } from '../intake/use-intake';
+import { cashModes, type RiderCash } from './model';
+import { doorModesOf, settleCount, settlePayload, settleReady, SHORT_REASONS, type SettleReady, type SettleTaps, type ShortReason } from './settle-model';
+
+// 12 v1.6 §3.8 S-1 – S-12, §6.1 #8 SettleRider, §8 desk Riders (§11 task 11b; frames RiderReturn, RiderReturnFix,
+// SettleExact, SettleShort, SettleWaiting, SettleApproved, SettleDone, BuyerId): settling a rider at the desk (owner
+// 12-Q40 (19): desk only, tablet later). "Only tap what went wrong": a key paid another way at the door (S-12, the
+// modes Q2 lists for it) or a buyer ID (S-5); the cash is counted by notes (the shared NoteCount) or typed. Exact /
+// extra settle at once; a short asks a manager with its reason (S-6: every short, owner 12-Q37 — the canvas's
+// "over Rs 100" line is not used) and the rider keeps the cash until the answer (owner 12-Q17); the answer shows at
+// once (01d `alert_closed`, the 15 s my-requests read as the fallback); approved → settle again with the approval
+// (same attempt, same count); take back = WithdrawRequest and count again. A came-back bag is marked from the board /
+// drawer (#4), not here (Q2 carries no trip). Refused-item returns on a delivered key are not offered here.
+// ⚠️ 05 v1.0.101 FB-7: the "Final with PRA / Final bill" choice joins the footer (data-settle-fiscal-slot) later.
+
+const R_KEY: Record<ShortReason, MessageKey> = { counted_wrong: 'ds.r.counted_wrong', change_given: 'ds.r.change_given', lost: 'ds.r.lost', other: 'ds.r.other' };
+const NEED_KEY: Record<Exclude<SettleReady, 'ok'>, MessageKey> = {
+  nothing: 'ds.need.nothing',
+  count: 'ds.need.count',
+  short_reason: 'ds.need.short_reason',
+  short_note: 'ds.need.short_note',
+  door_reference: 'ds.need.door_reference',
+};
+
+type Phase = { k: 'count' } | { k: 'waiting'; alert_id: string; waiting_for: string[] } | { k: 'approved'; alert_id: string } | { k: 'done'; given_minor: number; orders: number; short_minor: number; owed: boolean };
+
+function errText(e: HubError, r: RiderCash): string {
+  if (e.kind !== 'api') return t('errors.UNKNOWN');
+  if (e.code === 'DELIVERY_NOT_SETTLEABLE') {
+    const d = e.details as { order_id?: string; blocker?: string } | undefined;
+    const token = r.deliveries.find((x) => x.order_id === d?.order_id)?.token_label ?? d?.order_id ?? '';
+    return fill(t('ds.not_settleable'), { token, why: d?.blocker !== undefined ? t(errorKey(d.blocker)) : t(errorKey(e.code)) });
+  }
+  return t(errorKey(e.code));
+}
+
+export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClose(): void; onNext(staff_id: string): void; onChanged(): void }) {
+  const shell = useShell();
+  const r = p.rider;
+  const snapshot = shell.config.snapshot();
+  const modes = activeModes(snapshot);
+  const cash = cashModes(modes)[0] ?? null;
+  const nc = useNoteCount();
+  const [typed, setTyped] = useState<string | null>(null);
+  const [taps, setTaps] = useState<SettleTaps>({ door_paid: {}, buyers: {} });
+  const [fix, setFix] = useState<string | null>(null);
+  const [reason, setReason] = useState<ShortReason | null>(null);
+  const [note, setNote] = useState('');
+  const [phase, setPhase] = useState<Phase>({ k: 'count' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  // one attempt per count: the approval re-send must carry the same attempt and the same sets (S-7)
+  const ids = useRef({ settlement_id: newUlid(), attempt_id: newUlid() });
+
+  const given = typed !== null ? minorOf(Number(typed === '' ? 0 : typed)) : nc.total_minor;
+  const { should_minor, verdict } = settleCount(r, taps, given);
+  const ready = settleReady(r, taps, given, { reason, note });
+  const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
+  const modeName = (id: string) => modes.find((x) => x.mode_id === id)?.name ?? id;
+
+  const send = async (approval?: string) => {
+    if (busy || cash === null || ready !== 'ok') return;
+    setBusy(true);
+    setErr(null);
+    const body = settlePayload(r, taps, given, { reason, note }, { ...ids.current, mode_id: cash.mode_id, ...(approval === undefined ? {} : { short_approval_alert_id: approval }) });
+    const res = await shell.api
+      .command<{ settlement_id?: string; short_minor?: number; receivable_id?: string; pending?: { alert_id: string } }>('SettleRider', body)
+      .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
+    setBusy(false);
+    if (!res.ok) return setErr(errText(res.error as HubError, r));
+    if (res.data.pending !== undefined) return setPhase({ k: 'waiting', alert_id: res.data.pending.alert_id, waiting_for: [] });
+    setPhase({ k: 'done', given_minor: given, orders: r.deliveries.length, short_minor: res.data.short_minor ?? 0, owed: res.data.receivable_id !== undefined });
+    p.onChanged();
+  };
+
+  // the wait (SettleWaiting): my-requests on open, every 15 s, on a reconnect and at once on the request's close
+  const waiting = phase.k === 'waiting' ? phase.alert_id : null;
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  useEffect(() => {
+    if (waiting === null) return;
+    let live = true;
+    const read = async () => {
+      const res = await shell.api.query<{ requests?: unknown }>('/queries/my-requests').catch(() => null);
+      const cur = phaseRef.current;
+      if (!live || res === null || !res.ok || cur.k !== 'waiting' || cur.alert_id !== waiting) return;
+      const rows = Array.isArray(res.data?.requests) ? res.data.requests : [];
+      const next = permitStateOf(rows, waiting, { alert_id: waiting, state: 'pending', waiting_for: cur.waiting_for });
+      if (next.state === 'approved') setPhase({ k: 'approved', alert_id: waiting });
+      else if (next.state === 'pending') {
+        if (next.waiting_for.join() !== cur.waiting_for.join()) setPhase({ ...cur, waiting_for: next.waiting_for });
+      } else {
+        setPhase({ k: 'count' });
+        setErr(t(next.state === 'rejected' ? 'ds.rejected' : 'ds.gone'));
+        ids.current = { settlement_id: newUlid(), attempt_id: newUlid() };
+      }
+    };
+    void read();
+    const timer = setInterval(() => void read(), PERMIT_POLL_MS);
+    const off = shell.live.subscribe((msg) => {
+      if (msg.kind === 'reconnect') void read();
+    });
+    const offClosed = onRequestClosed((id) => {
+      if (id === waiting) void read();
+    });
+    return () => {
+      live = false;
+      clearInterval(timer);
+      off();
+      offClosed();
+    };
+  }, [waiting, shell.api, shell.live]);
+
+  const takeBack = async () => {
+    if (phase.k !== 'waiting') return;
+    const res = await shell.api.command('WithdrawRequest', { alert_id: phase.alert_id }).catch(() => null);
+    if (res === null || !res.ok) return setErr(t('ds.take_back_failed'));
+    nc.reset();
+    setTyped(null);
+    setReason(null);
+    setNote('');
+    ids.current = { settlement_id: newUlid(), attempt_id: newUlid() };
+    setPhase({ k: 'count' });
+  };
+
+  const counting = phase.k === 'count';
+  const door = (order_id: string, patch: Partial<{ mode_id: string; reference: string }> | null) =>
+    setTaps((x) => {
+      const { [order_id]: was, ...rest } = x.door_paid;
+      if (patch === null) return { ...x, door_paid: rest };
+      return { ...x, door_paid: { ...rest, [order_id]: { mode_id: patch.mode_id ?? was?.mode_id ?? '', reference: patch.reference ?? was?.reference ?? '' } } };
+    });
+  const buyer = (order_id: string, patch: Partial<{ name: string; type: string; value: string }> | null) =>
+    setTaps((x) => {
+      const { [order_id]: was, ...rest } = x.buyers;
+      if (patch === null) return { ...x, buyers: rest };
+      return { ...x, buyers: { ...rest, [order_id]: { name: patch.name ?? was?.name ?? '', type: patch.type ?? was?.type ?? 'NTN', value: patch.value ?? was?.value ?? '' } } };
+    });
+
+  if (phase.k === 'done')
+    return (
+      <Dialog sheet={shell.phone || shell.portrait} labelledBy="ds-done-t" onClose={p.onClose}>
+        <div data-settle-done="">
+          <div className="dlg__h">
+            <div className="dlg__t">
+              <h2 id="ds-done-t">{fill(t('ds.done'), { name: r.name })}</h2>
+              <div className="ac__who">{fill(t('ds.done_line'), { n: String(phase.orders), amount: money(phase.given_minor) })}</div>
+            </div>
+            <CloseX onClose={p.onClose} />
+          </div>
+          {phase.owed && phase.short_minor > 0 && <div className="tk-hint">{fill(t('ds.done_owes'), { name: r.name, amount: money(phase.short_minor) })}</div>}
+          <div className="dlg__f">
+            <button type="button" className="tk-btn tk-btn--lg" onClick={p.onClose}>
+              {t('ds.close')}
+            </button>
+            {p.next !== null && (
+              <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-settle-next={p.next.staff_id} onClick={() => p.onNext(p.next!.staff_id)}>
+                {fill(t('ds.next'), { name: p.next.name })}
+              </button>
+            )}
+          </div>
+        </div>
+      </Dialog>
+    );
+
+  return (
+    <Dialog sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose}>
+      <div data-settle={r.staff_id}>
+        <div className="dlg__h">
+          <div className="dlg__t">
+            <h2 id="ds-t">{fill(t('ds.title'), { name: r.name })}</h2>
+            <div className="ac__who">{t('ds.only_tap')}</div>
+          </div>
+          <CloseX onClose={p.onClose} />
+        </div>
+        <div className="dk-list">
+          {r.deliveries.map((d) => {
+            const paidAt = taps.door_paid[d.order_id];
+            const b = taps.buyers[d.order_id];
+            const dm = doorModesOf(d);
+            return (
+              <div key={d.order_id} className="dk-row" data-settle-row={d.order_id}>
+                <span className="dk-id" dir="ltr">
+                  {d.token_label}
+                </span>
+                <span className="dk-row__m">
+                  <b>{d.area_name}</b>
+                  <small>{d.state === 'out' ? t('ds.marked_out') : paidAt !== undefined ? fill(t('ds.paid_by'), { mode: modeName(paidAt.mode_id) }) : t('ds.delivered')}</small>
+                  {fix === d.order_id && counting && (
+                    <span className="dk-fix">
+                      {!d.paid && dm.length > 0 && (
+                        <span className="bchips" role="group" aria-label={t('ds.paid_other')}>
+                          {dm.map((id) => (
+                            <button key={id} type="button" className={`bchip${paidAt?.mode_id === id ? ' is-sel' : ''}`} data-settle-door-mode={id} aria-pressed={paidAt?.mode_id === id} onClick={() => door(d.order_id, paidAt?.mode_id === id ? null : { mode_id: id })}>
+                              {modeName(id)}
+                            </button>
+                          ))}
+                        </span>
+                      )}
+                      {paidAt !== undefined && (
+                        <span className="tk-field">
+                          <label>{t('ds.reference')}</label>
+                          <input dir="ltr" maxLength={40} data-settle-door-ref="" value={paidAt.reference} onChange={(e) => door(d.order_id, { reference: e.currentTarget.value })} />
+                        </span>
+                      )}
+                      <span className="tk-field">
+                        <label>{t('ds.buyer_name')}</label>
+                        <input dir="auto" maxLength={60} data-settle-buyer-name="" value={b?.name ?? ''} onChange={(e) => (e.currentTarget.value === '' && (b?.value ?? '') === '' ? buyer(d.order_id, null) : buyer(d.order_id, { name: e.currentTarget.value }))} />
+                      </span>
+                      <span className="tk-field">
+                        <label>{t('ds.buyer_id')}</label>
+                        <input dir="ltr" maxLength={40} data-settle-buyer-id="" value={b?.value ?? ''} onChange={(e) => (e.currentTarget.value === '' && (b?.name ?? '') === '' ? buyer(d.order_id, null) : buyer(d.order_id, { value: e.currentTarget.value }))} />
+                      </span>
+                    </span>
+                  )}
+                </span>
+                <span className="dk-row__r row dk-x-gap6">
+                  {d.paid ? <Chip tone="ok" icon="check">{t('ds.paid')}</Chip> : <Money m={paidAt !== undefined ? 0 : d.cash_due_minor} />}
+                  {counting && (
+                    <button type="button" className="tk-btn" data-settle-fix="" aria-expanded={fix === d.order_id} onClick={() => setFix((f) => (f === d.order_id ? null : d.order_id))}>
+                      {t('ds.fix')}
+                    </button>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+          {r.floats.map((f) => (
+            <div key={f.trip_id} className="dk-row" data-settle-float={f.trip_id}>
+              <span className="dk-row__m">
+                <small>{fill(t('ds.float'), { t: at(f.dispatched_at) })}</small>
+              </span>
+              <span className="dk-row__r">
+                <Money m={f.float_minor} />
+              </span>
+            </div>
+          ))}
+          <div className="dk-sum" data-settle-should="">
+            <span>{t('ds.should')}</span>
+            <Money m={should_minor} />
+          </div>
+        </div>
+
+        {counting && (
+          <>
+            <div className="bchips" role="group">
+              <button type="button" className={`bchip${typed === null ? ' is-sel' : ''}`} aria-pressed={typed === null} onClick={() => setTyped(null)}>
+                {t('ds.count_notes')}
+              </button>
+              <button type="button" className={`bchip${typed !== null ? ' is-sel' : ''}`} data-settle-typed-toggle="" aria-pressed={typed !== null} onClick={() => setTyped((x) => x ?? '')}>
+                {t('ds.type_amount')}
+              </button>
+            </div>
+            {typed === null ? (
+              <NoteGrid nc={nc} coinsLabel={t('ds.coins')} />
+            ) : (
+              <div className="tk-field">
+                <label>{t('ds.amount')}</label>
+                <input dir="ltr" inputMode="numeric" data-settle-typed="" value={typed} onChange={(e) => setTyped(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
+              </div>
+            )}
+          </>
+        )}
+
+        <div className="dk-sum">
+          <span>{t('ds.gave')}</span>
+          <Money m={given} />
+        </div>
+        <div className="dk-sum" data-settle-verdict="">
+          <span>{t(verdict.kind === 'left' ? 'ds.left_to_count' : verdict.kind === 'exact' ? 'ds.exact' : verdict.kind === 'short' ? 'ds.short_by' : 'ds.extra')}</span>
+          {verdict.kind === 'exact' ? <Money m={0} /> : <Money m={verdict.minor} />}
+        </div>
+
+        {verdict.kind === 'short' && counting && (
+          <>
+            <div className="tk-hint">{fill(t('ds.short_manager'), { name: r.name, amount: money(verdict.minor) })}</div>
+            <label>{t('ds.why_short')}</label>
+            <div className="bchips" role="group" aria-label={t('ds.why_short')}>
+              {SHORT_REASONS.map((x) => (
+                <button key={x} type="button" className={`bchip${reason === x ? ' is-sel' : ''}`} data-settle-reason={x} aria-pressed={reason === x} onClick={() => setReason(x)}>
+                  {t(R_KEY[x])}
+                </button>
+              ))}
+            </div>
+            <div className="tk-field">
+              <label>{t(reason === 'other' ? 'ds.note_required' : 'ds.note')}</label>
+              <input dir="auto" maxLength={200} data-settle-note="" value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+            </div>
+          </>
+        )}
+
+        {phase.k === 'waiting' && (
+          <div className="tk-banner" role="status" data-settle-waiting="">
+            <b>{phase.waiting_for.length > 0 ? fill(t('ds.waiting'), { names: phase.waiting_for.join(', ') }) : t('ds.waiting_any')}</b>
+            <span>{fill(t('ds.give_back'), { name: r.name })}</span>
+          </div>
+        )}
+        {phase.k === 'approved' && (
+          <div className="tk-banner tk-banner--ok" role="status" data-settle-approved="">
+            {t('ds.approved')}
+          </div>
+        )}
+        {counting && ready !== 'ok' && ready !== 'count' && <div className="tk-hint">{t(NEED_KEY[ready])}</div>}
+        {err !== null && (
+          <div className="tk-banner tk-banner--warn" role="alert">
+            {err}
+          </div>
+        )}
+
+        <div className="dlg__f" data-settle-fiscal-slot="">
+          {phase.k === 'waiting' ? (
+            <button type="button" className="tk-btn tk-btn--lg" data-settle-take-back="" onClick={() => void takeBack()}>
+              {t('ds.take_back')}
+            </button>
+          ) : (
+            <>
+              <button type="button" className="tk-btn tk-btn--lg" onClick={p.onClose}>
+                {t('ds.back')}
+              </button>
+              <button
+                type="button"
+                className="tk-btn tk-btn--lg tk-btn--primary"
+                data-settle-go=""
+                aria-disabled={busy || ready !== 'ok' || cash === null}
+                onClick={() => void send(phase.k === 'approved' ? phase.alert_id : undefined)}
+              >
+                {phase.k === 'count' && verdict.kind === 'short' ? t('ds.ask') : fill(t('ds.settle_n'), { n: String(r.deliveries.length) })}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+/** who to settle next: the next rider of the rail who is back, else the next one (SettleDone "Next: Naveed") */
+export function nextRider(riders: readonly RiderCash[], settled: string): RiderCash | null {
+  const rest = riders.filter((x) => x.staff_id !== settled && (x.deliveries.length > 0 || x.floats.length > 0));
+  return rest.find((x) => x.out_now === 0) ?? rest[0] ?? null;
+}
+

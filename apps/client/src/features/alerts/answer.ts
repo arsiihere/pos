@@ -94,9 +94,11 @@ export function createPinPad(link: HubLink): PinPad {
   return pad;
 }
 
+/** ⚠️ 12 v1.6 S-7, row D-1 b (01d v1.3.44): a rider_short approve carries the manager's decision */
+export type DecisionValues = NonNullable<AnswerRequestPayload['decision_values']>;
 export type AnswerInput =
-  | { alert_id: string; decision: AnswerRequestPayload['decision']; method: 'session' }
-  | { alert_id: string; decision: AnswerRequestPayload['decision']; method: 'pin' };
+  | { alert_id: string; decision: AnswerRequestPayload['decision']; method: 'session'; decision_values?: DecisionValues }
+  | { alert_id: string; decision: AnswerRequestPayload['decision']; method: 'pin'; decision_values?: DecisionValues };
 
 /** §6.2 Result */
 export interface AnswerResult {

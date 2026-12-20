@@ -1,4 +1,4 @@
-import type { AfterPrintAct, BillSummary, DiffReason, MoneyFlag, ReportDocInput, ReturnReason } from '@pos/domain';
+import type { AfterPrintAct, BillSummary, DiffReason, MoneyFlag, ReportDocInput, ReturnReason, VoidDisposition } from '@pos/domain';
 
 // 05 §6.2 `GET /queries/open-bills?floor_id?` (as the hub's apps/hub/src/billing/queries/open-bills.ts answers it;
 // `state: 'projected'` is a seating / key with no bill row yet, `bill_id: null`).
@@ -734,6 +734,8 @@ export interface ReturnFromInvoicePayload {
   lines: Array<{ order_item_id: string; units: number }> | 'all';
   reason_code: ReturnReason;
   note?: string;
+  /** ⚠️ 12 v1.5 (05 row BL-3, 12 D-6): the return-voids' disposition for a delivery's unserved units (04's set; absent = wastage) */
+  disposition?: VoidDisposition;
 }
 
 /** ⚠️ 05 v1.0.41 §6.13b (DB-12): always a manager request (`return_items`); the credit as computed when asked. */

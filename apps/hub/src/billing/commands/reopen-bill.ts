@@ -53,6 +53,7 @@ import { commandRegistry } from '../../commands/route.js';
 import { registerOrderCancelledHook } from '../../orders/line-change.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { canCredit } from '../fiscal/outbox.js';
+import { requireDeliveryNotFrozen } from '../delivery-locks.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, ReopenBillValues } from '../kinds/values.js';
 import { billComputeBase, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow, computePayment } from '../queries/bill.js';
@@ -375,6 +376,7 @@ function raiseReopenRequest(
 function reopenBill(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: ReopenBillResult } {
   const { head } = ensureBill(ctx, { bill_id: p.bill_id }); // 1 (a bill_id ref never opens a bill)
   const bill_id = requireReopenable(head);
+  requireDeliveryNotFrozen(ctx.tx.db, head.bill_key); // ⚠️ 12 v1.5 (12 CH-5, test 43): 0 statements off a delivery, 1 on one
   const open = alerts.byDedupeKey(ctx.tx.db, 'reopen_bill', `reopen:${bill_id}`); // 1
   if (open !== null) throw new DomainError('BILL_REOPEN_PENDING', { alert_id: open });
   const c = checkReopen(ctx, head, bill_id); // 3
@@ -415,6 +417,7 @@ export function applyReopenBill(ctx: AlertApplyCtx<ReopenBillValues, BillRequest
   const { head, missing } = openBillOf(ctx.tx.db, { bill_id: v.bill_id }, ctx.state.business_day?.business_date ?? null); // 1
   if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id: v.bill_id });
   const bill_id = requireReopenable(head);
+  requireDeliveryNotFrozen(ctx.tx.db, head.bill_key); // ⚠️ 12 v1.5 (12 CH-5): approved during the freeze → refused, stays open
   const c = checkReopen(ctx, head, bill_id); // 3
   const now = c.sales.map((s) => s.invoice_id);
   // H2-17 / R-66: a credit id is only ever used for the invoice it was minted for; ⚠️ v1.0.17 R-74: a stale request →

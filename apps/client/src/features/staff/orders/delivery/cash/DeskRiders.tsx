@@ -12,6 +12,7 @@ import { majorOf, minorOf } from '../../../../desk/format';
 import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
 import { riderCashApi } from './api';
+import { nextRider, RiderSettle } from './RiderSettle';
 import { cashModes, repayCheck, riderRows, WRITE_OFF_REASONS, writeOffCheck, type RiderCash, type WriteOffReason } from './model';
 
 // 12 v1.5 §8 desk Riders (§11 task 11b; frames RiderReturn, DebtRepay; owner 12-Q40 (22)): the Riders section of the
@@ -19,7 +20,7 @@ import { cashModes, repayCheck, riderRows, WRITE_OFF_REASONS, writeOffCheck, typ
 // coming back. A rider opens his sheet: his delivered / out keys (Paid or the cash he collects), the bags that came
 // back, the change money he took, Should bring, and his old shorts with Repay (#9, `settle-rider-cash`, cash only) and
 // Write off (#10, `close-shift-for-others`). Never on one's own short (the hub refuses it: own_request).
-// Settling the trip (#8) is not built on the hub yet (§11 task 10, blocked): this section offers no Settle.
+// ⚠️ 12 v1.6 §8 (#8 built): the sheet offers Settle (`settle-rider-cash` + `take-payment`, never one's own) → RiderSettle.
 
 const REFETCH_MS = 250;
 const WO_KEY: Record<WriteOffReason, MessageKey> = { unrecoverable: 'dc.wo.unrecoverable', left_job: 'dc.wo.left_job', other: 'dc.wo.other' };
@@ -63,10 +64,13 @@ export function DeskRiders() {
   const shell = useShell();
   const { riders, reload, api } = useRiderCash();
   const [open, setOpen] = useState<string | null>(null);
-  if (riders === null || riders.length === 0) return null;
-  const rows = riderRows(riders);
+  // the rider being settled, kept as opened: his row leaves Q2 once settled, the Settled screen stays
+  const [settle, setSettle] = useState<RiderCash | null>(null);
+  if ((riders === null || riders.length === 0) && settle === null) return null;
+  const list = riders ?? [];
+  const rows = riderRows(list);
   const now = shell.clock.nowMs();
-  const rider = riders.find((r) => r.staff_id === open) ?? null;
+  const rider = list.find((r) => r.staff_id === open) ?? null;
   return (
     <div data-desk-riders="">
       <Sec icon="bike" count={rows.length}>
@@ -94,20 +98,38 @@ export function DeskRiders() {
           </span>
         </button>
       ))}
-      {rider !== null && <RiderSheet rider={rider} now={now} api={api} onClose={() => setOpen(null)} onChanged={() => void reload()} />}
+      {rider !== null && settle === null && (
+        <RiderSheet rider={rider} now={now} api={api} onClose={() => setOpen(null)} onChanged={() => void reload()} onSettle={() => setSettle(rider)} />
+      )}
+      {settle !== null && (
+        <RiderSettle
+          key={settle.staff_id}
+          rider={settle}
+          next={nextRider(list, settle.staff_id)}
+          onClose={() => (setSettle(null), setOpen(null))}
+          onNext={(id) => {
+            const n = list.find((x) => x.staff_id === id) ?? null;
+            setSettle(n);
+            setOpen(n === null ? null : id);
+          }}
+          onChanged={() => void reload()}
+        />
+      )}
     </div>
   );
 }
 
 type Action = { kind: 'repay' | 'write_off'; receivable_id: string; open_minor: number; date: string };
 
-function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof riderCashApi>; onClose(): void; onChanged(): void }) {
+function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof riderCashApi>; onClose(): void; onChanged(): void; onSettle(): void }) {
   const shell = useShell();
   const [act, setAct] = useState<Action | null>(null);
   const r = p.rider;
   const own = shell.me?.staff_id === r.staff_id;
   const canRepay = !own && shell.permissions.allowed('settle-rider-cash');
   const canWriteOff = !own && shell.permissions.allowed('close-shift-for-others');
+  // 12 v1.6 S-1: #8 needs settle-rider-cash + take-payment, caller ≠ rider; something to settle (a key or a float)
+  const canSettle = !own && shell.permissions.allowed('settle-rider-cash') && shell.permissions.allowed('take-payment') && (r.deliveries.length > 0 || r.floats.length > 0);
   const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
   if (act !== null)
     return act.kind === 'repay' ? (
@@ -162,6 +184,13 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
             <div className="dk-sum">
               <span>{t('dc.short_today')}</span>
               <Money m={r.short_today_minor} />
+            </div>
+          )}
+          {canSettle && (
+            <div className="dlg__f">
+              <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-settle-open="" onClick={p.onSettle}>
+                {fill(t('ds.settle_n'), { n: String(r.deliveries.length) })}
+              </button>
             </div>
           )}
           {r.receivables.map((x) => {
@@ -330,4 +359,5 @@ function WriteOffSheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeo
     </Dialog>
   );
 }
+
 

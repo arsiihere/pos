@@ -27,6 +27,8 @@ import '../../takeaway/styles';
 import { useCashPermit, useDeliveryCard } from '../intake/use-intake';
 import type { CartDelivery } from '../shared/intake-model';
 import { deliveryDetailApi } from './api';
+import { PaidCancel } from './PaidCancel';
+import type { BillView } from '../../../../billing/contracts';
 import { actionsOf, addressPreview, CAME_BACK_REASONS, changeOf, chargePresets, contactOf, stateOf, type BoardDelivery, type CameBackReason, type Offer, type WhyNot } from './model';
 
 // 12 v1.4 §8, §11 task 11 (design round, owner 2026-12-20; frames DeliveryReady 1920 / 800, DeliveryOut, DeliveryNotPaid,
@@ -34,8 +36,8 @@ import { actionsOf, addressPreview, CAME_BACK_REASONS, changeOf, chargePresets, 
 // drawer's shape (`tk-drawer`, the token view's facts and item rows) with the delivery's own facts and actions.
 // Data: its Q1 `delivery-board` row (state, area, pay plan, paid, cash due, promise, late, readiness, rider, trip),
 // the root's `order-view`, the root's bill (05). Actions: #3 Delivered, #4 Came back (+ blacklist for a holder of
-// `blacklist-customer`), #5 address, #6 charge (manager), cancel through the takeaway Remove dialog (D-5; D-6 waits for
-// task 9), Add items (02b `adds_to_order_id`) through the order screen. What the hub would refuse is greyed with why
+// `blacklist-customer`), #5 address, #6 charge (manager), cancel through the takeaway Remove dialog (D-5; a paid key: PaidCancel, one
+// return per receipt, D-6), Add items (02b `adds_to_order_id`) through the order screen. What the hub would refuse is greyed with why
 // (G-B22); the hub's refusal stays the guard.
 // ⚠️ 12 v1.5 §8 (task 11b): on a Delivery-screen device Q1 adds the customer's name, phone, address, landmark and who took
 // it (DR-1) and the tender with the change to bring (DR-3); #13 Print slip again (DR-6), #14 Collect at the door instead
@@ -108,7 +110,9 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
   const [cash, setCash] = useState<CartDelivery>({ pay_plan: 'prepaid' });
   const [addrError, setAddrError] = useState<string | null>(null);
   const [bill, setBill] = useState<ReturnType<typeof billFact> | null>(null);
-  const [sheet, setSheet] = useState<'came_back' | 'address' | 'charge' | 'cancel' | null>(null);
+  // ⚠️ 12 v1.6 D-6: the bill itself — a paid cancel returns every live receipt of it
+  const [billView, setBillView] = useState<BillView | null>(null);
+  const [sheet, setSheet] = useState<'came_back' | 'address' | 'charge' | 'cancel' | 'paid_cancel' | null>(null);
   // ⚠️ 12 v1.5 D-5 (test 18): a cooked line of the root or an addition is voided through 04's Void sheet (approval for a requester), as on a takeaway token
   const [voiding, setVoiding] = useState<{ line: SeatingLine; order: LineOrder } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -125,6 +129,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
     }
     setOrder(view.ok && view.data.kind === 'order' ? view.data.order : null);
     setBill(b.ok ? billFact(b.data) : null);
+    setBillView(b.ok ? b.data : null);
     // ⚠️ 12 v1.5 §8: the additions — the open delivery orders on this delivery's bill key (02b `adds_to_order_id`)
     if (found === null) return;
     const open = await deliveryDetailApi(s.api).openDeliveries();
@@ -379,7 +384,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
             {onAddItems !== undefined && <OfferButton offer={acts.add} label="dd.add" icon="plus" data="add" onClick={() => onAddItems(row)} />}
             <OfferButton offer={acts.address} label="dd.address" icon="note" data="address" onClick={() => setSheet('address')} />
             {delivery !== null && <OfferButton offer={acts.charge} label="dd.charge" icon="cash" data="charge" onClick={() => setSheet('charge')} />}
-            <OfferButton offer={acts.cancel} label="dd.cancel" icon="trash" data="cancel" onClick={() => setSheet('cancel')} />
+            <OfferButton offer={acts.cancel} label="dd.cancel" icon="trash" data="cancel" onClick={() => setSheet(bill?.paid === true ? 'paid_cancel' : 'cancel')} />
             <OfferButton
               offer={acts.reprint}
               label="dd.reprint"
@@ -464,6 +469,15 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
               setBusy(false);
             }
           }}
+        />
+      )}
+      {sheet === 'paid_cancel' && (
+        <PaidCancel
+          d={d}
+          cameBack={row.state === 'came_back'}
+          bill={billView}
+          onClose={() => setSheet(null)}
+          onAsked={() => void load()}
         />
       )}
       {sheet === 'cancel' && lineOrder !== null && (

@@ -473,3 +473,30 @@ describe('[01d v1.3.42 QA28-6] the PIN pad keeps digits typed while it opens', (
     expect(m.container.querySelectorAll('.pin__dots i.f').length).toBe(0);
   });
 });
+
+// ⚠️ 12 v1.6 S-7, row D-1 b (01d v1.3.44; frame ApproveShort): a rider short has three answers — he owes it
+// (approve, `decision_values.book_as_owed: true`), a loss (approve, false), reject; the hub refuses approve without it.
+describe('[12 v1.6 S-7] rider_short: owes it / a loss / reject', () => {
+  const short = { kind: 'rider_short', lock: { kind_label_key: 'alert.rider_short.lock', table_code: null, point_code: null, requester_name: 'Sana' }, card: { kind_label_key: 'alert.rider_short.card', table_code: null, point_code: null, requester_name: 'Sana', device_name: null, details: { identifier: 'Faisal', amount: 15_000, counted_minor: 730_000, expected_minor: 745_000, reason: 'change_given' } }, needs_pin: null } as const;
+
+  it('"Faisal owes it" approves with book_as_owed true', async () => {
+    const s = setup({ row: short });
+    m!.click(m!.button('Faisal owes it'));
+    await flush();
+    expect(s.bodies()[0]!.payload).toEqual({ alert_id: 'R1', decision: 'approve', method: 'session', decision_values: { book_as_owed: true } });
+  });
+
+  it('"Approve as a loss" approves with book_as_owed false; Reject sends no decision_values', async () => {
+    const s = setup({ row: short });
+    m!.click(m!.button('Approve as a loss'));
+    await flush();
+    expect(s.bodies()[0]!.payload).toEqual({ alert_id: 'R1', decision: 'approve', method: 'session', decision_values: { book_as_owed: false } });
+  });
+
+  it('Reject sends no decision_values', async () => {
+    const s = setup({ row: short });
+    m!.click(m!.button('Reject'));
+    await flush();
+    expect(s.bodies()[0]!.payload).toEqual({ alert_id: 'R1', decision: 'reject', method: 'session' });
+  });
+});

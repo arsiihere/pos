@@ -64,6 +64,7 @@ function setup(o: { row: BoardDelivery; grants: string[]; command?: (type: strin
   const lines = [line('L1', 'Grilled Chicken', { line_total_minor: 95_000 }), line('L2', 'Delivery charge', { item_id: 'IT_DELIVERY', line_total_minor: 10_000, stage: null })];
   const query = vi.fn(async (path: string) => {
     if (path === '/queries/delivery-board') return { ok: true, data: { deliveries: [o.row], riders: [] } };
+    for (const [prefix, answer] of Object.entries(o.queries ?? {})) if (prefix.startsWith('/queries/bill?') && path.startsWith(prefix)) return answer;
     if (path.startsWith('/queries/bill?')) return { ok: true, data: { bill_id: null, state: 'projected', splits: [], totals_default: { total_minor: 105_000 } } };
     for (const [prefix, answer] of Object.entries(o.queries ?? {})) if (path.startsWith(prefix)) return answer;
     return { ok: false, error: { kind: 'network' } };
@@ -372,5 +373,68 @@ describe('[12 §8] helpers', () => {
     expect(printable('گلبرگ')).toBe(false);
     expect(rupeesToMinor('1,500')).toBe(150_000);
     expect(rupeesToMinor('12.5')).toBeNull();
+  });
+});
+
+// ⚠️ 12 v1.6 D-6 (05 v1.0.99 BL-3): a paid delivery's Cancel raises one ReturnFromInvoice { lines: 'all' } per live sale
+// invoice of its key (a split bill has several), together, one approval each; the refund is cash, owed until it leaves.
+describe('[12 v1.6 D-6, BL-3] paid cancel: one return per receipt', () => {
+  const split = (n: number, invoice_id: string, ref: string, left: boolean) => ({
+    split_id: `S${n}`,
+    split_no: n,
+    state: 'closed',
+    balance_minor: 0,
+    totals: { as_paid: { total_minor: 50_000 } },
+    invoice: { invoice_id, invoice_ref: ref, fiscal_number: null, fiscal_state: null, lines: [{ order_item_id: 'L1', units: 1, returned_units: left ? 0 : 1 }] },
+  });
+  const paidBill = { ok: true, data: { bill_id: 'B16', state: 'closed', splits: [split(1, 'INV-1', 'R-101', true), split(2, 'INV-2', 'R-102', true), split(3, 'INV-3', 'R-103', false)], totals_default: { total_minor: 0 } } };
+  const asked: Array<{ type: string; payload: unknown }> = [];
+  const command = (type: string, payload: unknown) => {
+    asked.push({ type, payload });
+    if (type === 'ReturnFromInvoice') return { ok: true, data: { pending: { alert_id: `AL-${(payload as { invoice_id: string }).invoice_id}` }, return_id: 'RT', credit_minor: 50_000 } };
+    return undefined;
+  };
+
+  it('a WAITING paid delivery: Cancel lists the live receipts and asks one return each (delivery_cancelled, wastage)', async () => {
+    asked.length = 0;
+    await show(setup({ row: row({ paid: true, pay_plan: 'prepaid' }), grants: ['take-order', 'take-payment'], queries: { '/queries/bill?': paidBill }, command }));
+    await click('[data-dd="cancel"]');
+    expect(q('[data-paid-cancel]')).not.toBeNull();
+    expect([...document.body.querySelectorAll('[data-pc-receipt]')].map((e) => e.textContent)).toEqual(['R-101', 'R-102']);
+    expect(q('[data-paid-cancel]')!.textContent).toContain('cash');
+    await click('[data-pc-ask]');
+    expect(asked.filter((a) => a.type === 'ReturnFromInvoice').map((a) => a.payload)).toEqual([
+      { invoice_id: 'INV-1', lines: 'all', reason_code: 'delivery_cancelled', disposition: 'wastage' },
+      { invoice_id: 'INV-2', lines: 'all', reason_code: 'delivery_cancelled', disposition: 'wastage' },
+    ]);
+    expect(q('[data-pc-asked]')).not.toBeNull();
+  });
+
+  it('a CAME_BACK paid delivery: back to stock → delivery_came_back, moved', async () => {
+    asked.length = 0;
+    await show(setup({ row: row({ paid: true, pay_plan: 'prepaid', state: 'came_back' }), grants: ['take-order', 'take-payment'], queries: { '/queries/bill?': paidBill }, command }));
+    await click('[data-dd="cancel"]');
+    await click('[data-pc-disp="moved"]');
+    await click('[data-pc-ask]');
+    expect(asked.filter((a) => a.type === 'ReturnFromInvoice').map((a) => a.payload)).toEqual([
+      { invoice_id: 'INV-1', lines: 'all', reason_code: 'delivery_came_back', disposition: 'moved' },
+      { invoice_id: 'INV-2', lines: 'all', reason_code: 'delivery_came_back', disposition: 'moved' },
+    ]);
+  });
+
+  it('without take-payment the sheet says why and asks nothing; a refusal is told in the sheet', async () => {
+    asked.length = 0;
+    await show(setup({ row: row({ paid: true, pay_plan: 'prepaid' }), grants: ['take-order'], queries: { '/queries/bill?': paidBill }, command }));
+    await click('[data-dd="cancel"]');
+    expect((q('[data-pc-ask]') as HTMLButtonElement | null)?.disabled ?? true).toBe(true);
+    expect(asked).toEqual([]);
+    m?.unmount();
+    m = null;
+    const refuse = (type: string) => (type === 'ReturnFromInvoice' ? { ok: false, error: { kind: 'api', code: 'RETURN_PENDING', details: {} } } : undefined);
+    await show(setup({ row: row({ paid: true, pay_plan: 'prepaid' }), grants: ['take-order', 'take-payment'], queries: { '/queries/bill?': paidBill }, command: refuse }));
+    await click('[data-dd="cancel"]');
+    await click('[data-pc-ask]');
+    expect(q('[data-pc-err]')).not.toBeNull();
+    expect(q('[data-pc-asked]')).toBeNull();
   });
 });

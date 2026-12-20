@@ -1,7 +1,7 @@
 import { en, errorKey, fill, type MessageKey } from '../../i18n/en';
 import { t } from '../../i18n';
 import { timeText } from '../alerts/labels';
-import { RETURN_REASONS, type ReturnReason } from '@pos/domain';
+import { DELIVERY_RETURN_REASONS, RETURN_REASONS, type ReturnReason } from '@pos/domain';
 
 // 05 §8 "Errors" / §9 (plan §3.1 task 43a): the texts of 05-1's §9 codes and the labels of 05-1's alert kinds
 // (§3.14, §3.15). 05-2's codes (petty cash, Z, day close, skip count) and kinds (petty_cash, shift_variance) are 43b's.
@@ -252,8 +252,9 @@ export function returnReasonKey(reason: ReturnReason): MessageKey {
   return `billing.return_reason.${reason}` as const;
 }
 
-/** ⚠️ 05 v1.0.41 DB-12: the return reasons in their pick order (the hub's list). */
-export const RETURN_REASON_CODES: readonly ReturnReason[] = RETURN_REASONS;
+/** ⚠️ 05 v1.0.41 DB-12: the return reasons in their pick order (the hub's list). ⚠️ 12 v1.5 (05 row BL-3): without the
+ *  two delivery reasons — only a delivery's paid cancel (12 D-6) sets them, never the desk's return sheet. */
+export const RETURN_REASON_CODES: readonly ReturnReason[] = RETURN_REASONS.filter((r) => !(DELIVERY_RETURN_REASONS as readonly string[]).includes(r));
 
 /** ⚠️ 05 v1.0.41 DB-12: the `{units}` a RETURN_UNITS_EXCEEDED text shows (`returnable_units`). */
 export function returnableUnits(details: Record<string, unknown>): number {
