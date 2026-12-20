@@ -40,6 +40,8 @@ export interface RiderLane {
   in_since: number | null;
   /** DR-2: the open trip's back-by; null with no trip */
   back_by: number | null;
+  /** DR-2: the open trip's dispatch time (Q1 `trip.dispatched_at`), the start of its bar on the time axis; null with no trip */
+  out_at: number | null;
   /** whole minutes past back-by ("Should be back 14 min ago"), else null */
   behind_min: number | null;
   /** the trip's stops in dispatch order (DR-2), else the lane's keys by promise */
@@ -117,6 +119,7 @@ export function buildBoard(data: DeliveryBoardData, o: { nowMs: number; travelMs
       out_since: r?.out_since ?? null,
       in_since: r?.in_since ?? null,
       back_by,
+      out_at: r?.trip?.dispatched_at ?? null,
       behind_min: back_by !== null && o.nowMs > back_by ? Math.floor((o.nowMs - back_by) / 60_000) : null,
       stops: [],
       to_collect_minor: 0,

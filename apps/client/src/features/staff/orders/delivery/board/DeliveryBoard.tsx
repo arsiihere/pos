@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { newUlid } from '../../../../../app/ulid';
 import { t, type MessageKey } from '../../../../../i18n';
 import { en, errorKey, fill } from '../../../../../i18n/en';
@@ -11,6 +11,14 @@ import { useHubNow } from '../../takeaway/QueueRail';
 import { DELIVERY_RUSH_KEY, DELIVERY_RUSH_OPEN, readRushOverride, rushOn, toggledOverride, writeRushOverride } from '../../takeaway/rush';
 import { createBoardApi, type DispatchTripPayload } from './api';
 import { backForMin, buildBoard, findDeliveries, firstName, lateMin, pickable, readyInMin, sendRiders, type AreaGroup, type BoardDelivery, type BoardModel, type DeliveryBoardData, type RiderLane, type RosterRider } from './board-model';
+import { axisTicks, axisWindow, laneTrack, pctOf, type AxisDensity, type AxisWindow } from './axis';
+
+/** S35 d: the time axis places marks through CSS custom properties the ui-kit rules read (`--at`, `--w`), not inline style */
+const place = (at: number, w?: number) => (el: HTMLElement | null) => {
+  if (el === null) return;
+  el.style.setProperty('--at', `${at}%`);
+  if (w !== undefined) el.style.setProperty('--w', `${w}%`);
+};
 import { FLOAT_STEP_MINOR, loadCheck, picked, prune, toggle, toggleArea } from './pick';
 import './styles';
 
@@ -258,7 +266,26 @@ function AreaBlock({ g, sel, nowMs, utcOffsetMs, onToggle, onArea, onOpen }: { g
   );
 }
 
-function Lane({ lane, utcOffsetMs, sendCount, onSend, onOpen }: { lane: RiderLane; utcOffsetMs: number; sendCount: number; onSend(lane: RiderLane): void; onOpen?: (id: string) => void }) {
+/** the lane track's width in px, so the axis keeps stops a button apart on a narrow column (axis.ts STOP_PX) */
+function useTrackWidth(): { ref: (el: HTMLDivElement | null) => void; width: number } {
+  const [width, setWidth] = useState(0);
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (el === null) return;
+    const read = () => setWidth(Math.round(el.getBoundingClientRect().width));
+    read();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return { ref: setEl, width };
+}
+
+function Lane({ lane, utcOffsetMs, sendCount, onSend, onOpen, win, nowMs, density }: { lane: RiderLane; utcOffsetMs: number; sendCount: number; onSend(lane: RiderLane): void; onOpen?: (id: string) => void; win: AxisWindow; nowMs: number; density: AxisDensity }) {
+  // ⚠️ 12 v1.5 §8 Board, DR-2: a lane with an open trip sits on the time axis (bar, leg, stops at their promise, home)
+  const trackPx = useTrackWidth();
+  const track = lane.state === 'free' ? null : laneTrack({ out_at: lane.out_at, back_by: lane.back_by, behind: lane.behind_min !== null, stops: lane.stops }, win, nowMs, density, trackPx.width);
   const free = lane.state === 'free';
   const late = !free && (lane.behind_min !== null || lane.stops.some((s) => s.late && !s.done));
   const kind = free ? 'in' : late ? 'over' : 'out';
@@ -288,7 +315,7 @@ function Lane({ lane, utcOffsetMs, sendCount, onSend, onOpen }: { lane: RiderLan
           )}
         </span>
       </div>
-      <div className="dl-lane__t">
+      <div className="dl-lane__t" ref={trackPx.ref}>
         {free && sendCount > 0 && (
           <button type="button" className="tk-btn tk-btn--ok dl-send" onClick={() => onSend(lane)}>
             <Ico name="send" />
@@ -296,13 +323,36 @@ function Lane({ lane, utcOffsetMs, sendCount, onSend, onOpen }: { lane: RiderLan
           </button>
         )}
         {free && sendCount === 0 && <span className="dl-idle">{t('dl.board.free')}</span>}
-        <span className="dl-toks">
-          {lane.stops.map((s) => (
-            <button type="button" key={s.order_id} className={`dl-stop${s.done ? ' dl-stop--done' : s.late ? ' dl-stop--late' : ''}`} onClick={() => onOpen?.(s.order_id)}>
-              <span dir="ltr">{s.token_label}</span>
-            </button>
-          ))}
-        </span>
+        {track !== null && track.onAxis ? (
+          <>
+            {track.bar !== null && <span className={`dl-bar${track.bar.over ? ' dl-bar--over' : ''}`} data-pct={track.bar.from} data-width={track.bar.width} ref={place(track.bar.from, track.bar.width)} />}
+            {track.leg !== null && (
+              <span className="dl-leg" data-pct={track.leg.pct} ref={place(track.leg.pct)}>
+                <span className="time" dir="ltr">
+                  {timeText(track.leg.ms, utcOffsetMs)}
+                </span>
+              </span>
+            )}
+            {track.stops.map((s) => (
+              <button type="button" key={s.order_id} className={`dl-stop dl-stop--axis${s.done ? ' dl-stop--done' : s.late ? ' dl-stop--late' : ''}`} data-pct={s.pct} ref={place(s.pct)} onClick={() => onOpen?.(s.order_id)}>
+                <span dir="ltr">{s.token_label}</span>
+              </button>
+            ))}
+            {track.home !== null && (
+              <span className="dl-home" data-pct={track.home} ref={place(track.home)}>
+                <Ico name="home" />
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="dl-toks">
+            {lane.stops.map((s) => (
+              <button type="button" key={s.order_id} className={`dl-stop${s.done ? ' dl-stop--done' : s.late ? ' dl-stop--late' : ''}`} onClick={() => onOpen?.(s.order_id)}>
+                <span dir="ltr">{s.token_label}</span>
+              </button>
+            ))}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -719,6 +769,11 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part }: DeliveryBoardP
       </div>
     </section>
   );
+  // ⚠️ 12 v1.5 §8 Board, DR-2: one time window for every rider lane; the kiosk uses the canvas's wide gaps, tablets compact
+  const win = axisWindow(nowMs);
+  const nowPct = pctOf(win, nowMs);
+  const density: AxisDensity = shell.device.type === 'cashier_kiosk' && !tabs ? 'wide' : 'compact';
+  const axisOn = model.lanes.some((l) => l.state !== 'free' && l.out_at !== null && l.back_by !== null);
   const road = (
     <section className="dl-road" hidden={!show('road')}>
       <h2>
@@ -726,9 +781,31 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part }: DeliveryBoardP
         {t('dl.board.road')}
         <span className="dl-n num">{model.roadCount}</span>
       </h2>
+      {axisOn && (
+        <div className="dl-axis" aria-hidden="true">
+          <span />
+          <div>
+            {axisTicks(win, nowMs, utcOffsetMs).map((x) => (
+              <i key={x.now === true ? 'now' : x.ms} className={x.now === true ? 'dl-axis__now' : undefined} data-pct={x.pct} ref={place(x.pct)}>
+                <span className="time" dir="ltr">
+                  {timeText(x.ms, utcOffsetMs)}
+                </span>
+              </i>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="dl-lanes">
+        {axisOn && (
+          <div className="dl-now" aria-hidden="true">
+            <span />
+            <div>
+              <i data-pct={nowPct} ref={place(nowPct)} />
+            </div>
+          </div>
+        )}
         {model.lanes.map((lane) => (
-          <Lane key={lane.staff_id} lane={lane} utcOffsetMs={utcOffsetMs} sendCount={p.bags.length} onSend={setLoadFor} {...(onOpen === undefined ? {} : { onOpen })} />
+          <Lane key={lane.staff_id} lane={lane} utcOffsetMs={utcOffsetMs} sendCount={p.bags.length} onSend={setLoadFor} win={win} nowMs={nowMs} density={density} {...(onOpen === undefined ? {} : { onOpen })} />
         ))}
         {sendRiders(model).length === 0 && <p className="dl-idle">{t('dl.board.no_riders')}</p>}
       </div>

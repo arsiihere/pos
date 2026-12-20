@@ -77,6 +77,7 @@ describe('[12 v1.4 §8 Board] buildBoard', () => {
         out_since: NOW - 25 * MIN,
         in_since: null,
         back_by: null,
+        out_at: null, // ⚠️ 12 v1.5 §8 Board, DR-2: the trip's dispatch time for the time axis (none on a round-1 rider)
         behind_min: null,
         to_hand_in_minor: null,
         stops: [

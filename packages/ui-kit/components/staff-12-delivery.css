@@ -136,6 +136,11 @@
 .dl-stop{position:absolute;z-index:2;top:50%;margin-top:-26px;height:52px;min-width:58px;padding:0 8px;border-radius:7px 7px 14px 14px;border:2px solid var(--info);border-top-width:6px;background:var(--surface-raised);font:800 19px/1 var(--font-display);color:var(--ink)}
 .dl-stop--late{border-color:var(--danger-fill);background:var(--danger-tint);color:var(--danger)}
 .dl-stop--done{position:static;margin:0;border-color:var(--ok-fill)}
+/* ⚠️ 12 v1.5 §8 Board, DR-2: on the time axis a delivered stop keeps its place on the axis (the row keeps it static) */
+.dl-stop--axis.dl-stop--done{position:absolute;margin-top:-26px}
+/* the board sets --at (and --w on the bar) per mark from the axis model (DeliveryBoard place()) */
+.dl-axis i,.dl-now i,.dl-lane__t>.dl-bar,.dl-lane__t>.dl-leg,.dl-lane__t>.dl-stop--axis,.dl-lane__t>.dl-home{inset-inline-start:var(--at,0%)}
+.dl-lane__t>.dl-bar{width:var(--w,0%)}
 .dl-home{position:absolute;z-index:1;top:50%;margin-top:-17px;margin-inline-start:-4px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--surface-sunken);color:var(--ink-muted)}
 .dl-home .ico{width:19px;height:19px}
 .dl-lane--over .dl-home{background:var(--danger-fill);color:#fff}
