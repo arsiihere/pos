@@ -79,6 +79,8 @@
 .dl-mini .dl-send{width:100%;margin:3px 0}
 .dl-send{min-height:56px}
 /* ---- board ---- */
+/* the board stacks its tools above the columns (the canvas's frame is a column; the order screen's .osc is a row) */
+.osc.dl{flex-direction:column}
 .dl-tools{flex:none;display:flex;align-items:center;gap:14px;padding:12px 20px}
 .dl-tools .tk-search{flex:0 1 420px}
 .dl-tools>.tk-btn{margin-inline-start:auto}

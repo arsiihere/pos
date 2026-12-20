@@ -736,7 +736,8 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part }: DeliveryBoardP
   );
 
   return (
-    <div className={`osc dl ${tabs ? 'dl--p' : 'dl--k'} dl-s--board${rush ? ' dl--rush' : ''}`} data-rush={rush ? '' : undefined}>
+    // the canvas's three layouts: kiosk dl--k (three columns), landscape tablet dl--l (two), portrait / phone dl--p (tabs)
+    <div className={`osc dl ${tabs ? 'dl--p' : shell.device.type === 'cashier_kiosk' ? 'dl--k' : 'dl--l'} dl-s--board${rush ? ' dl--rush' : ''}`} data-rush={rush ? '' : undefined}>
       <div className="dl-tools" hidden={sendOnly && p.bags.length === 0}>
         {p.bags.length > 0 && (
           <div className="dl-sum" role="status">
