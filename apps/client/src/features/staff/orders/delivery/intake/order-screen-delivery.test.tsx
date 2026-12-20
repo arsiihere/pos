@@ -6,14 +6,9 @@ import type { HubResult } from '../../../../../api/hub-admin';
 import { flush, mount } from '../../../../../../test/dom';
 import { ShellContext, type Shell } from '../../../shell/hooks';
 import { createLiveBus } from '../../../shell/live';
-import { createStaffApi } from '../../../api';
 import type { Enqueue, EnqueueMeta, EnqueueResult, QueueableCommand } from '../../../tables/contracts';
-import { createEnqueue } from '../../queue/enqueue';
-import { createMemoryQueueStore } from '../../queue/memory-store';
 import type { DraftStore, EtaDraft, EtaPreviewBody, SubmitOrderPayload, SubmitResult } from '../../contracts';
 import { createMemoryDraftStore } from '../../drafts/memory-drafts';
-import { createDayWatch } from '../../order-screen/day-open';
-import { letLeavePass } from '../../order-screen/leave-pass';
 import { DraftStoreContext, OrderScreen } from '../../order-screen/OrderScreen';
 
 // ⚠️ 12 v1.4 §8 "Delivery — New order" (task 11): the delivery arm of the generic order screen — the panel in place of
@@ -27,7 +22,6 @@ vi.mock('../../../../../app/router', async (orig) => ({ ...(await orig<object>()
 
 const HOUR = 3_600_000;
 const T = Date.UTC(2025, 9, 20, 15); // 8:00 PM hub time (utc offset 5 h)
-const at = (h: number, m: number) => Date.UTC(2025, 9, 20, h - 5, m);
 
 function cfg(): BranchConfig {
   const base = aBranchConfig();
@@ -48,7 +42,6 @@ function cfg(): BranchConfig {
 }
 
 type Answer = EnqueueResult<SubmitResult | undefined>;
-const DAY_CLOSED = { ok: false, error: { kind: 'api', status: 409, code: 'BUSINESS_DAY_NOT_OPEN', details: {} } } as const;
 
 function harness(o: { answer?: (p: SubmitOrderPayload) => Promise<Answer>; preview?: (d: EtaDraft) => HubResult<EtaPreviewBody>; drafts?: DraftStore; phone?: boolean; online?: boolean; enqueue?: (live: ReturnType<typeof createLiveBus>) => Enqueue } = {}) {
   const live = createLiveBus();

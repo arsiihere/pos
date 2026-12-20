@@ -68,7 +68,7 @@ describe('[02b §8 Types] new order', () => {
     expect([...m.container.querySelectorAll('.bchip')].map((b) => b.textContent)).toEqual(['Takeaway', 'Parking', 'Delivery']);
     m.click(m.button('Delivery'));
     await flush();
-    const all = await drafts.listDevice('DV1');
+    const all = await drafts.listDevice!('DV1');
     expect(all).toHaveLength(1);
     expect(all[0]).toMatchObject({ order_type: 'delivery', cart: { lines: [], delivery: { pay_plan: 'cod' } } });
     expect(closed).toEqual([1]);
