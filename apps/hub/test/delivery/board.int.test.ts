@@ -282,6 +282,16 @@ describe('[12 Q1, test 34] delivery-board', () => {
     expect(boardKeysOf([ev('order', 'NEW', 'OrderPlaced', { table_key: 'delivery:NEW' })], engine())).toEqual(['delivery:NEW']);
   });
 
+  it('[12 v1.6 (QA) R3-05] a blacklist set or lifted (customer stream) touches every open delivery key: the board greys a came-back COD bag at once', async () => {
+    const d = await placed();
+    const e = await placed();
+    const ev = (stream_type: string, stream_id: string, event_type: string, payload: Record<string, unknown>) => ({ stream_type, stream_id, event_type, payload }) as never;
+    const all = [`delivery:${d.order_id}`, `delivery:${e.order_id}`].sort();
+    expect(boardKeysOf([ev('customer', 'C1', 'CustomerBlacklisted', { customer_id: 'C1' })], engine())).toEqual(all);
+    expect(boardKeysOf([ev('customer', 'C1', 'CustomerBlacklistLifted', { customer_id: 'C1' })], engine())).toEqual(all);
+    expect(boardKeysOf([ev('customer', 'C1', 'CustomerAddressSaved', { customer_id: 'C1' })], engine())).toEqual([]);
+  });
+
   it('[46] ORDER_NOT_DELIVERY on Delivered / Came back / address for a takeaway; DispatchTrip over 30 orders → 400', async () => {
     const take = ulid();
     ok(await h.call(desk(), 'SubmitOrder', { order_id: take, order_type: 'takeaway', lines: [{ order_item_id: `TK_${take.slice(-6)}`, item_id: FX.naan, quantity: 1 }] }));

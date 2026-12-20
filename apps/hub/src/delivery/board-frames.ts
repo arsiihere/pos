@@ -22,6 +22,12 @@ export function boardKeysOf(appended: readonly PosEvent[], state: EngineState): 
       for (const r of roots) if (typeof r === 'string') keys.add(KEY + r);
       continue;
     }
+    // ⚠️ 12 v1.6 (QA) R3-05: a blacklist set or lifted changes which came-back COD bags the board may pick (R-2
+    // `cod_blacklisted`); the customer's keys are not in memory, so every delivery key in the engine state (0 statements)
+    if (e.stream_type === 'customer' && (e.event_type === 'CustomerBlacklisted' || e.event_type === 'CustomerBlacklistLifted')) {
+      for (const o of Object.values(state.orders)) if (o?.table_key?.startsWith(KEY) === true) keys.add(o.table_key);
+      continue;
+    }
     if (e.stream_type !== 'order') continue;
     const placed = e.event_type === 'OrderPlaced' ? (e.payload as { table_key?: unknown }).table_key : undefined;
     const table_key = typeof placed === 'string' ? placed : state.orders[e.stream_id]?.table_key;
