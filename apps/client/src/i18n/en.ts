@@ -6653,6 +6653,18 @@ export const en = {
   'dc.back': 'Back',
   'dc.repaid': '{name} paid back {amount}',
   'dc.written_off': '{amount} written off',
+  // 12 delivery repeat (12 v1.5 DR-12; 02b v1.0.25 §6.18b, TK-D01 PhoneRepeat; task 11b)
+  'rp.open': 'Past orders',
+  'rp.title': 'Ordered before',
+  'rp.loading': 'Looking up past orders…',
+  'rp.empty': 'No past orders for this number',
+  'rp.denied': 'You are not allowed to see past orders',
+  'rp.failed': 'Could not load past orders. Try again.',
+  'rp.repeat': 'Repeat',
+  'rp.off_menu': 'no longer on the menu',
+  'rp.weigh_again': 'weigh again',
+  'rp.gone_item': 'Item',
+  'rp.close': 'Close',
 } as const;
 
 export type MessageKey = keyof typeof en;

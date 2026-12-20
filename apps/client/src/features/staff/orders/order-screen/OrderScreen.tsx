@@ -72,6 +72,7 @@ import { useCashPermit, useDeliveryCard } from '../delivery/intake/use-intake';
 import { shortDate } from '../delivery/shared/format';
 import { chargeOf, DELIVERY_START, deliveryMissing, notPrintable, payFirstOf, tenderProblem, type CartDelivery } from '../delivery/shared/intake-model';
 import { CustomerRow } from './CustomerRow';
+import { PastOrders } from './PastOrders';
 import { PickupRow } from './PickupRow';
 import { pickupPassed, type PickupBounds } from './pickup';
 import { LeaveGuard, useLeaveGuard } from './LeaveGuard';
@@ -2002,10 +2003,29 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         )}
       </>
     );
+  // ⚠️ 12 v1.5 DR-12 + 02b v1.0.25 §6.18b: Repeat an old order — the visit's on-menu lines into the cart (today's prices)
+  const pastOrders = (phone: string | undefined) =>
+    config === null ? null : (
+      <PastOrders
+        phone={phone}
+        api={shell.api}
+        allowed={shell.permissions.allowed('view-customer-contact')}
+        config={config}
+        disabled={sending.current}
+        dateText={(ms) => shortDate(ms, utcOffsetMs)}
+        newKey={newUlid}
+        onRepeat={(lines) => {
+          if (cartFrozen()) return;
+          const isPiece = (id: string) => unitOf(id) === 'piece';
+          setCart((c) => clampPieces(lines.reduce((acc, l) => addLine(acc, l, isPiece), c), unitOf));
+        }}
+      />
+    );
   const customer =
     order_type === 'delivery' ? (
       <>
         {deliveryPanel}
+        {cart.adds_to === undefined && pastOrders(cart.delivery?.phone)}
         {/* ⚠️ 12 v1.4 §8 "deliver at": the takeaway time row; its time is the door time (deliver_at_ms) */}
         {cart.adds_to === undefined && (
           <PickupRow
@@ -2044,6 +2064,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
             });
           }}
         />}
+        {addingTo === null && pastOrders(cart.takeaway?.phone)}
         {/* ⚠️ 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §8 Phone and pickup, R4; frame PickupLater): Now / +15 / +30 / +45 / Time… */}
         <PickupRow
           value={cart.pickup}

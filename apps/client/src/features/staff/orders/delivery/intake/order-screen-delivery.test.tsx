@@ -199,3 +199,43 @@ describe('[12 v1.4 §8] the delivery order screen', () => {
     m.unmount();
   });
 });
+
+describe('[12 v1.5 DR-12, 02b §6.18b] Repeat an old order on the delivery order screen', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }));
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+    nav.to = [];
+  });
+
+  it('a view-customer-contact holder taps Past orders under the phone; Repeat puts the on-menu lines into the cart', async () => {
+    const h = harness();
+    const s = h.shell as unknown as { permissions: { allowed(k: string): boolean }; api: { query(path: string): Promise<unknown> } };
+    s.permissions.allowed = (k: string) => k === 'view-customer-contact';
+    s.api.query = async (path: string) => {
+      h.queries.push(path);
+      if (path.startsWith('/queries/customer-by-phone')) return { ok: true, data: { customer: null } };
+      if (path.startsWith('/queries/customer-orders'))
+        return { ok: true, data: { name: 'Ahmed', orders_count: 2, last: [{ order_id: 'OLD1', placed_at: T - 24 * HOUR, order_type: 'delivery', lines: [{ item_id: 'I5', quantity: 4, options: [], on_menu: true }, { item_id: 'I_GONE', quantity: 1, options: [], on_menu: false }] }] } };
+      return { ok: false, error: { kind: 'network' } };
+    };
+    const m = h.render();
+    await flush();
+    expect(m.container.querySelector('[data-past-orders-open]')).toBeNull(); // no phone yet
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    expect(h.queries.some((q) => q.startsWith('/queries/customer-orders'))).toBe(false); // never read unasked (logged read)
+    m.click(m.container.querySelector<HTMLElement>('[data-past-orders-open]')!);
+    await tick();
+    expect(h.queries).toContain('/queries/customer-orders?phone=03001234567');
+    expect(m.container.querySelector('[data-off-menu]')).not.toBeNull();
+    expect(m.container.querySelectorAll('.cart li[data-key]')).toHaveLength(0);
+    m.click(m.container.querySelector<HTMLElement>('[data-past-order="OLD1"] [data-repeat]')!);
+    await tick();
+    const lines = [...m.container.querySelectorAll('.cart li[data-key]')];
+    expect(lines).toHaveLength(1); // the off-menu line stays out
+    expect(lines[0]!.textContent).toContain('Naan');
+    expect(lines[0]!.textContent).toContain('4');
+    m.unmount();
+  });
+});

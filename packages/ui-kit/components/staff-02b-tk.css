@@ -775,3 +775,11 @@ button.tk-rt__act { min-height: 44px; padding: 0; border: 0; background: transpa
 .b5-br .b5-mark { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 999px; font-weight: 750; font-size: 13px; background: var(--danger-tint, #fde8e8); color: var(--danger, #a11); }
 .b5-br .b5-mark--udhaar { background: var(--warn-tint, #fff3d6); color: var(--warn, #8a5a00); }
 .b5-br .b5-facts__from { color: var(--warn, #8a5a00); font-weight: 700; }
+
+/* ⚠️ 12 v1.5 DR-12 + 02b §6.18b: Past orders · Repeat under the caller's phone (delivery and takeaway order screens) */
+.past-orders { display: flex; flex-direction: column; gap: 8px; margin-block: 8px; }
+.past-orders__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.past-order { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line, #d9d6cf); border-radius: 10px; }
+.past-order__when { font-size: 13px; }
+.past-order__lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.past-order [data-repeat] { align-self: flex-start; min-height: 44px; }
