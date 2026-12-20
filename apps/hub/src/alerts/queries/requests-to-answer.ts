@@ -41,12 +41,19 @@ const MONEY_NOW_COLUMN = `CASE a.kind
       FROM bills b WHERE b.bill_id = json_extract(a.values_json, '$.bill_id'))
   END AS money_json`;
 
+// ⚠️ 12 v1.6 D-1 (a) (D5-m8, D6-m3; task 10): a rider_short's reason note as it is NOW, from delivery_texts (attempt_id,
+// short_reason) in the same statement (+0 statements); emitted only on a row I may answer, never stored on the alert.
+const NOTE_NOW_COLUMN = `CASE a.kind
+    WHEN 'rider_short' THEN (SELECT t.text FROM delivery_texts t
+      WHERE t.subject_id = json_extract(a.values_json, '$.attempt_id') AND t.field = 'short_reason')
+  END AS note_now`;
+
 // (1) every open request
 const OPEN_SQL = `
   SELECT a.alert_id, a.kind, a.family, a.step, a.display_json, a.details_json, a.values_json, a.request_json,
          a.raised_at, a.raised_device_id, a.requester_staff_id,
          EXISTS (SELECT 1 FROM alert_recipients d WHERE d.device_id = @device_id AND d.alert_id = a.alert_id) AS to_device,
-         ${PERSON_COLUMNS}, ${FROM_DAY_COLUMN}, ${MONEY_NOW_COLUMN}
+         ${PERSON_COLUMNS}, ${FROM_DAY_COLUMN}, ${MONEY_NOW_COLUMN}, ${NOTE_NOW_COLUMN}
   FROM alerts a
   WHERE a.state = 'open' AND a.request_json IS NOT NULL AND a.step >= 0 AND ${NOT_HIDDEN}
   ORDER BY a.raised_at, a.alert_id`;
@@ -66,6 +73,8 @@ interface DbRow extends ViewRow {
   from_day: string | null;
   /** ⚠️ 05 v1.0.57 P9–P11 */
   money_json: string | null;
+  /** ⚠️ 12 v1.6 D-1 (a) */
+  note_now: string | null;
 }
 
 /** ⚠️ 05 v1.0.57 P9–P11: the money facts without their nulls (json_object keeps a NULL value). */
@@ -109,6 +118,7 @@ function build(ctx: QueryCtx, branchId: string): z.infer<typeof RequestsToAnswer
         seen_by_me: seenByMe(kind, 'open', row.seen),
         from_business_day: fromBusinessDay(row.from_day, row.raised_at),
         ...(card ? moneyNow(row.money_json) : {}),
+        ...(can && row.note_now !== null ? { note_now: row.note_now } : {}), // ⚠️ 12 v1.6 D-1 (a): answerers only
       }),
     );
   }

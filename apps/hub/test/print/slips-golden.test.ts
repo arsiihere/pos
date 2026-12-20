@@ -6,6 +6,7 @@ import { buildTakeawaySlipDoc, type TakeawaySlipInput } from '../../src/print/re
 import { buildRiderSlipDoc, collectLines, type RiderSlipInput } from '../../src/print/render/rider-slip.js';
 import { buildPrinterTestDoc, TEST_SLIP_QR } from '../../src/print/render/test-slip.js';
 import { goldenLines, qrPayloads } from './golden.js';
+import { buildSettlementSlipDoc, type SettlementSlipInput } from '../../src/print/render/settlement-slip';
 
 // ⚠️ 03c v1.0.17 SL-9 (owner 2026-11-29 DESK-BUILD, R14): every slip's text render equals its golden file
 // (`apps/hub/test/print/golden/`, binding), QR rows by position and count, payloads compared separately.
@@ -363,4 +364,36 @@ describe('[12 R-6, 03c P-1] rider slips = the golden renders', () => {
     expect(JSON.stringify(buildRiderSlipDoc(RIDER, 48))).not.toContain('Ahmed');
     expect(JSON.stringify(buildRiderSlipDoc({ ...RIDER, customer_name: 'Ahmed Raza' }, 48))).toContain('Ahmed Raza');
   });
+});
+
+// ⚠️ 12 v1.6 S-4 (03c P-1, test 25): the settlement slip = the golden renders
+const SETTLEMENT: SettlementSlipInput = {
+  rider_name: 'Faisal',
+  time_text: '10 Dec 1:34 PM',
+  rows: [
+    { token_label: 'D3', amount: 'Rs 1,320', paid: false },
+    { token_label: 'D4', amount: 'Rs 2,480', paid: false },
+    { token_label: 'D5', amount: 'Rs 0', paid: true },
+    { token_label: 'D6', amount: 'Rs 1,650', paid: false },
+  ],
+  float_text: 'Rs 2,000',
+  should_text: 'Rs 7,450',
+  given_text: 'Rs 7,300',
+  outcome: { kind: 'short_owed', amount: 'Rs 150' },
+  counted_by: 'Sana, Counter 1',
+  approved_by: 'Imran',
+};
+
+describe('[12 v1.6 S-4, 03c P-1] the settlement slip = the golden renders', () => {
+  for (const [cols, mm] of WIDTHS) {
+    for (const [name, input] of [
+      ['settlement-slip-short', SETTLEMENT],
+      ['settlement-slip-exact', { ...SETTLEMENT, float_text: null, given_text: 'Rs 5,450', should_text: 'Rs 5,450', outcome: { kind: 'exact' }, approved_by: null }],
+    ] as const) {
+      it(`[P-1] ${name}.${mm}`, () => {
+        const { actual, expected } = goldenLines(buildSettlementSlipDoc(input as SettlementSlipInput, cols), cols, `${name}.${mm}`);
+        expect(actual).toEqual(expected);
+      });
+    }
+  }
 });

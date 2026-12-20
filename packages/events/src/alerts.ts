@@ -317,6 +317,8 @@ export const RequestToAnswerRow = AlertViewSchema.extend({
   seen_by_me: z.boolean(),
   from_business_day: FromBusinessDay,
   money: RequestMoneyNow.optional(),
+  /** ⚠️ 12 v1.6 D-1 (a): a rider_short's reason note, to an answerer only (D5-m8, D6-m3) */
+  note_now: z.string().max(200).optional(),
 });
 export const RequestsToAnswerResponse = z.object({ data: z.object({ requests: z.array(RequestToAnswerRow) }) });
 

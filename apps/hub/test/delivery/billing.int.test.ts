@@ -161,6 +161,17 @@ describe('[12 test 43] [05 v1.0.99 BL-1 (b)] the freeze on an OUT / DELIVERED ke
     expect((await h.call(dispatcher(), 'WaiveBuyerId', { order_id: d.order_id })).error?.code).not.toBe('DELIVERY_BILL_FROZEN');
   });
 
+  it('[⚠️ 12 v1.6 CH-5, BL-1] [05 BL-4] a desk CloseSplit on an OUT or DELIVERED key → DELIVERY_BILL_FROZEN, nothing written', async () => {
+    await shift();
+    const d = await out();
+    const close = () => h.call(dispatcher(), 'CloseSplit', { bill_ref: { order_id: d.order_id }, split_no: 1, expected_total_minor: 0 });
+    const invoices = () => db().prepare('SELECT COUNT(*) FROM invoices').pluck().get();
+    expect((await close()).error).toMatchObject(frozen(d.order_id, 'out'));
+    ok(await h.call(dispatcher(), 'MarkDeliveryDelivered', { order_id: d.order_id, trip_id: d.trip_id }));
+    expect((await close()).error).toMatchObject(frozen(d.order_id, 'delivered'));
+    expect(invoices()).toBe(0);
+  });
+
   it('a part payment taken before dispatch cannot be removed while OUT; after CAME_BACK the desk works again', async () => {
     await shift();
     const d = await placed();
