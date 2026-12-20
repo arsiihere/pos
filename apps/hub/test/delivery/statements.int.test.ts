@@ -151,7 +151,7 @@ async function outKey(): Promise<{ order_id: string; trip_id: string }> {
 }
 
 describe('[12 v1.5 §6.1, R-8, test 32] handler statements of every 12 command (review F-3)', () => {
-  it('#2 = 9 + 2n at n = 1 / 3 / 10 (no came-back COD key; printer paired); #3 1; #4 2 with a note; #5 6 (typed address + landmark); #6 3; #7 8 (3 + the 01d raise); #9 2; #10 2 with a note; #12 1; #13 9 (an unsent unpaid key, printer paired); #14 3 (no permit); #15 in 1, out 2', async () => {
+  it('#2 = 9 + 2n at n = 1 / 3 / 10 (no came-back COD key; printer paired); #3 1; #4 2 with a note; #5 5 (typed address + landmark); #6 3; #7 8 (3 + the 01d raise); #9 2; #10 2 with a note; #12 1; #13 9 (an unsent unpaid key, printer paired); #14 3 (no permit); #15 in 1, out 2', async () => {
     printer();
     const out: Record<string, number | undefined> = {};
     // the meters wrap each handler; a fresh hub per test drops them
@@ -212,7 +212,7 @@ describe('[12 v1.5 §6.1, R-8, test 32] handler statements of every 12 command (
       '#2 n=10': 29,
       '#3': 1,
       '#4 note': 2,
-      '#5 typed+landmark': 6,
+      '#5 typed+landmark': 5, // ⚠️ step-8 F-m15 (fixa a9e162b8): texts in 2 statements
       '#6': 3,
       '#7': 8,
       '#9': 2,
