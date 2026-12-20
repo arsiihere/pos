@@ -169,7 +169,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
   const chargeLocked = bill?.paid === true || (chargeLine !== null && chargeLine.comped_units > 0);
   // the remove / void sheets only branch on dine-in (a seating); a delivery is a counter order there, as takeaway (the
   // client OrderType gains 'delivery' with the order screen's delivery arm)
-  const lineOrder: LineOrder | null = order === null ? null : { order_id: order.order_id, order_type: 'takeaway', ident: d, billed: order.billed, lines: groupParts(order.lines) };
+  const lineOrder: LineOrder | null = order === null ? null : { order_id: order.order_id, order_type: 'delivery', ident: d, billed: order.billed, lines: groupParts(order.lines) };
   const amountMinor = food.reduce((n, l) => n + (l.line_total_minor === null || l.units === 0 ? 0 : Math.round((l.line_total_minor * l.live_units) / l.units)), 0);
   const fullScreen = shell.phone || shell.portrait;
 

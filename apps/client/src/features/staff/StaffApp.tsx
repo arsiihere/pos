@@ -18,7 +18,7 @@ import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
 import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { InventoryScreen } from '../inventory/InventoryScreen';
-import { DeliveryBoard } from './orders/delivery/board/DeliveryBoard';
+import { DeliveryBoardPage } from './orders/delivery/board/BoardPage';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox, inboxUnseen } from '../alerts/Inbox';
 import { DeskAlertStrip, deskStripRows, deskToPay, InStrip, requestCount, subscribeDeskToPay } from '../alerts/DeskStrip';
@@ -1622,7 +1622,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   } else if (path === '/inventory' && has('inventory')) {
     page = <InventoryScreen />; // 08 Part D §8.1 (08d u1): 05a screen key `inventory`
   } else if (path === '/delivery' && has('delivery')) {
-    page = <DeliveryBoard />; // ⚠️ 12 v1.4 §8 Board (§11 task 11): 05a screen key `delivery`
+    page = <DeliveryBoardPage />; // ⚠️ 12 v1.4 §8 Board (§11 task 11): 05a screen key `delivery`
   } else if (path === '/audit' && showAudit) {
     page = <AuditLog />;
   } else if (path === '/devices' && showDevices) {
