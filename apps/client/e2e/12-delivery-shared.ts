@@ -20,6 +20,7 @@ import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } f
 import { fixtureMenu, openDay } from '../../hub/test/orders/fixtures';
 import { toStage } from '../../hub/test/voids/fixtures';
 import { en, fill } from '../src/i18n/en';
+import { ur } from '../src/i18n/ur';
 import * as ui from './helpers/dine-ui';
 
 // 12 Delivery end to end (CLAUDE.md pipeline 9; 12 v1.5 §8, §10; owner 2026-12-20): the shared hub and helpers of the
@@ -266,9 +267,15 @@ export class Person {
 /** the e2e's ids (F §6.7: an IdGen, never a bare ulid()); one per file's worker, as the file's hub is its own */
 export const ids = testIdGen();
 
-/** The app's own English words (the e2e runs the screens in English). */
+/** The app's own English words (files a and b run the screens in English). */
 export function tr(key: keyof typeof en, values: Record<string, string> = {}): string {
   return fill(en[key], values);
+}
+/** ⚠️ 12 v1.5 §10 test 78 / E1: the screen's own words in either language (file c runs en and ur) */
+export type Lang = 'en' | 'ur';
+export const LANGS: readonly Lang[] = ['en', 'ur'];
+export function trl(lang: Lang, key: keyof typeof en, values: Record<string, string> = {}): string {
+  return fill(lang === 'ur' ? (ur[key] ?? en[key]) : en[key], values);
 }
 export const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** the visible text without the bidi isolates the app wraps numbers and names in */
@@ -298,28 +305,28 @@ export function deliveryFile(project: 'kiosk' | 'tablet-landscape'): void {
 export const VIEWPORT = { kiosk: { width: 1920, height: 1080 }, 'tablet-landscape': { width: 1280, height: 800 } } as const;
 
 /** a person signed in on a device's screen in a fresh browser context */
-export async function screen(browser: Browser, device: DlDevice, who: Who, viewport: { width: number; height: number }): Promise<ui.Screen> {
-  const s = await ui.screenOn(browser, d.baseURL, device, { viewport });
+export async function screen(browser: Browser, device: DlDevice, who: Who, viewport: { width: number; height: number }, lang: Lang = 'en'): Promise<ui.Screen> {
+  const s = await ui.screenOn(browser, d.baseURL, device, { viewport, lang });
   await ui.signInLanded(s.page, PEOPLE[who].name, PEOPLE[who].pin);
   return s;
 }
 
 /** the Delivery screen (12 §8 Board) */
-export async function deliveryTab(page: Page): Promise<void> {
-  await page.goto(`${d.baseURL}/staff/?lang=en#/delivery`);
+export async function deliveryTab(page: Page, lang: Lang = 'en'): Promise<void> {
+  await page.goto(`${d.baseURL}/staff/?lang=${lang}#/delivery`);
   await expect(page.locator('.dl.dl-s--board')).toBeVisible();
 }
 
 /** Board → New delivery: the generic order screen with the delivery panel (12 §8) */
-export async function newDelivery(page: Page): Promise<void> {
-  await deliveryTab(page);
-  await page.getByRole('button', { name: tr('dl.board.new_order') }).first().click();
+export async function newDelivery(page: Page, lang: Lang = 'en'): Promise<void> {
+  await deliveryTab(page, lang);
+  await page.getByRole('button', { name: trl(lang, 'dl.board.new_order') }).first().click();
   await expect(page.locator('[data-delivery-panel]')).toBeVisible();
 }
 
 export const menuTile = (page: Page, name: string) => page.locator(`.mi[aria-label="${name}"]`);
 export const panel = (page: Page) => page.locator('[data-delivery-panel]');
-export const sendButton = (page: Page) => page.locator('.cart').getByRole('button', { name: new RegExp(`^${escapeRe(tr('cart.send'))}`) });
+export const sendButton = (page: Page, lang: Lang = 'en') => page.locator('.cart').getByRole('button', { name: new RegExp(`^${escapeRe(trl(lang, 'cart.send'))}`) });
 
 /** the sent card (frame OrderSent): its D-label ("D12") and its "name · At the door by …" line */
 export async function sentCard(page: Page): Promise<{ label: string; line: string }> {
@@ -363,4 +370,53 @@ export function keyOf(order_id: string): { state: string; token_label: string; a
   const o = d.hub.deps.db.prepare('SELECT token FROM orders WHERE order_id = ?').get(order_id) as { token: number };
   const t = d.hub.deps.db.prepare("SELECT text FROM delivery_texts WHERE subject_id = ? AND field = 'address_text'").pluck().get(order_id) as string | undefined;
   return { state: k.state, token_label: `D${o.token}`, address_text: t ?? null };
+}
+
+// ------------------------------------------------------------------------------------------------ the board's steps
+
+export const bag = (page: Page, order_id: string) => page.locator(`.dl-rdy .dl-bag[data-order="${order_id}"]`);
+export const lane = (page: Page, staff_id: string) => page.locator(`.dl-lane[data-rider="${staff_id}"]`);
+export const drawer = (page: Page) => page.locator('section.tk-drawer');
+
+/** Riders → mark a rider in for the day (DR-15 #15); 12-Q45: only marked-in riders get a Send button */
+export async function markIn(page: Page, who: 'rider' | 'rider2', lang: Lang = 'en'): Promise<void> {
+  await page.locator('[data-open="riders"]').click();
+  const row = page.locator(`li[data-rider="${PEOPLE[who].staff_id}"]`);
+  await expect(row).toHaveAttribute('data-state', 'not_in');
+  await row.getByRole('button', { name: trl(lang, 'dl.riders.mark_in') }).click();
+  await expect(row).toHaveAttribute('data-state', 'free');
+  await page.keyboard.press('Escape');
+  await expect(row).toHaveCount(0);
+}
+
+/** pick the bag → the rider's Send → the load check → Send: the trip is out after the 5 s undo */
+export async function sendWith(page: Page, order_id: string, who: 'rider' | 'rider2', label: string, lang: Lang = 'en'): Promise<void> {
+  await bag(page, order_id).click();
+  await expect(bag(page, order_id)).toHaveAttribute('aria-pressed', 'true');
+  await lane(page, PEOPLE[who].staff_id).getByRole('button', { name: trl(lang, 'dl.board.send_with_one', { name: PEOPLE[who].name }) }).click();
+  const load = page.getByRole('dialog', { name: trl(lang, 'dl.load.title', { name: PEOPLE[who].name }) });
+  await expect(load.locator(`.dl-bag[data-order="${order_id}"]`)).toContainText(label);
+  await load.getByRole('button', { name: trl(lang, 'dl.load.send', { name: PEOPLE[who].name }) }).click();
+}
+
+/** out with a rider, then back: open the stop on his lane → Came back → reason (and the manager's blacklist tick) */
+export async function outThenBack(page: Page, order_id: string, who: 'rider' | 'rider2', label: string, reason: string, blacklist: boolean, lang: Lang = 'en'): Promise<void> {
+  await sendWith(page, order_id, who, label, lang);
+  await expect.poll(() => keyOf(order_id).state, { timeout: 15_000 }).toBe('out');
+  await lane(page, PEOPLE[who].staff_id).locator('.dl-stop', { hasText: label }).click();
+  await drawer(page).locator('[data-dd="came_back"]').click();
+  const why = page.locator('.dd-sheet--came_back');
+  await why.locator(`[data-reason="${reason}"]`).click();
+  if (blacklist) await why.locator('[data-dd-blacklist]').check();
+  await why.locator('[data-dd-go]').click();
+  await expect.poll(() => keyOf(order_id).state, { timeout: 10_000 }).toBe('came_back');
+  await expect(drawer(page).locator(`[data-came-back="${reason}"]`)).toBeVisible();
+}
+
+/** an addition to a waiting delivery placed through the command (02b `adds_to_order_id`, 12 test 3) */
+export async function addTo(request: APIRequestContext, by: Person, root_order_id: string): Promise<string> {
+  const order_id = ids.next();
+  const r = await by.command(request, 'SubmitOrder', { order_id, order_type: 'delivery', adds_to_order_id: root_order_id, lines: [{ order_item_id: `DA_${order_id.slice(-10)}`, item_id: 'I_NAAN', quantity: 1 }] });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  return order_id;
 }

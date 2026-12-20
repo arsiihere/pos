@@ -293,6 +293,42 @@ describe('[12 v1.5 §8, DR-1 – DR-3, DR-6, DR-7] one delivery opened: the v1.5
     expect([...document.body.querySelectorAll('.tk-il[data-line] b')].map((b) => b.textContent)).toEqual(['Grilled Chicken', 'Garlic Bread', 'Delivery charge']);
   });
 
+  it('[CancelDelivery, test 18, review F-6] Cancel covers the root and every live addition: both orders\' lines in one sheet', async () => {
+    const add = { ...view([line('L9', 'Garlic Bread', { line_total_minor: 30_000, stage: null, fired: false })]), order_id: 'O17' } as OrderViewBody;
+    await show(
+      setup({
+        row: v15(),
+        grants: ['take-order'],
+        queries: { '/queries/open-orders': { ok: true, data: { orders: [{ order_id: 'O16', order_type: 'delivery', table_key: 'delivery:2026-12-20:16' }, { order_id: 'O17', order_type: 'delivery', table_key: 'delivery:2026-12-20:16' }] } } },
+        views: { O17: add },
+      }),
+    );
+    await click('[data-dd="cancel"]');
+    const rows = [...document.body.querySelectorAll('.tk-remove [data-line]')].map((r) => r.getAttribute('data-line'));
+    expect(rows).toContain('L9');
+    expect(rows).toContain('L1');
+  });
+
+  it('[CancelDelivery, test 18, D-5] a cooked line offers Void (approval) in the cancel sheet and opens the 04 Void sheet for its own order', async () => {
+    const add = { ...view([line('L9', 'Garlic Bread', { line_total_minor: 30_000 })]), order_id: 'O17' } as OrderViewBody;
+    const s = setup({
+      row: v15(),
+      grants: ['take-order'],
+      queries: { '/queries/open-orders': { ok: true, data: { orders: [{ order_id: 'O17', order_type: 'delivery', table_key: 'delivery:2026-12-20:16' }] } } },
+      views: { O17: add },
+    });
+    (s.shell as unknown as { permissions: ReturnType<typeof createPermissions> }).permissions = createPermissions({ 'take-order': { grant: 'allowed', scope: 'branch' }, 'void-item': { grant: 'requires_approval', scope: 'branch' } } as never);
+    await show(s);
+    await click('[data-dd="cancel"]');
+    const chips = [...document.body.querySelectorAll('.tk-remove [data-remove-block] .tk-remove__void')];
+    expect(chips.length).toBeGreaterThanOrEqual(2); // L1 (root, cooked) and L9 (addition, cooked)
+    const l9 = document.body.querySelector('.tk-remove [data-line="L9"] .tk-remove__void') as HTMLElement;
+    l9.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush();
+    expect(document.body.querySelector('.tk-remove')).toBeNull();
+    expect(document.body.querySelector('[data-void-sheet], .qline, .vts')).not.toBeNull();
+  });
+
   it('[ChangeAddress] a saved address can be picked (#5 address_id); a paused area and an unprintable address are told in the sheet', async () => {
     const card = {
       customer_id: 'C1',

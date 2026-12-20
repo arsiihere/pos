@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { AREAS, d, deliveryFile, deliveryTab, escapeRe, keyOf, PEOPLE, Person, placeDelivery, screen, tr, VIEWPORT } from './12-delivery-shared';
+import { expect, test } from '@playwright/test';
+import { AREAS, bag, d, deliveryFile, deliveryTab, drawer, escapeRe, keyOf, lane, markIn, outThenBack, PEOPLE, Person, placeDelivery, screen, sendWith, tr, VIEWPORT } from './12-delivery-shared';
 
 // 12 DELIVERY END TO END · file b: the board (12 v1.5 §8 "Delivery — Board", frames Board_1280, BoardPicked,
 // LoadCheck_1280, SendUndo, RidersToday, DeliveryOut, CameBackWhy, CameBack, ChangeAddress, StripSend; §10 tests 9, 14,
@@ -17,31 +17,6 @@ import { AREAS, d, deliveryFile, deliveryTab, escapeRe, keyOf, PEOPLE, Person, p
 // is the gate.
 
 deliveryFile('tablet-landscape');
-
-const bag = (page: Page, order_id: string) => page.locator(`.dl-rdy .dl-bag[data-order="${order_id}"]`);
-const lane = (page: Page, staff_id: string) => page.locator(`.dl-lane[data-rider="${staff_id}"]`);
-const drawer = (page: Page) => page.locator('section.tk-drawer');
-
-/** Riders → mark a rider in for the day (DR-15 #15); 12-Q45: only marked-in riders get a Send button */
-async function markIn(page: Page, who: 'rider' | 'rider2'): Promise<void> {
-  await page.locator('[data-open="riders"]').click();
-  const row = page.locator(`li[data-rider="${PEOPLE[who].staff_id}"]`);
-  await expect(row).toHaveAttribute('data-state', 'not_in');
-  await row.getByRole('button', { name: tr('dl.riders.mark_in') }).click();
-  await expect(row).toHaveAttribute('data-state', 'free');
-  await page.keyboard.press('Escape');
-  await expect(row).toHaveCount(0);
-}
-
-/** pick the bag → the rider's Send → the load check → Send: the trip is out after the 5 s undo */
-async function sendWith(page: Page, order_id: string, who: 'rider' | 'rider2', label: string): Promise<void> {
-  await bag(page, order_id).click();
-  await expect(bag(page, order_id)).toHaveAttribute('aria-pressed', 'true');
-  await lane(page, PEOPLE[who].staff_id).getByRole('button', { name: tr('dl.board.send_with_one', { name: PEOPLE[who].name }) }).click();
-  const load = page.getByRole('dialog', { name: tr('dl.load.title', { name: PEOPLE[who].name }) });
-  await expect(load.locator(`.dl-bag[data-order="${order_id}"]`)).toContainText(label);
-  await load.getByRole('button', { name: tr('dl.load.send', { name: PEOPLE[who].name }) }).click();
-}
 
 test('[12 v1.5 §8 b1 · tests 9, 34, 75, 79] mark a rider in → a Ready bag → pick → Send → load check → Undo once → Send → on the road → Delivered', async ({ browser, request }) => {
   const owner = new Person('owner', d.counter).open();
@@ -77,20 +52,6 @@ test('[12 v1.5 §8 b1 · tests 9, 34, 75, 79] mark a rider in → a Ready bag �
     await s.context.close();
   }
 });
-
-/** out with a rider, then back: open the stop on his lane → Came back → reason (and the manager's blacklist tick) */
-async function outThenBack(page: Page, order_id: string, who: 'rider' | 'rider2', label: string, reason: string, blacklist: boolean): Promise<void> {
-  await sendWith(page, order_id, who, label);
-  await expect.poll(() => keyOf(order_id).state, { timeout: 15_000 }).toBe('out');
-  await lane(page, PEOPLE[who].staff_id).locator('.dl-stop', { hasText: label }).click();
-  await drawer(page).locator('[data-dd="came_back"]').click();
-  const why = page.locator('.dd-sheet--came_back');
-  await why.locator(`[data-reason="${reason}"]`).click();
-  if (blacklist) await why.locator('[data-dd-blacklist]').check();
-  await why.locator('[data-dd-go]').click();
-  await expect.poll(() => keyOf(order_id).state, { timeout: 10_000 }).toBe('came_back');
-  await expect(drawer(page).locator(`[data-came-back="${reason}"]`)).toBeVisible();
-}
 
 test('[12 v1.5 §8 b2 · tests 14, 16, 17] came back (customer not found) → change the address in the drawer → send again', async ({ browser, request }) => {
   const owner = new Person('owner', d.counter).open();
