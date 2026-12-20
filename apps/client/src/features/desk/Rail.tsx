@@ -164,6 +164,8 @@ export interface RailProps {
   giveBacks?: ReactNode;
   /** ⚠️ 05 v1.0.71 QA13-18: the give-backs listed now (the search's matches) and all waiting (the To pay badge counts them) */
   giveBackCount?: { shown: number; waiting: number };
+  /** ⚠️ 12 v1.5 §8 desk Riders (task 11b): the Riders section (Q2 `rider-cash`), on To pay after the give-backs */
+  riders?: ReactNode;
 }
 
 export function Rail(p: RailProps) {
@@ -346,6 +348,7 @@ export function Rail(p: RailProps) {
       </div>
       <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>
         {p.seg === 'pay' && p.mode !== 'error' && p.giveBacks}
+        {p.seg === 'pay' && p.mode !== 'error' && p.riders}
         {body}
       </div>
       {p.mine}

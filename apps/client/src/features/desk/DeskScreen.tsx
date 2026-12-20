@@ -90,6 +90,8 @@ export interface DeskScreenProps {
   tablet?: boolean;
   /** ⚠️ 05 v1.0.67 SM-5: Give discount (own PIN on a shared screen) or Ask a manager — the shared discountRight rule */
   discountRight?: DiscountRight;
+  /** ⚠️ 12 v1.5 §8 desk Riders (task 11b): the rail's Riders section (the route mounts it); absent = none */
+  riders?: ReactNode;
 }
 
 /**
@@ -2876,6 +2878,7 @@ export function DeskScreen(p: DeskScreenProps) {
             seg={seg}
             paidCount={shift !== null && shift !== 'none' ? shift.bills_count : null}
             giveBackCount={{ shown: giveBackShown.length, waiting: giveBacks.length }} // ⚠️ 05 v1.0.71 QA13-18
+            riders={p.riders}
             giveBacks={
               giveBackShown.length === 0 ? null : (
                 <div data-give-backs="">

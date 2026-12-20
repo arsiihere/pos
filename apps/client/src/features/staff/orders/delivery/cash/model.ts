@@ -1,0 +1,89 @@
+// 12 v1.5 §8 desk Riders (§11 task 11b; frames RiderReturn, DebtRepay): the Riders section of the desk rail, read from
+// 12 v1.4 Q2 `rider-cash` (hub `delivery/queries/rider-cash.ts`), and the checks #9 RepayRiderShort and #10
+// WriteOffRiderShort make on the hub, done before sending so the sheet says what is wrong. Pure, no hub calls.
+
+export interface RiderCashDelivery {
+  order_id: string;
+  bill_id: string | null;
+  token_label: string;
+  state: 'out' | 'delivered';
+  door_dues: Array<{ mode_ids: string[]; due_minor: number }>;
+  area_name: string;
+  paid: boolean;
+  cash_due_minor: number;
+  delivered_at: number | null;
+  blocker?: string;
+}
+
+/** Q2's rider (no address, no phone) */
+export interface RiderCash {
+  staff_id: string;
+  name: string;
+  out_since: number | null;
+  out_now: number;
+  deliveries: RiderCashDelivery[];
+  came_back: Array<{ order_id: string; token_label: string; area_name: string; reason: string | null }>;
+  floats: Array<{ trip_id: string; float_minor: number; dispatched_at: number }>;
+  should_bring_minor: number;
+  short_today_minor: number;
+  receivables: Array<{ receivable_id: string; open_minor: number; business_date: string }>;
+}
+
+export interface RiderCashBody {
+  riders: RiderCash[];
+}
+
+/** one rider on the rail: "Faisal · 4 orders · is back · Rs 7,450" */
+export interface RiderRailRow {
+  staff_id: string;
+  name: string;
+  /** out + delivered + came back */
+  orders: number;
+  /** nothing of his is out (every delivery delivered or came back) */
+  back: boolean;
+  out_since: number | null;
+  bring_minor: number;
+  /** Σ his open old shorts */
+  owes_minor: number;
+  came_back: number;
+}
+
+/** Q2's order (out_since, then staff id) is kept. */
+export function riderRows(riders: readonly RiderCash[]): RiderRailRow[] {
+  return riders.map((r) => ({
+    staff_id: r.staff_id,
+    name: r.name,
+    orders: r.deliveries.length + r.came_back.length,
+    back: r.out_now === 0,
+    out_since: r.out_since,
+    bring_minor: r.should_bring_minor,
+    owes_minor: r.receivables.reduce((s, x) => s + x.open_minor, 0),
+    came_back: r.came_back.length,
+  }));
+}
+
+/** #9 / #10 amount: ≥ 1 and ≤ what is open */
+export function repayCheck(amount_minor: number, open_minor: number): 'ok' | 'zero' | 'over' {
+  if (!(amount_minor >= 1)) return 'zero';
+  return amount_minor > open_minor ? 'over' : 'ok';
+}
+
+export type WriteOffReason = 'unrecoverable' | 'left_job' | 'other';
+export const WRITE_OFF_REASONS: readonly WriteOffReason[] = ['unrecoverable', 'left_job', 'other'];
+
+/** #10: a reason; "other" with a typed note */
+export function writeOffCheck(reason: WriteOffReason | null, note: string): boolean {
+  if (reason === null) return false;
+  return reason !== 'other' || note.trim() !== '';
+}
+
+/** #9 takes cash only (else PAYMENT_MODE_INVALID) */
+export function cashModes<M extends { payment_class: 'cash' | 'digital' }>(modes: readonly M[]): M[] {
+  return modes.filter((m) => m.payment_class === 'cash');
+}
+
+/** the desk shows Riders when the branch's delivery is on and this person may read Q2 (`settle-rider-cash`) */
+export function ridersOnDesk(snapshot: unknown, allowed: (permission: 'settle-rider-cash') => boolean): boolean {
+  const d = (snapshot as { delivery?: { enabled?: boolean } } | null)?.delivery;
+  return d?.enabled === true && allowed('settle-rider-cash');
+}
