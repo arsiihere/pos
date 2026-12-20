@@ -267,3 +267,26 @@ describe('[12 test 45] [05 v1.0.102 DZ-2] the Z freezes RIDERS and DELIVERY OPEN
     expect(z.delivery?.open.receivables).toEqual([{ rider_staff_id: 'S_D_RIDER', amount_minor: 500, from_business_date: expect.any(String) }]);
   });
 });
+
+describe('[12 tests 33, 45, 18b (Z row)] [05 v1.0.102 DZ-1, DZ-2, DZ-6] the Z freezes RIDERS and DELIVERY OPEN at the close', () => {
+  it('the day-close appender drafts ZReportIssued with report.delivery (refunds owed, money held, an open receivable); the schema takes it', async () => {
+    const { billingDayCloseAppender } = await import('../../src/billing/lanes/day-close');
+    const { ZReportIssuedPayload } = await import('@pos/events');
+    const day = today();
+    db().prepare("INSERT INTO delivery_bills (bill_id, bill_key) VALUES ('BL_C', 'delivery:CANC'), ('BL_R', 'delivery:RET')").run();
+    db().prepare("INSERT INTO delivery_keys (bill_key, root_order_id, customer_id, area_id, area_name, pay_plan, charge_line_id, promised_at, state, business_date) VALUES ('delivery:CANC', 'CANC', 'C1', 'A1', 'Lake City', 'cod', 'L1', 0, 'cancelled', ?)").run(day.business_date);
+    db().prepare("INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, has_reference, taken_by_staff_id, shift_id, added_at) VALUES ('PY2', 'BL_C', 1, 'cash', 'cash', 'in', 30000, 0, 'S_D_DISP', 'SH_X', ?)").run(day.opened_at);
+    db().prepare("INSERT INTO bill_returns (return_id, bill_id, invoice_id, credit_invoice_id, credit_minor, refunds_json, reason_code, requester_staff_id, approver_staff_id, alert_id, returned_at, refunded_at) VALUES ('RT1', 'BL_R', 'INV1', 'CR1', 66000, '[]', 'refused', 'S_D_DISP', 'S_MGR', 'AL9', ?, NULL)").run(day.opened_at);
+    db().prepare("INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, written_off_minor, business_date) VALUES ('RC0', 'S_D_RIDER', 'ST0', 8000, 0, 0, '2026-12-18')").run();
+    const drafts = h.hub.deps.writer.run((tx) =>
+      billingDayCloseAppender({ tx, state: tx.state, clock: tx.clock, ids: tx.ids, actor: { kind: 'staff', staffId: 'S_MGR', stationId: null, sessionId: null, deviceId: 'D_FIXTURE' }, branch: { tenantId: 'tenant-a', branchId: 'branch-1' } } as never),
+    ).result;
+    expect(drafts).toHaveLength(1);
+    const payload = ZReportIssuedPayload.parse(drafts[0]!.payload);
+    expect(payload.report.delivery?.open).toMatchObject({
+      money_held: { count: 1, amount_minor: 30_000 },
+      refunds_owed: { count: 1, amount_minor: 66_000 },
+      receivables: [{ rider_staff_id: 'S_D_RIDER', amount_minor: 8_000, from_business_date: '2026-12-18' }],
+    });
+  });
+});
