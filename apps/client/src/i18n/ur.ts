@@ -1018,6 +1018,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.RIDER_RECEIVABLE_EXCEEDED': 'یہ رائیڈر کے ذمے رقم سے زیادہ ہے۔',
   'errors.RIDER_RECEIVABLE_CLOSED': 'یہ رقم پہلے ہی حساب ہو چکی۔',
   'errors.TRIP_ALREADY_EXISTS': 'یہ ٹرپ پہلے سے موجود ہے۔',
+  // ⚠️ 12 v1.5 §9 (step-8 review F-m10): #9 RepayRiderShort / S-4 refuse a non-cash mode
+  'errors.PAYMENT_MODE_INVALID': 'یہ ادائیگی کا طریقہ یہاں نہیں چلتا — رائیڈر کی رقم صرف نقد میں لی جاتی ہے۔',
   'errors.SETTLEMENT_ALREADY_EXISTS': 'یہ حساب پہلے سے موجود ہے۔',
   'errors.PERMISSION_DENIED.contact_masked': 'آپ اس کسٹمر کا پورا رابطہ نہیں دیکھ سکتے۔ مینیجر سے کہیں۔',
   'common.loading': 'لوڈ ہو رہا ہے…',
