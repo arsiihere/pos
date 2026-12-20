@@ -929,12 +929,48 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
  * §6.26 report content as `buildReport` (task 26a) gives it: staff by id only (H16-5), every amount given. The
  * X hides a shift's expected cash until it is counted (B23); the builder enforces that too.
  */
+/** ⚠️ 05 v1.0.102 DZ-2 (12 v1.6 §4.3 BL-4 Z "Riders"): one rider's day; amounts in minor units. */
+export interface ReportRider {
+  rider_staff_id: string;
+  floats_out_minor: number;
+  floats_returned_minor: number;
+  /** Σ (should − float) of the day's settlements: the cash due the rider brought for his keys */
+  cod_collected_minor: number;
+  short_loss_minor: number;
+  short_owed_minor: number;
+  owed_repaid_minor: number;
+  owed_written_off_minor: number;
+  extra_minor: number;
+  trips: number;
+  delivered: number;
+  came_back: number;
+  /** order placed → delivered, whole minutes; null = none delivered */
+  avg_delivered_minutes: number | null;
+}
+
+/** ⚠️ 05 v1.0.102 DZ-2, DZ-3 (12 §3.9 warnings, §4.3 BL-4 Z "Delivery open"). */
+export interface ReportDeliveryOpen {
+  paid_out: { count: number; amount_minor: number };
+  refunds_owed: { count: number; amount_minor: number };
+  money_held: { count: number; amount_minor: number };
+  floats: ReadonlyArray<{ rider_staff_id: string; amount_minor: number; age_minutes: number }>;
+  receivables: ReadonlyArray<{ rider_staff_id: string; amount_minor: number; from_business_date: string }>;
+}
+
+/** ⚠️ 05 v1.0.102 DZ-2: the report's delivery part; absent on a report before v1.0.102 and on a day with no delivery (R29). */
+export interface ReportDelivery {
+  riders: readonly ReportRider[];
+  open: ReportDeliveryOpen;
+}
+
 export interface ReportDocInput {
   kind: 'x' | 'z';
   z_no: number | null;
   business_date: string;
   issued_at: number;
   currency_code: string;
+  /** ⚠️ 05 v1.0.102 DZ-2 (12 v1.6 task 10): RIDERS and DELIVERY OPEN; absent = none (R29 additive) */
+  delivery?: ReportDelivery | undefined;
   sales: {
     invoice_count: number;
     gross_minor: number;
@@ -1126,6 +1162,41 @@ function forwardBillsText(count: number): string {
   return `${count} ${count === 1 ? 'bill' : 'bills'}`;
 }
 
+/** ⚠️ 05 v1.0.102 DZ-4: the Z / X delivery sections; nothing when `delivery` is absent; zero lines left out. */
+function deliveryLines(
+  d: ReportDelivery | undefined,
+  name: (id: string | null) => string,
+  m: (v: number) => string,
+  row: (left: string, right: string | number) => DocBlock[],
+  section: (title: string) => DocBlock[],
+): DocBlock[] {
+  if (d === undefined) return [];
+  const riders = d.riders.flatMap((r) => [
+    { text: name(r.rider_staff_id), bold: true } as DocBlock,
+    ...([
+      ['Floats out', r.floats_out_minor],
+      ['Floats back', r.floats_returned_minor],
+      ['COD collected', r.cod_collected_minor],
+      ['Short (loss)', r.short_loss_minor],
+      ['Short (owed)', r.short_owed_minor],
+      ['Owed repaid', r.owed_repaid_minor],
+      ['Owed written off', r.owed_written_off_minor],
+      ['Extra', r.extra_minor],
+    ] as const).flatMap(([label, v]) => (v === 0 ? [] : row(`  ${label}`, m(v)))),
+    { text: `  Trips ${r.trips} - delivered ${r.delivered} - came back ${r.came_back}` } as DocBlock,
+    ...(r.avg_delivered_minutes === null ? [] : row('  Avg to door', `${r.avg_delivered_minutes} min`)),
+  ]);
+  const o = d.open;
+  const open = [
+    ...(o.paid_out.count === 0 ? [] : row(`Paid on the road (${o.paid_out.count})`, m(o.paid_out.amount_minor))),
+    ...(o.refunds_owed.count === 0 ? [] : row(`Refunds owed (${o.refunds_owed.count})`, m(o.refunds_owed.amount_minor))),
+    ...(o.money_held.count === 0 ? [] : row(`Money held, cancelled (${o.money_held.count})`, m(o.money_held.amount_minor))),
+    ...o.floats.flatMap((f) => row(`Float out ${name(f.rider_staff_id)} ${f.age_minutes} min`, m(f.amount_minor))),
+    ...o.receivables.flatMap((x) => row(`Owed ${name(x.rider_staff_id)} from ${x.from_business_date}`, m(x.amount_minor))),
+  ];
+  return [...(riders.length === 0 ? [] : [...section('RIDERS'), ...riders]), ...(open.length === 0 ? [] : [...section('DELIVERY OPEN'), ...open])];
+}
+
 export function buildReportDoc(
   report: ReportDocInput,
   staff_names: Readonly<Record<string, string>>,
@@ -1216,6 +1287,8 @@ export function buildReportDoc(
     ...section('PETTY CASH'),
     ...report.petty_cash.flatMap((p) => row(`${p.category_name} ${p.kind}`, m(p.amount_minor))),
     ...report.open_advances.flatMap((a) => row(`Advance ${name(a.staff_id)} ${a.age_minutes} min`, m(a.amount_minor))),
+    // ⚠️ 05 v1.0.102 DZ-4 (12 v1.6 §4.3 BL-4): RIDERS and DELIVERY OPEN, their own function (05 v1.0.101 FB-3's lines stay apart)
+    ...deliveryLines(report.delivery, name, m, row, section),
     ...section('SHIFTS'),
     ...report.shifts.flatMap((sh) => {
       // B23: on the X, a shift's expected cash is hidden until it is counted
@@ -1302,6 +1375,8 @@ export interface ShiftReportDocInput {
   counted_minor: number | null;
   variance_minor: number | null;
   not_received_minor: number;
+  /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 §4.3 BL-4, H4-m8): the shift's rider money; absent = none */
+  rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number } | undefined;
 }
 
 export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext, 'width_cols' | 'currency_exponent' | 'utc_offset_ms'>): Doc {
@@ -1326,6 +1401,10 @@ export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext
     ...(s.petty_in_minor > 0 ? row('Petty cash in', m(s.petty_in_minor)) : []),
     ...(s.petty_out_minor > 0 ? row('Petty cash out', m(-s.petty_out_minor)) : []),
     ...(s.cash_to_safe_minor > 0 ? row('Cash to safe', m(-s.cash_to_safe_minor)) : []),
+    // ⚠️ 05 v1.0.102 DZ-5: the rider money, so the paper adds up (H4-m8); never shown as "Advances returned"
+    ...((s.rider?.floats_out_minor ?? 0) > 0 ? row('Rider floats out', m(-s.rider!.floats_out_minor)) : []),
+    ...((s.rider?.cash_back_minor ?? 0) !== 0 ? row('Rider cash back', m(s.rider!.cash_back_minor)) : []),
+    ...((s.rider?.short_repaid_minor ?? 0) > 0 ? row('Rider short repaid', m(s.rider!.short_repaid_minor)) : []),
     ...((s.advances_returned_minor ?? 0) !== 0 ? row('Advances returned', m(s.advances_returned_minor!)) : []), // ⚠️ QA13-11
     { rule: true },
     ...row('Expected cash', s.expected_minor === null ? '-' : m(s.expected_minor)),

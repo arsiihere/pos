@@ -165,6 +165,33 @@ export const ZReportSchema = obj({
     .optional(),
   // ⚠️ 05 v1.0.50 S5 (R29 additive): the day's wallet payments marked Not received (shortages on their shifts)
   not_received: obj({ count: Count, amount_minor: Minor, marked_by: z.array(z.string()).optional() }).optional(), // ⚠️ 05 v1.0.68 QA11-5 (R29 additive)
+  // ⚠️ 05 v1.0.102 DZ-2 (12 v1.6 §4.3 BL-4; R29 additive): RIDERS and DELIVERY OPEN, frozen at the close; absent = none
+  delivery: obj({
+    riders: z.array(
+      obj({
+        rider_staff_id: z.string(),
+        floats_out_minor: NonNegativeMinor,
+        floats_returned_minor: NonNegativeMinor,
+        cod_collected_minor: Minor,
+        short_loss_minor: NonNegativeMinor,
+        short_owed_minor: NonNegativeMinor,
+        owed_repaid_minor: NonNegativeMinor,
+        owed_written_off_minor: NonNegativeMinor,
+        extra_minor: NonNegativeMinor,
+        trips: Count,
+        delivered: Count,
+        came_back: Count,
+        avg_delivered_minutes: Count.nullable(),
+      }),
+    ),
+    open: obj({
+      paid_out: obj({ count: Count, amount_minor: Minor }),
+      refunds_owed: obj({ count: Count, amount_minor: Minor }),
+      money_held: obj({ count: Count, amount_minor: Minor }),
+      floats: z.array(obj({ rider_staff_id: z.string(), amount_minor: NonNegativeMinor, age_minutes: Count })),
+      receivables: z.array(obj({ rider_staff_id: z.string(), amount_minor: NonNegativeMinor, from_business_date: BusinessDate })),
+    }),
+  }).optional(),
 }) satisfies z.ZodType<ReportDocInput>;
 
 export const ZReportIssuedPayload = z
