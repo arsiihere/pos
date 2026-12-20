@@ -4207,6 +4207,10 @@ export const en = {
   'billing.blocks.balance_due': 'Take {cash} in cash or {card} by card',
   'billing.blocks.shares_sum': 'Split amounts no longer add up — edit the split',
   'billing.closed': 'Closed · Invoice {invoice_ref} · {amount}',
+  // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12
+  'billing.final.bill': 'Final bill',
+  'billing.final.with': 'Final with {authority}',
+  'billing.final.no_code': 'This payment has no {authority} code',
   'billing.closed_empty': 'Closed · nothing billed · money given back',
   'billing.total_changed': 'The total changed to {amount} — check it and close again',
   'billing.done': 'Done',

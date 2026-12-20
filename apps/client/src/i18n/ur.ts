@@ -2334,6 +2334,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'stage.badge.removed': 'ہٹا دیا',
   'send.sending': 'کچن کو بھیج رہے ہیں…',
   'billing.bill.load_failed': 'بل لوڈ نہیں ہوا۔',
+  // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12
+  'billing.final.bill': 'فائنل بل',
+  'billing.final.with': 'فائنل {authority} کے ساتھ',
+  'billing.final.no_code': 'اس ادائیگی کا {authority} کوڈ نہیں ہے',
   'billing.closed_empty': 'بند · کچھ بل نہیں · پیسے واپس',
   'billing.check_printed_toast': 'چیک بل پرنٹ ہو گیا',
   'billing.no_printer': 'بل کا پرنٹر نہیں لگا — گاہک کو اسکرین دکھائیں',

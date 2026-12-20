@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HubError } from '../../../../../api/hub-admin';
 import { newUlid } from '../../../../../app/ulid';
 import { t, type MessageKey } from '../../../../../i18n';
@@ -15,6 +15,10 @@ import { money } from '../../money';
 import { PERMIT_POLL_MS, permitStateOf } from '../intake/use-intake';
 import { cashModes, type RiderCash } from './model';
 import { doorModesOf, settleCount, settlePayload, settleReady, SHORT_REASONS, type SettleReady, type SettleTaps, type ShortReason } from './settle-model';
+import { billingApi } from '../../../../billing/api';
+import { finalButtons, fiscalizeField, pickFinal } from '../../../../billing/final-choice';
+import { FinalChoiceRow } from '../../../../billing/FinalChoiceRow';
+import { useFinalChoice } from '../../../../billing/useFinalChoice';
 
 // 12 v1.6 §3.8 S-1 – S-12, §6.1 #8 SettleRider, §8 desk Riders (§11 task 11b; frames RiderReturn, RiderReturnFix,
 // SettleExact, SettleShort, SettleWaiting, SettleApproved, SettleDone, BuyerId): settling a rider at the desk (owner
@@ -25,7 +29,8 @@ import { doorModesOf, settleCount, settlePayload, settleReady, SHORT_REASONS, ty
 // once (01d `alert_closed`, the 15 s my-requests read as the fallback); approved → settle again with the approval
 // (same attempt, same count); take back = WithdrawRequest and count again. A came-back bag is marked from the board /
 // drawer (#4), not here (Q2 carries no trip). Refused-item returns on a delivered key are not offered here.
-// ⚠️ 05 v1.0.101 FB-7: the "Final with PRA / Final bill" choice joins the footer (data-settle-fiscal-slot) later.
+// ⚠️ 05 v1.0.101 FB-7 / v1.0.103 FB-12: the "Final with PRA / Final bill" choice above the footer — one choice per
+// settle, sent as `fiscalize` (12 v1.6 FB-D1); greyed while a door payment's mode has no authority code (05-Q4).
 
 const R_KEY: Record<ShortReason, MessageKey> = { counted_wrong: 'ds.r.counted_wrong', change_given: 'ds.r.change_given', lost: 'ds.r.lost', other: 'ds.r.other' };
 const NEED_KEY: Record<Exclude<SettleReady, 'ok'>, MessageKey> = {
@@ -65,6 +70,10 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   const [err, setErr] = useState<string | null>(null);
   // one attempt per count: the approval re-send must carry the same attempt and the same sets (S-7)
   const ids = useRef({ settlement_id: newUlid(), attempt_id: newUlid() });
+  const finalChoice = useFinalChoice(useMemo(() => billingApi(shell.api), [shell.api]));
+  const [finalPick, setFinalPick] = useState<boolean | null>(null);
+  const finals = finalButtons(finalChoice, 'delivery', [...(cash === null ? [] : [cash.mode_id]), ...Object.values(taps.door_paid).map((x) => x.mode_id)]);
+  const finalNow = pickFinal(finals, finalPick);
 
   const given = typed !== null ? minorOf(Number(typed === '' ? 0 : typed)) : nc.total_minor;
   const { should_minor, verdict } = settleCount(r, taps, given);
@@ -74,11 +83,12 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
 
   const send = async (approval?: string) => {
     if (busy || cash === null || ready !== 'ok') return;
+    if (finalNow === null && finals[0]?.fiscalize !== undefined) return setErr(finals[0].disabled_reason); // 05-Q4
     setBusy(true);
     setErr(null);
     const body = settlePayload(r, taps, given, { reason, note }, { ...ids.current, mode_id: cash.mode_id, ...(approval === undefined ? {} : { short_approval_alert_id: approval }) });
     const res = await shell.api
-      .command<{ settlement_id?: string; short_minor?: number; receivable_id?: string; pending?: { alert_id: string } }>('SettleRider', body)
+      .command<{ settlement_id?: string; short_minor?: number; receivable_id?: string; pending?: { alert_id: string } }>('SettleRider', { ...body, ...fiscalizeField(finalNow) })
       .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
     setBusy(false);
     if (!res.ok) return setErr(errText(res.error as HubError, r));
@@ -321,6 +331,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
           </div>
         )}
 
+        {phase.k !== 'waiting' && <FinalChoiceRow buttons={finals} chosen={finalNow} onPick={setFinalPick} />}
         <div className="dlg__f" data-settle-fiscal-slot="">
           {phase.k === 'waiting' ? (
             <button type="button" className="tk-btn tk-btn--lg" data-settle-take-back="" onClick={() => void takeBack()}>

@@ -112,7 +112,7 @@ export interface BillingApi {
   /** ⚠️ 05 v1.0.50 S1: no `card_machine_id` (card machines removed; the hub ignores it from an older page) */
   addPayment(payload: { bill_ref: BillRef; split_no: number; mode_id: string; direction: 'in' | 'out'; amount_minor: number; expected_due_minor: number; tendered_minor?: number; reference?: string; tender_confirmed?: true }): Promise<HubResult<AddPaymentResult>>; // ⚠️ 05 v1.0.50 S6: QB-13's unsent removed
   /** §6.12: close a split; `expected_total_minor` = the total the screen showed (rule 7). */
-  closeSplit(payload: { bill_ref: BillRef; split_no: number; expected_total_minor: number; buyer?: { name: string; tax_id: { type: string; value: string } } }): Promise<HubResult<CloseSplitResult>>; // ⚠️ 05 v1.0.50 S6: QB-13's unsent removed
+  closeSplit(payload: { bill_ref: BillRef; split_no: number; expected_total_minor: number; buyer?: { name: string; tax_id: { type: string; value: string } }; /** ⚠️ 05 v1.0.101 FB-1 / v1.0.103 FB-12: true = Final with {AUTHORITY}, false = Final bill */ fiscalize?: boolean }): Promise<HubResult<CloseSplitResult>>; // ⚠️ 05 v1.0.50 S6: QB-13's unsent removed
   /** §6.13 (`reopen-bill`, approvable): reopen a CLOSED / PARTLY_PAID bill — a credit per closed split's sale invoice. */
   reopenBill(payload: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<ReopenResult>>;
   /** ⚠️ 05 v1.0.41 §6.13b (DB-12, `take-payment`): return units (or 'all') from a CLOSED bill's sale invoice — always a manager request. */

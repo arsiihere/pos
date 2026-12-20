@@ -9,7 +9,7 @@ import { createLiveBus } from '../staff/shell/live';
 import { createPermissions } from '../staff/shell/permissions';
 import { createToastBus } from '../staff/shell/toast';
 import { BillScreen, duesOf, PAD_CLEAR_PX } from './BillScreen';
-import type { BillView, BillViewSplit, Totals } from './contracts';
+import type { BillView, BillViewSplit, FiscalStatusView, Totals } from './contracts';
 import { PRINT_WATCH_MS, PRINT_WATCH_TRIES } from './PrintStatus';
 import { TODO_05 } from './urdu-todo-05';
 
@@ -65,6 +65,8 @@ interface Opts {
   answers?: Answer[];
   online?: boolean;
   grants?: Record<string, unknown>;
+  /** ⚠️ 05 v1.0.103 FB-12: fiscal-status's answer (absent = an older hub) */
+  fiscal?: FiscalStatusView;
 }
 
 function setup(o: Opts = {}) {
@@ -74,6 +76,10 @@ function setup(o: Opts = {}) {
     void path;
     last = views.length > 1 ? views.shift()! : views[0]!;
     return { ok: true as const, data: last };
+  });
+  const fiscal = vi.fn(async (path: string) => {
+    void path;
+    return o.fiscal === undefined ? { ok: false as const, error: { kind: 'api' as const, status: 404, code: 'NOT_FOUND', message: '', details: {} } } : { ok: true as const, data: o.fiscal };
   });
   const queue = [...(o.answers ?? [])];
   const command = vi.fn(async (type: string, payload: unknown, opts?: { commandId?: string }): Promise<Answer> => {
@@ -85,7 +91,9 @@ function setup(o: Opts = {}) {
   const toasts = createToastBus();
   const shell = {
     device: { token: 'D', id: 'dev-1', type: 'cashier_kiosk' },
-    api: { query, command },
+    // ⚠️ 05 v1.0.103 FB-12: the screen reads fiscal-status once (the Final buttons) — answered as an older hub, outside
+    // the `query` spy, so the counts below stay the bill reads
+    api: { query: (path: string) => (path === '/queries/fiscal-status' ? fiscal(path) : query(path)), command },
     live: createLiveBus(),
     toasts,
     permissions: createPermissions({ 'take-payment': { grant: 'allowed', scope: 'branch' }, ...o.grants } as never),
@@ -96,7 +104,7 @@ function setup(o: Opts = {}) {
     phone: false,
     portrait: false,
   } as unknown as Shell;
-  return { shell, query, command };
+  return { shell, query, command, fiscal };
 }
 
 let view: Mounted | null = null;
@@ -475,6 +483,34 @@ describe('[05 §8; §6.12, §3.3] close', () => {
       'Buyer details needed above Rs 50,000.00',
       'Take Rs 6,624.00 in cash or Rs 5,996.00 by card',
     ]);
+  });
+
+  // ⚠️ 05 v1.0.101 FB-t7 / v1.0.103 FB-12 (BillScreen): the choice above Close sends `fiscalize`; a card paid with no PRA code greys it
+  it('[05 FB-t7] Final with PRA / Final bill above Close: the default sends fiscalize: true, Final bill false; no code → greyed', async () => {
+    const pay = { payment_id: 'P1', mode_id: 'card', mode_name: 'Card', direction: 'in' as const, amount_minor: 599_600, tendered_minor: null, change_minor: 0, has_reference: false, taken_by_name: 'Sana', taken_by_staff_id: 'S_SANA' };
+    const ready = bill({ splits: [split({ balance_minor: 0, payments: [pay], totals: { cash: CASH, digital: CARD, as_paid: CARD } })], blocks: [] });
+    const fc = { available: true, authority: 'PRA', by_order_type: { dine_in: true, takeaway: true, parking: true, delivery: true }, override: 'allowed' as const, no_code_mode_ids: [] as string[] };
+    const fiscalOf = (no_code: string[]) => ({ final_choice: { ...fc, no_code_mode_ids: no_code } }) as unknown as FiscalStatusView;
+    for (const [tap, no_code, want] of [[null, [], true], ['bill', [], false], [null, ['card'], false]] as const) {
+      const s = setup({ views: [ready], fiscal: fiscalOf([...no_code]), answers: [{ ok: false, error: { kind: 'network' } } as unknown as Answer] });
+      view?.unmount();
+      view = mount();
+      view.render(
+        <ShellContext.Provider value={s.shell}>
+          <BillScreen billRef={{ bill_id: 'B7' }} onBack={() => undefined} />
+        </ShellContext.Provider>,
+      );
+      await flush();
+      const v = view;
+      const pra = v.container.querySelector<HTMLElement>('[data-final="authority"]')!;
+      expect(pra.getAttribute('aria-disabled')).toBe(no_code.length > 0 ? 'true' : 'false');
+      if (no_code.length > 0) expect(pra.textContent).toContain('This payment has no PRA code');
+      if (tap !== null) v.click(v.container.querySelector<HTMLElement>(`[data-final="${tap}"]`)!);
+      await flush();
+      v.click(v.button('Close bill'));
+      await flush();
+      expect(s.command.mock.calls[0]?.[1]).toMatchObject({ fiscalize: want });
+    }
   });
 
   it('balance 0, no blocks: Close is the primary; CloseSplit { bill_ref, split_no, expected_total_minor } → closed with the invoice', async () => {

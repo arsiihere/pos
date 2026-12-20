@@ -693,8 +693,21 @@ export interface ZReportView {
   closed_by_name?: string | null;
 }
 
+/** ⚠️ 05 v1.0.103 FB-12: the "Final with {AUTHORITY}" / "Final bill" buttons' read */
+export interface FinalChoiceView {
+  available: boolean;
+  /** the uppercased adapter key ("PRA"); null when the adapter is none */
+  authority: string | null;
+  by_order_type: Record<'dine_in' | 'takeaway' | 'parking' | 'delivery', boolean>;
+  /** the caller's grant of close-bill-system-only */
+  override: 'allowed' | 'requires_approval' | 'not_granted';
+  no_code_mode_ids: string[];
+}
+
 /** §6.27 `GET /queries/fiscal-status` (never a token, never a buyer) */
 export interface FiscalStatusView {
+  /** ⚠️ 05 v1.0.103 FB-12; absent = an older hub (one "Final bill" button, no `fiscalize` sent) */
+  final_choice?: FinalChoiceView;
   jurisdiction_id: string;
   adapter_key: string;
   environment: 'sandbox' | 'production';

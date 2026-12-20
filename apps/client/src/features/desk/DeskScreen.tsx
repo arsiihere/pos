@@ -40,6 +40,8 @@ import './styles';
 import './flows/styles';
 import './devices/styles';
 import { itemText } from '../../i18n/line-qty';
+import { finalButtons, fiscalizeField, pickFinal, type FinalOrderType } from '../billing/final-choice';
+import { FinalChoiceRow } from '../billing/FinalChoiceRow';
 
 // 05 v1.0.43 DU-1 – DU-14, DU-27 (frames Main = DeskPayCash, DeskHome, DeskBill, DeskPayCash*, DeskPaid, DeskPrintFailed,
 // DeskPayCard, DeskCardBadCode, DeskBlocked, DeskTotalChanged, DeskRush, DeskSearch, DeskSearchPhone,
@@ -524,6 +526,7 @@ export function DeskScreen(p: DeskScreenProps) {
   }, [data]);
   // ⚠️ 05 v1.0.48 QB-9 (R2-11): the PRA status the footer reads (the hub's, the same as the receipt panel's)
   const [fiscal, setFiscal] = useState<FiscalStatusView | null>(null);
+  const [finalPick, setFinalPick] = useState<boolean | null>(null); // ⚠️ 05 v1.0.103 FB-12: the tapped choice; null = the default
   const loadFiscal = useCallback(async () => {
     const r = await data.fiscalStatus?.();
     if (r?.ok) setFiscal(r.data);
@@ -611,6 +614,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setDialog(null);
     setMixed(null);
     setPart(null);
+    setFinalPick(null); // ⚠️ 05 v1.0.103 FB-12: each bill starts on its order type's default
     // ⚠️ 05 v1.0.52 QA4-14 (R4-14): the card method picked for the last bill never carries over (Meezan stuck after T9)
     setCardSel(null);
   };
@@ -713,6 +717,21 @@ export function DeskScreen(p: DeskScreenProps) {
   // ⚠️ 05 v1.0.52 QA4-5: mode id → kind, for the footer's tax labels
   const kinds = useMemo(() => Object.fromEntries(modes.map((x) => [x.mode_id, x.kind])), [modes]);
   const methodMode = method === null ? null : modeOf(modes, method, method === 'card' ? cardSel : wallet);
+  // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12: "Final with {AUTHORITY}" / "Final bill" — the order type's default first; greyed
+  // while the open split holds (or the picked method is) a mode with no authority code (05-Q4)
+  const finalSplit = bill === null ? null : openSplit(bill);
+  const finals = finalButtons(fiscal?.final_choice, ((bill?.order_type as string | undefined) ?? 'dine_in') as FinalOrderType, [
+    ...(finalSplit?.payments ?? []).filter((x) => x.direction === 'in').map((x) => x.mode_id),
+    ...(methodMode === null ? [] : [methodMode.mode_id]),
+  ]);
+  const finalNow = pickFinal(finals, finalPick);
+  const finalRow = <FinalChoiceRow buttons={finals} chosen={finalNow} onPick={setFinalPick} />;
+  const finalFoot = (extra: ReactNode) => (
+    <>
+      {extra}
+      {finalRow}
+    </>
+  );
   // ⚠️ 05 v1.0.52 QA4-14: several card methods and none picked yet — Paid waits for the bank
   const cardUnpicked = method === 'card' && cards.length > 1 && cardSel === null;
   const fullDue = bill === null || methodMode === null ? 0 : (dueAt(bill, methodMode) ?? 0);
@@ -1720,6 +1739,8 @@ export function DeskScreen(p: DeskScreenProps) {
     if (cardUnpicked) return setErr(t('billing.desk.pick_card'));
     if (junk) return; // QA5-41: the box says "Only letters and digits" until it is cleared
     if (blockPaid) return;
+    // ⚠️ 05 v1.0.103 FB-12 (05-Q4): every choice greyed (a mode with no code, no "Final bill" here) — the close can't go
+    if (finalNow === null && finals[0]?.fiscalize !== undefined) return setErr(finals[0].disabled_reason);
     const split = openSplit(bill);
     if (split === null || bill.state === 'closed') {
       // ⚠️ 05 v1.0.50 S2 (6): "Sana paid this at 10:14 PM. If you charged a card, cancel that charge now."
@@ -1838,7 +1859,7 @@ export function DeskScreen(p: DeskScreenProps) {
       pickMethodRef.current(then);
       return;
     }
-    rec.close ??= { bill_ref: ref, split_no: split.split_no, expected_total_minor: add === null ? split.totals.as_paid.total_minor : add.data.totals.as_paid.total_minor };
+    rec.close ??= { bill_ref: ref, split_no: split.split_no, expected_total_minor: add === null ? split.totals.as_paid.total_minor : add.data.totals.as_paid.total_minor, ...fiscalizeField(finalNow) }; // FB-12
     // ⚠️ 05 v1.0.93 D7F-6: a payment that closed the bill itself (BillClosedEmpty) is the close — no CloseSplit after it
     const close: Awaited<ReturnType<DeskData['closeSplit']>> =
       add !== null && add.data.bill_closed === true ? { ok: true, data: { bill_state: 'closed', empty: true } } : await data.closeSplit(rec.close);
@@ -2588,7 +2609,7 @@ export function DeskScreen(p: DeskScreenProps) {
     );
   else if (bill === null || totals === null) payCol = <PayPick totals={{ cash: { due: null, rate: cashMode?.tax_rate_bp ?? null }, card: { due: null, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length ? { due: null, rate: qrMode?.tax_rate_bp ?? null } : null }} disabled why={offline ? 'pay.why.offline' : null} whyDanger onPick={pickMethod} />;
   else if (method === null && settled)
-    payCol = <PaySettled disabled={offline || shift === 'none' || p.dayOpen === false || reqBlock || sending} onClose={() => void pay({ settled: true })} />;
+    payCol = <PaySettled disabled={offline || shift === 'none' || p.dayOpen === false || reqBlock || sending} onClose={() => void pay({ settled: true })} footTop={finalRow} />;
   else if (mixed !== null && method === null)
     payCol = (
       <PayMixed
@@ -2661,7 +2682,7 @@ export function DeskScreen(p: DeskScreenProps) {
         }
         onPaid={() => void pay()}
         top={splitTop}
-        footTop={splitFoot}
+        footTop={finalFoot(splitFoot)}
         paidLabel={splitPaid}
       />
     );
@@ -2683,7 +2704,7 @@ export function DeskScreen(p: DeskScreenProps) {
         onDeclined={() => setDialog({ kind: 'declined' })}
         onPaid={() => void pay()}
         top={splitTop}
-        footTop={splitFoot}
+        footTop={finalFoot(splitFoot)}
         paidLabel={splitPaid}
         split={split}
         // ⚠️ 05 v1.0.52 QA4-14 (R4-14): with several card methods none is pre-selected — the cashier picks the bank
@@ -2712,6 +2733,7 @@ export function DeskScreen(p: DeskScreenProps) {
           setBlockPaid(false);
         }}
         onPaid={() => void pay()}
+        footTop={finalRow}
       />
     );
 
