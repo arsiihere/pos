@@ -33,6 +33,7 @@ const TYPE: Record<OpenBillRow['order_type'], { key: MessageKey; icon: BillIconN
   dine_in: { key: 'billing.type.dine_in', icon: 'dine_in' },
   takeaway: { key: 'billing.type.takeaway', icon: 'takeaway' },
   parking: { key: 'billing.type.parking', icon: 'parking' },
+  delivery: { key: 'order.delivery', icon: 'takeaway' }, // ⚠️ 12 v1.6 (QA) bug 20: a delivery key, never "Car"
 };
 
 /** A code longer than a table chip ("T4 + T5") wraps in the tile (frame: "PARKING ABC 123 SEDAN", "Family 2"). */

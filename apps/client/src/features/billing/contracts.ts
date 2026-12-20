@@ -3,7 +3,8 @@ import type { AfterPrintAct, BillSummary, DiffReason, MoneyFlag, ReportDeliveryO
 // 05 §6.2 `GET /queries/open-bills?floor_id?` (as the hub's apps/hub/src/billing/queries/open-bills.ts answers it;
 // `state: 'projected'` is a seating / key with no bill row yet, `bill_id: null`).
 
-export type BillOrderType = 'dine_in' | 'takeaway' | 'parking';
+// ⚠️ 12 v1.6 (QA) bug 20 (12 Q-1 (c)): the hub's open-bills / bill views carry delivery keys too
+export type BillOrderType = 'dine_in' | 'takeaway' | 'parking' | 'delivery';
 
 export interface OpenBillRow {
   bill_id: string | null;
