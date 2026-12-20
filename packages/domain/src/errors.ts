@@ -289,6 +289,10 @@ export const ErrorCatalogue = {
   // 10 v0.21 §9 / A24e (owner 2026-12-18; foundation §6.2 append): the Confirm lacks a confirmation the rules require,
   // details { needed: 'none_found_confirmed' | 'old_backup_confirmed' | 'confirm_large', days, jump, clock_trusted }
   RESTORE_CONFIRMATION_REQUIRED: { status: 422 },
+  // ⚠️ Changed by 05 v1.0.101 §9 (rows FB-1, FB-10; Foundation §6.2, append only): Final with PRA asked where there is
+  // no authority (or before its switch date); a Final bill that cannot be sent later (a credit, or already credited)
+  FISCAL_NOT_AVAILABLE: { status: 422 },
+  FISCALIZE_LATER_INVALID: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

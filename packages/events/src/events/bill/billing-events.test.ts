@@ -321,6 +321,16 @@ describe('05 events (§6.29)', () => {
     }
   });
 
+  it('[05 v1.0.101 FB-2] fiscal.choice and fiscal.override are optional, closed sets; absent parses (older invoices)', () => {
+    const p = payloadOf('InvoiceIssued') as { fiscal: Record<string, unknown> };
+    const s = schema('InvoiceIssued');
+    expect(s.safeParse({ ...p, fiscal: { ...p.fiscal, required: false, choice: 'system_only', override: true } }).success).toBe(true);
+    expect(s.safeParse({ ...p, fiscal: { ...p.fiscal, choice: 'authority' } }).success).toBe(true);
+    expect(s.safeParse({ ...p, fiscal: { ...p.fiscal, choice: 'maybe' } }).success).toBe(false);
+    expect(s.safeParse({ ...p, fiscal: { ...p.fiscal, override: false } }).success).toBe(false);
+    expect(s.safeParse(p).success).toBe(true);
+  });
+
   it('[05 G-3] InvoiceIssued validates only the non-null receipt shape (null label and empty lists accepted)', () => {
     const p = payloadOf('InvoiceIssued') as { fiscal: Record<string, unknown> };
     const s = schema('InvoiceIssued');

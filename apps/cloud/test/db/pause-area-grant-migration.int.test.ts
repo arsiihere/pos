@@ -44,4 +44,16 @@ describe('[12 v1.5 DR-5] cloud migration 0036: pause-delivery-area grants', () =
     expect(after['tA']).toBe(before['tA']! + 1);
     expect(after['tB']).toBe(before['tB']);
   });
+
+  it('[05 v1.0.101 FB-5, FB-10] the same block grants close-bill-system-only and fiscalize-invoice-later to Owner and Manager, allowed, branch; still one bump', async () => {
+    for (const permission of ['close-bill-system-only', 'fiscalize-invoice-later']) {
+      const { rows } = await q(`SELECT role_id, grant_type, scope FROM role_permissions WHERE permission = $1 ORDER BY role_id`, [permission]);
+      expect(rows, permission).toEqual([
+        { role_id: 'rA-man', grant_type: 'allowed', scope: 'branch' },
+        { role_id: 'rA-own', grant_type: 'allowed', scope: 'branch' },
+      ]);
+    }
+    const after = await versions();
+    expect(after['tA']).toBe(before['tA']! + 1);
+  });
 });

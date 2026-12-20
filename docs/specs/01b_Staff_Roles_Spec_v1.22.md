@@ -6,7 +6,8 @@
 
 | Row | Change |
 |---|---|
-| FB-P1 | New permission **`close-bill-system-only`**: close a bill as "Final bill" (recorded, not sent to the authority) where the order type's default is "Final with {AUTHORITY}" (05 FB-1 (b)). Group `bills`, scope branch, **allowed-only** (no `requires_approval` grant; 05-Q2). Default roles: **Owner, Manager**. Catalogue entry in `@pos/domain` `PERMISSION_CATALOGUE`, label `perm.close-bill-system-only` (en / ur). Cloud grant in `0035` (lane-local; the same block as `pause-delivery-area`). The older cloud migration tests' bump counts move as for 12 DR-5. |
+| FB-P1 | New permission **`close-bill-system-only`**: close a bill as "Final bill" (recorded, not sent to the authority) where the order type's default is "Final with {AUTHORITY}" (05 FB-1 (b)). Group `bills`, scope branch, **approvable** (⚠️ 05-Q2, owner 2026-12-20: the owner sets allowed or "ask a manager"; the request kind is 05 FB-5's `close_system_only`). Default roles: **Owner, Manager**. Catalogue entry in `@pos/domain` `PERMISSION_CATALOGUE`, label `perm.close-bill-system-only` (en / ur). Cloud grant in `0035` (lane-local; the same block as `pause-delivery-area`). The older cloud migration tests' bump counts move as for 12 DR-5. |
+| FB-P2 | ⚠️ 05-Q1 (owner 2026-12-20): new permission **`fiscalize-invoice-later`**: send a closed "Final bill" invoice to the authority later (05 FB-10 `FiscalizeLater`). Group `bills`, scope branch, approvable, default roles **Owner** and **Manager**; cloud grant in `0035` with FB-P1. |
 
 
 ## 12 Delivery rows (12 v1.5 §4.3a) — v1.21

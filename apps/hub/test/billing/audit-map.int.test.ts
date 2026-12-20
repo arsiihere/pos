@@ -306,6 +306,24 @@ function scriptedBills(): Record<string, string> {
 }
 
 describe('[05 #87 (05-1 events), §6.30, row V-3] each 05-1 event → its audit row', () => {
+  it('[05 v1.0.101 FB-6] a Final bill over a Final-with-PRA default (fiscal.override) is audited bill_closed_system_only with gross and tax; a plain system-only close stays invoice_issued', () => {
+    const sale = anInvoiceIssued().payload as Record<string, unknown> & { fiscal: Record<string, unknown>; taxes: Array<{ tax_minor: number }> };
+    const fiscal = { ...sale.fiscal, adapter_key: 'pra', pos_id: 'POS-1', required: false, choice: 'system_only' };
+    const over = append('S_MGR', d(anInvoiceIssued(), { invoice_id: 'I9', bill_id: 'B9', invoice_ref: 'AC1-S000909', number: 909, closed_by: 'S_MGR', fiscal: { ...fiscal, override: true } }, 'B9'));
+    const tax = sale.taxes.reduce((a, t) => a + t.tax_minor, 0);
+    expect(rowOf(over)).toEqual({
+      ...base,
+      action: 'bill_closed_system_only',
+      actor_staff_id: 'S_MGR',
+      subject_type: 'bill',
+      subject_id: 'B9',
+      amount_minor: sale['total_minor'],
+      detail: expect.objectContaining({ invoice_id: 'I9', invoice_ref: 'AC1-S000909', split_no: sale['split_no'], gross_minor: sale['total_minor'], tax_minor: tax, envelope_actor_id: 'S_MGR' }),
+    });
+    const plain = append('S_CASH', d(anInvoiceIssued(), { invoice_id: 'I10', bill_id: 'B10', invoice_ref: 'AC1-S000910', number: 910, fiscal }, 'B10'));
+    expect(rowOf(plain).action).toBe('invoice_issued');
+  });
+
   it('[05 #87] the scripted bill: one row per event, the §6.30 columns (actor = requester on approved acts, approver from the event), ids and counts in the detail', () => {
     const ev = scriptedBills();
     const env = (actor: string | null) => ({ envelope_actor_id: actor });

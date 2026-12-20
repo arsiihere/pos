@@ -9,6 +9,8 @@ import { BusinessDate, Minor, NonNegativeMinor, RateBp } from '../bill/parts.js'
 // Reading: the report's shape is 4a's `ReportDocInput` (G-9: "ReportDocInput matches 6.26"), checked by `satisfies`.
 const obj = <S extends z.ZodRawShape>(shape: S) => z.object(shape).strict();
 const Count = z.number().int().nonnegative();
+/** ⚠️ 05 v1.0.101 FB-3: one by_fiscal line (net of credits, so signed). */
+const FiscalKind = z.object({ invoice_count: z.number().int().nonnegative(), gross_minor: z.number().int(), tax_minor: z.number().int() }).strict();
 const ByReason = z.array(obj({ reason_code: z.string(), count: Count, value_minor: Minor }));
 
 export const ZReportSchema = obj({
@@ -51,6 +53,15 @@ export const ZReportSchema = obj({
     ),
     rounding_minor: Minor,
     total_minor: Minor,
+    // ⚠️ Changed by 05 v1.0.101 (row FB-3; R29 additive, 07 v0.9.1 §4.3 added-keys rule): Sent to {authority} /
+    // System only (gross tax included, credits netted against their kind, so a kind may go negative); `sent_later`
+    // = invoices of earlier days sent to the authority on this day (FB-10). Absent on an older Z or with no authority.
+    by_fiscal: obj({
+      authority: z.string().min(1),
+      sent: FiscalKind,
+      system_only: FiscalKind,
+      sent_later: FiscalKind.optional(),
+    }).optional(),
   }),
   credits: obj({ count: Count, value_minor: Minor, by_reason: ByReason }),
   net_after_credits_minor: Minor,

@@ -1639,3 +1639,41 @@ describe('[03c v1.0.35 PQ24-16] lineAmountText: a comped 0 is "Free"', () => {
     expect(lineWith(doc, 'Halwa Puri')).toMatch(/450(\.00)?$/);
   });
 });
+
+// ⚠️ 05 v1.0.101 FB-4, 03c v1.0.41 FB-R1 (owner 2026-12-20): a "Final bill" (system only) says so where the fiscal block goes.
+describe('[05 FB-4, 03c FB-R1] system-only receipt bar', () => {
+  const pra = { adapter_key: 'pra', required: false, pos_id: 'POS-1' } as const;
+  it('choice system_only → NOT A PRA INVOICE bar and the tax line; no fiscal number', () => {
+    const doc = buildReceiptDoc(receiptInput({ invoice: sale({ fiscal: snapshot({ ...pra, choice: 'system_only' }) }) }), ctx());
+    expect(texts(doc)).toContain('NOT A PRA INVOICE');
+    expect(texts(doc)).toContain('Tax is recorded in the system.');
+    expect(joined(doc)).not.toContain('PRA invoice');
+  });
+  it('choice absent (no authority, or before v1.0.101) → today’s receipt, no bar', () => {
+    const doc = buildReceiptDoc(receiptInput({ invoice: sale({ fiscal: snapshot(pra) }) }), ctx());
+    expect(joined(doc)).not.toContain('NOT A PRA INVOICE');
+  });
+  it('the credit note of a system-only invoice carries the bar too (FB-2: the credit copies choice)', () => {
+    const fiscal = snapshot({ ...pra, choice: 'system_only' });
+    const invoice = { ...sale({ fiscal }), series: 'credit' as const, ref_invoice_id: 'inv0', ref_invoice_ref: 'AC1S000100', reason_code: 'price_error' };
+    const doc = buildCreditNoteDoc({ invoice: invoice as never, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null }, ctx());
+    expect(texts(doc)).toContain('NOT A PRA INVOICE');
+  });
+});
+
+describe('[05 FB-3] X / Z by_fiscal lines', () => {
+  it('prints Sent to PRA / System only with their tax; absent → no lines', async () => {
+    const { buildReportDoc: build } = await import('./docs.js');
+    const base = (await import('./report.js')).buildReport;
+    const r = base({
+      kind: 'z', z_no: 1, business_date: '2026-12-20', issued_at: ISSUED_AT, currency_code: 'PKR', fiscal_authority: 'pra',
+      invoices: [{ invoice_id: 'a', series: 'sale', bill_id: 'b', subtotal_minor: 100_000, discount_minor: 0, service_charge_minor: 0, rounding_minor: 0, total_minor: 116_000, taxes: [{ tax_code: 'PST', label: 'PST', tax_profile_id: 'tp1', payment_class: 'cash', rate_bp: 1600, tax_minor: 16_000 }], fiscal_state: 'not_required', discount: null, credit_reason_code: null }],
+      takings: [], comps: [], comp_removals: [], voids: [], reopens: [], full_refunds: [], petty: [], open_advances: [], shifts: [], variance_signoffs: [], pending_signoffs: [], open_bills: [], open_bill_flag_minutes: 240, carried_over: [], brought_forward: [], carried_forward: [],
+    } as never);
+    const doc = build(r, {}, ctx());
+    expect(lineWith(doc, 'Sent to PRA (0)')).toBeDefined();
+    expect(lineWith(doc, 'System only (1)')).toContain('1,160');
+    const plain = build({ ...r, sales: { ...r.sales, by_fiscal: undefined } } as never, {}, ctx());
+    expect(lineWith(plain, 'System only')).toBeUndefined();
+  });
+});

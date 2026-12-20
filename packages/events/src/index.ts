@@ -187,6 +187,7 @@ export * from './events/bill/PaymentRemoved.v1.js';
 export * from './events/bill/PaymentRemoved.v2.js'; // 05 v1.0.47 R-Q4
 export * from './events/bill/PaymentRemoved.v3.js'; // 05 v1.0.56 L4
 export * from './events/bill/BuyerIdWaived.v1.js';
+export * from './events/bill/InvoiceFiscalizedLater.v1.js'; // ⚠️ 05 v1.0.101 FB-10
 export * from './events/bill/InvoiceIssued.v1.js';
 export * from './events/bill/BillReopened.v1.js';
 export * from './events/bill/InvoiceCredited.v1.js';

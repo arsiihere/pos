@@ -102,6 +102,11 @@ export interface ReportInput {
    */
   unit_minor?: number;
   invoices: readonly ReportInvoice[];
+  /**
+   * ⚠️ Changed by 05 v1.0.101 (row FB-3): the authority adapter key the split is printed for — the branch's when its
+   * adapter ≠ none (after `switched_at`), else a sent invoice's snapshot key on that day. Absent = no split (older callers).
+   */
+  fiscal_authority?: string;
   /** `shift_takings` rows of the day's shifts, with the mode name joined. */
   takings: ReadonlyArray<{ mode_id: string; mode_name: string; taken_by_staff_id: string; in_minor: number; out_minor: number; change_minor: number }>;
   /** 02b `LineComped` of the day. */
@@ -439,6 +444,22 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       },
     ).map((g) => ({ mode_name: String(g.key[0]), staff_id: String(g.key[2]), amount_minor: int(g.acc.amount_minor, 'forward') }));
 
+  // ⚠️ Changed by 05 v1.0.101 (row FB-3): sent = the outbox row is not `not_required` (fiscalized at close or sent
+  // later the same day, FB-10); a credit nets against the kind of its own row (H6-8: it follows its original)
+  const kind = () => ({ invoice_count: 0, gross_minor: 0, tax_minor: 0 });
+  const sent = kind();
+  const systemOnly = kind();
+  for (const i of input.invoices) {
+    const k = i.fiscal_state === 'not_required' ? systemOnly : sent;
+    const sign = i.series === 'credit' ? -1 : 1;
+    if (i.series === 'sale') k.invoice_count += 1;
+    k.gross_minor += sign * int(i.total_minor, 'total_minor');
+    k.tax_minor += sign * i.taxes.reduce((a, t) => a + int(t.tax_minor, 'tax_minor'), 0);
+  }
+  // the caller names the authority (FB-3: the day close does when the adapter ≠ none or a day's invoice was sent, from
+  // that invoice's snapshot); not named → no split, the X / Z byte-identical to v1.0.100
+  const byFiscal = input.fiscal_authority === undefined ? {} : { by_fiscal: { authority: input.fiscal_authority.toUpperCase(), sent, system_only: systemOnly } };
+
   const fiscal = { pending: 0, acked: 0, rejected: 0, not_required: 0 };
   for (const i of input.invoices) fiscal[i.fiscal_state] += 1;
 
@@ -457,6 +478,7 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       taxes,
       rounding_minor: sum(sales.map((i) => i.rounding_minor), 'rounding_minor'), // §6.26 (§25): its own line
       total_minor: salesTotal,
+      ...byFiscal,
     },
     credits: { count: credits.length, value_minor: creditValue, by_reason: creditByReason },
     net_after_credits_minor: int(salesTotal - creditValue, 'net_after_credits'), // B26: Z = Σ sale − Σ credit

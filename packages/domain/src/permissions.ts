@@ -62,6 +62,12 @@ export const PERMISSIONS = [
   // ⚠️ Changed by 12 v1.5 (row DR-5, 01b v1.21): pause a delivery area (group orders, scope branch, allowed-only;
   // defaults Owner + Manager). Allowed-only, so never in an approval alert (AlertRaised v10's frozen list is unchanged).
   'pause-delivery-area',
+  // ⚠️ Changed by 05 v1.0.101 (rows FB-5, FB-10; 01b v1.22 FB-P1, FB-P2): "Final bill" over a Final-with-authority
+  // default, and sending a Final bill to the authority later. Group bills, scope branch, **approvable** (05-Q2); defaults
+  // Owner + Manager. No command asks for either yet (FB-1 / FB-10 land with the close change): when one does, the
+  // approval alert needs a new AlertRaised permission list (v11 keeps v10's frozen list).
+  'close-bill-system-only',
+  'fiscalize-invoice-later',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -162,6 +168,9 @@ const GROUPS: Record<Permission, PermissionGroup> = {
   'settle-rider-cash': 'bills',
   // ⚠️ Changed by 12 v1.5 (row DR-5): scope `branch` only (the default)
   'pause-delivery-area': 'orders',
+  // ⚠️ Changed by 05 v1.0.101 (rows FB-5, FB-10): scope `branch` only (the default)
+  'close-bill-system-only': 'bills',
+  'fiscalize-invoice-later': 'bills',
 };
 
 export const PERMISSION_CATALOGUE: readonly { key: Permission; group: PermissionGroup; scopes: readonly Scope[] }[] =

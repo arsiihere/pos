@@ -70,10 +70,13 @@ ALTER TABLE config_audit ADD CONSTRAINT config_audit_entity_check CHECK (entity 
   'meal_person',
   'delivery_settings','delivery_areas','delivery_charge_rules','delivery_charge_item'));
 
--- ⚠️ 12 v1.5 row DR-5 (01b v1.21): `pause-delivery-area` for the active default Owner and Manager roles (0033 pattern:
+-- ⚠️ 12 v1.5 row DR-5 (01b v1.21): `pause-delivery-area` (+ 05 v1.0.101: `close-bill-system-only`, `fiscalize-invoice-later`) for the active default Owner and Manager roles (0033 pattern:
 -- by default_key, ON CONFLICT DO NOTHING, directory_version + 1 once per tenant that changed).
 WITH defaults (default_key, permission) AS (
-  VALUES ('owner', 'pause-delivery-area'), ('manager', 'pause-delivery-area')
+  VALUES ('owner', 'pause-delivery-area'), ('manager', 'pause-delivery-area'),
+         -- ⚠️ 05 v1.0.101 FB-5, FB-10 (01b v1.22 FB-P1, FB-P2): Final bill and send-later, same block (one bump)
+         ('owner', 'close-bill-system-only'), ('manager', 'close-bill-system-only'),
+         ('owner', 'fiscalize-invoice-later'), ('manager', 'fiscalize-invoice-later')
 ), wanted AS (
   SELECT r.tenant_id, r.role_id, d.permission
     FROM defaults d JOIN roles r ON r.default_key = d.default_key AND r.archived_at IS NULL

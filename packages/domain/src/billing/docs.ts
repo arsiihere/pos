@@ -433,7 +433,8 @@ function fiscalBlocks(invoice: FiscalInvoiceFields, fiscal: DocFiscalState, cols
   const authority = invoice.fiscal.adapter_key.toUpperCase();
   switch (fiscal.state) {
     case 'not_required':
-      return [];
+      // ⚠️ Changed by 05 v1.0.101 (row FB-4), 03c v1.0.41 FB-R1: a "Final bill" says so where the fiscal block goes
+      return invoice.fiscal.choice === 'system_only' ? [bar(`NOT A ${authority} INVOICE`, 1), center('Tax is recorded in the system.')] : [];
     case 'pending':
       return [
         bar(`${authority} NUMBER PENDING`, 1),
@@ -929,6 +930,13 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
  * §6.26 report content as `buildReport` (task 26a) gives it: staff by id only (H16-5), every amount given. The
  * X hides a shift's expected cash until it is counted (B23); the builder enforces that too.
  */
+/** ⚠️ 05 v1.0.101 FB-3: one line of the by_fiscal split. */
+export interface ReportFiscalKind {
+  invoice_count: number;
+  gross_minor: number;
+  tax_minor: number;
+}
+
 export interface ReportDocInput {
   kind: 'x' | 'z';
   z_no: number | null;
@@ -950,6 +958,12 @@ export interface ReportDocInput {
     taxes: ReadonlyArray<{ tax_code: string; label: string; tax_profile_id: string; payment_class: PaymentClass; rate_bp: number; tax_minor: number }>;
     rounding_minor: number;
     total_minor: number;
+    /**
+     * ⚠️ Changed by 05 v1.0.101 (row FB-3): the day split by "Sent to {authority}" (outbox state ≠ not_required) and
+     * "System only"; credits net against their own kind; gross = Σ total (tax included). Absent when the branch has
+     * no authority and nothing was sent (R29 additive: an older Z has none).
+     */
+    by_fiscal?: { authority: string; sent: ReportFiscalKind; system_only: ReportFiscalKind; sent_later?: ReportFiscalKind };
   };
   credits: { count: number; value_minor: number; by_reason: ReadonlyArray<{ reason_code: string; count: number; value_minor: number }> };
   /** net = sales − credits, as given. */
@@ -1164,6 +1178,18 @@ export function buildReportDoc(
     // ⚠️ 05 v1.0.74 QA16-9: the rounding the printed lines leave to the Total (never the paise rounding rounded again)
     ...row('Rounding', m(reportRoundingShown(s, ctx.currency_exponent))),
     ...spread('Total', m(s.total_minor), cols, true),
+    // ⚠️ Changed by 05 v1.0.101 (row FB-3): the two kinds, for the year-end totals
+    ...(s.by_fiscal === undefined
+      ? []
+      : [
+          ...row(`Sent to ${s.by_fiscal.authority} (${s.by_fiscal.sent.invoice_count})`, m(s.by_fiscal.sent.gross_minor)),
+          ...row(`  tax`, m(s.by_fiscal.sent.tax_minor)),
+          ...row(`System only (${s.by_fiscal.system_only.invoice_count})`, m(s.by_fiscal.system_only.gross_minor)),
+          ...row(`  tax`, m(s.by_fiscal.system_only.tax_minor)),
+          ...(s.by_fiscal.sent_later === undefined
+            ? []
+            : [...row(`Sent later, earlier days (${s.by_fiscal.sent_later.invoice_count})`, m(s.by_fiscal.sent_later.gross_minor)), ...row(`  tax`, m(s.by_fiscal.sent_later.tax_minor))]),
+        ]),
     ...section('CREDITS'),
     ...row(`Credits (${report.credits.count})`, m(report.credits.value_minor)),
     // ⚠️ 05 v1.0.76 QA17 NIT 36: a return reason in the words the cashier picked ("Took too long", never "Late")

@@ -50,6 +50,14 @@ export type FiscalSnapshot = {
   receipt: FiscalReceiptSnapshot;
   seller_registrations: { code: string; number: string }[];
   payment_codes: { payment_id: string; authority_code: string | null }[];
+  /**
+   * ⚠️ Changed by 05 v1.0.101 (row FB-2): which button closed it, written only when fiscalization was available
+   * (adapter ≠ none, after `switched_at`): `'authority'` = "Final with {AUTHORITY}", `'system_only'` = "Final bill".
+   * Absent before v1.0.101 and on a branch with no authority. A credit copies it with the snapshot (H9-6).
+   */
+  choice?: 'authority' | 'system_only';
+  /** ⚠️ 05 v1.0.101 FB-2 / FB-6: "Final bill" over a default of "Final with {AUTHORITY}" (FB-1 (b)); the audit keys on it. */
+  override?: true;
 };
 
 /** §3.15: the adapter key that is never called; its invoices are never fiscalized. */

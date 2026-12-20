@@ -697,3 +697,34 @@ describe('[07 T27] 05 patch: reopen attribution and returns by reason (07 §4.3 
     expect('returns_by_reason' in r).toBe(false);
   });
 });
+
+// ⚠️ 05 v1.0.101 FB-3 (owner 2026-12-20): "Sent to {AUTHORITY}" and "System only", credits netted against their own kind.
+describe('[05 FB-3, FB-t5] by_fiscal', () => {
+  const tax = (t: number) => [{ tax_code: 'PST', label: 'PST', tax_profile_id: 'tp1', payment_class: 'cash' as const, rate_bp: 1600, tax_minor: t }];
+  it('splits the day by the outbox state: sent = any state but not_required; a credit nets against its kind', () => {
+    const r = buildReport(
+      input({
+        fiscal_authority: 'pra',
+        invoices: [
+          sale({ invoice_id: 's1', total_minor: 116_000, taxes: tax(16_000), fiscal_state: 'acked' }),
+          sale({ invoice_id: 's2', total_minor: 58_000, taxes: tax(8_000), fiscal_state: 'pending' }),
+          sale({ invoice_id: 's3', total_minor: 232_000, taxes: tax(32_000), fiscal_state: 'not_required' }),
+          sale({ invoice_id: 'c1', series: 'credit', total_minor: 58_000, taxes: tax(8_000), fiscal_state: 'not_required', credit_reason_code: 'price_error', ref_invoice_id: 's3' }),
+        ],
+      }),
+    );
+    expect(r.sales.by_fiscal).toEqual({
+      authority: 'PRA',
+      sent: { invoice_count: 2, gross_minor: 174_000, tax_minor: 24_000 },
+      system_only: { invoice_count: 1, gross_minor: 174_000, tax_minor: 24_000 },
+    });
+  });
+  it('no authority and nothing sent → absent (the X / Z stay byte-identical)', () => {
+    const r = buildReport(input({ invoices: [sale({ fiscal_state: 'not_required' })] }));
+    expect('by_fiscal' in r.sales).toBe(false);
+  });
+  it('no authority named → no split even with a sent invoice (the caller names it, FB-3; byte-identical X / Z)', () => {
+    const r = buildReport(input({ invoices: [sale({ fiscal_state: 'acked' })] }));
+    expect('by_fiscal' in r.sales).toBe(false);
+  });
+});
