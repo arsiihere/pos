@@ -99,6 +99,8 @@ interface DocOptions {
   deny?: string[];
   /** the rule's rounding mode (default nearest) */
   rounding_mode?: 'nearest' | 'down' | 'up';
+  /** ⚠️ 05 v1.0.101 FB-5: permissions added (allowed, branch) to the cashier's role */
+  cashier_grants?: string[];
 }
 
 /**
@@ -230,7 +232,17 @@ async function start(o: DocOptions = {}): Promise<void> {
   hub = await createTestHub({ testHooks: { beforeCommit: () => { if (commit.fail) throw new Error('commit failed'); } } });
   const directory = await billingDirectory();
   const denied = o.deny;
-  await seedDirectory(hub, denied === undefined ? directory : ({ ...directory, staff: directory.staff.map((x) => (x.staff_id === STAFF.orderTaker ? { ...x, denied_permissions: denied } : x)) } as typeof directory));
+  const cashierRoles = directory.staff.find((x) => x.staff_id === STAFF.cashier)?.role_ids ?? [];
+  const granted =
+    o.cashier_grants === undefined
+      ? directory
+      : ({
+          ...directory,
+          roles: directory.roles.map((r) =>
+            cashierRoles.includes(r.role_id) ? { ...r, permissions: [...r.permissions, ...o.cashier_grants!.map((permission) => ({ permission, grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' }))] } : r,
+          ),
+        } as typeof directory);
+  await seedDirectory(hub, denied === undefined ? granted : ({ ...granted, staff: granted.staff.map((x) => (x.staff_id === STAFF.orderTaker ? { ...x, denied_permissions: denied } : x)) } as typeof granted));
   openDay(hub, { menu: menu(billingDoc(o)), stock: STOCK });
   delete handled.count;
   delete handled.append;
@@ -1449,5 +1461,102 @@ describe('[05 v1.0.33 §3.16, #97; SL-4] the ready time on the takeaway receipt 
     setPartTimes(true);
     const t = seated([{ order_item_id: 'DI_K', item_id: FX.piece }]);
     expect(timeLines(await receiptLines(t.order_id, { seating_id: t.seating_id }))).toEqual([]);
+  });
+});
+
+// ⚠️ 05 v1.0.101 FB-1, FB-2, FB-11 (owner 2026-12-20: "Final with PRA" / "Final bill"): the close's `fiscalize` choice.
+describe('[05 v1.0.101 FB-1] Final with PRA / Final bill', () => {
+  const ALL_ON = { dine_in: true, takeaway: true, parking: true, delivery: true };
+  const ALL_OFF = { dine_in: false, takeaway: false, parking: false, delivery: false };
+  const fiscalOf = () =>
+    (db().prepare(`SELECT json_extract(payload, '$.fiscal') FROM events WHERE event_type = 'InvoiceIssued' ORDER BY seq DESC LIMIT 1`).pluck().get() as string | null) === null
+      ? null
+      : (JSON.parse(db().prepare(`SELECT json_extract(payload, '$.fiscal') FROM events WHERE event_type = 'InvoiceIssued' ORDER BY seq DESC LIMIT 1`).pluck().get() as string) as { required: boolean; choice?: string; override?: true });
+  const outbox = () => db().prepare('SELECT state FROM fiscal_outbox ORDER BY rowid DESC LIMIT 1').pluck().get() as string | undefined;
+  const lastNumber = () => db().prepare(`SELECT number FROM invoices WHERE series = 'sale' ORDER BY number DESC LIMIT 1`).pluck().get() as number;
+
+  it('[FB-t1] no field: the default as ever; choice "authority" where available, absent with no authority', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_ON });
+    const t = dineInTwoRounds(hub, { prefix: 'F1' });
+    await pay(cashier.who, { seating_id: t.seating_id }, 1, 'cash', 146_200);
+    expect((await close(cashier.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 146_200 })).status).toBe(200);
+    expect(fiscalOf()).toMatchObject({ required: true, choice: 'authority' });
+    expect(fiscalOf()!.override).toBeUndefined();
+  });
+
+  it('[FB-t1] no authority: no choice written (today\'s invoice)', async () => {
+    await start();
+    const t = dineInTwoRounds(hub, { prefix: 'F0' });
+    await pay(cashier.who, { seating_id: t.seating_id }, 1, 'cash', 146_200);
+    expect((await close(cashier.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 146_200 })).status).toBe(200);
+    expect(fiscalOf()).toMatchObject({ required: false });
+    expect(fiscalOf()!.choice).toBeUndefined();
+  });
+
+  it('[FB-t2] fiscalize: true on a default-off order type → required, outbox pending; on adapter none → 422 FISCAL_NOT_AVAILABLE, nothing written', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_OFF });
+    const t = dineInTwoRounds(hub, { prefix: 'F2' });
+    await pay(cashier.who, { seating_id: t.seating_id }, 1, 'cash', 146_200);
+    expect((await close(cashier.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 146_200, fiscalize: true })).status).toBe(200);
+    expect(fiscalOf()).toMatchObject({ required: true, choice: 'authority' });
+    expect(outbox()).toBe('pending');
+  });
+
+  it('[FB-t2] adapter none: fiscalize true → 422 FISCAL_NOT_AVAILABLE { adapter_key }, nothing written', async () => {
+    await start();
+    const t = dineInTwoRounds(hub, { prefix: 'FN' });
+    await pay(cashier.who, { seating_id: t.seating_id }, 1, 'cash', 146_200);
+    const r = await close(cashier.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 146_200, fiscalize: true });
+    expect(r.status).toBe(422);
+    expect(r.error).toEqual({ code: 'FISCAL_NOT_AVAILABLE', details: { adapter_key: 'none' } });
+    expect(written()).toMatchObject({ invoices: 0, close_events: 0, close_commands: 0 });
+  });
+
+  it('[FB-t3] fiscalize: false over a default of true: without close-bill-system-only → 403, nothing written', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_ON });
+    const t = dineInTwoRounds(hub, { prefix: 'F3' });
+    const ref = { seating_id: t.seating_id };
+    await pay(cashier.who, ref, 1, 'cash', 146_200);
+    const no = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false });
+    expect(no.status).toBe(403);
+    expect(no.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'close-bill-system-only' } });
+    expect(written()).toMatchObject({ invoices: 0, close_events: 0 });
+  });
+
+  it('[FB-t3] with close-bill-system-only → system only, override, outbox not_required; the number above the stored floor', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_ON, cashier_grants: ['close-bill-system-only'] });
+    const t = dineInTwoRounds(hub, { prefix: 'F4' });
+    const ref = { seating_id: t.seating_id };
+    await pay(cashier.who, ref, 1, 'cash', 146_200);
+    // ⚠️ lead 2026-12-20: every new path takes its number through nextInvoiceNumber — never below the stored floor
+    hubEvents([{ stream_type: 'hub', stream_id: branch(), event_type: 'AdvanceInvoiceNumbers', payload: { reason: 'restore', floors: { sale: 4_000, credit: 0 } } }]);
+    const r = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(fiscalOf()).toMatchObject({ required: false, choice: 'system_only', override: true });
+    expect(outbox()).toBe('not_required');
+    expect(lastNumber()).toBe(4_001);
+  });
+
+  it('[FB-t3 (c)] fiscalize: false when the default is already false → no extra permission, system only, no override', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_OFF });
+    const t = dineInTwoRounds(hub, { prefix: 'FC' });
+    await pay(cashier.who, { seating_id: t.seating_id }, 1, 'cash', 146_200);
+    expect((await close(cashier.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 146_200, fiscalize: false })).status).toBe(200);
+    expect(fiscalOf()).toMatchObject({ required: false, choice: 'system_only' });
+    expect(fiscalOf()!.override).toBeUndefined();
+  });
+
+  it('[FB-t10, FB-11, 05-Q4] a mode with no authority code is taken at a fiscal branch; the default close refuses PAYMENT_MODE_NOT_FISCAL; Final bill closes it', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_ON, cashier_grants: ['close-bill-system-only'] });
+    const t = dineInTwoRounds(hub, { prefix: 'FV' });
+    const ref = { seating_id: t.seating_id };
+    const paid = await pay(cashier.who, ref, 1, 'voucher', 132_300);
+    expect(paid.status, JSON.stringify(paid.error)).toBe(200);
+    const def = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 132_300 });
+    expect(def.error).toEqual({ code: 'PAYMENT_MODE_NOT_FISCAL', details: { mode_id: 'voucher', adapter_key: 'FAKE' } });
+    const prAuthority = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 132_300, fiscalize: true });
+    expect(prAuthority.error!.code).toBe('PAYMENT_MODE_NOT_FISCAL');
+    { const m = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 132_300, fiscalize: false }); expect(m.status, JSON.stringify(m.error)).toBe(200); }
+    expect(fiscalOf()).toMatchObject({ required: false, choice: 'system_only', override: true });
   });
 });

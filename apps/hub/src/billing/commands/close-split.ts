@@ -114,6 +114,9 @@ export const CloseSplitPayload = z
     // ⚠️ Changed by 12 v1.6 S-4 (05 v1.0.100 BL-4): `false` → no receipt job (the rider settle prints one settlement
     // slip for the trip instead); absent / true → the receipt as ever
     print_receipt: z.boolean().optional(),
+    // ⚠️ Changed by 05 v1.0.101 (row FB-1, owner 2026-12-20): "Final with PRA" (true) / "Final bill" (false); absent →
+    // the owner's default per order type (`fiscalize_by_order_type`, R-46) exactly as before
+    fiscalize: z.boolean().optional(),
   })
   .strict();
 export type CloseSplitPayload = z.infer<typeof CloseSplitPayload>;
@@ -214,6 +217,8 @@ function fiscalSnapshot(o: {
   device_id: string;
   rounding: ComputeSplitInput['rules']['rounding'];
   payments: readonly PaymentRow[];
+  /** ⚠️ 05 v1.0.101 FB-1 / FB-2: the close's decision (fiscalChoice) */
+  choice: FiscalChoice;
 }): FiscalSnapshot {
   const { billing, rule } = o;
   const adapter_key = billing.jurisdiction.adapter_key;
@@ -222,8 +227,7 @@ function fiscalSnapshot(o: {
   const f = billing.settings.fiscal;
   // R-46 / G-42: fiscalize ∧ after switched_at ∧ adapter ≠ none; `switched_at` (ISO string on the wire) is turned into
   // epoch ms here only, the one place the close compares it with the issue time
-  const afterSwitch = f.switched_at === null || o.now >= Date.parse(f.switched_at);
-  const required = f.fiscalize_by_order_type[o.head.order_type] && afterSwitch && adapter_key !== NONE_ADAPTER_KEY;
+  const required = o.choice.required;
   const modes = new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m]));
   return {
     adapter_key,
@@ -245,7 +249,44 @@ function fiscalSnapshot(o: {
       payment_id: p.payment_id,
       authority_code: modes.get(p.mode_id)?.authority_codes.find((c) => c.adapter_key === adapter_key)?.code ?? null,
     })),
+    // ⚠️ 05 v1.0.101 FB-2: written only where fiscalization was available; `override` only on an FB-1 (b) close
+    ...(o.choice.available ? { choice: required ? ('authority' as const) : ('system_only' as const) } : {}),
+    ...(o.choice.override ? { override: true as const } : {}),
   };
+}
+
+/** ⚠️ 05 v1.0.101 FB-1: available, the default (R-46), the close's `required` and whether it overrides the default. */
+export interface FiscalChoice {
+  available: boolean;
+  required: boolean;
+  override: boolean;
+}
+
+/**
+ * ⚠️ Changed by 05 v1.0.101 (row FB-1, owner 2026-12-20): the close's fiscal decision, after rule 1 and before rule 2.
+ * available = after `switched_at` ∧ adapter ≠ none; default = `fiscalize_by_order_type[order_type]` ∧ available (R-46).
+ * (a) `fiscalize: true` where not available → 422 FISCAL_NOT_AVAILABLE; (b) `fiscalize: false` over a default of
+ * true needs `close-bill-system-only` allowed (a `requires_approval` grant waits for the 01d `close_system_only` kind:
+ * 403 until it is built); (c) `false` over a default of false needs nothing. 0 statements (the directory is in memory).
+ */
+export function fiscalChoice(ctx: CommandCtx, billing: HubBilling, order_type: BillHead['order_type'], fiscalize: boolean | undefined): FiscalChoice {
+  const adapter_key = billing.jurisdiction.adapter_key;
+  const f = billing.settings.fiscal;
+  const now = ctx.clock.branchNow();
+  const available = adapter_key !== NONE_ADAPTER_KEY && (f.switched_at === null || now >= Date.parse(f.switched_at));
+  const byDefault = available && f.fiscalize_by_order_type[order_type];
+  if (fiscalize === undefined) return { available, required: byDefault, override: false };
+  if (fiscalize) {
+    if (!available) throw new DomainError('FISCAL_NOT_AVAILABLE', { adapter_key });
+    return { available, required: true, override: false };
+  }
+  if (byDefault) {
+    const staff_id = ctx.actor.staffId;
+    const grant = staff_id === null ? 'not_granted' : ctx.directory.resolve(staff_id, 'close-bill-system-only').grant;
+    if (grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'close-bill-system-only', grant });
+    return { available, required: false, override: true };
+  }
+  return { available, required: false, override: false };
 }
 
 function closeSplitCommand(log: Log) {
@@ -290,6 +331,8 @@ export function closeSplitInTx(ctx: CommandCtx, log: Log, p: CloseSplitPayload, 
       const { billing, rules: atDay } = billingForBill(db, config, head);
       const rule = ruleInForce(billing, head.business_date);
       if (rule === null) throw new Error(`CloseSplit: no jurisdiction rule in force on ${head.business_date}`);
+      // ⚠️ 05 v1.0.101 FB-1: after rule 1, before rule 2 (0 statements)
+      const choice = fiscalChoice(ctx, billing, head.order_type, p.fiscalize);
       // §6.12 Validation (before any rule): the buyer's tax ID against the jurisdiction's accepted types
       const buyerId = p.buyer === undefined ? null : normalisedTaxId(rule, p.buyer.tax_id);
 
@@ -382,7 +425,7 @@ export function closeSplitInTx(ctx: CommandCtx, log: Log, p: CloseSplitPayload, 
       // H8-3 / R-46: on a fiscalized split every live payment's mode has a code for the branch's adapter
       const now = ctx.clock.branchNow();
       const rules = base.rules;
-      const fiscal = fiscalSnapshot({ billing, rule, head, now, device_id: ctx.actor.deviceId, rounding: rules.rounding, payments });
+      const fiscal = fiscalSnapshot({ billing, rule, head, now, device_id: ctx.actor.deviceId, rounding: rules.rounding, payments, choice });
       if (isFiscalized(fiscal)) {
         const missing = fiscal.payment_codes.find((c) => c.authority_code === null);
         if (missing !== undefined) {

@@ -23,7 +23,6 @@ import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
 import { BILL_IDENTIFIER_JSON, billIdentifierOf, tableNamesOf } from '../bill-identifier.js';
-import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, RemovePaymentValues } from '../kinds/values.js';
 import {
@@ -172,14 +171,10 @@ export function addPaymentInTx(ctx: CommandCtx, p: AddPaymentPayload, opts: AddP
       throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'tendered_minor', message: 'tendered only on a cash in' }] });
     }
 
-    // H8-3 / R-46: a split that will be fiscalized takes only a mode with a code for the branch's adapter
-    const adapter_key = billing.jurisdiction.adapter_key;
-    const f = billing.settings.fiscal;
+    // ⚠️ Changed by 05 v1.0.101 (row FB-11, owner 05-Q4 2026-12-20): H7-4's refusal of a mode with no authority code at
+    // a fiscal branch is lifted — the check moves to the close (FB-1: "Final with PRA" refuses PAYMENT_MODE_NOT_FISCAL,
+    // "Final bill" closes it) and to FiscalizeLater (FB-10)
     const now = ctx.clock.branchNow();
-    const fiscalized = adapter_key !== NONE_ADAPTER_KEY && f.fiscalize_by_order_type[head.order_type] && (f.switched_at === null || now >= Date.parse(f.switched_at));
-    if (fiscalized && !mode.authority_codes.some((c) => c.adapter_key === adapter_key)) {
-      throw new DomainError('PAYMENT_MODE_NOT_FISCAL', { mode_id: mode.mode_id, adapter_key });
-    }
     // ⚠️ 05 v1.0.41 DB-3 / DB-4 (payment-desk.ts): the reference trimmed (upper-cased on a card mode) and held to its
     // pattern after PAYMENT_REFERENCE_REQUIRED; the To verify state. ⚠️ 05 v1.0.50 S1: no card machine (and no
     // "card on the machine" refusal) any more — a card method's own pattern is the whole card rule
