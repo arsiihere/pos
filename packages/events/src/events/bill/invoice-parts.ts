@@ -98,6 +98,10 @@ export const FiscalSnapshotSchema = z
     receipt: FiscalReceipt,
     seller_registrations: z.array(z.object({ code: z.string(), number: z.string() }).strict()),
     payment_codes: z.array(z.object({ payment_id: z.string(), authority_code: z.string().nullable() }).strict()),
+    // ⚠️ Changed by 05 v1.0.101 (row FB-2; R29 additive optional fields before the pilot): which button closed it
+    // (written only when fiscalization was available) and the FB-1 (b) override flag the audit keys on (FB-6)
+    choice: z.enum(['authority', 'system_only']).optional(),
+    override: z.literal(true).optional(),
   })
   .strict()
   .refine((f) => !f.required || isFiscalized(f), {

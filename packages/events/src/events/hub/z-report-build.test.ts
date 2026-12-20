@@ -91,6 +91,16 @@ describe('buildReport → ZReportIssued (05 §6.25, §6.26)', () => {
     expect(payload.success).toBe(true);
   });
 
+  it('[05 v1.0.101 FB-3] a Z with by_fiscal (and sent_later) parses; a stray key is refused', () => {
+    const report = buildReport({ ...FULL, fiscal_authority: 'pra' });
+    expect(report.sales.by_fiscal?.authority).toBe('PRA');
+    expect(ZReportSchema.safeParse(report).success).toBe(true);
+    const later = { ...report, sales: { ...report.sales, by_fiscal: { ...report.sales.by_fiscal!, sent_later: { invoice_count: 1, gross_minor: 1, tax_minor: 0 } } } };
+    expect(ZReportSchema.safeParse(later).success).toBe(true);
+    const stray = { ...report, sales: { ...report.sales, by_fiscal: { ...report.sales.by_fiscal!, extra: 1 } } };
+    expect(ZReportSchema.safeParse(stray).success).toBe(false);
+  });
+
   it('[H16-5] the strict schema refuses a staff name smuggled into the built report', () => {
     const report = buildReport(FULL);
     const bad = { ...report, shifts: report.shifts.map((s) => ({ ...s, staff_name: 'Bilal' })) };

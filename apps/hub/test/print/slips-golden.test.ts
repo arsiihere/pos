@@ -224,6 +224,8 @@ const RECEIPTS: Record<string, { input: () => ReceiptDocInput; template?: Partia
   'receipt-cash-dine-in': { input: () => cashDineIn(), qr: [PRA_QR] },
   'receipt-with-logo': { input: () => cashDineIn(), template: { logo: true }, qr: [PRA_QR] },
   'receipt-pra-pending': { input: () => cashDineIn({ fiscal: { state: 'pending' } }), qr: [] },
+  // ⚠️ 05 v1.0.101 FB-4, 03c v1.0.41 FB-R1: a "Final bill" (system only) at a PRA branch — the bar, no number, no QR
+  'receipt-final-bill': { input: () => cashDineIn({ invoice: { ...dineIn, fiscal: { ...dineIn.fiscal, required: false, choice: 'system_only' } }, fiscal: { state: 'not_required' } }), qr: [] },
   'receipt-duplicate': { input: () => cashDineIn({ duplicate: { n: 2, by_name: 'Sana', at: at(14, 31) } }), qr: [PRA_QR] },
   'receipt-card-takeaway': { input: cardTakeaway, qr: [PRA_QR] },
   'receipt-takeaway-cash': { input: takeawayCash, qr: [PRA_QR] },
