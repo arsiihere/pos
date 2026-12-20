@@ -737,6 +737,20 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     expect(jobDoc((r.result!['receipt'] as { job_id: string }).job_id).blocks).not.toContainEqual({ drawer: true });
   });
 
+  it('[⚠️ 12 v1.6 S-4] [05 BL-4] print_receipt: false — the invoice, folds and outbox as ever, no receipt job', async () => {
+    await start();
+    const o = takeaway(2, 'TKN');
+    await pay(cashier.who, { order_id: o.order_id }, 1, 'card', 6_300);
+    const before = written();
+    const r = await close(cashier.who, { bill_ref: { order_id: o.order_id }, split_no: 1, expected_total_minor: 6_300, print_receipt: false });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.result).toMatchObject({ total_minor: 6_300, bill_state: 'closed', receipt: { job_id: null, printer_name: null } });
+    const after = written();
+    expect(after.invoices - before.invoices).toBe(1);
+    expect(after.print_jobs - before.print_jobs).toBe(0);
+    expect(after.bill_print_jobs - before.bill_print_jobs).toBe(0);
+  });
+
   // ⚠️ 05 v1.0.41 DB-2 (3): re-stated for pro rata (was: the cash rate on the whole, 1,462.00)
   it('[05 G-27] card + cash on one split: invoice payment_class mixed, each part taxed at its own rate (pro rata)', async () => {
     await start();

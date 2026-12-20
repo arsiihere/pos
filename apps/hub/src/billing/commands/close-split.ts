@@ -90,6 +90,7 @@ import {
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { requireDeliveryNotFrozen } from '../delivery-locks.js';
 import { runBillCloseAppenders } from '../close-hooks.js';
 import { holdFrames, requireHoldFree, takeHold } from '../hold.js';
 import { firePaidStep, unsentApplies } from '../unsent.js';
@@ -109,9 +110,22 @@ export const CloseSplitPayload = z
       })
       .strict()
       .optional(),
+    // ⚠️ Changed by 12 v1.6 S-4 (05 v1.0.100 BL-4): `false` → no receipt job (the rider settle prints one settlement
+    // slip for the trip instead); absent / true → the receipt as ever
+    print_receipt: z.boolean().optional(),
   })
   .strict();
 export type CloseSplitPayload = z.infer<typeof CloseSplitPayload>;
+
+/**
+ * ⚠️ Changed by 12 v1.6 S-4, S-5 (05 v1.0.100 BL-4, D5-m12 b): how an inner caller runs the close. `settle` = the rider
+ * settle (12 #8): the delivery freeze is skipped (the settle is the one close allowed on a DELIVERED key, CH-5) and no
+ * desk hold is taken (another device's live hold still refuses; #8 pre-checks it as `held_elsewhere`). A later option
+ * (05 v1.0.101 FB-1 `fiscalize`) slots in here.
+ */
+export interface CloseSplitInnerOpts {
+  settle?: boolean;
+}
 
 /** §6.12 step 3 Result of the empty close. */
 export interface EmptyCloseResult {
@@ -241,6 +255,18 @@ function closeSplitCommand(log: Log) {
     permission: 'take-payment',
     hashOmit: ['buyer'],
     handle(ctx, p) {
+      return closeSplitInTx(ctx, log, p);
+    },
+  });
+}
+
+/**
+ * ⚠️ Changed by 12 v1.6 (05 v1.0.100 BL-4): the close, run inside the caller's writer transaction — the `CloseSplit`
+ * command, and 12 #8 `SettleRider` per unpaid key (`{ settle: true }`). The invoice number is taken at the ONE place
+ * below (step 5): no other path takes one, so 05 v1.0.97 B-1's `nextInvoiceNumber` (lane-10, f56eedae), which replaces
+ * that one site, covers the desk close, the settle close, the zero-due close and `print_receipt: false` alike.
+ */
+export function closeSplitInTx(ctx: CommandCtx, log: Log, p: CloseSplitPayload, opts: CloseSplitInnerOpts = {}): { events: []; result: CloseSplitResult | EmptyCloseResult } {
       const staff_id = ctx.actor.staffId;
       if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
       const db = ctx.tx.db;
@@ -249,6 +275,9 @@ function closeSplitCommand(log: Log) {
       // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
       if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
       if (head.absorbed) throw notOpen(head, false);
+      // ⚠️ Changed by 12 v1.6 CH-5 (05 v1.0.99 BL-1, test 43): a desk close of an OUT / DELIVERED delivery key is frozen;
+      // the rider settle is exempt (1 statement on a delivery key, 0 otherwise)
+      if (opts.settle !== true) requireDeliveryNotFrozen(db, head.bill_key);
       const bill_id = head.bill_id as string;
       const config = branchConfig();
       if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
@@ -368,7 +397,8 @@ function closeSplitCommand(log: Log) {
       // ends the bill)
       requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold);
       // ⚠️ 05 v1.0.52 QA4-1 (R4-1): a new holder is pushed live (the `bill_hold` frame), as StartPaying's
-      if (takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now: ctx.clock.branchNow() }, hold).changed) ctx.tx.onCommit(() => holdFrames([bill_id]));
+      // ⚠️ Changed by 12 v1.6 S-5 (D5-m12 b): the rider settle takes no desk hold
+      if (opts.settle !== true && takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now: ctx.clock.branchNow() }, hold).changed) ctx.tx.onCommit(() => holdFrames([bill_id]));
 
       // the split's invoice lines (J-2, R-17): compute's lines of this split; amount / equal splits invoice the line's
       // live units (H1-27: the whole line freezes at each such close); ⚠️ 05 v1.0.41 DB-25: less its returned units
@@ -398,7 +428,9 @@ function closeSplitCommand(log: Log) {
       // the pure split recompute is the same money as the bill's (a divergence is a bug, never a silent invoice)
       if (pt.total_minor !== t.total_minor || pt.subtotal_minor !== t.subtotal_minor) throw new Error('CloseSplit: split recompute differs from the bill compute');
 
-      // step 5: the number (B13: MAX + 1 inside the single writer's transaction; `invoices_series_number` unique)
+      // step 5: the number (B13: MAX + 1 inside the single writer's transaction; `invoices_series_number` unique).
+      // ⚠️ 12 v1.6: THE one invoice-number site of every close path (desk, settle, zero-due, no receipt) — lane-10's
+      // 05 v1.0.97 B-1 `nextInvoiceNumber` replaces exactly this line
       const number = db.prepare(`SELECT COALESCE(MAX(number), 0) + 1 FROM invoices WHERE series = 'sale'`).pluck().get() as number; // 7
       const invoice_ref = saleInvoiceRef(billing.settings.receipt.invoice_prefix, number); // ⚠️ 05 v1.0.67 SM-9: one place
 
@@ -500,7 +532,9 @@ function closeSplitCommand(log: Log) {
       if (p.buyer !== undefined && buyerId !== null) {
         db.prepare('INSERT INTO invoice_buyers (invoice_id, buyer_name, id_type, id_value) VALUES (?, ?, ?, ?)').run(invoice_id, p.buyer.name, buyerId.type, buyerId.value);
       }
-      const printer_id = billPrinterFor(db, { device_id: ctx.actor.deviceId });
+      // ⚠️ Changed by 12 v1.6 S-4: `print_receipt: false` → no printer read and no job (−4 statements)
+      const printing = p.print_receipt !== false;
+      const printer_id = printing ? billPrinterFor(db, { device_id: ctx.actor.deviceId }) : null;
       const after = db.prepare(AFTER_FOLD).get({ bill_id, invoice_id, printer_id }) as {
         bill_state: CloseSplitResult['bill_state'];
         fiscal_state: string | null;
@@ -515,7 +549,7 @@ function closeSplitCommand(log: Log) {
       // inside one "Already paid" line, never as "Cash given" again
       const since = new Set(JSON.parse(after.since_reopen_json) as string[]);
 
-      const receipt = printReceipt(ctx, log, {
+      const receipt = !printing ? { job_id: null, printer_name: null } : printReceipt(ctx, log, {
         printer_id: after.printer_name === null ? null : printer_id,
         printer_name: after.printer_name,
         paper_width_mm: after.paper_width_mm,
@@ -548,8 +582,6 @@ function closeSplitCommand(log: Log) {
         fiscal_state,
       };
       return { events: [], result };
-    },
-  });
 }
 
 /**
