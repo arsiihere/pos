@@ -4501,5 +4501,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.board.ready_behind': 'کچن {n} منٹ پیچھے',
   'dl.board.paused': '{area} {t} تک بند',
   'dd.order_note': 'آرڈر نوٹ: {note}',
+  'dl.board.earlier': 'پہنچا دیا، حساب باقی:',
+  'dl.board.all_out': 'سب رائیڈر باہر ہیں۔ ایک کے واپس آنے تک بیگ یہیں رہیں گے۔',
+  'dl.board.open_bag': '{d} کھولیں',
   'dd.ch.no_change': 'کوئی تبدیلی نہیں: چارج پہلے ہی {x} ہے',
 };

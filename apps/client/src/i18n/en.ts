@@ -6786,6 +6786,9 @@ export const en = {
   'dl.board.ready_behind': 'Kitchen {n} min behind',
   'dl.board.paused': '{area} paused until {t}',
   'dd.order_note': 'Order note: {note}',
+  'dl.board.earlier': 'Delivered, to settle:',
+  'dl.board.all_out': 'Every rider is out. Bags wait here until one is back.',
+  'dl.board.open_bag': 'Open {d}',
   'dd.ch.no_change': 'No change: the charge is already {x}',
 } as const;
 

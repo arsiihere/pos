@@ -448,3 +448,51 @@ describe('[12 v1.6 §8 Board; QA bugs 15, 19, 21] kitchen cards, paused areas, t
     expect(idle.getAttribute('role')).toBe('status');
   });
 });
+
+// 12 delivery QA ui (owner QA round 2, bug 37): "No rider is in yet" showed while Asad was marked in and on the road.
+// With riders in but none free the board says every rider is out; the "mark riders in" text only when nobody is in.
+describe('[12 v1.6 §8 Board, DR-15; QA bug 37] no free rider vs no rider in', () => {
+  it('riders in, all on a trip → "Every rider is out", not "No rider is in yet"', async () => {
+    const data: DeliveryBoardData = {
+      deliveries: [d('D14', { state: 'out', rider: { staff_id: 'S_A', name: 'Asad' }, trip_id: 'T9' })],
+      riders: [
+        { staff_id: 'S_A', name: 'Asad', state: 'out', in_since: NOW - 60 * MIN, out_deliveries: 1, out_since: NOW - 5 * MIN, trip: { trip_id: 'T9', dispatched_at: NOW - 5 * MIN, stops: [{ order_id: 'D14', token_label: 'D14', area_name: 'DHA', promised_at: NOW + 20 * MIN, state: 'out' }], back_by: NOW + 30 * MIN } },
+        { staff_id: 'S_K', name: 'Kashif', state: 'not_in', out_deliveries: 0 },
+      ],
+    };
+    await render(harness({ board: () => ({ ok: true, data }) }));
+    const road = q('.dl-road')!.textContent!;
+    expect(road).not.toContain('No rider is in yet');
+    expect(road).toContain('Every rider is out');
+  });
+
+  it('nobody in → "No rider is in yet"', async () => {
+    const data: DeliveryBoardData = { deliveries: [], riders: [{ staff_id: 'S_K', name: 'Kashif', state: 'not_in', out_deliveries: 0 }] };
+    await render(harness({ board: () => ({ ok: true, data }) }));
+    expect(q('.dl-road')!.textContent).toContain('No rider is in yet');
+  });
+});
+
+// 12 delivery QA ui (owner QA round 2, bug 38): a Ready bag's tap picks it for a trip, so it needs its own way into
+// the delivery — an "Open" button on the bag (a came-back bag too); a pick still toggles
+describe('[12 v1.6 §8 Board; QA bug 38] ready and came-back bags open without search', () => {
+  it('a pickable Ready bag has Open (opens the drawer); tapping the bag still picks it', async () => {
+    await render(harness(), { renderDrawer: (id) => <i data-drawer={id} /> });
+    const open = q('[data-open-bag="D17"]')!;
+    expect(open.getAttribute('aria-label')).toBe('Open D17');
+    m!.click(open);
+    expect(q('[data-drawer="D17"]')).not.toBeNull();
+    expect(q('[data-order="D17"]')!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a came-back bag opens too', async () => {
+    await render(harness(), { renderDrawer: (id) => <i data-drawer={id} /> });
+    m!.click(q('[data-open-bag="D11"]'));
+    expect(q('[data-drawer="D11"]')).not.toBeNull();
+  });
+
+  it('no drawer slot → no Open button', async () => {
+    await render(harness());
+    expect(q('[data-open-bag]')).toBeNull();
+  });
+});

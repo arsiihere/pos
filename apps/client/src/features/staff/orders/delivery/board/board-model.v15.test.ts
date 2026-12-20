@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardDelivery, BoardRider } from '../shared/board-types';
-import { backForMin, buildBoard, findDeliveries, firstName, readyBehindMin, readyInMin, sendRiders } from './board-model';
+import { backForMin, buildBoard, findDeliveries, firstName, readyBehindMin, readyInMin, sendRiders, withLate } from './board-model';
 
 // ⚠️ 12 v1.5 §8 Board (§11 task 11b; DR-1, DR-2, DR-5, DR-15, 12-Q45; tests 75, 79): the board's v1.5 parts — riders
 // from the day's attendance (free / out / not in), lanes with the trip's stops in dispatch order and back-by, Send only
@@ -105,5 +105,58 @@ describe('[12 v1.5 DR-1, test 75] find, names, times', () => {
     expect(backForMin(d({ order_id: 'X', state: 'waiting', came_back_at: NOW - MIN }), NOW)).toBeNull();
     expect(readyInMin(d({ order_id: 'X', ready: { points_ready: 0, points: 1 }, ready_eta_ms: NOW + 3 * MIN + 10_000 }), NOW)).toBe(4);
     expect(readyInMin(d({ order_id: 'X', ready_eta_ms: null }), NOW)).toBeNull();
+  });
+});
+
+// 12 delivery QA ui (owner QA round 2, bug 41; 12 v1.6 §8 Board, DR-2): a rider's DELIVERED keys stay on the board until
+// the cash is settled, also after he left on his next trip. Only the open trip's stops go on the time axis; the earlier
+// trip's delivered keys are kept apart (they were drawn after the trip's stops and pushed them left by 20 min).
+describe('[12 v1.6 DR-2; QA bug 41] an earlier trip\'s delivered keys stay off the open trip', () => {
+  it('the lane holds the open trip\'s stops; the earlier delivered key is in `earlier`', () => {
+    const asad = { staff_id: 'S_A', name: 'Asad' };
+    const rs: BoardRider[] = [
+      { staff_id: 'S_A', name: 'Asad', state: 'out', out_deliveries: 2, out_since: NOW - 5 * MIN, trip: { trip_id: 'T9', dispatched_at: NOW - 5 * MIN, stops: [stop('D14'), stop('D15')], back_by: NOW + 30 * MIN } },
+    ];
+    const ds = [
+      d({ order_id: 'D5', state: 'delivered', rider: asad, trip_id: 'T3', promised_at: NOW + 35 * MIN }),
+      d({ order_id: 'D14', state: 'out', rider: asad, trip_id: 'T9', promised_at: NOW + 28 * MIN }),
+      d({ order_id: 'D15', state: 'out', rider: asad, trip_id: 'T9', promised_at: NOW + 33 * MIN }),
+    ];
+    const lane = buildBoard({ deliveries: ds, riders: rs }, { nowMs: NOW, travelMs: new Map() }).lanes[0]!;
+    expect(lane.stops.map((s) => s.token_label)).toEqual(['D14', 'D15']);
+    expect(lane.earlier.map((s) => [s.token_label, s.done])).toEqual([['D5', true]]);
+  });
+
+  it('no open trip (a round-1 hub): every key stays in the lane', () => {
+    const asad = { staff_id: 'S_A', name: 'Asad' };
+    const ds = [d({ order_id: 'D5', state: 'delivered', rider: asad, trip_id: 'T3' }), d({ order_id: 'D14', state: 'out', rider: asad, trip_id: 'T9' })];
+    const lane = buildBoard({ deliveries: ds, riders: [] }, { nowMs: NOW, travelMs: new Map() }).lanes[0]!;
+    expect(lane.stops.map((s) => s.token_label).sort()).toEqual(['D14', 'D5']);
+    expect(lane.earlier).toEqual([]);
+  });
+});
+
+// 12 delivery QA ui (owner QA round 2, bug 31): the hub's `late` is computed when the board is read (Q1: WAITING or
+// OUT and now > promise). On an open board the clock ticks, so a delivery whose promise passes turns late without a
+// refresh, by the same rule.
+describe('[12 v1.6 §8 Board; QA bug 31] lateness advances on an open board', () => {
+  it('a waiting or out delivery past its promise is late by the tick; delivered / came back are not', () => {
+    const ds = [
+      d({ order_id: 'D4', promised_at: NOW - 2 * MIN, late: false }),
+      d({ order_id: 'D6', state: 'out', rider: owais, promised_at: NOW - MIN, late: false }),
+      d({ order_id: 'D7', state: 'delivered', rider: owais, promised_at: NOW - 9 * MIN, late: false }),
+      d({ order_id: 'D9', promised_at: NOW + MIN, late: false }),
+    ];
+    const lateOf = withLate(ds, NOW);
+    expect(lateOf.map((x) => [x.order_id, x.late])).toEqual([
+      ['D4', true],
+      ['D6', true],
+      ['D7', false],
+      ['D9', false],
+    ]);
+    const b = buildBoard({ deliveries: ds, riders: [] }, { nowMs: NOW, travelMs: new Map() });
+    expect(b.counts.late).toBe(2);
+    expect(b.kitchen.length + b.areas.flatMap((g) => g.bags).length).toBe(2);
+    expect(b.areas.flatMap((g) => g.bags).find((x) => x.order_id === 'D4')!.late).toBe(true);
   });
 });

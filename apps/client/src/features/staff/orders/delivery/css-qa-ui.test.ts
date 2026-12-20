@@ -72,3 +72,34 @@ describe('[12 v1.6 §8, QA bugs 18, 22] drawer and its sheets', () => {
     expect(rule(/\.pu:has\(\.tk-drawer\[data-delivery\]\) \.toast/)).toMatch(/z-index:35/);
   });
 });
+
+// 12 delivery QA ui (owner QA round 2, bugs 28, 35, 38, 39, 41, 42)
+describe('[12 v1.6 §8, QA round 2] board cards, sheets, Urdu', () => {
+  it('bug 28: on a card the customer block shrinks (no form-panel padding) and the card clips; the area header wraps', () => {
+    const who = rule(/:is\(\.dl-bag,\.dl-k,\.dl-found\) \.dl-who/);
+    expect(who).toMatch(/flex:1 1 100%/);
+    expect(who).toMatch(/padding:0/);
+    expect(rule(/\.dl-bag/)).toMatch(/overflow:hidden/);
+    expect(rule(/\.dl-g__h/)).toMatch(/flex-wrap:wrap/);
+  });
+  it('bug 28: on the board the alert banners sit below its header row', () => {
+    expect(rule(/\.pu\.staff:has\(\.dl-tools\) \.abns/)).toMatch(/top:168px/);
+  });
+  it('bug 38: a pickable bag has its own Open button, one tap target', () => {
+    const r = rule(/\.dl-bag__open/);
+    expect(r).toMatch(/position:absolute/);
+    expect(r).toMatch(/width:44px/);
+  });
+  it('bug 39: the Send bags sheet is wide, bags fill by width, stacked on a narrow screen', () => {
+    expect(rule(/\.dl-strip-sheet/)).toMatch(/width:min\(1240px/);
+    expect(rule(/\.dl-strip-sheet \.dl-bags/)).toMatch(/auto-fill/);
+    expect(css).toMatch(/@media \(max-width:1100px\)\{\.dl-strip-sheet \.dl-board\{grid-template-columns:minmax\(0,1fr\)\}\}/);
+  });
+  it('bug 41: a delivered stop reads as done', () => {
+    expect(rule(/\.dl-stop--axis\.dl-stop--done/)).toMatch(/background:var\(--ok-tint\)/);
+  });
+  it('bug 42: Urdu lines in rider lanes and drawer buttons get the Urdu line height', () => {
+    expect(rule(/\[dir=rtl\] \.dl-lane__w :is\(b,small\)/)).toMatch(/line-height:1\.65/);
+    expect(rule(/\[dir=rtl\] \.tk-drawer\[data-delivery\] \.tk-drawer__f \.tk-btn/)).toMatch(/line-height:1\.6/);
+  });
+});

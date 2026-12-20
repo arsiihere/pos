@@ -125,3 +125,25 @@ describe('[12 v1.5 §8 Board] stops stay one tap each on a narrow track (e2e 12-
     expect(laneTrack(many, w, NOW, 'compact', 400).onAxis).toBe(false);
   });
 });
+
+// 12 delivery QA ui (owner QA round 2, bug 41): a promise past now + 45 min was clamped back into the window and the
+// stops before it were pushed left (D14 due 10:58 drawn at ~10:37). The window reaches the latest stop / back-by.
+describe('[12 v1.6 §8 Board; QA bug 41] the window reaches the latest stop', () => {
+  it('a later stop or back-by stretches the end to it plus 15 min, rounded up to a quarter; earlier ones keep +45', () => {
+    expect(axisWindow(NOW, NOW + 20 * 60_000)).toEqual({ start: NOW - 65 * 60_000, end: NOW + 45 * 60_000 });
+    expect(axisWindow(NOW, local(14, 28))).toEqual({ start: NOW - 65 * 60_000, end: local(14, 45) });
+  });
+
+  it('stops then sit at their own promise: D14 at 10:58 is drawn at 10:58, not pushed left', () => {
+    const now = local(10, 25);
+    const stops = [
+      { order_id: 'D14', token_label: 'D14', promised_at: local(10, 58), late: false, done: false },
+      { order_id: 'D15', token_label: 'D15', promised_at: local(11, 20), late: false, done: false },
+    ];
+    const back_by = local(11, 30);
+    const w = axisWindow(now, back_by);
+    const t = laneTrack({ out_at: local(10, 20), back_by, behind: false, stops }, w, now, 'wide');
+    close(t.stops[0]!.pct, pctOf(w, local(10, 58)));
+    close(t.stops[1]!.pct, pctOf(w, local(11, 20)));
+  });
+});

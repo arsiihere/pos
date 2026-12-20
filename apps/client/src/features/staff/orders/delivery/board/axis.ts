@@ -29,8 +29,14 @@ const HOME_GAP: Record<AxisDensity, number> = { wide: 8, compact: 11.5 };
 export const STOP_PX: Record<AxisDensity, number> = { wide: 76, compact: 66 };
 export const HOME_PX = 34;
 
-export function axisWindow(nowMs: number): AxisWindow {
-  return { start: nowMs - BEFORE, end: nowMs + AFTER };
+/**
+ * 12 delivery QA ui (owner QA round 2, bug 41): the end reaches the latest stop / back-by (`latestMs`) plus a quarter,
+ * rounded up to a quarter hour, when that is past now + 45 min — a promise beyond the window was clamped back and the
+ * stops before it were pushed left by up to 20 min, so the axis showed wrong times.
+ */
+export function axisWindow(nowMs: number, latestMs?: number | null): AxisWindow {
+  const end = latestMs === undefined || latestMs === null || latestMs + QUARTER <= nowMs + AFTER ? nowMs + AFTER : Math.ceil((latestMs + QUARTER) / QUARTER) * QUARTER;
+  return { start: nowMs - BEFORE, end };
 }
 
 /** time → % of the track, clamped to 0 … 100 */
