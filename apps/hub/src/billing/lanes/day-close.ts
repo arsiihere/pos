@@ -21,6 +21,7 @@
 // Statements: the guard ≤ 7 (⚠️ v1.0.59: + `requests_open`; ⚠️ v1.0.72: + `held_items`; it stops at its first hit); the appender 8 — Z number (1),
 // buildReport's facts through 26b's loadReportInput (6, its Z statements 1–6), the Z's unverified and card
 // settlement (1). Bound ≤ 14: 6 + 8.
+import { deliveryReport } from '../queries/delivery-report.js';
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
 import { buildReport, waiterLate, type ReportWarning } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
@@ -473,6 +474,8 @@ export const billingDayCloseAppender: DayCloseAppender = (ctx: CommandCtx): Even
     }),
     // ⚠️ 05 v1.0.41 DB-4, DB-5: the day's unverified static QR payments and the card settlement, frozen at the close (1)
     ...deskReport(ctx.tx.db, config, { day: day.business_date, opened_at: day.opened_at }), // 8
+    // ⚠️ 05 v1.0.102 DZ-1, DZ-2 (12 v1.6 §4.3 BL-4): RIDERS and DELIVERY OPEN frozen at the close (0 without a delivery block, else + 4)
+    ...deliveryReport(ctx.tx.db, config, { business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.clock.branchNow() }),
   };
   const payload = ZReportIssuedPayload.parse({ business_date: day.business_date, z_no, report });
   const issued = draftOf(ZReportIssued, {

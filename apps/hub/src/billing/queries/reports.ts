@@ -20,9 +20,10 @@
 // The Z list is 1 statement with a cursor (F §6.3), the stored `ZReportIssued.report` and its staff names, and
 // (05 v1.0.32 R-93) each Z's `print` state in the same statement.
 // Logs carry ids only: `buildReport`'s warnings go to the hub log as { code, reopen_id, credit_invoice_id }.
+import { deliveryReport } from './delivery-report.js';
 import { heldItems, kitchenOpen, unbilledOrders, type HeldBill, type KitchenOpen, type UnbilledOrder } from '../lanes/day-close.js';
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
-import { buildReport, DomainError, type ReportDocInput, type ReportInput, type ReportWarning } from '@pos/domain';
+import { buildReport, DomainError, type ReportDeliveryOpen, type ReportDocInput, type ReportInput, type ReportWarning } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -668,6 +669,8 @@ export interface XReportLiveView extends XReportView {
   /** ⚠️ 05 v1.0.76 QA17-19 (additive, R29): the kitchen still working — paid lines not fired, cooking, not served /
    *  handed over, late — the day-close checklist's "Kitchen still working" */
   kitchen_open: KitchenOpen;
+  /** ⚠️ 05 v1.0.102 DZ-3 (12 v1.6 §3.9; additive, R29): the day-close delivery warnings (never block); absent = none */
+  delivery_open?: ReportDeliveryOpen;
 }
 
 /** 05 v1.0.32 §6.26 (R-93): the state of a Z's latest print job; 'expired' = its 03c row was swept by retention. */
@@ -707,7 +710,9 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const input = loadReportInput(ctx.db, ctx.branchConfig, { kind: 'x', z_no: null, business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.now }); // 1–9
   // ⚠️ 05 v1.0.41 DB-4, DB-5: the day's unverified static QR payments and the card settlement (1 statement)
   const desk = deskReport(ctx.db, ctx.branchConfig, { day: day.business_date, opened_at: day.opened_at }); // 10
-  const report: ReportDocInput = { ...buildReport(input, warn === undefined ? undefined : { warn }), ...desk };
+  // ⚠️ 05 v1.0.102 DZ-1: RIDERS and DELIVERY OPEN (0 statements without a delivery block, else 4)
+  const delivery = deliveryReport(ctx.db, ctx.branchConfig, { business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.now });
+  const report: ReportDocInput = { ...buildReport(input, warn === undefined ? undefined : { warn }), ...desk, ...delivery };
   const staff_names = staffNamesOf(ctx.db, reportStaffIds(report)); // 11
   const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
   const waiting = ctx.db.prepare(WAITING).all() as XWaitingRequest[]; // 13 ⚠️ 05 v1.0.54 QA5-9
@@ -718,7 +723,7 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const prev_day = prev === undefined ? null : { business_date: prev.business_date, z_no: prev.z_no }; // ⚠️ 05 v1.0.72 QA14-21
   const held_orders = heldItems(ctx.db, ctx.state)?.details.orders ?? []; // 18 ⚠️ 05 v1.0.74 QA16-17
   const kitchen_open = kitchenOpen(ctx.db, ctx.state, ctx.now); // 19 ⚠️ 05 v1.0.76 QA17-19
-  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day, held_orders, kitchen_open };
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day, held_orders, kitchen_open, ...(delivery.delivery === undefined ? {} : { delivery_open: delivery.delivery.open }) };
 }
 
 export const XReportQuery = z.object({}).strict();
