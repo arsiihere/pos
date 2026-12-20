@@ -4,20 +4,34 @@
 // the came-back reason; and the riders out now. **No address, phone, float or short** (§3.11). Statements: **4** —
 // keys ⨝ tokens (with each key's orders), 03b `allPointsReady`, 05 BL-0 `keyCashDue` (its pricing read is cached
 // after the first call), open trips. Names from the directory (memory).
+// ⚠️ Changed by 12 v1.5 DR-1, DR-2, DR-5, DR-15 (§11 task 11a, tests 61, 62, 79): on a device whose profile shows the
+// `delivery` screen each delivery also carries the customer's name and phone, address and landmark, items count,
+// placer, came-back time, ready estimate and the tender's change (owner 12-Q40 (7): 13 V-1 masking does not apply on
+// that screen; no per-read audit). `riders[]` = every rider (R-1) from the day's attendance (DR-15): free / out /
+// not_in, in since, out at, the open trip's stops in dispatch order, back-by (dispatched + 2 × the largest travel of
+// the trip's areas + 5 min) and the cash to hand in (cash due of his OUT / DELIVERED keys + open floats). `paused_areas`
+// (DR-5). Statements **6** (4 with no open key): keys, readiness, cash due, open trips, roster ∪ pauses, floats.
 import { DomainError, type Permission } from '@pos/domain';
+import type { EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { keyCashDue } from '../../billing/delivery-reads.js';
 import { allPointsReady } from '../../kds/exports.js';
+import { showsScreen } from '../../alerts/targets.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 
 export const BOARD_LIMIT = 300;
 
 // 1: the open keys by promise time (index delivery_keys_open), the root's token, every order of the key
 const KEYS = `
-SELECT k.bill_key, k.root_order_id, k.state, k.area_name, k.pay_plan, k.promised_at, k.rider_staff_id, k.trip_id, k.came_back_reason,
-       o.token, o.business_date,
+SELECT k.bill_key, k.root_order_id, k.state, k.area_id, k.area_name, k.pay_plan, k.promised_at, k.rider_staff_id, k.trip_id, k.came_back_reason,
+       k.came_back_at, k.pays_with_minor, k.charge_line_id,
+       o.token, o.business_date, o.customer_name, o.phone, o.placed_by, o.placed_at,
+       (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'address_text') AS address_text,
+       (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'landmark') AS landmark,
+       (SELECT COALESCE(SUM(l.units - l.removed_units - l.voided_units), 0) FROM order_lines l JOIN delivery_orders d ON d.order_id = l.order_id
+          WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND l.order_item_id <> k.charge_line_id AND l.line_kind IN ('item', 'deal')) AS items_count,
        (SELECT json_group_array(json_object('order_id', d.order_id, 'cancelled', d.cancelled, 'billed', d.billed))
           FROM delivery_orders d WHERE d.bill_key = k.bill_key) AS orders_json
   FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
@@ -25,22 +39,42 @@ SELECT k.bill_key, k.root_order_id, k.state, k.area_name, k.pay_plan, k.promised
  ORDER BY k.promised_at, k.bill_key
  LIMIT ${BOARD_LIMIT + 1}`;
 
-// 4: the riders out now (OUT keys), with their earliest dispatch
-const RIDERS_OUT = `SELECT rider_staff_id, COUNT(*) AS n, MIN(dispatched_at) AS since FROM delivery_keys
- WHERE state = 'out' AND rider_staff_id IS NOT NULL GROUP BY rider_staff_id ORDER BY since, rider_staff_id`;
+// 4: the open trips (a key of theirs OUT) with their roots in dispatch order (TripDispatched's order_ids)
+const OPEN_TRIPS = `SELECT t.trip_id, t.rider_staff_id, t.dispatched_at,
+  (SELECT json_extract(e.payload, '$.order_ids') FROM events e WHERE e.stream_type = 'delivery' AND e.stream_id = t.trip_id AND e.event_type = 'TripDispatched') AS order_ids
+  FROM delivery_trips t WHERE EXISTS (SELECT 1 FROM delivery_keys k WHERE k.trip_id = t.trip_id AND k.state = 'out')
+  ORDER BY t.dispatched_at, t.trip_id`;
+// 5: ⚠️ 12 v1.5 DR-15 the day's attendance ∪ DR-5 the running area pauses
+const ROSTER = `SELECT 'a' AS k, staff_id AS id, in_since AS a, out_at AS b FROM rider_attendance WHERE business_date = @day
+UNION ALL SELECT 'p' AS k, area_id AS id, until_ms AS a, NULL AS b FROM delivery_area_pauses WHERE until_ms > @now`;
+// 6: open floats per rider (DR-2 to hand in)
+const FLOATS = `SELECT rider_staff_id, SUM(float_minor) AS f FROM delivery_trips WHERE float_minor > 0 AND float_settlement_id IS NULL GROUP BY rider_staff_id`;
+
+const BACK_GRACE_MS = 5 * 60_000; // DR-2 back-by: + 5 min (developer's call, 12-Q40 (8))
 
 interface KeyRow {
   bill_key: string;
   root_order_id: string;
   state: 'waiting' | 'out' | 'delivered' | 'came_back';
+  area_id: string;
   area_name: string;
   pay_plan: 'cod' | 'prepaid';
   promised_at: number;
   rider_staff_id: string | null;
   trip_id: string | null;
   came_back_reason: string | null;
+  came_back_at: number | null;
+  pays_with_minor: number | null;
+  charge_line_id: string;
   token: number | null;
   business_date: string;
+  customer_name: string | null;
+  phone: string | null;
+  placed_by: string;
+  placed_at: number;
+  address_text: string | null;
+  landmark: string | null;
+  items_count: number;
   orders_json: string;
 }
 
@@ -59,11 +93,37 @@ export interface BoardDelivery {
   rider?: { staff_id: string; name: string };
   trip_id?: string;
   came_back_reason?: string;
+  // ⚠️ 12 v1.5 DR-1: on a `delivery`-screen device only
+  customer_name?: string | null;
+  phone?: string | null;
+  address_text?: string | null;
+  landmark?: string | null;
+  items_count?: number;
+  placed_by_name?: string;
+  placed_at?: number;
+  came_back_at?: number | null;
+  ready_eta_ms?: number | null;
+  pays_with_minor?: number | null;
+  change_minor?: number | null;
+}
+
+/** ⚠️ 12 v1.5 DR-2: a rider of the day. */
+export interface BoardRider {
+  staff_id: string;
+  name: string;
+  state: 'free' | 'out' | 'not_in';
+  in_since?: number;
+  out_at?: number;
+  out_deliveries: number;
+  out_since?: number;
+  trip?: { trip_id: string; dispatched_at: number; stops: Array<{ order_id: string; token_label: string; area_name: string; promised_at: number; state: string }>; back_by: number };
+  to_hand_in_minor: number;
 }
 
 export interface DeliveryBoard {
   deliveries: BoardDelivery[];
-  riders: Array<{ staff_id: string; name: string; out_deliveries: number; out_since: number }>;
+  riders: BoardRider[];
+  paused_areas: Array<{ area_id: string; until_ms: number }>;
 }
 
 const MAY_SEE: readonly Permission[] = ['take-order', 'dispatch-delivery'];
@@ -74,17 +134,37 @@ function requireBoard(ctx: QueryCtx): void {
   throw new DomainError('PERMISSION_DENIED', { permission: 'dispatch-delivery' });
 }
 
-/** Q1 body. 4 statements (3 with no open key). */
-export function deliveryBoard(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'directory' | 'now'>): { data: DeliveryBoard; meta: { truncated: boolean } } {
-  const rows = db.prepare(KEYS).all() as KeyRow[];
+/** ⚠️ 12 v1.5 DR-1: the latest planned landing of the key's live lines not done yet (engine memory); null = all ready. */
+function readyEta(state: EngineState, order_ids: readonly string[]): number | null {
+  let eta: number | null = null;
+  for (const id of order_ids) {
+    const order = state.orders[id];
+    if (order === undefined) continue;
+    for (const g of Object.values(order.groups)) {
+      if (g.line_ids.some((l) => state.lines[l]?.stage === 'added' || state.lines[l]?.stage === 'cooking')) eta = Math.max(eta ?? 0, g.target_land_ms);
+    }
+  }
+  return eta;
+}
+
+/** Q1 body. 6 statements (4 with no open key). `full` = the caller's device shows the `delivery` screen (DR-1). */
+export function deliveryBoard(
+  db: Database.Database,
+  ctx: Pick<QueryCtx, 'state' | 'directory' | 'now' | 'branchConfig'>,
+  full = false,
+): { data: DeliveryBoard; meta: { truncated: boolean } } {
+  const rows = db.prepare(KEYS).all() as KeyRow[]; // 1
   const truncated = rows.length > BOARD_LIMIT;
   const keys = rows.slice(0, BOARD_LIMIT);
   const ordersOf = new Map(keys.map((k) => [k.bill_key, (JSON.parse(k.orders_json) as Array<{ order_id: string; cancelled: number; billed: number }>).filter((o) => o.cancelled === 0)]));
+  const state = ctx.state as EngineState;
+  const today = state.business_day?.business_date ?? null;
+  const labelOf = (k: KeyRow) => (k.business_date === today ? `D${k.token ?? 0}` : `D${k.token ?? 0} ${k.business_date}`);
+  const nameOf = (id: string) => ctx.directory.get(id)?.display_name ?? id;
   const deliveries: BoardDelivery[] = [];
+  const dues = keys.length === 0 ? new Map<string, { cash_due_minor: number }>() : keyCashDue(db, keys.map((k) => k.bill_key)); // 0–1
   if (keys.length > 0) {
-    const readiness = allPointsReady(db, ctx.state as never, [...ordersOf.values()].flat().map((o) => o.order_id));
-    const dues = keyCashDue(db, keys.map((k) => k.bill_key));
-    const today = ctx.state.business_day?.business_date ?? null;
+    const readiness = allPointsReady(db, ctx.state as never, [...ordersOf.values()].flat().map((o) => o.order_id)); // 1
     for (const k of keys) {
       const live = ordersOf.get(k.bill_key)!;
       const ready = { points_ready: 0, points: 0 };
@@ -94,32 +174,84 @@ export function deliveryBoard(db: Database.Database, ctx: Pick<QueryCtx, 'state'
         ready.points_ready += r.points_ready;
         ready.points += r.points;
       }
-      const label = `D${k.token ?? 0}`;
+      const paid = live.length > 0 && live.every((o) => o.billed === 1);
+      const cash_due_minor = dues.get(k.bill_key)?.cash_due_minor ?? 0;
       deliveries.push({
         order_id: k.root_order_id,
         bill_key: k.bill_key,
-        token_label: k.business_date === today ? label : `${label} ${k.business_date}`,
+        token_label: labelOf(k),
         state: k.state,
         area_name: k.area_name,
         pay_plan: k.pay_plan,
-        paid: live.length > 0 && live.every((o) => o.billed === 1),
-        cash_due_minor: dues.get(k.bill_key)?.cash_due_minor ?? 0,
+        paid,
+        cash_due_minor,
         promised_at: k.promised_at,
         late: (k.state === 'waiting' || k.state === 'out') && ctx.now > k.promised_at,
         ready,
-        ...(k.rider_staff_id === null ? {} : { rider: { staff_id: k.rider_staff_id, name: ctx.directory.get(k.rider_staff_id)?.display_name ?? k.rider_staff_id } }),
+        ...(k.rider_staff_id === null ? {} : { rider: { staff_id: k.rider_staff_id, name: nameOf(k.rider_staff_id) } }),
         ...(k.trip_id === null ? {} : { trip_id: k.trip_id }),
         ...(k.came_back_reason === null ? {} : { came_back_reason: k.came_back_reason }),
+        ...(full
+          ? {
+              customer_name: k.customer_name,
+              phone: k.phone,
+              address_text: k.address_text,
+              landmark: k.landmark,
+              items_count: k.items_count,
+              placed_by_name: nameOf(k.placed_by),
+              placed_at: k.placed_at,
+              came_back_at: k.came_back_at,
+              ready_eta_ms: readyEta(state, live.map((o) => o.order_id)),
+              pays_with_minor: k.pays_with_minor,
+              change_minor: k.pays_with_minor === null || paid ? null : Math.max(0, k.pays_with_minor - cash_due_minor),
+            }
+          : {}),
       });
     }
   }
-  const riders = (db.prepare(RIDERS_OUT).all() as Array<{ rider_staff_id: string; n: number; since: number }>).map((r) => ({
-    staff_id: r.rider_staff_id,
-    name: ctx.directory.get(r.rider_staff_id)?.display_name ?? r.rider_staff_id,
-    out_deliveries: r.n,
-    out_since: r.since,
-  }));
-  return { data: { deliveries, riders }, meta: { truncated } };
+
+  // DR-2 / DR-15: the riders of the day
+  const trips = db.prepare(OPEN_TRIPS).all() as Array<{ trip_id: string; rider_staff_id: string; dispatched_at: number; order_ids: string | null }>; // 1
+  const roster = db.prepare(ROSTER).all({ day: today ?? '', now: ctx.now }) as Array<{ k: 'a' | 'p'; id: string; a: number; b: number | null }>; // 1
+  const floats = new Map((db.prepare(FLOATS).all() as Array<{ rider_staff_id: string; f: number }>).map((r) => [r.rider_staff_id, r.f])); // 1
+  const attendance = new Map(roster.filter((r) => r.k === 'a').map((r) => [r.id, { in_since: r.a, out_at: r.b }]));
+  const keyOf = new Map(keys.map((k) => [k.root_order_id, k]));
+  const travel = new Map((ctx.branchConfig?.delivery?.areas ?? []).map((a) => [a.area_id, a.travel_ms]));
+  const riders: BoardRider[] = [];
+  for (const staff of ctx.directory.list()) {
+    const rider = ctx.directory.resolve(staff.staff_id, 'deliver-orders');
+    const dispatcher = ctx.directory.resolve(staff.staff_id, 'dispatch-delivery');
+    if (rider.grant !== 'allowed' || dispatcher.grant === 'allowed' || dispatcher.grant === 'requires_approval') continue; // R-1
+    const mine = keys.filter((k) => k.rider_staff_id === staff.staff_id);
+    const out = mine.filter((k) => k.state === 'out');
+    const at = attendance.get(staff.staff_id);
+    const trip = trips.filter((t) => t.rider_staff_id === staff.staff_id).at(-1);
+    const stops = trip === undefined ? [] : (JSON.parse(trip.order_ids ?? '[]') as string[]).map((id) => keyOf.get(id)).filter((k): k is KeyRow => k !== undefined);
+    const to_hand_in_minor = mine.filter((k) => k.state === 'out' || k.state === 'delivered').reduce((sum, k) => sum + (dues.get(k.bill_key)?.cash_due_minor ?? 0), 0) + (floats.get(staff.staff_id) ?? 0);
+    riders.push({
+      staff_id: staff.staff_id,
+      name: staff.display_name,
+      state: out.length > 0 ? 'out' : at !== undefined && at.out_at === null ? 'free' : 'not_in',
+      ...(at === undefined ? {} : { in_since: at.in_since }),
+      ...(at?.out_at === null || at === undefined ? {} : { out_at: at.out_at }),
+      out_deliveries: out.length,
+      ...(out.length === 0 ? {} : { out_since: Math.min(...trips.filter((t) => t.rider_staff_id === staff.staff_id).map((t) => t.dispatched_at)) }),
+      ...(trip === undefined
+        ? {}
+        : {
+            trip: {
+              trip_id: trip.trip_id,
+              dispatched_at: trip.dispatched_at,
+              stops: stops.map((k) => ({ order_id: k.root_order_id, token_label: labelOf(k), area_name: k.area_name, promised_at: k.promised_at, state: k.state })),
+              back_by: trip.dispatched_at + 2 * Math.max(0, ...stops.map((k) => travel.get(k.area_id) ?? 0)) + BACK_GRACE_MS,
+            },
+          }),
+      to_hand_in_minor,
+    });
+  }
+  riders.sort((a, b) => (a.out_since ?? Infinity) - (b.out_since ?? Infinity) || (a.in_since ?? Infinity) - (b.in_since ?? Infinity) || (a.staff_id < b.staff_id ? -1 : 1));
+  const paused_areas = roster.filter((r) => r.k === 'p').map((r) => ({ area_id: r.id, until_ms: r.a })).sort((a, b) => (a.area_id < b.area_id ? -1 : 1));
+  return { data: { deliveries, riders, paused_areas }, meta: { truncated } };
 }
 
 export function registerDeliveryBoardQuery(app: FastifyInstance): void {
@@ -131,7 +263,8 @@ export function registerDeliveryBoardQuery(app: FastifyInstance): void {
       querySchema: z.object({}),
       handle(ctx) {
         requireBoard(ctx);
-        return deliveryBoard(ctx.db, ctx);
+        // ⚠️ 12 v1.5 DR-1: the customer fields only to a device whose profile shows the Delivery screen
+        return deliveryBoard(ctx.db, ctx, ctx.device !== undefined && showsScreen(ctx.device.device_id, 'delivery'));
       },
     }),
   );

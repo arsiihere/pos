@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { alertDirectoryOf } from '../../src/alerts/raise';
 import { boardKeysOf } from '../../src/delivery/board-frames';
 import { deliveryBoard, type DeliveryBoard } from '../../src/delivery/queries/board';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
@@ -99,9 +99,10 @@ function board(): { body: ReturnType<typeof deliveryBoard>; statements: number }
   h.hub.deps.writer.run((tx) => {
     directory = alertDirectoryOf(tx);
   });
-  deliveryBoard(db(), { state: engine(), directory: directory!, now: h.hub.clock.branchNow() } as never); // warm the pricing cache
+  const ctx = { state: engine(), directory: directory!, now: h.hub.clock.branchNow(), branchConfig: branchConfig() } as never;
+  deliveryBoard(db(), ctx); // warm the pricing cache
   h.counter.reset();
-  const body = deliveryBoard(db(), { state: engine(), directory: directory!, now: h.hub.clock.branchNow() } as never);
+  const body = deliveryBoard(db(), ctx);
   return { body, statements: h.counter.count };
 }
 
@@ -163,18 +164,34 @@ describe('[12 Q1, test 34] delivery-board', () => {
     expect(rows.get(a.order_id)).toMatchObject({ state: 'delivered', rider: { staff_id: 'S_D_RIDER', name: 'Bilal' }, trip_id, late: false });
     expect(rows.get(b.order_id)).toMatchObject({ state: 'came_back', came_back_reason: 'wrong_address' });
     expect(rows.get(c.order_id)).toMatchObject({ state: 'out', rider: { staff_id: 'S_D_RIDER', name: 'Bilal' } });
-    expect(board().body.data.riders).toEqual([{ staff_id: 'S_D_RIDER', name: 'Bilal', out_deliveries: 1, out_since: expect.any(Number) }]);
+    // ⚠️ Changed by 12 v1.5 DR-2, DR-15 (test 62): every rider of the day — the trip's stops in dispatch order, back-by, to hand in
+    const riders = board().body.data.riders;
+    expect(riders).toHaveLength(1);
+    const dues = new Map(board().body.data.deliveries.map((x) => [x.order_id, x.cash_due_minor]));
+    expect(riders[0]).toMatchObject({
+      staff_id: 'S_D_RIDER',
+      name: 'Bilal',
+      state: 'out',
+      in_since: expect.any(Number),
+      out_deliveries: 1,
+      out_since: expect.any(Number),
+      trip: { trip_id, stops: [a.order_id, b.order_id, c.order_id].map((order_id, i) => ({ order_id, state: ['delivered', 'came_back', 'out'][i] })) },
+      to_hand_in_minor: dues.get(a.order_id)! + dues.get(c.order_id)!,
+    });
+    const t = riders[0]!.trip!;
+    expect(t.back_by).toBe(t.dispatched_at + 2 * 1_200_000 + 300_000); // 2 × Lake City's travel + 5 min
     h.hub.clock.advance(3 * 3_600_000);
     const late = new Map(board().body.data.deliveries.map((x) => [x.order_id, x.late]));
     expect([late.get(a.order_id), late.get(b.order_id), late.get(c.order_id)]).toEqual([false, false, true]); // only OUT / WAITING are late
   });
 
-  it('4 statements at 150 open keys; `truncated` past 300 (300 rows sent)', async () => {
+  // ⚠️ Changed by 12 v1.5 DR-1, DR-2 (Q1 4 → 6: + roster ∪ pauses, + floats)
+  it('6 statements at 150 open keys; `truncated` past 300 (300 rows sent)', async () => {
     const d = await placed();
     clone(d.order_id, 149);
     const at150 = board();
     expect(at150.body.data.deliveries).toHaveLength(150);
-    expect(at150.statements).toBe(4);
+    expect(at150.statements).toBe(6);
     clone(d.order_id, 151);
     const at301 = board();
     expect(at301.body.meta).toEqual({ truncated: true });
@@ -192,6 +209,28 @@ describe('[12 Q1, test 34] delivery-board', () => {
     const denied = await h.query(cook, 'delivery-board', {});
     expect(denied.status).toBe(403);
     expect(denied.body.error).toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+
+  // ⚠️ 12 v1.5 DR-1, DR-5, DR-15 (tests 61, 62, 65, 79)
+  it('[61] a delivery-screen device gets name, phone, address, landmark, items, placer, came-back time, ready estimate, tender change; another device none; paused areas; a rider not in', async () => {
+    const r = await h.call(desk(), 'SubmitOrder', {
+      order_id: ulid(),
+      order_type: 'delivery',
+      delivery: { phone: '03001112222', customer_name: 'Sana Iqbal', pay_plan: 'cod', area_id: 'A1', address_text: 'House 7', landmark: 'Blue gate', pays_with_minor: 500_000 },
+      lines: [{ order_item_id: ulid(), item_id: FX.naan, quantity: 2 }],
+    });
+    ok(r);
+    const full = (await h.query(desk(), 'delivery-board', {})).body.data as DeliveryBoard;
+    expect(full.deliveries[0]).toMatchObject({ customer_name: 'Sana Iqbal', phone: '03001112222', address_text: 'House 7', landmark: 'Blue gate', items_count: 2, placed_by_name: expect.any(String), placed_at: expect.any(Number), came_back_at: null, pays_with_minor: 500_000 });
+    expect(full.deliveries[0]!.change_minor).toBe(500_000 - full.deliveries[0]!.cash_due_minor);
+    expect(typeof full.deliveries[0]!.ready_eta_ms).toBe('number'); // not cooked yet
+    expect(full.riders).toEqual([expect.objectContaining({ staff_id: 'S_D_RIDER', state: 'not_in', out_deliveries: 0, to_hand_in_minor: 0 })]);
+    const plain = signInOn(h.hub, 'S_D_ONLY', pairDevice(h.hub, { type: 'cashier_kiosk', name: 'Till 9', profile: { access: 'everyone', screens: ['takeaway', 'cashier'] } })) as unknown as Who;
+    const masked = (await h.query(plain, 'delivery-board', {})).body.data as DeliveryBoard;
+    for (const field of ['customer_name', 'phone', 'address_text', 'landmark', 'items_count', 'placed_by_name', 'ready_eta_ms', 'pays_with_minor', 'change_minor']) expect(masked.deliveries[0], field).not.toHaveProperty(field);
+    expect(db().prepare("SELECT COUNT(*) FROM audit_entries WHERE action = 'contact_viewed'").pluck().get()).toBe(0);
+    db().prepare("INSERT INTO delivery_area_pauses (area_id, until_ms, set_by, set_at) VALUES ('A1', ?, 'S_X', 0), ('A9', 1, 'S_X', 0)").run(h.hub.clock.branchNow() + 60_000);
+    expect(((await h.query(desk(), 'delivery-board', {})).body.data as DeliveryBoard).paused_areas).toEqual([{ area_id: 'A1', until_ms: h.hub.clock.branchNow() + 60_000 }]);
   });
 
   it('[D3-M16] the keys a commit touches: delivery-stream events by root, order-stream events of delivery orders; nothing for a takeaway', async () => {
