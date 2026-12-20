@@ -31,7 +31,7 @@ describe('[01d v1.3.13 DN-4, 05 DB-7] AlertRaised v7: details + total, percent_b
     const v6 = fixture('AlertRaised.v6.json');
     const withDetails = { ...v6, payload: { ...(v6.payload as Record<string, unknown>), details: { amount: 28_600, reason: 'regular_customer', disposition: 'void.disposition.moved' } } };
     const up = parseEvent(withDetails);
-    expect(up.schema_version).toBe(10); // ⚠️ 01d v1.3.14 DN-7: a stored v6 upcasts through v7 to the latest, v8; 01d v1.3.15 DN-8: then v9; ⚠️ 13 v1.0 row D-1: v10
+    expect(up.schema_version).toBe(11); // ⚠️ 01d v1.3.14 DN-7: a stored v6 upcasts through v7 to the latest, v8; 01d v1.3.15 DN-8: then v9; ⚠️ 13 v1.0 row D-1: v10; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11
     expect(up.payload).toEqual(withDetails.payload);
     const v7 = fixture('AlertRaised.v7.json');
     const details = { amount: 28_600, total: 662_400, percent_bp: 432, reason: 'regular_customer', identifier: 'T4' };

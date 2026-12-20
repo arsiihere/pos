@@ -17,7 +17,8 @@ const Minor = z.number().int().min(0);
 export const BlacklistedCodValues = z.object({ customer_id: Id, requester_id: Id }).strict();
 export type BlacklistedCodValues = z.infer<typeof BlacklistedCodValues>;
 /** masked name (identifier), open entries (quantity), the newest reason code (reason); no phone, no full name */
-export const BlacklistedCodDetails = AlertDetailsBase.pick({ identifier: true, quantity: true, reason: true });
+// ⚠️ 12 v1.5 DR-13 (01d v1.3.45): + entries (the newest 2 open entries)
+export const BlacklistedCodDetails = AlertDetailsBase.pick({ identifier: true, quantity: true, reason: true, entries: true });
 export type BlacklistedCodDetails = z.infer<typeof BlacklistedCodDetails>;
 
 /** `rider_short`: the rider handed in less than should; subject `shift` / the settling cashier's drawer shift. */
