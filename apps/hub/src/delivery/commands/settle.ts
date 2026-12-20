@@ -32,7 +32,7 @@ import type { EngineState } from '@pos/engine';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { alerts } from '../../alerts/raise.js';
-import { closeSplitInTx } from '../../billing/commands/close-split.js';
+import { closeSplitInTx, fiscalChoice } from '../../billing/commands/close-split.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from '../../billing/commands/money-shift.js';
 import { addPaymentInTx } from '../../billing/commands/payments.js';
 import { hubBilling } from '../../billing/defaults.js';
@@ -78,6 +78,9 @@ export const SettleRiderPayload = z
       .optional(),
     // S-12: an unpaid COD key the customer paid at the door by wallet
     door_paid: z.array(z.object({ order_id: Id, mode_id: Id, reference: z.string().trim().min(1).max(40) }).strict()).max(30).optional(),
+    // ⚠️ Changed by 12 v1.6 (row FB-D1, owner 2026-12-20): one choice per settle — "Final with PRA" (true) / "Final bill"
+    // (false), passed to every key's inner close under 05 FB-1's rules; absent → each key's order-type default
+    fiscalize: z.boolean().optional(),
   })
   .strict()
   .superRefine((p, c) => {
@@ -183,6 +186,8 @@ function settleRiderCommand(log: Log) {
         const b = blockers.get(k.bill_key) ?? null;
         if (b !== null) throw notSettleable(k.root_order_id, k.state, b);
       }
+      // ⚠️ 12 v1.6 FB-D1: 05 FB-1's choice checked here, before anything is written (403 / 422; every key is a delivery key)
+      if (p.fiscalize !== undefined && toClose.length > 0) fiscalChoice(ctx, billing, 'delivery', p.fiscalize); // 0
       const orderKey = new Map((db.prepare(ORDERS_OF_KEYS).all(JSON.stringify(keys.map((k) => k.bill_key))) as Array<{ order_id: string; bill_key: string }>).map((o) => [o.order_id, o.bill_key])); // 1
       const open = alerts.listOpen(db, {}); // 1
       for (const a of open) {
@@ -303,7 +308,14 @@ function settleRiderCommand(log: Log) {
         closeSplitInTx(
           ctx,
           log,
-          { bill_ref, split_no: 1, expected_total_minor: d.total_minor, print_receipt: false, ...(buyer === undefined ? {} : { buyer: { name: buyer.name, tax_id: buyer.tax_id } }) },
+          {
+            bill_ref,
+            split_no: 1,
+            expected_total_minor: d.total_minor,
+            print_receipt: false,
+            ...(buyer === undefined ? {} : { buyer: { name: buyer.name, tax_id: buyer.tax_id } }),
+            ...(p.fiscalize === undefined ? {} : { fiscalize: p.fiscalize }),
+          },
           { settle: true },
         );
       }
