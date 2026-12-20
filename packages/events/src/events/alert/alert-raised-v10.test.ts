@@ -43,15 +43,15 @@ describe('[13 v1.0 row D-1, #26] AlertRaised permission lists', () => {
     expect([...ALERT_RAISED_PERMISSIONS_V6_V9]).toEqual(V6_V9);
   });
 
-  it("v10 is the latest; its frozen list is v6–v9 plus 13's and 12's five keys", () => {
-    expect(latestVersion('AlertRaised')).toBe(10);
+  it("v10's frozen list is v6–v9 plus 13's and 12's five keys", () => {
+    expect(latestVersion('AlertRaised')).toBe(11); // ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11
     expect([...ALERT_RAISED_PERMISSIONS_V10]).toEqual([...V6_V9, ...NEW_KEYS]);
   });
 
   it('a stored v9 upcasts to v10 unchanged (identity)', () => {
     const stored = fixture('AlertRaised.v9.json');
     const up = parseEvent(stored);
-    expect(up.schema_version).toBe(10);
+    expect(up.schema_version).toBe(11); // ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11
     expect(up.payload).toEqual(stored.payload);
   });
 

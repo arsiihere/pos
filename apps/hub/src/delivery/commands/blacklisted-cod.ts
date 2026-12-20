@@ -50,6 +50,8 @@ export const RequestBlacklistedCod = defineCommand({
       ...(name.name === null ? {} : { identifier: maskName(name.name)! }),
       quantity: bl.open_entries,
       ...(bl.entries[0] === undefined ? {} : { reason: bl.entries[0].reason }),
+      // ⚠️ 12 v1.5 DR-13 (01d v1.3.45, AlertRaised v11): the newest 2 open entries, newest first (0 extra statements)
+      entries: bl.entries.slice(0, 2).map((e) => ({ reason: e.reason, at: e.at })),
     };
     const display: AlertDisplay = { kind_label_key: 'alert.blacklisted_cod.lock', table_code: null, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {

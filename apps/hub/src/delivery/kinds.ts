@@ -1,4 +1,5 @@
 import { AlertDetailsBase, type EventDraft } from '@pos/events';
+import { blacklistDrafts } from '../customers/exports.js';
 import { z } from 'zod';
 import { APPROVAL_TIER_STEPS, defineAlertKind, type AlertApplyCtx, type AlertKindDef, type AnswerFacts } from '../alerts/kinds.js';
 
@@ -17,7 +18,8 @@ const Minor = z.number().int().min(0);
 export const BlacklistedCodValues = z.object({ customer_id: Id, requester_id: Id }).strict();
 export type BlacklistedCodValues = z.infer<typeof BlacklistedCodValues>;
 /** masked name (identifier), open entries (quantity), the newest reason code (reason); no phone, no full name */
-export const BlacklistedCodDetails = AlertDetailsBase.pick({ identifier: true, quantity: true, reason: true });
+// ⚠️ 12 v1.5 DR-13 (01d v1.3.45): + entries (the newest 2 open entries)
+export const BlacklistedCodDetails = AlertDetailsBase.pick({ identifier: true, quantity: true, reason: true, entries: true });
 export type BlacklistedCodDetails = z.infer<typeof BlacklistedCodDetails>;
 
 /** `rider_short`: the rider handed in less than should; subject `shift` / the settling cashier's drawer shift. */
@@ -39,6 +41,18 @@ export type RiderShortValues = z.infer<typeof RiderShortValues>;
 /** rider name (identifier), short (amount), given (counted_minor), should (expected_minor), reason code (reason) */
 export const RiderShortDetails = AlertDetailsBase.pick({ identifier: true, amount: true, counted_minor: true, expected_minor: true, reason: true });
 export type RiderShortDetails = z.infer<typeof RiderShortDetails>;
+
+/**
+ * ⚠️ 12 v1.5 DR-16 (01d v1.3.45): `blacklist_request` — a dispatcher without `blacklist-customer` asks a holder to
+ * blacklist the customer of a came-back delivery; subject `customer` / customer_id. `reason` = the D-4 mapping.
+ */
+export const BlacklistRequestValues = z
+  .object({ customer_id: Id, requester_id: Id, order_id: Id, came_back_id: Id, reason: z.enum(['refused', 'not_found', 'wrong_address', 'fake_order', 'other']) })
+  .strict();
+export type BlacklistRequestValues = z.infer<typeof BlacklistRequestValues>;
+/** masked name (identifier), open entries (quantity), the mapped reason (reason), the newest 2 open entries */
+export const BlacklistRequestDetails = AlertDetailsBase.pick({ identifier: true, quantity: true, reason: true, entries: true });
+export type BlacklistRequestDetails = z.infer<typeof BlacklistRequestDetails>;
 
 type AnyApplyCtx = AlertApplyCtx<unknown, unknown>;
 
@@ -92,16 +106,31 @@ export function applyRiderShort(ctx: AlertApplyCtx<RiderShortValues, RiderShortD
   ];
 }
 
+/**
+ * DR-16 approve → 13 #9's drafts in the answer's transaction: the mapped reason, entry_id = the request's alert_id
+ * (hub-minted, one per request; `apply` also runs in preRead, where no id can be minted), the approver
+ * as actor, the request's alert_id (13 v1.2 DR-16); an open entry for this order already → no new entry (B-3).
+ * Reject → nothing. ⚠️ 01d §3.5: `apply` runs on a read-only view, so the came-back note is NOT copied to the entry
+ * (`customer_texts` is a write): the entry has `has_note: false` and the note stays on the delivery (`delivery_texts`)
+ * — open question 12-Q48. ≤ 2 statements.
+ */
+export function applyBlacklistRequest(ctx: AlertApplyCtx<BlacklistRequestValues, BlacklistRequestDetails>, answer: AnswerFacts): EventDraft[] {
+  if (answer.decision !== 'approve') return [];
+  const v = ctx.alert.values;
+  return blacklistDrafts(ctx, { customer_id: v.customer_id, entry_id: ctx.alert.alert_id, reason: v.reason, note: null, order_id: v.order_id, alert_id: ctx.alert.alert_id }).drafts;
+}
+
 /** 05's request-kind shape (family urgent, PIN always, answered elsewhere, holders right). */
 function shape<V extends Record<string, unknown>, D extends Record<string, unknown>>(
-  kind: 'blacklisted_cod' | 'rider_short',
+  kind: 'blacklisted_cod' | 'rider_short' | 'blacklist_request',
   subject: 'customer' | 'shift',
   permission: 'blacklist-customer' | 'close-shift-for-others',
   apply: (ctx: AlertApplyCtx<V, D>, answer: AnswerFacts) => EventDraft[],
+  family: 'urgent' | 'action' = 'urgent',
 ): Omit<AlertKindDef<V, D>, 'values_schema' | 'details_schema'> {
   return {
     kind,
-    family: 'urgent',
+    family,
     subject,
     steps: APPROVAL_TIER_STEPS,
     closes_on: 'owner',
@@ -130,4 +159,11 @@ export const RIDER_SHORT = defineAlertKind<RiderShortValues, RiderShortDetails>(
   ...shape<RiderShortValues, RiderShortDetails>('rider_short', 'shift', 'close-shift-for-others', applyRiderShort),
   values_schema: RiderShortValues,
   details_schema: RiderShortDetails,
+});
+
+// ⚠️ 12 v1.5 DR-16 (01d v1.3.45): family action, NOT in MANAGER_REQUEST_KINDS (never blocks the day close)
+export const BLACKLIST_REQUEST = defineAlertKind<BlacklistRequestValues, BlacklistRequestDetails>({
+  ...shape<BlacklistRequestValues, BlacklistRequestDetails>('blacklist_request', 'customer', 'blacklist-customer', applyBlacklistRequest, 'action'),
+  values_schema: BlacklistRequestValues,
+  details_schema: BlacklistRequestDetails,
 });

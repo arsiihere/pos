@@ -251,6 +251,29 @@ describe('[12 test 24, #7, §6.2] the blacklisted COD permit', () => {
     expect((await placed({ phone: '03215555555', by: cash, override: pending.alert_id })).reply.error).toMatchObject({ details: { reason: 'used' } });
   });
 
+  it('[12 v1.5 DR-13, test 73] the card carries the newest 2 open entries { reason, at }, newest first; AlertRaised v11', async () => {
+    const cash = h.who('S_D_CASH');
+    const customer_id = await blacklisted();
+    const first = h.hub.clock.branchNow();
+    h.hub.clock.advance(60_000);
+    ok(await h.call(h.listed('S_C_MGR'), 'BlacklistCustomer', { customer_id, entry_id: ulid(), reason: 'not_found' }));
+    const second = h.hub.clock.branchNow();
+    h.hub.clock.advance(60_000);
+    ok(await h.call(h.listed('S_C_MGR'), 'BlacklistCustomer', { customer_id, entry_id: ulid(), reason: 'fake_order' }));
+    const third = h.hub.clock.branchNow();
+    const r = ok(await h.call(cash, 'RequestBlacklistedCod', { customer_id }));
+    const raised = r.events.find((e) => e.event_type === 'AlertRaised')!;
+    expect((raised.payload as { details: unknown }).details).toEqual({
+      identifier: 'A•••',
+      quantity: 3,
+      reason: 'fake_order',
+      entries: [{ reason: 'fake_order', at: third }, { reason: 'not_found', at: second }],
+    });
+    expect(first).toBeLessThan(second);
+    const version = h.hub.deps.db.prepare("SELECT schema_version FROM events WHERE event_type = 'AlertRaised' ORDER BY seq DESC LIMIT 1").pluck().get();
+    expect(version).toBe(11);
+  });
+
   it('a rejected request → not_approved; a permit of another business day → expired; another customer’s permit → not_approved', async () => {
     const cash = h.who('S_D_CASH');
     const customer_id = await blacklisted();

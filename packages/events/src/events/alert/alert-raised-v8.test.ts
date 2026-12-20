@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { AlertDetailsBase, AlertDetailsBaseV5 } from '../../alerts.js';
+import { AlertDetailsBase, AlertDetailsBaseV5, AlertDetailsBaseV6 } from '../../alerts.js';
 import { latestVersion, parseEvent } from '../../index.js';
 import { payloadSchema } from '../../registry.js';
 
@@ -23,9 +23,11 @@ const NEW = ['requester_discounts_today_minor', 'requester_discounts_today_count
 
 describe('[01d v1.3.14 DN-7, 05 DB-43, DB-44] AlertRaised v8: discount history and the counted cash on the card', () => {
   it('[DN-7] the latest is v8; AlertDetailsBase = the frozen V5 + the four keys; v7 keeps V5', () => {
-    expect(latestVersion('AlertRaised')).toBe(10); // ⚠️ 13 v1.0 row D-1: v10; // ⚠️ 01d v1.3.15 DN-8: v9 is the latest now
-    expect(Object.keys(AlertDetailsBase.shape).sort()).toEqual([...Object.keys(AlertDetailsBaseV5.shape), ...NEW].sort());
-    expect(detailKeys(8)).toEqual(Object.keys(AlertDetailsBase.shape).sort());
+    expect(latestVersion('AlertRaised')).toBe(11); // ⚠️ 13 v1.0 row D-1: v10; // ⚠️ 01d v1.3.15 DN-8: v9 is the latest now; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11
+    // ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v8's details are the frozen V6 (today's AlertDetailsBase is V6 + entries, v11)
+    expect(Object.keys(AlertDetailsBaseV6.shape).sort()).toEqual([...Object.keys(AlertDetailsBaseV5.shape), ...NEW].sort());
+    expect(Object.keys(AlertDetailsBase.shape).sort()).toEqual([...Object.keys(AlertDetailsBaseV6.shape), 'entries'].sort());
+    expect(detailKeys(8)).toEqual(Object.keys(AlertDetailsBaseV6.shape).sort());
     expect(detailKeys(7)).toEqual(Object.keys(AlertDetailsBaseV5.shape).sort());
     for (const k of NEW) expect(detailKeys(7)).not.toContain(k);
   });
@@ -34,7 +36,7 @@ describe('[01d v1.3.14 DN-7, 05 DB-43, DB-44] AlertRaised v8: discount history a
     const v7 = fixture('AlertRaised.v7.json');
     const old = { ...v7, payload: { ...(v7.payload as Record<string, unknown>), details: { amount: 28_600, total: 662_400, percent_bp: 432, reason: 'regular_customer' } } };
     const up = parseEvent(old);
-    expect(up.schema_version).toBe(10); // 01d v1.3.15 DN-8: through v8 to v9; ⚠️ 13 v1.0 row D-1: v10
+    expect(up.schema_version).toBe(11); // 01d v1.3.15 DN-8: through v8 to v9; ⚠️ 13 v1.0 row D-1: v10; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11
     expect(up.payload).toEqual(old.payload);
     const v8 = fixture('AlertRaised.v8.json');
     const discount = { amount: 28_600, total: 662_400, percent_bp: 432, reason: 'regular_customer', identifier: 'T7', requester_discounts_today_minor: 57_100, requester_discounts_today_count: 2 };

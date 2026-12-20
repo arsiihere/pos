@@ -107,12 +107,18 @@ export const AlertDetailsBaseV5 = AlertDetailsBaseV4.extend({
 // ⚠️ Changed by 01d v1.3.14 DN-7 (05 v1.0.46 DB-43, DB-44; lead 2026-11-29 DESK fix 3): + the requester's discounts
 // today (minor, count) for 05's discount card, and counted / expected (minor) for 05's shift_variance card (the reason
 // and the note are not alert details: 05 v1.0.46 DB-44 ExplainDifference, the note in bill_texts, H3-5); AlertRaised v8.
-// Kinds use AlertDetailsBase.pick(...).
-export const AlertDetailsBase = AlertDetailsBaseV5.extend({
+// ⚠️ Changed by 12 v1.5 (row DR-13, 01d v1.3.45): frozen as V6, so AlertRaised v8 – v10 keep the shape they were stored
+// with (F D46).
+export const AlertDetailsBaseV6 = AlertDetailsBaseV5.extend({
   requester_discounts_today_minor: int.min(0).optional(), // minor units, D47
   requester_discounts_today_count: int.min(0).optional(),
   counted_minor: int.min(0).optional(), // minor units, D47
   expected_minor: int.optional(), // minor units, D47; may be below 0 (more paid out than the float, §3.7)
+});
+// ⚠️ Changed by 12 v1.5 (row DR-13, 01d v1.3.45): + entries (≤ 2 `{ reason code, at }`, newest first) for 12's
+// blacklisted_cod and blacklist_request cards; AlertRaised v11. Kinds use AlertDetailsBase.pick(...).
+export const AlertDetailsBase = AlertDetailsBaseV6.extend({
+  entries: z.array(z.object({ reason: z.string().min(1).max(40), at: int })).max(2).optional(),
 });
 export type AlertDetails = z.infer<typeof AlertDetailsBase>;
 

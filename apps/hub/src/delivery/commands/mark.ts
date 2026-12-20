@@ -4,16 +4,19 @@
 // comes with the app. D-3: the same state on the same trip → `{ changed: false }`; the other final state on that trip,
 // SETTLED or CANCELLED → 409 DELIVERY_STATE_CHANGED { state }; another trip → DELIVERY_STATE_CHANGED; otherwise not
 // OUT → 409 DELIVERY_NOT_OUT. Times: hub time (the L slice clamps a queued time to ≥ dispatched_at).
-import { DomainError, ULID_RE } from '@pos/domain';
-import { DeliveryCameBack, DeliveryCameBackPayload, DeliveryDelivered, DeliveryDeliveredPayload, draftOf, type EventDraft } from '@pos/events';
+import { DomainError, maskName, ULID_RE } from '@pos/domain';
+import { DeliveryCameBack, DeliveryCameBackPayload, DeliveryDelivered, DeliveryDeliveredPayload, draftOf, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { blacklistDrafts, writeCustomerTexts } from '../../customers/exports.js';
+import { blacklistDrafts, blacklistState, writeCustomerTexts } from '../../customers/exports.js';
+import { BLACKLIST_REQUEST, type BlacklistRequestDetails, type BlacklistRequestValues } from '../kinds.js';
 
 // 1: the key of the root — its state on its trip, whether it is paid (every live order billed) and its customer
 const KEY = `SELECT k.state, k.trip_id, k.dispatched_at, k.delivered_at, k.came_back_id, k.customer_id,
+  (SELECT o.token FROM orders o WHERE o.order_id = k.root_order_id) AS token,
   (SELECT CASE WHEN COUNT(*) > 0 AND SUM(d.billed) = COUNT(*) THEN 1 ELSE 0 END FROM delivery_orders d
      WHERE d.bill_key = k.bill_key AND d.cancelled = 0) AS paid
   FROM delivery_keys k WHERE k.root_order_id = ?`;
@@ -25,6 +28,7 @@ interface KeyRow {
   delivered_at: number | null;
   came_back_id: string | null;
   customer_id: string | null;
+  token: number | null;
   paid: number;
 }
 
@@ -85,9 +89,12 @@ export const MarkCameBackPayload = z
     reason: z.enum(CAME_BACK_REASONS),
     note: z.string().trim().min(1).max(200).optional(),
     blacklist: z.boolean().optional(),
+    // ⚠️ 12 v1.5 DR-16 (12-Q41): a caller without blacklist-customer asks a holder (01d kind blacklist_request)
+    ask_blacklist: z.boolean().optional(),
   })
   .strict()
-  .refine((p) => p.reason !== 'other' || p.note !== undefined, { path: ['note'], message: 'a note is needed for other' });
+  .refine((p) => p.reason !== 'other' || p.note !== undefined, { path: ['note'], message: 'a note is needed for other' })
+  .refine((p) => !(p.blacklist === true && p.ask_blacklist === true), { path: ['ask_blacklist'], message: 'blacklist or ask_blacklist, not both' });
 
 export const MarkDeliveryCameBack = defineCommand({
   commandType: 'MarkDeliveryCameBack',
@@ -95,7 +102,7 @@ export const MarkDeliveryCameBack = defineCommand({
   sessionKind: 'device',
   permission: 'checked-in-handler',
   hashOmit: ['note'],
-  handle(ctx, p): { events: EventDraft[]; result: { changed: boolean; state: string; blacklisted?: boolean } } {
+  handle(ctx, p): { events: EventDraft[]; result: { changed: boolean; state: string; blacklisted?: boolean; blacklist_request?: { alert_id: string; changed: boolean } } } {
     requireDispatcher(ctx);
     const k = keyOf(ctx, p.order_id); // 1
     const same = k.state === 'came_back' && k.came_back_id === p.came_back_id;
@@ -124,9 +131,57 @@ export const MarkDeliveryCameBack = defineCommand({
       writeCustomerTexts(ctx, b.texts);
       blacklisted = b.changed;
     }
-    return { events, result: { changed: true, state: 'came_back', ...(p.blacklist === true ? { blacklisted } : {}) } };
+    // ⚠️ 12 v1.5 DR-16: the ask raises blacklist_request (one open per customer and order: else its open alert)
+    let blacklist_request: ReturnType<typeof askBlacklist> | undefined;
+    if (p.ask_blacklist === true && k.customer_id !== null) {
+      blacklist_request = askBlacklist(ctx, { customer_id: k.customer_id, order_id: p.order_id, came_back_id: p.came_back_id, reason: BLACKLIST_REASON[p.reason], token: k.token });
+      events.push(...blacklist_request.events);
+    }
+    return {
+      events,
+      result: {
+        changed: true,
+        state: 'came_back',
+        ...(p.blacklist === true ? { blacklisted } : {}),
+        ...(blacklist_request === undefined ? {} : { blacklist_request: { alert_id: blacklist_request.alert_id, changed: blacklist_request.changed } }),
+      },
+    };
   },
 });
+
+/**
+ * DR-16: raise 01d `blacklist_request` to holders of `blacklist-customer` (answerers): the masked name, open entries,
+ * the mapped reason and the newest 2 open entries; the display's table_code = the D-label. 2 statements (the name, the
+ * blacklist state) + the raise's own. The came-back note is not stored on the alert: the apply reads it.
+ */
+function askBlacklist(
+  ctx: CommandCtx,
+  a: { customer_id: string; order_id: string; came_back_id: string; reason: BlacklistRequestValues['reason']; token: number | null },
+): { events: EventDraft[]; alert_id: string; changed: boolean } {
+  const staff_id = ctx.actor.staffId!;
+  const name = ctx.tx.db.prepare('SELECT name FROM customers WHERE customer_id = ?').pluck().get(a.customer_id) as string | null | undefined; // 1
+  const bl = blacklistState(ctx, a.customer_id); // 1
+  const values: BlacklistRequestValues = { customer_id: a.customer_id, requester_id: staff_id, order_id: a.order_id, came_back_id: a.came_back_id, reason: a.reason };
+  const details: BlacklistRequestDetails = {
+    ...(name === null || name === undefined ? {} : { identifier: maskName(name)! }),
+    ...(bl.open_entries > 0 ? { quantity: bl.open_entries } : {}), // AlertDetails quantity ≥ 1: none open → absent
+    reason: a.reason,
+    entries: bl.entries.slice(0, 2).map((e) => ({ reason: e.reason, at: e.at })),
+  };
+  const display: AlertDisplay = { kind_label_key: 'alert.blacklist_request.lock', table_code: a.token === null ? null : `D${a.token}`, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
+  const raised = alerts.raise(ctx, {
+    kind: BLACKLIST_REQUEST.kind,
+    subject: { stream_type: 'customer', stream_id: a.customer_id },
+    target: { kind: 'answerers' },
+    values,
+    details: details as AlertDetails,
+    display,
+    dedupe_key: `blacklist_request:${a.customer_id}:${a.order_id}`,
+    requester_staff_id: staff_id,
+    request: {},
+  });
+  return { events: raised.events, alert_id: raised.alert_id, changed: !raised.deduped };
+}
 
 export function registerMarkCommands(app: FastifyInstance): void {
   commandRegistry(app).register(MarkDeliveryDelivered);

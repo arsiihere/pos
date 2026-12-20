@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
+import type { EngineState } from '@pos/engine';
+import { billingDayCloseGuard } from '../../src/billing/lanes/day-close';
+import { PIN } from '../helpers/fixtures';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
 import { fixtureMenu, FX, openDay } from '../orders/fixtures';
 
@@ -34,8 +37,10 @@ async function directory(): Promise<DirectoryInput> {
       ...base.roles,
       role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('manage-own-shift'), grant('take-payment'), grant('deliver-orders'), grant('void-item'), grant('blacklist-customer')]),
       role('R_D_RIDER', [grant('deliver-orders')]),
+      // ⚠️ 12 v1.5 DR-16 (test 80): a dispatcher without blacklist-customer
+      role('R_D_DISP_NB', [grant('dispatch-delivery'), grant('take-order'), grant('deliver-orders')]),
     ],
-    staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_RIDER', 'R_D_RIDER'), person('S_D_RIDER2', 'R_D_RIDER')],
+    staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_RIDER', 'R_D_RIDER'), person('S_D_RIDER2', 'R_D_RIDER'), person('S_D_DISP_NB', 'R_D_DISP_NB')],
   };
 }
 
@@ -174,6 +179,56 @@ describe('[12 test 16, D-4] came-back blacklist', () => {
     expect(db().prepare("SELECT text FROM customer_texts WHERE subject_id = ? AND field = 'entry_note'").pluck().get(entry.entry_id)).toBe('Said wrong number');
     // the event and the audit carry no note text
     expect(JSON.stringify(r.events.map((e) => e.payload))).not.toContain('wrong number');
+  });
+});
+
+describe('[12 v1.5 DR-16, test 80] ask a manager to blacklist from the came-back sheet', () => {
+  const asker = (): Who => signInOn(h.hub, 'S_D_DISP_NB', pairDevice(h.hub, { type: 'cashier_kiosk', name: 'Counter 2', profile: { access: 'everyone', screens: ['takeaway', 'cashier', 'delivery'] } })) as unknown as Who;
+  const answer = (alert_id: string, decision: 'approve' | 'reject') => h.call(h.listed('S_C_MGR'), 'AnswerRequest', { alert_id, decision, method: 'pin', pin: PIN.a });
+  const cameBackAsk = (who: Who, d: { order_id: string; trip_id: string }, came_back_id = ulid()) =>
+    h.call(who, 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id: d.trip_id, came_back_id, reason: 'refused', note: 'Shouted at the rider', ask_blacklist: true });
+
+  it('raises blacklist_request to blacklist-customer holders (mapped reason, masked name, D-label; no note, no phone); approve → CustomerBlacklisted by the approver; never blocks the day close', async () => {
+    const who = asker();
+    const d = await out();
+    const r = ok(await cameBackAsk(who, d));
+    const raised = r.events.find((e) => e.event_type === 'AlertRaised')!.payload as { alert_id: string; kind: string; family: string; values: Record<string, unknown>; details: Record<string, unknown>; display: Record<string, unknown> };
+    expect(raised).toMatchObject({ kind: 'blacklist_request', family: 'action', values: { order_id: d.order_id, requester_id: 'S_D_DISP_NB', reason: 'refused' }, details: { identifier: 'A•••', reason: 'refused', entries: [] } });
+    expect(raised.details.quantity).toBeUndefined(); // none open yet
+    expect(raised.display.table_code).toMatch(/^D\d+$/);
+    expect(r.result).toMatchObject({ changed: true, state: 'came_back', blacklist_request: { alert_id: raised.alert_id, changed: true } });
+    expect(JSON.stringify(r.events.map((e) => e.payload))).not.toMatch(/Shouted|03001234567|Ahmed Raza/);
+    expect(r.events.find((e) => e.event_type === 'CustomerBlacklisted')).toBeUndefined();
+    // a request kind outside MANAGER_REQUEST_KINDS: the day close is not blocked by it
+    const g = billingDayCloseGuard(db(), h.hub.deps.state.get() as EngineState);
+    expect(g === null || (g.details as { reason?: string }).reason !== 'requests_open').toBe(true);
+    const a = ok(await answer(raised.alert_id, 'approve'));
+    const entry = a.events.find((e) => e.event_type === 'CustomerBlacklisted')!;
+    expect(entry.payload).toMatchObject({ reason: 'refused', order_id: d.order_id, alert_id: raised.alert_id });
+    expect(db().prepare("SELECT by_staff_id FROM customer_blacklist WHERE entry_id = ?").pluck().get((entry.payload as { entry_id: string }).entry_id)).toBe('S_C_MGR');
+    // ⚠️ 01d §3.5 read-only apply (12-Q48): the note is not copied to the entry; it stays on the delivery
+    expect((entry.payload as { has_note: boolean }).has_note).toBe(false);
+    expect(db().prepare("SELECT text FROM delivery_texts WHERE field = 'came_back_note'").pluck().get()).toBe('Shouted at the rider');
+  });
+
+  it('reject → no entry; a second ask on the same order → the open alert, changed false; the requester may withdraw; the ask with blacklist: true → 400', async () => {
+    const who = asker();
+    const d = await out();
+    const first = ok(await cameBackAsk(who, d));
+    const alert_id = (first.result!['blacklist_request'] as { alert_id: string }).alert_id;
+    // re-dispatch, came back again on a new trip: the open request is found, not a second one
+    const trip2 = ulid();
+    ok(await dispatch([d.order_id], { trip_id: trip2 }));
+    const again = ok(await cameBackAsk(who, { order_id: d.order_id, trip_id: trip2 }));
+    expect(again.result!['blacklist_request']).toEqual({ alert_id, changed: false });
+    ok(await answer(alert_id, 'reject'));
+    expect(db().prepare('SELECT COUNT(*) FROM customer_blacklist').pluck().get()).toBe(0);
+    const d2 = await out();
+    const second = ok(await cameBackAsk(who, d2));
+    const id2 = (second.result!['blacklist_request'] as { alert_id: string }).alert_id;
+    ok(await h.call(who, 'WithdrawRequest', { alert_id: id2 }));
+    const d3 = await out();
+    expect((await h.call(who, 'MarkDeliveryCameBack', { order_id: d3.order_id, trip_id: d3.trip_id, came_back_id: ulid(), reason: 'refused', ask_blacklist: true, blacklist: true })).status).toBe(400);
   });
 });
 
