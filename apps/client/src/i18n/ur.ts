@@ -2826,6 +2826,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.blacklisted_cod.name': 'کیش آرڈر، بلیک لسٹ کسٹمر',
   'alert.blacklisted_cod.card': '{identifier} کے لیے کیش آن ڈیلیوری · بلیک لسٹ',
   'alert.blacklisted_cod.lock': 'کیش آن ڈیلیوری · {requester}',
+  // ⚠️ 12 v1.5 DR-16 (01d v1.3.45): the came-back blacklist request
+  'alert.blacklist_request.name': 'ڈیلیوری سے نمبر بلیک لسٹ',
+  'alert.blacklist_request.card': '{identifier} کو بلیک لسٹ کریں؟ {table} واپس آیا',
+  'alert.blacklist_request.lock': 'بلیک لسٹ کی درخواست · {requester}',
   'alert.rider_short.name': 'رائیڈر کی کمی',
   'alert.rider_short.card': 'رائیڈر کی کمی · {identifier} · {amount}',
   'alert.rider_short.lock': 'رائیڈر کی کمی · {requester}',

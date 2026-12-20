@@ -4316,6 +4316,10 @@ export const en = {
   'alert.blacklisted_cod.name': 'Cash order, blacklisted customer',
   'alert.blacklisted_cod.card': 'Cash on delivery for {identifier} · blacklisted',
   'alert.blacklisted_cod.lock': 'Cash on delivery · {requester}',
+  // ⚠️ 12 v1.5 DR-16 (01d v1.3.45): the came-back blacklist request
+  'alert.blacklist_request.name': 'Blacklist a number, from a delivery',
+  'alert.blacklist_request.card': 'Blacklist {identifier}? {table} came back',
+  'alert.blacklist_request.lock': 'Blacklist request · {requester}',
   'alert.rider_short.name': 'Rider short',
   'alert.rider_short.card': 'Rider short · {identifier} · {amount}',
   'alert.rider_short.lock': 'Rider short · {requester}',

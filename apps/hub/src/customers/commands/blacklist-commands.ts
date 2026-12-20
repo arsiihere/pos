@@ -27,6 +27,8 @@ export interface BlacklistInput {
   reason: BlacklistReason;
   note: string | null;
   order_id: string | null;
+  /** ⚠️ 12 v1.5 (13 v1.2 DR-16): the request whose answer applies the entry (01d apply rule) */
+  alert_id?: string;
 }
 
 /**
@@ -50,7 +52,7 @@ export function blacklistDrafts(ctx: CommandCtx, b: BlacklistInput): { drafts: E
     if (o.linked !== b.customer_id) throw new DomainError('CUSTOMER_ORDER_MISMATCH', { order_id: b.order_id });
     if (o.open === 1) return none;
   }
-  const drafts = [draft(ctx, b.customer_id, 'CustomerBlacklisted', { customer_id: b.customer_id, entry_id: b.entry_id, reason: b.reason, has_note: b.note !== null, order_id: b.order_id })];
+  const drafts = [draft(ctx, b.customer_id, 'CustomerBlacklisted', { customer_id: b.customer_id, entry_id: b.entry_id, reason: b.reason, has_note: b.note !== null, order_id: b.order_id, ...(b.alert_id === undefined ? {} : { alert_id: b.alert_id }) })];
   const texts: CustomerTextWrite[] = b.note === null ? [] : [{ subject_id: b.entry_id, field: 'entry_note', text: b.note }];
   return { drafts, texts, changed: true };
 }

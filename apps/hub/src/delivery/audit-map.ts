@@ -21,6 +21,8 @@ import type {
 // blacklisted_cod: its own pair (02b's hand_over_unpaid pattern); rider_short is money: 05's money_request pair
 registerRequestAction('blacklisted_cod', { requested: 'blacklisted_cod_requested', answered: 'blacklisted_cod_answered' });
 registerRequestAction('rider_short', { requested: 'money_request_raised', answered: 'money_request_answered' });
+// ⚠️ 12 v1.5 DR-16 (04 v1.0.13): the came-back blacklist request
+registerRequestAction('blacklist_request', { requested: 'blacklist_requested', answered: 'blacklist_request_answered' });
 
 // ⚠️ 12 v1.4 §11 task 8b: the outcome and address maps. Subject: the delivery (its root order). Detail: ids and codes.
 const subject = (e: AuditEvent) => ({ subject_type: 'order', subject_id: e.stream_id });

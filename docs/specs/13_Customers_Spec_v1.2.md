@@ -7,7 +7,7 @@
 | Row | Change |
 |---|---|
 | DR-11 | §6.2 Q1 `customer-by-phone`: the card gains `orders_count` (COUNT over `customer_orders` in statement 1) and `open_deliveries: [{ order_id, token_label, state, rider_name?, dispatched_at?, promised_at }]` (≤ 3, the customer's open delivery keys; one more statement). Same permission and masking as the card. Q3 `customer-search` items gain `orders_count` (joined, same statements). |
-| DR-16 | B-1 / 13-Q12: a cashier without `blacklist-customer` sends a **real request** from 12's came-back sheet (12 kind `blacklist_request`); the approver's answer applies #9 `BlacklistCustomer` (reason from 12 D-4, the came-back note, actor = the approver). The text-only "Ask a manager" stays on the 13 screens. |
+| DR-16 | B-1 / 13-Q12: a cashier without `blacklist-customer` sends a **real request** from 12's came-back sheet (12 kind `blacklist_request`); the approver's answer applies #9 `BlacklistCustomer` (reason from 12 D-4, the came-back note, actor = the approver). The text-only "Ask a manager" stays on the 13 screens. ⚠️ Built (12 task 11a): `CustomerBlacklisted` v1 gains an **additive optional `alert_id`** (R29, as 01d's `RequestAnswered.decision_values`): set only when a request's answer applies the entry, because 01d's apply rule needs every applied event to carry its request's `alert_id` (`request-row.ts` `checkAlertIds`); absent on #9 and on #4 `blacklist: true`. No fold change. |
 | DR-1 | §3.7 V-1: **exception** — on a device whose profile shows the 12 `delivery` screen, 12's `delivery-board` sends the customer name, the order's phone and the delivery address unmasked (owner 12-Q40 (7)). V-1 masking stays for every 13 query, the card included. |
 
 
