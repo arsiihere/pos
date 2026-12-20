@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { matchOwnerRoute } from '../../../app/router';
 import { fill } from '../../../i18n/en';
@@ -26,8 +27,8 @@ afterEach(() => {
 const BR = 'BR1';
 const SETTINGS = { branch_id: BR, saved: false, enabled: false, default_charge_minor: 0, float_max_minor: 200_000 };
 const AREAS = [
-  { area_id: 'A1', name: 'Lake City', travel_ms: 1_200_000, min_order_minor: null, is_active: true, sort: 0 },
-  { area_id: 'A2', name: 'DHA', travel_ms: 1_800_000, min_order_minor: 100_000, is_active: true, sort: 1 },
+  { area_id: 'A1', name: 'Lake City', travel_ms: 1_200_000, min_order_minor: null, is_active: true, sort: 0, aliases: ['lake'] },
+  { area_id: 'A2', name: 'DHA', travel_ms: 1_800_000, min_order_minor: 100_000, is_active: true, sort: 1, aliases: [] },
 ];
 const TAX_CLASSES = [
   { tax_class_id: 'TC1', name: 'Food', rate_bp: 1600, fiscal_category: null, archived_at: null },
@@ -136,9 +137,9 @@ describe('[12 v1.4 §11 2b] owner app — Restaurant → Delivery', () => {
         `/branches/${BR}/delivery-areas`,
         {
           areas: [
-            { area_id: 'A1', name: 'Lake City', travel_ms: 1_200_000, min_order_minor: null, is_active: true },
-            { area_id: 'A2', name: 'DHA', travel_ms: 1_800_000, min_order_minor: 100_000, is_active: true },
-            { name: 'Bahria Town', travel_ms: 2_700_000, min_order_minor: null, is_active: true },
+            { area_id: 'A1', name: 'Lake City', travel_ms: 1_200_000, min_order_minor: null, is_active: true, aliases: ['lake'] },
+            { area_id: 'A2', name: 'DHA', travel_ms: 1_800_000, min_order_minor: 100_000, is_active: true, aliases: [] },
+            { name: 'Bahria Town', travel_ms: 2_700_000, min_order_minor: null, is_active: true, aliases: [] },
           ],
         },
       ],
@@ -151,6 +152,61 @@ describe('[12 v1.4 §11 2b] owner app — Restaurant → Delivery', () => {
       'DHA',
       'Bahria Town',
     ]);
+  });
+
+  // ⚠️ 12 v1.5 DR-4 (01a v2.22; QA 2026-12-20: the page had no field for them): other names an area goes by, which the
+  // order screen's area search finds ("clock" → Old Town). ≤ 5 per area, 1 – 40 letters, no repeat in any case.
+  it('[12 v1.5 DR-4] nicknames: the stored ones show; add (button or Enter) and remove; Save sends each area\'s list', async () => {
+    const calls = await render();
+    const row0 = part('areas').querySelector<HTMLElement>('[data-area-row="0"]')!;
+    expect([...row0.querySelectorAll('[data-alias]')].map((c) => c.getAttribute('data-alias'))).toEqual(['lake']);
+    setValue(field(part('areas'), 'area_alias', 0), '  Lake City Phase 2 ');
+    await click(button(row0, t('delivery.areas.alias_add')));
+    setValue(field(part('areas'), 'area_alias', 1), 'Defence');
+    await act(async () => {
+      field(part('areas'), 'area_alias', 1).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await click(row0.querySelector<HTMLButtonElement>(`[aria-label="${fill(t('delivery.areas.alias_remove_n'), { alias: 'lake' })}"]`)!);
+    await click(save('areas'));
+    expect(puts(calls)).toEqual([
+      [
+        `/branches/${BR}/delivery-areas`,
+        {
+          areas: [
+            { area_id: 'A1', name: 'Lake City', travel_ms: 1_200_000, min_order_minor: null, is_active: true, aliases: ['Lake City Phase 2'] },
+            { area_id: 'A2', name: 'DHA', travel_ms: 1_800_000, min_order_minor: 100_000, is_active: true, aliases: ['Defence'] },
+          ],
+        },
+      ],
+    ]);
+  });
+
+  it('[12 v1.5 DR-4] nicknames: a repeat in any case, over 40 letters or a 6th is refused with its reason; nothing is added', async () => {
+    await render();
+    const row0 = () => part('areas').querySelector<HTMLElement>('[data-area-row="0"]')!;
+    const add = async (text: string) => {
+      setValue(field(part('areas'), 'area_alias', 0), text);
+      await click(button(row0(), t('delivery.areas.alias_add')));
+    };
+    const chips = () => [...row0().querySelectorAll('[data-alias]')].map((c) => c.getAttribute('data-alias'));
+    await add('LAKE');
+    expect(row0().textContent).toContain(t('delivery.areas.alias_repeat'));
+    await add('x'.repeat(41));
+    expect(row0().textContent).toContain(t('delivery.areas.alias_long'));
+    expect(chips()).toEqual(['lake']);
+    for (const a of ['b', 'c', 'd', 'e']) await add(a);
+    expect(chips()).toEqual(['lake', 'b', 'c', 'd', 'e']);
+    expect(button(row0(), t('delivery.areas.alias_add')).disabled).toBe(true);
+    expect(row0().textContent).toContain(t('delivery.areas.alias_full'));
+  });
+
+  it('[12 v1.5 DR-4] nicknames: the cloud refusal text shows under Areas', async () => {
+    await render({ onPut: (c) => (c.url.endsWith('/delivery-areas') ? fail(400, 'VALIDATION_FAILED', { path: 'areas.0.aliases' }) : undefined) });
+    const row0 = part('areas').querySelector<HTMLElement>('[data-area-row="0"]')!;
+    setValue(field(part('areas'), 'area_alias', 0), 'Phase 2');
+    await click(button(row0, t('delivery.areas.alias_add')));
+    await click(save('areas'));
+    expect(part('areas').querySelector('.pos-banner')).not.toBeNull();
   });
 
   it("rules: the owner's example — Lake City from Rs 2,000 free, Lake City Rs 100, any area Rs 200 — saved in order; Try it runs the hub's rule", async () => {
@@ -208,6 +264,6 @@ describe('[12 v1.4 §11 2b] owner app — Restaurant → Delivery', () => {
   });
 
   it('Urdu: the page texts have Urdu', () => {
-    for (const k of ['delivery.title', 'delivery.rules.help', 'delivery.try.free', 'owner.nav.delivery'] as const) expect(ur[k], k).toBeTruthy();
+    for (const k of ['delivery.title', 'delivery.rules.help', 'delivery.try.free', 'owner.nav.delivery', 'delivery.areas.aliases', 'delivery.areas.alias_add', 'delivery.areas.alias_repeat', 'delivery.areas.alias_long', 'delivery.areas.alias_full', 'delivery.areas.alias_remove_n'] as const) expect(ur[k], k).toBeTruthy();
   });
 });
