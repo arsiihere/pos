@@ -6782,6 +6782,15 @@ export const en = {
   'answer.short_owed': '{name} owes it',
   'answer.short_loss': 'Approve as a loss',
   'answer.short_rider': 'The rider',
+  // 12 delivery intake QA — 12 v1.6 §8 (owner QA 2026-12-20)
+  'dl.qa.board': 'board',
+  'dl.qa.total': 'Total',
+  'dl.qa.area_none': 'No area found',
+  'dl.qa.paused_until': 'paused until {t}',
+  'dl.qa.area_paused': 'Deliveries to {area} are paused until {t}. Choose another area.',
+  'dl.qa.bring_change': 'bring change {amount}',
+  'dl.qa.add_to': 'Add to {d}',
+  'dl.qa.open_more': 'Only 3 open deliveries show here. The board has them all.',
 } as const;
 
 export type MessageKey = keyof typeof en;

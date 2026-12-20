@@ -68,6 +68,7 @@ import { DayNotStarted, startDayMode } from './DayNotStarted';
 import { createDayWatch, onDayStartedHere } from './day-open';
 import { phoneBad } from './contact';
 import { DeliveryPanel } from '../delivery/intake/DeliveryPanel';
+import { PausedAreasFeed } from '../delivery/intake/PausedAreas';
 import { useCashPermit, useDeliveryCard } from '../delivery/intake/use-intake';
 import { shortDate } from '../delivery/shared/format';
 import { chargeOf, DELIVERY_START, deliveryMissing, notPrintable, payFirstOf, tenderProblem, type CartDelivery } from '../delivery/shared/intake-model';
@@ -749,6 +750,14 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // 02b-TK C2-1: the takeaway queue rail (its book of tokens, names and phones from this device's frames, R3).
   // BUG-5 (02b v1.0.30 §8): the page's book (one per live bus, emptied at sign-out), never one per mount
   const book = useMemo(() => (order_type === 'takeaway' ? tokenBookOf(shell.live) : null), [shell.live, order_type]);
+  // ⚠️ 12 v1.6 §8 (QA, owner 2026-12-20): delivery = the takeaway screen — its layout (no category rail, the section
+  // chips, the fixed panes), the keyboard search and its keys (F4 Hold, F8 Send & pay, F9 Send), the tk tiles and
+  // sheets; only the token book, the pay resume, the customer display, the top-bar slot, rush and the background send
+  // stay takeaway's (the decision per gate is in the spec note)
+  const tkScreen = order_type === 'takeaway' || order_type === 'delivery';
+  const sentWho = useRef<string | null>(null);
+  // ⚠️ 12 v1.6 §8 (QA item 8, DR-5): the paused areas (Q1), read on the delivery arm only
+  const [pausedAreas, setPausedAreas] = useState<ReadonlyMap<string, number>>(() => new Map());
   const [heldCount, setHeldCount] = useState(0);
   // a Hold that stays on the screen (the Takeaway tab) counts again
   const [heldTick, setHeldTick] = useState(0);
@@ -806,7 +815,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ⚠️ 02b-TK L-CLIENT-6b item 4 (frame TokenAddItems): who the token is, its bill state and its Ready by when Add items began
   const addingInfo = useRef<{ root: string; name: string | null; paid: boolean; promise_ms: number | null } | null>(null);
   useEffect(() => {
-    if (order_type !== 'takeaway') return;
+    if (!tkScreen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'F8' && e.key !== 'F9') return keysRef.current?.(e);
       e.preventDefault();
@@ -814,7 +823,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [order_type]);
+  }, [tkScreen]);
   // hand-overs wait UNDO_MS before MarkServed is sent (frame HandoverUndo); the page hiding or the screen closing sends them
   const handovers = useMemo(
     () =>
@@ -1043,7 +1052,13 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
 
   // (before the config-loading return: hooks run in the same order every render)
   // ⚠️ 12 v1.4 §8 "Delivery — New order": the caller's 13 card by the typed phone and my cash-once permit (#7)
-  const deliveryCard = useDeliveryCard(shell, order_type === 'delivery' && cart.adds_to === undefined ? cart.delivery?.phone : undefined);
+  // ⚠️ 12 v1.6 §8 (QA item 9): the card stays read while adding to one of the caller's open deliveries (its name)
+  const deliveryCard = useDeliveryCard(shell, order_type === 'delivery' ? cart.delivery?.phone : undefined);
+  const deliveryWho = (() => {
+    const typed = cart.delivery?.customer_name?.trim() ?? '';
+    if (typed !== '') return typed;
+    return deliveryCard.kind === 'card' ? deliveryCard.card.name : null;
+  })();
   const setDelivery = (next: CartDelivery) => {
     if (sending.current) return; // the cart is frozen while it is sent
     setCart((c) => ({ ...c, delivery: next }));
@@ -1085,9 +1100,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   const current = category ?? rail[0]?.category_id ?? null;
   // 02b-TK A2 item 2 (frame KeyboardMode): on takeaway a number prefix is the quantity ("4n"); the rest also finds by
   // word starts and initials (keyboard.ts); the tiles show every match
-  const keyQuery = order_type === 'takeaway' ? parseKeyQuery(query) : { qty: null, term: query.trim().toLowerCase() };
+  const keyQuery = tkScreen ? parseKeyQuery(query) : { qty: null, term: query.trim().toLowerCase() };
   const q = keyQuery.term;
-  const keyed = order_type !== 'takeaway' || q === '' ? null : keyMatches(keyEntries(config), q);
+  const keyed = !tkScreen || q === '' ? null : keyMatches(keyEntries(config), q);
   const keyedIds = new Set(keyed?.map((e) => e.id) ?? []);
   const inView = (category_id: string, name: string, id?: string) =>
     q === '' ? category_id === current : name.toLowerCase().includes(q) || (id !== undefined && keyedIds.has(id));
@@ -1122,7 +1137,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         in_cart: variants.reduce((n, v) => n + unitsOf(cart, v.item_id), 0),
         category: catOf(item.category_id),
         // 02b-TK A2 item 3: Half / Full on the tile (takeaway)
-        ...(order_type !== 'takeaway'
+        ...(!tkScreen
           ? {}
           : {
               variants: [...variants].sort((a, b) => a.sort_order - b.sort_order).map((v) => ({ item_id: v.item_id, name: v.variant_name ?? v.name, price_minor: v.price_minor, availability: avail(v.item_id) })),
@@ -1182,7 +1197,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   };
   // 02b-TK A2 item 3 (frame TileStates): Half / Full on the tile, and an off tile's tap says why (never silent)
   const tk: TakeawayTileActions | undefined =
-    order_type !== 'takeaway'
+    !tkScreen
       ? undefined
       : {
           onOff: (name, state, station) => shell.toasts.show({ text: offToast(name, state, station), tone: 'warn' }),
@@ -1203,7 +1218,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   const problems = lineProblems(cart, body, capOf, covered);
   const moved = pv.kind === 'ok' ? pv.moved : new Set<string>();
   // 02b-TK A2 item 5a (frame CartTimeDelta): the line that moved Ready by later says why (takeaway)
-  const delta = order_type === 'takeaway' && pv.kind === 'ok' && body !== null ? pv.delta : null;
+  const delta = tkScreen && pv.kind === 'ok' && body !== null ? pv.delta : null;
   const groups = groupCart(cart, body).map((group) => ({
     group,
     lines: group.lines.map(
@@ -1253,7 +1268,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     order_type === 'delivery' &&
     (!shell.online ||
       (cart.adds_to === undefined &&
-        (deliveryMissing(cart.delivery ?? DELIVERY_START) !== null || notPrintable(cart.delivery ?? DELIVERY_START) !== null || tenderProblem(cart.delivery ?? DELIVERY_START, (total ?? 0) + (deliveryCharge ?? 0)) !== null)));
+        (deliveryMissing(cart.delivery ?? DELIVERY_START) !== null ||
+          (cart.delivery?.area_id !== undefined && pausedAreas.has(cart.delivery.area_id)) || notPrintable(cart.delivery ?? DELIVERY_START) !== null || tenderProblem(cart.delivery ?? DELIVERY_START, (total ?? 0) + (deliveryCharge ?? 0)) !== null)));
   // ⚠️ 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §3.2 step 2b, §8): a pickup the hub refused waits to be changed
   // ⚠️ 02b v1.0.42 DN-2 (D1-42): a FREE table's first Send needs the hub (it opens the table); a table seated meanwhile by
   // someone else stops it — unless our own Send is in flight (its retry returns our order, D32)
@@ -1335,6 +1351,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     // 02b-TK C3-1 (05 B12): money is never queued — Send & pay only for a take-payment holder while the hub is live
     const andPay = opts.pay === true && canPay && shellRef.current.online;
     sending.current = true;
+    // ⚠️ 12 v1.6 §8 (QA items 4, 9 / bug 23): the sent dialog names the caller — typed, or the known customer's card
+    sentWho.current = order_type === 'delivery' ? deliveryWho : null;
     const frozen = round;
     const before = body;
     // ⚠️ 02b-TK L-CLIENT-3 item 2 (02b v1.0.25 §3.2 step 2b; 03c v1.0.16 §3.11, §8 Q-TK-4): every takeaway Send that is
@@ -1865,13 +1883,15 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   const compItLine = cart.lines.find((l) => l.comp_it === true);
   const compItInfo = () => fill(t('compit.cart_info'), { item: config.items.find((i) => i.item_id === compItLine?.item_id)?.name ?? '', table: seat?.name ?? '' });
   // 02b-TK C2-3 (frame TokenAddItems): adding to a sent token says so and its primary is "Add to token 53"
-  const addingTo = order_type === 'takeaway' ? (cart.adds_to ?? null) : null;
-  const addingToken = addingTo === null ? '' : addingTo.token === null ? '—' : String(addingTo.token);
+  // ⚠️ 12 v1.6 §8 (QA item 9): adding to an open delivery says which one — its D-label, the caller, the door time
+  const addingTo = tkScreen ? (cart.adds_to ?? null) : null;
+  const addingToken = addingTo === null ? '' : addingTo.token === null ? '—' : order_type === 'delivery' ? `D${addingTo.token}` : String(addingTo.token);
+  const addingOpen = addingTo === null || deliveryCard.kind !== 'card' ? undefined : deliveryCard.card.open_deliveries?.find((o) => o.order_id === addingTo.order_id);
   // ⚠️ L-CLIENT-6b item 4 (frame TokenAddItems "Add to token 53 · Rs 390"): the amount on the primary
   // ⚠️ 02a v1.1.14 §8 (DN-7): the dine-in Send names the table ("Send to G5"); a free table's Send in flight is "Send again"
   const primary =
     addingTo !== null
-      ? `${t('c.add_to')} ${addingToken}${total !== null && cart.lines.length > 0 ? ` · ${money(total)}` : ''}`
+      ? `${order_type === 'delivery' ? fill(t('dl.qa.add_to'), { d: addingToken }) : `${t('c.add_to')} ${addingToken}`}${total !== null && cart.lines.length > 0 ? ` · ${money(total)}` : ''}`
       : order_type !== 'dine_in' || seat === null
         ? undefined
         : inflight !== null
@@ -1941,7 +1961,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     onSend: () => void onSend(),
     pay: canPay ? { online: shell.online, onSendPay: () => void onSend({ pay: true }) } : undefined,
     checkBill,
-    holdKey: order_type === 'takeaway' && shell.device.type === 'cashier_kiosk' && !shell.phone && !shell.portrait,
+    holdKey: tkScreen && shell.device.type === 'cashier_kiosk' && !shell.phone && !shell.portrait,
     // 02b-TK A2 item 3 (frame HomeRush): ×2 ×4 ×6 ×8 on the open line
     // ⚠️ 02a v1.1.14 §8 (DN-7): and on the dine-in cart
     qchips: order_type !== 'parking',
@@ -1977,10 +1997,23 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     const token = od === undefined ? null : Number(/^D(\d+)/.exec(od.token_label)?.[1] ?? NaN);
     setCart((c) => ({ ...c, adds_to: { order_id, token: token === null || Number.isNaN(token) ? null : token } }));
   };
-  const deliveryPanel =
-    order_type !== 'delivery' || deliveryCfg === null || cart.adds_to !== undefined ? null : (
-      <>
+  // ⚠️ 12 v1.6 §8 (QA, owner 2026-12-20; frames OrderRegular, OrderReadBack): on the kiosk the address part is a
+  // column of its own beside the menu (with Ordered before), once the phone is typed; the cart keeps the caller, the pay
+  // plan, the read-back and the total with Send
+  const addressColumn = order_type === 'delivery' && railVariant === 'column' && cart.adds_to === undefined;
+  // ⚠️ 12 v1.6 §8 (QA item 2): the read-back names every line with its quantity
+  const readBackLines = cart.lines.map((l) => {
+    if (l.deal_id !== undefined) return { qty: l.quantity ?? 1, name: config.deals.find((x) => x.deal_id === l.deal_id)?.name ?? '' };
+    const item = config.items.find((i) => i.item_id === l.item_id);
+    const v = item?.variant_name ?? null;
+    return { qty: l.quantity ?? 1, name: item === undefined ? '' : v !== null && !item.name.includes(v) ? `${item.name} ${v}` : item.name };
+  });
+  const deliveryPanelOf = (part: 'all' | 'address' | 'order') =>
+    deliveryCfg === null ? null : (
         <DeliveryPanel
+          part={part}
+          paused={pausedAreas}
+          lines={readBackLines}
           value={cart.delivery ?? DELIVERY_START}
           cfg={deliveryCfg}
           card={deliveryCard}
@@ -1996,6 +2029,11 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           rush={readRushOverride(DELIVERY_RUSH_KEY) === true}
           timeText={(ms) => timeText(ms, utcOffsetMs)}
         />
+    );
+  const deliveryPanel =
+    order_type !== 'delivery' || deliveryCfg === null || cart.adds_to !== undefined ? null : (
+      <>
+        {deliveryPanelOf(addressColumn ? 'order' : 'all')}
         {!shell.online && (
           <p className="fld__e" role="status" data-delivery-offline="">
             {t('dl.offline')}
@@ -2025,7 +2063,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     order_type === 'delivery' ? (
       <>
         {deliveryPanel}
-        {cart.adds_to === undefined && pastOrders(cart.delivery?.phone)}
+        {cart.adds_to === undefined && !addressColumn && pastOrders(cart.delivery?.phone)}
         {/* ⚠️ 12 v1.4 §8 "deliver at": the takeaway time row; its time is the door time (deliver_at_ms) */}
         {cart.adds_to === undefined && (
           <PickupRow
@@ -2132,7 +2170,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   };
   keysRef.current = (e: KeyboardEvent) => {
     // ⚠️ 05 v1.0.81 QA21-33: Ctrl+A on the screen (no field, no layer over it) selects the search's text, never the page
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.defaultPrevented && e.key.toLowerCase() === 'a' && order_type === 'takeaway') {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.defaultPrevented && e.key.toLowerCase() === 'a' && tkScreen) {
       const at = e.target instanceof Element ? e.target : null;
       if (!editable(at) && !overlay && searchRef.current !== null && (at === null || at === document.body || (rootRef.current?.contains(at) ?? false))) {
         e.preventDefault();
@@ -2160,9 +2198,14 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       e.preventDefault();
       return setOpenToken(null);
     }
+    if (e.key === 'F3' && order_type === 'delivery') {
+      e.preventDefault();
+      return overlay ? undefined : navigate(backTo);
+    }
     if (e.key === 'F4' || e.key === 'F2') {
       e.preventDefault();
       if (overlay) return;
+      if (e.key === 'F2' && order_type === 'delivery') return;
       // ⚠️ 05a v1.0.12 OT-1 (02a-DINE U2): a dine-in-only device starts no takeaway
       if (e.key === 'F2') return dineOnlyDevice ? undefined : newTakeaway();
       if (openToken === null && cart.lines.length > 0) void onHold();
@@ -2180,7 +2223,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     setSel(0);
   };
   const onSearchKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (order_type !== 'takeaway') return;
+    if (!tkScreen) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       setSel(Math.max(0, Math.min(suggestions.length - 1, chosen + (e.key === 'ArrowDown' ? 1 : -1))));
@@ -2210,15 +2253,15 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
             ref={searchRef}
             type="search"
             value={query}
-            placeholder={t(order_type === 'takeaway' ? 'm.search' : 'menu.search')}
-            aria-label={t(order_type === 'takeaway' ? 'm.search' : 'menu.search')}
+            placeholder={t(tkScreen ? 'm.search' : 'menu.search')}
+            aria-label={t(tkScreen ? 'm.search' : 'menu.search')}
             onChange={(e) => {
               setQuery(e.target.value);
               setSel(0);
             }}
             onKeyDown={onSearchKey}
           />
-          {order_type === 'takeaway' && kiosk && kbd('/')}
+          {tkScreen && kiosk && kbd('/')}
         </label>
         {/* ⚠️ 02b v1.0.30 QK-7, v1.0.33 QR3-4 (BUG-24): "999n" adds 99 and says so — for any quantity over 99 ("999" with
             no suggestion yet too), outside the suggestion list */}
@@ -2261,17 +2304,18 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         )}
       </div>
       {/* L-CLIENT-6a item 2 (frames HomeKiosk, HomeRush): the takeaway's sections are a chip row on every device */}
-      {(book !== null || shell.phone || shell.portrait) && <MenuPills categories={rail} current={current} onPick={setCategory} />}
+      {(tkScreen || shell.phone || shell.portrait) && <MenuPills categories={rail} current={current} onPick={setCategory} />}
       <MenuTiles
         tiles={tiles}
         onTap={onTap}
         tk={tk}
         rush={dense}
-        wait={order_type === 'takeaway' ? (shell.online ? 'live' : 'offline') : undefined}
+        wait={tkScreen ? (shell.online ? 'live' : 'offline') : undefined}
       />
-      {order_type === 'takeaway' && kiosk && (
+      {tkScreen && kiosk && (
         <div className="tk-hint">
-          {kbd('/')} {t('m.keys')}: {kbd('4n')} {kbd('Enter')} · {kbd('F2')} {t('ctx.new')} ·{' '}
+          {/* ⚠️ 12 v1.6 §8 (QA): a delivery has no F2 (a new delivery starts from the board); F3 opens the board */}
+          {kbd('/')} {t('m.keys')}: {kbd('4n')} {kbd('Enter')} · {order_type === 'delivery' ? <>{kbd('F3')} {t('dl.qa.board')}</> : <>{kbd('F2')} {t('ctx.new')}</>} ·{' '}
           {canPay && (
             <>
               {kbd('F8')} {t('c.send_pay')} · {kbd('F9')} {t('c.send_later')} ·{' '}
@@ -2369,6 +2413,15 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
               </>
             )}
             {adding !== null && <> · {t(adding.paid ? 'q.paid' : 'q.due')}</>}
+            {order_type === 'delivery' && deliveryWho !== null && (
+              <>
+                {' · '}
+                <b data-adding-who="">
+                  <bdi>{deliveryWho}</bdi>
+                </b>
+              </>
+            )}
+            {order_type === 'delivery' && addingOpen !== undefined && <> · {fill(t('dl.v15.door_by'), { time: timeText(addingOpen.promised_at, utcOffsetMs) })}</>}
             {/* frame TokenAddItems "Ready by #53: 1:31 PM → 1:33 PM": the token's time before and with these items */}
             {adding?.promise_ms != null && ready !== null && ready > adding.promise_ms && (
               <small className="tk-banner__delta">
@@ -2420,7 +2473,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     // 02b-TK C1-4: an edited line's sheet offers Remove (Save changes is the sheets' primary)
     const onRemove = editing === null ? {} : { onRemove: () => (setCart((c) => removeLine(c, editing.key)), setSheet(null)) };
     // ⚠️ 02b-TK L-CLIENT-6b item 3: the takeaway screen's sheets as the frames draw them (ItemSheet, DealSheet)
-    const common = { config, inputs, dayOpen: !dayNotOpen, unitOf, sheet: sheetAsBottom, newKey, onAdd, onClose: closeSheet, ...onRemove, ...(order_type === 'takeaway' ? { look: 'tk' as const } : {}) };
+    const common = { config, inputs, dayOpen: !dayNotOpen, unitOf, sheet: sheetAsBottom, newKey, onAdd, onClose: closeSheet, ...onRemove, ...(tkScreen ? { look: 'tk' as const } : {}) };
     // O15: what is left for this line once the cart's other lines of the item are counted
     const sheetCap = (item_id: string) => {
       const cap = capOf(item_id);
@@ -2466,6 +2519,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     send === null ? null : (
       <SendDialog
         view={send}
+        {...(order_type === 'delivery' ? { who: sentWho.current } : {})}
         config={config}
         order_type={order_type}
         utcOffsetMs={utcOffsetMs}
@@ -2526,7 +2580,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
 
   if (shell.phone || shell.portrait) {
     return (
-      <div className={book === null ? "col grow order order--phone" : "col grow order order--phone order--tk-phone"} dir={ur ? 'rtl' : 'ltr'} ref={rootRef}>
+      <div className={tkScreen ? 'col grow order order--phone order--tk-phone' : 'col grow order order--phone'} dir={ur ? 'rtl' : 'ltr'} ref={rootRef}>
+        {order_type === 'delivery' && <PausedAreasFeed onChange={setPausedAreas} />}
         {banners}
         <div className="ptabs">
           <button type="button" aria-pressed={tab === 'menu'} onClick={() => setTab('menu')}>
@@ -2600,11 +2655,20 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   }
   return (
     <div className="col grow order" dir={ur ? 'rtl' : 'ltr'} ref={rootRef}>
+      {order_type === 'delivery' && <PausedAreasFeed onChange={setPausedAreas} />}
       {banners}
-      <div className={['osc', book && 'osc--tk', dense && 'osc--rush', tabletTakeaway && 'osc--tk-tablet'].filter(Boolean).join(' ')}>
+      <div className={['osc', tkScreen && 'osc--tk', order_type === 'delivery' && 'osc--dl', dense && 'osc--rush', tabletTakeaway && 'osc--tk-tablet'].filter(Boolean).join(' ')}>
         {/* 02b-TK C2-1 (frames HomeKiosk, QueueTablet): kiosk queue rail | menu | cart; a tablet's ready strip over the menu */}
         {railVariant === 'column' && queueRail('column')}
-        {book === null && <MenuRail categories={rail} current={current} onPick={setCategory} />}
+        {addressColumn && cart.delivery?.phone !== undefined && (
+          <aside className="tk-q dl-addr" data-address-column="">
+            <div className="tk-q__scroll">
+              {deliveryPanelOf('address')}
+              {pastOrders(cart.delivery.phone)}
+            </div>
+          </aside>
+        )}
+        {!tkScreen && <MenuRail categories={rail} current={current} onPick={setCategory} />}
         {tabletTakeaway ? (
           <div className="tk-mid">
             {queueRail('strip')}
@@ -2613,7 +2677,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         ) : (
           menu
         )}
-        <Cart {...cartProps} customer={customer} overlay={payView(false)} itemsLabel={order_type === 'takeaway'} {...(order_type === 'delivery' && cart.adds_to === undefined ? { deliveryLine: { charge_minor: deliveryCharge } } : {})} />
+        <Cart {...cartProps} customer={customer} overlay={payView(false)} itemsLabel={tkScreen} {...(order_type === 'delivery' && cart.adds_to === undefined ? { deliveryLine: { charge_minor: deliveryCharge } } : {})} />
       </div>
       {draftBack}
       {sheetView}

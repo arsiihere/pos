@@ -95,7 +95,8 @@ function harness(o: { answer?: (p: SubmitOrderPayload) => Promise<Answer>; previ
 }
 
 const tile = (m: ReturnType<typeof mount>, name: string) => m.container.querySelector<HTMLElement>(`.mi[aria-label="${name}"]`)!;
-const pick = (m: ReturnType<typeof mount>, category: string) => m.click([...m.container.querySelectorAll<HTMLElement>('.cats .cat')].find((b) => (b.textContent ?? '').includes(category))!);
+// ⚠️ 12 v1.6 §8 (QA, owner 2026-12-20): delivery = the takeaway screen — its sections are the chip row (no category rail)
+const pick = (m: ReturnType<typeof mount>, category: string) => m.click([...m.container.querySelectorAll<HTMLElement>('.pills .pill')].find((b) => (b.textContent ?? '').includes(category))!);
 const tick = async (ms = 400) => {
   await act(async () => {
     vi.advanceTimersByTime(ms);
@@ -236,6 +237,79 @@ describe('[12 v1.5 DR-12, 02b §6.18b] Repeat an old order on the delivery order
     expect(lines).toHaveLength(1); // the off-menu line stays out
     expect(lines[0]!.textContent).toContain('Naan');
     expect(lines[0]!.textContent).toContain('4');
+    m.unmount();
+  });
+});
+
+// ⚠️ 12 v1.6 §8 (QA, owner 2026-12-20: "the delivery screen uses dine-in, not takeaway — that's wrong"; bugs 3, 8, 9,
+// 14, 23, 24): delivery is the takeaway order screen with the delivery block fitted in.
+describe('[12 v1.6 §8 QA] delivery = the takeaway order screen', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }));
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+    nav.to = [];
+  });
+  const key = (k: string) => act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })));
+  const known = {
+    customer_id: 'C1',
+    contact_visible: true,
+    name: 'QA Two',
+    phones: [{ phone: '03001234567', is_primary: true, typed_by_you: false }],
+    addresses: [{ address_id: 'AD1', label: 'home', area_id: 'A1', area_name: 'Lake City', address_text: 'House 9, Lane 2', landmark: null, last_used_at: 0 }],
+    blacklist: { blacklisted: false, open_entries: 0, last_at: null, entries: [] },
+    tags: [],
+    archived: false,
+  };
+  const knownCaller = (h: ReturnType<typeof harness>) => {
+    (h.shell as unknown as { api: { query(path: string): Promise<unknown> } }).api.query = async (path: string) => {
+      h.queries.push(path);
+      return path.startsWith('/queries/customer-by-phone') ? { ok: true, data: { customer: known } } : { ok: false, error: { kind: 'network' } };
+    };
+  };
+
+  it('the takeaway shell: chip row (no category rail), the keyboard search with its keys, the takeaway panes', async () => {
+    const h = harness();
+    const m = h.render();
+    await flush();
+    expect(m.container.querySelector('.osc.osc--tk.osc--dl')).not.toBeNull();
+    expect(m.container.querySelector('.cats')).toBeNull();
+    expect(m.container.querySelector('.pills')).not.toBeNull();
+    expect(m.container.querySelector('.tk-kbd')).not.toBeNull();
+    expect(m.container.querySelector('.tk-hint')?.textContent).toContain('F3');
+    m.unmount();
+  });
+
+  it('bug 7 + 14 + 9: a known caller’s saved address is picked; F9 sends; the sent dialog names the caller (no stray dot)', async () => {
+    const h = harness({ answer: async () => ({ status: 'sent', result: { order_id: 'O1', token: 41, groups: [], lines: [], ready_at_ms: null, delivery: { token_label: 'D41', charge_minor: 10_000, promised_at: T + HOUR, address_saved: false } } }) as Answer });
+    knownCaller(h);
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    expect(m.container.querySelector<HTMLInputElement>('input[name="delivery_address"]')?.checked).toBe(true);
+    expect(sendBtn(m)?.disabled).toBe(false);
+    key('F9');
+    await flush();
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]!.payload).toMatchObject({ delivery: { address_id: 'AD1', area_id: 'A1' } });
+    expect(m.text()).toContain('QA Two');
+    m.unmount();
+  });
+
+  it('bug 9: F4 holds a delivery draft', async () => {
+    const h = harness();
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    key('F4');
+    await flush();
+    expect((await h.drafts.list('DV1', 'ST1')).filter((d) => d.held)).toHaveLength(1);
     m.unmount();
   });
 });

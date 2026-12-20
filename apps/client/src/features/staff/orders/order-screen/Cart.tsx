@@ -413,12 +413,38 @@ function ReadyPanel(p: CartProps & { hideTime?: boolean }) {
         </div>
       </div>
       )}
-      <div className="tk-total">
-        <span data-items-label="">{t('cart.items_label')}</span>
-        <strong className="money" dir={MONEY_DIR}>
-          {p.total_minor === null ? '—' : money(p.total_minor)}
-        </strong>
-      </div>
+      {p.deliveryLine === undefined ? (
+        <div className="tk-total">
+          <span data-items-label="">{t('cart.items_label')}</span>
+          <strong className="money" dir={MONEY_DIR}>
+            {p.total_minor === null ? '—' : money(p.total_minor)}
+          </strong>
+        </div>
+      ) : (
+        // ⚠️ 12 v1.6 §8 (QA, owner 2026-12-20: delivery = the takeaway screen): Items, Delivery and the total due
+        <div className="tk-total tk-total--dl" data-dl-tot="">
+          <div className="tk-row" data-delivery-items="">
+            <span data-items-label="">{t('cart.items_label')}</span>
+            <span className="money" dir={MONEY_DIR}>
+              {p.total_minor === null ? '—' : money(p.total_minor)}
+            </span>
+          </div>
+          {p.deliveryLine.charge_minor !== null && (
+            <div className="tk-row" data-delivery-line="">
+              <span>{t('dl.v15.delivery_line')}</span>
+              <span className="money" dir={MONEY_DIR}>
+                {p.deliveryLine.charge_minor === 0 ? t('dl.charge_free') : money(p.deliveryLine.charge_minor)}
+              </span>
+            </div>
+          )}
+          <div className="tk-row tk-total__due">
+            <span>{t('dl.qa.total')}</span>
+            <strong className="money" dir={MONEY_DIR} data-delivery-total="">
+              {p.total_minor === null ? '—' : money(p.total_minor + (p.deliveryLine.charge_minor ?? 0))}
+            </strong>
+          </div>
+        </div>
+      )}
     </>
   );
 }

@@ -560,6 +560,22 @@ Permit misuse → `409 DELIVERY_PERMIT_INVALID { alert_id, reason: 'used' | 'oth
 
 ## §8. Client contract
 
+> **⚠️ v1.6 (QA, owner 2026-12-20): delivery = the takeaway screen.** Owner after the manual QA: "the delivery screen uses dine-in, not takeaway — that's wrong" (screenshot: category rail, menu card grid, the whole intake crammed in the narrow cart, which could not scroll — QA bug 3). The delivery order screen is the **takeaway order screen** with the delivery block fitted in (frames OrderNew, OrderRegular, OrderReadBack): on the kiosk the address part (Deliver to, area finder, house, landmark, Ordered before) is a column of its own in the queue rail's place once a phone is typed; the cart keeps the caller, the pay plan, the read-back and the lines, and its foot (Items · Delivery · Total, Hold, Send) stays in view at every size. Per gate of the order screen (`OrderScreen.tsx`, `order_type === 'takeaway'`):
+>
+> | Gate | Delivery | Why |
+> |---|---|---|
+> | Layout (`osc--tk`, no category rail, section chip row, tk tiles with Half / Full, tk sheets, eta delta on a line) | takeaway | owner ruling |
+> | Keyboard search (`4n`, word starts, `/`, arrows, Ctrl+A) | takeaway | owner ruling |
+> | F4 Hold, F8 Send & pay, F9 Send | takeaway (QA bugs 9, 24) | v1.5 §8 Hold row; Send & pay only for a pay-first delivery (canPay) |
+> | F2 new order | **none** — F3 opens the Delivery board | a new delivery starts from the board (phone first) |
+> | Token book / queue rail | **no** — the address column takes its place | D-tokens live on the board |
+> | Pay resume after reload, customer-display mirror | **no** | takeaway-only (02b-TK); the customer display shows no delivery |
+> | Rush (takeaway count), background send, token slip at Send | **no** | delivery rush is its own setting (DR-14); the rider slip prints at dispatch, not at Send |
+> | Pickup / ready-later row | the deliver-at row (v1.4) | as before |
+> | Adding to an open delivery | the takeaway addition banner, naming D-number, caller and door time; primary "Add to D12" (QA bug 23) | |
+>
+> Also from the QA round (owner 2026-12-20): the read-back names every line with its quantity, the charge (or "free") and the change to bring (bug 6); a known caller's last-used saved address is picked with its area, its landmark shown (bug 7); a held delivery reads "Delivery · caller · area" with items + charge and the board shows "Held · n" (bug 8); the area finder lists its matches as buttons and says "No area found" (bug 10); a paused area (Q1 `paused_areas`) says until when and cannot be picked — the hub still refuses (bug 19); at the card's cap of 3 open deliveries the panel says the board has them all (bug 23); **the hub names a repeat caller:** a delivery root with no typed name takes the known customer's saved name into `OrderContactSet` (0 statements — the customer is already read; bug 14).
+
 > **⚠️ v1.5 (owner 2026-12-20):** the design is the owner's canvas "Delivery and Customers" (77 frames, 8 pages), mapped in `docs/design/handoff/12/` (README + three gap files with a Reuse column). That replaces the `12-delivery/` hand-off named below. **Reuse first** (owner 2026-12-20): the order screen's delivery arm, the queue rail, rush, masking, slips, pay panel, held drafts and the 5 s undo are the takeaway ones with a `delivery` arm (a prop or an `order_type` case, never a copy); the rider cash parts are the desk's (note pad extracted as a shared `NoteCount`). Screens and their data (task 11b):
 >
 > | Screen (canvas page) | Data | Notes |

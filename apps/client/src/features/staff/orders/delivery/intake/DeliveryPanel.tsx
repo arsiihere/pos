@@ -7,7 +7,8 @@ import { waitingForText } from '../../../../alerts/waiting-for';
 import { MONEY_DIR, money } from '../../money';
 import { phoneBad } from '../../order-screen/contact';
 import { DELIVERY_SLOW_KITCHEN_MS_DEFAULT } from '@pos/events';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import '../../../../../../../../packages/ui-kit/components/staff-12-delivery-intake.css';
 import { ADDRESS_MAX, areaMatches, changeToBring, chargeOf, deliveryMissing, LANDMARK_MAX, longerThanUsual, minOrderShortOf, NOTE_MAX, notPrintable, openDeliveryAction, payFirstOf, readBackOf, tenderPresets, tenderProblem, type CartAddress, type CartDelivery } from '../shared/intake-model';
 
 // ⚠️ 12 v1.4 §8 "Delivery — New order" (task 11; frames OrderNew, OrderRegular, OrderNewCustomer, OrderPayFirst,
@@ -55,9 +56,19 @@ export interface DeliveryPanelProps {
   /** the order screen's rush (the Delivery screen's override) */
   rush?: boolean | undefined;
   timeText?: ((ms: number) => string) | undefined;
+  /** ⚠️ 12 v1.6 §8 (QA, owner 2026-12-20; frames OrderRegular, OrderReadBack): on the kiosk the address part (Deliver
+   *  to, the area, the house) is its own column beside the menu and the order part (caller, pay, read-back) sits in
+   *  the cart; elsewhere both in the cart ('all') */
+  part?: 'all' | 'address' | 'order' | undefined;
+  /** ⚠️ 12 v1.6 §8 (QA item 8; DR-5 Q1 `paused_areas`): area id → paused until (ms); such an area can't be picked */
+  paused?: ReadonlyMap<string, number> | undefined;
+  /** ⚠️ 12 v1.6 §8 (QA item 2): the cart's lines for the read-back ("2× Naan") */
+  lines?: ReadonlyArray<{ qty: number; name: string }> | undefined;
 }
 
 const LABELS = ['home', 'office', 'other'] as const;
+/** 13 v1.2 DR-11: the card carries at most 3 open deliveries */
+const OPEN_CAP = 3;
 const MISSING_KEY: Record<NonNullable<ReturnType<typeof deliveryMissing>>, MessageKey> = { phone: 'dl.missing.phone', area: 'dl.missing.area', address: 'dl.missing.address' };
 
 export function DeliveryPanel(p: DeliveryPanelProps) {
@@ -91,6 +102,9 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
           pay_plan: payFirst ? 'prepaid' : d.pay_plan,
           total_minor: due,
           door_ms: p.promise?.door_ms ?? null,
+          lines: p.lines,
+          charge_minor: charge,
+          change_minor: tender === null ? change : null,
         });
   const NotPrintable = ({ field }: { field: NonNullable<typeof badText> }) =>
     badText !== field ? null : (
@@ -105,16 +119,29 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
     void _drop;
     p.onChange(a === undefined ? rest : { ...rest, address: a });
   };
+  const pausedUntil = (area_id: string | null | undefined) => (area_id == null ? undefined : p.paused?.get(area_id));
   const pickSaved = (address_id: string, area_id: string | null) => {
-    // the saved address's area, when it is still on the list (else the cashier chooses one)
-    const area = areas.find((a) => a.area_id === area_id)?.area_id;
+    // the saved address's area, when it is still on the list and not paused (else the cashier chooses one)
+    const area = pausedUntil(area_id) === undefined ? areas.find((a) => a.area_id === area_id)?.area_id : undefined;
     const { area_id: _a, ...rest } = d;
     void _a;
     p.onChange({ ...rest, address: { kind: 'saved', address_id }, ...(area === undefined ? {} : { area_id: area }) });
   };
+  // ⚠️ 12 v1.6 §8 (QA item 3, owner 2026-12-20; 12 §8 "saved address or a new one": the saved address is picked and
+  // the area comes from it): a known caller with saved addresses and none chosen yet gets the last used one picked
+  const part0 = p.part ?? 'all';
+  const firstSaved = card === null || d.address !== undefined ? null : ([...card.addresses].sort((a, b) => b.last_used_at - a.last_used_at)[0] ?? null);
+  useEffect(() => {
+    if (part0 === 'order' || firstSaved === null || p.disabled) return;
+    pickSaved(firstSaved.address_id, firstSaved.area_id);
+  }, [firstSaved?.address_id, part0]); // once per caller's card (the address it picks)
   const blacklistWhy = card === null ? '' : card.blacklist.entries.map((e) => `${t(`dl.reason.${e.reason}` as MessageKey)} ${p.dateText(e.at)}`).join(' · ');
+  const part = part0;
+  const showO = part !== 'address';
+  const showA = part !== 'order';
   return (
-    <div className="dl-intake" data-delivery-panel="">
+    <div className={`dl-intake dl-intake--${part}`} data-delivery-panel={part === 'address' ? 'address' : ''}>
+      {showO && <>
       {d.phone === undefined && <p className="muted">{t('dl.ask_who')}</p>}
       <div className="cust duo">
         <label className="fld">
@@ -182,6 +209,12 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
           )}
         </div>
       ))}
+      {/* ⚠️ 12 v1.6 §8 (QA item 9; 13 v1.2 DR-11 caps the card at 3): at the cap the cashier is told there may be more */}
+      {(card?.open_deliveries?.length ?? 0) >= OPEN_CAP && (
+        <small className="muted" data-open-more="">
+          {t('dl.qa.open_more')}
+        </small>
+      )}
 
       {blacklisted && (
         <div className="tk-banner tk-banner--warn" role="status" data-pay-first="">
@@ -210,7 +243,9 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
           )}
         </div>
       )}
+      </>}
 
+      {showA && <>
       <fieldset className="fld" data-deliver-to="">
         <legend className="fld__l">{t('dl.deliver_to')}</legend>
         {card !== null &&
@@ -219,7 +254,15 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
               <input type="radio" name="delivery_address" checked={d.address?.kind === 'saved' && d.address.address_id === a.address_id} disabled={p.disabled} onChange={() => pickSaved(a.address_id, a.area_id)} />
               <span>
                 <b dir="auto">{a.area_name ?? areaName(a.area_id) ?? ''}</b> <span dir="auto">{a.address_text}</span>
+                {/* ⚠️ 12 v1.6 §8 (QA bug 7): the saved line shows its landmark too */}
+                {a.landmark != null && a.landmark !== '' && (
+                  <span dir="auto" data-saved-landmark="">
+                    {' · '}
+                    {a.landmark}
+                  </span>
+                )}
                 <small className="muted"> · {fill(t('dl.last_used'), { date: p.dateText(a.last_used_at) })}</small>
+                {pausedUntil(a.area_id) !== undefined && <small className="dl-paused" data-area-paused={a.area_id ?? ''}>{` · ${fill(t('dl.qa.paused_until'), { t: timeOf(pausedUntil(a.area_id)!) })}`}</small>}
               </span>
             </label>
           ))}
@@ -236,6 +279,28 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
           <input className="inp" name="delivery_area_search" dir="ltr" autoComplete="off" placeholder={t('dl.v15.area_search_ph')} value={areaQ} disabled={p.disabled} onChange={(e) => setAreaQ(e.target.value)} />
         </label>
       )}
+      {/* ⚠️ 12 v1.6 §8 (QA item 7): the matches show as the cashier types — a tap picks one; nothing found says so */}
+      {(typing !== null || (d.address?.kind === 'saved' && d.area_id === undefined)) && areaQ.trim() !== '' && (
+        found.length === 0 ? (
+          <small className="muted" role="status" data-area-none="">
+            {t('dl.qa.area_none')}
+          </small>
+        ) : (
+          <ul className="dl-found" data-area-found="">
+            {found.map((a) => {
+              const until = pausedUntil(a.area_id);
+              return (
+                <li key={a.area_id}>
+                  <button type="button" className="btn" data-area-pick={a.area_id} aria-pressed={d.area_id === a.area_id} disabled={p.disabled || until !== undefined} onClick={() => set({ area_id: a.area_id })}>
+                    {a.name}
+                    {until !== undefined && <small className="dl-paused" data-area-paused={a.area_id}>{` · ${fill(t('dl.qa.paused_until'), { t: timeOf(until) })}`}</small>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )
+      )}
       {(typing !== null || (d.address?.kind === 'saved' && d.area_id === undefined)) && (
         <label className="fld">
           <span className="fld__l">{t('dl.area')}</span>
@@ -243,13 +308,23 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
             <option value="" disabled>
               {t('dl.area_pick')}
             </option>
-            {found.map((a) => (
-              <option key={a.area_id} value={a.area_id}>
-                {a.name}
-              </option>
-            ))}
+            {found.map((a) => {
+              const until = pausedUntil(a.area_id);
+              // ⚠️ 12 v1.6 §8 (QA item 8, DR-5): a paused area says until when and can't be picked (the hub still refuses)
+              return (
+                <option key={a.area_id} value={a.area_id} disabled={until !== undefined} data-paused={until === undefined ? undefined : ''}>
+                  {until === undefined ? a.name : `${a.name} · ${fill(t('dl.qa.paused_until'), { t: timeOf(until) })}`}
+                </option>
+              );
+            })}
           </select>
         </label>
+      )}
+      {pausedUntil(d.area_id) !== undefined && (
+        <span className="fld__e" role="alert" data-chosen-paused="">
+          <Ico name="warn" />
+          {fill(t('dl.qa.area_paused'), { area: areaName(d.area_id) ?? '', t: timeOf(pausedUntil(d.area_id)!) })}
+        </span>
       )}
       {typing !== null && (
         <>
@@ -286,7 +361,9 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
           </label>
         </>
       )}
+      </>}
 
+      {showO && <>
       <div className="seg" role="group" aria-label={t('dl.pay')} data-pay-plan="">
         <button type="button" className="btn" aria-pressed={d.pay_plan === 'cod' && !payFirst} disabled={p.disabled || payFirst} onClick={() => set({ pay_plan: 'cod' })}>
           {t('dl.cod')}
@@ -369,7 +446,12 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
           <b>{t('dl.v15.read_back')}</b>
           <span dir="auto">
             {readBack.who === null ? '' : `${readBack.who}, `}
-            {readBack.where}. {money(readBack.total_minor)} {t(readBack.how === 'cash' ? 'dl.v15.cash' : 'dl.v15.paid_first')}
+            {readBack.where}.{' '}
+            {/* ⚠️ 12 v1.6 §8 (QA items 2, 6): the whole order — the lines, the charge, the change to bring */}
+            {readBack.items !== undefined && readBack.items !== '' && <span data-read-back-items="">{`${readBack.items}. `}</span>}
+            {readBack.charge_minor !== undefined && <span data-read-back-charge="">{`${t('dl.v15.delivery_line')} ${readBack.charge_minor === 0 ? t('dl.charge_free') : money(readBack.charge_minor)}. `}</span>}
+            {money(readBack.total_minor)} {t(readBack.how === 'cash' ? 'dl.v15.cash' : 'dl.v15.paid_first')}
+            {readBack.change_minor !== undefined && <span data-read-back-change="">{`, ${fill(t('dl.qa.bring_change'), { amount: money(readBack.change_minor) })}`}</span>}
             {readBack.door_ms === null ? '' : `, ${fill(t('dl.v15.door_by'), { time: timeOf(readBack.door_ms) })}`}.
           </span>
           {p.promise != null && p.promise.kitchen_ms !== null && (
@@ -384,6 +466,7 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
           {t(MISSING_KEY[missing])}
         </small>
       )}
+      </>}
     </div>
   );
 }

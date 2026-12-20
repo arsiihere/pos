@@ -4497,4 +4497,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'answer.short_owed': '{name} کے ذمے',
   'answer.short_loss': 'نقصان کے طور پر منظور',
   'answer.short_rider': 'رائیڈر',
+  // 12 delivery intake QA — 12 v1.6 §8 (owner QA 2026-12-20)
+  'dl.qa.board': 'بورڈ',
+  'dl.qa.total': 'کل',
+  'dl.qa.area_none': 'کوئی علاقہ نہیں ملا',
+  'dl.qa.paused_until': '{t} تک بند',
+  'dl.qa.area_paused': '{area} میں ڈیلیوری {t} تک بند ہے۔ کوئی اور علاقہ چنیں۔',
+  'dl.qa.bring_change': '{amount} کا کھلا ساتھ لائیں',
+  'dl.qa.add_to': '{d} میں شامل کریں',
+  'dl.qa.open_more': 'یہاں صرف 3 کھلی ڈیلیوریاں دکھتی ہیں۔ بورڈ پر سب ہیں۔',
 };
