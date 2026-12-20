@@ -751,6 +751,20 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     expect(after.bill_print_jobs - before.bill_print_jobs).toBe(0);
   });
 
+  it('[⚠️ 12 v1.6 S-4] [05 B-1] print_receipt: false after a restore floor of 9 000 → invoice 9 001 (nextInvoiceNumber)', async () => {
+    await start();
+    hub.clock.advance(1_000);
+    const now = hub.clock.branchNow();
+    hub.deps.writer.run((tx) =>
+      tx.append([{ stream_type: 'hub', stream_id: tx.branchId, event_type: 'AdvanceInvoiceNumbers', schema_version: 1, payload: { reason: 'restore', floors: { sale: 9_000, credit: 0 } }, occurred_at: now, actor_id: 'S_ADMIN', device_id: 'hub' }]),
+    );
+    const o = takeaway(2, 'TKF');
+    await pay(cashier.who, { order_id: o.order_id }, 1, 'card', 6_300);
+    const r = await close(cashier.who, { bill_ref: { order_id: o.order_id }, split_no: 1, expected_total_minor: 6_300, print_receipt: false });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(invoiceOf(r)).toMatchObject({ number: 9_001 });
+  });
+
   // ⚠️ 05 v1.0.41 DB-2 (3): re-stated for pro rata (was: the cash rate on the whole, 1,462.00)
   it('[05 G-27] card + cash on one split: invoice payment_class mixed, each part taxed at its own rate (pro rata)', async () => {
     await start();
@@ -1338,7 +1352,8 @@ describe('[05 #35, §6.12 Statements] CloseSplit — no printer; statements fixe
     // billPrinterFor, the post-fold read, printDocument (2), bill_print_jobs = 13 (§6.12: ≤ 18, fixed)
     // ⚠️ 08c §4.5 Q-2 (05 v1.0.78 §6.12 Statements): + 1 handler read of 08c's bill-close appender (registered by the test
     // hub as by the boot) at the last split → 14; an earlier split stays 13. Its folds are outside this count.
-    expect(counts).toEqual([14, 14]);
+    // ⚠️ 05 v1.0.97 B-1 (pin): + 1, nextInvoiceNumber's floor read → 15 (an earlier split 14)
+    expect(counts).toEqual([15, 15]);
   });
 });
 

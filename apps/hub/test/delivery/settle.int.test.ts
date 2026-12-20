@@ -305,6 +305,46 @@ describe('[12 tests 31, 41, 46] [S-1, S-2, S-5] refusals; nothing written', () =
   });
 });
 
+// ⚠️ lead condition 2026-12-20 (05 v1.0.97 B-1): every close path of 12 takes its number from `nextInvoiceNumber`, so
+// a settle close and a zero-due settle close are never numbered below a restored floor.
+function floorSale(sale: number): void {
+  h.hub.clock.advance(1_000);
+  const now = h.hub.clock.branchNow();
+  h.hub.deps.writer.run((tx) =>
+    tx.append([{ stream_type: 'hub', stream_id: tx.branchId, event_type: 'AdvanceInvoiceNumbers', schema_version: 1, payload: { reason: 'restore', floors: { sale, credit: 0 } }, occurred_at: now, actor_id: 'S_ADMIN', device_id: 'hub' }]),
+  );
+}
+const numbersOf = (r: { events: Array<{ event_type: string; payload: unknown }> }) => r.events.filter((e) => e.event_type === 'InvoiceIssued').map((e) => (e.payload as { number: number }).number);
+
+describe('[05 B-1] [12 S-4, test 50] SettleRider invoice numbers stay above the floor', () => {
+  it('a settle close of two keys after a restore floor of 5 000 → 5 001, 5 002', async () => {
+    await shift();
+    floorSale(5_000);
+    const a = await bag();
+    const b = await bag();
+    ok(await dispatch([a.order_id, b.order_id]));
+    const r = ok(await settle({ order_ids: [a.order_id, b.order_id], given_minor: due(a.order_id) + due(b.order_id) }));
+    expect(numbersOf(r)).toEqual([5_001, 5_002]);
+  });
+
+  it('a zero-due (fully comped) key settled with no payment line → numbered above the floor', async () => {
+    await shift();
+    const a = await bag();
+    const trip_id = ulid();
+    ok(await dispatch([a.order_id], { trip_id }));
+    ok(await h.call(dispatcher(), 'MarkDeliveryDelivered', { order_id: a.order_id, trip_id }));
+    const comp = ok(await h.call(dispatcher(), 'CompLine', { order_item_id: a.line, units: 1, reason_code: 'quality' }));
+    const comp_alert = comp.result!['alert_id'] as string | undefined;
+    if (comp_alert !== undefined) ok(await h.call(h.who('S_MGR'), 'AnswerRequest', { alert_id: comp_alert, decision: 'approve', method: 'pin', pin: PIN.b }));
+    const d = keyCashDue(db(), [`delivery:${a.order_id}`]).get(`delivery:${a.order_id}`)!;
+    floorSale(7_000);
+    const r = ok(await settle({ order_ids: [a.order_id], given_minor: d.cash_due_minor }));
+    expect(r.events.some((e) => e.event_type === 'PaymentAdded')).toBe(d.cash_due_minor > 0);
+    expect(numbersOf(r)).toEqual([7_001]);
+    expect(keyRow(a.order_id)).toMatchObject({ state: 'settled', settled_via: 'rider' });
+  });
+});
+
 describe('[12 test 32] [S-11] SettleRider handler statements (no printer; exact; the append and its folds apart)', () => {
   it('n = 1 and n = 3 COD keys within ≤ 13 + 25n, pinned', async () => {
     await shift();
@@ -320,6 +360,6 @@ describe('[12 test 32] [S-11] SettleRider handler statements (no printer; exact;
     }
     expect(out['n=1']!).toBeLessThanOrEqual(13 + 25);
     expect(out['n=3']!).toBeLessThanOrEqual(13 + 75);
-    expect(out).toEqual({ 'n=1': 23, 'n=3': 51 }); // 9 + 14n measured (12 v1.6 S-11 note: the inner AddPayment + CloseSplit at 14 per key)
+    expect(out).toEqual({ 'n=1': 24, 'n=3': 54 }); // 9 + 15n measured (05 v1.0.97 B-1: + the floor read per close)
   });
 });

@@ -94,6 +94,7 @@ import { requireDeliveryNotFrozen } from '../delivery-locks.js';
 import { runBillCloseAppenders } from '../close-hooks.js';
 import { holdFrames, requireHoldFree, takeHold } from '../hold.js';
 import { firePaidStep, unsentApplies } from '../unsent.js';
+import { nextInvoiceNumber } from '../invoice-number.js';
 
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
 
@@ -263,8 +264,8 @@ function closeSplitCommand(log: Log) {
 /**
  * ⚠️ Changed by 12 v1.6 (05 v1.0.100 BL-4): the close, run inside the caller's writer transaction — the `CloseSplit`
  * command, and 12 #8 `SettleRider` per unpaid key (`{ settle: true }`). The invoice number is taken at the ONE place
- * below (step 5): no other path takes one, so 05 v1.0.97 B-1's `nextInvoiceNumber` (lane-10, f56eedae), which replaces
- * that one site, covers the desk close, the settle close, the zero-due close and `print_receipt: false` alike.
+ * below (step 5), 05 v1.0.97 B-1's `nextInvoiceNumber` (max(MAX, floor) + 1): no other path takes one, so the desk close,
+ * the settle close, the zero-due close and `print_receipt: false` all stay above the floor.
  */
 export function closeSplitInTx(ctx: CommandCtx, log: Log, p: CloseSplitPayload, opts: CloseSplitInnerOpts = {}): { events: []; result: CloseSplitResult | EmptyCloseResult } {
       const staff_id = ctx.actor.staffId;
@@ -428,10 +429,10 @@ export function closeSplitInTx(ctx: CommandCtx, log: Log, p: CloseSplitPayload, 
       // the pure split recompute is the same money as the bill's (a divergence is a bug, never a silent invoice)
       if (pt.total_minor !== t.total_minor || pt.subtotal_minor !== t.subtotal_minor) throw new Error('CloseSplit: split recompute differs from the bill compute');
 
-      // step 5: the number (B13: MAX + 1 inside the single writer's transaction; `invoices_series_number` unique).
-      // ⚠️ 12 v1.6: THE one invoice-number site of every close path (desk, settle, zero-due, no receipt) — lane-10's
-      // 05 v1.0.97 B-1 `nextInvoiceNumber` replaces exactly this line
-      const number = db.prepare(`SELECT COALESCE(MAX(number), 0) + 1 FROM invoices WHERE series = 'sale'`).pluck().get() as number; // 7
+      // step 5: the number (B13: inside the single writer's transaction; `invoices_series_number` unique; ⚠️ 05 v1.0.97 B-1:
+      // max(MAX, floor) + 1, the floor read +1). ⚠️ 12 v1.6: THE one invoice-number site of every close path (desk,
+      // settle, zero-due, no receipt) — no other path takes a number
+      const number = nextInvoiceNumber(ctx.tx, 'sale'); // 7, 8
       const invoice_ref = saleInvoiceRef(billing.settings.receipt.invoice_prefix, number); // ⚠️ 05 v1.0.67 SM-9: one place
 
       // step 6: drafts

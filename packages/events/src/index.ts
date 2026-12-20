@@ -30,6 +30,7 @@ export * from './events/hub/BusinessDayClosed.v1.js';
 // 05 §6.29 (row Q-5; integrator ruling S-A (a))
 export * from './events/hub/OrdersCarriedOver.v1.js';
 export * from './events/hub/OwnerSyncReset.v1.js'; // 07 v0.9.1 §5.2
+export * from './events/hub/AdvanceInvoiceNumbers.v1.js'; // 05 v1.0.97 B-1
 export * from './events/stock/StockSet.v1.js';
 export * from './events/stock/StockSet.v2.js';
 export * from './events/stock/StockAdded.v1.js';
