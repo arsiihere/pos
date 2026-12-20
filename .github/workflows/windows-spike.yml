@@ -1,0 +1,103 @@
+# 10 §11 spikes S2 / S3, the parts a GitHub Windows runner can run (owner 2026-12-18: no Windows machine on a good
+# connection, the pilot mini PC not here yet). One job. Results: the spike-results artifact and the job summary;
+# recorded in docs/plans/10-spikes.md. Power loss, BIOS, USB sticks, reboot timing and Windows 11 stay for the mini PC.
+name: windows-spike
+
+# 10 v0.22 §13.4 BR-33 (R1-10): also on the module-10 build branches and the lane that changes the launcher / installer,
+# and on every PR into main that touches the hub, so merged code has been through Windows before the pilot.
+on:
+  push:
+    branches: ['spike/windows-*', 'build/10-*', 'lane-10/r1-launcher', 'lane-10/r2-windows']
+  pull_request:
+    branches: ['main']
+    paths: ['apps/hub/**']
+  workflow_dispatch:
+
+concurrency:
+  group: windows-spike
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: '1'
+
+jobs:
+  spike:
+    name: windows spike S2 / S3
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - name: Module paths that differ only in case (run 2 -> ./Cart resolved to cart.ts on NTFS) -> case-sensitive folders
+        run: |
+          $results = Join-Path $env:RUNNER_TEMP 'spike-results'
+          New-Item -ItemType Directory -Force $results | Out-Null
+          # stems: the path without a .ts/.tsx/.js/.jsx/.mjs extension; two stems equal but for case collide on NTFS
+          $files = @(git ls-files | Where-Object { $_ -match '\.(ts|tsx|js|jsx|mjs)$' -and $_ -notmatch '\.test\.' })
+          $groups = @($files | Group-Object { ($_ -replace '\.(ts|tsx|js|jsx|mjs)$', '').ToLower() } | Where-Object { @($_.Group | ForEach-Object { $_ -replace '\.(ts|tsx|js|jsx|mjs)$', '' } | Sort-Object -Unique -CaseSensitive).Count -gt 1 })
+          $paths = @($groups | ForEach-Object { $_.Group })
+          $dirs = @($paths | ForEach-Object { Split-Path $_ -Parent } | Sort-Object -Unique)
+          $notes = @()
+          # the attribute can be set only on an empty folder (run 3: 0x91 "The directory is not empty"): move out, set, move back
+          foreach ($d in $dirs) {
+            $tmp = "$d.casefix"
+            Move-Item $d $tmp
+            New-Item -ItemType Directory $d | Out-Null
+            $notes += "$d`: " + (fsutil.exe file setCaseSensitiveInfo $d enable 2>&1 | Out-String).Trim()
+            Get-ChildItem -Force $tmp | Move-Item -Destination $d
+            Remove-Item $tmp
+          }
+          git status --porcelain
+          $detail = if ($paths.Count -eq 0) { 'no module paths differ only in case' } else { "$($paths -join ' vs ') differ only in case: on a case-insensitive NTFS folder the import ./Cart finds cart.ts first and the client build fails (MISSING_EXPORT); worked around with $($notes -join ' / ')" }
+          $status = if ($paths.Count -eq 0) { 'PASS' } else { 'FAIL' }
+          Write-Host "SPIKE W-case-paths $status $detail"
+          @{ id = 'W-case-paths'; status = $status; detail = $detail; data = @{ paths = $paths; fsutil = $notes } } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $results 'W-case-paths.json')
+      - uses: pnpm/action-setup@v6          # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @pos/client build
+      - name: Package the win32 hub folder (--build, the nodejs.org download + SHASUMS path; --test only if that fails)
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'pkg'
+          $results = Join-Path $env:RUNNER_TEMP 'spike-results'
+          New-Item -ItemType Directory -Force $results | Out-Null
+          $build = (Get-Content apps/hub/deploy/BUILD).Trim()
+          Write-Host "git status --porcelain (must be empty for --build):"
+          git status --porcelain
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $log = & node apps/hub/package-hub.mjs win32 --build $build --out $out 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $log
+          $mode = 'build'
+          if ($code -ne 0) {
+            Write-Host "SPIKE S3-package FAIL --build $build exited $code; falling back to --test"
+            $mode = 'test'
+            $log2 = & node apps/hub/package-hub.mjs win32 --test --build $build --out $out 2>&1 | Out-String
+            Write-Host $log2
+            if ($LASTEXITCODE -ne 0) { throw "package-hub --test failed too" }
+          }
+          $dir = Get-ChildItem $out -Directory | Where-Object { $_.Name -like 'pos-hub-*-win32-x64' } | Select-Object -First 1
+          $manifest = Get-Content (Join-Path $dir.FullName 'manifest.json') -Raw | ConvertFrom-Json
+          $exeHash = (Get-FileHash (Join-Path $dir.FullName 'pos-hub.exe') -Algorithm SHA256).Hash.ToLower()
+          $status = if ($mode -eq 'build') { 'PASS' } else { 'FAIL' }
+          $detail = "mode --$mode, $($dir.Name), node $($manifest.node), pos-hub.exe sha256 $exeHash, $(@($manifest.files.PSObject.Properties).Count) files, $([int]$sw.Elapsed.TotalSeconds) s"
+          Write-Host "SPIKE S3-package $status $detail"
+          @{ id = 'S3-package'; status = $status; detail = $detail; data = @{ mode = $mode; first_exit = $code; first_log = $log; dir = $dir.FullName; node = $manifest.node; test = $manifest.test; exe_sha256 = $exeHash } } |
+            ConvertTo-Json -Depth 5 | Set-Content (Join-Path $results 'S3-package.json')
+          "SPIKE_PACKAGE=$($dir.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Spike checks
+        run: ./tools/spike/windows-s2.ps1 -Package $env:SPIKE_PACKAGE -Repo $env:GITHUB_WORKSPACE -Out (Join-Path $env:RUNNER_TEMP 'spike-results')
+      - name: Results summary
+        if: always()
+        run: node tools/spike/summary.mjs (Join-Path $env:RUNNER_TEMP 'spike-results')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spike-results
+          path: ${{ runner.temp }}/spike-results/
+          if-no-files-found: warn

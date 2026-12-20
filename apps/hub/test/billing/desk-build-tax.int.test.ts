@@ -20,9 +20,9 @@ import { fileURLToPath } from 'node:url';
 import { rateBpRates, type BranchConfig, type SnapshotBilling } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
-import { boot } from '../../src/lib/boot';
+
 import { fixedClock, T } from '../../src/lib/clock';
 import type { BillView } from '../../src/billing/queries/bill';
 import type { CommandDef } from '../../src/commands/registry';
@@ -41,6 +41,8 @@ import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import { appendOrder, drawerDevice, FX, openSeating, post, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 let hub: TestHub;
 
@@ -401,7 +403,7 @@ describe('[05 v1.0.41 DB-26, DB-27] migration 0033 refolds billing', () => {
     cleanups.push(cfg.cleanup);
     const file = join(cfg.dataDir, 'hub.sqlite');
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
-    const copy = openDb(file);
+    const copy = createDb(file); // 10 A3g (lane-10): openDb no longer creates
     undoDeliveryDesign0050(copy); // ⚠️ 12 v1.5 §5: 0050 first
     undoDelivery0049(copy); // ⚠️ 12 v1.3 §5: 0049 first
     undoOrdersDelivery0048(copy); // ⚠️ 12 v1.3 Q-1 (a): 0048 first
@@ -425,7 +427,7 @@ describe('[05 v1.0.41 DB-26, DB-27] migration 0033 refolds billing', () => {
     expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([INVOICE_TAXES_MIGRATION, BILL_PRINT_TOTAL_MIGRATION, CARD_METHODS_MIGRATION, '0036_payment_not_received.sql', BILL_HOLDS_MIGRATION, ORDERS_HELD_MIGRATION, '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql', '0042_sale_cost.sql', '0043_inventory.sql', '0044_order_lines_served_refunded.sql', '0045_owner_view.sql', INVOICE_FLOORS_MIGRATION, '0047_customers.sql', '0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql']); // ⚠️ 02b v1.0.38 S6b: + 0038; // ⚠️ 05 v1.0.50 S2: + 0037; ⚠️ 05 v1.0.50 S5: + 0036 (a rebuild, re-runs as is); ⚠️ 05 v1.0.50 S1: + 0035; // ⚠️ 05 v1.0.49 QC-5: + 0034 // ⚠️ 05 v1.0.97 B-1 (lane-10 a7c4424e): + 0046
     copy.close();
 
-    const booted = await boot({ configPath: cfg.path, wallNow: () => lastRecordedAt + 60_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });
+    const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => lastRecordedAt + 60_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });
     cleanups.push(() => booted.stop());
     expect(booted.deps.db.prepare(TAXES).all()).toEqual(liveTaxes);
     expect(booted.deps.db.prepare(PAYMENTS).all()).toEqual(livePayments);

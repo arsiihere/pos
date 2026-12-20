@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
 import { boot } from '../../src/lib/boot';
 import { fixedClock } from '../../src/lib/clock';
@@ -13,6 +13,8 @@ import { registerAccessReconcile, restoreEmptyStaffSessions } from '../../src/pr
 import { createTestHub } from '../helpers/test-hub';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 const migrationsDir = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
 const WALL = 1_761_000_000_000;
@@ -30,7 +32,7 @@ describe('access reconciliation', () => {
     const original = writeConfig();
     const copy = writeConfig();
     cleanups.push(original.cleanup, copy.cleanup);
-    const db = openDb(join(original.dataDir, 'hub.sqlite'));
+    const db = createDb(join(original.dataDir, 'hub.sqlite'));
     await runMigrations(db, { dir: migrationsDir, clock: fixedClock(WALL) });
     db.prepare(
       `INSERT INTO devices (
@@ -115,7 +117,7 @@ describe('access reconciliation', () => {
     copyTail(db, join(copy.dataDir, 'hub.sqlite'));
     db.close();
 
-    const booted = await boot({ configPath: copy.path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+    const booted = await bootProvisioned({ configPath: copy.path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
     cleanups.push(() => booted.stop());
     const revoked = await booted.app.inject({
       method: 'GET',
@@ -278,7 +280,7 @@ describe('access reconciliation', () => {
     await h.app.close();
     h.deps.readDb.close();
     h.deps.db.close();
-    late.booted = await boot({ configPath, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+    late.booted = await bootProvisioned({ configPath, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
     const caughtUp = late.booted.deps.db.prepare('SELECT token_hash FROM devices WHERE device_id = ?').pluck().get(device);
     expect(caughtUp).toBe(`rotated:${eventId}`);
   });
@@ -336,11 +338,11 @@ function sessionEnds(db: Database.Database): Array<{ session_id: string; reason:
 
 async function bootSeeded(seed: (db: Database.Database) => void): Promise<{ db: Database.Database; stop: () => Promise<void> }> {
   const cfg = writeConfig();
-  const db = openDb(join(cfg.dataDir, 'hub.sqlite'));
+  const db = createDb(join(cfg.dataDir, 'hub.sqlite'));
   await runMigrations(db, { dir: migrationsDir, clock: fixedClock(WALL) });
   seed(db);
   db.close();
-  const booted = await boot({ configPath: cfg.path, wallNow: () => WALL + 10_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+  const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => WALL + 10_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
   return {
     db: booted.deps.db,
     async stop() {
@@ -374,7 +376,7 @@ function insertEvent(
 
 function copyTail(source: Database.Database, destPath: string): void {
   const rows = source.prepare('SELECT * FROM events WHERE branch_id = ? ORDER BY seq').all(BRANCH) as Array<Record<string, unknown>>;
-  const dest = openDb(destPath);
+  const dest = createDb(destPath);
   const insert = dest.prepare(
     `INSERT INTO events (
       event_id, tenant_id, branch_id, stream_type, stream_id, event_type,

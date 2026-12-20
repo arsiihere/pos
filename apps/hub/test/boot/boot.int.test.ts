@@ -6,13 +6,15 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerTick, TICK_MS, unregisterTick } from '../../src/alerts/tick';
 import { ConfigError } from '../../src/config/schema';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
-import { boot, registerBootStep } from '../../src/lib/boot';
+import { registerBootStep } from '../../src/lib/boot';
 import { fixedClock } from '../../src/lib/clock';
 import { sha256hex } from '../../src/lib/hash';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 const migrationsDir = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
 const WALL = 1_761_000_000_000;
@@ -25,7 +27,7 @@ describe('boot', () => {
 
   it('[00 §10 #66] wall ≤ last recorded_at → ClockAlarm first, branchNow = last + 1', async () => {
     const cfg = writeConfig({ provisioned: true });
-    const db = openDb(join(cfg.dataDir, 'hub.sqlite'));
+    const db = createDb(join(cfg.dataDir, 'hub.sqlite'));
     await runMigrations(db, { dir: migrationsDir, clock: fixedClock(WALL) });
     db.prepare(
       `INSERT INTO events (
@@ -41,7 +43,7 @@ describe('boot', () => {
       WALL,
     );
     db.close();
-    const booted = await boot({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+    const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
     cleanups.push(() => booted.stop(), cfg.cleanup);
     expect(booted.deps.clock.branchNow()).toBe(WALL + 1);
     const rows = booted.deps.db
@@ -57,7 +59,7 @@ describe('boot', () => {
 
   it('[00 §3.7] the production boot (main.ts options) registers no test command: TestNoop → 404 ROUTE_NOT_FOUND, nothing written', async () => {
     const cfg = writeConfig({ provisioned: true });
-    const booted = await boot({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+    const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
     cleanups.push(() => booted.stop(), cfg.cleanup);
     booted.deps.db
       .prepare(
@@ -100,7 +102,7 @@ describe('boot', () => {
       seen.push('3');
     });
     const cfg = writeConfig({ provisioned: true });
-    const booted = await boot({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+    const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
     cleanups.push(() => booted.stop(), cfg.cleanup);
     expect(seen).toEqual(['2', '3', '5', '6']);
   });
@@ -127,7 +129,7 @@ describe('boot', () => {
       if (active) vi.advanceTimersByTime(TICK_MS * 4);
     });
     const cfg = writeConfig({ provisioned: true });
-    const booted = await boot({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+    const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
     cleanups.push(cfg.cleanup);
     expect(passes).toEqual([]);
     vi.advanceTimersByTime(TICK_MS);
@@ -143,7 +145,7 @@ describe('boot', () => {
       ran = true;
     });
     const cfg = writeConfig({ provisioned: false });
-    const booted = await boot({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0 });
+    const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => WALL, monoNow: () => 0 });
     cleanups.push(() => booted.stop(), cfg.cleanup);
     expect(booted.app.printRoutes()).not.toMatch(/commands|queries|admin|auth/);
     expect(ran).toBe(false);
@@ -175,7 +177,7 @@ describe('boot', () => {
       },
     });
     const cfg = writeConfig({ provisioned: true });
-    const booted = await boot({
+    const booted = await bootProvisioned({
       configPath: cfg.path,
       wallNow: () => WALL,
       monoNow: () => 0,
@@ -195,7 +197,7 @@ describe('boot', () => {
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
     const path = join(dir, 'config.json');
     writeFileSync(path, '{}');
-    await expect(boot({ configPath: path, wallNow: () => WALL, monoNow: () => 0 })).rejects.toBeInstanceOf(ConfigError);
+    await expect(bootProvisioned({ configPath: path, wallNow: () => WALL, monoNow: () => 0 })).rejects.toBeInstanceOf(ConfigError);
   });
 });
 

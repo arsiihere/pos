@@ -29,6 +29,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { answerTransition } from './outbox.js';
 import { fiscalAdapterFor, type FiscalAdapter, type FiscalAnswer, type FiscalCreditSubmission, type FiscalSubmission } from './port.js';
+import { isRestoreHeld } from '../restore-hold.js';
 
 /** §3.15: 5 s, 30 s, 2 min, then 5 min (attempt n waits BACKOFF_MS[min(n, 4) - 1]). */
 export const BACKOFF_MS = [5_000, 30_000, 120_000, 300_000] as const;
@@ -210,6 +211,8 @@ export function startFiscalWorker(deps: FiscalWorkerDeps): () => void {
 }
 
 async function pass(deps: FiscalWorkerDeps, stopped: () => boolean): Promise<number> {
+  // ⚠️ 05 v1.0.97 B-1 (10 A24d): the worker keeps running and skips each pass while the restore hold is on
+  if (isRestoreHeld()) return 0;
   const { db } = deps;
   const rows = db
     .prepare(

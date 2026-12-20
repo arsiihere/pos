@@ -1,0 +1,12 @@
+# 10 §6.4 I-4, A22: the POSBACKUP stick (exFAT, RB-5) by label, owned by the hub user. Started only by
+# media-posbackup.automount; the hub looks for /dev/disk/by-label/POSBACKUP first and touches /media/posbackup
+# only when it exists (HA16-14).
+[Unit]
+Description=POSBACKUP stick at /media/posbackup
+
+[Mount]
+What=/dev/disk/by-label/POSBACKUP
+Where=/media/posbackup
+Type=exfat
+Options=nofail,uid=poshub,gid=poshub,umask=0077
+DirectoryMode=0755

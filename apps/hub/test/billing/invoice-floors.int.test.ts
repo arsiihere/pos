@@ -1,7 +1,9 @@
 import type { PosEvent } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DomainError } from '@pos/domain';
 import { nextInvoiceNumber } from '../../src/billing/invoice-number';
+import { isRestoreHeld, setRestoreHeld } from '../../src/billing/restore-hold';
 import { BILLING_EVENT_TYPES, billingProjection } from '../../src/billing/projections/billing';
 import { createProjectionRegistry } from '../../src/projections/registry';
 import { statementCounter } from '../helpers/statement-counter';
@@ -20,6 +22,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  setRestoreHeld(false);
   await hub.close();
 });
 
@@ -152,5 +155,36 @@ describe('[05 v1.0.97 B-1] nextInvoiceNumber(tx, series): max(MAX(number), floor
       nextInvoiceNumber(tx, 'sale');
       expect(counter.count).toBe(2);
     });
+  });
+});
+
+describe('[05 v1.0.97 B-1; 10 A24d] the restore hold: an in-memory flag billing reads (the boot-time read of stream hub is 10\'s restore task)', () => {
+  it('default: not held', () => {
+    expect(isRestoreHeld()).toBe(false);
+    expect(next('sale')).toBe(1);
+  });
+
+  it('held: nextInvoiceNumber throws 409 RESTORE_HOLD for both series, before any statement; released: numbering as before', () => {
+    advance(10_130, 10_007);
+    setRestoreHeld(true);
+    expect(isRestoreHeld()).toBe(true);
+    for (const series of ['sale', 'credit'] as const) {
+      const counter = statementCounter(db);
+      let thrown: unknown = null;
+      hub.deps.writer.run((tx) => {
+        counter.reset();
+        try {
+          nextInvoiceNumber(tx, series);
+        } catch (e) {
+          thrown = e;
+        }
+        expect(counter.count, series).toBe(0);
+      });
+      expect(thrown, series).toBeInstanceOf(DomainError);
+      expect((thrown as DomainError).code, series).toBe('RESTORE_HOLD');
+    }
+    setRestoreHeld(false);
+    expect(next('sale')).toBe(10_131);
+    expect(next('credit')).toBe(10_008);
   });
 });

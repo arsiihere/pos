@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cloudComposeNow, composeOwnerView } from './compose.js';
 import { mergeOwnerDays } from './merge.js';
 import { HOUR, MIN, at, dayDoc } from './owner-day.fixture.js';
-import { evaluateRules, notLiveState, RULES_ROWS_MAX, type OwnerRuleInput } from './rules.js';
+import { BACKUP_ALERT_AGE_MS, backupAlert, evaluateRules, notLiveState, RULES_ROWS_MAX, type OwnerRuleInput } from './rules.js';
 import type { OwnerComposeOptions, OwnerDay, OwnerNames, OwnerRuleRow, OwnerSyncFacts } from './types.js';
 
 // 07 v0.9.2 §3.6 rules; T7 (each fires at its threshold and not below; target; E6 via after_print_count; E7 / E15′ clock).
@@ -283,5 +283,25 @@ describe('[07 §3.6] order, cap and earlier hub', () => {
     d.live!.open_bills = [{ kind: 'bill', ref: 'bill:B1', label: 'x', opened_at: at(FRI, 9), due_minor: 1 }];
     expect(ids(rulesOf(d).rows).sort()).toEqual(['E1', 'E10', 'E2', 'E7']);
     expect(ids(rulesOf(d, at(FRI, 15), { ...OPTS, earlier_hub: ['TODAY'] }).rows)).toEqual(['E1']);
+  });
+});
+
+describe('[07 v0.9.12 O-2] owner backup alert (Foundation v1.21 F-2, D53: 30 h)', () => {
+  const NOW = 1_766_000_000_000;
+  it('is 30 h', () => {
+    expect(BACKUP_ALERT_AGE_MS).toBe(30 * HOUR);
+  });
+  it('fires when either destination is older than 30 h; exactly 30 h is not older', () => {
+    expect(backupAlert({ local: NOW - 30 * HOUR, usb: NOW - 30 * HOUR }, NOW)).toBe(false);
+    expect(backupAlert({ local: NOW - 30 * HOUR - 1, usb: NOW - HOUR }, NOW)).toBe(true);
+    expect(backupAlert({ local: NOW - HOUR, usb: NOW - 30 * HOUR - 1 }, NOW)).toBe(true);
+    expect(backupAlert({ local: NOW - HOUR, usb: NOW - 2 * HOUR }, NOW)).toBe(false);
+  });
+  it('fires when a destination reported null (never had a good backup)', () => {
+    expect(backupAlert({ local: null, usb: NOW }, NOW)).toBe(true);
+    expect(backupAlert({ local: NOW, usb: null }, NOW)).toBe(true);
+  });
+  it('no alert when the hub never sent last_backup_at (an old hub)', () => {
+    expect(backupAlert(null, NOW)).toBe(false);
   });
 });

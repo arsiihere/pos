@@ -30,6 +30,13 @@ export * from './events/hub/BusinessDayClosed.v1.js';
 // 05 §6.29 (row Q-5; integrator ruling S-A (a))
 export * from './events/hub/OrdersCarriedOver.v1.js';
 export * from './events/hub/OwnerSyncReset.v1.js'; // 07 v0.9.1 §5.2
+// 10 v0.19 §5 (Foundation v1.21 E-1): backup and restore; HubUpdated / HubUpdateRolledBack are P2, declared only
+export * from './events/hub/BackupCompleted.v1.js';
+export * from './events/hub/BackupFailed.v1.js';
+export * from './events/hub/HubRestored.v1.js';
+export * from './events/hub/RestoreConfirmed.v1.js';
+export * from './events/hub/HubUpdated.v1.js';
+export * from './events/hub/HubUpdateRolledBack.v1.js';
 export * from './events/hub/AdvanceInvoiceNumbers.v1.js'; // 05 v1.0.97 B-1
 export * from './events/stock/StockSet.v1.js';
 export * from './events/stock/StockSet.v2.js';

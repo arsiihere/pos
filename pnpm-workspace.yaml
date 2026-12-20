@@ -5,3 +5,9 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+# 10 §3.3 A7 (HA16-6): both OSes' native platform packages (better-sqlite3 prebuilds, @node-rs/argon2-*) are installed
+# on any build machine, so package-hub.mjs can package the Windows folder on Linux.
+supportedArchitectures:
+  os: [current, win32, linux]
+  cpu: [x64]

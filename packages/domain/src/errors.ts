@@ -277,6 +277,18 @@ export const ErrorCatalogue = {
   RIDER_ON_TRIP: { status: 409 },
   // ⚠️ Changed by 12 v1.5 §6.1 common / §9 (step-8 review F-2; Foundation §6.2, append only): a client id used on another subject
   DELIVERY_ID_ALREADY_EXISTS: { status: 409 },
+  // 10 v0.19 §9 (foundation v1.21 F-5 §6.2 append): the key card (A23) and the restore hold (A24d / A24e; RESTORE_HOLD
+  // defined by 05 row B-1). 10's CLI exits (OPERATOR_BUSY, RESTORE_*) are not HTTP codes and stay in 10 §9.
+  KEY_CARD_NOT_PRINTED: { status: 409 },
+  KEY_CARD_MISMATCH: { status: 409 },
+  RESTORE_NOT_HELD: { status: 409 },
+  RESTORE_HOLD: { status: 409 },
+  // 10 v0.19 A3b / §9 (row P-0, 03c v1.0.38 P-0): a `usb` printer saved on a Windows hub; a broken rule, not a
+  // malformed request (HA16-19)
+  USB_NOT_SUPPORTED_ON_HOST: { status: 422 },
+  // 10 v0.21 §9 / A24e (owner 2026-12-18; foundation §6.2 append): the Confirm lacks a confirmation the rules require,
+  // details { needed: 'none_found_confirmed' | 'old_backup_confirmed' | 'confirm_large', days, jump, clock_trusted }
+  RESTORE_CONFIRMATION_REQUIRED: { status: 422 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;
