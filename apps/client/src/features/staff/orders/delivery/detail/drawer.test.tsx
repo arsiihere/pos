@@ -7,6 +7,7 @@ import { createToastBus } from '../../../shell/toast';
 import type { OrderViewBody, SeatingLine } from '../../contracts';
 import { aLine, at } from '../../takeaway/test-fixtures';
 import { DeliveryDrawer, printable, rupeesToMinor } from './DeliveryDrawer';
+import { LOOKUP_MS } from '../intake/use-intake';
 import type { BoardDelivery } from './model';
 
 // 12 v1.4 §8, §11 task 11 (frames DeliveryReady, DeliveryOut, CameBackWhy, CameBack, ChangeAddress, DeliveryCharge):
@@ -58,16 +59,17 @@ const DELIVERY = {
   charge_item: { item_id: 'IT_DELIVERY', name: 'Delivery charge', tax_class_id: 'TC', category_id: 'delivery_charge' },
 };
 
-function setup(o: { row: BoardDelivery; grants: string[]; command?: (type: string, payload: unknown) => unknown }) {
+function setup(o: { row: BoardDelivery; grants: string[]; command?: (type: string, payload: unknown) => unknown; queries?: Record<string, unknown>; views?: Record<string, OrderViewBody> }) {
   const live = createLiveBus();
   const lines = [line('L1', 'Grilled Chicken', { line_total_minor: 95_000 }), line('L2', 'Delivery charge', { item_id: 'IT_DELIVERY', line_total_minor: 10_000, stage: null })];
   const query = vi.fn(async (path: string) => {
     if (path === '/queries/delivery-board') return { ok: true, data: { deliveries: [o.row], riders: [] } };
     if (path.startsWith('/queries/bill?')) return { ok: true, data: { bill_id: null, state: 'projected', splits: [], totals_default: { total_minor: 105_000 } } };
+    for (const [prefix, answer] of Object.entries(o.queries ?? {})) if (path.startsWith(prefix)) return answer;
     return { ok: false, error: { kind: 'network' } };
   });
   const command = vi.fn(async (type: string, payload: unknown) => (o.command?.(type, payload) as never) ?? { ok: true, data: { changed: true } });
-  const orderView = vi.fn(async () => ({ ok: true, data: { kind: 'order', order: view(lines) } }));
+  const orderView = vi.fn(async (id: string) => ({ ok: true, data: { kind: 'order', order: o.views?.[id] ?? view(lines) } }));
   const shell = {
     device: { token: 'D', id: 'dev-1', type: 'cashier_kiosk' },
     api: { query, page: vi.fn(), command },
@@ -103,6 +105,11 @@ async function show(s: ReturnType<typeof setup>) {
   return m;
 }
 
+/** the customer read (13 Q1) runs once the phone has rested LOOKUP_MS */
+const looked = async () => {
+  await new Promise((r) => setTimeout(r, LOOKUP_MS + 20));
+  await flush();
+};
 const q = (sel: string) => document.body.querySelector(sel) as HTMLElement | null;
 const click = async (sel: string) => {
   q(sel)!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -204,6 +211,122 @@ describe('[12 §8] one delivery opened', () => {
     expect(s.command.mock.calls[0]![0]).toBe('SetDeliveryCharge');
     expect(s.command.mock.calls[0]![1]).toMatchObject({ order_id: 'O16', amount_minor: 0, reason: 'Regular customer' });
     expect(toast).toHaveBeenCalledWith({ text: 'The delivery charge can no longer be changed.', tone: 'warn' });
+  });
+});
+
+const v15 = (o: Partial<BoardDelivery> = {}): BoardDelivery =>
+  row({ customer_name: 'Rania', phone: '03000004692', address_text: 'House 52, Street 8', landmark: 'Next to the park', placed_by_name: 'Bina', placed_at: at(13, 5), ...o });
+
+describe('[12 v1.5 §8, DR-1 – DR-3, DR-6, DR-7] one delivery opened: the v1.5 parts', () => {
+  it('[DeliveryReady] the customer, address, landmark, phone and Taken by; Pays with and bring', async () => {
+    await show(setup({ row: v15({ pays_with_minor: 200_000, change_minor: 26_000 }), grants: ['take-order'] }));
+    expect(q('.tk-tv__who b')!.textContent).toBe('Rania');
+    expect(q('.tk-tv__who small')!.textContent).toBe('Taken by Bina at 1:05 PM');
+    const c = q('[data-dd-contact]')!.textContent!;
+    for (const x of ['Garden Block', 'House 52, Street 8', 'Next to the park', '03000004692']) expect(c).toContain(x);
+    expect(q('[data-dd-change]')!.textContent).toBe('Pays with Rs 2,000, bring Rs 260');
+  });
+
+  it('without the v1.5 fields (another screen / an older hub) the drawer keeps the area and no contact block', async () => {
+    await show(setup({ row: row(), grants: ['take-order'] }));
+    expect(q('.tk-tv__who b')!.textContent).toBe('Garden Block');
+    expect(q('[data-dd-contact]')).toBeNull();
+    expect(q('[data-dd-change]')).toBeNull();
+  });
+
+  it('[DeliveryReady] Print slip again sends #13 with a fresh reprint id', async () => {
+    const s = setup({ row: v15(), grants: ['take-order'] });
+    await show(s);
+    await click('[data-dd="reprint"]');
+    expect(s.command.mock.calls[0]![0]).toBe('ReprintRiderSlip');
+    expect(s.command.mock.calls[0]![1]).toMatchObject({ order_id: 'O16' });
+    expect((s.command.mock.calls[0]![1] as { reprint_id: string }).reprint_id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+  });
+
+  it('[DeliveryNotPaid] Collect at the door instead sends #14 COD', async () => {
+    const s = setup({ row: v15({ pay_plan: 'prepaid' }), grants: ['take-order'] });
+    await show(s);
+    await click('[data-dd="pay_plan"]');
+    expect(s.command).toHaveBeenCalledWith('SetDeliveryPayPlan', { order_id: 'O16', pay_plan: 'cod' });
+  });
+
+  it('[DeliveryNotPaid] a blacklisted number: the cash-once ask goes to a manager, and #14 goes with the approved permit', async () => {
+    const card = { customer_id: 'C1', contact_visible: true, name: 'Rania', phones: [], addresses: [], blacklist: { blacklisted: true, open_entries: 1, last_at: 5, entries: [] }, tags: [], archived: false };
+    let approved = false;
+    const s = setup({
+      row: v15({ pay_plan: 'prepaid' }),
+      grants: ['take-order'],
+      queries: {
+        '/queries/customer-by-phone': { ok: true, data: { customer: card } },
+        '/queries/my-requests': { ok: true, data: { requests: [{ alert_id: '01HZZZZZZZZZZZZZZZZZZZZZZZ', kind: 'blacklisted_cod', state: 'approved', close_reason: null, decision: null, answerer_name: null, raised_at: 1, waiting_ms: 0, ask_in_person: false, lock: { table_code: null, point_code: null, requester_name: null, device_name: null, kind_label_key: 'k' } }] } },
+      },
+      command: (type) => {
+        if (type === 'SetDeliveryPayPlan' && !approved) return { ok: false, error: { kind: 'api', status: 409, code: 'DELIVERY_PREPAID_ONLY', details: { open_entries: 1, last_at: 5 } } };
+        if (type === 'RequestBlacklistedCod') {
+          approved = true;
+          return { ok: true, data: { pending: { alert_id: '01HZZZZZZZZZZZZZZZZZZZZZZZ', sent_to: ['Imran'] } } };
+        }
+        return undefined;
+      },
+    });
+    await show(s);
+    await looked();
+    await click('[data-dd="pay_plan"]');
+    expect(q('[data-dd-permit]')).not.toBeNull();
+    await click('[data-dd-permit-ask]');
+    expect(s.command).toHaveBeenCalledWith('RequestBlacklistedCod', { customer_id: 'C1' });
+    await flush();
+    await click('[data-dd="pay_plan"]');
+    expect(s.command).toHaveBeenLastCalledWith('SetDeliveryPayPlan', { order_id: 'O16', pay_plan: 'cod', permit_alert_id: '01HZZZZZZZZZZZZZZZZZZZZZZZ' });
+  });
+
+  it('[DeliveryReady] an addition to this delivery shows its lines too', async () => {
+    const add = { ...view([line('L9', 'Garlic Bread', { line_total_minor: 30_000 })]), order_id: 'O17' } as OrderViewBody;
+    await show(
+      setup({
+        row: v15(),
+        grants: ['take-order'],
+        queries: { '/queries/open-orders': { ok: true, data: { orders: [{ order_id: 'O16', order_type: 'delivery', table_key: 'delivery:2026-12-20:16' }, { order_id: 'O17', order_type: 'delivery', table_key: 'delivery:2026-12-20:16' }, { order_id: 'O99', order_type: 'delivery', table_key: 'delivery:2026-12-20:99' }] } } },
+        views: { O17: add },
+      }),
+    );
+    expect([...document.body.querySelectorAll('.tk-il[data-line] b')].map((b) => b.textContent)).toEqual(['Grilled Chicken', 'Garlic Bread', 'Delivery charge']);
+  });
+
+  it('[ChangeAddress] a saved address can be picked (#5 address_id); a paused area and an unprintable address are told in the sheet', async () => {
+    const card = {
+      customer_id: 'C1',
+      contact_visible: true,
+      name: 'Rania',
+      phones: [],
+      addresses: [{ address_id: 'AD2', label: 'office', area_id: 'A2', area_name: 'Lake View', address_text: 'Tower 2, Flat 504', landmark: null, last_used_at: 1 }],
+      blacklist: { blacklisted: false, open_entries: 0, last_at: null, entries: [] },
+      tags: [],
+      archived: false,
+    };
+    let n = 0;
+    const s = setup({
+      row: v15(),
+      grants: ['take-order'],
+      queries: { '/queries/customer-by-phone': { ok: true, data: { customer: card } } },
+      command: () => {
+        n += 1;
+        if (n === 1) return { ok: false, error: { kind: 'api', status: 409, code: 'DELIVERY_AREA_PAUSED', details: {} } };
+        if (n === 2) return { ok: false, error: { kind: 'api', status: 400, code: 'VALIDATION_FAILED', details: { issues: [{ path: 'landmark', message: 'not_printable' }] } } };
+        return undefined;
+      },
+    });
+    await show(s);
+    await looked();
+    await click('[data-dd="address"]');
+    await click('[data-dd-saved="AD2"]');
+    expect((q('[data-dd-area]') as HTMLSelectElement).value).toBe('A2');
+    await click('[data-dd-go]');
+    expect(s.command.mock.calls[0]![1]).toEqual({ order_id: 'O16', area_id: 'A2', address_id: 'AD2' });
+    expect(q('[data-dd-addr-error]')!.textContent).toBe('Deliveries to this area are paused for now.');
+    await click('[data-dd-go]');
+    expect(q('[data-dd-addr-error]')!.textContent).toBe('Write the address in English letters: the slip printer can’t print Urdu.');
+    expect(q('[data-dd-go]')).not.toBeNull(); // the sheet stays open on a refusal
   });
 });
 

@@ -6,6 +6,8 @@ import type { HubError } from '../../../../../api/hub-admin';
 import { t, type MessageKey } from '../../../../../i18n';
 import { errorKey, fill } from '../../../../../i18n/en';
 import { timeText } from '../../../../alerts/labels';
+import { waitingForText } from '../../../../alerts/waiting-for';
+import type { CustomerCardAddress } from '@pos/domain';
 import { Dialog, Ico } from '../../../../alerts/ui';
 import { billingApi } from '../../../../billing/api';
 import { useShell } from '../../../shell/hooks';
@@ -21,8 +23,10 @@ import { TkRemove } from '../../takeaway/TkRemove';
 import { TkIco } from '../../takeaway/icons';
 import { ltr } from '../../sheets/TkSheetParts';
 import '../../takeaway/styles';
+import { useCashPermit, useDeliveryCard } from '../intake/use-intake';
+import type { CartDelivery } from '../shared/intake-model';
 import { deliveryDetailApi } from './api';
-import { actionsOf, addressPreview, CAME_BACK_REASONS, chargePresets, stateOf, type BoardDelivery, type CameBackReason, type Offer, type WhyNot } from './model';
+import { actionsOf, addressPreview, CAME_BACK_REASONS, changeOf, chargePresets, contactOf, stateOf, type BoardDelivery, type CameBackReason, type Offer, type WhyNot } from './model';
 
 // 12 v1.4 §8, §11 task 11 (design round, owner 2026-12-20; frames DeliveryReady 1920 / 800, DeliveryOut, DeliveryNotPaid,
 // CameBack, CameBackWhy, ChangeAddress, CancelDelivery, DeliveryCharge): one delivery, opened from the board — the takeaway
@@ -32,9 +36,11 @@ import { actionsOf, addressPreview, CAME_BACK_REASONS, chargePresets, stateOf, t
 // `blacklist-customer`), #5 address, #6 charge (manager), cancel through the takeaway Remove dialog (D-5; D-6 waits for
 // task 9), Add items (02b `adds_to_order_id`) through the order screen. What the hub would refuse is greyed with why
 // (G-B22); the hub's refusal stays the guard.
-// Waits for 12 v1.5 (GAPS-board): the customer's name, address, landmark, phone and "Taken by" (G-B1, G-B8, G-B9), "pays
-// with" (G-B10), Print slip again (G-B11), Collect at the door instead (G-B12), "Back for n min" (G-B2). Nothing of
-// those is shown until the hub gives it.
+// ⚠️ 12 v1.5 §8 (task 11b): on a Delivery-screen device Q1 adds the customer's name, phone, address, landmark and who took
+// it (DR-1) and the tender with the change to bring (DR-3); #13 Print slip again (DR-6), #14 Collect at the door instead
+// (DR-7, a blacklisted number through the cash-once permit #7), the delivery's additions (open-orders on its bill key),
+// the customer's saved addresses in the address sheet (13 Q1 card), the address refusals (`DELIVERY_AREA_PAUSED`, DR-10
+// `not_printable`) told in the sheet. The DR-16 "Ask a manager to blacklist" tick waits for the hub.
 
 export interface DeliveryDrawerProps {
   order_id: string;
@@ -96,6 +102,10 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
   const [row, setRow] = useState<BoardDelivery | null>(null);
   const [gone, setGone] = useState(false);
   const [order, setOrder] = useState<OrderViewBody | null>(null);
+  const [adds, setAdds] = useState<OrderViewBody[]>([]);
+  const [permitNeeded, setPermitNeeded] = useState(false);
+  const [cash, setCash] = useState<CartDelivery>({ pay_plan: 'prepaid' });
+  const [addrError, setAddrError] = useState<string | null>(null);
   const [bill, setBill] = useState<ReturnType<typeof billFact> | null>(null);
   const [sheet, setSheet] = useState<'came_back' | 'address' | 'charge' | 'cancel' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -105,23 +115,37 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
     const s = shellRef.current;
     const [board, view, b] = await Promise.all([deliveryDetailApi(s.api).board(), s.orders.orderView(order_id), billingApi(s.api).bill({ order_id })]);
     if (mine !== request.current) return;
+    const found = board.ok ? (board.data.deliveries.find((d) => d.order_id === order_id) ?? null) : null;
     if (board.ok) {
-      const found = board.data.deliveries.find((d) => d.order_id === order_id) ?? null;
       setRow(found);
       setGone(found === null);
     }
     setOrder(view.ok && view.data.kind === 'order' ? view.data.order : null);
     setBill(b.ok ? billFact(b.data) : null);
+    // ⚠️ 12 v1.5 §8: the additions — the open delivery orders on this delivery's bill key (02b `adds_to_order_id`)
+    if (found === null) return;
+    const open = await deliveryDetailApi(s.api).openDeliveries();
+    const ids = open.ok ? open.data.orders.filter((o) => o.table_key === found.bill_key && o.order_id !== order_id).map((o) => o.order_id) : [];
+    const views = await Promise.all(ids.map((id) => s.orders.orderView(id)));
+    if (mine !== request.current) return;
+    setAdds(views.flatMap((v) => (v.ok && v.data.kind === 'order' ? [v.data.order] : [])));
   }, [order_id]);
   useEffect(() => {
     void load();
   }, [load]);
   useLiveRefetch(shell.live, () => void load());
+  // ⚠️ 12 v1.5 §8: the customer (13 Q1 by the delivery's phone) for the saved addresses and the cash-once permit
+  const card = useDeliveryCard(shell, row?.phone ?? undefined);
+  const customer = card.kind === 'card' ? card.card : null;
+  const permit = useCashPermit(shell, cash, customer?.customer_id ?? null, setCash);
 
   const snapshot = (shell.config as typeof shell.config | undefined)?.snapshot() ?? null;
   const delivery = snapshot?.delivery ?? null;
   const chargeItemId = delivery?.charge_item?.item_id ?? null;
-  const lines = useMemo(() => groupParts(order?.lines ?? []).filter((l) => l.line_kind !== 'deal' && l.line_kind !== 'option_child' && l.live_units > 0), [order]);
+  const lines = useMemo(
+    () => [order, ...adds].flatMap((o) => groupParts(o?.lines ?? [])).filter((l) => l.line_kind !== 'deal' && l.line_kind !== 'option_child' && l.live_units > 0),
+    [order, adds],
+  );
   const chargeLine = lines.find((l) => l.item_id !== null && l.item_id === chargeItemId) ?? null;
   const food = lines.filter((l) => l !== chargeLine);
 
@@ -172,6 +196,25 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
   const lineOrder: LineOrder | null = order === null ? null : { order_id: order.order_id, order_type: 'delivery', ident: d, billed: order.billed, lines: groupParts(order.lines) };
   const amountMinor = food.reduce((n, l) => n + (l.line_total_minor === null || l.units === 0 ? 0 : Math.round((l.line_total_minor * l.live_units) / l.units)), 0);
   const fullScreen = shell.phone || shell.portrait;
+  const contact = contactOf(row);
+  const change = changeOf(row);
+  const payPlan = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const allowed = cash.permit?.state === 'approved' ? cash.permit.alert_id : undefined;
+      const answer = await api.payPlan({ order_id: row.order_id, pay_plan: 'cod', ...(allowed === undefined ? {} : { permit_alert_id: allowed }) });
+      if (!answer.ok) {
+        if (answer.error.kind === 'api' && answer.error.code === 'DELIVERY_PREPAID_ONLY') return setPermitNeeded(true);
+        return fail(answer.error);
+      }
+      setPermitNeeded(false);
+      shellRef.current.toasts.show({ text: fill(t('dd.pp.done'), { d }), tone: 'ok' });
+      void load();
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <>
@@ -182,8 +225,12 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
             {d}
           </span>
           <div className="tk-tv__who">
-            <b dir="auto">{row.area_name}</b>
-            {order !== null && <small>{fill(t('v.placed'), { t: timeText(order.placed_at, offset), who: order.placed_by.name ?? '—' })}</small>}
+            <b dir="auto">{contact?.name ?? row.area_name}</b>
+            {row.placed_by_name !== undefined && row.placed_at !== undefined ? (
+              <small>{fill(t('dd.taken_by'), { who: row.placed_by_name, t: timeText(row.placed_at, offset) })}</small>
+            ) : (
+              order !== null && <small>{fill(t('v.placed'), { t: timeText(order.placed_at, offset), who: order.placed_by.name ?? '—' })}</small>
+            )}
           </div>
           <button type="button" className="tk-x" aria-label={t('common.close')} onClick={onClose}>
             <Ico name="x" />
@@ -218,6 +265,48 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
               <b dir="auto">{row.rider?.name ?? '—'}</b>
             </div>
           </div>
+          {contact !== null && (
+            <div className="tk-fact" data-dd-contact="">
+              <small dir="auto">{row.area_name}</small>
+              {contact.address_text !== null && <b dir="auto">{contact.address_text}</b>}
+              {contact.landmark !== null && <span dir="auto">{contact.landmark}</span>}
+              {contact.phone !== null && (
+                <span className="num" dir="ltr">
+                  {contact.phone}
+                </span>
+              )}
+            </div>
+          )}
+          {change !== null && (
+            <p className="tk-hint" data-dd-change="">
+              {fill(t('dd.pays_with'), { x: money(change.pays_with_minor), y: money(change.change_minor) })}
+            </p>
+          )}
+          {permitNeeded && (
+            <div className="tk-banner tk-banner--warn" role="status" data-dd-permit="">
+              <b>{t('dl.pay_first')}</b>
+              {cash.permit === undefined || cash.permit.state === 'gone' ? (
+                permit.ask !== undefined && (
+                  <button type="button" className="tk-btn" disabled={busy} data-dd-permit-ask="" onClick={() => void permit.ask?.()}>
+                    {t('dl.ask_cash')}
+                  </button>
+                )
+              ) : cash.permit.state === 'pending' ? (
+                <span data-permit="pending">
+                  <b>{fill(t('dl.waiting'), { who: waitingForText(cash.permit.waiting_for) })}</b>
+                  {permit.takeBack !== undefined && (
+                    <button type="button" className="tk-btn" disabled={busy} onClick={() => void permit.takeBack?.()}>
+                      {t('dl.take_back')}
+                    </button>
+                  )}
+                </span>
+              ) : cash.permit.state === 'approved' ? (
+                <span data-permit="approved">{t('dl.cash_allowed')}</span>
+              ) : (
+                <span data-permit="rejected">{t('dl.cash_refused')}</span>
+              )}
+            </div>
+          )}
           {row.state === 'came_back' && row.came_back_reason !== undefined && (
             <div className="tk-banner tk-banner--warn" role="status" data-came-back={row.came_back_reason}>
               <span>{(CAME_BACK_REASONS as readonly string[]).includes(row.came_back_reason) ? t(`dd.reason.${row.came_back_reason as CameBackReason}`) : row.came_back_reason}</span>
@@ -283,6 +372,14 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
             <OfferButton offer={acts.address} label="dd.address" icon="note" data="address" onClick={() => setSheet('address')} />
             {delivery !== null && <OfferButton offer={acts.charge} label="dd.charge" icon="cash" data="charge" onClick={() => setSheet('charge')} />}
             <OfferButton offer={acts.cancel} label="dd.cancel" icon="trash" data="cancel" onClick={() => setSheet('cancel')} />
+            <OfferButton
+              offer={acts.reprint}
+              label="dd.reprint"
+              icon="note"
+              data="reprint"
+              onClick={() => void run(() => api.reprint({ order_id: row.order_id, reprint_id: newUlid(shellRef.current.clock.nowMs()) }), fill(t('dd.reprint.done'), { d }))}
+            />
+            <OfferButton offer={acts.payPlan} label="dd.pay_plan" icon="cash" data="pay_plan" onClick={() => void payPlan()} />
           </div>
         </div>
       </section>
@@ -317,10 +414,25 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
           amountMinor={amountMinor}
           chargeLocked={chargeLocked}
           busy={busy}
-          onClose={() => setSheet(null)}
-          onGo={async (area_id, address_text, landmark) => {
-            const ok = await run(() => api.setAddress({ order_id: row.order_id, area_id, address_text, landmark }), fill(t('dd.addr.done'), { d }));
-            if (ok) setSheet(null);
+          saved={customer?.addresses ?? []}
+          error={addrError}
+          onClose={() => {
+            setAddrError(null);
+            setSheet(null);
+          }}
+          onGo={async (choice) => {
+            if (busy) return;
+            setBusy(true);
+            try {
+              const answer = await api.setAddress({ order_id: row.order_id, ...choice });
+              if (!answer.ok) return setAddrError(addressRefusal(answer.error));
+              setAddrError(null);
+              shellRef.current.toasts.show({ text: fill(t('dd.addr.done'), { d }), tone: 'ok' });
+              setSheet(null);
+              void load();
+            } finally {
+              setBusy(false);
+            }
           }}
         />
       )}
@@ -405,24 +517,53 @@ export function CameBackSheet(p: { d: string; canBlacklist: boolean; busy: boole
   );
 }
 
+/** ⚠️ 12 v1.5 DR-10 / DR-5: #5's refusal in the address sheet's own words (an unprintable text, a paused area, …). */
+export function addressRefusal(error: HubError): string {
+  if (error.kind === 'api' && error.code === 'VALIDATION_FAILED') {
+    const issues = (error.details as { issues?: Array<{ message?: string }> } | undefined)?.issues ?? [];
+    if (issues.some((i) => i.message === 'not_printable')) return t('dd.addr.english');
+  }
+  return t(deliveryErrorKey(error));
+}
+
 /** An address the slip printer can print: owner 12-Q40 (6) — English letters only (no Urdu / Arabic script). */
 export const printable = (s: string): boolean => !/\p{Script=Arabic}/u.test(s);
 
 /** 12 #5 D-7 (frame ChangeAddress): area, house and street, landmark; the new charge and door time before Save (G-B23). */
-export function AddressSheet(p: { shell: Shell; d: string; row: BoardDelivery; amountMinor: number; chargeLocked: boolean; busy: boolean; onClose(): void; onGo(area_id: string, address_text: string, landmark: string | null): void }) {
+export type AddressChoice = { area_id: string; address_text: string; landmark: string | null } | { area_id: string; address_id: string };
+
+export function AddressSheet(p: {
+  shell: Shell;
+  d: string;
+  row: BoardDelivery;
+  amountMinor: number;
+  chargeLocked: boolean;
+  busy: boolean;
+  /** ⚠️ 12 v1.5 §8: the customer's saved addresses (13 Q1 card) */
+  saved?: readonly CustomerCardAddress[];
+  /** ⚠️ 12 v1.5: the hub's last refusal, told in the sheet */
+  error?: string | null;
+  onClose(): void;
+  onGo(choice: AddressChoice): void;
+}) {
   const delivery = (p.shell.config as typeof p.shell.config | undefined)?.snapshot()?.delivery ?? null;
   const areas = (delivery?.areas ?? []).filter((a) => a.is_active).sort((a, b) => a.sort - b.sort);
   const current = areas.find((a) => a.name === p.row.area_name)?.area_id ?? '';
   const [area, setArea] = useState(current);
   const [text, setText] = useState('');
   const [landmark, setLandmark] = useState('');
+  const [savedId, setSavedId] = useState<string | null>(null);
   const offset = p.shell.clock.utcOffsetMs;
+  const pick = (a: CustomerCardAddress) => {
+    setSavedId(a.address_id);
+    if (a.area_id !== null && areas.some((x) => x.area_id === a.area_id)) setArea(a.area_id);
+  };
   const preview =
     delivery === null || area === ''
       ? null
       : addressPreview({ delivery, from_area_name: p.row.area_name, to_area_id: area, amount_minor: p.amountMinor, promised_at: p.row.promised_at, came_back: p.row.state === 'came_back', now: p.shell.clock.nowMs(), charge_locked: p.chargeLocked });
   const english = printable(text) && printable(landmark);
-  const ready = area !== '' && text.trim() !== '' && english && !p.busy;
+  const ready = area !== '' && (savedId !== null || (text.trim() !== '' && english)) && !p.busy;
   return (
     <Dialog sheet={false} labelledBy="dd-addr-t" onClose={p.onClose} className="dlg--w tk-dlg dd-sheet dd-sheet--address">
       <h2 id="dd-addr-t" className="tk-dlg__t">
@@ -438,9 +579,27 @@ export function AddressSheet(p: { shell: Shell; d: string; row: BoardDelivery; a
           ))}
         </select>
       </label>
+      {(p.saved ?? []).length > 0 && (
+        <div className="row wrap" role="group" aria-label={t('dd.addr.saved')}>
+          {(p.saved ?? []).map((a) => (
+            <button key={a.address_id} type="button" className="tk-chip" aria-pressed={savedId === a.address_id} data-dd-saved={a.address_id} onClick={() => pick(a)}>
+              <bdi>{a.address_text}</bdi>
+            </button>
+          ))}
+        </div>
+      )}
       <label className="col">
         <span>{t('dd.addr.text')}</span>
-        <input type="text" maxLength={200} value={text} onChange={(e) => setText(e.target.value)} data-dd-text="" />
+        <input
+          type="text"
+          maxLength={200}
+          value={text}
+          onChange={(e) => {
+            setSavedId(null);
+            setText(e.target.value);
+          }}
+          data-dd-text=""
+        />
       </label>
       <label className="col">
         <span>{t('dd.addr.landmark')}</span>
@@ -449,6 +608,11 @@ export function AddressSheet(p: { shell: Shell; d: string; row: BoardDelivery; a
       {!english && (
         <p className="tk-hint" role="alert" data-dd-english="">
           {t('dd.addr.english')}
+        </p>
+      )}
+      {p.error !== undefined && p.error !== null && (
+        <p className="tk-hint" role="alert" data-dd-addr-error="">
+          {p.error}
         </p>
       )}
       {preview !== null && (
@@ -467,7 +631,7 @@ export function AddressSheet(p: { shell: Shell; d: string; row: BoardDelivery; a
         <button type="button" className="tk-btn" onClick={p.onClose}>
           {t('common.cancel')}
         </button>
-        <button type="button" className="tk-btn tk-btn--primary" aria-disabled={!ready} data-dd-go="" onClick={() => ready && p.onGo(area, text.trim(), landmark.trim() === '' ? null : landmark.trim())}>
+        <button type="button" className="tk-btn tk-btn--primary" aria-disabled={!ready} data-dd-go="" onClick={() => ready && p.onGo(savedId !== null ? { area_id: area, address_id: savedId } : { area_id: area, address_text: text.trim(), landmark: landmark.trim() === '' ? null : landmark.trim() })}>
           {t('dd.addr.save')}
         </button>
       </div>

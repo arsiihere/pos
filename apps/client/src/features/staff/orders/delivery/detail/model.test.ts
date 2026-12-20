@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionsOf, addressPreview, chargePresets, stateOf, type BoardDelivery } from './model';
+import { actionsOf, addressPreview, changeOf, chargePresets, contactOf, stateOf, type BoardDelivery } from './model';
 
 // 12 v1.4 §8 (task 11, design round 2026-12-20, frames DeliveryReady, DeliveryOut, CameBack, ChangeAddress,
 // DeliveryCharge; GAPS-board exists rows and G-B22, G-B23, G-B24 client-only): what one opened delivery shows and offers.
@@ -105,5 +105,37 @@ describe('[12 §8, G-B23] change address preview (the hub result is the truth)',
     const now = 10_000_000;
     const p = addressPreview({ delivery, from_area_name: 'Lake City', to_area_id: 'A2', amount_minor: 100_000, promised_at: now - 500_000, came_back: true, now, charge_locked: true });
     expect(p).toEqual({ charge_minor: null, door_at: now + 1_800_000 });
+  });
+});
+
+describe('[12 v1.5 DR-6, DR-7, §8] Print slip again and Collect at the door instead', () => {
+  it('#13 reprint: any state on the board for take-order (12-Q46)', () => {
+    for (const state of ['waiting', 'out', 'delivered', 'came_back'] as const) expect(actionsOf(row({ state }), may('take-order')).reprint).toEqual({ show: true, why: null });
+    expect(actionsOf(row(), may()).reprint.show).toBe(false);
+  });
+  it('#14 pay plan: only an unpaid prepaid delivery; WAITING / CAME_BACK, else why', () => {
+    expect(actionsOf(row(), may('take-order')).payPlan.show).toBe(false); // already COD
+    expect(actionsOf(row({ pay_plan: 'prepaid' }), may('take-order')).payPlan).toEqual({ show: true, why: null });
+    expect(actionsOf(row({ pay_plan: 'prepaid', state: 'came_back' }), may('take-order')).payPlan).toEqual({ show: true, why: null });
+    expect(actionsOf(row({ pay_plan: 'prepaid', paid: true }), may('take-order')).payPlan.show).toBe(false);
+    expect(actionsOf(row({ pay_plan: 'prepaid', state: 'out', trip_id: 'T' }), may('take-order')).payPlan).toEqual({ show: true, why: 'out' });
+    expect(actionsOf(row({ pay_plan: 'prepaid' }), may()).payPlan.show).toBe(false);
+  });
+});
+
+describe('[12 v1.5 DR-1, DR-3] contact and change from Q1', () => {
+  it('contactOf: the Delivery-screen fields, null when the row has none (an older hub / another screen)', () => {
+    expect(contactOf(row())).toBeNull();
+    expect(contactOf(row({ customer_name: 'Rania', phone: '03000004692', address_text: 'House 52, Street 8', landmark: 'Next to the park' }))).toEqual({
+      name: 'Rania',
+      phone: '03000004692',
+      address_text: 'House 52, Street 8',
+      landmark: 'Next to the park',
+    });
+  });
+  it('changeOf: pays with and the change to bring, only on an unpaid COD with a tender', () => {
+    expect(changeOf(row({ pays_with_minor: 200_000, change_minor: 26_000 }))).toEqual({ pays_with_minor: 200_000, change_minor: 26_000 });
+    expect(changeOf(row({ pays_with_minor: null }))).toBeNull();
+    expect(changeOf(row({ pays_with_minor: 200_000, change_minor: null, paid: true }))).toBeNull();
   });
 });
