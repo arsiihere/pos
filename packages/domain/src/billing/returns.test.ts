@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moneyStep } from './compute.js';
-import { invoiceAfterReturn, RETURN_REASONS, returnedPart, type InvoicePartLine, type ReturnInvoiceInput } from './returns.js';
+import { DELIVERY_RETURN_REASONS, invoiceAfterReturn, RETURN_REASONS, returnedPart, type InvoicePartLine, type ReturnInvoiceInput } from './returns.js';
 
 // 05 v1.0.41 DB-12: the return arithmetic from a sale invoice's frozen inputs (#65z).
 
@@ -42,8 +42,10 @@ function t7(o: Partial<ReturnInvoiceInput> = {}): ReturnInvoiceInput {
 }
 
 describe('[05 v1.0.41 DB-12] RETURN_REASONS', () => {
-  it('holds the five reasons exactly', () => {
-    expect(RETURN_REASONS).toEqual(['cold', 'wrong_item', 'quality', 'late', 'other']);
+  // ⚠️ 12 v1.5 (05 row BL-3): + the two delivery reasons (a delivery's paid cancel, 12 D-6), set only by that cancel
+  it('holds the five desk reasons and the two delivery reasons exactly', () => {
+    expect(RETURN_REASONS).toEqual(['cold', 'wrong_item', 'quality', 'late', 'other', 'delivery_came_back', 'delivery_cancelled']);
+    expect(DELIVERY_RETURN_REASONS).toEqual(['delivery_came_back', 'delivery_cancelled']);
   });
 });
 

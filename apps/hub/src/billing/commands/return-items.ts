@@ -31,6 +31,7 @@ import {
   type LineShare,
   RETURN_REASONS,
   refundRateParts,
+  VOID_DISPOSITIONS,
   returnedPart,
   type FiscalSnapshot,
   type RefundRatePayment,
@@ -61,6 +62,8 @@ import { hubBilling } from '../defaults.js';
 import { canCredit } from '../fiscal/outbox.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import { refundCancelDrafts } from '../../orders/refund-cancel.js';
+import { returnVoidDrafts } from '../../voids/return-voids.js';
+import { requireDeliveryNotFrozen } from '../delivery-locks.js';
 import type { ReturnItemsDetails, ReturnItemsValues } from '../kinds/values.js';
 import { billAccess, ORDERS_OF_BILL, ordersOfBillParams, returnedUnitsOf } from '../queries/bill.js';
 import { billingAt, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
@@ -78,6 +81,8 @@ export const ReturnFromInvoicePayload = z
     lines: z.union([z.literal('all'), z.array(Line).min(1).max(200)]),
     reason_code: z.enum(RETURN_REASONS),
     note: z.string().max(200).optional(),
+    // ⚠️ 12 v1.5 (05 row BL-3, 12 D-6): the return-voids' disposition for a delivery's unserved units (04's set; absent = wastage)
+    disposition: z.enum(VOID_DISPOSITIONS).optional(),
   })
   .strict()
   .superRefine((p, rc) => {
@@ -112,6 +117,8 @@ SELECT i.invoice_id, i.invoice_ref, i.bill_id, i.split_no, i.business_date, i.or
        i.prices_include_tax, i.subtotal_minor, i.discount_minor, i.service_charge_minor, i.rounding_minor, i.total_minor,
        i.payment_class, i.has_buyer_id, i.buyer_id_refused, i.credited_by, i.doc_json, f.state AS outbox_state,
        b.state AS bill_state, b.sc_bp,
+       -- ⚠️ 12 v1.5 (05 row BL-3, 12 CH-5): the bill's key (a delivery's freeze and return-voids)
+       b.table_key AS bill_key,
        -- ⚠️ 05 v1.0.91 QA26-9: the receipt's split plan (an equal / amount split bills each line as a share of it)
        (SELECT s.plan_json FROM bill_splits s WHERE s.bill_id = i.bill_id AND s.split_no = i.split_no) AS plan_json,
        -- ⚠️ 05 v1.0.94 D7G-1: the receipt's weighed lines (sale unit, weight) — the request card names the weight
@@ -153,6 +160,8 @@ interface InvoiceRow {
   outbox_state: string | null;
   bill_state: string;
   sc_bp: number;
+  /** ⚠️ 12 v1.5 (05 row BL-3): the bill's key; `delivery:<root>` on a delivery */
+  bill_key: string | null;
   /** ⚠️ 05 v1.0.91 QA26-9: the receipt's split plan (`lineShareOf`) */
   plan_json: string | null;
   weights_json: string | null; // ⚠️ 05 v1.0.94 D7G-1
@@ -298,6 +307,7 @@ function returnFromInvoice(ctx: CommandCtx, p: ReturnPayload): { events: EventDr
   if (p.reason_code === 'other' && (p.note === undefined || p.note.trim() === '')) throw new DomainError('VALIDATION_FAILED', { field: 'note' });
   const db = ctx.tx.db;
   const { l, lines, credit_minor } = quoteReturn(db, p.invoice_id, p.lines); // 1 (⚠️ 05 v1.0.48 QB-2: the one computation)
+  requireDeliveryNotFrozen(db, l.row.bill_key); // ⚠️ 12 v1.5 (12 CH-5, test 43): 0 statements off a delivery, 1 on one
   const open = alerts.byDedupeKey(db, 'return_items', `return_items:${l.row.invoice_id}`); // 1
   if (open !== null) throw new DomainError('RETURN_PENDING', { alert_id: open });
   const head = requireBillScope(ctx, l.row.bill_id); // 2
@@ -316,6 +326,7 @@ function returnFromInvoice(ctx: CommandCtx, p: ReturnPayload): { events: EventDr
     credit_minor,
     // ⚠️ 05 v1.0.86 QA23-7: a Whole bill ask — everything left on its receipt, the bill untouched by any return before
     ...(wholeBillAsk(l, lines) ? { whole_bill: true as const } : {}),
+    ...(p.disposition === undefined ? {} : { disposition: p.disposition }), // ⚠️ 12 v1.5 (05 row BL-3)
   };
   const table_code = tableCodeOf(head);
   // DB-12 details `{ amount, reason, identifier, total }`: `total` waits for 01d DN-4's AlertDetailsBase field (lane note)
@@ -364,6 +375,7 @@ export function applyReturnItems(ctx: AlertApplyCtx<ReturnItemsValues, ReturnIte
   const config = branchConfig();
   if (today === null || config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const { l, lines, part, refunds } = quoteReturn(ctx.tx.db, v.invoice_id, v.lines); // 1 (⚠️ 05 v1.0.48 QB-2)
+  requireDeliveryNotFrozen(ctx.tx.db, l.row.bill_key); // ⚠️ 12 v1.5 (12 CH-5): approved during the freeze → refused, stays open
 
   const number = ctx.tx.db.prepare(NEXT_CREDIT).pluck().get() as number; // 1
   const prefix = billingAt(config, today).billing.settings.receipt.invoice_prefix;
@@ -425,12 +437,18 @@ export function applyReturnItems(ctx: AlertApplyCtx<ReturnItemsValues, ReturnIte
   // (orders/refund-cancel.ts: "Refunded · don't cook"; no money). ⚠️ 05 v1.0.84 QA22-1 / 03b v1.0.38 KQ22-1: per LINE —
   // each line every live sale invoice carrying it has returned in full, on every return (was: only once the whole bill
   // was returned). +1 statement (the bill's live invoices with their returned units)
-  const closing = returnedLines(ctx.tx.db, row.bill_id, row.invoice_id, unitsMap(lines));
-  return [
+  const credited = [
     draftOf(InvoiceCredited, { stream_type: 'bill', stream_id: row.bill_id, payload: credit, ...env }),
     draftOf(ItemsReturned, { stream_type: 'bill', stream_id: row.bill_id, payload: returned, ...env }),
-    ...(closing.length > 0 ? refundCancelDrafts(ctx.tx.db, ctx.state, closing, env, now, ctx.alert.alert_id) : []),
   ];
+  // ⚠️ 12 v1.5 (05 row BL-3, 12 D-6, 04 row V-1): a delivery's returned units not yet served get 04 return-voids (refund
+  // 0, the request's disposition, `none` on the charge line) so the kitchen and the Pass drop them; no OrderCancelled
+  // (D3-m7) — this replaces the refunded close below for a delivery bill
+  if (row.bill_key !== null && row.bill_key.startsWith('delivery:')) {
+    return [...credited, ...returnVoidDrafts(ctx, lines, { disposition: v.disposition ?? 'wastage', requester_staff_id: requester, approver_staff_id: answer.answerer_staff_id, alert_id: ctx.alert.alert_id })];
+  }
+  const closing = returnedLines(ctx.tx.db, row.bill_id, row.invoice_id, unitsMap(lines));
+  return [...credited, ...(closing.length > 0 ? refundCancelDrafts(ctx.tx.db, ctx.state, closing, env, now, ctx.alert.alert_id) : [])];
 }
 
 /** The bill's live sale invoices (not credited away), each with its lines and the units its returns took back. 1 statement. */

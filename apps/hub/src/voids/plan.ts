@@ -40,9 +40,11 @@ export interface PlanInput {
   entries: readonly VoidEntry[];
   /**
    * `direct`: rule 6 (b) only. `approval` (the raise): rule 6 (a)–(c). `apply` (§3.4, v7): no rule 6, no grant check;
-   * the entry's `frozen` dispositions are used (OQ-D, OQ-F).
+   * the entry's `frozen` dispositions are used (OQ-D, OQ-F). ⚠️ 12 v1.5 (04 row V-1 return-voids, 12 D-6): `return` —
+   * 05's approved delivery return voids its unserved units (return-voids.ts): no rule 4 (a not-started unit voids too:
+   * the order is billed, nothing is removed) and no rule 6 (the return request is the lock); dispositions as `approval`.
    */
-  path: 'direct' | 'approval' | 'apply';
+  path: 'direct' | 'approval' | 'apply' | 'return';
   /** rule 6 (b): open `void_approval` requests of the order (`values.touched_ids`) */
   open_voids: readonly OpenRequest[];
   /** rule 6 (c): open `comp` requests of the order (`values.order_item_id`, `values.units`) */
@@ -185,7 +187,7 @@ export function planVoidEntries(input: PlanInput): PlannedEntry[] {
     // zone line on its own; the refusal names the line the caller asked for).
     // ⚠️ 12 v1.4 (04 row V-1, D-5): the delivery charge line (no station, never cooked) voids at any stage, so a
     // cooked delivery's cancel voids it with the food (disposition `none`)
-    if (!past(line) && !isChargeLine(line)) {
+    if (input.path !== 'return' && !past(line) && !isChargeLine(line)) {
       throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: line.order_item_id, stage: line.zone_served && zoneInUndo(line) ? 'zone_undo' : 'added' });
     }
     // rule 5
@@ -209,7 +211,7 @@ export function planVoidEntries(input: PlanInput): PlannedEntry[] {
       const overlap = touched.find((id) => earlier.has(id));
       if (overlap !== undefined) throw invalid(`${at}.order_item_id`, 'overlaps_entry');
     }
-    if (input.path !== 'apply') {
+    if (input.path !== 'apply' && input.path !== 'return') {
       const locked = touched.find((id) => locks.has(id));
       if (locked !== undefined) throw new DomainError('VOID_PENDING', { alert_id: locks.get(locked)!, order_item_id: locked });
     }
