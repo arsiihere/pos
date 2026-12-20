@@ -223,9 +223,10 @@ export function cardLate(orders: readonly PointOrder[], ctx: LateCtx): CardLate 
 /**
  * ⚠️ 12 v1.4 row P-2 (owner 10 Dec; 03b v1.0.49 P-2 Pass part): a delivery bag shows **PAID** (every member billed, the
  * order's `paid`) or **NOT PAID**. Display only — it never blocks Ready, hand-over or dispatch. Any other card: null (its
- * own " · Paid"). The third state "Cash at the door" (design G-B14) waits for 12 v1.5.
+ * own " · Paid"). ⚠️ 12 v1.5 DR-8: a COD delivery not paid yet is **CASH AT DOOR** (the kitchen cooks it, the rider collects).
  */
-export function deliveryPaidMark(order: PointOrder): 'paid' | 'not_paid' | null {
+export function deliveryPaidMark(order: PointOrder): 'paid' | 'not_paid' | 'cash_at_door' | null {
   if (order.identifier.kind !== 'delivery') return null;
-  return order.paid === true ? 'paid' : 'not_paid';
+  if (order.paid === true) return 'paid';
+  return order.cod === true ? 'cash_at_door' : 'not_paid';
 }

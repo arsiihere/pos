@@ -263,7 +263,7 @@ export function PassCard({
             )}
             {deliveryPaid !== null && (
               <b className="pc__dp" data-delivery-paid={deliveryPaid}>
-                {t(deliveryPaid === 'paid' ? 'dd.pass.paid' : 'dd.pass.not_paid')}
+                {t(deliveryPaid === 'paid' ? 'dd.pass.paid' : deliveryPaid === 'cash_at_door' ? 'dd.pass.cash_at_door' : 'dd.pass.not_paid')}
               </b>
             )}
             {order.pickup_at_ms != null && (

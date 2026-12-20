@@ -4259,4 +4259,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.send.reason.not_paid': 'ابھی ادائیگی نہیں ہوئی',
   'dl.send.reason.cod_blacklisted': 'یہ نمبر نقد کے لیے بلیک لسٹ ہے',
   'dl.send.reason.partly_returned': 'اس کا کچھ حصہ واپس ہوا',
+  // 12 delivery detail v1.5 (12 v1.5 §8, DR-1 – DR-3, DR-6 – DR-8; task 11b)
+  'dd.taken_by': '{who} نے {t} پر لیا',
+  'dd.pays_with': '{x} دے گا، {y} واپس لے جائیں',
+  'dd.reprint': 'پرچی دوبارہ چھاپیں',
+  'dd.reprint.done': '{d} کی پرچی پرنٹر کو بھیج دی',
+  'dd.pay_plan': 'اس کی بجائے دروازے پر نقد لیں',
+  'dd.pp.done': '{d}: دروازے پر نقد',
+  'dd.addr.saved': 'محفوظ پتے',
+  'dd.pass.cash_at_door': 'دروازے پر نقد',
 };

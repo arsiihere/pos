@@ -6540,6 +6540,15 @@ export const en = {
   'dl.send.reason.not_paid': 'not paid yet',
   'dl.send.reason.cod_blacklisted': 'the number is blacklisted for cash',
   'dl.send.reason.partly_returned': 'part of it was returned',
+  // 12 delivery detail v1.5 (12 v1.5 §8, DR-1 – DR-3, DR-6 – DR-8; task 11b)
+  'dd.taken_by': 'Taken by {who} at {t}',
+  'dd.pays_with': 'Pays with {x}, bring {y}',
+  'dd.reprint': 'Print slip again',
+  'dd.reprint.done': 'Slip for {d} sent to the printer',
+  'dd.pay_plan': 'Collect at the door instead',
+  'dd.pp.done': '{d}: cash at the door',
+  'dd.addr.saved': 'Saved addresses',
+  'dd.pass.cash_at_door': 'CASH AT DOOR',
 } as const;
 
 export type MessageKey = keyof typeof en;
