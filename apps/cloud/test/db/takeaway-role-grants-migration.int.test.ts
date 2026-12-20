@@ -107,11 +107,14 @@ describe('[01b v1.12 §5.1c] cloud migration 0022_takeaway_role_grants.sql', () 
     const inventoryKeys = ['receive-stock', 'record-waste', 'count-inventory', 'close-daily-sheet', 'reverse-inventory-entry'];
     // ⚠️ 13 v1.0 B-1 (0033): and the customer / delivery keys on active Owner, Manager and Cashier roles
     const customerDeliveryKeys = ['edit-customer', 'blacklist-customer', 'dispatch-delivery', 'deliver-orders', 'settle-rider-cash'];
-    for (const g of added) expect(passIds.has(String(g.role_id)) || g.permission === 'hand-over-unpaid' || (g.role_id === 'rA-cash' && g.permission === 'boost-order') || inventoryKeys.includes(String(g.permission)) || customerDeliveryKeys.includes(String(g.permission)), key(g)).toBe(true);
+    // ⚠️ 12 v1.5 DR-5 (01b v1.21, 0035): and pause-delivery-area on each active Owner and Manager
+    for (const g of added) expect(passIds.has(String(g.role_id)) || g.permission === 'hand-over-unpaid' || (g.role_id === 'rA-cash' && g.permission === 'boost-order') || inventoryKeys.includes(String(g.permission)) || customerDeliveryKeys.includes(String(g.permission)) || g.permission === 'pause-delivery-area', key(g)).toBe(true);
     // ⚠️ 13 v1.0 B-1 (0033): + 24 = tA Owner 5 + Manager 4 + Cashier 1, tB Owner 5 + Manager 4, tC Owner 5
     // ⚠️ 12 v1.3 B-1 (0034): + 5 = deliver-orders on each tenant's new Rider role (3) and tA's Cashier dispatch-delivery,
     // settle-rider-cash (2); all in customerDeliveryKeys above
-    expect(added).toHaveLength(3 * 3 + 3 + 1 + 5 * 5 + 24 + 5);
+    // ⚠️ 12 v1.5 DR-5 (0035): + 5 = pause-delivery-area on tA Owner + Manager, tB Owner + Manager, tC Owner
+    expect(added).toHaveLength(3 * 3 + 3 + 1 + 5 * 5 + 24 + 5 + 5);
+    expect(added.filter((g) => g.permission === 'pause-delivery-area').map((g) => `${String(g.tenant_id)}|${String(g.role_id)}`).sort()).toEqual(['tA|rA-man', 'tA|rA-own', 'tB|rB-man', 'tB|rB-own', 'tC|rC-own']);
     // Cook keeps exactly run-pass + reprint-ticket.
     expect(after.filter((g) => g.role_id === 'rA-cook').map((g) => g.permission)).toEqual(['reprint-ticket', 'run-pass']);
     // +1 for the whole file, also where the same run adds Owner's and Manager's rows (tA); a migration writes no audit.
@@ -120,7 +123,8 @@ describe('[01b v1.12 §5.1c] cloud migration 0022_takeaway_role_grants.sql', () 
     // ⚠️ 08d D§5.1: + 1 each by 0029 (the inventory keys on each tenant's active Owner)
     // ⚠️ 13 v1.0 B-1: + 1 each by 0033 (the customer / delivery keys on each tenant's active Owner)
     // ⚠️ 12 v1.3 B-1: + 1 each by 0034 (each tenant's Rider role)
-    expect(await versions(q)).toEqual({ tA: before.tA! + 6, tB: before.tB! + 5, tC: before.tC! + 5 });
+    // ⚠️ 12 v1.5 DR-5: + 1 each by 0035 (pause-delivery-area on each tenant's active Owner)
+    expect(await versions(q)).toEqual({ tA: before.tA! + 7, tB: before.tB! + 6, tC: before.tC! + 6 });
     expect((await q(`SELECT count(*)::int AS n FROM config_audit`)).rows[0]).toEqual({ n: 0 });
   });
 
