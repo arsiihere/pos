@@ -1,5 +1,7 @@
 # 12 Delivery — Module Spec
 
+> ⚠️ v1.6 (merge 2026-12-20, after #731): the cloud migrations of 13 / 12 are renumbered one up after lane-10's cloud `0033_owner_backup_age.sql` (07 v0.9.12 O-2), following the lead's hub ruling (lane-10 keeps its numbers, delivery moves up): `0034_customer_delivery_grants.sql`, `0035_rider_role.sql`, `0036_delivery_config.sql` (file contents unchanged). Earlier text that says cloud 0033 / 0034 / 0035 for these means 0034 / 0035 / 0036.
+
 ## v1.6 — Final with PRA / Final bill at settle (05 v1.0.101, owner 2026-12-20)
 
 **v1.6 — APPROVED (owner 2026-12-20, with 05 v1.0.101: the five points "Final with PRA / Final bill").** On v1.5 (APPROVED). Everything below this section is v1.5 unchanged. Markers "⚠️ Changed by 12 v1.6 (row FB-D1)".

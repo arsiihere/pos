@@ -5,8 +5,8 @@ import { migrate } from '../../src/db/migrate';
 import { fixedClock } from '../../src/lib/clock';
 import { dropScratchDatabases, scratchDatabaseAt } from '../helpers/scratch-db';
 
-// ⚠️ 12 v1.3 row B-1, R-1, test 12 (owner 12-Q23, 12-Q26): a scratch database migrated to 0033, tenants seeded with
-// the defaults of that time, then the real folder (0034_rider_role.sql).
+// ⚠️ 12 v1.3 row B-1, R-1, test 12 (owner 12-Q23, 12-Q26): a scratch database migrated to 0034, tenants seeded with
+// the defaults of that time, then the real folder (0035_rider_role.sql).
 
 const migrationsDir = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
 const T = 1_761_000_000_000;
@@ -36,7 +36,7 @@ async function cashierGrants() {
 }
 
 beforeAll(async () => {
-  ({ pool } = await scratchDatabaseAt(33));
+  ({ pool } = await scratchDatabaseAt(34));
   for (const t of ['tA', 'tB']) await q(`INSERT INTO tenants (tenant_id, name, currency_code, created_at) VALUES ($1, $1, 'PKR', $2)`, [t, T]);
   await role('tA', 'rA-own', 'Owner', 'owner');
   await role('tA', 'rA-cash', 'Till', 'cashier');
@@ -50,7 +50,7 @@ afterAll(async () => {
   await dropScratchDatabases();
 }, 40_000);
 
-describe('[12 v1.3 row B-1, test 12] cloud migration 0034_rider_role.sql', () => {
+describe('[12 v1.3 row B-1, test 12] cloud migration 0035_rider_role.sql', () => {
   it('one Rider role per tenant: deliver-orders only (allowed, branch), idle 4 h (passes roles_idle); a taken name → "Delivery rider"', async () => {
     expect(await riders()).toEqual([
       { tenant: 'tA', name: 'Rider', ttl: 14_400_000, grants: ['deliver-orders:allowed:branch'] },

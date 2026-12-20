@@ -78,10 +78,10 @@ export const DEFAULT_ROLES: readonly DefaultRole[] = [
       // Existing tenants get it from 0024_cashier_boost_order.sql.
       allowed('boost-order'),
       // ⚠️ Changed by 13 v1.0 (row B-1, 01b v1.20): the counter keeps customer records up to date.
-      // Existing tenants get it from 0033_customer_delivery_grants.sql.
+      // Existing tenants get it from 0034_customer_delivery_grants.sql.
       allowed('edit-customer'),
       // ⚠️ Changed by 12 v1.3 (row B-1, owner 12-Q26): the counter dispatches riders and settles their cash.
-      // Existing tenants get them from 0034_rider_role.sql.
+      // Existing tenants get them from 0035_rider_role.sql.
       allowed('dispatch-delivery'),
       allowed('settle-rider-cash'),
     ],
@@ -123,6 +123,6 @@ export const DEFAULT_ROLES: readonly DefaultRole[] = [
     grants: [allowed('run-pass'), allowed('mark-served'), allowed('reprint-ticket')],
   },
   // ⚠️ Changed by 12 v1.3 (row B-1, R-1; owner 12-Q23, 12-Q26): the rider — deliver-orders only, so the dispatch picker
-  // offers them (holds deliver-orders, not dispatch-delivery). Idle 4 h, the roles_idle cap. Existing tenants: 0034_rider_role.sql.
+  // offers them (holds deliver-orders, not dispatch-delivery). Idle 4 h, the roles_idle cap. Existing tenants: 0035_rider_role.sql.
   { default_key: 'rider', name: 'Rider', session_idle_ttl_ms: 14_400_000, grants: [allowed('deliver-orders')] },
 ];
