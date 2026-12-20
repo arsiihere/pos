@@ -4,6 +4,7 @@
 // appended as 03b's ReadyToServe; "paid" = an order of the key billed (orders.billed_at, BL-0 (c)).
 import type { BranchConfig, DirectoryInput, SnapshotDelivery } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { keyCashDue } from '../../src/billing/delivery-reads';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
@@ -292,6 +293,24 @@ describe('[12 test 24, #7, §6.2] the blacklisted COD permit', () => {
     expect(first).toBeLessThan(second);
     const version = h.hub.deps.db.prepare("SELECT schema_version FROM events WHERE event_type = 'AlertRaised' ORDER BY seq DESC LIMIT 1").pluck().get();
     expect(version).toBe(11);
+  });
+
+  it('[12 v1.6 #7 test 24b, owner 12-Q51] the card shows the amount: the counter\'s cart total before the order; with order_id the D-number and the hub\'s own cash due', async () => {
+    const cash = h.who('S_D_CASH');
+    const customer_id = await blacklisted();
+    const withAmount = ok(await h.call(cash, 'RequestBlacklistedCod', { customer_id, amount: 97_000 }));
+    const d1 = (withAmount.events.find((e) => e.event_type === 'AlertRaised')!.payload as { details: Record<string, unknown> }).details;
+    expect(d1).toMatchObject({ identifier: 'A•••', amount: 97_000 });
+    ok(await h.call(cash, 'WithdrawRequest', { alert_id: (withAmount.result!['pending'] as { alert_id: string }).alert_id }));
+    // an existing delivery of the customer: identifier "D<token> · masked", amount = keyCashDue (payload amount ignored)
+    const order = (h.hub.deps.db.prepare("SELECT o.order_id, o.token, k.bill_key FROM orders o JOIN delivery_keys k ON k.root_order_id = o.order_id JOIN customer_orders c ON c.order_id = o.order_id WHERE c.customer_id = ? ORDER BY o.token LIMIT 1").get(customer_id)) as { order_id: string; token: number; bill_key: string };
+    const due = keyCashDue(h.hub.deps.db, [order.bill_key]).get(order.bill_key)!.cash_due_minor;
+    expect(due).toBeGreaterThan(0);
+    const onOrder = ok(await h.call(cash, 'RequestBlacklistedCod', { customer_id, order_id: order.order_id, amount: 1 }));
+    const d2 = (onOrder.events.find((e) => e.event_type === 'AlertRaised')!.payload as { details: Record<string, unknown> }).details;
+    expect(d2).toMatchObject({ identifier: `D${order.token} · A•••`, amount: due });
+    ok(await h.call(cash, 'WithdrawRequest', { alert_id: (onOrder.result!['pending'] as { alert_id: string }).alert_id }));
+    expect((await h.call(cash, 'RequestBlacklistedCod', { customer_id, order_id: 'NOPE' })).error).toMatchObject({ code: 'ORDER_NOT_DELIVERY' });
   });
 
   it('a rejected request → not_approved; a permit of another business day → expired; another customer’s permit → not_approved', async () => {

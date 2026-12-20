@@ -319,7 +319,8 @@ describe('[12 v1.5 §8, DR-1 – DR-3, DR-6, DR-7] one delivery opened: the v1.5
     await click('[data-dd="pay_plan"]');
     expect(q('[data-dd-permit]')).not.toBeNull();
     await click('[data-dd-permit-ask]');
-    expect(s.command).toHaveBeenCalledWith('RequestBlacklistedCod', { customer_id: 'C1' });
+    // ⚠️ 12 v1.6 #7 (owner 12-Q51): the ask names this delivery, so the manager's card shows its D-number and cash due
+    expect(s.command).toHaveBeenCalledWith('RequestBlacklistedCod', { customer_id: 'C1', order_id: 'O16' });
     await flush();
     await click('[data-dd="pay_plan"]');
     expect(s.command).toHaveBeenLastCalledWith('SetDeliveryPayPlan', { order_id: 'O16', pay_plan: 'cod', permit_alert_id: '01HZZZZZZZZZZZZZZZZZZZZZZZ' });

@@ -12,7 +12,7 @@ import { branchConfig } from '../sync/branch-config-holder.js';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** Copy of 03b's identifierText: "T4 + T5", "Family 2"; "#12", "#12 10 Nov" (earlier business date); "PARKING LEB 1234 SEDAN". ≤ 40. */
-function identifierText(identifier: Identifier): string {
+export function identifierText(identifier: Identifier): string {
   let text: string;
   if (identifier.kind === 'table') text = identifier.label;
   else if (identifier.kind === 'token' || identifier.kind === 'delivery') {

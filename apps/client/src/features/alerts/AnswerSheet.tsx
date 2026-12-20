@@ -134,6 +134,8 @@ function Facts({ row }: { row: SheetRow }) {
   if (d === null || d === undefined) return null;
   if (row.kind === 'table_handover') return <HandoverFacts d={d} />;
   const voidKind = row.kind === 'void_approval';
+  // ⚠️ 12 v1.6 #7 (QA, owner 12-Q51): the cash-once permit's quantity is the open blacklist entries, its amount the order total
+  const permitKind = row.kind === 'blacklisted_cod';
   return (
     <div className="facts">
       {d.item !== undefined && (
@@ -146,13 +148,13 @@ function Facts({ row }: { row: SheetRow }) {
       )}
       {d.quantity !== undefined && (
         <div className="fact">
-          <span>{t('answer.quantity')}</span>
-          <b className="num">×{d.quantity}</b>
+          <span>{t(permitKind ? 'answer.open_entries' : 'answer.quantity')}</span>
+          <b className="num">{permitKind ? d.quantity : `×${d.quantity}`}</b>
         </div>
       )}
       {d.amount !== undefined && (
         <div className="fact fact--amt">
-          <span>{t('answer.amount')}</span>
+          <span>{t(permitKind ? 'answer.order_total' : 'answer.amount')}</span>
           {/* ⚠️ 05 v1.0.65 QA10-3: a cash difference says Extra / Short (cardAmountText), never a bare "Rs 62" */}
           <b className="num">{cardAmountText(d.amount, row.card)}</b>
         </div>

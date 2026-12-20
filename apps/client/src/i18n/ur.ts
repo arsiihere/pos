@@ -599,6 +599,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'answer.item': 'آئٹم',
   'answer.quantity': 'تعداد',
   'answer.amount': 'رقم',
+  // ⚠️ 12 v1.6 #7 (owner 12-Q51): the cash-once permit card
+  'answer.open_entries': 'کھلی شکایات',
+  'answer.order_total': 'آرڈر کی کل رقم',
   'answer.reason': 'وجہ',
   'answer.approve': 'منظور',
   'answer.reject': 'رد کریں',

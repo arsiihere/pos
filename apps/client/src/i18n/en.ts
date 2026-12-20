@@ -1885,6 +1885,9 @@ export const en = {
   'answer.item': 'Item',
   'answer.quantity': 'Quantity',
   'answer.amount': 'Amount',
+  // ⚠️ 12 v1.6 #7 (owner 12-Q51): the cash-once permit card
+  'answer.open_entries': 'Open entries',
+  'answer.order_total': 'Order total',
   'answer.reason': 'Reason',
   'answer.approve': 'Approve',
   'answer.reject': 'Reject',

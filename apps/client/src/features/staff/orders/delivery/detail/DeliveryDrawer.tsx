@@ -145,7 +145,8 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
   // ⚠️ 12 v1.5 §8: the customer (13 Q1 by the delivery's phone) for the saved addresses and the cash-once permit
   const card = useDeliveryCard(shell, row?.phone ?? undefined);
   const customer = card.kind === 'card' ? card.card : null;
-  const permit = useCashPermit(shell, cash, customer?.customer_id ?? null, setCash);
+  // ⚠️ 12 v1.6 #7 (owner 12-Q51): the card names this delivery (the hub adds its D-number and cash due)
+  const permit = useCashPermit(shell, cash, customer?.customer_id ?? null, setCash, () => ({ order_id }));
 
   const snapshot = (shell.config as typeof shell.config | undefined)?.snapshot() ?? null;
   const delivery = snapshot?.delivery ?? null;

@@ -56,10 +56,22 @@ export function useDeliveryCard(shell: Pick<Shell, 'api'>, phone: string | undef
   return state?.for === whole ? state.card : { kind: 'looking' };
 }
 
-/** #7 ask, the wait (my-requests), and Take back (01d WithdrawRequest). */
-export function useCashPermit(shell: Pick<Shell, 'api' | 'live' | 'toasts' | 'online'>, d: CartDelivery | undefined, customer_id: string | null, onChange: (next: CartDelivery) => void) {
-  const ref = useRef({ shell, d, onChange });
-  ref.current = { shell, d, onChange };
+/** ⚠️ 12 v1.6 #7 (QA, owner 12-Q51): what the manager's card shows — a placed delivery's root, or the cart total. */
+export interface PermitAbout {
+  order_id?: string;
+  amount?: number;
+}
+
+/** #7 ask, the wait (my-requests), and Take back (01d WithdrawRequest). `about` is read when the ask is sent. */
+export function useCashPermit(
+  shell: Pick<Shell, 'api' | 'live' | 'toasts' | 'online'>,
+  d: CartDelivery | undefined,
+  customer_id: string | null,
+  onChange: (next: CartDelivery) => void,
+  about?: () => PermitAbout,
+) {
+  const ref = useRef({ shell, d, onChange, about });
+  ref.current = { shell, d, onChange, about };
   const pending = d?.permit?.state === 'pending' ? d.permit.alert_id : null;
   useEffect(() => {
     if (pending === null) return;
@@ -92,7 +104,9 @@ export function useCashPermit(shell: Pick<Shell, 'api' | 'live' | 'toasts' | 'on
     customer_id === null || !shell.online
       ? undefined
       : async () => {
-          const r = await ref.current.shell.api.command<{ needed?: false; pending?: { alert_id: string; sent_to: string[] } }>('RequestBlacklistedCod', { customer_id }).catch(() => null);
+          const a = ref.current.about?.() ?? {};
+          const payload = { customer_id, ...(a.order_id === undefined ? {} : { order_id: a.order_id }), ...(a.order_id !== undefined || a.amount === undefined ? {} : { amount: a.amount }) };
+          const r = await ref.current.shell.api.command<{ needed?: false; pending?: { alert_id: string; sent_to: string[] } }>('RequestBlacklistedCod', payload).catch(() => null);
           const cur = ref.current.d;
           if (cur === undefined) return;
           if (r === null || !r.ok) {

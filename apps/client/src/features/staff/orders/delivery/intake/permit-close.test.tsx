@@ -58,3 +58,40 @@ describe('[12 v1.5 §8, 01d §6.2 (10)] the permit wait hears its own request cl
     expect(h.changes.at(-1)).toMatchObject({ pay_plan: 'cod', permit: { alert_id: AL1, state: 'approved' } });
   });
 });
+
+describe('[12 v1.6 #7, owner 12-Q51] the ask tells the manager what it is about', () => {
+  function asker(about: { order_id?: string; amount?: number }) {
+    const sent: Array<Record<string, unknown>> = [];
+    const shell = {
+      api: {
+        query: async () => ({ ok: true, data: { requests: [] } }),
+        command: async (_type: string, payload: Record<string, unknown>) => {
+          sent.push(payload);
+          return { ok: true, data: { needed: false } };
+        },
+      },
+      live: createLiveBus(),
+      toasts: { show: () => {} },
+      online: true,
+    };
+    let ask: (() => Promise<void>) | undefined;
+    function Probe() {
+      ask = useCashPermit(shell as never, { pay_plan: 'cod' } as unknown as CartDelivery, 'C1', () => {}, () => about).ask;
+      return null;
+    }
+    m = mount();
+    m.render(<Probe />);
+    return { sent, ask: () => ask!() };
+  }
+
+  it('a new order sends the cart total as amount; a placed delivery sends its order_id', async () => {
+    const a = asker({ amount: 97_000 });
+    await a.ask();
+    expect(a.sent).toEqual([{ customer_id: 'C1', amount: 97_000 }]);
+    m?.unmount();
+    m = null;
+    const b = asker({ order_id: 'O12' });
+    await b.ask();
+    expect(b.sent).toEqual([{ customer_id: 'C1', order_id: 'O12' }]);
+  });
+});
