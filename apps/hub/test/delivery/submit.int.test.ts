@@ -83,6 +83,16 @@ const lineOf = (order_item_id: string) => db().prepare('SELECT order_item_id, st
 const texts = (subject_id: string) => db().prepare('SELECT field, text FROM delivery_texts WHERE subject_id = ? ORDER BY field').all(subject_id);
 
 describe('[12 test 1] the gate', () => {
+  it('[12 v1.6 task 10] gate flipped: a hub with no deliveryBillingReady takes a delivery when the branch setting is on, and refuses it when off', async () => {
+    await start();
+    delete (h.hub.deps as { deliveryBillingReady?: () => boolean }).deliveryBillingReady;
+    ok(await submit(wait(), deliveryOrder()));
+    await h.hub.close();
+    await start({ delivery: { ...DELIVERY, enabled: false } });
+    delete (h.hub.deps as { deliveryBillingReady?: () => boolean }).deliveryBillingReady;
+    expect((await submit(wait(), deliveryOrder())).error).toMatchObject({ code: 'DELIVERY_DISABLED' });
+  });
+
   it('gate off → DELIVERY_DISABLED with the setting on; setting off → DELIVERY_DISABLED; both on → placed D1, D2; takeaway tokens keep their own count', async () => {
     await start();
     ready = false;
