@@ -49,6 +49,12 @@ test('[12 v1.5 §8 a1 · tests 1, 63, 64, 70] a new number: area found by its ni
     await page.locator('[data-tender-preset]', { hasText: money(500_000) }).click();
     await expect(page.locator('[data-change] b')).toHaveText(money(500_000 - due));
     await expect(page.locator('[data-read-back]')).toContainText(`${AHMED.name}, ${AREAS.old.name}, ${AHMED.address}`);
+    // ⚠️ 12 v1.6 §8 (QA bug 3, owner 2026-12-20: delivery = the takeaway screen): the cart, the total and Send stay on
+    // the screen with the whole form filled; the read-back names the lines (bug 6)
+    await expect(page.locator('[data-read-back-items]')).toContainText('1× Naan');
+    await expect(sendButton(page)).toBeInViewport();
+    await expect(page.locator('[data-delivery-total]')).toBeInViewport();
+    await page.screenshot({ path: test.info().outputPath('delivery-order-kiosk.png') });
     await sendButton(page).click();
     const sent = await sentCard(page);
     expect(sent.label).toMatch(/^D\d+$/);
@@ -73,12 +79,15 @@ test('[12 v1.5 §8 a2 · tests 6, 71; DR-8] a regular calls back: the card, the 
     // a1's order is still waiting: DR-11's banner offers to add to it; this caller wants a new one
     await expect(page.locator('[data-open-delivery]')).toHaveCount(1);
     const saved = panel(page).locator('label.tk-opt', { hasText: AHMED.address });
-    await saved.getByRole('radio').check();
+    // ⚠️ 12 v1.6 §8 (QA bug 7): the saved address is already picked
+    await expect(saved.getByRole('radio')).toBeChecked();
     await expect(page.locator('[data-delivery-charge] b')).toHaveText(money(15_000));
     await expect(page.locator('[data-read-back]')).toContainText(`${AREAS.old.name}, ${AHMED.address}`);
     await expect(page.locator('[data-read-back]')).toContainText(tr('dl.v15.cash'));
     await sendButton(page).click();
     const sent = await sentCard(page);
+    // ⚠️ 12 v1.6 §8 (QA bug 14): a repeat caller's name is on the sent card (the hub keeps it too)
+    expect(sent.line.startsWith(`${AHMED.name} · `)).toBe(true);
     const order_id = orderOf(sent.label);
     void order_id;
     const ticket = await d.ticketFor(sent.label);

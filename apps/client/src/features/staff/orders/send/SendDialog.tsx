@@ -47,6 +47,8 @@ export interface SendDialogProps {
   onSendAgain?(): void;
   /** ⚠️ 02b v1.0.47 DN-B51: close the not_sent view, the cart stays (with Send again on the screen) */
   onKeep?(): void;
+  /** ⚠️ 12 v1.6 §8 (QA items 4, 9): a delivery's caller as the screen showed it — typed, or the known customer's */
+  who?: string | null | undefined;
 }
 
 const CAR: Record<CarType, 'order.parking.small' | 'order.parking.sedan' | 'order.parking.large'> = { mini: 'order.parking.small', sedan: 'order.parking.sedan', large: 'order.parking.large' };
@@ -166,7 +168,8 @@ export function SendDialog(p: SendDialogProps) {
   // asked to save that the hub did not save (5 already) says so
   if (p.order_type === 'delivery' && result?.delivery !== undefined) {
     const dl = result.delivery;
-    const name = cart.delivery?.customer_name?.trim() ?? '';
+    const typed = cart.delivery?.customer_name?.trim() ?? '';
+    const name = typed !== '' ? typed : (p.who?.trim() ?? '');
     const door = fill(t('dl.sent_by'), { time: timeText(dl.promised_at, p.utcOffsetMs) });
     const asked = cart.delivery?.address?.kind === 'new' && cart.delivery.address.save;
     return (
@@ -198,7 +201,10 @@ export function SendDialog(p: SendDialogProps) {
             <>
               <small id="send-t">{t('order.delivery')}</small>
               <b className="num" dir="ltr">{`D${result.token ?? ''}`}</b>
-              <span>{by}</span>
+              {/* ⚠️ 12 v1.6 §8 (QA bug 23): the caller's name, then the time — no stray " · " in front */}
+              <span dir="auto" data-sent-who="">
+                {[p.who?.trim() ?? '', promise === null ? '' : fill(t('send.ready_by'), { time: timeText(promise, p.utcOffsetMs) })].filter((x) => x !== '').join(' · ')}
+              </span>
             </>
           ) : p.order_type === 'takeaway' ? (
             <>

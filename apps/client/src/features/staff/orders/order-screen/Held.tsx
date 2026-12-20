@@ -21,6 +21,21 @@ import { TkIco } from '../takeaway/icons';
 import { Ico } from '../../../alerts/ui';
 import type { Cart } from './cart';
 import { RefusedRound, useRefusedRounds } from '../queue/QueuedPaidNotice';
+import { chargeOf } from '../delivery/shared/intake-model';
+
+/**
+ * ⚠️ 12 v1.6 §8 (QA item 5, owner 2026-12-20; v1.5 Hold row "held drafts keep the delivery block"): a held delivery
+ * reads as a delivery — "Delivery · name (or phone) · area" — and its amount is the items plus the area's charge.
+ */
+export function heldDeliveryOf(config: BranchConfig | null, cart: Cart | null, items_minor: number | null, seesContact: boolean): { what: string; total_minor: number | null } | null {
+  const d = cart?.delivery;
+  if (d === undefined) return null;
+  const area = config?.delivery?.areas.find((a) => a.area_id === d.area_id)?.name ?? null;
+  const typed = d.customer_name?.trim() ?? '';
+  const who = typed !== '' ? (seesContact ? typed : hideName(typed)) : d.phone === undefined ? null : seesContact ? d.phone : hidePhone(d.phone);
+  const charge = config?.delivery == null || items_minor === null ? null : chargeOf(config.delivery, d.area_id, items_minor);
+  return { what: [t('order.delivery'), who, area].filter((x): x is string => x !== null && x !== '').join(' · '), total_minor: items_minor === null ? null : items_minor + (charge ?? 0) };
+}
 
 // 02-S08 Held (02b §8 Ordering screen "Hold (device draft)"; CHANGES Q11): the orders held on this screen, newest
 // first; Resume opens it again (no longer held), Discard drops it. A held draft does not keep the table locked (the
@@ -193,7 +208,9 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
               const cart = config === null ? null : toCart(d.cart, newUlid);
               const total = cart === null || config === null ? null : cartTotal(config, cart, units);
               const name = cart?.takeaway?.customer_name === undefined ? null : seesContact ? cart.takeaway.customer_name : hideName(cart.takeaway.customer_name);
-              const who = d.order_type === 'parking' ? `${t('order.parking')} · ${cart?.parking?.car_number ?? ''}` : (name ?? t('order.takeaway'));
+              const dl = d.order_type === 'delivery' ? heldDeliveryOf(config, cart, total, seesContact) : null;
+              const who = dl !== null ? dl.what : d.order_type === 'parking' ? `${t('order.parking')} · ${cart?.parking?.car_number ?? ''}` : (name ?? t('order.takeaway'));
+              const due = dl !== null ? dl.total_minor : total;
               const by = heldBy(d);
               const time = timeText(d.updated_at, shell.clock.utcOffsetMs);
               const [before, after] = t('h.at').split('{time}');
@@ -204,7 +221,7 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
                   </span>
                   <div className="tk-il__n">
                     <b>
-                      <bdi>{who}</bdi> · <span dir={MONEY_DIR}>{total === null ? '—' : money(total)}</span>
+                      <bdi>{who}</bdi> · <span dir={MONEY_DIR}>{due === null ? '—' : money(due)}</span>
                     </b>
                     <small>{heldSummary(config, cart)}</small>
                     <small>
@@ -263,7 +280,9 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
           const name = cart?.takeaway?.customer_name === undefined ? null : seesContact ? cart.takeaway.customer_name : hideName(cart.takeaway.customer_name);
           const phone = cart?.takeaway?.phone === undefined ? null : seesContact ? cart.takeaway.phone : hidePhone(cart.takeaway.phone);
           const by = heldBy(d);
-          const what = d.order_type === 'takeaway' ? [t('order.takeaway'), name].filter((x) => x !== null).join(' · ') : d.order_type === 'parking' ? `${t('order.parking')} · ${cart?.parking?.car_number ?? ''}` : [d.table_name ?? tableName(d.table_id) ?? t('held.dine_in'), d.seating_id === undefined || rounds[d.seating_id] === undefined ? null : fill(t('order.round'), { n: String(rounds[d.seating_id]) })].filter((x) => x !== null).join(' · ');
+          const dl = d.order_type === 'delivery' ? heldDeliveryOf(config, cart, total, seesContact) : null;
+          const due = dl !== null ? dl.total_minor : total;
+          const what = dl !== null ? dl.what : d.order_type === 'takeaway' ? [t('order.takeaway'), name].filter((x) => x !== null).join(' · ') : d.order_type === 'parking' ? `${t('order.parking')} · ${cart?.parking?.car_number ?? ''}` : [d.table_name ?? tableName(d.table_id) ?? t('held.dine_in'), d.seating_id === undefined || rounds[d.seating_id] === undefined ? null : fill(t('order.round'), { n: String(rounds[d.seating_id]) })].filter((x) => x !== null).join(' · ');
           return (
             <div className="ql" key={d.draft_id}>
               {/* ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): the grid's first (52 px) cell is the row's icon — the text never squashes into it */}
@@ -274,7 +293,7 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
                 {/* ⚠️ 02b v1.0.30 QK-7 (BUG-24): the customer's name is its own isolated run, never mixed into the label */}
                 <b dir="auto">{d.order_type === 'takeaway' && name !== null ? <>{t('order.takeaway')} · <bdi>{name}</bdi></> : what}</b>
                 <small>
-                  {fill(t('cart.items'), { n: String(cart === null ? 0 : cartCount(cart, units)) })} · <span dir={MONEY_DIR}>{total === null ? '—' : money(total)}</span>
+                  {fill(t('cart.items'), { n: String(cart === null ? 0 : cartCount(cart, units)) })} · <span dir={MONEY_DIR}>{due === null ? '—' : money(due)}</span>
                   {phone !== null && (
                     <>
                       {' · '}

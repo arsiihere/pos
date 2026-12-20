@@ -321,7 +321,7 @@ export async function deliveryTab(page: Page, lang: Lang = 'en'): Promise<void> 
 export async function newDelivery(page: Page, lang: Lang = 'en'): Promise<void> {
   await deliveryTab(page, lang);
   await page.getByRole('button', { name: trl(lang, 'dl.board.new_order') }).first().click();
-  await expect(page.locator('[data-delivery-panel]')).toBeVisible();
+  await expect(page.locator('[data-delivery-panel=""]')).toBeVisible();
 }
 
 export const menuTile = (page: Page, name: string) => page.locator(`.mi[aria-label="${name}"]`);

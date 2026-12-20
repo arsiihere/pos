@@ -164,13 +164,29 @@ export function longerThanUsual(kitchen_ms: number | null, slow_kitchen_ms: numb
   return rush || (kitchen_ms !== null && kitchen_ms > slow_kitchen_ms);
 }
 
-/** §8 read-back line: "Sara, Garden Block, 41-B, Street 6. Rs 2,210 cash, at the door by 2:07 PM." */
-export function readBackOf(o: { name: string | null; area: string; address: string | null; landmark: string | null; pay_plan: 'cod' | 'prepaid'; total_minor: number; door_ms: number | null }) {
+/** §8 read-back line: "Sara, Garden Block, 41-B, Street 6. Rs 2,210 cash, at the door by 2:07 PM."
+ *  ⚠️ 12 v1.6 §8 (QA items 2, 6; owner 2026-12-20: "read the whole order"): + every line with its quantity
+ *  ("1× Grilled Chicken Half, 4× Garlic Bread"), the delivery charge (0 = free) and the change to bring. */
+export function readBackOf(o: {
+  name: string | null;
+  area: string;
+  address: string | null;
+  landmark: string | null;
+  pay_plan: 'cod' | 'prepaid';
+  total_minor: number;
+  door_ms: number | null;
+  lines?: ReadonlyArray<{ qty: number; name: string }> | undefined;
+  charge_minor?: number | null | undefined;
+  change_minor?: number | null | undefined;
+}) {
   return {
     who: o.name,
     where: [o.area, o.address, o.landmark].filter((x): x is string => x !== null && x.trim() !== '').join(', '),
     total_minor: o.total_minor,
     how: o.pay_plan === 'cod' ? ('cash' as const) : ('paid_first' as const),
     door_ms: o.door_ms,
+    items: o.lines === undefined ? undefined : o.lines.map((l) => `${l.qty}× ${l.name}`).join(', '),
+    charge_minor: o.charge_minor ?? undefined,
+    change_minor: o.pay_plan === 'cod' && o.change_minor != null && o.change_minor > 0 ? o.change_minor : undefined,
   };
 }

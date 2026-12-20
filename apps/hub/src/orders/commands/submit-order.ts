@@ -355,7 +355,9 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
   });
   // O17: contact only in OrderContactSet; OrderPlaced carries has_phone.
   // ⚠️ 12 v1.4 (02b row Q-1 (d)): a delivery's contact from `delivery.phone` / `customer_name`
-  const customer_name = payload.takeaway?.customer_name ?? payload.delivery?.customer_name ?? null;
+  // ⚠️ 12 v1.6 §8 (QA bug 14, owner 2026-12-20): a delivery root with no typed name carries the known customer's saved
+  // name (`root.known`, already read — 0 statements), so the board, the drawer and the bill name a repeat caller
+  const customer_name = payload.takeaway?.customer_name ?? payload.delivery?.customer_name ?? root?.known?.name ?? null;
   const phone = payload.takeaway?.phone ?? payload.parking?.phone ?? payload.delivery?.phone ?? null;
   const knobs = new Map(proposed.lines.map((l) => [l.order_item_id, l]));
   const placed: OrderPlacedPayload = {

@@ -6792,6 +6792,15 @@ export const en = {
   'dl.board.all_out': 'Every rider is out. Bags wait here until one is back.',
   'dl.board.open_bag': 'Open {d}',
   'dd.ch.no_change': 'No change: the charge is already {x}',
+  // 12 delivery intake QA — 12 v1.6 §8 (owner QA 2026-12-20)
+  'dl.qa.board': 'board',
+  'dl.qa.total': 'Total',
+  'dl.qa.area_none': 'No area found',
+  'dl.qa.paused_until': 'paused until {t}',
+  'dl.qa.area_paused': 'Deliveries to {area} are paused until {t}. Choose another area.',
+  'dl.qa.bring_change': 'bring change {amount}',
+  'dl.qa.add_to': 'Add to {d}',
+  'dl.qa.open_more': 'Only 3 open deliveries show here. The board has them all.',
 } as const;
 
 export type MessageKey = keyof typeof en;

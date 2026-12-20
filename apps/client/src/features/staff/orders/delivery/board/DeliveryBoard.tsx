@@ -46,6 +46,8 @@ export interface DeliveryBoardProps {
   renderDrawer?: (order_id: string, onClose: () => void) => ReactNode;
   /** lane ORDER's New order; absent = no button */
   onNewOrder?: () => void;
+  /** ⚠️ 12 v1.6 §8 (QA item 5): this counter's held delivery drafts — "Held · n" opens Held */
+  held?: { count: number; onOpen(): void } | undefined;
   /** ⚠️ 12 v1.5 Takeaway strip (G-C28): `send` = only Ready to go and the riders, in the strip's sheet (no kitchen,
    *  tools, tabs, top-bar context or rush — the takeaway screen keeps its own) */
   part?: 'send';
@@ -620,7 +622,7 @@ function LoadCheckSheet(p: { lane: RiderLane; sel: ReadonlySet<string>; all: rea
 
 type Tab = 'kitchen' | 'ready' | 'road';
 
-export function DeliveryBoard({ renderDrawer, onNewOrder, part }: DeliveryBoardProps) {
+export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: DeliveryBoardProps) {
   const sendOnly = part === 'send';
   const shell = useShell();
   const shellRef = useRef(shell);
@@ -901,6 +903,12 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part }: DeliveryBoardP
         {!sendOnly && (
           <button type="button" className="tk-btn" data-open="areas" onClick={() => setSheet('areas')}>
             <span className="dl-l">{t('dl.areas.open')}</span>
+          </button>
+        )}
+        {held !== undefined && !sendOnly && (
+          <button type="button" className="tk-btn" data-open="held" onClick={held.onOpen}>
+            <span className="dl-l">{t('q.held')}</span>
+            <span className="tk-chip tk-chip--brand num">{held.count}</span>
           </button>
         )}
         {onNewOrder !== undefined && !sendOnly && (
