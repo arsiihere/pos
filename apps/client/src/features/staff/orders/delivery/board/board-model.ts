@@ -4,40 +4,12 @@
 //   keys promised more than LATER_MS after hub now, apart. Ready to go: Came back first, then WAITING keys every point
 //   ready, grouped by area (the group with the earliest promise first) with its ride time. On the road: a lane per
 //   rider with an OUT or DELIVERED key (Q1 riders' order first, then by name), its stops by promise.
-// Q1 carries no address, phone, float or short (§3.11): nothing here shows them.
+// ⚠️ 12 v1.5 DR-1 / DR-2: on a Delivery-screen device Q1 adds the customer, the riders of the day and pauses.
 
-export type DeliveryState = 'waiting' | 'out' | 'delivered' | 'came_back';
+import type { BoardDelivery, DeliveryBoardData } from '../shared/board-types';
 
-/** One Q1 `deliveries[]` row (apps/hub/src/delivery/queries/board.ts BoardDelivery). */
-export interface BoardDelivery {
-  order_id: string;
-  bill_key: string;
-  token_label: string;
-  state: DeliveryState;
-  area_name: string;
-  pay_plan: 'cod' | 'prepaid';
-  paid: boolean;
-  cash_due_minor: number;
-  promised_at: number;
-  late: boolean;
-  ready: { points_ready: number; points: number };
-  rider?: { staff_id: string; name: string };
-  trip_id?: string;
-  came_back_reason?: string;
-}
-
-export interface BoardRider {
-  staff_id: string;
-  name: string;
-  out_deliveries: number;
-  out_since: number;
-}
-
-/** Q1 `data`. */
-export interface DeliveryBoardData {
-  deliveries: BoardDelivery[];
-  riders: BoardRider[];
-}
+// ⚠️ 12 v1.5 (task 11b): the Q1 contract lives in delivery/shared/board-types.ts (one copy for board, drawer, strip).
+export type { BoardDelivery, BoardRider, DeliveryBoardData, DeliveryState } from '../shared/board-types';
 
 /** G-B19: a waiting delivery promised further ahead than this is "Later today". */
 export const LATER_MS = 2 * 60 * 60_000;
@@ -60,11 +32,32 @@ export interface LaneStop {
 export interface RiderLane {
   staff_id: string;
   name: string;
+  /** ⚠️ 12 v1.5 DR-2: out (a trip open) or free (marked in, no trip); a round-1 Q1 rider without state is out */
+  state: 'free' | 'out';
   /** Q1 riders `out_since` (earliest dispatch of an OUT key); null when the rider has only DELIVERED keys */
   out_since: number | null;
+  /** DR-15 attendance: marked in at */
+  in_since: number | null;
+  /** DR-2: the open trip's back-by; null with no trip */
+  back_by: number | null;
+  /** whole minutes past back-by ("Should be back 14 min ago"), else null */
+  behind_min: number | null;
+  /** the trip's stops in dispatch order (DR-2), else the lane's keys by promise */
   stops: LaneStop[];
   /** Σ cash due of the lane's keys (Q1 `cash_due_minor`) */
   to_collect_minor: number;
+  /** DR-2: cash due of his OUT / DELIVERED keys + open floats; null on a round-1 Q1 */
+  to_hand_in_minor: number | null;
+}
+
+/** ⚠️ 12 v1.5 DR-15: the day's roster (Who is in today), every rider with his attendance state. */
+export interface RosterRider {
+  staff_id: string;
+  name: string;
+  state: 'free' | 'out' | 'not_in';
+  in_since: number | null;
+  to_hand_in_minor: number | null;
+  back_by: number | null;
 }
 
 export interface BoardModel {
@@ -73,6 +66,9 @@ export interface BoardModel {
   cameBack: BoardDelivery[];
   areas: AreaGroup[];
   lanes: RiderLane[];
+  roster: RosterRider[];
+  /** DR-5: area id → paused until */
+  paused: Map<string, number>;
   readyCount: number;
   roadCount: number;
   counts: { open: number; late: number };
@@ -109,26 +105,90 @@ export function buildBoard(data: DeliveryBoardData, o: { nowMs: number; travelMs
     .map(([area_name, bags]) => ({ area_name, travel_ms: o.travelMs.get(area_name) ?? null, bags }))
     .sort((a, b) => a.bags[0]!.promised_at - b.bags[0]!.promised_at || (a.area_name < b.area_name ? -1 : 1));
   const road = list.filter((x) => (x.state === 'out' || x.state === 'delivered') && x.rider !== undefined);
+  const riderOf = new Map(data.riders.map((r) => [r.staff_id, r]));
   const lanesById = new Map<string, RiderLane>();
-  const since = new Map(data.riders.map((r) => [r.staff_id, r.out_since]));
+  const laneOf = (staff_id: string, name: string): RiderLane => {
+    const r = riderOf.get(staff_id);
+    const back_by = r?.trip?.back_by ?? null;
+    return {
+      staff_id,
+      name,
+      state: r?.state === 'free' ? 'free' : 'out',
+      out_since: r?.out_since ?? null,
+      in_since: r?.in_since ?? null,
+      back_by,
+      behind_min: back_by !== null && o.nowMs > back_by ? Math.floor((o.nowMs - back_by) / 60_000) : null,
+      stops: [],
+      to_collect_minor: 0,
+      to_hand_in_minor: r?.to_hand_in_minor ?? null,
+    };
+  };
+  for (const r of data.riders) if (r.state === undefined ? r.out_deliveries > 0 : r.state !== 'not_in') lanesById.set(r.staff_id, laneOf(r.staff_id, r.name));
   for (const x of road) {
     const r = x.rider!;
-    const lane = lanesById.get(r.staff_id) ?? { staff_id: r.staff_id, name: r.name, out_since: since.get(r.staff_id) ?? null, stops: [], to_collect_minor: 0 };
+    const lane = lanesById.get(r.staff_id) ?? laneOf(r.staff_id, r.name);
     lane.stops.push({ order_id: x.order_id, token_label: x.token_label, done: x.state === 'delivered', late: x.late, promised_at: x.promised_at });
     lane.to_collect_minor += x.cash_due_minor;
     lanesById.set(r.staff_id, lane);
   }
+  for (const lane of lanesById.values()) {
+    const stops = riderOf.get(lane.staff_id)?.trip?.stops;
+    if (stops === undefined) continue;
+    const at = new Map(stops.map((s, i) => [s.order_id, i]));
+    lane.stops.sort((a, b) => (at.get(a.order_id) ?? Infinity) - (at.get(b.order_id) ?? Infinity));
+  }
   const order = new Map(data.riders.map((r, i) => [r.staff_id, i]));
-  const lanes = [...lanesById.values()].sort((a, b) => (order.get(a.staff_id) ?? Infinity) - (order.get(b.staff_id) ?? Infinity) || a.name.localeCompare(b.name));
+  const rank = (l: RiderLane) => (l.state === 'out' ? 0 : 1);
+  const lanes = [...lanesById.values()].sort((a, b) => rank(a) - rank(b) || (order.get(a.staff_id) ?? Infinity) - (order.get(b.staff_id) ?? Infinity) || a.name.localeCompare(b.name));
+  const roster: RosterRider[] = data.riders
+    .filter((r) => r.state !== undefined)
+    .map((r) => ({ staff_id: r.staff_id, name: r.name, state: r.state!, in_since: r.in_since ?? null, to_hand_in_minor: r.to_hand_in_minor ?? null, back_by: r.trip?.back_by ?? null }));
+  const paused = new Map((data.paused_areas ?? []).map((p) => [p.area_id, p.until_ms]));
   return {
     kitchen,
     later,
     cameBack,
     areas,
     lanes,
+    roster,
+    paused,
     readyCount: cameBack.length + areas.reduce((n, g) => n + g.bags.length, 0),
     roadCount: road.length,
     counts: { open: list.length, late: list.filter((x) => x.late).length },
     empty: list.length === 0,
   };
+}
+
+/** ⚠️ 12 v1.5 R-1 (owner 12-Q45): the riders a trip may go with — marked in today and free. */
+export function sendRiders(b: Pick<BoardModel, 'lanes'>): RiderLane[] {
+  return b.lanes.filter((l) => l.state === 'free');
+}
+
+/** ⚠️ 12 v1.5 DR-1 (test 75): find by phone digits, customer name, area or D-number (case and spaces ignored). */
+export function findDeliveries(all: readonly BoardDelivery[], query: string): BoardDelivery[] {
+  const q = query.trim().toLowerCase();
+  if (q === '') return [];
+  const digits = q.replace(/\D/g, '');
+  return all.filter((x) => {
+    if (digits.length >= 3 && digits === q.replace(/[\s-]/g, '') && (x.phone ?? '').replace(/\D/g, '').includes(digits)) return true;
+    return [x.token_label, x.customer_name ?? '', x.area_name].some((v) => v.toLowerCase().includes(q));
+  });
+}
+
+/** DR-1: the first word of the customer's name ("Rania Khan" → "Rania"). */
+export function firstName(name: string | null | undefined): string | null {
+  const n = (name ?? '').trim();
+  return n === '' ? null : n.split(/\s+/)[0]!;
+}
+
+/** DR-1: whole minutes a came-back bag has been back ("Back for 12 min"), else null. */
+export function backForMin(x: Pick<BoardDelivery, 'state' | 'came_back_at'>, nowMs: number): number | null {
+  if (x.state !== 'came_back' || x.came_back_at === undefined || x.came_back_at === null) return null;
+  return Math.max(0, Math.floor((nowMs - x.came_back_at) / 60_000));
+}
+
+/** DR-1: minutes until the kitchen's estimate, rounded up ("ready in 4 min"); null when unknown or due. */
+export function readyInMin(x: Pick<BoardDelivery, 'ready_eta_ms'>, nowMs: number): number | null {
+  if (x.ready_eta_ms === undefined || x.ready_eta_ms === null || x.ready_eta_ms <= nowMs) return null;
+  return Math.ceil((x.ready_eta_ms - nowMs) / 60_000);
 }

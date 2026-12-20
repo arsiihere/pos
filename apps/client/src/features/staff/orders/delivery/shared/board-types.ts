@@ -1,0 +1,66 @@
+// 12 v1.5 §6.3 Q1 `GET /queries/delivery-board` — the one client copy of its contract (hub
+// `apps/hub/src/delivery/queries/board.ts` BoardDelivery / BoardRider / DeliveryBoard). The board, the drawer and the
+// Takeaway strip read it from here (task 11b; the round-1 copies in board/ and detail/ fold into it).
+// DR-1: the customer fields come only on a device whose profile shows the `delivery` screen (owner 12-Q40 (7)).
+// DR-2 / DR-15: riders from the day's attendance. DR-5: running area pauses.
+
+export type DeliveryState = 'waiting' | 'out' | 'delivered' | 'came_back';
+
+/** One Q1 `deliveries[]` row. */
+export interface BoardDelivery {
+  order_id: string;
+  bill_key: string;
+  token_label: string;
+  state: DeliveryState;
+  area_name: string;
+  pay_plan: 'cod' | 'prepaid';
+  paid: boolean;
+  cash_due_minor: number;
+  promised_at: number;
+  late: boolean;
+  ready: { points_ready: number; points: number };
+  rider?: { staff_id: string; name: string };
+  trip_id?: string;
+  came_back_reason?: string;
+  // ⚠️ 12 v1.5 DR-1: on a `delivery`-screen device only
+  customer_name?: string | null;
+  phone?: string | null;
+  address_text?: string | null;
+  landmark?: string | null;
+  items_count?: number;
+  placed_by_name?: string;
+  placed_at?: number;
+  came_back_at?: number | null;
+  ready_eta_ms?: number | null;
+  pays_with_minor?: number | null;
+  change_minor?: number | null;
+}
+
+export interface BoardTripStop {
+  order_id: string;
+  token_label: string;
+  area_name: string;
+  promised_at: number;
+  state: string;
+}
+
+/** ⚠️ 12 v1.5 DR-2: a rider of the day (attendance, DR-15). Round-1 hubs sent riders out only, without `state`. */
+export interface BoardRider {
+  staff_id: string;
+  name: string;
+  state?: 'free' | 'out' | 'not_in';
+  in_since?: number;
+  out_at?: number;
+  out_deliveries: number;
+  out_since?: number;
+  trip?: { trip_id: string; dispatched_at: number; stops: BoardTripStop[]; back_by: number };
+  to_hand_in_minor?: number;
+}
+
+/** Q1 `data`. */
+export interface DeliveryBoardData {
+  deliveries: BoardDelivery[];
+  riders: BoardRider[];
+  /** ⚠️ 12 v1.5 DR-5 */
+  paused_areas?: Array<{ area_id: string; until_ms: number }>;
+}
