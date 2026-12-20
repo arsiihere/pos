@@ -36,7 +36,7 @@ async function directory(): Promise<DirectoryInput> {
     directory_version: base.directory_version + 1, // a second seed over startCustomers' own
     roles: [
       ...base.roles,
-      role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('manage-own-shift'), grant('take-payment'), grant('deliver-orders'), grant('void-item'), grant('apply-discount'), grant('apply-comp'), grant('close-without-buyer-id')]),
+      role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('manage-own-shift'), grant('take-payment'), grant('deliver-orders'), grant('void-item'), grant('apply-discount'), grant('apply-comp'), grant('remove-comp'), grant('close-without-buyer-id')]),
       role('R_D_RIDER', [grant('deliver-orders')]),
     ],
     staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_RIDER', 'R_D_RIDER'), person('S_D_RIDER2', 'R_D_RIDER')],
@@ -182,6 +182,33 @@ describe('[12 test 43] [05 v1.0.99 BL-1 (b)] the freeze on an OUT / DELIVERED ke
     expect((await pay(d.order_id, 1_000)).error).toMatchObject(frozen(d.order_id, 'delivered'));
     expect((await discount(d.order_id)).error).toMatchObject(frozen(d.order_id, 'delivered'));
     ok(await comp(d.line)); // [12 test 58] the grant decides as everywhere
+  });
+});
+
+describe('[⚠️ 12 v1.5 step-8 review F-5] [12 V-1, CH-5, test 43] RemoveComp is frozen while OUT or DELIVERED', () => {
+  const removeComp = (order_item_id: string) => h.call(dispatcher(), 'RemoveComp', { order_item_id, reason_code: 'comped_by_mistake' });
+  // the comp asks a manager (05 limits); S_MGR approves it (as test 43's discount above)
+  const compApproved = async (order_item_id: string) => {
+    const r = ok(await comp(order_item_id));
+    const alert_id = r.result!['alert_id'] as string | undefined;
+    if (alert_id !== undefined) ok(await h.call(h.who('S_MGR'), 'AnswerRequest', { alert_id, decision: 'approve', method: 'pin', pin: PIN.b }));
+  };
+  const compedOut = async () => {
+    const d = await placed();
+    await compApproved(d.line);
+    ready(d.order_id);
+    const trip_id = ulid();
+    ok(await dispatch([d.order_id], { trip_id }));
+    return { ...d, trip_id };
+  };
+  it('a comp approved while WAITING: RemoveComp OUT → frozen, DELIVERED → frozen; after CAME_BACK it goes', async () => {
+    const d = await compedOut();
+    expect((await removeComp(d.line)).error).toMatchObject(frozen(d.order_id, 'out'));
+    ok(await h.call(dispatcher(), 'MarkDeliveryDelivered', { order_id: d.order_id, trip_id: d.trip_id }));
+    expect((await removeComp(d.line)).error).toMatchObject(frozen(d.order_id, 'delivered'));
+    const d2 = await compedOut();
+    ok(await h.call(dispatcher(), 'MarkDeliveryCameBack', { order_id: d2.order_id, trip_id: d2.trip_id, came_back_id: ulid(), reason: 'refused' }));
+    expect((await removeComp(d2.line)).error?.code).not.toBe('DELIVERY_BILL_FROZEN');
   });
 });
 

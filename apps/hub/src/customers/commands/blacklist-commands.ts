@@ -37,7 +37,9 @@ export interface BlacklistInput {
  * false` (B-3). The caller has checked `blacklist-customer` and writes `texts`.
  */
 export function blacklistDrafts(ctx: CommandCtx, b: BlacklistInput): { drafts: EventDraft[]; texts: CustomerTextWrite[]; changed: boolean } {
-  if (b.reason === 'other' && b.note === null) throw new DomainError('VALIDATION_FAILED', { path: 'note' });
+  // ⚠️ 13 v1.2 B-1 (12 v1.5 step-8 review F-1): a 12 blacklist_request answer (alert_id + order_id) keeps its `other`
+  // note on the delivery (owner 12-Q48), so only a direct #9 needs the note here
+  if (b.reason === 'other' && b.note === null && (b.alert_id === undefined || b.order_id === null)) throw new DomainError('VALIDATION_FAILED', { path: 'note' });
   const none = { drafts: [], texts: [], changed: false };
   const owner = ctx.tx.db.prepare('SELECT customer_id FROM customer_blacklist WHERE entry_id = ?').pluck().get(b.entry_id) as string | undefined;
   if (owner === b.customer_id) return none;

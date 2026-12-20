@@ -720,6 +720,8 @@ export const en = {
   'errors.RIDER_RECEIVABLE_EXCEEDED': 'That is more than the rider owes.',
   'errors.RIDER_RECEIVABLE_CLOSED': 'This amount is already settled.',
   'errors.TRIP_ALREADY_EXISTS': 'This trip already exists.',
+  // ⚠️ 12 v1.5 §9 (step-8 review F-m10): #9 RepayRiderShort / S-4 refuse a non-cash mode
+  'errors.PAYMENT_MODE_INVALID': 'This payment type can\'t be used here — rider cash comes in cash only.',
   'errors.SETTLEMENT_ALREADY_EXISTS': 'This settlement already exists.',
   'errors.PERMISSION_DENIED.contact_masked': "You cannot see this customer's full contact. Ask a manager.",
   'errors.CONFIG_REFERENCE_INVALID': 'Something it points to is archived or missing. Choose another one.',

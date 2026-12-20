@@ -71,6 +71,19 @@ export function blacklistStateOf(db: Database.Database, customer_id: string): Cu
   };
 }
 
+/**
+ * ⚠️ 12 v1.5 R-8 (step-8 review F-4): `blacklistState` as one batch read — which of these customers have an open
+ * entry. 1 statement for any number of ids (12's DispatchTrip, came-back COD keys).
+ */
+export function blacklistedAmong(ctx: Pick<CommandCtx, 'tx'>, customer_ids: readonly string[]): Set<string> {
+  if (customer_ids.length === 0) return new Set();
+  const rows = ctx.tx.db
+    .prepare('SELECT DISTINCT customer_id FROM customer_blacklist WHERE lifted_at IS NULL AND customer_id IN (SELECT value FROM json_each(?))')
+    .pluck()
+    .all(JSON.stringify([...new Set(customer_ids)])) as string[];
+  return new Set(rows);
+}
+
 export interface SavedAddress {
   address_id: string;
   customer_id: string;

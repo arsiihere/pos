@@ -102,10 +102,12 @@ export const SetDeliveryAddress = defineCommand({
       const priced = LinePriceSetPayload.parse({ order_item_id: k.charge_line_id, price_minor: charge_minor, reason: 'delivery_area', note_id: null });
       events.push(draftOf(LinePriceSet, { stream_type: 'order', stream_id: p.order_id, payload: priced, ...envelope }));
     }
-    // texts: the order's own copy replaced; a cleared landmark deleted (≤ 3)
+    // texts: the order's own copy replaced; a cleared landmark deleted (2: ⚠️ step-8 review F-m15, §6.1 #5 "≤ 2 texts")
     db.prepare("DELETE FROM delivery_texts WHERE subject_id = ? AND field IN ('address_text', 'landmark')").run(p.order_id);
-    db.prepare("INSERT INTO delivery_texts (subject_id, field, text) VALUES (?, 'address_text', ?)").run(p.order_id, address);
-    if (landmark !== null && landmark !== '') db.prepare("INSERT INTO delivery_texts (subject_id, field, text) VALUES (?, 'landmark', ?)").run(p.order_id, landmark);
+    const lm = landmark !== null && landmark !== '' ? landmark : null;
+    db.prepare(
+      "INSERT INTO delivery_texts (subject_id, field, text) SELECT @id, 'address_text', @address UNION ALL SELECT @id, 'landmark', @landmark WHERE @landmark IS NOT NULL",
+    ).run({ id: p.order_id, address, landmark: lm });
     return { events, result: { changed: true, charge_minor } };
   },
 });

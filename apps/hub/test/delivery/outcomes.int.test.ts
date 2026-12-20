@@ -10,6 +10,7 @@ import { billingDayCloseGuard } from '../../src/billing/lanes/day-close';
 import { PIN } from '../helpers/fixtures';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
 import { fixtureMenu, FX, openDay } from '../orders/fixtures';
+import { meterCommand } from '../inventory/fixtures/meters';
 
 const DELIVERY: SnapshotDelivery = {
   enabled: true,
@@ -211,6 +212,24 @@ describe('[12 v1.5 DR-16, test 80] ask a manager to blacklist from the came-back
     expect(db().prepare("SELECT text FROM delivery_texts WHERE field = 'came_back_note'").pluck().get()).toBe('Shouted at the rider');
   });
 
+  it('[⚠️ 12 v1.5 step-8 review F-1; 13 v1.2 B-1] came-back reason `other` (note on the delivery) → approve applies an `other` entry with has_note false', async () => {
+    const who = asker();
+    const d = await out();
+    const r = ok(await h.call(who, 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id: d.trip_id, came_back_id: ulid(), reason: 'other', note: 'Gate locked, no answer', ask_blacklist: true }));
+    const alert_id = (r.result!['blacklist_request'] as { alert_id: string }).alert_id;
+    const a = ok(await answer(alert_id, 'approve'));
+    expect(a.events.find((e) => e.event_type === 'CustomerBlacklisted')!.payload).toMatchObject({ reason: 'other', has_note: false, order_id: d.order_id, alert_id });
+    expect(db().prepare("SELECT text FROM delivery_texts WHERE field = 'came_back_note'").pluck().get()).toBe('Gate locked, no answer');
+  });
+
+  it('[⚠️ 12 v1.5 step-8 review F-m5; DR-16] a caller who may blacklist here is told to blacklist, not to ask (400 ask_blacklist)', async () => {
+    const holder = h.listed('S_D_DISP'); // dispatch-delivery + blacklist-customer on a listed device
+    const d = await out();
+    const r = await h.call(holder, 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id: d.trip_id, came_back_id: ulid(), reason: 'refused', ask_blacklist: true });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.error)).toContain('ask_blacklist');
+  });
+
   it('reject → no entry; a second ask on the same order → the open alert, changed false; the requester may withdraw; the ask with blacklist: true → 400', async () => {
     const who = asker();
     const d = await out();
@@ -262,5 +281,43 @@ describe('[12 test 17, #5] wrong address → change → re-send', () => {
     const r = ok(await h.call(dispatcher(), 'SetDeliveryAddress', { order_id: w.order_id, area_id: 'A2', address_text: 'Flat 2' }));
     expect(r.result).toEqual({ changed: true, charge_minor: 10_000 });
     expect(r.events.map((e) => e.event_type)).toEqual(['DeliveryAddressSet']);
+  });
+});
+
+describe('[⚠️ 12 v1.5 step-8 review F-4; R-8] DispatchTrip reads the blacklist once for every came-back COD key', () => {
+  it('re-sending 1 and then 3 came-back COD keys costs the same handler statements (no printer: no slip jobs)', async () => {
+    const meter = meterCommand(h.hub, 'dispatch-trip');
+    const backAll = async (n: number) => {
+      const ds = [];
+      for (let i = 0; i < n; i += 1) ds.push(await out());
+      for (const d of ds) ok(await cameBack(dispatcher(), d.order_id, d.trip_id));
+      return ds.map((d) => d.order_id);
+    };
+    const one = await backAll(1);
+    ok(await dispatch(one));
+    const h1 = meter.handler!;
+    const three = await backAll(3);
+    ok(await dispatch(three));
+    expect(meter.handler).toBe(h1);
+  });
+
+  it('[12 test 10, R-2 cod_blacklisted] the batch read still refuses a came-back COD key whose customer was blacklisted since', async () => {
+    const a = await out();
+    ok(await cameBack(dispatcher(), a.order_id, a.trip_id));
+    const cust = db().prepare('SELECT customer_id FROM delivery_keys WHERE root_order_id = ?').pluck().get(a.order_id) as string;
+    db().prepare("INSERT INTO customer_blacklist (entry_id, customer_id, reason, order_id, at) VALUES (?, ?, 'refused', ?, 1)").run(ulid(), cust, a.order_id);
+    expect((await dispatch([a.order_id])).error).toMatchObject({ code: 'DELIVERY_NOT_DISPATCHABLE', details: { order_id: a.order_id, reason: 'cod_blacklisted' } });
+  });
+});
+
+describe('[⚠️ 12 v1.5 step-8 review F-m15; #5] SetDeliveryAddress writes its texts in ≤ 2 statements', () => {
+  it('a came-back delivery, new area, typed address and landmark: texts = 1 delete + 1 insert', async () => {
+    const meter = meterCommand(h.hub, 'set-delivery-address');
+    const d = await out();
+    ok(await cameBack(dispatcher(), d.order_id, d.trip_id, { reason: 'wrong_address' }));
+    ok(await h.call(dispatcher(), 'SetDeliveryAddress', { order_id: d.order_id, area_id: 'A2', address_text: 'Flat 9', landmark: 'Blue gate' }));
+    const withLandmark = meter.handler!;
+    ok(await h.call(dispatcher(), 'SetDeliveryAddress', { order_id: d.order_id, area_id: 'A2', address_text: 'Flat 10', landmark: null }));
+    expect(meter.handler).toBe(withLandmark); // the landmark adds no statement: one INSERT writes both rows
   });
 });

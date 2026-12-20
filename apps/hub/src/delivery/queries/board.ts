@@ -117,7 +117,8 @@ export interface BoardRider {
   out_deliveries: number;
   out_since?: number;
   trip?: { trip_id: string; dispatched_at: number; stops: Array<{ order_id: string; token_label: string; area_name: string; promised_at: number; state: string }>; back_by: number };
-  to_hand_in_minor: number;
+  /** ⚠️ 12 v1.5 DR-2 (step-8 review F-m1): rider cash only on a Delivery-screen device (`full`), as DR-1's fields */
+  to_hand_in_minor?: number;
 }
 
 export interface DeliveryBoard {
@@ -225,8 +226,13 @@ export function deliveryBoard(
     const mine = keys.filter((k) => k.rider_staff_id === staff.staff_id);
     const out = mine.filter((k) => k.state === 'out');
     const at = attendance.get(staff.staff_id);
-    const trip = trips.filter((t) => t.rider_staff_id === staff.staff_id).at(-1);
-    const stops = trip === undefined ? [] : (JSON.parse(trip.order_ids ?? '[]') as string[]).map((id) => keyOf.get(id)).filter((k): k is KeyRow => k !== undefined);
+    // ⚠️ 12 v1.5 DR-2 (step-8 review F-m17): a rider on two open trips shows one `trip`: the first trip's id and
+    // dispatch time, every open trip's stops in dispatch order, the latest back-by (no trip's stops are lost)
+    const myTrips = trips.filter((t) => t.rider_staff_id === staff.staff_id).sort((x, y) => x.dispatched_at - y.dispatched_at);
+    const trip = myTrips[0];
+    const tripStops = myTrips.map((t) => (JSON.parse(t.order_ids ?? '[]') as string[]).map((id) => keyOf.get(id)).filter((k): k is KeyRow => k !== undefined));
+    const stops = tripStops.flat();
+    const backBy = (t: (typeof myTrips)[number], ks: KeyRow[]) => t.dispatched_at + 2 * Math.max(0, ...ks.map((k) => travel.get(k.area_id) ?? 0)) + BACK_GRACE_MS;
     const to_hand_in_minor = mine.filter((k) => k.state === 'out' || k.state === 'delivered').reduce((sum, k) => sum + (dues.get(k.bill_key)?.cash_due_minor ?? 0), 0) + (floats.get(staff.staff_id) ?? 0);
     riders.push({
       staff_id: staff.staff_id,
@@ -243,10 +249,10 @@ export function deliveryBoard(
               trip_id: trip.trip_id,
               dispatched_at: trip.dispatched_at,
               stops: stops.map((k) => ({ order_id: k.root_order_id, token_label: labelOf(k), area_name: k.area_name, promised_at: k.promised_at, state: k.state })),
-              back_by: trip.dispatched_at + 2 * Math.max(0, ...stops.map((k) => travel.get(k.area_id) ?? 0)) + BACK_GRACE_MS,
+              back_by: Math.max(...myTrips.map((t, i) => backBy(t, tripStops[i]!))),
             },
           }),
-      to_hand_in_minor,
+      ...(full ? { to_hand_in_minor } : {}),
     });
   }
   riders.sort((a, b) => (a.out_since ?? Infinity) - (b.out_since ?? Infinity) || (a.in_since ?? Infinity) - (b.in_since ?? Infinity) || (a.staff_id < b.staff_id ? -1 : 1));

@@ -13,7 +13,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { addressUsedDrafts, blacklistState } from '../../customers/exports.js';
+import { addressUsedDrafts, blacklistedAmong } from '../../customers/exports.js';
 import { servedDrafts, type ServeEntry } from '../../orders/commands/mark-served.js';
 import { orderLines } from '../../orders/exports.js';
 import { allPointsReady } from '../../kds/exports.js';
@@ -137,6 +137,8 @@ function dispatchTrip(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
   const readiness = allPointsReady(db, state, allOrders);
   const notReady = new Set([...readiness].filter(([, r]) => r.points_ready < r.points).map(([id]) => id));
   const paidKeys = new Set<string>();
+  // R-8 (step-8 review F-4): the blacklist of every came-back COD key in one read (0–1)
+  const blacklisted = blacklistedAmong(ctx, keys.filter((k) => k.state === 'came_back' && k.pay_plan === 'cod' && k.customer_id !== null).map((k) => k.customer_id!));
   for (const k of keys) {
     if (k.bill_key === null || k.state === null) refuse(k.order_id, 'not_delivery');
     if (k.state === 'out' || k.state === 'delivered' || k.state === 'settled') refuse(k.order_id, 'already_out');
@@ -149,8 +151,8 @@ function dispatchTrip(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
     const paid = live.length > 0 && live.every((o) => o.billed === 1);
     if (paid) paidKeys.add(k.order_id);
     if (k.pay_plan === 'prepaid' && !paid) refuse(k.order_id, 'not_paid');
-    // a came-back COD delivery blacklisted since (0–1 each)
-    if (k.state === 'came_back' && k.pay_plan === 'cod' && !paid && k.customer_id !== null && blacklistState(ctx, k.customer_id).blacklisted) refuse(k.order_id, 'cod_blacklisted');
+    // a came-back COD delivery blacklisted since
+    if (k.state === 'came_back' && k.pay_plan === 'cod' && !paid && k.customer_id !== null && blacklisted.has(k.customer_id)) refuse(k.order_id, 'cod_blacklisted');
     if (paid && k.returned === 1) refuse(k.order_id, 'partly_returned');
   }
 

@@ -94,15 +94,15 @@ function cookAndReady(order_id: string): void {
   append(h.hub, [...byPoint].map(([point_id, ids2]) => ({ ...on(order_id, 'ReadyToServe', { order_id, point_id, order_item_ids: ids2, added_ids: ids2, forced_ids: [], table_id: null, alert_id: null }), schema_version: 2 })));
 }
 
-function board(): { body: ReturnType<typeof deliveryBoard>; statements: number } {
+function board(full = false): { body: ReturnType<typeof deliveryBoard>; statements: number } {
   let directory: ReturnType<typeof alertDirectoryOf> | null = null;
   h.hub.deps.writer.run((tx) => {
     directory = alertDirectoryOf(tx);
   });
   const ctx = { state: engine(), directory: directory!, now: h.hub.clock.branchNow(), branchConfig: branchConfig() } as never;
-  deliveryBoard(db(), ctx); // warm the pricing cache
+  deliveryBoard(db(), ctx, full); // warm the pricing cache
   h.counter.reset();
-  const body = deliveryBoard(db(), ctx);
+  const body = deliveryBoard(db(), ctx, full);
   return { body, statements: h.counter.count };
 }
 
@@ -165,7 +165,7 @@ describe('[12 Q1, test 34] delivery-board', () => {
     expect(rows.get(b.order_id)).toMatchObject({ state: 'came_back', came_back_reason: 'wrong_address' });
     expect(rows.get(c.order_id)).toMatchObject({ state: 'out', rider: { staff_id: 'S_D_RIDER', name: 'Bilal' } });
     // ⚠️ Changed by 12 v1.5 DR-2, DR-15 (test 62): every rider of the day — the trip's stops in dispatch order, back-by, to hand in
-    const riders = board().body.data.riders;
+    const riders = board(true).body.data.riders; // a Delivery-screen device: rider cash (DR-2, F-m1)
     expect(riders).toHaveLength(1);
     const dues = new Map(board().body.data.deliveries.map((x) => [x.order_id, x.cash_due_minor]));
     expect(riders[0]).toMatchObject({
@@ -183,6 +183,22 @@ describe('[12 Q1, test 34] delivery-board', () => {
     h.hub.clock.advance(3 * 3_600_000);
     const late = new Map(board().body.data.deliveries.map((x) => [x.order_id, x.late]));
     expect([late.get(a.order_id), late.get(b.order_id), late.get(c.order_id)]).toEqual([false, false, true]); // only OUT / WAITING are late
+  });
+
+  it('[⚠️ 12 v1.5 step-8 review F-m17; DR-2] a rider on two open trips: one `trip` with every open stop in dispatch order, from the first dispatch, back-by the later', async () => {
+    const [a, b] = [await placed(), await placed()];
+    for (const x of [a, b]) cookAndReady(x.order_id);
+    ok(await h.call(desk(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true }));
+    const t1 = ulid();
+    ok(await h.call(desk(), 'DispatchTrip', { trip_id: t1, rider_staff_id: 'S_D_RIDER', order_ids: [a.order_id] }));
+    const first = board(true).body.data.riders[0]!.trip!;
+    h.hub.clock.advance(60_000);
+    ok(await h.call(desk(), 'DispatchTrip', { trip_id: ulid(), rider_staff_id: 'S_D_RIDER', order_ids: [b.order_id] }));
+    const trip = board(true).body.data.riders[0]!.trip!;
+    expect(trip.stops.map((x) => x.order_id)).toEqual([a.order_id, b.order_id]);
+    expect(trip.trip_id).toBe(t1);
+    expect(trip.dispatched_at).toBe(first.dispatched_at);
+    expect(trip.back_by).toBe(first.back_by + 60_000);
   });
 
   // ⚠️ Changed by 12 v1.5 DR-1, DR-2 (Q1 4 → 6: + roster ∪ pauses, + floats)
@@ -228,6 +244,9 @@ describe('[12 Q1, test 34] delivery-board', () => {
     const plain = signInOn(h.hub, 'S_D_ONLY', pairDevice(h.hub, { type: 'cashier_kiosk', name: 'Till 9', profile: { access: 'everyone', screens: ['takeaway', 'cashier'] } })) as unknown as Who;
     const masked = (await h.query(plain, 'delivery-board', {})).body.data as DeliveryBoard;
     for (const field of ['customer_name', 'phone', 'address_text', 'landmark', 'items_count', 'placed_by_name', 'ready_eta_ms', 'pays_with_minor', 'change_minor']) expect(masked.deliveries[0], field).not.toHaveProperty(field);
+    // ⚠️ 12 v1.5 DR-2 (step-8 review F-m1): rider cash only on a Delivery-screen device; the riders themselves stay
+    expect(masked.riders).toEqual([expect.objectContaining({ staff_id: 'S_D_RIDER', state: 'not_in' })]);
+    expect(masked.riders[0]).not.toHaveProperty('to_hand_in_minor');
     expect(db().prepare("SELECT COUNT(*) FROM audit_entries WHERE action = 'contact_viewed'").pluck().get()).toBe(0);
     db().prepare("INSERT INTO delivery_area_pauses (area_id, until_ms, set_by, set_at) VALUES ('A1', ?, 'S_X', 0), ('A9', 1, 'S_X', 0)").run(h.hub.clock.branchNow() + 60_000);
     expect(((await h.query(desk(), 'delivery-board', {})).body.data as DeliveryBoard).paused_areas).toEqual([{ area_id: 'A1', until_ms: h.hub.clock.branchNow() + 60_000 }]);
