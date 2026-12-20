@@ -309,3 +309,15 @@ describe('[⚠️ 12 v1.5 step-8 review F-4; R-8] DispatchTrip reads the blackli
     expect((await dispatch([a.order_id])).error).toMatchObject({ code: 'DELIVERY_NOT_DISPATCHABLE', details: { order_id: a.order_id, reason: 'cod_blacklisted' } });
   });
 });
+
+describe('[⚠️ 12 v1.5 step-8 review F-m15; #5] SetDeliveryAddress writes its texts in ≤ 2 statements', () => {
+  it('a came-back delivery, new area, typed address and landmark: texts = 1 delete + 1 insert', async () => {
+    const meter = meterCommand(h.hub, 'set-delivery-address');
+    const d = await out();
+    ok(await cameBack(dispatcher(), d.order_id, d.trip_id, { reason: 'wrong_address' }));
+    ok(await h.call(dispatcher(), 'SetDeliveryAddress', { order_id: d.order_id, area_id: 'A2', address_text: 'Flat 9', landmark: 'Blue gate' }));
+    const withLandmark = meter.handler!;
+    ok(await h.call(dispatcher(), 'SetDeliveryAddress', { order_id: d.order_id, area_id: 'A2', address_text: 'Flat 10', landmark: null }));
+    expect(meter.handler).toBe(withLandmark); // the landmark adds no statement: one INSERT writes both rows
+  });
+});
