@@ -30,3 +30,4 @@ import '../../../../../packages/ui-kit/components/staff-05-desk-qa23.css';
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa24.css'; // ⚠️ 05 v1.0.88 QA24-17
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa25.css'; // ⚠️ 05 v1.0.90 QA25-11
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa26.css'; // ⚠️ 05 v1.0.91 QA26
+import '../../../../../packages/ui-kit/components/staff-05-final-choice.css'; // ⚠️ 05 v1.0.103 FB-12

@@ -10,6 +10,10 @@ import { useLiveRefetch } from '../staff/orders/lists/OpenOrders';
 import { useShell } from '../staff/shell/hooks';
 import { groupBillLines } from './parts';
 import { billingApi } from './api';
+import { finalButtons, fiscalizeField, pickFinal, type FinalOrderType } from './final-choice';
+import { pendingOf, waitFinalPermit } from './final-permit';
+import { FinalChoiceRow } from './FinalChoiceRow';
+import { useFinalChoice } from './useFinalChoice';
 import type { AddPaymentResult, BillBlock, BillRef, BillView, BillViewSplit, SplitDues, Totals } from './contracts';
 import { BuyerSheet, canDiscount, DiscountSheet, RemovePaymentSheet, ReopenSheet, ServiceChargeRow, ServiceChargeSheet, type BuyerEntry, type BuyerIssue } from './BillSheets';
 import { BIco } from './icons';
@@ -302,6 +306,9 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
   const shellRef = useRef(shell);
   shellRef.current = shell;
   const api = useMemo(() => billingApi(shell.api), [shell.api]);
+  // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12: Final with {AUTHORITY} / Final bill — read once; the tapped choice (null = default)
+  const finalChoice = useFinalChoice(api);
+  const [finalPick, setFinalPick] = useState<boolean | null>(null);
   const modes = useSyncExternalStore(shell.config.subscribe, () => activeModes(shell.config.snapshot()));
 
   const [bill, setBill] = useState<BillView | null>(null);
@@ -331,6 +338,14 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
   // ⚠️ 05 v1.0.40 DG-8 (B4): the hub asked to confirm a tender far above the amount (TENDER_CONFIRM_REQUIRED)
   const [confirmTender, setConfirmTender] = useState<{ change_minor: number } | null>(null);
   const [closeMsg, setCloseMsg] = useState<string | null>(null);
+  // ⚠️ 05 v1.0.103 FB-13 (1): the Final bill wait stops when the screen goes
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [banner, setBanner] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState(false);
@@ -436,6 +451,9 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
   const online = shell.online;
   const split = bill.splits.find((s) => s.split_no === picked) ?? bill.splits.find((s) => s.state === 'open') ?? bill.splits[0];
   const open = split !== undefined && split.state === 'open' && bill.state !== 'closed';
+  // FB-12: the order type's default first; greyed while the split holds a payment in a mode with no authority code
+  const finals = finalButtons(finalChoice, bill.order_type as FinalOrderType, (split?.payments ?? []).filter((x) => x.direction === 'in').map((x) => x.mode_id));
+  const finalNow = pickFinal(finals, finalPick);
   const discountGrant = shell.permissions.allowed('apply-discount') || shell.permissions.requiresApproval('apply-discount');
   // 36c, §8 Reopen (R-89): reopen-bill holders, allowed or requires_approval (R5)
   const canReopenGrant = shell.permissions.allowed('reopen-bill') || shell.permissions.requiresApproval('reopen-bill');
@@ -561,14 +579,24 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
     setConfirmTender(null);
   };
 
-  const closeSplit = async () => {
+  const closeSplit = async (approval_alert_id?: string) => {
     if (split === undefined || blocks.length > 0 || busy || !online || !open) return;
+    if (finalNow === null && finals[0]?.fiscalize !== undefined) return setCloseMsg(finals[0].disabled_reason); // 05-Q4
     setBusy(true);
     setCloseMsg(null);
     setBanner(null);
     const buyer = heldBuyer.current;
-    const answer = await api.closeSplit({ bill_ref: billRef, split_no: split.split_no, expected_total_minor: split.totals.as_paid.total_minor, ...(buyer === null ? {} : { buyer }) });
+    const answer = await api.closeSplit({ bill_ref: billRef, split_no: split.split_no, expected_total_minor: split.totals.as_paid.total_minor, ...(buyer === null ? {} : { buyer }), ...fiscalizeField(finalNow), ...(approval_alert_id === undefined ? {} : { approval_alert_id }) });
     setBusy(false);
+    // ⚠️ 05 v1.0.103 FB-13 (1): "Final bill" asked a manager — wait for the answer, then close once with the permit
+    const asked = answer.ok ? pendingOf(answer.data) : null;
+    if (asked !== null) {
+      setCloseMsg(t('billing.final.asked'));
+      const outcome = await waitFinalPermit({ alert_id: asked, readState: (id) => api.finalPermitState(id), alive: () => mounted.current });
+      if (outcome === 'approved') return void closeSplit(asked);
+      if (outcome === 'refused') setCloseMsg(t('billing.final.refused'));
+      return;
+    }
     // B19: the buyer is sent once; any answer drops it (a lost reply keeps it for the same close's resend)
     if (answer.ok || answer.error.kind !== 'network') dropBuyer();
     if (!answer.ok) {
@@ -591,6 +619,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
       return;
     }
     const r = answer.data;
+    if ('pending' in r) return; // handled above (FB-13)
     const text = 'empty' in r ? t('billing.closed_empty') : fill(t('billing.closed'), { invoice_ref: r.invoice_ref, amount: money(r.total_minor) });
     const doneOf: Done =
       'empty' in r
@@ -968,6 +997,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
   const closeArea =
     split !== undefined && open ? (
       <div className="b5-close">
+        <FinalChoiceRow buttons={finals} chosen={finalNow} onPick={setFinalPick} />
         <button
           type="button"
           className={online ? 'btn btn--primary btn--block' : 'btn btn--primary btn--block b5-needshub'}

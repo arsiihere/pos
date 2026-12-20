@@ -39,7 +39,7 @@ afterEach(() => {
   m = null;
 });
 
-function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean } = {}) {
+function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown } = {}) {
   const live = createLiveBus();
   const commands: Array<{ type: string; payload: Record<string, unknown> }> = [];
   const shell = {
@@ -50,6 +50,8 @@ function harness(o: { command?: (type: string, p: Record<string, unknown>) => un
     api: {
       query: async (path: string) => {
         if (path === '/queries/my-requests') return { ok: true, data: { requests: o.myRequests?.() ?? [] } };
+        // ⚠️ 05 v1.0.103 FB-12: the Final buttons' read (absent = an older hub: no choice, no fiscalize)
+        if (path === '/queries/fiscal-status') return o.finalChoice === undefined ? { ok: false, error: { kind: 'api', status: 404, code: 'NOT_FOUND', details: {} } } : { ok: true, data: { final_choice: o.finalChoice } };
         return { ok: true, data: { riders: [faisal] } };
       },
       command: async (type: string, payload: Record<string, unknown>) => {
@@ -135,6 +137,25 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
     expect(sent.payload).toMatchObject({ rider_staff_id: 'S_F', order_ids: ['O3', 'O5'], trip_ids: ['T1'], given_minor: 332_000, mode_id: 'cash' });
     expect(sent.payload).not.toHaveProperty('short_reason_code');
     expect(q('[data-settle-done]')!.textContent).toContain('Faisal is settled');
+  });
+
+  // ⚠️ 12 v1.6 FB-D1 / 05 FB-t7: one Final with PRA / Final bill choice per settle, sent as `fiscalize`
+  it('[FB-D1] the choice above Settle: default Final with PRA → fiscalize: true; Final bill → false; an older hub sends none', async () => {
+    const FC = { available: true, authority: 'PRA', by_order_type: { dine_in: true, takeaway: true, parking: true, delivery: true }, override: 'allowed', no_code_mode_ids: [] };
+    for (const [fc, tap, want] of [[FC, null, true], [FC, 'bill', false], [undefined, null, undefined]] as const) {
+      m?.unmount();
+      const h = harness({ finalChoice: fc });
+      await open(h);
+      if (fc === undefined) expect(q('[data-final-choice]')).toBeNull();
+      else expect(q('[data-final="authority"]')!.getAttribute('aria-checked')).toBe('true');
+      if (tap !== null) act(() => q(`[data-final="${tap}"]`)!.click());
+      typeAmount('3320');
+      act(() => q('[data-settle-go]')!.click());
+      await flush();
+      const sent = h.commands.find((c) => c.type === 'SettleRider')!;
+      if (want === undefined) expect(sent.payload).not.toHaveProperty('fiscalize');
+      else expect(sent.payload).toMatchObject({ fiscalize: want });
+    }
   });
 
   it('paid another way at the door: the mode and its reference go in door_paid, should bring drops by that key', async () => {

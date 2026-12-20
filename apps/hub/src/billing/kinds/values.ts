@@ -30,6 +30,11 @@ export const BILL_REQUEST_KINDS = [
   'remove_payment',
   // ⚠️ 05 v1.0.41 DB-12 (R10, R2-3), 01d v1.3.13 DN-5: a return / refund from a closed bill
   'return_items',
+  // ⚠️ Changed by 05 v1.0.103 (row FB-13 (1), owner 2026-12-20): "Final bill" over a "Final with {AUTHORITY}" default by
+  // a cashier whose close-bill-system-only grant is requires_approval
+  'close_system_only',
+  // ⚠️ Changed by 05 v1.0.103 (row FB-13 (2)): "Send to {AUTHORITY}" by a person whose fiscalize-invoice-later grant is requires_approval
+  'fiscalize_later',
 ] as const;
 export type BillRequestKind = (typeof BILL_REQUEST_KINDS)[number];
 
@@ -104,6 +109,33 @@ export const CloseWithoutBuyerIdValues = z.object({
   has_note: z.boolean(),
 });
 export type CloseWithoutBuyerIdValues = z.infer<typeof CloseWithoutBuyerIdValues>;
+
+/**
+ * ⚠️ 05 v1.0.103 FB-13 (1): `close_system_only` values — a desk close `{ bill_id, split_no, expected_total_minor }`, or a
+ * rider settle `{ settlement_id, rider_staff_id, order_ids }`. Ids and amounts only. The permit is this approved
+ * request: the next CloseSplit / SettleRider of the same requester with the same values uses it once.
+ */
+export const CloseSystemOnlyValues = z
+  .object({
+    bill_id: Id.optional(),
+    split_no: z.number().int().min(1).max(20).optional(),
+    expected_total_minor: z.number().int().min(0).optional(),
+    settlement_id: Id.optional(),
+    rider_staff_id: Id.optional(),
+    order_ids: z.array(Id).min(1).max(30).optional(),
+  })
+  .strict(); // one object (01d needs a shape): the desk close's three keys or the settle's three, never both (the raisers)
+export type CloseSystemOnlyValues = z.infer<typeof CloseSystemOnlyValues>;
+/** FB-13: the bill (identifier), its order type (reason), its total (amount); a settle: rider (identifier), keys (quantity), total (amount). */
+export const CloseSystemOnlyDetails = AlertDetailsBase.pick({ identifier: true, reason: true, amount: true, quantity: true });
+export type CloseSystemOnlyDetails = z.infer<typeof CloseSystemOnlyDetails>;
+
+/** ⚠️ 05 v1.0.103 FB-13 (2): `fiscalize_later` values `{ invoice_id }`. */
+export const FiscalizeLaterValues = z.object({ invoice_id: Id }).strict();
+export type FiscalizeLaterValues = z.infer<typeof FiscalizeLaterValues>;
+/** FB-13 (2): the invoice ref (identifier), its gross (amount), its issue day (reason, YYYY-MM-DD). */
+export const FiscalizeLaterDetails = AlertDetailsBase.pick({ identifier: true, amount: true, reason: true });
+export type FiscalizeLaterDetails = z.infer<typeof FiscalizeLaterDetails>;
 
 /**
  * §6.20 / H3-5: the entry without text (`entry_id`, amount, ids, `has_note` / `has_paid_to`); `kind` (inferred: picks
@@ -238,4 +270,6 @@ export interface BillRequestKindTypes {
   petty_settle: { values: PettySettleValues; details: BillRequestDetails };
   remove_payment: { values: RemovePaymentValues; details: BillRequestDetails };
   return_items: { values: ReturnItemsValues; details: ReturnItemsDetails }; // ⚠️ 05 v1.0.47 QA-14
+  close_system_only: { values: CloseSystemOnlyValues; details: CloseSystemOnlyDetails }; // ⚠️ 05 v1.0.103 FB-13
+  fiscalize_later: { values: FiscalizeLaterValues; details: FiscalizeLaterDetails }; // ⚠️ 05 v1.0.103 FB-13 (2)
 }

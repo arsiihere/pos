@@ -6,6 +6,9 @@ import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { Ico } from '../../../alerts/ui';
 import { billingApi } from '../../../billing/api';
+import { finalButtons, fiscalizeField, pickFinal, type FinalButton, type FinalOrderType } from '../../../billing/final-choice';
+import { pendingOf, waitFinalPermit } from '../../../billing/final-permit';
+import { useFinalChoice } from '../../../billing/useFinalChoice';
 import { BILL_LIST_FRAMES } from '../../../billing/frames';
 import { useLiveRefetch } from '../lists/OpenOrders';
 import { activeModes, duesOf, refusalText, type Mode } from '../../../billing/BillScreen';
@@ -142,6 +145,19 @@ export function takeResumePay(now: number = Date.now()): PayTarget | null {
 export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }: PayPanelProps) {
   const shell = useShell();
   const api = useMemo(() => billingApi(shell.api), [shell.api]);
+  // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12: "Final with {AUTHORITY}" / "Final bill"; `chosen` is the button the close sends
+  // read once the order is in (never while it is still being sent, C3-1), before the bill's read
+  const choiceApi = useMemo(() => (target.order_id === null ? null : api), [target.order_id === null, api]);
+  const finalChoice = useFinalChoice(choiceApi);
+  const chosen = useRef<FinalButton | null>(null);
+  // ⚠️ 05 v1.0.103 FB-13 (1): the Final bill wait stops when the panel goes
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const modes = useSyncExternalStore(shell.config.subscribe, () => activeModes(shell.config.snapshot()));
   const [bill, setBill] = useState<BillView | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
@@ -255,14 +271,27 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
           ? cardCodeOk(mode as { reference_pattern?: string | null }, reference) // ⚠️ 05 v1.0.60 QA7-25: the desk's code
           : !mode.reference_required || reference.trim() !== ''));
   const billRef = { order_id: orderId ?? '' };
+  const finals = finalButtons(finalChoice, ((bill?.order_type as string | undefined) ?? 'takeaway') as FinalOrderType, [...(split?.payments ?? []).filter((x) => x.direction === 'in').map((x) => x.mode_id), ...(mode === null ? [] : [mode.mode_id])]);
   const ctxOf = (b: BillView, s: BillViewSplit) => ({ bill: b, split: s, dues: duesOf(s, null), mode, modes, direction: 'in' as const, utcOffsetMs: shell.clock.utcOffsetMs });
   const textOf = (e: HubError, b: BillView, s: BillViewSplit) => {
     if (e.kind === 'api' && e.code === 'BUSINESS_DAY_NOT_OPEN') return t('p.err_day');
     return refusalText(e, ctxOf(b, s));
   };
 
-  const close = async (b: BillView, s: BillViewSplit, expected: number, report?: PayPanelProps['onClosed']) => {
-    const answer = await api.closeSplit({ bill_ref: billRef, split_no: s.split_no, expected_total_minor: expected });
+  const close = async (b: BillView, s: BillViewSplit, expected: number, report?: PayPanelProps['onClosed'], approval_alert_id?: string): Promise<void> => {
+    const answer = await api.closeSplit({ bill_ref: billRef, split_no: s.split_no, expected_total_minor: expected, ...fiscalizeField(chosen.current), ...(approval_alert_id === undefined ? {} : { approval_alert_id }) });
+    // ⚠️ 05 v1.0.103 FB-13 (1): "Final bill" asked a manager — the payment is in; wait, then close once with the permit
+    const asked = answer.ok ? pendingOf(answer.data) : null;
+    if (asked !== null) {
+      setBanner(t('billing.final.asked'));
+      const outcome = await waitFinalPermit({ alert_id: asked, readState: (id) => api.finalPermitState(id), alive: () => alive.current });
+      if (outcome === 'approved') {
+        setBanner(null);
+        return close(b, s, expected, report, asked);
+      }
+      if (outcome === 'refused') setPhase({ kind: 'not_closed', text: t('billing.final.refused'), expected });
+      return;
+    }
     if (!answer.ok) {
       const e = answer.error;
       if (e.kind === 'api' && (e.code === 'BILL_TOTAL_CHANGED' || e.code === 'BILL_BALANCE_DUE')) {
@@ -286,6 +315,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
       return;
     }
     const r = answer.data;
+    if ('pending' in r) return; // handled above (FB-13)
     if ('empty' in r) {
       setPhase({ kind: 'done', total_minor: 0, change_minor: 0, receipt: false });
       report?.({ kind: 'paid', change_minor: 0 }, 0);
@@ -303,8 +333,12 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
     report?.({ kind: 'paid', change_minor: r.change_minor }, r.total_minor);
   };
 
-  const pay = async (confirmed = false) => {
+  const pay = async (confirmed = false, button?: FinalButton) => {
     if (!ready || busy.current || bill === null || split === undefined || mode === null || due === null) return;
+    // FB-12: a tapped button, or Enter's primary; a tender confirmation keeps the one chosen; a greyed one does nothing
+    const b = button ?? (confirmed ? chosen.current : pickFinal(finals, null)) ?? null;
+    if (b !== null && b.disabled_reason !== null) return;
+    chosen.current = b;
     busy.current = true;
     setBanner(null);
     setPhase({ kind: 'busy' });
@@ -666,10 +700,28 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
     );
     if (online)
       primary = (
-        <button type="button" className="tk-btn tk-btn--xl tk-btn--ok" aria-disabled={!ready} onClick={() => void pay()}>
-          <TkIco name="check" />
-          <span className="tk-pay__go">{t('p.done')}</span> <span className="tk-kbd" dir="ltr">Enter</span>
-        </button>
+        <div className="tk-final" data-testid="final-buttons">
+          {finals.map((b) => (
+            <button
+              key={String(b.fiscalize)}
+              type="button"
+              className={b.primary ? 'tk-btn tk-btn--xl tk-btn--ok' : 'tk-btn tk-btn--xl'}
+              aria-disabled={!ready || b.disabled_reason !== null}
+              title={b.disabled_reason ?? undefined}
+              onClick={() => void pay(false, b)}
+            >
+              {b.primary && <TkIco name="check" />}
+              <span className="tk-pay__go">{finals.length === 1 && b.fiscalize === undefined ? t('p.done') : b.label}</span>
+              {b.primary && (
+                <>
+                  {' '}
+                  <span className="tk-kbd" dir="ltr">Enter</span>
+                </>
+              )}
+              {b.disabled_reason !== null && <small className="tk-final__why">{b.disabled_reason}</small>}
+            </button>
+          ))}
+        </div>
       );
   }
   if (phase.kind === 'busy' && split !== undefined)

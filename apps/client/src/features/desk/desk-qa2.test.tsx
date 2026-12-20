@@ -334,7 +334,7 @@ describe('[05 v1.0.48 QB-9, R2-11 R2-21] one PRA status everywhere; offline Paid
     const close = data.closeSplit.bind(data);
     data.closeSplit = async (x) => {
       const r = await close(x);
-      return r.ok && 'invoice_ref' in r.data ? { ok: true, data: { ...r.data, fiscal_state: 'not_required' } } : r;
+      return r.ok && 'invoice_ref' in r.data ? { ok: true, data: { ...r.data, fiscal_state: 'not_required' as const } } : r;
     };
     // ⚠️ 05 v1.0.57 P3 (R6-4): the done screen re-reads the closed bill — the hub's bill says the same of its invoice
     const read = data.bill.bind(data);

@@ -2,7 +2,7 @@ import { ALERT_CONSTANTS, REQUEST_DECISIONS, SCREEN_KEYS, type AlertFamily, type
 import {
   AlertDetailsBase,
   AlertLinkTargetSchema,
-  type ALERT_RAISED_PERMISSIONS_V10,
+  type ALERT_RAISED_PERMISSIONS_V12,
   type AlertDetails,
   type AlertLinkTarget,
   type AlertDisplay,
@@ -85,7 +85,7 @@ export type AlertApplyCtx<V, D> = CommandCtx & { alert: AlertRecord<V, D> };
  * catalogue — a key added later (`pause-delivery-area`, allowed-only) can never be stored in an alert, and the type
  * says so. A kind needing a newer key needs AlertRaised v11 first.
  */
-export type AlertPermission = (typeof ALERT_RAISED_PERMISSIONS_V10)[number];
+export type AlertPermission = (typeof ALERT_RAISED_PERMISSIONS_V12)[number]; // ⚠️ 05 v1.0.103 FB-13: v12's list
 
 export type AlertRight =
   | { mode: 'approval'; base_permission: AlertPermission; range_permission?: AlertPermission }

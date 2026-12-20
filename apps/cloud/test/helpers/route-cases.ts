@@ -52,6 +52,7 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   'GET /v1/admin/owner-view/home': (ids) => ({ url: `/v1/admin/owner-view/home?branch_id=${ids.branchId}` }),
   'GET /v1/admin/owner-view/sales': (ids) => ({ url: `/v1/admin/owner-view/sales?branch_id=${ids.branchId}&from=2026-12-01&to=2026-12-02` }),
   'GET /v1/admin/owner-view/leaks': (ids) => ({ url: `/v1/admin/owner-view/leaks?branch_id=${ids.branchId}&from=2026-12-01&to=2026-12-02` }),
+  'GET /v1/admin/owner-view/fiscal-year': () => ({ url: '/v1/admin/owner-view/fiscal-year?year=2026' }), // ⚠️ 07 v0.9.13 FB-O1: the token's own branches only
   'GET /v1/admin/branches': () => ({ url: '/v1/admin/branches' }),
   'GET /v1/admin/branches/:branch_id/floors': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/floors` }),
   'POST /v1/admin/branches/:branch_id/floors': (ids) => ({

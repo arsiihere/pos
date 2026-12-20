@@ -186,7 +186,7 @@ describe('[05 #53b, 01d v1.3.4 §3.3 rule 6] holders right through raise and Ans
 
       const first = raiseAs(hub, seats[CASH]!, pettyInput(1));
       const raised = eventsOf(hub, 'AlertRaised').find((e) => (e.payload as { alert_id: string }).alert_id === first)!;
-      expect(raised.schema_version).toBe(11); // 01d v1.3.7 §5.4: AlertRaised v6; 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9; ⚠️ 13 v1.0 row D-1: v10; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11
+      expect(raised.schema_version).toBe(12); // 01d v1.3.7 §5.4: AlertRaised v6; 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9; ⚠️ 13 v1.0 row D-1: v10; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11; ⚠️ 05 v1.0.103 FB-13: v12
       expect((raised.payload as { request: unknown }).request).toEqual({
         answers: ['approve', 'reject'],
         right_mode: 'holders',

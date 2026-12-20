@@ -1,0 +1,8 @@
+/* ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12: "Final with {AUTHORITY}" / "Final bill" — the takeaway pay panel's two
+   buttons (.tk-final) and the chip row above Paid on the desk, BillScreen and rider settle (.tk-final-row). */
+.tk-final { display: flex; gap: 8px; align-items: stretch; }
+.tk-final > .tk-btn { flex: 1 1 0; flex-direction: column; min-width: 0; }
+.tk-final-row { display: flex; gap: 8px; flex-wrap: wrap; margin-block-end: 8px; }
+.tk-final-row > .bchip { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: normal; text-align: center; }
+.tk-final-row > .bchip[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
+.tk-final__why { display: block; font-size: 12px; font-weight: 500; line-height: 1.25; opacity: 0.85; white-space: normal; }

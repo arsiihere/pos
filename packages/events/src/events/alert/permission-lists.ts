@@ -60,3 +60,7 @@ export const ALERT_RAISED_PERMISSIONS_V10 = [
   'deliver-orders',
   'settle-rider-cash',
 ] as const;
+
+// ⚠️ Changed by 05 v1.0.103 (row FB-13, owner 2026-12-20): the v12 list — v10's plus 05's two Final bill keys, the
+// approval permissions of the `close_system_only` and `fiscalize_later` request kinds. A later key widens v13.
+export const ALERT_RAISED_PERMISSIONS_V12 = [...ALERT_RAISED_PERMISSIONS_V10, 'close-bill-system-only', 'fiscalize-invoice-later'] as const;

@@ -2347,6 +2347,19 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'stage.badge.removed': 'ہٹا دیا',
   'send.sending': 'کچن کو بھیج رہے ہیں…',
   'billing.bill.load_failed': 'بل لوڈ نہیں ہوا۔',
+  // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12
+  'billing.final.bill': 'فائنل بل',
+  // ⚠️ 05 v1.0.103 FB-13 (1)
+  'billing.final.asked': 'فائنل بل کے لیے مینیجر سے پوچھا ہے۔ ان کی ہاں پر بل بند ہو گا۔',
+  'billing.final.refused': 'مینیجر نے فائنل بل سے انکار کیا۔ ٹیکس آفس والے فائنل سے بند کریں۔',
+  'billing.final.with': 'فائنل {authority} کے ساتھ',
+  'billing.final.no_code': 'اس ادائیگی کا {authority} کوڈ نہیں ہے',
+  // ⚠️ 05 v1.0.103 FB-13c
+  'billing.final.send_to': '{authority} کو بھیجیں',
+  'billing.final.sent_to': '{authority} کو بھیج دیا',
+  'billing.final.send_asked': 'یہ بل {authority} کو بھیجنے کے لیے مینیجر سے پوچھا ہے۔',
+  'billing.final.send_refused': 'مینیجر نے انکار کیا۔ بل صرف سسٹم میں رہے گا۔',
+  'billing.final.send_failed': '{authority} کو نہیں بھیجا گیا۔ دوبارہ کوشش کریں۔',
   'billing.closed_empty': 'بند · کچھ بل نہیں · پیسے واپس',
   'billing.check_printed_toast': 'چیک بل پرنٹ ہو گیا',
   'billing.no_printer': 'بل کا پرنٹر نہیں لگا — گاہک کو اسکرین دکھائیں',
@@ -2870,6 +2883,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.rider_short.name': 'رائیڈر کی کمی',
   'alert.rider_short.card': 'رائیڈر کی کمی · {identifier} · {amount}',
   'alert.rider_short.lock': 'رائیڈر کی کمی · {requester}',
+  // ⚠️ 05 v1.0.103 FB-13: close_system_only
+  'alert.close_system_only.name': 'فائنل بل',
+  'alert.close_system_only.card': '{identifier} کو فائنل بل کے طور پر بند کریں · {amount}',
+  'alert.close_system_only.lock': 'فائنل بل · {requester}',
+  // ⚠️ 05 v1.0.103 FB-13 (2): fiscalize_later
+  'alert.fiscalize_later.name': 'ٹیکس آفس بھیجیں',
+  'alert.fiscalize_later.card': '{identifier} ٹیکس آفس بھیجیں · {amount}',
+  'alert.fiscalize_later.lock': 'ٹیکس آفس بھیجیں · {requester}',
   'alert.shift_variance.name': 'کیش کا فرق',
   'alert.shift_variance.card': 'کیش کا فرق · {requester} · {amount}',
   'alert.shift_variance.lock': 'کیش کا فرق · {requester}',
@@ -3950,6 +3971,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.sales_help': 'ٹیکس اور سروس چارج شامل ہیں۔ واپسی سے پہلے، فروخت میں ٹیکس {tax} اور سروس چارج {sc} تھا۔',
   'owner_view.sales_help_tax': 'ٹیکس شامل ہے۔ واپسی سے پہلے، فروخت میں ٹیکس {tax} تھا۔',
   'owner_view.unrefunded': '{rs} کی واپسی ابھی لوٹائی نہیں گئی؛ دن بند ہونے پر فروخت اتنی کم ہو جائے گی۔',
+  // ⚠️ 07 v0.9.13 FB-O1
+  'owner_view.fiscal_sent': '{authority} کو بھیجا: {rs} (ٹیکس {tax})',
+  'owner_view.fiscal_system_only': 'صرف سسٹم میں: {rs} (ٹیکس {tax})',
+  'owner_view.fiscal_sent_later': 'پچھلے دنوں کے بل آج {authority} کو بھیجے: {rs} (ٹیکس {tax})',
   'owner_view.leak_whole_day': 'اب تک، پورے عام {wd} سے',
   'owner_view.eye.title': 'توجہ طلب',
   'owner_view.eye.high': 'فوری',
@@ -4480,6 +4505,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ds.take_back': 'واپس لیں اور دوبارہ گنیں',
   'ds.take_back_failed': 'درخواست واپس نہیں ہو سکی۔ دوبارہ کوشش کریں۔',
   'ds.approved': 'مینیجر نے منظور کر دیا۔ اب نقد لیں اور حساب کریں۔',
+  // ⚠️ 05 v1.0.103 FB-13 (1)
+  'ds.final_waiting': 'فائنل بل کے لیے مینیجر سے پوچھا ہے۔ ان کی ہاں پر حساب ہو گا۔',
+  'ds.final_approved': 'مینیجر نے فائنل بل کی اجازت دے دی۔ اب حساب کریں۔',
   'ds.rejected': 'مینیجر نے منع کر دیا۔ دوبارہ گنیں۔',
   'ds.gone': 'درخواست بند ہو گئی۔ دوبارہ گنیں۔',
   'ds.done': '{name} کا حساب ہو گیا',

@@ -562,16 +562,18 @@ describe('[05 §6.9, §3.5 (7), §3.7] AddPayment — dues, change, shifts', () 
   });
 });
 
-describe('[05 §6.9, H8-3, R-46] AddPayment — PAYMENT_MODE_NOT_FISCAL', () => {
+describe('[05 §6.9, H8-3, R-46, v1.0.101 FB-11] AddPayment — no PAYMENT_MODE_NOT_FISCAL at the payment', () => {
   const FISCALIZE = { dine_in: true, takeaway: false, parking: true, delivery: false };
 
-  it('[05 #74b add half] adapter ≠ none, a fiscalized order type, a mode with no code for the adapter → 422; a non-fiscalized type takes it', async () => {
+  // ⚠️ Changed by 05 v1.0.101 (row FB-11, owner 05-Q4 2026-12-20): H7-4's refusal at AddPayment is lifted — a mode with
+  // no authority code is taken at a fiscalized order type; the refusal moves to the close ("Final with PRA", FB-t10 in
+  // close-split.int.test.ts)
+  it('[05 v1.0.101 FB-11] adapter ≠ none, a fiscalized order type, a mode with no code for the adapter → taken; a non-fiscalized type takes it', async () => {
     await start({ adapter_key: 'TEST', fiscalize: FISCALIZE });
     const a = await drawer(STAFF.cashier, 'Kiosk A');
     const t = table7();
-    const refused = await addPayment(a.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, mode_id: 'voucher', direction: 'in', amount_minor: 1_000 });
-    expect(refused.status).toBe(422);
-    expect(refused.error).toEqual({ code: 'PAYMENT_MODE_NOT_FISCAL', details: { mode_id: 'voucher', adapter_key: 'TEST' } });
+    const taken = await addPayment(a.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, mode_id: 'voucher', direction: 'in', amount_minor: 1_000 });
+    expect(taken.status, JSON.stringify(taken.error)).toBe(200);
     const coded = await addPayment(a.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 1_000 });
     expect(coded.status, JSON.stringify(coded.error)).toBe(200);
 

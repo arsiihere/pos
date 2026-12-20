@@ -292,7 +292,7 @@ describe('[12 test 24, #7, §6.2] the blacklisted COD permit', () => {
     });
     expect(first).toBeLessThan(second);
     const version = h.hub.deps.db.prepare("SELECT schema_version FROM events WHERE event_type = 'AlertRaised' ORDER BY seq DESC LIMIT 1").pluck().get();
-    expect(version).toBe(11);
+    expect(version).toBe(12); // ⚠️ 05 v1.0.103 FB-13: v12 (raised at the latest)
   });
 
   it('[12 v1.6 #7 test 24b, owner 12-Q51] the card shows the amount: the counter\'s cart total before the order; with order_id the D-number and the hub\'s own cash due', async () => {

@@ -558,6 +558,8 @@ export interface QrProps {
   onPaid: () => void;
   /** ⚠️ 05 v1.0.48 QB-1: Paid can't go on (the reason is `err`) */
   locked?: boolean;
+  /** ⚠️ 05 v1.0.103 FB-12: the Final with {AUTHORITY} / Final bill row above Paid */
+  footTop?: ReactNode;
 }
 
 const WALLET_KEY: Record<string, DeskKey> = { easypaisa: 'qr.w.easypaisa', jazzcash: 'qr.w.jazzcash', bank_raast: 'qr.w.bank' };
@@ -636,7 +638,12 @@ export function PayQr(p: QrProps) {
           </div>
         </>
       }
-      foot={<PaidBtn label={dt('qr.paid')} disabled={p.locked === true || w === null || p.reference.trim() === '' || p.sending} onClick={p.onPaid} />}
+      foot={
+        <>
+          {p.footTop}
+          <PaidBtn label={dt('qr.paid')} disabled={p.locked === true || w === null || p.reference.trim() === '' || p.sending} onClick={p.onPaid} />
+        </>
+      }
     />
   );
 }
@@ -730,7 +737,7 @@ export function paidParts(
   return [...out.values()];
 }
 
-export function PaySettled({ disabled, onClose }: { disabled: boolean; onClose: () => void }) {
+export function PaySettled({ disabled, onClose, footTop }: { disabled: boolean; onClose: () => void; footTop?: ReactNode }) {
   return (
     <PayShell
       body={
@@ -744,7 +751,12 @@ export function PaySettled({ disabled, onClose }: { disabled: boolean; onClose: 
           </div>
         </>
       }
-      foot={<PaidBtn label={t('billing.desk.close_paid')} disabled={disabled} onClick={onClose} />}
+      foot={
+        <>
+          {footTop}
+          <PaidBtn label={t('billing.desk.close_paid')} disabled={disabled} onClick={onClose} />
+        </>
+      }
     />
   );
 }

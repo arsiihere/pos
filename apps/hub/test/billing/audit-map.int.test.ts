@@ -125,6 +125,9 @@ const RAISE: Record<BillRequestKind, Pick<RaiseInput, 'subject' | 'values' | 'de
   remove_payment: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { payment_id: 'P1', bill_id: 'B1', split_no: 1, reason_code: 'wrong_mode', has_note: false }, details: { amount: 30_000, reason: 'wrong_mode', identifier: 'T4' }, dedupe_key: 'remove_payment:P1' },
   // ⚠️ 05 v1.0.41 DB-12
   return_items: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { return_id: 'R1', credit_invoice_id: 'C1', invoice_id: 'I1', bill_id: 'B1', lines: [{ order_item_id: 'L1', units: 1 }], reason_code: 'cold', has_note: false, note_id: null, credit_minor: 168_200 }, details: { amount: 168_200, reason: 'cold', identifier: 'T7' }, dedupe_key: 'return_items:I1' },
+  // ⚠️ 05 v1.0.103 FB-13 (kinds.int.test.ts RAISE)
+  close_system_only: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { bill_id: 'B1', split_no: 1, expected_total_minor: 245_000 }, details: { identifier: 'T4', reason: 'dine_in', amount: 245_000 }, dedupe_key: 'close_system_only:B1:1' },
+  fiscalize_later: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { invoice_id: 'I1' }, details: { identifier: 'AC1-S000123', amount: 245_000, reason: '2026-12-14' }, dedupe_key: 'fiscalize_later:I1' },
 };
 
 const APPROVAL_GRANT: Partial<Record<BillRequestKind, string>> = {

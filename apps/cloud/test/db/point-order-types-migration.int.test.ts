@@ -57,6 +57,6 @@ describe('[01a v2.11 §5.2a PT-1, PT-5, #219] point order types migration', () =
   it('[R3-M-1, D6] cloud migration versions are unique and contiguous from 1, ending at the last migration file (07 §5.4: 0030; 03b v1.0.46 KR3-18/KR3-20: 0031; 01a v2.19 CR-1, QA28-3: 0032; 07 v0.9.12 O-2: 0033 (lane-10); 13: 0034; 12: 0035, 0036 — renumbered after the #731 merge, 2026-12-20)', () => {
     const files = readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
     expect(files.map((name) => Number(name.slice(0, 4)))).toEqual(files.map((_, i) => i + 1));
-    expect(files.at(-1)).toBe('0036_delivery_config.sql'); // [12 v1.3 row A-1; after 12 row B-1's 0035_rider_role; lane-10 keeps 0033_owner_backup_age]
+    expect(files.at(-1)).toBe('0037_owner_day_fiscal.sql'); // [07 v0.9.13 FB-O1, after 12 row A-1's 0036_delivery_config; lane-10 keeps 0033_owner_backup_age]
   });
 });

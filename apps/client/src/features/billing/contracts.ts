@@ -111,7 +111,7 @@ export interface BillsTodayRow {
   paid_minor: number;
   methods: Array<{ mode_id: string; name: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43): each invoice as paid (absent fields from an older hub) */
-  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor?: number; paid_at?: number; paid_by_name?: string | null; /** ⚠️ 05 v1.0.57 P2 (R6-3): who took its money, each their own amount */ payers?: Array<{ staff_id: string; name: string | null; amount_minor: number; mine: boolean }>; methods?: Array<{ mode_id: string; name: string }>; mine?: boolean; /** ⚠️ 05 v1.0.81 QA21-5: no copy of its receipt has reached paper yet */ receipt_not_printed?: true; /** ⚠️ 05 v1.0.84 QA22-2: this receipt's own reprints; absent = an older hub */ reprint_count?: number }>;
+  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor?: number; paid_at?: number; paid_by_name?: string | null; /** ⚠️ 05 v1.0.57 P2 (R6-3): who took its money, each their own amount */ payers?: Array<{ staff_id: string; name: string | null; amount_minor: number; mine: boolean }>; methods?: Array<{ mode_id: string; name: string }>; mine?: boolean; /** ⚠️ 05 v1.0.81 QA21-5: no copy of its receipt has reached paper yet */ receipt_not_printed?: true; /** ⚠️ 05 v1.0.84 QA22-2: this receipt's own reprints; absent = an older hub */ reprint_count?: number; /** ⚠️ 05 v1.0.103 FB-13c: a Final bill the branch can still send to its authority */ system_only?: true }>;
   taken_by_name: string | null;
   reopen_count: number;
   reprint_count: number;
@@ -421,7 +421,9 @@ export interface SplitDues {
 /** §6.12 `CloseSplit` result (an empty close: `{ bill_state: 'closed', empty: true }`). */
 export type CloseSplitResult =
   | { invoice_id: string; invoice_ref: string; total_minor: number; change_minor: number; bill_state: 'open' | 'partly_paid' | 'closed'; receipt: { job_id: string | null; printer_name: string | null }; fiscal_state: 'pending' | 'not_required' }
-  | { bill_state: 'closed'; empty: true };
+  | { bill_state: 'closed'; empty: true }
+  // ⚠️ 05 v1.0.103 FB-13 (1): "Final bill" asked a manager; nothing closed yet
+  | { bill_id: string; pending: { alert_id: string }; bill_state?: undefined };
 
 // ---- 05-2 shifts (task 39): §6.15–§6.19 as the hub returns them (apps/hub/src/billing/queries/shift.ts,
 // commands/open-shift.ts, commands/shift-close.ts). Blind rule (B23): before the count a cash row's sums are null and
@@ -696,8 +698,21 @@ export interface ZReportView {
   closed_by_name?: string | null;
 }
 
+/** ⚠️ 05 v1.0.103 FB-12: the "Final with {AUTHORITY}" / "Final bill" buttons' read */
+export interface FinalChoiceView {
+  available: boolean;
+  /** the uppercased adapter key ("PRA"); null when the adapter is none */
+  authority: string | null;
+  by_order_type: Record<'dine_in' | 'takeaway' | 'parking' | 'delivery', boolean>;
+  /** the caller's grant of close-bill-system-only */
+  override: 'allowed' | 'requires_approval' | 'not_granted';
+  no_code_mode_ids: string[];
+}
+
 /** §6.27 `GET /queries/fiscal-status` (never a token, never a buyer) */
 export interface FiscalStatusView {
+  /** ⚠️ 05 v1.0.103 FB-12; absent = an older hub (one "Final bill" button, no `fiscalize` sent) */
+  final_choice?: FinalChoiceView;
   jurisdiction_id: string;
   adapter_key: string;
   environment: 'sandbox' | 'production';

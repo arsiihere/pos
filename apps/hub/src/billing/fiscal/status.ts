@@ -31,6 +31,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling, ruleInForce, type HubBilling } from '../defaults.js';
 import { FISCAL_OUTBOX_STUCK } from '../kinds/index.js';
+import { NONE_ADAPTER_KEY } from './none.js';
 import { fiscalAdapterFor } from './port.js';
 import { fiscalAdapterHealth } from './worker.js';
 
@@ -145,6 +146,37 @@ export interface FiscalStatus {
   stuck: boolean;
   token_missing: Array<{ pos_id: string; name: string }>;
   tokens: Array<{ pos_id: string; name: string; set_at: number }>;
+  /** ⚠️ 05 v1.0.103 FB-12: the "Final with {AUTHORITY}" / "Final bill" buttons' read (no statement) */
+  final_choice: FinalChoiceView;
+}
+
+type OrderTypeKey = 'dine_in' | 'takeaway' | 'parking' | 'delivery';
+export interface FinalChoiceView {
+  available: boolean;
+  authority: string | null;
+  by_order_type: Record<OrderTypeKey, boolean>;
+  override: 'allowed' | 'requires_approval' | 'not_granted';
+  no_code_mode_ids: string[];
+}
+
+/** the grant as the buttons read it: `denied` (an explicit no) reads as not granted */
+function overrideOf(g: string | null): FinalChoiceView['override'] {
+  return g === 'allowed' || g === 'requires_approval' ? g : 'not_granted';
+}
+
+/** ⚠️ 05 v1.0.103 FB-12: FB-1's availability and R-46's defaults, the caller's override grant, the modes with no code. */
+export function finalChoiceOf(billing: HubBilling, now: number, override: FinalChoiceView['override']): FinalChoiceView {
+  const adapter_key = billing.jurisdiction.adapter_key;
+  const f = billing.settings.fiscal;
+  const available = adapter_key !== NONE_ADAPTER_KEY && (f.switched_at === null || now >= Date.parse(f.switched_at));
+  const d = f.fiscalize_by_order_type;
+  return {
+    available,
+    authority: adapter_key === NONE_ADAPTER_KEY ? null : adapter_key.toUpperCase(),
+    by_order_type: { dine_in: available && d.dine_in, takeaway: available && d.takeaway, parking: available && d.parking, delivery: available && d.delivery },
+    override,
+    no_code_mode_ids: available ? billing.settings.payment_modes.filter((m) => m.is_active && !m.authority_codes.some((c) => c.adapter_key === adapter_key)).map((m) => m.mode_id) : [],
+  };
 }
 
 /** (1) counts, oldest pending, last ack and the stuck count at `@cut`. `last_success_at` reads `acked_at` of every row. */
@@ -221,6 +253,7 @@ export function fiscalStatus(c: FiscalStatusCtx): FiscalStatus {
     stuck: counts.stuck_pending + counts.rejected_count > 0,
     token_missing,
     tokens: tokens.map((t) => ({ pos_id: t.pos_id, name: t.name, set_at: t.set_at })),
+    final_choice: finalChoiceOf(billing, c.now, overrideOf(staffId === null ? null : directory.resolve(staffId, 'close-bill-system-only').grant)),
   };
 }
 

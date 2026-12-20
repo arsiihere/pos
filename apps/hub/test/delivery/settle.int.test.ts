@@ -9,6 +9,13 @@ import { fixtureMenu, FX, openDay } from '../orders/fixtures';
 import { keyCashDue } from '../../src/billing/delivery-reads';
 import { PIN } from '../helpers/fixtures';
 import { meterCommand } from '../inventory/fixtures/meters';
+import type { SnapshotBilling } from '@pos/events';
+import { hubBilling } from '../../src/billing/defaults';
+import { noneAdapter } from '../../src/billing/fiscal/none';
+import { registerFiscalAdapter, resetFiscalAdapters } from '../../src/billing/fiscal/port';
+import { currentConfigEntry } from '../../src/sync/branch-config-holder';
+import { withModeTaxRates } from '../orders/fixtures';
+import { fakeAdapter } from '../billing/fiscal/fake-adapter';
 
 const DELIVERY: SnapshotDelivery = {
   enabled: true,
@@ -390,3 +397,133 @@ describe('[12 test 32] [S-11] SettleRider handler statements (no printer; exact;
     expect(out).toEqual({ 'n=1': 24, 'n=3': 54 }); // 9 + 15n measured (05 v1.0.97 B-1: + the floor read per close)
   });
 });
+
+// ⚠️ 12 v1.6 FB-D1 (05 v1.0.101 FB-1, owner 2026-12-20), test 41b: `SettleRider { fiscalize }` — one choice per settle,
+// passed to every key's inner close; `false` over a Final-with-PRA default needs close-bill-system-only (else 403,
+// nothing written); `true` where not available → 422 FISCAL_NOT_AVAILABLE; numbers stay above the floor.
+const FAKE = fakeAdapter({ key: 'FAKE', ordering: 'strict_per_pos_id', credentialNames: ['token'] });
+/** The applied config on the fake adapter: switched in 2000, delivery fiscalized (Final with PRA by default). */
+function fiscalBranch(): void {
+  registerFiscalAdapter(noneAdapter);
+  registerFiscalAdapter(FAKE);
+  const cur = currentConfigEntry()!;
+  const hb = hubBilling(cur.config);
+  const billing = {
+    ...hb.settings,
+    jurisdiction_id: 'TEST-J',
+    payment_modes: hb.settings.payment_modes.map((m) => ({ ...m, authority_codes: [{ adapter_key: 'FAKE', code: '1' }] })),
+    receipt: { ...hb.settings.receipt, tax_registrations: [{ code: 'NTN', number: '1234567' }] },
+    fiscal: {
+      ...hb.settings.fiscal,
+      pos_ids: [{ pos_id: 'POS-1', label: 'Counter' }],
+      default_pos_id: 'POS-1',
+      switched_at: '2000-01-01T00:00:00.000Z',
+      fiscalize_by_order_type: { ...hb.settings.fiscal.fiscalize_by_order_type, delivery: true },
+    },
+    jurisdiction: {
+      ...hb.jurisdiction,
+      jurisdiction_id: 'TEST-J',
+      adapter_key: 'FAKE',
+      rules: hb.jurisdiction.rules.map((r) => ({ ...r, receipt: { fiscal_number_label: 'TEST fiscal no.', tax_reg_labels: [{ code: 'NTN', label: 'NTN' }], show_qr: false, qr_url_template: null, buyer_id_on_receipt: false } })),
+    },
+    tax_profiles: hb.tax_profiles.map((p) => ({ tax_class_id: p.tax_profile_id, taxes: p.taxes.map((x) => ({ ...x, rates: [...x.rates] })) })),
+  } as SnapshotBilling;
+  swapBranchConfig({ ...cur, config: withModeTaxRates({ ...cur.config, billing }) });
+}
+/** close-bill-system-only added to the dispatcher's role (a third directory seed). */
+async function grantSystemOnly(): Promise<void> {
+  const d = await directory();
+  await seedDirectory(h.hub, { ...d, directory_version: d.directory_version + 1, roles: d.roles.map((r) => (r.role_id === 'R_D_DISP' ? { ...r, permissions: [...r.permissions, grant('close-bill-system-only')] } : r)) });
+}
+/** ⚠️ 05 v1.0.103 FB-13: the dispatcher asks a manager (requires_approval); S_MGR's roles hold the key allowed. */
+async function askSystemOnly(): Promise<void> {
+  const d = await directory();
+  const mgr = d.staff.find((x) => x.staff_id === 'S_MGR')!.role_ids;
+  const ask = { permission: 'close-bill-system-only', grant_type: 'requires_approval' as const, approver_role_id: mgr[0] ?? null, approver_role_ids: mgr, scope: 'branch' as const };
+  await seedDirectory(h.hub, {
+    ...d,
+    directory_version: d.directory_version + 1,
+    roles: d.roles.map((r) =>
+      r.role_id === 'R_D_DISP' ? { ...r, permissions: [...r.permissions, ask] } : mgr.includes(r.role_id) ? { ...r, permissions: [...r.permissions, grant('close-bill-system-only')] } : r,
+    ),
+  } as DirectoryInput);
+}
+const fiscalOf = (r: { events: Array<{ event_type: string; payload: unknown }> }) =>
+  r.events.filter((e) => e.event_type === 'InvoiceIssued').map((e) => (e.payload as { fiscal: { required: boolean; choice?: string; override?: true } }).fiscal);
+
+describe('[12 test 41b] [FB-D1, 05 FB-1] SettleRider { fiscalize }', () => {
+  afterEach(() => resetFiscalAdapters());
+
+  it('absent → each key Final with PRA by its default; fiscalize: false without the permission → 403, nothing written', async () => {
+    fiscalBranch();
+    await shift();
+    const a = await bag();
+    ok(await dispatch([a.order_id]));
+    const invoices = count('SELECT COUNT(*) FROM invoices');
+    const no = await settle({ order_ids: [a.order_id], given_minor: due(a.order_id), fiscalize: false });
+    expect(no.status).toBe(403);
+    expect(no.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'close-bill-system-only' } });
+    expect(count('SELECT COUNT(*) FROM invoices')).toBe(invoices);
+    expect(keyRow(a.order_id).state).not.toBe('settled');
+    const r = ok(await settle({ order_ids: [a.order_id], given_minor: due(a.order_id) }));
+    expect(fiscalOf(r)).toEqual([expect.objectContaining({ required: true, choice: 'authority' })]);
+  });
+
+  it('fiscalize: false with the permission → every key System only, override; numbered above the floor', async () => {
+    fiscalBranch();
+    await grantSystemOnly();
+    await shift();
+    floorSale(7_000);
+    const a = await bag();
+    const b = await bag();
+    ok(await dispatch([a.order_id, b.order_id]));
+    const r = ok(await settle({ order_ids: [a.order_id, b.order_id], given_minor: due(a.order_id) + due(b.order_id), fiscalize: false }));
+    expect(fiscalOf(r)).toEqual([expect.objectContaining({ required: false, choice: 'system_only', override: true }), expect.objectContaining({ required: false, choice: 'system_only', override: true })]);
+    expect(numbersOf(r)).toEqual([7_001, 7_002]);
+  });
+
+  it('fiscalize: true at a branch with no authority → 422 FISCAL_NOT_AVAILABLE, nothing written', async () => {
+    await shift();
+    const a = await bag();
+    ok(await dispatch([a.order_id]));
+    const invoices = count('SELECT COUNT(*) FROM invoices');
+    const r = await settle({ order_ids: [a.order_id], given_minor: due(a.order_id), fiscalize: true });
+    expect(r.status).toBe(422);
+    expect(r.error).toMatchObject({ code: 'FISCAL_NOT_AVAILABLE' });
+    expect(count('SELECT COUNT(*) FROM invoices')).toBe(invoices);
+  });
+});
+
+describe('[05 v1.0.103 FB-t11] [FB-13 (1)] SettleRider { fiscalize: false } asks a manager once per settle', () => {
+  afterEach(() => resetFiscalAdapters());
+
+  it('ask → pending, nothing settled; approve → the settle with the permit, every key System only; used once', async () => {
+    fiscalBranch();
+    await askSystemOnly();
+    await shift();
+    const a = await bag();
+    const b = await bag();
+    ok(await dispatch([a.order_id, b.order_id]));
+    const settlement_id = ulid();
+    const given = due(a.order_id) + due(b.order_id);
+    const invoices = count('SELECT COUNT(*) FROM invoices');
+    const first = ok(await settle({ settlement_id, order_ids: [a.order_id, b.order_id], given_minor: given, fiscalize: false }));
+    const alert_id = (first.result as { pending: { alert_id: string } }).pending.alert_id;
+    expect(count('SELECT COUNT(*) FROM invoices')).toBe(invoices);
+    expect(keyRow(a.order_id).state).toBe('out');
+    const req = db().prepare('SELECT kind, values_json, dedupe_key FROM alerts WHERE alert_id = ?').get(alert_id) as { kind: string; values_json: string; dedupe_key: string };
+    expect(req).toMatchObject({ kind: 'close_system_only', dedupe_key: `close_system_only:settle:${settlement_id}` });
+    expect(JSON.parse(req.values_json)).toEqual({ settlement_id, rider_staff_id: 'S_D_RIDER', order_ids: [a.order_id, b.order_id] });
+    // not answered yet → 403
+    expect((await settle({ settlement_id, order_ids: [a.order_id, b.order_id], given_minor: given, fiscalize: false, approval_alert_id: alert_id })).error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'close-bill-system-only', grant: 'requires_approval' } });
+    ok(await h.call(h.who('S_MGR'), 'AnswerRequest', { alert_id, decision: 'approve', method: 'pin', pin: PIN.b }));
+    const r = ok(await settle({ settlement_id, order_ids: [a.order_id, b.order_id], given_minor: given, fiscalize: false, approval_alert_id: alert_id }));
+    expect(fiscalOf(r)).toEqual([expect.objectContaining({ required: false, choice: 'system_only', override: true }), expect.objectContaining({ required: false, choice: 'system_only', override: true })]);
+    expect(keyRow(a.order_id).state).toBe('settled');
+    // a second settle with the same permit (another settlement) → 403
+    const c = await bag();
+    ok(await dispatch([c.order_id]));
+    expect((await settle({ order_ids: [c.order_id], given_minor: due(c.order_id), fiscalize: false, approval_alert_id: alert_id })).error).toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+});
+

@@ -300,6 +300,11 @@ async function closedTakeaway(prefix: string, mode_id = 'cash', total = 7_000) {
 }
 
 const invoiceIdOf = (r: Reply) => r.result!['invoice_id'] as string;
+async function readAs<T>(who: Who, url: string): Promise<T> {
+  const res = await hub.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
+  expect(res.statusCode, res.body).toBe(200);
+  return (res.json() as { data: T }).data;
+}
 
 /** An open 05 request on the bill through 01d's real raiseMany (its own command is another task's), as the Manager. */
 function raiseOnBill(kind: string, bill_id: string, values: Record<string, unknown>, dedupe_key: string): string {
@@ -1330,6 +1335,60 @@ describe('[05 v1.0.101 FB-10, test FB-t9] FiscalizeLater', () => {
     expect(count()).toBe(0);
   });
 
+  // ⚠️ 05 v1.0.103 FB-13c: the paid list marks a system-only invoice (the "Send to {AUTHORITY}" button); sent → unmarked
+  it('[FB-13c] bills-today marks a system-only invoice system_only; after FiscalizeLater the mark is gone; a Final-with-authority invoice never has it', async () => {
+    await start({ adapter_key: 'FAKE', fiscalize: { ...ALL_OFF, dine_in: true } });
+    const t = await closedTakeaway('BT');
+    const id = invoiceIdOf(t.sale);
+    type Rows = { bills: Array<{ bill_id: string; invoices: Array<{ invoice_id: string; system_only?: true }> }> };
+    const inv = async (bill_id: string) => (await readAs<Rows>(manager, '/queries/bills-today?state=paid')).bills.find((b) => b.bill_id === bill_id)!.invoices[0]!;
+    expect((await inv(t.bill_id)).system_only).toBe(true);
+    ok(await later(manager, id));
+    expect('system_only' in (await inv(t.bill_id))).toBe(false);
+    const s = await closedTwoSplits('BS'); // dine-in: Final with the authority by default
+    expect('system_only' in (await inv(s.bill_id))).toBe(false);
+  });
+
+  // ⚠️ 05 v1.0.101 FB-3 (FB4 lane): the X / Z split by kind on a branch with an authority, and a Final bill of Day 1
+  // sent on Day 2 counted once, on Day 2, as "Sent later (earlier days)" — Day 1's Z stays as it was
+  it('[FB-3] X splits Sent / System only; a Day 1 invoice sent on Day 2 → Day 2 by_fiscal.sent_later, Day 1 Z unchanged', async () => {
+    const o = { adapter_key: 'FAKE' as const, fiscalize: ALL_OFF };
+    await start(o);
+    const entry = currentConfigEntry()!;
+    swapBranchConfig({ ...entry, config: { ...entry.config, day_min_gap_hours: 0 } });
+    const t = await closedTakeaway('SL');
+    const id = invoiceIdOf(t.sale);
+    const tax = db().prepare('SELECT SUM(tax_minor) FROM invoice_taxes WHERE invoice_id = ?').pluck().get(id) as number;
+    type X = { report: { sales: { by_fiscal?: Record<string, unknown> } } };
+    const x1 = await readAs<X>(manager, '/queries/x-report');
+    expect(x1.report.sales.by_fiscal).toEqual({
+      authority: 'FAKE',
+      sent: { invoice_count: 0, gross_minor: 0, tax_minor: 0 },
+      system_only: { invoice_count: 1, gross_minor: 7_000, tax_minor: tax },
+    });
+    // close Day 1 (both shifts counted, card settlement recorded)
+    const shifts = db().prepare('SELECT shift_id, staff_id FROM shifts WHERE closed_at IS NULL').all() as Array<{ shift_id: string; staff_id: string }>;
+    for (const s of shifts) ok(await post(hub, s.staff_id === STAFF.cashier ? cashier : manager, 'count-shift', 'CountShift', { shift_id: s.shift_id, counted_minor: s.staff_id === STAFF.cashier ? 7_000 : 0 }));
+    ok(await post(hub, manager, 'record-card-settlement', 'RecordCardSettlement', { mode_id: 'card', typed_total_minor: 0 }));
+    ok(await post(hub, manager, 'close-business-day', 'CloseBusinessDay', {}));
+    const z1 = db().prepare('SELECT payload FROM events WHERE event_type = ? ORDER BY seq DESC LIMIT 1').pluck().get('ZReportIssued') as string;
+    // Day 2, the next morning
+    const next = hub.clock.branchNow() + 24 * 3_600_000;
+    hub.clock.set(next);
+    db().prepare('UPDATE staff_sessions SET last_activity_at = ?').run(next);
+    openDay(hub, { menu: menu(billingDoc(o)), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+    expect(ok(await later(manager, id)).result).toEqual({ changed: true });
+    const x2 = await readAs<X>(manager, '/queries/x-report');
+    expect(x2.report.sales.by_fiscal).toEqual({
+      authority: 'FAKE',
+      sent: { invoice_count: 0, gross_minor: 0, tax_minor: 0 },
+      system_only: { invoice_count: 0, gross_minor: 0, tax_minor: 0 },
+      sent_later: { invoice_count: 1, gross_minor: 7_000, tax_minor: tax },
+    });
+    // Day 1's Z is history: the stored report is unchanged
+    expect(db().prepare('SELECT payload FROM events WHERE event_type = ? AND payload = ?').pluck().get('ZReportIssued', z1)).toBe(z1);
+  });
+
   it('an invoice closed Final with the authority → changed false, nothing written', async () => {
     await start({ adapter_key: 'FAKE' });
     const t = await closedTakeaway('FA');
@@ -1339,3 +1398,55 @@ describe('[05 v1.0.101 FB-10, test FB-t9] FiscalizeLater', () => {
     expect(count()).toBe(0);
   });
 });
+
+// ⚠️ 05 v1.0.103 FB-13 (2), test FB-t13: "Send to {AUTHORITY}" by a cashier whose grant is "ask a manager".
+describe('[05 v1.0.103 FB-13 (2), test FB-t13] fiscalize_later — ask, approve applies once, refused at the answer after a credit', () => {
+  const later = (who: Who, invoice_id: string) => post(hub, who, 'fiscalize-later', 'FiscalizeLater', { invoice_id });
+  const count = () => db().prepare("SELECT COUNT(*) FROM events WHERE event_type = 'InvoiceFiscalizedLater'").pluck().get() as number;
+  const ALL_OFF = { dine_in: false, takeaway: false, parking: false, delivery: false };
+  /** the cashier's role holds fiscalize-invoice-later as requires_approval, answered by the manager's role */
+  async function askLater(): Promise<void> {
+    const d = await billingDirectory();
+    const mgr = d.staff.find((x) => x.staff_id === STAFF.manager)!.role_ids;
+    const mine = d.staff.find((x) => x.staff_id === STAFF.cashier)!.role_ids.filter((r) => !mgr.includes(r));
+    const ask = { permission: 'fiscalize-invoice-later', grant_type: 'requires_approval', approver_role_id: mgr[0] ?? null, approver_role_ids: mgr, scope: 'branch' };
+    await seedDirectory(hub, {
+      ...d,
+      directory_version: d.directory_version + 1,
+      roles: d.roles.map((r) => (mine.includes(r.role_id) ? { ...r, permissions: [...r.permissions.filter((x) => x.permission !== 'fiscalize-invoice-later'), ask] } : r)),
+    } as typeof d);
+  }
+
+  it('ask → pending, nothing written; a second ask meets the open one; approve → InvoiceFiscalizedLater once (outbox pending)', async () => {
+    await start({ adapter_key: 'FAKE', fiscalize: ALL_OFF });
+    await askLater();
+    const t = await closedTakeaway('LA');
+    const id = invoiceIdOf(t.sale);
+    const asked = ok(await later(cashier, id));
+    const alert_id = (asked.result as { pending: { alert_id: string } }).pending.alert_id;
+    expect(count()).toBe(0);
+    const req = db().prepare('SELECT kind, values_json, dedupe_key FROM alerts WHERE alert_id = ?').get(alert_id) as { kind: string; values_json: string; dedupe_key: string };
+    expect(req).toMatchObject({ kind: 'fiscalize_later', dedupe_key: `fiscalize_later:${id}` });
+    expect(JSON.parse(req.values_json)).toEqual({ invoice_id: id });
+    expect((ok(await later(cashier, id)).result as { pending: { alert_id: string } }).pending.alert_id).toBe(alert_id);
+    expect((await answer(hub, manager, alert_id, "approve")).status).toBe(200);
+    expect(count()).toBe(1);
+    expect(db().prepare('SELECT state FROM fiscal_outbox WHERE invoice_id = ?').pluck().get(id)).toBe('pending');
+    // already sent: the cashier's next ask answers changed false
+    expect(ok(await later(cashier, id)).result).toEqual({ changed: false });
+  });
+
+  it('a credit since the ask → the answer is refused with FISCALIZE_LATER_INVALID { credited }; nothing sent', async () => {
+    await start({ adapter_key: 'FAKE', fiscalize: ALL_OFF });
+    await askLater();
+    const t = await closedTakeaway('LC');
+    const id = invoiceIdOf(t.sale);
+    const alert_id = (ok(await later(cashier, id)).result as { pending: { alert_id: string } }).pending.alert_id;
+    ok(await reopen(manager, { bill_id: t.bill_id, reason_code: 'price_error' }));
+    const a = await answer(hub, manager, alert_id, 'approve');
+    expect(a.status).toBe(409);
+    expect(a.error).toMatchObject({ code: 'FISCALIZE_LATER_INVALID', details: { reason: 'credited' } });
+    expect(count()).toBe(0);
+  });
+});
+

@@ -133,3 +133,14 @@ describe('[Q07-40] money.taxes = the report\'s tax lines 1:1', () => {
     expect(doc.sums.money.sale_tax_minor).toBe(175_360 + 16_150 + 2_750);
   });
 });
+
+// ⚠️ 07 v0.9.13 FB-O1 (05 FB-3, FB-9): the day doc carries the report's by_fiscal split; no authority → absent
+describe('[07 v0.9.13 FB-O1] money.fiscal = the report\'s by_fiscal', () => {
+  it('copies sent / system only / sent later (gross, tax); a report without by_fiscal → no fiscal field', () => {
+    const i = inputs([sale('B1', at(12), 10_000)]);
+    const k = (n: number, g: number, t: number) => ({ invoice_count: n, gross_minor: g, tax_minor: t });
+    i.report = { ...i.report, sales: { ...i.report.sales, by_fiscal: { authority: 'PRA', sent: k(3, 30_000, 4_800), system_only: k(1, 10_000, 1_600), sent_later: k(1, 5_000, 800) } } };
+    expect(foldOwnerDay(i).sums.money.fiscal).toEqual({ authority: 'PRA', sent_gross_minor: 30_000, sent_tax_minor: 4_800, system_only_gross_minor: 10_000, system_only_tax_minor: 1_600, sent_later_gross_minor: 5_000, sent_later_tax_minor: 800 });
+    expect('fiscal' in foldOwnerDay(inputs([sale('B1', at(12), 10_000)])).sums.money).toBe(false);
+  });
+});

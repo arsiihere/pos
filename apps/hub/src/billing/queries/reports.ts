@@ -37,6 +37,7 @@ import { hubBilling } from '../defaults.js';
 import { deskReport, afterCloseOfShift, notReceivedOfShift } from './desk-money.js';
 import { deskIdentifier, openBills, type OpenBillRow } from './open-bills.js';
 import { NOT_PRINTED_WHEN } from '../../print/not-printed.js';
+import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
 
 type Warn = (w: ReportWarning) => void;
 
@@ -46,7 +47,7 @@ type Warn = (w: ReportWarning) => void;
 // invoice's event (the outbox row's ord = that event's seq), so a discount applied on an earlier day still counts.
 const INVOICES = `
 SELECT i.invoice_id, i.series, i.bill_id, i.ref_invoice_id, i.subtotal_minor, i.discount_minor, i.service_charge_minor, i.rounding_minor,
-       i.total_minor, f.state AS fiscal_state,
+       i.total_minor, f.state AS fiscal_state, f.adapter_key, -- ⚠️ 05 v1.0.101 FB-3: the snapshot key names the authority
        (SELECT json_group_array(json_object('tax_code', t.tax_code, 'label', t.label, 'tax_profile_id', t.tax_profile_id,
                'payment_class', t.payment_class, 'rate_bp', t.rate_bp, 'tax_minor', t.tax_minor))
           FROM invoice_taxes t WHERE t.invoice_id = i.invoice_id) AS taxes,
@@ -85,6 +86,8 @@ interface InvoiceRow {
   rounding_minor: number;
   total_minor: number;
   fiscal_state: ReportInput['invoices'][number]['fiscal_state'] | null;
+  /** ⚠️ 05 v1.0.101 FB-3 */
+  adapter_key: string;
   taxes: string;
   discount: string | null;
   credit_reason_code: string | null;
@@ -200,7 +203,8 @@ SELECT e.seq, e.event_id, e.event_type, e.payload,
        CASE WHEN e.event_type = 'InvoiceCredited' AND json_extract(e.payload, '$.return_id') IS NOT NULL THEN EXISTS (
          SELECT 1 ${RETURN_CREDITS} AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded
 FROM audit_entries a JOIN events e ON e.event_id = a.event_id
-WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_reopened', 'invoice_credited', 'bill_closed_empty', 'held_removed')
+WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_reopened', 'invoice_credited', 'bill_closed_empty', 'held_removed',
+                   'invoice_fiscalized_later') -- ⚠️ 05 v1.0.101 FB-10 (Reports): the day's sends of earlier days' invoices
   AND a.recorded_at >= @opened_at
   AND a.seq > (SELECT MAX(d.seq) FROM audit_entries d WHERE d.action = 'day_opened')
 ORDER BY e.seq`;
@@ -455,6 +459,8 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const full_refunds: Array<{ bill_id: string; credit_totals_minor: number[] }> = [];
   // ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive)
   const held_removed: Array<{ amount_minor: number }> = [];
+  // ⚠️ 05 v1.0.101 FB-10 (Reports): an invoice of an earlier business day sent today (its day's Z is history)
+  const sent_later: Array<{ gross_minor: number; tax_minor: number; adapter_key: string }> = [];
   for (const e of eventRows) {
     const pl = JSON.parse(e.payload) as Record<string, unknown>;
     switch (e.event_type) {
@@ -490,6 +496,10 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
         // ⚠️ 05 v1.0.80 QA19-21: the return that leaves the bill returned in full ("Whole bill", or the last of several)
         else if (e.credit_totals !== null && !(day.kind === 'x' && e.unrefunded === 1))
           full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: JSON.parse(e.credit_totals) as number[] });
+        break;
+      case 'InvoiceFiscalizedLater':
+        if ((pl['issued_business_date'] as string) < day.business_date)
+          sent_later.push({ gross_minor: pl['gross_minor'] as number, tax_minor: pl['tax_minor'] as number, adapter_key: pl['adapter_key'] as string });
         break;
       case 'HeldLinesRemoved':
         held_removed.push({ amount_minor: pl['amount_minor'] as number });
@@ -550,6 +560,15 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const open_bills = openRows.map((b) => ({ identifier: b.identifier, open_minutes: b.open_minutes }));
 
 
+  // ⚠️ Changed by 05 v1.0.101 (row FB-3): the X / Z name the authority (so the split prints) when the branch's adapter
+  // ≠ none after `switched_at`, else when the day sent an invoice (its snapshot key); otherwise no split
+  const branchKey = billing.jurisdiction.adapter_key;
+  const switchedAt = billing.settings.fiscal.switched_at;
+  const fiscal_authority =
+    branchKey !== NONE_ADAPTER_KEY && (switchedAt === null || day.issued_at >= Date.parse(switchedAt))
+      ? branchKey
+      : (invoiceRows.find((r) => r.fiscal_state !== null && r.fiscal_state !== 'not_required')?.adapter_key ?? sent_later[0]?.adapter_key);
+
   return {
     kind: day.kind,
     z_no: day.z_no,
@@ -558,6 +577,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     currency_code: config.currency_code,
     unit_minor: 10 ** billing.jurisdiction.currency_exponent, // ⚠️ 05 v1.0.61 QA8-2 (R8-2): the average bill in whole rupees
     invoices,
+    ...(fiscal_authority === undefined ? {} : { fiscal_authority, fiscal_sent_later: sent_later.map(({ gross_minor, tax_minor }) => ({ gross_minor, tax_minor })) }),
     takings,
     comps,
     comp_removals,

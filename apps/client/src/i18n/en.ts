@@ -4220,6 +4220,19 @@ export const en = {
   'billing.blocks.balance_due': 'Take {cash} in cash or {card} by card',
   'billing.blocks.shares_sum': 'Split amounts no longer add up — edit the split',
   'billing.closed': 'Closed · Invoice {invoice_ref} · {amount}',
+  // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12
+  'billing.final.bill': 'Final bill',
+  // ⚠️ 05 v1.0.103 FB-13 (1)
+  'billing.final.asked': 'Asked a manager for a Final bill. The bill closes when they say yes.',
+  'billing.final.refused': 'The manager said no to the Final bill. Close it as Final with the tax office instead.',
+  'billing.final.with': 'Final with {authority}',
+  'billing.final.no_code': 'This payment has no {authority} code',
+  // ⚠️ 05 v1.0.103 FB-13c: "Send to {AUTHORITY}" on a paid Final bill
+  'billing.final.send_to': 'Send to {authority}',
+  'billing.final.sent_to': 'Sent to {authority}',
+  'billing.final.send_asked': 'Asked a manager to send this bill to {authority}.',
+  'billing.final.send_refused': 'The manager said no. The bill stays system only.',
+  'billing.final.send_failed': 'Not sent to {authority}. Try again.',
   'billing.closed_empty': 'Closed · nothing billed · money given back',
   'billing.total_changed': 'The total changed to {amount} — check it and close again',
   'billing.done': 'Done',
@@ -4351,6 +4364,14 @@ export const en = {
   'alert.rider_short.name': 'Rider short',
   'alert.rider_short.card': 'Rider short · {identifier} · {amount}',
   'alert.rider_short.lock': 'Rider short · {requester}',
+  // ⚠️ 05 v1.0.103 FB-13: close_system_only
+  'alert.close_system_only.name': 'Final bill',
+  'alert.close_system_only.card': 'Close {identifier} as Final bill · {amount}',
+  'alert.close_system_only.lock': 'Final bill · {requester}',
+  // ⚠️ 05 v1.0.103 FB-13 (2): fiscalize_later
+  'alert.fiscalize_later.name': 'Send to tax office',
+  'alert.fiscalize_later.card': 'Send {identifier} to the tax office · {amount}',
+  'alert.fiscalize_later.lock': 'Send to tax office · {requester}',
   'alert.shift_variance.name': 'Cash difference',
   'alert.shift_variance.card': 'Cash difference · {requester} · {amount}',
   'alert.shift_variance.lock': 'Cash difference · {requester}',
@@ -6234,6 +6255,10 @@ export const en = {
   'owner_view.sales_help': 'Includes tax and service charge. Before returns, sales had tax {tax} and service charge {sc}.',
   'owner_view.sales_help_tax': 'Includes tax. Before returns, sales had tax {tax}.',
   'owner_view.unrefunded': '{rs} of returns not yet refunded; Sales will drop by this at close.',
+  // ⚠️ 07 v0.9.13 FB-O1 (05 FB-9): the day's tax-office split
+  'owner_view.fiscal_sent': 'Sent to {authority}: {rs} (tax {tax})',
+  'owner_view.fiscal_system_only': 'System only: {rs} (tax {tax})',
+  'owner_view.fiscal_sent_later': 'Earlier days sent to {authority} today: {rs} (tax {tax})',
   'owner_view.leak_whole_day': 'so far, vs a usual whole {wd}',
   'owner_view.eye.title': 'Needs your eye',
   'owner_view.eye.high': 'Urgent',
@@ -6765,6 +6790,9 @@ export const en = {
   'ds.take_back': 'Take back and count again',
   'ds.take_back_failed': 'Could not take the request back. Try again.',
   'ds.approved': 'A manager approved. Now take the cash and settle.',
+  // ⚠️ 05 v1.0.103 FB-13 (1)
+  'ds.final_waiting': 'Asked a manager for a Final bill. The settle goes when they say yes.',
+  'ds.final_approved': 'A manager allowed the Final bill. Now settle.',
   'ds.rejected': 'The manager said no. Count again.',
   'ds.gone': 'The request closed. Count again.',
   'ds.done': '{name} is settled',

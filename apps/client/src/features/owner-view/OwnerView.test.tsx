@@ -65,6 +65,21 @@ describe('owner view — Home states', () => {
     expect(q('[data-row="fiscal"]')).toBeNull();
   });
 
+  // ⚠️ 07 v0.9.13 FB-O1 (05 FB-9): the day's Sent to {AUTHORITY} / System only lines; no split → none
+  it('FB-O1: money.fiscal shows Sent to PRA / System only (gross, tax) and earlier days sent today; none without it', async () => {
+    const fiscal = { authority: 'PRA', sent_gross_minor: 150_000, sent_tax_minor: 24_000, system_only_gross_minor: 57_640, system_only_tax_minor: 9_200, sent_later_gross_minor: 10_000, sent_later_tax_minor: 1_600 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ money: { ...HOME.money!, fiscal } })) }).api);
+    const t = q('[data-fiscal]')?.textContent ?? '';
+    expect(t).toContain('Sent to PRA: Rs 1,500 (tax Rs 240)');
+    expect(t).toContain('System only: Rs 576 (tax Rs 92)'); // the owner view shows whole rupees
+    expect(t).toContain('Earlier days sent to PRA today: Rs 100 (tax Rs 16)');
+    m.unmount();
+    m = mount();
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ money: { ...HOME.money!, fiscal: null } })) }).api);
+    expect(q('[data-sales]')).not.toBeNull();
+    expect(q('[data-fiscal]')).toBeNull();
+  });
+
   it('building: "Preparing older days (N left)", no figures', async () => {
     const { api } = fixtureApi({ home: () => Promise.resolve({ ok: true, data: { building: true, left: 3 } }) });
     await show(api);

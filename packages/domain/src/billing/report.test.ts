@@ -727,4 +727,11 @@ describe('[05 FB-3, FB-t5] by_fiscal', () => {
     const r = buildReport(input({ invoices: [sale({ fiscal_state: 'acked' })] }));
     expect('by_fiscal' in r.sales).toBe(false);
   });
+  // ⚠️ 05 v1.0.101 FB-10 (Reports): earlier days' invoices sent today → the third line, summed; none → no key
+  it('sent_later sums the earlier days\' invoices sent today; none → no sent_later key', () => {
+    const r = buildReport(input({ fiscal_authority: 'pra', invoices: [], fiscal_sent_later: [{ gross_minor: 7_000, tax_minor: 960 }, { gross_minor: 11_600, tax_minor: 1_600 }] }));
+    expect(r.sales.by_fiscal?.sent_later).toEqual({ invoice_count: 2, gross_minor: 18_600, tax_minor: 2_560 });
+    const none = buildReport(input({ fiscal_authority: 'pra', invoices: [], fiscal_sent_later: [] }));
+    expect(none.sales.by_fiscal !== undefined && 'sent_later' in none.sales.by_fiscal).toBe(false);
+  });
 });

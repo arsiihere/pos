@@ -187,7 +187,16 @@ export function duplicateNo(inv: { reprint_count?: number } | undefined, row: Pi
   return n + 1;
 }
 
-export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onReturn, onReopen, onScreen, offline, verify, invoiceId, onReturnShare }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; /** ⚠️ 05 v1.0.74 QA16-27 */ onReprintCredit?: (credit_invoice_id: string) => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean; verify?: Readonly<Record<string, { reference: string | null; state: VerifyState }>>; /** ⚠️ 05 v1.0.81 QA21-1: the receipt tapped (null: the first) */ invoiceId?: string | null; /** ⚠️ 05 v1.0.81 QA21-1: return the rest of a share from its own receipt */ onReturnShare?: (invoice_id: string, initial: Record<string, number>) => void }) {
+/** ⚠️ 05 v1.0.103 FB-13c: "Send to {AUTHORITY}" for the receipt tapped (a Final bill not sent yet). */
+export interface SendLater {
+  /** the uppercased authority ("PRA") */
+  authority: string;
+  /** sending, or a manager was asked: the button is off */
+  busy: boolean;
+  onSend: (invoice_id: string) => void;
+}
+
+export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onReturn, onReopen, onScreen, offline, verify, invoiceId, onReturnShare, sendLater }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; /** ⚠️ 05 v1.0.74 QA16-27 */ onReprintCredit?: (credit_invoice_id: string) => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean; verify?: Readonly<Record<string, { reference: string | null; state: VerifyState }>>; /** ⚠️ 05 v1.0.81 QA21-1: the receipt tapped (null: the first) */ invoiceId?: string | null; /** ⚠️ 05 v1.0.81 QA21-1: return the rest of a share from its own receipt */ onReturnShare?: (invoice_id: string, initial: Record<string, number>) => void; /** ⚠️ 05 v1.0.103 FB-13c */ sendLater?: SendLater }) {
   // ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): a split bill is many receipts — the panel is THE RECEIPT TAPPED: its number, PRA
   // number, time, payers, methods, amount and credit notes (never the first receipt's)
   const many = receiptsOf(bill).length > 1;
@@ -328,6 +337,19 @@ export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onRetu
               <Ico n="undo" />
               {dt('paid.return')}
               <Shield />
+            </button>
+          )}
+          {/* ⚠️ 05 v1.0.103 FB-13c (FB-10): a Final bill not sent yet, never after a return (the hub refuses `credited`) */}
+          {sendLater !== undefined && inv?.system_only === true && myReturns.length === 0 && (
+            <button
+              type="button"
+              className="tk-btn tk-btn--lg tk-btn--block"
+              data-send-authority={inv.invoice_id}
+              {...(sendLater.busy || offline ? { 'aria-disabled': true as const } : {})}
+              onClick={() => !sendLater.busy && !offline && sendLater.onSend(inv.invoice_id)}
+            >
+              <Ico n="send" />
+              {fill(t('billing.final.send_to'), { authority: sendLater.authority })}
             </button>
           )}
           {/* ⚠️ 05 v1.0.72 QA14-19: returned in full — nothing to reopen */}
