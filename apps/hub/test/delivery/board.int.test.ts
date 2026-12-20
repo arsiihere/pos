@@ -282,6 +282,21 @@ describe('[12 Q1, test 34] delivery-board', () => {
     expect(boardKeysOf([ev('order', 'NEW', 'OrderPlaced', { table_key: 'delivery:NEW' })], engine())).toEqual(['delivery:NEW']);
   });
 
+  it('[12 v1.6 (QA) R3-15; 02b QR2-3] a key carried from an earlier session of the SAME date keeps its date label ("D3 2026-…"), today\'s does not', async () => {
+    const d = await placed();
+    const label = () => (board().body.data.deliveries.find((x) => x.order_id === d.order_id) ?? { token_label: '?' }).token_label;
+    expect(label()).toMatch(/^D\d+$/);
+    const day = engine().business_day!;
+    const reopened = { ...day, opened_at: h.hub.clock.branchNow() + 60_000 }; // the day reopened after this order (Start day again)
+    let directory: ReturnType<typeof alertDirectoryOf> | null = null;
+    h.hub.deps.writer.run((tx) => {
+      directory = alertDirectoryOf(tx);
+    });
+    const ctx = { state: { ...engine(), business_day: reopened }, directory: directory!, now: h.hub.clock.branchNow(), branchConfig: branchConfig() } as never;
+    const row = deliveryBoard(db(), ctx).data.deliveries.find((x) => x.order_id === d.order_id)!;
+    expect(row.token_label).toBe(`${label()} ${day.business_date}`);
+  });
+
   it('[12 v1.6 (QA) R3-05] a blacklist set or lifted (customer stream) touches every open delivery key: the board greys a came-back COD bag at once', async () => {
     const d = await placed();
     const e = await placed();

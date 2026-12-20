@@ -1,3 +1,4 @@
+import { withShortDate } from '../../../../../i18n/token-label'; // ⚠️ 12 v1.6 (QA) R3-15: a carried key "D3 · 21 Dec"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { newUlid } from '../../../../../app/ulid';
 import { t, type MessageKey } from '../../../../../i18n';
@@ -178,7 +179,7 @@ function KitchenRow({ x, nowMs, utcOffsetMs, onOpen }: { x: BoardDelivery; nowMs
   return (
     <button type="button" className={late === null ? 'dl-k' : 'dl-k dl-k--late'} data-order={x.order_id} onClick={() => onOpen?.(x.order_id)}>
       <b className="tok" dir="ltr">
-        {x.token_label}
+        {withShortDate(x.token_label)}
       </b>
       <span>
         <b>
@@ -225,7 +226,7 @@ function Bag({ x, nowMs, utcOffsetMs, selected, onToggle, onOpen }: { x: BoardDe
     >
       <span className="dl-bag__t">
         <b className="tok" dir="ltr">
-          {x.token_label}
+          {withShortDate(x.token_label)}
         </b>
         {selected ? (
           <i className="dl-tick">
@@ -262,7 +263,7 @@ function Bag({ x, nowMs, utcOffsetMs, selected, onToggle, onOpen }: { x: BoardDe
   return (
     <div className="dl-bagw">
       {bag}
-      <button type="button" className="dl-bag__open" data-open-bag={x.order_id} aria-label={fill(t('dl.board.open_bag'), { d: x.token_label })} onClick={() => onOpen(x.order_id)}>
+      <button type="button" className="dl-bag__open" data-open-bag={x.order_id} aria-label={fill(t('dl.board.open_bag'), { d: withShortDate(x.token_label) })} onClick={() => onOpen(x.order_id)}>
         <Ico name="info" />
       </button>
     </div>
@@ -348,7 +349,7 @@ function Lane({ lane, utcOffsetMs, sendCount, onSend, onOpen, win, nowMs, densit
               <span className="dl-l">{t('dl.board.earlier')}</span>
               {lane.earlier.map((s) => (
                 <button type="button" key={s.order_id} className="dl-prev__t" onClick={() => onOpen?.(s.order_id)}>
-                  <span dir="ltr">{s.token_label}</span>
+                  <span dir="ltr">{withShortDate(s.token_label)}</span>
                 </button>
               ))}
             </small>
@@ -375,7 +376,7 @@ function Lane({ lane, utcOffsetMs, sendCount, onSend, onOpen, win, nowMs, densit
             )}
             {track.stops.map((s) => (
               <button type="button" key={s.order_id} className={`dl-stop dl-stop--axis${s.done ? ' dl-stop--done' : s.late ? ' dl-stop--late' : ''}`} data-pct={s.pct} ref={place(s.pct)} onClick={() => onOpen?.(s.order_id)}>
-                <span dir="ltr">{s.token_label}</span>
+                <span dir="ltr">{withShortDate(s.token_label)}</span>
               </button>
             ))}
             {track.home !== null && (
@@ -388,7 +389,7 @@ function Lane({ lane, utcOffsetMs, sendCount, onSend, onOpen, win, nowMs, densit
           <span className="dl-toks">
             {lane.stops.map((s) => (
               <button type="button" key={s.order_id} className={`dl-stop${s.done ? ' dl-stop--done' : s.late ? ' dl-stop--late' : ''}`} onClick={() => onOpen?.(s.order_id)}>
-                <span dir="ltr">{s.token_label}</span>
+                <span dir="ltr">{withShortDate(s.token_label)}</span>
               </button>
             ))}
           </span>
@@ -500,7 +501,7 @@ function FindResults(p: { found: BoardDelivery[]; utcOffsetMs: number; onOpen?: 
           <li key={x.order_id}>
             <button type="button" className="dl-k" data-found={x.order_id} onClick={() => p.onOpen?.(x.order_id)}>
               <b className="tok" dir="ltr">
-                {x.token_label}
+                {withShortDate(x.token_label)}
               </b>
               <span>
                 <b>
@@ -553,7 +554,7 @@ function LoadCheckSheet(p: { lane: RiderLane; sel: ReadonlySet<string>; all: rea
           <div key={x.order_id} className="dl-bag" data-order={x.order_id}>
             <span className="dl-bag__t">
               <b className="tok" dir="ltr">
-                {x.token_label}
+                {withShortDate(x.token_label)}
               </b>
             </span>
             <span className="dl-bag__n">

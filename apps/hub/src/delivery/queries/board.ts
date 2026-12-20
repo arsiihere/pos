@@ -170,7 +170,10 @@ export function deliveryBoard(
   const ordersOf = new Map(keys.map((k) => [k.bill_key, (JSON.parse(k.orders_json) as Array<{ order_id: string; cancelled: number; billed: number }>).filter((o) => o.cancelled === 0)]));
   const state = ctx.state as EngineState;
   const today = state.business_day?.business_date ?? null;
-  const labelOf = (k: KeyRow) => (k.business_date === today ? `D${k.token ?? 0}` : `D${k.token ?? 0} ${k.business_date}`);
+  // ⚠️ 12 v1.6 (QA) R3-15 (02b QR2-3, owner): a key carried from an earlier session keeps its date — also when the day
+  // reopened on the same date (placed before the open day's opened_at), so the day's new D3 and the carried D3 differ
+  const openedAt = state.business_day?.opened_at ?? null;
+  const labelOf = (k: KeyRow) => (k.business_date === today && (openedAt === null || k.placed_at >= openedAt) ? `D${k.token ?? 0}` : `D${k.token ?? 0} ${k.business_date}`);
   const nameOf = (id: string) => ctx.directory.get(id)?.display_name ?? id;
   const deliveries: BoardDelivery[] = [];
   const dues = keys.length === 0 ? new Map<string, { cash_due_minor: number }>() : keyCashDue(db, keys.map((k) => k.bill_key)); // 0–1
