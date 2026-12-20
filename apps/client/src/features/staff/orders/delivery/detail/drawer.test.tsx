@@ -310,6 +310,17 @@ describe('[12 v1.5 §8, DR-1 – DR-3, DR-6, DR-7] one delivery opened: the v1.5
     expect(rows).toContain('L1');
   });
 
+  // ⚠️ 12 v1.6 (QA) bug 12 (CH-2): a cashier took the manager-only charge off through Cancel ("No kitchen — serve when
+  // ready" + Remove) — the sheet lists the food only; the hub takes the charge with the last food line
+  it('[12 v1.6 (QA) bug 12] the Cancel sheet never lists the delivery charge line', async () => {
+    await show(setup({ row: v15(), grants: ['take-order'] }));
+    await click('[data-dd="cancel"]');
+    const rows = [...document.body.querySelectorAll('.tk-remove [data-line]')].map((r) => r.getAttribute('data-line'));
+    expect(rows).toContain('L1');
+    expect(rows).not.toContain('L2');
+    expect(document.body.querySelector('.tk-remove')!.textContent).not.toContain('Delivery charge');
+  });
+
   it('[CancelDelivery, test 18, D-5] a cooked line offers Void (approval) in the cancel sheet and opens the 04 Void sheet for its own order', async () => {
     const add = { ...view([line('L9', 'Garlic Bread', { line_total_minor: 30_000 })]), order_id: 'O17' } as OrderViewBody;
     const s = setup({

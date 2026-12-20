@@ -16,7 +16,7 @@ import { COMP_KIND } from '../../orders/line-change.js';
 import { plannedLineGuardEntries, requireLineGuard } from '../../orders/line-guard.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { VOID_KIND, voidLineGuard } from '../contracts.js';
-import { checkChargeDispositions, requireDeliveryNotFrozen } from '../delivery.js';
+import { chargeLineAfter, checkChargeDispositions, heldByOpenVoids, requireDeliveryNotFrozen } from '../delivery.js';
 import { voidRaiseInputs } from '../kind.js';
 import { planVoidEntries, voidDrafts } from '../plan.js';
 
@@ -74,18 +74,24 @@ function voidItems(ctx: CommandCtx, p: Payload): { events: ReturnType<typeof voi
   // step 4: the grant (in memory), then §3.2 per entry against the working copy
   const approval = ctx.permission !== null && ctx.permission.grant === 'requires_approval';
   const staffId = ctx.actor.staffId;
-  const planned = planVoidEntries({
-    order_id: order.order_id,
-    lines,
-    state: ctx.state,
-    now: ctx.clock.branchNow(),
-    zone_undo_ms: branchConfig()?.engine_settings.zone_undo_ms ?? 0,
-    entries: p.lines,
-    path: approval ? 'approval' : 'direct',
-    open_voids,
-    open_comps,
-    move_granted: staffId !== null && ctx.directory.resolve(staffId, 'move-item-to-stock').grant === 'allowed',
-  });
+  const plan = (entries: Payload['lines']) =>
+    planVoidEntries({
+      order_id: order.order_id,
+      lines,
+      state: ctx.state,
+      now: ctx.clock.branchNow(),
+      zone_undo_ms: branchConfig()?.engine_settings.zone_undo_ms ?? 0,
+      entries,
+      path: approval ? 'approval' : 'direct',
+      open_voids,
+      open_comps,
+      move_granted: staffId !== null && ctx.directory.resolve(staffId, 'move-item-to-stock').grant === 'allowed',
+    });
+  let planned = plan(p.lines);
+  // ⚠️ 12 v1.6 (QA) bugs 12, 13 (12 CH-2, D-5): the charge line never voids alone (409 DELIVERY_CHARGE_LOCKED); a direct
+  // void of the last food takes it along (`none`); on the approval path the approved apply does (voids/kind.ts)
+  const tail = chargeLineAfter(order, lines, planned, heldByOpenVoids(open_voids));
+  if (tail !== null && !approval) planned = plan([...p.lines, tail]);
   // step 4b (⚠️ 05 row V-1, R-16): the line guard list once, every touched line as the plan leaves it
   requireLineGuard(ctx.tx.db, order.order_id, plannedLineGuardEntries(lines, [planned.flatMap((e) => e.lines)]), voidLineGuard);
   // step 5

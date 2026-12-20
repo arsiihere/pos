@@ -3,7 +3,7 @@ import { DomainError, VOID_LINE_DISPOSITIONS, VOID_REASON_CODES, type VoidReason
 import { AlertDetailsBase, type AlertDisplay, type AlertTarget, type EventDraft } from '@pos/events';
 import { z } from 'zod';
 import { APPROVAL_TIER_STEPS, defineAlertKind, type AlertApplyCtx, type AnswerFacts } from '../alerts/kinds.js';
-import type { RaiseInput } from '../alerts/raise.js';
+import { alerts, type RaiseInput } from '../alerts/raise.js';
 import type { CommandCtx } from '../commands/registry.js';
 import type { LineChangeDrafts } from '../orders/contracts.js';
 import { readOrder, type ReadOrderHead, type ReadOrderLine } from '../orders/exports.js';
@@ -11,7 +11,7 @@ import { lineChangeDrafts } from '../orders/line-change.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { currentTableOf } from '../tables/reads.js';
 import { VOID_KIND } from './contracts.js';
-import { requireDeliveryNotFrozen } from './delivery.js';
+import { chargeLineAfter, heldByOpenVoids, requireDeliveryNotFrozen } from './delivery.js';
 import { voidIdentifier } from './identifier.js';
 import { planVoidEntries, voidDrafts, type PlannedEntry, type VoidLineState } from './plan.js';
 
@@ -62,19 +62,29 @@ function applyVoid(ctx: AlertApplyCtx<VoidValues, VoidDetails>, answer: AnswerFa
   if (order.billed_at !== null) throw new DomainError('ORDER_BILLED', { order_id: order.order_id });
   // ⚠️ 12 v1.4 (04 row V-1, CH-5): approved while the delivery is OUT / DELIVERED → refused at apply (stays open)
   requireDeliveryNotFrozen(ctx.tx.db, order);
-  const planned = planVoidEntries({
-    order_id: order.order_id,
-    lines,
-    state: ctx.state,
-    now: ctx.clock.branchNow(),
-    zone_undo_ms: branchConfig()?.engine_settings.zone_undo_ms ?? 0, // same default as the direct path (void-items.ts)
-    entries: [{ order_item_id: v.order_item_id, units: v.units, disposition: v.disposition }],
-    path: 'apply',
-    open_voids: [],
-    open_comps: [],
-    move_granted: true,
-    frozen: [v.line_dispositions],
-  });
+  const plan = (extra: ReturnType<typeof chargeLineAfter>) =>
+    planVoidEntries({
+      order_id: order.order_id,
+      lines,
+      state: ctx.state,
+      now: ctx.clock.branchNow(),
+      zone_undo_ms: branchConfig()?.engine_settings.zone_undo_ms ?? 0, // same default as the direct path (void-items.ts)
+      entries: [{ order_item_id: v.order_item_id, units: v.units, disposition: v.disposition }, ...(extra === null ? [] : [extra])],
+      path: 'apply',
+      open_voids: [],
+      open_comps: [],
+      move_granted: true,
+      frozen: [v.line_dispositions, ...(extra === null ? [] : [{ [extra.order_item_id]: extra.disposition }])],
+    });
+  let planned = plan(null);
+  // ⚠️ 12 v1.6 (QA) bugs 12, 13 (12 CH-2, D-5): approved, the last food of a delivery takes the charge line along
+  // (`none`) unless another open request holds it; the charge line alone with food not leaving → 409 CHARGE_LOCKED.
+  // +1 statement (the order's open void requests), a delivery order only.
+  if (order.order_type === 'delivery') {
+    const open = alerts.listOpen(ctx.tx.db, { kind: VOID_KIND, subject: { stream_type: 'order', stream_id: order.order_id } });
+    const tail = chargeLineAfter(order, lines, planned, heldByOpenVoids(open, ctx.alert.alert_id));
+    if (tail !== null) planned = plan(tail);
+  }
   const meta = {
     reason_code: v.reason_code,
     note: v.note,

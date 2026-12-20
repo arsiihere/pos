@@ -201,7 +201,10 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
   const chargeLocked = bill?.paid === true || (chargeLine !== null && chargeLine.comped_units > 0);
   // the remove / void sheets only branch on dine-in (a seating); a delivery is a counter order there, as takeaway (the
   // client OrderType gains 'delivery' with the order screen's delivery arm)
-  const lineOrder: LineOrder | null = order === null ? null : { order_id: order.order_id, order_type: 'delivery', ident: d, billed: order.billed, lines: groupParts(order.lines) };
+  // ⚠️ 12 v1.6 (QA) bug 12 (CH-2, D-5): the Cancel sheet never lists the charge line — the charge changes through the
+  // manager's Delivery charge only, and the hub takes it along with the last food line (the order is then cancelled)
+  const noCharge = <L extends { item_id: string | null }>(ls: readonly L[]): L[] => ls.filter((l) => chargeItemId === null || l.item_id !== chargeItemId);
+  const lineOrder: LineOrder | null = order === null ? null : { order_id: order.order_id, order_type: 'delivery', ident: d, billed: order.billed, lines: groupParts(noCharge(order.lines)) };
   // ⚠️ 12 v1.5 D-5 / §8, test 18 (review F-6): one Cancel covers the root and every live addition — the sheet lists both
   // orders' lines, one RemoveItems / void request per order (TkRemove keeps one command_id each)
   const voidGrant = shell.permissions.resolution('void-item').grant;
