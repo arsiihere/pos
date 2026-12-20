@@ -211,6 +211,16 @@ describe('[12 v1.5 DR-16, test 80] ask a manager to blacklist from the came-back
     expect(db().prepare("SELECT text FROM delivery_texts WHERE field = 'came_back_note'").pluck().get()).toBe('Shouted at the rider');
   });
 
+  it('[⚠️ 12 v1.5 step-8 review F-1; 13 v1.2 B-1] came-back reason `other` (note on the delivery) → approve applies an `other` entry with has_note false', async () => {
+    const who = asker();
+    const d = await out();
+    const r = ok(await h.call(who, 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id: d.trip_id, came_back_id: ulid(), reason: 'other', note: 'Gate locked, no answer', ask_blacklist: true }));
+    const alert_id = (r.result!['blacklist_request'] as { alert_id: string }).alert_id;
+    const a = ok(await answer(alert_id, 'approve'));
+    expect(a.events.find((e) => e.event_type === 'CustomerBlacklisted')!.payload).toMatchObject({ reason: 'other', has_note: false, order_id: d.order_id, alert_id });
+    expect(db().prepare("SELECT text FROM delivery_texts WHERE field = 'came_back_note'").pluck().get()).toBe('Gate locked, no answer');
+  });
+
   it('reject → no entry; a second ask on the same order → the open alert, changed false; the requester may withdraw; the ask with blacklist: true → 400', async () => {
     const who = asker();
     const d = await out();
