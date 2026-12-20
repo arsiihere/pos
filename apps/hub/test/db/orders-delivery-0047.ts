@@ -30,3 +30,13 @@ export function undoDelivery0048(db: Database.Database): void {
       .join(' '),
   );
 }
+
+// ⚠️ 12 v1.5 §5 (task 11a): hub migration 0049_delivery_design — undone before 0048 by the rewind tests.
+export const DELIVERY_DESIGN_MIGRATION = '0049_delivery_design.sql';
+
+/** Undoes 0049's schema: the area pauses and rider attendance tables, and delivery_keys' two new columns. */
+export function undoDeliveryDesign0049(db: Database.Database): void {
+  db.exec('DROP TABLE IF EXISTS delivery_area_pauses; DROP TABLE IF EXISTS rider_attendance;');
+  const cols = (db.pragma('table_info(delivery_keys)') as Array<{ name: string }>).map((c) => c.name);
+  for (const c of ['pays_with_minor', 'came_back_at']) if (cols.includes(c)) db.exec(`ALTER TABLE delivery_keys DROP COLUMN ${c}`);
+}

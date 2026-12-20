@@ -64,7 +64,8 @@ describe('[12 v1.3 row B-1, test 12] cloud migration 0034_rider_role.sql', () =>
 
   it('directory_version + 1 per changed tenant; a second run changes nothing; the CHECK accepts rider and nothing else new', async () => {
     const after = await versions();
-    expect(after['tA']).toBe(before['tA']! + 1);
+    // ⚠️ 12 v1.5 DR-5 (01b v1.21): tA + 1 more by 0035 (pause-delivery-area on its Owner); tB has no active Owner / Manager
+    expect(after['tA']).toBe(before['tA']! + 2);
     expect(after['tB']).toBe(before['tB']! + 1);
     await migrate(pool, migrationsDir, fixedClock(T));
     expect(await versions()).toEqual(after);
