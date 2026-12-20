@@ -14,6 +14,7 @@
 // + the line guard list (1 per registered guard) + the note into `bill_texts` (1, only with a note). The kind's
 // `apply`: the line read + the guard list, read-only.
 // Notes stay out of `payload_hash` (`hashOmit: ['note']`, 00 §3.7 row H-4, H16-7).
+import { requireDeliveryNotFrozen } from '../delivery-locks.js';
 import { seatingCode, seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
 import { COMP_REMOVE_REASONS, DomainError } from '@pos/domain';
 import { draftOf, LineCompRemoved, LineCompRemovedPayload, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
@@ -50,13 +51,13 @@ type Payload = z.infer<typeof RemoveCompPayload>;
 // ------------------------------------------------------------------------------------------------ the line read
 
 type LineRow = GuardLine & LedgerRef & Pick<LineView, 'order_id' | 'sale_unit'>;
-type Row = LineRow & { billed_at: number | null; primary_table_id: string | null; table_ids: string | null };
+type Row = LineRow & { billed_at: number | null; primary_table_id: string | null; table_ids: string | null; bill_key: string | null };
 
 // One statement: the named line and its children (a deal's parts, an item's option children, each with its
 // option_quantity), the order's billed_at and its seating's primary table (02a, read-only join, P-1c) for the display.
 const READ = `SELECT l.order_item_id, l.order_id, l.parent_order_item_id, l.line_kind, l.sale_unit, l.units,
        l.comped_units, l.removed_units, l.voided_units, l.refundable_minor, l.comp_minor, l.comp_voided_minor,
-       l.removed_minor, l.refund_minor, l.line_total_minor, l.option_quantity, o.billed_at, s.primary_table_id,
+       l.removed_minor, l.refund_minor, l.line_total_minor, l.option_quantity, o.billed_at, o.bill_key, s.primary_table_id,
        ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids
   FROM order_lines t
   JOIN orders o ON o.order_id = t.order_id
@@ -70,6 +71,8 @@ interface Read {
   line: LineRow & LedgerParent;
   children: LineRow[];
   billed_at: number | null;
+  /** ⚠️ 12 v1.5 V-1 / CH-5 (step-8 review F-5): the order's bill key, for the delivery freeze */
+  bill_key: string | null;
   primary_table_id: string | null;
   /** ⚠️ 05 v1.0.60 QA7-27: the seating's tables (SEATING_TABLES_JSON), for the card's "T4 + T5" */
   table_ids: string | null;
@@ -82,7 +85,7 @@ function readLine(db: CommandCtx['tx']['db'], order_item_id: string): Read {
   // §3.4 cascade children, as the comp took them (02b CompLine): a deal's parts, an item's option children
   const childKind = line.line_kind === 'deal' ? 'deal_part' : line.line_kind === 'item' ? 'option_child' : null;
   const children = rows.filter((r) => r !== line && r.parent_order_item_id === order_item_id && r.line_kind === childKind);
-  return { line, children, billed_at: line.billed_at, primary_table_id: line.primary_table_id, table_ids: line.table_ids };
+  return { line, children, billed_at: line.billed_at, bill_key: line.bill_key, primary_table_id: line.primary_table_id, table_ids: line.table_ids };
 }
 
 // ------------------------------------------------------------------------------------------------ shared steps
@@ -94,6 +97,9 @@ function readLine(db: CommandCtx['tx']['db'], order_item_id: string): Read {
 function planned(db: CommandCtx['tx']['db'], r: Read, asked: number | undefined): { plan: ReturnType<typeof planCompRemoval>; touched: LineGuardEntry[] } {
   const l = r.line;
   if (r.billed_at !== null) throw new DomainError('ORDER_BILLED', { order_id: l.order_id });
+  // ⚠️ Changed by 12 v1.5 (row V-1, CH-5; step-8 review F-5): a delivery key OUT or DELIVERED refuses the comp removal
+  // (command and apply) with DELIVERY_BILL_FROZEN; any other bill 0 statements, a delivery key 1
+  requireDeliveryNotFrozen(db, r.bill_key);
   // owner R-62: a deal_part named on its own is refused (existing code); the comp is removed from the whole deal
   if (l.line_kind === 'deal_part') {
     throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'order_item_id', message: 'a deal part alone: remove the comp from the deal' }] });
