@@ -37,6 +37,10 @@ export interface CommandCtx {
 // dispatcher in the handler (MarkDeliveryDelivered, MarkDeliveryCameBack task 8; RecordDoorPayment L)
 export const HANDLER_CHECKED_COMMANDS = ['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'RecordDoorPayment'] as const;
 
+/** ⚠️ Changed by 00 v1.24 (row H-A1, owner 12-Q46, 2026-12-20): the only commands that may declare
+ * `permission: 'any-staff'` — any staff session runs them with no grant check (12 v1.5 #13: anyone may reprint). */
+export const ANY_STAFF_COMMANDS = ['ReprintRiderSlip'] as const;
+
 /** 00 v1.6 §3.5 H-3: read-only context for `preRead` / `pinCheck` (built by the pipeline in 01d task 6). */
 export interface PreReadCtx {
   /** read-only connection */
@@ -60,7 +64,8 @@ export interface CommandDef<P extends z.ZodType = z.ZodType> {
    */
   sessionKind: 'device' | 'admin' | 'both';
   /** `'checked-in-handler'` only for HANDLER_CHECKED_COMMANDS (00 v1.6 §3.7 H-3); `ctx.permission` is then null. */
-  permission: Permission | null | 'checked-in-handler';
+  /** ⚠️ 00 v1.24 H-A1: `'any-staff'` only for ANY_STAFF_COMMANDS; `ctx.permission` is then null. */
+  permission: Permission | null | 'checked-in-handler' | 'any-staff';
   /**
    * ⚠️ 02b v1.0.28 QR2-2 (owner 2026-11-28 QA-R2, BUG-9): a `'both'` command's permission on the staff route
    * (`/commands/<name>`) when it differs from `permission` (which the admin route keeps). Absent → `permission`.
@@ -117,6 +122,10 @@ export function createCommandRegistry(): {
         throw new Error(
           `${d.commandType}: permission 'checked-in-handler' is allowed only for HANDLER_CHECKED_COMMANDS (${HANDLER_CHECKED_COMMANDS.join(', ')})`,
         );
+      }
+      // ⚠️ Changed by 00 v1.24 (row H-A1): 'any-staff' only for ANY_STAFF_COMMANDS
+      if (d.permission === 'any-staff' && !(ANY_STAFF_COMMANDS as readonly string[]).includes(d.commandType)) {
+        throw new Error(`${d.commandType}: permission 'any-staff' is allowed only for ANY_STAFF_COMMANDS (${ANY_STAFF_COMMANDS.join(', ')})`);
       }
       // 00 v1.12 §3.7 (05 row H-4): a path that is not a payload field (typo, array step) would omit nothing.
       for (const path of d.hashOmit ?? []) {
