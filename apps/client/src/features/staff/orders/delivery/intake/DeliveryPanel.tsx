@@ -18,7 +18,7 @@ import { ADDRESS_MAX, areaMatches, changeToBring, chargeOf, deliveryMissing, LAN
 // the screen passes the card and the permit actions (useDeliveryIntake).
 // ⚠️ 12 v1.5 §8 (task 11b): the order count and the open-delivery banner (DR-11; Add only while WAITING), "They'll give"
 // with the change to bring (DR-3), area search by nickname (DR-4), English letters only (DR-10), "Longer than usual"
-// (DR-14) and the read-back line. Repeat an old order (DR-12) waits for the hub's customer-orders.
+// (DR-14) and the read-back line. Repeat an old order (DR-12) is the order screen's PastOrders, under this panel.
 
 /** ⚠️ 12 v1.5 DR-11 (13 v1.2 Q1): the card's order count and the caller's open deliveries (≤ 3). */
 export interface OpenDelivery {

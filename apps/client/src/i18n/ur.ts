@@ -4372,4 +4372,16 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dc.back': 'واپس',
   'dc.repaid': '{name} نے {amount} واپس کیے',
   'dc.written_off': '{amount} معاف کر دیے',
+  // 12 delivery repeat (12 v1.5 DR-12; 02b v1.0.25 §6.18b; task 11b)
+  'rp.open': 'پچھلے آرڈر',
+  'rp.title': 'پہلے منگوایا',
+  'rp.loading': 'پچھلے آرڈر دیکھ رہے ہیں…',
+  'rp.empty': 'اس نمبر کا کوئی پچھلا آرڈر نہیں',
+  'rp.denied': 'آپ کو پچھلے آرڈر دیکھنے کی اجازت نہیں',
+  'rp.failed': 'پچھلے آرڈر نہیں ملے۔ دوبارہ کوشش کریں۔',
+  'rp.repeat': 'دوبارہ منگوائیں',
+  'rp.off_menu': 'اب مینو میں نہیں',
+  'rp.weigh_again': 'دوبارہ تولیں',
+  'rp.gone_item': 'آئٹم',
+  'rp.close': 'بند کریں',
 };
