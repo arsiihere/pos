@@ -43,11 +43,11 @@ function detail(id: string, order_id: string, over: Partial<LineDetail> = {}): L
   };
 }
 const line = (id: string, order_id: string, stage: PointLine['stage'], over: Partial<LineDetail> = {}): PointLine => ({ ...detail(id, order_id, over), stage, handed_over: false });
-function card(order_id: string, stage: PointLine['stage'], over: Partial<PointOrder> = {}, type: 'takeaway' | 'parking' | 'dine_in' = 'takeaway'): PointOrder {
+function card(order_id: string, stage: PointLine['stage'], { cod, ...over }: Partial<Omit<PointOrder, 'cod'>> & { cod?: boolean } = {}, type: 'takeaway' | 'parking' | 'dine_in' = 'takeaway'): PointOrder {
   const identifier = type === 'takeaway' ? { kind: 'token' as const, token: Number(order_id.slice(1)), date: null } : type === 'parking' ? { kind: 'parking' as const, car_number: 'LEA 123', car_type: 'sedan' as const } : { kind: 'table' as const, label: 'T3' };
   // ⚠️ 03b v1.0.17 §8: a done bag is marked ready (Bag ready) before "Handed to customer" is its one primary button
   const ready = stage === 'done' ? { at: BASE - 30_000, by: null, lines: [`${order_id}-L1`] } : null;
-  return { order_id, identifier, placed_at: BASE - 60_000, ready, lines: [line(`${order_id}-L1`, order_id, stage, { identifier, order_type: type })], ...over };
+  return { order_id, identifier, placed_at: BASE - 60_000, ready, lines: [line(`${order_id}-L1`, order_id, stage, { identifier, order_type: type })], ...over, ...(cod === true ? { cod: true as const } : {}) };
 }
 const meta = (order_id: string, over: Partial<PointOrderMeta> = {}): PointOrderMeta => ({
   order_id,

@@ -71,7 +71,7 @@ describe('[12 v1.6 QA bug 27 · R-4] the change money stops at the float cap', (
     m!.click(q('.dl-rdy [data-order="D16"]')!);
     m!.click(m!.button('Send 1 bag with Asad'));
     const sheet = document.querySelector<HTMLElement>('.dl-load')!;
-    const more = m!.button('More change money', sheet);
+    const more = m!.button('More change money', sheet) as HTMLButtonElement;
     for (let i = 0; i < 12; i += 1) if (!more.disabled) m!.click(more);
     expect(sheet.querySelector('[data-float]')!.textContent).toContain('Rs 5,000');
     expect(more.disabled).toBe(true);

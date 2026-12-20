@@ -217,7 +217,7 @@ describe('[12 v1.4 §8] the delivery order screen', () => {
     typeIn(m.container.querySelector('input[name="delivery_address_text"]'), 'House 9, Lane 2');
     m.click(m.buttons().find((b) => (b.textContent ?? '').trim() === 'Pay first')!);
     await flush();
-    const sendPay = m.buttons().find((b) => (b.textContent ?? '').includes('Send & pay'));
+    const sendPay = m.buttons().find((b) => (b.textContent ?? '').includes('Send & pay')) as HTMLButtonElement | undefined;
     expect(sendPay?.disabled).toBe(false);
     m.click(sendPay!);
     await flush();
