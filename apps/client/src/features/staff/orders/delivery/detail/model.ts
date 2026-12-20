@@ -6,40 +6,11 @@ import type { SnapshotDelivery } from '@pos/events';
 // manager's charge presets and the change-address preview. The hub's refusals stay the guard (§3, §6.1); this only
 // greys what the hub would refuse.
 
-/** One row of 12 Q1 `GET /queries/delivery-board` (hub `delivery/queries/board.ts` BoardDelivery). */
-export interface BoardDelivery {
-  order_id: string;
-  bill_key: string;
-  token_label: string;
-  state: 'waiting' | 'out' | 'delivered' | 'came_back';
-  area_name: string;
-  pay_plan: 'cod' | 'prepaid';
-  paid: boolean;
-  cash_due_minor: number;
-  promised_at: number;
-  late: boolean;
-  ready: { points_ready: number; points: number };
-  rider?: { staff_id: string; name: string };
-  trip_id?: string;
-  came_back_reason?: string;
-  // ⚠️ 12 v1.5 DR-1 – DR-3 (§6.3 Q1, task 11a): on a device showing the Delivery screen only; absent elsewhere / older hub
-  customer_name?: string | null;
-  phone?: string | null;
-  address_text?: string | null;
-  landmark?: string | null;
-  items_count?: number;
-  placed_by_name?: string;
-  placed_at?: number;
-  came_back_at?: number | null;
-  ready_eta_ms?: number | null;
-  pays_with_minor?: number | null;
-  change_minor?: number | null;
-}
-
-export interface DeliveryBoardBody {
-  deliveries: BoardDelivery[];
-  riders: Array<{ staff_id: string; name: string; out_deliveries: number; out_since: number }>;
-}
+// 12 v1.5 §6.3 Q1: the one client copy of the board contract lives in delivery/shared/board-types (task 11b merge).
+import type { BoardDelivery, DeliveryBoardData } from '../shared/board-types';
+export type { BoardDelivery } from '../shared/board-types';
+/** Q1 `data`, as the drawer reads it. */
+export type DeliveryBoardBody = DeliveryBoardData;
 
 export type ShownState = { key: 'kitchen'; ready: { n: number; m: number } | null } | { key: 'ready' | 'out' | 'came_back' | 'delivered'; ready: null };
 
