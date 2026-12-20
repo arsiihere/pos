@@ -26,6 +26,8 @@ export interface DeliverySubmit {
   note?: string;
   deliver_at_ms?: number;
   cod_override_alert_id?: string;
+  /** ⚠️ 12 v1.5 DR-3: "they'll give" (COD only, ≥ the cash due) */
+  pays_with_minor?: number;
 }
 
 /** ⚠️ 12 v1.4 §6.1 #1 result part (hub submit-order.ts): the D-label, the charge, the door time, the address save. */
