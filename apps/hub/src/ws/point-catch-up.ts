@@ -409,7 +409,11 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
   // was on when its details were given (an engine station change sends the line again)
   const stationsGiven = new Map<string, Set<string>>();
   const lineStation = new Map<string, Map<string, string>>();
+  // ⚠️ 12 v1.6 (QA round 2, bug 30): per Pass socket, the point whose view it holds (catch-up or a refresh); a socket
+  // whose device gains / changes its point while signed in gets that point's view (below), never placeholders
+  const pointGiven = new Map<string, string | null>();
   const holdView = (sessionId: string, view: PointViewBody | null): void => {
+    pointGiven.set(sessionId, view === null ? null : view.point_id);
     stationsGiven.set(sessionId, new Set(view === null ? [] : view.stations.map((st) => st.station_id)));
     const at = new Map<string, string>();
     for (const o of view?.orders ?? []) for (const l of o.lines) at.set(l.order_item_id, l.station_id);
@@ -440,6 +444,7 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
     for (const id of metaGiven.keys()) if (!live.has(id)) metaGiven.delete(id);
     for (const id of stationsGiven.keys()) if (!live.has(id)) stationsGiven.delete(id);
     for (const id of lineStation.keys()) if (!live.has(id)) lineStation.delete(id);
+    for (const id of pointGiven.keys()) if (!live.has(id)) pointGiven.delete(id);
     if (sessions.length === 0) {
       screensKey = screenKey(); // ⚠️ KQ28-3: no Pass to tell; a later catch-up reads the maps itself
       return;
@@ -485,6 +490,22 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
     // ⚠️ 03b v1.0.48 KQ28-3 (QA27 #18): a device commit that changed the set of screen stations (the maps were rebuilt
     // first: lane B1's hook runs before this one) refreshes every Pass socket's view, so "No screen" follows a pairing or
     // a revoke without a reload. A device commit that changed no screen station sends nothing.
+    // ⚠️ 12 v1.6 (QA round 2, bug 30; 03b §6.15, 05a K-1): a device commit that gave a signed-in socket's device a point it
+    // holds no view of (the Pass screen added, or the point changed) → that socket's full view, as a catch-up would
+    if (appended.some((e) => DEVICE_MAP_EVENT_TYPES.has(e.event_type))) {
+      const as_of_seq = appended[appended.length - 1]!.seq;
+      const ws = wsHubFor(app);
+      for (const s of sessions) {
+        if (refreshed.has(s.sessionId) || pointGiven.get(s.sessionId) === s.point_id) continue;
+        const view = pointViewBody(deps.db, state, s.point_id, now);
+        given.set(s.sessionId, new Set(bodyIds(view)));
+        metaGiven.set(s.sessionId, new Map());
+        holdView(s.sessionId, view);
+        refreshed.add(s.sessionId);
+        const frame: WsPointViewRefresh = { type: 'point_view_refresh', as_of_seq, view: view as unknown as Record<string, unknown> };
+        ws.sendToSessions([s.sessionId], frame);
+      }
+    }
     if (appended.some((e) => DEVICE_MAP_EVENT_TYPES.has(e.event_type))) {
       const key = screenKey();
       if (key !== screensKey) {
