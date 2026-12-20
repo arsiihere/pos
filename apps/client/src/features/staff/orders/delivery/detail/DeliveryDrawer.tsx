@@ -20,6 +20,7 @@ import { isServed } from '../../view/stage';
 import { orderErrorKey, type LineOrder } from '../../view/LineActions';
 import { billFact, readyNow } from '../../takeaway/TokenView';
 import { TkRemove } from '../../takeaway/TkRemove';
+import { VoidSheet } from '../../../../voids/VoidSheet';
 import { TkIco } from '../../takeaway/icons';
 import { ltr } from '../../sheets/TkSheetParts';
 import '../../takeaway/styles';
@@ -108,6 +109,8 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
   const [addrError, setAddrError] = useState<string | null>(null);
   const [bill, setBill] = useState<ReturnType<typeof billFact> | null>(null);
   const [sheet, setSheet] = useState<'came_back' | 'address' | 'charge' | 'cancel' | null>(null);
+  // ⚠️ 12 v1.5 D-5 (test 18): a cooked line of the root or an addition is voided through 04's Void sheet (approval for a requester), as on a takeaway token
+  const [voiding, setVoiding] = useState<{ line: SeatingLine; order: LineOrder } | null>(null);
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
   const load = useCallback(async () => {
@@ -194,6 +197,11 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
   // the remove / void sheets only branch on dine-in (a seating); a delivery is a counter order there, as takeaway (the
   // client OrderType gains 'delivery' with the order screen's delivery arm)
   const lineOrder: LineOrder | null = order === null ? null : { order_id: order.order_id, order_type: 'delivery', ident: d, billed: order.billed, lines: groupParts(order.lines) };
+  // ⚠️ 12 v1.5 D-5 / §8, test 18 (review F-6): one Cancel covers the root and every live addition — the sheet lists both
+  // orders' lines, one RemoveItems / void request per order (TkRemove keeps one command_id each)
+  const voidGrant = shell.permissions.resolution('void-item').grant;
+  const cancelOrders: LineOrder[] =
+    lineOrder === null ? [] : [lineOrder, ...adds.filter((a) => !a.cancelled).map((a): LineOrder => ({ order_id: a.order_id, order_type: 'delivery', ident: d, billed: a.billed, lines: groupParts(a.lines) }))];
   const amountMinor = food.reduce((n, l) => n + (l.line_total_minor === null || l.units === 0 ? 0 : Math.round((l.line_total_minor * l.live_units) / l.units)), 0);
   const fullScreen = shell.phone || shell.portrait;
   const contact = contactOf(row);
@@ -461,7 +469,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
       {sheet === 'cancel' && lineOrder !== null && (
         <TkRemove
           ident={d}
-          orders={[lineOrder]}
+          orders={cancelOrders}
           bill={bill === null ? null : { paid: bill.paid, amount_minor: bill.amount_minor }}
           onClose={() => setSheet(null)}
           onDone={() => {
@@ -469,7 +477,24 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
             void load();
           }}
           onChanged={() => void load()}
+          onVoid={voidGrant === 'allowed' || voidGrant === 'requires_approval' ? (line, o) => { setSheet(null); setVoiding({ line, order: o }); } : undefined}
           onBill={() => navigate(`/bill?order_id=${encodeURIComponent(row.order_id)}`)}
+        />
+      )}
+      {voiding !== null && (
+        <VoidSheet
+          line={voiding.line}
+          order={voiding.order}
+          onClose={() => setVoiding(null)}
+          onDone={() => {
+            setVoiding(null);
+            void load();
+          }}
+          onChanged={() => void load()}
+          onRemove={() => {
+            setVoiding(null);
+            setSheet('cancel');
+          }}
         />
       )}
     </>
