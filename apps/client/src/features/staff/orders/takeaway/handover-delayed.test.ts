@@ -9,7 +9,8 @@ afterEach(() => vi.useRealTimers());
 
 const fakeDoc = () => {
   const l = new Map<string, () => void>();
-  return { visibilityState: 'visible' as DocumentVisibilityState, addEventListener: (t: string, f: () => void) => void l.set(t, f), removeEventListener: (t: string) => void l.delete(t), fire: (t: string) => l.get(t)?.() };
+  const on = (t: string, f: EventListenerOrEventListenerObject) => void l.set(t, () => (typeof f === 'function' ? f(new Event(t)) : f.handleEvent(new Event(t))));
+  return { visibilityState: 'visible' as DocumentVisibilityState, addEventListener: on, removeEventListener: (t: string) => void l.delete(t), fire: (t: string) => l.get(t)?.() };
 };
 
 describe('[12 G-B16] createDelayed', () => {
