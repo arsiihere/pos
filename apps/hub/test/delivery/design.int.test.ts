@@ -120,6 +120,16 @@ describe('[12 v1.5 test 70, DR-10] printable texts', () => {
   });
 });
 
+describe('[⚠️ 12 v1.5 step-8 review F-m7; DR-10, DR-9] the order note and a known customer\'s typed name print too', () => {
+  it('Urdu delivery note → not_printable; a known customer with an Urdu typed name → not_printable', async () => {
+    const at = async (delivery: Record<string, unknown>, path: string) =>
+      expect((await submit(delivery)).error, path).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [expect.objectContaining({ path, message: 'not_printable' })] } });
+    await at({ note: 'گھنٹی مت بجائیں' }, 'delivery.note');
+    ok(await submit({})); // the phone is now a known customer
+    await at({ customer_name: 'احمد' }, 'delivery.customer_name');
+  });
+});
+
 describe('[12 v1.5 tests 79, 79b, 79c, DR-15, 12-Q45] rider attendance', () => {
   it('[79] in → row with in_since; in again → changed false; out → out_at; in after out → new in_since; non-rider → RIDER_INVALID; 403 without dispatch-delivery; audit rows', async () => {
     const t0 = h.hub.clock.branchNow();

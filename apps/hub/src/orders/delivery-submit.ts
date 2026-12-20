@@ -105,8 +105,9 @@ export function requireCodPermit(ctx: CommandCtx, alert_id: string, customer_id:
 export function deliveryRootChecks(ctx: CommandCtx, delivery: SnapshotDelivery, d: DeliveryInput): DeliveryRoot {
   const area = delivery.areas.find((a) => a.area_id === d.area_id && a.is_active);
   if (area === undefined) throw new DomainError('DELIVERY_AREA_INVALID', { area_id: d.area_id });
-  // ⚠️ 12 v1.5 DR-10: printable address and landmark
-  requirePrintable([['delivery.address_text', d.address_text], ['delivery.landmark', d.landmark]]);
+  // ⚠️ 12 v1.5 DR-10: printable address, landmark, the note and the typed name (step-8 review F-m7: the rider slip
+  // prints the note, DR-9, and the order's typed name whether or not the customer is known)
+  requirePrintable([['delivery.address_text', d.address_text], ['delivery.landmark', d.landmark], ['delivery.note', d.note], ['delivery.customer_name', d.customer_name]]);
   // ⚠️ 12 v1.5 DR-5: a paused area refuses (1)
   requireAreaNotPaused(ctx.tx.db, area.area_id, ctx.clock.branchNow());
   // ⚠️ 12 v1.5 DR-3: a tender on COD only
@@ -114,8 +115,6 @@ export function deliveryRootChecks(ctx: CommandCtx, delivery: SnapshotDelivery, 
   if (d.pay_plan === 'prepaid' && !branchCanCredit(ctx.tx.db)) throw new DomainError('DELIVERY_PREPAID_UNAVAILABLE', {});
   const pickup_at_ms = d.deliver_at_ms === undefined ? null : d.deliver_at_ms - area.travel_ms;
   const known = customerOfPhone(ctx, d.phone); // 1
-  // ⚠️ 12 v1.5 DR-10: a new customer's name must print
-  if (known === null) requirePrintable([['delivery.customer_name', d.customer_name]]);
   let permit_alert_id: string | null = null;
   if (known !== null && d.pay_plan === 'cod') {
     const bl = blacklistState(ctx, known.customer_id); // 1
