@@ -11,6 +11,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { requireLock, requireLockHolder } from '../../tables/lock.js';
 import { readOrder, type ReadOrderHead, type ReadOrderLine } from '../exports.js';
 import { gmlDealPartPartial, liveUnits, planRemove } from '../ledger.js';
+import { liveChargeLine, liveFoodLeft, refuseChargeAlone } from '../charge-line.js';
 import { changeDrafts, type LineChange } from '../line-change.js';
 import { lineGuardEntries, requireLineGuard } from '../line-guard.js';
 import { zoneAlertDrafts } from '../zone-alerts.js';
@@ -150,6 +151,25 @@ function removeItems(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
       removed.set(planned.order_item_id, (removed.get(planned.order_item_id) ?? 0) + planned.units);
     }
   });
+
+  // ⚠️ 12 v1.6 (QA) bugs 12, 13 (12 CH-2, D-5; orders/charge-line.ts): the charge line never leaves alone (food still
+  // live → 409 DELIVERY_CHARGE_LOCKED); the last food line takes it along, so the order is cancelled. 0 statements.
+  if (order.order_type === 'delivery') {
+    const charge = liveChargeLine(lines);
+    if (charge !== null) {
+      const w = work.get(charge.order_item_id)!;
+      if (liveFoodLeft(work.values())) {
+        if (removed.has(charge.order_item_id)) refuseChargeAlone(order.order_id);
+      } else if (w.live_units > 0) {
+        for (const planned of planRemove(w, [], w.live_units).lines) {
+          const touched = work.get(planned.order_item_id)!;
+          Object.assign(touched, planned.after);
+          touched.live_units = liveUnits(touched);
+          removed.set(planned.order_item_id, (removed.get(planned.order_item_id) ?? 0) + planned.units);
+        }
+      }
+    }
+  }
 
   // §3.4 line guard (⚠️ 04 row Q-3): asked with every planned id (cascades with ≥ 1 unit), after the plan, before scope.
   // ⚠️ 05 row Q-3: one ask of the list, each entry the line as the plan leaves it (the working copy).

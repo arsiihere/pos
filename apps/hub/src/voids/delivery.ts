@@ -7,6 +7,7 @@
 import { CHARGE_LINE_DISPOSITION, DomainError } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { ReadOrderHead, ReadOrderLine } from '../orders/exports.js';
+import { liveChargeLine, liveFoodLeft, refuseChargeAlone } from '../orders/charge-line.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 
 const KEY_STATE = 'SELECT k.state FROM orders o JOIN delivery_keys k ON k.bill_key = o.table_key WHERE o.order_id = ?';
@@ -17,6 +18,43 @@ export function requireDeliveryNotFrozen(db: Database.Database, order: Pick<Read
   if (order.order_type !== 'delivery') return;
   const state = db.prepare(KEY_STATE).pluck().get(order.order_id) as string | undefined;
   if (state !== undefined && FROZEN.has(state)) throw new DomainError('DELIVERY_BILL_FROZEN', { order_id: order.order_id, state });
+}
+
+/**
+ * ⚠️ 12 v1.6 (QA) bugs 12, 13 (12 CH-2, CH-4, D-5; orders/charge-line.ts): after `planned`, the delivery charge line
+ * (a) asked alone while food stays live → `409 DELIVERY_CHARGE_LOCKED` (food `held` by another open void request is
+ * leaving too: a D-5 cancel's sibling requests); (b) left behind with no food → the entry that voids it (`none`), so
+ * the order is cancelled, never open with 0 items collecting the charge (`tail`; null = nothing to add). 0 statements.
+ */
+export function chargeLineAfter(
+  order: Pick<ReadOrderHead, 'order_id' | 'order_type'>,
+  lines: readonly ReadOrderLine[],
+  planned: ReadonlyArray<{ lines: ReadonlyArray<{ order_item_id: string; units: number }> }>,
+  held: ReadonlySet<string> = new Set(),
+): { order_item_id: string; units: number; disposition: typeof CHARGE_LINE_DISPOSITION } | null {
+  if (order.order_type !== 'delivery') return null;
+  const charge = liveChargeLine(lines);
+  if (charge === null) return null;
+  const out = new Map<string, number>();
+  for (const e of planned) for (const l of e.lines) out.set(l.order_item_id, (out.get(l.order_item_id) ?? 0) + l.units);
+  const left = lines.map((l) => ({ order_item_id: l.order_item_id, item_id: l.item_id, live_units: held.has(l.order_item_id) ? 0 : l.live_units - (out.get(l.order_item_id) ?? 0) }));
+  const chargeLeft = charge.live_units - (out.get(charge.order_item_id) ?? 0);
+  if (liveFoodLeft(left)) {
+    if (out.has(charge.order_item_id)) refuseChargeAlone(order.order_id);
+    return null;
+  }
+  return chargeLeft > 0 && !held.has(charge.order_item_id) ? { order_item_id: charge.order_item_id, units: chargeLeft, disposition: CHARGE_LINE_DISPOSITION } : null;
+}
+
+/** The lines open void requests of the order lock (their `touched_ids`), for `chargeLineAfter`. 0 statements. */
+export function heldByOpenVoids(open: ReadonlyArray<{ alert_id: string; values: unknown }>, except: string | null = null): Set<string> {
+  const ids = new Set<string>();
+  for (const r of open) {
+    if (r.alert_id === except) continue;
+    const touched = (r.values as { touched_ids?: unknown }).touched_ids;
+    if (Array.isArray(touched)) for (const id of touched) if (typeof id === 'string') ids.add(id);
+  }
+  return ids;
 }
 
 /** V-1: `none` ⇔ the charge line. 0 statements. */

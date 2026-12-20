@@ -734,6 +734,10 @@ export function DeskScreen(p: DeskScreenProps) {
   // part): the methods and "Pay part …" are off and the reason shows BEFORE any amount is entered (Family 2: the
   // part flow took Rs 5,000, then Paid was off with "discount waiting" — a dead end)
   const reqBlock = whyKey === 'pay.why.void' || whyKey === 'pay.why.discount';
+  // ⚠️ 12 v1.6 (QA) bug 11 (05 DB-13): a bill the branch's setup keeps from closing (no cash tax rate, the tax office
+  // link not ready — the row's `block_reasons`) says so in the pay column; QA saw Cash / Card greyed "—", no reason
+  const setupBlock = rows.find((r) => rowKey(r) === selKey)?.block_reasons.find((r): r is 'mode_tax_not_set' | 'fiscal_not_ready' => r === 'mode_tax_not_set' || r === 'fiscal_not_ready') ?? null;
+  const setupWhy = offline || setupBlock === null ? undefined : t(`billing.precheck.${setupBlock}`);
   const phase: DeskPhase = done !== null ? 'paid' : bill === null ? 'idle' : method === null ? 'bill' : method;
   // ⚠️ 05 v1.0.50 S9: the bill changed after its last printed check bill (the bill view's check_bill total vs now) —
   // "Print the new check bill" until reprinted; never on a paid bill or after a split part (R3-23)
@@ -2586,7 +2590,7 @@ export function DeskScreen(p: DeskScreenProps) {
         foot={null}
       />
     );
-  else if (bill === null || totals === null) payCol = <PayPick totals={{ cash: { due: null, rate: cashMode?.tax_rate_bp ?? null }, card: { due: null, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length ? { due: null, rate: qrMode?.tax_rate_bp ?? null } : null }} disabled why={offline ? 'pay.why.offline' : null} whyDanger onPick={pickMethod} />;
+  else if (bill === null || totals === null) payCol = <PayPick totals={{ cash: { due: null, rate: cashMode?.tax_rate_bp ?? null }, card: { due: null, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length ? { due: null, rate: qrMode?.tax_rate_bp ?? null } : null }} disabled why={offline ? 'pay.why.offline' : null} whyDanger {...(setupWhy === undefined ? {} : { whyText: setupWhy })} onPick={pickMethod} />;
   else if (method === null && settled)
     payCol = <PaySettled disabled={offline || shift === 'none' || p.dayOpen === false || reqBlock || sending} onClose={() => void pay({ settled: true })} />;
   else if (mixed !== null && method === null)
@@ -2610,6 +2614,7 @@ export function DeskScreen(p: DeskScreenProps) {
         disabled={offline || shift === 'none' || p.dayOpen === false || reqBlock}
         why={offline ? 'pay.why.offline' : whyKey}
         whyDanger={offline}
+        {...(setupWhy === undefined ? {} : { whyText: setupWhy })}
         onPick={pickMethod}
         top={
           letGo !== null && letGo === selKey ? (

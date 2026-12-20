@@ -198,6 +198,38 @@ describe('[12 v1.4 §8] the delivery order screen', () => {
     expect(sendBtn(m)?.disabled).toBe(false);
     m.unmount();
   });
+
+  // ⚠️ 12 v1.6 (QA) bug 11 (BLOCKER): a pay-first delivery's Send & pay sent the order but the Take payment panel stayed on
+  // "Sending to the kitchen…" behind the "D40 sent" dialog (its order id was set on the takeaway path only), and the
+  // dialog's Done left the screen with no money taken. Sent → the panel reads the delivery's bill at once, no dialog over it.
+  it('[12 v1.6 (QA) bug 11] Pay first → Send & pay: the panel opens on the sent order (no "Sending…", no Sent dialog over it)', async () => {
+    const h = harness({ answer: async (p) => ({ status: 'sent', result: { order_id: p.order_id, token: 40, groups: [], lines: [], ready_at_ms: null, delivery: { token_label: 'D40', charge_minor: 10_000, promised_at: T + HOUR, address_saved: true } } }) as Answer });
+    (h.shell as unknown as { permissions: { allowed: (x: string) => boolean } }).permissions.allowed = (x) => x === 'take-payment';
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    m.click(m.container.querySelector<HTMLElement>('input[name="delivery_address"]')!);
+    typeIn(m.container.querySelector('select[name="delivery_area"]'), 'A1');
+    typeIn(m.container.querySelector('input[name="delivery_address_text"]'), 'House 9, Lane 2');
+    m.click(m.buttons().find((b) => (b.textContent ?? '').trim() === 'Pay first')!);
+    await flush();
+    const sendPay = m.buttons().find((b) => (b.textContent ?? '').includes('Send & pay'));
+    expect(sendPay?.disabled).toBe(false);
+    m.click(sendPay!);
+    await flush();
+    await tick();
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]!.payload).toMatchObject({ order_type: 'delivery', delivery: { pay_plan: 'prepaid' } });
+    const order_id = h.sent[0]!.payload.order_id;
+    expect(m.text()).not.toContain('Sending to the kitchen');
+    expect(h.queries).toContain(`/queries/bill?order_id=${order_id}`);
+    expect(m.container.querySelector('[role="dialog"][aria-label="Take payment"]')).not.toBeNull();
+    expect(m.text(), 'no Sent dialog whose Done leaves the screen').not.toContain('D40 sent');
+    m.unmount();
+  });
 });
 
 describe('[12 v1.5 DR-12, 02b §6.18b] Repeat an old order on the delivery order screen', () => {
