@@ -65,7 +65,7 @@ export interface PhoneFake extends PhoneAnswering {
   /** the inbox count on the tray button (frame: 3) */
   inboxCount(): number;
   setUp(up: boolean): void;
-  answers(): Array<{ alert_id: string; decision: string; pin: boolean }>;
+  answers(): Array<{ alert_id: string; decision: string; pin: boolean; decision_values?: { book_as_owed?: boolean } }>;
 }
 
 export function createPhoneFake(o: { now?: number; requests?: PhoneRequest[] } = {}): PhoneFake {
@@ -75,7 +75,7 @@ export function createPhoneFake(o: { now?: number; requests?: PhoneRequest[] } =
   const changed = () => {
     for (const cb of [...listeners]) cb();
   };
-  const answers: Array<{ alert_id: string; decision: string; pin: boolean }> = [];
+  const answers: Array<{ alert_id: string; decision: string; pin: boolean; decision_values?: { book_as_owed?: boolean } }> = [];
   const link: HubLink = {
     isUp: () => up,
     subscribe(cb) {
@@ -85,12 +85,12 @@ export function createPhoneFake(o: { now?: number; requests?: PhoneRequest[] } =
   };
   const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const fetch = async (_url: string, init?: RequestInit): Promise<Response> => {
-    const body = JSON.parse(String(init?.body)) as { payload: { alert_id: string; decision: string; method: string; pin?: string } };
+    const body = JSON.parse(String(init?.body)) as { payload: { alert_id: string; decision: string; method: string; pin?: string; decision_values?: { book_as_owed?: boolean } } };
     const p = body.payload;
     if (!rows.some((r) => r.alert_id === p.alert_id)) return reply(404, { error: { code: 'ALERT_NOT_FOUND', details: {} } });
     if (p.method === 'pin' && p.pin === '0000') return reply(423, { error: { code: 'PIN_LOCKED_OUT', details: {} } });
     if (p.method === 'pin' && p.pin !== '1234') return reply(401, { error: { code: 'PIN_INVALID', details: {} } });
-    answers.push({ alert_id: p.alert_id, decision: p.decision, pin: p.method === 'pin' });
+    answers.push({ alert_id: p.alert_id, decision: p.decision, pin: p.method === 'pin', ...(p.decision_values === undefined ? {} : { decision_values: p.decision_values }) });
     rows = rows.filter((r) => r.alert_id !== p.alert_id);
     queueMicrotask(changed);
     return reply(200, { data: { result: { alert_id: p.alert_id, decision: p.decision, answered_at: o.now ?? pkt(14, 9) } } });
