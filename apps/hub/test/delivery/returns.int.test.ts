@@ -244,3 +244,31 @@ describe('[12 test 54, return part] an open delivery return blocks the day close
     expect(billingDayCloseGuard(db(), h.hub.deps.state.get() as EngineState)).toMatchObject({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'requests_open', requests: [expect.objectContaining({ alert_id, kind: 'return_items' })] } });
   });
 });
+
+describe('[05 v1.0.97 B-1, lead 2026-12-20] a delivery credit takes its number through nextInvoiceNumber: never below the floor', () => {
+  /** lane-10's AdvanceInvoiceNumbers (restore), folded into invoice_number_floors */
+  function floorAt(sale: number, credit: number): void {
+    h.hub.clock.advance(1_000);
+    const now = h.hub.clock.branchNow();
+    h.hub.deps.writer.run((tx) =>
+      tx.append([{ stream_type: 'hub', stream_id: tx.branchId, event_type: 'AdvanceInvoiceNumbers', schema_version: 1, payload: { reason: 'restore', floors: { sale, credit } }, occurred_at: now, actor_id: 'S_ADMIN', device_id: 'hub' }]),
+    );
+  }
+  const creditNumber = (events: Array<{ event_type: string; payload: unknown }>) => (events.find((e) => e.event_type === 'InvoiceCredited')!.payload as { number: number }).number;
+
+  it('a paid delivery cancel (return of every unit) after a restore floor of 500 → credit number 501', async () => {
+    const d = await paidClosed();
+    floorAt(1_000, 500);
+    const approved = ok(await answerAs(pendingOf(ok(await returnAll(d.invoice_id, 'delivery_cancelled'))), 'approve'));
+    expect(creditNumber(approved.events)).toBe(501);
+  });
+
+  it('a reopen of a came-back delivery bill after a floor of 700 → credit number 701', async () => {
+    const d = await paidClosed();
+    floorAt(1_000, 700);
+    db().prepare("UPDATE delivery_keys SET state = 'came_back' WHERE root_order_id = ?").run(d.order_id);
+    const bill_id = db().prepare('SELECT bill_id FROM invoices WHERE invoice_id = ?').pluck().get(d.invoice_id) as string;
+    const r = ok(await h.call(h.who('S_MGR'), 'ReopenBill', { bill_id, reason_code: 'wrong_item_billed' }));
+    expect(creditNumber(r.events)).toBe(701);
+  });
+});
