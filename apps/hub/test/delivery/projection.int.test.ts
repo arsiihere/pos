@@ -155,6 +155,34 @@ describe('[12 §3.2] delivery fold', () => {
     expect([...projection.eventTypes]).toEqual([...DELIVERY_EVENT_TYPES]);
   });
 
+  it('[12 tests 52, 55] RiderSettled over a key SETTLED via desk in the same batch → via rider; a reopen of a rider- or desk-settled key stays SETTLED; replay gives the same', () => {
+    // 55: a desk close of a DELIVERED key (SETTLED via desk), then the settle lists it → via rider
+    placed('O1', 'O1');
+    details('O1');
+    fold('TripDispatched', { trip_id: 'T1', rider_staff_id: 'R1', order_ids: ['O1'], float_minor: 0, shift_id: 'SH1' });
+    fold('DeliveryDelivered', { order_id: 'O1', trip_id: 'T1', delivered_at: T + 1 });
+    fold('OrdersBilled', { order_ids: ['O1'], bill_id: 'B1' });
+    expect(key('O1')).toMatchObject({ state: 'settled', settled_via: 'desk', settlement_id: null });
+    fold('RiderSettled', { settlement_id: 'X1', rider_staff_id: 'R1', shift_id: 'SH1', order_ids: ['O1'], trip_ids: ['T1'], should_minor: 0, given_minor: 0, float_minor: 0, drawer_delta_minor: 0, short_minor: 0, extra_minor: 0, short_reason_code: null, has_note: false, approval_alert_id: null, business_date: '2026-12-19' });
+    expect(key('O1')).toMatchObject({ state: 'settled', settled_via: 'rider', settlement_id: 'X1' });
+    // 52: the rider-settled key reopened → stays SETTLED via rider
+    fold('OrdersUnbilled', { order_ids: ['O1'], bill_id: 'B1' });
+    expect(key('O1')).toMatchObject({ state: 'settled', settled_via: 'rider' });
+    // 52: a desk-settled key (never on a settle) reopened → stays SETTLED via desk
+    placed('O2', 'O2');
+    details('O2');
+    fold('TripDispatched', { trip_id: 'T2', rider_staff_id: 'R1', order_ids: ['O2'], float_minor: 0, shift_id: 'SH1' });
+    fold('DeliveryDelivered', { order_id: 'O2', trip_id: 'T2', delivered_at: T + 2 });
+    fold('OrdersBilled', { order_ids: ['O2'], bill_id: 'B2' });
+    fold('OrdersUnbilled', { order_ids: ['O2'], bill_id: 'B2' });
+    expect(key('O2')).toMatchObject({ state: 'settled', settled_via: 'desk', settlement_id: null });
+    // 55: replay gives the same
+    const before = dump();
+    projection.reset!(db);
+    for (const e of log) projection.apply(db, e, 'catchup');
+    expect(dump()).toEqual(before);
+  });
+
   it('[12 #23, D6-n7] eraseCustomerDeliveryTexts: only that customer\'s roots, only address_text / landmark, 1 statement', () => {
     placed('O1', 'O1');
     details('O1', 'C1');

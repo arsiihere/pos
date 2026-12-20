@@ -245,6 +245,33 @@ describe('[12 tests 26 – 28] [S-6, S-7, S-8] a short asks a manager; approved 
   });
 });
 
+describe('[12 test 58] [12-Q34] refused item: a manager-approved comp on a DELIVERED key lowers what the rider brings', () => {
+  it('DELIVERED key, CompLine of one line approved → cash due lower, settle with no short; while the comp waits → comp_pending; the same comp on an OUT key → BILL_FROZEN', async () => {
+    await shift();
+    const a = await placed();
+    const extra = await placed({ adds_to: a.order_id }); // a second line on the key, so the comp leaves something to pay
+    ready(a.order_id);
+    ready(extra.order_id);
+    const trip_id = ulid();
+    ok(await dispatch([a.order_id], { trip_id }));
+    // OUT: the comp is refused (12-Q34, CH-5)
+    expect((await h.call(dispatcher(), 'CompLine', { order_item_id: extra.line, units: 1, reason_code: 'quality' })).error).toMatchObject({ code: 'DELIVERY_BILL_FROZEN' });
+    ok(await h.call(dispatcher(), 'MarkDeliveryDelivered', { order_id: a.order_id, trip_id }));
+    const before = due(a.order_id);
+    const comp = ok(await h.call(dispatcher(), 'CompLine', { order_item_id: extra.line, units: 1, reason_code: 'quality' }));
+    const comp_alert = comp.result!['alert_id'] as string | undefined;
+    if (comp_alert !== undefined) {
+      expect((await settle({ order_ids: [a.order_id], given_minor: before })).error).toMatchObject({ code: 'DELIVERY_NOT_SETTLEABLE', details: { blocker: 'comp_pending' } });
+      ok(await h.call(h.who('S_MGR'), 'AnswerRequest', { alert_id: comp_alert, decision: 'approve', method: 'pin', pin: PIN.b }));
+    }
+    const after = due(a.order_id);
+    expect(after).toBeLessThan(before);
+    const r = ok(await settle({ order_ids: [a.order_id], given_minor: after }));
+    expect(r.result).toMatchObject({ short_minor: 0, extra_minor: 0 });
+    expect(keyRow(a.order_id).state).toBe('settled');
+  });
+});
+
 describe('[12 tests 29, 30] [S-2, S-9] extra; a paid key and a fully comped key', () => {
   it('extra → recorded, in the drawer: drawer delta = + extra', async () => {
     await shift();
