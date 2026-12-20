@@ -1,4 +1,4 @@
-import { undoDelivery0048, undoOrdersDelivery0047 } from '../db/orders-delivery-0047';
+import { undoDelivery0048, undoDeliveryDesign0049, undoOrdersDelivery0047 } from '../db/orders-delivery-0047';
 import { undoOwnerView0045 } from '../db/owner-view-0045';
 import { undoCustomers0046 } from '../db/customers-0046';
 import { undoSaleCost0042 } from '../db/sale-cost-0042';
@@ -81,6 +81,7 @@ function someOrders(hub: TestHub): { pickup: string; plain: string; pickupAt: nu
 
 /** Back to a pre-0029 hub: the columns and indexes gone, 0029 not applied. */
 function toPre0029(db: Database.Database): void {
+  undoDeliveryDesign0049(db); // ⚠️ 12 v1.5 §5: 0049 first
   undoDelivery0048(db); // ⚠️ 12 v1.3 §5: 0048 first
   undoOrdersDelivery0047(db); // ⚠️ 12 v1.3 Q-1 (a): 0047 first
   undoCustomers0046(db); // ⚠️ 13 v1.1 §5: 0046 runs after it (undone first)
@@ -174,7 +175,7 @@ describe('[02b v1.0.25 §5, #65] hub migration 0029_orders_takeaway', () => {
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
     toPre0029(copy);
-    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql', '0042_sale_cost.sql', '0043_inventory.sql', '0044_order_lines_served_refunded.sql', '0045_owner_view.sql', '0046_customers.sql', '0047_orders_delivery.sql', '0048_delivery.sql']); // ⚠️ 05 v1.0.41: + 0030 – 0033; ⚠️ 05 v1.0.49 QC-5: + 0034
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql', '0042_sale_cost.sql', '0043_inventory.sql', '0044_order_lines_served_refunded.sql', '0045_owner_view.sql', '0046_customers.sql', '0047_orders_delivery.sql', '0048_delivery.sql', '0049_delivery_design.sql']); // ⚠️ 05 v1.0.41: + 0030 – 0033; ⚠️ 05 v1.0.49 QC-5: + 0034
     expect(checkpoint(copy, 'orders')).toBeUndefined();
     expect(checkpoint(copy, 'kitchen_tickets'), 'forward-only checkpoints kept').toBe(maxSeq);
     copy.close();
