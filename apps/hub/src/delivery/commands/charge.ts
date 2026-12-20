@@ -7,6 +7,7 @@
 // `{ changed: false }`, nothing written. Statements: key 1, lock 0–1, text 0–1. Audit `delivery_charge_set`.
 import { DomainError, ULID_RE } from '@pos/domain';
 import { draftOf, LinePriceSet, LinePriceSetPayload, type EventDraft } from '@pos/events';
+import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { deliveryChargeLocked } from '../../billing/delivery-locks.js';
@@ -47,16 +48,31 @@ export const SetDeliveryCharge = defineCommand({
     const k = db.prepare(KEY).get(p.order_id) as KeyRow | undefined; // 1
     if (k === undefined) throw new DomainError('ORDER_NOT_DELIVERY', { order_id: p.order_id });
     if (k.state === 'out' || k.state === 'delivered') throw new DomainError('DELIVERY_BILL_FROZEN', { order_id: p.order_id, state: k.state });
-    if (k.state === 'settled' || k.state === 'cancelled') throw new DomainError('DELIVERY_CHARGE_LOCKED', { order_id: p.order_id, state: k.state });
-    if (deliveryChargeLocked(db, k.bill_key)) throw new DomainError('DELIVERY_CHARGE_LOCKED', { order_id: p.order_id, state: 'paid' }); // 1
-    if ((k.charge_comped ?? 0) > 0) throw new DomainError('DELIVERY_CHARGE_LOCKED', { order_id: p.order_id, state: 'comped' });
+    // §9 (review F-m4): `{ order_id }` only
+    if (k.state === 'settled' || k.state === 'cancelled') throw new DomainError('DELIVERY_CHARGE_LOCKED', { order_id: p.order_id });
+    if (deliveryChargeLocked(db, k.bill_key)) throw new DomainError('DELIVERY_CHARGE_LOCKED', { order_id: p.order_id }); // 1
+    if ((k.charge_comped ?? 0) > 0) throw new DomainError('DELIVERY_CHARGE_LOCKED', { order_id: p.order_id });
     if ((k.charge_minor ?? 0) === p.amount_minor) return { events: [], result: { changed: false } };
-    db.prepare("INSERT INTO delivery_texts (subject_id, field, text) VALUES (?, 'charge_reason', ?)").run(p.note_id, p.reason); // 1
+    // ⚠️ 12 v1.5 §6.1 common (review F-2): a note_id already used — same order → changed false; another → ALREADY_EXISTS
+    if (db.prepare("INSERT OR IGNORE INTO delivery_texts (subject_id, field, text) VALUES (?, 'charge_reason', ?)").run(p.note_id, p.reason).changes === 0) { // 1
+      if (noteOrder(db, p.note_id) === p.order_id) return { events: [], result: { changed: false } }; // the reuse path only: + 1
+      throw new DomainError('DELIVERY_ID_ALREADY_EXISTS', { field: 'note_id', id: p.note_id });
+    }
     const payload = LinePriceSetPayload.parse({ order_item_id: k.charge_line_id, price_minor: p.amount_minor, reason: 'manager', note_id: p.note_id });
     const event = draftOf(LinePriceSet, { stream_type: 'order', stream_id: p.order_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId });
     return { events: [event], result: { changed: true } };
   },
 });
+
+/** The order a used note_id re-priced (its LinePriceSet `manager`); read only when the id is reused. */
+function noteOrder(db: Database.Database, note_id: string): string | null {
+  return (
+    (db
+      .prepare("SELECT stream_id FROM events WHERE stream_type = 'order' AND event_type = 'LinePriceSet' AND json_extract(payload, '$.note_id') = ? LIMIT 1")
+      .pluck()
+      .get(note_id) as string | undefined) ?? null
+  );
+}
 
 export function registerChargeCommand(app: FastifyInstance): void {
   commandRegistry(app).register(SetDeliveryCharge);

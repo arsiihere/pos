@@ -441,7 +441,7 @@ v0.4's unused columns (`has_landmark`, `has_note`, `came_back_at`, `dispatched_b
 
 ### 6.1 Commands
 
-Common: staff session, `sessionKind: 'device'`, `countsAsActivity: true`; F §6.3 rule 4; retransmit → identical (D32), also with different free text. Client ids reused under a new `command_id`: same subject → `{ changed: false }`, another → `…_ALREADY_EXISTS`.
+Common: staff session, `sessionKind: 'device'`, `countsAsActivity: true`; F §6.3 rule 4; retransmit → identical (D32), also with different free text. Client ids reused under a new `command_id`: same subject → `{ changed: false }`, another → `…_ALREADY_EXISTS`. ⚠️ v1.5 (step-8 review F-2, developer 2026-12-20): the ids with no code of their own (#4 `came_back_id`, #6 `note_id`, #9 `repayment_id`, #10 `write_off_id`) answer `409 DELIVERY_ID_ALREADY_EXISTS { field, id }` for another subject; the same subject = the same order (#4, #6) or the same receivable and move kind (#9, #10) → `{ changed: false }` (#9 / #10 add `changed` to their result). #4: a key already CAME_BACK on the same trip is the same state on the same trip (D-3) → `{ changed: false }` whatever its `came_back_id`. No extra statement: #9 / #10 read the move in the receivable read; #4 reads another key's `came_back_id` in its key read, and an id that already carried a note (an earlier trip of the same order, or another order since re-sent) is caught by its note insert (`INSERT OR IGNORE`); without a note such an old id is not detected.
 
 **#1 `SubmitOrder` (delivery)** — 02b's takeaway payload with `order_type: 'delivery'` and (D3-B2: **no `buyer_id`**):
 
@@ -612,6 +612,7 @@ Client order-type switches (annex A, client rows) land with task 11. Strings `de
 | ⚠️ v1.5 `DELIVERY_PAY_PLAN_INVALID` | 409 | `{ order_id, reason }` |
 | ⚠️ v1.5 `RIDER_NOT_IN` (12-Q45) | 409 | `{ rider_staff_id }` |
 | ⚠️ v1.5 `RIDER_ON_TRIP` (12-Q45) | 409 | `{ rider_staff_id, open_keys }` |
+| ⚠️ v1.5 `DELIVERY_ID_ALREADY_EXISTS` (review F-2) | 409 | `{ field, id }` |
 
 Reused: `SHIFT_NOT_OPEN`, `PICKUP_TIME_INVALID`, `CUSTOMER_ADDRESS_NOT_FOUND`, `VALIDATION_FAILED`, `PERMISSION_DENIED`, `DAY_CLOSE_BLOCKED`, `PAYMENT_MODE_INVALID`.
 

@@ -709,6 +709,7 @@ export const en = {
   'errors.DELIVERY_PAY_PLAN_INVALID': 'This order can no longer change to cash at the door.',
   'errors.RIDER_NOT_IN': 'Mark this rider in first.',
   'errors.RIDER_ON_TRIP': 'This rider is still on a trip. Settle it first.',
+  'errors.DELIVERY_ID_ALREADY_EXISTS': 'That was already sent for another delivery. Try again.',
   'errors.DELIVERY_BILL_FROZEN': 'The bill is fixed while the rider is out.',
   'errors.DELIVERY_PERMIT_PENDING': 'Waiting for a manager to allow cash on delivery.',
   'errors.DELIVERY_PERMIT_INVALID': 'This permission cannot be used. Ask a manager again.',

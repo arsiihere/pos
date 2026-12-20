@@ -275,6 +275,8 @@ export const ErrorCatalogue = {
   DELIVERY_PAY_PLAN_INVALID: { status: 409 },
   RIDER_NOT_IN: { status: 409 },
   RIDER_ON_TRIP: { status: 409 },
+  // ⚠️ Changed by 12 v1.5 §6.1 common / §9 (step-8 review F-2; Foundation §6.2, append only): a client id used on another subject
+  DELIVERY_ID_ALREADY_EXISTS: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;
