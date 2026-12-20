@@ -73,7 +73,12 @@ describe('[12 v1.4 §8 Board] buildBoard', () => {
       {
         staff_id: 'S_O',
         name: 'Owais',
+        state: 'out', // ⚠️ 12 v1.5 DR-2 lane fields; a round-1 rider (no state) is out
         out_since: NOW - 25 * MIN,
+        in_since: null,
+        back_by: null,
+        behind_min: null,
+        to_hand_in_minor: null,
         stops: [
           { order_id: 'D10', token_label: 'D10', done: true, late: false, promised_at: NOW - 5 * MIN },
           { order_id: 'D13', token_label: 'D13', done: false, late: false, promised_at: NOW + 10 * MIN },

@@ -30,6 +30,7 @@ const d = (order_id: string, o: Partial<BoardDelivery> = {}): BoardDelivery => (
   ...o,
 });
 const owais = { staff_id: 'S_O', name: 'Owais' };
+const stop = (order_id: string, state = 'out') => ({ order_id, token_label: order_id, area_name: 'Garden Block', promised_at: NOW, state });
 const BOARD: DeliveryBoardData = {
   deliveries: [
     d('D22', { ready: { points_ready: 0, points: 1 } }),
@@ -42,10 +43,17 @@ const BOARD: DeliveryBoardData = {
     d('D10', { state: 'delivered', rider: owais, trip_id: 'T1', promised_at: NOW - 5 * MIN }),
     d('D12', { state: 'out', rider: owais, trip_id: 'T1' }),
   ],
-  riders: [{ staff_id: 'S_O', name: 'Owais', out_deliveries: 1, out_since: NOW - 25 * MIN }],
+  // ⚠️ 12 v1.5 DR-2 / DR-15: the riders of the day — Owais out (trip in dispatch order), Asad marked in and free,
+  // Kashif not in; only a marked-in free rider is a Send button (12-Q45)
+  riders: [
+    { staff_id: 'S_O', name: 'Owais', state: 'out', in_since: NOW - 90 * MIN, out_deliveries: 1, out_since: NOW - 25 * MIN, trip: { trip_id: 'T1', dispatched_at: NOW - 25 * MIN, stops: [stop('D10', 'delivered'), stop('D12')], back_by: NOW + 16 * MIN }, to_hand_in_minor: 284_000 },
+    { staff_id: 'S_A', name: 'Asad', state: 'free', in_since: NOW - 18 * MIN, out_deliveries: 0, to_hand_in_minor: 0 },
+    { staff_id: 'S_K', name: 'Kashif', state: 'not_in', out_deliveries: 0, to_hand_in_minor: 0 },
+  ],
+  paused_areas: [{ area_id: 'A4', until_ms: NOW + 60 * MIN }],
 };
 
-const SNAPSHOT = { delivery: { areas: [{ area_id: 'A1', name: 'Garden Block', travel_ms: 15 * MIN }] } };
+const SNAPSHOT = { delivery: { areas: [{ area_id: 'A1', name: 'Garden Block', travel_ms: 15 * MIN, is_active: true }, { area_id: 'A4', name: 'Old Town', travel_ms: 20 * MIN, is_active: true }] } };
 
 let m: Mounted | null = null;
 afterEach(() => {
@@ -55,7 +63,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown; portrait?: boolean } = {}) {
+function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown; command?: (type: string, p: unknown) => unknown; portrait?: boolean; may?: (p: string) => boolean } = {}) {
   const live = createLiveBus();
   const queries: string[] = [];
   const commands: Array<{ type: string; payload: unknown }> = [];
@@ -72,6 +80,7 @@ function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown;
       },
       command: async (type: string, payload: unknown) => {
         commands.push({ type, payload });
+        if (type !== 'DispatchTrip') return o.command?.(type, payload) ?? { ok: true, data: { changed: true } };
         return o.dispatch?.(payload) ?? { ok: true, data: { trip_id: (payload as { trip_id: string }).trip_id, printed: true } };
       },
     },
@@ -82,6 +91,7 @@ function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown;
     contextSlot: { set: (v: unknown) => slots.push(v), get: () => null, subscribe: () => () => {} },
     phone: false,
     portrait: o.portrait ?? false,
+    permissions: { allowed: o.may ?? (() => true) },
   } as unknown as Shell;
   return { shell, live, queries, commands, toasts, rush, slots };
 }
@@ -113,7 +123,7 @@ describe('[12 §8 Board] sections', () => {
     expect(q('[data-order="D19"]')!.className).toContain('dl-bag--off');
     expect(q('[data-area="Garden Block"]')!.textContent).toContain('15 min ride');
     expect(qa('.dl-road .dl-stop').map((e) => e.textContent)).toEqual(['D10', 'D12']);
-    expect(q('[data-rider="S_O"]')!.textContent).toContain('Out since');
+    expect(q('.dl-road [data-rider="S_O"]')!.textContent).toContain('Back about'); // ⚠️ 12 v1.5 DR-2: back-by over "Out since"
     expect(h.slots.at(-1)).toMatchObject({ label: 'Delivery board', sub: '9 open · 1 late', screen: 'delivery' });
   });
 
@@ -148,26 +158,26 @@ describe('[12 §8 Board, G-B17, G-B18, G-B16, #2] pick, load check, send with un
     expect(q('.dl-sum')!.textContent).toContain('2 picked');
     expect(q('.dl-sum')!.textContent).toContain('Rs 1,740');
     m!.click(q('[data-order="D11"]'));
-    m!.click(m!.button('Send 3 bags with Owais'));
+    m!.click(m!.button('Send 3 bags with Asad'));
     const sheet = document.querySelector<HTMLElement>('.dl-load')!;
-    expect(sheet.textContent).toContain('Load Owais’s bag');
+    expect(sheet.textContent).toContain('Load Asad’s bag');
     expect(sheet.textContent).toContain('2 areas on one trip: Old Town, Garden Block');
     expect(sheet.textContent).toContain('D17 for Lake View is late and still here');
     m!.click(m!.button('More change money', sheet));
     m!.click(m!.button('More change money', sheet));
     expect(sheet.textContent).toContain('Brings back');
     expect(sheet.textContent).toContain('Rs 3,940');
-    m!.click(m!.button('Send Owais', sheet));
+    m!.click(m!.button('Send Asad', sheet));
     expect(document.querySelector('.dl-load')).toBeNull();
-    expect(h.toasts.at(-1)).toMatchObject({ text: 'Owais goes with D11 D16 D18', sub: 'Slips print in 5 s' });
+    expect(h.toasts.at(-1)).toMatchObject({ text: 'Asad goes with D11 D16 D18', sub: 'Slips print in 5 s' });
     // the bags leave Ready at once; nothing is sent before the Undo time
     expect(q('[data-order="D16"]')).toBeNull();
     expect(h.commands).toEqual([]);
     await act(async () => void vi.advanceTimersByTime(UNDO_MS));
     await flush();
     expect(h.commands).toHaveLength(1);
-    expect(h.commands[0]).toMatchObject({ type: 'DispatchTrip', payload: { rider_staff_id: 'S_O', order_ids: ['D11', 'D16', 'D18'], float_minor: 100_000 } });
-    expect(h.toasts.at(-1)!.text).toBe('Owais is on the road with D11 D16 D18');
+    expect(h.commands[0]).toMatchObject({ type: 'DispatchTrip', payload: { rider_staff_id: 'S_A', order_ids: ['D11', 'D16', 'D18'], float_minor: 100_000 } });
+    expect(h.toasts.at(-1)!.text).toBe('Asad is on the road with D11 D16 D18');
   });
 
   it('Undo: never sent; a refusal names the bag and the reason', async () => {
@@ -175,15 +185,15 @@ describe('[12 §8 Board, G-B17, G-B18, G-B16, #2] pick, load check, send with un
     const h = harness({ dispatch: (p) => ({ ok: false, error: { kind: 'api', status: 409, code: 'DELIVERY_NOT_DISPATCHABLE', details: { order_id: (p as { order_ids: string[] }).order_ids[0], reason: 'not_ready' } } }) });
     await render(h);
     m!.click(q('[data-order="D16"]'));
-    m!.click(m!.button('Send 1 bag with Owais'));
-    m!.click(m!.button('Send Owais', document.querySelector('.dl-load')!));
+    m!.click(m!.button('Send 1 bag with Asad'));
+    m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
     act(() => h.toasts.at(-1)!.action!.run());
     await act(async () => void vi.advanceTimersByTime(UNDO_MS));
     expect(h.commands).toEqual([]);
     expect(q('[data-order="D16"]')).not.toBeNull();
     m!.click(q('[data-order="D16"]'));
-    m!.click(m!.button('Send 1 bag with Owais'));
-    m!.click(m!.button('Send Owais', document.querySelector('.dl-load')!));
+    m!.click(m!.button('Send 1 bag with Asad'));
+    m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
     await act(async () => void vi.advanceTimersByTime(UNDO_MS));
     await flush();
     expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text: 'D16 cannot go: not ready yet' });
@@ -218,5 +228,113 @@ describe('[12-Q40 (15)] rush and [G-B25] portrait tabs', () => {
     m!.click(m!.button('Road'));
     expect(q('.dl-road')!.hidden).toBe(false);
     expect(q('.dl-rdy')!.hidden).toBe(true);
+  });
+});
+
+describe('[12 v1.5 §8, DR-1, DR-2, DR-5, DR-15, 12-Q45; tests 75, 79] the board v1.5', () => {
+  const rich = (): DeliveryBoardData => ({
+    ...BOARD,
+    deliveries: BOARD.deliveries.map((x) =>
+      x.order_id === 'D16'
+        ? { ...x, customer_name: 'Rania Khan', items_count: 4, address_text: 'House 12, Street 4', landmark: 'near the mosque', phone: '0300 1234567' }
+        : x.order_id === 'D11'
+          ? { ...x, came_back_at: NOW - 12 * MIN }
+          : x.order_id === 'D22'
+            ? { ...x, ready_eta_ms: NOW + 4 * MIN }
+            : x,
+    ),
+  });
+
+  it('the card: D-number, first name, items, address and phone; Back for n min; ready in n min', async () => {
+    const h = harness({ board: () => ({ ok: true, data: rich() }) });
+    await render(h);
+    const card = q('[data-order="D16"]')!.textContent!;
+    expect(card).toContain('D16');
+    expect(card).toContain('Rania · 4 items');
+    expect(card).toContain('House 12, Street 4, near the mosque');
+    expect(card).toContain('0300 1234567');
+    expect(card).not.toContain('Khan');
+    expect(q('[data-order="D11"]')!.textContent).toContain('Back for 12 min');
+    expect(q('.dl-kit [data-order="D22"]')!.textContent).toContain('ready in 4 min');
+  });
+
+  it('lanes: out with back-by and cash to hand in, free "In since"; Send only on the marked-in free rider', async () => {
+    const h = harness();
+    await render(h);
+    expect(qa('.dl-road .dl-lane').map((e) => [e.dataset['rider'], e.dataset['state']])).toEqual([
+      ['S_O', 'out'],
+      ['S_A', 'free'],
+    ]);
+    expect(q('.dl-road [data-rider="S_O"]')!.textContent).toContain('Has Rs 2,840 to hand in');
+    expect(q('.dl-road [data-rider="S_A"]')!.textContent).toContain('In since');
+    expect(q('.dl-road [data-rider="S_A"]')!.textContent).toContain('Free to go');
+    m!.click(q('[data-order="D16"]'));
+    expect(m!.buttons().filter((b) => (b.textContent ?? '').startsWith('Send 1 bag')).map((b) => b.textContent)).toEqual(['Send 1 bag with Asad']);
+  });
+
+  it('Who is in today: mark Kashif in (#15); a rider on a trip refused (RIDER_ON_TRIP) is said', async () => {
+    const h = harness({ command: (type, p) => (type === 'SetRiderAttendance' && (p as { rider_staff_id: string }).rider_staff_id === 'S_O' ? { ok: false, error: { kind: 'api', status: 409, code: 'RIDER_ON_TRIP', details: {} } } : { ok: true, data: { changed: true } }) });
+    await render(h);
+    m!.click(q('[data-open="riders"]'));
+    const sheet = document.querySelector<HTMLElement>('.dl-riders')!;
+    expect([...sheet.querySelectorAll<HTMLElement>('[data-rider]')].map((e) => [e.dataset['rider'], e.dataset['state']])).toEqual([
+      ['S_O', 'out'],
+      ['S_A', 'free'],
+      ['S_K', 'not_in'],
+    ]);
+    m!.click(m!.button('Mark in', sheet.querySelector<HTMLElement>('[data-rider="S_K"]')!));
+    await flush();
+    expect(h.commands.at(-1)).toMatchObject({ type: 'SetRiderAttendance', payload: { rider_staff_id: 'S_K', present: true } });
+    expect(h.queries).toHaveLength(2); // read again after the mark
+    m!.click(m!.button('Mark out', document.querySelector<HTMLElement>('.dl-riders [data-rider="S_O"]')!));
+    await flush();
+    expect(h.commands.at(-1)).toMatchObject({ type: 'SetRiderAttendance', payload: { rider_staff_id: 'S_O', present: false } });
+    expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text: 'This rider is still on a trip. Settle it first.' });
+  });
+
+  it('Who is in today without dispatch-delivery: read only', async () => {
+    const h = harness({ may: (p) => p !== 'dispatch-delivery' });
+    await render(h);
+    m!.click(q('[data-open="riders"]'));
+    expect(document.querySelector('.dl-riders')!.querySelectorAll('button.tk-btn')).toHaveLength(0);
+  });
+
+  it('Areas: a paused area says until when and opens again; pause another for 1 hour (#12)', async () => {
+    const h = harness();
+    await render(h);
+    m!.click(q('[data-open="areas"]'));
+    const sheet = document.querySelector<HTMLElement>('.dl-areas')!;
+    expect(sheet.querySelector('[data-area-id="A1"]')!.textContent).toContain('15 min ride');
+    expect(sheet.querySelector('[data-area-id="A4"]')!.textContent).toContain('Paused until');
+    m!.click(m!.button('Pause 1 hour', sheet.querySelector<HTMLElement>('[data-area-id="A1"]')!));
+    await flush();
+    expect(h.commands.at(-1)).toEqual({ type: 'SetDeliveryAreaPause', payload: { area_id: 'A1', until_ms: NOW + 60 * MIN } });
+    expect(h.toasts.at(-1)!.text).toContain('Garden Block is paused until');
+    m!.click(m!.button('Open again', document.querySelector<HTMLElement>('.dl-areas [data-area-id="A4"]')!));
+    await flush();
+    expect(h.commands.at(-1)).toEqual({ type: 'SetDeliveryAreaPause', payload: { area_id: 'A4', until_ms: null } });
+  });
+
+  it('Areas without pause-delivery-area: no pause buttons', async () => {
+    const h = harness({ may: (p) => p !== 'pause-delivery-area' });
+    await render(h);
+    m!.click(q('[data-open="areas"]'));
+    expect(document.querySelector('.dl-areas')!.querySelectorAll('button.tk-btn')).toHaveLength(0);
+  });
+
+  it('find by phone: the match with its state and door time; it opens the drawer', async () => {
+    const h = harness({ board: () => ({ ok: true, data: rich() }) });
+    await render(h, { renderDrawer: (id) => <div data-drawer={id} /> });
+    const input = q('.dl-find input') as HTMLInputElement;
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(input, '4567');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(qa('[data-found]').map((e) => e.dataset['found'])).toEqual(['D16']);
+    expect(q('[data-found="D16"]')!.textContent).toContain('Ready to go');
+    expect(q('[data-found="D16"]')!.textContent).toContain('At the door by');
+    m!.click(q('[data-found="D16"]'));
+    expect(q('[data-drawer="D16"]')).not.toBeNull();
   });
 });

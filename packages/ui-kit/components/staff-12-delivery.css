@@ -674,3 +674,25 @@
 .dl--p .dl-mg{flex-direction:column}
 .dl-dn b,.dl-dn small{text-align:start}
 .dl-dis{opacity:.4;pointer-events:none}
+
+/* ⚠️ 12 v1.5 §8 Board (task 11b; frames Board, BoardFind, RidersToday, AreasPause): the card's customer lines, find,
+   the roster and areas sheets. */
+.dl-who{display:flex;flex-direction:column;gap:1px;min-width:0}
+.dl-who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
+.dl-who .dl-ph{font-variant-numeric:tabular-nums}
+.dl-tools>.tk-btn~.tk-btn{margin-inline-start:0}
+.dl-find{flex:0 1 420px}
+.dl-find input{flex:1;min-width:0;min-height:44px;border:0;background:transparent;font:inherit}
+.dl-found{list-style:none;margin:0;padding:0 20px 12px;display:grid;gap:8px}
+.dl-roster{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.dl-roster li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-height:56px;padding:6px 12px;border-radius:12px;border:1.5px solid var(--line)}
+.dl-roster li>span:nth-child(2){display:flex;flex-direction:column;min-width:0}
+.dl-areas .dl-roster li{grid-template-columns:minmax(0,1fr) auto}
+.dl-areas .dl-roster li>span:first-child{display:flex;flex-direction:column;min-width:0}
+.dl-av--off{background:var(--surface-sunken,#eee);color:var(--ink-2)}
+.dl-acts{display:flex;gap:8px;flex-wrap:wrap}
+.dl-lane--in .dl-lane__t{align-items:center}
+/* ⚠️ 12 v1.5 Takeaway strip (G-C28; frames TakeawayStrip, StripSend) */
+.dl-strip{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface-raised)}
+.dl-strip>.tk-btn{margin-inline-start:auto;min-height:44px}
+.dl-strip-sheet .dl-board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
