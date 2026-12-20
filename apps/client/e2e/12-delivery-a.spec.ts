@@ -116,9 +116,9 @@ test('[12 v1.5 §8 a3 · tests 24, 67] a blacklisted number pays first; the cash
     // the manager answers on his own (listed) desk with his PIN
     const answer = await manager.command(request, 'AnswerRequest', { alert_id: newestAlert('blacklisted_cod'), decision: 'approve', method: 'pin', pin: PEOPLE.manager.pin });
     expect(answer.status, JSON.stringify(answer.body)).toBe(200);
-    // the counter reads the answer from my-requests on an Alert* frame or its 15 s poll (use-intake PERMIT_POLL_MS); the
-    // e2e sees it on the poll, so it waits up to 20 s (the requester's device gets no Alert* frame for this answer today)
-    await expect(payFirst.locator('[data-permit="approved"]')).toHaveText(tr('dl.cash_allowed'), { timeout: 20_000 });
+    // ⚠️ 12 v1.5 §8 (owner 2026-12-20): the counter reads the answer at once, on its own request's 01d `alert_closed`
+    // frame (01d §6.2 (10)); the 15 s poll (PERMIT_POLL_MS) is only the fallback, so 5 s here proves the fast path
+    await expect(payFirst.locator('[data-permit="approved"]')).toHaveText(tr('dl.cash_allowed'), { timeout: 5_000 });
     await panel(page).getByRole('button', { name: tr('dl.cod') }).click();
     await sendButton(page).click();
     const sent = await sentCard(page);

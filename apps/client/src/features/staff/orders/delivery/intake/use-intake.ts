@@ -6,11 +6,12 @@ import type { Shell } from '../../../shell/hooks';
 import { PHONE_RE, phoneDigits } from '../../order-screen/contact';
 import type { CartDelivery, CartPermit } from '../shared/intake-model';
 import type { CardState, DeliveryCard } from './DeliveryPanel';
+import { onRequestClosed } from '../../../../alerts/request-closes';
 
 // ⚠️ 12 v1.4 §8 "Delivery — New order", §6.1 #7, §6.2; 13 §6.2 Q1 `customer-by-phone`; 01d my-requests /
 // WithdrawRequest: the data the delivery panel shows. A typed phone (10–13 digits) is looked up once it rests
 // (LOOKUP_MS); my blacklisted-cod permit is read from my-requests while it waits (on mount, on an alert event, on a
-// reconnect, every PERMIT_POLL_MS).
+// reconnect, on its own request's alert_closed frame (12 v1.5 §8), every PERMIT_POLL_MS as the fallback).
 
 export const LOOKUP_MS = 300;
 export const PERMIT_POLL_MS = 15_000;
@@ -76,10 +77,15 @@ export function useCashPermit(shell: Pick<Shell, 'api' | 'live' | 'toasts' | 'on
     const off = ref.current.shell.live.subscribe((m) => {
       if (m.kind === 'reconnect' || (m.kind === 'event' && m.event.event_type.startsWith('Alert'))) void read();
     });
+    // ⚠️ 12 v1.5 §8 (owner 2026-12-20): the answer shows at once — its own request's 01d `alert_closed` frame (01d §6.2 (10))
+    const offClosed = onRequestClosed((id) => {
+      if (id === pending) void read();
+    });
     return () => {
       live = false;
       clearInterval(timer);
       off();
+      offClosed();
     };
   }, [pending]);
   const ask =
