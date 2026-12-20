@@ -45,7 +45,7 @@ export function registerPrintShiftReport(app: FastifyInstance): void {
         const petty_in_minor = view.petty.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount_minor, 0);
         const petty_out_minor = view.petty.filter((x) => x.kind !== 'in').reduce((a, x) => a + x.amount_minor, 0);
         // ⚠️ QA13-11: the one rule the close screen reads too (the slip adds up on its own: the paper guard)
-        const cash = shiftCashLines({ takings: view.takings, float_minor: view.float_minor, petty_in_minor, petty_out_minor, cash_to_safe_minor: view.cash_to_safe.amount_minor, expected_minor: view.expected_minor });
+        const cash = shiftCashLines({ takings: view.takings, float_minor: view.float_minor, petty_in_minor, petty_out_minor, cash_to_safe_minor: view.cash_to_safe.amount_minor, expected_minor: view.expected_minor, rider: view.rider }); // ⚠️ 05 v1.0.102 DZ-5
         const doc = buildShiftReportDoc(
           {
             staff_name: view.staff_name,
@@ -64,6 +64,7 @@ export function registerPrintShiftReport(app: FastifyInstance): void {
             counted_minor: view.counted_minor,
             variance_minor: view.variance_minor,
             not_received_minor: view.not_received_minor,
+            ...(view.rider === undefined ? {} : { rider: view.rider }), // ⚠️ 05 v1.0.102 DZ-5
           },
           { width_cols: printer.paper_width_mm === 58 ? 32 : 48, currency_exponent: currencyExponent(currency), utc_offset_ms: hubTime({ branchNow: () => at }).utc_offset_ms },
         );
