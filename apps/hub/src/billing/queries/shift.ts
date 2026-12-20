@@ -105,6 +105,9 @@ export interface ShiftView {
   limits: ShiftLimits;
   /** DB-9: a drawer shift whose expected cash is above the drawer limit — "Cash drop karein"; no amount */
   drop_prompt: boolean;
+  /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 BL-4, H4-m8): this shift's rider money once counted (B23: hidden before the count);
+   *  absent without a delivery block in the snapshot, before the count, or when all three are 0 */
+  rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number };
   /** ⚠️ 05 v1.0.52 QA4-23 (R4-23): who can take this drawer over — people with a PIN, `take-payment`,
    *  `manage-own-shift` and `open-cash-drawer` allowed (a drawer person: an order taker, who takes payment at their own
    *  tables only, never opens a drawer), not this shift's person; from the directory, 0 statements */
@@ -392,7 +395,21 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
       mode_name: modeNameOf(c, x.mode_id),
       by_name: c.directory.get(x.by_staff_id)?.display_name ?? null,
     })),
+    ...riderOf(c, shift.shift_id, counted),
   };
+}
+
+// ⚠️ 05 v1.0.102 DZ-5: floats dispatched from this shift, Σ RiderSettled.drawer_delta_minor settled into it and Σ
+// RiderShortRepaid into it — 1 statement, only with a delivery block in the snapshot and after the count (B23).
+const RIDER_OF_SHIFT = `
+SELECT (SELECT COALESCE(SUM(float_minor), 0) FROM delivery_trips WHERE float_shift_id = :s) AS floats_out_minor,
+       (SELECT COALESCE(SUM(drawer_delta_minor), 0) FROM rider_settlements WHERE shift_id = :s) AS cash_back_minor,
+       (SELECT COALESCE(SUM(amount_minor), 0) FROM rider_receivable_moves WHERE kind = 'repaid' AND shift_id = :s) AS short_repaid_minor`;
+
+function riderOf(c: ShiftViewCtx, shift_id: string, counted: boolean): { rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number } } {
+  if (c.config?.delivery === undefined || !counted) return {};
+  const r = c.db.prepare(RIDER_OF_SHIFT).get({ s: shift_id }) as { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number }; // +1
+  return r.floats_out_minor === 0 && r.cash_back_minor === 0 && r.short_repaid_minor === 0 ? {} : { rider: r };
 }
 
 /** ⚠️ 05 v1.0.57 P8: one After close line. */

@@ -17,6 +17,9 @@ export interface ShiftCashInput {
   cash_to_safe_minor: number;
   /** null before the count (B23): no advances line can be told */
   expected_minor: number | null;
+  /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 BL-4, H4-m8): the shift's rider money — floats out (−), settle cash back and short
+   *  repaid (+); taken out of the advances residue so rider money is never shown as "Advances returned" */
+  rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number } | undefined;
 }
 
 export interface ShiftCashLines {
@@ -32,6 +35,6 @@ export function shiftCashLines(s: ShiftCashInput): ShiftCashLines {
   const cash_back_minor = cash.reduce((a, x) => a + (x.out_minor ?? 0), 0);
   const net_cash_minor = cash_taken_minor - cash_back_minor;
   const advances_returned_minor =
-    s.expected_minor === null ? 0 : s.expected_minor - (s.float_minor + net_cash_minor + s.petty_in_minor - s.petty_out_minor - s.cash_to_safe_minor);
+    s.expected_minor === null ? 0 : s.expected_minor - (s.float_minor + net_cash_minor + s.petty_in_minor - s.petty_out_minor - s.cash_to_safe_minor - (s.rider?.floats_out_minor ?? 0) + (s.rider?.cash_back_minor ?? 0) + (s.rider?.short_repaid_minor ?? 0));
   return { cash_taken_minor, cash_back_minor, net_cash_minor, advances_returned_minor };
 }

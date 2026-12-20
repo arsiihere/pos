@@ -172,8 +172,8 @@ export interface HubDeps {
   /** 07 §6.2: the cloud owner sync client (tests inject a fake). */
   ownerSyncClient?: OwnerSyncClient;
   /**
-   * ⚠️ 12 v1.4 build gate (§11 task 7b; flipped on by task 10): delivery submits are refused `409 DELIVERY_DISABLED`
-   * when this answers false. ⚠️ Absent = true: owner 12-Q20 (2026-12-19) declared 05 stable, the gate is ON.
+   * ⚠️ 12 v1.4 build gate (§11 task 7b); ⚠️ 12 v1.6 task 10: **flipped** — absent = on, so delivery is decided by the
+   * branch's `delivery.enabled` alone; a hub (or a test) may still pass `() => false` to refuse `409 DELIVERY_DISABLED`.
    */
   deliveryBillingReady?: () => boolean;
   testHooks?: {

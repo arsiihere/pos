@@ -1,7 +1,7 @@
 // ⚠️ 12 v1.4 §3.3 Intake, §6.1 #1 (02b v1.0.69 row Q-1 (c) – (e), (l); §11 task 7b): the delivery steps SubmitOrder runs,
 // in the §3.3 order — gate, area, pay plan, pickup, customer, blacklist / permit, saved address — then the drafts that
 // follow 02b's batch (13's address save, `DeliveryDetailsSet`, `BlacklistedCodUsed`) and the hub-state texts. The gate
-// is `deps.deliveryBillingReady` (⚠️ default ON: owner 12-Q20, 2026-12-19; a test may still turn it off) ∧ the branch's `delivery.enabled`.
+// is `deps.deliveryBillingReady` (⚠️ 12 v1.6 task 10: flipped, absent = on) ∧ the branch's `delivery.enabled`.
 import { deliveryCharge, DomainError, isPrintableText } from '@pos/domain';
 import { BlacklistedCodUsed, BlacklistedCodUsedPayload, DeliveryDetailsSet, DeliveryDetailsSetPayload, draftOf, type BranchConfig, type EventDraft, type SnapshotDelivery } from '@pos/events';
 import { z } from 'zod';

@@ -1,0 +1,18 @@
+# Shift report · rider rows · 48 columns · gutter: B=bold, size WxH, I=inverse
+     +------------------------------------------------+
+ B...|                  SHIFT REPORT                  |
+ B...|Sana 10:00 AM-6:00 PM                           |
+ ....|Counter 1                                       |
+ ....|20 Dec 2026                                     |
+ ....|------------------------------------------------|
+ ....|Opening cash                               5,000|
+ ....|Cash taken                                 3,000|
+ ....|Cash back (returns)                            0|
+ ....|Net cash                                   3,000|
+ ....|Rider floats out                          -2,000|
+ ....|Rider cash back                            1,850|
+ ....|Rider short repaid                            50|
+ ....|------------------------------------------------|
+ ....|Expected cash                              7,900|
+ ....|Counted                                    7,900|
+ ....|Difference                                     0|

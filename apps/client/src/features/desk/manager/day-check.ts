@@ -1,6 +1,7 @@
 import type { MessageKey } from '../../../i18n';
 import type { DeskKey } from '../i18n';
 import type { DayCheck } from '../data/manager-types';
+import { money } from '../format';
 
 // 05 v1.0.43 DU-24 (CHANGES D-14, D-22, D-25; GAPS G-5): the day-close checklist rows in the frames' order — void
 // requests, open shifts, cash differences to sign off, orders not paid, card totals per card method (a blocker, 05 v1.0.41
@@ -9,7 +10,9 @@ import type { DayCheck } from '../data/manager-types';
 // the hub's own day-close list (`confirmed`); §6.2's open bills alone cannot tell a carried bill, so they warn and the
 // hub decides at Close (409 DAY_CLOSE_BLOCKED `unbilled_orders` turns the row red with its list).
 
-export type CheckId = 'voids' | 'shifts' | 'diffs' | 'unbilled' | 'kitchen_unfired' | 'kitchen' | 'card' | 'refunds' | 'verify' | 'fiscal';
+export type CheckId = 'voids' | 'shifts' | 'diffs' | 'unbilled' | 'kitchen_unfired' | 'kitchen' | 'card' | 'refunds' | 'verify' | 'fiscal' | DeliveryCheckId;
+/** ⚠️ 05 v1.0.102 DZ-3: one warning row per non-empty part of the X's `delivery_open` */
+export type DeliveryCheckId = 'delivery_paid_out' | 'delivery_floats' | 'delivery_owed' | 'delivery_held' | 'delivery_refunds';
 export interface CheckRow {
   id: CheckId;
   state: 'ok' | 'bad' | 'warn';
@@ -27,6 +30,8 @@ export interface CheckRow {
   n: number;
   /** ⚠️ 05 v1.0.76 QA17-19: a warning the manager must tick before Close (the kitchen still working) */
   mustTick?: boolean;
+  /** ⚠️ 05 v1.0.102 DZ-3: more words for `text` besides {n} (an amount, the riders) */
+  vars?: Readonly<Record<string, string>>;
 }
 
 /** ⚠️ 05 v1.0.76 QA17-19: what the manager did on this screen — orders whose unfired paid lines they carried (with the
@@ -67,11 +72,32 @@ export function checkRows(c: DayCheck, ack: KitchenAck = { carried: new Set(), t
     ...(c.card.length === 0 ? [] : [{ id: 'card' as const, state: missing > 0 ? ('bad' as const) : ('ok' as const), title: 'close.card' as const, titleText: 'billing.card_check.title' as const, sub: null, text: missing > 0 ? ('billing.card_check.bad' as const) : ('billing.card_check.ok' as const), n: missing }]),
     // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the wallet money carried from an earlier day counts here too (named in its detail)
     ((n) => ({ id: 'verify' as const, state: n > 0 ? ('warn' as const) : ('ok' as const), title: 'close.verify' as const, sub: n > 0 ? ('close.verify_warn' as const) : null, n }))(c.verify.count + (c.carried?.length ?? 0)),
+    // ⚠️ 05 v1.0.102 DZ-3 (12 v1.6 §3.9): delivery money still out — amber, never a blocker, no Carry
+    ...deliveryRows(c),
     // ⚠️ 05 v1.0.47 QA-13 (F42): a day whose invoices are all `not_required` reads "Not needed", never "All sent"
     c.fiscal_pending === 0 && c.fiscal_not_needed === true
       ? { id: 'fiscal', state: 'ok', title: 'close.fiscal', sub: null, text: 'desk.fiscal.not_needed', n: 0 }
       : { id: 'fiscal', state: c.fiscal_pending > 0 ? 'warn' : 'ok', title: 'close.fiscal', sub: c.fiscal_pending > 0 ? 'close.fiscal_warn' : 'close.fiscal_ok', n: c.fiscal_pending },
   ];
+}
+
+const ageText = (min: number): string => (min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
+
+/** ⚠️ 05 v1.0.102 DZ-3: "Paid deliveries on the road", "Rider floats out", "Riders owe", "Cancelled with money held",
+ *  "Refunds owed" — each only when non-empty, with its count and amount (and the riders, by name when known). */
+export function deliveryRows(c: DayCheck): CheckRow[] {
+  const d = c.delivery;
+  if (d === undefined) return [];
+  const name = (id: string): string => c.riderNames?.[id] ?? id;
+  const sum = (xs: ReadonlyArray<{ amount_minor: number }>) => xs.reduce((a, x) => a + x.amount_minor, 0);
+  const row = (id: DeliveryCheckId, text: MessageKey, n: number, amount: number, who?: string): CheckRow => ({ id, state: 'warn', title: 'close.unbilled', titleText: `billing.day_close.${id}_t` as MessageKey, sub: null, text, n, vars: { amount: money(amount), ...(who === undefined ? {} : { who }) } });
+  const rows: CheckRow[] = [];
+  if (d.paid_out.count > 0) rows.push(row('delivery_paid_out', 'billing.day_close.delivery_paid_out', d.paid_out.count, d.paid_out.amount_minor));
+  if (d.floats.length > 0) rows.push(row('delivery_floats', 'billing.day_close.delivery_floats', d.floats.length, sum(d.floats), d.floats.map((f) => `${name(f.rider_staff_id)} ${money(f.amount_minor)} · ${ageText(f.age_minutes)}`).join(', ')));
+  if (d.receivables.length > 0) rows.push(row('delivery_owed', 'billing.day_close.delivery_owed', d.receivables.length, sum(d.receivables), d.receivables.map((r) => `${name(r.rider_staff_id)} ${money(r.amount_minor)} · ${r.from_business_date}`).join(', ')));
+  if (d.money_held.count > 0) rows.push(row('delivery_held', 'billing.day_close.delivery_held', d.money_held.count, d.money_held.amount_minor));
+  if (d.refunds_owed.count > 0) rows.push(row('delivery_refunds', 'billing.day_close.delivery_refunds', d.refunds_owed.count, d.refunds_owed.amount_minor));
+  return rows;
 }
 
 export const blockers = (c: DayCheck) => checkRows(c).filter((r) => r.state === 'bad' || r.mustTick === true).length;

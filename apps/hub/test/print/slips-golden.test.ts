@@ -1,4 +1,4 @@
-import { buildCheckBillDoc, buildReceiptDoc, paperProblems, renderDocText, type CheckBillDocInput, type DocContext, type FiscalSaleInvoiceFields, type FiscalSnapshot, type ReceiptDocInput } from '@pos/domain';
+import { buildCheckBillDoc, buildReceiptDoc, buildReportDoc, buildShiftReportDoc, paperProblems, renderDocText, type ReportDocInput, type ShiftReportDocInput, type CheckBillDocInput, type DocContext, type FiscalSaleInvoiceFields, type FiscalSnapshot, type ReceiptDocInput } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import { encodeDoc, JOB_START } from '../../src/print/escpos.js';
 import { buildKitchenTicketDoc, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket.js';
@@ -397,5 +397,79 @@ describe('[12 v1.6 S-4, 03c P-1] the settlement slip = the golden renders', () =
         expect(actual).toEqual(expected);
       });
     }
+  }
+});
+
+// ⚠️ 05 v1.0.102 DZ-4, DZ-5 (12 v1.6 §4.3 BL-4; tests 45, 25 paper part): the day report's RIDERS and DELIVERY OPEN and the
+// shift paper's rider rows = the golden renders.
+const DAY_REPORT: ReportDocInput = {
+  kind: 'z',
+  z_no: 7,
+  business_date: '2026-12-20',
+  issued_at: Date.UTC(2026, 11, 20, 18, 0),
+  currency_code: 'PKR',
+  sales: { invoice_count: 4, gross_minor: 812_000, discounts: { count: 0, value_minor: 0, by_reason: [], entries: [] }, service_charge_minor: 0, net_minor: 812_000, taxes: [], rounding_minor: 0, total_minor: 812_000 },
+  credits: { count: 0, value_minor: 0, by_reason: [] },
+  net_after_credits_minor: 812_000,
+  payments_by_mode: [{ mode_name: 'Cash', in_minor: 812_000, out_minor: 0, change_minor: 0 }],
+  comps: { value_minor: 0, voided_minor: 0, removals: { count: 0, value_minor: 0 } },
+  voids: [],
+  reopens: { count: 0, value_minor: 0, entries: [] },
+  petty_cash: [],
+  open_advances: [],
+  shifts: [{ staff_id: 'S1', float_minor: 500_000, expected_minor: 1_127_000, counted_minor: 1_127_000, variance_minor: 0, skipped: false, signoff_state: null }],
+  variance_signoffs: [],
+  pending_signoffs: [],
+  takings_by_taker: [{ staff_id: 'S1', amount_minor: 812_000 }],
+  full_refunds: { count: 0, value_minor: 0 },
+  fiscal: { pending: 0, acked: 0, rejected: 0, not_required: 4 },
+  bills: { count: 4, average_minor: 203_000 },
+  open_bills: [],
+  carried_over: [],
+  brought_forward: [],
+  carried_forward: [],
+  delivery: {
+    riders: [{ rider_staff_id: 'R1', floats_out_minor: 200_000, floats_returned_minor: 200_000, cod_collected_minor: 545_000, short_loss_minor: 0, short_owed_minor: 15_000, owed_repaid_minor: 5_000, owed_written_off_minor: 0, extra_minor: 0, trips: 2, delivered: 4, came_back: 1, avg_delivered_minutes: 38 }],
+    open: {
+      paid_out: { count: 1, amount_minor: 174_000 },
+      refunds_owed: { count: 1, amount_minor: 66_000 },
+      money_held: { count: 0, amount_minor: 0 },
+      floats: [{ rider_staff_id: 'R1', amount_minor: 50_000, age_minutes: 95 }],
+      receivables: [{ rider_staff_id: 'R1', amount_minor: 10_000, from_business_date: '2026-12-18' }],
+    },
+  },
+} as ReportDocInput;
+
+const SHIFT_PAPER: ShiftReportDocInput = {
+  staff_name: 'Sana',
+  drawer_name: 'Counter 1',
+  opened_at: Date.UTC(2026, 11, 20, 5, 0),
+  closed_at: Date.UTC(2026, 11, 20, 13, 0),
+  float_minor: 500_000,
+  cash_taken_minor: 300_000,
+  cash_back_minor: 0,
+  advances_returned_minor: 0,
+  methods: [],
+  petty_in_minor: 0,
+  petty_out_minor: 0,
+  cash_to_safe_minor: 0,
+  expected_minor: 790_000,
+  counted_minor: 790_000,
+  variance_minor: 0,
+  not_received_minor: 0,
+  rider: { floats_out_minor: 200_000, cash_back_minor: 185_000, short_repaid_minor: 5_000 },
+};
+
+describe('[05 v1.0.102 DZ-4, DZ-5] the day report delivery sections and the shift paper rider rows = the golden renders', () => {
+  const docCtx = (cols: 32 | 48) => ({ width_cols: cols, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 });
+  for (const [cols, mm] of WIDTHS) {
+    it(`[DZ-4] day-report-delivery.${mm}`, () => {
+      const { actual, expected } = goldenLines(buildReportDoc(DAY_REPORT, { S1: 'Sana', R1: 'Faisal' }, docCtx(cols)), cols, `day-report-delivery.${mm}`);
+      expect(actual).toEqual(expected);
+    });
+    it(`[DZ-5] shift-paper-rider.${mm}`, () => {
+      const { actual, expected } = goldenLines(buildShiftReportDoc(SHIFT_PAPER, docCtx(cols)), cols, `shift-paper-rider.${mm}`);
+      expect(actual).toEqual(expected);
+    });
   }
 });

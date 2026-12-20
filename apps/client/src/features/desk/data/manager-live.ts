@@ -437,6 +437,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         ...((x.data.held_orders ?? []).length === 0 ? {} : { held: x.data.held_orders!.map((o) => ({ identifier: o.identifier, lines: o.lines })) }),
         // ⚠️ 05 v1.0.76 QA17-19: the kitchen still working (paid not fired blocks; the rest is a warning to tick)
         ...(x.data.kitchen_open === undefined ? {} : { kitchen: x.data.kitchen_open }),
+        // ⚠️ 05 v1.0.102 DZ-3: the delivery warnings and the riders' names
+        ...(x.data.delivery_open === undefined ? {} : { delivery: x.data.delivery_open, riderNames: x.data.staff_names }),
         // ⚠️ 05 v1.0.50 S1: per card method; ⚠️ 05 v1.0.80 QA19-31: the X's list read as the hub's card-settlement read
         // (a method with no card money today and nothing typed is not asked — no Rs 0 total to save)
         card: card.ok ? card.data : (r.card_methods ?? []).filter((c) => c.pos_total_minor !== 0 || c.typed_total_minor !== null).map((c) => ({ ...c })),
