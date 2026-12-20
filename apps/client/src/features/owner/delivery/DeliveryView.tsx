@@ -454,7 +454,7 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
         {changed.areas && <p className={typeClass('caption')}>{t('delivery.rules.save_areas_first')}</p>}
         {draft.rules.length === 0 && <p className={typeClass('caption')}>{t('delivery.rules.empty')}</p>}
         {draft.rules.map((r, i) => (
-          <div key={i} className="pos-row" data-rule-row={i}>
+          <div key={i} className="pos-row pos-rulerow" data-rule-row={i}>
             <span className={typeClass('caption')}>{fill(t('delivery.rules.n'), { n: String(i + 1) })}</span>
             <label className="pos-field">
               <span className="pos-field__label">{t('delivery.rules.area')}</span>
@@ -482,10 +482,10 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
             </label>
             <div className="pos-rowact">
               <button type="button" className="pos-btn" aria-label={t('delivery.rules.up')} disabled={i === 0} onClick={() => moveRule(i, -1)}>
-                <Icon name="back" />
+                <Icon name="chevron-up" />
               </button>
               <button type="button" className="pos-btn" aria-label={t('delivery.rules.down')} disabled={i === draft.rules.length - 1} onClick={() => moveRule(i, 1)}>
-                <Icon name="forward" />
+                <Icon name="chevron" />
               </button>
               <button type="button" className="pos-btn" aria-label={t('delivery.remove')} onClick={() => set({ rules: draft.rules.filter((_, j) => j !== i) })}>
                 <Icon name="x" />

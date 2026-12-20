@@ -253,6 +253,17 @@ describe('[12 v1.4 §11 2b] owner app — Restaurant → Delivery', () => {
     ]);
   });
 
+  // 12 delivery QA ui (owner QA 2026-12-20, bugs 1, 2; 12 v1.6 §8 owner Delivery): a rule is one aligned row (the
+  // `pos-rulerow` grid), and the buttons that move it in the stacked list draw up / down arrows, not left / right
+  it('a rule is one aligned row; Move up / Move down draw up and down arrows', async () => {
+    await render({ rules: [{ rule_id: 'R1', area_id: 'A2', min_amount_minor: null, max_amount_minor: null, charge_minor: 25_000 }] });
+    const row = part('rules').querySelector<HTMLElement>('[data-rule-row="0"]')!;
+    expect(row.classList.contains('pos-rulerow')).toBe(true);
+    const d = (label: string) => row.querySelector(`[aria-label="${label}"] path`)!.getAttribute('d');
+    expect(d(t('delivery.rules.up'))).toBe('M6 14.5l6-6 6 6');
+    expect(d(t('delivery.rules.down'))).toBe('M6 9.5l6 6 6-6');
+  });
+
   it('a rule whose "below" is not above its "from" is marked, nothing sent; stored rules load in their order', async () => {
     const calls = await render({ rules: [{ rule_id: 'R1', area_id: 'A2', min_amount_minor: null, max_amount_minor: 150_000, charge_minor: 25_000 }] });
     expect(field(part('rules'), 'rule_max').value).toBe('1500');
