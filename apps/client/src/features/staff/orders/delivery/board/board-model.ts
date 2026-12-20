@@ -84,6 +84,8 @@ const byPromise = (a: BoardDelivery, b: BoardDelivery) => a.promised_at - b.prom
  *  not paid is refused by the hub (`not_paid`) and shown greyed. The hub's refusals stay the guard. */
 export function pickable(x: BoardDelivery): boolean {
   if (x.pay_plan === 'prepaid' && !x.paid) return false;
+  // ⚠️ 12 v1.6 (QA round 2, bug 33; R-2 `cod_blacklisted`): marked and not picked, so it is never refused after "sent"
+  if (x.cod_blacklisted === true) return false;
   if (x.state === 'came_back') return true;
   return x.state === 'waiting' && allReady(x);
 }
