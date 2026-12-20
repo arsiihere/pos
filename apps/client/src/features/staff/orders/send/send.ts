@@ -1,7 +1,7 @@
 import type { BranchConfig } from '@pos/events';
 import type { HubError } from '../../../../api/hub-admin';
 import { t, type MessageKey } from '../../../../i18n';
-import { fill } from '../../../../i18n/en';
+import { errorKey, fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { TABLE_ERROR_CODES, tableErrorKey } from '../../tables/errors';
 import type { Enqueue } from '../../tables/contracts';
@@ -169,6 +169,10 @@ export function refusalText(config: BranchConfig, outcome: Extract<SendOutcome, 
   if (pickup !== null) return fill(t('send.refused_why'), { why: pickupProblemText(pickup, utcOffsetMs) });
   // 02b-TK C2-3 (02b §3.2 step 2): the token added to is gone (404) or not one to add to (cancelled, another day)
   if (code === 'ORDER_NOT_FOUND' || (code === 'CONFIG_REFERENCE_INVALID' && (details as { field?: unknown } | undefined)?.field === 'adds_to_order_id')) return t('c.add_gone');
+  // ⚠️ 12 v1.5 §8 (DR-5, DR-7, DR-10): a delivery refusal in its own words — a paused area, delivery off, a pay plan
+  // the hub won't take, an address paper can't print
+  if (code.startsWith('DELIVERY_')) return t(errorKey(code));
+  if (code === 'VALIDATION_FAILED' && (details as { message?: unknown } | undefined)?.message === 'not_printable') return t('dl.v15.english_only');
   if (ORDER_CODES.has(code)) {
     const d = (details ?? {}) as { item_id?: unknown; deal_id?: unknown };
     const item =
