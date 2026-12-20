@@ -4443,4 +4443,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ds.need.short_reason': 'بتائیں کمی کیوں ہے',
   'ds.need.short_note': 'کچھ اور کے لیے نوٹ لکھیں',
   'ds.need.door_reference': 'ٹرانزیکشن نمبر لکھیں',
+  'answer.short_owed': '{name} کے ذمے',
+  'answer.short_loss': 'نقصان کے طور پر منظور',
+  'answer.short_rider': 'رائیڈر',
 };

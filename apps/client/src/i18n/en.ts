@@ -6724,6 +6724,9 @@ export const en = {
   'ds.need.short_reason': 'Say why it is short',
   'ds.need.short_note': 'Type a note for Other',
   'ds.need.door_reference': 'Type the transaction number',
+  'answer.short_owed': '{name} owes it',
+  'answer.short_loss': 'Approve as a loss',
+  'answer.short_rider': 'The rider',
 } as const;
 
 export type MessageKey = keyof typeof en;
