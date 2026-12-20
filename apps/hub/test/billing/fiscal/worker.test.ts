@@ -17,6 +17,7 @@ import {
   type FiscalWorkRow,
   type LoadedSubmission,
 } from '../../../src/billing/fiscal/worker';
+import { setRestoreHeld } from '../../../src/billing/restore-hold';
 import { fixedClock, T } from '../../../src/lib/clock';
 import { createLogCapture } from '../../helpers/log-capture';
 import { aSubmission, fakeAdapter, type FakeAdapter } from './fake-adapter';
@@ -32,6 +33,7 @@ afterEach(() => {
   for (const fx of open) fx.cleanup();
   open = [];
   resetFiscalWorker();
+  setRestoreHeld(false);
 });
 
 type Harness = {
@@ -135,6 +137,23 @@ async function harness(adapters: FiscalAdapter[]): Promise<Harness> {
 const sentKeys = (a: FakeAdapter): string[] => a.calls.map((c) => c.sub.idempotency_key);
 
 describe('[05 task 29a] fiscal worker skeleton (§3.15, B20, B21)', () => {
+  it('[05 v1.0.97 B-1; 10 A24d] while the restore hold is on each pass is skipped: nothing read, sent or written; released → the row goes', async () => {
+    const fake = fakeAdapter({ key: 'FAKE' });
+    const h = await harness([fake]);
+    h.setToken('POS-1');
+    h.add({ invoice_id: 'inv-1', ord: 1 });
+    fake.script({ outcome: 'ok', fiscal_number: 'F-1', qr_payload: null });
+    setRestoreHeld(true);
+    expect(await runOnce(h.deps)).toBe(0);
+    expect(await runOnce(h.deps)).toBe(0);
+    expect(fake.calls).toEqual([]);
+    expect(fiscalAdapterHealth('FAKE')).toBeNull();
+    expect(h.row('inv-1')).toMatchObject({ state: 'pending', attempts: 0, in_flight_at: null, last_error: null });
+    setRestoreHeld(false);
+    expect(await runOnce(h.deps)).toBe(1);
+    expect(h.committed).toEqual([{ invoice_id: 'inv-1', answer: { outcome: 'ok', fiscal_number: 'F-1', qr_payload: null } }]);
+  });
+
   it('[05 #70 same-key half] a crash between the answer and the onAnswer commit → the restart resends the same idempotency key; one commit', async () => {
     const fake = fakeAdapter({ key: 'FAKE' });
     const h = await harness([fake]);

@@ -1,0 +1,572 @@
+# 10 Hub Appliance — Module Spec v0.6 (DRAFT, FOR HOSTILE RUN 6)
+
+| | |
+|---|---|
+| Doc | Module spec (Module mode, 12 sections), **v0.6 — DRAFT** for hostile run 6 (fresh session). Runs 1–5 folded in (§12.5). Self-contained: no rule refers to an earlier version's text. |
+| Source | Decision record `docs/design/deploy/hub-appliance-decision.md` (2026-12-18). Where this spec and the record differ, this spec wins (§1.5). |
+| Depends on | Foundation v1.20 (§1, §4.1, §5.8, §5.10, D48, D53, D63); 00 Hub Platform & Access v1.21 (§3.10, §6.4, M13, M21, M45, M58, M72, M85, M97, M100, §7.13); 03a v1.2.24 (§3.12, AD-33); 03c v1.0.36 (§3.2, §3.7, §5); 05 Billing v1.0.96 (B13, invoice numbering, day-close guard, carry-over); 07 Owner View (hub reset `POST /admin/owner-sync/reset`, `docs/runbooks/owner-sync.md`); 09 Cloud Deploy v0.12 (release model, laptop rule §7.2). |
+| Blocks | Installing the pilot hub (end of Feb 2027); selling the hub to other restaurants. |
+| Rigor | T2 (CLAUDE.md). |
+| Inherits | Shared Standards of Foundation v1.20 §6. Nothing here redefines them. |
+
+### Changelog
+| Version | Change |
+|---|---|
+| v0.6 | Hostile run 5 (`docs/reviews/10_Hub_Appliance_v0.5_hostile_run5.md`, REQUEST CHANGES 0 / 9 / 13 / 5), all 27 fixed (§12.5). The recovery paths become repeatable and reversible: `launcher install` is idempotent (HA5-1); a go-back marks the left build `REJECTED` (HA5-2) and decides from the DB's version, not logs (HA5-3); every DB replacement keeps the replaced set and refuses to drop newer data (HA5-4); the restore starts with its marker and a stopped service and has `--abort` (HA5-5); the restore hold covers every invoice of both series, the jump has a stored floor and the person's paper number, the hold is derived from the DB (HA5-6); Confirm calls 07's hub reset (HA5-7); the clock restart happens only when it helps (HA5-8); Windows shutdown time comes from `WaitToKillServiceTimeout`, not a WinSW option 2.12.0 lacks (HA5-9). P2 text carried in full (HA5-23). |
+| v0.5 | Hostile run 4; owner decisions U8–U11. |
+| v0.4.2 | Hostile run 3. |
+| v0.4.1 | Quiet state; `COMMITTED` marker. |
+| v0.4 | Hostile run 2. |
+| v0.3 | Pilot on LAN printers; launcher outside updates. |
+| v0.2 | Hostile run 1. |
+| v0.1 | First draft. |
+
+---
+
+## §1. Header
+
+### 1.1 Stories covered
+None directly. Turns the built hub into an installable, self-running, self-updating appliance on Windows and Linux: Foundation §1 "Hub deployment", §5.8 (startup, power loss, nightly backup D53), §5.10 (replacement and restore, pilot form).
+
+### 1.2 In scope — **Part P (pilot)**
+| Group | Items |
+|---|---|
+| Host layer | **H-1** `Host` interface + `linux` / `win32` / `fake`; **H-2** call sites behind it; **H-3** lint ban on OS-specific `process` members outside `src/host/` |
+| Bundle | **B-1** esbuild bundle, `cli.ts` dispatcher, `src/bin/*` dev entries; **B-2** `appPath`; **B-3** build number + version; **B-6** packaged-folder gate test T0 |
+| Process contract | **H-4** stop requests (signals, IPC `stop`, IPC `disconnect`), also during boot; **H-5** exit codes 0 / 1 / 3 / 4; **H-6** launcher (`run`, `install`, `activate`, `cli`, `config`) |
+| Operator command | **H-7** `pos-hub` command on both OSes (A6h) |
+| Printing | **P-0** a Windows hub never forks a USB child; **P-K** key card sent straight to a LAN printer, never stored |
+| Service + installers | **I-1** WinSW config; **I-2** Inno Setup installer; **I-3** upgrade with post-check and go-back; **I-4** Linux install script, unit, USB automount |
+| Data safety | **D-1** nightly backup + catch-up; **D-2** key card; **D-3** `pos-hub restore` (pair) and `--pre-migrate`, `--abort`; **D-4** restore hold |
+| Setup + support | **S-1** setup tiles, live addresses; **S-2** host checks; **Q-1** quiet state |
+| Events | **E-1** `BackupCompleted`, `BackupFailed`, `HubRestored`, `RestoreConfirmed` (+ `HubUpdated`, `HubUpdateRolledBack` declared for P2) |
+| Spec text | §4.3 rows on Foundation, 00 HPA, 03a, 03c, 05, 07, CLAUDE.md |
+| Runbooks | **RB-5** hub install (Windows + Linux), **RB-7** hub restore |
+
+### 1.2a **Part P2 (after the pilot, before the first paying customer)** — rules in §3.5, code in §6P2
+Release workflow + signing (B-4, B-5), self-update (U-1…U-6), support bundle (S-3), hub status in the config poll (S-4), cloud target + status (C-1, C-2), RB-6. Until P2 ships, a hub is updated with the installer (I-3) by the developer at closing time; I-3 never needs the cloud.
+
+### 1.3 **Part L (later)** — each has a rule in §6L
+L-1 Tauri tray app · L-2 `pos-hub.local` mDNS · L-3 cloud backup upload + key escrow · L-4 restore from the setup page · L-5 code signing · L-6 cloud-brokered support session · L-7 owner-app hub health · L-8 release rings, "Update now" · L-9 Windows USB printing with status · L-10 launcher health watchdog · L-11 own service wrapper, Node SEA · L-12 replace-hub with key revocation (06) · **L-13 owner goal: "PC burns → install the hub software, sign in, everything comes back from the cloud"** (06).
+**Boundary with 06:** 06 keeps sync, the device queue, replace-hub and every cloud restore; 10 builds only D53's local / USB backup and the CLI restore of the same hub on new hardware. When 06 lands, A24 becomes its offline fallback and L-13 the main path.
+Also out: Node 24 (09 §1.3, before 2027-04-30); cashier kiosk; tablets; KDS; a print agent on the cashier PC; D63's computed backup hour and admin pin (F-4); the public status page's firewall rule (comes with HPA M97, A9b).
+
+### 1.4 Decisions
+| # | Decision | Source |
+|---|---|---|
+| U1 | One hub, two hosts; pilot hub on Windows 11 x64, LAN printers only. | record D0; owner 2026-12-18 |
+| U2 | Official Node binary renamed `pos-hub.exe` + esbuild bundle + natives + migrations + UI kit + client builds, in `app\<version>\`. | D1 |
+| U3 | WinSW 2.12.0 service running a launcher that only installers change; account `NT SERVICE\PosHub` set by the installer (LocalSystem fallback after S2); exit-code contract; shutdown time via `WaitToKillServiceTimeout`. | D2; HA5-9 |
+| U4 | Inno Setup, per-machine; wrapper + launcher in Program Files, everything else in ProgramData; pilot unsigned. | D3 |
+| U5 | Self-update in P2: cloud target, signed manifest, DB-copy self-test, quiet switch. | D4 |
+| U6 | Fixed IPv4 by DHCP reservation, for the hub and every printer; mDNS later. | D6 |
+| U7 | D53 nightly backup now; key card; CLI restore. | D7 |
+| U8 | The backup carries `branch_api_key` encrypted with the backup key; the backup key and `status_link_key` never. Needs HPA row H-2. | owner 2026-12-18 |
+| U9 | After a restore every invoice series continues at least `+10 000` past both the DB and the highest number a person finds on paper; no invoice of either series is issued until an admin confirms. Needs 05 row B-1. | owner 2026-12-18; wording HA5-6 |
+| U10 | Firewall: the **staff** port is open on Private and Public profiles, from the local subnet only. The public status port gets its own rule when that feature is switched on (A9b). | owner 2026-12-18; wording HA5-16 |
+| U11 | Windows Update active hours **and** the hub's `maintenance_hour` come from each restaurant's opening hours (installer page). | owner 2026-12-18; HA5-17 |
+
+### 1.5 Where this spec differs from the record
+| # | Record says | This spec says | Why |
+|---|---|---|---|
+| S1 | Service runs the hub | Service runs the launcher (A6a) | HA1-1, SR-2. |
+| S2 | Rollback after 2 failed starts | Only with nothing but boot events after the switch (A17) | HA1-3, HA3-2. |
+| S3 | Restore = DB + replace-hub | Restore = backup pair + key card (A24) | `setup/provision.ts:74` accepts only `new_branch`. |
+| S4 | Key card at setup | Admin → Backup, direct LAN send, confirmed by the person (A23) | HA4-9, HA5-21. |
+| S5 | Time check by `w32tm` | Hub clock vs cloud `Date` and vs OS clock (A31) | HA1-7, HA4-8, HA5-8. |
+| S6 | Self-update in the pilot | P2 | Schedule. |
+| S7 | Linux `Restart=always`, symlink | `Restart=on-failure`, `current.json` | One mechanism (HA4-24). |
+
+---
+
+## §2. Existing architecture that must not change
+- Boot steps (Foundation §5.8 1–8), clock guard 3a, the shutdown path `onSigterm` (`engine-host/snapshots.ts`: dropped-line flush, **synchronous** snapshot, `stop()`, `exit`). Where stop requests come from and when they are heard changes (A5, row A-1).
+- Foundation §5.8 `time-sync.target` holds on Linux; Windows uses A6c + A31.
+- The hub's clock is fixed at boot (`lib/clock.ts:18–22`, D48), unchanged; A31 works with it.
+- SQLite `WAL`, `synchronous=FULL`, `busy_timeout=5000`; migrations roll forward, one file per transaction, checksums, refuse a DB ahead of the build (`db/migrate.ts:39, 55–58`); pre-migration backups.
+- Config fields and writers (HPA §3.10, M58) except §4.3 rows; setup routes; `/health` (fields added only).
+- 03c LAN transport, status reads, suspect recovery, `print_jobs` retention; Linux USB unchanged.
+- 05 numbering stays `MAX+1` per series and gap-free in normal operation (B13), except the restore jump (row B-1).
+- 07's owner sync and its hub reset.
+- 09 release model; CI holds no signing or deploy secret.
+- Dev and the QA kit keep `node --import tsx` from the checkout; `apps/hub/deploy/hub.service` and `ship-client.sh` stay for the kit.
+
+---
+
+## §3. Domain rules
+
+### 3.1 Host layer
+- **A1** Every OS-specific behaviour is a member of `Host` (`src/host/types.ts`): `os`, `paths`, `fsyncDir`, `secureFile`, `onStop`, `nicKind`, `listOwnIPv4`, `hostChecks`, `findBackupVolume`, `usbPrinter`, `flushVolume`, **`isHubOperator`** (Linux: uid = owner of `data_dir`; Windows: running elevated as Administrators or as the service account; HA5-19).
+- **A2** In `apps/hub/src/**` (tests excluded), `process.platform`, `process.getuid`, `process.geteuid`, `process.getgid` appear only in `src/host/` and `src/launcher/`; `eslint.config.js` `no-restricted-syntax` enforces it.
+- **A3** Tests build hubs with `FakeHost`; the Windows host's pure parts are unit-tested on Linux CI.
+- **A3a** `win32.ts` runs system queries as `execFile('powershell.exe', ['-NoProfile','-NonInteractive','-Command', <constant>])`, 10 s timeout, JSON output, never a string built from input; parsing reads property values only.
+- **A3b** (P-0, HA5-26) On a Windows hub: `SavePrinter` with `connection: 'usb'` → `400 USB_NOT_SUPPORTED_ON_HOST`; the admin form hides "USB"; a `usb` printer row that already exists (a Linux backup restored on Windows) is never forked: its jobs fail at once as `printer_problem`, and `printers_reachable` is red naming it. Linux unchanged.
+
+### 3.1a Bundle and file lookup
+- **A3c** Every file the hub reads from its install goes through `appPath(rel)` (`src/lib/app-path.ts`): bundled = relative to `hub.mjs`; dev = relative to the repo. Call sites (checked on `ddda267`): `lib/boot.ts:59` (migrations), `lib/ui-assets.ts:10` (ui-kit), `lib/client-dist.ts:10–23` (client builds), `print/transport/usb.ts:17`, `print/routes.ts:46` (USB child). No other `new URL(…, import.meta.url)` leaving a module's folder remains in `apps/hub/src` (lint rule; T0).
+- **A3d** `tsx` is resolved only on the dev path inside the function that forks the USB child; bundled forks `usb-child.mjs` with no `execArgv`.
+- **A3e** No library module runs because it is the entry file: the guards in `setup/issue-admin-bootstrap.ts:68–69` and `app-update/cli.ts:134–135` are removed. `src/cli.ts` is the only dispatcher: `run` (default), `issue-admin-bootstrap`, `app-release`, `restore`, `db-version`, `verify-backup`; P2 adds `selftest`, `inspect-seq`, `record-update`. Dev scripts point at `src/bin/issue-admin-bootstrap.ts`, `src/bin/app-release.ts`.
+- **A3f** `db/migrate.ts:39`'s "database version is ahead" throws a typed `DbAheadError { user_version, migrations_count }` (HA5-27); boot step 1a catches it for A4's exit `4`.
+
+### 3.2 Process contract
+- **A4** Exit codes: `0` only after a stop request completed; `1` boot failed or `stop()` failed; `3` restart requested (provisioning done, A31 clock restart, P2 switch / abort / rollback); `4` DB ahead (the hub writes `run/db-ahead.json { user_version }` first). Anything else = crash.
+- **A5** Stop request = `SIGTERM` (Linux), `SIGINT` / `SIGBREAK` (Windows console Ctrl+C), IPC `{ type: 'stop' }`, or IPC `disconnect` (launcher gone; as `usb-child.ts:126`). `host.onStop` is installed **before** `boot()`. During boot (HA5-10) `boot()` runs `await new Promise(setImmediate)` before each step and between migration files, then checks the stop flag; set → close what it opened, exit `0` (with the normal snapshot path once step 3 finished). One long synchronous step (a large replay) cannot be interrupted; the hub's own hard exit (A5a) or the launcher's kill ends it. After boot the first request runs `onSigterm`; later requests are ignored. **Changes 03a §3.12 / AD-33 (row A-1).**
+- **A5a** When a stop begins the hub arms its own hard exit: 25 s later `process.exit(1)` if still running (HA5-11: the 25 s limit no longer lives only in the launcher).
+- **A6** The service wrapper restarts the launcher on any non-zero exit after 2 s, no start limit (systemd `StartLimitIntervalSec=0`; WinSW 2.12.0's single `<onfailure action="restart" delay="2 sec"/>` repeats, `WrapperService.cs` `OnProcessCompleted`); never after `0`.
+- **A6a** **Launcher.** Installed by an installer at a fixed path with its own Node binary; nothing else changes it. Node builtins only. Modes: `run` (the service), `install`, `activate`, `cli`, `config` (A6f, A6h, A9a). `run`:
+  1. refuses to spawn while `run/restore-in-progress` exists (exit `1`);
+  2. reads `run/child.json`; if its `pid` is alive and its executable path is one of `app/*/pos-hub.exe` (Linux `app/*/bin/node`), waits up to 30 s for it to exit, then kills it (HA5-11);
+  3. picks the build (A6b, A6g), spawns `app/<v>/<node> app/<v>/hub.mjs run` (same env, `stdio: ['inherit','inherit','inherit','ipc']`), writes `run/child.json { launcher_pid, pid, version, started_at }` at once;
+  4. on its own stop signal: if no child is running (A6c wait) → exit `0` at once (HA5-20); else one IPC `stop`, never an OS signal; waits; exits with the child's code; child alive 30 s later → kill, exit `1`;
+  5. `run/ready` (hub, boot step 8: `version`, `pid`) is the ready marker, deleted before each spawn; on the first `ready` of a version the launcher writes `app/<v>/READY_ONCE` (used by I-3 step 5);
+  6. during a P2 update applies A17; otherwise relays the child's exit code, except `4` (A6g).
+- **A6b** **Which build runs.** `app/current.json` = `{ version }`. In each `app/<v>/`: `COMMITTED` = `{ at, seq }` (`seq` = 1 + the highest existing), optional `REJECTED` = `{ at, reason }` (HA5-2). A **runnable** build = folder exists, `manifest.json` parses with `os` = this OS, every file in `files` exists with its size. A **candidate** = runnable, `COMMITTED`, not `REJECTED`. Order:
+  1. during a P2 update (`switching` / `booting_new`): the build A16 / A17 name;
+  2. else `current.json`'s build, if runnable;
+  3. else the candidate with the highest `COMMITTED.seq`; `error { msg: 'current_json_fallback', chosen }`; rewrites `current.json`;
+  4. none → `error { msg: 'no_runnable_build' }`, exit `1`.
+- **A6c** **Clock sanity wait.** Before the first spawn: wall time earlier than `max(run/last-stop, manifest.built_at)` → `warn { msg: 'clock_behind' }`, poll every 5 s up to 120 s, then spawn. `run/last-stop` written when the child exits `0`, only if `run/clock-ok` is younger than 24 h; else deleted.
+- **A6d** `manifest.launcher_min`; the launcher writes `run/launcher.json { version, pid }`; `install` refuses a package needing a newer launcher (installers install their launcher first).
+- **A6e** **Folder cleanup**: delete an `app/<v>/` only if not named by `current.json`, not `from` / `to` of a non-final `update-state.json`, and not among the 2 candidates with the highest `seq`; `REJECTED` folders are kept until 2 newer candidates exist; stray `*.partial` and `*.bad` folders are deleted.
+- **A6f** **`launcher install <package dir> [--seed <json>]`** — the only code that writes app folders and pointers. Idempotent (HA5-1):
+  1. refuse (exit `2`): package `build` 0 (unless `--allow-test`, test packages only), `launcher_min` above this launcher, or `app/<version>/` exists with a **different** `commit`;
+  2. `--seed`: write `config.json` if missing (A9) through the config writer (A9a);
+  3. same version and commit already present: if the folder passes the full size + SHA-256 check → keep it (go to step 5); else if it is **not** `current.json`'s → delete it; else (current, damaged; the installer has stopped the service) → rename it to `<version>.bad`;
+  4. copy into `app/<version>.partial/` (retry a busy file up to 10 s: antivirus), fsync every file, check size + SHA-256 against the package manifest, rename to `app/<version>/` (retry 10 s);
+  5. remove `REJECTED` if present (a person chose this build again); write `COMMITTED` with a new `seq`; write `current.json` (each temp + fsync + rename + `fsyncDir`);
+  6. `host.flushVolume()` (Windows `Write-VolumeCache <drive>`; Linux `sync -f <path>`, HA5-25);
+  7. cleanup (A6e). Exit `0` ok; `2` refused; `1` failed (nothing points at a new folder).
+  Running it again after a cut at any step ends in the same state. **`launcher activate <version> --reason <text>`** (go-back, downgrade): the version must be runnable; writes `REJECTED { reason }` into the build `current.json` named, a new `COMMITTED.seq` into `<version>` (removing its `REJECTED`), `current.json`, flush.
+- **A6g** **DB ahead.** Child exits `4` → read `run/db-ahead.json`; pick the candidate (never `REJECTED`) with the highest `seq` whose `manifest.migrations_count` ≥ `user_version`; none → exit `1`, `error { msg: 'no_build_for_db', user_version }`; found → `error { msg: 'db_ahead_fallback', chosen }`, rewrite `current.json`, spawn.
+- **A6h** **Operator command** (HA5-19). `C:\Program Files\PosHub\pos-hub.cmd` (on the Administrators' `PATH`) and `/usr/bin/pos-hub` set `POS_HUB_HOME`, `POS_HUB_CONFIG` and run `launcher cli <args>`, which runs `app/<v>/<node> app/<v>/hub.mjs <args>` for the build A6b picks (the run rules, without spawning the service). CLI subcommands check `host.isHubOperator()`: `issue-admin-bootstrap` (M72, row H-2), `restore`. Secrets are prompted, never arguments (`--key-file` only for tests).
+
+### 3.3 Folder layout
+```
+Windows                                              Linux
+C:\Program Files\PosHub\                             /usr/lib/pos-hub/launcher/{node,launcher.mjs}
+  pos-hub-service.exe (WinSW 2.12.0)  .xml           /usr/bin/pos-hub
+  pos-hub.cmd                                        /etc/systemd/system/pos-hub.service
+  launcher\pos-hub-launcher.exe  launcher.mjs        /etc/systemd/system/media-posbackup.{mount,automount}
+C:\ProgramData\PosHub\               (POS_HUB_HOME)  /var/lib/pos-hub/      /etc/pos-hub/ (owner poshub)
+  config.json                                        /etc/pos-hub/config.json
+  data\hub.sqlite (-wal, -shm)  replaced-<ts>\       data/ …
+  backups\  logs\                                    backups/  (journald)
+  app\<version>\{…,COMMITTED,REJECTED,READY_ONCE}    app/<version>/ …
+  app\current.json                                   app/current.json
+  run\ready child.json boot.json launcher.json       run/ …
+      last-stop clock-ok clock-restart db-ahead.json
+      restore-in-progress restored.json
+  updates\  update-state.json (P2)                   updates/  update-state.json (P2)
+```
+- **A7** `app\<version>\`: `pos-hub.exe` (Linux `bin/node`), `hub.mjs`, `usb-child.mjs` (Linux), `node_modules\better-sqlite3\` with **only** this OS's prebuild (`prebuilds/<os>-x64.node`), `node_modules\@node-rs\argon2\` + its platform package (`argon2-win32-x64-msvc` / `argon2-linux-x64-gnu`), `db\migrations\*.sql`, `ui-kit\`, `client\dist\<app>\` for every app `client-dist.ts` serves, `manifest.json` (+ `manifest.sig` in P2). Native packages pinned by the lockfile's integrity (HA5-14).
+- **A7a** `manifest.json` = `{ version, build, commit, os, node, built_at, launcher_min, migrations_count, min_client_version, test, files: { <path>: { size, sha256 } } }`.
+- **A8** ACL (Windows): `C:\ProgramData\PosHub` inheritance off; Full SYSTEM, Administrators; Modify the service account; nothing for Users. Program Files not writable by the service account. Linux: `/var/lib/pos-hub` and **`/etc/pos-hub`** owner `poshub` `0750` (the config is replaced by temp + rename in that folder, HA5-25); `config.json` `0600`; `/usr/lib/pos-hub` root. Accepted risk: the service account can modify `app\`; the launcher is out of its reach.
+- **A9** **Seed config.** "Missing" = absent, **or** unparseable and without a `provisioned` block (then moved to `config.json.bad`, HA5-22). Seed: `cloud_base_url` `https://pos.linecard.co`, `http_port` 3000, `data_dir`, `backup_dir` = the local folders, `maintenance_hour` from the opening hours (A9c), `cors_origins` default; `min_client_version` = the manifest's. An existing config is never rewritten by an installer, except `maintenance_hour` by "Change settings" (A9c). Installers never write `advertised_host`, `guest_network_cidrs`, `provisioned`. `backup_dir` is the local folder on both hosts; the USB copy goes only to A22's volume.
+- **A9a** **Config writer** (one function, in the launcher's `config` mode and in the hub's `config/write.ts`): temp + fsync + rename + `fsyncDir` + owner-only. Used by `install --seed`, "Change settings", A24 step 7.
+- **A9b** **Firewall** (U10, HA5-16): the installer deletes the rule named `POS Hub` and adds it for `http_port` only, `profile=private,public remoteip=localsubnet`. The public status port's rule (`POS Hub guest`, `remoteip` = `guest_network_cidrs` + local subnet) is written by whoever switches `public_status` on (HPA M97, not built); until then no rule.
+- **A9c** **Opening hours** (U11, HA5-17): the installer page takes "opens at" / "closes at", rounds **outwards** to whole hours; active hours = the open period capped at 18 h ending at closing; `maintenance_hour` = 4 if 04:00–05:00 is closed, else the first full closed hour after closing. "Change settings" (installer repair mode) updates both, service stopped, through A9a.
+- **A9d** `min_client_version` in force = the higher of the config value and the running build's manifest value (HA5-18).
+- **A9e** `config/schema.ts` gains the hub-written fields of this spec (`key_card_printed_at`), so every writer keeps them (HA5-24). After a restore, fields not in the backup pair take the seed's values (`auth.*` defaults, `maintenance_hour` from this PC's seed, `public_status` off); `status_link_key` is absent until HPA M100's boot step 0 exists.
+
+### 3.4 Version identity
+- **A10** `build` positive integer, `version` = `0.<build>.0`. Part P: `package-hub.mjs <os> --build <n>` with `n` = `apps/hub/deploy/BUILD`, clean tree, `n` above the last packaged build. `--test` (HA5-14): build 1, dirty tree allowed, the running Node binary copied (no download), `manifest.test = true`; `launcher install` accepts it only with `--allow-test`. P2: `build` = `github.run_number` + the last Part P number. Dev: `0.0.0`, refused by `install`.
+
+### 3.4a Quiet state
+- **A15a** Person event = `device_id <> 'hub' OR actor_id IS NOT NULL`; `last_person_event_at` = its `recorded_at`; in memory, and at boot `SELECT recorded_at FROM events WHERE branch_id = ? AND (device_id <> 'hub' OR actor_id IS NOT NULL) ORDER BY seq DESC LIMIT 1` (`SEARCH … events_branch_seq`).
+- **A15b** `quietState(now, facts) → { ok, reason, idle_minutes }`, pure (`src/lifecycle/quiet.ts`). `facts` = `{ last_person_event_at, business_day_open, open_orders, open_shifts, local_hour, maintenance_hour }`; `open_orders` = 05's `UNBILLED` predicate (`billed_at IS NULL AND cancelled_at IS NULL AND carried_over = 0`); `open_shifts` = 05's `OPEN_SHIFTS`. First failing rule wins: (1) idle < 30 → `recent_activity`; (2) no business day open → `ok` (carried orders are parked overnight); (3) `local_hour` ≠ `maintenance_hour` → `day_open`; (4) open orders or shifts → `open_items`; (5) `ok`.
+- **A15c** `/health` (provisioned) carries `quiet`. **A15d** "idle n" = `idle_minutes ≥ n`. **A15** P2's safe window = `quiet.ok`.
+
+### 3.4b Boot progress (HA5-3)
+- **A15e** The hub writes `run/boot.json { pid, version, step, migration, at }` at each boot step and before each migration file (A9a-style atomic write). "Booting" = that `pid` is alive and `step` < 8.
+
+### 3.5 Update state machine (Part P2, carried in full)
+```
+idle ─target build > running─► downloading ─verified (A13)─► staged ─selftest 0 (A14)─► waiting_window
+  ▲      │ fail: retry next poll, max 3/day                     │ fail → failed(reason) │ quiet.ok
+  │                                                             ▼                       ▼
+  │                                                          failed ◄─ not quiet after freeze ─ switching
+  │                                                                     (exit 3, no switch)     │ backup ok, current.json→to, exit 3
+  └─ committed ◄─ ready + alive 180 s ────────────────────────────────────────────── booting_new (attempt n)
+                                                       2nd exit before ready │
+                                        ┌────────────────────────────────────┴──────────────┐
+                            only boot events since switch                       other events exist
+                                        ▼                                                    ▼
+                    rolled_back (DB restored via A24b-style replace, current.json→from)  failed_needs_human
+```
+- **A11** `update-state.json` = `{ state, from, to, build, attempt, backup_file, backup_max_seq, reason, at }`, written by A9a's method. One update at a time. The hub writes `downloading`…`booting_new`; the launcher writes attempts, `committed`, `rolled_back`, `failed_needs_human`.
+- **A12** Target from the config poll; only forward; lower `build` only with a signed `rollback: true`; same `build` other `commit` → refused.
+- **A13** Download when idle 5 or in `maintenance_hour`; archive SHA-256 = target; `manifest.sig` valid ed25519 over `manifest.json` by a key in `update/keys.ts` (two slots); manifest `os`, `version`, `build`, `commit` = target; `launcher_min` ≤ installed; every file hash. Mismatch → `failed`.
+- **A14** `selftest --db updates/selftest.sqlite` (online-backup copy): §5.8 steps 1–4 only, loads every native, exits `0` in 120 s; never listens, starts no worker, opens no socket. Copy deleted.
+- **A16** Switch: freeze listeners, ticks, workers; re-check `quiet.ok` (fails → `waiting_window`, exit `3`); encrypted pre-update backup with `max_seq`; `switching`; `launcher activate`'s pointer write without `REJECTED` (`current.json` → `to`); `booting_new` attempt 0; exit `3`. Power cut in `switching`: `current.json` = `to` → `booting_new`; = `from` → `waiting_window`.
+- **A17** Launcher: `ready` with `version = to` and alive 180 s → new `COMMITTED.seq` for `to`, `committed`; the hub then writes `HubUpdated` and runs A6e. Second exit before ready → `inspect-seq` (read-only, no migration check): `SELECT MAX(seq) FROM events WHERE branch_id = ? AND event_type NOT IN ('HubStarted','ClockAlarm')` ≤ `backup_max_seq` → replace the DB with the pre-update backup keeping `replaced-<ts>` (A24 step 6 rules), `REJECTED` on `to`, `current.json` → `from`, `rolled_back`, `from` writes `HubUpdateRolledBack`; else `failed_needs_human` (keep spawning `to`, S-4 reports).
+- **A18** No automatic rollback after `committed`; RB-6's manual path = `launcher activate` + RB-7.
+
+### 3.6 Nightly backup (D53)
+- **A19** At `maintenance_hour` (Part P `backup_time`, F-4) the hub writes a **pair** to `backups\` and, when found, to `<POSBACKUP>\pos-backups\`: `pos-<branch_id>-<YYYYMMDD>-<HHmm>.sqlite.enc` and `….config.enc` (`provisioned` incl. `branch_api_key`, `advertised_host`, `guest_network_cidrs`, `cloud_base_url`, `http_port`; never `backup_encryption_key` or `status_link_key`), AES-256-GCM with `backup_encryption_key`.
+- **A19a** The plaintext copy is made through the writer connection (`deps.db.backup()`) into `data_dir\nightly-<ts>.sqlite`, encrypted to each destination, deleted.
+- **A19b** (HA5-13) Each destination: both files written as `….enc.new`; the DB file verified (A20); then rename the config file, then the DB file (a final DB file implies its config file). Names carry the time, so a second run on a date never overwrites the first.
+- **A20** Verify in a child process (HA5-12): `hub.mjs verify-backup <file>` decrypts to `data_dir\nightly-verify-<ts>.sqlite`, `PRAGMA integrity_check` = `ok`, `MAX(seq)` ≥ the live max at start, deletes the temp file, exits `0`. The local file is checked fully; the USB file is checked by SHA-256 equality with the local one.
+- **A20a** Boot sweeps `data_dir\nightly-*`, `data_dir\restore-*`, `*.enc.new` and `*.tmp` in both destinations.
+- **A20b** Pruning per destination: keep the newest 7 pairs that have a `BackupCompleted`; never delete a file with no matching event (a restored hub's older files) unless more than 30 files are there, then oldest first.
+- **A21** `BackupCompleted { destination, file, max_seq, bytes }` / `BackupFailed { destination, reason }`.
+- **A22** `POSBACKUP` by volume label (Windows `Get-Volume`; Linux automount `/media/posbackup`); not found → `BackupFailed usb not_found`. RB-5: exFAT.
+- **A22a** **Catch-up**: newest local `BackupCompleted` older than 26 h → run at the next `quiet.ok`; older than 48 h → at idle 30.
+- **A23** **Key card** (HA5-21). Admin → Backup → choose an active LAN receipt printer → `POST /admin/commands/print-key-card { printer_id }` (admin, `manage-devices`): renders branch name, date, the key as Crockford base-32 groups **plus one check group**, and a QR; sends it directly over 03c's LAN transport (status read after, as the test print); nothing written to `print_jobs` or any table. Send failure → `409 KEY_CARD_NOT_PRINTED`. Sent → the screen asks for the **last 4 characters of the card**; `POST /admin/commands/confirm-key-card { last4 }` matches → `key_card_printed_at` in config; no match → `409 KEY_CARD_MISMATCH`. Until then admin home shows "Backup key card not printed". The check group lets the restore CLI reject a typo before any decrypt.
+- **A23a** Accepted risk (U8): drive + card = the hub's identity; RB-5: card away from the hub. Lost both → re-register the branch (L-12; Q6).
+
+### 3.6a Restore (D-3, D-4)
+- **A24** `pos-hub restore <db.enc> <config.enc>` (operator, A6h; key prompted) (HA5-5 order):
+  1. write `run/restore-in-progress { mode: 'pair', step: 1, backup_max_seq: null, backup_at, started_at }`;
+  2. stop the service through the service manager and wait for the PIDs in `run/child.json` and `run/launcher.json` to exit (60 s, else abort to step 0 and remove the marker);
+  3. check the key's check group; decrypt both into `data_dir\restore-*.partial`; `integrity_check`; the DB's `user_version` ≤ this build's `migrations_count` (`RESTORE_BUILD_TOO_OLD`); record `backup_max_seq` in the marker;
+  4. this PC's DB (if any): another `branch_id`, or the same branch with a higher `MAX(seq)` → show the branch and the number of newer events and require the person to type that number (HA5-4);
+  5. ask `OLD HUB IS OFF`;
+  6. **replace, reversibly** (HA5-4): move `hub.sqlite`, `-wal`, `-shm` (if present) into `data_dir\replaced-<ts>\`; fsync the new file; rename it into `hub.sqlite`; keep the newest 2 `replaced-*`; marker step 6;
+  7. write `config.json` (A9a): the backup's fields + this PC's seed fields (A9e) + `backup_encryption_key`; the old config moved into the same `replaced-<ts>\`; marker step 7;
+  8. `issueAdminBootstrap(tx, 'restore')` on the restored DB; print the **`http://localhost:<port>/…`** link first, then the old-address link (HA5-19);
+  9. write `run/restored.json { backup_max_seq, backup_at }`; Linux `chown` to the owner of `data_dir`;
+  10. remove the marker; start the service; print this PC's addresses and the old `advertised_host`.
+- **A24a** `pos-hub restore --pre-migrate <file>` (go-back): steps 1–3, 6, 10 with this hub's key from `config.json`; refuses (`RESTORE_NEWER_DATA { events, last_at }`) when the current DB has any event other than `HubStarted` / `ClockAlarm` with `seq` above the file's `MAX(seq)`; `--force` proceeds **and** writes `run/restored.json` (full hold, A24b).
+- **A24b** `pos-hub restore --abort`: marker step ≤ 5 → remove partial files and the marker; step ≥ 6 → move the `replaced-<ts>` set and config back, remove the marker; anything else → refuse with the step. A launcher that finds the marker logs it and exits `1` (no hub runs on a half-restored PC).
+- **A24c** **First boot after a restore**: `run/restored.json` present → after step 4 the hub writes `HubRestored { source, restored_max_seq, backup_at }`, deletes the marker.
+- **A24d** **The hold is derived from the DB** (HA5-6): held = a `HubRestored` with no later `RestoreConfirmed`. While held: 05's `nextInvoiceNumber` (row B-1) throws `RESTORE_HOLD` for **both** series, so no sale, return or reopen issues an invoice; the fiscal worker does not start; the desk shows "This hub was restored. Ask the manager to confirm before billing." (§8); admin home and Admin → Backup show the banner and **Confirm**.
+- **A24e** **Confirm** (`POST /admin/commands/confirm-restore { highest_sale_on_paper, highest_credit_on_paper }`, each a number or `null` = "none found"; admin with `close-business-day`): not held → `409 RESTORE_NOT_HELD`, no change. Held → one writer transaction: 05's `AdvanceInvoiceNumbers { reason: 'restore', floors }` with, per series, floor = `max(DB max, stored floor, paper number) + 9 999` (next number = floor + 1); `RestoreConfirmed { by, floors }`. After it commits: fiscal worker started; a backup pair made at once (A19, the new floor in the newest file); 07's `ownerSync(app).reset({ reason: 'admin', … })` (HA5-7) — offline → admin home "Owner sync: reset needed after the restore", retried every 10 min until it succeeds; its failure never touches the hold.
+- **A24f** RB-7 starts with "is the old disk readable?": yes → copy its whole `ProgramData\PosHub` (Linux `/var/lib/pos-hub` + `/etc/pos-hub`); nothing lost, no hold.
+
+### 3.7 Network address
+- **A25** Every 10 min with the host checks, `advertised_host` not in `host.listOwnIPv4()` → `advertised_host` red; two in a row → `error { msg: 'advertised_host_missing' }` + admin banner. Never rewrites the config.
+- **A25a** `POST /setup/provision`'s M58 check reads `host.listOwnIPv4()` at request time (`setup/provision.ts:162`, `lib/boot.ts:419`).
+- **A26** Tiles: Windows `Get-NetAdapter` (`Virtual` hidden; `802.3` cable; `Native 802.11` / `Wireless LAN` wifi); Linux unchanged.
+- **A26a** LAN printers need fixed IPv4. `printers_reachable`: answered green; unknown status amber; failed (or a `usb` row on Windows) red.
+
+### 3.8 Host checks and clock
+- **A30** `hostChecks()` → `[{ id, level: 'green'|'amber'|'red', detail }]`: `clock_skew`, `firewall_rule`, `network_private` (amber max), `cable_link`, `backup_volume`, `pending_reboot` (names the next closed period), `third_party_av`, `advertised_host`, `key_card`, `printers_reachable`, `owner_sync_reset`. On `/setup` and admin home; never blocks; boot + every 10 min.
+- **A31** **Clock** (HA5-8, HA5-20). Every 10 min: `branchNow()` vs OS wall clock (no cloud needed). Each config poll: both vs the response's `Date` header; a TLS error `CERT_NOT_YET_VALID` / `CERT_HAS_EXPIRED` → red "the PC's time is probably wrong".
+  - All within 60 s → green, write `run/clock-ok`.
+  - OS right, hub **behind** by ≥ 60 s → red "restart needed"; exit `3` at the next `quiet.ok`, at most once per 6 h (`run/clock-restart`).
+  - OS right, hub **ahead** (its `lastRecordedAt` > OS now): **no restart** (a restart starts ahead again, `lib/clock.ts:18`); red "The hub's clock is <n> ahead; it corrects itself at <time>"; more than 12 h → "call support". Events are never rewritten.
+  - OS wrong → red "the PC's time is wrong".
+
+---
+
+## §4. Contracts
+
+### 4.1 Consumes
+- Cloud `GET /v1/sync/config`: `Date` header (A31); P2 `hub_target`.
+- 07 hub reset `ownerSync(app).reset` (A24e).
+- 05 `nextInvoiceNumber`, `AdvanceInvoiceNumbers` (row B-1).
+
+### 4.2 Exposes
+- `/health` adds: `hub_version`, `hub_build`, `hub_os`, `quiet` (provisioned), `host_checks`, `last_backup { local_at, usb_at }`, `restore_held`. P2: `update { state, to }`.
+- `POST /admin/commands/print-key-card`, `POST /admin/commands/confirm-key-card` (A23); `POST /admin/commands/confirm-restore` (A24e).
+- P2: `GET /admin/support-bundle`; config poll query `hub_version`, `hub_os`, `update_state`, `last_backup_at`, `checks_failed`.
+
+### 4.3 Changes to other specs (task 0; owner approval where marked)
+| Row | Spec | Change |
+|---|---|---|
+| F-1 | Foundation §1; CLAUDE.md | "Hub deployment": Windows 11 service (WinSW) or systemd, running the launcher; bundled Node; no Docker. |
+| F-2 | Foundation §5.8, D53 (HA5-15) | Checklist split Linux / Windows (§7.7; Windows BIOS clock = local time); "the service starts the launcher"; `time-sync.target` Linux only; D53 as built by 10: file names with time, a local copy **and** the USB copy, a config file in the pair, verify `MAX(seq) ≥` the live max at start (writes continue during the copy), catch-up. |
+| F-3 | Foundation §5.10 | Pilot restore = A24 / A24f; replace-hub stays in 06; step 7 payload `{ source, restored_max_seq, backup_at }`. |
+| F-4 | Foundation D63 | Pilot `backup_time` = `maintenance_hour` (from opening hours, A9c). |
+| E-1 | Foundation §4.1 | Audit events of §5. |
+| H-1 | 00 HPA §3.10, M85, `/health` | Installers write the seed config (A9, A9a); `backup_dir` = local folder on both hosts; tiles A26; live addresses A25a; health fields; `key_card_printed_at` hub-written. |
+| **H-2** | 00 HPA M21, §3.10, M72 | **Owner 2026-12-18 (U8):** branch API key may reach the nightly backup only inside the AES-GCM `config.enc` (A19); backup key and `status_link_key` never. M72: on Windows `issue-admin-bootstrap` runs as an elevated Administrator (`isHubOperator`); `pos-hub restore` is a second bootstrap authority (physical access + key card). |
+| **H-3** | 00 HPA M13, §6.4 step 8, test 15, §3.10 writers (HA5-15) | Provisioning ends with `exit(3)`, restarted by the wrapper (was `exit(0)` + `Restart=always`); `provisioned.*` and `backup_encryption_key` have a second writer: `pos-hub restore` (A24 step 7). |
+| **A-1** | 03a §3.12, AD-33 (HA5-15) | The stop handler is installed before boot and also hears IPC `stop` / `disconnect` and Windows signals (A5); a hard exit 25 s after a stop begins (A5a). |
+| P-0 | 03c §3.2 | Windows hub: no `usb` printers, existing rows never forked (A3b). |
+| P-1 | 03c §3.7 | Hub-internal direct LAN send of a rendered document, status after, nothing stored (A23). |
+| **B-1** | 05 B13, numbering, `z_no` (HA5-6) | **Owner 2026-12-18 (U9):** one `nextInvoiceNumber(tx, series)` replaces the three `MAX+1` queries (`close-split.ts:402`, `return-items.ts:351`, `reopen-bill.ts:140`): next = `max(MAX(number), floor) + 1`, floors stored per series by 05's `AdvanceInvoiceNumbers { reason, floors }` event and projection; throws `RESTORE_HOLD` (409) while A24d holds. B13 "gap-free" gains: "except one gap per restore, explained by `AdvanceInvoiceNumbers`". `z_no` stays `MAX+1`: after a restore a Z number may repeat one already printed; accepted, the Z carries its business date. |
+| **O-1** | 07 | Confirm (A24e) calls the hub's existing owner-sync reset; `docs/runbooks/owner-sync.md` linked from RB-7. No cloud change. |
+
+---
+
+## §5. Data model
+- **No hub migration in 10.** (05 owns its floor projection under row B-1.) Pointer, marker and run files are files.
+- `config.json` gains hub-written `key_card_printed_at` (Unix ms), added to `config/schema.ts` (A9e).
+- **Events** (audit, v1, `packages/events`): `BackupCompleted { destination, file, max_seq, bytes }`, `BackupFailed { destination, reason }`, `HubRestored { source: 'pair' | 'pre_migrate', restored_max_seq, backup_at }`, `RestoreConfirmed { by, floors: { sale, credit } }`, `HubUpdated { from, to, build }`, `HubUpdateRolledBack { from, to, reason }`.
+- P2 cloud tables: `branch_hub_target (branch_id PK, version, build, commit, url, sha256, set_at, set_by)`; `branch_hub_status (branch_id PK, hub_os, hub_version, update_state, last_backup_at, checks_failed, seen_at)`.
+
+---
+
+## §6P. Code changes — Part P
+
+#### 6.1 Host layer (H-1…H-3)
+`src/host/` `types.ts`, `index.ts`, `linux.ts`, `win32.ts`, `win32-ps.ts`, `fake.ts`. Call sites (`ddda267`): `main.ts` (stop before boot), `config/write.ts` (`fsyncDir`, `secureFile`, A9a), `config/schema.ts` (default path, A9e fields), `lib/net.ts` (`nicKind`, `listOwnIPv4`), `lib/boot.ts:419` + `setup/provision.ts:162` (A25a), `print/commands/printer.ts` + `print/worker.ts:274` (A3b), `setup/issue-admin-bootstrap.ts:31,74` (`isHubOperator`), `app-update/cli.ts` (config path), `auth/guards.ts:161` (A9d). Lint rule A2.
+
+#### 6.2 Bundle (B-1…B-3, B-6)
+`src/lib/app-path.ts` + A3c sites; A3d; A3e (`src/cli.ts`, `src/bin/*.ts`, `package.json` scripts); A3f. `apps/hub/build.mjs` (esbuild): `src/cli.ts` → `hub.mjs`, `src/launcher/main.ts` → `launcher.mjs`, `usb-child.ts` → `usb-child.mjs`; `platform node`, `format esm`, `target node22`, `external ['better-sqlite3','@node-rs/argon2']`, `createRequire` banner, `define` for A10. `apps/hub/package-hub.mjs <os> (--build <n> | --test)`: Node binary for the target OS (nodejs.org, checked against `SHASUMS256.txt`; `--test` copies the running one), A7's natives from the installed packages (pinned by the lockfile), migrations, ui-kit, every client build; **fails** when any is missing; writes `manifest.json` → `dist/pos-hub-<version>-<os>-x64/`.
+**T0** (gate, Linux, no network): `build.mjs` + `package-hub.mjs linux --test` into a temp folder outside the checkout; unprovisioned config → `/health` `setup`, `/setup` 200, a `/ui/…` file 200; provisioned throwaway config → `ready`, `/staff/`, `/kds/` and one `/admin/…` page 200; importing `hub.mjs` with `argv[1] = hub.mjs` writes no bootstrap token; `launcher install --allow-test` twice → same state; `launcher run` spawns it.
+
+#### 6.3 Process contract and launcher (H-4…H-7)
+`main.ts`: `host.onStop` before `boot()`, A5a; `lib/boot.ts`: yield + flag check per step and per migration file (A5), `run/boot.json` (A15e), `run/ready` at step 8, `DbAheadError` → exit 4. `setup/provision.ts`: `exit(3)`. `src/launcher/` `main.ts`, `choose.ts`, `install.ts`, `activate.ts`, `clock.ts`, `cli.ts`, `config.ts`: A6a–A6h, A9a. `deploy/windows/pos-hub.cmd`, `deploy/linux/pos-hub`.
+
+#### 6.4 Service and installers (I-1…I-4)
+`deploy/windows/pos-hub-service.xml` (WinSW 2.12.0, `winsw.sha256`): `executable %ProgramFiles%\PosHub\launcher\pos-hub-launcher.exe`, `arguments "…\launcher.mjs" run`, `env POS_HUB_HOME`, `onfailure action="restart" delay="2 sec"`, `resetfailure 1 hour`, `stoptimeout 30 sec`, log roll-by-size 10 MB × 8 in `logs\`, `startmode Automatic`. **No pre-shutdown element** (WinSW 2.12.0 has none, HA5-9). The service account is set after `install` by `sc.exe config PosHub obj= "NT SERVICE\PosHub"` (S2 confirms WinSW tolerates it; else LocalSystem).
+`deploy/windows/PosHubSetup.iss` (Inno Setup, per-machine, fixed `AppId`; built on the pilot box until P2):
+1. Checks: Windows 10/11 x64 (10 → warning), RAM ≥ 4 GB, ≥ 20 GB free, SSD (warning).
+2. Page "Opening hours" (A9c).
+3. **Must succeed or abort:** stop the service if installed (wait for PIDs in `run/child.json`, `run/launcher.json`, 60 s); WinSW + XML + launcher (own Node copy) + `pos-hub.cmd` to Program Files; `launcher install <package> --seed <json>` (A6f, A9); ACL (A8); service registration + account; **`HKLM\SYSTEM\CurrentControlSet\Control\WaitToKillServiceTimeout` = `30000`** (previous value saved in the installer's settings; HA5-9); firewall (A9b).
+4. **Best-effort, logged to `logs\install.log`, shown on the last page:** network → Private (asks; amber); `powercfg` standby 0, hibernate off, USB selective suspend off, disk timeout 0; active hours (A9c); Defender exclusion `data\`, `backups\`; time zone (wizard, default the PC's); Windows Time automatic + resync.
+5. Start; open `http://localhost:<port>/setup`.
+**I-3 upgrade** (same installer on an installed PC; the only update path until P2):
+1. `GET http://127.0.0.1:<port>/health` (5 s): `status: 'setup'` → continue; `quiet.ok` → continue; not quiet → "The restaurant is working (<reason>, last activity <n> min ago). Install anyway?" (default **No**); no answer → `run/boot.json`'s PID alive (A15e) → "The hub is starting (step <n>)", wait up to 120 s and ask again; otherwise "The hub is not answering. Install anyway?" (default **Yes**).
+2. Stop; wait for `SERVICE_STOPPED` and the PIDs, 60 s, else abort, nothing changed.
+3. Launcher replaced if needed (A6d); `launcher install <package>` (A6f; the same version again repairs, HA5-1).
+4. Start; poll `/health` up to 180 s for `status` `ready` (or `setup`) and `hub_version` = new.
+5. Fail → **go-back** (HA5-3, HA5-4):
+   a. `pos-hub db-version` (read-only) → `user_version`; the old build's `migrations_count`.
+   b. Default: **No** if `app\<new>\READY_ONCE` exists (the new build served at some point), else **Yes**. Text: "The new version did not start. Go back to <old>?" plus, when a DB restore is needed, "Data written since <file time> will be kept aside, not used".
+   c. Yes → stop; `launcher activate <old> --reason install_failed` (A6f: `REJECTED` on the new build); if `user_version` > old `migrations_count`: the file = the newest `pre-migrate-<from>-*.sqlite.enc` with `from` ≤ old `migrations_count`, searched in `backup_dir` then `data_dir`; none → stop here and say so (never start the old build on a DB it refuses); found → `pos-hub restore --pre-migrate <file>` (A24a; refuses on newer data unless the person chooses `--force`); start; same check as step 4.
+Uninstall: stop + delete service, delete the `POS Hub` firewall rules, restore `WaitToKillServiceTimeout`, remove Program Files; ProgramData kept unless "Delete restaurant data" is ticked (default off) and confirmed. Reinstall over kept ProgramData = A6f's idempotent path.
+**I-4 Linux** `deploy/linux/install.sh <package dir>`: user `poshub`; `/etc/pos-hub` and `/var/lib/pos-hub` owned by `poshub` (A8); launcher to `/usr/lib/pos-hub/launcher/`; `/usr/bin/pos-hub`; `launcher install --seed` as `poshub`; `pos-hub.service`: `User=poshub`, `Environment=POS_HUB_CONFIG=/etc/pos-hub/config.json`, `Environment=POS_HUB_HOME=/var/lib/pos-hub`, `ExecStart=/usr/lib/pos-hub/launcher/node /usr/lib/pos-hub/launcher/launcher.mjs run`, `Restart=on-failure`, `RestartSec=2`, `KillMode=control-group`, `TimeoutStopSec=35`, `[Unit] StartLimitIntervalSec=0`, `After=`/`Wants=network-online.target time-sync.target`; `media-posbackup.mount` + `.automount` (`LABEL=POSBACKUP`, `/media/posbackup`, `nofail`, `uid=poshub`). Upgrade: I-3 steps 1–5 in the script.
+
+#### 6.5 Backup, key card, restore (D-1…D-4)
+`src/backup/nightly.ts` (A19–A22a), `src/backup/verify.ts` (`verify-backup` subcommand, A20), `src/backup/key-card.ts` + `print/transport/lan.ts` direct-send helper (A23, P-1), `src/backup/restore.ts` (A24–A24b), boot hook A24c, hold read A24d (`/health.restore_held`, desk banner), `POST /admin/commands/confirm-restore` (A24e; 05's `AdvanceInvoiceNumbers` built by 05 under row B-1; 07's reset).
+
+#### 6.6 Setup, host checks, quiet, clock (S-1, S-2, Q-1)
+A25–A26a, A30, A31 (setup panel, admin home, `sync/config-client.ts` `Date` header + TLS error classification); `src/lifecycle/quiet.ts` + last person event + `/health.quiet`.
+
+#### 6.7 Events E-1; P-0
+Six v1 events, schemas, registry, audit map; A3b.
+
+## §6P2. Code changes — Part P2 (carried in full)
+- **B-4** `.github/workflows/hub-release.yml` (`workflow_dispatch`, input `ref`; gates as `cloud-release.yml`: ancestor of `main`, `gate` green, no existing `hub-<sha12>`): matrix `windows-2022` + `ubuntu-24.04`; `build.mjs` + `package-hub.mjs <os> --build <run_number + last Part P>`; WinSW + Node checksums; archive; **T0 on each OS** on the unpacked archive; publish `hub-<sha12>` as a draft. **B-5** `deploy/bin/pos-hub-sign <sha12>` (laptop, 09 §7.2 key rule): download both manifests, sign ed25519, upload `manifest.sig`, publish.
+- **U-1…U-6** `src/update/`: `state.ts` (A11), `target.ts` (A12), `download.ts` (A13; streamed SHA-256, 30 min cap, restart from zero), `verify.ts` (`crypto.verify('ed25519')`), `keys.ts` (two slots), `selftest.ts` (A14; spawn + 120 s kill), `switch.ts` (A16), `worker.ts` (after boot step 8, each poll); launcher A17.
+- **S-3** `GET /admin/support-bundle` (admin, `manage-devices`) → zip: last 8 logs (Windows `logs\`; Linux `journalctl -u pos-hub -n 20000`), `/health`, host checks, `update-state.json`, `current.json`, `run/*.json`, `config.json` without `branch_api_key`, `backup_encryption_key`, `status_link_key`, `provisioned.tenant_id`, `PRAGMA quick_check` (in a child). Never the DB.
+- **S-4, C-1, C-2** poll query (§4.2); cloud migration (§5); `/v1/sync/config` returns `hub_target`, upserts `branch_hub_status`; `pos-cloud-cli set-hub-target --branch <id> --release hub-<sha12>` picks the manifest for the reported `hub_os` (refuses while unknown), verifies the signature, writes the row; `--clear`.
+- **RB-6** release + manual rollback (`launcher activate` + RB-7).
+
+---
+
+## §6L. Later
+| Item | Rule |
+|---|---|
+| L-1 tray | Tauri app on the hub PC, only `http://localhost:<port>`; Open admin, Support bundle, Restart. Signed (L-5). |
+| L-2 mDNS | `pos-hub.local` on the cable adapter; M45 allowlist; QR codes keep the IP. |
+| L-3 cloud backup | Nightly pair by presigned URL; key escrowed under a KMS key. |
+| L-4 restore UI | `/setup` "Restore from backup" with A24's checks and order. |
+| L-5 signing | OV code-signing certificate; installer, WinSW, uninstaller, tray. |
+| L-6 support session | Outbound WSS after owner approval, ≤ 60 min; replaces AnyDesk. |
+| L-7 owner health | Owner app screen from `branch_hub_status`. |
+| L-8 rings, update now | `hub_target` per ring; "Update now" skips only A15b rule 3 after a confirm, never the idle rule. |
+| L-9 Windows USB | `usb:VID_&PID_&SN_` address; `usbprint.sys` device interface via `koffi` in `usb-child-win32.mjs` (same IPC as `usb-child.ts`); `GET /admin/print/usb-devices`; spike S1 first; WinUSB / serial fallbacks. Before the first customer with USB printers. |
+| L-10 watchdog | Launcher pings `/health` every 30 s; 6 misses → stop + respawn. |
+| L-11 wrapper, SEA | Own Rust/Go wrapper (real pre-shutdown); Node SEA. |
+| L-12 replace-hub | 06: replace-hub with key rotation; stolen-hub case. |
+| L-13 cloud restore | Owner goal (2026-12-18): a destroyed hub comes back on any PC from the cloud after sign-in, no USB, no key card. Needs 06 sync, L-12, L-3. A24 stays the offline fallback. |
+
+---
+
+## §7. Cross-cutting
+
+### 7.1 Schedule (hub local time)
+| Job | When |
+|---|---|
+| Nightly backup, retention sweeper | `maintenance_hour` (from opening hours) |
+| Backup catch-up | next `quiet.ok` after 26 h; idle 30 after 48 h |
+| Clock restart (hub behind) | next `quiet.ok`, max once per 6 h |
+| Windows Update restarts | outside active hours = closed period |
+
+### 7.2 Security
+Launcher, wrapper and `pos-hub.cmd` not writable by the service account. Keys per H-2; key card never stored (A23); secrets prompted, never on a command line. PowerShell commands constant. Pilot AnyDesk: unattended access, strong password, 2FA; removed with L-6.
+
+### 7.3 Logs
+Windows: WinSW roll-by-size in `logs\`. Linux: journald. The launcher logs each spawn, exit, wait, fallback, install / activate step; the CLI logs each restore step.
+
+### 7.4 External failures
+| Failure | Behaviour |
+|---|---|
+| Power cut mid-write | WAL + FULL. |
+| Power cut during `launcher install` | Run it again: same end state (A6f). If NTFS brings back the old `current.json` after the new build migrated: exit `4` → A6g (never a `REJECTED` build). |
+| Broken build installed | I-3 step 4 detects; step 5 goes back by DB version, keeping replaced data. |
+| Launcher dies | Hub stops on `disconnect`; new launcher waits for the old PID or kills it (A6a step 2). |
+| Windows shutdown / Update restart | `WaitToKillServiceTimeout` 30 s (S2 / L5a measure); synchronous snapshot first in any case. |
+| Hub clock behind, fixed later | One restart at the next quiet time. |
+| Hub clock ahead | No restart; red with the time it self-corrects; support when > 12 h. |
+| PC clock far off | TLS date error → red. |
+| Network classified Public | Staff port still open on the local subnet. |
+| `POSBACKUP` missing | `BackupFailed usb not_found`; local pair made. |
+| Power cut during restore | Marker keeps the hub down; run again or `--abort`. |
+| Restore on the wrong PC | Refused unless the person types the newer-event count; old set kept in `replaced-*`. |
+
+### 7.5 Env vars
+`POS_HUB_HOME` (new), `POS_HUB_CONFIG` (existing, wins); both set by the service and by `pos-hub`.
+
+### 7.6 Repo layout (new)
+```
+apps/hub/build.mjs  apps/hub/package-hub.mjs  apps/hub/deploy/BUILD
+apps/hub/src/cli.ts  apps/hub/src/bin/{issue-admin-bootstrap,app-release}.ts  apps/hub/src/lib/app-path.ts
+apps/hub/src/launcher/  main.ts choose.ts install.ts activate.ts clock.ts cli.ts config.ts
+apps/hub/src/host/      types.ts index.ts linux.ts win32.ts win32-ps.ts fake.ts
+apps/hub/src/lifecycle/ quiet.ts
+apps/hub/src/backup/    nightly.ts verify.ts key-card.ts restore.ts
+apps/hub/deploy/windows/ pos-hub-service.xml PosHubSetup.iss pos-hub.cmd winsw.sha256
+apps/hub/deploy/linux/   pos-hub.service media-posbackup.mount media-posbackup.automount install.sh pos-hub
+docs/runbooks/hub-install.md  hub-restore.md
+```
+
+### 7.7 Installation checklist (Windows hub)
+BIOS: power on after AC loss; SSD; RTC battery checked; **BIOS clock = local time** (Windows' default; Linux hubs keep Foundation's UTC). Genuine Windows 11 x64. Installer last page: every "must" step green. Opening hours entered. Router: DHCP reservation for the hub, fixed IP for every printer. Hub on cable. Each printer's test print proves status. `POSBACKUP` stick (exFAT). UPS for hub, router, printers. Key card printed, last-4 confirmed, stored away from the hub. Pilot: AnyDesk.
+
+---
+
+## §8. Client contract
+Admin: host-check panel (also `/setup`), Backup section (last backups, "Print key card" with printer choice and the last-4 step, restore banner + Confirm with the two paper numbers), owner-sync reset status after a restore, version line; LAN-only printer form on Windows. **Desk** (cashier, tablets): when a command answers `409 RESTORE_HOLD`, one plain sentence "This hub was restored. Ask the manager to confirm before billing." (HA5-27), never the code. English + Urdu keys in `docs/design/handoff/00/urdu-todo.md`.
+
+## §9. Error catalogue additions
+`USB_NOT_SUPPORTED_ON_HOST` (400), `KEY_CARD_NOT_PRINTED` (409), `KEY_CARD_MISMATCH` (409), `RESTORE_NOT_HELD` (409), `RESTORE_HOLD` (409, defined by 05 row B-1). CLI exits (2): `RESTORE_HUB_RUNNING`, `RESTORE_BUILD_TOO_OLD`, `RESTORE_NEWER_DATA`.
+
+---
+
+## §10. Tests
+
+### 10.1 Automated (gate, Linux) — Part P
+| # | Test | Covers |
+|---|---|---|
+| T0 | Packaged `--test` folder outside the checkout: setup and provisioned starts, UI kit, `/staff/`, `/kds/`, an admin page; no bootstrap on import; `install` twice; `launcher run` | A3c–A3f, A7, A6f, A10 |
+| T1 | `FakeHost` drives the config writer; Windows variant never opens the folder | A9a |
+| T2 | `Get-NetAdapter` fixtures | A26 |
+| T3 | Windows: `usb` save refused; existing `usb` row never forked, red | A3b |
+| T4 | Lint: planted `process.platform` / `process.getuid` fail | A2 |
+| T5 | **Real child process**: SIGTERM, IPC `stop`, IPC `disconnect` → snapshot, exit 0; second request ignored; stop sent during a 3-step boot with blocking steps → exit 0 before listen; hard exit at 25 s | A5, A5a |
+| T6 | Provisioning exits 3 | A4 |
+| T7 | Launcher with a fake child: relays codes; one IPC `stop`; kill at 30 s; stop during the clock wait → exit 0; refuses with a restore marker; waits for / kills an old live child from `child.json`; `READY_ONCE` | A6a |
+| T8 | Clock wait; `last-stop` only with fresh `clock-ok` | A6c |
+| T9 | Build choice and install: cut after each A6f step then run again → same end; reinstall over kept data; downgrade to an existing folder; same version other commit refused; damaged current folder repaired; `activate` → `REJECTED` never chosen by rule 3 or A6g; lost `current.json` after a go-back → the old build; exit 4 → highest-seq candidate with enough migrations | A6b, A6f, A6g |
+| T13 | Backup: pair via writer connection; plaintext only in `data_dir`; `.new` + verify in a child + rename order; second run same date, failing verify → the first survives; pruning keeps unknown files; catch-up timing; boot sweep | A19–A22a |
+| T14 | Restore: each refusal; cut **and** `--abort` after each step; `replaced-*` kept; wrong branch / newer data needs the typed count; Linux ownership; localhost link; `--pre-migrate` refuses newer data, `--force` sets the hold | A24–A24b |
+| T15r | Hold: `HubRestored` once; sale, return and reopen all refused; fiscal worker held; desk sentence; Confirm with paper numbers → floors `+10 000` over the largest; Confirm twice → 409; restore of the same backup twice → numbers never repeat; backup pair right after Confirm carries the floor; owner-sync reset called once (stub cloud), offline → retried | A24c–A24e, B-1, O-1 |
+| T17 | Clock: behind → one restart at quiet, not again within 6 h; ahead → no restart, red with the time; OS wrong → red; TLS date error → red | A31 |
+| T18 | `printers_reachable` levels | A26a |
+| T21 | `quietState` table; person-event rule; carried order; boot query plan | A15a–A15d |
+| T22 | Cleanup keeps current, in-progress, 2 highest-seq candidates; `REJECTED` kept until 2 newer | A6e |
+| T23 | Key card: direct send, no table row; last-4 confirm; mismatch 409; check group catches a typo | A23 |
+| T24 | Seed config: missing / unparseable rules; `maintenance_hour` from opening hours (rounding); never `advertised_host`; firewall rule deleted then added, staff port only | A9–A9c |
+| T25 | `run/boot.json` per step and per migration; `db-version` read-only | A15e, A3e |
+
+### 10.1a Automated — Part P2
+| # | Test |
+|---|---|
+| T10 | Switch aborts when an order lands before the freeze (A16) |
+| T11 | Rollback with / without non-boot events; `REJECTED` on `to` (A17) |
+| T12 | `selftest` calls no `fetch`, `net.connect`, `listen` or worker starter (A14) |
+| T16 | Verify: bad hash, bad signature, unknown key, os / version / build / commit mismatch, `launcher_min`, downgrade without `rollback` (A12, A13) |
+| T20 | `inspect-seq` on a DB migrated past its build (A17) |
+| T26 | Support bundle holds no secret (S-3) |
+
+### 10.3 Live checks (pilot mini PC, Windows 11, pilot LAN printers)
+| # | Check |
+|---|---|
+| L1 | Install on a PC with no `C:\ProgramData\PosHub`; all "must" steps green; `/setup` answers |
+| L2 | Reboot → `ready` ≤ 90 s, nobody logged in (no disk check pending) |
+| L3 | Pull the plug with open orders → back, nothing lost, reprints marked |
+| L4 | Windows Update restarts in the closed period |
+| L5 | Stop the service → one snapshot line, exit 0, no restart |
+| L5a | With open orders, Start → Restart → snapshot + exit 0 logged before power-off (with `WaitToKillServiceTimeout` 30 s) |
+| L5b | Kill the launcher → hub stops cleanly; one hub after the restart |
+| L6 | LAN printers: status proven; paper-out → suspect reprint |
+| L7 | Clock 2 days **behind** offline → wait, start, one restart when quiet, new events right; clock 5 h **ahead** → no restart loop, red with the correction time |
+| L11 | Backup to USB; restore on a second PC with the key card; hold blocks sale and return; Confirm with a paper number; owner sync reset; tablets reconnect after moving the reservation |
+| L12 | Uninstall keeps data; reinstall the same version → runs (A6f idempotent) |
+| L13 | Upgrade while open → warning; at closing → new build runs; a build that throws at import → go-back → old runs; a build whose **second** of two migrations fails → go-back restores the right pre-migrate file → old runs; then delete `current.json` → the old build still runs |
+| L14 | Tablets, KDS, printers reconnect after every restart above |
+| L15 | Reset the router → tablets reach the hub within 2 min |
+P2: L8 update A → B when quiet; L9 broken migration → self-test fails, stays on A; L10 `hub.mjs` throws at import → launcher rolls back; L10a same after an order → `failed_needs_human`, order intact.
+
+### 10.4 Acceptance (record → test)
+| Record | Tests |
+|---|---|
+| D0 host layer | T1–T4 |
+| D1 packaging | T0, L1, L13 |
+| D2 service | T5–T9, T25, L2, L5–L5b |
+| D3 installer | T9, T24, L1, L12, L13 |
+| D5 hardening | L1, L4, L15, T17 |
+| D6 network | T2, T18, L11, L15 |
+| D7 data | T13, T14, T15r, T23, L3, L11 |
+| D8 first run | L1 |
+| D4, D9 (P2) | T10–T12, T16, T20, T26, L8–L10a |
+
+---
+
+## §11. Build order and sizes — the `apps/hub` change list
+**S** ≤ 1 day, **M** 2–3 days, **L** 4–5 days. One task per commit, TDD.
+
+**Part P (pilot) — ≈ 38 days**
+| # | Task | Size |
+|---|---|---|
+| 0 | §4.3 rows into their specs (owner approves H-2, H-3, A-1, B-1) | S |
+| 1 | Spikes S2 + S3 (list below) | S |
+| 2 | Host layer + `FakeHost` + lint (H-1, H-3) | M |
+| 3 | Call sites (H-2) + P-0 + A9d + A9e | S |
+| 4 | Stop before boot, yields, hard exit, exit codes 3 / 4, `boot.json` (H-4, H-5, A15e) | M |
+| 5 | `appPath`, entry guards out, `DbAheadError`, bundle, `package-hub.mjs` (`--test`), **T0** (B-1…B-3, B-6) | M |
+| 6 | Launcher `run`, `install`, `activate`, `cli`, `config`, clock wait, DB-ahead, child tracking (H-6, H-7) | L |
+| 7 | Events E-1 | S |
+| 8 | Nightly backup, child verify, catch-up (D-1) | M |
+| 9 | Key card direct send + last-4 (D-2, P-K) | S |
+| 10 | Restore CLI (pair, `--pre-migrate`, `--abort`), first boot, hold, Confirm (D-3, D-4); 05's `nextInvoiceNumber` / `AdvanceInvoiceNumbers` built in 05 under row B-1 (≈ M there) | L |
+| 11 | WinSW XML + Inno installer + I-3 post-check / go-back + uninstall (I-1…I-3) | L |
+| 12 | Linux install script + unit + automount + `pos-hub` (I-4) | S |
+| 13 | Tiles, live addresses, host checks, clock rules, quiet state (S-1, S-2, Q-1) | M |
+| 14 | Runbooks RB-5, RB-7 | S |
+| 15 | Live checks L1–L15 | M |
+
+**Spike list (task 1).** S2 on the mini PC: WinSW 2.12.0 accepts the account set by `sc.exe config … obj= "NT SERVICE\PosHub"`; as that account: bind the port, write ProgramData, reach the cloud, each `hostChecks()` query returns a value, write + fsync + rename on exFAT and NTFS `POSBACKUP` sticks; restart on exit 3 / 4 repeats, never after 0; WinSW stops the hub first with Ctrl+C (record), IPC `stop` stops it; Restart and a Windows Update restart with `WaitToKillServiceTimeout` = 30 000: how long the stop gets; rename onto an open `hub.sqlite` fails (A24 step 2 makes this moot, record); `Write-VolumeCache` as Administrator; DHCP lease time after service start; Windows Time step delay; BIOS keeps local time after a battery change. S3: the Windows folder packaged on Linux loads both natives under the service account; Defender holds on `app\*.partial` (the 10 s retry). Report → `docs/plans/10-spikes.md`.
+
+**Part P2 ≈ 15 days. Part L: L-9 ≈ 6 days before the first customer with USB printers.**
+
+---
+
+## §12. Definition of Done, questions
+
+### 12.1 Definition of Done (Part P)
+T0–T9, T13–T15r, T17, T18, T21–T25 green; L1–L15 done on the pilot box with dates in RB-5; §4.3 rows approved and written into their specs; RB-5, RB-7 merged; key card printed and confirmed.
+
+### 12.3 Open questions (default = what this spec builds)
+| # | Question | Default |
+|---|---|---|
+| Q3 | Cloud backup upload before L-13? | Later (L-3) |
+| Q4 | AnyDesk on the pilot hub? | Yes, until L-6 |
+| Q6 | Stolen hub before 06? | Developer re-registers the branch and restores from USB |
+| Q7 | Pilot LAN printer models? | Owner buys; the test print gate decides |
+| Q8 | WinSW pre-shutdown: registry timeout (a), WinSW 3.x pre-release (b), own wrapper (c)? | (a) — HA5-9's recommendation; reversible |
+Answered 2026-12-18: Q1 Windows; Q2 self-update in P2; Q5 time zone by wizard; U8–U11.
+
+### 12.4 Deferred until needed
+Node 24 (09); ARM mini PCs; Windows Server; multiple hubs per branch; cashier-PC print agent; cloud-side detection of two hubs with one key (06); D63's computed backup hour; the public status firewall rule (HPA M97).
+
+### 12.5 Closure
+Runs 1–4: closures recorded in each run's file and in this spec's earlier versions (git history of `docs/specs/10_*`); run 5 checked every run-4 fix (its table "Run-4 fixes, checked one by one").
+
+**Hostile run 5** (`10_Hub_Appliance_v0.5_hostile_run5.md`, REQUEST CHANGES — 0 / 9 / 13 / 5):
+| # | Sev | Fix | Where |
+|---|---|---|---|
+| HA5-1 | Major | Idempotent `install`: verify-and-keep, repair, `.bad` | A6f, T9, L12 |
+| HA5-2 | Major | `activate` writes `REJECTED` + new `seq`; never chosen by fallback or DB-ahead | A6b, A6f, A6g, T9, L13 |
+| HA5-3 | Major | Go-back by `db-version`; right pre-migrate file; `run/boot.json` | A15e, A3e, I-3 step 5, T25, L13 |
+| HA5-4 | Major | `replaced-<ts>`; newer-data refusal; typed count; default No after `READY_ONCE` | A24 steps 4, 6; A24a; A6a step 5; I-3 5b; T14 |
+| HA5-5 | Major | Marker first, service stopped, `--abort` | A24 steps 1–2, A24b, T14 |
+| HA5-6 | Major | Hold on both series via `nextInvoiceNumber`; stored floors; paper numbers; hold derived from the DB; backup after Confirm; B13 / `z_no` named | U9, A24d, A24e, B-1, T15r |
+| HA5-7 | Major | Confirm calls the hub's owner-sync reset; `close-business-day` | A24e, O-1, T15r |
+| HA5-8 | Major | Restart only when behind, once per 6 h; ahead → red, no restart; BIOS local time | A31, §7.7, T17, L7 |
+| HA5-9 | Major | No pre-shutdown element; `WaitToKillServiceTimeout` 30 s; Q8 | U3, §6.4, I-2 step 3, §7.4 |
+| HA5-10 | Minor | `setImmediate` yields; real-child T5 | A5, T5 |
+| HA5-11 | Minor | `run/child.json`; old PID waited / killed; hub's own hard exit | A5a, A6a step 2, T7 |
+| HA5-12 | Minor | Verify in a child; one full check + hash; catch-up at quiet | A20, A22a |
+| HA5-13 | Minor | `.new` + time in names + rename order; pruning keeps unknown files | A19, A19b, A20b, T13 |
+| HA5-14 | Minor | `--test` packaging; T0 checks client apps; natives from packages, lockfile-pinned | A7, A10, §6.2 |
+| HA5-15 | Minor | Rows H-3, A-1; F-2 widened | §4.3 |
+| HA5-16 | Minor | Staff port only; guest rule with M97; delete before add | U10, A9b, T24 |
+| HA5-17 | Minor | `maintenance_hour` from opening hours; rounding outwards | U11, A9c, T24 |
+| HA5-18 | Minor | `max(config, manifest)` | A9d |
+| HA5-19 | Minor | `pos-hub` command; `isHubOperator`; localhost link; prompted key | A1, A6h, A24 step 8 |
+| HA5-20 | Minor | TLS date errors; OS comparison every 10 min; stop during the wait | A31, A6a step 4, T7, T17 |
+| HA5-21 | Minor | Last-4 confirmation; check group | A23, T23 |
+| HA5-22 | Minor | Seed through the config writer; unparseable rule | A9, A9a, A6f step 2, T24 |
+| HA5-23 | Nit | P2 text carried in full | §3.5, §6P2, §10.1a |
+| HA5-24 | Nit | Schema fields; restored config defaults; `status_link_key` absent until M100 | A9e |
+| HA5-25 | Nit | `sync -f`; `/etc/pos-hub` owned by `poshub` | A6f step 6, A8 |
+| HA5-26 | Nit | `usb` rows on Windows never forked | A3b, T3 |
+| HA5-27 | Nit | Desk sentence; `DbAheadError` | §8, A3f |
+
+**Conclusion (v0.6):** every run-5 finding has a fix in the text; nothing refers to a missing version. Four rows need the owner's approval in their own specs (H-2, H-3, A-1, B-1). Ready for hostile run 6 in a fresh session.

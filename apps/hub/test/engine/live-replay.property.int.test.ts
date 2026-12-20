@@ -28,7 +28,7 @@ import { DRINKS_STATION, generateDay, type SimLine, type SimOrder, type SimStati
 import type { BranchConfig, ConfigItem, ConfigStation, ConfigStockItem, DirectoryInput, PosEvent } from '@pos/events';
 import { parseEvent } from '@pos/events';
 import { aBranchConfig } from '@pos/events/testing';
-import Database from 'better-sqlite3';
+import { openDb } from '../../src/db/connection';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startTickLoop, TICK_MS } from '../../src/alerts/tick';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
@@ -391,7 +391,7 @@ describe('03a #59: live state equals replayed state after a mixed day (property,
       scratch ??= mkdtempSync(join(tmpdir(), 'pos-live-replay-'));
       const copyPath = join(scratch, `${label}.db`);
       h.deps.db.prepare('VACUUM INTO ?').run(copyPath);
-      const copy = new Database(copyPath);
+      const copy = openDb(copyPath);
       try {
         copy.prepare('DELETE FROM engine_snapshots').run();
         const fallback = loadEngineBase(copy, BRANCH, skip);

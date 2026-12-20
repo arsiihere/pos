@@ -1,4 +1,5 @@
 import {
+  backupAlert,
   branchCard,
   cloudComposeNow,
   composeBranches,
@@ -8,6 +9,7 @@ import {
   mergeOwnerDays,
   notLiveState,
   type OwnerDayAnyVersion,
+  type OwnerLastBackupAt,
   type OwnerNames,
   type OwnerSyncFacts,
 } from '@pos/domain';
@@ -98,7 +100,8 @@ export function OWNER_SYNC_SQL(oneBranch: boolean): string {
   return `
 SELECT b.branch_id, b.hub_last_seen_at::float8 AS hub_last_seen_at, t.currency_code, s.last_push_at::float8 AS last_push_at,
        s.last_hub_time::float8 AS last_hub_time, s.open_business_day_id, s.open_as_of::float8 AS open_as_of,
-       COALESCE(s.needs_reset, false) AS needs_reset, s.stale_hub_seen_at::float8 AS stale_hub_seen_at, s.utc_offset_ms
+       COALESCE(s.needs_reset, false) AS needs_reset, s.stale_hub_seen_at::float8 AS stale_hub_seen_at, s.utc_offset_ms,
+       s.last_backup_at
   FROM branches b
   JOIN tenants t ON t.tenant_id = b.tenant_id
   LEFT JOIN branch_owner_sync s ON s.tenant_id = b.tenant_id AND s.branch_id = b.branch_id
@@ -117,6 +120,14 @@ export interface SyncRow {
   needs_reset: boolean;
   stale_hub_seen_at: number | null;
   utc_offset_ms: number | null;
+  /** v0.9.12 O-2: the latest heartbeat meta.last_backup_at; null when the hub never sent it. */
+  last_backup_at: OwnerLastBackupAt | null;
+}
+
+/** v0.9.12 O-2: the card's backup alert, on the hub clock (N-4: last_hub_time + (cloud now − last_push_at)). */
+export function cardBackupAlert(row: SyncRow, cloudNow: number): boolean {
+  if (row.last_backup_at === null || row.last_hub_time === null || row.last_push_at === null) return false;
+  return backupAlert(row.last_backup_at, cloudComposeNow(row.last_hub_time, row.last_push_at, cloudNow));
 }
 
 /** The compose inputs a sync row gives: N-4 `now`, E15′ facts, minor_per_unit (the branch currency's 10^exponent). */
@@ -313,7 +324,8 @@ export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, 
     const date = businessDate ?? dateOf.get(sync.branch_id) ?? null;
     const mine = rows.filter((r) => r.role !== 'date' && r.branch_id === sync.branch_id);
     const day = mine.filter((r) => r.role === 'target').map((r) => r.doc);
-    if (day.length === 0) return { ...branchCard(sync.branch_id, date, null, date === null ? null : weekdayOf(date), sync.last_push_at !== null), utc_offset_ms: sync.utc_offset_ms, last_push_at: sync.last_push_at };
+    const backup_alert = cardBackupAlert(sync, cloudNow); // v0.9.12 O-2
+    if (day.length === 0) return { ...branchCard(sync.branch_id, date, null, date === null ? null : weekdayOf(date), sync.last_push_at !== null), utc_offset_ms: sync.utc_offset_ms, last_push_at: sync.last_push_at, backup_alert };
     if (date === null) throw new Error('owner branches: a card with docs has a date'); // a target row carries d.date
     const ctx = composeContext(sync, cloudNow, earlierOpen(mine.filter((r) => r.role === 'target')));
     const home = composeOwnerView(
@@ -323,7 +335,7 @@ export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, 
       ctx.now,
       { earlier_hub: earlierOf(mine), minor_per_unit: ctx.minor_per_unit, sync: ctx.sync, open_as_of: ctx.open_as_of },
     ).home;
-    return { ...branchCard(sync.branch_id, date, home, weekdayOf(date), sync.last_push_at !== null), last_push_at: sync.last_push_at };
+    return { ...branchCard(sync.branch_id, date, home, weekdayOf(date), sync.last_push_at !== null), last_push_at: sync.last_push_at, backup_alert };
   });
   // Q07-65: one date only when every card with a date is on it; else null and each card names its own (v0.9.8 Q07-19:
   // a card with no date does not count)

@@ -344,6 +344,7 @@ export function branchCard(branch_id: string, business_date: string | null, home
       not_closed_earlier_hub: false,
       synced,
       last_push_at: null,
+      backup_alert: false,
     };
   }
   if (business_date === null) throw new Error('branchCard: a card with a session has a date');
@@ -365,6 +366,7 @@ export function branchCard(branch_id: string, business_date: string | null, home
     not_closed_earlier_hub: home.not_closed_earlier_hub.length > 0,
     synced,
     last_push_at: null,
+    backup_alert: false,
   };
 }
 

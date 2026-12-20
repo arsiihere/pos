@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { boot } from '../../src/lib/boot';
 import { createLogCapture } from '../helpers/log-capture';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 // ⚠️ 05 v1.0.84 QA22-1: boot runs the one-off sweep of lines a return left cooking once, after listen (step 8), with the
 // hub's deps; a throwing sweep is logged `billing.refund_sweep_failed` and the hub still boots. What the sweep closes is
@@ -53,7 +53,7 @@ function writeConfig(): string {
 
 async function bootHub(): Promise<{ text: () => string }> {
   const capture = createLogCapture();
-  const booted = await boot({
+  const booted = await bootProvisioned({
     configPath: writeConfig(),
     wallNow: () => 1_761_000_000_000,
     monoNow: () => 0,

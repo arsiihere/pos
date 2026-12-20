@@ -2,25 +2,25 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { DomainError } from '@pos/domain';
 import type { FastifyContextConfig, FastifyInstance, FastifyReply } from 'fastify';
+import { appPath } from './app-path.js';
 
-// §7.1, S39 b: the built admin-stock entry, found relative to this file (as M81 finds the UI kit).
-export const CLIENT_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-stock/', import.meta.url));
+// §7.1, S39 b: the built admin-stock entry, found through appPath (10 §3.1a A3c; as M81 finds the UI kit).
+export const CLIENT_DIST_DIR = appPath('client/dist/admin-stock/');
 // 01d task 41: the built staff entry (/staff/), served the same way.
-export const STAFF_DIST_DIR = fileURLToPath(new URL('../../../client/dist/staff/', import.meta.url));
+export const STAFF_DIST_DIR = appPath('client/dist/staff/');
 // 00 v1.9.2 §8.2 (Q-42): the built 03b KDS entry (/kds/), served the same way.
-export const KDS_DIST_DIR = fileURLToPath(new URL('../../../client/dist/kds/', import.meta.url));
+export const KDS_DIST_DIR = appPath('client/dist/kds/');
 // 00 v1.9.2 §8.2 (Q-43): the built 03b Kitchen screens and 03c Printers admin entries, served like admin-stock.
-export const ADMIN_KITCHEN_SCREENS_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-kitchen-screens/', import.meta.url));
-export const ADMIN_PRINTERS_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-printers/', import.meta.url));
+export const ADMIN_KITCHEN_SCREENS_DIST_DIR = appPath('client/dist/admin-kitchen-screens/');
+export const ADMIN_PRINTERS_DIST_DIR = appPath('client/dist/admin-printers/');
 // 05 row H-2 (00 v1.12): the built fiscal admin entry (/admin/fiscal/), served like the other admin pages.
-export const ADMIN_FISCAL_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-fiscal/', import.meta.url));
+export const ADMIN_FISCAL_DIST_DIR = appPath('client/dist/admin-fiscal/');
 // 08 v1.4 Part C §8 item 4 (00 row H-1): the built Food cost admin entry (/admin/food-cost/), served the same way.
-export const ADMIN_FOOD_COST_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-food-cost/', import.meta.url));
+export const ADMIN_FOOD_COST_DIST_DIR = appPath('client/dist/admin-food-cost/');
 // 07 §8: the Owner view page (entry admin-owner)
-export const ADMIN_OWNER_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-owner/', import.meta.url));
+export const ADMIN_OWNER_DIST_DIR = appPath('client/dist/admin-owner/');
 // S21: the same header on every file served from a build of the hub (the cloud's is this without `img-src`).
 // ⚠️ 05 v1.0.44 DB-38 (owner 2026-11-29 DESK-BUILD fix 2, item 1): `img-src 'self' blob:` — exactly what the payment-QR
 // route needs: 'self' is `GET /assets/payment-qr/:mode_id`'s own origin, and blob: only because the customer display
@@ -122,4 +122,5 @@ function load(app: FastifyInstance, dir: string): Map<string, ClientFile> {
   return files;
 }
 // ⚠️ 13 v1.1 row H-2 (00 HPA): the built Backfill customers admin entry (/admin/customers/backfill/), served the same way.
-export const ADMIN_CUSTOMERS_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-customers/', import.meta.url));
+// ⚠️ merge 2026-12-20: on 10 A3c's appPath like every other dist folder (the installed app's own folder, not import.meta.url).
+export const ADMIN_CUSTOMERS_DIST_DIR = appPath('client/dist/admin-customers/');

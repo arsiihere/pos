@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { registerAuditAction, resetAuditActions } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
 import { boot } from '../../src/lib/boot';
 import { fixedClock, T } from '../../src/lib/clock';
@@ -26,6 +26,8 @@ import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { MAPS as BILLING_AUDIT_MAPS } from '../../src/billing/audit-map';
 import { BILLING_MIGRATION, billingMigrationPath, billingTables, dropBilling0023 } from './billing-0023';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 // 05 v1.0.7 §5 (DDL), §5 "Audit refold" (04 v1.0.7 row V-3), plan §2B.5 task 6: hub migration 0023_billing.
 // The migration is the §5 SQL block verbatim (the 6a fiscal DDL included, PL-13) plus the audit checkpoint delete.
@@ -483,7 +485,7 @@ function bootDir(): { configPath: string; dbPath: string } {
 
 type Deps = Awaited<ReturnType<typeof boot>>['deps'];
 async function bootOnce(configPath: string, wall: number, body: (deps: Deps) => void = () => undefined): Promise<void> {
-  const booted = await boot({ configPath, wallNow: () => wall, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+  const booted = await bootProvisioned({ configPath, wallNow: () => wall, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud() });
   try {
     body(booted.deps);
   } finally {
@@ -564,7 +566,7 @@ describe('[05 #87 rebuild half] [04 v1.0.7 V-3] 0023 deletes the audit checkpoin
     map05ExceptBillRequested(); // the wiring check's maps (task 33); BillRequested still unmapped
     await bootOnce(configPath, WALL, (deps) => appendHistory(deps, 1)); // boot 1: BillRequested has no audit map yet
 
-    const pre = openDb(dbPath);
+    const pre = createDb(dbPath);
     toPre0023(pre);
     const before = auditRows(pre);
     const oldBillRequested = seqsOf(pre, 'BillRequested');
@@ -590,7 +592,7 @@ describe('[05 #87 rebuild half] [04 v1.0.7 V-3] 0023 deletes the audit checkpoin
       expect(auditCheckpoint(db)).toBe(db.prepare('SELECT MAX(seq) FROM events').pluck().get());
     });
 
-    const again = openDb(dbPath);
+    const again = createDb(dbPath);
     again.prepare("DELETE FROM projection_checkpoints WHERE projection = 'audit'").run(); // force a full rebuild
     again.close();
     resetAuditActions();

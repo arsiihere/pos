@@ -8,7 +8,7 @@ import { dropScratchDatabases, migrationsUpTo, scratchDatabaseAt } from '../help
 // tenants seeded before the customer and delivery keys existed, then the folder up to 0033 (0034's Rider role and Cashier grants are 0034's test).
 
 // ⚠️ Changed by 12 v1.3 (row B-1): up to 0033 only; 0034 adds Cashier and Rider grants of the same keys
-const migrationsDir = migrationsUpTo(33);
+const migrationsDir = migrationsUpTo(34);
 const T = 1_761_000_000_000;
 
 let pool: pg.Pool;
@@ -32,7 +32,7 @@ async function granted(): Promise<string[]> {
 }
 
 beforeAll(async () => {
-  ({ pool } = await scratchDatabaseAt(32));
+  ({ pool } = await scratchDatabaseAt(33));
   for (const t of ['tA', 'tB']) await q(`INSERT INTO tenants (tenant_id, name, currency_code, created_at) VALUES ($1, $1, 'PKR', $2)`, [t, T]);
   await role('tA', 'rA-own', 'Owner', 'owner');
   await role('tA', 'rA-man', 'Manager', 'manager');
@@ -48,7 +48,7 @@ afterAll(async () => {
   await dropScratchDatabases();
 }, 40_000);
 
-describe('[13 v1.0 row B-1, 12 v1.3 row B-1] cloud migration 0033_customer_delivery_grants.sql', () => {
+describe('[13 v1.0 row B-1, 12 v1.3 row B-1] cloud migration 0034_customer_delivery_grants.sql', () => {
   it('Owner gets all five, Manager all but deliver-orders, Cashier edit-customer; waiter, archived and custom roles nothing', async () => {
     expect(await granted()).toEqual([
       'rA-cash:edit-customer',

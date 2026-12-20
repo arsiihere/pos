@@ -98,6 +98,13 @@ function fakeHub(): Hub & { fetch: (url: string, init?: unknown) => Promise<unkn
       if (hub.down) return Promise.reject(new TypeError('down'));
       const request = init as { method?: string; body?: string; headers?: Record<string, string> } | undefined;
       if (url === '/health') return Promise.resolve(jsonResponse(200, {}));
+      // 10 §4.2, §8 (AD-4): the admin twin of GET /backup/status; unanswered here → no banner (an older hub)
+      if (url === '/admin/backup/status') {
+        expect(request?.headers?.['x-admin-session']).toBe('adm');
+        hub.queried.push(url);
+        const answer = hub.answers[url];
+        return Promise.resolve(answer ? answer() : jsonResponse(404, { error: { code: 'NOT_FOUND' } }));
+      }
       if (url.startsWith('/admin/queries/')) {
         expect(request?.headers?.['x-admin-session']).toBe('adm');
         hub.queried.push(url);
@@ -155,9 +162,13 @@ describe('hub admin page (M86)', () => {
     // 07 §8: plus the Owner view page, its owner-sync-status tile and the Reset owner sync route
     // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): + /admin/queries/admin-session (re-read with every list load)
     // ⚠️ Changed by 13 v1.0 (00 HPA row H-2): + the Backfill customers page link
-    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/customers/backfill/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
+    // 10 §8 A25 (task 13): + /admin/queries/hub-addresses (Change hub address)
+    // 10 §8 A23 (task 9): + print-key-card and 03c's print-config (the key card's printer choice)
+    // 10 §8 A22a, row B-2: + /admin/backup/status (the backup state banner, AD-4's admin twin)
+    // 10 §8 A24e (task 10b): + /admin/queries/restore-hold and confirm-restore
+    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/backup/status', '/admin/commands/', '/admin/commands/print-key-card', '/admin/customers/backfill/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/admin-session', '/admin/queries/devices', '/admin/queries/hub-addresses', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-config', '/admin/queries/print-queue', '/admin/queries/restore-hold', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/']);
     // ⚠️ Changed by 05a v1.0.14 (HA-7): plus set-device-profile (the admin Edit view)
-    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device', 'set-device-profile']);
+    expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'confirm-key-card', 'confirm-restore', 'force-logout-session', 'revoke-device', 'set-device-profile', 'set-hub-address']); // 10 A25: + set-hub-address; 10 A23: + confirm-key-card
   });
 
   it('[00 §8.2 M86] home: counts, kitchen screen not seen for 6 min, lockout chip; read-only admin gets no Approve; no Add a phone / Add a tablet (05a H-1)', async () => {
@@ -1010,5 +1021,402 @@ describe('hub admin page: recover admin access (05a §6.11, M-8)', () => {
     const page = await runPage(source, { store: STORE, fetch: hub.fetch });
     await page.click(page.find('recover_admin')!);
     expect(page.find('recover_admin')).toBeUndefined();
+  });
+});
+
+// 10 §8, A30, A25 (task 13): the host-check panel on admin home, the advertised_host_missing banner, and Change settings
+// → hub address (offers this PC's addresses, SetHubAddress, the "give every tablet the new address" result).
+describe('[10 §8 A30, A25] admin home: hub checks and the hub address', () => {
+  const ROWS = [
+    { id: 'clock_skew', level: 'red', detail: "the PC's time is wrong" },
+    { id: 'firewall_rule', level: 'green', detail: 'TCP 3000, Private + Public, local subnet' },
+    { id: 'advertised_host', level: 'red', detail: '192.168.10.2 is not an address of this PC (now: 192.168.10.40)' },
+  ];
+  function withHealth(health: Record<string, unknown>) {
+    const hub = fakeHub();
+    const inner = hub.fetch;
+    hub.fetch = (url: string, init?: unknown) => {
+      if (url === '/health') return Promise.resolve(jsonResponse(200, { data: health }));
+      if (url === '/admin/queries/hub-addresses') {
+        hub.queried.push(url);
+        return Promise.resolve(jsonResponse(200, { data: { advertised_host: '192.168.10.2', addresses: ['192.168.10.40'], current_missing: true } }));
+      }
+      return inner(url, init);
+    };
+    return hub;
+  }
+
+  it('lists every check with its level and detail; advertised_host_missing → a banner; Change hub address sends SetHubAddress and says what to do', async () => {
+    const source = await html();
+    const hub = withHealth({ status: 'ready', host_checks: ROWS, advertised_host_missing: true });
+    hub.answers['/admin/commands/set-hub-address'] = () => jsonResponse(200, { data: { result: { advertised_host: '192.168.10.40', devices_need_new_address: true } } });
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    const panel = page.find('host_checks')!;
+    const text = textOf(panel);
+    expect(text).toContain(EN['admin.host.checks_title']);
+    expect(text).toContain(EN['admin.host.check.clock_skew']);
+    expect(text).toContain("the PC's time is wrong");
+    expect(text).toContain(EN['admin.host.level_red']);
+    expect(text).toContain(EN['admin.host.level_green']);
+    expect(textOf(page.screen)).toContain(EN['admin.host.address_missing']);
+    await page.click(page.find('change_hub_address')!);
+    expect(hub.queried).toContain('/admin/queries/hub-addresses');
+    await page.click(page.find('hub_address_192.168.10.40')!);
+    expect(hub.sent.find((s) => s.url === '/admin/commands/set-hub-address')?.body).toMatchObject({ command_type: 'SetHubAddress', payload: { advertised_host: '192.168.10.40' } });
+    expect(textOf(page.screen)).toContain(EN['admin.host.address_changed'].replace('{host}', '192.168.10.40'));
+    expect(textOf(page.screen)).toContain('Screens can use the new address now'); // v0.22 BR-19
+    expect(textOf(page.screen)).not.toContain('restart');
+  });
+
+  it('v0.22 BR-22 (R1-5): a red backup_age_* row → a danger banner on admin home naming it; green / amber → none', async () => {
+    const source = await html();
+    const rows = [
+      { id: 'backup_age_local', level: 'green', detail: 'local: 2026-12-18 23:10' },
+      { id: 'backup_age_usb', level: 'red', detail: 'usb: never; failed: not_found' },
+    ];
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: withHealth({ status: 'ready', host_checks: rows }).fetch });
+    const red = page.findAll((el) => el.className.includes('pos-banner--danger') && el.children.some((c) => c.name === 'backup_age_red'));
+    expect(red).toHaveLength(1);
+    expect(textOf(red[0]!)).toContain(EN['admin.backup.age_red'].replace('{detail}', 'usb: never; failed: not_found'));
+    // both rows are in the panel, each with its detail
+    const panel = textOf(page.find('host_checks')!);
+    expect(panel).toContain('local: 2026-12-18 23:10');
+    expect(panel).toContain('usb: never; failed: not_found');
+    const amber = [{ id: 'backup_age_local', level: 'amber', detail: 'local: 2026-12-17 20:00' }, { id: 'backup_age_usb', level: 'green', detail: 'usb: 2026-12-18 23:10' }];
+    const page2 = await runPage(source, { store: STORE, session: SESSION, fetch: withHealth({ status: 'ready', host_checks: amber }).fetch });
+    expect(page2.findAll((el) => el.name === 'backup_age_red')).toHaveLength(0);
+    expect(EN['admin.backup.age_red']).toBe('Last backup too old or missing: {detail}. Check the USB stick, or call support');
+  });
+
+  it('no checks yet (or an older hub) → no panel; without manage-devices no Change hub address', async () => {
+    const source = await html();
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: withHealth({ status: 'ready' }).fetch });
+    expect(page.find('host_checks')).toBeUndefined();
+    const readOnly = { ...SESSION, admin_permissions: JSON.stringify({}) };
+    const page2 = await runPage(source, { store: STORE, session: readOnly, fetch: withHealth({ status: 'ready', host_checks: ROWS, advertised_host_missing: false }).fetch });
+    expect(page2.find('host_checks')).toBeDefined();
+    expect(page2.find('change_hub_address')).toBeUndefined();
+    expect(textOf(page2.screen)).not.toContain(EN['admin.host.address_missing']);
+  });
+});
+
+// 10 §8, A22a, row B-2 (05 v1.0.97 B-2): admin home's backup state banner from GET /admin/backup/status — B-2's four
+// texts; "running" is read again until it ends (then "you may switch off").
+describe('[10 §8 A22a, row B-2] admin home: the backup state banner', () => {
+  const status = (state: string, reason: string | null = null) => () => jsonResponse(200, { data: { state, reason, local_at: null, usb_at: null } });
+  const bannerText = (page: PageSandbox) => {
+    const b = page.find('backup_state');
+    return b === undefined ? null : textOf(b);
+  };
+
+  it('running → "Backup running — do not switch off the PC", read again until done → "Backup done: you may switch off"; then no more reads', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/backup/status'] = status('running');
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(bannerText(page)).toBe('Backup running — do not switch off the PC');
+    const reads = () => hub.queried.filter((u) => u === '/admin/backup/status').length;
+    const first = reads();
+    hub.answers['/admin/backup/status'] = status('done');
+    while (reads() === first && (await page.advance()));
+    expect(reads()).toBe(first + 1);
+    expect(bannerText(page)).toBe('Backup done: you may switch off');
+    const after = reads();
+    while (await page.advance());
+    expect(reads()).toBe(after);
+  });
+
+  it('local_only names the USB reason in words; failed says call support (a danger banner)', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/backup/status'] = status('local_only', 'not_found');
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(bannerText(page)).toBe('Backup saved on this PC. USB failed: no USB stick found. You may switch off and tell the manager');
+    hub.answers['/admin/backup/status'] = status('local_only', 'eio_error');
+    const page2 = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(bannerText(page2)).toBe('Backup saved on this PC. USB failed: Eio error. You may switch off and tell the manager');
+    hub.answers['/admin/backup/status'] = status('failed', 'disk_full');
+    const page3 = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(bannerText(page3)).toBe('Backup failed: do not switch off, call support');
+    expect(page3.findAll((el) => el.className.includes('pos-banner--danger') && el.children.some((c) => c.name === 'backup_state')).length).toBe(1);
+  });
+
+  it('v0.22 BR-23: due → "Backup not made since closing" (a warning, never "you may switch off")', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    hub.answers['/admin/backup/status'] = status('due');
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(bannerText(page)).toBe('Backup not made since closing');
+    expect(page.findAll((el) => el.className.includes('pos-banner--warn') && el.children.some((c) => c.name === 'backup_state')).length).toBe(1);
+  });
+
+  it('the status read refused or missing → no banner, home as before', async () => {
+    const source = await html();
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: fakeHub().fetch });
+    expect(page.find('backup_state')).toBeUndefined();
+    expect(page.find('host_checks')).toBeUndefined();
+  });
+
+  it('the four texts are B-2\'s words', () => {
+    expect(EN['admin.backup.state_running']).toBe('Backup running — do not switch off the PC');
+    expect(EN['admin.backup.state_done']).toBe('Backup done: you may switch off');
+    expect(EN['admin.backup.state_local_only']).toBe('Backup saved on this PC. USB failed: {reason}. You may switch off and tell the manager');
+    expect(EN['admin.backup.state_failed']).toBe('Backup failed: do not switch off, call support');
+  });
+});
+
+// 10 §8, A23 (task 9): admin home shows "Backup key card not printed" until the card is confirmed; the Backup section's
+// "Print key card" lists the active LAN printers, sends print-key-card, then asks for the last 4 characters
+// (ConfirmKeyCard).
+describe('[10 §8 A23] admin home: backup key card', () => {
+  const NOT_PRINTED = [{ id: 'key_card', level: 'amber', detail: 'Backup key card not printed' }];
+  const PRINTERS = [
+    { printer_id: 'P1', name: 'Desk', connection: 'lan', archived_at: null },
+    { printer_id: 'P2', name: 'Old desk', connection: 'lan', archived_at: 1 },
+    { printer_id: 'P3', name: 'Kitchen USB', connection: 'usb', archived_at: null },
+  ];
+  function withHealth(rows: unknown[]) {
+    const hub = Object.assign(fakeHub(), { rows });
+    const inner = hub.fetch;
+    hub.fetch = (url: string, init?: unknown) => {
+      if (url === '/health') return Promise.resolve(jsonResponse(200, { data: { status: 'ready', host_checks: hub.rows } }));
+      if (url === '/admin/queries/print-config') {
+        hub.queried.push(url);
+        return Promise.resolve(jsonResponse(200, { data: { printers: PRINTERS } }));
+      }
+      return inner(url, init);
+    };
+    return hub;
+  }
+
+  it('not printed → the banner; Print key card → LAN printers only → print-key-card → last 4 → ConfirmKeyCard → banner gone', async () => {
+    const source = await html();
+    const hub = withHealth(NOT_PRINTED);
+    hub.answers['/admin/commands/print-key-card'] = () => jsonResponse(200, { data: { printed: true, status: 'clean' } });
+    hub.answers['/admin/commands/confirm-key-card'] = () => {
+      hub.rows = [{ id: 'key_card', level: 'green', detail: 'printed 2026-12-18' }]; // the hub's live key_card row
+      return jsonResponse(200, { data: { result: { key_card_printed_at: 1 } } });
+    };
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_not_printed']);
+    const section = page.find('key_card')!;
+    expect(textOf(section)).toContain(EN['admin.backup.title']);
+    await page.click(page.find('print_key_card')!);
+    expect(hub.queried).toContain('/admin/queries/print-config');
+    expect(page.find('key_card_printer_P2')).toBeUndefined();
+    expect(page.find('key_card_printer_P3')).toBeUndefined();
+    await page.click(page.find('key_card_printer_P1')!);
+    expect(hub.sent.find((s) => s.url === '/admin/commands/print-key-card')?.body).toEqual({ printer_id: 'P1' });
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_last4']);
+    page.find('key_card_last4')!.value = 'ab12';
+    await page.click(page.find('key_card_confirm')!);
+    expect(hub.sent.find((s) => s.url === '/admin/commands/confirm-key-card')?.body).toMatchObject({ command_type: 'ConfirmKeyCard', payload: { last4: 'ab12' } });
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_confirmed']);
+    expect(textOf(page.screen)).not.toContain(EN['admin.backup.key_card_not_printed']);
+  });
+
+  it('not printed by the printer → says so and keeps the printer choice; a wrong last 4 → says so', async () => {
+    const source = await html();
+    const hub = withHealth(NOT_PRINTED);
+    hub.answers['/admin/commands/print-key-card'] = () => jsonResponse(409, { error: { code: 'KEY_CARD_NOT_PRINTED', details: {} } });
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch });
+    await page.click(page.find('print_key_card')!);
+    await page.click(page.find('key_card_printer_P1')!);
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_not_sent'].replace('{printer}', 'Desk'));
+    expect(page.find('key_card_last4')).toBeUndefined();
+    hub.answers['/admin/commands/print-key-card'] = () => jsonResponse(200, { data: { printed: true, status: 'clean' } });
+    hub.answers['/admin/commands/confirm-key-card'] = () => jsonResponse(409, { error: { code: 'KEY_CARD_MISMATCH', details: {} } });
+    await page.click(page.find('key_card_printer_P1')!);
+    page.find('key_card_last4')!.value = 'ZZZZ';
+    await page.click(page.find('key_card_confirm')!);
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_mismatch']);
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_not_printed']);
+  });
+
+  it('printed → no banner; without manage-devices the banner shows but no Print key card', async () => {
+    const source = await html();
+    const printed = await runPage(source, { store: STORE, session: SESSION, fetch: withHealth([{ id: 'key_card', level: 'green', detail: 'printed 2026-12-18' }]).fetch });
+    expect(textOf(printed.screen)).not.toContain(EN['admin.backup.key_card_not_printed']);
+    const readOnly = { ...SESSION, admin_permissions: JSON.stringify({}) };
+    const page = await runPage(source, { store: STORE, session: readOnly, fetch: withHealth(NOT_PRINTED).fetch });
+    expect(textOf(page.screen)).toContain(EN['admin.backup.key_card_not_printed']);
+    expect(page.find('print_key_card')).toBeUndefined();
+  });
+});
+
+// 10 v0.20 §8, A24d, A24e (task 10b): while /health says restore_held, admin home shows the restore banner (and "the old
+// numbers could not be read" when prior.unread is not empty) and, for close-business-day, the Confirm: the backup's
+// time and age, the date question when the clock is not trusted, the paper numbers, "none found" with the second
+// confirmation for an old backup or an untrusted date, and the large-number confirmation.
+describe('[10 §8 A24d A24e] admin home: restore banner and Confirm', () => {
+  const DAY = 86_400_000;
+  const MANAGER = { ...SESSION, admin_permissions: JSON.stringify({ 'manage-devices': true, 'close-business-day': true }) };
+  function restoreHub(hold: Record<string, unknown>) {
+    const hub = Object.assign(fakeHub(), { held: true, hold });
+    const inner = hub.fetch;
+    hub.fetch = (url: string, init?: unknown) => {
+      if (url === '/health') return Promise.resolve(jsonResponse(200, { data: { status: 'ready', host_checks: [], restore_held: hub.held } }));
+      if (url === '/admin/queries/restore-hold') {
+        hub.queried.push(url);
+        return Promise.resolve(jsonResponse(200, { data: hub.held ? hub.hold : { held: false } }));
+      }
+      return inner(url, init);
+    };
+    return hub;
+  }
+  const HOLD = { held: true, restore_id: 'r-1', backup_at: NOW - 6 * DAY, age_ms: 6 * DAY, days: 6, jump: 30_000, confirm_at: NOW, clock_trusted: true, old_backup: true, second_confirmation: true, unread: [] };
+  const confirmBody = (hub: ReturnType<typeof restoreHub>) => hub.sent.filter((s) => s.url === '/admin/commands/confirm-restore').map((s) => (s.body as { payload: unknown }).payload);
+
+  it('held → the banner for everyone; no Confirm without close-business-day; not held → neither', async () => {
+    const source = await html();
+    const readOnly = await runPage(source, { store: STORE, session: SESSION, fetch: restoreHub(HOLD).fetch });
+    expect(textOf(readOnly.screen)).toContain(EN['admin.restore.banner']);
+    expect(readOnly.find('restore_confirm')).toBeUndefined();
+    const free = restoreHub(HOLD);
+    free.held = false;
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: free.fetch });
+    expect(textOf(page.screen)).not.toContain(EN['admin.restore.banner']);
+    expect(page.find('restore_confirm')).toBeUndefined();
+  });
+
+  it('the backup time and age; paper numbers → ConfirmRestore; done → the next number, banner gone', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, backup_at: NOW - 2 * DAY, age_ms: 2 * DAY, days: 2, jump: 10_000, old_backup: false, second_confirmation: false });
+    hub.answers['/admin/commands/confirm-restore'] = () => {
+      hub.held = false;
+      return jsonResponse(200, { data: { result: { floors: { sale: 10_249, credit: 10_006 }, jump: 10_000, days: 2, next: { sale: 10_250, credit: 10_007 } } } });
+    };
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    const section = page.find('restore_confirm')!;
+    expect(textOf(section)).toContain(EN['admin.restore.age_days'].replace('{n}', '2'));
+    page.find('restore_sale')!.value = '250';
+    page.find('restore_credit')!.value = '7';
+    await page.click(page.find('restore_go')!);
+    expect(confirmBody(hub)).toEqual([{ highest_sale_on_paper: 250, highest_credit_on_paper: 7, none_found_confirmed: false, old_backup_confirmed: false, confirm_large: false }]);
+    expect(textOf(page.screen)).toContain(EN['admin.restore.confirmed'].replace('{n}', '10250'));
+    expect(textOf(page.screen)).not.toContain(EN['admin.restore.banner']);
+  });
+
+  it('v0.21 BR-16: one series found, the other none → the button reads "Confirm (an empty box = none found)"', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, backup_at: NOW - 2 * DAY, age_ms: 2 * DAY, days: 2, jump: 10_000, old_backup: false, second_confirmation: false });
+    hub.answers['/admin/commands/confirm-restore'] = () => jsonResponse(200, { data: { result: { floors: { sale: 10_249, credit: 10_000 }, jump: 10_000, days: 2, next: { sale: 10_250, credit: 10_001 } } } });
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    const button = page.find('restore_none')!;
+    expect(textOf(button)).toBe('Confirm (an empty box = none found)');
+    page.find('restore_sale')!.value = '250';
+    await page.click(button);
+    expect(confirmBody(hub)).toEqual([{ highest_sale_on_paper: 250, highest_credit_on_paper: null, none_found_confirmed: true, old_backup_confirmed: false, confirm_large: false }]);
+  });
+
+  it('old backup + "none found" → the second confirmation naming the age → old_backup_confirmed', async () => {
+    const source = await html();
+    const hub = restoreHub(HOLD);
+    hub.answers['/admin/commands/confirm-restore'] = () => jsonResponse(200, { data: { result: { floors: { sale: 30_002, credit: 29_999 }, jump: 30_000, days: 6, next: { sale: 30_003, credit: 30_000 } } } });
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    await page.click(page.find('restore_none')!);
+    expect(confirmBody(hub)).toEqual([]);
+    expect(textOf(page.screen)).toContain(EN['admin.restore.second_old'].replace('{n}', '6'));
+    await page.click(page.find('restore_second')!);
+    expect(confirmBody(hub)).toEqual([{ highest_sale_on_paper: null, highest_credit_on_paper: null, none_found_confirmed: true, old_backup_confirmed: true, confirm_large: false }]);
+  });
+
+  it('the clock not trusted → the date question first; No → the fix text and no Confirm; Yes → the form, "none found" asks twice', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, backup_at: NOW - DAY, age_ms: DAY, days: 1, jump: 10_000, old_backup: false, clock_trusted: false, second_confirmation: true });
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    expect(page.find('restore_date_question')).toBeDefined();
+    expect(page.find('restore_go')).toBeUndefined();
+    await page.click(page.find('restore_date_no')!);
+    expect(textOf(page.screen)).toContain(EN['admin.restore.date_fix']);
+    expect(page.find('restore_go')).toBeUndefined();
+    const again = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    await again.click(again.find('restore_date_yes')!);
+    await again.click(again.find('restore_none')!);
+    expect(textOf(again.screen)).toContain(EN['admin.restore.second_clock']);
+    expect(again.find('restore_second')).toBeDefined();
+  });
+
+  it('v0.23 BR-34: the clock not trusted → after the date question the screen names the bigger jump; a trusted clock shows no such line', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, backup_at: NOW - DAY, age_ms: DAY, days: 1, jump: 60_008, old_backup: false, clock_trusted: false, second_confirmation: true });
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    await page.click(page.find('restore_date_yes')!);
+    expect(textOf(page.find('restore_confirm')!)).toContain(EN['admin.restore.jump_untrusted'].replace('{n}', '60008'));
+    const fine = await runPage(source, { store: STORE, session: MANAGER, fetch: restoreHub({ ...HOLD, old_backup: false, second_confirmation: false }).fetch });
+    expect(textOf(fine.find('restore_confirm')!)).not.toContain(EN['admin.restore.jump_untrusted'].split('{n}')[0]!);
+  });
+
+  it('v0.23 BR-40: a 422 confirm_large caused only by a damaged restores.json → its own text (not "check the number"), then confirm_large', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, old_backup: false, second_confirmation: false });
+    let calls = 0;
+    hub.answers['/admin/commands/confirm-restore'] = () => {
+      calls += 1;
+      return calls === 1
+        ? jsonResponse(422, { error: { code: 'RESTORE_CONFIRMATION_REQUIRED', details: { needed: 'confirm_large', days: 6, jump: 30_000, clock_trusted: true, record_damaged: true } } })
+        : jsonResponse(200, { data: { result: { floors: { sale: 59_999, credit: 29_999 }, jump: 30_000, days: 6, next: { sale: 60_000, credit: 30_000 } } } });
+    };
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    await page.click(page.find('restore_none')!);
+    expect(textOf(page.screen)).toContain(EN['admin.restore.record_damaged']);
+    expect(EN['admin.restore.record_damaged']).toBe("The PC's restore record is damaged: the numbers jump higher. Confirm to go on.");
+    expect(textOf(page.screen)).not.toContain(EN['admin.restore.large']);
+    await page.click(page.find('restore_large')!);
+    expect(confirmBody(hub)).toEqual([
+      { highest_sale_on_paper: null, highest_credit_on_paper: null, none_found_confirmed: true, old_backup_confirmed: false, confirm_large: false },
+      { highest_sale_on_paper: null, highest_credit_on_paper: null, none_found_confirmed: true, old_backup_confirmed: false, confirm_large: true },
+    ]);
+    expect(textOf(page.screen)).toContain(EN['admin.restore.confirmed'].replace('{n}', '60000'));
+  });
+
+  it('a number far above the jump → the large-number confirmation → confirm_large; unread prior → the extra banner', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, old_backup: false, second_confirmation: false, unread: ['data-old'] });
+    let calls = 0;
+    hub.answers['/admin/commands/confirm-restore'] = () => {
+      calls += 1;
+      return calls === 1
+        ? jsonResponse(422, { error: { code: 'RESTORE_CONFIRMATION_REQUIRED', details: { needed: 'confirm_large', days: 6, jump: 30_000, clock_trusted: true } } })
+        : jsonResponse(200, { data: { result: { floors: { sale: 99_999 + 29_999, credit: 29_999 }, jump: 30_000, days: 6, next: { sale: 129_999, credit: 30_000 } } } });
+    };
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    expect(textOf(page.screen)).toContain(EN['admin.restore.unread']);
+    page.find('restore_sale')!.value = '99999';
+    page.find('restore_credit')!.value = '1';
+    await page.click(page.find('restore_go')!);
+    expect(textOf(page.screen)).toContain(EN['admin.restore.large']);
+    await page.click(page.find('restore_large')!);
+    expect(confirmBody(hub).map((p) => (p as { confirm_large: boolean }).confirm_large)).toEqual([false, true]);
+  });
+
+  it('10 v0.21 §9: the screen reads `needed` of 422 RESTORE_CONFIRMATION_REQUIRED (old backup → the second confirmation; anything else → its sentence); a 400 never steers it', async () => {
+    const source = await html();
+    const hub = restoreHub({ ...HOLD, old_backup: false, second_confirmation: false });
+    const answers = [
+      jsonResponse(422, { error: { code: 'RESTORE_CONFIRMATION_REQUIRED', details: { needed: 'old_backup_confirmed', days: 6, jump: 30_000, clock_trusted: false } } }),
+      jsonResponse(200, { data: { result: { floors: { sale: 30_002, credit: 29_999 }, jump: 30_000, days: 6, next: { sale: 30_003, credit: 30_000 } } } }),
+    ];
+    hub.answers['/admin/commands/confirm-restore'] = () => answers.shift()!;
+    const page = await runPage(source, { store: STORE, session: MANAGER, fetch: hub.fetch });
+    await page.click(page.find('restore_none')!);
+    expect(page.find('restore_second')).toBeDefined();
+    await page.click(page.find('restore_second')!);
+    expect(confirmBody(hub).map((p) => (p as { old_backup_confirmed: boolean }).old_backup_confirmed)).toEqual([false, true]);
+
+    const other = restoreHub({ ...HOLD, old_backup: false, second_confirmation: false });
+    const replies = [
+      jsonResponse(400, { error: { code: 'VALIDATION_FAILED', details: { field: 'confirm_large', issues: [] } } }),
+      jsonResponse(422, { error: { code: 'RESTORE_CONFIRMATION_REQUIRED', details: { needed: 'none_found_confirmed', days: 6, jump: 30_000, clock_trusted: true } } }),
+    ];
+    other.answers['/admin/commands/confirm-restore'] = () => replies.shift()!;
+    const p2 = await runPage(source, { store: STORE, session: MANAGER, fetch: other.fetch });
+    p2.find('restore_sale')!.value = '99999';
+    p2.find('restore_credit')!.value = '1';
+    await p2.click(p2.find('restore_go')!);
+    expect(p2.find('restore_large')).toBeUndefined();
+    expect(textOf(p2.screen)).toContain(EN['errors.VALIDATION_FAILED']);
+    await p2.click(p2.find('restore_go')!);
+    expect(textOf(p2.screen)).toContain(EN['errors.RESTORE_CONFIRMATION_REQUIRED']);
   });
 });

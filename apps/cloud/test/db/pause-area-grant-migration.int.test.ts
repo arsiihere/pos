@@ -4,7 +4,7 @@ import { migrate } from '../../src/db/migrate';
 import { fixedClock } from '../../src/lib/clock';
 import { dropScratchDatabases, migrationsUpTo, scratchDatabaseAt } from '../helpers/scratch-db';
 
-// ⚠️ 12 v1.5 row DR-5 (01b v1.21): cloud 0035 grants `pause-delivery-area` to the active default Owner and Manager of
+// ⚠️ 12 v1.5 row DR-5 (01b v1.21): cloud 0036 grants `pause-delivery-area` to the active default Owner and Manager of
 // tenants seeded before the key existed; Cashier, archived and custom roles get nothing; directory_version + 1 once.
 const T = 1_761_000_000_000;
 let pool: pg.Pool;
@@ -18,7 +18,7 @@ async function versions(): Promise<Record<string, number>> {
 }
 
 beforeAll(async () => {
-  ({ pool } = await scratchDatabaseAt(34));
+  ({ pool } = await scratchDatabaseAt(35));
   for (const t of ['tA', 'tB']) await q(`INSERT INTO tenants (tenant_id, name, currency_code, created_at) VALUES ($1, $1, 'PKR', $2)`, [t, T]);
   await role('tA', 'rA-own', 'Owner', 'owner');
   await role('tA', 'rA-man', 'Manager', 'manager');
@@ -26,14 +26,14 @@ beforeAll(async () => {
   await role('tB', 'rB-man', 'Old manager', 'manager', T);
   await role('tB', 'rB-custom', 'Manager', null);
   before = await versions();
-  await migrate(pool, migrationsUpTo(35), fixedClock(T));
+  await migrate(pool, migrationsUpTo(36), fixedClock(T));
 }, 40_000);
 
 afterAll(async () => {
   await dropScratchDatabases();
 }, 40_000);
 
-describe('[12 v1.5 DR-5] cloud migration 0035: pause-delivery-area grants', () => {
+describe('[12 v1.5 DR-5] cloud migration 0036: pause-delivery-area grants', () => {
   it('Owner and Manager get it, allowed, branch; nobody else; version +1 for tA only', async () => {
     const { rows } = await q(`SELECT role_id, grant_type, scope FROM role_permissions WHERE permission = 'pause-delivery-area' ORDER BY role_id`);
     expect(rows).toEqual([

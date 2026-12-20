@@ -42,6 +42,8 @@ jobs:
       - run: pnpm -w lint
       - name: shellcheck the cloud box scripts (09 §6.9, T7; preinstalled on ubuntu-24.04)
         run: shellcheck apps/cloud/deploy/bin/* apps/cloud/deploy/laptop/pos-backup-pull apps/cloud/deploy/setup.sh
+      - name: shellcheck the Linux hub installer (10 §6.4 I-4, plan task 12; preinstalled on ubuntu-24.04)
+        run: shellcheck apps/hub/deploy/linux/install.sh apps/hub/deploy/linux/pos-hub
 
   test-hub:
     name: test hub (${{ matrix.shard }})
@@ -61,6 +63,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @pos/client build
       - run: pnpm exec vitest run --project @pos/hub --shard=${{ matrix.shard }}
+      # 10 A24-L (T14 "Linux worker uid"): the row needs root (real chown, worker under another uid); the runner is not
+      # root, so the normal run leaves it out (it.runIf). One step on shard 1 runs exactly that row as root.
+      - name: T14 Linux worker uid as root (10 A24-L)
+        if: matrix.shard == '1/2'
+        # the worker runs as `nobody` and loads tsx from the checkout: the runner's home (0750) must be traversable
+        run: |
+          chmod o+x "$HOME" "$HOME/work" "$HOME/work/pos"
+          sudo -E env "PATH=$PATH" TMPDIR=/dev/shm pnpm exec vitest run --project @pos/hub apps/hub/test/restore/t14-rows.int.test.ts -t 'Linux worker uid'
 
   test-cloud:
     name: test cloud

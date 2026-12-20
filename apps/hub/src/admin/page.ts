@@ -2,6 +2,8 @@ import { adminEndedLine, adminIdleNote, deviceKindLine, SCREEN_KEYS, screenLabel
 import { encodeCrockford128 } from '../auth/pair-page.js';
 import { signInClient } from '../auth/signin-client.js';
 import { globalStateClient } from '../lib/global-state.js';
+import { hostChecksClient } from '../lifecycle/host-checks-client.js';
+import { KEY_CARD_NOT_PRINTED } from '../lifecycle/host-checks.js';
 import { clientPrelude, pageHead, scriptJson } from '../lib/page.js';
 
 // 00-S16 … S20 and D01 … D03 (docs/design/handoff/00/00-design.md §1), M86: the hub admin home and its shell.
@@ -33,7 +35,7 @@ const KDS_SILENT_MS = 120000; // Q8: a kitchen screen unseen for 2 min gets a wa
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // ⚠️ 05a v1.0.14 HA-8: every SCREEN_KEYS key, through screenLabelKey (was a hand list missing the 7th key, QA27 #5)
 const SCREEN_KEY = ${scriptJson(Object.fromEntries(SCREEN_KEYS.map((key) => [key, screenLabelKey(key)])))};
-const state = { editing: null, recovery: false, auth: null, deviceId: null, data: {}, tiles: {}, loadedAt: null, offline: false, notice: null, showRemoved: false, devicesWithRemoved: false, removedCount: null, lockoutsOpen: false, stopReconnect: null };
+const state = { health: null, addresses: null, addressNotice: null, editing: null, recovery: false, auth: null, deviceId: null, data: {}, tiles: {}, loadedAt: null, offline: false, notice: null, showRemoved: false, devicesWithRemoved: false, removedCount: null, lockoutsOpen: false, stopReconnect: null, backup: null, backupTimer: null };
 function phone() {
   return typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
 }
@@ -381,6 +383,301 @@ function otherLinks(className) {
   return links;
 }
 // Each tile reads its query once when home opens; a 404 / 403 / no answer → the tile without a status line.
+// 10 §8, A30, A25: the hub checks and the address banner come from /health (not a guest here: full fields)
+async function loadHealth() {
+  try {
+    const res = await call('/health', { cache: 'no-store' });
+    state.health = res.status === 200 && res.body.data ? res.body.data : null;
+  } catch {
+    state.health = null;
+  }
+}
+// 10 §8, A22a, row B-2 (05 v1.0.97 B-2): the backup state banner from GET /admin/backup/status (AD-4's admin twin);
+// "running" is read again every 3 s while home is open, until it ends; a refused or missing read → no banner
+const BACKUP_READ_MS = 3000;
+async function loadBackup() {
+  try {
+    const res = await call('/admin/backup/status', { headers: headers(), cache: 'no-store' });
+    state.backup = res.status === 200 && res.body.data ? res.body.data : null;
+  } catch {
+    state.backup = null;
+  }
+}
+function watchBackup() {
+  if (state.backupTimer || !state.backup || state.backup.state !== 'running') return;
+  state.backupTimer = setTimeout(async () => {
+    state.backupTimer = null;
+    if (view() !== 'home') return;
+    await loadBackup();
+    if (view() === 'home') paint();
+    watchBackup();
+  }, BACKUP_READ_MS);
+}
+function backupReason(code) {
+  const key = 'admin.backup.r.' + (code || 'unknown');
+  if (Object.prototype.hasOwnProperty.call(T, key)) return t(key);
+  const words = String(code || 'unknown');
+  return words.charAt(0).toUpperCase() + words.slice(1).replace(/_/g, ' ');
+}
+function backupBanner() {
+  const b = state.backup;
+  if (!b) return null;
+  if (b.state === 'running') return banner('warn', t('admin.backup.state_running'), '', 'backup_state', 'clock');
+  if (b.state === 'done') return banner('ok', t('admin.backup.state_done'), '', 'backup_state');
+  if (b.state === 'due') return banner('warn', t('admin.backup.state_due'), '', 'backup_state', 'alert');
+  if (b.state === 'local_only') return banner('warn', t('admin.backup.state_local_only', { reason: backupReason(b.reason) }), '', 'backup_state', 'alert');
+  return banner('danger', t('admin.backup.state_failed'), '', 'backup_state');
+}
+function backupAgeRed() {
+  const rows = state.health && Array.isArray(state.health.host_checks) ? state.health.host_checks : [];
+  return rows.filter((row) => typeof row.id === 'string' && row.id.indexOf('backup_age_') === 0 && row.level === 'red');
+}
+${hostChecksClient()}
+function hostChecksPanel() {
+  const rows = state.health && Array.isArray(state.health.host_checks) ? state.health.host_checks : [];
+  if (rows.length === 0) return null;
+  const box = node('section', 'pos-admin__section');
+  box.name = 'host_checks';
+  box.appendChild(node('h2', 'heading', t('admin.host.checks_title')));
+  for (const line of hostCheckLines(rows)) box.appendChild(line);
+  if (can('manage-devices')) box.appendChild(hubAddressControl());
+  return box;
+}
+function hubAddressControl() {
+  const box = node('div', '');
+  if (state.addressNotice) box.appendChild(banner('ok', state.addressNotice));
+  if (state.addresses === null) {
+    const open = button(t('admin.host.change_address'), '', 'reload', async () => {
+      const res = await call('/admin/queries/hub-addresses', { headers: headers() }).catch(() => null);
+      state.addresses = res && res.status === 200 ? res.body.data.addresses : [];
+      paint();
+    });
+    open.name = 'change_hub_address';
+    box.appendChild(open);
+    return box;
+  }
+  box.appendChild(node('p', 'caption', t(state.addresses.length === 0 ? 'admin.host.no_addresses' : 'admin.host.choose_address')));
+  for (const address of state.addresses) {
+    const pick = button(address, '', null, async () => {
+      setBusy(pick, true);
+      const done = await command('set-hub-address', 'SetHubAddress', { advertised_host: address });
+      setBusy(pick, false);
+      if (done === null) return;
+      state.addresses = null;
+      state.addressNotice = t('admin.host.address_changed', { host: done.result.advertised_host });
+      await loadHealth();
+      paint();
+    });
+    pick.name = 'hub_address_' + address;
+    box.appendChild(pick);
+  }
+  return box;
+}
+// 10 §8, A23: "Backup key card not printed" while /health's key_card row says so (and not confirmed in this tab)
+function keyCardNotPrinted() {
+  if (state.keyCard && state.keyCard.confirmed) return false;
+  const rows = state.health && Array.isArray(state.health.host_checks) ? state.health.host_checks : [];
+  const row = rows.find((r) => r.id === 'key_card');
+  return Boolean(row) && row.detail === ${JSON.stringify(KEY_CARD_NOT_PRINTED)};
+}
+// 10 §8, A23: Backup → Print key card: an active LAN printer (03c's print-config), print-key-card (sent straight to it,
+// nothing stored), then the last 4 characters of the card (ConfirmKeyCard).
+function keyCardSection() {
+  const k = state.keyCard || (state.keyCard = { printers: null, sent: false, notice: null, error: null, confirmed: false });
+  const box = node('section', 'pos-admin__section');
+  box.name = 'key_card';
+  box.appendChild(node('h2', 'heading', t('admin.backup.title')));
+  if (k.notice) box.appendChild(banner('ok', k.notice));
+  if (k.error) box.appendChild(banner('danger', k.error));
+  if (k.sent) {
+    const input = node('input', 'pos-input');
+    input.name = 'key_card_last4';
+    input.setAttribute('maxlength', '4');
+    input.setAttribute('autocomplete', 'off');
+    box.appendChild(node('p', 'caption', t('admin.backup.key_card_last4')));
+    box.appendChild(input);
+    const ok = button(t('admin.backup.key_card_confirm'), 'pos-btn--primary', 'check', async () => {
+      setBusy(ok, true);
+      const done = await command('confirm-key-card', 'ConfirmKeyCard', { last4: input.value });
+      setBusy(ok, false);
+      if (done === null) return;
+      if (done.error) {
+        k.error = done.error.code === 'KEY_CARD_MISMATCH' ? t('admin.backup.key_card_mismatch') : errorText(done.error);
+        paint();
+        return;
+      }
+      state.keyCard = { printers: null, sent: false, notice: t('admin.backup.key_card_confirmed'), error: null, confirmed: true };
+      await loadHealth();
+      paint();
+    });
+    ok.name = 'key_card_confirm';
+    box.appendChild(ok);
+    return box;
+  }
+  if (k.printers === null) {
+    const open = button(t('admin.backup.print_key_card'), '', 'printer', async () => {
+      const res = await call('/admin/queries/print-config', { headers: headers() }).catch(() => null);
+      const all = res && res.status === 200 && res.body.data && Array.isArray(res.body.data.printers) ? res.body.data.printers : [];
+      k.printers = all.filter((p) => p.connection === 'lan' && p.archived_at === null);
+      k.notice = null;
+      k.error = null;
+      paint();
+    });
+    open.name = 'print_key_card';
+    box.appendChild(open);
+    return box;
+  }
+  box.appendChild(node('p', 'caption', t(k.printers.length === 0 ? 'admin.backup.no_lan_printer' : 'admin.backup.choose_printer')));
+  for (const p of k.printers) {
+    const pick = button(p.name, '', 'printer', async () => {
+      setBusy(pick, true);
+      let res = null;
+      try {
+        res = await call('/admin/commands/print-key-card', { method: 'POST', headers: headers(), body: JSON.stringify({ printer_id: p.printer_id }) });
+      } catch {
+        setOffline(true);
+      }
+      setBusy(pick, false);
+      if (res !== null && res.status === 200) {
+        k.sent = true;
+        k.error = null;
+      } else if (res !== null) {
+        const error = res.body.error || { code: 'INTERNAL_ERROR' };
+        if (error.code === 'ADMIN_SESSION_REQUIRED') return sessionGone(error);
+        k.error = error.code === 'KEY_CARD_NOT_PRINTED' ? t('admin.backup.key_card_not_sent', { printer: p.name }) : errorText(error);
+      }
+      paint();
+    });
+    pick.name = 'key_card_printer_' + p.printer_id;
+    box.appendChild(pick);
+  }
+  return box;
+}
+// 10 §8, A24d, A24e (task 10b): the restore hold. /health.restore_held → the banner on admin home; with
+// close-business-day the Confirm (GET /admin/queries/restore-hold for the backup's time and age, the date question
+// and the second confirmation; ConfirmRestore with the two paper numbers).
+async function loadRestore() {
+  state.restore = state.restore || { view: null, dateOk: null, step: null, notice: null, error: null, large: false };
+  if (!(state.health && state.health.restore_held === true) || !can('close-business-day')) {
+    state.restore.view = null;
+    return;
+  }
+  const res = await call('/admin/queries/restore-hold', { headers: headers() }).catch(() => null);
+  state.restore.view = res && res.status === 200 && res.body.data && res.body.data.held === true ? res.body.data : null;
+}
+function restoreHeld() {
+  return Boolean(state.health && state.health.restore_held === true);
+}
+function restoreAge(v) {
+  const h = Math.floor(v.age_ms / 3600000);
+  return h < 24 ? t('admin.restore.age_hours', { n: h }) : t('admin.restore.age_days', { n: Math.floor(h / 24) });
+}
+function restoreSection() {
+  const r = state.restore;
+  const v = r.view;
+  const box = node('section', 'pos-admin__section');
+  box.name = 'restore_confirm';
+  box.appendChild(node('h2', 'heading', t('admin.restore.title')));
+  const d = new Date(v.backup_at);
+  box.appendChild(node('p', '', t('admin.restore.backup_at', { date: d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear(), time: hhmm(v.backup_at), age: restoreAge(v) })));
+  if (r.error) box.appendChild(banner('danger', r.error));
+  if (!v.clock_trusted && r.dateOk !== true) {
+    const today = new Date(v.confirm_at);
+    const q = node('p', '', t('admin.restore.date_question', { date: today.getDate() + ' ' + MONTHS[today.getMonth()] + ' ' + today.getFullYear() }));
+    q.name = 'restore_date_question';
+    box.appendChild(q);
+    if (r.dateOk === false) {
+      box.appendChild(banner('warn', t('admin.restore.date_fix')));
+      return box;
+    }
+    const yes = button(t('admin.restore.date_yes'), 'pos-btn--primary', 'check', () => { r.dateOk = true; paint(); });
+    yes.name = 'restore_date_yes';
+    const no = button(t('admin.restore.date_no'), '', '', () => { r.dateOk = false; paint(); });
+    no.name = 'restore_date_no';
+    box.appendChild(yes);
+    box.appendChild(no);
+    return box;
+  }
+  const send = async (b, o) => {
+    const read = (name) => {
+      const raw = String(r.inputs[name].value || '').trim();
+      return raw === '' ? null : /^[0-9]+$/.test(raw) && Number(raw) > 0 ? Number(raw) : undefined;
+    };
+    const sale = read('sale');
+    const credit = read('credit');
+    if (sale === undefined || credit === undefined || (!o.none && (sale === null || credit === null))) {
+      r.error = t('admin.restore.number_invalid');
+      return paint();
+    }
+    const payload = { highest_sale_on_paper: sale, highest_credit_on_paper: credit, none_found_confirmed: o.none, old_backup_confirmed: o.second === true, confirm_large: o.large === true };
+    setBusy(b, true);
+    const done = await command('confirm-restore', 'ConfirmRestore', payload);
+    setBusy(b, false);
+    if (done === null) return;
+    if (done.error) {
+      // 10 v0.21 §9: 422 RESTORE_CONFIRMATION_REQUIRED names the missing confirmation in needed
+      const needed = done.error.code === 'RESTORE_CONFIRMATION_REQUIRED' && done.error.details ? done.error.details.needed : null;
+      if (needed === 'confirm_large') {
+        // 10 v0.23 BR-40: caused only by a damaged restores.json → its own text
+        r.step = { large: true, damaged: done.error.details.record_damaged === true, payload: o };
+        r.error = null;
+      } else if (needed === 'old_backup_confirmed') {
+        r.step = { second: true, payload: o };
+        r.error = null;
+      } else r.error = done.error.code === 'RESTORE_NOT_HELD' ? t('errors.RESTORE_NOT_HELD') : errorText(done.error);
+      return paint();
+    }
+    r.view = null;
+    r.step = null;
+    r.error = null;
+    r.notice = t('admin.restore.confirmed', { n: done.result.next.sale });
+    await loadHealth();
+    paint();
+  };
+  r.inputs = r.inputs || {};
+  // 10 v0.23 BR-34: without a fresh clock-ok the jump is 50 000 bigger; the screen names it
+  if (!v.clock_trusted) box.appendChild(node('p', '', t('admin.restore.jump_untrusted', { n: v.jump })));
+  box.appendChild(node('p', 'caption', t('admin.restore.paper_help')));
+  for (const [name, key] of [['sale', 'admin.restore.sale_number'], ['credit', 'admin.restore.credit_number']]) {
+    const old = r.inputs[name];
+    const input = node('input', 'pos-input');
+    input.name = 'restore_' + name;
+    input.setAttribute('inputmode', 'numeric');
+    input.setAttribute('autocomplete', 'off');
+    if (old) input.value = old.value;
+    r.inputs[name] = input;
+    box.appendChild(node('p', 'caption', t(key)));
+    box.appendChild(input);
+  }
+  if (r.step && r.step.large) {
+    box.appendChild(banner('warn', t(r.step.damaged ? 'admin.restore.record_damaged' : 'admin.restore.large')));
+    const large = button(t(r.step.damaged ? 'admin.restore.record_damaged_go' : 'admin.restore.large_go'), 'pos-btn--primary', 'check', () => send(large, Object.assign({}, r.step.payload, { large: true })));
+    large.name = 'restore_large';
+    box.appendChild(large);
+    return box;
+  }
+  if (r.step && r.step.second) {
+    box.appendChild(banner('warn', v.old_backup ? t('admin.restore.second_old', { n: v.days }) : t('admin.restore.second_clock')));
+    const second = button(t('admin.restore.second_go'), 'pos-btn--primary', 'check', () => send(second, Object.assign({}, r.step.payload, { second: true })));
+    second.name = 'restore_second';
+    box.appendChild(second);
+    return box;
+  }
+  const go = button(t('admin.restore.confirm'), 'pos-btn--primary', 'check', () => send(go, { none: false }));
+  go.name = 'restore_go';
+  const none = button(t('admin.restore.none_found'), '', '', () => {
+    // A24e: "none found" with an old backup or an unchecked date asks a second time before anything is sent
+    if (v.second_confirmation) {
+      r.step = { second: true, payload: { none: true } };
+      return paint();
+    }
+    return send(none, { none: true });
+  });
+  none.name = 'restore_none';
+  box.appendChild(go);
+  box.appendChild(none);
+  return box;
+}
 async function loadTiles() {
   const pages = modulePages().filter((p) => p.query !== null);
   const results = await Promise.all(pages.map((p) => call(p.query, { headers: headers() }).catch(() => null)));
@@ -787,6 +1084,26 @@ function home() {
     tile(p.href, p.icon, p.key, line.num, line.small, line.chipNode);
   }
   const parts = adminWarnings().concat([tiles]);
+  // 10 A25: advertised_host red two runs in a row → the banner; A30: the hub checks under the tiles
+  if (state.health && state.health.advertised_host_missing === true) parts.unshift(banner('danger', t('admin.host.address_missing'), '', '', 'alert'));
+  const checks = hostChecksPanel();
+  if (checks) parts.push(checks);
+  // 10 A22a, row B-2: the backup state, above the tiles
+  const backup = backupBanner();
+  if (backup) parts.unshift(backup);
+  // 10 A22b, v0.22 BR-22: a red backup_age_* row (local or USB) → a danger banner with its detail
+  for (const row of backupAgeRed().reverse()) parts.unshift(banner('danger', t('admin.backup.age_red', { detail: row.detail }), '', 'backup_age_red', 'alert'));
+  // 10 A23: the key card banner until confirmed; the Backup section's Print key card (manage-devices)
+  if (keyCardNotPrinted()) parts.unshift(banner('warn', t('admin.backup.key_card_not_printed'), '', '', 'alert'));
+  if (can('manage-devices')) parts.push(keyCardSection());
+  // 10 A24d, A24e: the restore banner (and "the old numbers could not be read"), then the Confirm for close-business-day
+  if (state.restore && state.restore.notice) parts.unshift(banner('ok', state.restore.notice));
+  if (restoreHeld()) {
+    const v = state.restore && state.restore.view;
+    if (v && v.unread.length > 0) parts.unshift(banner('danger', t('admin.restore.unread'), '', '', 'alert'));
+    parts.unshift(banner('danger', t('admin.restore.banner'), '', '', 'alert'));
+    if (v) parts.push(restoreSection());
+  }
   // v0.9.6 Q07-62 (§7.2): reset_required → the banner text, above the tiles
   if (state.tiles.ownerView && state.tiles.ownerView.status === 'reset_required') parts.unshift(banner('warn', t('admin.owner_sync.reset_banner'), '', '', 'alert'));
   if (ctx.links.ownerView && can('close-business-day')) parts.push(ownerResetControl());
@@ -1395,8 +1712,14 @@ function paint() {
 }
 async function render() {
   paint();
-  if ((await load(NEEDS[view()])) && view() === 'home') await loadTiles();
+  if ((await load(NEEDS[view()])) && view() === 'home') {
+    await loadTiles();
+    await loadHealth();
+    await loadBackup();
+    await loadRestore();
+  }
   paint();
+  watchBackup();
 }
 function signIn(why) {
   sessionStorage.removeItem('admin_session_token');

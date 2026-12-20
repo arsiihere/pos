@@ -1552,6 +1552,16 @@ describe('[Q07-19, v0.9.6 §20] a card whose hub never pushed says "Not synced y
   });
 });
 
+describe('[07 v0.9.12 O-2] a branch card with backup_alert shows the backup alert; without it, none', () => {
+  it('backup_alert true → "Backup over 30 h old · check the hub"; false → no line', async () => {
+    const cards = [{ ...BRANCHES.cards[0]!, branch_id: 'K1', backup_alert: true }, { ...BRANCHES.cards[0]!, branch_id: 'K2', backup_alert: false }];
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    expect(q('[data-branch="K1"] [data-backup-alert]')?.textContent).toBe('Backup over 30 h old · check the hub');
+    expect(q('[data-branch="K2"] [data-backup-alert]')).toBeNull();
+  });
+});
+
 describe('[Q07-57, v0.9.6 §20] an earlier-hub card that never closed says "From an earlier hub · not closed"', () => {
   it('not_closed_earlier_hub true → "· not closed"; false → the plain earlier-hub tag', async () => {
     const base = { ...BRANCHES.cards[0]!, open: false, earlier_hub: true };
