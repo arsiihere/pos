@@ -43,8 +43,9 @@ async function directory(): Promise<DirectoryInput> {
       role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('deliver-orders'), grant('blacklist-customer'), grant('remove-service-charge')]),
       role('R_D_CASH', [grant('take-order'), ask('remove-service-charge')]),
       role('R_D_RIDER', [grant('deliver-orders')]),
+      role('R_D_DISPONLY', [grant('dispatch-delivery')]), // ⚠️ 12-Q49 test 66b: the Delivery screen by dispatch-delivery alone
     ],
-    staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_CASH', 'R_D_CASH'), person('S_D_CASH2', 'R_D_CASH'), person('S_D_RIDER', 'R_D_RIDER')],
+    staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_CASH', 'R_D_CASH'), person('S_D_CASH2', 'R_D_CASH'), person('S_D_RIDER', 'R_D_RIDER'), person('S_D_DISPONLY', 'R_D_DISPONLY')],
   } as DirectoryInput;
 }
 
@@ -363,13 +364,27 @@ describe('[12 v1.5 test 66, DR-6] rider slip reprint', () => {
     );
   const reprint = (order_id: string, reprint_id = ulid()) => h.call(dispatcher(), 'ReprintRiderSlip', { order_id, reprint_id });
 
-  it('[12 v1.5 #13, owner 12-Q46 2026-12-20; 00 v1.24 H-A1] anyone signed in may reprint: a rider holding only deliver-orders', async () => {
+  it('[12 v1.6 #13 test 66b, owner 12-Q49 2026-12-20; 00 v1.25 H-B2] only whoever has the Delivery screen may reprint: take-order or dispatch-delivery', async () => {
     printer();
     const d = await root();
-    const kiosk = pairDevice(h.hub, { type: 'cashier_kiosk', name: 'Counter 2', profile: { access: 'everyone', screens: ['takeaway'] } });
-    db().prepare("INSERT INTO bill_routes (scope, ref_id, printer_id) VALUES ('device', ?, 'PR1')").run(kiosk.deviceId);
+    const kioskFor = (name: string) => {
+      const k = pairDevice(h.hub, { type: 'cashier_kiosk', name, profile: { access: 'everyone', screens: ['takeaway', 'delivery'] } });
+      db().prepare("INSERT INTO bill_routes (scope, ref_id, printer_id) VALUES ('device', ?, 'PR1')").run(k.deviceId);
+      return k;
+    };
+    const kiosk = kioskFor('Counter 2');
+    // a rider holding only deliver-orders has no Delivery screen → 403, nothing written
     const rider = signInOn(h.hub, 'S_D_RIDER', kiosk) as unknown as Who;
-    expect(ok(await h.call(rider, 'ReprintRiderSlip', { order_id: d.order_id, reprint_id: ulid() })).result).toEqual({ changed: true, printed: true });
+    const before = db().prepare('SELECT COUNT(*) FROM events').pluck().get() as number; // after the sign-in's own event
+    const refused = await h.call(rider, 'ReprintRiderSlip', { order_id: d.order_id, reprint_id: ulid() });
+    expect(refused.status).toBe(403);
+    expect(refused.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'dispatch-delivery' } });
+    expect(db().prepare('SELECT COUNT(*) FROM events').pluck().get()).toBe(before);
+    // take-order alone (a cashier) and dispatch-delivery alone both hold the screen
+    const cashier = signInOn(h.hub, 'S_D_CASH', kioskFor('Counter 3')) as unknown as Who;
+    expect(ok(await h.call(cashier, 'ReprintRiderSlip', { order_id: d.order_id, reprint_id: ulid() })).result).toEqual({ changed: true, printed: true });
+    const disp = signInOn(h.hub, 'S_D_DISPONLY', kioskFor('Counter 4')) as unknown as Who;
+    expect(ok(await h.call(disp, 'ReprintRiderSlip', { order_id: d.order_id, reprint_id: ulid() })).result).toEqual({ changed: true, printed: true });
   });
 
   it('before dispatch: REPRINT, NOT SENT YET, no rider; after: the rider and bag; retransmit → one job; CANCELLED → NOT_EDITABLE; audit row', async () => {
