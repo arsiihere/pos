@@ -10,8 +10,11 @@ import type { PAYMENT_CLASSES, ROUNDING_APPLIES_TO, ROUNDING_METHODS } from './t
 
 type PaymentClass = (typeof PAYMENT_CLASSES)[number];
 
-/** 05 v1.0.41 DB-12: why a return is made (`other` needs a note). */
-export const RETURN_REASONS = ['cold', 'wrong_item', 'quality', 'late', 'other'] as const;
+/** 05 v1.0.41 DB-12: why a return is made (`other` needs a note). ⚠️ 12 v1.5 (05 row BL-3): + the two delivery reasons
+ *  (a paid delivery cancel, 12 D-6) — an added member keeps every stored value valid. */
+export const RETURN_REASONS = ['cold', 'wrong_item', 'quality', 'late', 'other', 'delivery_came_back', 'delivery_cancelled'] as const;
+/** ⚠️ 12 v1.5 (05 row BL-3): the delivery reasons, set only by the delivery cancel (12 D-6), never offered on the desk sheet. */
+export const DELIVERY_RETURN_REASONS = ['delivery_came_back', 'delivery_cancelled'] as const;
 export type ReturnReason = (typeof RETURN_REASONS)[number];
 
 /** One tax of one line or of the service charge, as the invoice records it (`InvoiceIssued.lines[].taxes`). */

@@ -4550,6 +4550,9 @@ export const en = {
   'billing.return_reason.quality': 'Taste / quality',
   'billing.return_reason.late': 'Took too long',
   'billing.return_reason.other': 'Other',
+  // ⚠️ 12 v1.5 (05 row BL-3): the delivery reasons (a paid delivery cancel, 12 D-6)
+  'billing.return_reason.delivery_came_back': 'Delivery came back',
+  'billing.return_reason.delivery_cancelled': 'Delivery cancelled',
   'billing.report.full_refunds': 'Full refunds · {count}',
   'billing.report.payments': 'Payments by mode',
   'billing.report.mode_in': '{mode} · in',
