@@ -21,7 +21,14 @@ const KEY = `SELECT k.state, k.trip_id, k.dispatched_at, k.delivered_at, k.came_
      WHERE d.bill_key = k.bill_key AND d.cancelled = 0) AS paid
   FROM delivery_keys k WHERE k.root_order_id = ?`;
 
+// ⚠️ 12 v1.5 §6.1 common (review F-2): #4's key read also names another key holding the same came_back_id (still 1)
+const KEY_CAME_BACK = KEY.replace(
+  'FROM delivery_keys k WHERE k.root_order_id = ?',
+  ', (SELECT x.root_order_id FROM delivery_keys x WHERE x.came_back_id = ? AND x.root_order_id <> k.root_order_id LIMIT 1) AS cb_other FROM delivery_keys k WHERE k.root_order_id = ?',
+);
+
 interface KeyRow {
+  cb_other?: string | null;
   state: string;
   trip_id: string | null;
   dispatched_at: number | null;
@@ -104,8 +111,11 @@ export const MarkDeliveryCameBack = defineCommand({
   hashOmit: ['note'],
   handle(ctx, p): { events: EventDraft[]; result: { changed: boolean; state: string; blacklisted?: boolean; blacklist_request?: { alert_id: string; changed: boolean } } } {
     requireDispatcher(ctx);
-    const k = keyOf(ctx, p.order_id); // 1
-    const same = k.state === 'came_back' && k.came_back_id === p.came_back_id;
+    const k = ctx.tx.db.prepare(KEY_CAME_BACK).get(p.came_back_id, p.order_id) as KeyRow | undefined; // 1
+    if (k === undefined) throw new DomainError('ORDER_NOT_DELIVERY', { order_id: p.order_id });
+    if (k.cb_other !== null && k.cb_other !== undefined) throw new DomainError('DELIVERY_ID_ALREADY_EXISTS', { field: 'came_back_id', id: p.came_back_id });
+    // D-3: CAME_BACK on this trip is the same state on the same trip, whatever its came_back_id (review F-2)
+    const same = k.state === 'came_back';
     if (outcomeGate(k, p.trip_id, same, k.delivered_at !== null) === 'same') return { events: [], result: { changed: false, state: k.state } };
     // D-4: blacklisting needs `blacklist-customer` on the caller's listed device (13 B-5); a cashier without it gets 403
     if (p.blacklist === true) {
@@ -123,7 +133,10 @@ export const MarkDeliveryCameBack = defineCommand({
     });
     const events: EventDraft[] = [draftOf(DeliveryCameBack, { stream_type: 'delivery', stream_id: p.order_id, payload, ...envelopeOf(ctx) })];
     // the note twice (owner 13-Q8): the delivery's own copy, and 13's entry note
-    if (p.note !== undefined) ctx.tx.db.prepare("INSERT INTO delivery_texts (subject_id, field, text) VALUES (?, 'came_back_note', ?)").run(p.came_back_id, p.note);
+    // an id that already carried a note (an earlier trip of this order, or another order since re-sent) → ALREADY_EXISTS (F-2)
+    if (p.note !== undefined && ctx.tx.db.prepare("INSERT OR IGNORE INTO delivery_texts (subject_id, field, text) VALUES (?, 'came_back_note', ?)").run(p.came_back_id, p.note).changes === 0) {
+      throw new DomainError('DELIVERY_ID_ALREADY_EXISTS', { field: 'came_back_id', id: p.came_back_id });
+    }
     let blacklisted = false;
     if (p.blacklist === true && k.customer_id !== null) {
       const b = blacklistDrafts(ctx, { customer_id: k.customer_id, entry_id: ctx.ids.next(), reason: BLACKLIST_REASON[p.reason], note: p.note ?? null, order_id: p.order_id }); // 2

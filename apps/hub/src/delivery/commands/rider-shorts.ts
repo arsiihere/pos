@@ -38,22 +38,35 @@ export const WriteOffRiderShortPayload = z
     if (p.reason_code === 'other' && p.note === undefined) c.addIssue({ code: 'custom', path: ['note'], message: 'required for other' });
   });
 
-// 1: the receivable and what is left of it
-const RECEIVABLE = `SELECT rider_staff_id, amount_minor - repaid_minor - written_off_minor AS open_minor FROM rider_receivables WHERE receivable_id = ?`;
+// 1: the receivable, what is left of it, and (⚠️ 12 v1.5 §6.1 common, review F-2) the move already under the client id
+const RECEIVABLE = `SELECT r.rider_staff_id, r.amount_minor - r.repaid_minor - r.written_off_minor AS open_minor,
+  (SELECT m.receivable_id FROM rider_receivable_moves m WHERE m.move_id = @move_id) AS move_receivable,
+  (SELECT m.kind FROM rider_receivable_moves m WHERE m.move_id = @move_id) AS move_kind
+  FROM rider_receivables r WHERE r.receivable_id = @receivable_id`;
 
 interface Receivable {
   rider_staff_id: string;
   open_minor: number;
+  move_receivable: string | null;
+  move_kind: 'repaid' | 'written_off' | null;
 }
 
-/** The receivable, open, ≥ amount; the caller is not its rider. */
-function openReceivable(ctx: CommandCtx, receivable_id: string, amount_minor: number): Receivable {
-  const r = ctx.tx.db.prepare(RECEIVABLE).get(receivable_id) as Receivable | undefined; // 1
+/**
+ * The receivable, open, ≥ amount; the caller is not its rider. `move` = the client id and its kind: the same move
+ * already written → `same` (the caller answers `{ changed: false }` with what is open now, no other check); the id
+ * on another receivable or kind → 409 DELIVERY_ID_ALREADY_EXISTS (no 500 on the moves key).
+ */
+function openReceivable(ctx: CommandCtx, receivable_id: string, amount_minor: number, move: { field: 'repayment_id' | 'write_off_id'; id: string; kind: 'repaid' | 'written_off' }): Receivable & { same: boolean } {
+  const r = ctx.tx.db.prepare(RECEIVABLE).get({ receivable_id, move_id: move.id }) as Receivable | undefined; // 1
+  if (r !== undefined && r.move_receivable !== null) {
+    if (r.move_receivable === receivable_id && r.move_kind === move.kind) return { ...r, same: true };
+    throw new DomainError('DELIVERY_ID_ALREADY_EXISTS', { field: move.field, id: move.id });
+  }
   if (r === undefined) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'receivable_id', message: 'unknown receivable' }] });
   if (r.rider_staff_id === ctx.actor.staffId) throw new DomainError('PERMISSION_DENIED', { reason: 'own_request' });
   if (r.open_minor <= 0) throw new DomainError('RIDER_RECEIVABLE_CLOSED', { receivable_id });
   if (amount_minor > r.open_minor) throw new DomainError('RIDER_RECEIVABLE_EXCEEDED', { open_minor: r.open_minor });
-  return r;
+  return { ...r, same: false };
 }
 
 function openDate(ctx: CommandCtx): string {
@@ -69,8 +82,9 @@ export const RepayRiderShort = defineCommand({
   payloadSchema: RepayRiderShortPayload,
   sessionKind: 'device',
   permission: 'settle-rider-cash',
-  handle(ctx, p): { events: EventDraft[]; result: { receivable_id: string; open_minor: number } } {
-    const r = openReceivable(ctx, p.receivable_id, p.amount_minor);
+  handle(ctx, p): { events: EventDraft[]; result: { receivable_id: string; open_minor: number; changed: boolean } } {
+    const r = openReceivable(ctx, p.receivable_id, p.amount_minor, { field: 'repayment_id', id: p.repayment_id, kind: 'repaid' });
+    if (r.same) return { events: [], result: { receivable_id: p.receivable_id, open_minor: r.open_minor, changed: false } };
     const business_date = openDate(ctx);
     const config = branchConfig();
     const mode = config === null ? undefined : hubBilling(config).settings.payment_modes.find((m) => m.mode_id === p.mode_id && m.is_active);
@@ -79,7 +93,7 @@ export const RepayRiderShort = defineCommand({
     const shift_id = moneyShiftOf(ctx, cols, true);
     const payload = RiderShortRepaidPayload.parse({ receivable_id: p.receivable_id, repayment_id: p.repayment_id, rider_staff_id: r.rider_staff_id, amount_minor: p.amount_minor, mode_id: p.mode_id, shift_id, business_date });
     const event = draftOf(RiderShortRepaid, { stream_type: 'delivery', stream_id: p.receivable_id, payload, ...envelopeOf(ctx) });
-    return { events: [event], result: { receivable_id: p.receivable_id, open_minor: r.open_minor - p.amount_minor } };
+    return { events: [event], result: { receivable_id: p.receivable_id, open_minor: r.open_minor - p.amount_minor, changed: true } };
   },
 });
 
@@ -89,13 +103,14 @@ export const WriteOffRiderShort = defineCommand({
   sessionKind: 'device',
   permission: 'close-shift-for-others',
   hashOmit: ['note'],
-  handle(ctx, p): { events: EventDraft[]; result: { receivable_id: string; open_minor: number } } {
-    const r = openReceivable(ctx, p.receivable_id, p.amount_minor);
+  handle(ctx, p): { events: EventDraft[]; result: { receivable_id: string; open_minor: number; changed: boolean } } {
+    const r = openReceivable(ctx, p.receivable_id, p.amount_minor, { field: 'write_off_id', id: p.write_off_id, kind: 'written_off' });
+    if (r.same) return { events: [], result: { receivable_id: p.receivable_id, open_minor: r.open_minor, changed: false } };
     const business_date = openDate(ctx);
     if (p.note !== undefined) ctx.tx.db.prepare("INSERT INTO delivery_texts (subject_id, field, text) VALUES (?, 'write_off_note', ?)").run(p.write_off_id, p.note); // 0–1
     const payload = RiderShortWrittenOffPayload.parse({ receivable_id: p.receivable_id, write_off_id: p.write_off_id, rider_staff_id: r.rider_staff_id, amount_minor: p.amount_minor, reason_code: p.reason_code, has_note: p.note !== undefined, business_date });
     const event = draftOf(RiderShortWrittenOff, { stream_type: 'delivery', stream_id: p.receivable_id, payload, ...envelopeOf(ctx) });
-    return { events: [event], result: { receivable_id: p.receivable_id, open_minor: r.open_minor - p.amount_minor } };
+    return { events: [event], result: { receivable_id: p.receivable_id, open_minor: r.open_minor - p.amount_minor, changed: true } };
   },
 });
 

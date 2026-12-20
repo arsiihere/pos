@@ -139,9 +139,11 @@ describe('[12 #6, CH-2] SetDeliveryCharge', () => {
     const p = await root();
     billed(p.order_id);
     expect((await setCharge(dispatcher(), p.order_id, 0)).error).toMatchObject({ code: 'DELIVERY_CHARGE_LOCKED' });
+    expect((await setCharge(dispatcher(), p.order_id, 0)).error!.details).toEqual({ order_id: p.order_id }); // §9: `{ order_id }` (review F-m4)
     const c = await root();
     db().prepare('UPDATE order_lines SET comped_units = 1 WHERE order_item_id = ?').run(chargeLine(c.order_id)!.order_item_id);
-    expect((await setCharge(dispatcher(), c.order_id, 0)).error).toMatchObject({ code: 'DELIVERY_CHARGE_LOCKED', details: { state: 'comped' } });
+    expect((await setCharge(dispatcher(), c.order_id, 0)).error).toMatchObject({ code: 'DELIVERY_CHARGE_LOCKED' });
+    expect((await setCharge(dispatcher(), c.order_id, 0)).error!.details).toEqual({ order_id: c.order_id }); // §9: `{ order_id }` (review F-m4)
     expect((await setCharge(dispatcher(), 'NOPE', 0)).error).toMatchObject({ code: 'ORDER_NOT_DELIVERY' });
     expect((await setCharge(dispatcher(), c.order_id, 0, 'x'.repeat(101))).status).toBe(400);
   });
@@ -149,12 +151,29 @@ describe('[12 #6, CH-2] SetDeliveryCharge', () => {
   it('[12 v1.4 #6, 12-Q39 owner 2026-12-20] CANCELLED → CHARGE_LOCKED; SETTLED → CHARGE_LOCKED; no event, no audit', async () => {
     const c = await root();
     ok(await h.call(dispatcher(), 'RemoveItems', { order_id: c.order_id, lines: [{ order_item_id: c.line }, { order_item_id: chargeLine(c.order_id)!.order_item_id }] }));
-    expect((await setCharge(dispatcher(), c.order_id, 0)).error).toMatchObject({ code: 'DELIVERY_CHARGE_LOCKED', details: { state: 'cancelled' } });
+    expect((await setCharge(dispatcher(), c.order_id, 0)).error).toMatchObject({ code: 'DELIVERY_CHARGE_LOCKED' });
+    expect((await setCharge(dispatcher(), c.order_id, 0)).error!.details).toEqual({ order_id: c.order_id }); // §9: `{ order_id }` (review F-m4)
     // SETTLED is reached by SettleRider (#8, task 10); the key's state is set directly until then.
     const s = await root();
     db().prepare("UPDATE delivery_keys SET state = 'settled' WHERE root_order_id = ?").run(s.order_id);
-    expect((await setCharge(dispatcher(), s.order_id, 0)).error).toMatchObject({ code: 'DELIVERY_CHARGE_LOCKED', details: { state: 'settled' } });
+    expect((await setCharge(dispatcher(), s.order_id, 0)).error).toMatchObject({ code: 'DELIVERY_CHARGE_LOCKED' });
+    expect((await setCharge(dispatcher(), s.order_id, 0)).error!.details).toEqual({ order_id: s.order_id }); // §9: `{ order_id }` (review F-m4)
     expect(db().prepare("SELECT COUNT(*) FROM audit_entries WHERE action = 'delivery_charge_set'").pluck().get()).toBe(0);
+  });
+
+  it('[37, review F-2] note_id reused under a new command_id: same order → changed false, nothing written; another order → DELIVERY_ID_ALREADY_EXISTS; no 500', async () => {
+    const a = await root();
+    const b = await root();
+    const note_id = ulid();
+    ok(await h.call(dispatcher(), 'SetDeliveryCharge', { order_id: a.order_id, note_id, amount_minor: 5_000, reason: 'Regular customer' }));
+    const same = ok(await h.call(dispatcher(), 'SetDeliveryCharge', { order_id: a.order_id, note_id, amount_minor: 4_000, reason: 'Other words' }));
+    expect(same.result).toEqual({ changed: false });
+    expect(same.events).toEqual([]);
+    expect(chargeLine(a.order_id)).toMatchObject({ line_total_minor: 5_000 });
+    const r = await h.call(dispatcher(), 'SetDeliveryCharge', { order_id: b.order_id, note_id, amount_minor: 4_000, reason: 'Regular customer' });
+    expect(r.error).toMatchObject({ code: 'DELIVERY_ID_ALREADY_EXISTS', details: { field: 'note_id', id: note_id } });
+    expect(chargeLine(b.order_id)!.line_total_minor).not.toBe(4_000);
+    expect(db().prepare("SELECT text FROM delivery_texts WHERE subject_id = ? AND field = 'charge_reason'").pluck().get(note_id)).toBe('Regular customer');
   });
 
   it('a requires_approval grant of remove-service-charge → 403 (allowed only); without the permission → 403', async () => {

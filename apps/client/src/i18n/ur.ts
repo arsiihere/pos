@@ -1007,6 +1007,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.DELIVERY_PAY_PLAN_INVALID': 'یہ آرڈر اب دروازے پر کیش میں نہیں بدل سکتا۔',
   'errors.RIDER_NOT_IN': 'پہلے اس رائیڈر کی حاضری لگائیں۔',
   'errors.RIDER_ON_TRIP': 'یہ رائیڈر ابھی ٹرپ پر ہے۔ پہلے اس کا حساب کریں۔',
+  'errors.DELIVERY_ID_ALREADY_EXISTS': 'یہ کسی اور ڈیلیوری کے لیے پہلے ہی بھیجا جا چکا ہے۔ دوبارہ کوشش کریں۔',
   'errors.DELIVERY_BILL_FROZEN': 'رائیڈر کے باہر ہونے تک بل طے ہے۔',
   'errors.DELIVERY_PERMIT_PENDING': 'کیش آن ڈیلیوری کی اجازت کے لیے مینیجر کا انتظار ہے۔',
   'errors.DELIVERY_PERMIT_INVALID': 'یہ اجازت استعمال نہیں ہو سکتی۔ مینیجر سے دوبارہ پوچھیں۔',

@@ -78,7 +78,7 @@ describe('[12 v1.4 S-8, #9, test 28] RepayRiderShort', () => {
     const rc = booked(6_000);
     const r = ok(await repay(cash, rc, 2_000));
     expect(r.events[0]).toMatchObject({ event_type: 'RiderShortRepaid', payload: { receivable_id: rc, rider_staff_id: 'S_S_RIDER', amount_minor: 2_000, mode_id: 'cash', shift_id: shift, business_date: DATE() } });
-    expect(r.result).toEqual({ receivable_id: rc, open_minor: 4_000 });
+    expect(r.result).toEqual({ receivable_id: rc, open_minor: 4_000, changed: true }); // ⚠️ 12 v1.5 §6.1 common (review F-2): + changed
     expect(expected(shift)).toBe(2_000);
     expect(db().prepare("SELECT kind, amount_minor, mode_id, shift_id FROM rider_receivable_moves WHERE receivable_id = ?").all(rc)).toEqual([{ kind: 'repaid', amount_minor: 2_000, mode_id: 'cash', shift_id: shift }]);
     expect((await repay(cash, rc, 4_001)).error).toMatchObject({ code: 'RIDER_RECEIVABLE_EXCEEDED', details: { open_minor: 4_000 } });
@@ -114,6 +114,30 @@ describe('[12 v1.4 S-8, #10, test 28] WriteOffRiderShort', () => {
     expect(open(rc)).toBe(2_000);
     expect((await writeOff(mgr, rc, 2_001)).error).toMatchObject({ code: 'RIDER_RECEIVABLE_EXCEEDED', details: { open_minor: 2_000 } });
     expect(db().prepare("SELECT COUNT(*) FROM audit_entries WHERE action = 'rider_short_written_off'").pluck().get()).toBe(1);
+  });
+});
+
+describe('[12 v1.5 §6.1 common, test 37, review F-2] repayment_id / write_off_id reused under a new command_id', () => {
+  it('same receivable and kind → changed false, nothing written; another receivable or kind → DELIVERY_ID_ALREADY_EXISTS; no 500', async () => {
+    const cash = who('S_S_CASH', 'Counter 1');
+    const mgr = who('S_S_MGR', 'Office');
+    ok(await h.call(cash, 'OpenShift', { float_minor: 0, as_drawer: true }));
+    const rc = booked(6_000);
+    const other = booked(3_000);
+    const repayment_id = ulid();
+    expect(ok(await h.call(cash, 'RepayRiderShort', { repayment_id, receivable_id: rc, amount_minor: 1_000, mode_id: 'cash' })).result).toEqual({ receivable_id: rc, open_minor: 5_000, changed: true });
+    const same = ok(await h.call(cash, 'RepayRiderShort', { repayment_id, receivable_id: rc, amount_minor: 1_000, mode_id: 'cash' }));
+    expect(same.result).toEqual({ receivable_id: rc, open_minor: 5_000, changed: false });
+    expect(same.events).toEqual([]);
+    expect((await h.call(cash, 'RepayRiderShort', { repayment_id, receivable_id: other, amount_minor: 1_000, mode_id: 'cash' })).error).toMatchObject({ code: 'DELIVERY_ID_ALREADY_EXISTS', details: { field: 'repayment_id', id: repayment_id } });
+    expect((await h.call(mgr, 'WriteOffRiderShort', { write_off_id: repayment_id, receivable_id: rc, amount_minor: 1_000, reason_code: 'unrecoverable' })).error).toMatchObject({ code: 'DELIVERY_ID_ALREADY_EXISTS', details: { field: 'write_off_id', id: repayment_id } });
+    const write_off_id = ulid();
+    ok(await h.call(mgr, 'WriteOffRiderShort', { write_off_id, receivable_id: rc, amount_minor: 1_000, reason_code: 'other', note: 'Gone' }));
+    expect(ok(await h.call(mgr, 'WriteOffRiderShort', { write_off_id, receivable_id: rc, amount_minor: 1_000, reason_code: 'other', note: 'Gone' })).result).toEqual({ receivable_id: rc, open_minor: 4_000, changed: false });
+    expect((await h.call(mgr, 'WriteOffRiderShort', { write_off_id, receivable_id: other, amount_minor: 1_000, reason_code: 'unrecoverable' })).error).toMatchObject({ code: 'DELIVERY_ID_ALREADY_EXISTS', details: { field: 'write_off_id', id: write_off_id } });
+    expect(open(rc)).toBe(4_000);
+    expect(open(other)).toBe(3_000);
+    expect(db().prepare('SELECT COUNT(*) FROM rider_receivable_moves').pluck().get()).toBe(2);
   });
 });
 

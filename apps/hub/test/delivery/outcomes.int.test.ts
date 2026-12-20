@@ -147,6 +147,23 @@ describe('[12 test 14, D-3] Delivered / Came back outcomes', () => {
     expect((await delivered(dispatcher(), 'NOPE', 'T')).error).toMatchObject({ code: 'ORDER_NOT_DELIVERY' });
   });
 
+  it('[37, review F-2] came_back_id reuse: a new id on a key already CAME_BACK on the trip → changed false (D-3); the id of another order → DELIVERY_ID_ALREADY_EXISTS; an id used on an earlier trip of the same order → DELIVERY_ID_ALREADY_EXISTS; no 500, nothing written', async () => {
+    const a = await out();
+    const id = ulid();
+    ok(await h.call(dispatcher(), 'MarkDeliveryCameBack', { order_id: a.order_id, trip_id: a.trip_id, came_back_id: id, reason: 'other', note: 'Gate locked' }));
+    expect(ok(await cameBack(dispatcher(), a.order_id, a.trip_id)).result).toEqual({ changed: false, state: 'came_back' });
+    const b = await out();
+    const r = await h.call(dispatcher(), 'MarkDeliveryCameBack', { order_id: b.order_id, trip_id: b.trip_id, came_back_id: id, reason: 'other', note: 'Gate locked' });
+    expect(r.error).toMatchObject({ code: 'DELIVERY_ID_ALREADY_EXISTS', details: { field: 'came_back_id', id } });
+    expect(keyOf(b.order_id)['state']).toBe('out');
+    // a's id again on its next trip
+    const trip2 = ulid();
+    ok(await dispatch([a.order_id], { trip_id: trip2 }));
+    const again = await h.call(dispatcher(), 'MarkDeliveryCameBack', { order_id: a.order_id, trip_id: trip2, came_back_id: id, reason: 'other', note: 'Gate locked' });
+    expect(again.error).toMatchObject({ code: 'DELIVERY_ID_ALREADY_EXISTS', details: { field: 'came_back_id', id } });
+    expect(keyOf(a.order_id)['state']).toBe('out');
+  });
+
   it('a prepaid paid delivery → SETTLED at Delivered; then Delivered again → changed false', async () => {
     const d = await placed({ pay_plan: 'prepaid' });
     ready(d.order_id);
