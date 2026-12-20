@@ -38,6 +38,9 @@ export interface DeliveryBoardProps {
   renderDrawer?: (order_id: string, onClose: () => void) => ReactNode;
   /** lane ORDER's New order; absent = no button */
   onNewOrder?: () => void;
+  /** ⚠️ 12 v1.5 Takeaway strip (G-C28): `send` = only Ready to go and the riders, in the strip's sheet (no kitchen,
+   *  tools, tabs, top-bar context or rush — the takeaway screen keeps its own) */
+  part?: 'send';
 }
 
 interface Trip extends DispatchTripPayload {
@@ -49,7 +52,7 @@ interface Trip extends DispatchTripPayload {
 const BOARD_REFETCH_MS = 150;
 
 /** Q1, read again on its frame (debounced), a reconnect and the page coming back. */
-function useDeliveryBoard(): { data: DeliveryBoardData | null; failed: boolean; retry(): void } {
+export function useDeliveryBoard(): { data: DeliveryBoardData | null; failed: boolean; retry(): void } {
   const shell = useShell();
   const api = useMemo(() => createBoardApi(shell.api), [shell.api]);
   const [data, setData] = useState<DeliveryBoardData | null>(null);
@@ -521,7 +524,8 @@ function LoadCheckSheet(p: { lane: RiderLane; sel: ReadonlySet<string>; all: rea
 
 type Tab = 'kitchen' | 'ready' | 'road';
 
-export function DeliveryBoard({ renderDrawer, onNewOrder }: DeliveryBoardProps) {
+export function DeliveryBoard({ renderDrawer, onNewOrder, part }: DeliveryBoardProps) {
+  const sendOnly = part === 'send';
   const shell = useShell();
   const shellRef = useRef(shell);
   shellRef.current = shell;
@@ -579,6 +583,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder }: DeliveryBoardProps) 
   const countRef = useRef(openCount);
   countRef.current = openCount;
   useEffect(() => {
+    if (sendOnly) return;
     shellRef.current.rush?.set({
       on: rush,
       count: openCount,
@@ -589,15 +594,16 @@ export function DeliveryBoard({ renderDrawer, onNewOrder }: DeliveryBoardProps) 
           return next;
         }),
     });
-  }, [rush, openCount]);
-  useEffect(() => () => shellRef.current.rush?.set(null), []);
+  }, [rush, openCount, sendOnly]);
+  useEffect(() => (sendOnly ? undefined : () => shellRef.current.rush?.set(null)), [sendOnly]);
 
   // the top bar: "Delivery board · 19 open · 4 late"
   const sub = model === null ? null : fill(t('dl.board.sub'), { open: String(model.counts.open), late: String(model.counts.late) });
   useEffect(() => {
+    if (sendOnly) return;
     shellRef.current.contextSlot?.set({ label: t('dl.board.title'), token: null, name: null, sub, screen: 'delivery' });
-  }, [sub]);
-  useEffect(() => () => shellRef.current.contextSlot?.set(null), []);
+  }, [sub, sendOnly]);
+  useEffect(() => (sendOnly ? undefined : () => shellRef.current.contextSlot?.set(null)), [sendOnly]);
 
   const onOpen = renderDrawer === undefined ? undefined : (id: string) => setOpen(id);
   const may = (perm: 'dispatch-delivery' | 'pause-delivery-area') => shell.permissions?.allowed(perm) === true;
@@ -656,10 +662,10 @@ export function DeliveryBoard({ renderDrawer, onNewOrder }: DeliveryBoardProps) 
   const hidePending = (xs: readonly BoardDelivery[]) => xs.filter((x) => !pending.has(x.order_id));
   const areas = model.areas.map((g) => ({ ...g, bags: hidePending(g.bags) })).filter((g) => g.bags.length > 0);
   const cameBack = hidePending(model.cameBack);
-  const tabs = shell.portrait;
+  const tabs = shell.portrait && !sendOnly;
   const show = (k: Tab) => !tabs || tab === k;
 
-  const kitchen = (
+  const kitchen = sendOnly ? null : (
     <section className="dl-kit" hidden={!show('kitchen')}>
       <h2>
         <Ico name="pot" />
@@ -731,7 +737,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder }: DeliveryBoardProps) 
 
   return (
     <div className={`osc dl ${tabs ? 'dl--p' : 'dl--k'} dl-s--board${rush ? ' dl--rush' : ''}`} data-rush={rush ? '' : undefined}>
-      <div className="dl-tools">
+      <div className="dl-tools" hidden={sendOnly && p.bags.length === 0}>
         {p.bags.length > 0 && (
           <div className="dl-sum" role="status">
             <b>{f('dl.board.picked_n', { n: p.bags.length })}</b>
@@ -744,17 +750,23 @@ export function DeliveryBoard({ renderDrawer, onNewOrder }: DeliveryBoardProps) 
             </button>
           </div>
         )}
+        {!sendOnly && (
         <label className="tk-search dl-find">
           <Ico name="search" />
           <input type="search" value={query} placeholder={t('dl.board.find')} aria-label={t('dl.board.find')} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <button type="button" className="tk-btn" data-open="riders" onClick={() => setSheet('riders')}>
-          <span className="dl-l">{t('dl.riders.open')}</span>
-        </button>
-        <button type="button" className="tk-btn" data-open="areas" onClick={() => setSheet('areas')}>
-          <span className="dl-l">{t('dl.areas.open')}</span>
-        </button>
-        {onNewOrder !== undefined && (
+        )}
+        {!sendOnly && (
+          <button type="button" className="tk-btn" data-open="riders" onClick={() => setSheet('riders')}>
+            <span className="dl-l">{t('dl.riders.open')}</span>
+          </button>
+        )}
+        {!sendOnly && (
+          <button type="button" className="tk-btn" data-open="areas" onClick={() => setSheet('areas')}>
+            <span className="dl-l">{t('dl.areas.open')}</span>
+          </button>
+        )}
+        {onNewOrder !== undefined && !sendOnly && (
           <button type="button" className="tk-btn tk-btn--primary" onClick={onNewOrder}>
             <span className="dl-l">{t('dl.board.new_order')}</span>
           </button>

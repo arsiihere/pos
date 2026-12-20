@@ -692,3 +692,7 @@
 .dl-av--off{background:var(--surface-sunken,#eee);color:var(--ink-2)}
 .dl-acts{display:flex;gap:8px;flex-wrap:wrap}
 .dl-lane--in .dl-lane__t{align-items:center}
+/* ⚠️ 12 v1.5 Takeaway strip (G-C28; frames TakeawayStrip, StripSend) */
+.dl-strip{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface-raised)}
+.dl-strip>.tk-btn{margin-inline-start:auto;min-height:44px}
+.dl-strip-sheet .dl-board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
