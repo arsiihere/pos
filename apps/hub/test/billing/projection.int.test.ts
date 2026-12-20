@@ -112,6 +112,7 @@ function dump(): Record<string, unknown[]> {
     carried_orders: all('SELECT * FROM carried_orders ORDER BY order_id, business_date'),
     z_reports: all('SELECT * FROM z_reports ORDER BY business_date'),
     billing_day: all('SELECT * FROM billing_day'),
+    invoice_number_floors: all('SELECT * FROM invoice_number_floors ORDER BY branch_id, series'), // ⚠️ 05 v1.0.97 B-1
   };
 }
 
@@ -311,6 +312,7 @@ describe('[05 §5] billing projection', () => {
         'SeatingSplit',
         'BusinessDayOpened',
         'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12
+        'AdvanceInvoiceNumbers', // ⚠️ 05 v1.0.97 B-1
       ].sort(),
     );
     for (const t of ['ShiftOpened', 'ShiftCounted', 'PettyCashOut', 'DrawerOpened']) expect(BILLING_EVENT_TYPES).not.toContain(t);

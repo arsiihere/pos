@@ -69,6 +69,7 @@ import { billAccess, ORDERS_OF_BILL, ordersOfBillParams, returnedUnitsOf } from 
 import { billingAt, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { lineWeightsSql } from '../print/line-options.js';
+import { nextInvoiceNumber } from '../invoice-number.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
 
@@ -359,8 +360,6 @@ function returnFromInvoice(ctx: CommandCtx, p: ReturnPayload): { events: EventDr
   return { events: raised.events, result: { pending: { alert_id: raised.alert_id }, return_id: values.return_id, credit_minor } };
 }
 
-const NEXT_CREDIT = `SELECT COALESCE(MAX(number), 0) + 1 FROM invoices WHERE series = 'credit'`;
-
 /**
  * DB-12 `apply` (approve only): the checks again on the invoice as it is now, the credit recomputed from its frozen
  * inputs, then `InvoiceCredited` (the returned part; `return_id`) and `ItemsReturned`, with the request's ids, the
@@ -377,7 +376,7 @@ export function applyReturnItems(ctx: AlertApplyCtx<ReturnItemsValues, ReturnIte
   const { l, lines, part, refunds } = quoteReturn(ctx.tx.db, v.invoice_id, v.lines); // 1 (⚠️ 05 v1.0.48 QB-2)
   requireDeliveryNotFrozen(ctx.tx.db, l.row.bill_key); // ⚠️ 12 v1.5 (12 CH-5): approved during the freeze → refused, stays open
 
-  const number = ctx.tx.db.prepare(NEXT_CREDIT).pluck().get() as number; // 1
+  const number = nextInvoiceNumber(ctx.tx, 'credit'); // 2 (⚠️ 05 v1.0.97 B-1: + the floor read)
   const prefix = billingAt(config, today).billing.settings.receipt.invoice_prefix;
   const invoice_ref = `${prefix}C${String(number).padStart(6, '0')}`;
   const now = ctx.clock.branchNow();

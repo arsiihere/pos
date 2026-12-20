@@ -88,7 +88,7 @@ Spec `docs/specs/12_Delivery_Spec_v1.5.md` (APPROVED, owner 2026-12-20, 12-Q40 �
 
 | ID | Task | Spec § | Status | Commits |
 |---|---|---|---|---|
-| D11a-1 | v1.5 events, hub `0049`, folds | §5, DR-3, DR-5, DR-15 | built | d71b9140, 36c66e90 |
+| D11a-1 | v1.5 events, hub `0050`, folds | §5, DR-3, DR-5, DR-15 | built | d71b9140, 36c66e90 |
 | D11a-2 | permission `pause-delivery-area` + cloud grant, v1.5 error codes, 12-Q45 | DR-5, §9 | built | ce530330, 53905a96 |
 | D11a-3 | #12 area pause, #15 rider attendance + `RIDER_NOT_IN`, tender, printable texts (DR-10), audit maps | DR-3, DR-5, DR-10, DR-15 | built | ec04180a |
 | D11a-4 | rider slip and kitchen ticket fields (DR-8, DR-9) | 03c v1.0.40, 03b v1.0.50 | built | 915ac724 |
