@@ -139,6 +139,8 @@ export const AUDIT_ACTIONS = [
   'invoice_issued',
   // ⚠️ Changed by 05 v1.0.101 (row FB-6): Final bill over a Final-with-authority default
   'bill_closed_system_only',
+  // ⚠️ 05 v1.0.101 (row FB-10): a Final bill sent to the authority later
+  'invoice_fiscalized_later',
   'bill_reopened',
   'invoice_credited',
   'fiscal_rejected',

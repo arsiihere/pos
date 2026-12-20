@@ -1,0 +1,25 @@
+{
+  "event_id": "01J00000000000000000000001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": null,
+  "device_id": "hub",
+  "seq": 1,
+  "stream_type": "bill",
+  "stream_id": "01J00000000000000000000020",
+  "event_type": "InvoiceFiscalizedLater",
+  "payload": {
+    "invoice_id": "01J00000000000000000000030",
+    "jurisdiction_id": "PK-PB",
+    "adapter_key": "pra",
+    "pos_id": "POS-1",
+    "business_date": "2026-12-20",
+    "invoice_no": "S12",
+    "gross_minor": 220000,
+    "tax_minor": 30345,
+    "issued_business_date": "2026-12-13"
+  }
+}

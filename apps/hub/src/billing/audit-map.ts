@@ -240,6 +240,20 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     },
   }),
 
+  // ⚠️ 05 v1.0.101 FB-10: a Final bill sent to the authority later (who, when, which invoice, its gross and tax)
+  InvoiceFiscalizedLater: (e) => ({
+    action: 'invoice_fiscalized_later',
+    subject_type: 'invoice',
+    subject_id: str(e.payload, 'invoice_id') ?? e.stream_id,
+    amount_minor: num(e.payload, 'gross_minor'),
+    detail: {
+      invoice_no: str(e.payload, 'invoice_no'),
+      gross_minor: num(e.payload, 'gross_minor'),
+      tax_minor: num(e.payload, 'tax_minor'),
+      issued_business_date: str(e.payload, 'issued_business_date'),
+    },
+  }),
+
   BuyerIdWaived: (e) => ({
     action: 'buyer_id_waived',
     ...bill(e),

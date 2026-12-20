@@ -1277,3 +1277,65 @@ describe('[05 v1.0.34 §3.16, #98] the credit note of a split line (STAB-5 Q7)',
     expect(naan).toEqual([expect.stringMatching(/^ 5 Naan +/), expect.stringMatching(/^ 1 Naan +/)]);
   });
 });
+
+// ⚠️ 05 v1.0.101 row FB-10 (05-Q1, owner 2026-12-20): a Final bill (system only) sent to the authority later.
+describe('[05 v1.0.101 FB-10, test FB-t9] FiscalizeLater', () => {
+  const later = (who: Who, invoice_id: string, commandId?: string) => post(hub, who, 'fiscalize-later', 'FiscalizeLater', { invoice_id }, commandId);
+  const outbox = (invoice_id: string) =>
+    db().prepare('SELECT state, adapter_key, jurisdiction_id, pos_id FROM fiscal_outbox WHERE invoice_id = ?').get(invoice_id) as Record<string, unknown>;
+  const count = () => db().prepare("SELECT COUNT(*) FROM events WHERE event_type = 'InvoiceFiscalizedLater'").pluck().get() as number;
+  const ALL_OFF = { dine_in: false, takeaway: false, parking: false, delivery: false };
+
+  it('a system-only invoice → outbox pending with the branch snapshot, one event, an audit row; retransmit → one event; again → changed false; no new invoice number', async () => {
+    await start({ adapter_key: 'FAKE', fiscalize: ALL_OFF });
+    const t = await closedTakeaway('FL');
+    const id = invoiceIdOf(t.sale);
+    expect(outbox(id)).toMatchObject({ state: 'not_required' });
+    const numbers = db().prepare('SELECT series, MAX(number) AS n FROM invoices GROUP BY series').all();
+    const cmd = '01J0000000000000000000FL01';
+    expect(ok(await later(manager, id, cmd)).result).toEqual({ changed: true });
+    expect(ok(await later(manager, id, cmd)).result).toEqual({ changed: true }); // D32 retransmit: the stored answer
+    expect(count()).toBe(1);
+    expect(outbox(id)).toEqual({ state: 'pending', adapter_key: 'FAKE', jurisdiction_id: 'TEST-J', pos_id: 'POS-1' });
+    expect(ok(await later(manager, id)).result).toEqual({ changed: false });
+    expect(count()).toBe(1);
+    // FB-10 / lead ruling 2026-12-20: it takes no invoice number (never reaches nextInvoiceNumber; no MAX+1 site)
+    expect(db().prepare('SELECT series, MAX(number) AS n FROM invoices GROUP BY series').all()).toEqual(numbers);
+    const audit = db().prepare("SELECT subject_type, subject_id, amount_minor FROM audit_entries WHERE action = 'invoice_fiscalized_later'").all();
+    expect(audit).toEqual([{ subject_type: 'invoice', subject_id: id, amount_minor: 7_000 }]);
+  });
+
+  it('refusals in order, nothing written: unknown → 404; a cashier → 403; a credit → credit; credited → credited', async () => {
+    await start({ adapter_key: 'FAKE', fiscalize: ALL_OFF });
+    const nf = await later(manager, 'NO_SUCH');
+    expect([nf.status, nf.error]).toEqual([404, { code: 'INVOICE_NOT_FOUND', details: { invoice_id: 'NO_SUCH' } }]);
+    const t = await closedTakeaway('RF');
+    const id = invoiceIdOf(t.sale);
+    expect((await later(cashier, id)).status).toBe(403);
+    // reopen → a credit of a system-only invoice: the credit is refused, the original is "credited"
+    const r = ok(await reopen(manager, { bill_id: t.bill_id, reason_code: 'price_error' }));
+    const credit = (ofType(r, 'InvoiceCredited')[0]!.payload as { invoice_id: string }).invoice_id;
+    const c = await later(manager, credit);
+    expect([c.status, c.error]).toEqual([409, { code: 'FISCALIZE_LATER_INVALID', details: { reason: 'credit' } }]);
+    const o = await later(manager, id);
+    expect([o.status, o.error]).toEqual([409, { code: 'FISCALIZE_LATER_INVALID', details: { reason: 'credited' } }]);
+    expect(count()).toBe(0);
+  });
+
+  it('a branch with no authority (adapter none) → 422 FISCAL_NOT_AVAILABLE, nothing written', async () => {
+    await start({ adapter_key: 'none' });
+    const t = await closedTakeaway('NA');
+    const na = await later(manager, invoiceIdOf(t.sale));
+    expect([na.status, na.error]).toEqual([422, { code: 'FISCAL_NOT_AVAILABLE', details: {} }]);
+    expect(count()).toBe(0);
+  });
+
+  it('an invoice closed Final with the authority → changed false, nothing written', async () => {
+    await start({ adapter_key: 'FAKE' });
+    const t = await closedTakeaway('FA');
+    const id = invoiceIdOf(t.sale);
+    expect(outbox(id)).toMatchObject({ state: 'pending' });
+    expect(ok(await later(manager, id)).result).toEqual({ changed: false });
+    expect(count()).toBe(0);
+  });
+});

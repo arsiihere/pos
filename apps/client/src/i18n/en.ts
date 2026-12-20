@@ -3560,6 +3560,7 @@ export const en = {
   'audit.action.buyer_id_waived': 'Buyer ID waived',
   'audit.action.invoice_issued': 'Invoice issued',
   'audit.action.bill_closed_system_only': 'Closed as Final bill (not sent to the tax authority)',
+  'audit.action.invoice_fiscalized_later': 'Final bill sent to the tax authority later',
   'audit.action.bill_reopened': 'Bill reopened',
   'audit.action.invoice_credited': 'Invoice credited',
   'audit.action.fiscal_rejected': 'Fiscal rejected',

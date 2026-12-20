@@ -121,6 +121,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
   // ⚠️ 05 v1.0.101 FB-6
   bill_closed_system_only: { group: 'bills_payments', tone: 'warn', icon: 'list' },
+  invoice_fiscalized_later: { group: 'bills_payments', tone: 'info', icon: 'list' }, // ⚠️ 05 v1.0.101 FB-10
   bill_reopened: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
   invoice_credited: { group: 'bills_payments', tone: 'danger', icon: 'undo' },
   fiscal_rejected: { group: 'bills_payments', tone: 'danger', icon: 'x' },

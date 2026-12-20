@@ -2948,6 +2948,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.blacklisted_cod_answered': 'بلیک لسٹ کسٹمر کی کیش آن ڈیلیوری کا جواب',
   'audit.action.delivery_area_paused': 'ڈیلیوری کا علاقہ روکا گیا',
   'audit.action.bill_closed_system_only': 'فائنل بل بنایا گیا (ٹیکس اتھارٹی کو نہیں بھیجا گیا)',
+  'audit.action.invoice_fiscalized_later': 'فائنل بل بعد میں ٹیکس اتھارٹی کو بھیجا گیا',
   'audit.action.delivery_area_resumed': 'ڈیلیوری کا علاقہ پھر کھولا گیا',
   'audit.action.rider_slip_reprinted': 'رائیڈر سلپ دوبارہ چھپی',
   'audit.action.delivery_pay_plan_changed': 'ڈیلیوری دروازے پر کیش میں بدلی',

@@ -301,6 +301,7 @@ describe('[05 §5] billing projection', () => {
         'InvoiceCredited',
         'FiscalNumberAssigned',
         'FiscalSubmitRejected',
+        'InvoiceFiscalizedLater', // ⚠️ 05 v1.0.101 FB-10
         'FiscalTokenSet',
         'OrdersCarriedOver',
         'ZReportIssued',
