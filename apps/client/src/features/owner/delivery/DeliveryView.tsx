@@ -21,6 +21,8 @@ import { usePhone } from '../../../app/phone';
 // float max), the tenant's charge item (its name on the bill and its tax class), the areas (name, travel minutes,
 // minimum order, active) and the charge rules (ordered; the first that fits sets the charge, CR-1 – CR-5), with a
 // "try it" line that runs the same `deliveryCharge` the hub runs. Money is typed in rupees (money.ts).
+// ⚠️ 12 v1.5 DR-4 (01a v2.22; QA 2026-12-20): each area's nicknames (other names callers use, found by the order
+// screen's area search), ≤ 5, 1 – 40 letters, no repeat in any case: the cloud's DeliveryAreaBody rules, checked here first.
 
 interface AreaDraft {
   area_id: string | null;
@@ -28,6 +30,7 @@ interface AreaDraft {
   minutes: string;
   min_order: string;
   is_active: boolean;
+  aliases: string[];
 }
 interface RuleDraft {
   area_id: string | null;
@@ -46,7 +49,27 @@ interface Draft {
 }
 
 const MAX_TRAVEL_MINUTES = 120;
+export const MAX_ALIASES = 5;
+export const MAX_ALIAS_LENGTH = 40;
+
+/** Why a nickname can't be added to an area's list (the cloud's DeliveryAreaBody rules), or null. */
+export function aliasRefusal(list: readonly string[], text: string): 'empty' | 'long' | 'repeat' | 'full' | null {
+  const a = text.trim();
+  if (a === '') return 'empty';
+  if (list.length >= MAX_ALIASES) return 'full';
+  if (a.length > MAX_ALIAS_LENGTH) return 'long';
+  if (list.some((x) => x.toLowerCase() === a.toLowerCase())) return 'repeat';
+  return null;
+}
 const blankRupees = (minor: number | null) => (minor === null ? '' : formatRupees(minor));
+const areaDraft = (a: { area_id: string; name: string; travel_ms: number; min_order_minor: number | null; is_active: boolean; aliases?: string[] | undefined }): AreaDraft => ({
+  area_id: a.area_id,
+  name: a.name,
+  minutes: String(Math.round(a.travel_ms / 60_000)),
+  min_order: blankRupees(a.min_order_minor),
+  is_active: a.is_active,
+  aliases: a.aliases ?? [],
+});
 
 type Part = 'settings' | 'item' | 'areas' | 'rules';
 type Parsed<T> = { ok: true; value: T } | { ok: false; field: string };
@@ -64,7 +87,7 @@ function parseSettings(d: Draft): Parsed<{ enabled: boolean; default_charge_mino
   return { ok: true, value: { enabled: d.enabled, default_charge_minor: charge.value, float_max_minor: float.value } };
 }
 
-function parseAreas(d: Draft): Parsed<Array<{ area_id?: string; name: string; travel_ms: number; min_order_minor: number | null; is_active: boolean }>> {
+function parseAreas(d: Draft): Parsed<Array<{ area_id?: string; name: string; travel_ms: number; min_order_minor: number | null; is_active: boolean; aliases: string[] }>> {
   const out = [];
   for (const [i, a] of d.areas.entries()) {
     if (a.name.trim() === '' || a.name.trim().length > 60) return { ok: false, field: `areas.${i}.name` };
@@ -72,7 +95,7 @@ function parseAreas(d: Draft): Parsed<Array<{ area_id?: string; name: string; tr
     if (a.minutes.trim() === '' || !Number.isInteger(minutes) || minutes < 0 || minutes > MAX_TRAVEL_MINUTES) return { ok: false, field: `areas.${i}.minutes` };
     const min = optionalRupees(a.min_order);
     if (!min.ok) return { ok: false, field: `areas.${i}.min_order` };
-    out.push({ ...(a.area_id === null ? {} : { area_id: a.area_id }), name: a.name.trim(), travel_ms: minutes * 60_000, min_order_minor: min.value, is_active: a.is_active });
+    out.push({ ...(a.area_id === null ? {} : { area_id: a.area_id }), name: a.name.trim(), travel_ms: minutes * 60_000, min_order_minor: min.value, is_active: a.is_active, aliases: a.aliases });
   }
   return { ok: true, value: out };
 }
@@ -120,7 +143,7 @@ async function read(api: CloudAdmin, branchId: string): Promise<{ ok: true; valu
         float_max: formatRupees(s.float_max_minor),
         item_name: ci?.name ?? t('delivery.item.default_name'),
         item_tax_class: ci?.tax_class_id ?? '',
-        areas: areas.data.areas.map((a) => ({ area_id: a.area_id, name: a.name, minutes: String(Math.round(a.travel_ms / 60_000)), min_order: blankRupees(a.min_order_minor), is_active: a.is_active })),
+        areas: areas.data.areas.map(areaDraft),
         rules: rules.data.rules.map((r) => ({ area_id: r.area_id, min: blankRupees(r.min_amount_minor), max: blankRupees(r.max_amount_minor), charge: formatRupees(r.charge_minor) })),
       },
     },
@@ -139,6 +162,9 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
   const [savedPart, setSavedPart] = useState<Part | null>(null);
   const [tryArea, setTryArea] = useState<string>('');
   const [tryAmount, setTryAmount] = useState('');
+  // the nickname being typed and why the last add was refused, per area row
+  const [aliasText, setAliasText] = useState<Record<number, string>>({});
+  const [aliasWhy, setAliasWhy] = useState<Record<number, 'long' | 'repeat' | 'full' | null>>({});
   const saved = useFlash();
   const down = useCloudDown(api);
   const phone = usePhone();
@@ -184,6 +210,20 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
 
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
   const setArea = (i: number, patch: Partial<AreaDraft>) => set({ areas: draft.areas.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
+  const addAlias = (i: number) => {
+    const area = draft.areas[i]!;
+    const text = aliasText[i] ?? '';
+    const why = aliasRefusal(area.aliases, text);
+    if (why === 'empty') return;
+    setAliasWhy((w) => ({ ...w, [i]: why }));
+    if (why !== null) return;
+    setArea(i, { aliases: [...area.aliases, text.trim()] });
+    setAliasText((x) => ({ ...x, [i]: '' }));
+  };
+  const removeAlias = (i: number, alias: string) => {
+    setArea(i, { aliases: draft.areas[i]!.aliases.filter((x) => x !== alias) });
+    setAliasWhy((w) => ({ ...w, [i]: null }));
+  };
   const setRule = (i: number, patch: Partial<RuleDraft>) => set({ rules: draft.rules.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const moveRule = (i: number, by: -1 | 1) => {
     const next = [...draft.rules];
@@ -233,7 +273,7 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
       const r = await api.putDeliveryAreas(branchId, { areas: p.value });
       if (r.ok) {
         // the cloud mints new areas' ids and keeps an area taken off the list as inactive: show its list
-        const areas = r.data.areas.map((a) => ({ area_id: a.area_id, name: a.name, minutes: String(Math.round(a.travel_ms / 60_000)), min_order: blankRupees(a.min_order_minor), is_active: a.is_active }));
+        const areas = r.data.areas.map(areaDraft);
         stored = { areas };
         setDraft({ ...draft, areas });
       }
@@ -348,6 +388,48 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
               <input className="pos-input pos-input--mono" name="area_min_order" inputMode="decimal" dir="ltr" placeholder={t('delivery.none')} value={a.min_order} onChange={(e) => setArea(i, { min_order: e.target.value })} />
             </label>
             <Switch checked={a.is_active} name={fill(t('delivery.areas.active_n'), { name: a.name })} label={t('delivery.areas.active')} onChange={(on) => setArea(i, { is_active: on })} />
+            <div className="pos-field" data-aliases={i}>
+              <span className="pos-field__label">{t('delivery.areas.aliases')}</span>
+              <div className="pos-chips">
+                {a.aliases.map((alias) => (
+                  <span key={alias} className="pos-chip" data-alias={alias}>
+                    {alias}
+                    <button type="button" className="pos-btn" aria-label={fill(t('delivery.areas.alias_remove_n'), { alias })} onClick={() => removeAlias(i, alias)}>
+                      <Icon name="x" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <div className="pos-row">
+                <input
+                  className="pos-input"
+                  name="area_alias"
+                  autoComplete="off"
+                  maxLength={MAX_ALIAS_LENGTH + 20}
+                  placeholder={t('delivery.areas.alias_placeholder')}
+                  aria-label={fill(t('delivery.areas.alias_for_n'), { name: a.name })}
+                  value={aliasText[i] ?? ''}
+                  onChange={(e) => setAliasText((x) => ({ ...x, [i]: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    addAlias(i);
+                  }}
+                />
+                <button type="button" className="pos-btn" disabled={a.aliases.length >= MAX_ALIASES} onClick={() => addAlias(i)}>
+                  {t('delivery.areas.alias_add')}
+                </button>
+              </div>
+              {a.aliases.length >= MAX_ALIASES ? (
+                <span className={typeClass('caption')}>{t('delivery.areas.alias_full')}</span>
+              ) : aliasWhy[i] === 'long' ? (
+                <span className={typeClass('caption')}>{t('delivery.areas.alias_long')}</span>
+              ) : aliasWhy[i] === 'repeat' ? (
+                <span className={typeClass('caption')}>{t('delivery.areas.alias_repeat')}</span>
+              ) : (
+                <span className={typeClass('caption')}>{t('delivery.areas.aliases_help')}</span>
+              )}
+            </div>
             {a.area_id === null && (
               <button type="button" className="pos-btn" aria-label={t('delivery.remove')} onClick={() => set({ areas: draft.areas.filter((_, j) => j !== i) })}>
                 <Icon name="x" />
@@ -356,7 +438,7 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
           </div>
         ))}
         <div className="pos-row">
-          <button type="button" className="pos-btn" data-add="area" disabled={draft.areas.length >= 100} onClick={() => set({ areas: [...draft.areas, { area_id: null, name: '', minutes: '30', min_order: '', is_active: true }] })}>
+          <button type="button" className="pos-btn" data-add="area" disabled={draft.areas.length >= 100} onClick={() => set({ areas: [...draft.areas, { area_id: null, name: '', minutes: '30', min_order: '', is_active: true, aliases: [] }] })}>
             <Icon name="plus" />
             {t('delivery.areas.add')}
           </button>
