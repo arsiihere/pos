@@ -99,6 +99,12 @@ describe('[12 test 1] the gate', () => {
     expect(db().prepare('SELECT state, pay_plan, area_id, area_name FROM delivery_keys WHERE root_order_id = ?').get(id)).toEqual({ state: 'waiting', pay_plan: 'cod', area_id: 'A2', area_name: 'DHA' });
   });
 
+  it('[12 v1.5, owner 12-Q20 2026-12-19: the billing gate is ON] a hub with no deliveryBillingReady dep places a delivery', async () => {
+    await start();
+    delete h.hub.deps.deliveryBillingReady;
+    ok(await submit(wait(), deliveryOrder()));
+  });
+
   it('the branch setting off, or no delivery key at all → DELIVERY_DISABLED', async () => {
     await start({ delivery: { ...DELIVERY, enabled: false } });
     expect((await submit(wait(), deliveryOrder())).error!.code).toBe('DELIVERY_DISABLED');

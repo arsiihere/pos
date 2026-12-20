@@ -160,7 +160,7 @@ export interface HubDeps {
   ownerSyncClient?: OwnerSyncClient;
   /**
    * ⚠️ 12 v1.4 build gate (§11 task 7b; flipped on by task 10): delivery submits are refused `409 DELIVERY_DISABLED`
-   * until this answers true. Absent = false. Tests turn it on.
+   * when this answers false. ⚠️ Absent = true: owner 12-Q20 (2026-12-19) declared 05 stable, the gate is ON.
    */
   deliveryBillingReady?: () => boolean;
   testHooks?: {
