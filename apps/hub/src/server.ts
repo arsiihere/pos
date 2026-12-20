@@ -457,6 +457,7 @@ export function installHubErrors(app: FastifyInstance, notFound?: (request: Fast
     if (error instanceof DomainError) {
       if (error.code === 'ROUTE_NOT_FOUND' && wantsHtmlPage(request)) return reply.status(404).type('text/html; charset=utf-8').send(notFoundPage());
       const status = statusOf(error.code);
+      if (status < 500) logRefusal(request, error.code, error.details);
       const retryAfter = retryAfterHeader(status, error.details);
       if (retryAfter !== undefined) void reply.header('Retry-After', retryAfter);
       return reply.status(status).send(errorBody(error.code, error.message, error.details, requestId));
@@ -466,6 +467,7 @@ export function installHubErrors(app: FastifyInstance, notFound?: (request: Fast
         path: issue.instancePath.replace(/^\//, '').replaceAll('/', '.'),
         message: issue.message ?? 'invalid',
       }));
+      logRefusal(request, 'VALIDATION_FAILED', { issues });
       return reply.status(400).send(errorBody('VALIDATION_FAILED', 'VALIDATION_FAILED', { issues }, requestId));
     }
     if (statusCodeOf(error) === 404) {
@@ -475,6 +477,24 @@ export function installHubErrors(app: FastifyInstance, notFound?: (request: Fast
     request.log.error({ err: error }, 'unhandled error');
     return reply.status(500).send(errorBody('INTERNAL_ERROR', 'INTERNAL_ERROR', {}, requestId));
   });
+}
+
+/**
+ * QA 2026-12-20 bug 5 (00 §6.1: `request_id` on every log line; 12 v1.3 / 13 v1.0 row H-1: no typed customer text in logs): a refused request logs
+ * its code and, for a validation refusal, each field path with its reason token, so the hub log says why a 4xx
+ * happened. Never `details` values or the body: a field's typed text (an address, a note) stays out.
+ */
+const REASON_TOKEN = /^[a-z_]{1,40}$/;
+function logRefusal(request: FastifyRequest, code: string, details: unknown): void {
+  const issues = (details as { issues?: unknown } | undefined)?.issues;
+  const paths = Array.isArray(issues)
+    ? issues.flatMap((i) => {
+        const { path, message } = (i ?? {}) as { path?: unknown; message?: unknown };
+        if (typeof path !== 'string') return [];
+        return [typeof message === 'string' && REASON_TOKEN.test(message) ? `${path}:${message}` : path];
+      })
+    : undefined;
+  request.log.info(paths === undefined ? { code } : { code, paths }, 'request refused');
 }
 
 function statusCodeOf(error: unknown): number | undefined {
