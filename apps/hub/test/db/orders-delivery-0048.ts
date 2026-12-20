@@ -1,0 +1,42 @@
+import { readFileSync } from 'node:fs';
+import type Database from 'better-sqlite3';
+
+// ⚠️ 12 v1.3 row Q-1 (a) (02b v1.0.69): hub migration 0048_orders_delivery (the next contiguous number on this lane;
+// renumbered at merge). The rewind tests of earlier migrations go back to a pre-0048 hub with this helper (before
+// undoing 0047): `orders` rebuilt again with the old CHECK, without the two per-type token indexes.
+
+export const ORDERS_DELIVERY_MIGRATION = '0048_orders_delivery.sql';
+
+const SQL = readFileSync(new URL(`../../src/db/migrations/${ORDERS_DELIVERY_MIGRATION}`, import.meta.url), 'utf8');
+
+/** Undoes 0048's schema: the 0047-era `orders` (CHECK without 'delivery', no per-type token indexes). */
+export function undoOrdersDelivery0048(db: Database.Database): void {
+  const back = SQL.replace("CHECK (order_type IN ('dine_in','takeaway','parking','delivery'))", "CHECK (order_type IN ('dine_in','takeaway','parking'))")
+    .replace(/CREATE INDEX orders_token_delivery[^;]*;/, '')
+    .replace(/CREATE INDEX orders_token_other[^;]*;/, '')
+    .replace("DELETE FROM projection_checkpoints WHERE projection = 'orders';", '');
+  if (back === SQL) throw new Error('undoOrdersDelivery0048: the migration text changed');
+  db.exec(back);
+}
+
+// ⚠️ 12 v1.3 §5 (task 6): hub migration 0049_delivery — undone before 0048 by the rewind tests.
+export const DELIVERY_MIGRATION = '0049_delivery.sql';
+
+/** Undoes 0049's schema: the nine projection tables and the hub-state delivery_texts (their indexes go with them). */
+export function undoDelivery0049(db: Database.Database): void {
+  db.exec(
+    ['delivery_orders', 'delivery_keys', 'delivery_bills', 'delivery_invoices', 'delivery_trips', 'rider_settlements', 'rider_receivables', 'rider_receivable_moves', 'delivery_permits', 'delivery_texts']
+      .map((t) => `DROP TABLE IF EXISTS ${t};`)
+      .join(' '),
+  );
+}
+
+// ⚠️ 12 v1.5 §5 (task 11a): hub migration 0050_delivery_design — undone before 0049 by the rewind tests.
+export const DELIVERY_DESIGN_MIGRATION = '0050_delivery_design.sql';
+
+/** Undoes 0050's schema: the area pauses and rider attendance tables, and delivery_keys' two new columns. */
+export function undoDeliveryDesign0050(db: Database.Database): void {
+  db.exec('DROP TABLE IF EXISTS delivery_area_pauses; DROP TABLE IF EXISTS rider_attendance;');
+  const cols = (db.pragma('table_info(delivery_keys)') as Array<{ name: string }>).map((c) => c.name);
+  for (const c of ['pays_with_minor', 'came_back_at']) if (cols.includes(c)) db.exec(`ALTER TABLE delivery_keys DROP COLUMN ${c}`);
+}

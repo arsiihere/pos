@@ -1,4 +1,4 @@
-// ⚠️ 12 v1.3 row Q-1 (a), (b) (02b v1.0.69), §11 task 5: hub migration 0047_orders_delivery rebuilds `orders` (CHECK
+// ⚠️ 12 v1.3 row Q-1 (a), (b) (02b v1.0.69), §11 task 5: hub migration 0048_orders_delivery rebuilds `orders` (CHECK
 // + 'delivery'; the same columns and indexes; + the two per-type token indexes); the rows are kept; the orders
 // checkpoint is deleted (refold); nextToken counts per type.
 import Database from 'better-sqlite3';
@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { runMigrations } from '../../src/db/migrate';
 import { fixedClock, T } from '../../src/lib/clock';
 import { nextToken } from '../../src/orders/commands/submit-order';
-import { undoDelivery0048, undoDeliveryDesign0049, undoOrdersDelivery0047 } from './orders-delivery-0047';
+import { undoDelivery0049, undoDeliveryDesign0050, undoOrdersDelivery0048 } from './orders-delivery-0048';
 
 const migrations = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
 
@@ -26,20 +26,20 @@ const insert = (db: Database.Database, order_id: string, order_type: string, tok
     )
     .run(order_id, order_type, `${order_type}:${order_id}`, token, placed_at);
 
-describe('[12 Q-1 (a), (b)] 0047_orders_delivery', () => {
-  it('a 0046 database: the rows and every column are kept, the CHECK takes delivery, the indexes are the old ones + the two token ones, the orders checkpoint is gone', async () => {
+describe('[12 Q-1 (a), (b)] 0048_orders_delivery', () => {
+  it('a 0047 database: the rows and every column are kept, the CHECK takes delivery, the indexes are the old ones + the two token ones, the orders checkpoint is gone', async () => {
     const db = await migrated();
     const after = { columns: columns(db), indexes: indexes(db) };
-    undoDeliveryDesign0049(db); // ⚠️ 12 v1.5 §5: 0049 first
-    undoDelivery0048(db);
-    undoOrdersDelivery0047(db);
+    undoDeliveryDesign0050(db); // ⚠️ 12 v1.5 §5: 0050 first
+    undoDelivery0049(db);
+    undoOrdersDelivery0048(db);
     db.pragma('user_version = 46');
     db.prepare('DELETE FROM migration_checksums WHERE version >= 47').run();
     expect(() => insert(db, 'D0', 'delivery', 1)).toThrow(/CHECK/);
     insert(db, 'O1', 'takeaway', 7);
     db.prepare("INSERT OR REPLACE INTO projection_checkpoints (branch_id, projection, last_seq) VALUES ('b1', 'orders', 9), ('b1', 'alerts', 9)").run();
     const before = { columns: columns(db), indexes: indexes(db) };
-    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T) })).toMatchObject({ from: 46, to: 49, applied: ['0047_orders_delivery.sql', '0048_delivery.sql', '0049_delivery_design.sql'] });
+    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T) })).toMatchObject({ from: 46, to: 49, applied: ['0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql'] });
     expect(columns(db)).toEqual(before.columns);
     expect(indexes(db)).toEqual([...before.indexes, 'orders_token_delivery', 'orders_token_other'].sort());
     expect({ columns: columns(db), indexes: indexes(db) }).toEqual(after);
