@@ -4,6 +4,8 @@ import {
   BillRequestDetails,
   CloseSystemOnlyDetails,
   CloseSystemOnlyValues,
+  FiscalizeLaterDetails,
+  FiscalizeLaterValues,
   CloseWithoutBuyerIdValues,
   DiscountRequestDetails,
   DiscountValues,
@@ -39,8 +41,8 @@ function requestKind<K extends BillRequestKind>(def: {
   kind: K;
   subject: 'bill' | 'order' | 'shift';
   right: AlertRight;
-  values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues | typeof RemovePaymentValues | typeof ReturnItemsValues | typeof CloseSystemOnlyValues;
-  details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails | typeof DiscountRequestDetails | typeof ReturnItemsDetails | typeof CloseSystemOnlyDetails;
+  values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues | typeof RemovePaymentValues | typeof ReturnItemsValues | typeof CloseSystemOnlyValues | typeof FiscalizeLaterValues;
+  details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails | typeof DiscountRequestDetails | typeof ReturnItemsDetails | typeof CloseSystemOnlyDetails | typeof FiscalizeLaterDetails;
   /** ⚠️ 05 v1.0.40 DG-2 / DG-3, 01d v1.3.12 DN-1: answered on the manager's own device only */
   answer_elsewhere?: true;
   /** ⚠️ 05 v1.0.61 QA8-4 (R8-4): other lock keys the raiser may use (a drop: `alert.cash_drop.lock`) */
@@ -115,6 +117,13 @@ export const RETURN_ITEMS = requestKind({ kind: 'return_items', subject: 'bill',
  * (close-split.ts `systemOnlyPermit`), used once by the requester's next close with the same values.
  */
 export const CLOSE_SYSTEM_ONLY = requestKind({ kind: 'close_system_only', subject: 'bill', right: approval('close-bill-system-only'), values_schema: CloseSystemOnlyValues, details_schema: CloseSystemOnlyDetails, answer_elsewhere: true });
+
+/**
+ * ⚠️ 05 v1.0.103 FB-13 (2): "Send to {AUTHORITY}" asked by FiscalizeLater for a person whose `fiscalize-invoice-later`
+ * grant is requires_approval; approval on that permission, PIN always, answered on the manager's own device; dedupe
+ * `fiscalize_later:<invoice_id>`; subject the invoice's bill. The approve applies `InvoiceFiscalizedLater` itself.
+ */
+export const FISCALIZE_LATER = requestKind({ kind: 'fiscalize_later', subject: 'bill', right: approval('fiscalize-invoice-later'), values_schema: FiscalizeLaterValues, details_schema: FiscalizeLaterDetails, answer_elsewhere: true });
 
 /**
  * §3.15, H1-18, row D-1: the action alert to the managers while a fiscal outbox row is stuck; raised and re-raised by

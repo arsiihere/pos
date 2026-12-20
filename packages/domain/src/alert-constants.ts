@@ -55,5 +55,7 @@ export const MANAGER_REQUEST_KINDS = [
   'rider_short',
   // ⚠️ Changed by 05 v1.0.103 (row FB-13): "Final bill" over a "Final with {AUTHORITY}" default asks a manager
   'close_system_only',
+  // ⚠️ Changed by 05 v1.0.103 (row FB-13 (2)): "Send to {AUTHORITY}" asks a manager
+  'fiscalize_later',
 ] as const;
 export type ManagerRequestKind = (typeof MANAGER_REQUEST_KINDS)[number];

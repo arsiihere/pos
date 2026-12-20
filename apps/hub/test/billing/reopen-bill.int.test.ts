@@ -1339,3 +1339,55 @@ describe('[05 v1.0.101 FB-10, test FB-t9] FiscalizeLater', () => {
     expect(count()).toBe(0);
   });
 });
+
+// ⚠️ 05 v1.0.103 FB-13 (2), test FB-t13: "Send to {AUTHORITY}" by a cashier whose grant is "ask a manager".
+describe('[05 v1.0.103 FB-13 (2), test FB-t13] fiscalize_later — ask, approve applies once, refused at the answer after a credit', () => {
+  const later = (who: Who, invoice_id: string) => post(hub, who, 'fiscalize-later', 'FiscalizeLater', { invoice_id });
+  const count = () => db().prepare("SELECT COUNT(*) FROM events WHERE event_type = 'InvoiceFiscalizedLater'").pluck().get() as number;
+  const ALL_OFF = { dine_in: false, takeaway: false, parking: false, delivery: false };
+  /** the cashier's role holds fiscalize-invoice-later as requires_approval, answered by the manager's role */
+  async function askLater(): Promise<void> {
+    const d = await billingDirectory();
+    const mgr = d.staff.find((x) => x.staff_id === STAFF.manager)!.role_ids;
+    const mine = d.staff.find((x) => x.staff_id === STAFF.cashier)!.role_ids.filter((r) => !mgr.includes(r));
+    const ask = { permission: 'fiscalize-invoice-later', grant_type: 'requires_approval', approver_role_id: mgr[0] ?? null, approver_role_ids: mgr, scope: 'branch' };
+    await seedDirectory(hub, {
+      ...d,
+      directory_version: d.directory_version + 1,
+      roles: d.roles.map((r) => (mine.includes(r.role_id) ? { ...r, permissions: [...r.permissions.filter((x) => x.permission !== 'fiscalize-invoice-later'), ask] } : r)),
+    } as typeof d);
+  }
+
+  it('ask → pending, nothing written; a second ask meets the open one; approve → InvoiceFiscalizedLater once (outbox pending)', async () => {
+    await start({ adapter_key: 'FAKE', fiscalize: ALL_OFF });
+    await askLater();
+    const t = await closedTakeaway('LA');
+    const id = invoiceIdOf(t.sale);
+    const asked = ok(await later(cashier, id));
+    const alert_id = (asked.result as { pending: { alert_id: string } }).pending.alert_id;
+    expect(count()).toBe(0);
+    const req = db().prepare('SELECT kind, values_json, dedupe_key FROM alerts WHERE alert_id = ?').get(alert_id) as { kind: string; values_json: string; dedupe_key: string };
+    expect(req).toMatchObject({ kind: 'fiscalize_later', dedupe_key: `fiscalize_later:${id}` });
+    expect(JSON.parse(req.values_json)).toEqual({ invoice_id: id });
+    expect((ok(await later(cashier, id)).result as { pending: { alert_id: string } }).pending.alert_id).toBe(alert_id);
+    expect((await answer(hub, manager, alert_id, "approve")).status).toBe(200);
+    expect(count()).toBe(1);
+    expect(db().prepare('SELECT state FROM fiscal_outbox WHERE invoice_id = ?').pluck().get(id)).toBe('pending');
+    // already sent: the cashier's next ask answers changed false
+    expect(ok(await later(cashier, id)).result).toEqual({ changed: false });
+  });
+
+  it('a credit since the ask → the answer is refused with FISCALIZE_LATER_INVALID { credited }; nothing sent', async () => {
+    await start({ adapter_key: 'FAKE', fiscalize: ALL_OFF });
+    await askLater();
+    const t = await closedTakeaway('LC');
+    const id = invoiceIdOf(t.sale);
+    const alert_id = (ok(await later(cashier, id)).result as { pending: { alert_id: string } }).pending.alert_id;
+    ok(await reopen(manager, { bill_id: t.bill_id, reason_code: 'price_error' }));
+    const a = await answer(hub, manager, alert_id, 'approve');
+    expect(a.status).toBe(409);
+    expect(a.error).toMatchObject({ code: 'FISCALIZE_LATER_INVALID', details: { reason: 'credited' } });
+    expect(count()).toBe(0);
+  });
+});
+

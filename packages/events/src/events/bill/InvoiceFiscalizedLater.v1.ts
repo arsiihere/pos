@@ -18,6 +18,11 @@ export const InvoiceFiscalizedLaterPayload = z
     gross_minor: z.number().int(),
     tax_minor: z.number().int(),
     issued_business_date: z.string(),
+    // ⚠️ 05 v1.0.103 FB-13 (2) (R29 additive): set when a manager's approve of the `fiscalize_later` request applies it —
+    // the request's alert id, its requester and the answerer; absent on a direct send
+    alert_id: z.string().optional(),
+    requester_staff_id: z.string().optional(),
+    approver_staff_id: z.string().optional(),
   })
   .strict();
 export type InvoiceFiscalizedLaterPayload = z.infer<typeof InvoiceFiscalizedLaterPayload>;

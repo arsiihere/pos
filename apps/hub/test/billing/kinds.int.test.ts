@@ -17,6 +17,7 @@ import {
   REMOVE_PAYMENT,
   RETURN_ITEMS,
   CLOSE_SYSTEM_ONLY,
+  FISCALIZE_LATER,
   SHIFT_VARIANCE,
 } from '../../src/billing/kinds/index';
 import { applyDiscountRequest } from '../../src/billing/commands/discount';
@@ -26,6 +27,7 @@ import { applyRemoveComp } from '../../src/billing/commands/remove-comp';
 import { applyReopenBill } from '../../src/billing/commands/reopen-bill';
 import { applyReturnItems } from '../../src/billing/commands/return-items';
 import { applyCloseSystemOnly } from '../../src/billing/system-only-permit';
+import { applyFiscalizeLater } from '../../src/billing/commands/fiscalize-later';
 import { MANAGER_REQUEST_KINDS } from '@pos/domain';
 import { applyRemoveServiceCharge } from '../../src/billing/commands/service-charge';
 import { applyShiftVariance } from '../../src/billing/commands/shift-close';
@@ -57,6 +59,7 @@ const REAL_APPLIES = {
   remove_payment: applyRemovePayment,
   return_items: applyReturnItems, // ⚠️ 05 v1.0.41 DB-12
   close_system_only: applyCloseSystemOnly, // ⚠️ 05 v1.0.103 FB-13
+  fiscalize_later: applyFiscalizeLater, // ⚠️ 05 v1.0.103 FB-13 (2)
 } as const;
 
 afterEach(() => {
@@ -86,6 +89,7 @@ const BY_NAME = {
   remove_payment: REMOVE_PAYMENT,
   return_items: RETURN_ITEMS,
   close_system_only: CLOSE_SYSTEM_ONLY, // ⚠️ 05 v1.0.103 FB-13
+  fiscalize_later: FISCALIZE_LATER, // ⚠️ 05 v1.0.103 FB-13 (2)
   fiscal_outbox_stuck: FISCAL_OUTBOX_STUCK,
 } as const;
 
@@ -103,11 +107,12 @@ const RAISE: Record<BillRequestKind, Pick<RaiseInput, 'subject' | 'values' | 'de
   return_items: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { return_id: 'R1', credit_invoice_id: 'C1', invoice_id: 'I1', bill_id: 'B1', lines: [{ order_item_id: 'L1', units: 1 }], reason_code: 'cold', has_note: false, note_id: null, credit_minor: 168_200 }, details: { amount: 168_200, reason: 'cold', identifier: 'T7' }, dedupe_key: 'return_items:I1' },
   // ⚠️ 05 v1.0.103 FB-13 (1)
   close_system_only: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { bill_id: 'B1', split_no: 1, expected_total_minor: 245_000 }, details: { identifier: 'T4', reason: 'dine_in', amount: 245_000 }, dedupe_key: 'close_system_only:B1:1' },
+  fiscalize_later: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { invoice_id: 'I1' }, details: { identifier: 'AC1-S000123', amount: 245_000, reason: '2026-12-14' }, dedupe_key: 'fiscalize_later:I1' },
 };
 
 describe('[05 §3.14, §3.15, row D-1] the eight 05 kinds (definitions)', () => {
   it('[05 §4.2] BILL_KINDS = the seven §3.14 kinds + fiscal_outbox_stuck; each is registered at module load', () => {
-    expect([...BILL_KINDS]).toEqual(['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'shift_variance', 'petty_settle', 'remove_payment', 'return_items', 'close_system_only', 'fiscal_outbox_stuck']); // ⚠️ 05 v1.0.103 FB-13: + close_system_only
+    expect([...BILL_KINDS]).toEqual(['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'shift_variance', 'petty_settle', 'remove_payment', 'return_items', 'close_system_only', 'fiscalize_later', 'fiscal_outbox_stuck']); // ⚠️ 05 v1.0.103 FB-13: + close_system_only, fiscalize_later
     for (const name of BILL_KINDS) expect(kindOf(name), name).toBe(BY_NAME[name]);
   });
 
@@ -131,6 +136,14 @@ describe('[05 §3.14, §3.15, row D-1] the eight 05 kinds (definitions)', () => 
     expect(kind.values_schema.parse(settle)).toEqual(settle);
     expect(kind.values_schema.safeParse({ ...settle, note: 'x' }).success).toBe(false);
     expect(MANAGER_REQUEST_KINDS).toContain('close_system_only');
+  });
+
+  it('[05 v1.0.103 FB-13 (2)] fiscalize_later: approval on fiscalize-invoice-later, PIN always, answered elsewhere; values { invoice_id }', () => {
+    const kind = kindOf('fiscalize_later')!;
+    expect(kind).toMatchObject({ kind: 'fiscalize_later', family: 'urgent', closes_on: 'owner', labels: { card: 'alert.fiscalize_later.card', lock: 'alert.fiscalize_later.lock' } });
+    expect(kind.request).toMatchObject({ answers: ['approve', 'reject'], right: { mode: 'approval', base_permission: 'fiscalize-invoice-later' }, needs_pin: 'always', answer_elsewhere: true });
+    expect(kind.values_schema.safeParse({ invoice_id: 'I1', note: 'x' }).success).toBe(false);
+    expect(MANAGER_REQUEST_KINDS).toContain('fiscalize_later');
   });
 
   it('[05 §3.14, H1-1] petty_cash and shift_variance: right holders of close-shift-for-others, whatever the grant', () => {
@@ -196,8 +209,8 @@ describe('[05 §3.14, PL-5 (integrator ruling, option (c))] the apply seam', () 
 
   it('[05 §3.14] every request kind is built: each registered apply is the command file\'s own (task 19 built the last, reopen_bill); onWithdraw → [] (as if never asked)', () => {
     // tasks 13 discount, 14 remove_service_charge, 18 close_without_buyer_id, 19 reopen_bill, 20 remove_comp, 21 shift_variance, 22 petty_cash
-    const BUILT: BillRequestKind[] = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'shift_variance', 'petty_settle', 'remove_payment', 'return_items', 'close_system_only']; // ⚠️ 05 v1.0.103 FB-13
-    expect([...BUILT].sort()).toEqual([...APPROVAL.map(([n]) => n), ...HOLDERS, 'return_items', 'close_system_only'].sort());
+    const BUILT: BillRequestKind[] = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'shift_variance', 'petty_settle', 'remove_payment', 'return_items', 'close_system_only', 'fiscalize_later']; // ⚠️ 05 v1.0.103 FB-13
+    expect([...BUILT].sort()).toEqual([...APPROVAL.map(([n]) => n), ...HOLDERS, 'return_items', 'close_system_only', 'fiscalize_later'].sort());
     for (const [kind, apply] of Object.entries(REAL_APPLIES) as Array<[BillRequestKind, (...a: never[]) => EventDraft[]]>) {
       // the same function again is ignored: proof the real one is the registered one
       expect(() => registerBillKindApply(kind, { apply: apply as never }), kind).not.toThrow();

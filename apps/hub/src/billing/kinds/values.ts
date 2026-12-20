@@ -33,6 +33,8 @@ export const BILL_REQUEST_KINDS = [
   // ⚠️ Changed by 05 v1.0.103 (row FB-13 (1), owner 2026-12-20): "Final bill" over a "Final with {AUTHORITY}" default by
   // a cashier whose close-bill-system-only grant is requires_approval
   'close_system_only',
+  // ⚠️ Changed by 05 v1.0.103 (row FB-13 (2)): "Send to {AUTHORITY}" by a person whose fiscalize-invoice-later grant is requires_approval
+  'fiscalize_later',
 ] as const;
 export type BillRequestKind = (typeof BILL_REQUEST_KINDS)[number];
 
@@ -127,6 +129,13 @@ export type CloseSystemOnlyValues = z.infer<typeof CloseSystemOnlyValues>;
 /** FB-13: the bill (identifier), its order type (reason), its total (amount); a settle: rider (identifier), keys (quantity), total (amount). */
 export const CloseSystemOnlyDetails = AlertDetailsBase.pick({ identifier: true, reason: true, amount: true, quantity: true });
 export type CloseSystemOnlyDetails = z.infer<typeof CloseSystemOnlyDetails>;
+
+/** ⚠️ 05 v1.0.103 FB-13 (2): `fiscalize_later` values `{ invoice_id }`. */
+export const FiscalizeLaterValues = z.object({ invoice_id: Id }).strict();
+export type FiscalizeLaterValues = z.infer<typeof FiscalizeLaterValues>;
+/** FB-13 (2): the invoice ref (identifier), its gross (amount), its issue day (reason, YYYY-MM-DD). */
+export const FiscalizeLaterDetails = AlertDetailsBase.pick({ identifier: true, amount: true, reason: true });
+export type FiscalizeLaterDetails = z.infer<typeof FiscalizeLaterDetails>;
 
 /**
  * §6.20 / H3-5: the entry without text (`entry_id`, amount, ids, `has_note` / `has_paid_to`); `kind` (inferred: picks
@@ -262,4 +271,5 @@ export interface BillRequestKindTypes {
   remove_payment: { values: RemovePaymentValues; details: BillRequestDetails };
   return_items: { values: ReturnItemsValues; details: ReturnItemsDetails }; // ⚠️ 05 v1.0.47 QA-14
   close_system_only: { values: CloseSystemOnlyValues; details: CloseSystemOnlyDetails }; // ⚠️ 05 v1.0.103 FB-13
+  fiscalize_later: { values: FiscalizeLaterValues; details: FiscalizeLaterDetails }; // ⚠️ 05 v1.0.103 FB-13 (2)
 }

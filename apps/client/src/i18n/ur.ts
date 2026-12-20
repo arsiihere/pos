@@ -2857,6 +2857,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.close_system_only.name': 'فائنل بل',
   'alert.close_system_only.card': '{identifier} کو فائنل بل کے طور پر بند کریں · {amount}',
   'alert.close_system_only.lock': 'فائنل بل · {requester}',
+  // ⚠️ 05 v1.0.103 FB-13 (2): fiscalize_later
+  'alert.fiscalize_later.name': 'ٹیکس آفس بھیجیں',
+  'alert.fiscalize_later.card': '{identifier} ٹیکس آفس بھیجیں · {amount}',
+  'alert.fiscalize_later.lock': 'ٹیکس آفس بھیجیں · {requester}',
   'alert.shift_variance.name': 'کیش کا فرق',
   'alert.shift_variance.card': 'کیش کا فرق · {requester} · {amount}',
   'alert.shift_variance.lock': 'کیش کا فرق · {requester}',

@@ -4349,6 +4349,10 @@ export const en = {
   'alert.close_system_only.name': 'Final bill',
   'alert.close_system_only.card': 'Close {identifier} as Final bill · {amount}',
   'alert.close_system_only.lock': 'Final bill · {requester}',
+  // ⚠️ 05 v1.0.103 FB-13 (2): fiscalize_later
+  'alert.fiscalize_later.name': 'Send to tax office',
+  'alert.fiscalize_later.card': 'Send {identifier} to the tax office · {amount}',
+  'alert.fiscalize_later.lock': 'Send to tax office · {requester}',
   'alert.shift_variance.name': 'Cash difference',
   'alert.shift_variance.card': 'Cash difference · {requester} · {amount}',
   'alert.shift_variance.lock': 'Cash difference · {requester}',
