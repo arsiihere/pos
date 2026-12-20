@@ -222,6 +222,14 @@ describe('[12 v1.5 DR-16, test 80] ask a manager to blacklist from the came-back
     expect(db().prepare("SELECT text FROM delivery_texts WHERE field = 'came_back_note'").pluck().get()).toBe('Gate locked, no answer');
   });
 
+  it('[⚠️ 12 v1.5 step-8 review F-m5; DR-16] a caller who may blacklist here is told to blacklist, not to ask (400 ask_blacklist)', async () => {
+    const holder = h.listed('S_D_DISP'); // dispatch-delivery + blacklist-customer on a listed device
+    const d = await out();
+    const r = await h.call(holder, 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id: d.trip_id, came_back_id: ulid(), reason: 'refused', ask_blacklist: true });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.error)).toContain('ask_blacklist');
+  });
+
   it('reject → no entry; a second ask on the same order → the open alert, changed false; the requester may withdraw; the ask with blacklist: true → 400', async () => {
     const who = asker();
     const d = await out();

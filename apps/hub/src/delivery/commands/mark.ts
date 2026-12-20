@@ -133,6 +133,11 @@ export const MarkDeliveryCameBack = defineCommand({
     }
     // ⚠️ 12 v1.5 DR-16: the ask raises blacklist_request (one open per customer and order: else its open alert)
     let blacklist_request: ReturnType<typeof askBlacklist> | undefined;
+    // ⚠️ 12 v1.5 DR-16 (step-8 review F-m5): the ask is for a caller **without** blacklist-customer on this device; one
+    // who may blacklist here sends `blacklist: true` (0 statements: the directory is in memory)
+    if (p.ask_blacklist === true && ctx.actor.staffId !== null && ctx.directory.resolve(ctx.actor.staffId, 'blacklist-customer').grant === 'allowed') {
+      throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'ask_blacklist', message: 'this caller may blacklist: send blacklist: true' }] });
+    }
     if (p.ask_blacklist === true && k.customer_id !== null) {
       blacklist_request = askBlacklist(ctx, { customer_id: k.customer_id, order_id: p.order_id, came_back_id: p.came_back_id, reason: BLACKLIST_REASON[p.reason], token: k.token });
       events.push(...blacklist_request.events);
