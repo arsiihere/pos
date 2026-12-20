@@ -57,8 +57,9 @@ export function actionsOf(r: BoardDelivery, may: (permission: string) => boolean
   const cancel: Offer = !takes ? hidden : { show: true, why: settledOut };
   const charge: Offer = { show: true, why: settledOut ?? (may('remove-service-charge') ? null : 'manager') };
   const road: Offer = r.state === 'out' && r.trip_id !== undefined && may('dispatch-delivery') ? { show: true, why: null } : hidden;
-  // ⚠️ 12 v1.5 DR-6: #13 on any delivery the board shows (the hub refuses CANCELLED only)
-  const reprint: Offer = !takes ? hidden : { show: true, why: null };
+  // ⚠️ 12 v1.5 DR-6: #13 on any delivery the board shows (the hub refuses CANCELLED only); owner 12-Q46
+  // (2026-12-20, 00 v1.24 H-A1): anyone signed in — no permission gate
+  const reprint: Offer = { show: true, why: null };
   // ⚠️ 12 v1.5 DR-7: #14 an unpaid PREPAID delivery, WAITING / CAME_BACK (else DELIVERY_PAY_PLAN_INVALID `state`)
   const payPlan: Offer = !takes || r.pay_plan !== 'prepaid' || r.paid ? hidden : { show: true, why: settledOut };
   return { add, address, charge, cancel, delivered: road, cameBack: road, reprint, payPlan };

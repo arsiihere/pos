@@ -344,6 +344,15 @@ describe('[12 v1.5 test 66, DR-6] rider slip reprint', () => {
     );
   const reprint = (order_id: string, reprint_id = ulid()) => h.call(dispatcher(), 'ReprintRiderSlip', { order_id, reprint_id });
 
+  it('[12 v1.5 #13, owner 12-Q46 2026-12-20; 00 v1.24 H-A1] anyone signed in may reprint: a rider holding only deliver-orders', async () => {
+    printer();
+    const d = await root();
+    const kiosk = pairDevice(h.hub, { type: 'cashier_kiosk', name: 'Counter 2', profile: { access: 'everyone', screens: ['takeaway'] } });
+    db().prepare("INSERT INTO bill_routes (scope, ref_id, printer_id) VALUES ('device', ?, 'PR1')").run(kiosk.deviceId);
+    const rider = signInOn(h.hub, 'S_D_RIDER', kiosk) as unknown as Who;
+    expect(ok(await h.call(rider, 'ReprintRiderSlip', { order_id: d.order_id, reprint_id: ulid() })).result).toEqual({ changed: true, printed: true });
+  });
+
   it('before dispatch: REPRINT, NOT SENT YET, no rider; after: the rider and bag; retransmit → one job; CANCELLED → NOT_EDITABLE; audit row', async () => {
     printer();
     const d = await root();

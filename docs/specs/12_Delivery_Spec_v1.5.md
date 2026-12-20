@@ -486,7 +486,7 @@ Event **`DeliveryDetailsSet { order_id, customer_id, address_id \| null, area_id
 
 **⚠️ v1.5 #12 `SetDeliveryAreaPause`** (`pause-delivery-area`): DR-5. Statements 2 + 1 append. Audit.
 
-**⚠️ v1.5 #13 `ReprintRiderSlip`** (`take-order` or `dispatch-delivery`; ⚠️ task 11a: built with `take-order` only — a second permission needs 00 H-3's `HANDLER_CHECKED_COMMANDS`, a foundation bump, open as 12-Q46; every default dispatcher role holds `take-order`): DR-6. Result `{ changed, printed }`.
+**⚠️ v1.5 #13 `ReprintRiderSlip`** (⚠️ owner ruling 12-Q46, 2026-12-20: **`permission: 'any-staff'`** — anyone signed in on the device may reprint, no grant (00 v1.24 row H-A1); every reprint is still audited, DR-6; was `take-order` or `dispatch-delivery`): DR-6. Result `{ changed, printed }`.
 
 **⚠️ v1.5 #14 `SetDeliveryPayPlan`** (`take-order`): DR-7. Result `{ changed }`. Statements 3 + permit read.
 
@@ -578,7 +578,7 @@ Client order-type switches (annex A, client rows) land with task 11. Strings `de
 > 1. `PAYMENT_MODE_INVALID` (422) — this spec and Foundation v1.22 call it "reused", but no earlier spec had added it; it is now appended to `@pos/domain/src/errors.ts` and its pin (§6.2 append, no bump).
 > 2. #9 `RepayRiderShort` / #10 `WriteOffRiderShort` on an unknown `receivable_id` → `400 VALIDATION_FAILED` (path `receivable_id`); this spec names no code for it.
 > 3. #9 takes the cash into the **caller's own open drawer shift** and refuses when another person holds that drawer (billing's `moneyShiftOf` rule), the reading of BL-4's "cash in; `moneyShiftOf` with a drawer".
-> 12-Q46 (#13's second permission) stays open.
+> 12-Q46 closed by the owner 2026-12-20: #13 is `any-staff` (00 v1.24 H-A1).
 
 | Code | Status | Details |
 |---|---|---|

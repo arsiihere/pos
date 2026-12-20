@@ -1,7 +1,6 @@
 // ⚠️ 12 v1.5 DR-6, §6.1 #13 `ReprintRiderSlip` (§11 task 11a, test 66; owner 12-Q40 (11)): the rider slip again, any
-// time but CANCELLED (409 DELIVERY_NOT_EDITABLE), `take-order`, no other permission (⚠️ 12-Q46: "or
-// `dispatch-delivery`" needs a second permission, i.e. 00 H-3's HANDLER_CHECKED_COMMANDS — a foundation bump; every
-// default dispatcher role holds `take-order`, so the pilot is unaffected). On a key
+// time but CANCELLED (409 DELIVERY_NOT_EDITABLE), `any-staff` (⚠️ owner 12-Q46, 2026-12-20; 00 v1.24 H-A1: anyone
+// signed in, no grant). On a key
 // not on the road (WAITING, CAME_BACK) it prints REPRINT + NOT SENT YET and no rider line; on the road or after
 // (OUT, DELIVERED, SETTLED) it prints the trip's rider and the bag's place in it. The device's bill printer; no printer
 // → `printed: false`. Event `RiderSlipReprinted { order_id, reprint_id }` on the root's delivery stream (audit
@@ -49,7 +48,7 @@ export const ReprintRiderSlip = defineCommand({
   commandType: 'ReprintRiderSlip',
   payloadSchema: ReprintRiderSlipPayload,
   sessionKind: 'device',
-  permission: 'take-order',
+  permission: 'any-staff', // ⚠️ owner 12-Q46 (2026-12-20), 00 v1.24 H-A1: anyone signed in may reprint; still audited (DR-6)
   handle(ctx, p): { events: EventDraft[]; result: { changed: boolean; printed: boolean } } {
     const db = ctx.tx.db;
     const k = db.prepare(KEY).get(p.order_id) as KeyRow | undefined; // 1

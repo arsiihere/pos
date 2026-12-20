@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { activity } from '../../src/auth/session-store';
 import { commandRegistry } from '../../src/commands/route';
-import { createCommandRegistry, defineCommand, HANDLER_CHECKED_COMMANDS } from '../../src/commands/registry';
+import { ANY_STAFF_COMMANDS, createCommandRegistry, defineCommand, HANDLER_CHECKED_COMMANDS } from '../../src/commands/registry';
 import { payloadHash } from '../../src/lib/hash';
 import { aDirectory } from '../helpers/fixtures';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
@@ -250,6 +250,37 @@ describe('command route', () => {
     expect(registry.byPath('mark-alerts-seen')?.permission).toBe('checked-in-handler');
   });
 
+  it('[00 v1.24 H-A1, owner 12-Q46] the registry rejects any-staff on a command not in ANY_STAFF_COMMANDS; a listed one registers', () => {
+    expect(ANY_STAFF_COMMANDS).toEqual(['ReprintRiderSlip']);
+    const registry = createCommandRegistry();
+    expect(() => registry.register(anyStaff('TestNoop3'))).toThrow(/ANY_STAFF_COMMANDS/);
+    expect(registry.byPath('test-noop3')).toBeUndefined();
+    expect(() => registry.register(anyStaff('ReprintRiderSlip'))).not.toThrow();
+    expect(registry.byPath('reprint-rider-slip')?.permission).toBe('any-staff');
+  });
+
+  it('[00 v1.24 H-A1] any-staff: a station session is 403; a staff session with no grant at all runs it with ctx.permission null', async () => {
+    const hub = await createTestHub();
+    cleanups.push(() => hub.close());
+    const directory = await aDirectory();
+    directory.roles.push({ role_id: 'R_NONE', name: 'None', session_idle_ttl_ms: 60_000, permissions: [] });
+    const pin = directory.staff[0]?.pin_hash;
+    if (pin === undefined) throw new Error('fixture has no pin hash');
+    directory.staff.push({ staff_id: 'S_NONE', display_name: 'None', pin_hash: pin, role_ids: ['R_NONE'], denied_permissions: [], lead_staff_id: null, floor_ids: [] });
+    await seedDirectory(hub, directory);
+    // Test-only stand-in replacing the real ReprintRiderSlip (12 #13) so ctx.permission is observable.
+    commandRegistry(hub.app).register(anyStaff('ReprintRiderSlip'));
+    const kds = pairDevice(hub, { type: 'kds', stationId: 'ST1' });
+    const station = openSession(hub, { kind: 'station', deviceId: kds.deviceId, stationId: 'ST1' });
+    const blocked = await post(hub, { name: 'reprint-rider-slip', commandType: 'ReprintRiderSlip', device: kds, session: station, actorId: null, commandId: 'cmd-any-station' });
+    expect(blocked.statusCode).toBe(403);
+    expect(blocked.json().error.details).toEqual({ session_kind: 'station' });
+    const nobody = await staff(hub, 'S_NONE', directory);
+    const allowed = await post(hub, { name: 'reprint-rider-slip', commandType: 'ReprintRiderSlip', ...nobody, actorId: 'S_NONE', commandId: 'cmd-any-staff' });
+    expect(allowed.statusCode).toBe(200);
+    expect(allowed.json().data.result).toEqual({ permission: null, staff_id: 'S_NONE' });
+  });
+
   it('[00 H-3] a station session is 403 on a handler-checked command and a staff session gets ctx.permission null', async () => {
     const hub = await createTestHub();
     cleanups.push(() => hub.close());
@@ -351,6 +382,18 @@ describe('command route', () => {
     expect(hub.deps.db.prepare('SELECT COUNT(*) FROM auth_lockouts').pluck().get()).toBe(0);
   });
 });
+
+function anyStaff(commandType: string) {
+  return defineCommand({
+    commandType,
+    payloadSchema: z.object({}),
+    sessionKind: 'device',
+    permission: 'any-staff',
+    handle(ctx) {
+      return { events: [], result: { permission: ctx.permission, staff_id: ctx.actor.staffId } };
+    },
+  });
+}
 
 function handlerChecked(commandType: string) {
   return defineCommand({

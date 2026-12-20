@@ -356,6 +356,12 @@ interface StoredCommand {
 }
 
 function authorize(def: CommandDef, session: SessionRow, directory: SessionDirectory): Resolution | null {
+  // ⚠️ Changed by 00 v1.24 (row H-A1, owner 12-Q46): any staff session, no grant check (ANY_STAFF_COMMANDS)
+  if (def.permission === 'any-staff') {
+    if (session.kind === 'station') throw new DomainError('PERMISSION_DENIED', { session_kind: 'station' });
+    if (session.staff_id === null) throw new DomainError('PERMISSION_DENIED', { grant: 'not_granted' });
+    return null;
+  }
   if (def.permission === 'checked-in-handler') {
     // 00 v1.6 §3.7 H-3: staff session only; the handler runs its own right check.
     if (session.kind === 'station') throw new DomainError('PERMISSION_DENIED', { session_kind: 'station' });
