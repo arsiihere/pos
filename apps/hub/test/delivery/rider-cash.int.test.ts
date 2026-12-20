@@ -84,7 +84,11 @@ function cookAndReady(order_id: string): void {
   for (const l of Object.values(engine().lines)) if (l.order_id === order_id && l.point_id !== null) byPoint.set(l.point_id, [...(byPoint.get(l.point_id) ?? []), l.order_item_id]);
   append(h.hub, [...byPoint].map(([point_id, ids2]) => ({ ...on(order_id, 'ReadyToServe', { order_id, point_id, order_item_ids: ids2, added_ids: ids2, forced_ids: [], table_id: null, alert_id: null }), schema_version: 2 })));
 }
-const dispatch = (order_ids: string[], float_minor = 0) => h.call(desk(), 'DispatchTrip', { trip_id: ulid(), rider_staff_id: 'S_D_RIDER', order_ids, float_minor });
+// ⚠️ 12 v1.5 R-1 (owner 12-Q45): the rider is marked in (DR-15 #15) before he is dispatched
+const dispatch = async (order_ids: string[], float_minor = 0) => {
+  ok(await h.call(desk(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true }));
+  return h.call(desk(), 'DispatchTrip', { trip_id: ulid(), rider_staff_id: 'S_D_RIDER', order_ids, float_minor });
+};
 
 function q(rider: string | null = null): { body: ReturnType<typeof riderCash>; statements: number } {
   let directory: ReturnType<typeof alertDirectoryOf> | null = null;

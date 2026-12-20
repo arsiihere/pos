@@ -12,6 +12,10 @@ export const DeliverySettingsBody = z
     enabled: z.boolean(),
     default_charge_minor: Minor,
     float_max_minor: Minor,
+    // ⚠️ 12 v1.5 DR-14 (01a v2.22): "longer than usual" past this kitchen time (default 25 min) and the delivery rush
+    // threshold in open keys (default 10). Absent in a body = keep the stored value (or the default); always sent out.
+    slow_kitchen_ms: z.number().int().min(0).max(7_200_000).optional(),
+    rush_open_orders: z.number().int().min(1).max(300).optional(),
   })
   .strict();
 export type DeliverySettingsBody = z.infer<typeof DeliverySettingsBody>;
@@ -26,6 +30,12 @@ export const DeliveryAreaBody = z
     travel_ms: z.number().int().min(0).max(7_200_000),
     min_order_minor: Minor.nullable(),
     is_active: z.boolean(),
+    // ⚠️ 12 v1.5 DR-4 (01a v2.22): other names the area is called by (≤ 5, 1 – 40 chars, unique per area, any case)
+    aliases: z
+      .array(z.string().trim().min(1).max(40))
+      .max(5)
+      .refine((xs) => new Set(xs.map((x) => x.toLowerCase())).size === xs.length, { message: 'an alias repeated' })
+      .optional(),
   })
   .strict();
 export const DeliveryAreasBody = z.object({ areas: z.array(DeliveryAreaBody).max(100) }).strict();
@@ -64,6 +74,10 @@ export type DeliveryChargeItemBody = z.infer<typeof DeliveryChargeItemBody>;
 export const DeliveryChargeItemWire = z.object({ item_id: Id, name: z.string(), tax_class_id: Id, category_id: Id });
 export type DeliveryChargeItemWire = z.infer<typeof DeliveryChargeItemWire>;
 export const DeliveryChargeItemResponse = z.object({ data: z.object({ charge_item: DeliveryChargeItemWire.nullable() }) });
+
+/** ⚠️ 12 v1.5 DR-14: the defaults of the two settings. */
+export const DELIVERY_SLOW_KITCHEN_MS_DEFAULT = 25 * 60_000;
+export const DELIVERY_RUSH_OPEN_ORDERS_DEFAULT = 10;
 
 /** The snapshot key: absent = delivery off on this branch (no settings row and no charge item). */
 export const SnapshotDeliverySchema = DeliverySettingsBody.extend({

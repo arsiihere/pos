@@ -1,0 +1,18 @@
+# Rider slip · reprint before dispatch · 48 columns · gutter: B=bold, size WxH, I=inverse
+     +------------------------------------------------+
+ B...|                 ** REPRINT **                  |
+ B22I|▓▓▓▓▓▓▓▓▓▓▓▓ＤＥＬＩＶＥＲＹ▓▓Ｄ１２▓▓▓▓▓▓▓▓▓▓▓▓|
+ B...|                  NOT SENT YET                  |
+ B...|LAKE CITY                                2:30 PM|
+ B...|Ahmed Raza                            by 2:55 PM|
+ B...|House 5, Street 2, Block C                      |
+ ....|Landmark: Near the mosque                       |
+ B...|Phone: 0300 1234567                             |
+ ....|================================================|
+ B...|2 x CHICKEN BIRYANI                             |
+ B...|1 x ZARDA                                       |
+ ....|================================================|
+ B..I|▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓COLLECT▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓|
+ B12.|Rs 1,740                                        |
+     +------------------------------------------------+
+     ✂ cut (GS V 66 0)

@@ -18,6 +18,7 @@ export const DeliveryDetailsSetPayload = z
     has_note: z.boolean(),
     cod_override_alert_id: DeliveryId.nullable(),
     business_date: BusinessDate,
+    pays_with_minor: Minor.optional(), // ⚠️ 12 v1.5 DR-3: COD tender at intake (additive)
   })
   .strict();
 export type DeliveryDetailsSetPayload = z.infer<typeof DeliveryDetailsSetPayload>;

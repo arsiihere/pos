@@ -170,4 +170,29 @@ describe('[12 §3.2] delivery fold', () => {
       { subject_id: 'O2', field: 'address_text' },
     ]);
   });
+
+  it('[12 v1.5 DR-3, DR-1, DR-5, DR-7, DR-15] pays_with, came_back_at, pay plan, area pause (lift deletes), rider attendance; reset + replay identical', () => {
+    placed('O1', 'O1');
+    fold('DeliveryDetailsSet', { order_id: 'O1', customer_id: 'C1', address_id: null, area_id: 'A1', area_name: 'Lake City', pay_plan: 'prepaid', charge_line_id: 'O1-chg', charge_minor: 0, promised_at: T, has_landmark: false, has_note: false, cod_override_alert_id: null, business_date: '2026-12-19' });
+    fold('DeliveryPayPlanSet', { order_id: 'O1', pay_plan: 'cod', pays_with_minor: 500_000 });
+    expect(db.prepare('SELECT pay_plan, pays_with_minor FROM delivery_keys').get()).toEqual({ pay_plan: 'cod', pays_with_minor: 500_000 });
+    fold('TripDispatched', { trip_id: 'T1', rider_staff_id: 'R1', order_ids: ['O1'], float_minor: 0 });
+    fold('DeliveryCameBack', { order_id: 'O1', trip_id: 'T1', came_back_id: 'K1', reason: 'refused', has_note: false, came_back_at: T + 77 });
+    expect(db.prepare('SELECT came_back_at FROM delivery_keys').pluck().get()).toBe(T + 77);
+    fold('TripDispatched', { trip_id: 'T2', rider_staff_id: 'R1', order_ids: ['O1'], float_minor: 0 });
+    expect(db.prepare('SELECT came_back_at FROM delivery_keys').pluck().get()).toBeNull();
+    fold('DeliveryAreaPauseSet', { area_id: 'A1', until_ms: T + 3_600_000 }, T + 5);
+    fold('DeliveryAreaPauseSet', { area_id: 'A2', until_ms: T + 60_000 }, T + 6);
+    fold('DeliveryAreaPauseSet', { area_id: 'A2', until_ms: null }, T + 7);
+    expect(db.prepare('SELECT area_id, until_ms, set_at FROM delivery_area_pauses').all()).toEqual([{ area_id: 'A1', until_ms: T + 3_600_000, set_at: T + 5 }]);
+    fold('RiderMarkedIn', { rider_staff_id: 'R1', business_date: '2026-12-19' }, T + 10);
+    fold('RiderMarkedOut', { rider_staff_id: 'R1', business_date: '2026-12-19' }, T + 20);
+    expect(db.prepare('SELECT in_since, out_at FROM rider_attendance').get()).toEqual({ in_since: T + 10, out_at: T + 20 });
+    fold('RiderMarkedIn', { rider_staff_id: 'R1', business_date: '2026-12-19' }, T + 30);
+    expect(db.prepare('SELECT in_since, out_at FROM rider_attendance').get()).toEqual({ in_since: T + 30, out_at: null });
+    const before = dump();
+    projection.reset!(db);
+    for (const e of log) projection.apply(db, e, 'catchup');
+    expect(dump()).toEqual(before);
+  });
 });

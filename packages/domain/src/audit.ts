@@ -209,6 +209,15 @@ export const AUDIT_ACTIONS = [
   'delivery_charge_set',
   'blacklisted_cod_requested',
   'blacklisted_cod_answered',
+  // ⚠️ Changed by 12 v1.5 (04 v1.0.13 rows DR-5, DR-6, DR-7, DR-15, DR-16): maps in apps/hub/src/delivery/audit-map.ts
+  'delivery_area_paused',
+  'delivery_area_resumed',
+  'rider_slip_reprinted',
+  'delivery_pay_plan_changed',
+  'rider_marked_in',
+  'rider_marked_out',
+  'blacklist_requested',
+  'blacklist_request_answered',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

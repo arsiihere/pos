@@ -124,6 +124,7 @@ describe('[12 test 38, V-1] delivery cancel by removes and voids', () => {
     cook(d.order_id);
     readyAll(d.order_id);
     const trip_id = ulid();
+    ok(await h.call(desk(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true })); // 12 v1.5 R-1 (12-Q45)
     ok(await h.call(desk(), 'DispatchTrip', { trip_id, rider_staff_id: 'S_D_RIDER', order_ids: [d.order_id] }));
     expect((await voidItems(d.order_id, [{ order_item_id: d.line, disposition: 'wastage' }])).error).toMatchObject({ code: 'DELIVERY_BILL_FROZEN', details: { order_id: d.order_id, state: 'out' } });
     ok(await h.call(desk(), 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id, came_back_id: ulid(), reason: 'customer_not_found' }));

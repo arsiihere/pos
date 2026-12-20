@@ -10,6 +10,7 @@ import type {
   DeliverySettingsWire,
   SnapshotDelivery,
 } from '@pos/events';
+import { DELIVERY_RUSH_OPEN_ORDERS_DEFAULT, DELIVERY_SLOW_KITCHEN_MS_DEFAULT } from '@pos/events';
 import type pg from 'pg';
 import { TenantLevelRepository } from '../../db/tenant-level-repository.js';
 import type { TenantContext } from '../../db/tenant-scoped-repository.js';
@@ -54,11 +55,14 @@ export interface DeliveryOwnerRequest {
 export const DELIVERY_CHARGE_CATEGORY_ID = 'delivery_charge';
 
 /** A-1 "owner confirms the defaults on first enable" (as built, 01a v2.21): delivery off; float max 2 000 major (R-4). */
-export function deliveryDefaults(currencyCode: string): DeliverySettingsBody {
+export function deliveryDefaults(currencyCode: string): Required<DeliverySettingsBody> {
   return {
     enabled: false,
     default_charge_minor: 0,
     float_max_minor: 2_000 * 10 ** currencyExponent(currencyCode),
+    // ⚠️ 12 v1.5 DR-14 (01a v2.22)
+    slow_kitchen_ms: DELIVERY_SLOW_KITCHEN_MS_DEFAULT,
+    rush_open_orders: DELIVERY_RUSH_OPEN_ORDERS_DEFAULT,
   };
 }
 
@@ -87,12 +91,15 @@ export async function putDeliverySettings(deps: DeliverySettingsDeps, req: Deliv
     const repo = new TenantLevelRepository(req.tenant, client);
     const stored = await lockedBranch(repo, branchId);
     if (body.enabled && (await selectChargeItem(repo)) === null) throw new DomainError('DELIVERY_CHARGE_TAX_CLASS_REQUIRED', {});
-    const wire = { ...body, branch_id: branchId, saved: true };
-    if (stored.settings !== null && same(stored.settings, body)) return { settings: wire };
-    await upsertSettings(repo, branchId, body, deps.clock.branchNow());
+    // ⚠️ 12 v1.5 DR-14: an absent setting keeps the stored value (or the default)
+    const base = { ...deliveryDefaults(stored.currency_code), ...(stored.settings ?? {}) };
+    const full = { ...base, ...Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) } as Required<DeliverySettingsBody>;
+    const wire = { ...full, branch_id: branchId, saved: true };
+    if (stored.settings !== null && same(stored.settings, full)) return { settings: wire };
+    await upsertSettings(repo, branchId, full, deps.clock.branchNow());
     await writeConfigAudit(
       repo,
-      { actor: owner(req), entity: 'delivery_settings', entityId: branchId, branchId, action: stored.settings === null ? 'create' : 'update', before: stored.settings, after: body },
+      { actor: owner(req), entity: 'delivery_settings', entityId: branchId, branchId, action: stored.settings === null ? 'create' : 'update', before: stored.settings, after: full },
       deps,
     );
     await bumpConfigVersion(repo, { kind: 'branch', branchId });
@@ -124,7 +131,8 @@ export async function putDeliveryAreas(deps: DeliverySettingsDeps, req: Delivery
     const foreign = sentIds.find((id) => owners.get(id) !== branchId);
     if (foreign !== undefined) throw new DomainError('CONFIG_REFERENCE_INVALID', { entity: 'delivery_area', id: foreign });
     const before = await selectAreas(repo, branchId);
-    const areas: DeliveryAreaWire[] = body.areas.map((a, sort) => ({ ...a, area_id: a.area_id ?? deps.ids.next(), sort }));
+    // ⚠️ 12 v1.5 DR-4: absent aliases keep the stored ones (an older owner app never wipes them)
+    const areas: DeliveryAreaWire[] = body.areas.map((a, sort) => ({ ...a, area_id: a.area_id ?? deps.ids.next(), sort, aliases: a.aliases ?? before.find((b) => b.area_id === a.area_id)?.aliases ?? [] }));
     const leftOut = before.filter((b) => !areas.some((a) => a.area_id === b.area_id)).map((b) => ({ ...b, is_active: false }));
     const after = [...areas, ...leftOut.map((a, i) => ({ ...a, sort: areas.length + i }))];
     if (same(before, after)) return { branch_id: branchId, areas: before };
@@ -195,10 +203,10 @@ export async function selectSnapshotDelivery(level: TenantSql, branchId: string)
   const rows = await level.query<{ currency_code: string; settings: DeliverySettingsBody | null; areas: DeliveryAreaWire[]; rules: DeliveryChargeRuleWire[]; item: DeliveryChargeItemWire | null }>(
     `SELECT t.currency_code,
             (SELECT json_build_object('enabled', s.enabled, 'default_charge_minor', s.default_charge_minor,
-                                      'float_max_minor', s.float_max_minor)
+                                      'float_max_minor', s.float_max_minor, 'slow_kitchen_ms', s.slow_kitchen_ms, 'rush_open_orders', s.rush_open_orders)
                FROM delivery_settings s WHERE s.tenant_id = t.tenant_id AND s.branch_id = $2) AS settings,
             COALESCE((SELECT json_agg(json_build_object('area_id', a.area_id, 'name', a.name, 'travel_ms', a.travel_ms, 'min_order_minor', a.min_order_minor,
-                                                        'is_active', a.is_active, 'sort', a.sort) ORDER BY a.sort, a.area_id COLLATE "C")
+                                                        'is_active', a.is_active, 'sort', a.sort, 'aliases', to_json(a.aliases)) ORDER BY a.sort, a.area_id COLLATE "C")
                         FROM delivery_areas a WHERE a.tenant_id = t.tenant_id AND a.branch_id = $2), '[]'::json) AS areas,
             COALESCE((SELECT json_agg(json_build_object('rule_id', r.rule_id, 'area_id', r.area_id, 'min_amount_minor', r.min_amount_minor,
                                                         'max_amount_minor', r.max_amount_minor, 'charge_minor', r.charge_minor) ORDER BY r.position)

@@ -1,5 +1,4 @@
-import type { Permission } from '@pos/domain';
-import { APPROVAL_TIER_STEPS, defineAlertKind, type AlertRight } from '../../alerts/kinds.js';
+import { APPROVAL_TIER_STEPS, defineAlertKind, type AlertPermission, type AlertRight } from '../../alerts/kinds.js';
 import { seamApply } from './seam.js';
 import {
   BillRequestDetails,
@@ -30,7 +29,7 @@ export { BILL_KINDS, BILL_REQUEST_KINDS, type BillKind, type BillRequestKind } f
 // `alerts` projection (01d §3.5 / P-8; test #89). No `link` (01d D-1: "05 kinds register no link"). Every `apply`
 // goes through the seam (seam.ts); `onWithdraw` = as if never asked (§3.14).
 
-const approval = (base_permission: Permission): AlertRight => ({ mode: 'approval', base_permission });
+const approval = (base_permission: AlertPermission): AlertRight => ({ mode: 'approval', base_permission }); // ⚠️ 12 v1.5: the frozen alert list
 // §3.14, H1-1 (owner R1): holders of close-shift-for-others, whatever the requester's grant
 const holders: AlertRight = { mode: 'holders', permission: 'close-shift-for-others' };
 

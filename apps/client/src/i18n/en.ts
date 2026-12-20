@@ -705,6 +705,10 @@ export const en = {
   'errors.DELIVERY_NOT_EDITABLE': 'This order can no longer be changed.',
   'errors.ORDER_NOT_DELIVERY': 'This is not a delivery order.',
   'errors.DELIVERY_CHARGE_LOCKED': 'The delivery charge can no longer be changed.',
+  'errors.DELIVERY_AREA_PAUSED': 'Deliveries to this area are paused for now.',
+  'errors.DELIVERY_PAY_PLAN_INVALID': 'This order can no longer change to cash at the door.',
+  'errors.RIDER_NOT_IN': 'Mark this rider in first.',
+  'errors.RIDER_ON_TRIP': 'This rider is still on a trip. Settle it first.',
   'errors.DELIVERY_BILL_FROZEN': 'The bill is fixed while the rider is out.',
   'errors.DELIVERY_PERMIT_PENDING': 'Waiting for a manager to allow cash on delivery.',
   'errors.DELIVERY_PERMIT_INVALID': 'This permission cannot be used. Ask a manager again.',
@@ -1272,6 +1276,7 @@ export const en = {
   'perm.dispatch-delivery': 'Send deliveries with riders',
   'perm.deliver-orders': 'Deliver orders (rider)',
   'perm.settle-rider-cash': "Settle riders' cash",
+  'perm.pause-delivery-area': 'Pause a delivery area',
   'errors.ROLE_NOT_FOUND': 'This role no longer exists. The page is refreshed.',
   'errors.STAFF_NAME_TAKEN': 'Someone working at this branch already has this name. Add a surname or an initial.',
   'errors.LAST_ADMIN_REQUIRED': 'Each branch needs someone who can sign in to the hub admin. Give that to someone else first.',
@@ -5448,6 +5453,14 @@ export const en = {
   'audit.action.delivery_charge_set': 'Delivery charge changed',
   'audit.action.blacklisted_cod_requested': 'Cash on delivery asked for a blacklisted customer',
   'audit.action.blacklisted_cod_answered': 'Cash on delivery for a blacklisted customer answered',
+  'audit.action.delivery_area_paused': 'Delivery area paused',
+  'audit.action.delivery_area_resumed': 'Delivery area opened again',
+  'audit.action.rider_slip_reprinted': 'Rider slip printed again',
+  'audit.action.delivery_pay_plan_changed': 'Delivery changed to cash at the door',
+  'audit.action.rider_marked_in': 'Rider marked in',
+  'audit.action.rider_marked_out': 'Rider marked out',
+  'audit.action.blacklist_requested': 'Blacklisting asked from a delivery',
+  'audit.action.blacklist_request_answered': 'Blacklisting request answered',
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
   'billing.desk.next_all_held': 'All waiting bills are open at another counter', // ⚠️ 05 v1.0.74 QA16-6: the automatic pick found only bills another counter is paying

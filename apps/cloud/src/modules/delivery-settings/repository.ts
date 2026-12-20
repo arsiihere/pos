@@ -18,8 +18,10 @@ export async function selectBranchSettings(
     enabled: boolean | null;
     default_charge_minor: string | null;
     float_max_minor: string | null;
+    slow_kitchen_ms: number | null;
+    rush_open_orders: number | null;
   }>(
-    `SELECT t.currency_code, s.enabled, s.default_charge_minor, s.float_max_minor
+    `SELECT t.currency_code, s.enabled, s.default_charge_minor, s.float_max_minor, s.slow_kitchen_ms, s.rush_open_orders
        FROM branches b
        JOIN tenants t ON t.tenant_id = b.tenant_id
        LEFT JOIN delivery_settings s ON s.tenant_id = b.tenant_id AND s.branch_id = b.branch_id
@@ -37,17 +39,21 @@ export async function selectBranchSettings(
             enabled: r.enabled,
             default_charge_minor: n(r.default_charge_minor)!,
             float_max_minor: n(r.float_max_minor)!,
+            slow_kitchen_ms: r.slow_kitchen_ms!,
+            rush_open_orders: r.rush_open_orders!,
           },
   };
 }
 
-export async function upsertSettings(db: TenantSql, branchId: string, s: DeliverySettingsBody, now: number): Promise<void> {
+/** ⚠️ 12 v1.5 DR-14: `s` is the full row (the service fills absent settings from the stored row or the defaults). */
+export async function upsertSettings(db: TenantSql, branchId: string, s: Required<DeliverySettingsBody>, now: number): Promise<void> {
   await db.query(
-    `INSERT INTO delivery_settings (tenant_id, branch_id, enabled, default_charge_minor, float_max_minor, created_at, updated_at)
-     SELECT tenant_id, $2, $3, $4, $5, $6, $6 FROM tenants WHERE tenant_id = $1
+    `INSERT INTO delivery_settings (tenant_id, branch_id, enabled, default_charge_minor, float_max_minor, slow_kitchen_ms, rush_open_orders, created_at, updated_at)
+     SELECT tenant_id, $2, $3, $4, $5, $7, $8, $6, $6 FROM tenants WHERE tenant_id = $1
      ON CONFLICT (tenant_id, branch_id) DO UPDATE SET enabled = EXCLUDED.enabled, default_charge_minor = EXCLUDED.default_charge_minor,
-       float_max_minor = EXCLUDED.float_max_minor, updated_at = EXCLUDED.updated_at`,
-    [branchId, s.enabled, s.default_charge_minor, s.float_max_minor, now],
+       float_max_minor = EXCLUDED.float_max_minor, slow_kitchen_ms = EXCLUDED.slow_kitchen_ms, rush_open_orders = EXCLUDED.rush_open_orders,
+       updated_at = EXCLUDED.updated_at`,
+    [branchId, s.enabled, s.default_charge_minor, s.float_max_minor, now, s.slow_kitchen_ms, s.rush_open_orders],
   );
 }
 
@@ -81,13 +87,14 @@ interface RawArea {
   min_order_minor: string | null;
   is_active: boolean;
   sort: number;
+  aliases: string[];
 }
-const areaWire = (r: RawArea): DeliveryAreaWire => ({ area_id: r.area_id, name: r.name, travel_ms: r.travel_ms, min_order_minor: n(r.min_order_minor), is_active: r.is_active, sort: r.sort });
+const areaWire = (r: RawArea): DeliveryAreaWire => ({ area_id: r.area_id, name: r.name, travel_ms: r.travel_ms, min_order_minor: n(r.min_order_minor), is_active: r.is_active, sort: r.sort, aliases: r.aliases });
 
 /** The branch's areas in their order, inactive included. 1 statement. */
 export async function selectAreas(db: TenantSql, branchId: string): Promise<DeliveryAreaWire[]> {
   const rows = await db.query<RawArea>(
-    `SELECT area_id, name, travel_ms, min_order_minor, is_active, sort FROM delivery_areas
+    `SELECT area_id, name, travel_ms, min_order_minor, is_active, sort, aliases FROM delivery_areas
       WHERE tenant_id = $1 AND branch_id = $2 ORDER BY sort, area_id COLLATE "C"`,
     [branchId],
   );
@@ -110,13 +117,15 @@ export async function saveAreas(db: TenantSql, branchId: string, areas: Delivery
   );
   if (areas.length === 0) return;
   await db.query(
-    `INSERT INTO delivery_areas (tenant_id, area_id, branch_id, name, travel_ms, min_order_minor, is_active, sort, created_at, updated_at)
-     SELECT t.tenant_id, a.area_id, $2, a.name, a.travel_ms, a.min_order_minor, a.is_active, a.sort, $3, $3
-       FROM tenants t CROSS JOIN json_to_recordset($4::json) AS a(area_id text, name text, travel_ms int, min_order_minor bigint, is_active boolean, sort int)
+    `INSERT INTO delivery_areas (tenant_id, area_id, branch_id, name, travel_ms, min_order_minor, is_active, sort, aliases, created_at, updated_at)
+     SELECT t.tenant_id, a.area_id, $2, a.name, a.travel_ms, a.min_order_minor, a.is_active, a.sort,
+            ARRAY(SELECT json_array_elements_text(COALESCE(a.aliases, '[]'::json))), $3, $3
+       FROM tenants t CROSS JOIN json_to_recordset($4::json) AS a(area_id text, name text, travel_ms int, min_order_minor bigint, is_active boolean, sort int, aliases json)
       WHERE t.tenant_id = $1
      ON CONFLICT (tenant_id, area_id) DO UPDATE SET name = EXCLUDED.name, travel_ms = EXCLUDED.travel_ms,
-       min_order_minor = EXCLUDED.min_order_minor, is_active = EXCLUDED.is_active, sort = EXCLUDED.sort, updated_at = EXCLUDED.updated_at`,
-    [branchId, now, JSON.stringify(areas)],
+       min_order_minor = EXCLUDED.min_order_minor, is_active = EXCLUDED.is_active, sort = EXCLUDED.sort, aliases = EXCLUDED.aliases,
+       updated_at = EXCLUDED.updated_at`,
+    [branchId, now, JSON.stringify(areas.map((a) => ({ ...a, aliases: a.aliases ?? [] })))],
   );
 }
 

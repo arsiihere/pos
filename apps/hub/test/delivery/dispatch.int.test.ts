@@ -95,8 +95,15 @@ function ready(order_id: string): void {
   );
 }
 
-const dispatch = (order_ids: string[], o: { rider?: string; float_minor?: number; trip_id?: string } = {}) =>
-  h.call(dispatcher(), 'DispatchTrip', { trip_id: o.trip_id ?? ulid(), rider_staff_id: o.rider ?? 'S_D_RIDER', order_ids, ...(o.float_minor === undefined ? {} : { float_minor: o.float_minor }) });
+// ⚠️ 12 v1.5 R-1 (owner 12-Q45): a rider is marked in (DR-15 #15) before he is dispatched
+const RIDERS = ['S_D_RIDER', 'S_D_RIDER2'];
+const markIn = async (rider: string) => {
+  if (RIDERS.includes(rider)) ok(await h.call(dispatcher(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: rider, present: true }));
+};
+const dispatch = async (order_ids: string[], o: { rider?: string; float_minor?: number; trip_id?: string } = {}) => {
+  await markIn(o.rider ?? 'S_D_RIDER');
+  return h.call(dispatcher(), 'DispatchTrip', { trip_id: o.trip_id ?? ulid(), rider_staff_id: o.rider ?? 'S_D_RIDER', order_ids, ...(o.float_minor === undefined ? {} : { float_minor: o.float_minor }) });
+};
 const keyState = (root: string) => db().prepare('SELECT state, trip_id, rider_staff_id FROM delivery_keys WHERE root_order_id = ?').get(root);
 
 describe('[12 #2] DispatchTrip', () => {
@@ -190,7 +197,8 @@ describe('[12 R-6, 03c P-1] the rider slip', () => {
       text: (JSON.parse(j.payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text ?? '').join('\n'),
     }));
 
-  it('one slip per key on the device bill printer: D-token, area, address, phone, items without the charge line, COLLECT cash; a paid key PAID', async () => {
+  // ⚠️ Changed by 12 v1.5 DR-9 (owner 12-Q40 (18)): the charge line, the customer's name, by-time and the rider's bag line print now
+  it('one slip per key on the device bill printer: D-token, area, name, by-time, address, phone, rider and bag, items with the charge line, COLLECT cash; a paid key PAID', async () => {
     printer('device', dispatcher().deviceId);
     const a = await placed();
     const b = await placed();
@@ -206,7 +214,11 @@ describe('[12 R-6, 03c P-1] the rider slip', () => {
     expect(sa.text).toContain('House 5');
     expect(sa.text).toContain('Phone: 03001234567');
     expect(sa.text).toContain('1 x NAAN');
-    expect(sa.text).not.toMatch(/DELIVERY CHARGE/);
+    expect(sa.text).toContain('1 x DELIVERY CHARGE');
+    expect(sa.text).toContain('Ahmed Raza');
+    expect(sa.text).toMatch(/by \d{1,2}:\d{2} [AP]M/);
+    expect(sa.text).toContain('Rider S_D_RIDER - bag 1 of 2');
+    expect(sb.text).toContain('Rider S_D_RIDER - bag 2 of 2');
     expect(sa.text).toContain('COLLECT');
     // naan Rs 30 + the Rs 100 default charge = Rs 130, one price (cash only accepted)
     expect(sa.text).toContain('Rs 130');
@@ -225,7 +237,8 @@ describe('[12 R-6, 03c P-1] the rider slip', () => {
 });
 
 describe('[12 test 48, rows P-1, P-2] the delivery kitchen ticket', () => {
-  it('DELIVERY D<n>, the area in the who line, no customer name, NOT PAID; PAID once the key is billed', async () => {
+  // ⚠️ Changed by 12 v1.5 DR-8 (owner 12-Q40 (13)): an unpaid COD prints CASH AT DOOR (an unpaid prepaid NOT PAID)
+  it('DELIVERY D<n>, the area in the who line, no customer name, CASH AT DOOR (COD); PAID once the key is billed', async () => {
     const d = await placed();
     const station = (h.hub.deps.state.get() as EngineState).lines[d.line]!.station_id!;
     const fire = fireLines(h.hub, station, [d.line]).find((e) => e.event_type === 'FireDispatched')!;
@@ -237,7 +250,7 @@ describe('[12 test 48, rows P-1, P-2] the delivery kitchen ticket', () => {
     const t = text();
     expect(t).toMatch(/^DELIVERY D\d+$/m);
     expect(t).toContain('Lake City');
-    expect(t).toMatch(/^NOT PAID$/m);
+    expect(t).toMatch(/^CASH AT DOOR$/m);
     expect(t).not.toMatch(/Rider|Ahmed/);
     db().prepare('UPDATE delivery_orders SET billed = 1 WHERE bill_key = ?').run(`delivery:${d.order_id}`);
     expect(text()).toMatch(/^PAID$/m);

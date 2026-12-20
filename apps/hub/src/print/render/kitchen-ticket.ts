@@ -19,6 +19,8 @@ export interface KitchenTicketInput {
    * the bar. Display only: it never blocks cooking, Ready, the hand-over or dispatch.
    */
   delivery_paid?: boolean;
+  /** ⚠️ 12 v1.5 DR-8 (03c v1.0.40): an unpaid COD delivery prints CASH AT DOOR (an unpaid prepaid one NOT PAID) */
+  delivery_cod?: boolean;
   station: string;
   fired_text: string;
   /** the station's ready-by (12-hour), null when unknown → no READY BY line */
@@ -48,6 +50,7 @@ export const NAME_URDU = 'NAME IN URDU - SEE SCREEN';
 export const PAID = 'PAID';
 /** ⚠️ 12 v1.4 row P-2: a delivery whose key is not paid at print. */
 export const NOT_PAID = 'NOT PAID';
+export const CASH_AT_DOOR = 'CASH AT DOOR';
 
 /** ⚠️ 03c v1.0.25 PQ12-1 (QA12-8): a "Ready at once" (counter) station's ticket, in place of READY BY <time>. */
 export const READY_NOW = 'READY NOW';
@@ -65,7 +68,7 @@ export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc
     { text: t.bar.toUpperCase(), w: 2, h: 2, bold: true, inverse: true, align: 'center' },
     ...(t.first === null ? [] : [{ text: t.first.toUpperCase(), bold: true, inverse: true, align: 'center' } as const]),
     ...(t.paid === true ? [{ text: PAID, bold: true, inverse: true, align: 'center' } as const] : []),
-    ...(t.delivery_paid === undefined ? [] : [{ text: t.delivery_paid ? PAID : NOT_PAID, bold: true, align: 'center' } as const]), // ⚠️ 12 P-2
+    ...(t.delivery_paid === undefined ? [] : [{ text: t.delivery_paid ? PAID : t.delivery_cod === true ? CASH_AT_DOOR : NOT_PAID, bold: true, align: 'center' } as const]), // ⚠️ 12 P-2
     ...kvBlocks(t.station.toUpperCase(), t.fired_text, cols, { bold: true }),
     ...(t.ready_now === true
       ? [{ text: READY_NOW, bold: true, h: 2 } as const] // ⚠️ 03c v1.0.25 PQ12-1

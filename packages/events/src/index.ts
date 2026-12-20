@@ -237,6 +237,12 @@ export * from './events/delivery/RiderSettled.v1.js';
 export * from './events/delivery/RiderShortBooked.v1.js';
 export * from './events/delivery/RiderShortRepaid.v1.js';
 export * from './events/delivery/RiderShortWrittenOff.v1.js';
+// ⚠️ 12 v1.5 DR-5, DR-6, DR-7, DR-15
+export * from './events/delivery/DeliveryAreaPauseSet.v1.js';
+export * from './events/delivery/RiderSlipReprinted.v1.js';
+export * from './events/delivery/DeliveryPayPlanSet.v1.js';
+export * from './events/delivery/RiderMarkedIn.v1.js';
+export * from './events/delivery/RiderMarkedOut.v1.js';
 export * from './events/inventory/CountRecorded.v1.js';
 export * from './events/inventory/InventoryEntryReversed.v1.js';
 export * from './events/inventory/DailySheetClosed.v1.js';

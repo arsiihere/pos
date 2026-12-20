@@ -104,7 +104,11 @@ function ready(order_id: string): void {
     ),
   );
 }
-const dispatch = (order_ids: string[], trip_id = ulid()) => h.call(dispatcher(), 'DispatchTrip', { trip_id, rider_staff_id: 'S_D_RIDER', order_ids });
+// ⚠️ 12 v1.5 R-1 (owner 12-Q45): a rider is marked in (DR-15 #15) before he is dispatched
+const dispatch = async (order_ids: string[], trip_id = ulid()) => {
+  ok(await h.call(dispatcher(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true }));
+  return h.call(dispatcher(), 'DispatchTrip', { trip_id, rider_staff_id: 'S_D_RIDER', order_ids });
+};
 const billed = (order_id: string) => {
   db().prepare('UPDATE orders SET billed_at = 1 WHERE order_id = ?').run(order_id);
   db().prepare('UPDATE delivery_orders SET billed = 1 WHERE order_id = ?').run(order_id);
@@ -302,5 +306,98 @@ describe('[12 test 38 (nothing cooked), D-5] unpaid cancel', () => {
     expect(db().prepare('SELECT state FROM delivery_keys WHERE root_order_id = ?').pluck().get(d.order_id)).toBe('waiting');
     ok(await h.call(dispatcher(), 'RemoveItems', { order_id: d.order_id, lines: [{ order_item_id: d.line }, { order_item_id: chargeLine(d.order_id)!.order_item_id }] }));
     expect(db().prepare('SELECT state FROM delivery_keys WHERE root_order_id = ?').pluck().get(d.order_id)).toBe('cancelled');
+  });
+});
+
+// ⚠️ 12 v1.5 §11 task 11a: #13 ReprintRiderSlip (DR-6, test 66) and #14 SetDeliveryPayPlan (DR-7, test 67)
+describe('[12 v1.5 test 66, DR-6] rider slip reprint', () => {
+  const printer = () => {
+    db().prepare("INSERT INTO printers (printer_id, name, connection, address, paper_width_mm, archived_at, updated_at) VALUES ('PR1', 'Counter', 'lan', '10.0.0.9', 80, NULL, 0)").run();
+    db().prepare("INSERT INTO bill_routes (scope, ref_id, printer_id) VALUES ('device', ?, 'PR1')").run(dispatcher().deviceId);
+  };
+  const slips = () =>
+    (db().prepare("SELECT payload FROM print_jobs WHERE kind = 'document' AND json_extract(payload, '$.kind_label') = 'Rider slip' ORDER BY created_at, rowid").all() as Array<{ payload: string }>).map((j) =>
+      (JSON.parse(j.payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text ?? '').join('\n'),
+    );
+  const reprint = (order_id: string, reprint_id = ulid()) => h.call(dispatcher(), 'ReprintRiderSlip', { order_id, reprint_id });
+
+  it('before dispatch: REPRINT, NOT SENT YET, no rider; after: the rider and bag; retransmit → one job; CANCELLED → NOT_EDITABLE; audit row', async () => {
+    printer();
+    const d = await root();
+    const id = ulid();
+    expect(ok(await reprint(d.order_id, id)).result).toEqual({ changed: true, printed: true });
+    expect(ok(await reprint(d.order_id, id)).result).toEqual({ changed: false, printed: false });
+    expect(slips()).toHaveLength(1);
+    expect(slips()[0]).toContain('** REPRINT **');
+    expect(slips()[0]).toContain('NOT SENT YET');
+    expect(slips()[0]).not.toMatch(/Rider /);
+    ready(d.order_id);
+    ok(await dispatch([d.order_id]));
+    ok(await reprint(d.order_id));
+    const last = slips().at(-1)!;
+    expect(last).toContain('** REPRINT **');
+    expect(last).not.toContain('NOT SENT YET');
+    expect(last).toContain('Rider S_D_RIDER - bag 1 of 1');
+    const c = await root();
+    ok(await h.call(dispatcher(), 'RemoveItems', { order_id: c.order_id, lines: [{ order_item_id: c.line }, { order_item_id: chargeLine(c.order_id)!.order_item_id }] }));
+    expect((await reprint(c.order_id)).error).toMatchObject({ code: 'DELIVERY_NOT_EDITABLE' });
+    expect((await reprint('NOPE')).error).toMatchObject({ code: 'ORDER_NOT_DELIVERY' });
+    expect(db().prepare("SELECT COUNT(*) FROM audit_entries WHERE action = 'rider_slip_reprinted'").pluck().get()).toBe(2);
+  });
+});
+
+describe('[12 v1.5 test 67, DR-7] prepaid → COD', () => {
+  const answer = (alert_id: string) => h.call(h.listed('S_D_DISP'), 'AnswerRequest', { alert_id, decision: 'approve', method: 'pin', pin: PIN.a });
+  const toCod = (order_id: string, extra: Record<string, unknown> = {}, by: Who = dispatcher()) => h.call(by, 'SetDeliveryPayPlan', { order_id, pay_plan: 'cod', ...extra });
+
+  it('WAITING unpaid prepaid → COD (stored, audit, kitchen CASH AT DOOR seam); already COD → not_prepaid; paid → paid; OUT → state; tender below due → below_due', async () => {
+    const d = await root({ pay_plan: 'prepaid' });
+    expect((await toCod(d.order_id, { pays_with_minor: 1 })).error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'pays_with_minor', message: 'below_due' }] } });
+    expect(ok(await toCod(d.order_id, { pays_with_minor: 500_000 })).result).toEqual({ changed: true });
+    expect(db().prepare('SELECT pay_plan, pays_with_minor FROM delivery_keys WHERE root_order_id = ?').get(d.order_id)).toEqual({ pay_plan: 'cod', pays_with_minor: 500_000 });
+    expect((await toCod(d.order_id)).error).toMatchObject({ code: 'DELIVERY_PAY_PLAN_INVALID', details: { reason: 'not_prepaid' } });
+    expect(db().prepare("SELECT COUNT(*) FROM audit_entries WHERE action = 'delivery_pay_plan_changed'").pluck().get()).toBe(1);
+    const p = await root({ pay_plan: 'prepaid' });
+    db().prepare('UPDATE delivery_orders SET billed = 1 WHERE bill_key = ?').run(`delivery:${p.order_id}`);
+    db().prepare('UPDATE orders SET billed_at = 1 WHERE order_id = ?').run(p.order_id);
+    expect((await toCod(p.order_id)).error).toMatchObject({ code: 'DELIVERY_PAY_PLAN_INVALID', details: { reason: 'paid' } });
+    const o = await root();
+    ready(o.order_id);
+    ok(await dispatch([o.order_id]));
+    db().prepare("UPDATE delivery_keys SET pay_plan = 'prepaid' WHERE root_order_id = ?").run(o.order_id); // an OUT prepaid key (only a prepaid paid one can leave)
+    expect((await toCod(o.order_id)).error).toMatchObject({ code: 'DELIVERY_PAY_PLAN_INVALID', details: { reason: 'state' } });
+  });
+
+  it('a blacklisted customer: no permit → PREPAID_ONLY; a wrong permit → PERMIT_INVALID; the approved permit → COD with BlacklistedCodUsed', async () => {
+    const cash = h.who('S_D_CASH');
+    const first = ok((await placed({ phone: '03216666666', pay_plan: 'prepaid' })).reply);
+    const customer_id = (first.events.find((e) => e.event_type === 'OrderCustomerLinked')!.payload as { customer_id: string }).customer_id;
+    ok(await h.call(h.listed('S_C_MGR'), 'BlacklistCustomer', { customer_id, entry_id: ulid(), reason: 'refused' }));
+    const d = await root({ phone: '03216666666', pay_plan: 'prepaid', by: cash });
+    expect((await toCod(d.order_id, {}, cash)).error).toMatchObject({ code: 'DELIVERY_PREPAID_ONLY' });
+    expect((await toCod(d.order_id, { permit_alert_id: 'NOPE' }, cash)).error).toMatchObject({ code: 'DELIVERY_PERMIT_INVALID', details: { reason: 'not_approved' } });
+    const pending = ok(await h.call(cash, 'RequestBlacklistedCod', { customer_id })).result!['pending'] as { alert_id: string };
+    ok(await answer(pending.alert_id));
+    const r = ok(await toCod(d.order_id, { permit_alert_id: pending.alert_id }, cash));
+    expect(r.events.find((e) => e.event_type === 'BlacklistedCodUsed')!.payload).toEqual({ alert_id: pending.alert_id, order_id: d.order_id });
+  });
+});
+
+describe('[12 v1.5 test 71, DR-11] the customer card: orders count and open deliveries', () => {
+  it('customer-by-phone: orders_count, open_deliveries (≤ 3) with the rider and dispatch time when OUT; customer-search items carry orders_count', async () => {
+    const a = await root({ phone: '03217777777' });
+    const b = await root({ phone: '03217777777' });
+    ready(b.order_id);
+    ok(await dispatch([b.order_id]));
+    const r = await h.query(h.listed('S_C_MGR'), 'customer-by-phone', { phone: '03217777777' });
+    expect(r.status, r.raw).toBe(200);
+    const c = (r.body.data as { customer: { orders_count: number; open_deliveries: Array<Record<string, unknown>> } }).customer;
+    expect(c.orders_count).toBe(2);
+    const byId = new Map(c.open_deliveries.map((d) => [d['order_id'], d]));
+    expect(byId.get(a.order_id)).toMatchObject({ state: 'waiting', token_label: expect.stringMatching(/^D\d+$/) });
+    expect(byId.get(a.order_id)).not.toHaveProperty('rider_name');
+    expect(byId.get(b.order_id)).toMatchObject({ state: 'out', rider_name: expect.any(String), dispatched_at: expect.any(Number) });
+    const s = await h.query(h.listed('S_C_MGR'), 'customer-search', { q: '03217777777' });
+    expect((s.body.data as { items: Array<{ orders_count: number }> }).items[0]!.orders_count).toBe(2);
   });
 });

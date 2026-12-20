@@ -1,7 +1,8 @@
-import { ALERT_CONSTANTS, REQUEST_DECISIONS, SCREEN_KEYS, type AlertFamily, type Permission, type RECIPIENT_SETS } from '@pos/domain';
+import { ALERT_CONSTANTS, REQUEST_DECISIONS, SCREEN_KEYS, type AlertFamily, type RECIPIENT_SETS } from '@pos/domain';
 import {
   AlertDetailsBase,
   AlertLinkTargetSchema,
+  type ALERT_RAISED_PERMISSIONS_V10,
   type AlertDetails,
   type AlertLinkTarget,
   type AlertDisplay,
@@ -79,13 +80,20 @@ export type AlertRecord<V = Record<string, unknown>, D = AlertDetails> = {
 
 export type AlertApplyCtx<V, D> = CommandCtx & { alert: AlertRecord<V, D> };
 
+/**
+ * ⚠️ Changed by 12 v1.5 (DR-5): a request right names a permission of AlertRaised v10's frozen list (D46), not the live
+ * catalogue — a key added later (`pause-delivery-area`, allowed-only) can never be stored in an alert, and the type
+ * says so. A kind needing a newer key needs AlertRaised v11 first.
+ */
+export type AlertPermission = (typeof ALERT_RAISED_PERMISSIONS_V10)[number];
+
 export type AlertRight =
-  | { mode: 'approval'; base_permission: Permission; range_permission?: Permission }
+  | { mode: 'approval'; base_permission: AlertPermission; range_permission?: AlertPermission }
   | { mode: 'named' }
   // ⚠️ Changed by 05 (row D-1), 01d v1.3.4 §3.3 rule 6: whoever holds `permission` `allowed` with a scope covering
   // the requester answers (never the requester; the requester's own grant is not read). 05's petty_cash and
   // shift_variance use `close-shift-for-others`.
-  | { mode: 'holders'; permission: Permission };
+  | { mode: 'holders'; permission: AlertPermission };
 
 /** §3.5 request part. `apply` / `onWithdraw` only read and return drafts (read-only contract). */
 export interface AlertRequestDef<V, D> {

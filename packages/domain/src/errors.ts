@@ -270,6 +270,11 @@ export const ErrorCatalogue = {
   // ⚠️ 12 v1.4 §9 / Foundation v1.22 list it as reused, but no earlier spec added it: appended here (S-4 gives 422;
   // §11 task 10, #8 / #9 cash mode checks)
   PAYMENT_MODE_INVALID: { status: 422 },
+  // ⚠️ Changed by 12 v1.5 §9 (DR-5, DR-7, DR-15 / 12-Q45; Foundation §6.2, append only)
+  DELIVERY_AREA_PAUSED: { status: 409 },
+  DELIVERY_PAY_PLAN_INVALID: { status: 409 },
+  RIDER_NOT_IN: { status: 409 },
+  RIDER_ON_TRIP: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;
