@@ -339,6 +339,23 @@ describe('[12 v1.5 §8, DR-1 – DR-3, DR-6, DR-7] one delivery opened: the v1.5
     expect([...document.body.querySelectorAll('.tk-il[data-line] b')].map((b) => b.textContent)).toEqual(['Grilled Chicken', 'Garlic Bread', 'Delivery charge']);
   });
 
+  it('[12 v1.6 (QA) R3-17] a PAID delivery still shows its addition: the additions come from the bill too, not only the open orders', async () => {
+    const add = { ...view([line('L9', 'Malai boti', { line_total_minor: 89_000 })]), order_id: 'O17' } as OrderViewBody;
+    const billLine = (order_item_id: string, order_id: string) => ({ order_item_id, order_id, name: order_item_id, units: 1 });
+    await show(
+      setup({
+        row: v15({ paid: true }),
+        grants: ['take-order'],
+        queries: {
+          '/queries/bill?': { ok: true, data: { bill_id: 'B1', state: 'closed', splits: [], totals_default: { total_minor: 194_000 }, lines: [billLine('L1', 'O16'), billLine('L2', 'O16'), billLine('L9', 'O17')] } },
+          '/queries/open-orders': { ok: true, data: { orders: [] } }, // billed orders are not open
+        },
+        views: { O17: add },
+      }),
+    );
+    expect([...document.body.querySelectorAll('.tk-il[data-line] b')].map((b) => b.textContent)).toEqual(['Grilled Chicken', 'Malai boti', 'Delivery charge']);
+  });
+
   it('[CancelDelivery, test 18, review F-6] Cancel covers the root and every live addition: both orders\' lines in one sheet', async () => {
     const add = { ...view([line('L9', 'Garlic Bread', { line_total_minor: 30_000, stage: null, fired: false })]), order_id: 'O17' } as OrderViewBody;
     await show(

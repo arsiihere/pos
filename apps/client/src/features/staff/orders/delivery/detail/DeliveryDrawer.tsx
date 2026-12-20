@@ -133,7 +133,9 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
     // ⚠️ 12 v1.5 §8: the additions — the open delivery orders on this delivery's bill key (02b `adds_to_order_id`)
     if (found === null) return;
     const open = await deliveryDetailApi(s.api).openDeliveries();
-    const ids = open.ok ? open.data.orders.filter((o) => o.table_key === found.bill_key && o.order_id !== order_id).map((o) => o.order_id) : [];
+    // ⚠️ 12 v1.6 (QA) R3-17: a paid key's orders are billed, so not in open-orders — its additions come from the bill's lines too
+    const fromBill = b.ok ? (b.data.lines ?? []).map((l) => l.order_id) : [];
+    const ids = [...new Set([...(open.ok ? open.data.orders.filter((o) => o.table_key === found.bill_key).map((o) => o.order_id) : []), ...fromBill])].filter((id) => id !== order_id);
     const views = await Promise.all(ids.map((id) => s.orders.orderView(id)));
     if (mine !== request.current) return;
     setAdds(views.flatMap((v) => (v.ok && v.data.kind === 'order' ? [v.data.order] : [])));

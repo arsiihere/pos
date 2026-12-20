@@ -289,6 +289,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, R3-15): Q1's `token_label` follows 02b QR2-3 (owner): a key carried from an earlier session keeps its date — `D3 2026-12-21` — **also when the day was started again on the same date** (its root placed before the open day's `opened_at`); D-tokens restart per session as takeaway tokens do (02b O12-QA22), so the new session's D3 and the carried D3 read apart (the board shows "D3 · 21 Dec").
 
+> ⚠️ v1.6 (QA 2026-12-21, R3-17): the drawer's additions (§8, 02b `adds_to_order_id`) are the key's orders from 02b open-orders **and** from the key's bill lines (05 bill view `lines[].order_id`): once the key is paid its orders are billed and leave open-orders, and the drawer must still list every line the bill charges (no extra query; the bill is already read).
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
