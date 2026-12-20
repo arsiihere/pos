@@ -63,7 +63,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown; command?: (type: string, p: unknown) => unknown; portrait?: boolean; may?: (p: string) => boolean } = {}) {
+function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown; command?: (type: string, p: unknown) => unknown; portrait?: boolean; may?: (p: string) => boolean; deviceType?: string } = {}) {
   const live = createLiveBus();
   const queries: string[] = [];
   const commands: Array<{ type: string; payload: unknown }> = [];
@@ -71,7 +71,7 @@ function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown;
   const rush = createRushSlot();
   const slots: unknown[] = [];
   const shell = {
-    device: { token: 'tok', id: 'DV1', type: 'cashier_kiosk' },
+    device: { token: 'tok', id: 'DV1', type: o.deviceType ?? 'cashier_kiosk' },
     live,
     api: {
       query: async (path: string) => {
@@ -218,6 +218,21 @@ describe('[12-Q40 (15)] rush and [G-B25] portrait tabs', () => {
     await render(h);
     expect(h.rush.get()).toMatchObject({ on: true, count: 10 });
     expect(q('[data-rush]')).not.toBeNull();
+  });
+
+  it('[12 v1.5 §8 frames Board_1920 / Board_1280 / Board_800; e2e 12-delivery-b] the layout class: kiosk dl--k, landscape tablet dl--l, portrait dl--p', async () => {
+    const kiosk = harness();
+    await render(kiosk);
+    expect(q('.dl.dl-s--board')!.className).toMatch(/\bdl--k\b/);
+    m!.unmount();
+    const tablet = harness({ deviceType: 'tablet' });
+    await render(tablet);
+    expect(q('.dl.dl-s--board')!.className).toMatch(/\bdl--l\b/);
+    expect(q('.dl.dl-s--board')!.className).not.toMatch(/\bdl--k\b/);
+    m!.unmount();
+    const portrait = harness({ deviceType: 'tablet', portrait: true });
+    await render(portrait);
+    expect(q('.dl.dl-s--board')!.className).toMatch(/\bdl--p\b/);
   });
 
   it('portrait: Kitchen · Ready · Road tabs, one section at a time', async () => {
