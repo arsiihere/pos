@@ -137,6 +137,8 @@ export const AUDIT_ACTIONS = [
   'payment_removed',
   'buyer_id_waived',
   'invoice_issued',
+  // ⚠️ Changed by 05 v1.0.101 (row FB-6): Final bill over a Final-with-authority default
+  'bill_closed_system_only',
   'bill_reopened',
   'invoice_credited',
   'fiscal_rejected',

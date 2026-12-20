@@ -709,6 +709,9 @@ export const en = {
   'errors.DELIVERY_PAY_PLAN_INVALID': 'This order can no longer change to cash at the door.',
   'errors.RIDER_NOT_IN': 'Mark this rider in first.',
   'errors.RIDER_ON_TRIP': 'This rider is still on a trip. Settle it first.',
+  // ⚠️ 05 v1.0.101 FB-1, FB-10
+  'errors.FISCAL_NOT_AVAILABLE': 'This branch does not send bills to a tax authority. Use Final bill.',
+  'errors.FISCALIZE_LATER_INVALID': 'This bill cannot be sent now: it was changed or it is a credit note.',
   'errors.DELIVERY_ID_ALREADY_EXISTS': 'That was already sent for another delivery. Try again.',
   'errors.DELIVERY_BILL_FROZEN': 'The bill is fixed while the rider is out.',
   'errors.DELIVERY_PERMIT_PENDING': 'Waiting for a manager to allow cash on delivery.',
@@ -1280,6 +1283,8 @@ export const en = {
   'perm.deliver-orders': 'Deliver orders (rider)',
   'perm.settle-rider-cash': "Settle riders' cash",
   'perm.pause-delivery-area': 'Pause a delivery area',
+  'perm.close-bill-system-only': 'Close as Final bill (not sent to the tax authority)',
+  'perm.fiscalize-invoice-later': 'Send a Final bill to the tax authority later',
   'errors.ROLE_NOT_FOUND': 'This role no longer exists. The page is refreshed.',
   'errors.STAFF_NAME_TAKEN': 'Someone working at this branch already has this name. Add a surname or an initial.',
   'errors.LAST_ADMIN_REQUIRED': 'Each branch needs someone who can sign in to the hub admin. Give that to someone else first.',
@@ -3554,6 +3559,7 @@ export const en = {
   'audit.action.unsent_packed': 'Paid before the kitchen got it · pack', // ⚠️ 05 v1.0.48 QB-13
   'audit.action.buyer_id_waived': 'Buyer ID waived',
   'audit.action.invoice_issued': 'Invoice issued',
+  'audit.action.bill_closed_system_only': 'Closed as Final bill (not sent to the tax authority)',
   'audit.action.bill_reopened': 'Bill reopened',
   'audit.action.invoice_credited': 'Invoice credited',
   'audit.action.fiscal_rejected': 'Fiscal rejected',

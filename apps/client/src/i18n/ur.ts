@@ -1007,6 +1007,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.DELIVERY_PAY_PLAN_INVALID': 'یہ آرڈر اب دروازے پر کیش میں نہیں بدل سکتا۔',
   'errors.RIDER_NOT_IN': 'پہلے اس رائیڈر کی حاضری لگائیں۔',
   'errors.RIDER_ON_TRIP': 'یہ رائیڈر ابھی ٹرپ پر ہے۔ پہلے اس کا حساب کریں۔',
+  // ⚠️ 05 v1.0.101 FB-1, FB-10
+  'errors.FISCAL_NOT_AVAILABLE': 'یہ برانچ بل ٹیکس اتھارٹی کو نہیں بھیجتی۔ فائنل بل استعمال کریں۔',
+  'errors.FISCALIZE_LATER_INVALID': 'یہ بل ابھی نہیں بھیجا جا سکتا: اس میں تبدیلی ہوئی ہے یا یہ کریڈٹ نوٹ ہے۔',
   'errors.DELIVERY_ID_ALREADY_EXISTS': 'یہ کسی اور ڈیلیوری کے لیے پہلے ہی بھیجا جا چکا ہے۔ دوبارہ کوشش کریں۔',
   'errors.DELIVERY_BILL_FROZEN': 'رائیڈر کے باہر ہونے تک بل طے ہے۔',
   'errors.DELIVERY_PERMIT_PENDING': 'کیش آن ڈیلیوری کی اجازت کے لیے مینیجر کا انتظار ہے۔',
@@ -2228,6 +2231,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'perm.deliver-orders': 'آرڈر پہنچانا (رائیڈر)',
   'perm.settle-rider-cash': 'رائیڈر کا کیش حساب',
   'perm.pause-delivery-area': 'ڈیلیوری کا علاقہ روکیں',
+  'perm.close-bill-system-only': 'فائنل بل بنائیں (ٹیکس اتھارٹی کو نہیں بھیجا جاتا)',
+  'perm.fiscalize-invoice-later': 'فائنل بل بعد میں ٹیکس اتھارٹی کو بھیجیں',
   'roles.out_of_date': 'یہ ایپ پرانی ہے — رولز بدلنے کے لیے دوبارہ لوڈ کریں', // not in strings-table.md; Urdu to confirm
   'roles.out_of_date_body': 'اس رول میں ایسی اجازت ہے جو ایپ کا یہ ورژن نہیں جانتا۔ ابھی محفوظ کرنے سے وہ ہٹ سکتی ہے۔', // not in strings-table.md; Urdu to confirm
   // ---- 02b-TK L-CLIENT-4 item 3 (02b v1.0.25 §8; 05 v1.0.35 §6.3a, §8): the takeaway cart footer's own line sum is labelled "Items" ----
@@ -2942,6 +2947,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.blacklisted_cod_requested': 'بلیک لسٹ کسٹمر کے لیے کیش آن ڈیلیوری مانگی',
   'audit.action.blacklisted_cod_answered': 'بلیک لسٹ کسٹمر کی کیش آن ڈیلیوری کا جواب',
   'audit.action.delivery_area_paused': 'ڈیلیوری کا علاقہ روکا گیا',
+  'audit.action.bill_closed_system_only': 'فائنل بل بنایا گیا (ٹیکس اتھارٹی کو نہیں بھیجا گیا)',
   'audit.action.delivery_area_resumed': 'ڈیلیوری کا علاقہ پھر کھولا گیا',
   'audit.action.rider_slip_reprinted': 'رائیڈر سلپ دوبارہ چھپی',
   'audit.action.delivery_pay_plan_changed': 'ڈیلیوری دروازے پر کیش میں بدلی',

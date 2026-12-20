@@ -1670,10 +1670,10 @@ describe('[05 FB-3] X / Z by_fiscal lines', () => {
       invoices: [{ invoice_id: 'a', series: 'sale', bill_id: 'b', subtotal_minor: 100_000, discount_minor: 0, service_charge_minor: 0, rounding_minor: 0, total_minor: 116_000, taxes: [{ tax_code: 'PST', label: 'PST', tax_profile_id: 'tp1', payment_class: 'cash', rate_bp: 1600, tax_minor: 16_000 }], fiscal_state: 'not_required', discount: null, credit_reason_code: null }],
       takings: [], comps: [], comp_removals: [], voids: [], reopens: [], full_refunds: [], petty: [], open_advances: [], shifts: [], variance_signoffs: [], pending_signoffs: [], open_bills: [], open_bill_flag_minutes: 240, carried_over: [], brought_forward: [], carried_forward: [],
     } as never);
-    const doc = build(r, new Map(), ctx());
+    const doc = build(r, {}, ctx());
     expect(lineWith(doc, 'Sent to PRA (0)')).toBeDefined();
     expect(lineWith(doc, 'System only (1)')).toContain('1,160');
-    const plain = build({ ...r, sales: { ...r.sales, by_fiscal: undefined } } as never, new Map(), ctx());
+    const plain = build({ ...r, sales: { ...r.sales, by_fiscal: undefined } } as never, {}, ctx());
     expect(lineWith(plain, 'System only')).toBeUndefined();
   });
 });

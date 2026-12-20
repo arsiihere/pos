@@ -1712,6 +1712,8 @@ Paginated lists add `"meta": { "next_cursor": "<opaque>" | null }` (§6.3).
 > ⚠️ Changed by 12 v1.3 (Foundation v1.22): appended from 12 Delivery §9 (append only, no bump, R34; code, status, `details` and when returned are 12's) — 409 `DELIVERY_DISABLED`, `DELIVERY_PREPAID_ONLY`, `DELIVERY_PREPAID_UNAVAILABLE`, `DELIVERY_NOT_DISPATCHABLE`, `DELIVERY_NOT_OUT`, `DELIVERY_STATE_CHANGED`, `DELIVERY_NOT_EDITABLE`, `DELIVERY_CHARGE_LOCKED`, `DELIVERY_BILL_FROZEN`, `DELIVERY_PERMIT_PENDING`, `DELIVERY_PERMIT_INVALID`, `DELIVERY_NOT_SETTLEABLE`, `TRIP_FLOAT_NOT_OPEN`, `FLOAT_NEEDS_DRAWER_SHIFT`, `DELIVERY_SETTLE_PENDING`, `RIDER_SHORT_APPROVAL_STALE`, `RIDER_RECEIVABLE_EXCEEDED`, `RIDER_RECEIVABLE_CLOSED`, `TRIP_ALREADY_EXISTS`, `SETTLEMENT_ALREADY_EXISTS`; 422 `DELIVERY_AREA_INVALID`, `DELIVERY_CHARGE_TAX_CLASS_REQUIRED`, `RIDER_INVALID`, `ORDER_NOT_DELIVERY`. Reused: `SHIFT_NOT_OPEN`, `PICKUP_TIME_INVALID`, `CUSTOMER_ADDRESS_NOT_FOUND`, `VALIDATION_FAILED`, `PERMISSION_DENIED`, `DAY_CLOSE_BLOCKED`, `PAYMENT_MODE_INVALID`.
 >
 > ⚠️ Changed by 12 v1.5 (append only, no bump, R34): 409 `DELIVERY_AREA_PAUSED`, `DELIVERY_PAY_PLAN_INVALID`, `RIDER_NOT_IN`, `RIDER_ON_TRIP`, `DELIVERY_ID_ALREADY_EXISTS` (12 §9).
+>
+> ⚠️ Changed by 05 v1.0.101 (append only, no bump, R34): 422 `FISCAL_NOT_AVAILABLE`, 409 `FISCALIZE_LATER_INVALID` (05 §9, rows FB-1, FB-10).
 
 > ⚠️ Changed by 05 v1.0.37 (owner 2026-11-28 QA-R2, R2-1): appended from 05 §9 (append only, no bump, R34; code, status, `details` and when returned are 05 §9's) — 409 `BILL_DUE_CHANGED` (`{ split_no, expected_minor, due_minor }`: an `AddPayment` whose `expected_due_minor` differs from the split's due before the payment — the bill changed since the screen read it).
 >

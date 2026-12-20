@@ -248,12 +248,33 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
   }),
 
   // §6.12: number, total, class, has_buyer_id only
-  InvoiceIssued: (e) => ({
-    action: 'invoice_issued',
-    ...bill(e),
-    amount_minor: num(e.payload, 'total_minor'),
-    detail: { ...invoice(e.payload), payment_class: str(e.payload, 'payment_class'), has_buyer_id: bool(e.payload, 'has_buyer_id') },
-  }),
+  // ⚠️ Changed by 05 v1.0.101 (row FB-6): a "Final bill" over a Final-with-authority default (`fiscal.override`) is its
+  // own action, with the gross and the tax recorded (one row per event: it replaces `invoice_issued` for that invoice)
+  InvoiceIssued: (e) => {
+    const fiscal = e.payload['fiscal'] as Record<string, unknown> | undefined;
+    if (fiscal?.['override'] === true) {
+      const taxes = Array.isArray(e.payload['taxes']) ? (e.payload['taxes'] as Array<Record<string, unknown>>) : [];
+      return {
+        action: 'bill_closed_system_only',
+        ...bill(e),
+        actor_staff_id: str(e.payload, 'closed_by') ?? e.actor_id,
+        amount_minor: num(e.payload, 'total_minor'),
+        detail: {
+          ...invoice(e.payload),
+          gross_minor: num(e.payload, 'total_minor'),
+          tax_minor: taxes.reduce((a, t) => a + (typeof t['tax_minor'] === 'number' ? t['tax_minor'] : 0), 0),
+          payment_class: str(e.payload, 'payment_class'),
+          has_buyer_id: bool(e.payload, 'has_buyer_id'),
+        },
+      };
+    }
+    return {
+      action: 'invoice_issued',
+      ...bill(e),
+      amount_minor: num(e.payload, 'total_minor'),
+      detail: { ...invoice(e.payload), payment_class: str(e.payload, 'payment_class'), has_buyer_id: bool(e.payload, 'has_buyer_id') },
+    };
+  },
 
   // §6.13 (R-40 / G-37): with the mode, read from the event
   BillReopened: (e) => ({

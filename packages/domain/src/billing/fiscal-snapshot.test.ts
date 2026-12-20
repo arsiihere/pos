@@ -64,7 +64,7 @@ const sampleSnapshot = {
 } satisfies FiscalSnapshot;
 
 describe('[05 task 5a] invoice fiscal snapshot types', () => {
-  it('[05 §6.12 step 6, H9-6] the fiscal snapshot has exactly the §6.12 keys', () => {
+  it('[05 §6.12 step 6, H9-6] the fiscal snapshot has exactly the §6.12 keys (⚠️ 05 v1.0.101 FB-2: + optional choice, override)', () => {
     expectTypeOf<keyof FiscalSnapshot>().toEqualTypeOf<
       | 'adapter_key'
       | 'pos_id'
@@ -75,6 +75,8 @@ describe('[05 task 5a] invoice fiscal snapshot types', () => {
       | 'receipt'
       | 'seller_registrations'
       | 'payment_codes'
+      | 'choice'
+      | 'override'
     >();
     // A PRA-shaped snapshot (Appendix P seed values) satisfies the type as written.
     expectTypeOf(sampleSnapshot).toMatchTypeOf<FiscalSnapshot>();

@@ -92,7 +92,8 @@ describe('[01b v1.8.1 §6.15] cloud migration 0020_cashier_mark_served.sql', () 
     // ⚠️ 08d D§5.1: 0029's five inventory keys on the manager are left out too.
     expect((await q(`SELECT count(*)::int AS n FROM role_permissions WHERE role_id = 'rA-man' AND permission <> 'hand-over-unpaid'
       AND permission NOT IN ('receive-stock', 'record-waste', 'count-inventory', 'close-daily-sheet', 'reverse-inventory-entry',
-        'edit-customer', 'blacklist-customer', 'dispatch-delivery', 'settle-rider-cash', 'pause-delivery-area')`)).rows[0]).toEqual({ n: 0 }); // ⚠️ 13 v1.0 B-1: 0033's four; ⚠️ 12 v1.5 DR-5: 0035's pause-delivery-area
+        'edit-customer', 'blacklist-customer', 'dispatch-delivery', 'settle-rider-cash', 'pause-delivery-area',
+        'close-bill-system-only', 'fiscalize-invoice-later')`)).rows[0]).toEqual({ n: 0 }); // ⚠️ 13 v1.0 B-1: 0033's four; ⚠️ 12 v1.5 DR-5: 0035's pause-delivery-area; ⚠️ 05 v1.0.101 FB-5, FB-10: 0035's two (same block, no extra bump)
     // a migration is not an owner write
     expect((await q(`SELECT count(*)::int AS n FROM config_audit`)).rows[0]).toEqual({ n: 0 });
   });

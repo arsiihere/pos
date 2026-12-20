@@ -277,6 +277,10 @@ export const ErrorCatalogue = {
   RIDER_ON_TRIP: { status: 409 },
   // ⚠️ Changed by 12 v1.5 §6.1 common / §9 (step-8 review F-2; Foundation §6.2, append only): a client id used on another subject
   DELIVERY_ID_ALREADY_EXISTS: { status: 409 },
+  // ⚠️ Changed by 05 v1.0.101 §9 (rows FB-1, FB-10; Foundation §6.2, append only): Final with PRA asked where there is
+  // no authority (or before its switch date); a Final bill that cannot be sent later (a credit, or already credited)
+  FISCAL_NOT_AVAILABLE: { status: 422 },
+  FISCALIZE_LATER_INVALID: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

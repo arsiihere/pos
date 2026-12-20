@@ -40,7 +40,7 @@ describe('permissions', () => {
     expect(() => assertKnownPermissions(['manage-devices', 'access-hub-admin'])).not.toThrow();
   });
 
-  it('[00 §3.6, 01a S18, 01b B-1, B-2] catalogue has 51 unique entries (12 v1.5 DR-5: + pause-delivery-area; 03b B-1: + run-pass; 05 row B-1: + 11 bills; 01b v1.12 B-5: + hand-over-unpaid; 08d B-1: + 5 inventory; 13 / 12 B-1: + 5 customers and delivery)', () => {
+  it('[00 §3.6, 01a S18, 01b B-1, B-2] catalogue has 53 unique entries (05 v1.0.101 FB-5: + close-bill-system-only, fiscalize-invoice-later; 12 v1.5 DR-5: + pause-delivery-area; 03b B-1: + run-pass; 05 row B-1: + 11 bills; 01b v1.12 B-5: + hand-over-unpaid; 08d B-1: + 5 inventory; 13 / 12 B-1: + 5 customers and delivery)', () => {
     expect([...PERMISSIONS]).toEqual([
       'void-item',
       'move-item-to-stock',
@@ -75,8 +75,10 @@ describe('permissions', () => {
       ...INVENTORY,
       ...CUSTOMERS_DELIVERY,
       'pause-delivery-area', // 12 v1.5 DR-5
+      'close-bill-system-only', // 05 v1.0.101 FB-5 (01b v1.22 FB-P1)
+      'fiscalize-invoice-later', // 05 v1.0.101 FB-10 (01b v1.22 FB-P2)
     ]);
-    expect(new Set(PERMISSIONS).size).toBe(51); // 13 v1.0 / 12 v1.3 B-1: + 5; 12 v1.5 DR-5: + 1
+    expect(new Set(PERMISSIONS).size).toBe(53); // 13 v1.0 / 12 v1.3 B-1: + 5; 12 v1.5 DR-5: + 1; 05 v1.0.101: + 2
   });
 
   it('[01b §3.3] PERMISSION_SCOPES', () => {
@@ -161,6 +163,8 @@ describe('permissions', () => {
       'reopen-bill',
       ...BILLS,
       'settle-rider-cash', // 12 v1.3 B-1
+      'close-bill-system-only', // 05 v1.0.101 FB-5
+      'fiscalize-invoice-later', // 05 v1.0.101 FB-10
     ]);
   });
 
@@ -181,6 +185,14 @@ describe('permissions', () => {
     ]);
     const allowedOnly: readonly string[] = ALLOWED_ONLY_PERMISSIONS;
     for (const key of ['apply-discount', 'remove-service-charge', 'reopen-bill', 'remove-comp', 'close-without-buyer-id', 'record-petty-cash', 'apply-refund']) {
+      expect(allowedOnly, key).not.toContain(key);
+    }
+  });
+
+  it('[05 v1.0.101 FB-5, FB-10; 01b v1.22 FB-P1, FB-P2] close-bill-system-only and fiscalize-invoice-later: group bills, scope branch, approvable (05-Q2)', () => {
+    const allowedOnly: readonly string[] = ALLOWED_ONLY_PERMISSIONS;
+    for (const key of ['close-bill-system-only', 'fiscalize-invoice-later'] as const) {
+      expect(PERMISSION_CATALOGUE.find((p) => p.key === key), key).toEqual({ key, group: 'bills', scopes: ['branch'] });
       expect(allowedOnly, key).not.toContain(key);
     }
   });
