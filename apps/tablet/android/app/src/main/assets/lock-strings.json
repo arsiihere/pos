@@ -60,6 +60,7 @@
     "en": {
       "alert.answered_on_requester_device.lock": "You answered a request at {device}",
       "alert.approval_receipt.lock": "You answered a request · {table}",
+      "alert.blacklist_request.lock": "Blacklist request · {requester}",
       "alert.blacklisted_cod.lock": "Cash on delivery · {requester}",
       "alert.call_waiter.lock": "{table} · Call waiter",
       "alert.cash_drop.lock": "Cash to safe · {requester}",
@@ -107,6 +108,7 @@
     "ur": {
       "alert.answered_on_requester_device.lock": "آپ نے {device} پر درخواست کا جواب دیا",
       "alert.approval_receipt.lock": "آپ نے درخواست کا جواب دیا · {table}",
+      "alert.blacklist_request.lock": "بلیک لسٹ کی درخواست · {requester}",
       "alert.blacklisted_cod.lock": "کیش آن ڈیلیوری · {requester}",
       "alert.call_waiter.lock": "{table} · ویٹر بلایا",
       "alert.cash_drop.lock": "سیف میں نقد · {requester}",
