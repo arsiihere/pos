@@ -10,6 +10,9 @@ CREATE TABLE delivery_settings (
   enabled BOOLEAN NOT NULL DEFAULT false,
   default_charge_minor BIGINT NOT NULL DEFAULT 0 CHECK (default_charge_minor BETWEEN 0 AND 1000000000),
   float_max_minor BIGINT NOT NULL CHECK (float_max_minor BETWEEN 0 AND 1000000000),
+  -- ⚠️ 12 v1.5 DR-14 (01a v2.22): "longer than usual" kitchen time and the delivery rush threshold
+  slow_kitchen_ms INT NOT NULL DEFAULT 1500000 CHECK (slow_kitchen_ms BETWEEN 0 AND 7200000),
+  rush_open_orders INT NOT NULL DEFAULT 10 CHECK (rush_open_orders BETWEEN 1 AND 300),
   created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
   PRIMARY KEY (tenant_id, branch_id),
   FOREIGN KEY (tenant_id, branch_id) REFERENCES branches (tenant_id, branch_id));
@@ -22,6 +25,7 @@ CREATE TABLE delivery_areas (
   min_order_minor BIGINT CHECK (min_order_minor BETWEEN 0 AND 1000000000),
   is_active BOOLEAN NOT NULL DEFAULT true,
   sort INT NOT NULL DEFAULT 0,
+  aliases TEXT[] NOT NULL DEFAULT '{}',      -- ⚠️ 12 v1.5 DR-4: ≤ 5 other names (the API checks length and case)
   created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
   PRIMARY KEY (tenant_id, area_id),
   FOREIGN KEY (tenant_id, branch_id) REFERENCES branches (tenant_id, branch_id));

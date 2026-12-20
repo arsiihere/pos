@@ -63,7 +63,8 @@ describe('[12 row A-1] delivery config', () => {
     const f = await restaurantFixture(cloud);
     const pk = await call(f, 'GET', branchUrl(f, 'delivery-settings'));
     expect(pk.statusCode, pk.body).toBe(200);
-    expect(pk.json().data.settings).toEqual({ branch_id: f.branches[0], saved: false, enabled: false, default_charge_minor: 0, float_max_minor: 200_000 });
+    // ⚠️ Changed by 12 v1.5 DR-14 (test 74): + the two settings' defaults, 25 min and 10
+    expect(pk.json().data.settings).toEqual({ branch_id: f.branches[0], saved: false, enabled: false, default_charge_minor: 0, float_max_minor: 200_000, slow_kitchen_ms: 1_500_000, rush_open_orders: 10 });
     await cloud.pool.query(`UPDATE tenants SET currency_code = 'KWD' WHERE tenant_id = $1`, [f.tenantId]);
     expect((await call(f, 'GET', branchUrl(f, 'delivery-settings'))).json().data.settings.float_max_minor).toBe(2_000_000);
     expect((await snapshotOf(f)).delivery).toBeUndefined();
@@ -86,7 +87,7 @@ describe('[12 row A-1] delivery config', () => {
     expect(renamed.item_id).toBe(wire.item_id);
     const saved = await call(f, 'PUT', branchUrl(f, 'delivery-settings'), SETTINGS);
     expect(saved.statusCode, saved.body).toBe(200);
-    expect(saved.json().data.settings).toEqual({ ...SETTINGS, branch_id: f.branches[0], saved: true });
+    expect(saved.json().data.settings).toEqual({ ...SETTINGS, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, branch_id: f.branches[0], saved: true }); // ⚠️ 12 v1.5 DR-14: the defaults filled
     const v = await versions(f);
     expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), SETTINGS)).statusCode).toBe(200); // the same → no write
     expect(await versions(f)).toEqual(v);
@@ -110,8 +111,8 @@ describe('[12 row A-1] delivery config', () => {
     expect([a!.sort, b!.sort]).toEqual([0, 1]);
     const second = await call(f, 'PUT', branchUrl(f, 'delivery-areas'), { areas: [{ area_id: b!.area_id, name: 'DHA 9', travel_ms: 1_200_000, min_order_minor: 150_000, is_active: true }] });
     expect(second.json().data.areas).toEqual([
-      { area_id: b!.area_id, name: 'DHA 9', travel_ms: 1_200_000, min_order_minor: 150_000, is_active: true, sort: 0 },
-      { area_id: a!.area_id, name: 'Lake City M-1', travel_ms: 900_000, min_order_minor: null, is_active: false, sort: 1 },
+      { area_id: b!.area_id, name: 'DHA 9', travel_ms: 1_200_000, min_order_minor: 150_000, is_active: true, sort: 0, aliases: [] }, // ⚠️ 12 v1.5 DR-4
+      { area_id: a!.area_id, name: 'Lake City M-1', travel_ms: 900_000, min_order_minor: null, is_active: false, sort: 1, aliases: [] },
     ]);
     const dup = await call(f, 'PUT', branchUrl(f, 'delivery-areas'), { areas: [{ name: 'X', travel_ms: 0, min_order_minor: null, is_active: true }, { name: 'x', travel_ms: 0, min_order_minor: null, is_active: true }] });
     expect(dup.statusCode).toBe(400);
@@ -144,9 +145,40 @@ describe('[12 row A-1] delivery config', () => {
     expect(statements).toBe(30); // ⚠️ 12 v1.3 A-1: the builder's 29 + 1 delivery read
     expect(BranchConfigSnapshotSchemaV4.safeParse(full).success).toBe(true);
     const snap = full.delivery!;
-    expect(snap).toMatchObject({ ...SETTINGS, charge_item: item, areas: [{ area_id: A, name: 'A', travel_ms: 600_000, min_order_minor: null, is_active: true, sort: 0 }] });
+    expect(snap).toMatchObject({ ...SETTINGS, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, charge_item: item, areas: [{ area_id: A, name: 'A', travel_ms: 600_000, min_order_minor: null, is_active: true, sort: 0, aliases: [] }] });
     expect(noId(snap['charge_rules'] as Array<Record<string, unknown>>)).toEqual(rules);
     // another branch of the tenant: the item only → the key with the defaults (delivery off)
     expect((await snapshotOf(f, 1)).delivery).toMatchObject({ enabled: false, areas: [], charge_rules: [], charge_item: item });
+  });
+
+  // ⚠️ 12 v1.5 DR-4, DR-14 (tests 64, 74; 01a v2.22)
+  it('[64] aliases: saved and in the snapshot; ≤ 5, 1 – 40 chars, unique in any case → else 400; an older body without aliases keeps them', async () => {
+    const f = await restaurantFixture(cloud);
+    const put = (areas: object[]) => call(f, 'PUT', branchUrl(f, 'delivery-areas'), { areas });
+    const one = await put([{ name: 'Old Town', travel_ms: 900_000, min_order_minor: null, is_active: true, aliases: ['Clock Tower', 'Ghanta Ghar'] }]);
+    expect(one.statusCode, one.body).toBe(200);
+    const area = (one.json().data.areas as Array<{ area_id: string; aliases: string[] }>)[0]!;
+    expect(area.aliases).toEqual(['Clock Tower', 'Ghanta Ghar']);
+    const kept = await put([{ area_id: area.area_id, name: 'Old Town', travel_ms: 600_000, min_order_minor: null, is_active: true }]);
+    expect((kept.json().data.areas as Array<{ aliases: string[] }>)[0]!.aliases).toEqual(['Clock Tower', 'Ghanta Ghar']);
+    for (const aliases of [['a', 'b', 'c', 'd', 'e', 'f'], [''], ['x'.repeat(41)], ['Clock', 'clock']]) {
+      expect((await put([{ name: 'Old Town', travel_ms: 0, min_order_minor: null, is_active: true, aliases }])).statusCode, JSON.stringify(aliases)).toBe(400);
+    }
+    const tc = await taxClass(f);
+    await call(f, 'PUT', '/v1/admin/delivery/charge-item', { name: 'Delivery charge', tax_class_id: tc });
+    expect(((await snapshotOf(f)).delivery!['areas'] as Array<{ aliases: string[] }>)[0]!.aliases).toEqual(['Clock Tower', 'Ghanta Ghar']);
+  });
+
+  it('[74] settings: slow_kitchen_ms and rush_open_orders saved; absent in a later body → kept; out of range → 400; in the snapshot', async () => {
+    const f = await restaurantFixture(cloud);
+    const tc = await taxClass(f);
+    await call(f, 'PUT', '/v1/admin/delivery/charge-item', { name: 'Delivery charge', tax_class_id: tc });
+    const saved = await call(f, 'PUT', branchUrl(f, 'delivery-settings'), { ...SETTINGS, slow_kitchen_ms: 1_800_000, rush_open_orders: 12 });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(saved.json().data.settings).toMatchObject({ slow_kitchen_ms: 1_800_000, rush_open_orders: 12 });
+    expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), SETTINGS)).json().data.settings).toMatchObject({ slow_kitchen_ms: 1_800_000, rush_open_orders: 12 });
+    expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), { ...SETTINGS, rush_open_orders: 0 })).statusCode).toBe(400);
+    expect((await call(f, 'PUT', branchUrl(f, 'delivery-settings'), { ...SETTINGS, slow_kitchen_ms: 7_200_001 })).statusCode).toBe(400);
+    expect((await snapshotOf(f)).delivery).toMatchObject({ slow_kitchen_ms: 1_800_000, rush_open_orders: 12 });
   });
 });
