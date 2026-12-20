@@ -405,3 +405,12 @@ describe('[01a v2.7.1 §8.1 R-32, G-31] Tax categories', () => {
     expect(Object.keys(writes(calls, 'PATCH')[0]?.body as object)).toEqual(['fiscal_category']);
   });
 });
+
+// ⚠️ 05 v1.0.101 FB-1, 05-Q5 (owner 2026-12-20): the per-order-type switch is the owner's default close button.
+describe('[05 v1.0.101 FB-1, 05-Q5] default close per order type', () => {
+  it('each order type reads "Default for … bills: Final with the tax authority"', async () => {
+    await render();
+    expect(m.container.textContent).toContain('Default for Dine in bills: Final with the tax authority');
+    expect(m.container.textContent).not.toContain('Report Dine in bills');
+  });
+});

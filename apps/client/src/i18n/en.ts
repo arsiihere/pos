@@ -3925,7 +3925,8 @@ export const en = {
   'billing.integrated': 'Integrated',
   'billing.not_integrated': 'Not integrated',
   'billing.default_pos': 'Default POS ID',
-  'billing.fiscalize': 'Report {type} bills',
+  // ⚠️ Changed by 05 v1.0.101 (row FB-1, 05-Q5): the switch is the default close button ("Final with PRA" or "Final bill")
+  'billing.fiscalize': 'Default for {type} bills: Final with the tax authority',
   'billing.payment_modes': 'Payment modes',
   'billing.payment_modes_help': 'Cash and card are kept as they are. QR / wallet methods are set here.', // ⚠️ 01a v2.13 BD-1
   'billing.mode_active': 'on',
@@ -3982,7 +3983,7 @@ export const en = {
   'billing.field.environment': 'Environment',
   'billing.field.integration_status': 'Integration status',
   'billing.field.default_pos_id': 'Default POS ID',
-  'billing.field.fiscalize': 'Bills reported',
+  'billing.field.fiscalize': 'Default close',
   // ---- 05 client (task 43a): 05 §8 "Errors" / §9 codes of 05-1 (brief §6.8) and the 05-1 kind labels (brief §6.7). Urdu: docs/design/handoff/05/urdu-todo.md, except alert.discount (frame AnswerUrdu05) ----
   'errors.BILL_NOT_FOUND': "This bill can't be found — go back to Bills",
   'errors.SHIFT_NOT_FOUND': "This shift can't be found",
