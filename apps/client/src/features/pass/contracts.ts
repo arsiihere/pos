@@ -70,6 +70,8 @@ export interface PointOrder {
   bag_ready_window_ms?: number | null;
   /** ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): the order is billed (its bill paid) — the card shows PAID; absent = not / an older hub */
   paid?: true;
+  /** ⚠️ 12 v1.5 DR-8 (03b v1.0.50): a COD delivery — CASH AT DOOR while not paid; absent = not COD / an older hub */
+  cod?: true;
 }
 
 /** §6.16 `point_lines.orders[]` / the metadata part of a `point_view` order. */

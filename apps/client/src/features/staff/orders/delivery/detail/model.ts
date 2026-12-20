@@ -22,6 +22,18 @@ export interface BoardDelivery {
   rider?: { staff_id: string; name: string };
   trip_id?: string;
   came_back_reason?: string;
+  // ⚠️ 12 v1.5 DR-1 – DR-3 (§6.3 Q1, task 11a): on a device showing the Delivery screen only; absent elsewhere / older hub
+  customer_name?: string | null;
+  phone?: string | null;
+  address_text?: string | null;
+  landmark?: string | null;
+  items_count?: number;
+  placed_by_name?: string;
+  placed_at?: number;
+  came_back_at?: number | null;
+  ready_eta_ms?: number | null;
+  pays_with_minor?: number | null;
+  change_minor?: number | null;
 }
 
 export interface DeliveryBoardBody {
@@ -53,6 +65,10 @@ export interface Actions {
   cancel: Offer;
   delivered: Offer;
   cameBack: Offer;
+  /** ⚠️ 12 v1.5 DR-6 #13 Print slip again (`take-order`, 12-Q46) */
+  reprint: Offer;
+  /** ⚠️ 12 v1.5 DR-7 #14 Collect at the door instead */
+  payPlan: Offer;
 }
 
 const hidden: Offer = { show: false, why: null };
@@ -70,7 +86,23 @@ export function actionsOf(r: BoardDelivery, may: (permission: string) => boolean
   const cancel: Offer = !takes ? hidden : { show: true, why: settledOut };
   const charge: Offer = { show: true, why: settledOut ?? (may('remove-service-charge') ? null : 'manager') };
   const road: Offer = r.state === 'out' && r.trip_id !== undefined && may('dispatch-delivery') ? { show: true, why: null } : hidden;
-  return { add, address, charge, cancel, delivered: road, cameBack: road };
+  // ⚠️ 12 v1.5 DR-6: #13 on any delivery the board shows (the hub refuses CANCELLED only)
+  const reprint: Offer = !takes ? hidden : { show: true, why: null };
+  // ⚠️ 12 v1.5 DR-7: #14 an unpaid PREPAID delivery, WAITING / CAME_BACK (else DELIVERY_PAY_PLAN_INVALID `state`)
+  const payPlan: Offer = !takes || r.pay_plan !== 'prepaid' || r.paid ? hidden : { show: true, why: settledOut };
+  return { add, address, charge, cancel, delivered: road, cameBack: road, reprint, payPlan };
+}
+
+/** ⚠️ 12 v1.5 DR-1: the customer's name, phone, address and landmark — Q1 gives them on a Delivery-screen device only. */
+export function contactOf(r: BoardDelivery): { name: string | null; phone: string | null; address_text: string | null; landmark: string | null } | null {
+  if (r.phone === undefined && r.address_text === undefined && r.customer_name === undefined) return null;
+  return { name: r.customer_name ?? null, phone: r.phone ?? null, address_text: r.address_text ?? null, landmark: r.landmark ?? null };
+}
+
+/** ⚠️ 12 v1.5 DR-3: "Pays with Rs X · bring Rs Y" — an unpaid COD delivery with a tender (the hub's `change_minor`). */
+export function changeOf(r: BoardDelivery): { pays_with_minor: number; change_minor: number } | null {
+  if (r.paid || r.pays_with_minor === undefined || r.pays_with_minor === null || r.change_minor === undefined || r.change_minor === null) return null;
+  return { pays_with_minor: r.pays_with_minor, change_minor: r.change_minor };
 }
 
 /** Owner 12-Q40 (14): the presets are Free and each distinct charge the branch's rules and default can give. */

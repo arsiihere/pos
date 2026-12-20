@@ -194,3 +194,12 @@ describe('[12 v1.4 P-2, 03b v1.0.49 P-2] a delivery bag shows PAID or NOT PAID',
     expect(deliveryPaidMark(o({ kind: 'table', label: 'T4' }, true))).toBeNull();
   });
 });
+
+describe('[12 v1.5 DR-8, 03b v1.0.50 DR-8] a delivery bag: PAID, NOT PAID or CASH AT DOOR', () => {
+  const o = (x: { paid?: true; cod?: true }): PointOrder => ({ order_id: 'O1', identifier: { kind: 'delivery', token: 12, date: null }, placed_at: 0, lines: [], ready: null, ...x });
+  it('a COD delivery not paid: CASH AT DOOR; paid wins; a prepaid one not paid: NOT PAID', () => {
+    expect(deliveryPaidMark(o({ cod: true }))).toBe('cash_at_door');
+    expect(deliveryPaidMark(o({ cod: true, paid: true }))).toBe('paid');
+    expect(deliveryPaidMark(o({}))).toBe('not_paid');
+  });
+});
