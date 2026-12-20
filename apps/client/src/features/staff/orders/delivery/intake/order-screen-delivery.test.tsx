@@ -43,13 +43,24 @@ function cfg(): BranchConfig {
 
 type Answer = EnqueueResult<SubmitResult | undefined>;
 
-function harness(o: { answer?: (p: SubmitOrderPayload) => Promise<Answer>; preview?: (d: EtaDraft) => HubResult<EtaPreviewBody>; drafts?: DraftStore; phone?: boolean; online?: boolean; enqueue?: (live: ReturnType<typeof createLiveBus>) => Enqueue } = {}) {
+function harness(o: { answer?: (p: SubmitOrderPayload) => Promise<Answer>; preview?: (d: EtaDraft) => HubResult<EtaPreviewBody>; drafts?: DraftStore; phone?: boolean; online?: boolean; readsOk?: boolean; enqueue?: (live: ReturnType<typeof createLiveBus>) => Enqueue } = {}) {
   const live = createLiveBus();
   const config = cfg();
   const sent: Array<{ type: QueueableCommand; payload: SubmitOrderPayload; meta: EnqueueMeta }> = [];
   const previews: EtaDraft[] = [];
   const queries: string[] = [];
   const toasts: Array<{ text: string; sub?: string; tone?: string }> = [];
+  // ⚠️ 12 v1.6 (QA) R3-10: a delivery Send goes to the hub directly (never the queue); the same answers, as the hub's:
+  // 'sent' → 2xx, 'queued' → no answer (network), 'refused' → its 4xx
+  const submits: Array<{ payload: SubmitOrderPayload; commandId: string }> = [];
+  const submitOrder = async (payload: SubmitOrderPayload, opts: { commandId: string }): Promise<HubResult<SubmitResult>> => {
+    submits.push({ payload, commandId: opts.commandId });
+    sent.push({ type: 'SubmitOrder', payload, meta: { label: 'direct' } as EnqueueMeta });
+    const a = await (o.answer ?? (async () => ({ status: 'queued', entry_id: 'Q1' }) as Answer))(payload);
+    if (a.status === 'sent') return { ok: true, data: a.result as SubmitResult };
+    if (a.status === 'refused') return { ok: false, error: a.error };
+    return { ok: false, error: { kind: 'network' } };
+  };
   const drafts = o.drafts ?? createMemoryDraftStore();
   const enqueue = Object.assign(
     async (type: QueueableCommand, payload: unknown, meta: EnqueueMeta) => {
@@ -68,6 +79,7 @@ function harness(o: { answer?: (p: SubmitOrderPayload) => Promise<Answer>; previ
         return o.preview?.(d) ?? { ok: false, error: { kind: 'network' } };
       },
       seatingOrders: async () => ({ ok: true, data: { orders: [], total_minor: 0 } }),
+      submitOrder,
     },
     tables: { tableMap: async () => ({ ok: true, data: { as_of_seq: 1, floors: [] } }) },
     toasts: { show: (x: { text: string; sub?: string; tone?: string }) => toasts.push(x) },
@@ -77,6 +89,7 @@ function harness(o: { answer?: (p: SubmitOrderPayload) => Promise<Answer>; previ
     clock: { nowMs: () => T, utcOffsetMs: 5 * HOUR },
     me: { staff_id: 'ST1', name: 'Sana' },
     online: o.online ?? true,
+    ...(o.readsOk === undefined ? {} : { readsOk: o.readsOk }),
     phone: o.phone === true,
     portrait: false,
   } as unknown as Shell;
@@ -91,7 +104,7 @@ function harness(o: { answer?: (p: SubmitOrderPayload) => Promise<Answer>; previ
     );
     return m;
   };
-  return { live, sent, previews, toasts, drafts, render, shell, queries };
+  return { live, sent, submits, previews, toasts, drafts, render, shell, queries };
 }
 
 const tile = (m: ReturnType<typeof mount>, name: string) => m.container.querySelector<HTMLElement>(`.mi[aria-label="${name}"]`)!;
@@ -110,6 +123,18 @@ const typeIn = (el: Element | null, value: string) =>
     el!.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
   });
 const sendBtn = (m: ReturnType<typeof mount>) => m.buttons().find((b) => (b.textContent ?? '').includes('Send to kitchen')) as HTMLButtonElement | undefined;
+
+/** a Naan, a new number, Lake City and an address: Send is on */
+async function fillIn(m: ReturnType<typeof mount>) {
+  pick(m, 'Sides');
+  m.click(tile(m, 'Naan'));
+  typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+  await tick();
+  m.click(m.container.querySelector<HTMLElement>('input[name="delivery_address"]')!);
+  typeIn(m.container.querySelector('select[name="delivery_area"]'), 'A1');
+  typeIn(m.container.querySelector('input[name="delivery_address_text"]'), 'House 9, Lane 2');
+  await tick();
+}
 
 describe('[12 v1.4 §8] the delivery order screen', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }));
@@ -153,6 +178,37 @@ describe('[12 v1.4 §8] the delivery order screen', () => {
     const m = h.render();
     await flush();
     expect(m.container.querySelector('[data-delivery-offline]')).not.toBeNull();
+    m.unmount();
+  });
+
+  it('[12 v1.6 (QA) R3-10] the socket up but the hub not answering reads ("Reconnecting…") → the same "can’t be sent now", Send off', async () => {
+    const h = harness({ readsOk: false });
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    expect(m.container.querySelector('[data-delivery-offline]')).not.toBeNull();
+    expect(sendBtn(m)?.disabled).toBe(true);
+    m.unmount();
+  });
+
+  it('[12 v1.6 (QA) R3-10, owner: no offline delivery] no answer at Send → never queued: "Not sent", the cart stays; Send again resends the same ids', async () => {
+    const h = harness();
+    const m = h.render();
+    await flush();
+    await fillIn(m);
+    m.click(sendBtn(m)!);
+    await tick(25_000);
+    expect(h.submits.length).toBeGreaterThanOrEqual(1);
+    expect(new Set(h.submits.map((x) => x.commandId)).size).toBe(1);
+    expect(h.toasts.map((x) => x.text)).toContain('Not sent — the hub did not answer. A delivery is never sent later: send it again when the hub is back.');
+    expect(m.text()).not.toContain('It will send when the hub is back');
+    expect(m.text()).toContain('Naan');
+    const first = h.submits[0]!;
+    m.click(sendBtn(m)!);
+    await tick(25_000);
+    expect(h.submits.at(-1)!.commandId).toBe(first.commandId);
+    expect(h.submits.at(-1)!.payload.order_id).toBe(first.payload.order_id);
     m.unmount();
   });
 

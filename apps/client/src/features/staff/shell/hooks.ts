@@ -39,6 +39,8 @@ export interface Shell {
   me: ShellPerson | null;
   /** the socket is up */
   online: boolean;
+  /** ⚠️ 12 v1.6 (QA) R3-10: the hub answers reads (the pill's "Live" = online && readsOk); absent = not known (true) */
+  readsOk?: boolean;
   phone: boolean;
   portrait: boolean;
   /** 02b §8 Device idle lock (IR-9, task 28 wiring): the login reply's `idle_ttl_ms`; null / absent = not known */

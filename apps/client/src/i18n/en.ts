@@ -6519,6 +6519,7 @@ export const en = {
   'dl.missing.area': 'Choose the area',
   'dl.missing.address': 'Add the address',
   'dl.offline': 'The hub is not reachable. A delivery can’t be sent now.',
+  'dl.not_sent_no_answer': 'Not sent — the hub did not answer. A delivery is never sent later: send it again when the hub is back.', // ⚠️ 12 v1.6 (QA) R3-10
   'dl.sent': '{d} sent',
   'dl.sent_by': 'At the door by {time}',
   'dl.new_delivery': 'New delivery',

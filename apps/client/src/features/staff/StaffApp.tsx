@@ -2125,6 +2125,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     clock,
     me: shellMe,
     online: up,
+    readsOk, // ⚠️ 12 v1.6 (QA) R3-10
     phone,
     portrait,
     idleTtlMs: me?.idleTtlMs ?? null,

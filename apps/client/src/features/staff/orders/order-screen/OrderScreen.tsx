@@ -13,6 +13,7 @@ import { tableErrorKey } from '../../tables/errors';
 import { floorHref } from '../../tables/map/filters';
 import { keptIsOnHub, sendOpenTable, type KeptCheck, type OpenTableDeps, type OpenTableInflight } from '../send/open-table';
 import { answerWithin, SEND_ANSWER_MS } from '../send/no-answer';
+import { sendDeliveryDirect } from '../delivery/intake/send-direct';
 import { LockBanner } from '../../tables/lock/LockBanner';
 import { useTableLock } from '../../tables/lock/useTableLock';
 import { useTableOrdering } from '../../tables/lock/useTableOrdering';
@@ -20,7 +21,7 @@ import { OfflineBar } from '../../tables/offline/OfflineBar';
 import type { SeatingRef, TableMapBody } from '../../tables/contracts';
 import { pageMapStore } from '../../tables/map/map-store';
 import type { LiveBus } from '../../shell/live';
-import { storedReadyOf, type Draft, type EtaDraft, type EtaPreviewBody, type OrderType, type OrdersCatchUp, type ServeMode, type SubmitResult, type ZoneStockBody } from '../contracts';
+import { storedReadyOf, type Draft, type EtaDraft, type EtaPreviewBody, type OrderType, type OrdersCatchUp, type ServeMode, type SubmitOrderPayload, type SubmitResult, type ZoneStockBody } from '../contracts';
 import { createAvailability, dealAvailability, itemAvailability, type ItemAvailability } from '../live/availability';
 import { createStockMirror } from '../live/stock-mirror';
 import { newUlid } from '../../../../app/ulid';
@@ -492,6 +493,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ⚠️ 02a v1.1.14 §8 (DN-10): the OrderRefused dialog closed for this lock change
   const [refusedOff, setRefusedOff] = useState<object | null>(null);
   const inflightRef = useRef(inflight);
+  /** ⚠️ 12 v1.6 (QA) R3-10: a delivery Send the hub did not answer — resent with the same ids while the cart is unchanged */
+  const deliveryInflight = useRef<{ cart: CartModel; command_id: string; payload: SubmitOrderPayload } | null>(null);
   inflightRef.current = inflight;
   /** ⚠️ 02b v1.0.47 DN-B51 (QA13-2): in-flight ids restored from the draft (a reload while unsure) — re-checked once */
   const keptInflight = useRef(false);
@@ -1270,9 +1273,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // queued (02b Q-1 (l); owner 2026-12-20: no offline delivery), so Send waits for the hub
   // ⚠️ 12 v1.5 DR-10, DR-3: and while a typed text can't be printed or the tender is below the amount due
   const deliveryCharge = order_type === 'delivery' && cart.adds_to === undefined && config?.delivery != null ? chargeOf(config.delivery, cart.delivery?.area_id, total ?? 0) : null;
+  // ⚠️ 12 v1.6 (QA) R3-10 (owner 2026-12-21: no offline delivery): "hub live" is the pill's Live — the socket up AND the
+  // hub answering reads; the socket alone stayed up while every request failed ("Reconnecting…") and Send went on
+  const hubLive = shell.online && shell.readsOk !== false;
   const deliveryBlocked =
     order_type === 'delivery' &&
-    (!shell.online ||
+    (!hubLive ||
       (cart.adds_to === undefined &&
         (deliveryMissing(cart.delivery ?? DELIVERY_START) !== null ||
           (cart.delivery?.area_id !== undefined && pausedAreas.has(cart.delivery.area_id)) || notPrintable(cart.delivery ?? DELIVERY_START) !== null || tenderProblem(cart.delivery ?? DELIVERY_START, (total ?? 0) + (deliveryCharge ?? 0)) !== null)));
@@ -1365,7 +1371,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     // not Send & pay is pay later (an addition, a Send without take-payment, offline): it asks for the token slip
     // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): the round is for the bill on this screen; only "Start a new bill" leaves it out
     const billSeen = opts.newBill === true ? undefined : seat?.bill_order_id;
-    const payload = freezeSubmit(frozen, target, newUlid(), { print_slip: order_type === 'takeaway' && !andPay, ...(billSeen === undefined ? {} : { bill_order_id: billSeen }) });
+    let payload = freezeSubmit(frozen, target, newUlid(), { print_slip: order_type === 'takeaway' && !andPay, ...(billSeen === undefined ? {} : { bill_order_id: billSeen }) });
     const shownName = railVariant === 'column' || seeContact ? payload.takeaway?.customer_name : undefined;
     const title = order_type === 'dine_in' ? (seat?.name ?? null) : null;
     const label =
@@ -1393,7 +1399,27 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     // ⚠️ 02b v1.0.47 DN-B51 (QA13-2 MAJOR): no answer yet after half the window → "Not sure it was sent · Checking…"
     const unsure = background ? undefined : setTimeout(() => setSend((v) => (v?.kind === 'sending' ? { kind: 'checking', sub: v.sub } : v)), SEND_ANSWER_MS / 2);
     try {
-      outcome = await sendOrder(shellRef.current.enqueue, payload, label);
+      if (order_type === 'delivery') {
+        // ⚠️ 12 v1.6 (QA) R3-10 (owner 2026-12-21: no offline delivery; 12 Q-1 (l) refuses a queued one on replay): a
+        // delivery never goes into the queue. It goes to the hub directly, kept in flight as a FREE table's first Send
+        // (DN-2): an unchanged cart resends the same command id and payload (the hub's stored 2xx if the first one
+        // committed: never a second D-number); no answer twice → "Not sent", the cart stays.
+        const kept = deliveryInflight.current?.cart === whole ? deliveryInflight.current : null;
+        const sentNow = kept?.payload ?? payload;
+        deliveryInflight.current = { cart: whole, command_id: kept?.command_id ?? newUlid(), payload: sentNow };
+        const direct = await sendDeliveryDirect((p, o) => answerWithin(shellRef.current.orders.submitOrder(p, o)), sentNow, deliveryInflight.current.command_id, () => setSend((v) => (v?.kind === 'sending' ? { kind: 'checking', sub: v.sub } : v)));
+        if (direct.kind === 'no_answer') {
+          clearTimeout(unsure);
+          sending.current = false;
+          setSend(null);
+          restore();
+          shellRef.current.toasts.show({ text: t('dl.not_sent_no_answer'), tone: 'warn' });
+          return;
+        }
+        deliveryInflight.current = null;
+        payload = sentNow;
+        outcome = direct;
+      } else outcome = await sendOrder(shellRef.current.enqueue, payload, label);
       // ⚠️ 02b v1.0.47 DN-B51: queued while the hub looked live (it did not answer): ask it again now by the same command
       // id (the queue's replay, M19 — a committed first send answers its stored 2xx), then Sent or "Not sent · Send again"
       if (!background && outcome.kind === 'queued' && outcome.logged !== true && shellRef.current.online) {
@@ -2054,7 +2080,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     order_type !== 'delivery' || deliveryCfg === null || cart.adds_to !== undefined ? null : (
       <>
         {deliveryPanelOf(addressColumn ? 'order' : 'all')}
-        {!shell.online && (
+        {!hubLive && (
           <p className="fld__e" role="status" data-delivery-offline="">
             {t('dl.offline')}
           </p>

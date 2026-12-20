@@ -4234,6 +4234,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.missing.area': 'علاقہ چنیں',
   'dl.missing.address': 'پتہ لکھیں',
   'dl.offline': 'ہب سے رابطہ نہیں۔ ڈیلیوری ابھی نہیں بھیجی جا سکتی۔',
+  'dl.not_sent_no_answer': 'نہیں بھیجا گیا — ہب نے جواب نہیں دیا۔ ڈیلیوری بعد میں خود نہیں جاتی: ہب واپس آنے پر دوبارہ بھیجیں۔', // ⚠️ 12 v1.6 (QA) R3-10
   'dl.sent': '{d} بھیج دیا',
   'dl.sent_by': '{time} تک دروازے پر',
   'dl.new_delivery': 'نئی ڈیلیوری',

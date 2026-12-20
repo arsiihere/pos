@@ -710,6 +710,9 @@ Reused: `SHIFT_NOT_OPEN`, `PICKUP_TIME_INVALID`, `CUSTOMER_ADDRESS_NOT_FOUND`, `
 | 37 | Reused client ids |
 | 38 | WAITING unpaid cancel: nothing cooked → stage-1 incl. charge; cooked → voids incl. charge |
 | 39 | (task 11) queued delivery submit refused on replay → Not sent |
+
+> ⚠️ v1.6 (QA, owner 2026-12-21, R3-10): **no offline delivery, refused at Send.** "Hub live" for a delivery Send is the pill's Live — the socket up **and** the hub answering reads (the socket alone stayed up while every request failed, so Send went on and the order sat in the queue saying "It will send when the hub is back"). A delivery Send never enters the device queue: it goes to the hub directly, kept in flight as a FREE table's first Send (02b DN-2): no answer → asked once more by the same command id; still none → toast "Not sent — the hub did not answer. A delivery is never sent later: send it again when the hub is back.", the cart stays, and its next Send (cart unchanged) resends the same command id and payload (a committed first send answers its stored 2xx: never a second D-number). Q-1 (l) stays as the hub's defence. Test 39 + client tests in `order-screen-delivery.test.tsx`.
+
 | 40 | Retransmit #1–#10 incl. different free text |
 | 41 | Settle pre-check: a key with `BUYER_ID_REQUIRED` → `NOT_SETTLEABLE { blocker }`; with `buyers[]` on #8 → settles and `invoice_buyers` holds it, the event log and `processed_commands` do not; a bad `tax_id` → `buyer_invalid`, nothing written; a cashier's waiver from RiderSettle → request → approved → settles; another desk holds the bill → `held_elsewhere`; `closeBlockers` parity with every `CloseSplit` refusal; a COD key with **no bill** → waiver by `order_id` opens it → request → approved → settles (D6-M1) |
 | 42 | Own settle / repay / write-off → `403 own_request` |
