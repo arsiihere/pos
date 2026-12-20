@@ -1,4 +1,3 @@
-import type { CustomerCard } from '@pos/domain';
 import { MyRequestRow } from '@pos/events';
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../../../i18n';
@@ -6,7 +5,7 @@ import { errorKey } from '../../../../../i18n/en';
 import type { Shell } from '../../../shell/hooks';
 import { PHONE_RE, phoneDigits } from '../../order-screen/contact';
 import type { CartDelivery, CartPermit } from '../shared/intake-model';
-import type { CardState } from './DeliveryPanel';
+import type { CardState, DeliveryCard } from './DeliveryPanel';
 
 // ⚠️ 12 v1.4 §8 "Delivery — New order", §6.1 #7, §6.2; 13 §6.2 Q1 `customer-by-phone`; 01d my-requests /
 // WithdrawRequest: the data the delivery panel shows. A typed phone (10–13 digits) is looked up once it rests
@@ -40,7 +39,7 @@ export function useDeliveryCard(shell: Pick<Shell, 'api'>, phone: string | undef
     const timer = setTimeout(() => {
       setState({ for: whole, card: { kind: 'looking' } });
       void api.current
-        .query<{ customer: CustomerCard | null }>(`/queries/customer-by-phone?phone=${encodeURIComponent(whole)}`)
+        .query<{ customer: DeliveryCard | null }>(`/queries/customer-by-phone?phone=${encodeURIComponent(whole)}`)
         .then((r) => {
           if (!live) return;
           setState({ for: whole, card: !r.ok ? { kind: 'failed' } : r.data.customer === null ? { kind: 'new' } : { kind: 'card', card: r.data.customer } });

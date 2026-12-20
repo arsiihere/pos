@@ -48,8 +48,11 @@ export interface CartProps {
   actions: LineActions;
   onNote(): void;
   onHold(): void;
-  /** ⚠️ 12 v1.4 §8: no Hold on a delivery (Hold is a PROPOSED frame, not specified) */
+  /** ⚠️ 12 v1.4 §8: no Hold on a delivery (Hold is a PROPOSED frame, not specified); ⚠️ 12 v1.5 §8 adds F4 Hold —
+   *  kept for a caller that still needs it */
   noHold?: boolean;
+  /** ⚠️ 12 v1.5 §8 (frames Main, OrderRush): a delivery cart reads Items · Delivery · the total (null charge = no area yet) */
+  deliveryLine?: { charge_minor: number | null } | undefined;
   onSend(): void;
   /** 02b v1.0.21 §8 (STAB-5): the order's serve switch */
   serve?: { state: ServeMode | 'mixed'; onSet(mode: ServeMode): void } | undefined;
@@ -288,7 +291,29 @@ export function Cart(p: CartProps) {
               </div>
             )}
           </div>
-          <strong dir={MONEY_DIR}>{p.total_minor === null ? '—' : money(p.total_minor)}</strong>
+          {p.deliveryLine === undefined ? (
+            <strong dir={MONEY_DIR}>{p.total_minor === null ? '—' : money(p.total_minor)}</strong>
+          ) : (
+            <div className="dl-tot">
+              <div className="tk-row" data-delivery-items="">
+                <span>{t('cart.items_label')}</span>
+                <span className="money" dir={MONEY_DIR}>
+                  {p.total_minor === null ? '—' : money(p.total_minor)}
+                </span>
+              </div>
+              {p.deliveryLine.charge_minor !== null && (
+                <div className="tk-row" data-delivery-line="">
+                  <span>{t('dl.v15.delivery_line')}</span>
+                  <span className="money" dir={MONEY_DIR}>
+                    {p.deliveryLine.charge_minor === 0 ? t('dl.charge_free') : money(p.deliveryLine.charge_minor)}
+                  </span>
+                </div>
+              )}
+              <strong dir={MONEY_DIR} data-delivery-total="">
+                {p.total_minor === null ? '—' : money(p.total_minor + (p.deliveryLine.charge_minor ?? 0))}
+              </strong>
+            </div>
+          )}
         </div>
         )}
         {/* ⚠️ 02b v1.0.42 DN-G7 (frame OrderNaanAfter): the promise is the round's; the naan waits for Send naan */}

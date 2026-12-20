@@ -155,13 +155,47 @@ describe('[12 v1.4 §8] the delivery order screen', () => {
     m.unmount();
   });
 
-  it('no Hold on a delivery', async () => {
+  // ⚠️ 12 v1.5 §8 (order screen row: "F4 hold; held drafts keep the delivery block") replaces v1.4's no-Hold
+  it('[12 v1.5 §8] Hold on a delivery keeps its delivery block in the held draft', async () => {
     const h = harness();
     const m = h.render();
     await flush();
     pick(m, 'Sides');
     m.click(tile(m, 'Naan'));
-    expect(m.buttons().some((b) => (b.textContent ?? '').trim().startsWith('Hold'))).toBe(false);
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    const hold = m.buttons().find((b) => (b.textContent ?? '').trim().startsWith('Hold'));
+    expect(hold).toBeDefined();
+    m.click(hold!);
+    await flush();
+    const held = (await h.drafts.list('DV1', 'ST1')).filter((d) => d.held);
+    expect(held).toHaveLength(1);
+    expect((held[0]!.cart as { delivery?: unknown }).delivery).toMatchObject({ phone: '03001234567', pay_plan: 'cod' });
+    m.unmount();
+  });
+
+  it('[12 v1.5 DR-10, DR-3, §8] an Urdu address or a tender below the bill keeps Send off; the cart shows Items, Delivery and the total', async () => {
+    const h = harness();
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    m.click(m.container.querySelector<HTMLElement>('input[name="delivery_address"]')!);
+    typeIn(m.container.querySelector('select[name="delivery_area"]'), 'A1');
+    typeIn(m.container.querySelector('input[name="delivery_address_text"]'), 'گلبرگ');
+    expect(m.container.querySelector('[data-not-printable="address"]')).not.toBeNull();
+    expect(sendBtn(m)?.disabled).toBe(true);
+    typeIn(m.container.querySelector('input[name="delivery_address_text"]'), 'House 9, Lane 2');
+    expect(sendBtn(m)?.disabled).toBe(false);
+    // Naan 40 + delivery 100 = Rs 140 due
+    const cartTotal = m.container.querySelector('[data-delivery-total]');
+    expect(cartTotal?.textContent).toContain('Rs 140');
+    expect(m.container.querySelector('[data-delivery-line]')?.textContent).toContain('Rs 100');
+    m.click(m.container.querySelector<HTMLElement>('[data-tender-exact]')!);
+    expect(m.container.querySelector('[data-read-back]')?.textContent).toContain('Lake City, House 9, Lane 2');
+    expect(sendBtn(m)?.disabled).toBe(false);
     m.unmount();
   });
 });
