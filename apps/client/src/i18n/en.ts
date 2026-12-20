@@ -6600,6 +6600,7 @@ export const en = {
   'dl.load.float': 'Change money',
   'dl.load.float_less': 'Less change money',
   'dl.load.float_more': 'More change money',
+  'dl.load.float_max': 'Most {amount}', // ⚠️ 12 v1.6 (QA bug 27; R-4): the branch's change-money cap
   'dl.board.blacklisted': 'Blacklisted · pay first', // ⚠️ 12 v1.6 (QA bug 33; R-2 cod_blacklisted)
   'dl.load.total_float': '+ Change money',
   'dl.load.brings_back': 'Brings back',

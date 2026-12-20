@@ -6,7 +6,8 @@ import { createRushSlot } from '../../../shell/rush-slot';
 import { pickable, type BoardDelivery, type DeliveryBoardData } from './board-model';
 import { DeliveryBoard } from './DeliveryBoard';
 
-// ⚠️ 12 v1.6 (QA round 2): bug 33 — a came-back COD bag of a blacklisted
+// ⚠️ 12 v1.6 (QA round 2): bug 27 — the load check's change money stops at the branch's float cap (R-4, the snapshot's
+// `delivery.float_max_minor`; the hub's 400 stays the guard) and says so; bug 33 — a came-back COD bag of a blacklisted
 // customer (Q1 `cod_blacklisted`, R-2) is marked and cannot be picked (it opens the delivery instead).
 
 const MIN = 60_000;
@@ -64,3 +65,16 @@ describe('[12 v1.6 QA bug 33 · R-2] a blacklisted came-back COD bag', () => {
   });
 });
 
+describe('[12 v1.6 QA bug 27 · R-4] the change money stops at the float cap', () => {
+  it('More change money is off at Rs 5,000 and the sheet says the most', async () => {
+    await render();
+    m!.click(q('.dl-rdy [data-order="D16"]')!);
+    m!.click(m!.button('Send 1 bag with Asad'));
+    const sheet = document.querySelector<HTMLElement>('.dl-load')!;
+    const more = m!.button('More change money', sheet);
+    for (let i = 0; i < 12; i += 1) if (!more.disabled) m!.click(more);
+    expect(sheet.querySelector('[data-float]')!.textContent).toContain('Rs 5,000');
+    expect(more.disabled).toBe(true);
+    expect(sheet.textContent).toContain('Most Rs 5,000');
+  });
+});

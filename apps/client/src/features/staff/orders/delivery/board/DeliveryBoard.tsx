@@ -496,8 +496,11 @@ function FindResults(p: { found: BoardDelivery[]; utcOffsetMs: number; onOpen?: 
 }
 
 /** G-B18: the load check — read each number, two areas, a late bag left behind, the change float; Send. */
-function LoadCheckSheet(p: { lane: RiderLane; sel: ReadonlySet<string>; all: readonly BoardDelivery[]; phone: boolean; onAdd(id: string): void; onSend(float_minor: number): void; onClose(): void }) {
+function LoadCheckSheet(p: { lane: RiderLane; sel: ReadonlySet<string>; all: readonly BoardDelivery[]; phone: boolean; floatMax: number | null; onAdd(id: string): void; onSend(float_minor: number): void; onClose(): void }) {
   const [float, setFloat] = useState(0);
+  // ⚠️ 12 v1.6 (QA round 2, bug 27; R-4): the change money stops at the branch's cap (the snapshot's
+  // `delivery.float_max_minor`; the hub's 400 stays the guard), so Send never fails 5 s later for it
+  const atMax = p.floatMax !== null && float + FLOAT_STEP_MINOR > p.floatMax;
   const c = loadCheck(p.sel, p.all, float);
   return (
     <Dialog sheet={p.phone} labelledBy="dl-load-t" onClose={p.onClose} className="dlg--w dl-load">
@@ -548,10 +551,15 @@ function LoadCheckSheet(p: { lane: RiderLane; sel: ReadonlySet<string>; all: rea
           <output className="num" dir={MONEY_DIR}>
             {money(float)}
           </output>
-          <button type="button" aria-label={t('dl.load.float_more')} onClick={() => setFloat((v) => v + FLOAT_STEP_MINOR)}>
+          <button type="button" aria-label={t('dl.load.float_more')} disabled={atMax} onClick={() => setFloat((v) => (p.floatMax !== null && v + FLOAT_STEP_MINOR > p.floatMax ? v : v + FLOAT_STEP_MINOR))}>
             +
           </button>
         </span>
+        {p.floatMax !== null && (
+          <small className="dl-float-max" data-float-max="">
+            {fill(t('dl.load.float_max'), { amount: money(p.floatMax) })}
+          </small>
+        )}
       </div>
       <div className="dl-tot">
         <span>
@@ -888,7 +896,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part }: DeliveryBoardP
         </div>
       )}
       {loadFor !== null && (
-        <LoadCheckSheet lane={loadFor} sel={sel} all={all} phone={shell.phone || shell.portrait} onAdd={(id) => setSel((s) => toggle(s, all, id))} onSend={(fl) => send(loadFor, fl)} onClose={() => setLoadFor(null)} />
+        <LoadCheckSheet lane={loadFor} sel={sel} all={all} phone={shell.phone || shell.portrait} floatMax={snapshot?.delivery?.float_max_minor ?? null} onAdd={(id) => setSel((s) => toggle(s, all, id))} onSend={(fl) => send(loadFor, fl)} onClose={() => setLoadFor(null)} />
       )}
       {sheet === 'riders' && <RosterSheet roster={model.roster} utcOffsetMs={utcOffsetMs} phone={shell.phone || shell.portrait} may={may('dispatch-delivery')} busy={busy} onMark={(r, present) => void mark(r, present)} onClose={() => setSheet(null)} />}
       {sheet === 'areas' && <AreasSheet areas={areaRows} paused={model.paused} utcOffsetMs={utcOffsetMs} phone={shell.phone || shell.portrait} may={may('pause-delivery-area')} busy={busy} onPause={(a, m2) => void pause(a, m2)} onClose={() => setSheet(null)} />}
