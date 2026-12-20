@@ -3,10 +3,10 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { boot } from '../../src/lib/boot';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub } from '../helpers/test-hub';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 // 03b P0.11 (03b §5 note, D12; 03c §3.5, §3.7, G-7, G-8): the skeleton is wired. A probe projection stands in for
 // each module's lane register files (empty in phase 0), so the registration order is visible.
@@ -42,7 +42,7 @@ describe('[03b #53, 03c #10] 03b / 03c wiring (phase 0 skeleton)', () => {
   it('[03b §5, 03c §3.7, H-11] a booted hub with every stub registers in that order, starts, listens and stops', async () => {
     const cfg = writeConfig(await freePort());
     cleanups.push(cfg.cleanup);
-    const booted = await boot({
+    const booted = await bootProvisioned({
       configPath: cfg.path,
       wallNow: () => WALL,
       monoNow: () => 0,

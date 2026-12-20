@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { kindOf } from '../../src/alerts/kinds';
-import { boot, registerHubProjections } from '../../src/lib/boot';
+import { registerHubProjections } from '../../src/lib/boot';
 import type { Projection, ProjectionRegistry } from '../../src/projections/registry';
 import { VOID_KIND } from '../../src/voids/contracts';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub } from '../helpers/test-hub';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 // 04 phase 0 P0.7 (04 §6.6, §3.6, §5): projection `audit` is registered inside registerHubProjections (a no-op fold
 // until a2, the real fold since); catchUp writes its first checkpoint row (H-2).
@@ -48,7 +49,7 @@ describe('[04 §6.6] projection audit (phase 0 skeleton)', () => {
   it('[04 §6.6] a booted hub registers kind void_approval and projection audit without throwing; boot writes the checkpoint', async () => {
     const cfg = writeConfig(await freePort());
     cleanups.push(cfg.cleanup);
-    const booted = await boot({
+    const booted = await bootProvisioned({
       configPath: cfg.path,
       wallNow: () => WALL,
       monoNow: () => 0,

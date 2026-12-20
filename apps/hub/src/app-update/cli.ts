@@ -2,10 +2,8 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadHubConfig } from '../config/load.js';
-import { DEFAULT_CONFIG_PATH } from '../config/schema.js';
 import { openDb } from '../db/connection.js';
 import { apkDir, apkPath } from './routes.js';
 
@@ -34,6 +32,7 @@ export async function runAppRelease(o: {
   });
   const [command, target, ...rest] = positionals;
   if (rest.length > 0 || target === undefined) throw new Error(USAGE);
+  // 10 A3g: the live DB of a provisioned hub; missing or 0 bytes → db_missing, nothing created
   const db = openDb(join(config.data_dir, 'hub.sqlite'));
   try {
     if (command === 'add') {
@@ -131,16 +130,3 @@ function versionCodeOf(raw: string | undefined): number {
   return code;
 }
 
-const entry = process.argv[1];
-if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
-  runAppRelease({
-    configPath: process.env.POS_HUB_CONFIG ?? DEFAULT_CONFIG_PATH,
-    args: process.argv.slice(2),
-    wallNow: Date.now,
-    out: process.stdout,
-  }).catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : 'app-release failed';
-    process.stderr.write(`${message}\n`);
-    process.exit(1);
-  });
-}

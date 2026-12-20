@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
-import { boot } from '../../src/lib/boot';
+import { bootProvisioned } from '../helpers/provisioned-db';
 import { buildBigFixture } from '../helpers/big-fixture';
 import { PIN } from '../helpers/fixtures';
 import { createTestHub, openSession, pairDevice, seedDirectory } from '../helpers/test-hub';
@@ -114,7 +114,7 @@ async function measureBoot(): Promise<Measure> {
     );
     let stop: () => Promise<void> = async () => undefined;
     const value = await timed(async () => {
-      const booted = await boot({ configPath, wallNow: Date.now, monoNow: () => performance.now(), configClient: stubConfigCloud(), cloudClient: offlineCloud() });
+      const booted = await bootProvisioned({ configPath, wallNow: Date.now, monoNow: () => performance.now(), configClient: stubConfigCloud(), cloudClient: offlineCloud() });
       stop = async () => booted.stop();
     });
     await stop();

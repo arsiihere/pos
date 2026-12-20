@@ -60,6 +60,7 @@ import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { returnedUnitsOf, returnInputOf } from './return-items.js';
 import { cachedPricing, pricedBilling } from '../pricing.js';
 import { billingAt, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
+import { nextInvoiceNumber } from '../invoice-number.js';
 
 // ------------------------------------------------------------------------------------------------ payload
 
@@ -136,8 +137,6 @@ SELECT
      AND o.order_id NOT IN (SELECT value FROM json_each(@order_ids))
      AND ((@seating_id IS NOT NULL AND o.order_id IN (SELECT order_id FROM seating_orders WHERE seating_id = @seating_id))
        OR (@bill_key IS NOT NULL AND o.bill_key = @bill_key))) AS other_open`;
-
-const NEXT_CREDIT = `SELECT COALESCE(MAX(number), 0) + 1 FROM invoices WHERE series = 'credit'`;
 
 interface Checked {
   head: BillHead;
@@ -249,7 +248,7 @@ function reopenDrafts(ctx: CommandCtx, c: Checked, m: Meta): { events: EventDraf
   if (config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const { billing } = billingAt(config, c.today);
   const prefix = billing.settings.receipt.invoice_prefix;
-  const first = ctx.tx.db.prepare(NEXT_CREDIT).pluck().get() as number; // 1
+  const first = nextInvoiceNumber(ctx.tx, 'credit'); // 2 (⚠️ 05 v1.0.97 B-1: + the floor read)
   const now = ctx.clock.branchNow();
   const env = { occurred_at: now, actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId };
   const optionalAlert = m.alert_id === null ? {} : { alert_id: m.alert_id };

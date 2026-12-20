@@ -33,12 +33,13 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 import { HubConfigSchema, type HubConfig } from '../../src/config/schema';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
 import { deleteLeftoverPlaintext, makePreMigrateBackup } from '../../src/db/pre-migrate-backup';
 import { fixedClock, T } from '../../src/lib/clock';
 import { decryptFile } from '../../src/lib/crypto-file';
 import { testSecrets } from '../../src/lib/secrets';
+import { createDb } from '../helpers/db';
 
 const KEY = Buffer.alloc(32, 9);
 
@@ -53,7 +54,7 @@ describe('pre-migration backup', () => {
 
   it('[00 §10 #64] pre-migration backup is encrypted and decrypts to the old user_version', async () => {
     const { dataDir, backupDir } = scratch(dirs);
-    const db = openDb(join(dataDir, 'hub.sqlite'));
+    const db = createDb(join(dataDir, 'hub.sqlite'));
     const migrations = join(dataDir, 'migrations');
     mkdirSync(migrations);
     writeFileSync(join(migrations, '0001_a.sql'), 'CREATE TABLE marker (id INTEGER PRIMARY KEY);\nINSERT INTO marker (id) VALUES (1);\n');
@@ -72,7 +73,7 @@ describe('pre-migration backup', () => {
 
     const restoredPath = join(dataDir, 'restored.sqlite');
     await decryptFile(enc, restoredPath, KEY);
-    const restored = openDb(restoredPath);
+    const restored = createDb(restoredPath);
     expect(restored.pragma('user_version', { simple: true })).toBe(1);
     expect(restored.prepare('SELECT id FROM marker').pluck().get()).toBe(1);
     expect(restored.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'after_backup'").get()).toBeUndefined();
@@ -84,7 +85,7 @@ describe('pre-migration backup', () => {
   // fail as root (cloud sessions run as root). Skipped there; CI runs as non-root and still proves it.
   it.skipIf(process.getuid?.() === 0)('[00 §10 #124] backup_dir missing → data_dir; both unwritable → throws and no migration applied', async () => {
     const missing = scratch(dirs);
-    const db = openDb(join(missing.dataDir, 'hub.sqlite'));
+    const db = createDb(join(missing.dataDir, 'hub.sqlite'));
     const migrations = join(missing.dataDir, 'migrations');
     mkdirSync(migrations);
     writeFileSync(join(migrations, '0001_a.sql'), 'CREATE TABLE marker (id INTEGER PRIMARY KEY);\n');
@@ -107,7 +108,7 @@ describe('pre-migration backup', () => {
     db.close();
 
     const locked = scratch(dirs);
-    const lockedDb = openDb(join(locked.dataDir, 'hub.sqlite'));
+    const lockedDb = createDb(join(locked.dataDir, 'hub.sqlite'));
     const lockedMigrations = join(locked.dataDir, 'migrations');
     mkdirSync(lockedMigrations);
     writeFileSync(join(lockedMigrations, '0001_a.sql'), 'CREATE TABLE marker (id INTEGER PRIMARY KEY);\n');
@@ -152,7 +153,7 @@ describe('pre-migration backup', () => {
 
   it('[00 §3.8] a failed plaintext delete aborts the migration', async () => {
     const { dataDir, backupDir } = scratch(dirs);
-    const db = openDb(join(dataDir, 'hub.sqlite'));
+    const db = createDb(join(dataDir, 'hub.sqlite'));
     const migrations = join(dataDir, 'migrations');
     mkdirSync(migrations);
     writeFileSync(join(migrations, '0001_a.sql'), 'CREATE TABLE marker (id INTEGER PRIMARY KEY);\n');
@@ -181,7 +182,7 @@ describe('pre-migration backup', () => {
 
   it('[00 §3.8] unprovisioned → no backup file, migrations still run', async () => {
     const { dataDir, backupDir } = scratch(dirs);
-    const db = openDb(join(dataDir, 'hub.sqlite'));
+    const db = createDb(join(dataDir, 'hub.sqlite'));
     const migrations = join(dataDir, 'migrations');
     mkdirSync(migrations);
     writeFileSync(join(migrations, '0001_a.sql'), 'CREATE TABLE marker (id INTEGER PRIMARY KEY);\n');

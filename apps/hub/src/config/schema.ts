@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { DomainError } from '@pos/domain';
 import { z } from 'zod';
+import { thisHost } from '../host/index.js';
 
 const AuthSchema = z.object({
   pin_max_failures: z.number().int().positive().default(5),
@@ -43,6 +44,16 @@ export const HubConfigSchema = z.object({
     .string()
     .refine((value) => Buffer.from(value, 'base64').length === 32, { message: 'expected 32 bytes' })
     .optional(),
+  // ⚠️ 10 A9e (HA5-24): spec 10's fields, so every writer keeps them. `key_card_printed_at` (Unix ms) is hub-written
+  // by the last-4 confirm (A23); `opening_hours` comes from the installer page, rounded outwards to whole hours
+  // (A9c), read by A31.
+  key_card_printed_at: z.number().int().nonnegative().optional(),
+  opening_hours: z
+    .object({
+      opens: z.number().int().min(0).max(23),
+      closes: z.number().int().min(0).max(23),
+    })
+    .optional(),
 });
 
 export type HubConfig = z.infer<typeof HubConfigSchema>;
@@ -56,7 +67,8 @@ export class ConfigError extends Error {
   }
 }
 
-export const DEFAULT_CONFIG_PATH = '/etc/pos-hub/config.json';
+// 10 §6.1: the OS default (Linux /etc/pos-hub/config.json, Windows C:\\ProgramData\\PosHub\\config.json); POS_HUB_CONFIG wins.
+export const DEFAULT_CONFIG_PATH = thisHost().paths.config;
 
 export function isProvisioned(cfg: HubConfig): boolean {
   return Boolean(cfg.provisioned?.branch_id && cfg.provisioned.branch_api_key);

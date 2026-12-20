@@ -5,13 +5,14 @@ import { canonicalJson, sha256hex } from '@pos/domain/hash';
 import { CONFIG_POLL_INTERVAL_MS, type EventDraft } from '@pos/events';
 import { aBranchConfig } from '@pos/events/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { boot, type BootHandle } from '../../src/lib/boot';
+import { type BootHandle } from '../../src/lib/boot';
 import { loadBranchConfig } from '../../src/projections/branch-config';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { branchConfig } from '../../src/sync/branch-config-holder';
 import { unreachableOwnerCloud } from '../helpers/stub-owner-cloud';
 import { stubConfigCloud, type StubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 const WALL = 1_761_000_000_000;
 const BRANCH = 'branch-1';
@@ -61,7 +62,7 @@ describe('[01c AD-19] first config poll at boot without usable config (01a S28 b
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
   async function start(path: string, cloud: StubConfigCloud): Promise<BootHandle> {
-    const booted = await boot({ configPath: path, wallNow: () => WALL, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: cloud, ownerSyncClient: unreachableOwnerCloud() });
+    const booted = await bootProvisioned({ configPath: path, wallNow: () => WALL, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: cloud, ownerSyncClient: unreachableOwnerCloud() });
     let stopped = false;
     cleanups.push(async () => {
       if (!stopped) await booted.stop();

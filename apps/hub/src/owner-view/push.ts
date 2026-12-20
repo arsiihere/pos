@@ -77,6 +77,8 @@ export interface OwnerPushDeps {
   db: Database.Database;
   clock: Clock;
   client: OwnerSyncClient;
+  /** 10 A22b, 07 v0.9.12 O-2: meta.last_backup_at { local, usb } (the pairs' own times); absent → no meta */
+  lastBackupAt?: () => { local: number | null; usb: number | null };
 }
 
 /** `open`: the open session (step 1), and whether its doc is current after step 1 (C-1: then open_as_of = now, when the cloud holds it). */
@@ -90,7 +92,8 @@ export async function pushOwnerDays(deps: OwnerPushDeps, open: { id: string | nu
   // open doc's current hash does it follow the hub (now when current, else its build time); while the open doc is
   // pending or set aside it stays at the held version's time, so the cloud's E15′ turns "Data delayed" after 5 min.
   const openAsOf = open.id === null ? null : head.open_held_current === 1 ? (open.current ? now : head.open_built_at) : head.open_held_at;
-  const envelope = `{"hub_time":${now},"utc_offset_ms":${hubTime(deps.clock).utc_offset_ms},"generation":${head.generation},"hub_seq":${head.hub_seq},"open_business_day_id":${JSON.stringify(open.id)},"open_as_of":${JSON.stringify(openAsOf)},"docs":[`;
+  const meta = deps.lastBackupAt === undefined ? '' : `"meta":${JSON.stringify({ last_backup_at: deps.lastBackupAt() })},`;
+  const envelope = `{"hub_time":${now},"utc_offset_ms":${hubTime(deps.clock).utc_offset_ms},"generation":${head.generation},"hub_seq":${head.hub_seq},"open_business_day_id":${JSON.stringify(open.id)},"open_as_of":${JSON.stringify(openAsOf)},${meta}"docs":[`;
   // The stored doc_json goes into the body as it is (no parse and re-stringify).
   const entries = pending.map(
     (r) =>

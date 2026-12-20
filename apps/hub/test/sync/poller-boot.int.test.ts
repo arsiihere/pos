@@ -7,8 +7,8 @@ import { BranchConfigSnapshotSchemaV4, type EventDraft } from '@pos/events';
 import { aBranchConfig } from '@pos/events/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stationExists } from '../../src/auth/station-validator';
-import { openDb } from '../../src/db/connection';
-import { boot, type BootHandle } from '../../src/lib/boot';
+
+import { type BootHandle } from '../../src/lib/boot';
 import { loadBranchConfig } from '../../src/projections/branch-config';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
@@ -17,6 +17,8 @@ import type { ConfigFetch } from '../../src/sync/config-client';
 import { configPoller } from '../../src/sync/config-poller';
 import { unreachableOwnerCloud } from '../helpers/stub-owner-cloud';
 import { stubConfigCloud, type StubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 const WALL = 1_761_000_000_000;
 const BRANCH = 'branch-1';
@@ -71,7 +73,7 @@ describe('config at boot (S5, S15) and the poll timer (§7.2)', () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
   async function start(path: string, wall: number, cloud: StubConfigCloud): Promise<BootHandle> {
-    const booted = await boot({ configPath: path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: cloud, ownerSyncClient: unreachableOwnerCloud() });
+    const booted = await bootProvisioned({ configPath: path, wallNow: () => wall, monoNow: () => 0, ifaces: ['192.168.10.2'], configClient: cloud, ownerSyncClient: unreachableOwnerCloud() });
     let stopped = false;
     cleanups.push(async () => {
       if (!stopped) await booted.stop();
@@ -112,7 +114,7 @@ describe('config at boot (S5, S15) and the poll timer (§7.2)', () => {
     expect(rows(second)).toEqual(before);
     await second.stop();
 
-    const db = openDb(join(cfg.dataDir, 'hub.sqlite'));
+    const db = createDb(join(cfg.dataDir, 'hub.sqlite'));
     db.prepare(`DELETE FROM projection_checkpoints WHERE projection IN ('branch_config', 'item_availability')`).run();
     db.close();
     const third = await start(cfg.path, WALL + 120_000, cloud);
@@ -195,7 +197,7 @@ describe('config at boot (S5, S15) and the poll timer (§7.2)', () => {
     await first.stop();
 
     // as after a USB restore plus the cloud tail: the projection and its checkpoint stop at v3
-    const db = openDb(join(cfg.dataDir, 'hub.sqlite'));
+    const db = createDb(join(cfg.dataDir, 'hub.sqlite'));
     db.prepare(`UPDATE branch_config SET config_version = ?, snapshot_hash = ?, applied_at = ? WHERE branch_id = ?`).run(
       v3Row.config_version,
       v3Row.snapshot_hash,

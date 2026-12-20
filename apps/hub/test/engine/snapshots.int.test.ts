@@ -7,17 +7,19 @@ import { Writable } from 'node:stream';
 import { ENGINE_STATE_VERSION, initialEngineState, isOrderInEngine, noOrderInEngine, toCheckpoint, type EngineState } from '@pos/engine';
 import type { EventDraft, PosEvent } from '@pos/events';
 import { aBusinessDayClosed, aBusinessDayOpened, anEngineConfigApplied, anItemMadeUnavailable, anOrderBatch, aStockReleased, aStockSet } from '@pos/events/testing';
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openReadOnly } from '../../src/db/connection';
 import { afterEach, describe, expect, it } from 'vitest';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { hostFlags } from '../../src/engine-host/host-flags';
 import { loadEngineBase, replayEngine } from '../../src/engine-host/replay';
 import { checkpointAfterPass, onSigterm, scheduleSnapshot, SNAPSHOT_EVERY, writeCheckpoint, writeSnapshotSync } from '../../src/engine-host/snapshots';
-import { boot, type BootHandle } from '../../src/lib/boot';
+import { type BootHandle } from '../../src/lib/boot';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
+import { bootProvisioned } from '../helpers/provisioned-db';
 
 registerEngineBootSteps(() => performance.now());
 registerRestaurantBootSteps();
@@ -137,7 +139,7 @@ describe('03a task 21: snapshot and checkpoint writers', () => {
   // A monotonic source that moves, so two snapshots of one boot never share a taken_at.
   async function bootAt(cfg: { path: string }, wall: number): Promise<BootHandle> {
     let mono = 0;
-    const booted = await boot({ configPath: cfg.path, wallNow: () => wall, monoNow: () => (mono += 1), ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() });
+    const booted = await bootProvisioned({ configPath: cfg.path, wallNow: () => wall, monoNow: () => (mono += 1), ifaces: ['192.168.10.2'], configClient: stubConfigCloud(), logStream: quiet() });
     return booted;
   }
 
@@ -296,7 +298,7 @@ describe('03a task 21: snapshot and checkpoint writers', () => {
       await done;
       expect(exits).toEqual([0]);
       expect(booted.deps.db.open).toBe(false);
-      const db = new Database(join(cfg.dataDir, 'hub.sqlite'), { readonly: true });
+      const db = openReadOnly(join(cfg.dataDir, 'hub.sqlite'));
       try {
         const base = loadEngineBase(db, BRANCH, () => undefined);
         expect(base.snapshot_seq).toBe(lastSeq);

@@ -10,13 +10,12 @@ import { kindOf } from '../../src/alerts/kinds';
 import { alerts, bindAlertEnv, type AlertCtx, type RaiseInput } from '../../src/alerts/raise';
 import { StaffDirectory, type DirectoryCore } from '../../src/auth/staff-directory';
 import type { CommandCtx } from '../../src/commands/registry';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
 import { createAuthGeneration } from '../../src/engine-host/auth-generation';
 import { readOnlyTx } from '../../src/engine-host/read-only-tx';
 import { createStateHolder } from '../../src/engine-host/state-holder';
 import { createWriter, type Writer, type WriterTx } from '../../src/engine-host/writer';
-import { boot } from '../../src/lib/boot';
 import { fixedClock, T } from '../../src/lib/clock';
 import { testIdGen } from '../../src/lib/ids';
 import { registerAlertProjections } from '../../src/projections/alerts';
@@ -28,6 +27,8 @@ import { statementCounter } from '../helpers/statement-counter';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { registerFakes, resetFakes } from './fakes';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 // 01d §6.1 close, §4.2 close / closeMany / listOpen / byDedupeKey / tickCtx, §3.3 "Close by the owning
 // module", §3.10 request_result, test #14, on a migrated hub database with the alert projections.
@@ -465,7 +466,7 @@ describe('01d alerts.close / closeMany / listOpen / byDedupeKey / tickCtx, reque
         provisioned: { tenant_id: TENANT, branch_id: BRANCH, branch_name: 'Main', branch_api_key: 'k' },
       }),
     );
-    const db = openDb(join(dataDir, 'hub.sqlite'));
+    const db = createDb(join(dataDir, 'hub.sqlite'));
     await runMigrations(db, { dir: migrations, clock: fixedClock(T) });
     const rr = anAlertRaised({
       stream_type: 'order',
@@ -490,7 +491,7 @@ describe('01d alerts.close / closeMany / listOpen / byDedupeKey / tickCtx, reque
     ).run(TENANT, BRANCH, rr.stream_type, rr.stream_id, rr.event_type, JSON.stringify(rr.payload), T, T, rr.device_id);
     db.close();
     const capture = createLogCapture();
-    const booted = await boot({
+    const booted = await bootProvisioned({
       configPath,
       wallNow: () => T + 10_000,
       monoNow: () => 0,

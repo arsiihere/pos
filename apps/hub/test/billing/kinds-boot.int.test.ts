@@ -4,13 +4,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { anAlertRaised } from '@pos/events/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openDb } from '../../src/db/connection';
+
 import { runMigrations } from '../../src/db/migrate';
-import { boot } from '../../src/lib/boot';
 import { fixedClock, T } from '../../src/lib/clock';
 import { createLogCapture } from '../helpers/log-capture';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
+import { bootProvisioned } from '../helpers/provisioned-db';
+import { createDb } from '../helpers/db';
 
 // 05 §10 #89 (task 9), §6.30: the 05 kinds register at module top level, so an open 05 alert in the event log replays
 // at boot as a known kind (01d §3.5 / P-8). Deliberately its own file: it imports NOTHING from src/billing/ (nor
@@ -47,7 +48,7 @@ describe('[05 #89] 05 kinds at module top level', () => {
         provisioned: { tenant_id: TENANT, branch_id: BRANCH, branch_name: 'Main', branch_api_key: 'k' },
       }),
     );
-    const db = openDb(join(dataDir, 'hub.sqlite'));
+    const db = createDb(join(dataDir, 'hub.sqlite'));
     await runMigrations(db, { dir: migrations, clock: fixedClock(T) });
     const request = (right_mode: 'approval' | 'holders', base_permission: string, approver_role_ids: string[]) => ({
       answers: ['approve', 'reject'],
@@ -121,7 +122,7 @@ describe('[05 #89] 05 kinds at module top level', () => {
     raised.forEach((e, i) => insert.run(`evt-${i + 1}`, TENANT, BRANCH, e.stream_type, e.stream_id, e.event_type, JSON.stringify(e.payload), T, T, CASH, e.device_id, i + 1));
     db.close();
     const capture = createLogCapture();
-    const booted = await boot({
+    const booted = await bootProvisioned({
       configPath,
       wallNow: () => T + 10_000,
       monoNow: () => 0,
