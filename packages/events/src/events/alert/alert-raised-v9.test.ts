@@ -21,11 +21,11 @@ const REQUEST = {
 
 describe('[01d v1.3.15 DN-8, 05 v1.0.47 QA-7, F30] AlertRaised v9: the request names its beneficiary', () => {
   it('[DN-8] the latest is v9; a stored v8 request upcasts unchanged (no beneficiary)', () => {
-    expect(latestVersion('AlertRaised')).toBe(11); // ⚠️ 13 v1.0 row D-1: v10;; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11
+    expect(latestVersion('AlertRaised')).toBe(12); // ⚠️ 13 v1.0 row D-1: v10;; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11; ⚠️ 05 v1.0.103 FB-13: v12
     const v8 = fixture('AlertRaised.v8.json');
     const old = { ...v8, payload: { ...(v8.payload as Record<string, unknown>), request: REQUEST } };
     const up = parseEvent(old);
-    expect(up.schema_version).toBe(11); // ⚠️ 13 v1.0 row D-1: v10; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11
+    expect(up.schema_version).toBe(12); // ⚠️ 13 v1.0 row D-1: v10; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11; ⚠️ 05 v1.0.103 FB-13: v12
     expect(up.payload).toEqual(old.payload);
   });
 

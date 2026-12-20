@@ -45,3 +45,14 @@ export function pickFinal(buttons: readonly FinalButton[], picked: boolean | nul
   const on = buttons.filter((b) => b.disabled_reason === null);
   return on.find((b) => picked !== null && picked !== undefined && b.fiscalize === picked) ?? on.find((b) => b.primary) ?? on[0] ?? null;
 }
+
+/**
+ * ⚠️ 05 v1.0.103 FB-13 (1): a `{ pending }` answer to a close / settle that sent "Final bill" over a "Final with
+ * {AUTHORITY}" default, from a person whose grant is "ask a manager" and who holds no permit yet, is the
+ * `close_system_only` request (the hub checks it before any other request). Its approve is re-sent as
+ * `approval_alert_id`.
+ */
+export function asksFinalPermit(fc: FinalChoiceView | null | undefined, order_type: FinalOrderType, sent: Pick<FinalButton, 'fiscalize'> | null | undefined, hasPermit: boolean): boolean {
+  if (hasPermit || fc === null || fc === undefined || !fc.available) return false;
+  return sent?.fiscalize === false && fc.override === 'requires_approval' && fc.by_order_type[order_type] === true;
+}

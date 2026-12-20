@@ -33,6 +33,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { alerts } from '../../alerts/raise.js';
 import { closeSplitInTx, fiscalChoice } from '../../billing/commands/close-split.js';
+import { raiseSystemOnly, useSystemOnlyPermit } from '../../billing/system-only-permit.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from '../../billing/commands/money-shift.js';
 import { addPaymentInTx } from '../../billing/commands/payments.js';
 import { hubBilling } from '../../billing/defaults.js';
@@ -81,6 +82,8 @@ export const SettleRiderPayload = z
     // ⚠️ Changed by 12 v1.6 (row FB-D1, owner 2026-12-20): one choice per settle — "Final with PRA" (true) / "Final bill"
     // (false), passed to every key's inner close under 05 FB-1's rules; absent → each key's order-type default
     fiscalize: z.boolean().optional(),
+    // ⚠️ Changed by 05 v1.0.103 (row FB-13 (1)): the approved `close_system_only` request that allows this settle's "Final bill"
+    approval_alert_id: Id.optional(),
   })
   .strict()
   .superRefine((p, c) => {
@@ -187,7 +190,27 @@ function settleRiderCommand(log: Log) {
         if (b !== null) throw notSettleable(k.root_order_id, k.state, b);
       }
       // ⚠️ 12 v1.6 FB-D1: 05 FB-1's choice checked here, before anything is written (403 / 422; every key is a delivery key)
-      if (p.fiscalize !== undefined && toClose.length > 0) fiscalChoice(ctx, billing, 'delivery', p.fiscalize); // 0
+      const fiscal = p.fiscalize !== undefined && toClose.length > 0 ? fiscalChoice(ctx, billing, 'delivery', p.fiscalize) : null; // 0
+      // ⚠️ 05 v1.0.103 FB-13 (1): a requires_approval "Final bill" for the whole settle — the permit (used once, same
+      // person, same settle), else ONE request for the settle and nothing written (dedupe close_system_only:settle:<id>)
+      let systemOnlyApproved = false;
+      if (fiscal?.ask === true) {
+        const values = { settlement_id: p.settlement_id, rider_staff_id: p.rider_staff_id, order_ids: p.order_ids };
+        if (p.approval_alert_id === undefined) {
+          const rider = ctx.directory.get(p.rider_staff_id)?.display_name;
+          const total_minor = toClose.reduce((a, k) => a + (dues.get(k.bill_key)?.total_minor ?? 0), 0);
+          const raised = raiseSystemOnly(ctx, {
+            subject: { stream_type: 'delivery', stream_id: p.settlement_id },
+            dedupe_key: `close_system_only:settle:${p.settlement_id}`,
+            values,
+            details: { ...(rider === undefined ? {} : { identifier: rider.slice(0, 40) }), quantity: toClose.length, amount: total_minor },
+            table_code: null,
+          });
+          return { events: raised.events, result: { pending: { alert_id: raised.alert_id } } };
+        }
+        useSystemOnlyPermit(db, p.approval_alert_id, staff_id, values); // 2
+        systemOnlyApproved = true;
+      }
       const orderKey = new Map((db.prepare(ORDERS_OF_KEYS).all(JSON.stringify(keys.map((k) => k.bill_key))) as Array<{ order_id: string; bill_key: string }>).map((o) => [o.order_id, o.bill_key])); // 1
       const open = alerts.listOpen(db, {}); // 1
       for (const a of open) {
@@ -316,7 +339,7 @@ function settleRiderCommand(log: Log) {
             ...(buyer === undefined ? {} : { buyer: { name: buyer.name, tax_id: buyer.tax_id } }),
             ...(p.fiscalize === undefined ? {} : { fiscalize: p.fiscalize }),
           },
-          { settle: true },
+          { settle: true, ...(systemOnlyApproved ? { system_only_approved: true } : {}) },
         );
       }
 

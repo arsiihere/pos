@@ -101,6 +101,8 @@ interface DocOptions {
   rounding_mode?: 'nearest' | 'down' | 'up';
   /** ⚠️ 05 v1.0.101 FB-5: permissions added (allowed, branch) to the cashier's role */
   cashier_grants?: string[];
+  /** ⚠️ 05 v1.0.103 FB-13: permissions the cashier's role holds as requires_approval (answered by the manager's role, which holds them allowed) */
+  cashier_asks?: string[];
 }
 
 /**
@@ -233,14 +235,20 @@ async function start(o: DocOptions = {}): Promise<void> {
   const directory = await billingDirectory();
   const denied = o.deny;
   const cashierRoles = directory.staff.find((x) => x.staff_id === STAFF.cashier)?.role_ids ?? [];
+  const managerRoles = directory.staff.find((x) => x.staff_id === STAFF.manager)?.role_ids ?? [];
+  const asks = o.cashier_asks ?? [];
   const granted =
-    o.cashier_grants === undefined
+    o.cashier_grants === undefined && asks.length === 0
       ? directory
       : ({
           ...directory,
-          roles: directory.roles.map((r) =>
-            cashierRoles.includes(r.role_id) ? { ...r, permissions: [...r.permissions, ...o.cashier_grants!.map((permission) => ({ permission, grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' }))] } : r,
-          ),
+          roles: directory.roles.map((r) => {
+            const mine = cashierRoles.includes(r.role_id) && !managerRoles.includes(r.role_id);
+            const grants = cashierRoles.includes(r.role_id) ? (o.cashier_grants ?? []).map((permission) => ({ permission, grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' })) : [];
+            const ask = mine ? asks.map((permission) => ({ permission, grant_type: 'requires_approval', approver_role_id: managerRoles[0] ?? null, approver_role_ids: managerRoles, scope: 'branch' })) : [];
+            const held = managerRoles.includes(r.role_id) ? asks.map((permission) => ({ permission, grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' })) : [];
+            return grants.length + ask.length + held.length === 0 ? r : { ...r, permissions: [...r.permissions.filter((x: { permission: string }) => !asks.includes(x.permission)), ...grants, ...ask, ...held] };
+          }),
         } as typeof directory);
   await seedDirectory(hub, denied === undefined ? granted : ({ ...granted, staff: granted.staff.map((x) => (x.staff_id === STAFF.orderTaker ? { ...x, denied_permissions: denied } : x)) } as typeof granted));
   openDay(hub, { menu: menu(billingDoc(o)), stock: STOCK });
@@ -1558,5 +1566,51 @@ describe('[05 v1.0.101 FB-1] Final with PRA / Final bill', () => {
     expect(prAuthority.error!.code).toBe('PAYMENT_MODE_NOT_FISCAL');
     { const m = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 132_300, fiscalize: false }); expect(m.status, JSON.stringify(m.error)).toBe(200); }
     expect(fiscalOf()).toMatchObject({ required: false, choice: 'system_only', override: true });
+  });
+
+  // ⚠️ 05 v1.0.103 FB-13 (1): a cashier whose close-bill-system-only grant is requires_approval asks a manager.
+  it('[FB-t11] ask → pending, nothing else written; approve → the close with the permit; used once; another person / a re-use → 403', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_ON, cashier_asks: ['close-bill-system-only'] });
+    const t = dineInTwoRounds(hub, { prefix: 'FA' });
+    const ref = { seating_id: t.seating_id };
+    await pay(cashier.who, ref, 1, 'cash', 146_200);
+    const asked = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false });
+    expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+    const alert_id = (asked.result!['pending'] as { alert_id: string }).alert_id;
+    expect(written()).toMatchObject({ invoices: 0, close_events: 0 });
+    const req = db().prepare('SELECT kind, values_json, details_json, dedupe_key FROM alerts WHERE alert_id = ?').get(alert_id) as { kind: string; values_json: string; details_json: string; dedupe_key: string };
+    const bill_id = billIdOf(t.seating_id);
+    expect(req.kind).toBe('close_system_only');
+    expect(JSON.parse(req.values_json)).toEqual({ bill_id, split_no: 1, expected_total_minor: 146_200 });
+    expect(JSON.parse(req.details_json)).toMatchObject({ reason: 'dine_in', amount: 146_200 });
+    expect(req.dedupe_key).toBe(`close_system_only:${bill_id}:1`);
+    // before the answer the permit is not good: 403
+    const early = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false, approval_alert_id: alert_id });
+    expect(early.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'close-bill-system-only', grant: 'requires_approval' } });
+    const manager = signIn(hub, STAFF.manager);
+    expect((await answer(hub, manager, alert_id, 'approve')).status).toBe(200);
+    // other values (another total) → 403
+    const other = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_201, fiscalize: false, approval_alert_id: alert_id });
+    expect(other.error).toMatchObject({ code: 'PERMISSION_DENIED' });
+    const ok = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false, approval_alert_id: alert_id });
+    expect(ok.status, JSON.stringify(ok.error)).toBe(200);
+    expect(fiscalOf()).toMatchObject({ required: false, choice: 'system_only', override: true });
+    expect(outbox()).toBe('not_required');
+  });
+
+  it('[FB-t11] a rejected request is no permit; a used permit is refused on the next bill too', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_ON, cashier_asks: ['close-bill-system-only'] });
+    const t = dineInTwoRounds(hub, { prefix: 'FR' });
+    const ref = { seating_id: t.seating_id };
+    await pay(cashier.who, ref, 1, 'cash', 146_200);
+    const asked = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false });
+    const alert_id = (asked.result!['pending'] as { alert_id: string }).alert_id;
+    const manager = signIn(hub, STAFF.manager);
+    expect((await answer(hub, manager, alert_id, 'reject')).status).toBe(200);
+    const no = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false, approval_alert_id: alert_id });
+    expect(no.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { grant: 'requires_approval' } });
+    expect(written()).toMatchObject({ invoices: 0, close_events: 0 });
+    // "Final with {AUTHORITY}" needs nothing: it closes, and the open request (none now) changes nothing
+    expect((await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200 })).status).toBe(200);
   });
 });

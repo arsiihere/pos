@@ -4209,6 +4209,9 @@ export const en = {
   'billing.closed': 'Closed · Invoice {invoice_ref} · {amount}',
   // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12
   'billing.final.bill': 'Final bill',
+  // ⚠️ 05 v1.0.103 FB-13 (1)
+  'billing.final.asked': 'Asked a manager for a Final bill. The bill closes when they say yes.',
+  'billing.final.refused': 'The manager said no to the Final bill. Close it as Final with the tax office instead.',
   'billing.final.with': 'Final with {authority}',
   'billing.final.no_code': 'This payment has no {authority} code',
   'billing.closed_empty': 'Closed · nothing billed · money given back',
@@ -4342,6 +4345,10 @@ export const en = {
   'alert.rider_short.name': 'Rider short',
   'alert.rider_short.card': 'Rider short · {identifier} · {amount}',
   'alert.rider_short.lock': 'Rider short · {requester}',
+  // ⚠️ 05 v1.0.103 FB-13: close_system_only
+  'alert.close_system_only.name': 'Final bill',
+  'alert.close_system_only.card': 'Close {identifier} as Final bill · {amount}',
+  'alert.close_system_only.lock': 'Final bill · {requester}',
   'alert.shift_variance.name': 'Cash difference',
   'alert.shift_variance.card': 'Cash difference · {requester} · {amount}',
   'alert.shift_variance.lock': 'Cash difference · {requester}',
@@ -6740,6 +6747,9 @@ export const en = {
   'ds.take_back': 'Take back and count again',
   'ds.take_back_failed': 'Could not take the request back. Try again.',
   'ds.approved': 'A manager approved. Now take the cash and settle.',
+  // ⚠️ 05 v1.0.103 FB-13 (1)
+  'ds.final_waiting': 'Asked a manager for a Final bill. The settle goes when they say yes.',
+  'ds.final_approved': 'A manager allowed the Final bill. Now settle.',
   'ds.rejected': 'The manager said no. Count again.',
   'ds.gone': 'The request closed. Count again.',
   'ds.done': '{name} is settled',

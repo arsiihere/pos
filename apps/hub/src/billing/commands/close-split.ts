@@ -89,7 +89,9 @@ import {
   computePayment,
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
-import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { billingForBill, BillRef, ensureBill, requestIdentifier, type BillHead } from './ensure-bill.js';
+import { raiseSystemOnly, useSystemOnlyPermit } from '../system-only-permit.js';
+import { seatingCode } from '../identifier.js';
 import { requireDeliveryNotFrozen } from '../delivery-locks.js';
 import { runBillCloseAppenders } from '../close-hooks.js';
 import { holdFrames, requireHoldFree, takeHold } from '../hold.js';
@@ -117,6 +119,8 @@ export const CloseSplitPayload = z
     // ⚠️ Changed by 05 v1.0.101 (row FB-1, owner 2026-12-20): "Final with PRA" (true) / "Final bill" (false); absent →
     // the owner's default per order type (`fiscalize_by_order_type`, R-46) exactly as before
     fiscalize: z.boolean().optional(),
+    // ⚠️ Changed by 05 v1.0.103 (row FB-13 (1)): the approved `close_system_only` request that allows this "Final bill"
+    approval_alert_id: z.string().min(1).max(64).optional(),
   })
   .strict();
 export type CloseSplitPayload = z.infer<typeof CloseSplitPayload>;
@@ -129,6 +133,14 @@ export type CloseSplitPayload = z.infer<typeof CloseSplitPayload>;
  */
 export interface CloseSplitInnerOpts {
   settle?: boolean;
+  /** ⚠️ 05 v1.0.103 FB-13 (1): the rider settle already holds the settle's `close_system_only` permit */
+  system_only_approved?: boolean;
+}
+
+/** ⚠️ 05 v1.0.103 FB-13 (1): the request is raised, nothing else written (a bill opened here keeps its opening drafts). */
+export interface PendingCloseResult {
+  bill_id: string;
+  pending: { alert_id: string };
 }
 
 /** §6.12 step 3 Result of the empty close. */
@@ -260,6 +272,8 @@ export interface FiscalChoice {
   available: boolean;
   required: boolean;
   override: boolean;
+  /** ⚠️ 05 v1.0.103 FB-13 (1): the caller's grant is requires_approval — a permit, else a `close_system_only` request */
+  ask?: true;
 }
 
 /**
@@ -283,6 +297,8 @@ export function fiscalChoice(ctx: CommandCtx, billing: HubBilling, order_type: B
   if (byDefault) {
     const staff_id = ctx.actor.staffId;
     const grant = staff_id === null ? 'not_granted' : ctx.directory.resolve(staff_id, 'close-bill-system-only').grant;
+    // ⚠️ Changed by 05 v1.0.103 (row FB-13 (1)): requires_approval → the caller asks / uses its permit
+    if (grant === 'requires_approval') return { available, required: false, override: true, ask: true };
     if (grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'close-bill-system-only', grant });
     return { available, required: false, override: true };
   }
@@ -308,7 +324,7 @@ function closeSplitCommand(log: Log) {
  * below (step 5), 05 v1.0.97 B-1's `nextInvoiceNumber` (max(MAX, floor) + 1): no other path takes one, so the desk close,
  * the settle close, the zero-due close and `print_receipt: false` all stay above the floor.
  */
-export function closeSplitInTx(ctx: CommandCtx, log: Log, p: CloseSplitPayload, opts: CloseSplitInnerOpts = {}): { events: []; result: CloseSplitResult | EmptyCloseResult } {
+export function closeSplitInTx(ctx: CommandCtx, log: Log, p: CloseSplitPayload, opts: CloseSplitInnerOpts = {}): { events: []; result: CloseSplitResult | EmptyCloseResult | PendingCloseResult } {
       const staff_id = ctx.actor.staffId;
       if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
       const db = ctx.tx.db;
@@ -333,6 +349,24 @@ export function closeSplitInTx(ctx: CommandCtx, log: Log, p: CloseSplitPayload, 
       if (rule === null) throw new Error(`CloseSplit: no jurisdiction rule in force on ${head.business_date}`);
       // ⚠️ 05 v1.0.101 FB-1: after rule 1, before rule 2 (0 statements)
       const choice = fiscalChoice(ctx, billing, head.order_type, p.fiscalize);
+      // ⚠️ 05 v1.0.103 FB-13 (1): a requires_approval "Final bill" — the permit (used once, same person, same values),
+      // else the request and nothing else (2 statements with a permit; the raise otherwise)
+      if (choice.ask === true && opts.system_only_approved !== true) {
+        const values = { bill_id, split_no: p.split_no, expected_total_minor: p.expected_total_minor };
+        if (p.approval_alert_id !== undefined) useSystemOnlyPermit(db, p.approval_alert_id, staff_id, values);
+        else {
+          const table_code = head.scope === 'seating' && head.seating !== null ? seatingCode(head.seating.table_ids ?? [head.seating.primary_table_id]) : null;
+          const raised = raiseSystemOnly(ctx, {
+            subject: { stream_type: 'bill', stream_id: bill_id },
+            dedupe_key: `close_system_only:${bill_id}:${p.split_no}`,
+            values,
+            details: { ...requestIdentifier(head, table_code), reason: head.order_type, amount: p.expected_total_minor },
+            table_code,
+          });
+          ctx.tx.append([...opening, ...raised.events]);
+          return { events: [], result: { bill_id, pending: { alert_id: raised.alert_id } } };
+        }
+      }
       // §6.12 Validation (before any rule): the buyer's tax ID against the jurisdiction's accepted types
       const buyerId = p.buyer === undefined ? null : normalisedTaxId(rule, p.buyer.tax_id);
 

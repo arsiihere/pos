@@ -2,6 +2,8 @@ import { APPROVAL_TIER_STEPS, defineAlertKind, type AlertPermission, type AlertR
 import { seamApply } from './seam.js';
 import {
   BillRequestDetails,
+  CloseSystemOnlyDetails,
+  CloseSystemOnlyValues,
   CloseWithoutBuyerIdValues,
   DiscountRequestDetails,
   DiscountValues,
@@ -37,8 +39,8 @@ function requestKind<K extends BillRequestKind>(def: {
   kind: K;
   subject: 'bill' | 'order' | 'shift';
   right: AlertRight;
-  values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues | typeof RemovePaymentValues | typeof ReturnItemsValues;
-  details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails | typeof DiscountRequestDetails | typeof ReturnItemsDetails;
+  values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues | typeof RemovePaymentValues | typeof ReturnItemsValues | typeof CloseSystemOnlyValues;
+  details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails | typeof DiscountRequestDetails | typeof ReturnItemsDetails | typeof CloseSystemOnlyDetails;
   /** ⚠️ 05 v1.0.40 DG-2 / DG-3, 01d v1.3.12 DN-1: answered on the manager's own device only */
   answer_elsewhere?: true;
   /** ⚠️ 05 v1.0.61 QA8-4 (R8-4): other lock keys the raiser may use (a drop: `alert.cash_drop.lock`) */
@@ -104,6 +106,15 @@ export const REMOVE_PAYMENT = requestKind({ kind: 'remove_payment', subject: 'bi
  * requester), answered on the manager's own device; dedupe `return_items:<invoice_id>`.
  */
 export const RETURN_ITEMS = requestKind({ kind: 'return_items', subject: 'bill', right: { mode: 'holders', permission: 'reopen-bill' }, values_schema: ReturnItemsValues, details_schema: ReturnItemsDetails, answer_elsewhere: true }); // ⚠️ 05 v1.0.47 QA-14: + item
+
+/**
+ * ⚠️ 05 v1.0.103 FB-13 (1): "Final bill" over a "Final with {AUTHORITY}" default, asked by CloseSplit / SettleRider for a
+ * cashier whose `close-bill-system-only` grant is requires_approval; holders of the permission with grant allowed
+ * (approval mode), PIN always, answered on the manager's own device; dedupe `close_system_only:<bill_id>:<split_no>` /
+ * `close_system_only:settle:<settlement_id>`. The approve writes nothing: the approved request IS the permit
+ * (close-split.ts `systemOnlyPermit`), used once by the requester's next close with the same values.
+ */
+export const CLOSE_SYSTEM_ONLY = requestKind({ kind: 'close_system_only', subject: 'bill', right: approval('close-bill-system-only'), values_schema: CloseSystemOnlyValues, details_schema: CloseSystemOnlyDetails, answer_elsewhere: true });
 
 /**
  * §3.15, H1-18, row D-1: the action alert to the managers while a fiscal outbox row is stuck; raised and re-raised by

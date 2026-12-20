@@ -2336,6 +2336,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.bill.load_failed': 'بل لوڈ نہیں ہوا۔',
   // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12
   'billing.final.bill': 'فائنل بل',
+  // ⚠️ 05 v1.0.103 FB-13 (1)
+  'billing.final.asked': 'فائنل بل کے لیے مینیجر سے پوچھا ہے۔ ان کی ہاں پر بل بند ہو گا۔',
+  'billing.final.refused': 'مینیجر نے فائنل بل سے انکار کیا۔ ٹیکس آفس والے فائنل سے بند کریں۔',
   'billing.final.with': 'فائنل {authority} کے ساتھ',
   'billing.final.no_code': 'اس ادائیگی کا {authority} کوڈ نہیں ہے',
   'billing.closed_empty': 'بند · کچھ بل نہیں · پیسے واپس',
@@ -2850,6 +2853,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.rider_short.name': 'رائیڈر کی کمی',
   'alert.rider_short.card': 'رائیڈر کی کمی · {identifier} · {amount}',
   'alert.rider_short.lock': 'رائیڈر کی کمی · {requester}',
+  // ⚠️ 05 v1.0.103 FB-13: close_system_only
+  'alert.close_system_only.name': 'فائنل بل',
+  'alert.close_system_only.card': '{identifier} کو فائنل بل کے طور پر بند کریں · {amount}',
+  'alert.close_system_only.lock': 'فائنل بل · {requester}',
   'alert.shift_variance.name': 'کیش کا فرق',
   'alert.shift_variance.card': 'کیش کا فرق · {requester} · {amount}',
   'alert.shift_variance.lock': 'کیش کا فرق · {requester}',
@@ -4455,6 +4462,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ds.take_back': 'واپس لیں اور دوبارہ گنیں',
   'ds.take_back_failed': 'درخواست واپس نہیں ہو سکی۔ دوبارہ کوشش کریں۔',
   'ds.approved': 'مینیجر نے منظور کر دیا۔ اب نقد لیں اور حساب کریں۔',
+  // ⚠️ 05 v1.0.103 FB-13 (1)
+  'ds.final_waiting': 'فائنل بل کے لیے مینیجر سے پوچھا ہے۔ ان کی ہاں پر حساب ہو گا۔',
+  'ds.final_approved': 'مینیجر نے فائنل بل کی اجازت دے دی۔ اب حساب کریں۔',
   'ds.rejected': 'مینیجر نے منع کر دیا۔ دوبارہ گنیں۔',
   'ds.gone': 'درخواست بند ہو گئی۔ دوبارہ گنیں۔',
   'ds.done': '{name} کا حساب ہو گیا',

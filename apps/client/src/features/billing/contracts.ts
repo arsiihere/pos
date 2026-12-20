@@ -420,7 +420,9 @@ export interface SplitDues {
 /** §6.12 `CloseSplit` result (an empty close: `{ bill_state: 'closed', empty: true }`). */
 export type CloseSplitResult =
   | { invoice_id: string; invoice_ref: string; total_minor: number; change_minor: number; bill_state: 'open' | 'partly_paid' | 'closed'; receipt: { job_id: string | null; printer_name: string | null }; fiscal_state: 'pending' | 'not_required' }
-  | { bill_state: 'closed'; empty: true };
+  | { bill_state: 'closed'; empty: true }
+  // ⚠️ 05 v1.0.103 FB-13 (1): "Final bill" asked a manager; nothing closed yet
+  | { bill_id: string; pending: { alert_id: string }; bill_state?: undefined };
 
 // ---- 05-2 shifts (task 39): §6.15–§6.19 as the hub returns them (apps/hub/src/billing/queries/shift.ts,
 // commands/open-shift.ts, commands/shift-close.ts). Blind rule (B23): before the count a cash row's sums are null and

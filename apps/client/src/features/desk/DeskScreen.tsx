@@ -41,6 +41,7 @@ import './flows/styles';
 import './devices/styles';
 import { itemText } from '../../i18n/line-qty';
 import { finalButtons, fiscalizeField, pickFinal, type FinalOrderType } from '../billing/final-choice';
+import { pendingOf, waitFinalPermit } from '../billing/final-permit';
 import { FinalChoiceRow } from '../billing/FinalChoiceRow';
 
 // 05 v1.0.43 DU-1 – DU-14, DU-27 (frames Main = DeskPayCash, DeskHome, DeskBill, DeskPayCash*, DeskPaid, DeskPrintFailed,
@@ -416,6 +417,14 @@ export function DeskScreen(p: DeskScreenProps) {
   // D-2 / DU-16 (build-shots A-14): the hub's rail rows carry no "approved"; this desk follows the 01d answer of its own
   // discount requests (row key → the request) and marks the row approved when the manager said yes
   const discWait = useRef<Map<string, { alert_id: string; ref: BillRef; identifier: string }>>(new Map());
+  // ⚠️ 05 v1.0.103 FB-13 (1): the Final bill wait stops when the desk goes
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
   const approvedKeys = useRef<Set<string>>(new Set());
   const [paidRows, setPaidRows] = useState<DeskTodayRow[] | null>(null);
   const [paidRow, setPaidRow] = useState<DeskTodayRow | null>(null);
@@ -1861,8 +1870,34 @@ export function DeskScreen(p: DeskScreenProps) {
     }
     rec.close ??= { bill_ref: ref, split_no: split.split_no, expected_total_minor: add === null ? split.totals.as_paid.total_minor : add.data.totals.as_paid.total_minor, ...fiscalizeField(finalNow) }; // FB-12
     // ⚠️ 05 v1.0.93 D7F-6: a payment that closed the bill itself (BillClosedEmpty) is the close — no CloseSplit after it
-    const close: Awaited<ReturnType<DeskData['closeSplit']>> =
+    let close: Awaited<ReturnType<DeskData['closeSplit']>> =
       add !== null && add.data.bill_closed === true ? { ok: true, data: { bill_state: 'closed', empty: true } } : await data.closeSplit(rec.close);
+    // ⚠️ 05 v1.0.103 FB-13 (1): "Final bill" asked a manager — the payment is in; the counter waits for the answer, then
+    // sends the close once more with the permit (approval_alert_id) and goes on as an ordinary close
+    const asked = close.ok ? pendingOf(close.data) : null;
+    if (asked !== null) {
+      showToast({ node: t('billing.final.asked'), tone: 'dark' }, 60_000);
+      const flows = p.flows;
+      const outcome = await waitFinalPermit({
+        alert_id: asked,
+        readState: async (id) => {
+          if (flows === undefined) return 'gone';
+          const r = await flows.request(id);
+          if (!r.ok) return 'pending';
+          return r.data.state === 'pending' ? 'pending' : r.data.state === 'approved' ? 'approved' : r.data.state === 'closed' ? 'gone' : 'rejected';
+        },
+        alive: () => aliveRef.current,
+      });
+      setFlowToast(null);
+      if (outcome !== 'approved') {
+        setSending(false);
+        unsent.current = null;
+        if (outcome === 'refused') setErr(t('billing.final.refused'));
+        void reread();
+        return;
+      }
+      close = await data.closeSplit({ ...rec.close, approval_alert_id: asked });
+    }
     setSending(false);
     if (close.ok || close.error.kind !== 'network') unsent.current = null;
     if (!close.ok) {
@@ -1877,6 +1912,7 @@ export function DeskScreen(p: DeskScreenProps) {
       return;
     }
     const c = close.data;
+    if ('pending' in c) return void setErr(t('billing.final.asked')); // FB-13: a second ask (never expected)
     // lane U2 (DU-15): a split person paid — the bill stays open; the next person's card is current
     if (c.bill_state !== 'closed') {
       resetPay();

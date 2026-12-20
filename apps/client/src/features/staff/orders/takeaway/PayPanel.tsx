@@ -7,6 +7,7 @@ import { timeText } from '../../../alerts/labels';
 import { Ico } from '../../../alerts/ui';
 import { billingApi } from '../../../billing/api';
 import { finalButtons, fiscalizeField, pickFinal, type FinalButton, type FinalOrderType } from '../../../billing/final-choice';
+import { pendingOf, waitFinalPermit } from '../../../billing/final-permit';
 import { useFinalChoice } from '../../../billing/useFinalChoice';
 import { BILL_LIST_FRAMES } from '../../../billing/frames';
 import { useLiveRefetch } from '../lists/OpenOrders';
@@ -149,6 +150,14 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
   const choiceApi = useMemo(() => (target.order_id === null ? null : api), [target.order_id === null, api]);
   const finalChoice = useFinalChoice(choiceApi);
   const chosen = useRef<FinalButton | null>(null);
+  // ⚠️ 05 v1.0.103 FB-13 (1): the Final bill wait stops when the panel goes
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const modes = useSyncExternalStore(shell.config.subscribe, () => activeModes(shell.config.snapshot()));
   const [bill, setBill] = useState<BillView | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
@@ -269,8 +278,20 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
     return refusalText(e, ctxOf(b, s));
   };
 
-  const close = async (b: BillView, s: BillViewSplit, expected: number, report?: PayPanelProps['onClosed']) => {
-    const answer = await api.closeSplit({ bill_ref: billRef, split_no: s.split_no, expected_total_minor: expected, ...fiscalizeField(chosen.current) });
+  const close = async (b: BillView, s: BillViewSplit, expected: number, report?: PayPanelProps['onClosed'], approval_alert_id?: string): Promise<void> => {
+    const answer = await api.closeSplit({ bill_ref: billRef, split_no: s.split_no, expected_total_minor: expected, ...fiscalizeField(chosen.current), ...(approval_alert_id === undefined ? {} : { approval_alert_id }) });
+    // ⚠️ 05 v1.0.103 FB-13 (1): "Final bill" asked a manager — the payment is in; wait, then close once with the permit
+    const asked = answer.ok ? pendingOf(answer.data) : null;
+    if (asked !== null) {
+      setBanner(t('billing.final.asked'));
+      const outcome = await waitFinalPermit({ alert_id: asked, readState: (id) => api.finalPermitState(id), alive: () => alive.current });
+      if (outcome === 'approved') {
+        setBanner(null);
+        return close(b, s, expected, report, asked);
+      }
+      if (outcome === 'refused') setPhase({ kind: 'not_closed', text: t('billing.final.refused'), expected });
+      return;
+    }
     if (!answer.ok) {
       const e = answer.error;
       if (e.kind === 'api' && (e.code === 'BILL_TOTAL_CHANGED' || e.code === 'BILL_BALANCE_DUE')) {
@@ -294,6 +315,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
       return;
     }
     const r = answer.data;
+    if ('pending' in r) return; // handled above (FB-13)
     if ('empty' in r) {
       setPhase({ kind: 'done', total_minor: 0, change_minor: 0, receipt: false });
       report?.({ kind: 'paid', change_minor: 0 }, 0);

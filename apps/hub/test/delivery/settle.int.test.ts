@@ -408,6 +408,19 @@ async function grantSystemOnly(): Promise<void> {
   const d = await directory();
   await seedDirectory(h.hub, { ...d, directory_version: d.directory_version + 1, roles: d.roles.map((r) => (r.role_id === 'R_D_DISP' ? { ...r, permissions: [...r.permissions, grant('close-bill-system-only')] } : r)) });
 }
+/** ⚠️ 05 v1.0.103 FB-13: the dispatcher asks a manager (requires_approval); S_MGR's roles hold the key allowed. */
+async function askSystemOnly(): Promise<void> {
+  const d = await directory();
+  const mgr = d.staff.find((x) => x.staff_id === 'S_MGR')!.role_ids;
+  const ask = { permission: 'close-bill-system-only', grant_type: 'requires_approval' as const, approver_role_id: mgr[0] ?? null, approver_role_ids: mgr, scope: 'branch' as const };
+  await seedDirectory(h.hub, {
+    ...d,
+    directory_version: d.directory_version + 1,
+    roles: d.roles.map((r) =>
+      r.role_id === 'R_D_DISP' ? { ...r, permissions: [...r.permissions, ask] } : mgr.includes(r.role_id) ? { ...r, permissions: [...r.permissions, grant('close-bill-system-only')] } : r,
+    ),
+  } as DirectoryInput);
+}
 const fiscalOf = (r: { events: Array<{ event_type: string; payload: unknown }> }) =>
   r.events.filter((e) => e.event_type === 'InvoiceIssued').map((e) => (e.payload as { fiscal: { required: boolean; choice?: string; override?: true } }).fiscal);
 
@@ -453,3 +466,37 @@ describe('[12 test 41b] [FB-D1, 05 FB-1] SettleRider { fiscalize }', () => {
     expect(count('SELECT COUNT(*) FROM invoices')).toBe(invoices);
   });
 });
+
+describe('[05 v1.0.103 FB-t11] [FB-13 (1)] SettleRider { fiscalize: false } asks a manager once per settle', () => {
+  afterEach(() => resetFiscalAdapters());
+
+  it('ask → pending, nothing settled; approve → the settle with the permit, every key System only; used once', async () => {
+    fiscalBranch();
+    await askSystemOnly();
+    await shift();
+    const a = await bag();
+    const b = await bag();
+    ok(await dispatch([a.order_id, b.order_id]));
+    const settlement_id = ulid();
+    const given = due(a.order_id) + due(b.order_id);
+    const invoices = count('SELECT COUNT(*) FROM invoices');
+    const first = ok(await settle({ settlement_id, order_ids: [a.order_id, b.order_id], given_minor: given, fiscalize: false }));
+    const alert_id = (first.result as { pending: { alert_id: string } }).pending.alert_id;
+    expect(count('SELECT COUNT(*) FROM invoices')).toBe(invoices);
+    expect(keyRow(a.order_id).state).toBe('out');
+    const req = db().prepare('SELECT kind, values_json, dedupe_key FROM alerts WHERE alert_id = ?').get(alert_id) as { kind: string; values_json: string; dedupe_key: string };
+    expect(req).toMatchObject({ kind: 'close_system_only', dedupe_key: `close_system_only:settle:${settlement_id}` });
+    expect(JSON.parse(req.values_json)).toEqual({ settlement_id, rider_staff_id: 'S_D_RIDER', order_ids: [a.order_id, b.order_id] });
+    // not answered yet → 403
+    expect((await settle({ settlement_id, order_ids: [a.order_id, b.order_id], given_minor: given, fiscalize: false, approval_alert_id: alert_id })).error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'close-bill-system-only', grant: 'requires_approval' } });
+    ok(await h.call(h.who('S_MGR'), 'AnswerRequest', { alert_id, decision: 'approve', method: 'pin', pin: PIN.b }));
+    const r = ok(await settle({ settlement_id, order_ids: [a.order_id, b.order_id], given_minor: given, fiscalize: false, approval_alert_id: alert_id }));
+    expect(fiscalOf(r)).toEqual([expect.objectContaining({ required: false, choice: 'system_only', override: true }), expect.objectContaining({ required: false, choice: 'system_only', override: true })]);
+    expect(keyRow(a.order_id).state).toBe('settled');
+    // a second settle with the same permit (another settlement) → 403
+    const c = await bag();
+    ok(await dispatch([c.order_id]));
+    expect((await settle({ order_ids: [c.order_id], given_minor: due(c.order_id), fiscalize: false, approval_alert_id: alert_id })).error).toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+});
+

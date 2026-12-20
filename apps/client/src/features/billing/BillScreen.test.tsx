@@ -67,6 +67,8 @@ interface Opts {
   grants?: Record<string, unknown>;
   /** ⚠️ 05 v1.0.103 FB-12: fiscal-status's answer (absent = an older hub) */
   fiscal?: FiscalStatusView;
+  /** ⚠️ 05 v1.0.103 FB-13: my-requests answers, in order (the last repeats) */
+  requests?: unknown[][];
 }
 
 function setup(o: Opts = {}) {
@@ -81,6 +83,8 @@ function setup(o: Opts = {}) {
     void path;
     return o.fiscal === undefined ? { ok: false as const, error: { kind: 'api' as const, status: 404, code: 'NOT_FOUND', message: '', details: {} } } : { ok: true as const, data: o.fiscal };
   });
+  const reqs = [...(o.requests ?? [[]])];
+  const mine = async () => ({ ok: true as const, data: { requests: reqs.length > 1 ? reqs.shift()! : reqs[0]! } });
   const queue = [...(o.answers ?? [])];
   const command = vi.fn(async (type: string, payload: unknown, opts?: { commandId?: string }): Promise<Answer> => {
     void type;
@@ -93,7 +97,7 @@ function setup(o: Opts = {}) {
     device: { token: 'D', id: 'dev-1', type: 'cashier_kiosk' },
     // ⚠️ 05 v1.0.103 FB-12: the screen reads fiscal-status once (the Final buttons) — answered as an older hub, outside
     // the `query` spy, so the counts below stay the bill reads
-    api: { query: (path: string) => (path === '/queries/fiscal-status' ? fiscal(path) : query(path)), command },
+    api: { query: (path: string) => (path === '/queries/fiscal-status' ? fiscal(path) : path === '/queries/my-requests' ? mine() : query(path)), command },
     live: createLiveBus(),
     toasts,
     permissions: createPermissions({ 'take-payment': { grant: 'allowed', scope: 'branch' }, ...o.grants } as never),
@@ -511,6 +515,37 @@ describe('[05 §8; §6.12, §3.3] close', () => {
       await flush();
       expect(s.command.mock.calls[0]?.[1]).toMatchObject({ fiscalize: want });
     }
+  });
+
+  // ⚠️ 05 v1.0.103 FB-t11 (BillScreen): an "ask a manager" cashier's Final bill → the request, "Asked a manager…", and on
+  // the yes the close again with approval_alert_id
+  it('[05 FB-t11] Final bill by an ask-a-manager cashier: pending → asked; approved → CloseSplit again with approval_alert_id', async () => {
+    const pay = { payment_id: 'P1', mode_id: 'card', mode_name: 'Card', direction: 'in' as const, amount_minor: 599_600, tendered_minor: null, change_minor: 0, has_reference: false, taken_by_name: 'Sana', taken_by_staff_id: 'S_SANA' };
+    const ready = bill({ splits: [split({ balance_minor: 0, payments: [pay], totals: { cash: CASH, digital: CARD, as_paid: CARD } })], blocks: [] });
+    const fc = { available: true, authority: 'PRA', by_order_type: { dine_in: true, takeaway: true, parking: true, delivery: true }, override: 'requires_approval' as const, no_code_mode_ids: [] as string[] };
+    const s = setup({
+      views: [ready],
+      fiscal: { final_choice: fc } as unknown as FiscalStatusView,
+      answers: [{ ok: true, data: { bill_id: 'B7', pending: { alert_id: 'A7' } } } as unknown as Answer, { ok: false, error: { kind: 'network' } } as unknown as Answer],
+      requests: [[{ alert_id: 'A7', state: 'approved' }]],
+    });
+    view = mount();
+    view.render(
+      <ShellContext.Provider value={s.shell}>
+        <BillScreen billRef={{ bill_id: 'B7' }} onBack={() => undefined} />
+      </ShellContext.Provider>,
+    );
+    await flush();
+    const v = view;
+    v.click(v.container.querySelector<HTMLElement>('[data-final="bill"]')!);
+    await flush();
+    v.click(v.button('Close bill'));
+    await flush();
+    await flush();
+    expect(s.command.mock.calls.map((c) => c[0])).toEqual(['CloseSplit', 'CloseSplit']);
+    expect(s.command.mock.calls[0]![1]).toMatchObject({ fiscalize: false });
+    expect(s.command.mock.calls[0]![1]).not.toHaveProperty('approval_alert_id');
+    expect(s.command.mock.calls[1]![1]).toMatchObject({ fiscalize: false, approval_alert_id: 'A7' });
   });
 
   it('balance 0, no blocks: Close is the primary; CloseSplit { bill_ref, split_no, expected_total_minor } → closed with the invoice', async () => {
