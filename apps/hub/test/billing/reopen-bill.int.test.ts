@@ -395,8 +395,9 @@ describe('[05 §6.13, §3.10, #37] ReopenBill (direct) — credits, OrdersUnbill
     expect(db().prepare(`SELECT ref_invoice_id, state FROM fiscal_outbox WHERE ref_invoice_id IS NOT NULL ORDER BY ord`).all()).toEqual(originals.map((o) => ({ ref_invoice_id: o['invoice_id'], state: 'not_required' })));
     expect(db().prepare('SELECT billed_at FROM orders WHERE order_id IN (?, ?)').pluck().all(...order_ids)).toEqual([null, null]);
     expect(one('SELECT state FROM seatings WHERE seating_id = ?', b.seating_id)).not.toBe('NEEDS_CLEANING');
-    // statements fixed: ensure bill, open request, invoices, order set, other open, credit number
-    expect(handled['reopen-bill']).toBe(6);
+    // statements fixed: ensure bill, open request, invoices, order set, other open, credit number (⚠️ 05 v1.0.97 B-1 (pin):
+    // + its floor read → 7, was 6)
+    expect(handled['reopen-bill']).toBe(7);
 
     // re-close each split → new sale numbers 3, 4; the last writes BillClosed again
     const re1 = ok(await close(cashier, b.ref, 1, 73_100));
@@ -406,11 +407,11 @@ describe('[05 §6.13, §3.10, #37] ReopenBill (direct) — credits, OrdersUnbill
     expect(one('SELECT state FROM seatings WHERE seating_id = ?', b.seating_id)).toBe('NEEDS_CLEANING');
   });
 
-  it('[05 #91, §6.13] statements stay 6 for one split as for two (+1 with a note)', async () => {
+  it('[05 #91, §6.13] statements stay 7 for one split as for two (+1 with a note) (⚠️ 05 v1.0.97 B-1 pin: was 6)', async () => {
     await start();
     const t = await closedTakeaway('ST');
     ok(await reopen(manager, { bill_id: t.bill_id, reason_code: 'other', note: secret('NOTE-statements-1') }));
-    expect(handled['reopen-bill']).toBe(7);
+    expect(handled['reopen-bill']).toBe(8); // ⚠️ 05 v1.0.97 B-1 (pin): + the credit number's floor read (was 7)
   });
 
   it('[05 #37, #37c, #6b] dine-in after CleanTable → corrections; no SeatingReopened, no TableMarksChanged; re-close writes no BillClosed', async () => {
@@ -1046,12 +1047,12 @@ describe('[05 §3.16, §6.13, B19, R-75; E2E E-4] InvoiceCredited live-only prin
     (db().prepare(`SELECT * FROM events WHERE event_type = 'InvoiceCredited' ORDER BY seq`).all() as Array<Record<string, unknown>>).map((r) => ({ ...r, payload: JSON.parse(r['payload'] as string) }) as unknown as PosEvent);
   const sorted = (ids: string[]) => [...ids].sort();
 
-  it('[05 §3.16] a direct ReopenBill prints one credit note per credited invoice at the event device route; job <event_id>:credit kept in bill_print_jobs; ReopenBill statements unchanged (6)', async () => {
+  it('[05 §3.16] a direct ReopenBill prints one credit note per credited invoice at the event device route; job <event_id>:credit kept in bill_print_jobs; ReopenBill statements unchanged (7: 05 v1.0.97 B-1 floor read)', async () => {
     await start();
     routeDevice(manager.deviceId);
     const b = await closedTwoSplits('CN');
     const r = ok(await reopen(manager, { bill_id: b.bill_id, reason_code: 'price_error' }));
-    expect(handled['reopen-bill']).toBe(6); // the fold runs inside the append, outside the handler's count
+    expect(handled['reopen-bill']).toBe(7); // the fold runs inside the append, outside the handler's count (⚠️ 05 v1.0.97 B-1 pin: + the floor read, was 6)
     const credits = creditEvents();
     expect(credits).toHaveLength(2);
     expect(credits.map((e) => e.device_id)).toEqual([manager.deviceId, manager.deviceId]);

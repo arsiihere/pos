@@ -1324,7 +1324,8 @@ describe('[05 #35, §6.12 Statements] CloseSplit — no printer; statements fixe
     // billPrinterFor, the post-fold read, printDocument (2), bill_print_jobs = 13 (§6.12: ≤ 18, fixed)
     // ⚠️ 08c §4.5 Q-2 (05 v1.0.78 §6.12 Statements): + 1 handler read of 08c's bill-close appender (registered by the test
     // hub as by the boot) at the last split → 14; an earlier split stays 13. Its folds are outside this count.
-    expect(counts).toEqual([14, 14]);
+    // ⚠️ 05 v1.0.97 B-1 (pin): + 1, nextInvoiceNumber's floor read → 15 (an earlier split 14)
+    expect(counts).toEqual([15, 15]);
   });
 });
 
