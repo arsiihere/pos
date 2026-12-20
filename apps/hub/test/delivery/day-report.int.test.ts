@@ -123,8 +123,6 @@ const bag = async (o: { pay_plan?: 'cod' | 'prepaid' } = {}) => {
 const due = (order_id: string) => keyCashDue(db(), [`delivery:${order_id}`]).get(`delivery:${order_id}`)!.cash_due_minor;
 const settle = (p: Record<string, unknown>, who: Who = dispatcher()) =>
   h.call(who, 'SettleRider', { settlement_id: ulid(), attempt_id: ulid(), rider_staff_id: 'S_D_RIDER', trip_ids: [], mode_id: 'cash', ...p });
-const keyRow = (order_id: string) => db().prepare('SELECT state, settled_via, settlement_id FROM delivery_keys WHERE root_order_id = ?').get(order_id) as { state: string; settled_via: string | null; settlement_id: string | null };
-const count = (sql: string) => db().prepare(sql).pluck().get() as number;
 
 type XView = { report: ReportDocInput; delivery_open?: ReportDeliveryOpen };
 const x = async (): Promise<XView> => {

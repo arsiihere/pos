@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildReportDoc, buildShiftReportDoc, type Doc, type ReportDocInput, type ShiftReportDocInput } from './docs.js';
+import type { Doc } from '../print.js';
+import { buildReportDoc, buildShiftReportDoc, type ReportDocInput, type ShiftReportDocInput } from './docs.js';
 import { shiftCashLines } from './shift-cash.js';
 
 // ⚠️ 05 v1.0.102 DZ-2, DZ-4, DZ-5 (12 v1.6 task 10, tests 25 paper / X, 45, 18b Z row): the Z / X RIDERS and DELIVERY OPEN
