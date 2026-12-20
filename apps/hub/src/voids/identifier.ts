@@ -25,7 +25,7 @@ function identifierText(identifier: Identifier): string {
 }
 
 /**
- * ⚠️ 02b v1.0.66 QA28-2: a takeaway / parking order's identifier ("#12", "#12 10 Nov", "PARKING LEB 1234 SEDAN"); null for
+ * ⚠️ 02b v1.0.66 QA28-2: a takeaway / parking / (⚠️ 12 ID-1) delivery order's identifier ("#12", "#12 10 Nov", "D12", "PARKING LEB 1234 SEDAN"); null for
  * dine-in (its card names the table). One function for a void's and a comp's request card. 0 statements.
  */
 export function customerIdentifier(
@@ -35,6 +35,11 @@ export function customerIdentifier(
   if (order.order_type === 'takeaway') {
     const today = state.business_day?.business_date ?? null;
     return identifierText({ kind: 'token', token: order.token ?? 0, date: order.business_date === today ? null : order.business_date });
+  }
+  // QA 2026-12-20 round 2 bug 36 (⚠️ 12 v1.3 ID-1): a delivery's card reads "D12" / "D12 10 Nov", not an empty table label
+  if (order.order_type === 'delivery') {
+    const today = state.business_day?.business_date ?? null;
+    return identifierText({ kind: 'delivery', token: order.token ?? 0, date: order.business_date === today ? null : order.business_date });
   }
   if (order.order_type === 'parking') {
     return identifierText({ kind: 'parking', car_number: order.car_number ?? '', car_type: order.car_type ?? 'sedan' });
