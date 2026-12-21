@@ -339,6 +339,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, R3-14 (1)): on the delivery order screen a caller's open deliveries (up to 3 "already open" banners) sit in their own box of capped height that scrolls, so the cart's lines stay in view.
 
+> ⚠️ v1.6 (QA 2026-12-21, CH-3; found with D-15): the desk discount sheet's percent preview takes the percent of the bill's subtotal LESS the delivery charge line (the same base the hub discounts); the new total stays the hub's preview.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
