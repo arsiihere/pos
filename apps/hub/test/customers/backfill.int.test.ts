@@ -85,7 +85,7 @@ describe('[13 #22] BackfillCustomers', () => {
     expect(db().prepare('SELECT COUNT(*) FROM customers').pluck().get()).toBe(150);
     expect(db().prepare("SELECT COUNT(*) FROM customers WHERE name = 'Last'").pluck().get()).toBe(1);
     expect(db().prepare('SELECT cursor_ms FROM customer_backfill').pluck().get()).toBeGreaterThan(0);
-  });
+  }, 20_000); // ⚠️ owner D-25 (2026-12-21): it checks counts, not speed (CLAUDE.md: no timing asserts in the normal gate); the 5 s default failed once on CI
 
   it('a customer created at submit after the migration gets its older orders linked; a freed key causes no clash; cancelled orders are not linked', async () => {
     const older = oldOrder('03001234567', 'Rashid');
