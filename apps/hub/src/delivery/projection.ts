@@ -95,6 +95,34 @@ export function deliveryProjection(): Projection {
 /** §5: registered after `orders`, `billing` and `customers` (lib/boot.ts). */
 export function registerDeliveryProjection(projections: ProjectionRegistry): void {
   projections.register(deliveryProjection());
+  projections.afterCatchUp((tx) => healFoodCounts(tx)); // ⚠️ 12 v1.6 (QA R3-24 follow-up)
+}
+
+// ⚠️ 12 v1.6 (QA 2026-12-21 21:02, R3-24 follow-up: the old D4 ghost): the open keys' live invoices recounted in FOOD units
+// from 05's own rows (the invoice's doc_json lines, its returns' bill_return_lines; the key's charge line left out on both)
+// — what the fold has counted since R3-24, so a row an older build counted (charge unit in) gets the same numbers a reset +
+// replay gives — then §3.2's invoice rule on those keys (paid, ≥ 1 live invoice, every one with all its food back).
+const RECOUNT = `UPDATE delivery_invoices SET
+  units_total = (SELECT COALESCE(SUM(json_extract(l.value, '$.units')), 0) FROM invoices i, json_each(i.doc_json, '$.lines') l
+                  WHERE i.invoice_id = delivery_invoices.invoice_id
+                    AND json_extract(l.value, '$.order_item_id') IS NOT (SELECT k.charge_line_id FROM delivery_keys k WHERE k.bill_key = delivery_invoices.bill_key)),
+  units_returned = (SELECT COALESCE(SUM(rl.units), 0) FROM bill_returns r JOIN bill_return_lines rl ON rl.return_id = r.return_id
+                     WHERE r.invoice_id = delivery_invoices.invoice_id
+                       AND rl.order_item_id IS NOT (SELECT k.charge_line_id FROM delivery_keys k WHERE k.bill_key = delivery_invoices.bill_key))
+ WHERE dead = 0
+   AND bill_key IN (SELECT bill_key FROM delivery_keys WHERE state IN ('waiting', 'came_back'))
+   AND EXISTS (SELECT 1 FROM invoices i WHERE i.invoice_id = delivery_invoices.invoice_id)`;
+const CANCEL_RETURNED = `UPDATE delivery_keys SET state = 'cancelled', settled_via = NULL
+ WHERE state IN ('waiting', 'came_back')
+   AND EXISTS (SELECT 1 FROM delivery_orders d WHERE d.bill_key = delivery_keys.bill_key AND d.cancelled = 0)
+   AND NOT EXISTS (SELECT 1 FROM delivery_orders d WHERE d.bill_key = delivery_keys.bill_key AND d.cancelled = 0 AND d.billed = 0)
+   AND EXISTS (SELECT 1 FROM delivery_invoices di WHERE di.bill_key = delivery_keys.bill_key AND di.dead = 0)
+   AND NOT EXISTS (SELECT 1 FROM delivery_invoices di WHERE di.bill_key = delivery_keys.bill_key AND di.dead = 0 AND di.units_returned < di.units_total)`;
+
+/** The after-catch-up heal (once per hub start, in the catch-up transaction). 2 statements; a no-op on current rows. */
+export function healFoodCounts(tx: Database.Database): void {
+  tx.prepare(RECOUNT).run();
+  tx.prepare(CANCEL_RETURNED).run();
 }
 
 /** Paid (§3.1) = every non-cancelled order of the key billed, and at least one such order. */

@@ -4,7 +4,7 @@
 // return-voids (refund 0), no OrderCancelled (D3-m7); the key is CANCELLED by the invoice rule.
 import type { BranchConfig, DirectoryInput, SnapshotDelivery } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
@@ -270,6 +270,46 @@ describe('[12 D-6, test 19b] paid WAITING cancel: returns + return-voids of unse
     const credit = approved.events.find((e) => e.event_type === 'InvoiceCredited')!.payload as { lines: Array<{ order_item_id: string }> };
     expect(credit.lines.map((l) => l.order_item_id)).toEqual([G]);
     expect(keyState(order_id)).toBe('waiting');
+  });
+
+  // ⚠️ 12 v1.6 (QA 2026-12-21 21:02, R3-24 follow-up): QA's old D4 — its food returned on an older build (the charge line
+  // not returned, its unit counted), so its projection row says 1 of 2 units back and the key stayed WAITING ("In the
+  // kitchen", Late 766 min). The delivery projection's after-catch-up recount (each hub start) heals it from 05's rows:
+  // CANCELLED, off the board; its money untouched — "cancelled with money held" for the charge
+  it('[R3-24 ghost] a key whose food was all returned under the old count leaves the board at the next start; the charge is money held', async () => {
+    const d = await paidClosed();
+    const charge = chargeLineOf(d.order_id);
+    // the older build's return: the food only (no D-22 charge — the snapshot without a charge item stands in for it)
+    const entry = currentConfigEntry()!;
+    swapBranchConfig({ ...entry, config: { ...entry.config, delivery: { ...entry.config.delivery!, charge_item: undefined } } as unknown as BranchConfig });
+    const approved = ok(await answerAs(pendingOf(ok(await h.call(dispatcher(), 'ReturnFromInvoice', { invoice_id: d.invoice_id, lines: [{ order_item_id: d.line, units: 1 }], reason_code: 'cold' }))), 'approve'));
+    swapBranchConfig(entry);
+    const credit = approved.events.find((e) => e.event_type === 'InvoiceCredited')!.payload as { lines: Array<{ order_item_id: string }> };
+    expect(credit.lines.map((l) => l.order_item_id)).toEqual([d.line]);
+    const return_id = (approved.events.find((e) => e.event_type === 'ItemsReturned')!.payload as { return_id: string }).return_id;
+    ok(await h.call(dispatcher(), 'RecordReturnRefund', { return_id, mode_id: 'cash' }));
+    // the older build's fold: the charge unit counted (1 of 2 back), the key still WAITING
+    db().prepare('UPDATE delivery_invoices SET units_total = units_total + 1 WHERE invoice_id = ?').run(d.invoice_id);
+    db().prepare("UPDATE delivery_keys SET state = 'waiting' WHERE root_order_id = ?").run(d.order_id);
+    const onBoard = async () => {
+      const b = await h.query(dispatcher(), 'delivery-board', {});
+      expect(b.status, b.raw).toBe(200);
+      return (b.body.data as { deliveries: Array<{ order_id: string }> }).deliveries.some((x) => x.order_id === d.order_id);
+    };
+    expect(await onBoard()).toBe(true);
+    // the next hub start: catch-up, then its after-catch-up steps
+    h.hub.deps.projections.catchUp(db(), h.hub.deps.config.provisioned!.branch_id);
+    expect(keyState(d.order_id)).toBe('cancelled');
+    expect(await onBoard()).toBe(false);
+    expect(db().prepare('SELECT units_total, units_returned FROM delivery_invoices WHERE invoice_id = ?').get(d.invoice_id)).toEqual({ units_total: 1, units_returned: 1 });
+    // the money is untouched: the charge stays live and paid → the day close's "Cancelled with money held · 1 · Rs 100"
+    expect(db().prepare('SELECT units - removed_units - voided_units FROM order_lines WHERE order_item_id = ?').pluck().get(charge)).toBe(1);
+    const x = await h.query(h.who('S_MGR'), 'x-report', {});
+    expect(x.status, x.raw).toBe(200);
+    expect((x.body.data as { delivery_open?: { money_held: { count: number; amount_minor: number } } }).delivery_open?.money_held).toEqual({ count: 1, amount_minor: 10_000 });
+    // a second start changes nothing
+    h.hub.deps.projections.catchUp(db(), h.hub.deps.config.provisioned!.branch_id);
+    expect(keyState(d.order_id)).toBe('cancelled');
   });
 
   it('a desk return on a non-delivery reason keeps 05\'s own close (no return-voids)', async () => {
