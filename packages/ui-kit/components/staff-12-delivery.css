@@ -765,3 +765,10 @@
 
 /* ⚠️ 12 v1.6 (QA) R3-09 (1): a picked reason / tender chip looks picked (was: no picked style, the tap left no trace) */
 .bchip[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-tint)}
+/* ⚠️ 12 v1.6 (QA) R3-11 (2), round-2 #42: Urdu (Nastaliq) two-line items had no room and overlapped — the person menu's
+   items and their sub line, and the drawer's offer buttons (a label and its "why" line) */
+.pu[lang="ur"] .tk-pop .tk-mi{padding-block:8px}
+.pu[lang="ur"] .tk-pop .tk-mi>span{line-height:1.8}
+.pu[lang="ur"] .tk-pop .tk-mi small{line-height:1.8;margin-top:2px}
+.pu[lang="ur"] .tk-drawer .tk-btn[data-dd]{height:auto;min-height:56px;padding-block:8px}
+.pu[lang="ur"] .tk-drawer .tk-btn[data-dd] .col{line-height:1.8}

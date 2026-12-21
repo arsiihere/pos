@@ -325,6 +325,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, R3-11 (3)): in the §8 read-back each amount and the door time is a left-to-right island (Unicode LRI … PDI), so an Urdu line reads "ڈیلیوری Rs 150. Rs 870 نقد" in order; the words are unchanged.
 
+> ⚠️ v1.6 (QA 2026-12-21, R3-11 (2), round-2 #42): in Urdu the person menu's two-line items and the drawer's two-line offer buttons get a Nastaliq line height (1.8) and room, so their lines never overlap.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |

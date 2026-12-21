@@ -111,3 +111,14 @@ describe('[12 v1.6 (QA) R3-09 (1)] a picked reason chip looks picked', () => {
     expect(r).toMatch(/background:var\(--accent-tint\)/);
   });
 });
+
+// ⚠️ 12 v1.6 (QA R3-11 (2), round-2 #42): in Urdu (Nastaliq) the person menu's two-line items and the drawer's two-line
+// buttons ("ڈیلیوری چارج / صرف منیجر") overlapped — each line gets Nastaliq room
+describe('[12 v1.6 (QA) R3-11 (2)] Urdu two-line items have room', () => {
+  it('the person menu item and its sub line, and the drawer button lines, get a Nastaliq line height', () => {
+    expect(rule(/\.pu\[lang="ur"\] \.tk-pop \.tk-mi>span/)).toMatch(/line-height:1\.8/);
+    expect(rule(/\.pu\[lang="ur"\] \.tk-pop \.tk-mi small/)).toMatch(/line-height:1\.8/);
+    expect(rule(/\.pu\[lang="ur"\] \.tk-drawer \.tk-btn\[data-dd\]/)).toMatch(/height:auto/);
+    expect(rule(/\.pu\[lang="ur"\] \.tk-drawer \.tk-btn\[data-dd\] \.col/)).toMatch(/line-height:1\.8/);
+  });
+});
