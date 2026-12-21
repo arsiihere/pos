@@ -611,10 +611,19 @@ function additionTarget(db: Database.Database, order_id: string, business_date: 
 // at Token 1, and a day across midnight (one business_date) never restarts.
 // ⚠️ Changed by 12 v1.3 (02b v1.0.69 row Q-1 (b), D6-M2): tokens are counted per type — delivery D12 apart from
 // takeaway #12 — two statements of the same shape (indexes orders_token_delivery / orders_token_other), one chosen.
-const NEXT_TOKEN_DELIVERY = "SELECT COALESCE(MAX(token), 0) + 1 AS token FROM orders WHERE business_date = ? AND placed_at >= ? AND order_type = 'delivery'";
-const NEXT_TOKEN_OTHER = "SELECT COALESCE(MAX(token), 0) + 1 AS token FROM orders WHERE business_date = ? AND placed_at >= ? AND order_type <> 'delivery'";
+// ⚠️ Changed by 12 v1.6 (QA, owner 2026-12-21 ruling R-8, R3-15): the delivery count skips every D-number still held by
+// an open key (not settled / cancelled) whose root was placed before this business day opened (carried over), so one
+// number is one open delivery on every screen and slip: D1 and D5 carried → D2, D3, D4, D6, … A closed carried key frees
+// its number. Still one statement (a recursive CTE stepping past the held numbers), inside the write.
+const NEXT_TOKEN_DELIVERY = `WITH RECURSIVE
+  held(t) AS (SELECT o.token FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
+              WHERE k.state NOT IN ('settled','cancelled') AND o.placed_at < @opened_at AND o.token IS NOT NULL),
+  next(n) AS (SELECT COALESCE(MAX(token), 0) + 1 FROM orders WHERE business_date = @business_date AND placed_at >= @opened_at AND order_type = 'delivery'
+              UNION ALL SELECT n + 1 FROM next WHERE n IN (SELECT t FROM held))
+  SELECT MAX(n) AS token FROM next`;
+const NEXT_TOKEN_OTHER = "SELECT COALESCE(MAX(token), 0) + 1 AS token FROM orders WHERE business_date = @business_date AND placed_at >= @opened_at AND order_type <> 'delivery'";
 export function nextToken(ctx: Pick<CommandCtx, 'tx'>, business_date: string, opened_at: number, order_type: string = 'takeaway'): number {
-  const row = ctx.tx.db.prepare(order_type === 'delivery' ? NEXT_TOKEN_DELIVERY : NEXT_TOKEN_OTHER).get(business_date, opened_at) as { token: number };
+  const row = ctx.tx.db.prepare(order_type === 'delivery' ? NEXT_TOKEN_DELIVERY : NEXT_TOKEN_OTHER).get({ business_date, opened_at }) as { token: number };
   return row.token;
 }
 

@@ -124,6 +124,53 @@ describe('[12 test 1] the gate', () => {
   });
 });
 
+// ⚠️ 12 v1.6 (QA, owner 2026-12-21 ruling R-8, R3-15): a new business day's D-number skips every D-number still held
+// by an open delivery key carried from an earlier day; a closed (settled / cancelled) carried key frees its number.
+describe('[12 v1.6 R-8, QA R3-15] D-numbers skip the open carried keys', () => {
+  const tokenOf = (r: Awaited<ReturnType<typeof submit>>) => ok(r).result!['token'] as number;
+  const idOf = (r: Awaited<ReturnType<typeof submit>>) => (ok(r).events.find((e) => e.event_type === 'OrderPlaced')!.payload as { order_id: string }).order_id;
+  const appendHub = (drafts: Array<{ stream_type: string; stream_id: string; event_type: string; payload: Record<string, unknown> }>) =>
+    h.hub.deps.writer.run((tx) =>
+      tx.append(drafts.map((d) => ({ schema_version: 1, ...d, occurred_at: h.hub.clock.branchNow(), actor_id: null, device_id: 'hub' }) as never)),
+    );
+  const cancel = (order_ids: string[]) => appendHub(order_ids.map((order_id) => ({ stream_type: 'order', stream_id: order_id, event_type: 'OrderCancelled', payload: { order_id } })));
+  /** close the business day, then Start day again (same date, a minute later) */
+  function nextDay(): void {
+    appendHub([{ stream_type: 'hub', stream_id: 'B1', event_type: 'BusinessDayClosed', payload: {} }]);
+    h.hub.clock.advance(60_000);
+    openDay(h.hub, { menu: menu({ delivery: DELIVERY }) });
+  }
+
+  it('D1 and D5 carried open → the new day gives D2, D3, D4, D6, D7; the carried keys keep theirs', async () => {
+    await start();
+    const day1: string[] = [];
+    for (let n = 1; n <= 8; n += 1) {
+      const r = await submit(wait(), deliveryOrder());
+      expect(tokenOf(r)).toBe(n);
+      day1.push(idOf(r));
+    }
+    cancel(day1.filter((_, i) => i !== 0 && i !== 4)); // D1 and D5 stay open
+    nextDay();
+    const today: number[] = [];
+    for (let n = 0; n < 5; n += 1) today.push(tokenOf(await submit(wait(), deliveryOrder())));
+    expect(today).toEqual([2, 3, 4, 6, 7]);
+    const open = db()
+      .prepare("SELECT o.token FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id WHERE k.state NOT IN ('settled','cancelled') ORDER BY o.token")
+      .all()
+      .map((x) => (x as { token: number }).token);
+    expect(open).toEqual([1, 2, 3, 4, 5, 6, 7]); // one number = one open delivery
+  });
+
+  it('a carried key closed before the next day frees its number: D1 cancelled, D2 open → the next day gives D1, D3', async () => {
+    await start();
+    const d1 = idOf(await submit(wait(), deliveryOrder()));
+    expect(tokenOf(await submit(wait(), deliveryOrder()))).toBe(2);
+    cancel([d1]);
+    nextDay();
+    expect([tokenOf(await submit(wait(), deliveryOrder())), tokenOf(await submit(wait(), deliveryOrder()))]).toEqual([1, 3]);
+  });
+});
+
 describe('[12 test 2] CR-5 and the charge line (CH-1)', () => {
   it('A Rs 2,000 → 150; B Rs 1,200 → 100; B Rs 1,500 → 0 (a 0 line too); the line: the charge item, no station, not food', async () => {
     await start();
