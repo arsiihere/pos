@@ -100,22 +100,26 @@ async function holdDevice(page: Page, base: string, keys: { token: string; devic
  */
 function hubRequests(page: Page, base: string): { quiet: () => Promise<void> } {
   let inFlight = 0;
-  let last = Date.now();
+  /** polls in a row (100 ms apart) that saw nothing in flight and no request start or end since the last one */
+  let still = 0;
   const mine = (url: string) => url.startsWith(base);
   page.on('request', (r) => {
     if (!mine(r.url())) return;
     inFlight += 1;
-    last = Date.now();
+    still = 0;
   });
   const done = (r: { url(): string }) => {
     if (!mine(r.url())) return;
     inFlight = Math.max(0, inFlight - 1);
-    last = Date.now();
+    still = 0;
   };
   page.on('requestfinished', done);
   page.on('requestfailed', done);
   return {
-    quiet: () => expect.poll(() => inFlight === 0 && Date.now() - last >= 500, { timeout: 15_000, intervals: [100] }).toBe(true),
+    quiet: () => {
+      still = 0;
+      return expect.poll(() => (inFlight === 0 ? ++still : (still = 0)) >= 5, { timeout: 15_000, intervals: [100] }).toBe(true);
+    },
   };
 }
 
