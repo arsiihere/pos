@@ -20,6 +20,7 @@ import type { FiscalCreditInvoiceFields, FiscalSaleInvoiceFields, FiscalSnapshot
 import { renderText } from '../print-render.js';
 import { computeBill, computeSplit, spreadLineTaxes, type ComputeSplitInput, type ComputeSplitLine } from './compute.js';
 import { line as billLine, pkPbProfile, PK_PB_RULES, TODAY } from './compute.fixtures.js';
+import { paperProblems } from './paper-check.js';
 
 // 05 §3.16, B17, B21, B29, §6.26; §11 task 4a: pure Doc builders over 03c's Doc / DocBlock. They lay out the
 // numbers they are given (no tax, rounding or due is computed here). Task 4b (rows P-3 / P-5, R-11, G-24, G-25): the
@@ -1707,5 +1708,50 @@ describe('[05 FB-3] X / Z by_fiscal lines', () => {
     expect(lineWith(doc, 'System only (1)')).toContain('1,160');
     const plain = build({ ...r, sales: { ...r.sales, by_fiscal: undefined } } as never, {}, ctx());
     expect(lineWith(plain, 'System only')).toBeUndefined();
+  });
+});
+
+// ⚠️ 05 v1.0.103 D-15 (owner D-15 2026-12-21, 12 v1.6 CH-1; QA R3-07 (5)): paid bill S000001 printed "Items Rs 1,520"
+// with the Rs 150 delivery charge inside — the receipt prints the charge on its own row under Items.
+describe('05 v1.0.103 D-15: the delivery charge row on the receipt', () => {
+  const food = { order_item_id: 'oi1', item_id: 'karahi', name: 'Chicken Karahi Half', units: 1, unit_price_minor: 137_000, base_minor: 137_000, discount_minor: 0, tax_profile_id: 'tp1', fiscal_category: 'restaurant_service', taxes: [] };
+  const charge = (base_minor: number) => ({ order_item_id: 'dc1', item_id: 'charge-item', name: 'Delivery charge', units: 1, unit_price_minor: base_minor, base_minor, discount_minor: 0, tax_profile_id: 'tp1', fiscal_category: 'restaurant_service', taxes: [] });
+  const delivery = (charge_minor: number) => {
+    const subtotal = 137_000 + charge_minor;
+    const tax = Math.round((subtotal * 500) / 10_000);
+    return sale({ order_type: 'delivery', lines: [food, charge(charge_minor)], subtotal_minor: subtotal, taxes: [{ ...sale().taxes[0]!, base_minor: subtotal, tax_minor: tax }], rounding_minor: 0, total_minor: subtotal + tax });
+  };
+  const amount = (t: string | undefined) => Number((/([\d,]+(?:\.\d+)?)$/.exec(t ?? '')?.[1] ?? 'NaN').replace(/,/g, ''));
+
+  it('"Items 1,370" then "Delivery charge 150" before the tax row; the totals add up to TOTAL', () => {
+    const doc = buildReceiptDoc(receiptInput({ invoice: delivery(15_000), payments: [{ ...card, amount_minor: 159_600 }], charge_item_id: 'charge-item' }), ctx());
+    const all = texts(doc);
+    const items = all.findIndex((t) => /^Items +1,370$/.test(t));
+    expect(items).toBeGreaterThan(0);
+    expect(all[items + 1]).toMatch(/^Delivery charge +150$/);
+    expect(all[items + 2]).toMatch(/^PST 5% \(card\) +76$/);
+    expect(amount(all[items]) + amount(all[items + 1]) + amount(all[items + 2])).toBe(1_596);
+    expect(lineWith(doc, 'TOTAL')).toContain('Rs 1,596');
+    // the charge line stays among the lines above
+    expect(lineWith(doc, '1 Delivery charge')).toMatch(/^ 1 Delivery charge +150$/);
+    // the paper guard (QA13-11): the item rows = Items + Delivery charge; the totals = TOTAL; the payments cover it
+    expect(paperProblems('receipt', doc)).toEqual([]);
+    expect(paperProblems('receipt', buildReceiptDoc(receiptInput({ invoice: delivery(15_000), payments: [{ ...card, amount_minor: 159_600 }], charge_item_id: 'charge-item' }), ctx(32)))).toEqual([]);
+  });
+
+  it('a comped charge → "Delivery charge  Free"; Items the food alone', () => {
+    const doc = buildReceiptDoc(receiptInput({ invoice: delivery(0), payments: [{ ...card, amount_minor: 143_850 }], charge_item_id: 'charge-item', free_lines: ['dc1'] }), ctx());
+    expect(texts(doc)).toContainEqual(expect.stringMatching(/^Items +1,370$/));
+    expect(texts(doc)).toContainEqual(expect.stringMatching(/^Delivery charge +Free$/));
+    expect(paperProblems('receipt', doc)).toEqual([]);
+  });
+
+  it('no charge_item_id, or no line of it → no row, "Items" as before', () => {
+    const plain = buildReceiptDoc(receiptInput({ invoice: delivery(15_000) }), ctx());
+    expect(texts(plain)).toContainEqual(expect.stringMatching(/^Items +1,520$/));
+    expect(texts(plain).filter((t) => t.startsWith('Delivery charge'))).toEqual([]);
+    const other = buildReceiptDoc(receiptInput({ charge_item_id: 'charge-item' }), ctx());
+    expect(lineWith(other, 'Items')).toContain('5,710');
+    expect(lineWith(other, 'Delivery charge')).toBeUndefined();
   });
 });

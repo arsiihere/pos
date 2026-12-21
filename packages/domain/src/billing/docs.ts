@@ -345,6 +345,8 @@ interface Totals {
   rounding_minor: number;
   /** G-24: inclusive prices — the charge's own taxes (§3.5 (6)(a), its `service_charge.taxes`); else null. */
   inclusive: null | { service_charge_taxes: readonly DocTaxRow[] };
+  /** ⚠️ 05 v1.0.103 D-15 (12 CH-1): Σ the delivery charge line's base inside `subtotal_minor`; absent = no charge row */
+  delivery_charge_minor?: number;
 }
 
 const rowKey = (x: Pick<DocTaxRow, 'label' | 'rate_bp' | 'payment_class'>) => JSON.stringify([x.label, x.rate_bp, x.payment_class]);
@@ -392,13 +394,16 @@ function totalBlocks(t: Totals, money: Money, o: { rounding: boolean; share?: bo
   const disc = whole(t.discount_minor);
   const svc = whole(t.service_charge_minor);
   const shownRounding = t.rounding_minor - (svc - t.service_charge_minor) + (disc - t.discount_minor);
+  // ⚠️ 05 v1.0.103 D-15 (owner D-15): the delivery charge on its own row under Items ("Free" at 0); Items the rest
+  const charge = t.delivery_charge_minor;
   const between: DocBlock[] = [
+    ...(charge !== undefined ? kv('Delivery charge', charge === 0 ? 'Free' : m(charge), cols) : []),
     ...(t.discount_minor !== 0 ? kv('Discount', m(-disc), cols) : []),
     ...(t.service_charge_minor !== 0 ? kv(o.share === true ? 'Service charge (share)' : 'Service charge', m(svc), cols) : []), // ⚠️ 05 v1.0.79 QA18-24
     ...added.flatMap((x) => kv(rowLabel(x) + suffix, m(x.tax_minor), cols)),
     ...(o.rounding && shownRounding !== 0 ? kv('Rounding', m(shownRounding, { signed: true }), cols) : []),
   ];
-  return between.length === 0 ? [] : [...kv('Items', m(t.subtotal_minor), cols), ...between];
+  return between.length === 0 ? [] : [...kv('Items', m(t.subtotal_minor - (charge ?? 0)), cols), ...between];
 }
 
 /** G-24, SL-4: the memo of the tax inside inclusive menu prices — "incl. sales tax 16% (cash)  380.69"; none exclusive. */
@@ -656,6 +661,9 @@ export interface ReceiptDocInput {
   /** ⚠️ 03c v1.0.35 PQ24-16: the invoice lines that are comped (`order_item_id`s; read from the order lines, the invoice
    *  event carries none) — their 0 prints "Free"; absent = none */
   free_lines?: readonly string[];
+  /** ⚠️ 05 v1.0.103 D-15 (12 CH-1): the snapshot's `delivery.charge_item.item_id` — the invoice's lines of it print as
+   *  their own "Delivery charge" totals row under Items; absent / null = no row */
+  charge_item_id?: string | null;
 }
 
 /** ⚠️ 05 v1.0.69 DQ2-1: plain options by `order_item_id`. */
@@ -736,6 +744,12 @@ function invoiceTotals(invoice: FiscalInvoiceFields): Totals {
     rounding_minor: invoice.rounding_minor,
     inclusive: invoice.prices_include_tax ? { service_charge_taxes: serviceChargeTaxRows(invoice) } : null,
   };
+}
+
+/** ⚠️ 05 v1.0.103 D-15: Σ the base of the invoice's charge-item lines (12 CH-1), when it has any */
+function withCharge(t: Totals, invoice: FiscalInvoiceFields, charge_item_id: string | null | undefined): Totals {
+  const lines = charge_item_id === undefined || charge_item_id === null ? [] : invoice.lines.filter((l) => l.item_id === charge_item_id);
+  return lines.length === 0 ? t : { ...t, delivery_charge_minor: lines.reduce((a, l) => a + l.base_minor, 0) };
 }
 
 /** B19, row P-5, §6.12 step 7: the buyer block as the fill block — the mask only (last 4), never the full ID. */
@@ -835,7 +849,7 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
   const token_block = input.token_block ?? null;
   const head = headerBlocks(invoice, ctx, { ...input, bill_word: 'Bill', token_block });
   const cashMoved = input.payments.some((p) => p.payment_class === 'cash' && !isCarried(p)); // ⚠️ QA8-22: this close's cash only
-  const totals = withMethods(invoiceTotals(invoice), input.payments); // ⚠️ SM-10
+  const totals = withMethods(withCharge(invoiceTotals(invoice), invoice, input.charge_item_id), input.payments); // ⚠️ SM-10, D-15
   const fiscal = fiscalBlocks(invoice, input.fiscal, cols, { scan_line: token_block === null });
   const blocks: DocBlock[] = [
     ...duplicateBlocks(input.duplicate, ctx.utc_offset_ms),
