@@ -302,3 +302,14 @@ describe('[12 v1.6 R3-18] Type amount takes the typing', () => {
     expect((q('input[data-q]') as HTMLInputElement).value).toBe('');
   });
 });
+
+// ⚠️ 12 v1.6 pre-pilot 4 (owner 2026-12-22 01:03, "note-count sheet cut off"): the settle sheet is its own wide dialog
+// (staff-12-delivery-settle.css), so the shared note count fits it; the shift close's count is not touched.
+describe('[12 v1.6 pre-pilot 4] the settle sheet holds the note count', () => {
+  it('the settle dialog carries dl-settle-dlg, with the Count notes grid inside it', async () => {
+    await open(harness());
+    const dlg = q('[data-settle]')!.closest('.dlg')!;
+    expect(dlg.classList.contains('dl-settle-dlg')).toBe(true);
+    expect(dlg.querySelector('.dk-count')).not.toBeNull();
+  });
+});
