@@ -790,6 +790,18 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
         <span className="dl-n num">{model.kitchen.length}</span>
       </h2>
       <div className="dl-scroll">
+        {/* ⚠️ 12 v1.6 (QA R3-07, owner D-23): sent held, not paid — not in the kitchen yet (apart, never counted above) */}
+        {model.toPay.length > 0 && (
+          <>
+            <h3 data-to-pay="">
+              {t('dl.board.to_pay')}
+              <span className="dl-n num">{model.toPay.length}</span>
+            </h3>
+            {model.toPay.map((x) => (
+              <KitchenRow key={x.order_id} x={x} nowMs={nowMs} utcOffsetMs={utcOffsetMs} {...(onOpen === undefined ? {} : { onOpen })} />
+            ))}
+          </>
+        )}
         {model.kitchen.map((x) => (
           <KitchenRow key={x.order_id} x={x} nowMs={nowMs} utcOffsetMs={utcOffsetMs} {...(onOpen === undefined ? {} : { onOpen })} />
         ))}

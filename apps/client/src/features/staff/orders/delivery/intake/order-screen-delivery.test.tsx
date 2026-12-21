@@ -540,6 +540,39 @@ describe('[12 v1.6 §8 QA] delivery = the takeaway order screen', () => {
     m.unmount();
   });
 
+  // ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21, part A): money first, then the kitchen — the blacklisted caller's Send &
+  // pay sends the order HELD (`hold: true`: the hub keeps it from the kitchen until paid) and "D8 sent" shows only once
+  // the payment closed the bill, never at submit
+  it('[R3-07 D-23 (A)] a blacklisted caller\'s Send & pay submits hold: true; no "D8 sent" before the payment', async () => {
+    const { h, m, panel } = await mustPayFirst(async () => ({ ok: false, error: { kind: 'network' } }));
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]!.payload).toMatchObject({ order_type: 'delivery', hold: true, delivery: { pay_plan: 'prepaid' } });
+    expect(panel()).not.toBeNull();
+    expect(h.toasts.map((x) => x.text)).not.toContain('D8 sent');
+    m.unmount();
+  });
+
+  it('[R3-07 D-23 (A)] a chosen pay-first (not blacklisted) is not held', async () => {
+    const h = harness({ answer: async (p) => ({ status: 'sent', result: { order_id: p.order_id, token: 9, groups: [], lines: [], ready_at_ms: null, delivery: { token_label: 'D9', charge_minor: 10_000, promised_at: T + HOUR, address_saved: true } } }) as Answer });
+    (h.shell as unknown as { permissions: { allowed: (x: string) => boolean } }).permissions.allowed = (x) => x === 'take-payment';
+    knownCaller(h);
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    m.click(m.buttons().find((b) => (b.textContent ?? '').trim() === 'Pay first')!);
+    await flush();
+    key('F8');
+    await flush();
+    await tick();
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]!.payload).toMatchObject({ delivery: { pay_plan: 'prepaid' } });
+    expect(h.sent[0]!.payload).not.toHaveProperty('hold');
+    m.unmount();
+  });
+
   // ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2) no silent failures): a Send key the screen will not act on says
   // why on screen — the buttons are off, the keys are not (R3-22: Send did nothing, no toast, no order, the cart kept)
   it('[R3-22 (2)] a Send key that cannot send says why: F9 for a must-pay-first caller, F8 at cash at the door, F9 before the order is complete', async () => {

@@ -992,7 +992,14 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           setPaidShown(null);
           setPay(null);
         }}
-        onClosed={(_payment, totalMinor) => setPaidShown({ order_id: pay.order_id, amount_minor: totalMinor, mode_name: payModeRef.current })}
+        onClosed={(_payment, totalMinor) => {
+          // ⚠️ 12 v1.6 (QA R3-07, owner D-23): the payment sent the held pay-first order to the kitchen — now "D8 sent"
+          if (pay.must_pay === true && payFirstSent.current !== null) {
+            shellRef.current.toasts.show({ text: fill(t('dl.sent'), { d: payFirstSent.current.ident }), tone: 'ok' });
+            payFirstSent.current = null;
+          }
+          setPaidShown({ order_id: pay.order_id, amount_minor: totalMinor, mode_name: payModeRef.current });
+        }}
         onPaying={(m) => (m !== null && (payModeRef.current = m.mode.name), setPayShown(m === null ? null : payDisplay({ name: m.mode.name, qr: (m.mode as { qr?: { url: string } | null }).qr ?? null }, m.amount_minor, lang)))}
       />
     );
@@ -1417,7 +1424,10 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     // not Send & pay is pay later (an addition, a Send without take-payment, offline): it asks for the token slip
     // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): the round is for the bill on this screen; only "Start a new bill" leaves it out
     const billSeen = opts.newBill === true ? undefined : seat?.bill_order_id;
-    let payload = freezeSubmit(frozen, target, newUlid(), { print_slip: order_type === 'takeaway' && !andPay, ...(billSeen === undefined ? {} : { bill_order_id: billSeen }) });
+    // ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21, part A): money first — a must-pay-first caller's Send & pay goes HELD
+    // (the hub keeps it from the kitchen until the payment closes its bill)
+    const sendHeld = andPay && deliveryPayFirst && whole.adds_to === undefined;
+    let payload = freezeSubmit(frozen, target, newUlid(), { print_slip: order_type === 'takeaway' && !andPay, ...(billSeen === undefined ? {} : { bill_order_id: billSeen }), ...(sendHeld ? { hold: true } : {}) });
     const shownName = railVariant === 'column' || seeContact ? payload.takeaway?.customer_name : undefined;
     const title = order_type === 'dine_in' ? (seat?.name ?? null) : null;
     const label =
@@ -1561,7 +1571,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       const mustPay = deliveryPayFirst && payload.adds_to_order_id === undefined; // ⚠️ 12 v1.6 (QA R3-07, owner D-23)
       payFirstSent.current = mustPay ? { cart: whole, payload, ident: r?.delivery?.token_label ?? t('order.delivery'), command_id: newUlid() } : null;
       setPay({ order_id: payload.order_id, ident: r?.delivery?.token_label ?? null, name: payload.delivery?.customer_name ?? null, promise_ms: r === undefined ? null : storedReadyOf(r), send_and_pay: true, ...(mustPay ? { must_pay: true as const } : {}) }); // ⚠️ 12 v1.6 (QA) R3-07 (4): the food's ready time (the panel says "ready"), not the door time
-      shellRef.current.toasts.show({ text: fill(t('dl.sent'), { d: r?.delivery?.token_label ?? t('order.delivery') }), tone: 'ok' });
+      // ⚠️ 12 v1.6 (QA R3-07, owner D-23): a held pay-first order is not sent yet — "D8 sent" once the payment closes
+      if (!mustPay) shellRef.current.toasts.show({ text: fill(t('dl.sent'), { d: r?.delivery?.token_label ?? t('order.delivery') }), tone: 'ok' });
       return;
     }
     if (andPay && outcome.kind === 'queued') setPay(null);

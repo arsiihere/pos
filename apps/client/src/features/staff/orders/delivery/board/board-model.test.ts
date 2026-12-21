@@ -121,3 +121,16 @@ describe('lateMin', () => {
     expect(lateMin(d({ order_id: 'A', late: false, promised_at: NOW - 2 * MIN }), NOW)).toBeNull();
   });
 });
+
+// ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21, part A): a pay-first delivery sent held (Q1 `held`) is not in the
+// kitchen — it waits for its payment, apart, and is never picked for a trip
+describe('[12 v1.6 R3-07 D-23 (A)] a held pay-first delivery', () => {
+  it('is in "Waiting for payment", not in the kitchen or later today; not pickable', () => {
+    const held = d({ order_id: 'D8', pay_plan: 'prepaid', held: true });
+    const b = buildBoard({ deliveries: [held, d({ order_id: 'D1' })], riders: [] }, { nowMs: NOW, travelMs: travel });
+    expect(b.toPay.map((x) => x.order_id)).toEqual(['D8']);
+    expect(b.kitchen.map((x) => x.order_id)).toEqual(['D1']);
+    expect(b.later).toEqual([]);
+    expect(pickable(held)).toBe(false);
+  });
+});

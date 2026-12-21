@@ -4369,6 +4369,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.board.sub': '{open} کھلے · {late} لیٹ',
   'dl.board.kitchen': 'کچن میں',
   'dl.board.later': 'آج بعد میں',
+  'dl.board.to_pay': 'پیسوں کا انتظار · ابھی کچن میں نہیں', // ⚠️ 12 v1.6 (QA R3-07, owner D-23)
   'dl.board.ready': 'جانے کو تیار',
   'dl.board.came_back': 'واپس آئے',
   'dl.board.road': 'راستے میں',

@@ -64,8 +64,9 @@ export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, 
     // queued Send keeps it as typed and the hub checks it against the accepted queued_at
     ...(target.order_type === 'takeaway' && cart.pickup !== undefined ? { pickup_at_ms: cart.pickup.at_ms } : {}),
     // ⚠️ 02b v1.0.38 S6b: a held round on the table's / car's open bill
-    // ⚠️ 12 v1.4 (02b Q-1 (c)): never for a delivery (the hub refuses hold and bill_order_id there)
-    ...(opts.hold === true && target.order_type !== 'takeaway' && target.order_type !== 'delivery' ? { hold: true as const } : {}),
+    // ⚠️ 12 v1.4 (02b Q-1 (c)): never for a delivery (the hub refuses hold and bill_order_id there) — ⚠️ 12 v1.6 (QA R3-07,
+    // owner D-23): except a NEW pay-first delivery root, sent held until it is paid
+    ...(opts.hold === true && (target.order_type === 'dine_in' || target.order_type === 'parking' || (target.order_type === 'delivery' && cart.adds_to === undefined && cart.delivery?.pay_plan === 'prepaid')) ? { hold: true as const } : {}),
     // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a naan-after-karahi held round says so (the hub takes it with hold only)
     ...(opts.hold === true && opts.after_karahi === true && target.order_type === 'dine_in' ? { after_karahi: true as const } : {}),
     // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): the bill the tablet saw — the hub refuses the round if it was paid meanwhile

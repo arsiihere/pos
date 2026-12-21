@@ -65,6 +65,8 @@ export interface RosterRider {
 }
 
 export interface BoardModel {
+  /** ⚠️ 12 v1.6 (QA R3-07, owner D-23): pay-first deliveries sent held — waiting for the payment, not in the kitchen */
+  toPay: BoardDelivery[];
   kitchen: BoardDelivery[];
   later: BoardDelivery[];
   cameBack: BoardDelivery[];
@@ -85,6 +87,7 @@ const byPromise = (a: BoardDelivery, b: BoardDelivery) => a.promised_at - b.prom
 /** 12 R-2 on the client: what may be picked for a trip — a ready WAITING bag or a CAME_BACK bag; a prepaid key that is
  *  not paid is refused by the hub (`not_paid`) and shown greyed. The hub's refusals stay the guard. */
 export function pickable(x: BoardDelivery): boolean {
+  if (x.held === true) return false; // ⚠️ 12 v1.6 (R3-07, D-23): not cooked, not paid
   if (x.pay_plan === 'prepaid' && !x.paid) return false;
   // ⚠️ 12 v1.6 (QA round 2, bug 33; R-2 `cod_blacklisted`): marked and not picked, so it is never refused after "sent"
   if (x.cod_blacklisted === true) return false;
@@ -110,12 +113,14 @@ export function withLate(list: readonly BoardDelivery[], nowMs: number): BoardDe
 export function buildBoard(data: DeliveryBoardData, o: { nowMs: number; travelMs: ReadonlyMap<string, number> }): BoardModel {
   const list = withLate(data.deliveries, o.nowMs).sort(byPromise);
   const waiting = list.filter((x) => x.state === 'waiting');
-  const kitchenAll = waiting.filter((x) => !allReady(x));
+  // ⚠️ 12 v1.6 (QA R3-07, owner D-23): a held pay-first delivery waits for its payment, apart (not in the kitchen)
+  const toPay = waiting.filter((x) => x.held === true);
+  const kitchenAll = waiting.filter((x) => x.held !== true && !allReady(x));
   const later = kitchenAll.filter((x) => x.promised_at - o.nowMs > LATER_MS);
   const kitchen = kitchenAll.filter((x) => !later.includes(x));
   const cameBack = list.filter((x) => x.state === 'came_back');
   const groups = new Map<string, BoardDelivery[]>();
-  for (const x of waiting.filter(allReady)) groups.set(x.area_name, [...(groups.get(x.area_name) ?? []), x]);
+  for (const x of waiting.filter((y) => y.held !== true && allReady(y))) groups.set(x.area_name, [...(groups.get(x.area_name) ?? []), x]);
   const areas: AreaGroup[] = [...groups.entries()]
     .map(([area_name, bags]) => ({ area_name, travel_ms: o.travelMs.get(area_name) ?? null, bags }))
     .sort((a, b) => a.bags[0]!.promised_at - b.bags[0]!.promised_at || (a.area_name < b.area_name ? -1 : 1));
@@ -166,6 +171,7 @@ export function buildBoard(data: DeliveryBoardData, o: { nowMs: number; travelMs
     .map((r) => ({ staff_id: r.staff_id, name: r.name, state: r.state!, in_since: r.in_since ?? null, to_hand_in_minor: r.to_hand_in_minor ?? null, back_by: r.trip?.back_by ?? null }));
   const paused = new Map((data.paused_areas ?? []).map((p) => [p.area_id, p.until_ms]));
   return {
+    toPay,
     kitchen,
     later,
     cameBack,

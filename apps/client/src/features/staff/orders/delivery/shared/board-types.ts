@@ -24,6 +24,8 @@ export interface BoardDelivery {
   came_back_reason?: string;
   /** ⚠️ 12 v1.6 (QA round 2, bug 33; R-2): a came-back unpaid COD key of a blacklisted customer — the hub refuses it */
   cod_blacklisted?: true;
+  /** ⚠️ 12 v1.6 (QA R3-07, owner D-23): a pay-first delivery sent held — not in the kitchen until it is paid */
+  held?: true;
   // ⚠️ 12 v1.5 DR-1: on a `delivery`-screen device only
   customer_name?: string | null;
   phone?: string | null;
