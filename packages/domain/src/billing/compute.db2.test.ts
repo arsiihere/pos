@@ -217,7 +217,9 @@ describe('05 v1.0.41 DB-2 (3) mixed = pro rata', () => {
     expect(cash.due_minor).toBe(0);
     expect(card.refund_due_minor).toBeLessThanOrEqual(300_000);
     expect(cash.refund_due_minor).toBeLessThanOrEqual(331_000);
-    expect(dueOf(s, 'easypaisa')!.refund_due_minor).toBe(0); // paid nothing
+    // ⚠️ 05 v1.0.103 D-14 (owner D-14, 2026-12-21; was 0, "paid nothing"): any mode may give the difference back —
+    // Easypaisa is at the card's rate, so its refund due is the card's figure
+    expect(dueOf(s, 'easypaisa')!.refund_due_minor).toBe(card.refund_due_minor);
     // the cash refund shown, given back → paid
     const back = only(bill({ lines: [line('L1', 500_000, 'restaurant')], payments: [pay('card', 300_000), pay('cash', 331_000), pay('cash', cash.refund_due_minor, 'out')] }));
     expect(back.balance_minor).toBe(0);

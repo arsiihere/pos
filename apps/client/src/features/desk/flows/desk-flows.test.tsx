@@ -465,6 +465,9 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
     expect(txt('.dk-lines__h')).toContain('14 items');
     expect(txt('.dk-pay .tk-banner')).toBe('New total Rs 4,942 · already paid Rs 6,624');
     expect(txt('.dk-pay .tk-change--short')).toBe('Give backRs 1,682');
+    // ⚠️ 05 v1.0.103 D-14 (owner D-14, 2026-12-21): no mode is picked by default — the cashier taps Cash
+    m.click($('[data-refund-mode="cash"]'));
+    await flush(4);
     expect(txt('.dk-pay .dk-give')).toBe('Give: 1 × 1,0001 × 5001 × 1001 × 501 × 201 × 101 × 2');
     expect(txt('.dk-pay .dk-facts')).toContain('AC1-C000031');
     expect(txt('.dk-pay .dk-facts')).toContain('Imran · Imran’s phone · 2:04 PM');
@@ -482,6 +485,9 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
     expect(txt('.dk-pay .tk-banner')).toBe('New total Rs 4,942 · already paid Rs 6,624');
     expect(txt('.dk-pay .tk-change--short')).toBe('Give backRs 1,682');
     expect(txt('.dk-paid')).toBe('Gave back · print Enter');
+    // ⚠️ 05 v1.0.103 D-14 (owner D-14, 2026-12-21): no mode is picked by default — the cashier taps Cash
+    m.click($('[data-refund-mode="cash"]'));
+    await flush(4);
     m.click($('.dk-paid'));
     await flush(12);
     expect($$('.dk-row .dk-id').map((x) => x.textContent)).not.toContain('T7');
@@ -500,6 +506,9 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
       return { ok: false, error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: {} } } as Awaited<ReturnType<typeof fx.closeSplit>>;
     };
     await open('T7');
+    // ⚠️ 05 v1.0.103 D-14 (owner D-14, 2026-12-21): no mode is picked by default — the cashier taps Cash
+    m.click($('[data-refund-mode="cash"]'));
+    await flush(4);
     m.click($('.dk-paid'));
     await flush(12);
     expect(closes).toBe(0);
