@@ -735,3 +735,33 @@ describe('[05 FB-3, FB-t5] by_fiscal', () => {
     expect(none.sales.by_fiscal !== undefined && 'sent_later' in none.sales.by_fiscal).toBe(false);
   });
 });
+
+// ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2; QA R3-13 (4)): the delivery charge is its own report line —
+// "Delivery charges" under "Net sales (items)", which no longer holds it. Gross is the items too, so "Gross" +
+// "Discounts" = "Net sales (items)" and Net + Delivery charges + service charge + tax + rounding = Total still hold.
+describe('[05 DZ-7, owner D-4 2026-12-21] delivery charges: their own line, out of the item sales', () => {
+  it('Σ the sale invoices\' charge lines (after discount); gross and net are the items only; the total is unchanged', () => {
+    const r = buildReport(
+      input({
+        invoices: [
+          sale({ invoice_id: 's1', subtotal_minor: 110_000, total_minor: 110_000, rounding_minor: 0, taxes: [], delivery_charge_minor: 10_000 }),
+          sale({ invoice_id: 's2', bill_id: 'b2', subtotal_minor: 125_000, discount_minor: 5_000, total_minor: 120_000, rounding_minor: 0, taxes: [], delivery_charge_minor: 25_000, discount: { reason_code: 'regular_customer', requester_staff_id: 's1', approver_staff_id: null } }),
+          sale({ invoice_id: 's3', bill_id: 'b3', subtotal_minor: 50_000, total_minor: 50_000, rounding_minor: 0, taxes: [] }),
+          // a credit's charge never moves the sales lines (R-83 (1): sale series only)
+          sale({ invoice_id: 'c1', series: 'credit', bill_id: 'b1', subtotal_minor: 110_000, total_minor: 110_000, rounding_minor: 0, taxes: [], delivery_charge_minor: 10_000, credit_reason_code: 'delivery_cancelled' }),
+        ],
+      }),
+    );
+    expect(r.sales.delivery_charge_minor).toBe(35_000);
+    expect(r.sales.gross_minor).toBe(285_000 - 35_000);
+    expect(r.sales.net_minor).toBe(250_000 - 5_000);
+    expect(r.sales.total_minor).toBe(280_000);
+    expect(r.sales.net_minor + r.sales.delivery_charge_minor! + r.sales.service_charge_minor + r.sales.rounding_minor).toBe(r.sales.total_minor);
+  });
+  it('no charge line in the day → no delivery_charge_minor key; gross and net as before (byte-identical X / Z)', () => {
+    const r = buildReport(input({ invoices: [sale(), sale({ invoice_id: 's2', delivery_charge_minor: 0 })] }));
+    expect('delivery_charge_minor' in r.sales).toBe(false);
+    expect(r.sales.gross_minor).toBe(1_142_000);
+    expect(r.sales.net_minor).toBe(1_142_000);
+  });
+});

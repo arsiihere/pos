@@ -201,6 +201,28 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(rows(v, 'Sales')[8]!.className).toContain('rnd');
   });
 
+  // ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2; QA R3-13 (4)): the paper's "Delivery charges" row, under Net
+  // sales (items), which no longer holds it; the rows still add up to the Total (rounding unchanged)
+  it('[05 DZ-7, owner D-4] "Delivery charges" under "Net sales (items)" (Urdu too); none → no row', async () => {
+    const sales = { ...report().sales, gross_minor: 41_395_000, net_minor: 40_977_000, delivery_charge_minor: 100_000 };
+    const v = await show(setup({ x: { ok: true, data: { report: report({ sales }), staff_names: NAMES } } }));
+    expect(rowText(v, 'Sales').slice(0, 7)).toEqual(['Gross413,950', 'Discounts · 3−4,180', 'Regular customer · 2−2,960', 'Owner guest · 1−1,220', 'Net sales (items)409,770', 'Delivery charges1,000', 'Service charge2,350']);
+    expect(rowText(v, 'Sales')).toContain('Rounding+39');
+    expect(rowText(v, 'Sales')).toContain('Total459,713');
+    v.unmount();
+    m = null;
+    setLanguage('ur');
+    const u = await show(setup({ x: { ok: true, data: { report: report({ sales }), staff_names: NAMES } } }));
+    const charge = [...u.container.querySelectorAll('.b5-rr')].map((r) => r.textContent ?? '').find((x) => x.includes(ur['billing.report.delivery_charges']!));
+    expect(charge).toContain('1,000');
+    expect(ur['billing.report.delivery_charges']).toBe('ڈیلیوری چارجز');
+    u.unmount();
+    m = null;
+    setLanguage('en');
+    const plain = await show(setup());
+    expect(rowText(plain, 'Sales').join('|')).not.toContain('Delivery charges');
+  });
+
   it('[05 v1.0.41 DB-31, DB-12] a return\'s credit reads its return reason by its label (Urdu draft too), never the code', async () => {
     const credits = { count: 3, value_minor: 300_000, by_reason: [{ reason_code: 'cold', count: 1, value_minor: 100_000 }, { reason_code: 'wrong_item', count: 1, value_minor: 100_000 }, { reason_code: 'late', count: 1, value_minor: 100_000 }] };
     const v = await show(setup({ x: { ok: true, data: { report: report({ credits }), staff_names: NAMES } } }));

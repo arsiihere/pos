@@ -4602,6 +4602,7 @@ export const en = {
   'billing.report.open.float': 'Change money out · {name} · {at}',
   'billing.report.open.owed': 'Owed · {name} · from {at}',
   'billing.report.net_sales': 'Net sales (items)',
+  'billing.report.delivery_charges': 'Delivery charges', // ⚠️ 05 DZ-7 (owner D-4 2026-12-21): out of Net sales (items)
   'billing.report.class_cash': 'cash',
   'billing.report.class_digital': 'digital',
   'billing.report.rounding': 'Rounding',

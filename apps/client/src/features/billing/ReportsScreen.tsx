@@ -427,6 +427,8 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             ))}
             {/* ⚠️ 05 v1.0.70 QA12-10: Net sales (items) — the items after discount — then the service charge (order only) */}
             <Row cls="b" k={t('billing.report.net_sales')} v={amt(r.sales.net_minor)} />
+            {/* ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2): delivery charges their own row, as on the paper */}
+            {(r.sales.delivery_charge_minor ?? 0) !== 0 && <Row k={t('billing.report.delivery_charges')} v={amt(r.sales.delivery_charge_minor!)} />}
             <Row k={t('billing.report.service_charge')} v={amt(r.sales.service_charge_minor)} />
             {/* R-83 (2): one row per (key, rate, label), never merged */}
             {r.sales.taxes.map((x) => (

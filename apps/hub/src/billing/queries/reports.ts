@@ -70,7 +70,11 @@ SELECT i.invoice_id, i.series, i.bill_id, i.ref_invoice_id, i.subtotal_minor, i.
            FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = i.bill_id AND e.seq < f.ord AND e.event_type = 'BillReopened'
           ORDER BY e.seq DESC LIMIT 1)) END AS credit_reason_code,
        -- ⚠️ 05 v1.0.48 R2-Q2 (QB-2, QB-12): a return's credit note whose money has not gone back yet (RecordReturnRefund)
-       CASE WHEN i.series = 'credit' THEN EXISTS (SELECT 1 FROM bill_returns br WHERE br.credit_invoice_id = i.invoice_id AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded
+       CASE WHEN i.series = 'credit' THEN EXISTS (SELECT 1 FROM bill_returns br WHERE br.credit_invoice_id = i.invoice_id AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded,
+       -- ⚠️ 05 DZ-7 (owner D-4 2026-12-21, 12 v1.6 R-2): the invoice's own delivery-charge lines (doc_json, the branch's
+       -- charge item), after discount — read here, so the report stays at its statement count (+0)
+       (SELECT COALESCE(SUM(json_extract(l.value, '$.base_minor') - json_extract(l.value, '$.discount_minor')), 0)
+          FROM json_each(i.doc_json, '$.lines') l WHERE json_extract(l.value, '$.item_id') = @charge_item_id) AS delivery_charge_minor
 FROM invoices i JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id -- R-85: the f.ord bound below needs the row
 WHERE i.business_date = @day
   -- ⚠️ 05 v1.0.24 (R-85): this session only (a date may hold two): the invoice event after the day's BusinessDayOpened
@@ -95,6 +99,8 @@ interface InvoiceRow {
   ref_invoice_id: string | null;
   /** ⚠️ 05 v1.0.48 QB-2: 1 = a return's credit not refunded yet */
   unrefunded: number;
+  /** ⚠️ 05 DZ-7: Σ the delivery-charge lines (0 = none, or no charge item in the snapshot) */
+  delivery_charge_minor: number;
 }
 
 // 2. The day's shifts (shifts_day) with their takings rows.
@@ -401,7 +407,8 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const p = { day: day.business_date, opened_at: day.opened_at };
   const forwardP = { ...p, z_no: day.z_no }; // R-85: the previous Z by number
 
-  const invoiceRows = db.prepare(INVOICES).all(p) as InvoiceRow[]; // 1
+  // ⚠️ 05 DZ-7: the branch's delivery charge item (the snapshot's, 0 statements); none → no line is a charge
+  const invoiceRows = db.prepare(INVOICES).all({ ...p, charge_item_id: config.delivery?.charge_item?.item_id ?? null }) as InvoiceRow[]; // 1
   const shiftRows = db.prepare(SHIFTS).all(p) as ShiftRow[]; // 2
   const pettyRows = db.prepare(PETTY).all(p) as PettyRow[]; // 3
   const signoffRows = db.prepare(SIGNOFFS).all(p) as SignoffRow[]; // 4
@@ -439,6 +446,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       discount: r.discount === null ? null : (JSON.parse(r.discount) as NonNullable<ReportInput['invoices'][number]['discount']>),
       credit_reason_code: r.credit_reason_code,
       ref_invoice_id: r.ref_invoice_id, // ⚠️ 05 v1.0.48 QB-6
+      ...(r.delivery_charge_minor === 0 ? {} : { delivery_charge_minor: r.delivery_charge_minor }), // ⚠️ 05 DZ-7
     };
   });
 

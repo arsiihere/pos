@@ -108,6 +108,9 @@ export interface ShiftView {
   /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 BL-4, H4-m8): this shift's rider money once counted (B23: hidden before the count);
    *  absent without a delivery block in the snapshot, before the count, or when all three are 0 */
   rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number };
+  /** ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2): the delivery charges of the sale invoices paid into this shift
+   *  (after discount), for the shift paper's own line; absent before the count (B23) or when none */
+  delivery_charge_minor?: number;
   /** ⚠️ 05 v1.0.52 QA4-23 (R4-23): who can take this drawer over — people with a PIN, `take-payment`,
    *  `manage-own-shift` and `open-cash-drawer` allowed (a drawer person: an order taker, who takes payment at their own
    *  tables only, never opens a drawer), not this shift's person; from the directory, 0 statements */
@@ -155,6 +158,8 @@ interface ShiftRow {
   not_received_minor: number;
   /** ⚠️ 05 v1.0.57 P8 */
   after_close: string | null;
+  /** ⚠️ 05 DZ-7 */
+  delivery_charge_minor: number;
   /** ⚠️ 05 v1.0.48 QB-11 (R2-18): the reading device's drawer (any row, the 404 included) */
   device_drawer_shift_id: string | null;
   device_name: string | null;
@@ -204,7 +209,14 @@ const SHIFT = `SELECT shifts.shift_id, shifts.staff_id, shifts.drawer_device_id,
              OR EXISTS (SELECT 1 FROM invoices z WHERE z.bill_id = b.bill_id AND z.series = 'sale' AND z.credited_by IS NULL AND ${ZERO_CLOSE_OF_SHIFT('z')}))
         AND (b.state = 'closed' OR EXISTS (SELECT 1 FROM invoices i2 WHERE i2.bill_id = b.bill_id AND i2.series = 'sale' AND i2.credited_by IS NULL))) AS paid_bills_count,
     ${notReceivedOfShift('shifts.shift_id')} AS not_received_minor,
-    ${afterCloseOfShift('shifts.shift_id')} AS after_close
+    ${afterCloseOfShift('shifts.shift_id')} AS after_close,
+    -- ⚠️ 05 DZ-7 (owner D-4 2026-12-21 "also on the shift paper", 12 v1.6 R-2): the delivery-charge lines (after discount)
+    -- of the live sale invoices paid into this shift (a live payment in), from the invoices' own lines; still 1 statement
+    (SELECT COALESCE(SUM(json_extract(l.value, '$.base_minor') - json_extract(l.value, '$.discount_minor')), 0)
+       FROM invoices di, json_each(di.doc_json, '$.lines') l
+      WHERE @charge_item_id IS NOT NULL AND di.series = 'sale' AND di.credited_by IS NULL
+        AND di.invoice_id IN (SELECT dp.invoice_id FROM bill_payments dp WHERE dp.shift_id = shifts.shift_id AND dp.direction = 'in' AND dp.removed_at IS NULL)
+        AND json_extract(l.value, '$.item_id') = @charge_item_id) AS delivery_charge_minor
   FROM (SELECT 1) one LEFT JOIN shifts
     ON (@shift_id IS NOT NULL AND shifts.shift_id = @shift_id) OR (@shift_id IS NULL AND shifts.staff_id = @staff_id AND shifts.state = 'open')`;
 
@@ -268,7 +280,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
   const own = staffId === null ? ({ grant: 'not_granted' } as const) : directory.resolve(staffId, 'manage-own-shift');
   if (staffId === null || own.grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'manage-own-shift', grant: own.grant });
 
-  const read = db.prepare(SHIFT).get({ shift_id, staff_id: staffId, device_id: c.deviceId ?? null }) as (Omit<ShiftRow, 'shift_id'> & { shift_id: string | null }) | undefined; // 1
+  const read = db.prepare(SHIFT).get({ shift_id, staff_id: staffId, device_id: c.deviceId ?? null, charge_item_id: c.config?.delivery?.charge_item?.item_id ?? null }) as (Omit<ShiftRow, 'shift_id'> & { shift_id: string | null }) | undefined; // 1
   if (read === undefined || read.shift_id === null) {
     // ⚠️ 05 v1.0.48 QB-11 (R2-18): the refusal names this device's drawer — who holds it (another person's open drawer
     // shift), the device's own name and the drawer's last counted amount — so the desk refuses before the open panel
@@ -396,6 +408,8 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
       by_name: c.directory.get(x.by_staff_id)?.display_name ?? null,
     })),
     ...riderOf(c, shift.shift_id, counted),
+    // ⚠️ 05 DZ-7: after the count only (B23, as the rider money), absent when none
+    ...(counted && (shift.delivery_charge_minor ?? 0) !== 0 ? { delivery_charge_minor: shift.delivery_charge_minor } : {}),
   };
 }
 

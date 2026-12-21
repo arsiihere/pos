@@ -288,3 +288,39 @@ describe('[12 tests 33, 45, 18b (Z row)] [05 v1.0.102 DZ-1, DZ-2, DZ-6] the Z fr
     });
   });
 });
+
+// ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2; QA R3-13 (4)): delivery charges are their own report line —
+// read from the invoices' own lines in statement 1 (+0 statements), out of Gross / Net sales (items); and on the shift
+// paper (the SHIFT statement, +0) once the shift is counted.
+describe('[12 v1.6 R-2] [05 DZ-7, owner D-4] delivery charges: their own line on the X / Z and the shift', () => {
+  it('a settled COD delivery (charge Rs 100): X sales.delivery_charge_minor = 10,000, Gross and Net are the items; the shift view after the count names it', async () => {
+    await shift();
+    const a = await bag();
+    const t1 = ulid();
+    ok(await dispatch([a.order_id], { trip_id: t1 }));
+    ok(await h.call(dispatcher(), 'MarkDeliveryDelivered', { order_id: a.order_id, trip_id: t1 }));
+    ok(await settle({ order_ids: [a.order_id], given_minor: due(a.order_id) }));
+    const day = today();
+    const subtotal = db().prepare("SELECT COALESCE(SUM(subtotal_minor), 0) FROM invoices WHERE series = 'sale' AND business_date = ?").pluck().get(day.business_date) as number;
+    expect(subtotal).toBeGreaterThan(10_000);
+    const v = await x();
+    expect(v.report.sales.delivery_charge_minor).toBe(10_000);
+    expect(v.report.sales.gross_minor).toBe(subtotal - 10_000);
+    expect(v.report.sales.net_minor).toBe(v.report.sales.gross_minor - v.report.sales.discounts.value_minor);
+    const total = db().prepare("SELECT COALESCE(SUM(total_minor), 0) FROM invoices WHERE series = 'sale' AND business_date = ?").pluck().get(day.business_date) as number;
+    expect(v.report.sales.total_minor).toBe(total); // the Total never moves
+    // the shift: hidden before the count (B23), then its own field
+    const sid = shiftId();
+    const before = await h.query(dispatcher(), 'shift', { shift_id: sid });
+    expect((before.body.data as { delivery_charge_minor?: number }).delivery_charge_minor).toBeUndefined();
+    const expected = db().prepare('SELECT expected_cash_minor FROM shifts WHERE shift_id = ?').pluck().get(sid) as number;
+    ok(await h.call(dispatcher(), 'CountShift', { shift_id: sid, counted_minor: expected }));
+    const after = await h.query(dispatcher(), 'shift', { shift_id: sid });
+    expect((after.body.data as { delivery_charge_minor?: number }).delivery_charge_minor).toBe(10_000);
+  });
+
+  it('a branch with delivery but no charge line today: no delivery_charge_minor on the X', async () => {
+    const v = await x();
+    expect('delivery_charge_minor' in v.report.sales).toBe(false);
+  });
+});

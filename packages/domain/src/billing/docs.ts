@@ -991,6 +991,10 @@ export interface ReportDocInput {
     };
     service_charge_minor: number;
     net_minor: number;
+    /** ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2): Σ the day's sale invoices' delivery-charge lines (after
+     *  discount), out of `gross_minor` / `net_minor`; printed "Delivery charges" under "Net sales (items)". Absent = none
+     *  (R29 additive: an older Z has none and its Net held them) */
+    delivery_charge_minor?: number | undefined;
     taxes: ReadonlyArray<{ tax_code: string; label: string; tax_profile_id: string; payment_class: PaymentClass; rate_bp: number; tax_minor: number }>;
     rounding_minor: number;
     total_minor: number;
@@ -1131,12 +1135,13 @@ export function formatWhole(amount_minor: number, exponent: number, o: { signed?
  * its lines read 3,466 against 3,465. No stored amount changes; only the row shown.
  */
 export function reportRoundingShown(
-  s: Pick<ReportDocInput['sales'], 'net_minor' | 'service_charge_minor' | 'taxes' | 'total_minor'>,
+  s: Pick<ReportDocInput['sales'], 'net_minor' | 'service_charge_minor' | 'taxes' | 'total_minor' | 'delivery_charge_minor'>,
   exponent: number,
 ): number {
   const unit = 10 ** exponent;
   const w = (v: number) => Math.sign(v) * Math.round(Math.abs(v) / unit) * unit;
-  return w(s.total_minor) - w(s.net_minor) - w(s.service_charge_minor) - s.taxes.reduce((a, t) => a + w(t.tax_minor), 0);
+  // ⚠️ 05 DZ-7: the "Delivery charges" row is one of the printed lines too
+  return w(s.total_minor) - w(s.net_minor) - w(s.delivery_charge_minor ?? 0) - w(s.service_charge_minor) - s.taxes.reduce((a, t) => a + w(t.tax_minor), 0);
 }
 
 /** ⚠️ 05 v1.0.76 QA17 NIT 36: the return reasons as the desk's return sheet names them (05 DB-12 codes) */
@@ -1242,6 +1247,8 @@ export function buildReportDoc(
     // ⚠️ 05 v1.0.70 QA12-10: Net is the items after discount — named so, and before the service charge (labels and
     // order only; every figure as v1.0.69)
     ...row('Net sales (items)', m(s.net_minor)),
+    // ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2): delivery charges their own line, never inside item sales
+    ...((s.delivery_charge_minor ?? 0) !== 0 ? row('Delivery charges', m(s.delivery_charge_minor!)) : []),
     ...row('Service charge', m(s.service_charge_minor)),
     // ⚠️ 05 v1.0.54 R5-53: "Sales tax 16% cash" — never the tax profile's id
     // ⚠️ 05 v1.0.76 QA17 NIT 29: the non-cash rate covers wallets and card alike: "digital", as the screen says
@@ -1403,6 +1410,9 @@ export interface ShiftReportDocInput {
   not_received_minor: number;
   /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 §4.3 BL-4, H4-m8): the shift's rider money; absent = none */
   rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number } | undefined;
+  /** ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 "also on the shift paper"): the delivery charges of the sale invoices paid
+   *  into this shift — a memo on its own line after the count (inside the takings above, never a cash move); absent / 0 = none */
+  delivery_charge_minor?: number | undefined;
 }
 
 export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext, 'width_cols' | 'currency_exponent' | 'utc_offset_ms'>): Doc {
@@ -1437,6 +1447,9 @@ export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext
     ...row('Counted', s.counted_minor === null ? '-' : m(s.counted_minor)),
     ...row('Difference', s.variance_minor === null ? '-' : ms(s.variance_minor)),
     ...(s.not_received_minor > 0 ? row('Wallet not received', m(-s.not_received_minor)) : []),
+    // ⚠️ 05 DZ-7 (owner D-4 2026-12-21, 12 v1.6 R-2): the shift's delivery charges, their own line behind a rule (a memo:
+    // already inside the takings, so the cash sums above never take it)
+    ...((s.delivery_charge_minor ?? 0) !== 0 ? [{ rule: true } as const, ...row('Delivery charges', m(s.delivery_charge_minor!))] : []),
   ];
   return { width_cols: cols, blocks };
 }

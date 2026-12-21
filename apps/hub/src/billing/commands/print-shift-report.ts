@@ -65,6 +65,7 @@ export function registerPrintShiftReport(app: FastifyInstance): void {
             variance_minor: view.variance_minor,
             not_received_minor: view.not_received_minor,
             ...(view.rider === undefined ? {} : { rider: view.rider }), // ⚠️ 05 v1.0.102 DZ-5
+            ...(view.delivery_charge_minor === undefined ? {} : { delivery_charge_minor: view.delivery_charge_minor }), // ⚠️ 05 DZ-7
           },
           { width_cols: printer.paper_width_mm === 58 ? 32 : 48, currency_exponent: currencyExponent(currency), utc_offset_ms: hubTime({ branchNow: () => at }).utc_offset_ms },
         );

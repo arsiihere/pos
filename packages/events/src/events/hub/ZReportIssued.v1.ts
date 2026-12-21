@@ -41,6 +41,9 @@ export const ZReportSchema = obj({
     }),
     service_charge_minor: Minor,
     net_minor: Minor,
+    // ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2; R29 additive, no version): the delivery charges, out of
+    // gross / net, their own line. Absent on an older Z (its net held them) or a day with none.
+    delivery_charge_minor: NonNegativeMinor.optional(),
     taxes: z.array(
       obj({
         tax_code: z.string(),

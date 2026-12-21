@@ -344,3 +344,36 @@ describe('[05 v1.0.74 QA16-9] every report adds up from its printed lines (DR-00
     expect(reportRoundingShown(report('z').sales, 2)).toBe(-100);
   });
 });
+
+// ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2; QA R3-13 (4)): "Delivery charges" is its own row under "Net sales
+// (items)"; both sums still hold from the paper alone — Gross + Discounts = Net sales (items), and Net + Delivery
+// charges + service charge + tax + rounding = Total (the charge row sits inside that second sum).
+describe('[05 DZ-7, owner D-4] the day report adds up with the delivery charges on their own line', () => {
+  const withCharge = (kind: 'x' | 'z'): ReportDocInput => ({
+    ...report(kind),
+    // the same Rs 6,240 of sales, of which Rs 350 delivery charges: the items Rs 5,890
+    sales: { ...report(kind).sales, gross_minor: 589_000, net_minor: 589_000, delivery_charge_minor: 35_000 },
+  });
+  for (const kind of ['z', 'x'] as const) {
+    for (const cols of [48, 32] as const) {
+      it(`${kind} · ${cols} cols: the guard is clean and the row reads "Delivery charges 350"`, () => {
+        const doc = buildReportDoc(withCharge(kind), { sana: 'Sana', ali: 'Ali' }, ctx(cols));
+        expect(paperProblems('day_report', doc)).toEqual([]);
+        expect(renderText(doc, cols)).toMatch(/Net sales \(items\)\s+5,890\nDelivery charges\s+350\n/);
+      });
+    }
+  }
+  it('reportRoundingShown takes the delivery charges row too (what the printed rows leave to the Total)', () => {
+    expect(reportRoundingShown(withCharge('z').sales, 2)).toBe(reportRoundingShown(report('z').sales, 2));
+  });
+  it('the Rounding row stays as without the charge (-1); a Net still holding the charge would print it as -351', () => {
+    const rounding = (r: ReportDocInput) => renderText(buildReportDoc(r, { sana: 'Sana', ali: 'Ali' }, ctx(48)), 48).match(/Rounding\s+(\S+)\n/)?.[1];
+    expect(rounding(withCharge('z'))).toBe('-1');
+    expect(rounding({ ...withCharge('z'), sales: { ...withCharge('z').sales, gross_minor: 624_000, net_minor: 624_000 } })).toBe('-351');
+  });
+  it('the shift paper with its "Delivery charges" memo still adds up (the memo is never a cash move)', () => {
+    const doc = buildShiftReportDoc(shiftInput(sanaTakings, 500_000, { delivery_charge_minor: 35_000 }), ctx(48));
+    expect(renderText(doc, 48)).toContain('Delivery charges');
+    expect(paperProblems('shift_report', doc)).toEqual([]);
+  });
+});

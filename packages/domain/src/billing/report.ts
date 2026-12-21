@@ -49,6 +49,11 @@ export interface ReportInvoice {
    * older caller. A sale invoice a reopen's credit of the day names leaves the bills count and the average.
    */
   ref_invoice_id?: string | null;
+  /**
+   * ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2): Σ this invoice's delivery-charge lines (the branch's charge
+   * item), after discount; absent / 0 = none (R29 additive). Out of "Gross" / "Net sales (items)", its own line.
+   */
+  delivery_charge_minor?: number;
 }
 
 export interface ReportShiftRow {
@@ -240,7 +245,11 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
 
   // 05 v1.0.22 R-83 (1): every `sales` line (gross, discount, service charge, taxes, rounding, total) is over
   // sale-series invoices only; credits reduce the Z total separately (net_after_credits = Σ sale − Σ credit).
-  const gross = sum(sales.map((i) => i.subtotal_minor), 'subtotal_minor');
+  // ⚠️ 05 DZ-7 (owner D-4 2026-12-21, 12 v1.6 R-2): the delivery charges are their own line, never item sales — Gross
+  // and "Net sales (items)" are the items only, so Gross + Discounts = Net and Net + Delivery charges + service charge +
+  // tax + rounding = Total still hold (the charge line takes no discount, BL-1; an after-discount figure keeps both true)
+  const deliveryCharge = sum(sales.map((i) => i.delivery_charge_minor ?? 0), 'delivery_charge_minor');
+  const gross = int(sum(sales.map((i) => i.subtotal_minor), 'subtotal_minor') - deliveryCharge, 'gross');
   const salesTotal = sum(sales.map((i) => i.total_minor), 'total_minor');
 
   // 05 v1.0.22 R-83 (3): discounts from the sale invoices' `discount_minor`; method `approval` when the discount has an
@@ -492,7 +501,8 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       gross_minor: gross,
       discounts: { count: oneEach.length, value_minor: discountValue, by_reason: discountByReason, entries: discountEntries },
       service_charge_minor: sum(sales.map((i) => i.service_charge_minor), 'service_charge_minor'),
-      net_minor: int(gross - discountValue, 'net'), // §3.1: Net = Σ line bases − discount
+      net_minor: int(gross - discountValue, 'net'), // §3.1: Net = Σ line bases − discount (⚠️ DZ-7: the item lines)
+      ...(deliveryCharge === 0 ? {} : { delivery_charge_minor: deliveryCharge }), // ⚠️ 05 DZ-7: absent when none (R29)
       taxes,
       rounding_minor: sum(sales.map((i) => i.rounding_minor), 'rounding_minor'), // §6.26 (§25): its own line
       total_minor: salesTotal,

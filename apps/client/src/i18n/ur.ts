@@ -2672,6 +2672,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.credit_reason.wrong_item_billed': 'غلط آئٹم بل میں',
   'billing.report.credit_reason.wrong_payment_mode': 'غلط ادائیگی کی قسم',
   // ⚠️ 12 v1.6 (QA) R3-13 (2): رپورٹ اسکرین — رائیڈر اور کھلی ڈیلیوری (05 DZ-4)
+  // ⚠️ 05 DZ-7 (owner D-4 2026-12-21): ڈیلیوری چارجز اپنی لائن میں، آئٹم سیل میں نہیں
+  'billing.report.delivery_charges': 'ڈیلیوری چارجز',
   'billing.report.riders': 'رائیڈر',
   'billing.report.rider.floats_out': 'کھلے پیسے دیے',
   'billing.report.rider.floats_back': 'کھلے پیسے واپس',

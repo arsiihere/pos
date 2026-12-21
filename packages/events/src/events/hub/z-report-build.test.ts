@@ -101,6 +101,17 @@ describe('buildReport → ZReportIssued (05 §6.25, §6.26)', () => {
     expect(ZReportSchema.safeParse(stray).success).toBe(false);
   });
 
+  // ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4): the delivery charges, an optional key of sales (R29 additive, no version)
+  it('[05 DZ-7] a Z with sales.delivery_charge_minor parses; an older Z without it still parses; a negative one is refused', () => {
+    const report = buildReport({ ...FULL, invoices: FULL.invoices.map((i) => (i.invoice_id === 'inv-s2' ? { ...i, delivery_charge_minor: 10_000 } : i)) });
+    expect(report.sales.delivery_charge_minor).toBe(10_000);
+    const parsed = ZReportSchema.safeParse(report);
+    expect(parsed.error?.issues ?? []).toEqual([]);
+    expect(parsed.data?.sales.delivery_charge_minor).toBe(10_000);
+    expect(ZReportSchema.safeParse(buildReport(FULL)).success).toBe(true);
+    expect(ZReportSchema.safeParse({ ...report, sales: { ...report.sales, delivery_charge_minor: -1 } }).success).toBe(false);
+  });
+
   it('[H16-5] the strict schema refuses a staff name smuggled into the built report', () => {
     const report = buildReport(FULL);
     const bad = { ...report, shifts: report.shifts.map((s) => ({ ...s, staff_name: 'Bilal' })) };

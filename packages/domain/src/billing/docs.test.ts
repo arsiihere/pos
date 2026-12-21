@@ -601,6 +601,21 @@ describe('X / Z report', () => {
     expect(lineWith(r, 'Service charge')).toMatch(/ 441$/);
     expect(texts(r).some((l) => /^Net\s+\d/.test(l))).toBe(false);
   });
+  // ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2; QA R3-13 (4)): delivery charges their own line, under Net sales
+  it('[05 DZ-7, owner D-4] "Delivery charges" right under "Net sales (items)", before the service charge; absent → no line', () => {
+    const sales = { ...report().sales, gross_minor: 1_122_000, net_minor: 1_112_000, delivery_charge_minor: 20_000 };
+    const r = buildReportDoc(report({ sales }), names, ctx(48));
+    const at = (label: string) => texts(r).findIndex((l) => l.startsWith(label));
+    const order = ['Gross', 'Discounts', 'Net sales (items)', 'Delivery charges', 'Service charge', 'PST', 'Rounding', 'Total'].map(at);
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(at('Delivery charges')).toBe(at('Net sales (items)') + 1);
+    expect(lineWith(r, 'Delivery charges')).toMatch(/ 200$/);
+    expect(lineWith(r, 'Net sales (items)')).toMatch(/ 11,120$/);
+    expect(lineWith(r, 'Rounding')).toMatch(/ 0$/);
+    for (const cols of [32, 48] as const) expect(lineWith(buildReportDoc(report({ sales }), names, ctx(cols)), 'Delivery charges')).toBeDefined();
+    expect(lineWith(buildReportDoc(report(), names, ctx(48)), 'Delivery charges')).toBeUndefined();
+  });
   it('[05 v1.0.67 SM-11 (system map B10.6)] "Invoices (each split part)" and "Bills (split bill = 1)" — numbers unchanged, fit 32 cols', () => {
     for (const cols of [32, 48] as const) {
       const r = buildReportDoc(report(), names, ctx(cols));
@@ -1504,6 +1519,23 @@ describe('[05 v1.0.70 QA12-11] the shift report: "Cash taken 4,506 · Cash back 
   it('no cash back: the three lines, "Cash back (returns) 0" (05 v1.0.71 QA13-11; was the one line)', () => {
     const text = renderText(buildShiftReportDoc({ ...input, cash_back_minor: 0 }, c), 48);
     expect(text).toMatch(/Cash taken\s+4,308\nCash back \(returns\)\s+0\nNet cash\s+4,308\n/);
+  });
+});
+
+// ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 "also on the shift paper"; 12 v1.6 R-2): the shift's delivery charges on their
+// own line — a memo after the count (they are inside the takings above, never added to the expected cash again)
+describe('[05 DZ-7, owner D-4] the shift paper names the shift\'s delivery charges on their own line', () => {
+  const at = Date.UTC(2026, 11, 21, 6, 0);
+  const input = { staff_name: 'Sana', drawer_name: 'Counter 1', opened_at: at, closed_at: at + 3_600_000, float_minor: 500_000, cash_taken_minor: 430_800, cash_back_minor: 0, methods: [], petty_in_minor: 0, petty_out_minor: 0, cash_to_safe_minor: 0, expected_minor: 930_800, counted_minor: 930_800, variance_minor: 0, not_received_minor: 0 };
+  const c = { width_cols: 48 as const, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 };
+  it('"Delivery charges 350" after the difference, behind its own rule; none → no line', () => {
+    for (const cols of [32, 48] as const) {
+      const doc = buildShiftReportDoc({ ...input, delivery_charge_minor: 35_000 }, { ...c, width_cols: cols });
+      const text = renderText(doc, cols);
+      expect(text).toMatch(/Difference\s+0\n[-=]+\nDelivery charges\s+350/);
+    }
+    expect(renderText(buildShiftReportDoc(input, c), 48)).not.toContain('Delivery charges');
+    expect(renderText(buildShiftReportDoc({ ...input, delivery_charge_minor: 0 }, c), 48)).not.toContain('Delivery charges');
   });
 });
 
