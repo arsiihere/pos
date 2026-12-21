@@ -144,7 +144,8 @@ export interface OwnerDay {
       taxes: OwnerTaxLine[];
       hours: OwnerSalesBills[];
       h_over: OwnerSalesBills;
-      order_type: { dine_in: OwnerSalesBills; takeaway: OwnerSalesBills; parking: OwnerSalesBills };
+      /** ⚠️ 12 v1.6 (QA, owner 2026-12-21, D-2): `delivery` absent = a doc built before it (Rs 0) */
+      order_type: { dine_in: OwnerSalesBills; takeaway: OwnerSalesBills; parking: OwnerSalesBills; delivery?: OwnerSalesBills };
       by_mode: Array<{ mode_name: string; net_minor: number }>;
       takings: Array<{ staff_id: string; net_minor: number }>;
       /** ⚠️ 07 v0.9.13 FB-O1: absent = no authority at the branch, or a doc built before it. */

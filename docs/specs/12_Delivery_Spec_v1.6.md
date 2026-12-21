@@ -295,6 +295,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA, owner 2026-12-21, D-3 → R3-10): the device's queued orders (takeaway / dine-in; a delivery is never queued) are also sent **as soon as the hub's reads answer again** after failing while the socket stayed up — besides the next Send, a reconnect, a catch-up and a sign-in (02b §8 Queue). Client only; no gap or rate limit on this drain (the screens' re-read keeps 00 CR-6's).
 
+> ⚠️ v1.6 (QA, owner 2026-12-21, D-2 → R3-02): the owner view's order-type split gains a **Delivery** row: 07 `sums.money.order_type.delivery?` (sales − credits, bills; optional — a doc built before it reads Rs 0), so Dine in + Takeaway + Parking + Delivery = Sales. `OwnerDaySchemaV1` and its pinned shape change in place under 07's pre-release clause, as FB-O1 did: **deploy the cloud before hubs that write it**. Home and Sales show the row (hidden at Rs 0, Q07-73). This replaces R3-02's "in no order-type row".
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |

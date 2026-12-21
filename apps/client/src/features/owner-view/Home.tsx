@@ -525,11 +525,12 @@ function Splits({ money_ }: { money_: NonNullable<OwnerHomeView['money']> }) {
   const taken = money_.by_mode.reduce((a, m) => a + Math.max(0, m.net_minor), 0);
   const cash = money_.by_mode.find((m) => m.mode_name.toLowerCase() === 'cash');
   const ot = money_.order_type;
-  const otTotal = ot.dine_in.sales_minor + ot.takeaway.sales_minor + ot.parking.sales_minor;
+  const otTotal = ot.dine_in.sales_minor + ot.takeaway.sales_minor + ot.parking.sales_minor + (ot.delivery?.sales_minor ?? 0);
   const types = [
     { key: 'dine_in', label: dt('shell.tab.dine_in'), v: ot.dine_in.sales_minor },
     { key: 'takeaway', label: dt('shell.tab.takeaway'), v: ot.takeaway.sales_minor },
     { key: 'parking', label: dt('shell.tab.parking'), v: ot.parking.sales_minor },
+    { key: 'delivery', label: t('order.delivery'), v: ot.delivery?.sales_minor ?? 0 }, // ⚠️ 12 v1.6 (owner 2026-12-21, D-2)
   ].filter((x) => x.v !== 0); // Q07-73: a type with Rs 0 over what is shown is hidden
   return (
     <>

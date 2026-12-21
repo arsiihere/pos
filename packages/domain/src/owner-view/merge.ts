@@ -90,7 +90,7 @@ function mergeMoney(docs: readonly OwnerDayAnyVersion[], dates: readonly string[
     row.sales_minor += ms[i]!.sales_minor;
     row.bills += ms[i]!.bills;
   });
-  const ot = (k: keyof Sums['money']['order_type']) => ms.reduce((a, m) => sbAdd(a, m.order_type[k]), { sales_minor: 0, bills: 0 });
+  const ot = (k: keyof Sums['money']['order_type']) => ms.reduce((a, m) => sbAdd(a, m.order_type[k] ?? { sales_minor: 0, bills: 0 }), { sales_minor: 0, bills: 0 });
 
   return {
     sales_minor: sales,
@@ -104,7 +104,7 @@ function mergeMoney(docs: readonly OwnerDayAnyVersion[], dates: readonly string[
     taxes: mergeTaxes(ms.map((m) => m.taxes)),
     hours,
     h_over: ms.reduce((a, m) => sbAdd(a, m.h_over), { sales_minor: 0, bills: 0 }),
-    order_type: { dine_in: ot('dine_in'), takeaway: ot('takeaway'), parking: ot('parking') },
+    order_type: { dine_in: ot('dine_in'), takeaway: ot('takeaway'), parking: ot('parking'), delivery: ot('delivery') }, // ⚠️ D-2
     by_mode: sumBy(ms.map((m) => m.by_mode), 'mode_name', 'net_minor'),
     takings: sumBy(ms.map((m) => m.takings), 'staff_id', 'net_minor'),
     by_date: [...byDate.values()],

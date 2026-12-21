@@ -75,14 +75,14 @@ describe('[07 v0.9.2 §3.2, A3; T29 fold] clock-hour buckets', () => {
 
   it('order type: sales − credits and bills per type; Σ = Sales', () => {
     const doc = foldOwnerDay(inputs([sale('B1', at(10), 5_000, 'dine_in'), sale('B2', at(11), 3_000, 'takeaway'), sale('B3', at(12), 2_000, 'parking'), credit('B2', at(13), 1_000, false, 'takeaway')]));
-    expect(doc.sums.money.order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 2_000, bills: 1 }, parking: { sales_minor: 2_000, bills: 1 } });
+    expect(doc.sums.money.order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 2_000, bills: 1 }, parking: { sales_minor: 2_000, bills: 1 }, delivery: { sales_minor: 0, bills: 0 } }); // ⚠️ D-2 (owner 2026-12-21): + delivery
   });
 
-  it('[12 v1.6 (QA) R3-02] a delivery bill (rider settle) folds: it counts in Sales, Bills and its hour, in no order-type row (12-Q42)', () => {
+  it('[12 v1.6 (QA) R3-02; owner D-2 2026-12-21] a delivery bill (rider settle) folds: it counts in Sales, Bills, its hour and its own Delivery row', () => {
     const doc = foldOwnerDay(inputs([sale('B1', at(10), 5_000, 'dine_in'), sale('B2', at(11), 1_520, 'delivery'), credit('B2', at(12), 520, false, 'delivery')]));
     const { order_type, hours, sales_minor } = doc.sums.money;
     const bills = hours.reduce((n, b) => n + b.bills, 0);
-    expect(order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 0, bills: 0 }, parking: { sales_minor: 0, bills: 0 } });
+    expect(order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 0, bills: 0 }, parking: { sales_minor: 0, bills: 0 }, delivery: { sales_minor: 1_000, bills: 1 } }); // D-2: Σ rows = Sales
     expect(hours[11]).toEqual({ sales_minor: 1_520, bills: 1 });
     expect(hours[12]).toEqual({ sales_minor: -520, bills: 0 });
     expect(hours.reduce((n, b) => n + b.sales_minor, 0)).toBe(sales_minor);
@@ -102,7 +102,7 @@ describe('[07 v0.9.2 §3.2, A3; T29 fold] clock-hour buckets', () => {
       ]),
     );
     const { order_type, hours } = doc.sums.money;
-    expect(order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 0, bills: 0 }, parking: { sales_minor: 3_200, bills: 1 } });
+    expect(order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 0, bills: 0 }, parking: { sales_minor: 3_200, bills: 1 }, delivery: { sales_minor: 0, bills: 0 } }); // ⚠️ D-2: + delivery
     expect([hours[10]!.bills, hours[11]!.bills, hours[13]!.bills]).toEqual([1, 0, 1]);
     expect(hours.reduce((n, b) => n + b.bills, 0)).toBe(2);
   });

@@ -1671,6 +1671,12 @@ describe('[Q07-73, v0.9.7 §21] Rs 0 splits are hidden; "compared at the same ti
     expect(m.text()).toContain('Includes tax');
     expect(m.text()).not.toContain('same time of day');
   });
+  it('[12 v1.6 (QA, owner 2026-12-21, D-2) R3-02] deliveries get their own Delivery row; a doc without it shows none', async () => {
+    const withDl = { ...cafe, order_type: { ...cafe.order_type, delivery: { sales_minor: 154_000, bills: 2 } } };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [closed], money: withDl })) }).api);
+    expect(qa('[data-card="order-type"] [data-type]').map((li) => li.dataset['type'])).toEqual(['takeaway', 'delivery']);
+    expect(q('[data-card="order-type"] [data-type="delivery"]')?.textContent).toContain('Delivery');
+  });
   it('a live day keeps "compared at the same time of day"', async () => {
     await show(fixtureApi().api);
     expect(m.text()).toContain('compared at the same time of day');

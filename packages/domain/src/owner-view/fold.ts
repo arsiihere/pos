@@ -164,20 +164,20 @@ function timeline(i: OwnerInputs) {
   const counted = i.invoices.filter((v) => i.session.closed || v.series === 'sale' || !v.unrefunded);
   const hours: Array<{ sales_minor: number; bills: number }> = [];
   const h_over = sb();
-  const order_type = { dine_in: sb(), takeaway: sb(), parking: sb() };
+  const order_type = { dine_in: sb(), takeaway: sb(), parking: sb(), delivery: sb() }; // ⚠️ D-2 (owner 2026-12-21): + delivery
   const seen = new Set<string>();
   const sorted = [...counted].sort((a, b) => a.issued_at - b.issued_at);
   for (const v of sorted) {
     const h = Math.max(0, Math.floor((v.issued_at - day0) / HOUR));
     const cell = h < OWNER_HOURS_MAX ? (hours[h] ??= sb()) : h_over;
     const signed = v.series === 'sale' ? v.total_minor : -v.total_minor;
-    const kind = v.order_type === 'delivery' ? null : order_type[v.order_type];
+    const kind = order_type[v.order_type];
     cell.sales_minor += signed;
-    if (kind !== null) kind.sales_minor += signed;
+    kind.sales_minor += signed;
     if (v.series === 'sale' && v.undone !== true && !seen.has(v.bill_id)) {
       seen.add(v.bill_id);
       cell.bills += 1;
-      if (kind !== null) kind.bills += 1;
+      kind.bills += 1;
     }
   }
   for (let h = 0; h < hours.length; h += 1) hours[h] ??= sb();

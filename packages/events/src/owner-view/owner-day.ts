@@ -114,7 +114,9 @@ export const OwnerDaySchemaV1 = obj({
       taxes: z.array(obj({ payment_class: z.enum(['cash', 'digital']), tax_code: z.string(), tax_profile_id: z.string(), rate_bp: Count, label: z.string(), tax_minor: Int })),
       hours: z.array(SalesBills).max(OWNER_HOURS_MAX),
       h_over: SalesBills,
-      order_type: obj({ dine_in: SalesBills, takeaway: SalesBills, parking: SalesBills }),
+      // ⚠️ 12 v1.6 (QA, owner 2026-12-21, D-2): + delivery (optional: a doc built before it has none = Rs 0), in place under
+      // the pre-release clause as FB-O1 (deploy the cloud before hubs that write it)
+      order_type: obj({ dine_in: SalesBills, takeaway: SalesBills, parking: SalesBills, delivery: SalesBills.optional() }),
       by_mode: z.array(obj({ mode_name: z.string(), net_minor: Int })), // C-2: an array; no change memo (N-8)
       takings: z.array(obj({ staff_id: IdKey, net_minor: Int })),
       // ⚠️ 07 v0.9.13 FB-O1 (05 v1.0.101 FB-3, FB-9): the day's Sent to {AUTHORITY} / System only split (gross, tax), and
