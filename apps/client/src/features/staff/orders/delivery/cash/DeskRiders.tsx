@@ -24,6 +24,8 @@ import { cashModes, repayCheck, riderRows, WRITE_OFF_REASONS, writeOffCheck, typ
 
 const REFETCH_MS = 250;
 const WO_KEY: Record<WriteOffReason, MessageKey> = { unrecoverable: 'dc.wo.unrecoverable', left_job: 'dc.wo.left_job', other: 'dc.wo.other' };
+// ⚠️ 12 v1.6 D-17: what became of today's short
+const SHORT_OUT: Record<NonNullable<RiderCash['short_today_outcome']>, MessageKey> = { owed: 'dc.short_out.owed', written_off: 'dc.short_out.written_off', loss: 'dc.short_out.loss' };
 
 const errText = (e: HubError): string => t(e.kind === 'api' ? errorKey(e.code) : 'errors.UNKNOWN');
 
@@ -180,10 +182,12 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
             <span>{t('dc.should_bring')}</span>
             <Money m={r.should_bring_minor} />
           </div>
+          {/* ⚠️ 12 v1.6 (owner D-17 → R3-09 (2)): "Short today Rs 120 · owed" / "· written off" / "· loss" */}
           {r.short_today_minor > 0 && (
-            <div className="dk-sum">
+            <div className="dk-sum" data-short-today={r.short_today_outcome ?? ''}>
               <span>{t('dc.short_today')}</span>
               <Money m={r.short_today_minor} />
+              {r.short_today_outcome !== undefined && <span>· {t(SHORT_OUT[r.short_today_outcome])}</span>}
             </div>
           )}
           {canSettle && (

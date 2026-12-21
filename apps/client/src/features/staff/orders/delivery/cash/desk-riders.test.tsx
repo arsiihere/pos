@@ -121,6 +121,20 @@ describe('[12 v1.5 §8, 12 v1.4 #9 / #10] the rider sheet', () => {
     expect(sheet.querySelector('[data-receivable="R1"]')!.textContent).toContain('8 Dec');
   });
 
+  // ⚠️ 12 v1.6 (owner D-17 → R3-09 (2)): today's short says what became of it, so it does not read as a second debt
+  it('[D-17] "Short today Rs 120 · owed" / "· written off" / "· loss"; without the outcome just "Short today Rs 120"', async () => {
+    const cases: Array<[RiderCash['short_today_outcome'], string]> = [['owed', 'Short today Rs 120 · owed'], ['written_off', 'Short today Rs 120 · written off'], ['loss', 'Short today Rs 120 · loss'], [undefined, 'Short today Rs 120']];
+    for (const [outcome, text] of cases) {
+      const h = harness({ riders: [{ ...faisal, short_today_minor: 12_000, ...(outcome === undefined ? {} : { short_today_outcome: outcome }) }] });
+      await render(h);
+      m!.click(q('[data-rider-row="S_F"]'));
+      const line = q('[data-rider-sheet="S_F"] [data-short-today]')!;
+      expect([...line.children].map((c) => c.textContent!.trim()).join(' ')).toBe(text); // label, amount, outcome
+      m!.unmount();
+      m = null;
+    }
+  });
+
   it('Repay: amount ≤ what is open, cash only, #9 with a new repayment id; then reads Q2 again', async () => {
     const h = harness();
     await render(h);

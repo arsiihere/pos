@@ -26,6 +26,8 @@ export interface RiderCash {
   floats: Array<{ trip_id: string; float_minor: number; dispatched_at: number }>;
   should_bring_minor: number;
   short_today_minor: number;
+  /** ⚠️ 12 v1.6 D-17: what became of today's short (absent when the settles differ or it was repaid) */
+  short_today_outcome?: 'owed' | 'written_off' | 'loss';
   receivables: Array<{ receivable_id: string; open_minor: number; business_date: string }>;
 }
 
