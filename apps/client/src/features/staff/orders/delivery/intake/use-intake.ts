@@ -120,8 +120,11 @@ export function useCashPermit(
       ? undefined
       : async () => {
           const r = await ref.current.shell.api.command('WithdrawRequest', { alert_id: pending }).catch(() => null);
+          // ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2) no silent failures): a Take back that failed says so; the
+          // ask stays pending
+          if (r === null || !r.ok) return ref.current.shell.toasts.show({ text: t('ds.take_back_failed'), tone: 'warn' });
           const cur = ref.current.d;
-          if (cur === undefined || r === null || !r.ok) return;
+          if (cur === undefined) return;
           const { permit: _p, ...rest } = cur;
           void _p;
           ref.current.onChange(rest);

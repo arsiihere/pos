@@ -22,7 +22,7 @@ import { lateCards, LateAlertsContext, type SlipRef } from '../late/late-groups'
 import { money, MONEY_DIR } from '../money';
 import { queueOf } from '../queue/enqueue';
 import { MarkServedSheet } from '../actions/MarkServedSheet';
-import { enqueueMeta, LineActions, servedCandidatesOf, type LineOrder } from '../view/LineActions';
+import { enqueueMeta, LineActions, servedCandidatesOf, showEnqueued, type LineOrder } from '../view/LineActions';
 import { isWeightPending } from '../view/stage';
 import { concerns, createLiveReader, idsOf, ORDER_FRAMES, SEATING_FRAMES, type LiveReader } from './refetch';
 import { allServed, QueuedRound, Round } from './Round';
@@ -359,7 +359,18 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           // ⚠️ 02a v1.1.33 DN-103 (QA25T-16): the chip reads the hand-over first (`serveWhere`, the ready box's function)
           placeOf={(l) => (serveTile?.handed_item_ids === undefined ? null : serveWhere(l, serveTile))}
           // ⚠️ 02b v1.0.38 S6b: Send on a held round (queued like any command; the frame re-reads the rounds)
-          onSendHeld={(order_id) => void shell.enqueue('SendHeldOrder', { order_id }, { label: `${t(o.held_after === 'karahi' ? 'dn.held.send_naan' : 'dn.held.send_now')} · ${fill(t('order.round'), { n: String(numberOf.get(order_id) ?? 0) })}` }).then(() => reread())}
+          // ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2) no silent failures): refused / needs the hub / failed says why
+          onSendHeld={(order_id) =>
+            void shell
+              .enqueue('SendHeldOrder', { order_id }, { label: `${t(o.held_after === 'karahi' ? 'dn.held.send_naan' : 'dn.held.send_now')} · ${fill(t('order.round'), { n: String(numberOf.get(order_id) ?? 0) })}` })
+              .then(
+                (r) => {
+                  if (r.status === 'refused' || r.status === 'needs_hub') showEnqueued(shell, r, 'dn.held.send_now', () => {}); // the read below follows any answer
+                  reread();
+                },
+                () => shell.toasts.show({ text: t('send.failed'), tone: 'warn' }),
+              )
+          }
         />
       ))}
       {/* ⚠️ 02b v1.0.47 DN-B52 (QA13-19b NIT): a paid seating's sheet never reads "Bill so far · before service charge

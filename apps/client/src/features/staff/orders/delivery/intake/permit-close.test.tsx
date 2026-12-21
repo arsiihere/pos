@@ -95,3 +95,33 @@ describe('[12 v1.6 #7, owner 12-Q51] the ask tells the manager what it is about'
     expect(b.sent).toEqual([{ customer_id: 'C1', order_id: 'O12' }]);
   });
 });
+
+// ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2) no silent failures): Take back (01d WithdrawRequest) that the hub
+// refused or did not answer says so — the ask stays pending, never a silent no-op
+describe('[12 v1.6 R3-22 (2)] Take back that failed says so', () => {
+  it('a refused or unanswered WithdrawRequest shows "Could not take the request back"; the permit stays', async () => {
+    for (const answer of [{ ok: false, error: { kind: 'network' } }, { ok: false, error: { kind: 'api', status: 409, code: 'ALERT_ALREADY_CLOSED', details: {} } }]) {
+      const toasts: Array<{ text: string; tone?: string }> = [];
+      const changes: CartDelivery[] = [];
+      const shell = {
+        api: { query: async () => ({ ok: true, data: { requests: [row('pending', ['Bilal'])] } }), command: async () => answer },
+        live: createLiveBus(),
+        toasts: { show: (x: { text: string; tone?: string }) => toasts.push(x) },
+        online: true,
+      };
+      let takeBack: (() => Promise<void>) | undefined;
+      function Probe() {
+        takeBack = useCashPermit(shell as never, PENDING, 'C1', (next) => changes.push(next)).takeBack;
+        return null;
+      }
+      m = mount();
+      m.render(<Probe />);
+      await flush();
+      await takeBack!();
+      expect(toasts).toEqual([{ text: 'Could not take the request back. Try again.', tone: 'warn' }]);
+      expect(changes.some((c) => c.permit === undefined)).toBe(false);
+      m.unmount();
+      m = null;
+    }
+  });
+});
