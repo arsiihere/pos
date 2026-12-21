@@ -66,6 +66,8 @@ export function registerPrintShiftReport(app: FastifyInstance): void {
             not_received_minor: view.not_received_minor,
             ...(view.rider === undefined ? {} : { rider: view.rider }), // ⚠️ 05 v1.0.102 DZ-5
             ...(view.delivery_charge_minor === undefined ? {} : { delivery_charge_minor: view.delivery_charge_minor }), // ⚠️ 05 DZ-7
+            // ⚠️ 05 v1.0.103 D-19 (owner D-19): the shift's returns, with who approved them
+            ...(view.returns === undefined ? {} : { returns: { count: view.returns.count, amount_minor: view.returns.amount_minor, approvers: view.returns.approvers.map((x) => x.name ?? '-') } }),
           },
           { width_cols: printer.paper_width_mm === 58 ? 32 : 48, currency_exponent: currencyExponent(currency), utc_offset_ms: hubTime({ branchNow: () => at }).utc_offset_ms },
         );

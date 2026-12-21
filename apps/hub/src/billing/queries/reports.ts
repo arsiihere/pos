@@ -74,7 +74,9 @@ SELECT i.invoice_id, i.series, i.bill_id, i.ref_invoice_id, i.subtotal_minor, i.
        -- ⚠️ 05 DZ-7 (owner D-4 2026-12-21, 12 v1.6 R-2): the invoice's own delivery-charge lines (doc_json, the branch's
        -- charge item), after discount — read here, so the report stays at its statement count (+0)
        (SELECT COALESCE(SUM(json_extract(l.value, '$.base_minor') - json_extract(l.value, '$.discount_minor')), 0)
-          FROM json_each(i.doc_json, '$.lines') l WHERE json_extract(l.value, '$.item_id') = @charge_item_id) AS delivery_charge_minor
+          FROM json_each(i.doc_json, '$.lines') l WHERE json_extract(l.value, '$.item_id') = @charge_item_id) AS delivery_charge_minor,
+       -- ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): a return's credit note names its return's approver (the Returns line); +0
+       CASE WHEN i.series = 'credit' THEN (SELECT br.approver_staff_id FROM bill_returns br WHERE br.credit_invoice_id = i.invoice_id) END AS return_approver_staff_id
 FROM invoices i JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id -- R-85: the f.ord bound below needs the row
 WHERE i.business_date = @day
   -- ⚠️ 05 v1.0.24 (R-85): this session only (a date may hold two): the invoice event after the day's BusinessDayOpened
@@ -101,6 +103,8 @@ interface InvoiceRow {
   unrefunded: number;
   /** ⚠️ 05 DZ-7: Σ the delivery-charge lines (0 = none, or no charge item in the snapshot) */
   delivery_charge_minor: number;
+  /** ⚠️ 05 v1.0.103 D-19: a return's credit note — its return's approver; null otherwise */
+  return_approver_staff_id: string | null;
 }
 
 // 2. The day's shifts (shifts_day) with their takings rows.
@@ -207,7 +211,11 @@ SELECT e.seq, e.event_id, e.event_type, e.payload,
            SELECT 1 FROM alerts al WHERE al.alert_id = br.alert_id AND json_extract(al.values_json, '$.whole_bill') = 1)) THEN (
          SELECT json_group_array(c.total_minor) ${RETURN_CREDITS}) END AS credit_totals,
        CASE WHEN e.event_type = 'InvoiceCredited' AND json_extract(e.payload, '$.return_id') IS NOT NULL THEN EXISTS (
-         SELECT 1 ${RETURN_CREDITS} AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded
+         SELECT 1 ${RETURN_CREDITS} AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded,
+       -- ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): a return-void — an ItemVoided whose alert is an approved return's
+       -- (12 v1.5 D-6 return-voids.ts stamps the return_items request's alert_id); out of the Voids line. Still 1 statement.
+       CASE WHEN e.event_type = 'ItemVoided' AND json_extract(e.payload, '$.alert_id') IS NOT NULL THEN EXISTS (
+         SELECT 1 FROM bill_returns rv WHERE rv.alert_id = json_extract(e.payload, '$.alert_id')) ELSE 0 END AS return_void
 FROM audit_entries a JOIN events e ON e.event_id = a.event_id
 WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_reopened', 'invoice_credited', 'bill_closed_empty', 'held_removed',
                    'invoice_fiscalized_later') -- ⚠️ 05 v1.0.101 FB-10 (Reports): the day's sends of earlier days' invoices
@@ -223,6 +231,8 @@ interface DayEventRow {
   payload: string;
   credit_totals: string | null;
   unrefunded: number;
+  /** ⚠️ 05 v1.0.103 D-19: 1 = a return's return-void */
+  return_void: number;
 }
 
 // 6. Carried forward: live payments on the open splits of the open bills (bills_open, bill_payments_split), with the
@@ -447,6 +457,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       credit_reason_code: r.credit_reason_code,
       ref_invoice_id: r.ref_invoice_id, // ⚠️ 05 v1.0.48 QB-6
       ...(r.delivery_charge_minor === 0 ? {} : { delivery_charge_minor: r.delivery_charge_minor }), // ⚠️ 05 DZ-7
+      ...(r.return_approver_staff_id === null ? {} : { return_approver_staff_id: r.return_approver_staff_id }), // ⚠️ 05 v1.0.103 D-19
     };
   });
 
@@ -478,6 +489,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
           units: pl['units'] as number,
           refund_minor: pl['refund_minor'] as number | undefined,
           comp_voided_minor: pl['comp_voided_minor'] as number | undefined,
+          ...(e.return_void === 1 ? { return_void: true } : {}), // ⚠️ 05 v1.0.103 D-19
         });
         break;
       case 'LineComped':
@@ -641,6 +653,7 @@ export function reportStaffIds(r: ReportDocInput): string[] {
   for (const x of [...r.open_advances, ...r.shifts, ...r.pending_signoffs, ...r.takings_by_taker, ...r.brought_forward, ...r.carried_forward]) add(x.staff_id);
   for (const u of r.unverified?.entries ?? []) add(u.taken_by_staff_id); // ⚠️ 05 v1.0.41 DB-4
   for (const id of r.not_received?.marked_by ?? []) add(id); // ⚠️ 05 v1.0.68 QA11-5
+  for (const a of r.returns?.approvers ?? []) add(a.approver_staff_id); // ⚠️ 05 v1.0.103 D-19
   for (const s of r.shifts) for (const a of s.after_close ?? []) add(a.by_staff_id ?? null); // ⚠️ 05 v1.0.59 QA7-1
   for (const v of r.variance_signoffs) {
     add(v.staff_id);

@@ -111,6 +111,10 @@ export interface ShiftView {
   /** ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2): the delivery charges of the sale invoices paid into this shift
    *  (after discount), for the shift paper's own line; absent before the count (B23) or when none */
   delivery_charge_minor?: number;
+  /** ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns refunded out of this shift (their refund payments, not
+   *  removed) — count, Σ the refunds, the approving managers (names from the directory); absent before the count (B23) or
+   *  when none */
+  returns?: { count: number; amount_minor: number; approvers: Array<{ staff_id: string; name: string | null }> };
   /** ⚠️ 05 v1.0.52 QA4-23 (R4-23): who can take this drawer over — people with a PIN, `take-payment`,
    *  `manage-own-shift` and `open-cash-drawer` allowed (a drawer person: an order taker, who takes payment at their own
    *  tables only, never opens a drawer), not this shift's person; from the directory, 0 statements */
@@ -160,6 +164,8 @@ interface ShiftRow {
   after_close: string | null;
   /** ⚠️ 05 DZ-7 */
   delivery_charge_minor: number;
+  /** ⚠️ 05 v1.0.103 D-19: { count, amount_minor, approvers: [ids] } (count 0 = none) */
+  returns: string | null;
   /** ⚠️ 05 v1.0.48 QB-11 (R2-18): the reading device's drawer (any row, the 404 included) */
   device_drawer_shift_id: string | null;
   device_name: string | null;
@@ -216,7 +222,13 @@ const SHIFT = `SELECT shifts.shift_id, shifts.staff_id, shifts.drawer_device_id,
        FROM invoices di, json_each(di.doc_json, '$.lines') l
       WHERE @charge_item_id IS NOT NULL AND di.series = 'sale' AND di.credited_by IS NULL
         AND di.invoice_id IN (SELECT dp.invoice_id FROM bill_payments dp WHERE dp.shift_id = shifts.shift_id AND dp.direction = 'in' AND dp.removed_at IS NULL)
-        AND json_extract(l.value, '$.item_id') = @charge_item_id) AS delivery_charge_minor
+        AND json_extract(l.value, '$.item_id') = @charge_item_id) AS delivery_charge_minor,
+    -- ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns refunded out of this shift (a refund payment out with its
+    -- return_id, not removed), their sum and their approvers; still 1 statement
+    (SELECT json_object('count', COUNT(DISTINCT rp.return_id), 'amount_minor', COALESCE(SUM(rp.amount_minor), 0),
+            'approvers', json((SELECT json_group_array(DISTINCT ra.approver_staff_id) FROM bill_returns ra WHERE ra.return_id IN (
+              SELECT rq.return_id FROM bill_payments rq WHERE rq.shift_id = shifts.shift_id AND rq.direction = 'out' AND rq.return_id IS NOT NULL AND rq.removed_at IS NULL))))
+       FROM bill_payments rp WHERE rp.shift_id = shifts.shift_id AND rp.direction = 'out' AND rp.return_id IS NOT NULL AND rp.removed_at IS NULL) AS returns
   FROM (SELECT 1) one LEFT JOIN shifts
     ON (@shift_id IS NOT NULL AND shifts.shift_id = @shift_id) OR (@shift_id IS NULL AND shifts.staff_id = @staff_id AND shifts.state = 'open')`;
 
@@ -410,7 +422,15 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     ...riderOf(c, shift.shift_id, counted),
     // ⚠️ 05 DZ-7: after the count only (B23, as the rider money), absent when none
     ...(counted && (shift.delivery_charge_minor ?? 0) !== 0 ? { delivery_charge_minor: shift.delivery_charge_minor } : {}),
+    ...(counted ? returnsOf(shift.returns, nameOf) : {}), // ⚠️ 05 v1.0.103 D-19: after the count only (B23), absent when none
   };
+}
+
+/** ⚠️ 05 v1.0.103 D-19: the shift statement's returns column → the view's field (approvers sorted by id); {} when none. */
+function returnsOf(json: string | null, nameOf: (id: string | null) => string | null): Pick<ShiftView, 'returns'> {
+  const r = json === null ? null : (JSON.parse(json) as { count: number; amount_minor: number; approvers: string[] | null });
+  if (r === null || r.count === 0) return {};
+  return { returns: { count: r.count, amount_minor: r.amount_minor, approvers: [...(r.approvers ?? [])].sort().map((staff_id) => ({ staff_id, name: nameOf(staff_id) })) } };
 }
 
 // ⚠️ 05 v1.0.102 DZ-5: floats dispatched from this shift, Σ RiderSettled.drawer_delta_minor settled into it and Σ

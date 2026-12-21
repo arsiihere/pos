@@ -13,7 +13,7 @@ import { keyCashDue } from '../../src/billing/delivery-reads';
 import { PIN } from '../helpers/fixtures';
 import type { EngineState } from '@pos/engine';
 import { billingDayCloseGuard } from '../../src/billing/lanes/day-close';
-import { paperProblems, renderText, type Doc } from '@pos/domain';
+import { paperProblems, renderText, type Doc, type ReportDocInput } from '@pos/domain';
 
 const DELIVERY: SnapshotDelivery = {
   enabled: true,
@@ -324,5 +324,41 @@ describe('[05 v1.0.103 D-15, owner D-15; QA R3-07 (5)] the paid delivery receipt
       expect(text).toMatch(/\n 1 Delivery charge +100\n/);
       expect(paperProblems('receipt', doc)).toEqual([]);
     }
+  });
+});
+
+// ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21, option B; QA R3-08 (c)): a return's return-voids stay out of the Voids line;
+// the return is on its own Returns line — count, amount refunded, approving manager — on the X and the shift view.
+describe('[05 v1.0.103 D-19, owner D-19] return-voids out of Voids; a Returns line on the X and the shift', () => {
+  it('a paid WAITING cancel: the X has no void for it (was the cooking line and the charge line, refund 0), and once refunded Returns 1 · the credit · approved by the manager; the shift view names it after the count', async () => {
+    const d = await paidClosed();
+    started(d.line);
+    const asked = ok(await returnAll(d.invoice_id, 'delivery_cancelled', 'wastage'));
+    const approved = ok(await answerAs(pendingOf(asked), 'approve'));
+    expect(approved.events.filter((e) => e.event_type === 'ItemVoided')).toHaveLength(2);
+    const xr = async () => {
+      const r = await h.query(h.who('S_MGR'), 'x-report', {});
+      expect(r.status).toBe(200);
+      return r.body.data as { report: ReportDocInput; staff_names: Record<string, string> };
+    };
+    const owed = await xr();
+    expect(owed.report.voids).toEqual([]);
+    expect('returns' in owed.report).toBe(false); // the X counts a return once its money went back (R2-Q2)
+    const return_id = (approved.events.find((e) => e.event_type === 'ItemsReturned')!.payload as { return_id: string }).return_id;
+    ok(await h.call(dispatcher(), 'RecordReturnRefund', { return_id }));
+    const credit = db().prepare("SELECT total_minor FROM invoices WHERE series = 'credit' AND bill_id = (SELECT bill_id FROM invoices WHERE invoice_id = ?)").pluck().get(d.invoice_id) as number;
+    expect(credit).toBeGreaterThan(0);
+    const paid = await xr();
+    expect(paid.report.voids).toEqual([]);
+    expect(paid.report.returns).toEqual({ count: 1, value_minor: credit, approvers: [{ approver_staff_id: 'S_MGR', count: 1, value_minor: credit }] });
+    expect(paid.staff_names['S_MGR']).toBeDefined();
+    // the shift: hidden before the count (B23), then its own field
+    const sid = db().prepare("SELECT shift_id FROM shifts WHERE staff_id = 'S_D_DISP' AND state = 'open'").pluck().get() as string;
+    const before = await h.query(dispatcher(), 'shift', { shift_id: sid });
+    expect((before.body.data as { returns?: unknown }).returns).toBeUndefined();
+    const expected = db().prepare('SELECT expected_cash_minor FROM shifts WHERE shift_id = ?').pluck().get(sid) as number;
+    ok(await h.call(dispatcher(), 'CountShift', { shift_id: sid, counted_minor: expected }));
+    const after = await h.query(dispatcher(), 'shift', { shift_id: sid });
+    expect((after.body.data as { returns?: unknown }).returns).toEqual({ count: 1, amount_minor: credit, approvers: [{ staff_id: 'S_MGR', name: paid.staff_names['S_MGR'] }] });
   });
 });
