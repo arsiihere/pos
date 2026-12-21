@@ -184,6 +184,30 @@ describe('[12 D-6, test 19b] paid WAITING cancel: returns + return-voids of unse
     expect(keyState(d.order_id)).toBe('waiting');
   });
 
+  // ⚠️ 12 v1.6 (QA 2026-12-21, R3-24): D4 (one food line + the charge, paid) — its only food line returned → the key is
+  // CANCELLED and leaves the board and the customer's open deliveries, as a whole-bill refund (D5) does; the charge line
+  // and its money are untouched (whether it is refunded is an owner question)
+  it('[R3-24] every food line returned (the charge line not): CANCELLED, off the board and the customer card; the charge line stays live, the bill keeps the charge', async () => {
+    const d = await paidClosed();
+    const charge = chargeLineOf(d.order_id);
+    const asked = ok(await h.call(dispatcher(), 'ReturnFromInvoice', { invoice_id: d.invoice_id, lines: [{ order_item_id: d.line, units: 1 }], reason_code: 'cold' }));
+    const approved = ok(await answerAs(pendingOf(asked), 'approve'));
+    // the food is voided off the kitchen (return-void), the charge line is not
+    expect(approved.events.filter((e) => e.event_type === 'ItemVoided').map((e) => (e.payload as { order_item_id: string }).order_item_id)).toEqual([d.line]);
+    expect(keyState(d.order_id)).toBe('cancelled');
+    const board = await h.query(dispatcher(), 'delivery-board', {});
+    expect(board.status, board.raw).toBe(200);
+    expect((board.body.data as { deliveries: Array<{ order_id: string }> }).deliveries.map((x) => x.order_id)).not.toContain(d.order_id);
+    const card = await h.query(dispatcher(), 'customer-by-phone', { phone: '03001234567' });
+    expect(card.status, card.raw).toBe(200);
+    expect((card.body.data as { customer: { open_deliveries: unknown[] } }).customer.open_deliveries).toEqual([]);
+    // the charge is untouched: still live on the order, still on the bill (the credit is the food only)
+    const live = db().prepare('SELECT units - removed_units - voided_units FROM order_lines WHERE order_item_id = ?').pluck().get(charge) as number;
+    expect(live).toBe(1);
+    const credit = approved.events.find((e) => e.event_type === 'InvoiceCredited')!.payload as { lines: Array<{ order_item_id: string }> };
+    expect(credit.lines.map((l) => l.order_item_id)).toEqual([d.line]);
+  });
+
   it('a desk return on a non-delivery reason keeps 05\'s own close (no return-voids)', async () => {
     const d = await paidClosed();
     const asked = ok(await returnAll(d.invoice_id, 'cold'));

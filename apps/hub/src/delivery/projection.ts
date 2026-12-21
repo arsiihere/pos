@@ -114,6 +114,14 @@ function keyOf(tx: Database.Database, bill_key: string): { state: string; settle
 const setState = (tx: Database.Database, bill_key: string, state: string, settled_via: string | null = null) =>
   tx.prepare('UPDATE delivery_keys SET state = ?, settled_via = ? WHERE bill_key = ?').run(state, settled_via, bill_key);
 
+/**
+ * ⚠️ 12 v1.6 (QA 2026-12-21, R3-24): Σ the units of a JSON `[{ order_item_id, units }]` (the first `?`) leaving out the
+ * key's charge line (`delivery_keys.charge_line_id` of the bill key `keyExpr`; no key → every line counts). A SQL scalar.
+ */
+const FOOD_UNITS = (keyExpr: string) => `(SELECT COALESCE(SUM(json_extract(j.value, '$.units')), 0) FROM json_each(?) j
+  WHERE json_extract(j.value, '$.order_item_id') IS NOT (SELECT k.charge_line_id FROM delivery_keys k WHERE k.bill_key = ${keyExpr}))`;
+const linesJson = (lines: ReadonlyArray<{ order_item_id: string; units: number }>) => JSON.stringify(lines.map((l) => ({ order_item_id: l.order_item_id, units: l.units })));
+
 /** §3.2: WAITING / CAME_BACK and every order of the key cancelled → CANCELLED. */
 function cancelIfAllCancelled(tx: Database.Database, bill_key: string): void {
   const key = keyOf(tx, bill_key);
@@ -122,7 +130,7 @@ function cancelIfAllCancelled(tx: Database.Database, bill_key: string): void {
   if (r.n > 0 && r.c === r.n) setState(tx, bill_key, 'cancelled');
 }
 
-/** §3.2 (H4-m3): WAITING / CAME_BACK, paid, and every live sale invoice fully returned (by units) → CANCELLED. */
+/** §3.2 (H4-m3): WAITING / CAME_BACK, paid, and every live sale invoice fully returned (by food units, ⚠️ v1.6 R3-24) → CANCELLED. */
 function cancelIfFullyReturned(tx: Database.Database, bill_key: string): void {
   const key = keyOf(tx, bill_key);
   if (key === undefined || (key.state !== 'waiting' && key.state !== 'came_back') || !isPaid(tx, bill_key)) return;
@@ -170,8 +178,12 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
       const p = event.payload as InvoiceIssuedPayload;
       const bill = tx.prepare('SELECT bill_key FROM delivery_bills WHERE bill_id = ?').get(p.bill_id) as { bill_key: string } | undefined;
       if (bill === undefined) return;
-      const units = p.lines.reduce((s, l) => s + l.units, 0);
-      tx.prepare('INSERT OR IGNORE INTO delivery_invoices (invoice_id, bill_key, total_minor, units_total) VALUES (?, ?, ?, ?)').run(p.invoice_id, bill.bill_key, p.total_minor, units);
+      // ⚠️ 12 v1.6 (QA R3-24): the FOOD units only — the key's charge line is not counted, so a delivery whose food is all
+      // returned is CANCELLED like a whole-bill refund (the charge line itself is untouched); same 1 statement
+      tx.prepare(
+        `INSERT OR IGNORE INTO delivery_invoices (invoice_id, bill_key, total_minor, units_total)
+         SELECT ?, ?, ?, ${FOOD_UNITS('?')}`,
+      ).run(p.invoice_id, bill.bill_key, p.total_minor, linesJson(p.lines), bill.bill_key);
       return;
     }
     case 'InvoiceCredited': {
@@ -182,10 +194,10 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
     }
     case 'ItemsReturned': {
       const p = event.payload as ItemsReturnedPayload;
-      const units = p.lines.reduce((s, l) => s + l.units, 0);
+      // ⚠️ 12 v1.6 (QA R3-24): the food units returned (the charge line not counted, as units_total)
       const row = tx
-        .prepare('UPDATE delivery_invoices SET units_returned = units_returned + ?, returned_minor = returned_minor + ? WHERE invoice_id = ? RETURNING bill_key')
-        .get(units, p.credit_minor, p.invoice_id) as { bill_key: string } | undefined;
+        .prepare(`UPDATE delivery_invoices SET units_returned = units_returned + ${FOOD_UNITS('delivery_invoices.bill_key')}, returned_minor = returned_minor + ? WHERE invoice_id = ? RETURNING bill_key`)
+        .get(linesJson(p.lines), p.credit_minor, p.invoice_id) as { bill_key: string } | undefined;
       if (row !== undefined) cancelIfFullyReturned(tx, row.bill_key);
       return;
     }
