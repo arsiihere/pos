@@ -7,6 +7,7 @@ import type {
   FiscalSaleInvoiceFields,
 } from './fiscal-snapshot.js';
 import { isFiscalized } from './fiscal-snapshot.js';
+import type { ShiftRiderMoney } from './shift-cash.js';
 import { groupByPartOf } from '../kds.js';
 import type { PAYMENT_CLASSES } from './types.js';
 
@@ -1409,7 +1410,7 @@ export interface ShiftReportDocInput {
   variance_minor: number | null;
   not_received_minor: number;
   /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 §4.3 BL-4, H4-m8): the shift's rider money; absent = none */
-  rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number } | undefined;
+  rider?: ShiftRiderMoney | undefined;
   /** ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 "also on the shift paper"): the delivery charges of the sale invoices paid
    *  into this shift — a memo on its own line after the count (inside the takings above, never a cash move); absent / 0 = none */
   delivery_charge_minor?: number | undefined;
@@ -1437,9 +1438,11 @@ export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext
     ...(s.petty_in_minor > 0 ? row('Petty cash in', m(s.petty_in_minor)) : []),
     ...(s.petty_out_minor > 0 ? row('Petty cash out', m(-s.petty_out_minor)) : []),
     ...(s.cash_to_safe_minor > 0 ? row('Cash to safe', m(-s.cash_to_safe_minor)) : []),
-    // ⚠️ 05 v1.0.102 DZ-5: the rider money, so the paper adds up (H4-m8); never shown as "Advances returned"
-    ...((s.rider?.floats_out_minor ?? 0) > 0 ? row('Rider floats out', m(-s.rider!.floats_out_minor)) : []),
-    ...((s.rider?.cash_back_minor ?? 0) !== 0 ? row('Rider cash back', m(s.rider!.cash_back_minor)) : []),
+    // ⚠️ 05 v1.0.102 DZ-5: the rider money, so the paper adds up (H4-m8); never shown as "Advances returned".
+    // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): gross — Change money out / back, Rider short, Rider extra (an older view: DZ-5's
+    // net "Rider cash back"); − out + back − short + extra = DZ-5's − floats out + cash back, so Expected is unchanged
+    ...((s.rider?.floats_out_minor ?? 0) > 0 ? row('Change money out', m(-s.rider!.floats_out_minor)) : []),
+    ...riderSumLines(s.rider).flatMap(([label, v]) => row(label, m(v))),
     ...((s.rider?.short_repaid_minor ?? 0) > 0 ? row('Rider short repaid', m(s.rider!.short_repaid_minor)) : []),
     ...((s.advances_returned_minor ?? 0) !== 0 ? row('Advances returned', m(s.advances_returned_minor!)) : []), // ⚠️ QA13-11
     { rule: true },
@@ -1449,7 +1452,33 @@ export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext
     ...(s.not_received_minor > 0 ? row('Wallet not received', m(-s.not_received_minor)) : []),
     // ⚠️ 05 DZ-7 (owner D-4 2026-12-21, 12 v1.6 R-2): the shift's delivery charges, their own line behind a rule (a memo:
     // already inside the takings, so the cash sums above never take it)
-    ...((s.delivery_charge_minor ?? 0) !== 0 ? [{ rule: true } as const, ...row('Delivery charges', m(s.delivery_charge_minor!))] : []),
+    // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): the riders' memo lines with it (never in Expected): handed in = for bills + back − short + extra
+    ...memo([...riderMemoLines(s.rider).flatMap(([label, v]) => row(label, m(v))), ...((s.delivery_charge_minor ?? 0) !== 0 ? row('Delivery charges', m(s.delivery_charge_minor!)) : [])]),
   ];
   return { width_cols: cols, blocks };
+}
+
+const memo = (lines: DocBlock[]): DocBlock[] => (lines.length === 0 ? [] : [{ rule: true }, ...lines]);
+
+/** ⚠️ 05 v1.0.103 DZ-8: the rider lines inside the paper's sum (between Change money out and Rider short repaid). */
+function riderSumLines(r: ShiftRiderMoney | undefined): Array<[string, number]> {
+  if (r === undefined) return [];
+  if (r.floats_back_minor === undefined) return r.cash_back_minor !== 0 ? [['Rider cash back', r.cash_back_minor]] : []; // an older view (DZ-5)
+  const lines: Array<[string, number]> = [
+    ['Change money back', r.floats_back_minor],
+    ['Rider short', -(r.short_minor ?? 0)],
+    ['Rider extra', r.extra_minor ?? 0],
+  ];
+  return lines.filter(([, v]) => v !== 0);
+}
+
+/** ⚠️ 05 v1.0.103 DZ-8: the rider memo lines (after the count's lines, never in Expected). */
+function riderMemoLines(r: ShiftRiderMoney | undefined): Array<[string, number]> {
+  if (r?.handed_in_minor === undefined) return [];
+  const lines: Array<[string, number]> = [
+    ['Riders handed in', r.handed_in_minor],
+    ['  For bills, in Cash taken', r.handed_in_minor - r.cash_back_minor],
+    ['Rider short written off', r.written_off_minor ?? 0],
+  ];
+  return lines.filter(([, v]) => v !== 0);
 }

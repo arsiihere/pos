@@ -19,7 +19,29 @@ export interface ShiftCashInput {
   expected_minor: number | null;
   /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 BL-4, H4-m8): the shift's rider money — floats out (−), settle cash back and short
    *  repaid (+); taken out of the advances residue so rider money is never shown as "Advances returned" */
-  rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number } | undefined;
+  rider?: ShiftRiderMoney | undefined;
+}
+
+/** ⚠️ 05 v1.0.102 DZ-5 + ⚠️ 05 v1.0.103 DZ-8 (owner D-13 2026-12-21, QA R3-19 (1)(2)): a shift's rider money.
+ *  DZ-8's fields are optional (an older hub's view has none). Per settle `given = (should − float) + float − short + extra`
+ *  and `drawer_delta = float − short + extra`, so: handed_in = for bills (already in Cash taken) + floats_back − short +
+ *  extra, and cash_back (Σ drawer_delta) = floats_back − short + extra = handed_in − for bills. Expected uses cash_back
+ *  only, as before; written_off is a memo (it moves no cash). */
+export interface ShiftRiderMoney {
+  floats_out_minor: number;
+  /** Σ RiderSettled.drawer_delta_minor settled into the shift */
+  cash_back_minor: number;
+  short_repaid_minor: number;
+  /** DZ-8: Σ given_minor of the settles into the shift (gross: all the cash the riders handed in) */
+  handed_in_minor?: number | undefined;
+  /** DZ-8: Σ float_minor of those settles (change money back) */
+  floats_back_minor?: number | undefined;
+  /** DZ-8: Σ short_minor of those settles */
+  short_minor?: number | undefined;
+  /** DZ-8: Σ extra_minor of those settles */
+  extra_minor?: number | undefined;
+  /** DZ-8: those settles' shorts lost — approved as a loss, or booked as owed and later written off */
+  written_off_minor?: number | undefined;
 }
 
 export interface ShiftCashLines {

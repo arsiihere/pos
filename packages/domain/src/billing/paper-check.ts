@@ -4,7 +4,8 @@
 // "Cash taken 3,530" with "Expected cash 9,020" on the same slip) fails here. Pure; no I/O.
 //
 // Rules per paper (an amount is read as printed: "1,234", "-0.50", "+0.40", "Rs 6,624"; paise kept):
-// - receipt / credit note / check bill: Σ item rows = "Items" (none → the items are the total); "Items" + every row
+// - receipt / credit note / check bill: Σ item rows = "Items" (+ the receipt's "Delivery charge" row under it, 05
+//   v1.0.103 D-15) (none → the items are the total); "Items" + every row
 //   between it and the total (discount, service charge, tax rows, rounding, as signed on the paper) = the total
 //   ("TOTAL", "TOTAL CREDIT", the check bill's first method "CASH"); a check bill's "Already paid" + "Remaining
 //   payable" = its total. A receipt's payments ("<mode> given" − "Change", each other method, "<mode> refund", "Already
@@ -119,7 +120,9 @@ function billPaper(kind: 'receipt' | 'credit_note' | 'check_bill', rows: Row[][]
   const itemsRow = totals[0]?.label === 'Items' ? totals[0] : undefined;
   if (itemsRow === undefined) c.eq('items = the total', items, total);
   else {
-    c.eq('items = "Items"', items, itemsRow);
+    // ⚠️ 05 v1.0.103 D-15 (owner D-15): a receipt's "Delivery charge" row right under Items — the charge line is an item row
+    const charge = totals[1]?.label === 'Delivery charge' ? (totals[1].amount ?? null) : null;
+    c.eq('items = "Items"', items, charge === null ? itemsRow : (itemsRow.amount ?? 0) + charge);
     c.eq('"Items" + discount, service charge, tax, rounding = the total', totals.slice(0, totalAt).filter((r) => r.amount !== null), total);
   }
   if (kind === 'check_bill') {
@@ -149,11 +152,18 @@ function shiftPaper(all: Row[], c: Checker): void {
   const opening = get('Opening cash');
   if (expected !== undefined && opening !== undefined) {
     const cash = net ?? taken;
-    const moves = ['Petty cash in', 'Petty cash out', 'Cash to safe', 'Advances returned'].flatMap((l) => get(l) ?? []);
+    // ⚠️ 05 v1.0.102 DZ-5 / ⚠️ 05 v1.0.103 DZ-8 (owner D-13): the rider lines inside the sum (the memo lines below never are)
+    const moves = ['Petty cash in', 'Petty cash out', 'Cash to safe', 'Change money out', 'Change money back', 'Rider short', 'Rider extra', 'Rider cash back', 'Rider short repaid', 'Advances returned'].flatMap((l) => get(l) ?? []);
     c.eq('"Opening cash" + net cash + petty + cash to safe = "Expected cash"', [opening, ...(cash === undefined ? [] : [cash]), ...moves], expected);
     const counted = get('Counted');
     const diff = get('Difference');
     if (counted !== undefined && diff !== undefined) c.eq('"Counted" − "Expected cash" = "Difference"', [counted, -expected.amount!], diff);
+  }
+  // ⚠️ 05 v1.0.103 DZ-8: what the riders handed in = for bills (in Cash taken) + change money back − short + extra
+  const handedIn = get('Riders handed in');
+  if (handedIn !== undefined) {
+    const parts = [find(all, /^For bills/), ...['Change money back', 'Rider short', 'Rider extra'].map(get)].flatMap((r) => r ?? []);
+    c.eq('"For bills" + "Change money back" + "Rider short" + "Rider extra" = "Riders handed in"', parts, handedIn);
   }
 }
 
