@@ -23,7 +23,7 @@
 import { deliveryReport } from './delivery-report.js';
 import { heldItems, kitchenOpen, unbilledOrders, type HeldBill, type KitchenOpen, type UnbilledOrder } from '../lanes/day-close.js';
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
-import { buildReport, DomainError, type ReportDeliveryOpen, type ReportDocInput, type ReportInput, type ReportWarning } from '@pos/domain';
+import { buildReport, creditDeliveryChargeMinor, DomainError, type ReportDeliveryOpen, type ReportDocInput, type ReportInput, type ReportWarning } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -753,7 +753,10 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const desk = deskReport(ctx.db, ctx.branchConfig, { day: day.business_date, opened_at: day.opened_at }); // 10
   // ⚠️ 05 v1.0.102 DZ-1: RIDERS and DELIVERY OPEN (0 statements without a delivery block, else 4)
   const delivery = deliveryReport(ctx.db, ctx.branchConfig, { business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.now });
-  const report: ReportDocInput = { ...buildReport(input, warn === undefined ? undefined : { warn }), ...desk, ...delivery };
+  const built = buildReport(input, warn === undefined ? undefined : { warn });
+  // ⚠️ 12 v1.6 (QA R3-13, owner D-16): the X's credit notes' delivery charges (statement 1's column; +0), absent when 0
+  const creditCharge = creditDeliveryChargeMinor(input);
+  const report: ReportDocInput = { ...built, ...(creditCharge === 0 ? {} : { credits: { ...built.credits, delivery_charge_minor: creditCharge } }), ...desk, ...delivery };
   const staff_names = staffNamesOf(ctx.db, reportStaffIds(report)); // 11
   const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
   const waiting = ctx.db.prepare(WAITING).all() as XWaitingRequest[]; // 13 ⚠️ 05 v1.0.54 QA5-9

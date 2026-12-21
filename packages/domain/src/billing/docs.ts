@@ -1030,7 +1030,14 @@ export interface ReportDocInput {
      */
     by_fiscal?: { authority: string; sent: ReportFiscalKind; system_only: ReportFiscalKind; sent_later?: ReportFiscalKind };
   };
-  credits: { count: number; value_minor: number; by_reason: ReadonlyArray<{ reason_code: string; count: number; value_minor: number }> };
+  credits: {
+    count: number;
+    value_minor: number;
+    by_reason: ReadonlyArray<{ reason_code: string; count: number; value_minor: number }>;
+    /** ⚠️ 12 v1.6 (QA R3-13, owner D-16): the X only — Σ the delivery-charge lines of its counted credit notes (a reopen's,
+     *  a refunded return's), so Today so far nets the charges as "Sales after returns"; absent = none / a Z (R29 additive) */
+    delivery_charge_minor?: number | undefined;
+  };
   /** net = sales − credits, as given. */
   net_after_credits_minor: number;
   payments_by_mode: ReadonlyArray<{ mode_name: string; in_minor: number; out_minor: number; change_minor: number }>;

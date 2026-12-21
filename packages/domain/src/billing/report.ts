@@ -245,6 +245,16 @@ function forwardBills<K extends 'brought_bills' | 'carried_bills'>(key: K, rows:
   return { [key]: { count, amount_minor: int(rows.reduce((a, r) => a + r.amount_minor, 0), 'carried bills') } } as Partial<Record<K, ReportForwardBills>>;
 }
 
+/**
+ * ⚠️ 12 v1.6 (QA 2026-12-21, owner D-16 → R3-13): Σ the delivery-charge lines of the input's credit invoices (DZ-7's
+ * `delivery_charge_minor` on a credit note: a reopen's carries the charge line, a whole-bill return's too, a food-only
+ * return's none). The X adds it as `credits.delivery_charge_minor` so Today so far's "Delivery charges" is net, next to
+ * "Sales after returns" (a reopened bill's charge once, a refunded one out). Not in the Z (`ZReportIssued` unchanged).
+ */
+export function creditDeliveryChargeMinor(input: Pick<ReportInput, 'invoices'>): number {
+  return sum(input.invoices.filter((i) => i.series === 'credit').map((i) => i.delivery_charge_minor ?? 0), 'delivery_charge_minor');
+}
+
 export function buildReport(input: ReportInput, opts?: BuildReportOptions): ReportDocInput {
   const sales = input.invoices.filter((i) => i.series === 'sale');
   const credits = input.invoices.filter((i) => i.series === 'credit');

@@ -386,3 +386,47 @@ describe('[05 v1.0.103 D-19, owner D-19] return-voids out of Voids; a Returns li
     expect((after.body.data as { returns?: unknown }).returns).toEqual({ count: 1, amount_minor: credit, approvers: [{ staff_id: 'S_MGR', name: paid.staff_names['S_MGR'] }] });
   });
 });
+
+// ⚠️ 12 v1.6 (QA 2026-12-21, owner D-16 → R3-13): Today so far's "Delivery charges" is net, next to "Sales after returns":
+// the X's sale-invoice charges less its counted credit notes' charges (`credits.delivery_charge_minor`). QA's D4 was
+// counted twice after its reopen (S000015, then S000017) and D5's refunded charge stayed in.
+describe('[12 v1.6 D-16; QA R3-13] the X carries the credit notes\' delivery charges', () => {
+  const xr = async () => {
+    const r = await h.query(h.who('S_MGR'), 'x-report', {});
+    expect(r.status, r.raw).toBe(200);
+    return (r.body.data as { report: ReportDocInput }).report;
+  };
+  const billOf = (invoice_id: string) => db().prepare('SELECT bill_id FROM invoices WHERE invoice_id = ?').pluck().get(invoice_id) as string;
+
+  it('a reopen, then the new close: the charge on two sale invoices and one credit note — net once', async () => {
+    const d = await paidClosed();
+    const total = db().prepare('SELECT total_minor FROM invoices WHERE invoice_id = ?').pluck().get(d.invoice_id) as number;
+    ok(await h.call(h.who('S_MGR'), 'ReopenBill', { bill_id: billOf(d.invoice_id), reason_code: 'wrong_item_billed' }));
+    ok(await h.call(dispatcher(), 'CloseSplit', { bill_ref: { order_id: d.order_id }, split_no: 1, expected_total_minor: total }));
+    const r = await xr();
+    expect(r.sales.delivery_charge_minor).toBe(20_000); // the sales section stays over the sale invoices (R-83 (1))
+    expect(r.credits.delivery_charge_minor).toBe(10_000);
+  });
+
+  it('a whole-bill refund: its credit note\'s charge is on the credits side once the refund is recorded (R2-Q2), none before', async () => {
+    const d = await paidClosed();
+    const approved = ok(await answerAs(pendingOf(ok(await returnAll(d.invoice_id, 'delivery_cancelled'))), 'approve'));
+    const owed = await xr();
+    expect(owed.sales.delivery_charge_minor).toBe(10_000);
+    expect('delivery_charge_minor' in owed.credits).toBe(false);
+    const return_id = (approved.events.find((e) => e.event_type === 'ItemsReturned')!.payload as { return_id: string }).return_id;
+    ok(await h.call(dispatcher(), 'RecordReturnRefund', { return_id }));
+    const refunded = await xr();
+    expect(refunded.credits.delivery_charge_minor).toBe(10_000);
+  });
+
+  it('a food-only return leaves the charge out of the credits side', async () => {
+    const d = await paidClosed({ adds: true });
+    const approved = ok(await answerAs(pendingOf(ok(await h.call(dispatcher(), 'ReturnFromInvoice', { invoice_id: d.invoice_id, lines: [{ order_item_id: d.add!.line, units: 1 }], reason_code: 'cold' }))), 'approve'));
+    const return_id = (approved.events.find((e) => e.event_type === 'ItemsReturned')!.payload as { return_id: string }).return_id;
+    ok(await h.call(dispatcher(), 'RecordReturnRefund', { return_id }));
+    const r = await xr();
+    expect(r.credits.count).toBe(1);
+    expect('delivery_charge_minor' in r.credits).toBe(false);
+  });
+});
