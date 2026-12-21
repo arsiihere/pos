@@ -1,3 +1,4 @@
+import { timeText } from '../../../../alerts/labels';
 import type { BranchConfig } from '@pos/events';
 import { aBranchConfig } from '@pos/events/testing';
 import { act } from 'react';
@@ -285,6 +286,31 @@ describe('[12 v1.4 §8] the delivery order screen', () => {
     expect(h.queries).toContain(`/queries/bill?order_id=${order_id}`);
     expect(m.container.querySelector('[role="dialog"][aria-label="Take payment"]')).not.toBeNull();
     expect(m.text(), 'no Sent dialog whose Done leaves the screen').not.toContain('D40 sent');
+    m.unmount();
+  });
+
+  it('[12 v1.6 (QA) R3-07 (4)] the pay-first panel says when the food is READY (the hub\'s stored ready time), not the door time', async () => {
+    const READY = T + 30 * 60_000;
+    const h = harness({ answer: async (p) => ({ status: 'sent', result: { order_id: p.order_id, token: 40, groups: [], lines: [], ready_at_ms: READY, delivery: { token_label: 'D40', charge_minor: 10_000, promised_at: T + HOUR, address_saved: true } } }) as Answer });
+    (h.shell as unknown as { permissions: { allowed: (x: string) => boolean } }).permissions.allowed = (x) => x === 'take-payment';
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    m.click(m.container.querySelector<HTMLElement>('input[name="delivery_address"]')!);
+    typeIn(m.container.querySelector('select[name="delivery_area"]'), 'A1');
+    typeIn(m.container.querySelector('input[name="delivery_address_text"]'), 'House 9, Lane 2');
+    m.click(m.buttons().find((b) => (b.textContent ?? '').trim() === 'Pay first')!);
+    await flush();
+    m.click(m.buttons().find((b) => (b.textContent ?? '').includes('Send & pay'))!);
+    await flush();
+    await tick();
+    const panel = m.container.querySelector('[role="dialog"][aria-label="Take payment"]');
+    const off = (h.shell as unknown as { clock: { utcOffsetMs: number } }).clock.utcOffsetMs;
+    expect(panel?.textContent).toContain(timeText(READY, off));
+    expect(panel?.textContent).not.toContain(timeText(T + HOUR, off));
     m.unmount();
   });
 });

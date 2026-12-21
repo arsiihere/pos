@@ -1516,7 +1516,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       sending.current = false;
       setSend(null);
       setCart(EMPTY_CART);
-      setPay({ order_id: payload.order_id, ident: r?.delivery?.token_label ?? null, name: payload.delivery?.customer_name ?? null, promise_ms: r?.delivery?.promised_at ?? null, send_and_pay: true });
+      setPay({ order_id: payload.order_id, ident: r?.delivery?.token_label ?? null, name: payload.delivery?.customer_name ?? null, promise_ms: r === undefined ? null : storedReadyOf(r), send_and_pay: true }); // ⚠️ 12 v1.6 (QA) R3-07 (4): the food's ready time (the panel says "ready"), not the door time
       shellRef.current.toasts.show({ text: fill(t('dl.sent'), { d: r?.delivery?.token_label ?? t('order.delivery') }), tone: 'ok' });
       return;
     }
