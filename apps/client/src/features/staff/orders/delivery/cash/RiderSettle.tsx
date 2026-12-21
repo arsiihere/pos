@@ -364,8 +364,9 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                 {phase.k === 'count' && verdict.kind === 'short' ? (
                   t('ds.ask')
                 ) : plainFinal(finals) ? (
-                  // ⚠️ 05 FB-8 (owner D-12 2026-12-21; QA R3-16): no adapter → "Final bill", the count small
-                  <FinalBillLabel sub={fill(t('ds.settle_n'), { n: String(r.deliveries.length) })} />
+                  // ⚠️ 05 FB-8 (owner D-12 2026-12-21; QA R3-16): no adapter → Final bill, the count small; ⚠️ 12 v1.6 (owner
+                  // minor R3-25): action first, "Settle · Final bill"
+                  <FinalBillLabel main={t('ds.settle_final')} sub={fill(t(r.deliveries.length === 1 ? 'ds.orders_one' : 'ds.orders_n'), { n: String(r.deliveries.length) })} />
                 ) : (
                   fill(t('ds.settle_n'), { n: String(r.deliveries.length) })
                 )}

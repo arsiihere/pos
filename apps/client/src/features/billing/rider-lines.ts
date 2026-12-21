@@ -1,4 +1,4 @@
-import type { ReportRider } from '@pos/domain';
+import type { ReportRider, ShiftRiderMoney } from '@pos/domain';
 import type { MessageKey } from '../../i18n/en';
 
 /** ⚠️ 05 v1.0.102 DZ-4 (12 v1.6 QA R3-13 (2), R3-19 (3)): one rider's money lines in the paper's order, zero lines left
@@ -18,4 +18,34 @@ export function riderMoneyLines(x: ReportRider): Array<{ key: MessageKey; minor:
   )
     .filter(([, v]) => v !== 0)
     .map(([key, minor]) => ({ key, minor }));
+}
+
+/** ⚠️ 05 v1.0.103 DZ-8 (owner D-13, 12 v1.6 QA R3-19 (1)(2)): a shift's rider money lines in the sum before Expected —
+ *  gross Change money out / back, Rider short / extra (an older hub's view without them: DZ-5's net "Rider cash back"),
+ *  Rider short repaid; zero lines left out. The redrawn close (ShiftClose) and the shift page (ShiftScreen) read it. */
+export function shiftRiderSumLines(rider: ShiftRiderMoney | undefined): Array<readonly [MessageKey, number]> {
+  if (rider === undefined) return [];
+  const back: Array<readonly [MessageKey, number]> =
+    rider.floats_back_minor === undefined
+      ? [['desk.sm4.rider_back', rider.cash_back_minor]]
+      : [
+          ['desk.sm4.rider_floats_back', rider.floats_back_minor],
+          ['desk.sm4.rider_short', -(rider.short_minor ?? 0)],
+          ['desk.sm4.rider_extra', rider.extra_minor ?? 0],
+        ];
+  return [['desk.sm4.rider_out', -rider.floats_out_minor] as const, ...back, ['desk.sm4.rider_repaid', rider.short_repaid_minor] as const].filter(([, v]) => v !== 0);
+}
+
+/** ⚠️ 05 v1.0.103 DZ-8 (owner D-13) + owner D-16: the shift's memo lines after Difference, never in Expected — Riders
+ *  handed in (= for bills + change money back − short + extra), For bills, Rider short written off, Delivery charges. */
+export function shiftRiderMemoLines(rider: ShiftRiderMoney | undefined, delivery_charge_minor: number | undefined): Array<readonly [MessageKey, number]> {
+  const lines: Array<readonly [MessageKey, number]> =
+    rider?.handed_in_minor === undefined
+      ? []
+      : [
+          ['desk.sm4.riders_handed_in', rider.handed_in_minor],
+          ['desk.sm4.rider_for_bills', rider.handed_in_minor - rider.cash_back_minor],
+          ['desk.sm4.rider_written_off', rider.written_off_minor ?? 0],
+        ];
+  return [...lines, ['billing.report.delivery_charges', delivery_charge_minor ?? 0] as const].filter(([, v]) => v !== 0);
 }

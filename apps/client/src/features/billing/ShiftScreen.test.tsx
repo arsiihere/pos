@@ -477,6 +477,62 @@ describe('[05 §6.16, §3.7; E2E E-5] the cash line after the count', () => {
   });
 });
 
+// ⚠️ 12 v1.6 (QA 2026-12-21, owner D-13 → R3-19 (1)(2) reopened): QA closed Usman's shift as Hamza (a manager, from
+// Shifts: `#/shift/<id>` → this page, never the redrawn ShiftClose) and saw no rider lines. The D-13 sum and memo lines
+// show here too, from the hub's view after the count (B23: the view sends `rider` only once counted).
+describe('[12 v1.6 D-13, QA R3-19] another person\'s shift close shows the riders\' money lines', () => {
+  // QA build 11d6facba: D7 (1,690 COD) sent with Owais + change money Rs 5,000; Owais handed in 6,690
+  const RIDER = { floats_out_minor: 500_000, cash_back_minor: 500_000, short_repaid_minor: 0, handed_in_minor: 669_000, floats_back_minor: 500_000, short_minor: 0, extra_minor: 0, written_off_minor: 0 };
+  const cash = { mode_id: 'cash', mode_name: 'Cash', payment_class: 'cash' as const, in_minor: 411_000, out_minor: 87_000, change_minor: 0, payments_count: 5, by: [] };
+  const rows = (v: Mounted) => [...v.container.querySelectorAll('[data-shift-rider] .b5-rr')].map((d) => `${d.textContent}${d.hasAttribute('data-memo') ? ' (memo)' : ''}`);
+  it('Hamza counts Usman\'s shift (shift_id): after the count, Change money out / back and the memo lines Riders handed in, For bills, Delivery charges', async () => {
+    const closed = view({ staff_name: 'Usman', state: 'closed', takings: [cash], petty: [], open_advances_minor: 0, counted_minor: 2_296_000, expected_minor: 2_296_000, variance_minor: 0, rider: RIDER, delivery_charge_minor: 15_000 });
+    const s = setup({
+      views: [{ ok: true, data: view({ staff_name: 'Usman', petty: [], open_advances_minor: 0 }) }, { ok: true, data: closed }],
+      answers: [{ ok: true, data: { shift_id: 'SH7', closed: true, expected_minor: 2_296_000, variance_minor: 0, sign_off: null, closed_requests: [] } }],
+    });
+    const v = await show(s, 'SH7');
+    expect(v.container.querySelector('[data-shift-rider]')).toBeNull(); // B23: nothing before the count
+    typeIn(field(v, 'Cash counted'), '22960');
+    await flush();
+    await confirmClose(v);
+    expect([...v.container.querySelectorAll('.b5-res > div')].map((d) => d.textContent)).toEqual(['ExpectedRs 22,960', 'CountedRs 22,960', 'Cash differenceExact']);
+    expect(rows(v)).toEqual(['Change money out-Rs 5,000', 'Change money backRs 5,000', 'Riders handed inRs 6,690 (memo)', 'For bills, in Cash takenRs 1,690 (memo)', 'Delivery chargesRs 150 (memo)']);
+  });
+
+  it('a closed shift read later shows them too; a short and a write-off; an older hub\'s view (no gross fields) its net "Rider cash back"', async () => {
+    const short = { ...RIDER, cash_back_minor: 488_000, handed_in_minor: 657_000, short_minor: 12_000, written_off_minor: 12_000, short_repaid_minor: 3_000 };
+    const v = await show(setup({ views: [{ ok: true, data: view({ state: 'closed', counted_minor: 0, expected_minor: 0, variance_minor: 0, rider: short }) }] }), 'SH7');
+    expect(rows(v)).toEqual([
+      'Change money out-Rs 5,000',
+      'Change money backRs 5,000',
+      'Rider short-Rs 120',
+      'Rider short repaidRs 30',
+      'Riders handed inRs 6,570 (memo)',
+      'For bills, in Cash takenRs 1,690 (memo)',
+      'Rider short written offRs 120 (memo)',
+    ]);
+    v.unmount();
+    m = null;
+    const old = await show(setup({ views: [{ ok: true, data: view({ state: 'closed', counted_minor: 0, expected_minor: 0, variance_minor: 0, rider: { floats_out_minor: 500_000, cash_back_minor: 488_000, short_repaid_minor: 0 } }) }] }), 'SH7');
+    expect(rows(old)).toEqual(['Change money out-Rs 5,000', 'Rider cash backRs 4,880']);
+  });
+});
+
+// ⚠️ 12 v1.6 (owner minor R3-25): a card row of refunds only is not "payments"
+describe('[12 v1.6 R3-25] a card / online row of refunds only reads "refunds"', () => {
+  it('Card · 2 refunds · -Rs 1,300; a row with money in keeps "payments"; one refund "1 refund"', async () => {
+    const card = { mode_id: 'card', mode_name: 'Card', payment_class: 'digital' as const, in_minor: 0, out_minor: 130_000, change_minor: 0, payments_count: 2, by: [] };
+    const jazz = { mode_id: 'jazz', mode_name: 'JazzCash', payment_class: 'digital' as const, in_minor: 0, out_minor: 40_000, change_minor: 0, payments_count: 1, by: [] };
+    const mixed = { mode_id: 'easy', mode_name: 'Easypaisa', payment_class: 'digital' as const, in_minor: 90_000, out_minor: 40_000, change_minor: 0, payments_count: 2, by: [] };
+    const v = await show(setup({ views: [{ ok: true, data: view({ takings: [card, jazz, mixed], petty: [] }) }] }));
+    const row = (name: string) => [...v.container.querySelectorAll('.b5-tk')].find((r) => r.querySelector('b')?.textContent === name)!.textContent;
+    expect(row('Card')).toBe('Card2 refunds-Rs 1,300');
+    expect(row('JazzCash')).toBe('JazzCash1 refund-Rs 400');
+    expect(row('Easypaisa')).toBe('Easypaisa2 paymentsRs 500');
+  });
+});
+
 describe('[05 §6.18] close without counting (frame ShiftSkip)', () => {
   it('without skip-blind-count the button is not there', async () => {
     const v = await show(setup());

@@ -2,9 +2,10 @@ import { shiftCashLines } from '@pos/domain';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { HubError } from '../../../api/hub-admin';
 import { t } from '../../../i18n';
-import { fill, type MessageKey } from '../../../i18n/en';
+import { fill } from '../../../i18n/en';
 import type { CountShiftResult, HandoverCountResult } from '../../billing/contracts';
 import { billingErrorKey } from '../../billing/errors';
+import { shiftRiderMemoLines, shiftRiderSumLines } from '../../billing/rider-lines';
 import { Chip, Ico, Kbd, Money, Num, Rs, Tm, off } from '../parts';
 import { DtText, TText, dt, type DeskKey } from '../i18n';
 import { clockText, COUNT_NOTES, minorOf, money } from '../format';
@@ -567,9 +568,7 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
                 // ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 QA R3-13 (1)): rider money as its own lines, never "Advances returned"
                 // ⚠️ 05 v1.0.103 DZ-8 (owner D-13, QA R3-19 (1)(2)): gross — Change money out / back, Rider short / extra (an
                 // older hub's view: DZ-5's net "Rider cash back"); the same sum, so Expected is unchanged
-                ...(rider !== undefined && rider.floats_out_minor !== 0 ? ([['desk.sm4.rider_out', -rider.floats_out_minor]] as const) : []),
-                ...(rider === undefined ? [] : rider.floats_back_minor === undefined ? (rider.cash_back_minor !== 0 ? ([['desk.sm4.rider_back', rider.cash_back_minor]] as const) : []) : ([['desk.sm4.rider_floats_back', rider.floats_back_minor], ['desk.sm4.rider_short', -(rider.short_minor ?? 0)], ['desk.sm4.rider_extra', rider.extra_minor ?? 0]] as const).filter(([, v]) => v !== 0)),
-                ...(rider !== undefined && rider.short_repaid_minor !== 0 ? ([['desk.sm4.rider_repaid', rider.short_repaid_minor]] as const) : []),
+                ...shiftRiderSumLines(rider),
                 ...(lines.advances_returned_minor !== 0 ? ([['desk.sm4.advances_returned', lines.advances_returned_minor]] as const) : []),
                 ['desk.sm4.expected', r.expected_minor],
                 ['desk.sm4.counted', counted],
@@ -583,7 +582,7 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
             ))}
             {/* ⚠️ 05 v1.0.103 DZ-8 (owner D-13) + owner D-16: memo lines, never in Expected — what the riders handed in (= for
                 bills + change money back − short + extra), the shift's rider shorts lost, the delivery charges (05 DZ-7) */}
-            {memoLines(rider, after?.delivery_charge_minor).map(([k, m]) => (
+            {shiftRiderMemoLines(rider, after?.delivery_charge_minor).map(([k, m]) => (
               <div key={k} className="dk-kv muted" data-memo>
                 {t(k)}
                 <Money m={m} />
@@ -639,17 +638,4 @@ function errText(e: HubError): string {
   if (e.code === 'BUSINESS_DAY_NOT_OPEN') return t('billing.shift.day_not_open');
   if (e.code === 'PERMISSION_DENIED' && e.details['reason'] === 'skip_not_granted') return t('errors.PERMISSION_DENIED.skip_not_granted');
   return t(billingErrorKey(e.code, e.details));
-}
-
-/** ⚠️ 05 v1.0.103 DZ-8 (owner D-13) + owner D-16: the close screen's memo lines (the paper's, after Difference). */
-function memoLines(rider: DeskShift['rider'], delivery_charge_minor: number | undefined): Array<readonly [MessageKey, number]> {
-  const lines: Array<readonly [MessageKey, number]> =
-    rider?.handed_in_minor === undefined
-      ? []
-      : [
-          ['desk.sm4.riders_handed_in', rider.handed_in_minor],
-          ['desk.sm4.rider_for_bills', rider.handed_in_minor - rider.cash_back_minor],
-          ['desk.sm4.rider_written_off', rider.written_off_minor ?? 0],
-        ];
-  return [...lines, ['billing.report.delivery_charges', delivery_charge_minor ?? 0] as const].filter(([, v]) => v !== 0);
 }

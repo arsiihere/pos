@@ -139,16 +139,17 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
     expect(q('[data-settle-done]')!.textContent).toContain('Faisal is settled');
   });
 
-  // ⚠️ 12 v1.6 (QA, owner D-12 2026-12-21; R3-16): no tax adapter → the settle button says "Final bill", its count small
-  it('[D-12] no adapter: the Settle button reads "Final bill" with "Settle · 2 orders" small; an adapter keeps "Settle · 2 orders"', async () => {
+  // ⚠️ 12 v1.6 (QA, owner D-12 2026-12-21; R3-16): no tax adapter → the settle button says Final bill, its count small;
+  // ⚠️ 12 v1.6 (owner minor R3-25): action first — "Settle · Final bill", the count small ("2 orders")
+  it('[D-12, R3-25] no adapter: the Settle button reads "Settle · Final bill" with "2 orders" small; an adapter keeps "Settle · 2 orders"', async () => {
     const FC = { available: true, authority: 'PRA', by_order_type: { dine_in: true, takeaway: true, parking: true, delivery: true }, override: 'allowed', no_code_mode_ids: [] };
     for (const fc of [undefined, FC]) {
       m?.unmount();
       await open(harness({ finalChoice: fc }));
       const go = q('[data-settle-go]')!;
       if (fc === undefined) {
-        expect(go.querySelector('[data-final-bill]')!.textContent).toBe('Final bill');
-        expect(go.querySelector('[data-final-sub]')!.textContent).toBe('Settle · 2 orders');
+        expect(go.querySelector('[data-final-bill]')!.textContent).toBe('Settle · Final bill');
+        expect(go.querySelector('[data-final-sub]')!.textContent).toBe('2 orders');
       } else {
         expect(go.querySelector('[data-final-bill]')).toBeNull();
         expect(go.textContent).toBe('Settle · 2 orders');

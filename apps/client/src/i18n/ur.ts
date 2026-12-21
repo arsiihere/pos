@@ -1880,6 +1880,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.shift.digital': 'کارڈ اور آن لائن',
   'billing.shift.digital_sub': 'بینک کی پرچیوں سے ملائیں',
   'billing.shift.payments': '{count} ادائیگیاں',
+  'billing.shift.refunds_one': '1 رقم واپسی', // ⚠️ 12 v1.6 R3-25; Urdu to confirm
+  'billing.shift.refunds': '{count} رقم واپسی', // ⚠️ 12 v1.6 R3-25; Urdu to confirm
   'billing.shift.by': '{name}',
   'billing.shift.by_takeover': '{name} (ٹیک اوور)',
   'billing.shift.cash': 'نقد',
@@ -4539,6 +4541,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ds.title': '{name} کا حساب',
   'ds.only_tap': 'صرف وہی دبائیں جو غلط ہوا',
   'ds.settle_n': 'حساب کریں · {n} آرڈر',
+  'ds.settle_final': 'حساب کریں · فائنل بل', // ⚠️ 12 v1.6 R3-25; Urdu to confirm
+  'ds.orders_one': '1 آرڈر', // ⚠️ 12 v1.6 R3-25; Urdu to confirm
+  'ds.orders_n': '{n} آرڈر', // ⚠️ 12 v1.6 R3-25; Urdu to confirm
   'ds.fix': 'بدلیں',
   'ds.paid_other': 'کسی اور طریقے سے ادا',
   'ds.paid_by': '{mode} سے ادا',

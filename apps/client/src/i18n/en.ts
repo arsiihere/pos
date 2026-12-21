@@ -4433,6 +4433,8 @@ export const en = {
   'billing.shift.float_short': 'starting cash',
   'billing.shift.payments_one': '1 payment',
   'billing.shift.payments': '{count} payments',
+  'billing.shift.refunds_one': '1 refund', // ⚠️ 12 v1.6 (owner minor R3-25): a card / online row of refunds only
+  'billing.shift.refunds': '{count} refunds',
   'billing.shift.digital': 'Card and online',
   'billing.shift.digital_sub': 'Check these against the bank slips',
   'billing.shift.by': 'by {name}',
@@ -6824,6 +6826,9 @@ export const en = {
   'ds.title': 'Settle {name}',
   'ds.only_tap': 'Only tap what went wrong',
   'ds.settle_n': 'Settle · {n} orders',
+  'ds.settle_final': 'Settle · Final bill', // ⚠️ 12 v1.6 (owner minor R3-25): action first (was "Final bill" + small "Settle · n orders")
+  'ds.orders_one': '1 order',
+  'ds.orders_n': '{n} orders',
   'ds.fix': 'Change',
   'ds.paid_other': 'Paid another way',
   'ds.paid_by': 'Paid by {mode}',
