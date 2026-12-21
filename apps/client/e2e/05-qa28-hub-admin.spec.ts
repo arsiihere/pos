@@ -250,15 +250,21 @@ test('[00 v1.21 HP-4] deep links: /, /admin/, /admin/printers and an unknown pag
       ['/admin/printers', /\/admin\/printers\/$/],
       ['/admin/kitchen-screens', /\/admin\/kitchen-screens\/$/],
     ] as const) {
-      await page.goto(`${base}${path}`);
-      await expect(page, path).toHaveURL(lands);
-      expect(await page.content(), path).not.toContain('ROUTE_NOT_FOUND');
+      // ⚠️ D-21 follow-up (CI kiosk timed out at 120 s here on bf4aba550 and 4cc33942c, no assertion failed): each
+      // path is its own step, so a timeout names the step that hung; the checks are unchanged
+      await test.step(`open ${path}`, async () => {
+        await page.goto(`${base}${path}`);
+        await expect(page, path).toHaveURL(lands);
+        expect(await page.content(), path).not.toContain('ROUTE_NOT_FOUND');
+      });
     }
-    const missing = await page.goto(`${base}/admin/nope`);
-    expect(missing?.status()).toBe(404);
-    await expect(page.getByText(EN['notfound.title'])).toBeVisible();
-    expect(await page.content()).not.toContain('ROUTE_NOT_FOUND');
+    await test.step('open /admin/nope', async () => {
+      const missing = await page.goto(`${base}/admin/nope`);
+      expect(missing?.status()).toBe(404);
+      await expect(page.getByText(EN['notfound.title'])).toBeVisible();
+      expect(await page.content()).not.toContain('ROUTE_NOT_FOUND');
+    });
   } finally {
-    await hub.close();
+    await test.step('close the hub', () => hub.close());
   }
 });
