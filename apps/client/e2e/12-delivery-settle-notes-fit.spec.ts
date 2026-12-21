@@ -8,8 +8,7 @@ import { AREAS, d, deliveryFile, ids, keyOf, PEOPLE, Person, placeDelivery, scre
 // whole inside the sheet and 48 px or more. One step on its OWN delivery hub (12-delivery-shared.ts), at the counter:
 // a COD delivery is placed, cooked, dispatched and delivered through commands (the settle sheet's layout is the point),
 // then the cashier opens Cash desk → Riders → Bilal → Settle at each width the counter runs at and measures the sheet.
-// A layout check, no timing asserts. The 1568×711 screenshot is kept at /home/arslan/pos-manual/shots/settle-notes-fit.png
-// when that folder exists (the owner's machine), and attached to the report always.
+// A layout check, no timing asserts. The 1568×711 screenshot is attached to the test report (settle-notes-fit-1568x711).
 // FAIL FIRST: on the base (the default 600 px dialog) the 1568×711 sideways-scroll assert fails.
 
 deliveryFile('kiosk');
@@ -81,8 +80,6 @@ test('[12 v1.6 pre-pilot 4] Settle Bilal → Count notes fits the sheet at 1568�
         await grid.scrollIntoViewIfNeeded();
         const shot = await page.screenshot();
         await testInfo.attach('settle-notes-fit-1568x711', { body: shot, contentType: 'image/png' });
-        const { existsSync, writeFileSync } = await import('node:fs');
-        if (existsSync('/home/arslan/pos-manual/shots')) writeFileSync('/home/arslan/pos-manual/shots/settle-notes-fit.png', shot);
       }
     } finally {
       await s.context.close();
