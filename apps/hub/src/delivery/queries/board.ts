@@ -30,6 +30,8 @@ SELECT k.bill_key, k.root_order_id, k.state, k.area_id, k.area_name, k.pay_plan,
        o.token, o.business_date, o.customer_name, o.phone, o.placed_by, o.placed_at,
        (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'address_text') AS address_text,
        (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'landmark') AS landmark,
+       -- ⚠️ 12 v1.6 (QA, owner 2026-12-21, D-6): the rider note on the Delivery screen too (the slip keeps printing it)
+       (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'note') AS rider_note,
        (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.came_back_id AND t.field = 'came_back_note') AS came_back_note,
        (SELECT COALESCE(SUM(l.units - l.removed_units - l.voided_units), 0) FROM order_lines l JOIN delivery_orders d ON d.order_id = l.order_id
           WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND l.order_item_id <> k.charge_line_id AND l.line_kind IN ('item', 'deal')) AS items_count,
@@ -78,6 +80,7 @@ interface KeyRow {
   placed_at: number;
   address_text: string | null;
   landmark: string | null;
+  rider_note: string | null;
   came_back_note: string | null;
   items_count: number;
   orders_json: string;
@@ -106,6 +109,8 @@ export interface BoardDelivery {
   phone?: string | null;
   address_text?: string | null;
   landmark?: string | null;
+  /** ⚠️ 12 v1.6 (owner D-6): the rider note (12 #1 `delivery.note`), Delivery-screen devices only */
+  rider_note?: string | null;
   items_count?: number;
   placed_by_name?: string;
   placed_at?: number;
@@ -212,6 +217,7 @@ export function deliveryBoard(
               phone: k.phone,
               address_text: k.address_text,
               landmark: k.landmark,
+              rider_note: k.rider_note,
               items_count: k.items_count,
               placed_by_name: nameOf(k.placed_by),
               placed_at: k.placed_at,

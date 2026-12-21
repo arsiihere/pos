@@ -71,6 +71,12 @@ export function contactOf(r: BoardDelivery): { name: string | null; phone: strin
   return { name: r.customer_name ?? null, phone: r.phone ?? null, address_text: r.address_text ?? null, landmark: r.landmark ?? null };
 }
 
+/** ⚠️ 12 v1.6 (owner D-6, R3-04): the rider note shown in the drawer (the slip keeps printing it); null = none. */
+export function riderNoteOf(r: BoardDelivery): string | null {
+  const n = r.rider_note?.trim() ?? '';
+  return n === '' ? null : n;
+}
+
 /** ⚠️ 12 v1.5 DR-3: "Pays with Rs X · bring Rs Y" — an unpaid COD delivery with a tender (the hub's `change_minor`). */
 export function changeOf(r: BoardDelivery): { pays_with_minor: number; change_minor: number } | null {
   if (r.paid || r.pays_with_minor === undefined || r.pays_with_minor === null || r.change_minor === undefined || r.change_minor === null) return null;

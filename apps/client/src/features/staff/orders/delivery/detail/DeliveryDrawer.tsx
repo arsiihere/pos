@@ -29,7 +29,7 @@ import type { CartDelivery } from '../shared/intake-model';
 import { deliveryDetailApi } from './api';
 import { PaidCancel } from './PaidCancel';
 import type { BillView } from '../../../../billing/contracts';
-import { actionsOf, addressPreview, CAME_BACK_REASONS, changeOf, chargePresets, contactOf, stateOf, type BoardDelivery, type CameBackReason, type Offer, type WhyNot } from './model';
+import { actionsOf, addressPreview, CAME_BACK_REASONS, changeOf, chargePresets, contactOf, riderNoteOf, stateOf, type BoardDelivery, type CameBackReason, type Offer, type WhyNot } from './model';
 
 // 12 v1.4 §8, §11 task 11 (design round, owner 2026-12-20; frames DeliveryReady 1920 / 800, DeliveryOut, DeliveryNotPaid,
 // CameBack, CameBackWhy, ChangeAddress, CancelDelivery, DeliveryCharge): one delivery, opened from the board — the takeaway
@@ -307,6 +307,12 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
               <small dir="auto">{row.area_name}</small>
               {contact.address_text !== null && <b dir="auto">{contact.address_text}</b>}
               {contact.landmark !== null && <span dir="auto">{contact.landmark}</span>}
+              {/* ⚠️ 12 v1.6 (owner D-6, R3-04): the rider note on the screen too (the slip keeps it) */}
+              {riderNoteOf(row) !== null && (
+                <span dir="auto" data-dd-rider-note="">
+                  {fill(t('dl.rider_note_shown'), { note: riderNoteOf(row)! })}
+                </span>
+              )}
               {contact.phone !== null && (
                 <span className="num" dir="ltr">
                   {contact.phone}

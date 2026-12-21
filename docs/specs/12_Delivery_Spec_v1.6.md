@@ -305,6 +305,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA, owner 2026-12-21, D-10 → R3-08): owner ruling R-1 is **replaced** — a paid delivery's cancel (D-6) or return is refunded by **any active payment mode** the cashier / manager picks at the desk give-back, not only cash from the drawer: 05 row **D-10** (05 v1.0.103) — `RecordReturnRefund { return_id, mode_id?, reference? }` (additive optional fields, no event version); a card refund asks for the card machine's code like a card payment; the books follow the chosen mode (a cash refund reduces the drawer, a card refund the card total, and the reports show it under that mode). The give-back screen shows how the bill was paid ("Paid by Card · Rs 1,040") and picks no mode by default. The D-6 sheet no longer says the money goes back "in cash from your drawer". Credit notes keep the existing numbering; tax unchanged.
 
+> ⚠️ v1.6 (QA, owner 2026-12-21, D-6 → R3-04): the rider note (#1 `delivery.note`) shows on the Delivery screen too — in the drawer ("Rider note: …") and on the order screen's read-back — besides the rider slip, which keeps printing it unchanged. Q1 gains `rider_note?` on Delivery-screen devices only (DR-1's full fields), read inside statement 1 (+0 statements).
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |

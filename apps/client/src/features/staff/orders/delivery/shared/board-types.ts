@@ -29,6 +29,8 @@ export interface BoardDelivery {
   phone?: string | null;
   address_text?: string | null;
   landmark?: string | null;
+  /** ⚠️ 12 v1.6 (owner D-6): the rider note, Delivery-screen devices only */
+  rider_note?: string | null;
   items_count?: number;
   placed_by_name?: string;
   placed_at?: number;

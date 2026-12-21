@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionsOf, addressPreview, changeOf, chargePresets, contactOf, stateOf, type BoardDelivery } from './model';
+import { actionsOf, addressPreview, changeOf, chargePresets, contactOf, riderNoteOf, stateOf, type BoardDelivery } from './model';
 
 // 12 v1.4 §8 (task 11, design round 2026-12-20, frames DeliveryReady, DeliveryOut, CameBack, ChangeAddress,
 // DeliveryCharge; GAPS-board exists rows and G-B22, G-B23, G-B24 client-only): what one opened delivery shows and offers.
@@ -125,6 +125,12 @@ describe('[12 v1.5 DR-6, DR-7, §8] Print slip again and Collect at the door ins
 });
 
 describe('[12 v1.5 DR-1, DR-3] contact and change from Q1', () => {
+  it('[12 v1.6 (owner D-6) R3-04] riderNoteOf: the rider note on a Delivery-screen row; none when blank or absent', () => {
+    expect(riderNoteOf(row({ rider_note: 'Ring bell twice' }))).toBe('Ring bell twice');
+    expect(riderNoteOf(row({ rider_note: '  ' }))).toBeNull();
+    expect(riderNoteOf(row())).toBeNull();
+  });
+
   it('contactOf: the Delivery-screen fields, null when the row has none (an older hub / another screen)', () => {
     expect(contactOf(row())).toBeNull();
     expect(contactOf(row({ customer_name: 'Rania', phone: '03000004692', address_text: 'House 52, Street 8', landmark: 'Next to the park' }))).toEqual({

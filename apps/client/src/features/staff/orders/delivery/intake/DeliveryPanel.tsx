@@ -110,6 +110,7 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
           pay_plan: payFirst ? 'prepaid' : d.pay_plan,
           total_minor: due,
           door_ms: p.promise?.door_ms ?? null,
+          note: d.note,
           lines: p.lines,
           charge_minor: charge,
           change_minor: tender === null ? change : null,
@@ -466,6 +467,8 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
             {money(readBack.total_minor)} {t(readBack.how === 'cash' ? 'dl.v15.cash' : 'dl.v15.paid_first')}
             {readBack.change_minor !== undefined && <span data-read-back-change="">{`, ${fill(t('dl.qa.bring_change'), { amount: money(readBack.change_minor) })}`}</span>}
             {readBack.door_ms === null ? '' : `, ${fill(t('dl.v15.door_by'), { time: timeOf(readBack.door_ms) })}`}.
+            {/* ⚠️ 12 v1.6 (owner D-6): the rider note too */}
+            {readBack.note !== undefined && <span data-read-back-note="">{` ${fill(t('dl.rider_note_shown'), { note: readBack.note })}`}</span>}
           </span>
           {p.promise != null && p.promise.kitchen_ms !== null && (
             <small className="muted" data-promise-parts="">

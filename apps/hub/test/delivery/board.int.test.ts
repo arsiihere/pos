@@ -249,18 +249,18 @@ describe('[12 Q1, test 34] delivery-board', () => {
     const r = await h.call(desk(), 'SubmitOrder', {
       order_id: ulid(),
       order_type: 'delivery',
-      delivery: { phone: '03001112222', customer_name: 'Sana Iqbal', pay_plan: 'cod', area_id: 'A1', address_text: 'House 7', landmark: 'Blue gate', pays_with_minor: 500_000 },
+      delivery: { phone: '03001112222', customer_name: 'Sana Iqbal', pay_plan: 'cod', area_id: 'A1', address_text: 'House 7', landmark: 'Blue gate', pays_with_minor: 500_000, note: 'Ring bell twice' },
       lines: [{ order_item_id: ulid(), item_id: FX.naan, quantity: 2 }],
     });
     ok(r);
     const full = (await h.query(desk(), 'delivery-board', {})).body.data as DeliveryBoard;
-    expect(full.deliveries[0]).toMatchObject({ customer_name: 'Sana Iqbal', phone: '03001112222', address_text: 'House 7', landmark: 'Blue gate', items_count: 2, placed_by_name: expect.any(String), placed_at: expect.any(Number), came_back_at: null, pays_with_minor: 500_000 });
+    expect(full.deliveries[0]).toMatchObject({ customer_name: 'Sana Iqbal', phone: '03001112222', address_text: 'House 7', landmark: 'Blue gate', rider_note: 'Ring bell twice', items_count: 2, placed_by_name: expect.any(String), placed_at: expect.any(Number), came_back_at: null, pays_with_minor: 500_000 });
     expect(full.deliveries[0]!.change_minor).toBe(500_000 - full.deliveries[0]!.cash_due_minor);
     expect(typeof full.deliveries[0]!.ready_eta_ms).toBe('number'); // not cooked yet
     expect(full.riders).toEqual([expect.objectContaining({ staff_id: 'S_D_RIDER', state: 'not_in', out_deliveries: 0, to_hand_in_minor: 0 })]);
     const plain = signInOn(h.hub, 'S_D_ONLY', pairDevice(h.hub, { type: 'cashier_kiosk', name: 'Till 9', profile: { access: 'everyone', screens: ['takeaway', 'cashier'] } })) as unknown as Who;
     const masked = (await h.query(plain, 'delivery-board', {})).body.data as DeliveryBoard;
-    for (const field of ['customer_name', 'phone', 'address_text', 'landmark', 'items_count', 'placed_by_name', 'ready_eta_ms', 'pays_with_minor', 'change_minor']) expect(masked.deliveries[0], field).not.toHaveProperty(field);
+    for (const field of ['customer_name', 'phone', 'address_text', 'landmark', 'rider_note', 'items_count', 'placed_by_name', 'ready_eta_ms', 'pays_with_minor', 'change_minor']) expect(masked.deliveries[0], field).not.toHaveProperty(field);
     // ⚠️ 12 v1.5 DR-2 (step-8 review F-m1): rider cash only on a Delivery-screen device; the riders themselves stay
     expect(masked.riders).toEqual([expect.objectContaining({ staff_id: 'S_D_RIDER', state: 'not_in' })]);
     expect(masked.riders[0]).not.toHaveProperty('to_hand_in_minor');

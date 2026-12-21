@@ -180,6 +180,8 @@ export function readBackOf(o: {
   lines?: ReadonlyArray<{ qty: number; name: string }> | undefined;
   charge_minor?: number | null | undefined;
   change_minor?: number | null | undefined;
+  /** ⚠️ 12 v1.6 (owner D-6): the rider note, read back too */
+  note?: string | undefined;
 }) {
   return {
     who: o.name,
@@ -190,5 +192,6 @@ export function readBackOf(o: {
     items: o.lines === undefined ? undefined : o.lines.map((l) => `${l.qty}× ${l.name}`).join(', '),
     charge_minor: o.charge_minor ?? undefined,
     change_minor: o.pay_plan === 'cod' && o.change_minor != null && o.change_minor > 0 ? o.change_minor : undefined,
+    note: o.note?.trim() === '' ? undefined : o.note?.trim(),
   };
 }

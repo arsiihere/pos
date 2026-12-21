@@ -87,4 +87,8 @@ describe('[12 v1.5 §8] read-back line', () => {
     });
     expect(readBackOf({ name: null, area: 'Garden Block', address: null, landmark: null, pay_plan: 'prepaid', total_minor: 100, door_ms: null }).where).toBe('Garden Block');
   });
+  it('[12 v1.6 (owner D-6) R3-04] the rider note is read back too', () => {
+    expect(readBackOf({ name: 'Sara', area: 'Garden Block', address: null, landmark: null, pay_plan: 'cod', total_minor: 100, door_ms: null, note: ' Ring bell twice ' }).note).toBe('Ring bell twice');
+    expect(readBackOf({ name: 'Sara', area: 'Garden Block', address: null, landmark: null, pay_plan: 'cod', total_minor: 100, door_ms: null, note: '' }).note).toBeUndefined();
+  });
 });

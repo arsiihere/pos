@@ -4977,6 +4977,7 @@ export const en = {
   'v.pay_first': 'Take payment first',
   // Historical R2 copy. OR-7 disabled the client override. Urdu to confirm.
   'v.override': 'Hand over unpaid · manager',
+  'dl.rider_note_shown': 'Rider note: {note}', // ⚠️ 12 v1.6 (owner D-6, R3-04)
   'dl.qa.adding': 'Adding to', // ⚠️ 12 v1.6 (QA) R3-07 (1): "Adding to D3"
   'ctx.adding': 'Adding to token',
   'c.add_to': 'Add to token',
