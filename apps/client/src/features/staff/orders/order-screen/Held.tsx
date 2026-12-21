@@ -19,7 +19,7 @@ import { hideName, hidePhone } from '../takeaway/mask';
 import { TakeawayHome } from '../takeaway/TakeawayHome';
 import { TkIco } from '../takeaway/icons';
 import { Ico } from '../../../alerts/ui';
-import { ConfirmDialog } from '../../../../components/Dialog';
+import { Sheet } from '../view/LineActions';
 import type { Cart } from './cart';
 import { RefusedRound, useRefusedRounds } from '../queue/QueuedPaidNotice';
 import { chargeOf } from '../delivery/shared/intake-model';
@@ -184,19 +184,33 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
   const discard = async (d: Draft) => setAsking(d);
   const ask =
     asking === null ? null : (
+      // ⚠️ 12 v1.6 (QA R3-20): the staff screen's own dialog (scrim, box, buttons); the owner pages' ConfirmDialog had no
+      // styles here and showed as bare words
       <div data-held-discard-ask={asking.draft_id}>
-        <ConfirmDialog
+        <Sheet
           title={t('held.discard_ask.title')}
-          body={fill(t('held.discard_ask.body'), { items: heldSummary(config, config === null ? null : toCart(asking.cart, newUlid)) })}
-          confirmLabel={t('h.discard')}
-          tone="danger"
-          onCancel={() => setAsking(null)}
-          onConfirm={() => {
-            const d = asking;
-            setAsking(null);
-            void discardNow(d);
-          }}
-        />
+          onClose={() => setAsking(null)}
+          actions={
+            <>
+              <button type="button" className="btn" onClick={() => setAsking(null)}>
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn btn--danger"
+                onClick={() => {
+                  const d = asking;
+                  setAsking(null);
+                  void discardNow(d);
+                }}
+              >
+                {t('h.discard')}
+              </button>
+            </>
+          }
+        >
+          <p>{fill(t('held.discard_ask.body'), { items: heldSummary(config, config === null ? null : toCart(asking.cart, newUlid)) })}</p>
+        </Sheet>
       </div>
     );
   const rows = list ?? [];

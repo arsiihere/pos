@@ -150,6 +150,12 @@ describe('[02b-TK C2-5] held drafts per device', () => {
     // ⚠️ R-5 (owner, QA R3-12): the trash asks first — nothing is thrown away until it is confirmed
     const ask = document.body.querySelector<HTMLElement>('[data-held-discard-ask]');
     expect(ask?.textContent).toContain('Throw away this held order?');
+    // ⚠️ 12 v1.6 (QA R3-20): the staff dialog (box, scrim, real buttons) — never the owner pages' unstyled ConfirmDialog
+    expect(ask?.querySelector('.scrim .dlg[role="dialog"]')).not.toBeNull();
+    expect([...ask!.querySelectorAll<HTMLButtonElement>('.acts button')].map((b) => [b.textContent, b.className])).toEqual([
+      ['Cancel', 'btn'],
+      ['Throw away', 'btn btn--danger'],
+    ]);
     expect(drawer.querySelectorAll('.tk-held__row')).toHaveLength(2);
     m.click([...ask!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Throw away')!);
     await flush();

@@ -319,6 +319,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, R3-07 reopened): a caller who must pay first (R-2 `cod_blacklisted`, no permit) is submitted with `pay_plan: 'prepaid'` (#1) and pays through the pay-first sheet; the client had sent `cod`, which the hub refuses without a permit (409 `DELIVERY_PREPAID_ONLY`, unchanged), so a blacklisted caller could not order at all.
 
+> ⚠️ v1.6 (QA 2026-12-21, R3-20): the R-5 "Throw away this held order?" ask is the staff screen's own dialog (scrim, box, Cancel / Throw away buttons), not the owner pages' unstyled confirm.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
