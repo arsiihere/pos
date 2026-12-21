@@ -337,6 +337,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, R3-14 (1)): on the delivery order screen a caller's open deliveries (up to 3 "already open" banners) sit in their own box of capped height that scrolls, so the cart's lines stay in view.
 
+> ⚠️ v1.6 (QA, owner 2026-12-21, D-14 → R3-08): following D-10, the give-back of a **reopened** bill whose new total is lower than what was paid also goes back by **any active payment mode** the cashier picks (no default), not only the mode that paid: 05 row **D-14** (05 v1.0.103). The give-back screen shows how the bill was paid, a card asks for the card machine's code, the drawer moves only for cash and the reports show the refund under the chosen mode. Compute: each mode's refund due is the bill's whole over-paid amount (no longer capped at what that mode paid); nothing else in compute changes. No new error code, event or API change.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
