@@ -1578,9 +1578,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.filter.all': 'سب',
   'pass.filter.dine_in': 'میز پر',
   'pass.filter.takeaway': 'ٹیک اوے',
+  'pass.filter.delivery': 'ڈیلیوری', // ⚠️ 12 v1.6 (QA, owner 2026-12-21, D-5)
   'pass.filter.parking': 'پارکنگ',
   'pass.empty.dine_in': 'پاس پر میز کا کوئی آرڈر نہیں',
   'pass.empty.takeaway': 'پاس پر ٹیک اوے کا کوئی آرڈر نہیں',
+  'pass.empty.delivery': 'پاس پر ڈیلیوری کا کوئی بیگ نہیں', // ⚠️ 12 v1.6 (QA, owner 2026-12-21, D-5)
   'pass.empty.parking': 'پاس پر پارکنگ کا کوئی آرڈر نہیں',
   'pass.ready_pick_title': 'کیا تیار ہے؟',
   'pass.ready_pick_sub': 'نشان لگی چیزیں ویٹر کو تیار کے طور پر جائیں گی۔',

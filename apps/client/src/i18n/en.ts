@@ -3052,9 +3052,11 @@ export const en = {
   'pass.filter.all': 'All',
   'pass.filter.dine_in': 'Dine-in',
   'pass.filter.takeaway': 'Takeaway',
+  'pass.filter.delivery': 'Delivery', // ⚠️ 12 v1.6 (QA, owner 2026-12-21, D-5)
   'pass.filter.parking': 'Parking',
   'pass.empty.dine_in': 'No dine-in orders at the Pass',
   'pass.empty.takeaway': 'No takeaway orders at the Pass',
+  'pass.empty.delivery': 'No delivery bags at the Pass', // ⚠️ 12 v1.6 (QA, owner 2026-12-21, D-5)
   'pass.empty.parking': 'No parking orders at the Pass',
   // 03b v1.0.10 §3.4 (STAB-2): the Ready pick sheet
   'pass.ready_pick_title': 'What is ready?',

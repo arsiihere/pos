@@ -536,7 +536,7 @@ export function PassScreen() {
     // never "Token 5 handed to customer" while the Beef Nihari stays on the Pass
     const cnt = bag.orders.map(doneCount).reduce((a, x) => ({ n: a.n + x.n, all: a.all + x.all }), { n: 0, all: 0 });
     const ident = part && cnt.n < cnt.all ? fill(t('pass.ident_part'), { identifier: customerIdent(o), n: String(cnt.n), all: String(cnt.all) }) : customerIdent(o);
-    const r = await customer.tap(bag.orders, type, ident, part);
+    const r = await customer.tap(bag.orders, type === 'delivery' ? 'takeaway' : type, ident, part); // D-5: the counter steps as before
     flag(`c:${bag.key}`, false);
     if (r.kind === 'refused') setMsg(bag.key, { text: r.text, tone: 'warn' });
     else if (r.kind === 'offline') setMsg(bag.key, { text: t('pass.offline_counter'), tone: 'warn' });
@@ -647,7 +647,7 @@ export function PassScreen() {
                         billRead,
                         {
                           order_id: x.order_id,
-                          order_type: type,
+                          order_type: type === 'delivery' ? 'takeaway' : type, // D-5: eligibility as before
                           placed_at: x.placed_at,
                         },
                         unpaid.approvedDue(x.order_id),

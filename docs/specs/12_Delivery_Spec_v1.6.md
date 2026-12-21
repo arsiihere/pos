@@ -291,6 +291,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, R3-17): the drawer's additions (§8, 02b `adds_to_order_id`) are the key's orders from 02b open-orders **and** from the key's bill lines (05 bill view `lines[].order_id`): once the key is paid its orders are billed and leave open-orders, and the drawer must still list every line the bill charges (no extra query; the bill is already read).
 
+> ⚠️ v1.6 (QA, owner 2026-12-21, D-5 → R3-01): the Pass gets its **Delivery** chip (All / Dine-in / Takeaway / Delivery / Parking): a delivery bag counts under Delivery, no longer under Takeaway (was 12 v1.4 / 02b Q-1 (m)). Client only; the bag keeps the takeaway bag steps (P-2, DR-8) and its counter steps read it as takeaway as before.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
