@@ -13,8 +13,9 @@ import { deliveryErrorKey } from './DeliveryDrawer';
 
 // ⚠️ 12 v1.6 D-6 (05 v1.0.99 BL-3; owner 12-Q27, 12-Q31): the Cancel of a PAID delivery (WAITING or CAME_BACK). One
 // `ReturnFromInvoice { invoice_id, lines: 'all', reason_code, disposition }` per live sale invoice of the key (a split bill
-// has several), raised together, one manager approval each (D3-M4). The money goes back in cash from the recording
-// cashier's drawer and stays owed until it leaves (RecordReturnRefund, the billing return flow) — told, never paid here.
+// has several), raised together, one manager approval each (D3-M4). The money stays owed until it leaves at the desk
+// (RecordReturnRefund, the billing return flow) — told, never paid here. ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21;
+// QA R3-08): by the mode the cashier picks there (cash, card, wallet), no longer always cash from the drawer.
 // The desk ReturnSheet picks units of ONE receipt with the desk reasons; a delivery cancel is always every unit of every
 // receipt with a delivery reason, so this sheet asks for the one thing left to choose: what happens to the food.
 

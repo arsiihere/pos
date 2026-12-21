@@ -767,9 +767,13 @@ export interface ReturnFromInvoiceResult {
   credit_minor: number;
 }
 
-/** ⚠️ 05 v1.0.50 S8: §6.13c — the money goes back as cash from the holder's drawer; no refund references. */
+/** ⚠️ 05 v1.0.50 S8: §6.13c. ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21): the money goes back by the mode the
+ *  cashier picks (`mode_id`; absent = cash on the hub), a card's machine code / a wallet's reference in `reference`
+ *  (never kept on the client, H1-20). */
 export interface RecordReturnRefundPayload {
   return_id: string;
+  mode_id?: string;
+  reference?: string;
 }
 
 /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): `GET /queries/return-preview?invoice_id&lines` ('all' or JSON [{ order_item_id, units }]) — the hub's one computation. */

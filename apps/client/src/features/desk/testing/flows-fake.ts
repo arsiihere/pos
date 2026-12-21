@@ -661,13 +661,15 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         const r = (returns.get(b.bill_id) ?? []).find((x) => x.return_id === p.return_id);
         if (r === undefined) continue;
         if (r.refunded) return fail(409, 'RETURN_REFUNDED');
-        // ⚠️ 05 v1.0.50 S8: one cash payment out of the credit (no references)
+        // ⚠️ 05 v1.0.50 S8: one payment out of the credit. ⚠️ 05 v1.0.103 D-10: on the mode picked (absent = cash)
+        const mode_id = p.mode_id ?? 'cash';
+        if (!FIXTURE_MODES.some((m) => m.mode_id === mode_id)) return fail(404, 'PAYMENT_MODE_NOT_FOUND');
         r.refunded = true;
-        const pay = I.payment(b, 'cash', r.credit_minor, null, ME.name, now());
+        const pay = I.payment(b, mode_id, r.credit_minor, null, ME.name, now());
         pay.direction = 'out';
         b.payments.push(pay);
         paymentAt.set(pay.payment_id, now());
-        return ok({ return_id: r.return_id, refunds: [{ mode_id: 'cash', amount_minor: r.credit_minor }] });
+        return ok({ return_id: r.return_id, refunds: [{ mode_id, amount_minor: r.credit_minor }] });
       }
       return fail(404, 'RETURN_NOT_FOUND');
     },

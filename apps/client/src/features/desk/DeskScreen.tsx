@@ -13,7 +13,7 @@ import { DOC_CHECK_MS } from '../print/follow';
 import { methodName, OpenShiftCard, paidParts, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PaySettled, PayShell, followReceipt, receiptStateOf, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, KEY_LOCK_MS, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { searchGiveBacks, bestMatch, billPaidMinor, cardModes, refundedInFull, dueAt, groupRows, rushCount, toPayCount, toPayRows, hubSearchQ, modeOf, openSplit, paidBillMinor, receiptSplit, receiptsOf, receiptsWithLeft, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
+import { searchGiveBacks, bestMatch, billPaidMinor, cardModes, refundedInFull, refundReady, refundRefBox, dueAt, groupRows, rushCount, toPayCount, toPayRows, hubSearchQ, modeOf, openSplit, paidBillMinor, receiptSplit, receiptsOf, receiptsWithLeft, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, DeskShow, PaymentModeRow } from './data/types';
 import type { HubResult } from '../../api/hub-admin';
 import { THANKS_MS } from '../staff/orders/customer-display/channel';
@@ -1631,12 +1631,13 @@ export function DeskScreen(p: DeskScreenProps) {
     resetPay();
     await loadRows();
   };
-  // ⚠️ 05 v1.0.50 S8: the money goes back as cash from this drawer — RecordReturnRefund { return_id } (no references)
-  const giveReturn = async (return_id: string, creditId: string | undefined) => {
+  // ⚠️ 05 v1.0.50 S8: RecordReturnRefund. ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21; replaces S8's cash only): by the
+  // mode the cashier picked — { return_id, mode_id, reference? } (a card's machine code, a wallet's reference)
+  const giveReturn = async (return_id: string, creditId: string | undefined, how: { mode_id: string; reference?: string }) => {
     if (p.flows === undefined || flowBusy) return;
     setFlowBusy(true);
     setFlowErr(null);
-    const r = await p.flows.recordReturnRefund({ return_id });
+    const r = await p.flows.recordReturnRefund({ return_id, ...how });
     setFlowBusy(false);
     if (!r.ok) return setFlowErr(refundErrText(r.error));
     // ⚠️ 05 v1.0.50 QD-7 (R3-7): §6.22 takes the credit's invoice id — the desk sent its ref (AC1-C…) and got 404
@@ -1699,6 +1700,21 @@ export function DeskScreen(p: DeskScreenProps) {
   /** ⚠️ 05 v1.0.50 S7: More → Remove service charge (a manager request): the bill carries one, not yet removed */
   const svcRemovable = bill !== null && bill.state !== 'closed' && !bill.service_charge.removed && bill.service_charge.rate_bp > 0;
   const pendingReturn = fBill?.state === 'closed' ? (fBill.returns.find((x) => !x.refunded) ?? null) : null;
+  // ⚠️ 05 v1.0.103 D-10 (2): the give-back's mode — any active mode with a rate, NONE picked until the cashier picks
+  const [refundMode, setRefundMode] = useState<string | null>(null);
+  const [refundRef, setRefundRef] = useState('');
+  const pendingReturnId = pendingReturn?.return_id ?? null;
+  useEffect(() => {
+    setRefundMode(null);
+    setRefundRef('');
+  }, [pendingReturnId]);
+  const refundModes = modes.filter((m) => m.tax_set);
+  const refundPicked = refundModes.find((m) => m.mode_id === refundMode) ?? null;
+  const refundHow = (): { mode_id: string; reference?: string } | null => {
+    if (refundPicked === null || !refundReady(refundPicked, refundRef)) return null;
+    const reference = refundRefBox(refundPicked) === null ? '' : refundRef.trim();
+    return { mode_id: refundPicked.mode_id, ...(reference === '' ? {} : { reference }) };
+  };
   // DU-17 (build-shots A-15): a reopened bill is open again — from Paid today, or from To pay where the hub lists it
   const reopenedOpen = fBill !== null && fBill.state !== 'closed' && (paidRow !== null || fBill.reopen_count > 0);
   const refundDue = reopenedOpen ? (openSplit(fBill!)?.dues?.cash_refund_due_minor ?? 0) : 0;
@@ -1707,7 +1723,11 @@ export function DeskScreen(p: DeskScreenProps) {
     flow !== null
       ? null
       : paidRow !== null && pendingReturn !== null
-        ? () => void giveReturn(pendingReturn.return_id, pendingReturn.credit_invoice_id)
+        ? () => {
+            // ⚠️ 05 v1.0.103 D-10: nothing goes back until a mode is picked (and its code typed)
+            const how = refundHow();
+            if (how !== null) void giveReturn(pendingReturn.return_id, pendingReturn.credit_invoice_id, how);
+          }
         : refundDue > 0
           ? () => void giveBack(refundDue)
           : null;
@@ -2560,6 +2580,7 @@ export function DeskScreen(p: DeskScreenProps) {
         busy={flowBusy}
         err={flowErr}
         onGive={() => giveRef.current?.()}
+        refund={{ modes: refundModes, mode_id: refundMode, reference: refundRef, onPick: (id) => (setRefundMode(id), setRefundRef('')), onReference: setRefundRef }}
       />
     );
   else if (paidRow !== null && fBill !== null && fBill.state === 'closed')

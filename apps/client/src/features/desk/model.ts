@@ -325,6 +325,23 @@ export function referenceOk(mode: PaymentModeRow, ref: string): boolean {
   }
 }
 
+/** ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21): the reference box a refund by this mode shows — the card machine's
+ *  code (a card), the reference (a wallet, or a mode that requires one), none (cash) */
+export function refundRefBox(mode: PaymentModeRow): 'card' | 'ref' | null {
+  if (mode.kind === 'card') return 'card';
+  if (mode.kind === 'static_qr' || mode.reference_required) return 'ref';
+  return null;
+}
+
+/** ⚠️ 05 v1.0.103 D-10: a refund can go — a mode is picked (no default) and its reference passes the payment's rule */
+export function refundReady(mode: PaymentModeRow | null, ref: string): boolean {
+  if (mode === null) return false;
+  const box = refundRefBox(mode);
+  if (box === null) return true;
+  if (box === 'ref' && ref.trim() === '') return false;
+  return referenceOk(mode, ref);
+}
+
 // ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): a split bill is many receipts — every per-receipt action (the paid panel, Return an
 // item and its preview, Whole bill, Print again, the done screen) takes the receipt the cashier tapped, never the first.
 export type DeskSplit = DeskBill['splits'][number];

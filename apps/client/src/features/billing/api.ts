@@ -240,7 +240,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     // `buyer` too (CloseSplit `hashOmit: ['buyer']`, B19): a buyer ID is never held in this map, and a resend with a
     // corrected buyer is the same close
     // paid_to (petty cash) is free text the hub leaves out of its hash too (H-4)
-    // ⚠️ 05 v1.0.50 S8: a refund carries no references any more (RecordReturnRefund { return_id })
+    // ⚠️ 05 v1.0.103 D-10: a refund's `reference` (RecordReturnRefund) is left out of the key the same way (hashOmit)
     const { note: _n, reference: _r, tendered_minor: _t, buyer: _b, paid_to: _p, ...hashed } = payload as { note?: unknown; reference?: unknown; tendered_minor?: unknown; buyer?: unknown; paid_to?: unknown };
     void _p;
     void _n;

@@ -2774,6 +2774,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.left_card': 'کارڈ',
   'billing.desk.credit_issued_give': 'کریڈٹ نوٹ جاری · واپس دیں',
   'billing.desk.refund_cash': 'نقد {amount}',
+  // ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21)
+  'billing.desk.paid_by': 'ادائیگی: {modes}',
+  'billing.desk.refund_by': 'واپسی کا طریقہ',
+  'billing.desk.refund_pick': 'چنیں کہ رقم کس طریقے سے واپس جائے',
   'billing.desk.refund_err_title': 'کریڈٹ نوٹ جاری ہو گیا — رقم ابھی واپس نہیں ہوئی',
   'cd.open_scan': '{name} کھولیں اور اسکین کریں',
   'billing.desk.pra_not_needed': 'PRA انوائس: ضرورت نہیں',
@@ -4556,7 +4560,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ds.need.short_note': 'کچھ اور کے لیے نوٹ لکھیں',
   'ds.need.door_reference': 'ٹرانزیکشن نمبر لکھیں',
   'ds.pc.title': '{d} منسوخ کریں — اس کی ادائیگی ہو چکی ہے',
-  'ds.pc.how': 'ہر رسید کی ایک واپسی، ہر ایک کی منظوری مینیجر دے گا۔ رقم آپ کے دراز سے نقد واپس ہوگی، اور جب تک گاہک نہ آئے یا اگلا رائیڈر نہ لے جائے، واجب الادا رہے گی۔',
+  'ds.pc.how': 'ہر رسید کی ایک واپسی، ہر ایک کی منظوری مینیجر دے گا۔ رقم کیش ڈیسک پر گاہک کی مرضی کے طریقے سے (نقد، کارڈ یا والیٹ) واپس ہوگی، اور تب تک واجب الادا رہے گی۔', // ⚠️ 05 v1.0.103 D-10
   'ds.pc.receipts': 'رسیدیں',
   'ds.pc.food': 'کھانا',
   'ds.pc.ask': 'مینیجر سے پوچھیں',

@@ -138,9 +138,11 @@ describe('[05 v1.0.50 QD-7, R3-7] the credit note prints after every return refu
       return r;
     };
     await openPaidRow();
+    m.click($('[data-refund-mode="cash"]')); // ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21): the mode is picked first (no default)
+    await flush(4);
     await press('Enter');
     await flush(12);
-    expect(refunds).toEqual([{ return_id: 'ret-1' }]);
+    expect(refunds).toEqual([{ return_id: 'ret-1', mode_id: 'cash' }]); // ⚠️ 05 v1.0.103 D-10: + the mode picked
     expect(prints).toHaveLength(1);
     expect(prints[0]!.doc).toBe('credit_note');
     expect(prints[0]!.ref_id).toMatch(/^inv-credit-/);
@@ -154,6 +156,8 @@ describe('[05 v1.0.76 QA17 NIT 33] a credit note printed again says so', () => {
   it('the give-back done, Print credit note again → a toast naming the credit note and DUPLICATE', async () => {
     await flowsDesk('returned');
     await openPaidRow();
+    m.click($('[data-refund-mode="cash"]')); // ⚠️ 05 v1.0.103 D-10: the mode is picked first (no default)
+    await flush(4);
     await press('Enter');
     await flush(12);
     const btn = $('[data-credit-reprint]')!;

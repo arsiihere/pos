@@ -5353,6 +5353,10 @@ export const en = {
   'billing.desk.left_card': 'card',
   'billing.desk.credit_issued_give': 'Credit note issued · give back',
   'billing.desk.refund_cash': 'Cash {amount}',
+  // ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21): the refund goes back by the mode the cashier picks
+  'billing.desk.paid_by': 'Paid by {modes}',
+  'billing.desk.refund_by': 'Give it back by',
+  'billing.desk.refund_pick': 'Pick how the money goes back',
   'billing.desk.refund_err_title': 'Credit note issued — the money is not given back yet',
   'cd.open_scan': 'Open {name} and scan',
   'billing.desk.pra_not_needed': 'PRA invoice: Not needed',
@@ -6840,7 +6844,7 @@ export const en = {
   'ds.need.short_note': 'Type a note for Other',
   'ds.need.door_reference': 'Type the transaction number',
   'ds.pc.title': 'Cancel {d} — it is paid',
-  'ds.pc.how': 'One return per receipt, each approved by a manager. The money goes back in cash from your drawer, and stays owed until the customer comes or the next rider takes it.',
+  'ds.pc.how': 'One return per receipt, each approved by a manager. The money goes back at the cash desk, by the way the customer wants it (cash, card or wallet), and stays owed until then.', // ⚠️ 05 v1.0.103 D-10
   'ds.pc.receipts': 'Receipts',
   'ds.pc.food': 'The food',
   'ds.pc.ask': 'Ask a manager',
