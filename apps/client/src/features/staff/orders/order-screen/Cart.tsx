@@ -66,7 +66,8 @@ export interface CartProps {
    * 02b-TK C3-1 (frames HomeKiosk, HomeOffline): a takeaway cart of a take-payment holder — "Send · pay later" (F9, the
    * Send above) and the primary "Send & pay" (F8); offline only pay later, with "Payment needs the hub…".
    */
-  pay?: { online: boolean; onSendPay(): void } | undefined;
+  /** ⚠️ 12 v1.6 (QA) R3-07 (3): `payOnly` = a blacklisted delivery that must pay first — no Send · pay later */
+  pay?: { online: boolean; onSendPay(): void; payOnly?: boolean } | undefined;
   /** 02b-TK C3-1: the pay panel over the cart */
   overlay?: ReactNode;
   /** 02b-TK C3-2 (R6): Print check bill of the sent token this cart adds to (an unsent cart has none) */
@@ -457,10 +458,12 @@ function PayActions({ pay, off, onSend }: { pay: NonNullable<CartProps['pay']>; 
   return (
     <>
       {!pay.online && <div className="tk-hint tk-hint--warn">{t('c.queued_pay')}</div>}
-      <div className={pay.online ? 'tk-acts' : 'tk-acts tk-acts--one'}>
-        <button type="button" className={pay.online ? 'tk-btn tk-btn--lg' : 'tk-btn tk-btn--xl tk-btn--primary'} disabled={off} onClick={onSend}>
-          {t('c.send_later')} <span className="tk-kbd" dir="ltr">F9</span>
-        </button>
+      <div className={pay.online && pay.payOnly !== true ? 'tk-acts' : 'tk-acts tk-acts--one'}>
+        {pay.payOnly !== true && (
+          <button type="button" className={pay.online ? 'tk-btn tk-btn--lg' : 'tk-btn tk-btn--xl tk-btn--primary'} disabled={off} onClick={onSend}>
+            {t('c.send_later')} <span className="tk-kbd" dir="ltr">F9</span>
+          </button>
+        )}
         {pay.online && (
           <button type="button" className="tk-btn tk-btn--xl tk-btn--primary" disabled={off} onClick={pay.onSendPay}>
             {t('c.send_pay')} <span className="tk-kbd" dir="ltr">F8</span>
@@ -494,9 +497,11 @@ export function SendBar(p: Pick<CartProps, 'count' | 'total_minor' | 'ready_by' 
       )}
       {p.pay !== undefined && p.problems === 0 ? (
         <>
-          <button type="button" className={p.pay.online ? 'btn btn--lg' : 'btn btn--primary btn--lg'} disabled={p.count === 0 || !p.canSend} onClick={p.onSend}>
-            {t(p.phoneTakeaway ? 'cart.send_short' : 'c.send_later')}
-          </button>
+          {p.pay.payOnly !== true && (
+            <button type="button" className={p.pay.online ? 'btn btn--lg' : 'btn btn--primary btn--lg'} disabled={p.count === 0 || !p.canSend} onClick={p.onSend}>
+              {t(p.phoneTakeaway ? 'cart.send_short' : 'c.send_later')}
+            </button>
+          )}
           {p.pay.online && (
             <button type="button" className="btn btn--primary btn--lg" disabled={p.count === 0 || !p.canSend} onClick={p.pay.onSendPay}>
               {t(p.phoneTakeaway ? 'c.phone_pay' : 'c.send_pay')}

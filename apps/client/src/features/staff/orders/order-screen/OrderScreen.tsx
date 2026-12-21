@@ -1732,6 +1732,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   sendKeys.current = (andPay: boolean) => {
     if (sheet !== null || openToken !== null || pay !== null || send !== null || guard.pending !== null) return;
     if (andPay && !(canPay && shell.online)) return;
+    // ⚠️ 12 v1.6 (QA) R3-07 (3): a blacklisted delivery pays first — F9 (Send · pay later) does nothing (the hub refuses it)
+    if (!andPay && deliveryPayFirst) return;
     // ⚠️ 02b v1.0.34 QR4-10 (owner 2026-11-29 QA-R4, cash desk B12): a keyboard Send leaves the search empty and
     // unfocused, so the next "/" focuses it again (never typed into it)
     setQuery('');
@@ -2009,7 +2011,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     onNote: () => (cartFrozen() ? undefined : setSheet({ kind: 'order_note' })),
     onHold: () => void onHold(),
     onSend: () => void onSend(),
-    pay: canPay ? { online: shell.online, onSendPay: () => void onSend({ pay: true }) } : undefined,
+    pay: canPay ? { online: shell.online, onSendPay: () => void onSend({ pay: true }), payOnly: deliveryPayFirst } : undefined,
     checkBill,
     holdKey: tkScreen && shell.device.type === 'cashier_kiosk' && !shell.phone && !shell.portrait,
     // 02b-TK A2 item 3 (frame HomeRush): ×2 ×4 ×6 ×8 on the open line

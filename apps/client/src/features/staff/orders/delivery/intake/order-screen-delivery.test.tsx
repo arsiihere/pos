@@ -356,6 +356,27 @@ describe('[12 v1.6 §8 QA] delivery = the takeaway order screen', () => {
     };
   };
 
+  it('[12 v1.6 (QA) R3-07 (3); R-2 cod_blacklisted] a blacklisted caller must pay first: no "Send · pay later", F9 sends nothing', async () => {
+    const h = harness();
+    (h.shell as unknown as { permissions: { allowed: (x: string) => boolean } }).permissions.allowed = (x) => x === 'take-payment';
+    (h.shell as unknown as { api: { query(path: string): Promise<unknown> } }).api.query = async (path: string) => {
+      h.queries.push(path);
+      return path.startsWith('/queries/customer-by-phone') ? { ok: true, data: { customer: { ...known, blacklist: { blacklisted: true, open_entries: 1, last_at: 1, entries: [] } } } } : { ok: false, error: { kind: 'network' } };
+    };
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    const later = [...m.container.querySelectorAll<HTMLButtonElement>('button')].filter((b) => (b.textContent ?? '').includes('Send · pay later'));
+    expect(later.filter((b) => !b.disabled)).toEqual([]);
+    key('F9');
+    await flush();
+    expect(h.sent).toHaveLength(0);
+    m.unmount();
+  });
+
   it('the takeaway shell: chip row (no category rail), the keyboard search with its keys, the takeaway panes', async () => {
     const h = harness();
     const m = h.render();
