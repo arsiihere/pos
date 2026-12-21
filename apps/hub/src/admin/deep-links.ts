@@ -44,3 +44,24 @@ ${clientPrelude()}
 </body>
 </html>`;
 }
+
+/**
+ * QA R3-27 (00 v1.21 HP-4 "never raw JSON"; M45): a browser page refused by the Host guard (the screen uses an address
+ * the hub does not accept, e.g. the hub PC's IP changed) gets this page, status 403. It never names the hub's address
+ * (00 open question Q13: echoing it to a wrong host "needs a security look first").
+ */
+export function hostRefusedPage(): string {
+  return `${pageHead({ title: 'hostrefused.title', theme: 'light' })}
+<body class="pos-root" data-code="HOST_NOT_ALLOWED">
+<main class="pos-screen pos-screen--info">
+  <div class="pos-screen__icon">${iconSvg('link')}</div>
+  ${tag('h1', 'pos-screen__title', 'hostrefused.title')}
+  ${tag('p', 'pos-screen__body', 'hostrefused.body')}
+  ${tag('p', 'pos-screen__body', 'hostrefused.ask')}
+</main>
+<script>
+${clientPrelude()}
+</script>
+</body>
+</html>`;
+}

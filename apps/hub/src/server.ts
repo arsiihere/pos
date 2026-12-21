@@ -51,7 +51,7 @@ import { attachRouteGuards, swapDirectory, type RouteGroup } from './auth/guards
 import { registerPairPage } from './auth/pair-page.js';
 import { registerPairRequestRoutes } from './auth/pair-requests.js';
 import { registerHubConsoleRoute } from './auth/hub-console.js'; // 00 v1.21 HP-2
-import { notFoundPage, registerDeepLinks, wantsHtmlPage } from './admin/deep-links.js'; // 00 v1.21 HP-4
+import { hostRefusedPage, notFoundPage, registerDeepLinks, wantsHtmlPage } from './admin/deep-links.js'; // 00 v1.21 HP-4
 import { registerAddPrecookedStock } from './commands/add-precooked-stock.js';
 import { registerApprovePairingRequest } from './commands/approve-pairing-request.js';
 import { registerClearPinLockout } from './commands/clear-pin-lockout.js';
@@ -456,6 +456,11 @@ export function installHubErrors(app: FastifyInstance, notFound?: (request: Fast
     const requestId = String(request.id);
     if (error instanceof DomainError) {
       if (error.code === 'ROUTE_NOT_FOUND' && wantsHtmlPage(request)) return reply.status(404).type('text/html; charset=utf-8').send(notFoundPage());
+      // QA R3-27 (HP-4): a browser page refused by the Host guard gets a human page; API paths keep the JSON error
+      if (error.code === 'HOST_NOT_ALLOWED' && wantsHtmlPage(request)) {
+        logRefusal(request, error.code, error.details);
+        return reply.status(403).type('text/html; charset=utf-8').send(hostRefusedPage());
+      }
       const status = statusOf(error.code);
       if (status < 500) logRefusal(request, error.code, error.details);
       const retryAfter = retryAfterHeader(status, error.details);
