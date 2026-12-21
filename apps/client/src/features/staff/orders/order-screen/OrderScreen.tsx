@@ -1370,7 +1370,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     sending.current = true;
     // ⚠️ 12 v1.6 §8 (QA items 4, 9 / bug 23): the sent dialog names the caller — typed, or the known customer's card
     sentWho.current = order_type === 'delivery' ? deliveryWho : null;
-    const frozen = round;
+    // ⚠️ 12 v1.6 (QA R3-07 reopened): a caller who must pay first (R-2 `cod_blacklisted`, no permit) is sent as pay first —
+    // the hub refuses a blacklisted COD without a permit (409 DELIVERY_PREPAID_ONLY)
+    const frozen = deliveryPayFirst && round.delivery !== undefined && round.delivery.pay_plan === 'cod' ? { ...round, delivery: { ...round.delivery, pay_plan: 'prepaid' as const } } : round;
     const before = body;
     // ⚠️ 02b-TK L-CLIENT-3 item 2 (02b v1.0.25 §3.2 step 2b; 03c v1.0.16 §3.11, §8 Q-TK-4): every takeaway Send that is
     // not Send & pay is pay later (an addition, a Send without take-payment, offline): it asks for the token slip

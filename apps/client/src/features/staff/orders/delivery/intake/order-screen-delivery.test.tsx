@@ -433,6 +433,32 @@ describe('[12 v1.6 §8 QA] delivery = the takeaway order screen', () => {
     }
   });
 
+  // ⚠️ 12 v1.6 (QA 2026-12-21, R3-07 reopened MAJOR): a blacklisted caller's forced pay-first is SENT as pay first — the
+  // hub refuses a blacklisted COD without a manager permit (409 DELIVERY_PREPAID_ONLY), so Send & pay sent cod and failed
+  it('[R3-07 reopen] a blacklisted caller: F8 Send & pay submits pay_plan prepaid (no cod, no tender)', async () => {
+    const h = harness();
+    (h.shell as unknown as { permissions: { allowed: (x: string) => boolean } }).permissions.allowed = (x) => x === 'take-payment';
+    (h.shell as unknown as { api: { query(path: string): Promise<unknown> } }).api.query = async (path: string) => {
+      h.queries.push(path);
+      return path.startsWith('/queries/customer-by-phone') ? { ok: true, data: { customer: { ...known, blacklist: { blacklisted: true, open_entries: 1, last_at: 1, entries: [] } } } } : { ok: false, error: { kind: 'network' } };
+    };
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    key('F8');
+    await flush();
+    await tick();
+    expect(h.sent.length).toBeGreaterThan(0);
+    for (const x of h.sent) {
+      expect(x.payload).toMatchObject({ order_type: 'delivery', delivery: { pay_plan: 'prepaid', address_id: 'AD1' } });
+      expect(x.payload.delivery).not.toHaveProperty('pays_with_minor');
+    }
+    m.unmount();
+  });
+
   it('the takeaway shell: chip row (no category rail), the keyboard search with its keys, the takeaway panes', async () => {
     const h = harness();
     const m = h.render();

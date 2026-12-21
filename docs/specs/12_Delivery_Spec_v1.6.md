@@ -317,6 +317,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, R3-07 (2)): the delivery order screen's key hints say what the keys do (§8 F8 / F9 row unchanged): cash at the door "F9 Send" (F8 Send & pay is pay-first only, canPay); a pay-first that must pay (R-2 `cod_blacklisted`) "F8 Send & pay" only; a chosen pay-first both.
 
+> ⚠️ v1.6 (QA 2026-12-21, R3-07 reopened): a caller who must pay first (R-2 `cod_blacklisted`, no permit) is submitted with `pay_plan: 'prepaid'` (#1) and pays through the pay-first sheet; the client had sent `cod`, which the hub refuses without a permit (409 `DELIVERY_PREPAID_ONLY`, unchanged), so a blacklisted caller could not order at all.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
