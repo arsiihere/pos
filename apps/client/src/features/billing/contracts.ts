@@ -799,6 +799,9 @@ export interface ShiftCountPreview {
 export interface ReturnPreview {
   /** ⚠️ 05 v1.0.50 S8: the one hub figure (no per-mode refunds: cash back) */
   credit_minor: number;
+  /** ⚠️ 12 v1.6 (QA R3-24, owner D-22): the delivery charge that comes back with the last food line (part of
+   *  `credit_minor`); absent = not added (R29 additive) */
+  delivery_charge_minor?: number;
 }
 
 

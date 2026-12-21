@@ -5,7 +5,7 @@ import { dt, DtText, TText, type DeskKey } from '../i18n';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from '../parts';
 import { RowTitle, shownId } from '../Rail';
 import { methodName, PayShell, receiptStateOf, receiptText } from '../PayCol';
-import { breakdown, majorOf, money } from '../format';
+import { breakdown, majorOf, money, money as moneyText } from '../format';
 import type { DeskTodayRow, DeskBill, PaymentModeRow } from '../data/types';
 import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-types';
 import { previewTotal } from './Discount';
@@ -547,7 +547,8 @@ export interface WholeBill {
 
 /** ⚠️ 05 v1.0.48 QB-2 (R2-Q2): the hub's figure of a return (`return-preview`) — null while it is read or when it can't be */
 // ⚠️ 05 v1.0.50 S8: `{ credit_minor }` only — the money always goes back as cash
-export type ReturnPreviewFn = (lines: ReturnAsk['lines']) => Promise<{ credit_minor: number } | null>;
+// ⚠️ 12 v1.6 (owner D-22): + the delivery charge that comes back with the last food line (absent = none)
+export type ReturnPreviewFn = (lines: ReturnAsk['lines']) => Promise<{ credit_minor: number; delivery_charge_minor?: number } | null>;
 
 /** ⚠️ 05 v1.0.61 QA8-16 (R8-16): the methods a bill was paid by, each by its full name (the desk's `modeName`, else the
  *  payment's own name through methodName), in order, joined " + "; null when it has no payment in */
@@ -723,6 +724,12 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
         <small>· {dt('ret.how_back')}</small>
         {money === null ? <span className="money">—</span> : <Money m={money} />}
       </div>
+      {/* ⚠️ 12 v1.6 (QA R3-24, owner D-22): the last food line of a delivery takes its charge back in the same give-back */}
+      {!everyReceipt && hub?.delivery_charge_minor !== undefined && (
+        <p className="muted" data-ret-charge="">
+          {fill(t('billing.desk.ret_charge'), { amount: moneyText(hub.delivery_charge_minor) })}
+        </p>
+      )}
       {err !== null && (
         <div className="dk-why dk-why--danger">
           <Ico n="warn" />
