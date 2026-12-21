@@ -8,6 +8,10 @@
 // (3) the day's `rider_receivable_moves` by rider and kind; (4) one UNION ALL: per rider the day's keys (delivered,
 // came back, Σ minutes placed → delivered), paid OUT keys, refunds owed on a delivery bill, cancelled keys with money
 // held, open floats, open receivables. Amounts in minor units; staff by id only (H16-5).
+// ⚠️ 12 v1.6 (QA 2026-12-21, R3-19 (3)): reads (1), (3) and the keys of (4) take THIS business day, as 05 R-85 does for
+// shifts — several days can share one date (a close, then Start day): `business_date = @day` and since the day opened
+// (a settle's `at`; a repayment's shift `opened_at`; a write-off's RiderShortWrittenOff time; a key delivered / came
+// back / sent since then). (2) already reads [opened_at, issued_at]; the open items stay every day's. Same 4 statements.
 import type Database from 'better-sqlite3';
 import type { BranchConfig } from '@pos/events';
 import type { ReportDelivery, ReportDeliveryOpen, ReportRider } from '@pos/domain';
@@ -21,14 +25,18 @@ export interface DeliveryReportDay {
 const SETTLED = `SELECT rider_staff_id AS r, SUM(float_minor) AS fl, SUM(should_minor - float_minor) AS cod,
   SUM(CASE WHEN booked_as_owed = 0 THEN short_minor ELSE 0 END) AS loss,
   SUM(CASE WHEN booked_as_owed = 1 THEN short_minor ELSE 0 END) AS owed, SUM(extra_minor) AS extra
-  FROM rider_settlements WHERE business_date = @day GROUP BY rider_staff_id`;
+  FROM rider_settlements WHERE business_date = @day AND at >= @opened_at GROUP BY rider_staff_id`;
 
 const TRIPS = `SELECT rider_staff_id AS r, COUNT(*) AS n, SUM(float_minor) AS fl
   FROM delivery_trips WHERE dispatched_at BETWEEN @opened_at AND @issued_at GROUP BY rider_staff_id`;
 
 const MOVES = `SELECT rv.rider_staff_id AS r, m.kind AS k, SUM(m.amount_minor) AS amt
   FROM rider_receivable_moves m JOIN rider_receivables rv ON rv.receivable_id = m.receivable_id
-  WHERE m.business_date = @day GROUP BY rv.rider_staff_id, m.kind`;
+  WHERE m.business_date = @day
+    AND NOT EXISTS (SELECT 1 FROM shifts s WHERE s.shift_id = m.shift_id AND s.opened_at < @opened_at)
+    AND NOT EXISTS (SELECT 1 FROM events e WHERE e.event_type = 'RiderShortWrittenOff' AND e.stream_type = 'delivery' AND e.stream_id = m.receivable_id
+                      AND json_extract(e.payload, '$.write_off_id') = m.move_id AND e.recorded_at < @opened_at)
+  GROUP BY rv.rider_staff_id, m.kind`;
 
 // net live money on a key's bills (in − out, removed payments left out)
 const NET = `(SELECT COALESCE(SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END), 0)
@@ -36,11 +44,13 @@ const NET = `(SELECT COALESCE(SUM(CASE p.direction WHEN 'in' THEN p.amount_minor
 
 const OPEN = `
   SELECT 'keys' AS part, k.rider_staff_id AS r,
-    SUM(CASE WHEN k.delivered_at IS NOT NULL THEN 1 ELSE 0 END) AS a,
-    SUM(CASE WHEN k.came_back_reason IS NOT NULL THEN 1 ELSE 0 END) AS b,
-    SUM(CASE WHEN k.delivered_at IS NOT NULL THEN k.delivered_at - o.placed_at ELSE 0 END) AS c, NULL AS d
+    SUM(CASE WHEN k.delivered_at >= @opened_at THEN 1 ELSE 0 END) AS a,
+    SUM(CASE WHEN k.came_back_reason IS NOT NULL AND COALESCE(k.came_back_at, k.dispatched_at, o.placed_at) >= @opened_at THEN 1 ELSE 0 END) AS b,
+    SUM(CASE WHEN k.delivered_at >= @opened_at THEN k.delivered_at - o.placed_at ELSE 0 END) AS c, NULL AS d
     FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
-    WHERE k.business_date = @day AND k.rider_staff_id IS NOT NULL GROUP BY k.rider_staff_id
+    WHERE k.business_date = @day AND k.rider_staff_id IS NOT NULL
+      AND MAX(COALESCE(k.delivered_at, 0), COALESCE(k.came_back_at, 0), COALESCE(k.dispatched_at, 0), o.placed_at) >= @opened_at
+    GROUP BY k.rider_staff_id
   UNION ALL
   SELECT 'paid_out', NULL, COUNT(*), SUM(net), NULL, NULL FROM
     (SELECT ${NET} AS net FROM delivery_keys k WHERE k.state = 'out') WHERE net > 0

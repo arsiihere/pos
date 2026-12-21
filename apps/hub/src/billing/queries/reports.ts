@@ -310,7 +310,7 @@ export interface XWaitingRequest {
 }
 
 // Z list (1): newest first by number, the stored report and the names of its staff ids (json_tree over the report).
-const STAFF_KEYS = `('staff_id', 'requester_staff_id', 'approver_staff_id', 'taken_by_staff_id', 'advance_staff_id')`;
+const STAFF_KEYS = `('staff_id', 'requester_staff_id', 'approver_staff_id', 'taken_by_staff_id', 'advance_staff_id', 'rider_staff_id')`; // ⚠️ 12 v1.6 R3-19 (3): + the riders
 // 05 v1.0.32 §6.26 (R-93, G-96): each Z's `print`, in the same statement — the Z's latest `bill_print_jobs` row
 // (`doc_kind 'report'`, `ref_id` = its date, written at or after its `issued_at` and before a later Z of the same date
 // was issued: the live fold's `<event_id>:z` and every PrintReport of that Z) whose 03c job is a 'Z report' (an X of a
@@ -659,6 +659,8 @@ export function reportStaffIds(r: ReportDocInput): string[] {
     add(v.staff_id);
     add(v.approver_staff_id);
   }
+  // ⚠️ 12 v1.6 (QA R3-19 (3)): the delivery part's riders (RIDERS, open floats, open receivables) are named too
+  for (const x of [...(r.delivery?.riders ?? []), ...(r.delivery?.open.floats ?? []), ...(r.delivery?.open.receivables ?? [])]) add(x.rider_staff_id);
   return [...ids].sort();
 }
 
