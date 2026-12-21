@@ -187,9 +187,24 @@ test('[05a v1.0.14 HA-1 – HA-6] [00 v1.21 HP-2, HP-5] set up a hub → Hub con
     await deskRequests.quiet();
     // 3 min without use: the session ends and says so; the PIN opens it again
     hub.clock.advance(180_001);
+    // ⚠️ D-21 follow-up (CI tablet still saw no 401 on 0ab67d23f and b5d00c045): on a failure the report gets what the
+    // hub had — the admin sessions and the clock — and every hub answer after the jump; the check itself is unchanged
+    const afterJump: string[] = [];
+    desk.on('response', (r) => {
+      if (r.url().startsWith(base)) afterJump.push(`${r.status()} ${r.request().method()} ${r.url().slice(base.length)}`);
+    });
     const refused = desk.waitForResponse((r) => r.url().startsWith(base) && r.status() === 401, { timeout: 15_000 });
     await desk.reload();
-    await refused;
+    try {
+      await refused;
+    } catch (e) {
+      const sessions = hub.deps.db
+        .prepare(`SELECT session_id, device_id, idle_ttl_ms, last_activity_at, ended_at, end_reason FROM staff_sessions WHERE kind = 'admin' ORDER BY started_at`)
+        .all();
+      await test.info().attach('qa28-idle-diagnostics', { contentType: 'application/json', body: JSON.stringify({ hub_now: hub.clock.branchNow(), sessions, after_jump: afterJump }, null, 1) });
+      console.log('qa28-idle-diagnostics', JSON.stringify({ hub_now: hub.clock.branchNow(), sessions, after_jump: afterJump }));
+      throw e;
+    }
     await expect(desk.getByText(EN['admin.ended_idle'].replace('{n}', '3'))).toBeVisible();
     await signInWithPin(desk, 'Manager', PIN.b);
     await expect(desk.locator('.pos-sidenav')).toBeVisible();
