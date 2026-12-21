@@ -1,5 +1,6 @@
 import type { BranchConfig } from '@pos/events';
 import type { HubError } from '../../../../api/hub-admin';
+import { RELOAD_FIRST_CODE } from '../../../../app/new-version';
 import { t, type MessageKey } from '../../../../i18n';
 import { errorKey, fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
@@ -170,6 +171,8 @@ function notPrintableRefusal(details: unknown): boolean {
 export function refusalText(config: BranchConfig, outcome: Extract<SendOutcome, { kind: 'refused' } | { kind: 'needs_hub' }>, utcOffsetMs = 0): string {
   if (outcome.kind === 'needs_hub') return t('send.needs_sign_in');
   const { code, details } = outcome.error;
+  // ⚠️ 12 v1.6 (QA, owner D-18; QA R3-22): the page is on an old build — refused on the device, never a silent no-op
+  if (code === RELOAD_FIRST_CODE) return t(errorKey(code));
   if (code === 'TABLE_SEATING_CHANGED') return t('tables.changed');
   // ⚠️ 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §3.2 step 2b, §8): a refused pickup says why, with its bounds
   const pickup = code === 'PICKUP_TIME_INVALID' ? pickupError(details) : null;

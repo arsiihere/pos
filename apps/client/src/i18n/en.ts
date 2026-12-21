@@ -4873,6 +4873,11 @@ export const en = {
   'native.alerts_down': 'Alerts are not reaching this tablet — open Me to check it',
   'native.update_ready': 'Update ready — sign out to load it',
   'native.update_app': 'Update the app',
+  // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22): a page on an old build after a hub restart onto a new one
+  'nv.banner': 'New version — send this order, then reload',
+  'nv.banner_kds': 'New version — finish this, then reload',
+  'nv.reload': 'Reload',
+  'errors.CLIENT_RELOAD_REQUIRED': 'Reload first — a new version is on the hub',
   'native.health.title': 'Device health',
   'native.health.refresh': 'Check again',
   'native.health.unavailable': 'The tablet did not answer',

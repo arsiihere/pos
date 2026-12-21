@@ -386,6 +386,28 @@ describe('[02b §3.12] queue core', () => {
     expect(r.queue.pendingCount()).toBe(0);
   });
 
+  // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22): the page is on an old build (the api refuses on the device)
+  it('[12 v1.6 D-18] CLIENT_RELOAD_REQUIRED to the send its caller waits on → refused to the caller (the cart kept), nothing stored', async () => {
+    const r = rig();
+    await r.api.signIn('ali', '1234', false);
+    vi.spyOn(r.api, 'command').mockResolvedValueOnce({ ok: false, error: { kind: 'api', status: 0, code: 'CLIENT_RELOAD_REQUIRED', details: { local: true } } });
+    const a = await r.queue.enqueue('SubmitOrder', order('O1'), meta1);
+    expect(a).toEqual({ status: 'refused', error: { kind: 'api', status: 0, code: 'CLIENT_RELOAD_REQUIRED', details: { local: true } } });
+    expect(r.queue.pendingCount()).toBe(0);
+    expect(r.queue.log()).toEqual([]);
+  });
+
+  it('[12 v1.6 D-18] CLIENT_RELOAD_REQUIRED to a replay → stays queued (never the log), sent by the reloaded page', async () => {
+    const r = rig();
+    await r.api.signIn('ali', '1234', false);
+    await r.queue.enqueue('SubmitOrder', order('O1'), meta1); // offline: queued
+    vi.spyOn(r.api, 'command').mockResolvedValue({ ok: false, error: { kind: 'api', status: 0, code: 'CLIENT_RELOAD_REQUIRED', details: { local: true } } });
+    await r.queue.drain();
+    expect(r.queue.queued().map((e) => e.entry_id)).toEqual(['01ENTRY0001']);
+    expect(r.queue.log()).toEqual([]);
+    expect([...r.backing.values()]).toEqual([expect.objectContaining({ entry_id: '01ENTRY0001', state: 'queued' })]);
+  });
+
   it('[02b Q-2, #120 QO-1] within the page life the same person drains; after reload a queued order stays queued (never the log) and nothing is sent before a sign-in', async () => {
     const backing: MemoryQueueBacking = new Map();
     const r = rig({ backing });

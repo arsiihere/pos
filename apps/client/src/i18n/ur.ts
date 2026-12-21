@@ -1054,6 +1054,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.reference.program_wrong_station': 'یہ ترکیب کسی اور اسٹیشن کی ہے۔',
   'errors.reference.stock_time_exceeds_cook_time': 'پکنے کے وقت سے کم ہونا چاہیے۔',
   'errors.UNKNOWN': 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',
+  // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22): a page on an old build
+  'nv.banner': 'نیا ورژن — یہ آرڈر بھیجیں، پھر ری لوڈ کریں',
+  'nv.reload': 'ری لوڈ کریں',
+  'errors.CLIENT_RELOAD_REQUIRED': 'پہلے ری لوڈ کریں — ہب پر نیا ورژن ہے',
   'errors.CONFIG_STALE': 'آپ کے کھولنے کے بعد کسی نے اسے بدل دیا ہے',
   'errors.IDEMPOTENCY_KEY_MISMATCH': 'یہ فارم پہلے دوسری قدروں سے محفوظ ہو چکا ہے۔ فہرست تازہ کر دی گئی ہے؛ مزید شامل کرنے سے پہلے اسے دیکھ لیں۔',
   'form.range.max_minutes': '{max} منٹ یا اس سے کم لکھیں۔',
