@@ -395,6 +395,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA, owner 2026-12-22 01:03 pre-pilot item 2, R3-18): **"Type amount" takes the typing.** On the desk's rider settle sheet (§8, #8), tapping "Type amount" shows the Amount field **and puts the cursor in it**, so the digits typed next land there (QA build f149d0d17: "900" went into the desk's search behind the sheet, "0 FOUND", the Amount stayed empty). The desk's type-to-search (and every desk hotkey) never takes a key while a sheet or dialog is open over it (any `aria-modal` sheet in the page, e.g. the rider sheet or the settle sheet): the sheet owns the keys. Client only; no contract change.
 
+> ⚠️ v1.6 (QA, owner 2026-12-22 01:03 pre-pilot item 4, "note-count sheet cut off"): **the settle sheet fits its note count.** On the desk's rider settle sheet (§8, #8) the Count notes grid (the shift close's shared note pad: Rs 5,000 … Rs 10, then Coins) fits the sheet at every counter size the app runs at (kiosk 1568×711 and up, the 1280×800 tablet layout, the portrait / phone bottom sheet): no sideways scroll, every note row's − / + whole inside the sheet and at least 48 px (QA build f149d0d17, 1568×711: the sheet scrolled sideways and the right column, Rs 1,000 / 100 / 20 and Coins, was cut). The centred settle sheet is wider than the default dialog (at most 880 px, never wider than the screen); the count's two columns shrink and become one when a narrow sheet cannot hold two. The settle sheet's own rule; the shift close's count is unchanged. Client only (layout); no contract, event or query change.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
