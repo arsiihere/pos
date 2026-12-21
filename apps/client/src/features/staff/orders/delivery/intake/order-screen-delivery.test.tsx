@@ -459,6 +459,53 @@ describe('[12 v1.6 §8 QA] delivery = the takeaway order screen', () => {
     m.unmount();
   });
 
+  // ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2) no silent failures): a Send key the screen will not act on says
+  // why on screen — the buttons are off, the keys are not (R3-22: Send did nothing, no toast, no order, the cart kept)
+  it('[R3-22 (2)] a Send key that cannot send says why: F9 for a must-pay-first caller, F8 at cash at the door, F9 before the order is complete', async () => {
+    const h = harness();
+    (h.shell as unknown as { permissions: { allowed: (x: string) => boolean } }).permissions.allowed = (x) => x === 'take-payment';
+    let blacklisted = true;
+    (h.shell as unknown as { api: { query(path: string): Promise<unknown> } }).api.query = async (path: string) => {
+      h.queries.push(path);
+      if (!path.startsWith('/queries/customer-by-phone')) return { ok: false, error: { kind: 'network' } };
+      if (path.includes('03009999999')) return { ok: true, data: { customer: null } };
+      return { ok: true, data: { customer: { ...known, blacklist: { blacklisted, open_entries: blacklisted ? 1 : 0, last_at: 1, entries: [] } } } };
+    };
+    const at = async (phone: string) => {
+      const m = h.render();
+      await flush();
+      pick(m, 'Sides');
+      m.click(tile(m, 'Naan'));
+      typeIn(m.container.querySelector('input[name="delivery_phone"]'), phone);
+      await tick();
+      return m;
+    };
+    // a blacklisted caller pays first: F9 (pay later) says so
+    let m = await at('03001234567');
+    key('F9');
+    await flush();
+    expect(h.sent).toHaveLength(0);
+    expect(h.toasts.at(-1)).toMatchObject({ text: 'This customer is blacklisted. Take the money first, or ask a manager.', tone: 'warn' });
+    m.unmount();
+    // cash at the door: F8 (Send & pay is pay-first only) says to use F9
+    blacklisted = false;
+    m = await at('03001234567');
+    const before = h.toasts.length;
+    key('F8');
+    await flush();
+    expect(h.sent).toHaveLength(0);
+    expect(h.toasts.length).toBe(before + 1);
+    expect(h.toasts.at(-1)).toMatchObject({ text: 'Send & pay is for pay-first orders — press F9 to send', tone: 'warn' });
+    m.unmount();
+    // a new number with no address yet: F9 says the order is not complete
+    m = await at('03009999999');
+    key('F9');
+    await flush();
+    expect(h.sent).toHaveLength(0);
+    expect(h.toasts.at(-1)).toMatchObject({ text: 'Not sent — the order is not complete. Fix what it shows, then send.', tone: 'warn' });
+    m.unmount();
+  });
+
   it('the takeaway shell: chip row (no category rail), the keyboard search with its keys, the takeaway panes', async () => {
     const h = harness();
     const m = h.render();

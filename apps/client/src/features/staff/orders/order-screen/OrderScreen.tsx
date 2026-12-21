@@ -1370,7 +1370,10 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     if (freeT) return sendFree();
     const whole = opts.cart ?? cart;
     // the button's state is not the only guard: lock, line problems and the day are checked here too
-    if (sending.current || target === null || whole.lines.length === 0 || !canSend || problems.size > 0 || dayNotOpen) return;
+    // ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2) no silent failures): a Send waiting for its answer has its own
+    // dialog / toast, an empty cart has nothing to send; any other refusal here (a key, the buttons are off) says why
+    if (sending.current || whole.lines.length === 0) return;
+    if (target === null || !canSend || problems.size > 0 || dayNotOpen) return shellRef.current.toasts.show({ text: t('send.not_ready'), tone: 'warn' });
     // ⚠️ 02b v1.0.42 DN-G7 (§3.12): the After-karahi lines go as a held round chained after this one; only naan → held now
     const { now: round, after } = order_type === 'dine_in' ? splitAfterKarahi(whole) : { now: whole, after: [] as CartLineModel[] };
     if (round.lines.length === 0) return void holdLines(after, seat?.bill_order_id);
@@ -1743,9 +1746,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   sendFreeRef.current = sendFree;
   sendKeys.current = (andPay: boolean) => {
     if (sheet !== null || openToken !== null || pay !== null || send !== null || guard.pending !== null) return;
-    if (andPay && !(canPay && shell.online)) return;
-    // ⚠️ 12 v1.6 (QA) R3-07 (3): a blacklisted delivery pays first — F9 (Send · pay later) does nothing (the hub refuses it)
-    if (!andPay && deliveryPayFirst) return;
+    // ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2) no silent failures): a key the screen will not send by says why
+    if (andPay && !canPay) return shell.toasts.show({ text: t(order_type === 'delivery' ? 'send.key_pay_first_only' : 'send.key_no_pay'), tone: 'warn' });
+    if (andPay && !shell.online) return shell.toasts.show({ text: t('c.queued_pay'), tone: 'warn' });
+    // ⚠️ 12 v1.6 (QA) R3-07 (3): a blacklisted delivery pays first — F9 (Send · pay later) sends nothing (the hub refuses
+    // it, 409 DELIVERY_PREPAID_ONLY) and says so (R3-22 (2): it said nothing)
+    if (!andPay && deliveryPayFirst) return shell.toasts.show({ text: t(errorKey('DELIVERY_PREPAID_ONLY')), tone: 'warn' });
     // ⚠️ 02b v1.0.34 QR4-10 (owner 2026-11-29 QA-R4, cash desk B12): a keyboard Send leaves the search empty and
     // unfocused, so the next "/" focuses it again (never typed into it)
     setQuery('');

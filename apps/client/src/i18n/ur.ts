@@ -3555,6 +3555,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.refunded_net': "پوری رقم واپس · خالص {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'رقم واپس', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'send.ready_now': 'ابھی تیار', // ⚠️ 05 v1.0.81 QA21-11; Urdu to confirm
+  // ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2)); Urdu to confirm
+  'send.not_ready': 'نہیں گیا — آرڈر مکمل نہیں۔ جو دکھا رہا ہے وہ ٹھیک کریں، پھر بھیجیں۔',
+  'send.key_pay_first_only': 'بھیجیں اور پیسے لیں صرف پہلے پیسوں والے آرڈر کیلئے ہے — بھیجنے کیلئے F9 دبائیں',
+  'send.key_no_pay': 'یہاں بھیجیں اور پیسے لیں نہیں — بھیجنے کیلئے F9 دبائیں',
   'billing.desk.note_required': 'نوٹ (ضروری)', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
   'billing.desk.note_optional': 'نوٹ (اختیاری)', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
   'billing.desk.note_required_why': '{reason} کے لیے چند الفاظ لکھیں: کیا ہوا؟', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm

@@ -6062,6 +6062,10 @@ export const en = {
   'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'Refunded', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'send.ready_now': 'Ready now', // ⚠️ 05 v1.0.81 QA21-11
+  // ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2) no silent failures): a Send key the screen will not act on says why
+  'send.not_ready': 'Not sent — the order is not complete. Fix what it shows, then send.',
+  'send.key_pay_first_only': 'Send & pay is for pay-first orders — press F9 to send',
+  'send.key_no_pay': 'Send & pay is not offered here — press F9 to send',
   'billing.desk.note_required': 'Note (required)', // ⚠️ 05 v1.0.88 QA24-12: the reason needs a note (noteNeeded)
   'billing.desk.note_optional': 'Note (optional)', // ⚠️ 05 v1.0.88 QA24-12
   'billing.desk.note_required_why': '{reason} needs a few words: say what happened.', // ⚠️ 05 v1.0.88 QA24-12
