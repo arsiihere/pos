@@ -303,6 +303,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA, owner ruling R-3 → R3-11 (1)): switching language keeps the open order on screen — the shell's remount for the new language is no leaving, so nothing is held (02b §8 Held). Also QA 2026-12-21: a blacklisted caller's order shows no "Send · pay later" and F9 does nothing (R-2 `cod_blacklisted`, R3-07 (3)); the pay-first panel shows the stored ready time (R3-07 (4)); delivery request cards read their reason in words (R3-06, R3-09 (3)); a picked chip looks picked (R3-09 (1)).
 
+> ⚠️ v1.6 (QA, owner 2026-12-21, D-10 → R3-08): owner ruling R-1 is **replaced** — a paid delivery's cancel (D-6) or return is refunded by **any active payment mode** the cashier / manager picks at the desk give-back, not only cash from the drawer: 05 row **D-10** (05 v1.0.103) — `RecordReturnRefund { return_id, mode_id?, reference? }` (additive optional fields, no event version); a card refund asks for the card machine's code like a card payment; the books follow the chosen mode (a cash refund reduces the drawer, a card refund the card total, and the reports show it under that mode). The give-back screen shows how the bill was paid ("Paid by Card · Rs 1,040") and picks no mode by default. The D-6 sheet no longer says the money goes back "in cash from your drawer". Credit notes keep the existing numbering; tax unchanged.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
