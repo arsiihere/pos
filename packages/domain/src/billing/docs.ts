@@ -899,13 +899,23 @@ export interface CreditNoteDocInput {
   line_weights?: LineWeights;
   /** ⚠️ 05 v1.0.71 QA13-20: a return's give-back once paid out — who asked for the return and who paid the cash out
    *  ("Return by Sana, paid out by Ali" — ASCII on paper); absent = not paid out yet (the first print, at the credit) */
-  give_back?: { returned_by: string | null; paid_out_by: string | null };
+  give_back?: { returned_by: string | null; paid_out_by: string | null; mode_name?: string };
 }
 
 /** ⚠️ 05 v1.0.71 QA13-20: the give-back's line names both people once the cash was paid out */
 function giveBackText(g: CreditNoteDocInput['give_back']): string {
   if (g === undefined || g.paid_out_by === null) return 'Given back in cash';
   return g.returned_by === null ? `Paid out by ${g.paid_out_by}` : `Return by ${g.returned_by}, paid out by ${g.paid_out_by}`;
+}
+
+/**
+ * ⚠️ 05 v1.0.103 D-10b (owner correction 2026-12-21; QA R3-08): once given back, how — "Refunded - Card  Rs 650" (the
+ * mode as a slip prints it, L2; the credit's amount) in place of "Given back in cash". Never the approval code (it stays
+ * on staff screens) and never a card number (none is stored).
+ */
+function giveBackBlocks(g: CreditNoteDocInput['give_back'], total_minor: number, money: Money): DocBlock[] {
+  if (g?.mode_name === undefined || g.paid_out_by === null) return [{ text: giveBackText(g) }];
+  return [...kv(`Refunded - ${slipMethodName(g.mode_name)}`, money.total(total_minor), money.cols), { text: giveBackText(g) }];
 }
 
 /** ⚠️ 05 v1.0.41 DB-17: the credit note in the receipt's layout — the inverse `CREDIT NOTE` bar, the refs, TOTAL CREDIT 2×2. */
@@ -930,7 +940,7 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
     ...memoBlocks(totals, money),
     // ⚠️ 05 v1.0.54 QA5-56 (R5-56; S8): a return's money goes back as cash from the drawer; ⚠️ 05 v1.0.57 P5 (R6-18): a
     // reopen is not a give-back — no money moved, the paper says so
-    { text: input.cause === 'reopen' ? 'Bill reopened' : giveBackText(input.give_back) },
+    ...(input.cause === 'reopen' ? [{ text: 'Bill reopened' }] : giveBackBlocks(input.give_back, invoice.total_minor, money)), // ⚠️ 05 v1.0.103 D-10b
     { rule: true },
     ...fiscalBlocks(invoice, input.fiscal, cols, { scan_line: true }),
     ...ownerLines(ctx.template.footer_lines, head.vars),

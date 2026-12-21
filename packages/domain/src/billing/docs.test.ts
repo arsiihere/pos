@@ -1409,6 +1409,26 @@ describe('[05 v1.0.48 QB-15, R2-11] the receipt prints the PRA block only when P
   });
 });
 
+describe('[05 v1.0.103 D-10b, owner correction 2026-12-21; QA R3-08] the credit note says how the refund went back, never the code', () => {
+  const credit = () => ({ ...sale({ fiscal: snapshot({ adapter_key: 'none', required: false }) }), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'C000002', ref_invoice_id: 'inv1', ref_invoice_ref: 'S000001' });
+  it('a card give-back: "Refunded - Card" with the credit\'s amount ("·" is "-" on paper), then the people line; no "Given back in cash"', () => {
+    const doc = buildCreditNoteDoc({ invoice: credit(), buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, give_back: { returned_by: 'Sana', paid_out_by: 'Ali', mode_name: 'Card · HBL' } }, ctx());
+    expect(lineWith(doc, 'Refunded - Card - HBL')).toMatch(/Rs 5,996$/);
+    const text = joined(doc);
+    expect(text).toContain('Return by Sana, paid out by Ali');
+    expect(text).not.toContain('Given back in cash');
+    expect(text.indexOf('Refunded - Card - HBL')).toBeLessThan(text.indexOf('Return by Sana'));
+  });
+  it('a cash give-back reads "Refunded - Cash"; without the mode (an older caller, not given back yet) it reads as before', () => {
+    const cash = joined(buildCreditNoteDoc({ invoice: credit(), buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, give_back: { returned_by: null, paid_out_by: 'Ali', mode_name: 'Cash' } }, ctx()));
+    expect(cash).toContain('Refunded - Cash');
+    expect(cash).toContain('Paid out by Ali');
+    const before = joined(buildCreditNoteDoc({ invoice: credit(), buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null }, ctx()));
+    expect(before).toContain('Given back in cash');
+    expect(before).not.toContain('Refunded');
+  });
+});
+
 describe('[05 v1.0.57 P5 R6-18] a reopen is not a give-back', () => {
   it('the reopen\'s credit note says "Bill reopened"; a return\'s says "Given back in cash"', () => {
     const credit = { ...sale({ fiscal: snapshot({ adapter_key: 'none', required: false }) }), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'QAC000002', ref_invoice_id: 'inv1', ref_invoice_ref: 'QAS000022' };
