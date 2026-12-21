@@ -393,6 +393,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA, owner 2026-12-21 D-17 → R3-09 (2), pre-pilot item 1, owner 2026-12-22 01:03): **"Short today" is this business day's only.** Q2 `rider-cash`'s `short_today_minor` (and its `short_today_outcome`) sum the rider's settles with a short of `business_date = today` **and** `rider_settlements.at >=` the open day's `opened_at` — the day's session, as 05 R-85 and the R3-19 (3) note above read it — so with several business days on one date (a close and a new Start day) an earlier day's shorts (owed, written off or a loss) are not "today's": an earlier day's owed short shows only as its receivable ("Asad owes Rs 410 from 21 Dec"). With no short this business day `short_today_minor` is 0 and the desk rider sheet shows no "Short today" line. Same 5th statement (statements stay 5), no event, migration, error code or API change.
 
+> ⚠️ v1.6 (QA, owner 2026-12-22 01:03 pre-pilot item 2, R3-18): **"Type amount" takes the typing.** On the desk's rider settle sheet (§8, #8), tapping "Type amount" shows the Amount field **and puts the cursor in it**, so the digits typed next land there (QA build f149d0d17: "900" went into the desk's search behind the sheet, "0 FOUND", the Amount stayed empty). The desk's type-to-search (and every desk hotkey) never takes a key while a sheet or dialog is open over it (any `aria-modal` sheet in the page, e.g. the rider sheet or the settle sheet): the sheet owns the keys. Client only; no contract change.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
