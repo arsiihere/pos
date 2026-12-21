@@ -762,3 +762,6 @@
 [dir=rtl] .dl-lane__w{gap:10px;padding-block:6px}
 [dir=rtl] .tk-drawer[data-delivery] .tk-drawer__f .tk-btn{line-height:1.6;padding-block:6px}
 [dir=rtl] .dl-prev{line-height:1.6}
+
+/* ⚠️ 12 v1.6 (QA) R3-09 (1): a picked reason / tender chip looks picked (was: no picked style, the tap left no trace) */
+.bchip[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-tint)}

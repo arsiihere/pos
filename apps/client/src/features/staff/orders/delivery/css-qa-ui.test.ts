@@ -103,3 +103,11 @@ describe('[12 v1.6 §8, QA round 2] board cards, sheets, Urdu', () => {
     expect(rule(/\[dir=rtl\] \.tk-drawer\[data-delivery\] \.tk-drawer__f \.tk-btn/)).toMatch(/line-height:1\.6/);
   });
 });
+
+describe('[12 v1.6 (QA) R3-09 (1)] a picked reason chip looks picked', () => {
+  it('the rider-short reason chip in its picked state has the accent ring and tint', () => {
+    const r = rule(/\.bchip\[aria-pressed=true\]/);
+    expect(r).toMatch(/box-shadow:inset 0 0 0 2px var\(--accent\)/);
+    expect(r).toMatch(/background:var\(--accent-tint\)/);
+  });
+});
