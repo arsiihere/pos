@@ -389,6 +389,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA, owner 2026-12-22 00:12 ruling D-28, R3-15): **a carried delivery's tag says "Carried".** Owner, verbatim: "D-28: A + always "Carried" — every order carried from an earlier business day shows "Carried" on its tag (e.g. "D1 · Carried · 21 Dec"), whatever the date; text-only change." Client only: a `token_label` with an earlier-day date (`D1 2026-12-21`, Q1 / rider cash / customer "already open", the R3-15 note above) shows "D1 · Carried · 21 Dec" (Urdu "D1 · پچھلے دن سے · 21 دسمبر", Urdu to confirm) on the board (cards, bags, lanes, trips, the load / send toasts), the delivery drawer and its sheets, the rider cash sheets (desk and settle), the intake's "already open" line and the desk rail's delivery badge; a label without a date shows as it is ("D1"). One helper (`carriedTag`, `i18n/token-label.ts`). No hub, contract, `token_label`, event or slip change; takeaway / dine-in labels unchanged.
 
+> ⚠️ v1.6 (QA R3-26 minors, 2026-12-22; owner D-28 for the carried text): **the delivery cancel sheets.** (1) The paid-cancel sheet's title and the drawer head name the delivery in the board's short form, never the raw `D8 2026-12-21`: a carried delivery reads "Cancel D8 · Carried · 21 Dec — it is paid" (the D-28 note above). (2) The button that only closes the paid-cancel sheet and the unpaid Cancel sheet (the shared Remove dialog, opened from the delivery drawer) reads "Keep order" (Urdu "آرڈر رہنے دیں", Urdu to confirm), never "Cancel" next to the cancel action; takeaway's Remove dialog keeps "Keep". Text only.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |

@@ -623,3 +623,36 @@ describe('[12 v1.6 D-28 R3-15] a carried delivery opened', () => {
     expect(q('section.tk-drawer')!.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 });
+
+// ⚠️ 12 v1.6 (QA R3-26 minors; owner D-28): the cancel sheets name the carried delivery as the board does — never the
+// raw "D8 2026-12-21" — and the button that only closes the sheet reads "Keep order", never "Cancel" next to the cancel
+describe('[12 v1.6 QA R3-26 minors, D-28] the cancel sheets', () => {
+  afterEach(() => setLanguage('en'));
+  const paidBill = { ok: true, data: { bill_id: 'B8', state: 'closed', splits: [{ split_id: 'S1', split_no: 1, state: 'closed', balance_minor: 0, totals: { as_paid: { total_minor: 50_000 } }, invoice: { invoice_id: 'INV-1', invoice_ref: 'R-101', fiscal_number: null, fiscal_state: null, lines: [{ order_item_id: 'L1', units: 1, returned_units: 0 }] } }], totals_default: { total_minor: 0 } } };
+  it('paid: the title "Cancel D8 · Carried · 21 Dec — it is paid"; the dismiss reads "Keep order" and closes', async () => {
+    await show(setup({ row: row({ token_label: 'D8 2026-12-21', paid: true, pay_plan: 'prepaid' }), grants: ['take-order', 'take-payment'], queries: { '/queries/bill?': paidBill } }));
+    await click('[data-dd="cancel"]');
+    const sheet = q('[data-paid-cancel]')!;
+    expect(sheet.textContent!.replace(/[\u2066-\u2069]/g, '')).toContain('Cancel D8 · Carried · 21 Dec — it is paid'); // ltr() isolates the D-number
+    expect(sheet.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    const acts = [...sheet.querySelectorAll('.tk-dlg__acts button')].map((b) => b.textContent);
+    expect(acts[0]).toBe('Keep order');
+    expect(acts).not.toContain('Cancel');
+    (sheet.querySelector('.tk-dlg__acts button') as HTMLElement).click();
+    await flush();
+    expect(q('[data-paid-cancel]')).toBeNull();
+  });
+  it('unpaid: the title names "D8 · Carried · 21 Dec"; the dismiss reads "Keep order" (Urdu "آرڈر رہنے دیں") and closes', async () => {
+    await show(setup({ row: row({ token_label: 'D8 2026-12-21' }), grants: ['take-order'] }));
+    await click('[data-dd="cancel"]');
+    const sheet = q('.tk-remove')!;
+    expect(sheet.querySelector('#tr-t')!.textContent).toContain('D8 · Carried · 21 Dec');
+    expect((sheet.querySelector('.tk-dlg__acts button') as HTMLElement).textContent).toBe('Keep order');
+    (sheet.querySelector('.tk-dlg__acts button') as HTMLElement).click();
+    await flush();
+    expect(q('.tk-remove')).toBeNull();
+    setLanguage('ur');
+    await click('[data-dd="cancel"]');
+    expect((q('.tk-remove .tk-dlg__acts button') as HTMLElement).textContent).toBe('آرڈر رہنے دیں');
+  });
+});

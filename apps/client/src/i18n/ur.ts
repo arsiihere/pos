@@ -4623,6 +4623,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.board.earlier': 'پہنچا دیا، حساب باقی:',
   'dl.board.all_out': 'سب رائیڈر باہر ہیں۔ ایک کے واپس آنے تک بیگ یہیں رہیں گے۔',
   'dl.board.open_bag': '{d} کھولیں',
+  'dd.keep_order': 'آرڈر رہنے دیں', // ⚠️ 12 v1.6 QA R3-26 minors; Urdu to confirm
   'dl.carried': 'پچھلے دن سے', // ⚠️ 12 v1.6 D-28 (R3-15); Urdu to confirm
   'dd.ch.no_change': 'کوئی تبدیلی نہیں: چارج پہلے ہی {x} ہے',
   // 12 delivery intake QA — 12 v1.6 §8 (owner QA 2026-12-20)

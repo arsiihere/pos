@@ -100,7 +100,7 @@ export function PaidCancel(p: { d: string; cameBack: boolean; bill: BillView | n
         )}
         <div className="tk-dlg__acts">
           <button type="button" className="tk-btn" onClick={p.onClose}>
-            {allAsked ? t('ds.close') : t('common.cancel')}
+            {allAsked ? t('ds.close') : t('dd.keep_order') /* ⚠️ 12 v1.6 QA R3-26 minors: it only closes the sheet */}
           </button>
           {!allAsked && (
             <button type="button" className="tk-btn tk-btn--primary" disabled={!ready} data-pc-ask="" onClick={() => void ask()}>

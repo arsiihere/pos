@@ -6908,6 +6908,7 @@ export const en = {
   'dl.board.earlier': 'Delivered, to settle:',
   'dl.board.all_out': 'Every rider is out. Bags wait here until one is back.',
   'dl.board.open_bag': 'Open {d}',
+  'dd.keep_order': 'Keep order', // ⚠️ 12 v1.6 QA R3-26 minors: a delivery cancel sheet's dismiss, never "Cancel" next to the cancel
   'dl.carried': 'Carried', // ⚠️ 12 v1.6 D-28 (R3-15): a carried delivery's tag "D1 · Carried · 21 Dec"
   'dd.ch.no_change': 'No change: the charge is already {x}',
   // 12 delivery intake QA — 12 v1.6 §8 (owner QA 2026-12-20)

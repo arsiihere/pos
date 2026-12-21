@@ -544,6 +544,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
       {sheet === 'cancel' && lineOrder !== null && (
         <TkRemove
           ident={d}
+          keepLabel={t('dd.keep_order')}
           orders={cancelOrders}
           bill={bill === null ? null : { paid: bill.paid, amount_minor: bill.amount_minor }}
           onClose={() => setSheet(null)}
