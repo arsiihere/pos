@@ -3574,6 +3574,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.ret_err_title': 'واپسی نہیں مانگی گئی', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording; Urdu to confirm
   'billing.desk.ret_share': 'اس کا کچھ حصہ {refs} پر ادا ہوا · سب واپس دینے کے لیے وہاں سے بھی واپس کریں', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share; Urdu to confirm
   'billing.desk.ret_all': 'پورا بل · ہر رسید: {refs}', // ⚠️ 05 v1.0.81 QA21-1: Whole bill on a split bill; Urdu to confirm
+  'billing.desk.ret_charge_elsewhere': 'ڈیلیوری چارجز رسید {ref} پر ہیں — وہاں سے واپس کریں', // ⚠️ 12 v1.6 (owner D-26); Urdu to confirm
   'billing.desk.ret_charge': 'ڈیلیوری چارجز {amount} سمیت', // ⚠️ 12 v1.6 (QA R3-24, owner D-22); Urdu to confirm
   'billing.desk.share_left': '{item} · {ref} پر حصہ ابھی ادا شدہ ہے', // ⚠️ 05 v1.0.81 QA21-1: the rest of a returned line; Urdu to confirm
   'billing.desk.share_return': '{ref} سے واپس کریں', // ⚠️ 05 v1.0.81 QA21-1; Urdu to confirm

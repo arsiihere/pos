@@ -548,7 +548,7 @@ export interface WholeBill {
 /** ⚠️ 05 v1.0.48 QB-2 (R2-Q2): the hub's figure of a return (`return-preview`) — null while it is read or when it can't be */
 // ⚠️ 05 v1.0.50 S8: `{ credit_minor }` only — the money always goes back as cash
 // ⚠️ 12 v1.6 (owner D-22): + the delivery charge that comes back with the last food line (absent = none)
-export type ReturnPreviewFn = (lines: ReturnAsk['lines']) => Promise<{ credit_minor: number; delivery_charge_minor?: number } | null>;
+export type ReturnPreviewFn = (lines: ReturnAsk['lines']) => Promise<{ credit_minor: number; delivery_charge_minor?: number; delivery_charge_elsewhere?: { invoice_ref: string } } | null>;
 
 /** ⚠️ 05 v1.0.61 QA8-16 (R8-16): the methods a bill was paid by, each by its full name (the desk's `modeName`, else the
  *  payment's own name through methodName), in order, joined " + "; null when it has no payment in */
@@ -728,6 +728,12 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
       {!everyReceipt && hub?.delivery_charge_minor !== undefined && (
         <p className="muted" data-ret-charge="">
           {fill(t('billing.desk.ret_charge'), { amount: moneyText(hub.delivery_charge_minor) })}
+        </p>
+      )}
+      {/* ⚠️ 12 v1.6 (owner D-26 "B"): the charge is on another receipt — return it there (no money moves here) */}
+      {!everyReceipt && hub?.delivery_charge_elsewhere !== undefined && (
+        <p className="muted" data-ret-charge-elsewhere="">
+          {fill(t('billing.desk.ret_charge_elsewhere'), { ref: hub.delivery_charge_elsewhere.invoice_ref })}
         </p>
       )}
       {err !== null && (

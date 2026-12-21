@@ -6082,6 +6082,7 @@ export const en = {
   'billing.desk.ret_err_title': 'Return not asked', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording
   'billing.desk.ret_share': 'Part of this was paid on {refs} · return it there too to give it all back', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share
   'billing.desk.ret_all': 'Whole bill · every receipt: {refs}', // ⚠️ 05 v1.0.81 QA21-1: Whole bill on a split bill
+  'billing.desk.ret_charge_elsewhere': 'Delivery charge is on receipt {ref} — return it there', // ⚠️ 12 v1.6 (owner D-26)
   'billing.desk.ret_charge': 'incl. Delivery charge {amount}', // ⚠️ 12 v1.6 (QA R3-24, owner D-22): the charge comes back with the last food line
   'billing.desk.share_left': '{item} · the share on {ref} is still paid', // ⚠️ 05 v1.0.81 QA21-1: the rest of a returned line
   'billing.desk.share_return': 'Return it from {ref}', // ⚠️ 05 v1.0.81 QA21-1

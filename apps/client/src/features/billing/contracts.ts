@@ -802,6 +802,8 @@ export interface ReturnPreview {
   /** ⚠️ 12 v1.6 (QA R3-24, owner D-22): the delivery charge that comes back with the last food line (part of
    *  `credit_minor`); absent = not added (R29 additive) */
   delivery_charge_minor?: number;
+  /** ⚠️ 12 v1.6 (owner D-26): the last food line back while the charge sits on another receipt — return it there */
+  delivery_charge_elsewhere?: { invoice_ref: string };
 }
 
 
