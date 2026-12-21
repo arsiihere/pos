@@ -234,6 +234,44 @@ describe('[12 D-6, test 19b] paid WAITING cancel: returns + return-voids of unse
     expect(keyState(d.order_id)).toBe('waiting');
   });
 
+  // ⚠️ owner D-22 edge (money): "no food unit left anywhere on the bill" counts each food line's units summed over its
+  // entries, never per entry — a line listed twice on the other receipt with part still left keeps the charge on the bill
+  it('[D-22] another receipt lists a food line twice with part of it left: the last food line of this receipt takes no charge (preview, credit), the delivery stays open', async () => {
+    seq += 1;
+    const order_id = ulid();
+    const [F, G] = [`DSF${seq}`, `DSG${seq}`];
+    ok(await h.call(dispatcher(), 'SubmitOrder', { order_id, order_type: 'delivery', delivery: { phone: '03001234567', customer_name: 'Ahmed Raza', pay_plan: 'prepaid', area_id: 'A1', address_text: 'House 5' }, lines: [{ order_item_id: F, item_id: FX.naan, quantity: 1 }, { order_item_id: G, item_id: FX.naan, quantity: 1 }] }));
+    const charge = chargeLineOf(order_id);
+    await shift();
+    ok(await h.call(dispatcher(), 'SetSplits', { bill_ref: { order_id }, mode: 'items', splits: [{ split_no: 1, lines: [{ order_item_id: G, units: 1 }, { order_item_id: charge, units: 1 }] }, { split_no: 2, lines: [{ order_item_id: F, units: 1 }] }] }));
+    const invoiceOf: string[] = [];
+    for (const split_no of [1, 2]) {
+      const v = await h.query(dispatcher(), 'bill', { order_id });
+      expect(v.status, v.raw).toBe(200);
+      const sp = (v.body.data as { splits: Array<{ balance_minor: number; totals: { as_paid: { total_minor: number } } }> }).splits[split_no - 1]!;
+      const total = sp.totals.as_paid.total_minor;
+      ok(await h.call(dispatcher(), 'AddPayment', { bill_ref: { order_id }, split_no, mode_id: 'cash', direction: 'in', amount_minor: sp.balance_minor, expected_due_minor: sp.balance_minor }));
+      invoiceOf.push((ok(await h.call(dispatcher(), 'CloseSplit', { bill_ref: { order_id }, split_no, expected_total_minor: total })).result as { invoice_id: string }).invoice_id);
+    }
+    const [inv1, inv2] = invoiceOf as [string, string];
+    // receipt 2: F's unit back; then its doc lists F twice (1 + 1 = 2 units sold there, 1 returned: 1 still left)
+    ok(await answerAs(pendingOf(ok(await h.call(dispatcher(), 'ReturnFromInvoice', { invoice_id: inv2, lines: [{ order_item_id: F, units: 1 }], reason_code: 'cold' }))), 'approve'));
+    const doc = JSON.parse(db().prepare('SELECT doc_json FROM invoices WHERE invoice_id = ?').pluck().get(inv2) as string) as { lines: Array<{ order_item_id: string; units: number }> };
+    doc.lines = doc.lines.flatMap((l) => (l.order_item_id === F ? [l, { ...l }] : [l]));
+    db().prepare('UPDATE invoices SET doc_json = ? WHERE invoice_id = ?').run(JSON.stringify(doc), inv2);
+    // the delivery projection's own count of that receipt, the same 2 units sold (its fold reads InvoiceIssued's lines)
+    db().prepare('UPDATE delivery_invoices SET units_total = units_total + 1 WHERE invoice_id = ?').run(inv2);
+    // receipt 1: its only food line back — F still has a unit on receipt 2, so the charge stays
+    const lines = [{ order_item_id: G, units: 1 }];
+    const pv = await h.query(dispatcher(), 'return-preview', { invoice_id: inv1, lines: JSON.stringify(lines) });
+    expect(pv.status, pv.raw).toBe(200);
+    expect('delivery_charge_minor' in (pv.body.data as object)).toBe(false);
+    const approved = ok(await answerAs(pendingOf(ok(await h.call(dispatcher(), 'ReturnFromInvoice', { invoice_id: inv1, lines, reason_code: 'cold' }))), 'approve'));
+    const credit = approved.events.find((e) => e.event_type === 'InvoiceCredited')!.payload as { lines: Array<{ order_item_id: string }> };
+    expect(credit.lines.map((l) => l.order_item_id)).toEqual([G]);
+    expect(keyState(order_id)).toBe('waiting');
+  });
+
   it('a desk return on a non-delivery reason keeps 05\'s own close (no return-voids)', async () => {
     const d = await paidClosed();
     const asked = ok(await returnAll(d.invoice_id, 'cold'));

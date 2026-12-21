@@ -138,13 +138,16 @@ SELECT i.invoice_id, i.invoice_ref, i.bill_id, i.split_no, i.business_date, i.or
        -- ⚠️ 05 v1.0.86 QA23-7: whether the bill had an approved return before this ask (Whole bill vs item returns)
        EXISTS (SELECT 1 FROM bill_returns r WHERE r.bill_id = i.bill_id) AS bill_returned,
        -- ⚠️ 12 v1.6 (QA R3-24, owner D-22): on a delivery bill, whether another live sale invoice of the bill still has a
-       -- food unit not returned (a line that is not the branch's charge item) — the charge comes back with the LAST food line
+       -- food unit not returned (a line that is not the branch's charge item) — the charge comes back with the LAST food line.
+       -- Per food LINE of each invoice, its units summed over every entry (a doc may list a line twice), never per entry
        CASE WHEN b.table_key LIKE 'delivery:%' THEN EXISTS (
-         SELECT 1 FROM invoices o, json_each(o.doc_json, '$.lines') ol
-          WHERE o.bill_id = i.bill_id AND o.series = 'sale' AND o.credited_by IS NULL AND o.invoice_id <> i.invoice_id
-            AND json_extract(ol.value, '$.item_id') IS NOT @charge_item_id
-            AND json_extract(ol.value, '$.units') > COALESCE((SELECT SUM(ul.units) FROM bill_return_lines ul JOIN bill_returns ur ON ur.return_id = ul.return_id
-                  WHERE ur.invoice_id = o.invoice_id AND ul.order_item_id = json_extract(ol.value, '$.order_item_id')), 0)) ELSE 0 END AS other_food_left,
+         SELECT 1 FROM (SELECT o.invoice_id AS inv, json_extract(ol.value, '$.order_item_id') AS oid, SUM(json_extract(ol.value, '$.units')) AS units
+                          FROM invoices o, json_each(o.doc_json, '$.lines') ol
+                         WHERE o.bill_id = i.bill_id AND o.series = 'sale' AND o.credited_by IS NULL AND o.invoice_id <> i.invoice_id
+                           AND json_extract(ol.value, '$.item_id') IS NOT @charge_item_id
+                         GROUP BY o.invoice_id, json_extract(ol.value, '$.order_item_id')) g
+          WHERE g.units > COALESCE((SELECT SUM(ul.units) FROM bill_return_lines ul JOIN bill_returns ur ON ur.return_id = ul.return_id
+                  WHERE ur.invoice_id = g.inv AND ul.order_item_id = g.oid), 0)) ELSE 0 END AS other_food_left,
        (SELECT json_group_array(json_object('mode_id', p.mode_id, 'payment_class', p.payment_class, 'direction', p.direction, 'amount_minor', p.amount_minor))
           FROM (SELECT p.mode_id, p.payment_class, p.direction, p.amount_minor FROM json_each(json_extract(i.doc_json, '$.payment_ids')) j
                 JOIN bill_payments p ON p.payment_id = j.value ORDER BY j.key) p) AS payments_json
