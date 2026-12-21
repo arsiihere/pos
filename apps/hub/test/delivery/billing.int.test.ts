@@ -125,6 +125,26 @@ const comp = (order_item_id: string) => h.call(dispatcher(), 'CompLine', { order
 const shift = async () => ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
 const lineTotal = (id: string) => db().prepare('SELECT line_total_minor FROM order_lines WHERE order_item_id = ?').pluck().get(id) as number;
 
+describe('[12 v1.6 (QA, owner D-9 2026-12-21; ruling R-4) R3-12] open-bills says where a delivery\'s money is taken now', () => {
+  const rowOf = async (order_id: string) => {
+    const w = dispatcher();
+    const res = await h.hub.app.inject({ method: 'GET', url: '/queries/open-bills', headers: { authorization: `Bearer ${w.token}`, 'x-session-token': w.sessionToken } });
+    return ((res.json() as { data: { bills: Array<{ order_id: string | null; delivery_pay?: string }> } }).data.bills).find((b) => b.order_id === order_id);
+  };
+  it('cash at the door: "door" with the kitchen and the rider, "desk" once delivered; pay first: "desk"', async () => {
+    const cod = await placed();
+    expect((await rowOf(cod.order_id))?.delivery_pay).toBe('door');
+    ready(cod.order_id);
+    const trip_id = ulid();
+    ok(await dispatch([cod.order_id], { trip_id }));
+    expect((await rowOf(cod.order_id))?.delivery_pay).toBe('door');
+    ok(await h.call(dispatcher(), 'MarkDeliveryDelivered', { order_id: cod.order_id, trip_id }));
+    expect((await rowOf(cod.order_id))?.delivery_pay).toBe('desk');
+    const first = await placed({ pay_plan: 'prepaid' });
+    expect((await rowOf(first.order_id))?.delivery_pay).toBe('desk');
+  });
+});
+
 describe('[12 test 21] [05 v1.0.99 BL-1 (a)] a discount leaves the delivery charge undiscounted', () => {
   it('10 % on a WAITING delivery: the request asks 10 % of the food only; the card names DELIVERY D<n> (BL-6)', async () => {
     const d = await placed();

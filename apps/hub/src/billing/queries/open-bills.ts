@@ -128,6 +128,9 @@ SELECT k.bill_key,
      FROM ko r LEFT JOIN pass_bag_ready pb ON pb.order_id = r.order_id WHERE r.bill_key = k.bill_key) AS ready_at,
   -- ⚠️ 05 v1.0.81 QA21-3: the key's approved unpaid hand-over (the food left; the money is owed)
   (SELECT MAX(r.unpaid_handover_approved_at) FROM ko r WHERE r.bill_key = k.bill_key) AS handover_at,
+  -- ⚠️ 12 v1.6 (QA, owner D-9 2026-12-21; ruling R-4): where a delivery's money is taken now (0 extra statements)
+  (SELECT CASE WHEN dk.pay_plan = 'cod' AND dk.state IN ('waiting', 'out') THEN 'door' ELSE 'desk' END
+     FROM delivery_keys dk WHERE dk.bill_key = k.bill_key) AS delivery_pay,
   ${lineRows(`ko o JOIN order_lines l ON l.order_id = o.order_id WHERE o.bill_key = k.bill_key`, true)} AS sums,
   ${PRICING_HASH_SQL('NULL', 'NULL', 'k.bill_key')} AS pricing_hash
 FROM (SELECT DISTINCT bill_key FROM ko) k`;
@@ -225,6 +228,8 @@ interface KeyRow {
   ready_at: number | null;
   /** ⚠️ 05 v1.0.81 QA21-3 */
   handover_at: number | null;
+  /** ⚠️ 12 v1.6 (owner D-9): null = not a delivery key */
+  delivery_pay: 'desk' | 'door' | null;
   sums: string;
 }
 interface BillRow {
@@ -331,6 +336,8 @@ export interface OpenBillRow {
   /** ⚠️ 05 v1.0.91 QA26-11 (additive, R29): a takeaway / parking row whose every live line is at a counter station in
    *  the engine — its food is ready now (THE rule of its slip, receipt and the Pass: `counterOnlyLines`); absent otherwise */
   ready_now?: true;
+  /** ⚠️ 12 v1.6 (QA, owner D-9 2026-12-21; R-4): a delivery's money — 'desk' (pay first, or the rider is back) or 'door' (cash at the door, with the kitchen or the rider); absent = not a delivery */
+  delivery_pay?: 'desk' | 'door';
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: what a desk search matches on besides the row; hub memory only (the full phone never leaves). */
@@ -351,6 +358,8 @@ interface Candidate {
   asked: number | null;
   /** ⚠️ 05 v1.0.81 QA21-3: the approved unpaid hand-over time (null: none) */
   handover?: number | null;
+  /** ⚠️ 12 v1.6 (owner D-9) */
+  delivery_pay?: 'desk' | 'door' | null;
   /** ⚠️ 05 v1.0.64 D2 */
   new_items: boolean;
   sums: Sum[];
@@ -428,6 +437,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
     // ⚠️ 05 v1.0.41 DB-13: asked-at — dine-in the seating's request, else the check bill; a key the check bill, else ready
     let asked = b.scope === 'seating' ? (b.bill_requested_at ?? b.check_printed_at) : b.check_printed_at;
     let handover: number | null = null; // ⚠️ 05 v1.0.81 QA21-3
+    let delivery_pay: 'desk' | 'door' | null = null; // ⚠️ 12 v1.6 (owner D-9)
     // ⚠️ 05 v1.0.48 QB-6 (R2-14): a reopened bill (a corrections reopen; ⚠️ 05 v1.0.50 S5: never a "Not received") was asked for and paid once —
     // it keeps its asked state (Waiting to pay, counted in To pay), from when the bill opened, when nothing newer says so
     if (b.reopen_count > 0) asked ??= b.opened_at;
@@ -457,6 +467,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
         if (root !== null) since = Math.min(since, root.placed_at);
         asked ??= row.ready_at ?? row.handover_at; // ⚠️ 05 v1.0.81 QA21-3
         handover = row.handover_at;
+        delivery_pay = row.delivery_pay;
       }
     }
     // ⚠️ 05 v1.0.93 D7F-5: no live order left on a key bill (every order cancelled) → the key's root names it, never ''
@@ -478,6 +489,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       },
       asked,
       handover,
+      delivery_pay,
       new_items,
       sums: s,
       closed: JSON.parse(b.closed) as Candidate['closed'],
@@ -510,6 +522,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       row: { bill_id: null, seating_id: null, order_id: root.order_id, order_type: root.order_type, state: 'projected', paid_minor: 0, check_printed_at: null, check_old: false, opened_at: root.placed_at, partly_paid: false, has_open_request: false },
       asked: k.ready_at ?? k.handover_at, // ⚠️ 05 v1.0.81 QA21-3: handed over unpaid = asked
       handover: k.handover_at,
+      delivery_pay: k.delivery_pay,
       new_items: false,
       sums: JSON.parse(k.sums) as Sum[],
       closed: [],
@@ -562,6 +575,8 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       from_earlier_day: c.dayOpenedAt != null && x.row.opened_at < c.dayOpenedAt,
       new_items: x.new_items,
       ...(x.handover != null ? { unpaid_handover: true as const } : {}), // ⚠️ 05 v1.0.81 QA21-3
+      // ⚠️ 12 v1.6 (QA, owner D-9; R-4): 'door' = cash at the door, still with the kitchen or the rider (no desk money now)
+      ...(x.delivery_pay != null ? { delivery_pay: x.delivery_pay } : {}),
       // ⚠️ 05 v1.0.91 QA26-11: a counter-only token is ready now (0 statements: engine memory)
       ...(x.row.order_type !== 'dine_in' && c.engine !== undefined && counterOnlyLines(c.engine, config, x.sums.map((l) => l.id)) ? { ready_now: true as const } : {}),
     };

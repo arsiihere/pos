@@ -24,6 +24,11 @@ export interface RailGroups {
 export function toPayCount(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): number {
   return toPayRows(g).length;
 }
+/** ⚠️ 12 v1.6 (QA, owner ruling R-4, D-9): the Cash desk tab badge — the To pay rows whose money the desk can take now
+ *  (never a cash-at-door delivery still with the kitchen or the rider). */
+export function deskBadgeCount(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): number {
+  return toPayRows(g).filter((r) => r.delivery_pay !== 'door').length;
+}
 /** ⚠️ 05 v1.0.90 QA25-10: the To pay rows in the rail's order — the count, the rush list and the next-bill pick read these */
 export function toPayRows(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): DeskRow[] {
   return [...g.asked, ...g.manager, ...(g.yesterday ?? [])];

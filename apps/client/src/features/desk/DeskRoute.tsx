@@ -17,7 +17,7 @@ import { discountRight } from '../billing/discount-right';
 import { QrImage } from './devices/QrImage';
 import { language } from '../../i18n';
 import type { FlowsData } from './data/flows-types';
-import { groupRows, toPayCount } from './model';
+import { deskBadgeCount, groupRows } from './model';
 import { publishToPay, setDeskToPay } from '../alerts/DeskStrip';
 import { dt } from './i18n';
 import { deskSubOf, shiftSubOf } from './shell-ctx';
@@ -204,7 +204,7 @@ export function useDeskCount(o: { enabled: boolean; transport: BillingTransport;
         if (!r.ok || !latest.fresh(ticket)) return;
         publishToPay(r.data.bills); // ⚠️ 05 v1.0.61 QA8-13: the to-pay list on every tab (the inbox's Ready cards)
         const g = groupRows(r.data.bills);
-        setN(toPayCount(g));
+        setN(deskBadgeCount(g)); // ⚠️ 12 v1.6 (owner R-4, D-9): money the desk can take now
       });
     };
     read();

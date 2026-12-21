@@ -48,6 +48,8 @@ export interface OpenBillRow {
   /** ⚠️ 05 v1.0.91 QA26-11 (additive): a takeaway / parking row whose every live line is at a counter station — ready now
    *  (the hub's `counterOnlyLines`, its slip's and receipt's rule); absent otherwise */
   ready_now?: true;
+  /** ⚠️ 12 v1.6 (QA, owner D-9; R-4): a delivery's money — 'desk' now, or 'door' (cash at the door, with the kitchen or rider); absent = not a delivery / an older hub */
+  delivery_pay?: 'desk' | 'door';
 }
 
 /** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */

@@ -307,6 +307,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA, owner 2026-12-21, D-6 → R3-04): the rider note (#1 `delivery.note`) shows on the Delivery screen too — in the drawer ("Rider note: …") and on the order screen's read-back — besides the rider slip, which keeps printing it unchanged. Q1 gains `rider_note?` on Delivery-screen devices only (DR-1's full fields), read inside statement 1 (+0 statements).
 
+> ⚠️ v1.6 (QA, owner 2026-12-21, D-9 → ruling R-4, R3-12 (2)): 05 open-bills rows of a delivery key gain `delivery_pay?: 'desk' | 'door'` — `door` = cash at the door while the key is WAITING or OUT (with the kitchen or the rider), else `desk` (pay first, or the rider is back) — read inside statement 2 (+0 statements). The Cash desk tab badge counts the To pay rows that are not `door`; the rail's To pay list is unchanged.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
