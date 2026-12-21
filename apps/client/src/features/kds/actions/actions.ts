@@ -1,6 +1,7 @@
 import { UNDO_DONE_MS } from '@pos/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HubError, HubResult } from '../../../api/hub-admin';
+import { reloadFirstError } from '../../../app/new-version';
 import { newUlid } from '../../../app/ulid';
 import { toKebab, type PageMeta } from '../../staff/api';
 import type { KdsApi } from '../contracts';
@@ -24,6 +25,8 @@ export interface StationApiOptions {
   newCommandId?: () => string;
   /** ⚠️ 03b v1.0.28 KQ13-4: how long one command waits for the hub (default SEND_ANSWER_MS, ≤ 10 s) */
   answerMs?: number;
+  /** ⚠️ 12 v1.6 (QA, owner D-18; QA R3-22): true while the page is on an old build — every tap is refused on the screen */
+  reloadFirst?: () => boolean;
 }
 
 /**
@@ -41,6 +44,8 @@ export interface KdsStationApi extends KdsApi {
    * the id is kept per command type + payload until the hub answers, as for the station commands.
    */
   command<T>(commandType: string, payload: Record<string, unknown>, commandId?: string): Promise<HubResult<T>>;
+  /** 12 v1.6 D-18: commands sent and not answered yet (the new-version reload waits for 0) */
+  inFlight(): number;
 }
 
 export function createKdsApi(o: StationApiOptions): KdsStationApi {
@@ -50,10 +55,14 @@ export function createKdsApi(o: StationApiOptions): KdsStationApi {
    * link: no error, no reply) it ends as "no answer" (network) and its fetch is aborted; the id stays kept, so the next
    * try is the same command (D32 / M47: the hub replays, never acts twice).
    */
+  let inFlight = 0;
   function command<T>(commandType: string, payload: object, given?: string): Promise<HubResult<T>> {
+    if (o.reloadFirst?.() === true) return Promise.resolve({ ok: false, error: reloadFirstError() });
     const ctl = new AbortController();
+    inFlight += 1;
     const answer = answerWithin(send<T>(commandType, payload, given, ctl.signal), o.answerMs ?? SEND_ANSWER_MS);
     void answer.then((r) => {
+      inFlight -= 1;
       if (!r.ok && r.error.kind === 'network') ctl.abort();
     });
     return answer;
@@ -99,6 +108,7 @@ export function createKdsApi(o: StationApiOptions): KdsStationApi {
   }
   return {
     command: (commandType, payload, commandId) => command(commandType, payload, commandId),
+    inFlight: () => inFlight,
     startItem: (p) => command('StartItem', p),
     doneItem: (p) => command('DoneItem', p),
     undoDone: (p) => command('UndoDone', p),

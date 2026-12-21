@@ -17,6 +17,6 @@ const container = document.getElementById('root');
 if (!container) throw new Error('#root missing');
 createRoot(container).render(
   <StrictMode>
-    <KdsApp page={readKdsPage()} />
+    <KdsApp page={readKdsPage()} checkBuild />
   </StrictMode>,
 );
