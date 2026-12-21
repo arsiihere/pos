@@ -185,15 +185,25 @@ describe('[12 D-6, test 19b] paid WAITING cancel: returns + return-voids of unse
   });
 
   // ⚠️ 12 v1.6 (QA 2026-12-21, R3-24): D4 (one food line + the charge, paid) — its only food line returned → the key is
-  // CANCELLED and leaves the board and the customer's open deliveries, as a whole-bill refund (D5) does; the charge line
-  // and its money are untouched (whether it is refunded is an owner question)
-  it('[R3-24] every food line returned (the charge line not): CANCELLED, off the board and the customer card; the charge line stays live, the bill keeps the charge', async () => {
+  // CANCELLED and leaves the board and the customer's open deliveries, as a whole-bill refund (D5) does.
+  // ⚠️ owner D-22 (2026-12-21 20:03): the last food line's return also returns the delivery charge — the same credit
+  // note, the same give-back (the cashier's mode, D-10) — so the bill's net paid reaches 0 (no "money held")
+  it('[R3-24, D-22] the last food line returned: the charge line comes back in the same return (preview, credit, give-back); CANCELLED, off the board and the customer card; net paid 0, no money held', async () => {
     const d = await paidClosed();
     const charge = chargeLineOf(d.order_id);
-    const asked = ok(await h.call(dispatcher(), 'ReturnFromInvoice', { invoice_id: d.invoice_id, lines: [{ order_item_id: d.line, units: 1 }], reason_code: 'cold' }));
+    const total = db().prepare('SELECT total_minor FROM invoices WHERE invoice_id = ?').pluck().get(d.invoice_id) as number;
+    const lines = [{ order_item_id: d.line, units: 1 }];
+    const pv = await h.query(dispatcher(), 'return-preview', { invoice_id: d.invoice_id, lines: JSON.stringify(lines) });
+    expect(pv.status, pv.raw).toBe(200);
+    expect(pv.body.data).toEqual({ credit_minor: total, delivery_charge_minor: 10_000 });
+    const asked = ok(await h.call(dispatcher(), 'ReturnFromInvoice', { invoice_id: d.invoice_id, lines, reason_code: 'cold' }));
+    expect((asked.result as { credit_minor: number }).credit_minor).toBe(total);
     const approved = ok(await answerAs(pendingOf(asked), 'approve'));
-    // the food is voided off the kitchen (return-void), the charge line is not
-    expect(approved.events.filter((e) => e.event_type === 'ItemVoided').map((e) => (e.payload as { order_item_id: string }).order_item_id)).toEqual([d.line]);
+    // the food and the charge line are voided off the kitchen (return-voids)
+    expect(approved.events.filter((e) => e.event_type === 'ItemVoided').map((e) => (e.payload as { order_item_id: string }).order_item_id).sort()).toEqual([d.line, charge].sort());
+    const credit = approved.events.find((e) => e.event_type === 'InvoiceCredited')!.payload as { lines: Array<{ order_item_id: string }>; total_minor: number };
+    expect(credit.lines.map((l) => l.order_item_id).sort()).toEqual([d.line, charge].sort());
+    expect(credit.total_minor).toBe(total);
     expect(keyState(d.order_id)).toBe('cancelled');
     const board = await h.query(dispatcher(), 'delivery-board', {});
     expect(board.status, board.raw).toBe(200);
@@ -201,11 +211,27 @@ describe('[12 D-6, test 19b] paid WAITING cancel: returns + return-voids of unse
     const card = await h.query(dispatcher(), 'customer-by-phone', { phone: '03001234567' });
     expect(card.status, card.raw).toBe(200);
     expect((card.body.data as { customer: { open_deliveries: unknown[] } }).customer.open_deliveries).toEqual([]);
-    // the charge is untouched: still live on the order, still on the bill (the credit is the food only)
-    const live = db().prepare('SELECT units - removed_units - voided_units FROM order_lines WHERE order_item_id = ?').pluck().get(charge) as number;
-    expect(live).toBe(1);
+    // the give-back (D-10: the cashier's mode, cash here) is the whole credit; then the bill's net paid is 0
+    const return_id = (approved.events.find((e) => e.event_type === 'ItemsReturned')!.payload as { return_id: string }).return_id;
+    const paid = ok(await h.call(dispatcher(), 'RecordReturnRefund', { return_id, mode_id: 'cash' }));
+    expect((paid.result as { payments: Array<{ amount_minor: number }> }).payments.reduce((a, p) => a + p.amount_minor, 0)).toBe(total);
+    const net = db().prepare("SELECT COALESCE(SUM(CASE direction WHEN 'in' THEN amount_minor ELSE -amount_minor END), 0) FROM bill_payments WHERE bill_id = (SELECT bill_id FROM invoices WHERE invoice_id = ?) AND removed_at IS NULL").pluck().get(d.invoice_id) as number;
+    expect(net).toBe(0);
+    const x = await h.query(h.who('S_MGR'), 'x-report', {});
+    expect(x.status, x.raw).toBe(200);
+    expect((x.body.data as { delivery_open?: { money_held: { count: number } } }).delivery_open?.money_held.count ?? 0).toBe(0);
+  });
+
+  it('[D-22] a partial food return leaves the charge alone (preview, credit)', async () => {
+    const d = await paidClosed({ adds: true });
+    const lines = [{ order_item_id: d.add!.line, units: 1 }];
+    const pv = await h.query(dispatcher(), 'return-preview', { invoice_id: d.invoice_id, lines: JSON.stringify(lines) });
+    expect(pv.status, pv.raw).toBe(200);
+    expect('delivery_charge_minor' in (pv.body.data as object)).toBe(false);
+    const approved = ok(await answerAs(pendingOf(ok(await h.call(dispatcher(), 'ReturnFromInvoice', { invoice_id: d.invoice_id, lines, reason_code: 'cold' }))), 'approve'));
     const credit = approved.events.find((e) => e.event_type === 'InvoiceCredited')!.payload as { lines: Array<{ order_item_id: string }> };
-    expect(credit.lines.map((l) => l.order_item_id)).toEqual([d.line]);
+    expect(credit.lines.map((l) => l.order_item_id)).toEqual([d.add!.line]);
+    expect(keyState(d.order_id)).toBe('waiting');
   });
 
   it('a desk return on a non-delivery reason keeps 05\'s own close (no return-voids)', async () => {
