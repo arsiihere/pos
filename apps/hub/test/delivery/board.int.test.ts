@@ -6,7 +6,7 @@ import type { EngineState } from '@pos/engine';
 import type { BranchConfig, DirectoryInput, SnapshotDelivery } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { alertDirectoryOf } from '../../src/alerts/raise';
-import { boardKeysOf } from '../../src/delivery/board-frames';
+import { boardFrameKeys, boardKeysOf } from '../../src/delivery/board-frames';
 import { deliveryBoard, type DeliveryBoard } from '../../src/delivery/queries/board';
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { signInOn } from '../billing/fixtures';
@@ -280,6 +280,16 @@ describe('[12 Q1, test 34] delivery-board', () => {
       [`delivery:${d.order_id}`, `delivery:${add.order_id}`].sort(),
     );
     expect(boardKeysOf([ev('order', 'NEW', 'OrderPlaced', { table_key: 'delivery:NEW' })], engine())).toEqual(['delivery:NEW']);
+  });
+
+  // ⚠️ 12 v1.6 (QA 2026-12-21, R3-12 (1)): an area paused or opened again touches no key, yet the board and the order
+  // screen's area picker read Q1 `paused_areas` — the frame goes (no keys) so they refetch at once
+  it('[R3-12 (1)] a pause / Open again sends the frame with no keys; a takeaway-only commit sends none', () => {
+    const ev = (stream_type: string, stream_id: string, event_type: string, payload: Record<string, unknown>) => ({ stream_type, stream_id, event_type, payload }) as never;
+    expect(boardFrameKeys([ev('delivery', 'area:A1', 'DeliveryAreaPauseSet', { area_id: 'A1', until_ms: null })], engine())).toEqual([]);
+    expect(boardFrameKeys([ev('delivery', 'area:A1', 'DeliveryAreaPauseSet', { area_id: 'A1', until_ms: 1 })], engine())).toEqual([]);
+    expect(boardFrameKeys([ev('order', 'TK', 'ItemDone', {})], engine())).toBeNull();
+    expect(boardFrameKeys([ev('order', 'NEW', 'OrderPlaced', { table_key: 'delivery:NEW' })], engine())).toEqual(['delivery:NEW']);
   });
 
   it('[12 v1.6 (QA) R3-15; 02b QR2-3] a key carried from an earlier session of the SAME date keeps its date label ("D3 2026-…"), today\'s does not', async () => {

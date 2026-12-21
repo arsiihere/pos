@@ -327,6 +327,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, R3-11 (2), round-2 #42): in Urdu the person menu's two-line items and the drawer's two-line offer buttons get a Nastaliq line height (1.8) and room, so their lines never overlap.
 
+> ⚠️ v1.6 (QA 2026-12-21, R3-12 (1)): §3.11's `delivery_board_changed` frame also goes after `DeliveryAreaPauseSet` (pause or Open again), with `bill_keys: []` (it touches no key) — the board and the order screen's area picker refetch Q1 `paused_areas` at once (were stale until the next phone lookup). Memory only, 0 statements.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |

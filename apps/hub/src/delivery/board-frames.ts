@@ -36,11 +36,19 @@ export function boardKeysOf(appended: readonly PosEvent[], state: EngineState): 
   return [...keys].sort();
 }
 
+/** ⚠️ 12 v1.6 (QA R3-12 (1)): the frame's keys for a batch, or null when no frame goes. An area paused or opened
+ *  again (`DeliveryAreaPauseSet`) touches no key but changes Q1 `paused_areas` — the frame goes with no keys. Memory. */
+export function boardFrameKeys(appended: readonly PosEvent[], state: EngineState): string[] | null {
+  const keys = boardKeysOf(appended, state);
+  if (keys.length > 0) return keys;
+  return appended.some((e) => e.stream_type === 'delivery' && e.event_type === 'DeliveryAreaPauseSet') ? [] : null;
+}
+
 /** Once per server: the after-commit frame. */
 export function registerDeliveryBoardFrames(app: FastifyInstance, deps: Pick<HubDeps, 'writer' | 'state'>): void {
   deps.writer.addAfterCommit((appended) => {
-    const bill_keys = boardKeysOf(appended, deps.state.get() as EngineState);
-    if (bill_keys.length === 0) return;
+    const bill_keys = boardFrameKeys(appended, deps.state.get() as EngineState);
+    if (bill_keys === null) return;
     const ws = wsHubFor(app);
     const sessions = ws
       .connectedSessions()
