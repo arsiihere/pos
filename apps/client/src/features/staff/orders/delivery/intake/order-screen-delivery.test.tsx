@@ -504,3 +504,24 @@ describe('[12 v1.6 §8 QA] delivery = the takeaway order screen', () => {
     m.unmount();
   });
 });
+
+// ⚠️ 12 v1.6 (QA 2026-12-21, R3-21 MAJOR, 2/2): the board drawer's "Add items" writes a draft whose cart is only
+// `{ lines: [], adds_to }` (startOrder); the order screen took that as a blank cart — never restored, then removed on
+// the first save — so it opened a blank new delivery with no "Adding to D3"
+describe('[12 v1.6 §8, QA R3-21] Add items from the board drawer opens in add mode', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }));
+  afterEach(() => vi.useRealTimers());
+
+  it('the adds_to draft is restored: "Adding to D3", and the draft is kept', async () => {
+    const drafts = createMemoryDraftStore();
+    await drafts.put({ draft_id: 'ADD3', device_id: 'DV1', staff_id: 'ST1', order_type: 'delivery', cart: { lines: [], adds_to: { order_id: 'O3', token: 3 } }, updated_at: T - 1_000, held: false });
+    const h = harness({ drafts });
+    const m = h.render('ADD3');
+    await tick();
+    await tick();
+    expect(m.container.textContent).toContain('Adding to');
+    expect(m.container.textContent).toContain('D3');
+    expect((await drafts.list('DV1', 'ST1')).find((d) => d.draft_id === 'ADD3')?.cart).toMatchObject({ adds_to: { order_id: 'O3', token: 3 } });
+    m.unmount();
+  });
+});

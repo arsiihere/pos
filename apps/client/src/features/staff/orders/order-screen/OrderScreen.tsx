@@ -158,9 +158,11 @@ function tableCode(tile: { name: string; joined_table_names: readonly string[] }
   return tile.joined_table_names.length > 1 ? tile.joined_table_names.join(' + ') : tile.name;
 }
 
-/** A cart with nothing to keep: no lines, no takeaway / parking details, not a queue-log copy. */
+/** A cart with nothing to keep: no lines, no takeaway / parking details, not a queue-log copy, not an addition. */
 function blank(c: CartModel): boolean {
-  return c.lines.length === 0 && c.takeaway === undefined && c.parking === undefined && c.from_entry_id === undefined && c.order_note === undefined;
+  // ⚠️ 12 v1.6 (QA R3-21): an addition's draft (the board drawer's Add items: `{ lines: [], adds_to }`) is kept — it was
+  // read as blank, never restored and removed, so the screen opened a blank new delivery
+  return c.lines.length === 0 && c.takeaway === undefined && c.parking === undefined && c.from_entry_id === undefined && c.order_note === undefined && c.adds_to === undefined;
 }
 
 /** A tile tap adds a line straight away only for a plain piece item; anything with a choice opens a sheet (26c). */

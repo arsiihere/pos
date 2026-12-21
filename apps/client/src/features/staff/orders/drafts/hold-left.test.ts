@@ -46,3 +46,18 @@ describe('[02b v1.0.62 DN-B83, QA25T-2] holdLeftDrafts', () => {
     expect(await holdLeftDrafts({ ...plain, listDevice: () => Promise.reject(new Error('idb')) }, 'D-T1')).toBe(0);
   });
 });
+
+// ⚠️ 12 v1.6 (QA R3-21): the board drawer's Add items writes `{ lines: [], adds_to }`; one left with nothing added is
+// no unsent order — it is removed at the page's start, never held as an empty order
+describe('[12 v1.6, QA R3-21] an empty addition is not held', () => {
+  it('is removed; an addition with lines is held', async () => {
+    const store = createMemoryDraftStore();
+    const empty = base({ draft_id: 'ADD0', order_type: 'delivery', cart: { lines: [], adds_to: { order_id: 'O3', token: 3 } } });
+    const added = base({ draft_id: 'ADD1', order_type: 'delivery', cart: { lines: [{ key: 'L1', item_id: 'I-NAAN', quantity: 1 }], adds_to: { order_id: 'O3', token: 3 } } });
+    for (const d of [empty, added]) await store.put(d);
+    expect(await holdLeftDrafts(store, 'D-T1')).toBe(1);
+    const byId = new Map((await store.listDevice!('D-T1')).map((d) => [d.draft_id, d]));
+    expect(byId.has('ADD0')).toBe(false);
+    expect(byId.get('ADD1')).toEqual({ ...added, held: true });
+  });
+});

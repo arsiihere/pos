@@ -9,7 +9,12 @@ import type { DraftStore } from '../contracts';
 export async function holdLeftDrafts(drafts: DraftStore, device_id: string): Promise<number> {
   if (drafts.listDevice === undefined) return 0;
   try {
-    const left = (await drafts.listDevice(device_id)).filter((d) => !d.held && d.inflight === undefined);
+    const all = (await drafts.listDevice(device_id)).filter((d) => !d.held && d.inflight === undefined);
+    // ⚠️ 12 v1.6 (QA R3-21): an addition left with nothing added (the board drawer's Add items, `{ lines: [], adds_to }`)
+    // is no unsent order — removed, never held as an empty one
+    const emptyAdd = (d: (typeof all)[number]) => (d.cart as { lines?: unknown[]; adds_to?: unknown } | null)?.adds_to !== undefined && ((d.cart as { lines?: unknown[] }).lines?.length ?? 0) === 0;
+    await Promise.all(all.filter(emptyAdd).map((d) => drafts.remove(d.draft_id)));
+    const left = all.filter((d) => !emptyAdd(d));
     await Promise.all(left.map((d) => drafts.put({ ...d, held: true })));
     return left.length;
   } catch {
