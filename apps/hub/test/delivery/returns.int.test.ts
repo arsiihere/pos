@@ -13,6 +13,7 @@ import { keyCashDue } from '../../src/billing/delivery-reads';
 import { PIN } from '../helpers/fixtures';
 import type { EngineState } from '@pos/engine';
 import { billingDayCloseGuard } from '../../src/billing/lanes/day-close';
+import { paperProblems, renderText, type Doc } from '@pos/domain';
 
 const DELIVERY: SnapshotDelivery = {
   enabled: true,
@@ -302,5 +303,26 @@ describe('[05 v1.0.103 D-10, 12 D-6; QA R3-08] a card-paid delivery cancel is re
     const card_out = db().prepare("SELECT COALESCE(SUM(amount_minor), 0) FROM bill_payments WHERE mode_id = 'card' AND direction = 'out' AND removed_at IS NULL").pluck().get() as number;
     expect(card_out).toBe(total);
     expect(db().prepare('SELECT refunded_at FROM bill_returns WHERE return_id = ?').pluck().get(return_id)).not.toBeNull();
+  });
+});
+
+// ⚠️ 05 v1.0.103 D-15 (owner D-15 2026-12-21, 12 v1.6 CH-1; QA R3-07 (5)): paid bill S000001 printed "Items Rs 1,520" with
+// the Rs 150 delivery charge inside. The close's receipt and its reprint print the charge on its own row under Items.
+describe('[05 v1.0.103 D-15, owner D-15; QA R3-07 (5)] the paid delivery receipt prints "Delivery charge" under Items', () => {
+  it('the close and the reprint: Items (the food), then Delivery charge 100 (the A1 default); the paper guard is clean', async () => {
+    db().prepare("INSERT INTO printers (printer_id, name, connection, address, paper_width_mm, archived_at, updated_at) VALUES ('PR1', 'Counter', 'lan', '10.0.0.9', 80, NULL, 0)").run();
+    db().prepare("INSERT INTO bill_routes (scope, ref_id, printer_id) VALUES ('device', ?, 'PR1')").run(dispatcher().deviceId);
+    const docs = () => (db().prepare("SELECT payload FROM print_jobs WHERE kind = 'document' ORDER BY rowid").pluck().all() as string[]).map((p) => (JSON.parse(p) as { doc: Doc }).doc);
+    const c = await paidClosed();
+    const receipts = () => docs().filter((d) => renderText(d, 48).includes('Bill '));
+    ok(await h.call(dispatcher(), 'PrintBillDocument', { doc: 'receipt', ref_id: c.invoice_id }));
+    const [first, again] = receipts();
+    for (const doc of [first!, again!]) {
+      const text = renderText(doc, 48);
+      const items = /\nItems +([\d,]+)\nDelivery charge +100\n/.exec(text);
+      expect(items, text).not.toBeNull();
+      expect(text).toMatch(/\n 1 Delivery charge +100\n/);
+      expect(paperProblems('receipt', doc)).toEqual([]);
+    }
   });
 });

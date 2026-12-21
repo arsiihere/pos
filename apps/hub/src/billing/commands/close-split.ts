@@ -92,7 +92,7 @@ import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { billingForBill, BillRef, ensureBill, requestIdentifier, type BillHead } from './ensure-bill.js';
 import { raiseSystemOnly, useSystemOnlyPermit } from '../system-only-permit.js';
 import { seatingCode } from '../identifier.js';
-import { requireDeliveryNotFrozen } from '../delivery-locks.js';
+import { deliveryChargeItemId, requireDeliveryNotFrozen } from '../delivery-locks.js';
 import { runBillCloseAppenders } from '../close-hooks.js';
 import { holdFrames, requireHoldFree, takeHold } from '../hold.js';
 import { firePaidStep, unsentApplies } from '../unsent.js';
@@ -802,6 +802,7 @@ function printReceipt(
         line_weights: o.line_weights, // ⚠️ 05 v1.0.94 D7G-1
         free_lines: o.free_lines, // ⚠️ 03c v1.0.35 PQ24-16
         split_part: o.split_part,
+        charge_item_id: deliveryChargeItemId(), // ⚠️ 05 v1.0.103 D-15: the delivery charge's own totals row (memory)
       },
       {
         width_cols: o.paper_width_mm === 58 ? 32 : 48,

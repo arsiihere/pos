@@ -37,6 +37,7 @@ import { retargetDocumentJob } from '../../print/document-jobs.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { billAccess, ORDERS_OF_BILL, ordersOfBillParams } from '../queries/bill.js';
+import { deliveryChargeItemId } from '../delivery-locks.js';
 import { docPayment, receiptChange } from './close-split.js';
 import { creditCause } from '../print/folds.js';
 import { openBillOf } from './ensure-bill.js';
@@ -259,6 +260,7 @@ function printBillDocumentCommand(log: Log) {
             line_weights: parseLineWeights(row.line_weights_json), // ⚠️ 05 v1.0.94 D7G-1
             free_lines: parseFreeLines(row.free_lines_json), // ⚠️ 03c v1.0.35 PQ24-16: the same "Free" as the original
             split_part: row.split_part === 1, // ⚠️ 05 v1.0.79 QA18-24
+            charge_item_id: deliveryChargeItemId(), // ⚠️ 05 v1.0.103 D-15: the delivery charge's own totals row (memory)
           },
           docCtx,
         );
