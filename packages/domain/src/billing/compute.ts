@@ -901,6 +901,11 @@ interface SplitState {
   due: (rk: RateKey) => bigint;
   /** The most a mode at this rate may give back, before its own net cap (0 unless overpaid and not settled). */
   refundCap: (rk: RateKey) => bigint;
+  /**
+   * ⚠️ 05 v1.0.103 D-14 (owner D-14, 2026-12-21): the over-paid money a mode at this rate gives back when it is the
+   * mode the cashier picked — the split's whole refund, whatever that mode paid (0 unless overpaid and not settled).
+   */
+  refundBy: (rk: RateKey) => bigint;
   balance: bigint;
   paid: bigint;
   /** Integer weights of the groups for the invoice (DB-2 (3)). */
@@ -1006,7 +1011,8 @@ function splitState(input: ComputeSplitInput, res: Resolution): SplitState {
     const settled = B === 0n || (B > 0n && cands.some((rk) => due(rk) === 0n));
     const refundCap = (): bigint => (settled || B >= 0n ? 0n : -B);
     const balance = settled ? 0n : g === null ? T : B;
-    return { ctx, at, scOf, groups, netByMode, settled, due: (rk) => (settled ? 0n : due(rk)), refundCap, balance, paid, weights: g === null ? [] : [1n], own };
+    // D-14: one rate — an `out` at any rate nets off this group (above), so the whole −B goes back by any mode
+    return { ctx, at, scOf, groups, netByMode, settled, due: (rk) => (settled ? 0n : due(rk)), refundCap, refundBy: refundCap, balance, paid, weights: g === null ? [] : [1n], own };
   }
 
   // Mixed: F = Σ net_g / T_g (exact rational num / den). A group whose total is 0 holding money → all of it back.
@@ -1017,7 +1023,8 @@ function splitState(input: ComputeSplitInput, res: Resolution): SplitState {
     : groups.map((g, i) => Ts.reduce((a, t, j) => (j === i ? a : a * t), g.net));
   if (zero) {
     const settled = paid === 0n;
-    return { ctx, at, scOf, groups, netByMode, settled, due: () => 0n, refundCap: () => (settled ? 0n : paid), balance: -paid, paid, weights };
+    const all = (): bigint => (settled ? 0n : paid);
+    return { ctx, at, scOf, groups, netByMode, settled, due: () => 0n, refundCap: all, refundBy: all, balance: -paid, paid, weights };
   }
   const den = Ts.reduce((a, t) => a * t, 1n);
   const num = weights.reduce((a, w) => a + w, 0n);
@@ -1028,7 +1035,7 @@ function splitState(input: ComputeSplitInput, res: Resolution): SplitState {
     const due = (rk: RateKey): bigint => rndRational((den - num) * at(rk).total, den, rk.k, rules);
     const settled = cands.some((rk) => due(rk) === 0n);
     const balance = settled ? 0n : due(asKey);
-    return { ctx, at, scOf, groups, netByMode, settled, due: (rk) => (settled ? 0n : due(rk)), refundCap: () => 0n, balance, paid, weights };
+    return { ctx, at, scOf, groups, netByMode, settled, due: (rk) => (settled ? 0n : due(rk)), refundCap: () => 0n, refundBy: () => 0n, balance, paid, weights };
   }
   // F ≥ 1: overpaid by (F − 1) × T(r) at each rate; less than one rounding unit at some rate is rounding, not money.
   const over = (rk: RateKey): { num: bigint; den: bigint } => ({ num: (num - den) * at(rk).total, den });
@@ -1041,9 +1048,34 @@ function splitState(input: ComputeSplitInput, res: Resolution): SplitState {
     const x = over(rk);
     return halfUp(x.num, x.den);
   };
+  // ⚠️ 05 v1.0.103 D-14: the refund by a mode at rate rk brings F back to 1 the way its `out` nets (above): off its own
+  // rate's group first, then the other groups in rank order. D = F − 1 left (dn / dd); x = the money (xn / xd).
+  const refundBy = (rk: RateKey): bigint => {
+    if (settled) return 0n;
+    let dn = num - den;
+    let dd = den;
+    let xn = 0n;
+    let xd = 1n;
+    for (const g of [...groups.filter((x) => x.rk.key === rk.key), ...groups.filter((x) => x.rk.key !== rk.key)]) {
+      if (dn <= 0n) break;
+      if (g.net <= 0n) continue;
+      const T = at(g.rk).total;
+      if (dn * T <= g.net * dd) {
+        // the rest fits in this group: D × T(g)
+        xn = xn * dd + dn * T * xd;
+        xd *= dd;
+        break;
+      }
+      // the whole group goes back: x += net(g), D −= net(g) / T(g)
+      xn += g.net * xd;
+      dn = dn * T - g.net * dd;
+      dd *= T;
+    }
+    return halfUp(xn, xd);
+  };
   const back = refundCap(asKey);
   const balance = settled ? 0n : -(back < paid ? back : paid);
-  return { ctx, at, scOf, groups, netByMode, settled, due: () => 0n, refundCap, balance, paid, weights };
+  return { ctx, at, scOf, groups, netByMode, settled, due: () => 0n, refundCap, refundBy, balance, paid, weights };
 }
 
 /** DB-2 (3): the as-paid totals of a split paid at two or more rates — one tax row per (profile, tax, group). */
@@ -1126,7 +1158,9 @@ function splitResult(input: ComputeSplitInput, res: Resolution): ComputeSplitRes
   const dues_by_mode = ctx.rated.map(({ mode, rk }) => ({
     mode_id: mode.mode_id,
     due_minor: toSafe('mode due', st.due(rk)),
-    refund_due_minor: toSafe('mode refund due', floorCash(rk.k, min(pos(st.netByMode.get(mode.mode_id) ?? 0n), st.refundCap(rk)))),
+    // ⚠️ 05 v1.0.103 D-14 (owner D-14, 2026-12-21; was min(the mode's own net, the cap)): any rated mode gives the
+    // split's whole over-paid money back — the cashier picks the mode; the per-class refund dues below are unchanged
+    refund_due_minor: toSafe('mode refund due', floorCash(rk.k, st.refundBy(rk))),
   }));
   const cardDue = st.due(ctx.digitalKey);
   const cashDue = st.due(ctx.cashKey);

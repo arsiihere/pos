@@ -435,3 +435,87 @@ describe('[05 v1.0.61 QA8-1 R8-1] a cash refund out of a card-paid split', () =>
     for (const t of s.totals.as_paid.taxes) expect(t.base_minor).toBeGreaterThanOrEqual(0);
   });
 });
+
+// ⚠️ 05 v1.0.103 D-14 (owner D-14, 2026-12-21; QA R3-08): a reopened bill's give-back goes back by ANY active mode the
+// cashier picks — each rated mode's refund due is the split's over-paid money (no longer capped at what that mode paid);
+// the per-class card / cash refund dues are unchanged. Given back alone by any rated mode, it settles the split.
+describe('05 v1.0.103 D-14 the give-back of a reopened bill by any mode', () => {
+  const settledAll = (s: ComputeSplitResult) =>
+    s.balance_minor === 0 && s.dues_by_mode.every((d) => d.due_minor === 0 && d.refund_due_minor === 0);
+
+  it('[05 D-14] card-paid in full, reopened lower: every rated mode owes back the over-paid money; cash given back settles it at the card rate', () => {
+    const paid = PK_REGRESSION.pk_pb.digital.total_minor;
+    const s = only(bill({ lines: [line('L1', 500_000, 'restaurant')], payments: [pay('card', paid)] }));
+    const back = -s.balance_minor;
+    expect(back).toBeGreaterThan(0);
+    for (const id of ['cash', 'card', 'easypaisa', 'jazzcash']) expect(dueOf(s, id)!.refund_due_minor).toBe(back);
+    // the per-class fields stay as before: cash paid nothing
+    expect(s.card_refund_due_minor).toBe(back);
+    expect(s.cash_refund_due_minor).toBe(0);
+    for (const id of ['cash', 'card', 'easypaisa', 'jazzcash']) {
+      const after = only(bill({ lines: [line('L1', 500_000, 'restaurant')], payments: [pay('card', paid), pay(id, back, 'out')] }));
+      expect(settledAll(after), id).toBe(true);
+      expect(after.totals.as_paid.total_minor, id).toBe(paid - back);
+      expect(after.totals.as_paid.taxes.map((t) => [t.payment_class, t.rate_bp]), id).toEqual([['digital', 500]]);
+    }
+  });
+
+  it('[05 D-14] cash-paid, reopened lower: the card can give the difference back', () => {
+    const paid = PK_REGRESSION.pk_pb.cash.total_minor;
+    const s = only(bill({ lines: [line('L1', 500_000, 'restaurant')], payments: [pay('cash', paid)] }));
+    const back = dueOf(s, 'cash')!.refund_due_minor;
+    expect(back).toBeGreaterThan(0);
+    expect(dueOf(s, 'card')!.refund_due_minor).toBe(back);
+    expect(s.card_refund_due_minor).toBe(0); // per class: unchanged
+    const after = only(bill({ lines: [line('L1', 500_000, 'restaurant')], payments: [pay('cash', paid), pay('card', back, 'out')] }));
+    expect(settledAll(after)).toBe(true);
+  });
+
+  it('[05 D-14] mixed card 3,000 + cash 3,310 reopened to Rs 5,000: any rated mode alone gives back the rest and settles; a mode its group covers keeps its old figure', () => {
+    const ins = [pay('card', 300_000), pay('cash', 331_000)];
+    const s = only(bill({ lines: [line('L1', 500_000, 'restaurant')], payments: ins }));
+    expect(s.balance_minor).toBeLessThan(0);
+    for (const d of s.dues_by_mode.filter((x) => x.mode_id !== 'bank')) {
+      expect(d.refund_due_minor, d.mode_id).toBeGreaterThan(0);
+      const after = only(bill({ lines: [line('L1', 500_000, 'restaurant')], payments: [...ins, pay(d.mode_id, d.refund_due_minor, 'out')] }));
+      expect(settledAll(after), `${d.mode_id} ${d.refund_due_minor} → ${after.balance_minor}`).toBe(true);
+    }
+    // easypaisa is at the card's rate (one group): the same figure as the card
+    expect(dueOf(s, 'easypaisa')!.refund_due_minor).toBe(dueOf(s, 'card')!.refund_due_minor);
+  });
+
+  // the rounding left after one give-back is what the dues already leave today (#65f: the half-up refund at a mixed
+  // split, the cash floor of applies_to 'cash'): at most one rounding step (1 minor unit with no step), never money
+  it('[05 D-14] seeded: paid to zero, reopened lower, the refund due of any rated mode given back settles the split (within one rounding step)', () => {
+    const failures: string[] = [];
+    for (let i = 0; i < 1_500; i++) {
+      const seed = 0x6514_0000 + i;
+      const input = genBill(seed);
+      const rng = new Rng(seed ^ 0x14);
+      const payments: ComputePayment[] = [];
+      let s = only(input);
+      for (let k = 0; k < 20 && s.balance_minor !== 0; k++) {
+        const open = s.dues_by_mode.filter((d) => d.due_minor > 0);
+        if (open.length === 0) break;
+        const d = rng.pick(open);
+        const m = input.modes!.find((x) => x.mode_id === d.mode_id)!;
+        payments.push({ split_no: 1, mode_id: m.mode_id, payment_class: m.payment_class, direction: 'in', amount_minor: k < 2 && rng.chance(0.5) ? Math.max(1, Math.floor(d.due_minor / 2)) : d.due_minor });
+        s = only({ ...input, payments });
+      }
+      if (s.balance_minor !== 0) continue; // not this test's subject (#65g)
+      // the reopen: a line's price halved (or dropped while two or more)
+      const lines = input.lines.length > 1 && rng.chance(0.5) ? input.lines.slice(1) : input.lines.map((l, j) => (j === 0 ? { ...l, base_minor: Math.floor(l.base_minor / 2) } : l));
+      const reopened = only({ ...input, lines, payments });
+      for (const d of reopened.dues_by_mode) {
+        if (d.refund_due_minor === 0) continue;
+        const m = input.modes!.find((x) => x.mode_id === d.mode_id)!;
+        const after = only({ ...input, lines, payments: [...payments, { split_no: 1, mode_id: m.mode_id, payment_class: m.payment_class, direction: 'out', amount_minor: d.refund_due_minor }] });
+        const unit = input.rules.rounding.step_minor ?? 1;
+        if (!settledAll(after) && Math.abs(after.balance_minor) > unit) failures.push(`bill(${seed}): ${m.mode_id} gave back ${d.refund_due_minor} → B ${after.balance_minor}, dues ${JSON.stringify(after.dues_by_mode)}`);
+        const p = problems(after);
+        if (p !== null) failures.push(`bill(${seed}) ${m.mode_id}: ${p}`);
+      }
+    }
+    expect(failures.slice(0, 10)).toEqual([]);
+  }, 600_000);
+});
