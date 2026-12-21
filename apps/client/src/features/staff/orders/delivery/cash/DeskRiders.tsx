@@ -291,7 +291,7 @@ function RepaySheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeof r
           {t('dc.back')}
         </button>
         <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-repay-go="" aria-disabled={!ready} onClick={() => void go()}>
-          {fill(t('dc.take'), { amount: money(check === 'ok' ? minor : 0) })}
+          {fill(t('dc.take'), { amount: money(minor) })}
         </button>
       </div>
     </Dialog>
@@ -353,7 +353,8 @@ function WriteOffSheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeo
           {t('dc.back')}
         </button>
         <button type="button" className="tk-btn tk-btn--lg tk-btn--danger" data-wo-go="" aria-disabled={!ready} onClick={() => void go()}>
-          {fill(t('dc.write_off_go'), { amount: money(check === 'ok' ? minor : 0) })}
+          {/* ⚠️ 12 v1.6 (QA R3-09 (4)): the typed amount, greyed while refused — never "Write off Rs 0" */}
+          {minor > 0 ? fill(t('dc.write_off_go'), { amount: money(minor) }) : t('dc.write_off')}
         </button>
       </div>
     </Dialog>

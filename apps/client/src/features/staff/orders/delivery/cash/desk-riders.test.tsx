@@ -167,6 +167,23 @@ describe('[12 v1.5 §8, 12 v1.4 #9 / #10] the rider sheet', () => {
     expect(h.commands).toEqual([{ type: 'WriteOffRiderShort', payload: { write_off_id: expect.stringMatching(/^[0-9A-Z]{26}$/), receivable_id: 'R1', amount_minor: 15_000, reason_code: 'other', note: 'paid by his brother' } }]);
   });
 
+  // ⚠️ 12 v1.6 (QA R3-09 (4)): a refused amount keeps its number on the button ("Write off Rs 9,999"), never "Write off Rs 0"
+  it('[R3-09 (4)] the Write off button names the typed amount even when it is more than he owes (greyed)', async () => {
+    const h = harness();
+    await render(h);
+    m!.click(q('[data-rider-row="S_F"]'));
+    m!.click(q('[data-receivable="R1"] [data-write-off]'));
+    const amount = q('[data-wo-amount]') as HTMLInputElement;
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(amount, '9999');
+      amount.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(q('[data-wo-go]')!.textContent).toContain('9,999');
+    expect(q('[data-wo-go]')!.textContent).not.toContain('Rs 0');
+    expect(q('[data-wo-go]')!.getAttribute('aria-disabled')).toBe('true');
+  });
+
   it('no Write off without close-shift-for-others, nor on one\'s own short; no Repay without settle-rider-cash', async () => {
     const h = harness({ allowed: (p) => p === 'settle-rider-cash' });
     await render(h);

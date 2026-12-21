@@ -321,6 +321,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, R3-20): the R-5 "Throw away this held order?" ask is the staff screen's own dialog (scrim, box, Cancel / Throw away buttons), not the owner pages' unstyled confirm.
 
+> ⚠️ v1.6 (QA 2026-12-21, R3-09 (4)): Write off and Repay name the typed amount on their button, greyed while it is refused ("That is more than he owes") — never "Write off Rs 0".
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
