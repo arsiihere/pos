@@ -147,6 +147,33 @@ describe('[12 #2] DispatchTrip', () => {
     expect((await dispatch([v.order_id])).error).toMatchObject({ details: { order_id: v.order_id, reason: 'cancel_pending' } });
   });
 
+  it('[12 v1.6 D-24; QA R3-26] a delivery the kitchen dropped (03a §3.3 abandon: fired, no tap for order_abandon_ms) is not `not_ready`: it can be dispatched', async () => {
+    const d = await placed();
+    const state = h.hub.deps.state.get();
+    const ids = state.orders[d.order_id]!.line_ids;
+    const station = state.lines[ids[0]!]!.station_id;
+    h.hub.deps.writer.run((tx) =>
+      tx.append([
+        {
+          stream_type: 'station',
+          stream_id: station,
+          event_type: 'FireDispatched',
+          schema_version: 1,
+          payload: { station_id: station, order_item_ids: ids, load_id: null, due_at: h.hub.clock.branchNow(), reason: 'pulled' },
+          occurred_at: h.hub.clock.branchNow(),
+          actor_id: 'S_D_DISP',
+          device_id: 'D_FIXTURE',
+        },
+      ]),
+    );
+    await markIn('S_D_RIDER'); // before the clock passes the abandon time (no listed fold after it)
+    h.hub.clock.advance(h.hub.deps.state.get().config!.settings.order_abandon_ms + 3_600_000);
+    expect(h.hub.deps.state.get().orders[d.order_id]).toBeDefined(); // still in the state: the predicate decides, not the row
+    dispatcherWho = null; // the session idled out over the jump: sign in again
+    ok(await h.call(dispatcher(), 'DispatchTrip', { trip_id: ulid(), rider_staff_id: 'S_D_RIDER', order_ids: [d.order_id] }));
+    expect(keyState(d.order_id)).toMatchObject({ state: 'out' });
+  });
+
   it('[10, review F-7] came back, blacklisted since, COD unpaid → cod_blacklisted; an open remove_payment / reopen_bill request on the key’s bill → cancel_pending; an open close_without_buyer_id does not block', async () => {
     // the key's bill and an open request on it, seeded in their projection rows (the subject is R-2's read; the
     // requests' own raise paths are 05's)

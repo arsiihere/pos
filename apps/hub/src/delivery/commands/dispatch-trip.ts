@@ -135,7 +135,9 @@ function dispatchTrip(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
   const allOrders = [...ordersOf.values()].flat().map((o) => o.order_id);
   // 03b K-1 `allPointsReady` (1)
   const readiness = allPointsReady(db, state, allOrders);
-  const notReady = new Set([...readiness].filter(([, r]) => r.points_ready < r.points).map(([id]) => id));
+  // ⚠️ 12 v1.6 (QA, owner D-24, R3-26): an order the kitchen dropped (03a §3.3, out of the engine by the predicate) is
+  // never `not_ready` — its points are no longer the kitchen's (after its physical removal they were already 0)
+  const notReady = new Set([...readiness].filter(([id, r]) => r.points_ready < r.points && isOrderInEngine(state, id, ctx.clock.branchNow())).map(([id]) => id));
   const paidKeys = new Set<string>();
   // R-8 (step-8 review F-4): the blacklist of every came-back COD key in one read (0–1)
   const blacklisted = blacklistedAmong(ctx, keys.filter((k) => k.state === 'came_back' && k.pay_plan === 'cod' && k.customer_id !== null).map((k) => k.customer_id!));

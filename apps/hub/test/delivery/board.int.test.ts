@@ -317,6 +317,73 @@ describe('[12 Q1, test 34] delivery-board', () => {
     expect(boardKeysOf([ev('customer', 'C1', 'CustomerAddressSaved', { customer_id: 'C1' })], engine())).toEqual([]);
   });
 
+  // ⚠️ 12 v1.6 (QA, owner 2026-12-21 21:15, D-24 → R3-26): 03a §3.3's abandon exit (no tap for order_abandon_ms)
+  // flags the WAITING key `kitchen_dropped { no_tap_ms }` by the engine predicate; +0 statements (the 150-key pin above)
+  describe('[12 v1.6 D-24; QA R3-26] a delivery dropped by the kitchen', () => {
+    const fireAll = (order_id: string) => {
+      const ids = engine().orders[order_id]!.line_ids;
+      fireLines(h.hub, engine().lines[ids[0]!]!.station_id, ids);
+      return ids;
+    };
+    const rowOf = (order_id: string) => board().body.data.deliveries.find((x) => x.order_id === order_id)!;
+    const ABANDON_MS = () => engine().config!.settings.order_abandon_ms;
+
+    it('fired, never tapped: no flag before order_abandon_ms; kitchen_dropped { no_tap_ms } after it (order still in the state: the predicate, not the row)', async () => {
+      const d = await placed();
+      fireAll(d.order_id);
+      h.hub.clock.advance(ABANDON_MS() - 60_000);
+      expect(rowOf(d.order_id).kitchen_dropped).toBeUndefined();
+      h.hub.clock.advance(5 * 3_600_000);
+      expect(engine().orders[d.order_id]).toBeDefined(); // not removed yet: no listed fold since
+      expect(rowOf(d.order_id)).toMatchObject({ state: 'waiting', kitchen_dropped: { no_tap_ms: ABANDON_MS() } });
+      expect(board(true).body.data.deliveries[0]!.kitchen_dropped).toEqual({ no_tap_ms: ABANDON_MS() });
+    });
+
+    it('a tap before the deadline keeps it in the kitchen (the tap refreshes the clock); a held pay-first delivery is never flagged', async () => {
+      const held = ulid();
+      ok(
+        await h.call(desk(), 'SubmitOrder', {
+          order_id: held,
+          order_type: 'delivery',
+          hold: true,
+          delivery: { phone: '03001112223', customer_name: 'Sara', pay_plan: 'prepaid', area_id: 'A1', address_text: 'House 7' },
+          lines: [{ order_item_id: `BH_${held.slice(-8)}`, item_id: FX.naan, quantity: 1 }],
+        }),
+      );
+      const d = await placed();
+      const ids = fireAll(d.order_id);
+      h.hub.clock.advance(ABANDON_MS() - 60_000);
+      append(h.hub, ids.map((order_item_id) => on(d.order_id, 'ItemStarted', { order_item_id, started_at: h.hub.clock.branchNow(), source: 'tap' })));
+      h.hub.clock.advance(2 * 60_000); // past fire + order_abandon_ms, but 2 min after the tap
+      expect(rowOf(d.order_id).kitchen_dropped).toBeUndefined();
+      h.hub.clock.advance(ABANDON_MS() + 3_600_000);
+      expect(rowOf(held)).toMatchObject({ held: true });
+      expect(rowOf(held).kitchen_dropped).toBeUndefined();
+    });
+
+    it('an order with no food line is never flagged; once dispatched the key is no longer WAITING (no flag)', async () => {
+      const water = ulid();
+      ok(
+        await h.call(desk(), 'SubmitOrder', {
+          order_id: water,
+          order_type: 'delivery',
+          delivery: { phone: '03004445556', customer_name: 'Omar', pay_plan: 'cod', area_id: 'A1', address_text: 'House 8' },
+          lines: [{ order_item_id: `BW_${water.slice(-8)}`, item_id: FX.ready, quantity: 1 }],
+        }),
+      );
+      const d = await placed();
+      fireAll(d.order_id);
+      ok(await h.call(desk(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true }));
+      h.hub.clock.advance(ABANDON_MS() + 3_600_000);
+      expect(rowOf(water).kitchen_dropped).toBeUndefined();
+      expect(rowOf(d.order_id).kitchen_dropped).toBeDefined();
+      who = null; // the desk's session idled out over the jump: sign in again
+      ok(await h.call(desk(), 'DispatchTrip', { trip_id: ulid(), rider_staff_id: 'S_D_RIDER', order_ids: [d.order_id] }));
+      expect(rowOf(d.order_id)).toMatchObject({ state: 'out' });
+      expect(rowOf(d.order_id).kitchen_dropped).toBeUndefined();
+    });
+  });
+
   it('[46] ORDER_NOT_DELIVERY on Delivered / Came back / address for a takeaway; DispatchTrip over 30 orders → 400', async () => {
     const take = ulid();
     ok(await h.call(desk(), 'SubmitOrder', { order_id: take, order_type: 'takeaway', lines: [{ order_item_id: `TK_${take.slice(-6)}`, item_id: FX.naan, quantity: 1 }] }));

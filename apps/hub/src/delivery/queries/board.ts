@@ -12,7 +12,7 @@
 // the trip's areas + 5 min) and the cash to hand in (cash due of his OUT / DELIVERED keys + open floats). `paused_areas`
 // (DR-5). Statements **6** (4 with no open key): keys, readiness, cash due, open trips, roster ∪ pauses, floats.
 import { DomainError, type Permission } from '@pos/domain';
-import type { EngineState } from '@pos/engine';
+import { isOrderInEngine, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -35,7 +35,12 @@ SELECT k.bill_key, k.root_order_id, k.state, k.area_id, k.area_name, k.pay_plan,
        (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.came_back_id AND t.field = 'came_back_note') AS came_back_note,
        (SELECT COALESCE(SUM(l.units - l.removed_units - l.voided_units), 0) FROM order_lines l JOIN delivery_orders d ON d.order_id = l.order_id
           WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND l.order_item_id <> k.charge_line_id AND l.line_kind IN ('item', 'deal')) AS items_count,
-       (SELECT json_group_array(json_object('order_id', d.order_id, 'cancelled', d.cancelled, 'billed', d.billed))
+       -- ⚠️ 12 v1.6 (QA, owner D-24, R3-26): food_open = a food line and a live unserved line (02b §6.16 abandoned's
+       -- order half, deal headers left out); the engine half is the predicate in memory (0 extra statements)
+       (SELECT json_group_array(json_object('order_id', d.order_id, 'cancelled', d.cancelled, 'billed', d.billed,
+          'food_open', EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = d.order_id AND l.is_food = 1)
+            AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = d.order_id AND l.line_kind <> 'deal' AND l.served_at IS NULL
+                          AND l.units - l.removed_units - l.voided_units > 0)))
           FROM delivery_orders d WHERE d.bill_key = k.bill_key) AS orders_json,
        -- ⚠️ 12 v1.6 (QA round 2, bug 33): R-2 cod_blacklisted's customer half, inside this read (0 extra statements)
        (k.state = 'came_back' AND k.pay_plan = 'cod' AND k.customer_id IS NOT NULL
@@ -108,6 +113,9 @@ export interface BoardDelivery {
   cod_blacklisted?: true;
   /** ⚠️ 12 v1.6 (QA R3-07, owner D-23): a pay-first delivery sent held — not in the kitchen until it is paid */
   held?: true;
+  /** ⚠️ 12 v1.6 (QA, owner D-24, R3-26): a WAITING key one of whose live orders the kitchen dropped (03a §3.3 abandon,
+   *  `isOrderInEngine` false with an open food order); `no_tap_ms` = the branch's `order_abandon_ms` */
+  kitchen_dropped?: { no_tap_ms: number };
   // ⚠️ 12 v1.5 DR-1: on a `delivery`-screen device only
   customer_name?: string | null;
   phone?: string | null;
@@ -176,8 +184,12 @@ export function deliveryBoard(
   const rows = db.prepare(KEYS).all() as KeyRow[]; // 1
   const truncated = rows.length > BOARD_LIMIT;
   const keys = rows.slice(0, BOARD_LIMIT);
-  const ordersOf = new Map(keys.map((k) => [k.bill_key, (JSON.parse(k.orders_json) as Array<{ order_id: string; cancelled: number; billed: number }>).filter((o) => o.cancelled === 0)]));
+  const ordersOf = new Map(keys.map((k) => [k.bill_key, (JSON.parse(k.orders_json) as Array<{ order_id: string; cancelled: number; billed: number; food_open: number }>).filter((o) => o.cancelled === 0)]));
   const state = ctx.state as EngineState;
+  // ⚠️ 12 v1.6 (QA, owner D-24, R3-26): 03a §3.3 — the predicate, never the presence of the row
+  const noTapMs = state.config?.settings.order_abandon_ms;
+  const dropped = (k: KeyRow, live: ReadonlyArray<{ order_id: string; food_open: number }>) =>
+    noTapMs !== undefined && k.state === 'waiting' && k.held !== 1 && live.some((o) => o.food_open === 1 && !isOrderInEngine(state, o.order_id, ctx.now));
   const today = state.business_day?.business_date ?? null;
   // ⚠️ 12 v1.6 (QA) R3-15 (02b QR2-3, owner): a key carried from an earlier session keeps its date — also when the day
   // reopened on the same date (placed before the open day's opened_at), so the day's new D3 and the carried D3 differ
@@ -216,6 +228,7 @@ export function deliveryBoard(
         ...(k.came_back_reason === null ? {} : { came_back_reason: k.came_back_reason }),
         ...(k.blacklisted === 1 && !paid ? { cod_blacklisted: true as const } : {}),
         ...(k.held === 1 ? { held: true as const } : {}), // ⚠️ 12 v1.6 (R3-07, owner D-23)
+        ...(dropped(k, live) ? { kitchen_dropped: { no_tap_ms: noTapMs! } } : {}), // ⚠️ 12 v1.6 (owner D-24, R3-26)
         ...(full
           ? {
               customer_name: k.customer_name,
