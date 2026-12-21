@@ -391,6 +391,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA R3-26 minors, 2026-12-22; owner D-28 for the carried text): **the delivery cancel sheets.** (1) The paid-cancel sheet's title and the drawer head name the delivery in the board's short form, never the raw `D8 2026-12-21`: a carried delivery reads "Cancel D8 · Carried · 21 Dec — it is paid" (the D-28 note above). (2) The button that only closes the paid-cancel sheet and the unpaid Cancel sheet (the shared Remove dialog, opened from the delivery drawer) reads "Keep order" (Urdu "آرڈر رہنے دیں", Urdu to confirm), never "Cancel" next to the cancel action; takeaway's Remove dialog keeps "Keep". Text only.
 
+> ⚠️ v1.6 (QA, owner 2026-12-21 D-17 → R3-09 (2), pre-pilot item 1, owner 2026-12-22 01:03): **"Short today" is this business day's only.** Q2 `rider-cash`'s `short_today_minor` (and its `short_today_outcome`) sum the rider's settles with a short of `business_date = today` **and** `rider_settlements.at >=` the open day's `opened_at` — the day's session, as 05 R-85 and the R3-19 (3) note above read it — so with several business days on one date (a close and a new Start day) an earlier day's shorts (owed, written off or a loss) are not "today's": an earlier day's owed short shows only as its receivable ("Asad owes Rs 410 from 21 Dec"). With no short this business day `short_today_minor` is 0 and the desk rider sheet shows no "Short today" line. Same 5th statement (statements stay 5), no event, migration, error code or API change.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
