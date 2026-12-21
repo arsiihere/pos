@@ -95,6 +95,8 @@ export interface DeskScreenProps {
   discountRight?: DiscountRight;
   /** ⚠️ 12 v1.5 §8 desk Riders (task 11b): the rail's Riders section (the route mounts it); absent = none */
   riders?: ReactNode;
+  /** ⚠️ 12 v1.6 note D-15 (owner D-15): the snapshot's delivery charge item name (the bill column's own row); absent = none */
+  chargeName?: string | null;
 }
 
 /**
@@ -2919,6 +2921,7 @@ export function DeskScreen(p: DeskScreenProps) {
         // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's summary for the picked method — the footer renders it, nothing recomputed
         summary={summaryOf(split ? bill : colBill, modes, done === null && paidRow === null ? (methodMode?.mode_id ?? null) : null)}
         kinds={kinds}
+        chargeName={p.chargeName ?? null}
         {...((reprintCheck || heldOrders.length > 0 || pre !== null) && (done === null || pre !== null)
           ? {
               extraTop: (

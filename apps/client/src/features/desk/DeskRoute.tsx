@@ -24,6 +24,7 @@ import { deskSubOf, shiftSubOf } from './shell-ctx';
 import { VoidSheet } from '../voids/VoidSheet';
 import type { SeatingLine } from '../staff/orders/contracts';
 import type { LineOrder } from '../staff/orders/view/LineActions';
+import { chargeItemName } from '../billing/delivery-charge';
 
 // 05 v1.0.43 DU-1 / 02b v1.0.37 SH-1, SH-3: the Cash desk route (`#/bills`) inside the staff shell — the desk over the
 // shell's one transport (lane-05/desk-build's billing api, data/live.ts), its context slot "Cash desk · Shift since {t}
@@ -176,6 +177,8 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         discountRight={discountRight(shell.permissions)}
         // ⚠️ 12 v1.5 §8 desk Riders (task 11b): Q2 `rider-cash` — delivery on and settle-rider-cash
         {...(ridersOnDesk(shell.config.snapshot(), (k) => shell.permissions.allowed(k)) ? { riders: <DeskRiders /> } : {})}
+        // ⚠️ 12 v1.6 note D-15 (owner D-15): the bill column's "Delivery charge" row finds the charge line by this name
+        chargeName={chargeItemName(shell.config.snapshot())}
         // DB-1: the owner's uploaded QR of the picked wallet (the hub's asset route, fetched with this device's token)
         qrImage={(m) => (m.qr === null ? null : <QrImage url={m.qr.url} alt={m.name} />)}
         {...(onTool ? { onTool } : {})}

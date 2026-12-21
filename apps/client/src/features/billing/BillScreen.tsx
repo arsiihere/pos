@@ -27,6 +27,7 @@ import { MaskedAction } from '../staff/shell/MaskedAction';
 import { CARD_CODE_MAX, REFERENCE_MAX, cardCodeOk, referenceLength, typedCardCode, typedReference } from './reference';
 import { dt } from '../desk/i18n';
 import { qtyText } from '../../i18n/line-qty';
+import { chargeItemName, splitChargeMinor } from './delivery-charge';
 
 // 05 v1.0.14 §8 "Bill screen", §6.1, §6.9, §6.12, §3.3, §3.5 (7) (plan §3.1 task 35; brief §3.2; frames Bill,
 // BillPadCash, BillPadCard, BillMixed, BillCloseBlocked, BillReadyToClose, BillTotalChanged, BillClosed, BillRefund,
@@ -150,6 +151,7 @@ function TotalsTable({
   onRemoveCharge,
   onChanged,
   online,
+  chargeName,
 }: {
   split: BillViewSplit;
   bill: BillView;
@@ -161,9 +163,15 @@ function TotalsTable({
   onRemoveCharge: () => void;
   onChanged: () => void;
   online: boolean;
+  /** ⚠️ 12 v1.6 note D-15 (owner D-15): the snapshot's delivery charge item name; null = none */
+  chargeName: string | null;
 }) {
   const code = bill.currency.code;
   const cash = split.totals.cash;
+  // ⚠️ 12 v1.6 note D-15 (owner D-15; QA R3-07 (5)): the split's delivery charge on its own row under Subtotal, when
+  // the split's charge is known exactly (else one Subtotal, as before)
+  const charge = splitChargeMinor(bill, split, chargeName);
+  const shownCharge = charge !== null && charge >= 0 && charge <= cash.subtotal_minor ? charge : null;
   const card = split.totals.digital;
   const amt = (m: number) => amountText(m, code);
   // one row per (profile, tax code), the cash and the card figure side by side
@@ -181,8 +189,14 @@ function TotalsTable({
       </div>
       <div className="b5-tr">
         <span>{t('billing.tot.subtotal')}</span>
-        <span className="v sp">{amt(cash.subtotal_minor)}</span>
+        <span className="v sp">{amt(cash.subtotal_minor - (shownCharge ?? 0))}</span>
       </div>
+      {shownCharge !== null && (
+        <div className="b5-tr" data-charge-row="">
+          <span>{t('dd.charge')}</span>
+          <span className="v sp">{shownCharge === 0 ? t('dl.charge_free') : amt(shownCharge)}</span>
+        </div>
+      )}
       {cash.discount_minor > 0 && (
         <div className="b5-tr disc">
           <span>
@@ -310,6 +324,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
   const finalChoice = useFinalChoice(api);
   const [finalPick, setFinalPick] = useState<boolean | null>(null);
   const modes = useSyncExternalStore(shell.config.subscribe, () => activeModes(shell.config.snapshot()));
+  const chargeName = useSyncExternalStore(shell.config.subscribe, () => chargeItemName(shell.config.snapshot())); // ⚠️ 12 v1.6 D-15
 
   const [bill, setBill] = useState<BillView | null>(null);
   const [failed, setFailed] = useState(false);
@@ -1165,6 +1180,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
                 onRemoveCharge={() => setSheet('service')}
                 onChanged={() => void load()}
                 online={online}
+                chargeName={chargeName}
               />
             )}
             {buyerRow}
