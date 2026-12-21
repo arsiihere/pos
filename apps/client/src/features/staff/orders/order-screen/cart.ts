@@ -363,6 +363,23 @@ export function toEtaDraft(cart: Cart, target: DraftTarget): EtaDraft {
 }
 
 /** §6.1: the SubmitOrder lines (26d freezes them with the payload). */
+/**
+ * ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21): the cart of a sent order that was cancelled, back as a draft — every
+ * line, linked option child and deal part gets a new id (the cancelled order's ids are taken); all else is kept.
+ */
+export function withFreshKeys(cart: Cart, newKey: () => string): Cart {
+  const opts = (o: CartOption[]): CartOption[] => o.map((x) => (x.order_item_id === undefined ? { ...x } : { ...x, order_item_id: newKey() }));
+  return {
+    ...cart,
+    lines: cart.lines.map((l) => ({
+      ...l,
+      key: newKey(),
+      options: opts(l.options),
+      ...(l.deal_choices === undefined ? {} : { deal_choices: l.deal_choices.map((c) => ({ ...c, order_item_id: newKey(), ...(c.options === undefined ? {} : { options: opts(c.options) }) })) }),
+    })),
+  };
+}
+
 export function toSubmitLines(cart: Cart): SubmitLine[] {
   return cart.lines.map((l) => ({
     order_item_id: l.key,

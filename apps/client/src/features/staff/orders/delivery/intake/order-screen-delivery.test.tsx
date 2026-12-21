@@ -459,6 +459,87 @@ describe('[12 v1.6 §8 QA] delivery = the takeaway order screen', () => {
     m.unmount();
   });
 
+  // ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21 20:03, part D): a blacklisted caller's pay-first panel has no "Pay
+  // later"; closing it asks "Cancel this order?" — No stays on the panel, Yes cancels the sent unpaid order through the
+  // unpaid cancel (D-5: nothing cooked → RemoveItems of every line, the kitchen ticket goes at once) and the cart comes
+  // back as a draft with fresh line ids (the cancelled order's ids are used)
+  const mustPayFirst = async (command: (type: string, payload: unknown) => Promise<unknown>) => {
+    const h = harness({ answer: async (p) => ({ status: 'sent', result: { order_id: p.order_id, token: 8, groups: [], lines: [], ready_at_ms: null, delivery: { token_label: 'D8', charge_minor: 10_000, promised_at: T + HOUR, address_saved: true } } }) as Answer });
+    (h.shell as unknown as { permissions: { allowed: (x: string) => boolean } }).permissions.allowed = (x) => x === 'take-payment' || x === 'take-order';
+    const api = h.shell as unknown as { api: { query(path: string): Promise<unknown>; command(type: string, payload: unknown, o?: unknown): Promise<unknown> } };
+    api.api.query = async (path: string) => {
+      h.queries.push(path);
+      return path.startsWith('/queries/customer-by-phone') ? { ok: true, data: { customer: { ...known, blacklist: { blacklisted: true, open_entries: 1, last_at: 1, entries: [] } } } } : { ok: false, error: { kind: 'network' } };
+    };
+    const commands: Array<{ type: string; payload: unknown }> = [];
+    api.api.command = async (type, payload) => (commands.push({ type, payload }), command(type, payload));
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+    await tick();
+    key('F8');
+    await flush();
+    await tick();
+    const panel = () => m.container.querySelector('[role="dialog"][aria-label="Take payment"]');
+    const close = () => m.click(panel()!.querySelector<HTMLElement>('.tk-x')!);
+    const btn = (text: string) => m.buttons().find((b) => (b.textContent ?? '').trim() === text);
+    return { h, m, panel, close, btn, commands };
+  };
+
+  it('[R3-07 D-23 (D)] a blacklisted caller\'s pay-first panel: no "Pay later"; X asks "Cancel this order?", No keeps the panel', async () => {
+    const { h, m, panel, close, btn, commands } = await mustPayFirst(async () => ({ ok: true, data: { removed: [], cancelled: true, comp_requests_closed: [] } }));
+    expect(h.sent).toHaveLength(1);
+    expect(panel()).not.toBeNull();
+    expect(panel()!.textContent).not.toContain('Pay later');
+    close();
+    await flush();
+    expect(m.text()).toContain('Cancel this order?');
+    m.click(btn('No, keep paying')!);
+    await flush();
+    expect(panel(), 'No stays on the panel').not.toBeNull();
+    expect(m.text()).not.toContain('Cancel this order?');
+    expect(commands).toEqual([]);
+    m.unmount();
+  });
+
+  it('[R3-07 D-23 (D)] Yes, cancel: RemoveItems of every line of the sent order (the unpaid cancel), the panel goes, the cart is back as a draft with new ids', async () => {
+    const { h, m, panel, close, btn, commands } = await mustPayFirst(async () => ({ ok: true, data: { removed: [], cancelled: true, comp_requests_closed: [] } }));
+    const sentPayload = h.sent[0]!.payload;
+    close();
+    await flush();
+    m.click(btn('Yes, cancel order')!);
+    await flush();
+    await tick();
+    expect(commands).toHaveLength(1);
+    expect(commands[0]).toMatchObject({ type: 'RemoveItems', payload: { order_id: sentPayload.order_id, lines: sentPayload.lines.map((l) => ({ order_item_id: l.order_item_id })) } });
+    expect(panel()).toBeNull();
+    expect(h.toasts.at(-1)).toMatchObject({ text: 'Order D8 cancelled — it is back in the cart' });
+    // the cart has the Naan again; sending it again uses fresh line ids
+    expect(m.container.querySelector('.tk-cart, .cart')?.textContent ?? m.text()).toContain('Naan');
+    key('F8');
+    await flush();
+    await tick();
+    expect(h.sent).toHaveLength(2);
+    expect(h.sent[1]!.payload.order_id).not.toBe(sentPayload.order_id);
+    expect(h.sent[1]!.payload.lines[0]!.order_item_id).not.toBe(sentPayload.lines[0]!.order_item_id);
+    expect(h.sent[1]!.payload.lines[0]!.item_id).toBe('I5');
+    m.unmount();
+  });
+
+  it('[R3-07 D-23 (D)] a refused cancel says why and stays on the panel (no silent failure)', async () => {
+    const { m, panel, close, btn, commands } = await mustPayFirst(async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'x', stage: 'cooking' } } }));
+    close();
+    await flush();
+    m.click(btn('Yes, cancel order')!);
+    await flush();
+    expect(commands).toHaveLength(1);
+    expect(panel(), 'the order is still on the panel').not.toBeNull();
+    expect(panel()!.querySelector('[role="alert"]')?.textContent ?? '').toContain('Could not cancel');
+    m.unmount();
+  });
+
   // ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2) no silent failures): a Send key the screen will not act on says
   // why on screen — the buttons are off, the keys are not (R3-22: Send did nothing, no toast, no order, the cart kept)
   it('[R3-22 (2)] a Send key that cannot send says why: F9 for a must-pay-first caller, F8 at cash at the door, F9 before the order is complete', async () => {

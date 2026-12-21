@@ -5019,6 +5019,13 @@ export const en = {
   'p.done': 'Final bill', // ⚠️ owner D-12 2026-12-21 (QA R3-16): was 'Paid · print receipt'; the old words small (p.done_sub)
   'p.done_sub': 'print receipt',
   'p.later': 'Pay later',
+  // ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21): a must-pay-first delivery's panel — closing it asks first
+  'p.cancel_q': 'Cancel this order?',
+  'p.cancel_sub': 'It is not paid. The kitchen stops it and the items come back to the cart.',
+  'p.cancel_yes': 'Yes, cancel order',
+  'p.cancel_no': 'No, keep paying',
+  'p.cancelled': 'Order {d} cancelled — it is back in the cart',
+  'p.cancel_err': 'Could not cancel the order: {why}',
   'p.machine': 'Card approved?',
   'p.ref': 'Last 4 digits / slip no.',
   'p.paid_t': 'Paid',

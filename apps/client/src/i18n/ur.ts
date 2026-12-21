@@ -2048,6 +2048,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'p.done': 'فائنل بل', // ⚠️ owner D-12 (QA R3-16)
   'p.done_sub': 'رسید پرنٹ',
   'p.later': 'بعد میں',
+  'p.cancel_q': 'یہ آرڈر منسوخ کریں؟', // ⚠️ 12 v1.6 (QA R3-07, owner D-23)
+  'p.cancel_sub': 'پیسے نہیں ملے۔ کچن اسے روک دے گا اور چیزیں کارٹ میں واپس آ جائیں گی۔',
+  'p.cancel_yes': 'ہاں، آرڈر منسوخ کریں',
+  'p.cancel_no': 'نہیں، پیسے لیں',
+  'p.cancelled': 'آرڈر {d} منسوخ — کارٹ میں واپس',
+  'p.cancel_err': 'آرڈر منسوخ نہیں ہوا: {why}',
   'p.machine': 'کارڈ منظور ہوا؟',
   'p.ref': 'آخری 4 ہندسے / سلپ نمبر',
   'p.paid_t': 'ادا ہو گیا',

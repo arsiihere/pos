@@ -53,6 +53,7 @@ import {
   toggleAfterKarahi,
   plainOf,
   unitsOf,
+  withFreshKeys,
   type Cart as CartModel,
   type CartLine as CartLineModel,
   type DraftTarget,
@@ -105,7 +106,7 @@ import { CartCheckBill, SentTokenPrint } from '../takeaway/CheckBill';
 import { followSlip, printPayLaterSlip, slipMissed, slipMissesOf } from '../takeaway/slips';
 import { followKitchen } from '../../../print/follow';
 import { servedPayload } from '../actions/MarkServedSheet';
-import { showEnqueued } from '../view/LineActions';
+import { orderErrorKey, showEnqueued } from '../view/LineActions';
 import { groupParts, type GroupedLine } from '../view/parts';
 import { servable } from '../view/stage';
 import { takeawayContext, type ContextSlotValue } from '../../shell/context-slot';
@@ -505,6 +506,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   const inflightRef = useRef(inflight);
   /** ⚠️ 12 v1.6 (QA) R3-10: a delivery Send the hub did not answer — resent with the same ids while the cart is unchanged */
   const deliveryInflight = useRef<{ cart: CartModel; command_id: string; payload: SubmitOrderPayload } | null>(null);
+  // ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21): the must-pay-first delivery on the pay panel — its cart (back as a
+  // draft if the cashier cancels it), the sent payload (its lines) and the cancel's command id (a lost reply resends it)
+  const payFirstSent = useRef<{ cart: CartModel; payload: SubmitOrderPayload; ident: string; command_id: string } | null>(null);
   inflightRef.current = inflight;
   /** ⚠️ 02b v1.0.47 DN-B51 (QA13-2): in-flight ids restored from the draft (a reload while unsure) — re-checked once */
   const keptInflight = useRef(false);
@@ -794,7 +798,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // 02b-TK C3-1: the pay panel over the cart (Send & pay, or Take payment of a token)
   // ⚠️ 02b-TK L-CLIENT-4 item 2 (03c v1.0.16 §8): `send_and_pay` = the panel Send & pay opened (closed unpaid → the slip)
   // ⚠️ 05 v1.0.81 QA21-16: back from "Open my shift" on the pay panel → that token's payment again
-  const [pay, setPay] = useState<(PayTarget & { send_and_pay?: true }) | null>(() => (order_type === 'takeaway' ? takeResumePay() : null));
+  const [pay, setPay] = useState<(PayTarget & { send_and_pay?: true; must_pay?: true }) | null>(() => (order_type === 'takeaway' ? takeResumePay() : null));
   const mirrorCart = order_type === 'takeaway' && shell.device.type === 'cashier_kiosk';
   const total = config === null ? null : cartTotal(config, cart, unitOf);
   const ready = readyBy(body);
@@ -949,12 +953,35 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     openToken === null || book === null ? null : (
       <TokenView token={openToken} book={book} reserved={reservedIds()} onClose={() => setOpenToken(null)} onHandOver={(lines) => handOver(openToken, lines)} onAddItems={() => addTo(openToken)} onPay={() => payToken(openToken)} />
     );
+  // ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21): "Yes, cancel order" on a must-pay-first panel — the unpaid cancel (12
+  // D-5: nothing cooked → 02b RemoveItems of every line; the hub takes the charge line with the last one and cancels the
+  // order, so its kitchen ticket goes at once), then the cart back as a draft with new ids. A refusal → its reason.
+  const cancelPayFirst = async (): Promise<string | null> => {
+    const s = payFirstSent.current;
+    if (s === null) return t('send.failed');
+    const answer = await shellRef.current.api.command(
+      'RemoveItems',
+      { order_id: s.payload.order_id, lines: s.payload.lines.map((l) => ({ order_item_id: l.order_item_id })), reason: { reason_code: 'other', note: 'Not paid (pay first) — cancelled at the pay panel' } },
+      { commandId: s.command_id },
+    );
+    if (!answer.ok) {
+      if (answer.error.kind === 'api') payFirstSent.current = { ...s, command_id: newUlid() };
+      return t(orderErrorKey(answer.error));
+    }
+    payFirstSent.current = null;
+    setPay(null);
+    const back = withFreshKeys(s.cart, newUlid);
+    setCart((c) => (c.lines.length === 0 ? back : { ...back, lines: [...back.lines, ...c.lines] }));
+    shellRef.current.toasts.show({ text: fill(t('p.cancelled'), { d: s.ident }), tone: 'info' });
+    return null;
+  };
   const payView = (fixed: boolean) =>
     pay === null ? null : (
       <PayPanel
         key={pay.order_id ?? 'sending'}
         target={pay}
         fixed={fixed}
+        mustPay={pay.must_pay === true ? { cancel: cancelPayFirst } : undefined}
         onLater={({ unpaid }) => {
           // ⚠️ 02b-TK L-CLIENT-4 item 2 (03c v1.0.16 §3.11 trigger 2, §8; 02b v1.0.25 §3.2 step 10a): a Send & pay
           // panel closed with the bill still open → the token slip (`pay_later`), once; Take payment of a token does not
@@ -1531,7 +1558,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       sending.current = false;
       setSend(null);
       setCart(EMPTY_CART);
-      setPay({ order_id: payload.order_id, ident: r?.delivery?.token_label ?? null, name: payload.delivery?.customer_name ?? null, promise_ms: r === undefined ? null : storedReadyOf(r), send_and_pay: true }); // ⚠️ 12 v1.6 (QA) R3-07 (4): the food's ready time (the panel says "ready"), not the door time
+      const mustPay = deliveryPayFirst && payload.adds_to_order_id === undefined; // ⚠️ 12 v1.6 (QA R3-07, owner D-23)
+      payFirstSent.current = mustPay ? { cart: whole, payload, ident: r?.delivery?.token_label ?? t('order.delivery'), command_id: newUlid() } : null;
+      setPay({ order_id: payload.order_id, ident: r?.delivery?.token_label ?? null, name: payload.delivery?.customer_name ?? null, promise_ms: r === undefined ? null : storedReadyOf(r), send_and_pay: true, ...(mustPay ? { must_pay: true as const } : {}) }); // ⚠️ 12 v1.6 (QA) R3-07 (4): the food's ready time (the panel says "ready"), not the door time
       shellRef.current.toasts.show({ text: fill(t('dl.sent'), { d: r?.delivery?.token_label ?? t('order.delivery') }), tone: 'ok' });
       return;
     }
