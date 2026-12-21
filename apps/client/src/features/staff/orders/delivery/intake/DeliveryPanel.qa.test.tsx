@@ -82,6 +82,15 @@ describe('[12 v1.6 §8 QA] the delivery panel', () => {
     expect(q('[data-read-back-change]')?.textContent).toContain('Rs 280');
   });
 
+  // ⚠️ 12 v1.6 (QA R3-11 (3)): in Urdu the amounts and the time ran together ("ڈیلیوری Rs 150. Rs 870 نقد 4:06 AM تک") — each
+  // is its own left-to-right island (Unicode LRI … PDI), so the sentence reads in order
+  it('[R3-11 (3)] every amount and the door time are isolated left-to-right in the read-back', () => {
+    const { q } = setup({ ...ready, pays_with_minor: 100_000 }, { kind: 'card', card: card() }, { lines: [{ qty: 1, name: 'Naan' }] });
+    expect(q('[data-read-back-charge]')?.textContent).toContain('\u2066Rs 120\u2069');
+    expect(q('[data-read-back-change]')?.textContent).toContain('\u2066Rs 280\u2069');
+    expect(q('[data-read-back-total]')?.textContent).toMatch(/^\u2066Rs [0-9,]+\u2069$/);
+  });
+
   it('bug 10: the area finder shows its matches as buttons (a tap picks one) and says when nothing is found', () => {
     const { q, m, changes } = setup({ pay_plan: 'cod', phone: '03001234567', address: { kind: 'new', text: '', save: true } }, { kind: 'card', card: card({ addresses: [] }) });
     type(q<HTMLInputElement>('input[name="delivery_area_search"]'), 'clock');
