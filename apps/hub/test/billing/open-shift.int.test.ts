@@ -561,6 +561,7 @@ describe('[05 §6.16] GET /queries/shift (blind rule, B23)', () => {
       out_minor: 1_111,
       change_minor: 130_000 - 123_450,
       payments_count: 3,
+      out_count: 1, // ⚠️ 12 v1.6 R3-25 minor (owner R3-25): of the 3, the Rs 11.11 out (additive, shown after the count)
       by: [{ taken_by_name: 'Cashier', in_minor: 123_450, payments_count: 2 }, { taken_by_name: 'Manager', in_minor: 77_700, payments_count: 1 }],
     });
     // the drawer is free at once (B23, Q-2)

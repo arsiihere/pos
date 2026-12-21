@@ -40,6 +40,9 @@ export interface ShiftTaking {
   change_minor: number | null;
   /** R-51 (05 v1.0.10): live payments (in and out) of this shift × mode; shown on every row, before the count too */
   payments_count: number;
+  /** ⚠️ 12 v1.6 R3-25 minor note: of those, the live payments out (refunds); optional — sent only when > 0 and the
+   * row's amounts are shown (a digital row, or a cash row after the count: B23 / R-51 unchanged) */
+  out_count?: number;
   by: Array<{ taken_by_name: string | null; in_minor: number | null; payments_count: number }>;
 }
 
@@ -244,13 +247,17 @@ interface TakingRow {
   has_digital: number;
   /** R-51: live payments (removed_at NULL) of this shift × mode × taker */
   payments_count: number;
+  /** ⚠️ 12 v1.6 R3-25 minor note: of those, direction 'out' (same statement, +0) */
+  out_count: number;
 }
 
 const TAKINGS = `SELECT t.mode_id, t.taken_by_staff_id, t.in_minor, t.out_minor, t.change_minor,
     EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.shift_id = t.shift_id AND bp.mode_id = t.mode_id AND bp.payment_class = 'cash') AS has_cash,
     EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.shift_id = t.shift_id AND bp.mode_id = t.mode_id AND bp.payment_class = 'digital') AS has_digital,
     (SELECT COUNT(*) FROM bill_payments bp WHERE bp.shift_id = t.shift_id AND bp.mode_id = t.mode_id
-       AND bp.taken_by_staff_id = t.taken_by_staff_id AND bp.removed_at IS NULL) AS payments_count
+       AND bp.taken_by_staff_id = t.taken_by_staff_id AND bp.removed_at IS NULL) AS payments_count,
+    (SELECT COUNT(*) FROM bill_payments bp WHERE bp.shift_id = t.shift_id AND bp.mode_id = t.mode_id
+       AND bp.taken_by_staff_id = t.taken_by_staff_id AND bp.removed_at IS NULL AND bp.direction = 'out') AS out_count
   FROM shift_takings t
   WHERE t.shift_id = ? AND NOT (t.in_minor = 0 AND t.out_minor = 0 AND t.change_minor = 0)
   ORDER BY t.mode_id, t.taken_by_staff_id`;
@@ -344,6 +351,8 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
       taking.in_minor = s.in;
       taking.out_minor = s.out;
       taking.change_minor = s.change;
+      const outs = (taking.out_count ?? 0) + row.out_count;
+      if (outs > 0) taking.out_count = outs;
     }
     taking.by.push({ taken_by_name: nameOf(row.taken_by_staff_id), in_minor: hidden ? null : row.in_minor, payments_count: row.payments_count });
   }

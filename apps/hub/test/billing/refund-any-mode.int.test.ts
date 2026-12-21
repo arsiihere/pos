@@ -377,3 +377,34 @@ describe('[12 v1.6 R3-28 note, owner ruling 2026-12-21 21:20; amends 05 DB-5 / D
     expect(await cardRow()).toMatchObject({ typed_total_minor: 447_300, difference_minor: 0, typed_sales_minor: 447_300, typed_refunds_minor: 0 });
   });
 });
+
+// ⚠️ 12 v1.6 (QA 23:44 on 695a1f9cc, owner R3-25 minor): a shift row with money in and refunds out read "2 payments";
+// the takings row gains the optional `out_count` (live payments out), in the same takings statement (+0), sent only when
+// > 0 and the row's amounts are shown (B23 / R-51: a cash row before the count shows only payments_count)
+describe('[12 v1.6 R3-25 minor note] the shift takings row counts its refunds: optional out_count, +0 statements', () => {
+  type Row = { mode_id: string; payments_count: number; out_count?: number };
+  const takings = async (qs = '') => (await read<{ shift_id: string; takings: Row[] }>(cashier, `/queries/shift${qs}`));
+  const rowOf = (v: { takings: Row[] }, mode_id: string) => v.takings.find((t) => t.mode_id === mode_id)!;
+
+  it('card in + card refund out: the card row reads payments_count 2, out_count 1 (shown at once, digital); an in-only row carries no out_count', async () => {
+    await start();
+    const b = await closedT7([['card', 599_600, 'AB12CD']]);
+    const before = await takings();
+    expect(rowOf(before, 'card')).not.toHaveProperty('out_count');
+    ok(await refund({ return_id: await returnPaye(b), mode_id: 'card', reference: 'CD5678' }));
+    const after = await takings();
+    expect(rowOf(after, 'card')).toMatchObject({ payments_count: 2, out_count: 1 });
+  });
+
+  it("QA's cash row (1 in, 1 refund out): blind before the count (no out_count); after the count payments_count 2, out_count 1", async () => {
+    await start();
+    const b = await closedT7([['cash', 662_400]]);
+    ok(await refund({ return_id: await returnPaye(b), mode_id: 'cash' }));
+    const open = await takings();
+    expect(rowOf(open, 'cash')).toMatchObject({ payments_count: 2 });
+    expect(rowOf(open, 'cash')).not.toHaveProperty('out_count');
+    ok(await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: open.shift_id, counted_minor: expectedCash() }));
+    const counted = await takings(`?shift_id=${open.shift_id}`);
+    expect(rowOf(counted, 'cash')).toMatchObject({ payments_count: 2, out_count: 1 });
+  });
+});
