@@ -71,6 +71,14 @@ const LABELS = ['home', 'office', 'other'] as const;
 const OPEN_CAP = 3;
 const MISSING_KEY: Record<NonNullable<ReturnType<typeof deliveryMissing>>, MessageKey> = { phone: 'dl.missing.phone', area: 'dl.missing.area', address: 'dl.missing.address' };
 
+/** ⚠️ 12 v1.6 (QA) R3-12 (4), R3-07 (6): the area a saved address set goes when that address goes. */
+function withoutSavedArea(rest: CartDelivery, was: CartDelivery): CartDelivery {
+  if (was.address?.kind !== 'saved') return rest;
+  const { area_id: _a, ...noArea } = rest;
+  void _a;
+  return noArea;
+}
+
 export function DeliveryPanel(p: DeliveryPanelProps) {
   const d = p.value;
   const set = (patch: Partial<CartDelivery>) => p.onChange({ ...d, ...patch });
@@ -117,7 +125,9 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
   const setAddress = (a: CartAddress | undefined) => {
     const { address: _drop, ...rest } = d;
     void _drop;
-    p.onChange(a === undefined ? rest : { ...rest, address: a });
+    // ⚠️ 12 v1.6 (QA) R3-07 (6): leaving a saved address for a new one leaves its area too (the cashier chooses)
+    const base = a?.kind === 'new' ? withoutSavedArea(rest, d) : rest;
+    p.onChange(a === undefined ? base : { ...base, address: a });
   };
   const pausedUntil = (area_id: string | null | undefined) => (area_id == null ? undefined : p.paused?.get(area_id));
   const pickSaved = (address_id: string, area_id: string | null) => {
@@ -158,11 +168,13 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
             disabled={p.disabled}
             aria-invalid={phoneBad(d.phone)}
             onChange={(e) => {
-              const { phone: _p, permit: _x, address: _ad, ...rest } = d;
+              const { phone: _p, permit: _x, address: _ad, ...kept } = d;
               void _p;
               void _x;
               void _ad;
-              // a new number is a new caller: their permit and saved address go with the old one
+              // a new number is a new caller: their permit and saved address go with the old one — ⚠️ 12 v1.6 (QA)
+              // R3-12 (4): and the saved address's area (its charge line), never left behind
+              const rest = withoutSavedArea(kept, d);
               p.onChange(e.target.value === '' ? rest : { ...rest, phone: e.target.value });
             }}
           />

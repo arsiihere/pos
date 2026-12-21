@@ -59,6 +59,20 @@ describe('[12 v1.4 §8] the delivery panel', () => {
     document.body.innerHTML = '';
   });
 
+  it('[12 v1.6 (QA) R3-12 (4), R3-07 (6)] a saved address\'s area goes with it: a new number or "New address" leaves no area (no old charge line)', () => {
+    const saved: CartDelivery = { pay_plan: 'cod', phone: '03001234567', address: { kind: 'saved', address_id: 'AD1' }, area_id: 'A1' } as CartDelivery;
+    const s = setup(saved, { kind: 'card', card: card() });
+    type(s.q<HTMLInputElement>('input[name="delivery_phone"]'), '03009999999');
+    expect(s.changes.at(-1)).toMatchObject({ phone: '03009999999' });
+    expect(s.changes.at(-1)?.area_id).toBeUndefined();
+    expect(s.changes.at(-1)?.address).toBeUndefined();
+    s.render(saved);
+    click([...s.m.container.querySelectorAll<HTMLInputElement>('input[name="delivery_address"]')].find((r) => !r.checked) ?? null);
+    expect(s.changes.at(-1)?.address).toMatchObject({ kind: 'new' });
+    expect(s.changes.at(-1)?.area_id).toBeUndefined();
+    s.m.unmount();
+  });
+
   it('a fresh delivery: "Ask who is calling", COD pressed, nothing to charge yet, phone missing', () => {
     setLanguage('en');
     const { q, m } = setup({ pay_plan: 'cod' }, { kind: 'none' });
