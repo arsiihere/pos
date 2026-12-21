@@ -127,12 +127,16 @@ describe('[02b §5] orders projection folds', () => {
     expect(order(take.order_id)).toMatchObject({ customer_name: null, phone: null, phone_key: null });
   });
 
-  it('[02b §3.1] an OrderPlaced that is not a 02b order (delivery, or no business_date) writes no orders row', async () => {
+  // ⚠️ Changed by 12 v1.4 (02b v1.0.69 row Q-1 (c)): a delivery order is kept, bill_key = its table_key ('delivery:' +
+  // root; an addition carries its root's); an OrderPlaced with no business_date is still not a 02b order
+  it('[02b §3.1, 12 Q-1 (c)] a delivery order gets its row and bill_key; an OrderPlaced with no business_date writes no row', async () => {
     await dineIn();
     const base = { table_id: null, follow_up: false, pickup_at_ms: null, order_item_ids: [], groups: [], lines: [] };
     append(on('O_DEL', 'OrderPlaced', { ...base, order_id: 'O_DEL', order_type: 'delivery', table_key: 'delivery:O_DEL', business_date: '2025-10-20' }));
+    append(on('O_DEL2', 'OrderPlaced', { ...base, order_id: 'O_DEL2', order_type: 'delivery', table_key: 'delivery:O_DEL', business_date: '2025-10-20', adds_to_order_id: 'O_DEL' }));
     append(on('O_OLD', 'OrderPlaced', { ...base, order_id: 'O_OLD', order_type: 'takeaway', table_key: 'takeaway:O_OLD' }));
-    expect(order('O_DEL')).toBeUndefined();
+    expect(order('O_DEL')).toMatchObject({ order_type: 'delivery', bill_key: 'delivery:O_DEL' });
+    expect(order('O_DEL2')).toMatchObject({ order_type: 'delivery', bill_key: 'delivery:O_DEL' });
     expect(order('O_OLD')).toBeUndefined();
   });
 

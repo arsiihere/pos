@@ -35,6 +35,13 @@ describe('[07 §5.4] cloud migration 0030_owner_view', () => {
       ['built_seq', 'bigint', 'NO', null],
       ['as_of', 'bigint', 'NO', null],
       ['received_at', 'bigint', 'NO', null],
+      // ⚠️ 07 v0.9.13 FB-O1: 0037 adds six nullable STORED generated columns (the doc's sums.money.fiscal)
+      ['sent_gross_minor', 'bigint', 'YES', null],
+      ['sent_tax_minor', 'bigint', 'YES', null],
+      ['system_only_gross_minor', 'bigint', 'YES', null],
+      ['system_only_tax_minor', 'bigint', 'YES', null],
+      ['sent_later_gross_minor', 'bigint', 'YES', null],
+      ['sent_later_tax_minor', 'bigint', 'YES', null],
     ]);
     const { rows } = await cloud.pool.query<{ def: string }>(
       `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = 'owner_days'::regclass ORDER BY contype, conname`,

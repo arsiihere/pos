@@ -165,6 +165,9 @@ export const ErrorCatalogue = {
   DEVICE_ACCESS_SELF: { status: 422 },
   PETTY_SETTLE_MISMATCH: { status: 422 },
   CLIENT_UPGRADE_REQUIRED: { status: 426 },
+  // ⚠️ 12 v1.6 D-18 (owner 2026-12-21; QA R3-22): client-only — a page on an old build refuses a command on the device
+  // (never sent on the wire, `details.local: true`); registered as every code is (owner 09:31 answer 1)
+  CLIENT_RELOAD_REQUIRED: { status: 426 },
   PIN_LOCKED_OUT: { status: 429 },
   DEVICE_LOCKED_OUT: { status: 429 },
   IP_LOCKED_OUT: { status: 429 },
@@ -226,6 +229,57 @@ export const ErrorCatalogue = {
   // 07 v0.9.1 §9 (owner R3-m-2; foundation v1.19 §6.2, the first 413 row): the cloud owner-days ingest's body limit,
   // details { limit_bytes } (1 048 576 compressed from bodyLimit; 8 388 608 decoded from the gzip parser)
   PAYLOAD_TOO_LARGE: { status: 413 },
+  // ⚠️ Changed by 13 v1.0 §9 (Customers; Foundation v1.22 §6.2): 403 PERMISSION_DENIED { reason: 'contact_masked' } reuses the foundation code
+  CUSTOMER_NOT_FOUND: { status: 404 },
+  CUSTOMER_ALREADY_EXISTS: { status: 409 },
+  CUSTOMER_PHONE_TAKEN: { status: 409 },
+  CUSTOMER_PHONE_LIMIT: { status: 409 },
+  CUSTOMER_PHONE_NOT_FOUND: { status: 404 },
+  CUSTOMER_LAST_PHONE: { status: 409 },
+  CUSTOMER_ADDRESS_NOT_FOUND: { status: 404 },
+  CUSTOMER_ADDRESS_EXISTS: { status: 409 },
+  CUSTOMER_ADDRESS_LIMIT: { status: 409 },
+  CUSTOMER_ORDER_MISMATCH: { status: 422 },
+  CUSTOMER_BLACKLIST_ENTRY_EXISTS: { status: 409 },
+  CUSTOMER_ARCHIVED: { status: 409 },
+  CUSTOMER_TAG_INVALID: { status: 422 },
+  CUSTOMER_TAG_LIMIT: { status: 409 },
+  // ⚠️ Changed by 12 v1.3 §9 (Delivery; Foundation v1.22 §6.2, append only); reused: SHIFT_NOT_OPEN, PICKUP_TIME_INVALID,
+  // CUSTOMER_ADDRESS_NOT_FOUND, VALIDATION_FAILED, PERMISSION_DENIED, DAY_CLOSE_BLOCKED, PAYMENT_MODE_INVALID
+  DELIVERY_DISABLED: { status: 409 },
+  DELIVERY_AREA_INVALID: { status: 422 },
+  DELIVERY_PREPAID_ONLY: { status: 409 },
+  DELIVERY_PREPAID_UNAVAILABLE: { status: 409 },
+  DELIVERY_CHARGE_TAX_CLASS_REQUIRED: { status: 422 },
+  DELIVERY_NOT_DISPATCHABLE: { status: 409 },
+  RIDER_INVALID: { status: 422 },
+  DELIVERY_NOT_OUT: { status: 409 },
+  DELIVERY_STATE_CHANGED: { status: 409 },
+  DELIVERY_NOT_EDITABLE: { status: 409 },
+  ORDER_NOT_DELIVERY: { status: 422 },
+  DELIVERY_CHARGE_LOCKED: { status: 409 },
+  DELIVERY_BILL_FROZEN: { status: 409 },
+  DELIVERY_PERMIT_PENDING: { status: 409 },
+  DELIVERY_PERMIT_INVALID: { status: 409 },
+  DELIVERY_NOT_SETTLEABLE: { status: 409 },
+  TRIP_FLOAT_NOT_OPEN: { status: 409 },
+  FLOAT_NEEDS_DRAWER_SHIFT: { status: 409 },
+  DELIVERY_SETTLE_PENDING: { status: 409 },
+  RIDER_SHORT_APPROVAL_STALE: { status: 409 },
+  RIDER_RECEIVABLE_EXCEEDED: { status: 409 },
+  RIDER_RECEIVABLE_CLOSED: { status: 409 },
+  TRIP_ALREADY_EXISTS: { status: 409 },
+  SETTLEMENT_ALREADY_EXISTS: { status: 409 },
+  // ⚠️ 12 v1.4 §9 / Foundation v1.22 list it as reused, but no earlier spec added it: appended here (S-4 gives 422;
+  // §11 task 10, #8 / #9 cash mode checks)
+  PAYMENT_MODE_INVALID: { status: 422 },
+  // ⚠️ Changed by 12 v1.5 §9 (DR-5, DR-7, DR-15 / 12-Q45; Foundation §6.2, append only)
+  DELIVERY_AREA_PAUSED: { status: 409 },
+  DELIVERY_PAY_PLAN_INVALID: { status: 409 },
+  RIDER_NOT_IN: { status: 409 },
+  RIDER_ON_TRIP: { status: 409 },
+  // ⚠️ Changed by 12 v1.5 §6.1 common / §9 (step-8 review F-2; Foundation §6.2, append only): a client id used on another subject
+  DELIVERY_ID_ALREADY_EXISTS: { status: 409 },
   // 10 v0.19 §9 (foundation v1.21 F-5 §6.2 append): the key card (A23) and the restore hold (A24d / A24e; RESTORE_HOLD
   // defined by 05 row B-1). 10's CLI exits (OPERATOR_BUSY, RESTORE_*) are not HTTP codes and stay in 10 §9.
   KEY_CARD_NOT_PRINTED: { status: 409 },
@@ -238,6 +292,10 @@ export const ErrorCatalogue = {
   // 10 v0.21 §9 / A24e (owner 2026-12-18; foundation §6.2 append): the Confirm lacks a confirmation the rules require,
   // details { needed: 'none_found_confirmed' | 'old_backup_confirmed' | 'confirm_large', days, jump, clock_trusted }
   RESTORE_CONFIRMATION_REQUIRED: { status: 422 },
+  // ⚠️ Changed by 05 v1.0.101 §9 (rows FB-1, FB-10; Foundation §6.2, append only): Final with PRA asked where there is
+  // no authority (or before its switch date); a Final bill that cannot be sent later (a credit, or already credited)
+  FISCAL_NOT_AVAILABLE: { status: 422 },
+  FISCALIZE_LATER_INVALID: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

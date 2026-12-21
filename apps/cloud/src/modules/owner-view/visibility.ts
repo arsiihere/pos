@@ -8,7 +8,9 @@
 export function visibleOwnerDaysSql(branch?: string): string {
   const oneBranch = branch === undefined ? '' : ` AND o.branch_id = ${branch}`;
   return `(SELECT r.tenant_id, r.branch_id, r.business_day_id, r.business_date, r.open_seq, r.generation, r.schema_version,
-                 r.doc, r.doc_hash, r.built_seq, r.as_of, r.received_at, (r.generation < COALESCE(r.sync_generation, r.generation)) AS earlier_hub
+                 r.doc, r.doc_hash, r.built_seq, r.as_of, r.received_at,
+                 r.sent_gross_minor, r.sent_tax_minor, r.system_only_gross_minor, r.system_only_tax_minor, r.sent_later_gross_minor, r.sent_later_tax_minor, -- ⚠️ 07 v0.9.13 FB-O1 (0037)
+                 (r.generation < COALESCE(r.sync_generation, r.generation)) AS earlier_hub
             FROM (SELECT o.*,
                          MAX(o.generation) OVER (PARTITION BY o.branch_id, o.business_date) AS date_top,
                          s.generation AS sync_generation

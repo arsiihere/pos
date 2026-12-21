@@ -137,6 +137,10 @@ export const AUDIT_ACTIONS = [
   'payment_removed',
   'buyer_id_waived',
   'invoice_issued',
+  // ⚠️ Changed by 05 v1.0.101 (row FB-6): Final bill over a Final-with-authority default
+  'bill_closed_system_only',
+  // ⚠️ 05 v1.0.101 (row FB-10): a Final bill sent to the authority later
+  'invoice_fiscalized_later',
   'bill_reopened',
   'invoice_credited',
   'fiscal_rejected',
@@ -188,6 +192,36 @@ export const AUDIT_ACTIONS = [
   'held_removed',
   // 07 v0.9.1 §5.2, §1.4 R1: the owner sync reset (OwnerSyncReset, owner-view's registerAuditAction; subject the hub device)
   'owner_sync_reset',
+  // ⚠️ Changed by 13 v1.0 (row AU-1, 04 v1.0.12): customers (maps in apps/hub/src/customers/audit-map.ts);
+  // customer_archived is L (13 task 14), listed now so the action list changes once
+  'customer_blacklisted',
+  'customer_blacklist_lifted',
+  'customer_phone_removed',
+  'customer_name_changed',
+  'customer_address_changed',
+  'customer_address_removed',
+  'customer_archived',
+  // ⚠️ Changed by 12 v1.3 (row AU-1, 04 v1.0.12): delivery (maps in apps/hub/src/delivery/audit-map.ts, with each
+  // event's task); the blacklisted_cod request pair; rider_short uses 05's money_request_raised / _answered
+  'delivery_came_back',
+  'delivery_address_changed',
+  'delivery_marked_by_desk',
+  'rider_settled',
+  'rider_short_booked',
+  'rider_short_repaid',
+  'rider_short_written_off',
+  'delivery_charge_set',
+  'blacklisted_cod_requested',
+  'blacklisted_cod_answered',
+  // ⚠️ Changed by 12 v1.5 (04 v1.0.13 rows DR-5, DR-6, DR-7, DR-15, DR-16): maps in apps/hub/src/delivery/audit-map.ts
+  'delivery_area_paused',
+  'delivery_area_resumed',
+  'rider_slip_reprinted',
+  'delivery_pay_plan_changed',
+  'rider_marked_in',
+  'rider_marked_out',
+  'blacklist_requested',
+  'blacklist_request_answered',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

@@ -7,6 +7,7 @@ import type {
   FiscalSaleInvoiceFields,
 } from './fiscal-snapshot.js';
 import { isFiscalized } from './fiscal-snapshot.js';
+import type { ShiftRiderMoney } from './shift-cash.js';
 import { groupByPartOf } from '../kds.js';
 import type { PAYMENT_CLASSES } from './types.js';
 
@@ -344,6 +345,8 @@ interface Totals {
   rounding_minor: number;
   /** G-24: inclusive prices — the charge's own taxes (§3.5 (6)(a), its `service_charge.taxes`); else null. */
   inclusive: null | { service_charge_taxes: readonly DocTaxRow[] };
+  /** ⚠️ 05 v1.0.103 D-15 (12 CH-1): Σ the delivery charge line's base inside `subtotal_minor`; absent = no charge row */
+  delivery_charge_minor?: number;
 }
 
 const rowKey = (x: Pick<DocTaxRow, 'label' | 'rate_bp' | 'payment_class'>) => JSON.stringify([x.label, x.rate_bp, x.payment_class]);
@@ -391,13 +394,16 @@ function totalBlocks(t: Totals, money: Money, o: { rounding: boolean; share?: bo
   const disc = whole(t.discount_minor);
   const svc = whole(t.service_charge_minor);
   const shownRounding = t.rounding_minor - (svc - t.service_charge_minor) + (disc - t.discount_minor);
+  // ⚠️ 05 v1.0.103 D-15 (owner D-15): the delivery charge on its own row under Items ("Free" at 0); Items the rest
+  const charge = t.delivery_charge_minor;
   const between: DocBlock[] = [
+    ...(charge !== undefined ? kv('Delivery charge', charge === 0 ? 'Free' : m(charge), cols) : []),
     ...(t.discount_minor !== 0 ? kv('Discount', m(-disc), cols) : []),
     ...(t.service_charge_minor !== 0 ? kv(o.share === true ? 'Service charge (share)' : 'Service charge', m(svc), cols) : []), // ⚠️ 05 v1.0.79 QA18-24
     ...added.flatMap((x) => kv(rowLabel(x) + suffix, m(x.tax_minor), cols)),
     ...(o.rounding && shownRounding !== 0 ? kv('Rounding', m(shownRounding, { signed: true }), cols) : []),
   ];
-  return between.length === 0 ? [] : [...kv('Items', m(t.subtotal_minor), cols), ...between];
+  return between.length === 0 ? [] : [...kv('Items', m(t.subtotal_minor - (charge ?? 0)), cols), ...between];
 }
 
 /** G-24, SL-4: the memo of the tax inside inclusive menu prices — "incl. sales tax 16% (cash)  380.69"; none exclusive. */
@@ -433,7 +439,8 @@ function fiscalBlocks(invoice: FiscalInvoiceFields, fiscal: DocFiscalState, cols
   const authority = invoice.fiscal.adapter_key.toUpperCase();
   switch (fiscal.state) {
     case 'not_required':
-      return [];
+      // ⚠️ Changed by 05 v1.0.101 (row FB-4), 03c v1.0.41 FB-R1: a "Final bill" says so where the fiscal block goes
+      return invoice.fiscal.choice === 'system_only' ? [bar(`NOT A ${authority} INVOICE`, 1), center('Tax is recorded in the system.')] : [];
     case 'pending':
       return [
         bar(`${authority} NUMBER PENDING`, 1),
@@ -654,6 +661,9 @@ export interface ReceiptDocInput {
   /** ⚠️ 03c v1.0.35 PQ24-16: the invoice lines that are comped (`order_item_id`s; read from the order lines, the invoice
    *  event carries none) — their 0 prints "Free"; absent = none */
   free_lines?: readonly string[];
+  /** ⚠️ 05 v1.0.103 D-15 (12 CH-1): the snapshot's `delivery.charge_item.item_id` — the invoice's lines of it print as
+   *  their own "Delivery charge" totals row under Items; absent / null = no row */
+  charge_item_id?: string | null;
 }
 
 /** ⚠️ 05 v1.0.69 DQ2-1: plain options by `order_item_id`. */
@@ -734,6 +744,12 @@ function invoiceTotals(invoice: FiscalInvoiceFields): Totals {
     rounding_minor: invoice.rounding_minor,
     inclusive: invoice.prices_include_tax ? { service_charge_taxes: serviceChargeTaxRows(invoice) } : null,
   };
+}
+
+/** ⚠️ 05 v1.0.103 D-15: Σ the base of the invoice's charge-item lines (12 CH-1), when it has any */
+function withCharge(t: Totals, invoice: FiscalInvoiceFields, charge_item_id: string | null | undefined): Totals {
+  const lines = charge_item_id === undefined || charge_item_id === null ? [] : invoice.lines.filter((l) => l.item_id === charge_item_id);
+  return lines.length === 0 ? t : { ...t, delivery_charge_minor: lines.reduce((a, l) => a + l.base_minor, 0) };
 }
 
 /** B19, row P-5, §6.12 step 7: the buyer block as the fill block — the mask only (last 4), never the full ID. */
@@ -833,7 +849,7 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
   const token_block = input.token_block ?? null;
   const head = headerBlocks(invoice, ctx, { ...input, bill_word: 'Bill', token_block });
   const cashMoved = input.payments.some((p) => p.payment_class === 'cash' && !isCarried(p)); // ⚠️ QA8-22: this close's cash only
-  const totals = withMethods(invoiceTotals(invoice), input.payments); // ⚠️ SM-10
+  const totals = withMethods(withCharge(invoiceTotals(invoice), invoice, input.charge_item_id), input.payments); // ⚠️ SM-10, D-15
   const fiscal = fiscalBlocks(invoice, input.fiscal, cols, { scan_line: token_block === null });
   const blocks: DocBlock[] = [
     ...duplicateBlocks(input.duplicate, ctx.utc_offset_ms),
@@ -883,13 +899,23 @@ export interface CreditNoteDocInput {
   line_weights?: LineWeights;
   /** ⚠️ 05 v1.0.71 QA13-20: a return's give-back once paid out — who asked for the return and who paid the cash out
    *  ("Return by Sana, paid out by Ali" — ASCII on paper); absent = not paid out yet (the first print, at the credit) */
-  give_back?: { returned_by: string | null; paid_out_by: string | null };
+  give_back?: { returned_by: string | null; paid_out_by: string | null; mode_name?: string };
 }
 
 /** ⚠️ 05 v1.0.71 QA13-20: the give-back's line names both people once the cash was paid out */
 function giveBackText(g: CreditNoteDocInput['give_back']): string {
   if (g === undefined || g.paid_out_by === null) return 'Given back in cash';
   return g.returned_by === null ? `Paid out by ${g.paid_out_by}` : `Return by ${g.returned_by}, paid out by ${g.paid_out_by}`;
+}
+
+/**
+ * ⚠️ 05 v1.0.103 D-10b (owner correction 2026-12-21; QA R3-08): once given back, how — "Refunded - Card  Rs 650" (the
+ * mode as a slip prints it, L2; the credit's amount) in place of "Given back in cash". Never the approval code (it stays
+ * on staff screens) and never a card number (none is stored).
+ */
+function giveBackBlocks(g: CreditNoteDocInput['give_back'], total_minor: number, money: Money): DocBlock[] {
+  if (g?.mode_name === undefined || g.paid_out_by === null) return [{ text: giveBackText(g) }];
+  return [...kv(`Refunded - ${slipMethodName(g.mode_name)}`, money.total(total_minor), money.cols), { text: giveBackText(g) }];
 }
 
 /** ⚠️ 05 v1.0.41 DB-17: the credit note in the receipt's layout — the inverse `CREDIT NOTE` bar, the refs, TOTAL CREDIT 2×2. */
@@ -914,7 +940,7 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
     ...memoBlocks(totals, money),
     // ⚠️ 05 v1.0.54 QA5-56 (R5-56; S8): a return's money goes back as cash from the drawer; ⚠️ 05 v1.0.57 P5 (R6-18): a
     // reopen is not a give-back — no money moved, the paper says so
-    { text: input.cause === 'reopen' ? 'Bill reopened' : giveBackText(input.give_back) },
+    ...(input.cause === 'reopen' ? [{ text: 'Bill reopened' }] : giveBackBlocks(input.give_back, invoice.total_minor, money)), // ⚠️ 05 v1.0.103 D-10b
     { rule: true },
     ...fiscalBlocks(invoice, input.fiscal, cols, { scan_line: true }),
     ...ownerLines(ctx.template.footer_lines, head.vars),
@@ -929,12 +955,55 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
  * §6.26 report content as `buildReport` (task 26a) gives it: staff by id only (H16-5), every amount given. The
  * X hides a shift's expected cash until it is counted (B23); the builder enforces that too.
  */
+/** ⚠️ 05 v1.0.101 FB-3: one line of the by_fiscal split. */
+export interface ReportFiscalKind {
+  invoice_count: number;
+  gross_minor: number;
+  tax_minor: number;
+}
+
+/** ⚠️ 05 v1.0.102 DZ-2 (12 v1.6 §4.3 BL-4 Z "Riders"): one rider's day; amounts in minor units. */
+export interface ReportRider {
+  rider_staff_id: string;
+  floats_out_minor: number;
+  floats_returned_minor: number;
+  /** Σ (should − float) of the day's settlements: the cash due the rider brought for his keys */
+  cod_collected_minor: number;
+  short_loss_minor: number;
+  short_owed_minor: number;
+  owed_repaid_minor: number;
+  owed_written_off_minor: number;
+  extra_minor: number;
+  trips: number;
+  delivered: number;
+  came_back: number;
+  /** order placed → delivered, whole minutes; null = none delivered */
+  avg_delivered_minutes: number | null;
+}
+
+/** ⚠️ 05 v1.0.102 DZ-2, DZ-3 (12 §3.9 warnings, §4.3 BL-4 Z "Delivery open"). */
+export interface ReportDeliveryOpen {
+  paid_out: { count: number; amount_minor: number };
+  refunds_owed: { count: number; amount_minor: number };
+  money_held: { count: number; amount_minor: number };
+  floats: ReadonlyArray<{ rider_staff_id: string; amount_minor: number; age_minutes: number }>;
+  receivables: ReadonlyArray<{ rider_staff_id: string; amount_minor: number; from_business_date: string }>;
+}
+
+/** ⚠️ 05 v1.0.102 DZ-2: the report's delivery part; absent on a report before v1.0.102 and on a day with no delivery (R29). */
+export interface ReportDelivery {
+  riders: readonly ReportRider[];
+  open: ReportDeliveryOpen;
+}
+
 export interface ReportDocInput {
   kind: 'x' | 'z';
   z_no: number | null;
   business_date: string;
   issued_at: number;
   currency_code: string;
+  /** ⚠️ 05 v1.0.102 DZ-2 (12 v1.6 task 10): RIDERS and DELIVERY OPEN; absent = none (R29 additive) */
+  delivery?: ReportDelivery | undefined;
   sales: {
     invoice_count: number;
     gross_minor: number;
@@ -947,11 +1016,28 @@ export interface ReportDocInput {
     };
     service_charge_minor: number;
     net_minor: number;
+    /** ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2): Σ the day's sale invoices' delivery-charge lines (after
+     *  discount), out of `gross_minor` / `net_minor`; printed "Delivery charges" under "Net sales (items)". Absent = none
+     *  (R29 additive: an older Z has none and its Net held them) */
+    delivery_charge_minor?: number | undefined;
     taxes: ReadonlyArray<{ tax_code: string; label: string; tax_profile_id: string; payment_class: PaymentClass; rate_bp: number; tax_minor: number }>;
     rounding_minor: number;
     total_minor: number;
+    /**
+     * ⚠️ Changed by 05 v1.0.101 (row FB-3): the day split by "Sent to {authority}" (outbox state ≠ not_required) and
+     * "System only"; credits net against their own kind; gross = Σ total (tax included). Absent when the branch has
+     * no authority and nothing was sent (R29 additive: an older Z has none).
+     */
+    by_fiscal?: { authority: string; sent: ReportFiscalKind; system_only: ReportFiscalKind; sent_later?: ReportFiscalKind };
   };
-  credits: { count: number; value_minor: number; by_reason: ReadonlyArray<{ reason_code: string; count: number; value_minor: number }> };
+  credits: {
+    count: number;
+    value_minor: number;
+    by_reason: ReadonlyArray<{ reason_code: string; count: number; value_minor: number }>;
+    /** ⚠️ 12 v1.6 (QA R3-13, owner D-16): the X only — Σ the delivery-charge lines of its counted credit notes (a reopen's,
+     *  a refunded return's), so Today so far nets the charges as "Sales after returns"; absent = none / a Z (R29 additive) */
+    delivery_charge_minor?: number | undefined;
+  };
   /** net = sales − credits, as given. */
   net_after_credits_minor: number;
   payments_by_mode: ReadonlyArray<{ mode_name: string; in_minor: number; out_minor: number; change_minor: number }>;
@@ -967,6 +1053,9 @@ export interface ReportDocInput {
   };
   /** ⚠️ 07 v0.9.1 §4.3 row 5 (05 patch, Y-4; R29 additive): the day's return credits (not a reopen's) by reason; absent: none */
   returns_by_reason?: Record<string, { count: number; value_minor: number }>;
+  /** ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21; R29 additive): the day's returns — count, Σ their credit notes (the money
+   *  refunded), by approving manager; absent: none */
+  returns?: { count: number; value_minor: number; approvers: ReadonlyArray<{ approver_staff_id: string; count: number; value_minor: number }> };
   petty_cash: ReadonlyArray<{ category_name: string; kind: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.41 DB-9: the day's drops to the safe (not an expense); absent on a Z stored before v1.0.41 (R29). */
   cash_to_safe?: { count: number; amount_minor: number } | undefined;
@@ -1081,12 +1170,13 @@ export function formatWhole(amount_minor: number, exponent: number, o: { signed?
  * its lines read 3,466 against 3,465. No stored amount changes; only the row shown.
  */
 export function reportRoundingShown(
-  s: Pick<ReportDocInput['sales'], 'net_minor' | 'service_charge_minor' | 'taxes' | 'total_minor'>,
+  s: Pick<ReportDocInput['sales'], 'net_minor' | 'service_charge_minor' | 'taxes' | 'total_minor' | 'delivery_charge_minor'>,
   exponent: number,
 ): number {
   const unit = 10 ** exponent;
   const w = (v: number) => Math.sign(v) * Math.round(Math.abs(v) / unit) * unit;
-  return w(s.total_minor) - w(s.net_minor) - w(s.service_charge_minor) - s.taxes.reduce((a, t) => a + w(t.tax_minor), 0);
+  // ⚠️ 05 DZ-7: the "Delivery charges" row is one of the printed lines too
+  return w(s.total_minor) - w(s.net_minor) - w(s.delivery_charge_minor ?? 0) - w(s.service_charge_minor) - s.taxes.reduce((a, t) => a + w(t.tax_minor), 0);
 }
 
 /** ⚠️ 05 v1.0.76 QA17 NIT 36: the return reasons as the desk's return sheet names them (05 DB-12 codes) */
@@ -1126,6 +1216,41 @@ function forwardBillsText(count: number): string {
   return `${count} ${count === 1 ? 'bill' : 'bills'}`;
 }
 
+/** ⚠️ 05 v1.0.102 DZ-4: the Z / X delivery sections; nothing when `delivery` is absent; zero lines left out. */
+function deliveryLines(
+  d: ReportDelivery | undefined,
+  name: (id: string | null) => string,
+  m: (v: number) => string,
+  row: (left: string, right: string | number) => DocBlock[],
+  section: (title: string) => DocBlock[],
+): DocBlock[] {
+  if (d === undefined) return [];
+  const riders = d.riders.flatMap((r) => [
+    { text: name(r.rider_staff_id), bold: true } as DocBlock,
+    ...([
+      ['Floats out', r.floats_out_minor],
+      ['Floats back', r.floats_returned_minor],
+      ['COD collected', r.cod_collected_minor],
+      ['Short (loss)', r.short_loss_minor],
+      ['Short (owed)', r.short_owed_minor],
+      ['Owed repaid', r.owed_repaid_minor],
+      ['Owed written off', r.owed_written_off_minor],
+      ['Extra', r.extra_minor],
+    ] as const).flatMap(([label, v]) => (v === 0 ? [] : row(`  ${label}`, m(v)))),
+    { text: `  Trips ${r.trips} - delivered ${r.delivered} - came back ${r.came_back}` } as DocBlock,
+    ...(r.avg_delivered_minutes === null ? [] : row('  Avg to door', `${r.avg_delivered_minutes} min`)),
+  ]);
+  const o = d.open;
+  const open = [
+    ...(o.paid_out.count === 0 ? [] : row(`Paid on the road (${o.paid_out.count})`, m(o.paid_out.amount_minor))),
+    ...(o.refunds_owed.count === 0 ? [] : row(`Refunds owed (${o.refunds_owed.count})`, m(o.refunds_owed.amount_minor))),
+    ...(o.money_held.count === 0 ? [] : row(`Money held, cancelled (${o.money_held.count})`, m(o.money_held.amount_minor))),
+    ...o.floats.flatMap((f) => row(`Float out ${name(f.rider_staff_id)} ${f.age_minutes} min`, m(f.amount_minor))),
+    ...o.receivables.flatMap((x) => row(`Owed ${name(x.rider_staff_id)} from ${x.from_business_date}`, m(x.amount_minor))),
+  ];
+  return [...(riders.length === 0 ? [] : [...section('RIDERS'), ...riders]), ...(open.length === 0 ? [] : [...section('DELIVERY OPEN'), ...open])];
+}
+
 export function buildReportDoc(
   report: ReportDocInput,
   staff_names: Readonly<Record<string, string>>,
@@ -1157,6 +1282,8 @@ export function buildReportDoc(
     // ⚠️ 05 v1.0.70 QA12-10: Net is the items after discount — named so, and before the service charge (labels and
     // order only; every figure as v1.0.69)
     ...row('Net sales (items)', m(s.net_minor)),
+    // ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2): delivery charges their own line, never inside item sales
+    ...((s.delivery_charge_minor ?? 0) !== 0 ? row('Delivery charges', m(s.delivery_charge_minor!)) : []),
     ...row('Service charge', m(s.service_charge_minor)),
     // ⚠️ 05 v1.0.54 R5-53: "Sales tax 16% cash" — never the tax profile's id
     // ⚠️ 05 v1.0.76 QA17 NIT 29: the non-cash rate covers wallets and card alike: "digital", as the screen says
@@ -1164,11 +1291,30 @@ export function buildReportDoc(
     // ⚠️ 05 v1.0.74 QA16-9: the rounding the printed lines leave to the Total (never the paise rounding rounded again)
     ...row('Rounding', m(reportRoundingShown(s, ctx.currency_exponent))),
     ...spread('Total', m(s.total_minor), cols, true),
+    // ⚠️ Changed by 05 v1.0.101 (row FB-3): the two kinds, for the year-end totals
+    ...(s.by_fiscal === undefined
+      ? []
+      : [
+          ...row(`Sent to ${s.by_fiscal.authority} (${s.by_fiscal.sent.invoice_count})`, m(s.by_fiscal.sent.gross_minor)),
+          ...row(`  tax`, m(s.by_fiscal.sent.tax_minor)),
+          ...row(`System only (${s.by_fiscal.system_only.invoice_count})`, m(s.by_fiscal.system_only.gross_minor)),
+          ...row(`  tax`, m(s.by_fiscal.system_only.tax_minor)),
+          ...(s.by_fiscal.sent_later === undefined
+            ? []
+            : [...row(`Sent later, earlier days (${s.by_fiscal.sent_later.invoice_count})`, m(s.by_fiscal.sent_later.gross_minor)), ...row(`  tax`, m(s.by_fiscal.sent_later.tax_minor))]),
+        ]),
     ...section('CREDITS'),
     ...row(`Credits (${report.credits.count})`, m(report.credits.value_minor)),
     // ⚠️ 05 v1.0.76 QA17 NIT 36: a return reason in the words the cashier picked ("Took too long", never "Late")
     ...report.credits.by_reason.flatMap((r) => row(`  ${RETURN_REASON_TEXT[r.reason_code] ?? codeLabel(r.reason_code)} (${r.count})`, m(r.value_minor))),
     ...row(`Full refunds (${report.full_refunds.count})`, m(report.full_refunds.value_minor)),
+    // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line, by approving manager (absent: none)
+    ...(report.returns === undefined
+      ? []
+      : [
+          ...row(`Returns (${report.returns.count})`, m(report.returns.value_minor)),
+          ...report.returns.approvers.flatMap((a) => row(`  approved by ${name(a.approver_staff_id)} (${a.count})`, m(a.value_minor))),
+        ]),
     ...spread('Net (sales - credits)', m(report.net_after_credits_minor), cols, true),
     ...section('PAYMENTS BY MODE'),
     ...report.payments_by_mode.flatMap((p) => [
@@ -1216,6 +1362,8 @@ export function buildReportDoc(
     ...section('PETTY CASH'),
     ...report.petty_cash.flatMap((p) => row(`${p.category_name} ${p.kind}`, m(p.amount_minor))),
     ...report.open_advances.flatMap((a) => row(`Advance ${name(a.staff_id)} ${a.age_minutes} min`, m(a.amount_minor))),
+    // ⚠️ 05 v1.0.102 DZ-4 (12 v1.6 §4.3 BL-4): RIDERS and DELIVERY OPEN, their own function (05 v1.0.101 FB-3's lines stay apart)
+    ...deliveryLines(report.delivery, name, m, row, section),
     ...section('SHIFTS'),
     ...report.shifts.flatMap((sh) => {
       // B23: on the X, a shift's expected cash is hidden until it is counted
@@ -1302,6 +1450,14 @@ export interface ShiftReportDocInput {
   counted_minor: number | null;
   variance_minor: number | null;
   not_received_minor: number;
+  /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 §4.3 BL-4, H4-m8): the shift's rider money; absent = none */
+  rider?: ShiftRiderMoney | undefined;
+  /** ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 "also on the shift paper"): the delivery charges of the sale invoices paid
+   *  into this shift — a memo on its own line after the count (inside the takings above, never a cash move); absent / 0 = none */
+  delivery_charge_minor?: number | undefined;
+  /** ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns refunded out of this shift — count, Σ the refund payments,
+   *  the approving managers' names; a memo after the count (absent / count 0 = none) */
+  returns?: { count: number; amount_minor: number; approvers: readonly string[] } | undefined;
 }
 
 export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext, 'width_cols' | 'currency_exponent' | 'utc_offset_ms'>): Doc {
@@ -1326,12 +1482,52 @@ export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext
     ...(s.petty_in_minor > 0 ? row('Petty cash in', m(s.petty_in_minor)) : []),
     ...(s.petty_out_minor > 0 ? row('Petty cash out', m(-s.petty_out_minor)) : []),
     ...(s.cash_to_safe_minor > 0 ? row('Cash to safe', m(-s.cash_to_safe_minor)) : []),
+    // ⚠️ 05 v1.0.102 DZ-5: the rider money, so the paper adds up (H4-m8); never shown as "Advances returned".
+    // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): gross — Change money out / back, Rider short, Rider extra (an older view: DZ-5's
+    // net "Rider cash back"); − out + back − short + extra = DZ-5's − floats out + cash back, so Expected is unchanged
+    ...((s.rider?.floats_out_minor ?? 0) > 0 ? row('Change money out', m(-s.rider!.floats_out_minor)) : []),
+    ...riderSumLines(s.rider).flatMap(([label, v]) => row(label, m(v))),
+    ...((s.rider?.short_repaid_minor ?? 0) > 0 ? row('Rider short repaid', m(s.rider!.short_repaid_minor)) : []),
     ...((s.advances_returned_minor ?? 0) !== 0 ? row('Advances returned', m(s.advances_returned_minor!)) : []), // ⚠️ QA13-11
     { rule: true },
     ...row('Expected cash', s.expected_minor === null ? '-' : m(s.expected_minor)),
     ...row('Counted', s.counted_minor === null ? '-' : m(s.counted_minor)),
     ...row('Difference', s.variance_minor === null ? '-' : ms(s.variance_minor)),
     ...(s.not_received_minor > 0 ? row('Wallet not received', m(-s.not_received_minor)) : []),
+    // ⚠️ 05 DZ-7 (owner D-4 2026-12-21, 12 v1.6 R-2): the shift's delivery charges, their own line behind a rule (a memo:
+    // already inside the takings, so the cash sums above never take it)
+    // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): the riders' memo lines with it (never in Expected): handed in = for bills + back − short + extra
+    // ⚠️ 05 v1.0.103 D-19 (owner D-19): the shift's returns, with who approved them (the cash part is in Cash back above)
+    ...memo([
+      ...riderMemoLines(s.rider).flatMap(([label, v]) => row(label, m(v))),
+      ...((s.returns?.count ?? 0) > 0 ? [...row(`Returns (${s.returns!.count})`, m(s.returns!.amount_minor)), ...(s.returns!.approvers.length === 0 ? [] : [{ text: `  approved by ${s.returns!.approvers.join(', ')}` }])] : []),
+      ...((s.delivery_charge_minor ?? 0) !== 0 ? row('Delivery charges', m(s.delivery_charge_minor!)) : []),
+    ]),
   ];
   return { width_cols: cols, blocks };
+}
+
+const memo = (lines: DocBlock[]): DocBlock[] => (lines.length === 0 ? [] : [{ rule: true }, ...lines]);
+
+/** ⚠️ 05 v1.0.103 DZ-8: the rider lines inside the paper's sum (between Change money out and Rider short repaid). */
+function riderSumLines(r: ShiftRiderMoney | undefined): Array<[string, number]> {
+  if (r === undefined) return [];
+  if (r.floats_back_minor === undefined) return r.cash_back_minor !== 0 ? [['Rider cash back', r.cash_back_minor]] : []; // an older view (DZ-5)
+  const lines: Array<[string, number]> = [
+    ['Change money back', r.floats_back_minor],
+    ['Rider short', -(r.short_minor ?? 0)],
+    ['Rider extra', r.extra_minor ?? 0],
+  ];
+  return lines.filter(([, v]) => v !== 0);
+}
+
+/** ⚠️ 05 v1.0.103 DZ-8: the rider memo lines (after the count's lines, never in Expected). */
+function riderMemoLines(r: ShiftRiderMoney | undefined): Array<[string, number]> {
+  if (r?.handed_in_minor === undefined) return [];
+  const lines: Array<[string, number]> = [
+    ['Riders handed in', r.handed_in_minor],
+    ['  For bills, in Cash taken', r.handed_in_minor - r.cash_back_minor],
+    ['Rider short written off', r.written_off_minor ?? 0],
+  ];
+  return lines.filter(([, v]) => v !== 0);
 }

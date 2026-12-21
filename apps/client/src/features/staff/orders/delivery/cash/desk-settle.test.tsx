@@ -1,0 +1,264 @@
+import { act } from 'react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { flush, mount, type Mounted } from '../../../../../../test/dom';
+import { ShellContext, type Shell } from '../../../shell/hooks';
+import { createLiveBus } from '../../../shell/live';
+import { requestClosed } from '../../../../alerts/request-closes';
+import { DeskRiders } from './DeskRiders';
+import type { RiderCash } from './model';
+
+// 12 v1.6 §3.8 S-1 – S-12, §6.1 #8 SettleRider, §8 desk Riders (§11 task 11b; frames RiderReturn, RiderReturnFix,
+// SettleExact, SettleShort (every short to a manager, owner 12-Q37), SettleWaiting, SettleApproved, SettleDone): a rider's
+// sheet offers Settle; the settle sheet counts by notes (NoteCount) or a typed amount, says exact / short / extra, takes a
+// door payment per key, asks a manager for a short and waits (the rider keeps the cash), then settles with the approval.
+
+const NOW = 1_797_000_000_000;
+const MIN = 60_000;
+const faisal: RiderCash = {
+  staff_id: 'S_F',
+  name: 'Faisal',
+  out_since: NOW - 70 * MIN,
+  out_now: 0,
+  deliveries: [
+    { order_id: 'O3', bill_id: null, token_label: 'D3', state: 'delivered', door_dues: [{ mode_ids: ['jazz'], due_minor: 132_000 }], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: NOW - 30 * MIN },
+    { order_id: 'O5', bill_id: 'B5', token_label: 'D5', state: 'delivered', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: NOW - 20 * MIN },
+  ],
+  came_back: [],
+  floats: [{ trip_id: 'T1', float_minor: 200_000, dispatched_at: NOW - 70 * MIN }],
+  should_bring_minor: 332_000,
+  short_today_minor: 0,
+  receivables: [],
+};
+
+/** one 01d my-requests row (MyRequestRow) */
+const row = (alert_id: string, state: string, waiting_for: string[] = []) => ({ alert_id, kind: 'rider_short', state, close_reason: null, decision: null, answerer_name: null, raised_at: 1, waiting_ms: 0, ask_in_person: false, lock: { table_code: null, point_code: null, requester_name: null, device_name: null, kind_label_key: 'alert.rider_short.lock' }, waiting_for });
+
+let m: Mounted | null = null;
+afterEach(() => {
+  m?.unmount();
+  m = null;
+});
+
+function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] } = {}) {
+  const live = createLiveBus();
+  const commands: Array<{ type: string; payload: Record<string, unknown> }> = [];
+  const shell = {
+    device: { token: 'tok', id: 'DV1', type: 'cashier_kiosk' },
+    me: { staff_id: 'S_DESK', display_name: 'Sana' },
+    live,
+    online: true,
+    api: {
+      query: async (path: string) => {
+        if (path === '/queries/my-requests') return { ok: true, data: { requests: o.myRequests?.() ?? [] } };
+        // ⚠️ 05 v1.0.103 FB-12: the Final buttons' read (absent = an older hub: no choice, no fiscalize)
+        if (path === '/queries/fiscal-status') return o.finalChoice === undefined ? { ok: false, error: { kind: 'api', status: 404, code: 'NOT_FOUND', details: {} } } : { ok: true, data: { final_choice: o.finalChoice } };
+        return { ok: true, data: { riders: o.riders ?? [faisal] } };
+      },
+      command: async (type: string, payload: Record<string, unknown>) => {
+        commands.push({ type, payload });
+        return o.command?.(type, payload) ?? { ok: true, data: { settlement_id: payload['settlement_id'], short_minor: 0, extra_minor: 0 } };
+      },
+    },
+    permissions: { allowed: o.allowed ?? (() => true) },
+    config: {
+      subscribe: () => () => {},
+      snapshot: () => ({
+        billing: {
+          payment_modes: [
+            { mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 },
+            { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital', kind: 'wallet', is_active: true, sort_order: 2 },
+          ],
+        },
+      }),
+    },
+    clock: { nowMs: () => NOW, utcOffsetMs: 5 * 60 * MIN },
+    toasts: { show() {}, current: () => null, clear() {}, subscribe: () => () => {} },
+    phone: false,
+    portrait: false,
+  } as unknown as Shell;
+  return { shell, commands };
+}
+
+async function open(h: ReturnType<typeof harness>) {
+  m = mount();
+  m.render(
+    <ShellContext.Provider value={h.shell}>
+      <DeskRiders />
+    </ShellContext.Provider>,
+  );
+  await flush();
+  act(() => q('[data-rider-row="S_F"]')!.click());
+  act(() => q('[data-settle-open]')!.click());
+  await flush();
+}
+const q = (sel: string) => document.querySelector<HTMLElement>(sel);
+const typeAmount = (major: string) => {
+  act(() => q('[data-settle-typed-toggle]')!.click());
+  const input = q('[data-settle-typed]') as HTMLInputElement;
+  act(() => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    set.call(input, major);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+
+describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
+  it('no Settle without settle-rider-cash and take-payment', async () => {
+    const h = harness({ allowed: (p) => p === 'settle-rider-cash' });
+    m = mount();
+    m.render(
+      <ShellContext.Provider value={h.shell}>
+        <DeskRiders />
+      </ShellContext.Provider>,
+    );
+    await flush();
+    act(() => q('[data-rider-row="S_F"]')!.click());
+    expect(q('[data-settle-open]')).toBeNull();
+  });
+
+  it('exact by notes → Settle sends #8 (every key, the float trip, the cash mode) → "Faisal is settled"', async () => {
+    const h = harness();
+    await open(h);
+    expect(q('[data-settle]')!.textContent).toContain('3,320'); // should bring
+    expect(q('[data-settle-verdict]')!.textContent).toContain('Left to count');
+    const plus = document.querySelectorAll<HTMLButtonElement>('[data-settle] button[aria-label="+"]');
+    act(() => plus[1]!.click()); // 1,000
+    act(() => plus[1]!.click());
+    act(() => plus[1]!.click());
+    act(() => plus[3]!.click()); // 100 × 3
+    act(() => plus[3]!.click());
+    act(() => plus[3]!.click());
+    const twenty = plus[5]!;
+    act(() => twenty.click()); // 20
+    expect(q('[data-settle-verdict]')!.textContent).toContain('Exact');
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    const sent = h.commands.find((c) => c.type === 'SettleRider')!;
+    expect(sent.payload).toMatchObject({ rider_staff_id: 'S_F', order_ids: ['O3', 'O5'], trip_ids: ['T1'], given_minor: 332_000, mode_id: 'cash' });
+    expect(sent.payload).not.toHaveProperty('short_reason_code');
+    expect(q('[data-settle-done]')!.textContent).toContain('Faisal is settled');
+  });
+
+  // ⚠️ 12 v1.6 (QA, owner D-12 2026-12-21; R3-16): no tax adapter → the settle button says Final bill, its count small;
+  // ⚠️ 12 v1.6 (owner minor R3-25): action first — "Settle · Final bill", the count small ("2 orders")
+  it('[D-12, R3-25] no adapter: the Settle button reads "Settle · Final bill" with "2 orders" small; an adapter keeps "Settle · 2 orders"', async () => {
+    const FC = { available: true, authority: 'PRA', by_order_type: { dine_in: true, takeaway: true, parking: true, delivery: true }, override: 'allowed', no_code_mode_ids: [] };
+    for (const fc of [undefined, FC]) {
+      m?.unmount();
+      await open(harness({ finalChoice: fc }));
+      const go = q('[data-settle-go]')!;
+      if (fc === undefined) {
+        expect(go.querySelector('[data-final-bill]')!.textContent).toBe('Settle · Final bill');
+        expect(go.querySelector('[data-final-sub]')!.textContent).toBe('2 orders');
+      } else {
+        expect(go.querySelector('[data-final-bill]')).toBeNull();
+        expect(go.textContent).toBe('Settle · 2 orders');
+      }
+    }
+  });
+
+  // ⚠️ 12 v1.6 FB-D1 / 05 FB-t7: one Final with PRA / Final bill choice per settle, sent as `fiscalize`
+  it('[FB-D1] the choice above Settle: default Final with PRA → fiscalize: true; Final bill → false; an older hub sends none', async () => {
+    const FC = { available: true, authority: 'PRA', by_order_type: { dine_in: true, takeaway: true, parking: true, delivery: true }, override: 'allowed', no_code_mode_ids: [] };
+    for (const [fc, tap, want] of [[FC, null, true], [FC, 'bill', false], [undefined, null, undefined]] as const) {
+      m?.unmount();
+      const h = harness({ finalChoice: fc });
+      await open(h);
+      if (fc === undefined) expect(q('[data-final-choice]')).toBeNull();
+      else expect(q('[data-final="authority"]')!.getAttribute('aria-checked')).toBe('true');
+      if (tap !== null) act(() => q(`[data-final="${tap}"]`)!.click());
+      typeAmount('3320');
+      act(() => q('[data-settle-go]')!.click());
+      await flush();
+      const sent = h.commands.find((c) => c.type === 'SettleRider')!;
+      if (want === undefined) expect(sent.payload).not.toHaveProperty('fiscalize');
+      else expect(sent.payload).toMatchObject({ fiscalize: want });
+    }
+  });
+
+  it('paid another way at the door: the mode and its reference go in door_paid, should bring drops by that key', async () => {
+    const h = harness();
+    await open(h);
+    act(() => q('[data-settle-row="O3"] [data-settle-fix]')!.click());
+    act(() => q('[data-settle-door-mode="jazz"]')!.click());
+    const ref = q('[data-settle-door-ref]') as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(ref, 'TX 48K291');
+      ref.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(q('[data-settle-should]')!.textContent).toContain('2,000');
+    typeAmount('2000');
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    expect(h.commands.find((c) => c.type === 'SettleRider')!.payload).toMatchObject({ given_minor: 200_000, door_paid: [{ order_id: 'O3', mode_id: 'jazz', reference: 'TX 48K291' }] });
+  });
+
+  it('[12-Q37] a short asks a manager with its reason; the rider keeps the cash; the answer at once; settle with the approval', async () => {
+    let answered = false;
+    const h = harness({
+      command: (type, p) =>
+        type === 'SettleRider' && p['short_approval_alert_id'] === undefined
+          ? { ok: true, data: { pending: { alert_id: 'AL1' } } }
+          : type === 'SettleRider'
+            ? { ok: true, data: { settlement_id: p['settlement_id'], short_minor: 15_000, extra_minor: 0, receivable_id: 'R9' } }
+            : { ok: true, data: {} },
+      myRequests: () => [row('AL1', answered ? 'approved' : 'pending', ['Imran'])],
+    });
+    await open(h);
+    typeAmount('3170');
+    expect(q('[data-settle-verdict]')!.textContent).toContain('Short by');
+    expect(q('[data-settle]')!.textContent).toContain('a manager decides');
+    expect(q('[data-settle]')!.textContent).not.toMatch(/Over Rs|day limit/);
+    expect(q('[data-settle-go]')!.getAttribute('aria-disabled')).toBe('true');
+    act(() => q('[data-settle-reason="change_given"]')!.click());
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    expect(h.commands.filter((c) => c.type === 'SettleRider')[0]!.payload).toMatchObject({ given_minor: 317_000, short_reason_code: 'change_given' });
+    expect(q('[data-settle-waiting]')!.textContent).toContain('Give the cash back to Faisal');
+    expect(q('[data-settle-waiting]')!.textContent).toContain('Imran');
+    answered = true;
+    act(() => requestClosed('AL1'));
+    await flush();
+    expect(q('[data-settle-approved]')).not.toBeNull();
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    const second = h.commands.filter((c) => c.type === 'SettleRider')[1]!.payload;
+    expect(second).toMatchObject({ short_approval_alert_id: 'AL1', given_minor: 317_000, short_reason_code: 'change_given' });
+    expect(second['attempt_id']).toBe(h.commands.filter((c) => c.type === 'SettleRider')[0]!.payload['attempt_id']);
+    expect(q('[data-settle-done]')!.textContent).toContain('owes');
+  });
+
+  it('take back and count again withdraws the request and clears the count', async () => {
+    const h = harness({ command: (type) => (type === 'SettleRider' ? { ok: true, data: { pending: { alert_id: 'AL2' } } } : { ok: true, data: {} }), myRequests: () => [row('AL2', 'pending', ['Imran'])] });
+    await open(h);
+    typeAmount('3000');
+    act(() => q('[data-settle-reason="lost"]')!.click());
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    act(() => q('[data-settle-take-back]')!.click());
+    await flush();
+    expect(h.commands.some((c) => c.type === 'WithdrawRequest' && c.payload['alert_id'] === 'AL2')).toBe(true);
+    expect(q('[data-settle-waiting]')).toBeNull();
+    expect(q('[data-settle-verdict]')!.textContent).toContain('Left to count');
+  });
+
+  it('a refusal says why (DELIVERY_NOT_SETTLEABLE names the delivery)', async () => {
+    const h = harness({ command: (type) => (type === 'SettleRider' ? { ok: false, error: { kind: 'api', code: 'DELIVERY_NOT_SETTLEABLE', status: 409, details: { order_id: 'O3', state: 'delivered', blocker: 'BUYER_ID_REQUIRED' } } } : { ok: true, data: {} }) });
+    await open(h);
+    typeAmount('3320');
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    expect(q('[data-settle] [role="alert"]')!.textContent).toContain('D3');
+  });
+});
+
+// ⚠️ 12 v1.6 (QA, owner D-28, R3-15): a key carried from an earlier business day says "Carried" on the settle row
+describe('[12 v1.6 D-28 R3-15] a carried key in the settle', () => {
+  it('"D3 2026-12-21" reads "D3 · Carried · 21 Dec"; today\'s "D5" as it is; never the raw date', async () => {
+    const carried: RiderCash = { ...faisal, deliveries: faisal.deliveries.map((x) => (x.order_id === 'O3' ? { ...x, token_label: 'D3 2026-12-21' } : x)) };
+    await open(harness({ riders: [carried] }));
+    expect(q('[data-settle-row="O3"] .dk-id')!.textContent).toBe('D3 · Carried · 21 Dec');
+    expect(q('[data-settle-row="O5"] .dk-id')!.textContent).toBe('D5');
+    expect(q('[data-settle]')!.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+});

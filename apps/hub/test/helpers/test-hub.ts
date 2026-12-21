@@ -8,7 +8,7 @@ import type { FastifyInstance } from 'fastify';
 import { applyStaffDirectory } from '../../src/auth/apply-directory';
 import { loadDeviceProfiles } from '../../src/auth/device-profile';
 import { currentDirectory, swapDirectory } from '../../src/auth/guards';
-import { createSession, endSession, type SessionRow } from '../../src/auth/session-store';
+import { activity, createSession, endSession, type SessionRow } from '../../src/auth/session-store';
 import { openReadOnly } from '../../src/db/connection';
 import { runMigrations } from '../../src/db/migrate';
 import { createAuthGeneration } from '../../src/engine-host/auth-generation';
@@ -65,6 +65,10 @@ export async function createTestHub(o?: {
   setStockVersion(0);
   hostFlags.reserve_fallback_logged.clear();
   hostFlags.untrackedLineIds.clear(); // 02p AD-E23: no ids leak between test hubs
+  // ⚠️ D-21 follow-up (QA R3-22 CI, qa28 tablet): M5's in-memory session / device touches are module state and test hubs
+  // reuse the same ids and clock, so an earlier hub's touch kept this hub's session alive; none leaks between test hubs
+  activity.drain();
+  activity.drainDevices();
   const fx = freshDb();
   const clock = fixedClock(1_761_000_000_000);
   await runMigrations(fx.db, { dir: migrationsDir, clock });

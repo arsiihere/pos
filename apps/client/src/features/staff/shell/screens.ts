@@ -17,6 +17,8 @@ export const SCREEN_ROUTE: Record<ScreenKey, string> = {
   manager: '/manager',
   // 05a v1.0.6 D-1: the Inventory screen (08 Part D §8.1; 08d u1, features/inventory)
   inventory: '/inventory',
+  // ⚠️ 12 v1.4 (05a v1.0.15 row S-1): the Delivery screen's route; ⚠️ 12 §11 task 11: the board (delivery/board)
+  delivery: '/delivery',
 };
 
 /** §3.6: `manager` needs one of these (after the mask). */
@@ -27,7 +29,7 @@ export const isScreenKey = (s: string): s is ScreenKey => (SCREEN_KEYS as readon
 /** No profile on the hub: today's order by hardware (Pass first where the catch-up says there is a point). */
 export function fallbackScreens(type: DeviceType, hasPoint: boolean): ScreenKey[] {
   // [08d P0.5] 05a v1.0.6 D-1: `inventory` is offered but never given automatically, so the fallback leaves it out
-  const base = screensOffered(type).filter((k) => k !== 'pass' && k !== 'manager' && k !== 'inventory');
+  const base = screensOffered(type).filter((k) => k !== 'pass' && k !== 'manager' && k !== 'inventory' && k !== 'delivery');
   const list: ScreenKey[] = type === 'cashier_kiosk' ? ['takeaway', 'parking', 'dine_in', 'cashier'] : base;
   const out: ScreenKey[] = [...(hasPoint ? (['pass'] as const) : []), ...list.filter((k) => k !== 'pass')];
   if (screensOffered(type).includes('manager')) out.push('manager');
@@ -51,6 +53,10 @@ export function screenHeld(key: ScreenKey, p: Permissions): boolean {
     // [08d P0.5] 05a v1.0.6 §3.6 (D-1): Inventory needs any of the five 08 Part D S15 permissions (after the mask)
     case 'inventory':
       return INVENTORY_PERMISSIONS.some((x) => p.allowed(x));
+    // ⚠️ 12 v1.4 §8, §11 task 11 (05a v1.0.15 row S-1): the board reads Q1, so the tab needs Q1's permission —
+    // `take-order` or `dispatch-delivery` (allowed)
+    case 'delivery':
+      return p.allowed('take-order') || p.allowed('dispatch-delivery');
     default:
       return true;
   }
@@ -100,6 +106,7 @@ export function screenOfPath(path: string, orderType?: string, listType?: string
   if (path === '/bills' || path === '/bill') return 'cashier';
   if (path === '/pass') return 'pass';
   if (path === '/inventory') return 'inventory'; // 08d u1
+  if (path === '/delivery') return 'delivery'; // ⚠️ 12 §11 task 11
   // ⚠️ 05 v1.0.86 QA23-11: every Manager tools page (Money trail, Closed days, To verify too) is the Manager tools tab
   if (['/manager', '/reports', '/day-close', '/days', '/trail', '/to-verify', '/audit', '/test-alert', '/devices'].includes(path) || path.startsWith('/receipts/')) return 'manager';
   return null;
@@ -111,7 +118,8 @@ const DESK_CONTEXT_ROUTES = ['/shift', '/manager', '/reports', '/days', '/trail'
 
 /** whether the top bar shows the context slot on this route (the screen there fills it; elsewhere the brand block) */
 export const fillsContext = (path: string, routeKey: ScreenKey | 'me' | null): boolean =>
-  routeKey === 'takeaway' || routeKey === 'cashier' || DESK_CONTEXT_ROUTES.includes(path);
+  // ⚠️ 12 §8 Board: "Delivery board · 19 open · 4 late"
+  routeKey === 'takeaway' || routeKey === 'cashier' || routeKey === 'delivery' || DESK_CONTEXT_ROUTES.includes(path);
 
 const LAST_TAB_KEY = 'pos.staff.last_tab';
 

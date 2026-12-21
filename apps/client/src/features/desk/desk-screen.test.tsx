@@ -243,7 +243,9 @@ describe('[05 v1.0.43 DU-11] QR / wallet (DeskPayQR)', () => {
     expect(data.lastShown()).toEqual({ kind: 'pay', mode_id: 'easypaisa', amount_minor: 599_600 });
     expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
     for (const k of 'TID7041') await press(k);
-    expect($('.dk-paid')!.textContent).toContain('Paid · to verify · print receipt');
+    // ⚠️ 12 v1.6 (owner D-12 2026-12-21; R3-16): no tax adapter → "Final bill", the rest small (was "Paid · to verify · print receipt")
+    expect($('.dk-paid [data-final-bill]')!.textContent).toBe('Final bill');
+    expect($('.dk-paid [data-final-sub]')!.textContent).toBe('to verify · print receipt');
     await press('Enter');
     await flush(10);
     expect($('.dk-done')).not.toBeNull();

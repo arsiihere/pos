@@ -8,6 +8,7 @@ import { fakeTimers, recordingSink, view, type FakeTimers } from '../alerts/test
 import type { ConfirmRevoked, NativeBridge, NativeHealth, NativeInfo, NativeState } from '../native/bridge';
 import type { Device, PageMeta } from './api';
 import { StaffApp } from './StaffApp';
+import { markBusy } from '../../app/new-version';
 
 // 05b §8.3 (D-2, M-8, M-13, M-14, M-18, M-21, §3.5 N-5, N-9): the staff page inside the tablet app, with a fake
 // PosNative. Gate tests 1, 4, 5, 6 at the shell level, the staff-build reload / banner and "Update the app".
@@ -572,49 +573,145 @@ describe('[05b M-18] red bar from health() polled every 20 s while visible', () 
   });
 });
 
-describe('[05b M-13, O-17] staff build', () => {
-  it('differs while signed out → reload; no PosNative → no check at all', async () => {
+// ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22 MAJOR): every /staff/ page (no longer tablets only) reloads itself onto
+// a new build at a safe moment — signed in too; a sheet / dialog open → the banner with Reload, the reload once it closes
+const KIOSK: Device = { token: 'DEV-TOK', id: 'D-K1', type: 'cashier_kiosk' };
+function openSheet(): () => void {
+  const sheet = document.createElement('div');
+  sheet.setAttribute('role', 'dialog');
+  document.body.appendChild(sheet);
+  return () => sheet.remove();
+}
+function switchable(h = hub()) {
+  const state = { build: 'OLD' };
+  const base = h.fetch.getMockImplementation()!;
+  h.fetch.mockImplementation(async (url: string, init?: RequestInit) =>
+    url.startsWith('/health') ? reply(200, { data: { status: 'ready', staff_build: state.build } }) : base(url, init),
+  );
+  return { h, state };
+}
+
+describe('[05b M-13, O-17; 12 v1.6 D-18] staff build', () => {
+  let closeSheet: () => void = () => {};
+  afterEach(() => closeSheet());
+
+  it('differs while signed out → reload, on a tablet and (D-18) on a kiosk with no PosNative', async () => {
     const h = render(fakeNative(), hub({ staffBuild: 'NEW' }), TABLET, 'OLD');
     await until(() => reloads > 0);
     expect(reloads).toBe(1);
     expect(h.calls.some((c) => c.path === '/health')).toBe(true);
     m.unmount();
-    const h2 = render(null, hub({ staffBuild: 'NEW' }), TABLET, 'OLD');
-    await flush(6);
-    expect(h2.calls.some((c) => c.path === '/health')).toBe(false);
+    reloads = 0;
+    render(null, hub({ staffBuild: 'NEW' }), KIOSK, 'OLD');
+    await until(() => reloads > 0);
+    expect(reloads).toBe(1);
   });
 
-  it('differs while signed in (socket reconnect) → banner; reload at sign-out', async () => {
-    let build = 'OLD';
-    const h = hub();
-    const base = h.fetch.getMockImplementation()!;
-    h.fetch.mockImplementation(async (url: string, init?: RequestInit) =>
-      url.startsWith('/health') ? reply(200, { data: { status: 'ready', staff_build: build } }) : base(url, init),
-    );
+  it('no build meta on the page → no check at all', async () => {
+    const h = render(null, hub({ staffBuild: 'NEW' }), KIOSK, null);
+    await flush(6);
+    timers.advance(600_000);
+    await flush(6);
+    expect(h.calls.some((c) => c.path === '/health')).toBe(false);
+    expect(reloads).toBe(0);
+  });
+
+  it('differs while signed in (socket reconnect) with nothing open → reloads itself, no banner (D-18)', async () => {
+    const { h, state } = switchable();
+    render(null, h, KIOSK, 'OLD');
+    await signIn();
+    state.build = 'NEW';
+    for (const s of sockets) s.frame({ type: 'catch_up', as_of_seq: 0, state: {} });
+    await until(() => reloads > 0);
+    expect(reloads).toBe(1);
+  });
+
+  it('a sign-in checks the build: the hub moved on while the page sat on the sign-in screen → reload after the sign-in', async () => {
+    const { h, state } = switchable();
+    render(null, h, KIOSK, 'OLD');
+    await flush(6);
+    expect(reloads).toBe(0);
+    state.build = 'NEW';
+    await signIn();
+    await until(() => reloads > 0);
+    expect(reloads).toBe(1);
+  });
+
+  it('a sheet open → the banner "New version — send this order, then reload" with Reload; once the sheet closes it reloads by itself (checked every 2 s)', async () => {
+    const { h, state } = switchable();
+    render(null, h, KIOSK, 'OLD');
+    await signIn();
+    closeSheet = openSheet();
+    state.build = 'NEW';
+    for (const s of sockets) s.frame({ type: 'catch_up', as_of_seq: 0, state: {} });
+    await until(() => m.text().includes('New version'));
+    expect(m.text()).toContain('New version — send this order, then reload');
+    expect(m.button('Reload')).toBeTruthy();
+    timers.advance(10_000);
+    await flush();
+    expect(reloads).toBe(0);
+    closeSheet();
+    timers.advance(2_000);
+    await flush();
+    expect(reloads).toBe(1);
+  });
+
+  // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; R3-22 attempt 2): the order screen's cart with lines (its busy mark) across a
+  // hub restart: the socket drops (1012) and comes back on the new build → the banner, never a reload while the cart has
+  // lines; the reload comes once the cart is sent or empty
+  it('a cart with lines across a hub restart (socket 1012, reconnect, new build) → the banner, no reload; reloads once the cart is empty', async () => {
+    const { h, state } = switchable();
+    render(null, h, KIOSK, 'OLD');
+    await signIn();
+    for (const s of sockets) s.frame({ type: 'catch_up', as_of_seq: 0, state: {} });
+    await flush(4);
+    markBusy('order-cart', true);
+    try {
+      const before = sockets.length;
+      for (const s of [...sockets]) s.onclose?.({ code: 1012, reason: 'hub restarting' });
+      state.build = 'NEW';
+      for (let i = 0; i < 20 && sockets.length === before; i += 1) {
+        timers.advance(1_000);
+        await flush();
+      }
+      expect(sockets.length).toBeGreaterThan(before);
+      for (const s of sockets.slice(before)) s.frame({ type: 'catch_up', as_of_seq: 0, state: {} });
+      await until(() => m.text().includes('New version'));
+      expect(m.text()).toContain('New version — send this order, then reload');
+      expect(m.button('Reload')).toBeTruthy();
+      timers.advance(60_000);
+      await flush(4);
+      expect(reloads).toBe(0);
+      expect(m.text()).not.toContain('Who is signing in?');
+    } finally {
+      markBusy('order-cart', false);
+    }
+    timers.advance(2_000);
+    await flush();
+    expect(reloads).toBe(1);
+  });
+
+  it('the banner\'s Reload reloads at once', async () => {
+    const { h, state } = switchable();
     render(fakeNative(), h, TABLET, 'OLD');
     await signIn();
-    build = 'NEW';
+    closeSheet = openSheet();
+    state.build = 'NEW';
     sockets[0]!.frame({ type: 'catch_up', as_of_seq: 0, state: {} });
-    await until(() => m.text().includes('Update ready'));
-    expect(m.text()).toContain('Update ready — sign out to load it');
-    expect(reloads).toBe(0);
-    await signOutOnMe();
+    await until(() => m.text().includes('New version'));
+    m.click(m.button('Reload'));
     expect(reloads).toBe(1);
   });
 
   it('sign-out with the reload waiting: the logout is awaited (at most 3 s) before the reload', async () => {
-    let build = 'OLD';
     let endLogout: (r: Response) => void = () => {};
-    const h = hub({ logout: () => new Promise<Response>((r) => (endLogout = r)) });
-    const base = h.fetch.getMockImplementation()!;
-    h.fetch.mockImplementation(async (url: string, init?: RequestInit) =>
-      url.startsWith('/health') ? reply(200, { data: { status: 'ready', staff_build: build } }) : base(url, init),
-    );
+    const { h, state } = switchable(hub({ logout: () => new Promise<Response>((r) => (endLogout = r)) }));
     render(fakeNative(), h, TABLET, 'OLD');
     await signIn();
-    build = 'NEW';
+    closeSheet = openSheet();
+    state.build = 'NEW';
     sockets[0]!.frame({ type: 'catch_up', as_of_seq: 0, state: {} });
-    await until(() => m.text().includes('Update ready'));
+    await until(() => m.text().includes('New version'));
     await signOutOnMe();
     expect(h.calls.some((c) => c.path === '/auth/logout')).toBe(true);
     expect(reloads).toBe(0); // the logout has not answered
@@ -624,22 +721,18 @@ describe('[05b M-13, O-17] staff build', () => {
   });
 
   it('sign-out with the reload waiting: a logout that never answers → reload after 3 s', async () => {
-    let build = 'OLD';
-    const h = hub({ logout: () => new Promise<Response>(() => {}) });
-    const base = h.fetch.getMockImplementation()!;
-    h.fetch.mockImplementation(async (url: string, init?: RequestInit) =>
-      url.startsWith('/health') ? reply(200, { data: { status: 'ready', staff_build: build } }) : base(url, init),
-    );
+    const { h, state } = switchable(hub({ logout: () => new Promise<Response>(() => {}) }));
     render(fakeNative(), h, TABLET, 'OLD');
     await signIn();
-    build = 'NEW';
+    closeSheet = openSheet();
+    state.build = 'NEW';
     sockets[0]!.frame({ type: 'catch_up', as_of_seq: 0, state: {} });
-    await until(() => m.text().includes('Update ready'));
+    await until(() => m.text().includes('New version'));
     await signOutOnMe();
-    timers.advance(2_999);
+    timers.advance(1_999);
     await flush();
     expect(reloads).toBe(0);
-    timers.advance(1);
+    timers.advance(1_001);
     await flush(4);
     expect(reloads).toBe(1);
   });

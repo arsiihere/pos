@@ -52,6 +52,22 @@ export const PERMISSIONS = [
   'count-inventory',
   'close-daily-sheet',
   'reverse-inventory-entry',
+  // ⚠️ Changed by 13 v1.0 (row B-1, 01b v1.20): customers (group orders, scope branch, allowed-only; blacklist-customer
+  // listed-only) and 12 Delivery's three keys (12 v1.3 row B-1), so AlertRaised v10's frozen list is real (C3-8).
+  'edit-customer',
+  'blacklist-customer',
+  'dispatch-delivery',
+  'deliver-orders',
+  'settle-rider-cash',
+  // ⚠️ Changed by 12 v1.5 (row DR-5, 01b v1.21): pause a delivery area (group orders, scope branch, allowed-only;
+  // defaults Owner + Manager). Allowed-only, so never in an approval alert (AlertRaised v10's frozen list is unchanged).
+  'pause-delivery-area',
+  // ⚠️ Changed by 05 v1.0.101 (rows FB-5, FB-10; 01b v1.22 FB-P1, FB-P2): "Final bill" over a Final-with-authority
+  // default, and sending a Final bill to the authority later. Group bills, scope branch, **approvable** (05-Q2); defaults
+  // Owner + Manager. No command asks for either yet (FB-1 / FB-10 land with the close change): when one does, the
+  // approval alert needs a new AlertRaised permission list (v11 keeps v10's frozen list).
+  'close-bill-system-only',
+  'fiscalize-invoice-later',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -144,6 +160,17 @@ const GROUPS: Record<Permission, PermissionGroup> = {
   'count-inventory': 'menu_stock',
   'close-daily-sheet': 'menu_stock',
   'reverse-inventory-entry': 'menu_stock',
+  // ⚠️ Changed by 13 v1.0 (row B-1) / 12 v1.3 (row B-1): scope `branch` only (the default)
+  'edit-customer': 'orders',
+  'blacklist-customer': 'orders',
+  'dispatch-delivery': 'orders',
+  'deliver-orders': 'orders',
+  'settle-rider-cash': 'bills',
+  // ⚠️ Changed by 12 v1.5 (row DR-5): scope `branch` only (the default)
+  'pause-delivery-area': 'orders',
+  // ⚠️ Changed by 05 v1.0.101 (rows FB-5, FB-10): scope `branch` only (the default)
+  'close-bill-system-only': 'bills',
+  'fiscalize-invoice-later': 'bills',
 };
 
 export const PERMISSION_CATALOGUE: readonly { key: Permission; group: PermissionGroup; scopes: readonly Scope[] }[] =
@@ -171,11 +198,20 @@ export const ALLOWED_ONLY_PERMISSIONS = [
   'count-inventory',
   'close-daily-sheet',
   'reverse-inventory-entry',
+  // ⚠️ Changed by 13 v1.0 (row B-1) / 12 v1.3 (row B-1): no approval flow exists for these five
+  'edit-customer',
+  'blacklist-customer',
+  'dispatch-delivery',
+  'deliver-orders',
+  'settle-rider-cash',
+  // ⚠️ Changed by 12 v1.5 (row DR-5, 01b v1.21): allowed-only
+  'pause-delivery-area',
 ] as const satisfies readonly Permission[];
 
 // 01b B17: stable handles of the default roles (roles.default_key).
 // ⚠️ Changed by 01b v1.12 B-4 (OR-2; owner correction 2026-11-24): + pass, the dedicated person at the Pass point.
-export const DEFAULT_KEYS = ['owner', 'manager', 'cashier', 'order_taker', 'waiter', 'cook', 'pass'] as const;
+// ⚠️ Changed by 12 v1.3 (row B-1, 01b v1.20): + rider (holds deliver-orders, not dispatch-delivery; R-1)
+export const DEFAULT_KEYS = ['owner', 'manager', 'cashier', 'order_taker', 'waiter', 'cook', 'pass', 'rider'] as const;
 export type DefaultKey = (typeof DEFAULT_KEYS)[number];
 
 // 05a §3.3: permissions usable only on a device whose access is `listed`, and money permissions an `everyone` device downgrades.
@@ -191,6 +227,8 @@ export const LISTED_ONLY_PERMISSIONS: readonly Permission[] = [
   'hand-over-unpaid',
   // ⚠️ Changed by 05a v1.0.6 (08d row D-1): closing the daily sheet is a manager act, on a listed person's session
   'close-daily-sheet',
+  // ⚠️ Changed by 05a v1.0.15 L-1 (13 v1.0 row L-1, owner 13-Q1): blacklisting is a manager act on their own listed device
+  'blacklist-customer',
 ];
 
 // ⚠️ Changed by 05a v1.0.6 §3.6 (08d row D-1): the `inventory` screen is hidden when the person holds none of these

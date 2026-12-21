@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { readDeviceKey, wipeDeviceKeys } from '../../api/hub-admin';
 import { createHubClock, type HubClock } from '../../app/hub-clock';
+import { createVersionWatch, dialogOpen, readHubBuild, type VersionWatch } from '../../app/new-version';
 import { t } from '../../i18n';
 import { errorKey } from '../../i18n/en';
 import { BACKOFF_MS, MAX_BACKOFF_MS, REPLACED_REASON, type AlertConnection, type SocketLike } from '../alerts/socket';
@@ -83,6 +84,10 @@ export interface KdsAppProps {
   go?: (path: string) => void;
   /** K5: the page's AudioContext (default kdsAudio), for "Tap to turn on sound" */
   audio?: () => ToneContext | null;
+  /** ⚠️ 12 v1.6 D-18: compare the hub's build (main.tsx: on; off in tests that do not serve /health) */
+  checkBuild?: boolean;
+  /** the page reload (default location.reload) */
+  reload?: () => void;
 }
 
 /** what the live station session lends the print transport (IR-15) */
@@ -142,10 +147,31 @@ const browserTimers: Timers = {
 
 const browserSink = webAudioSink(kdsAudio);
 
-export function KdsApp({ page, fetch, createSocket, timers, sink, readKey, wipeKeys, go, audio }: KdsAppProps) {
+export function KdsApp({ page, fetch, createSocket, timers, sink, readKey, wipeKeys, go, audio, checkBuild, reload }: KdsAppProps) {
   // ⚠️ 00 v1.16 CR-1 (QA14-5): every KDS request has the 10 s time limit
   const fetchFn = useMemo(() => withTimeout(fetch ?? ((input: string, init?: RequestInit) => window.fetch(input, init))), [fetch]);
   const tm = timers ?? browserTimers;
+  // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22): /kds/ has no build meta (05b H-1), so its own build is the first
+  // staff_build /health names after load (one watch per page, kept across station sessions); a new one → the screen
+  // reloads as soon as nothing is mid-action (no open dialog, no tap waiting for its answer); until then the banner and
+  // every tap refused on the screen ("Reload first")
+  const busyRef = useRef<() => boolean>(() => false);
+  const reloadRef = useRef(reload ?? (() => window.location.reload()));
+  reloadRef.current = reload ?? (() => window.location.reload());
+  const [version] = useState(() =>
+    createVersionWatch({
+      pageBuild: checkBuild === true ? 'first' : null,
+      readHubBuild: () => readHubBuild(fetchFn),
+      safe: () => !dialogOpen() && !busyRef.current(),
+      reload: () => reloadRef.current(),
+      timers: tm,
+    }),
+  );
+  useEffect(() => {
+    const stop = version.start();
+    void version.check();
+    return stop;
+  }, [version]);
   const [phase, setPhase] = useState<Phase>({ k: 'starting', offline: false });
   const alive = useRef(true);
   /** bumped when the start effect is cleaned up: a reply of an earlier start (StrictMode, unmount) is dropped */
@@ -295,6 +321,8 @@ export function KdsApp({ page, fetch, createSocket, timers, sink, readKey, wipeK
           audio={audio ?? kdsAudio}
           {...(createSocket === undefined ? {} : { createSocket })}
           onUp={() => (attempt.current = 0)}
+          version={version}
+          busyRef={busyRef}
           onRevoked={() => (revoked.current = true)}
           onPrint={(live) => {
             livePrint.current = live;
@@ -387,7 +415,11 @@ function Live({
   onRevoked,
   audio,
   onPrint,
+  version,
+  busyRef,
 }: {
+  version: VersionWatch;
+  busyRef: { current: () => boolean };
   page: KdsPage;
   session: StationSession;
   token: string;
@@ -438,6 +470,11 @@ function Live({
   useEffect(() => {
     if (up) upRef.current();
   }, [up]);
+  // 12 v1.6 D-18: every socket (re)connect compares the builds again
+  useEffect(() => {
+    if (up) void version.check();
+  }, [up, version]);
+  const stale = useSyncExternalStore(version.subscribe, version.stale);
 
   // K5: the chime / strong sound for lines entering Now live, at the station's volume; 01d lock lines
   const sound = useMemo(() => createKdsSound(sink), [sink]);
@@ -463,9 +500,13 @@ function Live({
 
   // K3: the station commands on this session, the row states, the batch notice
   const api = useMemo(
-    () => createKdsApi({ fetch, meta: page.meta, deviceId, deviceToken: token, sessionToken: session.session_token, nowMs: () => clock.current.nowMs() }),
-    [fetch, page, deviceId, token, session],
+    () => createKdsApi({ fetch, meta: page.meta, deviceId, deviceToken: token, sessionToken: session.session_token, nowMs: () => clock.current.nowMs(), reloadFirst: () => version.stale() }),
+    [fetch, page, deviceId, token, session, version],
   );
+  useEffect(() => {
+    busyRef.current = () => api.inFlight() > 0;
+    return () => void (busyRef.current = () => false);
+  }, [api, busyRef]);
   // IR-15: hand this session's commands to the app-wide print transport (KdsApp), and take them back when it ends
   const printRef = useRef(onPrint);
   printRef.current = onPrint;
@@ -559,6 +600,14 @@ function Live({
                   <div className="krow krow--dock">
                     <LockLines rows={alertSnap.rows} utcOffsetMs={clock.current.utcOffsetMs} />
                     {blocked && <TapForSound audio={audio} onTurnedOn={() => setBlocked(false)} />}
+                  </div>
+                )}
+                {stale && (
+                  <div className="kbn c-info" role="status" data-kds="new-version">
+                    {t('nv.banner_kds')}
+                    <button type="button" className="btn" onClick={() => version.reloadNow()}>
+                      {t('nv.reload')}
+                    </button>
                   </div>
                 )}
                 {!up ? (

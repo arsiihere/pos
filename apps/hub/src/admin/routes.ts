@@ -2,7 +2,7 @@ import { DomainError } from '@pos/domain';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { ADMIN_FISCAL_DIST_DIR, ADMIN_FOOD_COST_DIST_DIR, ADMIN_KITCHEN_SCREENS_DIST_DIR, ADMIN_OWNER_DIST_DIR, ADMIN_PRINTERS_DIST_DIR, CLIENT_DIST_DIR } from '../lib/client-dist.js';
+import { ADMIN_CUSTOMERS_DIST_DIR, ADMIN_FISCAL_DIST_DIR, ADMIN_FOOD_COST_DIST_DIR, ADMIN_KITCHEN_SCREENS_DIST_DIR, ADMIN_OWNER_DIST_DIR, ADMIN_PRINTERS_DIST_DIR, CLIENT_DIST_DIR } from '../lib/client-dist.js';
 import type { HubDeps } from '../server.js';
 import { adminPage } from './page.js';
 
@@ -21,6 +21,7 @@ export function registerAdminPage(app: FastifyInstance, deps: HubDeps): void {
       fiscal: existsSync(join(ADMIN_FISCAL_DIST_DIR, 'index.html')),
       foodCost: existsSync(join(ADMIN_FOOD_COST_DIST_DIR, 'index.html')),
       ownerView: existsSync(join(ADMIN_OWNER_DIST_DIR, 'index.html')), // 07 §8
+      customersBackfill: existsSync(join(ADMIN_CUSTOMERS_DIST_DIR, 'index.html')), // 13 row H-2
     };
     return reply
       .type('text/html; charset=utf-8')

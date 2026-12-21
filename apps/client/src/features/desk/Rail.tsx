@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { dt, DtText, TText } from './i18n';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
-import { billLabel, withShortDate } from '../../i18n/token-label';
+import { billLabel, carriedTag, withShortDate } from '../../i18n/token-label';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
 import { ageClass, ageOf, groupRows, isLongId, payLaterKey, toPayCount, toPayRows, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
@@ -20,6 +20,13 @@ export function RowTitle({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier' |
   if (r.order_type === 'dine_in')
     return r.place_name !== null ? <>{r.place_name}</> : <DtText k="bill.table" v={{ n: <Num>{placeNumber(r.identifier)}</Num> }} />;
   if (r.order_type === 'takeaway') return <DtText k="bill.token" v={{ n: <Num>{shownId(r.identifier)}</Num> }} />;
+  // ⚠️ 12 v1.6 (QA) bug 20 (12 §4.3 BL-6): a delivery key reads "Delivery D12", never the parking "Car DELIVERY D12"
+  if (r.order_type === 'delivery')
+    return (
+      <>
+        {dt('desk.type.delivery')} <Num>{shownId(r.identifier)}</Num>
+      </>
+    );
   return <DtText k="bill.car" v={{ n: <Num>{shownId(r.identifier)}</Num> }} />;
 }
 
@@ -34,7 +41,10 @@ export function IdBadge({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier'> }
 /** the hub writes a token "#12" and a parking key "PARKING LEA 4471 SEDAN" (open-bills `deskIdentifier`); the desk badge
  *  and title show "12" and the plate "LEA 4471" (frames DeskHome, PaidToday; build-shots A-4) */
 // ⚠️ 05 v1.0.84 QA22-10: an earlier day's token "7 · 11 Dec", never "7 2026-12-11"
-export const shownId = (identifier: string) => withShortDate(plateOf(identifier)).replace(/^#/, '');
+// ⚠️ 12 v1.6 (QA) bug 20: a delivery key "DELIVERY D12" shows "D12" (its title adds "Delivery")
+// ⚠️ 12 v1.6 D-28 (R3-15): a carried delivery key "DELIVERY D1 2026-12-21" shows "D1 · Carried · 21 Dec"
+export const shownId = (identifier: string) =>
+  /^DELIVERY\s+/.test(identifier) ? carriedTag(identifier.replace(/^DELIVERY\s+/, '')) : withShortDate(plateOf(identifier)).replace(/^#/, '');
 /** the plate of the hub's parking label "PARKING LEA 4471 SEDAN" → "LEA 4471"; any other identifier as it is */
 export const plateOf = (identifier: string) => identifier.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1');
 /** ⚠️ 05 v1.0.55 QA5-18 (R5-18): a bill's name in a list (the manager's phone, To verify, day close, Today so far) —
@@ -164,6 +174,8 @@ export interface RailProps {
   giveBacks?: ReactNode;
   /** ⚠️ 05 v1.0.71 QA13-18: the give-backs listed now (the search's matches) and all waiting (the To pay badge counts them) */
   giveBackCount?: { shown: number; waiting: number };
+  /** ⚠️ 12 v1.5 §8 desk Riders (task 11b): the Riders section (Q2 `rider-cash`), on To pay after the give-backs */
+  riders?: ReactNode;
 }
 
 export function Rail(p: RailProps) {
@@ -346,6 +358,7 @@ export function Rail(p: RailProps) {
       </div>
       <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>
         {p.seg === 'pay' && p.mode !== 'error' && p.giveBacks}
+        {p.seg === 'pay' && p.mode !== 'error' && p.riders}
         {body}
       </div>
       {p.mine}

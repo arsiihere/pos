@@ -99,6 +99,10 @@ interface DocOptions {
   deny?: string[];
   /** the rule's rounding mode (default nearest) */
   rounding_mode?: 'nearest' | 'down' | 'up';
+  /** ⚠️ 05 v1.0.101 FB-5: permissions added (allowed, branch) to the cashier's role */
+  cashier_grants?: string[];
+  /** ⚠️ 05 v1.0.103 FB-13: permissions the cashier's role holds as requires_approval (answered by the manager's role, which holds them allowed) */
+  cashier_asks?: string[];
 }
 
 /**
@@ -230,7 +234,23 @@ async function start(o: DocOptions = {}): Promise<void> {
   hub = await createTestHub({ testHooks: { beforeCommit: () => { if (commit.fail) throw new Error('commit failed'); } } });
   const directory = await billingDirectory();
   const denied = o.deny;
-  await seedDirectory(hub, denied === undefined ? directory : ({ ...directory, staff: directory.staff.map((x) => (x.staff_id === STAFF.orderTaker ? { ...x, denied_permissions: denied } : x)) } as typeof directory));
+  const cashierRoles = directory.staff.find((x) => x.staff_id === STAFF.cashier)?.role_ids ?? [];
+  const managerRoles = directory.staff.find((x) => x.staff_id === STAFF.manager)?.role_ids ?? [];
+  const asks = o.cashier_asks ?? [];
+  const granted =
+    o.cashier_grants === undefined && asks.length === 0
+      ? directory
+      : ({
+          ...directory,
+          roles: directory.roles.map((r) => {
+            const mine = cashierRoles.includes(r.role_id) && !managerRoles.includes(r.role_id);
+            const grants = cashierRoles.includes(r.role_id) ? (o.cashier_grants ?? []).map((permission) => ({ permission, grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' })) : [];
+            const ask = mine ? asks.map((permission) => ({ permission, grant_type: 'requires_approval', approver_role_id: managerRoles[0] ?? null, approver_role_ids: managerRoles, scope: 'branch' })) : [];
+            const held = managerRoles.includes(r.role_id) ? asks.map((permission) => ({ permission, grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' })) : [];
+            return grants.length + ask.length + held.length === 0 ? r : { ...r, permissions: [...r.permissions.filter((x: { permission: string }) => !asks.includes(x.permission)), ...grants, ...ask, ...held] };
+          }),
+        } as typeof directory);
+  await seedDirectory(hub, denied === undefined ? granted : ({ ...granted, staff: granted.staff.map((x) => (x.staff_id === STAFF.orderTaker ? { ...x, denied_permissions: denied } : x)) } as typeof granted));
   openDay(hub, { menu: menu(billingDoc(o)), stock: STOCK });
   delete handled.count;
   delete handled.append;
@@ -735,6 +755,34 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     expect(r.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'DiscountFrozen', 'OrdersBilled', 'OrderCosted']);
     expect(invoiceOf(r)).toMatchObject({ order_type: 'takeaway', payment_class: 'digital', total_minor: 6_300, change_minor: 0 });
     expect(jobDoc((r.result!['receipt'] as { job_id: string }).job_id).blocks).not.toContainEqual({ drawer: true });
+  });
+
+  it('[⚠️ 12 v1.6 S-4] [05 BL-4] print_receipt: false — the invoice, folds and outbox as ever, no receipt job', async () => {
+    await start();
+    const o = takeaway(2, 'TKN');
+    await pay(cashier.who, { order_id: o.order_id }, 1, 'card', 6_300);
+    const before = written();
+    const r = await close(cashier.who, { bill_ref: { order_id: o.order_id }, split_no: 1, expected_total_minor: 6_300, print_receipt: false });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.result).toMatchObject({ total_minor: 6_300, bill_state: 'closed', receipt: { job_id: null, printer_name: null } });
+    const after = written();
+    expect(after.invoices - before.invoices).toBe(1);
+    expect(after.print_jobs - before.print_jobs).toBe(0);
+    expect(after.bill_print_jobs - before.bill_print_jobs).toBe(0);
+  });
+
+  it('[⚠️ 12 v1.6 S-4] [05 B-1] print_receipt: false after a restore floor of 9 000 → invoice 9 001 (nextInvoiceNumber)', async () => {
+    await start();
+    hub.clock.advance(1_000);
+    const now = hub.clock.branchNow();
+    hub.deps.writer.run((tx) =>
+      tx.append([{ stream_type: 'hub', stream_id: tx.branchId, event_type: 'AdvanceInvoiceNumbers', schema_version: 1, payload: { reason: 'restore', floors: { sale: 9_000, credit: 0 } }, occurred_at: now, actor_id: 'S_ADMIN', device_id: 'hub' }]),
+    );
+    const o = takeaway(2, 'TKF');
+    await pay(cashier.who, { order_id: o.order_id }, 1, 'card', 6_300);
+    const r = await close(cashier.who, { bill_ref: { order_id: o.order_id }, split_no: 1, expected_total_minor: 6_300, print_receipt: false });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(invoiceOf(r)).toMatchObject({ number: 9_001 });
   });
 
   // ⚠️ 05 v1.0.41 DB-2 (3): re-stated for pro rata (was: the cash rate on the whole, 1,462.00)
@@ -1421,5 +1469,148 @@ describe('[05 v1.0.33 §3.16, #97; SL-4] the ready time on the takeaway receipt 
     setPartTimes(true);
     const t = seated([{ order_item_id: 'DI_K', item_id: FX.piece }]);
     expect(timeLines(await receiptLines(t.order_id, { seating_id: t.seating_id }))).toEqual([]);
+  });
+});
+
+// ⚠️ 05 v1.0.101 FB-1, FB-2, FB-11 (owner 2026-12-20: "Final with PRA" / "Final bill"): the close's `fiscalize` choice.
+describe('[05 v1.0.101 FB-1] Final with PRA / Final bill', () => {
+  const ALL_ON = { dine_in: true, takeaway: true, parking: true, delivery: true };
+  const ALL_OFF = { dine_in: false, takeaway: false, parking: false, delivery: false };
+  const fiscalOf = () =>
+    (db().prepare(`SELECT json_extract(payload, '$.fiscal') FROM events WHERE event_type = 'InvoiceIssued' ORDER BY seq DESC LIMIT 1`).pluck().get() as string | null) === null
+      ? null
+      : (JSON.parse(db().prepare(`SELECT json_extract(payload, '$.fiscal') FROM events WHERE event_type = 'InvoiceIssued' ORDER BY seq DESC LIMIT 1`).pluck().get() as string) as { required: boolean; choice?: string; override?: true });
+  const outbox = () => db().prepare('SELECT state FROM fiscal_outbox ORDER BY rowid DESC LIMIT 1').pluck().get() as string | undefined;
+  const lastNumber = () => db().prepare(`SELECT number FROM invoices WHERE series = 'sale' ORDER BY number DESC LIMIT 1`).pluck().get() as number;
+
+  it('[FB-t1] no field: the default as ever; choice "authority" where available, absent with no authority', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_ON });
+    const t = dineInTwoRounds(hub, { prefix: 'F1' });
+    await pay(cashier.who, { seating_id: t.seating_id }, 1, 'cash', 146_200);
+    expect((await close(cashier.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 146_200 })).status).toBe(200);
+    expect(fiscalOf()).toMatchObject({ required: true, choice: 'authority' });
+    expect(fiscalOf()!.override).toBeUndefined();
+  });
+
+  it('[FB-t1] no authority: no choice written (today\'s invoice)', async () => {
+    await start();
+    const t = dineInTwoRounds(hub, { prefix: 'F0' });
+    await pay(cashier.who, { seating_id: t.seating_id }, 1, 'cash', 146_200);
+    expect((await close(cashier.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 146_200 })).status).toBe(200);
+    expect(fiscalOf()).toMatchObject({ required: false });
+    expect(fiscalOf()!.choice).toBeUndefined();
+  });
+
+  it('[FB-t2] fiscalize: true on a default-off order type → required, outbox pending; on adapter none → 422 FISCAL_NOT_AVAILABLE, nothing written', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_OFF });
+    const t = dineInTwoRounds(hub, { prefix: 'F2' });
+    await pay(cashier.who, { seating_id: t.seating_id }, 1, 'cash', 146_200);
+    expect((await close(cashier.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 146_200, fiscalize: true })).status).toBe(200);
+    expect(fiscalOf()).toMatchObject({ required: true, choice: 'authority' });
+    expect(outbox()).toBe('pending');
+  });
+
+  it('[FB-t2] adapter none: fiscalize true → 422 FISCAL_NOT_AVAILABLE { adapter_key }, nothing written', async () => {
+    await start();
+    const t = dineInTwoRounds(hub, { prefix: 'FN' });
+    await pay(cashier.who, { seating_id: t.seating_id }, 1, 'cash', 146_200);
+    const r = await close(cashier.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 146_200, fiscalize: true });
+    expect(r.status).toBe(422);
+    expect(r.error).toEqual({ code: 'FISCAL_NOT_AVAILABLE', details: { adapter_key: 'none' } });
+    expect(written()).toMatchObject({ invoices: 0, close_events: 0, close_commands: 0 });
+  });
+
+  it('[FB-t3] fiscalize: false over a default of true: without close-bill-system-only → 403, nothing written', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_ON });
+    const t = dineInTwoRounds(hub, { prefix: 'F3' });
+    const ref = { seating_id: t.seating_id };
+    await pay(cashier.who, ref, 1, 'cash', 146_200);
+    const no = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false });
+    expect(no.status).toBe(403);
+    expect(no.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'close-bill-system-only' } });
+    expect(written()).toMatchObject({ invoices: 0, close_events: 0 });
+  });
+
+  it('[FB-t3] with close-bill-system-only → system only, override, outbox not_required; the number above the stored floor', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_ON, cashier_grants: ['close-bill-system-only'] });
+    const t = dineInTwoRounds(hub, { prefix: 'F4' });
+    const ref = { seating_id: t.seating_id };
+    await pay(cashier.who, ref, 1, 'cash', 146_200);
+    // ⚠️ lead 2026-12-20: every new path takes its number through nextInvoiceNumber — never below the stored floor
+    hubEvents([{ stream_type: 'hub', stream_id: branch(), event_type: 'AdvanceInvoiceNumbers', payload: { reason: 'restore', floors: { sale: 4_000, credit: 0 } } }]);
+    const r = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(fiscalOf()).toMatchObject({ required: false, choice: 'system_only', override: true });
+    expect(outbox()).toBe('not_required');
+    expect(lastNumber()).toBe(4_001);
+  });
+
+  it('[FB-t3 (c)] fiscalize: false when the default is already false → no extra permission, system only, no override', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_OFF });
+    const t = dineInTwoRounds(hub, { prefix: 'FC' });
+    await pay(cashier.who, { seating_id: t.seating_id }, 1, 'cash', 146_200);
+    expect((await close(cashier.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 146_200, fiscalize: false })).status).toBe(200);
+    expect(fiscalOf()).toMatchObject({ required: false, choice: 'system_only' });
+    expect(fiscalOf()!.override).toBeUndefined();
+  });
+
+  it('[FB-t10, FB-11, 05-Q4] a mode with no authority code is taken at a fiscal branch; the default close refuses PAYMENT_MODE_NOT_FISCAL; Final bill closes it', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_ON, cashier_grants: ['close-bill-system-only'] });
+    const t = dineInTwoRounds(hub, { prefix: 'FV' });
+    const ref = { seating_id: t.seating_id };
+    const paid = await pay(cashier.who, ref, 1, 'voucher', 132_300);
+    expect(paid.status, JSON.stringify(paid.error)).toBe(200);
+    const def = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 132_300 });
+    expect(def.error).toEqual({ code: 'PAYMENT_MODE_NOT_FISCAL', details: { mode_id: 'voucher', adapter_key: 'FAKE' } });
+    const prAuthority = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 132_300, fiscalize: true });
+    expect(prAuthority.error!.code).toBe('PAYMENT_MODE_NOT_FISCAL');
+    { const m = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 132_300, fiscalize: false }); expect(m.status, JSON.stringify(m.error)).toBe(200); }
+    expect(fiscalOf()).toMatchObject({ required: false, choice: 'system_only', override: true });
+  });
+
+  // ⚠️ 05 v1.0.103 FB-13 (1): a cashier whose close-bill-system-only grant is requires_approval asks a manager.
+  it('[FB-t11] ask → pending, nothing else written; approve → the close with the permit; used once; another person / a re-use → 403', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_ON, cashier_asks: ['close-bill-system-only'] });
+    const t = dineInTwoRounds(hub, { prefix: 'FA' });
+    const ref = { seating_id: t.seating_id };
+    await pay(cashier.who, ref, 1, 'cash', 146_200);
+    const asked = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false });
+    expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+    const alert_id = (asked.result!['pending'] as { alert_id: string }).alert_id;
+    expect(written()).toMatchObject({ invoices: 0, close_events: 0 });
+    const req = db().prepare('SELECT kind, values_json, details_json, dedupe_key FROM alerts WHERE alert_id = ?').get(alert_id) as { kind: string; values_json: string; details_json: string; dedupe_key: string };
+    const bill_id = billIdOf(t.seating_id);
+    expect(req.kind).toBe('close_system_only');
+    expect(JSON.parse(req.values_json)).toEqual({ bill_id, split_no: 1, expected_total_minor: 146_200 });
+    expect(JSON.parse(req.details_json)).toMatchObject({ reason: 'dine_in', amount: 146_200 });
+    expect(req.dedupe_key).toBe(`close_system_only:${bill_id}:1`);
+    // before the answer the permit is not good: 403
+    const early = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false, approval_alert_id: alert_id });
+    expect(early.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'close-bill-system-only', grant: 'requires_approval' } });
+    const manager = signIn(hub, STAFF.manager);
+    expect((await answer(hub, manager, alert_id, 'approve')).status).toBe(200);
+    // other values (another total) → 403
+    const other = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_201, fiscalize: false, approval_alert_id: alert_id });
+    expect(other.error).toMatchObject({ code: 'PERMISSION_DENIED' });
+    const ok = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false, approval_alert_id: alert_id });
+    expect(ok.status, JSON.stringify(ok.error)).toBe(200);
+    expect(fiscalOf()).toMatchObject({ required: false, choice: 'system_only', override: true });
+    expect(outbox()).toBe('not_required');
+  });
+
+  it('[FB-t11] a rejected request is no permit; a used permit is refused on the next bill too', async () => {
+    await start({ adapter_key: 'FAKE', switched_at: '2000-01-01T00:00:00.000Z', fiscalize: ALL_ON, cashier_asks: ['close-bill-system-only'] });
+    const t = dineInTwoRounds(hub, { prefix: 'FR' });
+    const ref = { seating_id: t.seating_id };
+    await pay(cashier.who, ref, 1, 'cash', 146_200);
+    const asked = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false });
+    const alert_id = (asked.result!['pending'] as { alert_id: string }).alert_id;
+    const manager = signIn(hub, STAFF.manager);
+    expect((await answer(hub, manager, alert_id, 'reject')).status).toBe(200);
+    const no = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200, fiscalize: false, approval_alert_id: alert_id });
+    expect(no.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { grant: 'requires_approval' } });
+    expect(written()).toMatchObject({ invoices: 0, close_events: 0 });
+    // "Final with {AUTHORITY}" needs nothing: it closes, and the open request (none now) changes nothing
+    expect((await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200 })).status).toBe(200);
   });
 });

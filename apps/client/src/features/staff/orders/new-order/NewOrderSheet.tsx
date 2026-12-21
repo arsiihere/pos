@@ -10,12 +10,13 @@ import type { Cart } from '../order-screen/cart';
 import { useDrafts } from '../order-screen/OrderScreen';
 import { ParkingSheet } from './ParkingSheet';
 import { TakeawaySheet } from './TakeawaySheet';
+import { DELIVERY_START, deliveryOffered } from '../delivery/shared/intake-model';
 
-// 02-S04 New order (02b §8 Types): Takeaway or Parking — dine-in starts from a table on the map (the sheet says so).
+// 02-S04 New order (02b §8 Types): Takeaway or Parking (⚠️ 12 v1.4 §8: or Delivery) — dine-in starts from a table on the map (the sheet says so).
 // After the details, a new device draft holds them (its id is the new order's) and the order screen opens on it.
 
 /** Writes the new order's draft (empty cart with its details) and returns its route. */
-export async function startOrder(o: { drafts: DraftStore; device_id: string; staff_id: string; order_type: Exclude<OrderType, 'dine_in'>; details: Pick<Cart, 'takeaway' | 'parking'>; nowMs: number; newId?: () => string }): Promise<string> {
+export async function startOrder(o: { drafts: DraftStore; device_id: string; staff_id: string; order_type: Exclude<OrderType, 'dine_in'>; details: Pick<Cart, 'takeaway' | 'parking' | 'delivery' | 'adds_to'>; nowMs: number; newId?: () => string }): Promise<string> {
   const draft_id = (o.newId ?? newUlid)();
   const cart: Cart = { lines: [], ...o.details };
   await o.drafts.put({ draft_id, device_id: o.device_id, staff_id: o.staff_id, order_type: o.order_type, cart, updated_at: o.nowMs, held: false }).catch(() => undefined);
@@ -25,9 +26,11 @@ export async function startOrder(o: { drafts: DraftStore; device_id: string; sta
 export function NewOrderSheet({ onClose, initial = null }: { onClose(): void; initial?: Exclude<OrderType, 'dine_in'> | null }) {
   const shell = useShell();
   const drafts = useDrafts();
-  const [step, setStep] = useState<'choose' | 'takeaway' | 'parking'>(initial ?? 'choose');
+  const [step, setStep] = useState<'choose' | 'takeaway' | 'parking'>(initial === 'delivery' || initial === null ? 'choose' : initial);
+  // ⚠️ 12 v1.4 §8: New delivery — its details are typed on the order screen (phone first), so it opens at once
+  const delivery = deliveryOffered(shell.config.snapshot()?.delivery, shell.screens, shell.permissions.allowed('take-order'));
   const sheet = shell.phone || shell.portrait;
-  const go = async (order_type: Exclude<OrderType, 'dine_in'>, details: Pick<Cart, 'takeaway' | 'parking'>) => {
+  const go = async (order_type: Exclude<OrderType, 'dine_in'>, details: Pick<Cart, 'takeaway' | 'parking' | 'delivery'>) => {
     if (shell.me === null) return;
     const href = await startOrder({ drafts, device_id: shell.device.id, staff_id: shell.me.staff_id, order_type, details, nowMs: Math.floor(shell.clock.nowMs()) });
     onClose();
@@ -51,6 +54,11 @@ export function NewOrderSheet({ onClose, initial = null }: { onClose(): void; in
         <button type="button" className="bchip" onClick={() => setStep('parking')}>
           {t('order.parking')}
         </button>
+        {delivery && (
+          <button type="button" className="bchip" data-new-delivery="" onClick={() => void go('delivery', { delivery: DELIVERY_START })}>
+            {t('order.delivery')}
+          </button>
+        )}
       </div>
       <div className="acts acts--1">
         <button type="button" className="btn" onClick={onClose}>

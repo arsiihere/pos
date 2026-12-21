@@ -1,6 +1,6 @@
 import type { Identifier, LineDetail } from '@pos/domain';
 import type { AlertCard, AlertLinkTarget, AlertLock } from '@pos/events';
-import { tokenLabel } from '../../i18n/token-label';
+import { deliveryLabel, tokenLabel } from '../../i18n/token-label';
 
 // ⚠️ 03b v1.0.35 KQ21-7 (QA21-7, lead 11 Dec): a kitchen notice (03a EF-2 `line_not_started` / `line_cooking_long`)
 // reaches the station's KDS and the Pass point as a device target, so the hub sends them the lock view only (01d §3.12,
@@ -44,6 +44,8 @@ function codeOf(id: Identifier): string {
       return tokenLabel(id.token);
     case 'parking':
       return id.car_number;
+    case 'delivery': // ⚠️ 12 v1.3 ID-1
+      return deliveryLabel(id.token);
   }
 }
 

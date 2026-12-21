@@ -80,8 +80,10 @@ function readView(v: unknown): PointViewBody | null {
 }
 
 /** §6.16: the metadata fields of a `point_lines.orders[]` entry (the order's prior metadata is replaced) */
-function metaFields(m: PointOrderMeta): Omit<PointOrderMeta, 'order_id'> {
+function metaFields(m: PointOrderMeta): Omit<PointOrderMeta, 'order_id' | 'cod'> & { cod?: true } {
   return {
+    // ⚠️ 12 v1.6 (QA round 2, bug 40; DR-8): a delivery's COD plan, so CASH AT DOOR follows a pay-plan change live
+    ...(m.cod === true ? { cod: true as const } : {}),
     pickup_at_ms: m.pickup_at_ms,
     boosted: m.boosted,
     pickup_readiness: m.pickup_readiness,
@@ -291,7 +293,13 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
         continue;
       }
       hit = true;
-      orders = orders.map((o) => (o.order_id === m.order_id ? { ...o, ...metaFields(m) } : o));
+      orders = orders.map((o) => {
+        if (o.order_id !== m.order_id) return o;
+        // ⚠️ 12 v1.6 (QA bug 40): cod: false clears an earlier CASH AT DOOR; absent (an older hub) keeps it
+        const { cod: _c, ...rest } = o;
+        void _c;
+        return { ...(m.cod === false ? rest : o), ...metaFields(m) };
+      });
     }
     return hit;
   }

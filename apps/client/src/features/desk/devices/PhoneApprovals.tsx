@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { AlertBandSlot } from '../../alerts/band-slot';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
-import { createPinPad, PIN_MIN, type AnswerOutcome, type PinPad } from '../../alerts/answer';
+import { createPinPad, PIN_MIN, type AnswerOutcome, type DecisionValues, type PinPad } from '../../alerts/answer';
 import { usePadKeys } from '../../alerts/pad-keys';
 import { pct } from '../BillCol';
 import { clockText, money } from '../format';
@@ -66,6 +66,10 @@ function BillName({ bill }: { bill: PhoneBill | null }) {
 
 const isDiscount = (r: PhoneRequest) => r.kind === 'discount';
 const isVariance = (r: PhoneRequest) => r.kind === 'shift_variance';
+/** ⚠️ 12 v1.6 S-7 (01d v1.3.44): a rider's short is approved as a loss or as owed by the rider (decision_values.book_as_owed) */
+const isRiderShort = (r: PhoneRequest) => r.kind === 'rider_short' && r.yes === 'approve';
+/** the rider's name: the request's identifier (the bill label here) */
+const riderOf = (r: PhoneRequest) => (r.bill !== null && 'label' in r.bill && r.bill.label !== '' ? r.bill.label : t('answer.short_rider'));
 /** "− Rs 571": the discount / the shortage as the frames draw it */
 const minus = (m: number) => `− ${money(Math.abs(m))}`;
 
@@ -357,16 +361,19 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
         setMessage(outcome.message);
     }
   };
+  const values = useRef<DecisionValues | undefined>(undefined);
   const send = async (r: PhoneRequest, decision: Decision, method: 'session' | 'pin') => {
     setBusy(true);
     setMessage(null);
     sentOn.current = r.alert_id;
-    const outcome = await p.sender.answer({ alert_id: r.alert_id, decision, method }, method === 'pin' ? pad : undefined, { requester_name: r.requester_name });
+    const decision_values = decision === r.yes ? values.current : undefined;
+    const outcome = await p.sender.answer({ alert_id: r.alert_id, decision, method, ...(decision_values === undefined ? {} : { decision_values }) }, method === 'pin' ? pad : undefined, { requester_name: r.requester_name });
     setBusy(false);
     settle(r, outcome, method === 'pin' ? 'pin' : 'card');
   };
-  const choose = (r: PhoneRequest, decision: Decision) => {
+  const choose = (r: PhoneRequest, decision: Decision, decided?: DecisionValues) => {
     if (!up || busy) return;
+    values.current = decided;
     if (r.needs_pin) go({ k: 'pin', decision });
     else void send(r, decision, 'session');
   };
@@ -414,10 +421,22 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
               <button type="button" className="tk-btn tk-btn--lg" {...off(!up || busy)} onClick={() => choose(current, current.no)}>
                 {noLabel(current)}
               </button>
-              <button type="button" className="tk-btn tk-btn--lg tk-btn--ok" {...off(!up || busy)} onClick={() => choose(current, current.yes)}>
-                <Ico n="check" />
-                {yesLabel(current)}
-              </button>
+              {isRiderShort(current) ? (
+                <>
+                  <button type="button" className="tk-btn tk-btn--lg" data-short-loss {...off(!up || busy)} onClick={() => choose(current, current.yes, { book_as_owed: false })}>
+                    {t('answer.short_loss')}
+                  </button>
+                  <button type="button" className="tk-btn tk-btn--lg tk-btn--ok" data-short-owed {...off(!up || busy)} onClick={() => choose(current, current.yes, { book_as_owed: true })}>
+                    <Ico n="check" />
+                    {fill(t('answer.short_owed'), { name: riderOf(current) })}
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="tk-btn tk-btn--lg tk-btn--ok" {...off(!up || busy)} onClick={() => choose(current, current.yes)}>
+                  <Ico n="check" />
+                  {yesLabel(current)}
+                </button>
+              )}
             </div>
           )}
         </div>

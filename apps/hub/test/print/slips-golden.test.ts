@@ -1,10 +1,12 @@
-import { buildCheckBillDoc, buildReceiptDoc, paperProblems, renderDocText, type CheckBillDocInput, type DocContext, type FiscalSaleInvoiceFields, type FiscalSnapshot, type ReceiptDocInput } from '@pos/domain';
+import { buildCheckBillDoc, buildReceiptDoc, buildReportDoc, buildShiftReportDoc, paperProblems, renderDocText, type ReportDocInput, type ShiftReportDocInput, type CheckBillDocInput, type DocContext, type FiscalSaleInvoiceFields, type FiscalSnapshot, type ReceiptDocInput } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import { encodeDoc, JOB_START } from '../../src/print/escpos.js';
 import { buildKitchenTicketDoc, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket.js';
 import { buildTakeawaySlipDoc, type TakeawaySlipInput } from '../../src/print/render/takeaway-slip.js';
+import { buildRiderSlipDoc, collectLines, type RiderSlipInput } from '../../src/print/render/rider-slip.js';
 import { buildPrinterTestDoc, TEST_SLIP_QR } from '../../src/print/render/test-slip.js';
 import { goldenLines, qrPayloads } from './golden.js';
+import { buildSettlementSlipDoc, type SettlementSlipInput } from '../../src/print/render/settlement-slip';
 
 // ⚠️ 03c v1.0.17 SL-9 (owner 2026-11-29 DESK-BUILD, R14): every slip's text render equals its golden file
 // (`apps/hub/test/print/golden/`, binding), QR rows by position and count, payloads compared separately.
@@ -32,8 +34,18 @@ const KITCHEN: Record<string, (cols: 32 | 48) => KitchenTicketInput> = {
     bar: 'PARKING LEA-4471', first: null, reprint: false, station: 'Breakfast', fired_text: '8:12 AM', ready_by_text: '8:20 AM', who: 'White Corolla - runner Asad', returns: [],
     items: [{ units: 2, name: 'Halwa Puri', mods: ['aloo alag'] }, { units: 2, name: 'Chanay', mods: ['no onion'] }], note: null,
   }),
+  // ⚠️ Changed by 12 v1.4 rows P-1, P-2 (D3-m37): the area in the who line, no rider line, no customer name; NOT PAID
   'kitchen-delivery': () => ({
-    bar: 'DELIVERY D12', first: null, reprint: false, station: 'Biryani', fired_text: '2:10 PM', ready_by_text: '2:25 PM', who: 'Rider Faisal - out by 2:30 PM', returns: [],
+    bar: 'DELIVERY D12', first: null, reprint: false, station: 'Biryani', fired_text: '2:10 PM', ready_by_text: '2:25 PM', who: 'Lake City', delivery_paid: false, returns: [],
+    items: [{ units: 2, name: 'Chicken Biryani', mods: ['raita alag'] }, { units: 1, name: 'Zarda', mods: [] }], note: null,
+  }),
+  // ⚠️ 12 v1.5 DR-8 (03c v1.0.40, test 68): an unpaid COD delivery prints CASH AT DOOR; a paid one PAID
+  'kitchen-delivery-cod': () => ({
+    bar: 'DELIVERY D12', first: null, reprint: false, station: 'Biryani', fired_text: '2:10 PM', ready_by_text: '2:25 PM', who: 'Lake City', delivery_paid: false, delivery_cod: true, returns: [],
+    items: [{ units: 2, name: 'Chicken Biryani', mods: ['raita alag'] }, { units: 1, name: 'Zarda', mods: [] }], note: null,
+  }),
+  'kitchen-delivery-paid': () => ({
+    bar: 'DELIVERY D12', first: null, reprint: false, station: 'Biryani', fired_text: '2:10 PM', ready_by_text: '2:25 PM', who: 'Lake City', delivery_paid: true, delivery_cod: true, returns: [],
     items: [{ units: 2, name: 'Chicken Biryani', mods: ['raita alag'] }, { units: 1, name: 'Zarda', mods: [] }], note: null,
   }),
 };
@@ -213,6 +225,8 @@ const RECEIPTS: Record<string, { input: () => ReceiptDocInput; template?: Partia
   'receipt-cash-dine-in': { input: () => cashDineIn(), qr: [PRA_QR] },
   'receipt-with-logo': { input: () => cashDineIn(), template: { logo: true }, qr: [PRA_QR] },
   'receipt-pra-pending': { input: () => cashDineIn({ fiscal: { state: 'pending' } }), qr: [] },
+  // ⚠️ 05 v1.0.101 FB-4, 03c v1.0.41 FB-R1: a "Final bill" (system only) at a PRA branch — the bar, no number, no QR
+  'receipt-final-bill': { input: () => cashDineIn({ invoice: { ...dineIn, fiscal: { ...dineIn.fiscal, required: false, choice: 'system_only' } }, fiscal: { state: 'not_required' } }), qr: [] },
   'receipt-duplicate': { input: () => cashDineIn({ duplicate: { n: 2, by_name: 'Sana', at: at(14, 31) } }), qr: [PRA_QR] },
   'receipt-card-takeaway': { input: cardTakeaway, qr: [PRA_QR] },
   'receipt-takeaway-cash': { input: takeawayCash, qr: [PRA_QR] },
@@ -305,6 +319,158 @@ describe('[05 v1.0.81 QA21-11] a counter-only token\'s receipt says Ready now', 
       const text = renderDocText(buildReceiptDoc({ ...cardTakeaway(), token_block: { token: 57, ready_text: null, ready_now: true } }, docCtx(cols)), cols);
       expect(text).toContain('Ready now - show this at pickup');
       expect(text).not.toMatch(/Ready ~/);
+    });
+  }
+});
+
+// ⚠️ 12 v1.4 §3.6 R-6 (03c row P-1, owner 12-Q37, T5-M2): the rider slip — COLLECT with each door price (one line per
+// price), or PAID; no customer name, no internal ids.
+const RIDER: RiderSlipInput = {
+  reprint: false,
+  token_label: 'D12',
+  area: 'Lake City',
+  time_text: '2:30 PM',
+  address: 'House 5, Street 2, Block C',
+  landmark: 'Near the mosque',
+  phone: '0300 1234567',
+  items: [{ units: 2, name: 'Chicken Biryani' }, { units: 1, name: 'Zarda' }],
+  collect: ['Cash Rs 1,740', 'JazzCash / Easypaisa Rs 1,580'],
+};
+
+describe('[12 R-6, 03c P-1] rider slips = the golden renders', () => {
+  for (const [cols, mm] of WIDTHS) {
+    for (const [name, input] of [
+      ['rider-slip-collect', RIDER],
+      ['rider-slip-paid', { ...RIDER, landmark: null, collect: null }],
+      // ⚠️ 12 v1.5 DR-9, DR-3, 12-Q44 (tests 69, 81): name, by-time, the charge line, rider and bag, tender, note
+      ['rider-slip-full', { ...RIDER, customer_name: 'Ahmed Raza', by_text: '2:55 PM', items: [...RIDER.items, { units: 1, name: 'Delivery charge' }], rider_line: 'Rider Asad - bag 1 of 3', collect: ['Rs 1,740'], tender_line: 'THEY GIVE Rs 2,000 - BRING CHANGE Rs 260', note: 'Gate 2, do not ring the bell' }],
+      // ⚠️ 12 v1.5 DR-6 (test 66): a reprint before dispatch — REPRINT, NOT SENT YET, no rider line
+      ['rider-slip-reprint-unsent', { ...RIDER, reprint: true, not_sent: true, customer_name: 'Ahmed Raza', by_text: '2:55 PM', rider_line: 'Rider Asad - bag 1 of 3', collect: ['Rs 1,740'] }],
+    ] as const) {
+      it(`[P-1] ${name}.${mm}`, () => {
+        const { actual, expected } = goldenLines(buildRiderSlipDoc(input, cols), cols, `${name}.${mm}`);
+        expect(actual).toEqual(expected);
+      });
+    }
+  }
+
+  it('[test 57] collect lines: methods with one price merged, cash first; one bare amount when every price is equal', () => {
+    const rs = (m: number) => `Rs ${(m / 100).toLocaleString('en-US')}`;
+    expect(collectLines([{ name: 'Cash', due_minor: 174_000 }, { name: 'JazzCash', due_minor: 158_000 }, { name: 'Easypaisa', due_minor: 158_000 }], rs)).toEqual(['Cash Rs 1,740', 'JazzCash / Easypaisa Rs 1,580']);
+    expect(collectLines([{ name: 'Cash', due_minor: 174_000 }, { name: 'JazzCash', due_minor: 174_000 }], rs)).toEqual(['Rs 1,740']);
+  });
+
+  // ⚠️ Changed by 12 v1.5 DR-9 (owner 12-Q40 (18)): the rider slip now prints the customer's name (the kitchen ticket
+  // still prints none — its own golden test above)
+  it('[12 v1.5 DR-9] the customer name prints only when given', () => {
+    expect(JSON.stringify(buildRiderSlipDoc(RIDER, 48))).not.toContain('Ahmed');
+    expect(JSON.stringify(buildRiderSlipDoc({ ...RIDER, customer_name: 'Ahmed Raza' }, 48))).toContain('Ahmed Raza');
+  });
+});
+
+// ⚠️ 12 v1.6 S-4 (03c P-1, test 25): the settlement slip = the golden renders
+const SETTLEMENT: SettlementSlipInput = {
+  rider_name: 'Faisal',
+  time_text: '10 Dec 1:34 PM',
+  rows: [
+    { token_label: 'D3', amount: 'Rs 1,320', paid: false },
+    { token_label: 'D4', amount: 'Rs 2,480', paid: false },
+    { token_label: 'D5', amount: 'Rs 0', paid: true },
+    { token_label: 'D6', amount: 'Rs 1,650', paid: false },
+  ],
+  float_text: 'Rs 2,000',
+  should_text: 'Rs 7,450',
+  given_text: 'Rs 7,300',
+  outcome: { kind: 'short_owed', amount: 'Rs 150' },
+  counted_by: 'Sana, Counter 1',
+  approved_by: 'Imran',
+};
+
+describe('[12 v1.6 S-4, 03c P-1] the settlement slip = the golden renders', () => {
+  for (const [cols, mm] of WIDTHS) {
+    for (const [name, input] of [
+      ['settlement-slip-short', SETTLEMENT],
+      ['settlement-slip-exact', { ...SETTLEMENT, float_text: null, given_text: 'Rs 5,450', should_text: 'Rs 5,450', outcome: { kind: 'exact' }, approved_by: null }],
+    ] as const) {
+      it(`[P-1] ${name}.${mm}`, () => {
+        const { actual, expected } = goldenLines(buildSettlementSlipDoc(input as SettlementSlipInput, cols), cols, `${name}.${mm}`);
+        expect(actual).toEqual(expected);
+      });
+    }
+  }
+});
+
+// ⚠️ 05 v1.0.102 DZ-4, DZ-5 (12 v1.6 §4.3 BL-4; tests 45, 25 paper part): the day report's RIDERS and DELIVERY OPEN and the
+// shift paper's rider rows = the golden renders.
+const DAY_REPORT: ReportDocInput = {
+  kind: 'z',
+  z_no: 7,
+  business_date: '2026-12-20',
+  issued_at: Date.UTC(2026, 11, 20, 18, 0),
+  currency_code: 'PKR',
+  sales: { invoice_count: 4, gross_minor: 812_000, discounts: { count: 0, value_minor: 0, by_reason: [], entries: [] }, service_charge_minor: 0, net_minor: 812_000, taxes: [], rounding_minor: 0, total_minor: 812_000 },
+  credits: { count: 0, value_minor: 0, by_reason: [] },
+  net_after_credits_minor: 812_000,
+  payments_by_mode: [{ mode_name: 'Cash', in_minor: 812_000, out_minor: 0, change_minor: 0 }],
+  comps: { value_minor: 0, voided_minor: 0, removals: { count: 0, value_minor: 0 } },
+  voids: [],
+  reopens: { count: 0, value_minor: 0, entries: [] },
+  petty_cash: [],
+  open_advances: [],
+  shifts: [{ staff_id: 'S1', float_minor: 500_000, expected_minor: 1_127_000, counted_minor: 1_127_000, variance_minor: 0, skipped: false, signoff_state: null }],
+  variance_signoffs: [],
+  pending_signoffs: [],
+  takings_by_taker: [{ staff_id: 'S1', amount_minor: 812_000 }],
+  full_refunds: { count: 0, value_minor: 0 },
+  fiscal: { pending: 0, acked: 0, rejected: 0, not_required: 4 },
+  bills: { count: 4, average_minor: 203_000 },
+  open_bills: [],
+  carried_over: [],
+  brought_forward: [],
+  carried_forward: [],
+  delivery: {
+    riders: [{ rider_staff_id: 'R1', floats_out_minor: 200_000, floats_returned_minor: 200_000, cod_collected_minor: 545_000, short_loss_minor: 0, short_owed_minor: 15_000, owed_repaid_minor: 5_000, owed_written_off_minor: 0, extra_minor: 0, trips: 2, delivered: 4, came_back: 1, avg_delivered_minutes: 38 }],
+    open: {
+      paid_out: { count: 1, amount_minor: 174_000 },
+      refunds_owed: { count: 1, amount_minor: 66_000 },
+      money_held: { count: 0, amount_minor: 0 },
+      floats: [{ rider_staff_id: 'R1', amount_minor: 50_000, age_minutes: 95 }],
+      receivables: [{ rider_staff_id: 'R1', amount_minor: 10_000, from_business_date: '2026-12-18' }],
+    },
+  },
+} as ReportDocInput;
+
+const SHIFT_PAPER: ShiftReportDocInput = {
+  staff_name: 'Sana',
+  drawer_name: 'Counter 1',
+  opened_at: Date.UTC(2026, 11, 20, 5, 0),
+  closed_at: Date.UTC(2026, 11, 20, 13, 0),
+  float_minor: 500_000,
+  cash_taken_minor: 300_000,
+  cash_back_minor: 0,
+  advances_returned_minor: 0,
+  methods: [],
+  petty_in_minor: 0,
+  petty_out_minor: 0,
+  cash_to_safe_minor: 0,
+  expected_minor: 790_000,
+  counted_minor: 790_000,
+  variance_minor: 0,
+  not_received_minor: 0,
+  // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): gross — 2,850 handed in = 1,000 for bills + 2,000 change money back − 150 short (a loss)
+  rider: { floats_out_minor: 200_000, cash_back_minor: 185_000, short_repaid_minor: 5_000, handed_in_minor: 285_000, floats_back_minor: 200_000, short_minor: 15_000, extra_minor: 0, written_off_minor: 15_000 },
+};
+
+describe('[05 v1.0.102 DZ-4, DZ-5; 05 v1.0.103 DZ-8] the day report delivery sections and the shift paper rider rows = the golden renders', () => {
+  const docCtx = (cols: 32 | 48) => ({ width_cols: cols, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 });
+  for (const [cols, mm] of WIDTHS) {
+    it(`[DZ-4] day-report-delivery.${mm}`, () => {
+      const { actual, expected } = goldenLines(buildReportDoc(DAY_REPORT, { S1: 'Sana', R1: 'Faisal' }, docCtx(cols)), cols, `day-report-delivery.${mm}`);
+      expect(actual).toEqual(expected);
+    });
+    it(`[DZ-5] shift-paper-rider.${mm}`, () => {
+      const { actual, expected } = goldenLines(buildShiftReportDoc(SHIFT_PAPER, docCtx(cols)), cols, `shift-paper-rider.${mm}`);
+      expect(actual).toEqual(expected);
     });
   }
 });

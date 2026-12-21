@@ -67,7 +67,7 @@ export function counterOnlyInvoice(state: EngineState, config: BranchConfig, inv
 }
 
 export interface ReceiptOrder {
-  order_type: 'dine_in' | 'takeaway' | 'parking';
+  order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery'; // ⚠️ 05 v1.0.99 BL-6: delivery has no ready-time line (12 annex A)
   placed_by: string;
   token: number | null;
   car_number: string | null;
@@ -90,6 +90,8 @@ export function receiptLabels(
   if (o.head.seating !== null) id = { kind: 'table', label: billTablesLabel(o.head, o.config) };
   else if (first?.order_type === 'takeaway' && first.token !== null) id = { kind: 'token', token: first.token, date: null };
   else if (first?.order_type === 'parking' && first.car_number !== null) id = { kind: 'parking', car_number: first.car_number, car_type: 'sedan' };
+  // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery receipt's type line "DELIVERY D12"; no token block, no ready time
+  else if (first?.order_type === 'delivery' && first.token !== null) id = { kind: 'delivery', token: first.token, date: null };
   const token = o.invoice.order_type === 'takeaway' ? (first?.token ?? null) : null;
   const ready = token === null ? null : tokenReadyAt(o.orders); // ⚠️ 05 v1.0.56 L1: the stored token time
   // ⚠️ 05 v1.0.81 QA21-11: a token of counter-station lines only (Chai: "ready at once", done at its fire) is ready now —

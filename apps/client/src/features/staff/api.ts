@@ -2,6 +2,7 @@ import type { DeviceType, Masked, Scope } from '@pos/domain';
 import { AlertReceiptsResponse, AlertsInboxResponse, RequestsToAnswerResponse, type SendTestAlertPayload } from '@pos/events';
 import type { HubError, HubResult } from '../../api/hub-admin';
 import { createReadHealth, JOIN_MAX_AGE_MS, REQUEST_TIMEOUT_MS, type ReadHealth } from '../../api/net';
+import { reloadFirstError } from '../../app/new-version';
 import { newUlid } from '../../app/ulid';
 import type { ReceiptsData } from '../alerts/Receipts';
 import { auditLogPath, AuditLogResponse, AuditStaffResponse, type AuditPage, type AuditQuery, type AuditStaffRow, type BusinessDayWindow } from '../audit/api';
@@ -67,6 +68,8 @@ export type Resolution = (
 
 export interface SessionInfo {
   permissions: Record<string, Resolution>;
+  /** §6.7: the session's person (the hub sends it; ⚠️ 12 v1.6 D-21 checks a reload's hand-over against it) */
+  staff?: { staff_id: string } | null | undefined;
   /** 05a §6.7: this device's profile (`access`, `screens`); absent on a hub that does not send it yet */
   device?: { device_id: string; screens: string[]; access: 'everyone' | 'listed'; point_id: string | null } | undefined;
 }
@@ -126,6 +129,8 @@ export interface StaffApiOptions {
   timeoutMs?: number;
   /** ⚠️ 00 v1.16 CR-2: the page's monotonic clock (default performance.now) — how long a read has been in flight */
   now?: () => number;
+  /** ⚠️ 12 v1.6 (QA, owner D-18; QA R3-22): true while the page is on an old build — every command is refused on the device */
+  reloadFirst?: () => boolean;
 }
 
 /** ⚠️ 00 v1.16 CR-4 / CR-5: what let a request go — none: the network or the time limit (CR-1) */
@@ -299,6 +304,8 @@ export function createStaffApi(o: StaffApiOptions) {
 
   /** 00 §6.3 envelope to `POST /commands/<kebab(commandType)>`; `opts` for a queued replay (02b §3.12). */
   async function command<T>(commandType: string, payload: unknown, opts: CommandOptions = {}): Promise<HubResult<T>> {
+    // ⚠️ 12 v1.6 (QA, owner D-18; QA R3-22): a page on an old build sends nothing (sign-in, sign-out and reads still go)
+    if (o.reloadFirst?.() === true) return { ok: false, error: reloadFirstError() };
     // a token without its person would be refused by the hub (actor_id ≠ session) and land in the queue log: refused
     // here, nothing sent
     if ((opts.sessionToken === undefined) !== (opts.actorId === undefined))

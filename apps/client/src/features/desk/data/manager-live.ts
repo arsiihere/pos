@@ -4,6 +4,7 @@ import { t, type MessageKey } from '../../../i18n';
 import { codeWords, differenceText } from '../../audit/labels';
 import { en, fill } from '../../../i18n/en';
 import { seedReasonKey } from '../flows/Discount';
+import { riderMoneyLines } from '../../billing/rider-lines';
 import { ownerDiscountLabel } from '../../alerts/labels';
 import type { AuditApi, AuditEntryView } from '../../audit/api';
 import { billingApi, type BillingTransport } from '../../billing/api';
@@ -72,6 +73,10 @@ export function liveShift(d: ShiftLiveDeps): ShiftData {
     printShiftReport: (shift_id) => api.printShiftReport({ shift_id }),
   };
 }
+
+/** ⚠️ 12 v1.6 (QA R3-13, owner D-16): the day's delivery charges net of its credit notes' (absent field = 0). */
+const deliveryChargesNet = (r: { sales: { delivery_charge_minor?: number | undefined }; credits: { delivery_charge_minor?: number | undefined } }): number =>
+  (r.sales.delivery_charge_minor ?? 0) - (r.credits.delivery_charge_minor ?? 0);
 
 const kindOf = (name: string, modes: ReadonlyArray<{ name: string; kind: string }>): ByMode['kind'] => {
   const k = modes.find((m) => m.name === name)?.kind ?? (/^cash$/i.test(name) ? 'cash' : /card/i.test(name) ? 'card' : 'other');
@@ -288,6 +293,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       // Rs 160 read "Voids · 0 / Rs 0" here)
       voids: { count: r.voids.reduce((a, v) => a + v.count, 0) + (r.held_removed?.count ?? 0), value_minor: r.voids.reduce((a, v) => a + v.value_minor, 0) + (r.held_removed?.value_minor ?? 0) },
       reopens: { count: r.reopens.count, value_minor: r.reopens.value_minor },
+      // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line (their return-voids are out of Voids)
+      ...(r.returns === undefined ? {} : { returns: { count: r.returns.count, value_minor: r.returns.value_minor, approvers: r.returns.approvers.map((a) => names[a.approver_staff_id] ?? a.approver_staff_id) } }),
       not_received: { count: r.not_received?.count ?? 0, value_minor: r.not_received?.amount_minor ?? 0 }, // ⚠️ 05 v1.0.50 S5
       petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
       // ⚠️ 05 v1.0.57 P13 (R6-30): petty cash in, beside out (the day report already had it)
@@ -297,6 +304,14 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       // the X has no shift times; open = not counted and not skipped
       shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: s.opened_at ?? null, closed_at: s.closed_at ?? null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor, ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: s.not_received_minor } : {}) })), // ⚠️ 05 v1.0.54 R5-39
       fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected, not_required: r.fiscal.not_required },
+      // ⚠️ 12 v1.6 (QA, owner D-16 2026-12-21): the day's delivery charges on their own line (05 DZ-7);
+      // ⚠️ 12 v1.6 (QA R3-13): net, as "Sales after returns" — the sale invoices' less the X's credit notes' (a reopen's
+      // credit, a refunded whole bill); a stored Z has no credits figure (its sales figure)
+      ...(deliveryChargesNet(r) === 0 ? {} : { delivery_charge_minor: deliveryChargesNet(r) }),
+      // ⚠️ 12 v1.6 (QA 2026-12-21, R3-19 (3)): the X's Riders (05 DZ-4), as the Reports screen; absent = no delivery money
+      ...((r.delivery?.riders ?? []).length === 0
+        ? {}
+        : { riders: r.delivery!.riders.map((x) => ({ name: names[x.rider_staff_id] ?? x.rider_staff_id, lines: riderMoneyLines(x), trips: x.trips, delivered: x.delivered, came_back: x.came_back })) }),
     });
   };
   const today = async (): Promise<HubResult<TodayView>> => {
@@ -437,6 +452,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         ...((x.data.held_orders ?? []).length === 0 ? {} : { held: x.data.held_orders!.map((o) => ({ identifier: o.identifier, lines: o.lines })) }),
         // ⚠️ 05 v1.0.76 QA17-19: the kitchen still working (paid not fired blocks; the rest is a warning to tick)
         ...(x.data.kitchen_open === undefined ? {} : { kitchen: x.data.kitchen_open }),
+        // ⚠️ 05 v1.0.102 DZ-3: the delivery warnings and the riders' names
+        ...(x.data.delivery_open === undefined ? {} : { delivery: x.data.delivery_open, riderNames: x.data.staff_names }),
         // ⚠️ 05 v1.0.50 S1: per card method; ⚠️ 05 v1.0.80 QA19-31: the X's list read as the hub's card-settlement read
         // (a method with no card money today and nothing typed is not asked — no Rs 0 total to save)
         card: card.ok ? card.data : (r.card_methods ?? []).filter((c) => c.pos_total_minor !== 0 || c.typed_total_minor !== null).map((c) => ({ ...c })),

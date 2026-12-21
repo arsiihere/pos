@@ -125,7 +125,7 @@ const typeIn = (el: Element | null | undefined, value: string) => {
   el!.dispatchEvent(new Event('input', { bubbles: true }));
 };
 const due = (m: Mounted) => m.container.querySelector('.tk-pay__due .money')?.textContent;
-const paidBtn = (m: Mounted) => m.button('Paid · print receipt');
+const paidBtn = (m: Mounted) => m.button('Final bill') /* ⚠️ owner D-12 (R3-16): was 'Paid · print receipt' */;
 const calls = (s: ReturnType<typeof setup>) => s.command.mock.calls.map((c) => [c[0], c[1]]);
 
 describe('[02b-TK C3-1] pay panel — cash (frames PayCash, PayCashShort, PayDone)', () => {

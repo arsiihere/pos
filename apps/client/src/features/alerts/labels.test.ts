@@ -500,3 +500,12 @@ describe('[05 v1.0.61 QA8-NIT] a drop the drawer cannot give, told to the approv
     expect(answerErrorText('DROP_OVER_DRAWER', {})).toBe('More than this drawer can drop.');
   });
 });
+
+describe('[12 v1.6 (QA) R3-06, R3-09 (3)] delivery request cards say the reason in words', () => {
+  it('a blacklist ask and a cash-once ask read the came-back reason; a rider short reads its reason', () => {
+    expect(reasonText('wrong_address', { kind_label_key: 'alert.blacklist_request.card' })).toBe('Wrong address');
+    expect(reasonText('customer_not_found', { kind_label_key: 'alert.blacklisted_cod.card' })).toBe('Customer not found');
+    expect(reasonText('change_given', { kind_label_key: 'alert.rider_short.card' })).not.toBe('change_given');
+    expect(reasonText('made_up', { kind_label_key: 'alert.blacklist_request.card' })).toBe('made_up'); // an unknown code as it is
+  });
+});

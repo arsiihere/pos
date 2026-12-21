@@ -16,6 +16,7 @@
 // Statements: the acts (1), the tenders (1), the staff names (1), the refunds (1): 4, ≤ 5.
 // Rows carry ids, codes, amounts and the lock-safe bill identifier; never a reference, note, buyer or phone.
 import { DomainError, MANY_REOPENS, TENDER_FLAG_MULTIPLE, type AfterPrintAct, type MoneyFlag } from '@pos/domain';
+import { deliveryLabel } from '../delivery-locks.js';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -177,6 +178,8 @@ function identifierOf(r: IdentFacts, config: BranchConfig, day: string): string 
   }
   if (r.scope !== 'key' || r.root_type === null) return null;
   if (r.root_type === 'parking') return `PARKING ${r.car_number ?? ''} ${(r.car_type ?? 'sedan').toUpperCase()}`.slice(0, 40);
+  // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery key reads "DELIVERY D12"
+  if (r.root_type === 'delivery') return deliveryLabel(r.token, r.root_date === day ? null : (r.root_date ?? null));
   return (r.root_date === day ? `#${r.token ?? 0}` : `#${r.token ?? 0} ${r.root_date ?? ''}`).slice(0, 40);
 }
 

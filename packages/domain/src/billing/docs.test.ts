@@ -20,6 +20,7 @@ import type { FiscalCreditInvoiceFields, FiscalSaleInvoiceFields, FiscalSnapshot
 import { renderText } from '../print-render.js';
 import { computeBill, computeSplit, spreadLineTaxes, type ComputeSplitInput, type ComputeSplitLine } from './compute.js';
 import { line as billLine, pkPbProfile, PK_PB_RULES, TODAY } from './compute.fixtures.js';
+import { paperProblems } from './paper-check.js';
 
 // 05 §3.16, B17, B21, B29, §6.26; §11 task 4a: pure Doc builders over 03c's Doc / DocBlock. They lay out the
 // numbers they are given (no tax, rounding or due is computed here). Task 4b (rows P-3 / P-5, R-11, G-24, G-25): the
@@ -600,6 +601,36 @@ describe('X / Z report', () => {
     expect(lineWith(r, 'Net sales (items)')).toMatch(/ 11,320$/);
     expect(lineWith(r, 'Service charge')).toMatch(/ 441$/);
     expect(texts(r).some((l) => /^Net\s+\d/.test(l))).toBe(false);
+  });
+  // ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2; QA R3-13 (4)): delivery charges their own line, under Net sales
+  it('[05 DZ-7, owner D-4] "Delivery charges" right under "Net sales (items)", before the service charge; absent → no line', () => {
+    const sales = { ...report().sales, gross_minor: 1_122_000, net_minor: 1_112_000, delivery_charge_minor: 20_000 };
+    const r = buildReportDoc(report({ sales }), names, ctx(48));
+    const at = (label: string) => texts(r).findIndex((l) => l.startsWith(label));
+    const order = ['Gross', 'Discounts', 'Net sales (items)', 'Delivery charges', 'Service charge', 'PST', 'Rounding', 'Total'].map(at);
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(at('Delivery charges')).toBe(at('Net sales (items)') + 1);
+    expect(lineWith(r, 'Delivery charges')).toMatch(/ 200$/);
+    expect(lineWith(r, 'Net sales (items)')).toMatch(/ 11,120$/);
+    expect(lineWith(r, 'Rounding')).toMatch(/ 0$/);
+    for (const cols of [32, 48] as const) expect(lineWith(buildReportDoc(report({ sales }), names, ctx(cols)), 'Delivery charges')).toBeDefined();
+    expect(lineWith(buildReportDoc(report(), names, ctx(48)), 'Delivery charges')).toBeUndefined();
+  });
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line, with the approving manager(s)
+  it('[05 v1.0.103 D-19, owner D-19] CREDITS: "Returns (n)" after Full refunds, then one row per approver; absent → no line', () => {
+    const returns = { count: 3, value_minor: 95_000, approvers: [{ approver_staff_id: 's3', count: 1, value_minor: 20_000 }, { approver_staff_id: 's9', count: 2, value_minor: 75_000 }] };
+    for (const cols of [32, 48] as const) {
+      const r = buildReportDoc(report({ returns }), names, ctx(cols));
+      const t = texts(r);
+      const i = t.findIndex((l) => l.startsWith('Returns (3)'));
+      expect(i).toBe(t.findIndex((l) => l.startsWith('Full refunds')) + 1);
+      expect(t[i]).toMatch(/ 950$/);
+      expect(t[i + 1]).toMatch(/^ {2}approved by Ali \(1\)\s+200$/);
+      expect(t[i + 2]).toMatch(/^ {2}approved by Arslan \(2\)\s+750$/);
+      expect(t[i + 3]).toMatch(/^Net \(sales - credits\)/);
+    }
+    expect(lineWith(buildReportDoc(report(), names, ctx(48)), 'Returns (')).toBeUndefined();
   });
   it('[05 v1.0.67 SM-11 (system map B10.6)] "Invoices (each split part)" and "Bills (split bill = 1)" — numbers unchanged, fit 32 cols', () => {
     for (const cols of [32, 48] as const) {
@@ -1393,6 +1424,26 @@ describe('[05 v1.0.48 QB-15, R2-11] the receipt prints the PRA block only when P
   });
 });
 
+describe('[05 v1.0.103 D-10b, owner correction 2026-12-21; QA R3-08] the credit note says how the refund went back, never the code', () => {
+  const credit = () => ({ ...sale({ fiscal: snapshot({ adapter_key: 'none', required: false }) }), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'C000002', ref_invoice_id: 'inv1', ref_invoice_ref: 'S000001' });
+  it('a card give-back: "Refunded - Card" with the credit\'s amount ("·" is "-" on paper), then the people line; no "Given back in cash"', () => {
+    const doc = buildCreditNoteDoc({ invoice: credit(), buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, give_back: { returned_by: 'Sana', paid_out_by: 'Ali', mode_name: 'Card · HBL' } }, ctx());
+    expect(lineWith(doc, 'Refunded - Card - HBL')).toMatch(/Rs 5,996$/);
+    const text = joined(doc);
+    expect(text).toContain('Return by Sana, paid out by Ali');
+    expect(text).not.toContain('Given back in cash');
+    expect(text.indexOf('Refunded - Card - HBL')).toBeLessThan(text.indexOf('Return by Sana'));
+  });
+  it('a cash give-back reads "Refunded - Cash"; without the mode (an older caller, not given back yet) it reads as before', () => {
+    const cash = joined(buildCreditNoteDoc({ invoice: credit(), buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, give_back: { returned_by: null, paid_out_by: 'Ali', mode_name: 'Cash' } }, ctx()));
+    expect(cash).toContain('Refunded - Cash');
+    expect(cash).toContain('Paid out by Ali');
+    const before = joined(buildCreditNoteDoc({ invoice: credit(), buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null }, ctx()));
+    expect(before).toContain('Given back in cash');
+    expect(before).not.toContain('Refunded');
+  });
+});
+
 describe('[05 v1.0.57 P5 R6-18] a reopen is not a give-back', () => {
   it('the reopen\'s credit note says "Bill reopened"; a return\'s says "Given back in cash"', () => {
     const credit = { ...sale({ fiscal: snapshot({ adapter_key: 'none', required: false }) }), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'QAC000002', ref_invoice_id: 'inv1', ref_invoice_ref: 'QAS000022' };
@@ -1504,6 +1555,23 @@ describe('[05 v1.0.70 QA12-11] the shift report: "Cash taken 4,506 · Cash back 
   it('no cash back: the three lines, "Cash back (returns) 0" (05 v1.0.71 QA13-11; was the one line)', () => {
     const text = renderText(buildShiftReportDoc({ ...input, cash_back_minor: 0 }, c), 48);
     expect(text).toMatch(/Cash taken\s+4,308\nCash back \(returns\)\s+0\nNet cash\s+4,308\n/);
+  });
+});
+
+// ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 "also on the shift paper"; 12 v1.6 R-2): the shift's delivery charges on their
+// own line — a memo after the count (they are inside the takings above, never added to the expected cash again)
+describe('[05 DZ-7, owner D-4] the shift paper names the shift\'s delivery charges on their own line', () => {
+  const at = Date.UTC(2026, 11, 21, 6, 0);
+  const input = { staff_name: 'Sana', drawer_name: 'Counter 1', opened_at: at, closed_at: at + 3_600_000, float_minor: 500_000, cash_taken_minor: 430_800, cash_back_minor: 0, methods: [], petty_in_minor: 0, petty_out_minor: 0, cash_to_safe_minor: 0, expected_minor: 930_800, counted_minor: 930_800, variance_minor: 0, not_received_minor: 0 };
+  const c = { width_cols: 48 as const, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 };
+  it('"Delivery charges 350" after the difference, behind its own rule; none → no line', () => {
+    for (const cols of [32, 48] as const) {
+      const doc = buildShiftReportDoc({ ...input, delivery_charge_minor: 35_000 }, { ...c, width_cols: cols });
+      const text = renderText(doc, cols);
+      expect(text).toMatch(/Difference\s+0\n[-=]+\nDelivery charges\s+350/);
+    }
+    expect(renderText(buildShiftReportDoc(input, c), 48)).not.toContain('Delivery charges');
+    expect(renderText(buildShiftReportDoc({ ...input, delivery_charge_minor: 0 }, c), 48)).not.toContain('Delivery charges');
   });
 });
 
@@ -1637,5 +1705,104 @@ describe('[03c v1.0.35 PQ24-16] lineAmountText: a comped 0 is "Free"', () => {
     const doc = buildCheckBillDoc(input, ctx());
     expect(lineWith(doc, 'Paye')).toMatch(/^ 1 Paye\s+Free$/);
     expect(lineWith(doc, 'Halwa Puri')).toMatch(/450(\.00)?$/);
+  });
+});
+
+// ⚠️ 05 v1.0.101 FB-4, 03c v1.0.41 FB-R1 (owner 2026-12-20): a "Final bill" (system only) says so where the fiscal block goes.
+describe('[05 FB-4, 03c FB-R1] system-only receipt bar', () => {
+  const pra = { adapter_key: 'pra', required: false, pos_id: 'POS-1' } as const;
+  it('choice system_only → NOT A PRA INVOICE bar and the tax line; no fiscal number', () => {
+    const doc = buildReceiptDoc(receiptInput({ invoice: sale({ fiscal: snapshot({ ...pra, choice: 'system_only' }) }) }), ctx());
+    expect(texts(doc)).toContain('NOT A PRA INVOICE');
+    expect(texts(doc)).toContain('Tax is recorded in the system.');
+    expect(joined(doc)).not.toContain('PRA invoice');
+  });
+  it('choice absent (no authority, or before v1.0.101) → today’s receipt, no bar', () => {
+    const doc = buildReceiptDoc(receiptInput({ invoice: sale({ fiscal: snapshot(pra) }) }), ctx());
+    expect(joined(doc)).not.toContain('NOT A PRA INVOICE');
+  });
+  it('the credit note of a system-only invoice carries the bar too (FB-2: the credit copies choice)', () => {
+    const fiscal = snapshot({ ...pra, choice: 'system_only' });
+    const invoice = { ...sale({ fiscal }), series: 'credit' as const, ref_invoice_id: 'inv0', ref_invoice_ref: 'AC1S000100', reason_code: 'price_error' };
+    const doc = buildCreditNoteDoc({ invoice: invoice as never, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null }, ctx());
+    expect(texts(doc)).toContain('NOT A PRA INVOICE');
+  });
+});
+
+describe('[05 FB-3] X / Z by_fiscal lines', () => {
+  it('prints Sent to PRA / System only with their tax; absent → no lines', async () => {
+    const { buildReportDoc: build } = await import('./docs.js');
+    const base = (await import('./report.js')).buildReport;
+    const r = base({
+      kind: 'z', z_no: 1, business_date: '2026-12-20', issued_at: ISSUED_AT, currency_code: 'PKR', fiscal_authority: 'pra',
+      invoices: [{ invoice_id: 'a', series: 'sale', bill_id: 'b', subtotal_minor: 100_000, discount_minor: 0, service_charge_minor: 0, rounding_minor: 0, total_minor: 116_000, taxes: [{ tax_code: 'PST', label: 'PST', tax_profile_id: 'tp1', payment_class: 'cash', rate_bp: 1600, tax_minor: 16_000 }], fiscal_state: 'not_required', discount: null, credit_reason_code: null }],
+      takings: [], comps: [], comp_removals: [], voids: [], reopens: [], full_refunds: [], petty: [], open_advances: [], shifts: [], variance_signoffs: [], pending_signoffs: [], open_bills: [], open_bill_flag_minutes: 240, carried_over: [], brought_forward: [], carried_forward: [],
+    } as never);
+    const doc = build(r, {}, ctx());
+    expect(lineWith(doc, 'Sent to PRA (0)')).toBeDefined();
+    expect(lineWith(doc, 'System only (1)')).toContain('1,160');
+    const plain = build({ ...r, sales: { ...r.sales, by_fiscal: undefined } } as never, {}, ctx());
+    expect(lineWith(plain, 'System only')).toBeUndefined();
+  });
+});
+
+// ⚠️ 05 v1.0.103 D-15 (owner D-15 2026-12-21, 12 v1.6 CH-1; QA R3-07 (5)): paid bill S000001 printed "Items Rs 1,520"
+// with the Rs 150 delivery charge inside — the receipt prints the charge on its own row under Items.
+describe('05 v1.0.103 D-15: the delivery charge row on the receipt', () => {
+  const food = { order_item_id: 'oi1', item_id: 'karahi', name: 'Chicken Karahi Half', units: 1, unit_price_minor: 137_000, base_minor: 137_000, discount_minor: 0, tax_profile_id: 'tp1', fiscal_category: 'restaurant_service', taxes: [] };
+  const charge = (base_minor: number) => ({ order_item_id: 'dc1', item_id: 'charge-item', name: 'Delivery charge', units: 1, unit_price_minor: base_minor, base_minor, discount_minor: 0, tax_profile_id: 'tp1', fiscal_category: 'restaurant_service', taxes: [] });
+  const delivery = (charge_minor: number) => {
+    const subtotal = 137_000 + charge_minor;
+    const tax = Math.round((subtotal * 500) / 10_000);
+    return sale({ order_type: 'delivery', lines: [food, charge(charge_minor)], subtotal_minor: subtotal, taxes: [{ ...sale().taxes[0]!, base_minor: subtotal, tax_minor: tax }], rounding_minor: 0, total_minor: subtotal + tax });
+  };
+  const amount = (t: string | undefined) => Number((/([\d,]+(?:\.\d+)?)$/.exec(t ?? '')?.[1] ?? 'NaN').replace(/,/g, ''));
+
+  it('"Items 1,370" then "Delivery charge 150" before the tax row; the totals add up to TOTAL', () => {
+    const doc = buildReceiptDoc(receiptInput({ invoice: delivery(15_000), payments: [{ ...card, amount_minor: 159_600 }], charge_item_id: 'charge-item' }), ctx());
+    const all = texts(doc);
+    const items = all.findIndex((t) => /^Items +1,370$/.test(t));
+    expect(items).toBeGreaterThan(0);
+    expect(all[items + 1]).toMatch(/^Delivery charge +150$/);
+    expect(all[items + 2]).toMatch(/^PST 5% \(card\) +76$/);
+    expect(amount(all[items]) + amount(all[items + 1]) + amount(all[items + 2])).toBe(1_596);
+    expect(lineWith(doc, 'TOTAL')).toContain('Rs 1,596');
+    // the charge line stays among the lines above
+    expect(lineWith(doc, '1 Delivery charge')).toMatch(/^ 1 Delivery charge +150$/);
+    // the paper guard (QA13-11): the item rows = Items + Delivery charge; the totals = TOTAL; the payments cover it
+    expect(paperProblems('receipt', doc)).toEqual([]);
+    expect(paperProblems('receipt', buildReceiptDoc(receiptInput({ invoice: delivery(15_000), payments: [{ ...card, amount_minor: 159_600 }], charge_item_id: 'charge-item' }), ctx(32)))).toEqual([]);
+  });
+
+  it('a comped charge → "Delivery charge  Free"; Items the food alone', () => {
+    const doc = buildReceiptDoc(receiptInput({ invoice: delivery(0), payments: [{ ...card, amount_minor: 143_850 }], charge_item_id: 'charge-item', free_lines: ['dc1'] }), ctx());
+    expect(texts(doc)).toContainEqual(expect.stringMatching(/^Items +1,370$/));
+    expect(texts(doc)).toContainEqual(expect.stringMatching(/^Delivery charge +Free$/));
+    expect(paperProblems('receipt', doc)).toEqual([]);
+  });
+
+  it('no charge_item_id, or no line of it → no row, "Items" as before', () => {
+    const plain = buildReceiptDoc(receiptInput({ invoice: delivery(15_000) }), ctx());
+    expect(texts(plain)).toContainEqual(expect.stringMatching(/^Items +1,520$/));
+    expect(texts(plain).filter((t) => t.startsWith('Delivery charge'))).toEqual([]);
+    const other = buildReceiptDoc(receiptInput({ charge_item_id: 'charge-item' }), ctx());
+    expect(lineWith(other, 'Items')).toContain('5,710');
+    expect(lineWith(other, 'Delivery charge')).toBeUndefined();
+  });
+});
+
+// ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the shift's returns on their own line — count, amount refunded out of this
+// shift, the approving manager(s); a memo after the count (the cash part is already in Cash back (returns))
+describe('[05 v1.0.103 D-19, owner D-19] the shift paper names the shift\'s returns', () => {
+  const at = Date.UTC(2026, 11, 21, 6, 0);
+  const input = { staff_name: 'Sana', drawer_name: 'Counter 1', opened_at: at, closed_at: at + 3_600_000, float_minor: 500_000, cash_taken_minor: 365_800, cash_back_minor: 65_000, methods: [], petty_in_minor: 0, petty_out_minor: 0, cash_to_safe_minor: 0, expected_minor: 865_800, counted_minor: 865_800, variance_minor: 0, not_received_minor: 0 };
+  const c = { width_cols: 48 as const, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 };
+  it('"Returns (1) 650" and "approved by Imran, Ali" after the difference, behind its own rule; none → no line', () => {
+    for (const cols of [32, 48] as const) {
+      const doc = buildShiftReportDoc({ ...input, returns: { count: 1, amount_minor: 65_000, approvers: ['Imran', 'Ali'] } }, { ...c, width_cols: cols });
+      expect(renderText(doc, cols)).toMatch(/Difference\s+0\n[-=]+\nReturns \(1\)\s+650\n {2}approved by Imran, Ali/);
+    }
+    expect(renderText(buildShiftReportDoc(input, c), 48)).not.toContain('Returns (');
+    expect(renderText(buildShiftReportDoc({ ...input, returns: { count: 1, amount_minor: 65_000, approvers: ['Imran'] }, delivery_charge_minor: 15_000 }, c), 48)).toMatch(/Returns \(1\)\s+650\n {2}approved by Imran\nDelivery charges\s+150/);
   });
 });

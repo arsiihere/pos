@@ -249,6 +249,24 @@ describe('[03b §3.4] Pass screen cards', () => {
     expect(m.container.querySelector('.pl__t .pl__nm')?.tagName).toBe('BDI'); // the English dish name, isolated (KR3-9)
   });
 
+  it('[12 v1.4 P-2] a delivery bag: bold PAID or NOT PAID (display only), not the " · Paid" of other cards', () => {
+    const dl = { kind: 'delivery' as const, token: 12, date: null };
+    card(order('O1', [line('A', 'cooking', { identifier: dl, order_type: 'delivery' as never })]));
+    expect(m.container.querySelector('[data-delivery-paid]')?.getAttribute('data-delivery-paid')).toBe('not_paid');
+    expect(m.container.querySelector('[data-delivery-paid]')?.textContent).toBe('NOT PAID');
+    expect(m.container.querySelector('.pc__pd')).toBeNull();
+    card(order('O1', [line('A', 'cooking', { identifier: dl, order_type: 'delivery' as never })], { paid: true }));
+    expect(m.container.querySelector('[data-delivery-paid]')?.textContent).toBe('PAID');
+    expect(m.container.querySelector('.pc__pd')).toBeNull();
+  });
+
+  it('[12 v1.5 DR-8] a COD delivery bag not paid yet reads CASH AT DOOR', () => {
+    const dl = { kind: 'delivery' as const, token: 12, date: null };
+    card(order('O1', [line('A', 'cooking', { identifier: dl, order_type: 'delivery' as never })], { cod: true }));
+    expect(m.container.querySelector('[data-delivery-paid]')?.getAttribute('data-delivery-paid')).toBe('cash_at_door');
+    expect(m.container.querySelector('[data-delivery-paid]')?.textContent).toBe('CASH AT DOOR');
+  });
+
   // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): every paid card shows PAID — a billed order, not only a paid-first round
   // ⚠️ 03b v1.0.45 KR3-3: " · Paid" in the type line (was the PAID chip)
   it('[03b v1.0.31 KQ16-2, ⚠️ v1.0.45 KR3-3] QA16-21: a billed order shows " · Paid"; an unbilled one does not', () => {

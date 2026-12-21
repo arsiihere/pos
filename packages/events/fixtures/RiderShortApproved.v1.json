@@ -1,0 +1,31 @@
+{
+  "event_id": "01J000000000000000000D0002",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "delivery",
+  "stream_id": "01J0000000000000000000A001",
+  "event_type": "RiderShortApproved",
+  "payload": {
+    "alert_id": "01J0000000000000000000A001",
+    "rider_staff_id": "01J00000000000000000000042",
+    "requester_id": "01J00000000000000000000041",
+    "shift_id": "01J0000000000000000000S001",
+    "order_ids": [
+      "01J0000000000000000000O001"
+    ],
+    "trip_ids": [
+      "01J0000000000000000000T001"
+    ],
+    "given_minor": 150000,
+    "should_minor": 160000,
+    "short_minor": 10000,
+    "book_as_owed": true,
+    "business_date": "2026-12-19"
+  }
+}

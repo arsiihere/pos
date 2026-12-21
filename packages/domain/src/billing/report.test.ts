@@ -697,3 +697,114 @@ describe('[07 T27] 05 patch: reopen attribution and returns by reason (07 §4.3 
     expect('returns_by_reason' in r).toBe(false);
   });
 });
+
+// ⚠️ 05 v1.0.101 FB-3 (owner 2026-12-20): "Sent to {AUTHORITY}" and "System only", credits netted against their own kind.
+describe('[05 FB-3, FB-t5] by_fiscal', () => {
+  const tax = (t: number) => [{ tax_code: 'PST', label: 'PST', tax_profile_id: 'tp1', payment_class: 'cash' as const, rate_bp: 1600, tax_minor: t }];
+  it('splits the day by the outbox state: sent = any state but not_required; a credit nets against its kind', () => {
+    const r = buildReport(
+      input({
+        fiscal_authority: 'pra',
+        invoices: [
+          sale({ invoice_id: 's1', total_minor: 116_000, taxes: tax(16_000), fiscal_state: 'acked' }),
+          sale({ invoice_id: 's2', total_minor: 58_000, taxes: tax(8_000), fiscal_state: 'pending' }),
+          sale({ invoice_id: 's3', total_minor: 232_000, taxes: tax(32_000), fiscal_state: 'not_required' }),
+          sale({ invoice_id: 'c1', series: 'credit', total_minor: 58_000, taxes: tax(8_000), fiscal_state: 'not_required', credit_reason_code: 'price_error', ref_invoice_id: 's3' }),
+        ],
+      }),
+    );
+    expect(r.sales.by_fiscal).toEqual({
+      authority: 'PRA',
+      sent: { invoice_count: 2, gross_minor: 174_000, tax_minor: 24_000 },
+      system_only: { invoice_count: 1, gross_minor: 174_000, tax_minor: 24_000 },
+    });
+  });
+  it('no authority and nothing sent → absent (the X / Z stay byte-identical)', () => {
+    const r = buildReport(input({ invoices: [sale({ fiscal_state: 'not_required' })] }));
+    expect('by_fiscal' in r.sales).toBe(false);
+  });
+  it('no authority named → no split even with a sent invoice (the caller names it, FB-3; byte-identical X / Z)', () => {
+    const r = buildReport(input({ invoices: [sale({ fiscal_state: 'acked' })] }));
+    expect('by_fiscal' in r.sales).toBe(false);
+  });
+  // ⚠️ 05 v1.0.101 FB-10 (Reports): earlier days' invoices sent today → the third line, summed; none → no key
+  it('sent_later sums the earlier days\' invoices sent today; none → no sent_later key', () => {
+    const r = buildReport(input({ fiscal_authority: 'pra', invoices: [], fiscal_sent_later: [{ gross_minor: 7_000, tax_minor: 960 }, { gross_minor: 11_600, tax_minor: 1_600 }] }));
+    expect(r.sales.by_fiscal?.sent_later).toEqual({ invoice_count: 2, gross_minor: 18_600, tax_minor: 2_560 });
+    const none = buildReport(input({ fiscal_authority: 'pra', invoices: [], fiscal_sent_later: [] }));
+    expect(none.sales.by_fiscal !== undefined && 'sent_later' in none.sales.by_fiscal).toBe(false);
+  });
+});
+
+// ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2; QA R3-13 (4)): the delivery charge is its own report line —
+// "Delivery charges" under "Net sales (items)", which no longer holds it. Gross is the items too, so "Gross" +
+// "Discounts" = "Net sales (items)" and Net + Delivery charges + service charge + tax + rounding = Total still hold.
+describe('[05 DZ-7, owner D-4 2026-12-21] delivery charges: their own line, out of the item sales', () => {
+  it('Σ the sale invoices\' charge lines (after discount); gross and net are the items only; the total is unchanged', () => {
+    const r = buildReport(
+      input({
+        invoices: [
+          sale({ invoice_id: 's1', subtotal_minor: 110_000, total_minor: 110_000, rounding_minor: 0, taxes: [], delivery_charge_minor: 10_000 }),
+          sale({ invoice_id: 's2', bill_id: 'b2', subtotal_minor: 125_000, discount_minor: 5_000, total_minor: 120_000, rounding_minor: 0, taxes: [], delivery_charge_minor: 25_000, discount: { reason_code: 'regular_customer', requester_staff_id: 's1', approver_staff_id: null } }),
+          sale({ invoice_id: 's3', bill_id: 'b3', subtotal_minor: 50_000, total_minor: 50_000, rounding_minor: 0, taxes: [] }),
+          // a credit's charge never moves the sales lines (R-83 (1): sale series only)
+          sale({ invoice_id: 'c1', series: 'credit', bill_id: 'b1', subtotal_minor: 110_000, total_minor: 110_000, rounding_minor: 0, taxes: [], delivery_charge_minor: 10_000, credit_reason_code: 'delivery_cancelled' }),
+        ],
+      }),
+    );
+    expect(r.sales.delivery_charge_minor).toBe(35_000);
+    expect(r.sales.gross_minor).toBe(285_000 - 35_000);
+    expect(r.sales.net_minor).toBe(250_000 - 5_000);
+    expect(r.sales.total_minor).toBe(280_000);
+    expect(r.sales.net_minor + r.sales.delivery_charge_minor! + r.sales.service_charge_minor + r.sales.rounding_minor).toBe(r.sales.total_minor);
+  });
+  it('no charge line in the day → no delivery_charge_minor key; gross and net as before (byte-identical X / Z)', () => {
+    const r = buildReport(input({ invoices: [sale(), sale({ invoice_id: 's2', delivery_charge_minor: 0 })] }));
+    expect('delivery_charge_minor' in r.sales).toBe(false);
+    expect(r.sales.gross_minor).toBe(1_142_000);
+    expect(r.sales.net_minor).toBe(1_142_000);
+  });
+});
+
+// ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21, option B; QA R3-08 (c)): a return's return-voids stay out of the Voids line;
+// the return shows on its own Returns line — count, amount refunded, approving manager(s).
+describe('[05 v1.0.103 D-19, owner D-19 2026-12-21] return-voids out of Voids; a Returns line', () => {
+  it('a return_void void is left out of voids (count and value); its comp given up stays in Voided comps', () => {
+    const r = buildReport(
+      input({
+        voids: [
+          { disposition: 'wastage', units: 2, refund_minor: 50_000 },
+          { disposition: 'wastage', units: 1, refund_minor: 0, return_void: true },
+          { disposition: 'none', units: 1, refund_minor: 0, comp_voided_minor: 3_000, return_void: true },
+        ],
+      }),
+    );
+    expect(r.voids).toEqual([{ disposition: 'wastage', count: 2, value_minor: 50_000 }]);
+    expect(r.comps.voided_minor).toBe(3_000);
+  });
+  it('return credits with their approver → returns { count, value_minor, approvers by id }; a reopen credit is not a return', () => {
+    const r = buildReport(
+      input({
+        invoices: [
+          sale(),
+          sale({ invoice_id: 'c1', series: 'credit', total_minor: 65_000, credit_reason_code: 'delivery_cancelled', return_approver_staff_id: 'mgr-b' }),
+          sale({ invoice_id: 'c2', series: 'credit', total_minor: 20_000, credit_reason_code: 'wrong_item', return_approver_staff_id: 'mgr-a' }),
+          sale({ invoice_id: 'c3', series: 'credit', total_minor: 10_000, credit_reason_code: 'wrong_item', return_approver_staff_id: 'mgr-b' }),
+          sale({ invoice_id: 'c4', series: 'credit', total_minor: 99_000, credit_reason_code: 'wrong_item' }),
+        ],
+      }),
+    );
+    expect(r.returns).toEqual({
+      count: 3,
+      value_minor: 95_000,
+      approvers: [
+        { approver_staff_id: 'mgr-a', count: 1, value_minor: 20_000 },
+        { approver_staff_id: 'mgr-b', count: 2, value_minor: 75_000 },
+      ],
+    });
+  });
+  it('no return credit → no returns key (byte-identical X / Z)', () => {
+    const r = buildReport(input({ invoices: [sale(), sale({ invoice_id: 'c4', series: 'credit', total_minor: 99_000, credit_reason_code: 'wrong_item' })] }));
+    expect('returns' in r).toBe(false);
+  });
+});

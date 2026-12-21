@@ -71,7 +71,9 @@ export type OwnerRoute =
   | { name: 'recipes' }
   | { name: 'recipe_edit'; id: string }
   // 08 v1.4 Part C §8 item 3: Settings → Meal people (tenant-wide, no branch)
-  | { name: 'meal_people' };
+  | { name: 'meal_people' }
+  // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery (per branch)
+  | { name: 'delivery' };
 
 const FIXED: Record<string, OwnerRoute> = {
   '/staff': { name: 'staff' },
@@ -88,6 +90,7 @@ const FIXED: Record<string, OwnerRoute> = {
   '/deals': { name: 'deals' },
   '/recipes': { name: 'recipes' },
   '/meal-people': { name: 'meal_people' },
+  '/delivery': { name: 'delivery' },
 };
 
 // 01b §8, B05: while the owner must change the password every view redirects to #/account/password.

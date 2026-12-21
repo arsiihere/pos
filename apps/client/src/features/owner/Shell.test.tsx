@@ -81,6 +81,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       'People',
       'Branches and settings [3]',
       'Billing',
+      'Delivery', // ⚠️ 12 v1.4 §11 task 2b
       'Meal people', // ⚠️ 08c v1.1 (01a row A-1; 08 Part C §8 item 3)
     ]);
     expect(nav.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe('#/staff');
@@ -118,6 +119,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       'لوگ',
       'برانچیں اور سیٹنگ [3]',
       'بلنگ',
+      'ڈیلیوری', // ⚠️ 12 v1.4 §11 task 2b
       'کھانے والے لوگ', // ⚠️ 08c v1.1 §8 item 3 (draft Urdu, 08c/urdu-todo.md)
     ]);
     expect(nav.querySelector('.pos-sidenav__foot a')?.textContent).toBe('پاس ورڈ بدلیں');
@@ -159,6 +161,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       '#/staff',
       '#/branches',
       '#/billing',
+      '#/delivery', // ⚠️ 12 v1.4 §11 task 2b
       '#/meal-people', // ⚠️ 08c v1.1 §8 item 3
     ]);
     expect(nav.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe('#/staff');

@@ -180,7 +180,8 @@ export type ServiceChargeScope = (typeof SERVICE_CHARGE_SCOPES)[number];
 export const SERVICE_CHARGE_SCOPE_ABSENT: ServiceChargeScope = 'every_bill';
 /** ⚠️ 05 v1.0.67 SM-1: the rate a new bill of `order_type` opens with under the setting (0 = none). 0 statements. */
 export function serviceChargeRateFor(sc: { on: boolean; rate_bp: number; scope: ServiceChargeScope }, order_type: string): number {
-  if (!sc.on) return 0;
+  // ⚠️ Changed by 12 v1.4 (row BL-7, owner 12-Q32): a delivery bill never opens with a rule service charge, any scope.
+  if (!sc.on || order_type === 'delivery') return 0;
   return sc.scope === 'dine_in' && order_type !== 'dine_in' ? 0 : sc.rate_bp;
 }
 
@@ -431,8 +432,8 @@ export function defaultBillingSettings(tenant: { currency_code: string; currency
       default_pos_id: null,
       device_pos_ids: [],
       integration_status: 'integrated',
-      // Q17: delivery is not fiscalized by default
-      fiscalize_by_order_type: { dine_in: true, takeaway: true, parking: true, delivery: false },
+      // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-5; was Q17 false): a new doc fiscalizes delivery; stored docs keep theirs
+      fiscalize_by_order_type: { dine_in: true, takeaway: true, parking: true, delivery: true },
       stuck_after_ms: 1_800_000,
       switched_at: null,
       adapter_settings: {},

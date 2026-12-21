@@ -243,11 +243,12 @@ function ByDate({ view, n }: { view: OwnerSalesView; n: number }) {
 
 function OrderType({ money_ }: { money_: NonNullable<OwnerSalesView['money']> }) {
   const ot = money_.order_type;
-  const total = ot.dine_in.sales_minor + ot.takeaway.sales_minor + ot.parking.sales_minor;
+  const total = ot.dine_in.sales_minor + ot.takeaway.sales_minor + ot.parking.sales_minor + (ot.delivery?.sales_minor ?? 0);
   const types = [
     { key: 'dine_in', label: dt('shell.tab.dine_in'), v: ot.dine_in },
     { key: 'takeaway', label: dt('shell.tab.takeaway'), v: ot.takeaway },
     { key: 'parking', label: dt('shell.tab.parking'), v: ot.parking },
+    { key: 'delivery', label: t('order.delivery'), v: ot.delivery ?? { sales_minor: 0, bills: 0 } }, // ⚠️ 12 v1.6 (owner 2026-12-21, D-2)
   ].filter((x) => x.v.sales_minor !== 0); // Q07-73: a type with Rs 0 over the whole range is hidden
   return (
     <>

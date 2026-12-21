@@ -77,7 +77,7 @@ export function kdsStationBody(db: Database.Database, state: EngineState, statio
 }
 
 /** B3-3: the events that change a line's live units (02b §3.4: units − removed − voided; LineWeightSet re-reads it). */
-const UNIT_CHANGES: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 'LineWeightSet']);
+const UNIT_CHANGES: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 'LineWeightSet', 'LinePriceSet']); // ⚠️ 12 v1.4 Q-1 (f)
 
 /**
  * ⚠️ Changed by v1.0.8 (owner 2026-11-13, Q-47) §6.16: a table move changes the identifier a line shows (02a currentTableOf), so

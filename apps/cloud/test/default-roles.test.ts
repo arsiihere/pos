@@ -69,9 +69,9 @@ describe('default roles', () => {
     expect([...grants('cashier')].sort()).toEqual(
       // 04 B-1 (01b v1.9): + move-item-to-stock, void-item
       // 05 B-2 (01b v1.10): + the billing grants, see #90 below
-      // 01b v1.8.1 Q-23 (H10): + mark-served; 01b v1.13 (owner 2026-11-28 Q7): + boost-order
+      // 01b v1.8.1 Q-23 (H10): + mark-served; 01b v1.13 (owner 2026-11-28 Q7): + boost-order; 13 v1.0 B-1: + edit-customer
       [
-        'apply-comp', 'apply-discount', 'boost-order', 'clean-table', 'close-without-buyer-id', 'manage-own-shift', 'mark-served', 'move-item-to-stock', 'open-cash-drawer',
+        'apply-comp', 'apply-discount', 'boost-order', 'clean-table', 'edit-customer', 'close-without-buyer-id', 'dispatch-delivery', 'settle-rider-cash' /* 12 v1.3 B-1 */, 'manage-own-shift', 'mark-served', 'move-item-to-stock', 'open-cash-drawer',
         'record-petty-cash', 'remove-comp', 'remove-service-charge', 'reopen-bill', 'reprint-ticket', 'set-line-weight', 'take-order',
         'take-payment', 'view-customer-contact', 'void-item',
       ].sort(),
@@ -144,7 +144,8 @@ describe('default roles', () => {
   it('[05 #90] [B-2] [H6-13] Owner holds every permission; Manager every one but manage-roles, skip-blind-count, manage-fiscal-settings', () => {
     expect(grants('owner').sort()).toEqual([...PERMISSIONS].sort());
     expect(DEFAULT_ROLES.find((r) => r.default_key === 'owner')!.grants.every((g) => g.grant_type === 'allowed')).toBe(true);
-    expect(grants('manager').sort()).toEqual(PERMISSIONS.filter((p) => !['manage-roles', 'skip-blind-count', 'manage-fiscal-settings'].includes(p)).sort());
+    // ⚠️ Changed by 13 v1.0 (row B-1; 12 v1.3 B-1, 12-Q26): + deliver-orders
+    expect(grants('manager').sort()).toEqual(PERMISSIONS.filter((p) => !['manage-roles', 'skip-blind-count', 'manage-fiscal-settings', 'deliver-orders'].includes(p)).sort());
     const manager = DEFAULT_ROLES.find((r) => r.default_key === 'manager')!;
     expect(manager.grants.every((g) => g.grant_type === 'allowed')).toBe(true);
     expect(holders('skip-blind-count')).toEqual(['owner']);
@@ -195,7 +196,19 @@ describe('default roles', () => {
       { permission: 'run-pass', grant_type: 'allowed' },
     ]);
     expect([...grants('cook')].sort()).toEqual(['reprint-ticket', 'run-pass']);
-    expect(DEFAULT_ROLES.map((r) => r.default_key)).toEqual(['owner', 'manager', 'cashier', 'order_taker', 'waiter', 'cook', 'pass']);
+    expect(DEFAULT_ROLES.map((r) => r.default_key)).toEqual(['owner', 'manager', 'cashier', 'order_taker', 'waiter', 'cook', 'pass', 'rider']); // ⚠️ 12 v1.3 B-1: + rider
+  });
+
+  it('[12 v1.3 #12, row B-1, R-1] Rider: key rider, 4 h (the roles_idle cap), exactly deliver-orders; no other default holds deliver-orders without dispatch-delivery', () => {
+    const rider = DEFAULT_ROLES.find((r) => r.default_key === 'rider')!;
+    expect(rider).toMatchObject({ default_key: 'rider', name: 'Rider', session_idle_ttl_ms: 14_400_000 });
+    expect(rider.grants).toEqual([{ permission: 'deliver-orders', grant_type: 'allowed' }]);
+    expect(holders('deliver-orders')).toEqual(['owner', 'rider']);
+    expect(holders('dispatch-delivery')).toEqual(['owner', 'manager', 'cashier']);
+    expect(holders('settle-rider-cash')).toEqual(['owner', 'manager', 'cashier']);
+    // a rider = deliver-orders and not dispatch-delivery: only the Rider role
+    const riders = DEFAULT_ROLES.filter((r) => grants(r.default_key).includes('deliver-orders') && !grants(r.default_key).includes('dispatch-delivery'));
+    expect(riders.map((r) => r.default_key)).toEqual(['rider']);
   });
 
   it('[01b #119 seed half] hand-over-unpaid defaults to Owner and Manager only, allowed at branch', () => {

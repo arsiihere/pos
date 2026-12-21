@@ -91,6 +91,39 @@ describe('buildReport → ZReportIssued (05 §6.25, §6.26)', () => {
     expect(payload.success).toBe(true);
   });
 
+  it('[05 v1.0.101 FB-3] a Z with by_fiscal (and sent_later) parses; a stray key is refused', () => {
+    const report = buildReport({ ...FULL, fiscal_authority: 'pra' });
+    expect(report.sales.by_fiscal?.authority).toBe('PRA');
+    expect(ZReportSchema.safeParse(report).success).toBe(true);
+    const later = { ...report, sales: { ...report.sales, by_fiscal: { ...report.sales.by_fiscal!, sent_later: { invoice_count: 1, gross_minor: 1, tax_minor: 0 } } } };
+    expect(ZReportSchema.safeParse(later).success).toBe(true);
+    const stray = { ...report, sales: { ...report.sales, by_fiscal: { ...report.sales.by_fiscal!, extra: 1 } } };
+    expect(ZReportSchema.safeParse(stray).success).toBe(false);
+  });
+
+  // ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4): the delivery charges, an optional key of sales (R29 additive, no version)
+  it('[05 DZ-7] a Z with sales.delivery_charge_minor parses; an older Z without it still parses; a negative one is refused', () => {
+    const report = buildReport({ ...FULL, invoices: FULL.invoices.map((i) => (i.invoice_id === 'inv-s2' ? { ...i, delivery_charge_minor: 10_000 } : i)) });
+    expect(report.sales.delivery_charge_minor).toBe(10_000);
+    const parsed = ZReportSchema.safeParse(report);
+    expect(parsed.error?.issues ?? []).toEqual([]);
+    expect(parsed.data?.sales.delivery_charge_minor).toBe(10_000);
+    expect(ZReportSchema.safeParse(buildReport(FULL)).success).toBe(true);
+    expect(ZReportSchema.safeParse({ ...report, sales: { ...report.sales, delivery_charge_minor: -1 } }).success).toBe(false);
+  });
+
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the Returns line, an optional key of the report (R29 additive, no version)
+  it('[05 v1.0.103 D-19] a Z with returns parses; an older Z without it still parses; a name in it is refused', () => {
+    const credit = { ...FULL.invoices[0]!, invoice_id: 'inv-c9', series: 'credit' as const, total_minor: 65_000, credit_reason_code: 'delivery_cancelled', return_approver_staff_id: 'mgr-1' };
+    const report = buildReport({ ...FULL, invoices: [...FULL.invoices, credit] });
+    expect(report.returns).toEqual({ count: 1, value_minor: 65_000, approvers: [{ approver_staff_id: 'mgr-1', count: 1, value_minor: 65_000 }] });
+    const parsed = ZReportSchema.safeParse(report);
+    expect(parsed.error?.issues ?? []).toEqual([]);
+    expect(parsed.data?.returns?.count).toBe(1);
+    expect(ZReportSchema.safeParse(buildReport(FULL)).success).toBe(true);
+    expect(ZReportSchema.safeParse({ ...report, returns: { ...report.returns!, approvers: [{ ...report.returns!.approvers[0]!, approver_name: 'Imran' }] } }).success).toBe(false);
+  });
+
   it('[H16-5] the strict schema refuses a staff name smuggled into the built report', () => {
     const report = buildReport(FULL);
     const bad = { ...report, shifts: report.shifts.map((s) => ({ ...s, staff_name: 'Bilal' })) };

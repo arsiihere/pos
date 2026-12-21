@@ -75,7 +75,18 @@ describe('[07 v0.9.2 §3.2, A3; T29 fold] clock-hour buckets', () => {
 
   it('order type: sales − credits and bills per type; Σ = Sales', () => {
     const doc = foldOwnerDay(inputs([sale('B1', at(10), 5_000, 'dine_in'), sale('B2', at(11), 3_000, 'takeaway'), sale('B3', at(12), 2_000, 'parking'), credit('B2', at(13), 1_000, false, 'takeaway')]));
-    expect(doc.sums.money.order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 2_000, bills: 1 }, parking: { sales_minor: 2_000, bills: 1 } });
+    expect(doc.sums.money.order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 2_000, bills: 1 }, parking: { sales_minor: 2_000, bills: 1 }, delivery: { sales_minor: 0, bills: 0 } }); // ⚠️ D-2 (owner 2026-12-21): + delivery
+  });
+
+  it('[12 v1.6 (QA) R3-02; owner D-2 2026-12-21] a delivery bill (rider settle) folds: it counts in Sales, Bills, its hour and its own Delivery row', () => {
+    const doc = foldOwnerDay(inputs([sale('B1', at(10), 5_000, 'dine_in'), sale('B2', at(11), 1_520, 'delivery'), credit('B2', at(12), 520, false, 'delivery')]));
+    const { order_type, hours, sales_minor } = doc.sums.money;
+    const bills = hours.reduce((n, b) => n + b.bills, 0);
+    expect(order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 0, bills: 0 }, parking: { sales_minor: 0, bills: 0 }, delivery: { sales_minor: 1_000, bills: 1 } }); // D-2: Σ rows = Sales
+    expect(hours[11]).toEqual({ sales_minor: 1_520, bills: 1 });
+    expect(hours[12]).toEqual({ sales_minor: -520, bills: 0 });
+    expect(hours.reduce((n, b) => n + b.sales_minor, 0)).toBe(sales_minor);
+    expect([sales_minor, bills]).toEqual([6_000, 2]);
   });
 
   it('[v0.9.8 §22 Q-21] a sale a reopen undid (undone) adds no bill; the bill counts once, at its next sale if paid again; Σ order-type bills = Σ hour bills = the report\'s bills', () => {
@@ -91,7 +102,7 @@ describe('[07 v0.9.2 §3.2, A3; T29 fold] clock-hour buckets', () => {
       ]),
     );
     const { order_type, hours } = doc.sums.money;
-    expect(order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 0, bills: 0 }, parking: { sales_minor: 3_200, bills: 1 } });
+    expect(order_type).toEqual({ dine_in: { sales_minor: 5_000, bills: 1 }, takeaway: { sales_minor: 0, bills: 0 }, parking: { sales_minor: 3_200, bills: 1 }, delivery: { sales_minor: 0, bills: 0 } }); // ⚠️ D-2: + delivery
     expect([hours[10]!.bills, hours[11]!.bills, hours[13]!.bills]).toEqual([1, 0, 1]);
     expect(hours.reduce((n, b) => n + b.bills, 0)).toBe(2);
   });
@@ -131,5 +142,16 @@ describe('[Q07-40] money.taxes = the report\'s tax lines 1:1', () => {
     const doc = foldOwnerDay({ ...i, report: { ...i.report, sales: { ...i.report.sales, taxes: lines } } as ReportDocInput });
     expect(doc.sums.money.taxes).toEqual(lines.map(({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor }) => ({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor })));
     expect(doc.sums.money.sale_tax_minor).toBe(175_360 + 16_150 + 2_750);
+  });
+});
+
+// ⚠️ 07 v0.9.13 FB-O1 (05 FB-3, FB-9): the day doc carries the report's by_fiscal split; no authority → absent
+describe('[07 v0.9.13 FB-O1] money.fiscal = the report\'s by_fiscal', () => {
+  it('copies sent / system only / sent later (gross, tax); a report without by_fiscal → no fiscal field', () => {
+    const i = inputs([sale('B1', at(12), 10_000)]);
+    const k = (n: number, g: number, t: number) => ({ invoice_count: n, gross_minor: g, tax_minor: t });
+    i.report = { ...i.report, sales: { ...i.report.sales, by_fiscal: { authority: 'PRA', sent: k(3, 30_000, 4_800), system_only: k(1, 10_000, 1_600), sent_later: k(1, 5_000, 800) } } };
+    expect(foldOwnerDay(i).sums.money.fiscal).toEqual({ authority: 'PRA', sent_gross_minor: 30_000, sent_tax_minor: 4_800, system_only_gross_minor: 10_000, system_only_tax_minor: 1_600, sent_later_gross_minor: 5_000, sent_later_tax_minor: 800 });
+    expect('fiscal' in foldOwnerDay(inputs([sale('B1', at(12), 10_000)])).sums.money).toBe(false);
   });
 });

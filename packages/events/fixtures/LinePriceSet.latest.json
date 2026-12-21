@@ -1,0 +1,20 @@
+{
+  "event_id": "01J000000000000000000D0013",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "order",
+  "stream_id": "01J0000000000000000000O001",
+  "event_type": "LinePriceSet",
+  "payload": {
+    "order_item_id": "01J0000000000000000000L009",
+    "price_minor": 10000,
+    "reason": "manager",
+    "note_id": "01J0000000000000000000N001"
+  }
+}

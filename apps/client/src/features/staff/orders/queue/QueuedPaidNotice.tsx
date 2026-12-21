@@ -15,6 +15,10 @@ import { useShell } from '../../shell/hooks';
 import type { QueueEntry, SubmitOrderPayload } from '../contracts';
 import { queueOf } from './enqueue';
 import { copyPayload } from './QueueLog';
+import type { BranchConfig } from '@pos/events';
+import type { Shell } from '../../shell/hooks';
+import type { Enqueue } from '../../tables/contracts';
+import { refusalText } from '../send/send';
 
 // ⚠️ 02b v1.0.40 S6b-6 (lead 2026-12-02, DESK QA6 R6-2 MAJOR): a round queued offline that the hub refused on sync
 // because the bill the tablet saw was paid meanwhile (409 BILL_NOT_OPEN, S6b-5) is NEVER dropped silently. Whatever
@@ -101,6 +105,28 @@ export function stillRelevant(e: QueueEntry, answer: Pick<SeatingOrdersBody, 'or
   return was.billed_at === undefined || was.billed_at === null || !Number.isFinite(last) || was.billed_at === last;
 }
 
+/**
+ * S6b-6 "Start a new bill on T9": the refused round goes again as a new bill of that seating (fresh ids, no
+ * bill_order_id), live; sent or queued → it leaves the queue log. ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2) no
+ * silent failures): refused, needs the hub or failed → the reason on screen and the round stays (it was discarded with
+ * the answer dropped).
+ */
+export async function startNewBill(
+  o: { enqueue: Enqueue; toasts: Pick<Shell['toasts'], 'show'>; config: BranchConfig | null; utcOffsetMs: number },
+  discard: (entry_id: string) => Promise<void>,
+  e: QueueEntry,
+): Promise<void> {
+  const { bill_order_id: _seen, ...rest } = copyPayload(e.payload as SubmitOrderPayload);
+  void _seen;
+  const r = await o.enqueue('SubmitOrder', rest, { label: e.label, ...(e.table_id === undefined ? {} : { table_id: e.table_id }), ...(e.seating_id === undefined ? {} : { seating_id: e.seating_id }) }).catch(() => null);
+  if (r === null) return o.toasts.show({ text: t('send.failed'), tone: 'warn' });
+  if (r.status === 'refused' || r.status === 'needs_hub') {
+    const outcome = r.status === 'refused' ? { kind: 'refused' as const, error: r.error } : { kind: 'needs_hub' as const };
+    return o.toasts.show({ text: o.config === null ? t('send.failed') : refusalText(o.config, outcome, o.utcOffsetMs), tone: 'warn' });
+  }
+  await discard(e.entry_id).catch(() => undefined); // the round went: its log copy leaves (best effort, as Discard)
+}
+
 /** QA19-33: the table's name and its tile now (the page's map store; null before its first read) */
 function useTileOf(): (table_id: string | undefined) => MapTile | null {
   const shell = useShell();
@@ -129,10 +155,7 @@ export function RefusedRound({ e, kind, tile, drafts }: { e: QueueEntry; kind: '
   // the waiter's choice: the round goes again as a new bill of that seating (fresh ids, no bill_order_id), live
   const newBill = async () => {
     setBusy(true);
-    const { bill_order_id: _seen, ...rest } = copyPayload(e.payload as SubmitOrderPayload);
-    void _seen;
-    await shell.enqueue('SubmitOrder', rest, { label: e.label, ...(e.table_id === undefined ? {} : { table_id: e.table_id }), ...(e.seating_id === undefined ? {} : { seating_id: e.seating_id }) }).catch(() => undefined);
-    await queue.discard(e.entry_id).catch(() => undefined);
+    await startNewBill({ enqueue: shell.enqueue, toasts: shell.toasts, config: shell.config.snapshot(), utcOffsetMs: shell.clock.utcOffsetMs }, (id) => queue.discard(id), e);
     setBusy(false);
   };
   // the table is free: its lines become the table's free-table draft, and the table opens to seat it

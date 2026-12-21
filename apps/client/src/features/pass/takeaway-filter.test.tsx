@@ -7,7 +7,7 @@ import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { createLiveBus } from '../staff/shell/live';
 import type { PointLine, PointOrder, PointViewBody } from './contracts';
 import { passLiveOf } from './live';
-import { ordersFor, typeCounts } from './order-filter';
+import { ordersFor, PASS_FILTERS, typeCounts } from './order-filter';
 import { createTakeawayPromises } from './takeaway-promises';
 import { PassScreen } from './PassScreen';
 
@@ -97,10 +97,24 @@ const cards = () => [...m.container.querySelectorAll('.pc')].map((c) => c.getAtt
 const chip = (label: string) => m.container.querySelector<HTMLButtonElement>(`.pfilter button[data-filter="${label}"]`)!;
 const promises = (rows: Array<[string, number | null]>): HubResult<unknown> => ({ ok: true, data: { orders: rows.map(([order_id, promise_ms]) => ({ order_id, order_type: 'takeaway', promise_ms })) } });
 
+describe('[12 v1.6 (QA, owner 2026-12-21, D-5) R3-01] the Pass Delivery chip', () => {
+  it('a delivery bag counts under Delivery, not Takeaway; the Delivery chip shows only deliveries', () => {
+    const delivery = (order_id: string, placed_at: number): PointOrder => {
+      const identifier = { kind: 'delivery' as const, token: Number(order_id.slice(1)) } as unknown as PointOrder['identifier'];
+      return { order_id, identifier, placed_at, ready: null, lines: [{ ...detail(`${order_id}-L1`, order_id, { identifier, order_type: 'delivery' } as never), stage: 'done', handed_over: false }] };
+    };
+    const orders = [card('O53', 10, 'takeaway'), delivery('D3', 5), delivery('D1', 20)];
+    expect(typeCounts(orders)).toEqual({ dine_in: 0, takeaway: 1, delivery: 2, parking: 0 });
+    expect(ordersFor(orders, 'delivery', new Map()).map((o) => o.order_id)).toEqual(['D3', 'D1']);
+    expect(ordersFor(orders, 'takeaway', new Map()).map((o) => o.order_id)).toEqual(['O53']);
+    expect(PASS_FILTERS).toEqual(['all', 'dine_in', 'takeaway', 'delivery', 'parking']);
+  });
+});
+
 describe('[02b-tk C3-4] Pass takeaway filter', () => {
   it('[03b §6.15] the order type comes from the lines; counts per type; All keeps the oldest-first order', () => {
     const orders = [card('O1', 30, 'parking'), card('O53', 10, 'takeaway'), card('O2', 0, 'dine_in'), card('O54', 20, 'takeaway')];
-    expect(typeCounts(orders)).toEqual({ dine_in: 1, takeaway: 2, parking: 1 });
+    expect(typeCounts(orders)).toEqual({ dine_in: 1, takeaway: 2, delivery: 0, parking: 1 }); // ⚠️ D-5 (owner 2026-12-21): + delivery
     expect(ordersFor(orders, 'all', new Map()).map((o) => o.order_id)).toEqual(['O2', 'O53', 'O54', 'O1']);
     expect(ordersFor(orders, 'dine_in', new Map()).map((o) => o.order_id)).toEqual(['O2']);
     expect(ordersFor(orders, 'parking', new Map()).map((o) => o.order_id)).toEqual(['O1']);
@@ -205,7 +219,7 @@ describe('[02b-tk C3-4] Pass takeaway filter', () => {
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([card('O2', 0, 'dine_in'), card('O53', 10, 'takeaway'), card('O54', 20, 'takeaway', 'cooking'), card('O1', 30, 'parking')]) } });
     show(s.shell);
     await flush();
-    expect([...m.container.querySelectorAll('.pfilter button')].map((b) => b.getAttribute('data-filter'))).toEqual(['all', 'dine_in', 'takeaway', 'parking']);
+    expect([...m.container.querySelectorAll('.pfilter button')].map((b) => b.getAttribute('data-filter'))).toEqual(['all', 'dine_in', 'takeaway', 'delivery', 'parking']); // ⚠️ D-5 (owner 2026-12-21): + Delivery
     expect(chip('all').getAttribute('aria-pressed')).toBe('true');
     expect(chip('takeaway').textContent).toBe('Takeaway2');
     expect(cards()).toEqual(['O2', 'O53', 'O54', 'O1']);

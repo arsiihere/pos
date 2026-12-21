@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import type { BillOrderType } from '../commands/ensure-bill.js';
 import { hubBilling } from '../defaults.js';
+import { finalChoiceOf } from '../fiscal/status.js';
 import { modeNames } from './bill.js';
 import { seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
 import { CLEANED_TABLES_JSON } from '../bill-identifier.js';
@@ -50,6 +51,8 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
        -- whether its money is in the caller's open shift; never the bill's latest payer or total
        (SELECT json_group_array(json_object('invoice_id', i.invoice_id, 'invoice_ref', i.invoice_ref, 'fiscal_number', i.fiscal_number, 'split_no', i.split_no,
                  'total_minor', i.total_minor, 'issued_at', i.issued_at, 'closed_by', i.closed_by,
+                 -- ⚠️ 05 v1.0.103 FB-13c: its outbox state (a Final bill = not_required), inside statement 4 (no new statement)
+                 'fiscal_state', (SELECT f.state FROM fiscal_outbox f WHERE f.invoice_id = i.invoice_id),
                  'mode_ids', json((SELECT json_group_array(x.mode_id) FROM (${invoiceModeIdsSql('i.invoice_id')}) x)), -- ⚠️ 05 v1.0.88 QA24-13: the one rule
                  -- ⚠️ 05 v1.0.81 QA21-5: its receipt queued and no copy of it on paper yet (0); printed or never queued → 1
                  'receipt_printed', CASE WHEN EXISTS (SELECT 1 FROM bill_print_jobs bj WHERE bj.bill_id = i.bill_id AND bj.doc_kind = 'receipt' AND bj.ref_id = i.invoice_id)
@@ -159,6 +162,9 @@ export interface BillsTodayInvoice {
   receipt_not_printed?: true;
   /** ⚠️ 05 v1.0.84 QA22-2 (additive, R29): this receipt's own reprints — the next copy is DUPLICATE #(n + 1), as its paper */
   reprint_count: number;
+  /** ⚠️ 05 v1.0.103 FB-13c (additive, R29): a Final bill not sent to the authority (outbox `not_required`) — the
+   *  "Send to {AUTHORITY}" action; absent once sent (or closed Final with the authority) */
+  system_only?: true;
 }
 
 /** §6.2b one row; `bill_id` null for a projected bill (no `bills` row yet), opened by `seating_id` / `order_id`. */
@@ -247,6 +253,8 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const staffId = ctx.session?.staff_id ?? null;
   const scope = deskScope(ctx.directory, staffId); // the grant before any read (C8)
   const billing = hubBilling(config);
+  // ⚠️ 05 v1.0.103 FB-13c: only where sending is possible (FB-1's availability) is a not_required invoice a Final bill to send
+  const canSend = finalChoiceOf(billing, ctx.now, 'not_granted').available;
   const exponent = billing.jurisdiction.currency_exponent;
   const after = decodeCursor(ctx.page.cursor);
 
@@ -262,7 +270,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const myFloors = staffId === null ? [] : ctx.directory.floorsOf(staffId);
   const methodsOf = (d: DetailRow | undefined) =>
     d === undefined ? [] : (JSON.parse(d.methods) as Array<{ mode_id: string; amount_minor: number }>).map((m) => ({ mode_id: m.mode_id, name: modeName.get(m.mode_id) ?? m.mode_id, amount_minor: m.amount_minor }));
-  type RawInvoice = { invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor: number; issued_at: number; closed_by: string; mode_ids: string[]; mine: number; receipt_printed: number; reprint_count: number; payers: Array<{ staff_id: string; amount: number; mine: number }> };
+  type RawInvoice = { invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor: number; issued_at: number; closed_by: string; mode_ids: string[]; mine: number; receipt_printed: number; reprint_count: number; fiscal_state: string | null; payers: Array<{ staff_id: string; amount: number; mine: number }> };
   const nameOfStaff = (id: string) => ctx.directory.get(id)?.display_name ?? null;
   const invoicesOf = (d: DetailRow | undefined): BillsTodayInvoice[] =>
     d === undefined
@@ -281,6 +289,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
           mine: i.mine === 1,
           ...(i.receipt_printed === 0 ? { receipt_not_printed: true as const } : {}), // ⚠️ 05 v1.0.81 QA21-5
           reprint_count: i.reprint_count, // ⚠️ 05 v1.0.84 QA22-2: per receipt (the paper's DUPLICATE #n − 1)
+          ...(canSend && i.fiscal_state === 'not_required' ? { system_only: true as const } : {}), // ⚠️ 05 v1.0.103 FB-13c
         }));
   const takerOf = (d: DetailRow | undefined) => (d?.taken_by == null ? null : (ctx.directory.get(d.taken_by)?.display_name ?? null));
   const refsOf = (invoices: readonly BillsTodayInvoice[]) => invoices.flatMap((i) => [i.invoice_ref, ...(i.fiscal_number === null ? [] : [i.fiscal_number])]);

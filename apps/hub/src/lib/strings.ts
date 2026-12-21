@@ -116,6 +116,7 @@ export const EN = {
   'screen.cashier': 'Cash desk',
   'screen.pass': 'Pass',
   'screen.manager': 'Manager tools',
+  'screen.delivery': 'Delivery', // ⚠️ 12 v1.4 (05a v1.0.15 row S-1)
   'screen.inventory': 'Inventory', // ⚠️ 05a v1.0.14 HA-8 (QA27 #5): the 7th key had no label, so t() fell back to "Something went wrong"
   'devices.access_everyone': 'Everyone',
   'devices.access_listed': 'Only {names}',
@@ -222,6 +223,7 @@ export const EN = {
   'admin.nav_food_cost': 'Food cost',
   // 07 §7.4, §8 (handoff strings-table): the Owner view entry, its sync status line and Reset owner sync
   'admin.nav_owner_view': 'Owner view',
+  'admin.nav_customers_backfill': 'Backfill customers', // 13 row H-2
   'admin.owner_sync': 'Owner sync',
   'admin.owner_sync.ok': 'Up to date · {n} min ago',
   'admin.owner_sync.offline': 'Offline since {t}',
@@ -356,6 +358,9 @@ export const EN = {
   'notfound.body': 'Check the address, or go to one of these.',
   'notfound.admin': 'Hub admin',
   'notfound.staff': 'Staff screens',
+  'hostrefused.title': 'The hub does not accept this address',
+  'hostrefused.body': "This screen is using an address the hub does not accept. The hub's address may have changed.",
+  'hostrefused.ask': "Ask a manager for the hub's address and open this screen with it.",
   // 00 v1.21 HP-5, 05a v1.0.14 HA-3 (QA28 #75)
   'admin.ended_idle': 'Your admin session ended after {n} min without use. Sign in again with your PIN.',
   'admin.ended_signed_out': 'You were signed out of hub admin. Sign in again with your PIN.',
@@ -600,6 +605,7 @@ export const UR: Partial<Record<StringKey, string>> = {
   'admin.nav_food_cost': 'کھانے کی لاگت',
   // 07 §7.4, §8
   'admin.nav_owner_view': 'مالک کا منظر',
+  'admin.nav_customers_backfill': 'کسٹمرز بیک فِل', // 13 row H-2
   'admin.owner_sync': 'مالک سے ہم آہنگی',
   'admin.owner_sync.ok': 'تازہ ترین · {n} منٹ پہلے',
   'admin.owner_sync.offline': '{t} سے آف لائن',
@@ -636,6 +642,9 @@ export const UR: Partial<Record<StringKey, string>> = {
   'notfound.body': 'پتا چیک کریں، یا ان میں سے کسی پر جائیں۔',
   'notfound.admin': 'ہب ایڈمن',
   'notfound.staff': 'اسٹاف اسکرینیں',
+  'hostrefused.title': 'یہ پتا ہب قبول نہیں کرتا',
+  'hostrefused.body': 'یہ اسکرین ایسا پتا استعمال کر رہی ہے جو ہب قبول نہیں کرتا۔ ہو سکتا ہے ہب کا پتا بدل گیا ہو۔',
+  'hostrefused.ask': 'مینیجر سے ہب کا پتا پوچھیں اور یہ اسکرین اسی پتے سے کھولیں۔',
   // 00 v1.21 HP-5, 05a v1.0.14 HA-3 (QA28 #75) — Urdu draft, needs native review
   'admin.ended_idle': 'آپ کا ایڈمن سیشن {n} منٹ استعمال نہ ہونے پر ختم ہو گیا۔ اپنے PIN سے دوبارہ سائن اِن کریں۔',
   'admin.ended_signed_out': 'آپ ہب ایڈمن سے سائن آؤٹ ہو گئے۔ اپنے PIN سے دوبارہ سائن اِن کریں۔',

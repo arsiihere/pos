@@ -1,7 +1,8 @@
 import type { ReportDocInput } from '@pos/domain';
 import { withShortDate } from '../../i18n/token-label';
+import { riderMoneyLines } from './rider-lines';
 import { defaultBillingSettings } from '@pos/events';
-import { BILL_REOPEN_REASONS_READ, currencyExponent, reportRoundingShown } from '@pos/domain';
+import { BILL_REOPEN_REASONS_READ, currencyExponent, reportRoundingShown, RETURN_REASONS } from '@pos/domain';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
@@ -13,7 +14,7 @@ import { billText } from '../audit/labels';
 import { useShell } from '../staff/shell/hooks';
 import { billingApi } from './api';
 import type { ZPrintView, ZReportView } from './contracts';
-import { billingErrorKey, RETURN_REASON_CODES, returnReasonKey } from './errors';
+import { billingErrorKey, returnReasonKey } from './errors';
 import { BIco } from './icons';
 import { durationText, rateText, wholeAmount, wholeMoney } from './money';
 
@@ -324,11 +325,12 @@ function useDiscountLabels(code: string): Map<string, string> {
 // ⚠️ 05 v1.0.41 DB-28: + payment_not_received; ⚠️ 05 v1.0.50 S5: retired, still read on an old day (R29)
 const CREDIT_REASONS = new Set<string>(BILL_REOPEN_REASONS_READ);
 // ⚠️ 05 v1.0.41 DB-31, DB-12: a return's partial credit counts under its return reason (RETURN_REASONS)
-const RETURN_REASON_SET = new Set<string>(RETURN_REASON_CODES);
+// ⚠️ 12 v1.6 (QA) R3-13 (5): every return reason, the delivery ones too (the desk sheet's RETURN_REASON_CODES leaves them out)
+const RETURN_REASON_SET = new Set<string>(RETURN_REASONS);
 /** A credit's reason as staff read it: a reopen reason, else a return reason, else the hub's code as is. */
 function creditReasonText(code: string): string {
   if (CREDIT_REASONS.has(code)) return t(`billing.report.credit_reason.${code}` as MessageKey);
-  if (RETURN_REASON_SET.has(code)) return t(returnReasonKey(code as (typeof RETURN_REASON_CODES)[number]));
+  if (RETURN_REASON_SET.has(code)) return t(returnReasonKey(code as (typeof RETURN_REASONS)[number]));
   return code;
 }
 const VOID_KEYS: Record<string, MessageKey> = {
@@ -426,6 +428,8 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             ))}
             {/* ⚠️ 05 v1.0.70 QA12-10: Net sales (items) — the items after discount — then the service charge (order only) */}
             <Row cls="b" k={t('billing.report.net_sales')} v={amt(r.sales.net_minor)} />
+            {/* ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2): delivery charges their own row, as on the paper */}
+            {(r.sales.delivery_charge_minor ?? 0) !== 0 && <Row k={t('billing.report.delivery_charges')} v={amt(r.sales.delivery_charge_minor!)} />}
             <Row k={t('billing.report.service_charge')} v={amt(r.sales.service_charge_minor)} />
             {/* R-83 (2): one row per (key, rate, label), never merged */}
             {r.sales.taxes.map((x) => (
@@ -439,6 +443,15 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               <Row key={c.reason_code} cls="ind" k={`${creditReasonText(c.reason_code)} · ${c.count}`} v={neg(c.value_minor)} />
             ))}
             {r.full_refunds.count > 0 && <Row cls="ind" k={fill(t('billing.report.full_refunds'), { count: String(r.full_refunds.count) })} v={neg(r.full_refunds.value_minor)} />}
+            {/* ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line, by approving manager (absent: none) */}
+            {r.returns !== undefined && (
+              <>
+                <Row k={<span data-returns>{fill(t('billing.report.returns'), { count: String(r.returns.count) })}</span>} v={neg(r.returns.value_minor)} />
+                {r.returns.approvers.map((a) => (
+                  <Row key={`ret${a.approver_staff_id}`} cls="ind" k={fill(t('billing.report.returns_by'), { name: name(a.approver_staff_id), count: String(a.count) })} v={neg(a.value_minor)} />
+                ))}
+              </>
+            )}
             <Row cls="b" k={t('billing.report.net_after_credits')} v={amt(r.net_after_credits_minor)} />
           </Card>
         </div>
@@ -630,6 +643,29 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               />
             )}
           </Card>
+          {/* ⚠️ 12 v1.6 (QA) R3-13 (2): the paper's RIDERS and DELIVERY OPEN (05 v1.0.102 DZ-4) on the screen too, as QA18-9;
+              zero lines left out, an empty section not shown; "change money", never "float" on screen (R5-49) */}
+          {r.delivery !== undefined && r.delivery.riders.length > 0 && (
+            <Card title={t('billing.report.riders')} icon="cash">
+              {r.delivery.riders.map((x) => (
+                <Fragment key={x.rider_staff_id}>
+                  <Row cls="b" k={name(x.rider_staff_id)} />
+                  {riderMoneyLines(x).map((l) => (
+                    <Row key={l.key} cls="ind" k={t(l.key)} v={amt(l.minor)} />
+                  ))}
+                  <Row cls="ind" k={fill(t('billing.report.rider.trips'), { trips: String(x.trips), delivered: String(x.delivered), back: String(x.came_back) })} />
+                  {x.avg_delivered_minutes !== null && <Row cls="ind" k={t('billing.report.rider.avg')} v={fill(t('billing.report.rider.minutes'), { n: String(x.avg_delivered_minutes) })} />}
+                </Fragment>
+              ))}
+            </Card>
+          )}
+          {r.delivery !== undefined && deliveryOpenRows(r.delivery.open).length > 0 && (
+            <Card title={t('billing.report.delivery_open')} icon="clock">
+              {deliveryOpenRows(r.delivery.open).map((x, i) => (
+                <Row key={i} k={x.kind === 'count' ? fill(t(x.key), { n: String(x.count) }) : fill(t(x.key), { name: name(x.rider), at: x.at })} v={amt(x.amount_minor)} />
+              ))}
+            </Card>
+          )}
           {/* ⚠️ 05 v1.0.79 QA18-9: the paper's WALLETS TO VERIFY on the screen too (desk Reports, the phone's Closed days):
               the day's own first, then those still open from an earlier day ("from 18 Nov", or its DR number) */}
           {(r.unverified?.entries ?? []).length > 0 && (
@@ -651,6 +687,19 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
       </div>
     </>
   );
+}
+
+type OpenRow = { kind: 'count'; key: MessageKey; count: number; amount_minor: number } | { kind: 'rider'; key: MessageKey; rider: string; at: string; amount_minor: number };
+/** ⚠️ 12 v1.6 (QA) R3-13 (2): DELIVERY OPEN as the paper's `deliveryLines` (05 DZ-4), in its order, empty parts left out */
+function deliveryOpenRows(o: NonNullable<ReportDocInput['delivery']>['open']): OpenRow[] {
+  const count = (key: MessageKey, c: { count: number; amount_minor: number }): OpenRow[] => (c.count === 0 ? [] : [{ kind: 'count', key, count: c.count, amount_minor: c.amount_minor }]);
+  return [
+    ...count('billing.report.open.paid_out', o.paid_out),
+    ...count('billing.report.open.refunds_owed', o.refunds_owed),
+    ...count('billing.report.open.money_held', o.money_held),
+    ...o.floats.map((f): OpenRow => ({ kind: 'rider', key: 'billing.report.open.float', rider: f.rider_staff_id, at: fill(t('billing.report.rider.minutes'), { n: String(f.age_minutes) }), amount_minor: f.amount_minor })),
+    ...o.receivables.map((x): OpenRow => ({ kind: 'rider', key: 'billing.report.open.owed', rider: x.rider_staff_id, at: shortDate(x.from_business_date), amount_minor: x.amount_minor })),
+  ];
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

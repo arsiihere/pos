@@ -17,6 +17,7 @@ import { FloorsView } from './floors/FloorsView';
 import { GuardProvider, useLeave } from './guard';
 import { LoginView } from './login/LoginView';
 import { MealPeopleView } from './meal-people/MealPeopleView';
+import { DeliveryView } from './delivery/DeliveryView';
 import { MenuView } from './menu/MenuView';
 import { Shell } from './Shell';
 import { SizeGroupForm } from './size-groups/SizeGroupForm';
@@ -166,7 +167,7 @@ function Routes({
       </Shell>
     );
   }
-  const ownerNeedsBranch = owner?.name === 'teams' || owner?.name === 'stock_counting' || owner?.name === 'billing';
+  const ownerNeedsBranch = owner?.name === 'teams' || owner?.name === 'stock_counting' || owner?.name === 'billing' || owner?.name === 'delivery';
   const needsBranch = route === '/floors' || route === '/stations' || route === '/points' || ownerNeedsBranch;
   if (owner !== null && (!ownerNeedsBranch || branchId !== null)) {
     return (
@@ -189,6 +190,10 @@ function Routes({
         )}
         {owner.name === 'billing' && branchId !== null && (
           <BillingView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />
+        )}
+        {/* ⚠️ 12 v1.4 §11 task 2b: delivery settings, areas and charge rules of the picked branch */}
+        {owner.name === 'delivery' && branchId !== null && (
+          <DeliveryView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />
         )}
         {owner.name === 'size_groups' && <SizeGroupList api={api} />}
         {owner.name === 'size_group_edit' && <SizeGroupForm key={owner.id} api={api} groupId={owner.id} />}

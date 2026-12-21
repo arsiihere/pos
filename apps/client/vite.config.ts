@@ -17,6 +17,8 @@ const ENTRIES: Record<string, string> = {
   'admin-food-cost': '/admin/food-cost/',
   // 07 v0.9.3 §8 (A4): the hub owner page
   'admin-owner': '/admin/owner/',
+  // 13 v1.1 row H-2 (00 HPA): the hub admin Backfill customers page
+  'admin-customers': '/admin/customers/backfill/',
 };
 
 export default defineConfig(({ mode }) => {

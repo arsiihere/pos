@@ -23,7 +23,6 @@ import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
 import { BILL_IDENTIFIER_JSON, billIdentifierOf, tableNamesOf } from '../bill-identifier.js';
-import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, RemovePaymentValues } from '../kinds/values.js';
 import {
@@ -47,6 +46,7 @@ import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { firePaidStep } from '../unsent.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { requireDeliveryNotFrozen } from '../delivery-locks.js';
 import { BILL_HOLD_JSON, holdFrames, liveHold, parseHold, requireHoldFree, takeHold } from '../hold.js';
 import { deskPaymentFacts, normalizedReference } from './payment-desk.js';
 
@@ -119,6 +119,16 @@ function notOpen(head: Pick<BillHead, 'bill_id' | 'absorbed' | 'state'>, splitCl
   return billNotOpen(head.bill_id, head.absorbed ? 'absorbed' : splitClosed ? 'closed' : head.state, closer);
 }
 
+/**
+ * ⚠️ Changed by 12 v1.6 S-4, S-5, S-12 (05 v1.0.100 BL-4, BL-2, D5-m12 b): how 12 #8 `SettleRider` runs the payment of
+ * one unpaid key inside its transaction — `settle`: no delivery freeze (a DELIVERED key is paid only here, CH-5) and no
+ * desk hold taken (another device's live hold still refuses); `collected_by_staff_id`: the rider who brought the money.
+ */
+export interface AddPaymentInnerOpts {
+  settle?: boolean;
+  collected_by_staff_id?: string;
+}
+
 export const AddPayment = defineCommand({
   commandType: 'AddPayment',
   payloadSchema: AddPaymentPayload,
@@ -126,6 +136,12 @@ export const AddPayment = defineCommand({
   permission: 'take-payment',
   hashOmit: ['reference'],
   handle(ctx, p) {
+    return addPaymentInTx(ctx, p);
+  },
+});
+
+/** ⚠️ Changed by 12 v1.6 (05 v1.0.100 BL-4): `AddPayment`'s handler, also run by 12 #8 inside its transaction. */
+export function addPaymentInTx(ctx: CommandCtx, p: AddPaymentPayload, opts: AddPaymentInnerOpts = {}) {
     const staff_id = ctx.actor.staffId;
     if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
     const { head, events, created, hold } = ensureBill(ctx, p.bill_ref); // 1
@@ -133,6 +149,7 @@ export const AddPayment = defineCommand({
     // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
     if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
     if (head.absorbed) throw notOpen(head, false);
+    if (opts.settle !== true) requireDeliveryNotFrozen(db, head.bill_key, { desk_payment: true }); // ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-1 (b), 12 CH-5): the delivery freeze
     const bill_id = head.bill_id as string;
     const config = branchConfig();
     if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
@@ -154,14 +171,10 @@ export const AddPayment = defineCommand({
       throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'tendered_minor', message: 'tendered only on a cash in' }] });
     }
 
-    // H8-3 / R-46: a split that will be fiscalized takes only a mode with a code for the branch's adapter
-    const adapter_key = billing.jurisdiction.adapter_key;
-    const f = billing.settings.fiscal;
+    // ⚠️ Changed by 05 v1.0.101 (row FB-11, owner 05-Q4 2026-12-20): H7-4's refusal of a mode with no authority code at
+    // a fiscal branch is lifted — the check moves to the close (FB-1: "Final with PRA" refuses PAYMENT_MODE_NOT_FISCAL,
+    // "Final bill" closes it) and to FiscalizeLater (FB-10)
     const now = ctx.clock.branchNow();
-    const fiscalized = adapter_key !== NONE_ADAPTER_KEY && f.fiscalize_by_order_type[head.order_type] && (f.switched_at === null || now >= Date.parse(f.switched_at));
-    if (fiscalized && !mode.authority_codes.some((c) => c.adapter_key === adapter_key)) {
-      throw new DomainError('PAYMENT_MODE_NOT_FISCAL', { mode_id: mode.mode_id, adapter_key });
-    }
     // ⚠️ 05 v1.0.41 DB-3 / DB-4 (payment-desk.ts): the reference trimmed (upper-cased on a card mode) and held to its
     // pattern after PAYMENT_REFERENCE_REQUIRED; the To verify state. ⚠️ 05 v1.0.50 S1: no card machine (and no
     // "card on the machine" refusal) any more — a card method's own pattern is the whole card rule
@@ -264,6 +277,8 @@ export const AddPayment = defineCommand({
         shift_id,
         ...(desk.verify_state === null ? {} : { verify_state: desk.verify_state }),
         tax_rate_bp: part.tax_rate_bp,
+        // ⚠️ 12 v1.6 S-4 (05 BL-2): the rider who collected it (the settle only)
+        ...(opts.collected_by_staff_id === undefined ? {} : { collected_by_staff_id: opts.collected_by_staff_id }),
       });
       if (reference !== undefined) db.prepare('INSERT INTO payment_references (payment_id, reference) VALUES (?, ?)').run(id, reference); // 7
       events.push(draftOf(PaymentAdded, { stream_type: 'bill', stream_id: bill_id, payload, occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId }));
@@ -286,7 +301,8 @@ export const AddPayment = defineCommand({
       // ⚠️ 05 v1.0.50 S2 (5): the caller holds the bill from here (the implicit start: + 1 when it held none; never on a
       // payment that closes the bill empty)
       // ⚠️ 05 v1.0.52 QA4-1 (R4-1): a new holder is pushed live (the `bill_hold` frame), as StartPaying's
-      if (takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now }, hold).changed) ctx.tx.onCommit(() => holdFrames([bill_id]));
+      // ⚠️ Changed by 12 v1.6 S-5 (D5-m12 b): the rider settle takes no desk hold
+      if (opts.settle !== true && takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now }, hold).changed) ctx.tx.onCommit(() => holdFrames([bill_id]));
     }
     return {
       events,
@@ -307,8 +323,7 @@ export const AddPayment = defineCommand({
         ...(closedEmpty ? { bill_closed: true as const } : {}),
       },
     };
-  },
-});
+}
 
 function splitOf(r: ComputeBillResult, split_no: number): ComputeBillResult['splits'][number] {
   const s = r.splits.find((x) => x.split_no === split_no);
@@ -346,6 +361,8 @@ interface PaymentOfRow {
   shift_id: string;
   added_at: number;
   removed_at: number | null;
+  /** ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-1 (b)): the bill's key (`delivery:` + root for a delivery) */
+  bill_key: string | null;
   /** ⚠️ 05 v1.0.58 QA6-12: the shift's business date and the bill's identifier facts (BILL_IDENTIFIER_JSON) */
   shift_day: string | null;
   ident_json: string | null;
@@ -373,7 +390,7 @@ interface PaymentOfRow {
 const PAYMENT_OF = `
 SELECT p.payment_id, p.bill_id, p.split_no, p.mode_id, p.payment_class, p.direction, p.amount_minor, p.tendered_minor,
        p.taken_by_staff_id, p.shift_id, p.added_at, p.removed_at,
-       b.state AS bill_state, b.absorbed_into, b.reopen_count, b.scope,
+       b.state AS bill_state, b.absorbed_into, b.reopen_count, b.scope, b.table_key AS bill_key,
        s.state AS split_state, sh.state AS shift_state,
        st.seating_id AS s_id, st.state AS s_state, st.holder_staff_id AS s_holder, st.primary_table_id AS s_primary_table_id,
        st.bill_requested_at AS s_bill_requested_at, st.opened_at AS s_opened_at,
@@ -467,6 +484,7 @@ export const RemovePayment = defineCommand({
     // ⚠️ 05 v1.0.54 QA5-7 (R5-7): someone else's payment is never a silent 403 — the ask goes on as DG-5's manager
     // request below (holders of close-shift-for-others approve); `not_own_payment` is no longer returned
     const row = requireRemovable(found, p.payment_id);
+    requireDeliveryNotFrozen(db, row.bill_key); // ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-1 (b), 12 CH-5): the delivery freeze
 
     // C8: the scope last
     const config = branchConfig();
@@ -533,6 +551,7 @@ export function applyRemovePayment(ctx: AlertApplyCtx<RemovePaymentValues, BillR
   const requester = ctx.alert.requester_staff_id;
   if (requester === null) throw new Error(`remove_payment ${ctx.alert.alert_id}: a request always has a requester`);
   const row = requireRemovable(ctx.tx.db.prepare(PAYMENT_OF).get(v.payment_id) as PaymentOfRow | undefined, v.payment_id); // 1
+  requireDeliveryNotFrozen(ctx.tx.db, row.bill_key); // ⚠️ Changed by 12 v1.4 (05 v1.0.99 BL-1 (b), 12 CH-5): the delivery freeze (refused at apply; the request stays open)
   return [removedDraft(ctx, row, { reason_code: v.reason_code, has_note: v.has_note }, { actor: requester, approver: answer.answerer_staff_id, alert_id: ctx.alert.alert_id })];
 }
 

@@ -45,6 +45,11 @@ describe('errors', () => {
     expect(statusOf('PAYLOAD_TOO_LARGE')).toBe(413);
   });
 
+  // ⚠️ 12 v1.6 (owner D-18 + 09:31 answer 1, 2026-12-21; QA R3-22): the device's own refusal while it runs an old build —
+  // client-only (never sent on the wire), registered like every code; 426 as its sibling CLIENT_UPGRADE_REQUIRED
+  it('[12 v1.6 D-18; F v1.21 §6.2] registers CLIENT_RELOAD_REQUIRED (426), the stale page refusing a command', () => {
+    expect(ErrorCatalogue).toHaveProperty('CLIENT_RELOAD_REQUIRED', { status: 426 });
+  });
   it('[10 §9; F v1.21 F-5 §6.2] registers the hub appliance codes: four 409s, USB_NOT_SUPPORTED_ON_HOST 422 and RESTORE_CONFIRMATION_REQUIRED 422', () => {
     const expected: Record<string, number> = {
       KEY_CARD_NOT_PRINTED: 409,
@@ -401,5 +406,64 @@ describe('[05 §9] billing codes', () => {
     expect(statusOf('DEVICE_ACCESS_DENIED')).toBe(403);
     expect(statusOf('DEVICE_ACCESS_SELF')).toBe(422);
     expect(statusOf('DEVICE_NOT_OWNED')).toBe(403);
+  });
+});
+
+describe('[13 v1.0 §9] customer codes', () => {
+  it('[13 v1.0 §9, Foundation v1.22 §6.2] each customer code has its status', () => {
+    const expected: Record<string, number> = {
+      CUSTOMER_NOT_FOUND: 404,
+      CUSTOMER_ALREADY_EXISTS: 409,
+      CUSTOMER_PHONE_TAKEN: 409,
+      CUSTOMER_PHONE_LIMIT: 409,
+      CUSTOMER_PHONE_NOT_FOUND: 404,
+      CUSTOMER_LAST_PHONE: 409,
+      CUSTOMER_ADDRESS_NOT_FOUND: 404,
+      CUSTOMER_ADDRESS_EXISTS: 409,
+      CUSTOMER_ADDRESS_LIMIT: 409,
+      CUSTOMER_ORDER_MISMATCH: 422,
+      CUSTOMER_BLACKLIST_ENTRY_EXISTS: 409,
+      CUSTOMER_ARCHIVED: 409,
+      CUSTOMER_TAG_INVALID: 422,
+      CUSTOMER_TAG_LIMIT: 409,
+    };
+    for (const [code, status] of Object.entries(expected)) {
+      expect(ErrorCatalogue, code).toHaveProperty(code, { status });
+    }
+  });
+});
+
+describe('[12 v1.3 §9] delivery codes', () => {
+  it('[12 v1.3 §9, Foundation v1.22 §6.2] each delivery code has its status', () => {
+    const expected: Record<string, number> = {
+      DELIVERY_DISABLED: 409,
+      DELIVERY_AREA_INVALID: 422,
+      DELIVERY_PREPAID_ONLY: 409,
+      DELIVERY_PREPAID_UNAVAILABLE: 409,
+      DELIVERY_CHARGE_TAX_CLASS_REQUIRED: 422,
+      DELIVERY_NOT_DISPATCHABLE: 409,
+      RIDER_INVALID: 422,
+      DELIVERY_NOT_OUT: 409,
+      DELIVERY_STATE_CHANGED: 409,
+      DELIVERY_NOT_EDITABLE: 409,
+      ORDER_NOT_DELIVERY: 422,
+      DELIVERY_CHARGE_LOCKED: 409,
+      DELIVERY_BILL_FROZEN: 409,
+      DELIVERY_PERMIT_PENDING: 409,
+      DELIVERY_PERMIT_INVALID: 409,
+      DELIVERY_NOT_SETTLEABLE: 409,
+      TRIP_FLOAT_NOT_OPEN: 409,
+      FLOAT_NEEDS_DRAWER_SHIFT: 409,
+      DELIVERY_SETTLE_PENDING: 409,
+      RIDER_SHORT_APPROVAL_STALE: 409,
+      RIDER_RECEIVABLE_EXCEEDED: 409,
+      RIDER_RECEIVABLE_CLOSED: 409,
+      TRIP_ALREADY_EXISTS: 409,
+      SETTLEMENT_ALREADY_EXISTS: 409,
+      PAYMENT_MODE_INVALID: 422, // 12 v1.4 S-4 (task 10)
+    };
+    for (const [code, status] of Object.entries(expected)) {
+      expect(ErrorCatalogue, code).toHaveProperty(code, { status });
+    }
   });
 });

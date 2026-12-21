@@ -6,7 +6,9 @@ export type Identifier =
   // "T4 + T5", "Family 2"; ⚠️ 03b v1.0.27 KQ12-1: `cleared` = the table was marked clean with this food not served
   | { kind: 'table'; label: string; cleared?: boolean }
   | { kind: 'token'; token: number; date: string | null }
-  | { kind: 'parking'; car_number: string; car_type: 'sedan' | 'mini' | 'large' };
+  | { kind: 'parking'; car_number: string; car_type: 'sedan' | 'mini' | 'large' }
+  // ⚠️ Changed by 12 v1.3 (row ID-1): a delivery order, "D12" (tokens are counted per order type)
+  | { kind: 'delivery'; token: number; date: string | null };
 
 export interface LineDetail {
   order_item_id: string;
@@ -14,7 +16,8 @@ export interface LineDetail {
   station_id: string;
   point_id: string;
   identifier: Identifier;
-  order_type: 'dine_in' | 'takeaway' | 'parking';
+  // ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (m), D3-m39): + delivery on the wire
+  order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery';
   item_name: string;
   units: number; // live units
   /** ⚠️ 05 v1.0.94 D7G-1 (additive): the sale unit and weight (g / ml; null while it waits for a weight) — a weighed
@@ -84,8 +87,8 @@ export function sumOptionTexts(lists: ReadonlyArray<readonly string[]>): string[
 // effective default (D7). Every active point covers every station (PT-2). The result does not depend on input order.
 export const POINT_ORDER_TYPES = ['dine_in', 'takeaway', 'delivery', 'parking'] as const; // the 01a A-9 / PT-2 enum
 export type PointOrderType = (typeof POINT_ORDER_TYPES)[number];
-// kds-config routing_gaps (PT-6); 'delivery' joins when delivery orders ship.
-export const ROUTING_WARN_ORDER_TYPES = ['dine_in', 'takeaway', 'parking'] as const;
+// kds-config routing_gaps (PT-6). ⚠️ Changed by 12 v1.4 (03b v1.0.49 row K-1): + 'delivery', now that delivery orders ship.
+export const ROUTING_WARN_ORDER_TYPES = ['dine_in', 'takeaway', 'parking', 'delivery'] as const;
 
 export interface RoutablePoint {
   point_id: string;

@@ -29,6 +29,8 @@ const BILLS = [
 ];
 // ⚠️ Changed by 08d v1.0 (row B-1; 01b v1.11 §3.3, §4.2): the five inventory permissions, in the row's order.
 const INVENTORY = ['receive-stock', 'record-waste', 'count-inventory', 'close-daily-sheet', 'reverse-inventory-entry'];
+// ⚠️ Changed by 13 v1.0 (row B-1, 01b v1.20) / 12 v1.3 (row B-1): customers and delivery, in the row's order.
+const CUSTOMERS_DELIVERY = ['edit-customer', 'blacklist-customer', 'dispatch-delivery', 'deliver-orders', 'settle-rider-cash'];
 
 describe('permissions', () => {
   it('[00 §10 #74] a command declaring an unknown permission fails', () => {
@@ -38,7 +40,7 @@ describe('permissions', () => {
     expect(() => assertKnownPermissions(['manage-devices', 'access-hub-admin'])).not.toThrow();
   });
 
-  it('[00 §3.6, 01a S18, 01b B-1, B-2] catalogue has 45 unique entries (03b B-1: + run-pass; 05 row B-1: + 11 bills; 01b v1.12 B-5: + hand-over-unpaid; 08d B-1: + 5 inventory)', () => {
+  it('[00 §3.6, 01a S18, 01b B-1, B-2] catalogue has 53 unique entries (05 v1.0.101 FB-5: + close-bill-system-only, fiscalize-invoice-later; 12 v1.5 DR-5: + pause-delivery-area; 03b B-1: + run-pass; 05 row B-1: + 11 bills; 01b v1.12 B-5: + hand-over-unpaid; 08d B-1: + 5 inventory; 13 / 12 B-1: + 5 customers and delivery)', () => {
     expect([...PERMISSIONS]).toEqual([
       'void-item',
       'move-item-to-stock',
@@ -71,8 +73,12 @@ describe('permissions', () => {
       ...BILLS,
       'hand-over-unpaid',
       ...INVENTORY,
+      ...CUSTOMERS_DELIVERY,
+      'pause-delivery-area', // 12 v1.5 DR-5
+      'close-bill-system-only', // 05 v1.0.101 FB-5 (01b v1.22 FB-P1)
+      'fiscalize-invoice-later', // 05 v1.0.101 FB-10 (01b v1.22 FB-P2)
     ]);
-    expect(new Set(PERMISSIONS).size).toBe(45);
+    expect(new Set(PERMISSIONS).size).toBe(53); // 13 v1.0 / 12 v1.3 B-1: + 5; 12 v1.5 DR-5: + 1; 05 v1.0.101: + 2
   });
 
   it('[01b §3.3] PERMISSION_SCOPES', () => {
@@ -156,6 +162,9 @@ describe('permissions', () => {
       'apply-comp',
       'reopen-bill',
       ...BILLS,
+      'settle-rider-cash', // 12 v1.3 B-1
+      'close-bill-system-only', // 05 v1.0.101 FB-5
+      'fiscalize-invoice-later', // 05 v1.0.101 FB-10
     ]);
   });
 
@@ -171,9 +180,19 @@ describe('permissions', () => {
       'manage-fiscal-settings',
       'hand-over-unpaid',
       ...INVENTORY, // 08d B-1
+      ...CUSTOMERS_DELIVERY, // 13 v1.0 / 12 v1.3 B-1
+      'pause-delivery-area', // 12 v1.5 DR-5
     ]);
     const allowedOnly: readonly string[] = ALLOWED_ONLY_PERMISSIONS;
     for (const key of ['apply-discount', 'remove-service-charge', 'reopen-bill', 'remove-comp', 'close-without-buyer-id', 'record-petty-cash', 'apply-refund']) {
+      expect(allowedOnly, key).not.toContain(key);
+    }
+  });
+
+  it('[05 v1.0.101 FB-5, FB-10; 01b v1.22 FB-P1, FB-P2] close-bill-system-only and fiscalize-invoice-later: group bills, scope branch, approvable (05-Q2)', () => {
+    const allowedOnly: readonly string[] = ALLOWED_ONLY_PERMISSIONS;
+    for (const key of ['close-bill-system-only', 'fiscalize-invoice-later'] as const) {
+      expect(PERMISSION_CATALOGUE.find((p) => p.key === key), key).toEqual({ key, group: 'bills', scopes: ['branch'] });
       expect(allowedOnly, key).not.toContain(key);
     }
   });
@@ -205,7 +224,7 @@ describe('permissions', () => {
     assertKnownPermissions(INVENTORY_PERMISSIONS);
   });
 
-  it('[01b B17, v1.12 B-4] DEFAULT_KEYS is the seven keys in order (+ pass)', () => {
-    expect([...DEFAULT_KEYS]).toEqual(['owner', 'manager', 'cashier', 'order_taker', 'waiter', 'cook', 'pass']);
+  it('[01b B17, v1.12 B-4; 12 v1.3 B-1] DEFAULT_KEYS is the eight keys in order (+ pass, + rider)', () => {
+    expect([...DEFAULT_KEYS]).toEqual(['owner', 'manager', 'cashier', 'order_taker', 'waiter', 'cook', 'pass', 'rider']);
   });
 });

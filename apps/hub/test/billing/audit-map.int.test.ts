@@ -125,6 +125,9 @@ const RAISE: Record<BillRequestKind, Pick<RaiseInput, 'subject' | 'values' | 'de
   remove_payment: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { payment_id: 'P1', bill_id: 'B1', split_no: 1, reason_code: 'wrong_mode', has_note: false }, details: { amount: 30_000, reason: 'wrong_mode', identifier: 'T4' }, dedupe_key: 'remove_payment:P1' },
   // ⚠️ 05 v1.0.41 DB-12
   return_items: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { return_id: 'R1', credit_invoice_id: 'C1', invoice_id: 'I1', bill_id: 'B1', lines: [{ order_item_id: 'L1', units: 1 }], reason_code: 'cold', has_note: false, note_id: null, credit_minor: 168_200 }, details: { amount: 168_200, reason: 'cold', identifier: 'T7' }, dedupe_key: 'return_items:I1' },
+  // ⚠️ 05 v1.0.103 FB-13 (kinds.int.test.ts RAISE)
+  close_system_only: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { bill_id: 'B1', split_no: 1, expected_total_minor: 245_000 }, details: { identifier: 'T4', reason: 'dine_in', amount: 245_000 }, dedupe_key: 'close_system_only:B1:1' },
+  fiscalize_later: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { invoice_id: 'I1' }, details: { identifier: 'AC1-S000123', amount: 245_000, reason: '2026-12-14' }, dedupe_key: 'fiscalize_later:I1' },
 };
 
 const APPROVAL_GRANT: Partial<Record<BillRequestKind, string>> = {
@@ -306,6 +309,24 @@ function scriptedBills(): Record<string, string> {
 }
 
 describe('[05 #87 (05-1 events), §6.30, row V-3] each 05-1 event → its audit row', () => {
+  it('[05 v1.0.101 FB-6] a Final bill over a Final-with-PRA default (fiscal.override) is audited bill_closed_system_only with gross and tax; a plain system-only close stays invoice_issued', () => {
+    const sale = anInvoiceIssued().payload as Record<string, unknown> & { fiscal: Record<string, unknown>; taxes: Array<{ tax_minor: number }> };
+    const fiscal = { ...sale.fiscal, adapter_key: 'pra', pos_id: 'POS-1', required: false, choice: 'system_only' };
+    const over = append('S_MGR', d(anInvoiceIssued(), { invoice_id: 'I9', bill_id: 'B9', invoice_ref: 'AC1-S000909', number: 909, closed_by: 'S_MGR', fiscal: { ...fiscal, override: true } }, 'B9'));
+    const tax = sale.taxes.reduce((a, t) => a + t.tax_minor, 0);
+    expect(rowOf(over)).toEqual({
+      ...base,
+      action: 'bill_closed_system_only',
+      actor_staff_id: 'S_MGR',
+      subject_type: 'bill',
+      subject_id: 'B9',
+      amount_minor: sale['total_minor'],
+      detail: expect.objectContaining({ invoice_id: 'I9', invoice_ref: 'AC1-S000909', split_no: sale['split_no'], gross_minor: sale['total_minor'], tax_minor: tax, envelope_actor_id: 'S_MGR' }),
+    });
+    const plain = append('S_CASH', d(anInvoiceIssued(), { invoice_id: 'I10', bill_id: 'B10', invoice_ref: 'AC1-S000910', number: 910, fiscal }, 'B10'));
+    expect(rowOf(plain).action).toBe('invoice_issued');
+  });
+
   it('[05 #87] the scripted bill: one row per event, the §6.30 columns (actor = requester on approved acts, approver from the event), ids and counts in the detail', () => {
     const ev = scriptedBills();
     const env = (actor: string | null) => ({ envelope_actor_id: actor });

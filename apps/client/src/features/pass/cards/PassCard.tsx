@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
-import { tokenLabel } from '../../../i18n/token-label';
+import { deliveryLabel, tokenLabel } from '../../../i18n/token-label';
 import { timeText } from '../../alerts/labels';
 import { lineTags, onSlotsChanged, passCardActions, runSlotAction } from '../../kds/slots';
 import { dayLabel } from '../../kds/station/Identifier';
@@ -10,7 +10,7 @@ import type { PointLine, PointOrder, PointStation } from '../contracts';
 import { orderTypeOf } from '../order-filter';
 import { PassIcon } from './icons';
 import { LineRow } from './LineRow';
-import { dishName, refundedRow, rowView, type CardLate, type RowEnd } from './marks';
+import { deliveryPaidMark, dishName, refundedRow, rowView, type CardLate, type RowEnd } from './marks';
 import { dishColumns } from '../layout';
 import { groupLines, type PassRow } from './parts';
 import { readiness, type ReadinessState } from './readiness';
@@ -129,6 +129,15 @@ function Ident({ order }: { order: PointOrder }) {
       </span>
     );
   }
+  if (id.kind === 'delivery') {
+    // ⚠️ 12 v1.3 ID-1: "D12" (+ an earlier day's date)
+    return (
+      <span className="pc__n">
+        {deliveryLabel(id.token)}
+        {id.date !== null && <small>{dayLabel(id.date)}</small>}
+      </span>
+    );
+  }
   return <span className="pc__n">{id.label}</span>;
 }
 
@@ -226,7 +235,9 @@ export function PassCard({
   const [puBefore, puAfter = ''] = t('pass.pickup_label').split('{time}');
   const mins = Math.max(0, Math.floor((now - order.placed_at) / 60_000));
   // ⚠️ KR3-3 (KQ16-2): a billed order is " · Paid" on any card (was the PAID chip); the screen's bill read wins
-  const paidShown = paid ?? (order.paid === true ? 'paid' : null);
+  // ⚠️ 12 v1.4 P-2: a delivery bag shows its own bold PAID / NOT PAID in place of " · Paid"
+  const deliveryPaid = deliveryPaidMark(order);
+  const paidShown = deliveryPaid !== null ? null : (paid ?? (order.paid === true ? 'paid' : null));
   const typeIcon = type === 'dine_in' ? 'dine_in' : type === 'parking' ? 'car' : 'bag';
 
   return (
@@ -243,12 +254,18 @@ export function PassCard({
         <span className="pc__hm">
           <span className="pc__ty" data-type={type}>
             <PassIcon name={typeIcon} />
-            <span>{t(`pass.filter.${type}`)}</span>
+            {/* ⚠️ 12 v1.6 (QA) R3-01: a delivery bag says Delivery (12 K-1 identifier DELIVERY D12); the filter still counts it under Takeaway */}
+            <span>{order.lines[0]?.order_type === 'delivery' || order.identifier.kind === 'delivery' ? t('order.delivery') : t(`pass.filter.${type}`)}</span>
             {paidShown !== null && (
               <span className="pc__pd" data-paid={paidShown}>
                 {' · '}
                 <b>{t(paidShown === 'paid' ? 'pass.r3.paid' : 'pass.r3.unpaid')}</b>
               </span>
+            )}
+            {deliveryPaid !== null && (
+              <b className="pc__dp" data-delivery-paid={deliveryPaid}>
+                {t(deliveryPaid === 'paid' ? 'dd.pass.paid' : deliveryPaid === 'cash_at_door' ? 'dd.pass.cash_at_door' : 'dd.pass.not_paid')}
+              </b>
             )}
             {order.pickup_at_ms != null && (
               // ⚠️ v1.0.17 (frame PackerPass): a phone (pickup) order shows the phone glyph

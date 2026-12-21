@@ -97,6 +97,18 @@ export interface OwnerShift {
   not_received_minor: number;
 }
 
+/** ⚠️ 07 v0.9.13 FB-O1 (05 FB-3): one day's split, from the Z (closed) or the live X (open). `sent_later_*` = earlier
+ * days' Final bills sent to the authority today (counted on their own day as System only). */
+export interface OwnerFiscalSplit {
+  authority: string;
+  sent_gross_minor: number;
+  sent_tax_minor: number;
+  system_only_gross_minor: number;
+  system_only_tax_minor: number;
+  sent_later_gross_minor: number;
+  sent_later_tax_minor: number;
+}
+
 export interface OwnerDay {
   schema_version: 1;
   meta: {
@@ -132,9 +144,12 @@ export interface OwnerDay {
       taxes: OwnerTaxLine[];
       hours: OwnerSalesBills[];
       h_over: OwnerSalesBills;
-      order_type: { dine_in: OwnerSalesBills; takeaway: OwnerSalesBills; parking: OwnerSalesBills };
+      /** ⚠️ 12 v1.6 (QA, owner 2026-12-21, D-2): `delivery` absent = a doc built before it (Rs 0) */
+      order_type: { dine_in: OwnerSalesBills; takeaway: OwnerSalesBills; parking: OwnerSalesBills; delivery?: OwnerSalesBills };
       by_mode: Array<{ mode_name: string; net_minor: number }>;
       takings: Array<{ staff_id: string; net_minor: number }>;
+      /** ⚠️ 07 v0.9.13 FB-O1: absent = no authority at the branch, or a doc built before it. */
+      fiscal?: OwnerFiscalSplit;
     };
     items: OwnerItem[];
     /** Q07-1, Q07-9 (owner 2026-12-13): Food cost's coverage of the day and its revenue (the weight), and the units on
@@ -213,6 +228,8 @@ export interface MergedOwnerDays {
     takings: Array<{ staff_id: string; net_minor: number }>;
     /** Per-date bars (ascending date). */
     by_date: Array<{ business_date: string; sales_minor: number; bills: number }>;
+    /** ⚠️ 07 v0.9.13 FB-O1: summed only when every merged day carries it; else null ("—", never a guessed split). */
+    fiscal: OwnerFiscalSplit | null;
   };
   items: OwnerSums['items'] | null;
   /** Q07-1, Q07-9: null when any doc lacks it. */

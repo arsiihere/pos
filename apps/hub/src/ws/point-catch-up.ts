@@ -39,7 +39,7 @@ const isEngineState = (s: unknown): s is EngineState =>
 const LIVE = new Set(['added', 'cooking', 'done']);
 
 /** B3-3: the events that change a line's live units (as ws/kds-catch-up.ts). */
-const UNIT_CHANGES: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 'LineWeightSet']);
+const UNIT_CHANGES: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 'LineWeightSet', 'LinePriceSet']); // ⚠️ 12 v1.4 Q-1 (f)
 
 /**
  * Q-46: the engine line's serve group and mode, so the Pass computes Ready / HOLD (a return or released line is `immediate`).
@@ -59,7 +59,7 @@ export interface PointViewBody {
   // ⚠️ 03b v1.0.16 §6.15 (run 3 R3-B-1, R3-M-5): + the order metadata (pickup_at_ms, boosted, pickup_readiness, no_station_lines)
   orders: Array<
     // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): `paid: true` = the order is billed (its bill's last split closed); absent = not
-    { order_id: string; identifier: LineDetail['identifier']; placed_at: number; lines: PointLine[]; ready: { at: number; by: string | null; lines: string[] } | null; paid?: true } & Omit<
+    { order_id: string; identifier: LineDetail['identifier']; placed_at: number; lines: PointLine[]; ready: { at: number; by: string | null; lines: string[] } | null; paid?: true; /** ⚠️ 12 v1.5 DR-8: a COD delivery, CASH AT DOOR while not paid */ cod?: true } & Omit<
       PointOrderMeta,
       'order_id'
     >
@@ -91,9 +91,11 @@ export function pointLineIds(state: EngineState, point_id: string, now: number):
 // ⚠️ 03b v1.0.16 §3.4, §6.15 (run 3 R3-M-5): the live unserved non-deal station-less lines of pickup orders, one batched
 // read (only when a listed order has a pickup time). A zone-served line is served at once, so it never shows.
 // ⚠️ 05 v1.0.94 D7G-1: + sale_unit, quantity (a weighed counter line reads its weight)
+// ⚠️ Changed by 12 v1.4 (03b v1.0.49 row K-1, H4-m4): the delivery charge line (the snapshot's charge item) never
+// shows on the Pass card, in the catch-up or the live frames (both read here)
 const NO_STATION_SQL = `SELECT order_id, order_item_id, name AS item_name, units - removed_units - voided_units AS units, sale_unit, quantity FROM order_lines
   WHERE order_id IN (SELECT value FROM json_each(?)) AND station_id IS NULL AND line_kind <> 'deal' AND served_at IS NULL
-    AND units - removed_units - voided_units > 0
+    AND units - removed_units - voided_units > 0 AND (item_id IS NULL OR item_id <> ?)
   ORDER BY added_at, order_item_id`;
 
 const ENGINE_OPEN = new Set(['added', 'cooking']);
@@ -114,7 +116,7 @@ export function orderMetaOf(
   const pickups = order_ids.filter((id) => (state.orders[id]?.pickup_at_ms ?? null) !== null);
   const stationLess = new Map<string, PointOrderMeta['no_station_lines']>();
   if (pickups.length > 0) {
-    const rows = db.prepare(NO_STATION_SQL).all(JSON.stringify(pickups)) as Array<{ order_id: string; order_item_id: string; item_name: string; units: number; sale_unit: 'piece' | 'g' | 'ml'; quantity: number | null }>;
+    const rows = db.prepare(NO_STATION_SQL).all(JSON.stringify(pickups), branchConfig()?.delivery?.charge_item?.item_id ?? '') as Array<{ order_id: string; order_item_id: string; item_name: string; units: number; sale_unit: 'piece' | 'g' | 'ml'; quantity: number | null }>;
     for (const r of rows) {
       const list = stationLess.get(r.order_id) ?? [];
       list.push({ order_item_id: r.order_item_id, item_name: r.item_name, units: r.units, sale_unit: r.sale_unit, quantity: r.quantity });
@@ -190,7 +192,14 @@ SELECT 'b' AS k, order_id AS id, bag_ready_since AS at, NULL AS by, bag_ready_wi
  WHERE order_id IN (SELECT value FROM json_each(@orders))
 UNION ALL
 SELECT 'p' AS k, order_id AS id, NULL AS at, NULL AS by, NULL AS rl FROM orders
- WHERE billed_at IS NOT NULL AND order_id IN (SELECT value FROM json_each(@orders))`;
+ WHERE billed_at IS NOT NULL AND order_id IN (SELECT value FROM json_each(@orders))
+UNION ALL
+SELECT 'c' AS k, o.order_id AS id, NULL AS at, NULL AS by, NULL AS rl FROM orders o JOIN delivery_keys k ON o.table_key = 'delivery:' || k.root_order_id
+ WHERE o.order_type = 'delivery' AND k.pay_plan = 'cod' AND o.order_id IN (SELECT value FROM json_each(@orders))`;
+
+// ⚠️ 12 v1.6 (QA round 2, bug 40; DR-8): the COD delivery orders among the given ids (the 'c' rows of PASS_SQL, alone)
+const COD_SQL = `SELECT o.order_id FROM orders o JOIN delivery_keys k ON o.table_key = 'delivery:' || k.root_order_id
+ WHERE o.order_type = 'delivery' AND k.pay_plan = 'cod' AND o.order_id IN (SELECT value FROM json_each(?))`;
 
 interface SettingsRow {
   station_id: string;
@@ -263,9 +272,10 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
   const handed = new Set<string>();
   const pairs = new Map<string, { bag_ready_since: number; bag_ready_window_ms: number }>();
   const paid = new Set<string>();
+  const cod = new Set<string>(); // ⚠️ 12 v1.5 DR-8
   if (orderIds.length > 0) {
     const rows = db.prepare(PASS_SQL).all({ point_id, orders: JSON.stringify(orderIds), lines: JSON.stringify(lineIds) }) as Array<{
-      k: 'r' | 'h' | 'b' | 'p';
+      k: 'r' | 'h' | 'b' | 'p' | 'c';
       id: string;
       at: number | null;
       by: string | null;
@@ -275,6 +285,7 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
       if (r.k === 'r') ready.set(r.id, { at: r.at!, by: r.by, lines: JSON.parse(String(r.rl ?? '[]')) as string[] });
       else if (r.k === 'b') pairs.set(r.id, { bag_ready_since: r.at!, bag_ready_window_ms: Number(r.rl) });
       else if (r.k === 'p') paid.add(r.id);
+      else if (r.k === 'c') cod.add(r.id);
       else handed.add(r.id);
     }
   }
@@ -291,9 +302,11 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
       return [{ ...d, ...serveOf(state, id, now, memo), stage: state.lines[id]!.stage as PointLine['stage'], handed_over: handed.has(id), started_at: state.lines[id]!.started_at, fired_at: state.lines[id]!.fired_at }];
     });
     if (lines.length === 0) continue;
-    const { order_id: _id, ...m } = meta.get(order_id)!;
+    // the catch-up's COD mark is the 'c' rows below (orderMetaOf never sets `cod`; only the live path adds it)
+    const { order_id: _id, cod: _cod, ...m } = meta.get(order_id)!;
     void _id;
-    orders.push({ order_id, identifier: lines[0]!.identifier, placed_at: order.placed_at, lines, ready: ready.get(order_id) ?? null, ...m, ...(paid.has(order_id) ? { paid: true as const } : {}) });
+    void _cod;
+    orders.push({ order_id, identifier: lines[0]!.identifier, placed_at: order.placed_at, lines, ready: ready.get(order_id) ?? null, ...m, ...(paid.has(order_id) ? { paid: true as const } : {}), ...(cod.has(order_id) ? { cod: true as const } : {}) });
   }
   orders.sort((a, b) => a.placed_at - b.placed_at || (a.order_id < b.order_id ? -1 : a.order_id > b.order_id ? 1 : 0));
 
@@ -396,7 +409,11 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
   // was on when its details were given (an engine station change sends the line again)
   const stationsGiven = new Map<string, Set<string>>();
   const lineStation = new Map<string, Map<string, string>>();
+  // ⚠️ 12 v1.6 (QA round 2, bug 30): per Pass socket, the point whose view it holds (catch-up or a refresh); a socket
+  // whose device gains / changes its point while signed in gets that point's view (below), never placeholders
+  const pointGiven = new Map<string, string | null>();
   const holdView = (sessionId: string, view: PointViewBody | null): void => {
+    pointGiven.set(sessionId, view === null ? null : view.point_id);
     stationsGiven.set(sessionId, new Set(view === null ? [] : view.stations.map((st) => st.station_id)));
     const at = new Map<string, string>();
     for (const o of view?.orders ?? []) for (const l of o.lines) at.set(l.order_item_id, l.station_id);
@@ -427,6 +444,7 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
     for (const id of metaGiven.keys()) if (!live.has(id)) metaGiven.delete(id);
     for (const id of stationsGiven.keys()) if (!live.has(id)) stationsGiven.delete(id);
     for (const id of lineStation.keys()) if (!live.has(id)) lineStation.delete(id);
+    for (const id of pointGiven.keys()) if (!live.has(id)) pointGiven.delete(id);
     if (sessions.length === 0) {
       screensKey = screenKey(); // ⚠️ KQ28-3: no Pass to tell; a later catch-up reads the maps itself
       return;
@@ -472,6 +490,22 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
     // ⚠️ 03b v1.0.48 KQ28-3 (QA27 #18): a device commit that changed the set of screen stations (the maps were rebuilt
     // first: lane B1's hook runs before this one) refreshes every Pass socket's view, so "No screen" follows a pairing or
     // a revoke without a reload. A device commit that changed no screen station sends nothing.
+    // ⚠️ 12 v1.6 (QA round 2, bug 30; 03b §6.15, 05a K-1): a device commit that gave a signed-in socket's device a point it
+    // holds no view of (the Pass screen added, or the point changed) → that socket's full view, as a catch-up would
+    if (appended.some((e) => DEVICE_MAP_EVENT_TYPES.has(e.event_type))) {
+      const as_of_seq = appended[appended.length - 1]!.seq;
+      const ws = wsHubFor(app);
+      for (const s of sessions) {
+        if (refreshed.has(s.sessionId) || pointGiven.get(s.sessionId) === s.point_id) continue;
+        const view = pointViewBody(deps.db, state, s.point_id, now);
+        given.set(s.sessionId, new Set(bodyIds(view)));
+        metaGiven.set(s.sessionId, new Map());
+        holdView(s.sessionId, view);
+        refreshed.add(s.sessionId);
+        const frame: WsPointViewRefresh = { type: 'point_view_refresh', as_of_seq, view: view as unknown as Record<string, unknown> };
+        ws.sendToSessions([s.sessionId], frame);
+      }
+    }
     if (appended.some((e) => DEVICE_MAP_EVENT_TYPES.has(e.event_type))) {
       const key = screenKey();
       if (key !== screensKey) {
@@ -505,6 +539,15 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
     // ⚠️ 03b v1.0.16 §6.16 (R3-M-5): the orders this commit named (OrderBoosted, cooking or settlement at any point,
     // additions, returns, PassBagReadyChanged: all on the order stream); their metadata goes to every Pass showing them
     const named = new Set(appended.filter((e) => e.stream_type === 'order').map((e) => e.stream_id));
+    // ⚠️ 12 v1.6 (QA round 2, bug 40; DR-8): a `delivery` stream event (DeliveryPayPlanSet, …) names every order of its
+    // key (the root and its additions share `table_key` 'delivery:' + root; memory), so its CASH AT DOOR mark goes out
+    const roots = new Set<string>();
+    for (const e of appended) {
+      if (e.stream_type !== 'delivery') continue;
+      const p = e.payload as { order_id?: unknown; order_ids?: unknown };
+      for (const r of Array.isArray(p.order_ids) ? p.order_ids : [p.order_id]) if (typeof r === 'string') roots.add(`delivery:${r}`);
+    }
+    if (roots.size > 0) for (const id in state.orders) if (roots.has(state.orders[id]!.table_key)) named.add(id);
     const byPoint = new Map<string, Set<string>>();
     const ordersAt = new Map<string, Set<string>>();
     const cardsAt = new Map<string, string[]>();
@@ -568,6 +611,15 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
     const counterOrders = [...metaWanted].filter((id) => ['takeaway', 'parking'].includes(state.orders[id]?.order_type ?? ''));
     const pairs = counterOrders.length === 0 ? new Map<string, { bag_ready_since: number; bag_ready_window_ms: number }>() : bagReadyAtOf(deps.db, counterOrders);
     const meta = metaWanted.size === 0 ? new Map<string, PointOrderMeta>() : orderMetaOf(deps.db, state, [...metaWanted], pairs);
+    // ⚠️ 12 v1.6 (QA round 2, bug 40; DR-8): the COD plan of the named delivery orders (1 statement, only with one among them)
+    const deliveryOrders = [...metaWanted].filter((id) => state.orders[id]?.order_type === 'delivery');
+    if (deliveryOrders.length > 0) {
+      const cods = new Set(deps.db.prepare(COD_SQL).pluck().all(JSON.stringify(deliveryOrders)) as string[]);
+      for (const id of deliveryOrders) {
+        const m = meta.get(id);
+        if (m !== undefined) meta.set(id, { ...m, cod: cods.has(id) });
+      }
+    }
     // ⚠️ R3-M-3: one shared settings read across the stations gained in this commit (0 without one)
     const stationSettings = settingsOf(deps.db, [...allStations]);
     const ws = wsHubFor(app);

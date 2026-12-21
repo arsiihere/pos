@@ -24,10 +24,11 @@ import { registerSeatingTotals } from '../tables/handover.js';
 import { seatingTotals } from './exports.js';
 import { registerCompLine } from './commands/comp-line.js';
 import { registerRequestUnpaidHandover } from './commands/request-unpaid-handover.js';
-import { registerLineCompedAudience } from './audiences.js'; // §6.19: its fixed audiences register at this module's load
+import { registerContactAudience, registerLineCompedAudience } from './audiences.js'; // §6.19: its fixed audiences register at this module's load
 import { registerOrdersCatchUp } from './catch-up.js';
 import { registerOpenOrdersQuery } from './queries/open-orders.js';
 import { registerOrderContactQuery } from './queries/order-contact.js';
+import { registerCustomerOrdersQuery } from './queries/customer-orders.js';
 import { registerOrderViewQuery } from './queries/order-view.js';
 import { registerSeatingOrdersQuery } from './queries/seating-orders.js';
 import { registerZoneStockQuery } from './queries/zone-stock.js';
@@ -48,7 +49,7 @@ export function registerOrders(app: FastifyInstance, deps: HubDeps): void {
   // wave 1 lane C (buildSubmit, zone routing)
 
   // wave 2 lane A (SubmitOrder, zone-served submit, eta-preview)
-  registerSubmitOrder(app); // §6.1 (queueable, §3.12)
+  registerSubmitOrder(app, deps); // §6.1 (queueable, §3.12); ⚠️ 12 v1.4: deps.deliveryBillingReady
   registerEtaPreviewQuery(app, deps.writer, deps.clock); // §6.14 (countsAsActivity false)
 
   // wave 2 lane B (RemoveItems + lineChangeDrafts, SetLineWeight, CompLine, comp kind)
@@ -72,12 +73,15 @@ export function registerOrders(app: FastifyInstance, deps: HubDeps): void {
   registerZoneStockQuery(app); // §6.17
   registerTopItemsQuery(app); // §6.18c (⚠️ built by 02b v1.0.44 DN-B36)
   registerOrderContactQuery(app); // §6.18 (countsAsActivity true)
+  registerCustomerOrdersQuery(app); // ⚠️ 12 v1.5 DR-12: §6.18b (countsAsActivity true)
   registerOrderViewQuery(app); // ⚠️ 02b v1.0.11 §6.18a (Q-8; countsAsActivity false)
   const stopOrdersCatchUp = registerOrdersCatchUp(deps.clock); // catch-up part `orders`; removed when this server closes
   const stopCompAudience = registerLineCompedAudience(app); // §6.19 LineComped (directory per server)
+  const stopContactAudience = registerContactAudience(deps.readDb); // ⚠️ 12 v1.4 §3.11: OrderContactSet by order type
   app.addHook('onClose', async () => {
     stopOrdersCatchUp();
     stopCompAudience();
+    stopContactAudience();
   });
 
   // ⚠️ 02b v1.0.25 OR-7 (lane L-ORDERS-1 unpaid, U-2): RequestUnpaidHandover (§6.4a; not queueable)

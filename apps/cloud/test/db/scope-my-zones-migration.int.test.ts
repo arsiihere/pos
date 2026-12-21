@@ -44,7 +44,7 @@ describe('[01b B-3] cloud migration 0011_scope_my_zones.sql', () => {
     const { rows } = await pool.query(
       // ⚠️ 01b v1.12 §5.1c: the whole folder runs, so 0022's Pass role and its grants are left out here.
       `SELECT permission, scope FROM role_permissions WHERE tenant_id = $1 AND permission <> 'manage-zone-stock'
-          AND role_id NOT IN (SELECT role_id FROM roles WHERE tenant_id = $1 AND default_key = 'pass') ORDER BY permission`,
+          AND role_id NOT IN (SELECT role_id FROM roles WHERE tenant_id = $1 AND default_key IN ('pass', 'rider')) ORDER BY permission`, // ⚠️ 12 v1.3 B-1: + 0034's Rider role
       [TN],
     );
     expect(rows).toEqual([

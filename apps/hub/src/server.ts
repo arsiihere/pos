@@ -15,7 +15,13 @@ import type { IdGen } from './lib/ids.js';
 import type { SecretGen } from './lib/secrets.js';
 import { registerAlerts } from './alerts/index.js';
 import { registerTables } from './tables/index.js';
+import { registerCustomers } from './customers/index.js';
 import { registerOrders } from './orders/index.js';
+import { registerDeliveryCommands } from './delivery/commands/index.js';
+import { registerDeliveryBoardFrames } from './delivery/board-frames.js';
+import { registerDeliveryDayClose } from './delivery/day-close.js';
+import { registerDeliveryBoardQuery } from './delivery/queries/board.js';
+import { registerRiderCashQuery } from './delivery/queries/rider-cash.js';
 import { registerKds } from './kds/index.js';
 import { registerPrint } from './print/index.js';
 import { registerVoids } from './voids/index.js';
@@ -45,7 +51,7 @@ import { attachRouteGuards, swapDirectory, type RouteGroup } from './auth/guards
 import { registerPairPage } from './auth/pair-page.js';
 import { registerPairRequestRoutes } from './auth/pair-requests.js';
 import { registerHubConsoleRoute } from './auth/hub-console.js'; // 00 v1.21 HP-2
-import { notFoundPage, registerDeepLinks, wantsHtmlPage } from './admin/deep-links.js'; // 00 v1.21 HP-4
+import { hostRefusedPage, notFoundPage, registerDeepLinks, wantsHtmlPage } from './admin/deep-links.js'; // 00 v1.21 HP-4
 import { registerAddPrecookedStock } from './commands/add-precooked-stock.js';
 import { registerApprovePairingRequest } from './commands/approve-pairing-request.js';
 import { registerClearPinLockout } from './commands/clear-pin-lockout.js';
@@ -62,6 +68,7 @@ import { registerCommandRoutes } from './commands/route.js';
 import { hubTime } from './lib/hub-time.js';
 import {
   ADMIN_KITCHEN_SCREENS_DIST_DIR,
+  ADMIN_CUSTOMERS_DIST_DIR,
   ADMIN_FISCAL_DIST_DIR,
   ADMIN_FOOD_COST_DIST_DIR,
   ADMIN_OWNER_DIST_DIR,
@@ -164,6 +171,11 @@ export interface HubDeps {
   configClient?: ConfigClient;
   /** 07 §6.2: the cloud owner sync client (tests inject a fake). */
   ownerSyncClient?: OwnerSyncClient;
+  /**
+   * ⚠️ 12 v1.4 build gate (§11 task 7b); ⚠️ 12 v1.6 task 10: **flipped** — absent = on, so delivery is decided by the
+   * branch's `delivery.enabled` alone; a hub (or a test) may still pass `() => false` to refuse `409 DELIVERY_DISABLED`.
+   */
+  deliveryBillingReady?: () => boolean;
   testHooks?: {
     betweenGuardAndWriter?: () => Promise<void>;
     betweenVerifyAndWriter?: () => Promise<void>;
@@ -275,6 +287,12 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerAlerts(app, deps);
   registerTables(app, deps);
   registerOrders(app, deps);
+  registerDeliveryCommands(app); // ⚠️ 12 v1.4 §6.1: the delivery commands
+  registerDeliveryBoardQuery(app); // ⚠️ 12 v1.4 Q1 (task 8)
+  registerRiderCashQuery(app); // ⚠️ 12 v1.4 Q2 (task 10)
+  registerDeliveryBoardFrames(app, deps); // ⚠️ 12 v1.4 §3.11 D3-M16: delivery_board_changed
+  registerDeliveryDayClose(); // ⚠️ 12 v1.4 (03c P-1 (c)): unprinted rider slips cancelled at day close
+  registerCustomers(app); // ⚠️ 13 v1.1 §6
   // 03b / 03c (G-7): each module's wiring entry; their lanes fill kds/lanes/*.ts and print/lanes/*.ts.
   registerKds(app, deps);
   registerPrint(app, deps);
@@ -328,6 +346,8 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerClientDist(app, { prefix: '/admin/food-cost/', dir: ADMIN_FOOD_COST_DIST_DIR, routeConfig: { group: 'admin-page' } });
   // 07 §8: the Owner view page
   registerClientDist(app, { prefix: '/admin/owner/', dir: ADMIN_OWNER_DIST_DIR, routeConfig: { group: 'admin-page' } });
+  // ⚠️ 13 v1.1 row H-2 (00 HPA): the hub admin Backfill customers page
+  registerClientDist(app, { prefix: '/admin/customers/backfill/', dir: ADMIN_CUSTOMERS_DIST_DIR, routeConfig: { group: 'admin-page' } });
   installCors(app, deps.config.cors_origins);
   bindConfigPoller(
     app,
@@ -436,7 +456,13 @@ export function installHubErrors(app: FastifyInstance, notFound?: (request: Fast
     const requestId = String(request.id);
     if (error instanceof DomainError) {
       if (error.code === 'ROUTE_NOT_FOUND' && wantsHtmlPage(request)) return reply.status(404).type('text/html; charset=utf-8').send(notFoundPage());
+      // QA R3-27 (HP-4): a browser page refused by the Host guard gets a human page; API paths keep the JSON error
+      if (error.code === 'HOST_NOT_ALLOWED' && wantsHtmlPage(request)) {
+        logRefusal(request, error.code, error.details);
+        return reply.status(403).type('text/html; charset=utf-8').send(hostRefusedPage());
+      }
       const status = statusOf(error.code);
+      if (status < 500) logRefusal(request, error.code, error.details);
       const retryAfter = retryAfterHeader(status, error.details);
       if (retryAfter !== undefined) void reply.header('Retry-After', retryAfter);
       return reply.status(status).send(errorBody(error.code, error.message, error.details, requestId));
@@ -446,6 +472,7 @@ export function installHubErrors(app: FastifyInstance, notFound?: (request: Fast
         path: issue.instancePath.replace(/^\//, '').replaceAll('/', '.'),
         message: issue.message ?? 'invalid',
       }));
+      logRefusal(request, 'VALIDATION_FAILED', { issues });
       return reply.status(400).send(errorBody('VALIDATION_FAILED', 'VALIDATION_FAILED', { issues }, requestId));
     }
     if (statusCodeOf(error) === 404) {
@@ -457,6 +484,24 @@ export function installHubErrors(app: FastifyInstance, notFound?: (request: Fast
   });
 }
 
+/**
+ * QA 2026-12-20 bug 5 (00 §6.1: `request_id` on every log line; 12 v1.3 / 13 v1.0 row H-1: no typed customer text in logs): a refused request logs
+ * its code and, for a validation refusal, each field path with its reason token, so the hub log says why a 4xx
+ * happened. Never `details` values or the body: a field's typed text (an address, a note) stays out.
+ */
+const REASON_TOKEN = /^[a-z_]{1,40}$/;
+function logRefusal(request: FastifyRequest, code: string, details: unknown): void {
+  const issues = (details as { issues?: unknown } | undefined)?.issues;
+  const paths = Array.isArray(issues)
+    ? issues.flatMap((i) => {
+        const { path, message } = (i ?? {}) as { path?: unknown; message?: unknown };
+        if (typeof path !== 'string') return [];
+        return [typeof message === 'string' && REASON_TOKEN.test(message) ? `${path}:${message}` : path];
+      })
+    : undefined;
+  request.log.info(paths === undefined ? { code } : { code, paths }, 'request refused');
+}
+
 function statusCodeOf(error: unknown): number | undefined {
   if (typeof error === 'object' && error !== null && 'statusCode' in error && typeof error.statusCode === 'number') {
     return error.statusCode;
@@ -464,8 +509,10 @@ function statusCodeOf(error: unknown): number | undefined {
   return undefined;
 }
 
+// ⚠️ Changed by 13 v1.0 (row H-1, HPA v1.23): a typed phone or search text (`phone`, `q`) never reaches the request log.
 function redactQueryToken(url: string): string {
-  return url.replace(/([?&](?:t|device_token|session_token)=)[^&]*/g, '$1[Redacted]');
+  // ⚠️ Changed by 12 v1.3 (row H-1): + draft (a delivery draft's address text in a query)
+  return url.replace(/([?&](?:t|device_token|session_token|phone|q|draft)=)[^&]*/g, '$1[Redacted]');
 }
 
 function redactHeaders(headers: FastifyRequest['headers']): Record<string, unknown> {

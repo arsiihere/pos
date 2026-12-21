@@ -64,6 +64,8 @@ const ICONS = {
   cash: [{ r: [3, 6, 18, 12, 2] }, { c: [12, 12, 2.8] }, { d: 'M6.5 9.5v.01M17.5 14.5v.01' }],
   pin: [{ d: 'M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z' }, { c: [12, 10, 2.5] }],
   send: [{ d: 'M4 12L20 4l-6 16-2.5-6.5z' }, { d: 'M11.5 13.5L20 4' }],
+  // ⚠️ 12 v1.5 §8 Board: the rider lane's home mark on the time axis (the canvas's house shape)
+  home: [{ d: 'M4 11l8-7 8 7' }, { d: 'M6 10v10h12V10' }],
   // 02b-TK L-CLIENT-6a (frames HomeKiosk, KeyboardMode, TileStates): search, phone orders, Top now, and the menu
   // tile's category placeholders (the menu has no photo field; owner: photos after the pilot)
   search: [{ c: [10.5, 10.5, 6.5] }, { d: 'M15.5 15.5L20.5 20.5' }],

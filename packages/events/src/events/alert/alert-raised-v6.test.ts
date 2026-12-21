@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { latestVersion, parseEvent } from '../../index.js';
 import { payloadSchema } from '../../registry.js';
 import { ALERT_RAISED_PERMISSIONS_V1_V5 } from './AlertRaised.v1.js';
+import { ALERT_RAISED_PERMISSIONS_V6_V9 } from './AlertRaised.v6.js';
 
 const fixture = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(fileURLToPath(new URL(`../../../fixtures/${name}`, import.meta.url)), 'utf8')) as Record<string, unknown>;
@@ -53,17 +54,17 @@ function accepts(version: number, permission: string): boolean {
 
 describe('[01d v1.3.7 §5.4, #123] AlertRaised v6', () => {
   it('is the latest version, registered with an identity upcaster from v5', () => {
-    expect(latestVersion('AlertRaised')).toBe(9); // 01d v1.3.14 DN-7: v8 is the latest now; 01d v1.3.15 DN-8: v9
+    expect(latestVersion('AlertRaised')).toBe(12); // ⚠️ 13 v1.0 row D-1: v10; // 01d v1.3.14 DN-7: v8 is the latest now; 01d v1.3.15 DN-8: v9; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11; ⚠️ 05 v1.0.103 FB-13: v12
     const stored = fixture('AlertRaised.v5.json');
     const upcast = parseEvent(stored);
-    expect(upcast.schema_version).toBe(9); // 01d v1.3.14 DN-7; 01d v1.3.15 DN-8: v9
+    expect(upcast.schema_version).toBe(12); // 01d v1.3.14 DN-7; 01d v1.3.15 DN-8: v9; ⚠️ 13 v1.0 row D-1: v10; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11; ⚠️ 05 v1.0.103 FB-13: v12
     expect(upcast.payload).toEqual(stored.payload);
   });
 
   it('replays a stored v5 holders request (permission target arm, base and range permissions) unchanged', () => {
     const stored = v5Holders();
     const upcast = parseEvent(stored);
-    expect(upcast).toEqual({ ...stored, schema_version: 9 }); // 01d v1.3.14 DN-7: replayed at the latest, v8; 01d v1.3.15 DN-8: v9
+    expect(upcast).toEqual({ ...stored, schema_version: 12 }); // 01d v1.3.14 DN-7: replayed at the latest, v8; 01d v1.3.15 DN-8: v9; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11; ⚠️ 05 v1.0.103 FB-13: v12
     expect(parseEvent(JSON.parse(JSON.stringify(upcast)))).toEqual(upcast);
   });
 
@@ -71,7 +72,8 @@ describe('[01d v1.3.7 §5.4, #123] AlertRaised v6', () => {
     for (const permission of ALERT_RAISED_PERMISSIONS_V1_V5) {
       for (const version of [1, 2, 3, 4, 5, 6]) expect(accepts(version, permission), `v${version} ${permission}`).toBe(true);
     }
-    for (const permission of PERMISSIONS) expect(accepts(6, permission), permission).toBe(true);
+    // ⚠️ Changed by 13 v1.0 (row D-1): v6–v9 take the frozen ALERT_RAISED_PERMISSIONS_V6_V9, no longer the live list
+    for (const permission of ALERT_RAISED_PERMISSIONS_V6_V9) expect(accepts(6, permission), permission).toBe(true);
     for (const version of [1, 2, 3, 4, 5, 6]) expect(accepts(version, 'not-a-permission'), `v${version}`).toBe(false);
     // the freeze is the list before 01b v1.12 B-5: the live list up to its one new key
     // [08d P0.5] (owner ruling G-2): 08d row B-1 appends five keys after hand-over-unpaid, so the pre-B-5 list is the prefix
@@ -94,8 +96,8 @@ describe('[01d v1.3.7 §5.4, #123] AlertRaised v6', () => {
       },
     };
     // 01d v1.3.14 DN-7: a stored v6 replays at the latest (v8) with its payload unchanged
-    expect(parseEvent(or7)).toEqual({ ...or7, schema_version: 9 }); // 01d v1.3.15 DN-8: v9
-    expect(parseEvent(JSON.parse(JSON.stringify(or7)))).toEqual({ ...or7, schema_version: 9 }); // 01d v1.3.15 DN-8: v9
+    expect(parseEvent(or7)).toEqual({ ...or7, schema_version: 12 }); // 01d v1.3.15 DN-8: v9; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11; ⚠️ 05 v1.0.103 FB-13: v12
+    expect(parseEvent(JSON.parse(JSON.stringify(or7)))).toEqual({ ...or7, schema_version: 12 }); // 01d v1.3.15 DN-8: v9; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11; ⚠️ 05 v1.0.103 FB-13: v12
     // the v5 payload schema itself refuses the OR-7 payload (parseEvent validates the upcast result at the latest version)
     expect(payloadSchema('AlertRaised', 5).safeParse(or7.payload).success).toBe(false);
     expect(payloadSchema('AlertRaised', 6).safeParse(or7.payload).success).toBe(true);

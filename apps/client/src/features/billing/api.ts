@@ -1,4 +1,5 @@
 import type { HubResult } from '../../api/hub-admin';
+import { permitStateIn, type PermitState } from './final-permit';
 import { newUlid } from '../../app/ulid';
 import type { EtaDraft } from '../staff/orders/contracts';
 import type {
@@ -112,7 +113,7 @@ export interface BillingApi {
   /** ⚠️ 05 v1.0.50 S1: no `card_machine_id` (card machines removed; the hub ignores it from an older page) */
   addPayment(payload: { bill_ref: BillRef; split_no: number; mode_id: string; direction: 'in' | 'out'; amount_minor: number; expected_due_minor: number; tendered_minor?: number; reference?: string; tender_confirmed?: true }): Promise<HubResult<AddPaymentResult>>; // ⚠️ 05 v1.0.50 S6: QB-13's unsent removed
   /** §6.12: close a split; `expected_total_minor` = the total the screen showed (rule 7). */
-  closeSplit(payload: { bill_ref: BillRef; split_no: number; expected_total_minor: number; buyer?: { name: string; tax_id: { type: string; value: string } } }): Promise<HubResult<CloseSplitResult>>; // ⚠️ 05 v1.0.50 S6: QB-13's unsent removed
+  closeSplit(payload: { bill_ref: BillRef; split_no: number; expected_total_minor: number; buyer?: { name: string; tax_id: { type: string; value: string } }; /** ⚠️ 05 v1.0.101 FB-1 / v1.0.103 FB-12: true = Final with {AUTHORITY}, false = Final bill */ fiscalize?: boolean; /** ⚠️ 05 v1.0.103 FB-13: the approved Final bill request */ approval_alert_id?: string }): Promise<HubResult<CloseSplitResult>>; // ⚠️ 05 v1.0.50 S6: QB-13's unsent removed
   /** §6.13 (`reopen-bill`, approvable): reopen a CLOSED / PARTLY_PAID bill — a credit per closed split's sale invoice. */
   reopenBill(payload: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<ReopenResult>>;
   /** ⚠️ 05 v1.0.41 §6.13b (DB-12, `take-payment`): return units (or 'all') from a CLOSED bill's sale invoice — always a manager request. */
@@ -158,6 +159,8 @@ export interface BillingApi {
   varianceReason(alert_id: string): Promise<HubResult<VarianceReason>>;
   /** ⚠️ 05 v1.0.56 L3 (R5-45): any manager request's reason and note (the approver's card). */
   requestNote(alert_id: string): Promise<HubResult<RequestNote>>;
+  /** ⚠️ 05 v1.0.103 FB-13 (1) */
+  finalPermitState(alert_id: string): Promise<PermitState>;
   /** ⚠️ 05 v1.0.57 P9 (R6-11): the bill's real new cash total with this discount instead of its own */
   discountPreview(ref: BillRef, d: { kind: 'amount' | 'percent'; value: number }): Promise<HubResult<{ total_minor: number; discount_minor: number; replaces: { kind: 'amount' | 'percent'; value: number } | null }>>;
   /** ⚠️ 05 v1.0.86 QA23-2: an equal split of n as SetSplits will quote it — each share by cash and by card */
@@ -188,6 +191,8 @@ export interface BillingApi {
   printShiftReport(payload: { shift_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   /** §6.27: the fiscal line's figures (never a token). */
   fiscalStatus(): Promise<HubResult<FiscalStatusView>>;
+  /** ⚠️ 05 v1.0.101 FB-10 / v1.0.103 FB-13c: "Send to {AUTHORITY}" — sent, already sent, or a manager asked */
+  fiscalizeLater(invoice_id: string): Promise<HubResult<{ changed: boolean } | { pending: { alert_id: string } }>>;
   /** §6.28 (`close-business-day`): resend the pending invoices now (a rejected one is not resent). */
   retryFiscalNow(): Promise<HubResult<{ pending_count: number }>>;
   /** §6.20 (approvable): an advance / cash out / cash in on the caller's money shift; `{ pending }` when a request was raised. */
@@ -205,7 +210,7 @@ export interface BillingApi {
   /** ⚠️ 05 v1.0.50 S1 (`close-shift-for-others`): POS total vs the typed total, per card method. */
   cardSettlement(business_date?: string): Promise<HubResult<CardSettlementRow[]>>;
   /** ⚠️ 05 v1.0.50 S1 (`close-shift-for-others`; day open): a card method's typed total; re-recording replaces it. */
-  recordCardSettlement(payload: { mode_id: string; typed_total_minor: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
+  recordCardSettlement(payload: { mode_id: string; typed_total_minor: number; typed_refunds_minor?: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
   /** ⚠️ 05 v1.0.50 S2: this counter starts paying (also the 20 s heartbeat) → the bill's `hold`; another live holder → 409 BILL_HELD_ELSEWHERE. */
   startPaying(payload: { bill_ref: BillRef }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /** ⚠️ 05 v1.0.50 S2: this counter leaves the pay panel → its hold ends. */
@@ -235,7 +240,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     // `buyer` too (CloseSplit `hashOmit: ['buyer']`, B19): a buyer ID is never held in this map, and a resend with a
     // corrected buyer is the same close
     // paid_to (petty cash) is free text the hub leaves out of its hash too (H-4)
-    // ⚠️ 05 v1.0.50 S8: a refund carries no references any more (RecordReturnRefund { return_id })
+    // ⚠️ 05 v1.0.103 D-10: a refund's `reference` (RecordReturnRefund) is left out of the key the same way (hashOmit)
     const { note: _n, reference: _r, tendered_minor: _t, buyer: _b, paid_to: _p, ...hashed } = payload as { note?: unknown; reference?: unknown; tendered_minor?: unknown; buyer?: unknown; paid_to?: unknown };
     void _p;
     void _n;
@@ -277,6 +282,12 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     explainDifference: (payload) => command<ExplainDifferenceResult>('ExplainDifference', payload),
     varianceReason: (alert_id) => staff.query<VarianceReason>(`/queries/variance-reason?alert_id=${encodeURIComponent(alert_id)}`),
     requestNote: (alert_id) => staff.query<RequestNote>(`/queries/request-note?alert_id=${encodeURIComponent(alert_id)}`),
+    // ⚠️ 05 v1.0.103 FB-13 (1): the Final bill request's state from 01d my-requests (not listed = answered and closed)
+    finalPermitState: async (alert_id) => {
+      const r = await staff.query<{ requests?: unknown }>('/queries/my-requests');
+      if (!r.ok) return 'pending';
+      return permitStateIn(Array.isArray(r.data.requests) ? r.data.requests : [], alert_id);
+    },
     discountPreview: (ref, d) => {
       const [k, v] = Object.entries(ref)[0] as [string, string];
       return staff.query(`/queries/discount-preview?${k}=${encodeURIComponent(v)}&kind=${d.kind}&value=${d.value}`);
@@ -302,6 +313,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     printReport: (payload) => command('PrintReport', payload),
     printShiftReport: (payload) => command('PrintShiftReport', payload),
     fiscalStatus: () => staff.query<FiscalStatusView>('/queries/fiscal-status'),
+    fiscalizeLater: (invoice_id) => command('FiscalizeLater', { invoice_id }),
     retryFiscalNow: () => command<{ pending_count: number }>('RetryFiscalNow', {}),
     recordPettyCash: (payload) => command<RecordPettyCashResult>('RecordPettyCash', payload),
     advancesToday: (staff_id) => staff.query<AdvancesToday>(`/queries/advances-today?staff_id=${encodeURIComponent(staff_id)}`),

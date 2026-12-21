@@ -124,8 +124,12 @@ export function fieldHtml(o: {
 }
 
 // Prepended to every page script: the language (M83), the string table, t(), error texts and small DOM helpers.
+// ⚠️ QA 2026-12-20: the hub runs under tsx, whose esbuild keepNames wraps inner functions in `__name(fn, "name")`;
+// functions inlined with `.toString()` carry those calls into the browser, so the page defines the helper (a no-op).
+export const FN_NAME_SHIM = "var __name = typeof __name === 'function' ? __name : function (fn) { return fn; };";
 export function clientPrelude(): string {
-  return `${pickLang.toString()}
+  return `${FN_NAME_SHIM}
+${pickLang.toString()}
 const LANG = (() => {
   let stored = null;
   try { stored = localStorage.getItem('pos-lang'); } catch {}

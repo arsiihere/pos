@@ -131,9 +131,11 @@ export interface DeskData {
   moneyFlags(): Promise<HubResult<MoneyFlagRow[]>>;
   /** ⚠️ 05 v1.0.48 QB-9 (R2-11): the PRA status (§6.27) the bill's footer reads; absent = not known (no line) */
   fiscalStatus?(): Promise<HubResult<FiscalStatusView>>;
+  /** ⚠️ 05 v1.0.103 FB-13c */
+  fiscalizeLater?(invoice_id: string): Promise<HubResult<{ changed: boolean } | { pending: { alert_id: string } }>>;
 
   addPayment(p: AddPaymentPayload): Promise<HubResult<AddPaymentResult>>;
-  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number }): Promise<HubResult<CloseSplitResult>>;
+  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number; fiscalize?: boolean; approval_alert_id?: string }): Promise<HubResult<CloseSplitResult>>; // ⚠️ 05 v1.0.103 FB-12, FB-13
   removePayment(p: { payment_id: string; reason_code?: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
   /** ⚠️ 05 v1.0.50 S7: removing the service charge from this bill — a manager request (reason + note), as a discount */
   removeServiceCharge(p: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<{ bill_id: string; changed?: boolean; pending?: { alert_id: string } }>>;

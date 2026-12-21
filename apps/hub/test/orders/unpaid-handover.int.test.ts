@@ -87,7 +87,7 @@ describe('[02b #85, 01d #122] RequestUnpaidHandover raises one urgent v6 request
     const alert_id = r.result!.alert_id as string;
     expect(r.result).toEqual({ alert_id, is_requester: true });
     const raised = eventsOf('AlertRaised').at(-1)!;
-    expect(raised.schema_version).toBe(9); // 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9
+    expect(raised.schema_version).toBe(12); // 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9; ⚠️ 13 v1.0 row D-1: v10; ⚠️ 12 v1.5 DR-13 (01d v1.3.45): v11; ⚠️ 05 v1.0.103 FB-13: v12
     expect(raised.payload).toMatchObject({
       kind: 'hand_over_unpaid',
       family: 'urgent',

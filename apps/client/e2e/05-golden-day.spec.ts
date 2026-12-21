@@ -1065,6 +1065,9 @@ test('[05 v1.0.61 golden day 12 · R8-2 BLOCKER, R8-1 BLOCKER, R8-16, R8-17, R8-
     const give = page.getByRole('button', { name: /Gave back .* print credit note/ });
     await expect(give).toBeVisible({ timeout: 15_000 });
     await expect.soft(give, 'R8-2: the give-back is Rs 44').toContainText(rs(naanCredit));
+    // ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21): no forced default — the cashier picks how it goes back; the day's
+    // ledger gives it from Ali's drawer, so Cash (a card pick would leave the drawer and reduce Card · HBL instead)
+    await page.locator('[data-refund-mode="cash"]').click();
     const refunded = page.waitForResponse((r) => r.url().endsWith('/commands/record-return-refund'));
     await give.click();
     expect((await refunded).status()).toBe(200);
@@ -2293,7 +2296,7 @@ test('[05 v1.0.67 golden day 29 · SM-3 (system map B2.7)] the customer display 
         await panel.locator('input').last().fill(cardCode());
       }
       await expect.soft(display.locator('.cd-u4-big'), 'SM-3: the total at the method').toHaveText(rs(total), { timeout: 5_000 });
-      await panel.getByRole('button', { name: /^Paid · print receipt/ }).click();
+      await panel.getByRole('button', { name: /^Final bill/ }).click(); // ⚠️ owner D-12 2026-12-21 (QA R3-16): no adapter → 'Final bill' (was 'Paid · print receipt')
       await expect.soft(display.locator('[data-cd-thanks]'), 'SM-3: Thank you').toContainText('Thank you', { timeout: 10_000 });
       await expect.soft(display.locator('[data-cd-thanks]'), 'SM-3: Thank you · the amount').toContainText(rs(total));
       // ⚠️ 05 v1.0.73 QA15-9: the method with the amount ("Thank you · Cash · Rs X", "… · Card · HBL · …")
@@ -2524,7 +2527,7 @@ async function takeawayNaanCash(page: Page): Promise<{ panel: ReturnType<Page['l
   await expect(panel).toBeVisible({ timeout: 15_000 });
   const total = priced(priceOf('Naan'), 500, 'cash').total;
   await panel.getByRole('button', { name: /^Exact/ }).click();
-  await panel.getByRole('button', { name: /^Paid · print receipt/ }).click();
+  await panel.getByRole('button', { name: /^Final bill/ }).click(); // ⚠️ owner D-12 2026-12-21 (QA R3-16): no adapter → 'Final bill' (was 'Paid · print receipt')
   await expect(panel.locator('.tk-pay__done')).toBeVisible({ timeout: 15_000 });
   ledger.invoices.push({ bill: lb.label, by: 'ali', minor: total, at: now(), mode: 'cash' });
   ledger.drawer.ali += total;
@@ -2596,6 +2599,8 @@ test('[05 v1.0.70 golden day 34 · QA12-3 MAJOR] an approved return\'s cash back
     const give = page.locator('.dk-paid[data-paid]');
     await expect(give, 'QA12-3: the give-back panel').toBeVisible({ timeout: 15_000 });
     await expect.soft(give).toContainText(rs(ret.credit_minor));
+    // ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21): no forced default — the ledger gives it from Ali's drawer, so Cash
+    await page.locator('[data-refund-mode="cash"]').click();
     const refund = page.waitForResponse((r) => r.url().endsWith('/commands/record-return-refund'));
     await give.click();
     expect((await refund).status(), 'QA12-3: Ali gives it back from his shift').toBe(200);

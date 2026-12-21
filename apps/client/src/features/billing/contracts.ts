@@ -1,9 +1,10 @@
-import type { AfterPrintAct, BillSummary, DiffReason, MoneyFlag, ReportDocInput, ReturnReason } from '@pos/domain';
+import type { AfterPrintAct, BillSummary, DiffReason, MoneyFlag, ReportDeliveryOpen, ReportDocInput, ReturnReason, ShiftRiderMoney, VoidDisposition } from '@pos/domain';
 
 // 05 §6.2 `GET /queries/open-bills?floor_id?` (as the hub's apps/hub/src/billing/queries/open-bills.ts answers it;
 // `state: 'projected'` is a seating / key with no bill row yet, `bill_id: null`).
 
-export type BillOrderType = 'dine_in' | 'takeaway' | 'parking';
+// ⚠️ 12 v1.6 (QA) bug 20 (12 Q-1 (c)): the hub's open-bills / bill views carry delivery keys too
+export type BillOrderType = 'dine_in' | 'takeaway' | 'parking' | 'delivery';
 
 export interface OpenBillRow {
   bill_id: string | null;
@@ -47,6 +48,8 @@ export interface OpenBillRow {
   /** ⚠️ 05 v1.0.91 QA26-11 (additive): a takeaway / parking row whose every live line is at a counter station — ready now
    *  (the hub's `counterOnlyLines`, its slip's and receipt's rule); absent otherwise */
   ready_now?: true;
+  /** ⚠️ 12 v1.6 (QA, owner D-9; R-4): a delivery's money — 'desk' now, or 'door' (cash at the door, with the kitchen or rider); absent = not a delivery / an older hub */
+  delivery_pay?: 'desk' | 'door';
 }
 
 /** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */
@@ -110,7 +113,7 @@ export interface BillsTodayRow {
   paid_minor: number;
   methods: Array<{ mode_id: string; name: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43): each invoice as paid (absent fields from an older hub) */
-  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor?: number; paid_at?: number; paid_by_name?: string | null; /** ⚠️ 05 v1.0.57 P2 (R6-3): who took its money, each their own amount */ payers?: Array<{ staff_id: string; name: string | null; amount_minor: number; mine: boolean }>; methods?: Array<{ mode_id: string; name: string }>; mine?: boolean; /** ⚠️ 05 v1.0.81 QA21-5: no copy of its receipt has reached paper yet */ receipt_not_printed?: true; /** ⚠️ 05 v1.0.84 QA22-2: this receipt's own reprints; absent = an older hub */ reprint_count?: number }>;
+  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor?: number; paid_at?: number; paid_by_name?: string | null; /** ⚠️ 05 v1.0.57 P2 (R6-3): who took its money, each their own amount */ payers?: Array<{ staff_id: string; name: string | null; amount_minor: number; mine: boolean }>; methods?: Array<{ mode_id: string; name: string }>; mine?: boolean; /** ⚠️ 05 v1.0.81 QA21-5: no copy of its receipt has reached paper yet */ receipt_not_printed?: true; /** ⚠️ 05 v1.0.84 QA22-2: this receipt's own reprints; absent = an older hub */ reprint_count?: number; /** ⚠️ 05 v1.0.103 FB-13c: a Final bill the branch can still send to its authority */ system_only?: true }>;
   taken_by_name: string | null;
   reopen_count: number;
   reprint_count: number;
@@ -255,6 +258,9 @@ export interface BillViewReturn {
   invoice_id?: string;
   /** ⚠️ 05 v1.0.88 QA23-8 (counter): the return's typed note; null without one, absent = an older hub */
   note?: string | null;
+  /** ⚠️ 05 v1.0.103 D-10b: how it went back, per mode, once refunded; `reference` (the approval code) only with the full
+   *  view, for staff screens only — never printed. Absent = not refunded yet / an older hub */
+  refunded_by?: Array<{ mode_id: string; mode_name: string; amount_minor: number; reference?: string | null }>;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */
@@ -420,7 +426,9 @@ export interface SplitDues {
 /** §6.12 `CloseSplit` result (an empty close: `{ bill_state: 'closed', empty: true }`). */
 export type CloseSplitResult =
   | { invoice_id: string; invoice_ref: string; total_minor: number; change_minor: number; bill_state: 'open' | 'partly_paid' | 'closed'; receipt: { job_id: string | null; printer_name: string | null }; fiscal_state: 'pending' | 'not_required' }
-  | { bill_state: 'closed'; empty: true };
+  | { bill_state: 'closed'; empty: true }
+  // ⚠️ 05 v1.0.103 FB-13 (1): "Final bill" asked a manager; nothing closed yet
+  | { bill_id: string; pending: { alert_id: string }; bill_state?: undefined };
 
 // ---- 05-2 shifts (task 39): §6.15–§6.19 as the hub returns them (apps/hub/src/billing/queries/shift.ts,
 // commands/open-shift.ts, commands/shift-close.ts). Blind rule (B23): before the count a cash row's sums are null and
@@ -438,6 +446,9 @@ export interface ShiftTaking {
   change_minor: number | null;
   /** R-51: live payments (in and out) of this shift × mode, shown before the count too */
   payments_count: number;
+  /** ⚠️ 12 v1.6 R3-25 minor note: of those, the payments out (refunds); sent only when > 0 and the amounts are shown;
+   * absent = none, or an older hub */
+  out_count?: number;
   by: Array<{ taken_by_name: string | null; in_minor: number | null; payments_count: number }>;
 }
 
@@ -528,6 +539,12 @@ export interface ShiftView {
   unverified?: { count: number; amount_minor: number };
   /** ⚠️ 05 v1.0.50 S5 / v1.0.54 R5-39: this shift's wallet money marked Not received — its own shortage line, never in the cash difference */
   not_received_minor?: number;
+  /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 QA R3-13): the shift's rider money (the hub's shiftView sends it with a delivery block) */
+  rider?: ShiftRiderMoney; // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): + handed in, change money back, short, extra, written off
+  /** ⚠️ 05 DZ-7 / 12 v1.6 owner D-16: the shift's delivery charges after the count (a memo line on the close screen); absent = none */
+  delivery_charge_minor?: number;
+  /** ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns refunded out of this shift, after the count; absent = none */
+  returns?: { count: number; amount_minor: number; approvers: Array<{ staff_id: string; name: string | null }> };
   /** ⚠️ 05 v1.0.41 DB-9 */
   cash_to_safe: ShiftCashToSafe;
   /** ⚠️ 05 v1.0.41 DB-20: this device's drawer is held by another person's open shift (DG-6), else null */
@@ -658,6 +675,8 @@ export interface XReportView {
   /** ⚠️ 05 v1.0.76 QA17-19: the kitchen still working — paid lines not fired, cooking, not served / handed over, late
    *  (absent on an older hub) */
   kitchen_open?: { unfired_paid: KitchenOrderRow[]; cooking: KitchenOrderRow[]; waiting: KitchenOrderRow[]; late: KitchenOrderRow[] };
+  /** ⚠️ 05 v1.0.102 DZ-3 (12 v1.6 §3.9): the delivery day-close warnings (the same object as the report's `delivery.open`); absent = none / an older hub */
+  delivery_open?: ReportDeliveryOpen;
   /** ⚠️ 05 v1.0.65 QA10-8 (R10-8): the day close's own unpaid list, every order id (absent from an older hub) */
   unbilled_orders?: Array<{ order_id: string; order_ids: string[]; identifier: string; due_minor: number; open_minutes: number }>;
   /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void and money request (absent from an older hub) */
@@ -693,8 +712,21 @@ export interface ZReportView {
   closed_by_name?: string | null;
 }
 
+/** ⚠️ 05 v1.0.103 FB-12: the "Final with {AUTHORITY}" / "Final bill" buttons' read */
+export interface FinalChoiceView {
+  available: boolean;
+  /** the uppercased adapter key ("PRA"); null when the adapter is none */
+  authority: string | null;
+  by_order_type: Record<'dine_in' | 'takeaway' | 'parking' | 'delivery', boolean>;
+  /** the caller's grant of close-bill-system-only */
+  override: 'allowed' | 'requires_approval' | 'not_granted';
+  no_code_mode_ids: string[];
+}
+
 /** §6.27 `GET /queries/fiscal-status` (never a token, never a buyer) */
 export interface FiscalStatusView {
+  /** ⚠️ 05 v1.0.103 FB-12; absent = an older hub (one "Final bill" button, no `fiscalize` sent) */
+  final_choice?: FinalChoiceView;
   jurisdiction_id: string;
   adapter_key: string;
   environment: 'sandbox' | 'production';
@@ -734,6 +766,8 @@ export interface ReturnFromInvoicePayload {
   lines: Array<{ order_item_id: string; units: number }> | 'all';
   reason_code: ReturnReason;
   note?: string;
+  /** ⚠️ 12 v1.5 (05 row BL-3, 12 D-6): the return-voids' disposition for a delivery's unserved units (04's set; absent = wastage) */
+  disposition?: VoidDisposition;
 }
 
 /** ⚠️ 05 v1.0.41 §6.13b (DB-12): always a manager request (`return_items`); the credit as computed when asked. */
@@ -743,9 +777,13 @@ export interface ReturnFromInvoiceResult {
   credit_minor: number;
 }
 
-/** ⚠️ 05 v1.0.50 S8: §6.13c — the money goes back as cash from the holder's drawer; no refund references. */
+/** ⚠️ 05 v1.0.50 S8: §6.13c. ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21): the money goes back by the mode the
+ *  cashier picks (`mode_id`; absent = cash on the hub), a card's machine code / a wallet's reference in `reference`
+ *  (never kept on the client, H1-20). */
 export interface RecordReturnRefundPayload {
   return_id: string;
+  mode_id?: string;
+  reference?: string;
 }
 
 /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): `GET /queries/return-preview?invoice_id&lines` ('all' or JSON [{ order_item_id, units }]) — the hub's one computation. */
@@ -764,6 +802,11 @@ export interface ShiftCountPreview {
 export interface ReturnPreview {
   /** ⚠️ 05 v1.0.50 S8: the one hub figure (no per-mode refunds: cash back) */
   credit_minor: number;
+  /** ⚠️ 12 v1.6 (QA R3-24, owner D-22): the delivery charge that comes back with the last food line (part of
+   *  `credit_minor`); absent = not added (R29 additive) */
+  delivery_charge_minor?: number;
+  /** ⚠️ 12 v1.6 (owner D-26): the last food line back while the charge sits on another receipt — return it there */
+  delivery_charge_elsewhere?: { invoice_ref: string };
 }
 
 
@@ -863,9 +906,15 @@ export interface CardSettlementRow {
   typed_total_minor: number | null;
   difference_minor: number | null;
   flagged: boolean;
+  /** ⚠️ 12 v1.6 R3-28 note (additive; absent on an older hub): the slip's two lines — POS card sales / refunds (≥ 0) */
+  pos_sales_minor?: number;
+  pos_refunds_minor?: number;
+  /** the typed sales / refunds lines (null = Not entered) */
+  typed_sales_minor?: number | null;
+  typed_refunds_minor?: number | null;
 }
 
-/** ⚠️ 05 v1.0.50 S1 `RecordCardSettlement { mode_id, typed_total_minor, note? }` result. */
+/** ⚠️ 05 v1.0.50 S1 `RecordCardSettlement { mode_id, typed_total_minor, typed_refunds_minor? (12 v1.6 R3-28), note? }` result. */
 export interface RecordCardSettlementResult {
   business_date: string;
   mode_id: string;

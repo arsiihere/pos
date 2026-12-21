@@ -24,6 +24,11 @@ export interface RailGroups {
 export function toPayCount(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): number {
   return toPayRows(g).length;
 }
+/** ⚠️ 12 v1.6 (QA, owner ruling R-4, D-9): the Cash desk tab badge — the To pay rows whose money the desk can take now
+ *  (never a cash-at-door delivery still with the kitchen or the rider). */
+export function deskBadgeCount(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): number {
+  return toPayRows(g).filter((r) => r.delivery_pay !== 'door').length;
+}
 /** ⚠️ 05 v1.0.90 QA25-10: the To pay rows in the rail's order — the count, the rush list and the next-bill pick read these */
 export function toPayRows(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): DeskRow[] {
   return [...g.asked, ...g.manager, ...(g.yesterday ?? [])];
@@ -41,8 +46,10 @@ export const payLaterMaking = (r: Pick<DeskRow, 'order_type' | 'asked_at' | 'unp
  * `ready_now`, the rule its slip, receipt and the Pass read) → "Pay later · ready", else "Pay later · being made"; null =
  * not a pay-later token (`payLaterMaking`). The rail's chip reads it.
  */
+// ⚠️ 12 v1.6 (QA) bug 20: a delivery is no pay-later token — a COD key is paid at the door, a prepaid one at the desk
+// before dispatch (12 §3.4): no "Pay later" mark on its row
 export const payLaterKey = (r: Pick<DeskRow, 'order_type' | 'asked_at' | 'unpaid_handover' | 'ready_now'>): 'billing.desk.pay_later_ready' | 'billing.desk.pay_later_making' | null =>
-  !payLaterMaking(r) ? null : r.ready_now === true ? 'billing.desk.pay_later_ready' : 'billing.desk.pay_later_making';
+  r.order_type === 'delivery' || !payLaterMaking(r) ? null : r.ready_now === true ? 'billing.desk.pay_later_ready' : 'billing.desk.pay_later_making';
 
 export function groupRows(rows: readonly DeskRow[]): RailGroups {
   const manager = rows.filter((r) => r.has_open_request);
@@ -197,10 +204,11 @@ export function searchGiveBacks<G extends { identifier: string; order_type: stri
 export function bestMatch<O extends { identifier: string }, P extends { identifier: string; invoices?: ReadonlyArray<{ invoice_ref: string; fiscal_number: string | null }> }>(q: string, open: readonly O[], paid: readonly P[], tab: 'pay' | 'paid'): { tab: 'pay'; row: O } | { tab: 'paid'; row: P } | null {
   const said = q.trim().toLowerCase().replace(/\s+/g, ' ');
   if (said === '') return null;
-  const m = /^(token|tok|ٹوکن|table|ٹیبل|میز)\s*(\d+)$/.exec(said);
+  const m = /^(token|tok|ٹوکن|table|ٹیبل|میز)\s*(\d+)$/.exec(said) ?? /^(delivery|ڈیلیوری)\s*(d\d+)$/.exec(said);
   const want = (m !== null ? m[2]! : said.replace(/\s+/g, '')).replace(/^#/, '');
   const exact = (id: string) => {
-    const n = id.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1').toLowerCase().replace(/\s+/g, '').replace(/^#/, '').split(/(?=\d{4}-)/)[0]!;
+    // ⚠️ 12 v1.6 (QA) bug 20: "D12" is the exact match of the delivery key "DELIVERY D12"
+    const n = id.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1').replace(/^DELIVERY\s+/i, '').toLowerCase().replace(/\s+/g, '').replace(/^#/, '').split(/(?=\d{4}-)/)[0]!;
     return n === want || n.replace(/^t(?=\d)/, '') === want;
   };
   const billNo = (r: P) => (r.invoices ?? []).some((x) => x.invoice_ref.toLowerCase() === want || (x.fiscal_number != null && x.fiscal_number.toLowerCase().replace(/\s+/g, '') === want));
@@ -315,6 +323,23 @@ export function referenceOk(mode: PaymentModeRow, ref: string): boolean {
   } catch {
     return true; // the owner page refuses a pattern that does not compile (DB-3); never block on our side
   }
+}
+
+/** ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21): the reference box a refund by this mode shows — the card machine's
+ *  code (a card), the reference (a wallet, or a mode that requires one), none (cash) */
+export function refundRefBox(mode: PaymentModeRow): 'card' | 'ref' | null {
+  if (mode.kind === 'card') return 'card';
+  if (mode.kind === 'static_qr' || mode.reference_required) return 'ref';
+  return null;
+}
+
+/** ⚠️ 05 v1.0.103 D-10: a refund can go — a mode is picked (no default) and its reference passes the payment's rule */
+export function refundReady(mode: PaymentModeRow | null, ref: string): boolean {
+  if (mode === null) return false;
+  const box = refundRefBox(mode);
+  if (box === null) return true;
+  if (box === 'ref' && ref.trim() === '') return false;
+  return referenceOk(mode, ref);
 }
 
 // ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): a split bill is many receipts — every per-receipt action (the paid panel, Return an

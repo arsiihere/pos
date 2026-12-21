@@ -5,6 +5,7 @@ import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import type { CountShiftResult, HandoverCountResult } from '../../billing/contracts';
 import { billingErrorKey } from '../../billing/errors';
+import { shiftRiderMemoLines, shiftRiderSumLines } from '../../billing/rider-lines';
 import { Chip, Ico, Kbd, Money, Num, Rs, Tm, off } from '../parts';
 import { DtText, TText, dt, type DeskKey } from '../i18n';
 import { clockText, COUNT_NOTES, minorOf, money } from '../format';
@@ -12,6 +13,7 @@ import type { DeskShift } from '../data/types';
 import { DIFF_REASONS, type DiffReason, type ShiftData, type ShiftNotes } from '../data/manager-types';
 import '../manager/styles';
 import { noteNeeded, noteReady } from '../reason-note';
+import { NoteGrid, useNoteCount } from '../note-count';
 
 // 05 v1.0.43 DU-20 (frames ShiftClose, ShiftCloseConfirm, ShiftCloseResult, ShiftHandover, ShiftCloseUrdu; gen/
 // frames_flows.py `count_grid`, `shift_side`, frames_r2.py `shift_close_confirm`): My shift on the kiosk / tablet.
@@ -29,9 +31,7 @@ const REASON_KEY: Record<DiffReason, DeskKey> = {
   unknown: 'shift.r.unknown',
   count_again: 'shift.r.count_again',
 };
-/** the rows of the count: the notes, then Coins (index 7) */
-const ROWS = COUNT_NOTES.length + 1;
-const MAX_COUNT = 99_999;
+// ⚠️ 12 v1.6 §8 (GAPS-cash reuse plan): the note pad is the shared `NoteGrid` / `useNoteCount` (desk/note-count.tsx)
 
 export interface ShiftCloseProps {
   data: ShiftData;
@@ -76,9 +76,8 @@ export function ShiftClose(p: ShiftCloseProps) {
   const [shift, setShift] = useState<DeskShift | null>(null);
   const [failed, setFailed] = useState(false);
   const [mode, setMode] = useState<'count' | 'handover'>('count');
-  const [counts, setCounts] = useState<number[]>(() => COUNT_NOTES.map(() => 0));
-  const [coins, setCoins] = useState(0);
-  const [sel, setSel] = useState(0);
+  const nc = useNoteCount();
+  const { counts, coins } = nc;
   const [dialog, setDialog] = useState<'confirm' | 'skip' | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -115,8 +114,7 @@ export function ShiftClose(p: ShiftCloseProps) {
     void data.roster().then((r) => setPeople(r.ok ? r.data : []));
   }, [mode, people, data]);
 
-  const countedMajor = COUNT_NOTES.reduce((a, v, i) => a + v * (counts[i] ?? 0), 0) + coins;
-  const counted = minorOf(countedMajor);
+  const counted = nc.total_minor;
   // ⚠️ 05 v1.0.52 QA4-23 (R4-23): the hub's list of who can take the drawer (take-payment + manage-own-shift) — order
   // takers (Bilal, Owais) are never offered; an older hub: the roster as before
   const receivers = (shift?.handover_to ?? people ?? []).filter((x) => x.display_name !== p.meName && x.display_name !== shift?.staff_name);
@@ -133,15 +131,10 @@ export function ShiftClose(p: ShiftCloseProps) {
       if (e.key === 'Escape') setDialog(null);
       return;
     }
-    if (/^\d$/.test(e.key)) {
-      const d = Number(e.key);
-      if (sel === COUNT_NOTES.length) setCoins((c) => Math.min(MAX_COUNT, c * 10 + d));
-      else setCounts((cs) => cs.map((c, i) => (i === sel ? Math.min(MAX_COUNT, c * 10 + d) : c)));
-    } else if (e.key === 'Backspace') {
-      if (sel === COUNT_NOTES.length) setCoins((c) => Math.floor(c / 10));
-      else setCounts((cs) => cs.map((c, i) => (i === sel ? Math.floor(c / 10) : c)));
-    } else if (e.key === 'ArrowDown') setSel((s) => Math.min(ROWS - 1, s + 1));
-    else if (e.key === 'ArrowUp') setSel((s) => Math.max(0, s - 1));
+    if (/^\d$/.test(e.key)) nc.digit(Number(e.key));
+    else if (e.key === 'Backspace') nc.backspace();
+    else if (e.key === 'ArrowDown') nc.down();
+    else if (e.key === 'ArrowUp') nc.up();
     else if (e.key === 'Enter') {
       if (ready) countDone();
     } else if (e.key === 'Escape' && mode === 'handover') setMode('count');
@@ -231,36 +224,7 @@ export function ShiftClose(p: ShiftCloseProps) {
 
   if (result !== null) return <ShiftResult {...p} shift={shift} result={result} counted={counted} />;
 
-  const grid = (
-    <div className="dk-count">
-      {COUNT_NOTES.map((v, i) => (
-        <div key={v} className={i === sel ? 'dk-cnt is-sel' : 'dk-cnt'} onClick={() => setSel(i)}>
-          <span className="note" dir="ltr">
-            {money(minorOf(v))}
-          </span>
-          <button type="button" aria-label="−" onClick={() => setCounts((cs) => cs.map((c, j) => (j === i ? Math.max(0, c - 1) : c)))}>
-            <Ico n="minus" />
-          </button>
-          <span className="n" dir="ltr">
-            {counts[i] ?? 0}
-          </span>
-          <button type="button" aria-label="+" onClick={() => setCounts((cs) => cs.map((c, j) => (j === i ? Math.min(MAX_COUNT, c + 1) : c)))}>
-            <Ico n="plus" />
-          </button>
-          <Money m={minorOf(v * (counts[i] ?? 0))} />
-        </div>
-      ))}
-      <div className={sel === COUNT_NOTES.length ? 'dk-cnt is-sel' : 'dk-cnt'} onClick={() => setSel(COUNT_NOTES.length)}>
-        <span className="note">{dt('shift.coins')}</span>
-        <span />
-        <span className="n dk-u3-coins" dir="ltr">
-          {money(minorOf(coins))}
-        </span>
-        <span />
-        <Money m={minorOf(coins)} />
-      </div>
-    </div>
-  );
+  const grid = <NoteGrid nc={nc} coinsLabel={dt('shift.coins')} />;
   const sum = (
     <div className="dk-sum">
       <span>{dt('shift.counted')}</span>
@@ -415,9 +379,7 @@ export function ShiftClose(p: ShiftCloseProps) {
               onClick={() => {
                 // ⚠️ 05 v1.0.47 QA-29 (F46): "Count again" is a real recount — the rows start from zero
                 setDialog(null);
-                setCounts(COUNT_NOTES.map(() => 0));
-                setCoins(0);
-                setSel(0);
+                nc.reset();
               }}
             >
               {dt('shiftok.no')}
@@ -551,7 +513,8 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
   const lines =
     after === null
       ? { cash_taken_minor: r.expected_minor - sh.float_minor - pettyIn + pettyOut + sh.cash_to_safe.amount_minor, cash_back_minor: 0, net_cash_minor: r.expected_minor - sh.float_minor - pettyIn + pettyOut + sh.cash_to_safe.amount_minor, advances_returned_minor: 0 }
-      : shiftCashLines({ takings: after.takings, float_minor: after.float_minor, petty_in_minor: pettyIn, petty_out_minor: pettyOut, cash_to_safe_minor: after.cash_to_safe.amount_minor, expected_minor: r.expected_minor });
+      : shiftCashLines({ takings: after.takings, float_minor: after.float_minor, petty_in_minor: pettyIn, petty_out_minor: pettyOut, cash_to_safe_minor: after.cash_to_safe.amount_minor, expected_minor: r.expected_minor, ...(after.rider === undefined ? {} : { rider: after.rider }) }); // ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 QA R3-13)
+  const rider = after?.rider;
   return (
     <div className="dk-root dk-root--kiosk">
       <main className="dk-page">
@@ -602,6 +565,10 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
                 ...(pettyIn !== 0 ? ([['desk.sm4.petty_in', pettyIn]] as const) : []),
                 ...(pettyOut !== 0 ? ([['desk.sm4.petty_out', -pettyOut]] as const) : []),
                 ...(sh.cash_to_safe.amount_minor !== 0 ? ([['desk.sm4.to_safe', -sh.cash_to_safe.amount_minor]] as const) : []),
+                // ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 QA R3-13 (1)): rider money as its own lines, never "Advances returned"
+                // ⚠️ 05 v1.0.103 DZ-8 (owner D-13, QA R3-19 (1)(2)): gross — Change money out / back, Rider short / extra (an
+                // older hub's view: DZ-5's net "Rider cash back"); the same sum, so Expected is unchanged
+                ...shiftRiderSumLines(rider),
                 ...(lines.advances_returned_minor !== 0 ? ([['desk.sm4.advances_returned', lines.advances_returned_minor]] as const) : []),
                 ['desk.sm4.expected', r.expected_minor],
                 ['desk.sm4.counted', counted],
@@ -613,6 +580,29 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
                 <Money m={m} />
               </div>
             ))}
+            {/* ⚠️ 05 v1.0.103 DZ-8 (owner D-13) + owner D-16: memo lines, never in Expected — what the riders handed in (= for
+                bills + change money back − short + extra), the shift's rider shorts lost, the delivery charges (05 DZ-7) */}
+            {shiftRiderMemoLines(rider, after?.delivery_charge_minor).map(([k, m]) => (
+              <div key={k} className="dk-kv muted" data-memo>
+                {t(k)}
+                <Money m={m} />
+              </div>
+            ))}
+            {/* ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the shift's returns, with who approved them (a memo: the cash
+                part is already in Cash back) */}
+            {after?.returns !== undefined && after.returns.count > 0 && (
+              <>
+                <div className="dk-kv muted" data-memo data-returns>
+                  {fill(t('billing.report.returns'), { count: String(after.returns.count) })}
+                  <Money m={after.returns.amount_minor} />
+                </div>
+                {after.returns.approvers.length > 0 && (
+                  <div className="dk-kv muted" data-memo data-returns-by>
+                    {fill(t('billing.report.returns_approved'), { names: after.returns.approvers.map((a) => a.name ?? '—').join(', ') })}
+                  </div>
+                )}
+              </>
+            )}
             {p.data.printShiftReport !== undefined && (
               <div className="dk-kv" data-shift-slip={slip ?? ''}>
                 <span className="muted">{slip === 'printed' ? t('desk.sm4.printed') : slip === 'not_printed' ? t('desk.sm4.not_printed') : t('desk.sm4.printing')}</span>

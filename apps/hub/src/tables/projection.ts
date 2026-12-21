@@ -47,6 +47,7 @@ const FOLDED_EVENTS = [
   'OrderFoodServed',
   'OrderFoodCleared',
   'LineWeightSet',
+  'LinePriceSet', // ⚠️ 12 v1.4 (02b row Q-1 (f))
   'LineComped',
   'BillClosed',
   'BillClosedEmpty',
@@ -439,6 +440,7 @@ function activitySeating(tx: Database.Database, event: PosEvent): string | null 
     // 02b §6.19: no order_id in these payloads — the order is the envelope stream_id (stream `order`).
     case 'ItemRemoved':
     case 'LineWeightSet':
+    case 'LinePriceSet':
     case 'LineComped':
       return orderSeating(tx, event.stream_id);
     default:

@@ -60,6 +60,8 @@ const REASON_KEY: Record<DiffReason, DeskKey> = {
   unknown: 'shift.r.unknown',
   count_again: 'shift.r.count_again',
 };
+/** the hub's delivery bill identifier, "DELIVERY D12" (05 v1.0.99 BL-6), also with an earlier day's date */
+const DELIVERY_IDENT = /^DELIVERY D\d+/;
 const CARRY_TEXT = (r: (typeof CARRY_OVER_REASONS)[number]) =>
   r === 'table_still_seated' ? dt('close.carry_r') : r === 'customer_will_pay_later' ? t('billing.dayclose.reason.customer_will_pay_later') : t('billing.dayclose.reason.other');
 
@@ -541,9 +543,16 @@ export function DayClose(p: DayCloseProps) {
           name={c.name}
           pos={c.pos_total_minor}
           typed={c.typed_total_minor}
+          // ⚠️ 12 v1.6 R3-28 note (owner ruling 2026-12-21 21:20): a method with card refunds today (or a refunds line
+          // already typed) asks for the slip's two lines, Card sales and Card refunds, both positive, matched each
+          split={
+            c.pos_sales_minor !== undefined && c.pos_refunds_minor !== undefined && (c.pos_refunds_minor > 0 || (c.typed_refunds_minor ?? 0) > 0)
+              ? { posSales: c.pos_sales_minor, posRefunds: c.pos_refunds_minor, typedSales: c.typed_sales_minor ?? null, typedRefunds: c.typed_refunds_minor ?? null }
+              : null
+          }
           online={p.online}
-          onSave={async (total, note) => {
-            const res = await data.recordCardSettlement({ mode_id: c.mode_id, typed_total_minor: total, ...(note === '' ? {} : { note }) });
+          onSave={async (total, note, refunds) => {
+            const res = await data.recordCardSettlement({ mode_id: c.mode_id, typed_total_minor: total, ...(refunds === undefined ? {} : { typed_refunds_minor: refunds }), ...(note === '' ? {} : { note }) });
             if (!res.ok) p.toast({ text: errText(res.error), tone: 'warn' });
             // ⚠️ 05 v1.0.72 QA14-28: the row answers when the hub does; the checklist is read again behind it
             void load();
@@ -666,6 +675,7 @@ export function DayClose(p: DayCloseProps) {
       {carry && check !== null && (
         <CarryDialog
           n={check.unbilled.filter((o) => o.confirmed).length}
+          tableless={check.unbilled.filter((o) => o.confirmed).every((o) => DELIVERY_IDENT.test(o.identifier))}
           online={p.online}
           onClose={() => setCarry(false)}
           onCarry={async (reason_code, note) => {
@@ -700,7 +710,7 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
               <DtText k={r.sub} v={{ n: <Num>{r.n}</Num> }} />
             </small>
           ) : (
-            r.text !== undefined && <small>{fill(t(r.text), { n: String(r.n) })}</small>
+            r.text !== undefined && <small>{fill(t(r.text), { n: String(r.n), ...(r.vars ?? {}) })}</small>
           )}
         </div>
       </div>
@@ -714,83 +724,134 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
  * saves on blur (Tab out), on Enter and on its Save button; a difference needs its reason first (the note field opens
  * with it; Save / Enter without one asks for it, a blur waits for it). Once saved the row keeps its total and turns green
  * when it matches. Whole rupees only (QA-4, F53).
+ * ⚠️ 12 v1.6 R3-28 note (owner ruling 2026-12-21 21:20): with `split` (card refunds today) the row asks for the slip's
+ * two lines — Card sales and Card refunds, both positive whole rupees — each with its own short / extra; green when both
+ * match; a difference on either line needs the reason. Saved as `typed_total_minor` = sales + `typed_refunds_minor`.
  */
-function CardRow(p: { id: string; name: string; pos: number; typed: number | null; online: boolean; onSave: (total_minor: number, note: string) => Promise<boolean> }) {
+type CardSplit = { posSales: number; posRefunds: number; typedSales: number | null; typedRefunds: number | null };
+/** "" → null; whole rupees → minor; anything else (a dot, a sign) → null (refused on screen, never stripped) */
+const wholeOf = (text: string): number | null => {
+  const plain = text.replace(/,/g, '');
+  return /^\d{1,9}$/.test(plain) ? minorOf(Number(plain)) : null;
+};
+const startText = (typed: number | null, pos: number) => (typed === null ? (pos === 0 ? '0' : '') : String(majorOf(typed)));
+
+function CardRow(p: { id: string; name: string; pos: number; typed: number | null; split: CardSplit | null; online: boolean; onSave: (total_minor: number, note: string, refunds_minor?: number) => Promise<boolean> }) {
+  const sp = p.split;
   // ⚠️ 05 v1.0.72 QA14-28 (MINOR): a method with POS Rs 0 starts with 0 typed (Save records it; nothing is saved unasked)
-  const [text, setText] = useState(p.typed === null ? (p.pos === 0 ? '0' : '') : String(majorOf(p.typed)));
+  const [text, setText] = useState(sp === null ? startText(p.typed, p.pos) : startText(sp.typedSales, sp.posSales));
+  const [rtext, setRtext] = useState(sp === null ? '' : startText(sp.typedRefunds, sp.posRefunds));
   // ⚠️ 05 v1.0.72 QA14-28: the total the hub just took — the row shows it before the checklist is read again
-  const [took, setTook] = useState<number | null>(null);
-  useEffect(() => setTook(null), [p.typed]);
-  const stored = took ?? p.typed;
+  const [took, setTook] = useState<{ s: number; r: number } | null>(null);
+  useEffect(() => setTook(null), [p.typed, sp?.typedSales, sp?.typedRefunds]);
+  const stored = took ?? (sp === null ? (p.typed === null ? null : { s: p.typed, r: 0 }) : sp.typedSales === null ? null : { s: sp.typedSales, r: sp.typedRefunds ?? 0 });
   const [note, setNote] = useState('');
   const [why, setWhy] = useState(false);
   const [busy, setBusy] = useState(false);
   // ⚠️ 05 v1.0.47 R-Q1 / QA-4 (F53): the total is whole rupees — a dot (paisa) or any other sign is refused on screen
   // (the text stays as typed, no figure, nothing is saved), never stripped ("2845.50" never reads 284550)
-  const plain = text.replace(/,/g, '');
-  const typed = /^\d{1,9}$/.test(plain) ? minorOf(Number(plain)) : null;
-  const refused = text !== '' && typed === null;
-  const diff = typed === null ? null : typed - p.pos;
-  const saved = stored !== null && typed === stored;
-  const matches = saved && stored === p.pos;
+  const typed = wholeOf(text);
+  const rtyped = sp === null ? 0 : wholeOf(rtext);
+  const refused = (text !== '' && typed === null) || (sp !== null && rtext !== '' && rtyped === null);
+  const ready = typed !== null && rtyped !== null;
+  const diff = typed === null ? null : typed - (sp === null ? p.pos : sp.posSales);
+  const rdiff = sp === null || rtyped === null ? null : rtyped - sp.posRefunds;
+  const differs = (diff ?? 0) !== 0 || (rdiff ?? 0) !== 0;
+  const saved = stored !== null && typed === stored.s && rtyped === stored.r;
+  const matches = saved && (sp === null ? stored.s === p.pos : stored.s === sp.posSales && stored.r === sp.posRefunds);
   /** `ask`: Save / Enter say "write why" when the note is missing; a blur only waits for it */
   const save = (ask: boolean) => {
-    if (typed === null || !p.online || busy) return;
-    if (diff !== 0 && note.trim() === '') {
+    if (typed === null || rtyped === null || !p.online || busy) return;
+    if (differs && note.trim() === '') {
       if (ask) setWhy(true);
       return;
     }
     if (saved) return; // the hub has this total already
     setBusy(true);
     void p
-      .onSave(typed, diff === 0 ? '' : note.trim())
-      .then((ok) => ok && setTook(typed))
+      .onSave(typed, differs ? note.trim() : '', sp === null ? undefined : rtyped)
+      .then((ok) => ok && setTook({ s: typed, r: rtyped }))
       .finally(() => setBusy(false));
   };
+  const chip = (d: number | null) =>
+    d !== null &&
+    d !== 0 && (
+      <Chip tone={d < 0 ? 'danger' : 'warn'}>
+        {dt(d < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(d)} />
+      </Chip>
+    );
+  const input = (label: string, value: string, set: (v: string) => void) => (
+    <span className="dk-in is-focus dk-u3-cardin">
+      <input
+        inputMode="numeric"
+        dir="ltr"
+        autoComplete="off"
+        aria-label={`${p.name} · ${label}`}
+        aria-invalid={(value !== '' && wholeOf(value) === null) || undefined}
+        value={value}
+        onChange={(e) => set(e.currentTarget.value)}
+        onBlur={() => save(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') save(true);
+        }}
+      />
+    </span>
+  );
+  // ⚠️ 05 v1.0.90 QA25-11: Save never moves — one width for Save / Saving…, and the row's state in a fixed slot after it
+  const saveButton = (
+    <button type="button" className="tk-btn" data-card-save="" {...off(!ready || !p.online || busy)} onClick={() => save(true)}>
+      <SteadyLabel text={busy ? t('billing.card_check.saving') : t('billing.card_check.save')} others={[t('billing.card_check.save'), t('billing.card_check.saving')]} />
+    </button>
+  );
+  const status = (lineChips: boolean) => (
+    <span className="dk-cardst" data-card-status="">
+      {matches && (
+        <Chip tone="ok" icon="check">
+          {t('billing.card_check.match')}
+        </Chip>
+      )}
+      {lineChips && chip(diff)}
+      {refused && (
+        <span className="dk-u3-msg" role="alert" data-whole-rupees="">
+          {t('desk.card.whole_rupees')}
+        </span>
+      )}
+    </span>
+  );
   return (
     <div className={`dk-sub${matches ? ' dk-sub--ok' : ''}`} data-card-method={p.id}>
-      <div>
-        <b data-machine="">{p.name}</b> · {t('billing.card_check.pos')} <Money m={p.pos} />
-        <span className="muted dk-u3-ms24">{t('billing.card_check.typed')}</span>
-        <span className="dk-in is-focus dk-u3-cardin">
-          <input
-            inputMode="numeric"
-            dir="ltr"
-            autoComplete="off"
-            aria-label={`${p.name} · ${t('billing.card_check.typed')}`}
-            aria-invalid={refused || undefined}
-            value={text}
-            onChange={(e) => setText(e.currentTarget.value)}
-            onBlur={() => save(false)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') save(true);
-            }}
-          />
-        </span>
-        {/* ⚠️ 05 v1.0.90 QA25-11: Save never moves — one width for Save / Saving…, and the row's state in a fixed slot
-            after it (it used to push Save left: the row packs to its end) */}
-        <button type="button" className="tk-btn" data-card-save="" {...off(typed === null || !p.online || busy)} onClick={() => save(true)}>
-          <SteadyLabel text={busy ? t('billing.card_check.saving') : t('billing.card_check.save')} others={[t('billing.card_check.save'), t('billing.card_check.saving')]} />
-        </button>
-        <span className="dk-cardst" data-card-status="">
-          {matches && (
-            <Chip tone="ok" icon="check">
-              {t('billing.card_check.match')}
-            </Chip>
-          )}
-          {diff !== null && diff !== 0 && (
-            <Chip tone={diff < 0 ? 'danger' : 'warn'}>
-              {dt(diff < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(diff)} />
-            </Chip>
-          )}
-          {refused && (
-            <span className="dk-u3-msg" role="alert" data-whole-rupees="">
-              {t('desk.card.whole_rupees')}
-            </span>
-          )}
-        </span>
-      </div>
-      {diff !== null && diff !== 0 && (
+      {sp === null ? (
+        <div>
+          <b data-machine="">{p.name}</b> · {t('billing.card_check.pos')} <Money m={p.pos} />
+          <span className="muted dk-u3-ms24">{t('billing.card_check.typed')}</span>
+          {input(t('billing.card_check.typed'), text, setText)}
+          {saveButton}
+          {status(true)}
+        </div>
+      ) : (
+        <>
+          {/* ⚠️ 12 v1.6 (QA R3-28 minor): the method's header only — name + net POS total, no input, no Save (the
+              one Save is on the last slip line) */}
+          <div>
+            <b data-machine="">{p.name}</b> · {t('billing.card_check.net')} <Money m={p.pos} />
+          </div>
+          <div data-card-line="sales">
+            {t('billing.card_check.sales')} · {t('billing.card_check.pos')} <Money m={sp.posSales} />
+            <span className="muted dk-u3-ms24">{t('billing.card_check.typed')}</span>
+            {input(t('billing.card_check.sales'), text, setText)}
+            {chip(diff)}
+          </div>
+          <div data-card-line="refunds">
+            {t('billing.card_check.refunds')} · {t('billing.card_check.pos')} <Money m={sp.posRefunds} />
+            <span className="muted dk-u3-ms24">{t('billing.card_check.typed')}</span>
+            {input(t('billing.card_check.refunds'), rtext, setRtext)}
+            {chip(rdiff)}
+            {saveButton}
+            {status(false)}
+          </div>
+        </>
+      )}
+      {differs && (
         <div className="dk-fld">
           <label>{t('billing.sheet.note')}</label>
           <div className="dk-in">
@@ -822,7 +883,7 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
 }
 
 /** ⚠️ 05 v1.0.88 QA24-12: exported for its test (desk-qa24.test.tsx) */
-export function CarryDialog({ n, online, onClose, onCarry }: { n: number; online: boolean; onClose: () => void; onCarry: (reason: string, note: string) => Promise<string | null> }) {
+export function CarryDialog({ n, online, onClose, onCarry, tableless = false }: { n: number; online: boolean; onClose: () => void; onCarry: (reason: string, note: string) => Promise<string | null>; tableless?: boolean }) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -838,7 +899,8 @@ export function CarryDialog({ n, online, onClose, onCarry }: { n: number; online
           <DtText k="close.carry_t" v={{ n: <Num>{n}</Num> }} />
         </h2>
         <div className="dk-reasons dk-reasons--3">
-          {CARRY_OVER_REASONS.map((r) => (
+          {/* ⚠️ 12 v1.6 (QA) R3-13 (6): only deliveries carried → no "still eating" (no table is seated) */}
+          {CARRY_OVER_REASONS.filter((r) => !(tableless && r === 'table_still_seated')).map((r) => (
             <button key={r} type="button" className={r === reason ? 'is-sel' : ''} onClick={() => setReason(r)}>
               {CARRY_TEXT(r)}
             </button>

@@ -6,6 +6,10 @@ import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { Ico } from '../../../alerts/ui';
 import { billingApi } from '../../../billing/api';
+import { finalButtons, fiscalizeField, pickFinal, plainFinal, type FinalButton, type FinalOrderType } from '../../../billing/final-choice';
+import { FinalBillLabel } from '../../../billing/FinalChoiceRow';
+import { pendingOf, waitFinalPermit } from '../../../billing/final-permit';
+import { useFinalChoice } from '../../../billing/useFinalChoice';
 import { BILL_LIST_FRAMES } from '../../../billing/frames';
 import { useLiveRefetch } from '../lists/OpenOrders';
 import { activeModes, duesOf, refusalText, type Mode } from '../../../billing/BillScreen';
@@ -62,6 +66,12 @@ export interface PayPanelProps {
   /** ⚠️ 05 v1.0.60 QA7-2 (R7-2): the method picked and the hub's due at it while this panel takes money (null = none) —
    *  the customer display shows exactly this */
   onPaying?(p: { mode: Mode; amount_minor: number } | null): void;
+  /**
+   * ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21): a delivery that must pay first (a blacklisted number, R-2
+   * `cod_blacklisted`): no "Pay later"; closing asks "Cancel this order?" — No stays, Yes runs `cancel` (the unpaid
+   * cancel of the order). `cancel` answers null when the order is cancelled (the caller closes the panel), else the reason.
+   */
+  mustPay?: { cancel(): Promise<string | null> };
 }
 
 /**
@@ -139,9 +149,22 @@ export function takeResumePay(now: number = Date.now()): PayTarget | null {
   return now - r.at <= RESUME_PAY_MS ? r.target : null;
 }
 
-export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }: PayPanelProps) {
+export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, mustPay }: PayPanelProps) {
   const shell = useShell();
   const api = useMemo(() => billingApi(shell.api), [shell.api]);
+  // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12: "Final with {AUTHORITY}" / "Final bill"; `chosen` is the button the close sends
+  // read once the order is in (never while it is still being sent, C3-1), before the bill's read
+  const choiceApi = useMemo(() => (target.order_id === null ? null : api), [target.order_id === null, api]);
+  const finalChoice = useFinalChoice(choiceApi);
+  const chosen = useRef<FinalButton | null>(null);
+  // ⚠️ 05 v1.0.103 FB-13 (1): the Final bill wait stops when the panel goes
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const modes = useSyncExternalStore(shell.config.subscribe, () => activeModes(shell.config.snapshot()));
   const [bill, setBill] = useState<BillView | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
@@ -255,14 +278,27 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
           ? cardCodeOk(mode as { reference_pattern?: string | null }, reference) // ⚠️ 05 v1.0.60 QA7-25: the desk's code
           : !mode.reference_required || reference.trim() !== ''));
   const billRef = { order_id: orderId ?? '' };
+  const finals = finalButtons(finalChoice, ((bill?.order_type as string | undefined) ?? 'takeaway') as FinalOrderType, [...(split?.payments ?? []).filter((x) => x.direction === 'in').map((x) => x.mode_id), ...(mode === null ? [] : [mode.mode_id])]);
   const ctxOf = (b: BillView, s: BillViewSplit) => ({ bill: b, split: s, dues: duesOf(s, null), mode, modes, direction: 'in' as const, utcOffsetMs: shell.clock.utcOffsetMs });
   const textOf = (e: HubError, b: BillView, s: BillViewSplit) => {
     if (e.kind === 'api' && e.code === 'BUSINESS_DAY_NOT_OPEN') return t('p.err_day');
     return refusalText(e, ctxOf(b, s));
   };
 
-  const close = async (b: BillView, s: BillViewSplit, expected: number, report?: PayPanelProps['onClosed']) => {
-    const answer = await api.closeSplit({ bill_ref: billRef, split_no: s.split_no, expected_total_minor: expected });
+  const close = async (b: BillView, s: BillViewSplit, expected: number, report?: PayPanelProps['onClosed'], approval_alert_id?: string): Promise<void> => {
+    const answer = await api.closeSplit({ bill_ref: billRef, split_no: s.split_no, expected_total_minor: expected, ...fiscalizeField(chosen.current), ...(approval_alert_id === undefined ? {} : { approval_alert_id }) });
+    // ⚠️ 05 v1.0.103 FB-13 (1): "Final bill" asked a manager — the payment is in; wait, then close once with the permit
+    const asked = answer.ok ? pendingOf(answer.data) : null;
+    if (asked !== null) {
+      setBanner(t('billing.final.asked'));
+      const outcome = await waitFinalPermit({ alert_id: asked, readState: (id) => api.finalPermitState(id), alive: () => alive.current });
+      if (outcome === 'approved') {
+        setBanner(null);
+        return close(b, s, expected, report, asked);
+      }
+      if (outcome === 'refused') setPhase({ kind: 'not_closed', text: t('billing.final.refused'), expected });
+      return;
+    }
     if (!answer.ok) {
       const e = answer.error;
       if (e.kind === 'api' && (e.code === 'BILL_TOTAL_CHANGED' || e.code === 'BILL_BALANCE_DUE')) {
@@ -286,6 +322,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
       return;
     }
     const r = answer.data;
+    if ('pending' in r) return; // handled above (FB-13)
     if ('empty' in r) {
       setPhase({ kind: 'done', total_minor: 0, change_minor: 0, receipt: false });
       report?.({ kind: 'paid', change_minor: 0 }, 0);
@@ -303,8 +340,12 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
     report?.({ kind: 'paid', change_minor: r.change_minor }, r.total_minor);
   };
 
-  const pay = async (confirmed = false) => {
+  const pay = async (confirmed = false, button?: FinalButton) => {
     if (!ready || busy.current || bill === null || split === undefined || mode === null || due === null) return;
+    // FB-12: a tapped button, or Enter's primary; a tender confirmation keeps the one chosen; a greyed one does nothing
+    const b = button ?? (confirmed ? chosen.current : pickFinal(finals, null)) ?? null;
+    if (b !== null && b.disabled_reason !== null) return;
+    chosen.current = b;
     busy.current = true;
     setBanner(null);
     setPhase({ kind: 'busy' });
@@ -417,6 +458,30 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
   };
   const sub = [target.name, target.promise_ms === null ? null : `${t('t.sent')} ${timeText(target.promise_ms, shell.clock.utcOffsetMs)}`].filter((x) => x !== null).join(' · ');
 
+  // ⚠️ 12 v1.6 (QA R3-07, D-23): the must-pay-first close asks first; no money in flight or taken (busy / not_closed: the
+  // close is the old one), and only once the order is in (while it is sent there is nothing to cancel yet)
+  const [asking, setAsking] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelErr, setCancelErr] = useState<string | null>(null);
+  const asksFirst = mustPay !== undefined && phase.kind !== 'done' && phase.kind !== 'not_closed';
+  const shut = () => {
+    if (!asksFirst) return onLater({ unpaid: phase.kind !== 'done' });
+    if (orderId === null || phase.kind === 'busy') return;
+    setCancelErr(null);
+    setAsking(true);
+  };
+  const cancelOrder = async () => {
+    if (mustPay === undefined || cancelling) return;
+    setCancelling(true);
+    try {
+      const why = await mustPay.cancel();
+      if (!alive.current) return;
+      setAsking(false);
+      if (why !== null) setCancelErr(fill(t('p.cancel_err'), { why }));
+    } finally {
+      if (alive.current) setCancelling(false);
+    }
+  };
   const head = (
     <div className="tk-pay__h">
       {target.ident !== null && (
@@ -428,9 +493,11 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
         <b className="tk-pay__t">{t('p.title')}</b>
         {sub !== '' && <div className="muted">{sub}</div>}
       </div>
-      <button type="button" className="tk-x" aria-label={t('common.close')} onClick={() => onLater({ unpaid: phase.kind !== 'done' })}>
-        <Ico name="x" />
-      </button>
+      {!(asksFirst && (orderId === null || phase.kind === 'busy')) && (
+        <button type="button" className="tk-x" aria-label={t('common.close')} onClick={shut}>
+          <Ico name="x" />
+        </button>
+      )}
     </div>
   );
 
@@ -466,11 +533,36 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
       </section>
     );
 
-  const later = (
-    <button type="button" className="tk-btn tk-btn--lg" onClick={() => onLater({ unpaid: true })}>
-      {t('p.later')}
-    </button>
-  );
+  const later =
+    mustPay !== undefined ? null : (
+      <button type="button" className="tk-btn tk-btn--lg" onClick={() => onLater({ unpaid: true })}>
+        {t('p.later')}
+      </button>
+    );
+  if (asking)
+    return (
+      <section className={fixed === true ? 'tk-paypanel tk-paypanel--fixed' : 'tk-paypanel'} role="dialog" aria-label={t('p.title')}>
+        {head}
+        <div className="tk-pay__b">
+          <div className="tk-pay__err" role="alertdialog" aria-labelledby="tk-pay-cancel-q">
+            <h2 id="tk-pay-cancel-q">
+              <Ico name="warn" /> {t('p.cancel_q')}
+            </h2>
+            <p>{t('p.cancel_sub')}</p>
+          </div>
+        </div>
+        <div className="tk-foot">
+          <div className="tk-acts">
+            <button type="button" className="tk-btn tk-btn--lg" disabled={cancelling} onClick={() => setAsking(false)}>
+              {t('p.cancel_no')}
+            </button>
+            <button type="button" className="tk-btn tk-btn--xl tk-btn--danger" disabled={cancelling} onClick={() => void cancelOrder()}>
+              {t('p.cancel_yes')}
+            </button>
+          </div>
+        </div>
+      </section>
+    );
   let body: ReactNode;
   let primary: ReactNode = null;
   if (orderId === null) body = <p className="tk-hint tk-pay__pad">{t('send.sending')}</p>;
@@ -666,10 +758,29 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
     );
     if (online)
       primary = (
-        <button type="button" className="tk-btn tk-btn--xl tk-btn--ok" aria-disabled={!ready} onClick={() => void pay()}>
-          <TkIco name="check" />
-          <span className="tk-pay__go">{t('p.done')}</span> <span className="tk-kbd" dir="ltr">Enter</span>
-        </button>
+        <div className="tk-final" data-testid="final-buttons">
+          {finals.map((b) => (
+            <button
+              key={String(b.fiscalize)}
+              type="button"
+              className={b.primary ? 'tk-btn tk-btn--xl tk-btn--ok' : 'tk-btn tk-btn--xl'}
+              aria-disabled={!ready || b.disabled_reason !== null}
+              title={b.disabled_reason ?? undefined}
+              onClick={() => void pay(false, b)}
+            >
+              {b.primary && <TkIco name="check" />}
+              {/* ⚠️ 05 FB-8 (owner D-12 2026-12-21; QA R3-16): no adapter → "Final bill", "print receipt" small */}
+              <span className="tk-pay__go">{plainFinal(finals) ? <FinalBillLabel main={t('p.done')} sub={t('p.done_sub')} /> : b.label}</span>
+              {b.primary && (
+                <>
+                  {' '}
+                  <span className="tk-kbd" dir="ltr">Enter</span>
+                </>
+              )}
+              {b.disabled_reason !== null && <small className="tk-final__why">{b.disabled_reason}</small>}
+            </button>
+          ))}
+        </div>
       );
   }
   if (phase.kind === 'busy' && split !== undefined)
@@ -682,6 +793,12 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
   return (
     <section className={fixed === true ? 'tk-paypanel tk-paypanel--fixed' : 'tk-paypanel'} role="dialog" aria-label={t('p.title')}>
       {head}
+      {cancelErr !== null && (
+        <div className="tk-msg tk-msg--danger tk-pay__pad" role="alert">
+          <Ico name="warn" />
+          <span>{cancelErr}</span>
+        </div>
+      )}
       <div className="tk-pay__b">{body}</div>
       <div className="tk-foot">
         <div className={primary === null ? 'tk-acts tk-acts--one' : 'tk-acts'}>

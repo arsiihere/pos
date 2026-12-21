@@ -24,9 +24,12 @@ export interface PickupRowProps {
   problem: PickupProblem | null;
   disabled: boolean;
   onChange(next: CartPickup | undefined): void;
+  /** ⚠️ 12 v1.4 §8: a delivery's row reads "At the door" / "Soonest" (the door time); absent = the takeaway pickup */
+  title?: MessageKey;
+  nowLabel?: MessageKey;
 }
 
-export function PickupRow({ value, nowMs, utcOffsetMs, bounds, problem, disabled, onChange }: PickupRowProps) {
+export function PickupRow({ value, nowMs, utcOffsetMs, bounds, problem, disabled, onChange, title = 'c.pickup', nowLabel = 'c.pick_now' }: PickupRowProps) {
   const [typing, setTyping] = useState(false);
   const timeOpen = typing || value?.chip === 'time';
   const range = problem ?? bounds;
@@ -34,9 +37,9 @@ export function PickupRow({ value, nowMs, utcOffsetMs, bounds, problem, disabled
   const passed = pickupPassed(value, nowMs());
   const press = (on: boolean) => ({ 'aria-pressed': on, className: on ? 'is-sel' : undefined });
   return (
-    <div className="tk-serve" role="group" aria-label={t('c.pickup')} data-pickup-row="">
+    <div className="tk-serve" role="group" aria-label={t(title)} data-pickup-row="">
       <b>
-        <Ico name="clock" /> {t('c.pickup')}
+        <Ico name="clock" /> {t(title)}
       </b>
       <div className="tk-pick">
         <button
@@ -48,7 +51,7 @@ export function PickupRow({ value, nowMs, utcOffsetMs, bounds, problem, disabled
             onChange(undefined);
           }}
         >
-          {t('c.pick_now')}
+          {t(nowLabel)}
         </button>
         {PICKUP_CHIPS.map((n) => (
           <button

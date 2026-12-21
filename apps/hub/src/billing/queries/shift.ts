@@ -13,7 +13,7 @@
 // and expected cash are columns of the shift statement; expected cash is read for the flag only, never returned.
 // Statements: 5, fixed whatever the number of payments, petty rows or handovers — the shift (1), its takings (1), its
 // petty rows with `bill_texts.paid_to` (1), its handovers (1), ⚠️ 05 v1.0.41 DB-4 / DB-20 its unverified count (1). Names from the directory and the settings (in memory).
-import { DomainError } from '@pos/domain';
+import { DomainError, type ShiftRiderMoney } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -40,6 +40,9 @@ export interface ShiftTaking {
   change_minor: number | null;
   /** R-51 (05 v1.0.10): live payments (in and out) of this shift × mode; shown on every row, before the count too */
   payments_count: number;
+  /** ⚠️ 12 v1.6 R3-25 minor note: of those, the live payments out (refunds); optional — sent only when > 0 and the
+   * row's amounts are shown (a digital row, or a cash row after the count: B23 / R-51 unchanged) */
+  out_count?: number;
   by: Array<{ taken_by_name: string | null; in_minor: number | null; payments_count: number }>;
 }
 
@@ -105,6 +108,16 @@ export interface ShiftView {
   limits: ShiftLimits;
   /** DB-9: a drawer shift whose expected cash is above the drawer limit — "Cash drop karein"; no amount */
   drop_prompt: boolean;
+  /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 BL-4, H4-m8): this shift's rider money once counted (B23: hidden before the count);
+   *  absent without a delivery block in the snapshot, before the count, or when all three are 0 */
+  rider?: ShiftRiderMoney; // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): + the gross fields
+  /** ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2): the delivery charges of the sale invoices paid into this shift
+   *  (after discount), for the shift paper's own line; absent before the count (B23) or when none */
+  delivery_charge_minor?: number;
+  /** ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns refunded out of this shift (their refund payments, not
+   *  removed) — count, Σ the refunds, the approving managers (names from the directory); absent before the count (B23) or
+   *  when none */
+  returns?: { count: number; amount_minor: number; approvers: Array<{ staff_id: string; name: string | null }> };
   /** ⚠️ 05 v1.0.52 QA4-23 (R4-23): who can take this drawer over — people with a PIN, `take-payment`,
    *  `manage-own-shift` and `open-cash-drawer` allowed (a drawer person: an order taker, who takes payment at their own
    *  tables only, never opens a drawer), not this shift's person; from the directory, 0 statements */
@@ -152,6 +165,10 @@ interface ShiftRow {
   not_received_minor: number;
   /** ⚠️ 05 v1.0.57 P8 */
   after_close: string | null;
+  /** ⚠️ 05 DZ-7 */
+  delivery_charge_minor: number;
+  /** ⚠️ 05 v1.0.103 D-19: { count, amount_minor, approvers: [ids] } (count 0 = none) */
+  returns: string | null;
   /** ⚠️ 05 v1.0.48 QB-11 (R2-18): the reading device's drawer (any row, the 404 included) */
   device_drawer_shift_id: string | null;
   device_name: string | null;
@@ -201,7 +218,20 @@ const SHIFT = `SELECT shifts.shift_id, shifts.staff_id, shifts.drawer_device_id,
              OR EXISTS (SELECT 1 FROM invoices z WHERE z.bill_id = b.bill_id AND z.series = 'sale' AND z.credited_by IS NULL AND ${ZERO_CLOSE_OF_SHIFT('z')}))
         AND (b.state = 'closed' OR EXISTS (SELECT 1 FROM invoices i2 WHERE i2.bill_id = b.bill_id AND i2.series = 'sale' AND i2.credited_by IS NULL))) AS paid_bills_count,
     ${notReceivedOfShift('shifts.shift_id')} AS not_received_minor,
-    ${afterCloseOfShift('shifts.shift_id')} AS after_close
+    ${afterCloseOfShift('shifts.shift_id')} AS after_close,
+    -- ⚠️ 05 DZ-7 (owner D-4 2026-12-21 "also on the shift paper", 12 v1.6 R-2): the delivery-charge lines (after discount)
+    -- of the live sale invoices paid into this shift (a live payment in), from the invoices' own lines; still 1 statement
+    (SELECT COALESCE(SUM(json_extract(l.value, '$.base_minor') - json_extract(l.value, '$.discount_minor')), 0)
+       FROM invoices di, json_each(di.doc_json, '$.lines') l
+      WHERE @charge_item_id IS NOT NULL AND di.series = 'sale' AND di.credited_by IS NULL
+        AND di.invoice_id IN (SELECT dp.invoice_id FROM bill_payments dp WHERE dp.shift_id = shifts.shift_id AND dp.direction = 'in' AND dp.removed_at IS NULL)
+        AND json_extract(l.value, '$.item_id') = @charge_item_id) AS delivery_charge_minor,
+    -- ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns refunded out of this shift (a refund payment out with its
+    -- return_id, not removed), their sum and their approvers; still 1 statement
+    (SELECT json_object('count', COUNT(DISTINCT rp.return_id), 'amount_minor', COALESCE(SUM(rp.amount_minor), 0),
+            'approvers', json((SELECT json_group_array(DISTINCT ra.approver_staff_id) FROM bill_returns ra WHERE ra.return_id IN (
+              SELECT rq.return_id FROM bill_payments rq WHERE rq.shift_id = shifts.shift_id AND rq.direction = 'out' AND rq.return_id IS NOT NULL AND rq.removed_at IS NULL))))
+       FROM bill_payments rp WHERE rp.shift_id = shifts.shift_id AND rp.direction = 'out' AND rp.return_id IS NOT NULL AND rp.removed_at IS NULL) AS returns
   FROM (SELECT 1) one LEFT JOIN shifts
     ON (@shift_id IS NOT NULL AND shifts.shift_id = @shift_id) OR (@shift_id IS NULL AND shifts.staff_id = @staff_id AND shifts.state = 'open')`;
 
@@ -217,13 +247,17 @@ interface TakingRow {
   has_digital: number;
   /** R-51: live payments (removed_at NULL) of this shift × mode × taker */
   payments_count: number;
+  /** ⚠️ 12 v1.6 R3-25 minor note: of those, direction 'out' (same statement, +0) */
+  out_count: number;
 }
 
 const TAKINGS = `SELECT t.mode_id, t.taken_by_staff_id, t.in_minor, t.out_minor, t.change_minor,
     EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.shift_id = t.shift_id AND bp.mode_id = t.mode_id AND bp.payment_class = 'cash') AS has_cash,
     EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.shift_id = t.shift_id AND bp.mode_id = t.mode_id AND bp.payment_class = 'digital') AS has_digital,
     (SELECT COUNT(*) FROM bill_payments bp WHERE bp.shift_id = t.shift_id AND bp.mode_id = t.mode_id
-       AND bp.taken_by_staff_id = t.taken_by_staff_id AND bp.removed_at IS NULL) AS payments_count
+       AND bp.taken_by_staff_id = t.taken_by_staff_id AND bp.removed_at IS NULL) AS payments_count,
+    (SELECT COUNT(*) FROM bill_payments bp WHERE bp.shift_id = t.shift_id AND bp.mode_id = t.mode_id
+       AND bp.taken_by_staff_id = t.taken_by_staff_id AND bp.removed_at IS NULL AND bp.direction = 'out') AS out_count
   FROM shift_takings t
   WHERE t.shift_id = ? AND NOT (t.in_minor = 0 AND t.out_minor = 0 AND t.change_minor = 0)
   ORDER BY t.mode_id, t.taken_by_staff_id`;
@@ -265,7 +299,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
   const own = staffId === null ? ({ grant: 'not_granted' } as const) : directory.resolve(staffId, 'manage-own-shift');
   if (staffId === null || own.grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'manage-own-shift', grant: own.grant });
 
-  const read = db.prepare(SHIFT).get({ shift_id, staff_id: staffId, device_id: c.deviceId ?? null }) as (Omit<ShiftRow, 'shift_id'> & { shift_id: string | null }) | undefined; // 1
+  const read = db.prepare(SHIFT).get({ shift_id, staff_id: staffId, device_id: c.deviceId ?? null, charge_item_id: c.config?.delivery?.charge_item?.item_id ?? null }) as (Omit<ShiftRow, 'shift_id'> & { shift_id: string | null }) | undefined; // 1
   if (read === undefined || read.shift_id === null) {
     // ⚠️ 05 v1.0.48 QB-11 (R2-18): the refusal names this device's drawer — who holds it (another person's open drawer
     // shift), the device's own name and the drawer's last counted amount — so the desk refuses before the open panel
@@ -317,6 +351,8 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
       taking.in_minor = s.in;
       taking.out_minor = s.out;
       taking.change_minor = s.change;
+      const outs = (taking.out_count ?? 0) + row.out_count;
+      if (outs > 0) taking.out_count = outs;
     }
     taking.by.push({ taken_by_name: nameOf(row.taken_by_staff_id), in_minor: hidden ? null : row.in_minor, payments_count: row.payments_count });
   }
@@ -392,7 +428,53 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
       mode_name: modeNameOf(c, x.mode_id),
       by_name: c.directory.get(x.by_staff_id)?.display_name ?? null,
     })),
+    ...riderOf(c, shift.shift_id, counted),
+    // ⚠️ 05 DZ-7: after the count only (B23, as the rider money), absent when none
+    ...(counted && (shift.delivery_charge_minor ?? 0) !== 0 ? { delivery_charge_minor: shift.delivery_charge_minor } : {}),
+    ...(counted ? returnsOf(shift.returns, nameOf) : {}), // ⚠️ 05 v1.0.103 D-19: after the count only (B23), absent when none
   };
+}
+
+/** ⚠️ 05 v1.0.103 D-19: the shift statement's returns column → the view's field (approvers sorted by id); {} when none. */
+function returnsOf(json: string | null, nameOf: (id: string | null) => string | null): Pick<ShiftView, 'returns'> {
+  const r = json === null ? null : (JSON.parse(json) as { count: number; amount_minor: number; approvers: string[] | null });
+  if (r === null || r.count === 0) return {};
+  return { returns: { count: r.count, amount_minor: r.amount_minor, approvers: [...(r.approvers ?? [])].sort().map((staff_id) => ({ staff_id, name: nameOf(staff_id) })) } };
+}
+
+// ⚠️ 05 v1.0.102 DZ-5: floats dispatched from this shift, Σ RiderSettled.drawer_delta_minor settled into it and Σ
+// RiderShortRepaid into it — 1 statement, only with a delivery block in the snapshot and after the count (B23).
+// ⚠️ 05 v1.0.103 DZ-8 (owner D-13, QA R3-19 (1)(2)): + the settles' gross money (handed in, change money back, short,
+// extra) and the shorts of this shift's settles lost (approved as a loss, or booked as owed and written off later) —
+// more columns of the same statement (+0).
+const RIDER_OF_SHIFT = `
+SELECT (SELECT COALESCE(SUM(float_minor), 0) FROM delivery_trips WHERE float_shift_id = :s) AS floats_out_minor,
+       st.cash_back_minor, st.handed_in_minor, st.floats_back_minor, st.short_minor, st.extra_minor,
+       (SELECT COALESCE(SUM(amount_minor), 0) FROM rider_receivable_moves WHERE kind = 'repaid' AND shift_id = :s) AS short_repaid_minor,
+       st.loss_minor + (SELECT COALESCE(SUM(m.amount_minor), 0) FROM rider_receivable_moves m
+          JOIN rider_receivables rv ON rv.receivable_id = m.receivable_id
+          JOIN rider_settlements rs ON rs.settlement_id = rv.settlement_id
+         WHERE m.kind = 'written_off' AND rs.shift_id = :s) AS written_off_minor
+  FROM (SELECT COALESCE(SUM(drawer_delta_minor), 0) AS cash_back_minor, COALESCE(SUM(given_minor), 0) AS handed_in_minor,
+               COALESCE(SUM(float_minor), 0) AS floats_back_minor, COALESCE(SUM(short_minor), 0) AS short_minor,
+               COALESCE(SUM(extra_minor), 0) AS extra_minor,
+               COALESCE(SUM(CASE WHEN booked_as_owed = 0 THEN short_minor ELSE 0 END), 0) AS loss_minor
+          FROM rider_settlements WHERE shift_id = :s) st`;
+
+function riderOf(c: ShiftViewCtx, shift_id: string, counted: boolean): { rider?: ShiftRiderMoney } {
+  if (c.config?.delivery === undefined || !counted) return {};
+  const r = c.db.prepare(RIDER_OF_SHIFT).get({ s: shift_id }) as Required<ShiftRiderMoney>; // +1
+  const rider: Required<ShiftRiderMoney> = {
+    floats_out_minor: r.floats_out_minor,
+    cash_back_minor: r.cash_back_minor,
+    short_repaid_minor: r.short_repaid_minor,
+    handed_in_minor: r.handed_in_minor,
+    floats_back_minor: r.floats_back_minor,
+    short_minor: r.short_minor,
+    extra_minor: r.extra_minor,
+    written_off_minor: r.written_off_minor,
+  };
+  return Object.values(rider).every((v) => v === 0) ? {} : { rider };
 }
 
 /** ⚠️ 05 v1.0.57 P8: one After close line. */

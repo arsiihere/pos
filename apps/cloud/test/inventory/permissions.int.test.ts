@@ -170,6 +170,9 @@ describe('[08d #19] the 0029 grant (cl1, B-1, §5.1): a tenant seeded before 002
 
   beforeAll(async () => {
     ({ pool } = await scratchDatabaseAt(28));
+    // ⚠️ 12 v1.3 B-1 (0034): seed-tenant writes the Rider role; widen the default_key CHECK as 0034 does, so the seed
+    // runs on this 0028 database (the Rider role holds none of the keys tested here)
+    await pool.query(`ALTER TABLE roles DROP CONSTRAINT roles_default_key_check; ALTER TABLE roles ADD CONSTRAINT roles_default_key_check CHECK (default_key IN ('owner','manager','cashier','order_taker','waiter','cook','pass','rider'))`);
     const ctx = new SystemContext(pool);
     const seeded = await seedTenant(
       ctx,

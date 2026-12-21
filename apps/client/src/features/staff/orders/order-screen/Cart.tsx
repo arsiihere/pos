@@ -48,6 +48,11 @@ export interface CartProps {
   actions: LineActions;
   onNote(): void;
   onHold(): void;
+  /** ⚠️ 12 v1.4 §8: no Hold on a delivery (Hold is a PROPOSED frame, not specified); ⚠️ 12 v1.5 §8 adds F4 Hold —
+   *  kept for a caller that still needs it */
+  noHold?: boolean;
+  /** ⚠️ 12 v1.5 §8 (frames Main, OrderRush): a delivery cart reads Items · Delivery · the total (null charge = no area yet) */
+  deliveryLine?: { charge_minor: number | null } | undefined;
   onSend(): void;
   /** 02b v1.0.21 §8 (STAB-5): the order's serve switch */
   serve?: { state: ServeMode | 'mixed'; onSet(mode: ServeMode): void } | undefined;
@@ -61,7 +66,8 @@ export interface CartProps {
    * 02b-TK C3-1 (frames HomeKiosk, HomeOffline): a takeaway cart of a take-payment holder — "Send · pay later" (F9, the
    * Send above) and the primary "Send & pay" (F8); offline only pay later, with "Payment needs the hub…".
    */
-  pay?: { online: boolean; onSendPay(): void } | undefined;
+  /** ⚠️ 12 v1.6 (QA) R3-07 (3): `payOnly` = a blacklisted delivery that must pay first — no Send · pay later */
+  pay?: { online: boolean; onSendPay(): void; payOnly?: boolean } | undefined;
   /** 02b-TK C3-1: the pay panel over the cart */
   overlay?: ReactNode;
   /** 02b-TK C3-2 (R6): Print check bill of the sent token this cart adds to (an unsent cart has none) */
@@ -286,7 +292,29 @@ export function Cart(p: CartProps) {
               </div>
             )}
           </div>
-          <strong dir={MONEY_DIR}>{p.total_minor === null ? '—' : money(p.total_minor)}</strong>
+          {p.deliveryLine === undefined ? (
+            <strong dir={MONEY_DIR}>{p.total_minor === null ? '—' : money(p.total_minor)}</strong>
+          ) : (
+            <div className="dl-tot">
+              <div className="tk-row" data-delivery-items="">
+                <span>{t('cart.items_label')}</span>
+                <span className="money" dir={MONEY_DIR}>
+                  {p.total_minor === null ? '—' : money(p.total_minor)}
+                </span>
+              </div>
+              {p.deliveryLine.charge_minor !== null && (
+                <div className="tk-row" data-delivery-line="">
+                  <span>{t('dl.v15.delivery_line')}</span>
+                  <span className="money" dir={MONEY_DIR}>
+                    {p.deliveryLine.charge_minor === 0 ? t('dl.charge_free') : money(p.deliveryLine.charge_minor)}
+                  </span>
+                </div>
+              )}
+              <strong dir={MONEY_DIR} data-delivery-total="">
+                {p.total_minor === null ? '—' : money(p.total_minor + (p.deliveryLine.charge_minor ?? 0))}
+              </strong>
+            </div>
+          )}
         </div>
         )}
         {/* ⚠️ 02b v1.0.42 DN-G7 (frame OrderNaanAfter): the promise is the round's; the naan waits for Send naan */}
@@ -322,7 +350,7 @@ export function Cart(p: CartProps) {
                   t(p.note === undefined ? 'cart.note' : 'c.note_edit')
                 )}
               </button>
-              <button type="button" className="btn" disabled={empty} onClick={p.onHold}>
+              {p.noHold !== true && <button type="button" className="btn" disabled={empty} onClick={p.onHold}>
                 {t('cart.hold')}
                 {p.holdKey === true && (
                   <>
@@ -332,7 +360,7 @@ export function Cart(p: CartProps) {
                     </span>
                   </>
                 )}
-              </button>
+              </button>}
               {/* L-CLIENT-6a item 5: Print check bill sits in the Note · Hold row, so Send keeps its room */}
               {p.itemsLabel === true && p.checkBill}
             </div>
@@ -386,12 +414,38 @@ function ReadyPanel(p: CartProps & { hideTime?: boolean }) {
         </div>
       </div>
       )}
-      <div className="tk-total">
-        <span data-items-label="">{t('cart.items_label')}</span>
-        <strong className="money" dir={MONEY_DIR}>
-          {p.total_minor === null ? '—' : money(p.total_minor)}
-        </strong>
-      </div>
+      {p.deliveryLine === undefined ? (
+        <div className="tk-total">
+          <span data-items-label="">{t('cart.items_label')}</span>
+          <strong className="money" dir={MONEY_DIR}>
+            {p.total_minor === null ? '—' : money(p.total_minor)}
+          </strong>
+        </div>
+      ) : (
+        // ⚠️ 12 v1.6 §8 (QA, owner 2026-12-20: delivery = the takeaway screen): Items, Delivery and the total due
+        <div className="tk-total tk-total--dl" data-dl-tot="">
+          <div className="tk-row" data-delivery-items="">
+            <span data-items-label="">{t('cart.items_label')}</span>
+            <span className="money" dir={MONEY_DIR}>
+              {p.total_minor === null ? '—' : money(p.total_minor)}
+            </span>
+          </div>
+          {p.deliveryLine.charge_minor !== null && (
+            <div className="tk-row" data-delivery-line="">
+              <span>{t('dl.v15.delivery_line')}</span>
+              <span className="money" dir={MONEY_DIR}>
+                {p.deliveryLine.charge_minor === 0 ? t('dl.charge_free') : money(p.deliveryLine.charge_minor)}
+              </span>
+            </div>
+          )}
+          <div className="tk-row tk-total__due">
+            <span>{t('dl.qa.total')}</span>
+            <strong className="money" dir={MONEY_DIR} data-delivery-total="">
+              {p.total_minor === null ? '—' : money(p.total_minor + (p.deliveryLine.charge_minor ?? 0))}
+            </strong>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -404,10 +458,12 @@ function PayActions({ pay, off, onSend }: { pay: NonNullable<CartProps['pay']>; 
   return (
     <>
       {!pay.online && <div className="tk-hint tk-hint--warn">{t('c.queued_pay')}</div>}
-      <div className={pay.online ? 'tk-acts' : 'tk-acts tk-acts--one'}>
-        <button type="button" className={pay.online ? 'tk-btn tk-btn--lg' : 'tk-btn tk-btn--xl tk-btn--primary'} disabled={off} onClick={onSend}>
-          {t('c.send_later')} <span className="tk-kbd" dir="ltr">F9</span>
-        </button>
+      <div className={pay.online && pay.payOnly !== true ? 'tk-acts' : 'tk-acts tk-acts--one'}>
+        {pay.payOnly !== true && (
+          <button type="button" className={pay.online ? 'tk-btn tk-btn--lg' : 'tk-btn tk-btn--xl tk-btn--primary'} disabled={off} onClick={onSend}>
+            {t('c.send_later')} <span className="tk-kbd" dir="ltr">F9</span>
+          </button>
+        )}
         {pay.online && (
           <button type="button" className="tk-btn tk-btn--xl tk-btn--primary" disabled={off} onClick={pay.onSendPay}>
             {t('c.send_pay')} <span className="tk-kbd" dir="ltr">F8</span>
@@ -441,9 +497,11 @@ export function SendBar(p: Pick<CartProps, 'count' | 'total_minor' | 'ready_by' 
       )}
       {p.pay !== undefined && p.problems === 0 ? (
         <>
-          <button type="button" className={p.pay.online ? 'btn btn--lg' : 'btn btn--primary btn--lg'} disabled={p.count === 0 || !p.canSend} onClick={p.onSend}>
-            {t(p.phoneTakeaway ? 'cart.send_short' : 'c.send_later')}
-          </button>
+          {p.pay.payOnly !== true && (
+            <button type="button" className={p.pay.online ? 'btn btn--lg' : 'btn btn--primary btn--lg'} disabled={p.count === 0 || !p.canSend} onClick={p.onSend}>
+              {t(p.phoneTakeaway ? 'cart.send_short' : 'c.send_later')}
+            </button>
+          )}
           {p.pay.online && (
             <button type="button" className="btn btn--primary btn--lg" disabled={p.count === 0 || !p.canSend} onClick={p.pay.onSendPay}>
               {t(p.phoneTakeaway ? 'c.phone_pay' : 'c.send_pay')}

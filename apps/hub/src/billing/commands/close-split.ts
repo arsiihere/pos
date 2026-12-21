@@ -89,7 +89,10 @@ import {
   computePayment,
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
-import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { billingForBill, BillRef, ensureBill, requestIdentifier, type BillHead } from './ensure-bill.js';
+import { raiseSystemOnly, useSystemOnlyPermit } from '../system-only-permit.js';
+import { seatingCode } from '../identifier.js';
+import { deliveryChargeItemId, requireDeliveryNotFrozen } from '../delivery-locks.js';
 import { runBillCloseAppenders } from '../close-hooks.js';
 import { holdFrames, requireHoldFree, takeHold } from '../hold.js';
 import { firePaidStep, unsentApplies } from '../unsent.js';
@@ -110,9 +113,35 @@ export const CloseSplitPayload = z
       })
       .strict()
       .optional(),
+    // ⚠️ Changed by 12 v1.6 S-4 (05 v1.0.100 BL-4): `false` → no receipt job (the rider settle prints one settlement
+    // slip for the trip instead); absent / true → the receipt as ever
+    print_receipt: z.boolean().optional(),
+    // ⚠️ Changed by 05 v1.0.101 (row FB-1, owner 2026-12-20): "Final with PRA" (true) / "Final bill" (false); absent →
+    // the owner's default per order type (`fiscalize_by_order_type`, R-46) exactly as before
+    fiscalize: z.boolean().optional(),
+    // ⚠️ Changed by 05 v1.0.103 (row FB-13 (1)): the approved `close_system_only` request that allows this "Final bill"
+    approval_alert_id: z.string().min(1).max(64).optional(),
   })
   .strict();
 export type CloseSplitPayload = z.infer<typeof CloseSplitPayload>;
+
+/**
+ * ⚠️ Changed by 12 v1.6 S-4, S-5 (05 v1.0.100 BL-4, D5-m12 b): how an inner caller runs the close. `settle` = the rider
+ * settle (12 #8): the delivery freeze is skipped (the settle is the one close allowed on a DELIVERED key, CH-5) and no
+ * desk hold is taken (another device's live hold still refuses; #8 pre-checks it as `held_elsewhere`). A later option
+ * (05 v1.0.101 FB-1 `fiscalize`) slots in here.
+ */
+export interface CloseSplitInnerOpts {
+  settle?: boolean;
+  /** ⚠️ 05 v1.0.103 FB-13 (1): the rider settle already holds the settle's `close_system_only` permit */
+  system_only_approved?: boolean;
+}
+
+/** ⚠️ 05 v1.0.103 FB-13 (1): the request is raised, nothing else written (a bill opened here keeps its opening drafts). */
+export interface PendingCloseResult {
+  bill_id: string;
+  pending: { alert_id: string };
+}
 
 /** §6.12 step 3 Result of the empty close. */
 export interface EmptyCloseResult {
@@ -200,6 +229,8 @@ function fiscalSnapshot(o: {
   device_id: string;
   rounding: ComputeSplitInput['rules']['rounding'];
   payments: readonly PaymentRow[];
+  /** ⚠️ 05 v1.0.101 FB-1 / FB-2: the close's decision (fiscalChoice) */
+  choice: FiscalChoice;
 }): FiscalSnapshot {
   const { billing, rule } = o;
   const adapter_key = billing.jurisdiction.adapter_key;
@@ -208,8 +239,7 @@ function fiscalSnapshot(o: {
   const f = billing.settings.fiscal;
   // R-46 / G-42: fiscalize ∧ after switched_at ∧ adapter ≠ none; `switched_at` (ISO string on the wire) is turned into
   // epoch ms here only, the one place the close compares it with the issue time
-  const afterSwitch = f.switched_at === null || o.now >= Date.parse(f.switched_at);
-  const required = f.fiscalize_by_order_type[o.head.order_type] && afterSwitch && adapter_key !== NONE_ADAPTER_KEY;
+  const required = o.choice.required;
   const modes = new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m]));
   return {
     adapter_key,
@@ -231,7 +261,48 @@ function fiscalSnapshot(o: {
       payment_id: p.payment_id,
       authority_code: modes.get(p.mode_id)?.authority_codes.find((c) => c.adapter_key === adapter_key)?.code ?? null,
     })),
+    // ⚠️ 05 v1.0.101 FB-2: written only where fiscalization was available; `override` only on an FB-1 (b) close
+    ...(o.choice.available ? { choice: required ? ('authority' as const) : ('system_only' as const) } : {}),
+    ...(o.choice.override ? { override: true as const } : {}),
   };
+}
+
+/** ⚠️ 05 v1.0.101 FB-1: available, the default (R-46), the close's `required` and whether it overrides the default. */
+export interface FiscalChoice {
+  available: boolean;
+  required: boolean;
+  override: boolean;
+  /** ⚠️ 05 v1.0.103 FB-13 (1): the caller's grant is requires_approval — a permit, else a `close_system_only` request */
+  ask?: true;
+}
+
+/**
+ * ⚠️ Changed by 05 v1.0.101 (row FB-1, owner 2026-12-20): the close's fiscal decision, after rule 1 and before rule 2.
+ * available = after `switched_at` ∧ adapter ≠ none; default = `fiscalize_by_order_type[order_type]` ∧ available (R-46).
+ * (a) `fiscalize: true` where not available → 422 FISCAL_NOT_AVAILABLE; (b) `fiscalize: false` over a default of
+ * true needs `close-bill-system-only` allowed (a `requires_approval` grant waits for the 01d `close_system_only` kind:
+ * 403 until it is built); (c) `false` over a default of false needs nothing. 0 statements (the directory is in memory).
+ */
+export function fiscalChoice(ctx: CommandCtx, billing: HubBilling, order_type: BillHead['order_type'], fiscalize: boolean | undefined): FiscalChoice {
+  const adapter_key = billing.jurisdiction.adapter_key;
+  const f = billing.settings.fiscal;
+  const now = ctx.clock.branchNow();
+  const available = adapter_key !== NONE_ADAPTER_KEY && (f.switched_at === null || now >= Date.parse(f.switched_at));
+  const byDefault = available && f.fiscalize_by_order_type[order_type];
+  if (fiscalize === undefined) return { available, required: byDefault, override: false };
+  if (fiscalize) {
+    if (!available) throw new DomainError('FISCAL_NOT_AVAILABLE', { adapter_key });
+    return { available, required: true, override: false };
+  }
+  if (byDefault) {
+    const staff_id = ctx.actor.staffId;
+    const grant = staff_id === null ? 'not_granted' : ctx.directory.resolve(staff_id, 'close-bill-system-only').grant;
+    // ⚠️ Changed by 05 v1.0.103 (row FB-13 (1)): requires_approval → the caller asks / uses its permit
+    if (grant === 'requires_approval') return { available, required: false, override: true, ask: true };
+    if (grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'close-bill-system-only', grant });
+    return { available, required: false, override: true };
+  }
+  return { available, required: false, override: false };
 }
 
 function closeSplitCommand(log: Log) {
@@ -242,6 +313,18 @@ function closeSplitCommand(log: Log) {
     permission: 'take-payment',
     hashOmit: ['buyer'],
     handle(ctx, p) {
+      return closeSplitInTx(ctx, log, p);
+    },
+  });
+}
+
+/**
+ * ⚠️ Changed by 12 v1.6 (05 v1.0.100 BL-4): the close, run inside the caller's writer transaction — the `CloseSplit`
+ * command, and 12 #8 `SettleRider` per unpaid key (`{ settle: true }`). The invoice number is taken at the ONE place
+ * below (step 5), 05 v1.0.97 B-1's `nextInvoiceNumber` (max(MAX, floor) + 1): no other path takes one, so the desk close,
+ * the settle close, the zero-due close and `print_receipt: false` all stay above the floor.
+ */
+export function closeSplitInTx(ctx: CommandCtx, log: Log, p: CloseSplitPayload, opts: CloseSplitInnerOpts = {}): { events: []; result: CloseSplitResult | EmptyCloseResult | PendingCloseResult } {
       const staff_id = ctx.actor.staffId;
       if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
       const db = ctx.tx.db;
@@ -250,6 +333,9 @@ function closeSplitCommand(log: Log) {
       // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
       if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
       if (head.absorbed) throw notOpen(head, false);
+      // ⚠️ Changed by 12 v1.6 CH-5 (05 v1.0.99 BL-1, test 43): a desk close of an OUT / DELIVERED delivery key is frozen;
+      // the rider settle is exempt (1 statement on a delivery key, 0 otherwise)
+      if (opts.settle !== true) requireDeliveryNotFrozen(db, head.bill_key);
       const bill_id = head.bill_id as string;
       const config = branchConfig();
       if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
@@ -261,6 +347,26 @@ function closeSplitCommand(log: Log) {
       const { billing, rules: atDay } = billingForBill(db, config, head);
       const rule = ruleInForce(billing, head.business_date);
       if (rule === null) throw new Error(`CloseSplit: no jurisdiction rule in force on ${head.business_date}`);
+      // ⚠️ 05 v1.0.101 FB-1: after rule 1, before rule 2 (0 statements)
+      const choice = fiscalChoice(ctx, billing, head.order_type, p.fiscalize);
+      // ⚠️ 05 v1.0.103 FB-13 (1): a requires_approval "Final bill" — the permit (used once, same person, same values),
+      // else the request and nothing else (2 statements with a permit; the raise otherwise)
+      if (choice.ask === true && opts.system_only_approved !== true) {
+        const values = { bill_id, split_no: p.split_no, expected_total_minor: p.expected_total_minor };
+        if (p.approval_alert_id !== undefined) useSystemOnlyPermit(db, p.approval_alert_id, staff_id, values);
+        else {
+          const table_code = head.scope === 'seating' && head.seating !== null ? seatingCode(head.seating.table_ids ?? [head.seating.primary_table_id]) : null;
+          const raised = raiseSystemOnly(ctx, {
+            subject: { stream_type: 'bill', stream_id: bill_id },
+            dedupe_key: `close_system_only:${bill_id}:${p.split_no}`,
+            values,
+            details: { ...requestIdentifier(head, table_code), reason: head.order_type, amount: p.expected_total_minor },
+            table_code,
+          });
+          ctx.tx.append([...opening, ...raised.events]);
+          return { events: [], result: { bill_id, pending: { alert_id: raised.alert_id } } };
+        }
+      }
       // §6.12 Validation (before any rule): the buyer's tax ID against the jurisdiction's accepted types
       const buyerId = p.buyer === undefined ? null : normalisedTaxId(rule, p.buyer.tax_id);
 
@@ -353,7 +459,7 @@ function closeSplitCommand(log: Log) {
       // H8-3 / R-46: on a fiscalized split every live payment's mode has a code for the branch's adapter
       const now = ctx.clock.branchNow();
       const rules = base.rules;
-      const fiscal = fiscalSnapshot({ billing, rule, head, now, device_id: ctx.actor.deviceId, rounding: rules.rounding, payments });
+      const fiscal = fiscalSnapshot({ billing, rule, head, now, device_id: ctx.actor.deviceId, rounding: rules.rounding, payments, choice });
       if (isFiscalized(fiscal)) {
         const missing = fiscal.payment_codes.find((c) => c.authority_code === null);
         if (missing !== undefined) {
@@ -369,7 +475,8 @@ function closeSplitCommand(log: Log) {
       // ends the bill)
       requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold);
       // ⚠️ 05 v1.0.52 QA4-1 (R4-1): a new holder is pushed live (the `bill_hold` frame), as StartPaying's
-      if (takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now: ctx.clock.branchNow() }, hold).changed) ctx.tx.onCommit(() => holdFrames([bill_id]));
+      // ⚠️ Changed by 12 v1.6 S-5 (D5-m12 b): the rider settle takes no desk hold
+      if (opts.settle !== true && takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now: ctx.clock.branchNow() }, hold).changed) ctx.tx.onCommit(() => holdFrames([bill_id]));
 
       // the split's invoice lines (J-2, R-17): compute's lines of this split; amount / equal splits invoice the line's
       // live units (H1-27: the whole line freezes at each such close); ⚠️ 05 v1.0.41 DB-25: less its returned units
@@ -400,7 +507,8 @@ function closeSplitCommand(log: Log) {
       if (pt.total_minor !== t.total_minor || pt.subtotal_minor !== t.subtotal_minor) throw new Error('CloseSplit: split recompute differs from the bill compute');
 
       // step 5: the number (B13: inside the single writer's transaction; `invoices_series_number` unique; ⚠️ 05 v1.0.97 B-1:
-      // max(MAX, floor) + 1, the floor read +1)
+      // max(MAX, floor) + 1, the floor read +1). ⚠️ 12 v1.6: THE one invoice-number site of every close path (desk,
+      // settle, zero-due, no receipt) — no other path takes a number
       const number = nextInvoiceNumber(ctx.tx, 'sale'); // 7, 8
       const invoice_ref = saleInvoiceRef(billing.settings.receipt.invoice_prefix, number); // ⚠️ 05 v1.0.67 SM-9: one place
 
@@ -502,7 +610,9 @@ function closeSplitCommand(log: Log) {
       if (p.buyer !== undefined && buyerId !== null) {
         db.prepare('INSERT INTO invoice_buyers (invoice_id, buyer_name, id_type, id_value) VALUES (?, ?, ?, ?)').run(invoice_id, p.buyer.name, buyerId.type, buyerId.value);
       }
-      const printer_id = billPrinterFor(db, { device_id: ctx.actor.deviceId });
+      // ⚠️ Changed by 12 v1.6 S-4: `print_receipt: false` → no printer read and no job (−4 statements)
+      const printing = p.print_receipt !== false;
+      const printer_id = printing ? billPrinterFor(db, { device_id: ctx.actor.deviceId }) : null;
       const after = db.prepare(AFTER_FOLD).get({ bill_id, invoice_id, printer_id }) as {
         bill_state: CloseSplitResult['bill_state'];
         fiscal_state: string | null;
@@ -517,7 +627,7 @@ function closeSplitCommand(log: Log) {
       // inside one "Already paid" line, never as "Cash given" again
       const since = new Set(JSON.parse(after.since_reopen_json) as string[]);
 
-      const receipt = printReceipt(ctx, log, {
+      const receipt = !printing ? { job_id: null, printer_name: null } : printReceipt(ctx, log, {
         printer_id: after.printer_name === null ? null : printer_id,
         printer_name: after.printer_name,
         paper_width_mm: after.paper_width_mm,
@@ -550,8 +660,6 @@ function closeSplitCommand(log: Log) {
         fiscal_state,
       };
       return { events: [], result };
-    },
-  });
 }
 
 /**
@@ -694,6 +802,7 @@ function printReceipt(
         line_weights: o.line_weights, // ⚠️ 05 v1.0.94 D7G-1
         free_lines: o.free_lines, // ⚠️ 03c v1.0.35 PQ24-16
         split_part: o.split_part,
+        charge_item_id: deliveryChargeItemId(), // ⚠️ 05 v1.0.103 D-15: the delivery charge's own totals row (memory)
       },
       {
         width_cols: o.paper_width_mm === 58 ? 32 : 48,

@@ -1,0 +1,20 @@
+{
+  "event_id": "01J000000000000000000D0001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "delivery",
+  "stream_id": "01J0000000000000000000A001",
+  "event_type": "BlacklistedCodApproved",
+  "payload": {
+    "alert_id": "01J0000000000000000000A001",
+    "customer_id": "01J0000000000000000000C001",
+    "requester_id": "01J00000000000000000000041",
+    "business_date": "2026-12-19"
+  }
+}

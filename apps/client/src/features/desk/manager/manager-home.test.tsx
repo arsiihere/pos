@@ -220,6 +220,22 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
     expect([...$$('.dk-card')[3]!.querySelectorAll('.dk-kv')].slice(-2).map((k) => k.textContent)).toEqual(['Petty cash· 3Rs 1,150', 'Staff advancesRs 2,000']);
   });
 
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line after Bills reopened, with the approver(s)
+  it('[05 v1.0.103 D-19] "Returns · 2 · approved by Imran, Ali" after Bills reopened; none → no line', async () => {
+    const real = data.today.bind(data);
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, returns: { count: 2, value_minor: 130_000, approvers: ['Imran', 'Ali'] } } } : r;
+    };
+    await today();
+    expect([...$$('.dk-card')[1]!.querySelectorAll('.dk-kv')].map((k) => k.textContent).slice(3, 5)).toEqual(['Bills reopened· 1Rs 1,682', 'Returns · 2 · approved by Imran, AliRs 1,300']);
+  });
+
+  it('[05 v1.0.103 D-19] no returns → no Returns line', async () => {
+    await today();
+    expect($$('[data-returns-line]')).toHaveLength(0);
+  });
+
   // ⚠️ 05 v1.0.61 QA8-25 (lead 2026-12-04): the returns given back and the cash to safe, under petty cash
   it('[05 v1.0.61 QA8-25] "Given back (returns)" and "Cash to safe · n" under petty cash; none → no line', async () => {
     const real = data.today.bind(data);

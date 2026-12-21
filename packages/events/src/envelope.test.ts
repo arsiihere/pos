@@ -46,7 +46,15 @@ describe('envelope', () => {
       expect(parsed.success, stream_id).toBe(true);
       expect(parsed.success && parsed.data.stream_type).toBe('inventory');
     }
-    expect(StreamTypeSchema.options).toEqual(['order', 'table', 'station', 'stock', 'shift', 'audit', 'hub', 'staff', 'bill', 'inventory']);
+    expect(StreamTypeSchema.options).toEqual(['order', 'table', 'station', 'stock', 'shift', 'audit', 'hub', 'staff', 'bill', 'inventory', 'customer', 'delivery']); // ⚠️ 12 v1.3 F-1: + delivery
+  });
+
+  it('[13 v1.0 row F-1, Foundation v1.22] customer stream parses: stream_type customer, stream id = customer_id; Zod only', () => {
+    const parsed = PosEventSchema.safeParse({ ...validEvent, stream_type: 'customer', stream_id: 'C1', event_type: 'CustomerCreated' });
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.stream_type).toBe('customer');
+    expect(StreamTypeSchema.options).toContain('customer');
+    expect(StreamTypeSchema.options.at(-1)).toBe('delivery'); // ⚠️ 12 v1.3 F-1: delivery is now last
   });
 
   it('[F §4.1] PosCommandSchema requires command_id and device_id', () => {

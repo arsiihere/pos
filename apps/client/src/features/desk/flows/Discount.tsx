@@ -1,3 +1,4 @@
+import { billChargeMinor } from '../../billing/delivery-charge';
 import { defaultBillingSettings } from '@pos/events';
 import { t as i18n } from '../../../i18n';
 import { fill } from '../../../i18n/en';
@@ -72,7 +73,7 @@ export interface DiscountAsk {
 /** ⚠️ 05 v1.0.73 QA15-15: the hub's preview — the new total, or over the cap the most that can be given (null = not read) */
 export type DiscountPreviewed = { total_minor: number } | { max_minor: number } | null;
 
-export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, preview, right = 'ask' }: { bill: DeskBill; reasons: ReadonlyArray<{ code: string; label: string }>; busy: boolean; err: ReactNode | null; onCancel: () => void; onAsk: (a: DiscountAsk) => void; /** ⚠️ 05 v1.0.57 P9 (R6-11): the hub's real new total */ preview?: (d: { kind: 'amount' | 'percent'; value: number }) => Promise<DiscountPreviewed>; /** ⚠️ 05 v1.0.67 SM-5: give it here, with the own PIN, or ask a manager (discountRight) */ right?: DiscountRight }) {
+export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, preview, right = 'ask', chargeName = null }: { bill: DeskBill; reasons: ReadonlyArray<{ code: string; label: string }>; busy: boolean; err: ReactNode | null; onCancel: () => void; onAsk: (a: DiscountAsk) => void; /** ⚠️ 05 v1.0.57 P9 (R6-11): the hub's real new total */ preview?: (d: { kind: 'amount' | 'percent'; value: number }) => Promise<DiscountPreviewed>; /** ⚠️ 05 v1.0.67 SM-5: give it here, with the own PIN, or ask a manager (discountRight) */ right?: DiscountRight; /** ⚠️ 12 v1.6 CH-3 (QA): the snapshot's charge item name — the discount base leaves the charge out */ chargeName?: string | null }) {
   const [kind, setKind] = useState<'amount' | 'percent'>('amount');
   // ⚠️ 05 v1.0.76 QA17-18: Amount / Percent tapped → the number field has the focus again (the first typing counts)
   const numRef = useRef<HTMLInputElement | null>(null);
@@ -85,7 +86,9 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
   const t = totalsFor(bill, 'cash');
   const total = bill.totals_by_mode.find((m) => m.class === 'cash')?.total_minor ?? t.total_minor;
   const value = kind === 'percent' ? (text === '' ? null : Math.round(Number(text.replace(/[^\d.]/g, '')) * 100)) : minorOfText(text);
-  const off = value === null ? 0 : kind === 'percent' ? Math.round((t.subtotal_minor * value) / 10_000 / 100) * 100 : value;
+  // ⚠️ 12 v1.6 (QA 2026-12-21, CH-3): a whole-bill discount's base excludes the delivery charge line (as the hub does)
+  const base = Math.max(0, t.subtotal_minor - (billChargeMinor(bill, chargeName) ?? 0));
+  const off = value === null ? 0 : kind === 'percent' ? Math.round((base * value) / 10_000 / 100) * 100 : value;
   // ⚠️ 05 v1.0.57 P9 (R6-11): the new total is the hub's (the asked discount REPLACES the bill's; its own rates) — never a
   // desk sum ("New total Rs 4,933" for a real Rs 11,693); while it is read, nothing (never a guess)
   // ⚠️ 05 v1.0.73 QA15-15 (MINOR): the cap is checked as you type — over it the preview is the hub's DISCOUNT_TOO_LARGE

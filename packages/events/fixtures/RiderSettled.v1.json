@@ -1,0 +1,35 @@
+{
+  "event_id": "01J000000000000000000D0009",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "delivery",
+  "stream_id": "01J0000000000000000000X001",
+  "event_type": "RiderSettled",
+  "payload": {
+    "settlement_id": "01J0000000000000000000X001",
+    "rider_staff_id": "01J00000000000000000000042",
+    "shift_id": "01J0000000000000000000S001",
+    "order_ids": [
+      "01J0000000000000000000O001"
+    ],
+    "trip_ids": [
+      "01J0000000000000000000T001"
+    ],
+    "should_minor": 360000,
+    "given_minor": 350000,
+    "float_minor": 200000,
+    "drawer_delta_minor": 150000,
+    "short_minor": 10000,
+    "extra_minor": 0,
+    "short_reason_code": "lost",
+    "has_note": false,
+    "approval_alert_id": null,
+    "business_date": "2026-12-19"
+  }
+}

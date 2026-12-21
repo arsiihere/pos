@@ -21,6 +21,8 @@ const ENTRIES = [
   { name: 'admin-food-cost', base: '/admin/food-cost/', otherFeatures: 'src/features/owner/' },
   // 07 v0.9.3 §8 (A4): the hub owner page
   { name: 'admin-owner', base: '/admin/owner/', otherFeatures: 'src/features/owner/' },
+  // 13 v1.1 row H-2 (00 HPA): the hub admin Backfill customers page
+  { name: 'admin-customers', base: '/admin/customers/backfill/', otherFeatures: 'src/features/owner/' },
 ] as const;
 // A data: URL (`data:image/svg+xml,…`, `data:font/woff2;base64,…`), not a minified `{data:null}` property.
 const DATA_URL_RE = /data:[a-z]+\/[a-z0-9.+-]+[;,]/i;

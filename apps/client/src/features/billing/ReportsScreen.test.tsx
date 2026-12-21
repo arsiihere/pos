@@ -201,6 +201,48 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(rows(v, 'Sales')[8]!.className).toContain('rnd');
   });
 
+  // ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2; QA R3-13 (4)): the paper's "Delivery charges" row, under Net
+  // sales (items), which no longer holds it; the rows still add up to the Total (rounding unchanged)
+  it('[05 DZ-7, owner D-4] "Delivery charges" under "Net sales (items)" (Urdu too); none → no row', async () => {
+    const sales = { ...report().sales, gross_minor: 41_395_000, net_minor: 40_977_000, delivery_charge_minor: 100_000 };
+    const v = await show(setup({ x: { ok: true, data: { report: report({ sales }), staff_names: NAMES } } }));
+    expect(rowText(v, 'Sales').slice(0, 7)).toEqual(['Gross413,950', 'Discounts · 3−4,180', 'Regular customer · 2−2,960', 'Owner guest · 1−1,220', 'Net sales (items)409,770', 'Delivery charges1,000', 'Service charge2,350']);
+    expect(rowText(v, 'Sales')).toContain('Rounding+39');
+    expect(rowText(v, 'Sales')).toContain('Total459,713');
+    v.unmount();
+    m = null;
+    setLanguage('ur');
+    const u = await show(setup({ x: { ok: true, data: { report: report({ sales }), staff_names: NAMES } } }));
+    const charge = [...u.container.querySelectorAll('.b5-rr')].map((r) => r.textContent ?? '').find((x) => x.includes(ur['billing.report.delivery_charges']!));
+    expect(charge).toContain('1,000');
+    expect(ur['billing.report.delivery_charges']).toBe('ڈیلیوری چارجز');
+    u.unmount();
+    m = null;
+    setLanguage('en');
+    const plain = await show(setup());
+    expect(rowText(plain, 'Sales').join('|')).not.toContain('Delivery charges');
+  });
+
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line after Full refunds, by approving manager
+  it('[05 v1.0.103 D-19] "Returns · 2" and "approved by Imran · 1" rows (Urdu too); none → no row', async () => {
+    const returns = { count: 2, value_minor: 130_000, approvers: [{ approver_staff_id: 'S-ALI', count: 1, value_minor: 65_000 }, { approver_staff_id: 'S-IMRAN', count: 1, value_minor: 65_000 }] };
+    const v = await show(setup({ x: { ok: true, data: { report: report({ returns }), staff_names: NAMES } } }));
+    const rows = rowText(v, 'Sales');
+    const at = rows.indexOf('Returns · 2−1,300');
+    expect(at).toBeGreaterThan(0);
+    expect(rows.slice(at + 1, at + 3)).toEqual(['approved by Ali · 1−650', 'approved by Imran · 1−650']);
+    v.unmount();
+    m = null;
+    setLanguage('ur');
+    const u = await show(setup({ x: { ok: true, data: { report: report({ returns }), staff_names: NAMES } } }));
+    expect(u.container.querySelector('[data-returns]')!.textContent).toBe('واپسیاں · 2');
+    u.unmount();
+    m = null;
+    setLanguage('en');
+    const plain = await show(setup());
+    expect(rowText(plain, 'Sales').join('|')).not.toContain('Returns ·');
+  });
+
   it('[05 v1.0.41 DB-31, DB-12] a return\'s credit reads its return reason by its label (Urdu draft too), never the code', async () => {
     const credits = { count: 3, value_minor: 300_000, by_reason: [{ reason_code: 'cold', count: 1, value_minor: 100_000 }, { reason_code: 'wrong_item', count: 1, value_minor: 100_000 }, { reason_code: 'late', count: 1, value_minor: 100_000 }] };
     const v = await show(setup({ x: { ok: true, data: { report: report({ credits }), staff_names: NAMES } } }));
@@ -212,6 +254,28 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     const text = [...u.container.querySelectorAll('.b5-rr')].map((r) => r.textContent).join('|');
     for (const k of ['cold', 'wrong_item', 'late'] as const) expect(text).toContain(ur[`billing.return_reason.${k}`]);
     expect(text).not.toContain('wrong_item');
+  });
+
+  it('[12 v1.6 (QA) R3-13 (5)] a delivery cancel / came-back credit reads its label ("Delivery cancelled"), never the code', async () => {
+    const credits = { count: 3, value_minor: 300_000, by_reason: [{ reason_code: 'delivery_cancelled', count: 2, value_minor: 200_000 }, { reason_code: 'delivery_came_back', count: 1, value_minor: 100_000 }] };
+    const v = await show(setup({ x: { ok: true, data: { report: report({ credits }), staff_names: NAMES } } }));
+    expect(rowText(v, 'Sales').slice(10, 13)).toEqual(['Credits · 3−3,000', 'Delivery cancelled · 2−2,000', 'Delivery came back · 1−1,000']);
+    v.unmount();
+    m = null;
+  });
+
+  it('[12 v1.6 (QA) R3-13 (2); 05 v1.0.102 DZ-4, QA18-9] the screen has the paper\'s RIDERS and DELIVERY OPEN (no "float" on screen, R5-49); zero lines left out', async () => {
+    const delivery = {
+      riders: [{ rider_staff_id: 'S-BILAL', floats_out_minor: 550_000, floats_returned_minor: 550_000, cod_collected_minor: 304_000, short_loss_minor: 0, short_owed_minor: 12_000, owed_repaid_minor: 0, owed_written_off_minor: 12_000, extra_minor: 0, trips: 5, delivered: 4, came_back: 1, avg_delivered_minutes: 3 }],
+      open: { paid_out: { count: 0, amount_minor: 0 }, refunds_owed: { count: 1, amount_minor: 104_000 }, money_held: { count: 0, amount_minor: 0 }, floats: [{ rider_staff_id: 'S-BILAL', amount_minor: 50_000, age_minutes: 40 }], receivables: [] },
+    };
+    const v = await show(setup({ x: { ok: true, data: { report: report({ delivery }), staff_names: NAMES } } }));
+    const riders = rowText(v, 'Riders');
+    expect(riders).toEqual(['Bilal', 'Change money out5,500', 'Change money back5,500', 'COD collected3,040', 'Short (owed)120', 'Owed written off120', 'Trips 5 · delivered 4 · came back 1', 'Avg to door3 min']);
+    expect(rowText(v, 'Delivery open')).toEqual(['Refunds owed (1)1,040', 'Change money out · Bilal · 40 min500']);
+    expect(v.container.textContent).not.toMatch(/float/i);
+    v.unmount();
+    m = null;
   });
 
   it('Payments by mode (in / back / change given), takings by person; shifts with their state (uncounted: no expected); fiscal; open bills; petty; comps, voids, reopens', async () => {

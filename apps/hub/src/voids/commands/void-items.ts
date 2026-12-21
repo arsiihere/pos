@@ -5,7 +5,7 @@
 // is skipped, rule 6 (b) is that lock) → scope `branch` last (C8). Statements: 1 readOrder + 2 listOpen
 // (`alerts_open_kind`) = 3, + direct 2 (lineChangeDrafts in `close` mode) or + 01d's raiseMany bound (request), +1 per
 // other registered line guard (05's; +0 otherwise); the append excluded. Engine state, directory and config in memory.
-import { DomainError, VOID_DISPOSITIONS, VOID_REASON_CODES } from '@pos/domain';
+import { DomainError, VOID_LINE_DISPOSITIONS, VOID_REASON_CODES } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { alerts } from '../../alerts/raise.js';
@@ -16,13 +16,14 @@ import { COMP_KIND } from '../../orders/line-change.js';
 import { plannedLineGuardEntries, requireLineGuard } from '../../orders/line-guard.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { VOID_KIND, voidLineGuard } from '../contracts.js';
+import { chargeLineAfter, checkChargeDispositions, heldByOpenVoids, requireDeliveryNotFrozen } from '../delivery.js';
 import { voidRaiseInputs } from '../kind.js';
 import { planVoidEntries, voidDrafts } from '../plan.js';
 
 const Entry = z.object({
   order_item_id: z.string().min(1),
   units: z.number().int().min(1).optional(),
-  disposition: z.enum(VOID_DISPOSITIONS),
+  disposition: z.enum(VOID_LINE_DISPOSITIONS), // ⚠️ 12 v1.4 V-1: + none, the delivery charge line's only
 });
 
 export const VoidItemsPayload = z
@@ -63,6 +64,9 @@ function voidItems(ctx: CommandCtx, p: Payload): { events: ReturnType<typeof voi
   // step 2
   const { order, lines } = readOrder(ctx, p.order_id);
   if (order.billed_at !== null) throw new DomainError('ORDER_BILLED', { order_id: order.order_id });
+  // ⚠️ 12 v1.4 (04 row V-1): the delivery freeze (CH-5, +1 statement for a delivery) and the charge line's `none`
+  requireDeliveryNotFrozen(ctx.tx.db, order);
+  checkChargeDispositions(lines, p.lines);
   // step 3: the order's open void and comp requests (rule 6)
   const subject = { stream_type: 'order' as const, stream_id: order.order_id };
   const open_voids = alerts.listOpen(ctx.tx.db, { kind: VOID_KIND, subject });
@@ -70,18 +74,24 @@ function voidItems(ctx: CommandCtx, p: Payload): { events: ReturnType<typeof voi
   // step 4: the grant (in memory), then §3.2 per entry against the working copy
   const approval = ctx.permission !== null && ctx.permission.grant === 'requires_approval';
   const staffId = ctx.actor.staffId;
-  const planned = planVoidEntries({
-    order_id: order.order_id,
-    lines,
-    state: ctx.state,
-    now: ctx.clock.branchNow(),
-    zone_undo_ms: branchConfig()?.engine_settings.zone_undo_ms ?? 0,
-    entries: p.lines,
-    path: approval ? 'approval' : 'direct',
-    open_voids,
-    open_comps,
-    move_granted: staffId !== null && ctx.directory.resolve(staffId, 'move-item-to-stock').grant === 'allowed',
-  });
+  const plan = (entries: Payload['lines']) =>
+    planVoidEntries({
+      order_id: order.order_id,
+      lines,
+      state: ctx.state,
+      now: ctx.clock.branchNow(),
+      zone_undo_ms: branchConfig()?.engine_settings.zone_undo_ms ?? 0,
+      entries,
+      path: approval ? 'approval' : 'direct',
+      open_voids,
+      open_comps,
+      move_granted: staffId !== null && ctx.directory.resolve(staffId, 'move-item-to-stock').grant === 'allowed',
+    });
+  let planned = plan(p.lines);
+  // ⚠️ 12 v1.6 (QA) bugs 12, 13 (12 CH-2, D-5): the charge line never voids alone (409 DELIVERY_CHARGE_LOCKED); a direct
+  // void of the last food takes it along (`none`); on the approval path the approved apply does (voids/kind.ts)
+  const tail = chargeLineAfter(order, lines, planned, heldByOpenVoids(open_voids));
+  if (tail !== null && !approval) planned = plan([...p.lines, tail]);
   // step 4b (⚠️ 05 row V-1, R-16): the line guard list once, every touched line as the plan leaves it
   requireLineGuard(ctx.tx.db, order.order_id, plannedLineGuardEntries(lines, [planned.flatMap((e) => e.lines)]), voidLineGuard);
   // step 5

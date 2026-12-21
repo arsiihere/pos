@@ -17,6 +17,7 @@ import type { SocketCtx } from '../ws/catch-up.js';
 import { registerCloseSplit } from './commands/close-split.js'; // task 17
 import { registerOpenShift } from './commands/open-shift.js';
 import { registerOpenCashDrawer } from './commands/open-cash-drawer.js'; // task 23
+import { registerFiscalizeLater } from './commands/fiscalize-later.js'; // ⚠️ 05 v1.0.101 FB-10
 import { registerPrintCartCheckBill } from './commands/print-cart-check-bill.js';
 import { registerOpenOrderBillChanged } from './lanes/open-order-bill.js';
 import { registerPrintCheckBill } from './commands/print-check-bill.js';
@@ -172,6 +173,7 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerShiftClose(app);
   // task 23 (§6.21): OpenCashDrawer (no-sale; the kick on the device's own route, R-57)
   registerOpenCashDrawer(app);
+  registerFiscalizeLater(app);
   // task 24 (§3.9, row T-1; B15, row Q-3): 05's merge and line guards, after 04's (registerVoids runs first)
   registerMergeGuard(billMergeGuard);
   registerLineGuard(billLineGuard);
@@ -241,6 +243,7 @@ export const BILL_STREAM: readonly string[] = [
   'InvoiceCredited',
   'FiscalNumberAssigned',
   'FiscalSubmitRejected',
+  'InvoiceFiscalizedLater', // ⚠️ 05 v1.0.101 FB-10
   'BillClosedEmpty',
   'PaymentVerified', // ⚠️ 05 v1.0.41 DB-4
   'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12
@@ -386,6 +389,9 @@ function registerBillingAudiences(app: FastifyInstance, deps: HubDeps): () => vo
     return owner === socket.staffId;
   };
 
+  const forOthers = (_event: PosEvent, socket: SocketCtx): boolean =>
+    socket.kind === 'staff' && socket.staffId !== null && directory().resolve(socket.staffId, 'close-shift-for-others').grant === 'allowed';
+
   const reportAudience = (_event: PosEvent, socket: SocketCtx): boolean => {
     if (socket.kind !== 'staff' || socket.staffId === null) return false;
     const d = directory();
@@ -399,6 +405,10 @@ function registerBillingAudiences(app: FastifyInstance, deps: HubDeps): () => vo
     [BILL_STREAM, billAudience],
     [SHIFT_STREAM, shiftAudience],
     [REPORT_EVENTS, reportAudience],
+    // ⚠️ Changed by 12 v1.4 (§3.11, row BL-4, 05 v1.0.100): rider money by `payload.shift_id` (a no-float trip names no
+    // shift: managers only); a write-off has no shift and reaches `close-shift-for-others` holders only (D5-m2, D6-n1)
+    [['TripDispatched', 'RiderSettled', 'RiderShortBooked', 'RiderShortRepaid'], shiftAudience],
+    [['RiderShortWrittenOff'], forOthers],
     [['FiscalTokenSet'], adminOnly],
     // ⚠️ 05 v1.0.35 §6.29 (run 3 R3-M-7): CartCheckBillPrinted reaches no socket (its audit row is the trail)
     [['CartCheckBillPrinted'], adminOnly],

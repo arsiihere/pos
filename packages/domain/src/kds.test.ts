@@ -18,7 +18,9 @@ describe('[03b §4.4] kds types', () => {
       car_number: string;
       car_type: 'sedan' | 'mini' | 'large';
     }>();
-    expectTypeOf<Identifier['kind']>().toEqualTypeOf<'table' | 'token' | 'parking'>();
+    // ⚠️ 12 v1.3 ID-1: + delivery ("D12")
+    expectTypeOf<Extract<Identifier, { kind: 'delivery' }>>().toEqualTypeOf<{ kind: 'delivery'; token: number; date: string | null }>();
+    expectTypeOf<Identifier['kind']>().toEqualTypeOf<'table' | 'token' | 'parking' | 'delivery'>();
   });
 
   it('[03b §4.4] LineDetail has exactly the spec fields and types', () => {
@@ -28,7 +30,7 @@ describe('[03b §4.4] kds types', () => {
       station_id: string;
       point_id: string;
       identifier: Identifier;
-      order_type: 'dine_in' | 'takeaway' | 'parking';
+      order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery'; // ⚠️ 12 v1.4 Q-1 (m)
       item_name: string;
       units: number;
       // ⚠️ 05 v1.0.94 D7G-1 / 03b v1.0.46: a weighed line's sale unit and weight (additive)
@@ -115,7 +117,7 @@ describe('[03b PT-1] routePoint', () => {
 
   it('exports the order-type lists', () => {
     expect(POINT_ORDER_TYPES).toEqual(['dine_in', 'takeaway', 'delivery', 'parking']);
-    expect(ROUTING_WARN_ORDER_TYPES).toEqual(['dine_in', 'takeaway', 'parking']);
+    expect(ROUTING_WARN_ORDER_TYPES).toEqual(['dine_in', 'takeaway', 'parking', 'delivery']); // 12 K-1: + delivery
     expect(domain.routePoint).toBe(routePoint);
   });
 

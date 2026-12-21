@@ -1,0 +1,76 @@
+# Day report · delivery sections · 32 columns · gutter: B=bold, size WxH, I=inverse
+     +--------------------------------+
+ B...|       DAY REPORT DR-0007       |
+ ....|         2026-12-20 PKR         |
+ ....|      20 Dec 2026 11:00 PM      |
+ ....|--------------------------------|
+ B...|SALES                           |
+ ....|Invoices (each split part)     4|
+ ....|Gross                      8,120|
+ ....|Discounts (0)                  0|
+ ....|Net sales (items)          8,120|
+ ....|Service charge                 0|
+ ....|Rounding                       0|
+ B...|Total                      8,120|
+ ....|--------------------------------|
+ B...|CREDITS                         |
+ ....|Credits (0)                    0|
+ ....|Full refunds (0)               0|
+ B...|Net (sales - credits)      8,120|
+ ....|--------------------------------|
+ B...|PAYMENTS BY MODE                |
+ ....|Cash                            |
+ ....|  In                       8,120|
+ ....|  Out                          0|
+ ....|  Change (in In)               0|
+ ....|--------------------------------|
+ B...|TAKINGS BY TAKER                |
+ ....|Sana                       8,120|
+ ....|--------------------------------|
+ B...|COMPS, VOIDS, REOPENS           |
+ ....|Comps                          0|
+ ....|Voided comps                   0|
+ ....|Comp removals (0)              0|
+ ....|Reopens (0)                    0|
+ ....|--------------------------------|
+ B...|PETTY CASH                      |
+ ....|--------------------------------|
+ B...|RIDERS                          |
+ B...|Faisal                          |
+ ....|  Floats out               2,000|
+ ....|  Floats back              2,000|
+ ....|  COD collected            5,450|
+ ....|  Short (owed)               150|
+ ....|  Owed repaid                 50|
+ ....|  Trips 2 - delivered 4 - came  |
+ ....|back 1                          |
+ ....|  Avg to door             38 min|
+ ....|--------------------------------|
+ B...|DELIVERY OPEN                   |
+ ....|Paid on the road (1)       1,740|
+ ....|Refunds owed (1)             660|
+ ....|Float out Faisal 95 min      500|
+ ....|Owed Faisal from 2026-12-18  100|
+ ....|--------------------------------|
+ B...|SHIFTS                          |
+ B...|Sana                            |
+ ....|  Opening cash             5,000|
+ ....|  Expected cash           11,270|
+ ....|  Counted                 11,270|
+ ....|  Difference                   0|
+ ....|--------------------------------|
+ B...|DIFFERENCE SIGN-OFFS            |
+ ....|--------------------------------|
+ B...|PENDING SIGN-OFFS               |
+ ....|--------------------------------|
+ B...|FISCAL                          |
+ ....|Pending                        0|
+ ....|Acked                          0|
+ ....|Rejected                       0|
+ ....|Not required                   4|
+ ....|--------------------------------|
+ B...|BILLS                           |
+ ....|Bills (split bill = 1)         4|
+ ....|Average bill               2,030|
+     +--------------------------------+
+     ✂ cut (GS V 66 0)

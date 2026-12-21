@@ -8,30 +8,35 @@ export const RUSH_OPEN_ORDERS = 15;
 
 export const RUSH_KEY = 'pos.tk.rush';
 
-/** On when the override says so, else at RUSH_OPEN_ORDERS open tokens. */
-export function rushOn(count: number, manual: boolean | null): boolean {
-  return manual ?? count >= RUSH_OPEN_ORDERS;
+/** ⚠️ 12 v1.4 §8 Board (owner 2026-12-20, 12-Q40 (15)): the Delivery screen's own rush number — 10 open deliveries —
+ *  and its own override key; the same helpers, given the threshold and the key. */
+export const DELIVERY_RUSH_OPEN = 10;
+export const DELIVERY_RUSH_KEY = 'pos.dl.rush';
+
+/** On when the override says so, else at `threshold` (RUSH_OPEN_ORDERS) open tokens. */
+export function rushOn(count: number, manual: boolean | null, threshold: number = RUSH_OPEN_ORDERS): boolean {
+  return manual ?? count >= threshold;
 }
 
 /** The override after a tap on the pill: the opposite of what is shown, or none when that is what the count says. */
-export function toggledOverride(count: number, manual: boolean | null): boolean | null {
-  const next = !rushOn(count, manual);
-  return next === rushOn(count, null) ? null : next;
+export function toggledOverride(count: number, manual: boolean | null, threshold: number = RUSH_OPEN_ORDERS): boolean | null {
+  const next = !rushOn(count, manual, threshold);
+  return next === rushOn(count, null, threshold) ? null : next;
 }
 
-export function readRushOverride(): boolean | null {
+export function readRushOverride(key: string = RUSH_KEY): boolean | null {
   try {
-    const v = window.localStorage.getItem(RUSH_KEY);
+    const v = window.localStorage.getItem(key);
     return v === 'on' ? true : v === 'off' ? false : null;
   } catch {
     return null;
   }
 }
 
-export function writeRushOverride(value: boolean | null): void {
+export function writeRushOverride(value: boolean | null, key: string = RUSH_KEY): void {
   try {
-    if (value === null) window.localStorage.removeItem(RUSH_KEY);
-    else window.localStorage.setItem(RUSH_KEY, value ? 'on' : 'off');
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value ? 'on' : 'off');
   } catch {
     // blocked storage: the choice lasts while the screen is open
   }

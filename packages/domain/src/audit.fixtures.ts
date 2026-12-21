@@ -9,7 +9,7 @@ export const FROM_05 = [
   'fiscal_token_changed', 'bill_opened', 'check_bill_printed', 'bill_requested', 'splits_set', 'discount_requested',
   'discount_answered', 'discount_applied', 'discount_removed', 'service_charge_removed', 'service_charge_applied',
   'service_charge', // ⚠️ 05 v1.0.41 DB-6
-  'payment_added', 'payment_removed', 'buyer_id_waived', 'invoice_issued', 'bill_reopened', 'invoice_credited',
+  'payment_added', 'payment_removed', 'buyer_id_waived', 'invoice_issued', 'bill_closed_system_only', 'invoice_fiscalized_later', 'bill_reopened', 'invoice_credited',
   'fiscal_rejected', 'comp_removed', 'money_request_raised', 'money_request_answered', 'shift_opened', 'shift_counted',
   'shift_count_skipped', 'handover_counted', 'shift_closed', 'shift_variance_signed_off', 'bill_closed_empty',
   'petty_cash', 'drawer_opened', 'orders_carried_over', 'z_report_issued',
@@ -31,6 +31,13 @@ export const FROM_05 = [
   'held_removed',
   // 07 v0.9.1 §5.2: owner-view's registerAuditAction (OwnerSyncReset); not built in either
   'owner_sync_reset',
+  // ⚠️ 13 v1.0 row AU-1 (04 v1.0.12): customers' registerAuditAction (apps/hub/src/customers/audit-map.ts); not built in
+  'customer_blacklisted', 'customer_blacklist_lifted', 'customer_phone_removed', 'customer_name_changed',
+  'customer_address_changed', 'customer_address_removed', 'customer_archived',
+  // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12): delivery's registerAuditAction / registerRequestAction (apps/hub/src/delivery/audit-map.ts)
+  'delivery_came_back', 'delivery_address_changed', 'delivery_marked_by_desk', 'rider_settled', 'rider_short_booked', 'rider_short_repaid', 'rider_short_written_off', 'delivery_charge_set', 'blacklisted_cod_requested', 'blacklisted_cod_answered',
+  // ⚠️ 12 v1.5 (04 v1.0.13): delivery's design-round maps (apps/hub/src/delivery/audit-map.ts)
+  'delivery_area_paused', 'delivery_area_resumed', 'rider_slip_reprinted', 'delivery_pay_plan_changed', 'rider_marked_in', 'rider_marked_out', 'blacklist_requested', 'blacklist_request_answered',
 ];
 
 export const ENV_ACTOR = 'st-env';

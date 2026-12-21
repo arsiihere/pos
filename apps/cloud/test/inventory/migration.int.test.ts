@@ -195,7 +195,7 @@ describe('[08a §5.1, #27] cloud migration 0018_inventory_config.sql', () => {
     const after = [...(await constraintDef('config_audit_entity_check')).matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]!);
     // ⚠️ 08b v1.0 A-5: the whole folder runs, and 0019_recipes.sql adds recipe, recipe_version and the action publish
     // 0028 (08c C§5.2 A-1) adds meal_person.
-    expect(after).toEqual([...before, 'stock_item_unit', 'item_price', 'yield_profile', 'recipe', 'recipe_version', 'meal_person']);
+    expect(after).toEqual([...before, 'stock_item_unit', 'item_price', 'yield_profile', 'recipe', 'recipe_version', 'meal_person', 'delivery_settings', 'delivery_areas', 'delivery_charge_rules', 'delivery_charge_item']); // ⚠️ 12 v1.3 A-1: 0035 adds the four delivery entities
     expect(await constraintDef('config_audit_action_check')).toBe(preActionDef.replace("'branch_removed'::text", "'branch_removed'::text, 'publish'::text")); // 0018: actions unchanged
     for (const entity of after) await ins(entity);
     await expect(ins('recipe_line')).rejects.toMatchObject({ code: '23514', constraint: 'config_audit_entity_check' });

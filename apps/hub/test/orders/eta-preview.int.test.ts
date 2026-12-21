@@ -289,7 +289,7 @@ describe('02b eta-preview (§6.14)', () => {
     expect(over.error!.code).toBe('VALIDATION_FAILED');
     expect(over.error!.details.issues).toEqual([expect.objectContaining({ path: 'draft' })]);
     const before = eventCount();
-    for (const raw of ['{not json', JSON.stringify({ order_type: 'delivery', lines: [line('a', FX.naan)] }), JSON.stringify(takeaway([line('a', FX.naan), line('a', FX.ready)]))]) {
+    for (const raw of ['{not json', JSON.stringify({ order_type: 'delivery', delivery: { phone: '03001234567', pay_plan: 'cod', area_id: 'A1', address_text: 'x' }, lines: [line('a', FX.naan)] }) /* ⚠️ 12 v1.4 Q-1 (i): a delivery draft with contact */, JSON.stringify(takeaway([line('a', FX.naan), line('a', FX.ready)]))]) {
       const r = await preview(ali, null, raw);
       expect([r.status, r.error!.code]).toEqual([400, 'VALIDATION_FAILED']);
     }

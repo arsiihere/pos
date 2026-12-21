@@ -169,7 +169,7 @@ test('[05 v1.0.90 QA25-11] the cash pay panel: Paid never moves while "Customer 
       await page.waitForTimeout(300);
       await at(what);
     }
-    await expect(paid, 'more than due: Paid').toContainText('Paid');
+    await expect(paid, 'more than due: Paid').toContainText('Final bill'); // ⚠️ owner D-12 2026-12-21 (QA R3-16): no adapter → 'Final bill' (was 'Paid')
   } finally {
     await s.context.close();
   }

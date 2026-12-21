@@ -215,7 +215,7 @@ describe("[08a C-6, I9] builder lists only prepared stock items", () => {
       for (const d of item.stock_draws)
         expect(listed.has(d.stock_item_id)).toBe(true);
     // C-6: no statement-count change (01c §4.5, 01a §10 #5: 23); ⚠️ 08b P-1, A-4: + 5 inventory key reads → 28.
-    expect(statements).toBe(29); // [08c A-2] + 1 meal_people read (28 → 29)
+    expect(statements).toBe(30); // ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2] + 1 meal_people read (28 → 29)
   });
 
   it("[08a #25 ⚠️ 08b P-1] prepared, ingredient and packet items, only prepared counted: ingredient / packet items change inventory.items[] and bump; stock_items[] stays byte for byte the same (same statements, 29 [08c A-2])", async () => {
@@ -269,7 +269,7 @@ describe("[08a C-6, I9] builder lists only prepared stock items", () => {
     );
     // The builder's statement count is unchanged by the extra items.
     expect(after.statements).toBe(before.statements);
-    expect(after.statements).toBe(29); // [08c A-2] + 1 meal_people read
+    expect(after.statements).toBe(30); // ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2] + 1 meal_people read
 
     // The hub's path: config_version bumped (once per POST), a new body and snapshot_hash.
     expect(await configVersion()).toBe(versionBefore + 2n);

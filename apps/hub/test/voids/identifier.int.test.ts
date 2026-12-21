@@ -9,7 +9,7 @@ import { passIdentity, passScopedOrders } from '../../src/kds/commands/handover'
 import { readOrder } from '../../src/orders/exports';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { currentTableOf } from '../../src/tables/reads';
-import { voidIdentifier } from '../../src/voids/identifier';
+import { customerIdentifier, voidIdentifier } from '../../src/voids/identifier';
 import type { TestHub } from '../helpers/test-hub';
 import { statementCounter } from '../helpers/statement-counter';
 import {
@@ -92,5 +92,17 @@ describe('[04 #20c] 04 identifier = 03b passIdentity / identifierText', () => {
     const counter = statementCounter(hub.deps.db);
     expect(voidIdentifier(state(), order)).toBe('T4 + T5');
     expect(counter.count).toBe(0);
+  });
+});
+
+describe('QA 2026-12-20 round 2 bug 36 (⚠️ 12 v1.3 ID-1, 04 §3.5): a delivery request card names its D-number', () => {
+  const head = (o: { business_date: string; token: number }) =>
+    ({ order_id: 'O1', order_type: 'delivery', token: o.token, business_date: o.business_date, car_number: null, car_type: null, primary_table_id: null, table_ids: [] }) as unknown as Parameters<typeof voidIdentifier>[1];
+  const day = (business_date: string) => ({ business_day: { business_date }, orders: {} }) as unknown as EngineState;
+
+  it('today → "D7"; an earlier business date → "D7 10 Nov" (the void card and the comp card read the same words)', () => {
+    expect(voidIdentifier(day('2026-12-20'), head({ business_date: '2026-12-20', token: 7 }))).toBe('D7');
+    expect(customerIdentifier(day('2026-12-20'), head({ business_date: '2026-12-20', token: 7 }))).toBe('D7');
+    expect(voidIdentifier(day('2026-12-20'), head({ business_date: '2026-11-10', token: 7 }))).toBe('D7 10 Nov');
   });
 });

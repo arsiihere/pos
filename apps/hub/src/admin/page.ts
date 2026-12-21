@@ -14,7 +14,7 @@ export function adminPage(ctx: {
   tenant_id: string;
   branch_id: string;
   branch_name: string;
-  links: { stock: boolean; kitchenScreens: boolean; printers: boolean; fiscal: boolean; foodCost: boolean; ownerView: boolean };
+  links: { stock: boolean; kitchenScreens: boolean; printers: boolean; fiscal: boolean; foodCost: boolean; ownerView: boolean; customersBackfill: boolean };
   /** 05a v1.0.14 HA-7: the screens each staff device type offers (screensOffered), for the Edit view */
   offered?: Record<string, readonly string[]>;
 }): string {
@@ -364,9 +364,12 @@ const MODULE_PAGES = [
   { name: 'foodCost', href: '/admin/food-cost/', icon: 'gauge', key: 'admin.nav_food_cost', query: null, permission: 'view-reports' },
   // 07 §8 (A1): the Owner view page; its tile line is the owner sync status (§7.4)
   { name: 'ownerView', href: '/admin/owner/', icon: 'chart', key: 'admin.nav_owner_view', query: '/admin/queries/owner-sync-status', permission: 'view-reports' },
+  // ⚠️ 13 v1.1 row H-2 (00 HPA; owner 13-Q5): Backfill customers, under the other jobs (Tools); no status query. Its
+  // command needs access-hub-admin, which every admin sign-in has (guards.ts hasAdmin), so permission null = any admin.
+  { name: 'customersBackfill', href: '/admin/customers/backfill/', icon: 'user', key: 'admin.nav_customers_backfill', query: null, permission: null },
 ];
 function modulePages() {
-  return MODULE_PAGES.filter((p) => ctx.links[p.name] === true && can(p.permission));
+  return MODULE_PAGES.filter((p) => ctx.links[p.name] === true && (p.permission === null || can(p.permission)));
 }
 function otherLinks(className) {
   const links = ctx.links.stock ? [stockLink(className)] : [];
