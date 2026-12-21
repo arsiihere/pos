@@ -315,6 +315,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA, owner 2026-12-21, D-12 → R3-16): 05 FB-8's "one button **Final bill** (today's Close label renamed)" with no tax adapter applies to **every** close button: the takeaway pay panel ("Final bill" + small "print receipt"), the desk's Paid (cash / card "print receipt", a wallet "to verify · print receipt", a split "Final bill · Person n") and the rider settle ("Final bill" + small "Settle · n orders"). With an adapter the Final with {AUTHORITY} / Final bill choice and the buttons' own words stay as built (FB-12). Labels only; no payload change.
 
+> ⚠️ v1.6 (QA 2026-12-21, R3-07 (2)): the delivery order screen's key hints say what the keys do (§8 F8 / F9 row unchanged): cash at the door "F9 Send" (F8 Send & pay is pay-first only, canPay); a pay-first that must pay (R-2 `cod_blacklisted`) "F8 Send & pay" only; a chosen pay-first both.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |

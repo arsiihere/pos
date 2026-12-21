@@ -2369,9 +2369,17 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         <div className="tk-hint">
           {/* ⚠️ 12 v1.6 §8 (QA): a delivery has no F2 (a new delivery starts from the board); F3 opens the board */}
           {kbd('/')} {t('m.keys')}: {kbd('4n')} {kbd('Enter')} · {order_type === 'delivery' ? <>{kbd('F3')} {t('dl.qa.board')}</> : <>{kbd('F2')} {t('ctx.new')}</>} ·{' '}
+          {/* ⚠️ 12 v1.6 (QA R3-07 (2)): the hints say what the keys do — a pay-first delivery that must pay (R3-07 (3)) F8
+              only; cash at the door F9 Send (F8 Send & pay is pay-first only, §8 canPay) */}
           {canPay && (
             <>
-              {kbd('F8')} {t('c.send_pay')} · {kbd('F9')} {t('c.send_later')} ·{' '}
+              {kbd('F8')} {t('c.send_pay')} · {!deliveryPayFirst && <>{kbd('F9')} {t('c.send_later')} · </>}
+              {deliveryPayFirst && ' '}
+            </>
+          )}
+          {!canPay && order_type === 'delivery' && (
+            <>
+              {kbd('F9')} {t('cart.send_short')} ·{' '}
             </>
           )}
           {kbd('Esc')} {t('shell.back')}

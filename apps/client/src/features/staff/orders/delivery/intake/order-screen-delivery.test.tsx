@@ -403,6 +403,36 @@ describe('[12 v1.6 §8 QA] delivery = the takeaway order screen', () => {
     m.unmount();
   });
 
+  // ⚠️ 12 v1.6 (QA 2026-12-21, R3-07 (2)): the key hints say what the keys do — cash at the door: F9 Send (F8 Send & pay
+  // is pay-first only, §8 canPay); a blacklisted caller's pay-first: F8 Send & pay only (F9 does nothing, R3-07 (3))
+  it('[R3-07 (2)] the key hints: cash at the door "F9 Send" and no F8; a blacklisted pay-first "F8 Send & pay" and no F9', async () => {
+    const h = harness();
+    (h.shell as unknown as { permissions: { allowed: (x: string) => boolean } }).permissions.allowed = (x) => x === 'take-payment';
+    let blacklisted = false;
+    (h.shell as unknown as { api: { query(path: string): Promise<unknown> } }).api.query = async (path: string) => {
+      h.queries.push(path);
+      return path.startsWith('/queries/customer-by-phone') ? { ok: true, data: { customer: { ...known, blacklist: { blacklisted, open_entries: blacklisted ? 1 : 0, last_at: 1, entries: [] } } } } : { ok: false, error: { kind: 'network' } };
+    };
+    for (const bl of [false, true]) {
+      blacklisted = bl;
+      const m = h.render();
+      await flush();
+      pick(m, 'Sides');
+      m.click(tile(m, 'Naan'));
+      typeIn(m.container.querySelector('input[name="delivery_phone"]'), '03001234567');
+      await tick();
+      const hint = m.container.querySelector('.tk-hint')!.textContent ?? '';
+      if (bl) {
+        expect(hint).toContain('F8 Send & pay');
+        expect(hint).not.toContain('F9');
+      } else {
+        expect(hint).toContain('F9 Send');
+        expect(hint).not.toContain('F8');
+      }
+      m.unmount();
+    }
+  });
+
   it('the takeaway shell: chip row (no category rail), the keyboard search with its keys, the takeaway panes', async () => {
     const h = harness();
     const m = h.render();
