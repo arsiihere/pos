@@ -84,6 +84,8 @@ export interface TodayView {
   given_back?: { value_minor: number };
   /** ⚠️ 05 v1.0.61 QA8-25: the day's drops to the safe (absent = a fixture without it) */
   cash_to_safe?: { count: number; value_minor: number };
+  /** ⚠️ 12 v1.6 (QA, owner D-16): the day's delivery charges (05 DZ-7 `sales.delivery_charge_minor`); absent = none */
+  delivery_charge_minor?: number;
   /** ⚠️ 12 v1.6 (QA, R3-19 (3)): the X's Riders, each with the paper's non-zero lines (05 DZ-4); absent = none */
   riders?: Array<{ name: string; lines: Array<{ key: MessageKey; minor: number }>; trips: number; delivered: number; came_back: number }>;
   shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null; /** ⚠️ 05 v1.0.54 R5-39: its own line */ not_received_minor?: number }>;

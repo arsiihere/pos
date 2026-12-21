@@ -331,6 +331,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA, owner 2026-12-21, D-13 → R3-19 (1)(2)): owner ruling D-13 option A — the shift paper and the close screen show the rider money as **separate lines**, not DZ-5's net "Rider cash back": in the sum "Change money out" (−), "Change money back", "Rider short" (−), "Rider extra", "Rider short repaid"; as memo lines (never in Expected) "Riders handed in" (gross, all the cash the riders gave at settles into the shift), "For bills (in Cash taken)" (the COD cash already inside Cash taken) and "Rider short written off" (the shift's settles' shorts approved as a loss or later written off). Riders handed in = For bills + Change money back − Rider short + Rider extra; **Expected cash unchanged** (05 v1.0.103 row **DZ-8**: optional `rider` fields, +0 statements, no event / migration / error code). Owner D-16: the close screen also shows DZ-7's "Delivery charges" as a memo line.
 
+> ⚠️ v1.6 (QA, owner 2026-12-21, D-16 → R3-13 (4)): "Delivery charges" (05 DZ-7, D-4) shows as its own line on these screens: Manager tools › **Today so far** (under Net, from the X's `sales.delivery_charge_minor`), **Closed days** (the day report body, for a day closed on a build with DZ-7 — a day closed earlier has no field), and the **shift close** screen (from the counted shift's `delivery_charge_minor`); the printed shift paper and Z/X as DZ-7.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |

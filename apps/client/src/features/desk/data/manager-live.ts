@@ -298,6 +298,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       // the X has no shift times; open = not counted and not skipped
       shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: s.opened_at ?? null, closed_at: s.closed_at ?? null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor, ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: s.not_received_minor } : {}) })), // ⚠️ 05 v1.0.54 R5-39
       fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected, not_required: r.fiscal.not_required },
+      // ⚠️ 12 v1.6 (QA, owner D-16 2026-12-21): the day's delivery charges on their own line (05 DZ-7)
+      ...((r.sales.delivery_charge_minor ?? 0) === 0 ? {} : { delivery_charge_minor: r.sales.delivery_charge_minor }),
       // ⚠️ 12 v1.6 (QA 2026-12-21, R3-19 (3)): the X's Riders (05 DZ-4), as the Reports screen; absent = no delivery money
       ...((r.delivery?.riders ?? []).length === 0
         ? {}

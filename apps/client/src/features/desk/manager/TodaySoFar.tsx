@@ -69,6 +69,12 @@ export function TodaySoFar(p: ReportProps) {
           <div className="dk-kpi">
             <small>{dt('today.net')}</small>
             <Money m={v.net_minor} />
+            {/* ⚠️ 12 v1.6 (QA, owner D-16 2026-12-21): the day's delivery charges on their own line (05 DZ-7, D-4) */}
+            {v.delivery_charge_minor !== undefined && (
+              <span className="sub" data-today-delivery-charges="">
+                {t('billing.report.delivery_charges')} <Rs m={v.delivery_charge_minor} />
+              </span>
+            )}
           </div>
           <div className="dk-kpi">
             <small>{dt('today.bills')}</small>

@@ -16,6 +16,23 @@ beforeEach(() => {
 });
 afterEach(() => m.unmount());
 
+describe('[owner D-16] Today so far: Delivery charges', () => {
+  it('its own line when the day has any; none without', async () => {
+    data.today = vi.fn(async () => ({ ok: true as const, data: { ...FIXTURE_TODAY, delivery_charge_minor: 55_000 } }));
+    m.render(<TodaySoFar data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={() => undefined} toast={() => undefined} />);
+    await flush(8);
+    const line = m.container.querySelector('[data-today-delivery-charges]')!;
+    expect(line.textContent).toContain('Delivery charges');
+    expect(line.textContent).toContain('550');
+    m.unmount();
+    m = mount();
+    data.today = vi.fn(async () => ({ ok: true as const, data: { ...FIXTURE_TODAY } }));
+    m.render(<TodaySoFar data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={() => undefined} toast={() => undefined} />);
+    await flush(8);
+    expect(m.container.querySelector('[data-today-delivery-charges]')).toBeNull();
+  });
+});
+
 describe('[R3-19 (3)] Today so far: Riders', () => {
   it('each rider by name with his trips and his non-zero money lines; no card without riders', async () => {
     const riders = [{ name: 'Asad', lines: [{ key: 'billing.report.rider.cod' as const, minor: 125_000 }, { key: 'billing.report.rider.written_off' as const, minor: 12_000 }], trips: 2, delivered: 3, came_back: 0 }];

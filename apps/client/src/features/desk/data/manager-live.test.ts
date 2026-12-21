@@ -358,6 +358,15 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(none.ok && none.data.riders).toBeUndefined();
   });
 
+  // ⚠️ 12 v1.6 (QA, owner D-16 2026-12-21; D-4 / 05 DZ-7): Today so far names the day's delivery charges on their own line
+  it('[D-16] Today so far carries the X\'s delivery charges; none → absent', async () => {
+    const base = report();
+    const today = await liveManager({ transport: transport({ '/queries/x-report': X({ sales: { ...base.sales, delivery_charge_minor: 55_000 } }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(today.ok && today.data.delivery_charge_minor).toBe(55_000);
+    const none = await liveManager({ transport: transport({ '/queries/x-report': X({}), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(none.ok && none.data.delivery_charge_minor).toBeUndefined();
+  });
+
   // ⚠️ 05 v1.0.76 QA17-14 (MINOR, lead ruling): an undone free item nets out in Today so far (the Raita comped Rs 120,
   // then Charge it again: "Free items Rs 120" stayed; DR-0001 printed Comps 120 · Comp removals 1 · 120)
   it('[05 v1.0.76 QA17-14] Today so far: Free items = the comps less the comps undone (120 − 120 = 0; 300 − 120 = 180)', async () => {
