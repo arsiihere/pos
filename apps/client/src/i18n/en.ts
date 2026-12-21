@@ -5593,6 +5593,7 @@ export const en = {
   'billing.desk.disc_err_title': 'Discount not asked', // ⚠️ 05 v1.0.59 QA7-17: never payment wording
   'billing.desk.disc_replaces': 'This bill has {amount} off ({reason}). A new discount replaces it — a manager approves.', // ⚠️ 05 v1.0.54 QA5-40 (R5-40)
   'billing.desk.credit_row': 'Credit note {ref}', // ⚠️ 05 v1.0.54 QA5-3 (R5-3): a return's credit, its own row
+  'billing.desk.refunded_row': 'Refunded', // ⚠️ 05 v1.0.103 D-10b: how a return went back ("Refunded · Card · Rs 650")
   'billing.desk.bill_row': 'Bill', // ⚠️ 05 v1.0.61 QA8-17: the invoice total on a returned bill
   'billing.desk.after_returns_row': 'After returns', // ⚠️ 05 v1.0.61 QA8-17
   'billing.desk.after_return': 'After the return', // ⚠️ 05 v1.0.54 QA5-3

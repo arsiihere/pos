@@ -301,6 +301,23 @@ export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onRetu
                   {'−' + money(x.credit_minor)}
                 </span>,
               ]),
+              // ⚠️ 05 v1.0.103 D-10b (2) (owner correction 2026-12-21; QA R3-08 leftover (b)): how each refunded return went
+              // back — "Refunded · Card · Rs 650"; the approval code small after it (this staff screen only, never paper)
+              ...myReturns.flatMap((x) =>
+                x.refunded
+                  ? (x.refunded_by ?? []).map((r): [ReactNode, ReactNode] => [
+                      t('billing.desk.refunded_row'),
+                      <span key={`${x.return_id}:${r.mode_id}`} data-paid-refunded={r.mode_id}>
+                        {r.mode_name} · <span className="money" dir="ltr">{money(r.amount_minor)}</span>
+                        {r.reference != null && r.reference !== '' && (
+                          <small className="muted mono" dir="ltr">
+                            {' · ' + r.reference}
+                          </small>
+                        )}
+                      </span>,
+                    ])
+                  : [],
+              ),
               ...(myReturns.length === 0
                 ? []
                 : [[t('billing.desk.after_returns_row'), <span key="ar" className="money" dir="ltr" data-paid-after>{money(receiptMinor !== null ? receiptMinor - myReturns.reduce((a, x) => a + x.credit_minor, 0) : (row.net_minor ?? row.total_minor - row.returned_minor))}</span>] as [ReactNode, ReactNode]]),
@@ -765,13 +782,17 @@ function RefundBy({ bill, refund, amount, onEnter }: { bill: DeskBill; refund: R
         </div>
       )}
       {/* ⚠️ 05 v1.0.103 D-10 (2): the cashier / manager picks the mode — none picked by default */}
-      <div className="row wrap" role="group" aria-label={t('billing.desk.refund_by')} data-refund-modes="">
-        <b>{t('billing.desk.refund_by')}</b>
-        {refund.modes.map((m) => (
-          <button key={m.mode_id} type="button" className="tk-chip" aria-pressed={refund.mode_id === m.mode_id} data-refund-mode={m.mode_id} onClick={() => refund.onPick(m.mode_id)}>
-            {methodName(m)}
-          </button>
-        ))}
+      {/* ⚠️ 05 v1.0.103 D-10b (4) (QA R3-08 leftover (a)): the desk's dk-reasons buttons, the picked one `is-sel` — the
+          card-method picker's selected look (a bare tk-chip showed no pick) */}
+      <div className="dk-fld" role="group" aria-label={t('billing.desk.refund_by')} data-refund-modes="">
+        <label>{t('billing.desk.refund_by')}</label>
+        <div className={`dk-reasons${refund.modes.length === 2 ? ' dk-reasons--2' : ' dk-reasons--3'}`}>
+          {refund.modes.map((m) => (
+            <button key={m.mode_id} type="button" className={refund.mode_id === m.mode_id ? 'is-sel' : ''} aria-pressed={refund.mode_id === m.mode_id} data-refund-mode={m.mode_id} onClick={() => refund.onPick(m.mode_id)}>
+              {methodName(m)}
+            </button>
+          ))}
+        </div>
       </div>
       {picked === null ? (
         <div className="dk-why" data-refund-pick="">

@@ -258,6 +258,9 @@ export interface BillViewReturn {
   invoice_id?: string;
   /** ⚠️ 05 v1.0.88 QA23-8 (counter): the return's typed note; null without one, absent = an older hub */
   note?: string | null;
+  /** ⚠️ 05 v1.0.103 D-10b: how it went back, per mode, once refunded; `reference` (the approval code) only with the full
+   *  view, for staff screens only — never printed. Absent = not refunded yet / an older hub */
+  refunded_by?: Array<{ mode_id: string; mode_name: string; amount_minor: number; reference?: string | null }>;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */

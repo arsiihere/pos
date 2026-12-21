@@ -3076,6 +3076,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.disc_err_title': 'رعایت نہیں مانگی گئی',
   'billing.desk.disc_replaces': 'اس بل پر {amount} رعایت ہے ({reason})۔ نئی رعایت اس کی جگہ لے گی — مینیجر منظور کرتا ہے۔', // ⚠️ 05 v1.0.54 QA5-40: draft
   'billing.desk.credit_row': 'کریڈٹ نوٹ {ref}', // ⚠️ 05 v1.0.54 QA5-3: draft
+  'billing.desk.refunded_row': 'رقم واپس', // ⚠️ 05 v1.0.103 D-10b: draft
   'billing.desk.bill_row': 'بل',
   'billing.desk.after_returns_row': 'واپسی کے بعد',
   'billing.desk.after_return': 'واپسی کے بعد', // ⚠️ 05 v1.0.54 QA5-3: draft
