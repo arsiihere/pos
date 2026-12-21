@@ -11,6 +11,7 @@ import type { LockBannerProps, LockBannerState, MapTile, SeatingRef, TableMapBod
 import type { Draft, DraftStore, EtaDraft, EtaPreviewBody } from '../contracts';
 import { createMemoryDraftStore } from '../drafts/memory-drafts';
 import { DraftStoreContext, OrderScreen } from './OrderScreen';
+import { anyBusy } from '../../../../app/new-version';
 
 // 02a's lock hook and banner and the offline bar are other lanes' (23a, 23c): the screen is tested against fakes of
 // their W0.4 / W0.6 contracts (integrator ruling: 26b stacks before 23a merges).
@@ -374,6 +375,40 @@ describe('[02b §8 Ordering screen] order screen', () => {
     m.click(m.button('OK'));
     expect(m.text()).not.toContain('Your unsent order is back');
     m.unmount();
+  });
+
+  // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; R3-22 attempt 2): the cart with lines is the busy mark the new-version watch
+  // reads (no self-reload while it is set) — a tapped line, a draft that comes back; the screen leaving (a sign-out shows
+  // the sign-in screen) clears it, the draft itself stays on the device
+  it('[12 v1.6 D-18] a cart with lines marks the page busy (no self-reload): a tapped line, a draft that comes back; leaving the screen clears it', async () => {
+    const h = harness();
+    expect(anyBusy()).toBe(false);
+    const m = h.render({ order_type: 'takeaway', id: 'D1' });
+    await flush();
+    expect(anyBusy()).toBe(false);
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    await flush();
+    expect(anyBusy()).toBe(true);
+    m.unmount();
+    expect(anyBusy()).toBe(false);
+    const draft: Draft = {
+      draft_id: 'DR1',
+      device_id: 'DV1',
+      staff_id: 'ST1',
+      order_type: 'dine_in',
+      table_id: 'TB4',
+      seating_id: 'SE1',
+      cart: { lines: [{ key: 'L1', item_id: 'I5', quantity: 1, options: [] }] },
+      updated_at: T,
+      held: false,
+    };
+    const back = harness().render({ drafts: [draft] });
+    await flush();
+    expect(back.container.querySelectorAll('.ln')).toHaveLength(1);
+    expect(anyBusy()).toBe(true);
+    back.unmount();
+    expect(anyBusy()).toBe(false);
   });
 
   it('[02b QA19-29] "Your unsent order is back" goes once that order is sent (never over the sent dialog)', async () => {

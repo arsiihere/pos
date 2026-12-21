@@ -8,6 +8,7 @@ import { fakeTimers, recordingSink, view, type FakeTimers } from '../alerts/test
 import type { ConfirmRevoked, NativeBridge, NativeHealth, NativeInfo, NativeState } from '../native/bridge';
 import type { Device, PageMeta } from './api';
 import { StaffApp } from './StaffApp';
+import { markBusy } from '../../app/new-version';
 
 // 05b §8.3 (D-2, M-8, M-13, M-14, M-18, M-21, §3.5 N-5, N-9): the staff page inside the tablet app, with a fake
 // PosNative. Gate tests 1, 4, 5, 6 at the shell level, the staff-build reload / banner and "Update the app".
@@ -650,6 +651,41 @@ describe('[05b M-13, O-17; 12 v1.6 D-18] staff build', () => {
     await flush();
     expect(reloads).toBe(0);
     closeSheet();
+    timers.advance(2_000);
+    await flush();
+    expect(reloads).toBe(1);
+  });
+
+  // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; R3-22 attempt 2): the order screen's cart with lines (its busy mark) across a
+  // hub restart: the socket drops (1012) and comes back on the new build → the banner, never a reload while the cart has
+  // lines; the reload comes once the cart is sent or empty
+  it('a cart with lines across a hub restart (socket 1012, reconnect, new build) → the banner, no reload; reloads once the cart is empty', async () => {
+    const { h, state } = switchable();
+    render(null, h, KIOSK, 'OLD');
+    await signIn();
+    for (const s of sockets) s.frame({ type: 'catch_up', as_of_seq: 0, state: {} });
+    await flush(4);
+    markBusy('order-cart', true);
+    try {
+      const before = sockets.length;
+      for (const s of [...sockets]) s.onclose?.({ code: 1012, reason: 'hub restarting' });
+      state.build = 'NEW';
+      for (let i = 0; i < 20 && sockets.length === before; i += 1) {
+        timers.advance(1_000);
+        await flush();
+      }
+      expect(sockets.length).toBeGreaterThan(before);
+      for (const s of sockets.slice(before)) s.frame({ type: 'catch_up', as_of_seq: 0, state: {} });
+      await until(() => m.text().includes('New version'));
+      expect(m.text()).toContain('New version — send this order, then reload');
+      expect(m.button('Reload')).toBeTruthy();
+      timers.advance(60_000);
+      await flush(4);
+      expect(reloads).toBe(0);
+      expect(m.text()).not.toContain('Who is signing in?');
+    } finally {
+      markBusy('order-cart', false);
+    }
     timers.advance(2_000);
     await flush();
     expect(reloads).toBe(1);
