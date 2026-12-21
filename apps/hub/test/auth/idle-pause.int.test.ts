@@ -279,6 +279,30 @@ describe('00 M95 paused idle clock', () => {
     expect(endReason(hub, session.sessionId)).toBe('idle_timeout');
   });
 
+  // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; R3-22 attempt 2): a hub restart ends no staff session — the page's socket comes
+  // back after the boot with the same session token and is let in (catch_up, never 4401), even when the hub was down
+  // longer than the TTL; what signs a /staff/ page out after a restart is the page's own reload (its token is in page
+  // memory, 05b §2, 00 HPA §8.1) or the session's idle TTL (02b §8, M46), never the restart. (The real stop + boot keeps
+  // the session for HTTP: the next test; here the boot's in-memory reset, as #154, with the socket path.)
+  it('[00 M95; 12 v1.6 D-18 R3-22] hub restart, down 10 min with a 5 min TTL: the session socket re-auths with the same token after the boot (catch_up, not 4401); no SessionEnded', async () => {
+    const hub = await open();
+    const { device, session } = waiterOn(hub);
+    const before = await sessionSocket(hub, device, session);
+    hub.clock.advance(MIN);
+    await drop(hub, before, device); // the restart's 1012
+    const hubDownAt = hub.clock.branchNow();
+    hub.clock.advance(10 * MIN);
+    restartPause(hub, hubDownAt);
+    const after = await connectWs(hub.app);
+    cleanups.push(() => after.close());
+    after.send({ type: 'auth', device_token: device.token, session_token: session.token });
+    await after.untilCount(1);
+    expect((after.messages[0] as { type: string }).type).toBe('catch_up');
+    expect(endReason(hub, session.sessionId)).toBeNull();
+    const ended = hub.deps.db.prepare(`SELECT COUNT(*) AS n FROM events WHERE event_type = 'SessionEnded'`).get() as { n: number };
+    expect(ended.n).toBe(0);
+  });
+
   it('[00 M95] restart during a paused outage keeps paused_since from before the restart', async () => {
     const cfg = writeConfig();
     cleanups.push(cfg.cleanup);

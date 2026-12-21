@@ -3,10 +3,10 @@ import {
   ALERT_CLOSE_REASONS,
   ALERT_FAMILIES,
   ANSWER_METHODS,
-  PERMISSIONS,
   RECIPIENT_SETS,
   REQUEST_DECISIONS,
 } from '@pos/domain';
+import { ALERT_RAISED_PERMISSIONS_V12 } from './events/alert/permission-lists.js';
 
 // 01d §5.4: alert wire shapes shared by the hub and the clients (browser-safe: zod only).
 // Ids are non-empty strings, as everywhere in @pos/events (directory staff ids are not always ULIDs).
@@ -25,7 +25,9 @@ export const AlertCloseReasonSchema = z.enum(ALERT_CLOSE_REASONS);
 // §3.4: the raised target (and the shape every step target resolves through).
 export const AlertTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('person'), staff_id: Id }),
-  z.object({ kind: z.literal('permission'), permission: z.enum(PERMISSIONS), range_of: Id.optional() }),
+  // ⚠️ Changed by 13 v1.0 (row D-1): the permission arm reads AlertRaised's frozen list (D46), not the live PERMISSIONS.
+  // ⚠️ Changed by 05 v1.0.103 FB-13: v12's list
+  z.object({ kind: z.literal('permission'), permission: z.enum(ALERT_RAISED_PERMISSIONS_V12), range_of: Id.optional() }),
   z.object({ kind: z.literal('team'), lead_staff_id: Id, depth: z.enum(['direct', 'all']) }),
   z.object({ kind: z.literal('answerers') }),
   z.object({ kind: z.literal('holders_informed') }),
@@ -106,12 +108,18 @@ export const AlertDetailsBaseV5 = AlertDetailsBaseV4.extend({
 // ⚠️ Changed by 01d v1.3.14 DN-7 (05 v1.0.46 DB-43, DB-44; lead 2026-11-29 DESK fix 3): + the requester's discounts
 // today (minor, count) for 05's discount card, and counted / expected (minor) for 05's shift_variance card (the reason
 // and the note are not alert details: 05 v1.0.46 DB-44 ExplainDifference, the note in bill_texts, H3-5); AlertRaised v8.
-// Kinds use AlertDetailsBase.pick(...).
-export const AlertDetailsBase = AlertDetailsBaseV5.extend({
+// ⚠️ Changed by 12 v1.5 (row DR-13, 01d v1.3.45): frozen as V6, so AlertRaised v8 – v10 keep the shape they were stored
+// with (F D46).
+export const AlertDetailsBaseV6 = AlertDetailsBaseV5.extend({
   requester_discounts_today_minor: int.min(0).optional(), // minor units, D47
   requester_discounts_today_count: int.min(0).optional(),
   counted_minor: int.min(0).optional(), // minor units, D47
   expected_minor: int.optional(), // minor units, D47; may be below 0 (more paid out than the float, §3.7)
+});
+// ⚠️ Changed by 12 v1.5 (row DR-13, 01d v1.3.45): + entries (≤ 2 `{ reason code, at }`, newest first) for 12's
+// blacklisted_cod and blacklist_request cards; AlertRaised v11. Kinds use AlertDetailsBase.pick(...).
+export const AlertDetailsBase = AlertDetailsBaseV6.extend({
+  entries: z.array(z.object({ reason: z.string().min(1).max(40), at: int })).max(2).optional(),
 });
 export type AlertDetails = z.infer<typeof AlertDetailsBase>;
 
@@ -184,6 +192,10 @@ export const AnswerRequestPayload = z
     method: AnswerMethodSchema,
     answerer_staff_id: Id.optional(),
     pin: z.string().regex(/^\d{4,6}$/).optional(),
+    // ⚠️ Changed by 12 v1.3 (row D-1 b; 01d v1.3.44, R29 additive): the manager's decision on a rider_short approve
+    // (book the short as the rider's debt, or as a loss). Allowed only for rider_short, required on its approve:
+    // checked by AnswerRequest against the kind (§6.2 (2)).
+    decision_values: z.object({ book_as_owed: z.boolean() }).strict().optional(),
   })
   .superRefine((p, ctx) => {
     const inPerson = p.method === 'in_person';
@@ -306,6 +318,8 @@ export const RequestToAnswerRow = AlertViewSchema.extend({
   seen_by_me: z.boolean(),
   from_business_day: FromBusinessDay,
   money: RequestMoneyNow.optional(),
+  /** ⚠️ 12 v1.6 D-1 (a): a rider_short's reason note, to an answerer only (D5-m8, D6-m3) */
+  note_now: z.string().max(200).optional(),
 });
 export const RequestsToAnswerResponse = z.object({ data: z.object({ requests: z.array(RequestToAnswerRow) }) });
 

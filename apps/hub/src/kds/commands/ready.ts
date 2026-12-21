@@ -147,9 +147,11 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export function identifierText(identifier: Identifier): string {
   let text: string;
   if (identifier.kind === 'table') text = identifier.label;
-  else if (identifier.kind === 'token') {
+  else if (identifier.kind === 'token' || identifier.kind === 'delivery') {
+    // ⚠️ Changed by 12 v1.3 (row ID-1): a delivery reads "D12" (its own token count), "D12 10 Nov" on an earlier day
+    const mark = identifier.kind === 'token' ? '#' : 'D';
     const m = identifier.date === null ? null : /^\d{4}-(\d{2})-(\d{2})$/.exec(identifier.date);
-    text = m === null ? `#${identifier.token}` : `#${identifier.token} ${Number(m[2])} ${MONTHS[Number(m[1]) - 1] ?? ''}`;
+    text = m === null ? `${mark}${identifier.token}` : `${mark}${identifier.token} ${Number(m[2])} ${MONTHS[Number(m[1]) - 1] ?? ''}`;
   } else text = `PARKING ${identifier.car_number} ${identifier.car_type.toUpperCase()}`;
   return text.slice(0, 40);
 }

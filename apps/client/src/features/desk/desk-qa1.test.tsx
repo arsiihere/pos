@@ -552,6 +552,7 @@ describe('[05 v1.0.47 QA-29, F43] a return strikes only what came back; the row 
     await flush(8);
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
+    m.click($('[data-refund-mode="cash"]')); // ⚠️ 05 v1.0.103 D-10 (owner D-10): the refund mode is picked, no default
     m.click($('.dk-paid'));
     await flush(12);
     m.click($$('.dk-seg button')[1]);

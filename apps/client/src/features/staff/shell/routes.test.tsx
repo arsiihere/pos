@@ -71,7 +71,8 @@ describe('[02 W0.6] staff routes', () => {
     expect(matchStaffRoute('/', 'tablet')).toEqual({ name: 'inbox', focus: null });
     expect(matchStaffRoute('/requests', 'tablet')).toEqual({ name: 'requests' });
     expect(matchStaffRoute('/receipts/A%201', 'tablet')).toEqual({ name: 'receipts', alert_id: 'A 1' });
-    expect(matchStaffRoute('/order/delivery/X', 'tablet')).toEqual({ name: 'inbox', focus: null });
+    // ⚠️ 12 v1.4 §8 (task 11): a delivery draft is an order route now (it was not one before task 11)
+    expect(matchStaffRoute('/order/delivery/X', 'tablet')).toEqual({ name: 'order', order_type: 'delivery', id: 'X' });
     expect(matchStaffRoute('/nope', 'phone')).toEqual({ name: 'inbox', focus: null });
   });
 

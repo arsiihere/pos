@@ -36,7 +36,7 @@ export type SendView =
 export interface SendDialogProps {
   view: SendView;
   config: BranchConfig;
-  order_type: 'dine_in' | 'takeaway' | 'parking';
+  order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery';
   utcOffsetMs: number;
   /** the identity line ("F4 + F5 · Round 2") */
   title: string | null;
@@ -47,6 +47,8 @@ export interface SendDialogProps {
   onSendAgain?(): void;
   /** ⚠️ 02b v1.0.47 DN-B51: close the not_sent view, the cart stays (with Send again on the screen) */
   onKeep?(): void;
+  /** ⚠️ 12 v1.6 §8 (QA items 4, 9): a delivery's caller as the screen showed it — typed, or the known customer's */
+  who?: string | null | undefined;
 }
 
 const CAR: Record<CarType, 'order.parking.small' | 'order.parking.sedan' | 'order.parking.large'> = { mini: 'order.parking.small', sedan: 'order.parking.sedan', large: 'order.parking.large' };
@@ -162,12 +164,49 @@ export function SendDialog(p: SendDialogProps) {
       {t('send.done')}
     </button>
   );
+  // ⚠️ 12 v1.4 §8 "Send → D12" (frame OrderSent): the hub's D-label, the name, the door time; an address the cashier
+  // asked to save that the hub did not save (5 already) says so
+  if (p.order_type === 'delivery' && result?.delivery !== undefined) {
+    const dl = result.delivery;
+    const typed = cart.delivery?.customer_name?.trim() ?? '';
+    const name = typed !== '' ? typed : (p.who?.trim() ?? '');
+    const door = fill(t('dl.sent_by'), { time: timeText(dl.promised_at, p.utcOffsetMs) });
+    const asked = cart.delivery?.address?.kind === 'new' && cart.delivery.address.save;
+    return (
+      <Dialog sheet={p.sheet} labelledBy="send-t" onClose={p.onDone}>
+        <div className="token">
+          <small id="send-t">{fill(t('dl.sent'), { d: dl.token_label })}</small>
+          <b className="num" dir="ltr">
+            {dl.token_label}
+          </b>
+          <span dir="auto">{name === '' ? door : `${name} · ${door}`}</span>
+          {asked && !dl.address_saved && <span className="fld__e">{t('dl.address_not_saved')}</span>}
+        </div>
+        <div className="acts">
+          <button type="button" className="btn" onClick={p.onNew}>
+            {t('dl.new_delivery')}
+          </button>
+          {done}
+        </div>
+      </Dialog>
+    );
+  }
   if (p.order_type !== 'dine_in' && result !== undefined) {
     const by = promise === null ? '' : ` · ${fill(t('send.ready_by'), { time: timeText(promise, p.utcOffsetMs) })}`;
     return (
       <Dialog sheet={p.sheet} labelledBy="send-t" onClose={p.onDone}>
         <div className="token">
-          {p.order_type === 'takeaway' ? (
+          {p.order_type === 'delivery' ? (
+            // ⚠️ 12 v1.4 §3.3: an addition keeps its root's D-token (no delivery part in its result)
+            <>
+              <small id="send-t">{t('order.delivery')}</small>
+              <b className="num" dir="ltr">{`D${result.token ?? ''}`}</b>
+              {/* ⚠️ 12 v1.6 §8 (QA bug 23): the caller's name, then the time — no stray " · " in front */}
+              <span dir="auto" data-sent-who="">
+                {[p.who?.trim() ?? '', promise === null ? '' : fill(t('send.ready_by'), { time: timeText(promise, p.utcOffsetMs) })].filter((x) => x !== '').join(' · ')}
+              </span>
+            </>
+          ) : p.order_type === 'takeaway' ? (
             <>
               <small id="send-t">{t('send.token')}</small>
               <b className="num">{result.token}</b>
@@ -192,7 +231,7 @@ export function SendDialog(p: SendDialogProps) {
         </div>
         <div className="acts">
           <button type="button" className="btn" onClick={p.onNew}>
-            {t(p.order_type === 'takeaway' ? 'send.new_takeaway' : 'send.new_parking')}
+            {t(p.order_type === 'takeaway' ? 'send.new_takeaway' : p.order_type === 'delivery' ? 'dl.new_delivery' : 'send.new_parking')}
           </button>
           {done}
         </div>

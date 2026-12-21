@@ -683,7 +683,7 @@ describe('[05 §3.14, #17] ApplyDiscount — approval path (grant requires_appro
     // ⚠️ 05 v1.0.47 QA-15 (F20): on the pre-tax base 2 × 1 000.00 = 200 000 (was the total incl. 16 % tax, 232 000 → 862):
     // 20 000 × 10 000 / 200 000 = 1 000
     expect(p.details).toEqual({ amount: 20_000, total: 232_000, percent_bp: 1_000, reason: 'regular_customer', identifier: 'T4', requester_discounts_today_minor: 0, requester_discounts_today_count: 0 }); // + DB-43
-    expect(eventsOf('AlertRaised').find((e) => e.payload.alert_id === alert_id)!.schema_version).toBe(9); // 01d DN-4; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9
+    expect(eventsOf('AlertRaised').find((e) => e.payload.alert_id === alert_id)!.schema_version).toBe(12); // 01d DN-4; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9; ⚠️ 13 v1.0 row D-1: v10; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11; ⚠️ 05 v1.0.103 FB-13: v12
     const row = hub.deps.db.prepare('SELECT details_json FROM alerts WHERE alert_id = ?').get(alert_id) as { details_json: string };
     expect(JSON.parse(row.details_json)).toMatchObject({ total: 232_000, percent_bp: 1_000 });
     // the QA report's card: Rs 500 off a Rs 10,603 pre-tax base = 4.7 % (472 bp), not 4.1 % of the price incl. tax

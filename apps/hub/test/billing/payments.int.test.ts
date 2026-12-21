@@ -562,16 +562,18 @@ describe('[05 §6.9, §3.5 (7), §3.7] AddPayment — dues, change, shifts', () 
   });
 });
 
-describe('[05 §6.9, H8-3, R-46] AddPayment — PAYMENT_MODE_NOT_FISCAL', () => {
+describe('[05 §6.9, H8-3, R-46, v1.0.101 FB-11] AddPayment — no PAYMENT_MODE_NOT_FISCAL at the payment', () => {
   const FISCALIZE = { dine_in: true, takeaway: false, parking: true, delivery: false };
 
-  it('[05 #74b add half] adapter ≠ none, a fiscalized order type, a mode with no code for the adapter → 422; a non-fiscalized type takes it', async () => {
+  // ⚠️ Changed by 05 v1.0.101 (row FB-11, owner 05-Q4 2026-12-20): H7-4's refusal at AddPayment is lifted — a mode with
+  // no authority code is taken at a fiscalized order type; the refusal moves to the close ("Final with PRA", FB-t10 in
+  // close-split.int.test.ts)
+  it('[05 v1.0.101 FB-11] adapter ≠ none, a fiscalized order type, a mode with no code for the adapter → taken; a non-fiscalized type takes it', async () => {
     await start({ adapter_key: 'TEST', fiscalize: FISCALIZE });
     const a = await drawer(STAFF.cashier, 'Kiosk A');
     const t = table7();
-    const refused = await addPayment(a.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, mode_id: 'voucher', direction: 'in', amount_minor: 1_000 });
-    expect(refused.status).toBe(422);
-    expect(refused.error).toEqual({ code: 'PAYMENT_MODE_NOT_FISCAL', details: { mode_id: 'voucher', adapter_key: 'TEST' } });
+    const taken = await addPayment(a.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, mode_id: 'voucher', direction: 'in', amount_minor: 1_000 });
+    expect(taken.status, JSON.stringify(taken.error)).toBe(200);
     const coded = await addPayment(a.who, { bill_ref: { seating_id: t.seating_id }, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 1_000 });
     expect(coded.status, JSON.stringify(coded.error)).toBe(200);
 
@@ -845,9 +847,10 @@ describe('[05 §6.10, R-44] RemovePayment', () => {
     expect(rm.status).toBe(409);
     expect(rm.error).toEqual({ code: 'SHIFT_NOT_OPEN', details: { reason: 'payment_shift_closed' } });
 
-    // "jitna liya utna wapas": the card paid nothing; cash up to what it paid back
-    const cardOut = await addPayment(c2, { bill_ref: { bill_id }, split_no: 1, mode_id: 'card', direction: 'out', amount_minor: 100 });
-    expect(cardOut.error).toEqual({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 0 } });
+    // ⚠️ 05 v1.0.103 D-14 (owner D-14, 2026-12-21; was "jitna liya utna wapas": the card paid nothing → 0): any mode may
+    // give the difference back — the card that paid nothing owes the same Rs 35.00, never more
+    const cardOut = await addPayment(c2, { bill_ref: { bill_id }, split_no: 1, mode_id: 'card', direction: 'out', amount_minor: 3_501 });
+    expect(cardOut.error).toEqual({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 3_500 } });
     const tooMuch = await addPayment(c2, { bill_ref: { bill_id }, split_no: 1, mode_id: 'cash', direction: 'out', amount_minor: 3_501 });
     expect(tooMuch.error).toEqual({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 3_500 } });
     const out = await addPayment(c2, { bill_ref: { bill_id }, split_no: 1, mode_id: 'cash', direction: 'out', amount_minor: 3_500 });
@@ -1036,14 +1039,15 @@ describe('[05 §3.7, §3.5 (7), H10-2] an out on a negative open balance under c
     const v0 = await view(a.who, { bill_id });
     expect(v0.splits[0]).toMatchObject({ balance_minor: -3_500, totals: { as_paid: { total_minor: 142_500 } } });
 
-    // off the step → PAYMENT_CASH_STEP; above the cash refund due → its due; the card paid nothing → 0
+    // off the step → PAYMENT_CASH_STEP; above the cash refund due → its due; ⚠️ 05 v1.0.103 D-14 (was: the card paid
+    // nothing → 0): the card may give the difference back too — above it → the same due
     const off = await addPayment(a.who, { bill_ref: { bill_id }, split_no: 1, mode_id: 'cash', direction: 'out', amount_minor: 3_400 });
     expect(off.status).toBe(422);
     expect(off.error).toEqual({ code: 'PAYMENT_CASH_STEP', details: { step_minor: 500 } });
     const over = await addPayment(a.who, { bill_ref: { bill_id }, split_no: 1, mode_id: 'cash', direction: 'out', amount_minor: 4_000 });
     expect(over.error).toEqual({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 3_500 } });
-    const card = await addPayment(a.who, { bill_ref: { bill_id }, split_no: 1, mode_id: 'card', direction: 'out', amount_minor: 500 });
-    expect(card.error).toEqual({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 0 } });
+    const card = await addPayment(a.who, { bill_ref: { bill_id }, split_no: 1, mode_id: 'card', direction: 'out', amount_minor: 4_000 });
+    expect(card.error).toEqual({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 3_500 } });
     // H17-1: no in while the balance is negative
     const inNeg = await addPayment(a.who, { bill_ref: { bill_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 500 });
     expect(inNeg.error).toEqual({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 0 } });

@@ -1,5 +1,6 @@
 import type { HubError, HubResult } from '../../../../api/hub-admin';
 import type { HubClock } from '../../../../app/hub-clock';
+import { isReloadFirst } from '../../../../app/new-version';
 import { newUlid } from '../../../../app/ulid';
 import type { CommandOptions, Device } from '../../api';
 import type { LiveBus } from '../../shell/live';
@@ -456,6 +457,15 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
         changed();
       }
       return 'skip';
+    }
+    // ⚠️ 12 v1.6 (QA, owner D-18; QA R3-22): the page is on an old build (refused on the device): the caller waiting on it
+    // is told ("Reload first", its cart kept); a replay stays queued, sent by the reloaded page
+    if (isReloadFirst(error)) {
+      if (replay) return 'stop';
+      outcomes.set(e.entry_id, { kind: 'refused', error: error as Extract<HubError, { kind: 'api' }> });
+      await drop(e.entry_id);
+      await refuseDependents(e.entry_id);
+      return 'next';
     }
     // a local refusal (a token without its person, status 0) is as definitive as a 4xx: never retried
     const refusal = definitiveRefusal(error) ?? (error.kind === 'api' && error.code === 'CLIENT_SESSION_WITHOUT_ACTOR' ? error : null);

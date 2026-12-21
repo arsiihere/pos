@@ -344,3 +344,74 @@ describe('[05 v1.0.74 QA16-9] every report adds up from its printed lines (DR-00
     expect(reportRoundingShown(report('z').sales, 2)).toBe(-100);
   });
 });
+
+// ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2; QA R3-13 (4)): "Delivery charges" is its own row under "Net sales
+// (items)"; both sums still hold from the paper alone — Gross + Discounts = Net sales (items), and Net + Delivery
+// charges + service charge + tax + rounding = Total (the charge row sits inside that second sum).
+describe('[05 DZ-7, owner D-4] the day report adds up with the delivery charges on their own line', () => {
+  const withCharge = (kind: 'x' | 'z'): ReportDocInput => ({
+    ...report(kind),
+    // the same Rs 6,240 of sales, of which Rs 350 delivery charges: the items Rs 5,890
+    sales: { ...report(kind).sales, gross_minor: 589_000, net_minor: 589_000, delivery_charge_minor: 35_000 },
+  });
+  for (const kind of ['z', 'x'] as const) {
+    for (const cols of [48, 32] as const) {
+      it(`${kind} · ${cols} cols: the guard is clean and the row reads "Delivery charges 350"`, () => {
+        const doc = buildReportDoc(withCharge(kind), { sana: 'Sana', ali: 'Ali' }, ctx(cols));
+        expect(paperProblems('day_report', doc)).toEqual([]);
+        expect(renderText(doc, cols)).toMatch(/Net sales \(items\)\s+5,890\nDelivery charges\s+350\n/);
+      });
+    }
+  }
+  it('reportRoundingShown takes the delivery charges row too (what the printed rows leave to the Total)', () => {
+    expect(reportRoundingShown(withCharge('z').sales, 2)).toBe(reportRoundingShown(report('z').sales, 2));
+  });
+  it('the Rounding row stays as without the charge (-1); a Net still holding the charge would print it as -351', () => {
+    const rounding = (r: ReportDocInput) => renderText(buildReportDoc(r, { sana: 'Sana', ali: 'Ali' }, ctx(48)), 48).match(/Rounding\s+(\S+)\n/)?.[1];
+    expect(rounding(withCharge('z'))).toBe('-1');
+    expect(rounding({ ...withCharge('z'), sales: { ...withCharge('z').sales, gross_minor: 624_000, net_minor: 624_000 } })).toBe('-351');
+  });
+  it('the shift paper with its "Delivery charges" memo still adds up (the memo is never a cash move)', () => {
+    const doc = buildShiftReportDoc(shiftInput(sanaTakings, 500_000, { delivery_charge_minor: 35_000 }), ctx(48));
+    expect(renderText(doc, 48)).toContain('Delivery charges');
+    expect(paperProblems('shift_report', doc)).toEqual([]);
+  });
+});
+
+describe('[05 v1.0.103 DZ-8, owner D-13] the shift paper with the riders\' money adds up on its own', () => {
+  // Sana's shift + a rider: 1,000 change money out, 1,000 back, a 120 short; 1,750 handed in = 870 for bills + 1,000 − 120
+  const rider = { floats_out_minor: 100_000, cash_back_minor: 88_000, short_repaid_minor: 5_000, handed_in_minor: 175_000, floats_back_minor: 100_000, short_minor: 12_000, extra_minor: 0, written_off_minor: 12_000 };
+  const base = shiftInput(sanaTakings, 500_000);
+  const paper = (over: Partial<ShiftReportDocInput> = {}) => ({ ...base, rider, expected_minor: base.expected_minor! - 100_000 + 88_000 + 5_000, counted_minor: base.expected_minor! - 100_000 + 88_000 + 5_000, delivery_charge_minor: 35_000, ...over });
+  for (const cols of [48, 32] as const) {
+    it(`${cols} cols: the guard is clean with Change money out / back, Rider short, Rider short repaid and the memo lines`, () => {
+      expect(paperProblems('shift_report', buildShiftReportDoc(paper(), ctx(cols)))).toEqual([]);
+    });
+  }
+  it('an older view (DZ-5 "Rider cash back") adds up too', () => {
+    const old = { floats_out_minor: 100_000, cash_back_minor: 88_000, short_repaid_minor: 5_000 };
+    expect(paperProblems('shift_report', buildShiftReportDoc(paper({ rider: old }), ctx(48)))).toEqual([]);
+  });
+  it('a "Riders handed in" that is not for bills + back − short + extra is caught', () => {
+    const rules = paperProblems('shift_report', buildShiftReportDoc(paper({ rider: { ...rider, handed_in_minor: 175_000, cash_back_minor: 88_000, floats_back_minor: 110_000 } }), ctx(48))).map((p) => p.rule);
+    expect(rules).toContain('"For bills" + "Change money back" + "Rider short" + "Rider extra" = "Riders handed in"');
+  });
+});
+
+// ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21; CI golden day 37 on ca09c715d): the Returns line and its "approved by"
+// rows sit in CREDITS after Full refunds — they are a view of the day's returns, never credit reasons of their own
+describe('[05 v1.0.103 D-19] the day report adds up with the Returns line and its approvers', () => {
+  const withReturns = (kind: 'x' | 'z'): ReportDocInput => ({
+    ...report(kind),
+    returns: { count: 1, value_minor: 201_000, approvers: [{ approver_staff_id: 'ali', count: 1, value_minor: 201_000 }] },
+  });
+  for (const kind of ['z', 'x'] as const) {
+    for (const cols of [48, 32] as const) {
+      it(`${kind} · ${cols} cols: the guard is clean; "Returns (1)" and "approved by Ali (1)" are printed`, () => {
+        const doc = buildReportDoc(withReturns(kind), { sana: 'Sana', ali: 'Ali' }, ctx(cols));
+        expect(renderText(doc, cols)).toMatch(/Returns \(1\)\s+2,010\n\s+approved by Ali \(1\)\s+2,010\n/);
+        expect(paperProblems('day_report', doc)).toEqual([]);
+      });
+    }
+  }
+});

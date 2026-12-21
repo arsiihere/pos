@@ -339,25 +339,26 @@ describe('[05a §6.4] SetDeviceProfile', () => {
   });
 
   // 05a v1.0.6 D-1: `inventory` is the 7th screen key; the cap is the key count, not a fixed 6 (owner ruling G-1 b)
-  it('[08d G-1] a device profile can hold all seven screens', async () => {
+  // ⚠️ 12 v1.4 (05a v1.0.15 S-1): `delivery` is the 8th key (a tablet is offered all eight)
+  it('[08d G-1; 12 S-1] a device profile can hold all eight screens', async () => {
     await start();
     const editor = editorSeat();
     const tab = device('tablet', { access: 'everyone', screens: ['dine_in'] });
     const all = [...SCREEN_KEYS];
-    expect(all).toHaveLength(7);
+    expect(all).toHaveLength(8);
     const r = await edit(editor, { device_id: tab.deviceId, expected_version: 1, screens: all, point_id: 'P1' });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     expect(lastProfile(tab.deviceId)).toMatchObject({ screens: all, point_id: 'P1' });
-    // owner G-1 condition: the refusal keeps its code and shape; only the number in the message is 7
+    // owner G-1 condition: the refusal keeps its code and shape; only the number in the message is the key count (8)
     const dup = await edit(editor, { device_id: tab.deviceId, expected_version: 2, screens: ['dine_in', 'dine_in'] });
     expect(dup.status).toBe(400);
     expect(dup.error).toMatchObject({
       code: 'VALIDATION_FAILED',
-      details: { field: 'screens', issues: [{ path: 'screens', message: 'screens must be 1–7 unique screens offered for the hardware' }] },
+      details: { field: 'screens', issues: [{ path: 'screens', message: 'screens must be 1–8 unique screens offered for the hardware' }] },
     });
-    const eight = await edit(editor, { device_id: tab.deviceId, expected_version: 2, screens: [...all, 'dine_in'], point_id: 'P1' });
-    expect(eight.status).toBe(400);
-    expect(eight.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'screens', message: 'Too big: expected array to have <=7 items' }] } });
+    const nine = await edit(editor, { device_id: tab.deviceId, expected_version: 2, screens: [...all, 'dine_in'], point_id: 'P1' });
+    expect(nine.status).toBe(400);
+    expect(nine.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'screens', message: 'Too big: expected array to have <=8 items' }] } });
   });
 
   it('[05a v1.0.2 G-e] the merge drops point_id when the merged screens lack pass, and staff_ids when the merged access is everyone; a sent point_id / staff_ids against them stays 400', async () => {

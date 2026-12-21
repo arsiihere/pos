@@ -183,6 +183,20 @@ export function Home({
             <SalesHelp tax={money_.sale_tax_minor} sc={money_.sale_service_charge_minor} />
           </p>
         )}
+        {/* ⚠️ 07 v0.9.13 FB-O1 (05 FB-9): Sent to {AUTHORITY} / System only, gross and tax; no split → no lines */}
+        {money_ !== null && money_.fiscal != null && (
+          <p data-fiscal>
+            <Tx k="owner_view.fiscal_sent" v={{ authority: <Ltr>{money_.fiscal.authority}</Ltr>, rs: <Rs minor={money_.fiscal.sent_gross_minor} />, tax: <Rs minor={money_.fiscal.sent_tax_minor} /> }} />
+            <br />
+            <Tx k="owner_view.fiscal_system_only" v={{ rs: <Rs minor={money_.fiscal.system_only_gross_minor} />, tax: <Rs minor={money_.fiscal.system_only_tax_minor} /> }} />
+            {money_.fiscal.sent_later_gross_minor !== 0 && (
+              <>
+                <br />
+                <Tx k="owner_view.fiscal_sent_later" v={{ authority: <Ltr>{money_.fiscal.authority}</Ltr>, rs: <Rs minor={money_.fiscal.sent_later_gross_minor} />, tax: <Rs minor={money_.fiscal.sent_later_tax_minor} /> }} />
+              </>
+            )}
+          </p>
+        )}
         {money_ !== null && view.open && money_.unrefunded_credits_minor > 0 && (
           <p data-unrefunded>
             <Tx k="owner_view.unrefunded" v={{ rs: <Rs minor={money_.unrefunded_credits_minor} /> }} />
@@ -511,11 +525,12 @@ function Splits({ money_ }: { money_: NonNullable<OwnerHomeView['money']> }) {
   const taken = money_.by_mode.reduce((a, m) => a + Math.max(0, m.net_minor), 0);
   const cash = money_.by_mode.find((m) => m.mode_name.toLowerCase() === 'cash');
   const ot = money_.order_type;
-  const otTotal = ot.dine_in.sales_minor + ot.takeaway.sales_minor + ot.parking.sales_minor;
+  const otTotal = ot.dine_in.sales_minor + ot.takeaway.sales_minor + ot.parking.sales_minor + (ot.delivery?.sales_minor ?? 0);
   const types = [
     { key: 'dine_in', label: dt('shell.tab.dine_in'), v: ot.dine_in.sales_minor },
     { key: 'takeaway', label: dt('shell.tab.takeaway'), v: ot.takeaway.sales_minor },
     { key: 'parking', label: dt('shell.tab.parking'), v: ot.parking.sales_minor },
+    { key: 'delivery', label: t('order.delivery'), v: ot.delivery?.sales_minor ?? 0 }, // ⚠️ 12 v1.6 (owner 2026-12-21, D-2)
   ].filter((x) => x.v !== 0); // Q07-73: a type with Rs 0 over what is shown is hidden
   return (
     <>

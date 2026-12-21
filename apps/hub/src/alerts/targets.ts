@@ -1,5 +1,5 @@
 import { DomainError, type DeviceType, type Permission, type ScreenKey } from '@pos/domain';
-import type { AlertRaisedPayloadV9, AlertTarget } from '@pos/events';
+import type { AlertRaisedPayloadV12, AlertTarget } from '@pos/events';
 import { deviceProfile, isDineOnlyTablet } from '../auth/device-profile.js';
 import type { StaffDirectory } from '../auth/staff-directory.js';
 import { counterScreenOfOrder } from '../kds/order-screens.js';
@@ -16,9 +16,9 @@ import { cachedPrepare } from './statements.js';
 
 /**
  * §3.2 `request`, as stored (`alerts.request_json` = the AlertRaised payload's request part). ⚠️ Changed by 05
- * (row D-1; G-16): the v5 part, whose `right_mode` may be `holders` (`base_permission` = the holders permission); 01d v1.3.7 §5.4: v6; 01d v1.3.13 DN-4: v7; 01d v1.3.15 DN-8: v9 (+ beneficiary_staff_id).
+ * (row D-1; G-16): the v5 part, whose `right_mode` may be `holders` (`base_permission` = the holders permission); 01d v1.3.7 §5.4: v6; 01d v1.3.13 DN-4: v7; 01d v1.3.15 DN-8: v9; ⚠️ 13 v1.0 row D-1: v10 (+ beneficiary_staff_id).
  */
-export type AlertRequestPart = NonNullable<AlertRaisedPayloadV9['request']>;
+export type AlertRequestPart = NonNullable<AlertRaisedPayloadV12['request']>;
 
 /** The `alerts` row fields that resolution needs, parsed (task 18 reads it; the tick selects it). */
 export interface AlertRow {
@@ -673,7 +673,8 @@ export function deviceAllowed(kind: Pick<AlertKind, 'excludesDevice'> | undefine
  */
 export function pickupOnDineOnly(values: Record<string, unknown>, deviceId: string): boolean {
   if (!isDineOnlyTablet(deviceId)) return false;
-  if (values.counter_screen === 'takeaway' || values.counter_screen === 'parking') return true;
+  // ⚠️ 12 v1.4 K-1: a delivery bag's counter alert too
+  if (values.counter_screen === 'takeaway' || values.counter_screen === 'parking' || values.counter_screen === 'delivery') return true;
   const ids: unknown[] = typeof values.order_id === 'string' ? [values.order_id] : Array.isArray(values.order_ids) ? values.order_ids : [];
   return ids.some((id) => typeof id === 'string' && counterScreenOfOrder(id) !== null);
 }

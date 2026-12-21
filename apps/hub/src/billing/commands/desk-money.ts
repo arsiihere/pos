@@ -35,7 +35,7 @@ import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
-import { posCardTotal } from '../queries/desk-money.js';
+import { posCardSplit } from '../queries/desk-money.js';
 
 /** H16-13: money caps scaled for any currency. */
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
@@ -123,8 +123,10 @@ export const VerifyPayment = defineCommand({
 // ------------------------------------------------------------------------------------------------ RecordCardSettlement
 
 // ⚠️ 05 v1.0.50 S1 (replaces `{ machine_id, machine_total_minor }`): one typed total per card METHOD
+// ⚠️ 12 v1.6 R3-28 note (owner ruling 2026-12-21 21:20): + the optional `typed_refunds_minor` — the slip's "Card
+// refunds" line; with it `typed_total_minor` is the slip's "Card sales" line (both ≥ 0), each matched on its own
 export const RecordCardSettlementPayload = z
-  .object({ mode_id: z.string().min(1), typed_total_minor: z.number().int().min(0).max(MAX_MINOR), note: Note })
+  .object({ mode_id: z.string().min(1), typed_total_minor: z.number().int().min(0).max(MAX_MINOR), typed_refunds_minor: z.number().int().min(0).max(MAX_MINOR).optional(), note: Note })
   .strict();
 export type RecordCardSettlementPayload = z.infer<typeof RecordCardSettlementPayload>;
 
@@ -144,9 +146,14 @@ export const RecordCardSettlement = defineCommand({
     // ⚠️ 05 v1.0.50 S1: a card method of the branch (any `card`-kind mode, active or not: a method switched off today
     // may still hold the day's payments)
     if (!settings.payment_modes.some((m) => m.kind === 'card' && m.mode_id === p.mode_id)) throw new DomainError('CONFIG_REFERENCE_INVALID', { field: 'mode_id' });
-    const pos_total_minor = posCardTotal(ctx.tx.db, settings, { day: day.business_date, opened_at: day.opened_at }, p.mode_id); // 1
-    // ⚠️ DB-28: a difference needs a reason (it need not be zero)
-    if (p.typed_total_minor !== pos_total_minor && (p.note === undefined || p.note.trim() === '')) {
+    const pos = posCardSplit(ctx.tx.db, settings, { day: day.business_date, opened_at: day.opened_at }, p.mode_id); // 1
+    const pos_total_minor = pos.total;
+    // ⚠️ 12 v1.6 R3-28: the slip's net = sales − refunds (an older client sends one total: refunds 0)
+    const refunds = p.typed_refunds_minor;
+    const net_minor = p.typed_total_minor - (refunds ?? 0);
+    // ⚠️ DB-28: a difference needs a reason (it need not be zero); ⚠️ R3-28: with two lines, a difference on either
+    const differs = refunds === undefined ? net_minor !== pos_total_minor : p.typed_total_minor !== pos.sales || refunds !== pos.refunds;
+    if (differs && (p.note === undefined || p.note.trim() === '')) {
       throw new DomainError('VALIDATION_FAILED', { field: 'note', issues: [{ path: 'note', message: 'a note is required when the typed total differs from the POS total' }] });
     }
     const note_id = noteOf(ctx, p.note); // +1
@@ -155,13 +162,15 @@ export const RecordCardSettlement = defineCommand({
       mode_id: p.mode_id,
       pos_total_minor,
       typed_total_minor: p.typed_total_minor,
-      difference_minor: p.typed_total_minor - pos_total_minor,
+      ...(refunds === undefined ? {} : { typed_refunds_minor: refunds }),
+      difference_minor: net_minor - pos_total_minor,
       by_staff_id: staff_id,
       note_id,
     });
     const event = draftOf(CardMethodSettlementRecorded, { stream_type: 'hub', stream_id: ctx.branch.branchId, payload, occurred_at: ctx.clock.branchNow(), actor_id: staff_id, device_id: ctx.actor.deviceId });
-    const { business_date, mode_id, typed_total_minor, difference_minor } = payload;
-    return { events: [event], result: { business_date, mode_id, pos_total_minor, typed_total_minor, difference_minor, flagged: difference_minor !== 0 } };
+    const { business_date, mode_id, difference_minor } = payload;
+    // ⚠️ R3-28: `typed_total_minor` in the reply is the slip's net (as the card-settlement read and the X / Z show it)
+    return { events: [event], result: { business_date, mode_id, pos_total_minor, typed_total_minor: net_minor, difference_minor, flagged: difference_minor !== 0 } };
   },
 });
 

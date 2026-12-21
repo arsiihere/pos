@@ -128,7 +128,7 @@ describe('config sync end to end (S48)', () => {
     expect(applied.outcome).toBe('applied');
     // 01a v1.3 §6.1: ≤ 17 for a 200 (directory v2 is 8 statements, 01b §7.3); + 9 builder statements (01c §4.5, §6.17,
     // AD-16); measured 26 after 01c task 31 (builder 16); + 1 no_pin_staff read (01b v1.4 B-5, README R32 c) → 27; + 5 builder statements (01b v1.5 B-8) → ≤ 32; + 1 zones (01a v2.2 A-1) → ≤ 33; + 1 assignments (01b v1.6 B-2) → ≤ 34
-    expect(counter.count).toBeLessThanOrEqual(41); // + 1 billing (05 row A-1 (5)); ⚠️ 08b A-4, B-x: + 5 inventory key reads; [08c A-2] + 1 meal_people
+    expect(counter.count).toBeLessThanOrEqual(42); // ⚠️ 12 v1.3 A-1: + 1 delivery read; + 1 billing (05 row A-1 (5)); ⚠️ 08b A-4, B-x: + 5 inventory key reads; [08c A-2] + 1 meal_people
     expect(seen[0]).toEqual({ status: 200, encoding: 'gzip', acceptEncoding: 'gzip' });
     const config = branchConfig();
     expect(config?.items).toHaveLength(5_000);
@@ -207,7 +207,7 @@ describe('config sync end to end (S48)', () => {
     const both = await poll(0, 0);
     expect(both.statusCode, both.body).toBe(200);
     // 01b v1.5 §4.4 row 6 (B-8, README R32 c): ≤ 32 with the directory; + 1 zones (01a v2.2 A-1) → ≤ 33; + 1 assignments (01b v1.6 B-2) → ≤ 34
-    expect(counter.count).toBeLessThanOrEqual(41); // + 1 billing (05 row A-1 (5)); ⚠️ 08b A-4, B-x: + 5 inventory key reads; [08c A-2] + 1 meal_people
+    expect(counter.count).toBeLessThanOrEqual(42); // ⚠️ 12 v1.3 A-1: + 1 delivery read; + 1 billing (05 row A-1 (5)); ⚠️ 08b A-4, B-x: + 5 inventory key reads; [08c A-2] + 1 meal_people
     const directory = DirectorySchema.parse(both.json().data.directory);
     expect(directory.no_pin_staff).toEqual([
       { staff_id: 's-adil', display_name: 'Adil', lead_staff_id: pinHolder },

@@ -2233,3 +2233,11 @@ button.pos-pick.is-off .num { color: var(--ink-muted); }
 .pos-itemform .pos-disclosure__body[hidden] { display: none; }
 .pos-itemform .pos-disclosure > span { min-inline-size: 0; }
 .pos-itemform .pos-disclosure[aria-expanded="true"] > .pos-icon:last-child { transform: rotate(180deg); }
+
+/* 12 delivery QA ui (owner QA 2026-12-20, bugs 1, 2; 12 v1.6 §8 owner Delivery): one delivery charge rule is one aligned
+   row on a wide screen — number, Area, Order from, Order below, Charge, then the move / remove buttons — wrapping only
+   on a narrow one. */
+.pos-rulerow { display: grid; grid-template-columns: 2.5rem minmax(10rem, 1.6fr) repeat(3, minmax(7rem, 1fr)) auto; gap: var(--space-3); align-items: end; }
+.pos-rulerow > .pos-field { min-inline-size: 0; margin: 0; }
+.pos-rulerow > .pos-rowact { padding-block-end: 2px; }
+@media (max-width: 760px) { .pos-rulerow { grid-template-columns: 1fr 1fr; } .pos-rulerow > :first-child, .pos-rulerow > .pos-rowact { grid-column: 1 / -1; } }

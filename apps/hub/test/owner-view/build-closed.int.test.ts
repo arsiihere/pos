@@ -53,6 +53,9 @@ describe('[07 T1, R2, R4] a closed session: Sales = the Z; money from the report
       expect(doc.sums.money.by_mode).toEqual(z.payments_by_mode.map((m) => ({ mode_name: m.mode_name, net_minor: m.in_minor - m.out_minor })));
       expect(doc.sums.money.takings).toEqual(z.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor })));
       expect(doc.live).toBeNull();
+      // ⚠️ 07 v0.9.13 FB-O1: money.fiscal comes from the Z's by_fiscal (05 FB-3) — present exactly when the Z has it
+      const zf = (z as unknown as { sales: { by_fiscal?: unknown } }).sales.by_fiscal;
+      expect('fiscal' in doc.sums.money).toBe(zf !== undefined);
     }
     const a = (await build(hub, first)).doc;
     const b = (await build(hub, second)).doc;

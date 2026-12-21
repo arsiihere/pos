@@ -9,6 +9,7 @@ import type {
   LineCompedPayload,
   LineCompRemovedPayload,
   LineWeightSetPayload,
+  LinePriceSetPayload,
   OrderCancelledPayload,
   OrderContactSetPayload,
   OrderPlacedPayload,
@@ -39,6 +40,7 @@ export const ORDERS_EVENT_TYPES: readonly string[] = [
   'ItemReturned',
   'ItemServed',
   'LineWeightSet',
+  'LinePriceSet', // ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (f)): a delivery charge line re-priced
   'LineComped',
   'OrderContactSet',
   'OrderCancelled',
@@ -147,6 +149,13 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
       ).run(p.quantity, p.line_total_minor, p.line_total_minor, p.line_total_minor, p.order_item_id);
       return;
     }
+    case 'LinePriceSet': {
+      // ⚠️ 12 v1.4 §3.4 CH-2 (02b v1.0.69 row Q-1 (f)): a charge line's new price (quantity 1, one unit): its unit price,
+      // total and refundable amount, as LineWeightSet sets a weighed line's (same statement)
+      const p = event.payload as LinePriceSetPayload;
+      tx.prepare('UPDATE order_lines SET line_total_minor = ?, refundable_minor = ?, unit_price_minor = ? WHERE order_item_id = ?').run(p.price_minor, p.price_minor, p.price_minor, p.order_item_id);
+      return;
+    }
     case 'LineComped': {
       // §3.4: a comp takes the next free shares; value_minor is this line's own share (children have their own event).
       const p = event.payload as LineCompedPayload;
@@ -247,10 +256,11 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
 
 // §5 `orders` row (§6.19). placed_by = envelope actor_id, placed_at = recorded_at; contact columns stay NULL (O17).
 // 02b writes only dine_in / takeaway / parking with business_date and a staff actor (§3.1, §3.2, E-1); an OrderPlaced
-// without them (03a's `delivery`, an event logged before E-1) is not a 02b order and gets no row.
+// without them (an event logged before E-1) is not a 02b order and gets no row. ⚠️ Changed by 12 v1.4 (02b v1.0.69
+// row Q-1 (c)): a delivery order (business date + staff actor) is kept (was: every delivery skipped).
 function applyPlaced(tx: Database.Database, event: PosEvent): void {
   const p = event.payload as OrderPlacedPayload;
-  if (p.order_type === 'delivery' || p.business_date === undefined || event.actor_id === null) return;
+  if (p.business_date === undefined || event.actor_id === null) return;
   tx.prepare(
     `INSERT INTO orders (order_id, order_type, table_key, business_date, token, car_number, car_type, order_note,
                          placed_by, placed_at, follow_up, sent_after_reconnect, bill_key, pickup_at_ms, ready_at_ms)
@@ -283,6 +293,8 @@ function applyPlaced(tx: Database.Database, event: PosEvent): void {
 // and no throw that would stop a refold at boot).
 function billKey(tx: Database.Database, p: OrderPlacedPayload): string | null {
   if (p.order_type === 'parking') return `${p.table_key}:${p.business_date!}`;
+  // ⚠️ 12 v1.4 §2 (02b row Q-1 (c)): a delivery order's table_key is 'delivery:' + root (an addition carries its root's)
+  if (p.order_type === 'delivery') return p.table_key;
   if (p.order_type !== 'takeaway') return null;
   if (p.adds_to_order_id === undefined) return `takeaway:${p.order_id}`;
   const row = tx.prepare('SELECT bill_key FROM orders WHERE order_id = ?').get(p.adds_to_order_id) as { bill_key: string | null } | undefined;

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
@@ -12,6 +12,7 @@ import { t as i18n } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { reasonWithNote } from './reason-note';
 import { qtyText } from '../../i18n/line-qty';
+import { billChargeMinor } from '../billing/delivery-charge';
 
 // 05 v1.0.43 DU-6, DU-7 (frames DeskBill, DeskServiceCharge, DeskTotalChanged, DeskBlocked, DeskHome): the bill column —
 // header, actions, lines, the totals of the picked method with the one-tap service charge row, the fiscal line; and
@@ -59,6 +60,8 @@ export interface BillColProps {
   kinds?: Readonly<Record<string, string>>;
   /** ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's bill summary to render (DeskScreen picks the method's); absent = as the bill stands */
   summary?: BillSummary;
+  /** ⚠️ 12 v1.6 note D-15 (owner D-15): the snapshot's delivery charge item name — its line's own row under Items; absent / null = none */
+  chargeName?: string | null;
 }
 
 export function BillCol(p: BillColProps) {
@@ -66,6 +69,12 @@ export function BillCol(p: BillColProps) {
   const rcs = p.receipts ?? receiptsOf(b);
   // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's summary for the picked method (or as the bill stands) — rendered, never recomputed
   const sum = p.summary ?? summaryOf(b, kindModes(p.kinds ?? {}), null);
+  // ⚠️ 12 v1.6 note D-15 (owner D-15; QA R3-07 (5)): the hub's `items` row shown as Items + "Delivery charge" (the charge
+  // line's base in whole units, "Free" at 0) — the two still add up to the hub's row, so the footer still adds up
+  const unit = 10 ** (b.currency?.exponent ?? 2);
+  const chargeMinor = billChargeMinor(b, p.chargeName);
+  const charge = chargeMinor === null ? null : Math.sign(chargeMinor) * Math.round(Math.abs(chargeMinor) / unit) * unit;
+  const chargeOf = (itemsMinor: number): number | null => (charge !== null && charge >= 0 && charge <= itemsMinor ? charge : null);
   // ⚠️ 05 v1.0.57 P3 (R6-25): the tax row always shows its amount (the summary's method: cash when none is picked)
   return (
     <section className={`dk-bill${p.frozen === true ? ' dk-bill--frozen' : ''}`} {...(p.frozen === true ? { 'data-frozen': '', 'aria-disabled': true } : {})}>
@@ -209,10 +218,18 @@ export function BillCol(p: BillColProps) {
       <div className="dk-tot" data-summary>
         {sum.rows.map((r, i) =>
           r.kind === 'items' ? (
-            <div key={i} className="dk-tot__r" data-sum-row="items">
-              {dt('bill.subtotal')}
-              <Money m={r.minor} />
-            </div>
+            <Fragment key={i}>
+              <div className="dk-tot__r" data-sum-row="items">
+                {dt('bill.subtotal')}
+                <Money m={r.minor - (chargeOf(r.minor) ?? 0)} />
+              </div>
+              {chargeOf(r.minor) !== null && (
+                <div className="dk-tot__r" data-sum-row="delivery_charge">
+                  {i18n('dd.charge')}
+                  {chargeOf(r.minor) === 0 ? <span className="money">{i18n('dl.charge_free')}</span> : <Money m={chargeOf(r.minor)!} />}
+                </div>
+              )}
+            </Fragment>
           ) : r.kind === 'discount' ? (
             <div key={i} className="dk-tot__r dk-tot__r--minus" data-sum-row="discount">
               {/* ⚠️ 05 v1.0.88 QA23-8 (counter): the reason, then its typed note (THE join, reasonWithNote) */}

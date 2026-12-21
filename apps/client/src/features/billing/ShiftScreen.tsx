@@ -14,6 +14,7 @@ import { billingErrorKey } from './errors';
 import { BIco } from './icons';
 import { billMoney, MONEY_DIR, parseCount } from './money';
 import { PettySheet, SettleSheet, type Raised } from './PettySheets';
+import { shiftRiderMemoLines, shiftRiderSumLines } from './rider-lines';
 import { useLiveRefetch } from '../staff/orders/lists/OpenOrders';
 import { SHIFT_LIVE_FRAMES } from './frames';
 import { DIFF_REASONS, type DiffReason } from '../desk/data/manager-types';
@@ -480,6 +481,19 @@ function Takings({ shift, money, handovers, onSettle }: { shift: ShiftView; mone
   const advances = shift.petty.filter((p) => p.kind === 'advance' && !p.settled);
   let n = 0;
   const count = (c: number) => fill(t(c === 1 ? 'billing.shift.payments_one' : 'billing.shift.payments'), { count: String(c) });
+  // ⚠️ 12 v1.6 (owner minor R3-25): a row of refunds only (no money in) counts refunds, never "payments"
+  const refunds = (c: number) => fill(t(c === 1 ? 'billing.shift.refunds_one' : 'billing.shift.refunds'), { count: String(c) });
+  // ⚠️ 12 v1.6 R3-25 minor note (QA 23:44): with the hub's optional out_count a row with both names both counts
+  // ("1 payment · 1 refund"); without it (none out, a blind cash row, an older hub) as before: a card / online row with
+  // no money in reads refunds, every other row payments
+  const countOf = (x: ShiftView['takings'][number]) => {
+    const outs = x.out_count ?? 0;
+    if (outs > 0) {
+      const ins = x.payments_count - outs;
+      return ins > 0 ? `${count(ins)} · ${refunds(outs)}` : refunds(outs);
+    }
+    return x.payment_class === 'digital' && x.in_minor === 0 && (x.out_minor ?? 0) > 0 ? refunds(x.payments_count) : count(x.payments_count);
+  };
   return (
     <div className="b5-card b5-stack">
       {digital.length > 0 && (
@@ -492,7 +506,7 @@ function Takings({ shift, money, handovers, onSettle }: { shift: ShiftView; mone
               </span>
               <span>
                 <b>{x.mode_name}</b>
-                <span>{count(x.payments_count)}</span>
+                <span>{countOf(x)}</span>
               </span>
               <span className="a">{money(net(x))}</span>
               {x.by.length > 1 && (
@@ -520,7 +534,7 @@ function Takings({ shift, money, handovers, onSettle }: { shift: ShiftView; mone
               </span>
               <span>
                 <b>{x.mode_name}</b>
-                <span>{count(x.payments_count)}</span>
+                <span>{countOf(x)}</span>
               </span>
               {/* B23: no cash sum before the count; the hub sends null. E2E E-5: in_minor is already the applied amount
                   (tendered and change cancel out, hub projections/shifts.ts), so the line is in − out, never − change again */}
@@ -824,6 +838,7 @@ function CountResult({ shift, r, threshold, money }: { shift: ShiftView; r: Coun
     <div className="b5-card b5-stack">
       <Step done text={t(shift.is_drawer ? 'billing.shift.closed_drawer' : 'billing.shift.closed')} />
       <Result expected={r.expected_minor} counted={counted} v={r.variance_minor} threshold={threshold} money={money} signOff={r.sign_off !== null} />
+      <RiderLines shift={shift} money={money} />
       {r.sign_off !== null ? (
         // frame ShiftVariancePending: the waiting card, info tone; the shift does not wait
         <div className="b5-wait c-info" role="status">
@@ -872,6 +887,33 @@ function HandoverResult({ shift, r, threshold, money, onBack }: { shift: ShiftVi
   );
 }
 
+/**
+ * ⚠️ 12 v1.6 (QA 2026-12-21, owner D-13 → R3-19 (1)(2) reopened): the riders' money on this page too (a manager closing
+ * another person's shift, a phone, a portrait tablet), as the redrawn close: the sum lines, then the memo lines (never
+ * in Expected). The hub's view sends `rider` / `delivery_charge_minor` only once counted (B23), so nothing shows before.
+ */
+function RiderLines({ shift, money }: { shift: ShiftView; money: (m: number) => string }) {
+  const sum = shiftRiderSumLines(shift.rider);
+  const memo = shiftRiderMemoLines(shift.rider, shift.delivery_charge_minor);
+  if (sum.length === 0 && memo.length === 0) return null;
+  return (
+    <div className="b5-sec" data-shift-rider="">
+      {sum.map(([k, m]) => (
+        <div key={k} className="b5-rr">
+          <span>{t(k)}</span>
+          <span className="v">{money(m)}</span>
+        </div>
+      ))}
+      {memo.map(([k, m]) => (
+        <div key={k} className="b5-rr ind" data-memo="">
+          <span>{t(k)}</span>
+          <span className="v">{money(m)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** A closed shift read later (another person's, or after a reload): the hub's own count, no recount (§3.11). */
 function ClosedCard({ shift, money, cancelled }: { shift: ShiftView; money: (m: number) => string; cancelled: number }) {
   return (
@@ -895,6 +937,7 @@ function ClosedCard({ shift, money, cancelled }: { shift: ShiftView; money: (m: 
       ) : (
         <p className="b5-note">{t('billing.shift.not_counted')}</p>
       )}
+      <RiderLines shift={shift} money={money} />
       {cancelled > 0 && <p className="b5-note">{fill(t(cancelled === 1 ? 'billing.shift.petty_cancelled_one' : 'billing.shift.petty_cancelled'), { count: String(cancelled) })}</p>}
     </div>
   );

@@ -92,6 +92,37 @@ async function holdDevice(page: Page, base: string, keys: { token: string; devic
   );
 }
 
+/**
+ * ⚠️ owner ruling D-21 (2026-12-21, qa28 flake fix): `waitForLoadState('networkidle')` returns at once on a page that
+ * reached it before (a sign-in is no navigation), so a list read still in flight on a slow tablet was served after the
+ * clock jump and counted as use. This counts the page's own requests to the hub and waits until none has been in flight
+ * for a quiet spell, so no request crosses the advance.
+ */
+function hubRequests(page: Page, base: string): { quiet: () => Promise<void> } {
+  let inFlight = 0;
+  /** polls in a row (100 ms apart) that saw nothing in flight and no request start or end since the last one */
+  let still = 0;
+  const mine = (url: string) => url.startsWith(base);
+  page.on('request', (r) => {
+    if (!mine(r.url())) return;
+    inFlight += 1;
+    still = 0;
+  });
+  const done = (r: { url(): string }) => {
+    if (!mine(r.url())) return;
+    inFlight = Math.max(0, inFlight - 1);
+    still = 0;
+  };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+  return {
+    quiet: () => {
+      still = 0;
+      return expect.poll(() => (inFlight === 0 ? ++still : (still = 0)) >= 5, { timeout: 15_000, intervals: [100] }).toBe(true);
+    },
+  };
+}
+
 const consoleRow = (hub: TestHub) =>
   hub.deps.db.prepare(`SELECT device_id, device_name, device_type, revoked_at FROM devices WHERE paired_by = 'hub-console'`).all() as Array<{
     device_id: string;
@@ -141,6 +172,7 @@ test('[05a v1.0.14 HA-1 – HA-6] [00 v1.21 HP-2, HP-5] set up a hub → Hub con
     // a shared counter ("Everyone"): the Manager opens admin with the PIN; the side-nav says 3 min
     const counter = pairDevice(hub, { type: 'cashier_kiosk', name: 'Counter 1', profile: { access: 'everyone', screens: ['takeaway', 'cashier', 'manager'] } });
     const desk = await screen(browser);
+    const deskRequests = hubRequests(desk, base);
     await holdDevice(desk, base, { token: counter.token, device_id: counter.deviceId, device_type: 'cashier_kiosk' });
     await desk.goto(`${base}/admin`);
     await expect(desk.getByText(EN['admin.shared_note'])).toBeVisible();
@@ -150,10 +182,29 @@ test('[05a v1.0.14 HA-1 – HA-6] [00 v1.21 HP-2, HP-5] set up a hub → Hub con
     // ⚠️ QA28 merge (PR #722, tablet-landscape flake): the lists' load after sign-in is still in flight on a slow screen;
     // a request served after the advance counts as use at the new time, so the session would not idle. The admin page has
     // no socket: wait for its requests to finish, then let 3 min pass.
-    await desk.waitForLoadState('networkidle');
+    // ⚠️ owner ruling D-21: not `networkidle` (it returned at once after the sign-in) — the page's own hub requests are
+    // counted until none is in flight, and the reload must get the hub's 401 (the session ended), not only the text
+    await deskRequests.quiet();
     // 3 min without use: the session ends and says so; the PIN opens it again
     hub.clock.advance(180_001);
+    // ⚠️ D-21 follow-up (CI tablet still saw no 401 on 0ab67d23f and b5d00c045): on a failure the report gets what the
+    // hub had — the admin sessions and the clock — and every hub answer after the jump; the check itself is unchanged
+    const afterJump: string[] = [];
+    desk.on('response', (r) => {
+      if (r.url().startsWith(base)) afterJump.push(`${r.status()} ${r.request().method()} ${r.url().slice(base.length)}`);
+    });
+    const refused = desk.waitForResponse((r) => r.url().startsWith(base) && r.status() === 401, { timeout: 15_000 });
     await desk.reload();
+    try {
+      await refused;
+    } catch (e) {
+      const sessions = hub.deps.db
+        .prepare(`SELECT session_id, device_id, idle_ttl_ms, last_activity_at, ended_at, end_reason FROM staff_sessions WHERE kind = 'admin' ORDER BY started_at`)
+        .all();
+      await test.info().attach('qa28-idle-diagnostics', { contentType: 'application/json', body: JSON.stringify({ hub_now: hub.clock.branchNow(), sessions, after_jump: afterJump }, null, 1) });
+      console.log('qa28-idle-diagnostics', JSON.stringify({ hub_now: hub.clock.branchNow(), sessions, after_jump: afterJump }));
+      throw e;
+    }
     await expect(desk.getByText(EN['admin.ended_idle'].replace('{n}', '3'))).toBeVisible();
     await signInWithPin(desk, 'Manager', PIN.b);
     await expect(desk.locator('.pos-sidenav')).toBeVisible();
@@ -199,15 +250,21 @@ test('[00 v1.21 HP-4] deep links: /, /admin/, /admin/printers and an unknown pag
       ['/admin/printers', /\/admin\/printers\/$/],
       ['/admin/kitchen-screens', /\/admin\/kitchen-screens\/$/],
     ] as const) {
-      await page.goto(`${base}${path}`);
-      await expect(page, path).toHaveURL(lands);
-      expect(await page.content(), path).not.toContain('ROUTE_NOT_FOUND');
+      // ⚠️ D-21 follow-up (CI kiosk timed out at 120 s here on bf4aba550 and 4cc33942c, no assertion failed): each
+      // path is its own step, so a timeout names the step that hung; the checks are unchanged
+      await test.step(`open ${path}`, async () => {
+        await page.goto(`${base}${path}`);
+        await expect(page, path).toHaveURL(lands);
+        expect(await page.content(), path).not.toContain('ROUTE_NOT_FOUND');
+      });
     }
-    const missing = await page.goto(`${base}/admin/nope`);
-    expect(missing?.status()).toBe(404);
-    await expect(page.getByText(EN['notfound.title'])).toBeVisible();
-    expect(await page.content()).not.toContain('ROUTE_NOT_FOUND');
+    await test.step('open /admin/nope', async () => {
+      const missing = await page.goto(`${base}/admin/nope`);
+      expect(missing?.status()).toBe(404);
+      await expect(page.getByText(EN['notfound.title'])).toBeVisible();
+      expect(await page.content()).not.toContain('ROUTE_NOT_FOUND');
+    });
   } finally {
-    await hub.close();
+    await test.step('close the hub', () => hub.close());
   }
 });

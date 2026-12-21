@@ -10,6 +10,9 @@ export const RequestAnsweredPayload = z.object({
   method: AnswerMethodSchema,
   device_id: z.string(),
   on_requester_device: z.boolean(),
+  // ⚠️ Changed by 12 v1.3 (row D-1 b; 01d v1.3.44, R29 additive, no version bump): the answer's decision_values
+  // (rider_short approve only); absent on every other answer.
+  decision_values: z.object({ book_as_owed: z.boolean() }).strict().optional(),
 });
 export type RequestAnsweredPayload = z.infer<typeof RequestAnsweredPayload>;
 

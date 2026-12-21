@@ -386,7 +386,7 @@ describe('buildSnapshot', () => {
     expect(slot).toMatchObject({ program_id: null, stock_program_id: null });
   });
 
-  it('[01a §10 #5] snapshot query count is fixed (≤ 29, 01c §4.5; 05 row A-1 (5); ⚠️ 08b A-4; [08c A-2]) for 10 and 300 items', async () => {
+  it('[01a §10 #5] snapshot query count is fixed (≤ 30, 12 A-1; 01c §4.5; 05 row A-1 (5); ⚠️ 08b A-4; [08c A-2]) for 10 and 300 items', async () => {
     const counter = pgCounter(cloud.pool);
     const countFor = async (items: number) => {
       f = await restaurantFixture(cloud);
@@ -403,12 +403,12 @@ describe('buildSnapshot', () => {
     };
     const ten = await countFor(10);
     const threeHundred = await countFor(300);
-    expect(ten).toBe(29); // [08c A-2] + 1 meal_people read; ⚠️ 08b A-4: + 5 inventory key reads; 05 row A-1 (5): + billing; // 01c tasks 27, 28, 31: + modifier groups with options, this branch's option rows, links, deals with parts and choices, deal windows, deal branch rows; 03a C6: + points, alternates, carry times, engine settings, goes-with; 01a v2.2 A-1 (02p task 4): + zones
+    expect(ten).toBe(30); // ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2] + 1 meal_people read; ⚠️ 08b A-4: + 5 inventory key reads; 05 row A-1 (5): + billing; // 01c tasks 27, 28, 31: + modifier groups with options, this branch's option rows, links, deals with parts and choices, deal windows, deal branch rows; 03a C6: + points, alternates, carry times, engine settings, goes-with; 01a v2.2 A-1 (02p task 4): + zones
     expect(threeHundred).toBe(ten);
-    expect(ten).toBeLessThanOrEqual(29); // [08c A-2]; ⚠️ 08b A-4
+    expect(ten).toBeLessThanOrEqual(30); // ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2]; ⚠️ 08b A-4
   });
 
-  it('[01a §10 #140, 01c §4.5] the builder alone on a 5 000-item branch: ≤ 29 statements (transaction control excluded; 05 row A-1 (5) + billing; ⚠️ 08b A-4 + 5 inventory; [08c A-2] + 1 meal_people)', async () => {
+  it('[01a §10 #140, 01c §4.5] the builder alone on a 5 000-item branch: ≤ 30 statements (transaction control excluded; 05 row A-1 (5) + billing; ⚠️ 08b A-4 + 5 inventory; [08c A-2] + 1 meal_people)', async () => {
     const counter = pgCounter(cloud.pool);
     await seedMenu(cloud.pool, f, { items: 5_000, archived: true });
     const client = await cloud.pool.connect();
@@ -416,7 +416,7 @@ describe('buildSnapshot', () => {
       counter.reset();
       const snapshot = await buildSnapshot(client, tenant(), f.branches[0], HEADER);
       expect(snapshot.items).toHaveLength(5_000);
-      expect(counter.count).toBeLessThanOrEqual(29); // [08c A-2] 29 (+ 1 meal_people read); ⚠️ 08b A-4: 28 (+ 5 inventory key reads); 23 (05 row A-1 (5): + billing); 22 (01c tasks 27, 28, 31; 03a C6; 02p task 4): 01a's 7 + variant groups, stock items, draws, modifier groups with options, option rows, links, deals with parts and choices, deal windows, deal branch rows, points, alternates, carry times, engine settings, goes-with, zones
+      expect(counter.count).toBeLessThanOrEqual(30); // ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2] 29 (+ 1 meal_people read); ⚠️ 08b A-4: 28 (+ 5 inventory key reads); 23 (05 row A-1 (5): + billing); 22 (01c tasks 27, 28, 31; 03a C6; 02p task 4): 01a's 7 + variant groups, stock items, draws, modifier groups with options, option rows, links, deals with parts and choices, deal windows, deal branch rows, points, alternates, carry times, engine settings, goes-with, zones
     } finally {
       client.release();
     }

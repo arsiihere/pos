@@ -178,7 +178,10 @@ function printGiveBackNote(db: Database.Database, event: PosEvent, hub: HubConfi
   const row = db.prepare(GIVE_BACK).get(event.branch_id, p.taken_by_staff_id ?? null, p.return_id) as { payload: string; returned_by: string | null; paid_out_by: string | null } | undefined;
   if (row === undefined) throw new Skip('invoice_missing');
   const invoice = JSON.parse(row.payload) as InvoiceCreditedPayload;
-  printCreditDoc(db, invoice, { job_id: `${p.return_id}:credit`, event, hub, give_back: { returned_by: row.returned_by, paid_out_by: row.paid_out_by } });
+  // ⚠️ 05 v1.0.103 D-10b: how it went back — the out's own mode, named from the settings (memory, 0 statements)
+  const config = branchConfig();
+  const mode_name = config === null || typeof p.mode_id !== 'string' ? undefined : (hubBilling(config).settings.payment_modes.find((m) => m.mode_id === p.mode_id)?.name ?? p.mode_id);
+  printCreditDoc(db, invoice, { job_id: `${p.return_id}:credit`, event, hub, give_back: { returned_by: row.returned_by, paid_out_by: row.paid_out_by, ...(mode_name === undefined ? {} : { mode_name }) } });
 }
 
 /**
@@ -189,7 +192,7 @@ function printGiveBackNote(db: Database.Database, event: PosEvent, hub: HubConfi
 function printCreditDoc(
   db: Database.Database,
   invoice: InvoiceCreditedPayload,
-  o: { job_id: string; event: PosEvent; hub: HubConfig | null; give_back?: { returned_by: string | null; paid_out_by: string | null } },
+  o: { job_id: string; event: PosEvent; hub: HubConfig | null; give_back?: { returned_by: string | null; paid_out_by: string | null; mode_name?: string } },
 ): void {
   const { event, job_id } = o;
   const config = branchConfig();

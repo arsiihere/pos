@@ -72,7 +72,8 @@ const CLOSED = (o: Record<string, unknown> = {}): Answer => ({
 function setup(o: { bills?: BillView[]; answers?: Answer[]; online?: boolean; grants?: Record<string, unknown> } = {}) {
   const bills = [...(o.bills ?? [bill()])];
   const query = vi.fn(async (path: string) => {
-    void path;
+    // ⚠️ 05 v1.0.103 FB-12: the panel also reads fiscal-status once (the Final buttons) — an older hub's answer here
+    if (path === '/queries/fiscal-status') return { ok: false as const, error: { kind: 'api' as const, status: 404, code: 'NOT_FOUND', message: '', details: {} } };
     return { ok: true as const, data: bills.length > 1 ? bills.shift()! : bills[0]! };
   });
   const queue = [...(o.answers ?? [])];
@@ -121,8 +122,9 @@ async function show(s: ReturnType<typeof setup>, o: { target?: PayTarget; onLate
   return v;
 }
 
+const billReads = (s: { query: { mock: { calls: unknown[][] } } }) => s.query.mock.calls.filter((c) => c[0] !== '/queries/fiscal-status').length;
 const due = (m: Mounted) => m.container.querySelector('.tk-pay__due .money')?.textContent;
-const paidBtn = (m: Mounted) => m.button('Paid · print receipt');
+const paidBtn = (m: Mounted) => m.button('Final bill') /* ⚠️ owner D-12 (R3-16): was 'Paid · print receipt' */;
 const calls = (s: ReturnType<typeof setup>) => s.command.mock.calls.map((c) => [c[0], c[1]]);
 
 
@@ -164,7 +166,7 @@ describe('[05 v1.0.37 §8, R2-1] the panel follows the bill live', () => {
     expect(given(m)).toBe('100');
     frame(s, 10, 'ItemAdded');
     await settle();
-    expect(s.query).toHaveBeenCalledTimes(2);
+    expect(billReads(s)).toBe(2); // ⚠️ 05 v1.0.103 FB-12: the bill reads (fiscal-status is read once besides)
     expect(due(m)).toBe('Rs 200');
     expect(banner(m)).toBe('Bill changed — now Rs 200');
     expect(given(m)).toBe('');
@@ -186,7 +188,7 @@ describe('[05 v1.0.37 §8, R2-1] the panel follows the bill live', () => {
     frame(s, 11, 'PrintJobUpdated');
     frame(s, 12, 'CheckBillPrinted');
     await settle();
-    expect(s.query).toHaveBeenCalledTimes(2);
+    expect(billReads(s)).toBe(2); // ⚠️ 05 v1.0.103 FB-12: the bill reads (fiscal-status is read once besides)
     expect(banner(m)).toBeNull();
     expect(given(m)).toBe('100');
   });

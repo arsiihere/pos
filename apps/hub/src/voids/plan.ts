@@ -1,11 +1,12 @@
 // 04 §3.1–§3.3 (task v3): the void planner, shared by VoidItems (direct and approval paths, v4 / v6) and the kind's
 // read-only `apply` (v7). `planVoidEntries` is pure over readOrder's rows, the open requests the caller read and engine
 // state (0 statements); `voidDrafts` builds the effect drafts with ONE withStockEffects and ONE lineChangeDrafts.
-import { DomainError, type VoidDisposition, type VoidReasonCode } from '@pos/domain';
+import { DomainError, type VoidLineDisposition as VoidDisposition, type VoidReasonCode } from '@pos/domain'; // ⚠️ 12 v1.4 V-1: + none
 import { isOrderInEngine, openDayStartMs, type EngineState } from '@pos/engine';
 import type { EventDraft, ItemMovedToStockPayload, ItemVoidedPayload } from '@pos/events';
 import type { CommandCtx } from '../commands/registry.js';
 import { openDayStockCtx, withStockEffects } from '../commands/set-precooked-stock.js';
+import { branchConfig } from '../sync/branch-config-holder.js';
 import type { LineChangeDrafts } from '../orders/contracts.js';
 import type { ReadOrderLine } from '../orders/exports.js';
 import { gmlDealPartPartial, liveUnits, planVoid, type PlannedLine } from '../orders/ledger.js';
@@ -39,9 +40,11 @@ export interface PlanInput {
   entries: readonly VoidEntry[];
   /**
    * `direct`: rule 6 (b) only. `approval` (the raise): rule 6 (a)–(c). `apply` (§3.4, v7): no rule 6, no grant check;
-   * the entry's `frozen` dispositions are used (OQ-D, OQ-F).
+   * the entry's `frozen` dispositions are used (OQ-D, OQ-F). ⚠️ 12 v1.5 (04 row V-1 return-voids, 12 D-6): `return` —
+   * 05's approved delivery return voids its unserved units (return-voids.ts): no rule 4 (a not-started unit voids too:
+   * the order is billed, nothing is removed) and no rule 6 (the return request is the lock); dispositions as `approval`.
    */
-  path: 'direct' | 'approval' | 'apply';
+  path: 'direct' | 'approval' | 'apply' | 'return';
   /** rule 6 (b): open `void_approval` requests of the order (`values.touched_ids`) */
   open_voids: readonly OpenRequest[];
   /** rule 6 (c): open `comp` requests of the order (`values.order_item_id`, `values.units`) */
@@ -173,6 +176,8 @@ export function planVoidEntries(input: PlanInput): PlannedEntry[] {
   }
 
   const earlier = new Set<string>();
+  const chargeItem = branchConfig()?.delivery?.charge_item?.item_id ?? null;
+  const isChargeLine = (l: { item_id: string | null }): boolean => chargeItem !== null && l.item_id === chargeItem;
   return input.entries.map((entry, i) => {
     const at = `lines.${i}`;
     // rule 1
@@ -180,7 +185,9 @@ export function planVoidEntries(input: PlanInput): PlannedEntry[] {
     if (line === undefined) throw invalid(`${at}.order_item_id`, 'not a line of this order');
     // rule 4 (V1). The `zone_undo` stage value is judged on the named line only (accepted: a cascade child is never a
     // zone line on its own; the refusal names the line the caller asked for).
-    if (!past(line)) {
+    // ⚠️ 12 v1.4 (04 row V-1, D-5): the delivery charge line (no station, never cooked) voids at any stage, so a
+    // cooked delivery's cancel voids it with the food (disposition `none`)
+    if (input.path !== 'return' && !past(line) && !isChargeLine(line)) {
       throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: line.order_item_id, stage: line.zone_served && zoneInUndo(line) ? 'zone_undo' : 'added' });
     }
     // rule 5
@@ -204,7 +211,7 @@ export function planVoidEntries(input: PlanInput): PlannedEntry[] {
       const overlap = touched.find((id) => earlier.has(id));
       if (overlap !== undefined) throw invalid(`${at}.order_item_id`, 'overlaps_entry');
     }
-    if (input.path !== 'apply') {
+    if (input.path !== 'apply' && input.path !== 'return') {
       const locked = touched.find((id) => locks.has(id));
       if (locked !== undefined) throw new DomainError('VOID_PENDING', { alert_id: locks.get(locked)!, order_item_id: locked });
     }

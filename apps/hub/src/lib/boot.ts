@@ -29,11 +29,15 @@ import { deviceProfilesProjection } from '../projections/device-profiles.js';
 import { createProjectionRegistry, type ProjectionRegistry } from '../projections/registry.js';
 import { buildHubServer, installHubErrors, staffBuildFor, type HubDeps } from '../server.js';
 import { registerOrdersProjection } from '../orders/index.js';
+import { registerDeliveryProjection } from '../delivery/projection.js';
+import { registerCustomersProjection } from '../customers/projection.js';
 import { registerKdsProjections } from '../kds/index.js';
 import { registerPrintProjections } from '../print/index.js';
 import { registerAuditProjections } from '../audit/index.js';
 import { registerBillingProjections, startBillingWorkers } from '../billing/index.js';
 import '../owner-view/audit-map.js'; // 07 §1.4 R1: registered before the audit projection seals
+import '../customers/audit-map.js'; // ⚠️ 13 v1.1 §3.8 (AU-1): registered before the audit projection seals
+import '../delivery/index.js'; // ⚠️ 12 v1.3 (D-1, AU-1): the delivery kinds and audit maps, before the projections replay
 import { startPrintWorker } from '../print/boot.js';
 import { sweepRefundedLines } from '../billing/refund-sweep.js';
 import { registerTablesProjection } from '../tables/index.js';
@@ -529,6 +533,10 @@ export function registerHubProjections(projections: ProjectionRegistry): void {
   projections.register(deviceProfilesProjection()); // 05a §5.1: after 03b device_roles (its point_id wins a catch-up)
   registerSaleCostProjection(projections); // 08c §5.1: OrderCosted only, reads no other projection (order free)
   registerInventoryProjection(projections); // 08 D§5.2 (Dp-13): the six D§5.2 tables, one projection; its own stream only
+  // ⚠️ 13 v1.1 §5: after `orders` — last, so 03b / 03c keep their place right after `orders` (03b §5, 03c §3.3); the
+  // customer stream only, reads no other projection (order free)
+  registerCustomersProjection(projections);
+  registerDeliveryProjection(projections); // ⚠️ 12 v1.3 §5: after orders, billing and customers (last)
 }
 
 function createDeps(

@@ -713,3 +713,99 @@ describe('[03b §3.2, §3.3, §6.4] Give me more, live', () => {
     expect(m.text()).toContain('T-B');
   });
 });
+
+// ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22 MAJOR): a kitchen screen left open across a hub restart onto a new
+// build reloads as soon as nothing is mid-action. /kds/ has no build meta (05b H-1): its own build is the first
+// `staff_build` /health names after load.
+describe('[12 v1.6 D-18] new version on the kitchen screen', () => {
+  function live(o: { build: { v: string }; command?: (url: string) => Promise<Response> }) {
+    const commands: string[] = [];
+    let reloads = 0;
+    const fetch = vi.fn(async (url: string) => {
+      if (url === '/auth/station') return SESSION();
+      if (url === '/queries/branch-config') return CONFIG();
+      if (url === '/health') return reply(200, { data: { status: 'ready', staff_build: o.build.v } });
+      commands.push(url);
+      return o.command?.(url) ?? reply(200, { data: { command_id: 'x', event_ids: [], result: {} } });
+    });
+    m = mount();
+    m.render(<KdsApp page={PAGE} fetch={fetch} timers={timers} sink={recordingSink(timers)} checkBuild reload={() => void (reloads += 1)} createSocket={() => { const s = new FakeSocket(); sockets.push(s); return s; }} />);
+    return { fetch, commands, reloads: () => reloads };
+  }
+
+  it('same build across a reconnect → nothing; a new build after a reconnect, nothing mid-action → reloads at once', async () => {
+    const build = { v: 'OLD' };
+    const k = live({ build });
+    await settle();
+    sockets[0]!.frame(catchUp(['A']));
+    await settle();
+    sockets[0]!.drop(1006);
+    timers.advance(5_000);
+    await settle();
+    sockets.at(-1)!.frame(catchUp(['A']));
+    await settle();
+    expect(k.reloads()).toBe(0);
+    build.v = 'NEW';
+    sockets.at(-1)!.drop(1006);
+    timers.advance(5_000);
+    await settle();
+    sockets.at(-1)!.frame(catchUp(['A']));
+    await settle();
+    expect(k.reloads()).toBe(1);
+  });
+
+  it('a dialog open → the banner with Reload, and a tap is refused on the screen ("Reload first"), never sent; closed → reloads within 2 s', async () => {
+    const build = { v: 'OLD' };
+    const k = live({ build });
+    await settle();
+    sockets[0]!.frame(catchUp(['A']));
+    await settle();
+    const ask = document.createElement('div');
+    ask.setAttribute('role', 'dialog');
+    document.body.appendChild(ask);
+    build.v = 'NEW';
+    sockets[0]!.drop(1006);
+    timers.advance(5_000);
+    await settle();
+    sockets.at(-1)!.frame(catchUp(['A']));
+    await settle();
+    expect(k.reloads()).toBe(0);
+    expect(m.text()).toContain('New version — finish this, then reload');
+    const row = () => m.container.querySelector('[data-id="A"]')!;
+    m.click(m.button('Done', row()));
+    await settle();
+    expect(k.commands).toEqual([]);
+    expect(row().textContent).toContain('Reload first — a new version is on the hub');
+    ask.remove();
+    timers.advance(2_000);
+    await settle();
+    expect(k.reloads()).toBe(1);
+  });
+
+  it('a tap waiting for its answer holds the reload until it is answered', async () => {
+    const build = { v: 'OLD' };
+    let answer: (r: Response) => void = () => {};
+    const k = live({ build, command: () => new Promise<Response>((r) => (answer = r)) });
+    await settle();
+    sockets[0]!.frame(catchUp(['A']));
+    await settle();
+    m.click(m.button('Done', m.container.querySelector('[data-id="A"]')!));
+    await settle();
+    expect(k.commands).toHaveLength(1);
+    build.v = 'NEW';
+    sockets[0]!.frame(catchUp(['A']));
+    sockets[0]!.drop(1006);
+    timers.advance(5_000);
+    await settle();
+    sockets.at(-1)!.frame(catchUp(['A']));
+    await settle();
+    timers.advance(2_000);
+    await settle();
+    expect(k.reloads()).toBe(0);
+    answer(reply(200, { data: { command_id: 'x', event_ids: [], result: { done: ['A'] } } }));
+    await settle();
+    timers.advance(2_000);
+    await settle();
+    expect(k.reloads()).toBe(1);
+  });
+});

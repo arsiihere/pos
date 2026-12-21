@@ -616,3 +616,29 @@ describe('[04 v1.0.5 §8] Cancel table rounds (row S-1)', () => {
     ]);
   });
 });
+
+// ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2) no silent failures): a held round's Send the hub refused (or that
+// needs the hub) says why on screen — the answer was dropped (the round stayed held, nothing said)
+describe('[R3-22 (2)] Send on a held round that failed says why', () => {
+  it('refused → the reason toast; no session → sign in', async () => {
+    const held = sorder('O5', at(20, 12), [sline('Naan5', { stage: null, fired: false })], { held: true, held_after: null });
+    for (const [answer, text] of [
+      [{ status: 'refused', error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: {} } }, null],
+      [{ status: 'needs_hub' }, 'Needs the hub'],
+    ] as const) {
+      const enqueue = Object.assign(vi.fn(async () => answer), { pendingFor: () => 0, pendingCount: () => 0, subscribe: () => () => {} }) as unknown as Enqueue;
+      const s = part({ body: { orders: [held], total_minor: 50_000 }, enqueue });
+      await flush();
+      s.m.click(s.m.container.querySelector('[data-send-held="O5"]'));
+      await flush();
+      expect(enqueue).toHaveBeenCalledWith('SendHeldOrder', { order_id: 'O5' }, expect.anything());
+      const toast = s.shell.toasts.current();
+      expect(toast).not.toBeNull();
+      expect(toast!.tone).toBe('warn');
+      if (text !== null) expect(toast!.text).toContain(text);
+      s.m.unmount();
+      current = null;
+      resetLastReads();
+    }
+  });
+});

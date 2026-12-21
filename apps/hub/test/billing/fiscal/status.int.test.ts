@@ -58,10 +58,16 @@ afterEach(async () => {
 // ------------------------------------------------------------------------------------------------ set-up
 
 /** The built-in PK document moved onto the test FAKE adapter, with two pos_ids and the given catch-up window. */
-function billingDoc(o: { catchUp?: number | null; stuckAfter?: number }): SnapshotBilling {
+function billingDoc(o: { catchUp?: number | null; stuckAfter?: number; adapter?: string; fiscalize?: Record<'dine_in' | 'takeaway' | 'parking' | 'delivery', boolean>; switched_at?: string | null }): SnapshotBilling {
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
+  const adapter = o.adapter ?? 'FAKE';
   return SnapshotBillingSchema.parse({
     ...pk.settings,
+    // ⚠️ 05 v1.0.103 FB-12: cash carries the adapter's code; every other mode has none
+    payment_modes: [
+      ...pk.settings.payment_modes.map((m) => (m.mode_id === 'cash' && adapter !== 'none' ? { ...m, authority_codes: [{ adapter_key: adapter, code: '1' }] } : m)),
+      { mode_id: 'voucher', name: 'Voucher', kind: 'card', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 9, authority_codes: [] },
+    ],
     fiscal: {
       ...pk.settings.fiscal,
       environment: 'sandbox',
@@ -71,12 +77,14 @@ function billingDoc(o: { catchUp?: number | null; stuckAfter?: number }): Snapsh
       ],
       default_pos_id: 'POS-1',
       stuck_after_ms: o.stuckAfter ?? STUCK_AFTER,
-      adapter_settings: { FAKE: {} },
+      adapter_settings: adapter === 'none' ? {} : { [adapter]: {} },
+      ...(o.fiscalize === undefined ? {} : { fiscalize_by_order_type: o.fiscalize }),
+      ...(o.switched_at === undefined ? {} : { switched_at: o.switched_at }),
     },
     jurisdiction: {
       ...pk.jurisdiction,
       jurisdiction_id: 'TEST-J',
-      adapter_key: 'FAKE',
+      adapter_key: adapter,
       rules: pk.jurisdiction.rules.map((r) => ({ ...r, catch_up_window_ms: o.catchUp === undefined ? null : o.catchUp })),
     },
     tax_profiles: [],
@@ -89,7 +97,7 @@ async function directory(): Promise<DirectoryInput> {
   return { ...d, roles: d.roles.map((r) => (r.role_id === 'R_WAIT' ? { ...r, permissions: r.permissions.filter((p) => p.permission !== 'take-payment') } : r)) };
 }
 
-async function start(o: { catchUp?: number | null; stuckAfter?: number; credentialNames?: string[] } = {}): Promise<void> {
+async function start(o: { catchUp?: number | null; stuckAfter?: number; credentialNames?: string[]; adapter?: string; fiscalize?: Record<'dine_in' | 'takeaway' | 'parking' | 'delivery', boolean>; switched_at?: string | null } = {}): Promise<void> {
   hub = await createTestHub();
   await seedDirectory(hub, await directory());
   const menu: BranchConfig = { ...voidsMenu(), billing: billingDoc(o) };
@@ -407,6 +415,8 @@ describe('[05 §6.27] GET /queries/fiscal-status', () => {
     const r = await status(cashier);
     expect(r.statusCode).toBe(200);
     expect(r.data).toEqual({
+      // ⚠️ 05 v1.0.103 FB-12: the buttons' read (the PK defaults, every order type fiscalized; FB-t12 below)
+      final_choice: { available: true, authority: 'FAKE', by_order_type: { dine_in: true, takeaway: true, parking: true, delivery: true }, override: 'not_granted', no_code_mode_ids: ['voucher'] },
       jurisdiction_id: 'TEST-J',
       adapter_key: 'FAKE',
       environment: 'sandbox',
@@ -469,6 +479,25 @@ describe('[05 §6.27] GET /queries/fiscal-status', () => {
     expect(hub.logs()).not.toContain(TOKEN);
     // the credentials read selects exactly the three non-secret columns (a future SELECT of the secret fails here)
     expect(CREDENTIALS_SQL.match(/^SELECT (.*) FROM fiscal_credentials/)?.[1]?.split(',').map((c) => c.trim())).toEqual(['pos_id', 'name', 'set_at']);
+  });
+
+  // ⚠️ 05 v1.0.103 FB-12: the buttons' read — no new statement (the statements test below stays 3)
+  it('[05 v1.0.103 FB-t12] final_choice: FAKE after switched_at → authority, the defaults, the modes with no code, the caller\'s override grant', async () => {
+    const FISCALIZE = { dine_in: true, takeaway: false, parking: true, delivery: false };
+    await start({ fiscalize: FISCALIZE, switched_at: '2000-01-01T00:00:00.000Z' });
+    const mine = await status(cashier);
+    expect(mine.data.final_choice).toEqual({ available: true, authority: 'FAKE', by_order_type: FISCALIZE, override: 'not_granted', no_code_mode_ids: ['voucher'] });
+    expect((await status(manager)).data.final_choice.override).toBe('allowed');
+  });
+
+  it('[05 v1.0.103 FB-t12] final_choice: before switched_at → not available (no defaults, no modes); authority still named', async () => {
+    await start({ fiscalize: { dine_in: true, takeaway: true, parking: true, delivery: true }, switched_at: '2999-01-01T00:00:00.000Z' });
+    expect((await status(cashier)).data.final_choice).toEqual({ available: false, authority: 'FAKE', by_order_type: { dine_in: false, takeaway: false, parking: false, delivery: false }, override: 'not_granted', no_code_mode_ids: [] });
+  });
+
+  it('[05 v1.0.103 FB-t12] final_choice: adapter none → not available, no authority, no defaults, no modes', async () => {
+    await start({ adapter: 'none' });
+    expect((await status(cashier)).data.final_choice).toEqual({ available: false, authority: null, by_order_type: { dine_in: false, takeaway: false, parking: false, delivery: false }, override: 'not_granted', no_code_mode_ids: [] });
   });
 
   it('[05 §6.27] statements: 3, whatever the number of rows and credentials', async () => {

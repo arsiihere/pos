@@ -70,10 +70,15 @@ export interface PointOrder {
   bag_ready_window_ms?: number | null;
   /** ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): the order is billed (its bill paid) — the card shows PAID; absent = not / an older hub */
   paid?: true;
+  /** ⚠️ 12 v1.5 DR-8 (03b v1.0.50): a COD delivery — CASH AT DOOR while not paid; absent = not COD / an older hub */
+  cod?: true;
 }
 
 /** §6.16 `point_lines.orders[]` / the metadata part of a `point_view` order. */
-export type PointOrderMeta = Required<Pick<PointOrder, 'order_id' | 'pickup_at_ms' | 'boosted' | 'pickup_readiness' | 'no_station_lines' | 'bag_ready_since' | 'bag_ready_window_ms'>>;
+export type PointOrderMeta = Required<Pick<PointOrder, 'order_id' | 'pickup_at_ms' | 'boosted' | 'pickup_readiness' | 'no_station_lines' | 'bag_ready_since' | 'bag_ready_window_ms'>> & {
+  /** ⚠️ 12 v1.6 (QA round 2, bug 40; DR-8): a delivery order's COD plan, live; absent = not a delivery / an older hub */
+  cod?: boolean;
+};
 
 /** §6.15 catch-up part `point_view` (orders oldest first; `takeovers` = the bodies of this point's dark stations). */
 export interface PointViewBody {

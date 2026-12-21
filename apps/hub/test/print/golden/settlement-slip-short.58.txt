@@ -1,0 +1,19 @@
+# Settlement slip · short · 32 columns · gutter: B=bold, size WxH, I=inverse
+     +--------------------------------+
+ B22I|▓▓▓▓▓▓ＲＩＤＥＲ▓▓ＣＡＳＨ▓▓▓▓▓▓|
+ B...|Faisal            10 Dec 1:34 PM|
+ ....|================================|
+ ....|D3                      Rs 1,320|
+ ....|D4                      Rs 2,480|
+ ....|D5 (paid)                   Rs 0|
+ ....|D6                      Rs 1,650|
+ ....|Change money            Rs 2,000|
+ ....|================================|
+ B...|SHOULD BRING            Rs 7,450|
+ B...|RIDER GAVE              Rs 7,300|
+ B..I|SHORT▓-▓RIDER▓OWES▓▓▓▓▓▓▓▓Rs▓150|
+ ....|--------------------------------|
+ ....|Counted by Sana, Counter 1      |
+ ....|Approved by Imran               |
+     +--------------------------------+
+     ✂ cut (GS V 66 0)

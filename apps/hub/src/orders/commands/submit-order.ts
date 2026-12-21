@@ -1,9 +1,12 @@
-import { BUSINESS_DAY_END_LOCAL_MS_DEFAULT, businessDayLatestMs, DomainError, PICKUP_MIN_LEAD_MS } from '@pos/domain';
+import { BUSINESS_DAY_END_LOCAL_MS_DEFAULT, businessDayLatestMs, DomainError, parsePhone, PICKUP_MIN_LEAD_MS } from '@pos/domain';
 import { availableStock, checkOrderable, dayDraws, openDayStartMs, planOrder, reserveStock, saleUnitsAvailable, type BusinessDay, type EngineState } from '@pos/engine';
 import type { BranchConfig, EventDraft, ItemAddedPayload, OrderPlacedPayload } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { linkCustomerAtSubmit } from '../../customers/exports.js';
+import type { HubDeps } from '../../server.js';
+import { chargeLineInput, deliveryAdditionTarget, deliveryDrafts, DeliveryPayload, deliveryRootChecks, requireDeliveryOn, writeDeliveryTexts, type DeliveryRoot } from '../delivery-submit.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { readyAtAccept } from '../ready-at-accept.js';
 import { queueTakeawaySlipOnSubmit, type SubmitSlipResult } from '../../print/slip-hook.js';
@@ -29,11 +32,11 @@ import { zoneAlertDrafts } from '../zone-alerts.js';
 
 export const Option = z.object({ option_id: z.string().min(1), quantity: z.number().int().min(1), order_item_id: z.string().min(1).optional() }).strict();
 // §3.1: phone 10–13 digits, stored digits only (spaces, dashes and a leading + are dropped).
+// ⚠️ Changed by 13 v1.0 (row Q-1, 02b v1.0.68): the one validator is @pos/domain `parsePhone`.
 const Phone = z
   .string()
-  .regex(/^\+?[\d\s-]+$/)
-  .transform((p) => p.replace(/\D/g, ''))
-  .refine((p) => p.length >= 10 && p.length <= 13, 'phone must have 10–13 digits');
+  .refine((p) => parsePhone(p) !== null, 'phone must be 10–13 digits (+, spaces and dashes allowed)')
+  .transform((p) => parsePhone(p)!);
 export const Line = z
   .object({
     order_item_id: z.string().min(1),
@@ -59,7 +62,8 @@ export const Line = z
 export const PayloadObject = z
   .object({
     order_id: z.string().min(1),
-    order_type: z.enum(['dine_in', 'takeaway', 'parking']),
+    // ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (c), (d)): + delivery, with its `delivery` object (§6.1 #1)
+    order_type: z.enum(['dine_in', 'takeaway', 'parking', 'delivery']),
     table_id: z.string().min(1).optional(),
     seating_id: z.string().min(1).optional(),
     // ⚠️ 02b v1.0.42 DN-2 §3.2 step 2 (DN-G2): a FREE table, opened by this submit (in place of table_id + seating_id)
@@ -70,6 +74,7 @@ export const PayloadObject = z
       .object({ car_number: z.string().regex(/^[A-Za-z0-9 -]{2,12}$/), car_type: z.enum(['sedan', 'mini', 'large']), phone: Phone.optional() })
       .strict()
       .optional(),
+    delivery: DeliveryPayload(Phone).optional(),
     order_note: z.string().max(200).optional(),
     // ⚠️ 02b v1.0.21 §6.1 (STAB-5, owner option C): the order's serve choice for every line without its own
     serve_mode: z.enum(['sync', 'immediate']).optional(),
@@ -94,13 +99,26 @@ type Payload = z.infer<typeof PayloadObject>;
 
 function checkShape(p: Payload, rc: z.RefinementCtx): void {
   checkOrderFields(p, rc);
-  if (p.order_type !== 'takeaway' && p.adds_to_order_id !== undefined) {
-    rc.addIssue({ code: 'custom', path: ['adds_to_order_id'], message: 'only on takeaway' });
+  // ⚠️ 12 v1.4 §3.3 Additions (02b row Q-1 (c)): a delivery root takes additions too
+  if (p.order_type !== 'takeaway' && p.order_type !== 'delivery' && p.adds_to_order_id !== undefined) {
+    rc.addIssue({ code: 'custom', path: ['adds_to_order_id'], message: 'only on takeaway or delivery' });
+  }
+  // ⚠️ 12 v1.4 §6.1 #1 (02b row Q-1 (d)): the `delivery` object on a delivery root only (an addition carries none);
+  // a saved address xor a typed one
+  if (p.order_type !== 'delivery' && p.delivery !== undefined) rc.addIssue({ code: 'custom', path: ['delivery'], message: 'only on delivery' });
+  if (p.order_type === 'delivery' && p.adds_to_order_id === undefined && p.delivery === undefined) rc.addIssue({ code: 'custom', path: ['delivery'], message: 'delivery needs its details' });
+  if (p.order_type === 'delivery' && p.adds_to_order_id !== undefined && p.delivery !== undefined) rc.addIssue({ code: 'custom', path: ['delivery'], message: 'an addition carries no details' });
+  if (p.delivery !== undefined && (p.delivery.address_id === undefined) === (p.delivery.address_text === undefined)) {
+    rc.addIssue({ code: 'custom', path: ['delivery', 'address_id'], message: 'exactly one of address_id, address_text' });
   }
   // ⚠️ 02b v1.0.38 S6b: a takeaway (no bill yet) stays a device draft — a held round is dine-in or parking only
-  if (p.hold === true && p.order_type === 'takeaway') rc.addIssue({ code: 'custom', path: ['hold'], message: 'dine-in or parking only' });
+  // ⚠️ 12 v1.4 (02b row Q-1 (c)): hold and bill_order_id are refused for delivery too
+  // ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21, part A): except a NEW pay-first delivery — a prepaid root is sent held
+  // (no kitchen) until its bill is paid; a COD root or an addition is still refused
+  const payFirstHeld = p.order_type === 'delivery' && p.adds_to_order_id === undefined && p.delivery?.pay_plan === 'prepaid';
+  if (p.hold === true && (p.order_type === 'takeaway' || p.order_type === 'delivery') && !payFirstHeld) rc.addIssue({ code: 'custom', path: ['hold'], message: 'dine-in or parking only' });
   if (p.after_karahi === true && p.hold !== true) rc.addIssue({ code: 'custom', path: ['after_karahi'], message: 'with hold only' });
-  if (p.bill_order_id !== undefined && p.order_type === 'takeaway') rc.addIssue({ code: 'custom', path: ['bill_order_id'], message: 'dine-in or parking only' });
+  if (p.bill_order_id !== undefined && (p.order_type === 'takeaway' || p.order_type === 'delivery')) rc.addIssue({ code: 'custom', path: ['bill_order_id'], message: 'dine-in or parking only' });
   // ⚠️ 02b v1.0.42 DN-2 (DN-G2): a FREE table has no bill yet (S6b-5's step 1b never runs for it)
   if (p.open_table !== undefined && p.order_type === 'dine_in' && p.bill_order_id !== undefined) rc.addIssue({ code: 'custom', path: ['open_table'], message: 'no_bill_yet' });
   // §3.2 step 3 (O3, C6): an id repeated inside the payload → 400 at its path, before any read (step order).
@@ -190,7 +208,14 @@ interface SubmitResult {
   seating_id: string | null;
 }
 
-function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']): { events: EventDraft[]; result: SubmitResult } {
+interface SubmitDeliveryResult {
+  token_label: string;
+  charge_minor: number;
+  promised_at: number;
+  address_saved: boolean;
+}
+
+function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], deliveryReady: () => boolean): { events: EventDraft[]; result: SubmitResult & { delivery?: SubmitDeliveryResult } } {
   const state = ctx.state as EngineState;
   const db = ctx.tx.db;
   // ⚠️ 02b v1.0.42 DN-2 §3.2 step 2 (DN-G2): online only — a queued submit never opens a table (D1-42; 02a P-1b)
@@ -205,6 +230,22 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
   if (dayStart === null || state.business_day === null || config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const business_date = state.business_day.business_date;
   const { now_ms: now, utc_offset_ms } = hubTime(ctx.clock);
+
+  // ⚠️ 12 v1.4 §3.3 (02b row Q-1 (c), (l)): a delivery — the billing gate and the branch setting first (409
+  // DELIVERY_DISABLED); never from a queue (§8 Not sent); a root runs §3.3's checks (area, pay plan, pickup, customer,
+  // blacklist / permit, saved address) and gets its charge line; its pickup = deliver_at − travel, checked as 02b R4
+  let root: DeliveryRoot | null = null;
+  let deliveryCharge: SubmitInput['delivery_charge'];
+  if (payload.order_type === 'delivery') {
+    const delivery = requireDeliveryOn(config, deliveryReady());
+    if (ctx.queuedAt !== null) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'order_type', message: 'not_queueable' }] });
+    if (payload.delivery !== undefined) {
+      root = deliveryRootChecks(ctx, delivery, payload.delivery);
+      if (root.pickup_at_ms !== null) checkPickup(root.pickup_at_ms, state.business_day, pickupBounds(state.business_day, config, now, utc_offset_ms));
+      deliveryCharge = chargeLineInput(ctx, delivery, root.area.area_id);
+      payloadInput = { ...payloadInput, pickup_at_ms: root.pickup_at_ms, delivery_charge: deliveryCharge };
+    }
+  }
 
   // ⚠️ Step 2b (02b v1.0.25, R4, G-2; M-3, m-7): a takeaway's pickup within the open day; a queued submit is checked
   // against its accepted queued_at (TK-Q3), so an elapsed pickup replayed later is kept as given. 0 statements.
@@ -253,7 +294,12 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
   // ⚠️ Changed by 05 (row Q-6): a takeaway addition names an order of this business date, takeaway, not cancelled; the
   // same statement reads its token, which the addition keeps (step 9). No lock (takeaway has none). Owner ruling R-34
   // (02b v1.0.17 §3.1): the addition carries only its own payload's customer fields; nothing is copied from the root.
-  const addsTo = payload.adds_to_order_id === undefined ? null : additionTarget(db, payload.adds_to_order_id, business_date);
+  const addsTo =
+    payload.adds_to_order_id === undefined
+      ? null
+      : payload.order_type === 'delivery'
+        ? deliveryAdditionTarget(ctx, payload.adds_to_order_id, business_date) // ⚠️ 12 v1.4 §3.3 Additions (2)
+        : additionTarget(db, payload.adds_to_order_id, business_date);
 
   // 02b v1.0.20 §3.2 step 4a (STAB-5): a slot-station piece line of quantity n becomes n one-unit parts (pure, before
   // the build); the day sale unit comes from the engine state, so no statement.
@@ -283,7 +329,8 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
   const zoneAdded = itemAdded.filter((a) => zone.served.has(a.order_item_id));
 
   // ⚠️ 02b v1.0.38 S6b: a held round joins an OPEN bill only — never a paid / closed one, never a second bill (1)
-  if (payload.hold === true) requireOpenBillForHold(db, payload.order_type === 'dine_in' ? seating_id! : null, payload.order_type === 'parking' ? `${proposed.order.table_key}:${business_date}` : null);
+  // ⚠️ 12 v1.6 (R3-07, owner D-23): a held pay-first delivery opens its own bill with this order (S6b-1 does not apply)
+  if (payload.hold === true && payload.order_type !== 'delivery') requireOpenBillForHold(db, payload.order_type === 'dine_in' ? seating_id! : null, payload.order_type === 'parking' ? `${proposed.order.table_key}:${business_date}` : null);
 
   // Step 8: engine checks, in memory.
   checkOrderable(state, proposed);
@@ -293,7 +340,9 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
 
   // Step 9: token (O12), takeaway only. ⚠️ Changed by 05 (row Q-6): nextToken only for a root order; an addition keeps
   // the token of the order it adds to (§3.11).
-  const token = payload.order_type !== 'takeaway' ? null : addsTo !== null ? addsTo.token : nextToken(ctx, business_date, state.business_day.opened_at);
+  // ⚠️ 12 v1.4 (02b row Q-1 (b)): a delivery root takes the next delivery token (D12), counted apart from takeaway
+  const tokened = payload.order_type === 'takeaway' || payload.order_type === 'delivery';
+  const token = !tokened ? null : addsTo !== null ? addsTo.token : nextToken(ctx, business_date, state.business_day.opened_at, payload.order_type);
 
   // §3.14 scope (v1.0.5 AD-36): dine-in is 02a's rule, decided by requireLock at step 2 (holder, or take-order-anywhere
   // covering the floor); no extra take-order `my_floors` check. Takeaway / parking: none.
@@ -309,8 +358,11 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
     ...envelope,
   });
   // O17: contact only in OrderContactSet; OrderPlaced carries has_phone.
-  const customer_name = payload.takeaway?.customer_name ?? null;
-  const phone = payload.takeaway?.phone ?? payload.parking?.phone ?? null;
+  // ⚠️ 12 v1.4 (02b row Q-1 (d)): a delivery's contact from `delivery.phone` / `customer_name`
+  // ⚠️ 12 v1.6 §8 (QA bug 14, owner 2026-12-20): a delivery root with no typed name carries the known customer's saved
+  // name (`root.known`, already read — 0 statements), so the board, the drawer and the bill name a repeat caller
+  const customer_name = payload.takeaway?.customer_name ?? payload.delivery?.customer_name ?? root?.known?.name ?? null;
+  const phone = payload.takeaway?.phone ?? payload.parking?.phone ?? payload.delivery?.phone ?? null;
   const knobs = new Map(proposed.lines.map((l) => [l.order_item_id, l]));
   const placed: OrderPlacedPayload = {
     order_id: payload.order_id,
@@ -334,6 +386,15 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
     has_food: itemAdded.some(isFoodLine),
   };
   const zoneIds = zoneAdded.map((a) => a.order_item_id);
+  // ⚠️ 12 v1.4 §3.3: the customer read once (`known`, from the root's checks) and passed on
+  const link = phone === null ? null : linkCustomerAtSubmit(ctx, { order_id: payload.order_id, phone, customer_name, ...(root === null ? {} : { known: root.known }) });
+  const linked = link === null ? [] : link.drafts;
+  const charge = deliveryCharge === undefined ? undefined : itemAdded.find((a) => a.order_item_id === deliveryCharge.order_item_id);
+  const promised_at = root === null ? null : Math.max(now, ...plan.groups.map((g) => g.promise_ms)) + root.area.travel_ms;
+  const delivered =
+    root === null || link === null || charge === undefined || promised_at === null
+      ? null
+      : deliveryDrafts(ctx, { root, order_id: payload.order_id, customer_id: link.customer_id, charge_line_id: charge.order_item_id, charge_minor: charge.line_total_minor ?? 0, promised_at, business_date, due_minor: itemAdded.reduce((sum, a) => sum + (a.line_kind === 'deal_part' ? 0 : (a.line_total_minor ?? 0)), 0) });
   const events: EventDraft[] = [
     ...lockDrafts,
     onOrder('OrderPlaced', placed),
@@ -345,6 +406,11 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
     // O5 / 03a Q-6: served in the submit batch; never printed, never food (no OrderFoodServed).
     ...(zoneIds.length === 0 ? [] : [onOrder('ItemServed', { order_item_ids: zoneIds, source: 'zone' })]),
     ...(customer_name === null && phone === null ? [] : [onOrder('OrderContactSet', { order_id: payload.order_id, customer_name, phone })]),
+    // ⚠️ Changed by 13 v1.0 (02b v1.0.68 row Q-2; 13 §3.4): find-or-create the customer and link the order, right after
+    // OrderContactSet, when the order has a phone (+1 read; 2 – 4 events). Silent; never refuses the order.
+    ...linked,
+    // ⚠️ 12 v1.4 §3.3 "events": 13's address save, DeliveryDetailsSet, BlacklistedCodUsed (a delivery root only)
+    ...(delivered === null ? [] : delivered.drafts),
     // §3.10 Alerts: zone_stock_low / zone_stock_out for the counts this batch lowers, last.
     ...(zone.changes.length === 0 ? [] : zoneAlertDrafts(ctx, zone.changes)),
   ];
@@ -385,6 +451,9 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
     returned = [];
   }
 
+  // ⚠️ 12 v1.4 §3.3 "append": the delivery's texts (hub state), after the batch is built
+  if (root !== null && delivered !== null) writeDeliveryTexts(ctx, root, payload.order_id, delivered.texts);
+
   // Step 11: promise_ms only, never target_land_ms (03a #9).
   const eta = new Map(plan.lines.map((l) => [l.order_item_id, l.eta_ms]));
   return {
@@ -402,6 +471,9 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
       slip,
       // ⚠️ 02b v1.0.42 DN-2 step 11: the seating the order joined or opened (dine-in), else null (additive)
       seating_id,
+      ...(delivered === null || charge === undefined || promised_at === null
+        ? {}
+        : { delivery: { token_label: `D${token!}`, charge_minor: charge.line_total_minor ?? 0, promised_at, address_saved: delivered.address_saved } }),
       ready_at_ms: readyAtAccept({ order_type: payload.order_type, groups: plan.groups, pickup_at_ms: proposed.order.pickup_at_ms, ...(addsTo === null ? {} : { adds_to_order_id: payload.adds_to_order_id! }) }, now),
     },
   };
@@ -541,10 +613,21 @@ function additionTarget(db: Database.Database, order_id: string, business_date: 
 // §3.2 step 9 (O12), §3.11: 1 + MAX(token) over the orders of the business day. ⚠️ Changed by 02b v1.0.58 O12-QA22
 // (QA22-7): only orders placed since this business day opened count, so a second business day on the same date starts
 // at Token 1, and a day across midnight (one business_date) never restarts.
-function nextToken(ctx: CommandCtx, business_date: string, opened_at: number): number {
-  const row = ctx.tx.db
-    .prepare('SELECT COALESCE(MAX(token), 0) + 1 AS token FROM orders WHERE business_date = ? AND placed_at >= ?')
-    .get(business_date, opened_at) as { token: number };
+// ⚠️ Changed by 12 v1.3 (02b v1.0.69 row Q-1 (b), D6-M2): tokens are counted per type — delivery D12 apart from
+// takeaway #12 — two statements of the same shape (indexes orders_token_delivery / orders_token_other), one chosen.
+// ⚠️ Changed by 12 v1.6 (QA, owner 2026-12-21 ruling R-8, R3-15): the delivery count skips every D-number still held by
+// an open key (not settled / cancelled) whose root was placed before this business day opened (carried over), so one
+// number is one open delivery on every screen and slip: D1 and D5 carried → D2, D3, D4, D6, … A closed carried key frees
+// its number. Still one statement (a recursive CTE stepping past the held numbers), inside the write.
+const NEXT_TOKEN_DELIVERY = `WITH RECURSIVE
+  held(t) AS (SELECT o.token FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
+              WHERE k.state NOT IN ('settled','cancelled') AND o.placed_at < @opened_at AND o.token IS NOT NULL),
+  next(n) AS (SELECT COALESCE(MAX(token), 0) + 1 FROM orders WHERE business_date = @business_date AND placed_at >= @opened_at AND order_type = 'delivery'
+              UNION ALL SELECT n + 1 FROM next WHERE n IN (SELECT t FROM held))
+  SELECT MAX(n) AS token FROM next`;
+const NEXT_TOKEN_OTHER = "SELECT COALESCE(MAX(token), 0) + 1 AS token FROM orders WHERE business_date = @business_date AND placed_at >= @opened_at AND order_type <> 'delivery'";
+export function nextToken(ctx: Pick<CommandCtx, 'tx'>, business_date: string, opened_at: number, order_type: string = 'takeaway'): number {
+  const row = ctx.tx.db.prepare(order_type === 'delivery' ? NEXT_TOKEN_DELIVERY : NEXT_TOKEN_OTHER).get({ business_date, opened_at }) as { token: number };
   return row.token;
 }
 
@@ -592,7 +675,7 @@ export function soldOutDetails(
   return { item_id: line.item_id, available };
 }
 
-export function registerSubmitOrder(app: FastifyInstance): void {
+export function registerSubmitOrder(app: FastifyInstance, deps?: Pick<HubDeps, 'deliveryBillingReady'>): void {
   commandRegistry(app).register(
     defineCommand({
       commandType: 'SubmitOrder',
@@ -600,7 +683,10 @@ export function registerSubmitOrder(app: FastifyInstance): void {
       sessionKind: 'device',
       permission: 'take-order',
       queueable: true, // §3.12
-      handle: (ctx, payload) => handle(ctx, payload, app.log),
+      // ⚠️ 12 v1.4 §6.1 #1 (02b row Q-1 (d)): a delivery's free text never reaches payload_hash
+      hashOmit: ['delivery.customer_name', 'delivery.address_text', 'delivery.landmark', 'delivery.note'],
+      // ⚠️ 12 v1.4 build gate: read at each call (default off until 12 task 10)
+      handle: (ctx, payload) => handle(ctx, payload, app.log, () => deps?.deliveryBillingReady?.() ?? true /* ⚠️ 12 v1.6 task 10: the gate is flipped — absent = on */),
     }),
   );
 }

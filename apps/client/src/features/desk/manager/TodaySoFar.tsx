@@ -69,6 +69,12 @@ export function TodaySoFar(p: ReportProps) {
           <div className="dk-kpi">
             <small>{dt('today.net')}</small>
             <Money m={v.net_minor} />
+            {/* ⚠️ 12 v1.6 (QA, owner D-16 2026-12-21): the day's delivery charges on their own line (05 DZ-7, D-4) */}
+            {v.delivery_charge_minor !== undefined && (
+              <span className="sub" data-today-delivery-charges="">
+                {t('billing.report.delivery_charges')} <Rs m={v.delivery_charge_minor} />
+              </span>
+            )}
           </div>
           <div className="dk-kpi">
             <small>{dt('today.bills')}</small>
@@ -151,6 +157,14 @@ export function TodaySoFar(p: ReportProps) {
                 <Money m={a} />
               </div>
             ))}
+            {/* ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line, with who approved them */}
+            {v.returns !== undefined && v.returns.count > 0 && (
+              <div className="dk-kv" data-returns-line>
+                {fill(t('billing.report.returns'), { count: String(v.returns.count) })}
+                {v.returns.approvers.length > 0 && <small> · {fill(t('billing.report.returns_approved'), { names: v.returns.approvers.join(', ') })}</small>}
+                <Money m={v.returns.value_minor} />
+              </div>
+            )}
             {/* ⚠️ 05 v1.0.50 S5: wallet money marked Not received (a shortage on its shift; the bills stay paid) */}
             {v.not_received.count > 0 && (
               <div className="dk-kv" data-not-received-line>
@@ -267,6 +281,29 @@ export function TodaySoFar(p: ReportProps) {
               </div>
             )}
           </div>
+          {/* ⚠️ 12 v1.6 (QA 2026-12-21, R3-19 (3)): the X's Riders here too, as the Reports screen and the paper (05 DZ-4) */}
+          {v.riders !== undefined && (
+            <div className="dk-card" data-today-riders="">
+              <h2>
+                <Ico n="cash" />
+                {t('billing.report.riders')}
+              </h2>
+              {v.riders.map((x, i) => (
+                <div key={i} data-today-rider="">
+                  <div className="dk-kv">
+                    <b>{x.name}</b>
+                    <small>· {fill(t('billing.report.rider.trips'), { trips: String(x.trips), delivered: String(x.delivered), back: String(x.came_back) })}</small>
+                  </div>
+                  {x.lines.map((l) => (
+                    <div key={l.key} className="dk-kv">
+                      {t(l.key)}
+                      <Money m={l.minor} />
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
           <div className="dk-card">
             <h2>
               <Ico n="checkc" />

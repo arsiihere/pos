@@ -4,6 +4,7 @@
 // Handover listed them (insertion order). Keyed on the lines, not on the card: a Served card expired at day close
 // still has its unsettled lines here (§3.5 Day close). 2 statements (1 when nothing is due).
 import type Database from 'better-sqlite3';
+import type { EngineState } from '@pos/engine';
 import type { HandoverDue } from './contracts.js';
 
 export const HANDOVERS_DUE_LIMIT = 200;
@@ -13,10 +14,11 @@ export const HANDOVERS_DUE_LIMIT = 200;
 // ⚠️ 02b v1.0.25 §3.7 (run 1 M-2, row TK-9; owner 2026-11-26): a takeaway's hand-over is Pass → counter, never to the
 // customer, so 02b's served_estimate tick skips it; filtered here (0 extra statements) so takeaway hand-overs, which
 // stay unsettled until the counter's MarkServed, never fill the LIMIT ahead of dine-in / parking ones.
+// ⚠️ Changed by 12 v1.4 (02b v1.0.69 row Q-1 (k)): a delivery is served at dispatch (12 R-8), never estimated — skipped too.
 export const HANDOVERS_DUE_SQL = `SELECT handover_id, order_id FROM handovers
   WHERE open_lines > 0 AND handed_at <= ?
     AND EXISTS (SELECT 1 FROM handover_lines l WHERE l.handover_id = handovers.handover_id AND l.settled_at IS NULL)
-    AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.order_id = handovers.order_id AND o.order_type = 'takeaway')
+    AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.order_id = handovers.order_id AND o.order_type IN ('takeaway', 'delivery'))
   ORDER BY handed_at, handover_id LIMIT ${HANDOVERS_DUE_LIMIT}`;
 
 export const HANDOVERS_DUE_LINES_SQL = `SELECT handover_id, order_item_id FROM handover_lines
@@ -76,4 +78,36 @@ export function passReadyTimesOf(db: Database.Database, order_ids: readonly stri
   if (order_ids.length === 0) return new Map();
   const rows = db.prepare(PASS_READY_TIMES_OF_SQL).all(JSON.stringify([...new Set(order_ids)])) as Array<PassReadyTimes & { order_id: string }>;
   return new Map(rows.map(({ order_id, ...t }) => [order_id, t]));
+}
+
+// ⚠️ Changed by 12 v1.4 (03b v1.0.49 row K-1): `allPointsReady(db, state, order_ids)` — per order, the points that
+// hold one of its live engine lines (added / cooking / done: not served, removed, voided or returned) and how many of
+// them have their Ready (`pass_orders.ready_at`). A line with no point never blocks (12 R-2). 12's DispatchTrip (R-2)
+// and the delivery board (Q1) read it. 1 statement, 0 for [].
+export const READY_POINTS_SQL = `SELECT order_id, point_id FROM pass_orders WHERE ready_at IS NOT NULL AND order_id IN (SELECT value FROM json_each(?))`;
+
+const NOT_LIVE = new Set(['served', 'removed', 'voided', 'returned']);
+
+export interface PointsReady {
+  points_ready: number;
+  points: number;
+}
+
+/** K-1: every listed order gets an entry; `points_ready === points` = all its points are Ready. 1 statement. */
+export function allPointsReady(db: Database.Database, state: EngineState, order_ids: readonly string[]): Map<string, PointsReady> {
+  const out = new Map<string, PointsReady>();
+  if (order_ids.length === 0) return out;
+  const ids = new Set(order_ids);
+  const ready = new Set((db.prepare(READY_POINTS_SQL).all(JSON.stringify([...ids])) as Array<{ order_id: string; point_id: string }>).map((r) => `${r.order_id}\u0000${r.point_id}`));
+  const points = new Map<string, Set<string>>([...ids].map((id) => [id, new Set<string>()]));
+  for (const line of Object.values(state.lines)) {
+    if (!ids.has(line.order_id) || line.point_id === null || NOT_LIVE.has(line.stage)) continue;
+    points.get(line.order_id)!.add(line.point_id);
+  }
+  for (const [order_id, set] of points) {
+    let n = 0;
+    for (const p of set) if (ready.has(`${order_id}\u0000${p}`)) n += 1;
+    out.set(order_id, { points_ready: n, points: set.size });
+  }
+  return out;
 }

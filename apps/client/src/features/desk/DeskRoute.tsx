@@ -7,6 +7,8 @@ import type { HubError } from '../../api/hub-admin';
 import type { BillingTransport } from '../billing/api';
 import type { LiveBus } from '../staff/shell/live';
 import { DeskScreen } from './DeskScreen';
+import { DeskRiders } from '../staff/orders/delivery/cash/DeskRiders';
+import { ridersOnDesk } from '../staff/orders/delivery/cash/model';
 import { liveDesk } from './data/live';
 import { liveFlows } from './data/flows-live';
 import type { DeskData, PaymentModeRow } from './data/types';
@@ -15,13 +17,14 @@ import { discountRight } from '../billing/discount-right';
 import { QrImage } from './devices/QrImage';
 import { language } from '../../i18n';
 import type { FlowsData } from './data/flows-types';
-import { groupRows, toPayCount } from './model';
+import { deskBadgeCount, groupRows } from './model';
 import { publishToPay, setDeskToPay } from '../alerts/DeskStrip';
 import { dt } from './i18n';
 import { deskSubOf, shiftSubOf } from './shell-ctx';
 import { VoidSheet } from '../voids/VoidSheet';
 import type { SeatingLine } from '../staff/orders/contracts';
 import type { LineOrder } from '../staff/orders/view/LineActions';
+import { chargeItemName } from '../billing/delivery-charge';
 
 // 05 v1.0.43 DU-1 / 02b v1.0.37 SH-1, SH-3: the Cash desk route (`#/bills`) inside the staff shell — the desk over the
 // shell's one transport (lane-05/desk-build's billing api, data/live.ts), its context slot "Cash desk · Shift since {t}
@@ -172,6 +175,10 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         tablet={shell.device.type === 'tablet'}
         // ⚠️ 05 v1.0.67 SM-5: the one discount rule (desk = phone)
         discountRight={discountRight(shell.permissions)}
+        // ⚠️ 12 v1.5 §8 desk Riders (task 11b): Q2 `rider-cash` — delivery on and settle-rider-cash
+        {...(ridersOnDesk(shell.config.snapshot(), (k) => shell.permissions.allowed(k)) ? { riders: <DeskRiders /> } : {})}
+        // ⚠️ 12 v1.6 note D-15 (owner D-15): the bill column's "Delivery charge" row finds the charge line by this name
+        chargeName={chargeItemName(shell.config.snapshot())}
         // DB-1: the owner's uploaded QR of the picked wallet (the hub's asset route, fetched with this device's token)
         qrImage={(m) => (m.qr === null ? null : <QrImage url={m.qr.url} alt={m.name} />)}
         {...(onTool ? { onTool } : {})}
@@ -200,7 +207,7 @@ export function useDeskCount(o: { enabled: boolean; transport: BillingTransport;
         if (!r.ok || !latest.fresh(ticket)) return;
         publishToPay(r.data.bills); // ⚠️ 05 v1.0.61 QA8-13: the to-pay list on every tab (the inbox's Ready cards)
         const g = groupRows(r.data.bills);
-        setN(toPayCount(g));
+        setN(deskBadgeCount(g)); // ⚠️ 12 v1.6 (owner R-4, D-9): money the desk can take now
       });
     };
     read();

@@ -182,20 +182,6 @@ export function nativeBridge(win: unknown = typeof window === 'undefined' ? unde
 
 // ------------------------------------------------------------------------------------------- pure decisions
 
-/** M-13: what a staff-build comparison asks for. */
-export type StaffBuildAction = 'none' | 'reload' | 'banner';
-
-/**
- * 05b M-13 (O-17, test 2): tablets only (`native`); a missing or empty build on either side → nothing; differ +
- * signed out → reload; differ + signed in → the banner (the page reloads at sign-out).
- */
-export function staffBuildAction(o: { native: boolean; pageBuild: string | null | undefined; hubBuild: string | null | undefined; signedIn: boolean }): StaffBuildAction {
-  if (!o.native) return 'none';
-  if (typeof o.pageBuild !== 'string' || o.pageBuild === '' || typeof o.hubBuild !== 'string' || o.hubBuild === '') return 'none';
-  if (o.pageBuild === o.hubBuild) return 'none';
-  return o.signedIn ? 'banner' : 'reload';
-}
-
 /** 05b M-14 (test 3): true when the app's plugin is older than this page needs ("Update the app"). */
 export function needsAppUpdate(info: Pick<NativeInfo, 'native_api'> | null, min: number = MIN_NATIVE_API): boolean {
   if (info === null || typeof info.native_api !== 'number' || !Number.isFinite(info.native_api)) return false;

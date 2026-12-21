@@ -1,0 +1,23 @@
+{
+  "event_id": "01J000000000000000000D0011",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "delivery",
+  "stream_id": "01J0000000000000000000V001",
+  "event_type": "RiderShortRepaid",
+  "payload": {
+    "receivable_id": "01J0000000000000000000V001",
+    "repayment_id": "01J0000000000000000000P001",
+    "rider_staff_id": "01J00000000000000000000042",
+    "amount_minor": 5000,
+    "mode_id": "cash",
+    "shift_id": "01J0000000000000000000S002",
+    "business_date": "2026-12-20"
+  }
+}

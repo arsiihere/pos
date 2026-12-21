@@ -29,7 +29,12 @@ export type AuditEntity =
   | 'stock_item_unit' // 08a §5.1 row A-1 (0018)
   | 'item_price'
   | 'yield_profile'
-  | 'meal_person'; // 08c §6.8, C11a (0028); recipe / recipe_version not listed here (AD-9, not 08c's)
+  | 'meal_person' // 08c §6.8, C11a (0028); recipe / recipe_version not listed here (AD-9, not 08c's)
+  // ⚠️ 12 v1.3 row A-1 (01a v2.21, 0035): a branch's delivery documents (entity id = branch_id) and the tenant's charge item
+  | 'delivery_settings'
+  | 'delivery_areas'
+  | 'delivery_charge_rules'
+  | 'delivery_charge_item';
 export type AuditAction =
   | 'create'
   | 'update'

@@ -50,5 +50,12 @@ export const MANAGER_REQUEST_KINDS = [
   'void_approval',
   'comp',
   'hand_over_unpaid',
+  // ⚠️ Changed by 12 v1.3 (row D-1 a, owner 12-Q28): cash on delivery for a blacklisted customer; a rider's short
+  'blacklisted_cod',
+  'rider_short',
+  // ⚠️ Changed by 05 v1.0.103 (row FB-13): "Final bill" over a "Final with {AUTHORITY}" default asks a manager
+  'close_system_only',
+  // ⚠️ Changed by 05 v1.0.103 (row FB-13 (2)): "Send to {AUTHORITY}" asks a manager
+  'fiscalize_later',
 ] as const;
 export type ManagerRequestKind = (typeof MANAGER_REQUEST_KINDS)[number];

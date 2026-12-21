@@ -140,9 +140,9 @@ describe('[05a §3.3 counter check, #7c] counter work on an `everyone` kiosk nev
       expect(LISTED_ONLY_PERMISSIONS, p).not.toContain(p);
       expect(MONEY_PERMISSIONS, p).not.toContain(p);
     }
-    // [08d P0.5] (owner ruling G-2): 05a v1.0.6 D-1 makes close-daily-sheet listed-only
+    // [08d P0.5] (owner ruling G-2): 05a v1.0.6 D-1 makes close-daily-sheet listed-only; ⚠️ 05a v1.0.15 L-1 (13 v1.0): + blacklist-customer
     expect([...LISTED_ONLY_PERMISSIONS].sort()).toEqual(
-      ['access-hub-admin', 'approve-void', 'close-daily-sheet', 'hand-over-unpaid', 'manage-devices', 'manage-fiscal-settings', 'manage-roles', 'manage-staff', 'view-audit-log'].sort(),
+      ['access-hub-admin', 'approve-void', 'blacklist-customer', 'close-daily-sheet', 'hand-over-unpaid', 'manage-devices', 'manage-fiscal-settings', 'manage-roles', 'manage-staff', 'view-audit-log'].sort(),
     );
     expect([...MONEY_PERMISSIONS].sort()).toEqual(['apply-comp', 'apply-discount', 'apply-refund', 'reopen-bill', 'void-item'].sort());
   });

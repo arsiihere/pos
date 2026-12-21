@@ -110,6 +110,8 @@ const IdentifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('table'), label: z.string(), cleared: z.boolean().optional() }),
   z.object({ kind: z.literal('token'), token: z.number().int(), date: z.string().nullable() }),
   z.object({ kind: z.literal('parking'), car_number: z.string(), car_type: z.enum(['sedan', 'mini', 'large']) }),
+  // ⚠️ Changed by 12 v1.3 (row ID-1): a delivery order ("D12")
+  z.object({ kind: z.literal('delivery'), token: z.number().int(), date: z.string().nullable() }),
 ]);
 export const LineDetailSchema = z.object({
   order_item_id: Id,
@@ -117,7 +119,8 @@ export const LineDetailSchema = z.object({
   station_id: Id,
   point_id: Id,
   identifier: IdentifierSchema,
-  order_type: z.enum(['dine_in', 'takeaway', 'parking']),
+  // ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (m), D3-m39): + delivery on the wire
+  order_type: z.enum(['dine_in', 'takeaway', 'parking', 'delivery']),
   item_name: z.string(),
   units: z.number().int(),
   line_kind: z.enum(['item', 'option_child', 'deal_part']),
@@ -162,6 +165,9 @@ export const PointOrderMetaSchema = z.object({
   // ⚠️ 03b v1.0.16 §5, §6.15 (run 3 R3-M-9): the order's R8 epoch (null without one); amber at their sum on hub time
   bag_ready_since: z.number().int().nullable(),
   bag_ready_window_ms: z.number().int().nullable(),
+  // ⚠️ 12 v1.6 (QA round 2, bug 40; DR-8, 03b v1.0.50): a delivery order's COD plan (CASH AT DOOR while not paid), so a
+  // pay-plan change (prepaid → COD, DR-12) reaches an open Pass live; absent on a non-delivery order / an older hub
+  cod: z.boolean().optional(),
 });
 export type PointOrderMeta = z.infer<typeof PointOrderMetaSchema>;
 
@@ -303,6 +309,9 @@ export type WsHeartbeat = z.infer<typeof WsHeartbeat>;
 export const WsPermissions = z.object({ type: z.literal('permissions') });
 export type WsPermissions = z.infer<typeof WsPermissions>;
 
+// ⚠️ 12 v1.4 §3.11 (D3-M16), Q1: a delivery key changed — devices showing the Delivery screen refetch `delivery-board`
+export const WsDeliveryBoardChanged = z.object({ type: z.literal('delivery_board_changed'), bill_keys: z.array(z.string().min(1)) });
+
 export const WsServerMessage = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('catch_up'),
@@ -345,6 +354,7 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsBillHold,
   WsHeartbeat,
   WsPermissions,
+  WsDeliveryBoardChanged,
 ]);
 export type WsServerMessage = z.infer<typeof WsServerMessage>;
 

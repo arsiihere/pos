@@ -124,7 +124,7 @@ describe('[08c A-1, A-2] snapshot: engine_settings.comp_reason_chip_kinds and te
     const none = (await build(), counter.count);
     for (let i = 0; i < 25; i += 1) await insertPerson(f.tenantId, f.userId, `MP-${String(i).padStart(2, '0')}`, `Person ${i}`, '03001234567', i % 3 === 0 ? T : null);
     const many = (await build(), counter.count);
-    expect(none).toBe(29); // [08c A-2] + 1 meal_people read (28 → 29)
+    expect(none).toBe(30); // ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2] + 1 meal_people read (28 → 29)
     expect(many).toBe(none);
   });
 });

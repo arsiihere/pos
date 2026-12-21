@@ -33,7 +33,11 @@ export interface CommandCtx {
 }
 
 /** 00 v1.6 §3.7 H-3: the only commands that may declare `permission: 'checked-in-handler'`. */
-export const HANDLER_CHECKED_COMMANDS = ['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen'] as const;
+// ⚠️ Changed by 12 v1.3 (row H-1, 00 HPA v1.23; D3-m3): + the rider's door commands, which check the rider or the
+// dispatcher in the handler (MarkDeliveryDelivered, MarkDeliveryCameBack task 8; RecordDoorPayment L)
+// ⚠️ Changed by 00 v1.25 (row H-B2, owner 12-Q49): + ReprintRiderSlip — the Delivery screen's permissions, `take-order`
+// or `dispatch-delivery`, checked by its handler. (00 v1.25 H-B1 withdrew v1.24's `'any-staff'` / ANY_STAFF_COMMANDS.)
+export const HANDLER_CHECKED_COMMANDS = ['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'RecordDoorPayment', 'ReprintRiderSlip'] as const;
 
 /** 00 v1.6 §3.5 H-3: read-only context for `preRead` / `pinCheck` (built by the pipeline in 01d task 6). */
 export interface PreReadCtx {

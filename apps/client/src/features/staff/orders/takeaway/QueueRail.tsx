@@ -18,6 +18,7 @@ import { AskManager } from '../unpaid/AskManager';
 import { checkWholeToken, gatesOf, type HandoverCheck } from '../unpaid/candidate';
 import { unpaidRequestsOf } from '../unpaid/requests';
 import { slipMissesOf } from './slips';
+import { DeliveryStrip } from '../delivery/board/Strip';
 import './styles';
 
 // 02b-TK C2-1 (02b v1.0.24 §6.16, §8; frames HomeKiosk, ReadyTiles, QueueTablet, PhoneQueue; CHANGES §1; R3): the
@@ -635,6 +636,8 @@ export function QueueRail({ variant, book, selected, onOpen, heldCount, onHandOv
     );
   return (
     <aside className={['tk-q', variant === 'tab' ? 'tk-q--tab' : null, compact ? 'tk-q--compact' : null].filter((c) => c !== null).join(' ')} aria-label={t('q.all')}>
+      {/* ⚠️ 12 v1.5 Takeaway strip (G-C28, test 77): the takeaway rail (not the phone tab) of a device that offers delivery */}
+      {variant !== 'tab' && <DeliveryStrip />}
       {body}
     </aside>
   );

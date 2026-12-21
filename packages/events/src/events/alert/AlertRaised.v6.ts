@@ -1,6 +1,5 @@
-import { PERMISSIONS } from '@pos/domain';
 import { z } from 'zod';
-import { AlertTargetSchema } from '../../alerts.js';
+import { ALERT_RAISED_PERMISSIONS_V6_V9 } from './permission-lists.js';
 import { defineEvent } from '../../registry.js';
 import { AlertRaisedPayloadV5 } from './AlertRaised.v5.js';
 
@@ -9,11 +8,30 @@ import { AlertRaisedPayloadV5 } from './AlertRaised.v5.js';
 // the live @pos/domain PERMISSIONS, widened by 01b v1.12 B-5 `hand-over-unpaid` (02b's `hand_over_unpaid` holders right
 // stores it in `base_permission`). v1–v5 stay frozen (AlertRaised.v1.ts). A later widening of these enums is v7. The
 // upcaster v5 → v6 is the identity: every v5 value is in the wider enum. The kind `hand_over_unpaid` is a string.
-const Permission = z.enum(PERMISSIONS);
+// ⚠️ Changed by 13 v1.0 (row D-1, 01d v1.3.43 §5.4): v6–v9 now read the frozen list of 2026-12-18 (permission-lists.ts);
+// a permission added later widens v10 / v11, never v6–v9.
+export { ALERT_RAISED_PERMISSIONS_V6_V9 };
+const Permission = z.enum(ALERT_RAISED_PERMISSIONS_V6_V9);
+const Id = z.string().min(1);
+// The §3.4 target as stored by v6–v9: alerts.ts AlertTargetSchema with its permission arm on the v6–v9 list.
+export const AlertTargetSchemaV6 = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('person'), staff_id: Id }),
+  z.object({ kind: z.literal('permission'), permission: Permission, range_of: Id.optional() }),
+  z.object({ kind: z.literal('team'), lead_staff_id: Id, depth: z.enum(['direct', 'all']) }),
+  z.object({ kind: z.literal('answerers') }),
+  z.object({ kind: z.literal('holders_informed') }),
+  z.object({ kind: z.literal('managers') }),
+  z.object({ kind: z.literal('requester_lead') }),
+  z.object({ kind: z.literal('always_on') }),
+  z.object({ kind: z.literal('point'), point_id: Id }),
+  z.object({ kind: z.literal('table_team'), table_id: Id, depth: z.enum(['owner', 'direct']).optional() }),
+  z.object({ kind: z.literal('zone_order_taker'), table_id: Id }),
+  z.object({ kind: z.literal('device'), device_id: Id }),
+]);
 const RequestPartV5 = AlertRaisedPayloadV5.shape.request.unwrap();
 
 export const AlertRaisedPayloadV6 = AlertRaisedPayloadV5.extend({
-  target: AlertTargetSchema,
+  target: AlertTargetSchemaV6,
   request: RequestPartV5.extend({ base_permission: Permission.nullable(), range_permission: Permission.nullable() }).nullable(),
 });
 export type AlertRaisedPayloadV6 = z.infer<typeof AlertRaisedPayloadV6>;

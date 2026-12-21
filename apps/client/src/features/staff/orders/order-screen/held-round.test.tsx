@@ -1,3 +1,4 @@
+import { setLanguage } from '../../../../i18n';
 import type { BranchConfig } from '@pos/events';
 import { aBranchConfig } from '@pos/events/testing';
 import { act } from 'react';
@@ -272,6 +273,28 @@ describe('[02b v1.0.62 DN-B83, QA25T-2] the screen goes with the person: a dine-
     const kept = await s.drafts.list('DV1', 'ST1');
     expect(kept).toHaveLength(1);
     expect(kept[0]).toMatchObject({ held: true, order_type: 'dine_in', seating_id: SEAT, cart: { lines: [{ quantity: 1 }] } });
+  });
+
+  it('[owner ruling R-3; QA R3-11] a language switch (the shell remounts on the same route) holds nothing: the order stays open', async () => {
+    window.history.replaceState(null, '', `#/order/dine_in/${SEAT}`);
+    const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    await flush(4);
+    setLanguage('ur');
+    try {
+      s.m.unmount();
+      await flush(4);
+    } finally {
+      setLanguage('en');
+    }
+    const kept = await s.drafts.list('DV1', 'ST1');
+    expect(kept.map((d) => d.held)).toEqual([false]);
+    expect(kept[0]).toMatchObject({ cart: { lines: [{ quantity: 1 }] } });
+    // the new shell (the other language) opens the same order with its line
+    const again = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [] }, s.drafts);
+    await flush(4);
+    expect(again.m.container.querySelector('.cart')?.textContent).toContain('Paye');
+    again.m.unmount();
   });
 
   it('a navigation away (the route changed: the leave guard asked) holds nothing', async () => {

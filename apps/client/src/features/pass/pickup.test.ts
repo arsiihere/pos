@@ -38,7 +38,8 @@ function detail(id: string, over: Partial<LineDetail> = {}): LineDetail {
   };
 }
 const pl = (id: string, stage: PointLine['stage'], over: Partial<PointLine> = {}): PointLine => ({ ...detail(id), stage, handed_over: false, ...over });
-const order = (lines: PointLine[], over: Partial<PointOrder> = {}): PointOrder => ({ order_id: 'O1', identifier: { kind: 'token', token: 48, date: null }, placed_at: 1_000, lines, ready: null, ...over });
+// a PointOrderMeta (cod?: boolean, bug 40) folds in like the store does: only cod: true reaches the order
+const order = (lines: PointLine[], { cod, ...over }: Partial<Omit<PointOrder, 'cod'>> & { cod?: boolean } = {}): PointOrder => ({ order_id: 'O1', identifier: { kind: 'token', token: 48, date: null }, placed_at: 1_000, lines, ready: null, ...over, ...(cod === true ? { cod: true as const } : {}) });
 const meta = (over: Partial<PointOrderMeta> = {}): PointOrderMeta => ({
   order_id: 'O1',
   pickup_at_ms: 90_000,

@@ -332,6 +332,65 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(today.ok && today.data.fiscal).toEqual(fiscal);
   });
 
+  // ⚠️ 12 v1.6 (QA 2026-12-21, R3-19 (3)): Today so far shows the X's Riders, as the Reports screen and the paper (05 DZ-4)
+  it('[R3-19 (3)] Today so far carries each rider by name, his non-zero money lines in the paper\'s order, trips', async () => {
+    const delivery = {
+      riders: [{ rider_staff_id: 'S-ALI', floats_out_minor: 50_000, floats_returned_minor: 50_000, cod_collected_minor: 125_000, short_loss_minor: 0, short_owed_minor: 12_000, owed_repaid_minor: 0, owed_written_off_minor: 12_000, extra_minor: 0, trips: 2, delivered: 3, came_back: 1, avg_delivered_minutes: 31 }],
+      open: { paid_out: { count: 0, amount_minor: 0 }, refunds_owed: { count: 0, amount_minor: 0 }, money_held: { count: 0, amount_minor: 0 }, floats: [], receivables: [] },
+    } as unknown as NonNullable<ReportDocInput['delivery']>;
+    const today = await liveManager({ transport: transport({ '/queries/x-report': X({ delivery }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(today.ok && today.data.riders).toEqual([
+      {
+        name: 'Ali',
+        lines: [
+          { key: 'billing.report.rider.floats_out', minor: 50_000 },
+          { key: 'billing.report.rider.floats_back', minor: 50_000 },
+          { key: 'billing.report.rider.cod', minor: 125_000 },
+          { key: 'billing.report.rider.short_owed', minor: 12_000 },
+          { key: 'billing.report.rider.written_off', minor: 12_000 },
+        ],
+        trips: 2,
+        delivered: 3,
+        came_back: 1,
+      },
+    ]);
+    const none = await liveManager({ transport: transport({ '/queries/x-report': X({}), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(none.ok && none.data.riders).toBeUndefined();
+  });
+
+  // ⚠️ 12 v1.6 (QA, owner D-16 2026-12-21; D-4 / 05 DZ-7): Today so far names the day's delivery charges on their own line
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the X's returns, the approvers by name
+  it('[05 v1.0.103 D-19] Today so far carries the X\'s returns with the approvers named; none → absent', async () => {
+    const returns = { count: 2, value_minor: 130_000, approvers: [{ approver_staff_id: 'S-ALI', count: 1, value_minor: 65_000 }, { approver_staff_id: 'S-GONE', count: 1, value_minor: 65_000 }] };
+    const today = await liveManager({ transport: transport({ '/queries/x-report': X({ returns }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(today.ok && today.data.returns).toEqual({ count: 2, value_minor: 130_000, approvers: ['Ali', 'S-GONE'] });
+    const none = await liveManager({ transport: transport({ '/queries/x-report': X({}), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(none.ok && none.data.returns).toBeUndefined();
+  });
+
+  it('[D-16] Today so far carries the X\'s delivery charges; none → absent', async () => {
+    const base = report();
+    const today = await liveManager({ transport: transport({ '/queries/x-report': X({ sales: { ...base.sales, delivery_charge_minor: 55_000 } }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(today.ok && today.data.delivery_charge_minor).toBe(55_000);
+    const none = await liveManager({ transport: transport({ '/queries/x-report': X({}), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(none.ok && none.data.delivery_charge_minor).toBeUndefined();
+  });
+
+  // ⚠️ 12 v1.6 (QA R3-13, owner D-16): next to "Sales after returns" the charges are net — the sale invoices' less the
+  // counted credit notes' (a reopen's credit note, a refunded whole bill); net 0 → absent
+  it('[R3-13] Today so far delivery charges = the X\'s sales charges − its credits\' charges; net 0 → absent', async () => {
+    const base = report();
+    const read = (sales: number, credits?: number) =>
+      liveManager({ transport: transport({ '/queries/x-report': X({ sales: { ...base.sales, delivery_charge_minor: sales }, credits: { ...base.credits, ...(credits === undefined ? {} : { delivery_charge_minor: credits }) } }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    // QA's day: sale charges 1,100 (D4 twice), credits 400 (D4's reopen 250, D5's refund 150) → 700
+    const qa = await read(110_000, 40_000);
+    expect(qa.ok && qa.data.delivery_charge_minor).toBe(70_000);
+    const older = await read(55_000); // an X without the credits field (an older hub): the sales figure
+    expect(older.ok && older.data.delivery_charge_minor).toBe(55_000);
+    const zero = await read(15_000, 15_000);
+    expect(zero.ok && zero.data.delivery_charge_minor).toBeUndefined();
+  });
+
   // ⚠️ 05 v1.0.76 QA17-14 (MINOR, lead ruling): an undone free item nets out in Today so far (the Raita comped Rs 120,
   // then Charge it again: "Free items Rs 120" stayed; DR-0001 printed Comps 120 · Comp removals 1 · 120)
   it('[05 v1.0.76 QA17-14] Today so far: Free items = the comps less the comps undone (120 − 120 = 0; 300 − 120 = 180)', async () => {

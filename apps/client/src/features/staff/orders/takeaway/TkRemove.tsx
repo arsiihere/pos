@@ -35,6 +35,8 @@ export interface TkRemoveProps {
   onChanged(): void;
   onVoid?: ((line: SeatingLine, order: LineOrder) => void) | undefined;
   onBill(): void;
+  /** ⚠️ 12 v1.6 QA R3-26 minors: the dismiss button's text (a delivery: "Keep order"); absent = "Keep" */
+  keepLabel?: string | undefined;
 }
 
 export function TkRemove(p: TkRemoveProps) {
@@ -224,7 +226,7 @@ export function TkRemove(p: TkRemoveProps) {
       {!paid && asksWhy && <RemoveReason state={why} onChange={setWhy} disabled={pending !== null} />}
       <div className="tk-dlg__acts">
         <button type="button" className="tk-btn tk-btn--lg" onClick={p.onClose}>
-          {t('tr.keep')}
+          {p.keepLabel ?? t('tr.keep')}
         </button>
         <button type="button" className="tk-btn tk-btn--lg tk-btn--danger" aria-disabled={total === 0 || busy || paid || !whyOk} onClick={() => void send()}>
           <TkIco name="trash" />

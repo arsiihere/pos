@@ -14,6 +14,7 @@ import type {
   DiscountRemovedPayload,
   FiscalNumberAssignedPayload,
   FiscalSubmitRejectedPayload,
+  InvoiceFiscalizedLaterPayload,
   InvoiceCreditedPayload,
   InvoiceIssuedPayload,
   ItemRemovedPayload,
@@ -67,6 +68,7 @@ export const BILLING_EVENT_TYPES: readonly string[] = [
   'InvoiceCredited',
   'FiscalNumberAssigned',
   'FiscalSubmitRejected',
+  'InvoiceFiscalizedLater', // ⚠️ 05 v1.0.101 FB-10
   'FiscalTokenSet', // §6.29 "billing (audit only)": listed in §5, writes no row
   'OrdersCarriedOver',
   'ZReportIssued',
@@ -272,6 +274,15 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
     case 'FiscalSubmitRejected': {
       const p = event.payload as FiscalSubmitRejectedPayload;
       tx.prepare(`UPDATE fiscal_outbox SET state = 'rejected' WHERE invoice_id = ?`).run(p.invoice_id);
+      return;
+    }
+    case 'InvoiceFiscalizedLater': {
+      // ⚠️ 05 v1.0.101 FB-10: a system-only invoice sent later — its outbox row leaves `not_required` for `pending`
+      // with the branch's authority snapshot at that time; the worker sends it in `ord` order like any row (B20).
+      const p = event.payload as InvoiceFiscalizedLaterPayload;
+      tx.prepare(
+        `UPDATE fiscal_outbox SET state = 'pending', jurisdiction_id = ?, adapter_key = ?, pos_id = ?, queued_at = ? WHERE invoice_id = ? AND state = 'not_required'`,
+      ).run(p.jurisdiction_id, p.adapter_key, p.pos_id, at, p.invoice_id);
       return;
     }
     case 'FiscalTokenSet':

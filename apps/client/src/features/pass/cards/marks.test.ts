@@ -1,7 +1,7 @@
 import { UNDO_DONE_MS } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import type { PointLine, PointOrder, PointStation } from '../contracts';
-import { cardLate, dishName, passStarts, plannedDone, readyByOf, refundedRow, rowView, type RowCtx } from './marks';
+import { cardLate, deliveryPaidMark, dishName, passStarts, plannedDone, readyByOf, refundedRow, rowView, type RowCtx } from './marks';
 
 // ⚠️ 03b v1.0.45 KR3-1, KR3-2, KR3-5: the one rule module of the Pass's dish rows and late states.
 
@@ -182,5 +182,24 @@ describe('[03b v1.0.48 KQ28-1, KQ28-6] a ready-at-once row', () => {
     expect(rowView(line('K1', 'added'), ctx()).end.kind).toBe('start');
     const v = rowView(line('K1', 'cooking', { started_at: 1_000_000 - 10_000, cook_ms: MIN }), ctx());
     expect([v.icon, v.end]).toEqual(['flame', { kind: 'done' }]);
+  });
+});
+
+describe('[12 v1.4 P-2, 03b v1.0.49 P-2] a delivery bag shows PAID or NOT PAID', () => {
+  const o = (identifier: PointOrder['identifier'], paid?: true): PointOrder => ({ order_id: 'O1', identifier, placed_at: 0, lines: [], ready: null, ...(paid === undefined ? {} : { paid }) });
+  it('a delivery: PAID when billed, else NOT PAID; any other card: null (its own " · Paid")', () => {
+    expect(deliveryPaidMark(o({ kind: 'delivery', token: 12, date: null }, true))).toBe('paid');
+    expect(deliveryPaidMark(o({ kind: 'delivery', token: 12, date: null }))).toBe('not_paid');
+    expect(deliveryPaidMark(o({ kind: 'token', token: 12, date: null }))).toBeNull();
+    expect(deliveryPaidMark(o({ kind: 'table', label: 'T4' }, true))).toBeNull();
+  });
+});
+
+describe('[12 v1.5 DR-8, 03b v1.0.50 DR-8] a delivery bag: PAID, NOT PAID or CASH AT DOOR', () => {
+  const o = (x: { paid?: true; cod?: true }): PointOrder => ({ order_id: 'O1', identifier: { kind: 'delivery', token: 12, date: null }, placed_at: 0, lines: [], ready: null, ...x });
+  it('a COD delivery not paid: CASH AT DOOR; paid wins; a prepaid one not paid: NOT PAID', () => {
+    expect(deliveryPaidMark(o({ cod: true }))).toBe('cash_at_door');
+    expect(deliveryPaidMark(o({ cod: true, paid: true }))).toBe('paid');
+    expect(deliveryPaidMark(o({}))).toBe('not_paid');
   });
 });

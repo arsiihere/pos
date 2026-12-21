@@ -514,7 +514,7 @@ describe('01c snapshot modifier groups and effective sets (§4.6)', () => {
     await setNaan(`sale_unit = 'piece', stock_unit = 'piece', requires_weighing = false, archived_at = NULL`);
     expect(await optionIds()).toEqual([naanOption]);
     // 01c §6.17: task 27's 12 + this branch's option rows (+ task 31's 3 deal reads, + 03a C6's 5); unchanged by what the rows hold
-    expect(statements).toBe(29); // [08c A-2] + 1 meal_people; 05 row A-1 (5): + billing; ⚠️ 08b A-4: + 5 inventory key reads
-    expect(await countBuild(a)).toBe(29); // [08c A-2]; ⚠️ 08b A-4
+    expect(statements).toBe(30); // ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2] + 1 meal_people; 05 row A-1 (5): + billing; ⚠️ 08b A-4: + 5 inventory key reads
+    expect(await countBuild(a)).toBe(30); // ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2]; ⚠️ 08b A-4
   });
 });

@@ -1,0 +1,29 @@
+{
+  "event_id": "01J000000000000000000D0003",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "delivery",
+  "stream_id": "01J0000000000000000000O001",
+  "event_type": "DeliveryDetailsSet",
+  "payload": {
+    "order_id": "01J0000000000000000000O001",
+    "customer_id": "01J0000000000000000000C001",
+    "address_id": null,
+    "area_id": "01J0000000000000000000R001",
+    "area_name": "Lake City M-1",
+    "pay_plan": "cod",
+    "charge_line_id": "01J0000000000000000000L009",
+    "charge_minor": 15000,
+    "promised_at": 1761002700000,
+    "has_landmark": true,
+    "has_note": false,
+    "cod_override_alert_id": null,
+    "business_date": "2026-12-19"
+  }
+}

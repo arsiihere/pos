@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AlertDetailsBase } from '../../alerts.js';
+import { AlertDetailsBaseV6 } from '../../alerts.js';
 import { defineEvent } from '../../registry.js';
 import { AlertRaisedPayloadV7 } from './AlertRaised.v7.js';
 
@@ -8,7 +8,8 @@ import { AlertRaisedPayloadV7 } from './AlertRaised.v7.js';
 // and shift_variance cards. v7 keeps its stored shape (the frozen AlertDetailsBaseV5); the upcaster v7 -> v8 is the
 // identity on `details`: a v7 payload has none of the keys.
 export const AlertRaisedPayloadV8 = AlertRaisedPayloadV7.extend({
-  details: AlertDetailsBase.nullable(),
+  // ⚠️ Changed by 12 v1.5 (row DR-13, 01d v1.3.45): the frozen V6 (v8 – v10 keep their stored shape, F D46)
+  details: AlertDetailsBaseV6.nullable(),
 });
 export type AlertRaisedPayloadV8 = z.infer<typeof AlertRaisedPayloadV8>;
 

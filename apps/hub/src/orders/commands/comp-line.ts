@@ -134,7 +134,7 @@ type LineRow = Pick<
   Pick<LedgerRef, 'option_quantity'>;
 type Row = LineRow & { billed_at: number | null; primary_table_id: string | null; table_ids: string | null } & OrderIdent;
 /** ⚠️ 02b v1.0.66 QA28-2: the order's own facts for a takeaway / parking card's identifier (as a void's) */
-type OrderIdent = { order_type: 'dine_in' | 'takeaway' | 'parking'; token: number | null; business_date: string; car_number: string | null; car_type: 'sedan' | 'mini' | 'large' | null };
+type OrderIdent = { order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery'; token: number | null; business_date: string; car_number: string | null; car_type: 'sedan' | 'mini' | 'large' | null };
 
 // One statement: the named line and its children (a deal's parts, an item's option children; each with its
 // option_quantity, 02b v1.0.13), with the order's
@@ -179,12 +179,20 @@ function readLine(ctx: CommandCtx, order_item_id: string): Read {
   };
 }
 
+const DELIVERY_KEY_OF_ORDER = `SELECT k.root_order_id, k.state FROM delivery_keys k JOIN orders o ON o.bill_key = k.bill_key WHERE o.order_id = ?`;
+
 const notAllowed = (reason: 'not_live' | 'return_line' | 'deal_part' | 'zone_line'): DomainError => new DomainError('COMP_NOT_ALLOWED', { reason });
 
 /** §3.9 rules, shared by the command and the kind's `apply` re-check (0 statements; branch config in memory). */
 function check(ctx: CommandCtx, r: Read, units: number): void {
   const l = r.line;
   if (r.billed_at !== null) throw new DomainError('ORDER_BILLED', { order_id: l.order_id });
+  // ⚠️ Changed by 12 v1.4 (02b v1.0.69 row Q-1 (n), 12 CH-5): a delivery key OUT refuses the comp (command and apply);
+  // DELIVERED goes on as everywhere (the refused-item comp, 12-Q34). A delivery line: + 1 statement.
+  if (r.order.order_type === 'delivery') {
+    const k = ctx.tx.db.prepare(DELIVERY_KEY_OF_ORDER).get(l.order_id) as { root_order_id: string; state: string } | undefined; // 1
+    if (k !== undefined && k.state === 'out') throw new DomainError('DELIVERY_BILL_FROZEN', { order_id: k.root_order_id, state: k.state });
+  }
   // O13: a submitted live line (O20: remade lines included — returned_units never counts here).
   if (liveUnits(l) === 0) throw notAllowed('not_live');
   if (l.return_of !== null) throw notAllowed('return_line');

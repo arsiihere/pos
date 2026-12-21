@@ -38,7 +38,8 @@ export interface OwnerInvoiceRow {
   bill_id: string;
   issued_at: number;
   total_minor: number;
-  order_type: 'dine_in' | 'takeaway' | 'parking';
+  /** 12 v1.6 (QA) R3-02: delivery counts in Sales, Bills and the hours, in no order-type row (07 facts deferred, 12-Q42). */
+  order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery';
   /** A return's credit whose money has not gone back yet (the X leaves it out). */
   unrefunded: boolean;
   /** v0.9.8 Q-21: a sale a reopen credit of this session undid (05's report counts no bill for it); absent = false. */
@@ -130,7 +131,7 @@ export interface OwnerWasteRow {
 
 /** Read 12: the facts of a bill's or an order's §7.5 label (never a plate, a name or a phone). */
 export interface OwnerLabelFacts {
-  order_type: 'dine_in' | 'takeaway' | 'parking' | null;
+  order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery' | null;
   table_id: string | null;
   token: number | null;
   car_type: string | null;
@@ -163,7 +164,7 @@ function timeline(i: OwnerInputs) {
   const counted = i.invoices.filter((v) => i.session.closed || v.series === 'sale' || !v.unrefunded);
   const hours: Array<{ sales_minor: number; bills: number }> = [];
   const h_over = sb();
-  const order_type = { dine_in: sb(), takeaway: sb(), parking: sb() };
+  const order_type = { dine_in: sb(), takeaway: sb(), parking: sb(), delivery: sb() }; // ⚠️ D-2 (owner 2026-12-21): + delivery
   const seen = new Set<string>();
   const sorted = [...counted].sort((a, b) => a.issued_at - b.issued_at);
   for (const v of sorted) {
@@ -231,6 +232,7 @@ function labeller(i: OwnerInputs) {
     const table = f?.table_id ?? table_id;
     if (f?.order_type === 'takeaway') return `#${f.token ?? '—'}`;
     if (f?.order_type === 'parking') return `Parking ${f.car_type?.toUpperCase() ?? '—'}`; // Q07-36: "Parking SEDAN"
+    if (f?.order_type === 'delivery') return `D${f.token ?? '—'}`; // 12 v1.6 (QA) R3-02: the D-token (12 K-1 identifier)
     return `Table ${(table === null ? undefined : n.tables[table]) ?? '—'}`;
   };
   return {
@@ -456,6 +458,20 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
         by_mode: r.payments_by_mode.map((m) => ({ mode_name: m.mode_name, net_minor: m.in_minor - m.out_minor })),
         // C-7: net per taker; v0.9.7 Q07-63: 05's amount_minor is already in − out (report.ts), taken as is
         takings: r.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor })),
+        // ⚠️ 07 v0.9.13 FB-O1: the report's by_fiscal (05 FB-3) as is; no authority → absent
+        ...(r.sales.by_fiscal === undefined
+          ? {}
+          : {
+              fiscal: {
+                authority: r.sales.by_fiscal.authority,
+                sent_gross_minor: r.sales.by_fiscal.sent.gross_minor,
+                sent_tax_minor: r.sales.by_fiscal.sent.tax_minor,
+                system_only_gross_minor: r.sales.by_fiscal.system_only.gross_minor,
+                system_only_tax_minor: r.sales.by_fiscal.system_only.tax_minor,
+                sent_later_gross_minor: r.sales.by_fiscal.sent_later?.gross_minor ?? 0,
+                sent_later_tax_minor: r.sales.by_fiscal.sent_later?.tax_minor ?? 0,
+              },
+            }),
       },
       items: [...i.items],
       ...(i.items_meta === undefined ? {} : { items_meta: { ...i.items_meta } }),

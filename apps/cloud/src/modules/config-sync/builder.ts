@@ -1,3 +1,4 @@
+import { selectSnapshotDelivery } from '../delivery-settings/service.js';
 import { BranchConfigSnapshotSchemaV4, InventorySnapshotSchema, SNAPSHOT_SCHEMA_VERSION, type InventorySnapshot } from '@pos/events';
 import type { FastifyBaseLogger } from 'fastify';
 import type pg from 'pg';
@@ -86,7 +87,7 @@ interface DrawRow {
   quantity_per_sale_unit: number;
 }
 
-// §6.1 step 3, §4.3 (01c §6.17, §4.6): 29 fixed statements (⚠️ 08c A-2: + 1 meal_people; ⚠️ 08b A-4: + 5 for the inventory key); was 23 (⚠️ 05 row A-1 (5): + the billing key), one builder (S28): 01a's 7 + variant groups, stock
+// §6.1 step 3, §4.3 (01c §6.17, §4.6): 30 fixed statements (⚠️ 12 v1.3 A-1: + 1 delivery; ⚠️ 08c A-2: + 1 meal_people; ⚠️ 08b A-4: + 5 for the inventory key); was 23 (⚠️ 05 row A-1 (5): + the billing key), one builder (S28): 01a's 7 + variant groups, stock
 // items with this branch's rows, draws, modifier groups with options, this branch's option rows, links, this
 // branch's deal rows, the deals sold here with their active parts and choices, deal windows, schema 3's points,
 // alternates, carry times, engine settings, goes-with (01b v1.5 B-8), and schema 4's zones with their lists (01a v2.2
@@ -326,6 +327,8 @@ export async function buildSnapshotBody(
   const inventory = await buildInventoryKey(level, branchId);
   // 08c A-2, C11a: names only, archived kept with active: false; one statement. Always sent ([] when none).
   const mealPeople = await selectMealPeople(level);
+  // ⚠️ 12 v1.3 (01a row A-1): the delivery key, one statement (30); absent when the branch has no delivery config
+  const delivery = await selectSnapshotDelivery(level, branchId);
 
   // §4.6: by toLowerCase() name, then id, in JavaScript string order (never the database collation).
   stockItems.sort((a, b) => compare(a.name.toLowerCase(), b.name.toLowerCase()) || compare(a.stock_item_id, b.stock_item_id));
@@ -570,6 +573,7 @@ export async function buildSnapshotBody(
     ...(billing !== undefined ? { billing } : {}),
     inventory,
     meal_people: mealPeople,
+    ...(delivery !== undefined ? { delivery } : {}),
   };
 }
 

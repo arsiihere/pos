@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseE
 import type { AlertView } from '@pos/events';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
-import { createPinPad, type AnswerInput, type AnswerOutcome, type AnswerSender, type HubLink } from './answer';
+import { createPinPad, type AnswerInput, type AnswerOutcome, type AnswerSender, type DecisionValues, type HubLink } from './answer';
 import { alertText, cardAmountText, closedText, inPersonTitle, reasonText, timeText, titleText, waitingText } from './labels';
 import { PinStep, type OpenerTap, type PinError } from './PinStep';
 import { usePadKeys } from './pad-keys';
@@ -43,6 +43,14 @@ export interface Toast {
  * refuses an answer from the device the request was raised on (`requester_device`); the sheet offers no button there.
  */
 export const ANSWER_ELSEWHERE_KINDS: ReadonlySet<string> = new Set(['petty_cash', 'petty_settle']);
+
+/** ⚠️ 12 v1.6 S-7: the one kind whose approve carries decision_values (hub `answer-request.ts` DECISION_VALUES_KIND) */
+export const RIDER_SHORT = 'rider_short';
+/** the rider's name on a rider_short card (details.identifier) */
+export function riderName(row: { card?: { details?: unknown } | null }): string {
+  const d = row.card?.details as { identifier?: unknown } | undefined;
+  return typeof d?.identifier === 'string' && d.identifier !== '' ? d.identifier : t('answer.short_rider');
+}
 
 /** How long the "Approved" / "Rejected" confirmation shows before the sheet closes. */
 export const DONE_MS = 1_500;
@@ -126,6 +134,8 @@ function Facts({ row }: { row: SheetRow }) {
   if (d === null || d === undefined) return null;
   if (row.kind === 'table_handover') return <HandoverFacts d={d} />;
   const voidKind = row.kind === 'void_approval';
+  // ⚠️ 12 v1.6 #7 (QA, owner 12-Q51): the cash-once permit's quantity is the open blacklist entries, its amount the order total
+  const permitKind = row.kind === 'blacklisted_cod';
   return (
     <div className="facts">
       {d.item !== undefined && (
@@ -138,13 +148,13 @@ function Facts({ row }: { row: SheetRow }) {
       )}
       {d.quantity !== undefined && (
         <div className="fact">
-          <span>{t('answer.quantity')}</span>
-          <b className="num">×{d.quantity}</b>
+          <span>{t(permitKind ? 'answer.open_entries' : 'answer.quantity')}</span>
+          <b className="num">{permitKind ? d.quantity : `×${d.quantity}`}</b>
         </div>
       )}
       {d.amount !== undefined && (
         <div className="fact fact--amt">
-          <span>{t('answer.amount')}</span>
+          <span>{t(permitKind ? 'answer.order_total' : 'answer.amount')}</span>
           {/* ⚠️ 05 v1.0.65 QA10-3: a cash difference says Extra / Short (cardAmountText), never a bare "Rs 62" */}
           <b className="num">{cardAmountText(d.amount, row.card)}</b>
         </div>
@@ -308,10 +318,15 @@ export function AnswerSheet({
     settle(outcome, input.decision, where);
   }
 
-  const choose = (decision: Decision, e?: MouseEvent<HTMLButtonElement>) => {
+  // ⚠️ 12 v1.6 S-7, row D-1 b (frame ApproveShort): a rider_short approve carries `book_as_owed` — "He owes it" or
+  // "Approve as a loss"; the choice rides with the PIN step too. Every other kind sends no decision_values.
+  const values = useRef<DecisionValues | undefined>(undefined);
+  const withValues = (decision: Decision) => (decision === 'approve' && values.current !== undefined ? { decision_values: values.current } : {});
+  const choose = (decision: Decision, e?: MouseEvent<HTMLButtonElement>, decided?: DecisionValues) => {
     opener.current = e === undefined || e.detail === 0 ? null : { x: e.clientX, y: e.clientY };
+    values.current = decided;
     if (money) go({ k: 'pin', decision });
-    else void send({ alert_id: row.alert_id, decision, method: 'session' }, 'detail');
+    else void send({ alert_id: row.alert_id, decision, method: 'session', ...withValues(decision) }, 'detail');
   };
 
   // the row is live (StaffApp): closed while open (answered elsewhere, withdrawn, expired) → back to the detail
@@ -349,7 +364,7 @@ export function AnswerSheet({
         pad={pad}
         link={link}
         actionLabel={t(LABEL[view.decision] as 'answer.approve')}
-        onSubmit={() => void send({ alert_id: row.alert_id, decision: view.decision, method: 'pin' }, 'pin')}
+        onSubmit={() => void send({ alert_id: row.alert_id, decision: view.decision, method: 'pin', ...withValues(view.decision) }, 'pin')}
         error={pinError}
         locked={locked}
         help={pinError === null && up ? t('answer.pin_not_kept') : null}
@@ -422,16 +437,29 @@ export function AnswerSheet({
               <Ico name="x" />
               {label(no)}
             </button>
-            <button
-              type="button"
-              className="btn btn--primary"
-              disabled={off || closed}
-              aria-disabled={served ? 'true' : undefined}
-              onClick={(e) => (served ? undefined : choose(yes, e))}
-            >
-              <Ico name="check" />
-              {label(yes)}
-            </button>
+            {row.kind === RIDER_SHORT && yes === 'approve' ? (
+              <>
+                <button type="button" className="btn btn--tone c-mute" disabled={off || closed} data-short-loss="" onClick={(e) => choose('approve', e, { book_as_owed: false })}>
+                  <Ico name="check" />
+                  {t('answer.short_loss')}
+                </button>
+                <button type="button" className="btn btn--primary" disabled={off || closed} data-short-owed="" onClick={(e) => choose('approve', e, { book_as_owed: true })}>
+                  <Ico name="check" />
+                  {fill(t('answer.short_owed'), { name: riderName(row) })}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={off || closed}
+                aria-disabled={served ? 'true' : undefined}
+                onClick={(e) => (served ? undefined : choose(yes, e))}
+              >
+                <Ico name="check" />
+                {label(yes)}
+              </button>
+            )}
           </div>
         ) : (
           <button type="button" className="btn btn--block btn--lg" onClick={onClose}>

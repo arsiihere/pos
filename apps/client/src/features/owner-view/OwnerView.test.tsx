@@ -65,6 +65,21 @@ describe('owner view — Home states', () => {
     expect(q('[data-row="fiscal"]')).toBeNull();
   });
 
+  // ⚠️ 07 v0.9.13 FB-O1 (05 FB-9): the day's Sent to {AUTHORITY} / System only lines; no split → none
+  it('FB-O1: money.fiscal shows Sent to PRA / System only (gross, tax) and earlier days sent today; none without it', async () => {
+    const fiscal = { authority: 'PRA', sent_gross_minor: 150_000, sent_tax_minor: 24_000, system_only_gross_minor: 57_640, system_only_tax_minor: 9_200, sent_later_gross_minor: 10_000, sent_later_tax_minor: 1_600 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ money: { ...HOME.money!, fiscal } })) }).api);
+    const t = q('[data-fiscal]')?.textContent ?? '';
+    expect(t).toContain('Sent to PRA: Rs 1,500 (tax Rs 240)');
+    expect(t).toContain('System only: Rs 576 (tax Rs 92)'); // the owner view shows whole rupees
+    expect(t).toContain('Earlier days sent to PRA today: Rs 100 (tax Rs 16)');
+    m.unmount();
+    m = mount();
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ money: { ...HOME.money!, fiscal: null } })) }).api);
+    expect(q('[data-sales]')).not.toBeNull();
+    expect(q('[data-fiscal]')).toBeNull();
+  });
+
   it('building: "Preparing older days (N left)", no figures', async () => {
     const { api } = fixtureApi({ home: () => Promise.resolve({ ok: true, data: { building: true, left: 3 } }) });
     await show(api);
@@ -1655,6 +1670,12 @@ describe('[Q07-73, v0.9.7 §21] Rs 0 splits are hidden; "compared at the same ti
     expect(m.text()).not.toContain('service charge');
     expect(m.text()).toContain('Includes tax');
     expect(m.text()).not.toContain('same time of day');
+  });
+  it('[12 v1.6 (QA, owner 2026-12-21, D-2) R3-02] deliveries get their own Delivery row; a doc without it shows none', async () => {
+    const withDl = { ...cafe, order_type: { ...cafe.order_type, delivery: { sales_minor: 154_000, bills: 2 } } };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [closed], money: withDl })) }).api);
+    expect(qa('[data-card="order-type"] [data-type]').map((li) => li.dataset['type'])).toEqual(['takeaway', 'delivery']);
+    expect(q('[data-card="order-type"] [data-type="delivery"]')?.textContent).toContain('Delivery');
   });
   it('a live day keeps "compared at the same time of day"', async () => {
     await show(fixtureApi().api);

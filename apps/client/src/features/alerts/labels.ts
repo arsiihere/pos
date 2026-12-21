@@ -298,6 +298,8 @@ export function lockText(a: Labelled): string {
  * E2E E-8: 05's request kinds send their reason as a code (05 §3.14). The card reads it as the label the bill sheets and
  * the Z use; an unknown code stays as sent.
  */
+/** 12 §6.1 #4 `MarkDeliveryCameBack.reason` (the drawer's CAME_BACK_REASONS) */
+const CAME_BACK_REASON_CODES = ['customer_not_found', 'refused', 'wrong_address', 'customer_cancelled', 'other'] as const;
 const KIND_REASONS: ReadonlyArray<{ prefix: string; codes: readonly string[]; key: (code: string) => MessageKey }> = [
   { prefix: 'alert.reopen_bill.', codes: BILL_REOPEN_REASONS_READ, key: (c) => `billing.report.credit_reason.${c}` as MessageKey },
   { prefix: 'alert.remove_service_charge.', codes: CHARGE_REMOVE_REASONS, key: (c) => `billing.sc.reason.${c}` as MessageKey },
@@ -306,6 +308,10 @@ const KIND_REASONS: ReadonlyArray<{ prefix: string; codes: readonly string[]; ke
   { prefix: 'alert.return_items.', codes: RETURN_REASONS, key: (c) => `billing.return_reason.${c}` as MessageKey },
   // ⚠️ 05 v1.0.56 L3 (R5-45): a payment removal's reason in words ("Wrong amount"), never the raw code
   { prefix: 'alert.remove_payment.', codes: ['wrong_mode', 'wrong_amount', 'customer_changed', 'other'], key: (c) => `billing.pay_remove.reason.${c}` as MessageKey },
+  // ⚠️ 12 v1.6 (QA) R3-06: a blacklist ask and a cash-once ask carry the came-back reason; R3-09 (3): a rider short its reason
+  { prefix: 'alert.blacklist_request.', codes: CAME_BACK_REASON_CODES, key: (c) => `dl.board.reason.came_back.${c}` as MessageKey },
+  { prefix: 'alert.blacklisted_cod.', codes: CAME_BACK_REASON_CODES, key: (c) => `dl.board.reason.came_back.${c}` as MessageKey },
+  { prefix: 'alert.rider_short.', codes: ['counted_wrong', 'change_given', 'lost', 'other'], key: (c) => `ds.r.${c}` as MessageKey },
 ];
 
 /**

@@ -31,17 +31,21 @@ const ENGINE_LIVE = new Set(['added', 'cooking', 'done']);
 // ⚠️ 03b v1.0.20 §3.5 (owner 2026-11-28 QA-R2, BUG-4, BUG-18): the named orders and their token members (every
 // takeaway order of the same business date + token, index `orders_token_day`), in the same statement; 'm' rows give
 // each takeaway member's bag key (`point_id`) and placement (`at`).
+// ⚠️ Changed by 12 v1.4 (03b v1.0.49 row K-1, D5-M3, D6-M2, D7-n2): a delivery's token members join the same way (same
+// type only: takeaway #12 and D12 share a number), and only the 'm' row's point_id gains `delivery:`, so the bag key
+// reads `token:delivery:<date>:<token>` (never `token:delivery:delivery:…`).
 const FACTS_SQL = `
 WITH ids AS (
   SELECT value AS order_id FROM json_each(@orders)
   UNION
   SELECT m.order_id FROM orders o
-    JOIN orders m ON m.business_date = o.business_date AND m.token = o.token AND m.order_type = 'takeaway'
-   WHERE o.order_id IN (SELECT value FROM json_each(@orders)) AND o.order_type = 'takeaway' AND o.token IS NOT NULL
+    JOIN orders m ON m.business_date = o.business_date AND m.token = o.token AND m.order_type = o.order_type
+   WHERE o.order_id IN (SELECT value FROM json_each(@orders)) AND o.order_type IN ('takeaway', 'delivery') AND o.token IS NOT NULL
 )
-SELECT 'm' AS k, o.order_id AS order_id, o.business_date || ':' || o.token AS point_id, o.placed_at AS at, NULL AS explicit,
-       NULL AS ids, NULL AS since, NULL AS win, NULL AS alert_id
-  FROM orders o WHERE o.order_id IN (SELECT order_id FROM ids) AND o.order_type = 'takeaway' AND o.token IS NOT NULL
+SELECT 'm' AS k, o.order_id AS order_id,
+       CASE o.order_type WHEN 'delivery' THEN 'delivery:' ELSE '' END || o.business_date || ':' || o.token AS point_id,
+       o.placed_at AS at, NULL AS explicit, NULL AS ids, NULL AS since, NULL AS win, NULL AS alert_id
+  FROM orders o WHERE o.order_id IN (SELECT order_id FROM ids) AND o.order_type IN ('takeaway', 'delivery') AND o.token IS NOT NULL
 UNION ALL
 SELECT 'r', p.order_id, p.point_id, p.ready_at, p.ready_explicit,
        (SELECT json_group_array(r.order_item_id) FROM pass_ready_lines r
@@ -59,7 +63,8 @@ SELECT 'b', order_id, point_id, NULL, NULL, NULL, bag_ready_since, bag_ready_win
 const ORDERS_SQL = `
 SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, o.business_date, o.token, o.car_number, o.car_type,
        (SELECT json_group_array(json_object('id', l.order_item_id, 'name', l.name, 'units', l.units - l.removed_units - l.voided_units,
-               'part_of', l.part_of, 'station', l.station_id, 'kind', l.line_kind, 'served', l.served_at IS NOT NULL))
+               'part_of', l.part_of, 'station', l.station_id, 'kind', l.line_kind, 'served', l.served_at IS NOT NULL,
+               'item', l.item_id))
           FROM order_lines l WHERE l.order_id = o.order_id) AS lines
   FROM orders o WHERE o.order_id IN (SELECT value FROM json_each(?))`;
 
@@ -77,7 +82,7 @@ interface FactRow {
 
 interface OrderRow {
   order_id: string;
-  order_type: 'dine_in' | 'takeaway' | 'parking';
+  order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery';
   placed_by: string;
   placed_at: number;
   business_date: string;
@@ -95,6 +100,8 @@ interface LineRow {
   station: string | null;
   kind: string;
   served: number;
+  /** ⚠️ 12 v1.4 K-1 (D6-m1): the line's item, to leave the delivery charge line out */
+  item: string | null;
 }
 
 interface Epoch {
@@ -140,7 +147,12 @@ export function runningEpochs(db: Database.Database): ReadonlySet<string> {
   return epochsByDb.get(rawDbOf(db)) ?? new Set();
 }
 
-const counterScreen = (t: string | undefined): 'takeaway' | 'parking' | null => (t === 'takeaway' || t === 'parking' ? t : null);
+// ⚠️ Changed by 12 v1.4 (03b v1.0.49 row K-1): a delivery bag raises the counter alert with `counter_screen: 'delivery'`
+const counterScreen = (t: string | undefined): 'takeaway' | 'parking' | 'delivery' | null =>
+  t === 'takeaway' || t === 'parking' || t === 'delivery' ? t : null;
+
+/** ⚠️ 12 v1.4 K-1 (D6-m1, H4-m4): the snapshot's delivery charge item (memory, 0 statements), or null. */
+const chargeItemId = (): string | null => branchConfig()?.delivery?.charge_item?.item_id ?? null;
 
 /** §3.5: the orders a transaction names (every order-stream event but the reconciliation's own), for the reconciliation. */
 function namedOrders(appended: readonly PosEvent[]): string[] {
@@ -160,7 +172,8 @@ function mayChange(state: EngineState, order_id: string, epochs: ReadonlySet<str
   if (order === undefined || counterScreen(order.order_type) === null) return false;
   // ⚠️ 03b v1.0.20 (QA-R2, BUG-4): a takeaway order may end its token's epoch (an addition sent, a line un-done) while
   // any epoch runs; the reconciliation reads its token members
-  if (order.order_type === 'takeaway' && epochs.size > 0) return true;
+  // ⚠️ 12 v1.4 K-1: a delivery root and its additions share a bag the same way
+  if ((order.order_type === 'takeaway' || order.order_type === 'delivery') && epochs.size > 0) return true;
   const live = order.line_ids.filter((id) => ENGINE_LIVE.has(state.lines[id]?.stage ?? ''));
   return live.length > 0 && live.every((id) => state.lines[id]!.stage === 'done');
 }
@@ -235,6 +248,7 @@ export function reconcileOrders(tx: WriterTx, order_ids: readonly string[], o: {
   probe?.(reads);
 
   // each order's facts, then its bag
+  const charge = chargeItemId();
   const bags = new Map<string, { ids: string[]; members: Member[] }>();
   for (const order_id of all) {
     const key = bagOf.get(order_id) ?? order_id;
@@ -247,7 +261,8 @@ export function reconcileOrders(tx: WriterTx, order_ids: readonly string[], o: {
     const f = facts.get(order_id)!;
     const lines = JSON.parse(row.lines) as LineRow[];
     const engineLive = order.line_ids.filter((id) => ENGINE_LIVE.has(state.lines[id]?.stage ?? ''));
-    const stationLess = lines.filter((l) => l.station === null && l.kind !== 'deal' && l.served === 0 && l.units > 0);
+    // ⚠️ 12 v1.4 K-1 (D6-m1): the delivery charge line never holds the bag behind the pickup gate, nor shows on the card
+    const stationLess = lines.filter((l) => l.station === null && l.kind !== 'deal' && l.served === 0 && l.units > 0 && (charge === null || l.item !== charge));
     const anyLive = engineLive.length > 0 || stationLess.length > 0;
     const covered = (id: string): boolean => {
       if (state.lines[id]!.stage !== 'done') return false;
@@ -372,17 +387,22 @@ function counterInput(state: EngineState, live: readonly Member[], point_id: str
     }
   }
   const today = state.business_day?.business_date ?? null;
+  const date = row.business_date === today ? null : row.business_date;
+  // ⚠️ 12 v1.4 K-1 (ID-1): a delivery bag reads "D12"
   const identifier: Identifier =
     screen === 'takeaway'
-      ? { kind: 'token', token: row.token ?? 0, date: row.business_date === today ? null : row.business_date }
-      : { kind: 'parking', car_number: row.car_number ?? '', car_type: row.car_type ?? 'sedan' };
+      ? { kind: 'token', token: row.token ?? 0, date }
+      : screen === 'delivery'
+        ? { kind: 'delivery', token: row.token ?? 0, date }
+        : { kind: 'parking', car_number: row.car_number ?? '', car_type: row.car_type ?? 'sedan' };
+  const table_code = screen === 'takeaway' ? `#${row.token ?? 0}` : screen === 'delivery' ? `D${row.token ?? 0}` : 'PARKING';
   const pointName = branchConfig()?.points.find((p) => p.point_id === point_id)?.name ?? null;
   return {
     kind: READY_TO_SERVE_KIND,
     subject: { stream_type: 'order', stream_id: order_id },
     target: { kind: 'person', staff_id: order.placed_by ?? row.placed_by },
     values: { order_id, point_id, table_id: '', window_ms, counter_screen: screen },
-    display: { table_code: screen === 'takeaway' ? `#${row.token ?? 0}` : 'PARKING', point_code: pointName, kind_label_key: 'alert.ready_to_serve' },
+    display: { table_code, point_code: pointName, kind_label_key: 'alert.ready_to_serve' },
     details: { identifier: identifierText(identifier), lines: [...entries.values()].slice(0, CARD_LINES_MAX) },
     dedupe_key: `counter-ready:${order_id}`,
   };

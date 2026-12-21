@@ -4,15 +4,15 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { dt, DtText, TText, type DeskKey } from '../i18n';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from '../parts';
 import { RowTitle, shownId } from '../Rail';
-import { methodName, PayShell, Methods, receiptStateOf, receiptText, type MethodTotals } from '../PayCol';
-import { breakdown, majorOf, money } from '../format';
-import type { DeskTodayRow, DeskBill } from '../data/types';
+import { methodName, PayShell, receiptStateOf, receiptText } from '../PayCol';
+import { breakdown, majorOf, money, money as moneyText } from '../format';
+import type { DeskTodayRow, DeskBill, PaymentModeRow } from '../data/types';
 import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-types';
 import { previewTotal } from './Discount';
 import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
 import { NoteField, noteNeeded, noteReady, reasonWithNote } from '../reason-note';
 import { groupBillLines } from '../../billing/parts';
-import { paidBillMinor, receiptLeft, receiptReturned, receiptShare, receiptSplit, receiptsOf, sharesElsewhere, refundedInFull, type DeskSplit } from '../model';
+import { paidBillMinor, receiptLeft, receiptReturned, receiptShare, receiptSplit, receiptsOf, sharesElsewhere, refundedInFull, refundReady, refundRefBox, type DeskSplit } from '../model';
 import { returnLineText } from '@pos/domain';
 import type { VerifyState } from '../../billing/contracts';
 import { qtyText } from '../../../i18n/line-qty';
@@ -187,7 +187,16 @@ export function duplicateNo(inv: { reprint_count?: number } | undefined, row: Pi
   return n + 1;
 }
 
-export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onReturn, onReopen, onScreen, offline, verify, invoiceId, onReturnShare }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; /** ⚠️ 05 v1.0.74 QA16-27 */ onReprintCredit?: (credit_invoice_id: string) => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean; verify?: Readonly<Record<string, { reference: string | null; state: VerifyState }>>; /** ⚠️ 05 v1.0.81 QA21-1: the receipt tapped (null: the first) */ invoiceId?: string | null; /** ⚠️ 05 v1.0.81 QA21-1: return the rest of a share from its own receipt */ onReturnShare?: (invoice_id: string, initial: Record<string, number>) => void }) {
+/** ⚠️ 05 v1.0.103 FB-13c: "Send to {AUTHORITY}" for the receipt tapped (a Final bill not sent yet). */
+export interface SendLater {
+  /** the uppercased authority ("PRA") */
+  authority: string;
+  /** sending, or a manager was asked: the button is off */
+  busy: boolean;
+  onSend: (invoice_id: string) => void;
+}
+
+export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onReturn, onReopen, onScreen, offline, verify, invoiceId, onReturnShare, sendLater }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; /** ⚠️ 05 v1.0.74 QA16-27 */ onReprintCredit?: (credit_invoice_id: string) => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean; verify?: Readonly<Record<string, { reference: string | null; state: VerifyState }>>; /** ⚠️ 05 v1.0.81 QA21-1: the receipt tapped (null: the first) */ invoiceId?: string | null; /** ⚠️ 05 v1.0.81 QA21-1: return the rest of a share from its own receipt */ onReturnShare?: (invoice_id: string, initial: Record<string, number>) => void; /** ⚠️ 05 v1.0.103 FB-13c */ sendLater?: SendLater }) {
   // ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): a split bill is many receipts — the panel is THE RECEIPT TAPPED: its number, PRA
   // number, time, payers, methods, amount and credit notes (never the first receipt's)
   const many = receiptsOf(bill).length > 1;
@@ -292,6 +301,23 @@ export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onRetu
                   {'−' + money(x.credit_minor)}
                 </span>,
               ]),
+              // ⚠️ 05 v1.0.103 D-10b (2) (owner correction 2026-12-21; QA R3-08 leftover (b)): how each refunded return went
+              // back — "Refunded · Card · Rs 650"; the approval code small after it (this staff screen only, never paper)
+              ...myReturns.flatMap((x) =>
+                x.refunded
+                  ? (x.refunded_by ?? []).map((r): [ReactNode, ReactNode] => [
+                      t('billing.desk.refunded_row'),
+                      <span key={`${x.return_id}:${r.mode_id}`} data-paid-refunded={r.mode_id}>
+                        {r.mode_name} · <span className="money" dir="ltr">{money(r.amount_minor)}</span>
+                        {r.reference != null && r.reference !== '' && (
+                          <small className="muted mono" dir="ltr">
+                            {' · ' + r.reference}
+                          </small>
+                        )}
+                      </span>,
+                    ])
+                  : [],
+              ),
               ...(myReturns.length === 0
                 ? []
                 : [[t('billing.desk.after_returns_row'), <span key="ar" className="money" dir="ltr" data-paid-after>{money(receiptMinor !== null ? receiptMinor - myReturns.reduce((a, x) => a + x.credit_minor, 0) : (row.net_minor ?? row.total_minor - row.returned_minor))}</span>] as [ReactNode, ReactNode]]),
@@ -328,6 +354,19 @@ export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onRetu
               <Ico n="undo" />
               {dt('paid.return')}
               <Shield />
+            </button>
+          )}
+          {/* ⚠️ 05 v1.0.103 FB-13c (FB-10): a Final bill not sent yet, never after a return (the hub refuses `credited`) */}
+          {sendLater !== undefined && inv?.system_only === true && myReturns.length === 0 && (
+            <button
+              type="button"
+              className="tk-btn tk-btn--lg tk-btn--block"
+              data-send-authority={inv.invoice_id}
+              {...(sendLater.busy || offline ? { 'aria-disabled': true as const } : {})}
+              onClick={() => !sendLater.busy && !offline && sendLater.onSend(inv.invoice_id)}
+            >
+              <Ico n="send" />
+              {fill(t('billing.final.send_to'), { authority: sendLater.authority })}
             </button>
           )}
           {/* ⚠️ 05 v1.0.72 QA14-19: returned in full — nothing to reopen */}
@@ -421,9 +460,17 @@ export function ReopenSheet({ bill, invoiceRef, waitingMin, busy, err, onClose, 
   );
 }
 
-/** ReopenGiveBack: the reopened bill now costs less — give the difference back in notes */
-export function GiveBackPanel({ bill, totals, newTotal, paid, refund, clock, busy, err, onGive }: { bill: DeskBill & { reopened?: { credit_invoice_ref: string; approved: ApprovalFacts | null } | null }; totals: MethodTotals; newTotal: number; paid: number; refund: number; clock: (ms: number) => string; busy: boolean; err: ReactNode | null; onGive: () => void }) {
+/**
+ * ReopenGiveBack: the reopened bill now costs less — give the difference back. ⚠️ 05 v1.0.103 D-14 (owner D-14,
+ * 2026-12-21; was cash only, in notes): by ANY active mode the cashier picks (none picked), D-10's pieces — how the bill
+ * was paid, the mode chips, a card's machine code; `refund` is the picked mode's refund due (before a pick: the largest).
+ */
+export function GiveBackPanel({ bill, newTotal, paid, refund, pick, clock, busy, err, onGive }: { bill: DeskBill & { reopened?: { credit_invoice_ref: string; approved: ApprovalFacts | null } | null }; newTotal: number; paid: number; refund: number; pick: RefundPick; clock: (ms: number) => string; busy: boolean; err: ReactNode | null; onGive: () => void }) {
   const r = bill.reopened ?? null;
+  const ready = refundPickReady(pick);
+  const give = () => {
+    if (!busy && ready) onGive();
+  };
   return (
     <PayShell
       body={
@@ -440,12 +487,11 @@ export function GiveBackPanel({ bill, totals, newTotal, paid, refund, clock, bus
               <DtText k="reopen.give_back_sub" v={{ n: <Rs m={newTotal} />, m: <Rs m={paid} /> }} />
             </span>
           </div>
-          <Methods sel="cash" totals={totals} compact onPick={() => undefined} />
           <div className="tk-change tk-change--short dk-u2-p18">
             <span>{dt('reopen.give_back')}</span>
             <Money m={refund} />
           </div>
-          <Notes minor={refund} />
+          <RefundBy bill={bill} refund={pick} amount={refund} onEnter={give} />
           {r !== null && (
             <Facts
               rows={[
@@ -462,7 +508,7 @@ export function GiveBackPanel({ bill, totals, newTotal, paid, refund, clock, bus
         </>
       }
       foot={
-        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger dk-paid" {...(busy ? { 'aria-disabled': true as const } : {})} onClick={() => !busy && onGive()} data-paid>
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger dk-paid" {...(busy || !ready ? { 'aria-disabled': true as const } : {})} onClick={give} data-paid>
           <Ico n="cash" />
           {dt('reopen.give_back_btn')} <Kbd k="Enter" />
         </button>
@@ -501,7 +547,8 @@ export interface WholeBill {
 
 /** ⚠️ 05 v1.0.48 QB-2 (R2-Q2): the hub's figure of a return (`return-preview`) — null while it is read or when it can't be */
 // ⚠️ 05 v1.0.50 S8: `{ credit_minor }` only — the money always goes back as cash
-export type ReturnPreviewFn = (lines: ReturnAsk['lines']) => Promise<{ credit_minor: number } | null>;
+// ⚠️ 12 v1.6 (owner D-22): + the delivery charge that comes back with the last food line (absent = none)
+export type ReturnPreviewFn = (lines: ReturnAsk['lines']) => Promise<{ credit_minor: number; delivery_charge_minor?: number; delivery_charge_elsewhere?: { invoice_ref: string } } | null>;
 
 /** ⚠️ 05 v1.0.61 QA8-16 (R8-16): the methods a bill was paid by, each by its full name (the desk's `modeName`, else the
  *  payment's own name through methodName), in order, joined " + "; null when it has no payment in */
@@ -677,6 +724,18 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
         <small>· {dt('ret.how_back')}</small>
         {money === null ? <span className="money">—</span> : <Money m={money} />}
       </div>
+      {/* ⚠️ 12 v1.6 (QA R3-24, owner D-22): the last food line of a delivery takes its charge back in the same give-back */}
+      {!everyReceipt && hub?.delivery_charge_minor !== undefined && (
+        <p className="muted" data-ret-charge="">
+          {fill(t('billing.desk.ret_charge'), { amount: moneyText(hub.delivery_charge_minor) })}
+        </p>
+      )}
+      {/* ⚠️ 12 v1.6 (owner D-26 "B"): the charge is on another receipt — return it there (no money moves here) */}
+      {!everyReceipt && hub?.delivery_charge_elsewhere !== undefined && (
+        <p className="muted" data-ret-charge-elsewhere="">
+          {fill(t('billing.desk.ret_charge_elsewhere'), { ref: hub.delivery_charge_elsewhere.invoice_ref })}
+        </p>
+      )}
       {err !== null && (
         <div className="dk-why dk-why--danger">
           <Ico n="warn" />
@@ -688,11 +747,117 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
   );
 }
 
+/** ⚠️ 05 v1.0.103 D-10: "Paid by Card · Rs 1,040" — each mode's money in on the bill, by its full name, in the order
+ *  taken, " + " between modes; null when it has no payment in */
+export function paidByAmounts(bill: DeskBill, modes: readonly PaymentModeRow[]): string | null {
+  const by = new Map<string, { name: string; minor: number }>();
+  for (const p of bill.splits.flatMap((s) => s.payments)) {
+    if (p.direction !== 'in') continue;
+    const m = modes.find((x) => x.mode_id === p.mode_id);
+    const name = methodName(m ?? { mode_id: p.mode_id, name: p.mode_name });
+    const had = by.get(name);
+    by.set(name, { name, minor: (had?.minor ?? 0) + p.amount_minor });
+  }
+  if (by.size === 0) return null;
+  return fill(t('billing.desk.paid_by'), { modes: [...by.values()].map((x) => `${x.name} · ${money(x.minor)}`).join(' + ') });
+}
+
+/** ⚠️ 05 v1.0.103 D-10: the give-back's mode — every active mode, nothing picked until the cashier picks one */
+export interface RefundPick {
+  modes: readonly PaymentModeRow[];
+  mode_id: string | null;
+  reference: string;
+  onPick: (mode_id: string) => void;
+  onReference: (v: string) => void;
+}
+
+/** ⚠️ 05 v1.0.103 D-10 / D-14: the picked mode's give-back is ready — a mode picked (no default), its code passes */
+export function refundPickReady(refund: RefundPick): boolean {
+  return refundReady(refund.modes.find((m) => m.mode_id === refund.mode_id) ?? null, refund.reference);
+}
+
+/**
+ * ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21) and D-14 (owner D-14, 2026-12-21, the reopened bill's give-back): how the
+ * bill was paid, a chip per active mode (none picked), then the picked mode's amount — the notes for cash, the card
+ * machine's code (referenceOk) or a wallet's reference. Enter in the code box gives it back.
+ */
+function RefundBy({ bill, refund, amount, onEnter }: { bill: DeskBill; refund: RefundPick; amount: number; onEnter: () => void }) {
+  const picked = refund.modes.find((m) => m.mode_id === refund.mode_id) ?? null;
+  const box = picked === null ? null : refundRefBox(picked);
+  const codeBad = box === 'card' && refund.reference.trim() !== '' && !refundReady(picked, refund.reference);
+  const paidBy = paidByAmounts(bill, refund.modes);
+  return (
+    <>
+      {/* ⚠️ 05 v1.0.103 D-10 (1): how the bill was paid */}
+      {paidBy !== null && (
+        <div className="dk-kv" data-paid-by="">
+          {paidBy}
+        </div>
+      )}
+      {/* ⚠️ 05 v1.0.103 D-10 (2): the cashier / manager picks the mode — none picked by default */}
+      {/* ⚠️ 05 v1.0.103 D-10b (4) (QA R3-08 leftover (a)): the desk's dk-reasons buttons, the picked one `is-sel` — the
+          card-method picker's selected look (a bare tk-chip showed no pick) */}
+      <div className="dk-fld" role="group" aria-label={t('billing.desk.refund_by')} data-refund-modes="">
+        <label>{t('billing.desk.refund_by')}</label>
+        <div className={`dk-reasons${refund.modes.length === 2 ? ' dk-reasons--2' : ' dk-reasons--3'}`}>
+          {refund.modes.map((m) => (
+            <button key={m.mode_id} type="button" className={refund.mode_id === m.mode_id ? 'is-sel' : ''} aria-pressed={refund.mode_id === m.mode_id} data-refund-mode={m.mode_id} onClick={() => refund.onPick(m.mode_id)}>
+              {methodName(m)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {picked === null ? (
+        <div className="dk-why" data-refund-pick="">
+          {t('billing.desk.refund_pick')}
+        </div>
+      ) : (
+        <div className="dk-fld dk-refund" data-refund={picked.mode_id}>
+          <b>
+            {picked.kind === 'cash' ? (
+              <TText k="billing.desk.refund_cash" v={{ amount: <Rs m={amount} /> }} />
+            ) : (
+              <>
+                {methodName(picked)} <Rs m={amount} />
+              </>
+            )}
+          </b>
+          {picked.kind === 'cash' && <Notes minor={amount} />}
+          {/* ⚠️ 05 v1.0.103 D-10 (4): a card refund asks the card machine's code, as a card payment (referenceOk) */}
+          {box !== null && (
+            <label className="dk-ref-in">
+              <span>{box === 'card' ? dt('card.code') : dt('qr.ref')}</span>
+              <input
+                type="text"
+                dir="ltr"
+                autoComplete="off"
+                maxLength={60}
+                value={refund.reference}
+                data-refund-ref={box}
+                aria-invalid={codeBad || undefined}
+                onChange={(e) => refund.onReference(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') onEnter();
+                }}
+              />
+              {box === 'card' && <small className={codeBad ? 'dk-why dk-why--danger' : 'muted'}>{dt('card.code_hint')}</small>}
+            </label>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 /** ReturnGiveBack: approved — give the money back, the credit note prints */
-export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill: DeskBill; ret: FlowReturn; clock: (ms: number) => string; busy: boolean; err: ReactNode | null; onGive: () => void }) {
-  // ⚠️ 05 v1.0.50 S8 (replaces QB-2's refund by mode): the hub's one figure, given back in cash from this drawer
+const NO_PICK: RefundPick = { modes: [], mode_id: null, reference: '', onPick: () => undefined, onReference: () => undefined };
+
+export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive, refund = NO_PICK }: { bill: DeskBill; ret: FlowReturn; clock: (ms: number) => string; busy: boolean; err: ReactNode | null; onGive: () => void; refund?: RefundPick }) {
+  // ⚠️ 05 v1.0.50 S8: the hub's one figure. ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21; replaces S8's cash only): given
+  // back by the mode the cashier picks (no default); a card asks the machine's code, a wallet its reference
+  const ready = refundPickReady(refund);
   const give = () => {
-    if (!busy) onGive();
+    if (!busy && ready) onGive();
   };
   const paid = bill.splits.flatMap((s) => s.payments).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
   // ⚠️ 05 v1.0.46 DU-42: an older hub's return names no lines; with one return on the bill, its lines are the returned
@@ -736,12 +901,7 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill:
             <span>{t('billing.desk.credit_issued_give')}</span>
             <Money m={ret.credit_minor} />
           </div>
-          <div className="dk-fld dk-refund" data-refund="cash">
-            <b>
-              <TText k="billing.desk.refund_cash" v={{ amount: <Rs m={ret.credit_minor} /> }} />
-            </b>
-            <Notes minor={ret.credit_minor} />
-          </div>
+          <RefundBy bill={bill} refund={refund} amount={ret.credit_minor} onEnter={give} />
           <Facts
             rows={[
               [
@@ -759,7 +919,7 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill:
         </>
       }
       foot={
-        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger dk-paid" {...(busy ? { 'aria-disabled': true as const } : {})} onClick={give} data-paid>
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger dk-paid" {...(busy || !ready ? { 'aria-disabled': true as const } : {})} onClick={give} data-paid>
           <Ico n="cash" />
           <DtText k="ret.give_btn" v={{ n: <Rs m={ret.credit_minor} /> }} /> <Kbd k="Enter" />
         </button>

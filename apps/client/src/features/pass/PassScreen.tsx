@@ -536,7 +536,7 @@ export function PassScreen() {
     // never "Token 5 handed to customer" while the Beef Nihari stays on the Pass
     const cnt = bag.orders.map(doneCount).reduce((a, x) => ({ n: a.n + x.n, all: a.all + x.all }), { n: 0, all: 0 });
     const ident = part && cnt.n < cnt.all ? fill(t('pass.ident_part'), { identifier: customerIdent(o), n: String(cnt.n), all: String(cnt.all) }) : customerIdent(o);
-    const r = await customer.tap(bag.orders, type, ident, part);
+    const r = await customer.tap(bag.orders, type === 'delivery' ? 'takeaway' : type, ident, part); // D-5: the counter steps as before
     flag(`c:${bag.key}`, false);
     if (r.kind === 'refused') setMsg(bag.key, { text: r.text, tone: 'warn' });
     else if (r.kind === 'offline') setMsg(bag.key, { text: t('pass.offline_counter'), tone: 'warn' });
@@ -606,6 +606,11 @@ export function PassScreen() {
               const state = bagState(bag, nowMs).state;
               const type = orderTypeOf(o);
               const counter = type !== 'dine_in';
+              // ⚠️ 12 v1.6 (QA round 2, bugs 29, 32; 12 P-2 + DR-8, 03b v1.0.49 P-2): a delivery bag keeps the takeaway bag
+              // steps (Bag ready, the Pass→staff Hand over) but has no counter customer: its PAID / NOT PAID / CASH AT DOOR
+              // mark (PassCard) never blocks, so no Due panel ("Pays at counter"), no Ask a manager and no "Handed to
+              // customer" — the rider's dispatch serves it (K-1)
+              const delivery = o.identifier.kind === 'delivery';
               // ⚠️ 03b v1.0.16 §3.4 (R3-M-5): a pickup card's Bag ready follows the whole-order summary
               const bagOk = bagPickupOk(bag, nowMs);
               const pending = bagPending(bag);
@@ -635,14 +640,14 @@ export function PassScreen() {
               }
               // ⚠️ 03b v1.0.17 §3.4: the bag's billing — every order paid or approved; ⚠️ 02b v1.0.27: one Due per BILL
               const each =
-                counter && canCustomer
+                counter && canCustomer && !delivery
                   ? bag.orders.map((x) => ({
                       order: x,
                       e: eligibilityOf(
                         billRead,
                         {
                           order_id: x.order_id,
-                          order_type: type,
+                          order_type: type === 'delivery' ? 'takeaway' : type, // D-5: eligibility as before
                           placed_at: x.placed_at,
                         },
                         unpaid.approvedDue(x.order_id),
@@ -665,7 +670,7 @@ export function PassScreen() {
               // a tap already in flight / its 5 s Undo: the button stays, off (it does not vanish under the finger)
               const custPending = bag.orders.some((x) => pendingCustomer.has(x.order_id)) || busy.has(`c:${key}`);
               const cust =
-                canCustomer && counter
+                canCustomer && counter && !delivery
                   ? customerButton({
                       up,
                       localDone: o.lines.every((l) => l.handed_over || l.stage === 'done'),

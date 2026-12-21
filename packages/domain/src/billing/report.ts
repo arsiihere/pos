@@ -49,6 +49,16 @@ export interface ReportInvoice {
    * older caller. A sale invoice a reopen's credit of the day names leaves the bills count and the average.
    */
   ref_invoice_id?: string | null;
+  /**
+   * ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2): Σ this invoice's delivery-charge lines (the branch's charge
+   * item), after discount; absent / 0 = none (R29 additive). Out of "Gross" / "Net sales (items)", its own line.
+   */
+  delivery_charge_minor?: number;
+  /**
+   * ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): a return's credit note — the approver of its return
+   * (`bill_returns.approver_staff_id`); absent / null = not a return's (a reopen's, a sale). R29 additive.
+   */
+  return_approver_staff_id?: string | null;
 }
 
 export interface ReportShiftRow {
@@ -102,6 +112,17 @@ export interface ReportInput {
    */
   unit_minor?: number;
   invoices: readonly ReportInvoice[];
+  /**
+   * ⚠️ Changed by 05 v1.0.101 (row FB-3): the authority adapter key the split is printed for — the branch's when its
+   * adapter ≠ none (after `switched_at`), else a sent invoice's snapshot key on that day. Absent = no split (older callers).
+   */
+  fiscal_authority?: string;
+  /**
+   * ⚠️ Changed by 05 v1.0.101 (row FB-10 Reports, FB-3): the day's `InvoiceFiscalizedLater` of invoices issued on an
+   * earlier business day (that day's Z already printed) — the sending day's third line "Sent later (earlier days)".
+   * Read only with `fiscal_authority`. Absent or empty = no line.
+   */
+  fiscal_sent_later?: ReadonlyArray<{ gross_minor: number; tax_minor: number }>;
   /** `shift_takings` rows of the day's shifts, with the mode name joined. */
   takings: ReadonlyArray<{ mode_id: string; mode_name: string; taken_by_staff_id: string; in_minor: number; out_minor: number; change_minor: number }>;
   /** 02b `LineComped` of the day. */
@@ -109,7 +130,8 @@ export interface ReportInput {
   /** 02b `LineCompRemoved` of the day. */
   comp_removals: ReadonlyArray<{ comp_minor: number }>;
   /** 04 `ItemVoided` of the day. */
-  voids: ReadonlyArray<{ disposition: string | null; units: number; refund_minor?: number | undefined; comp_voided_minor?: number | undefined }>;
+  /** ⚠️ 05 v1.0.103 D-19: `return_void` = a return's return-void (its alert is a `bill_returns` row's): out of `voids` */
+  voids: ReadonlyArray<{ disposition: string | null; units: number; refund_minor?: number | undefined; comp_voided_minor?: number | undefined; return_void?: boolean | undefined }>;
   /** ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive) */
   held_removed?: ReadonlyArray<{ amount_minor: number }>;
   /**
@@ -223,13 +245,27 @@ function forwardBills<K extends 'brought_bills' | 'carried_bills'>(key: K, rows:
   return { [key]: { count, amount_minor: int(rows.reduce((a, r) => a + r.amount_minor, 0), 'carried bills') } } as Partial<Record<K, ReportForwardBills>>;
 }
 
+/**
+ * ⚠️ 12 v1.6 (QA 2026-12-21, owner D-16 → R3-13): Σ the delivery-charge lines of the input's credit invoices (DZ-7's
+ * `delivery_charge_minor` on a credit note: a reopen's carries the charge line, a whole-bill return's too, a food-only
+ * return's none). The X adds it as `credits.delivery_charge_minor` so Today so far's "Delivery charges" is net, next to
+ * "Sales after returns" (a reopened bill's charge once, a refunded one out). Not in the Z (`ZReportIssued` unchanged).
+ */
+export function creditDeliveryChargeMinor(input: Pick<ReportInput, 'invoices'>): number {
+  return sum(input.invoices.filter((i) => i.series === 'credit').map((i) => i.delivery_charge_minor ?? 0), 'delivery_charge_minor');
+}
+
 export function buildReport(input: ReportInput, opts?: BuildReportOptions): ReportDocInput {
   const sales = input.invoices.filter((i) => i.series === 'sale');
   const credits = input.invoices.filter((i) => i.series === 'credit');
 
   // 05 v1.0.22 R-83 (1): every `sales` line (gross, discount, service charge, taxes, rounding, total) is over
   // sale-series invoices only; credits reduce the Z total separately (net_after_credits = Σ sale − Σ credit).
-  const gross = sum(sales.map((i) => i.subtotal_minor), 'subtotal_minor');
+  // ⚠️ 05 DZ-7 (owner D-4 2026-12-21, 12 v1.6 R-2): the delivery charges are their own line, never item sales — Gross
+  // and "Net sales (items)" are the items only, so Gross + Discounts = Net and Net + Delivery charges + service charge +
+  // tax + rounding = Total still hold (the charge line takes no discount, BL-1; an after-discount figure keeps both true)
+  const deliveryCharge = sum(sales.map((i) => i.delivery_charge_minor ?? 0), 'delivery_charge_minor');
+  const gross = int(sum(sales.map((i) => i.subtotal_minor), 'subtotal_minor') - deliveryCharge, 'gross');
   const salesTotal = sum(sales.map((i) => i.total_minor), 'total_minor');
 
   // 05 v1.0.22 R-83 (3): discounts from the sale invoices' `discount_minor`; method `approval` when the discount has an
@@ -328,8 +364,10 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
     const i = d === null ? -1 : (VOID_DISPOSITIONS as readonly string[]).indexOf(d);
     return d === null ? VOID_DISPOSITIONS.length + 1 : i === -1 ? VOID_DISPOSITIONS.length : i;
   };
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): a return's return-voids are not voids — the return is on its own
+  // Returns line (its comp given up stays in Voided comps)
   const voids = groupBy(
-    input.voids,
+    input.voids.filter((v) => v.return_void !== true),
     (v) => [dispositionRank(v.disposition), v.disposition ?? ''],
     () => ({ disposition: null as string | null, count: 0, value_minor: 0 }),
     (a, v) => {
@@ -377,6 +415,26 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
     acc.count += 1;
     acc.value_minor = int(acc.value_minor + c.total_minor, 'returns_by_reason');
   }
+
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the Returns line — the counted return credit notes (one return = one
+  // credit note), Σ their totals, by approver (ids, sorted); absent when none
+  const returnCredits = credits.filter((c) => c.return_approver_staff_id != null);
+  const returns =
+    returnCredits.length === 0
+      ? undefined
+      : {
+          count: returnCredits.length,
+          value_minor: sum(returnCredits.map((c) => c.total_minor), 'returns'),
+          approvers: groupBy(
+            returnCredits,
+            (c) => [c.return_approver_staff_id!],
+            () => ({ count: 0, value_minor: 0 }),
+            (a, c) => {
+              a.count += 1;
+              a.value_minor = int(a.value_minor + c.total_minor, 'returns approver');
+            },
+          ).map((g) => ({ approver_staff_id: String(g.key[0]), ...g.acc })),
+        };
 
   // 05 v1.0.22 R-83 (6): bills = distinct bills of the day's sale invoices; average = sales total / count,
   // rounded half up. 05 v1.0.22 R-83 (6), integrator call: a day with no bills has average 0 (no division by zero).
@@ -439,6 +497,34 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       },
     ).map((g) => ({ mode_name: String(g.key[0]), staff_id: String(g.key[2]), amount_minor: int(g.acc.amount_minor, 'forward') }));
 
+  // ⚠️ Changed by 05 v1.0.101 (row FB-3): sent = the outbox row is not `not_required` (fiscalized at close or sent
+  // later the same day, FB-10); a credit nets against the kind of its own row (H6-8: it follows its original)
+  const kind = () => ({ invoice_count: 0, gross_minor: 0, tax_minor: 0 });
+  const sent = kind();
+  const systemOnly = kind();
+  for (const i of input.invoices) {
+    const k = i.fiscal_state === 'not_required' ? systemOnly : sent;
+    const sign = i.series === 'credit' ? -1 : 1;
+    if (i.series === 'sale') k.invoice_count += 1;
+    k.gross_minor += sign * int(i.total_minor, 'total_minor');
+    k.tax_minor += sign * i.taxes.reduce((a, t) => a + int(t.tax_minor, 'tax_minor'), 0);
+  }
+  // the caller names the authority (FB-3: the day close does when the adapter ≠ none or a day's invoice was sent, from
+  // that invoice's snapshot); not named → no split, the X / Z byte-identical to v1.0.100
+  // ⚠️ 05 v1.0.101 FB-10 (Reports): an earlier day's invoice sent today — its own day's Z stays as it was (history)
+  const later = input.fiscal_sent_later ?? [];
+  const sentLater =
+    later.length === 0
+      ? {}
+      : {
+          sent_later: {
+            invoice_count: later.length,
+            gross_minor: later.reduce((a, l) => a + int(l.gross_minor, 'sent_later.gross_minor'), 0),
+            tax_minor: later.reduce((a, l) => a + int(l.tax_minor, 'sent_later.tax_minor'), 0),
+          },
+        };
+  const byFiscal = input.fiscal_authority === undefined ? {} : { by_fiscal: { authority: input.fiscal_authority.toUpperCase(), sent, system_only: systemOnly, ...sentLater } };
+
   const fiscal = { pending: 0, acked: 0, rejected: 0, not_required: 0 };
   for (const i of input.invoices) fiscal[i.fiscal_state] += 1;
 
@@ -453,10 +539,12 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       gross_minor: gross,
       discounts: { count: oneEach.length, value_minor: discountValue, by_reason: discountByReason, entries: discountEntries },
       service_charge_minor: sum(sales.map((i) => i.service_charge_minor), 'service_charge_minor'),
-      net_minor: int(gross - discountValue, 'net'), // §3.1: Net = Σ line bases − discount
+      net_minor: int(gross - discountValue, 'net'), // §3.1: Net = Σ line bases − discount (⚠️ DZ-7: the item lines)
+      ...(deliveryCharge === 0 ? {} : { delivery_charge_minor: deliveryCharge }), // ⚠️ 05 DZ-7: absent when none (R29)
       taxes,
       rounding_minor: sum(sales.map((i) => i.rounding_minor), 'rounding_minor'), // §6.26 (§25): its own line
       total_minor: salesTotal,
+      ...byFiscal,
     },
     credits: { count: credits.length, value_minor: creditValue, by_reason: creditByReason },
     net_after_credits_minor: int(salesTotal - creditValue, 'net_after_credits'), // B26: Z = Σ sale − Σ credit
@@ -480,6 +568,7 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
     },
     // ⚠️ 07 v0.9.1 §4.3 row 5 (05 patch, Y-4; R29 additive): absent when the day has no return credit
     ...(Object.keys(returnsByReason).length === 0 ? {} : { returns_by_reason: { ...returnsByReason } }),
+    ...(returns === undefined ? {} : { returns }), // ⚠️ 05 v1.0.103 D-19 (R29 additive)
     // ⚠️ 05 v1.0.41 DB-9 (owner R7): a drop to the safe is not an expense — its own "Cash to safe" line, never a petty row
     petty_cash: groupBy(
       input.petty.filter((p) => p.kind !== 'drop'),

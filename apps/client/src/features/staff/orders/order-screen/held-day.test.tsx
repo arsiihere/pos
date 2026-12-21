@@ -112,6 +112,8 @@ describe('[02b §8 Ordering screen] Hold, Held, day not started', () => {
     await flush();
     again.click(again.button('Discard'));
     await flush();
+    again.click(again.button('Throw away', again.container.querySelector('[data-held-discard-ask]')!)); // ⚠️ R-5: confirm first
+    await flush();
     expect(again.container.querySelectorAll('.ql')).toHaveLength(1);
     expect(await drafts.list('DV1', 'ST1')).toEqual([]);
     again.unmount();

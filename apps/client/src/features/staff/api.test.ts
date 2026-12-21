@@ -152,3 +152,32 @@ describe('[02b §3.12] command() failure modes (review #133)', () => {
     expect(r.calls).toHaveLength(0);
   });
 });
+
+// ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22): a page on an old build sends no command — refused on the device
+describe('[12 v1.6 D-18] reload first', () => {
+  it('while the page is stale command() answers CLIENT_RELOAD_REQUIRED (local, status 0) and sends nothing; sign-in, reads and sign-out still go', async () => {
+    const calls: string[] = [];
+    let stale = false;
+    const a = createStaffApi({
+      device: { token: 'DEV', id: 'D1', type: 'cashier_kiosk' },
+      meta: { tenantId: 'T', branchId: 'B', branchName: 'G', hubNowMs: 0, utcOffsetMs: 0 },
+      fetch: async (url) => {
+        calls.push(url);
+        if (url === '/auth/pin') return reply(200, { data: { session_token: 'TOK', session_id: 'SS', staff_id: 'ALI', display_name: 'Ali', role_ids: [], idle_ttl_ms: 1 } });
+        return reply(200, { data: { command_id: 'C', event_ids: [], result: { done: true } } });
+      },
+      onSignedOut: () => {},
+      reloadFirst: () => stale,
+    });
+    await a.signIn('ALI', '1234', false);
+    expect(await a.command('SubmitOrder', {})).toEqual({ ok: true, data: { done: true } });
+    stale = true;
+    const before = calls.length;
+    expect(await a.command('SubmitOrder', {})).toEqual({ ok: false, error: { kind: 'api', status: 0, code: 'CLIENT_RELOAD_REQUIRED', details: { local: true } } });
+    expect(await a.command('AddPayment', {}, { commandId: 'E1', sessionToken: 'TOK', actorId: 'ALI' })).toMatchObject({ ok: false, error: { code: 'CLIENT_RELOAD_REQUIRED' } });
+    expect(calls.length).toBe(before);
+    await a.query('/queries/table-map');
+    await a.signOut();
+    expect(calls.slice(before)).toEqual(['/queries/table-map', '/auth/logout']);
+  });
+});

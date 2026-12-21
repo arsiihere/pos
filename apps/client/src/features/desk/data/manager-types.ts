@@ -1,4 +1,6 @@
+import type { ReportDeliveryOpen } from '@pos/domain';
 import type { HubResult } from '../../../api/hub-admin';
+import type { MessageKey } from '../../../i18n/en';
 import type { BackupStatusView, CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, KitchenOrderRow, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
 
@@ -80,8 +82,14 @@ export interface TodayView {
   advances: { value_minor: number };
   /** ⚠️ 05 v1.0.61 QA8-25: money given back on returns today (absent = a fixture without it) */
   given_back?: { value_minor: number };
+  /** ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the day's returns — count, amount refunded, the approving managers' names; absent = none */
+  returns?: { count: number; value_minor: number; approvers: string[] };
   /** ⚠️ 05 v1.0.61 QA8-25: the day's drops to the safe (absent = a fixture without it) */
   cash_to_safe?: { count: number; value_minor: number };
+  /** ⚠️ 12 v1.6 (QA, owner D-16): the day's delivery charges (05 DZ-7 `sales.delivery_charge_minor`); absent = none */
+  delivery_charge_minor?: number;
+  /** ⚠️ 12 v1.6 (QA, R3-19 (3)): the X's Riders, each with the paper's non-zero lines (05 DZ-4); absent = none */
+  riders?: Array<{ name: string; lines: Array<{ key: MessageKey; minor: number }>; trips: number; delivered: number; came_back: number }>;
   shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null; /** ⚠️ 05 v1.0.54 R5-39: its own line */ not_received_minor?: number }>;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): `not_required` = invoices PRA does not need ("Not needed", never "sending…") */
   fiscal: { acked: number; pending: number; rejected: number; not_required: number };
@@ -166,6 +174,10 @@ export interface DayCheck {
   held?: Array<{ identifier: string; lines: Array<{ name: string; units: number; /** ⚠️ 05 v1.0.94 D7G-1 */ sale_unit?: string | null; quantity?: number | null }> }>;
   /** ⚠️ 05 v1.0.76 QA17-19: the kitchen still working (the X's `kitchen_open`); absent = none / an older hub */
   kitchen?: { unfired_paid: KitchenOrderRow[]; cooking: KitchenOrderRow[]; waiting: KitchenOrderRow[]; late: KitchenOrderRow[] };
+  /** ⚠️ 05 v1.0.102 DZ-3: the delivery warnings (the X's `delivery_open`); absent = none / an older hub */
+  delivery?: ReportDeliveryOpen;
+  /** ⚠️ 05 v1.0.102 DZ-3: the riders' names for those rows (the X's `staff_names`) */
+  riderNames?: Readonly<Record<string, string>>;
   /** ⚠️ 05 v1.0.50 S1 (DB-28): one row per card METHOD (a blocker until typed, while the branch's card check is on) */
   card: CardSettlementRow[];
   /** DB-4: unverified + flagged wallet payments (warn, never block) */
@@ -221,7 +233,7 @@ export interface ManagerData {
   /** G-5 */
   dayCheck(): Promise<HubResult<DayCheck>>;
   /** ⚠️ 05 v1.0.50 S1 / DB-28: per card method (a non-zero difference needs `note`: 400 VALIDATION_FAILED { field: 'note' }) */
-  recordCardSettlement(p: { mode_id: string; typed_total_minor: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
+  recordCardSettlement(p: { mode_id: string; typed_total_minor: number; typed_refunds_minor?: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
   carryOver(p: { order_ids: string[]; reason_code: string; note?: string }): Promise<HubResult<{ order_ids: string[] }>>;
   /** 01a §6.18b; 409 DAY_CLOSE_BLOCKED = a guard the check did not show (the hub's guard order) */
   closeDay(): Promise<HubResult<CloseBusinessDayResult>>;

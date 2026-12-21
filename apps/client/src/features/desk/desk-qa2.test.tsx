@@ -247,17 +247,22 @@ describe('[05 v1.0.48 QB-12, R2-7; 05 v1.0.50 S8] returns: one number (the hub�
     data.recordReturnRefund = async (p) => (sent.push(p), real(p));
     await openPaid();
     expect($('.dk-pay .tk-change--short')!.textContent).toBe('Credit note issued · give backRs 4,808');
+    // ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21): no forced default — the cashier picks Cash first
+    m.click($('[data-refund-mode="cash"]'));
+    await flush(4);
     expect($$('.dk-pay [data-refund]').map((x) => x.querySelector('b')!.textContent)).toEqual(['Cash Rs 4,808']);
     expect($('.dk-pay input[data-ref-mode]')).toBeNull();
     m.click($('.dk-paid'));
     await flush(12);
-    expect(sent).toEqual([{ return_id: 'ret-1' }]);
+    expect(sent).toEqual([{ return_id: 'ret-1', mode_id: 'cash' }]); // ⚠️ 05 v1.0.103 D-10: + the mode picked
   });
 
   it('a refused refund never says "Not paid — nothing was taken": the credit note stays, the refund is not recorded yet', async () => {
     const data = await flowsDesk('returned');
     data.recordReturnRefund = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: {} } });
     await openPaid();
+    m.click($('[data-refund-mode="cash"]')); // ⚠️ 05 v1.0.103 D-10: the mode is picked first (no default)
+    await flush(4);
     await press('Enter');
     await flush(10);
     const said = $('.dk-pay [role="alert"]')!.textContent!;
@@ -334,7 +339,7 @@ describe('[05 v1.0.48 QB-9, R2-11 R2-21] one PRA status everywhere; offline Paid
     const close = data.closeSplit.bind(data);
     data.closeSplit = async (x) => {
       const r = await close(x);
-      return r.ok && 'invoice_ref' in r.data ? { ok: true, data: { ...r.data, fiscal_state: 'not_required' } } : r;
+      return r.ok && 'invoice_ref' in r.data ? { ok: true, data: { ...r.data, fiscal_state: 'not_required' as const } } : r;
     };
     // ⚠️ 05 v1.0.57 P3 (R6-4): the done screen re-reads the closed bill — the hub's bill says the same of its invoice
     const read = data.bill.bind(data);

@@ -1,0 +1,23 @@
+# Rider slip · COD with name, by-time, charge line, rider and bag, tender, note · 32 columns · gutter: B=bold, size WxH, I=inverse
+     +--------------------------------+
+ B22I|▓▓▓▓ＤＥＬＩＶＥＲＹ▓▓Ｄ１２▓▓▓▓|
+ B...|LAKE CITY                2:30 PM|
+ B...|Ahmed Raza            by 2:55 PM|
+ B...|House 5, Street 2, Block C      |
+ ....|Landmark: Near the mosque       |
+ B...|Phone: 0300 1234567             |
+ B...|Rider Asad - bag 1 of 3         |
+ ....|================================|
+ B...|2 x CHICKEN BIRYANI             |
+ B...|1 x ZARDA                       |
+ B...|1 x DELIVERY CHARGE             |
+ ....|================================|
+ B..I|▓▓▓▓▓▓▓▓▓▓▓▓COLLECT▓▓▓▓▓▓▓▓▓▓▓▓▓|
+ B12.|Rs 1,740                        |
+ B...|THEY GIVE Rs 2,000 - BRING      |
+ B...|CHANGE Rs 260                   |
+ ....|--------------------------------|
+ B...|NOTE: Gate 2, do not ring the   |
+ B...|bell                            |
+     +--------------------------------+
+     ✂ cut (GS V 66 0)

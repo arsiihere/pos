@@ -494,3 +494,64 @@ describe('[05 v1.0.43 DU-25] PhoneToVerify: the manager ticks wallet payments on
     expect(txt('.ph-b > .ph-card:first-child .ph-acts button')).toEqual(['نہیں ملا', 'مل گیا']);
   });
 });
+
+describe('[12 v1.6 S-7, D-1 b; 01d v1.3.44; frame ApprovePin] rider_short on the phone: owes it / a loss / reject', () => {
+  const short = (): RequestView =>
+    ({
+      alert_id: 'AL-SHORT',
+      kind: 'rider_short',
+      family: 'request',
+      set: 'answerer',
+      raised_at: Date.UTC(2026, 11, 20, 9, 7),
+      lock: { table_code: null, point_code: null, requester_name: 'Sana', device_name: 'Counter 1', kind_label_key: 'alert.rider_short.lock' },
+      card: { table_code: null, point_code: null, requester_name: 'Sana', device_name: 'Counter 1', kind_label_key: 'alert.rider_short.card', details: { identifier: 'Bilal', amount: 20_000, counted_minor: 480_000, expected_minor: 500_000, reason: 'change_given' } },
+      answers: ['approve', 'reject'],
+      needs_pin: 'always',
+      can_answer: true,
+      seen_by_me: false,
+      from_business_day: null,
+      state: 'open',
+      close_reason: null,
+      decision: null,
+      by_name: null,
+    }) as unknown as RequestView;
+  const open = async () => {
+    const fx = createPhoneFake({ requests: [phoneRequestOf(short())] });
+    m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
+    await flush(2);
+    return fx;
+  };
+  const pin = async () => {
+    await flush(2);
+    await keys('1', '2', '3', '4');
+    m.click($('.dk-u4-pinok'));
+    await flush(8);
+  };
+
+  it('three answers: Say no, Approve as a loss, Bilal owes it (no plain Approve)', async () => {
+    await open();
+    expect(txt('.ph-b > .ph-card:first-child .ph-acts button')).toEqual(['Say no', 'Approve as a loss', 'Bilal owes it']);
+  });
+
+  it('"Bilal owes it" + PIN sends approve with book_as_owed true', async () => {
+    const fx = await open();
+    m.click($('[data-short-owed]'));
+    await pin();
+    expect(fx.answers()).toEqual([{ alert_id: 'AL-SHORT', decision: 'approve', pin: true, decision_values: { book_as_owed: true } }]);
+  });
+
+  it('"Approve as a loss" + PIN sends book_as_owed false', async () => {
+    const fx = await open();
+    m.click($('[data-short-loss]'));
+    await pin();
+    expect(fx.answers()).toEqual([{ alert_id: 'AL-SHORT', decision: 'approve', pin: true, decision_values: { book_as_owed: false } }]);
+  });
+
+  it('Say no + PIN sends reject with no values', async () => {
+    const fx = await open();
+    m.click(m.button('Say no'));
+    await pin();
+    expect(fx.answers()).toEqual([{ alert_id: 'AL-SHORT', decision: 'reject', pin: true }]);
+    expect(fx.answers()[0]).not.toHaveProperty('decision_values');
+  });
+});

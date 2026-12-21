@@ -129,7 +129,9 @@ beforeAll(async () => {
   // ⚠️ 08c A-1, A-2 (01a v2.16): to 0028, as the builder reads branch_engine_settings.comp_reason_chip_kinds and meal_people
   // [08d cl1] G-3: the builder reads 0029 columns
   // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a A-4): to 0031, as the builder reads dish_late_pct, pass_vibrate, pass_sound
-  ({ pool } = await scratchDatabaseAt(31));
+  // ⚠️ 12 v1.3 B-1: to 0035 (was 0034), as seed-tenant now writes the Rider role (default_key 'rider', widened CHECK)
+  // ⚠️ 12 v1.3 A-1: to 0036 (was 0035), as the builder reads the delivery tables
+  ({ pool } = await scratchDatabaseAt(36));
   app = buildCloudServer({ pool, env, clock, ids: seedIds('A'), secrets: testSecrets(), release: '0.0.0' });
   await app.ready();
   pk = await tenant('PKR', 'pk');

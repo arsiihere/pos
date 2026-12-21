@@ -49,8 +49,8 @@ export const KDS_PASS_EVENT_TYPES = ['ReadyToServe', 'ReadyToServeUndone', 'Hand
  */
 export const KDS_COUNTER_EVENT_TYPES = ['ReadyToServe', 'ReadyToServeUndone', 'Handover'] as const;
 
-/** §6.17: the 05a screen a counter device shows for the order type (takeaway / parking); null for dine-in, delivery. */
-const COUNTER_SCREEN: Readonly<Record<string, 'takeaway' | 'parking'>> = { takeaway: 'takeaway', parking: 'parking' };
+/** §6.17: the 05a screen a counter device shows for the order type (takeaway / parking / ⚠️ 12 v1.4 K-1 delivery); null for dine-in. */
+const COUNTER_SCREEN: Readonly<Record<string, 'takeaway' | 'parking' | 'delivery'>> = { takeaway: 'takeaway', parking: 'parking', delivery: 'delivery' };
 
 interface LineFacts {
   station_id: string;

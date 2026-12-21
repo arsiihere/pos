@@ -54,6 +54,7 @@ const ORDER_FRAMES: ReadonlySet<string> = new Set([
   'OrdersBilled',
   'OrdersUnbilled',
   'LineWeightSet',
+  'LinePriceSet', // ⚠️ 12 v1.4 (02b row Q-1 (f)): a delivery charge re-priced
   'OrderContactSet',
   'LineComped',
   'LineCompRemoved',

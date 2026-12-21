@@ -31,3 +31,18 @@ describe('[02b v1.0.37 SH-3] the routes whose screen fills the context slot (bui
     for (const p of ['/tables', '/orders', '/pass', '/inbox', '/audit', '/devices']) expect(fillsContext(p, screenOfPath(p)), p).toBe(false);
   });
 });
+
+// ⚠️ 12 v1.4 §8, §11 task 11 (05a v1.0.15 row S-1): the Delivery screen is built, so its tab shows for a person who
+// may read the board (Q1: `take-order` or `dispatch-delivery`, allowed); a Cook sees none. `/delivery` is its route and
+// fills the context slot ("Delivery board · 19 open · 4 late").
+describe('[12 §8 task 11, 05a S-1] the Delivery tab', () => {
+  it('shown with take-order or dispatch-delivery, hidden without both', () => {
+    expect(visibleScreens(['delivery'], as('take-order'))).toEqual(['delivery']);
+    expect(visibleScreens(['delivery'], as('dispatch-delivery'))).toEqual(['delivery']);
+    expect(visibleScreens(['delivery'], as('run-pass', 'deliver-orders'))).toEqual([]);
+  });
+  it('/delivery is the Delivery screen and fills the context slot', () => {
+    expect(screenOfPath('/delivery')).toBe('delivery');
+    expect(fillsContext('/delivery', 'delivery')).toBe(true);
+  });
+});

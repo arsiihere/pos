@@ -17,7 +17,8 @@ import type { PreCommit, Writer } from '../engine-host/writer.js';
 import { HAND_OVER_UNPAID_KIND } from './line-change.js';
 
 /** 02b / 04 order-stream events that change what a key bill asks (stream id = the order id). */
-const MONEY_LINE_EVENTS: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 'LineWeightSet', 'LineComped', 'OrderLinesAdded']);
+// ⚠️ 12 v1.4 (02b row Q-1 (f)): + LinePriceSet
+const MONEY_LINE_EVENTS: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 'LineWeightSet', 'LinePriceSet', 'LineComped', 'OrderLinesAdded']);
 
 /** The orders whose money the transaction changed (0 statements). A first order of a key is no change of a bill. */
 export function lineMoneyTouched(appended: readonly PosEvent[]): string[] {

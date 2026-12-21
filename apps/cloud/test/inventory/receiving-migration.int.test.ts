@@ -54,6 +54,9 @@ async function refused(constraint: string, sql: string, params: unknown[] = []):
 
 beforeAll(async () => {
   ({ pool } = await scratchDatabaseAt(28));
+  // ⚠️ 12 v1.3 B-1 (0034): seed-tenant writes the Rider role; widen the default_key CHECK as 0034 does, so the seed
+  // runs on this 0028 database (the Rider role holds none of the keys tested here)
+  await pool.query(`ALTER TABLE roles DROP CONSTRAINT roles_default_key_check; ALTER TABLE roles ADD CONSTRAINT roles_default_key_check CHECK (default_key IN ('owner','manager','cashier','order_taker','waiter','cook','pass','rider'))`);
   const ids = testIdGen();
   const ctx = new SystemContext(pool);
   const seed = async (n: number): Promise<string> =>
@@ -137,6 +140,9 @@ describe('[08d #31] cloud migration 0029_inventory_receiving.sql on an 08b-era d
       [tenants.full]: preDirectory[tenants.full]! + 1,
       [tenants.archived]: preDirectory[tenants.archived]! + 1,
       [tenants.partial]: preDirectory[tenants.partial]! + 1, // once, though it gained only some of the keys
+      // ⚠️ 12 v1.3 B-1: the whole folder runs; 0034 gives the hand-made tenant (no seed) its Rider role → + 1; the seeded
+      // tenants already have it from seed-tenant
+      [tenants.custom]: preDirectory[tenants.custom]! + 1,
     });
     // 0029 bumps every branch once; the whole folder runs, and 0031 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more;
     // 0032 (01a v2.19 CR-1, QA28-3) bumps every branch once more → + 3.

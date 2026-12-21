@@ -89,8 +89,39 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   bill_taken_over: { group: 'bills_payments', tone: 'warn', icon: 'user' }, // ⚠️ 05 v1.0.50 S2
   held_removed: { group: 'bills_payments', tone: 'warn', icon: 'trashx' }, // ⚠️ 05 v1.0.72 QA14-12
   owner_sync_reset: { group: 'screens_pins', tone: 'info', icon: 'tablet' }, // 07 v0.9.1 §5.2: subject the hub device
+  // ⚠️ 13 v1.0 row AU-1 (04 v1.0.12): customers
+  customer_blacklisted: { group: 'orders_tables', tone: 'danger', icon: 'shield' },
+  customer_blacklist_lifted: { group: 'orders_tables', tone: 'ok', icon: 'undo' },
+  customer_phone_removed: { group: 'orders_tables', tone: 'warn', icon: 'trashx' },
+  customer_name_changed: { group: 'orders_tables', tone: 'info', icon: 'user' },
+  customer_address_changed: { group: 'orders_tables', tone: 'info', icon: 'list' },
+  customer_address_removed: { group: 'orders_tables', tone: 'warn', icon: 'trashx' },
+  customer_archived: { group: 'orders_tables', tone: 'warn', icon: 'box' },
+  // ⚠️ 12 v1.3 row AU-1 (04 v1.0.12): delivery
+  delivery_came_back: { group: 'orders_tables', tone: 'warn', icon: 'undo' },
+  delivery_address_changed: { group: 'orders_tables', tone: 'info', icon: 'list' },
+  delivery_marked_by_desk: { group: 'orders_tables', tone: 'info', icon: 'tablet' },
+  rider_settled: { group: 'bills_payments', tone: 'ok', icon: 'box' },
+  rider_short_booked: { group: 'bills_payments', tone: 'warn', icon: 'user' },
+  rider_short_repaid: { group: 'bills_payments', tone: 'ok', icon: 'undo' },
+  rider_short_written_off: { group: 'bills_payments', tone: 'warn', icon: 'trashx' },
+  delivery_charge_set: { group: 'bills_payments', tone: 'info', icon: 'list' },
+  blacklisted_cod_requested: { group: 'orders_tables', tone: 'warn', icon: 'shield' },
+  blacklisted_cod_answered: { group: 'orders_tables', tone: 'info', icon: 'shield' },
+  // ⚠️ 12 v1.5 (04 v1.0.13): the design round
+  delivery_area_paused: { group: 'orders_tables', tone: 'warn', icon: 'shield' },
+  delivery_area_resumed: { group: 'orders_tables', tone: 'ok', icon: 'shield' },
+  rider_slip_reprinted: { group: 'orders_tables', tone: 'info', icon: 'list' },
+  delivery_pay_plan_changed: { group: 'bills_payments', tone: 'info', icon: 'list' },
+  rider_marked_in: { group: 'orders_tables', tone: 'info', icon: 'user' },
+  rider_marked_out: { group: 'orders_tables', tone: 'info', icon: 'user' },
+  blacklist_requested: { group: 'orders_tables', tone: 'warn', icon: 'shield' },
+  blacklist_request_answered: { group: 'orders_tables', tone: 'info', icon: 'shield' },
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
+  // ⚠️ 05 v1.0.101 FB-6
+  bill_closed_system_only: { group: 'bills_payments', tone: 'warn', icon: 'list' },
+  invoice_fiscalized_later: { group: 'bills_payments', tone: 'info', icon: 'list' }, // ⚠️ 05 v1.0.101 FB-10
   bill_reopened: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
   invoice_credited: { group: 'bills_payments', tone: 'danger', icon: 'undo' },
   fiscal_rejected: { group: 'bills_payments', tone: 'danger', icon: 'x' },

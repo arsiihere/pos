@@ -17,12 +17,17 @@ export interface Handover {
   payload: MarkServedPayload;
 }
 
-export interface Handovers {
-  start(h: Handover): void;
+/**
+ * ⚠️ 12 v1.4 §8 Board (GAPS-board G-B16, client-only): the hand-over's delay, for any command with an id — the
+ * delivery board's Send waits UNDO_MS the same way ("Asad goes with D16 D18 D20 · Undo"). `Handovers` is this with
+ * a Handover.
+ */
+export interface Delayed<T extends { id: string }> {
+  start(h: T): void;
   /** Undo: drop it unsent; false when it was already sent */
   undo(id: string): boolean;
-  pending(): Handover[];
-  /** send every waiting hand-over now */
+  pending(): T[];
+  /** send every waiting one now */
   flush(): void;
   subscribe(listener: () => void): () => void;
   version(): number;
@@ -30,11 +35,24 @@ export interface Handovers {
   attach(): () => void;
 }
 
-export function createHandovers(o: { send(h: Handover): void; delayMs?: number; target?: Pick<Window, 'addEventListener' | 'removeEventListener'>; doc?: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'> }): Handovers {
+export type Handovers = Delayed<Handover>;
+
+export interface DelayedOptions<T> {
+  send(h: T): void;
+  delayMs?: number;
+  target?: Pick<Window, 'addEventListener' | 'removeEventListener'>;
+  doc?: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>;
+}
+
+export function createHandovers(o: DelayedOptions<Handover>): Handovers {
+  return createDelayed<Handover>(o);
+}
+
+export function createDelayed<T extends { id: string }>(o: DelayedOptions<T>): Delayed<T> {
   const delay = o.delayMs ?? UNDO_MS;
   const win = o.target ?? window;
   const doc = o.doc ?? document;
-  const waiting = new Map<string, { h: Handover; timer: ReturnType<typeof setTimeout> }>();
+  const waiting = new Map<string, { h: T; timer: ReturnType<typeof setTimeout> }>();
   const listeners = new Set<() => void>();
   let v = 0;
   const changed = () => {

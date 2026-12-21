@@ -320,6 +320,8 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       // a reopened bill paid more than its new total: give back (§3.10 pay-out)
       if (!b.closed && paid > s.totals.cash.total_minor && s.dues !== undefined) {
         s.dues = { ...s.dues, cash_refund_due_minor: paid - s.totals.cash.total_minor, card_refund_due_minor: Math.max(0, paid - s.totals.digital.total_minor) };
+        // ⚠️ 05 v1.0.103 D-14: any rated mode may give the whole difference back (the hub's dues_by_mode)
+        s.dues_by_mode = FIXTURE_MODES.map((m) => ({ mode_id: m.mode_id, due_minor: 0, refund_due_minor: paid - s.totals.cash.total_minor }));
         s.balance_minor = 0;
       }
       // FIXTURE DB-2 (4): payments in both classes — each mode's due on the base still owed, at that mode's rate
@@ -447,10 +449,14 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       if (p.direction === 'out') {
         // §3.10 pay-out of a reopened bill that now costs less
         const v = view(b);
-        const due = v.splits[0]?.dues?.cash_refund_due_minor ?? 0;
+        // ⚠️ 05 v1.0.103 D-14: the picked mode's refund due; a card / wallet asks its reference (DB-3)
+        const due = v.splits[0]?.dues_by_mode?.find((d) => d.mode_id === p.mode_id)?.refund_due_minor ?? 0;
         if (p.expected_due_minor !== due) return fail(409, 'BILL_DUE_CHANGED', { due_minor: due });
+        const mode = FIXTURE_MODES.find((m) => m.mode_id === p.mode_id);
+        if (mode?.reference_required && (p.reference ?? '').trim() === '') return fail(422, 'PAYMENT_REFERENCE_REQUIRED');
         const pay = I.payment(b, p.mode_id, p.amount_minor, null, ME.name, now());
         pay.direction = 'out';
+        pay.reference = p.reference === undefined ? null : p.reference.trim().toUpperCase();
         b.payments.push(pay);
         paymentAt.set(pay.payment_id, now());
         const after = view(b);
@@ -661,13 +667,15 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         const r = (returns.get(b.bill_id) ?? []).find((x) => x.return_id === p.return_id);
         if (r === undefined) continue;
         if (r.refunded) return fail(409, 'RETURN_REFUNDED');
-        // ⚠️ 05 v1.0.50 S8: one cash payment out of the credit (no references)
+        // ⚠️ 05 v1.0.50 S8: one payment out of the credit. ⚠️ 05 v1.0.103 D-10: on the mode picked (absent = cash)
+        const mode_id = p.mode_id ?? 'cash';
+        if (!FIXTURE_MODES.some((m) => m.mode_id === mode_id)) return fail(404, 'PAYMENT_MODE_NOT_FOUND');
         r.refunded = true;
-        const pay = I.payment(b, 'cash', r.credit_minor, null, ME.name, now());
+        const pay = I.payment(b, mode_id, r.credit_minor, null, ME.name, now());
         pay.direction = 'out';
         b.payments.push(pay);
         paymentAt.set(pay.payment_id, now());
-        return ok({ return_id: r.return_id, refunds: [{ mode_id: 'cash', amount_minor: r.credit_minor }] });
+        return ok({ return_id: r.return_id, refunds: [{ mode_id, amount_minor: r.credit_minor }] });
       }
       return fail(404, 'RETURN_NOT_FOUND');
     },

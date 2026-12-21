@@ -290,6 +290,14 @@ describe('05 events (§6.29)', () => {
     expect(s.safeParse({ ...p, amount_minor: 0 }).success).toBe(false);
   });
 
+  it('[12 BL-2] [05 v1.0.99 BL-2] PaymentAdded.collected_by_staff_id: optional (R29 additive), a non-empty id', () => {
+    const p = payloadOf('PaymentAdded');
+    const s = schema('PaymentAdded');
+    expect(s.safeParse(p).success, 'a desk payment has none').toBe(true);
+    expect(s.safeParse({ ...p, collected_by_staff_id: 'S_RIDER' }).success).toBe(true);
+    expect(s.safeParse({ ...p, collected_by_staff_id: '' }).success).toBe(false);
+  });
+
   it('[05 v1.0.41 DB-27] PaymentAdded.tax_rate_bp: optional (R29 additive), 0 … 10 000 basis points', () => {
     const p = payloadOf('PaymentAdded');
     const s = schema('PaymentAdded');
@@ -311,6 +319,16 @@ describe('05 events (§6.29)', () => {
       expect(s.safeParse({ ...p, fiscal: { ...p.fiscal, adapter_key: 'none', required: false } }).success, type).toBe(true);
       expect(s.safeParse({ ...p, fiscal: { ...p.fiscal, required: false } }).success, type).toBe(true);
     }
+  });
+
+  it('[05 v1.0.101 FB-2] fiscal.choice and fiscal.override are optional, closed sets; absent parses (older invoices)', () => {
+    const p = payloadOf('InvoiceIssued') as { fiscal: Record<string, unknown> };
+    const s = schema('InvoiceIssued');
+    expect(s.safeParse({ ...p, fiscal: { ...p.fiscal, required: false, choice: 'system_only', override: true } }).success).toBe(true);
+    expect(s.safeParse({ ...p, fiscal: { ...p.fiscal, choice: 'authority' } }).success).toBe(true);
+    expect(s.safeParse({ ...p, fiscal: { ...p.fiscal, choice: 'maybe' } }).success).toBe(false);
+    expect(s.safeParse({ ...p, fiscal: { ...p.fiscal, override: false } }).success).toBe(false);
+    expect(s.safeParse(p).success).toBe(true);
   });
 
   it('[05 G-3] InvoiceIssued validates only the non-null receipt shape (null label and empty lists accepted)', () => {

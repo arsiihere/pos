@@ -3,6 +3,7 @@
 // boot's registration (after 05's appender), the sale_cost projection. Tests #12, #13, #15, #14 (day half), #28 (day
 // half), #24 (CloseBusinessDay count, A-3). Robust to b1's bill-close appender: every "already costed" line is costed
 // through the P0.4 writer (INSERT OR IGNORE), and D+1's assertions read the whole event log after D's close.
+import { purgeRiderSlips } from '../../src/delivery/day-close';
 import { buildCostInputs } from '@pos/domain';
 import { OrderCostedPayload, type BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -467,6 +468,7 @@ describe('[08c #24 / 01a A-3] CloseBusinessDay statements', () => {
     kit = await startKit();
     if (!withSaleCost) {
       resetDayCloseAppenders();
+      registerDayCloseAppender(purgeRiderSlips); // ⚠️ 12 v1.4 (03c P-1 (c)): the boot list's other appender, kept so only 08c's differs
       registerDayCloseAppender(billingDayCloseAppender);
     }
     for (let i = 0; i < n; i += 1) await carry(takeaway(`M${i}`).order_id);

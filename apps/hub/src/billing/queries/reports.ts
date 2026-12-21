@@ -20,9 +20,10 @@
 // The Z list is 1 statement with a cursor (F §6.3), the stored `ZReportIssued.report` and its staff names, and
 // (05 v1.0.32 R-93) each Z's `print` state in the same statement.
 // Logs carry ids only: `buildReport`'s warnings go to the hub log as { code, reopen_id, credit_invoice_id }.
+import { deliveryReport } from './delivery-report.js';
 import { heldItems, kitchenOpen, unbilledOrders, type HeldBill, type KitchenOpen, type UnbilledOrder } from '../lanes/day-close.js';
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
-import { buildReport, DomainError, type ReportDocInput, type ReportInput, type ReportWarning } from '@pos/domain';
+import { buildReport, creditDeliveryChargeMinor, DomainError, type ReportDeliveryOpen, type ReportDocInput, type ReportInput, type ReportWarning } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -36,6 +37,7 @@ import { hubBilling } from '../defaults.js';
 import { deskReport, afterCloseOfShift, notReceivedOfShift } from './desk-money.js';
 import { deskIdentifier, openBills, type OpenBillRow } from './open-bills.js';
 import { NOT_PRINTED_WHEN } from '../../print/not-printed.js';
+import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
 
 type Warn = (w: ReportWarning) => void;
 
@@ -45,7 +47,7 @@ type Warn = (w: ReportWarning) => void;
 // invoice's event (the outbox row's ord = that event's seq), so a discount applied on an earlier day still counts.
 const INVOICES = `
 SELECT i.invoice_id, i.series, i.bill_id, i.ref_invoice_id, i.subtotal_minor, i.discount_minor, i.service_charge_minor, i.rounding_minor,
-       i.total_minor, f.state AS fiscal_state,
+       i.total_minor, f.state AS fiscal_state, f.adapter_key, -- ⚠️ 05 v1.0.101 FB-3: the snapshot key names the authority
        (SELECT json_group_array(json_object('tax_code', t.tax_code, 'label', t.label, 'tax_profile_id', t.tax_profile_id,
                'payment_class', t.payment_class, 'rate_bp', t.rate_bp, 'tax_minor', t.tax_minor))
           FROM invoice_taxes t WHERE t.invoice_id = i.invoice_id) AS taxes,
@@ -68,7 +70,13 @@ SELECT i.invoice_id, i.series, i.bill_id, i.ref_invoice_id, i.subtotal_minor, i.
            FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = i.bill_id AND e.seq < f.ord AND e.event_type = 'BillReopened'
           ORDER BY e.seq DESC LIMIT 1)) END AS credit_reason_code,
        -- ⚠️ 05 v1.0.48 R2-Q2 (QB-2, QB-12): a return's credit note whose money has not gone back yet (RecordReturnRefund)
-       CASE WHEN i.series = 'credit' THEN EXISTS (SELECT 1 FROM bill_returns br WHERE br.credit_invoice_id = i.invoice_id AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded
+       CASE WHEN i.series = 'credit' THEN EXISTS (SELECT 1 FROM bill_returns br WHERE br.credit_invoice_id = i.invoice_id AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded,
+       -- ⚠️ 05 DZ-7 (owner D-4 2026-12-21, 12 v1.6 R-2): the invoice's own delivery-charge lines (doc_json, the branch's
+       -- charge item), after discount — read here, so the report stays at its statement count (+0)
+       (SELECT COALESCE(SUM(json_extract(l.value, '$.base_minor') - json_extract(l.value, '$.discount_minor')), 0)
+          FROM json_each(i.doc_json, '$.lines') l WHERE json_extract(l.value, '$.item_id') = @charge_item_id) AS delivery_charge_minor,
+       -- ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): a return's credit note names its return's approver (the Returns line); +0
+       CASE WHEN i.series = 'credit' THEN (SELECT br.approver_staff_id FROM bill_returns br WHERE br.credit_invoice_id = i.invoice_id) END AS return_approver_staff_id
 FROM invoices i JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id -- R-85: the f.ord bound below needs the row
 WHERE i.business_date = @day
   -- ⚠️ 05 v1.0.24 (R-85): this session only (a date may hold two): the invoice event after the day's BusinessDayOpened
@@ -84,6 +92,8 @@ interface InvoiceRow {
   rounding_minor: number;
   total_minor: number;
   fiscal_state: ReportInput['invoices'][number]['fiscal_state'] | null;
+  /** ⚠️ 05 v1.0.101 FB-3 */
+  adapter_key: string;
   taxes: string;
   discount: string | null;
   credit_reason_code: string | null;
@@ -91,6 +101,10 @@ interface InvoiceRow {
   ref_invoice_id: string | null;
   /** ⚠️ 05 v1.0.48 QB-2: 1 = a return's credit not refunded yet */
   unrefunded: number;
+  /** ⚠️ 05 DZ-7: Σ the delivery-charge lines (0 = none, or no charge item in the snapshot) */
+  delivery_charge_minor: number;
+  /** ⚠️ 05 v1.0.103 D-19: a return's credit note — its return's approver; null otherwise */
+  return_approver_staff_id: string | null;
 }
 
 // 2. The day's shifts (shifts_day) with their takings rows.
@@ -197,9 +211,14 @@ SELECT e.seq, e.event_id, e.event_type, e.payload,
            SELECT 1 FROM alerts al WHERE al.alert_id = br.alert_id AND json_extract(al.values_json, '$.whole_bill') = 1)) THEN (
          SELECT json_group_array(c.total_minor) ${RETURN_CREDITS}) END AS credit_totals,
        CASE WHEN e.event_type = 'InvoiceCredited' AND json_extract(e.payload, '$.return_id') IS NOT NULL THEN EXISTS (
-         SELECT 1 ${RETURN_CREDITS} AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded
+         SELECT 1 ${RETURN_CREDITS} AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded,
+       -- ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): a return-void — an ItemVoided whose alert is an approved return's
+       -- (12 v1.5 D-6 return-voids.ts stamps the return_items request's alert_id); out of the Voids line. Still 1 statement.
+       CASE WHEN e.event_type = 'ItemVoided' AND json_extract(e.payload, '$.alert_id') IS NOT NULL THEN EXISTS (
+         SELECT 1 FROM bill_returns rv WHERE rv.alert_id = json_extract(e.payload, '$.alert_id')) ELSE 0 END AS return_void
 FROM audit_entries a JOIN events e ON e.event_id = a.event_id
-WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_reopened', 'invoice_credited', 'bill_closed_empty', 'held_removed')
+WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_reopened', 'invoice_credited', 'bill_closed_empty', 'held_removed',
+                   'invoice_fiscalized_later') -- ⚠️ 05 v1.0.101 FB-10 (Reports): the day's sends of earlier days' invoices
   AND a.recorded_at >= @opened_at
   AND a.seq > (SELECT MAX(d.seq) FROM audit_entries d WHERE d.action = 'day_opened')
 ORDER BY e.seq`;
@@ -212,6 +231,8 @@ interface DayEventRow {
   payload: string;
   credit_totals: string | null;
   unrefunded: number;
+  /** ⚠️ 05 v1.0.103 D-19: 1 = a return's return-void */
+  return_void: number;
 }
 
 // 6. Carried forward: live payments on the open splits of the open bills (bills_open, bill_payments_split), with the
@@ -289,7 +310,7 @@ export interface XWaitingRequest {
 }
 
 // Z list (1): newest first by number, the stored report and the names of its staff ids (json_tree over the report).
-const STAFF_KEYS = `('staff_id', 'requester_staff_id', 'approver_staff_id', 'taken_by_staff_id', 'advance_staff_id')`;
+const STAFF_KEYS = `('staff_id', 'requester_staff_id', 'approver_staff_id', 'taken_by_staff_id', 'advance_staff_id', 'rider_staff_id')`; // ⚠️ 12 v1.6 R3-19 (3): + the riders
 // 05 v1.0.32 §6.26 (R-93, G-96): each Z's `print`, in the same statement — the Z's latest `bill_print_jobs` row
 // (`doc_kind 'report'`, `ref_id` = its date, written at or after its `issued_at` and before a later Z of the same date
 // was issued: the live fold's `<event_id>:z` and every PrintReport of that Z) whose 03c job is a 'Z report' (an X of a
@@ -370,7 +391,8 @@ function orderLabel(o: OrderFacts, tableName: ReadonlyMap<string, string>, day: 
   }
   // ⚠️ 05 v1.0.68 QA11 NIT: a key bill's label is the desk's own identifier (open-bills deskIdentifier: "#10",
   // "PARKING LEB 118 SEDAN"), so every reader turns it into "Token 10" / "Parking · LEB 118" the same way
-  if (o.order_type === 'parking' || o.order_type === 'takeaway') {
+  // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery key reads "DELIVERY D12"
+  if (o.order_type === 'parking' || o.order_type === 'takeaway' || o.order_type === 'delivery') {
     return deskIdentifier({ order_type: o.order_type, table_ids: [], root: { order_type: o.order_type, token: o.token, car_number: o.car_number, car_type: o.car_type ?? null, business_date: o.business_date ?? '' } }, new Map(), day);
   }
   return fallback;
@@ -395,7 +417,8 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const p = { day: day.business_date, opened_at: day.opened_at };
   const forwardP = { ...p, z_no: day.z_no }; // R-85: the previous Z by number
 
-  const invoiceRows = db.prepare(INVOICES).all(p) as InvoiceRow[]; // 1
+  // ⚠️ 05 DZ-7: the branch's delivery charge item (the snapshot's, 0 statements); none → no line is a charge
+  const invoiceRows = db.prepare(INVOICES).all({ ...p, charge_item_id: config.delivery?.charge_item?.item_id ?? null }) as InvoiceRow[]; // 1
   const shiftRows = db.prepare(SHIFTS).all(p) as ShiftRow[]; // 2
   const pettyRows = db.prepare(PETTY).all(p) as PettyRow[]; // 3
   const signoffRows = db.prepare(SIGNOFFS).all(p) as SignoffRow[]; // 4
@@ -433,6 +456,8 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       discount: r.discount === null ? null : (JSON.parse(r.discount) as NonNullable<ReportInput['invoices'][number]['discount']>),
       credit_reason_code: r.credit_reason_code,
       ref_invoice_id: r.ref_invoice_id, // ⚠️ 05 v1.0.48 QB-6
+      ...(r.delivery_charge_minor === 0 ? {} : { delivery_charge_minor: r.delivery_charge_minor }), // ⚠️ 05 DZ-7
+      ...(r.return_approver_staff_id === null ? {} : { return_approver_staff_id: r.return_approver_staff_id }), // ⚠️ 05 v1.0.103 D-19
     };
   });
 
@@ -453,6 +478,8 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const full_refunds: Array<{ bill_id: string; credit_totals_minor: number[] }> = [];
   // ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive)
   const held_removed: Array<{ amount_minor: number }> = [];
+  // ⚠️ 05 v1.0.101 FB-10 (Reports): an invoice of an earlier business day sent today (its day's Z is history)
+  const sent_later: Array<{ gross_minor: number; tax_minor: number; adapter_key: string }> = [];
   for (const e of eventRows) {
     const pl = JSON.parse(e.payload) as Record<string, unknown>;
     switch (e.event_type) {
@@ -462,6 +489,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
           units: pl['units'] as number,
           refund_minor: pl['refund_minor'] as number | undefined,
           comp_voided_minor: pl['comp_voided_minor'] as number | undefined,
+          ...(e.return_void === 1 ? { return_void: true } : {}), // ⚠️ 05 v1.0.103 D-19
         });
         break;
       case 'LineComped':
@@ -488,6 +516,10 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
         // ⚠️ 05 v1.0.80 QA19-21: the return that leaves the bill returned in full ("Whole bill", or the last of several)
         else if (e.credit_totals !== null && !(day.kind === 'x' && e.unrefunded === 1))
           full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: JSON.parse(e.credit_totals) as number[] });
+        break;
+      case 'InvoiceFiscalizedLater':
+        if ((pl['issued_business_date'] as string) < day.business_date)
+          sent_later.push({ gross_minor: pl['gross_minor'] as number, tax_minor: pl['tax_minor'] as number, adapter_key: pl['adapter_key'] as string });
         break;
       case 'HeldLinesRemoved':
         held_removed.push({ amount_minor: pl['amount_minor'] as number });
@@ -548,6 +580,15 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const open_bills = openRows.map((b) => ({ identifier: b.identifier, open_minutes: b.open_minutes }));
 
 
+  // ⚠️ Changed by 05 v1.0.101 (row FB-3): the X / Z name the authority (so the split prints) when the branch's adapter
+  // ≠ none after `switched_at`, else when the day sent an invoice (its snapshot key); otherwise no split
+  const branchKey = billing.jurisdiction.adapter_key;
+  const switchedAt = billing.settings.fiscal.switched_at;
+  const fiscal_authority =
+    branchKey !== NONE_ADAPTER_KEY && (switchedAt === null || day.issued_at >= Date.parse(switchedAt))
+      ? branchKey
+      : (invoiceRows.find((r) => r.fiscal_state !== null && r.fiscal_state !== 'not_required')?.adapter_key ?? sent_later[0]?.adapter_key);
+
   return {
     kind: day.kind,
     z_no: day.z_no,
@@ -556,6 +597,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     currency_code: config.currency_code,
     unit_minor: 10 ** billing.jurisdiction.currency_exponent, // ⚠️ 05 v1.0.61 QA8-2 (R8-2): the average bill in whole rupees
     invoices,
+    ...(fiscal_authority === undefined ? {} : { fiscal_authority, fiscal_sent_later: sent_later.map(({ gross_minor, tax_minor }) => ({ gross_minor, tax_minor })) }),
     takings,
     comps,
     comp_removals,
@@ -611,11 +653,14 @@ export function reportStaffIds(r: ReportDocInput): string[] {
   for (const x of [...r.open_advances, ...r.shifts, ...r.pending_signoffs, ...r.takings_by_taker, ...r.brought_forward, ...r.carried_forward]) add(x.staff_id);
   for (const u of r.unverified?.entries ?? []) add(u.taken_by_staff_id); // ⚠️ 05 v1.0.41 DB-4
   for (const id of r.not_received?.marked_by ?? []) add(id); // ⚠️ 05 v1.0.68 QA11-5
+  for (const a of r.returns?.approvers ?? []) add(a.approver_staff_id); // ⚠️ 05 v1.0.103 D-19
   for (const s of r.shifts) for (const a of s.after_close ?? []) add(a.by_staff_id ?? null); // ⚠️ 05 v1.0.59 QA7-1
   for (const v of r.variance_signoffs) {
     add(v.staff_id);
     add(v.approver_staff_id);
   }
+  // ⚠️ 12 v1.6 (QA R3-19 (3)): the delivery part's riders (RIDERS, open floats, open receivables) are named too
+  for (const x of [...(r.delivery?.riders ?? []), ...(r.delivery?.open.floats ?? []), ...(r.delivery?.open.receivables ?? [])]) add(x.rider_staff_id);
   return [...ids].sort();
 }
 
@@ -667,6 +712,8 @@ export interface XReportLiveView extends XReportView {
   /** ⚠️ 05 v1.0.76 QA17-19 (additive, R29): the kitchen still working — paid lines not fired, cooking, not served /
    *  handed over, late — the day-close checklist's "Kitchen still working" */
   kitchen_open: KitchenOpen;
+  /** ⚠️ 05 v1.0.102 DZ-3 (12 v1.6 §3.9; additive, R29): the day-close delivery warnings (never block); absent = none */
+  delivery_open?: ReportDeliveryOpen;
 }
 
 /** 05 v1.0.32 §6.26 (R-93): the state of a Z's latest print job; 'expired' = its 03c row was swept by retention. */
@@ -706,7 +753,12 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const input = loadReportInput(ctx.db, ctx.branchConfig, { kind: 'x', z_no: null, business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.now }); // 1–9
   // ⚠️ 05 v1.0.41 DB-4, DB-5: the day's unverified static QR payments and the card settlement (1 statement)
   const desk = deskReport(ctx.db, ctx.branchConfig, { day: day.business_date, opened_at: day.opened_at }); // 10
-  const report: ReportDocInput = { ...buildReport(input, warn === undefined ? undefined : { warn }), ...desk };
+  // ⚠️ 05 v1.0.102 DZ-1: RIDERS and DELIVERY OPEN (0 statements without a delivery block, else 4)
+  const delivery = deliveryReport(ctx.db, ctx.branchConfig, { business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.now });
+  const built = buildReport(input, warn === undefined ? undefined : { warn });
+  // ⚠️ 12 v1.6 (QA R3-13, owner D-16): the X's credit notes' delivery charges (statement 1's column; +0), absent when 0
+  const creditCharge = creditDeliveryChargeMinor(input);
+  const report: ReportDocInput = { ...built, ...(creditCharge === 0 ? {} : { credits: { ...built.credits, delivery_charge_minor: creditCharge } }), ...desk, ...delivery };
   const staff_names = staffNamesOf(ctx.db, reportStaffIds(report)); // 11
   const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
   const waiting = ctx.db.prepare(WAITING).all() as XWaitingRequest[]; // 13 ⚠️ 05 v1.0.54 QA5-9
@@ -717,7 +769,7 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const prev_day = prev === undefined ? null : { business_date: prev.business_date, z_no: prev.z_no }; // ⚠️ 05 v1.0.72 QA14-21
   const held_orders = heldItems(ctx.db, ctx.state)?.details.orders ?? []; // 18 ⚠️ 05 v1.0.74 QA16-17
   const kitchen_open = kitchenOpen(ctx.db, ctx.state, ctx.now); // 19 ⚠️ 05 v1.0.76 QA17-19
-  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day, held_orders, kitchen_open };
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day, held_orders, kitchen_open, ...(delivery.delivery === undefined ? {} : { delivery_open: delivery.delivery.open }) };
 }
 
 export const XReportQuery = z.object({}).strict();

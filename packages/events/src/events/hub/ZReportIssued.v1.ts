@@ -9,6 +9,8 @@ import { BusinessDate, Minor, NonNegativeMinor, RateBp } from '../bill/parts.js'
 // Reading: the report's shape is 4a's `ReportDocInput` (G-9: "ReportDocInput matches 6.26"), checked by `satisfies`.
 const obj = <S extends z.ZodRawShape>(shape: S) => z.object(shape).strict();
 const Count = z.number().int().nonnegative();
+/** ⚠️ 05 v1.0.101 FB-3: one by_fiscal line (net of credits, so signed). */
+const FiscalKind = z.object({ invoice_count: z.number().int().nonnegative(), gross_minor: z.number().int(), tax_minor: z.number().int() }).strict();
 const ByReason = z.array(obj({ reason_code: z.string(), count: Count, value_minor: Minor }));
 
 export const ZReportSchema = obj({
@@ -39,6 +41,9 @@ export const ZReportSchema = obj({
     }),
     service_charge_minor: Minor,
     net_minor: Minor,
+    // ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2; R29 additive, no version): the delivery charges, out of
+    // gross / net, their own line. Absent on an older Z (its net held them) or a day with none.
+    delivery_charge_minor: NonNegativeMinor.optional(),
     taxes: z.array(
       obj({
         tax_code: z.string(),
@@ -51,6 +56,15 @@ export const ZReportSchema = obj({
     ),
     rounding_minor: Minor,
     total_minor: Minor,
+    // ⚠️ Changed by 05 v1.0.101 (row FB-3; R29 additive, 07 v0.9.1 §4.3 added-keys rule): Sent to {authority} /
+    // System only (gross tax included, credits netted against their kind, so a kind may go negative); `sent_later`
+    // = invoices of earlier days sent to the authority on this day (FB-10). Absent on an older Z or with no authority.
+    by_fiscal: obj({
+      authority: z.string().min(1),
+      sent: FiscalKind,
+      system_only: FiscalKind,
+      sent_later: FiscalKind.optional(),
+    }).optional(),
   }),
   credits: obj({ count: Count, value_minor: Minor, by_reason: ByReason }),
   net_after_credits_minor: Minor,
@@ -76,6 +90,9 @@ export const ZReportSchema = obj({
   }),
   // ⚠️ 07 v0.9.1 §4.3 row 5 (05 patch, owner Y-4; R29 additive): the day's return credits (no reopen's) by reason
   returns_by_reason: z.record(z.string(), obj({ count: Count, value_minor: Minor })).optional(),
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21; R29 additive, no version): the day's returns — count, Σ their credit
+  // notes, by approving manager (ids only, H16-5)
+  returns: obj({ count: Count, value_minor: Minor, approvers: z.array(obj({ approver_staff_id: z.string(), count: Count, value_minor: Minor })) }).optional(),
   petty_cash: z.array(obj({ category_name: z.string(), kind: z.string(), amount_minor: Minor })),
   // ⚠️ 05 v1.0.41 DB-9 (owner R7): the day's drops to the safe (R29 additive: absent on a Z issued before v1.0.41)
   cash_to_safe: obj({ count: Count, amount_minor: Minor }).optional(),
@@ -165,6 +182,33 @@ export const ZReportSchema = obj({
     .optional(),
   // ⚠️ 05 v1.0.50 S5 (R29 additive): the day's wallet payments marked Not received (shortages on their shifts)
   not_received: obj({ count: Count, amount_minor: Minor, marked_by: z.array(z.string()).optional() }).optional(), // ⚠️ 05 v1.0.68 QA11-5 (R29 additive)
+  // ⚠️ 05 v1.0.102 DZ-2 (12 v1.6 §4.3 BL-4; R29 additive): RIDERS and DELIVERY OPEN, frozen at the close; absent = none
+  delivery: obj({
+    riders: z.array(
+      obj({
+        rider_staff_id: z.string(),
+        floats_out_minor: NonNegativeMinor,
+        floats_returned_minor: NonNegativeMinor,
+        cod_collected_minor: Minor,
+        short_loss_minor: NonNegativeMinor,
+        short_owed_minor: NonNegativeMinor,
+        owed_repaid_minor: NonNegativeMinor,
+        owed_written_off_minor: NonNegativeMinor,
+        extra_minor: NonNegativeMinor,
+        trips: Count,
+        delivered: Count,
+        came_back: Count,
+        avg_delivered_minutes: Count.nullable(),
+      }),
+    ),
+    open: obj({
+      paid_out: obj({ count: Count, amount_minor: Minor }),
+      refunds_owed: obj({ count: Count, amount_minor: Minor }),
+      money_held: obj({ count: Count, amount_minor: Minor }),
+      floats: z.array(obj({ rider_staff_id: z.string(), amount_minor: NonNegativeMinor, age_minutes: Count })),
+      receivables: z.array(obj({ rider_staff_id: z.string(), amount_minor: NonNegativeMinor, from_business_date: BusinessDate })),
+    }),
+  }).optional(),
 }) satisfies z.ZodType<ReportDocInput>;
 
 export const ZReportIssuedPayload = z

@@ -257,7 +257,7 @@ describe('[08b §5.1, #33] cloud migration 0019_recipes.sql', () => {
   it('[08b #33, A-5] config_audit: entities + recipe, recipe_version; action + publish; the old lists kept', async () => {
     const before = listed(preEntityDef);
     expect(before).toHaveLength(26);
-    expect(listed(await constraintDef('config_audit_entity_check'))).toEqual([...before, 'recipe', 'recipe_version', 'meal_person']); // 0028 (08c C§5.2 A-1) adds meal_person
+    expect(listed(await constraintDef('config_audit_entity_check'))).toEqual([...before, 'recipe', 'recipe_version', 'meal_person', 'delivery_settings', 'delivery_areas', 'delivery_charge_rules', 'delivery_charge_item']); // ⚠️ 12 v1.3 A-1: 0035; 0028 (08c C§5.2 A-1) adds meal_person
     const beforeActions = listed(preActionDef);
     expect(beforeActions).toHaveLength(14);
     expect(listed(await constraintDef('config_audit_action_check'))).toEqual([...beforeActions, 'publish']);

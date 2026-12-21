@@ -9,11 +9,13 @@
 // "PAID" (print/render/jobs.ts). No choice, no refusal: the Send now / Void / Pack choice, `unsent` on the payloads and
 // the `unsent_items` block are removed. A paid-first bill (takeaway, delivery) is unchanged: its tickets print after
 // payment as always. A void stays the normal void before payment. `UnsentLinesPacked` (QB-13's pack) stays readable:
-// an old packed line's ticket says "PAID" too. Engine reads are in memory; 0 statements (+1: the fires guard, 03a v1.2.18 LN-5).
-import type { EngineState } from '@pos/engine';
-import type { EventDraft } from '@pos/events';
+// an old packed line's ticket says "PAID" too.
+// ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21): except a pay-first delivery sent HELD — its payment sends it (releaseHeldDelivery). Engine reads are in memory; 0 statements (+1: the fires guard, 03a v1.2.18 LN-5).
+import { planHeldSend, type EngineState } from '@pos/engine';
+import type { EventDraft, HeldOrderSentPayload } from '@pos/events';
 import type { CommandCtx } from '../commands/registry.js';
 import { guardFires } from '../engine-host/fire-guard.js';
+import { readyAtAccept } from '../orders/ready-at-accept.js';
 
 /** Food before money: only these bills fire their unsent food on Paid. */
 export const unsentApplies = (order_type: string): boolean => order_type === 'dine_in' || order_type === 'parking';
@@ -58,8 +60,25 @@ export function paidHeldLines(state: Readonly<EngineState>, ids: Iterable<string
  * whole — one FireDispatched per station, `paid: true` (the ticket says PAID). Nothing held, or a paid-first bill → [].
  */
 export function firePaidStep(ctx: CommandCtx, o: { order_type: string; ids: readonly string[] }): EventDraft[] {
+  if (o.order_type === 'delivery') return releaseHeldDelivery(ctx, o.ids);
   if (!unsentApplies(o.order_type)) return [];
   return firePaidNow(ctx, paidHeldLines(ctx.state as Readonly<EngineState>, o.ids, ctx.clock.branchNow()));
+}
+
+/**
+ * ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21, part A): a pay-first delivery sent held (SubmitOrder `hold`) goes to the
+ * kitchen only once paid — the payment that leaves its split's balance at 0 (or the close) sends each held order of
+ * `ids` now, planned by the engine as `SendHeldOrder` plans it (`HeldOrderSent`, not a paid fire: the delivery keeps
+ * its normal timing). Nothing held → [] (every other delivery is unchanged). Engine in memory, 0 statements.
+ */
+function releaseHeldDelivery(ctx: CommandCtx, ids: readonly string[]): EventDraft[] {
+  const state = ctx.state as Readonly<EngineState>;
+  const held = new Set<string>();
+  for (const id of ids) {
+    const order_id = state.lines?.[id]?.order_id;
+    if (order_id !== undefined && state.orders?.[order_id]?.held === true) held.add(order_id);
+  }
+  return [...held].sort().map((order_id) => heldOrderSentDraft(ctx, order_id));
 }
 
 /**
@@ -97,4 +116,31 @@ function firePaidNow(ctx: CommandCtx, unsent: readonly string[], atPay = false):
   // ⚠️ 03a v1.2.18 LN-5 (lead H-2): the paid fire runs the fires guard like every fire (a counter station's line is
   // started and done in this transaction; a served part group / cleaned table never fires). 1 statement.
   return guardFires(ctx.tx.db, state as EngineState, fires, now);
+}
+
+/**
+ * The `HeldOrderSent` draft of a held round, sent now. ⚠️ 02b v1.0.45 DN-B40 / 03a v1.2.18 LN-7 (QA2 D2-9; lane lead
+ * H-13): the round's promise is planned at the send by the accept plan's own calculation (engine planHeldSend =
+ * planOrder's groups for the round's lines at now) and the accept rule over its groups (readyAtAccept: the latest group
+ * promise). The engine folds it as every group's P, the orders projection as ready_at_ms, so the alert, the tile and the
+ * sheet read one promise. No plannable line (a zone-only round, or the order not in the engine) → absent (no P). Also
+ * the payment's release of a held pay-first delivery (12 v1.6 R3-07, owner D-23; billing/unsent.ts). 0 statements.
+ */
+export function heldOrderSentDraft(ctx: CommandCtx, order_id: string): EventDraft {
+  const now = ctx.clock.branchNow();
+  const state = ctx.state as EngineState;
+  const groups = planHeldSend(state, order_id, now);
+  const order = state.orders[order_id];
+  const promise = groups === null || order === undefined ? null : readyAtAccept({ order_type: order.order_type, groups, pickup_at_ms: order.pickup_at_ms }, now);
+  const payload: HeldOrderSentPayload = promise === null ? { order_id } : { order_id, promise_ms: promise };
+  return {
+    stream_type: 'order',
+    stream_id: order_id,
+    event_type: 'HeldOrderSent',
+    schema_version: 1,
+    payload,
+    occurred_at: now,
+    actor_id: ctx.actor.staffId,
+    device_id: ctx.actor.deviceId,
+  };
 }

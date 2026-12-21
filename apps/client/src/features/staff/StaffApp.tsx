@@ -18,6 +18,7 @@ import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
 import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { InventoryScreen } from '../inventory/InventoryScreen';
+import { DeliveryBoardPage } from './orders/delivery/board/BoardPage';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox, inboxUnseen } from '../alerts/Inbox';
 import { DeskAlertStrip, deskStripRows, deskToPay, InStrip, requestCount, subscribeDeskToPay } from '../alerts/DeskStrip';
@@ -46,7 +47,8 @@ import { holdLeftDrafts } from './orders/drafts/hold-left';
 import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
 import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
-import { createEnqueue } from './orders/queue/enqueue';
+import { createEnqueue, queueOf } from './orders/queue/enqueue';
+import { useDrainOnReadsBack } from './orders/queue/reads-back';
 import { createShellHooks } from './orders/queue/shell-hooks';
 import { createShellConfig, type BranchConfigReply } from './shell/config';
 import { createContextSlot, TK_BACK_EVENT } from './shell/context-slot';
@@ -67,7 +69,9 @@ import { PHONE_QUERY, PORTRAIT_QUERY } from './shell/layout';
 import { StartDayButton } from './orders/order-screen/DayNotStarted';
 import { fallbackScreens, fillsContext, homeOf, landingOf, rememberTab, SCREEN_ROUTE, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
 import { handleBack, screenBackStep } from '../native/back-key';
-import { consumeFocus, matchStaffRoute, routePath, withoutFocus } from './shell/routes';
+import { consumeFocus, matchStaffRoute, orderHref, routePath, withoutFocus } from './shell/routes';
+import { heldDineHref } from './orders/order-screen/held-list';
+import type { Draft } from './orders/contracts';
 import { isSlotRoute, RouteSlot } from './shell/slots';
 import { NotAllowed } from './shell/NotAllowed';
 import { createToastBus, ToastView } from './shell/toast';
@@ -92,13 +96,15 @@ import type { OrdersCatchUp } from './orders/contracts';
 import { LiveRegion } from '../alerts/LiveRegion';
 import { PrintSkipContext, type PrintSkipCtx } from '../alerts/ui';
 import { passLiveOf } from '../pass/live';
-import { deviceContextOf, nativeBridge, needsAppUpdate, readStaffBuild, revokeNotice, staffBuildAction, type NativeBridge, type NativeState, type RevokeNoticeKey } from '../native/bridge';
+import { deviceContextOf, nativeBridge, needsAppUpdate, readStaffBuild, revokeNotice, type NativeBridge, type NativeState, type RevokeNoticeKey } from '../native/bridge';
+import { anyBusy, createVersionWatch, dialogOpen, readHubBuild } from '../../app/new-version';
 import { DeviceHealth } from '../native/DeviceHealth';
 import { DeskRoute, useDeskCount } from '../desk/DeskRoute';
 import { dt } from '../desk/i18n';
 import type { BillingTransport } from '../billing/api';
 import './qa5-sizes';
 import { useKeyboardUp } from './shell/keyboard';
+import { requestClosed } from '../alerts/request-closes';
 
 // 01d task 41: the hub-served staff entry /staff/ (spec §8.1; hand-off PROMPT "Staff entry shell"). Maroon 80 px
 // top bar: brand block (mark, branch, device; the third line is the B05 slot, task 42), the segmented nav
@@ -125,8 +131,6 @@ const HUB_TIME_RESYNC_MS = 5 * 60_000;
 const REREAD_AFTER_GAP_MS = 3_000;
 /** …at most this often */
 const REREAD_MIN_GAP_MS = 30_000;
-/** 05b M-13: the staff-build check besides every socket (re)connect */
-const STAFF_BUILD_CHECK_MS = 600_000;
 /** 05b M-18: the red bar after the alert service has been disconnected this long */
 const ALERTS_DOWN_MS = 60_000;
 /** 05b §3.5 (N-5): a kept device is checked again / its trigger retried after this */
@@ -154,10 +158,31 @@ const KEPT_SESSION_KEY = 'pos-staff-session';
 function keptSession(): SignedIn | null {
   try {
     const v = JSON.parse(storageGet('session', KEPT_SESSION_KEY) ?? 'null') as Partial<SignedIn> | null;
-    return v !== null && typeof v.session_token === 'string' && typeof v.staff_id === 'string' && typeof v.display_name === 'string' && typeof v.session_id === 'string' && Array.isArray(v.role_ids) && typeof v.idle_ttl_ms === 'number' ? (v as SignedIn) : null;
+    return v !== null && signedInShape(v) ? (v as SignedIn) : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * ⚠️ 12 v1.6 (QA, owner D-21 2026-12-21 18:47; QA R3-22 attempt 3), an exception to 05b §2 / 00 HPA §8.1 / 05 QA6-32 for
+ * one reload: right before a D-18 reload (the self-reload onto a new build, or the banner's Reload) a signed-in kiosk,
+ * desk, tablet or Pass page hands its sign-in to the next load — this tab's sessionStorage, read and removed at the next
+ * page start, used only within RELOAD_HANDOVER_MS, on this device, and once the hub's session read names the same staff.
+ */
+const RELOAD_HANDOVER_KEY = 'pos-staff-reload-handover';
+const RELOAD_HANDOVER_MS = 60_000;
+type ReloadHandover = SignedIn & { device_id: string; expires_at: number };
+function readHandover(): ReloadHandover | null {
+  try {
+    const v = JSON.parse(storageGet('session', RELOAD_HANDOVER_KEY) ?? 'null') as Partial<ReloadHandover> | null;
+    return v !== null && typeof v.device_id === 'string' && typeof v.expires_at === 'number' && signedInShape(v) ? (v as ReloadHandover) : null;
+  } catch {
+    return null;
+  }
+}
+function signedInShape(v: Partial<SignedIn>): boolean {
+  return typeof v.session_token === 'string' && typeof v.staff_id === 'string' && typeof v.display_name === 'string' && typeof v.session_id === 'string' && Array.isArray(v.role_ids) && typeof v.idle_ttl_ms === 'number';
 }
 
 function storageGet(kind: 'local' | 'session', key: string): string | null {
@@ -327,12 +352,33 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // 05b §3.5 (N-5, N-9): the confirmRevoked check (set below)
   const nativeCheckRef = useRef<() => void>(() => {});
   const [nativeNotice, setNativeNotice] = useState<RevokeNoticeKey | null>(null);
-  // 05b M-13 / M-14 / M-18
-  const [updateReady, setUpdateReady] = useState(false);
-  const updateReadyRef = useRef(false);
-  updateReadyRef.current = updateReady;
+  // 05b M-14 / M-18
   const reloadRef = useRef(reloadPage);
   reloadRef.current = reloadPage;
+  // ⚠️ 12 v1.6 D-21: writes the one-time hand-over (set below, where the session is known)
+  const handOverRef = useRef<() => void>(() => {});
+  // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22 MAJOR), was 05b M-13 (tablets only): every /staff/ page compares its
+  // build (the pos-staff-build meta) with the hub's staff_build — at load, on each socket (re)connect, after each sign-in
+  // and every 10 min. A new build: the page reloads itself at a safe moment (no open sheet / dialog, an empty cart);
+  // until then the banner with Reload, every command refused on the device ("Reload first"), a sign-out reloads.
+  const [version] = useState(() =>
+    createVersionWatch({
+      pageBuild,
+      readHubBuild: () => readHubBuild(fetch ?? ((input: string) => window.fetch(input))),
+      safe: () => !dialogOpen() && !anyBusy(),
+      reload: () => {
+        handOverRef.current(); // ⚠️ 12 v1.6 D-21: the D-18 reload (self or the banner's Reload) keeps the sign-in
+        reloadRef.current();
+      },
+      timers: nativeTimers,
+    }),
+  );
+  const stale = useSyncExternalStore(version.subscribe, version.stale);
+  useEffect(() => {
+    const stop = version.start();
+    void version.check();
+    return stop;
+  }, [version]);
   const [appUpdate, setAppUpdate] = useState(false);
   const [alertsDown, setAlertsDown] = useState(false);
   // a SignIn remount reads the roster again (a kept device's trigger retried, §3.5)
@@ -359,7 +405,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const caughtUp = useRef<ReadonlySet<string> | null>(null);
   const summaryShown = useRef(false);
 
-  const api = useMemo(() => createStaffApi({ device, meta, fetch: hubFetch, onSignedOut: () => signOutRef.current() }), [device, meta, hubFetch]);
+  const api = useMemo(() => createStaffApi({ device, meta, fetch: hubFetch, onSignedOut: () => signOutRef.current(), reloadFirst: () => version.stale() }), [device, meta, hubFetch, version]);
   // ⚠️ 05 v1.0.50 QD-13 (R3-35): a phone keeps its sign-in for this tab; the kept one is checked before it is shown
   const keepSession = device.type === 'phone';
   const lastSignIn = useRef<SignedIn | null>(null);
@@ -379,7 +425,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       window.removeEventListener('hashchange', acted);
     };
   }, []);
-  const [restoring, setRestoring] = useState(() => keepSession && keptSession() !== null);
+  // ⚠️ 12 v1.6 D-21: a D-18 reload's hand-over is checked the same way (not on a phone: it keeps its own sign-in)
+  const [restoring, setRestoring] = useState(() => (keepSession ? keptSession() !== null : readHandover() !== null));
   const restoreStarted = useRef(false);
   // 02 shell services (W0.6)
   const liveBus = useMemo(() => createLiveBus(), []);
@@ -452,6 +499,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       onClosed(frame) {
         closedSeen.current.add(frame.alert_id);
         store.onClosed(frame);
+        // ⚠️ 12 v1.5 §8 (owner 2026-12-20): a requester's wait outside the store (the delivery cash-once permit) hears it
+        requestClosed(frame.alert_id);
         setCloses((m) => new Map(m).set(frame.alert_id, frame));
         // ⚠️ 01d v1.3.37 QA24-5: a closed void request leaves its line's waiting box at once (then the orders are read again)
         if (voidShell.current !== null) pendingVoidsOf(voidShell.current).forget(frame.alert_id);
@@ -605,6 +654,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     [api, device, liveBus, shellConfig],
   );
   const shellHooks = useMemo(() => createShellHooks(enqueue), [enqueue]);
+  // ⚠️ 12 v1.6 (QA, owner 2026-12-21, D-3): the hub answers again → the waiting orders go now
+  const queuePending = useCallback(() => enqueue.pendingCount(), [enqueue]);
+  const queueDrain = useCallback(() => queueOf(enqueue)?.drain() ?? Promise.resolve(), [enqueue]);
+  useDrainOnReadsBack(readsOk, queuePending, queueDrain);
   const binding = bindingUntil === null ? null : { name: boundName ?? t('bind.someone'), until: bindingUntil };
   // AD-T42-2 (unattended): approximate until 9b. Set at sign-in, moved to hub-now + 2 h by this page's activity
   // (an accepted command), replaced by any binding_route frame.
@@ -772,12 +825,33 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // ⚠️ 02b v1.0.62 DN-B83 (QA25T-2 MAJOR): a kill or a restart runs no unmount — when the page starts, every draft this
   // device left (neither held nor a first Send in flight) is held, so the floor, Held and Open orders show it
   const leftHeld = useRef<Promise<number> | null>(null);
+  // ⚠️ 12 v1.6 (owner D-21 side 1, DN-74): the drafts this page's start held, by person — one reopens at the sign-in a D-18
+  // reload's hand-over gives back (the proof the load was a D-18 reload); a kill, a plain reload or a restart keeps them
+  // held (02b DN-B83, QA25T-2). The page start's first sign-in takes or drops them.
+  const reloadHeld = useRef(new Map<string, Set<string>>());
   useEffect(() => {
-    leftHeld.current ??= holdLeftDrafts(drafts, device.id);
+    leftHeld.current ??= holdLeftDrafts(drafts, device.id, (held) => {
+      for (const d of held) reloadHeld.current.set(d.staff_id, (reloadHeld.current.get(d.staff_id) ?? new Set()).add(d.draft_id));
+    });
   }, [drafts, device.id]);
 
-  const signedIn = async (who: SignedIn) => {
+  /** D-21 side 1 (DN-74): out of Held and onto its order screen (as Held's Resume); false when none is left to reopen */
+  const reopenHeld = async (mine: readonly Draft[], ids: ReadonlySet<string>): Promise<boolean> => {
+    const d = mine.filter((x) => x.held && ids.has(x.draft_id)).sort((a, b) => b.updated_at - a.updated_at)[0];
+    if (d === undefined) return false;
+    const gen = sessionGen.current;
+    const ok = await drafts.put({ ...d, held: false }).then(
+      () => true,
+      () => false,
+    );
+    if (!ok || gen !== sessionGen.current) return gen !== sessionGen.current;
+    navigate(d.order_type === 'dine_in' ? heldDineHref(d) : orderHref(d.order_type, d.draft_id));
+    return true;
+  };
+
+  const signedIn = async (who: SignedIn, handedOver = false) => {
     lastSignIn.current = who;
+    void version.check(); // 12 v1.6 D-18: a sign-in compares the builds (R3-22: signed in again on an old page)
     if (keepSession) storageSet('session', KEPT_SESSION_KEY, JSON.stringify(who));
     sessionGen.current += 1;
     setSwitching(false);
@@ -808,10 +882,14 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // DN-74: the sign-in finished — what the person does from here counts as acting
     actedRef.current = false;
     setKeptUnsent(null);
-    const keptRead = (leftHeld.current ?? Promise.resolve(0))
-      .then(() => drafts.list(device.id, who.staff_id))
-      .then(keptUnsentOf)
-      .catch(() => null);
+    const mineRead = (leftHeld.current ?? Promise.resolve(0)).then(() => drafts.list(device.id, who.staff_id)).catch(() => [] as Draft[]);
+    const keptRead = mineRead.then(keptUnsentOf).catch(() => null);
+    // D-21 side 1: the hand-over's sign-in takes this person's page-start held drafts (one reopen, newest first)
+    const heldRead = (leftHeld.current ?? Promise.resolve(0)).then(() => {
+      const ids = handedOver ? reloadHeld.current.get(who.staff_id) : undefined;
+      reloadHeld.current.clear();
+      return ids;
+    });
     const [info, time] = await Promise.all([api.session(), api.hubTime(), shellConfig.refresh()]);
     if (gen !== sessionGen.current) return;
     // S47: re-sync the hub clock from branch-config hub_time (the page's clock is from when it loaded)
@@ -826,6 +904,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         if (!(now.name === 'order' && now.order_type === 'dine_in' && now.id === step.kept.table_id)) navigate(step.kept.href);
       } else if (step?.kind === 'stay') {
         setKeptUnsent(step.kept);
+      } else if (handedOver && !keepFocus && !actedRef.current && (await reopenHeld(await mineRead, (await heldRead) ?? new Set<string>()))) {
+        // D-21 side 1 (DN-74): a cart the page's start held reopened (no tap, key or navigation since the sign-in)
       } else if (!keepFocus) {
         const profile = info.data.device;
         if (profile === undefined || profile === null) {
@@ -872,9 +952,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       conn.setSession(null);
       // BUG-12: nothing of this session's catch-up seeds the next person's screens
       liveBus.forget();
-      // 05b M-13: a newer staff build waited for this sign-out; the logout reaches the hub first (at most 3 s), so a
-      // reload never leaves the session open on the hub
-      if (updateReadyRef.current) {
+      // 05b M-13 (12 v1.6 D-18): a newer staff build waited for this sign-out; the logout reaches the hub first (at most
+      // 3 s), so a reload never leaves the session open on the hub
+      if (version.stale()) {
         let done = false;
         const go = () => {
           if (done) return;
@@ -886,17 +966,40 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         void loggedOut.then(go, go);
       }
     },
-    [api, conn, nativeTimers, liveBus],
+    [api, conn, nativeTimers, liveBus, version],
   );
   signOutRef.current = () => {
     if (meRef.current !== null) setEndedByHub(true);
     signOut(false);
+  };
+  // ⚠️ 12 v1.6 D-21: the hand-over of this page's sign-in, written only by the D-18 reload (the version watch's reload);
+  // nobody signed in, Switch user under way, or a phone (its own kept sign-in) → nothing
+  handOverRef.current = () => {
+    const who = lastSignIn.current;
+    if (keepSession || switching || who === null || api.sessionToken() !== who.session_token) return;
+    storageSet('session', RELOAD_HANDOVER_KEY, JSON.stringify({ ...who, device_id: device.id, expires_at: clockRef.current.nowMs() + RELOAD_HANDOVER_MS }));
   };
   // ⚠️ 05 v1.0.50 QD-13 (R3-35): a page load on a phone with a kept sign-in — the hub's session read confirms it
   // (then the sign-in runs as usual) or refuses it (the sign-in screen, the kept one cleared)
   useEffect(() => {
     if (!restoring || restoreStarted.current) return;
     restoreStarted.current = true;
+    if (!keepSession) {
+      // ⚠️ 12 v1.6 D-21: one load only — removed before anything is asked; this device, not expired, the same staff
+      const handover = readHandover();
+      storageSet('session', RELOAD_HANDOVER_KEY, null);
+      if (handover === null || handover.device_id !== device.id || handover.expires_at <= clockRef.current.nowMs()) return setRestoring(false);
+      const who: SignedIn = { session_token: handover.session_token, session_id: handover.session_id, staff_id: handover.staff_id, display_name: handover.display_name, role_ids: handover.role_ids, idle_ttl_ms: handover.idle_ttl_ms };
+      api.restore({ token: who.session_token, staffId: who.staff_id });
+      void api.session().then((info) => {
+        if (info.ok && info.data.staff?.staff_id === who.staff_id) void signedIn(who, true).finally(() => setRestoring(false));
+        else {
+          api.drop();
+          setRestoring(false);
+        }
+      });
+      return;
+    }
     const kept = keptSession();
     if (kept === null) return setRestoring(false);
     api.restore({ token: kept.session_token, staffId: kept.staff_id });
@@ -1149,39 +1252,12 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     return () => nativeTimers.clearTimeout(h);
   }, [alertsNotUp, nativeTimers]);
 
-  // M-13 (O-17): tablets only — the page's build against the hub's, at load, on every socket (re)connect, every 10 min
-  const checkBuild = useCallback(async () => {
-    if (native === null || pageBuild === null) return;
-    let hubBuild: unknown;
-    try {
-      const res = await (fetch ?? ((input: string) => window.fetch(input)))('/health');
-      const body = (await res.json()) as { data?: { staff_build?: unknown } } | null;
-      hubBuild = body?.data?.staff_build ?? null;
-    } catch {
-      return;
-    }
-    const action = staffBuildAction({ native: true, pageBuild, hubBuild: typeof hubBuild === 'string' ? hubBuild : null, signedIn: meRef.current !== null });
-    if (action === 'reload') reloadRef.current();
-    else if (action === 'banner') setUpdateReady(true);
-  }, [native, pageBuild, fetch]);
-  useEffect(() => {
-    if (native === null || pageBuild === null) return;
-    void checkBuild();
-    let handle: unknown = null;
-    const loop = () => {
-      handle = nativeTimers.setTimeout(() => {
-        void checkBuild();
-        loop();
-      }, STAFF_BUILD_CHECK_MS);
-    };
-    loop();
-    return () => nativeTimers.clearTimeout(handle);
-  }, [native, pageBuild, checkBuild, nativeTimers]);
+  // 12 v1.6 D-18 (05b M-13): every socket (re)connect compares the builds again
   const buildWasUp = useRef(false);
   useEffect(() => {
-    if (up && !buildWasUp.current) void checkBuild();
+    if (up && !buildWasUp.current) void version.check();
     buildWasUp.current = up;
-  }, [up, checkBuild]);
+  }, [up, version]);
 
   const sender = useMemo(
     () =>
@@ -1620,6 +1696,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     );
   } else if (path === '/inventory' && has('inventory')) {
     page = <InventoryScreen />; // 08 Part D §8.1 (08d u1): 05a screen key `inventory`
+  } else if (path === '/delivery' && has('delivery')) {
+    page = <DeliveryBoardPage />; // ⚠️ 12 v1.4 §8 Board (§11 task 11): 05a screen key `delivery`
   } else if (path === '/audit' && showAudit) {
     page = <AuditLog />;
   } else if (path === '/devices' && showDevices) {
@@ -2020,12 +2098,15 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           </div>
         </div>
       )}
-      {/* 05b M-13 / M-14 */}
-      {updateReady && (
+      {/* 12 v1.6 D-18 (05b M-13): a new build while a sheet or a cart is open */}
+      {stale && (
         <div className="staff__warn">
           <div className="warnbar" role="status" data-native="update-ready">
             <Ico name="info" />
-            {t('native.update_ready')}
+            <span>{t('nv.banner')}</span>
+            <button type="button" className="btn btn--sm" onClick={() => version.reloadNow()}>
+              {t('nv.reload')}
+            </button>
           </div>
         </div>
       )}
@@ -2119,6 +2200,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     clock,
     me: shellMe,
     online: up,
+    readsOk, // ⚠️ 12 v1.6 (QA) R3-10
     phone,
     portrait,
     idleTtlMs: me?.idleTtlMs ?? null,

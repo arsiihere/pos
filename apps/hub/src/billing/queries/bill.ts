@@ -43,6 +43,7 @@ import { pendingVoids } from '../../voids/exports.js';
 import { billingForBill, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
 import { holdView, type BillHoldView } from '../hold.js';
 import type { HubBilling } from '../defaults.js';
+import { deliveryChargeItemId, deliveryLabel } from '../delivery-locks.js';
 
 type PaymentClass = 'cash' | 'digital';
 
@@ -227,6 +228,10 @@ export interface BillViewReturn {
   invoice_id: string;
   /** ⚠️ 05 v1.0.88 QA23-8 (additive, R29): the return's typed note (`bill_texts`), null without one */
   note: string | null;
+  /** ⚠️ 05 v1.0.103 D-10b (additive, R29; owner correction 2026-12-21): how it went back — its live `out` payments summed
+   *  per mode, the name from the settings; `reference` (the approval code / wallet id) only with the full view (H2-20),
+   *  for staff screens — never printed. Present once refunded. */
+  refunded_by?: Array<{ mode_id: string; mode_name: string; amount_minor: number; reference?: string | null }>;
 }
 
 // ------------------------------------------------------------------------------------------------ reads
@@ -244,7 +249,13 @@ SELECT r.return_id, r.invoice_id, c.invoice_ref AS credit_invoice_ref, r.credit_
   -- ⚠️ 05 v1.0.61 QA8-NIT: the return's own lines, in the same statement
   (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units)) FROM bill_return_lines l WHERE l.return_id = r.return_id) AS lines_json,
   -- ⚠️ 05 v1.0.88 QA23-8 (counter): the return's typed note, in the same statement
-  (SELECT x.text FROM bill_texts x WHERE x.subject_id = r.note_id AND x.field = 'note') AS note
+  (SELECT x.text FROM bill_texts x WHERE x.subject_id = r.note_id AND x.field = 'note') AS note,
+  -- ⚠️ 05 v1.0.103 D-10b: the give-back's live out payments (the bill's payments index) with their reference, same statement
+  (SELECT json_group_array(json_object('mode_id', p.mode_id, 'amount_minor', p.amount_minor, 'reference', pr.reference))
+     FROM (SELECT payment_id, mode_id, amount_minor FROM bill_payments
+            WHERE bill_id = r.bill_id AND removed_at IS NULL AND return_id = r.return_id AND direction = 'out'
+            ORDER BY added_at, payment_id) p
+     LEFT JOIN payment_references pr ON pr.payment_id = p.payment_id) AS refund_payments_json
 FROM bill_returns r
 JOIN invoices c ON c.invoice_id = r.credit_invoice_id
 WHERE r.bill_id = ?
@@ -268,6 +279,21 @@ interface ReturnRow {
   lines_json: string;
   /** ⚠️ 05 v1.0.88 QA23-8 */
   note: string | null;
+  /** ⚠️ 05 v1.0.103 D-10b */
+  refund_payments_json: string;
+}
+
+/** ⚠️ 05 v1.0.103 D-10b: a refunded return's out payments per mode (DB-34's rate parts are one entry); null = not refunded. */
+function refundedBy(r: ReturnRow, o: { modeName: ReadonlyMap<string, string>; full: boolean }): BillViewReturn['refunded_by'] | null {
+  if (r.refunded_at === null) return null;
+  const by = new Map<string, { mode_id: string; mode_name: string; amount_minor: number; reference?: string | null }>();
+  for (const p of JSON.parse(r.refund_payments_json) as Array<{ mode_id: string; amount_minor: number; reference: string | null }>) {
+    const e = by.get(p.mode_id) ?? { mode_id: p.mode_id, mode_name: o.modeName.get(p.mode_id) ?? p.mode_id, amount_minor: 0, ...(o.full ? { reference: null } : {}) };
+    e.amount_minor += p.amount_minor;
+    if (o.full && e.reference === null) e.reference = p.reference;
+    by.set(p.mode_id, e);
+  }
+  return [...by.values()];
 }
 
 export interface BillOrder {
@@ -565,6 +591,8 @@ export interface OpenLineInput {
   base_minor: number;
   tax_profile_id: string | null;
   unit_price_minor: number | null;
+  /** ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-1 (a)): false for the delivery charge line */
+  discountable?: boolean;
 }
 
 /**
@@ -598,7 +626,7 @@ export function openComputeLines(
     const units = Math.max(0, r.units - c.units);
     const base = Math.max(0, r.base_minor - c.share);
     if (units === 0 && base === 0) continue;
-    out.push({ order_item_id: l.order_item_id, line_kind: l.line_kind, units, unit_price_minor: l.unit_price_minor ?? 0, base_minor: base, tax_profile_id: l.tax_profile_id });
+    out.push({ order_item_id: l.order_item_id, line_kind: l.line_kind, units, unit_price_minor: l.unit_price_minor ?? 0, base_minor: base, tax_profile_id: l.tax_profile_id, ...(l.discountable === false ? { discountable: false } : {}) });
   }
   return out;
 }
@@ -750,7 +778,7 @@ export function billComputeBase(o: {
       rules: billRules(o.rules, head),
       tax_profiles: billing.tax_profiles,
       lines: openComputeLines(
-        o.lines.map((l) => ({ order_item_id: l.order_item_id, line_kind: l.line_kind, live_units: l.live_units, base_minor: lineBase(l), tax_profile_id: l.tax_profile_id, unit_price_minor: l.unit_price_minor })),
+        o.lines.map((l) => ({ order_item_id: l.order_item_id, line_kind: l.line_kind, live_units: l.live_units, base_minor: lineBase(l), tax_profile_id: l.tax_profile_id, unit_price_minor: l.unit_price_minor, discountable: l.item_id === null || l.item_id !== deliveryChargeItemId() })),
         closedUnits,
         returnedUnits,
       ),
@@ -862,10 +890,13 @@ export function identifierOf(head: BillHead, config: BranchConfig, orders: reado
     // ⚠️ 05 v1.0.93 D7F-5: every order cancelled (a reopened token, its only line removed) → the key's root, never "#0"
     const root = orders[0] ?? head.key_root ?? undefined;
     if (root !== undefined && root.order_type === 'parking') id = { kind: 'parking', car_number: root.car_number ?? '', car_type: (root.car_type ?? 'sedan') as 'sedan' };
+    // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery key reads "DELIVERY D12"
+    else if (root !== undefined && root.order_type === 'delivery') id = { kind: 'delivery', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date };
     else id = { kind: 'token', token: root?.token ?? 0, date: root === undefined || root.business_date === today ? null : root.business_date };
   }
   if (id.kind === 'table') return id.label.slice(0, 40);
   if (id.kind === 'token') return (id.date === null ? `#${id.token}` : `#${id.token} ${id.date}`).slice(0, 40);
+  if (id.kind === 'delivery') return deliveryLabel(id.token, id.date);
   return `PARKING ${id.car_number} ${id.car_type.toUpperCase()}`.slice(0, 40);
 }
 
@@ -963,6 +994,11 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
 
   // splits of the view
   const pv = { modeName: modeNames(billing), directory: c.directory, full: access === 'full' };
+  // ⚠️ 05 v1.0.103 D-10b: how each refunded return went back (statement 9's column; the names in memory)
+  returns.forEach((x, i) => {
+    const by = refundedBy(returnRows[i]!, pv);
+    if (by !== null) x.refunded_by = by;
+  });
   const viewSplits: BillViewSplit[] = splits.map((s) => {
     const payments = (paymentsOf.get(s.split_no) ?? []).map((p) => paymentView(p, pv));
     if (s.state === 'closed') return closedSplitView(s, head.split_mode, payments, returnedByInvoice);

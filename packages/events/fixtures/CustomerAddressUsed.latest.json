@@ -1,0 +1,19 @@
+{
+  "event_id": "01J000000000000000000C0008",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "customer",
+  "stream_id": "01J0000000000000000000C001",
+  "event_type": "CustomerAddressUsed",
+  "payload": {
+    "customer_id": "01J0000000000000000000C001",
+    "address_id": "01J0000000000000000000A001",
+    "order_id": "01J0000000000000000000O001"
+  }
+}

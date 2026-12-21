@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { QueueEntry } from '../contracts';
-import { paidRefusals, refusedRounds, roundCard, roundLines } from './QueuedPaidNotice';
+import { paidRefusals, refusedRounds, roundCard, roundLines, startNewBill } from './QueuedPaidNotice';
 
 // ⚠️ 02b QA19-33 (MAJOR): a round queued offline on an open bill, the bill paid on a counter meanwhile — the hub refuses
 // the replay with 409 TABLE_NEEDS_CLEANING (the whole bill paid closes the seating), not BILL_NOT_OPEN; the round lay
@@ -38,5 +38,42 @@ describe('[02b QA19-33] a refused queued round is never dropped', () => {
     expect(roundCard(entry('TABLE_SEATING_CHANGED'), tile('FREE', null))).toBe('free');
     // another party sat down meanwhile: no card (the round stays in Held and the queue log)
     expect(roundCard(entry('TABLE_SEATING_CHANGED'), tile('SEATED', 'S10'))).toBe(null);
+  });
+});
+
+// ⚠️ 12 v1.6 (QA, owner 2026-12-21 09:31, R3-22 (2) no silent failures): "Start a new bill on T9" that the hub refused
+// (or that needs the hub, or threw) says why and keeps the card — the answer was dropped and the round discarded
+describe('[R3-22 (2)] Start a new bill that failed says why and keeps the round', () => {
+  const run = async (answer: () => Promise<unknown>) => {
+    const toasts: Array<{ text: string; tone?: string }> = [];
+    const enqueue = vi.fn(answer);
+    const discard = vi.fn(async () => {});
+    const config = { items: [], deals: [] } as never;
+    await startNewBill({ enqueue: enqueue as never, toasts: { show: (x: { text: string; tone?: string }) => void toasts.push(x) }, config, utcOffsetMs: 0 }, discard, entry('BILL_NOT_OPEN'));
+    return { toasts, enqueue, discard };
+  };
+  it('refused → the reason, the round stays in the log', async () => {
+    const r = await run(async () => ({ status: 'refused', error: { kind: 'api', status: 409, code: 'TABLE_NEEDS_CLEANING', details: {} } }));
+    expect(r.enqueue).toHaveBeenCalledWith('SubmitOrder', expect.not.objectContaining({ bill_order_id: expect.anything() }), expect.objectContaining({ table_id: 'T9', seating_id: 'S9' }));
+    expect(r.discard).not.toHaveBeenCalled();
+    expect(r.toasts).toHaveLength(1);
+    expect(r.toasts[0]!.tone).toBe('warn');
+  });
+  it('needs the hub → sign in again; threw → try again; the round stays', async () => {
+    const a = await run(async () => ({ status: 'needs_hub' }));
+    expect(a.discard).not.toHaveBeenCalled();
+    expect(a.toasts).toEqual([{ text: 'Not sent — sign in again, then send', tone: 'warn' }]);
+    const b = await run(async () => {
+      throw new Error('store');
+    });
+    expect(b.discard).not.toHaveBeenCalled();
+    expect(b.toasts).toEqual([{ text: 'Not sent — try again', tone: 'warn' }]);
+  });
+  it('sent or queued → the round leaves the log (as before), no toast', async () => {
+    for (const answer of [{ status: 'sent', result: undefined }, { status: 'queued', entry_id: 'Q2' }]) {
+      const r = await run(async () => answer);
+      expect(r.discard).toHaveBeenCalledWith('e');
+      expect(r.toasts).toEqual([]);
+    }
   });
 });

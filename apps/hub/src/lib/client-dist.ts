@@ -121,3 +121,6 @@ function load(app: FastifyInstance, dir: string): Map<string, ClientFile> {
   }
   return files;
 }
+// ⚠️ 13 v1.1 row H-2 (00 HPA): the built Backfill customers admin entry (/admin/customers/backfill/), served the same way.
+// ⚠️ merge 2026-12-20: on 10 A3c's appPath like every other dist folder (the installed app's own folder, not import.meta.url).
+export const ADMIN_CUSTOMERS_DIST_DIR = appPath('client/dist/admin-customers/');

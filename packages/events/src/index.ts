@@ -21,6 +21,8 @@ export * from './events/staff/SessionEnded.v1.js';
 export * from './events/staff/StaffPinLockedOut.v1.js';
 export * from './events/staff/PinLockoutCleared.v1.js';
 export * from './config.js';
+// ⚠️ 12 v1.3 row A-1: the delivery config wires and the snapshot key
+export * from './config-delivery.js';
 export * from './events/hub/BranchConfigApplied.v1.js';
 export * from './events/hub/BusinessDayOpened.v1.js';
 export * from './events/hub/BusinessDayOpened.v2.js';
@@ -62,6 +64,9 @@ export * from './events/alert/AlertRaised.v6.js';
 export * from './events/alert/AlertRaised.v7.js'; // 01d v1.3.13 DN-4
 export * from './events/alert/AlertRaised.v8.js'; // 01d v1.3.14 DN-7
 export * from './events/alert/AlertRaised.v9.js'; // 01d v1.3.15 DN-8
+export * from './events/alert/AlertRaised.v10.js'; // ⚠️ 13 v1.0 row D-1 (01d v1.3.43)
+export * from './events/alert/AlertRaised.v11.js'; // ⚠️ 12 v1.5 row DR-13 (01d v1.3.45)
+export * from './events/alert/AlertRaised.v12.js'; // ⚠️ 05 v1.0.103 FB-13
 export * from './events/alert/AttemptSent.v1.js';
 export * from './events/alert/EscalationStepped.v1.js';
 export * from './events/alert/StepSkipped.v1.js';
@@ -100,6 +105,7 @@ export * from './events/order/LineComped.v1.js';
 // 08 v1.4 Part C §6.7 (C1): the sale-cost fact; in no engine replay list, no device audience
 export * from './events/order/OrderCosted.v1.js';
 export * from './events/order/OrderContactSet.v1.js';
+export * from './events/order/LinePriceSet.v1.js'; // ⚠️ 12 v1.3 CH-2 (02b Q-1 f)
 export * from './events/order/OrdersBilled.v1.js';
 // ⚠️ Changed by 05 (rows Q-2, Q-4), 02b v1.0.16 §6.19
 export * from './events/order/OrdersUnbilled.v1.js';
@@ -182,6 +188,7 @@ export * from './events/bill/PaymentRemoved.v1.js';
 export * from './events/bill/PaymentRemoved.v2.js'; // 05 v1.0.47 R-Q4
 export * from './events/bill/PaymentRemoved.v3.js'; // 05 v1.0.56 L4
 export * from './events/bill/BuyerIdWaived.v1.js';
+export * from './events/bill/InvoiceFiscalizedLater.v1.js'; // ⚠️ 05 v1.0.101 FB-10
 export * from './events/bill/InvoiceIssued.v1.js';
 export * from './events/bill/BillReopened.v1.js';
 export * from './events/bill/InvoiceCredited.v1.js';
@@ -210,6 +217,43 @@ export * from './events/hub/FiscalTokenSet.v1.js';
 export * from './events/inventory/GoodsReceived.v1.js';
 export * from './events/inventory/StockTransferReceived.v1.js';
 export * from './events/inventory/WasteRecorded.v1.js';
+export * from './events/customer/parts.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerCreated.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerNameSet.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerPhoneAdded.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerPhoneRemoved.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerPrimaryPhoneSet.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerAddressSaved.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerAddressRemoved.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerAddressUsed.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerBlacklisted.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerBlacklistLifted.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/OrderCustomerLinked.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerTagged.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerUntagged.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerNoteSet.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerBirthdaySet.v1.js'; // ⚠️ 13 v1.1 §6.0
+export * from './events/customer/CustomerArchived.v1.js'; // ⚠️ 13 v1.1 §6.0
+// ⚠️ 12 v1.3 §6.1 (row D-1): the two permit-approval events (the rest of 12's events land with task 4)
+export * from './events/delivery/BlacklistedCodApproved.v1.js';
+export * from './events/delivery/RiderShortApproved.v1.js';
+// ⚠️ 12 v1.3 §6.1 (§11 task 4): the delivery P events
+export * from './events/delivery/DeliveryDetailsSet.v1.js';
+export * from './events/delivery/DeliveryAddressSet.v1.js';
+export * from './events/delivery/TripDispatched.v1.js';
+export * from './events/delivery/DeliveryDelivered.v1.js';
+export * from './events/delivery/DeliveryCameBack.v1.js';
+export * from './events/delivery/BlacklistedCodUsed.v1.js';
+export * from './events/delivery/RiderSettled.v1.js';
+export * from './events/delivery/RiderShortBooked.v1.js';
+export * from './events/delivery/RiderShortRepaid.v1.js';
+export * from './events/delivery/RiderShortWrittenOff.v1.js';
+// ⚠️ 12 v1.5 DR-5, DR-6, DR-7, DR-15
+export * from './events/delivery/DeliveryAreaPauseSet.v1.js';
+export * from './events/delivery/RiderSlipReprinted.v1.js';
+export * from './events/delivery/DeliveryPayPlanSet.v1.js';
+export * from './events/delivery/RiderMarkedIn.v1.js';
+export * from './events/delivery/RiderMarkedOut.v1.js';
 export * from './events/inventory/CountRecorded.v1.js';
 export * from './events/inventory/InventoryEntryReversed.v1.js';
 export * from './events/inventory/DailySheetClosed.v1.js';
