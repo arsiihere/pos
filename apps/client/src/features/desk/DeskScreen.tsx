@@ -1617,13 +1617,15 @@ export function DeskScreen(p: DeskScreenProps) {
     // every 2 s — the manager's no (or yes) on a phone clears "Can't close yet" at once, whoever asked (no frame says so)
     if (reqBlock && bill !== null && done === null && !sending && tick > 0 && tick % 2 === 0) void reread({ live: true });
   }, [tick]);
-  const giveBack = async (refund: number) => {
+  // ⚠️ 05 v1.0.103 D-14 (owner D-14, 2026-12-21; was cash only): the difference goes back by the mode the cashier picked
+  // — its own refund due (`dues_by_mode`), a card's machine code / a wallet's reference
+  const giveBack = async (refund: number, how: { mode_id: string; reference?: string }) => {
     if (bill === null || bill.bill_id === null) return;
     const s = openSplit(bill);
-    if (s === null || cashMode === null) return;
+    if (s === null) return;
     setFlowBusy(true);
     setFlowErr(null);
-    const add = await data.addPayment({ bill_ref: { bill_id: bill.bill_id }, split_no: s.split_no, mode_id: cashMode.mode_id, direction: 'out', amount_minor: refund, expected_due_minor: refund });
+    const add = await data.addPayment({ bill_ref: { bill_id: bill.bill_id }, split_no: s.split_no, mode_id: how.mode_id, direction: 'out', amount_minor: refund, expected_due_minor: refund, ...(how.reference === undefined ? {} : { reference: how.reference }) });
     if (!add.ok) {
       setFlowBusy(false);
       return setFlowErr(errText(add.error));
@@ -1718,10 +1720,12 @@ export function DeskScreen(p: DeskScreenProps) {
   const [refundMode, setRefundMode] = useState<string | null>(null);
   const [refundRef, setRefundRef] = useState('');
   const pendingReturnId = pendingReturn?.return_id ?? null;
+  // ⚠️ 05 v1.0.103 D-14: the same pick for a reopened bill's give-back — cleared when the bill or the return changes
+  const refundFor = `${pendingReturnId ?? ''}|${fBill?.bill_id ?? ''}`;
   useEffect(() => {
     setRefundMode(null);
     setRefundRef('');
-  }, [pendingReturnId]);
+  }, [refundFor]);
   const refundModes = modes.filter((m) => m.tax_set);
   const refundPicked = refundModes.find((m) => m.mode_id === refundMode) ?? null;
   const refundHow = (): { mode_id: string; reference?: string } | null => {
@@ -1731,7 +1735,17 @@ export function DeskScreen(p: DeskScreenProps) {
   };
   // DU-17 (build-shots A-15): a reopened bill is open again — from Paid today, or from To pay where the hub lists it
   const reopenedOpen = fBill !== null && fBill.state !== 'closed' && (paidRow !== null || fBill.reopen_count > 0);
-  const refundDue = reopenedOpen ? (openSplit(fBill!)?.dues?.cash_refund_due_minor ?? 0) : 0;
+  // ⚠️ 05 v1.0.103 D-14 (owner D-14, 2026-12-21; was the split's cash refund due only): each rated mode's refund due —
+  // shown while any mode owes one; the amount is the picked mode's (before a pick: the largest). An older hub without
+  // `dues_by_mode`: its cash refund due, by cash
+  const reopenSplit = reopenedOpen ? openSplit(fBill!) : null;
+  const refundDueOf = (mode_id: string): number => {
+    if (reopenSplit === null) return 0;
+    const byMode = reopenSplit.dues_by_mode;
+    if (byMode === undefined) return mode_id === cashMode?.mode_id ? (reopenSplit.dues?.cash_refund_due_minor ?? 0) : 0;
+    return byMode.find((d) => d.mode_id === mode_id)?.refund_due_minor ?? 0;
+  };
+  const refundDue = refundPicked !== null ? refundDueOf(refundPicked.mode_id) : refundModes.reduce((a, m) => Math.max(a, refundDueOf(m.mode_id)), 0);
   const giveRef = useRef<(() => void) | null>(null);
   giveRef.current =
     flow !== null
@@ -1743,7 +1757,11 @@ export function DeskScreen(p: DeskScreenProps) {
             if (how !== null) void giveReturn(pendingReturn.return_id, pendingReturn.credit_invoice_id, how);
           }
         : refundDue > 0
-          ? () => void giveBack(refundDue)
+          ? () => {
+              // ⚠️ 05 v1.0.103 D-14: nothing goes back until a mode is picked (and its code typed)
+              const how = refundHow();
+              if (how !== null && refundDue > 0) void giveBack(refundDue, how);
+            }
           : null;
   // ⚠️ 05 v1.0.62 QA9-6 (R9-6): a reopened, unsplit bill whose money already covers it in every method — nothing to pay
   const settled =
@@ -2622,10 +2640,10 @@ export function DeskScreen(p: DeskScreenProps) {
     payCol = (
       <GiveBackPanel
         bill={fBill!}
-        totals={{ cash: { due: s.totals.cash.total_minor, rate: cashMode?.tax_rate_bp ?? null }, card: { due: s.totals.digital.total_minor, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length === 0 ? null : { due: s.totals.digital.total_minor, rate: qrMode?.tax_rate_bp ?? null } }}
         newTotal={s.totals.cash.total_minor}
         paid={paidIn}
         refund={refundDue}
+        pick={{ modes: refundModes, mode_id: refundMode, reference: refundRef, onPick: (id) => (setRefundMode(id), setRefundRef('')), onReference: setRefundRef }}
         clock={clock}
         busy={flowBusy}
         err={flowErr}

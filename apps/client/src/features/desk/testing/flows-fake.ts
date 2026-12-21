@@ -320,6 +320,8 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       // a reopened bill paid more than its new total: give back (§3.10 pay-out)
       if (!b.closed && paid > s.totals.cash.total_minor && s.dues !== undefined) {
         s.dues = { ...s.dues, cash_refund_due_minor: paid - s.totals.cash.total_minor, card_refund_due_minor: Math.max(0, paid - s.totals.digital.total_minor) };
+        // ⚠️ 05 v1.0.103 D-14: any rated mode may give the whole difference back (the hub's dues_by_mode)
+        s.dues_by_mode = FIXTURE_MODES.map((m) => ({ mode_id: m.mode_id, due_minor: 0, refund_due_minor: paid - s.totals.cash.total_minor }));
         s.balance_minor = 0;
       }
       // FIXTURE DB-2 (4): payments in both classes — each mode's due on the base still owed, at that mode's rate
@@ -447,10 +449,14 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       if (p.direction === 'out') {
         // §3.10 pay-out of a reopened bill that now costs less
         const v = view(b);
-        const due = v.splits[0]?.dues?.cash_refund_due_minor ?? 0;
+        // ⚠️ 05 v1.0.103 D-14: the picked mode's refund due; a card / wallet asks its reference (DB-3)
+        const due = v.splits[0]?.dues_by_mode?.find((d) => d.mode_id === p.mode_id)?.refund_due_minor ?? 0;
         if (p.expected_due_minor !== due) return fail(409, 'BILL_DUE_CHANGED', { due_minor: due });
+        const mode = FIXTURE_MODES.find((m) => m.mode_id === p.mode_id);
+        if (mode?.reference_required && (p.reference ?? '').trim() === '') return fail(422, 'PAYMENT_REFERENCE_REQUIRED');
         const pay = I.payment(b, p.mode_id, p.amount_minor, null, ME.name, now());
         pay.direction = 'out';
+        pay.reference = p.reference === undefined ? null : p.reference.trim().toUpperCase();
         b.payments.push(pay);
         paymentAt.set(pay.payment_id, now());
         const after = view(b);
