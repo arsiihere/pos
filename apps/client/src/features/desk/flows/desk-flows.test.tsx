@@ -555,10 +555,12 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     expect(txt('.dk-bh__m')).toContain('Paid · Rs'); // ⚠️ 05 v1.0.59 QA7-10 (R7-10): the chip says the paid total
     expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Payereturned']); // ⚠️ 05 v1.0.90 QA25-9: all back → "returned"
     expect(txt('.dk-pay .dk-why')).toBe('Approved by Imran on their phone · 2:04 PM');
-    expect($$('.dk-pay .dk-kv').map((k) => k.textContent)).toEqual(['Bill nowRs 4,942', 'Customer paidRs 6,624']);
+    // ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21): the give-back says how the bill was paid
+    expect($$('.dk-pay .dk-kv').map((k) => k.textContent)).toEqual(['Bill nowRs 4,942', 'Customer paidRs 6,624', 'Paid by Cash · Rs 6,624']);
     expect(txt('.dk-pay .tk-change--short')).toBe('Credit note issued · give backRs 1,682'); // ⚠️ 05 v1.0.48 QB-12
     expect(txt('.dk-pay .dk-facts')).toContain('Cold / not fresh · 1 × Paye');
     expect(txt('.dk-paid')).toBe('Gave back Rs 1,682 · print credit note Enter');
+    m.click($('[data-refund-mode="cash"]')); // ⚠️ D-10: the refund mode is picked, no default
     await press('Enter');
     await flush(12);
     expect(txt('.dk-done__hero')).toBe('Paid · Rs 4,942');

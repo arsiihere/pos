@@ -2599,6 +2599,8 @@ test('[05 v1.0.70 golden day 34 · QA12-3 MAJOR] an approved return\'s cash back
     const give = page.locator('.dk-paid[data-paid]');
     await expect(give, 'QA12-3: the give-back panel').toBeVisible({ timeout: 15_000 });
     await expect.soft(give).toContainText(rs(ret.credit_minor));
+    // ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21): no forced default — the ledger gives it from Ali's drawer, so Cash
+    await page.locator('[data-refund-mode="cash"]').click();
     const refund = page.waitForResponse((r) => r.url().endsWith('/commands/record-return-refund'));
     await give.click();
     expect((await refund).status(), 'QA12-3: Ali gives it back from his shift').toBe(200);
