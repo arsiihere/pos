@@ -301,6 +301,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA, owner 2026-12-21, D-4 → R3-13 (4)): owner ruling R-2 — the day / shift reports show the **delivery charges** as their own line, not inside item sales: 05 row **DZ-7** — the X / Z gain `sales.delivery_charge_minor` (Σ the delivery-charge lines, after discount), printed and shown as "Delivery charges" under "Net sales (items)", which (with Gross) then excludes them; optional on the Z (no event version), +0 statements (read with the invoice rows already loaded). The shift paper prints the shift's delivery charges on their own line after the count (a memo; never in the cash sums).
 
+> ⚠️ v1.6 (QA, owner ruling R-3 → R3-11 (1)): switching language keeps the open order on screen — the shell's remount for the new language is no leaving, so nothing is held (02b §8 Held). Also QA 2026-12-21: a blacklisted caller's order shows no "Send · pay later" and F9 does nothing (R-2 `cod_blacklisted`, R3-07 (3)); the pay-first panel shows the stored ready time (R3-07 (4)); delivery request cards read their reason in words (R3-06, R3-09 (3)); a picked chip looks picked (R3-09 (1)).
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
