@@ -267,6 +267,29 @@ export function TodaySoFar(p: ReportProps) {
               </div>
             )}
           </div>
+          {/* ⚠️ 12 v1.6 (QA 2026-12-21, R3-19 (3)): the X's Riders here too, as the Reports screen and the paper (05 DZ-4) */}
+          {v.riders !== undefined && (
+            <div className="dk-card" data-today-riders="">
+              <h2>
+                <Ico n="cash" />
+                {t('billing.report.riders')}
+              </h2>
+              {v.riders.map((x, i) => (
+                <div key={i} data-today-rider="">
+                  <div className="dk-kv">
+                    <b>{x.name}</b>
+                    <small>· {fill(t('billing.report.rider.trips'), { trips: String(x.trips), delivered: String(x.delivered), back: String(x.came_back) })}</small>
+                  </div>
+                  {x.lines.map((l) => (
+                    <div key={l.key} className="dk-kv">
+                      {t(l.key)}
+                      <Money m={l.minor} />
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
           <div className="dk-card">
             <h2>
               <Ico n="checkc" />

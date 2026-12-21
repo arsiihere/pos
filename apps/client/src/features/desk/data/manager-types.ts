@@ -1,5 +1,6 @@
 import type { ReportDeliveryOpen } from '@pos/domain';
 import type { HubResult } from '../../../api/hub-admin';
+import type { MessageKey } from '../../../i18n/en';
 import type { BackupStatusView, CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, KitchenOrderRow, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
 
@@ -83,6 +84,8 @@ export interface TodayView {
   given_back?: { value_minor: number };
   /** ⚠️ 05 v1.0.61 QA8-25: the day's drops to the safe (absent = a fixture without it) */
   cash_to_safe?: { count: number; value_minor: number };
+  /** ⚠️ 12 v1.6 (QA, R3-19 (3)): the X's Riders, each with the paper's non-zero lines (05 DZ-4); absent = none */
+  riders?: Array<{ name: string; lines: Array<{ key: MessageKey; minor: number }>; trips: number; delivered: number; came_back: number }>;
   shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null; /** ⚠️ 05 v1.0.54 R5-39: its own line */ not_received_minor?: number }>;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): `not_required` = invoices PRA does not need ("Not needed", never "sending…") */
   fiscal: { acked: number; pending: number; rejected: number; not_required: number };

@@ -1,5 +1,6 @@
 import type { ReportDocInput } from '@pos/domain';
 import { withShortDate } from '../../i18n/token-label';
+import { riderMoneyLines } from './rider-lines';
 import { defaultBillingSettings } from '@pos/events';
 import { BILL_REOPEN_REASONS_READ, currencyExponent, reportRoundingShown, RETURN_REASONS } from '@pos/domain';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -640,22 +641,9 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               {r.delivery.riders.map((x) => (
                 <Fragment key={x.rider_staff_id}>
                   <Row cls="b" k={name(x.rider_staff_id)} />
-                  {(
-                    [
-                      ['billing.report.rider.floats_out', x.floats_out_minor],
-                      ['billing.report.rider.floats_back', x.floats_returned_minor],
-                      ['billing.report.rider.cod', x.cod_collected_minor],
-                      ['billing.report.rider.short_loss', x.short_loss_minor],
-                      ['billing.report.rider.short_owed', x.short_owed_minor],
-                      ['billing.report.rider.repaid', x.owed_repaid_minor],
-                      ['billing.report.rider.written_off', x.owed_written_off_minor],
-                      ['billing.report.rider.extra', x.extra_minor],
-                    ] as const
-                  )
-                    .filter(([, v]) => v !== 0)
-                    .map(([k, v]) => (
-                      <Row key={k} cls="ind" k={t(k)} v={amt(v)} />
-                    ))}
+                  {riderMoneyLines(x).map((l) => (
+                    <Row key={l.key} cls="ind" k={t(l.key)} v={amt(l.minor)} />
+                  ))}
                   <Row cls="ind" k={fill(t('billing.report.rider.trips'), { trips: String(x.trips), delivered: String(x.delivered), back: String(x.came_back) })} />
                   {x.avg_delivered_minutes !== null && <Row cls="ind" k={t('billing.report.rider.avg')} v={fill(t('billing.report.rider.minutes'), { n: String(x.avg_delivered_minutes) })} />}
                 </Fragment>

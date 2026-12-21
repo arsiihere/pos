@@ -332,6 +332,32 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(today.ok && today.data.fiscal).toEqual(fiscal);
   });
 
+  // ⚠️ 12 v1.6 (QA 2026-12-21, R3-19 (3)): Today so far shows the X's Riders, as the Reports screen and the paper (05 DZ-4)
+  it('[R3-19 (3)] Today so far carries each rider by name, his non-zero money lines in the paper\'s order, trips', async () => {
+    const delivery = {
+      riders: [{ rider_staff_id: 'S-ALI', floats_out_minor: 50_000, floats_returned_minor: 50_000, cod_collected_minor: 125_000, short_loss_minor: 0, short_owed_minor: 12_000, owed_repaid_minor: 0, owed_written_off_minor: 12_000, extra_minor: 0, trips: 2, delivered: 3, came_back: 1, avg_delivered_minutes: 31 }],
+      open: { paid_out: { count: 0, amount_minor: 0 }, refunds_owed: { count: 0, amount_minor: 0 }, money_held: { count: 0, amount_minor: 0 }, floats: [], receivables: [] },
+    } as unknown as NonNullable<ReportDocInput['delivery']>;
+    const today = await liveManager({ transport: transport({ '/queries/x-report': X({ delivery }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(today.ok && today.data.riders).toEqual([
+      {
+        name: 'Ali',
+        lines: [
+          { key: 'billing.report.rider.floats_out', minor: 50_000 },
+          { key: 'billing.report.rider.floats_back', minor: 50_000 },
+          { key: 'billing.report.rider.cod', minor: 125_000 },
+          { key: 'billing.report.rider.short_owed', minor: 12_000 },
+          { key: 'billing.report.rider.written_off', minor: 12_000 },
+        ],
+        trips: 2,
+        delivered: 3,
+        came_back: 1,
+      },
+    ]);
+    const none = await liveManager({ transport: transport({ '/queries/x-report': X({}), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(none.ok && none.data.riders).toBeUndefined();
+  });
+
   // ⚠️ 05 v1.0.76 QA17-14 (MINOR, lead ruling): an undone free item nets out in Today so far (the Raita comped Rs 120,
   // then Charge it again: "Free items Rs 120" stayed; DR-0001 printed Comps 120 · Comp removals 1 · 120)
   it('[05 v1.0.76 QA17-14] Today so far: Free items = the comps less the comps undone (120 − 120 = 0; 300 − 120 = 180)', async () => {
