@@ -341,6 +341,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, CH-3; found with D-15): the desk discount sheet's percent preview takes the percent of the bill's subtotal LESS the delivery charge line (the same base the hub discounts); the new total stays the hub's preview.
 
+> ⚠️ v1.6 (QA, owner 2026-12-21, R3-08 leftovers): 05 v1.0.103 row **D-10b** — (a) the refund mode chips show the picked one (the desk's selected look); (b) after a give-back the desk's paid panel shows **"Refunded · Card · Rs 650"** under the credit note (the approval code small, on staff screens only) and the printed credit note "Refunded - Card  Rs 650", never the approval code (owner correction 2026-12-21); (c) checked, no change: Today so far's **"Voids · 1 · Rs 0"** after a paid delivery cancel is the return's **return-void** (D-6, 04 V-1: each returned unit not served yet, the delivery charge line included (disposition `none`), as an `ItemVoided` with `refund_minor: 0`), which 05 R-83 (4) counts like every `ItemVoided`, in units; a discarded held draft is device-only (no event) and counts nowhere. Whether return-voids should leave the Voids row is an owner question.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
