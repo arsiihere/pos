@@ -5499,6 +5499,8 @@ export const en = {
   'billing.card_check.ok': 'All card totals entered',
   'billing.card_check.pos': 'POS total',
   'billing.card_check.typed': 'Slip total',
+  'billing.card_check.sales': 'Card sales (slip)', // ⚠️ 12 v1.6 R3-28
+  'billing.card_check.refunds': 'Card refunds (slip)', // ⚠️ 12 v1.6 R3-28
   'billing.card_check.save': 'Save',
   'billing.card_check.saving': 'Saving…', // ⚠️ 05 v1.0.72 QA14-28
   'billing.card_check.match': 'Matches',

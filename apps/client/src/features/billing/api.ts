@@ -210,7 +210,7 @@ export interface BillingApi {
   /** ⚠️ 05 v1.0.50 S1 (`close-shift-for-others`): POS total vs the typed total, per card method. */
   cardSettlement(business_date?: string): Promise<HubResult<CardSettlementRow[]>>;
   /** ⚠️ 05 v1.0.50 S1 (`close-shift-for-others`; day open): a card method's typed total; re-recording replaces it. */
-  recordCardSettlement(payload: { mode_id: string; typed_total_minor: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
+  recordCardSettlement(payload: { mode_id: string; typed_total_minor: number; typed_refunds_minor?: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
   /** ⚠️ 05 v1.0.50 S2: this counter starts paying (also the 20 s heartbeat) → the bill's `hold`; another live holder → 409 BILL_HELD_ELSEWHERE. */
   startPaying(payload: { bill_ref: BillRef }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /** ⚠️ 05 v1.0.50 S2: this counter leaves the pay panel → its hold ends. */

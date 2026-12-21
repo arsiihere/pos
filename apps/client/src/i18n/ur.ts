@@ -2968,6 +2968,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.card_check.ok': 'سب کارڈ ٹوٹل درج ہو گئے',
   'billing.card_check.pos': 'پی او ایس ٹوٹل',
   'billing.card_check.typed': 'سلپ کا ٹوٹل',
+  'billing.card_check.sales': 'کارڈ سیل (سلپ)', // ⚠️ 12 v1.6 R3-28
+  'billing.card_check.refunds': 'کارڈ ریفنڈ (سلپ)', // ⚠️ 12 v1.6 R3-28
   'billing.card_check.save': 'محفوظ کریں',
   'billing.card_check.saving': 'محفوظ ہو رہا ہے…',
   'billing.report.kpi_none_required': 'ضرورت نہیں',

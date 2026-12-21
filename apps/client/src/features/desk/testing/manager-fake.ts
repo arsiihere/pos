@@ -306,12 +306,13 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
       calls.push({ kind: 'RecordCardSettlement', payload: p }); // ⚠️ 05 v1.0.50 S1 / DB-28: per card method
       const m = check.card.find((c) => c.mode_id === p.mode_id);
       if (m === undefined) return fail(422, 'CONFIG_REFERENCE_INVALID', { field: 'mode_id' });
-      const difference_minor = p.typed_total_minor - m.pos_total_minor;
+      const net = p.typed_total_minor - (p.typed_refunds_minor ?? 0); // ⚠️ 12 v1.6 R3-28: sales − refunds
+      const difference_minor = net - m.pos_total_minor;
       // DB-28: a non-zero difference needs its reason
       if (difference_minor !== 0 && (p.note ?? '').trim() === '') return fail(400, 'VALIDATION_FAILED', { field: 'note' });
-      const row: CardSettlementRow = { ...m, typed_total_minor: p.typed_total_minor, difference_minor, flagged: difference_minor !== 0 };
+      const row: CardSettlementRow = { ...m, typed_total_minor: net, difference_minor, flagged: difference_minor !== 0 };
       check = { ...check, card: check.card.map((c) => (c.mode_id === p.mode_id ? row : c)) };
-      const r: RecordCardSettlementResult = { business_date: '2026-11-28', mode_id: m.mode_id, pos_total_minor: m.pos_total_minor, typed_total_minor: p.typed_total_minor, difference_minor, flagged: row.flagged };
+      const r: RecordCardSettlementResult = { business_date: '2026-11-28', mode_id: m.mode_id, pos_total_minor: m.pos_total_minor, typed_total_minor: net, difference_minor, flagged: row.flagged };
       return ok(r);
     },
     async carryOver(p) {

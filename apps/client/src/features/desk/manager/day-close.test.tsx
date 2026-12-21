@@ -306,6 +306,67 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect(reads).toBe(2);
     expect(checks()[4]).toEqual(['bad', 'Card totals', 'Type the total of each card method']);
   });
+
+  // ⚠️ 12 v1.6 R3-28 note (owner ruling 2026-12-21 21:20; amends 05 DB-5 / DB-28 / S1): a card method with card refunds
+  // today asks for the slip's two lines — "Card sales (slip)" and "Card refunds (slip)", both positive — matched each
+  const refundsOnly = async (): Promise<ManagerData> => {
+    const base = await data.dayCheck();
+    type Row = { mode_id: string; name: string; pos_total_minor: number; typed_total_minor: number | null; difference_minor: number | null; flagged: boolean; pos_sales_minor: number; pos_refunds_minor: number; typed_sales_minor: number | null; typed_refunds_minor: number | null };
+    let card: Row[] = [
+      { mode_id: 'card', name: 'Card', pos_total_minor: -130_000, typed_total_minor: null, difference_minor: null, flagged: false, pos_sales_minor: 0, pos_refunds_minor: 130_000, typed_sales_minor: null, typed_refunds_minor: null },
+    ];
+    return {
+      ...data,
+      dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, card } } : base),
+      recordCardSettlement: async (p) => {
+        data.calls.push({ kind: 'RecordCardSettlement', payload: p });
+        const refunds = p.typed_refunds_minor ?? 0;
+        const net = p.typed_total_minor - refunds;
+        card = card.map((c) => (c.mode_id === p.mode_id ? { ...c, typed_total_minor: net, difference_minor: net - c.pos_total_minor, flagged: net !== c.pos_total_minor, typed_sales_minor: p.typed_total_minor, typed_refunds_minor: refunds } : c));
+        const row = card[0]!;
+        return { ok: true, data: { business_date: '2026-12-21', mode_id: p.mode_id, pos_total_minor: row.pos_total_minor, typed_total_minor: net, difference_minor: row.difference_minor!, flagged: row.flagged } };
+      },
+    };
+  };
+
+  it("[12 v1.6 R3-28] QA's DR-0003: card refunds only (POS −Rs 1,300): two lines, Card sales (slip) POS Rs 0 and Card refunds (slip) POS Rs 1,300; typing 1300 turns the row green, Save records sales 0 + refunds 1,300 with no reason", async () => {
+    await screen({ with: await refundsOnly() });
+    const row = cardRows()[0]!;
+    const sales = row.querySelector<HTMLInputElement>('input[aria-label="Card · Card sales (slip)"]')!;
+    const refunds = row.querySelector<HTMLInputElement>('input[aria-label="Card · Card refunds (slip)"]')!;
+    expect(row.querySelector('[data-card-line="sales"]')!.textContent).toContain('Card sales (slip) · POS total Rs 0');
+    expect(row.querySelector('[data-card-line="refunds"]')!.textContent).toContain('Card refunds (slip) · POS total Rs 1,300');
+    expect(sales.value).toBe('0'); // POS Rs 0 starts at 0 (QA14-28)
+    typeInto(refunds, '1300');
+    expect(row.querySelector('.tk-chip--danger, .tk-chip--warn')).toBeNull(); // no false "Extra Rs 2,600"
+    expect(row.textContent).not.toContain('2,600');
+    const save = m.button('Save', row);
+    expect(save.getAttribute('aria-disabled')).not.toBe('true');
+    m.click(save);
+    await flush(8);
+    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card', typed_total_minor: 0, typed_refunds_minor: 130_000 } }]);
+    expect(cardRows()[0]!.classList.contains('dk-sub--ok')).toBe(true);
+    expect(cardRows()[0]!.querySelector('.tk-chip--ok')!.textContent).toBe('Matches');
+    expect(checks()[4]).toEqual(['ok', 'Card totals', 'All card totals entered']);
+  });
+
+  it('[12 v1.6 R3-28] a refunds line that differs shows its own difference and needs a reason', async () => {
+    await screen({ with: await refundsOnly() });
+    const row = cardRows()[0]!;
+    const refunds = row.querySelector<HTMLInputElement>('input[aria-label="Card · Card refunds (slip)"]')!;
+    typeInto(refunds, '1200');
+    expect(row.querySelector('[data-card-line="refunds"] .tk-chip--danger')!.textContent).toBe('Short Rs 100');
+    expect(row.querySelector('[data-card-line="sales"] .tk-chip')).toBeNull();
+    m.key(refunds, 'Enter');
+    await flush(4);
+    expect(data.calls).toEqual([]);
+    expect(row.querySelector('[role="alert"]')!.textContent).toBe('Write why first');
+    typeInto(row.querySelector<HTMLInputElement>('input[aria-label="Note"]')!, 'one refund on tomorrow\'s slip');
+    m.key(refunds, 'Enter');
+    await flush(8);
+    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card', typed_total_minor: 0, typed_refunds_minor: 120_000, note: "one refund on tomorrow's slip" } }]);
+  });
+
 });
 
 // ⚠️ 05 v1.0.76 QA17-19 (MAJOR, the desk part): the day closed with Token 7's paid karahi never fired, T2 late, tokens not

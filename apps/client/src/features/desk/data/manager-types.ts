@@ -233,7 +233,7 @@ export interface ManagerData {
   /** G-5 */
   dayCheck(): Promise<HubResult<DayCheck>>;
   /** ⚠️ 05 v1.0.50 S1 / DB-28: per card method (a non-zero difference needs `note`: 400 VALIDATION_FAILED { field: 'note' }) */
-  recordCardSettlement(p: { mode_id: string; typed_total_minor: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
+  recordCardSettlement(p: { mode_id: string; typed_total_minor: number; typed_refunds_minor?: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
   carryOver(p: { order_ids: string[]; reason_code: string; note?: string }): Promise<HubResult<{ order_ids: string[] }>>;
   /** 01a §6.18b; 409 DAY_CLOSE_BLOCKED = a guard the check did not show (the hub's guard order) */
   closeDay(): Promise<HubResult<CloseBusinessDayResult>>;

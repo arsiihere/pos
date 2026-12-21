@@ -903,9 +903,15 @@ export interface CardSettlementRow {
   typed_total_minor: number | null;
   difference_minor: number | null;
   flagged: boolean;
+  /** ⚠️ 12 v1.6 R3-28 note (additive; absent on an older hub): the slip's two lines — POS card sales / refunds (≥ 0) */
+  pos_sales_minor?: number;
+  pos_refunds_minor?: number;
+  /** the typed sales / refunds lines (null = Not entered) */
+  typed_sales_minor?: number | null;
+  typed_refunds_minor?: number | null;
 }
 
-/** ⚠️ 05 v1.0.50 S1 `RecordCardSettlement { mode_id, typed_total_minor, note? }` result. */
+/** ⚠️ 05 v1.0.50 S1 `RecordCardSettlement { mode_id, typed_total_minor, typed_refunds_minor? (12 v1.6 R3-28), note? }` result. */
 export interface RecordCardSettlementResult {
   business_date: string;
   mode_id: string;
