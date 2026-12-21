@@ -2015,6 +2015,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'v.pay_first': 'پہلے پیسے لیں',
   // Historical R2 copy. OR-7 disabled the client override. Urdu to confirm.
   'v.override': 'بغیر ادائیگی حوالے کریں · مینیجر',
+  'dl.qa.adding': 'اضافہ:', // ⚠️ 12 v1.6 (QA) R3-07 (1): "Adding to D3"
   'ctx.adding': 'ٹوکن میں اضافہ',
   'c.add_to': 'ٹوکن میں ڈالیں',
   // 02b-TK C2-3 (02b §3.2 step 2 errors; a busy cart): not in strings-table.md; Urdu to confirm

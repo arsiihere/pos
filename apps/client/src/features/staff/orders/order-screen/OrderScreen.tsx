@@ -3,6 +3,7 @@ import type { BranchConfig, ConfigItem } from '@pos/events';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { navigate } from '../../../../app/router';
 import { language, t } from '../../../../i18n';
+import { addingBanner } from './adding-banner';
 import { tokenLabel } from '../../../../i18n/token-label';
 import { errorKey, fill } from '../../../../i18n/en';
 import { Ico, Ring } from '../../../alerts/ui';
@@ -2455,7 +2456,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         <div className="tk-banner tk-banner--adding" role="status">
           <Ico name="repeat" />
           <span>
-            {t('ctx.adding')} <b dir="ltr">{addingToken}</b>
+            {addingBanner(order_type)} <b dir="ltr">{addingToken}</b>
             {adding?.name != null && seeContact && (
               <>
                 {' · '}
