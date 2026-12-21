@@ -165,6 +165,9 @@ export const ErrorCatalogue = {
   DEVICE_ACCESS_SELF: { status: 422 },
   PETTY_SETTLE_MISMATCH: { status: 422 },
   CLIENT_UPGRADE_REQUIRED: { status: 426 },
+  // ⚠️ 12 v1.6 D-18 (owner 2026-12-21; QA R3-22): client-only — a page on an old build refuses a command on the device
+  // (never sent on the wire, `details.local: true`); registered as every code is (owner 09:31 answer 1)
+  CLIENT_RELOAD_REQUIRED: { status: 426 },
   PIN_LOCKED_OUT: { status: 429 },
   DEVICE_LOCKED_OUT: { status: 429 },
   IP_LOCKED_OUT: { status: 429 },

@@ -353,6 +353,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, D-19 follow-up; CI golden day 37 on ca09c715d): the paper guard's "Σ credit reasons = Credits" reads the reason rows only up to "Full refunds" / "Returns"; D-19's Returns line and its "approved by" rows are a view of the day's returns, never credit reasons.
 
+> ⚠️ v1.6 (QA, owner 2026-12-21 09:31 answer 1, D-18): `CLIENT_RELOAD_REQUIRED` (426, client-only, `details.local: true`) is defined here and appended to foundation §6.2 and `@pos/domain` `errors.ts`; the hub never returns it.
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |

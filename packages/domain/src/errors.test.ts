@@ -45,6 +45,11 @@ describe('errors', () => {
     expect(statusOf('PAYLOAD_TOO_LARGE')).toBe(413);
   });
 
+  // ⚠️ 12 v1.6 (owner D-18 + 09:31 answer 1, 2026-12-21; QA R3-22): the device's own refusal while it runs an old build —
+  // client-only (never sent on the wire), registered like every code; 426 as its sibling CLIENT_UPGRADE_REQUIRED
+  it('[12 v1.6 D-18; F v1.21 §6.2] registers CLIENT_RELOAD_REQUIRED (426), the stale page refusing a command', () => {
+    expect(ErrorCatalogue).toHaveProperty('CLIENT_RELOAD_REQUIRED', { status: 426 });
+  });
   it('[10 §9; F v1.21 F-5 §6.2] registers the hub appliance codes: four 409s, USB_NOT_SUPPORTED_ON_HOST 422 and RESTORE_CONFIRMATION_REQUIRED 422', () => {
     const expected: Record<string, number> = {
       KEY_CARD_NOT_PRINTED: 409,
