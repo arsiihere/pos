@@ -60,6 +60,8 @@ const REASON_KEY: Record<DiffReason, DeskKey> = {
   unknown: 'shift.r.unknown',
   count_again: 'shift.r.count_again',
 };
+/** the hub's delivery bill identifier, "DELIVERY D12" (05 v1.0.99 BL-6), also with an earlier day's date */
+const DELIVERY_IDENT = /^DELIVERY D\d+/;
 const CARRY_TEXT = (r: (typeof CARRY_OVER_REASONS)[number]) =>
   r === 'table_still_seated' ? dt('close.carry_r') : r === 'customer_will_pay_later' ? t('billing.dayclose.reason.customer_will_pay_later') : t('billing.dayclose.reason.other');
 
@@ -666,6 +668,7 @@ export function DayClose(p: DayCloseProps) {
       {carry && check !== null && (
         <CarryDialog
           n={check.unbilled.filter((o) => o.confirmed).length}
+          tableless={check.unbilled.filter((o) => o.confirmed).every((o) => DELIVERY_IDENT.test(o.identifier))}
           online={p.online}
           onClose={() => setCarry(false)}
           onCarry={async (reason_code, note) => {
@@ -822,7 +825,7 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
 }
 
 /** ⚠️ 05 v1.0.88 QA24-12: exported for its test (desk-qa24.test.tsx) */
-export function CarryDialog({ n, online, onClose, onCarry }: { n: number; online: boolean; onClose: () => void; onCarry: (reason: string, note: string) => Promise<string | null> }) {
+export function CarryDialog({ n, online, onClose, onCarry, tableless = false }: { n: number; online: boolean; onClose: () => void; onCarry: (reason: string, note: string) => Promise<string | null>; tableless?: boolean }) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -838,7 +841,8 @@ export function CarryDialog({ n, online, onClose, onCarry }: { n: number; online
           <DtText k="close.carry_t" v={{ n: <Num>{n}</Num> }} />
         </h2>
         <div className="dk-reasons dk-reasons--3">
-          {CARRY_OVER_REASONS.map((r) => (
+          {/* ⚠️ 12 v1.6 (QA) R3-13 (6): only deliveries carried → no "still eating" (no table is seated) */}
+          {CARRY_OVER_REASONS.filter((r) => !(tableless && r === 'table_still_seated')).map((r) => (
             <button key={r} type="button" className={r === reason ? 'is-sel' : ''} onClick={() => setReason(r)}>
               {CARRY_TEXT(r)}
             </button>

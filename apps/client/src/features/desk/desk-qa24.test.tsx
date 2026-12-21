@@ -171,6 +171,15 @@ describe('[05 v1.0.88 QA24-12] "Other" needs a note: the field says "Note (requi
     });
   });
 
+  it('[12 v1.6 (QA) R3-13 (6)] carrying only deliveries offers no "still eating" reason (no table is seated)', () => {
+    m.render(<CarryDialog n={1} online onClose={nothing} onCarry={async () => null} tableless />);
+    const labels = $$('.dk-reasons button').map((b) => b.textContent);
+    expect(labels).toHaveLength(2);
+    expect(labels).toContain('Customer will pay later');
+    m.render(<CarryDialog n={1} online onClose={nothing} onCarry={async () => null} />);
+    expect($$('.dk-reasons button')).toHaveLength(3);
+  });
+
   it('Remove a free item and Remove the service charge (the desk\'s own dialogs)', async () => {
     const data = createFlowsFixture({ scenario: 'normal', now: NOW, flows: 'none' });
     const t = [...data.internals().bills.values()].find((b) => data.internals().rowOf(b).identifier === 'T7')!;
