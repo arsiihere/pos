@@ -293,6 +293,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA, owner 2026-12-21, D-5 → R3-01): the Pass gets its **Delivery** chip (All / Dine-in / Takeaway / Delivery / Parking): a delivery bag counts under Delivery, no longer under Takeaway (was 12 v1.4 / 02b Q-1 (m)). Client only; the bag keeps the takeaway bag steps (P-2, DR-8) and its counter steps read it as takeaway as before.
 
+> ⚠️ v1.6 (QA, owner 2026-12-21, D-3 → R3-10): the device's queued orders (takeaway / dine-in; a delivery is never queued) are also sent **as soon as the hub's reads answer again** after failing while the socket stayed up — besides the next Send, a reconnect, a catch-up and a sign-in (02b §8 Queue). Client only; no gap or rate limit on this drain (the screens' re-read keeps 00 CR-6's).
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |

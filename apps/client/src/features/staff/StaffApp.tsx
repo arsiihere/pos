@@ -47,7 +47,8 @@ import { holdLeftDrafts } from './orders/drafts/hold-left';
 import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
 import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
-import { createEnqueue } from './orders/queue/enqueue';
+import { createEnqueue, queueOf } from './orders/queue/enqueue';
+import { useDrainOnReadsBack } from './orders/queue/reads-back';
 import { createShellHooks } from './orders/queue/shell-hooks';
 import { createShellConfig, type BranchConfigReply } from './shell/config';
 import { createContextSlot, TK_BACK_EVENT } from './shell/context-slot';
@@ -609,6 +610,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     [api, device, liveBus, shellConfig],
   );
   const shellHooks = useMemo(() => createShellHooks(enqueue), [enqueue]);
+  // ⚠️ 12 v1.6 (QA, owner 2026-12-21, D-3): the hub answers again → the waiting orders go now
+  const queuePending = useCallback(() => enqueue.pendingCount(), [enqueue]);
+  const queueDrain = useCallback(() => queueOf(enqueue)?.drain() ?? Promise.resolve(), [enqueue]);
+  useDrainOnReadsBack(readsOk, queuePending, queueDrain);
   const binding = bindingUntil === null ? null : { name: boundName ?? t('bind.someone'), until: bindingUntil };
   // AD-T42-2 (unattended): approximate until 9b. Set at sign-in, moved to hub-now + 2 h by this page's activity
   // (an accepted command), replaced by any binding_route frame.
