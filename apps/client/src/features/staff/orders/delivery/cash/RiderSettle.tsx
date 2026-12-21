@@ -3,6 +3,7 @@ import type { HubError } from '../../../../../api/hub-admin';
 import { newUlid } from '../../../../../app/ulid';
 import { t, type MessageKey } from '../../../../../i18n';
 import { errorKey, fill } from '../../../../../i18n/en';
+import { carriedTag } from '../../../../../i18n/token-label';
 import { timeText } from '../../../../alerts/labels';
 import { onRequestClosed } from '../../../../alerts/request-closes';
 import { CloseX, Dialog } from '../../../../alerts/ui';
@@ -48,7 +49,8 @@ function errText(e: HubError, r: RiderCash): string {
   if (e.kind !== 'api') return t('errors.UNKNOWN');
   if (e.code === 'DELIVERY_NOT_SETTLEABLE') {
     const d = e.details as { order_id?: string; blocker?: string } | undefined;
-    const token = r.deliveries.find((x) => x.order_id === d?.order_id)?.token_label ?? d?.order_id ?? '';
+    const label = r.deliveries.find((x) => x.order_id === d?.order_id)?.token_label;
+    const token = label !== undefined ? carriedTag(label) : (d?.order_id ?? ''); // ⚠️ 12 v1.6 D-28 (R3-15)
     return fill(t('ds.not_settleable'), { token, why: d?.blocker !== undefined ? t(errorKey(d.blocker)) : t(errorKey(e.code)) });
   }
   return t(errorKey(e.code));
@@ -217,7 +219,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
             return (
               <div key={d.order_id} className="dk-row" data-settle-row={d.order_id}>
                 <span className="dk-id" dir="ltr">
-                  {d.token_label}
+                  {carriedTag(d.token_label) /* ⚠️ 12 v1.6 D-28 (R3-15): "D3 · Carried · 21 Dec" */}
                 </span>
                 <span className="dk-row__m">
                   <b>{d.area_name}</b>

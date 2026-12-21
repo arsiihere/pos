@@ -613,3 +613,13 @@ describe('[12 v1.6 D-24; QA R3-26] start: cancel', () => {
     expect(document.body.querySelector('.tk-remove')).toBeNull();
   });
 });
+
+// ⚠️ 12 v1.6 (QA, owner D-28, R3-15): a delivery carried from an earlier business day says "Carried" on the drawer's tag
+describe('[12 v1.6 D-28 R3-15] a carried delivery opened', () => {
+  it('"D16 2026-12-21" reads "D16 · Carried · 21 Dec" in the head and the dialog name; never the raw date', async () => {
+    await show(setup({ row: row({ token_label: 'D16 2026-12-21' }), grants: ['take-order'] }));
+    expect(q('.tk-tv__tok')!.textContent).toBe('D16 · Carried · 21 Dec');
+    expect(q('section.tk-drawer')!.getAttribute('aria-label')).toBe('D16 · Carried · 21 Dec');
+    expect(q('section.tk-drawer')!.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+});

@@ -131,3 +131,22 @@ describe('[12 v1.5 §8] the delivery panel, v1.5 parts', () => {
     expect(fast.q('[data-longer]')).toBeNull();
   });
 });
+
+// ⚠️ 12 v1.6 (QA, owner D-28, R3-15): an open delivery carried from an earlier business day says "Carried" on its tag
+describe('[12 v1.6 D-28 R3-15] a carried open delivery', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+  it('"D3 2026-12-21" reads "D3 · Carried · 21 Dec" in the banner and on Add; today\'s "D14" as it is', () => {
+    const c = card({ open_deliveries: [
+      { order_id: 'O3', token_label: 'D3 2026-12-21', state: 'waiting', promised_at: 5_700_000 },
+      { order_id: 'O14', token_label: 'D14', state: 'waiting', promised_at: 6_000_000 },
+    ] } as Partial<CustomerCard>);
+    const ready: CartDelivery = { pay_plan: 'cod', phone: '03001234567', area_id: 'A1', address: { kind: 'saved', address_id: 'AD1' } };
+    const { q } = setup(ready, { kind: 'card', card: c }, { onAddTo: () => {}, timeText: (ms: number) => String(ms) });
+    expect(q('[data-open-delivery="O3"] b')!.textContent).toBe('D3 · Carried · 21 Dec');
+    expect(q('[data-open-delivery="O3"] [data-add-to]')!.textContent).toContain('D3 · Carried · 21 Dec');
+    expect(q('[data-open-delivery="O14"] b')!.textContent).toBe('D14');
+    expect(q('[data-open-list]')!.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+});

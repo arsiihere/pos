@@ -223,3 +223,20 @@ describe('[12 v1.5 §8, 12 v1.4 #9 / #10] the rider sheet', () => {
     expect(q('[data-repay-amount]')).not.toBeNull();
   });
 });
+
+// ⚠️ 12 v1.6 (QA, owner D-28, R3-15): a key carried from an earlier business day says "Carried" in the rider sheet
+describe('[12 v1.6 D-28 R3-15] a carried key in the rider sheet', () => {
+  it('"D3 2026-12-21" and the came-back "D6 2026-12-21" read "… · Carried · 21 Dec"; today\'s "D5" as it is', async () => {
+    const carried: RiderCash = {
+      ...faisal,
+      deliveries: faisal.deliveries.map((x) => (x.order_id === 'O3' ? { ...x, token_label: 'D3 2026-12-21' } : x)),
+      came_back: [{ ...faisal.came_back[0]!, token_label: 'D6 2026-12-21' }],
+    };
+    await render(harness({ riders: [carried] }));
+    m!.click(q('[data-rider-row="S_F"]'));
+    const sheet = q('[data-rider-sheet="S_F"]')!;
+    expect(sheet.querySelector('[data-rd="O3"] .dk-id')!.textContent).toBe('D3 · Carried · 21 Dec');
+    expect(sheet.querySelector('[data-rd="O5"] .dk-id')!.textContent).toBe('D5');
+    expect(sheet.querySelector('[data-rd-back="O6"] .dk-id')!.textContent).toBe('D6 · Carried · 21 Dec');
+  });
+});

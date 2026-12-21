@@ -547,3 +547,39 @@ describe('[12 v1.6 D-24; QA R3-26] Needs a look', () => {
     expect(seen.at(-1)).toEqual(['D4', 'cancel']);
   });
 });
+
+// ⚠️ 12 v1.6 (QA, owner D-28, R3-15): a delivery carried from an earlier business day says "Carried" on every tag of the
+// board — the kitchen card, the ready bag, the road stop and the send toasts — whatever the date; today's "D2" as it is
+describe('[12 v1.6 D-28 R3-15] a carried delivery\'s tag', () => {
+  it('"D1 2026-12-21" reads "D1 · Carried · 21 Dec" on the card, the bag, the stop and the toasts; never the raw date', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const board: DeliveryBoardData = {
+      ...BOARD,
+      deliveries: [
+        d('K1', { token_label: 'D1 2026-12-21', ready: { points_ready: 0, points: 1 } }),
+        d('R1', { token_label: 'D3 2026-12-21' }),
+        d('R2', { token_label: 'D2' }),
+        d('O1', { token_label: 'D5 2026-12-21', state: 'out', rider: owais, trip_id: 'T1' }),
+      ],
+      riders: [
+        { ...BOARD.riders[0]!, trip: { ...BOARD.riders[0]!.trip!, stops: [{ ...stop('O1'), token_label: 'D5 2026-12-21' }] } },
+        ...BOARD.riders.slice(1),
+      ],
+    };
+    const h = harness({ board: () => ({ ok: true, data: board }) });
+    await render(h);
+    expect(q('.dl-kit [data-order="K1"]')!.textContent).toContain('D1 · Carried · 21 Dec');
+    expect(q('.dl-rdy [data-order="R1"]')!.textContent).toContain('D3 · Carried · 21 Dec');
+    expect(q('.dl-rdy [data-order="R2"]')!.textContent).toContain('D2');
+    expect(q('.dl-rdy [data-order="R2"]')!.textContent).not.toContain('Carried');
+    expect(qa('.dl-road .dl-stop').map((e) => e.textContent)).toEqual(['D5 · Carried · 21 Dec']);
+    expect(m!.container.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    m!.click(q('[data-order="R1"]'));
+    m!.click(m!.button('Send 1 bag with Asad'));
+    m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
+    expect(h.toasts.at(-1)!.text).toBe('Asad goes with D3 · Carried · 21 Dec');
+    await act(async () => void vi.advanceTimersByTime(UNDO_MS));
+    await flush();
+    expect(h.toasts.at(-1)!.text).toBe('Asad is on the road with D3 · Carried · 21 Dec');
+  });
+});

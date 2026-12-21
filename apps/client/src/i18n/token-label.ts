@@ -49,3 +49,10 @@ export function withTokenLabels(text: string): string {
     `${pre}${tokenLabel(n)}${iso === undefined ? '' : ` · ${shortDate(iso)}`}`,
   );
 }
+
+/** ⚠️ 12 v1.6 (QA, owner D-28, R3-15): a delivery's tag — the hub's `token_label` carries an earlier business day's
+ *  date only when the key was carried ("D1 2026-12-21"), and then the tag says so: "D1 · Carried · 21 Dec", whatever
+ *  the date (several business days can share one date). Today's "D1" as it is. */
+export function carriedTag(tokenLabel: string): string {
+  return tokenLabel.replace(ISO_DAY, (_all, iso: string) => ` · ${t('dl.carried')} · ${shortDate(iso)}`);
+}

@@ -5,6 +5,7 @@ import { newUlid } from '../../../../../app/ulid';
 import type { HubError } from '../../../../../api/hub-admin';
 import { t, type MessageKey } from '../../../../../i18n';
 import { errorKey, fill } from '../../../../../i18n/en';
+import { carriedTag } from '../../../../../i18n/token-label';
 import { timeText } from '../../../../alerts/labels';
 import { waitingForText } from '../../../../alerts/waiting-for';
 import type { CustomerCardAddress } from '@pos/domain';
@@ -223,7 +224,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
 
   const st = stateOf(row);
   const acts = actionsOf(row, (p) => shell.permissions.allowed(p as Permission));
-  const d = row.token_label;
+  const d = carriedTag(row.token_label); // ⚠️ 12 v1.6 D-28 (R3-15): "D16 · Carried · 21 Dec" on the head and every sheet
   const api = deliveryDetailApi(shell.api);
   const chargeLocked = bill?.paid === true || (chargeLine !== null && chargeLine.comped_units > 0);
   // the remove / void sheets only branch on dine-in (a seating); a delivery is a counter order there, as takeaway (the

@@ -39,7 +39,7 @@ afterEach(() => {
   m = null;
 });
 
-function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown } = {}) {
+function harness(o: { command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] } = {}) {
   const live = createLiveBus();
   const commands: Array<{ type: string; payload: Record<string, unknown> }> = [];
   const shell = {
@@ -52,7 +52,7 @@ function harness(o: { command?: (type: string, p: Record<string, unknown>) => un
         if (path === '/queries/my-requests') return { ok: true, data: { requests: o.myRequests?.() ?? [] } };
         // ⚠️ 05 v1.0.103 FB-12: the Final buttons' read (absent = an older hub: no choice, no fiscalize)
         if (path === '/queries/fiscal-status') return o.finalChoice === undefined ? { ok: false, error: { kind: 'api', status: 404, code: 'NOT_FOUND', details: {} } } : { ok: true, data: { final_choice: o.finalChoice } };
-        return { ok: true, data: { riders: [faisal] } };
+        return { ok: true, data: { riders: o.riders ?? [faisal] } };
       },
       command: async (type: string, payload: Record<string, unknown>) => {
         commands.push({ type, payload });
@@ -249,5 +249,16 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
     act(() => q('[data-settle-go]')!.click());
     await flush();
     expect(q('[data-settle] [role="alert"]')!.textContent).toContain('D3');
+  });
+});
+
+// ⚠️ 12 v1.6 (QA, owner D-28, R3-15): a key carried from an earlier business day says "Carried" on the settle row
+describe('[12 v1.6 D-28 R3-15] a carried key in the settle', () => {
+  it('"D3 2026-12-21" reads "D3 · Carried · 21 Dec"; today\'s "D5" as it is; never the raw date', async () => {
+    const carried: RiderCash = { ...faisal, deliveries: faisal.deliveries.map((x) => (x.order_id === 'O3' ? { ...x, token_label: 'D3 2026-12-21' } : x)) };
+    await open(harness({ riders: [carried] }));
+    expect(q('[data-settle-row="O3"] .dk-id')!.textContent).toBe('D3 · Carried · 21 Dec');
+    expect(q('[data-settle-row="O5"] .dk-id')!.textContent).toBe('D5');
+    expect(q('[data-settle]')!.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 });

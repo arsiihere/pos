@@ -3,7 +3,7 @@ import type { HubError } from '../../../../../api/hub-admin';
 import { newUlid } from '../../../../../app/ulid';
 import { t, type MessageKey } from '../../../../../i18n';
 import { errorKey, fill } from '../../../../../i18n/en';
-import { shortDate } from '../../../../../i18n/token-label';
+import { carriedTag, shortDate } from '../../../../../i18n/token-label';
 import { timeText } from '../../../../alerts/labels';
 import { CloseX, Dialog } from '../../../../alerts/ui';
 import { activeModes } from '../../../../billing/BillScreen';
@@ -151,7 +151,7 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
         <div className="dk-list">
           {r.deliveries.map((d) => (
             <div key={d.order_id} className="dk-row" data-rd={d.order_id}>
-              <span className="dk-id" dir="ltr">{d.token_label}</span>
+              <span className="dk-id" dir="ltr">{carriedTag(d.token_label) /* ⚠️ 12 v1.6 D-28 (R3-15) */}</span>
               <span className="dk-row__m">
                 <b>{d.area_name}</b>
                 <small>{t(d.state === 'out' ? 'dc.st.out' : 'dc.st.delivered')}</small>
@@ -161,7 +161,7 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
           ))}
           {r.came_back.map((c) => (
             <div key={c.order_id} className="dk-row" data-rd-back={c.order_id}>
-              <span className="dk-id" dir="ltr">{c.token_label}</span>
+              <span className="dk-id" dir="ltr">{carriedTag(c.token_label)}</span>
               <span className="dk-row__m">
                 <b>{c.area_name}</b>
                 <small>{t('dc.came_back')}</small>

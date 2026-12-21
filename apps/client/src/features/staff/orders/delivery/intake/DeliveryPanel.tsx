@@ -2,6 +2,7 @@ import type { CustomerCard } from '@pos/domain';
 import type { SnapshotDelivery } from '@pos/events';
 import { t, type MessageKey } from '../../../../../i18n';
 import { fill } from '../../../../../i18n/en';
+import { carriedTag } from '../../../../../i18n/token-label';
 import { Ico } from '../../../../alerts/ui';
 import { waitingForText } from '../../../../alerts/waiting-for';
 import { MONEY_DIR, money } from '../../money';
@@ -216,7 +217,7 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
         <div className="dl-open-list" data-open-list="">
           {(card?.open_deliveries ?? []).map((od) => (
         <div key={od.order_id} className="tk-banner tk-banner--info" role="status" data-open-delivery={od.order_id}>
-          <b dir="ltr">{od.token_label}</b> {t('dl.v15.already_open')}
+          <b dir="ltr">{carriedTag(od.token_label) /* ⚠️ 12 v1.6 D-28 (R3-15) */}</b> {t('dl.v15.already_open')}
           <span>
             {od.rider_name !== undefined ? fill(t('dl.v15.with_rider'), { rider: od.rider_name }) : ''}
             {od.dispatched_at !== undefined ? ` · ${fill(t('dl.v15.left_at'), { time: timeOf(od.dispatched_at) })}` : ''}
@@ -224,7 +225,7 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
           </span>
           {openDeliveryAction(od) === 'add' && p.onAddTo !== undefined && (
             <button type="button" className="btn" data-add-to={od.order_id} disabled={p.disabled} onClick={() => p.onAddTo?.(od.order_id)}>
-              {fill(t('dl.v15.add_to'), { token: od.token_label })}
+              {fill(t('dl.v15.add_to'), { token: carriedTag(od.token_label) })}
             </button>
           )}
         </div>

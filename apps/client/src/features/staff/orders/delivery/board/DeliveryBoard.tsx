@@ -1,4 +1,4 @@
-import { withShortDate } from '../../../../../i18n/token-label'; // ⚠️ 12 v1.6 (QA) R3-15: a carried key "D3 · 21 Dec"
+import { carriedTag } from '../../../../../i18n/token-label'; // ⚠️ 12 v1.6 (QA) R3-15, D-28: a carried key "D3 · Carried · 21 Dec"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { newUlid } from '../../../../../app/ulid';
 import { t, type MessageKey } from '../../../../../i18n';
@@ -179,7 +179,7 @@ function KitchenRow({ x, nowMs, utcOffsetMs, onOpen }: { x: BoardDelivery; nowMs
   return (
     <button type="button" className={late === null ? 'dl-k' : 'dl-k dl-k--late'} data-order={x.order_id} onClick={() => onOpen?.(x.order_id)}>
       <b className="tok" dir="ltr">
-        {withShortDate(x.token_label)}
+        {carriedTag(x.token_label)}
       </b>
       <span>
         <b>
@@ -221,7 +221,7 @@ function LookCard(p: { x: BoardDelivery; utcOffsetMs: number; selected: boolean;
   return (
     <div className="dl-k dl-k--late" data-order={x.order_id} data-dropped="">
       <b className="tok" dir="ltr">
-        {withShortDate(x.token_label)}
+        {carriedTag(x.token_label)}
       </b>
       <span>
         <b>
@@ -245,7 +245,7 @@ function LookCard(p: { x: BoardDelivery; utcOffsetMs: number; selected: boolean;
             </button>
           )}
           {p.onOpen !== undefined && (
-            <button type="button" className="dl-bag__open" aria-label={fill(t('dl.board.open_bag'), { d: withShortDate(x.token_label) })} onClick={() => p.onOpen!(x.order_id)}>
+            <button type="button" className="dl-bag__open" aria-label={fill(t('dl.board.open_bag'), { d: carriedTag(x.token_label) })} onClick={() => p.onOpen!(x.order_id)}>
               <Ico name="info" />
             </button>
           )}
@@ -274,7 +274,7 @@ function Bag({ x, nowMs, utcOffsetMs, selected, onToggle, onOpen }: { x: BoardDe
     >
       <span className="dl-bag__t">
         <b className="tok" dir="ltr">
-          {withShortDate(x.token_label)}
+          {carriedTag(x.token_label)}
         </b>
         {selected ? (
           <i className="dl-tick">
@@ -311,7 +311,7 @@ function Bag({ x, nowMs, utcOffsetMs, selected, onToggle, onOpen }: { x: BoardDe
   return (
     <div className="dl-bagw">
       {bag}
-      <button type="button" className="dl-bag__open" data-open-bag={x.order_id} aria-label={fill(t('dl.board.open_bag'), { d: withShortDate(x.token_label) })} onClick={() => onOpen(x.order_id)}>
+      <button type="button" className="dl-bag__open" data-open-bag={x.order_id} aria-label={fill(t('dl.board.open_bag'), { d: carriedTag(x.token_label) })} onClick={() => onOpen(x.order_id)}>
         <Ico name="info" />
       </button>
     </div>
@@ -397,7 +397,7 @@ function Lane({ lane, utcOffsetMs, sendCount, onSend, onOpen, win, nowMs, densit
               <span className="dl-l">{t('dl.board.earlier')}</span>
               {lane.earlier.map((s) => (
                 <button type="button" key={s.order_id} className="dl-prev__t" onClick={() => onOpen?.(s.order_id)}>
-                  <span dir="ltr">{withShortDate(s.token_label)}</span>
+                  <span dir="ltr">{carriedTag(s.token_label)}</span>
                 </button>
               ))}
             </small>
@@ -424,7 +424,7 @@ function Lane({ lane, utcOffsetMs, sendCount, onSend, onOpen, win, nowMs, densit
             )}
             {track.stops.map((s) => (
               <button type="button" key={s.order_id} className={`dl-stop dl-stop--axis${s.done ? ' dl-stop--done' : s.late ? ' dl-stop--late' : ''}`} data-pct={s.pct} ref={place(s.pct)} onClick={() => onOpen?.(s.order_id)}>
-                <span dir="ltr">{withShortDate(s.token_label)}</span>
+                <span dir="ltr">{carriedTag(s.token_label)}</span>
               </button>
             ))}
             {track.home !== null && (
@@ -437,7 +437,7 @@ function Lane({ lane, utcOffsetMs, sendCount, onSend, onOpen, win, nowMs, densit
           <span className="dl-toks">
             {lane.stops.map((s) => (
               <button type="button" key={s.order_id} className={`dl-stop${s.done ? ' dl-stop--done' : s.late ? ' dl-stop--late' : ''}`} onClick={() => onOpen?.(s.order_id)}>
-                <span dir="ltr">{withShortDate(s.token_label)}</span>
+                <span dir="ltr">{carriedTag(s.token_label)}</span>
               </button>
             ))}
           </span>
@@ -549,7 +549,7 @@ function FindResults(p: { found: BoardDelivery[]; utcOffsetMs: number; onOpen?: 
           <li key={x.order_id}>
             <button type="button" className="dl-k" data-found={x.order_id} onClick={() => p.onOpen?.(x.order_id)}>
               <b className="tok" dir="ltr">
-                {withShortDate(x.token_label)}
+                {carriedTag(x.token_label)}
               </b>
               <span>
                 <b>
@@ -603,7 +603,7 @@ function LoadCheckSheet(p: { lane: RiderLane; sel: ReadonlySet<string>; all: rea
           <div key={x.order_id} className="dl-bag" data-order={x.order_id}>
             <span className="dl-bag__t">
               <b className="tok" dir="ltr">
-                {withShortDate(x.token_label)}
+                {carriedTag(x.token_label)}
               </b>
             </span>
             <span className="dl-bag__n">
@@ -622,9 +622,9 @@ function LoadCheckSheet(p: { lane: RiderLane; sel: ReadonlySet<string>; all: rea
       )}
       {c.lateLeft.map((x) => (
         <p key={x.order_id} className="dl-note" data-warn="late">
-          <Ico name="clock" /> {fill(t('dl.load.late_left'), { token: x.token_label, area: x.area_name })}
+          <Ico name="clock" /> {fill(t('dl.load.late_left'), { token: carriedTag(x.token_label), area: x.area_name })}
           <button type="button" className="dl-pick" onClick={() => p.onAdd(x.order_id)}>
-            {fill(t('dl.load.add'), { token: x.token_label })}
+            {fill(t('dl.load.add'), { token: carriedTag(x.token_label) })}
           </button>
         </p>
       ))}
@@ -794,7 +794,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const send = (lane: RiderLane, float_minor: number) => {
     const bags = picked(sel, all).bags;
     const trip_id = newUlid(shell.clock.nowMs());
-    const trip: Trip = { id: trip_id, trip_id, rider_staff_id: lane.staff_id, order_ids: bags.map((x) => x.order_id), ...(float_minor > 0 ? { float_minor } : {}), rider_name: lane.name, tokens: bags.map((x) => x.token_label) };
+    const trip: Trip = { id: trip_id, trip_id, rider_staff_id: lane.staff_id, order_ids: bags.map((x) => x.order_id), ...(float_minor > 0 ? { float_minor } : {}), rider_name: lane.name, tokens: bags.map((x) => carriedTag(x.token_label)) };
     trips.start(trip);
     setSel(new Set());
     setLoadFor(null);

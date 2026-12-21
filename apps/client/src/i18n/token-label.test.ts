@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from './index';
 import { shownId } from '../features/desk/Rail';
-import { billLabel, deliveryLabel, tokenLabel, withShortDate, withTokenLabels } from './token-label';
+import { billLabel, carriedTag, deliveryLabel, tokenLabel, withShortDate, withTokenLabels } from './token-label';
 
 // ⚠️ 05 v1.0.55 QA5-18 (R5-18): "Token 7" everywhere, one helper
 describe('[05 v1.0.55 QA5-18 R5-18] token label helper', () => {
@@ -50,5 +50,25 @@ describe('[12 v1.3 ID-1] deliveryLabel', () => {
   it('a delivery order reads D12 in every language', () => {
     expect(deliveryLabel(12)).toBe('D12');
     expect(deliveryLabel('D7')).toBe('D7');
+  });
+});
+
+// ⚠️ 12 v1.6 (QA, owner D-28, R3-15): a delivery carried from an earlier business day says "Carried" on its tag,
+// whatever the date (several business days can share one calendar date); today's delivery shows as it is
+describe('[12 v1.6 D-28 R3-15] carriedTag', () => {
+  afterEach(() => setLanguage('en'));
+  it('a carried delivery "D1 2026-12-21" reads "D1 · Carried · 21 Dec"; today\'s "D1" as it is', () => {
+    expect(carriedTag('D1 2026-12-21')).toBe('D1 · Carried · 21 Dec');
+    expect(carriedTag('D12')).toBe('D12');
+    expect(carriedTag('D3 2026-12-01')).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+  it('Urdu: "D1 · پچھلے دن سے · 21 دسمبر"', () => {
+    setLanguage('ur');
+    expect(carriedTag('D1 2026-12-21')).toBe('D1 · پچھلے دن سے · 21 دسمبر');
+  });
+  it('the desk rail\'s delivery badge "DELIVERY D1 2026-12-21" reads "D1 · Carried · 21 Dec"; a token keeps "2 · 11 Dec"', () => {
+    expect(shownId('DELIVERY D1 2026-12-21')).toBe('D1 · Carried · 21 Dec');
+    expect(shownId('DELIVERY D1')).toBe('D1');
+    expect(shownId('#2 2026-12-11')).toBe('2 · 11 Dec');
   });
 });
