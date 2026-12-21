@@ -531,6 +531,25 @@ describe('[12 v1.6 R3-25] a card / online row of refunds only reads "refunds"', 
     expect(row('JazzCash')).toBe('JazzCash1 refund-Rs 400');
     expect(row('Easypaisa')).toBe('Easypaisa2 paymentsRs 500');
   });
+
+  // ⚠️ 12 v1.6 (QA 23:44 on 695a1f9cc, owner R3-25 minor): QA's cash row (D10 Rs 800 in, Rs 800 refunded) read
+  // "2 payments" Rs 0 — with the hub's optional out_count a mixed row names both counts
+  it('[12 v1.6 R3-25 minor] mixed rows read "a payment(s) · b refund(s)"; in-only "n payments", out-only "n refunds"; no out_count (an older hub) as before', async () => {
+    const cash = { mode_id: 'cash', mode_name: 'Cash', payment_class: 'cash' as const, in_minor: 80_000, out_minor: 80_000, change_minor: 0, payments_count: 2, out_count: 1, by: [] };
+    const card = { mode_id: 'card', mode_name: 'Card', payment_class: 'digital' as const, in_minor: 599_600, out_minor: 152_300, change_minor: 0, payments_count: 3, out_count: 1, by: [] };
+    const jazz = { mode_id: 'jazz', mode_name: 'JazzCash', payment_class: 'digital' as const, in_minor: 90_000, out_minor: 80_000, change_minor: 0, payments_count: 4, out_count: 2, by: [] };
+    const ep = { mode_id: 'ep', mode_name: 'Easypaisa', payment_class: 'digital' as const, in_minor: 0, out_minor: 40_000, change_minor: 0, payments_count: 2, out_count: 2, by: [] };
+    const sada = { mode_id: 'sada', mode_name: 'SadaPay', payment_class: 'digital' as const, in_minor: 50_000, out_minor: 0, change_minor: 0, payments_count: 2, by: [] };
+    const old = { mode_id: 'old', mode_name: 'Old wallet', payment_class: 'digital' as const, in_minor: 90_000, out_minor: 40_000, change_minor: 0, payments_count: 2, by: [] };
+    const v = await show(setup({ views: [{ ok: true, data: view({ state: 'closed', counted_minor: 0, expected_minor: 0, variance_minor: 0, takings: [cash, card, jazz, ep, sada, old], petty: [] }) }] }), 'SH7');
+    const row = (name: string) => [...v.container.querySelectorAll('.b5-tk')].find((r) => r.querySelector('b')?.textContent === name)!.textContent;
+    expect(row('Cash')).toBe('Cash1 payment · 1 refundRs 0');
+    expect(row('Card')).toBe('Card2 payments · 1 refundRs 4,473');
+    expect(row('JazzCash')).toBe('JazzCash2 payments · 2 refundsRs 100');
+    expect(row('Easypaisa')).toBe('Easypaisa2 refunds-Rs 400');
+    expect(row('SadaPay')).toBe('SadaPay2 paymentsRs 500');
+    expect(row('Old wallet')).toBe('Old wallet2 paymentsRs 500');
+  });
 });
 
 describe('[05 §6.18] close without counting (frame ShiftSkip)', () => {

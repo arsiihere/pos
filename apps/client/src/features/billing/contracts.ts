@@ -446,6 +446,9 @@ export interface ShiftTaking {
   change_minor: number | null;
   /** R-51: live payments (in and out) of this shift × mode, shown before the count too */
   payments_count: number;
+  /** ⚠️ 12 v1.6 R3-25 minor note: of those, the payments out (refunds); sent only when > 0 and the amounts are shown;
+   * absent = none, or an older hub */
+  out_count?: number;
   by: Array<{ taken_by_name: string | null; in_minor: number | null; payments_count: number }>;
 }
 
