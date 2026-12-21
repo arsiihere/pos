@@ -312,6 +312,48 @@ describe('[12 D-6, test 19b] paid WAITING cancel: returns + return-voids of unse
     expect(keyState(d.order_id)).toBe('cancelled');
   });
 
+  // ⚠️ owner D-26 (2026-12-21 21:21, "D-26: B."): the last food line returned on receipt 2 while the delivery charge sits on
+  // receipt 1 — the return cannot carry it (one credit note per receipt): the preview names receipt 1, money unchanged
+  it('[D-26] the last food line on receipt 2, the charge on receipt 1: the preview names receipt 1 (delivery_charge_elsewhere), no charge in this return; with food left elsewhere, nothing', async () => {
+    seq += 1;
+    const order_id = ulid();
+    const [F, G] = [`DSF${seq}`, `DSG${seq}`];
+    ok(await h.call(dispatcher(), 'SubmitOrder', { order_id, order_type: 'delivery', delivery: { phone: '03001234567', customer_name: 'Ahmed Raza', pay_plan: 'prepaid', area_id: 'A1', address_text: 'House 5' }, lines: [{ order_item_id: F, item_id: FX.naan, quantity: 1 }, { order_item_id: G, item_id: FX.naan, quantity: 1 }] }));
+    const charge = chargeLineOf(order_id);
+    await shift();
+    ok(await h.call(dispatcher(), 'SetSplits', { bill_ref: { order_id }, mode: 'items', splits: [{ split_no: 1, lines: [{ order_item_id: G, units: 1 }, { order_item_id: charge, units: 1 }] }, { split_no: 2, lines: [{ order_item_id: F, units: 1 }] }] }));
+    const invoiceOf: string[] = [];
+    for (const split_no of [1, 2]) {
+      const v = await h.query(dispatcher(), 'bill', { order_id });
+      expect(v.status, v.raw).toBe(200);
+      const sp = (v.body.data as { splits: Array<{ balance_minor: number; totals: { as_paid: { total_minor: number } } }> }).splits[split_no - 1]!;
+      ok(await h.call(dispatcher(), 'AddPayment', { bill_ref: { order_id }, split_no, mode_id: 'cash', direction: 'in', amount_minor: sp.balance_minor, expected_due_minor: sp.balance_minor }));
+      invoiceOf.push((ok(await h.call(dispatcher(), 'CloseSplit', { bill_ref: { order_id }, split_no, expected_total_minor: sp.totals.as_paid.total_minor })).result as { invoice_id: string }).invoice_id);
+    }
+    const [inv1, inv2] = invoiceOf as [string, string];
+    const ref1 = db().prepare('SELECT invoice_ref FROM invoices WHERE invoice_id = ?').pluck().get(inv1) as string;
+    const preview = async (invoice_id: string, order_item_id: string) => {
+      const r = await h.query(dispatcher(), 'return-preview', { invoice_id, lines: JSON.stringify([{ order_item_id, units: 1 }]) });
+      expect(r.status, r.raw).toBe(200);
+      return r.body.data as { credit_minor: number; delivery_charge_minor?: number; delivery_charge_elsewhere?: { invoice_ref: string } };
+    };
+    // F still on receipt 2: receipt 1's food back names nothing
+    const first = await preview(inv1, G);
+    expect('delivery_charge_elsewhere' in first).toBe(false);
+    expect('delivery_charge_minor' in first).toBe(false);
+    ok(await answerAs(pendingOf(ok(await h.call(dispatcher(), 'ReturnFromInvoice', { invoice_id: inv1, lines: [{ order_item_id: G, units: 1 }], reason_code: 'cold' }))), 'approve'));
+    // receipt 2's F is the last food line: the charge is on receipt 1 — named, not added
+    const last = await preview(inv2, F);
+    expect(last.delivery_charge_elsewhere).toEqual({ invoice_ref: ref1 });
+    expect('delivery_charge_minor' in last).toBe(false);
+    const approved = ok(await answerAs(pendingOf(ok(await h.call(dispatcher(), 'ReturnFromInvoice', { invoice_id: inv2, lines: [{ order_item_id: F, units: 1 }], reason_code: 'cold' }))), 'approve'));
+    const credit = approved.events.find((e) => e.event_type === 'InvoiceCredited')!.payload as { lines: Array<{ order_item_id: string }> };
+    expect(credit.lines.map((l) => l.order_item_id)).toEqual([F]);
+    // the manager returns it there: an item return of the charge line on receipt 1
+    const there = await preview(inv1, charge);
+    expect('delivery_charge_elsewhere' in there).toBe(false);
+  });
+
   it('a desk return on a non-delivery reason keeps 05\'s own close (no return-voids)', async () => {
     const d = await paidClosed();
     const asked = ok(await returnAll(d.invoice_id, 'cold'));

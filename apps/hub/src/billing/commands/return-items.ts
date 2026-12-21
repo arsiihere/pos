@@ -148,6 +148,16 @@ SELECT i.invoice_id, i.invoice_ref, i.bill_id, i.split_no, i.business_date, i.or
                          GROUP BY o.invoice_id, json_extract(ol.value, '$.order_item_id')) g
           WHERE g.units > COALESCE((SELECT SUM(ul.units) FROM bill_return_lines ul JOIN bill_returns ur ON ur.return_id = ul.return_id
                   WHERE ur.invoice_id = g.inv AND ul.order_item_id = g.oid), 0)) ELSE 0 END AS other_food_left,
+       -- ⚠️ 12 v1.6 (owner D-26): on a delivery bill, another live sale invoice still carrying the charge line with units
+       -- left (its receipt number) — the last food line's return there cannot carry it: the sheet says where it is
+       CASE WHEN b.table_key LIKE 'delivery:%' THEN (
+         SELECT o.invoice_ref FROM invoices o, json_each(o.doc_json, '$.lines') ol
+          WHERE o.bill_id = i.bill_id AND o.series = 'sale' AND o.credited_by IS NULL AND o.invoice_id <> i.invoice_id
+            AND json_extract(ol.value, '$.item_id') = @charge_item_id
+          GROUP BY o.invoice_id, o.invoice_ref, json_extract(ol.value, '$.order_item_id')
+         HAVING SUM(json_extract(ol.value, '$.units')) > COALESCE((SELECT SUM(ul.units) FROM bill_return_lines ul JOIN bill_returns ur ON ur.return_id = ul.return_id
+                  WHERE ur.invoice_id = o.invoice_id AND ul.order_item_id = json_extract(ol.value, '$.order_item_id')), 0)
+          ORDER BY o.invoice_ref LIMIT 1) END AS charge_elsewhere_ref,
        (SELECT json_group_array(json_object('mode_id', p.mode_id, 'payment_class', p.payment_class, 'direction', p.direction, 'amount_minor', p.amount_minor))
           FROM (SELECT p.mode_id, p.payment_class, p.direction, p.amount_minor FROM json_each(json_extract(i.doc_json, '$.payment_ids')) j
                 JOIN bill_payments p ON p.payment_id = j.value ORDER BY j.key) p) AS payments_json
@@ -179,6 +189,8 @@ interface InvoiceRow {
   bill_returned: number;
   /** ⚠️ 12 v1.6 (owner D-22): 1 = a delivery bill's other live sale invoice still has a food unit left */
   other_food_left: number;
+  /** ⚠️ 12 v1.6 (owner D-26): another live receipt of the delivery bill still carrying the charge; null otherwise */
+  charge_elsewhere_ref: string | null;
   doc_json: string;
   outbox_state: string | null;
   bill_state: string;
@@ -290,13 +302,15 @@ const unitsMap = (lines: ReadonlyArray<{ order_item_id: string; units: number }>
  */
 export function quoteReturn(db: Database.Database, invoice_id: string, asked: ReturnPayload['lines']) {
   const l = loadReturnable(db, invoice_id); // 1
-  const { lines, charge } = withDeliveryCharge(l, resolveLines(l, asked));
+  const { lines, charge, last_food } = withDeliveryCharge(l, resolveLines(l, asked));
   requireCreditable(l);
   const part = returnedPart(l.input, l.prior, unitsMap(lines));
   const refunds = part.total_minor <= 0 ? [] : [{ mode_id: cashModeId(), amount_minor: part.total_minor }];
   // ⚠️ 12 v1.6 (owner D-22): the charge's own part of the return (the preview names it), when it was added
   const delivery_charge_minor = charge.length === 0 ? null : returnedPart(l.input, l.prior, unitsMap(charge)).total_minor;
-  return { l, lines, part, credit_minor: part.total_minor, refunds, delivery_charge_minor };
+  // ⚠️ 12 v1.6 (owner D-26 "B"): the last food line back while the charge sits on another receipt — named, never added
+  const delivery_charge_elsewhere = last_food && l.row.charge_elsewhere_ref !== null ? { invoice_ref: l.row.charge_elsewhere_ref } : null;
+  return { l, lines, part, credit_minor: part.total_minor, refunds, delivery_charge_minor, delivery_charge_elsewhere };
 }
 
 /**
@@ -306,9 +320,9 @@ export function quoteReturn(db: Database.Database, invoice_id: string, asked: Re
  * has a food unit left, the invoice's delivery-charge line (its units left) joins the return — one credit note, one
  * request amount, one give-back. A partial food return, or a return already naming the charge, is unchanged. 0 statements.
  */
-function withDeliveryCharge(l: Loaded, lines: Array<{ order_item_id: string; units: number }>): { lines: Array<{ order_item_id: string; units: number }>; charge: Array<{ order_item_id: string; units: number }> } {
+function withDeliveryCharge(l: Loaded, lines: Array<{ order_item_id: string; units: number }>): { lines: Array<{ order_item_id: string; units: number }>; charge: Array<{ order_item_id: string; units: number }>; last_food: boolean } {
   const item = deliveryChargeItemId();
-  if (item === null || l.row.bill_key === null || !l.row.bill_key.startsWith('delivery:') || l.row.other_food_left === 1) return { lines, charge: [] };
+  if (item === null || l.row.bill_key === null || !l.row.bill_key.startsWith('delivery:') || l.row.other_food_left === 1) return { lines, charge: [], last_food: false };
   const asked = unitsMap(lines);
   const units = new Map<string, { units: number; charge: boolean }>(); // a doc may list a line twice: Σ its units
   for (const x of l.doc.lines) {
@@ -316,9 +330,11 @@ function withDeliveryCharge(l: Loaded, lines: Array<{ order_item_id: string; uni
     units.set(x.order_item_id, { units: (had?.units ?? 0) + x.units, charge: x.item_id === item });
   }
   const left = (id: string, n: number) => n - (l.prior.get(id) ?? 0) - (asked.get(id) ?? 0);
-  if ([...units].some(([id, x]) => !x.charge && left(id, x.units) > 0)) return { lines, charge: [] };
+  if ([...units].some(([id, x]) => !x.charge && left(id, x.units) > 0)) return { lines, charge: [], last_food: false };
+  // ⚠️ 12 v1.6 (owner D-26): `last_food` = this return takes food and leaves none on the bill (a charge-only return is not one)
+  const last_food = [...units].some(([id, x]) => !x.charge && (asked.get(id) ?? 0) > 0);
   const charge = [...units].filter(([id, x]) => x.charge && left(id, x.units) > 0).map(([order_item_id, x]) => ({ order_item_id, units: left(order_item_id, x.units) }));
-  return charge.length === 0 ? { lines, charge } : { lines: [...lines, ...charge], charge };
+  return charge.length === 0 ? { lines, charge, last_food } : { lines: [...lines, ...charge], charge, last_food };
 }
 
 /** ⚠️ 05 v1.0.50 S8: the branch's cash mode (the active one of kind `cash`, else the built-in `cash`). 0 statements. */
@@ -689,9 +705,10 @@ export function registerReturnItems(app: FastifyInstance): void {
         const staff_id = ctx.session?.staff_id ?? null;
         const grant = staff_id === null ? { grant: 'not_granted' as const } : ctx.directory.resolve(staff_id, 'take-payment');
         if (grant.grant !== 'allowed' && grant.grant !== 'requires_approval') throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: grant.grant });
-        const { credit_minor, delivery_charge_minor } = quoteReturn(ctx.db, q.invoice_id, q.lines); // 1
+        const { credit_minor, delivery_charge_minor, delivery_charge_elsewhere } = quoteReturn(ctx.db, q.invoice_id, q.lines); // 1
         // ⚠️ 12 v1.6 (owner D-22): the delivery charge that comes back with the last food line (R29 additive; absent = none)
-        return { data: { credit_minor, ...(delivery_charge_minor === null ? {} : { delivery_charge_minor }) } };
+        // ⚠️ 12 v1.6 (owner D-26): + the receipt still carrying the charge when this is the last food line (R29 additive)
+        return { data: { credit_minor, ...(delivery_charge_minor === null ? {} : { delivery_charge_minor }), ...(delivery_charge_elsewhere === null ? {} : { delivery_charge_elsewhere }) } };
       },
     }),
   );
