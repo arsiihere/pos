@@ -113,7 +113,10 @@ function checkShape(p: Payload, rc: z.RefinementCtx): void {
   }
   // ⚠️ 02b v1.0.38 S6b: a takeaway (no bill yet) stays a device draft — a held round is dine-in or parking only
   // ⚠️ 12 v1.4 (02b row Q-1 (c)): hold and bill_order_id are refused for delivery too
-  if (p.hold === true && (p.order_type === 'takeaway' || p.order_type === 'delivery')) rc.addIssue({ code: 'custom', path: ['hold'], message: 'dine-in or parking only' });
+  // ⚠️ 12 v1.6 (QA R3-07, owner D-23 2026-12-21, part A): except a NEW pay-first delivery — a prepaid root is sent held
+  // (no kitchen) until its bill is paid; a COD root or an addition is still refused
+  const payFirstHeld = p.order_type === 'delivery' && p.adds_to_order_id === undefined && p.delivery?.pay_plan === 'prepaid';
+  if (p.hold === true && (p.order_type === 'takeaway' || p.order_type === 'delivery') && !payFirstHeld) rc.addIssue({ code: 'custom', path: ['hold'], message: 'dine-in or parking only' });
   if (p.after_karahi === true && p.hold !== true) rc.addIssue({ code: 'custom', path: ['after_karahi'], message: 'with hold only' });
   if (p.bill_order_id !== undefined && (p.order_type === 'takeaway' || p.order_type === 'delivery')) rc.addIssue({ code: 'custom', path: ['bill_order_id'], message: 'dine-in or parking only' });
   // ⚠️ 02b v1.0.42 DN-2 (DN-G2): a FREE table has no bill yet (S6b-5's step 1b never runs for it)
@@ -326,7 +329,8 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log'], 
   const zoneAdded = itemAdded.filter((a) => zone.served.has(a.order_item_id));
 
   // ⚠️ 02b v1.0.38 S6b: a held round joins an OPEN bill only — never a paid / closed one, never a second bill (1)
-  if (payload.hold === true) requireOpenBillForHold(db, payload.order_type === 'dine_in' ? seating_id! : null, payload.order_type === 'parking' ? `${proposed.order.table_key}:${business_date}` : null);
+  // ⚠️ 12 v1.6 (R3-07, owner D-23): a held pay-first delivery opens its own bill with this order (S6b-1 does not apply)
+  if (payload.hold === true && payload.order_type !== 'delivery') requireOpenBillForHold(db, payload.order_type === 'dine_in' ? seating_id! : null, payload.order_type === 'parking' ? `${proposed.order.table_key}:${business_date}` : null);
 
   // Step 8: engine checks, in memory.
   checkOrderable(state, proposed);
