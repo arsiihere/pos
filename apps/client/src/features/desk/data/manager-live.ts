@@ -74,6 +74,10 @@ export function liveShift(d: ShiftLiveDeps): ShiftData {
   };
 }
 
+/** ⚠️ 12 v1.6 (QA R3-13, owner D-16): the day's delivery charges net of its credit notes' (absent field = 0). */
+const deliveryChargesNet = (r: { sales: { delivery_charge_minor?: number | undefined }; credits: { delivery_charge_minor?: number | undefined } }): number =>
+  (r.sales.delivery_charge_minor ?? 0) - (r.credits.delivery_charge_minor ?? 0);
+
 const kindOf = (name: string, modes: ReadonlyArray<{ name: string; kind: string }>): ByMode['kind'] => {
   const k = modes.find((m) => m.name === name)?.kind ?? (/^cash$/i.test(name) ? 'cash' : /card/i.test(name) ? 'card' : 'other');
   return k === 'cash' ? 'cash' : k === 'card' ? 'card' : k === 'static_qr' ? 'wallet' : 'other';
@@ -300,8 +304,10 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       // the X has no shift times; open = not counted and not skipped
       shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: s.opened_at ?? null, closed_at: s.closed_at ?? null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor, ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: s.not_received_minor } : {}) })), // ⚠️ 05 v1.0.54 R5-39
       fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected, not_required: r.fiscal.not_required },
-      // ⚠️ 12 v1.6 (QA, owner D-16 2026-12-21): the day's delivery charges on their own line (05 DZ-7)
-      ...((r.sales.delivery_charge_minor ?? 0) === 0 ? {} : { delivery_charge_minor: r.sales.delivery_charge_minor }),
+      // ⚠️ 12 v1.6 (QA, owner D-16 2026-12-21): the day's delivery charges on their own line (05 DZ-7);
+      // ⚠️ 12 v1.6 (QA R3-13): net, as "Sales after returns" — the sale invoices' less the X's credit notes' (a reopen's
+      // credit, a refunded whole bill); a stored Z has no credits figure (its sales figure)
+      ...(deliveryChargesNet(r) === 0 ? {} : { delivery_charge_minor: deliveryChargesNet(r) }),
       // ⚠️ 12 v1.6 (QA 2026-12-21, R3-19 (3)): the X's Riders (05 DZ-4), as the Reports screen; absent = no delivery money
       ...((r.delivery?.riders ?? []).length === 0
         ? {}

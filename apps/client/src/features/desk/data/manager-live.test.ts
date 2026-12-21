@@ -376,6 +376,21 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(none.ok && none.data.delivery_charge_minor).toBeUndefined();
   });
 
+  // ⚠️ 12 v1.6 (QA R3-13, owner D-16): next to "Sales after returns" the charges are net — the sale invoices' less the
+  // counted credit notes' (a reopen's credit note, a refunded whole bill); net 0 → absent
+  it('[R3-13] Today so far delivery charges = the X\'s sales charges − its credits\' charges; net 0 → absent', async () => {
+    const base = report();
+    const read = (sales: number, credits?: number) =>
+      liveManager({ transport: transport({ '/queries/x-report': X({ sales: { ...base.sales, delivery_charge_minor: sales }, credits: { ...base.credits, ...(credits === undefined ? {} : { delivery_charge_minor: credits }) } }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    // QA's day: sale charges 1,100 (D4 twice), credits 400 (D4's reopen 250, D5's refund 150) → 700
+    const qa = await read(110_000, 40_000);
+    expect(qa.ok && qa.data.delivery_charge_minor).toBe(70_000);
+    const older = await read(55_000); // an X without the credits field (an older hub): the sales figure
+    expect(older.ok && older.data.delivery_charge_minor).toBe(55_000);
+    const zero = await read(15_000, 15_000);
+    expect(zero.ok && zero.data.delivery_charge_minor).toBeUndefined();
+  });
+
   // ⚠️ 05 v1.0.76 QA17-14 (MINOR, lead ruling): an undone free item nets out in Today so far (the Raita comped Rs 120,
   // then Charge it again: "Free items Rs 120" stayed; DR-0001 printed Comps 120 · Comp removals 1 · 120)
   it('[05 v1.0.76 QA17-14] Today so far: Free items = the comps less the comps undone (120 − 120 = 0; 300 − 120 = 180)', async () => {
