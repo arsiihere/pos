@@ -1046,6 +1046,9 @@ export interface ReportDocInput {
   };
   /** ⚠️ 07 v0.9.1 §4.3 row 5 (05 patch, Y-4; R29 additive): the day's return credits (not a reopen's) by reason; absent: none */
   returns_by_reason?: Record<string, { count: number; value_minor: number }>;
+  /** ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21; R29 additive): the day's returns — count, Σ their credit notes (the money
+   *  refunded), by approving manager; absent: none */
+  returns?: { count: number; value_minor: number; approvers: ReadonlyArray<{ approver_staff_id: string; count: number; value_minor: number }> };
   petty_cash: ReadonlyArray<{ category_name: string; kind: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.41 DB-9: the day's drops to the safe (not an expense); absent on a Z stored before v1.0.41 (R29). */
   cash_to_safe?: { count: number; amount_minor: number } | undefined;
@@ -1298,6 +1301,13 @@ export function buildReportDoc(
     // ⚠️ 05 v1.0.76 QA17 NIT 36: a return reason in the words the cashier picked ("Took too long", never "Late")
     ...report.credits.by_reason.flatMap((r) => row(`  ${RETURN_REASON_TEXT[r.reason_code] ?? codeLabel(r.reason_code)} (${r.count})`, m(r.value_minor))),
     ...row(`Full refunds (${report.full_refunds.count})`, m(report.full_refunds.value_minor)),
+    // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line, by approving manager (absent: none)
+    ...(report.returns === undefined
+      ? []
+      : [
+          ...row(`Returns (${report.returns.count})`, m(report.returns.value_minor)),
+          ...report.returns.approvers.flatMap((a) => row(`  approved by ${name(a.approver_staff_id)} (${a.count})`, m(a.value_minor))),
+        ]),
     ...spread('Net (sales - credits)', m(report.net_after_credits_minor), cols, true),
     ...section('PAYMENTS BY MODE'),
     ...report.payments_by_mode.flatMap((p) => [
@@ -1438,6 +1448,9 @@ export interface ShiftReportDocInput {
   /** ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 "also on the shift paper"): the delivery charges of the sale invoices paid
    *  into this shift — a memo on its own line after the count (inside the takings above, never a cash move); absent / 0 = none */
   delivery_charge_minor?: number | undefined;
+  /** ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns refunded out of this shift — count, Σ the refund payments,
+   *  the approving managers' names; a memo after the count (absent / count 0 = none) */
+  returns?: { count: number; amount_minor: number; approvers: readonly string[] } | undefined;
 }
 
 export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext, 'width_cols' | 'currency_exponent' | 'utc_offset_ms'>): Doc {
@@ -1477,7 +1490,12 @@ export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext
     // ⚠️ 05 DZ-7 (owner D-4 2026-12-21, 12 v1.6 R-2): the shift's delivery charges, their own line behind a rule (a memo:
     // already inside the takings, so the cash sums above never take it)
     // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): the riders' memo lines with it (never in Expected): handed in = for bills + back − short + extra
-    ...memo([...riderMemoLines(s.rider).flatMap(([label, v]) => row(label, m(v))), ...((s.delivery_charge_minor ?? 0) !== 0 ? row('Delivery charges', m(s.delivery_charge_minor!)) : [])]),
+    // ⚠️ 05 v1.0.103 D-19 (owner D-19): the shift's returns, with who approved them (the cash part is in Cash back above)
+    ...memo([
+      ...riderMemoLines(s.rider).flatMap(([label, v]) => row(label, m(v))),
+      ...((s.returns?.count ?? 0) > 0 ? [...row(`Returns (${s.returns!.count})`, m(s.returns!.amount_minor)), ...(s.returns!.approvers.length === 0 ? [] : [{ text: `  approved by ${s.returns!.approvers.join(', ')}` }])] : []),
+      ...((s.delivery_charge_minor ?? 0) !== 0 ? row('Delivery charges', m(s.delivery_charge_minor!)) : []),
+    ]),
   ];
   return { width_cols: cols, blocks };
 }

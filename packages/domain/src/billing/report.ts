@@ -54,6 +54,11 @@ export interface ReportInvoice {
    * item), after discount; absent / 0 = none (R29 additive). Out of "Gross" / "Net sales (items)", its own line.
    */
   delivery_charge_minor?: number;
+  /**
+   * ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): a return's credit note — the approver of its return
+   * (`bill_returns.approver_staff_id`); absent / null = not a return's (a reopen's, a sale). R29 additive.
+   */
+  return_approver_staff_id?: string | null;
 }
 
 export interface ReportShiftRow {
@@ -125,7 +130,8 @@ export interface ReportInput {
   /** 02b `LineCompRemoved` of the day. */
   comp_removals: ReadonlyArray<{ comp_minor: number }>;
   /** 04 `ItemVoided` of the day. */
-  voids: ReadonlyArray<{ disposition: string | null; units: number; refund_minor?: number | undefined; comp_voided_minor?: number | undefined }>;
+  /** ⚠️ 05 v1.0.103 D-19: `return_void` = a return's return-void (its alert is a `bill_returns` row's): out of `voids` */
+  voids: ReadonlyArray<{ disposition: string | null; units: number; refund_minor?: number | undefined; comp_voided_minor?: number | undefined; return_void?: boolean | undefined }>;
   /** ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive) */
   held_removed?: ReadonlyArray<{ amount_minor: number }>;
   /**
@@ -348,8 +354,10 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
     const i = d === null ? -1 : (VOID_DISPOSITIONS as readonly string[]).indexOf(d);
     return d === null ? VOID_DISPOSITIONS.length + 1 : i === -1 ? VOID_DISPOSITIONS.length : i;
   };
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): a return's return-voids are not voids — the return is on its own
+  // Returns line (its comp given up stays in Voided comps)
   const voids = groupBy(
-    input.voids,
+    input.voids.filter((v) => v.return_void !== true),
     (v) => [dispositionRank(v.disposition), v.disposition ?? ''],
     () => ({ disposition: null as string | null, count: 0, value_minor: 0 }),
     (a, v) => {
@@ -397,6 +405,26 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
     acc.count += 1;
     acc.value_minor = int(acc.value_minor + c.total_minor, 'returns_by_reason');
   }
+
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the Returns line — the counted return credit notes (one return = one
+  // credit note), Σ their totals, by approver (ids, sorted); absent when none
+  const returnCredits = credits.filter((c) => c.return_approver_staff_id != null);
+  const returns =
+    returnCredits.length === 0
+      ? undefined
+      : {
+          count: returnCredits.length,
+          value_minor: sum(returnCredits.map((c) => c.total_minor), 'returns'),
+          approvers: groupBy(
+            returnCredits,
+            (c) => [c.return_approver_staff_id!],
+            () => ({ count: 0, value_minor: 0 }),
+            (a, c) => {
+              a.count += 1;
+              a.value_minor = int(a.value_minor + c.total_minor, 'returns approver');
+            },
+          ).map((g) => ({ approver_staff_id: String(g.key[0]), ...g.acc })),
+        };
 
   // 05 v1.0.22 R-83 (6): bills = distinct bills of the day's sale invoices; average = sales total / count,
   // rounded half up. 05 v1.0.22 R-83 (6), integrator call: a day with no bills has average 0 (no division by zero).
@@ -530,6 +558,7 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
     },
     // ⚠️ 07 v0.9.1 §4.3 row 5 (05 patch, Y-4; R29 additive): absent when the day has no return credit
     ...(Object.keys(returnsByReason).length === 0 ? {} : { returns_by_reason: { ...returnsByReason } }),
+    ...(returns === undefined ? {} : { returns }), // ⚠️ 05 v1.0.103 D-19 (R29 additive)
     // ⚠️ 05 v1.0.41 DB-9 (owner R7): a drop to the safe is not an expense — its own "Cash to safe" line, never a petty row
     petty_cash: groupBy(
       input.petty.filter((p) => p.kind !== 'drop'),

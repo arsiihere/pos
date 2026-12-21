@@ -112,6 +112,18 @@ describe('buildReport → ZReportIssued (05 §6.25, §6.26)', () => {
     expect(ZReportSchema.safeParse({ ...report, sales: { ...report.sales, delivery_charge_minor: -1 } }).success).toBe(false);
   });
 
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the Returns line, an optional key of the report (R29 additive, no version)
+  it('[05 v1.0.103 D-19] a Z with returns parses; an older Z without it still parses; a name in it is refused', () => {
+    const credit = { ...FULL.invoices[0]!, invoice_id: 'inv-c9', series: 'credit' as const, total_minor: 65_000, credit_reason_code: 'delivery_cancelled', return_approver_staff_id: 'mgr-1' };
+    const report = buildReport({ ...FULL, invoices: [...FULL.invoices, credit] });
+    expect(report.returns).toEqual({ count: 1, value_minor: 65_000, approvers: [{ approver_staff_id: 'mgr-1', count: 1, value_minor: 65_000 }] });
+    const parsed = ZReportSchema.safeParse(report);
+    expect(parsed.error?.issues ?? []).toEqual([]);
+    expect(parsed.data?.returns?.count).toBe(1);
+    expect(ZReportSchema.safeParse(buildReport(FULL)).success).toBe(true);
+    expect(ZReportSchema.safeParse({ ...report, returns: { ...report.returns!, approvers: [{ ...report.returns!.approvers[0]!, approver_name: 'Imran' }] } }).success).toBe(false);
+  });
+
   it('[H16-5] the strict schema refuses a staff name smuggled into the built report', () => {
     const report = buildReport(FULL);
     const bad = { ...report, shifts: report.shifts.map((s) => ({ ...s, staff_name: 'Bilal' })) };

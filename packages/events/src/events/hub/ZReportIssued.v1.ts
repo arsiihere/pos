@@ -90,6 +90,9 @@ export const ZReportSchema = obj({
   }),
   // ⚠️ 07 v0.9.1 §4.3 row 5 (05 patch, owner Y-4; R29 additive): the day's return credits (no reopen's) by reason
   returns_by_reason: z.record(z.string(), obj({ count: Count, value_minor: Minor })).optional(),
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21; R29 additive, no version): the day's returns — count, Σ their credit
+  // notes, by approving manager (ids only, H16-5)
+  returns: obj({ count: Count, value_minor: Minor, approvers: z.array(obj({ approver_staff_id: z.string(), count: Count, value_minor: Minor })) }).optional(),
   petty_cash: z.array(obj({ category_name: z.string(), kind: z.string(), amount_minor: Minor })),
   // ⚠️ 05 v1.0.41 DB-9 (owner R7): the day's drops to the safe (R29 additive: absent on a Z issued before v1.0.41)
   cash_to_safe: obj({ count: Count, amount_minor: Minor }).optional(),

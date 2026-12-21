@@ -765,3 +765,46 @@ describe('[05 DZ-7, owner D-4 2026-12-21] delivery charges: their own line, out 
     expect(r.sales.net_minor).toBe(1_142_000);
   });
 });
+
+// ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21, option B; QA R3-08 (c)): a return's return-voids stay out of the Voids line;
+// the return shows on its own Returns line — count, amount refunded, approving manager(s).
+describe('[05 v1.0.103 D-19, owner D-19 2026-12-21] return-voids out of Voids; a Returns line', () => {
+  it('a return_void void is left out of voids (count and value); its comp given up stays in Voided comps', () => {
+    const r = buildReport(
+      input({
+        voids: [
+          { disposition: 'wastage', units: 2, refund_minor: 50_000 },
+          { disposition: 'wastage', units: 1, refund_minor: 0, return_void: true },
+          { disposition: 'none', units: 1, refund_minor: 0, comp_voided_minor: 3_000, return_void: true },
+        ],
+      }),
+    );
+    expect(r.voids).toEqual([{ disposition: 'wastage', count: 2, value_minor: 50_000 }]);
+    expect(r.comps.voided_minor).toBe(3_000);
+  });
+  it('return credits with their approver → returns { count, value_minor, approvers by id }; a reopen credit is not a return', () => {
+    const r = buildReport(
+      input({
+        invoices: [
+          sale(),
+          sale({ invoice_id: 'c1', series: 'credit', total_minor: 65_000, credit_reason_code: 'delivery_cancelled', return_approver_staff_id: 'mgr-b' }),
+          sale({ invoice_id: 'c2', series: 'credit', total_minor: 20_000, credit_reason_code: 'wrong_item', return_approver_staff_id: 'mgr-a' }),
+          sale({ invoice_id: 'c3', series: 'credit', total_minor: 10_000, credit_reason_code: 'wrong_item', return_approver_staff_id: 'mgr-b' }),
+          sale({ invoice_id: 'c4', series: 'credit', total_minor: 99_000, credit_reason_code: 'wrong_item' }),
+        ],
+      }),
+    );
+    expect(r.returns).toEqual({
+      count: 3,
+      value_minor: 95_000,
+      approvers: [
+        { approver_staff_id: 'mgr-a', count: 1, value_minor: 20_000 },
+        { approver_staff_id: 'mgr-b', count: 2, value_minor: 75_000 },
+      ],
+    });
+  });
+  it('no return credit → no returns key (byte-identical X / Z)', () => {
+    const r = buildReport(input({ invoices: [sale(), sale({ invoice_id: 'c4', series: 'credit', total_minor: 99_000, credit_reason_code: 'wrong_item' })] }));
+    expect('returns' in r).toBe(false);
+  });
+});

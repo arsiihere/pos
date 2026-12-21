@@ -617,6 +617,21 @@ describe('X / Z report', () => {
     for (const cols of [32, 48] as const) expect(lineWith(buildReportDoc(report({ sales }), names, ctx(cols)), 'Delivery charges')).toBeDefined();
     expect(lineWith(buildReportDoc(report(), names, ctx(48)), 'Delivery charges')).toBeUndefined();
   });
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line, with the approving manager(s)
+  it('[05 v1.0.103 D-19, owner D-19] CREDITS: "Returns (n)" after Full refunds, then one row per approver; absent → no line', () => {
+    const returns = { count: 3, value_minor: 95_000, approvers: [{ approver_staff_id: 's3', count: 1, value_minor: 20_000 }, { approver_staff_id: 's9', count: 2, value_minor: 75_000 }] };
+    for (const cols of [32, 48] as const) {
+      const r = buildReportDoc(report({ returns }), names, ctx(cols));
+      const t = texts(r);
+      const i = t.findIndex((l) => l.startsWith('Returns (3)'));
+      expect(i).toBe(t.findIndex((l) => l.startsWith('Full refunds')) + 1);
+      expect(t[i]).toMatch(/ 950$/);
+      expect(t[i + 1]).toMatch(/^ {2}approved by Ali \(1\)\s+200$/);
+      expect(t[i + 2]).toMatch(/^ {2}approved by Arslan \(2\)\s+750$/);
+      expect(t[i + 3]).toMatch(/^Net \(sales - credits\)/);
+    }
+    expect(lineWith(buildReportDoc(report(), names, ctx(48)), 'Returns (')).toBeUndefined();
+  });
   it('[05 v1.0.67 SM-11 (system map B10.6)] "Invoices (each split part)" and "Bills (split bill = 1)" — numbers unchanged, fit 32 cols', () => {
     for (const cols of [32, 48] as const) {
       const r = buildReportDoc(report(), names, ctx(cols));
@@ -1773,5 +1788,21 @@ describe('05 v1.0.103 D-15: the delivery charge row on the receipt', () => {
     const other = buildReceiptDoc(receiptInput({ charge_item_id: 'charge-item' }), ctx());
     expect(lineWith(other, 'Items')).toContain('5,710');
     expect(lineWith(other, 'Delivery charge')).toBeUndefined();
+  });
+});
+
+// ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the shift's returns on their own line — count, amount refunded out of this
+// shift, the approving manager(s); a memo after the count (the cash part is already in Cash back (returns))
+describe('[05 v1.0.103 D-19, owner D-19] the shift paper names the shift\'s returns', () => {
+  const at = Date.UTC(2026, 11, 21, 6, 0);
+  const input = { staff_name: 'Sana', drawer_name: 'Counter 1', opened_at: at, closed_at: at + 3_600_000, float_minor: 500_000, cash_taken_minor: 365_800, cash_back_minor: 65_000, methods: [], petty_in_minor: 0, petty_out_minor: 0, cash_to_safe_minor: 0, expected_minor: 865_800, counted_minor: 865_800, variance_minor: 0, not_received_minor: 0 };
+  const c = { width_cols: 48 as const, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 };
+  it('"Returns (1) 650" and "approved by Imran, Ali" after the difference, behind its own rule; none → no line', () => {
+    for (const cols of [32, 48] as const) {
+      const doc = buildShiftReportDoc({ ...input, returns: { count: 1, amount_minor: 65_000, approvers: ['Imran', 'Ali'] } }, { ...c, width_cols: cols });
+      expect(renderText(doc, cols)).toMatch(/Difference\s+0\n[-=]+\nReturns \(1\)\s+650\n {2}approved by Imran, Ali/);
+    }
+    expect(renderText(buildShiftReportDoc(input, c), 48)).not.toContain('Returns (');
+    expect(renderText(buildShiftReportDoc({ ...input, returns: { count: 1, amount_minor: 65_000, approvers: ['Imran'] }, delivery_charge_minor: 15_000 }, c), 48)).toMatch(/Returns \(1\)\s+650\n {2}approved by Imran\nDelivery charges\s+150/);
   });
 });
