@@ -1,4 +1,5 @@
 import { inAvailabilityWindows, localTimeOfDayMs, PICKUP_MIN_LEAD_MS, type Unit } from '@pos/domain';
+import { markBusy } from '../../../../app/new-version';
 import type { BranchConfig, ConfigItem } from '@pos/events';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { navigate } from '../../../../app/router';
@@ -441,6 +442,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   const [cart, setCart] = useState<CartModel>(EMPTY_CART);
   const cartRef = useRef(cart);
   cartRef.current = cart;
+  // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22): a cart with lines is no safe moment for the new-version reload
+  const cartBusy = cart.lines.length > 0;
+  useEffect(() => {
+    markBusy('order-cart', cartBusy);
+    return () => markBusy('order-cart', false);
+  }, [cartBusy]);
   const [restored, setRestored] = useState(false);
   const [back, setBack] = useState<number | null>(null);
   // ⚠️ 02b v1.0.38 S6b: a draft restored on this device (an old held round) — checked against the table's paid bill

@@ -4871,7 +4871,6 @@ export const en = {
   'native.notice.unreachable': "Can't reach the hub",
   'native.notice.cannot_confirm': "Can't confirm this tablet with the hub — ask the manager",
   'native.alerts_down': 'Alerts are not reaching this tablet — open Me to check it',
-  'native.update_ready': 'Update ready — sign out to load it',
   'native.update_app': 'Update the app',
   // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22): a page on an old build after a hub restart onto a new one
   'nv.banner': 'New version — send this order, then reload',

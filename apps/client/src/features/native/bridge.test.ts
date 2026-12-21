@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deviceContextOf, MIN_NATIVE_API, nativeBridge, needsAppUpdate, readStaffBuild, revokeNotice, staffBuildAction } from './bridge';
+import { deviceContextOf, MIN_NATIVE_API, nativeBridge, needsAppUpdate, readStaffBuild, revokeNotice } from './bridge';
 
 // 05b §4.2: the page's PosNative bridge; tests 2 and 3 (pure decisions).
 
@@ -68,17 +68,8 @@ describe('[05b §4.2] nativeBridge', () => {
   });
 });
 
-describe('[05b test 2, M-13, O-17] staff-build decision', () => {
-  const base = { native: true, pageBuild: 'aaa', hubBuild: 'bbb' };
-  it('differs + signed out → reload', () => expect(staffBuildAction({ ...base, signedIn: false })).toBe('reload'));
-  it('differs + signed in → banner (reload at sign-out)', () => expect(staffBuildAction({ ...base, signedIn: true })).toBe('banner'));
-  it('same → nothing', () => expect(staffBuildAction({ ...base, hubBuild: 'aaa', signedIn: false })).toBe('none'));
-  it('no PosNative → nothing (kiosks, phones, KDS)', () => expect(staffBuildAction({ ...base, native: false, signedIn: false })).toBe('none'));
-  it('null or absent on either side → nothing', () => {
-    expect(staffBuildAction({ ...base, pageBuild: null, signedIn: false })).toBe('none');
-    expect(staffBuildAction({ ...base, hubBuild: undefined, signedIn: false })).toBe('none');
-    expect(staffBuildAction({ ...base, hubBuild: '', signedIn: true })).toBe('none');
-  });
+// 05b test 2 (M-13): the build decision moved to app/new-version.ts (12 v1.6 D-18: every page, the safe moment)
+describe('[05b test 2, M-13, O-17] staff build meta', () => {
   it('reads the pos-staff-build meta', () => {
     const doc = document.implementation.createHTMLDocument('x');
     expect(readStaffBuild(doc)).toBeNull();

@@ -94,7 +94,8 @@ import type { OrdersCatchUp } from './orders/contracts';
 import { LiveRegion } from '../alerts/LiveRegion';
 import { PrintSkipContext, type PrintSkipCtx } from '../alerts/ui';
 import { passLiveOf } from '../pass/live';
-import { deviceContextOf, nativeBridge, needsAppUpdate, readStaffBuild, revokeNotice, staffBuildAction, type NativeBridge, type NativeState, type RevokeNoticeKey } from '../native/bridge';
+import { deviceContextOf, nativeBridge, needsAppUpdate, readStaffBuild, revokeNotice, type NativeBridge, type NativeState, type RevokeNoticeKey } from '../native/bridge';
+import { anyBusy, createVersionWatch, dialogOpen, readHubBuild } from '../../app/new-version';
 import { DeviceHealth } from '../native/DeviceHealth';
 import { DeskRoute, useDeskCount } from '../desk/DeskRoute';
 import { dt } from '../desk/i18n';
@@ -128,8 +129,6 @@ const HUB_TIME_RESYNC_MS = 5 * 60_000;
 const REREAD_AFTER_GAP_MS = 3_000;
 /** …at most this often */
 const REREAD_MIN_GAP_MS = 30_000;
-/** 05b M-13: the staff-build check besides every socket (re)connect */
-const STAFF_BUILD_CHECK_MS = 600_000;
 /** 05b M-18: the red bar after the alert service has been disconnected this long */
 const ALERTS_DOWN_MS = 60_000;
 /** 05b §3.5 (N-5): a kept device is checked again / its trigger retried after this */
@@ -330,12 +329,28 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // 05b §3.5 (N-5, N-9): the confirmRevoked check (set below)
   const nativeCheckRef = useRef<() => void>(() => {});
   const [nativeNotice, setNativeNotice] = useState<RevokeNoticeKey | null>(null);
-  // 05b M-13 / M-14 / M-18
-  const [updateReady, setUpdateReady] = useState(false);
-  const updateReadyRef = useRef(false);
-  updateReadyRef.current = updateReady;
+  // 05b M-14 / M-18
   const reloadRef = useRef(reloadPage);
   reloadRef.current = reloadPage;
+  // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22 MAJOR), was 05b M-13 (tablets only): every /staff/ page compares its
+  // build (the pos-staff-build meta) with the hub's staff_build — at load, on each socket (re)connect, after each sign-in
+  // and every 10 min. A new build: the page reloads itself at a safe moment (no open sheet / dialog, an empty cart);
+  // until then the banner with Reload, every command refused on the device ("Reload first"), a sign-out reloads.
+  const [version] = useState(() =>
+    createVersionWatch({
+      pageBuild,
+      readHubBuild: () => readHubBuild(fetch ?? ((input: string) => window.fetch(input))),
+      safe: () => !dialogOpen() && !anyBusy(),
+      reload: () => reloadRef.current(),
+      timers: nativeTimers,
+    }),
+  );
+  const stale = useSyncExternalStore(version.subscribe, version.stale);
+  useEffect(() => {
+    const stop = version.start();
+    void version.check();
+    return stop;
+  }, [version]);
   const [appUpdate, setAppUpdate] = useState(false);
   const [alertsDown, setAlertsDown] = useState(false);
   // a SignIn remount reads the roster again (a kept device's trigger retried, §3.5)
@@ -362,7 +377,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const caughtUp = useRef<ReadonlySet<string> | null>(null);
   const summaryShown = useRef(false);
 
-  const api = useMemo(() => createStaffApi({ device, meta, fetch: hubFetch, onSignedOut: () => signOutRef.current() }), [device, meta, hubFetch]);
+  const api = useMemo(() => createStaffApi({ device, meta, fetch: hubFetch, onSignedOut: () => signOutRef.current(), reloadFirst: () => version.stale() }), [device, meta, hubFetch, version]);
   // ⚠️ 05 v1.0.50 QD-13 (R3-35): a phone keeps its sign-in for this tab; the kept one is checked before it is shown
   const keepSession = device.type === 'phone';
   const lastSignIn = useRef<SignedIn | null>(null);
@@ -787,6 +802,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
 
   const signedIn = async (who: SignedIn) => {
     lastSignIn.current = who;
+    void version.check(); // 12 v1.6 D-18: a sign-in compares the builds (R3-22: signed in again on an old page)
     if (keepSession) storageSet('session', KEPT_SESSION_KEY, JSON.stringify(who));
     sessionGen.current += 1;
     setSwitching(false);
@@ -881,9 +897,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       conn.setSession(null);
       // BUG-12: nothing of this session's catch-up seeds the next person's screens
       liveBus.forget();
-      // 05b M-13: a newer staff build waited for this sign-out; the logout reaches the hub first (at most 3 s), so a
-      // reload never leaves the session open on the hub
-      if (updateReadyRef.current) {
+      // 05b M-13 (12 v1.6 D-18): a newer staff build waited for this sign-out; the logout reaches the hub first (at most
+      // 3 s), so a reload never leaves the session open on the hub
+      if (version.stale()) {
         let done = false;
         const go = () => {
           if (done) return;
@@ -895,7 +911,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         void loggedOut.then(go, go);
       }
     },
-    [api, conn, nativeTimers, liveBus],
+    [api, conn, nativeTimers, liveBus, version],
   );
   signOutRef.current = () => {
     if (meRef.current !== null) setEndedByHub(true);
@@ -1158,39 +1174,12 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     return () => nativeTimers.clearTimeout(h);
   }, [alertsNotUp, nativeTimers]);
 
-  // M-13 (O-17): tablets only — the page's build against the hub's, at load, on every socket (re)connect, every 10 min
-  const checkBuild = useCallback(async () => {
-    if (native === null || pageBuild === null) return;
-    let hubBuild: unknown;
-    try {
-      const res = await (fetch ?? ((input: string) => window.fetch(input)))('/health');
-      const body = (await res.json()) as { data?: { staff_build?: unknown } } | null;
-      hubBuild = body?.data?.staff_build ?? null;
-    } catch {
-      return;
-    }
-    const action = staffBuildAction({ native: true, pageBuild, hubBuild: typeof hubBuild === 'string' ? hubBuild : null, signedIn: meRef.current !== null });
-    if (action === 'reload') reloadRef.current();
-    else if (action === 'banner') setUpdateReady(true);
-  }, [native, pageBuild, fetch]);
-  useEffect(() => {
-    if (native === null || pageBuild === null) return;
-    void checkBuild();
-    let handle: unknown = null;
-    const loop = () => {
-      handle = nativeTimers.setTimeout(() => {
-        void checkBuild();
-        loop();
-      }, STAFF_BUILD_CHECK_MS);
-    };
-    loop();
-    return () => nativeTimers.clearTimeout(handle);
-  }, [native, pageBuild, checkBuild, nativeTimers]);
+  // 12 v1.6 D-18 (05b M-13): every socket (re)connect compares the builds again
   const buildWasUp = useRef(false);
   useEffect(() => {
-    if (up && !buildWasUp.current) void checkBuild();
+    if (up && !buildWasUp.current) void version.check();
     buildWasUp.current = up;
-  }, [up, checkBuild]);
+  }, [up, version]);
 
   const sender = useMemo(
     () =>
@@ -2031,12 +2020,15 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           </div>
         </div>
       )}
-      {/* 05b M-13 / M-14 */}
-      {updateReady && (
+      {/* 12 v1.6 D-18 (05b M-13): a new build while a sheet or a cart is open */}
+      {stale && (
         <div className="staff__warn">
           <div className="warnbar" role="status" data-native="update-ready">
             <Ico name="info" />
-            {t('native.update_ready')}
+            <span>{t('nv.banner')}</span>
+            <button type="button" className="btn btn--sm" onClick={() => version.reloadNow()}>
+              {t('nv.reload')}
+            </button>
           </div>
         </div>
       )}
