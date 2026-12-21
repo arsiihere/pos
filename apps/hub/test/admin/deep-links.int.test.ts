@@ -95,6 +95,22 @@ describe('[00 v1.21 HP-4, M45; QA R3-27] a page refused by the Host guard', () =
     }
   });
 
+  // QA R3-27 attempt 2: the page's own stylesheets were refused by the same Host check, so it showed unstyled (the
+  // icon filled the screen, the text sat below the fold). Every sheet it links must load under that Host, and the
+  // icon carries its own size.
+  it('the refused page is readable under the refused Host: every linked stylesheet loads, the icon has a size', async () => {
+    const hub = await open();
+    const host = '192.168.18.185:3000';
+    const res = await get(hub, '/kds/', { ...HTML, host });
+    expect(res.statusCode).toBe(403);
+    const sheets = [...res.body.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1] ?? '');
+    for (const href of sheets) {
+      const css = await get(hub, href, { accept: 'text/css,*/*', host });
+      expect(css.statusCode, href).toBe(200);
+    }
+    expect(res.body).toMatch(/<svg [^>]*width="\d+"[^>]*height="\d+"/);
+  });
+
   it('API paths and a non-browser GET keep 403 HOST_NOT_ALLOWED JSON (contract unchanged)', async () => {
     const hub = await open();
     const host = '192.168.18.185:3000';
