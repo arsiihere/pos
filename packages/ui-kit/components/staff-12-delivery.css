@@ -772,3 +772,6 @@
 .pu[lang="ur"] .tk-pop .tk-mi small{line-height:1.8;margin-top:2px}
 .pu[lang="ur"] .tk-drawer .tk-btn[data-dd]{height:auto;min-height:56px;padding-block:8px}
 .pu[lang="ur"] .tk-drawer .tk-btn[data-dd] .col{line-height:1.8}
+/* ⚠️ 12 v1.6 (QA) R3-14 (1): a caller's open deliveries (up to 3 banners) scroll in their own box — the cart's lines
+   stay in view in the right column */
+.dl-open-list{display:flex;flex-direction:column;gap:6px;max-height:140px;overflow-y:auto;flex:none}

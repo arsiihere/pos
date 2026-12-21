@@ -122,3 +122,11 @@ describe('[12 v1.6 (QA) R3-11 (2)] Urdu two-line items have room', () => {
     expect(rule(/\.pu\[lang="ur"\] \.tk-drawer \.tk-btn\[data-dd\] \.col/)).toMatch(/line-height:1\.8/);
   });
 });
+
+describe('[12 v1.6 (QA) R3-14 (1)] the open-delivery banners never push the cart lines out', () => {
+  it('their box has a capped height and scrolls', () => {
+    const r = rule(/\.dl-open-list/);
+    expect(r).toMatch(/max-height:140px/);
+    expect(r).toMatch(/overflow-y:auto/);
+  });
+});

@@ -72,6 +72,8 @@ describe('[12 v1.5 §8] the delivery panel, v1.5 parts', () => {
     const { m, q } = setup(ready, { kind: 'card', card: c }, { onAddTo: (id: string) => adds.push(id), timeText: (ms: number) => String(ms) });
     expect(q('[data-orders-count]')?.textContent).toContain('14');
     const open = [...m.container.querySelectorAll('[data-open-delivery]')];
+    // ⚠️ 12 v1.6 (QA R3-14 (1)): the banners sit in their own scrolling box
+    expect(open.every((o) => o.parentElement?.matches('[data-open-list].dl-open-list'))).toBe(true);
     expect(open).toHaveLength(2);
     expect(open[0]!.textContent).toContain('D12');
     expect(open[0]!.textContent).toContain('Owais');

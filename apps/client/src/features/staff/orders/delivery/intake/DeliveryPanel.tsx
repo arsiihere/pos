@@ -210,7 +210,11 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
           {fill(t('dl.v15.orders_count'), { n: String(card.orders_count) })}
         </span>
       )}
-      {(card?.open_deliveries ?? []).map((od) => (
+      {/* ⚠️ 12 v1.6 (QA R3-14 (1)): the open deliveries scroll in their own box, so 3 banners never push the cart's lines
+          out of the column */}
+      {(card?.open_deliveries ?? []).length > 0 && (
+        <div className="dl-open-list" data-open-list="">
+          {(card?.open_deliveries ?? []).map((od) => (
         <div key={od.order_id} className="tk-banner tk-banner--info" role="status" data-open-delivery={od.order_id}>
           <b dir="ltr">{od.token_label}</b> {t('dl.v15.already_open')}
           <span>
@@ -224,7 +228,9 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
             </button>
           )}
         </div>
-      ))}
+          ))}
+        </div>
+      )}
       {/* ⚠️ 12 v1.6 §8 (QA item 9; 13 v1.2 DR-11 caps the card at 3): at the cap the cashier is told there may be more */}
       {(card?.open_deliveries?.length ?? 0) >= OPEN_CAP && (
         <small className="muted" data-open-more="">
