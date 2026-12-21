@@ -195,7 +195,11 @@ function dayPaper(parts: Part[], c: Checker): void {
   const head = find(credits, /^Credits \(\d+\)$/);
   const after = find(credits, 'Net (sales - credits)');
   if (head !== undefined) {
-    const reasons = credits.slice(credits.indexOf(head) + 1).filter((r) => r.amount !== null && r.label.startsWith('  ') === false && !/^Full refunds|^Net \(/.test(r.label) && /\(\d+\)$/.test(r.label));
+    // ⚠️ 05 v1.0.103 D-19: the reasons end at "Full refunds" / "Returns" — the Returns line and its "approved by" rows are
+    // a view of the day's returns, never credit reasons of their own
+    const rest = credits.slice(credits.indexOf(head) + 1);
+    const end = rest.findIndex((r) => /^(Full refunds|Returns) \(\d+\)$|^Net \(/.test(r.label.trim()));
+    const reasons = (end === -1 ? rest : rest.slice(0, end)).filter((r) => r.amount !== null && r.label.startsWith('  ') === false && !/^Full refunds|^Net \(/.test(r.label) && /\(\d+\)$/.test(r.label));
     if (reasons.length > 0) c.eq('Σ credit reasons = "Credits"', reasons, head);
     if (total !== undefined && after !== undefined) c.eq('"Total" − "Credits" = "Net (sales - credits)"', [total, -head.amount!], after);
   }

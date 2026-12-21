@@ -397,3 +397,21 @@ describe('[05 v1.0.103 DZ-8, owner D-13] the shift paper with the riders\' money
     expect(rules).toContain('"For bills" + "Change money back" + "Rider short" + "Rider extra" = "Riders handed in"');
   });
 });
+
+// ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21; CI golden day 37 on ca09c715d): the Returns line and its "approved by"
+// rows sit in CREDITS after Full refunds — they are a view of the day's returns, never credit reasons of their own
+describe('[05 v1.0.103 D-19] the day report adds up with the Returns line and its approvers', () => {
+  const withReturns = (kind: 'x' | 'z'): ReportDocInput => ({
+    ...report(kind),
+    returns: { count: 1, value_minor: 201_000, approvers: [{ approver_staff_id: 'ali', count: 1, value_minor: 201_000 }] },
+  });
+  for (const kind of ['z', 'x'] as const) {
+    for (const cols of [48, 32] as const) {
+      it(`${kind} · ${cols} cols: the guard is clean; "Returns (1)" and "approved by Ali (1)" are printed`, () => {
+        const doc = buildReportDoc(withReturns(kind), { sana: 'Sana', ali: 'Ali' }, ctx(cols));
+        expect(renderText(doc, cols)).toMatch(/Returns \(1\)\s+2,010\n\s+approved by Ali \(1\)\s+2,010\n/);
+        expect(paperProblems('day_report', doc)).toEqual([]);
+      });
+    }
+  }
+});
