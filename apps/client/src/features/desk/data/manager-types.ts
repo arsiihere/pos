@@ -82,6 +82,8 @@ export interface TodayView {
   advances: { value_minor: number };
   /** ⚠️ 05 v1.0.61 QA8-25: money given back on returns today (absent = a fixture without it) */
   given_back?: { value_minor: number };
+  /** ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the day's returns — count, amount refunded, the approving managers' names; absent = none */
+  returns?: { count: number; value_minor: number; approvers: string[] };
   /** ⚠️ 05 v1.0.61 QA8-25: the day's drops to the safe (absent = a fixture without it) */
   cash_to_safe?: { count: number; value_minor: number };
   /** ⚠️ 12 v1.6 (QA, owner D-16): the day's delivery charges (05 DZ-7 `sales.delivery_charge_minor`); absent = none */

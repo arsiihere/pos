@@ -223,6 +223,26 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(rowText(plain, 'Sales').join('|')).not.toContain('Delivery charges');
   });
 
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line after Full refunds, by approving manager
+  it('[05 v1.0.103 D-19] "Returns · 2" and "approved by Imran · 1" rows (Urdu too); none → no row', async () => {
+    const returns = { count: 2, value_minor: 130_000, approvers: [{ approver_staff_id: 'S-ALI', count: 1, value_minor: 65_000 }, { approver_staff_id: 'S-IMRAN', count: 1, value_minor: 65_000 }] };
+    const v = await show(setup({ x: { ok: true, data: { report: report({ returns }), staff_names: NAMES } } }));
+    const rows = rowText(v, 'Sales');
+    const at = rows.indexOf('Returns · 2−1,300');
+    expect(at).toBeGreaterThan(0);
+    expect(rows.slice(at + 1, at + 3)).toEqual(['approved by Ali · 1−650', 'approved by Imran · 1−650']);
+    v.unmount();
+    m = null;
+    setLanguage('ur');
+    const u = await show(setup({ x: { ok: true, data: { report: report({ returns }), staff_names: NAMES } } }));
+    expect(u.container.querySelector('[data-returns]')!.textContent).toBe('واپسیاں · 2');
+    u.unmount();
+    m = null;
+    setLanguage('en');
+    const plain = await show(setup());
+    expect(rowText(plain, 'Sales').join('|')).not.toContain('Returns ·');
+  });
+
   it('[05 v1.0.41 DB-31, DB-12] a return\'s credit reads its return reason by its label (Urdu draft too), never the code', async () => {
     const credits = { count: 3, value_minor: 300_000, by_reason: [{ reason_code: 'cold', count: 1, value_minor: 100_000 }, { reason_code: 'wrong_item', count: 1, value_minor: 100_000 }, { reason_code: 'late', count: 1, value_minor: 100_000 }] };
     const v = await show(setup({ x: { ok: true, data: { report: report({ credits }), staff_names: NAMES } } }));

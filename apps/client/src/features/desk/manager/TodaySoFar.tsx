@@ -157,6 +157,14 @@ export function TodaySoFar(p: ReportProps) {
                 <Money m={a} />
               </div>
             ))}
+            {/* ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line, with who approved them */}
+            {v.returns !== undefined && v.returns.count > 0 && (
+              <div className="dk-kv" data-returns-line>
+                {fill(t('billing.report.returns'), { count: String(v.returns.count) })}
+                {v.returns.approvers.length > 0 && <small> · {fill(t('billing.report.returns_approved'), { names: v.returns.approvers.join(', ') })}</small>}
+                <Money m={v.returns.value_minor} />
+              </div>
+            )}
             {/* ⚠️ 05 v1.0.50 S5: wallet money marked Not received (a shortage on its shift; the bills stay paid) */}
             {v.not_received.count > 0 && (
               <div className="dk-kv" data-not-received-line>

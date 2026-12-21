@@ -289,6 +289,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       // Rs 160 read "Voids · 0 / Rs 0" here)
       voids: { count: r.voids.reduce((a, v) => a + v.count, 0) + (r.held_removed?.count ?? 0), value_minor: r.voids.reduce((a, v) => a + v.value_minor, 0) + (r.held_removed?.value_minor ?? 0) },
       reopens: { count: r.reopens.count, value_minor: r.reopens.value_minor },
+      // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line (their return-voids are out of Voids)
+      ...(r.returns === undefined ? {} : { returns: { count: r.returns.count, value_minor: r.returns.value_minor, approvers: r.returns.approvers.map((a) => names[a.approver_staff_id] ?? a.approver_staff_id) } }),
       not_received: { count: r.not_received?.count ?? 0, value_minor: r.not_received?.amount_minor ?? 0 }, // ⚠️ 05 v1.0.50 S5
       petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
       // ⚠️ 05 v1.0.57 P13 (R6-30): petty cash in, beside out (the day report already had it)

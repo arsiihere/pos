@@ -300,6 +300,13 @@ describe('[05 v1.0.103 DZ-8; owner D-13 + D-16 2026-12-21; QA R3-19 (1)(2)] the 
     expect(rows.indexOf('Delivery chargesRs 300')).toBeGreaterThan(rows.findIndex((r) => r.startsWith('Difference')));
   });
 
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the shift's returns on their own line, with who approved them
+  it('owner D-19: "Returns · 1" with the amount refunded and "approved by Imran, Ali" as memo lines after Difference; none → no line', async () => {
+    const rows = await closed({ returns: { count: 1, amount_minor: 65_000, approvers: [{ staff_id: 'S-IMR', name: 'Imran' }, { staff_id: 'S-ALI', name: 'Ali' }] } });
+    expect($$('[data-shift-report] [data-memo]').map((d) => d.textContent)).toEqual(['Returns · 1Rs 650', 'approved by Imran, Ali']);
+    expect(rows.indexOf('Returns · 1Rs 650')).toBeGreaterThan(rows.findIndex((r) => r.startsWith('Difference')));
+  });
+
   it('no rider money, no delivery charges → no memo lines', async () => {
     await closed({});
     expect($$('[data-shift-report] [data-memo]').length).toBe(0);

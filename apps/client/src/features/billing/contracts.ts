@@ -540,6 +540,8 @@ export interface ShiftView {
   rider?: ShiftRiderMoney; // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): + handed in, change money back, short, extra, written off
   /** ⚠️ 05 DZ-7 / 12 v1.6 owner D-16: the shift's delivery charges after the count (a memo line on the close screen); absent = none */
   delivery_charge_minor?: number;
+  /** ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns refunded out of this shift, after the count; absent = none */
+  returns?: { count: number; amount_minor: number; approvers: Array<{ staff_id: string; name: string | null }> };
   /** ⚠️ 05 v1.0.41 DB-9 */
   cash_to_safe: ShiftCashToSafe;
   /** ⚠️ 05 v1.0.41 DB-20: this device's drawer is held by another person's open shift (DG-6), else null */

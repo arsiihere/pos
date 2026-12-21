@@ -359,6 +359,15 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
   });
 
   // ⚠️ 12 v1.6 (QA, owner D-16 2026-12-21; D-4 / 05 DZ-7): Today so far names the day's delivery charges on their own line
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the X's returns, the approvers by name
+  it('[05 v1.0.103 D-19] Today so far carries the X\'s returns with the approvers named; none → absent', async () => {
+    const returns = { count: 2, value_minor: 130_000, approvers: [{ approver_staff_id: 'S-ALI', count: 1, value_minor: 65_000 }, { approver_staff_id: 'S-GONE', count: 1, value_minor: 65_000 }] };
+    const today = await liveManager({ transport: transport({ '/queries/x-report': X({ returns }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(today.ok && today.data.returns).toEqual({ count: 2, value_minor: 130_000, approvers: ['Ali', 'S-GONE'] });
+    const none = await liveManager({ transport: transport({ '/queries/x-report': X({}), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(none.ok && none.data.returns).toBeUndefined();
+  });
+
   it('[D-16] Today so far carries the X\'s delivery charges; none → absent', async () => {
     const base = report();
     const today = await liveManager({ transport: transport({ '/queries/x-report': X({ sales: { ...base.sales, delivery_charge_minor: 55_000 } }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();

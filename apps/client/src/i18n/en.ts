@@ -4625,6 +4625,10 @@ export const en = {
   'billing.return_reason.delivery_came_back': 'Delivery came back',
   'billing.return_reason.delivery_cancelled': 'Delivery cancelled',
   'billing.report.full_refunds': 'Full refunds · {count}',
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line, with the approving manager(s)
+  'billing.report.returns': 'Returns · {count}',
+  'billing.report.returns_by': 'approved by {name} · {count}',
+  'billing.report.returns_approved': 'approved by {names}',
   'billing.report.payments': 'Payments by mode',
   'billing.report.mode_in': '{mode} · in',
   'billing.report.mode_back': '{mode} · back',

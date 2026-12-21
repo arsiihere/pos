@@ -589,6 +589,21 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
                 <Money m={m} />
               </div>
             ))}
+            {/* ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the shift's returns, with who approved them (a memo: the cash
+                part is already in Cash back) */}
+            {after?.returns !== undefined && after.returns.count > 0 && (
+              <>
+                <div className="dk-kv muted" data-memo data-returns>
+                  {fill(t('billing.report.returns'), { count: String(after.returns.count) })}
+                  <Money m={after.returns.amount_minor} />
+                </div>
+                {after.returns.approvers.length > 0 && (
+                  <div className="dk-kv muted" data-memo data-returns-by>
+                    {fill(t('billing.report.returns_approved'), { names: after.returns.approvers.map((a) => a.name ?? '—').join(', ') })}
+                  </div>
+                )}
+              </>
+            )}
             {p.data.printShiftReport !== undefined && (
               <div className="dk-kv" data-shift-slip={slip ?? ''}>
                 <span className="muted">{slip === 'printed' ? t('desk.sm4.printed') : slip === 'not_printed' ? t('desk.sm4.not_printed') : t('desk.sm4.printing')}</span>

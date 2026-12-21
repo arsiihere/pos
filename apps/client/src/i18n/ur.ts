@@ -2678,6 +2678,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 12 v1.6 (QA) R3-13 (2): رپورٹ اسکرین — رائیڈر اور کھلی ڈیلیوری (05 DZ-4)
   // ⚠️ 05 DZ-7 (owner D-4 2026-12-21): ڈیلیوری چارجز اپنی لائن میں، آئٹم سیل میں نہیں
   'billing.report.delivery_charges': 'ڈیلیوری چارجز',
+  // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21)
+  'billing.report.returns': 'واپسیاں · {count}',
+  'billing.report.returns_by': 'منظوری {name} · {count}',
+  'billing.report.returns_approved': 'منظوری {names}',
   'billing.report.riders': 'رائیڈر',
   'billing.report.rider.floats_out': 'کھلے پیسے دیے',
   'billing.report.rider.floats_back': 'کھلے پیسے واپس',

@@ -443,6 +443,15 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               <Row key={c.reason_code} cls="ind" k={`${creditReasonText(c.reason_code)} · ${c.count}`} v={neg(c.value_minor)} />
             ))}
             {r.full_refunds.count > 0 && <Row cls="ind" k={fill(t('billing.report.full_refunds'), { count: String(r.full_refunds.count) })} v={neg(r.full_refunds.value_minor)} />}
+            {/* ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21): the returns on their own line, by approving manager (absent: none) */}
+            {r.returns !== undefined && (
+              <>
+                <Row k={<span data-returns>{fill(t('billing.report.returns'), { count: String(r.returns.count) })}</span>} v={neg(r.returns.value_minor)} />
+                {r.returns.approvers.map((a) => (
+                  <Row key={`ret${a.approver_staff_id}`} cls="ind" k={fill(t('billing.report.returns_by'), { name: name(a.approver_staff_id), count: String(a.count) })} v={neg(a.value_minor)} />
+                ))}
+              </>
+            )}
             <Row cls="b" k={t('billing.report.net_after_credits')} v={amt(r.net_after_credits_minor)} />
           </Card>
         </div>
