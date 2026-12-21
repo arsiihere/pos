@@ -228,6 +228,10 @@ export interface BillViewReturn {
   invoice_id: string;
   /** ⚠️ 05 v1.0.88 QA23-8 (additive, R29): the return's typed note (`bill_texts`), null without one */
   note: string | null;
+  /** ⚠️ 05 v1.0.103 D-10b (additive, R29; owner correction 2026-12-21): how it went back — its live `out` payments summed
+   *  per mode, the name from the settings; `reference` (the approval code / wallet id) only with the full view (H2-20),
+   *  for staff screens — never printed. Present once refunded. */
+  refunded_by?: Array<{ mode_id: string; mode_name: string; amount_minor: number; reference?: string | null }>;
 }
 
 // ------------------------------------------------------------------------------------------------ reads
@@ -245,7 +249,13 @@ SELECT r.return_id, r.invoice_id, c.invoice_ref AS credit_invoice_ref, r.credit_
   -- ⚠️ 05 v1.0.61 QA8-NIT: the return's own lines, in the same statement
   (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units)) FROM bill_return_lines l WHERE l.return_id = r.return_id) AS lines_json,
   -- ⚠️ 05 v1.0.88 QA23-8 (counter): the return's typed note, in the same statement
-  (SELECT x.text FROM bill_texts x WHERE x.subject_id = r.note_id AND x.field = 'note') AS note
+  (SELECT x.text FROM bill_texts x WHERE x.subject_id = r.note_id AND x.field = 'note') AS note,
+  -- ⚠️ 05 v1.0.103 D-10b: the give-back's live out payments (the bill's payments index) with their reference, same statement
+  (SELECT json_group_array(json_object('mode_id', p.mode_id, 'amount_minor', p.amount_minor, 'reference', pr.reference))
+     FROM (SELECT payment_id, mode_id, amount_minor FROM bill_payments
+            WHERE bill_id = r.bill_id AND removed_at IS NULL AND return_id = r.return_id AND direction = 'out'
+            ORDER BY added_at, payment_id) p
+     LEFT JOIN payment_references pr ON pr.payment_id = p.payment_id) AS refund_payments_json
 FROM bill_returns r
 JOIN invoices c ON c.invoice_id = r.credit_invoice_id
 WHERE r.bill_id = ?
@@ -269,6 +279,21 @@ interface ReturnRow {
   lines_json: string;
   /** ⚠️ 05 v1.0.88 QA23-8 */
   note: string | null;
+  /** ⚠️ 05 v1.0.103 D-10b */
+  refund_payments_json: string;
+}
+
+/** ⚠️ 05 v1.0.103 D-10b: a refunded return's out payments per mode (DB-34's rate parts are one entry); null = not refunded. */
+function refundedBy(r: ReturnRow, o: { modeName: ReadonlyMap<string, string>; full: boolean }): BillViewReturn['refunded_by'] | null {
+  if (r.refunded_at === null) return null;
+  const by = new Map<string, { mode_id: string; mode_name: string; amount_minor: number; reference?: string | null }>();
+  for (const p of JSON.parse(r.refund_payments_json) as Array<{ mode_id: string; amount_minor: number; reference: string | null }>) {
+    const e = by.get(p.mode_id) ?? { mode_id: p.mode_id, mode_name: o.modeName.get(p.mode_id) ?? p.mode_id, amount_minor: 0, ...(o.full ? { reference: null } : {}) };
+    e.amount_minor += p.amount_minor;
+    if (o.full && e.reference === null) e.reference = p.reference;
+    by.set(p.mode_id, e);
+  }
+  return [...by.values()];
 }
 
 export interface BillOrder {
@@ -969,6 +994,11 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
 
   // splits of the view
   const pv = { modeName: modeNames(billing), directory: c.directory, full: access === 'full' };
+  // ⚠️ 05 v1.0.103 D-10b: how each refunded return went back (statement 9's column; the names in memory)
+  returns.forEach((x, i) => {
+    const by = refundedBy(returnRows[i]!, pv);
+    if (by !== null) x.refunded_by = by;
+  });
   const viewSplits: BillViewSplit[] = splits.map((s) => {
     const payments = (paymentsOf.get(s.split_no) ?? []).map((p) => paymentView(p, pv));
     if (s.state === 'closed') return closedSplitView(s, head.split_mode, payments, returnedByInvoice);

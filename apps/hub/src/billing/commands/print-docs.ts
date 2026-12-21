@@ -81,7 +81,10 @@ SELECT i.invoice_id, i.bill_id, i.series, f.state AS fiscal_state, f.ord, i.fisc
        -- ⚠️ 05 v1.0.71 QA13-20: a credit note's return — who asked for it and who paid its cash out (the give-back's row)
        (SELECT r.requester_staff_id FROM bill_returns r WHERE r.credit_invoice_id = i.invoice_id) AS returned_by,
        (SELECT p.taken_by_staff_id FROM bill_returns r JOIN bill_payments p ON p.return_id = r.return_id AND p.direction = 'out' AND p.removed_at IS NULL
-         WHERE r.credit_invoice_id = i.invoice_id ORDER BY p.added_at LIMIT 1) AS paid_out_by
+         WHERE r.credit_invoice_id = i.invoice_id ORDER BY p.added_at LIMIT 1) AS paid_out_by,
+       -- ⚠️ 05 v1.0.103 D-10b: the give-back's mode (the paper names it, never its reference)
+       (SELECT p.mode_id FROM bill_returns r JOIN bill_payments p ON p.return_id = r.return_id AND p.direction = 'out' AND p.removed_at IS NULL
+         WHERE r.credit_invoice_id = i.invoice_id ORDER BY p.added_at LIMIT 1) AS paid_out_mode_id
 FROM invoices i
 LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
 LEFT JOIN events e ON e.branch_id = @branch_id AND e.seq = f.ord
@@ -110,6 +113,8 @@ interface InvoiceRow {
   /** ⚠️ 05 v1.0.71 QA13-20: a credit's return requester and the give-back's payer (null: not paid out yet) */
   returned_by: string | null;
   paid_out_by: string | null;
+  /** ⚠️ 05 v1.0.103 D-10b: the give-back's mode (null: not paid out yet) */
+  paid_out_mode_id: string | null;
 }
 
 // The receipt's payments: the invoice's `payment_ids` joined by id, in the invoice's order, regardless of `removed_at`
@@ -267,7 +272,9 @@ function printBillDocumentCommand(log: Log) {
       } else {
         // ⚠️ 05 v1.0.71 QA13-20: once paid out, the credit note names who returned and who paid the cash out
         const nameOf = (id: string | null) => (id === null ? null : (ctx.directory.get(id)?.display_name ?? null));
-        const give_back = row.paid_out_by === null ? undefined : { returned_by: nameOf(row.returned_by), paid_out_by: nameOf(row.paid_out_by) };
+        // ⚠️ 05 v1.0.103 D-10b: and how it went back ("Refunded - Card"), the mode named from the settings (memory)
+        const mode_name = row.paid_out_mode_id === null ? undefined : (billing.settings.payment_modes.find((m) => m.mode_id === row.paid_out_mode_id)?.name ?? row.paid_out_mode_id);
+        const give_back = row.paid_out_by === null ? undefined : { returned_by: nameOf(row.returned_by), paid_out_by: nameOf(row.paid_out_by), ...(mode_name === undefined ? {} : { mode_name }) };
         doc = buildCreditNoteDoc({ invoice, buyer_id: buyer, fiscal, duplicate, cashier_name, cause: creditCause(invoice), line_options: parseLineOptions(row.line_options_json), line_weights: parseLineWeights(row.line_weights_json), split_part: row.split_part === 1, ...(give_back === undefined ? {} : { give_back }) }, docCtx); // Q-3: the last 4 ⚠️ 05 v1.0.57 P5; ⚠️ 05 v1.0.69 DQ2-1
       }
       if (duplicate !== null) doc = { ...doc, duplicate: { ...duplicate, by_staff_id: ctx.actor.staffId } };

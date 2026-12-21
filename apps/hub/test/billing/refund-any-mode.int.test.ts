@@ -3,7 +3,8 @@
 // RecordReturnRefund { return_id, mode_id?, reference? }: the money goes back by ANY active mode the cashier picks; a card
 // refund asks for the machine's code (AddPayment's DB-3 rule); the books follow the chosen mode — a cash refund reduces
 // the drawer, a card / wallet refund that mode's takings (shift view, X by mode, money flags), never the drawer.
-import { rateBpRates, type BranchConfig, type SnapshotBilling } from '@pos/events';
+import { renderText, type Doc } from '@pos/domain';
+import { rateBpRates, type BranchConfig, type EventDraft, type PosEvent, type SnapshotBilling } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { alerts } from '../../src/alerts/raise';
 import { hubBilling } from '../../src/billing/defaults';
@@ -14,6 +15,7 @@ import { commandRegistry } from '../../src/commands/route';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
+import type { BillView } from '../../src/billing/queries/bill';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import { answer, appendOrder, billingDirectory, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, VX, type Reply, type Who } from './fixtures';
 
@@ -268,5 +270,63 @@ describe('[05 v1.0.103 D-10, owner D-10 2026-12-21; QA R3-08] a return goes back
     const r = ok(await refund({ return_id }));
     expect(ofType(r, 'PaymentAdded').map((e) => e.payload['mode_id'])).toEqual(['cash']);
     expect(expectedCash()).toBe(drawer - 152_300);
+  });
+});
+
+// ================================================================================================= D-10b
+
+const PRINTER = 'PR_COUNTER';
+/** The counter's printer and its bill route (the give-back prints the credit note there, QA15-19). */
+function withPrinter(): void {
+  const branch_id = hub.deps.config.provisioned!.branch_id;
+  const drafts: Array<Pick<EventDraft, 'stream_type' | 'stream_id' | 'event_type'> & { payload: unknown }> = [
+    { stream_type: 'hub', stream_id: branch_id, event_type: 'PrinterSaved', payload: { printer_id: PRINTER, name: 'Counter', connection: 'lan', address: '192.168.1.20:9100', paper_width_mm: 80, archived: false } },
+    { stream_type: 'hub', stream_id: branch_id, event_type: 'BillRouteSet', payload: { scope: 'device', ref_id: cashier.deviceId, printer_id: PRINTER } },
+  ];
+  hub.clock.advance(1_000);
+  const now = hub.clock.branchNow();
+  hub.deps.writer.run((tx) => tx.append(drafts.map((d) => ({ ...d, schema_version: 1, payload: d.payload as PosEvent['payload'], occurred_at: now, actor_id: STAFF.manager, device_id: 'D_FIXTURE' }))));
+}
+const billView = (bill_id: string) => read<BillView>(cashier, `/queries/bill?seating_id=${one('SELECT seating_id FROM bills WHERE bill_id = ?', bill_id) as string}`);
+const creditTexts = (credit_invoice_id: string): string[] =>
+  (db().prepare(`SELECT p.payload FROM bill_print_jobs b JOIN print_jobs p ON p.job_id = b.job_id WHERE b.doc_kind = 'credit' AND b.ref_id = ? ORDER BY p.rowid`).pluck().all(credit_invoice_id) as string[]).map((x) => {
+    const d = (JSON.parse(x) as { doc: Doc }).doc;
+    return renderText(d, d.width_cols ?? 48);
+  });
+
+describe('[05 v1.0.103 D-10b, owner correction 2026-12-21; QA R3-08 leftover (b)] how the refund went back: on the bill view, never the code on paper', () => {
+  it('a card refund with its code: returns[].refunded_by names Card, the amount and (full view) the code; the credit note and its reprint print "Refunded - Card  Rs 1,523", never the code', async () => {
+    await start();
+    withPrinter();
+    const b = await closedT7([['card', 599_600, 'AB12CD']]);
+    const return_id = await returnPaye(b);
+    const before = (await billView(b.bill_id)).returns[0]!;
+    expect(before.refunded).toBe(false);
+    expect(before).not.toHaveProperty('refunded_by');
+    ok(await refund({ return_id, mode_id: 'card', reference: 'ZZ99YY' }));
+    const after = (await billView(b.bill_id)).returns[0]!;
+    expect(after.refunded_by).toEqual([{ mode_id: 'card', mode_name: 'Card', amount_minor: 152_300, reference: 'ZZ99YY' }]);
+    // the paper: the give-back's credit note, then a Reprint — the mode and amount, never the approval code
+    ok(await post(hub, cashier, 'print-bill-document', 'PrintBillDocument', { doc: 'credit_note', ref_id: after.credit_invoice_id }));
+    const texts = creditTexts(after.credit_invoice_id);
+    expect(texts).toHaveLength(2);
+    for (const text of texts) {
+      expect(text).toMatch(/Refunded - Card\s+Rs 1,523/);
+      expect(text).not.toContain('ZZ99YY');
+      expect(text).not.toContain('AB12CD');
+      expect(text).not.toContain('Given back in cash');
+    }
+  });
+
+  it('a card-paid bill refunded in cash: refunded_by names the cash mode (no code); the paper "Refunded - Cash"', async () => {
+    await start();
+    withPrinter();
+    const b = await closedT7([['card', 599_600, 'AB12CD']]);
+    const return_id = await returnPaye(b);
+    ok(await refund({ return_id, mode_id: 'cash' }));
+    const r = (await billView(b.bill_id)).returns[0]!;
+    const cashName = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined }).settings.payment_modes[0]!.name;
+    expect(r.refunded_by).toEqual([{ mode_id: 'cash', mode_name: cashName, amount_minor: 152_300, reference: null }]);
+    expect(creditTexts(r.credit_invoice_id)[0]).toMatch(new RegExp(`Refunded - ${cashName}\\s+Rs 1,523`));
   });
 });
