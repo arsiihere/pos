@@ -20,7 +20,7 @@ const place = (at: number, w?: number) => (el: HTMLElement | null) => {
   el.style.setProperty('--at', `${at}%`);
   if (w !== undefined) el.style.setProperty('--w', `${w}%`);
 };
-import { changeHint, FLOAT_STEP_MINOR, loadCheck, picked, prune, startFloat, toggle, toggleArea } from './pick';
+import { changeHint, changeNeed, FLOAT_STEP_MINOR, loadCheck, picked, prune, startFloat, toggle, toggleArea } from './pick';
 import './styles';
 
 // ⚠️ 12 v1.4 §8 "Delivery — Board" (§11 task 11; owner sign-off of the design round 2026-12-20; frames Board,
@@ -534,6 +534,7 @@ function FindResults(p: { found: BoardDelivery[]; utcOffsetMs: number; onOpen?: 
 function LoadCheckSheet(p: { lane: RiderLane; sel: ReadonlySet<string>; all: readonly BoardDelivery[]; phone: boolean; floatMax: number | null; onAdd(id: string): void; onSend(float_minor: number): void; onClose(): void }) {
   // ⚠️ 12 v1.6 DR-3 (QA R3-03): the customers' change is the hint; the stepper starts there, under the cap
   const hint = changeHint(p.sel, p.all);
+  const need = changeNeed(p.sel, p.all); // ⚠️ 12 v1.6 (QA R3-19 (4)): the words say the exact need
   const [float, setFloat] = useState(() => startFloat(hint, p.floatMax));
   // ⚠️ 12 v1.6 (QA round 2, bug 27; R-4): the change money stops at the branch's cap (the snapshot's
   // `delivery.float_max_minor`; the hub's 400 stays the guard), so Send never fails 5 s later for it
@@ -592,9 +593,9 @@ function LoadCheckSheet(p: { lane: RiderLane; sel: ReadonlySet<string>; all: rea
             +
           </button>
         </span>
-        {hint > 0 && (
+        {need > 0 && (
           <small className="dl-float-hint" data-float-hint="">
-            {fill(t('dl.load.float_hint'), { amount: money(hint) })}
+            {fill(t('dl.load.float_hint'), { amount: money(need) })}
           </small>
         )}
         {p.floatMax !== null && (
@@ -603,9 +604,9 @@ function LoadCheckSheet(p: { lane: RiderLane; sel: ReadonlySet<string>; all: rea
           </small>
         )}
       </div>
-      {p.floatMax !== null && hint > p.floatMax && (
+      {p.floatMax !== null && need > p.floatMax && (
         <p className="dl-note" role="status" data-warn="change">
-          <Ico name="warn" /> {fill(t('dl.load.float_short'), { need: money(hint), max: money(p.floatMax) })}
+          <Ico name="warn" /> {fill(t('dl.load.float_short'), { need: money(need), max: money(p.floatMax) })}
         </p>
       )}
       <div className="dl-tot">

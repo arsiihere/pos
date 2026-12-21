@@ -61,8 +61,13 @@ export function loadCheck(sel: ReadonlySet<string>, all: readonly BoardDelivery[
 /** ⚠️ 12 v1.6 DR-3 (QA R3-03): the float hint on Send — Σ `change_minor` of the picked keys rounded up to Rs 500 (client
  *  only; the float stays the cashier's number, R-4). */
 export function changeHint(sel: ReadonlySet<string>, all: readonly BoardDelivery[]): number {
-  const sum = all.filter((x) => sel.has(x.order_id)).reduce((n, x) => n + Math.max(0, x.change_minor ?? 0), 0);
-  return Math.ceil(sum / FLOAT_STEP_MINOR) * FLOAT_STEP_MINOR;
+  return Math.ceil(changeNeed(sel, all) / FLOAT_STEP_MINOR) * FLOAT_STEP_MINOR;
+}
+
+/** ⚠️ 12 v1.6 (QA R3-19 (4)): the customers' exact change need — the words say it ("Customers need Rs 8,480 change");
+ *  only the stepper moves in Rs 500 steps. */
+export function changeNeed(sel: ReadonlySet<string>, all: readonly BoardDelivery[]): number {
+  return all.filter((x) => sel.has(x.order_id)).reduce((n, x) => n + Math.max(0, x.change_minor ?? 0), 0);
 }
 
 /** ⚠️ 12 v1.6 DR-3 (QA R3-03): the load check's change money starts at the hint, capped at `float_max_minor`. */

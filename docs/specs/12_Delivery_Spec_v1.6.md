@@ -311,6 +311,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA 2026-12-21, R3-19 (3)): Manager tools › Today so far shows the X's **Riders** card too (05 DZ-4's per-rider lines, zero lines left out, trips) — the same list as the Reports screen (`riderMoneyLines`); no new read.
 
+> ⚠️ v1.6 (QA 2026-12-21, R3-19 (4)): the load check's words say the customers' **exact** change need ("Customers need Rs 8,480 change", Rs 90), and the over-the-cap warning compares that need; only the change-money stepper starts on the Rs 500 step above it (R3-03).
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |

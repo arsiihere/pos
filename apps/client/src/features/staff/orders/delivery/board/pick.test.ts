@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardDelivery } from './board-model';
-import { changeHint, FLOAT_STEP_MINOR, loadCheck, picked, prune, startFloat, toggle, toggleArea } from './pick';
+import { changeHint, changeNeed, FLOAT_STEP_MINOR, loadCheck, picked, prune, startFloat, toggle, toggleArea } from './pick';
 
 // 12 v1.4 §8 Board, R-1 / R-4; GAPS-board G-B17 (pick bags, per-area Pick, picked bar), G-B18 (load check: read each
 // number, a late bag still here, two areas on one trip), the change float of #2 (step buttons as the pay panel).
@@ -58,6 +58,13 @@ describe('[12 v1.6 DR-3; QA R3-03] the change hint on Send', () => {
     expect(changeHint(new Set(['D1']), all)).toBe(850_000);
     expect(changeHint(new Set(['D1', 'D2', 'D3']), all)).toBe(900_000);
     expect(changeHint(new Set(['D3', 'D4']), all)).toBe(0);
+  });
+  it('[QA R3-19 (4)] the text says the exact need (Rs 8,480, Rs 90), the stepper still starts on a Rs 500 step', () => {
+    const all = [d('D1', { change_minor: 413_000 }), d('D2', { change_minor: 435_000 }), d('D8', { change_minor: 9_000 })];
+    expect(changeNeed(new Set(['D1', 'D2']), all)).toBe(848_000);
+    expect(changeHint(new Set(['D1', 'D2']), all)).toBe(850_000);
+    expect(changeNeed(new Set(['D8']), all)).toBe(9_000);
+    expect(changeHint(new Set(['D8']), all)).toBe(50_000);
   });
   it('the stepper starts at the hint, never over the branch cap', () => {
     expect(startFloat(850_000, 500_000)).toBe(500_000);
