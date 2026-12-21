@@ -56,3 +56,11 @@ export function withTokenLabels(text: string): string {
 export function carriedTag(tokenLabel: string): string {
   return tokenLabel.replace(ISO_DAY, (_all, iso: string) => ` · ${t('dl.carried')} · ${shortDate(iso)}`);
 }
+
+/** ⚠️ 12 v1.6 (QA R3-26 minor, owner D-28): the tag in two parts for a big-number display — "D1" and, for a carried
+ *  key, "Carried · 21 Dec" (shown small under it); `carried` null for today's key. */
+export function carriedParts(tokenLabel: string): { token: string; carried: string | null } {
+  const m = ISO_DAY.exec(tokenLabel);
+  if (m === null) return { token: tokenLabel, carried: null };
+  return { token: tokenLabel.slice(0, m.index), carried: `${t('dl.carried')} · ${shortDate(m[1]!)}` };
+}

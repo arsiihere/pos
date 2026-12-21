@@ -1,4 +1,5 @@
-import { carriedTag } from '../../../../../i18n/token-label'; // ⚠️ 12 v1.6 (QA) R3-15, D-28: a carried key "D3 · Carried · 21 Dec"
+import { carriedTag } from '../../../../../i18n/token-label';
+import { TokTag } from '../shared/TokTag'; // ⚠️ 12 v1.6 (QA) R3-15, D-28: a carried key "D3 · Carried · 21 Dec"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { newUlid } from '../../../../../app/ulid';
 import { t, type MessageKey } from '../../../../../i18n';
@@ -179,7 +180,7 @@ function KitchenRow({ x, nowMs, utcOffsetMs, onOpen }: { x: BoardDelivery; nowMs
   return (
     <button type="button" className={late === null ? 'dl-k' : 'dl-k dl-k--late'} data-order={x.order_id} onClick={() => onOpen?.(x.order_id)}>
       <b className="tok" dir="ltr">
-        {carriedTag(x.token_label)}
+        <TokTag label={x.token_label} />
       </b>
       <span>
         <b>
@@ -221,7 +222,7 @@ function LookCard(p: { x: BoardDelivery; utcOffsetMs: number; selected: boolean;
   return (
     <div className="dl-k dl-k--late" data-order={x.order_id} data-dropped="">
       <b className="tok" dir="ltr">
-        {carriedTag(x.token_label)}
+        <TokTag label={x.token_label} />
       </b>
       <span>
         <b>
@@ -274,7 +275,7 @@ function Bag({ x, nowMs, utcOffsetMs, selected, onToggle, onOpen }: { x: BoardDe
     >
       <span className="dl-bag__t">
         <b className="tok" dir="ltr">
-          {carriedTag(x.token_label)}
+          <TokTag label={x.token_label} />
         </b>
         {selected ? (
           <i className="dl-tick">
@@ -549,7 +550,7 @@ function FindResults(p: { found: BoardDelivery[]; utcOffsetMs: number; onOpen?: 
           <li key={x.order_id}>
             <button type="button" className="dl-k" data-found={x.order_id} onClick={() => p.onOpen?.(x.order_id)}>
               <b className="tok" dir="ltr">
-                {carriedTag(x.token_label)}
+                <TokTag label={x.token_label} />
               </b>
               <span>
                 <b>
@@ -603,7 +604,7 @@ function LoadCheckSheet(p: { lane: RiderLane; sel: ReadonlySet<string>; all: rea
           <div key={x.order_id} className="dl-bag" data-order={x.order_id}>
             <span className="dl-bag__t">
               <b className="tok" dir="ltr">
-                {carriedTag(x.token_label)}
+                <TokTag label={x.token_label} />
               </b>
             </span>
             <span className="dl-bag__n">

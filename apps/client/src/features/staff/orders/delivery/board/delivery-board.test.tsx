@@ -569,6 +569,11 @@ describe('[12 v1.6 D-28 R3-15] a carried delivery\'s tag', () => {
     const h = harness({ board: () => ({ ok: true, data: board }) });
     await render(h);
     expect(q('.dl-kit [data-order="K1"]')!.textContent).toContain('D1 · Carried · 21 Dec');
+    // QA R3-26 minor (f149d0d17): the long tag wrapped in the big number font — only "D1" is big, the carry line is small
+    const tok = q('.dl-kit [data-order="K1"] .tok')!;
+    expect(tok.querySelector('.tok-carry')?.textContent).toContain('Carried · 21 Dec');
+    expect(tok.firstChild?.textContent).toBe('D1');
+    expect(q('.dl-rdy [data-order="R2"] .tok-carry')).toBeNull();
     expect(q('.dl-rdy [data-order="R1"]')!.textContent).toContain('D3 · Carried · 21 Dec');
     expect(q('.dl-rdy [data-order="R2"]')!.textContent).toContain('D2');
     expect(q('.dl-rdy [data-order="R2"]')!.textContent).not.toContain('Carried');

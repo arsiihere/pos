@@ -34,6 +34,15 @@ describe('[12 v1.6 D-24, QA R3-26] Needs a look', () => {
   });
 });
 
+// ⚠️ 12 v1.6 (QA R3-26 minor, owner D-28): a carried tag's "Carried · 21 Dec" sits small on its own line under "D2"
+describe('[12 v1.6 D-28, QA R3-26 minor] the carry line', () => {
+  it('is a small block line, not the big number font', () => {
+    const r = rule(/\.tok-carry/);
+    expect(r).toMatch(/display:block/);
+    expect(r).toMatch(/font-size:1[2-4]px/);
+  });
+});
+
 describe('[12 v1.6 §8, QA bug 21] card text and the no-rider banner', () => {
   it('the address wraps to two lines instead of cutting mid-word', () => {
     const r = rule(/\.dl-who \.dl-addr/);

@@ -777,6 +777,10 @@
 .dl-open-list{display:flex;flex-direction:column;gap:6px;max-height:140px;overflow-y:auto;flex:none}
 /* ⚠️ 12 v1.6 (QA R3-26, owner D-24): Needs a look — the deliveries the kitchen dropped, at the bottom of the board */
 .dl-look{flex:none;display:flex;flex-direction:column;gap:6px;max-height:30vh;overflow-y:auto;padding:0 12px 12px;border-top:1px solid var(--line);background:var(--surface-soft)}
+/* QA R3-26 minor (owner D-28): a carried tag's "Carried · 21 Dec" is a small line under the big "D2" */
+.tok-carry{display:block;font-size:13px;font-weight:700;line-height:1.2;white-space:nowrap;font-family:var(--font-body,inherit);color:var(--ink-muted)}
+.tok-carry .tok-sep{display:none}
+.tk-tv__tok .tok-carry{color:inherit}
 /* R3-26 attempt 2: the group is a capped flex column; its cards keep their height and the group scrolls */
 .dl-look>*{flex:none}
 .dl-look>h2{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 6px;font-size:19px;font-weight:800}

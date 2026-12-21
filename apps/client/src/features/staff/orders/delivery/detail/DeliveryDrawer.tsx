@@ -6,6 +6,7 @@ import type { HubError } from '../../../../../api/hub-admin';
 import { t, type MessageKey } from '../../../../../i18n';
 import { errorKey, fill } from '../../../../../i18n/en';
 import { carriedTag } from '../../../../../i18n/token-label';
+import { TokTag } from '../shared/TokTag';
 import { timeText } from '../../../../alerts/labels';
 import { waitingForText } from '../../../../alerts/waiting-for';
 import type { CustomerCardAddress } from '@pos/domain';
@@ -266,7 +267,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
       <section className={fullScreen ? 'tk-drawer tk-drawer--phone' : 'tk-drawer'} role="dialog" aria-modal="true" aria-label={d} data-delivery={row.order_id} data-state={row.state}>
         <div className="tk-drawer__h">
           <span className="tk-tv__tok" dir="ltr">
-            {d}
+            <TokTag label={row.token_label} />
           </span>
           <div className="tk-tv__who">
             <b dir="auto">{contact?.name ?? row.area_name}</b>
