@@ -5501,6 +5501,7 @@ export const en = {
   'billing.card_check.typed': 'Slip total',
   'billing.card_check.sales': 'Card sales (slip)', // ⚠️ 12 v1.6 R3-28
   'billing.card_check.refunds': 'Card refunds (slip)', // ⚠️ 12 v1.6 R3-28
+  'billing.card_check.net': 'Net POS total', // ⚠️ 12 v1.6 R3-28 minor: a split method's header
   'billing.card_check.save': 'Save',
   'billing.card_check.saving': 'Saving…', // ⚠️ 05 v1.0.72 QA14-28
   'billing.card_check.match': 'Matches',

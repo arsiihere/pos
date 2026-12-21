@@ -830,10 +830,10 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
         </div>
       ) : (
         <>
+          {/* ⚠️ 12 v1.6 (QA R3-28 minor): the method's header only — name + net POS total, no input, no Save (the
+              one Save is on the last slip line) */}
           <div>
-            <b data-machine="">{p.name}</b> · {t('billing.card_check.pos')} <Money m={p.pos} />
-            {saveButton}
-            {status(false)}
+            <b data-machine="">{p.name}</b> · {t('billing.card_check.net')} <Money m={p.pos} />
           </div>
           <div data-card-line="sales">
             {t('billing.card_check.sales')} · {t('billing.card_check.pos')} <Money m={sp.posSales} />
@@ -846,6 +846,8 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
             <span className="muted dk-u3-ms24">{t('billing.card_check.typed')}</span>
             {input(t('billing.card_check.refunds'), rtext, setRtext)}
             {chip(rdiff)}
+            {saveButton}
+            {status(false)}
           </div>
         </>
       )}

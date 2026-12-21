@@ -367,6 +367,21 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card', typed_total_minor: 0, typed_refunds_minor: 120_000, note: "one refund on tomorrow's slip" } }]);
   });
 
+  // ⚠️ 12 v1.6 (QA 23:44 on 695a1f9cc, R3-28 minor): the old single-total line stayed above the two slip lines with its
+  // own Save ("which Save?") — the method has one header (name + net POS total, no input, no Save) and one Save
+  it('[12 v1.6 R3-28 minor] a split method: one header (name + net POS total, no input, no Save), the two slip lines, one Save on the last line', async () => {
+    await screen({ with: await refundsOnly() });
+    const row = cardRows()[0]!;
+    const head = row.firstElementChild as HTMLElement;
+    expect(head.dataset['cardLine']).toBeUndefined();
+    expect(head.textContent).toBe('Card · Net POS total −Rs 1,300');
+    expect(head.querySelector('input, button')).toBeNull();
+    expect([...row.children].map((c) => (c as HTMLElement).dataset['cardLine'] ?? 'head')).toEqual(['head', 'sales', 'refunds']);
+    expect(row.querySelectorAll('[data-card-save]').length).toBe(1);
+    expect(row.querySelector('[data-card-line="refunds"] [data-card-save]')).not.toBeNull();
+    expect(row.querySelectorAll('input').length).toBe(2);
+  });
+
 });
 
 // ⚠️ 05 v1.0.76 QA17-19 (MAJOR, the desk part): the day closed with Token 7's paid karahi never fired, T2 late, tokens not
