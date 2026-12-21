@@ -32,7 +32,7 @@ export function DeliveryBoardPage() {
   };
   return (
     <DeliveryBoard
-      renderDrawer={(order_id, onClose) => <DeliveryDrawer order_id={order_id} onClose={onClose} {...(canOrder ? { onAddItems: (row) => void addItems(row, onClose) } : {})} />}
+      renderDrawer={(order_id, onClose, start) => <DeliveryDrawer order_id={order_id} onClose={onClose} start={start} {...(canOrder ? { onAddItems: (row) => void addItems(row, onClose) } : {})} />}
       {...(canOrder ? { onNewOrder: () => void newOrder() } : {})}
       {...(heldDeliveries > 0 ? { held: { count: heldDeliveries, onOpen: () => navigate('/held') } } : {})}
     />

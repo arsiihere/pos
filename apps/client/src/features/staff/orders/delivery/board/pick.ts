@@ -54,7 +54,8 @@ export interface LoadCheck {
 export function loadCheck(sel: ReadonlySet<string>, all: readonly BoardDelivery[], float_minor: number): LoadCheck {
   const p = picked(sel, all);
   const areas = [...new Set(p.bags.map((x) => x.area_name))];
-  const lateLeft = all.filter((x) => !sel.has(x.order_id) && x.late && pickable(x)).sort(byPromise);
+  // ⚠️ 12 v1.6 (D-24): a delivery the kitchen dropped is never pushed as "late and still here" (it needs a look first)
+  const lateLeft = all.filter((x) => !sel.has(x.order_id) && x.late && pickable(x) && x.kitchen_dropped === undefined).sort(byPromise);
   return { bags: p.bags, areas, lateLeft, to_collect_minor: p.to_collect_minor, float_minor, brings_back_minor: p.to_collect_minor + float_minor };
 }
 

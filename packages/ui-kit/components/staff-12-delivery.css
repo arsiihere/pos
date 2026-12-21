@@ -775,3 +775,7 @@
 /* ⚠️ 12 v1.6 (QA) R3-14 (1): a caller's open deliveries (up to 3 banners) scroll in their own box — the cart's lines
    stay in view in the right column */
 .dl-open-list{display:flex;flex-direction:column;gap:6px;max-height:140px;overflow-y:auto;flex:none}
+/* ⚠️ 12 v1.6 (QA R3-26, owner D-24): Needs a look — the deliveries the kitchen dropped, at the bottom of the board */
+.dl-look{flex:none;display:flex;flex-direction:column;gap:6px;max-height:30vh;overflow-y:auto;padding:0 12px 12px;border-top:1px solid var(--line);background:var(--surface-soft)}
+.dl-look>h2{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 6px;font-size:19px;font-weight:800}
+.dl-look__acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}

@@ -4375,6 +4375,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.board.kitchen': 'کچن میں',
   'dl.board.later': 'آج بعد میں',
   'dl.board.to_pay': 'پیسوں کا انتظار · ابھی کچن میں نہیں', // ⚠️ 12 v1.6 (QA R3-07, owner D-23)
+  'dl.board.needs_look': 'دیکھنا ضروری ہے', // ⚠️ 12 v1.6 (QA R3-26, owner D-24); Urdu to confirm
+  'dl.board.dropped': 'کچن نے چھوڑ دیا — {n} گھنٹے سے کوئی ٹیپ نہیں', // ⚠️ 12 v1.6 (QA R3-26, owner D-24); Urdu to confirm
+  'dl.board.look.dispatch': 'روانہ کریں', // ⚠️ 12 v1.6 (QA R3-26, owner D-24); Urdu to confirm
+  'dl.board.look.picked': 'چن لیا', // ⚠️ 12 v1.6 (QA R3-26, owner D-24); Urdu to confirm
+  'dl.board.look.cancel': 'منسوخ کریں', // ⚠️ 12 v1.6 (QA R3-26, owner D-24); Urdu to confirm
   'dl.board.ready': 'جانے کو تیار',
   'dl.board.came_back': 'واپس آئے',
   'dl.board.road': 'راستے میں',

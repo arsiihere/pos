@@ -134,3 +134,30 @@ describe('[12 v1.6 R3-07 D-23 (A)] a held pay-first delivery', () => {
     expect(pickable(held)).toBe(false);
   });
 });
+
+// ⚠️ 12 v1.6 (QA, owner 2026-12-21 21:15, D-24 → R3-26): a WAITING key the kitchen dropped (03a §3.3 abandon, Q1
+// `kitchen_dropped`) leaves In the kitchen (and its count) for Needs a look at the bottom of the board; it can be picked
+// for a trip (Dispatch), the money rules (prepaid not paid, blacklisted) unchanged.
+describe('[12 v1.6 D-24; QA R3-26] a delivery dropped by the kitchen', () => {
+  const H4 = 4 * 60 * MIN;
+  it('not in the kitchen, Later today or Ready to go: in needsLook, by promise', () => {
+    const dropped = d({ order_id: 'D4', promised_at: NOW - 200 * MIN, late: true, kitchen_dropped: { no_tap_ms: H4 } });
+    const droppedReady = d({ order_id: 'D6', ready: { points_ready: 1, points: 1 }, promised_at: NOW - 100 * MIN, kitchen_dropped: { no_tap_ms: H4 } });
+    const droppedLater = d({ order_id: 'D7', promised_at: NOW + 6 * 60 * MIN, kitchen_dropped: { no_tap_ms: H4 } });
+    const b = buildBoard({ deliveries: [dropped, droppedLater, d({ order_id: 'D1' }), droppedReady], riders: [] }, { nowMs: NOW, travelMs: travel });
+    expect(b.kitchen.map((x) => x.order_id)).toEqual(['D1']);
+    expect(b.later).toEqual([]);
+    expect(b.areas).toEqual([]);
+    expect(b.readyCount).toBe(0);
+    expect(b.needsLook.map((x) => x.order_id)).toEqual(['D4', 'D6', 'D7']);
+    expect(b.counts.open).toBe(4);
+  });
+
+  it('a dropped key may be picked for a trip (Dispatch); a prepaid unpaid or blacklisted one still not; a held one is never dropped', () => {
+    expect(pickable(d({ order_id: 'D4', kitchen_dropped: { no_tap_ms: H4 } }))).toBe(true);
+    expect(pickable(d({ order_id: 'D5', pay_plan: 'prepaid', kitchen_dropped: { no_tap_ms: H4 } }))).toBe(false);
+    expect(pickable(d({ order_id: 'D5', pay_plan: 'prepaid', paid: true, kitchen_dropped: { no_tap_ms: H4 } }))).toBe(true);
+    const held = d({ order_id: 'D8', pay_plan: 'prepaid', held: true, kitchen_dropped: { no_tap_ms: H4 } });
+    expect(buildBoard({ deliveries: [held], riders: [] }, { nowMs: NOW, travelMs: travel }).toPay.map((x) => x.order_id)).toEqual(['D8']);
+  });
+});

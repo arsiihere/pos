@@ -26,6 +26,8 @@ export interface BoardDelivery {
   cod_blacklisted?: true;
   /** ⚠️ 12 v1.6 (QA R3-07, owner D-23): a pay-first delivery sent held — not in the kitchen until it is paid */
   held?: true;
+  /** ⚠️ 12 v1.6 (QA, owner D-24, R3-26): the kitchen dropped it (03a §3.3 abandon); `no_tap_ms` = the branch's setting */
+  kitchen_dropped?: { no_tap_ms: number };
   // ⚠️ 12 v1.5 DR-1: on a `delivery`-screen device only
   customer_name?: string | null;
   phone?: string | null;

@@ -590,3 +590,26 @@ describe('[12 v1.6 D-4; QA bug 35] came back: the chosen reason, the note shown 
     expect(q('[data-came-back-note]')!.textContent).toBe('Gate locked, nobody home');
   });
 });
+
+// ⚠️ 12 v1.6 (QA, owner 2026-12-21 21:15, D-24 → R3-26): the board's Needs a look Cancel opens the drawer on its own
+// Cancel — the unpaid TkRemove (D-5) or, for a paid key, PaidCancel (D-6); money rules unchanged
+describe('[12 v1.6 D-24; QA R3-26] start: cancel', () => {
+  async function showAt(s: ReturnType<typeof setup>) {
+    m = mount();
+    m.render(
+      <ShellContext.Provider value={s.shell}>
+        <DeliveryDrawer order_id="O16" onClose={() => {}} start="cancel" />
+      </ShellContext.Provider>,
+    );
+    await flush();
+    await flush();
+  }
+  it('an unpaid WAITING delivery opens on the Cancel sheet', async () => {
+    await showAt(setup({ row: row({ kitchen_dropped: { no_tap_ms: 14_400_000 } }), grants: ['take-order'] }));
+    expect(document.body.querySelector('.tk-remove')).not.toBeNull();
+  });
+  it('without take-order no sheet opens', async () => {
+    await showAt(setup({ row: row({ kitchen_dropped: { no_tap_ms: 14_400_000 } }), grants: ['dispatch-delivery'] }));
+    expect(document.body.querySelector('.tk-remove')).toBeNull();
+  });
+});

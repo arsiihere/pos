@@ -496,3 +496,54 @@ describe('[12 v1.6 §8 Board; QA bug 38] ready and came-back bags open without s
     expect(q('[data-open-bag]')).toBeNull();
   });
 });
+
+// ⚠️ 12 v1.6 (QA, owner 2026-12-21 21:15, D-24 → R3-26): a delivery the kitchen dropped (03a §3.3 abandon, Q1
+// `kitchen_dropped`) is in "Needs a look" at the bottom of the board, not in the kitchen nor its count; its card says
+// "Dropped by the kitchen — no tap for 4 h" (the branch's hours); Dispatch picks it for a rider's Send (#2), Cancel opens
+// the delivery on its Cancel (D-5 / D-6). Resend to the kitchen is not offered (no existing path: owner decision).
+describe('[12 v1.6 D-24; QA R3-26] Needs a look', () => {
+  const H4 = 4 * 60 * MIN;
+  const DROPPED: DeliveryBoardData = {
+    ...BOARD,
+    deliveries: [
+      ...BOARD.deliveries,
+      d('D4', { ready: { points_ready: 0, points: 1 }, late: true, promised_at: NOW - 200 * MIN, kitchen_dropped: { no_tap_ms: H4 } }),
+    ],
+  };
+  const board = () => ({ ok: true, data: DROPPED });
+
+  it('the card is in Needs a look with the configured hours; In the kitchen does not list or count it', async () => {
+    await render(harness({ board }));
+    const look = q('[data-needs-look]')!;
+    expect(look.textContent).toContain('Needs a look');
+    expect(look.querySelector('[data-order="D4"]')!.textContent).toContain('Dropped by the kitchen — no tap for 4 h');
+    const kit = q('.dl-kit')!;
+    expect(kit.querySelector('[data-order="D4"]')).toBeNull();
+    expect(kit.querySelector('h2 .dl-n')!.textContent).toBe('2'); // D22, D24 — not D4
+    expect(look.querySelector('.dl-n')!.textContent).toBe('1');
+    expect(look.textContent).not.toContain('Resend');
+  });
+
+  it('Dispatch picks it; the rider Send sends it (#2 DispatchTrip)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const h = harness({ board });
+    await render(h);
+    m!.click(m!.button('Dispatch', q('[data-needs-look]')!));
+    expect(q('.dl-sum')!.textContent).toContain('1 picked');
+    m!.click(m!.button('Send 1 bag with Asad'));
+    m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
+    await act(async () => void vi.advanceTimersByTime(UNDO_MS));
+    await flush();
+    expect(h.commands[0]).toMatchObject({ type: 'DispatchTrip', payload: { rider_staff_id: 'S_A', order_ids: ['D4'] } });
+  });
+
+  it('Cancel opens the delivery on its Cancel; without dispatch-delivery no Dispatch', async () => {
+    const seen: Array<[string, string | undefined]> = [];
+    await render(harness({ board, may: (p) => p !== 'dispatch-delivery' }), { renderDrawer: (id, _close, start) => (seen.push([id, start]), <i data-drawer={id} />) });
+    const look = q('[data-needs-look]')!;
+    expect(look.textContent).not.toContain('Dispatch');
+    m!.click(m!.button('Cancel', look));
+    expect(q('[data-drawer="D4"]')).not.toBeNull();
+    expect(seen.at(-1)).toEqual(['D4', 'cancel']);
+  });
+});

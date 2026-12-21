@@ -44,7 +44,7 @@ import './styles';
 
 export interface DeliveryBoardProps {
   /** lane DETAIL's `DeliveryDrawer({ order_id, onClose })`; absent = the bags do not open */
-  renderDrawer?: (order_id: string, onClose: () => void) => ReactNode;
+  renderDrawer?: (order_id: string, onClose: () => void, start?: 'cancel') => ReactNode;
   /** lane ORDER's New order; absent = no button */
   onNewOrder?: () => void;
   /** ⚠️ 12 v1.6 §8 (QA item 5): this counter's held delivery drafts — "Held · n" opens Held */
@@ -209,6 +209,54 @@ function KitchenRow({ x, nowMs, utcOffsetMs, onOpen }: { x: BoardDelivery; nowMs
   );
 }
 
+/** ⚠️ 12 v1.6 (QA, owner D-24, R3-26): "2 h", "1.5 h" — the branch's `order_abandon_ms` as hours */
+export function noTapHours(ms: number): string {
+  return String(Math.round((ms / 3_600_000) * 10) / 10);
+}
+
+/** ⚠️ 12 v1.6 (QA, owner D-24, R3-26): a delivery the kitchen dropped — Dispatch (picks it for a rider's Send, #2) and
+ *  Cancel (the drawer's Cancel, D-5 / D-6). Resend to the kitchen has no existing path (owner decision D-27). */
+function LookCard(p: { x: BoardDelivery; utcOffsetMs: number; selected: boolean; mayDispatch: boolean; onToggle(id: string): void; onOpen?: ((id: string) => void) | undefined; onCancel?: ((id: string) => void) | undefined }) {
+  const { x } = p;
+  return (
+    <div className="dl-k dl-k--late" data-order={x.order_id} data-dropped="">
+      <b className="tok" dir="ltr">
+        {withShortDate(x.token_label)}
+      </b>
+      <span>
+        <b>
+          <bdi>{x.area_name}</bdi>
+        </b>
+        <Customer x={x} />
+        <small>
+          <span className="dl-late" data-dropped-text="">
+            {f('dl.board.dropped', { n: noTapHours(x.kitchen_dropped!.no_tap_ms) })}
+          </span>
+        </small>
+        <span className="dl-look__acts">
+          {p.mayDispatch && pickable(x) && (
+            <button type="button" className="dl-pick" aria-pressed={p.selected} onClick={() => p.onToggle(x.order_id)}>
+              {t(p.selected ? 'dl.board.look.picked' : 'dl.board.look.dispatch')}
+            </button>
+          )}
+          {p.onCancel !== undefined && (
+            <button type="button" className="dl-pick" data-look-cancel="" onClick={() => p.onCancel!(x.order_id)}>
+              {t('dl.board.look.cancel')}
+            </button>
+          )}
+          {p.onOpen !== undefined && (
+            <button type="button" className="dl-bag__open" aria-label={fill(t('dl.board.open_bag'), { d: withShortDate(x.token_label) })} onClick={() => p.onOpen!(x.order_id)}>
+              <Ico name="info" />
+            </button>
+          )}
+        </span>
+      </span>
+      <i>
+        <small className="dl-late">{fill(t('dl.board.by'), { t: timeText(x.promised_at, p.utcOffsetMs) })}</small>
+      </i>
+    </div>
+  );
+}
 function Bag({ x, nowMs, utcOffsetMs, selected, onToggle, onOpen }: { x: BoardDelivery; nowMs: number; utcOffsetMs: number; selected: boolean; onToggle(id: string): void; onOpen?: (id: string) => void }) {
   const can = pickable(x);
   const late = lateMin(x, nowMs);
@@ -652,6 +700,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const [sel, setSel] = useState<ReadonlySet<string>>(new Set());
   const [loadFor, setLoadFor] = useState<RiderLane | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [openStart, setOpenStart] = useState<'cancel' | undefined>(undefined); // ⚠️ 12 v1.6 (D-24): Needs a look's Cancel
   const [tab, setTab] = useState<Tab>('ready');
   const [sheet, setSheet] = useState<'riders' | 'areas' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -718,7 +767,8 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   }, [sub, sendOnly]);
   useEffect(() => (sendOnly ? undefined : () => shellRef.current.contextSlot?.set(null)), [sendOnly]);
 
-  const onOpen = renderDrawer === undefined ? undefined : (id: string) => setOpen(id);
+  const onOpen = renderDrawer === undefined ? undefined : (id: string) => (setOpenStart(undefined), setOpen(id));
+  const onCancelLook = renderDrawer === undefined ? undefined : (id: string) => (setOpenStart('cancel'), setOpen(id));
   const may = (perm: 'dispatch-delivery' | 'pause-delivery-area') => shell.permissions?.allowed(perm) === true;
   const refused = (e: { kind: string; code?: string }) => shell.toasts.show({ tone: 'warn', text: e.kind === 'api' && e.code !== undefined ? t(errorKey(e.code)) : t('dl.board.failed') });
   const mark = async (r: RosterRider, present: boolean) => {
@@ -817,6 +867,19 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
           </>
         )}
       </div>
+    </section>
+  );
+  // ⚠️ 12 v1.6 (QA, owner D-24, R3-26): the deliveries the kitchen dropped, at the bottom of the board (own count)
+  const needsLook = sendOnly || model.needsLook.length === 0 ? null : (
+    <section className="dl-look" data-needs-look="" hidden={!show('kitchen')}>
+      <h2>
+        <Ico name="info" />
+        {t('dl.board.needs_look')}
+        <span className="dl-n num">{model.needsLook.length}</span>
+      </h2>
+      {hidePending(model.needsLook).map((x) => (
+        <LookCard key={x.order_id} x={x} utcOffsetMs={utcOffsetMs} selected={sel.has(x.order_id)} mayDispatch={may('dispatch-delivery')} onToggle={onToggle} onOpen={onOpen} onCancel={onCancelLook} />
+      ))}
     </section>
   );
   const ready = (
@@ -983,12 +1046,13 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
           {road}
         </div>
       )}
+      {needsLook}
       {loadFor !== null && (
         <LoadCheckSheet lane={loadFor} sel={sel} all={all} phone={shell.phone || shell.portrait} floatMax={snapshot?.delivery?.float_max_minor ?? null} onAdd={(id) => setSel((s) => toggle(s, all, id))} onSend={(fl) => send(loadFor, fl)} onClose={() => setLoadFor(null)} />
       )}
       {sheet === 'riders' && <RosterSheet roster={model.roster} utcOffsetMs={utcOffsetMs} phone={shell.phone || shell.portrait} may={may('dispatch-delivery')} busy={busy} onMark={(r, present) => void mark(r, present)} onClose={() => setSheet(null)} />}
       {sheet === 'areas' && <AreasSheet areas={areaRows} paused={model.paused} utcOffsetMs={utcOffsetMs} phone={shell.phone || shell.portrait} may={may('pause-delivery-area')} busy={busy} onPause={(a, m2) => void pause(a, m2)} onClose={() => setSheet(null)} />}
-      {open !== null && renderDrawer?.(open, () => setOpen(null))}
+      {open !== null && renderDrawer?.(open, () => setOpen(null), openStart)}
     </div>
   );
 }

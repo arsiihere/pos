@@ -6660,6 +6660,11 @@ export const en = {
   'dl.board.kitchen': 'In the kitchen',
   'dl.board.later': 'Later today',
   'dl.board.to_pay': 'Waiting for payment · not in the kitchen yet', // ⚠️ 12 v1.6 (QA R3-07, owner D-23)
+  'dl.board.needs_look': 'Needs a look', // ⚠️ 12 v1.6 (QA R3-26, owner D-24)
+  'dl.board.dropped': 'Dropped by the kitchen — no tap for {n} h', // ⚠️ 12 v1.6 (QA R3-26, owner D-24)
+  'dl.board.look.dispatch': 'Dispatch', // ⚠️ 12 v1.6 (QA R3-26, owner D-24)
+  'dl.board.look.picked': 'Picked', // ⚠️ 12 v1.6 (QA R3-26, owner D-24)
+  'dl.board.look.cancel': 'Cancel', // ⚠️ 12 v1.6 (QA R3-26, owner D-24)
   'dl.board.ready': 'Ready to go',
   'dl.board.came_back': 'Came back',
   'dl.board.road': 'On the road',

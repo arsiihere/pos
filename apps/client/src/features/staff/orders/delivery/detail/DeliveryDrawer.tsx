@@ -52,6 +52,8 @@ export interface DeliveryDrawerProps {
   onSend?: ((row: BoardDelivery) => void) | undefined;
   /** the order screen's Add items for this delivery; absent = Add items not offered */
   onAddItems?: ((row: BoardDelivery) => void) | undefined;
+  /** ⚠️ 12 v1.6 (QA, owner D-24, R3-26): Needs a look's Cancel opens the drawer on its Cancel (D-5, a paid key D-6) */
+  start?: 'cancel' | undefined;
 }
 
 /** A hub refusal's words: the delivery codes' own text, else the order screens' (02b) mapping. */
@@ -97,7 +99,7 @@ function lineChip(l: SeatingLine): MessageKey {
   return 'v.waiting';
 }
 
-export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: DeliveryDrawerProps) {
+export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }: DeliveryDrawerProps) {
   const shell = useShell();
   const shellRef = useRef(shell);
   shellRef.current = shell;
@@ -117,6 +119,14 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems }: Delive
   const [voiding, setVoiding] = useState<{ line: SeatingLine; order: LineOrder } | null>(null);
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
+  // ⚠️ 12 v1.6 (D-24): once the delivery and its bill are read, open the Cancel the drawer's own button opens (once)
+  const started = useRef(false);
+  useEffect(() => {
+    if (start !== 'cancel' || started.current || row === null || order === null) return;
+    started.current = true;
+    if (row.state === 'out' || row.state === 'delivered' || !shellRef.current.permissions.allowed('take-order')) return; // actionsOf's cancel rule
+    setSheet(bill?.paid === true ? 'paid_cancel' : 'cancel');
+  }, [start, row, order, bill]);
   const load = useCallback(async () => {
     const mine = ++request.current;
     const s = shellRef.current;
