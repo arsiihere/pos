@@ -825,7 +825,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // ⚠️ 02b v1.0.62 DN-B83 (QA25T-2 MAJOR): a kill or a restart runs no unmount — when the page starts, every draft this
   // device left (neither held nor a first Send in flight) is held, so the floor, Held and Open orders show it
   const leftHeld = useRef<Promise<number> | null>(null);
-  // ⚠️ 12 v1.6 (owner D-21 side 1, DN-74): the drafts this page's start held, by person — one reopens at their next sign-in
+  // ⚠️ 12 v1.6 (owner D-21 side 1, DN-74): the drafts this page's start held, by person — one reopens at the sign-in a D-18
+  // reload's hand-over gives back (the proof the load was a D-18 reload); a kill, a plain reload or a restart keeps them
+  // held (02b DN-B83, QA25T-2). The page start's first sign-in takes or drops them.
   const reloadHeld = useRef(new Map<string, Set<string>>());
   useEffect(() => {
     leftHeld.current ??= holdLeftDrafts(drafts, device.id, (held) => {
@@ -847,7 +849,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     return true;
   };
 
-  const signedIn = async (who: SignedIn) => {
+  const signedIn = async (who: SignedIn, handedOver = false) => {
     lastSignIn.current = who;
     void version.check(); // 12 v1.6 D-18: a sign-in compares the builds (R3-22: signed in again on an old page)
     if (keepSession) storageSet('session', KEPT_SESSION_KEY, JSON.stringify(who));
@@ -882,9 +884,12 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     setKeptUnsent(null);
     const mineRead = (leftHeld.current ?? Promise.resolve(0)).then(() => drafts.list(device.id, who.staff_id)).catch(() => [] as Draft[]);
     const keptRead = mineRead.then(keptUnsentOf).catch(() => null);
-    // D-21 side 1: this person's next sign-in takes their page-start held drafts (one reopen, newest first)
-    const heldAtStart = reloadHeld.current.get(who.staff_id) ?? new Set<string>();
-    reloadHeld.current.delete(who.staff_id);
+    // D-21 side 1: the hand-over's sign-in takes this person's page-start held drafts (one reopen, newest first)
+    const heldRead = (leftHeld.current ?? Promise.resolve(0)).then(() => {
+      const ids = handedOver ? reloadHeld.current.get(who.staff_id) : undefined;
+      reloadHeld.current.clear();
+      return ids;
+    });
     const [info, time] = await Promise.all([api.session(), api.hubTime(), shellConfig.refresh()]);
     if (gen !== sessionGen.current) return;
     // S47: re-sync the hub clock from branch-config hub_time (the page's clock is from when it loaded)
@@ -899,7 +904,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         if (!(now.name === 'order' && now.order_type === 'dine_in' && now.id === step.kept.table_id)) navigate(step.kept.href);
       } else if (step?.kind === 'stay') {
         setKeptUnsent(step.kept);
-      } else if (!keepFocus && !actedRef.current && (await reopenHeld(await mineRead, heldAtStart))) {
+      } else if (handedOver && !keepFocus && !actedRef.current && (await reopenHeld(await mineRead, (await heldRead) ?? new Set<string>()))) {
         // D-21 side 1 (DN-74): a cart the page's start held reopened (no tap, key or navigation since the sign-in)
       } else if (!keepFocus) {
         const profile = info.data.device;
@@ -987,7 +992,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       const who: SignedIn = { session_token: handover.session_token, session_id: handover.session_id, staff_id: handover.staff_id, display_name: handover.display_name, role_ids: handover.role_ids, idle_ttl_ms: handover.idle_ttl_ms };
       api.restore({ token: who.session_token, staffId: who.staff_id });
       void api.session().then((info) => {
-        if (info.ok && info.data.staff?.staff_id === who.staff_id) void signedIn(who).finally(() => setRestoring(false));
+        if (info.ok && info.data.staff?.staff_id === who.staff_id) void signedIn(who, true).finally(() => setRestoring(false));
         else {
           api.drop();
           setRestoring(false);

@@ -204,9 +204,11 @@ describe('[12 v1.6 D-21, R3-22] the D-18 reload keeps the sign-in (a one-time ha
   });
 });
 
-// ⚠️ 12 v1.6 D-21 side 1 (DN-74): the cart a reload left is held at the page's start (02b DN-B83) and reopens at that
-// person's next sign-in — only if they have not acted since the sign-in; else it stays in Held
-describe('[12 v1.6 D-21 side 1, 02a DN-74] a draft held by a reload reopens at that person’s next sign-in', () => {
+// ⚠️ 12 v1.6 D-21 side 1 (DN-74): the cart a D-18 reload left is held at the page's start (02b DN-B83) and reopens at
+// that person's next sign-in — the accepted hand-over is the proof the load was a D-18 reload; only if they have not
+// acted since the sign-in, else it stays in Held. A kill, a plain reload or a restart (no hand-over) keeps it held, as
+// QA25T-2 says (the floor's "1 held").
+describe('[12 v1.6 D-21 side 1, 02a DN-74] a draft held by a D-18 reload reopens at that person’s next sign-in', () => {
   const LEFT: Draft = {
     draft_id: 'DR-TK1',
     device_id: 'D-K1',
@@ -216,8 +218,22 @@ describe('[12 v1.6 D-21 side 1, 02a DN-74] a draft held by a reload reopens at t
     updated_at: NOW,
     held: false,
   } as unknown as Draft;
+  const handedOver = () => put({ ...WHO, device_id: 'D-K1', expires_at: NOW + 60_000 });
 
-  it('no tap since the sign-in: the held cart is taken out of Held and its order screen opens', async () => {
+  it('the D-18 reload’s hand-over signs Imran in with no tap since: the held cart is taken out of Held and its order screen opens', async () => {
+    const backing = new Map<string, Draft>();
+    const mem = createMemoryDraftStore(backing);
+    await mem.put({ ...LEFT });
+    handedOver();
+    const h = hub();
+    await load(h.fetch, { drafts: mem });
+    await flush(10);
+    expect(signedIn()).toBe(true);
+    expect(window.location.hash).toBe('#/order/takeaway/DR-TK1');
+    expect(backing.get('DR-TK1')).toMatchObject({ held: false, cart: { lines: [{ item_id: 'I-CHAI', quantity: 2 }] } });
+  });
+
+  it('no hand-over (a kill, a plain reload, a restart): the cart stays held at the PIN sign-in, the landing as before (QA25T-2)', async () => {
     const backing = new Map<string, Draft>();
     const mem = createMemoryDraftStore(backing);
     await mem.put({ ...LEFT });
@@ -226,27 +242,31 @@ describe('[12 v1.6 D-21 side 1, 02a DN-74] a draft held by a reload reopens at t
     expect(backing.get('DR-TK1')!.held).toBe(true); // held at the page's start, before anyone signs in
     await signIn();
     await flush(10);
-    expect(window.location.hash).toBe('#/order/takeaway/DR-TK1');
-    expect(backing.get('DR-TK1')).toMatchObject({ held: false, cart: { lines: [{ item_id: 'I-CHAI', quantity: 2 }] } });
+    expect(signedIn()).toBe(true);
+    expect(window.location.hash).not.toBe('#/order/takeaway/DR-TK1');
+    expect(backing.get('DR-TK1')!.held).toBe(true);
   });
 
   it('the person acted first: it stays in Held, never moved', async () => {
     const backing = new Map<string, Draft>();
     const mem = createMemoryDraftStore(backing);
     await mem.put({ ...LEFT });
+    handedOver();
     let answer: () => void = () => undefined;
     const gate = new Promise<void>((r) => (answer = r));
     const h = hub();
     const base = h.fetch.getMockImplementation()!;
+    let reads = 0;
+    // the hand-over's check answers; the sign-in's own session read (the landing) waits
     h.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (url.startsWith('/queries/session')) await gate;
+      if (url.startsWith('/queries/session') && ++reads > 1) await gate;
       return base(url, init);
     });
     await load(h.fetch, { drafts: mem });
-    await signIn();
     document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     answer();
     await flush(12);
+    expect(signedIn()).toBe(true);
     expect(window.location.hash).not.toBe('#/order/takeaway/DR-TK1');
     expect(backing.get('DR-TK1')!.held).toBe(true);
   });
@@ -255,10 +275,11 @@ describe('[12 v1.6 D-21 side 1, 02a DN-74] a draft held by a reload reopens at t
     const backing = new Map<string, Draft>();
     const mem = createMemoryDraftStore(backing);
     await mem.put({ ...LEFT, staff_id: 'S-ASAD' });
+    handedOver();
     const h = hub();
     await load(h.fetch, { drafts: mem });
-    await signIn();
     await flush(10);
+    expect(signedIn()).toBe(true);
     expect(window.location.hash).not.toBe('#/order/takeaway/DR-TK1');
     expect(backing.get('DR-TK1')!.held).toBe(true);
   });
