@@ -4,7 +4,7 @@
 // return-voids (refund 0), no OrderCancelled (D3-m7); the key is CANCELLED by the invoice rule.
 import type { BranchConfig, DirectoryInput, SnapshotDelivery } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
@@ -270,5 +270,37 @@ describe('[05 v1.0.97 B-1, lead 2026-12-20] a delivery credit takes its number t
     const bill_id = db().prepare('SELECT bill_id FROM invoices WHERE invoice_id = ?').pluck().get(d.invoice_id) as string;
     const r = ok(await h.call(h.who('S_MGR'), 'ReopenBill', { bill_id, reason_code: 'wrong_item_billed' }));
     expect(creditNumber(r.events)).toBe(701);
+  });
+});
+
+// ⚠️ 05 v1.0.103 row D-10 (owner D-10, 2026-12-21; 12 v1.6 D-10 note; QA R3-08): a card-paid delivery cancelled after
+// payment is refunded by the mode the cashier picks — by card it is the card mode's out (the machine code asked), the
+// drawer untouched and the card takings reduced; the credit note keeps the existing numbering.
+describe('[05 v1.0.103 D-10, 12 D-6; QA R3-08] a card-paid delivery cancel is refunded by card, never from the drawer', () => {
+  it('prepaid by card, cancelled (WAITING) → approved → RecordReturnRefund { mode_id: card, reference } → card out, the drawer unchanged, the card mode\'s out = the refund', async () => {
+    const c = branchConfig()!;
+    const card = { mode_id: 'card', name: 'Card', kind: 'card' as const, payment_class: 'digital' as const, reference_required: false, is_active: true, sort_order: 1, authority_codes: [], tax_rate_bp: c.billing!.payment_modes[0]!.tax_rate_bp ?? 0 };
+    swapBranchConfig({ config: { ...c, billing: { ...c.billing!, payment_modes: [...c.billing!.payment_modes, card] } }, snapshotHash: 'f'.repeat(64), configVersion: c.config_version, snapshotSchemaVersion: 4, appliedAt: h.hub.clock.branchNow() });
+    const d = await placed({ pay_plan: 'prepaid' });
+    await shift();
+    const total = due(d.order_id);
+    ok(await h.call(dispatcher(), 'AddPayment', { bill_ref: { order_id: d.order_id }, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: total, expected_due_minor: total, reference: 'AB12CD' }));
+    const closed = ok(await h.call(dispatcher(), 'CloseSplit', { bill_ref: { order_id: d.order_id }, split_no: 1, expected_total_minor: total }));
+    const invoice_id = (closed.result as { invoice_id: string }).invoice_id;
+    const approved = ok(await answerAs(pendingOf(ok(await returnAll(invoice_id, 'delivery_cancelled', 'wastage'))), 'approve'));
+    expect(keyState(d.order_id)).toBe('cancelled');
+    const return_id = (approved.events.find((e) => e.event_type === 'ItemsReturned')!.payload as { return_id: string }).return_id;
+    const drawer = () => db().prepare("SELECT expected_cash_minor FROM shifts WHERE staff_id = 'S_D_DISP' AND state = 'open'").pluck().get() as number;
+    const before = drawer();
+    // the card machine's code, as a card payment (DB-3's card pattern)
+    expect((await h.call(dispatcher(), 'RecordReturnRefund', { return_id, mode_id: 'card', reference: 'AB' })).error).toMatchObject({ code: 'PAYMENT_REFERENCE_INVALID' });
+    const paid = ok(await h.call(dispatcher(), 'RecordReturnRefund', { return_id, mode_id: 'card', reference: 'zx34cv' }));
+    const outs = paid.events.filter((e) => e.event_type === 'PaymentAdded').map((e) => e.payload as { mode_id: string; payment_class: string; direction: string; amount_minor: number; has_reference: boolean });
+    expect(outs.map((o) => [o.mode_id, o.payment_class, o.direction, o.has_reference])).toEqual([['card', 'digital', 'out', true]]);
+    expect(outs.reduce((a, o) => a + o.amount_minor, 0)).toBe(total);
+    expect(drawer(), 'a card refund takes no cash from the drawer').toBe(before);
+    const card_out = db().prepare("SELECT COALESCE(SUM(amount_minor), 0) FROM bill_payments WHERE mode_id = 'card' AND direction = 'out' AND removed_at IS NULL").pluck().get() as number;
+    expect(card_out).toBe(total);
+    expect(db().prepare('SELECT refunded_at FROM bill_returns WHERE return_id = ?').pluck().get(return_id)).not.toBeNull();
   });
 });
