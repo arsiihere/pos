@@ -1065,6 +1065,9 @@ test('[05 v1.0.61 golden day 12 · R8-2 BLOCKER, R8-1 BLOCKER, R8-16, R8-17, R8-
     const give = page.getByRole('button', { name: /Gave back .* print credit note/ });
     await expect(give).toBeVisible({ timeout: 15_000 });
     await expect.soft(give, 'R8-2: the give-back is Rs 44').toContainText(rs(naanCredit));
+    // ⚠️ 05 v1.0.103 D-10 (owner D-10, 2026-12-21): no forced default — the cashier picks how it goes back; the day's
+    // ledger gives it from Ali's drawer, so Cash (a card pick would leave the drawer and reduce Card · HBL instead)
+    await page.locator('[data-refund-mode="cash"]').click();
     const refunded = page.waitForResponse((r) => r.url().endsWith('/commands/record-return-refund'));
     await give.click();
     expect((await refunded).status()).toBe(200);
