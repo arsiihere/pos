@@ -25,6 +25,15 @@ describe('[12 v1.6 §8, QA bug 15] board columns', () => {
   });
 });
 
+// ⚠️ 12 v1.6 (QA R3-26 attempt 2, owner D-24): Needs a look is a capped, scrolling flex column; its cards shrank to
+// ~55 px with ~130 px of content, so each card covered the next one's Dispatch / Cancel.
+describe('[12 v1.6 D-24, QA R3-26] Needs a look', () => {
+  it('a Needs a look card never shrinks in its group (the group scrolls)', () => {
+    expect(rule(/\.dl-look>\*/)).toMatch(/flex:none/);
+    expect(rule(/\.dl-look/)).toMatch(/overflow-y:auto/);
+  });
+});
+
 describe('[12 v1.6 §8, QA bug 21] card text and the no-rider banner', () => {
   it('the address wraps to two lines instead of cutting mid-word', () => {
     const r = rule(/\.dl-who \.dl-addr/);
