@@ -13,13 +13,16 @@ export const CardMethodSettlementRecordedPayload = z
     mode_id: z.string().min(1),
     pos_total_minor: Minor,
     typed_total_minor: NonNegativeMinor,
+    // ⚠️ 12 v1.6 R3-28 note (owner ruling 2026-12-21 21:20; R29 additive): the slip's "Card refunds" line (≥ 0). With it,
+    // `typed_total_minor` is the slip's "Card sales" line and the slip's net is sales − refunds; absent = refunds 0.
+    typed_refunds_minor: NonNegativeMinor.optional(),
     difference_minor: Minor,
     by_staff_id: z.string(),
     note_id: NoteId,
   })
   .strict()
-  .refine((p) => p.difference_minor === p.typed_total_minor - p.pos_total_minor, {
-    message: 'difference = typed − POS',
+  .refine((p) => p.difference_minor === p.typed_total_minor - (p.typed_refunds_minor ?? 0) - p.pos_total_minor, {
+    message: 'difference = typed − refunds − POS',
     path: ['difference_minor'],
   });
 export type CardMethodSettlementRecordedPayload = z.infer<typeof CardMethodSettlementRecordedPayload>;

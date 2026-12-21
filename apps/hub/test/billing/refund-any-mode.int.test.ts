@@ -330,3 +330,50 @@ describe('[05 v1.0.103 D-10b, owner correction 2026-12-21; QA R3-08 leftover (b)
     expect(creditTexts(r.credit_invoice_id)[0]).toMatch(new RegExp(`Refunded - ${cashName}\\s+Rs 1,523`));
   });
 });
+
+// ================================================================================================= R3-28
+
+type CardRow = { mode_id: string; pos_total_minor: number; typed_total_minor: number | null; difference_minor: number | null; flagged: boolean; pos_sales_minor?: number; pos_refunds_minor?: number; typed_sales_minor?: number | null; typed_refunds_minor?: number | null };
+const cardRow = async (): Promise<CardRow | undefined> => (await read<CardRow[]>(manager, '/queries/card-settlement')).find((c) => c.mode_id === 'card');
+const settle = (payload: Record<string, unknown>) => post(hub, manager, 'record-card-settlement', 'RecordCardSettlement', payload);
+
+describe('[12 v1.6 R3-28 note, owner ruling 2026-12-21 21:20; amends 05 DB-5 / DB-28 / S1] the card check: Card sales (slip) and Card refunds (slip), two positive amounts matched each', () => {
+  it("QA's DR-0003: card refunds only (POS −Rs 1,682): the read splits sales 0 / refunds 1,682; sales 0 + refunds 1,682 typed match with no reason, the row reads typed −1,682, difference 0", async () => {
+    await start();
+    const b = await closedT7([['cash', 662_400]]);
+    ok(await refund({ return_id: await returnPaye(b), mode_id: 'card', reference: 'AB1234' }));
+    expect(await cardRow()).toMatchObject({ pos_total_minor: -168_200, pos_sales_minor: 0, pos_refunds_minor: 168_200, typed_total_minor: null, typed_sales_minor: null, typed_refunds_minor: null });
+    const r = ok(await settle({ mode_id: 'card', typed_total_minor: 0, typed_refunds_minor: 168_200 }));
+    expect(ofType(r, 'CardMethodSettlementRecorded').map((e) => e.payload)).toEqual([
+      expect.objectContaining({ pos_total_minor: -168_200, typed_total_minor: 0, typed_refunds_minor: 168_200, difference_minor: 0, note_id: null }),
+    ]);
+    expect(r.result).toMatchObject({ pos_total_minor: -168_200, typed_total_minor: -168_200, difference_minor: 0, flagged: false });
+    expect(await cardRow()).toMatchObject({ pos_total_minor: -168_200, typed_total_minor: -168_200, difference_minor: 0, flagged: false, pos_sales_minor: 0, pos_refunds_minor: 168_200, typed_sales_minor: 0, typed_refunds_minor: 168_200 });
+    // the X's card_methods row carries the slip's net total (no false difference)
+    const x = await read<{ report: { card_methods: Array<{ mode_id: string; typed_total_minor: number | null; difference_minor: number | null }> } }>(manager, '/queries/x-report');
+    expect(x.report.card_methods.find((c) => c.mode_id === 'card')).toMatchObject({ typed_total_minor: -168_200, difference_minor: 0 });
+  });
+
+  it('a line that differs needs a reason (even when the net would match); with it the difference is the net and the row is flagged', async () => {
+    await start();
+    const b = await closedT7([['cash', 662_400]]);
+    ok(await refund({ return_id: await returnPaye(b), mode_id: 'card', reference: 'AB1234' }));
+    refused(await settle({ mode_id: 'card', typed_total_minor: 0, typed_refunds_minor: 160_000 }), 400, 'VALIDATION_FAILED');
+    refused(await settle({ mode_id: 'card', typed_total_minor: 10_000, typed_refunds_minor: 178_200 }), 400, 'VALIDATION_FAILED');
+    ok(await settle({ mode_id: 'card', typed_total_minor: 0, typed_refunds_minor: 160_000, note: 'slip short' }));
+    expect(await cardRow()).toMatchObject({ typed_total_minor: -160_000, difference_minor: 8_200, flagged: true, typed_sales_minor: 0, typed_refunds_minor: 160_000 });
+  });
+
+  it('card sales and a card refund on one day: each line is matched (sales 5,996 / refunds 1,523); an older client (no refunds field) still types the net total', async () => {
+    await start();
+    const b = await closedT7([['card', 599_600, 'AB12CD']]);
+    ok(await refund({ return_id: await returnPaye(b), mode_id: 'card', reference: 'CD5678' }));
+    expect(await cardRow()).toMatchObject({ pos_total_minor: 447_300, pos_sales_minor: 599_600, pos_refunds_minor: 152_300 });
+    ok(await settle({ mode_id: 'card', typed_total_minor: 599_600, typed_refunds_minor: 152_300 }));
+    expect(await cardRow()).toMatchObject({ typed_total_minor: 447_300, difference_minor: 0, flagged: false, typed_sales_minor: 599_600, typed_refunds_minor: 152_300 });
+    // an older client's one slip total: as before (refunds 0, the total is the sales line)
+    const old = ok(await settle({ mode_id: 'card', typed_total_minor: 447_300 }));
+    expect(ofType(old, 'CardMethodSettlementRecorded')[0]!.payload).not.toHaveProperty('typed_refunds_minor');
+    expect(await cardRow()).toMatchObject({ typed_total_minor: 447_300, difference_minor: 0, typed_sales_minor: 447_300, typed_refunds_minor: 0 });
+  });
+});

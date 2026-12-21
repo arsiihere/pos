@@ -316,7 +316,10 @@ export function unverifiedOfShift(db: Database.Database, shift_id: string): { co
 // ⚠️ 05 v1.0.50 S1 (replaces the per-machine totals and the stray-charge union of v1.0.48): Σ net live payments of the
 // day session per card METHOD (a `card`-kind mode). One statement.
 const CARD_TOTALS = `
-SELECT bp.mode_id, SUM(CASE bp.direction WHEN 'in' THEN bp.amount_minor ELSE -bp.amount_minor END) AS pos_total_minor
+SELECT bp.mode_id, SUM(CASE bp.direction WHEN 'in' THEN bp.amount_minor ELSE -bp.amount_minor END) AS pos_total_minor,
+       -- ⚠️ 12 v1.6 R3-28 note: the split the slip shows — card sales (in) and card refunds / give-backs (out), both ≥ 0
+       SUM(CASE bp.direction WHEN 'in' THEN bp.amount_minor ELSE 0 END) AS pos_sales_minor,
+       SUM(CASE bp.direction WHEN 'in' THEN 0 ELSE bp.amount_minor END) AS pos_refunds_minor
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id
  WHERE bp.removed_at IS NULL AND bp.mode_id IN (SELECT value FROM json_each(@card_modes)) AND ${DAY_SHIFT}
  GROUP BY bp.mode_id`;
@@ -343,10 +346,14 @@ export function cardMethodsToType(db: Database.Database, settings: BillingSettin
   return new Set(rows.filter((r) => r.src === 'pos' && r.n !== 0 && !typed.has(r.mode_id)).map((r) => r.mode_id));
 }
 
-/** ⚠️ 05 v1.0.50 S1: Σ net payments of the day on one card method. 1 statement. */
-export function posCardTotal(db: Database.Database, settings: BillingSettings, d: CardDay, mode_id: string): number {
-  const rows = db.prepare(CARD_TOTALS).all(cardParams(settings, d)) as Array<{ mode_id: string; pos_total_minor: number }>;
-  return rows.find((r) => r.mode_id === mode_id)?.pos_total_minor ?? 0;
+/**
+ * ⚠️ 05 v1.0.50 S1: Σ net payments of the day on one card method; ⚠️ 12 v1.6 R3-28: + its sales (in) and refunds (out),
+ * total = sales − refunds. 1 statement.
+ */
+export function posCardSplit(db: Database.Database, settings: BillingSettings, d: CardDay, mode_id: string): { total: number; sales: number; refunds: number } {
+  const rows = db.prepare(CARD_TOTALS).all(cardParams(settings, d)) as Array<{ mode_id: string; pos_total_minor: number; pos_sales_minor: number; pos_refunds_minor: number }>;
+  const r = rows.find((x) => x.mode_id === mode_id);
+  return { total: r?.pos_total_minor ?? 0, sales: r?.pos_sales_minor ?? 0, refunds: r?.pos_refunds_minor ?? 0 };
 }
 
 // The day's unverified list (src 'unv') + the card totals per method (src 'pos') + the typed totals (src 'set'), one
@@ -358,16 +365,21 @@ SELECT 'unv' AS src, bp.payment_id AS a, bp.mode_id AS b, bp.taken_by_staff_id A
        CASE WHEN ${DAY_SHIFT} THEN NULL ELSE s.business_date END AS e,
        -- ⚠️ 05 v1.0.68 QA11-8 (R11-8): the day report that closed that earlier day session (its DR number — two days on
        -- one date are told apart by it)
-       CASE WHEN ${DAY_SHIFT} THEN NULL ELSE (SELECT MIN(z.z_no) FROM z_reports z WHERE z.business_date = s.business_date AND z.issued_at >= s.opened_at) END AS f
+       CASE WHEN ${DAY_SHIFT} THEN NULL ELSE (SELECT MIN(z.z_no) FROM z_reports z WHERE z.business_date = s.business_date AND z.issued_at >= s.opened_at) END AS f,
+       NULL AS g, NULL AS h
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
  WHERE ${TO_VERIFY_SCOPE}
 UNION ALL
-SELECT 'pos', mode_id, NULL, NULL, pos_total_minor, NULL, NULL, NULL FROM (${CARD_TOTALS})
+-- ⚠️ 12 v1.6 R3-28 note: \`g\` / \`h\` = the POS card sales / refunds
+SELECT 'pos', mode_id, NULL, NULL, pos_total_minor, NULL, NULL, NULL, pos_sales_minor, pos_refunds_minor FROM (${CARD_TOTALS})
 UNION ALL
 -- ⚠️ 05 v1.0.59 QA7-8 (R7-8): a typed total of THIS day session only (a second session on the date starts empty)
-SELECT 'set', mode_id, NULL, NULL, typed_total_minor, NULL, NULL, NULL FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)
+-- ⚠️ 12 v1.6 R3-28 note: \`n\` = the slip's net (POS at record + difference; = typed_total_minor for every row written
+-- before), \`g\` = the sales line (the column), \`h\` = the refunds line (typed − POS − difference; 0 before)
+SELECT 'set', mode_id, NULL, NULL, pos_total_minor + difference_minor, NULL, NULL, NULL, typed_total_minor, typed_total_minor - pos_total_minor - difference_minor
+  FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)
 UNION ALL
-SELECT 'nrc', bp.payment_id, NULL, pv.by_staff_id, bp.amount_minor, NULL, NULL, NULL
+SELECT 'nrc', bp.payment_id, NULL, pv.by_staff_id, bp.amount_minor, NULL, NULL, NULL, NULL, NULL
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
  WHERE bp.removed_at IS NULL AND pv.outcome = 'not_received' AND (${DAY_SHIFT}
    -- ⚠️ 05 v1.0.72 QA14-10: an EARLIER day session's payment marked Not received after the previous day close (between
@@ -385,6 +397,10 @@ interface DeskDayRow {
   e?: string | null;
   /** ⚠️ 05 v1.0.68 QA11-8: that earlier day's DR number */
   f?: number | null;
+  /** ⚠️ 12 v1.6 R3-28: 'pos' / 'set' — the sales line */
+  g?: number | null;
+  /** ⚠️ 12 v1.6 R3-28: 'pos' / 'set' — the refunds line */
+  h?: number | null;
 }
 
 /** DB-4 / ⚠️ 05 v1.0.50 S1 (`card_methods`) / S5 (+ `not_received`, src 'nrc'): the X / Z blocks of one day session. 1 statement. */
@@ -402,7 +418,7 @@ export function deskReport(
     .sort((x, y) => (x.payment_id < y.payment_id ? -1 : x.payment_id > y.payment_id ? 1 : 0));
   return {
     unverified: { count: entries.length, amount_minor: entries.reduce((s, e) => s + e.amount_minor, 0), entries },
-    card_methods: cardMethodRows(settings, rows),
+    card_methods: cardMethodLines(settings, rows).map(({ mode_id, name, pos_total_minor, typed_total_minor, difference_minor, flagged }) => ({ mode_id, name, pos_total_minor, typed_total_minor, difference_minor, flagged })),
     // ⚠️ 05 v1.0.68 QA11-5 (R11-5): + who marked them ("marked by Imran" — a mark is the manager's own act, never a request)
     // (`marked_by` only when a payment is marked: additive, an empty day keeps `{ count: 0, amount_minor: 0 }`)
     not_received: ((nr) => (nr.marked_by.length === 0 ? { count: nr.count, amount_minor: nr.amount_minor } : nr))(
@@ -417,9 +433,13 @@ export function deskReport(
  * ⚠️ 05 v1.0.50 S1: every active card method, and any card method with payments or a typed total, in the settings'
  * order (sort_order, then id); "Not entered" = typed total null.
  */
-function cardMethodRows(settings: BillingSettings, rows: readonly DeskDayRow[]): ReportCardMethod[] {
-  const pos = new Map(rows.filter((r) => r.src === 'pos' && r.a !== null).map((r) => [r.a!, r.n]));
-  const typed = new Map(rows.filter((r) => r.src === 'set').map((r) => [r.a!, r.n]));
+function cardMethodLines(settings: BillingSettings, rows: readonly DeskDayRow[]): CardSettlementRow[] {
+  const posRows = rows.filter((r) => r.src === 'pos' && r.a !== null);
+  const setRows = rows.filter((r) => r.src === 'set');
+  const pos = new Map(posRows.map((r) => [r.a!, r.n]));
+  const typed = new Map(setRows.map((r) => [r.a!, r.n]));
+  const posLines = new Map(posRows.map((r) => [r.a!, { sales: r.g ?? 0, refunds: r.h ?? 0 }]));
+  const typedLines = new Map(setRows.map((r) => [r.a!, { sales: r.g ?? 0, refunds: r.h ?? 0 }]));
   return settings.payment_modes
     .filter((m) => m.kind === 'card' && (m.is_active || pos.has(m.mode_id) || typed.has(m.mode_id)))
     .sort((a, b) => a.sort_order - b.sort_order || (a.mode_id < b.mode_id ? -1 : a.mode_id > b.mode_id ? 1 : 0))
@@ -427,14 +447,31 @@ function cardMethodRows(settings: BillingSettings, rows: readonly DeskDayRow[]):
       const pos_total_minor = pos.get(m.mode_id) ?? 0;
       const typed_total_minor = typed.get(m.mode_id) ?? null;
       const difference_minor = typed_total_minor === null ? null : typed_total_minor - pos_total_minor;
-      return { mode_id: m.mode_id, name: m.name, pos_total_minor, typed_total_minor, difference_minor, flagged: difference_minor !== null && difference_minor !== 0 };
+      const pl = posLines.get(m.mode_id) ?? { sales: 0, refunds: 0 };
+      const tl = typedLines.get(m.mode_id) ?? null;
+      return {
+        mode_id: m.mode_id,
+        name: m.name,
+        pos_total_minor,
+        typed_total_minor,
+        difference_minor,
+        flagged: difference_minor !== null && difference_minor !== 0,
+        // ⚠️ 12 v1.6 R3-28 note (additive, the card-settlement read only): the slip's two lines, POS and typed
+        pos_sales_minor: pl.sales,
+        pos_refunds_minor: pl.refunds,
+        typed_sales_minor: tl === null ? null : tl.sales,
+        typed_refunds_minor: tl === null ? null : tl.refunds,
+      };
     });
 }
 
 export const CardSettlementQuery = z.object({ business_date: BusinessDate.optional() }).strict();
 
-/** ⚠️ 05 v1.0.50 S1: a card-settlement read row — one card method's day (the Z's `card_methods` row). */
-export type CardSettlementRow = ReportCardMethod;
+/**
+ * ⚠️ 05 v1.0.50 S1: a card-settlement read row — one card method's day (the Z's `card_methods` row); ⚠️ 12 v1.6 R3-28
+ * note: + the slip's two lines (additive): POS sales / refunds (≥ 0) and the typed sales / refunds (null = Not entered).
+ */
+export type CardSettlementRow = ReportCardMethod & { pos_sales_minor: number; pos_refunds_minor: number; typed_sales_minor: number | null; typed_refunds_minor: number | null };
 
 /** ⚠️ 05 v1.0.50 S1 `GET /queries/card-settlement`: per card method; `close-shift-for-others` (allowed). 1 statement (0 when refused). */
 export function cardSettlement(ctx: QueryCtx, q: z.infer<typeof CardSettlementQuery>): CardSettlementRow[] {
@@ -447,7 +484,9 @@ export function cardSettlement(ctx: QueryCtx, q: z.infer<typeof CardSettlementQu
   if (!(hubBilling(ctx.branchConfig).settings.card_check_at_day_close ?? CARD_CHECK_AT_DAY_CLOSE_DEFAULT)) return [];
   const opened_at = open !== null && open.business_date === day ? open.opened_at : null;
   // ⚠️ 05 v1.0.80 QA19-31: a method with no card money today (Rs 0) and nothing typed is not asked
-  return deskReport(ctx.db, ctx.branchConfig, { day, opened_at }).card_methods.filter((r) => r.pos_total_minor !== 0 || r.typed_total_minor !== null);
+  // ⚠️ 12 v1.6 R3-28: the same one statement as the X / Z (deskReport), read with the slip's two lines
+  const rows = ctx.db.prepare(DESK_DAY).all(cardParams(hubBilling(ctx.branchConfig).settings, { day, opened_at })) as DeskDayRow[]; // 1
+  return cardMethodLines(hubBilling(ctx.branchConfig).settings, rows).filter((r) => r.pos_total_minor !== 0 || r.typed_total_minor !== null);
 }
 
 // ------------------------------------------------------------------------------------------------ registration

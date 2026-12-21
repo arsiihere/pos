@@ -466,7 +466,8 @@ describe('[05 v1.0.50 S1] RecordCardSettlement per card method and the card-sett
 
     const list = await read<Array<Record<string, unknown>>>(m, '/queries/card-settlement');
     // ⚠️ 05 v1.0.80 QA19-31: Card · HBL took no card money today — the day close does not ask it (the Z still lists it)
-    expect(list.data).toEqual([{ mode_id: 'card', name: 'Card', pos_total_minor: 150_000, typed_total_minor: 149_000, difference_minor: -1_000, flagged: true }]);
+    // ⚠️ 12 v1.6 R3-28 note (owner ruling 2026-12-21 21:20): + the slip's two lines (additive read fields; no card refunds here)
+    expect(list.data).toEqual([{ mode_id: 'card', name: 'Card', pos_total_minor: 150_000, typed_total_minor: 149_000, difference_minor: -1_000, flagged: true, pos_sales_minor: 150_000, pos_refunds_minor: 0, typed_sales_minor: 149_000, typed_refunds_minor: 0 }]);
     expect(handled['card-settlement']).toBeLessThanOrEqual(2);
     expect((await read(a.who, '/queries/card-settlement')).status).toBe(403);
 
@@ -477,7 +478,9 @@ describe('[05 v1.0.50 S1] RecordCardSettlement per card method and the card-sett
     expect(db().prepare('SELECT COUNT(*) FROM card_method_settlements').pluck().get()).toBe(1);
 
     const z = zOf();
-    expect(z['card_methods']).toEqual([...again.data, { mode_id: 'card_hbl', name: 'Card · HBL', pos_total_minor: 0, typed_total_minor: null, difference_minor: null, flagged: false }]);
+    // ⚠️ 12 v1.6 R3-28: the Z's card_methods row keeps its shape (the slip's two lines are on the card-settlement read only)
+    const zRow = ({ mode_id, name, pos_total_minor, typed_total_minor, difference_minor, flagged }: Record<string, unknown>) => ({ mode_id, name, pos_total_minor, typed_total_minor, difference_minor, flagged });
+    expect(z['card_methods']).toEqual([...again.data.map(zRow), { mode_id: 'card_hbl', name: 'Card · HBL', pos_total_minor: 0, typed_total_minor: null, difference_minor: null, flagged: false }]);
     expect(z).not.toHaveProperty('card_settlement');
     const audit = db().prepare("SELECT action, subject_type, amount_minor FROM audit_entries WHERE action = 'card_settlement_recorded' ORDER BY seq").all();
     expect(audit).toEqual([
