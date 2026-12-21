@@ -2041,7 +2041,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'p.exact': 'پورے',
   'p.change': 'بقایا دیں',
   'p.short': 'کم ہیں',
-  'p.done': 'ادا · رسید پرنٹ',
+  'p.done': 'فائنل بل', // ⚠️ owner D-12 (QA R3-16)
+  'p.done_sub': 'رسید پرنٹ',
   'p.later': 'بعد میں',
   'p.machine': 'کارڈ منظور ہوا؟',
   'p.ref': 'آخری 4 ہندسے / سلپ نمبر',
@@ -2353,6 +2354,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.bill.load_failed': 'بل لوڈ نہیں ہوا۔',
   // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12
   'billing.final.bill': 'فائنل بل',
+  'billing.final.sub_verify': 'تصدیق باقی · رسید پرنٹ',
   // ⚠️ 05 v1.0.103 FB-13 (1)
   'billing.final.asked': 'فائنل بل کے لیے مینیجر سے پوچھا ہے۔ ان کی ہاں پر بل بند ہو گا۔',
   'billing.final.refused': 'مینیجر نے فائنل بل سے انکار کیا۔ ٹیکس آفس والے فائنل سے بند کریں۔',

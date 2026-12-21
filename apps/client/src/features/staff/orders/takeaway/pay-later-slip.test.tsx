@@ -102,7 +102,7 @@ describe('[02b-TK L-CLIENT-4 item 2; 03c v1.0.16 §3.11 trigger 2, §8] Send & p
     for (const close of ['Next customer', 'x'] as const) {
       const { h, v } = await sendAndPay([PRINTED], { pay: (type) => (type === 'AddPayment' ? PAID : type === 'CloseSplit' ? CLOSED : undefined) });
       v.click(v.button('Exact'));
-      v.click(v.button('Paid · print receipt'));
+      v.click(v.button('Final bill') /* ⚠️ owner D-12 (R3-16): was 'Paid · print receipt' */);
       await flush(8);
       expect(v.text()).toContain('Next customer');
       if (close === 'x') v.click(v.container.querySelector<HTMLElement>('.tk-pay__h .tk-x'));

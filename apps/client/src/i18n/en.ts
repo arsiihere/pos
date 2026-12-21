@@ -4226,6 +4226,7 @@ export const en = {
   'billing.closed': 'Closed · Invoice {invoice_ref} · {amount}',
   // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12
   'billing.final.bill': 'Final bill',
+  'billing.final.sub_verify': 'to verify · print receipt', // ⚠️ owner D-12 (QA R3-16): a wallet's Final bill, small
   // ⚠️ 05 v1.0.103 FB-13 (1)
   'billing.final.asked': 'Asked a manager for a Final bill. The bill closes when they say yes.',
   'billing.final.refused': 'The manager said no to the Final bill. Close it as Final with the tax office instead.',
@@ -5007,7 +5008,8 @@ export const en = {
   'p.exact': 'Exact',
   'p.change': 'Give change',
   'p.short': 'Short by',
-  'p.done': 'Paid · print receipt',
+  'p.done': 'Final bill', // ⚠️ owner D-12 2026-12-21 (QA R3-16): was 'Paid · print receipt'; the old words small (p.done_sub)
+  'p.done_sub': 'print receipt',
   'p.later': 'Pay later',
   'p.machine': 'Card approved?',
   'p.ref': 'Last 4 digits / slip no.',

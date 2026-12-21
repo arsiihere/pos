@@ -6,7 +6,8 @@ import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { Ico } from '../../../alerts/ui';
 import { billingApi } from '../../../billing/api';
-import { finalButtons, fiscalizeField, pickFinal, type FinalButton, type FinalOrderType } from '../../../billing/final-choice';
+import { finalButtons, fiscalizeField, pickFinal, plainFinal, type FinalButton, type FinalOrderType } from '../../../billing/final-choice';
+import { FinalBillLabel } from '../../../billing/FinalChoiceRow';
 import { pendingOf, waitFinalPermit } from '../../../billing/final-permit';
 import { useFinalChoice } from '../../../billing/useFinalChoice';
 import { BILL_LIST_FRAMES } from '../../../billing/frames';
@@ -711,7 +712,8 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
               onClick={() => void pay(false, b)}
             >
               {b.primary && <TkIco name="check" />}
-              <span className="tk-pay__go">{finals.length === 1 && b.fiscalize === undefined ? t('p.done') : b.label}</span>
+              {/* ⚠️ 05 FB-8 (owner D-12 2026-12-21; QA R3-16): no adapter → "Final bill", "print receipt" small */}
+              <span className="tk-pay__go">{plainFinal(finals) ? <FinalBillLabel main={t('p.done')} sub={t('p.done_sub')} /> : b.label}</span>
               {b.primary && (
                 <>
                   {' '}

@@ -16,8 +16,8 @@ import { PERMIT_POLL_MS, permitStateOf } from '../intake/use-intake';
 import { cashModes, type RiderCash } from './model';
 import { doorModesOf, settleCount, settlePayload, settleReady, SHORT_REASONS, type SettleReady, type SettleTaps, type ShortReason } from './settle-model';
 import { billingApi } from '../../../../billing/api';
-import { asksFinalPermit, finalButtons, fiscalizeField, pickFinal } from '../../../../billing/final-choice';
-import { FinalChoiceRow } from '../../../../billing/FinalChoiceRow';
+import { asksFinalPermit, finalButtons, fiscalizeField, pickFinal, plainFinal } from '../../../../billing/final-choice';
+import { FinalBillLabel, FinalChoiceRow } from '../../../../billing/FinalChoiceRow';
 import { useFinalChoice } from '../../../../billing/useFinalChoice';
 
 // 12 v1.6 §3.8 S-1 – S-12, §6.1 #8 SettleRider, §8 desk Riders (§11 task 11b; frames RiderReturn, RiderReturnFix,
@@ -361,7 +361,14 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                 aria-disabled={busy || ready !== 'ok' || cash === null}
                 onClick={() => void send(phase.k === 'approved' ? phase.alert_id : undefined)}
               >
-                {phase.k === 'count' && verdict.kind === 'short' ? t('ds.ask') : fill(t('ds.settle_n'), { n: String(r.deliveries.length) })}
+                {phase.k === 'count' && verdict.kind === 'short' ? (
+                  t('ds.ask')
+                ) : plainFinal(finals) ? (
+                  // ⚠️ 05 FB-8 (owner D-12 2026-12-21; QA R3-16): no adapter → "Final bill", the count small
+                  <FinalBillLabel sub={fill(t('ds.settle_n'), { n: String(r.deliveries.length) })} />
+                ) : (
+                  fill(t('ds.settle_n'), { n: String(r.deliveries.length) })
+                )}
               </button>
             </>
           )}

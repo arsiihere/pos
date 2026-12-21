@@ -1,5 +1,7 @@
 // ⚠️ 05 v1.0.101 FB-8 / v1.0.103 FB-12: the "Final with {AUTHORITY}" / "Final bill" choice above Paid (desk PayCol,
 // BillScreen, RiderSettle). One button (not available, an older hub) → nothing shown: the close sends no `fiscalize`.
+import type { ReactNode } from 'react';
+import { t } from '../../i18n';
 import type { FinalButton } from './final-choice';
 
 export function FinalChoiceRow({ buttons, chosen, onPick }: { buttons: readonly FinalButton[]; chosen: FinalButton | null; onPick: (fiscalize: boolean) => void }) {
@@ -27,5 +29,15 @@ export function FinalChoiceRow({ buttons, chosen, onPick }: { buttons: readonly 
         );
       })}
     </div>
+  );
+}
+
+/** ⚠️ 05 FB-8 (owner D-12 2026-12-21; QA R3-16): a close button's words with no tax adapter — "Final bill", the old words
+ *  ("print receipt", "Settle · 2 orders") small after it. `main` lets a caller name it before the small part. */
+export function FinalBillLabel({ sub, main }: { sub: string; main?: ReactNode }) {
+  return (
+    <>
+      <span data-final-bill="">{main ?? t('billing.final.bill')}</span> <small className="tk-final__sub" data-final-sub="">{sub}</small>
+    </>
   );
 }

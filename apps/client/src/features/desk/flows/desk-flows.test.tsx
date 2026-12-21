@@ -140,7 +140,7 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     await tap('Exact', '.tk-notes');
     // a method picked (cash) → named
     expect(txt('.dk-pay__f .dk-u2-between > span')).toMatch(/^3 people left · Rs [0-9,]+ by cash$/);
-    expect(txt('.dk-paid')).toBe('Paid · print receipt · Person 1 Enter');
+    expect(txt('.dk-paid')).toBe('Final bill · Person 1 print receipt Enter'); // ⚠️ owner D-12 (R3-16): was 'Paid · print receipt · Person 1 Enter'
     await press('Enter');
     await flush(10);
     expect($$('.dk-pay .dk-person').map((p) => p.querySelector('small')!.textContent)).toEqual(['paid · Cash', 'paying now', 'waiting']);
@@ -161,7 +161,7 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     // the rest at card; "Total" (mixed), Already paid, Left by card; its rows add up (never a desk-summed "Total by card")
     expect($$('.dk-tot__r').map((r) => r.textContent)).toEqual(['ItemsRs 5,710', 'Sales tax · cash 16%Rs 304', 'Sales tax · card 5%Rs 191', 'Rounding+Rs 1', 'TotalRs 6,206', 'Already paid−Rs 2,208', 'Left: cardRs 3,998']);
     for (const k of '73Q06A') await press(k);
-    expect(txt('.dk-paid')).toBe('Paid · print receipt · Person 2 Enter');
+    expect(txt('.dk-paid')).toBe('Final bill · Person 2 print receipt Enter'); // ⚠️ owner D-12 (R3-16)
     await press('Enter');
     await flush(10);
     await press('/');

@@ -124,7 +124,7 @@ async function show(s: ReturnType<typeof setup>, o: { target?: PayTarget; onLate
 
 const billReads = (s: { query: { mock: { calls: unknown[][] } } }) => s.query.mock.calls.filter((c) => c[0] !== '/queries/fiscal-status').length;
 const due = (m: Mounted) => m.container.querySelector('.tk-pay__due .money')?.textContent;
-const paidBtn = (m: Mounted) => m.button('Paid · print receipt');
+const paidBtn = (m: Mounted) => m.button('Final bill') /* ⚠️ owner D-12 (R3-16): was 'Paid · print receipt' */;
 const calls = (s: ReturnType<typeof setup>) => s.command.mock.calls.map((c) => [c[0], c[1]]);
 
 

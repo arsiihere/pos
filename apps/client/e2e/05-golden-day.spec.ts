@@ -2296,7 +2296,7 @@ test('[05 v1.0.67 golden day 29 · SM-3 (system map B2.7)] the customer display 
         await panel.locator('input').last().fill(cardCode());
       }
       await expect.soft(display.locator('.cd-u4-big'), 'SM-3: the total at the method').toHaveText(rs(total), { timeout: 5_000 });
-      await panel.getByRole('button', { name: /^Paid · print receipt/ }).click();
+      await panel.getByRole('button', { name: /^Final bill/ }).click(); // ⚠️ owner D-12 2026-12-21 (QA R3-16): no adapter → 'Final bill' (was 'Paid · print receipt')
       await expect.soft(display.locator('[data-cd-thanks]'), 'SM-3: Thank you').toContainText('Thank you', { timeout: 10_000 });
       await expect.soft(display.locator('[data-cd-thanks]'), 'SM-3: Thank you · the amount').toContainText(rs(total));
       // ⚠️ 05 v1.0.73 QA15-9: the method with the amount ("Thank you · Cash · Rs X", "… · Card · HBL · …")
@@ -2527,7 +2527,7 @@ async function takeawayNaanCash(page: Page): Promise<{ panel: ReturnType<Page['l
   await expect(panel).toBeVisible({ timeout: 15_000 });
   const total = priced(priceOf('Naan'), 500, 'cash').total;
   await panel.getByRole('button', { name: /^Exact/ }).click();
-  await panel.getByRole('button', { name: /^Paid · print receipt/ }).click();
+  await panel.getByRole('button', { name: /^Final bill/ }).click(); // ⚠️ owner D-12 2026-12-21 (QA R3-16): no adapter → 'Final bill' (was 'Paid · print receipt')
   await expect(panel.locator('.tk-pay__done')).toBeVisible({ timeout: 15_000 });
   ledger.invoices.push({ bill: lb.label, by: 'ali', minor: total, at: now(), mode: 'cash' });
   ledger.drawer.ali += total;

@@ -40,9 +40,9 @@ import './styles';
 import './flows/styles';
 import './devices/styles';
 import { itemText } from '../../i18n/line-qty';
-import { finalButtons, fiscalizeField, pickFinal, type FinalOrderType } from '../billing/final-choice';
+import { finalButtons, fiscalizeField, pickFinal, plainFinal, type FinalOrderType } from '../billing/final-choice';
 import { pendingOf, waitFinalPermit } from '../billing/final-permit';
-import { FinalChoiceRow } from '../billing/FinalChoiceRow';
+import { FinalBillLabel, FinalChoiceRow } from '../billing/FinalChoiceRow';
 
 // 05 v1.0.43 DU-1 – DU-14, DU-27 (frames Main = DeskPayCash, DeskHome, DeskBill, DeskPayCash*, DeskPaid, DeskPrintFailed,
 // DeskPayCard, DeskCardBadCode, DeskBlocked, DeskTotalChanged, DeskRush, DeskSearch, DeskSearchPhone,
@@ -734,6 +734,9 @@ export function DeskScreen(p: DeskScreenProps) {
     ...(methodMode === null ? [] : [methodMode.mode_id]),
   ]);
   const finalNow = pickFinal(finals, finalPick);
+  // ⚠️ 05 FB-8 (owner D-12 2026-12-21; QA R3-16): no adapter → Paid says "Final bill", the old words small
+  const plain = plainFinal(finals);
+  const plainPaid = plain ? <FinalBillLabel sub={t('p.done_sub')} /> : undefined;
   const finalRow = <FinalChoiceRow buttons={finals} chosen={finalNow} onPick={setFinalPick} />;
   const finalFoot = (extra: ReactNode) => (
     <>
@@ -1133,10 +1136,21 @@ export function DeskScreen(p: DeskScreenProps) {
   const splitPaid =
     partPaid ??
     (split && personNo !== null ? (
-      <>
-        {dt('pay.paid')} · <DtText k="split.person" v={{ n: <Num>{personNo}</Num> }} />
-      </>
-    ) : undefined);
+      plain ? (
+        <FinalBillLabel
+          main={
+            <>
+              {t('billing.final.bill')} · <DtText k="split.person" v={{ n: <Num>{personNo}</Num> }} />
+            </>
+          }
+          sub={t('p.done_sub')}
+        />
+      ) : (
+        <>
+          {dt('pay.paid')} · <DtText k="split.person" v={{ n: <Num>{personNo}</Num> }} />
+        </>
+      )
+    ) : plainPaid);
 
   // ---- lane U2: Paid today (DB-11), reopen, return (DB-12)
   const refreshPaid = useCallback(async () => {
@@ -2838,6 +2852,7 @@ export function DeskScreen(p: DeskScreenProps) {
         }}
         onPaid={() => void pay()}
         footTop={finalRow}
+        {...(plain ? { paidLabel: <FinalBillLabel sub={t('billing.final.sub_verify')} /> } : {})}
       />
     );
 

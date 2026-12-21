@@ -555,6 +555,8 @@ export interface QrProps {
   sending: boolean;
   onMethod: (m: DeskMethod) => void;
   onWallet: (mode_id: string) => void;
+  /** ⚠️ 05 FB-8 (owner D-12; QA R3-16): no adapter → "Final bill", the rest small */
+  paidLabel?: ReactNode;
   onPaid: () => void;
   /** ⚠️ 05 v1.0.48 QB-1: Paid can't go on (the reason is `err`) */
   locked?: boolean;
@@ -641,7 +643,7 @@ export function PayQr(p: QrProps) {
       foot={
         <>
           {p.footTop}
-          <PaidBtn label={dt('qr.paid')} disabled={p.locked === true || w === null || p.reference.trim() === '' || p.sending} onClick={p.onPaid} />
+          <PaidBtn label={p.paidLabel ?? dt('qr.paid')} disabled={p.locked === true || w === null || p.reference.trim() === '' || p.sending} onClick={p.onPaid} />
         </>
       }
     />

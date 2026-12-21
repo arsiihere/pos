@@ -76,7 +76,7 @@ describe('[02b-TK C3-1] Send & pay / Send · pay later', () => {
     // the cart behind is fresh (the next customer's)
     expect(m.container.querySelectorAll('.cart .ln')).toHaveLength(0);
     m.click(m.button('Exact'));
-    m.click(m.button('Paid · print receipt'));
+    m.click(m.button('Final bill') /* ⚠️ owner D-12 (R3-16): was 'Paid · print receipt' */);
     await flush(8);
     expect(h.commands.map((c) => c.type)).toEqual(['AddPayment', 'CloseSplit']);
     m.click(m.button('Next customer'));

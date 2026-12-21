@@ -31,6 +31,12 @@ export function finalButtons(fc: FinalChoiceView | null | undefined, order_type:
   return [bill(true), pra(false)];
 }
 
+/** ⚠️ 05 FB-8 (owner D-12 2026-12-21; QA R3-16): no tax adapter — the one plain close, whose button says "Final bill"
+ *  (the old words small under it) on every close: the bill screen, the takeaway pay panel, the desk, the rider settle. */
+export function plainFinal(buttons: readonly FinalButton[]): boolean {
+  return buttons.length === 1 && buttons[0]!.fiscalize === undefined;
+}
+
 /** The payload part of a close / settle for a button (no key at all when not available). */
 export function fiscalizeField(b: Pick<FinalButton, 'fiscalize'> | null | undefined): { fiscalize?: boolean } {
   return b === null || b === undefined || b.fiscalize === undefined ? {} : { fiscalize: b.fiscalize };
