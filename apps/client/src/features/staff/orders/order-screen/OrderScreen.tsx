@@ -604,7 +604,11 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   useEffect(() => {
     if (staffId === null || order_type === 'parking') return;
     const sid = staffId;
+    // ⚠️ owner ruling R-3 (QA R3-11): a language switch remounts the shell (StaffApp's key={lang}) on this same route —
+    // that is no leaving: hold nothing, the draft (saved below as not held) opens again in the new language
+    const langAtMount = language();
     return () => {
+      if (language() !== langAtMount) return;
       if (leaving.current || sending.current || !restoredRef.current || cartRef.current.lines.length === 0) return;
       if (window.location.hash.replace(/^#/, '') !== hereRef.current) return;
       if (inflightRef.current !== null) return; // DN-B53: a first Send in flight keeps its own flow
