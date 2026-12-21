@@ -13,7 +13,7 @@
 // and expected cash are columns of the shift statement; expected cash is read for the flag only, never returned.
 // Statements: 5, fixed whatever the number of payments, petty rows or handovers — the shift (1), its takings (1), its
 // petty rows with `bill_texts.paid_to` (1), its handovers (1), ⚠️ 05 v1.0.41 DB-4 / DB-20 its unverified count (1). Names from the directory and the settings (in memory).
-import { DomainError } from '@pos/domain';
+import { DomainError, type ShiftRiderMoney } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -107,7 +107,7 @@ export interface ShiftView {
   drop_prompt: boolean;
   /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 BL-4, H4-m8): this shift's rider money once counted (B23: hidden before the count);
    *  absent without a delivery block in the snapshot, before the count, or when all three are 0 */
-  rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number };
+  rider?: ShiftRiderMoney; // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): + the gross fields
   /** ⚠️ 05 DZ-7 (QA, owner 2026-12-21, D-4 → 12 v1.6 R-2): the delivery charges of the sale invoices paid into this shift
    *  (after discount), for the shift paper's own line; absent before the count (B23) or when none */
   delivery_charge_minor?: number;
@@ -415,15 +415,37 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
 
 // ⚠️ 05 v1.0.102 DZ-5: floats dispatched from this shift, Σ RiderSettled.drawer_delta_minor settled into it and Σ
 // RiderShortRepaid into it — 1 statement, only with a delivery block in the snapshot and after the count (B23).
+// ⚠️ 05 v1.0.103 DZ-8 (owner D-13, QA R3-19 (1)(2)): + the settles' gross money (handed in, change money back, short,
+// extra) and the shorts of this shift's settles lost (approved as a loss, or booked as owed and written off later) —
+// more columns of the same statement (+0).
 const RIDER_OF_SHIFT = `
 SELECT (SELECT COALESCE(SUM(float_minor), 0) FROM delivery_trips WHERE float_shift_id = :s) AS floats_out_minor,
-       (SELECT COALESCE(SUM(drawer_delta_minor), 0) FROM rider_settlements WHERE shift_id = :s) AS cash_back_minor,
-       (SELECT COALESCE(SUM(amount_minor), 0) FROM rider_receivable_moves WHERE kind = 'repaid' AND shift_id = :s) AS short_repaid_minor`;
+       st.cash_back_minor, st.handed_in_minor, st.floats_back_minor, st.short_minor, st.extra_minor,
+       (SELECT COALESCE(SUM(amount_minor), 0) FROM rider_receivable_moves WHERE kind = 'repaid' AND shift_id = :s) AS short_repaid_minor,
+       st.loss_minor + (SELECT COALESCE(SUM(m.amount_minor), 0) FROM rider_receivable_moves m
+          JOIN rider_receivables rv ON rv.receivable_id = m.receivable_id
+          JOIN rider_settlements rs ON rs.settlement_id = rv.settlement_id
+         WHERE m.kind = 'written_off' AND rs.shift_id = :s) AS written_off_minor
+  FROM (SELECT COALESCE(SUM(drawer_delta_minor), 0) AS cash_back_minor, COALESCE(SUM(given_minor), 0) AS handed_in_minor,
+               COALESCE(SUM(float_minor), 0) AS floats_back_minor, COALESCE(SUM(short_minor), 0) AS short_minor,
+               COALESCE(SUM(extra_minor), 0) AS extra_minor,
+               COALESCE(SUM(CASE WHEN booked_as_owed = 0 THEN short_minor ELSE 0 END), 0) AS loss_minor
+          FROM rider_settlements WHERE shift_id = :s) st`;
 
-function riderOf(c: ShiftViewCtx, shift_id: string, counted: boolean): { rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number } } {
+function riderOf(c: ShiftViewCtx, shift_id: string, counted: boolean): { rider?: ShiftRiderMoney } {
   if (c.config?.delivery === undefined || !counted) return {};
-  const r = c.db.prepare(RIDER_OF_SHIFT).get({ s: shift_id }) as { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number }; // +1
-  return r.floats_out_minor === 0 && r.cash_back_minor === 0 && r.short_repaid_minor === 0 ? {} : { rider: r };
+  const r = c.db.prepare(RIDER_OF_SHIFT).get({ s: shift_id }) as Required<ShiftRiderMoney>; // +1
+  const rider: Required<ShiftRiderMoney> = {
+    floats_out_minor: r.floats_out_minor,
+    cash_back_minor: r.cash_back_minor,
+    short_repaid_minor: r.short_repaid_minor,
+    handed_in_minor: r.handed_in_minor,
+    floats_back_minor: r.floats_back_minor,
+    short_minor: r.short_minor,
+    extra_minor: r.extra_minor,
+    written_off_minor: r.written_off_minor,
+  };
+  return Object.values(rider).every((v) => v === 0) ? {} : { rider };
 }
 
 /** ⚠️ 05 v1.0.57 P8: one After close line. */

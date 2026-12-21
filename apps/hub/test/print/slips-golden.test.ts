@@ -457,10 +457,11 @@ const SHIFT_PAPER: ShiftReportDocInput = {
   counted_minor: 790_000,
   variance_minor: 0,
   not_received_minor: 0,
-  rider: { floats_out_minor: 200_000, cash_back_minor: 185_000, short_repaid_minor: 5_000 },
+  // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): gross — 2,850 handed in = 1,000 for bills + 2,000 change money back − 150 short (a loss)
+  rider: { floats_out_minor: 200_000, cash_back_minor: 185_000, short_repaid_minor: 5_000, handed_in_minor: 285_000, floats_back_minor: 200_000, short_minor: 15_000, extra_minor: 0, written_off_minor: 15_000 },
 };
 
-describe('[05 v1.0.102 DZ-4, DZ-5] the day report delivery sections and the shift paper rider rows = the golden renders', () => {
+describe('[05 v1.0.102 DZ-4, DZ-5; 05 v1.0.103 DZ-8] the day report delivery sections and the shift paper rider rows = the golden renders', () => {
   const docCtx = (cols: 32 | 48) => ({ width_cols: cols, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 });
   for (const [cols, mm] of WIDTHS) {
     it(`[DZ-4] day-report-delivery.${mm}`, () => {

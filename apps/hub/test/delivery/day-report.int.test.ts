@@ -183,15 +183,53 @@ describe('[12 test 25 paper part] [05 v1.0.102 DZ-5] the shift paper adds up wit
     const t1 = ulid();
     ok(await dispatch([a.order_id], { trip_id: t1, float_minor: 50_000 }));
     ok(await h.call(dispatcher(), 'MarkDeliveryDelivered', { order_id: a.order_id, trip_id: t1 }));
-    ok(await settle({ order_ids: [a.order_id], trip_ids: [t1], given_minor: due(a.order_id) + 50_000 }));
+    const cod = due(a.order_id);
+    ok(await settle({ order_ids: [a.order_id], trip_ids: [t1], given_minor: cod + 50_000 }));
     const sid = shiftId();
     const expected = db().prepare('SELECT expected_cash_minor FROM shifts WHERE shift_id = ?').pluck().get(sid) as number;
     ok(await h.call(dispatcher(), 'CountShift', { shift_id: sid, counted_minor: expected }));
     const r = await h.query(dispatcher(), 'shift', { shift_id: sid });
     const view = r.body.data as { rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number }; takings: Parameters<typeof shiftCashLines>[0]['takings']; float_minor: number; expected_minor: number | null };
-    expect(view.rider).toEqual({ floats_out_minor: 50_000, cash_back_minor: 50_000, short_repaid_minor: 0 });
+    // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): + the gross fields (handed in = the COD for bills + the change money back)
+    expect(view.rider).toEqual({ floats_out_minor: 50_000, cash_back_minor: 50_000, short_repaid_minor: 0, handed_in_minor: cod + 50_000, floats_back_minor: 50_000, short_minor: 0, extra_minor: 0, written_off_minor: 0 });
     const lines = shiftCashLines({ takings: view.takings, float_minor: view.float_minor, petty_in_minor: 0, petty_out_minor: 0, cash_to_safe_minor: 0, expected_minor: view.expected_minor, rider: view.rider });
     expect(lines.advances_returned_minor).toBe(0);
+  });
+});
+
+describe('[05 v1.0.103 DZ-8; owner D-13; QA R3-19 (1)(2)] the shift view carries the riders\' money gross', () => {
+  it('handed in / change money back / short / extra / written off of the settles into this shift; handed in − for bills = cash back', async () => {
+    await shift();
+    const a = await bag();
+    const t1 = ulid();
+    ok(await dispatch([a.order_id], { trip_id: t1, float_minor: 50_000 }));
+    ok(await h.call(dispatcher(), 'MarkDeliveryDelivered', { order_id: a.order_id, trip_id: t1 }));
+    const cod = due(a.order_id);
+    ok(await settle({ order_ids: [a.order_id], trip_ids: [t1], given_minor: cod + 50_000 }));
+    const sid = shiftId();
+    const day = today();
+    // a short approved as a loss (ST_LOSS) and one booked as owed, then partly written off (ST_OWED) — both settled into
+    // this shift; a write-off of another shift's receivable (ST_ELSE) is not this shift's
+    db().prepare("INSERT INTO rider_settlements (settlement_id, rider_staff_id, shift_id, at, business_date, should_minor, given_minor, float_minor, drawer_delta_minor, short_minor, extra_minor, short_reason_code, approval_alert_id, booked_as_owed) VALUES ('ST_LOSS', 'S_D_RIDER2', ?, ?, ?, 100000, 88000, 20000, 8000, 12000, 0, 'lost', 'AL_L', 0), ('ST_OWED', 'S_D_RIDER2', ?, ?, ?, 50000, 45000, 0, -5000, 5000, 0, 'lost', 'AL_O', 1), ('ST_ELSE', 'S_D_RIDER2', 'SH_OTHER', ?, ?, 10000, 9000, 0, -1000, 1000, 0, 'lost', 'AL_E', 1)").run(sid, day.opened_at, day.business_date, sid, day.opened_at, day.business_date, day.opened_at, day.business_date);
+    db().prepare("INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, written_off_minor, business_date) VALUES ('RC_O', 'S_D_RIDER2', 'ST_OWED', 5000, 0, 2000, ?), ('RC_E', 'S_D_RIDER2', 'ST_ELSE', 1000, 0, 1000, ?)").run(day.business_date, day.business_date);
+    db().prepare("INSERT INTO rider_receivable_moves (move_id, receivable_id, kind, amount_minor, mode_id, shift_id, business_date) VALUES ('MV_O', 'RC_O', 'written_off', 2000, NULL, NULL, ?), ('MV_E', 'RC_E', 'written_off', 1000, NULL, NULL, ?)").run(day.business_date, day.business_date);
+    const expected = db().prepare('SELECT expected_cash_minor FROM shifts WHERE shift_id = ?').pluck().get(sid) as number;
+    ok(await h.call(dispatcher(), 'CountShift', { shift_id: sid, counted_minor: expected }));
+    const r = await h.query(dispatcher(), 'shift', { shift_id: sid });
+    const rider = (r.body.data as { rider?: Record<string, number> }).rider!;
+    expect(rider).toEqual({
+      floats_out_minor: 50_000,
+      cash_back_minor: 50_000 + 8_000 - 5_000,
+      short_repaid_minor: 0,
+      handed_in_minor: cod + 50_000 + 88_000 + 45_000,
+      floats_back_minor: 70_000,
+      short_minor: 17_000,
+      extra_minor: 0,
+      written_off_minor: 12_000 + 2_000,
+    });
+    // for bills (already in Cash taken) = handed in − cash back = Σ (should − float)
+    expect(rider.handed_in_minor! - rider.cash_back_minor!).toBe(cod + 80_000 + 50_000);
+    expect(rider.handed_in_minor).toBe(rider.handed_in_minor! - rider.cash_back_minor! + rider.floats_back_minor! - rider.short_minor! + rider.extra_minor!);
   });
 });
 
