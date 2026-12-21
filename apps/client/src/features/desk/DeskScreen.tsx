@@ -2509,6 +2509,9 @@ export function DeskScreen(p: DeskScreenProps) {
         e.preventDefault();
         return;
       }
+      // ⚠️ 12 v1.6 (QA R3-18): any other sheet or dialog open over the desk (the rider sheet, the settle sheet, …) owns
+      // the keys — never the desk's type-to-search or a hotkey behind it (QA typed "900": "0 FOUND" in the search)
+      if (document.querySelector('[aria-modal="true"]') !== null) return;
       const c = ctxRef.current;
       // ⚠️ 05 v1.0.74 QA16-19: while a bill the cashier opened loads (and through its lock) the keys wait their turn
       const h = typeAhead.current;
