@@ -259,10 +259,50 @@ describe('[12 v1.6 (QA) R3-13 (1); 05 v1.0.102 DZ-5] rider money on the close sc
     m.click(m.button('Yes, close shift'));
     await flush(10);
     const rows = $$('[data-shift-report] .dk-kv').map((d) => d.textContent);
-    expect(rows).toContain('Rider change money out−Rs 5,500');
+    expect(rows).toContain('Change money out−Rs 5,500'); // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): was "Rider change money out"
     expect(rows).toContain('Rider cash backRs 5,380');
     expect(rows.some((r) => (r ?? '').startsWith('Rider short repaid'))).toBe(false);
     expect(rows.some((r) => (r ?? '').startsWith('Advances returned'))).toBe(false);
+  });
+});
+
+describe('[05 v1.0.103 DZ-8; owner D-13 + D-16 2026-12-21; QA R3-19 (1)(2)] the riders\' money gross on the close screen', () => {
+  // the QA shift: riders handed in 1,750 = 870 for bills (in Cash taken) + 1,000 change money back − 120 short (approved as
+  // a loss); 1,000 change money out. Expected cash is the same number as DZ-5's (− 1,000 + 880).
+  const rider = { floats_out_minor: 100_000, cash_back_minor: 88_000, short_repaid_minor: 0, handed_in_minor: 175_000, floats_back_minor: 100_000, short_minor: 12_000, extra_minor: 0, written_off_minor: 12_000 };
+  async function closed(fx: Parameters<typeof createShiftFixture>[0]) {
+    await screen({}, fx);
+    await countFrame();
+    await press('Enter');
+    await flush(6);
+    m.click(m.button('Wrong change given'));
+    m.click(m.button('Yes, close shift'));
+    await flush(10);
+    return $$('[data-shift-report] .dk-kv').map((d) => d.textContent ?? '');
+  }
+
+  it('sum lines Change money out / back, Rider short before Expected; memo lines Riders handed in, For bills, written off after Difference', async () => {
+    const rows = await closed({ rider, expected: 5_493_000 });
+    const at = (r: string) => rows.indexOf(r);
+    expect(at('Change money out−Rs 1,000')).toBeGreaterThan(0);
+    expect(at('Change money backRs 1,000')).toBe(at('Change money out−Rs 1,000') + 1);
+    expect(at('Rider short−Rs 120')).toBe(at('Change money backRs 1,000') + 1);
+    expect(at('Expected cashRs 54,930')).toBe(at('Rider short−Rs 120') + 1); // no Advances returned between: unchanged sum
+    expect(rows.some((r) => r.startsWith('Rider cash back') || r.startsWith('Rider extra') || r.startsWith('Advances returned'))).toBe(false);
+    const diff = rows.findIndex((r) => r.startsWith('Difference'));
+    expect(rows.slice(diff + 1, diff + 4)).toEqual(['Riders handed inRs 1,750', 'For bills, in Cash takenRs 870', 'Rider short written offRs 120']);
+    expect($$('[data-shift-report] [data-memo]').length).toBe(3);
+  });
+
+  it('owner D-16: the shift\'s delivery charges as a memo line; none → no line', async () => {
+    const rows = await closed({ rider, expected: 5_493_000, deliveryCharge: 30_000 });
+    expect($$('[data-shift-report] [data-memo]').map((d) => d.textContent)).toEqual(['Riders handed inRs 1,750', 'For bills, in Cash takenRs 870', 'Rider short written offRs 120', 'Delivery chargesRs 300']);
+    expect(rows.indexOf('Delivery chargesRs 300')).toBeGreaterThan(rows.findIndex((r) => r.startsWith('Difference')));
+  });
+
+  it('no rider money, no delivery charges → no memo lines', async () => {
+    await closed({});
+    expect($$('[data-shift-report] [data-memo]').length).toBe(0);
   });
 });
 

@@ -1,4 +1,4 @@
-import type { AfterPrintAct, BillSummary, DiffReason, MoneyFlag, ReportDeliveryOpen, ReportDocInput, ReturnReason, VoidDisposition } from '@pos/domain';
+import type { AfterPrintAct, BillSummary, DiffReason, MoneyFlag, ReportDeliveryOpen, ReportDocInput, ReturnReason, ShiftRiderMoney, VoidDisposition } from '@pos/domain';
 
 // 05 §6.2 `GET /queries/open-bills?floor_id?` (as the hub's apps/hub/src/billing/queries/open-bills.ts answers it;
 // `state: 'projected'` is a seating / key with no bill row yet, `bill_id: null`).
@@ -534,7 +534,9 @@ export interface ShiftView {
   /** ⚠️ 05 v1.0.50 S5 / v1.0.54 R5-39: this shift's wallet money marked Not received — its own shortage line, never in the cash difference */
   not_received_minor?: number;
   /** ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 QA R3-13): the shift's rider money (the hub's shiftView sends it with a delivery block) */
-  rider?: { floats_out_minor: number; cash_back_minor: number; short_repaid_minor: number };
+  rider?: ShiftRiderMoney; // ⚠️ 05 v1.0.103 DZ-8 (owner D-13): + handed in, change money back, short, extra, written off
+  /** ⚠️ 05 DZ-7 / 12 v1.6 owner D-16: the shift's delivery charges after the count (a memo line on the close screen); absent = none */
+  delivery_charge_minor?: number;
   /** ⚠️ 05 v1.0.41 DB-9 */
   cash_to_safe: ShiftCashToSafe;
   /** ⚠️ 05 v1.0.41 DB-20: this device's drawer is held by another person's open shift (DG-6), else null */

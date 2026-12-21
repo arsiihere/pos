@@ -3525,9 +3525,15 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.sm4.cash_back': "واپس دیا گیا کیش (واپسی)", // ⚠️ 05 v1.0.70
   'desk.sm4.net_cash': "خالص کیش", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "ہر بل: ڈائن اِن، ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے سب بلوں پر سروس چارج لگتا ہے۔", // ⚠️ 05 v1.0.70
-  'desk.sm4.rider_out': 'رائیڈر کو کھلے پیسے', // ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 QA R3-13; no "float" on screen, R5-49)
+  'desk.sm4.rider_out': 'کھلے پیسے دیے', // ⚠️ 05 v1.0.102 DZ-5 (12 v1.6 QA R3-13; no "float" on screen, R5-49)
   'desk.sm4.rider_back': 'رائیڈر سے کیش واپس',
   'desk.sm4.rider_repaid': 'رائیڈر کی کمی ادا',
+  'desk.sm4.rider_floats_back': 'کھلے پیسے واپس', // ⚠️ 05 v1.0.103 DZ-8 (owner D-13, QA R3-19 (1)(2); no "float" on screen, R5-49)
+  'desk.sm4.rider_short': 'رائیڈر کی کمی',
+  'desk.sm4.rider_extra': 'رائیڈر سے زائد',
+  'desk.sm4.riders_handed_in': 'رائیڈرز نے جمع کرائے',
+  'desk.sm4.rider_for_bills': 'بلوں کا کیش، وصول شدہ کیش میں',
+  'desk.sm4.rider_written_off': 'رائیڈر کی کمی معاف',
   'desk.sm4.advances_returned': "واپس آئے ایڈوانس", // ⚠️ 05 v1.0.71
   'desk.sm4.petty_in': 'پیٹی کیش اندر', // ⚠️ 05 v1.0.76 QA17-4
   'desk.sm4.petty_out': 'پیٹی کیش باہر', // ⚠️ 05 v1.0.76 QA17-4
