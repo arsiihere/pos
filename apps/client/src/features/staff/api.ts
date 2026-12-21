@@ -68,6 +68,8 @@ export type Resolution = (
 
 export interface SessionInfo {
   permissions: Record<string, Resolution>;
+  /** §6.7: the session's person (the hub sends it; ⚠️ 12 v1.6 D-21 checks a reload's hand-over against it) */
+  staff?: { staff_id: string } | null | undefined;
   /** 05a §6.7: this device's profile (`access`, `screens`); absent on a hub that does not send it yet */
   device?: { device_id: string; screens: string[]; access: 'everyone' | 'listed'; point_id: string | null } | undefined;
 }

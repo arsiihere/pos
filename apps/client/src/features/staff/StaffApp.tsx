@@ -69,7 +69,9 @@ import { PHONE_QUERY, PORTRAIT_QUERY } from './shell/layout';
 import { StartDayButton } from './orders/order-screen/DayNotStarted';
 import { fallbackScreens, fillsContext, homeOf, landingOf, rememberTab, SCREEN_ROUTE, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
 import { handleBack, screenBackStep } from '../native/back-key';
-import { consumeFocus, matchStaffRoute, routePath, withoutFocus } from './shell/routes';
+import { consumeFocus, matchStaffRoute, orderHref, routePath, withoutFocus } from './shell/routes';
+import { heldDineHref } from './orders/order-screen/held-list';
+import type { Draft } from './orders/contracts';
 import { isSlotRoute, RouteSlot } from './shell/slots';
 import { NotAllowed } from './shell/NotAllowed';
 import { createToastBus, ToastView } from './shell/toast';
@@ -156,10 +158,31 @@ const KEPT_SESSION_KEY = 'pos-staff-session';
 function keptSession(): SignedIn | null {
   try {
     const v = JSON.parse(storageGet('session', KEPT_SESSION_KEY) ?? 'null') as Partial<SignedIn> | null;
-    return v !== null && typeof v.session_token === 'string' && typeof v.staff_id === 'string' && typeof v.display_name === 'string' && typeof v.session_id === 'string' && Array.isArray(v.role_ids) && typeof v.idle_ttl_ms === 'number' ? (v as SignedIn) : null;
+    return v !== null && signedInShape(v) ? (v as SignedIn) : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * ⚠️ 12 v1.6 (QA, owner D-21 2026-12-21 18:47; QA R3-22 attempt 3), an exception to 05b §2 / 00 HPA §8.1 / 05 QA6-32 for
+ * one reload: right before a D-18 reload (the self-reload onto a new build, or the banner's Reload) a signed-in kiosk,
+ * desk, tablet or Pass page hands its sign-in to the next load — this tab's sessionStorage, read and removed at the next
+ * page start, used only within RELOAD_HANDOVER_MS, on this device, and once the hub's session read names the same staff.
+ */
+const RELOAD_HANDOVER_KEY = 'pos-staff-reload-handover';
+const RELOAD_HANDOVER_MS = 60_000;
+type ReloadHandover = SignedIn & { device_id: string; expires_at: number };
+function readHandover(): ReloadHandover | null {
+  try {
+    const v = JSON.parse(storageGet('session', RELOAD_HANDOVER_KEY) ?? 'null') as Partial<ReloadHandover> | null;
+    return v !== null && typeof v.device_id === 'string' && typeof v.expires_at === 'number' && signedInShape(v) ? (v as ReloadHandover) : null;
+  } catch {
+    return null;
+  }
+}
+function signedInShape(v: Partial<SignedIn>): boolean {
+  return typeof v.session_token === 'string' && typeof v.staff_id === 'string' && typeof v.display_name === 'string' && typeof v.session_id === 'string' && Array.isArray(v.role_ids) && typeof v.idle_ttl_ms === 'number';
 }
 
 function storageGet(kind: 'local' | 'session', key: string): string | null {
@@ -332,6 +355,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // 05b M-14 / M-18
   const reloadRef = useRef(reloadPage);
   reloadRef.current = reloadPage;
+  // ⚠️ 12 v1.6 D-21: writes the one-time hand-over (set below, where the session is known)
+  const handOverRef = useRef<() => void>(() => {});
   // ⚠️ 12 v1.6 (QA, owner D-18 2026-12-21; QA R3-22 MAJOR), was 05b M-13 (tablets only): every /staff/ page compares its
   // build (the pos-staff-build meta) with the hub's staff_build — at load, on each socket (re)connect, after each sign-in
   // and every 10 min. A new build: the page reloads itself at a safe moment (no open sheet / dialog, an empty cart);
@@ -341,7 +366,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       pageBuild,
       readHubBuild: () => readHubBuild(fetch ?? ((input: string) => window.fetch(input))),
       safe: () => !dialogOpen() && !anyBusy(),
-      reload: () => reloadRef.current(),
+      reload: () => {
+        handOverRef.current(); // ⚠️ 12 v1.6 D-21: the D-18 reload (self or the banner's Reload) keeps the sign-in
+        reloadRef.current();
+      },
       timers: nativeTimers,
     }),
   );
@@ -397,7 +425,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       window.removeEventListener('hashchange', acted);
     };
   }, []);
-  const [restoring, setRestoring] = useState(() => keepSession && keptSession() !== null);
+  // ⚠️ 12 v1.6 D-21: a D-18 reload's hand-over is checked the same way (not on a phone: it keeps its own sign-in)
+  const [restoring, setRestoring] = useState(() => (keepSession ? keptSession() !== null : readHandover() !== null));
   const restoreStarted = useRef(false);
   // 02 shell services (W0.6)
   const liveBus = useMemo(() => createLiveBus(), []);
@@ -796,9 +825,27 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // ⚠️ 02b v1.0.62 DN-B83 (QA25T-2 MAJOR): a kill or a restart runs no unmount — when the page starts, every draft this
   // device left (neither held nor a first Send in flight) is held, so the floor, Held and Open orders show it
   const leftHeld = useRef<Promise<number> | null>(null);
+  // ⚠️ 12 v1.6 (owner D-21 side 1, DN-74): the drafts this page's start held, by person — one reopens at their next sign-in
+  const reloadHeld = useRef(new Map<string, Set<string>>());
   useEffect(() => {
-    leftHeld.current ??= holdLeftDrafts(drafts, device.id);
+    leftHeld.current ??= holdLeftDrafts(drafts, device.id, (held) => {
+      for (const d of held) reloadHeld.current.set(d.staff_id, (reloadHeld.current.get(d.staff_id) ?? new Set()).add(d.draft_id));
+    });
   }, [drafts, device.id]);
+
+  /** D-21 side 1 (DN-74): out of Held and onto its order screen (as Held's Resume); false when none is left to reopen */
+  const reopenHeld = async (mine: readonly Draft[], ids: ReadonlySet<string>): Promise<boolean> => {
+    const d = mine.filter((x) => x.held && ids.has(x.draft_id)).sort((a, b) => b.updated_at - a.updated_at)[0];
+    if (d === undefined) return false;
+    const gen = sessionGen.current;
+    const ok = await drafts.put({ ...d, held: false }).then(
+      () => true,
+      () => false,
+    );
+    if (!ok || gen !== sessionGen.current) return gen !== sessionGen.current;
+    navigate(d.order_type === 'dine_in' ? heldDineHref(d) : orderHref(d.order_type, d.draft_id));
+    return true;
+  };
 
   const signedIn = async (who: SignedIn) => {
     lastSignIn.current = who;
@@ -833,10 +880,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // DN-74: the sign-in finished — what the person does from here counts as acting
     actedRef.current = false;
     setKeptUnsent(null);
-    const keptRead = (leftHeld.current ?? Promise.resolve(0))
-      .then(() => drafts.list(device.id, who.staff_id))
-      .then(keptUnsentOf)
-      .catch(() => null);
+    const mineRead = (leftHeld.current ?? Promise.resolve(0)).then(() => drafts.list(device.id, who.staff_id)).catch(() => [] as Draft[]);
+    const keptRead = mineRead.then(keptUnsentOf).catch(() => null);
+    // D-21 side 1: this person's next sign-in takes their page-start held drafts (one reopen, newest first)
+    const heldAtStart = reloadHeld.current.get(who.staff_id) ?? new Set<string>();
+    reloadHeld.current.delete(who.staff_id);
     const [info, time] = await Promise.all([api.session(), api.hubTime(), shellConfig.refresh()]);
     if (gen !== sessionGen.current) return;
     // S47: re-sync the hub clock from branch-config hub_time (the page's clock is from when it loaded)
@@ -851,6 +899,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         if (!(now.name === 'order' && now.order_type === 'dine_in' && now.id === step.kept.table_id)) navigate(step.kept.href);
       } else if (step?.kind === 'stay') {
         setKeptUnsent(step.kept);
+      } else if (!keepFocus && !actedRef.current && (await reopenHeld(await mineRead, heldAtStart))) {
+        // D-21 side 1 (DN-74): a cart the page's start held reopened (no tap, key or navigation since the sign-in)
       } else if (!keepFocus) {
         const profile = info.data.device;
         if (profile === undefined || profile === null) {
@@ -917,11 +967,34 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     if (meRef.current !== null) setEndedByHub(true);
     signOut(false);
   };
+  // ⚠️ 12 v1.6 D-21: the hand-over of this page's sign-in, written only by the D-18 reload (the version watch's reload);
+  // nobody signed in, Switch user under way, or a phone (its own kept sign-in) → nothing
+  handOverRef.current = () => {
+    const who = lastSignIn.current;
+    if (keepSession || switching || who === null || api.sessionToken() !== who.session_token) return;
+    storageSet('session', RELOAD_HANDOVER_KEY, JSON.stringify({ ...who, device_id: device.id, expires_at: clockRef.current.nowMs() + RELOAD_HANDOVER_MS }));
+  };
   // ⚠️ 05 v1.0.50 QD-13 (R3-35): a page load on a phone with a kept sign-in — the hub's session read confirms it
   // (then the sign-in runs as usual) or refuses it (the sign-in screen, the kept one cleared)
   useEffect(() => {
     if (!restoring || restoreStarted.current) return;
     restoreStarted.current = true;
+    if (!keepSession) {
+      // ⚠️ 12 v1.6 D-21: one load only — removed before anything is asked; this device, not expired, the same staff
+      const handover = readHandover();
+      storageSet('session', RELOAD_HANDOVER_KEY, null);
+      if (handover === null || handover.device_id !== device.id || handover.expires_at <= clockRef.current.nowMs()) return setRestoring(false);
+      const who: SignedIn = { session_token: handover.session_token, session_id: handover.session_id, staff_id: handover.staff_id, display_name: handover.display_name, role_ids: handover.role_ids, idle_ttl_ms: handover.idle_ttl_ms };
+      api.restore({ token: who.session_token, staffId: who.staff_id });
+      void api.session().then((info) => {
+        if (info.ok && info.data.staff?.staff_id === who.staff_id) void signedIn(who).finally(() => setRestoring(false));
+        else {
+          api.drop();
+          setRestoring(false);
+        }
+      });
+      return;
+    }
     const kept = keptSession();
     if (kept === null) return setRestoring(false);
     api.restore({ token: kept.session_token, staffId: kept.staff_id });
