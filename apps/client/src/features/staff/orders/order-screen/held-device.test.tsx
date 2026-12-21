@@ -122,6 +122,8 @@ describe('[02b-TK C2-5] held drafts per device', () => {
     await flush();
     m.click(m.button('Discard', m.container.querySelector('.ql')!));
     await flush();
+    m.click(m.button('Throw away', m.container.querySelector('[data-held-discard-ask]')!)); // ⚠️ R-5: confirm first
+    await flush();
     expect(m.container.querySelectorAll('.ql')).toHaveLength(1);
     expect((await drafts.listDevice!('DV1')).map((d) => d.draft_id).sort()).toEqual(['MINE', 'ZAIN_TABLE']);
     m.unmount();
@@ -144,6 +146,12 @@ describe('[02b-TK C2-5] held drafts per device', () => {
     expect(rows[0]!.querySelector('.tk-held__trash')!.getAttribute('aria-label')).toBe('Throw away · Usman');
     expect(drawer.textContent).toContain('Held orders are not in the kitchen. Resume one to send it.');
     m.click(rows[0]!.querySelector<HTMLButtonElement>('.tk-held__trash')!);
+    await flush();
+    // ⚠️ R-5 (owner, QA R3-12): the trash asks first — nothing is thrown away until it is confirmed
+    const ask = document.body.querySelector<HTMLElement>('[data-held-discard-ask]');
+    expect(ask?.textContent).toContain('Throw away this held order?');
+    expect(drawer.querySelectorAll('.tk-held__row')).toHaveLength(2);
+    m.click([...ask!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Throw away')!);
     await flush();
     expect(drawer.querySelectorAll('.tk-held__row')).toHaveLength(1);
     m.click(m.container.querySelector<HTMLButtonElement>('.tk-held .tk-x')!);

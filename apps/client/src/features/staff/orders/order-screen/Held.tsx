@@ -19,6 +19,7 @@ import { hideName, hidePhone } from '../takeaway/mask';
 import { TakeawayHome } from '../takeaway/TakeawayHome';
 import { TkIco } from '../takeaway/icons';
 import { Ico } from '../../../alerts/ui';
+import { ConfirmDialog } from '../../../../components/Dialog';
 import type { Cart } from './cart';
 import { RefusedRound, useRefusedRounds } from '../queue/QueuedPaidNotice';
 import { chargeOf } from '../delivery/shared/intake-model';
@@ -174,10 +175,30 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
     // current order or Back, never a dead end (⚠️ 02a v1.1.33 DN-102: `heldDineHref`, with Open orders)
     navigate(d.order_type === 'dine_in' ? heldDineHref(d) : orderHref(d.order_type, d.draft_id));
   };
-  const discard = async (d: Draft) => {
+  const discardNow = async (d: Draft) => {
     await drafts.remove(d.draft_id).catch(() => undefined);
     setList((l) => (l ?? []).filter((x) => x.draft_id !== d.draft_id));
   };
+  // ⚠️ R-5 (owner ruling, QA R3-12): throwing a held order away asks first (it was never sent; there is no undo)
+  const [asking, setAsking] = useState<Draft | null>(null);
+  const discard = async (d: Draft) => setAsking(d);
+  const ask =
+    asking === null ? null : (
+      <div data-held-discard-ask={asking.draft_id}>
+        <ConfirmDialog
+          title={t('held.discard_ask.title')}
+          body={fill(t('held.discard_ask.body'), { items: heldSummary(config, config === null ? null : toCart(asking.cart, newUlid)) })}
+          confirmLabel={t('h.discard')}
+          tone="danger"
+          onCancel={() => setAsking(null)}
+          onConfirm={() => {
+            const d = asking;
+            setAsking(null);
+            void discardNow(d);
+          }}
+        />
+      </div>
+    );
   const rows = list ?? [];
   // ⚠️ 02b QA19-33: a refused queued round waits here too (its card: Start a new bill / Seat again / Discard)
   const refused = useRefusedRounds();
@@ -253,6 +274,7 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
             </div>
           </div>
         </section>
+        {ask}
       </>
     );
   }
@@ -320,6 +342,7 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
           );
         })}
       </div>
+      {ask}
     </section>
   );
 }

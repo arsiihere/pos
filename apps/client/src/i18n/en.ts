@@ -2612,6 +2612,8 @@ export const en = {
   'held.title': 'Held on this screen',
   'held.only_you': "Only {name} sees these. They don't keep the table locked.",
   'held.resume': 'Resume',
+  'held.discard_ask.title': 'Throw away this held order?', // ⚠️ R-5 (owner; QA R3-12)
+  'held.discard_ask.body': "{items}. It was never sent to the kitchen, and it can't be brought back.",
   'held.discard': 'Discard',
   'zone.title': 'Zone stock',
   'zone.warn_at': 'warn at {n}',

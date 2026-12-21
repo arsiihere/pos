@@ -2460,6 +2460,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'draft.kept_since': '{time} سے اس اسکرین پر رکھا ہے',
   'held.title': 'اس اسکرین پر ہولڈ',
   'held.resume': 'جاری رکھیں',
+  'held.discard_ask.title': 'یہ رکا ہوا آرڈر پھینک دیں؟', // ⚠️ R-5 (owner; QA R3-12)
+  'held.discard_ask.body': "{items}۔ یہ کچن میں نہیں گیا، اور واپس نہیں آ سکے گا۔",
   'held.discard': 'ختم کریں',
   'queue.in_log': 'نہیں گیا — قطار کا لاگ دیکھیں',
   'queue.title': 'نہیں گیا',

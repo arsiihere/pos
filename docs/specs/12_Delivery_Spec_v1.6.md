@@ -297,6 +297,8 @@ Tax follows each line's class (items and the charge item's). **Service charge on
 
 > ⚠️ v1.6 (QA, owner 2026-12-21, D-2 → R3-02): the owner view's order-type split gains a **Delivery** row: 07 `sums.money.order_type.delivery?` (sales − credits, bills; optional — a doc built before it reads Rs 0), so Dine in + Takeaway + Parking + Delivery = Sales. `OwnerDaySchemaV1` and its pinned shape change in place under 07's pre-release clause, as FB-O1 did: **deploy the cloud before hubs that write it**. Home and Sales show the row (hidden at Rs 0, Q07-73). This replaces R3-02's "in no order-type row".
 
+> ⚠️ v1.6 (QA, owner ruling R-5 → R3-12 (3)): throwing a held order away (the Held drawer's trash, the Held list's Discard) asks first — "Throw away this held order?" with its items; Cancel keeps it. Client only (02b §8 Held).
+
 ### 4.3a Design-round rows (⚠️ v1.5, owner 2026-12-20, 12-Q40) — build tasks 11a (hub) and 11b (client)
 
 | Row | Spec (§) | Change |
