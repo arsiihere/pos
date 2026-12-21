@@ -148,6 +148,52 @@ describe('[12 v1.4 Q2, S-3; test 35] rider-cash', () => {
     expect(q('S_NOBODY').body.data.riders).toEqual([]);
   });
 
+  // ⚠️ 12 v1.6 (owner D-17 → R3-09 (2)): what became of today's short — owed / written_off / loss; absent when the
+  // settles differ or the short was fully repaid; no extra statement
+  it('[D-17] short_today_outcome: loss, owed (also after a part write-off), written_off; absent when mixed or repaid', async () => {
+    const date = engine().business_day!.business_date;
+    let n = 0;
+    const settle = (rider: string, short_minor: number): string => {
+      const settlement_id = `STO${++n}`;
+      appendDelivery('RiderSettled', settlement_id, {
+        settlement_id, rider_staff_id: rider, shift_id: 'SH_X', order_ids: [], trip_ids: [], should_minor: 20_000, given_minor: 20_000 - short_minor, float_minor: 0,
+        drawer_delta_minor: -short_minor, short_minor, extra_minor: 0, short_reason_code: 'lost', has_note: false, approval_alert_id: `ALO${n}`, business_date: date,
+      });
+      return settlement_id;
+    };
+    const book = (rider: string, settlement_id: string, amount_minor: number): string => {
+      const receivable_id = `RCV_${settlement_id}`;
+      appendDelivery('RiderShortBooked', receivable_id, { receivable_id, settlement_id, rider_staff_id: rider, shift_id: 'SH_X', amount_minor, alert_id: `ALB_${settlement_id}`, business_date: date });
+      return receivable_id;
+    };
+    const writeOff = (rider: string, receivable_id: string, amount_minor: number) =>
+      appendDelivery('RiderShortWrittenOff', receivable_id, { receivable_id, write_off_id: ulid(), rider_staff_id: rider, amount_minor, reason_code: 'unrecoverable', has_note: false, business_date: date });
+    const repay = (rider: string, receivable_id: string, amount_minor: number) =>
+      appendDelivery('RiderShortRepaid', receivable_id, { receivable_id, repayment_id: ulid(), rider_staff_id: rider, amount_minor, mode_id: 'cash', shift_id: 'SH_X', business_date: date });
+
+    settle('S_LOSS', 1_000);
+    book('S_OWED', settle('S_OWED', 12_000), 12_000);
+    writeOff('S_PART', book('S_PART', settle('S_PART', 12_000), 12_000), 5_000);
+    writeOff('S_WOFF', book('S_WOFF', settle('S_WOFF', 12_000), 12_000), 12_000);
+    repay('S_PAID', book('S_PAID', settle('S_PAID', 12_000), 12_000), 12_000);
+    settle('S_MIX', 1_000);
+    book('S_MIX', settle('S_MIX', 2_000), 2_000);
+
+    const { body, statements } = q();
+    expect(statements).toBe(3); // keys, floats, money: no key, so no keyCashDue / closeBlockers; the field adds none
+    const of = (id: string) => body.data.riders.find((x) => x.staff_id === id)!;
+    expect(of('S_LOSS')).toMatchObject({ short_today_minor: 1_000, short_today_outcome: 'loss' });
+    expect(of('S_OWED')).toMatchObject({ short_today_minor: 12_000, short_today_outcome: 'owed' });
+    expect(of('S_OWED').receivables).toEqual([{ receivable_id: 'RCV_STO2', open_minor: 12_000, business_date: date }]);
+    expect(of('S_PART')).toMatchObject({ short_today_minor: 12_000, short_today_outcome: 'owed' });
+    expect(of('S_WOFF')).toMatchObject({ short_today_minor: 12_000, short_today_outcome: 'written_off' });
+    expect(of('S_WOFF').receivables).toEqual([]);
+    expect(of('S_PAID').short_today_minor).toBe(12_000);
+    expect(of('S_PAID')).not.toHaveProperty('short_today_outcome');
+    expect(of('S_MIX').short_today_minor).toBe(3_000);
+    expect(of('S_MIX')).not.toHaveProperty('short_today_outcome');
+  });
+
   it('settle-rider-cash only: a taker without it → 403; with it → 200', async () => {
     const taker = signInOn(h.hub, 'S_D_TAKE', deskDevice()) as unknown as Who;
     expect((await h.query(taker, 'rider-cash', {})).status).toBe(403);

@@ -2,7 +2,7 @@
 // session-bound). Per rider with something to settle: his OUT / DELIVERED keys (≤ 60 in all) with bill id, token,
 // state, door prices per accepted method (the rider slip's, R-6 / S-12 filter), area, paid, cash due, delivered at and
 // the 05 close blocker; his came-back keys; his open floats; should-bring (Σ cash due of his unpaid OUT / DELIVERED keys
-// + Σ open floats); his short today and open receivables. Optional `rider_staff_id` narrows to one rider. No address
+// + Σ open floats); his short today (⚠️ 12 v1.6 D-17: with its outcome) and open receivables. Optional `rider_staff_id` narrows to one rider. No address
 // or phone. Statements: **5** — keys (with came-back) 1; BL-0 `keyCashDue` 1 (its pricing read cached); BL-0
 // `closeBlockers` 1; open floats 1; open receivables ∪ today's Σ short 1. Names from the directory (memory).
 import { DomainError } from '@pos/domain';
@@ -32,14 +32,26 @@ SELECT k.bill_key, k.root_order_id, k.state, k.area_name, k.rider_staff_id, k.di
 const FLOATS = `SELECT trip_id, rider_staff_id, float_minor, dispatched_at FROM delivery_trips
  WHERE float_minor > 0 AND float_settlement_id IS NULL AND (@rider IS NULL OR rider_staff_id = @rider) ORDER BY dispatched_at, trip_id`;
 
-// 5: open receivables and today's Σ short per rider (index rider_settlements_day)
+// 5: open receivables and today's Σ short per rider (index rider_settlements_day); ⚠️ 12 v1.6 (owner D-17 → R3-09 (2)):
+// with what became of today's short — `loss` (not booked), `owed` (its receivable open), `written_off` (closed with a
+// write-off in it), `repaid` (closed by repayments only, never sent); one outcome when every settle agrees, else NULL
 const MONEY = `
-SELECT 'r' AS kind, rider_staff_id, receivable_id, amount_minor - repaid_minor - written_off_minor AS minor, business_date
+SELECT 'r' AS kind, rider_staff_id, receivable_id, amount_minor - repaid_minor - written_off_minor AS minor, business_date, NULL AS outcome
   FROM rider_receivables WHERE repaid_minor + written_off_minor < amount_minor AND (@rider IS NULL OR rider_staff_id = @rider)
 UNION ALL
-SELECT 's', rider_staff_id, NULL, SUM(short_minor), business_date
-  FROM rider_settlements WHERE business_date = @today AND short_minor > 0 AND (@rider IS NULL OR rider_staff_id = @rider) GROUP BY rider_staff_id
+SELECT 's', rider_staff_id, NULL, SUM(short_minor), business_date, CASE WHEN MIN(outcome) = MAX(outcome) AND COUNT(outcome) = COUNT(*) THEN MIN(outcome) END
+  FROM (SELECT s.rider_staff_id, s.short_minor, s.business_date,
+               CASE WHEN s.booked_as_owed = 0 THEN 'loss'
+                    WHEN v.repaid_minor + v.written_off_minor < v.amount_minor THEN 'owed'
+                    WHEN v.written_off_minor > 0 THEN 'written_off'
+                    WHEN v.receivable_id IS NOT NULL THEN 'repaid' END AS outcome
+          FROM rider_settlements s LEFT JOIN rider_receivables v ON v.settlement_id = s.settlement_id
+         WHERE s.business_date = @today AND s.short_minor > 0 AND (@rider IS NULL OR s.rider_staff_id = @rider))
+ GROUP BY rider_staff_id
 ORDER BY 2, 5, 3`;
+
+export type ShortTodayOutcome = 'owed' | 'written_off' | 'loss';
+const OUTCOMES: ReadonlySet<string> = new Set<ShortTodayOutcome>(['owed', 'written_off', 'loss']);
 
 interface KeyRow {
   bill_key: string;
@@ -78,6 +90,8 @@ export interface RiderCashRider {
   floats: Array<{ trip_id: string; float_minor: number; dispatched_at: number }>;
   should_bring_minor: number;
   short_today_minor: number;
+  /** ⚠️ 12 v1.6 D-17: what became of today's short; absent when the settles differ or it was repaid */
+  short_today_outcome?: ShortTodayOutcome;
   receivables: Array<{ receivable_id: string; open_minor: number; business_date: string }>;
 }
 
@@ -102,7 +116,7 @@ export function riderCash(
   const dues = keyCashDue(db, open.map((k) => k.bill_key)); // 1 (0 with none)
   const blockers = closeBlockers(db, unpaid, { device_id: ctx.device_id, now: ctx.now, buyer_keys: [] }); // 1 (0 with none)
   const floats = db.prepare(FLOATS).all({ rider }) as Array<{ trip_id: string; rider_staff_id: string; float_minor: number; dispatched_at: number }>; // 1
-  const money = db.prepare(MONEY).all({ rider, today }) as Array<{ kind: 'r' | 's'; rider_staff_id: string; receivable_id: string | null; minor: number; business_date: string }>; // 1
+  const money = db.prepare(MONEY).all({ rider, today }) as Array<{ kind: 'r' | 's'; rider_staff_id: string; receivable_id: string | null; minor: number; business_date: string; outcome: string | null }>; // 1
 
   const config = branchConfig();
   const modes = config === null ? [] : doorModes(hubBilling(config), ctx.now);
@@ -156,7 +170,10 @@ export function riderCash(
   }
   for (const m of money) {
     const r = riderOf(m.rider_staff_id);
-    if (m.kind === 's') r.short_today_minor = m.minor;
+    if (m.kind === 's') {
+      r.short_today_minor = m.minor;
+      if (m.outcome !== null && OUTCOMES.has(m.outcome)) r.short_today_outcome = m.outcome as ShortTodayOutcome;
+    }
     else r.receivables.push({ receivable_id: m.receivable_id!, open_minor: m.minor, business_date: m.business_date });
   }
   const riders = [...byRider.values()].filter((r) => r.deliveries.length + r.came_back.length + r.floats.length + r.receivables.length > 0 || r.short_today_minor > 0);
