@@ -151,7 +151,8 @@ async function outKey(): Promise<{ order_id: string; trip_id: string }> {
 }
 
 describe('[12 v1.5 §6.1, R-8, test 32] handler statements of every 12 command (review F-3)', () => {
-  it('#2 = 9 + 2n at n = 1 / 3 / 10 (no came-back COD key; printer paired); #3 1; #4 2 with a note; #5 5 (typed address + landmark); #6 3; #7 8 (3 + the 01d raise); #9 2; #10 2 with a note; #12 1; #13 9 (an unsent unpaid key, printer paired); #14 3 (no permit); #15 in 1, out 2', async () => {
+  // ⚠️ Changed by 12 v1.7 DB-1: + 6 per unpaid key for its delivery bill (bill head 1, check-bill reads 3, job 2)
+  it('#2 = 9 + 8n at n = 1 / 3 / 10 (no came-back COD key; printer paired; 2n slips + 6n delivery bills); #3 1; #4 2 with a note; #5 5 (typed address + landmark); #6 3; #7 8 (3 + the 01d raise); #9 2; #10 2 with a note; #12 1; #13 15 (an unsent unpaid key, printer paired: 9 + its delivery bill 6); #14 3 (no permit); #15 in 1, out 2', async () => {
     printer();
     const out: Record<string, number | undefined> = {};
     // the meters wrap each handler; a fresh hub per test drops them
@@ -207,9 +208,9 @@ describe('[12 v1.5 §6.1, R-8, test 32] handler statements of every 12 command (
     out['#10 note'] = m10.handler;
     // ⚠️ 12 v1.5 §6.1 "Statements" (review F-3, developer 2026-12-20): the measured handler statements, pinned
     expect(out).toEqual({
-      '#2 n=1': 11,
-      '#2 n=3': 15,
-      '#2 n=10': 29,
+      '#2 n=1': 17,
+      '#2 n=3': 33,
+      '#2 n=10': 89,
       '#3': 1,
       '#4 note': 2,
       '#5 typed+landmark': 5, // ⚠️ step-8 F-m15 (fixa a9e162b8): texts in 2 statements
@@ -218,7 +219,7 @@ describe('[12 v1.5 §6.1, R-8, test 32] handler statements of every 12 command (
       '#9': 2,
       '#10 note': 2,
       '#12': 1,
-      '#13': 9,
+      '#13': 15,
       '#14': 3,
       '#15 in': 1,
       '#15 out': 2,

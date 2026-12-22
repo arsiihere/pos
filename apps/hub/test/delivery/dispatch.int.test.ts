@@ -286,6 +286,48 @@ describe('[12 R-6, 03c P-1] the rider slip', () => {
     expect(sb.text).not.toContain('COLLECT');
   });
 
+  // ⚠️ 12 v1.7 DB-1 (test 83; owner 2026-12-22): the delivery bill — the COD key's check bill with the delivery block
+  it('[12 v1.7 DB-1, test 83] an unpaid key gets a Delivery bill after its rider slip on the same printer; a paid key none; a reprint prints it again', async () => {
+    printer('device', dispatcher().deviceId);
+    const a = await placed();
+    const b = await placed();
+    ready(a.order_id);
+    ready(b.order_id);
+    db().prepare('UPDATE delivery_orders SET billed = 1 WHERE bill_key = ?').run(`delivery:${b.order_id}`);
+    ok(await dispatch([a.order_id, b.order_id]));
+    const jobs = () =>
+      (db().prepare("SELECT order_id, printer_id, json_extract(payload, '$.kind_label') AS label, payload FROM print_jobs WHERE kind = 'document' AND json_extract(payload, '$.kind_label') IN ('Rider slip', 'Delivery bill') ORDER BY created_at, rowid").all() as Array<{ order_id: string | null; printer_id: string; label: string; payload: string }>).map((j) => ({
+        order_id: j.order_id,
+        printer_id: j.printer_id,
+        label: j.label,
+        text: (JSON.parse(j.payload) as { doc: { blocks: Array<{ text?: string; qr?: string }> } }).doc.blocks.map((x) => x.text ?? (x.qr === undefined ? '' : `QR ${x.qr}`)).join('\n'),
+      }));
+    const all = jobs();
+    expect(all.map((j) => [j.order_id, j.label])).toEqual([
+      [a.order_id, 'Rider slip'],
+      [a.order_id, 'Delivery bill'],
+      [b.order_id, 'Rider slip'],
+    ]);
+    const bill = all[1]!;
+    expect(bill.printer_id).toBe('PR1');
+    expect(bill.text).toContain('DELIVERY BILL - NOT A RECEIPT');
+    expect(bill.text).toMatch(/DELIVERY D\d+/);
+    expect(bill.text).toContain('Ahmed Raza');
+    expect(bill.text).toContain('House 5');
+    expect(bill.text).toContain('Phone: 03001234567');
+    expect(bill.text).toContain('Rider S_D_RIDER - bag 1 of 2');
+    expect(bill.text).toContain('Naan');
+    expect(bill.text).toContain('Delivery charge');
+    expect(bill.text).toMatch(/^CASH +Rs 130$/m);
+    expect(bill.text).not.toMatch(/card/i);
+    expect(bill.text).not.toContain('QR ');
+    expect(bill.text).toContain('Pay the rider. Receipt is made when you pay.');
+    ok(await h.call(dispatcher(), 'ReprintRiderSlip', { order_id: a.order_id, reprint_id: ulid() }));
+    const again = jobs().slice(3);
+    expect(again.map((j) => j.label)).toEqual(['Rider slip', 'Delivery bill']);
+    expect(again[1]!.text).toContain('** REPRINT **');
+  });
+
   it('an archived printer → no job, printed false', async () => {
     printer('default', '');
     db().prepare("UPDATE printers SET archived_at = 1 WHERE printer_id = 'PR1'").run();

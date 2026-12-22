@@ -284,6 +284,59 @@ describe('[05 v1.0.41 DB-17; 03c v1.0.17 SL-6] check bill = the golden render', 
   }
 });
 
+// ⚠️ 12 v1.7 DB-1 (test 82; owner 2026-12-22): the delivery bill — the check bill of a COD key with the delivery block
+// (name, by-time, address, landmark, phone, rider and bag, note), door methods only (no card), the tender's change, no QR
+describe('[12 v1.7 DB-1] delivery bill = the golden render', () => {
+  const input = (): CheckBillDocInput => ({
+    identifier: 'DELIVERY D12',
+    who: null,
+    printed_at: at(14, 30),
+    lines: [
+      { name: 'Chicken Biryani', units: 2, unit_price_minor: 55_000, amount_minor: 110_000 },
+      { name: 'Zarda', units: 1, unit_price_minor: 15_000, amount_minor: 15_000 },
+      { name: 'Delivery charge', units: 1, unit_price_minor: 25_000, amount_minor: 25_000 },
+    ],
+    subtotal_minor: 150_000,
+    discount_minor: 0,
+    service_charge_minor: 0,
+    taxes: [{ label: 'Sales tax', rate_bp: 1600, payment_class: 'cash', tax_minor: 24_000 }],
+    rounding_minor: 0,
+    cash_total_minor: 174_000,
+    paid_minor: 0,
+    due_minor: 174_000,
+    digital_total_minor: 157_500,
+    totals_by_mode: [
+      { name: 'Cash', rate_bp: null, total_minor: 174_000 },
+      { name: 'JazzCash / Easypaisa', rate_bp: 500, total_minor: 157_500 },
+    ],
+    bill_code: null,
+    currency_code: 'PKR',
+    prices_include_tax: false,
+    service_charge_taxes: [],
+    delivery: {
+      reprint: false,
+      not_sent: false,
+      customer_name: 'Ahmed Raza',
+      by_text: '2:55 PM',
+      address: 'House 5, Street 2, Block C',
+      landmark: 'Near the mosque',
+      phone: '0300 1234567',
+      rider_line: 'Rider Asad - bag 1 of 3',
+      note: 'Gate 2, do not ring the bell',
+      tender_line: 'THEY GIVE Rs 2,000 - BRING CHANGE Rs 260',
+    },
+  });
+  for (const [cols, mm] of WIDTHS) {
+    it(`[DB-1] delivery-bill.${mm}`, () => {
+      const doc = buildCheckBillDoc(input(), docCtx(cols));
+      const { actual, expected } = goldenLines(doc, cols, `delivery-bill.${mm}`);
+      expect(actual).toEqual(expected);
+      expect(paperProblems('check_bill', doc), '05 v1.0.71 QA13-11: the paper guard').toEqual([]);
+      expect(qrPayloads(doc, cols), 'no bill-code QR on the delivery bill').toEqual([]);
+    });
+  }
+});
+
 // ⚠️ 03c v1.0.17 SL-1, SL-2 (README P1, P2): every slip's bytes start with the job start, and nothing feeds before the
 // cut: the last printed line's LF, then GS V 66 0 (then the drawer kick on a cash receipt) — no blank line, no ESC d.
 describe('[03c v1.0.17 SL-1, SL-2] the bytes of every golden slip', () => {
