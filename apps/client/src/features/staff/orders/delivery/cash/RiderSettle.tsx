@@ -10,6 +10,8 @@ import { CloseX, Dialog } from '../../../../alerts/ui';
 import { activeModes } from '../../../../billing/BillScreen';
 import { minorOf } from '../../../../desk/format';
 import { NoteGrid, useNoteCount } from '../../../../desk/note-count';
+// ⚠️ 12 v1.6 pre-pilot 4: the settle sheet's own width and note-count columns
+import '../../../../../../../../packages/ui-kit/components/staff-12-delivery-settle.css';
 import { Chip, Money } from '../../../../desk/parts';
 import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
@@ -209,7 +211,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
     );
 
   return (
-    <Dialog sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose}>
+    <Dialog sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg">
       <div data-settle={r.staff_id}>
         <div className="dlg__h">
           <div className="dlg__t">
