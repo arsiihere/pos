@@ -496,6 +496,16 @@ export function slipMethodName(name: string): string {
   return name.replace(/\s*\u00b7\s*/g, ' - ');
 }
 
+/**
+ * ⚠️ 03c v1.0.42 IM-1, IM-2, IM-5: a customer slip on 80 mm prints as a picture — the brand as written and the logo
+ * mark's initials (the first letters of the name's first two words; none when the template's logo is off).
+ */
+export function picturePart(ctx: Pick<DocContext, 'width_cols' | 'branch_name' | 'template'>): Pick<Doc, 'picture'> {
+  if (ctx.width_cols !== 48) return {};
+  const initials = ctx.branch_name.trim().split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
+  return { picture: { brand: ctx.branch_name.trim(), initials: ctx.template.logo === true && initials !== '' ? initials : null } };
+}
+
 // ---------------------------------------------------------------------------------------------------- check bill
 
 /** ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-6: a total by payment method (05 DB-2 `totals_by_mode`), the default first. */
@@ -643,7 +653,7 @@ export function buildCheckBillDoc(input: CheckBillDocInput, ctx: DocContext): Do
     ...(d !== undefined ? [center(DELIVERY_BILL_LAST, true)] : code === null ? [] : [{ qr: code } as const, center('Pay at the counter: show this to scan', true)]),
     ...END,
   ];
-  return { width_cols: cols, blocks };
+  return { width_cols: cols, blocks, ...picturePart(ctx) }; // ⚠️ 03c v1.0.42 IM-2
 }
 
 /** ⚠️ 12 v1.7 DB-1: name and by-time, address, landmark, phone, rider and bag, NOTE IN URDU, the order note. */
@@ -921,7 +931,7 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
     // §3.16: the drawer opens when the split had a cash in or out payment
     ...(cashMoved ? [{ drawer: true } as const] : []),
   ];
-  return { width_cols: cols, blocks };
+  return { width_cols: cols, blocks, ...picturePart(ctx) }; // ⚠️ 03c v1.0.42 IM-2
 }
 
 // ---------------------------------------------------------------------------------------------------- credit note

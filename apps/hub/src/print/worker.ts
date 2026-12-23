@@ -82,6 +82,11 @@ export interface PrintWorkerOptions {
   usbChild?: boolean;
   hooks?: PrintWorkerHooks;
   log?: PrintWorkerLog;
+  /**
+   * ⚠️ 03c v1.0.42 IM-3: false = every slip prints as text (a test that reads the printed text); absent = on, so a
+   * customer slip on 80 mm prints as its picture
+   */
+  pictures?: boolean;
 }
 
 export interface PrintWorker {
@@ -405,7 +410,10 @@ export function createPrintWorker(o: PrintWorkerOptions): PrintWorker {
       const ctx = { db: o.db, state: o.state.get() as EngineState, now: at, utc_offset_ms: hubTime(o.clock).utc_offset_ms, width_cols } as const;
       const doc = docOf(job, (j) => renderJob(ctx, j), { at, utc_offset_ms: ctx.utc_offset_ms }); // ⚠️ 03c v1.0.34 PQ22-3
       // row P-5: filled here, encoded, never stored; a filler error is logged with job_id only (no message: it may hold the text)
-      bytes = doc === null ? null : encodeDoc(fillDoc(o.db, doc, () => logError({ job_id: row.job_id }, 'print.fill_failed')), width_cols);
+      const shown = doc === null || o.pictures !== false ? doc : { ...doc, picture: undefined }; // ⚠️ 03c v1.0.42 IM-3
+      bytes = shown === null ? null : encodeDoc(fillDoc(o.db, shown, () => logError({ job_id: row.job_id }, 'print.fill_failed')), width_cols, {
+        onPictureError: (e) => logError({ job_id: row.job_id, err: e.message }, 'print.image_failed'), // ⚠️ 03c v1.0.42 IM-3
+      });
     } catch (error) {
       // a corrupt payload or Doc must not wedge the printer's FIFO; the row keeps the reason for the print-queue page
       logError({ job_id: row.job_id, err: (error as Error).message }, 'print.render_failed');

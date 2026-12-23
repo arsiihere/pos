@@ -26,7 +26,7 @@ export async function buildHub({ outdir, version }) {
     platform: 'node',
     format: 'esm',
     target: 'node22',
-    external: ['better-sqlite3', '@node-rs/argon2'],
+    external: ['better-sqlite3', '@node-rs/argon2', '@resvg/resvg-js'], // ⚠️ 03c v1.0.42 IM-4: resvg is native
     // bundled CommonJS packages call require(); ESM output has none
     banner: { js: "import { createRequire as __posCreateRequire } from 'node:module'; const require = __posCreateRequire(import.meta.url);" },
     // A3c: appPath reads files relative to hub.mjs; A10: /health's hub_version and the cloud calls carry this build

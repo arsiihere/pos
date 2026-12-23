@@ -40,8 +40,8 @@ const LAUNCHER_MIN = '0.1.0';
 const MIN_CLIENT_VERSION = '1.0.0';
 
 const NATIVE = {
-  linux: { node: 'bin/node', sqlite: 'linux-x64.node', argon2: '@node-rs/argon2-linux-x64-gnu', nodeDist: 'linux-x64' },
-  win32: { node: 'pos-hub.exe', sqlite: 'win32-x64.node', argon2: '@node-rs/argon2-win32-x64-msvc', nodeDist: 'win-x64' },
+  linux: { node: 'bin/node', sqlite: 'linux-x64.node', argon2: '@node-rs/argon2-linux-x64-gnu', resvg: '@resvg/resvg-js-linux-x64-gnu', nodeDist: 'linux-x64' },
+  win32: { node: 'pos-hub.exe', sqlite: 'win32-x64.node', argon2: '@node-rs/argon2-win32-x64-msvc', resvg: '@resvg/resvg-js-win32-x64-msvc', nodeDist: 'win-x64' },
 };
 
 function fail(message) {
@@ -182,6 +182,19 @@ async function main() {
     fail(`${native.argon2} is not installed (pnpm-workspace.yaml supportedArchitectures, HA16-6)`);
   }
   cpSync(argon2Platform, join(partial, 'node_modules', native.argon2), { recursive: true, dereference: true });
+  // ⚠️ 03c v1.0.42 IM-4: @resvg/resvg-js + this OS's prebuilt package, and the slip fonts (assets/fonts, appPath)
+  const resvg = dirname(require.resolve('@resvg/resvg-js/package.json'));
+  for (const f of ['package.json', 'index.js', 'js-binding.js', 'LICENSE']) copyFile(join(resvg, f), join(partial, 'node_modules/@resvg/resvg-js', f));
+  let resvgPlatform;
+  try {
+    resvgPlatform = dirname(createRequire(join(resvg, 'package.json')).resolve(`${native.resvg}/package.json`));
+  } catch {
+    fail(`${native.resvg} is not installed (pnpm-workspace.yaml supportedArchitectures)`);
+  }
+  cpSync(resvgPlatform, join(partial, 'node_modules', native.resvg), { recursive: true, dereference: true });
+  const fonts = readdirSync(join(HUB_DIR, 'assets/fonts')).filter((f) => f.endsWith('.ttf') || f === 'NOTICE.md');
+  if (!fonts.some((f) => f.startsWith('nastaliq-'))) fail('assets/fonts is missing the Nastaliq font');
+  for (const f of fonts) copyFile(join(HUB_DIR, 'assets/fonts', f), join(partial, 'assets/fonts', f));
 
   // BR-14 (I-4): the Linux installer travels in the package: deploy/linux/ (install.sh, the units, the pos-hub wrapper)
   if (os === 'linux') {
