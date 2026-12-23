@@ -364,6 +364,56 @@ describe('[03c v1.0.17 SL-1, SL-2] the bytes of every golden slip', () => {
   }
 });
 
+// ⚠️ 03c v1.0.42 IM-1, IM-2 (test IM-T2): a picture slip on 80 mm is JOB_START, GS v 0 bands of ≤ 255 rows × 72 bytes,
+// one LF and the cut; on 58 mm and for kitchen tickets the text bytes; a picture that fails prints the text
+describe('[03c v1.0.42 IM-1] picture slips', () => {
+  const bands = (bytes: number[]) => {
+    const out: Array<{ w: number; rows: number }> = [];
+    let i = JOB_START.length;
+    while (bytes[i] === 0x1d && bytes[i + 1] === 0x76 && bytes[i + 2] === 0x30) {
+      const w = bytes[i + 4]! + 256 * bytes[i + 5]!;
+      const rows = bytes[i + 6]! + 256 * bytes[i + 7]!;
+      out.push({ w, rows });
+      i += 8 + w * rows;
+    }
+    return { out, rest: bytes.slice(i) };
+  };
+  it('[IM-T2] the receipts, the check bill and the token slip print as GS v 0 bands on 80 mm, then LF and the cut', () => {
+    const docs = [...Object.values(RECEIPTS).map((r) => buildReceiptDoc(r.input(), docCtx(48, r.template))), buildTakeawaySlipDoc(TOKEN, 48)];
+    for (const doc of docs) {
+      expect(doc.picture).toBeDefined();
+      const bytes = [...encodeDoc(doc, 48)];
+      expect(bytes.slice(0, JOB_START.length)).toEqual([...JOB_START]);
+      const { out, rest } = bands(bytes);
+      expect(out.length).toBeGreaterThan(1);
+      for (const b of out) {
+        expect(b.w).toBe(72);
+        expect(b.rows).toBeGreaterThan(0);
+        expect(b.rows).toBeLessThanOrEqual(255);
+      }
+      expect(rest.slice(0, 5)).toEqual([0x0a, 0x1d, 0x56, 66, 0]);
+    }
+  });
+  it('[IM-T2] 58 mm docs and kitchen tickets carry no picture and print text', () => {
+    expect(buildReceiptDoc(RECEIPTS[Object.keys(RECEIPTS)[0]!]!.input(), docCtx(32)).picture).toBeUndefined();
+    expect(buildTakeawaySlipDoc(TOKEN, 32).picture).toBeUndefined();
+    for (const k of Object.values(KITCHEN)) expect(buildKitchenTicketDoc(k(48), 48).picture).toBeUndefined();
+  });
+  it('[IM-T2] a picture that fails to draw prints the text bytes and reports the error', () => {
+    const doc = buildTakeawaySlipDoc(TOKEN, 48);
+    const errors: string[] = [];
+    const bytes = encodeDoc(doc, 48, {
+      onPictureError: (e) => errors.push(e.message),
+      drawPicture: () => {
+        throw new Error('resvg: no font');
+      },
+    });
+    expect(bytes.equals(encodeDoc({ ...doc, picture: undefined }, 48))).toBe(true);
+    expect(errors.length).toBe(1);
+    expect([...bytes.subarray(JOB_START.length, JOB_START.length + 3)]).not.toEqual([0x1d, 0x76, 0x30]);
+  });
+});
+
 // ⚠️ 05 v1.0.81 QA21-11: a token of counter-station lines only (Chai, "ready at once") prints "Ready now" on its receipt,
 // as its kitchen ticket's READY NOW — never the stored padded time (was "Ready ~12:31")
 describe('[05 v1.0.81 QA21-11] a counter-only token\'s receipt says Ready now', () => {

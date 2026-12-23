@@ -126,6 +126,11 @@ describe('[10 §6.2 T0] the packaged --test folder', () => {
       expect(files, app).toContain(`client/dist/${app}/index.html`);
     expect(files.filter((f) => f.startsWith('node_modules/better-sqlite3/prebuilds/'))).toEqual(['node_modules/better-sqlite3/prebuilds/linux-x64.node']);
     expect(files.some((f) => f.startsWith('node_modules/@node-rs/argon2-linux-x64-gnu/') && f.endsWith('.node'))).toBe(true);
+    // ⚠️ 03c v1.0.42 IM-T4: resvg, its linux-x64-gnu build and the slip fonts
+    expect(files).toContain('node_modules/@resvg/resvg-js/index.js');
+    expect(files.some((f) => f.startsWith('node_modules/@resvg/resvg-js-linux-x64-gnu/') && f.endsWith('.node'))).toBe(true);
+    expect(files).toContain('assets/fonts/nastaliq-700.ttf');
+    expect(files).toContain('assets/fonts/figtree-500.ttf');
     expect(files.filter((f) => f.endsWith('.node') || f.endsWith('.exe'))).toEqual(
       files.filter((f) => f.endsWith('.node') || f.endsWith('.exe')).filter((f) => f.includes('linux')),
     );
@@ -155,6 +160,11 @@ describe('[10 §6.2 T0] the packaged --test folder', () => {
     expect(files).not.toContain('bin/node');
     expect(files.filter((f) => f.startsWith('node_modules/better-sqlite3/prebuilds/'))).toEqual(['node_modules/better-sqlite3/prebuilds/win32-x64.node']);
     expect(files.some((f) => f.startsWith('node_modules/@node-rs/argon2-win32-x64-msvc/') && f.endsWith('.node'))).toBe(true);
+    // ⚠️ 03c v1.0.42 IM-T4: resvg, its win32-x64-msvc build and the slip fonts
+    expect(files).toContain('node_modules/@resvg/resvg-js/index.js');
+    expect(files.some((f) => f.startsWith('node_modules/@resvg/resvg-js-win32-x64-msvc/') && f.endsWith('.node'))).toBe(true);
+    expect(files).toContain('assets/fonts/nastaliq-700.ttf');
+    expect(files).toContain('assets/fonts/figtree-500.ttf');
     expect(files.filter((f) => f.endsWith('.node')).every((f) => f.includes('win32'))).toBe(true);
     expect(files.some((f) => f.startsWith('bin/'))).toBe(false);
   });

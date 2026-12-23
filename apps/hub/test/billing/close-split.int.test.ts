@@ -1112,7 +1112,7 @@ describe('[05 B19, H-4, #42, #43] CloseSplit — the buyer tax ID lives in invoi
         },
         close: () => undefined,
       };
-      const w = createPrintWorker({ db: db(), state: hub.deps.state, clock: hub.clock, timers: fakeClock(), transportFor: () => transport, log: { info: () => undefined, error: () => undefined } });
+      const w = createPrintWorker({ db: db(), state: hub.deps.state, clock: hub.clock, timers: fakeClock(), transportFor: () => transport, log: { info: () => undefined, error: () => undefined }, pictures: false }); // ⚠️ 03c v1.0.42 IM-3: reads the printed text
       try {
         for (let i = 0; i < 50 && sends.length < 1; i += 1) {
           w.pass();
