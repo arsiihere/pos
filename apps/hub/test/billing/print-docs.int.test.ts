@@ -263,7 +263,7 @@ function countHandle(path: string): void {
   };
 }
 
-function startWorker(): PrintWorker {
+function startWorker(pictures = false): PrintWorker {
   const transportFor = (p: { printer_id: string }): PrinterTransport => ({
     send: (bytes) => {
       const list = sends.get(p.printer_id) ?? [];
@@ -274,7 +274,7 @@ function startWorker(): PrintWorker {
     close: () => undefined,
   });
   const log = { info: (obj: Record<string, unknown>, msg?: string) => workerLogs.push(JSON.stringify(obj) + (msg ?? '')), error: (obj: Record<string, unknown>, msg?: string) => workerLogs.push(JSON.stringify(obj) + (msg ?? '')) };
-  worker = createPrintWorker({ db: db(), state: hub.deps.state, clock: hub.clock, timers, transportFor, log });
+  worker = createPrintWorker({ db: db(), state: hub.deps.state, clock: hub.clock, timers, transportFor, log, pictures }); // ⚠️ 03c v1.0.42 IM-3: off here (these tests read the printed text); IM-T5 turns it on
   return worker;
 }
 const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
@@ -340,6 +340,23 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     // the bytes: the number and the QR payload reach the printer
     await passes();
     expect(sentTo(P.counter).filter((s) => s.includes('FN-0042') && s.includes('https://verify.test/FN-0042'))).toHaveLength(1);
+  });
+
+  // ⚠️ 03c v1.0.42 IM-T5: with pictures on (the running hub), the receipt reaches the 80 mm printer as GS v 0 bands
+  // (72 bytes a row) then the cut — none of its text goes as characters; the 58 mm printer still gets text
+  it('[03c v1.0.42 IM-T5] pictures on: the reprinted receipt is sent to the 80 mm printer as one picture', async () => {
+    await start('FAKE');
+    const c = await closedBill();
+    const r = await reprint({ doc: 'receipt', ref_id: c.invoice_id });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    worker = startWorker(true);
+    await passes();
+    const sent = sentTo(P.counter);
+    expect(sent.length).toBeGreaterThan(0);
+    const last = sent[sent.length - 1]!;
+    expect(last).toContain('\x1dv0\x00\x48\x00'); // GS v 0, m 0, 72 bytes a row
+    expect(last).not.toContain(c.invoice.invoice_ref);
+    expect(last.endsWith('\n\x1dV\x42\x00') || last.includes('\n\x1dV\x42\x00\x1bp')).toBe(true);
   });
 
   it('[05 #61, R-11] a rejected invoice reprints "FISCAL NUMBER NOT ISSUED", never PENDING', async () => {

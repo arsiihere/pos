@@ -27,3 +27,4 @@ export * from './billing/index.js';
 export * from './inventory/index.js';
 export * from './owner-view/index.js'; // 07 v0.9.1 §5.3
 export * from './device-form.js'; // 05a v1.0.14 QA28
+export * from './slip-svg.js'; // ⚠️ 03c v1.0.42 IM-5

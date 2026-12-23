@@ -1,0 +1,10 @@
+/* ⚠️ 12 v1.6 pre-pilot 4 (owner 2026-12-22 01:03, "note-count sheet cut off"; QA f149d0d17, kiosk 1568×711): the rider
+   settle sheet (RiderSettle.tsx) holds the shift close's shared note count (desk/note-count.tsx, staff-05-desk.css
+   `.dk-count` two columns of 120 + 56 + n + 56 + 96 px rows, ~824 px) and was the default 600 px `.dlg`
+   (pulse-staff.css), so it scrolled sideways and cut the right column. Its own rules: the centred sheet is up to 880 px
+   (never wider than the screen); the count's columns shrink and wrap to one when two do not fit (the bottom sheet on a
+   phone); the − / + stay 48 px. The shift close's count is not touched. */
+.pu .scrim:not(.scrim--sheet) > .dlg.dl-settle-dlg { width: min(880px, calc(100vw - 32px)); }
+.pu .dlg.dl-settle-dlg .dk-count { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); column-gap: 12px; }
+.pu .dlg.dl-settle-dlg .dk-cnt { grid-template-columns: minmax(64px, 104px) 48px minmax(28px, 1fr) 48px minmax(64px, auto); gap: 6px; padding: 4px 8px; }
+.pu .dlg.dl-settle-dlg .dk-cnt .money { min-width: 0; }

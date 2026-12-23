@@ -1,0 +1,69 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { SLIP_PICTURE_WIDTH, slipSvg, type Doc } from '@pos/domain';
+import { appPath } from '../lib/app-path.js';
+import { qrModules } from '../lib/qr.js';
+
+export { qrModules };
+
+// ⚠️ 03c v1.0.42 IM-1, IM-4: a picture slip as ESC/POS raster bands. resvg (native, prebuilt per OS, packaged beside
+// hub.mjs like @node-rs/argon2) draws the SVG with only the bundled fonts — no system font, no network.
+
+interface ResvgLike {
+  render(): { width: number; height: number; pixels: Buffer };
+}
+type ResvgCtor = new (svg: string, o: { fitTo: { mode: 'width'; value: number }; font: { fontFiles: string[]; loadSystemFonts: false; defaultFontFamily: string }; background: string }) => ResvgLike;
+
+let resvg: ResvgCtor | null = null;
+let fontFiles: string[] | null = null;
+
+function engine(): { Resvg: ResvgCtor; fonts: string[] } {
+  if (resvg === null) resvg = (createRequire(import.meta.url)('@resvg/resvg-js') as { Resvg: ResvgCtor }).Resvg;
+  if (fontFiles === null) {
+    const dir = appPath('assets/fonts/');
+    fontFiles = readdirSync(dir)
+      .filter((f) => f.endsWith('.ttf'))
+      .sort()
+      .map((f) => join(dir, f));
+  }
+  return { Resvg: resvg, fonts: fontFiles };
+}
+
+/** IM-4: the SVG drawn 576 wide; a pixel at least half dark (alpha over white) is a black dot. */
+export function renderPicture(svg: string): { width: number; height: number; bits: Uint8Array } {
+  const { Resvg, fonts } = engine();
+  const img = new Resvg(svg, { fitTo: { mode: 'width', value: SLIP_PICTURE_WIDTH }, font: { fontFiles: fonts, loadSystemFonts: false, defaultFontFamily: 'Figtree' }, background: '#ffffff' }).render();
+  const { width, height, pixels } = img;
+  const rowBytes = width / 8;
+  const bits = new Uint8Array(rowBytes * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const lum = 0.299 * pixels[i]! + 0.587 * pixels[i + 1]! + 0.114 * pixels[i + 2]!;
+      if (lum < 128) bits[y * rowBytes + (x >> 3)]! |= 0x80 >> (x & 7);
+    }
+  }
+  return { width, height, bits };
+}
+
+const GS = 0x1d;
+export const RASTER_BAND_ROWS = 255;
+
+/** IM-1: `GS v 0` (m 0) bands of ≤ 255 rows, 72 bytes a row. */
+export function rasterBands(p: { width: number; height: number; bits: Uint8Array }): Buffer {
+  const rowBytes = p.width / 8;
+  const parts: Buffer[] = [];
+  for (let y0 = 0; y0 < p.height; y0 += RASTER_BAND_ROWS) {
+    const rows = Math.min(RASTER_BAND_ROWS, p.height - y0);
+    parts.push(Buffer.from([GS, 0x76, 0x30, 0, rowBytes & 0xff, rowBytes >> 8, rows & 0xff, rows >> 8]));
+    parts.push(Buffer.from(p.bits.subarray(y0 * rowBytes, (y0 + rows) * rowBytes)));
+  }
+  return Buffer.concat(parts);
+}
+
+/** IM-1: the picture slip's raster bands (no JOB_START, feed or cut: the encoder adds them). */
+export function pictureBytes(doc: Doc): Buffer {
+  const { svg } = slipSvg(doc, qrModules);
+  return rasterBands(renderPicture(svg));
+}

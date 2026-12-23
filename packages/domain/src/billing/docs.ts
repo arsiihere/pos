@@ -496,6 +496,16 @@ export function slipMethodName(name: string): string {
   return name.replace(/\s*\u00b7\s*/g, ' - ');
 }
 
+/**
+ * ⚠️ 03c v1.0.42 IM-1, IM-2, IM-5: a customer slip on 80 mm prints as a picture — the brand as written and the logo
+ * mark's initials (the first letters of the name's first two words; none when the template's logo is off).
+ */
+export function picturePart(ctx: Pick<DocContext, 'width_cols' | 'branch_name' | 'template'>): Pick<Doc, 'picture'> {
+  if (ctx.width_cols !== 48) return {};
+  const initials = ctx.branch_name.trim().split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
+  return { picture: { brand: ctx.branch_name.trim(), initials: ctx.template.logo === true && initials !== '' ? initials : null } };
+}
+
 // ---------------------------------------------------------------------------------------------------- check bill
 
 /** ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-6: a total by payment method (05 DB-2 `totals_by_mode`), the default first. */
@@ -551,7 +561,35 @@ export interface CheckBillDocInput {
   prices_include_tax: boolean;
   /** G-24, inclusive prices: the charge's own tax rows at the cash class (`spreadLineTaxes`, P0.19c); else unused. */
   service_charge_taxes: readonly DocTaxRow[];
+  /** ⚠️ 12 v1.7 DB-1: a COD delivery key's customer copy — the delivery block; absent = a plain check bill (DB-17) */
+  delivery?: DocDeliveryBlock;
 }
+
+/**
+ * ⚠️ 12 v1.7 DB-1 (owner 2026-12-22): the delivery bill's own lines — the hub passes each text's printable part (03c
+ * PQ2-1) and `urdu_lost` when one lost characters. Null = the line is not printed.
+ */
+export interface DocDeliveryBlock {
+  reprint: boolean;
+  /** a reprint before dispatch: NOT SENT YET and no rider line */
+  not_sent: boolean;
+  customer_name: string | null;
+  /** the promised door time, 12-hour ("2:55 PM") */
+  by_text: string | null;
+  address: string;
+  landmark: string | null;
+  phone: string | null;
+  /** "Rider Asad - bag 1 of 3"; null before dispatch */
+  rider_line: string | null;
+  note: string | null;
+  /** 12 DR-3: "THEY GIVE Rs 2,000 - BRING CHANGE Rs 260"; null when no change */
+  tender_line: string | null;
+  /** a free text lost characters: NOTE IN URDU - SEE SCREEN, once */
+  urdu_lost?: boolean;
+}
+
+export const DELIVERY_BILL_BAR = 'DELIVERY BILL - NOT A RECEIPT';
+export const DELIVERY_BILL_LAST = 'Pay the rider. Receipt is made when you pay.';
 
 /** SL-6: the inverse bar that names the check bill (03c §3.11). */
 export const CHECK_BILL_BAR = 'CHECK BILL - NOT A RECEIPT';
@@ -587,11 +625,15 @@ export function buildCheckBillDoc(input: CheckBillDocInput, ctx: DocContext): Do
   const [first, ...others] = checkBillModeTotals(input);
   const big = cols === 48 ? ({ w: 2, h: 2 } as const) : ({ h: 2 } as const);
   const code = input.bill_code ?? null;
+  const d = input.delivery;
   const blocks: DocBlock[] = [
+    ...(d !== undefined && d.reprint ? [center('** REPRINT **', true)] : []),
     ...nameBlocks(ctx, vars, { w: 2, h: 1 }),
-    bar(CHECK_BILL_BAR, 1),
+    bar(d === undefined ? CHECK_BILL_BAR : DELIVERY_BILL_BAR, 1),
     ...kv(input.identifier, clockText(input.printed_at, ctx.utc_offset_ms), cols, { bold: true, ...big }),
+    ...(d !== undefined && d.not_sent ? [center('NOT SENT YET', true)] : []),
     ...(input.who === undefined || input.who === null || input.who === '' ? [] : [{ text: input.who }]),
+    ...(d === undefined ? [] : deliveryBlocks(d, cols)),
     { rule: true },
     ...lineBlocks(input.lines, money),
     { rule: true },
@@ -605,11 +647,28 @@ export function buildCheckBillDoc(input: CheckBillDocInput, ctx: DocContext): Do
     // ⚠️ run 3 (R3-M-1, D3; owner 2026-11-26): only once something is paid — what was paid, then what is left to pay
     ...(input.paid_minor > 0 ? [...kv('Already paid', money.m(input.paid_minor), cols), ...kv('Remaining payable', money.total(input.due_minor), cols, { bold: true })] : []),
     ...memoBlocks(totals, money),
+    ...(d === undefined || d.tender_line === null ? [] : [{ text: d.tender_line, bold: true } as const]),
     { rule: true },
-    ...(code === null ? [] : [{ qr: code } as const, center('Pay at the counter: show this to scan', true)]),
+    // ⚠️ 12 v1.7 DB-1: no bill-code QR on the delivery bill (the code is for the counter); the rider takes the money
+    ...(d !== undefined ? [center(DELIVERY_BILL_LAST, true)] : code === null ? [] : [{ qr: code } as const, center('Pay at the counter: show this to scan', true)]),
     ...END,
   ];
-  return { width_cols: cols, blocks };
+  return { width_cols: cols, blocks, ...picturePart(ctx) }; // ⚠️ 03c v1.0.42 IM-2
+}
+
+/** ⚠️ 12 v1.7 DB-1: name and by-time, address, landmark, phone, rider and bag, NOTE IN URDU, the order note. */
+function deliveryBlocks(d: DocDeliveryBlock, cols: number): DocBlock[] {
+  const by = d.by_text === null ? '' : `by ${d.by_text}`;
+  const name = d.customer_name ?? '';
+  return [
+    ...(name === '' && by === '' ? [] : kv(name, by, cols, { bold: true })),
+    ...(d.address === '' ? [] : [{ text: d.address, bold: true } as const]),
+    ...(d.landmark === null || d.landmark === '' ? [] : [{ text: `Landmark: ${d.landmark}` }]),
+    ...(d.phone === null || d.phone === '' ? [] : [{ text: `Phone: ${d.phone}`, bold: true } as const]),
+    ...(d.rider_line === null || d.not_sent ? [] : [{ text: d.rider_line, bold: true } as const]),
+    ...(d.urdu_lost === true ? [{ text: 'NOTE IN URDU - SEE SCREEN', bold: true } as const] : []),
+    ...(d.note === null || d.note === '' ? [] : [{ text: `NOTE: ${d.note}`, bold: true } as const]),
+  ];
 }
 
 // -------------------------------------------------------------------------------------------------------- receipt
@@ -872,7 +931,7 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
     // §3.16: the drawer opens when the split had a cash in or out payment
     ...(cashMoved ? [{ drawer: true } as const] : []),
   ];
-  return { width_cols: cols, blocks };
+  return { width_cols: cols, blocks, ...picturePart(ctx) }; // ⚠️ 03c v1.0.42 IM-2
 }
 
 // ---------------------------------------------------------------------------------------------------- credit note

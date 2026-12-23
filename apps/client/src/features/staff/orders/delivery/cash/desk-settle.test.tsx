@@ -5,6 +5,8 @@ import { ShellContext, type Shell } from '../../../shell/hooks';
 import { createLiveBus } from '../../../shell/live';
 import { requestClosed } from '../../../../alerts/request-closes';
 import { DeskRiders } from './DeskRiders';
+import { DeskScreen } from '../../../../desk/DeskScreen';
+import { createFixtureDesk } from '../../../../desk/testing/desk-fake';
 import type { RiderCash } from './model';
 
 // 12 v1.6 §3.8 S-1 – S-12, §6.1 #8 SettleRider, §8 desk Riders (§11 task 11b; frames RiderReturn, RiderReturnFix,
@@ -260,5 +262,54 @@ describe('[12 v1.6 D-28 R3-15] a carried key in the settle', () => {
     expect(q('[data-settle-row="O3"] .dk-id')!.textContent).toBe('D3 · Carried · 21 Dec');
     expect(q('[data-settle-row="O5"] .dk-id')!.textContent).toBe('D5');
     expect(q('[data-settle]')!.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+});
+
+// ⚠️ 12 v1.6 (QA, owner 2026-12-22 01:03, R3-18): "Type amount" shows the Amount field AND puts the cursor in it, and
+// the desk's type-to-search never takes a key while a sheet is open over it (QA typed 900: "900 · 0 FOUND" in the
+// desk's search behind the sheet, the Amount stayed empty)
+describe('[12 v1.6 R3-18] Type amount takes the typing', () => {
+  /** a real tap: the button takes the focus, then the click */
+  const tap = (el: HTMLElement) => act(() => (el.focus(), el.click()));
+  /** a key on whatever has the focus (bubbles up to the desk's window listener) */
+  const press = (key: string) => act(() => void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+
+  it('tapping "Type amount" puts the focus in the Amount field', async () => {
+    await open(harness());
+    tap(q('[data-settle-typed-toggle]')!);
+    await flush();
+    expect(document.activeElement).toBe(q('[data-settle-typed]'));
+  });
+
+  it('on the desk: 9 0 0 typed with the settle sheet open never reach the desk search', async () => {
+    const h = harness();
+    const NOW_D = Date.UTC(2026, 11, 8, 7, 0);
+    const data = createFixtureDesk({ scenario: 'normal', now: NOW_D });
+    m = mount();
+    m.render(
+      <ShellContext.Provider value={h.shell}>
+        <DeskScreen data={data} online dayOpen now={() => NOW_D} utcOffsetMs={5 * 3_600_000} drawerName="Counter 1" riders={<DeskRiders />} />
+      </ShellContext.Provider>,
+    );
+    await flush(8);
+    act(() => q('[data-rider-row="S_F"]')!.click());
+    act(() => q('[data-settle-open]')!.click());
+    await flush();
+    // the sheet is open, the focus on one of its buttons (Count notes): digits are the sheet's, never the search's
+    act(() => document.querySelector<HTMLButtonElement>('[data-settle] .bchip')!.focus());
+    for (const k of ['9', '0', '0']) press(k);
+    await flush(4);
+    expect((q('input[data-q]') as HTMLInputElement).value).toBe('');
+  });
+});
+
+// ⚠️ 12 v1.6 pre-pilot 4 (owner 2026-12-22 01:03, "note-count sheet cut off"): the settle sheet is its own wide dialog
+// (staff-12-delivery-settle.css), so the shared note count fits it; the shift close's count is not touched.
+describe('[12 v1.6 pre-pilot 4] the settle sheet holds the note count', () => {
+  it('the settle dialog carries dl-settle-dlg, with the Count notes grid inside it', async () => {
+    await open(harness());
+    const dlg = q('[data-settle]')!.closest('.dlg')!;
+    expect(dlg.classList.contains('dl-settle-dlg')).toBe(true);
+    expect(dlg.querySelector('.dk-count')).not.toBeNull();
   });
 });

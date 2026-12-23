@@ -268,7 +268,7 @@ async function sendAll(n: number): Promise<string[]> {
     info: (obj: Record<string, unknown>, msg?: string) => void workerLog.push(JSON.stringify({ obj, msg })),
     error: (obj: Record<string, unknown>, msg?: string) => void workerLog.push(JSON.stringify({ obj, msg })),
   };
-  const w = createPrintWorker({ db: db(), state: hub.deps.state, clock: hub.clock, timers: fakeClock(), transportFor: () => transport, log });
+  const w = createPrintWorker({ db: db(), state: hub.deps.state, clock: hub.clock, timers: fakeClock(), transportFor: () => transport, log, pictures: false }); // ⚠️ 03c v1.0.42 IM-3: reads the printed text
   try {
     for (let i = 0; i < 50 && sends.length < n; i += 1) {
       w.pass();

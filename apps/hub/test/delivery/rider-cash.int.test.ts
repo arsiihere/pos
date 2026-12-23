@@ -194,6 +194,54 @@ describe('[12 v1.4 Q2, S-3; test 35] rider-cash', () => {
     expect(of('S_MIX')).not.toHaveProperty('short_today_outcome');
   });
 
+  // ⚠️ 12 v1.6 (owner D-17 → R3-09 (2), pre-pilot item 1): several business days on one date (a close and a new Start
+  // day) — "Short today" is this business day's only (settles since the open day's opened_at), like R3-19 (3)
+  it('[D-17] a second business day on the same date: the earlier day\'s shorts are not short today; a new short is, with its outcome', async () => {
+    const date = engine().business_day!.business_date;
+    let n = 0;
+    const settle = (short_minor: number): string => {
+      const settlement_id = `STD${++n}`;
+      appendDelivery('RiderSettled', settlement_id, {
+        settlement_id, rider_staff_id: 'S_D_RIDER', shift_id: 'SH_X', order_ids: [], trip_ids: [], should_minor: 90_000, given_minor: 90_000 - short_minor, float_minor: 0,
+        drawer_delta_minor: -short_minor, short_minor, extra_minor: 0, short_reason_code: 'lost', has_note: false, approval_alert_id: `ALD${n}`, business_date: date,
+      });
+      return settlement_id;
+    };
+    const book = (settlement_id: string, amount_minor: number): string => {
+      const receivable_id = `RCV_${settlement_id}`;
+      appendDelivery('RiderShortBooked', receivable_id, { receivable_id, settlement_id, rider_staff_id: 'S_D_RIDER', shift_id: 'SH_X', amount_minor, alert_id: `ALB_${settlement_id}`, business_date: date });
+      return receivable_id;
+    };
+    const writeOff = (receivable_id: string, amount_minor: number) =>
+      appendDelivery('RiderShortWrittenOff', receivable_id, { receivable_id, write_off_id: ulid(), rider_staff_id: 'S_D_RIDER', amount_minor, reason_code: 'unrecoverable', has_note: false, business_date: date });
+    const closeAndStartAgain = () => {
+      h.hub.clock.advance(60_000);
+      h.hub.deps.writer.run((tx) => tx.append([{ stream_type: 'hub', stream_id: h.hub.deps.config.provisioned!.branch_id, event_type: 'BusinessDayClosed', schema_version: 1, payload: {}, occurred_at: h.hub.clock.branchNow(), actor_id: 'S_D_DISP', device_id: 'D_FIXTURE' }]));
+      h.hub.clock.advance(60_000);
+      openDay(h.hub, { menu: { ...fixtureMenu(), delivery: DELIVERY } as BranchConfig });
+      expect(engine().business_day!.business_date).toBe(date);
+    };
+
+    // day 1: a Rs 120 short written off; day 2: a Rs 410 short booked as owed (QA's DR-0002 / DR-0003)
+    writeOff(book(settle(12_000), 12_000), 12_000);
+    closeAndStartAgain();
+    book(settle(41_000), 41_000);
+    // day 3 (the open one, same date), nothing counted yet
+    closeAndStartAgain();
+    const before = q('S_D_RIDER');
+    expect(before.statements).toBe(3);
+    // nothing short this day → short today 0 (the sheet shows no "Short today" line); he is listed by the earlier owed short
+    const asad = before.body.data.riders.find((x) => x.staff_id === 'S_D_RIDER')!;
+    expect(asad.short_today_minor).toBe(0);
+    expect(asad).not.toHaveProperty('short_today_outcome');
+    expect(asad.receivables).toEqual([{ receivable_id: 'RCV_STD2', open_minor: 41_000, business_date: date }]);
+
+    // a short this day is short today, alone, with its own outcome
+    settle(6_500);
+    const after = q('S_D_RIDER').body.data.riders.find((x) => x.staff_id === 'S_D_RIDER')!;
+    expect(after).toMatchObject({ short_today_minor: 6_500, short_today_outcome: 'loss' });
+  });
+
   it('settle-rider-cash only: a taker without it → 403; with it → 200', async () => {
     const taker = signInOn(h.hub, 'S_D_TAKE', deskDevice()) as unknown as Who;
     expect((await h.query(taker, 'rider-cash', {})).status).toBe(403);

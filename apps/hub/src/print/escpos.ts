@@ -1,4 +1,5 @@
 import { layoutDoc, mapText, toPc437, wrapText, type Doc, type DocCharSize } from '@pos/domain';
+import { pictureBytes } from './picture.js';
 
 // 03c §3.6: ESC/POS encoder (no library) and the PC437 character mapping. Pure, 0 statements. Only the commands the
 // spec lists (Epson ESC/POS reference, checked 2026-11-11): ESC @, ESC a n, ESC E n, GS ! n, GS V 66 0,
@@ -90,7 +91,17 @@ export const JOB_START = Uint8Array.from([...ESCPOS.init, ...ESCPOS.cancelChines
  * P-5): the worker fills fill blocks before it encodes; one that still reaches here prints its `last4` as a plain line.
  * ⚠️ 03c v1.0.17 SL-1 – SL-3: {@link JOB_START}, then per line only the state that changes (align, bold, size, inverse).
  */
-export function encodeDoc(doc: Doc, width_cols: 32 | 48): Buffer {
+export function encodeDoc(doc: Doc, width_cols: 32 | 48, o: { onPictureError?: (error: Error) => void; drawPicture?: (doc: Doc) => Buffer } = {}): Buffer {
+  // ⚠️ 03c v1.0.42 IM-1, IM-3: a customer slip on 80 mm is one picture; a picture that fails prints the text (R8)
+  if (doc.picture !== undefined && width_cols === 48 && (doc.width_cols ?? 48) === 48) {
+    try {
+      const drawer = doc.blocks.some((b) => 'drawer' in b);
+      // SL-2: one LF then the cut, as a text slip (no blank feed)
+      return Buffer.concat([JOB_START, (o.drawPicture ?? pictureBytes)(doc), Uint8Array.of(LF), ESCPOS.cut, ...(drawer ? [ESCPOS.drawer] : [])]);
+    } catch (error) {
+      o.onPictureError?.(error as Error);
+    }
+  }
   const parts: Uint8Array[] = [JOB_START];
   let align: Align = 'left';
   let bold = false;

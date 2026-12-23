@@ -10,6 +10,8 @@ import { CloseX, Dialog } from '../../../../alerts/ui';
 import { activeModes } from '../../../../billing/BillScreen';
 import { minorOf } from '../../../../desk/format';
 import { NoteGrid, useNoteCount } from '../../../../desk/note-count';
+// ⚠️ 12 v1.6 pre-pilot 4: the settle sheet's own width and note-count columns
+import '../../../../../../../../packages/ui-kit/components/staff-12-delivery-settle.css';
 import { Chip, Money } from '../../../../desk/parts';
 import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
@@ -64,6 +66,13 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   const cash = cashModes(modes)[0] ?? null;
   const nc = useNoteCount();
   const [typed, setTyped] = useState<string | null>(null);
+  // ⚠️ 12 v1.6 (QA R3-18): "Type amount" puts the cursor in the Amount field once it shows — the digits typed next are
+  // its own (the tapped button kept the focus, so they went to the desk's search behind the sheet)
+  const typedBox = useRef<HTMLInputElement>(null);
+  const typing = typed !== null;
+  useEffect(() => {
+    if (typing) typedBox.current?.focus();
+  }, [typing]);
   const [taps, setTaps] = useState<SettleTaps>({ door_paid: {}, buyers: {} });
   const [fix, setFix] = useState<string | null>(null);
   const [reason, setReason] = useState<ShortReason | null>(null);
@@ -202,7 +211,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
     );
 
   return (
-    <Dialog sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose}>
+    <Dialog sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg">
       <div data-settle={r.staff_id}>
         <div className="dlg__h">
           <div className="dlg__t">
@@ -294,7 +303,7 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
             ) : (
               <div className="tk-field">
                 <label>{t('ds.amount')}</label>
-                <input dir="ltr" inputMode="numeric" data-settle-typed="" value={typed} onChange={(e) => setTyped(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
+                <input ref={typedBox} dir="ltr" inputMode="numeric" data-settle-typed="" value={typed} onChange={(e) => setTyped(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
               </div>
             )}
           </>

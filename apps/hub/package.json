@@ -16,6 +16,7 @@
     "@pos/domain": "workspace:*",
     "@pos/engine": "workspace:*",
     "@pos/events": "workspace:*",
+    "@resvg/resvg-js": "2.6.2",
     "better-sqlite3": "13.0.3",
     "fastify": "5.12.7",
     "fastify-type-provider-zod": "7.0.0",
