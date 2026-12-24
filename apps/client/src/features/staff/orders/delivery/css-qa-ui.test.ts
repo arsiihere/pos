@@ -41,6 +41,25 @@ describe('[12 v1.6 D-28, QA R3-26 minor] the carry line', () => {
     expect(r).toMatch(/display:block/);
     expect(r).toMatch(/font-size:1[2-4]px/);
   });
+  // ⚠️ 12 v1.6 (QA R3-26 re-check, kiosk 1568 × 711, owner 2026-12-22 01:03): `.dl-k small` (0,1,1: display:flex,
+  // white-space:nowrap, 14px) beat `.tok-carry` (0,1,0) — the line ran out of the 62 px number column over the card's
+  // text; a bag's / the drawer head's big `.tok` font reached the line. One rule for every card kind and the drawer head,
+  // above every `.dl-k small` / `.tok` / `.tk-tv__tok` rule: small, wraps inside its column, never clips.
+  it('one rule beats every card and drawer-head font: a 13 px block that wraps inside its column', () => {
+    const r = rule(/:is\(\.tok,\.tk-tv__tok\) \.tok-carry\.tok-carry/);
+    expect(r).toMatch(/display:block/);
+    expect(r).toMatch(/font:700 13px\/1\.2 /);
+    expect(r).toMatch(/white-space:normal/);
+    expect(r).toMatch(/max-width:100%/);
+    expect(r).toMatch(/overflow-wrap:anywhere/);
+  });
+  it('the base line never keeps nowrap (it wraps inside the number column)', () => {
+    expect(rule(/\.tok-carry/)).not.toMatch(/nowrap/);
+  });
+  it('a narrow kiosk ready column (1568 px kiosk: 308 px) stacks its groups — never three 82 px columns under 178 px bags', () => {
+    expect(rule(/\.dl--k \.dl-rdy>\.dl-scroll/)).toMatch(/container-type:inline-size/);
+    expect(css).toMatch(/@container \(max-width:560px\)\{\.dl--k \.dl-gs\{grid-template-columns:minmax\(0,1fr\)\}\.dl--k \.dl-gs>\.dl-g\{grid-column:1\/-1\}/);
+  });
 });
 
 describe('[12 v1.6 §8, QA bug 21] card text and the no-rider banner', () => {

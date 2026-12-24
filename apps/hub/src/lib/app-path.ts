@@ -12,6 +12,7 @@ const DEV: ReadonlyArray<readonly [string, string]> = [
   ['client/dist/', 'apps/client/dist/'],
   ['usb-child.mjs', 'apps/hub/src/print/transport/usb-child.ts'],
   ['hub.mjs', 'apps/hub/src/cli.ts'], // 10 A20: the verify-backup child runs the hub's own entry
+  ['assets/fonts/', 'apps/hub/assets/fonts/'], // ⚠️ 03c v1.0.42 IM-4: the image-mode slip fonts
 ];
 
 export type AppPathMode = 'bundled' | 'dev';

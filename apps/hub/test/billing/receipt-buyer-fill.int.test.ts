@@ -119,7 +119,7 @@ async function sendAll(n: number): Promise<string[]> {
     info: (obj: Record<string, unknown>, msg?: string) => workerLogs.push({ obj, msg }),
     error: (obj: Record<string, unknown>, msg?: string) => workerLogs.push({ obj, msg }),
   };
-  const w = createPrintWorker({ db: hub.deps.db, state: hub.deps.state, clock: hub.clock, timers: clock, transportFor: () => t, log });
+  const w = createPrintWorker({ db: hub.deps.db, state: hub.deps.state, clock: hub.clock, timers: clock, transportFor: () => t, log, pictures: false }); // ⚠️ 03c v1.0.42 IM-3: reads the printed text
   stops.push(() => w.stop());
   for (let i = 0; i < 50 && sends.length < n; i += 1) {
     w.pass();

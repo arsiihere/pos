@@ -226,7 +226,8 @@ export function paperKindOf(kind_label: string | null | undefined, doc: Doc): Pa
   if (kind_label === 'Shift report' || has(/^SHIFT REPORT$/)) return 'shift_report';
   if (has(/^DAY REPORT\b|^TODAY SO FAR\b/)) return 'day_report';
   if (has(/^CREDIT NOTE$/)) return 'credit_note';
-  if (has(/^CHECK BILL\b/) || kind_label === 'Check bill') return 'check_bill';
+  // ⚠️ 12 v1.7 DB-1: the delivery bill is a check bill
+  if (has(/^CHECK BILL\b|^DELIVERY BILL\b/) || kind_label === 'Check bill' || kind_label === 'Delivery bill') return 'check_bill';
   if (has(/^TOTAL\b/) || kind_label === 'Receipt') return 'receipt';
   return null;
 }

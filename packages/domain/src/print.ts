@@ -37,6 +37,12 @@ export interface Doc {
   width_cols?: 32 | 48;
   blocks: DocBlock[];
   /**
+   * ⚠️ 03c v1.0.42 IM-1, IM-2: a customer slip — on 80 mm it prints as one picture drawn from these blocks
+   * (`slipSvg`); `brand` is the restaurant name as written (the blocks carry it upper-cased), `initials` the logo
+   * mark's letters (null = no mark: the template's logo is off). Absent = text mode only.
+   */
+  picture?: { brand: string; initials: string | null };
+  /**
    * ⚠️ 05 v1.0.41 DB-16: a reprinted receipt / credit note — `n` = 1 + the document's earlier print jobs, who and when.
    * Kept in the stored job (`print_jobs.payload`, the reprint audit of §6.22) with the staff id; prints nothing itself.
    */

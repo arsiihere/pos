@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="576" height="928" viewBox="0 0 576 928">
+<rect width="576" height="928" fill="#fff"/>
+<text x="288.0" y="71.4" font-family="Bricolage Grotesque" font-weight="800" font-size="46" text-anchor="middle">Arif Chatkhara</text>
+<rect x="28" y="90.0" width="520" height="44" rx="10" fill="#000"/>
+<text x="288.0" y="119.0" font-family="Figtree" font-weight="800" font-size="18" text-anchor="middle" fill="#fff" letter-spacing="2">DELIVERY BILL - NOT A RECEIPT</text>
+<rect x="28" y="146.0" width="520" height="82" rx="16" fill="#000"/>
+<text x="50.0" y="196.0" font-family="Figtree" font-weight="800" font-size="20" fill="#fff" letter-spacing="3">DELIVERY D12</text>
+<text x="526.0" y="204.0" font-family="Bricolage Grotesque" font-weight="800" font-size="46" text-anchor="end" fill="#fff">2:30 PM</text>
+<text x="28.0" y="264.0" font-family="Figtree" font-weight="700" font-size="20">Ahmed Raza</text>
+<text x="548.0" y="264.0" font-family="Geist Mono" font-weight="700" font-size="21" text-anchor="end">by 2:55 PM</text>
+<text x="28.0" y="298.0" font-family="Figtree" font-weight="700" font-size="20">House 5, Street 2, Block C</text>
+<text x="28.0" y="332.0" font-family="Figtree" font-weight="500" font-size="20">Landmark: Near the mosque</text>
+<text x="28.0" y="366.0" font-family="Figtree" font-weight="700" font-size="20">Phone: 0300 1234567</text>
+<text x="28.0" y="400.0" font-family="Figtree" font-weight="700" font-size="20">Rider Asad - bag 1 of 3</text>
+<text x="28.0" y="434.0" font-family="Figtree" font-weight="700" font-size="20">NOTE: Gate 2, do not ring the bell</text>
+<line x1="28" y1="457.0" x2="548" y2="457.0" stroke="#000" stroke-width="2" stroke-dasharray="4 4"/>
+<text x="28.0" y="493.0" font-family="Geist Mono" font-weight="700" font-size="21">2×</text>
+<text x="80.0" y="493.0" font-family="Figtree" font-weight="500" font-size="22">Chicken Biryani</text>
+<text x="548.0" y="493.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">1,100</text>
+<text x="28.0" y="533.0" font-family="Geist Mono" font-weight="700" font-size="21">1×</text>
+<text x="80.0" y="533.0" font-family="Figtree" font-weight="500" font-size="22">Zarda</text>
+<text x="548.0" y="533.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">150</text>
+<text x="28.0" y="573.0" font-family="Geist Mono" font-weight="700" font-size="21">1×</text>
+<text x="80.0" y="573.0" font-family="Figtree" font-weight="500" font-size="22">Delivery charge</text>
+<text x="548.0" y="573.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">250</text>
+<line x1="28" y1="599.0" x2="548" y2="599.0" stroke="#000" stroke-width="2" stroke-dasharray="4 4"/>
+<text x="28.0" y="633.0" font-family="Figtree" font-weight="500" font-size="20">Items</text>
+<text x="548.0" y="633.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">1,500</text>
+<text x="28.0" y="668.0" font-family="Figtree" font-weight="500" font-size="20">Sales tax 16% (cash)</text>
+<text x="548.0" y="668.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">240</text>
+<rect x="28" y="683.0" width="520" height="82" rx="16" fill="#000"/>
+<text x="50.0" y="733.0" font-family="Figtree" font-weight="800" font-size="20" fill="#fff" letter-spacing="3">CASH</text>
+<text x="526.0" y="741.0" font-family="Bricolage Grotesque" font-weight="800" font-size="46" text-anchor="end" fill="#fff">Rs 1,740</text>
+<text x="28.0" y="801.0" font-family="Figtree" font-weight="700" font-size="20">By JazzCash / Easypaisa (tax 5%)</text>
+<text x="548.0" y="801.0" font-family="Geist Mono" font-weight="700" font-size="21" text-anchor="end">Rs 1,575</text>
+<text x="28.0" y="835.0" font-family="Figtree" font-weight="700" font-size="20">THEY GIVE Rs 2,000 - BRING CHANGE Rs 260</text>
+<line x1="28" y1="858.0" x2="548" y2="858.0" stroke="#000" stroke-width="2" stroke-dasharray="4 4"/>
+<text x="288.0" y="891.0" font-family="Figtree" font-weight="700" font-size="19" text-anchor="middle">Pay the rider. Receipt is made when you pay.</text>
+</svg>

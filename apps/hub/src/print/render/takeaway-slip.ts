@@ -79,5 +79,6 @@ export function buildTakeawaySlipDoc(input: TakeawaySlipInput, width_cols: 32 | 
     { text: paid === null ? 'Pay at the counter: show this to scan' : 'Show this slip at the pickup window.', align: 'center' },
     { cut: true },
   );
-  return { width_cols, blocks };
+  // ⚠️ 03c v1.0.42 IM-2: the token slip is a customer slip — a picture on 80 mm
+  return { width_cols, blocks, ...(width_cols === 48 && input.branch_name.trim() !== '' ? { picture: { brand: input.branch_name.trim(), initials: null } } : {}) };
 }

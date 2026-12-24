@@ -34,7 +34,9 @@ const FLOATS = `SELECT trip_id, rider_staff_id, float_minor, dispatched_at FROM 
 
 // 5: open receivables and today's Σ short per rider (index rider_settlements_day); ⚠️ 12 v1.6 (owner D-17 → R3-09 (2)):
 // with what became of today's short — `loss` (not booked), `owed` (its receivable open), `written_off` (closed with a
-// write-off in it), `repaid` (closed by repayments only, never sent); one outcome when every settle agrees, else NULL
+// write-off in it), `repaid` (closed by repayments only, never sent); one outcome when every settle agrees, else NULL.
+// ⚠️ 12 v1.6 (D-17, pre-pilot item 1): "today" is this business day's session — `business_date = @today` and settled
+// since the open day's `opened_at` (05 R-85, as R3-19 (3)): several business days can share one date
 const MONEY = `
 SELECT 'r' AS kind, rider_staff_id, receivable_id, amount_minor - repaid_minor - written_off_minor AS minor, business_date, NULL AS outcome
   FROM rider_receivables WHERE repaid_minor + written_off_minor < amount_minor AND (@rider IS NULL OR rider_staff_id = @rider)
@@ -46,7 +48,7 @@ SELECT 's', rider_staff_id, NULL, SUM(short_minor), business_date, CASE WHEN MIN
                     WHEN v.written_off_minor > 0 THEN 'written_off'
                     WHEN v.receivable_id IS NOT NULL THEN 'repaid' END AS outcome
           FROM rider_settlements s LEFT JOIN rider_receivables v ON v.settlement_id = s.settlement_id
-         WHERE s.business_date = @today AND s.short_minor > 0 AND (@rider IS NULL OR s.rider_staff_id = @rider))
+         WHERE s.business_date = @today AND s.at >= @opened_at AND s.short_minor > 0 AND (@rider IS NULL OR s.rider_staff_id = @rider))
  GROUP BY rider_staff_id
 ORDER BY 2, 5, 3`;
 
@@ -116,7 +118,7 @@ export function riderCash(
   const dues = keyCashDue(db, open.map((k) => k.bill_key)); // 1 (0 with none)
   const blockers = closeBlockers(db, unpaid, { device_id: ctx.device_id, now: ctx.now, buyer_keys: [] }); // 1 (0 with none)
   const floats = db.prepare(FLOATS).all({ rider }) as Array<{ trip_id: string; rider_staff_id: string; float_minor: number; dispatched_at: number }>; // 1
-  const money = db.prepare(MONEY).all({ rider, today }) as Array<{ kind: 'r' | 's'; rider_staff_id: string; receivable_id: string | null; minor: number; business_date: string; outcome: string | null }>; // 1
+  const money = db.prepare(MONEY).all({ rider, today, opened_at: ctx.state.business_day?.opened_at ?? 0 }) as Array<{ kind: 'r' | 's'; rider_staff_id: string; receivable_id: string | null; minor: number; business_date: string; outcome: string | null }>; // 1
 
   const config = branchConfig();
   const modes = config === null ? [] : doorModes(hubBilling(config), ctx.now);

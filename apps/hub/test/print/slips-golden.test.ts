@@ -284,6 +284,59 @@ describe('[05 v1.0.41 DB-17; 03c v1.0.17 SL-6] check bill = the golden render', 
   }
 });
 
+// ⚠️ 12 v1.7 DB-1 (test 82; owner 2026-12-22): the delivery bill — the check bill of a COD key with the delivery block
+// (name, by-time, address, landmark, phone, rider and bag, note), door methods only (no card), the tender's change, no QR
+describe('[12 v1.7 DB-1] delivery bill = the golden render', () => {
+  const input = (): CheckBillDocInput => ({
+    identifier: 'DELIVERY D12',
+    who: null,
+    printed_at: at(14, 30),
+    lines: [
+      { name: 'Chicken Biryani', units: 2, unit_price_minor: 55_000, amount_minor: 110_000 },
+      { name: 'Zarda', units: 1, unit_price_minor: 15_000, amount_minor: 15_000 },
+      { name: 'Delivery charge', units: 1, unit_price_minor: 25_000, amount_minor: 25_000 },
+    ],
+    subtotal_minor: 150_000,
+    discount_minor: 0,
+    service_charge_minor: 0,
+    taxes: [{ label: 'Sales tax', rate_bp: 1600, payment_class: 'cash', tax_minor: 24_000 }],
+    rounding_minor: 0,
+    cash_total_minor: 174_000,
+    paid_minor: 0,
+    due_minor: 174_000,
+    digital_total_minor: 157_500,
+    totals_by_mode: [
+      { name: 'Cash', rate_bp: null, total_minor: 174_000 },
+      { name: 'JazzCash / Easypaisa', rate_bp: 500, total_minor: 157_500 },
+    ],
+    bill_code: null,
+    currency_code: 'PKR',
+    prices_include_tax: false,
+    service_charge_taxes: [],
+    delivery: {
+      reprint: false,
+      not_sent: false,
+      customer_name: 'Ahmed Raza',
+      by_text: '2:55 PM',
+      address: 'House 5, Street 2, Block C',
+      landmark: 'Near the mosque',
+      phone: '0300 1234567',
+      rider_line: 'Rider Asad - bag 1 of 3',
+      note: 'Gate 2, do not ring the bell',
+      tender_line: 'THEY GIVE Rs 2,000 - BRING CHANGE Rs 260',
+    },
+  });
+  for (const [cols, mm] of WIDTHS) {
+    it(`[DB-1] delivery-bill.${mm}`, () => {
+      const doc = buildCheckBillDoc(input(), docCtx(cols));
+      const { actual, expected } = goldenLines(doc, cols, `delivery-bill.${mm}`);
+      expect(actual).toEqual(expected);
+      expect(paperProblems('check_bill', doc), '05 v1.0.71 QA13-11: the paper guard').toEqual([]);
+      expect(qrPayloads(doc, cols), 'no bill-code QR on the delivery bill').toEqual([]);
+    });
+  }
+});
+
 // ⚠️ 03c v1.0.17 SL-1, SL-2 (README P1, P2): every slip's bytes start with the job start, and nothing feeds before the
 // cut: the last printed line's LF, then GS V 66 0 (then the drawer kick on a cash receipt) — no blank line, no ESC d.
 describe('[03c v1.0.17 SL-1, SL-2] the bytes of every golden slip', () => {
@@ -309,6 +362,56 @@ describe('[03c v1.0.17 SL-1, SL-2] the bytes of every golden slip', () => {
       }
     });
   }
+});
+
+// ⚠️ 03c v1.0.42 IM-1, IM-2 (test IM-T2): a picture slip on 80 mm is JOB_START, GS v 0 bands of ≤ 255 rows × 72 bytes,
+// one LF and the cut; on 58 mm and for kitchen tickets the text bytes; a picture that fails prints the text
+describe('[03c v1.0.42 IM-1] picture slips', () => {
+  const bands = (bytes: number[]) => {
+    const out: Array<{ w: number; rows: number }> = [];
+    let i = JOB_START.length;
+    while (bytes[i] === 0x1d && bytes[i + 1] === 0x76 && bytes[i + 2] === 0x30) {
+      const w = bytes[i + 4]! + 256 * bytes[i + 5]!;
+      const rows = bytes[i + 6]! + 256 * bytes[i + 7]!;
+      out.push({ w, rows });
+      i += 8 + w * rows;
+    }
+    return { out, rest: bytes.slice(i) };
+  };
+  it('[IM-T2] the receipts, the check bill and the token slip print as GS v 0 bands on 80 mm, then LF and the cut', () => {
+    const docs = [...Object.values(RECEIPTS).map((r) => buildReceiptDoc(r.input(), docCtx(48, r.template))), buildTakeawaySlipDoc(TOKEN, 48)];
+    for (const doc of docs) {
+      expect(doc.picture).toBeDefined();
+      const bytes = [...encodeDoc(doc, 48)];
+      expect(bytes.slice(0, JOB_START.length)).toEqual([...JOB_START]);
+      const { out, rest } = bands(bytes);
+      expect(out.length).toBeGreaterThan(1);
+      for (const b of out) {
+        expect(b.w).toBe(72);
+        expect(b.rows).toBeGreaterThan(0);
+        expect(b.rows).toBeLessThanOrEqual(255);
+      }
+      expect(rest.slice(0, 5)).toEqual([0x0a, 0x1d, 0x56, 66, 0]);
+    }
+  });
+  it('[IM-T2] 58 mm docs and kitchen tickets carry no picture and print text', () => {
+    expect(buildReceiptDoc(RECEIPTS[Object.keys(RECEIPTS)[0]!]!.input(), docCtx(32)).picture).toBeUndefined();
+    expect(buildTakeawaySlipDoc(TOKEN, 32).picture).toBeUndefined();
+    for (const k of Object.values(KITCHEN)) expect(buildKitchenTicketDoc(k(48), 48).picture).toBeUndefined();
+  });
+  it('[IM-T2] a picture that fails to draw prints the text bytes and reports the error', () => {
+    const doc = buildTakeawaySlipDoc(TOKEN, 48);
+    const errors: string[] = [];
+    const bytes = encodeDoc(doc, 48, {
+      onPictureError: (e) => errors.push(e.message),
+      drawPicture: () => {
+        throw new Error('resvg: no font');
+      },
+    });
+    expect(bytes.equals(encodeDoc({ ...doc, picture: undefined }, 48))).toBe(true);
+    expect(errors.length).toBe(1);
+    expect([...bytes.subarray(JOB_START.length, JOB_START.length + 3)]).not.toEqual([0x1d, 0x76, 0x30]);
+  });
 });
 
 // ⚠️ 05 v1.0.81 QA21-11: a token of counter-station lines only (Chai, "ready at once") prints "Ready now" on its receipt,

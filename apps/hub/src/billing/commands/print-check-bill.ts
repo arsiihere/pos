@@ -109,16 +109,22 @@ export const NO_READS: CheckBillReads = { orders: [], byOrder: new Map(), voids:
  * frozen rules, service charge, discount and splits (H6-9, M-3: a removed charge is never printed back). `fresh`: the
  * bill row is opened by this transaction (no row to read yet). Refuses a bill with no open split (`BILL_NOT_OPEN`).
  */
-export function checkBillOf(db: Database.Database, config: BranchConfig, head: BillHead, fresh: boolean): CheckBill {
+export function checkBillOf(db: Database.Database, config: BranchConfig, head: BillHead, fresh: boolean, o: CheckBillOptions = {}): CheckBill {
   if (head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
-  return checkBillFrom(config, head, checkBillReads(db, head, fresh), []);
+  return checkBillFrom(config, head, checkBillReads(db, head, fresh), [], o);
+}
+
+/** ⚠️ 12 v1.7 DB-1: the delivery bill prints only the methods a rider may take at the door (`doorModes`). */
+export interface CheckBillOptions {
+  /** the method rows printed; absent = every method (the check bill, DB-17) */
+  modes?: (mode_id: string) => boolean;
 }
 
 /**
  * The pure part of `checkBillOf` (0 statements) over `reads`, with `extra` lines appended after the bill's own (05
  * §6.3a: a cart's priced unsent lines, as LineViews, go to the open remainder where lines added later go, §3.8).
  */
-export function checkBillFrom(config: BranchConfig, head: BillHead, reads: CheckBillReads, extra: readonly LineView[]): CheckBill {
+export function checkBillFrom(config: BranchConfig, head: BillHead, reads: CheckBillReads, extra: readonly LineView[], o: CheckBillOptions = {}): CheckBill {
   if (head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const business_date = head.business_date;
   const { orders, byOrder, voids, rows } = reads;
@@ -201,7 +207,10 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
     due_minor,
     digital_total_minor: result.totals_default_digital.total_minor,
     // the gross per method (nothing paid; pure, 0 statements) — "Already paid" / "Remaining payable" print the rest
-    totals_by_mode: checkBillTotalsByMode(payments.length === 0 ? result.totals_by_mode : computeBill({ ...input, plan: planOf(head, openSplits), payments: [] }).totals_by_mode, billing),
+    totals_by_mode: checkBillTotalsByMode(
+      (payments.length === 0 ? result.totals_by_mode : computeBill({ ...input, plan: planOf(head, openSplits), payments: [] }).totals_by_mode).filter((m) => o.modes === undefined || o.modes(m.mode_id)), // ⚠️ 12 v1.7 DB-1
+      billing,
+    ),
     bill_code: checkBillCode(head, orders),
     currency_code: billing.jurisdiction.currency_code,
     prices_include_tax: input.rules.prices_include_tax,

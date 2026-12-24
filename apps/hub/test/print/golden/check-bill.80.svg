@@ -1,0 +1,271 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="576" height="1094" viewBox="0 0 576 1094">
+<rect width="576" height="1094" fill="#fff"/>
+<text x="288.0" y="71.4" font-family="Bricolage Grotesque" font-weight="800" font-size="46" text-anchor="middle">Arif Chatkhara</text>
+<rect x="28" y="90.0" width="520" height="44" rx="10" fill="#000"/>
+<text x="288.0" y="119.0" font-family="Figtree" font-weight="800" font-size="18" text-anchor="middle" fill="#fff" letter-spacing="2">CHECK BILL - NOT A RECEIPT</text>
+<rect x="28" y="146.0" width="520" height="82" rx="16" fill="#000"/>
+<text x="50.0" y="196.0" font-family="Figtree" font-weight="800" font-size="20" fill="#fff" letter-spacing="3">TABLE 7</text>
+<text x="526.0" y="204.0" font-family="Bricolage Grotesque" font-weight="800" font-size="46" text-anchor="end" fill="#fff">2:01 PM</text>
+<text x="28.0" y="263.0" font-family="Figtree" font-weight="500" font-size="20">Bilal - 4 guests</text>
+<line x1="28" y1="286.0" x2="548" y2="286.0" stroke="#000" stroke-width="2" stroke-dasharray="4 4"/>
+<text x="28.0" y="322.0" font-family="Geist Mono" font-weight="700" font-size="21">1×</text>
+<text x="80.0" y="322.0" font-family="Figtree" font-weight="500" font-size="22">Chicken Karahi Full</text>
+<text x="548.0" y="322.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">2,200</text>
+<text x="28.0" y="362.0" font-family="Geist Mono" font-weight="700" font-size="21">1×</text>
+<text x="80.0" y="362.0" font-family="Figtree" font-weight="500" font-size="22">Seekh Kabab (6)</text>
+<text x="548.0" y="362.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">900</text>
+<text x="28.0" y="402.0" font-family="Geist Mono" font-weight="700" font-size="21">6×</text>
+<text x="80.0" y="402.0" font-family="Figtree" font-weight="500" font-size="22">Naan</text>
+<text x="548.0" y="402.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">360</text>
+<text x="28.0" y="442.0" font-family="Geist Mono" font-weight="700" font-size="21">2×</text>
+<text x="80.0" y="442.0" font-family="Figtree" font-weight="500" font-size="22">Raita</text>
+<text x="548.0" y="442.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">240</text>
+<text x="28.0" y="482.0" font-family="Geist Mono" font-weight="700" font-size="21">1×</text>
+<text x="80.0" y="482.0" font-family="Figtree" font-weight="500" font-size="22">Paye</text>
+<text x="548.0" y="482.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">1,450</text>
+<text x="28.0" y="522.0" font-family="Geist Mono" font-weight="700" font-size="21">4×</text>
+<text x="80.0" y="522.0" font-family="Figtree" font-weight="500" font-size="22">Soft drink</text>
+<text x="548.0" y="522.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">560</text>
+<line x1="28" y1="548.0" x2="548" y2="548.0" stroke="#000" stroke-width="2" stroke-dasharray="4 4"/>
+<text x="28.0" y="582.0" font-family="Figtree" font-weight="500" font-size="20">Items</text>
+<text x="548.0" y="582.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">5,710</text>
+<text x="28.0" y="617.0" font-family="Figtree" font-weight="500" font-size="20">Sales tax 16% (cash)</text>
+<text x="548.0" y="617.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">913.60</text>
+<text x="28.0" y="652.0" font-family="Figtree" font-weight="500" font-size="20">Rounding</text>
+<text x="548.0" y="652.0" font-family="Geist Mono" font-weight="500" font-size="21" text-anchor="end">+0.40</text>
+<rect x="28" y="667.0" width="520" height="82" rx="16" fill="#000"/>
+<text x="50.0" y="717.0" font-family="Figtree" font-weight="800" font-size="20" fill="#fff" letter-spacing="3">CASH</text>
+<text x="526.0" y="725.0" font-family="Bricolage Grotesque" font-weight="800" font-size="46" text-anchor="end" fill="#fff">Rs 6,624</text>
+<text x="28.0" y="785.0" font-family="Figtree" font-weight="700" font-size="20">By Card (tax 5%)</text>
+<text x="548.0" y="785.0" font-family="Geist Mono" font-weight="700" font-size="21" text-anchor="end">Rs 5,996</text>
+<line x1="28" y1="808.0" x2="548" y2="808.0" stroke="#000" stroke-width="2" stroke-dasharray="4 4"/>
+<g fill="#000">
+<rect x="188.00" y="826.00" width="9.57" height="9.57"/>
+<rect x="197.52" y="826.00" width="9.57" height="9.57"/>
+<rect x="207.05" y="826.00" width="9.57" height="9.57"/>
+<rect x="216.57" y="826.00" width="9.57" height="9.57"/>
+<rect x="226.10" y="826.00" width="9.57" height="9.57"/>
+<rect x="235.62" y="826.00" width="9.57" height="9.57"/>
+<rect x="245.14" y="826.00" width="9.57" height="9.57"/>
+<rect x="273.71" y="826.00" width="9.57" height="9.57"/>
+<rect x="283.24" y="826.00" width="9.57" height="9.57"/>
+<rect x="292.76" y="826.00" width="9.57" height="9.57"/>
+<rect x="321.33" y="826.00" width="9.57" height="9.57"/>
+<rect x="330.86" y="826.00" width="9.57" height="9.57"/>
+<rect x="340.38" y="826.00" width="9.57" height="9.57"/>
+<rect x="349.90" y="826.00" width="9.57" height="9.57"/>
+<rect x="359.43" y="826.00" width="9.57" height="9.57"/>
+<rect x="368.95" y="826.00" width="9.57" height="9.57"/>
+<rect x="378.48" y="826.00" width="9.57" height="9.57"/>
+<rect x="188.00" y="835.52" width="9.57" height="9.57"/>
+<rect x="245.14" y="835.52" width="9.57" height="9.57"/>
+<rect x="273.71" y="835.52" width="9.57" height="9.57"/>
+<rect x="283.24" y="835.52" width="9.57" height="9.57"/>
+<rect x="302.29" y="835.52" width="9.57" height="9.57"/>
+<rect x="321.33" y="835.52" width="9.57" height="9.57"/>
+<rect x="378.48" y="835.52" width="9.57" height="9.57"/>
+<rect x="188.00" y="845.05" width="9.57" height="9.57"/>
+<rect x="207.05" y="845.05" width="9.57" height="9.57"/>
+<rect x="216.57" y="845.05" width="9.57" height="9.57"/>
+<rect x="226.10" y="845.05" width="9.57" height="9.57"/>
+<rect x="245.14" y="845.05" width="9.57" height="9.57"/>
+<rect x="264.19" y="845.05" width="9.57" height="9.57"/>
+<rect x="283.24" y="845.05" width="9.57" height="9.57"/>
+<rect x="321.33" y="845.05" width="9.57" height="9.57"/>
+<rect x="340.38" y="845.05" width="9.57" height="9.57"/>
+<rect x="349.90" y="845.05" width="9.57" height="9.57"/>
+<rect x="359.43" y="845.05" width="9.57" height="9.57"/>
+<rect x="378.48" y="845.05" width="9.57" height="9.57"/>
+<rect x="188.00" y="854.57" width="9.57" height="9.57"/>
+<rect x="207.05" y="854.57" width="9.57" height="9.57"/>
+<rect x="216.57" y="854.57" width="9.57" height="9.57"/>
+<rect x="226.10" y="854.57" width="9.57" height="9.57"/>
+<rect x="245.14" y="854.57" width="9.57" height="9.57"/>
+<rect x="264.19" y="854.57" width="9.57" height="9.57"/>
+<rect x="273.71" y="854.57" width="9.57" height="9.57"/>
+<rect x="302.29" y="854.57" width="9.57" height="9.57"/>
+<rect x="321.33" y="854.57" width="9.57" height="9.57"/>
+<rect x="340.38" y="854.57" width="9.57" height="9.57"/>
+<rect x="349.90" y="854.57" width="9.57" height="9.57"/>
+<rect x="359.43" y="854.57" width="9.57" height="9.57"/>
+<rect x="378.48" y="854.57" width="9.57" height="9.57"/>
+<rect x="188.00" y="864.10" width="9.57" height="9.57"/>
+<rect x="207.05" y="864.10" width="9.57" height="9.57"/>
+<rect x="216.57" y="864.10" width="9.57" height="9.57"/>
+<rect x="226.10" y="864.10" width="9.57" height="9.57"/>
+<rect x="245.14" y="864.10" width="9.57" height="9.57"/>
+<rect x="264.19" y="864.10" width="9.57" height="9.57"/>
+<rect x="283.24" y="864.10" width="9.57" height="9.57"/>
+<rect x="292.76" y="864.10" width="9.57" height="9.57"/>
+<rect x="302.29" y="864.10" width="9.57" height="9.57"/>
+<rect x="321.33" y="864.10" width="9.57" height="9.57"/>
+<rect x="340.38" y="864.10" width="9.57" height="9.57"/>
+<rect x="349.90" y="864.10" width="9.57" height="9.57"/>
+<rect x="359.43" y="864.10" width="9.57" height="9.57"/>
+<rect x="378.48" y="864.10" width="9.57" height="9.57"/>
+<rect x="188.00" y="873.62" width="9.57" height="9.57"/>
+<rect x="245.14" y="873.62" width="9.57" height="9.57"/>
+<rect x="264.19" y="873.62" width="9.57" height="9.57"/>
+<rect x="302.29" y="873.62" width="9.57" height="9.57"/>
+<rect x="321.33" y="873.62" width="9.57" height="9.57"/>
+<rect x="378.48" y="873.62" width="9.57" height="9.57"/>
+<rect x="188.00" y="883.14" width="9.57" height="9.57"/>
+<rect x="197.52" y="883.14" width="9.57" height="9.57"/>
+<rect x="207.05" y="883.14" width="9.57" height="9.57"/>
+<rect x="216.57" y="883.14" width="9.57" height="9.57"/>
+<rect x="226.10" y="883.14" width="9.57" height="9.57"/>
+<rect x="235.62" y="883.14" width="9.57" height="9.57"/>
+<rect x="245.14" y="883.14" width="9.57" height="9.57"/>
+<rect x="264.19" y="883.14" width="9.57" height="9.57"/>
+<rect x="283.24" y="883.14" width="9.57" height="9.57"/>
+<rect x="302.29" y="883.14" width="9.57" height="9.57"/>
+<rect x="321.33" y="883.14" width="9.57" height="9.57"/>
+<rect x="330.86" y="883.14" width="9.57" height="9.57"/>
+<rect x="340.38" y="883.14" width="9.57" height="9.57"/>
+<rect x="349.90" y="883.14" width="9.57" height="9.57"/>
+<rect x="359.43" y="883.14" width="9.57" height="9.57"/>
+<rect x="368.95" y="883.14" width="9.57" height="9.57"/>
+<rect x="378.48" y="883.14" width="9.57" height="9.57"/>
+<rect x="264.19" y="892.67" width="9.57" height="9.57"/>
+<rect x="273.71" y="892.67" width="9.57" height="9.57"/>
+<rect x="283.24" y="892.67" width="9.57" height="9.57"/>
+<rect x="292.76" y="892.67" width="9.57" height="9.57"/>
+<rect x="302.29" y="892.67" width="9.57" height="9.57"/>
+<rect x="188.00" y="902.19" width="9.57" height="9.57"/>
+<rect x="207.05" y="902.19" width="9.57" height="9.57"/>
+<rect x="216.57" y="902.19" width="9.57" height="9.57"/>
+<rect x="226.10" y="902.19" width="9.57" height="9.57"/>
+<rect x="235.62" y="902.19" width="9.57" height="9.57"/>
+<rect x="245.14" y="902.19" width="9.57" height="9.57"/>
+<rect x="283.24" y="902.19" width="9.57" height="9.57"/>
+<rect x="302.29" y="902.19" width="9.57" height="9.57"/>
+<rect x="321.33" y="902.19" width="9.57" height="9.57"/>
+<rect x="330.86" y="902.19" width="9.57" height="9.57"/>
+<rect x="340.38" y="902.19" width="9.57" height="9.57"/>
+<rect x="349.90" y="902.19" width="9.57" height="9.57"/>
+<rect x="359.43" y="902.19" width="9.57" height="9.57"/>
+<rect x="197.52" y="911.71" width="9.57" height="9.57"/>
+<rect x="207.05" y="911.71" width="9.57" height="9.57"/>
+<rect x="254.67" y="911.71" width="9.57" height="9.57"/>
+<rect x="302.29" y="911.71" width="9.57" height="9.57"/>
+<rect x="321.33" y="911.71" width="9.57" height="9.57"/>
+<rect x="330.86" y="911.71" width="9.57" height="9.57"/>
+<rect x="368.95" y="911.71" width="9.57" height="9.57"/>
+<rect x="197.52" y="921.24" width="9.57" height="9.57"/>
+<rect x="207.05" y="921.24" width="9.57" height="9.57"/>
+<rect x="216.57" y="921.24" width="9.57" height="9.57"/>
+<rect x="235.62" y="921.24" width="9.57" height="9.57"/>
+<rect x="245.14" y="921.24" width="9.57" height="9.57"/>
+<rect x="273.71" y="921.24" width="9.57" height="9.57"/>
+<rect x="283.24" y="921.24" width="9.57" height="9.57"/>
+<rect x="292.76" y="921.24" width="9.57" height="9.57"/>
+<rect x="330.86" y="921.24" width="9.57" height="9.57"/>
+<rect x="349.90" y="921.24" width="9.57" height="9.57"/>
+<rect x="359.43" y="921.24" width="9.57" height="9.57"/>
+<rect x="368.95" y="921.24" width="9.57" height="9.57"/>
+<rect x="378.48" y="921.24" width="9.57" height="9.57"/>
+<rect x="188.00" y="930.76" width="9.57" height="9.57"/>
+<rect x="197.52" y="930.76" width="9.57" height="9.57"/>
+<rect x="207.05" y="930.76" width="9.57" height="9.57"/>
+<rect x="254.67" y="930.76" width="9.57" height="9.57"/>
+<rect x="264.19" y="930.76" width="9.57" height="9.57"/>
+<rect x="273.71" y="930.76" width="9.57" height="9.57"/>
+<rect x="311.81" y="930.76" width="9.57" height="9.57"/>
+<rect x="321.33" y="930.76" width="9.57" height="9.57"/>
+<rect x="330.86" y="930.76" width="9.57" height="9.57"/>
+<rect x="340.38" y="930.76" width="9.57" height="9.57"/>
+<rect x="349.90" y="930.76" width="9.57" height="9.57"/>
+<rect x="368.95" y="930.76" width="9.57" height="9.57"/>
+<rect x="378.48" y="930.76" width="9.57" height="9.57"/>
+<rect x="188.00" y="940.29" width="9.57" height="9.57"/>
+<rect x="197.52" y="940.29" width="9.57" height="9.57"/>
+<rect x="216.57" y="940.29" width="9.57" height="9.57"/>
+<rect x="226.10" y="940.29" width="9.57" height="9.57"/>
+<rect x="245.14" y="940.29" width="9.57" height="9.57"/>
+<rect x="264.19" y="940.29" width="9.57" height="9.57"/>
+<rect x="273.71" y="940.29" width="9.57" height="9.57"/>
+<rect x="292.76" y="940.29" width="9.57" height="9.57"/>
+<rect x="321.33" y="940.29" width="9.57" height="9.57"/>
+<rect x="368.95" y="940.29" width="9.57" height="9.57"/>
+<rect x="264.19" y="949.81" width="9.57" height="9.57"/>
+<rect x="273.71" y="949.81" width="9.57" height="9.57"/>
+<rect x="292.76" y="949.81" width="9.57" height="9.57"/>
+<rect x="302.29" y="949.81" width="9.57" height="9.57"/>
+<rect x="311.81" y="949.81" width="9.57" height="9.57"/>
+<rect x="330.86" y="949.81" width="9.57" height="9.57"/>
+<rect x="349.90" y="949.81" width="9.57" height="9.57"/>
+<rect x="188.00" y="959.33" width="9.57" height="9.57"/>
+<rect x="197.52" y="959.33" width="9.57" height="9.57"/>
+<rect x="207.05" y="959.33" width="9.57" height="9.57"/>
+<rect x="216.57" y="959.33" width="9.57" height="9.57"/>
+<rect x="226.10" y="959.33" width="9.57" height="9.57"/>
+<rect x="235.62" y="959.33" width="9.57" height="9.57"/>
+<rect x="245.14" y="959.33" width="9.57" height="9.57"/>
+<rect x="283.24" y="959.33" width="9.57" height="9.57"/>
+<rect x="302.29" y="959.33" width="9.57" height="9.57"/>
+<rect x="330.86" y="959.33" width="9.57" height="9.57"/>
+<rect x="340.38" y="959.33" width="9.57" height="9.57"/>
+<rect x="349.90" y="959.33" width="9.57" height="9.57"/>
+<rect x="368.95" y="959.33" width="9.57" height="9.57"/>
+<rect x="378.48" y="959.33" width="9.57" height="9.57"/>
+<rect x="188.00" y="968.86" width="9.57" height="9.57"/>
+<rect x="245.14" y="968.86" width="9.57" height="9.57"/>
+<rect x="264.19" y="968.86" width="9.57" height="9.57"/>
+<rect x="292.76" y="968.86" width="9.57" height="9.57"/>
+<rect x="302.29" y="968.86" width="9.57" height="9.57"/>
+<rect x="321.33" y="968.86" width="9.57" height="9.57"/>
+<rect x="340.38" y="968.86" width="9.57" height="9.57"/>
+<rect x="349.90" y="968.86" width="9.57" height="9.57"/>
+<rect x="378.48" y="968.86" width="9.57" height="9.57"/>
+<rect x="188.00" y="978.38" width="9.57" height="9.57"/>
+<rect x="207.05" y="978.38" width="9.57" height="9.57"/>
+<rect x="216.57" y="978.38" width="9.57" height="9.57"/>
+<rect x="226.10" y="978.38" width="9.57" height="9.57"/>
+<rect x="245.14" y="978.38" width="9.57" height="9.57"/>
+<rect x="264.19" y="978.38" width="9.57" height="9.57"/>
+<rect x="283.24" y="978.38" width="9.57" height="9.57"/>
+<rect x="302.29" y="978.38" width="9.57" height="9.57"/>
+<rect x="330.86" y="978.38" width="9.57" height="9.57"/>
+<rect x="349.90" y="978.38" width="9.57" height="9.57"/>
+<rect x="368.95" y="978.38" width="9.57" height="9.57"/>
+<rect x="188.00" y="987.90" width="9.57" height="9.57"/>
+<rect x="207.05" y="987.90" width="9.57" height="9.57"/>
+<rect x="216.57" y="987.90" width="9.57" height="9.57"/>
+<rect x="226.10" y="987.90" width="9.57" height="9.57"/>
+<rect x="245.14" y="987.90" width="9.57" height="9.57"/>
+<rect x="264.19" y="987.90" width="9.57" height="9.57"/>
+<rect x="283.24" y="987.90" width="9.57" height="9.57"/>
+<rect x="302.29" y="987.90" width="9.57" height="9.57"/>
+<rect x="340.38" y="987.90" width="9.57" height="9.57"/>
+<rect x="359.43" y="987.90" width="9.57" height="9.57"/>
+<rect x="188.00" y="997.43" width="9.57" height="9.57"/>
+<rect x="207.05" y="997.43" width="9.57" height="9.57"/>
+<rect x="216.57" y="997.43" width="9.57" height="9.57"/>
+<rect x="226.10" y="997.43" width="9.57" height="9.57"/>
+<rect x="245.14" y="997.43" width="9.57" height="9.57"/>
+<rect x="264.19" y="997.43" width="9.57" height="9.57"/>
+<rect x="273.71" y="997.43" width="9.57" height="9.57"/>
+<rect x="292.76" y="997.43" width="9.57" height="9.57"/>
+<rect x="330.86" y="997.43" width="9.57" height="9.57"/>
+<rect x="359.43" y="997.43" width="9.57" height="9.57"/>
+<rect x="188.00" y="1006.95" width="9.57" height="9.57"/>
+<rect x="245.14" y="1006.95" width="9.57" height="9.57"/>
+<rect x="283.24" y="1006.95" width="9.57" height="9.57"/>
+<rect x="349.90" y="1006.95" width="9.57" height="9.57"/>
+<rect x="378.48" y="1006.95" width="9.57" height="9.57"/>
+<rect x="188.00" y="1016.48" width="9.57" height="9.57"/>
+<rect x="197.52" y="1016.48" width="9.57" height="9.57"/>
+<rect x="207.05" y="1016.48" width="9.57" height="9.57"/>
+<rect x="216.57" y="1016.48" width="9.57" height="9.57"/>
+<rect x="226.10" y="1016.48" width="9.57" height="9.57"/>
+<rect x="235.62" y="1016.48" width="9.57" height="9.57"/>
+<rect x="245.14" y="1016.48" width="9.57" height="9.57"/>
+<rect x="264.19" y="1016.48" width="9.57" height="9.57"/>
+<rect x="273.71" y="1016.48" width="9.57" height="9.57"/>
+<rect x="283.24" y="1016.48" width="9.57" height="9.57"/>
+<rect x="292.76" y="1016.48" width="9.57" height="9.57"/>
+<rect x="349.90" y="1016.48" width="9.57" height="9.57"/>
+<rect x="359.43" y="1016.48" width="9.57" height="9.57"/>
+</g>
+<text x="288.0" y="1057.0" font-family="Figtree" font-weight="700" font-size="19" text-anchor="middle">Pay at the counter: show this to scan</text>
+</svg>

@@ -1,0 +1,278 @@
+// ⚠️ 03c v1.0.42 IM-1 – IM-7: a customer slip drawn as one picture 576 dots wide, from the same blocks text mode
+// prints (so the picture can never say something the text slip does not). Pure: the hub renders the SVG with the
+// bundled fonts (`apps/hub/assets/fonts`) and sends it as GS v 0 bands. The look is the 05 Billing canvas
+// "SlipsRaster" (owner 2026-12-23): pure black and white, no grey.
+import type { Doc, DocBlock } from './print.js';
+import { SLIP_FONT_WIDTHS, type SlipFontKey } from './slip-metrics.js';
+
+export const SLIP_PICTURE_WIDTH = 576;
+const PAD = 28;
+const INNER = SLIP_PICTURE_WIDTH - 2 * PAD;
+const RIGHT = SLIP_PICTURE_WIDTH - PAD;
+
+/** A QR code's modules, row by row (true = black), for its payload — the hub's encoder (error correction M). */
+export type QrModules = (payload: string) => ReadonlyArray<ReadonlyArray<boolean>>;
+
+const FONT: Record<SlipFontKey, { family: string; weight: number }> = {
+  figtree400: { family: 'Figtree', weight: 400 },
+  figtree500: { family: 'Figtree', weight: 500 },
+  figtree700: { family: 'Figtree', weight: 700 },
+  figtree800: { family: 'Figtree', weight: 800 },
+  bricolage800: { family: 'Bricolage Grotesque', weight: 800 },
+  mono500: { family: 'Geist Mono', weight: 500 },
+  mono700: { family: 'Geist Mono', weight: 700 },
+};
+
+const URDU = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const URDU_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+
+/** IM-6: an Arabic-script text draws in Nastaliq; its Latin digits as Urdu digits (the font has no Latin digits). */
+export function isUrduText(text: string): boolean {
+  return URDU.test(text);
+}
+
+export function urduDigits(text: string): string {
+  return text.replace(/[0-9]/g, (d) => URDU_DIGITS[Number(d)]!);
+}
+
+/** IM-7: the advance width of `text` in dots at `size` px; a character the table lacks measures as "n". */
+export function measureSlipText(text: string, font: SlipFontKey, size: number, letterSpacing = 0): number {
+  const table = SLIP_FONT_WIDTHS[font];
+  const fallback = table['n'] ?? 550;
+  let units = 0;
+  for (const ch of text) units += table[ch] ?? fallback;
+  return (units * size) / 1000 + letterSpacing * [...text].length;
+}
+
+/** IM-7: words into lines of at most `max` dots; after `maxLines` the last line ends with "…". */
+export function wrapSlipText(text: string, font: SlipFontKey, size: number, max: number, maxLines = 2): string[] {
+  const words = text.trim().split(/\s+/).filter((w) => w !== '');
+  const lines: string[] = [];
+  let cur = '';
+  for (const word of words) {
+    const next = cur === '' ? word : `${cur} ${word}`;
+    if (measureSlipText(next, font, size) <= max || cur === '') cur = next;
+    else {
+      lines.push(cur);
+      cur = word;
+    }
+  }
+  if (cur !== '') lines.push(cur);
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines);
+  let last = `${kept[maxLines - 1]!} ${lines.slice(maxLines).join(' ')}`;
+  while (last.length > 1 && measureSlipText(`${last}…`, font, size) > max) last = last.slice(0, -1).trimEnd();
+  kept[maxLines - 1] = `${last}…`;
+  return kept;
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+type TextBlock = Extract<DocBlock, { text: string }>;
+const isText = (b: DocBlock): b is TextBlock => 'text' in b;
+
+class Canvas {
+  readonly parts: string[] = [];
+  y = 30;
+
+  text(x: number, baseline: number, text: string, font: SlipFontKey, size: number, o: { anchor?: 'start' | 'middle' | 'end'; fill?: string; spacing?: number } = {}): void {
+    const f = FONT[font];
+    const attrs = [
+      `x="${x.toFixed(1)}"`,
+      `y="${baseline.toFixed(1)}"`,
+      `font-family="${f.family}"`,
+      `font-weight="${f.weight}"`,
+      `font-size="${size}"`,
+      ...(o.anchor === undefined || o.anchor === 'start' ? [] : [`text-anchor="${o.anchor}"`]),
+      ...(o.fill === undefined ? [] : [`fill="${o.fill}"`]),
+      ...(o.spacing === undefined ? [] : [`letter-spacing="${o.spacing}"`]),
+    ];
+    this.parts.push(`<text ${attrs.join(' ')}>${esc(text)}</text>`);
+  }
+
+  urdu(text: string, size: number, align: 'left' | 'center' | 'right', fill = '#000'): void {
+    const lineH = Math.round(size * 2.1);
+    const x = align === 'left' ? RIGHT : align === 'right' ? PAD : SLIP_PICTURE_WIDTH / 2;
+    const anchor = align === 'center' ? 'middle' : 'start';
+    this.parts.push(
+      `<text x="${x}" y="${(this.y + lineH * 0.62).toFixed(1)}" font-family="Noto Nastaliq Urdu" font-weight="700" font-size="${size}" direction="rtl" text-anchor="${anchor}" fill="${fill}">${esc(urduDigits(text))}</text>`,
+    );
+    this.y += lineH;
+  }
+
+  rect(x: number, y: number, w: number, h: number, o: { r?: number; fill?: string; stroke?: number } = {}): void {
+    const fill = o.fill ?? '#000';
+    const stroke = o.stroke === undefined ? '' : ` stroke="#000" stroke-width="${o.stroke}"`;
+    this.parts.push(`<rect x="${x}" y="${y.toFixed(1)}" width="${w}" height="${h}" rx="${o.r ?? 0}" fill="${fill}"${stroke}/>`);
+  }
+}
+
+/** Split a padded kv line ("Items            1,500") into its two sides; null when it is not one. */
+function kvSides(text: string, cols: number): { left: string; right: string } | null {
+  const t = text.replace(/\s+$/, '');
+  if (t.length < cols - 1) return null;
+  const m = /^(\s*\S.*?)\s{2,}(\S.*)$/.exec(t);
+  return m === null ? null : { left: m[1]!.trim(), right: m[2]! };
+}
+
+/**
+ * IM-5: the slip as an SVG 576 wide. `doc.picture` names the brand (as written) and the logo mark; the blocks are the
+ * text slip's. A line is drawn by what it is: an inverse line is a black bar, a big two-sided line the black total
+ * bar, an item line (it starts with a count) quantity / name / amount, an indented line the item's option, a big
+ * centred line a pickup number, an Arabic-script line Nastaliq.
+ */
+export function slipSvg(doc: Doc, qr: QrModules): { svg: string; height: number } {
+  const cols = doc.width_cols ?? 48;
+  const pic = doc.picture ?? { brand: '', initials: null };
+  const c = new Canvas();
+  let brandDone = false;
+  const blocks = doc.blocks;
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i]!;
+    if ('logo' in b) {
+      if (pic.initials === null) continue;
+      const cx = SLIP_PICTURE_WIDTH / 2;
+      const cy = c.y + 48;
+      c.parts.push(`<circle cx="${cx}" cy="${cy}" r="48" fill="#000"/><circle cx="${cx}" cy="${cy}" r="42" fill="none" stroke="#fff" stroke-width="3"/>`);
+      c.text(cx, cy + 12, pic.initials, 'bricolage800', 34, { anchor: 'middle', fill: '#fff' });
+      c.y += 112;
+      continue;
+    }
+    if ('rule' in b) {
+      c.parts.push(`<line x1="${PAD}" y1="${(c.y + 10).toFixed(1)}" x2="${RIGHT}" y2="${(c.y + 10).toFixed(1)}" stroke="#000" stroke-width="2" stroke-dasharray="4 4"/>`);
+      c.y += 22;
+      continue;
+    }
+    if ('feed' in b) {
+      c.y += 14 * Math.max(1, b.feed);
+      continue;
+    }
+    if ('qr' in b) {
+      const m = qr(b.qr);
+      const n = m.length;
+      const size = 200;
+      const cell = size / n;
+      const x0 = (SLIP_PICTURE_WIDTH - size) / 2;
+      const y0 = c.y + 6;
+      const rects: string[] = [];
+      m.forEach((row, ry) =>
+        row.forEach((on, rx) => {
+          if (on) rects.push(`<rect x="${(x0 + rx * cell).toFixed(2)}" y="${(y0 + ry * cell).toFixed(2)}" width="${(cell + 0.05).toFixed(2)}" height="${(cell + 0.05).toFixed(2)}"/>`);
+        }),
+      );
+      c.parts.push(`<g fill="#000">${rects.join('')}</g>`);
+      c.y += size + 16;
+      continue;
+    }
+    if ('fill' in b) {
+      c.text(PAD, c.y + 22, b.last4, 'figtree500', 20);
+      c.y += 30;
+      continue;
+    }
+    if (!isText(b)) continue; // cut, drawer: the encoder adds them
+    const w = b.w ?? b.size ?? 1;
+    const h = b.h ?? b.size ?? 1;
+    const big = w >= 2 || h >= 2;
+    const raw = b.text;
+    if (raw.trim() === '') {
+      c.y += 12;
+      continue;
+    }
+    // the restaurant name (the first centred line that is the name), as written
+    if (!brandDone && b.align === 'center' && pic.brand !== '' && raw.trim().toUpperCase() === pic.brand.trim().toUpperCase()) {
+      brandDone = true;
+      const size = measureSlipText(pic.brand, 'bricolage800', 46) > INNER ? 36 : 46;
+      c.text(SLIP_PICTURE_WIDTH / 2, c.y + size * 0.9, pic.brand, 'bricolage800', size, { anchor: 'middle' });
+      c.y += size + 14;
+      continue;
+    }
+    if (isUrduText(raw)) {
+      c.urdu(raw.trim(), h >= 2 ? 34 : 26, b.align ?? 'left');
+      continue;
+    }
+    const sides = kvSides(raw, Math.floor(cols / w));
+    if (b.inverse === true) {
+      if (sides !== null || big) {
+        const hh = 78;
+        c.rect(PAD, c.y, INNER, hh, { r: 14 });
+        if (sides !== null) {
+          c.text(PAD + 20, c.y + 48, sides.left.toUpperCase(), 'figtree800', 20, { fill: '#fff', spacing: 2 });
+          const size = Math.min(44, Math.floor((44 * (INNER - 60 - measureSlipText(sides.left.toUpperCase(), 'figtree800', 20, 2))) / Math.max(1, measureSlipText(sides.right, 'bricolage800', 44))));
+          c.text(RIGHT - 20, c.y + 39 + size * 0.36, sides.right, 'bricolage800', size, { anchor: 'end', fill: '#fff' });
+        } else {
+          const label = raw.trim();
+          const size = Math.min(44, Math.floor((44 * (INNER - 40)) / Math.max(1, measureSlipText(label, 'bricolage800', 44))));
+          c.text(SLIP_PICTURE_WIDTH / 2, c.y + 39 + size * 0.36, label, 'bricolage800', size, { anchor: 'middle', fill: '#fff' });
+        }
+        c.y += hh + 12;
+      } else {
+        const label = raw.trim();
+        const size = measureSlipText(label, 'figtree800', 18, 2) > INNER - 24 ? 15 : 18;
+        c.rect(PAD, c.y, INNER, 44, { r: 10 });
+        c.text(SLIP_PICTURE_WIDTH / 2, c.y + 29, label, 'figtree800', size, { anchor: 'middle', fill: '#fff', spacing: 2 });
+        c.y += 54;
+      }
+      continue;
+    }
+    if (sides !== null && big) {
+      // the big total (the check bill's default method, the receipt's TOTAL): the black bar of the design
+      const hh = 82;
+      c.rect(PAD, c.y + 2, INNER, hh, { r: 16 });
+      c.text(PAD + 22, c.y + 52, sides.left.toUpperCase(), 'figtree800', 20, { fill: '#fff', spacing: 3 });
+      const amount = sides.right;
+      const room = INNER - 64 - measureSlipText(sides.left.toUpperCase(), 'figtree800', 20, 3);
+      const size = Math.min(46, Math.floor((46 * room) / Math.max(1, measureSlipText(amount, 'bricolage800', 46))));
+      c.text(RIGHT - 22, c.y + 60, amount, 'bricolage800', size, { anchor: 'end', fill: '#fff' });
+      c.y += hh + 16;
+      continue;
+    }
+    if (sides !== null) {
+      const item = /^(\d+(?:\.\d+)?(?:\s?[a-z]{1,3})?)\s+(\S.*)$/.exec(sides.left);
+      const amountFont: SlipFontKey = b.bold === true ? 'mono700' : 'mono500';
+      if (item !== null) {
+        const qtyText = /^\d+$/.test(item[1]!) ? `${item[1]!}×` : item[1]!;
+        const nameX = PAD + 52;
+        const amountW = measureSlipText(sides.right, amountFont, 21);
+        const lines = wrapSlipText(item[2]!, b.bold === true ? 'figtree700' : 'figtree500', 22, RIGHT - nameX - amountW - 16);
+        c.text(PAD, c.y + 24, qtyText, 'mono700', 21);
+        lines.forEach((l, k) => c.text(nameX, c.y + 24 + k * 28, l, b.bold === true ? 'figtree700' : 'figtree500', 22));
+        c.text(RIGHT, c.y + 24, sides.right, amountFont, 21, { anchor: 'end' });
+        c.y += 12 + lines.length * 28;
+      } else {
+        const font: SlipFontKey = b.bold === true ? 'figtree700' : 'figtree500';
+        const amountW = measureSlipText(sides.right, amountFont, 21);
+        const lines = wrapSlipText(sides.left, font, 20, INNER - amountW - 16);
+        lines.forEach((l, k) => c.text(PAD, c.y + 22 + k * 27, l, font, 20));
+        c.text(RIGHT, c.y + 22, sides.right, amountFont, 21, { anchor: 'end' });
+        c.y += 8 + lines.length * 27;
+      }
+      continue;
+    }
+    if (big) {
+      // a pickup number, a big heading: centred big type
+      const size = Math.min(130, 30 * h);
+      const fit = measureSlipText(raw.trim(), 'bricolage800', size) > INNER ? Math.floor((size * INNER) / measureSlipText(raw.trim(), 'bricolage800', size)) : size;
+      const x = b.align === 'center' ? SLIP_PICTURE_WIDTH / 2 : b.align === 'right' ? RIGHT : PAD;
+      c.text(x, c.y + fit * 0.86, raw.trim(), 'bricolage800', fit, { anchor: b.align === 'center' ? 'middle' : b.align === 'right' ? 'end' : 'start' });
+      c.y += fit + 14;
+      continue;
+    }
+    if (/^\s{2,}\S/.test(raw)) {
+      // an item's option, under its name
+      const lines = wrapSlipText(raw.trim(), 'figtree400', 17, RIGHT - PAD - 52);
+      lines.forEach((l, k) => c.text(PAD + 52, c.y + 16 + k * 22, l, 'figtree400', 17));
+      c.y += 6 + lines.length * 22;
+      continue;
+    }
+    const font: SlipFontKey = b.bold === true ? 'figtree700' : 'figtree500';
+    const size = b.align === 'center' ? 19 : 20;
+    const lines = wrapSlipText(raw.trim(), font, size, INNER, 6);
+    const x = b.align === 'center' ? SLIP_PICTURE_WIDTH / 2 : b.align === 'right' ? RIGHT : PAD;
+    const anchor = b.align === 'center' ? 'middle' : b.align === 'right' ? 'end' : 'start';
+    lines.forEach((l, k) => c.text(x, c.y + 21 + k * 27, l, font, size, { anchor }));
+    c.y += 7 + lines.length * 27;
+  }
+  const height = Math.ceil(c.y + 24);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SLIP_PICTURE_WIDTH}" height="${height}" viewBox="0 0 ${SLIP_PICTURE_WIDTH} ${height}"><rect width="${SLIP_PICTURE_WIDTH}" height="${height}" fill="#fff"/>${c.parts.join('')}</svg>`;
+  return { svg, height };
+}
