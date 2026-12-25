@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: PHASE 1 (S-1a), spec under review.**
+**State: PHASE 1 (S-1a), design waiting for the owner's OK. No building before it.**
 
 | Phase | State |
 |---|---|
@@ -23,6 +23,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 ## Log
 
 - 2026-12-25: lane at `0a232274c`, level with `origin/module-02b-tk` (`976819034`). `gate` and `lane-e2e` were still running on it when Phase 1 started.
+- 2026-12-25: both green on `0a232274c`. Spec review round 1: 0 BLOCKER, 6 MAJOR, 8 MINOR, 1 NIT; fixes after the design is approved. Design pictures shown to the owner.
+- Unapproved draft code, not part of this lane: branch `claude/great-mccarthy-7efd2d`.
 
 ## QA (fixer fills)
 
