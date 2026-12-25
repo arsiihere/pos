@@ -198,6 +198,8 @@ Batch entry (N-2) stays at step 7. Until then a cook who uses 12 kg for a 10 kg 
 
 None blocks S-1.
 
+**Answered by the owner on 26 December** (G0, "Owner rulings"): 1 no approval, the screen gives the right; 2 warning only; 3 bill total, checked against the lines (T3-12); 4 per supplier and business day. New ruling **R4: the screen gives the right**, no role (T5-13). It cuts `price-receipt` and `fill-checklist`. **T3 can now go to its spec.** T5-13, T3-12 and T2-12 were written after the reviews and no fresh agent has attacked them; T5-13's hub part was run on a prototype.
+
 ## 11. Second hostile review (26 December, `lane-08e/inventory`, code @ `f700545`)
 
 A fresh reviewer attacked the fixes for F-44 to F-47 first, then the whole set. Method: today's code and a prototype of the rules **as written** on the hub test kit, client tests with a fake hub, then one fresh agent per finding told to disprove it. Throwaway tests deleted, no product code changed. Chicken at Rs 700/kg, one dish = 5 kg.
@@ -282,7 +284,7 @@ With F-74 to F-76 in, the T5-11 model found no lost, doubled, wrong-day or stuck
 | **T0** | **READY** | T0-9 and T0-12 prototyped. T0-13 and T0-14 are not |
 | **T1** | **READY** | `block` waits for owner question 2; `warn` does not |
 | **T2** | **READY** | T2-11 ships with T3; cloud first |
-| **T3** | **NOT READY** | Owner question 3 (one bill total for many items) decides the shape of `ReceiptPriced`. The rest is ready |
+| **T3** | **NOT READY** at this review; ready since the owner's answers, section 10 | Owner question 3 (one bill total for many items) decides the shape of `ReceiptPriced`. The rest is ready |
 | **T4** | **READY** | — |
 
 READY means a spec can be written from it, not that it can be built. Until T0 is live the sheet still shows false shortages and hides real ones (F-01 to F-04, F-19, F-46, F-48 to F-51 and F-53 exist in today's code): **do not accuse anyone from it.**

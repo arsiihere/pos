@@ -42,7 +42,7 @@ Ye 17 stories dobara nahi banani. Raste chhote likhe hain:
 | B-1 | Owner item banata hai: unit, price, safai ka nuqsaan, “Count daily” | `client/owner/stock-items/StockItemForm.tsx:164`, `cloud/inventory/service.ts:184` |
 | B-2 | Owner dish aur batch ki recipe likhta hai, 3 darje tak | `client/owner/recipes/RecipeEditor.tsx`, `cloud/recipes/publish.ts`, `domain/inventory/costing.ts:330` |
 | B-3 | Owner har plate ki cost dekhta hai | `domain/inventory/costing.ts:554`, `client/owner/recipes/live-cost.ts` |
-| B-4 | Owner tay karta hai kaun kya kare, aur farq ki had (3%, Rs 500) | `domain/permissions.ts:50`, `client/owner/branches/BranchSettings.tsx:265` |
+| B-4 | Owner tay karta hai kaun kya kare (Inventory mein ab role nahi, screen: T5-13), aur farq ki had (3%, Rs 500) | `domain/permissions.ts:50`, `client/owner/branches/BranchSettings.tsx:265` |
 
 ### Roz ka stock
 
@@ -87,11 +87,12 @@ In 9 stories ka kuch code mojood hai, magar kaam poora nahi hota.
 - **Mukammal jab:** har button kam se kam 44 px ka ho, Receive dabate hi form samne ho, aur tablet aur phone dono pe English aur Urdu mein test pass ho.
 - **Sath mein:** staff app se live stock screen ka link. Owner app mein “Counted fresh each morning” wala label saaf ho (`apps/client/src/i18n/en.ts:862`): wo tayar stock ka hai, raat ki ginti ka nahi.
 - **CI:** browser test `08-` naam se ho aur CI ki list mein jure, warna wo kabhi nahi chalega (T5 Tests).
+- **Screen hi haq hai:** jis tablet pe Inventory screen ho, us pe sign in karne wala receive, waste, ginti, sheet band aur Undo sab kare. Role nahi poocha jata (T5-13).
 - **Sahi din, ek hi baar:** Monday ke liye kholi hui receive, transfer ya waste entry Tuesday pe na jaye, na pehli dafa na dobara. Ek jaisi do asli deliveries dono darj hon. Jis entry ka jawab na aaye, wo upar nazar aaye aur us ke tay hone tak us tablet se kuch aur na jaye (T5-11).
 
 ### S-2. Jis item pe “Count daily” ho, wo gini jaye
 
-**Story:** Manager ke taur pe main har tayar cheez ginna chahta hoon, chahe us ki recipe ho ya na ho.
+**Story:** Jis ke paas Inventory screen hai, us ke taur pe main har tayar cheez ginna chahta hoon, chahe us ki recipe ho ya na ho.
 
 - **Abhi:** tayar item sirf tab gini jati hai jab us ki recipe mein roz ginne wala ingredient ho. Chutney pe `422` aata hai, aur us ke sath bheji poori ginti reject hoti hai.
 - **Code:** `hub/inventory/items.ts:72` aur `:114`
@@ -107,19 +108,19 @@ In 9 stories ka kuch code mojood hai, magar kaam poora nahi hota.
 
 ### S-4. Din band karte waqt ginti yaad dilayi jaye
 
-**Story:** Manager ke taur pe main din band karte waqt dekhna chahta hoon ke kitni items reh gayin, taake sheet na chhoote.
+**Story:** Jo din band karta hai, us ke taur pe main din band karte waqt dekhna chahta hoon ke kitni items reh gayin, taake sheet na chhoote.
 
 - **Abhi:** bina ginti ke din band ho jata hai, koi warning nahi. Ek raat ki ginti reh jaye to do din ka kami ka hisaab jata hai.
 - **Code:** `client/desk/manager/day-check.ts:13` aur `:50`, `client/desk/manager/DayClose.tsx`, `hub/commands/close-business-day.ts:24`
-- **Mukammal jab:** “3 items not counted” nazar aaye, aur din band hone ke baad “Close sheet” ka button mile. Agle din “Start day” se pehle bhi yaad dilaye, kyun ke naya din khulne ke baad ki ginti sirf andaza mani jati hai. Restaurant khud chune: off ya warning. “Rok” owner ke jawab ka intezar karta hai.
+- **Mukammal jab:** “3 items not counted” nazar aaye, aur din band hone ke baad “Close sheet” ka button mile. Agle din “Start day” se pehle bhi yaad dilaye, kyun ke naya din khulne ke baad ki ginti sirf andaza mani jati hai. Restaurant khud chune: off ya warning. “Rok” nahi banana.
 
 ### S-5. Bill ki raqam baad mein lage
 
-**Story:** Manager ke taur pe main maal aaj receive karke raqam kal likhna chahta hoon.
+**Story:** Jis ke paas Inventory screen hai, us ke taur pe main maal aaj receive karke raqam kal likhna chahta hoon. Das cheezon ka ek bill ho to sirf total likhoon, aur wahi rate theek karoon jo badla.
 
 - **Abhi:** raqam sirf entry wapis karke dobara daalne se lagti hai, aur sheet band ho to `409 has_sheet` aata hai.
 - **Code:** `hub/inventory/commands/reverse-inventory-entry.ts:306`, `hub/inventory/projections/inventory.ts`
-- **Mukammal jab:** purani delivery pe raqam lage, average rate sahi ho, aur band sheet na badle. Wazan theek karne se raqam na ure. Bina raqam wali delivery sheet pe likhi aaye. Supplier khate (N-3) ki raqam bhi yahi ho, doosri nahi (T3-11).
+- **Mukammal jab:** purani delivery pe raqam lage, average rate sahi ho, aur band sheet na badle. Wazan theek karne se raqam na ure. Bina raqam wali delivery sheet pe likhi aaye. Supplier khate (N-3) ki raqam bhi yahi ho, doosri nahi (T3-11). Bill ka total aur items ka hisaab mile to sab rate pakke. Na mile to “Rate not confirmed”, farq kabhi khud na bante (T3-12).
 
 ### S-6. Delivery ka rate badle to owner ko pata chale
 
@@ -127,6 +128,7 @@ In 9 stories ka kuch code mojood hai, magar kaam poora nahi hota.
 
 - **Abhi:** food cost hamesha owner ki likhi price se banti hai. Delivery Rs 1,400 pe aayi, food cost wahi rahi.
 - **Code:** `hub/inventory/sale-cost/bill-close.ts:160`, `domain/inventory/prices.ts:32`, `cloud/inventory/service.ts:223`
+- **Kya mehnga, kya sasta:** owner app mein list, “Tamatar Rs 100 → Rs 130, 30% mehnga” (T2-12).
 - **Mukammal jab:** 5% se zyada farq pe owner se app mein poocha jaye. “Update” sirf usi branch ki price badle, 30 din ke liye. Rate khatam ho ya “har branch” wali nayi price us branch tak na pohanche, to owner ko pata chale.
 
 ### S-7. Ghalat rate pe system pooche
@@ -147,7 +149,7 @@ In 9 stories ka kuch code mojood hai, magar kaam poora nahi hota.
 
 ### S-9. Sheet bataye kaunsi dish hisaab mein nahi
 
-**Story:** Manager ke taur pe main dekhna chahta hoon ke aaj kaunsi dish bina recipe ke biki ya muft di gayi, taake us ka maal chori na lage.
+**Story:** Jis ke paas Inventory screen hai, us ke taur pe main dekhna chahta hoon ke aaj kaunsi dish bina recipe ke biki ya muft di gayi, taake us ka maal chori na lage.
 
 - **Abhi:** coverage 95% ya zyada ho to bina recipe wali dish ka maal “Over” mein aata hai, koi wajah nahi likhi hoti. Owner ya staff ka khana coverage ko kam bhi nahi karta.
 - **Code:** `hub/inventory/usage.ts:460` aur `:504`, `domain/inventory/sheet.ts:322`. Food cost page (`uncovered_top`) biki hui dish dikhata hai, sheet nahi.
@@ -159,7 +161,7 @@ In 12 stories ka code repo mein nahi hai. “Jure ga” se murad wo jagah hai ja
 
 ### N-1. Opening aur closing ki list
 
-**Story:** Owner ke taur pe main apni list khud likhna chahta hoon (gas band, freezer ka temperature), taake manager roz tick kare.
+**Story:** Owner ke taur pe main apni list khud likhna chahta hoon (gas band, freezer ka temperature), taake jis ke paas screen ho wo roz tick kare.
 
 - **Jure ga:** `hub/commands/open-business-day.ts:17`, `client/desk/manager/day-check.ts:50`
 - **Mukammal jab:** list shuru mein khaali ho, owner line jore, aur kisne kab tick kiya mehfooz rahe. Din shuru karna ya band karna kabhi na ruke.
@@ -179,7 +181,7 @@ In 12 stories ka code repo mein nahi hai. “Jure ga” se murad wo jagah hai ja
 - **Abhi:** supplier sirf likha hua naam hai (`events/events/inventory/GoodsReceived.v1.ts:26`), petty cash se jura nahi.
 - **Stories:** 13 stories aur faisle `14-suppliers-khata-g1-decisions.md` mein hain. Ye file repo ke `main` mein abhi nahi hai.
 - **Tay shuda:** counter ki limit owner rakhe, supplier list har branch ki alag, purana bill pehle, bill ki photo abhi nahi.
-- **Spec se pehle tay karna hai:** limit har payment pe ya poori shift pe (aaj shift pe hai), aur kai cheezon ka ek hi bill.
+- **26 December ko tay hua:** supplier payment ki limit har supplier pe, poore din ki. Kai cheezon ke ek bill ka total khate mein jata hai (T3-12).
 - **Mukammal jab:** chicken Rs 21,680 receive karke “counter se” chunein to stock barhe, khata 0 rahe aur counter ka cash utna hi kam ho.
 
 ### N-4. Store aur Kitchen ki alag ginti
