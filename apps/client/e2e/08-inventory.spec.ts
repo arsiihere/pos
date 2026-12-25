@@ -1,0 +1,275 @@
+import { mkdirSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { expect, test, type Page } from '@playwright/test';
+import { cryptoSecrets } from '../../hub/src/lib/secrets';
+import { swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
+import { useInventory } from '../../hub/test/inventory/fixtures/peak-day';
+import { closeSheetDay, openNextSheetDay, sheetInventory, startSheetKit, SX, type SheetKit } from '../../hub/test/inventory/fixtures/sheet';
+import { PIN } from '../../hub/test/helpers/fixtures';
+import { pairDevice } from '../../hub/test/helpers/test-hub';
+import { en, fill } from '../src/i18n/en';
+import { ur } from '../src/i18n/ur';
+import * as ui from './helpers/dine-ui';
+
+// 08 v1.4.4 §8.3 (08e S-1a), test #42: the Inventory screen end to end, on the file's OWN fresh hub (the 08d sheet kit:
+// startSheetKit, its real Close day). Run by one project (tablet-landscape), which sets the three sizes itself, in
+// English and Urdu. The steps are real taps; the days are closed and opened with the hub's own commands.
+// `INV_SHOTS=<folder>` also saves a picture of every page at every size and language (the lead's look, 08e-loop §1).
+
+type Lang = 'en' | 'ur';
+const SIZES = { tablet: { width: 1280, height: 800 }, portrait: { width: 800, height: 1280 }, phone: { width: 390, height: 844 } } as const;
+const NAMES: Record<string, string> = { [SX.beef]: 'Beef mince', [SX.ghee]: 'Ghee', [SX.paye]: 'Chicken whole', [SX.anday]: 'Eggs', [SX.packet]: 'Spice packet', [SX.payeCooked]: 'Kebab mix', [SX.biryani]: 'Rice plate', [SX.rice]: 'Rice' };
+const inventory = () => {
+  const inv = sheetInventory() as { items: { stock_item_id: string; name: string }[] };
+  return { ...inv, items: inv.items.map((x) => ({ ...x, name: NAMES[x.stock_item_id] ?? x.name })) };
+};
+const tr = (lang: Lang, key: keyof typeof en, values: Record<string, string> = {}): string => fill(lang === 'ur' ? (ur[key] ?? en[key]) : en[key], values);
+
+let kit: SheetKit;
+let baseURL = '';
+let device: { token: string; device_id: string; device_type: string };
+let page: Page;
+
+test.describe.configure({ mode: 'serial' });
+test.use({ actionTimeout: 10_000 });
+test.setTimeout(120_000);
+test.beforeEach(() => {
+  test.skip(test.info().project.name !== 'tablet-landscape', 'the tablet-landscape project runs this file');
+});
+test.beforeAll(async ({ browser }) => {
+  if (test.info().project.name !== 'tablet-landscape') return;
+  const port = await new Promise<number>((resolve, reject) => {
+    const s = createServer();
+    s.on('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const a = s.address();
+      s.close(() => (typeof a === 'object' && a !== null ? resolve(a.port) : reject(new Error('no port'))));
+    });
+  });
+  kit = await startSheetKit({ advertised_host: '127.0.0.1', http_port: port });
+  Object.assign(kit.hub.deps.secrets, cryptoSecrets);
+  useInventory(inventory());
+  // Close sheet works only on a device with a list of people (05a D-1)
+  const d = pairDevice(kit.hub, { type: 'tablet', name: 'Store tablet', profile: { access: 'listed', staff_ids: ['S_OWNER'], screens: ['inventory', 'takeaway'] } });
+  device = { token: d.token, device_id: d.deviceId, device_type: 'tablet' };
+  await kit.hub.app.listen({ host: '127.0.0.1', port });
+  baseURL = `http://127.0.0.1:${port}`;
+  page = (await ui.screenOn(browser, baseURL, device, { viewport: SIZES.tablet })).page;
+  await open('en');
+});
+test.afterAll(async () => {
+  await page?.context().close();
+  swapBranchConfig(null);
+  await kit?.hub.close();
+});
+
+/** a fresh load in that language: a reload ends the sign-in, what was typed stays on the device */
+async function open(lang: Lang): Promise<void> {
+  await page.goto('about:blank');
+  await page.goto(`${baseURL}/staff/?lang=${lang}`);
+  await ui.signInLanded(page, 'Owner', PIN.a);
+  await page.evaluate(() => (window.location.hash = '#/inventory'));
+  await expect(page.locator('.inv-bar')).toBeVisible();
+  // an open form opens again with what was typed (S1a-4): back to the count, the draft stays
+  await expect(page.locator('.inv__count, .inv-form')).toBeVisible();
+  if ((await page.locator('.inv-form').count()) > 0) await page.locator('.inv-bar__back').click();
+  await expect(page.locator('.inv__count')).toBeVisible();
+}
+const button = (key: keyof typeof en, lang: Lang = 'en', values: Record<string, string> = {}) => page.getByRole('button', { name: tr(lang, key, values), exact: true });
+async function pick(i: number, text: string, name: string): Promise<void> {
+  await page.locator(`[name="search.${i}"]`).fill(text);
+  await page.locator(`[data-picker="${i}"] [data-pick]`, { hasText: name }).click();
+}
+const count = (id: string) => page.locator(`[name="count.${id}"]`);
+
+/** S1a-8, S1a-14: no sideways scroll, no cut text, every target >= 44 px; `foot` in view without scrolling */
+async function layout(what: string, foot?: string): Promise<void> {
+  const bad = await page.evaluate(() => {
+    const out: string[] = [];
+    if (document.documentElement.scrollWidth > window.innerWidth) out.push(`page ${document.documentElement.scrollWidth} > ${window.innerWidth}`);
+    for (const root of document.querySelectorAll('.inv, .inv-dlg')) {
+      for (const el of root.querySelectorAll<HTMLElement>('button, a, input, select')) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height < 44) out.push(`${el.className || el.getAttribute('name')} ${Math.round(r.height)} px high`);
+        if (r.width > 0 && (r.left < -1 || r.right > window.innerWidth + 1)) out.push(`${el.className} outside`);
+      }
+      for (const el of root.querySelectorAll<HTMLElement>('button, h1, h2, h3, p, b, small, span')) {
+        const s = getComputedStyle(el);
+        if (s.clipPath === 'none' && s.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) out.push(`cut: ${el.textContent}`);
+        if (el.scrollWidth > el.clientWidth + 2 && s.display !== 'inline' && s.clipPath === 'none' && el.clientWidth > 0) out.push(`wider than its box: ${el.className} ${el.textContent?.slice(0, 40)}`);
+      }
+    }
+    return out;
+  });
+  expect(bad, what).toEqual([]);
+  if (foot !== undefined) await expect(page.locator(foot), `${what}: ${foot} in view`).toBeInViewport({ ratio: 0.95 });
+}
+async function shot(name: string): Promise<void> {
+  const dir = process.env['INV_SHOTS'];
+  if (dir === undefined) return;
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: `${dir}/${name}.png`, scale: 'css' });
+  // the whole page too: the shell scrolls inside itself, so the window is made tall for the picture
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: size.width, height: 2400 });
+  await page.screenshot({ path: `${dir}/${name}-full.png`, scale: 'css' });
+  await page.setViewportSize(size);
+}
+/** the page at the three sizes in both languages; `go` opens it */
+async function everywhere(name: string, go: (lang: Lang) => Promise<void>, foot?: string): Promise<void> {
+  for (const lang of ['en', 'ur'] as const) {
+    await page.setViewportSize(SIZES.tablet);
+    await open(lang);
+    await go(lang);
+    for (const [size, v] of Object.entries(SIZES)) {
+      await page.setViewportSize(v);
+      await layout(`${name} ${size} ${lang}`, foot);
+      await shot(`${name}-${size}-${lang}`);
+    }
+  }
+  await page.setViewportSize(SIZES.tablet);
+  await open('en');
+}
+
+test('[08e #42] Receive three items at once by search, then a waste; both are in Today\'s entries', async () => {
+  await button('inventory.action.receive').click();
+  await pick(0, 'beef', 'Beef mince');
+  await page.locator('[name="qty.0"]').fill('10');
+  await page.locator('[name="price.0"]').fill('16,000');
+  await pick(1, 'ghe', 'Ghee');
+  await page.locator('[name="qty.1"]').fill('16');
+  await pick(2, 'egg', 'Eggs');
+  await page.locator('[name="qty.2"]').fill('90');
+  await button('inventory.save').click();
+  await expect(page.locator('.inv__msg')).toHaveText(tr('en', 'inventory.saved'));
+  await expect(page.locator('.inv__entry').first()).toContainText('Beef mince 10 kg, Ghee 16 kg, Eggs 90 pieces');
+
+  await button('inventory.action.waste').click();
+  await pick(0, 'beef', 'Beef mince');
+  await page.locator('[name="qty.0"]').fill('0.5');
+  await button('inventory.reason.spoiled').click();
+  await button('inventory.save').click();
+  await expect(page.locator('.inv__entry').first()).toContainText('Beef mince 500 g');
+});
+
+test('[08e #42] Android Back keeps a half-typed form; count what is there with 0 and Estimated', async () => {
+  await button('inventory.action.receive').click();
+  await pick(0, 'ghe', 'Ghee');
+  await page.locator('[name="qty.0"]').fill('3');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.inv__count')).toBeVisible();
+  await button('inventory.action.receive').click();
+  await expect(page.locator('[name="qty.0"]')).toHaveValue('3');
+  await button('common.cancel').click();
+
+  await expect(page.locator('.inv__progress')).toHaveText('0 of 6 counted');
+  await count(SX.beef).fill('1.9');
+  await count(SX.ghee).fill('5.1');
+  await page.locator(`[data-item="${SX.ghee}"] [role="switch"]`).click();
+  await page.locator(`[data-item="${SX.packet}"] .inv__zero`).click();
+  await count(SX.anday).fill('14');
+  await page.locator('.inv__save').click();
+  await expect(page.locator('.inv__progress')).toHaveText('4 of 6 counted');
+  await expect(count(SX.beef)).toHaveAttribute('placeholder', '1.9 kg');
+  await expect(count(SX.beef)).toHaveValue('');
+});
+
+test('[08e #42] every page at the three sizes, English and Urdu: Count, Receive, Transfer in, Waste', async () => {
+  await count(SX.paye).fill('3.2');
+  await everywhere('count', async () => {}, undefined);
+  await everywhere(
+    'receive',
+    async (lang) => {
+      await button('inventory.action.receive', lang).click();
+      if (lang === 'ur') return; // the English draft is still there
+      for (const [i, [text, name, qty]] of (
+        [
+          ['beef', 'Beef mince', '10'],
+          ['chick', 'Chicken whole', '4'],
+          ['egg', 'Eggs', '90'],
+          ['ghe', 'Ghee', '16'],
+        ] as const
+      ).entries()) {
+        await pick(i, text, name);
+        await page.locator(`[name="qty.${i}"]`).fill(qty);
+      }
+    },
+    '.inv-ft__s',
+  );
+  await everywhere('transfer', (lang) => button('inventory.action.transfer', lang).click(), '.inv-ft__s');
+  await everywhere('waste', (lang) => button('inventory.action.waste', lang).click(), '.inv-ft__s');
+  // leave no open form behind
+  for (const key of ['inventory.action.receive', 'inventory.action.transfer', 'inventory.action.waste'] as const) {
+    if ((await page.locator('.inv-form').count()) === 0) await button(key).click();
+    await button('common.cancel').click();
+  }
+});
+
+test('[08e #42] the Undo dialog on a short screen (1000 × 528): Save stays in view, with the correction open', async () => {
+  await page.setViewportSize({ width: 1000, height: 528 });
+  await button('inventory.entries.all', 'en', { n: '6' }).click(); // the counts are the last three entries
+  await page.locator('.inv__undo').first().click();
+  await layout('undo', '.inv-dlg .acts .btn--primary');
+  await button('inventory.undo.correct').click();
+  await layout('undo with the correction', '.inv-dlg .acts .btn--primary');
+  await shot('undo-short-en');
+  await page.locator('.inv-dlg').getByRole('button', { name: tr('en', 'common.cancel'), exact: true }).click();
+  await page.setViewportSize(SIZES.tablet);
+});
+
+test('[08e #42] the next day: Close last night\'s sheet, the missing items are named, count them, close; the first sheet says why once', async ({ browser }) => {
+  await closeSheetDay(kit);
+  await openNextSheetDay(kit);
+  useInventory(inventory());
+  // the hub's clock moved to the next noon: the person signs in again
+  await page.context().close();
+  const s = await ui.screenOn(browser, baseURL, device, { viewport: SIZES.tablet });
+  page = s.page;
+  await open('en');
+  await everywhere('home-nextday', async () => {});
+  await page.locator('.inv__closeopen').click();
+  await expect(page.locator('.inv__missingnames')).toHaveText('Not counted yet: Chicken whole, Kebab mix.');
+  await page.locator('.inv__countmissing').click();
+  await expect(count(SX.paye)).toBeFocused();
+  await count(SX.paye).fill('3.2');
+  await count(SX.payeCooked).fill('6');
+  await page.locator('.inv__save').click();
+  await expect(page.locator('.inv__progress')).toHaveText('6 of 6 counted');
+  await button('inventory.back_today').click();
+  await everywhere('close', async () => {
+    await page.locator('.inv__closeopen').click();
+    await expect(page.locator('.inv__closebtn')).toBeVisible();
+  });
+  await page.locator('.inv__closeopen').click();
+  await page.locator('.inv__closebtn').click();
+  await expect(page.locator('.inv__closed')).toBeVisible();
+  await expect(page.locator('[data-shared="baseline"]')).toBeVisible();
+  await layout('the closed sheet');
+});
+
+test('[08e #42] the second sheet reads as a table and as cards, English and Urdu, from Daily sheets', async () => {
+  await open('en');
+  await button('inventory.action.receive').click();
+  await pick(0, 'beef', 'Beef mince');
+  await page.locator('[name="qty.0"]').fill('5');
+  await button('inventory.save').click();
+  await expect(page.locator('.inv__msg')).toHaveText(tr('en', 'inventory.saved'));
+  for (const [id, n] of [[SX.beef, '6.3'], [SX.ghee, '5.1'], [SX.paye, '3'], [SX.anday, '14'], [SX.packet, '0'], [SX.payeCooked, '6']] as const) await count(id).fill(n);
+  await page.locator('.inv__save').click();
+  await expect(page.locator('.inv__progress')).toHaveText('6 of 6 counted');
+  await closeSheetDay(kit);
+  await open('en');
+  await page.locator('.inv__closeopen').click();
+  await page.locator('.inv__closebtn').click();
+  await expect(page.locator(`[data-sheet-item="${SX.beef}"] .inv__words`)).toContainText('0.6 kg more used than the recipes say, Rs ');
+  await expect(page.locator(`[data-sheet-item="${SX.ghee}"] .inv__words`)).toHaveText('Used exactly what the recipes say');
+  // the next day: the sheets of the last two nights are in the list
+  await openNextSheetDay(kit);
+  useInventory(inventory());
+  await everywhere('list', () => page.locator('.inv__showsheets').click());
+  await everywhere('sheet', async () => {
+    await page.locator('.inv__showsheets').click();
+    await page.locator('.inv__sheetbtn').first().click();
+    await expect(page.locator('.inv-sheet')).toBeVisible();
+  });
+});

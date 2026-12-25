@@ -27,6 +27,7 @@ import {
   type DirectoryInput,
   type PosEvent,
 } from "@pos/events";
+import type { InjectOptions } from "fastify";
 import { expect } from "vitest";
 import { noneAdapter } from "../../../src/billing/fiscal/none";
 import { registerFiscalAdapter } from "../../../src/billing/fiscal/port";
@@ -320,9 +321,17 @@ export function currentBusinessDayId(hub: TestHub): string {
  * A hub (05's fiscal `none`) with sheetDirectory() seeded, sheetMenu()'s day open (KIT_STOCK), a cashier drawer shift on
  * a kiosk and a manager shift (as 08c's startKit), and Owner / Store keeper sessions.
  */
-export async function startSheetKit(): Promise<SheetKit> {
+export async function startSheetKit(
+  /** the e2e file's own address (a browser reaches the hub only on it); the hub tests give none */
+  address?: { advertised_host: string; http_port: number },
+): Promise<SheetKit> {
   registerFiscalAdapter(noneAdapter);
-  const hub = await createTestHub();
+  const hub = await createTestHub(address === undefined ? undefined : { config: address });
+  if (address !== undefined) {
+    // the kit's own commands then carry that address too (the hub's Host check)
+    const inject = hub.app.inject.bind(hub.app);
+    hub.app.inject = ((o: InjectOptions) => inject({ ...o, headers: { host: `${address.advertised_host}:${address.http_port}`, ...o.headers } })) as typeof hub.app.inject;
+  }
   await seedDirectory(hub, await sheetDirectory());
   const { business_date } = openDay(hub, {
     menu: sheetMenu(),
