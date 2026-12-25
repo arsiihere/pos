@@ -1,19 +1,18 @@
 import type { BranchConfig, InventoryDayResponse, InventoryReplacement, ReceiveGoodsRequest, RecordCountRequest, RecordWasteRequest } from '@pos/events';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HubError, HubResult } from '../../api/hub-admin';
-import { Chip } from '../../components/Chip';
-import { ConfirmDialog, Dialog } from '../../components/Dialog';
-import { Segmented } from '../../components/Segmented';
-import { Switch } from '../../components/Switch';
 import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { newUlid } from '../../app/ulid';
 import { timeText } from '../alerts/labels';
+import { Ico, type IconName } from '../alerts/ui';
 import { parseRupees } from '../owner/money';
+import { START_DAY_HREF } from '../staff/orders/order-screen/DayNotStarted';
 import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
 import { draftKey, EMPTY_DRAFT, lastUnit, loadDraft, loadPending, rememberUnit, saveDraft, savePending, type Draft, type Line, type MoveForm, type OpenForm, type UndoForm } from './draft';
-import { costLabel, costValue, errorText, parseQty, qtyText, WASTE_REASONS } from './qty';
+import { FormDialog, Field, HubAway, ItemPicker, LargeDialog, SendButton, StateLine, Toggle, useHubReachable, ReasonChips, type PickItem } from './parts';
+import { costLabel, costValue, entryText, errorText, parseQty, qtyText, WASTE_REASONS } from './qty';
 import { CloseSection } from './close/CloseSection';
 
 // 08 v1.4 Part D §8.1 (device screen "Inventory", 05a screen key `inventory`, D-1; works in the 05b staff tablet), S9,
@@ -23,6 +22,7 @@ import { CloseSection } from './close/CloseSection';
 // payload, kept on the device until a definite answer, so a retry after a lost reply is the same command. Owner
 // rulings G-6 / G-7 / G-10: every number and cost is the hub's (§6.6), never summed or converted here; the screen
 // refuses nothing the hub allows — actions are only hidden per permission (S15), and the hub answers the rest.
+// ⚠️ 08 v1.4.4 §8.3 (08e S-1a): the design, in the Pulse staff kit (S1a-1 – S1a-14); requests and rules unchanged.
 // Commands are not queueable (§6): typed, unsent values stay in a local draft per (branch, business_day_id, staff).
 
 type AItem = InventoryDayResponse['a_items'][number];
@@ -58,6 +58,14 @@ function notPackets(snapshot: BranchConfig | null): ReadonlySet<string> {
 }
 
 const MOVE_OF_ENTRY: Record<string, MoveForm['kind']> = { GoodsReceived: 'receive', StockTransferReceived: 'transfer', WasteRecorded: 'waste' };
+
+/** S1a-3 / S1a-7: the hub holds a number for the item (0 is counted; "not counted" is not) */
+const isCounted = (x: { count: AItem['count'] }): boolean => x.count !== null && x.count.qty_stock_units !== null;
+
+const ENTRY_LABEL: Record<string, MessageKey> = { GoodsReceived: 'inventory.received', StockTransferReceived: 'inventory.transfer_in', WasteRecorded: 'inventory.waste', CountRecorded: 'inventory.count' };
+const ACTION_ICON: Record<MoveForm['kind'], IconName> = { receive: 'tray', transfer: 'repeat', waste: 'bag' };
+/** S1a-3: the entries shown before "Show all" */
+const ENTRIES_FIRST = 4;
 
 function countText(c: AItem['count'], unit: string, offset: number): string {
   if (c === null || c.qty_stock_units === null) return t('inventory.not_counted');
@@ -118,6 +126,8 @@ function buildReplacement(f: MoveForm, view: InventoryDayResponse, confirm: Read
   return { ok: true, payload: (f.supplier.trim() === '' ? { lines: lines.payload } : { supplier_name_freetext: f.supplier, lines: lines.payload }) as InventoryReplacement };
 }
 
+type FormItem = PickItem & { units: readonly string[]; track_piece_count: boolean };
+
 function LineFields({
   i,
   line,
@@ -129,7 +139,7 @@ function LineFields({
 }: {
   i: number;
   line: Line;
-  items: readonly { stock_item_id: string; name: string; units: readonly string[]; track_piece_count: boolean }[];
+  items: readonly FormItem[];
   pieces: boolean;
   price: boolean;
   onChange: (l: Line) => void;
@@ -137,43 +147,29 @@ function LineFields({
 }) {
   const item = items.find((x) => x.stock_item_id === line.stock_item_id);
   return (
-    <div className="pos-row inv__line">
-      <label className="pos-field">
-        <span className="pos-field__label">{t('inventory.f.item')}</span>
-        <select className="pos-select" name={`item.${i}`} value={line.stock_item_id} onChange={(e) => onChange({ ...line, stock_item_id: e.target.value, unit: e.target.value === '' ? '' : defaultUnit(e.target.value) })}>
-          <option value="">—</option>
-          {items.map((x) => (
-            <option key={x.stock_item_id} value={x.stock_item_id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="pos-field">
-        <span className="pos-field__label">{t('inventory.f.unit')}</span>
-        <select className="pos-select" name={`unit.${i}`} value={line.unit} onChange={(e) => onChange({ ...line, unit: e.target.value })}>
+    <div className="inv__line">
+      <ItemPicker i={i} items={items} value={line.stock_item_id} onPick={(id) => onChange({ ...line, stock_item_id: id, unit: id === '' ? '' : defaultUnit(id) })} />
+      <Field label={t('inventory.f.qty')}>
+        <input className="inp" name={`qty.${i}`} inputMode="decimal" autoComplete="off" value={line.qty} onChange={(e) => onChange({ ...line, qty: e.target.value })} />
+      </Field>
+      <Field label={t('inventory.f.unit')}>
+        <select className="inp" name={`unit.${i}`} value={line.unit} disabled={item === undefined} onChange={(e) => onChange({ ...line, unit: e.target.value })}>
           {(item?.units ?? []).map((u) => (
             <option key={u} value={u}>
               {u}
             </option>
           ))}
         </select>
-      </label>
-      <label className="pos-field">
-        <span className="pos-field__label">{t('inventory.f.qty')}</span>
-        <input className="pos-input" name={`qty.${i}`} inputMode="decimal" value={line.qty} onChange={(e) => onChange({ ...line, qty: e.target.value })} />
-      </label>
+      </Field>
       {pieces && item?.track_piece_count === true && (
-        <label className="pos-field">
-          <span className="pos-field__label">{t('inventory.f.pieces')}</span>
-          <input className="pos-input" name={`pieces.${i}`} inputMode="numeric" value={line.pieces} onChange={(e) => onChange({ ...line, pieces: e.target.value })} />
-        </label>
+        <Field label={t('inventory.f.pieces')}>
+          <input className="inp" name={`pieces.${i}`} inputMode="numeric" autoComplete="off" value={line.pieces} onChange={(e) => onChange({ ...line, pieces: e.target.value })} />
+        </Field>
       )}
       {price && (
-        <label className="pos-field">
-          <span className="pos-field__label">{t('inventory.f.price')}</span>
-          <input className="pos-input" name={`price.${i}`} inputMode="decimal" value={line.price} onChange={(e) => onChange({ ...line, price: e.target.value })} />
-        </label>
+        <Field label={t('inventory.f.price')}>
+          <input className="inp" name={`price.${i}`} inputMode="decimal" autoComplete="off" value={line.price} onChange={(e) => onChange({ ...line, price: e.target.value })} />
+        </Field>
       )}
     </div>
   );
@@ -192,34 +188,25 @@ function MoveFields({
   onChange: (f: MoveForm) => void;
   defaultUnit: (id: string) => string;
 }) {
-  const aItems = view.a_items.map((a) => ({ stock_item_id: a.stock_item_id, name: a.name, units: a.units.map((u) => u.unit_name), track_piece_count: a.track_piece_count }));
+  const aItems: FormItem[] = view.a_items.map((a) => ({ stock_item_id: a.stock_item_id, name: a.name, code: a.code, units: a.units.map((u) => u.unit_name), track_piece_count: a.track_piece_count }));
   if (form.kind === 'waste') {
     const cooked = form.stage === 'cooked';
-    const items = cooked ? view.cooked_items.map((c) => ({ stock_item_id: c.stock_item_id, name: c.name, units: [c.stock_unit], track_piece_count: false })) : aItems;
+    const items: FormItem[] = cooked ? view.cooked_items.map((c) => ({ stock_item_id: c.stock_item_id, name: c.name, code: null, units: [c.stock_unit], track_piece_count: false })) : aItems;
     return (
       <>
-        <Segmented
-          label={t('inventory.f.stage')}
-          options={[
-            { value: 'raw', label: t('inventory.stage.raw') },
-            { value: 'cooked', label: t('inventory.stage.cooked') },
-          ]}
-          value={form.stage}
-          onChange={(stage) => onChange({ ...form, stage, line: EMPTY_LINE })}
-        />
-        {cooked && <p className="pos-hint">{t('inventory.waste.cooked_hint')}</p>}
-        <LineFields i={0} line={form.line} items={items} pieces={false} price={false} defaultUnit={defaultUnit} onChange={(line) => onChange({ ...form, line })} />
-        <div className="pos-chips" role="group" aria-label={t('inventory.f.reason')}>
-          {WASTE_REASONS.map((r) => (
-            <Chip key={r} {...(form.reason === r ? { tone: 'accent' as const } : {})} onClick={() => onChange({ ...form, reason: r })}>
-              {t(`inventory.reason.${r}` as MessageKey)}
-            </Chip>
+        <div className="seg seg--fill" role="group" aria-label={t('inventory.f.stage')}>
+          {(['raw', 'cooked'] as const).map((stage) => (
+            <button key={stage} type="button" aria-pressed={form.stage === stage} onClick={() => form.stage !== stage && onChange({ ...form, stage, line: EMPTY_LINE })}>
+              {t(`inventory.stage.${stage}`)}
+            </button>
           ))}
         </div>
-        <label className="pos-field">
-          <span className="pos-field__label">{t('inventory.f.note')}</span>
-          <input className="pos-input" name="note" maxLength={200} value={form.note} onChange={(e) => onChange({ ...form, note: e.target.value })} />
-        </label>
+        {cooked && <p className="inv-hint">{t('inventory.waste.cooked_hint')}</p>}
+        <LineFields i={0} line={form.line} items={items} pieces={false} price={false} defaultUnit={defaultUnit} onChange={(line) => onChange({ ...form, line })} />
+        <ReasonChips value={form.reason} onPick={(reason) => onChange({ ...form, reason })} />
+        <Field label={t('inventory.f.note')}>
+          <input className="inp" name="note" maxLength={200} value={form.note} onChange={(e) => onChange({ ...form, note: e.target.value })} />
+        </Field>
       </>
     );
   }
@@ -228,31 +215,34 @@ function MoveFields({
   const setLine = (i: number, l: Line) => onChange({ ...form, lines: form.lines.map((x, j) => (j === i ? l : x)) });
   return (
     <>
-      {form.lines.map((l, i) => (
-        <div key={i} className="inv__lineblock">
-          <LineFields i={i} line={l} items={lineItems} pieces={receive} price={receive} defaultUnit={defaultUnit} onChange={(x) => setLine(i, x)} />
-          {form.lines.length > 1 && (
-            <button type="button" className="pos-btn pos-btn--quiet" onClick={() => onChange({ ...form, lines: form.lines.filter((_, j) => j !== i) })}>
-              {t('inventory.f.remove_line')}
-            </button>
-          )}
-        </div>
-      ))}
+      {form.lines.map((l, i) => {
+        // S1a-5: an item on another line of this form is not listed (the hub refuses a repeated item)
+        const taken = new Set(form.lines.filter((_, j) => j !== i).map((x) => x.stock_item_id));
+        return (
+          <div key={i} className="inv__lineblock">
+            <LineFields i={i} line={l} items={lineItems.filter((x) => !taken.has(x.stock_item_id))} pieces={receive} price={receive} defaultUnit={defaultUnit} onChange={(x) => setLine(i, x)} />
+            {form.lines.length > 1 && (
+              <button type="button" className="btn btn--quiet inv__rm" onClick={() => onChange({ ...form, lines: form.lines.filter((_, j) => j !== i) })}>
+                <Ico name="x" />
+                {t('inventory.f.remove_line')}
+              </button>
+            )}
+          </div>
+        );
+      })}
       {form.lines.length < CHUNK && (
-        <button type="button" className="pos-btn pos-btn--quiet" onClick={() => onChange({ ...form, lines: [...form.lines, EMPTY_LINE] })}>
+        <button type="button" className="btn inv__add" onClick={() => onChange({ ...form, lines: [...form.lines, EMPTY_LINE] })}>
           {t('inventory.f.add_line')}
         </button>
       )}
       {form.kind === 'receive' ? (
-        <label className="pos-field">
-          <span className="pos-field__label">{t('inventory.f.supplier')}</span>
-          <input className="pos-input" name="supplier" maxLength={60} value={form.supplier} onChange={(e) => onChange({ ...form, supplier: e.target.value })} />
-        </label>
+        <Field label={t('inventory.f.supplier')}>
+          <input className="inp" name="supplier" maxLength={60} value={form.supplier} onChange={(e) => onChange({ ...form, supplier: e.target.value })} />
+        </Field>
       ) : (
-        <label className="pos-field">
-          <span className="pos-field__label">{t('inventory.f.from')}</span>
-          <input className="pos-input" name="from" maxLength={40} value={form.from} onChange={(e) => onChange({ ...form, from: e.target.value })} />
-        </label>
+        <Field label={t('inventory.f.from')}>
+          <input className="inp" name="from" maxLength={40} value={form.from} onChange={(e) => onChange({ ...form, from: e.target.value })} />
+        </Field>
       )}
     </>
   );
@@ -320,24 +310,51 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     [],
   );
 
-  const [msg, setMsg] = useState<{ text: string; error: boolean } | null>(null);
+  const [msg, setMsg] = useState<{ text: string; error: boolean; at: 'top' | 'count' } | null>(null);
   const [formMsg, setFormMsg] = useState<string | null>(null);
   const [large, setLarge] = useState<Large | null>(null);
-  const [busy, setBusy] = useState(false);
+  // S1a-8: which button is sending ("Saving…"); every send button is off meanwhile
+  const [busyAt, setBusyAt] = useState<'form' | 'count' | null>(null);
+  const [closeBusy, setCloseBusy] = useState(false);
+  const [allEntries, setAllEntries] = useState(false);
+  const busy = busyAt !== null || closeBusy;
 
-  if (load.status === 'loading') return <main className="inv" aria-busy="true"><p className="pos-hint">{t('inventory.loading')}</p></main>;
+  // S1a-9: the hub is back → the day is read again by itself
+  const reachable = useHubReachable();
+  const wasReachable = useRef(reachable);
+  useEffect(() => {
+    if (reachable && !wasReachable.current) void read();
+    wasReachable.current = reachable;
+  }, [reachable, read]);
+
+  // S1a-12: the hub's stock page, for the people `startDayMode` gives it to
+  const stockLink =
+    perm.allowed('manage-stock') && perm.scope('manage-stock') === 'branch' ? (
+      <a className="btn inv__stock" href={START_DAY_HREF}>
+        {t('inventory.stock_link')}
+        <Ico name="chev" />
+      </a>
+    ) : null;
+
+  if (load.status === 'loading')
+    return (
+      <main className="inv" aria-busy="true">
+        <p className="inv-hint">{t('inventory.loading')}</p>
+      </main>
+    );
   if (load.status === 'error') {
     const e = load.error;
     const text =
       e.kind === 'network' ? t('inventory.hub_down') : e.kind === 'api' && e.code === 'BUSINESS_DAY_NOT_FOUND' && e.details['business_day_id'] == null ? t('inventory.start_day') : errorText(e);
     return (
       <main className="inv">
-        <div className="pos-banner pos-banner--warn inv__msg" role="status">
-          <p>{text}</p>
+        <StateLine tone="warn" text={text} />
+        <div className="inv__acts">
+          <button type="button" className="btn btn--primary btn--lg" onClick={() => void read()}>
+            {t('inventory.retry')}
+          </button>
+          {stockLink}
         </div>
-        <button type="button" className="pos-btn" onClick={() => void read()}>
-          {t('inventory.retry')}
-        </button>
       </main>
     );
   }
@@ -385,9 +402,9 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       commandId = newUlid();
       savePending(pendingAt, { ...pending, [pk]: commandId });
     }
-    setBusy(true);
+    setBusyAt(cmd === 'count' ? 'count' : 'form');
     const r = await call(commandId);
-    setBusy(false);
+    setBusyAt(null);
     if (r.ok || r.error.kind !== 'network') forget(pk);
     if (r.ok) return r.data;
     if (r.error.kind === 'api' && r.error.code === 'INVENTORY_LARGE_QUANTITY') {
@@ -406,7 +423,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const done = () => {
     setFormMsg(null);
     setDraft((d) => ({ ...d, form: null }));
-    setMsg({ text: t('inventory.saved'), error: false });
+    setMsg({ text: t('inventory.saved'), error: false, at: 'top' });
     void read();
   };
   /**
@@ -417,7 +434,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     if (v.day_state === 'open') return done();
     setFormMsg(null);
     setDraft((d) => ({ ...d, form: null }));
-    setMsg({ text: t('inventory.saved_open_day'), error: false });
+    setMsg({ text: t('inventory.saved_open_day'), error: false, at: 'top' });
     dayId.current = null;
     void read();
   };
@@ -474,7 +491,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       const c = draft.counts[r.id];
       if (c === undefined || c.text.trim() === '') continue;
       const q = parseQty(c.text);
-      if (q === null) return setMsg({ text: t('inventory.qty_invalid'), error: true });
+      if (q === null) return setMsg({ text: t('inventory.qty_invalid'), error: true, at: 'count' });
       entries.push({ stock_item_id: r.id, qty: { unit_name: c.unit || r.unit, ...q }, is_estimated: c.estimated });
     }
     if (entries.length === 0) return;
@@ -492,14 +509,14 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
         payload,
         (id) => api.count(payload, id),
         (id) => void sendCounts(rest, new Set([...confirm, id])),
-        (text) => setMsg({ text, error: true }),
+        (text) => setMsg({ text, error: true, at: 'count' }),
       );
       if (res === null) return void read();
       const sent = new Set(chunk.map((e) => e.stock_item_id));
       for (const e of chunk) if (e.qty !== null) rememberUnit(shell.device.id, e.stock_item_id, e.qty.unit_name);
       setDraft((d) => ({ ...d, counts: Object.fromEntries(Object.entries(d.counts).filter(([id]) => !sent.has(id))) }));
     }
-    setMsg({ text: t('inventory.saved'), error: false });
+    setMsg({ text: t('inventory.saved'), error: false, at: 'count' });
     void read();
   }
 
@@ -509,22 +526,28 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       return { ...d, counts: { ...d.counts, [id]: { ...cur, ...patch } } };
     });
 
-  const countEditor = (id: string, stockUnit: string, units: readonly string[] | null) => {
+  const typed = [...v.a_items, ...v.cooked_items].filter((x) => (draft.counts[x.stock_item_id]?.text ?? '').trim() !== '').length;
+
+  const countEditor = (id: string, name: string, stockUnit: string, units: readonly string[] | null, counted: boolean) => {
     const c = draft.counts[id] ?? { text: '', unit: units === null ? stockUnit : (lastUnit(shell.device.id, id) ?? stockUnit), estimated: false };
     return (
-      <div className="pos-row inv__counter">
-        <input className="pos-input" name={`count.${id}`} inputMode="decimal" aria-label={t('inventory.count')} value={c.text} onChange={(e) => setCount(id, c.unit, { text: e.target.value })} />
-        {units !== null && (
-          <select className="pos-select" name={`count-unit.${id}`} aria-label={t('inventory.f.unit')} value={c.unit} onChange={(e) => setCount(id, c.unit, { unit: e.target.value })}>
+      <div className={`inv__counter${!counted && c.text.trim() === '' ? ' is-open' : ''}`}>
+        <input className="inp" name={`count.${id}`} inputMode="decimal" autoComplete="off" aria-label={`${t('inventory.count')}: ${name}`} value={c.text} onChange={(e) => setCount(id, c.unit, { text: e.target.value })} />
+        {units !== null ? (
+          <select className="inp" name={`count-unit.${id}`} aria-label={`${t('inventory.f.unit')}: ${name}`} value={c.unit} onChange={(e) => setCount(id, c.unit, { unit: e.target.value })}>
             {units.map((u) => (
               <option key={u} value={u}>
                 {u}
               </option>
             ))}
           </select>
+        ) : (
+          <span className="inv__unit">{t(`inventory.unit.${stockUnit}` as MessageKey)}</span>
         )}
-        <Chip onClick={() => setCount(id, c.unit, { text: '0' })}>{t('inventory.count.zero')}</Chip>
-        <Switch checked={c.estimated} label={t('inventory.estimated')} onChange={(estimated) => setCount(id, c.unit, { estimated })} />
+        <button type="button" className="btn inv__zero" onClick={() => setCount(id, c.unit, { text: '0' })}>
+          {t('inventory.count.zero')}
+        </button>
+        <Toggle checked={c.estimated} label={t('inventory.estimated')} onChange={(estimated) => setCount(id, c.unit, { estimated })} />
       </div>
     );
   };
@@ -532,161 +555,199 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const form = draft.form;
   const openMove = (kind: MoveForm['kind']) => {
     setFormMsg(null);
+    setMsg(null);
     setDraft((d) => ({ ...d, form: newMove(kind) }));
+  };
+  const openUndo = (e: InventoryDayResponse['my_entries'][number]) => {
+    setFormMsg(null);
+    setForm({ kind: 'undo', event_id: e.event_id, entry_type: e.type, summary: e.summary, note: '', correct: null });
   };
   const setForm = (f: OpenForm) => setDraft((d) => ({ ...d, form: f }));
   const formTitle = form === null ? '' : form.kind === 'undo' ? t('inventory.action.undo') : t(`inventory.action.${form.kind}` as MessageKey);
 
+  const everyItem = [...v.a_items, ...v.cooked_items];
+  const counted = everyItem.filter(isCounted).length;
+  const progress = fill(t('inventory.counted_of'), { n: String(counted), m: String(everyItem.length) });
+  // S1a-3: the newest first; the hub sends them in the order they were recorded
+  const entries = [...v.my_entries].reverse();
+  const shownEntries = allEntries ? entries : entries.slice(0, ENTRIES_FIRST);
+  const action = (kind: MoveForm['kind']) => (
+    <button key={kind} type="button" className={`btn btn--lg inv__act${kind === 'receive' ? ' btn--primary' : ''}`} onClick={() => openMove(kind)}>
+      <Ico name={ACTION_ICON[kind]} />
+      {t(`inventory.action.${kind}`)}
+    </button>
+  );
+  const figure = (cls: string, label: string, value: string) => (
+    <span className={`inv__fig ${cls}`}>
+      <small>{label}</small>
+      <b>{value}</b>
+    </span>
+  );
+
   return (
-    <main className="inv">
+    <main className={`inv${entries.length > 0 ? ' inv--side' : ''}`}>
       <header className="inv__head">
         <h1 className="inv__day">{fill(t(v.day_state === 'open' ? 'inventory.day_open' : 'inventory.day_closed'), { date: v.business_date })}</h1>
-        <div className="pos-actionbar inv__actions">
-          {canReceive && (
-            <button type="button" className="pos-btn pos-btn--primary" onClick={() => openMove('receive')}>
-              {t('inventory.action.receive')}
-            </button>
+        <div className="inv__state">
+          {v.sheet !== null && (
+            <span className="st c-ok st--lg inv__sheeted">
+              <Ico name="checkc" />
+              {t('inventory.sheet_closed')}
+            </span>
           )}
-          {canReceive && (
-            <button type="button" className="pos-btn" onClick={() => openMove('transfer')}>
-              {t('inventory.action.transfer')}
-            </button>
-          )}
-          {canWaste && (
-            <button type="button" className="pos-btn" onClick={() => openMove('waste')}>
-              {t('inventory.action.waste')}
-            </button>
-          )}
+          <span className={`st st--lg inv__progress ${counted === everyItem.length ? 'c-ok' : 'c-warn'}`}>{progress}</span>
+          {stockLink}
         </div>
       </header>
-      {v.sheet !== null && <p className="pos-hint">{t('inventory.sheet_closed')}</p>}
-      {v.dropped > 0 && (
-        <div className="pos-banner pos-banner--warn" role="status">
-          <p>{t('inventory.dropped')}</p>
+      {!reachable && <HubAway />}
+      {(canReceive || canWaste) && (
+        <div className="inv__acts">
+          {canReceive && action('receive')}
+          {canReceive && action('transfer')}
+          {canWaste && action('waste')}
         </div>
       )}
-      {msg !== null && (
-        <div className={`pos-banner pos-banner--${msg.error ? 'danger' : 'ok'} inv__msg`} role={msg.error ? 'alert' : 'status'}>
-          <p>{msg.text}</p>
-        </div>
-      )}
-      {canCount && (
-        <div className="inv__help">
-          <p className="pos-hint">{t('inventory.count.help_total')}</p>
-          <p className="pos-hint">{t('inventory.count.help_keep')}</p>
-          {v.day_state === 'closed' && <p className="pos-hint">{t('inventory.count.help_last_night')}</p>}
-          {v.day_state === 'closed' && <p className="pos-hint">{t('inventory.count.help_morning')}</p>}
-          {lastNight !== null && (
-            <button type="button" className="pos-btn inv__lastnight" onClick={() => openDay(lastNight.business_day_id)}>
-              {fill(t('inventory.count.last_night_day'), { date: lastNight.business_date })}
-            </button>
-          )}
-        </div>
-      )}
+      {msg !== null && msg.at === 'top' && <StateLine tone={msg.error ? 'danger' : 'ok'} text={msg.text} />}
+      {v.dropped > 0 && <StateLine tone="warn" text={t('inventory.dropped')} className="inv__dropped" />}
 
-      <h2>{t('inventory.a_items')}</h2>
-      <ul className="dv__list inv__items">
-        {v.a_items.map((a) => (
-          <li key={a.stock_item_id} className="dv__row inv__row" data-item={a.stock_item_id}>
-            <span className="dv__main inv__name">
-              <strong>{a.name}</strong>
-            </span>
-            <span className="dv__main inv__cost">
-              <small>{costLabel(a.todays_cost)}</small>
-              <b dir="ltr">{costValue(a.todays_cost)}</b>
-            </span>
-            <span className="dv__main inv__received">
-              <small>{t('inventory.received')}</small>
-              <b>{a.received_pieces > 0 ? `${qtyText(a.received, a.stock_unit)} · ${fill(t('inventory.pieces'), { n: a.received_pieces.toLocaleString('en-US') })}` : qtyText(a.received, a.stock_unit)}</b>
-            </span>
-            <span className="dv__main inv__transfer">
-              <small>{t('inventory.transfer_in')}</small>
-              <b>{qtyText(a.transfer_in, a.stock_unit)}</b>
-            </span>
-            <span className="dv__main inv__waste">
-              <small>{t('inventory.waste')}</small>
-              <b>{qtyText(a.user_waste_raw, a.stock_unit)}</b>
-            </span>
-            <span className="dv__main inv__counted">{countText(a.count, a.stock_unit, offset)}</span>
-            {a.moves_after_count && <span className="pos-chip pos-chip--warn inv__after">{t('inventory.after_count')}</span>}
-            {canCount && countEditor(a.stock_item_id, a.stock_unit, a.units.map((u) => u.unit_name))}
-          </li>
-        ))}
-      </ul>
-
-      {(v.cooked_items.length > 0 || v.ignored_ticked.length > 0) && <h2>{t('inventory.cooked_items')}</h2>}
-      <ul className="dv__list inv__items">
-        {v.cooked_items.map((c: CookedItem) => (
-          <li key={c.stock_item_id} className="dv__row inv__row" data-item={c.stock_item_id}>
-            <span className="dv__main inv__name">
-              <strong>{fill(t('inventory.cooked_name'), { name: c.name, unit: t(`inventory.unit.${c.stock_unit}`) })}</strong>
-            </span>
-            <span className="dv__main inv__waste">
-              <small>{t('inventory.waste')}</small>
-              <b>{qtyText(c.user_waste, c.stock_unit)}</b>
-            </span>
-            <span className="dv__main inv__counted">{countText(c.count, c.stock_unit, offset)}</span>
-            {c.moves_after_count && <span className="pos-chip pos-chip--warn inv__after">{t('inventory.after_count')}</span>}
-            {canCount && countEditor(c.stock_item_id, c.stock_unit, null)}
-          </li>
-        ))}
-      </ul>
-      {v.ignored_ticked.map((x) => (
-        <p key={x.stock_item_id} className="pos-hint">
-          {fill(t(`inventory.ignored.${x.reason}`), { name: x.name })}
-        </p>
-      ))}
-      {canCount && (
-        <button type="button" className="pos-btn pos-btn--primary" disabled={busy} onClick={() => void saveCounts()}>
-          {t('inventory.count.save')}
-        </button>
-      )}
-
-      {v.my_entries.length > 0 && (
-        <section className="inv__mine">
+      {entries.length > 0 && (
+        <section className="inv__mine card">
           <h2>{t('inventory.my_entries')}</h2>
-          <ul className="dv__list">
-            {v.my_entries.map((e) => (
-              <li key={e.event_id} className="dv__row inv__entry">
-                <span className="dv__main inv__summary">{e.summary}</span>
+          <ul className="inv__entries">
+            {shownEntries.map((e) => (
+              <li key={e.event_id} className="inv__entry">
+                <span className="inv__etext">
+                  <small>{t(ENTRY_LABEL[e.type] ?? 'inventory.count')}</small>
+                  <span className="inv__summary" dir="auto">
+                    {entryText(e.summary)}
+                  </span>
+                </span>
                 {e.reversible && (
-                  <button type="button" className="pos-btn pos-btn--quiet" onClick={() => setForm({ kind: 'undo', event_id: e.event_id, entry_type: e.type, summary: e.summary, note: '', correct: null })}>
+                  <button type="button" className="btn inv__undo" onClick={() => openUndo(e)}>
+                    <Ico name="undo" />
                     {t('inventory.action.undo')}
                   </button>
                 )}
               </li>
             ))}
           </ul>
+          {entries.length > ENTRIES_FIRST && (
+            <button type="button" className="btn btn--quiet btn--block inv__all" aria-expanded={allEntries} onClick={() => setAllEntries((x) => !x)}>
+              {allEntries ? t('inventory.entries.fewer') : fill(t('inventory.entries.all'), { n: String(entries.length) })}
+            </button>
+          )}
         </section>
       )}
 
-      <CloseSection view={v} inventory={api} onChanged={() => void read()} onOpenDay={openDay} />
+      <section className="inv__count">
+        <div className="inv__h">
+          <h2>{t('inventory.count')}</h2>
+          <span className="inv-hint">{progress}</span>
+        </div>
+        {canCount && (
+          <div className="inv__help">
+            {lastNight !== null && (
+              <button type="button" className="btn btn--lg inv__lastnight" onClick={() => openDay(lastNight.business_day_id)}>
+                {fill(t('inventory.count.last_night_day'), { date: lastNight.business_date })}
+              </button>
+            )}
+            {v.day_state === 'closed' && <p className="inv-hint inv-hint--b">{t('inventory.count.help_last_night')}</p>}
+            {v.day_state === 'closed' && <p className="inv-hint">{t('inventory.count.help_morning')}</p>}
+            <p className="inv-hint">{t('inventory.count.help_total')}</p>
+            <p className="inv-hint">{t('inventory.count.help_keep')}</p>
+          </div>
+        )}
+
+        <h3>{t('inventory.a_items')}</h3>
+        <ul className="inv__items">
+          {v.a_items.map((a) => (
+            <li key={a.stock_item_id} className="card inv__row" data-item={a.stock_item_id}>
+              <div className="inv__top">
+                <strong className="inv__name" dir="auto">
+                  {a.name}
+                </strong>
+                <span className={`inv__counted${isCounted(a) ? '' : ' is-open'}`}>{countText(a.count, a.stock_unit, offset)}</span>
+                {a.moves_after_count && <span className="st c-warn inv__after">{t('inventory.after_count')}</span>}
+              </div>
+              {canCount && countEditor(a.stock_item_id, a.name, a.stock_unit, a.units.map((u) => u.unit_name), isCounted(a))}
+              <div className="inv__figs">
+                {figure('inv__received', t('inventory.received'), a.received_pieces > 0 ? `${qtyText(a.received, a.stock_unit)} · ${fill(t('inventory.pieces'), { n: a.received_pieces.toLocaleString('en-US') })}` : qtyText(a.received, a.stock_unit))}
+                {figure('inv__transfer', t('inventory.transfer_in'), qtyText(a.transfer_in, a.stock_unit))}
+                {figure('inv__waste', t('inventory.waste'), qtyText(a.user_waste_raw, a.stock_unit))}
+                <span className="inv__fig inv__cost">
+                  <small>{costLabel(a.todays_cost)}</small>
+                  <b dir="ltr">{costValue(a.todays_cost)}</b>
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        {(v.cooked_items.length > 0 || v.ignored_ticked.length > 0) && <h3>{t('inventory.cooked_items')}</h3>}
+        <ul className="inv__items">
+          {v.cooked_items.map((c: CookedItem) => (
+            <li key={c.stock_item_id} className="card inv__row" data-item={c.stock_item_id}>
+              <div className="inv__top">
+                <strong className="inv__name" dir="auto">
+                  {fill(t('inventory.cooked_name'), { name: c.name, unit: t(`inventory.unit.${c.stock_unit}`) })}
+                </strong>
+                <span className={`inv__counted${isCounted(c) ? '' : ' is-open'}`}>{countText(c.count, c.stock_unit, offset)}</span>
+                {c.moves_after_count && <span className="st c-warn inv__after">{t('inventory.after_count')}</span>}
+              </div>
+              {canCount && countEditor(c.stock_item_id, c.name, c.stock_unit, null, isCounted(c))}
+              <div className="inv__figs">{figure('inv__waste', t('inventory.waste'), qtyText(c.user_waste, c.stock_unit))}</div>
+            </li>
+          ))}
+        </ul>
+        {v.ignored_ticked.map((x) => (
+          <p key={x.stock_item_id} className="inv-hint">
+            {fill(t(`inventory.ignored.${x.reason}`), { name: x.name })}
+          </p>
+        ))}
+        {canCount && (
+          <div className="inv__savebar">
+            {msg !== null && msg.at === 'count' && <StateLine tone={msg.error ? 'danger' : 'ok'} text={msg.text} />}
+            {!reachable && <HubAway />}
+            <SendButton
+              className="btn--lg btn--block inv__save"
+              label={typed === 0 ? t('inventory.count.save') : fill(t('inventory.count.save_n'), { n: String(typed) })}
+              busy={busy}
+              running={busyAt === 'count'}
+              disabled={typed === 0}
+              onClick={() => void saveCounts()}
+            />
+          </div>
+        )}
+      </section>
+
+      <CloseSection view={v} inventory={api} onChanged={() => void read()} onOpenDay={openDay} busy={busyAt !== null} onBusy={setCloseBusy} />
 
       {form !== null && (
-        <Dialog
+        <FormDialog
           title={formTitle}
           onClose={closeForm}
-          footer={
-            <>
-              <button type="button" className="pos-btn" onClick={closeForm}>
-                {t('common.cancel')}
-              </button>
-              <button type="button" className="pos-btn pos-btn--primary" disabled={busy} onClick={() => void (form.kind === 'undo' ? submitUndo(form, new Set()) : submitMove(form, new Set()))}>
-                {form.kind === 'undo' ? t('inventory.undo.confirm') : t('inventory.save')}
-              </button>
-            </>
+          error={formMsg}
+          cancel={t('common.cancel')}
+          submit={
+            <SendButton
+              label={form.kind === 'undo' ? t('inventory.undo.confirm') : t('inventory.save')}
+              busy={busy}
+              running={busyAt === 'form'}
+              onClick={() => void (form.kind === 'undo' ? submitUndo(form, new Set()) : submitMove(form, new Set()))}
+            />
           }
         >
           {form.kind === 'undo' ? (
             <>
-              <p className="inv__summary">{form.summary}</p>
-              <label className="pos-field">
-                <span className="pos-field__label">{t('inventory.undo.note')}</span>
-                <input className="pos-input" name="undo-note" maxLength={200} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-              </label>
+              <p className="inv__summary" dir="auto">
+                {entryText(form.summary)}
+              </p>
+              <Field label={t('inventory.undo.note')}>
+                <input className="inp" name="undo-note" maxLength={200} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+              </Field>
               {form.correct === null ? (
                 MOVE_OF_ENTRY[form.entry_type] !== undefined && (
-                  <button type="button" className="pos-btn" onClick={() => setForm({ ...form, correct: newMove(MOVE_OF_ENTRY[form.entry_type]!) })}>
+                  <button type="button" className="btn" onClick={() => setForm({ ...form, correct: newMove(MOVE_OF_ENTRY[form.entry_type]!) })}>
                     {t('inventory.undo.correct')}
                   </button>
                 )
@@ -697,18 +758,12 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           ) : (
             <MoveFields form={form} view={v} notPacket={notPacket} defaultUnit={defaultUnit} onChange={setForm} />
           )}
-          {formMsg !== null && (
-            <div className="pos-banner pos-banner--danger inv__msg" role="alert">
-              <p>{formMsg}</p>
-            </div>
-          )}
-        </Dialog>
+        </FormDialog>
       )}
       {large !== null && (
-        <ConfirmDialog
-          title={t('inventory.large.title')}
-          body={fill(t('inventory.large.body'), { qty: qtyText(large.qty_stock_units, unitOf(large.stock_item_id)), max: qtyText(large.max_seen, unitOf(large.stock_item_id)) })}
-          confirmLabel={t('inventory.large.confirm')}
+        <LargeDialog
+          qty={qtyText(large.qty_stock_units, unitOf(large.stock_item_id))}
+          max={qtyText(large.max_seen, unitOf(large.stock_item_id))}
           onCancel={() => setLarge(null)}
           onConfirm={() => {
             const go = large.retry;

@@ -23,10 +23,25 @@ export function parseQty(text: string): { qty_num: number; qty_den: number } | n
   return { qty_num, qty_den: 10 ** frac.length };
 }
 
-/** a stock-unit number from the hub: "18,500 g", "14 pieces" */
+/**
+ * ⚠️ 08 v1.4.4 S1a-6: from 1 000 up a g / ml number reads in kg / L, exact (three decimals always hold it), no trailing
+ * zeros: 18500 g → "18.5 kg"; below → "950 g"; pieces never. Integer arithmetic, display only. `n` is ≥ 0.
+ */
 export function qtyText(n: number, unit: string): string {
+  if ((unit === 'g' || unit === 'ml') && n >= 1_000) {
+    const part = String(n % 1_000).padStart(3, '0').replace(/0+$/, '');
+    return `${Math.floor(n / 1_000).toLocaleString('en-US')}${part === '' ? '' : `.${part}`} ${t(unit === 'g' ? 'inventory.unit.kg' : 'inventory.unit.l')}`;
+  }
   const name = unit === 'piece' || unit === 'g' || unit === 'ml' ? t(`inventory.unit.${unit}` as MessageKey) : unit;
   return `${n.toLocaleString('en-US')} ${name}`;
+}
+
+/**
+ * S1a-6: the hub's entry summary ("Bilal: Paye 18500 g, Beef 500 g", one part per line) with each part's closing
+ * quantity as `qtyText` shows it; a size inside a name ("Cola 1500 ml 12 piece") stays.
+ */
+export function entryText(summary: string): string {
+  return summary.replace(/(\d+) (g|ml|piece)(?=, |$)/g, (whole, n: string, unit: string) => (Number.isSafeInteger(Number(n)) ? qtyText(Number(n), unit) : whole));
 }
 
 /** S18: the label of a cost — "Menu cost" when its source is the menu (always for a packet, G-6), else "Today's cost". */
