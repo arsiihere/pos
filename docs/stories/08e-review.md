@@ -241,3 +241,21 @@ What held: F-47's own case, a 10 kg theft after a late sale (`over`, 10 kg), F-0
 | F-66 | MINOR ×9 | several | Low opening below 0; "latest receipt" ambiguous after a correction; T3-4 and T3-5 without T0-9's starting point; `price-receipt` missing from the inventory permissions and not asked in a correction; `confirm_large_price` missing from T3-1; T0-14 against an older hub; no reminder before "Start day"; closing list with no screen after the day closes; missing tests (F-05, F-42, T1-6, T1-7) | Fixed in the rules named |
 
 The calculation fixes (F-63, F-64, the zero floor) were run on the prototype: 25 cases as expected, 340 of 345 existing tests, the other 5 are the same statement-count pins.
+
+### 11d. Round 3: one fresh agent each on F-60 to F-65 and on their fixes
+
+F-60 to F-65: **all CONFIRMED** (F-60, F-64, F-65 at the low end). New holes in the round 2 text:
+
+| ID | Sev. | Rule | Failure | Now |
+|---|---|---|---|---|
+| F-67 | MAJOR | T5-11 | The new read before the send left room for a double tap: 2 sends, 2 ids, 20 kg twice, false Rs 14,000 (run) | Locked at the tap |
+| F-68 | MAJOR | T5-11 | "Sending a count twice does no harm" is false: a stored 30 kg count, answer lost, 5 kg waste, the count saved again under a new id: the "after the count" warning is gone and the next day reads `over` Rs 3,500 (run) | Read first, else count again |
+| F-69 | MAJOR | T5-11 | "Definite refusal" was not defined: the client's own "reload" refusal never reaches the hub, yet ended the entry; the next send doubles it | Defined |
+| F-70 | MAJOR | T5-11 | The next person says "same", but only the sender may try again; if the sender comes back after the other typed it in, 40 kg are booked (run) | One unconfirmed entry per tablet, anyone may settle it |
+| F-71 | MAJOR | T5-11 | "Enter it today only if it was not in last night's count" is backwards for waste: 5 kg stolen next day reads `ok` (run) | Two texts |
+| F-72 | MINOR (raised as MAJOR, low end) | T0-12 | One prepared item counted at 4 pm: 20 kg stolen next day is no longer a certain `over` but "−10 to 20 kg" (run) | High end shown first; accepted |
+| F-73 | MAJOR, low end | T0-9 | Starting at the last receipt alone: a 1 kg top-up at Rs 1,000 prices 100 kg bought at Rs 700; and one early trial count switches F-65's fix off (run) | The last 7 days before the count |
+| — | MINOR ×10 | several | Reach of an earlier count the same day; a corrected leftover waste; "up to" where there is no maximum; T3-3 against "latest"; T3-5's text; the mark of a late amount through two corrections; T1-7's read; missing tests; S-4 | Fixed in the rules named |
+
+T5-11 had grown by patches in three rounds, so it was **replaced by a smaller rule**, not patched again: while an entry is unconfirmed, the tablet sends nothing else.
+

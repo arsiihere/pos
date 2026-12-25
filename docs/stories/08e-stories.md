@@ -87,7 +87,7 @@ In 9 stories ka kuch code mojood hai, magar kaam poora nahi hota.
 - **Mukammal jab:** har button kam se kam 44 px ka ho, Receive dabate hi form samne ho, aur tablet aur phone dono pe English aur Urdu mein test pass ho.
 - **Sath mein:** staff app se live stock screen ka link. Owner app mein “Counted fresh each morning” wala label saaf ho (`apps/client/src/i18n/en.ts:862`): wo tayar stock ka hai, raat ki ginti ka nahi.
 - **CI:** browser test `08-` naam se ho aur CI ki list mein jure, warna wo kabhi nahi chalega (T5 Tests).
-- **Sahi din, ek hi baar:** Monday ke liye kholi hui receive, transfer ya waste entry Tuesday pe na jaye, na pehli dafa na dobara. Ek jaisi do asli deliveries dono darj hon (T5-11).
+- **Sahi din, ek hi baar:** Monday ke liye kholi hui receive, transfer ya waste entry Tuesday pe na jaye, na pehli dafa na dobara. Ek jaisi do asli deliveries dono darj hon. Jis entry ka jawab na aaye, wo upar nazar aaye aur us ke tay hone tak us tablet se kuch aur na jaye (T5-11).
 
 ### S-2. Jis item pe “Count daily” ho, wo gini jaye
 
@@ -95,7 +95,7 @@ In 9 stories ka kuch code mojood hai, magar kaam poora nahi hota.
 
 - **Abhi:** tayar item sirf tab gini jati hai jab us ki recipe mein roz ginne wala ingredient ho. Chutney pe `422` aata hai, aur us ke sath bheji poori ginti reject hoti hai.
 - **Code:** `hub/inventory/items.ts:72` aur `:114`
-- **Mukammal jab:** bina recipe wali item gini jaye aur baqi sheet kharab na ho. Us ki ginti reh jaye to sheet na ruke. Recipe din mein ya raat bhar mein hate ya lage, na jhooti kami dikhe na asli kami chhupe. Ginti ke baad biki, girayi ya staff ko di cheez na agle din pakki kami bane, na chori chhupaye: sheet “0 se 5 kg” likhe. Andaze wali, ya naya din khulne ke baad ki gayi ginti se agle din pakka ilzaam na bane (T0-8, T0-12).
+- **Mukammal jab:** bina recipe wali item gini jaye aur baqi sheet kharab na ho. Us ki ginti reh jaye to sheet na ruke. Recipe din mein ya raat bhar mein hate ya lage, na jhooti kami dikhe na asli kami chhupe. Ginti ke baad biki, girayi ya staff ko di cheez na agle din pakki kami bane, na chori chhupaye: sheet “5 kg tak kam” likhe. Andaze wali, ya naya din khulne ke baad ki gayi ginti se agle din pakka ilzaam na bane (T0-8, T0-12).
 
 ### S-3. Har item ki delivery darj ho
 
@@ -111,7 +111,7 @@ In 9 stories ka kuch code mojood hai, magar kaam poora nahi hota.
 
 - **Abhi:** bina ginti ke din band ho jata hai, koi warning nahi. Ek raat ki ginti reh jaye to do din ka kami ka hisaab jata hai.
 - **Code:** `client/desk/manager/day-check.ts:13` aur `:50`, `client/desk/manager/DayClose.tsx`, `hub/commands/close-business-day.ts:24`
-- **Mukammal jab:** “3 items not counted” nazar aaye, aur din band hone ke baad “Close sheet” ka button mile. Restaurant khud chune: off ya warning. “Rok” owner ke jawab ka intezar karta hai.
+- **Mukammal jab:** “3 items not counted” nazar aaye, aur din band hone ke baad “Close sheet” ka button mile. Agle din “Start day” se pehle bhi yaad dilaye, kyun ke naya din khulne ke baad ki ginti sirf andaza mani jati hai. Restaurant khud chune: off ya warning. “Rok” owner ke jawab ka intezar karta hai.
 
 ### S-5. Bill ki raqam baad mein lage
 
