@@ -5,7 +5,7 @@
 | Reviewed | `docs/stories/08e-stories.md`, `docs/stories/08e-g0.md`, against `main` @ `f700545` |
 | Date, branch | 2026-12-26, `review/08e-hostile` (local, not pushed) |
 | Inputs | Neither document was in the repo on any of its 1,104 branches. Both were rebuilt from the chat that wrote them (the stories from the live doc export, the G0 from its full text plus its two later edits) and committed first, "as received". `14-suppliers-khata-g1-decisions.md` is also missing; its text was read from the chat that wrote it and is **not** added here. |
-| **Verdict** | First review: S-1 ready, T0 to T4 not yet, with F-44, F-45, F-46 open. **The second review (section 11) attacked those fixes and the whole set; its verdict replaces this one.** |
+| **Verdict** | First review: S-1 ready, T0 to T4 not yet, with F-44, F-45, F-46 open. **The second review (section 11) attacked those fixes and the whole set; its verdict (11f) replaces this one.** |
 | Method | Round 1: code reading, 8 throwaway hub scenarios, existing tests. Round 2: one fresh agent per finding, told to disprove it. Round 3: fixes, then fresh agents attack the fixes. All throwaway tests are deleted; no product code changed. |
 
 Tests run on untouched code, all green: hub inventory 345, domain inventory 49, hub petty cash / comp / ready stock 78, client inventory / stock / recipes / day check 333.
@@ -259,3 +259,42 @@ F-60 to F-65: **all CONFIRMED** (F-60, F-64, F-65 at the low end). New holes in 
 
 T5-11 had grown by patches in three rounds, so it was **replaced by a smaller rule**, not patched again: while an entry is unconfirmed, the tablet sends nothing else.
 
+### 11e. Last attack (the third and final re-attack)
+
+F-67 to F-71 and F-73: **CONFIRMED**. F-72: CONFIRMED as MINOR. New, in the round 3 text, each found by a run, a fuzz or a model:
+
+| ID | Sev. | Rule | Failure | Now, and how it was checked |
+|---|---|---|---|---|
+| F-74 | MAJOR | T5-11 | The check before a count is tried again cannot see sales: count lost, 5 kg sold, sent again: `under`, then `over` Rs 3,500 (run) | Never sent again. In the model |
+| F-75 | MAJOR, low end | T5-11 | A tablet paired again gets a new device id: a stored Undo answers "already used" for ever and the screen is stuck (run) | That answer = saved (`route.ts` `decide`, read again by the reviewer). In the model |
+| F-76 | MAJOR | T5-11 | "Not in the list?" shown to a store keeper, who sees only their own entries: the 20 kg is there, they enter it again, Rs 14,000 (run) | Line only for the sender or a `close-daily-sheet` holder. In the model |
+| F-77 | MAJOR until T0-12 is built | T5-11 | Last night not counted yet: "not in last night's count" is always true; then it is counted with the delivery in: `under`, then `over` Rs 14,000 (run) | "Count last night first". **Text only, not in the model** |
+| F-78 | MAJOR, low end | T0-9 | The 7 days ended at the count, so a 9-day closure or a first count 10 days later let a 1 kg top-up price 100 kg again: 0.6 kg short reads `over` Rs 600 (run); "7 days" had no clock | 7 business dates ending at the last priced receipt. Prototyped, 0 mismatches, all earlier numbers hold |
+| — | MINOR ×9 | T0-9, T0-12, T3-5, T5-11, tests | Which count is "earliest"; an equal recount without waste; a high end below 0; two starting points; missing tests (T0-10, T1-5, T2-10, T3-2, T3-6, T3-8, F-72); typed on a second tablet | Fixed in the text; the second tablet is a known gap |
+
+With F-74 to F-76 in, the T5-11 model found no lost, doubled, wrong-day or stuck entry in 300,000 random orders, except the known gap. **The round limit is reached: the text of this last step was not attacked by another fresh agent.** The spec reviews must start there.
+
+### 11f. Verdict
+
+| Part | For its spec | Why |
+|---|---|---|
+| **S-1 (T5)** | **READY** | Buildable without a command change. Start the spec review at F-77 and the leftover pair |
+| **T0** | **READY** | T0-9 and T0-12 prototyped. T0-13 and T0-14 are not |
+| **T1** | **READY** | `block` waits for owner question 2; `warn` does not |
+| **T2** | **READY** | T2-11 ships with T3; cloud first |
+| **T3** | **NOT READY** | Owner question 3 (one bill total for many items) decides the shape of `ReceiptPriced`. The rest is ready |
+| **T4** | **READY** | — |
+
+READY means a spec can be written from it, not that it can be built. Until T0 is live the sheet still shows false shortages and hides real ones (F-01 to F-04, F-19, F-46, F-48 to F-51 and F-53 exist in today's code): **do not accuse anyone from it.**
+
+Second review, F-48 to F-78: 0 BLOCKER, 26 MAJOR (8 of them low end), 5 MINOR with an ID, and small ones without. About half were holes in this review's own earlier text (F-60 to F-78). F-52 came from the first review: its fix turned a theft that today's code shows into `ok`.
+
+### 11g. Not checked in the second review
+
+- No tablet, phone or browser; T5-11 only as a model and with a fake hub, not in a real build; two browser tabs; Undo with a replacement and the leftover pair against part A.
+- T0-13, T0-14, and everything new in T1 to T4: read against the code, not run. `PriceReceipt` was simulated in a scratch projection only.
+- Cloud tests, the full suite, browser tests, `test:perf`: not run. Hub inventory: 345 pass on untouched code; 340 on the T0-12 / T0-9 prototype, the 5 others are statement-count pins.
+- The time the sheet close takes with the two new reads, and a refold of a real, large hub database at the upgrade.
+- `14-suppliers-khata-g1-decisions.md` is still not in the repo.
+
+No new owner question. The four in section 10 stand; question 3 is now the only one that holds something up.
