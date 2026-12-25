@@ -16,4 +16,6 @@ Built to match the approved pictures in `docs/design/08e/`. Client only: no hub,
 | T6 Browser test and CI | S1a-14, #42 | `apps/client/e2e/08-inventory*.ts`, `tools/ci/e2e-shard.mjs`, `tools/ci/e2e-timings.json` | #42 |
 | T7 Screenshots | S1a-14 | none in the repo | three sizes, en and ur, looked at by the lead |
 
+T1 – T5 are one commit: they share the screen, the drafts and the text files, and none of them passes its tests alone. T6 is its own.
+
 Existing tests change only where a row changes the text or the way an item is picked; the commit names the row. No assertion is dropped.

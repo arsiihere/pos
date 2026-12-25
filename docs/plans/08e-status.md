@@ -14,8 +14,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | # | Needs | State | Proof |
 |---|---|---|---|
 | 1 | Spec READY | design approved, rounds 1 and 2 fixed | `docs/specs/08_Inventory_Costing_Spec_v1.4.4.md` Part D §8.3 (S1a-1 – S1a-14) |
-| 2 | Built with TDD | — | |
-| 3 | CI green (`gate`, `lane-e2e`), `08-` in `SET` | — | |
+| 2 | Built with TDD | built, tests #37 – #42 green locally | `InventoryDesign.test.tsx`, `qty.test.ts`, `inventory-kit.test.ts`, `e2e/08-inventory.spec.ts` |
+| 3 | CI green (`gate`, `lane-e2e`), `08-` in `SET` | pushed, waiting | |
 | 4 | Chrome QA clean | — | |
 | 5 | Lead review | — | |
 | 6 | Merged to `main` | — | |
