@@ -5,7 +5,7 @@
 | Reviewed | `docs/stories/08e-stories.md`, `docs/stories/08e-g0.md`, against `main` @ `f700545` |
 | Date, branch | 2026-12-26, `review/08e-hostile` (local, not pushed) |
 | Inputs | Neither document was in the repo on any of its 1,104 branches. Both were rebuilt from the chat that wrote them (the stories from the live doc export, the G0 from its full text plus its two later edits) and committed first, "as received". `14-suppliers-khata-g1-decisions.md` is also missing; its text was read from the chat that wrote it and is **not** added here. |
-| **Verdict** | **S-1 (T5): READY for its spec. T0 to T4: not yet**, their fixes go through the normal spec review. The third re-attack left 3 MAJOR open (F-44, F-45, F-46). The author then ran them (section 2d): F-44 confirmed and made exact, F-45 holds on paper, and the F-46 fix was itself wrong and is replaced. |
+| **Verdict** | First review: S-1 ready, T0 to T4 not yet, with F-44, F-45, F-46 open. **The second review (section 11) attacked those fixes and the whole set; its verdict replaces this one.** |
 | Method | Round 1: code reading, 8 throwaway hub scenarios, existing tests. Round 2: one fresh agent per finding, told to disprove it. Round 3: fixes, then fresh agents attack the fixes. All throwaway tests are deleted; no product code changed. |
 
 Tests run on untouched code, all green: hub inventory 345, domain inventory 49, hub petty cash / comp / ready stock 78, client inventory / stock / recipes / day check 333.
@@ -91,7 +91,7 @@ Three rounds by fresh agents on the changed rules only. These findings were chec
 | **F-45** | 3 | MAJOR, **open** | The restart also hit items ticked from the start | Monday receipt at Rs 800, first count Tuesday: cost lost, menu Rs 700 used | Fix written: only after a day set without the item. **Not attacked, not prototyped** |
 | **F-46** | 3 | MAJOR, **open** | Older hole, in today's code: the opening ignores what happened after last night's count | 5 kg sold after the count: next day false `over` Rs 3,500. 10 kg received after it and confirmed: next day a 10 kg theft reads `ok` | Fix written in T0-12. **Not attacked, not prototyped** |
 
-Minor points from these rounds (17) are folded into the rules: who sees the price buttons, a stale N on the desk, units that changed, wording of the ready-stock label, no `no_longer_linked` value, packets left out of T3-10, and similar.
+F-38 was never used. Minor points from these rounds (17) are folded into the rules: who sees the price buttons, a stale N on the desk, units that changed, wording of the ready-stock label, no `no_longer_linked` value, packets left out of T3-10, and similar.
 
 ## 2d. Author's check of the three open findings (26 December, scratch hub, chicken at Rs 700/kg)
 
@@ -197,3 +197,33 @@ Batch entry (N-2) stays at step 7. Until then a cook who uses 12 kg for a 10 kg 
 4. Counter limit: per payment, or per shift as today? Needed before the supplier spec.
 
 None blocks S-1.
+
+## 11. Second hostile review (26 December, `lane-08e/inventory`, code @ `f700545`)
+
+A fresh reviewer attacked the fixes for F-44 to F-47 first, then the whole set. Method: today's code and a prototype of the rules **as written** on the hub test kit, client tests with a fake hub, then one fresh agent per finding told to disprove it. Throwaway tests deleted, no product code changed. Chicken at Rs 700/kg, one dish = 5 kg.
+
+### 11a. Findings
+
+| ID | Sev. | Rule | Failure (run) | Verifier | Now |
+|---|---|---|---|---|---|
+| F-48 | MAJOR | T0-12 | Last night's count ticked Estimated, 10 kg too high: next day false `over` Rs 7,000, no reason. Too low: a 10 kg theft reads `ok` | CONFIRMED. Corrected the fix: `baseline` would hide a real theft for ever; keep the figures | Doubt, figures kept |
+| F-49 | MAJOR | T0-12 | Last night counted this morning, after 20 kg was received: last night's 20 kg theft reads `ok`, today a false `over` Rs 14,000. After 5 kg was sold: false `over` Rs 3,500, then `under` | CONFIRMED. A delivery on the shelf, entered after the count, does the same, so "something in between" is not a safe test | Any count entered after the next day opened = `estimated` |
+| F-50 | MAJOR, low end | T0-12, T0-13 | A dish with a missing yield, or no recipe, sold after the count: "exact" was 0; next day false `over` Rs 3,500, and the dish is named only on the day before | CONFIRMED. Also options and parts without a recipe; not lines voided before preparation | Open range; named next day too |
+| F-51 | MAJOR | T0-12 | 5 kg stolen, then a 5 kg staff meal (voided) after the count: same day `ok`, no reason. The old fix also removed it from the next day, so it never showed | CONFIRMED | Reason from the wider amount |
+| F-52 | MAJOR | T0-12 | **The F-47 fix hid a theft that today's code shows.** Dish served before the count, entered after it; next day 5 kg stolen: `ok`; today's code `over` Rs 3,500 | CONFIRMED. The first repair ("check that the day agrees, else `baseline`") gave an endless `baseline`: a 30 kg theft (Rs 21,000) on day 3 had no figure. Dropped | The opening is a range |
+| F-53 | MAJOR, low end | T0-13 | 10 kg chicken marinated, no recipe for it, nothing sold: `over` Rs 7,000, no reason, nothing named. Exists today | CONFIRMED. Also when only a sub-item has no recipe | Prepared items on the list |
+| F-54 | MINOR (raised as MAJOR) | T0-8, T0-12 | Recipe first published, counted and swapped on one day: false `over` Rs 7,000 | CONFIRMED as MINOR. Also a swap to a ticked item, and a publish after the freeze | Reach stored on each count |
+| F-55 | MINOR (raised as MAJOR) | T0-9 | The restart point dropped the first price of **every new item**: 2 kg short reads Rs 1,000 at the old menu price, not Rs 1,400; with no menu price, no value | CONFIRMED as MINOR. `max_seen` comes back at the first count, so that part was overstated. Found the second copy of the fold | Restart after the last set without the item |
+| F-56 | MAJOR | T5-11 | The check covered resends only. The page keeps showing Monday; a first send goes to Tuesday: false Rs 14,000; answer lost and retyped: Rs 28,000 | CONFIRMED. Not "left on overnight" (the idle lock signs out), but a day that changes while signed in, or last night's view | Check before every send, against the day open when the form opened |
+| F-57 | MAJOR | T5-11 | The `command_id` is kept by content and Cancel does not clear it. A second real 20 kg delivery says "Saved" and does not exist: a 20 kg theft reads `ok`, Rs 14,000 | CONFIRMED | Id per form; visible "Not confirmed" row |
+| F-58 | MINOR (raised as MAJOR) | T5-11, T0 | The rule read literally blocked the Close section's leftover; allowed and forbade a retry while the day is closed; "check that day's entries" had no way there; the hub guard "belongs to T0" but T0 had none | CONFIRMED as MINOR, all four | T5-11 rewritten, T0-14 new |
+| F-59 | MAJOR, low end | T2-11 | A correction can change Rs 700/kg to Rs 7,000/kg with no question: a 5 kg shortage reads Rs 35,000, not Rs 3,500 | CONFIRMED. Also an item change alone; and "last receipt" must not be the one being corrected | T2-11 covers corrections |
+
+What held: F-47's own case, a 10 kg theft after a late sale (`over`, 10 kg), F-01, F-02, F-28, F-42, comped and voided dishes in the amount, a corrected receipt before the sheet, a missed day (`baseline`), and live = rebuild for the restart.
+
+### 11b. Whole set
+
+- Every CONFIRMED finding F-01 to F-47 has a rule. **Without a listed test before, added now:** F-16, F-23, F-35 (T5-11), F-44 for transfer, F-45's own case (a new branch). No test is possible yet for F-11 (the supplier module does not exist; its spec must carry it) and F-27 (own task). F-20 to F-22, F-24 and F-43 are wording or cuts.
+- T4-7 did not say whether the permission can need approval: allowed-only, as no approval flow exists.
+- R1 to R3: no rule names a dish, item or restaurant; no rule forces a workflow. Counting before "Start day" is advice; the other order is allowed and only marked.
+- T0-12 no longer needs `theoreticalUsage` twice, which 08 Dp-5 forbids.

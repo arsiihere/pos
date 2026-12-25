@@ -4,7 +4,7 @@ Dec 25, 2026
 
 **Pehla kaam S-1 hai: Inventory screen ko istemal ke qabil banana.** Baqi har story isi screen pe nazar aayegi.
 
-Kul 38 stories hain: 17 ban chuki hain (B), 9 adhoori hain (S) aur 12 bani hi nahi (N). Code references `main` ke commit `f700545` (24 December 2026) ke hain. Line number naye commit ke baad badal sakte hain. 26 December ke hostile review ke baad badla gaya: `docs/stories/08e-review.md`.
+Kul 38 stories hain: 17 ban chuki hain (B), 9 adhoori hain (S) aur 12 bani hi nahi (N). Code references `main` ke commit `f700545` (24 December 2026) ke hain. Line number naye commit ke baad badal sakte hain. 26 December ke do hostile reviews ke baad badla gaya: `docs/stories/08e-review.md`.
 
 ## Banane ki tarteeb
 
@@ -60,7 +60,7 @@ Ye 17 stories dobara nahi banani. Raste chhote likhe hain:
 | ID | Story | Code |
 | --- | --- | --- |
 | B-11 | Sale aur recipe se pata chalta hai kitna lagna chahiye tha | `hub/inventory/usage.ts:432`, `domain/inventory/costing.ts:734` |
-| B-12 | Daily sheet kami dikhati hai: Over, Under, OK ya Unreliable. Chaar halat mein ghalat “certain” kami aati hai: S-2 (do), S-9, S-5 | `hub/inventory/commands/close-daily-sheet.ts:300`, `domain/inventory/sheet.ts:249` |
+| B-12 | Daily sheet kami dikhati hai: Over, Under, OK ya Unreliable. Kuch halat mein ghalat “certain” kami aati hai, ya asli chhup jati hai: raat bhar mein badli recipe, ginti ke baad ka khana, andaze wali ya subah der se ki gayi ginti (S-2), bina recipe ki dish ya batch (S-9), bina raqam ya ghalat raqam wali delivery (S-5, S-7) | `hub/inventory/commands/close-daily-sheet.ts:300`, `domain/inventory/sheet.ts:249` |
 | B-13 | Subah pichli raat ki sheet band ho sakti hai | `client/inventory/close/CloseSection.tsx:433` |
 | B-14 | Delivery se item ka aaj ka average rate banta hai | `domain/inventory/mwa.ts:121` |
 | B-15 | Bill band hote hi dish ki cost lagti hai, din ka food cost banta hai | `hub/inventory/sale-cost/bill-close.ts:160`, `hub/inventory/queries/food-cost.ts:187` |
@@ -87,7 +87,7 @@ In 9 stories ka kuch code mojood hai, magar kaam poora nahi hota.
 - **Mukammal jab:** har button kam se kam 44 px ka ho, Receive dabate hi form samne ho, aur tablet aur phone dono pe English aur Urdu mein test pass ho.
 - **Sath mein:** staff app se live stock screen ka link. Owner app mein “Counted fresh each morning” wala label saaf ho (`apps/client/src/i18n/en.ts:862`): wo tayar stock ka hai, raat ki ginti ka nahi.
 - **CI:** browser test `08-` naam se ho aur CI ki list mein jure, warna wo kabhi nahi chalega (T5 Tests).
-- **Retry:** Monday ki adhoori receive, transfer ya waste entry Tuesday ko dobara na jaye (T5-11).
+- **Sahi din, ek hi baar:** Monday ke liye kholi hui receive, transfer ya waste entry Tuesday pe na jaye, na pehli dafa na dobara. Ek jaisi do asli deliveries dono darj hon (T5-11).
 
 ### S-2. Jis item pe “Count daily” ho, wo gini jaye
 
@@ -95,7 +95,7 @@ In 9 stories ka kuch code mojood hai, magar kaam poora nahi hota.
 
 - **Abhi:** tayar item sirf tab gini jati hai jab us ki recipe mein roz ginne wala ingredient ho. Chutney pe `422` aata hai, aur us ke sath bheji poori ginti reject hoti hai.
 - **Code:** `hub/inventory/items.ts:72` aur `:114`
-- **Mukammal jab:** bina recipe wali item gini jaye aur baqi sheet kharab na ho. Us ki ginti reh jaye to sheet na ruke. Recipe din mein ya raat bhar mein hate ya lage, na jhooti kami dikhe na asli kami chhupe. Ginti ke baad biki ya staff ko di cheez agle din kami na bane (T0-8, T0-12).
+- **Mukammal jab:** bina recipe wali item gini jaye aur baqi sheet kharab na ho. Us ki ginti reh jaye to sheet na ruke. Recipe din mein ya raat bhar mein hate ya lage, na jhooti kami dikhe na asli kami chhupe. Ginti ke baad biki, girayi ya staff ko di cheez na agle din pakki kami bane, na chori chhupaye: sheet “0 se 5 kg” likhe. Andaze wali, ya naya din khulne ke baad ki gayi ginti se agle din pakka ilzaam na bane (T0-8, T0-12).
 
 ### S-3. Har item ki delivery darj ho
 
@@ -103,7 +103,7 @@ In 9 stories ka kuch code mojood hai, magar kaam poora nahi hota.
 
 - **Abhi:** “Count daily” off ho to receive pe `422 not_a_item` aata hai.
 - **Code:** `hub/inventory/items.ts:122`
-- **Mukammal jab:** dahi receive ho, us ki “Last delivery” price dikhe, aur raat ki ginti mein na aaye.
+- **Mukammal jab:** dahi receive ho, us ki “Last delivery” price dikhe, aur raat ki ginti mein na aaye. Nayi item ki pehli delivery ka rate zaya na ho (T0-9). Hub doosre din ki entry na le (T0-14).
 
 ### S-4. Din band karte waqt ginti yaad dilayi jaye
 
@@ -135,7 +135,7 @@ In 9 stories ka kuch code mojood hai, magar kaam poora nahi hota.
 
 - **Abhi:** Rs 7,000/kg bina pooche qabool ho gaya. “Sure?” sirf miqdar pe aata hai.
 - **Code:** `hub/inventory/commands/receive-goods.ts:181`, `hub/inventory/cost.ts:130`
-- **Mukammal jab:** set price se 50% se zyada farq ho to doosri tap maangi jaye. Set price na ho to pichli delivery se mila kar. Baad mein raqam likhte waqt bhi.
+- **Mukammal jab:** set price se 50% se zyada farq ho to doosri tap maangi jaye. Set price na ho to pichli delivery se mila kar. Baad mein raqam likhte waqt aur entry theek karte waqt bhi.
 
 ### S-8. Kami owner ke phone pe dikhe
 
@@ -151,7 +151,7 @@ In 9 stories ka kuch code mojood hai, magar kaam poora nahi hota.
 
 - **Abhi:** coverage 95% ya zyada ho to bina recipe wali dish ka maal “Over” mein aata hai, koi wajah nahi likhi hoti. Owner ya staff ka khana coverage ko kam bhi nahi karta.
 - **Code:** `hub/inventory/usage.ts:460` aur `:504`, `domain/inventory/sheet.ts:322`. Food cost page (`uncovered_top`) biki hui dish dikhata hai, sheet nahi.
-- **Mukammal jab:** band sheet pe likha ho “Not in this calculation: Naan × 1 (no recipe)”, 100% coverage pe bhi, aur us dish pe bhi jis ke andar ki tayar cheez ki recipe na ho (T0-13).
+- **Mukammal jab:** band sheet pe likha ho “Not in this calculation: Naan × 1 (no recipe)”, 100% coverage pe bhi, aur us dish pe bhi jis ke andar ki tayar cheez ki recipe na ho. Bina recipe wala batch (10 kg chicken se bani marination) aur kal raat ginti ke baad biki aisi dish bhi naam se likhi ho (T0-13).
 
 ## Jo bana hi nahi
 
