@@ -4,7 +4,7 @@ One phase at a time (`08e-loop.md` §1). Only the current phase is planned here.
 
 ## Phase 1: S-1a, the Inventory screen's design [08 v1.4.4 Part D §8.3]
 
-Client only: no hub, event, cloud or migration file changes. Failing test first in every task; one commit per task, citing its rows.
+Built to match the approved pictures in `docs/design/08e/`. Client only: no hub, event, cloud or migration file changes. Failing test first in every task; one commit per task, citing its rows.
 
 | Task | Rows | Files | Test first |
 |---|---|---|---|
