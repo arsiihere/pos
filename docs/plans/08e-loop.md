@@ -1,0 +1,74 @@
+# 08e: how we work, and the phases
+
+Owner method, 26 December 2026. Every session on 08e reads this file first. Rules: `docs/stories/08e-g0.md`. Stories: `docs/stories/08e-stories.md`. State: `docs/plans/08e-status.md` (the lead creates it in Phase 1).
+
+- **Lane:** `lane-05/inventory-08e`. It must start with `lane-05/`: `gate.yml` and `lane-e2e.yml` run only for that name.
+- **Route:** lane → `module-02b-tk` → `main`, merge commits, not squash.
+
+## 1. One phase at a time
+
+**The next phase starts only when the current one is DONE. No spec, plan or code of a later phase before that.** Ideas for a later phase go in one line under "Later" in the status file.
+
+| Phase | Stories | What | Rules |
+|---|---|---|---|
+| 1 | S-1a | Inventory screen: design | T5-1 to T5-10, T5-12 |
+| 2 | S-1b | The screen gives the right; an entry lands on the right day, once | T5-13, T0-14, T5-11 |
+| 3 | S-2, S-3, S-9 | Any item can be counted and received; the sheet shows no false shortage and hides no real one | T0 |
+| 4 | S-4 | Day close reminds about the count | T1 |
+| 5 | S-5, S-7 | Bill total, late amount, wrong-rate check | T3, T2-11 |
+| 6 | S-6 | Delivery rate against the set price; dearer and cheaper | T2 |
+| 7 | N-1 | Opening and closing lists | T4 |
+| 8 | N-2 | Batch entry | needs its own stories first |
+
+A phase is **DONE** when all of these are true, each with its proof in the status file:
+
+1. **Spec READY.** Version bumped with "Changed by" markers, `docs/specs/README.md` updated. A fresh agent attacked it, at most 2 rounds, no BLOCKER or MAJOR open.
+2. **Built with TDD**, one task per commit, each citing its spec section.
+3. **CI green** on the pushed head: `gate` and `lane-e2e`. In Phase 1 add `08-` to `SET` in `tools/ci/e2e-shard.mjs`, or the new browser test never runs.
+4. **Chrome QA clean.** Every class A bug is CLOSED on the real screen, every class B is answered, and one last full round finds no new class A bug of blocker or major severity. Minor ones are listed, with the lead's reason for leaving them.
+5. **Lead review passed:** no skipped test, no loosened assertion, no unexpected migration.
+6. **Merged to `main`**, all PR checks green. The owner is told in one line before it.
+
+## 2. Who does what
+
+- **Owner (Arslan):** business decisions only: money rules, policy, legal or tax, anything irreversible. He never relays messages, pastes outputs or types "continue". He starts a session when a phase needs one, and answers Decisions.
+- **Lead (cloud Claude Code session):** spec, attack, plan, build, review, merge. Writes the Chrome QA prompt for each phase.
+- **Fixer (Claude Code in the laptop terminal):** runs the QA kit and hub, takes class A bugs: failing test first, then the fix. Pushes 3 to 5 bugs at a time, waits for green CI, restarts the QA hub, posts "RESTART READY" in the kit.
+- **Chrome QA (Claude in Chrome on the laptop):** tests the real screens against the spec, logs findings in the kit, re-verifies every fix. Asks the owner the open Decisions, in its own chat, and writes his exact words into the kit. Never answers one itself.
+
+**One writer at a time.** Until the status file says `READY FOR QA`, only the lead pushes code. From then until `READY FOR MERGE`, only the fixer does; the lead pushes specs only.
+
+**The lead cannot open the kit:** it is on the laptop (`http://127.0.0.1:7777`). So the fixer copies the kit's state into `docs/plans/08e-status.md` with every push: bugs open and closed by class, open Decisions, answered ones with the owner's words, the tested commit, and `READY FOR MERGE` when Chrome says so. The lead checks the lane for that by itself, on a schedule if its session allows. The owner is not the messenger.
+
+## 3. QA rounds
+
+- **The kit needs inventory data before the first round** (class C work, fixer): stock items in g, ml and pieces; prices; recipes, one with a prepared item; "Count daily" ticks; one tablet with the Inventory screen and one without; a person with no manager role. Data of more than one kind of restaurant. No real recipes: the repo is public.
+- **Prompt:** harsh and rigid, a large scenario set at once. On any bug the tester keeps digging: states the correct behaviour with numbers, isolates the one broken piece from what is proven working, and checks the connected flows: receive → waste → count → day close → sheet → owner app.
+- **Every phase re-tests the earlier phases' main path**, on tablet landscape, tablet portrait and phone, in English and Urdu.
+- **Triage.** A: the spec says X, the screen does Y → fixer. B: owner decision → the kit's Decisions page. C: setup → fixed in the kit, not in product code.
+- A bug that fails re-verification twice goes to the lead for its root cause. It goes to the owner only if a decision is behind it.
+- Offline tests cut the hub in the kit, never the laptop's real network.
+
+## 4. Decisions
+
+- Technical decisions: lead, fixer and QA. Never the owner.
+- Owner decisions: simple Hinglish, a real example (customer, cashier, rupees), few options, a recommendation. One line in the spec when recorded.
+- No answer yet and the work can go on: take the most reasonable reading, say which, carry on. Stop only for something irreversible.
+- Settled, do not ask again: G0 "Owner rulings", R1 to R4 and answers 1 to 4.
+
+## 5. Git
+
+- No amend, rebase or force-push. Never touch another session's commits. Cherry-picking a worktree commit is fine.
+- Before each push: `git fetch`; `git log origin/lane-05/inventory-08e..HEAD` shows only your own commits; if the lane moved, merge it. Merge `origin/module-02b-tk` before each push.
+- Stage files by name. Small commits, one task each.
+
+## 6. Tests and CI
+
+- Never skip, delete or loosen a test or assertion. A test changes only when the spec changed, and the commit names the row.
+- Before a push: `pnpm -w typecheck && pnpm -w lint`, and the tests related to the changed files (`vitest related`, `TMPDIR=/dev/shm`, `flock /tmp/pos-gate.lock`). The full suite runs in CI.
+- A flaky failure is re-run once and reported with evidence. A second failure: find the cause before merging.
+- Not in cloud or CI: `pnpm test:perf`, printer, hardware and power-loss checks. They run on the owner's machine; the status file lists what is due.
+
+## 7. Talking to the owner
+
+Hinglish, short, direct, with an honest opinion. Results, not steps.
