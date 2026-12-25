@@ -31,10 +31,31 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 ## QA (fixer fills)
 
-- Tested commit:
-- Bugs open / closed, class A:
-- Class B (owner decisions), open and answered in the owner's words:
-- Class C (setup):
+- **KIT READY** 2026-12-26. Round 1 of Chrome QA can start.
+- Tested commit: `cda44c293` (product code = `ec803943b`). `gate` and `lane-e2e` green on it.
+- Bugs open / closed, class A: 0 / 0
+- Class B (owner decisions), open and answered in the owner's words: none
+- Class C (setup): none open
+
+### The kit
+
+- The kit that runs here is the one on **http://127.0.0.1:7777/** (Bugs, Decisions, Messages, Actions, Seeded data, Checklist, Logins with the demo PINs). The older one (branch `lane-05/qa-local-setup`, `http://localhost:3399/kit`) is not running. The 7777 kit was built for the Delivery round, so 08e has its own copy: code `~/pos-qa-kit-08e` (README there), data `~/pos-manual-08e`, both outside the repo. The Delivery round's data and findings are untouched, with a copy in `~/pos-qa-saves/delivery-kit-2026-12-26`. Both kits use the same ports: only one runs at a time.
+- Hub and client run from the clean worktree `~/pos-08e-qa` on the tested commit.
+
+| Address | What |
+|---|---|
+| `http://localhost:3001/qa/device` | Store tablet: Inventory, a list of people (Close sheet works here) |
+| `http://localhost:3002/qa/device` | Kitchen tablet: Inventory, everyone signs in (no Close sheet) |
+| `http://localhost:3003/qa/device` | Order tablet: no Inventory screen |
+| `http://localhost:3004/qa/device` | Hamza's phone: Inventory (390 x 844) |
+| `http://localhost:3005/qa/device` | Counter: sells, cash shift open |
+| `http://localhost:4000/owner/` | Owner app |
+| `http://localhost:3099/` | cut one device from the network |
+
+- Commands, also as buttons under Actions: `~/pos-qa-kit-08e/kit.sh` `hub-stop`, `hub-start`, `next-day` (close the day first, then Start day), `reset` (about 10 s, back to the seeded start), `restart`; `build <sha>` puts another commit under test. After a reset open each device link again.
+- People: Hamza (manager), Bilal (receive / waste / count, no manager role), Usman (none of the rights), Arif (owner).
+- Data, all through the owner API and hub commands: 34 stock items (31 "Count daily"), 2 stock items to buy with no price, 15 recipes for two kinds of restaurant. 24 Dec closed with its sheet; 25 Dec closed with no sheet (Yoghurt and Lemons not counted, Tomatoes received after the count); today open. The numbers the 25 Dec sheet must show are under "Seeded data" in the kit.
+- Fixer's own proof in headless Chromium, 23 of 23: receive, waste, count of 31, day close, the 25 Dec sheet against the seeded numbers, rights per person and device, hub stop / start with typed text kept, next day.
 
 ## Later (one line each, not now)
 
