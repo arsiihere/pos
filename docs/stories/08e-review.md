@@ -1,0 +1,199 @@
+# 08e hostile review: findings, verdicts, changes
+
+| | |
+|---|---|
+| Reviewed | `docs/stories/08e-stories.md`, `docs/stories/08e-g0.md`, against `main` @ `f700545` |
+| Date, branch | 2026-12-26, `review/08e-hostile` (local, not pushed) |
+| Inputs | Neither document was in the repo on any of its 1,104 branches. Both were rebuilt from the chat that wrote them (the stories from the live doc export, the G0 from its full text plus its two later edits) and committed first, "as received". `14-suppliers-khata-g1-decisions.md` is also missing; its text was read from the chat that wrote it and is **not** added here. |
+| **Verdict** | **S-1 (T5): READY for its spec. T0 to T4: not yet**, their fixes go through the normal spec review. The third re-attack left 3 MAJOR open (F-44, F-45, F-46). The author then ran them (section 2d): F-44 confirmed and made exact, F-45 holds on paper, and the F-46 fix was itself wrong and is replaced. |
+| Method | Round 1: code reading, 8 throwaway hub scenarios, existing tests. Round 2: one fresh agent per finding, told to disprove it. Round 3: fixes, then fresh agents attack the fixes. All throwaway tests are deleted; no product code changed. |
+
+Tests run on untouched code, all green: hub inventory 345, domain inventory 49, hub petty cash / comp / ready stock 78, client inventory / stock / recipes / day check 333.
+
+## 1. Findings in the documents as received (BLOCKER 0, MAJOR 14, MINOR 13)
+
+Severity is the one after verification. "Money" test output is from real commands on the hub test kit, chicken at Rs 700/kg.
+
+| ID | Sev. | Section | Claim in the document | Evidence | Failure with numbers | Smallest fix |
+|---|---|---|---|---|---|---|
+| F-01 | MAJOR | T0-8, S-2 | Losing the link "during the day" is the only dangerous case | Run: opening 40,000, closing 30,000, variance +10,000 g, Rs 7,000, flag `over`, reasons `[]`. `close-daily-sheet.ts:188`, `sheet.ts` takes the previous closing whole | 30 kg chicken + 10 kg marinated at night; its recipe is archived overnight; nothing sold. Next sheet: **false Rs 7,000 shortage, shown as certain** | T0-12 |
+| F-02 | MAJOR | T0-1 … T0-8 | A newly linked item is simply "included from the next day" | Run: variance 0, flag `ok`, reasons `[]` | Recipe published overnight, 10 kg raw chicken stolen the same day: the 10 kg marinated enters the closing only. **Rs 7,000 theft hidden**; with no theft, a false `under` | T0-12 |
+| F-03 | MAJOR | missing story | Below 95 % coverage everything is unreliable; above it, implied fine | Run: `coverage_bp` 9988, +5,000 g, Rs 3,500, `over`, `[]`. `usage.ts:460`, `sheet.ts:322` | One cheap dish without a recipe used 5 kg: false shortage, the sheet does not name the dish (the Food cost page does) | S-9, T0-13 |
+| F-04 | MAJOR | missing story | — | Run: `coverage_bp` 10000, same false Rs 3,500. `usage.ts:504` skips lines with revenue 0 | An owner or staff meal without a recipe: false shortage at "100 % coverage" | S-9, T0-13 |
+| F-05 | MAJOR | T1-2, T1-3 | N = the frozen set without a count | Run: counting an item unticked after the freeze answers 422 while it stays in the frozen set. `CloseDailySheet` subtracts it, T1-2 did not | Oil unticked at 6 pm: "1 item not counted" for ever; with `block`, the day cannot close | N minus `noLongerTracked`; `block` deferred |
+| F-07 | MAJOR | T0-9 | "accepted, today's cost set" | Run (domain fold): Rs 105/kg | Flour 100 kg a week, 18 weeks at Rs 100, then 2 at Rs 150, never counted: "today's cost" Rs 105, no warning, frozen into waste | Unticked: menu cost, plus "Last delivery" |
+| F-08 | MAJOR | T2-7 | Update writes a branch market rate; "show the expiry" | Run: day 2 Rs 800; every-branch price Rs 900 on day 5 → still Rs 800; day 31 → Rs 700. `prices.ts:44`. API default validity is 24 h (`admin/inventory.ts:143`) | Food cost silently Rs 100/kg too low after 30 days, or deaf to the owner's new price | T2-7, T2-8 rewritten |
+| F-09 | MAJOR | T2-4, T2-8, S-8 | "Choose the smallest channel"; "notify the owner" | `worker.ts:30` rebuilds 14 dates only. Also minor: `owner-day.ts:29` is strict, so an older cloud refuses the whole day's document until it is updated; no push code exists | Atta bill 30 days late: the prompt never reaches the owner | T2-8: latest priced line per item, in the newest document |
+| F-10 | MAJOR | T3-7 | `petty_cash` is the closest approval pattern; add the kind to the manager lists | `billing/kinds/index.ts:33,95`: right = holders of `close-shift-for-others`; the approve needs an open shift. `MANAGER_REQUEST_KINDS` blocks the day close. The key is not in the v12 frozen list | A price request waiting at 2 am stops the day from closing | Allowed-only; pattern for later = `fiscalize_later` |
+| F-11 | MAJOR | T3, S-5, N-3 | Bill amount later, per receipt line | Supplier file G1-K8, K-13 and shape (a) give the same delivery an amount on the bill | Rs 49,800 on the receipt and Rs 48,900 on the khata: two truths. Vegetables, one bill of Rs 22,900 for ten items, fits neither | T3-11; owner question 3 |
+| F-12 | MAJOR | T2-11, S-7, build order | Second tap when far from the set price, at receiving | Run: Rs 7,000/kg accepted for an item with no set price. T3 had no check and was built before T2 | Average goes from Rs 700 to Rs 2,800/kg (verifier's run) and values every shortage | Fall back to the last priced receipt; same check in `PriceReceipt`; ship with T3 |
+| F-13 | MAJOR | T3 | Silent on later corrections | Run: receive 152 kg for Rs 49,800, correct to 150 kg without a price → `price_total_minor: null`. The undo form opens blank (`InventoryScreen.tsx:36,689`) | The amount is lost; a sheet closed before someone notices keeps the wrong cost | T3-9 |
+| F-14 | MAJOR | T5 Tests, S-1 | A browser test at three sizes proves the screen | `tools/ci/e2e-shard.mjs:20` has no `08-`; CI runs only kiosk and tablet-landscape | An unstyled screen merges with a green CI, again | T5 Tests |
+| F-19 | MAJOR | T3-5 | Closed sheets never change; "the screen says so in one line" | Run: 10 kg at Rs 700, then 90 kg without an amount (really Rs 1,400), 10 kg missing → Rs 7,000, source `mwa`, `over`, `[]` | True value Rs 13,300; the sheet stays wrong with no mark | T3-10 |
+| F-06 | MINOR | T0-5 | A missing count-only count refuses the sheet | `close-daily-sheet.ts:201`; an estimate or an untick gets out | Forgotten chutney (Rs 200) stops the chicken sheet | T0-5 changed |
+| F-15 | MINOR | stories | No story for goods going out | No outbound move kind; 08 spec §12.4 defers it on purpose | 5 kg lent to branch 2: false Rs 3,500. **MAJOR on the day branch 2 goes live** | N-11 |
+| F-16 | MINOR | B-5 | Receiving is built | Refused with a clear message when no day is open (S14, by design); the typed draft is lost | 6:30 am delivery typed twice | B-5 wording, T5-11 |
+| F-17 | MINOR | stories | No story for goods returned to a supplier | No code; reversal only until the sheet closes, then waste | Bad chicken returned next day shows as waste in Leakage | N-12 |
+| F-18 | MINOR | B-17, N-3 | "Limit" | `petty-cash.ts:157,396`: sum of the shift's unapproved cash out | Limit Rs 10,000: 9,500 passes, then even Rs 800 asks | B-17 wording; owner question 4 |
+| F-20 | MINOR | naming | 08e | The supplier file says it may be "folded into 08 as 08e" | Two different 08e specs | 08e is this one; suppliers stay 14 |
+| F-21 | MINOR | S-1 | "Counted fresh each morning" is a wrong label on this screen | It is in the owner app (`StockItemList.tsx:156`) and means `carries_over = false` | Someone "fixes" the wrong screen | T5-12 |
+| F-22 | MINOR | T2-3 `auto` | The system updates a price by itself | `0018_inventory_config.sql:41,45`: `recorded_by` must be an owner user | The audit would name a person who did nothing | `auto` cut |
+| F-23 | MINOR | T5-5 | "offline" is a state | Inventory commands are not queueable (`receive-goods.ts` header) | Staff think a receipt is saved | T5-5 |
+| F-24 | MINOR | Shared standards | "Never change a stored v1 payload" | T0-8 itself adds a field to one; R29 allows optional additions | The spec writer is stuck between two rules | Wording |
+| F-25 | MINOR | T4 | Checklists record who and when | No event, no home for the lists, no rule for two days on one date | — | T4-6 |
+| F-26 | MINOR, later raised to MAJOR as F-30 | T0-9 residue | — | Same fold as F-07 | An item ticked after months unticked keeps its lifetime average until new deliveries blend in (Rs 105, then Rs 135 after 100 kg on 50 kg left) | Changing the average formula itself broke 5 approved tests and overrides owner rule OQ-1 (S7), so not that; see F-30 |
+| F-27 | MINOR | R1, T2-4 | Works for any restaurant | `en.ts:977,1790`: "Rs" is fixed text, while the snapshot has `currency_code` | A cafe in Dubai reads "Rs" | Not in 08e; needs its own app-wide task before the first non-PKR customer |
+
+## 2. Verification (one fresh agent each, asked to disprove)
+
+| ID | Raised as | Verdict | Reason, and what the verifier corrected |
+|---|---|---|---|
+| F-01 | BLOCKER | CONFIRMED as MAJOR | Reproduced. Exists today, T0 does not introduce it; needs prepared stock on hand and an overnight change |
+| F-02 | BLOCKER | CONFIRMED as MAJOR | Reproduced, with a control. Corrected: ticking the *ingredient* is safe (new item = baseline); publishing the recipe or ticking the prepared item is not |
+| F-03 | MAJOR | CONFIRMED, low end | Reproduced. Corrected: the Food cost page does list the dish |
+| F-04 | MAJOR | CONFIRMED | Reproduced for comp, and for voids as wastage and staff meal |
+| F-05 | MAJOR | CONFIRMED | Code read; the "not configured" half is only a wording gap |
+| F-06 | MAJOR | REJECTED as MAJOR | "Estimated" and untick are honest ways out → MINOR |
+| F-07 | MAJOR | CONFIRMED, low end | Reproduced. Ingredients only; packets always use menu cost |
+| F-08 | MAJOR | CONFIRMED | Code and its own test |
+| F-09 | MAJOR | CONFIRMED for the 14-day part | The strict schema is a delay, not a loss, and cloud-first is already in a runbook; both MINOR |
+| F-10 | MAJOR | CONFIRMED, borderline | v13 is needed only if the right names the new permission |
+| F-11 | MAJOR | CONFIRMED, low end | Bites when the supplier module is built, but the event shape is fixed earlier |
+| F-12 | MAJOR | CONFIRMED | (a) MAJOR, reproduced; (b) alone MINOR |
+| F-13 | MAJOR | CONFIRMED, low end | Reproduced |
+| F-14 | MAJOR | CONFIRMED, low end | No new projects needed: set sizes inside the spec, as `05-desk-qc2-layout.spec.ts:40` does |
+| F-15 | MAJOR | REJECTED as MAJOR | A recorded deferral with one pilot branch → MINOR |
+| F-16 | MAJOR | REJECTED as MAJOR | Deliberate, visible rule → MINOR |
+| F-18 | MAJOR | REJECTED as MAJOR | Fails safe; a money rule to ask about → MINOR |
+| F-19 | MAJOR | CONFIRMED | Reproduced; quantity and flag are right, only rupees are wrong |
+
+## 2b. Re-attacks on the fixes
+
+Three rounds by fresh agents on the changed rules only. These findings were checked by re-running or reading by the reviewer, **not** by one more agent each.
+
+| ID | Round | Sev. | What was wrong with the fix | Failure | Now |
+|---|---|---|---|---|---|
+| F-28 | 1 | **BLOCKER** | T0-12 ignored a prepared item whose count is 0 | Recipe published overnight, last night's 10 kg all wasted or sold, 10 kg raw stolen: `ok`, Rs 7,000 hidden | Counts do not matter. Prototyped: `baseline` |
+| F-29 | 1 | MAJOR | T0-12 compared item ids only | Recipe swapped to another ingredient, or a missing yield filled in: false ±Rs 7,000 | Compares which A-items each one reaches. Prototyped |
+| F-30 | 1 | MAJOR | The lifetime average came back when the item is ticked | Flour at Rs 105 instead of Rs 150: a Rs 600 shortage reads Rs 420 and passes as `ok` | Restart on tick, then F-45 |
+| F-31 | 1 | MAJOR | "No recipe" missed a dish whose prepared part has none | A comped burger whose patty has no recipe: false `over`, no dish named | T0-13 by usage, at any level |
+| F-32 | 1 | MAJOR | T3-9 could not match lines | Beef Rs 14,000 corrected to chicken: amount gone; a stale form puts back the old amount | `from_line_no` and the amount seen |
+| F-33 | 1 | MAJOR | T3-10 looked at one day | Monday's unpriced delivery not mentioned on Tuesday | Any day |
+| F-34 | 1 | MAJOR | "Keep" silenced a later, bigger gap | Keep at Rs 850 against 800; the rate ends, price 700, still silent | Keep tied to the price compared |
+| F-35 | 1 | MAJOR | T5-11 carried a draft over the day | 90 kg received twice, 180 kg | Forms closed with no open day; nothing carried |
+| F-36 | 1 | MAJOR | The T5 test would close the hub other specs share | Every later spec in the shard fails | Own hub |
+| F-37 | 1 | MAJOR | Closing list refused after the day closes | Day closed 1:30, gas checked 2:00: refused | Until the next day opens |
+| F-39 | 2 | MAJOR | A later priced receipt cleared the T3-10 note | 90 kg unpriced, then 1 kg priced: theft of Rs 14,000 reads Rs 7,070, no note | Only an amount or a reversal clears it |
+| F-40, F-41 | 2 | MAJOR ×2 | The restart came after the first count, and left on-hand | Waste at noon frozen at Rs 105; next receipt blended with 1,000 kg that is not there | Menu cost until then; on-hand restarts too |
+| F-42 | 2 | MAJOR | The opening can come from an incomplete closing | Yield missing both days, 10 kg prepared stolen: `ok`, Rs 7,000 hidden | Previous row `cooked_partial` / `cooked_excluded` → `baseline`. Prototyped, inventory suite green |
+| F-43 | 2 | MAJOR | A new enum value inside v1 | Against foundation D46 | No new value |
+| **F-44** | 3 | MAJOR, **open** | T5-11 let an unanswered receipt be retried "for its own day" | The command has no day: Monday's 20 kg, already counted, lands on Tuesday: false Rs 14,000 | Fix written: retry only until the next day opens. **Not attacked** |
+| **F-45** | 3 | MAJOR, **open** | The restart also hit items ticked from the start | Monday receipt at Rs 800, first count Tuesday: cost lost, menu Rs 700 used | Fix written: only after a day set without the item. **Not attacked, not prototyped** |
+| **F-46** | 3 | MAJOR, **open** | Older hole, in today's code: the opening ignores what happened after last night's count | 5 kg sold after the count: next day false `over` Rs 3,500. 10 kg received after it and confirmed: next day a 10 kg theft reads `ok` | Fix written in T0-12. **Not attacked, not prototyped** |
+
+Minor points from these rounds (17) are folded into the rules: who sees the price buttons, a stale N on the desk, units that changed, wording of the ready-stock label, no `no_longer_linked` value, packets left out of T3-10, and similar.
+
+## 2d. Author's check of the three open findings (26 December, scratch hub, chicken at Rs 700/kg)
+
+| ID | Run | Result | Now |
+|---|---|---|---|
+| F-44 | A receipt (20 kg) and a waste (5 kg) resent after the next day opens | Receipt: false `over` Rs 14,000. Waste, with 5 kg stolen: `ok`, theft hidden | CONFIRMED, wider than written: transfer and waste too. The screen refreshes with the old day's id, so it could not know. T5-11 says how to check |
+| F-45 | The rule modelled on `foldItemCost`, five cases | Rs 800 kept for a new branch; flour Rs 105 → menu cost → Rs 150 | Holds. Projection not built |
+| F-46 | 5 kg sold after all counts, honest next day | Today: false `over` Rs 3,182. Subtracting: `ok` | CONFIRMED |
+| **F-47** (new, MAJOR) | The F-46 fix as written: raw counted, 5 kg sold, prepared counted, 5 kg stolen next day | `ok`, Rs 3,182 **hidden**; today's code shows it as `over` | Fix replaced in T0-12: exact or `baseline`. Run: honest day `ok`, this theft `baseline`, a 10 kg theft `over` by exactly 10 kg, staff meal after the count `ok` |
+
+With the new rule on, 338 of the 345 inventory tests pass. The 7 others pin the exact sheet shape, "`theoreticalUsage` called once" and its statement count (the prototype called it twice; the rule asks for one call), and `sold + comp` as the after-count amount. No fresh agent has attacked F-47's fix; the T0 spec review must.
+
+## 2c. What changed in the documents
+
+- **G0:** build order (T2-11 with T3; cloud first). Changed: T0-5, T0-8, T0-9, T1-1 to T1-4, T1-7, T2-3 to T2-5, T2-7 to T2-11, T3-7, T4-2, T4-4, T4-6, T5-5, their tests, Shared standards. New: T0-12, T0-13, T3-9, T3-10, T3-11, T5-11, T5-12. No ID was reused or renumbered.
+- **Stories:** S-1 to S-8, B-5, B-7, B-12, B-17, N-1, N-3 corrected. New: S-9, N-11, N-12. S-7 moved to step 4.
+- History: `git log -p` on this branch, first commit = as received.
+
+## 3. The two weak spots, traced
+
+**T2-7 and T2-8 (branch price, its channel).** receipt line (`inventory_moves`, hub) → owner-day document (`worker.ts`, 60 s) → cloud `owner_days` → owner app → `POST …/prices` (owner user only) → snapshot → hub. Smallest design: the hub sends the latest priced line per item; the cloud compares with the price now; nothing but "Keep" is stored. That gives expiry, reversal, replacement and offline for free, and needs no price migration. Rejected: branch manual prices (relax a CHECK, and a branch price would then beat every later common price for ever); a new prompt event and table (state that must be closed by hand in five cases).
+
+**T3-7 (approval).** Smallest design: allowed-only, like the five existing inventory permissions. If wanted later: a `price_receipt` request kind on the `fiscalize_later` pattern, subject = the receipt, `AlertRaised` v13, not in `MANAGER_REQUEST_KINDS`, re-checked at approval (reversed → 409).
+
+## 4. Over-engineering (2 branches)
+
+| Item | Prevents | Likely? | Verdict |
+|---|---|---|---|
+| `inventory_count_at_close` off / warn | A forgotten count, two days of variance lost | Weekly | KEEP |
+| … `block` | The same, harder | Can lock a branch when the counter is ill or the tablet is broken | DEFER (question 2) |
+| Permission `price-receipt` | A store keeper changing amounts | Plausible | KEEP |
+| … with approval flow | The same | Low; Owner and Manager hold it | DEFER (question 1) |
+| Event `ReceiptPriced` | Lost late bills | Daily | KEEP |
+| `receipt_price_action` ask / auto / show | — | — | CUT |
+| `receipt_price_alert_bp` | Old prices in food cost | Weekly | KEEP, 0 = off |
+| Stored prompts, auto-close rules | — | — | SIMPLIFY to a comparison |
+| 50 % second tap | A typed zero too many | Monthly, costly | KEEP, constant, no setting |
+| Linked list in the day set and the sheet | F-01, F-02 and T0-8 | Often while recipes are being written | KEEP |
+| Checklists: two lists, tick and number, min / max | Gas left on, warm freezer | Real | KEEP |
+| `closing_checklist_mode` | — | Low | CUT to a warning; `block` DEFER |
+| "Start with an example" button | An empty page | Low, and breaks R1 | CUT |
+| Permission `fill-checklist` | Wrong person ticks | Low | KEEP (R2: one permission per action) |
+
+## 5. Build order: is each step usable alone?
+
+| Step | Alone? | If we stop after it |
+|---|---|---|
+| 1 S-1 / T5 | Yes | Staff can use what is built. F-01 … F-04, F-19 and F-46 remain, so **do not accuse anyone from the sheet yet** |
+| 2 S-2, S-3, S-9 / T0 | Yes | Sheet safe to read. Late amounts still need a reversal before the sheet |
+| 3 S-4 / T1 | Yes | — |
+| 4 S-5, S-7 / T3 + T2-11 | Yes, only because T2-11 moved here | Food cost still on the owner's old price |
+| 5 S-6 / T2 | Needs the cloud first, then hubs | — |
+| 6 N-1 / T4 | Yes | — |
+
+Batch entry (N-2) stays at step 7. Until then a cook who uses 12 kg for a 10 kg batch looks like a 2 kg theft; both documents already say so.
+
+## 6. One item end to end: broken links
+
+| Link | State | Story |
+|---|---|---|
+| Receive | Only ticked items, only on an open day | S-3, T5-11 |
+| Price | Late amount, typing check, lost on correction | S-5, S-7, T3-9 |
+| Price → food cost | No link | S-6 |
+| Recipe → sale | Dishes without a recipe are not named | S-9 (new) |
+| Batch | Not recorded | N-2 |
+| Waste | Works | — |
+| Out to a branch / back to a supplier | Nothing | N-11, N-12 (new) |
+| Count → day close | No reminder | S-4 |
+| Day close → sheet | Overnight recipe change | S-2 (T0-12) |
+| Sheet → owner app | Nothing sent | S-8 |
+
+## 7. Tried, and survived
+
+- Every file and line reference in the stories: all exist and point at the right thing, except the supplier file (not in the repo, as the document says).
+- B-1 … B-17: B-5, B-6, B-8 … B-16 and the petty cash and comp halves of B-17 have green tests in the suites above. B-1, B-2 (cloud side) and B-4 were checked by reading only.
+- S-1 … S-8 "today" claims: true, with S-1's label in the owner app (F-21).
+- Double submit, two devices counting, two people closing: one SQLite writer and `command_id` replay.
+- Old hub, new cloud: unknown snapshot keys are stripped, unknown permissions skipped (`apply-directory.ts:113`).
+- Old events without the linked field: rule stated, and the previous sheet already stores its list.
+- "Day reopened": no such command exists. A second day on the same date gets its own id; T1-7 and T4-6 now key by id.
+- T5-1 (do not load `bundle.css`), T5-9 (only the "day not started" links exist in the staff app): true.
+- R1 on item kinds: a pizza dough ball (piece), a cafe syrup (ml) and a juice bar's fruit (g) all fit ingredient / prepared with the current units.
+- Rebuild against live for T3-4: the correction path already stores and folds at the receipt's place.
+
+## 8. Unproven suspicions
+
+- One 3 % / Rs 500 limit per branch may flag a juice bar every day (fruit yield moves far more than chicken). No data.
+- A recipe whose batch quantity is edited overnight moves the opening by the difference (10 kg → 9.1 kg would read as about Rs 640). The 08 spec accepts it (m-9); not run.
+- The Inventory screen with 200 items on the real tablet.
+
+## 9. Not checked
+
+- No real tablet, no phone, no browser run; the unstyled screen was confirmed from class names and the staff entry's CSS list only.
+- Cloud tests (Postgres), the full suite and `test:perf` were not run.
+- The author's own scenario table in the G0 was re-run only where a finding needed it.
+- The rebuilt documents could differ from the owner's saved files by small formatting.
+
+## 10. Owner questions
+
+1. Late bill amount: does a manager's approval have to exist, or is "who may do it" enough? Built now: who may do it.
+2. May a missing count or checklist line **stop** the day from closing? Built now: warning only.
+3. One bill total for many items (vegetables Rs 22,900): split it by item, or total only? Needed before the T3 spec.
+4. Counter limit: per payment, or per shift as today? Needed before the supplier spec.
+
+None blocks S-1.
