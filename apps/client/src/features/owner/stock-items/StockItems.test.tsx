@@ -117,7 +117,7 @@ describe('[01c-S06] stock items list', () => {
     const rows = [...m.container.querySelectorAll<HTMLElement>('.pos-list__row')];
     expect(rows.map((r) => r.querySelector('strong')?.textContent)).toEqual(['Karahi pot', 'Soft drink 1.5 L']);
     const pot = rows[0]!;
-    expect(pot.querySelector('.pos-list__name span')?.textContent).toBe('Counted fresh each morning');
+    expect(pot.querySelector('.pos-list__name span')?.textContent).toBe('Ready stock: count again each day');
     expect(pot.querySelector('.pos-c01unit')?.textContent).toBe('g');
     expect(pot.querySelector('.pos-list__muted')?.textContent).toBe('Half 0.5 kg, Full 1 kg');
     expect([...pot.querySelectorAll('.pos-chip')].map((c) => c.textContent)).toEqual(['Gulberg: Karahi counter', 'Johar Town: Karahi counter']);

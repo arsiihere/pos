@@ -516,6 +516,8 @@ describe('[08b §8.4, §8.5] labels and the B17 refusal text', () => {
       'inventory.todays_cost',
       // [08d u2] S18 "at today's cost" label (Part D S18; owner G-17)
       'inventory.sheet.at_todays_cost',
+      // ⚠️ 08 v1.4.4 §8.3 (08e S-1a): the Receive page's line "… today's cost stays as it was" (docs/design/08e/1-receive-*.png)
+      'inventory.receive.price_hint',
     ]);
     const ours = Object.keys(en).filter((k) => k.startsWith('recipes.') || k.startsWith('recipe.') || k.startsWith('recipe_in_use.') || ['owner.nav.recipes', 'menu.no_recipe'].includes(k));
     expect(ours.length).toBeGreaterThan(40);

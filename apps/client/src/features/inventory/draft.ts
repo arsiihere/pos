@@ -10,6 +10,8 @@ export interface Line {
   qty: string;
   pieces: string;
   price: string;
+  /** ⚠️ 08 v1.4.4 S1a-4: text typed in the item's search and not picked yet */
+  search?: string;
 }
 
 export interface CountDraft {
@@ -30,10 +32,17 @@ export type OpenForm = MoveForm | UndoForm;
 
 export interface Draft {
   counts: Record<string, CountDraft>;
-  form: OpenForm | null;
+  /** the open form page (receive, transfer, waste) */
+  form: MoveForm | null;
+  /** ⚠️ 08 v1.4.4 S1a-4: the open Undo dialog (it opens over a form page too) */
+  undo: UndoForm | null;
+  /** ⚠️ 08 v1.4.4 S1a-4: what Back left behind, by `keptKey`; the same action opens it again, Cancel drops it */
+  kept: Record<string, OpenForm>;
 }
 
-export const EMPTY_DRAFT: Draft = { counts: {}, form: null };
+export const EMPTY_DRAFT: Draft = { counts: {}, form: null, undo: null, kept: {} };
+
+export const keptKey = (f: OpenForm): string => (f.kind === 'undo' ? `undo:${f.event_id}` : f.kind);
 
 const DRAFT_KEY = 'pos.inventory.draft';
 const UNIT_KEY = 'pos.inventory.unit';
@@ -46,7 +55,14 @@ export function loadDraft(key: string): Draft {
     if (raw === null) return EMPTY_DRAFT;
     const v = JSON.parse(raw) as Partial<Draft> | null;
     if (v === null || typeof v !== 'object') return EMPTY_DRAFT;
-    return { counts: v.counts !== null && typeof v.counts === 'object' ? v.counts : {}, form: v.form ?? null };
+    // a draft of v1.4.3 kept an open Undo in `form`
+    const form = (v.form ?? null) as OpenForm | null;
+    return {
+      counts: v.counts !== null && typeof v.counts === 'object' ? v.counts : {},
+      form: form !== null && form.kind !== 'undo' ? form : null,
+      undo: v.undo ?? (form !== null && form.kind === 'undo' ? form : null),
+      kept: v.kept !== null && typeof v.kept === 'object' ? v.kept : {},
+    };
   } catch {
     return EMPTY_DRAFT;
   }
@@ -54,7 +70,7 @@ export function loadDraft(key: string): Draft {
 
 export function saveDraft(key: string, d: Draft): void {
   try {
-    if (Object.keys(d.counts).length === 0 && d.form === null) window.localStorage.removeItem(key);
+    if (Object.keys(d.counts).length === 0 && d.form === null && d.undo === null && Object.keys(d.kept).length === 0) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, JSON.stringify(d));
   } catch {
     /* private window or a full store: the typed values stay on screen only */

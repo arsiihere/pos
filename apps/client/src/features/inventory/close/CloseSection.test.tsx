@@ -1,4 +1,5 @@
 import type { InventoryDayResponse } from '@pos/events';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
@@ -8,7 +9,7 @@ import type { InventoryApi } from '../api';
 import { InventoryScreen } from '../InventoryScreen';
 import { ALLOW, DAY_ID, dayView, fakeHub, KEEPER, lost, MANAGER, ok, refused, setValue, shellFor } from '../test-fixtures';
 import { DAILY_SHEETS_PATH, dailySheetPath, type CloseApi } from './api';
-import { CloseSection, recountQty } from './CloseSection';
+import { CloseSection, recountQty, type ClosePage } from './CloseSection';
 import { closeResult, fakeCloseHub, sheetDetail } from './test-fixtures';
 
 // 08 v1.4 Part D §8.2, S13, S14, S18, tests #35 and #36, with the v1.0.1 patch (Dp-4 leftover = waste + recount on D in
@@ -29,17 +30,43 @@ afterEach(() => {
 const IMRAN = () => shellFor(MANAGER, 'S-IMRAN');
 const closedDay = (over: Partial<InventoryDayResponse> = {}) => dayView({ day_state: 'closed', ...over });
 
+/** the Inventory screen's part for the section: which page shows. ⚠️ 08 v1.4.4 S1a-3: Close has a page of its own. */
+function Host({ view, close, inventory, onChanged, onOpenDay }: { view: InventoryDayResponse; close: CloseApi; inventory: InventoryApi; onChanged: () => void; onOpenDay: (id: string) => void }) {
+  const [page, setPage] = useState<ClosePage>(null);
+  return (
+    <CloseSection
+      view={view}
+      inventory={inventory}
+      page={page}
+      onPage={setPage}
+      onHome={() => setPage(null)}
+      onChanged={onChanged}
+      onOpenDay={(id) => {
+        onOpenDay(id);
+        return Promise.resolve(true);
+      }}
+      onCount={null}
+      api={close}
+    />
+  );
+}
+
+/** renders the section; a closed day without a sheet: its Close sheet page, opened from the card */
 async function render(view: InventoryDayResponse, close: CloseApi, inventory: InventoryApi = fakeHub().api, shell: Shell = IMRAN(), onChanged: () => void = () => {}, onOpenDay: (id: string) => void = () => {}) {
   m = mount();
   m.render(
     <ShellContext.Provider value={shell}>
-      <CloseSection view={view} inventory={inventory} onChanged={onChanged} onOpenDay={onOpenDay} api={close} />
+      <Host view={view} close={close} inventory={inventory} onChanged={onChanged} onOpenDay={onOpenDay} />
     </ShellContext.Provider>,
   );
+  await flush();
+  if (view.day_state === 'closed') m.click($('.inv__closeopen') ?? document.createElement('i'));
   await flush();
   return m;
 }
 
+/** S1a-6: the sheet's grams in kg from 100 up, zero as "0" */
+const kg = (g: number) => (g === 0 ? '0' : `${(g / 1000).toLocaleString('en-US')} kg`);
 const $ = (sel: string) => m!.container.querySelector<HTMLElement>(sel);
 const $$ = (sel: string) => [...m!.container.querySelectorAll<HTMLElement>(sel)];
 const has = (label: string) => m!.buttons().some((b) => (b.textContent ?? '').trim() === label);
@@ -47,6 +74,11 @@ const field = (name: string) => m!.container.querySelector<HTMLInputElement>(`[n
 const sheetRow = (id: string) => $(`[data-sheet-item="${id}"]`);
 const cell = (id: string, cls: string) => sheetRow(id)?.querySelector(`.${cls}`)?.textContent ?? null;
 const textOf = (sel: string) => $(sel)?.textContent ?? null;
+/** the sheet list, from the card on the Inventory page */
+function openList() {
+  if ($('.inv__showsheets') === null) press('Inventory', $('.inv-bar'));
+  m!.click($('.inv__showsheets'));
+}
 /** presses the first button whose text contains `label` (within `within`): asserted present first */
 function press(label: string, within?: ParentNode | null) {
   expect(within, `the place of "${label}"`).not.toBeNull();
@@ -84,7 +116,7 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
         </ShellContext.Provider>,
       );
       await flush();
-      const out = { close: has('Close sheet'), list: has('Daily sheets'), paths: s.paths };
+      const out = { close: $('.inv__closeopen') !== null, list: $('.inv__showsheets') !== null, paths: s.paths };
       m.unmount();
       m = null;
       return out;
@@ -105,9 +137,13 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
       </ShellContext.Provider>,
     );
     await flush();
-    press('Daily sheets');
+    openList();
     await flush();
-    press('2026-12-08');
+    press('8 Dec');
+    await flush();
+    press('Daily sheets', $('.inv-bar'));
+    press('Inventory', $('.inv-bar'));
+    m!.click($('.inv__closeopen'));
     await flush();
     press('Close sheet');
     await flush();
@@ -118,8 +154,9 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
     const close = fakeCloseHub();
     const view = closedDay({ cooked_items: [{ ...dayView().cooked_items[0]!, count: null }] });
     await render(view, close.api);
-    expect(textOf('.inv__missing')).toBe('Counts missing: Paye, TP-1, PAYE-COOKED — pieces');
-    expect($$('.inv__afterrow').map((e) => e.textContent)).toEqual(['Beef — entered after the count — recount?']);
+    expect(textOf('.inv__missingnames')).toBe('Not counted yet: Paye, TP-1, PAYE-COOKED.');
+    expect($$('.inv__afterrow').map((e) => e.textContent)).toEqual(['Beef']);
+    expect(m!.text()).toContain('Entered after the count');
     expect(field('close-note')).toBeNull(); // Dp-7
     press('Close sheet');
     await flush();
@@ -157,7 +194,7 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
       texts.push(textOf('.inv__closemsg') ?? '');
     }
     expect(texts).toEqual([
-      'Count these first: Paye, PAYE-COOKED — pieces',
+      'Count these first: Paye, PAYE-COOKED',
       'Close the business day first',
       'This day already has a sheet',
       'A later day already has a sheet',
@@ -188,24 +225,28 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
     expect(changed).toBe(1); // the screen reads the day again
     expect(textOf('.inv__closed')).toContain('Sheet closed');
     expect($$('[data-sheet-item]').map((e) => e.getAttribute('data-sheet-item'))).toEqual(['PAYE', 'BEEF', 'TP1']);
-    expect(cell('PAYE', 'inv__vflag')).toBe('Over');
-    expect(cell('PAYE', 'inv__staffmeal')).toBe('Staff meal (voided)250 g');
-    expect(cell('PAYE', 'inv__variance')).toBe('Difference+850 g · +4.76%');
+    expect(cell('PAYE', 'inv__vflag')).toBe('By the numbersOver');
+    expect(cell('PAYE', 'inv__staffmeal')).toBe('Staff meal (voided)0.25 kg');
+    expect(cell('PAYE', 'inv__variance')).toBe('Difference+0.85 kg · +4.76%');
     expect(cell('PAYE', 'inv__value')).toBe("Rs 1,530 at today's cost");
     expect(cell('TP1', 'inv__value')).toBe('−Rs 900 at menu cost');
-    expect(cell('TP1', 'inv__vflag')).toBe('Under');
+    expect(cell('TP1', 'inv__vflag')).toBe('By the numbersUnder');
     expect(cell('TP1', 'inv__flag')).toBe('Unreliable');
     expect(cell('BEEF', 'inv__value')).toBe('No cost');
-    expect(cell('BEEF', 'inv__vflag')).toBe('No flag');
+    expect(cell('BEEF', 'inv__vflag')).toBe('By the numbersNo flag');
     expect(cell('BEEF', 'inv__opening')).toBe('Opening—');
     expect(cell('BEEF', 'inv__flag')).toBe('Unreliable');
     expect([...sheetRow('BEEF')!.querySelectorAll('.inv__reason')].map((e) => e.textContent)).toEqual([
       'First sheet — no opening yet',
       'No cost',
-      '≈ 1,200 g Beef sold after the count — recount after service next time',
+      '≈ 1.2 kg Beef sold after the count — recount after service next time',
     ]);
-    expect(cell('PAYE', 'inv__received')).toBe('Received18,500 g');
-    expect(cell('PAYE', 'inv__theoretical')).toBe('Should have used17,850 g');
+    expect(cell('PAYE', 'inv__received')).toBe('Received18.5 kg');
+    expect(cell('PAYE', 'inv__theoretical')).toBe('Recipes say17.85 kg');
+    // ⚠️ 08 v1.4.4 S1a-10: the difference in words, the value without a sign
+    expect(cell('PAYE', 'inv__words')).toBe('0.85 kg more used than the recipes say, Rs 1,530');
+    expect(cell('TP1', 'inv__words')).toBe('0.3 kg less used than the recipes say, Rs 900');
+    expect(cell('BEEF', 'inv__words')).toBe('No difference yet');
     expect(has('Close sheet')).toBe(false); // Dp-7: no second close, no note
   });
 
@@ -215,7 +256,7 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
     expect(has('Close sheet')).toBe(false);
     expect(m!.text()).not.toMatch(/close again/i);
     expect(field('close-note')).toBeNull();
-    press('Daily sheets');
+    openList();
     await flush();
     const rows = $$('.inv__sheet');
     expect(rows[0]!.querySelector('.inv__outofdate')).toBeNull();
@@ -237,11 +278,11 @@ describe('[08d #35] review fixes: last night\'s sheet (G-18 (a)), a reopened day
     );
     await flush();
     expect(has('Close sheet')).toBe(false); // the open day itself is not closable
-    press("Close last night's sheet (2026-12-08)");
+    press('Close sheet 8 Dec');
     await flush();
     expect(hub.sent('day')).toEqual([null, 'DAY-PREV']);
-    expect(textOf('.inv__day')).toBe('Business day 2026-12-08 · closed');
-    expect(has("Close last night's sheet (2026-12-08)")).toBe(false);
+    expect(textOf('.inv-bar h1')).toBe('Close sheet · 8 Dec');
+    expect(has('Close sheet 8 Dec')).toBe(false);
     press('Close sheet');
     await flush();
     expect(s.paths).toEqual(['CloseDailySheet']);
@@ -250,17 +291,18 @@ describe('[08d #35] review fixes: last night\'s sheet (G-18 (a)), a reopened day
   it('[08d #35; G-18 (a)] "Close last night\'s sheet" only for close-daily-sheet holders, only on an open day with closable_day', async () => {
     const opened: string[] = [];
     await render(dayView({ closable_day: LAST }), fakeCloseHub().api, fakeHub().api, IMRAN(), () => {}, (id) => opened.push(id));
-    press("Close last night's sheet (2026-12-08)");
+    press('Close sheet 8 Dec');
     expect(opened).toEqual(['DAY-PREV']);
     m!.unmount();
     await render(dayView({ closable_day: LAST }), fakeCloseHub().api, fakeHub().api, shellFor({ 'count-inventory': ALLOW, 'view-reports': ALLOW }, 'S-IMRAN'));
-    expect(m!.text()).not.toContain("Close last night's sheet");
+    expect(m!.text()).not.toContain('Close sheet 8 Dec');
     m!.unmount();
     await render(dayView(), fakeCloseHub().api);
-    expect(m!.text()).not.toContain("Close last night's sheet");
+    expect(m!.text()).not.toContain('Close sheet 8 Dec');
     m!.unmount();
     await render(closedDay({ closable_day: LAST }), fakeCloseHub().api);
-    expect(m!.text()).not.toContain("Close last night's sheet");
+    press('Inventory', $('.inv-bar'));
+    expect(m!.text()).not.toContain('Close sheet 8 Dec');
   });
 
   it('[08d #35; G-19 (a); Dp-5] the static line "If the day was reopened, count again before closing" for close-daily-sheet holders', async () => {
@@ -301,7 +343,8 @@ describe('[08d #35] review fixes: last night\'s sheet (G-18 (a)), a reopened day
     });
     const close = fakeCloseHub({ close: [refused(409, 'INVENTORY_MOVES_AFTER_COUNT', { stock_item_ids: ['PAYE-COOKED'] })] });
     await render(onlyCooked, close.api);
-    expect($$('.inv__afterrow').map((e) => e.textContent)).toEqual(['PAYE-COOKED — pieces — entered after the count — recount?']);
+    expect($$('.inv__afterrow').map((e) => e.textContent)).toEqual(['PAYE-COOKED']);
+    expect(m!.text()).toContain('Entered after the count');
     expect(m!.text()).not.toContain('Close without a recount');
     press('Close sheet');
     await flush();
@@ -348,7 +391,7 @@ describe('[08d #35; Dp-4] the cooked-leftover prompt: waste + recount on D, one 
     press('Spoiled');
     press('Save waste and recount');
     await flush();
-    expect(textOf('.inv__leftovermsg')).toContain('trying again is safe');
+    expect(textOf('[role="dialog"] .inv__msg')).toContain('trying again is safe');
     // the hub stored the recount: the day now shows 10; the retry must not recount 10 − 4
     m!.unmount();
     const after = closedDay({ cooked_items: [{ ...dayView().cooked_items[0]!, count: { qty_stock_units: 10, is_estimated: false, counted_by_name: 'Imran', counted_at: 0 } }] });
@@ -387,7 +430,7 @@ describe('[08d #35; Dp-4] the cooked-leftover prompt: waste + recount on D, one 
     press('Spoiled');
     press('Save waste and recount');
     await flush();
-    expect(textOf('.inv__leftovermsg')).toBe('More than the count (14 pieces)');
+    expect(textOf('[role="dialog"] .inv__msg')).toBe('More than the count (14 pieces)');
     expect(inv.calls.filter((c) => c.m !== 'day')).toEqual([]);
   });
 });
@@ -402,7 +445,7 @@ describe('[08d #35; Dp-4] the cooked-leftover prompt: review fixes', () => {
     press('Spoiled');
     press('Save waste and recount');
     await flush();
-    expect(textOf('.inv__leftovermsg')).toBe('Enter whole pieces only');
+    expect(textOf('[role="dialog"] .inv__msg')).toBe('Enter whole pieces only');
     expect(inv.calls.filter((c) => c.m !== 'day')).toEqual([]);
     setValue(field('leftover-qty'), '4.0');
     expect(textOf('.inv__recount')).toBe('Count becomes 10 pieces');
@@ -486,7 +529,7 @@ describe('[08d #36] the Close screen\'s last-14 list and sheet detail (G-16 (a);
     const close = fakeCloseHub();
     await render(closedDay(), close.api);
     expect(close.calls).toEqual([]); // read when opened
-    press('Daily sheets');
+    openList();
     await flush();
     const rows = $$('.inv__sheet');
     expect(rows).toHaveLength(14);
@@ -499,36 +542,37 @@ describe('[08d #36] the Close screen\'s last-14 list and sheet detail (G-16 (a);
   it('[08d #36; S18] the detail\'s values equal the sheet\'s; each cost value labelled by unit_cost_source', async () => {
     const close = fakeCloseHub();
     await render(closedDay(), close.api);
-    press('Daily sheets');
+    openList();
     await flush();
-    press('2026-12-08');
+    press('8 Dec');
     await flush();
     expect(close.sent('sheet')).toEqual(['BD-2026-12-08']);
     const d = sheetDetail();
-    expect(textOf('.inv__sheetday')).toBe('Sheet 2026-12-08 · closed by Imran at 9:00 AM');
+    expect(textOf('.inv__sheetday')).toBe('closed by Imran at 9:00 AM');
+    expect(textOf('.inv-bar h1')).toBe('Sheet · 8 Dec');
     for (const it of d.sheet.items) {
       const r = sheetRow(it.stock_item_id)!;
-      expect(r.querySelector('.inv__closing')!.textContent).toBe(`Closing${it.closing.toLocaleString('en-US')} g`);
-      expect(r.querySelector('.inv__sold')!.textContent).toBe(`Sold${it.sold.toLocaleString('en-US')} g`);
-      expect(r.querySelector('.inv__staffmeal')!.textContent).toBe(`Staff meal (voided)${it.staff_meal.toLocaleString('en-US')} g`);
+      expect(r.querySelector('.inv__closing')!.textContent).toBe(`Closing${kg(it.closing)}`);
+      expect(r.querySelector('.inv__sold')!.textContent).toBe(`Sold${kg(it.sold)}`);
+      expect(r.querySelector('.inv__staffmeal')!.textContent).toBe(`Staff meal (voided)${kg(it.staff_meal)}`);
     }
     expect(cell('PAYE', 'inv__value')).toBe("Rs 1,530 at today's cost");
     expect(cell('TP1', 'inv__value')).toBe('−Rs 900 at menu cost');
     expect(cell('BEEF', 'inv__value')).toBe('No cost');
     expect(m!.text()).not.toContain('costs from the first close'); // 08d-3 (G-16 (a))
-    press('Back to the list');
+    press('Daily sheets', $('.inv-bar'));
     expect($$('.inv__sheet')).toHaveLength(14);
   });
 
   it('[08d #36; Dp-10] a detail refusal: no sheet for the day, an unknown day', async () => {
     const close = fakeCloseHub({ sheet: [refused(404, 'INVENTORY_SHEET_NOT_FOUND', { business_day_id: 'BD-2026-12-08' }), refused(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: 'BD-2026-12-07' })] });
     await render(closedDay(), close.api);
-    press('Daily sheets');
+    openList();
     await flush();
-    press('2026-12-08');
+    press('8 Dec');
     await flush();
     expect(textOf('.inv__sheetsmsg')).toBe('No sheet for this day');
-    press('2026-12-07');
+    press('7 Dec');
     await flush();
     expect(textOf('.inv__sheetsmsg')).toBe('This business day was not found');
   });

@@ -1,19 +1,22 @@
 import type { BranchConfig, CloseDailySheetPayload, CloseDailySheetResult, DailySheetItem, DailySheetResponse, DailySheetsResponse, InventoryDayResponse, RecordCountRequest, RecordWasteRequest } from '@pos/events';
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { HubError, HubResult } from '../../../api/hub-admin';
 import { newUlid } from '../../../app/ulid';
-import { Chip } from '../../../components/Chip';
-import { ConfirmDialog, Dialog } from '../../../components/Dialog';
-import { Switch } from '../../../components/Switch';
 import { t, type MessageKey } from '../../../i18n';
 import { fill } from '../../../i18n/en';
+import { shortDate } from '../../../i18n/token-label';
+import { UNRELIABLE_BELOW_BP } from '@pos/domain';
 import { timeText } from '../../alerts/labels';
+import { Ico } from '../../alerts/ui';
 import { money } from '../../staff/orders/money';
 import { useShell } from '../../staff/shell/hooks';
 import type { InventoryApi } from '../api';
 import { draftKey, loadPending, savePending } from '../draft';
-import { errorText, parseQty, qtyText, WASTE_REASONS } from '../qty';
+import { Field, FormDialog, HubAway, Info, LargeDialog, Page, ReasonChips, SendButton, StateLine, Toggle, useCanSend } from '../parts';
+import { errorText, parseQty, qtyText, sheetQty } from '../qty';
+import { useStoredDraft } from '../use-stored-draft';
 import { closeApi, type CloseApi } from './api';
+import { sharedReasons, type UnreliableReason } from './reasons';
 import { closeDraftKey, EMPTY_CLOSE_DRAFT, loadCloseDraft, saveCloseDraft, type CloseDraft, type Leftover } from './draft';
 
 // 08 v1.4 Part D §8.2 (Close, on the Inventory screen, `close-daily-sheet` holders), §6.7 – §6.9, S13, S14, S18, with
@@ -24,11 +27,18 @@ import { closeDraftKey, EMPTY_CLOSE_DRAFT, loadCloseDraft, saveCloseDraft, type 
 // G-11 (unknown day), Dp-17 ("Staff meal (voided)"). G-16 (a): "costs from the first close" is 08d-3's. Owner rulings
 // G-7 / G-10: the hub's numbers are shown as sent, in the row's `stock_unit`, never summed or converted. §6 command_id
 // idempotency: one id per sent payload, kept on the device (beside the draft) until a definite answer.
+// ⚠️ 08 v1.4.4 §8.3 (08e S-1a): the design, in the Pulse staff kit (S1a-1, S1a-8 – S1a-11); requests and rules unchanged.
 
 type Large = { stock_item_id: string; qty_stock_units: number; max_seen: number; retry: () => void };
 type Frac = { qty_num: number; qty_den: number };
 type Sent = NonNullable<Leftover['sent']>;
 type ListState = { status: 'hidden' } | { status: 'loading' } | { status: 'ready'; sheets: DailySheetsResponse['sheets'] };
+
+/**
+ * S1a-3: what of the Close section shows: its cards on the Inventory page (null), nothing (a form page is open), or
+ * one of its own pages (`sheet` = the one just closed, `detail` = one from the list).
+ */
+export type ClosePage = null | 'close' | 'sheet' | 'list' | 'detail';
 
 /** Dp-9: the Close section lists the last 14 sheets (the hub's default; newest first, never more than 14). */
 const LIST_MAX = 14;
@@ -52,20 +62,19 @@ export function wholeUnits(q: Frac): number | null {
   return q.qty_num % q.qty_den === 0 ? q.qty_num / q.qty_den : null;
 }
 
+const unitName = (unit: string): string => (unit === 'piece' || unit === 'g' || unit === 'ml' ? t(`inventory.unit.${unit}`) : unit);
+
 /** a typed quantity back as text: 115 / 10 pieces → "11.5 pieces" (the den is a power of ten, ../qty.ts parseQty) */
 function fracText(q: Frac, unit: string): string {
   if (q.qty_den === 1) return qtyText(q.qty_num, unit);
   const digits = String(q.qty_den).length - 1;
   const part = String(q.qty_num % q.qty_den).padStart(digits, '0');
-  return qtyText(Math.floor(q.qty_num / q.qty_den), unit).replace(/^[\d,]+/, (whole) => `${whole}.${part}`);
+  // S1a-6 shows whole stock units in kg / L; a fraction (an older draft) stays in the stock unit
+  return `${Math.floor(q.qty_num / q.qty_den).toLocaleString('en-US')}.${part} ${unitName(unit)}`;
 }
 
-/** "+850 g", "−300 g", "0 g" */
-function signedQty(n: number, unit: string): string {
-  if (n > 0) return `+${qtyText(n, unit)}`;
-  if (n < 0) return `−${qtyText(-n, unit)}`;
-  return qtyText(0, unit);
-}
+/** S1a-10: "+0.85 kg", "−0.3 kg", "0" */
+const signedQty = (n: number, unit: string): string => `${n > 0 ? '+' : ''}${sheetQty(n, unit)}`;
 
 /** basis points as a percent, integer arithmetic: 476 → "+4.76%", −125 → "−1.25%" */
 function pctText(bp: number): string {
@@ -81,6 +90,17 @@ function valueText(it: DailySheetItem): string {
   const minor = Number(it.variance_value_minor);
   const shown = Number.isSafeInteger(minor) ? money(minor) : `Rs ${it.variance_value_minor}`;
   return fill(t(it.unit_cost_source === 'menu' ? 'inventory.sheet.at_menu_cost' : 'inventory.sheet.at_todays_cost'), { money: shown });
+}
+
+/** S1a-10: the difference in words with its value, both without a sign */
+function wordsOf(it: DailySheetItem): string {
+  if (it.variance_qty === null) return t('inventory.sheet.no_diff');
+  if (it.variance_qty === 0) return t('inventory.sheet.exact');
+  const words = fill(t(it.variance_qty > 0 ? 'inventory.sheet.more' : 'inventory.sheet.less'), { qty: sheetQty(Math.abs(it.variance_qty), it.stock_unit) });
+  if (it.unit_cost_source !== null && it.variance_value_minor === null) return words;
+  const raw = (it.variance_value_minor ?? '').replace('-', '');
+  const value = it.unit_cost_source === null ? t('inventory.sheet.value_none') : Number.isSafeInteger(Number(raw)) ? money(Number(raw)) : `Rs ${raw}`;
+  return fill(t('inventory.sheet.with_value'), { words, value });
 }
 
 /** the item names in the branch config snapshot the shell holds (01a A-3 `inventory.items[].name`): an older sheet's item */
@@ -99,56 +119,134 @@ function snapshotNames(snapshot: BranchConfig | null): ReadonlyMap<string, strin
 
 function Figure({ cls, label, value }: { cls: string; label: string; value: string }) {
   return (
-    <span className={`dv__main ${cls}`}>
+    <span className={`inv__fig ${cls}`}>
       <small>{label}</small>
       <b>{value}</b>
     </span>
   );
 }
 
-/** S13 per A-item: the list flag, `variance_flag` beside the reasons, every figure in the row's unit, the value by source */
-function SheetItems({ items, nameOf }: { items: readonly DailySheetItem[]; nameOf: (id: string) => string }) {
-  const dash = t('inventory.sheet.none');
+const FLAG_TONE = { over: 'danger', under: 'info', ok: 'ok', unreliable: 'warn' } as const;
+
+/** S1a-10: the hub's four counts of the sheet */
+function FlagTiles({ sum }: { sum: CloseDailySheetResult['flag_summary'] }) {
   return (
-    <ul className="dv__list inv__items">
-      {items.map((it) => {
-        const u = it.stock_unit;
-        const variance = it.variance_qty === null ? dash : it.variance_bp === null ? signedQty(it.variance_qty, u) : `${signedQty(it.variance_qty, u)} · ${pctText(it.variance_bp)}`;
-        return (
-          <li key={it.stock_item_id} className="dv__row inv__sheetrow" data-sheet-item={it.stock_item_id}>
-            <span className="dv__main inv__name">
-              <strong>{nameOf(it.stock_item_id)}</strong>
-            </span>
-            <span className={`pos-chip inv__flag${it.flag === 'ok' ? '' : ' pos-chip--warn'}`}>{t(`inventory.sheet.flag.${it.flag}`)}</span>
-            <span className="dv__main inv__vflag">{it.variance_flag === null ? t('inventory.sheet.no_flag') : t(`inventory.sheet.flag.${it.variance_flag}`)}</span>
-            <Figure cls="inv__opening" label={t('inventory.sheet.opening')} value={it.opening === null ? dash : qtyText(it.opening, u)} />
-            <Figure cls="inv__received" label={t('inventory.received')} value={qtyText(it.received, u)} />
-            <Figure cls="inv__transfer" label={t('inventory.transfer_in')} value={qtyText(it.transfer_in, u)} />
-            <Figure cls="inv__waste" label={t('inventory.waste')} value={qtyText(it.user_waste, u)} />
-            <Figure cls="inv__closing" label={t('inventory.sheet.closing')} value={qtyText(it.closing, u)} />
-            <Figure cls="inv__actual" label={t('inventory.sheet.actual')} value={it.actual_usage === null ? dash : qtyText(it.actual_usage, u)} />
-            <Figure cls="inv__sold" label={t('inventory.sheet.sold')} value={qtyText(it.sold, u)} />
-            <Figure cls="inv__comp" label={t('inventory.sheet.comp')} value={qtyText(it.comp, u)} />
-            <Figure cls="inv__voidwaste" label={t('inventory.sheet.void_waste')} value={qtyText(it.void_waste, u)} />
-            <Figure cls="inv__staffmeal" label={t('inventory.sheet.staff_meal')} value={qtyText(it.staff_meal, u)} />
-            <Figure cls="inv__theoretical" label={t('inventory.sheet.theoretical')} value={qtyText(it.theoretical_usage, u)} />
-            <Figure cls="inv__variance" label={t('inventory.sheet.variance')} value={variance} />
-            <span className="dv__main inv__value">
-              <b dir="ltr">{valueText(it)}</b>
-            </span>
-            {it.unreliable_reasons.length > 0 && (
-              <ul className="inv__reasons">
-                {it.unreliable_reasons.map((r) => (
-                  <li key={r} className="pos-hint inv__reason">
-                    {r === 'sales_after_count' ? fill(t('inventory.why.sales_after_count'), { qty: qtyText(it.sold_after_count_qty, u), name: nameOf(it.stock_item_id) }) : t(`inventory.why.${r}` as MessageKey)}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="inv__tiles">
+      {(['over', 'under', 'ok', 'unreliable'] as const).map((k) => (
+        <span key={k} className={`inv__tile c-${FLAG_TONE[k]}`} data-tile={k}>
+          <small>{t(`inventory.sheet.flag.${k}`)}</small>
+          <b>{sum[k]}</b>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** S1a-11: the coverage percent, rounded down (94.99 → 94: never "95" while more is needed) */
+const wholePct = (bp: number): string => String(Math.floor(bp / 100));
+
+/** S1a-11: a reason every row carries, once, with what to do */
+function sharedText(r: UnreliableReason, coverageBp: number | null): string {
+  if (r !== 'coverage') return t(`inventory.shared.${r}` as MessageKey);
+  const need = wholePct(UNRELIABLE_BELOW_BP);
+  return coverageBp === null ? fill(t('inventory.shared.coverage_unknown'), { need }) : fill(t('inventory.shared.coverage'), { pct: wholePct(coverageBp), need });
+}
+
+/**
+ * S13 per A-item: the list flag, `variance_flag` beside the reasons, every figure in the row's unit, the value by source.
+ * ⚠️ 08 v1.4.4 S1a-10 / S1a-11: a table on a wide page and cards otherwise, the difference in words beside the flag; the
+ * hub's counts on top; a reason every row carries is said once, above the rows; the other figures open under the item.
+ */
+function SheetItems({ items, sum, coverageBp, nameOf }: { items: readonly DailySheetItem[]; sum: CloseDailySheetResult['flag_summary'] | null; coverageBp: number | null; nameOf: (id: string) => string }) {
+  const dash = t('inventory.sheet.none');
+  const shared = sharedReasons(items);
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(items.slice(0, 1).map((x) => x.stock_item_id)));
+  const toggle = (id: string) =>
+    setOpen((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const heads: MessageKey[] = ['inventory.f.item', 'inventory.sheet.opening', 'inventory.received', 'inventory.waste', 'inventory.sheet.closing', 'inventory.sheet.actual', 'inventory.sheet.theoretical', 'inventory.sheet.result'];
+  return (
+    <>
+      <div className="inv__sum">
+        {sum !== null && <FlagTiles sum={sum} />}
+        <p className="inv-info">
+          <b>{t('inventory.sheet.actual')}</b> {t('inventory.sheet.used_is')} <b>{t('inventory.sheet.theoretical')}</b> {t('inventory.sheet.recipes_is')}
+        </p>
+      </div>
+      {shared.length > 0 && (
+        <div className="msg c-warn inv__shared" role="status">
+          <Ico name="warn" />
+          <span>
+            <b>{t('inventory.shared.title')}</b>
+            {shared.map((r) => (
+              <span key={r} className="inv__sharedline" data-shared={r}>
+                {sharedText(r, coverageBp)}
+              </span>
+            ))}
+          </span>
+        </div>
+      )}
+      <div className="inv-sheet">
+        <div className="inv-sr inv-sr--h" aria-hidden="true">
+          {heads.map((h) => (
+            <span key={h}>{t(h)}</span>
+          ))}
+        </div>
+        <ul>
+          {items.map((it) => {
+            const id = it.stock_item_id;
+            const u = it.stock_unit;
+            const variance = it.variance_qty === null ? dash : it.variance_bp === null ? signedQty(it.variance_qty, u) : `${signedQty(it.variance_qty, u)} · ${pctText(it.variance_bp)}`;
+            const own = it.unreliable_reasons.filter((r) => !shared.includes(r));
+            const chip = shared.length === 0 || own.length > 0;
+            const isOpen = open.has(id);
+            return (
+              <li key={id} className={`inv-sr${isOpen ? ' is-open' : ''}`} data-sheet-item={id}>
+                <button type="button" className="inv__name" aria-expanded={isOpen} onClick={() => toggle(id)}>
+                  <span dir="auto">{nameOf(id)}</span>
+                  <Ico name="down" />
+                </button>
+                <Figure cls="inv__opening is-more" label={t('inventory.sheet.opening')} value={it.opening === null ? dash : sheetQty(it.opening, u)} />
+                <Figure cls="inv__received is-more" label={t('inventory.received')} value={sheetQty(it.received, u)} />
+                <Figure cls="inv__waste is-more" label={t('inventory.waste')} value={sheetQty(it.user_waste, u)} />
+                <Figure cls="inv__closing is-more" label={t('inventory.sheet.closing')} value={sheetQty(it.closing, u)} />
+                <Figure cls="inv__actual" label={t('inventory.sheet.actual')} value={it.actual_usage === null ? dash : sheetQty(it.actual_usage, u)} />
+                <Figure cls="inv__theoretical" label={t('inventory.sheet.theoretical')} value={sheetQty(it.theoretical_usage, u)} />
+                <div className="inv-sr__r">
+                  {chip && <span className={`st inv__flag c-${FLAG_TONE[it.flag]}`}>{t(`inventory.sheet.flag.${it.flag}`)}</span>}
+                  <span className="inv-sr__w">
+                    <b className={`inv__words is-${it.flag}`}>{wordsOf(it).split(/(Rs [\d,.]+)/).map((x, i) => (i % 2 === 1 ? <span key={i} className="inv__rs">{x}</span> : x))}</b>
+                    {own.map((r) => (
+                      <small key={r} className="inv__reason">
+                        {r === 'sales_after_count' ? fill(t('inventory.why.sales_after_count'), { qty: qtyText(it.sold_after_count_qty, u), name: nameOf(id) }) : t(`inventory.why.${r}` as MessageKey)}
+                      </small>
+                    ))}
+                  </span>
+                </div>
+                <div className="inv__figs inv-sr__d" hidden={!isOpen}>
+                  <Figure cls="inv__sold" label={t('inventory.sheet.sold')} value={sheetQty(it.sold, u)} />
+                  <Figure cls="inv__comp" label={t('inventory.sheet.comp')} value={sheetQty(it.comp, u)} />
+                  <Figure cls="inv__voidwaste" label={t('inventory.sheet.void_waste')} value={sheetQty(it.void_waste, u)} />
+                  <Figure cls="inv__staffmeal" label={t('inventory.sheet.staff_meal')} value={sheetQty(it.staff_meal, u)} />
+                  <Figure cls="inv__transfer" label={t('inventory.transfer_in')} value={sheetQty(it.transfer_in, u)} />
+                  <Figure cls="inv__variance" label={t('inventory.sheet.variance')} value={variance} />
+                  <Figure cls="inv__vflag" label={t('inventory.sheet.numbers')} value={it.variance_flag === null ? t('inventory.sheet.no_flag') : t(`inventory.sheet.flag.${it.variance_flag}`)} />
+                  <span className="inv__value">
+                    <b dir="ltr">{valueText(it)}</b>
+                  </span>
+                </div>
+                <button type="button" className="inv-link inv-sr__m" aria-hidden="true" tabIndex={-1} onClick={() => toggle(id)}>
+                  {t('inventory.sheet.details')} <Ico name="down" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </>
   );
 }
 
@@ -159,15 +257,31 @@ function SheetItems({ items, nameOf }: { items: readonly DailySheetItem[]; nameO
 export function CloseSection({
   view: v,
   inventory,
+  page,
+  onPage,
+  onHome,
   onChanged,
-  onOpenDay = () => {},
+  onOpenDay,
+  onCount,
   api: given,
+  busy: otherBusy = false,
+  onBusy = () => {},
 }: {
   view: InventoryDayResponse;
   inventory: Pick<InventoryApi, 'waste' | 'count'>;
+  page: ClosePage | 'hidden';
+  onPage: (p: ClosePage) => void;
+  /** leave the Close sheet or sheet page for the Inventory page of the hub's default day (S1a-3) */
+  onHome: () => void;
   onChanged: () => void;
-  onOpenDay?: (businessDayId: string) => void;
+  /** false = that day could not be read */
+  onOpenDay: (businessDayId: string) => Promise<boolean>;
+  /** the shown day's count, at this item; null without `count-inventory` */
+  onCount: ((stockItemId: string) => void) | null;
   api?: CloseApi;
+  /** S1a-8: the screen is sending; and tell it when this section is */
+  busy?: boolean;
+  onBusy?: (v: boolean) => void;
 }) {
   const shell = useShell();
   const api = useMemo(() => given ?? closeApi(shell.api), [given, shell.api]);
@@ -181,19 +295,8 @@ export function CloseSection({
   const dayId = v.business_day_id;
   const key = closeDraftKey(draftKey(shell.meta.branchId, dayId, shell.me?.staff_id ?? ''));
 
-  const [draftState, setDraftState] = useState<{ key: string; d: CloseDraft } | null>(null);
-  if (draftState === null || draftState.key !== key) setDraftState({ key, d: loadCloseDraft(key) });
-  const draft = draftState !== null && draftState.key === key ? draftState.d : EMPTY_CLOSE_DRAFT;
-  const setDraft = useCallback(
-    (fn: (d: CloseDraft) => CloseDraft) =>
-      setDraftState((s) => {
-        if (s === null) return s;
-        const d = fn(s.d);
-        saveCloseDraft(s.key, d);
-        return { key: s.key, d };
-      }),
-    [],
-  );
+  const [draft, setDraft] = useStoredDraft<CloseDraft>(key, EMPTY_CLOSE_DRAFT, loadCloseDraft, saveCloseDraft);
+  const canSend = useCanSend();
 
   const [result, setResult] = useState<CloseDailySheetResult | null>(null);
   const [closeMsg, setCloseMsg] = useState<string | null>(null);
@@ -201,7 +304,11 @@ export function CloseSection({
   const [cancelWarn, setCancelWarn] = useState(false);
   const [refused, setRefused] = useState<{ day: string; ids: readonly string[] }>({ day: '', ids: [] });
   const [large, setLarge] = useState<Large | null>(null);
-  const [busy, setBusy] = useState(false);
+  // S1a-8: which button is sending ("Saving…"); every send button of the page is off meanwhile
+  const [busyAt, setBusyAt] = useState<'close' | 'leftover' | null>(null);
+  const busy = busyAt !== null || otherBusy;
+  // S1a-11: the sheet just closed as the detail query gives it (`coverage_bp` is not in the close reply)
+  const [closedDetail, setClosedDetail] = useState<DailySheetResponse | null>(null);
   const [list, setList] = useState<ListState>({ status: 'hidden' });
   const [detail, setDetail] = useState<DailySheetResponse | null>(null);
   const [sheetsMsg, setSheetsMsg] = useState<string | null>(null);
@@ -214,11 +321,13 @@ export function CloseSection({
     const a = v.a_items.find((x) => x.stock_item_id === id);
     if (a !== undefined) return a.name;
     const c = cookedOf(id);
-    if (c !== undefined) return fill(t('inventory.cooked_name'), { name: c.name, unit: t(`inventory.unit.${c.stock_unit}`) });
+    if (c !== undefined) return c.name;
     return names.get(id) ?? id;
   };
   const namesOf = (ids: unknown): string => (Array.isArray(ids) ? ids.map((x) => nameOf(String(x))).join(', ') : '');
 
+  /** S1a-9: this command's last send got no answer (its command_id is still kept) */
+  const lostOf = (cmd: string): boolean => Object.keys(loadPending(key)).some((k) => k.startsWith(`${cmd}:`));
   const forget = (pk: string) => {
     const p = loadPending(key);
     if (p[pk] === undefined) return;
@@ -235,9 +344,11 @@ export function CloseSection({
       commandId = newUlid();
       savePending(key, { ...pending, [pk]: commandId });
     }
-    setBusy(true);
+    setBusyAt(pk.startsWith('close:') ? 'close' : 'leftover');
+    onBusy(true);
     const r = await call(commandId);
-    setBusy(false);
+    setBusyAt(null);
+    onBusy(false);
     if (!keep && (r.ok || r.error.kind !== 'network')) forget(pk);
     return r;
   }
@@ -285,8 +396,12 @@ export function CloseSection({
     if (r.ok) {
       setResult(r.data);
       setDraft((d) => ({ ...d, confirmAfter: false }));
-      if (list.status !== 'hidden') setList({ status: 'hidden' });
+      onPage('sheet');
       onChanged();
+      if (sharedReasons(r.data.items).includes('coverage')) {
+        const d = await api.sheet(r.data.business_day_id);
+        if (d.ok) setClosedDetail(d.data);
+      }
       return;
     }
     if (r.error.kind === 'api' && r.error.code === 'INVENTORY_MOVES_AFTER_COUNT') {
@@ -300,7 +415,23 @@ export function CloseSection({
 
   // --------------------------------------------------------------------------------------- Dp-4 leftover prompt
   const leftover = draft.leftover;
-  const setLeftover = (f: Leftover | null) => setDraft((d) => ({ ...d, leftover: f }));
+  const withoutKept = (d: CloseDraft, id: string) => Object.fromEntries(Object.entries(d.kept).filter(([x]) => x !== id));
+  const setLeftover = (f: Leftover | null) => setDraft((d) => ({ ...d, leftover: f, kept: f === null && d.leftover !== null ? withoutKept(d, d.leftover.stock_item_id) : d.kept }));
+  /** S1a-4: the item's kept prompt, else a new one; while a sent waste / recount pair is unfinished, only that one */
+  function openLeftover(id: string): void {
+    setLeftoverMsg(null);
+    setDraft((d) => {
+      const unfinished = Object.values(d.kept).find((f) => f.sent !== null);
+      return { ...d, leftover: unfinished ?? d.kept[id] ?? { stock_item_id: id, qty: '', reason: null, note: '', sent: null } };
+    });
+  }
+  /** S1a-4: Back keeps what was typed; once the waste is stored it warns first, as Cancel does */
+  function backLeftover(): void {
+    if (leftover === null) return;
+    if (leftover.sent !== null && leftover.waste_saved === true) return setCancelWarn(true);
+    setLeftoverMsg(null);
+    setDraft((d) => (d.leftover === null ? d : { ...d, leftover: null, kept: { ...d.kept, [d.leftover.stock_item_id]: d.leftover } }));
+  }
   const leftoverPreview = (f: Leftover): string | null => {
     if (f.sent !== null) {
       const q = f.sent.count.entries[0]?.qty;
@@ -406,6 +537,7 @@ export function CloseSection({
 
   // -------------------------------------------------------------------------------- Dp-9 §6.8 / §6.9 sheet list
   async function showList(): Promise<void> {
+    onPage('list');
     setSheetsMsg(null);
     setDetail(null);
     setList({ status: 'loading' });
@@ -417,15 +549,13 @@ export function CloseSection({
     setList({ status: 'hidden' });
     if (!aborted(r.error)) setSheetsMsg(closeErrorText(r.error));
   }
-  function hideList(): void {
-    setList({ status: 'hidden' });
-    setDetail(null);
-    setSheetsMsg(null);
-  }
   async function openSheet(id: string): Promise<void> {
     setSheetsMsg(null);
     const r = await api.sheet(id);
-    if (r.ok) return setDetail(r.data);
+    if (r.ok) {
+      setDetail(r.data);
+      return onPage('detail');
+    }
     if (!aborted(r.error)) setSheetsMsg(closeErrorText(r.error));
   }
 
@@ -434,171 +564,233 @@ export function CloseSection({
   const preview = leftover === null ? null : leftoverPreview(leftover);
   const unitOf = (id: string) => cookedOf(id)?.stock_unit ?? v.a_items.find((a) => a.stock_item_id === id)?.stock_unit ?? '';
 
-  return (
-    <section className="inv__close">
-      {canClose && <p className="pos-hint inv__reopened">{t('inventory.close.reopened')}</p>}
-      {lastNight !== null && (
-        <button type="button" className="pos-btn inv__closelast" onClick={() => onOpenDay(lastNight.business_day_id)}>
-          {fill(t('inventory.close.last_night'), { date: lastNight.business_date })}
-        </button>
-      )}
-      {closable && (
-        <div className="inv__closepart">
-          <h2>{t('inventory.close.title')}</h2>
-          {missing.length > 0 && <p className="pos-hint inv__missing">{fill(t('inventory.close.missing'), { names: namesOf(missing) })}</p>}
-          {after.length > 0 && (
-            <ul className="dv__list">
-              {after.map((id) => (
-                <li key={id} className="dv__row inv__afterrow">
-                  {fill(t('inventory.close.after_row'), { name: nameOf(id) })}
-                </li>
-              ))}
-            </ul>
+  const day = shortDate(v.business_date);
+  const headName = (x: { closed_by: string | null; closed_at: number }) =>
+    x.closed_by === null ? fill(t('inventory.sheets.closed_at'), { time: timeText(x.closed_at, offset) }) : fill(t('inventory.sheets.closed_by'), { name: x.closed_by, time: timeText(x.closed_at, offset) });
+
+  /** S1a-3: the Close sheet page of the day `id` (null = the shown day) */
+  async function openClose(id: string | null): Promise<void> {
+    setCloseMsg(null);
+    setResult(null);
+    setClosedDetail(null);
+    if (id === null || (await onOpenDay(id))) onPage('close');
+  }
+
+  const cards = (
+    <section className="inv inv-cards">
+      {canClose && (
+        <div className="inv-card inv-rowcard inv__closecard">
+          <div>
+            <h2>{t('inventory.close.title')}</h2>
+            <p className="inv-hint">
+              {lastNight !== null
+                ? fill(t('inventory.close.last_night_text'), { date: shortDate(lastNight.business_date) })
+                : closable
+                  ? fill(t('inventory.close.this_day_text'), { date: day })
+                  : t(v.sheet !== null ? 'inventory.sheet_closed' : 'inventory.close.err.not_closed')}
+            </p>
+            {lastNight === null && !closable && <p className="inv-hint inv__reopened">{t('inventory.close.reopened')}</p>}
+          </div>
+          {(lastNight !== null || closable) && (
+            <button type="button" className="btn inv__closeopen" disabled={busy} onClick={() => void openClose(lastNight === null ? null : lastNight.business_day_id)}>
+              {fill(t('inventory.close.open'), { date: lastNight === null ? day : shortDate(lastNight.business_date) })}
+              <Ico name="chev" />
+            </button>
           )}
-          {canLeftover && (
-            <ul className="dv__list">
-              {v.cooked_items
-                .filter((c) => c.count !== null && c.count.qty_stock_units !== null)
-                .map((c) => (
-                  <li key={c.stock_item_id} className="dv__row inv__leftover" data-leftover={c.stock_item_id}>
-                    <span className="dv__main inv__name">{nameOf(c.stock_item_id)}</span>
-                    <button type="button" className="pos-btn pos-btn--quiet" onClick={() => setLeftover({ stock_item_id: c.stock_item_id, qty: '', reason: null, note: '', sent: null })}>
-                      {t('inventory.leftover.action')}
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          )}
-          {offerConfirm && (
-            <Switch checked={draft.confirmAfter} label={t('inventory.close.confirm_after')} onChange={(confirmAfter) => setDraft((d) => ({ ...d, confirmAfter }))} />
-          )}
-          {closeMsg !== null && (
-            <div className="pos-banner pos-banner--danger inv__msg inv__closemsg" role="alert">
-              <p>{closeMsg}</p>
-            </div>
-          )}
-          <button type="button" className="pos-btn pos-btn--primary" disabled={busy} onClick={() => void submitClose()}>
-            {t('inventory.close.action')}
-          </button>
         </div>
       )}
-
-      {result !== null && result.business_day_id === dayId && (
-        <div className="inv__closed">
-          <h2>{t('inventory.close.closed')}</h2>
-          <SheetItems items={result.items} nameOf={nameOf} />
-        </div>
-      )}
-
       {canList && (
-        <div className="inv__sheets">
-          <button type="button" className="pos-btn" onClick={() => (list.status === 'hidden' ? void showList() : hideList())}>
-            {list.status === 'hidden' ? t('inventory.sheets.show') : t('inventory.sheets.hide')}
+        <div className="inv-card inv-rowcard inv__sheets">
+          <div>
+            <h2>{t('inventory.sheets.title')}</h2>
+            <p className="inv-hint">{t('inventory.sheets.last14')}</p>
+          </div>
+          <button type="button" className="btn inv__showsheets" aria-label={`${t('inventory.sheets.title')}: ${t('inventory.sheets.show')}`} onClick={() => void showList()}>
+            {t('inventory.sheets.show')}
+            <Ico name="chev" />
           </button>
-          {sheetsMsg !== null && (
-            <div className="pos-banner pos-banner--warn inv__msg inv__sheetsmsg" role="status">
-              <p>{sheetsMsg}</p>
-            </div>
-          )}
-          {list.status === 'loading' && <p className="pos-hint">{t('inventory.sheets.loading')}</p>}
-          {list.status === 'ready' && detail === null && (
-            <>
-              <h2>{t('inventory.sheets.title')}</h2>
-              {list.sheets.length === 0 && <p className="pos-hint">{t('inventory.sheets.empty')}</p>}
-              <ul className="dv__list">
-                {list.sheets.map((s) => (
-                  <li key={s.business_day_id} className="dv__row inv__sheet" data-day={s.business_day_id}>
-                    <button type="button" className="pos-btn pos-btn--quiet" onClick={() => void openSheet(s.business_day_id)}>
-                      {s.business_date}
-                    </button>
-                    <span className="dv__main inv__summary">
-                      {fill(t('inventory.sheets.summary'), { over: String(s.flag_summary.over), under: String(s.flag_summary.under), unreliable: String(s.flag_summary.unreliable), ok: String(s.flag_summary.ok) })}
-                    </span>
-                    {s.out_of_date && <span className="pos-chip pos-chip--warn inv__outofdate">{t('inventory.sheets.out_of_date')}</span>}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {list.status === 'ready' && detail !== null && (
-            <div className="inv__detail">
-              <h2 className="inv__sheetday">
-                {detail.closed_by === null
-                  ? fill(t('inventory.sheets.day_noname'), { date: detail.sheet.business_date, time: timeText(detail.closed_at, offset) })
-                  : fill(t('inventory.sheets.day'), { date: detail.sheet.business_date, name: detail.closed_by, time: timeText(detail.closed_at, offset) })}
-              </h2>
-              <SheetItems items={detail.sheet.items} nameOf={nameOf} />
-              <button type="button" className="pos-btn" onClick={() => setDetail(null)}>
-                {t('inventory.sheets.back')}
-              </button>
-            </div>
-          )}
         </div>
       )}
+    </section>
+  );
+
+  const counted = everyItem.length - missing.length;
+  const thrown = canLeftover ? v.cooked_items.filter((c) => c.count !== null && c.count.qty_stock_units !== null) : [];
+  const closeView = (
+    <Page
+      title={fill(t('inventory.close.page'), { date: day })}
+      onBack={onHome}
+      busy={busy}
+      right={<span className={`inv-pill inv__progress${missing.length === 0 ? ' is-all' : ''}`}>{fill(t('inventory.counted_of'), { n: String(counted), m: String(everyItem.length) })}</span>}
+    >
+      <div className="inv-pg">
+        <div className="inv-col">
+          {missing.length > 0 && (
+            <div className="inv-warn inv__missing">
+              <div>
+                <b className="inv__missingnames">{fill(t('inventory.close.missing'), { names: namesOf(missing) })}</b>
+                <p>{t('inventory.close.missing_do')}</p>
+              </div>
+              {onCount !== null && (
+                <button type="button" className="inv-sbtn inv__countmissing" disabled={busy} onClick={() => onCount(missing[0]!)}>
+                  {t('inventory.close.count')}
+                </button>
+              )}
+            </div>
+          )}
+          {(after.length > 0 || offerConfirm) && (
+            <section className="inv-card">
+              <h2>{t('inventory.close.after_title')}</h2>
+              {after.map((id) => (
+                <div key={id} className="inv-li inv__afterrow" data-after={id}>
+                  <b dir="auto">{nameOf(id)}</b>
+                  {onCount !== null && (
+                    <button type="button" className="inv-sbtn" disabled={busy} onClick={() => onCount(id)}>
+                      {t('inventory.close.count_again')}
+                    </button>
+                  )}
+                </div>
+              ))}
+              {offerConfirm && <Toggle checked={draft.confirmAfter} label={t('inventory.close.confirm_after')} onChange={(confirmAfter) => setDraft((d) => ({ ...d, confirmAfter }))} />}
+            </section>
+          )}
+          {thrown.length > 0 && (
+            <section className="inv-card">
+              <h2>{t('inventory.leftover.section')}</h2>
+              {thrown.map((c) => (
+                <div key={c.stock_item_id} className="inv-li inv__leftover" data-leftover={c.stock_item_id}>
+                  <div>
+                    <b dir="auto">{c.name}</b>
+                    <p className="inv-hint">{fill(t('inventory.leftover.counted'), { qty: qtyText(c.count!.qty_stock_units!, c.stock_unit) })}</p>
+                  </div>
+                  <button type="button" className="inv-sbtn" disabled={busy} onClick={() => openLeftover(c.stock_item_id)}>
+                    {t('inventory.leftover.action')}
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
+          {closeMsg !== null && <StateLine tone="danger" className="inv__closemsg" text={closeMsg} />}
+          {!canSend && !lostOf('close') && <HubAway />}
+          {closable ? (
+            <SendButton className="btn--lg inv__closebtn" label={t('inventory.close.action')} busy={busy} running={busyAt === 'close'} lost={lostOf('close')} onClick={() => void submitClose()} />
+          ) : (
+            <p className="inv-hint inv-hint--b">{t(v.sheet !== null ? 'inventory.sheet_closed' : 'inventory.close.err.not_closed')}</p>
+          )}
+        </div>
+        <section className="inv-card">
+          <h2>{t('inventory.close.what_title')}</h2>
+          <p className="inv-hint">{t('inventory.close.what')}</p>
+          <p className="inv-hint inv__reopened">{t('inventory.close.reopened')}</p>
+        </section>
+      </div>
+    </Page>
+  );
+
+  const closedBy = closedDetail !== null && closedDetail.sheet.business_day_id === result?.business_day_id ? closedDetail : null;
+  const sheetView = result !== null && (
+    <Page title={fill(t('inventory.sheets.page'), { date: day })} onBack={onHome} className="inv__closed" right={<span>{closedBy === null ? t('inventory.close.closed') : headName(closedBy)}</span>}>
+      <div className="inv-pg inv-pg--one">
+        <SheetItems items={result.items} sum={result.flag_summary} coverageBp={closedBy === null ? null : closedBy.sheet.coverage_bp} nameOf={nameOf} />
+      </div>
+    </Page>
+  );
+
+  const listView = (
+    <Page title={t('inventory.sheets.title')} onBack={() => onPage(null)} right={<span>{t('inventory.sheets.last14')}</span>}>
+      <div className="inv-pg inv-pg--one">
+        {sheetsMsg !== null && <StateLine tone="warn" className="inv__sheetsmsg" text={sheetsMsg} />}
+        {list.status === 'loading' && <p className="inv-hint">{t('inventory.sheets.loading')}</p>}
+        {list.status === 'hidden' && (
+          <button type="button" className="btn" onClick={() => void showList()}>
+            {t('inventory.retry')}
+          </button>
+        )}
+        {list.status === 'ready' && list.sheets.length === 0 && <p className="inv-hint">{t('inventory.sheets.empty')}</p>}
+        {list.status === 'ready' && list.sheets.length > 0 && (
+          <ul className="inv-card">
+            {list.sheets.map((s) => (
+              <li key={s.business_day_id} className="inv__sheet" data-day={s.business_day_id}>
+                <button type="button" className="inv__sheetbtn" onClick={() => void openSheet(s.business_day_id)}>
+                  <b>{shortDate(s.business_date)}</b>
+                  <span className="inv__summary">
+                    {fill(t('inventory.sheets.summary'), { over: String(s.flag_summary.over), under: String(s.flag_summary.under), unreliable: String(s.flag_summary.unreliable), ok: String(s.flag_summary.ok) })}
+                  </span>
+                  {s.out_of_date && <span className="st c-warn inv__outofdate">{t('inventory.sheets.out_of_date')}</span>}
+                  <Ico name="chev" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Page>
+  );
+
+  const detailView = detail !== null && (
+    <Page
+      key={detail.sheet.business_day_id}
+      title={fill(t('inventory.sheets.page'), { date: shortDate(detail.sheet.business_date) })}
+      onBack={() => onPage('list')}
+      backLabel={t('inventory.sheets.back')}
+      className="inv__detail"
+      right={<span className="inv__sheetday">{headName(detail)}</span>}
+    >
+      <div className="inv-pg inv-pg--one">
+        <SheetItems items={detail.sheet.items} sum={list.status === 'ready' ? (list.sheets.find((x) => x.business_day_id === detail.sheet.business_day_id)?.flag_summary ?? null) : null} coverageBp={detail.sheet.coverage_bp} nameOf={nameOf} />
+      </div>
+    </Page>
+  );
+
+  return (
+    <>
+      {page === null && cards}
+      {page === 'close' && closeView}
+      {page === 'sheet' && sheetView}
+      {page === 'list' && listView}
+      {page === 'detail' && detailView}
 
       {leftover !== null && leftoverItem !== undefined && (
-        <Dialog
+        <FormDialog
           title={fill(t('inventory.leftover.title'), { name: nameOf(leftover.stock_item_id) })}
-          onClose={cancelLeftover}
-          footer={
-            <>
-              <button type="button" className="pos-btn" onClick={cancelLeftover}>
-                {t('common.cancel')}
-              </button>
-              <button type="button" className="pos-btn pos-btn--primary" disabled={busy} onClick={() => void submitLeftover(leftover)}>
-                {t('inventory.leftover.save')}
-              </button>
-            </>
-          }
+          onClose={backLeftover}
+          onCancel={cancelLeftover}
+          error={leftoverMsg}
+          cancel={t('common.cancel')}
+          busy={busy}
+          lost={leftover.sent !== null}
+          submit={<SendButton label={t('inventory.leftover.save')} busy={busy} running={busyAt === 'leftover'} lost={leftover.sent !== null} onClick={() => void submitLeftover(leftover)} />}
         >
-          <p className="pos-hint">{t('inventory.leftover.help')}</p>
-          <p className="pos-hint">{t('inventory.waste.cooked_hint')}</p>
-          <label className="pos-field">
-            <span className="pos-field__label">{fill(t('inventory.leftover.qty'), { unit: t(`inventory.unit.${leftoverItem.stock_unit}`) })}</span>
-            <input className="pos-input" name="leftover-qty" inputMode="decimal" disabled={leftover.sent !== null} value={leftover.qty} onChange={(e) => setLeftover({ ...leftover, qty: e.target.value })} />
-          </label>
+          <p className="inv-hint">{t('inventory.leftover.help')}</p>
+          <Info text={t('inventory.waste.cooked_hint')} />
+          <Field label={fill(t('inventory.leftover.qty'), { unit: t(`inventory.unit.${leftoverItem.stock_unit}`) })}>
+            <input className="inp" name="leftover-qty" inputMode="decimal" autoComplete="off" disabled={leftover.sent !== null} value={leftover.qty} onChange={(e) => setLeftover({ ...leftover, qty: e.target.value })} />
+          </Field>
           {preview !== null && <p className="inv__recount">{fill(t('inventory.leftover.recount'), { qty: preview })}</p>}
-          <div className="pos-chips" role="group" aria-label={t('inventory.f.reason')}>
-            {WASTE_REASONS.map((r) => (
-              <Chip key={r} {...(leftover.reason === r ? { tone: 'accent' as const } : {})} onClick={() => leftover.sent === null && setLeftover({ ...leftover, reason: r })}>
-                {t(`inventory.reason.${r}` as MessageKey)}
-              </Chip>
-            ))}
-          </div>
-          <label className="pos-field">
-            <span className="pos-field__label">{t('inventory.f.note')}</span>
-            <input className="pos-input" name="leftover-note" maxLength={200} disabled={leftover.sent !== null} value={leftover.note} onChange={(e) => setLeftover({ ...leftover, note: e.target.value })} />
-          </label>
-          {leftoverMsg !== null && (
-            <div className="pos-banner pos-banner--danger inv__msg inv__leftovermsg" role="alert">
-              <p>{leftoverMsg}</p>
-            </div>
-          )}
-        </Dialog>
+          <ReasonChips value={leftover.reason} onPick={(reason) => leftover.sent === null && setLeftover({ ...leftover, reason })} />
+          <Field label={t('inventory.f.note')}>
+            <input className="inp" name="leftover-note" maxLength={200} disabled={leftover.sent !== null} value={leftover.note} onChange={(e) => setLeftover({ ...leftover, note: e.target.value })} />
+          </Field>
+        </FormDialog>
       )}
       {cancelWarn && leftover !== null && (
-        <Dialog
+        <FormDialog
           title={t('inventory.leftover.saved_title')}
           onClose={() => setCancelWarn(false)}
-          footer={
-            <>
-              <button type="button" className="pos-btn" onClick={closeLeftover}>
-                {t('inventory.leftover.close_anyway')}
-              </button>
-              <button type="button" className="pos-btn pos-btn--primary" disabled={busy} onClick={retryRecount}>
-                {t('inventory.leftover.retry')}
-              </button>
-            </>
-          }
+          error={null}
+          cancel={t('inventory.leftover.close_anyway')}
+          onCancel={closeLeftover}
+          busy={busy}
+          lost
+          submit={<SendButton label={t('inventory.leftover.retry')} busy={busy} running={busyAt === 'leftover'} lost onClick={retryRecount} />}
         >
           <p className="inv__cancelwarn">{t('inventory.leftover.saved_body')}</p>
-        </Dialog>
+        </FormDialog>
       )}
       {large !== null && (
-        <ConfirmDialog
-          title={t('inventory.large.title')}
-          body={fill(t('inventory.large.body'), { qty: qtyText(large.qty_stock_units, unitOf(large.stock_item_id)), max: qtyText(large.max_seen, unitOf(large.stock_item_id)) })}
-          confirmLabel={t('inventory.large.confirm')}
+        <LargeDialog
+          qty={qtyText(large.qty_stock_units, unitOf(large.stock_item_id))}
+          max={qtyText(large.max_seen, unitOf(large.stock_item_id))}
           onCancel={() => setLarge(null)}
           onConfirm={() => {
             const go = large.retry;
@@ -607,6 +799,6 @@ export function CloseSection({
           }}
         />
       )}
-    </section>
+    </>
   );
 }

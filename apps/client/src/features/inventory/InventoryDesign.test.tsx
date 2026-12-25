@@ -1,0 +1,407 @@
+import type { DailySheetItem } from '@pos/events';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { flush, mount, type Mounted } from '../../../test/dom';
+import type { HubResult } from '../../api/hub-admin';
+import { setLanguage } from '../../i18n';
+import { en } from '../../i18n/en';
+import { handleBack } from '../native/back-key';
+import type { Resolution } from '../staff/api';
+import { ShellContext, type Shell } from '../staff/shell/hooks';
+import type { LiveMessage } from '../staff/shell/live';
+import type { InventoryApi } from './api';
+import { InventoryScreen } from './InventoryScreen';
+import { closeResult, fakeCloseHub, sheetDetail, sheetItem } from './close/test-fixtures';
+import { ALLOW, dayView, fakeHub, KEEPER, lost, MANAGER, ok, setValue, shellFor } from './test-fixtures';
+
+// 08 v1.4.4 §8.3 (08e S-1a), tests #38 – #41: the approved design's behaviour (docs/design/08e/).
+
+let m: Mounted | null = null;
+let listeners: ((x: LiveMessage) => void)[] = [];
+beforeEach(() => {
+  window.localStorage.clear();
+  listeners = [];
+});
+afterEach(() => {
+  m?.unmount();
+  m = null;
+  setLanguage('en');
+  window.localStorage.clear();
+});
+
+const live = { subscribe: (f: (x: LiveMessage) => void) => (listeners.push(f), () => (listeners = listeners.filter((x) => x !== f))) };
+function shell(perms: Record<string, Resolution> = KEEPER, over: Record<string, unknown> = {}): Shell {
+  return { ...shellFor(perms), live, ...over } as unknown as Shell;
+}
+async function render(api: InventoryApi, s: Shell = shell()) {
+  m ??= mount();
+  m.render(
+    <ShellContext.Provider value={s}>
+      <InventoryScreen api={api} />
+    </ShellContext.Provider>,
+  );
+  await flush();
+}
+const $ = (sel: string) => m!.container.querySelector<HTMLElement>(sel);
+const $$ = (sel: string) => [...m!.container.querySelectorAll<HTMLElement>(sel)];
+const field = (name: string) => m!.container.querySelector<HTMLInputElement>(`[name="${name}"]`);
+const off = (sel: string) => ($(sel) as HTMLButtonElement).disabled;
+const press = (label: string, within = '') => {
+  const b = $$(`${within} button`).find((x) => (x.textContent ?? '').trim() === label);
+  expect(b, `button "${label}"`).toBeDefined();
+  m!.click(b);
+};
+const pick = (i: number, id: string) => {
+  act(() => field(`search.${i}`)!.focus());
+  m!.click($(`[data-picker="${i}"] [data-pick="${id}"]`));
+};
+const picks = (i: number) => $$(`[data-picker="${i}"] [data-pick]`).map((x) => x.dataset['pick']);
+const back = () => act(() => void handleBack(document, () => false));
+const status = (id: string) => $(`[data-item="${id}"] .inv__counted`)!.textContent;
+
+/** a hub call answered by hand */
+function held() {
+  let answer: (r: HubResult<unknown>) => void = () => {};
+  const p = new Promise<HubResult<unknown>>((r) => (answer = r));
+  return { p: p as never, answer: async (r: HubResult<unknown>) => (answer(r), await flush()) };
+}
+
+describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
+  it('[08e #38; S1a-5] search by a part of the name or the code; nothing found; an item on another line is not listed; Change; the search row stays last', async () => {
+    await render(fakeHub().api);
+    press('Receive');
+    setValue(field('search.0'), 'EE');
+    expect(picks(0)).toEqual(['BEEF']);
+    setValue(field('search.0'), 'tp-1');
+    expect(picks(0)).toEqual(['TP1']);
+    setValue(field('search.0'), 'zzz');
+    expect(m!.text()).toContain('No item found');
+    setValue(field('search.0'), '');
+    pick(0, 'BEEF');
+    expect(document.activeElement).toBe(field('qty.0'));
+    expect((field('unit.0') as unknown as HTMLSelectElement).value).toBe('kg');
+    act(() => field('search.1')!.focus());
+    expect(picks(1)).toEqual(['PAYE', 'TP1']);
+    press('Change', '[data-picker="0"]');
+    expect(document.activeElement).toBe(field('search.0'));
+  });
+
+  it('[08e #38; S1a-4] a blank row is not sent; text typed in the search and not picked stops the save', async () => {
+    const hub = fakeHub();
+    await render(hub.api);
+    press('Receive');
+    pick(0, 'BEEF');
+    setValue(field('qty.0'), '2');
+    setValue(field('search.1'), 'pay');
+    press('Save');
+    await flush();
+    expect(hub.sent('receive')).toEqual([]);
+    expect(m!.text()).toContain('Pick the item from the list, or clear the search');
+    setValue(field('search.1'), '');
+    press('Save');
+    await flush();
+    expect(hub.sent('receive')).toEqual([{ lines: [{ stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 2, qty_den: 1 }] }]);
+  });
+
+  it('[08e #38; S1a-4; §3.3] 20 items at most: no more search row, no Add item, a line says so', async () => {
+    const base = dayView().a_items[1]!;
+    const a_items = Array.from({ length: 22 }, (_, i) => ({ ...base, stock_item_id: `I${i}`, name: `I${i}` }));
+    await render(fakeHub({ day: [ok(dayView({ a_items }))] }).api);
+    press('Receive');
+    for (let i = 0; i < 20; i += 1) pick(i, `I${i}`);
+    expect($$('[data-line]')).toHaveLength(20);
+    expect($('.inv-ft__add')).toBeNull();
+    expect(m!.text()).toContain('20 items at most in one entry');
+  });
+
+  it('[08e #38; S1a-4] Android Back and "‹ Inventory" keep what was typed, one draft per action; Cancel drops it', async () => {
+    await render(fakeHub().api);
+    press('Receive');
+    pick(0, 'BEEF');
+    setValue(field('qty.0'), '7');
+    back();
+    expect($('.inv-form')).toBeNull();
+    press('Waste');
+    expect(field('qty.0')).toBeNull();
+    press('Inventory', '.inv-bar');
+    press('Receive');
+    expect(field('qty.0')!.value).toBe('7');
+    press('Cancel');
+    press('Receive');
+    expect(field('qty.0')).toBeNull();
+  });
+
+  it('[08e #38; S1a-4] Undo keeps one draft per entry: another entry never opens with this one\'s note', async () => {
+    const view = dayView({
+      my_entries: [
+        { event_id: 'E1', type: 'GoodsReceived', summary: 'Paye 1000 g', reversible: true },
+        { event_id: 'E2', type: 'WasteRecorded', summary: 'Beef 500 g', reversible: true },
+      ],
+    });
+    const hub = fakeHub({ day: [ok(view)] });
+    await render(hub.api);
+    const undo = (n: number) => m!.click($$('.inv__undo')[n]!);
+    undo(1);
+    setValue(field('undo-note'), 'for E1');
+    back();
+    expect($('[role="dialog"]')).toBeNull();
+    undo(0);
+    expect(field('undo-note')!.value).toBe('');
+    back();
+    undo(1);
+    expect(field('undo-note')!.value).toBe('for E1');
+    press('Undo', '[role="dialog"]');
+    await flush();
+    expect(hub.sent('reverse')).toEqual([{ event_id: 'E1', note: 'for E1' }]);
+  });
+
+  it('[08e #38; S1a-3; S1a-7] "N of M counted": 0 is counted, a typed number and "not counted" are not; Save counts is off at 0 and shows how many', async () => {
+    const v = dayView();
+    const zero = { qty_stock_units: 0, is_estimated: false, counted_by_name: 'Bilal', counted_at: 0 };
+    v.a_items[0] = { ...v.a_items[0]!, count: zero };
+    v.a_items[2] = { ...v.a_items[2]!, count: { ...zero, qty_stock_units: null } };
+    await render(fakeHub({ day: [ok(v)] }).api);
+    expect($('.inv__progress')!.textContent).toBe('3 of 4 counted');
+    expect(status('TP1')).toBe('Not counted');
+    expect(off('.inv__save')).toBe(true);
+    expect(field('count.BEEF')!.placeholder).toBe('1.2 kg');
+    setValue(field('count.TP1'), '5');
+    expect(status('TP1')).toBe('typed, not saved');
+    expect($('.inv__progress')!.textContent).toBe('3 of 4 counted');
+    expect($('.inv__save')!.textContent).toBe('Save counts (1)');
+    expect(off('.inv__save')).toBe(false);
+  });
+
+  it('[08e #38; S1a-7; S1a-8] a bad number names its item and marks its row; a number changed while its save ran stays typed', async () => {
+    const h = held();
+    const hub = fakeHub();
+    await render({ ...hub.api, count: () => h.p });
+    setValue(field('count.PAYE'), '1');
+    setValue(field('count.BEEF'), 'abc');
+    m!.click($('.inv__save'));
+    expect($('.inv__savebar')!.textContent).toContain('Beef: enter a number');
+    expect(field('count.BEEF')!.getAttribute('aria-invalid')).toBe('true');
+    setValue(field('count.BEEF'), '2');
+    m!.click($('.inv__save'));
+    setValue(field('count.BEEF'), '3');
+    await h.answer(ok({ business_day_id: 'D', counts: [] }));
+    expect(field('count.PAYE')!.value).toBe('');
+    expect(field('count.BEEF')!.value).toBe('3');
+  });
+
+  it('[08e #38; S1a-3] last night\'s day: "Count again" opens that day\'s count at the item; "Back to today" reads the default day again', async () => {
+    const LAST = { business_day_id: 'PREV', business_date: '2026-12-08' };
+    const closed = dayView({ business_day_id: 'PREV', business_date: '2026-12-08', day_state: 'closed' });
+    const hub = fakeHub({ day: [ok(dayView({ closable_day: LAST })), ok(closed), ok(dayView({ closable_day: LAST }))] });
+    await render(hub.api, shell(MANAGER));
+    press('Close sheet 8 Dec');
+    await flush();
+    expect($('.inv-bar h1')!.textContent).toBe('Close sheet · 8 Dec');
+    press('Count again');
+    expect($('.inv__day')!.textContent).toBe('Night count · 8 Dec · closed');
+    expect(document.activeElement).toBe(field('count.BEEF'));
+    press('Receive');
+    expect($('.inv-bar')!.textContent).not.toContain('8 Dec'); // S14: a move is booked on the open day
+    press('Inventory', '.inv-bar');
+    press('Back to today');
+    await flush();
+    expect(hub.sent('day')).toEqual([null, 'PREV', null]);
+    expect($('.inv__day')!.textContent).toBe('Night count · 9 Dec');
+  });
+
+  it('[08e #38; S1a-4; Dp-4] an unfinished leftover pair is the only prompt that opens; an unsent one is kept per item', async () => {
+    const c = dayView().cooked_items[0]!;
+    const view = dayView({ day_state: 'closed', cooked_items: [c, { ...c, stock_item_id: 'SOUP', name: 'Soup' }] });
+    const hub = fakeHub({ day: [ok(view)], waste: [lost, ok({ waste_id: 'W', qty_stock_units: 2, unit_cost: null })] });
+    await render(hub.api, shell(MANAGER));
+    m!.click($('.inv__closeopen'));
+    const open = (id: string) => m!.click($(`[data-leftover="${id}"] button`));
+    open('SOUP');
+    setValue(field('leftover-qty'), '1');
+    back();
+    open('PAYE-COOKED');
+    expect(field('leftover-qty')!.value).toBe('');
+    setValue(field('leftover-qty'), '2');
+    press('Spoiled');
+    press('Save waste and recount');
+    await flush();
+    back();
+    open('SOUP');
+    expect($('[role="dialog"] h2')!.textContent).toContain('PAYE-COOKED');
+    press('Save waste and recount');
+    await flush();
+    expect(new Set(hub.ids('waste')).size).toBe(1);
+    open('SOUP');
+    expect(field('leftover-qty')!.value).toBe('1');
+  });
+});
+
+describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
+  it('[08e #39; S1a-8; S1a-4] while a send runs: "Saving…", every send button, Cancel, Back and the fields are off', async () => {
+    const h = held();
+    await render({ ...fakeHub().api, receive: () => h.p });
+    press('Receive');
+    pick(0, 'BEEF');
+    setValue(field('qty.0'), '2');
+    press('Save');
+    expect($('.inv-ft__s')!.textContent).toBe('Saving…');
+    expect([off('.inv-ft__s'), off('.inv-ft__c'), off('.inv-bar__back')]).toEqual([true, true, true]);
+    expect(field('qty.0')!.matches(':disabled')).toBe(true);
+    back();
+    expect($('.inv-form')).not.toBeNull();
+    await h.answer(ok({ grn_id: 'G', lines: [] }));
+    expect($('.inv-form')).toBeNull();
+    expect(m!.text()).toContain('Saved');
+  });
+
+  it('[08e #39; S1a-4] a success after the person left the screen removes the stored draft, also on a screen opened again meanwhile', async () => {
+    for (const reopened of [false, true]) {
+      const h = held();
+      await render({ ...fakeHub().api, receive: () => h.p });
+      press('Receive');
+      pick(0, 'BEEF');
+      setValue(field('qty.0'), '2');
+      press('Save');
+      m!.unmount();
+      m = null;
+      if (reopened) await render(fakeHub().api);
+      await h.answer(ok({ grn_id: 'G', lines: [] }));
+      if (!reopened) await render(fakeHub().api);
+      expect($('.inv-form')).toBeNull();
+      press('Receive');
+      expect(field('qty.0')).toBeNull();
+      press('Cancel');
+      m!.unmount();
+      m = null;
+    }
+  });
+
+  it('[08e #39; S1a-9] the hub away: send buttons off with the line, on the page and in a dialog; typing goes on', async () => {
+    const api = fakeHub().api;
+    for (const away of [{ online: false }, { readsOk: false }]) {
+      await render(api, shell(KEEPER, away));
+      expect(m!.text()).toContain("Can't reach the hub. Save is off; what you typed stays here.");
+      setValue(field('count.BEEF'), '2');
+      expect(off('.inv__save')).toBe(true);
+      m!.click($('.inv__undo'));
+      expect($('[role="dialog"]')!.textContent).toContain("Can't reach the hub.");
+      expect(off('[role="dialog"] .btn--primary')).toBe(true);
+      press('Cancel', '[role="dialog"]');
+    }
+  });
+
+  it('[08e #39; S1a-9] a lost reply that turned the reads off: that form\'s Save stays on (the same command), the others are off; offline it is off too', async () => {
+    const hub = fakeHub({ receive: [lost, ok({ grn_id: 'G', lines: [] })] });
+    await render(hub.api);
+    press('Receive');
+    pick(0, 'BEEF');
+    setValue(field('qty.0'), '2');
+    press('Save');
+    await flush();
+    await render(hub.api, shell(KEEPER, { readsOk: false }));
+    expect($('.inv-ft')!.textContent).toContain('may not have gone through');
+    expect($('.inv-ft')!.textContent).not.toContain("Can't reach the hub");
+    expect(off('.inv-ft__s')).toBe(false);
+    await render(hub.api, shell(KEEPER, { online: false }));
+    expect(off('.inv-ft__s')).toBe(true);
+    await render(hub.api, shell(KEEPER, { readsOk: false }));
+    press('Save');
+    await flush();
+    expect(new Set(hub.ids('receive')).size).toBe(1);
+    setValue(field('count.BEEF'), '2');
+    expect(off('.inv__save')).toBe(true);
+  });
+
+  it('[08e #39; S1a-9] the day is read once more on `reconnect`, never when `readsOk` changes', async () => {
+    const hub = fakeHub();
+    await render(hub.api, shell(KEEPER, { readsOk: false }));
+    await render(hub.api, shell(KEEPER, { readsOk: true }));
+    expect(hub.sent('day')).toHaveLength(1);
+    act(() => listeners.forEach((f) => f({ kind: 'reconnect' })));
+    await flush();
+    expect(hub.sent('day')).toHaveLength(2);
+  });
+});
+
+describe('[08e #40] the closed sheet (S1a-10, S1a-11)', () => {
+  const bad = (id: string, over: Partial<DailySheetItem> = {}) => sheetItem({ stock_item_id: id, flag: 'unreliable', unreliable_reasons: ['coverage'], ...over });
+  async function closed(items: DailySheetItem[], sheet: HubResult<unknown> = ok({ ...sheetDetail(), sheet: { ...sheetDetail().sheet, business_day_id: closeResult().business_day_id, coverage_bp: 9_499 } })) {
+    const close = fakeCloseHub({ close: [ok({ ...closeResult(), items })], sheet: [sheet] });
+    const api = {
+      query: (path: string) => (path.startsWith('/queries/daily-sheet?') ? close.api.sheet('x') : close.api.sheets()),
+      command: (_t: string, p: never, o: { commandId: string }) => close.api.close(p, o.commandId),
+    };
+    await render(fakeHub({ day: [ok(dayView({ day_state: 'closed' }))] }).api, shell(MANAGER, { api }));
+    m!.click($('.inv__closeopen'));
+    m!.click($('.inv__closebtn'));
+    await flush();
+    return close;
+  }
+  const words = (id: string) => $(`[data-sheet-item="${id}"] .inv__words`)!.textContent;
+
+  it('[08e #40; S1a-10] the difference in words with its value; the first item is open, another opens on a tap', async () => {
+    await closed([
+      sheetItem({ variance_qty: 600, variance_value_minor: '96000' }),
+      sheetItem({ stock_item_id: 'BEEF', variance_qty: -600, variance_value_minor: '-96000', flag: 'under' }),
+      sheetItem({ stock_item_id: 'TP1', variance_qty: 0, variance_value_minor: '0', flag: 'ok' }),
+      sheetItem({ stock_item_id: 'X1', variance_qty: null, variance_bp: null, variance_value_minor: null, opening: null }),
+      sheetItem({ stock_item_id: 'X2', variance_qty: 2, stock_unit: 'piece', unit_cost_source: null, variance_value_minor: null }),
+    ]);
+    expect(['PAYE', 'BEEF', 'TP1', 'X1', 'X2'].map(words)).toEqual([
+      '0.6 kg more used than the recipes say, Rs 960',
+      '0.6 kg less used than the recipes say, Rs 960',
+      'Used exactly what the recipes say',
+      'No difference yet',
+      '2 pieces more used than the recipes say, no cost',
+    ]);
+    const open = () => $$('.inv-sr__d').map((x) => !x.hidden);
+    expect(open()).toEqual([true, false, false, false, false]);
+    m!.click($('[data-sheet-item="BEEF"] .inv__name'));
+    expect(open()).toEqual([true, true, false, false, false]);
+  });
+
+  it('[08e #40; S1a-11] a reason every row carries is said once; coverage rounded down from the detail; a row\'s own reason stays', async () => {
+    const close = await closed([bad('PAYE'), bad('BEEF', { unreliable_reasons: ['coverage', 'estimated', 'sales_after_count'], sold_after_count_qty: 100 })]);
+    expect(close.calls.filter((c) => c.m === 'sheet')).toHaveLength(1);
+    expect($$('[data-shared]').map((x) => x.textContent)).toEqual(['Recipes cover 94 % of sales. 95 % is needed. Add missing recipes and missing prices.']);
+    expect($('[data-sheet-item="PAYE"] .inv__flag')).toBeNull();
+    expect($$('[data-sheet-item="BEEF"] .inv__reason').map((x) => x.textContent)).toEqual(['Count estimated', '≈ 100 g Beef sold after the count — recount after service next time']);
+    expect($('.inv-bar__r')!.textContent).toBe('closed by Imran at 9:00 AM');
+  });
+
+  it('[08e #40; S1a-11] the detail not read: the text without the number; one row reliable, or one item: nothing is moved', async () => {
+    await closed([bad('PAYE'), bad('BEEF')], lost);
+    expect($('[data-shared]')!.textContent).toBe('Recipes cover too few of the sales. 95 % is needed. Add missing recipes and missing prices.');
+    expect($('.inv-bar__r')!.textContent).toBe('Sheet closed');
+    for (const items of [[bad('PAYE'), sheetItem({ stock_item_id: 'BEEF' })], [bad('PAYE')]]) {
+      m!.unmount();
+      m = null;
+      await closed(items);
+      expect($('[data-shared]')).toBeNull();
+      expect($('[data-sheet-item="PAYE"] .inv__reason')!.textContent).toBe('Some sales could not be costed');
+    }
+  });
+});
+
+// the rest of #41 (no old-kit class) reads the source files: apps/client/test/inventory-kit.test.ts (node env)
+describe('[08e #41] stock link, words (S1a-1, S1a-12, S1a-14)', () => {
+  it('[08e #41; S1a-12] Live stock only with manage-stock at branch scope, whatever else the person holds; also when the day cannot be read', async () => {
+    const shown = async (perms: Record<string, Resolution>, api = fakeHub().api) => {
+      m?.unmount();
+      m = null;
+      await render(api, shell(perms));
+      return $('.inv__stock') !== null;
+    };
+    expect(await shown(KEEPER)).toBe(false);
+    expect(await shown({ ...KEEPER, 'manage-stock': ALLOW })).toBe(true);
+    expect(await shown({ ...KEEPER, 'manage-stock': ALLOW, 'open-business-day': ALLOW })).toBe(true);
+    expect(await shown({ ...KEEPER, 'manage-stock': { grant: 'allowed', scope: 'own' } as unknown as Resolution })).toBe(false);
+    expect(await shown({ 'manage-stock': ALLOW }, fakeHub({ day: [lost] }).api)).toBe(true);
+  });
+
+  it('[08e #41; S1a-14; S1a-2] the English texts say "Prepared", never "cooked", and name no role; no word blames a person', () => {
+    const texts = Object.entries(en).filter(([k]) => k.startsWith('inventory.'));
+    expect(texts.length).toBeGreaterThan(150);
+    for (const [k, v] of texts) expect(v, k).not.toMatch(/cooked|manager|theft|stolen|steal/i);
+  });
+});
