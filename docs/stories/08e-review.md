@@ -227,3 +227,17 @@ What held: F-47's own case, a 10 kg theft after a late sale (`over`, 10 kg), F-0
 - T4-7 did not say whether the permission can need approval: allowed-only, as no approval flow exists.
 - R1 to R3: no rule names a dish, item or restaurant; no rule forces a workflow. Counting before "Start day" is advice; the other order is allowed and only marked.
 - T0-12 no longer needs `theoreticalUsage` twice, which 08 Dp-5 forbids.
+
+### 11c. Round 2: four fresh agents on the changed rules and the whole set
+
+| ID | Sev. | Rule | What was wrong with the round 1 text | Now |
+|---|---|---|---|---|
+| F-60 | MAJOR | T5-11 | The id was kept, not what was sent. 20 kg confirmed as large, answer lost, restart, "Try again" goes without the confirm: `400 command_id already used`, read as "not saved", typed again: false Rs 14,000 (run) | The exact payload is stored with the attempt |
+| F-61 | MAJOR | T5-11 | "Counts included" gave an old count a retry: 10 kg lost, 30 kg saved, 10 kg sent again and wins: false Rs 14,000 (run) | Counts keep nothing |
+| F-62 | MAJOR | T5-11 | The "Not confirmed" row was per person: the next person on the tablet sees nothing and enters the delivery again: Rs 14,000 | Rows per tablet; asked on the same kind and item |
+| F-63 | MAJOR | T0-12 | The older F-42 rule (`baseline` after an incomplete closing) hides everything while the cause lasts: a marinade with one spice mix without a recipe, 30 kg stolen on each of two days: no figure. Today's code shows Rs 21,000 (run) | A doubt that keeps the figures |
+| F-64 | MAJOR, low end | T0-12 | The kept time of a leftover recount was said only for late counts. Used for the earliest count too, or an honest day reads `under` Rs 3,500 and the next `over` Rs 3,500 (run; also today) | One definition of a count's time |
+| F-65 | MAJOR, low end | T0-9 | A branch that receives for weeks before its first count gets the lifetime average again (F-30): a Rs 600 shortage reads Rs 420, `ok` (run) | At the first day set ever, start at the last priced receipt |
+| F-66 | MINOR ×9 | several | Low opening below 0; "latest receipt" ambiguous after a correction; T3-4 and T3-5 without T0-9's starting point; `price-receipt` missing from the inventory permissions and not asked in a correction; `confirm_large_price` missing from T3-1; T0-14 against an older hub; no reminder before "Start day"; closing list with no screen after the day closes; missing tests (F-05, F-42, T1-6, T1-7) | Fixed in the rules named |
+
+The calculation fixes (F-63, F-64, the zero floor) were run on the prototype: 25 cases as expected, 340 of 345 existing tests, the other 5 are the same statement-count pins.
