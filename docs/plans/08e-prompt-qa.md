@@ -99,7 +99,8 @@ An answer that never comes ("lose the next answer"), for Receive, Transfer in an
 10. Two real, equal deliveries of 20 kg, the first answer lost: both are there at the end, 40 kg, not 20 and not 60.
 11. While the card waits: reload; sign out; another person signs in and taps "Try again"; turn the device's Chrome tab off and
     on. One entry each time.
-12. While the card waits, type a second Receive. Then settle the first, once saved and once refused: the second is still there.
+12. While a Receive waits: the Receive button brings you to the card, Waste opens and takes typing. Settle the first, once saved
+    and once refused: the refused form is back as it was, and the Waste you typed is still there.
 13. A very large quantity, "sure?" Yes, answer lost, reload, "Try again": one entry.
 14. Undo with a lost answer; Close sheet with a lost answer: "Try again" opens the sheet.
 15. Double tap and very fast taps on every Save and on "Try again".

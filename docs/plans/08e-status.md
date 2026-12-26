@@ -14,8 +14,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 | # | Needs | State | Proof |
 |---|---|---|---|
-| 1 | Spec READY | round 1 fixed (1 BLOCKER, 11 MAJOR, 8 MINOR); round 2 next | `docs/specs/08_Inventory_Costing_Spec_v1.4.5.md` Part D §8.4, 05a v1.0.16, 01b v1.23 |
-| 1a | Pictures approved by the owner | waiting | — |
+| 1 | Spec READY | done: round 1 (1 BLOCKER, 11 MAJOR, 8 MINOR) and round 2, the last (0 BLOCKER, 4 MAJOR, 4 MINOR), all fixed; READY when the pictures are approved | `docs/specs/08_Inventory_Costing_Spec_v1.4.5.md` Part D §8.4, 05a v1.0.16, 01b v1.23 |
+| 1a | Pictures approved by the owner | sent 2026-12-27, waiting for the owner's OK | — |
 | 2 – 6 | build, CI, QA, review, merge | — | |
 
 ## Phase 1: DONE list
