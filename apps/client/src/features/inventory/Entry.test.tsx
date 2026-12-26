@@ -594,6 +594,8 @@ describe('[08 #48] the day of a move (S1b-9, S1b-10)', () => {
     press('Count 9 Dec', '[data-refused]');
     await flush();
     expect($('.inv__day')!.textContent).toBe('Night count · 9 Dec · closed');
+    // QA P2-10: on a phone the card fills the screen: the item to count comes into view, ready to type
+    expect(document.activeElement?.getAttribute('name')).toBe('count.PAYE');
     setValue(field('count.PAYE'), '4');
     last = counted();
     m!.click($('.inv__save'));

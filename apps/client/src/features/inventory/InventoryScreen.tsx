@@ -824,7 +824,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
               onCount={() => {
                 leaveMove(true);
                 setClosePage(null);
-                void openDay(notice.day.id);
+                // the card's first item with no count: into view, ready to type (QA P2-10)
+                const items = noticeDay.k === 'ok' ? [...noticeDay.view.a_items, ...noticeDay.view.cooked_items] : [];
+                const next = notice.items.find((x) => items.some((i) => i.stock_item_id === x.id && !isCounted(i)));
+                void openDay(notice.day.id).then((ok) => ok && next !== undefined && setFocusItem(next.id));
               }}
               onOk={() => saveRefused(branchId, null)}
             />
