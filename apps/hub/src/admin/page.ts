@@ -1401,6 +1401,11 @@ function editView() {
   if (e.access === 'listed') form.appendChild(field('approve.people_label', tiles('edit_people', staff.map((p) => [p.staff_id, p.display_name]), (id) => e.staffIds.includes(id), (id) => { e.staffIds = toggle(e.staffIds, id); })));
   const offered = ctx.offered[d.device_type] || [];
   form.appendChild(field('approve.screens_label', tiles('edit_screens', offered.map((key) => [key, t(SCREEN_KEY[key])]), (key) => e.screens.includes(key), (key) => { e.screens = toggle(e.screens, key); if (!e.screens.includes('pass')) e.pointId = null; })));
+  if (e.screens.includes('inventory')) {
+    const note = banner('info', t('approve.inventory_note'));
+    note.name = 'edit_inventory_note';
+    form.appendChild(note);
+  }
   if (e.screens.includes('pass')) form.appendChild(field('approve.point_label', tiles('edit_point', points.map((p) => [p.point_id, p.name]), (id) => e.pointId === id, (id) => { e.pointId = id; })));
   const status = node('div');
   status.name = 'edit_status';

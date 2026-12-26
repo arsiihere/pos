@@ -883,6 +883,13 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     expect(pressed('edit_screens')).toEqual(['takeaway', 'cashier', 'manager']);
     // every screen the kiosk offers is a labelled tile (inventory included, HA-8)
     expect(page.find('edit_screens')!.children.map((el) => textOf(el))).not.toContain(EN['errors.unknown']);
+    // 08 #50 (S1b-3): the line stands under the screens while Inventory is ticked, and goes with the tick
+    const tap = () => page.click(page.find('edit_screens')!.children.find((el) => el.value === 'inventory')!);
+    expect(textOf(page.screen)).not.toContain(EN['approve.inventory_note']);
+    await tap();
+    expect(textOf(page.screen)).toContain(EN['approve.inventory_note']);
+    await tap();
+    expect(textOf(page.screen)).not.toContain(EN['approve.inventory_note']);
     await page.click(page.find('edit_access')!.children.find((el) => el.value === 'listed')!);
     await page.click(page.find('edit_people')!.children.find((el) => el.value === 'S_WAIT')!);
     await page.click(page.find('edit_save')!);

@@ -1275,7 +1275,9 @@ export const en = {
   'perm.record-waste': 'Record waste',
   'perm.count-inventory': 'Count inventory',
   'perm.close-daily-sheet': 'Close daily sheet',
-  'perm.reverse-inventory-entry': 'Undo own entries',
+  'perm.reverse-inventory-entry': 'Undo stock entries',
+  'roles.by_screen': 'Given by the Inventory screen',
+  'roles.by_screen_help': 'To give these, tick Inventory on the tablet, in Devices.',
   // ⚠️ Changed by 13 v1.0 (row B-1) / 12 v1.3 (row B-1)
   'perm.edit-customer': 'Edit customers',
   'perm.blacklist-customer': 'Blacklist customers',

@@ -2255,7 +2255,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'perm.record-waste': 'ضائع شدہ مال درج کرنا', // not in strings-table.md; Urdu to confirm
   'perm.count-inventory': 'انوینٹری گننا', // not in strings-table.md; Urdu to confirm
   'perm.close-daily-sheet': 'روزانہ شیٹ بند کرنا', // not in strings-table.md; Urdu to confirm
-  'perm.reverse-inventory-entry': 'اپنے اندراج واپس لینا', // not in strings-table.md; Urdu to confirm
+  'perm.reverse-inventory-entry': 'اسٹاک کی انٹری واپس کرنا', // not in strings-table.md; Urdu to confirm
+  'roles.by_screen': 'انوینٹری اسکرین سے ملتا ہے', // Urdu to confirm
+  'roles.by_screen_help': 'یہ حق دینے کے لیے ڈیوائسز میں ٹیبلٹ پر انوینٹری چنیں۔', // Urdu to confirm
   // ⚠️ Changed by 13 v1.0 (row B-1) / 12 v1.3 (row B-1)
   'perm.edit-customer': 'کسٹمر میں تبدیلی',
   'perm.blacklist-customer': 'کسٹمر کو بلیک لسٹ کرنا',

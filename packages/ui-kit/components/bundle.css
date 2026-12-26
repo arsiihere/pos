@@ -956,6 +956,10 @@ a.pos-btn, .pos-btn { text-decoration: none; }
 .pos-grant.is-error { background: var(--danger-tint); }
 .pos-grant.is-snapped { background: var(--warn-tint); }
 .pos-grant--stack { grid-template-columns: minmax(0, 1fr); }
+/* 08 v1.4.5 S1b-4: a right the device's screen gives: words, no control */
+.pos-grant--text { grid-template-columns: minmax(0, 1fr); }
+.pos-grant--text:has(.pos-grant__label) { grid-template-columns: minmax(0, 1fr) auto; }
+.pos-grant__by { margin: 0; font: 400 15px/22px var(--font-sans); color: var(--ink-muted); }
 .pos-grant--stack .pos-seg { width: 100%; }
 .pos-grant--stack .pos-seg__opt { flex: 1; padding-inline: var(--space-2); }
 
@@ -980,7 +984,7 @@ a.pos-btn, .pos-btn { text-decoration: none; }
 /* Support-number sheet */
 .pos-variants { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-6); align-items: start; }
 
-[lang="ur"] :is(.pos-list__cell, .pos-list__cell > small, .pos-can li > span:first-child, .pos-can li > small, .pos-disclosure > summary, .pos-grant__label, .pos-grant__label small, .pos-grant__sub, .pos-tree__count, .pos-hub, .pos-perbranch__row) { font-family: var(--font-urdu); line-height: 1.9; }
+[lang="ur"] :is(.pos-list__cell, .pos-list__cell > small, .pos-can li > span:first-child, .pos-can li > small, .pos-disclosure > summary, .pos-grant__label, .pos-grant__label small, .pos-grant__by, .pos-grant__sub, .pos-tree__count, .pos-hub, .pos-perbranch__row) { font-family: var(--font-urdu); line-height: 1.9; }
 .pos-list__cell { align-items: flex-start; }
 /* Phone: per-branch rows stack, banners put their buttons on their own line */
 .pos-appbar--phone ~ .pos-content .pos-perbranch__row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
