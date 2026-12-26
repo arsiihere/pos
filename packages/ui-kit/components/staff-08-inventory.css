@@ -86,7 +86,7 @@
 .inv-tog__b .ico { width: 16px; height: 16px; stroke-width: 3; }
 
 /* count rows */
-.inv-cr { display: grid; grid-template-columns: minmax(0, 1.25fr) 120px 108px 56px auto minmax(0, 1fr); gap: 0 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.inv-cr { display: grid; grid-template-columns: minmax(0, 1.25fr) 128px 108px 56px auto minmax(0, 1fr); gap: 0 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .inv-cr.is-read { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .inv__name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 48px; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 750; font-size: 18px; text-align: start; }
 .inv__name > span { overflow-wrap: anywhere; min-width: 0; }
@@ -99,6 +99,8 @@
 .inv-cr select.inp { padding-inline-end: 2px; }
 .inv-cr__u:is(span) { display: flex; align-items: center; }
 .inv-cr .inv__zero.inv__zero { justify-content: center; padding: 0; text-align: center; }
+/* "1,234.567 kg" and "1,250 pieces" are whole in it (QA P1-22) */
+.inv-cr .inv-cr__q.inp { padding-inline: 10px; }
 .inv .inv-cr__q::placeholder { color: var(--ink); opacity: 1; font-weight: 700; }
 .inv-cr__q.is-open { border-color: var(--warn-ink); background-color: var(--warn-bg); }
 .inv-cr__q.is-bad { border-color: var(--danger-ink); box-shadow: 0 0 0 3px color-mix(in oklab, var(--danger-ink) 20%, transparent); }
@@ -220,12 +222,12 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
 }
 @media (min-width: 601px) and (max-width: 860px), (min-width: 1000px) and (max-width: 1179px) and (orientation: landscape) {
   /* the state under the name: a narrow card has no sixth column */
-  .inv-cr:not(.is-read) { grid-template-columns: minmax(0, 1fr) 104px 108px 52px auto; }
+  .inv-cr:not(.is-read) { grid-template-columns: minmax(0, 1fr) 128px 108px 52px auto; }
   .inv-cr:not(.is-read) > .inv-cr__by { grid-column: 1 / -1; }
 }
 @media (min-width: 1000px) and (max-width: 1179px) and (orientation: landscape) {
   /* the count beside the entries: no room for a name before four boxes, so it has its own line as on a phone */
-  .inv-cr:not(.is-read) { grid-template-columns: 104px 108px 52px minmax(0, 1fr); }
+  .inv-cr:not(.is-read) { grid-template-columns: 128px 108px 52px minmax(0, 1fr); }
   .inv-cr:not(.is-read) > .inv__name { grid-column: 1 / -1; }
 }
 /* the rows of Receive and Transfer in: the name on its own line on a phone, and beside the entries on a small wide screen */
@@ -290,6 +292,8 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
 .pu[lang="ur"] :is(.inv, .inv-dlg) :is(button, p, li, small, .inv-fld__l, .inv-pill, .inv__counted, .inv-rh, .inv-bar__r, .inv__stock, .inv__words) { font-family: var(--font-urdu), var(--font-sans); line-height: 1.9; }
 .pu[lang="ur"] .inv .inp { line-height: 1.5; font-family: var(--font-sans), var(--font-urdu); }
 .pu[lang="ur"] .inv :is(.inv-hint, .inv-info) { line-height: 2.1; }
+/* a typed number stands as typed: a point or minus at its end has no direction of its own (QA P1-23) */
+.pu[lang="ur"] :is(.inv, .inv-dlg) input.inp:is([inputmode="decimal"], [inputmode="numeric"]):not(:placeholder-shown) { direction: ltr; text-align: right; }
 .pu[lang="ur"] .inv-cr__q::placeholder { unicode-bidi: plaintext; text-align: right; }
 .pu[lang="ur"] .inv__etext small { margin-top: 4px; }
 .pu[lang="ur"] .inv__fig b { align-self: flex-start; unicode-bidi: plaintext; }

@@ -102,6 +102,24 @@ async function layout(what: string, foot?: string): Promise<void> {
         if (el.offsetWidth > 0 && free.offsetWidth > el.offsetWidth + 1) out.push(`cut unit list ${el.name}: ${el.offsetWidth} of ${free.offsetWidth}`);
         free.remove();
       }
+      // QA P1-23: a typed number stands as typed (".5", "-1") in Urdu too, at the box's right edge
+      if (root.closest('[lang="ur"]') !== null) for (const el of root.querySelectorAll<HTMLInputElement>('input[inputmode]')) {
+        const box = getComputedStyle(el);
+        if (el.value !== '' && (box.direction !== 'ltr' || box.textAlign !== 'right')) out.push(`flips: ${el.name} ${box.direction} ${box.textAlign}`);
+      }
+      // QA P1-22: a saved count is whole in its box, its own and a four-digit one
+      const ink = document.createElement('canvas').getContext('2d')!;
+      const pieces = root.closest('[lang="ur"]') === null ? 'pieces' : 'عدد';
+      for (const el of root.querySelectorAll<HTMLInputElement>('.inv-cr__q')) {
+        const box = getComputedStyle(el);
+        const hint = getComputedStyle(el, '::placeholder');
+        ink.font = `${hint.fontWeight} ${hint.fontSize} ${hint.fontFamily}`;
+        const room = el.offsetWidth - [box.paddingLeft, box.paddingRight, box.borderLeftWidth, box.borderRightWidth].reduce((sum, x) => sum + parseFloat(x), 0);
+        if (el.offsetWidth > 0) for (const text of [el.placeholder, `1,250 ${pieces}`, '1,234.567 kg']) {
+          const wide = Math.ceil(ink.measureText(text).width);
+          if (wide > room) out.push(`cut count "${text}" in ${el.name}: ${wide} of ${room} px at ${hint.fontSize}`);
+        }
+      }
       if (root.matches('.inv-dlg')) for (const el of root.querySelectorAll<HTMLElement>('.dlg__body')) if (el.scrollWidth > el.clientWidth + 1) out.push(`the dialog scrolls sideways: ${el.scrollWidth} > ${el.clientWidth}`);
       for (const el of root.querySelectorAll<HTMLElement>('button, h1, h2, h3, p, b, small, span')) {
         const s = getComputedStyle(el);
