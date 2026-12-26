@@ -957,9 +957,10 @@ a.pos-btn, .pos-btn { text-decoration: none; }
 .pos-grant.is-snapped { background: var(--warn-tint); }
 .pos-grant--stack { grid-template-columns: minmax(0, 1fr); }
 /* 08 v1.4.5 S1b-4: a right the device's screen gives: words, no control */
-.pos-grant--text { grid-template-columns: minmax(0, 1fr); }
-.pos-grant--text:has(.pos-grant__label) { grid-template-columns: minmax(0, 1fr) auto; }
-.pos-grant__by { margin: 0; font: 400 15px/22px var(--font-sans); color: var(--ink-muted); }
+.pos-grant--given.pos-grant--stack { grid-template-columns: minmax(0, 1fr) auto; }
+.pos-grant__by { margin: 0; font: 400 17px/22px var(--font-sans); color: var(--ink); text-align: end; }
+.pos-grant--stack .pos-grant__by { font-size: 15px; }
+.pos-grant__by--help { grid-column: 1 / -1; text-align: start; }
 .pos-grant--stack .pos-seg { width: 100%; }
 .pos-grant--stack .pos-seg__opt { flex: 1; padding-inline: var(--space-2); }
 

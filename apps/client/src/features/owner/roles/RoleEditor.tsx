@@ -431,7 +431,7 @@ function Editor({
           <ul className="pos-grants">
             {CATALOGUE.filter((entry) => entry.group === group).map((entry) =>
               BY_SCREEN.includes(entry.key) ? (
-                <li key={entry.key} className="pos-grant pos-grant--text">
+                <li key={entry.key} className={`pos-grant pos-grant--given${phone ? ' pos-grant--stack' : ''}`}>
                   <div className="pos-grant__label">{t(`perm.${entry.key}`)}</div>
                   <span className="pos-grant__by">{t('roles.by_screen')}</span>
                 </li>
@@ -450,8 +450,8 @@ function Editor({
               ),
             )}
             {group === 'menu_stock' && (
-              <li className="pos-grant pos-grant--text">
-                <p className="pos-grant__by">{t('roles.by_screen_help')}</p>
+              <li className={`pos-grant${phone ? ' pos-grant--stack' : ''}`}>
+                <p className="pos-grant__by pos-grant__by--help">{t('roles.by_screen_help')}</p>
               </li>
             )}
           </ul>

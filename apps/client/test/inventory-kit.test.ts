@@ -12,3 +12,14 @@ describe('[08e #41; S1a-1] the Inventory screen\'s kit', () => {
     for (const f of files) expect(readFileSync(join(dir, f), 'utf8'), f).not.toMatch(/className="[^"]*\b(pos-|dv__)|components\/bundle|from '@pos\/ui-kit/);
   });
 });
+
+// 08 v1.4.5 §8.4 S1b-4, test #50, picture docs/design/08e/phase-2/11 (QA P2-05): in the roles editor the words of a right the
+// screen gives keep the row's own three columns, so they end where the switches above them end, in the names' size and colour.
+it('[08 #50; S1b-4] "Given by the Inventory screen" ends where the switches end, in the names\' size and colour', () => {
+  const css = readFileSync(join(__dirname, '../../../packages/ui-kit/components/bundle.css'), 'utf8').split('\n');
+  const rule = (sel: string) => css.find((l) => l.startsWith(`${sel} {`)) ?? '';
+  expect(rule('.pos-grant')).toContain('grid-template-columns: minmax(0, 1fr) 452px minmax(0, 1fr);');
+  expect(rule('.pos-grant--given')).toBe('');
+  expect(rule('.pos-grant__label')).toContain('17px/22px');
+  expect(rule('.pos-grant__by')).toContain('font: 400 17px/22px var(--font-sans); color: var(--ink); text-align: end;');
+});

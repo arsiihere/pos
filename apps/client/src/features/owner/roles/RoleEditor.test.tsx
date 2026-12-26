@@ -411,6 +411,7 @@ describe('[08 #50] roles editor: the five inventory permissions come from the In
     for (const r of rows.slice(at, at + 5)) expect(r.querySelector('button, select, input')).toBeNull();
     expect(label('reverse-inventory-entry')).toBe('Undo stock entries');
     expect(m.container.textContent).toContain('To give these, tick Inventory on the tablet, in Devices.');
+    expect(rows[at]!.className).toBe('pos-grant pos-grant--given'); // QA P2-05: the row's own columns (inventory-kit.test.ts)
   });
 
   it('[08 #50; S1b-4] a save sends the stored grants of the five back unchanged, and the summary does not count them', async () => {
