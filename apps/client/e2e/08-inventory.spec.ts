@@ -104,6 +104,17 @@ async function layout(what: string, foot?: string): Promise<void> {
   expect(bad, what).toEqual([]);
   if (foot !== undefined) await expect(page.locator(foot), `${what}: ${foot} in view`).toBeInViewport({ ratio: 0.95 });
 }
+/** S1a-3, S1a-7 (QA P1-02): the person's own wheel over the page reaches its end, and the head again (Playwright's own
+ *  scroll-to-tap also moves a box no person can scroll, so it proves nothing here) */
+async function wheel(what: string): Promise<void> {
+  const size = page.viewportSize()!;
+  const below = () => page.evaluate(() => Math.round([...document.querySelectorAll('.inv')].at(-1)!.getBoundingClientRect().bottom - window.innerHeight));
+  await page.mouse.move(size.width / 2, size.height * 0.6);
+  await page.mouse.wheel(0, 20_000);
+  await expect.poll(below, { message: `${what}: px of the page the wheel cannot reach`, timeout: 3_000 }).toBeLessThanOrEqual(1);
+  await page.mouse.wheel(0, -20_000);
+  await expect(page.locator('.inv-bar'), `${what}: back to the head`).toBeInViewport({ ratio: 0.95 });
+}
 async function shot(name: string): Promise<void> {
   const dir = process.env['INV_SHOTS'];
   if (dir === undefined) return;
@@ -124,6 +135,7 @@ async function everywhere(name: string, go: (lang: Lang) => Promise<void>, foot?
     for (const [size, v] of Object.entries(SIZES)) {
       await page.setViewportSize(v);
       await layout(`${name} ${size} ${lang}`, foot);
+      await wheel(`${name} ${size} ${lang}`);
       await shot(`${name}-${size}-${lang}`);
     }
   }
@@ -227,6 +239,13 @@ test('[08e #42] the next day: Close last night\'s sheet, the missing items are n
   page = s.page;
   await open('en');
   await everywhere('home-nextday', async () => {});
+  // QA P1-02: a page opened from the bottom of the list starts at its own top
+  await page.mouse.move(400, 600);
+  await page.mouse.wheel(0, 20_000);
+  await page.locator('.inv__showsheets').click();
+  await expect(page.locator('.inv-bar')).toBeInViewport({ ratio: 0.95 });
+  await page.locator('.inv-bar__back').click();
+  await expect(page.locator('.inv__count')).toBeVisible();
   await page.locator('.inv__closeopen').click();
   await expect(page.locator('.inv__missingnames')).toHaveText('Not counted yet: Chicken whole, Kebab mix.');
   await page.locator('.inv__countmissing').click();

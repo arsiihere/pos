@@ -865,19 +865,22 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
 
   return (
     <>
-      {formPage !== false ? formPage : closePage === null && main}
-      <CloseSection
-        view={v}
-        inventory={api}
-        page={form !== null ? 'hidden' : closePage}
-        onPage={setClosePage}
-        onHome={home}
-        onChanged={() => void read()}
-        onOpenDay={openDay}
-        onCount={canCount ? (id) => (setClosePage(null), setFocusItem(id)) : null}
-        busy={busyAt !== null}
-        onBusy={setCloseBusy}
-      />
+      {/* S1a-3, S1a-7 (QA P1-02): the one box that scrolls */}
+      <div className="inv-scroll">
+        {formPage !== false ? formPage : closePage === null && main}
+        <CloseSection
+          view={v}
+          inventory={api}
+          page={form !== null ? 'hidden' : closePage}
+          onPage={setClosePage}
+          onHome={home}
+          onChanged={() => void read()}
+          onOpenDay={openDay}
+          onCount={canCount ? (id) => (setClosePage(null), setFocusItem(id)) : null}
+          busy={busyAt !== null}
+          onBusy={setCloseBusy}
+        />
+      </div>
       {undo !== null && (
         <FormDialog
           title={t('inventory.action.undo')}
