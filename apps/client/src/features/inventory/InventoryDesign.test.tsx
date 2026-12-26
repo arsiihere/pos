@@ -759,6 +759,45 @@ describe('[08e #40] the closed sheet (S1a-10, S1a-11)', () => {
   });
 });
 
+describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
+  const NONE = refused(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: null });
+
+  it('[08e #44; S1a-15 D-4] with no day to show the Daily sheets open for the people who may see them; the list stays when a day opens', async () => {
+    const close = fakeCloseHub();
+    const api = { query: (path: string) => (path.startsWith('/queries/daily-sheet?') ? close.api.sheet('BD-2026-12-08') : close.api.sheets()) };
+    await render(fakeHub({ day: [NONE] }).api, shell(KEEPER, { api }));
+    expect(m!.text()).toContain('Start the day first');
+    expect($('.inv__sheets')).toBeNull();
+    for (const perms of [MANAGER, { 'view-reports': ALLOW }]) {
+      m!.unmount();
+      m = null;
+      const hub = fakeHub({ day: [NONE, ok(dayView())] });
+      await render(hub.api, shell(perms, { api }));
+      expect(m!.text()).toContain('Start the day first');
+      // no day: nothing to close
+      expect($('.inv__closecard')).toBeNull();
+      m!.click($('.inv__showsheets'));
+      await flush();
+      expect($$('.inv__sheet')).toHaveLength(14);
+      expect(m!.text()).not.toContain('Start the day first');
+      m!.click($('.inv__sheetbtn'));
+      await flush();
+      expect($('.inv__detail [data-sheet-item="PAYE"]')).not.toBeNull();
+      back();
+      act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type: 'BusinessDayOpened', payload: {} } } as never)));
+      await flush();
+      expect($$('.inv__sheet')).toHaveLength(14);
+      back();
+      expect($('.inv__count')).not.toBeNull();
+    }
+    // the hub away is not "no day": no sheet can be read either
+    m!.unmount();
+    m = null;
+    await render(fakeHub({ day: [lost] }).api, shell(MANAGER, { api }));
+    expect($('.inv__sheets')).toBeNull();
+  });
+});
+
 // the rest of #41 (no old-kit class) reads the source files: apps/client/test/inventory-kit.test.ts (node env)
 describe('[08e #41] stock link, words (S1a-1, S1a-12, S1a-14)', () => {
   it('[08e #41; S1a-12] Live stock only with manage-stock at branch scope, whatever else the person holds; also when the day cannot be read', async () => {

@@ -445,15 +445,25 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     );
   if (load.status === 'error') {
     const e = load.error;
-    const text =
-      e.kind === 'network' ? t('inventory.hub_down') : e.kind === 'api' && e.code === 'BUSINESS_DAY_NOT_FOUND' && e.details['business_day_id'] == null ? t('inventory.start_day') : errorText(e);
+    const none = e.kind === 'api' && e.code === 'BUSINESS_DAY_NOT_FOUND' && e.details['business_day_id'] == null;
+    const text = e.kind === 'network' ? t('inventory.hub_down') : none ? t('inventory.start_day') : errorText(e);
+    // S1a-15 D-4: with no day to show the past sheets still open; one that is open stays, whatever the next day read says
+    const sheets = closePage === 'list' || closePage === 'detail' ? closePage : null;
+    // the same places as below: the section keeps its list when a day opens meanwhile
     return (
-      <Page title={t('inventory.title')} right={stockLink}>
-        <div className="inv-pg inv-pg--one">
-          <StateLine tone="warn" text={text} />
-          <button type="button" className="btn btn--primary btn--lg" onClick={() => void read()}>
-            {t('inventory.retry')}
-          </button>
+      <>
+        <div className="inv-scroll" ref={scroller}>
+          {sheets === null && (
+            <Page title={t('inventory.title')} right={stockLink}>
+              <div className="inv-pg inv-pg--one">
+                <StateLine tone="warn" text={text} />
+                <button type="button" className="btn btn--primary btn--lg" onClick={() => void read()}>
+                  {t('inventory.retry')}
+                </button>
+              </div>
+            </Page>
+          )}
+          <CloseSection view={null} inventory={api} page={none || sheets !== null ? sheets : 'hidden'} onPage={setClosePage} onHome={home} onChanged={() => void read()} onOpenDay={openDay} onCount={null} />
         </div>
       </Page>
     );

@@ -250,12 +250,15 @@ function SheetItems({ items, sum, coverageBp, nameOf }: { items: readonly DailyS
   );
 }
 
+/** S1a-15 D-4: no day to show: nothing to close or count, only the past sheets */
+const NO_DAY: InventoryDayResponse = { business_day_id: '', business_date: '', day_state: 'closed', sheet: null, closable_day: null, required_frozen: false, no_longer_tracked: [], a_items: [], cooked_items: [], ignored_ticked: [], dropped: 0, my_entries: [] };
+
 /**
  * `onOpenDay`: the Inventory screen shows another day by its id (G-18 (a): last night's day, `closable_day`), so the
  * Close section is that day's.
  */
 export function CloseSection({
-  view: v,
+  view,
   inventory,
   page,
   onPage,
@@ -267,7 +270,8 @@ export function CloseSection({
   busy: otherBusy = false,
   onBusy = () => {},
 }: {
-  view: InventoryDayResponse;
+  /** null = the hub has no day to show */
+  view: InventoryDayResponse | null;
   inventory: Pick<InventoryApi, 'waste' | 'count'>;
   page: ClosePage | 'hidden';
   onPage: (p: ClosePage) => void;
@@ -286,14 +290,17 @@ export function CloseSection({
   const shell = useShell();
   const api = useMemo(() => given ?? closeApi(shell.api), [given, shell.api]);
   const perm = shell.permissions;
-  const canClose = perm.allowed('close-daily-sheet');
+  const v = view ?? NO_DAY;
+  const mayClose = perm.allowed('close-daily-sheet');
+  const canClose = mayClose && view !== null;
   // Dp-9 / §6.8: `close-daily-sheet` or `view-reports` (the hub also takes a view-reports `requires_approval`)
-  const canList = canClose || perm.allowed('view-reports') || perm.requiresApproval('view-reports');
+  const canList = mayClose || perm.allowed('view-reports') || perm.requiresApproval('view-reports');
   // Dp-4: the leftover is a cooked waste and a recount: their two keys too
   const canLeftover = canClose && perm.allowed('record-waste') && perm.allowed('count-inventory');
   const offset = shell.clock.utcOffsetMs;
   const dayId = v.business_day_id;
-  const key = closeDraftKey(draftKey(shell.meta.branchId, dayId, shell.me?.staff_id ?? ''));
+  const draftsAt = closeDraftKey(draftKey(shell.meta.branchId, dayId, shell.me?.staff_id ?? ''));
+  const key = view === null ? null : draftsAt;
 
   const [draft, setDraft] = useStoredDraft<CloseDraft>(key, EMPTY_CLOSE_DRAFT, loadCloseDraft, saveCloseDraft);
   const canSend = useCanSend();
@@ -353,22 +360,22 @@ export function CloseSection({
   const namesOf = (ids: unknown): string => (Array.isArray(ids) ? ids.map((x) => isolated(nameOf(String(x)))).join(', ') : '');
 
   /** S1a-9: this command's last send got no answer (its command_id is still kept) */
-  const lostOf = (cmd: string): boolean => Object.keys(loadPending(key)).some((k) => k.startsWith(`${cmd}:`));
+  const lostOf = (cmd: string): boolean => Object.keys(loadPending(draftsAt)).some((k) => k.startsWith(`${cmd}:`));
   const forget = (pk: string) => {
-    const p = loadPending(key);
+    const p = loadPending(draftsAt);
     if (p[pk] === undefined) return;
-    savePending(key, Object.fromEntries(Object.entries(p).filter(([k]) => k !== pk)));
+    savePending(draftsAt, Object.fromEntries(Object.entries(p).filter(([k]) => k !== pk)));
   };
   /**
    * One hub call (../InventoryScreen.tsx `send`): the command_id kept for this exact payload when its answer was lost,
    * else a new one, kept until a definite answer (2xx or a refusal); `keep`: the caller forgets it (Dp-4's pair).
    */
   async function send<T>(pk: string, call: (commandId: string) => Promise<HubResult<T>>, keep = false): Promise<HubResult<T>> {
-    const pending = loadPending(key);
+    const pending = loadPending(draftsAt);
     let commandId = pending[pk];
     if (commandId === undefined) {
       commandId = newUlid();
-      savePending(key, { ...pending, [pk]: commandId });
+      savePending(draftsAt, { ...pending, [pk]: commandId });
     }
     setBusyAt(pk.startsWith('close:') ? 'close' : 'leftover');
     onBusy(true);
@@ -610,7 +617,7 @@ export function CloseSection({
   const preview = leftover === null ? null : leftoverPreview(leftover);
   const unitOf = (id: string) => cookedOf(id)?.stock_unit ?? v.a_items.find((a) => a.stock_item_id === id)?.stock_unit ?? '';
 
-  const day = shortDate(v.business_date);
+  const day = view === null ? '' : shortDate(v.business_date);
   const headName = (x: { closed_by: string | null; closed_at: number }) =>
     x.closed_by === null ? fill(t('inventory.sheets.closed_at'), { time: timeText(x.closed_at, offset) }) : fillLine(t('inventory.sheets.closed_by'), { name: x.closed_by, time: timeText(x.closed_at, offset) });
 
