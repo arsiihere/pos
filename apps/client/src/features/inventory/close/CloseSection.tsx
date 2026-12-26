@@ -126,7 +126,7 @@ function Figure({ cls, label, value }: { cls: string; label: string; value: stri
   );
 }
 
-const FLAG_TONE = { over: 'danger', under: 'info', ok: 'ok', unreliable: 'warn' } as const;
+const FLAG_TONE = { over: 'danger', under: 'info', ok: 'ok', unreliable: 'mute' } as const;
 
 /** S1a-10: the hub's four counts of the sheet */
 function FlagTiles({ sum }: { sum: CloseDailySheetResult['flag_summary'] }) {

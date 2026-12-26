@@ -12,7 +12,7 @@ import { START_DAY_HREF } from '../staff/orders/order-screen/DayNotStarted';
 import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
 import { draftKey, EMPTY_DRAFT, keptKey, lastUnit, loadDraft, loadPending, rememberUnit, saveDraft, savePending, type CountDraft, type Draft, type Line, type MoveForm, type UndoForm } from './draft';
-import { Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Summary, Toggle, useCanSend, type PickItem } from './parts';
+import { Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar, type PickItem } from './parts';
 import { costLabel, costValue, entryParts, errorText, fillLine, firstUnit, parseQty, qtyText, unitLabel } from './qty';
 import { CloseSection, type ClosePage } from './close/CloseSection';
 import { DRAFT_CHANGED, useStoredDraft } from './use-stored-draft';
@@ -362,6 +362,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const [closePage, setClosePage] = useState<ClosePage>(null);
   // S1a-3: an earlier day opened from the open one: its head has "‹ Back to today"
   const [away, setAway] = useState(false);
+  const [scroller, clearOfBar] = useClearOfBar();
   const [focusItem, setFocusItem] = useState<string | null>(null);
   useEffect(() => {
     if (focusItem === null || closePage !== null) return;
@@ -370,6 +371,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     el?.scrollIntoView?.({ block: 'center' });
     el?.focus();
   }, [focusItem, closePage]);
+  // S1a-8 (QA P1-15, P1-17): the box a refused Save marked comes into view, clear of the buttons (its scroll margin: the CSS)
+  const refusedAt = formMsgNow !== null && formMsgNow.at !== null ? formMsgNow : null;
+  useEffect(() => {
+    if (refusedAt !== null || badRow !== null) document.querySelector(':is(.inv-dlg, .inv) :is([aria-invalid="true"], .inv-chips.is-bad)')?.scrollIntoView?.({ block: 'start' });
+  }, [refusedAt, badRow]);
 
   /**
    * G-18 (a) / Dp-21: open another day by its id (the hub's `closable_day`: last night's day, still without a sheet);
@@ -539,7 +545,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   async function submitUndo(f: UndoForm, confirm: Set<string>): Promise<void> {
     setFormMsg(null);
     const note = f.note.trim();
-    if (note === '') return refuse(f, { error: t('inventory.undo.note'), at: 'undo-note' });
+    if (note === '') return refuse(f, { error: t('inventory.undo.note_missing'), at: 'undo-note' });
     let replacement: InventoryReplacement | undefined;
     if (f.correct !== null) {
       const b = buildReplacement(f.correct, v, confirm);
@@ -823,7 +829,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
             </p>
           ))}
           {canCount && (
-            <div className="inv__savebar">
+            <div className="inv__savebar" onMouseDown={keepFocus}>
               {msg !== null && msg.at === 'count' && <StateLine tone={msg.error ? 'danger' : 'ok'} text={msg.text} />}
               {!canSendNow && !lostOf('count') && typed > 0 && <HubAway />}
               <SendButton
@@ -863,7 +869,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           <Fields busy={busy}>
             <MoveFields form={form} bad={undo === null ? badBox : null} view={v} notPacket={notPacket} defaultUnit={defaultUnit} onChange={(f) => setDraft((d) => ({ ...d, form: f }))} />
           </Fields>
-          <div className="inv-ft">
+          <div className="inv-ft" onMouseDown={keepFocus}>
             {formMsg !== null && undo === null && <StateLine tone="danger" text={formMsg} />}
             {!canSendNow && !formLost && <HubAway />}
             <div className="inv-ft__b">
@@ -901,7 +907,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   return (
     <>
       {/* S1a-3, S1a-7 (QA P1-02): the one box that scrolls */}
-      <div className="inv-scroll">
+      <div className="inv-scroll" ref={scroller} onFocus={clearOfBar} onInput={clearOfBar}>
         {formPage !== false ? formPage : closePage === null && main}
         <CloseSection
           view={v}
@@ -931,7 +937,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
             <Summary text={entryParts(undo.summary, names).text} names={names} />
           </p>
           <Field label={t('inventory.undo.note')}>
-            <input className="inp" name="undo-note" maxLength={200} value={undo.note} onChange={(e) => setDraft((d) => ({ ...d, undo: { ...undo, note: e.target.value } }))} />
+            <input className="inp" name="undo-note" aria-invalid={badBox === 'undo-note' || undefined} maxLength={200} value={undo.note} onChange={(e) => setDraft((d) => ({ ...d, undo: { ...undo, note: e.target.value } }))} />
           </Field>
           {undo.correct !== null ? (
             <>

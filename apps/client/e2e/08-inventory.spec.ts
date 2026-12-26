@@ -108,6 +108,19 @@ async function layout(what: string, foot?: string): Promise<void> {
         if (s.clipPath === 'none' && s.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) out.push(`cut: ${el.textContent}`);
         if (el.scrollWidth > el.clientWidth + 2 && s.display !== 'inline' && s.clipPath === 'none' && el.clientWidth > 0) out.push(`wider than its box: ${el.className} ${el.textContent?.slice(0, 40)}`);
       }
+      // QA P1-15, P1-16: no word is broken over two lines
+      const words = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n = words.nextNode(); n !== null; n = words.nextNode()) {
+        const at = n.parentElement!;
+        if (at.closest('select, .pu:not(.staff)') !== null || getComputedStyle(at).clipPath !== 'none') continue;
+        for (const m of n.textContent!.matchAll(/\S+/g)) {
+          const w = document.createRange();
+          w.setStart(n, m.index);
+          w.setEnd(n, m.index + m[0].length);
+          const b = [...w.getClientRects()].filter((x) => x.width > 0);
+          if (b.some((x) => x.top >= b[0]!.bottom - 2)) out.push(`broken word: ${m[0]} in ${at.parentElement!.className || at.className}, ${Math.round(at.getBoundingClientRect().width)} px`);
+        }
+      }
     }
     return out;
   });
@@ -234,6 +247,144 @@ test('[08e #42] every page at the three sizes, English and Urdu: Count, Receive,
     if ((await page.locator('.inv-form').count()) === 0) await button(key).click();
     await button('common.cancel').click();
   }
+});
+
+test('[08e #42; S1a-14; QA P1-15] Waste with an item picked: a long name whole, quantity and unit readable side by side; a missing reason comes into view', async () => {
+  const long = 'Chicken thigh boneless skinless frozen family pouch large';
+  useInventory(inventory({ [SX.paye]: long }));
+  for (const lang of ['en', 'ur'] as const) {
+    await page.setViewportSize(SIZES.tablet);
+    await open(lang);
+    await button('inventory.action.waste', lang).click();
+    await pick(0, 'thigh', long);
+    await page.locator('[name="qty.0"]').fill('12.75');
+    for (const [size, v] of Object.entries(SIZES)) {
+      await page.setViewportSize(v);
+      const what = `waste picked ${size} ${lang}`;
+      await layout(what, '.inv-ft__s');
+      const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
+      const [item, q, u] = [await box('.inv-form .inv-pick'), await box('[name="qty.0"]'), await box('[name="unit.0"]')];
+      expect(q.width, `${what}: the quantity box`).toBeGreaterThan(110);
+      expect(Math.abs(q.y - u.y), `${what}: the unit beside it`).toBeLessThan(2);
+      // QA P1-18: a name of the other direction starts at the page's edge on every line
+      const lines = await page.locator('.inv-form .inv-pick__on b').evaluate((b) => {
+        const r = document.createRange();
+        r.selectNodeContents(b);
+        const box = b.getBoundingClientRect();
+        return [...r.getClientRects()].map((x) => [Math.round(x.left - box.left), Math.round(box.right - x.right)]);
+      });
+      for (const [left, right] of lines) expect(lang === 'ur' ? right : left, `${what}: a line of the name from its edge`).toBeLessThan(8);
+      const edge = await page.locator('.inv-form .inv-pick__on').evaluate((x) => [x.querySelector('b')!.getBoundingClientRect().top - x.getBoundingClientRect().top, x.getBoundingClientRect().bottom - x.querySelector('b')!.getBoundingClientRect().bottom]);
+      for (const d of edge) expect(d, `${what}: the name clear of its box`).toBeGreaterThan(5);
+      if (size === 'phone') {
+        expect(item.y + item.height, `${what}: the item on its own line`).toBeLessThanOrEqual(q.y);
+        expect(Math.abs(q.width - u.width), `${what}: two halves`).toBeLessThan(2);
+      }
+      await shot(`waste-picked-${size}-${lang}`);
+      await page.locator('.inv-ft__s').click();
+      await expect(page.locator('.inv-ft .inv__msg')).toHaveText(tr(lang, 'inventory.f.reason_missing'));
+      await expect
+        .poll(() => page.evaluate(() => document.querySelector('.inv-chips.is-bad')!.getBoundingClientRect().bottom - document.querySelector('.inv-ft')!.getBoundingClientRect().top), { message: `${what}: the reasons above the buttons` })
+        .toBeLessThanOrEqual(0);
+      await shot(`waste-reason-${size}-${lang}`);
+    }
+    await page.setViewportSize(SIZES.tablet);
+    await button('common.cancel', lang).click();
+  }
+  useInventory(inventory());
+  await open('en');
+});
+
+test('[08e #42; S1a-4; QA P1-17] the box in use stands clear of the buttons that stay in view: Receive with many items, Transfer in, the count', async () => {
+  /** px of the box in use, or of its search with the results, under the bar (or over the top of the page) */
+  const hidden = () =>
+    page.evaluate(() => {
+      const el = document.activeElement!;
+      const use = (el.closest('.inv-pick') ?? el).getBoundingClientRect();
+      const bar = [...document.querySelectorAll('.inv-ft, .inv__savebar')].find((b) => b.parentElement!.contains(el))!.getBoundingClientRect();
+      const top = document.querySelector('.inv-scroll')!.getBoundingClientRect().top;
+      return Math.round(Math.max(use.bottom - bar.top, top - el.getBoundingClientRect().top));
+    });
+  /** px of the box a refused Save marked, under the bar or over the top */
+  const marked = () =>
+    page.evaluate(() => {
+      const box = document.querySelector('.inv input[aria-invalid="true"]');
+      if (box === null) return 999;
+      const bar = document.querySelector('.inv-ft, .inv__savebar')!.getBoundingClientRect();
+      return Math.round(Math.max(box.getBoundingClientRect().bottom - bar.top, document.querySelector('.inv-scroll')!.getBoundingClientRect().top - box.getBoundingClientRect().top));
+    });
+  /** as a person: a tap gives the focus, the keys type; Playwright's own fill would scroll the box into view */
+  const type = async (name: string, text: string, what: string) => {
+    await page.locator(`[name="${name}"]`).evaluate((x) => (x as HTMLElement).focus());
+    await page.keyboard.type(text);
+    await expect.poll(hidden, { message: `${what}: px of ${name} hidden`, timeout: 2_000 }).toBeLessThanOrEqual(0);
+  };
+  const items = [['beef', 'Beef mince'], ['chick', 'Chicken whole'], ['ghe', 'Ghee'], ['egg', 'Eggs']] as const;
+  for (const [size, v] of Object.entries(SIZES)) {
+    await page.setViewportSize(SIZES.tablet);
+    await open('en');
+    await page.setViewportSize(v);
+    for (const id of [SX.beef, SX.ghee, SX.paye, SX.anday, SX.packet, SX.payeCooked]) await type(`count.${id}`, '1', `count ${size}`);
+    for (const id of [SX.beef, SX.ghee, SX.paye, SX.anday, SX.packet, SX.payeCooked]) await count(id).fill('');
+    await count(SX.beef).fill('abc');
+    await type(`count.${SX.payeCooked}`, '1', `count ${size}`);
+    await page.locator('.inv__save').click();
+    await expect.poll(marked, { message: `count ${size}: px of the marked box hidden`, timeout: 2_000 }).toBeLessThanOrEqual(0);
+    await count(SX.beef).fill('');
+    await count(SX.payeCooked).fill('');
+    await button('inventory.action.receive').click();
+    for (const [i, [text, name]] of items.entries()) {
+      await type(`search.${i}`, text, `receive ${size}`);
+      await page.locator(`[data-picker="${i}"] [data-pick]`, { hasText: name }).evaluate((b) => (b as HTMLElement).click());
+      await type(`qty.${i}`, '24', `receive ${size}`);
+      await type(`price.${i}`, '100', `receive ${size}`);
+    }
+    await type('search.4', 'spice', `receive ${size}`);
+    // the remove button stands in the name's line (picture 1-receive-phone)
+    const off = await page.locator('.inv-rl .inv-rr:not(.is-new)').evaluateAll((rows) =>
+      rows.map((x) => {
+        const [n, b] = [x.querySelector('.inv-pick__on')!.getBoundingClientRect(), x.querySelector('.inv-rr__x')!.getBoundingClientRect()];
+        return Math.round(Math.abs((n.top + n.bottom - b.top - b.bottom) / 2));
+      }),
+    );
+    for (const d of off) expect(d, `receive ${size}: the remove button beside the name`).toBeLessThan(6);
+    await shot(`receive-in-use-${size}-en`);
+    await type('qty.0', 'abc', `receive ${size}`);
+    await type('search.4', ' ', `receive ${size}`); // far from the bad box
+    await page.locator('.inv-ft__s').click();
+    await expect.poll(marked, { message: `receive ${size}: px of the marked box hidden`, timeout: 2_000 }).toBeLessThanOrEqual(0);
+    await shot(`receive-refused-${size}-en`);
+    await button('common.cancel').click();
+    await expect(page.locator('.inv-form'), `${size}: Cancel closes the form`).toHaveCount(0);
+  }
+  await page.setViewportSize(SIZES.tablet);
+});
+
+test('[08e #42; S1a-4, S1a-8] with the phone\'s keyboard up one tap on Save or Cancel works: the tabs that come back do not take it', async () => {
+  await page.setViewportSize(SIZES.tablet);
+  await open('en');
+  await page.setViewportSize(SIZES.phone);
+  /** the keyboard: a text field has the focus and the window is shorter (02b DN-B85) */
+  const keyboard = async (box: string) => {
+    await page.locator(box).evaluate((x) => (x as HTMLElement).focus());
+    await page.setViewportSize({ width: SIZES.phone.width, height: 520 });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  };
+  await button('inventory.action.waste').click();
+  await keyboard('[name="search.0"]');
+  await page.locator('.inv-ft__s').click();
+  await expect(page.locator('.inv-ft .inv__msg')).toBeVisible();
+  await page.setViewportSize(SIZES.phone);
+  await keyboard('[name="search.0"]');
+  await page.locator('.inv-ft__c').click();
+  await expect(page.locator('.inv-form')).toHaveCount(0);
+  await page.setViewportSize(SIZES.phone);
+  await count(SX.packet).fill('zz');
+  await keyboard(`[name="count.${SX.packet}"]`);
+  await page.locator('.inv__save').click();
+  await expect(page.locator('.inv__savebar .inv__msg')).toBeVisible();
+  await count(SX.packet).fill('');
+  await page.setViewportSize(SIZES.tablet);
 });
 
 test('[08e #42] the Undo dialog on a short screen (1000 × 528): Save stays in view, with the correction open', async () => {
@@ -422,9 +573,27 @@ test('[08e #42] the second sheet reads as a table and as cards, English and Urdu
   await openNextSheetDay(kit);
   useInventory(inventory());
   await everywhere('list', () => page.locator('.inv__showsheets').click());
+  // QA P1-16: the arrow stands beside the row's words, not on a line under them
+  await open('ur');
+  await page.locator('.inv__showsheets').click();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(page.locator('.inv__sheetbtn').first()).toBeVisible();
+  await layout('list 360 ur');
+  const row = await page.locator('.inv__sheetbtn').first().evaluate((b) => [b.querySelector(':scope > .ico')!.getBoundingClientRect().bottom, b.querySelector('.inv__summary')!.getBoundingClientRect().bottom]);
+  expect(row[0]!, 'the arrow').toBeLessThan(row[1]!);
+  await page.setViewportSize(SIZES.tablet);
   await everywhere('sheet', async () => {
     await page.locator('.inv__showsheets').click();
     await page.locator('.inv__sheetbtn').first().click();
     await expect(page.locator('.inv-sheet')).toBeVisible();
   });
+  for (const lang of ['ur', 'en'] as const) {
+    await open(lang);
+    await page.locator('.inv__showsheets').click();
+    await page.locator('.inv__sheetbtn').first().click();
+    await page.setViewportSize({ width: 360, height: 740 });
+    await expect(page.locator('.inv-sheet')).toBeVisible();
+    await layout(`sheet 360 ${lang}`);
+    await page.setViewportSize(SIZES.tablet);
+  }
 });

@@ -218,6 +218,18 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
     expect(hub.calls.filter((c) => c.m === 'receive')).toEqual([]);
   });
 
+  it('[08e #38; S1a-8; QA P1-18] Undo without its reason: the line says what to do and the box is marked, until it is typed', async () => {
+    await render(fakeHub().api);
+    m!.click($('.inv__undo'));
+    m!.click(document.querySelector('.inv-dlg .btn--primary'));
+    await flush();
+    expect(document.querySelector('.inv-dlg .inv__msg, .inv-dlg .msg.c-danger')!.textContent).toBe('Write why');
+    expect(field('undo-note')!.getAttribute('aria-invalid')).toBe('true');
+    setValue(field('undo-note'), 'typed wrong');
+    expect(document.querySelector('.inv-dlg .msg.c-danger')).toBeNull();
+    expect(field('undo-note')!.getAttribute('aria-invalid')).toBeNull();
+  });
+
   it('[08e #38; S1a-4; S1a-8; QA P1-04, P1-06] text in the search not picked marks the search, picking clears the line; missing pieces mark their box', async () => {
     await render(fakeHub().api);
     press('Receive');
@@ -260,9 +272,9 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
     // Undo with the correction
     m!.click($('.inv__undo'));
     press('Undo', '[role="dialog"]');
-    expect($('.inv-dlg__f')!.textContent).toContain('Why (required)');
+    expect($('.inv-dlg__f')!.textContent).toContain('Write why');
     setValue(field('undo-note'), 'typed wrong');
-    expect($('.inv-dlg__f')!.textContent).not.toContain('Why (required)');
+    expect($('.inv-dlg__f')!.textContent).not.toContain('Write why');
     press(en['inventory.undo.correct'], '[role="dialog"]');
     pick(0, 'BEEF');
     setValue(field('qty.0'), 'abc');
@@ -473,6 +485,13 @@ describe('[08e #40] the closed sheet (S1a-10, S1a-11)', () => {
     expect(open()).toEqual([true, false, false, false, false]);
     m!.click($('[data-sheet-item="BEEF"] .inv__name'));
     expect(open()).toEqual([true, true, false, false, false]);
+  });
+
+  it('[08e #40; S1a-10; QA P1-16] "Unreliable" is no warning: its chip and tile are neutral, as in the picture', async () => {
+    await closed([bad('PAYE'), sheetItem({ stock_item_id: 'BEEF', flag: 'over' })]);
+    expect($('[data-sheet-item="PAYE"] .inv__flag')!.className).toBe('st inv__flag c-mute');
+    expect($('[data-tile="unreliable"]')!.className).toBe('inv__tile c-mute');
+    expect($('[data-sheet-item="BEEF"] .inv__flag')!.className).toBe('st inv__flag c-danger');
   });
 
   it('[08e #40; S1a-11] a reason every row carries is said once; coverage rounded down from the detail; a row\'s own reason stays', async () => {

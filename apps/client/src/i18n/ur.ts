@@ -3645,6 +3645,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.saved': 'محفوظ ہو گیا', // not in strings-table.md; Urdu to confirm
   'inventory.saved_open_day': 'کھلے دن پر محفوظ ہو گیا', // not in strings-table.md; Urdu to confirm
   'inventory.my_entries': 'آج کے اندراج', // not in strings-table.md; Urdu to confirm
+  'inventory.undo.note_missing': 'وجہ لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.undo.note': 'کیوں (ضروری)', // not in strings-table.md; Urdu to confirm
   'inventory.undo.correct': 'درست مقدار درج کریں', // not in strings-table.md; Urdu to confirm
   'inventory.undo.confirm': 'واپس لیں', // not in strings-table.md; Urdu to confirm

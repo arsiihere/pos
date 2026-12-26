@@ -6159,6 +6159,7 @@ export const en = {
   'inventory.saved': 'Saved',
   'inventory.saved_open_day': 'Saved on the open day',
   'inventory.my_entries': 'Today\'s entries',
+  'inventory.undo.note_missing': 'Write why',
   'inventory.undo.note': 'Why (required)',
   'inventory.undo.correct': 'Enter the correct amount',
   'inventory.undo.confirm': 'Undo',

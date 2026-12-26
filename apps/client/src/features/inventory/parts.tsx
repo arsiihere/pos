@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { CloseX, Dialog, Ico, Msg } from '../alerts/ui';
@@ -99,6 +99,39 @@ export function Page({ title, onBack, backLabel = t('inventory.title'), busy = f
 export function Summary({ text, names }: { text: string; names: readonly string[] }) {
   return <>{summaryBits(text, names).map((b, i) => (i % 4 === 1 || i % 4 === 3 ? <bdi key={i}>{b}</bdi> : b))}</>;
 }
+
+/**
+ * S1a-4 (QA P1-17): Cancel and Save stay in view over the page's end, so the browser's own scroll to a focused box can
+ * leave it under them. On a focus, a key or a new window size (the keyboard) the page moves until the box in use, and a
+ * search with its results, stand above that bar; never on the person's own scroll.
+ */
+export function useClearOfBar(): [RefObject<HTMLDivElement | null>, () => void] {
+  const page = useRef<HTMLDivElement>(null);
+  const clear = useCallback(() => {
+    requestAnimationFrame(() => {
+      const root = page.current;
+      const el = document.activeElement;
+      if (root === null || el === null || !root.contains(el)) return;
+      const bar = [...root.querySelectorAll('.inv-ft, .inv__savebar')].find((b) => !b.contains(el) && b.parentElement!.contains(el));
+      if (bar === undefined) return;
+      const over = (el.closest('.inv-pick') ?? el).getBoundingClientRect().bottom + 12 - bar.getBoundingClientRect().top;
+      // a long list of results ends under the bar rather than push its own search out at the top
+      const room = el.getBoundingClientRect().top - root.getBoundingClientRect().top - 12;
+      if (over > 0) root.scrollTop += Math.min(over, Math.max(room, 0));
+    });
+  }, []);
+  useEffect(() => {
+    window.addEventListener('resize', clear);
+    return () => window.removeEventListener('resize', clear);
+  }, [clear]);
+  return [page, clear];
+}
+
+/**
+ * A tap on the bar's buttons leaves the focus in the typed box: when the box loses it, the phone's tabs come back
+ * (02b DN-B85), the bar jumps up between the press and the release, and a tab gets the tap.
+ */
+export const keepFocus = (e: MouseEvent): void => e.preventDefault();
 
 /** S1a-4: the form's fields are off while its send runs */
 export function Fields({ busy, children }: { busy: boolean; children: ReactNode }) {
