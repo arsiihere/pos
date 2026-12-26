@@ -24,8 +24,9 @@ const MAX_SEQ = '9223372036854775807';
 
 /**
  * 1. Dp-11 day row (the Part C §6.5 pattern): the day's `BusinessDayOpened` by `event_id`; without an id §6.6's
- * default "the open day, else the latest closed day without sheet" = the latest opened day with no `daily_sheets` row
- * (an open day never has one). `latest` = no later open; `closed` = an EXISTS `BusinessDayClosed` before the next open.
+ * default "the open day, else the latest closed day with no sheet of its own and none on a later day" = the latest
+ * opened day with no `daily_sheets` row at or after its `day_seq` (08 v1.4.4, QA P1-32; an open day never has one).
+ * `latest` = no later open; `closed` = an EXISTS `BusinessDayClosed` before the next open.
  * G-18 (a), in the same statement: `p` = the previous opened day (before `d`; when `d` is open it is the latest closed
  * day), kept only when it was closed before `d` opened and no sheet is at or after its `day_seq` (its own, or a later
  * day's) → `closable_id` / `closable_date`; the handler shows it only when `d` is open.
@@ -39,8 +40,9 @@ WITH d AS (
     FROM events o
    WHERE o.stream_type = 'hub' AND o.event_type = 'BusinessDayOpened'
      AND o.event_id = COALESCE(:business_day_id,
-           (SELECT l.event_id FROM events l LEFT JOIN daily_sheets ls ON ls.business_day_id = l.event_id
-             WHERE l.stream_type = 'hub' AND l.event_type = 'BusinessDayOpened' AND ls.business_day_id IS NULL
+           (SELECT l.event_id FROM events l
+             WHERE l.stream_type = 'hub' AND l.event_type = 'BusinessDayOpened'
+               AND NOT EXISTS (SELECT 1 FROM daily_sheets ls WHERE ls.day_seq >= l.seq)
              ORDER BY l.seq DESC LIMIT 1))),
 p AS (
   SELECT o.event_id, json_extract(o.payload, '$.business_date') AS business_date, o.seq

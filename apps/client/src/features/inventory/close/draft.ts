@@ -23,10 +23,12 @@ export interface Leftover {
 
 export interface CloseDraft {
   leftover: Leftover | null;
+  /** ⚠️ 08 v1.4.4 S1a-4: the prompts Back left behind, by item */
+  kept: Record<string, Leftover>;
   confirmAfter: boolean;
 }
 
-export const EMPTY_CLOSE_DRAFT: CloseDraft = { leftover: null, confirmAfter: false };
+export const EMPTY_CLOSE_DRAFT: CloseDraft = { leftover: null, kept: {}, confirmAfter: false };
 
 /** beside the Inventory screen's draft key (../draft.ts draftKey) */
 export const closeDraftKey = (inventoryDraftKey: string): string => `${inventoryDraftKey}.close`;
@@ -37,7 +39,7 @@ export function loadCloseDraft(key: string): CloseDraft {
     if (raw === null) return EMPTY_CLOSE_DRAFT;
     const v = JSON.parse(raw) as Partial<CloseDraft> | null;
     if (v === null || typeof v !== 'object') return EMPTY_CLOSE_DRAFT;
-    return { leftover: v.leftover !== null && typeof v.leftover === 'object' ? v.leftover : null, confirmAfter: v.confirmAfter === true };
+    return { leftover: v.leftover !== null && typeof v.leftover === 'object' ? v.leftover : null, kept: v.kept !== null && typeof v.kept === 'object' ? v.kept : {}, confirmAfter: v.confirmAfter === true };
   } catch {
     return EMPTY_CLOSE_DRAFT;
   }
@@ -45,7 +47,7 @@ export function loadCloseDraft(key: string): CloseDraft {
 
 export function saveCloseDraft(key: string, d: CloseDraft): void {
   try {
-    if (d.leftover === null && !d.confirmAfter) window.localStorage.removeItem(key);
+    if (d.leftover === null && Object.keys(d.kept).length === 0 && !d.confirmAfter) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, JSON.stringify(d));
   } catch {
     /* private window or a full store: the values stay on screen only */

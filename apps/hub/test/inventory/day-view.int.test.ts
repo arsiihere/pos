@@ -251,7 +251,7 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
     expect(d.my_entries.map((e) => [e.type, e.summary, e.reversible])).toEqual([['GoodsReceived', `Store keeper: ${SX.beef} 2000 g`, false]]);
   });
 
-  it('[08d #15] the default when no day is open = the latest closed day without a sheet; reversible false after a later sheet', async () => {
+  it('[08d #15] the open day by default with a closed day before it; that day by its id; reversible false after a later sheet', async () => {
     const k = await start();
     ok(await receive(k.storeKeeper, [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 2 }]));
     const { closed: d1 } = await nextSheetDay(k);
@@ -263,12 +263,37 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
     expect(old.my_entries.map((e) => [e.type, e.reversible])).toEqual([['GoodsReceived', true]]);
     const d2 = await closeSheetDay(k);
     appendSheet(k.hub, d2);
-    // D+1 closed WITH a sheet, D closed without → D (the latest closed day without a sheet)
-    const dflt = await view(k.storeKeeper);
-    expect(dflt.business_day_id).toBe(d1.business_day_id);
-    expect(dflt.day_state).toBe('closed');
+    // D+1 closed WITH a sheet, D closed without → no default (08 v1.4.4 §6.6, #43); D by its id
+    const later = await view(k.storeKeeper, d1.business_day_id);
+    expect(later.business_day_id).toBe(d1.business_day_id);
+    expect(later.day_state).toBe('closed');
     // S19 / S14: a later day has a sheet → the entry can no longer be reversed (later_sheet)
-    expect(dflt.my_entries.map((e) => [e.type, e.reversible])).toEqual([['GoodsReceived', false]]);
+    expect(later.my_entries.map((e) => [e.type, e.reversible])).toEqual([['GoodsReceived', false]]);
+  });
+
+  it('[08e #43; §6.6, S14; QA P1-32] the default skips a day that a later sheet has passed: D−1 closed with no sheet, D closed with one, no day open → 404 null, 1 statement', async () => {
+    const k = await start();
+    const { closed: d1 } = await nextSheetDay(k);
+    const d2 = await closeSheetDay(k);
+    // both closed, no sheet yet → the latest closed day
+    expect((await view(k.storeKeeper)).business_day_id).toBe(d2.business_day_id);
+    appendSheet(k.hub, d2);
+    const none = await dayView(k.storeKeeper);
+    expect([none.status, none.error?.code, none.error?.details]).toEqual([404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: null }]);
+    expect(none.statements).toBe(1);
+    // asked for by its id: answered as before
+    expect(await view(k.storeKeeper, d1.business_day_id)).toMatchObject({ business_day_id: d1.business_day_id, day_state: 'closed', sheet: null });
+    // a day open → that day, whatever sheets there are
+    await openNextSheetDay(k);
+    expect(await view(k.storeKeeper)).toMatchObject({ business_day_id: k.business_day_id, day_state: 'open' });
+  });
+
+  it('[08e #43; §6.6, S14; QA P1-32] D−1 closed with its sheet, D closed with none, no day open → D', async () => {
+    const k = await start();
+    const { closed: d1 } = await nextSheetDay(k);
+    appendSheet(k.hub, d1);
+    const d2 = await closeSheetDay(k);
+    expect(await view(k.storeKeeper)).toMatchObject({ business_day_id: d2.business_day_id, day_state: 'closed', sheet: null });
   });
 
   it('[08d #15] a sheeted day: the sheet row, reversible false (Dp-7 has_sheet); G-11 no countable day → 404 business_day_id null', async () => {
