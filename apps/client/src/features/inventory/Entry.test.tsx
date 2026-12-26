@@ -703,6 +703,21 @@ describe('[08 #48] the day of a move (S1b-9, S1b-10)', () => {
   });
   let asked = 0;
 
+  it('[08 #48; S1b-10] counted meanwhile on another tablet: the page reads that day, and the card gives way to the advice, also after "Back to today" (QA P2-12)', async () => {
+    window.localStorage.setItem('pos.inventory.refused.B1', JSON.stringify({ command_id: 'E', cmd: 'receive', day: { id: DAY_ID, date: '2026-12-09' }, closed: false, staff_id: 'S-BILAL', name: 'Bilal', at: NOW, items: [{ id: 'PAYE', name: 'Paye', qty: '2 kg' }] }));
+    let last = dayView({ day_state: 'closed' });
+    await render({ ...fakeHub().api, ...days(() => nextDay(), { [DAY_ID]: () => last }) });
+    await flush();
+    expect(no()).toContain('Count last night first.');
+    last = counted(); // on another tablet
+    press('Count 9 Dec', '[data-refused]');
+    await flush();
+    expect(no()).toContain("Enter it today only if it was not in last night's count.");
+    press('Back to today');
+    await flush();
+    expect(no()).toContain("Enter it today only if it was not in last night's count.");
+  });
+
   it('[08 #48; S1b-10] opening the earlier day shows its count, not the move form left open there', async () => {
     const line = { stock_item_id: 'BEEF', unit: 'kg', qty: '2', pieces: '', price: '' };
     const at = `pos.inventory.draft.B1.${DAY_ID}.S-BILAL`;

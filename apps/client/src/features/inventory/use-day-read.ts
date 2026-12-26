@@ -6,7 +6,7 @@ import type { DayRead } from './EntryCard';
 const LOADING: DayRead = { k: 'loading' };
 
 /** 08 v1.4.5 S1b-8 – S1b-10: one day of its own beside the shown one, read when `id` or `tick` changes; null = none. */
-export function useDayRead(api: InventoryApi, id: string | null, tick: number, onRead: (v: InventoryDayResponse) => void): DayRead {
+export function useDayRead(api: InventoryApi, id: string | null, tick: number, onRead: (v: InventoryDayResponse) => void, shown: InventoryDayResponse | null): DayRead {
   const [got, setGot] = useState<{ id: string | null; r: DayRead }>({ id: null, r: LOADING });
   const told = useRef(onRead);
   told.current = onRead;
@@ -22,5 +22,9 @@ export function useDayRead(api: InventoryApi, id: string | null, tick: number, o
       on = false;
     };
   }, [api, id, tick]);
+  // the page read the same day since: what it shows is newer (QA P2-12), no read more
+  useEffect(() => {
+    if (id !== null && shown?.business_day_id === id) setGot((g) => (g.id === id ? { id, r: { k: 'ok', view: shown } } : g));
+  }, [id, shown]);
   return got.id === id ? got.r : LOADING;
 }

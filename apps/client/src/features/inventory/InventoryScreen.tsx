@@ -571,11 +571,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     learn(x.business_day_id, { ok: true, data: x });
     if (x.business_day_id === dayId.current) setLoad({ status: 'ready', view: x });
   };
-  const waitingDay = useDayRead(api, waiting === null ? null : entryDay(waiting).id, entryTick, seen);
-  const noticeDay = useDayRead(api, notice === null ? null : notice.day.id, noticeTick, seen);
+  const waitingDay = useDayRead(api, waiting === null ? null : entryDay(waiting).id, entryTick, seen, null); // its list is "checked" by its own read only
+  const noticeDay = useDayRead(api, notice === null ? null : notice.day.id, noticeTick, seen, view);
   const formDay: FormDay | null = draft.form === null ? null : draft.form.day === undefined ? (view === null ? null : { id: view.business_day_id, date: view.business_date }) : draft.form.day;
   const formOver = formDay !== null && openId !== null && openId !== formDay.id;
-  const formOverDay = useDayRead(api, formOver ? formDay.id : null, noticeTick, seen);
+  const formOverDay = useDayRead(api, formOver ? formDay.id : null, noticeTick, seen, view);
 
   // S1a-8 (QA P1-15, P1-17): the box a refused Save marked comes into view, clear of the buttons (its scroll margin: the CSS)
   const refusedAt = formMsgNow !== null && formMsgNow.at !== null ? formMsgNow : null;
