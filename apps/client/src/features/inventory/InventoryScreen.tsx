@@ -341,6 +341,9 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   // S1a-9: the hub is back (00 CR-6) → the day is read again by itself
   const live = shell.live as typeof shell.live | undefined;
   useEffect(() => live?.subscribe((m) => m.kind === 'reconnect' && void read()), [live, read]);
+  // S1a-9 (QA P1-26): no day to show and one opens, here or on another device → it is read once
+  const noDay = load.status !== 'ready';
+  useEffect(() => (noDay ? live?.subscribe((m) => m.kind === 'event' && m.event.event_type === 'BusinessDayOpened' && void read(null)) : undefined), [live, read, noDay]);
 
   const view = load.status === 'ready' ? load.view : null;
   const key = view === null ? null : draftKey(shell.meta.branchId, view.business_day_id, staffId);

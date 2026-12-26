@@ -542,6 +542,24 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     await flush();
     expect(hub.sent('day')).toHaveLength(2);
   });
+
+  it('[08e #39; S1a-9, S1a-2; QA P1-26] `BusinessDayOpened` while no day is shown → one read and the day appears; with a day shown → no read', async () => {
+    const hub = fakeHub({ day: [refused(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: null }), ok(dayView())] });
+    await render(hub.api);
+    expect(m!.text()).toContain('Start the day first');
+    const event = (event_type: string) => act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type, payload: {} } } as never)));
+    event('OrderPlaced');
+    await flush();
+    expect(hub.sent('day')).toHaveLength(1);
+    event('BusinessDayOpened');
+    await flush();
+    expect(hub.sent('day')).toHaveLength(2);
+    expect(m!.text()).not.toContain('Start the day first');
+    expect($('.inv__count')).not.toBeNull();
+    event('BusinessDayOpened');
+    await flush();
+    expect(hub.sent('day')).toHaveLength(2);
+  });
 });
 
 describe('[08e #40] the closed sheet (S1a-10, S1a-11)', () => {
