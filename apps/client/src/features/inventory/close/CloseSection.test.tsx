@@ -364,6 +364,25 @@ describe('[08d #35; Dp-4] the cooked-leftover prompt: waste + recount on D, one 
     expect(recountQty(14, { qty_num: 15, qty_den: 1 })).toBeNull(); // more than the count
   });
 
+  it('[08e #38; S1a-8; QA P1-04, P1-06] a bad leftover number names the item and marks its box; the line goes when the box, or the reason, changes', async () => {
+    await render(closedDay(), fakeCloseHub().api, fakeHub().api, IMRAN(), () => {});
+    press('Leftover thrown away', $('[data-leftover="PAYE-COOKED"]'));
+    const foot = () => textOf('.inv-dlg__f');
+    for (const [typed, text] of [['abc', 'PAYE-COOKED: enter a number'], ['0', 'PAYE-COOKED: quantity must be more than 0']] as const) {
+      setValue(field('leftover-qty'), typed);
+      press('Save waste and recount');
+      expect(foot()).toContain(text);
+      expect(field('leftover-qty')!.getAttribute('aria-invalid')).toBe('true');
+      setValue(field('leftover-qty'), '4');
+      expect(foot()).not.toContain(text);
+      expect(field('leftover-qty')!.getAttribute('aria-invalid')).toBeNull();
+    }
+    press('Save waste and recount');
+    expect(foot()).toContain('Pick a reason');
+    press('Spoiled');
+    expect(foot()).not.toContain('Pick a reason');
+  });
+
   it('[08d #35; Dp-4] RecordWaste { stage: cooked, business_day_id: D } then RecordCount { business_day_id: D, qty = count − wasted }; no recount field', async () => {
     const inv = fakeHub();
     let changed = 0;

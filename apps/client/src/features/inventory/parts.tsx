@@ -193,11 +193,11 @@ export function Field({ label, className = '', children }: { label: string; clas
   );
 }
 
-export function ReasonChips({ value, onPick }: { value: WasteReason | null; onPick: (r: WasteReason) => void }) {
+export function ReasonChips({ value, bad = false, onPick }: { value: WasteReason | null; /** none picked at Save (S1a-8) */ bad?: boolean; onPick: (r: WasteReason) => void }) {
   return (
     <div className="inv-fld">
       <span className="inv-fld__l">{t('inventory.f.reason')}</span>
-      <div className="inv-chips" role="group" aria-label={t('inventory.f.reason')}>
+      <div className={`inv-chips${bad ? ' is-bad' : ''}`} role="group" aria-label={t('inventory.f.reason')}>
         {WASTE_REASONS.map((r) => (
           <button key={r} type="button" aria-pressed={value === r} onClick={() => onPick(r)}>
             {t(`inventory.reason.${r}` as MessageKey)}
@@ -215,7 +215,7 @@ export interface PickItem {
 }
 
 /** S1a-5: search over any number of items (the list opens on the field); the picked one shows its name with "Change". */
-export function ItemPicker({ i, items, value, search, onSearch, onPick }: { i: number; items: readonly PickItem[]; value: string; search: string; onSearch: (q: string) => void; onPick: (id: string) => void }) {
+export function ItemPicker({ i, items, value, search, bad = false, onSearch, onPick }: { i: number; items: readonly PickItem[]; value: string; search: string; bad?: boolean; onSearch: (q: string) => void; onPick: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const changed = useRef(false);
@@ -258,7 +258,7 @@ export function ItemPicker({ i, items, value, search, onSearch, onPick }: { i: n
         <span className="inv-fld__l">{t('inventory.f.item')}</span>
         <span className="inv-pick__in">
           <Ico name="search" />
-          <input ref={input} name={`search.${i}`} type="text" autoComplete="off" placeholder={t('inventory.pick.search')} value={search} onFocus={() => setOpen(true)} onChange={(e) => onSearch(e.target.value)} />
+          <input ref={input} name={`search.${i}`} aria-invalid={bad || undefined} type="text" autoComplete="off" placeholder={t('inventory.pick.search')} value={search} onFocus={() => setOpen(true)} onChange={(e) => onSearch(e.target.value)} />
         </span>
       </label>
       {!open && needle === '' ? null : found.length === 0 ? (

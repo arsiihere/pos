@@ -3763,6 +3763,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.entries.none': 'ابھی کوئی اندراج نہیں', // not in strings-table.md; Urdu to confirm
   'inventory.f.no_price': 'قیمت نہیں', // not in strings-table.md; Urdu to confirm
   'inventory.f.max_lines': 'ایک اندراج میں زیادہ سے زیادہ 20 آئٹم۔ محفوظ کریں، پھر نیا شروع کریں۔', // not in strings-table.md; Urdu to confirm
+  'inventory.f.qty_zero': '{name}: مقدار 0 سے زیادہ ہونی چاہیے', // not in strings-table.md; Urdu to confirm
+  'inventory.f.price_zero': '{name}: قیمت 0 سے زیادہ ہونی چاہیے', // not in strings-table.md; Urdu to confirm
+  'inventory.f.reason_missing': 'وجہ چنیں', // not in strings-table.md; Urdu to confirm
   'inventory.f.unpicked': 'فہرست سے آئٹم چنیں، یا تلاش خالی کریں', // not in strings-table.md; Urdu to confirm
   'inventory.receive.price_hint': 'قیمت نہیں لکھی؟ اسٹاک پھر بھی بڑھے گا، آج کی لاگت وہی رہے گی۔', // not in strings-table.md; Urdu to confirm
   'inventory.close.last_night_text': 'گزشتہ رات ({date}) کی شیٹ ابھی نہیں بنی۔', // not in strings-table.md; Urdu to confirm

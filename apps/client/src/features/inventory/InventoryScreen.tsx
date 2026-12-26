@@ -29,7 +29,10 @@ import { DRAFT_CHANGED, useStoredDraft } from './use-stored-draft';
 
 type AItem = InventoryDayResponse['a_items'][number];
 type CookedItem = InventoryDayResponse['cooked_items'][number];
-type Built<T> = { ok: true; payload: T } | { ok: false; error: string };
+/** `at`: the box the line is about (its `name`), or the reason (S1a-8) */
+type Built<T> = { ok: true; payload: T } | { ok: false; error: string; at: string };
+/** the line beside the pressed button; with `at`, only while that box still holds `was` (S1a-8, QA P1-06) */
+type FormMsg = { text: string; at: string | null; was: string | null };
 type Large = { stock_item_id: string; qty_stock_units: number; max_seen: number; retry: () => void };
 
 const EMPTY_LINE: Line = { stock_item_id: '', unit: '', qty: '', pieces: '', price: '' };
@@ -71,28 +74,45 @@ const ENTRIES_FIRST = 3;
 /** S1a-4: nothing typed or picked on this row (text typed in its search is not nothing) */
 const isBlank = (l: Line): boolean => l.stock_item_id === '' && l.qty.trim() === '' && l.pieces.trim() === '' && l.price.trim() === '' && (l.search ?? '').trim() === '';
 
+/** what the box named `at` holds now, with its row's item (a row moved by a removed one is not the same box) */
+function valueAt(f: MoveForm | UndoForm | null, at: string): string | null {
+  if (f === null) return null;
+  if (f.kind === 'undo') return at === 'undo-note' ? f.note : valueAt(f.correct, at);
+  if (at === 'reason') return f.kind === 'waste' ? f.reason : null;
+  const [box, i] = at.split('.');
+  const l = f.kind === 'waste' ? f.line : f.lines[Number(i)];
+  if (l === undefined) return null;
+  return `${l.stock_item_id} ${box === 'search' ? (l.search ?? '') : box === 'price' ? l.price : box === 'pieces' ? l.pieces : l.qty}`;
+}
+
 /** S3 lines from the form, as typed; `confirm` = the items the person confirmed as a large quantity (S19). */
 function buildLines(lines: readonly Line[], view: InventoryDayResponse, withReceiveFields: boolean, confirm: ReadonlySet<string>): Built<ReceiveGoodsRequest['lines']> {
   const out: ReceiveGoodsRequest['lines'] = [];
-  const filled = lines.filter((l) => !isBlank(l));
-  for (const l of filled.length === 0 ? lines : filled) {
+  const none = lines.every(isBlank);
+  for (const [i, l] of lines.entries()) {
+    if (!none && isBlank(l)) continue;
     const q = parseQty(l.qty);
-    if (l.stock_item_id === '' && (l.search ?? '').trim() !== '') return { ok: false, error: t('inventory.f.unpicked') };
-    if (l.stock_item_id === '' || l.unit === '') return { ok: false, error: t('inventory.err.validation') };
-    if (q === null) return { ok: false, error: t('inventory.qty_invalid') };
+    const name = [...view.a_items, ...view.cooked_items].find((x) => x.stock_item_id === l.stock_item_id)?.name ?? '';
+    // S1a-8: a bad number marks its own box and names the item
+    const bad = (box: 'qty' | 'price' | 'pieces', key: MessageKey) => ({ ok: false, error: fill(t(key), { name }), at: `${box}.${i}` }) as const;
+    if (l.stock_item_id === '' && (l.search ?? '').trim() !== '') return { ok: false, error: t('inventory.f.unpicked'), at: `search.${i}` };
+    if (l.stock_item_id === '' || l.unit === '') return { ok: false, error: t('inventory.err.validation'), at: `search.${i}` };
+    if (q === null) return bad('qty', 'inventory.count.bad_number');
+    if (q.qty_num === 0) return bad('qty', 'inventory.f.qty_zero');
     const line: ReceiveGoodsRequest['lines'][number] = { stock_item_id: l.stock_item_id, unit_name: l.unit, qty_num: q.qty_num, qty_den: q.qty_den };
     if (withReceiveFields) {
       const item = view.a_items.find((a) => a.stock_item_id === l.stock_item_id);
       if (item?.track_piece_count === true) {
         // S4: `piece_count` 1 … 100 000 required on a piece-tracked line
-        if (l.pieces.trim() === '') return { ok: false, error: t('inventory.err.pieces_required') };
+        if (l.pieces.trim() === '') return bad('pieces', 'inventory.err.pieces_required');
         const pieces = parseQty(l.pieces);
-        if (pieces === null || pieces.qty_den !== 1 || pieces.qty_num < 1 || pieces.qty_num > 100_000) return { ok: false, error: t('inventory.qty_invalid') };
+        if (pieces === null || pieces.qty_den !== 1 || pieces.qty_num < 1 || pieces.qty_num > 100_000) return bad('pieces', 'inventory.count.bad_number');
         line.piece_count = pieces.qty_num;
       }
       if (l.price.trim() !== '') {
         const price = parseRupees(l.price);
-        if (!price.ok) return { ok: false, error: t('inventory.err.validation') };
+        if (!price.ok) return bad('price', 'inventory.count.bad_number');
+        if (price.value === 0) return bad('price', 'inventory.f.price_zero');
         line.price_total_minor = String(price.value);
       }
     }
@@ -104,10 +124,10 @@ function buildLines(lines: readonly Line[], view: InventoryDayResponse, withRece
 
 type WasteFields = Omit<RecordWasteRequest, 'business_day_id'>;
 
-function buildWaste(f: Extract<MoveForm, { kind: 'waste' }>, confirm: ReadonlySet<string>): Built<WasteFields> {
-  const built = buildLines([f.line], { a_items: [] } as unknown as InventoryDayResponse, false, confirm);
+function buildWaste(f: Extract<MoveForm, { kind: 'waste' }>, view: InventoryDayResponse, confirm: ReadonlySet<string>): Built<WasteFields> {
+  const built = buildLines([f.line], view, false, confirm);
   if (!built.ok) return built;
-  if (f.reason === null) return { ok: false, error: t('inventory.err.validation') };
+  if (f.reason === null) return { ok: false, error: t('inventory.f.reason_missing'), at: 'reason' };
   const l = built.payload[0]!;
   const p: WasteFields = { stage: f.stage, stock_item_id: l.stock_item_id, unit_name: l.unit_name, qty_num: l.qty_num, qty_den: l.qty_den ?? 1, reason: f.reason };
   if (f.note !== '' || f.reason === 'other') p.note = f.note;
@@ -117,7 +137,7 @@ function buildWaste(f: Extract<MoveForm, { kind: 'waste' }>, confirm: ReadonlySe
 
 /** S19 replacement: the reversed command's payload without command fields (a waste takes the reversed event's day). */
 function buildReplacement(f: MoveForm, view: InventoryDayResponse, confirm: ReadonlySet<string>): Built<InventoryReplacement> {
-  if (f.kind === 'waste') return buildWaste(f, confirm) as Built<InventoryReplacement>;
+  if (f.kind === 'waste') return buildWaste(f, view, confirm) as Built<InventoryReplacement>;
   const lines = buildLines(f.lines, view, f.kind === 'receive', confirm);
   if (!lines.ok) return lines;
   if (f.kind === 'transfer') return { ok: true, payload: { from_label: f.from, lines: lines.payload } as InventoryReplacement };
@@ -127,7 +147,7 @@ function buildReplacement(f: MoveForm, view: InventoryDayResponse, confirm: Read
 type FormItem = PickItem & { units: readonly string[]; track_piece_count: boolean };
 
 /** One item of a form: the search, or the picked item with its quantity, unit and (Receive) price, S1a-4 / S1a-5. */
-function LineRow({ i, line, items, pieces, price, onChange, defaultUnit, onRemove }: { i: number; line: Line; items: readonly FormItem[]; pieces: boolean; price: boolean; onChange: (l: Line) => void; defaultUnit: (id: string) => string; onRemove?: (() => void) | undefined }) {
+function LineRow({ i, line, bad, items, pieces, price, onChange, defaultUnit, onRemove }: { i: number; line: Line; bad: string | null; items: readonly FormItem[]; pieces: boolean; price: boolean; onChange: (l: Line) => void; defaultUnit: (id: string) => string; onRemove?: (() => void) | undefined }) {
   const item = items.find((x) => x.stock_item_id === line.stock_item_id);
   const qty = useRef<HTMLInputElement>(null);
   const justPicked = useRef(false);
@@ -143,6 +163,7 @@ function LineRow({ i, line, items, pieces, price, onChange, defaultUnit, onRemov
         items={items}
         value={line.stock_item_id}
         search={line.search ?? ''}
+        bad={bad === `search.${i}`}
         onSearch={(search) => onChange({ ...line, search })}
         onPick={(id) => {
           justPicked.current = id !== '';
@@ -152,7 +173,7 @@ function LineRow({ i, line, items, pieces, price, onChange, defaultUnit, onRemov
       {item !== undefined && (
         <>
           <Field label={t('inventory.f.qty')}>
-            <input ref={qty} className="inp" name={`qty.${i}`} inputMode="decimal" autoComplete="off" value={line.qty} onChange={(e) => onChange({ ...line, qty: e.target.value })} />
+            <input ref={qty} className="inp" name={`qty.${i}`} aria-invalid={bad === `qty.${i}` || undefined} inputMode="decimal" autoComplete="off" value={line.qty} onChange={(e) => onChange({ ...line, qty: e.target.value })} />
           </Field>
           <Field label={t('inventory.f.unit')}>
             <select className="inp" name={`unit.${i}`} value={line.unit} onChange={(e) => onChange({ ...line, unit: e.target.value })}>
@@ -165,12 +186,12 @@ function LineRow({ i, line, items, pieces, price, onChange, defaultUnit, onRemov
           </Field>
           {price && (
             <Field label={t('inventory.f.price')}>
-              <input className="inp" name={`price.${i}`} inputMode="decimal" autoComplete="off" placeholder={t('inventory.f.no_price')} value={line.price} onChange={(e) => onChange({ ...line, price: e.target.value })} />
+              <input className="inp" name={`price.${i}`} aria-invalid={bad === `price.${i}` || undefined} inputMode="decimal" autoComplete="off" placeholder={t('inventory.f.no_price')} value={line.price} onChange={(e) => onChange({ ...line, price: e.target.value })} />
             </Field>
           )}
           {pieces && item.track_piece_count && (
             <Field label={t('inventory.f.pieces')} className="inv-rr__pcs">
-              <input className="inp" name={`pieces.${i}`} inputMode="numeric" autoComplete="off" value={line.pieces} onChange={(e) => onChange({ ...line, pieces: e.target.value })} />
+              <input className="inp" name={`pieces.${i}`} aria-invalid={bad === `pieces.${i}` || undefined} inputMode="numeric" autoComplete="off" value={line.pieces} onChange={(e) => onChange({ ...line, pieces: e.target.value })} />
             </Field>
           )}
         </>
@@ -186,13 +207,15 @@ function LineRow({ i, line, items, pieces, price, onChange, defaultUnit, onRemov
 
 interface MoveFieldsProps {
   form: MoveForm;
+  /** the box to mark (S1a-8) */
+  bad: string | null;
   view: InventoryDayResponse;
   notPacket: ReadonlySet<string>;
   onChange: (f: MoveForm) => void;
   defaultUnit: (id: string) => string;
 }
 
-function MoveFields({ form, view, notPacket, onChange, defaultUnit }: MoveFieldsProps) {
+function MoveFields({ form, bad, view, notPacket, onChange, defaultUnit }: MoveFieldsProps) {
   const aItems: FormItem[] = view.a_items.map((a) => ({ stock_item_id: a.stock_item_id, name: a.name, code: a.code, units: a.units.map((u) => u.unit_name), track_piece_count: a.track_piece_count }));
   if (form.kind === 'waste') {
     const items: FormItem[] = form.stage === 'cooked' ? view.cooked_items.map((c) => ({ stock_item_id: c.stock_item_id, name: c.name, code: null, units: [c.stock_unit], track_piece_count: false })) : aItems;
@@ -205,8 +228,8 @@ function MoveFields({ form, view, notPacket, onChange, defaultUnit }: MoveFields
             </button>
           ))}
         </div>
-        <LineRow i={0} line={form.line} items={items} pieces={false} price={false} defaultUnit={defaultUnit} onChange={(line) => onChange({ ...form, line })} />
-        <ReasonChips value={form.reason} onPick={(reason) => onChange({ ...form, reason })} />
+        <LineRow i={0} line={form.line} bad={bad} items={items} pieces={false} price={false} defaultUnit={defaultUnit} onChange={(line) => onChange({ ...form, line })} />
+        <ReasonChips value={form.reason} bad={bad === 'reason'} onPick={(reason) => onChange({ ...form, reason })} />
         <Field label={t('inventory.f.note')}>
           <input className="inp" name="note" maxLength={200} value={form.note} onChange={(e) => onChange({ ...form, note: e.target.value })} />
         </Field>
@@ -248,6 +271,7 @@ function MoveFields({ form, view, notPacket, onChange, defaultUnit }: MoveFields
               key={i}
               i={i}
               line={l}
+              bad={bad}
               items={lineItems.filter((x) => !taken.has(x.stock_item_id))}
               pieces={receive}
               price={receive}
@@ -323,7 +347,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const [draft, setDraft] = useStoredDraft<Draft>(key, EMPTY_DRAFT, loadDraft, saveDraft);
 
   const [msg, setMsg] = useState<{ text: string; error: boolean; at: 'top' | 'count' } | null>(null);
-  const [formMsg, setFormMsg] = useState<string | null>(null);
+  const [formMsgNow, setFormMsg] = useState<FormMsg | null>(null);
   const [large, setLarge] = useState<Large | null>(null);
   // S1a-8: which button is sending ("Saving…"); every send button is off meanwhile
   const [busyAt, setBusyAt] = useState<'form' | 'count' | null>(null);
@@ -435,7 +459,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     payload: object,
     call: (commandId: string) => Promise<HubResult<T>>,
     again: (id: string) => void,
-    onError: (text: string) => void = setFormMsg,
+    onError: (text: string) => void = (text) => setFormMsg({ text, at: null, was: null }),
   ): Promise<T | null> {
     const pk = `${cmd}:${JSON.stringify(payload)}`;
     const pending = loadPending(pendingAt);
@@ -479,13 +503,16 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     void read(open ? undefined : null);
   };
 
+  /** S1a-8: refused here, before any send: the line is about one box and goes when that box changes */
+  const refuse = (f: MoveForm | UndoForm, e: { error: string; at: string }) => setFormMsg({ text: e.error, at: e.at, was: valueAt(f, e.at) });
+
   async function submitMove(f: MoveForm, confirm: Set<string>): Promise<void> {
     setFormMsg(null);
     const again = (id: string) => void submitMove(f, new Set([...confirm, id]));
     if (f.kind === 'waste') {
       // §6.3 / Dp-4: no `business_day_id` here (only the Close screen sends it): the open day, raw or cooked
-      const w = buildWaste(f, confirm);
-      if (!w.ok) return setFormMsg(w.error);
+      const w = buildWaste(f, v, confirm);
+      if (!w.ok) return refuse(f, w);
       const payload: RecordWasteRequest = w.payload;
       const res = await send('waste', payload, (id) => api.waste(payload, id), again);
       if (res === null) return;
@@ -493,7 +520,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       return moved();
     }
     const lines = buildLines(f.lines, v, f.kind === 'receive', confirm);
-    if (!lines.ok) return setFormMsg(lines.error);
+    if (!lines.ok) return refuse(f, lines);
     let res: unknown;
     if (f.kind === 'receive') {
       const p: ReceiveGoodsRequest = f.supplier.trim() === '' ? { lines: lines.payload } : { supplier_name_freetext: f.supplier, lines: lines.payload };
@@ -510,11 +537,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   async function submitUndo(f: UndoForm, confirm: Set<string>): Promise<void> {
     setFormMsg(null);
     const note = f.note.trim();
-    if (note === '') return setFormMsg(t('inventory.undo.note'));
+    if (note === '') return refuse(f, { error: t('inventory.undo.note'), at: 'undo-note' });
     let replacement: InventoryReplacement | undefined;
     if (f.correct !== null) {
       const b = buildReplacement(f.correct, v, confirm);
-      if (!b.ok) return setFormMsg(b.error);
+      if (!b.ok) return refuse(f, b);
       replacement = b.payload;
     }
     const p = replacement === undefined ? { event_id: f.event_id, note: f.note } : { event_id: f.event_id, note: f.note, replacement };
@@ -570,7 +597,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   }
 
   const setCount = (id: string, unit: string, patch: Partial<CountDraft>) => {
-    if (badRow === id) setBadRow(null);
+    if (badRow === id) {
+      setBadRow(null);
+      setMsg(null);
+    }
     setDraft((d) => ({ ...d, counts: { ...d.counts, [id]: { ...(d.counts[id] ?? { text: '', unit, estimated: false }), ...patch } } }));
   };
   const everyItem = [...v.a_items, ...v.cooked_items];
@@ -719,6 +749,9 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
 
   const form = draft.form;
   const undo = draft.undo;
+  const shown = formMsgNow !== null && (formMsgNow.at === null || valueAt(undo ?? form, formMsgNow.at) === formMsgNow.was) ? formMsgNow : null;
+  const formMsg = shown?.text ?? null;
+  const badBox = shown?.at ?? null;
   const formLost = form !== null && lostOf(form.kind);
   const action = (kind: MoveForm['kind']) => (
     <button key={kind} type="button" className={`inv-act${kind === 'receive' ? ' is-main' : ''}`} onClick={() => openMove(kind)}>
@@ -826,7 +859,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       <div className="inv-pg">
         <section className="inv-card inv-form">
           <Fields busy={busy}>
-            <MoveFields form={form} view={v} notPacket={notPacket} defaultUnit={defaultUnit} onChange={(f) => setDraft((d) => ({ ...d, form: f }))} />
+            <MoveFields form={form} bad={undo === null ? badBox : null} view={v} notPacket={notPacket} defaultUnit={defaultUnit} onChange={(f) => setDraft((d) => ({ ...d, form: f }))} />
           </Fields>
           <div className="inv-ft">
             {formMsg !== null && undo === null && <StateLine tone="danger" text={formMsg} />}
@@ -900,7 +933,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           </Field>
           {undo.correct !== null ? (
             <>
-              <MoveFields form={undo.correct} view={v} notPacket={notPacket} defaultUnit={defaultUnit} onChange={(correct) => setDraft((d) => ({ ...d, undo: { ...undo, correct } }))} />
+              <MoveFields form={undo.correct} bad={badBox} view={v} notPacket={notPacket} defaultUnit={defaultUnit} onChange={(correct) => setDraft((d) => ({ ...d, undo: { ...undo, correct } }))} />
               {undo.correct.kind === 'waste' && <Info text={t('inventory.waste.cooked_hint')} />}
             </>
           ) : (

@@ -164,6 +164,15 @@ test('[08e #42] Receive three items at once by search, then a waste; both are in
   await expect(page.locator('.inv__entry').first()).toContainText('Beef mince 500 g');
 });
 
+test('[08e #42; QA P1-05] the focused search box has one ring, the round one', async () => {
+  await button('inventory.action.receive').click();
+  const search = page.locator('[name="search.0"]');
+  await search.click();
+  await search.pressSequentially('b');
+  expect(await search.evaluate((e) => [getComputedStyle(e).outlineStyle, getComputedStyle(e.parentElement!).boxShadow !== 'none'])).toEqual(['none', true]);
+  await button('common.cancel').click();
+});
+
 test('[08e #42] Android Back keeps a half-typed form; count what is there with 0 and Estimated', async () => {
   await button('inventory.action.receive').click();
   await pick(0, 'ghe', 'Ghee');

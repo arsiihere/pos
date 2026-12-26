@@ -300,7 +300,10 @@ export function CloseSection({
 
   const [result, setResult] = useState<CloseDailySheetResult | null>(null);
   const [closeMsg, setCloseMsg] = useState<string | null>(null);
-  const [leftoverMsg, setLeftoverMsg] = useState<string | null>(null);
+  const [leftoverMsg, setLeftoverText] = useState<string | null>(null);
+  // S1a-8 (QA P1-06): the box the line is about; changing it takes the line away
+  const [leftoverAt, setLeftoverAt] = useState<'qty' | 'reason' | null>(null);
+  const setLeftoverMsg = (text: string | null, at: 'qty' | 'reason' | null = null) => (setLeftoverText(text), setLeftoverAt(at));
   const [cancelWarn, setCancelWarn] = useState(false);
   const [refused, setRefused] = useState<{ day: string; ids: readonly string[] }>({ day: '', ids: [] });
   const [large, setLarge] = useState<Large | null>(null);
@@ -452,13 +455,13 @@ export function CloseSection({
       const c = cookedOf(f.stock_item_id);
       if (c === undefined || c.count === null || c.count.qty_stock_units === null) return setLeftoverMsg(t('inventory.err.validation'));
       const typed = parseQty(f.qty);
-      if (typed === null || typed.qty_num === 0) return setLeftoverMsg(t('inventory.qty_invalid'));
+      if (typed === null || typed.qty_num === 0) return setLeftoverMsg(fill(t(typed === null ? 'inventory.count.bad_number' : 'inventory.f.qty_zero'), { name: nameOf(f.stock_item_id) }), 'qty');
       const whole = wholeUnits(typed);
-      if (whole === null) return setLeftoverMsg(fill(t('inventory.leftover.whole_only'), { unit: t(`inventory.unit.${c.stock_unit}`) }));
+      if (whole === null) return setLeftoverMsg(fill(t('inventory.leftover.whole_only'), { unit: t(`inventory.unit.${c.stock_unit}`) }), 'qty');
       const q: Frac = { qty_num: whole, qty_den: 1 };
-      if (f.reason === null) return setLeftoverMsg(t('inventory.err.validation'));
+      if (f.reason === null) return setLeftoverMsg(t('inventory.f.reason_missing'), 'reason');
       const rc = recountQty(c.count.qty_stock_units, q);
-      if (rc === null) return setLeftoverMsg(fill(t('inventory.leftover.more_than_count'), { qty: qtyText(c.count.qty_stock_units, c.stock_unit) }));
+      if (rc === null) return setLeftoverMsg(fill(t('inventory.leftover.more_than_count'), { qty: qtyText(c.count.qty_stock_units, c.stock_unit) }), 'qty');
       const waste: RecordWasteRequest = { stage: 'cooked', business_day_id: dayId, stock_item_id: c.stock_item_id, unit_name: c.stock_unit, qty_num: q.qty_num, qty_den: q.qty_den, reason: f.reason };
       if (f.note !== '' || f.reason === 'other') waste.note = f.note;
       const count: RecordCountRequest = { business_day_id: dayId, entries: [{ stock_item_id: c.stock_item_id, qty: { unit_name: c.stock_unit, ...rc }, is_estimated: c.count.is_estimated }] };
@@ -764,10 +767,17 @@ export function CloseSection({
           <p className="inv-hint">{t('inventory.leftover.help')}</p>
           <Info text={t('inventory.waste.cooked_hint')} />
           <Field label={fill(t('inventory.leftover.qty'), { unit: t(`inventory.unit.${leftoverItem.stock_unit}`) })}>
-            <input className="inp" name="leftover-qty" inputMode="decimal" autoComplete="off" disabled={leftover.sent !== null} value={leftover.qty} onChange={(e) => setLeftover({ ...leftover, qty: e.target.value })} />
+            <input className="inp" name="leftover-qty" aria-invalid={leftoverAt === 'qty' || undefined} inputMode="decimal" autoComplete="off" disabled={leftover.sent !== null} value={leftover.qty} onChange={(e) => {
+              if (leftoverAt === 'qty') setLeftoverMsg(null);
+              setLeftover({ ...leftover, qty: e.target.value });
+            }} />
           </Field>
           {preview !== null && <p className="inv__recount">{fill(t('inventory.leftover.recount'), { qty: preview })}</p>}
-          <ReasonChips value={leftover.reason} onPick={(reason) => leftover.sent === null && setLeftover({ ...leftover, reason })} />
+          <ReasonChips value={leftover.reason} bad={leftoverAt === 'reason'} onPick={(reason) => {
+              if (leftover.sent !== null) return;
+              if (leftoverAt === 'reason') setLeftoverMsg(null);
+              setLeftover({ ...leftover, reason });
+            }} />
           <Field label={t('inventory.f.note')}>
             <input className="inp" name="leftover-note" maxLength={200} disabled={leftover.sent !== null} value={leftover.note} onChange={(e) => setLeftover({ ...leftover, note: e.target.value })} />
           </Field>

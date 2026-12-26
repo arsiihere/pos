@@ -189,6 +189,95 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
     expect(field('count.BEEF')!.value).toBe('3');
   });
 
+  const bad = () => $$('[aria-invalid="true"]').map((x) => x.getAttribute('name'));
+  const line = () => $('.inv-ft')!.textContent;
+  it('[08e #38; S1a-8; QA P1-04, P1-06] Receive: a bad number marks its own box and names the item; the line and the mark go when that box changes, not when another does', async () => {
+    const hub = fakeHub();
+    await render(hub.api);
+    press('Receive');
+    pick(0, 'BEEF');
+    pick(1, 'TP1');
+    for (const [q0, q1, price, box, text] of [
+      ['abc', '5', '', 'qty.0', 'Beef: enter a number'],
+      ['2', '0', '', 'qty.1', 'TP-1: quantity must be more than 0'],
+      ['2', '5', '0', 'price.1', 'TP-1: price must be more than 0'],
+      ['2', '5', 'x', 'price.1', 'TP-1: enter a number'],
+    ] as const) {
+      setValue(field('qty.0'), q0);
+      setValue(field('qty.1'), q1);
+      setValue(field('price.1'), price);
+      press('Save');
+      expect(line()).toContain(text);
+      expect(bad()).toEqual([box]);
+      setValue(field('price.0'), field('price.0')!.value === '7' ? '8' : '7');
+      expect(line(), 'another box changed').toContain(text);
+      setValue(field(box), '3');
+      expect(line()).not.toContain(text);
+      expect(bad()).toEqual([]);
+    }
+    expect(hub.calls.filter((c) => c.m === 'receive')).toEqual([]);
+  });
+
+  it('[08e #38; S1a-4; S1a-8; QA P1-04, P1-06] text in the search not picked marks the search, picking clears the line; missing pieces mark their box', async () => {
+    await render(fakeHub().api);
+    press('Receive');
+    setValue(field('search.0'), 'zzz');
+    press('Save');
+    expect(line()).toContain('Pick the item from the list');
+    expect(bad()).toEqual(['search.0']);
+    setValue(field('search.0'), 'pay');
+    pick(0, 'PAYE');
+    expect(line()).not.toContain('Pick the item from the list');
+    setValue(field('qty.0'), '4');
+    press('Save');
+    expect(line()).toContain('Enter the number of pieces too');
+    expect(bad()).toEqual(['pieces.0']);
+  });
+
+  it('[08e #38; S1a-8; QA P1-04, P1-06] the same on Transfer in, Waste, the Undo correction and the count', async () => {
+    await render(fakeHub().api);
+    press('Transfer in');
+    pick(0, 'TP1');
+    setValue(field('qty.0'), '-1');
+    press('Save');
+    expect(line()).toContain('TP-1: enter a number');
+    expect(bad()).toEqual(['qty.0']);
+    press('Cancel');
+    press('Waste');
+    pick(0, 'BEEF');
+    setValue(field('qty.0'), '0');
+    press('Save');
+    expect(line()).toContain('Beef: quantity must be more than 0');
+    expect(bad()).toEqual(['qty.0']);
+    setValue(field('qty.0'), '1');
+    press('Save');
+    expect(line(), 'QA P1-07: no reason yet').toContain('Pick a reason');
+    expect($$('.inv-chips.is-bad').length).toBe(1);
+    press('Spoiled');
+    expect(line()).not.toContain('Pick a reason');
+    expect($$('.inv-chips.is-bad').length).toBe(0);
+    press('Cancel');
+    // Undo with the correction
+    m!.click($('.inv__undo'));
+    press('Undo', '[role="dialog"]');
+    expect($('.inv-dlg__f')!.textContent).toContain('Why (required)');
+    setValue(field('undo-note'), 'typed wrong');
+    expect($('.inv-dlg__f')!.textContent).not.toContain('Why (required)');
+    press(en['inventory.undo.correct'], '[role="dialog"]');
+    pick(0, 'BEEF');
+    setValue(field('qty.0'), 'abc');
+    press('Undo', '[role="dialog"]');
+    expect($('.inv-dlg__f')!.textContent).toContain('Beef: enter a number');
+    expect(bad()).toEqual(['qty.0']);
+    press('Cancel', '[role="dialog"]');
+    // the count: the line goes with the mark
+    setValue(field('count.BEEF'), 'abc');
+    m!.click($('.inv__save'));
+    expect($('.inv__savebar')!.textContent).toContain('Beef: enter a number');
+    setValue(field('count.BEEF'), '2');
+    expect($('.inv__savebar')!.textContent).not.toContain('Beef: enter a number');
+  });
+
   it('[08e #38; S1a-3] last night\'s day: "Count again" opens that day\'s count at the item; "Back to today" reads the default day again', async () => {
     const LAST = { business_day_id: 'PREV', business_date: '2026-12-08' };
     const closed = dayView({ business_day_id: 'PREV', business_date: '2026-12-08', day_state: 'closed' });
