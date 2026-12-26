@@ -186,6 +186,7 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     const hub = fakeHub();
     await render(hub.api);
     m!.click(m!.button('Receive'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'PAYE');
     expect(field<HTMLSelectElement>('unit.0')!.value).toBe('kg');
     expect(field('pieces.0')).not.toBeNull();
@@ -201,24 +202,30 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     m!.click(m!.button('Save', $(FORM)!));
     await flush();
     expect(hub.sent('receive')).toEqual([
-      { supplier_name_freetext: 'Haji', lines: [{ stock_item_id: 'PAYE', unit_name: 'kg', qty_num: 185, qty_den: 10, piece_count: 92, price_total_minor: '3330000' }] },
+      { expected_open_day_id: DAY_ID, supplier_name_freetext: 'Haji', lines: [{ stock_item_id: 'PAYE', unit_name: 'kg', qty_num: 185, qty_den: 10, piece_count: 92, price_total_minor: '3330000' }] },
     ]);
     expect($(FORM)).toBeNull();
     // beef has no piece count
     m!.click(m!.button('Receive'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     expect(field('pieces.0')).toBeNull();
   });
 
-  it('[08d #34; S14] "Start the day first" on 409 BUSINESS_DAY_NOT_OPEN; the form and its values stay', async () => {
+  // ⚠️ Changed by 08 v1.4.5 S1b-10: the day closed meanwhile: "It was not saved", the form waits in its day's drafts
+  it('[08d #34; S14] 409 BUSINESS_DAY_NOT_OPEN: "It was not saved", the day is closed; the form and its values stay in the drafts of that day', async () => {
     const hub = fakeHub({ receive: [refused(409, 'BUSINESS_DAY_NOT_OPEN')] });
     await render(hub.api);
     m!.click(m!.button('Receive'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field('qty.0'), '12');
     m!.click(m!.button('Save', $(FORM)!));
     await flush();
-    expect($(`${FORM} .inv__msg`)!.textContent).toBe('Start the day first');
+    expect($(FORM)).toBeNull();
+    expect($('[data-refused]')!.textContent).toContain('It was not savedReceive · Beef 12 kg · Bilal');
+    m!.click(m!.button('Receive'));
+    await flush();
     expect(field('qty.0')!.value).toBe('12');
   });
 
@@ -234,6 +241,7 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     const hub = fakeHub({ receive: [refused(422, 'INVENTORY_LARGE_QUANTITY', { stock_item_id: 'BEEF', qty_stock_units: 18_500_000, max_seen: 20_000 }), ok({ grn_id: 'G2', lines: [] })] });
     await render(hub.api);
     m!.click(m!.button('Receive'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field<HTMLSelectElement>('unit.0'), 'kg');
     setValue(field('qty.0'), '18500');
@@ -244,8 +252,8 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     m!.click(m!.button('Yes, save it'));
     await flush();
     expect(hub.sent('receive')).toEqual([
-      { lines: [{ stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 18500, qty_den: 1 }] },
-      { lines: [{ stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 18500, qty_den: 1, confirm_large: true }] },
+      { expected_open_day_id: DAY_ID, lines: [{ stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 18500, qty_den: 1 }] },
+      { expected_open_day_id: DAY_ID, lines: [{ stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 18500, qty_den: 1, confirm_large: true }] },
     ]);
     // a changed payload is a new command: its own command_id
     const [first, second] = hub.ids('receive');
@@ -256,19 +264,21 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     const hub = fakeHub();
     await render(hub.api);
     m!.click(m!.button('Transfer in'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     expect(listed(0)).toEqual(['TP1']);
     pick(0, 'TP1');
     setValue(field('qty.0'), '2400');
     setValue(field('from'), 'CK');
     m!.click(m!.button('Save', $(FORM)!));
     await flush();
-    expect(hub.sent('transfer')).toEqual([{ from_label: 'CK', lines: [{ stock_item_id: 'TP1', unit_name: 'g', qty_num: 2400, qty_den: 1 }] }]);
+    expect(hub.sent('transfer')).toEqual([{ expected_open_day_id: DAY_ID, from_label: 'CK', lines: [{ stock_item_id: 'TP1', unit_name: 'g', qty_num: 2400, qty_den: 1 }] }]);
   });
 
   it('[08d #34; S8] no item kinds in the config yet: every A-item is listed; the hub\'s not_packet reads "Only packets come by transfer"', async () => {
     const hub = fakeHub({ transfer: [refused(422, 'INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'BEEF', reason: 'not_packet' })] });
     await render(hub.api, shellFor(KEEPER, 'S-BILAL', null));
     m!.click(m!.button('Transfer in'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     expect(listed(0)).toEqual(['PAYE', 'BEEF', 'TP1']);
     pick(0, 'BEEF');
     setValue(field('qty.0'), '500');
@@ -282,13 +292,15 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     const hub = fakeHub();
     await render(hub.api);
     m!.click(m!.button('Waste'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field('qty.0'), '500');
     m!.click(m!.button('Spoiled', $(FORM)!));
     m!.click(m!.button('Save', $(FORM)!));
     await flush();
-    expect(hub.sent('waste')).toEqual([{ stage: 'raw', stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 500, qty_den: 1, reason: 'spoiled' }]);
+    expect(hub.sent('waste')).toEqual([{ expected_open_day_id: DAY_ID, stage: 'raw', stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 500, qty_den: 1, reason: 'spoiled' }]);
     m!.click(m!.button('Waste'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     m!.click(m!.button('Prepared', $(FORM)!));
     expect(m!.text()).toContain('Prepared: voided plates are counted automatically. Do not enter them here.');
   });
@@ -297,6 +309,7 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     const hub = fakeHub();
     await render(hub.api);
     m!.click(m!.button('Waste'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     m!.click(m!.button('Prepared', $(FORM)!));
     pick(0, 'PAYE-COOKED');
     expect(field('recount')).toBeNull();
@@ -305,7 +318,7 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     m!.click(m!.button('Save', $(FORM)!));
     await flush();
     expect(hub.calls.filter((c) => c.m !== 'day').map((c) => ({ m: c.m, arg: c.arg }))).toEqual([
-      { m: 'waste', arg: { stage: 'cooked', stock_item_id: 'PAYE-COOKED', unit_name: 'piece', qty_num: 6, qty_den: 1, reason: 'burnt' } },
+      { m: 'waste', arg: { expected_open_day_id: DAY_ID, stage: 'cooked', stock_item_id: 'PAYE-COOKED', unit_name: 'piece', qty_num: 6, qty_den: 1, reason: 'burnt' } },
     ]);
   });
 
@@ -371,28 +384,32 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     expect(hub.sent('count')).toEqual([]);
   });
 
-  it('[08d #34; §6; §6.1] a lost reply: "may not have gone through"; the retry (also after a remount) sends the same command_id; a new payload gets a new one', async () => {
+  // ⚠️ Changed by 08 v1.4.5 S1b-6 – S1b-8: the form closes, the card's "Try again" is the retry
+  it('[08d #34; §6; §6.1] a lost reply: "Not confirmed yet"; "Try again" (also after a remount) sends the same command_id; the next one is new', async () => {
     const hub = fakeHub({ receive: [lost, lost, ok({ grn_id: 'G1', lines: [] }), ok({ grn_id: 'G2', lines: [] })] });
     await render(hub.api);
     m!.click(m!.button('Receive'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field('qty.0'), '12');
     m!.click(m!.button('Save', $(FORM)!));
     await flush();
-    expect($(`${FORM} .inv__msg`)!.textContent).toBe('The save may not have gone through — check the connection and try again (trying again is safe)');
-    m!.click(m!.button('Save', $(FORM)!));
-    await flush();
-    m!.unmount(); // the app restarts: the form and its pending command_id are on the device
-    await render(hub.api);
-    expect(field('qty.0')!.value).toBe('12');
-    m!.click(m!.button('Save', $(FORM)!));
-    await flush();
     expect($(FORM)).toBeNull();
+    expect($('[data-entry]')!.textContent).toContain('Not confirmed yet');
+    m!.click(m!.button('Try again'));
+    await flush();
+    m!.unmount(); // the app restarts: the entry is on the device
+    await render(hub.api);
+    expect($('[data-entry]')!.textContent).toContain('Beef 12 kg');
+    m!.click(m!.button('Try again'));
+    await flush();
+    expect($('[data-entry]')).toBeNull();
     const ids = hub.ids('receive');
     expect(ids).toHaveLength(3);
     expect(new Set(ids).size).toBe(1);
     // the answer cleared it: the next receipt (same payload, a new submission) is a new command
     m!.click(m!.button('Receive'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field('qty.0'), '12');
     m!.click(m!.button('Save', $(FORM)!));
@@ -404,22 +421,25 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     const hub = fakeHub({ receive: [{ ok: false, error: { kind: 'signed_out' } }] });
     await render(hub.api);
     m!.click(m!.button('Receive'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field('qty.0'), '12');
     m!.click(m!.button('Save', $(FORM)!));
     await flush();
-    expect($(`${FORM} .inv__msg`)!.textContent).toBe('You were signed out — sign in again, then save');
+    // ⚠️ Changed by 08 v1.4.5 S1b-7, S1b-8: the entry waits, the card says it
+    expect($('[data-entry] .inv-un__n')!.textContent).toBe('Sign in again, then try again.');
   });
 
   it('[08d #34; S14; Dp-12] a move saved while the screen shows a closed day lands on the open day: the screen reads the open day', async () => {
     const hub = fakeHub({ day: [ok(dayView({ day_state: 'closed' })), ok(dayView({ business_day_id: 'DAY-2', business_date: '2026-12-10' }))] });
     await render(hub.api);
     m!.click(m!.button('Receive'));
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field('qty.0'), '12');
     m!.click(m!.button('Save', $(FORM)!));
     await flush();
-    expect(hub.sent('day')).toEqual([null, null]);
+    expect(hub.sent('day')).toEqual([null, null, null]); // the page, the form's open day (S1b-9), the page after the save
     expect($('.inv__day')?.textContent).toBe('Night count · 10 Dec');
     expect(m!.text()).toContain('Saved on the open day');
     // counts keep naming the day the screen shows (Dp-12)

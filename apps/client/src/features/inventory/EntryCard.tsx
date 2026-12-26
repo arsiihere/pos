@@ -1,0 +1,225 @@
+import type { InventoryDayResponse } from '@pos/events';
+import { Fragment, type ReactNode } from 'react';
+import { t, type MessageKey } from '../../i18n';
+import { fill } from '../../i18n/en';
+import { shortDate } from '../../i18n/token-label';
+import { timeText } from '../alerts/labels';
+import type { FormDay } from './draft';
+import { entryDay, isLastNight, isMove, type Advice, type Entry, type Refused } from './entry';
+import { Summary, useCanSend } from './parts';
+import { entryParts, isolated, qtyText } from './qty';
+
+// 08 v1.4.5 §8.4 S1b-8, S1b-8a, S1b-10, S1b-11: the cards on top of every Inventory page, to the approved pictures
+// docs/design/08e/phase-2/.
+
+/** a day read for a card or a line: `gone` = the hub does not know that day */
+export type DayRead = { k: 'loading' } | { k: 'failed' } | { k: 'gone' } | { k: 'ok'; view: InventoryDayResponse };
+
+/** the words between two stars are bold */
+export function Bold({ text }: { text: string }) {
+  return <>{text.split('*').map((x, i) => (i % 2 === 1 ? <b key={i}>{x}</b> : <Fragment key={i}>{x}</Fragment>))}</>;
+}
+
+const TITLE: Record<Entry['cmd'], MessageKey> = {
+  receive: 'inventory.action.receive',
+  transfer: 'inventory.action.transfer',
+  waste: 'inventory.action.waste',
+  reverse: 'inventory.action.undo',
+  count: 'inventory.count',
+  close: 'inventory.close.title',
+};
+
+/** "Receive · Chicken 20 kg + 2 more · Bilal · 2:10 PM" */
+function Line({ e, offset }: { e: Pick<Entry, 'cmd' | 'items' | 'name' | 'at' | 'day'>; offset: number }) {
+  const shown = e.cmd === 'count' ? 2 : 1;
+  const rest = e.items.length - shown;
+  const what = e.cmd === 'close' ? shortDate(e.day.date) : e.items.slice(0, shown).map((x) => `${x.name}${e.cmd === 'count' || x.qty === '' ? '' : ` ${x.qty}`}`).join(', ');
+  return (
+    <p className="inv-un__w">
+      {t(TITLE[e.cmd])} · <bdi>{what}</bdi>
+      {rest > 0 && ` ${fill(t('inventory.entry.more'), { n: String(rest) })}`} · <bdi>{e.name}</bdi> · <bdi>{timeText(e.at, offset)}</bdi>
+    </p>
+  );
+}
+
+/** the entry's line as one text, for "Saved: …" */
+export function lineText(e: Pick<Entry, 'cmd' | 'items' | 'name' | 'day'>): string {
+  const what = e.cmd === 'close' ? shortDate(e.day.date) : e.items.map((x) => isolated(`${x.name}${x.qty === '' ? '' : ` ${x.qty}`}`)).join(', ');
+  return `${t(TITLE[e.cmd])} · ${what}`;
+}
+
+/** S1b-10: the advice on an entry whose day is over; `today` = the open day's date (null: none is open) */
+export function adviceText(advice: Advice, cmd: Refused['cmd'], date: string, today: string | null): string {
+  const last = isLastNight(date, today);
+  const day = shortDate(date);
+  const count = last ? t('inventory.entry.last_count') : fill(t('inventory.entry.day_count'), { date: day });
+  if (advice === 'count_first') return fill(t('inventory.entry.count_first'), { night: last ? t('inventory.entry.last_night') : day, count });
+  const waste = cmd === 'waste';
+  if (advice === 'ask') return t(waste ? 'inventory.entry.ask_waste' : 'inventory.entry.ask_receive');
+  return fill(t(`inventory.entry.${waste ? 'enter_waste' : 'enter_receive'}${today === null ? '_later' : ''}` as MessageKey), { count });
+}
+
+const figureOf = (cmd: Refused['cmd'], view: InventoryDayResponse, id: string): string | null => {
+  const raw = view.a_items.find((x) => x.stock_item_id === id);
+  if (raw !== undefined) return qtyText(cmd === 'receive' ? raw.received : cmd === 'transfer' ? raw.transfer_in : raw.user_waste_raw, raw.stock_unit);
+  const ready = view.cooked_items.find((x) => x.stock_item_id === id);
+  return cmd === 'waste' && ready !== undefined ? qtyText(ready.user_waste, ready.stock_unit) : null;
+};
+
+const ENTRY_OF: Partial<Record<Entry['cmd'], string>> = { receive: 'GoodsReceived', transfer: 'StockTransferReceived', waste: 'WasteRecorded', count: 'CountRecorded' };
+
+/** S1b-8a: what the hub has of that day, for the person to look in */
+function Look({ e, view, advice }: { e: Entry; view: InventoryDayResponse; advice: string | null }) {
+  const names = [...view.a_items, ...view.cooked_items].map((x) => x.name);
+  const list = [...view.my_entries].reverse().filter((x) => ENTRY_OF[e.cmd] === undefined || x.type === ENTRY_OF[e.cmd]);
+  const date = shortDate(entryDay(e).date);
+  if (e.cmd === 'close')
+    return (
+      <>
+        <p>{fill(t('inventory.entry.look_sheet'), { date })}</p>
+        <p className="inv-un__w">{t(view.sheet !== null ? 'inventory.sheet_closed' : 'inventory.entry.no_sheet')}</p>
+      </>
+    );
+  const no = advice ?? t(e.cmd === 'count' ? 'inventory.entry.again_count' : 'inventory.entry.again');
+  return (
+    <>
+      <p>{fill(t(`inventory.entry.look_${e.cmd}` as MessageKey), { date })}</p>
+      {list.length === 0 ? (
+        <p className="inv-un__w">{t('inventory.entries.none')}</p>
+      ) : (
+        <ul className="inv-un__l">
+          {list.map((x) => {
+            const p = entryParts(x.summary, names);
+            return (
+              <li key={x.event_id}>
+                <b>
+                  <Summary text={p.text} names={names} />
+                </b>
+                {p.who !== null && (
+                  <>
+                    {' '}
+                    · <bdi>{p.who}</bdi>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p>{e.cmd === 'reverse' ? t('inventory.entry.look_undo_what') : <Bold text={fill(t('inventory.entry.look_what'), { advice: no.charAt(0).toLowerCase() + no.slice(1) })} />}</p>
+    </>
+  );
+}
+
+/** S1b-8, S1b-8a, S1b-11: "Not confirmed yet" */
+export function WaitingCard({
+  e,
+  day,
+  offset,
+  old,
+  mayLook,
+  advice,
+  note,
+  nudge,
+  running,
+  onTry,
+  onChecked,
+}: {
+  e: Entry;
+  day: DayRead;
+  offset: number;
+  /** older than 6 days: the hub may have forgotten it */
+  old: boolean;
+  /** S1b-8a: false = a person who sees only their own entries, and this one is another's */
+  mayLook: boolean;
+  /** the entry's day is over: S1b-10's line */
+  advice: string | null;
+  /** why the last try did not end it */
+  note: string | null;
+  nudge: boolean;
+  running: boolean;
+  onTry: () => void;
+  onChecked: () => void;
+}) {
+  const canSend = useCanSend(true);
+  const look = old || e.tries >= 2;
+  const cmd = e.cmd;
+  const totals = !look && day.k === 'ok' && isMove(cmd) ? e.items.slice(0, 3).flatMap((x) => { const v = figureOf(cmd, day.view, x.id); return v === null ? [] : [{ ...x, v }]; }) : [];
+  return (
+    <section className="inv-un" role="status" data-entry={e.command_id}>
+      <div>
+        <h2>{t(look ? 'inventory.entry.look' : 'inventory.entry.wait')}</h2>
+        <Line e={e} offset={offset} />
+        {!look && <p>{t(e.cmd === 'count' ? 'inventory.entry.dont_know' : 'inventory.entry.dont')}</p>}
+        {totals.map((x) => (
+          <p key={x.id} className="inv-un__t">
+            {fill(t(`inventory.entry.total_${e.cmd}` as MessageKey), { name: isolated(x.name), date: shortDate(entryDay(e).date) })} <b><bdi>{x.v}</bdi></b>
+          </p>
+        ))}
+        {look && <p>{t('inventory.entry.not_sure')}</p>}
+        {look && !mayLook && <p className="inv-un__w">{fill(t('inventory.entry.ask_look'), { name: isolated(e.name) })}</p>}
+        {look && mayLook && (day.k === 'ok' ? <Look e={e} view={day.view} advice={advice} /> : day.k !== 'loading' && <p>{t('inventory.entry.no_list')}</p>)}
+        {note !== null && <p className="inv-un__n">{note}</p>}
+        {nudge && <p className="inv-un__n">{t('inventory.entry.first')}</p>}
+      </div>
+      <div className="inv-un__b">
+        {!old && (
+          <button type="button" className="btn btn--primary btn--lg" disabled={running || !canSend} aria-busy={running || undefined} onClick={onTry}>
+            {t(running ? (e.cmd === 'count' ? 'inventory.entry.checking' : 'inventory.saving') : e.cmd === 'count' ? 'inventory.entry.check' : 'inventory.entry.try')}
+          </button>
+        )}
+        {look && mayLook && day.k === 'ok' && (
+          <button type="button" className={`btn btn--lg${old ? ' btn--primary' : ''}`} disabled={running} onClick={onChecked}>
+            {t('inventory.entry.checked')}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** S1b-10: "It was not saved" and what to do */
+export function RefusedCard({ r, advice, today, loading, offset, onCount, onOk }: { r: Refused; advice: Advice; today: FormDay | null; loading: boolean; offset: number; onCount: () => void; onOk: () => void }) {
+  const date = shortDate(r.day.date);
+  return (
+    <section className="inv-un is-no" role="alert" data-refused={r.command_id}>
+      <div>
+        <h2>{t('inventory.entry.not_saved')}</h2>
+        <Line e={r} offset={offset} />
+        <p>{fill(t(today === null && r.closed ? 'inventory.entry.day_closed' : 'inventory.entry.new_day'), { date })}</p>
+        {!loading && (
+          <p className="inv-un__w inv-un__a">
+            <Bold text={adviceText(advice, r.cmd, r.day.date, today?.date ?? null)} />
+          </p>
+        )}
+      </div>
+      <div className="inv-un__b">
+        {!loading && advice === 'count_first' && (
+          <button type="button" className="btn btn--primary btn--lg" onClick={onCount}>
+            {fill(t('inventory.entry.count_day'), { date })}
+          </button>
+        )}
+        <button type="button" className={`btn btn--lg${advice === 'count_first' && !loading ? '' : ' btn--primary'}`} onClick={onOk}>
+          {t('inventory.entry.ok')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** S1b-9: a form of another day: it is not sent */
+export function NewDayLine({ day, cmd, advice, today, onToday }: { day: FormDay; cmd: Refused['cmd']; advice: Advice | null; today: FormDay; onToday: () => void }): ReactNode {
+  return (
+    <div className="inv-warn inv-nd" role="status">
+      <span>
+        <Bold text={fill(t('inventory.entry.form_new_day'), { date: shortDate(day.date) })} />
+        {advice !== null && (
+          <b className="inv-nd__a">{adviceText(advice, cmd, day.date, today.date).replaceAll('*', '')}</b>
+        )}
+      </span>
+      <button type="button" className="btn inv-nd__go" onClick={onToday}>
+        {t('inventory.entry.go_today')}
+      </button>
+    </div>
+  );
+}

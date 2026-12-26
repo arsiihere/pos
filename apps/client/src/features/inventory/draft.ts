@@ -20,8 +20,13 @@ export interface CountDraft {
   estimated: boolean;
 }
 
-/** S1a-9 (QA P1-21): the form as it was sent (`bare`) while no answer came; kept with the draft, so Back or a restart keep it */
-type Sent = { sent?: string | undefined };
+export type FormDay = { id: string; date: string };
+
+/**
+ * `sent`: v1.4.4 marked a form sent without an answer; read once more after the upgrade (S1b-12), never written now.
+ * ⚠️ 08 v1.4.5 S1b-9 `day`: the open day a move is typed for; null = not known yet, absent = a draft of v1.4.4 (its key's day).
+ */
+type Sent = { sent?: string | undefined; day?: FormDay | null };
 
 export type MoveForm = Sent &
   (
@@ -45,7 +50,7 @@ export interface Draft {
   kept: Record<string, OpenForm>;
 }
 
-/** the typed values of a form, to compare with what was sent */
+/** a v1.4.4 form's typed values, to compare with what it sent */
 export const bare = (f: OpenForm): string => JSON.stringify({ ...f, sent: undefined });
 
 export const EMPTY_DRAFT: Draft = { counts: {}, form: null, undo: null, kept: {} };

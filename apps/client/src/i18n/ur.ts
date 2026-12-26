@@ -3656,6 +3656,59 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.large.body': '{name}: {qty} اب تک کی سب سے بڑی مقدار ({max}) کے 5 گنا سے زیادہ ہے۔', // not in strings-table.md; Urdu to confirm
   'inventory.large.confirm': 'ہاں، محفوظ کریں', // not in strings-table.md; Urdu to confirm
   'inventory.qty_invalid': 'عدد درج کریں', // not in strings-table.md; Urdu to confirm
+  // 08 v1.4.5 §8.4 (S1b-6 – S1b-12); *…* = bold
+  'inventory.entry.wait': 'ابھی تصدیق نہیں ہوئی', // Urdu to confirm
+  'inventory.entry.more': 'اور {n} مزید', // Urdu to confirm
+  'inventory.entry.dont': 'اسے دوبارہ نہ لکھیں، نہ یہاں، نہ کسی اور ٹیبلٹ پر۔', // Urdu to confirm
+  'inventory.entry.dont_know': 'معلوم نہیں کہ محفوظ ہوئی یا نہیں۔ "چیک کریں" ہب پر دیکھتا ہے، دوبارہ کچھ نہیں بھیجتا۔', // Urdu to confirm
+  'inventory.entry.total_receive': 'ہب پر {date} کو {name} کی کل وصولی:', // Urdu to confirm
+  'inventory.entry.total_transfer': 'ہب پر {date} کو {name} کی کل ٹرانسفر وصولی:', // Urdu to confirm
+  'inventory.entry.total_waste': 'ہب پر {date} کو {name} کا کل ضائع:', // Urdu to confirm
+  'inventory.entry.try': 'دوبارہ کوشش کریں', // Urdu to confirm
+  'inventory.entry.check': 'چیک کریں', // Urdu to confirm
+  'inventory.entry.checking': 'دیکھ رہے ہیں…', // Urdu to confirm
+  'inventory.entry.first': 'پہلے اوپر والی انٹری مکمل کریں۔', // Urdu to confirm
+  'inventory.entry.signed_out': 'دوبارہ سائن اِن کریں، پھر دوبارہ کوشش کریں۔', // Urdu to confirm
+  'inventory.entry.denied': 'آپ کو اس کی اجازت نہیں۔ کسی ایسے سے کہیں جسے ہو۔', // Urdu to confirm
+  'inventory.entry.back_to': '{line}: یہ محفوظ نہیں ہوئی۔ {why}۔ {name} کو سائن اِن کرنے پر فارم دوبارہ ملے گا۔', // Urdu to confirm
+  'inventory.entry.saved': 'محفوظ ہو گیا: {line}', // Urdu to confirm
+  'inventory.entry.look': 'فہرست میں دیکھیں', // Urdu to confirm
+  'inventory.entry.not_sure': 'ہب اس انٹری کی تصدیق نہیں کر سکا۔', // Urdu to confirm
+  'inventory.entry.look_receive': '{date} کی وصولیاں یہ ہیں:', // Urdu to confirm
+  'inventory.entry.look_transfer': '{date} کی ٹرانسفر وصولیاں یہ ہیں:', // Urdu to confirm
+  'inventory.entry.look_waste': '{date} کو یہ ضائع لکھا گیا:', // Urdu to confirm
+  'inventory.entry.look_count': '{date} کی گنتیاں یہ ہیں:', // Urdu to confirm
+  'inventory.entry.look_reverse': '{date} کی انٹریاں یہ ہیں:', // Urdu to confirm
+  'inventory.entry.look_sheet': '{date} کی روزانہ شیٹ دیکھیں:', // Urdu to confirm
+  'inventory.entry.no_sheet': 'اس دن کی شیٹ ابھی نہیں بنی', // Urdu to confirm
+  'inventory.entry.look_what': 'اگر فہرست میں ہے تو محفوظ ہے۔ اگر نہیں، تو {advice}', // Urdu to confirm
+  'inventory.entry.look_undo_what': 'اگر انٹری ابھی فہرست میں ہے تو واپس نہیں ہوئی۔ پھر اسے دوبارہ واپس کریں۔', // Urdu to confirm
+  'inventory.entry.again': 'دوبارہ لکھیں۔', // Urdu to confirm
+  'inventory.entry.again_count': 'دوبارہ گنیں۔', // Urdu to confirm
+  'inventory.entry.no_list': 'فہرست نہیں کھل سکی۔ تھوڑی دیر میں دوبارہ دیکھیں۔', // Urdu to confirm
+  'inventory.entry.ask_look': '{name} سے کہیں کہ وہ دیکھیں۔', // Urdu to confirm
+  'inventory.entry.checked': 'دیکھ لیا', // Urdu to confirm
+  'inventory.entry.not_saved': 'یہ محفوظ نہیں ہوئی', // Urdu to confirm
+  'inventory.entry.new_day': 'نیا دن شروع ہو چکا ہے۔ یہ انٹری {date} کی تھی۔', // Urdu to confirm
+  'inventory.entry.day_closed': 'دن بند ہو چکا ہے۔ یہ انٹری {date} کی تھی۔', // Urdu to confirm
+  'inventory.entry.last_count': 'گزشتہ رات کی گنتی', // Urdu to confirm
+  'inventory.entry.day_count': '{date} کی گنتی', // Urdu to confirm
+  'inventory.entry.last_night': 'گزشتہ رات', // Urdu to confirm
+  'inventory.entry.count_first': 'پہلے {count} کریں۔', // Urdu to confirm
+  'inventory.entry.enter_receive': 'آج صرف تب لکھیں جب یہ {count} میں *شامل نہیں* تھی۔', // Urdu to confirm
+  'inventory.entry.enter_waste': 'آج صرف تب لکھیں جب یہ کھانا {count} میں *شامل* تھا۔', // Urdu to confirm
+  'inventory.entry.enter_receive_later': 'نیا دن شروع ہونے پر صرف تب لکھیں جب یہ {count} میں *شامل نہیں* تھی۔', // Urdu to confirm
+  'inventory.entry.enter_waste_later': 'نیا دن شروع ہونے پر صرف تب لکھیں جب یہ کھانا {count} میں *شامل* تھا۔', // Urdu to confirm
+  'inventory.entry.ask_receive': 'یقین نہیں؟ تو نہ لکھیں۔ جس نے مال وصول کیا اس سے پوچھیں۔', // Urdu to confirm
+  'inventory.entry.ask_waste': 'یقین نہیں؟ تو نہ لکھیں۔ جس نے پھینکا اس سے پوچھیں۔', // Urdu to confirm
+  'inventory.entry.count_day': '{date} کی گنتی', // Urdu to confirm
+  'inventory.entry.ok': 'ٹھیک ہے', // Urdu to confirm
+  'inventory.entry.form_new_day': '*نیا دن شروع ہو چکا ہے۔* یہ انٹری {date} کی تھی، اس لیے محفوظ نہیں ہوئی۔', // Urdu to confirm
+  'inventory.entry.go_today': 'آج پر جائیں', // Urdu to confirm
+  'inventory.entry.for_day': '{date} کے لیے', // Urdu to confirm
+  'inventory.entry.count_again': 'جیسے لکھا تھا ویسے محفوظ نہیں ہوا۔ یہ دوبارہ گنیں: {names}', // Urdu to confirm
+  'inventory.entry.count_sheeted': '{names}: گنتی محفوظ نہیں ہوئی، اور اس دن کی شیٹ بن چکی ہے۔', // Urdu to confirm
+  'inventory.entry.old_sent': 'یہ شاید پہلے ہی محفوظ ہو چکی ہے۔ پہلے انٹریوں میں دیکھیں۔', // Urdu to confirm
   'inventory.err.network': 'شاید محفوظ نہیں ہوا — کنکشن دیکھ کر دوبارہ کوشش کریں (دوبارہ کوشش محفوظ ہے)', // not in strings-table.md; Urdu to confirm
   'inventory.err.generic': 'محفوظ نہیں ہوا ({code})', // not in strings-table.md; Urdu to confirm
   'inventory.err.not_tracked': 'یہ آئٹم یہاں روزانہ نہیں گنا جاتا', // not in strings-table.md; Urdu to confirm
@@ -3773,7 +3826,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.f.max_lines': 'ایک اندراج میں زیادہ سے زیادہ 20 آئٹم۔ محفوظ کریں، پھر نیا شروع کریں۔', // not in strings-table.md; Urdu to confirm
   'inventory.f.qty_zero': '{name}: مقدار 0 سے زیادہ ہونی چاہیے', // not in strings-table.md; Urdu to confirm
   'inventory.f.price_zero': '{name}: قیمت 0 سے زیادہ ہونی چاہیے', // not in strings-table.md; Urdu to confirm
-  'inventory.f.second_entry': 'پہلی بار شاید محفوظ ہو چکا ہے۔ اب محفوظ کرنے سے دوسرا اندراج بنے گا۔', // not in strings-table.md; Urdu to confirm
   'inventory.f.reason_missing': 'وجہ چنیں', // not in strings-table.md; Urdu to confirm
   'inventory.f.whole_pieces': '{name}: صرف پورے عدد لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.f.unpicked': 'فہرست سے آئٹم چنیں، یا تلاش خالی کریں', // not in strings-table.md; Urdu to confirm

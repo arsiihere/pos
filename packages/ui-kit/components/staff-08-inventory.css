@@ -50,6 +50,31 @@
 .inv-card > .inv-li:last-child { border-bottom: 0; }
 .inv__closebtn { min-height: 64px; font-size: 20px; }
 
+/* 08 v1.4.5 §8.4: the entry without an answer and the refused one, on top of every page (docs/design/08e/phase-2/) */
+.inv-slot { display: flex; flex-direction: column; gap: 12px; padding: 20px 28px 2px; }
+.inv-un { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 20px; align-items: center; padding: 18px 22px; border: 2px solid var(--warn-ink); border-radius: 20px; background: var(--warn-bg); color: var(--ink); }
+.inv-un > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.inv .inv-un h2 { color: var(--warn-ink); font: 800 21px/1.3 var(--font-display); }
+.inv-un p, .inv-un li { font-size: 16px; line-height: 1.5; }
+.inv-un .inv-un__w { font-weight: 750; font-size: 18px; }
+.inv-un .inv-un__a { font-weight: 600; }
+.inv-un .inv-un__n { color: var(--danger-ink); font-weight: 700; }
+.inv-un__l { max-height: 220px; overflow-y: auto; }
+.inv-un .inv-un__b { gap: 10px; min-width: 190px; }
+.inv-un .btn { min-height: 60px; font-size: 18px; white-space: normal; }
+.inv-un.is-no { border-color: var(--danger-ink); background: var(--danger-bg); }
+.inv .inv-un.is-no h2 { color: var(--danger-ink); }
+.inv-nd > span { min-width: 0; }
+.inv-nd__a { display: block; }
+.inv-nd__go { flex: none; min-height: 48px; }
+.inv__away .inv-sbtn { margin-inline-start: auto; }
+@media (max-width: 600px) {
+  .inv-slot { padding: 14px 14px 0; }
+  .inv-un { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .inv-un .btn { width: 100%; }
+  .inv-nd { flex-direction: column; align-items: stretch; }
+}
+
 /* the three actions */
 .inv-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; }
 .inv-act { justify-content: center; text-align: center; min-height: 76px; padding: 4px 10px; border: 1.5px solid var(--control-edge); border-radius: 20px; background: var(--surface-raised); color: var(--ink); font-weight: 700; font-size: 21px; }
@@ -305,6 +330,7 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
 /* a typed number stands as typed: a point or minus at its end has no direction of its own (QA P1-23) */
 .pu[lang="ur"] :is(.inv, .inv-dlg) input.inp:is([inputmode="decimal"], [inputmode="numeric"]):not(:placeholder-shown) { direction: ltr; text-align: right; }
 .pu[lang="ur"] .inv-cr__q::placeholder { unicode-bidi: plaintext; text-align: right; }
+.pu[lang="ur"] .inv :is(.inv-un h2, .inv-un p, .inv-un li, .inv-nd span) { font-family: var(--font-urdu), var(--font-sans); line-height: 2; }
 .pu[lang="ur"] .inv__etext small { margin-top: 4px; }
 .pu[lang="ur"] .inv__fig b { align-self: flex-start; unicode-bidi: plaintext; }
 .pu[lang="ur"] .inv :is(.inp, .inv-pick__in input)::placeholder { font-size: 15px; }

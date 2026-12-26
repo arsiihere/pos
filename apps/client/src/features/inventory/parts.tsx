@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { t, type MessageKey } from '../../i18n';
 import { CloseX, Dialog, Ico, Msg } from '../alerts/ui';
 import { BACK_LAYER } from '../native/back-key';
@@ -19,14 +19,27 @@ export function useCanSend(lost = false): boolean {
   return shell.online && (shell.readsOk !== false || lost);
 }
 
-/** S1a-9: why the send buttons are off. */
-export function HubAway() {
+/** S1a-9: why the send buttons are off. `onRetry`: the day of a form had no answer (08 v1.4.5 S1b-9) */
+export function HubAway({ onRetry }: { onRetry?: () => void }) {
   return (
     <div className="msg c-warn inv__away" role="status">
       <Ico name="wifioff" />
       <span>{t('inventory.away')}</span>
+      {onRetry !== undefined && (
+        <button type="button" className="inv-sbtn" onClick={onRetry}>
+          {t('inventory.retry')}
+        </button>
+      )}
     </div>
   );
+}
+
+/** ⚠️ 08 v1.4.5 S1b-8: the card every page shows on top, and `waiting`: an entry without an answer turns every send button off */
+export const EntrySlot = createContext<{ waiting: boolean; card: ReactNode }>({ waiting: false, card: null });
+
+/** S1b-8: why a send button is off while an entry waits */
+export function EntryFirst() {
+  return useContext(EntrySlot).waiting ? <p className="inv-hint inv__first">{t('inventory.entry.first')}</p> : null;
 }
 
 /** S1a-8: the state of the last send, in words. */
@@ -62,6 +75,7 @@ export function Page({ title, onBack, backLabel = t('inventory.title'), busy = f
     if (!busy) onBack?.();
   };
   const layer = onBack !== undefined;
+  const { card } = useContext(EntrySlot);
   // every page starts at its top, Inventory after a form too (S1a-3, QA P1-19)
   useEffect(() => {
     // braces: Chrome's scrollIntoView returns a promise, which React would take for the effect's cleanup
@@ -93,6 +107,7 @@ export function Page({ title, onBack, backLabel = t('inventory.title'), busy = f
         </h1>
         {right !== undefined && <div className="inv-bar__r">{right}</div>}
       </header>
+      {card !== null && <div className="inv-slot">{card}</div>}
       {children}
     </main>
   );
@@ -191,6 +206,7 @@ export function FormDialog({
         <div className="inv-dlg__f">
           {error !== null && <StateLine tone="danger" text={error} />}
           {!canSend && <HubAway />}
+          <EntryFirst />
           <div className="acts">
             <button type="button" className="btn" disabled={busy} onClick={onCancel}>
               {cancel}
@@ -206,8 +222,9 @@ export function FormDialog({
 /** S1a-8: a send button: off while any send runs or the hub is away; the pressed one says "Saving…". */
 export function SendButton({ label, busy, running, lost = false, disabled = false, onClick, className = '' }: { label: string; busy: boolean; running: boolean; lost?: boolean; disabled?: boolean; onClick: () => void; className?: string }) {
   const canSend = useCanSend(lost);
+  const { waiting } = useContext(EntrySlot);
   return (
-    <button type="button" className={`btn btn--primary ${className}`.trim()} disabled={busy || !canSend || disabled} aria-busy={running || undefined} onClick={onClick}>
+    <button type="button" className={`btn btn--primary ${className}`.trim()} disabled={busy || waiting || !canSend || disabled} aria-busy={running || undefined} onClick={onClick}>
       {running ? t('inventory.saving') : label}
     </button>
   );

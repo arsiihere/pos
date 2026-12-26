@@ -1,4 +1,4 @@
-import type { BranchConfig, InventoryDayResponse, InventoryReplacement, ReceiveGoodsRequest, RecordCountRequest, RecordWasteRequest } from '@pos/events';
+import type { BranchConfig, CloseDailySheetPayload, CloseDailySheetResult, InventoryDayResponse, InventoryReplacement, ReceiveGoodsRequest, ReceiveTransferRequest, RecordCountRequest, RecordWasteRequest, ReverseInventoryEntryRequest } from '@pos/events';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HubError, HubResult } from '../../api/hub-admin';
 import { t, type MessageKey } from '../../i18n';
@@ -12,20 +12,26 @@ import { createDayWatch } from '../staff/orders/order-screen/day-open';
 import { START_DAY_HREF } from '../staff/orders/order-screen/DayNotStarted';
 import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
-import { bare, draftKey, EMPTY_DRAFT, keptKey, lastUnit, loadDraft, loadPending, rememberUnit, saveDraft, savePending, type CountDraft, type Draft, type Line, type MoveForm, type OpenForm, type UndoForm } from './draft';
-import { Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar, type PickItem } from './parts';
-import { brokenPieces, costLabel, costValue, entryParts, errorText, fillLine, firstUnit, parseQty, qtyText, unitLabel } from './qty';
-import { CloseSection, type ClosePage } from './close/CloseSection';
+import { bare, draftKey, EMPTY_DRAFT, keptKey, lastUnit, loadDraft, rememberUnit, saveDraft, type CountDraft, type Draft, type FormDay, type Line, type MoveForm, type OpenForm, type UndoForm } from './draft';
+import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
+import { adviceText, lineText, NewDayLine, RefusedCard, WaitingCard } from './EntryCard';
+import { EntryFirst, EntrySlot, Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar, type PickItem } from './parts';
+import { brokenPieces, costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, parseQty, qtyText, unitLabel } from './qty';
+import { closeApi } from './close/api';
+import { CloseSection, type CloseAnswer, type ClosePage } from './close/CloseSection';
+import { useDayRead } from './use-day-read';
 import { DRAFT_CHANGED, useStoredDraft } from './use-stored-draft';
 
 // 08 v1.4 Part D §8.1 (device screen "Inventory", 05a screen key `inventory`, D-1; works in the 05b staff tablet), S9,
 // S10, S11, S14, S18, S19, §6.1–§6.6 with the v1.0.1 patch: Dp-4 / §6.3 (only the Close screen sends `business_day_id`
 // on a cooked waste and pairs it with a recount; here a waste is one RecordWaste on the open day), Dp-6 / Dp-21 (count
-// help texts), Dp-12 (a count always sends `business_day_id`). §6 command_id idempotency: one command_id per sent
-// payload, kept on the device until a definite answer, so a retry after a lost reply is the same command. Owner
+// help texts), Dp-12 (a count always sends `business_day_id`). §6 command_id idempotency. Owner
 // rulings G-6 / G-7 / G-10: every number and cost is the hub's (§6.6), never summed or converted here; the screen
 // refuses nothing the hub allows — actions are only hidden per permission (S15), and the hub answers the rest.
 // ⚠️ 08 v1.4.4 §8.3 (08e S-1a): the design, in the Pulse staff kit (S1a-1 – S1a-14); requests and rules unchanged.
+// ⚠️ 08 v1.4.5 §8.4 (08e S-1b): every send is one stored entry (./entry.ts) with its own command_id; without an answer a
+// card on top of every page settles it ("Try again" is the same command; a count is only checked), and a move names the
+// open day it was typed for.
 // Commands are not queueable (§6): typed, unsent values stay in a local draft per (branch, business_day_id, staff).
 
 type AItem = InventoryDayResponse['a_items'][number];
@@ -40,9 +46,9 @@ const EMPTY_LINE: Line = { stock_item_id: '', unit: '', qty: '', pieces: '', pri
 const CHUNK = 20; // §3.3: 1 … 20 entries per command
 
 function newMove(kind: MoveForm['kind']): MoveForm {
-  if (kind === 'receive') return { kind, supplier: '', lines: [EMPTY_LINE] };
-  if (kind === 'transfer') return { kind, from: '', lines: [EMPTY_LINE] };
-  return { kind, stage: 'raw', line: EMPTY_LINE, reason: null, note: '' };
+  if (kind === 'receive') return { kind, day: null, supplier: '', lines: [EMPTY_LINE] };
+  if (kind === 'transfer') return { kind, day: null, from: '', lines: [EMPTY_LINE] };
+  return { kind, day: null, stage: 'raw', line: EMPTY_LINE, reason: null, note: '' };
 }
 
 /**
@@ -69,8 +75,6 @@ const MOVE_OF_ENTRY: Record<string, MoveForm['kind']> = { GoodsReceived: 'receiv
 const isCounted = (x: { count: AItem['count'] }): boolean => x.count !== null && x.count.qty_stock_units !== null;
 
 const ENTRY_LABEL: Record<string, MessageKey> = { GoodsReceived: 'inventory.received', StockTransferReceived: 'inventory.transfer_in', WasteRecorded: 'inventory.waste', CountRecorded: 'inventory.count' };
-/** the form that records an entry of this type */
-const MOVE_OF: Record<string, MoveForm['kind']> = { GoodsReceived: 'receive', StockTransferReceived: 'transfer', WasteRecorded: 'waste' };
 /** S1a-3: the entries shown before "Show all" */
 const ENTRIES_FIRST = 3;
 
@@ -150,6 +154,13 @@ function buildReplacement(f: MoveForm, view: InventoryDayResponse, confirm: Read
   if (!lines.ok) return lines;
   if (f.kind === 'transfer') return { ok: true, payload: { from_label: f.from, lines: lines.payload } as InventoryReplacement };
   return { ok: true, payload: (f.supplier.trim() === '' ? { lines: lines.payload } : { supplier_name_freetext: f.supplier, lines: lines.payload }) as InventoryReplacement };
+}
+
+const isEmptyMove = (f: MoveForm): boolean => (f.kind === 'waste' ? isBlank(f.line) && f.reason === null && f.note === '' : f.lines.every(isBlank) && (f.kind === 'receive' ? f.supplier : f.from) === '');
+/** S1a-4: what Back kept for this action; nothing typed there → a new form, which takes the open day (S1b-9) */
+function keptMove(d: Draft, kind: MoveForm['kind']): MoveForm {
+  const f = d.kept[kind] as MoveForm | undefined;
+  return f === undefined || isEmptyMove(f) ? newMove(kind) : f;
 }
 
 type FormItem = PickItem & { units: readonly string[]; track_piece_count: boolean };
@@ -302,6 +313,16 @@ function MoveFields({ form, bad, view, notPacket, onChange, defaultUnit }: MoveF
   );
 }
 
+/** S1b-9: the open day as last read. `closable` = the closed day that can still be counted (the hub's) */
+type OpenDay = { k: 'unread' | 'lost' } | { k: 'none'; closable: string | null } | ({ k: 'day'; closable: string | null } & FormDay);
+
+/** the items a payload confirmed as a large quantity (S19) */
+function confirmedIn(payload: unknown): Set<string> {
+  const p = payload as { lines?: { stock_item_id: string; confirm_large?: true }[]; stock_item_id?: string; confirm_large?: true; replacement?: unknown };
+  if (p.replacement !== undefined) return confirmedIn(p.replacement);
+  return new Set([...(p.lines ?? []), p].filter((x) => x.confirm_large === true).map((x) => x.stock_item_id!));
+}
+
 type Load = { status: 'loading' } | { status: 'error'; error: HubError } | { status: 'ready'; view: InventoryDayResponse };
 
 export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
@@ -318,6 +339,14 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const dayId = useRef<string | null>(null);
   const alive = useRef(true);
   const readNo = useRef(0);
+  const [open, setOpen] = useState<OpenDay>({ k: 'unread' });
+  /** what a day read says of the open day: an open one is it; the hub's default day closed, or none → none is open */
+  const learn = useCallback((id: string | null, r: HubResult<InventoryDayResponse>) => {
+    if (r.ok && r.data.day_state === 'open') setOpen({ k: 'day', id: r.data.business_day_id, date: r.data.business_date, closable: r.data.closable_day?.business_day_id ?? null });
+    else if (id === null && r.ok) setOpen({ k: 'none', closable: r.data.business_day_id });
+    else if (id === null && !r.ok && r.error.kind === 'api' && r.error.status >= 400 && r.error.status < 500) setOpen({ k: 'none', closable: null });
+    else if (id === null) setOpen((o) => (o.k === 'unread' ? { k: 'lost' } : o));
+  }, []);
   /** reads the shown day, or the day `id` (null = the hub's default); false = not read (`keep`: the shown day stays) */
   const read = useCallback(
     async (id: string | null = dayId.current, keep = false): Promise<boolean> => {
@@ -325,6 +354,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       const r = await api.day(id);
       // a later read answers for this one
       if (!alive.current || mine !== readNo.current) return r.ok;
+      learn(id, r);
       if (r.ok) {
         dayId.current = r.data.business_day_id;
         setLoad({ status: 'ready', view: r.data });
@@ -335,8 +365,15 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       } else if (!keep && !(r.error.kind === 'network' && r.error.aborted === true)) setLoad((prev) => (prev.status === 'ready' && r.error.kind === 'network' ? prev : { status: 'error', error: r.error }));
       return r.ok;
     },
-    [api],
+    [api, learn],
   );
+  const openNo = useRef(0);
+  /** S1b-9: the open day read on its own; the shown page never moves by it */
+  const readOpen = useCallback(async () => {
+    const mine = (openNo.current += 1);
+    const r = await api.day(null);
+    if (alive.current && mine === openNo.current) learn(null, r);
+  }, [api, learn]);
   useEffect(() => {
     alive.current = true;
     void read();
@@ -378,8 +415,40 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const [msg, setMsg] = useState<{ text: string; error: boolean; at: 'top' | 'count' } | null>(null);
   const [formMsgNow, setFormMsg] = useState<FormMsg | null>(null);
   const [large, setLarge] = useState<Large | null>(null);
+
+  // ------------------------------------------------------------------------------- 08 v1.4.5 §8.4: the stored entry
+  const branchId = shell.meta.branchId;
+  const [entry, setEntry] = useState<Entry | null>(() => loadEntry(branchId));
+  const [notice, setNotice] = useState<Refused | null>(() => loadRefused(branchId));
+  useEffect(() => {
+    const again = () => {
+      setEntry(loadEntry(branchId));
+      setNotice(loadRefused(branchId));
+    };
+    again();
+    window.addEventListener(ENTRY_CHANGED, again);
+    window.addEventListener('storage', again);
+    return () => {
+      window.removeEventListener(ENTRY_CHANGED, again);
+      window.removeEventListener('storage', again);
+    };
+  }, [branchId]);
+  /** S1b-6: the tap locks the form, before any render */
+  const sending = useRef(false);
+  /** the form of a first send: out of its slot, on the screen until the answer */
+  const [sendingForm, setSendingForm] = useState<OpenForm | null>(null);
+  /** the entry's own first send runs here: no card yet */
+  const [firstId, setFirstId] = useState<string | null>(null);
+  const waiting = entry !== null && entry.command_id !== firstId ? entry : null;
+  /** what the card's last try said; the result of an entry the card settled */
+  const [entryNote, setEntryNote] = useState<{ of: string; text: string | null } | null>(null);
+  const [entryMsg, setEntryMsg] = useState<{ text: string; tone: 'ok' | 'danger' } | null>(null);
+  const [nudge, setNudge] = useState(false);
+  const [closeAnswer, setCloseAnswer] = useState<CloseAnswer | null>(null);
+  const [entryTick, setEntryTick] = useState(0);
+  const [noticeTick, setNoticeTick] = useState(0);
   // S1a-8: which button is sending ("Saving…"); every send button is off meanwhile
-  const [busyAt, setBusyAt] = useState<'form' | 'count' | null>(null);
+  const [busyAt, setBusyAt] = useState<'form' | 'count' | 'close' | 'entry' | null>(null);
   const [closeBusy, setCloseBusy] = useState(false);
   const [allEntries, setAllEntries] = useState(false);
   const busy = busyAt !== null || closeBusy;
@@ -404,6 +473,77 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   useEffect(() => {
     if (topText !== null) document.querySelector('.inv .inv__top')?.scrollIntoView?.({ block: 'center' });
   }, [topText]);
+  // S1b-8: the card, and what it settled, come into view; also when the waiting kind's own button is tapped
+  const waitingId = waiting?.command_id ?? null;
+  const noticeId = notice?.command_id ?? null;
+  useEffect(() => {
+    if (waitingId !== null || noticeId !== null || entryMsg !== null) document.querySelector('.inv .inv-slot')?.scrollIntoView?.({ block: 'center' });
+  }, [waitingId, noticeId, entryMsg, nudge]);
+  useEffect(() => {
+    setNudge(false);
+  }, [waitingId]);
+
+  // S1b-9: the open day, read when a form opens and again while a form or a card needs it
+  const formOpen = draft.form !== null;
+  useEffect(() => {
+    if (!formOpen) return;
+    setOpen({ k: 'unread' });
+    void readOpen();
+  }, [formOpen, readOpen]);
+  const needOpen = formOpen || waitingId !== null || noticeId !== null;
+  useEffect(() => {
+    if (!needOpen) return;
+    const again = () => {
+      void readOpen();
+      setEntryTick((x) => x + 1);
+      setNoticeTick((x) => x + 1);
+    };
+    window.addEventListener('focus', again);
+    const off = live?.subscribe((m) => {
+      if (m.kind !== 'reconnect' && !(m.kind === 'event' && m.event.event_type === 'BusinessDayOpened')) return;
+      again();
+    });
+    return () => {
+      window.removeEventListener('focus', again);
+      off?.();
+    };
+  }, [needOpen, live, readOpen]);
+  const readsOk = shell.readsOk !== false;
+  const openLost = formOpen && open.k === 'lost';
+  const wasOk = useRef(readsOk);
+  useEffect(() => {
+    if (readsOk && !wasOk.current && openLost) void readOpen();
+    wasOk.current = readsOk;
+  }, [readsOk, openLost, readOpen]);
+  // a form with no day takes the first day that opens
+  const openId = open.k === 'day' ? open.id : null;
+  const openDate = open.k === 'day' ? open.date : null;
+  const dayless = draft.form !== null && draft.form.day === null;
+  useEffect(() => {
+    if (dayless && openId !== null && openDate !== null) setDraft((d) => (d.form === null || d.form.day !== null ? d : { ...d, form: { ...d.form, day: { id: openId, date: openDate } } }));
+    // `setDraft` is new on every render and writes the same slot
+  }, [dayless, openId, openDate]);
+  // S1b-12: a v1.4.4 draft's own kept command ids are of no use any more
+  useEffect(() => {
+    if (key === null) return;
+    try {
+      window.localStorage.removeItem(`${key}.pending`);
+    } catch {
+      /* a private window */
+    }
+  }, [key]);
+
+  /** a day read beside the shown one: the same day → the page shows it too (S1a-9, one read) */
+  const seen = (x: InventoryDayResponse) => {
+    learn(x.business_day_id, { ok: true, data: x });
+    if (x.business_day_id === dayId.current) setLoad({ status: 'ready', view: x });
+  };
+  const waitingDay = useDayRead(api, waiting === null ? null : entryDay(waiting).id, entryTick, seen);
+  const noticeDay = useDayRead(api, notice === null ? null : notice.day.id, noticeTick, seen);
+  const formDay: FormDay | null = draft.form === null ? null : draft.form.day === undefined ? (view === null ? null : { id: view.business_day_id, date: view.business_date }) : draft.form.day;
+  const formOver = formDay !== null && openId !== null && openId !== formDay.id;
+  const formOverDay = useDayRead(api, formOver ? formDay.id : null, noticeTick, seen);
+
   // S1a-8 (QA P1-15, P1-17): the box a refused Save marked comes into view, clear of the buttons (its scroll margin: the CSS)
   const refusedAt = formMsgNow !== null && formMsgNow.at !== null ? formMsgNow : null;
   // QA P1-35: each refusal of the count is a new line, so the same row comes into view again
@@ -418,6 +558,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
    */
   const openDay = async (id: string): Promise<boolean> => {
     setMsg(null);
+    // S1b-9, S1b-10: a move form left open on that day cannot be sent any more and must not cover its count
+    if (id !== dayId.current) patchDraft(draftKey(branchId, id, staffId), (d) => (d.form === null ? d : { ...d, form: null, kept: { ...d.kept, [keptKey(d.form)]: d.form } }));
     if (!(await read(id, true))) {
       setMsg({ text: t('inventory.hub_down'), error: true, at: 'top' });
       return false;
@@ -433,6 +575,221 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     void read(null, true);
   };
 
+  /** what is typed, wherever it is stored: the shown slot, or another day's or person's */
+  const keyNow = useRef(key);
+  keyNow.current = key;
+  const patchDraft = (at: string, fn: (d: Draft) => Draft) => {
+    if (at === keyNow.current) return setDraft(fn);
+    saveDraft(at, fn(loadDraft(at)));
+  };
+  const openAgain = (f: OpenForm) => (d: Draft): Draft =>
+    f.kind === 'undo' ? { ...d, undo: f, kept: d.undo === null ? d.kept : { ...d.kept, [keptKey(d.undo)]: d.undo } } : { ...d, form: f, kept: d.form === null ? d.kept : { ...d.kept, [keptKey(d.form)]: d.form } };
+
+  const callOf = (e: Entry): Promise<HubResult<unknown>> => {
+    const [p, id] = [e.payload, e.command_id];
+    if (e.cmd === 'receive') return api.receive(p as ReceiveGoodsRequest, id);
+    if (e.cmd === 'transfer') return api.transfer(p as ReceiveTransferRequest, id);
+    if (e.cmd === 'waste') return api.waste(p as RecordWasteRequest, id);
+    if (e.cmd === 'reverse') return api.reverse(p as ReverseInventoryEntryRequest, id);
+    if (e.cmd === 'count') return api.count(p as RecordCountRequest, id);
+    return closeApi(shell.api).close(p as CloseDailySheetPayload, id);
+  };
+  type NewEntry = Pick<Entry, 'cmd' | 'payload' | 'items' | 'day'> & { open?: FormDay; form?: OpenForm; counts?: Entry['draft']['counts']; before?: Entry['draft']['before'] };
+  /**
+   * S1b-6: stored, then sent. null = nothing was sent (a send runs, or an entry of another page waits). An answer ends
+   * the stored entry only when it is its own; "kept" leaves it, and the card shows.
+   */
+  async function sendNew(x: NewEntry): Promise<Outcome | null> {
+    if (sending.current || loadEntry(branchId) !== null) return null;
+    sending.current = true;
+    const e: Entry = {
+      command_id: newUlid(),
+      cmd: x.cmd,
+      payload: x.payload,
+      day: x.day,
+      open: x.open ?? null,
+      staff_id: staffId,
+      name: shell.me?.name ?? '',
+      at: shell.clock.nowMs(),
+      items: x.items,
+      draft: { key: draftKey(branchId, x.day.id, staffId), form: x.form ?? null, counts: x.counts ?? {}, before: x.before ?? {} },
+      tries: 0,
+    };
+    setEntryMsg(null);
+    setFirstId(e.command_id);
+    saveEntry(branchId, e);
+    if (x.form !== undefined) {
+      const f = x.form;
+      setSendingForm(f);
+      patchDraft(e.draft.key, (d) => (f.kind === 'undo' ? { ...d, undo: null, kept: without(d, keptKey(f)) } : { ...d, form: null, kept: without(d, keptKey(f)) }));
+    }
+    setBusyAt(x.cmd === 'count' ? 'count' : x.cmd === 'close' ? 'close' : 'form');
+    const o = outcomeOf(await callOf(e));
+    const mine = o.k === 'kept' || endEntry(branchId, e.command_id);
+    sending.current = false;
+    setBusyAt(null);
+    setSendingForm(null);
+    setFirstId(null);
+    if (o.k === 'kept') {
+      setEntryNote({ of: e.command_id, text: keptText(o) });
+      return o;
+    }
+    // settled meanwhile on a screen opened again: that one has said it
+    if (!mine) return null;
+    if (o.k === 'refused') refusedEntry(e, o.error);
+    return o;
+  }
+  const without = (d: Draft, k: string) => Object.fromEntries(Object.entries(d.kept).filter(([x]) => x !== k));
+  const keptText = (o: Outcome): string | null => {
+    if (o.k !== 'kept') return null;
+    if (o.error.kind === 'signed_out' || (o.error.kind === 'api' && o.error.status === 401)) return t('inventory.entry.signed_out');
+    return o.error.kind === 'api' && o.error.status === 403 ? t('inventory.entry.denied') : null;
+  };
+
+  /** S1b-7, S1b-10: the hub has not stored it; the form goes back, or its day is over */
+  function refusedEntry(e: Entry, error: Extract<HubError, { kind: 'api' }>): void {
+    const f = e.draft.form;
+    const over = isMove(e.cmd) && (error.code === 'BUSINESS_DAY_NOT_OPEN' || (error.code === 'INVENTORY_DAY_NOT_ALLOWED' && error.details['reason'] === 'other_day_open'));
+    if (over && isMove(e.cmd)) {
+      const of = entryDay(e);
+      if (f !== null) patchDraft(draftKey(branchId, of.id, e.staff_id), (d) => ({ ...d, kept: { ...d.kept, [keptKey(f)]: { ...f, day: of } } }));
+      saveRefused(branchId, { command_id: e.command_id, cmd: e.cmd, day: of, closed: error.code === 'BUSINESS_DAY_NOT_OPEN', staff_id: e.staff_id, name: e.name, at: e.at, items: e.items });
+      return void readOpen();
+    }
+    const mine = e.staff_id === staffId && keyNow.current !== null;
+    if (!mine || (f === null && e.cmd !== 'close')) {
+      if (f !== null) patchDraft(e.draft.key, openAgain(f));
+      if (e.cmd === 'count') return; // its own line is at the count
+      const why = (error.code === 'INVENTORY_LARGE_QUANTITY' ? t('inventory.large.title') : errorText(error)).replace(/[.۔]$/, '');
+      return setEntryMsg({ text: fill(t('inventory.entry.back_to'), { line: lineText(e), why, name: isolated(e.name) }), tone: 'danger' });
+    }
+    if (f === null) return;
+    setClosePage(null);
+    patchDraft(keyNow.current!, openAgain(f));
+    if (error.code !== 'INVENTORY_LARGE_QUANTITY') return setFormMsg({ text: errorText(error), at: null, was: null });
+    const id = String(error.details['stock_item_id']);
+    askLarge(error, () => {
+      const confirm = new Set([...confirmedIn(e.payload), id]);
+      void (f.kind === 'undo' ? submit.current.undo(f, confirm) : submit.current.move(f, confirm));
+    });
+  }
+  const askLarge = (error: Extract<HubError, { kind: 'api' }>, retry: () => void) =>
+    setLarge({ stock_item_id: String(error.details['stock_item_id']), qty_stock_units: Number(error.details['qty_stock_units']), max_seen: Number(error.details['max_seen']), retry });
+  /** the forms' own submits, which need the shown day */
+  const submit = useRef<{ move: (f: MoveForm, c: Set<string>) => Promise<void>; undo: (f: UndoForm, c: Set<string>) => Promise<void> }>({ move: async () => {}, undo: async () => {} });
+
+  const stuck = (e: Entry, error: HubError) => {
+    if (isStuck(error) && loadEntry(branchId)?.command_id === e.command_id) saveEntry(branchId, { ...e, tries: e.tries + 1 });
+    setEntryNote({ of: e.command_id, text: keptText({ k: 'kept', error }) });
+    setEntryTick((x) => x + 1);
+  };
+  /** S1b-8: the stored payload under the stored id, by anyone signed in; S1b-11: a count is only looked up */
+  async function tryAgain(e: Entry): Promise<void> {
+    if (sending.current) return;
+    sending.current = true;
+    setNudge(false);
+    setEntryMsg(null);
+    setBusyAt('entry');
+    if (e.cmd === 'count') {
+      const r = await api.day(e.day.id);
+      done();
+      if (!r.ok && !(r.error.kind === 'api' && r.error.code === 'BUSINESS_DAY_NOT_FOUND')) return stuck(e, r.error);
+      if (r.ok) seen(r.data);
+      return countSettled(e, r.ok ? countsNotSaved(e, r.data) : e.items.map((x) => x.id), r.ok && r.data.sheet !== null);
+    }
+    const o = outcomeOf(await callOf(e));
+    done();
+    if (o.k === 'kept') return stuck(e, o.error);
+    endEntry(branchId, e.command_id);
+    if (e.cmd === 'close' && perm.allowed('close-daily-sheet')) {
+      if (e.day.id !== dayId.current) await read(e.day.id, true);
+      return setCloseAnswer({ day: e.day.id, outcome: o as Outcome<CloseDailySheetResult> });
+    }
+    if (o.k === 'refused') return refusedEntry(e, o.error);
+    setEntryMsg({ text: fill(t('inventory.entry.saved'), { line: lineText(e) }), tone: 'ok' });
+    void read();
+  }
+  const done = () => {
+    sending.current = false;
+    setBusyAt(null);
+  };
+  /** S1b-11: an answer about a lost count empties what was sent, never what was typed after it */
+  function countSettled(e: Entry, not: readonly string[], sheeted: boolean): void {
+    endEntry(branchId, e.command_id);
+    emptySent(e.draft.key, e.draft.counts);
+    const names = e.items.filter((x) => not.includes(x.id)).map((x) => isolated(x.name)).join(', ');
+    setEntryMsg(not.length === 0 ? { text: fill(t('inventory.entry.saved'), { line: lineText(e) }), tone: 'ok' } : { text: fill(t(sheeted ? 'inventory.entry.count_sheeted' : 'inventory.entry.count_again'), { names }), tone: 'danger' });
+    setNoticeTick((x) => x + 1);
+  }
+  const emptySent = (at: string, sent: Draft['counts']) => {
+    const same = (a: CountDraft, b: CountDraft | undefined) => b !== undefined && a.text === b.text && a.unit === b.unit && a.estimated === b.estimated;
+    patchDraft(at, (d) => ({ ...d, counts: Object.fromEntries(Object.entries(d.counts).filter(([id, c]) => !same(c, sent[id]))) }));
+  };
+  // S1b-8a: the entry's own day is not known here (another hub's data): it is not saved
+  const gone = waiting !== null && waitingDay.k === 'gone' && waiting.cmd !== 'count' ? waiting : null;
+  useEffect(() => {
+    if (gone === null || !endEntry(branchId, gone.command_id)) return;
+    if (gone.cmd === 'close') return setEntryMsg({ text: `${lineText(gone)}: ${t('inventory.err.day_not_found')}`, tone: 'danger' });
+    refusedEntry(gone, { kind: 'api', status: 404, code: 'BUSINESS_DAY_NOT_FOUND', details: {} });
+    // once per entry
+  }, [gone?.command_id, branchId]);
+
+  const takesCounts = (x: InventoryDayResponse): boolean => mayCount && x.sheet === null && x.day_state === 'closed' && (open.k === 'day' || open.k === 'none' ? open.closable === x.business_day_id : true);
+  const adviceOn = (d: typeof noticeDay, ids: readonly string[]) => adviceFor(d.k === 'ok' ? d.view : null, ids, d.k === 'ok' && takesCounts(d.view));
+  const today: FormDay | null = open.k === 'day' ? open : null;
+  const waitingOver = waiting !== null && isMove(waiting.cmd) && (openId !== null ? openId !== entryDay(waiting).id : waitingDay.k === 'ok' && waitingDay.view.day_state === 'closed');
+  const slot = {
+    waiting: waiting !== null,
+    card:
+      waiting === null && notice === null && entryMsg === null ? null : (
+        <>
+          {entryMsg !== null && <StateLine className="inv__settled" tone={entryMsg.tone} text={entryMsg.text} />}
+          {waiting !== null && (
+            <WaitingCard
+              e={waiting}
+              day={waitingDay}
+              offset={offset}
+              old={shell.clock.nowMs() - waiting.at > OLD_MS}
+              mayLook={perm.allowed('close-daily-sheet') || waiting.staff_id === staffId}
+              advice={waitingOver && isMove(waiting.cmd) ? adviceText(adviceOn(waitingDay, waiting.items.map((x) => x.id)), waiting.cmd, entryDay(waiting).date, today?.date ?? null) : null}
+              note={entryNote !== null && entryNote.of === waiting.command_id ? entryNote.text : null}
+              nudge={nudge}
+              running={busyAt === 'entry'}
+              onTry={() => void tryAgain(waiting)}
+              onChecked={() => {
+                endEntry(branchId, waiting.command_id);
+                void read();
+              }}
+            />
+          )}
+          {notice !== null && (
+            <RefusedCard
+              r={notice}
+              advice={adviceOn(noticeDay, notice.items.map((x) => x.id))}
+              today={today}
+              loading={noticeDay.k === 'loading'}
+              offset={offset}
+              onCount={() => {
+                leaveMove(true);
+                setClosePage(null);
+                void openDay(notice.day.id);
+              }}
+              onOk={() => saveRefused(branchId, null)}
+            />
+          )}
+        </>
+      ),
+  };
+  /** S1a-4: Back keeps what was typed for the same action, Cancel drops it */
+  const leaveMove = (keep: boolean) => {
+    setFormMsg(null);
+    setDraft((d) => (d.form === null ? d : { ...d, form: null, kept: keep ? { ...d.kept, [keptKey(d.form)]: d.form } : without(d, keptKey(d.form)) }));
+  };
+  const leaveUndo = (keep: boolean) => {
+    setFormMsg(null);
+    setDraft((d) => (d.undo === null ? d : { ...d, undo: null, kept: keep ? { ...d.kept, [keptKey(d.undo)]: d.undo } : without(d, keptKey(d.undo)) }));
+  };
+
   // S1a-12: the hub's stock page, for the people `startDayMode` gives it to
   const stockLink =
     perm.allowed('manage-stock') && perm.scope('manage-stock') === 'branch' ? (
@@ -444,11 +801,13 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
 
   if (load.status === 'loading')
     return (
-      <Page title={t('inventory.title')}>
-        <p className="inv-hint inv-pad" role="status">
-          {t('inventory.loading')}
-        </p>
-      </Page>
+      <EntrySlot.Provider value={slot}>
+        <Page title={t('inventory.title')}>
+          <p className="inv-hint inv-pad" role="status">
+            {t('inventory.loading')}
+          </p>
+        </Page>
+      </EntrySlot.Provider>
     );
   if (load.status === 'error') {
     const e = load.error;
@@ -458,7 +817,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     const sheets = closePage === 'list' || closePage === 'detail' ? closePage : null;
     // the same places as below: the section keeps its list when a day opens meanwhile
     return (
-      <>
+      <EntrySlot.Provider value={slot}>
         <div className="inv-scroll" ref={scroller}>
           {sheets === null && (
             <Page title={t('inventory.title')} right={stockLink}>
@@ -470,9 +829,9 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
               </div>
             </Page>
           )}
-          <CloseSection view={null} inventory={api} page={none || sheets !== null ? sheets : 'hidden'} onPage={setClosePage} onHome={home} onChanged={() => void read()} onOpenDay={openDay} onCount={null} />
+          <CloseSection view={null} inventory={api} page={none || sheets !== null ? sheets : 'hidden'} onPage={setClosePage} onHome={home} onChanged={() => void read()} onOpenDay={openDay} onCount={null} closing={false} onClose={() => Promise.resolve(null)} />
         </div>
-      </>
+      </EntrySlot.Provider>
     );
   }
   const v = load.view;
@@ -493,137 +852,47 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const notPacket = notPackets(shell.config.snapshot());
   const unitOf = (id: string): string => v.a_items.find((x) => x.stock_item_id === id)?.stock_unit ?? v.cooked_items.find((x) => x.stock_item_id === id)?.stock_unit ?? '';
 
-  const pendingAt = draftKey(shell.meta.branchId, dayIdNow, staffId);
-  /** S1a-9: this command's last send got no answer (its command_id is still kept) */
-  const lostOf = (cmd: string): boolean => Object.keys(loadPending(pendingAt)).some((k) => k.startsWith(`${cmd}:`));
-  const forget = (pk: string) => {
-    const p = loadPending(pendingAt);
-    if (p[pk] === undefined) return;
-    savePending(pendingAt, Object.fromEntries(Object.entries(p).filter(([k]) => k !== pk)));
-  };
-
-  /**
-   * One hub call; S19 large quantity → "sure?" then `again` with that item confirmed (a new payload: a new command).
-   * §6 / §6.1: the command_id is the one kept for this exact payload when its answer was lost, else a new one; kept on
-   * the device until a definite answer (2xx or a refusal), so the retry is the same command (the hub returns the
-   * stored result).
-   */
-  async function send<T>(
-    cmd: 'receive' | 'transfer' | 'waste' | 'count' | 'reverse',
-    payload: object,
-    call: (commandId: string) => Promise<HubResult<T>>,
-    again: (id: string) => void,
-    onError: ((text: string, lost: boolean) => void) | null = null,
-    onLost: () => void = () => {},
-  ): Promise<T | null> {
-    const pk = `${cmd}:${JSON.stringify(payload)}`;
-    const pending = loadPending(pendingAt);
-    let commandId = pending[pk];
-    if (commandId === undefined) {
-      commandId = newUlid();
-      savePending(pendingAt, { ...pending, [pk]: commandId });
-    }
-    setBusyAt(cmd === 'count' ? 'count' : 'form');
-    const r = await call(commandId);
-    setBusyAt(null);
-    if (r.ok || r.error.kind !== 'network') forget(pk);
-    if (r.ok) return r.data;
-    if (r.error.kind === 'api' && r.error.code === 'INVENTORY_LARGE_QUANTITY') {
-      const d = r.error.details;
-      const id = String(d['stock_item_id']);
-      setLarge({ stock_item_id: id, qty_stock_units: Number(d['qty_stock_units']), max_seen: Number(d['max_seen']), retry: () => again(id) });
-      return null;
-    }
-    const lost = r.error.kind === 'network';
-    if (lost) onLost();
-    if (r.error.kind === 'network' && r.error.aborted === true) return null;
-    if (onError !== null) onError(errorText(r.error), lost);
-    else if (!lost) setFormMsg({ text: errorText(r.error), at: null, was: null }); // a lost one: the draft says it (`lostLine`)
-    // S1a-9 (QA P1-14): the hub may have stored it → one day read, so its entry shows; it decides nothing
-    if (lost) void read(undefined, true);
-    return null;
-  }
-
-  const without = (d: Draft, k: string) => Object.fromEntries(Object.entries(d.kept).filter(([x]) => x !== k));
-  /** S1a-4: Back keeps what was typed for the same action, Cancel drops it */
-  const leaveForm = (keep: boolean) => {
-    setFormMsg(null);
-    setDraft((d) => (d.form === null ? d : { ...d, form: null, kept: keep ? { ...d.kept, [keptKey(d.form)]: d.form } : without(d, keptKey(d.form)) }));
-  };
-  const leaveUndo = (keep: boolean) => {
-    setFormMsg(null);
-    setDraft((d) => (d.undo === null ? d : { ...d, undo: null, kept: keep ? { ...d.kept, [keptKey(d.undo)]: d.undo } : without(d, keptKey(d.undo)) }));
-  };
+  const everyItem = [...v.a_items, ...v.cooked_items];
+  const shownDay: FormDay = { id: dayIdNow, date: v.business_date };
   /**
    * S14: a move (receive, transfer, waste) always lands on the open day. Shown the open day → read it again; shown a
    * closed day → read the hub's default day (the open day) so the entry shows in "My entries", and say so.
    */
   const moved = () => {
-    leaveForm(false);
-    const open = v.day_state === 'open';
-    setMsg({ text: t(open ? 'inventory.saved' : 'inventory.saved_open_day'), error: false, at: 'top' });
-    if (!open) setAway(false);
-    void read(open ? undefined : null);
+    const here = v.day_state === 'open';
+    setMsg({ text: t(here ? 'inventory.saved' : 'inventory.saved_open_day'), error: false, at: 'top' });
+    if (!here) setAway(false);
+    void read(here ? undefined : null);
   };
 
   /** S1a-8: refused here, before any send: the line is about one box and goes when that box changes */
   const refuse = (f: MoveForm | UndoForm, e: { error: string; at: string }) => setFormMsg({ text: e.error, at: e.at, was: valueAt(f, e.at) });
 
-  /**
-   * S1a-9 (QA P1-21): `sent` is in the draft before the send, so an app closed meanwhile keeps it too. No answer → it
-   * stays; a refusal of this same form clears it, a refusal of a changed one leaves the earlier send's.
-   */
-  const setSent = (f: OpenForm, sent: string | undefined) => {
-    const mark = <F extends OpenForm>(x: F | null): F | null => (x !== null && keptKey(x) === keptKey(f) ? { ...x, sent } : x);
-    setDraft((d) => (f.kind === 'undo' ? { ...d, undo: mark(d.undo) } : { ...d, form: mark(d.form) }));
-  };
-  async function sendForm<T>(f: OpenForm, cmd: 'receive' | 'transfer' | 'waste' | 'reverse', payload: object, call: (commandId: string) => Promise<HubResult<T>>, again: (id: string) => void): Promise<T | null> {
-    let lost = false;
-    setSent(f, bare(f));
-    const res = await send(cmd, payload, call, again, null, () => (lost = true));
-    if (res === null && !lost) setSent(f, f.sent === bare(f) ? undefined : f.sent);
-    return res;
-  }
-  /**
-   * S1a-9 (QA P1-29): the undone entry may be the one a waiting form of its kind has sent, so that form's next Save must
-   * be a new command. `sent: ''` is no form's values: it says "a second entry" until an answer or Cancel.
-   */
-  const dropWaiting = (entryType: string) => {
-    const kind = MOVE_OF[entryType];
-    if (kind === undefined) return;
-    if ((draft.form?.kind === kind ? draft.form : draft.kept[kind])?.sent === undefined) return;
-    savePending(pendingAt, Object.fromEntries(Object.entries(loadPending(pendingAt)).filter(([k]) => !k.startsWith(`${kind}:`))));
-    setDraft((d) => (d.form?.kind === kind ? { ...d, form: { ...d.form, sent: '' } } : d.kept[kind] === undefined ? d : { ...d, kept: { ...d.kept, [kind]: { ...d.kept[kind], sent: '' } } }));
-  };
-  /** what an unanswered send says of this form: the same form is the same command, a changed move is a second entry (P1-14) */
-  const lostLine = (f: OpenForm | null): string | null =>
-    f === null || f.sent === undefined || busyAt === 'form' ? null : t(f.kind !== 'undo' && f.sent !== bare(f) ? 'inventory.f.second_entry' : 'inventory.err.network');
+  const nameOf = (id: string): string => [...v.a_items, ...v.cooked_items].find((x) => x.stock_item_id === id)?.name ?? '';
+  /** the entry's items for its card: as typed */
+  const itemsOf = (lines: readonly Line[]): Entry['items'] => lines.filter((l) => l.stock_item_id !== '').map((l) => ({ id: l.stock_item_id, name: nameOf(l.stock_item_id), qty: `${l.qty.trim()} ${unitLabel(l.unit)}` }));
 
   async function submitMove(f: MoveForm, confirm: Set<string>): Promise<void> {
     setFormMsg(null);
-    const again = (id: string) => void submitMove(f, new Set([...confirm, id]));
+    setMsg(null);
+    if (formDay === null || openId === null || openId !== formDay.id) return;
+    const day = { day: shownDay, open: formDay, form: { ...f, day: formDay, sent: undefined } };
+    const lines = f.kind === 'waste' ? [f.line] : f.lines;
+    let payload: ReceiveGoodsRequest | ReceiveTransferRequest | RecordWasteRequest;
     if (f.kind === 'waste') {
       // §6.3 / Dp-4: no `business_day_id` here (only the Close screen sends it): the open day, raw or cooked
       const w = buildWaste(f, v, confirm);
       if (!w.ok) return refuse(f, w);
-      const payload: RecordWasteRequest = w.payload;
-      const res = await sendForm(f, 'waste', payload, (id) => api.waste(payload, id), again);
-      if (res === null) return;
-      if (f.stage === 'raw') rememberUnit(shell.device.id, f.line.stock_item_id, f.line.unit);
-      return moved();
-    }
-    const lines = buildLines(f.lines, v, f.kind === 'receive', confirm);
-    if (!lines.ok) return refuse(f, lines);
-    let res: unknown;
-    if (f.kind === 'receive') {
-      const p: ReceiveGoodsRequest = f.supplier.trim() === '' ? { lines: lines.payload } : { supplier_name_freetext: f.supplier, lines: lines.payload };
-      res = await sendForm(f, 'receive', p, (id) => api.receive(p, id), again);
+      payload = { ...w.payload, expected_open_day_id: formDay.id };
     } else {
-      const p = { from_label: f.from, lines: lines.payload };
-      res = await sendForm(f, 'transfer', p, (id) => api.transfer(p, id), again);
+      const l = buildLines(f.lines, v, f.kind === 'receive', confirm);
+      if (!l.ok) return refuse(f, l);
+      const body = { lines: l.payload, expected_open_day_id: formDay.id };
+      payload = f.kind === 'transfer' ? { from_label: f.from, ...body } : f.supplier.trim() === '' ? body : { supplier_name_freetext: f.supplier, ...body };
     }
-    if (res === null) return;
-    for (const l of f.lines) rememberUnit(shell.device.id, l.stock_item_id, l.unit);
+    const o = await sendNew({ cmd: f.kind, payload, items: itemsOf(lines), ...day });
+    if (o?.k !== 'saved') return;
+    if (f.kind !== 'waste' || f.stage === 'raw') for (const l of lines) rememberUnit(shell.device.id, l.stock_item_id, l.unit);
     moved();
   }
 
@@ -637,14 +906,14 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       if (!b.ok) return refuse(f, b);
       replacement = b.payload;
     }
-    const p = replacement === undefined ? { event_id: f.event_id, note: f.note } : { event_id: f.event_id, note: f.note, replacement };
-    const res = await sendForm(f, 'reverse', p, (id) => api.reverse(p, id), (id) => void submitUndo(f, new Set([...confirm, id])));
-    if (res === null) return;
-    dropWaiting(f.entry_type);
-    leaveUndo(false);
+    const payload: ReverseInventoryEntryRequest = { event_id: f.event_id, note: f.note, ...(replacement !== undefined && { replacement }) };
+    const items = [{ id: f.event_id, name: entryParts(f.summary, everyItem.map((x) => x.name)).text, qty: '' }];
+    const o = await sendNew({ cmd: 'reverse', payload, items, day: shownDay, form: { ...f, sent: undefined } });
+    if (o?.k !== 'saved') return;
     setMsg({ text: t('inventory.saved'), error: false, at: 'top' });
     void read();
   }
+  submit.current = { move: submitMove, undo: submitUndo };
 
   // S9 / Dp-12: the typed counts (blank = not sent), in the screen's order, always with the day the screen shows
   async function saveCounts(): Promise<void> {
@@ -667,29 +936,24 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     await sendCounts(entries, new Set(), draft.counts);
   }
 
-  /** §3.3: 1 … 20 entries per command; "sure?" (S19) re-sends from the refused chunk on, never a saved chunk */
+  /** S1b-6: each group of 1 … 20 (§3.3) is an entry of its own; the numbers stay typed until its answer; "sure?" (S19) re-sends from the refused chunk on, never a saved chunk */
   async function sendCounts(entries: RecordCountRequest['entries'], confirm: ReadonlySet<string>, typedThen: Draft['counts']): Promise<void> {
     for (let i = 0; i < entries.length; i += CHUNK) {
       const chunk = entries.slice(i, i + CHUNK).map((e) => (confirm.has(e.stock_item_id) ? { ...e, confirm_large: true as const } : e));
-      const rest = entries.slice(i);
       const payload: RecordCountRequest = { business_day_id: dayIdNow, entries: chunk };
-      let unanswered = false;
-      const res = await send(
-        'count',
-        payload,
-        (id) => api.count(payload, id),
-        (id) => void sendCounts(rest, new Set([...confirm, id]), typedThen),
-        (text, lost) => {
-          unanswered = lost;
-          setMsg({ text, error: true, at: 'count' });
-        },
-      );
-      if (res === null) return unanswered ? undefined : void read(); // S1a-9: `send` has read it once
-      const sent = new Set(chunk.map((e) => e.stock_item_id));
+      const ids = chunk.map((e) => e.stock_item_id);
+      const sent = Object.fromEntries(ids.flatMap((id) => (typedThen[id] === undefined ? [] : [[id, typedThen[id]] as const])));
+      const before = Object.fromEntries(ids.map((id) => [id, everyItem.find((x) => x.stock_item_id === id)?.count?.counted_at ?? null]));
+      const o = await sendNew({ cmd: 'count', payload, day: shownDay, items: ids.map((id) => ({ id, name: nameOf(id), qty: '' })), counts: sent, before });
+      if (o === null || o.k === 'kept') return; // the groups after it were not sent; their numbers stay typed
+      if (o.k === 'refused') {
+        if (o.error.code === 'INVENTORY_LARGE_QUANTITY') return askLarge(o.error, () => void sendCounts(entries.slice(i), new Set([...confirm, String(o.error.details['stock_item_id'])]), typedThen));
+        setMsg({ text: errorText(o.error), error: true, at: 'count' });
+        return void read();
+      }
       for (const e of chunk) if (e.qty !== null) rememberUnit(shell.device.id, e.stock_item_id, e.qty.unit_name);
-      // S1a-7: a number changed while its save ran stays typed
-      const same = (a: CountDraft, b: CountDraft | undefined) => b !== undefined && a.text === b.text && a.unit === b.unit && a.estimated === b.estimated;
-      setDraft((d) => ({ ...d, counts: Object.fromEntries(Object.entries(d.counts).filter(([id, c]) => !(sent.has(id) && same(c, typedThen[id])))) }));
+      emptySent(draftKey(branchId, dayIdNow, staffId), sent); // S1a-7: a number changed while its save ran stays typed
+      setNoticeTick((x) => x + 1);
     }
     setMsg({ text: t('inventory.saved'), error: false, at: 'count' });
     void read();
@@ -703,7 +967,6 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     } else setMsg(notSaved); // S1a-8 (QA P1-31): "Saved" speaks of what is on the screen
     setDraft((d) => ({ ...d, counts: { ...d.counts, [id]: { ...(d.counts[id] ?? { text: '', unit, estimated: was }), ...patch } } }));
   };
-  const everyItem = [...v.a_items, ...v.cooked_items];
   const typed = everyItem.filter((x) => (draft.counts[x.stock_item_id]?.text ?? '').trim() !== '').length;
   const counted = everyItem.filter(isCounted).length;
 
@@ -805,12 +1068,17 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   );
 
   const openMove = (kind: MoveForm['kind']) => {
+    // S1b-8: the waiting entry's own kind: its place must stay free
+    if (waiting?.cmd === kind) return setNudge(true);
     setFormMsg(null);
     setMsg(null);
-    setDraft((d) => ({ ...d, form: (d.kept[kind] as MoveForm | undefined) ?? newMove(kind) }));
+    setEntryMsg(null);
+    setDraft((d) => ({ ...d, form: keptMove(d, kind) }));
   };
   const openUndo = (e: InventoryDayResponse['my_entries'][number]) => {
+    if (waiting?.cmd === 'reverse' && (waiting.payload as ReverseInventoryEntryRequest).event_id === e.event_id) return setNudge(true);
     setFormMsg(null);
+    setEntryMsg(null);
     setDraft((d) => ({ ...d, undo: (d.kept[`undo:${e.event_id}`] as UndoForm | undefined) ?? { kind: 'undo', event_id: e.event_id, entry_type: e.type, summary: e.summary, note: '', correct: null } }));
   };
 
@@ -853,17 +1121,20 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   );
   const topMsg = msg !== null && msg.at === 'top' && <StateLine className="inv__top" tone={msg.error ? 'danger' : 'ok'} text={msg.text} />;
 
-  const form = draft.form;
-  const undo = draft.undo;
+  const form = sendingForm !== null && sendingForm.kind !== 'undo' ? sendingForm : draft.form;
+  const undo = sendingForm !== null && sendingForm.kind === 'undo' ? sendingForm : draft.undo;
   const shown = formMsgNow !== null && (formMsgNow.at === null || valueAt(undo ?? form, formMsgNow.at) === formMsgNow.was) ? formMsgNow : null;
-  const formMsg = shown?.text ?? lostLine(undo ?? form);
+  // S1b-12: v1.4.4 sent this same form and got no answer
+  const oldSent = (f: OpenForm | null) => f !== null && f.sent !== undefined && f.sent === bare(f);
+  const formMsg = shown?.text ?? (oldSent(undo ?? form) ? t('inventory.entry.old_sent') : null);
   const badBox = shown?.at ?? null;
-  const formLost = form !== null && lostOf(form.kind);
   const action = (kind: MoveForm['kind']) => (
     <button key={kind} type="button" className={`inv-act${kind === 'receive' ? ' is-main' : ''}`} onClick={() => openMove(kind)}>
       {t(`inventory.action.${kind}`)}
     </button>
   );
+  const headDay = form === null ? null : form.day === undefined ? shownDay : form.day;
+  const formIds = form === null ? [] : (form.kind === 'waste' ? [form.line] : form.lines).flatMap((l) => (l.stock_item_id === '' ? [] : [l.stock_item_id]));
   // a key each: React would else keep one Page for both, scrolled where the form was (QA P1-19)
   const main = (
     <Page
@@ -937,13 +1208,13 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           {canCount && (
             <div className="inv__savebar" onMouseDown={keepFocus}>
               {msg !== null && msg.at === 'count' && <StateLine tone={msg.error ? 'danger' : 'ok'} text={msg.text} />}
-              {!canSendNow && !lostOf('count') && typed > 0 && <HubAway />}
+              {!canSendNow && typed > 0 && <HubAway />}
+              <EntryFirst />
               <SendButton
                 className="inv__save"
                 label={typed === 0 ? t('inventory.count.save') : fill(t('inventory.count.save_n'), { n: String(typed) })}
                 busy={busy}
                 running={busyAt === 'count'}
-                lost={lostOf('count')}
                 disabled={typed === 0}
                 onClick={() => void saveCounts()}
               />
@@ -969,7 +1240,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     </Page>
   );
   const formPage = form !== null && (
-    <Page key={form.kind} title={t(`inventory.action.${form.kind}` as MessageKey)} onBack={() => leaveForm(true)} busy={busy} right={v.day_state === 'open' ? <span>{fill(t('inventory.day_open'), { date: day })}</span> : undefined}>
+    <Page key={form.kind} title={t(`inventory.action.${form.kind}` as MessageKey)} onBack={() => leaveMove(true)} busy={busy} right={headDay === null ? undefined : <span>{fill(t('inventory.entry.for_day'), { date: shortDate(headDay.date) })}</span>}>
       <div className="inv-pg">
         <section className="inv-card inv-form">
           <Fields busy={busy}>
@@ -977,7 +1248,21 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           </Fields>
           <div className="inv-ft" onMouseDown={keepFocus}>
             {formMsg !== null && undo === null && <StateLine tone="danger" text={formMsg} />}
-            {!canSendNow && !formLost && <HubAway />}
+            {!canSendNow ? <HubAway /> : open.k === 'lost' && <HubAway onRetry={() => (setOpen({ k: 'unread' }), void readOpen())} />}
+            {open.k === 'none' && <StateLine tone="warn" text={t('inventory.start_day')} />}
+            {formOver && today !== null && sendingForm === null && (
+              <NewDayLine
+                day={formDay}
+                cmd={form.kind}
+                advice={formOverDay.k === 'loading' ? null : adviceOn(formOverDay, formIds)}
+                today={today}
+                onToday={() => {
+                  leaveMove(true);
+                  home();
+                }}
+              />
+            )}
+            <EntryFirst />
             <div className="inv-ft__b">
               {form.kind !== 'waste' && form.lines.length < CHUNK && (
                 <button
@@ -993,10 +1278,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
                   + {t('inventory.f.add_line')}
                 </button>
               )}
-              <button type="button" className="btn inv-ft__c" disabled={busy} onClick={() => leaveForm(false)}>
+              <button type="button" className="btn inv-ft__c" disabled={busy} onClick={() => leaveMove(false)}>
                 {t('common.cancel')}
               </button>
-              <SendButton className="inv-ft__s" label={t('inventory.save')} busy={busy} running={busyAt === 'form'} lost={formLost} onClick={() => void submitMove(form, new Set())} />
+              <SendButton className="inv-ft__s" label={t('inventory.save')} busy={busy} running={busyAt === 'form'} disabled={sendingForm === null && (openId === null || formDay === null || formOver)} onClick={() => void submitMove(form, new Set())} />
             </div>
           </div>
         </section>
@@ -1011,7 +1296,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   );
 
   return (
-    <>
+    <EntrySlot.Provider value={slot}>
       {/* S1a-3, S1a-7 (QA P1-02): the one box that scrolls */}
       <div className="inv-scroll" ref={scroller} onFocus={clearOfBar} onInput={clearOfBar}>
         {formPage !== false ? formPage : closePage === null && main}
@@ -1019,13 +1304,16 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           view={v}
           inventory={api}
           page={form !== null ? 'hidden' : closePage}
-          onPage={(p) => (setClosePage(p), setMsg(notSaved))}
+          onPage={(p) => (setClosePage(p), setMsg(notSaved), setEntryMsg(null))}
           onHome={home}
           onChanged={() => void read()}
           onOpenDay={openDay}
           onCount={canCount ? (id) => (setClosePage(null), setFocusItem(id)) : null}
           busy={busyAt !== null}
           onBusy={setCloseBusy}
+          closing={busyAt === 'close'}
+          onClose={(p) => sendNew({ cmd: 'close', payload: p, items: [], day: shownDay }) as Promise<Outcome<CloseDailySheetResult> | null>}
+          answer={closeAnswer}
         />
       </div>
       {undo !== null && (
@@ -1036,8 +1324,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           error={formMsg}
           cancel={t('common.cancel')}
           busy={busy}
-          lost={lostOf('reverse')}
-          submit={<SendButton label={t('inventory.undo.confirm')} busy={busy} running={busyAt === 'form'} lost={lostOf('reverse')} onClick={() => void submitUndo(undo, new Set())} />}
+          submit={<SendButton label={t('inventory.undo.confirm')} busy={busy} running={busyAt === 'form'} onClick={() => void submitUndo(undo, new Set())} />}
         >
           <p className="inv__summary">
             <Summary text={entryParts(undo.summary, names).text} names={names} />
@@ -1072,6 +1359,6 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           }}
         />
       )}
-    </>
+    </EntrySlot.Provider>
   );
 }
