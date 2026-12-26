@@ -6,12 +6,12 @@
 //  - the S15 key map: `receive-stock` → ReceiveGoods + ReceiveTransfer, `record-waste` → RecordWaste,
 //    `count-inventory` → RecordCount; `reverse-inventory-entry` and `close-daily-sheet` open none of the four;
 //    `inventory-day` opens for any of the five (§6.6);
-//  - `close-daily-sheet` is listed-only (05a D-1): on an `everyone` device it is masked (Dp-4's named-day waste → 403;
-//    a person holding only it no longer opens the day view), the four other keys are not;
+//  - ⚠️ 08 v1.4.5 S1b-1: the device's Inventory screen gives the five keys, on a `listed` and an `everyone` device alike,
+//    whatever the roles say; without the screen nobody holds them there; "Never allow" (a denial) wins;
 //  - Owner / Manager defaults (B-1): both pass every 08d command's static check and open the day view.
 // 08d-2 (h5, c1, c2 below in the stack): ReverseInventoryEntry's own-entry narrowing (S19: own entry, else
-// `close-daily-sheet` through ctx.directory, masked on an `everyone` device), CloseDailySheet (store keeper refused before
-// any read; listed-only; the admin route, 'both' per §6), the sheet queries (Dp-9: `close-daily-sheet` on a listed device
+// `close-daily-sheet` through ctx.directory), CloseDailySheet (a person denied it refused before
+// any read; the admin route, 'both' per §6), the sheet queries (Dp-9: `close-daily-sheet`
 // or `view-reports` allowed / requires_approval). The cloud half of #19 (roles API 422 on `requires_approval`, the
 // default role list, the 0029 grant to an existing tenant, cl1) is apps/cloud/test/inventory/permissions.int.test.ts.
 import type { Permission } from '@pos/domain';
@@ -114,7 +114,10 @@ async function dayView(who: Who): Promise<{ status: number; code: string | undef
   return { status: res.statusCode, code: body.error?.code, details: body.error?.details };
 }
 
-/** One role and one person per 08d key ("K-<key>"), added to sheetDirectory() (a new directory version). */
+/**
+ * One role and one person per 08d key ("K-<key>"), added to sheetDirectory() (a new directory version). ⚠️ 08 v1.4.5
+ * S1b-1: the screen gives all five, so each is denied the four others.
+ */
 async function singleKeyDirectory(): Promise<DirectoryInput> {
   const dir = await sheetDirectory();
   const hash = await pinHash('5555');
@@ -138,7 +141,7 @@ async function singleKeyDirectory(): Promise<DirectoryInput> {
         display_name: `Only ${permission}`,
         pin_hash: hash,
         role_ids: [`R_K_${permission}`],
-        denied_permissions: [],
+        denied_permissions: SHEET_KEYS.filter((k) => k !== permission),
         lead_staff_id: null,
         floor_ids: [],
       })),
@@ -161,9 +164,9 @@ async function singleKeyPeople(k: SheetKit): Promise<(key: (typeof SHEET_KEYS)[n
   };
 }
 
-/** 05a §3.3: a staff device whose profile is `everyone` (offers the inventory screen), and `staffId`'s session on it. */
-function onEveryoneDevice(k: SheetKit, staffId: string): Who {
-  const device = pairDevice(k.hub, { type: 'tablet', name: 'Store tablet', profile: { access: 'everyone', screens: ['inventory'] } });
+/** 05a §3.3: a staff device whose profile is `everyone`, by default with the inventory screen, and `staffId`'s session on it. */
+function onEveryoneDevice(k: SheetKit, staffId: string, screens: ('inventory' | 'takeaway')[] = ['inventory']): Who {
+  const device = pairDevice(k.hub, { type: 'tablet', name: 'Store tablet', profile: { access: 'everyone', screens } });
   const session = openSession(k.hub, { kind: 'staff', staffId, deviceId: device.deviceId, legacyProfile: false });
   return { staffId, deviceId: device.deviceId, token: device.token, sessionId: session.sessionId, sessionToken: session.token };
 }
@@ -217,7 +220,7 @@ describe('[08d #19] permissions sweep (S15, §3.2, B-1, D-1)', () => {
     expect([control.statusCode, controlError.code, controlError.details], JSON.stringify(controlError)).toEqual([404, 'MENU_ITEM_NOT_FOUND', { item_id: NOPE }]);
   });
 
-  it('[08d #19] static permission: the Cashier (no 08d key) → 403 PERMISSION_DENIED { permission: <S15 key> } before any read — an unknown item and a missing inventory key both still answer 403', async () => {
+  it('[08d #19] static permission: the Cashier (a counter without the Inventory screen) → 403 PERMISSION_DENIED { permission: <S15 key> } before any read — an unknown item and a missing inventory key both still answer 403', async () => {
     kit = await startSheetKit();
     for (const c of COMMANDS) {
       const meter = meterCommand(kit.hub, c.path);
@@ -287,35 +290,26 @@ describe('[08d #19] permissions sweep (S15, §3.2, B-1, D-1)', () => {
     expect(inventoryEvents()).toBe(0);
   });
 
-  it('[08d #19] close-daily-sheet is listed-only (D-1): on an everyone device the Manager\'s cooked waste on yesterday (Dp-4) → 403 close-daily-sheet, on his listed device → 200; the four other keys still work there', async () => {
+  it('[08 #45; S1b-1] the screen gives the five, whatever the role: the Cashier on an everyone tablet with the Inventory screen passes every command and opens the day; the Manager on one without it passes none', async () => {
     kit = await startSheetKit();
     const { closed } = await nextSheetDay(kit);
-    const everyone = onEveryoneDevice(kit, STAFF.manager);
-    const yesterday = { stage: 'cooked', stock_item_id: SX.payeCooked, unit_name: 'piece', qty_num: 1, reason: 'burnt', business_day_id: closed.business_day_id };
-    const masked = await post(kit.hub, everyone, 'record-waste', 'RecordWaste', yesterday, 'perm-everyone-waste');
-    expect([masked.status, masked.error?.code, masked.error?.details], JSON.stringify(masked.error)).toEqual([403, 'PERMISSION_DENIED', { permission: 'close-daily-sheet', grant: 'not_granted' }]);
-    expect(inventoryEvents()).toBe(0);
-    // the four other keys are not listed-only: the Manager passes their static checks on the everyone device
+    const cashier = onEveryoneDevice(kit, STAFF.orderTaker);
     for (const c of COMMANDS) {
       const meter = meterCommand(kit.hub, c.path);
-      expectPassedStatic(await send(everyone, c), c, meter, 0);
+      expectPassedStatic(await send(cashier, c), c, meter, 0);
     }
-    expect(await dayView(everyone)).toEqual({ status: 200, code: undefined });
-    // the same act on the Manager's listed device is accepted
-    const listed = await post(kit.hub, kit.manager, 'record-waste', 'RecordWaste', yesterday, 'perm-listed-waste');
-    expect(listed.status, JSON.stringify(listed.error)).toBe(200);
+    expect(await dayView(cashier)).toEqual({ status: 200, code: undefined });
+    // Dp-4 asks `close-daily-sheet` in the handler: the screen gives it too
+    const yesterday = { stage: 'cooked', stock_item_id: SX.payeCooked, unit_name: 'piece', qty_num: 1, reason: 'burnt', business_day_id: closed.business_day_id };
+    const cooked = await post(kit.hub, cashier, 'record-waste', 'RecordWaste', yesterday, 'perm-everyone-waste');
+    expect([cooked.status, cooked.events[0]?.actor_id], JSON.stringify(cooked.error)).toEqual([200, STAFF.orderTaker]);
+    const manager = onEveryoneDevice(kit, STAFF.manager, ['takeaway']);
+    for (const c of COMMANDS) {
+      const meter = meterCommand(kit.hub, c.path);
+      expectStatic403(await send(manager, c), c, meter, 0);
+    }
+    expect(await dayView(manager)).toEqual({ status: 403, code: 'PERMISSION_DENIED', details: { permission: 'receive-stock', grant: 'not_granted' } });
     expect(inventoryEvents()).toBe(1);
-  });
-
-  it('[08d #19] close-daily-sheet is listed-only (D-1): a person holding only it opens inventory-day on a listed device, not on an everyone device (the mask leaves no S15 key)', async () => {
-    kit = await startSheetKit();
-    const people = await singleKeyPeople(kit);
-    expect(await dayView(people('close-daily-sheet'))).toEqual({ status: 200, code: undefined });
-    expect(await dayView(onEveryoneDevice(kit, 'S_K_close-daily-sheet'))).toEqual({
-      status: 403,
-      code: 'PERMISSION_DENIED',
-      details: { permission: 'receive-stock', grant: 'not_granted' },
-    });
   });
 });
 
@@ -441,7 +435,7 @@ function signedInOne(device: { deviceId: string; token: string }, listedProfile:
 }
 
 describe('[08d #19] permissions sweep, 08d-2: ReverseInventoryEntry, CloseDailySheet, the sheet queries (S15, S19, D-1, Dp-9)', () => {
-  it('[08d #19] ReverseInventoryEntry (S19): the store keeper reverses his own entry; another person\'s → 403 not_own_entry (the handler\'s narrowing); a close-daily-sheet holder reverses it on a listed device, not on an everyone device (masked)', async () => {
+  it('[08d #19] ReverseInventoryEntry (S19): the store keeper reverses his own entry; another person\'s → 403 not_own_entry (the handler\'s narrowing); a close-daily-sheet holder reverses it on a listed and on an everyone device (08 v1.4.5 S1b-2)', async () => {
     kit = await startSheetKit();
     const meter = meterCommand(kit.hub, 'reverse-inventory-entry');
     // own entry: reverse-inventory-entry alone is enough
@@ -456,46 +450,43 @@ describe('[08d #19] permissions sweep, 08d-2: ReverseInventoryEntry, CloseDailyS
     const denied = await reverse(kit.storeKeeper, theirs);
     expect([denied.status, denied.error]).toEqual([403, { code: 'PERMISSION_DENIED', details: { reason: 'not_own_entry' } }]);
     expect(meter.calls, 'past the static check: the handler ran').toBe(calls + 1);
-    // the Manager holds close-daily-sheet: on an everyone device it is masked (listed-only), so another's entry is refused
+    // anyone on an everyone device with the Inventory screen reverses another's entry
     expect((await receive(kit.storeKeeper, [kg(SX.beef, 3)])).status).toBe(200);
     const keepers = lastEventId('GoodsReceived');
-    const everyone = onEveryoneDevice(kit, STAFF.manager);
-    const masked = await reverse(everyone, keepers);
-    expect([masked.status, masked.error]).toEqual([403, { code: 'PERMISSION_DENIED', details: { reason: 'not_own_entry' } }]);
-    expect(eventCount('InventoryEntryReversed')).toBe(1);
-    // ... while his own entry needs no close-daily-sheet: accepted on the everyone device
-    const ownThere = await reverse(everyone, theirs);
-    expect(ownThere.status, JSON.stringify(ownThere.error)).toBe(200);
-    // on his listed device the store keeper's entry is accepted
+    const everyone = onEveryoneDevice(kit, STAFF.orderTaker);
+    const there = await reverse(everyone, theirs);
+    expect([there.status, there.events[0]?.actor_id], JSON.stringify(there.error)).toEqual([200, STAFF.orderTaker]);
+    expect(eventCount('InventoryEntryReversed')).toBe(2);
+    // and the Manager on his listed device
     const listed = await reverse(kit.manager, keepers);
     expect(listed.status, JSON.stringify(listed.error)).toBe(200);
     expect(listed.events.map((e) => [e.event_type, e.actor_id])).toEqual([['InventoryEntryReversed', STAFF.manager]]);
     expect(eventCount('InventoryEntryReversed')).toBe(3);
   });
 
-  it('[08d #19] ReverseInventoryEntry: a person holding only close-daily-sheet (no reverse-inventory-entry) → 403 { permission: reverse-inventory-entry } before any read', async () => {
+  it('[08d #19] ReverseInventoryEntry: a person denied reverse-inventory-entry → 403 { permission: reverse-inventory-entry } before any read', async () => {
     kit = await startSheetKit();
     expect((await receive(kit.storeKeeper, [kg(SX.beef, 2)])).status).toBe(200);
     const entry = lastEventId('GoodsReceived');
     const people = await singleKeyPeople(kit);
     const meter = meterCommand(kit.hub, 'reverse-inventory-entry');
     const r = await reverse(people('close-daily-sheet'), entry);
-    expect([r.status, r.error]).toEqual([403, { code: 'PERMISSION_DENIED', details: { permission: 'reverse-inventory-entry', grant: 'not_granted' } }]);
+    expect([r.status, r.error]).toEqual([403, { code: 'PERMISSION_DENIED', details: { permission: 'reverse-inventory-entry', grant: 'denied' } }]);
     expect(meter.calls).toBe(0);
     expect(eventCount('InventoryEntryReversed')).toBe(0);
   });
 
-  it('[08d #19] CloseDailySheet: the store keeper (four keys) → 403 before any read; a close-daily-sheet holder on an everyone device → 403 listed_device_only (D-1); the admin route (\'both\'): a hub admin without the key refused, the Owner closes; the Manager on his listed device passes the static check', async () => {
+  it('[08d #19] CloseDailySheet: a person denied it → 403 before any read; the Manager on a device without the Inventory screen → 403 (08 v1.4.5 S1b-1); the admin route (\'both\'): a hub admin without the key refused, the Owner closes; the Manager on his listed device passes the static check', async () => {
     kit = await startSheetKit();
     const day = await countedClosedDay(kit);
     const meter = meterCommand(kit.hub, 'close-daily-sheet');
     const sk = await closeSheet(kit.storeKeeper, day.business_day_id);
-    expect([sk.status, sk.error]).toEqual([403, { code: 'PERMISSION_DENIED', details: { permission: 'close-daily-sheet', grant: 'not_granted' } }]);
-    const everyone = onEveryoneDevice(kit, STAFF.manager);
+    expect([sk.status, sk.error]).toEqual([403, { code: 'PERMISSION_DENIED', details: { permission: 'close-daily-sheet', grant: 'denied' } }]);
+    const everyone = onEveryoneDevice(kit, STAFF.manager, ['takeaway']);
     const masked = await closeSheet(everyone, day.business_day_id);
     expect([masked.status, masked.error]).toEqual([
       403,
-      { code: 'PERMISSION_DENIED', details: { permission: 'close-daily-sheet', grant: 'not_granted', reason: 'listed_device_only' } },
+      { code: 'PERMISSION_DENIED', details: { permission: 'close-daily-sheet', grant: 'not_granted' } },
     ]);
     // the admin route: the store keeper has no admin session at all (access-hub-admin); a hub admin without
     // close-daily-sheet meets the command's own static check
@@ -517,7 +508,7 @@ describe('[08d #19] permissions sweep, 08d-2: ReverseInventoryEntry, CloseDailyS
     expect(meter.calls).toBe(2);
   });
 
-  it('[08d #19] GET /queries/daily-sheets and /queries/daily-sheet (Dp-9): close-daily-sheet on a listed device or view-reports (allowed or requires_approval) → 200; else 403 { permission: close-daily-sheet, grant }', async () => {
+  it('[08d #19] GET /queries/daily-sheets and /queries/daily-sheet (Dp-9): close-daily-sheet (the Inventory screen) or view-reports (allowed or requires_approval) → 200; else 403 { permission: close-daily-sheet, grant }', async () => {
     kit = await startSheetKit();
     const closed = await closeSheetDay(kit);
     appendSheet(kit.hub, closed);
@@ -528,14 +519,15 @@ describe('[08d #19] permissions sweep, 08d-2: ReverseInventoryEntry, CloseDailyS
     const paths = ['daily-sheets', `daily-sheet?business_day_id=${closed.business_day_id}`];
     const both = async (who: Who) => Promise.all(paths.map((p) => sheetQuery(who, p)));
     const OK = { status: 200, code: undefined, details: undefined };
-    const refused = { status: 403, code: 'PERMISSION_DENIED', details: { permission: 'close-daily-sheet', grant: 'not_granted' } };
+    const refused = { status: 403, code: 'PERMISSION_DENIED', details: { permission: 'close-daily-sheet', grant: 'denied' } };
+    const noScreen = { ...refused, details: { ...refused.details, grant: 'not_granted' } };
 
     for (const staffId of ['S_K_close-daily-sheet', 'S_REPORTS', 'S_REPORTS_APPROVAL', STAFF.manager]) expect(await both(listed(staffId)), staffId).toEqual([OK, OK]);
     for (const key of STORE_KEEPER_KEYS) expect(await both(listed(`S_K_${key}`)), key).toEqual([refused, refused]);
     expect(await both(kit.storeKeeper), 'store keeper').toEqual([refused, refused]);
-    expect(await both(kit.cashier), 'cashier').toEqual([refused, refused]);
-    // close-daily-sheet is listed-only: masked on an everyone device; view-reports is not
-    expect(await both(everyone('S_K_close-daily-sheet')), 'close key, everyone device').toEqual([refused, refused]);
+    expect(await both(kit.cashier), 'cashier').toEqual([noScreen, noScreen]);
+    // the screen gives it on an everyone device too
+    expect(await both(everyone('S_K_close-daily-sheet')), 'close key, everyone device').toEqual([OK, OK]);
     expect(await both(everyone('S_REPORTS')), 'view-reports, everyone device').toEqual([OK, OK]);
     expect(await both(everyone('S_REPORTS_APPROVAL')), 'view-reports approval, everyone device').toEqual([OK, OK]);
   });

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { queryRegistry } from '../../src/queries/registry';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { deviceProfile } from '../../src/auth/device-profile';
 import { currentDirectory } from '../../src/auth/guards';
 import { post, type Reply, type Who } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
@@ -231,15 +232,19 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
     expect(mine(await view(k.manager))).toEqual([['GoodsReceived', `${SX.ghee} 1000 g`, true]]);
   });
 
-  it('[08d #15] G-15 (a) a close-daily-sheet holder on an everyone device sees only their own entries', async () => {
+  it('[08d #15] G-15 (a) ⚠️ 08 v1.4.5 S1b-2: on an everyone device with the Inventory screen everyone sees every entry; without the screen → 403', async () => {
     const k = await start();
     ok(await receive(k.storeKeeper, [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 2 }]));
     ok(await receive(k.manager, [{ stock_item_id: SX.ghee, unit_name: 'kg', qty_num: 1 }]));
     ok(await count(k.storeKeeper, [{ stock_item_id: SX.beef, qty: { unit_name: 'g', qty_num: 1_500 } }]));
-    // 05a L-1 / 08d D-1: close-daily-sheet is listed-only, so on an `everyone` device the session directory masks it
-    // and the Manager falls back to his own entries (the Store keeper's receipt and count are absent); 6 statements (view())
+    appendDeviceProfile(k.hub, k.manager.deviceId, { access: 'everyone', screens: ['dine_in', 'inventory'] });
+    expect((await view(k.manager)).my_entries.map((e) => [e.type, e.summary, e.reversible])).toEqual([
+      ['GoodsReceived', `Store keeper: ${SX.beef} 2000 g`, true],
+      ['GoodsReceived', `${SX.ghee} 1000 g`, true],
+      ['CountRecorded', `Store keeper: ${SX.beef} 1500 g`, false],
+    ]);
     appendDeviceProfile(k.hub, k.manager.deviceId, { access: 'everyone', screens: ['dine_in', 'manager'] });
-    expect((await view(k.manager)).my_entries.map((e) => [e.type, e.summary, e.reversible])).toEqual([['GoodsReceived', `${SX.ghee} 1000 g`, true]]);
+    expect((await dayView(k.manager)).status).toBe(403);
   });
 
   it('[08d #15] G-15 (a) a sheeted day: the holder still sees every entry, none reversible (Dp-7)', async () => {
@@ -424,7 +429,7 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
     expect(def, 'inventory-day is registered').toBeDefined();
     const touched: string[] = [];
     const state = new Proxy({}, { get: (_t, p) => (touched.push(String(p)), undefined), has: (_t, p) => (touched.push(String(p)), false) });
-    const directory = currentDirectory(k.hub.app).forSession({ staff_id: STORE.staff, device_id: k.storeKeeper.deviceId }, () => undefined);
+    const directory = currentDirectory(k.hub.app).forSession({ staff_id: STORE.staff, device_id: k.storeKeeper.deviceId }, deviceProfile);
     const out = def!.handle(
       {
         db: k.hub.deps.readDb,
