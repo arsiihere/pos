@@ -679,6 +679,20 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     expect(m!.text()).not.toContain("Enter last night's count");
   });
 
+  it('[08e #38; S1a-7, S1a-8, S14; QA P1-36] the sheet closed on another device while a count is typed: the refusal is said where Save was, the row shows the hub\'s count', async () => {
+    const sheet = { event_id: 'S', flag_summary: { over: 0, under: 0, unreliable: 0, ok: 1 }, out_of_date: false };
+    const hub = fakeHub({ day: [ok(dayView()), ok(dayView({ day_state: 'closed', sheet }))], count: [refused(409, 'INVENTORY_DAY_NOT_ALLOWED', { reason: 'has_sheet' })] });
+    await render(hub.api);
+    setValue(field('count.BEEF'), '7');
+    m!.click($('.inv__save'));
+    await flush();
+    expect($('.inv__save')).toBeNull();
+    expect($('.inv__savebar')!.textContent).toBe('This day cannot take this entry');
+    expect(status('BEEF')).toContain('1.2 kg');
+    expect(status('BEEF')).toContain('Bilal');
+    expect(status('PAYE')).toBe('Not counted');
+  });
+
   it('[08e #38; S1a-3; QA P1-33] a closed day shown by itself has "Back to today" as soon as a day is open, also when it opened before the page did; no read by itself', async () => {
     const closedDay = dayView({ day_state: 'closed', business_day_id: 'LAST' });
     const back = () => $('.inv-bar__back');

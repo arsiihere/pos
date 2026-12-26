@@ -710,7 +710,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   /** S1a-7: one item of the count; `units` null = a prepared item, in its own unit only (S10) */
   const countRow = (x: AItem | CookedItem, units: readonly string[] | null, figs: ReactNode) => {
     const id = x.stock_item_id;
-    const c = draft.counts[id];
+    // a day that takes no counts shows the hub's, never what was typed before its sheet (QA P1-36)
+    const c = canCount ? draft.counts[id] : undefined;
     const text = c?.text ?? '';
     const unit = c?.unit ?? defaultUnit(id);
     const isTyped = text.trim() !== '';
@@ -927,6 +928,12 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
               {fillLine(t(`inventory.ignored.${x.reason}`), { name: x.name })}
             </p>
           ))}
+          {/* S1a-8 (QA P1-36): the refusal stays where Save was, also when the day read after it takes no counts */}
+          {!canCount && msg !== null && msg.at === 'count' && msg.error && (
+            <div className="inv__savebar">
+              <StateLine tone="danger" text={msg.text} />
+            </div>
+          )}
           {canCount && (
             <div className="inv__savebar" onMouseDown={keepFocus}>
               {msg !== null && msg.at === 'count' && <StateLine tone={msg.error ? 'danger' : 'ok'} text={msg.text} />}
