@@ -40,8 +40,9 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - P1-06 MINOR: the error line goes when the box it is about changes (S1a-8).
   - P1-07 MAJOR: Save without a reason says "Pick a reason" and marks the reasons (S1a-8).
 - Class A, open for the next push: P1-08 MAJOR, the Quantity box is cut in Undo, "Enter the correct amount", of a waste.
+  P1-09 MAJOR: an Urdu item name turns its number round in Today's entries. P1-10 MINOR: the unit list cuts "packet" in the count.
 - Class A, closed: none yet.
-- **Class B (owner decisions).** Open: D-1, a quantity typed with a comma ("1,000") is refused while a price with a comma is taken. Answered: none.
+- **Class B (owner decisions).** Open: D-1, a quantity typed with a comma ("1,000") is refused while a price with a comma is taken. D-2, "Large quantity — sure?" does not name the item. Answered: none.
 - **Class C (setup).** Closed: P1-01, the kit's size page (`http://localhost:3099/size`). To re-verify: P1-03, the hub's and cloud's clock stood still while the laptop slept; the kit now restarts both after a wake (not yet seen with a real sleep).
 - **For the lead, outside Phase 1** (from P1-03): the hub's clock is its boot time plus a monotonic clock (`apps/hub/src/lib/clock.ts`), so on a hub PC that goes to sleep every entry afterwards is timed too early by the length of the sleep, until the hub restarts.
 
