@@ -321,7 +321,7 @@ function MoveFields({ form, bad, view, notPacket, onChange, defaultUnit }: MoveF
 }
 
 /** S1b-9: the open day as last read. `closable` = the closed day that can still be counted (the hub's) */
-type OpenDay = { k: 'unread' | 'lost' } | { k: 'none'; closable: string | null } | ({ k: 'day'; closable: string | null } & FormDay);
+type OpenDay = { k: 'unread' | 'lost' } | { k: 'none'; closable: string | null; last: string | null } | ({ k: 'day'; closable: string | null } & FormDay);
 
 /** the items a payload confirmed as a large quantity (S19) */
 function confirmedIn(payload: unknown): Set<string> {
@@ -350,8 +350,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   /** what a day read says of the open day: an open one is it; the hub's default day closed, or none → none is open */
   const learn = useCallback((id: string | null, r: HubResult<InventoryDayResponse>) => {
     if (r.ok && r.data.day_state === 'open') setOpen({ k: 'day', id: r.data.business_day_id, date: r.data.business_date, closable: r.data.closable_day?.business_day_id ?? null });
-    else if (id === null && r.ok) setOpen({ k: 'none', closable: r.data.business_day_id });
-    else if (id === null && !r.ok && r.error.kind === 'api' && r.error.status >= 400 && r.error.status < 500) setOpen({ k: 'none', closable: null });
+    else if (id === null && r.ok) setOpen({ k: 'none', closable: r.data.business_day_id, last: r.data.business_date });
+    else if (id === null && !r.ok && r.error.kind === 'api' && r.error.status >= 400 && r.error.status < 500) setOpen({ k: 'none', closable: null, last: null });
     else if (id === null) setOpen((o) => (o.k === 'unread' ? { k: 'lost' } : o));
   }, []);
   /** reads the shown day, or the day `id` (null = the hub's default); false = not read (`keep`: the shown day stays) */
@@ -769,6 +769,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const takesCounts = (x: InventoryDayResponse): boolean => mayCount && x.sheet === null && x.day_state === 'closed' && (open.k === 'day' || open.k === 'none' ? open.closable === x.business_day_id : true);
   const adviceOn = (d: typeof noticeDay, ids: readonly string[]) => adviceFor(d.k === 'ok' ? d.view : null, ids, d.k === 'ok' && takesCounts(d.view));
   const today: FormDay | null = open.k === 'day' ? open : null;
+  const lastDay = open.k === 'none' ? open.last : null;
   const waitingOver = waiting !== null && isMove(waiting.cmd) && (openId !== null ? openId !== entryDay(waiting).id : waitingDay.k === 'ok' && waitingDay.view.day_state === 'closed');
   const slot = {
     waiting: waiting !== null,
@@ -783,7 +784,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
               offset={offset}
               old={shell.clock.nowMs() - waiting.at > OLD_MS}
               mayLook={perm.allowed('close-daily-sheet') || waiting.staff_id === staffId}
-              advice={waitingOver && isMove(waiting.cmd) ? adviceText(adviceOn(waitingDay, waiting.items.map((x) => x.id)), waiting.cmd, entryDay(waiting).date, today?.date ?? null) : null}
+              advice={waitingOver && isMove(waiting.cmd) ? adviceText(adviceOn(waitingDay, waiting.items.map((x) => x.id)), waiting.cmd, entryDay(waiting).date, today?.date ?? null, lastDay) : null}
               note={entryNote !== null && entryNote.of === waiting.command_id ? entryNote.text : null}
               nudge={nudge}
               running={busyAt === 'entry'}
@@ -801,6 +802,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
               r={notice}
               advice={adviceOn(noticeDay, notice.items.map((x) => x.id))}
               today={today}
+              lastDay={lastDay}
               loading={noticeDay.k === 'loading'}
               offset={offset}
               onCount={() => {

@@ -592,6 +592,19 @@ describe('[08 #48] the day of a move (S1b-9, S1b-10)', () => {
     expect(no()).toContain("Enter it when the new day starts, only if it was not in last night's count.");
   });
 
+  it('[08 #48; S1b-10] no day open: "last night" is the last day only; an older one is named (QA P2-04)', async () => {
+    window.localStorage.setItem('pos.inventory.refused.B1', JSON.stringify({ command_id: 'E', cmd: 'receive', day: { id: DAY_ID, date: '2026-12-09' }, closed: true, staff_id: 'S-BILAL', name: 'Bilal', at: NOW, items: [{ id: 'PAYE', name: 'Paye', qty: '2 kg' }] }));
+    const advice = () => $('.inv-un__a')!.textContent;
+    const after = counted({ business_day_id: NEXT, business_date: '2026-12-10' });
+    await render({ ...fakeHub().api, ...days(() => after, { [DAY_ID]: () => counted() }) });
+    expect(advice()).toBe('Enter it when the new day starts, only if it was not in the count of 9 Dec.');
+    // the last day has its sheet: the hub names no day, so neither does "last night"
+    await restart({ ...fakeHub().api, ...days(() => null, { [DAY_ID]: () => counted() }) });
+    expect(advice()).toBe('Enter it when the new day starts, only if it was not in the count of 9 Dec.');
+    await restart({ ...fakeHub().api, ...days(() => counted(), { [DAY_ID]: () => counted() }) });
+    expect(advice()).toBe("Enter it when the new day starts, only if it was not in last night's count.");
+  });
+
   it('[08 #48; S1b-10] the advice: a waste says the opposite; a sheeted day or a failed read → "Not sure?"; an older day is named', async () => {
     const at = (cmd: string, date = '2026-12-09') => window.localStorage.setItem('pos.inventory.refused.B1', JSON.stringify({ command_id: 'E', cmd, day: { id: DAY_ID, date }, closed: false, staff_id: 'S-BILAL', name: 'Bilal', at: NOW, items: [{ id: 'PAYE', name: 'Paye', qty: '2 kg' }] }));
     const api = (v: InventoryDayResponse | null) => ({ ...fakeHub().api, ...days(() => nextDay({ closable_day: null }), { [DAY_ID]: () => v }) });

@@ -49,9 +49,9 @@ export function lineText(e: Pick<Entry, 'cmd' | 'items' | 'name' | 'day'>): stri
   return `${t(TITLE[e.cmd])} · ${what}`;
 }
 
-/** S1b-10: the advice on an entry whose day is over; `today` = the open day's date (null: none is open) */
-export function adviceText(advice: Advice, cmd: Refused['cmd'], date: string, today: string | null): string {
-  const last = isLastNight(date, today);
+/** S1b-10: the advice on an entry whose day is over; `today` = the open day's date (null: none is open, `lastDay` = the last one's) */
+export function adviceText(advice: Advice, cmd: Refused['cmd'], date: string, today: string | null, lastDay: string | null): string {
+  const last = isLastNight(date, today, lastDay);
   const day = shortDate(date);
   const count = last ? t('inventory.entry.last_count') : fill(t('inventory.entry.day_count'), { date: day });
   if (advice === 'count_first') return fill(t('inventory.entry.count_first'), { night: last ? t('inventory.entry.last_night') : day, count });
@@ -178,7 +178,7 @@ export function WaitingCard({
 }
 
 /** S1b-10: "It was not saved" and what to do */
-export function RefusedCard({ r, advice, today, loading, offset, onCount, onOk }: { r: Refused; advice: Advice; today: FormDay | null; loading: boolean; offset: number; onCount: () => void; onOk: () => void }) {
+export function RefusedCard({ r, advice, today, lastDay, loading, offset, onCount, onOk }: { r: Refused; advice: Advice; today: FormDay | null; lastDay: string | null; loading: boolean; offset: number; onCount: () => void; onOk: () => void }) {
   const date = shortDate(r.day.date);
   return (
     <section className="inv-un is-no" role="alert" data-refused={r.command_id}>
@@ -188,7 +188,7 @@ export function RefusedCard({ r, advice, today, loading, offset, onCount, onOk }
         <p>{fill(t(today === null && r.closed ? 'inventory.entry.day_closed' : 'inventory.entry.new_day'), { date })}</p>
         {!loading && (
           <p className="inv-un__w inv-un__a">
-            <Bold text={adviceText(advice, r.cmd, r.day.date, today?.date ?? null)} />
+            <Bold text={adviceText(advice, r.cmd, r.day.date, today?.date ?? null, lastDay)} />
           </p>
         )}
       </div>
@@ -213,7 +213,7 @@ export function NewDayLine({ day, cmd, advice, today, onToday }: { day: FormDay;
       <span>
         <Bold text={fill(t('inventory.entry.form_new_day'), { date: shortDate(day.date) })} />
         {advice !== null && (
-          <b className="inv-nd__a">{adviceText(advice, cmd, day.date, today.date).replaceAll('*', '')}</b>
+          <b className="inv-nd__a">{adviceText(advice, cmd, day.date, today.date, null).replaceAll('*', '')}</b>
         )}
       </span>
       <button type="button" className="btn inv-nd__go" onClick={onToday}>

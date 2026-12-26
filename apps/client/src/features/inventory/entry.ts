@@ -129,7 +129,8 @@ export function adviceFor(view: InventoryDayResponse | null, ids: readonly strin
   return takesCounts && of.every((x) => x !== undefined) ? 'count_first' : 'ask';
 }
 
-/** "last night" = the day before `today`; not known → last night */
-export function isLastNight(date: string, today: string | null): boolean {
-  return today === null || Date.parse(`${today}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`) === 86_400_000;
+/** "last night" = the day before `today`; no day open → `last`, the last day as the hub names it (null: it names none; QA P2-04) */
+export function isLastNight(date: string, today: string | null, last: string | null): boolean {
+  if (today === null) return date === last;
+  return Date.parse(`${today}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`) === 86_400_000;
 }
