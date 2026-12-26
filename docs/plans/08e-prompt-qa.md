@@ -98,7 +98,8 @@ An answer that never comes ("lose the next answer"), for Receive, Transfer in an
  9. The same with hub-stop just before Save (nothing reached the hub): "Try again" after hub-start: exactly one entry.
 10. Two real, equal deliveries of 20 kg, the first answer lost: both are there at the end, 40 kg, not 20 and not 60.
 11. While the card waits: reload; sign out; another person signs in and taps "Try again"; turn the device's Chrome tab off and
-    on. One entry each time.
+    on. One entry each time. Also tap Save and at once open another tab, or sign out: saved says so when you are back, not
+    saved leaves the card.
 12. While a Receive waits: the Receive button brings you to the card, Waste opens and takes typing. Settle the first, once saved
     and once refused: the refused form is back as it was, and the Waste you typed is still there.
 13. A very large quantity, "sure?" Yes, answer lost, reload, "Try again": one entry.
