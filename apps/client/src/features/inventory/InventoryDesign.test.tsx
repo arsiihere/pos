@@ -512,6 +512,57 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     expect(line()).toBeNull();
   });
 
+  it('[08e #39; S1a-9; QA P1-29] an Undo that succeeds drops the kept command of a waiting form of its kind, open or kept; another kind, refused or unanswered drops nothing', async () => {
+    const second = 'The first save may have gone through. Saving now makes a second entry.';
+    const safe = 'The save may not have gone through — check the connection and try again (trying again is safe)';
+    const entries = [
+      { event_id: 'EV-GRN', type: 'GoodsReceived', summary: 'Paye 18500 g', reversible: true },
+      { event_id: 'EV-WST', type: 'WasteRecorded', summary: 'Beef 300 g', reversible: true },
+    ];
+    const line = () => $('.inv-ft .inv__msg')?.textContent ?? null;
+    for (const [entry, answer, dropped, withBack] of [
+      ['Beef 300 g', null, true, true],
+      ['Beef 300 g', null, true, false],
+      ['Paye 18.5 kg', null, false, true],
+      ['Beef 300 g', refused(409, 'INVENTORY_ENTRY_REVERSED'), false, true],
+      ['Beef 300 g', lost, false, true],
+    ] as const) {
+      const stored = ok({ waste_id: 'W', qty_stock_units: 300, unit_cost: null });
+      const hub = fakeHub({ day: [ok(dayView({ my_entries: entries as never }))], waste: [lost, stored], ...(answer !== null && { reverse: [answer] }) });
+      await render(hub.api);
+      const undo = async () => {
+        m!.click([...m!.container.querySelectorAll('.inv__entry')].find((x) => x.textContent!.includes(entry))!.querySelector('.inv__undo'));
+        setValue(field('undo-note'), 'twice');
+        press('Undo', '.inv-dlg');
+        await flush();
+        await flush();
+      };
+      press('Waste');
+      pick(0, 'BEEF');
+      setValue(field('qty.0'), '0.3');
+      press('Spoiled');
+      press('Save');
+      await flush();
+      await flush();
+      expect(line()).toBe(safe);
+      if (withBack) press('Inventory', '.inv-bar');
+      await undo();
+      if ($('.inv-dlg') !== null) press('Cancel', '.inv-dlg');
+      if (withBack) press('Waste');
+      const what = `${entry}, ${answer === null ? 'undone' : 'not undone'}, ${withBack ? 'kept' : 'open'}`;
+      expect(line(), what).toBe(dropped ? second : safe);
+      expect(field('qty.0')!.value, what).toBe('0.3');
+      press('Save');
+      await flush();
+      const ids = hub.calls.filter((c) => c.m === 'waste').map((c) => c.id);
+      expect(ids, what).toHaveLength(2);
+      expect(ids[1] === ids[0], what).toBe(!dropped);
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
+  });
+
   it('[08e #38; S1a-7, S1a-8; QA P1-31] "Saved" of a count goes with the next change in a count row, and does not come along to Close sheet and back', async () => {
     const view = dayView({ day_state: 'closed' });
     await render(fakeHub({ day: [ok(view)] }).api, shell(MANAGER));

@@ -68,6 +68,8 @@ const MOVE_OF_ENTRY: Record<string, MoveForm['kind']> = { GoodsReceived: 'receiv
 const isCounted = (x: { count: AItem['count'] }): boolean => x.count !== null && x.count.qty_stock_units !== null;
 
 const ENTRY_LABEL: Record<string, MessageKey> = { GoodsReceived: 'inventory.received', StockTransferReceived: 'inventory.transfer_in', WasteRecorded: 'inventory.waste', CountRecorded: 'inventory.count' };
+/** the form that records an entry of this type */
+const MOVE_OF: Record<string, MoveForm['kind']> = { GoodsReceived: 'receive', StockTransferReceived: 'transfer', WasteRecorded: 'waste' };
 /** S1a-3: the entries shown before "Show all" */
 const ENTRIES_FIRST = 3;
 
@@ -544,6 +546,17 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     if (res === null && !lost) setSent(f, f.sent === bare(f) ? undefined : f.sent);
     return res;
   }
+  /**
+   * S1a-9 (QA P1-29): the undone entry may be the one a waiting form of its kind has sent, so that form's next Save must
+   * be a new command. `sent: ''` is no form's values: it says "a second entry" until an answer or Cancel.
+   */
+  const dropWaiting = (entryType: string) => {
+    const kind = MOVE_OF[entryType];
+    if (kind === undefined) return;
+    if ((draft.form?.kind === kind ? draft.form : draft.kept[kind])?.sent === undefined) return;
+    savePending(pendingAt, Object.fromEntries(Object.entries(loadPending(pendingAt)).filter(([k]) => !k.startsWith(`${kind}:`))));
+    setDraft((d) => (d.form?.kind === kind ? { ...d, form: { ...d.form, sent: '' } } : d.kept[kind] === undefined ? d : { ...d, kept: { ...d.kept, [kind]: { ...d.kept[kind], sent: '' } } }));
+  };
   /** what an unanswered send says of this form: the same form is the same command, a changed move is a second entry (P1-14) */
   const lostLine = (f: OpenForm | null): string | null =>
     f === null || f.sent === undefined || busyAt === 'form' ? null : t(f.kind !== 'undo' && f.sent !== bare(f) ? 'inventory.f.second_entry' : 'inventory.err.network');
@@ -589,6 +602,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     const p = replacement === undefined ? { event_id: f.event_id, note: f.note } : { event_id: f.event_id, note: f.note, replacement };
     const res = await sendForm(f, 'reverse', p, (id) => api.reverse(p, id), (id) => void submitUndo(f, new Set([...confirm, id])));
     if (res === null) return;
+    dropWaiting(f.entry_type);
     leaveUndo(false);
     setMsg({ text: t('inventory.saved'), error: false, at: 'top' });
     void read();
