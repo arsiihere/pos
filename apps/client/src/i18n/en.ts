@@ -6116,6 +6116,7 @@ export const en = {
   'inventory.a_items': 'Raw items',
   'inventory.cooked_items': 'Prepared items',
   'inventory.unit.piece': 'pieces',
+  'inventory.unit.piece_one': 'piece',
   'inventory.unit.g': 'g',
   'inventory.unit.ml': 'ml',
   'inventory.per.kg': 'kg',

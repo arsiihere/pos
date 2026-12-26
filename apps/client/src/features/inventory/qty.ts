@@ -32,7 +32,7 @@ export function qtyText(n: number, unit: string, from = 1_000): string {
     const part = String(n % 1_000).padStart(3, '0').replace(/0+$/, '');
     return `${Math.floor(n / 1_000).toLocaleString('en-US')}${part === '' ? '' : `.${part}`} ${t(unit === 'g' ? 'inventory.unit.kg' : 'inventory.unit.l')}`;
   }
-  const name = unit === 'piece' || unit === 'g' || unit === 'ml' ? t(`inventory.unit.${unit}` as MessageKey) : unit;
+  const name = unit === 'piece' && n === 1 ? t('inventory.unit.piece_one') : unit === 'piece' || unit === 'g' || unit === 'ml' ? t(`inventory.unit.${unit}` as MessageKey) : unit;
   return `${n.toLocaleString('en-US')} ${name}`;
 }
 

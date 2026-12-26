@@ -3607,6 +3607,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.a_items': 'کچا سامان', // not in strings-table.md; Urdu to confirm
   'inventory.cooked_items': 'تیار اشیاء', // not in strings-table.md; Urdu to confirm
   'inventory.unit.piece': 'عدد', // not in strings-table.md; Urdu to confirm
+  'inventory.unit.piece_one': 'عدد', // not in strings-table.md; Urdu to confirm
   'inventory.per.piece': 'عدد', // not in strings-table.md; Urdu to confirm
   'inventory.ignored.uses_no_a_item': '{name}: کوئی A-آئٹم استعمال نہیں کرتا', // not in strings-table.md; Urdu to confirm
   'inventory.ignored.no_recipe': '{name}: ترکیب نہیں', // not in strings-table.md; Urdu to confirm

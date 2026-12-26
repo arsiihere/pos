@@ -16,6 +16,9 @@ describe('[08e #37] quantities (S1a-6)', () => {
   it('[08e #37] a closed sheet: kg / L from 100 up, zero is "0", below zero keeps its sign', () => {
     expect([99, 100, 600, 0, -1_500, -40].map((n) => sheetQty(n, 'g'))).toEqual(['99 g', '0.1 kg', '0.6 kg', '0', '−1.5 kg', '−40 g']);
     expect(sheetQty(2, 'piece')).toBe('2 pieces');
+    // QA P1-27: one is one piece, below zero too, in an entry too
+    expect([qtyText(1, 'piece'), sheetQty(1, 'piece'), sheetQty(-1, 'piece'), qtyText(0, 'piece'), qtyText(1, 'g')]).toEqual(['1 piece', '1 piece', '−1 piece', '0 pieces', '1 g']);
+    expect(entryParts('Eggs 1 piece, Eggs 21 piece', ['Eggs']).text).toBe('Eggs 1 piece, Eggs 21 pieces');
   });
 
   it('[08e #37] entry summaries: only a number after a known name that closes its part; the recorder apart', () => {
