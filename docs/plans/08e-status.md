@@ -32,19 +32,16 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 ## QA (fixer fills)
 
 - **KIT READY** 2026-12-26. Round 1 of Chrome QA is running.
-- Commit under test: `8da3531fa` (`gate` and `lane-e2e` green). The fifth batch below goes under test when both are green on this push.
-- **Bugs, class A.** Fourth batch, on the QA hub, waiting for Chrome QA's re-check:
-  - P1-14 MAJOR, second part (Chrome QA closed the first), by the lead's answer below: one day read after a send that got no answer, so a stored entry shows (S1a-9, S1a-2, #39).
-  - P1-19 MAJOR: Inventory starts at its top after a form, and "Saved" comes into view, after an Undo too (S1a-3, S1a-8).
-  - P1-20 MINOR: Estimated changed on a saved count without a number says "Type the number again to change this"; the old number is not sent again, the hub would take it for a new count (S1a-7).
-  - P1-21 MAJOR: the draft keeps "sent, no answer", so the warning is there again after Back or a restart, until an answer or Cancel (S1a-4, S1a-9).
-  - P1-22 MINOR: a saved count is whole in its box, up to "1,234.567 kg" and "1,250 pieces" (S1a-7, S1a-14).
-  - P1-23 MINOR: in Urdu a typed number stands as typed (".5", "1.", "-1") in every number box (S1a-14).
-- Class A, fifth batch, fixed in this push:
+- Commit under test: `dd540e9c0` (`gate` and `lane-e2e` green). The sixth batch below goes under test when both are green on this push.
+- **Bugs, class A.** Fifth batch, on the QA hub, waiting for Chrome QA's re-check:
   - P1-24 MAJOR: a dialog's buttons hold their words on a phone, in Urdu too (S1a-14).
   - P1-25 MINOR: a refusal over a prepared item offers the recount only (Dp-4), names only what is still at fault and goes with it; a stored leftover pair says "Saved" (S1a-8).
-- **For the lead: P1-26 MINOR, not built.** "Start the day first" stays on the Inventory page after "Start day" in the app's own bar, until "Try again". The fix is one more read of the day, but S1a-2 and S1a-9 name every extra read. Proposal: while the page has no day to show, it reads the day once when the live bus says `BusinessDayOpened` (this device's or another's). No hub change. Add it to S1a-2 / S1a-9 and #39?
-- Class A, closed by Chrome QA: P1-02, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-13, P1-15, P1-16, P1-17, P1-18.
+- Class A, sixth batch, fixed in this push:
+  - P1-27 MINOR: one piece reads "1 piece" everywhere (S1a-6).
+  - P1-26 MINOR, by the lead's answer below: a day that opens while none is shown is read once, so "Start the day first" goes by itself (S1a-9, S1a-2, #39).
+  - P1-28 MINOR: a four-digit count is whole on a 360 px phone too (S1a-7, S1a-14).
+- **For the lead: P1-29 MINOR, not built.** A receive's reply is lost, the entry shows in Today's entries, the person undoes it there while the form is still open, then presses Save again: the hub gives the stored answer of the same `command_id`, the page says "Saved", but nothing is in the stock. S1a-9 says the retry is the same command, and the replies carry no `event_id`, so the screen cannot tell that the undone entry was this form's. Proposal, client only: an Undo that succeeds while a form of the same kind (receive, transfer in, waste) waits for an answer drops that form's kept command, and the form then says "The first save may have gone through. Saving now makes a second entry." That stays true if another entry was undone. Add it to S1a-9 and #39?
+- Class A, closed by Chrome QA: P1-02, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-13, P1-14, P1-15, P1-16, P1-17, P1-18, P1-19, P1-20, P1-21, P1-22, P1-23.
 - **Class B (owner decisions).** Open: D-1, a quantity typed with a comma ("1,000") is refused while a price with a comma is taken. D-2, "Large quantity — sure?" does not name the item. D-3, must a waste with the reason "Other" have a note (S11 says it needs one, AD-22 allows blank). D-4, may past sheets open before the next day is started. D-5, should the "Used = …" line on the sheet name transfer in. Answered: none.
 - **Class C (setup).** Closed: P1-01 (the kit's size page), P1-12 (the kit can lose the next reply or the next request of a device, `http://localhost:3099/`). To re-verify: P1-03, the hub's and cloud's clock stood still while the laptop slept; the kit now restarts both after a wake (not yet seen with a real sleep).
 
