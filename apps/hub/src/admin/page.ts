@@ -1402,7 +1402,8 @@ function editView() {
   const offered = ctx.offered[d.device_type] || [];
   form.appendChild(field('approve.screens_label', tiles('edit_screens', offered.map((key) => [key, t(SCREEN_KEY[key])]), (key) => e.screens.includes(key), (key) => { e.screens = toggle(e.screens, key); if (!e.screens.includes('pass')) e.pointId = null; })));
   if (e.screens.includes('inventory')) {
-    const note = banner('info', t('approve.inventory_note'));
+    const note = node('div', 'pos-banner pos-banner--info'); // the line alone, no icon (picture 10)
+    note.appendChild(node('p', '', t('approve.inventory_note')));
     note.name = 'edit_inventory_note';
     form.appendChild(note);
   }

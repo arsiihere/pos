@@ -888,6 +888,8 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     expect(textOf(page.screen)).not.toContain(EN['approve.inventory_note']);
     await tap();
     expect(textOf(page.screen)).toContain(EN['approve.inventory_note']);
+    // QA P2-03: the line alone, as in picture 10 and on the approve form: no icon in front
+    expect(page.find('edit_inventory_note')!.children.map((el) => textOf(el))).toEqual([EN['approve.inventory_note']]);
     await tap();
     expect(textOf(page.screen)).not.toContain(EN['approve.inventory_note']);
     await page.click(page.find('edit_access')!.children.find((el) => el.value === 'listed')!);
