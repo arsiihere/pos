@@ -297,6 +297,10 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
 .pu[lang="ur"] .inv :is(h1, h2, h3), .pu[lang="ur"] .inv-dlg h2 { font-family: var(--font-urdu), var(--font-sans); line-height: 1.95; letter-spacing: 0; }
 .pu[lang="ur"] :is(.inv, .inv-dlg) :is(button, p, li, small, .inv-fld__l, .inv-pill, .inv__counted, .inv-rh, .inv-bar__r, .inv__stock, .inv__words) { font-family: var(--font-urdu), var(--font-sans); line-height: 1.9; }
 .pu[lang="ur"] .inv .inp { line-height: 1.5; font-family: var(--font-sans), var(--font-urdu); }
+/* a box for words: an input clips what stands above its line, and Nastaliq stands high (S1a-14, QA P1-37); and its first letter reaches out to the side */
+.pu[lang="ur"] :is(.inv, .inv-dlg) input:is(.inp:not([inputmode]), [name^="search."]) { font-family: var(--font-sans), var(--font-urdu); font-size: 16px; line-height: 60px; text-indent: 8px; }
+.pu[lang="ur"] :is(.inv, .inv-dlg) input.inp:not([inputmode]) { padding-inline-start: 6px; }
+.pu[lang="ur"] :is(.inv, .inv-dlg) select.inp { padding-inline-start: 6px; text-indent: 4px; }
 .pu[lang="ur"] .inv :is(.inv-hint, .inv-info) { line-height: 2.1; }
 /* a typed number stands as typed: a point or minus at its end has no direction of its own (QA P1-23) */
 .pu[lang="ur"] :is(.inv, .inv-dlg) input.inp:is([inputmode="decimal"], [inputmode="numeric"]):not(:placeholder-shown) { direction: ltr; text-align: right; }

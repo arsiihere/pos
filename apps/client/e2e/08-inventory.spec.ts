@@ -118,6 +118,15 @@ async function layout(what: string, foot?: string): Promise<void> {
         const box = getComputedStyle(el);
         if (el.value !== '' && (box.direction !== 'ltr' || box.textAlign !== 'right')) out.push(`flips: ${el.name} ${box.direction} ${box.textAlign}`);
       }
+      // QA P1-37: an input clips what stands above its line or before its start: Urdu words have room there
+      if (root.closest('[lang="ur"]') !== null) for (const el of root.querySelectorAll<HTMLInputElement>('input.inp:not([inputmode]), [name^="search."]')) {
+        const box = getComputedStyle(el);
+        const pen = document.createElement('canvas').getContext('2d')!;
+        pen.font = `${box.fontWeight} ${box.fontSize} ${box.fontFamily}`;
+        const m = pen.measureText('ٹرے گر گئی');
+        const above = (parseFloat(box.lineHeight) - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent - m.actualBoundingBoxAscent;
+        if (el.offsetWidth > 0 && (above < 0 || parseFloat(box.textIndent) < 6)) out.push(`cuts Urdu words: ${el.name}, ${Math.round(above)} px above, ${box.textIndent} before`);
+      }
       // QA P1-22: a saved count is whole in its box, its own and a four-digit one
       const ink = document.createElement('canvas').getContext('2d')!;
       const pieces = root.closest('[lang="ur"]') === null ? 'pieces' : 'عدد';
