@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The QA server of 08e: kit, fixer, Chrome QA and Chrome on one Ubuntu 24.04 machine (Google Cloud or Contabo).
+# The QA server of 08e: kit, fixer, Chrome QA and Chrome on one Ubuntu 24.04 machine (Azure or Contabo).
 # How to use it, step by step: docs/runbooks/qa-server.md. Demo data only. This file is public: no address, key or
 # password in it. Installed on the server as `pos-qa`.
 #
@@ -38,6 +38,7 @@ cmd_install() {
     systemd-run -q --unit=pos-qa-setup --collect -p "StandardOutput=append:$LOG" -p "StandardError=append:$LOG" \
       --setenv=HOME=/root --setenv="POS_QA_LANE=$LANE" /usr/local/bin/pos-qa install-now
   fi
+  if [ "${1:-}" = --no-wait ]; then return; fi      # started by the machine itself at its first boot
   echo "Setup runs on its own now (10 to 15 minutes). If the connection drops, run the same command again to see it."
   local t; tail -n +1 -F "$LOG" 2>/dev/null & t=$!
   until grep -qE '^SETUP (DONE|FAILED)' "$LOG"; do sleep 2; done
@@ -51,7 +52,9 @@ cmd_install_now() {
   export DEBIAN_FRONTEND=noninteractive
   say "1/8 packages"
   timedatectl set-timezone Asia/Karachi
-  apt-get update -q
+  # a new machine updates itself in its first minutes: wait for it instead of failing
+  echo 'DPkg::Lock::Timeout "900";' >/etc/apt/apt.conf.d/90-pos-qa
+  for _ in $(seq 30); do apt-get update -q && break; sleep 10; done
   apt-get install -yq --no-install-recommends ca-certificates curl gnupg git gh tmux jq rsync sqlite3 ufw unattended-upgrades \
     build-essential python3 xz-utils docker.io dbus-user-session dbus-x11 \
     tigervnc-standalone-server tigervnc-tools novnc websockify \
@@ -132,6 +135,11 @@ cmd_add_laptop() {
   install -d -m 700 -o $QA_USER -g $QA_USER $h/.ssh; touch $h/.ssh/authorized_keys
   grep -qxF "$key" $h/.ssh/authorized_keys || echo "$key" >>$h/.ssh/authorized_keys
   chown $QA_USER:$QA_USER $h/.ssh/authorized_keys; chmod 600 $h/.ssh/authorized_keys
+  # Azure keeps its own way in (Cloud Shell). Elsewhere root needs this key, or nobody can manage the server any more.
+  if [ ! -d /home/azureuser ]; then
+    mkdir -p -m 700 /root/.ssh; touch /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys
+    grep -qxF "$key" /root/.ssh/authorized_keys || echo "$key" >>/root/.ssh/authorized_keys
+  fi
   # The kit may hold full paths of the laptop: the same path leads to the same files here.
   if [[ "$home" =~ ^/home/[A-Za-z0-9._-]+$ ]] && [ ! -e "$home" ]; then ln -s $h "$home"; fi
   lock_ssh; echo "Done. Now on the laptop: ssh qa-server"
@@ -383,8 +391,11 @@ cmd_laptop() {
     echo "  ExitOnForwardFailure yes"
     for p in "${PORTS[@]}"; do echo "  LocalForward 127.0.0.1:$p 127.0.0.1:$p"; done
     echo "# pos-qa end"; } >>~/.ssh/config
-  say "Copy this whole line. Paste it in the server's browser SSH window (Google: VM instances, SSH button):"
-  printf "sudo pos-qa add-laptop '%s' '%s'\n" "$(cut -d' ' -f1,2 $k.pub) laptop" "$HOME"
+  local line; line="/usr/local/bin/pos-qa add-laptop '$(cut -d' ' -f1,2 $k.pub) laptop' '$HOME'"
+  say "Azure: copy these lines and paste them in Azure Cloud Shell (portal.azure.com, >_)"
+  printf '%s\n' "az vm run-command invoke -g qa-server-rg -n qa-server --command-id RunShellScript --query 'value[0].message' -o tsv --scripts \"$line\""
+  say "Contabo: copy this line and paste it in the root window"
+  printf '%s\n' "$line"
 }
 
 cmd_send() {
@@ -533,7 +544,7 @@ as_qa() { # root: one command line as qa, with its services in reach
 
 c=${1:-help}; [ $# = 0 ] || shift
 case "$c" in
-  install) cmd_install; exit ;;
+  install) cmd_install "$@"; exit ;;
   install-now) cmd_install_now; exit ;;
   add-laptop) cmd_add_laptop "$@"; exit ;;
   laptop) cmd_laptop "$@"; exit ;;
