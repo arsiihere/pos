@@ -32,19 +32,24 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 ## The server (2026-12-26)
 
 - The kit, the fixer and Chrome QA move from the owner's laptop to a server. Guide `docs/runbooks/qa-server.md`, script `tools/qa-server/setup.sh`, prompts `docs/plans/08e-prompt-fixer.md` and `docs/plans/08e-prompt-qa.md`.
-- Not done yet: the owner creates the server and copies the laptop. The fixer on the server writes here when the kit is ready there. From the copy on, no fixer, QA or kit runs on the laptop.
+- **KIT READY ON THE SERVER** 2026-12-26, commit under test `51e8c9f5e` (same product code as `e84b74ee9`; `gate` and `lane-e2e` green). No fixer, QA or kit runs on the laptop any more.
+- Proof: 34 bugs and D-1 to D-7 as on the laptop before the copy; the fixer's browser proof 23 of 23 (sign-in and receive on `localhost:3001`, the 25 Dec sheet against the seeded numbers, hub stop / start, next day), then a reset; the kit comes up by itself from nothing (`pos-kit` service, 4 s); `pos-qa check`: only SSH can be reached from outside.
+- Class C, fixed in the kit: hub and cloud listened on every address (`systemd-run` drops the loopback file, now given to each unit by name); `restart` did not start the kit page and the devices when nothing ran; the laptop's paths and LAN address in the hub's settings; the client build was not in the copy.
+- From the laptop, never pushed before: P1-33 and P1-34 (three commits, merged) and the start of P1-32 (finished here).
 
 ## QA (fixer fills)
 
 - **KIT READY** 2026-12-26. Round 1 of Chrome QA is running.
-- Commit under test: `4cb194459` (`gate` and `lane-e2e` green). The seventh batch below goes under test when both are green on this push.
-- **Bugs, class A.** Sixth batch, on the QA hub, waiting for Chrome QA's re-check:
-  - P1-26 MINOR, by the lead's answer below: a day that opens while none is shown is read once, so "Start the day first" goes by itself (S1a-9, S1a-2, #39).
-- Class A, seventh batch, fixed in this push:
+- Commit under test: `51e8c9f5e` (`gate` and `lane-e2e` green). The eighth batch below goes under test when both are green on this push.
+- **Bugs, class A.**
+- Class A, seventh batch, on the QA hub, waiting for Chrome QA's re-check:
   - P1-29 MINOR, by the lead's answer below: an Undo that succeeds drops the kept command of a waiting form of its kind; the form says "Saving now makes a second entry" and its next Save is a new command (S1a-9, #39).
-- **For the lead: P1-32 MAJOR, not built, it needs a hub change.** 26 Dec was closed without a sheet, 27 Dec was closed with one. With no day open, the Inventory page opens 26 Dec's count ("Enter last night's count"), refuses every number typed there ("This day cannot take this entry": S14 `later_sheet`), and the Close sheet card says "Close the business day first". It is so each night after the sheet, until a day opens. Cause: the default day of §6.6 (`DAY_ROW` in `apps/hub/src/inventory/queries/inventory-day.ts`) is the latest opened day with no `daily_sheets` row, and does not ask for a later sheet; `closable_day` in the same statement does. Proposal: the same condition there, no sheet at or after that day. Then no day is left, the hub gives its `404 BUSINESS_DAY_NOT_FOUND { business_day_id: null }` of today, and the page says "Start the day first". No new statement, field or error code. The words "latest closed day without sheet" (S14, §6.4) need "and no later sheet"; does `RecordCount`'s own default need it too? May it be built in Phase 1, by this lane?
-- Class A, closed by Chrome QA: P1-02, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-13, P1-14, P1-15, P1-16, P1-17, P1-18, P1-19, P1-20, P1-21, P1-22, P1-23, P1-24, P1-25, P1-27, P1-28, P1-30, P1-31.
-- **Class B (owner decisions).** Open: none. Answered: D-1 to D-7, see "Owner's decisions" below (the kit does not have them yet).
+- Class A, eighth batch, fixed in this push:
+  - P1-32 MAJOR, by the lead's answer below, the one hub change of the phase: with no day open, a day that a later sheet has passed is no longer offered for the count; the page says "Start the day first" (§6.6, S14, #43).
+  - P1-33 MAJOR: a closed day shown by itself has "Back to today" as soon as a day is open, also one started on another device (S1a-3, #38).
+  - P1-34 MAJOR: "‹ Inventory" from the closed sheet no longer opens the finished day again, and a day with a sheet offers no counts (S1a-3, S1a-9, S14, #38).
+- Class A, closed by Chrome QA: P1-02, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-13, P1-14, P1-15, P1-16, P1-17, P1-18, P1-19, P1-20, P1-21, P1-22, P1-23, P1-24, P1-25, P1-26, P1-27, P1-28, P1-30, P1-31.
+- **Class B (owner decisions).** Open: none. Answered: D-1 to D-7, see "Owner's decisions" below; in the kit too, in the owner's words. Not built yet: D-1 to D-7, next batches.
 - **Class C (setup).** Closed: P1-01 (the kit's size page), P1-12 (the kit can lose the next reply or the next request of a device, `http://localhost:3099/`). Closed too: P1-03, the hub's and cloud's clock stood still while the laptop slept; the kit now restarts both after a wake (not yet seen with a real sleep).
 
 ### The kit
