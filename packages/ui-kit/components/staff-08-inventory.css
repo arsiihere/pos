@@ -57,6 +57,7 @@
 .inv .inv-un h2 { color: var(--warn-ink); font: 800 21px/1.3 var(--font-display); }
 .inv-un p, .inv-un li { font-size: 16px; line-height: 1.5; }
 .inv-un .inv-un__w { font-weight: 750; font-size: 18px; }
+.inv-un__at { white-space: nowrap; }
 .inv-un .inv-un__a { font-weight: 600; }
 .inv-un .inv-un__n { color: var(--danger-ink); font-weight: 700; }
 .inv-un__l { max-height: 220px; overflow-y: auto; }
