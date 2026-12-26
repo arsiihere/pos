@@ -74,6 +74,37 @@ export function entryParts(summary: string, names: readonly string[]): { who: st
   };
 }
 
+/**
+ * S1a-14 (QA P1-09): an entry's text cut where a known item's name and its amount meet: [text, name, " ", amount, text, …],
+ * joined it is the same text. The screen draws each name and each amount in its own direction.
+ */
+export function summaryBits(text: string, names: readonly string[]): string[] {
+  const any = [...names]
+    .sort((a, b) => b.length - a.length)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
+  if (any === '') return [text];
+  const out: string[] = [];
+  let at = 0;
+  for (const m of text.matchAll(new RegExp(`(?<=^|, )(${any}) (–|\\d[\\d.,]* [^\\d,]+)(?=, |$)`, 'g'))) {
+    out.push(text.slice(at, m.index), m[1]!, ' ', m[2]!);
+    at = m.index + m[0].length;
+  }
+  return [...out, text.slice(at)];
+}
+
+const URDU = /[\u0600-\u06ff]/;
+/** `fill`, and an Urdu name in an English line is isolated, so it never moves the number beside it (S1a-14, QA P1-09) */
+export function fillLine(text: string, values: Record<string, string>): string {
+  if (URDU.test(text)) return fill(text, values);
+  return fill(text, Object.fromEntries(Object.entries(values).map(([k, v]) => [k, isolated(v)])));
+}
+/** a name that stands in a list or a line of the other direction */
+export const isolated = (name: string): string => (URDU.test(name) && !name.startsWith('\u2068') ? `\u2068${name}\u2069` : name);
+
+/** S1a-9: what a read that got no answer says (nothing was sent, QA P1-11) */
+export const readErrorText = (e: HubError): string => (e.kind === 'network' ? t('inventory.hub_down') : errorText(e));
+
 /** S18: the label of a cost — "Menu cost" when its source is the menu (always for a packet, G-6), else "Today's cost". */
 export function costLabel(c: TodaysCostWire | null): string {
   return c !== null && c.source === 'menu' ? t('inventory.menu_cost') : t('inventory.todays_cost');

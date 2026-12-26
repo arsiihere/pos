@@ -583,6 +583,41 @@ describe('[08d #36] the Close screen\'s last-14 list and sheet detail (G-16 (a);
     expect($$('.inv__sheet')).toHaveLength(14);
   });
 
+  it('[08e #39; S1a-9; QA P1-11] the hub away: a read says so, never "the save may not have gone through"; it reads again on `reconnect`, only while its page shows', async () => {
+    const listeners = new Set<(x: { kind: string }) => void>();
+    const live = { subscribe: (f: (x: { kind: string }) => void) => (listeners.add(f), () => listeners.delete(f)) };
+    const reconnect = async () => {
+      listeners.forEach((f) => f({ kind: 'reconnect' }));
+      await flush();
+    };
+    const good = fakeCloseHub();
+    const [sheets, sheet] = [await good.api.sheets(), await good.api.sheet('BD-2026-12-08')];
+    const close = fakeCloseHub({ sheets: [lost, sheets as never, lost, sheets as never], sheet: [lost, sheet as never] });
+    await render(closedDay(), close.api, fakeHub().api, { ...IMRAN(), live } as unknown as Shell);
+    openList();
+    await flush();
+    expect(textOf('.inv__sheetsmsg')).toBe("Can't reach the hub — what you typed stays on this device");
+    await reconnect();
+    expect($('.inv__sheetsmsg')).toBeNull();
+    expect($$('.inv__sheet')).toHaveLength(14);
+    press('8 Dec');
+    await flush();
+    expect(textOf('.inv__sheetsmsg')).toBe("Can't reach the hub — what you typed stays on this device");
+    await reconnect();
+    expect(textOf('.inv-bar h1')).toBe('Sheet · 8 Dec');
+    await reconnect(); // nothing is waiting: no more reads
+    expect([close.sent('sheets').length, close.sent('sheet').length]).toEqual([2, 2]);
+    // left before the hub is back: the page stays closed
+    m!.click($('.inv-bar__back'));
+    m!.click($('.inv-bar__back'));
+    openList();
+    await flush();
+    m!.click($('.inv-bar__back'));
+    await reconnect();
+    expect(close.sent('sheets')).toHaveLength(3);
+    expect($('.inv-bar')).toBeNull();
+  });
+
   it('[08d #36; Dp-10] a detail refusal: no sheet for the day, an unknown day', async () => {
     const close = fakeCloseHub({ sheet: [refused(404, 'INVENTORY_SHEET_NOT_FOUND', { business_day_id: 'BD-2026-12-08' }), refused(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: 'BD-2026-12-07' })] });
     await render(closedDay(), close.api);

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n';
-import { entryParts, firstUnit, qtyText, sheetQty, unitLabel } from './qty';
+import { entryParts, fillLine, firstUnit, qtyText, summaryBits, sheetQty, unitLabel } from './qty';
 
 // 08 v1.4.4 §8.3 S1a-5, S1a-6, test #37: quantities and units as people read them (display only).
 
@@ -26,6 +26,21 @@ describe('[08e #37] quantities (S1a-6)', () => {
     expect(entryParts('Paye: large 1000 g', names)).toEqual({ who: null, text: 'Paye: large 1 kg' });
     expect(entryParts('Gone item 9000 g', names)).toEqual({ who: null, text: 'Gone item 9000 g' });
     expect(entryParts('Beef –', names)).toEqual({ who: null, text: 'Beef –' });
+  });
+
+  it('[08e #37; S1a-14; QA P1-09] an entry in bits, each name and each amount its own; the text stays the same', () => {
+    const names = ['Paye', 'پیاز', 'Oil tin 5000 g'];
+    const bits = (s: string) => summaryBits(s, names);
+    expect(bits('Paye 18.5 kg, پیاز 1,250 kg')).toEqual(['', 'Paye', ' ', '18.5 kg', ', ', 'پیاز', ' ', '1,250 kg', '']);
+    expect(bits('Oil tin 5000 g 3 pieces')).toEqual(['', 'Oil tin 5000 g', ' ', '3 pieces', '']);
+    expect(bits('پیاز –, Gone item 9000 g')).toEqual(['', 'پیاز', ' ', '–', ', Gone item 9000 g']);
+    for (const s of ['Paye 18.5 kg, پیاز 1,250 kg', 'Gone item 9000 g', '']) expect(bits(s).join('')).toBe(s);
+  });
+
+  it('[08e #37; S1a-14; QA P1-09] an Urdu name inside an English line is isolated; a Latin one is not, and an Urdu line is `fill`’s', () => {
+    expect(fillLine('saved by {name} {time}', { name: 'بلال', time: '3:40 AM' })).toBe('saved by \u2068بلال\u2069 3:40 AM');
+    expect(fillLine('{name}: enter a number', { name: 'Beef' })).toBe('Beef: enter a number');
+    expect(fillLine('{name}: عدد', { name: 'پیاز' })).toBe('پیاز: عدد');
   });
 
   it('[08e #38; S1a-5] the first unit: kg / l where the item has it, else its own; "l" reads "L", "piece" "pcs"', () => {

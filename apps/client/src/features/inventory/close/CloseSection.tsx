@@ -1,5 +1,5 @@
 import type { BranchConfig, CloseDailySheetPayload, CloseDailySheetResult, DailySheetItem, DailySheetResponse, DailySheetsResponse, InventoryDayResponse, RecordCountRequest, RecordWasteRequest } from '@pos/events';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HubError, HubResult } from '../../../api/hub-admin';
 import { newUlid } from '../../../app/ulid';
 import { t, type MessageKey } from '../../../i18n';
@@ -13,7 +13,7 @@ import { useShell } from '../../staff/shell/hooks';
 import type { InventoryApi } from '../api';
 import { draftKey, loadPending, savePending } from '../draft';
 import { Field, FormDialog, HubAway, Info, LargeDialog, Page, ReasonChips, SendButton, StateLine, Toggle, useCanSend } from '../parts';
-import { errorText, parseQty, qtyText, sheetQty } from '../qty';
+import { errorText, fillLine, isolated, parseQty, qtyText, readErrorText, sheetQty } from '../qty';
 import { useStoredDraft } from '../use-stored-draft';
 import { closeApi, type CloseApi } from './api';
 import { sharedReasons, type UnreliableReason } from './reasons';
@@ -221,7 +221,7 @@ function SheetItems({ items, sum, coverageBp, nameOf }: { items: readonly DailyS
                     <b className={`inv__words is-${it.flag}`}>{wordsOf(it).split(/(Rs [\d,.]+)/).map((x, i) => (i % 2 === 1 ? <span key={i} className="inv__rs">{x}</span> : x))}</b>
                     {own.map((r) => (
                       <small key={r} className="inv__reason">
-                        {r === 'sales_after_count' ? fill(t('inventory.why.sales_after_count'), { qty: qtyText(it.sold_after_count_qty, u), name: nameOf(id) }) : t(`inventory.why.${r}` as MessageKey)}
+                        {r === 'sales_after_count' ? fillLine(t('inventory.why.sales_after_count'), { qty: qtyText(it.sold_after_count_qty, u), name: nameOf(id) }) : t(`inventory.why.${r}` as MessageKey)}
                       </small>
                     ))}
                   </span>
@@ -315,6 +315,10 @@ export function CloseSection({
   const [list, setList] = useState<ListState>({ status: 'hidden' });
   const [detail, setDetail] = useState<DailySheetResponse | null>(null);
   const [sheetsMsg, setSheetsMsg] = useState<string | null>(null);
+  // S1a-9 (QA P1-11): a list or sheet read the hub did not answer is made again when the hub is back, while the list shows
+  const readAgain = useRef<(() => void) | null>(null);
+  const live = shell.live as typeof shell.live | undefined;
+  useEffect(() => (page === 'list' ? live?.subscribe((m) => m.kind === 'reconnect' && readAgain.current?.()) : undefined), [live, page]);
 
   if (!canClose && !canList) return null;
 
@@ -327,7 +331,7 @@ export function CloseSection({
     if (c !== undefined) return c.name;
     return names.get(id) ?? id;
   };
-  const namesOf = (ids: unknown): string => (Array.isArray(ids) ? ids.map((x) => nameOf(String(x))).join(', ') : '');
+  const namesOf = (ids: unknown): string => (Array.isArray(ids) ? ids.map((x) => isolated(nameOf(String(x)))).join(', ') : '');
 
   /** S1a-9: this command's last send got no answer (its command_id is still kept) */
   const lostOf = (cmd: string): boolean => Object.keys(loadPending(key)).some((k) => k.startsWith(`${cmd}:`));
@@ -455,7 +459,7 @@ export function CloseSection({
       const c = cookedOf(f.stock_item_id);
       if (c === undefined || c.count === null || c.count.qty_stock_units === null) return setLeftoverMsg(t('inventory.err.validation'));
       const typed = parseQty(f.qty);
-      if (typed === null || typed.qty_num === 0) return setLeftoverMsg(fill(t(typed === null ? 'inventory.count.bad_number' : 'inventory.f.qty_zero'), { name: nameOf(f.stock_item_id) }), 'qty');
+      if (typed === null || typed.qty_num === 0) return setLeftoverMsg(fillLine(t(typed === null ? 'inventory.count.bad_number' : 'inventory.f.qty_zero'), { name: nameOf(f.stock_item_id) }), 'qty');
       const whole = wholeUnits(typed);
       if (whole === null) return setLeftoverMsg(fill(t('inventory.leftover.whole_only'), { unit: t(`inventory.unit.${c.stock_unit}`) }), 'qty');
       const q: Frac = { qty_num: whole, qty_den: 1 };
@@ -542,6 +546,7 @@ export function CloseSection({
   async function showList(): Promise<void> {
     onPage('list');
     setSheetsMsg(null);
+    readAgain.current = null;
     setDetail(null);
     setList({ status: 'loading' });
     const r = await api.sheets();
@@ -550,16 +555,22 @@ export function CloseSection({
       return setList({ status: 'ready', sheets });
     }
     setList({ status: 'hidden' });
-    if (!aborted(r.error)) setSheetsMsg(closeErrorText(r.error));
+    readFailed(r.error, () => void showList());
+  }
+  function readFailed(e: HubError, again: () => void): void {
+    if (aborted(e)) return;
+    setSheetsMsg(e.kind === 'network' ? readErrorText(e) : closeErrorText(e));
+    if (e.kind === 'network') readAgain.current = again;
   }
   async function openSheet(id: string): Promise<void> {
     setSheetsMsg(null);
+    readAgain.current = null;
     const r = await api.sheet(id);
     if (r.ok) {
       setDetail(r.data);
       return onPage('detail');
     }
-    if (!aborted(r.error)) setSheetsMsg(closeErrorText(r.error));
+    readFailed(r.error, () => void openSheet(id));
   }
 
   const leftoverItem = leftover === null ? undefined : cookedOf(leftover.stock_item_id);
@@ -569,7 +580,7 @@ export function CloseSection({
 
   const day = shortDate(v.business_date);
   const headName = (x: { closed_by: string | null; closed_at: number }) =>
-    x.closed_by === null ? fill(t('inventory.sheets.closed_at'), { time: timeText(x.closed_at, offset) }) : fill(t('inventory.sheets.closed_by'), { name: x.closed_by, time: timeText(x.closed_at, offset) });
+    x.closed_by === null ? fill(t('inventory.sheets.closed_at'), { time: timeText(x.closed_at, offset) }) : fillLine(t('inventory.sheets.closed_by'), { name: x.closed_by, time: timeText(x.closed_at, offset) });
 
   /** S1a-3: the Close sheet page of the day `id` (null = the shown day) */
   async function openClose(id: string | null): Promise<void> {
@@ -755,7 +766,7 @@ export function CloseSection({
 
       {leftover !== null && leftoverItem !== undefined && (
         <FormDialog
-          title={fill(t('inventory.leftover.title'), { name: nameOf(leftover.stock_item_id) })}
+          title={fillLine(t('inventory.leftover.title'), { name: nameOf(leftover.stock_item_id) })}
           onClose={backLeftover}
           onCancel={cancelLeftover}
           error={leftoverMsg}

@@ -12,8 +12,8 @@ import { START_DAY_HREF } from '../staff/orders/order-screen/DayNotStarted';
 import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
 import { draftKey, EMPTY_DRAFT, keptKey, lastUnit, loadDraft, loadPending, rememberUnit, saveDraft, savePending, type CountDraft, type Draft, type Line, type MoveForm, type UndoForm } from './draft';
-import { Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Toggle, useCanSend, type PickItem } from './parts';
-import { costLabel, costValue, entryParts, errorText, firstUnit, parseQty, qtyText, unitLabel } from './qty';
+import { Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Summary, Toggle, useCanSend, type PickItem } from './parts';
+import { costLabel, costValue, entryParts, errorText, fillLine, firstUnit, parseQty, qtyText, unitLabel } from './qty';
 import { CloseSection, type ClosePage } from './close/CloseSection';
 import { DRAFT_CHANGED, useStoredDraft } from './use-stored-draft';
 
@@ -94,7 +94,7 @@ function buildLines(lines: readonly Line[], view: InventoryDayResponse, withRece
     const q = parseQty(l.qty);
     const name = [...view.a_items, ...view.cooked_items].find((x) => x.stock_item_id === l.stock_item_id)?.name ?? '';
     // S1a-8: a bad number marks its own box and names the item
-    const bad = (box: 'qty' | 'price' | 'pieces', key: MessageKey) => ({ ok: false, error: fill(t(key), { name }), at: `${box}.${i}` }) as const;
+    const bad = (box: 'qty' | 'price' | 'pieces', key: MessageKey) => ({ ok: false, error: fillLine(t(key), { name }), at: `${box}.${i}` }) as const;
     if (l.stock_item_id === '' && (l.search ?? '').trim() !== '') return { ok: false, error: t('inventory.f.unpicked'), at: `search.${i}` };
     if (l.stock_item_id === '' || l.unit === '') return { ok: false, error: t('inventory.err.validation'), at: `search.${i}` };
     if (q === null) return bad('qty', 'inventory.count.bad_number');
@@ -564,7 +564,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       const q = parseQty(c.text);
       if (q === null) {
         setBadRow(r.id);
-        return setMsg({ text: fill(t('inventory.count.bad_number'), { name: r.name }), error: true, at: 'count' });
+        return setMsg({ text: fillLine(t('inventory.count.bad_number'), { name: r.name }), error: true, at: 'count' });
       }
       entries.push({ stock_item_id: r.id, qty: { unit_name: c.unit || r.unit, ...q }, is_estimated: c.estimated });
     }
@@ -649,7 +649,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
                   {saved.is_estimated && ` · ${t('inventory.estimated')}`}
                   {saved.counted_by_name !== null && ' · '}
                 </span>
-                {saved.counted_by_name !== null && fill(t('inventory.counted_by'), { name: saved.counted_by_name, time: timeText(saved.counted_at, offset) })}
+                {saved.counted_by_name !== null && fillLine(t('inventory.counted_by'), { name: saved.counted_by_name, time: timeText(saved.counted_at, offset) })}
               </>
             )}
           </span>
@@ -722,8 +722,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           return (
             <li key={e.event_id} className="inv__entry">
               <span className="inv__etext">
-                <b className="inv__summary" dir="auto">
-                  {p.text}
+                <b className="inv__summary">
+                  <Summary text={p.text} names={names} />
                 </b>
                 <small>
                   {t(ENTRY_LABEL[e.type] ?? 'inventory.count')} · <span className="inv__who">{p.who ?? shell.me?.name}</span>
@@ -817,7 +817,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           <ul className="inv-crs">{v.cooked_items.map((c) => countRow(c, null, figure('inv__waste', t('inventory.waste'), qtyText(c.user_waste, c.stock_unit))))}</ul>
           {v.ignored_ticked.map((x) => (
             <p key={x.stock_item_id} className="inv-hint">
-              {fill(t(`inventory.ignored.${x.reason}`), { name: x.name })}
+              {fillLine(t(`inventory.ignored.${x.reason}`), { name: x.name })}
             </p>
           ))}
           {canCount && (
@@ -925,8 +925,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           lost={lostOf('reverse')}
           submit={<SendButton label={t('inventory.undo.confirm')} busy={busy} running={busyAt === 'form'} lost={lostOf('reverse')} onClick={() => void submitUndo(undo, new Set())} />}
         >
-          <p className="inv__summary" dir="auto">
-            {entryParts(undo.summary, names).text}
+          <p className="inv__summary">
+            <Summary text={entryParts(undo.summary, names).text} names={names} />
           </p>
           <Field label={t('inventory.undo.note')}>
             <input className="inp" name="undo-note" maxLength={200} value={undo.note} onChange={(e) => setDraft((d) => ({ ...d, undo: { ...undo, note: e.target.value } }))} />

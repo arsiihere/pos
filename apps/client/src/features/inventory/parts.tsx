@@ -5,7 +5,7 @@ import { CloseX, Dialog, Ico, Msg } from '../alerts/ui';
 import { BACK_LAYER } from '../native/back-key';
 import { PopupLayer } from '../staff/shell/popup-layer';
 import { useShell } from '../staff/shell/hooks';
-import { WASTE_REASONS, type WasteReason } from './qty';
+import { summaryBits, WASTE_REASONS, type WasteReason } from './qty';
 import './styles';
 
 // 08 v1.4.4 §8.3 (08e S-1a; the approved pictures docs/design/08e/): the Inventory screen's parts in the Pulse staff
@@ -93,6 +93,11 @@ export function Page({ title, onBack, backLabel = t('inventory.title'), busy = f
       {children}
     </main>
   );
+}
+
+/** an entry's items: each name and each amount in its own direction, the line in the page's (S1a-14, QA P1-09) */
+export function Summary({ text, names }: { text: string; names: readonly string[] }) {
+  return <>{summaryBits(text, names).map((b, i) => (i % 4 === 1 || i % 4 === 3 ? <bdi key={i}>{b}</bdi> : b))}</>;
 }
 
 /** S1a-4: the form's fields are off while its send runs */

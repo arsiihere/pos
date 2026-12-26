@@ -19,9 +19,10 @@ import * as ui from './helpers/dine-ui';
 type Lang = 'en' | 'ur';
 const SIZES = { tablet: { width: 1280, height: 800 }, portrait: { width: 800, height: 1280 }, phone: { width: 390, height: 844 } } as const;
 const NAMES: Record<string, string> = { [SX.beef]: 'Beef mince', [SX.ghee]: 'Ghee', [SX.paye]: 'Chicken whole', [SX.anday]: 'Eggs', [SX.packet]: 'Spice packet', [SX.payeCooked]: 'Kebab mix', [SX.biryani]: 'Rice plate', [SX.rice]: 'Rice' };
-const inventory = () => {
-  const inv = sheetInventory() as { items: { stock_item_id: string; name: string }[] };
-  return { ...inv, items: inv.items.map((x) => ({ ...x, name: NAMES[x.stock_item_id] ?? x.name })) };
+const inventory = (names: Record<string, string> = {}) => {
+  const inv = sheetInventory() as { items: { stock_item_id: string; name: string }[]; units: { stock_item_id: string; unit_name: string }[] };
+  const tin = { ...inv.units.find((u) => u.stock_item_id === SX.packet)!, stock_item_id: SX.ghee, unit_name: 'canister' }; // QA P1-10: a long unit
+  return { ...inv, units: [...inv.units, tin], items: inv.items.map((x) => ({ ...x, name: { ...NAMES, ...names }[x.stock_item_id] ?? x.name })) };
 };
 const tr = (lang: Lang, key: keyof typeof en, values: Record<string, string> = {}): string => fill(lang === 'ur' ? (ur[key] ?? en[key]) : en[key], values);
 
@@ -93,6 +94,15 @@ async function layout(what: string, foot?: string): Promise<void> {
         if (r.width > 0 && r.height < 44) out.push(`${el.className || el.getAttribute('name')} ${Math.round(r.height)} px high`);
         if (r.width > 0 && (r.left < -1 || r.right > window.innerWidth + 1)) out.push(`${el.className} outside`);
       }
+      // QA P1-10: a unit list is as wide as its longest unit and the arrow
+      for (const el of root.querySelectorAll<HTMLSelectElement>('select')) {
+        const free = el.cloneNode(true) as HTMLSelectElement;
+        free.style.cssText = 'position: absolute; width: max-content; min-width: 0;';
+        el.parentElement!.append(free);
+        if (el.offsetWidth > 0 && free.offsetWidth > el.offsetWidth + 1) out.push(`cut unit list ${el.name}: ${el.offsetWidth} of ${free.offsetWidth}`);
+        free.remove();
+      }
+      if (root.matches('.inv-dlg')) for (const el of root.querySelectorAll<HTMLElement>('.dlg__body')) if (el.scrollWidth > el.clientWidth + 1) out.push(`the dialog scrolls sideways: ${el.scrollWidth} > ${el.clientWidth}`);
       for (const el of root.querySelectorAll<HTMLElement>('button, h1, h2, h3, p, b, small, span')) {
         const s = getComputedStyle(el);
         if (s.clipPath === 'none' && s.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) out.push(`cut: ${el.textContent}`);
@@ -236,6 +246,123 @@ test('[08e #42] the Undo dialog on a short screen (1000 × 528): Save stays in v
   await shot('undo-short-en');
   await page.locator('.inv-dlg').getByRole('button', { name: tr('en', 'common.cancel'), exact: true }).click();
   await page.setViewportSize(SIZES.tablet);
+});
+
+test('[08e #42; S1a-14; QA P1-08] Undo of a waste, the correct amount: quantity and unit side by side, readable, no sideways scroll', async () => {
+  for (const [size, v] of Object.entries(SIZES)) {
+    await page.setViewportSize(SIZES.tablet); // the phone's sign-in is another screen
+    await open('en');
+    await page.setViewportSize(v);
+    await button('inventory.entries.all', 'en', { n: '6' }).click();
+    await page.locator('.inv__entry', { hasText: 'Waste' }).first().locator('.inv__undo').click();
+    if ((await page.locator('.inv-dlg [name="unit.0"]').count()) === 0) {
+      await button('inventory.undo.correct').click();
+      await page.locator('.inv-dlg [name="search.0"]').fill('beef');
+      await page.locator('.inv-dlg [data-pick]', { hasText: 'Beef mince' }).click();
+    }
+    await page.locator('.inv-dlg [name="qty.0"]').fill('0.75');
+    await layout(`undo of a waste ${size}`, '.inv-dlg .acts .btn--primary');
+    const [q, u] = [(await page.locator('.inv-dlg [name="qty.0"]').boundingBox())!, (await page.locator('.inv-dlg [name="unit.0"]').boundingBox())!];
+    expect(q.width, `${size}: the quantity box`).toBeGreaterThan(110);
+    expect(Math.abs(q.y - u.y), `${size}: the unit beside it`).toBeLessThan(2);
+    await shot(`undo-waste-${size}-en`);
+    await page.locator('.inv-dlg').getByRole('button', { name: tr('en', 'common.cancel'), exact: true }).click();
+  }
+  await page.setViewportSize(SIZES.tablet);
+});
+
+test('[08e #42; S1a-3; QA P1-13] a dialog opened from the end of the page covers the whole screen: nothing behind it takes a tap', async () => {
+  await page.setViewportSize(SIZES.tablet);
+  await open('en');
+  await button('inventory.entries.all', 'en', { n: '6' }).click(); // the newest three are counts, which have no Undo
+  for (const [size, v] of Object.entries(SIZES)) {
+    await page.setViewportSize(v);
+    // the browser brings the focused box into view by itself, as it does for a person's tap
+    await page.locator('.pu.staff').evaluate((root) => {
+      const all = [...root.querySelectorAll<HTMLElement>('.inv button:enabled, .inv input:enabled')];
+      all.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom)[0]!.focus();
+    });
+    await page.locator('.inv__undo').first().evaluate((b) => (b as HTMLElement).click());
+    await expect(page.locator('.inv-dlg')).toBeVisible();
+    const open = await page.evaluate(() => {
+      const at = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('.scrim') !== null;
+      const [w, h] = [window.innerWidth, window.innerHeight];
+      const c = document.querySelector('.inv-dlg')!.closest('.scrim')!.getBoundingClientRect();
+      return { shell: document.querySelector('.pu.staff')!.scrollTop, cover: [c.top, c.bottom - h], points: [at(5, 5), at(w - 5, 5), at(5, h - 5), at(w / 2, h - 5), at(w - 5, h - 5)] };
+    });
+    expect(open, size).toEqual({ shell: 0, cover: [0, 0], points: [true, true, true, true, true] });
+    await page.locator('.inv-dlg').getByRole('button', { name: tr('en', 'common.cancel'), exact: true }).click();
+  }
+  await page.setViewportSize(SIZES.tablet);
+});
+
+test('[08e #42; S1a-14; QA P1-09] an Urdu item name never turns its number round, in English and Urdu: the entries and the Undo line', async () => {
+  const onion = 'پیاز';
+  useInventory(inventory({ [SX.ghee]: onion }));
+  /** the drawn order of a part, in the reading direction: [name, number, unit] by their boxes */
+  const drawn = (sel: string, name: string, number: string, unit: string) =>
+    page
+      .locator(sel)
+      .first()
+      .evaluate(
+        (root, [name, number, unit]) => {
+          const all = root.textContent!;
+          const start = all.indexOf(name!);
+          const box = (from: number, length: number) => {
+            const r = document.createRange();
+            const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            let at = 0;
+            for (let n = w.nextNode(); n !== null; n = w.nextNode()) {
+              const l = n.textContent!.length;
+              if (from >= at && from < at + l) r.setStart(n, from - at);
+              if (from + length > at && from + length <= at + l) r.setEnd(n, from + length - at);
+              at += l;
+            }
+            return r.getBoundingClientRect();
+          };
+          const n = all.indexOf(number!, start);
+          const boxes = [box(start, name!.length), box(n, number!.length), box(all.indexOf(unit!, n), unit!.length)];
+          return { rtl: document.querySelector('.pu')!.getAttribute('dir') === 'rtl', x: boxes.map((b) => b.left), w: boxes.map((b) => b.width) };
+        },
+        [name, number, unit],
+      );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open('en');
+  await button('inventory.action.receive').click();
+  await pick(0, 'beef', 'Beef mince');
+  await page.locator('[name="qty.0"]').fill('21');
+  await pick(1, onion, onion);
+  await page.locator('[name="qty.1"]').fill('34');
+  await page.locator('[name="unit.1"]').selectOption('kg');
+  await button('inventory.save').click();
+  await expect(page.locator('.inv__msg')).toHaveText(tr('en', 'inventory.saved'));
+  for (const lang of ['en', 'ur'] as const) {
+    await open(lang);
+    const entry = page.locator('.inv__entry').first();
+    await expect(entry).toContainText(`${onion} 34 kg`);
+    const check = async (sel: string) => {
+      for (const [name, number] of [['Beef mince', '21'], [onion, '34']] as const) {
+        const d = await drawn(sel, name, number, 'kg');
+        const [nameAt, numberAt, unitAt] = d.x as [number, number, number];
+        expect(numberAt, `${lang} ${sel} ${name}: the number before its unit`).toBeLessThan(unitAt);
+        if (d.rtl) expect(unitAt, `${lang} ${sel} ${name}: the amount after the name`).toBeLessThan(nameAt);
+        else expect(nameAt, `${lang} ${sel} ${name}: the amount after the name`).toBeLessThan(numberAt);
+      }
+    };
+    await check('.inv__entry .inv__summary');
+    await shot(`urdu-name-${lang}`);
+    await entry.locator('.inv__undo').click();
+    await check('.inv-dlg .inv__summary');
+    await page.locator('.inv-dlg').getByRole('button', { name: tr(lang, 'common.cancel'), exact: true }).click();
+  }
+  // take the entry back: the next day's sheet counts on the amounts before it
+  await open('en');
+  await page.locator('.inv__entry').first().locator('.inv__undo').click();
+  await page.locator('.inv-dlg [name="undo-note"]').fill('a test entry');
+  await page.locator('.inv-dlg .btn--primary').click();
+  await expect(page.locator('.inv__msg')).toHaveText(tr('en', 'inventory.saved'));
+  useInventory(inventory());
+  await open('en');
 });
 
 test('[08e #42] the next day: Close last night\'s sheet, the missing items are named, count them, close; the first sheet says why once', async ({ browser }) => {

@@ -82,7 +82,7 @@
 .inv-tog__b .ico { width: 16px; height: 16px; stroke-width: 3; }
 
 /* count rows */
-.inv-cr { display: grid; grid-template-columns: minmax(0, 1.25fr) 120px 92px 56px auto minmax(0, 1fr); gap: 0 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.inv-cr { display: grid; grid-template-columns: minmax(0, 1.25fr) 120px 108px 56px auto minmax(0, 1fr); gap: 0 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .inv-cr.is-read { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .inv__name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 48px; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 750; font-size: 18px; text-align: start; }
 .inv__name > span { overflow-wrap: anywhere; min-width: 0; }
@@ -112,8 +112,8 @@
 /* form rows: columns under one head on a tablet, the labels above each box on a phone */
 .inv-form { display: flex; flex-direction: column; }
 .inv-rl { display: flex; flex-direction: column; gap: 10px; }
-.inv-rh, .inv-rr { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr) minmax(0, 1fr) 48px; gap: 10px; align-items: center; }
-:is(.inv-rh, .inv-rr).has-price { grid-template-columns: minmax(0, 2.1fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.2fr) 48px; }
+.inv-rh, .inv-rr { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr) minmax(110px, 1fr) 48px; gap: 10px; align-items: center; }
+:is(.inv-rh, .inv-rr).has-price { grid-template-columns: minmax(0, 2.1fr) minmax(0, 0.8fr) minmax(110px, 0.8fr) minmax(0, 1.2fr) 48px; }
 .inv-rh { color: var(--ink-2); font-size: 15px; font-weight: 650; }
 .inv-rl .inv-fld:not(.inv-rr__pcs) > .inv-fld__l, .inv-rl .inv-pick__s > .inv-fld__l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .inv-rr { position: relative; }
@@ -214,7 +214,7 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
 }
 @media (min-width: 601px) and (max-width: 860px), (min-width: 1000px) and (max-width: 1179px) and (orientation: landscape) {
   /* the state under the name: a narrow card has no sixth column */
-  .inv-cr:not(.is-read) { grid-template-columns: minmax(0, 1fr) 104px 86px 52px auto; }
+  .inv-cr:not(.is-read) { grid-template-columns: minmax(0, 1fr) 104px 108px 52px auto; }
   .inv-cr:not(.is-read) > .inv-cr__by { grid-column: 1 / -1; }
 }
 @media (max-width: 600px) {
@@ -227,15 +227,15 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
   .inv-acts { grid-auto-flow: row; grid-template-columns: 1fr 1fr; gap: 10px; }
   .inv-act { min-height: 68px; font-size: 19px; }
   .inv-act.is-main, .inv-act:only-child { grid-column: 1 / -1; }
-  .inv-cr:not(.is-read) { grid-template-columns: minmax(0, 1fr) 88px 58px; gap: 6px 10px; padding: 10px 0; }
+  .inv-cr:not(.is-read) { grid-template-columns: minmax(0, 1fr) 108px 58px; gap: 6px 10px; padding: 10px 0; }
   .inv-cr:not(.is-read) > :is(.inv__name, .inv-cr__by, .inv-tog) { grid-column: 1 / -1; }
   .inv-cr:not(.is-read) > .inv__name { min-height: 44px; }
   .inv-cr:not(.is-read) > .inv-cr__by { order: 0; margin-top: -8px; }
   .inv-sup { max-width: none; }
   .inv-rh { display: none; }
   .inv-rl .inv-rr:not(.is-new) .inv-fld:not(.inv-pick) > .inv-fld__l { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 14px; }
-  .inv-rl .inv-rr { grid-template-columns: 1fr 1fr 48px; gap: 6px 8px; align-items: end; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-  .inv-rl .inv-rr.has-price { grid-template-columns: 1fr 1fr 1.25fr; }
+  .inv-rl .inv-rr { grid-template-columns: minmax(0, 1fr) minmax(110px, 1fr) 48px; gap: 6px 8px; align-items: end; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .inv-rl .inv-rr.has-price { grid-template-columns: minmax(0, 1fr) minmax(110px, 1fr) minmax(0, 1.25fr); }
   .inv-rl .inv-rr.is-new { border-bottom: 0; }
   .inv-rl .inv-rr:not(.is-new) > .inv-pick { grid-column: 1 / 3; }
   .inv-rl .inv-rr.is-new:has(> .inv-rr__x) > .inv-pick { grid-column: 1 / 3; }
@@ -255,9 +255,11 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
 /* a form inside a dialog has the dialog's width, not the page's: the phone arrangement everywhere */
 .inv-dlg .inv-rh { display: none; }
 .inv-dlg .inv-rl .inv-rr:not(.is-new) .inv-fld:not(.inv-pick) > .inv-fld__l { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 14px; }
-.inv-dlg .inv-rr { grid-template-columns: 1fr 1fr 48px; gap: 6px 8px; align-items: end; }
-.inv-dlg .inv-rr.has-price { grid-template-columns: 1fr 1fr 1.25fr; }
+.inv-dlg .inv-rr { grid-template-columns: minmax(0, 1fr) minmax(110px, 1fr) 48px; gap: 6px 8px; align-items: end; }
+.inv-dlg .inv-rr.has-price { grid-template-columns: minmax(0, 1fr) minmax(110px, 1fr) minmax(0, 1.25fr); }
 .inv-dlg .inv-rr:not(.is-new) > .inv-pick { grid-column: 1 / 3; }
+/* Waste has one item and no remove button: two columns (QA P1-08) */
+.inv-dlg .inv-rr:not(.is-new):not(:has(> .inv-rr__x)) { grid-template-columns: minmax(0, 1fr) minmax(110px, 1fr); }
 .inv-dlg .inv-rr__x { grid-column: 3; justify-self: end; width: 48px; }
 .inv-dlg .inv-rr__pcs { grid-column: 1 / 3; }
 .inv-dlg .btn { min-height: 56px; }
