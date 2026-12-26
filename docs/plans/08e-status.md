@@ -63,6 +63,16 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 ## QA (fixer fills)
 
+### Phase 2
+
+- **KIT READY** 2026-12-27, commit under test `2ce41f5d9` (`gate` run 52012370045, `lane-e2e` run 52012370096, both green).
+- **Bugs.** Class A, B, C: none yet. New bugs are P2-01 and on; new decisions start at D-8. Phase 1's lists stay readable in the kit under `/phase-1`.
+- People: Imran is new, with "Never allow: Close daily sheet". Usman's role has none of the five rights. Kitchen tablet: Inventory, everyone signs in. Order tablet: no Inventory.
+- `http://localhost:3099/` has "Lose the next answer" for each device: the hub stores the entry, the tablet hears nothing.
+- Fixer's proof in headless Chromium, 19 of 19, then a reset: Usman does all on the Kitchen tablet; a receive with its answer lost is on the hub, the tablet shows "Not confirmed yet", and "Try again" leaves exactly one entry; the same with the request lost; "Check" on a count; Imran has no Close sheet; the 25 Dec sheet against the seeded numbers; a form open over the next day says "A new day has started".
+
+### Phase 1
+
 - **QA CLEAN** 2026-12-27, 00:05, on `7e5dc49f6`: the last full round found no new bug. Chrome QA did not repeat three things on this commit; they passed on earlier ones: a receipt of 20 items, comps and voids on the sheet, the owner app's figures.
 - Commit under test: `7e5dc49f6` (`gate` run 51990147989, `lane-e2e` run 51990147906, both green).
 - **Bugs, class A.** Open: none.
