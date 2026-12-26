@@ -29,7 +29,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const live = { subscribe: (f: (x: LiveMessage) => void) => (listeners.push(f), () => (listeners = listeners.filter((x) => x !== f))) };
+const live = { part: () => null as unknown, subscribe: (f: (x: LiveMessage) => void) => (listeners.push(f), () => (listeners = listeners.filter((x) => x !== f))) };
 function shell(perms: Record<string, Resolution> = KEEPER, over: Record<string, unknown> = {}): Shell {
   return { ...shellFor(perms), live, ...over } as unknown as Shell;
 }
@@ -630,6 +630,33 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     event('BusinessDayOpened');
     await flush();
     expect(hub.sent('day')).toHaveLength(2);
+  });
+
+  it('[08e #38; S1a-3; QA P1-33] a closed day shown by itself has "Back to today" as soon as a day is open, also when it opened before the page did; no read by itself', async () => {
+    const closedDay = dayView({ day_state: 'closed', business_day_id: 'LAST' });
+    const back = () => $('.inv-bar__back');
+    const hub = fakeHub({ day: [ok(closedDay), ok(dayView())] });
+    await render(hub.api);
+    expect(back()).toBeNull();
+    const event = (event_type: string) => act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type, payload: {} } } as never)));
+    event('BusinessDayOpened');
+    await flush();
+    expect(hub.sent('day')).toHaveLength(1);
+    expect(back()!.textContent).toBe('Back to today');
+    m!.click(back());
+    await flush();
+    expect(hub.sent('day').at(-1)).toBeNull();
+    expect(back()).toBeNull();
+    m!.unmount();
+    m = null;
+    // the day was open already (the catch-up says so); closed → no link
+    for (const [closed_at, link] of [[null, true], [5, false]] as const) {
+      const part = (name: string) => (name === 'stock' ? { business_day: { id: 'NEW', closed_at } } : null);
+      await render(fakeHub({ day: [ok(closedDay)] }).api, shell(KEEPER, { live: { ...live, part } as never }));
+      expect(back() !== null).toBe(link);
+      m!.unmount();
+      m = null;
+    }
   });
 });
 

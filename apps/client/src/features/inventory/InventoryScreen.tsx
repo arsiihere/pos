@@ -8,6 +8,7 @@ import { newUlid } from '../../app/ulid';
 import { timeText } from '../alerts/labels';
 import { Ico } from '../alerts/ui';
 import { parseRupees } from '../owner/money';
+import { createDayWatch } from '../staff/orders/order-screen/day-open';
 import { START_DAY_HREF } from '../staff/orders/order-screen/DayNotStarted';
 import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
@@ -346,6 +347,20 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   // S1a-9 (QA P1-26): no day to show and one opens, here or on another device → it is read once
   const noDay = load.status !== 'ready';
   useEffect(() => (noDay ? live?.subscribe((m) => m.kind === 'event' && m.event.event_type === 'BusinessDayOpened' && void read(null)) : undefined), [live, read, noDay]);
+
+  // S1a-3 (QA P1-33): is a day open, from what the staff socket carries (no read): then a closed day has its way back
+  const [dayOpen, setDayOpen] = useState(false);
+  useEffect(() => {
+    if (live === undefined) return;
+    const watch = createDayWatch(live);
+    const now = () => setDayOpen(watch.state() === 'open');
+    now();
+    const off = watch.subscribe(now);
+    return () => {
+      off();
+      watch.dispose();
+    };
+  }, [live]);
 
   const view = load.status === 'ready' ? load.view : null;
   const key = view === null ? null : draftKey(shell.meta.branchId, view.business_day_id, staffId);
@@ -830,7 +845,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       key="inventory"
       title={t('inventory.title')}
       busy={busy}
-      {...(away && v.day_state === 'closed' ? { onBack: home, backLabel: t('inventory.back_today') } : {})}
+      {...((away || dayOpen) && v.day_state === 'closed' ? { onBack: home, backLabel: t('inventory.back_today') } : {})}
       right={
         <>
           <span className={`inv-pill inv__progress${counted === everyItem.length ? ' is-all' : ''}`}>{fill(t('inventory.counted_of'), { n: String(counted), m: String(everyItem.length) })}</span>
