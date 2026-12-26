@@ -697,6 +697,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       saveRefused(branchId, { command_id: e.command_id, cmd: e.cmd, day: of, closed: error.code === 'BUSINESS_DAY_NOT_OPEN', staff_id: e.staff_id, name: e.name, at: e.at, items: e.items });
       return void readOpen();
     }
+    // S19 (QA P2-07): undone meanwhile on another device: the list still shows it
+    if (error.code === 'INVENTORY_ENTRY_REVERSED') void read();
     const mine = e.staff_id === staffId && keyNow.current !== null;
     if (!mine || (f === null && e.cmd !== 'close')) {
       // where its person comes in: a move's own day, else the day it was typed on

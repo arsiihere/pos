@@ -205,6 +205,31 @@ describe('[08 #47] the entry is stored first and settled once (S1b-6 – S1b-8a)
     expect([card(), settled()]).toEqual([null, 'Saved: Undo entry · Paye 18.5 kg']);
   });
 
+  it('[08 #47; S1b-7; S19] the hub says the entry is already undone: the day is read again and the entry goes from the list (QA P2-07)', async () => {
+    for (const first of [[], [lost]]) {
+      const after = dayView({ my_entries: [] });
+      const hub = fakeHub({ reverse: [...first, refused(409, 'INVENTORY_ENTRY_REVERSED', { event_id: 'EV-GRN' })] });
+      let undone = false;
+      await render({ ...hub.api, day: () => Promise.resolve(ok(undone ? after : dayView())) });
+      m!.click($('.inv__undo'));
+      setValue(field('undo-note'), 'wrong');
+      undone = first.length === 0; // undone on another tablet meanwhile
+      press('Undo', '.inv-dlg');
+      await flush();
+      if (first.length > 0) {
+        undone = true;
+        press('Try again');
+        await flush();
+      }
+      expect($('.inv-dlg')).not.toBeNull(); // the box stays and says why
+      press('Cancel', '.inv-dlg');
+      expect($$('.inv__entry')).toEqual([]);
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
+  });
+
   it('[08 #47] two equal deliveries, the first answer lost: the second cannot be sent until the first is settled; then both exist', async () => {
     const hub = fakeHub({ receive: [lost, DONE.receive, DONE.receive] });
     await render(hub.api);
