@@ -39,7 +39,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - P1-29 MINOR, by the lead's answer below: an Undo that succeeds drops the kept command of a waiting form of its kind; the form says "Saving now makes a second entry" and its next Save is a new command (S1a-9, #39).
 - **For the lead: P1-32 MAJOR, not built, it needs a hub change.** 26 Dec was closed without a sheet, 27 Dec was closed with one. With no day open, the Inventory page opens 26 Dec's count ("Enter last night's count"), refuses every number typed there ("This day cannot take this entry": S14 `later_sheet`), and the Close sheet card says "Close the business day first". It is so each night after the sheet, until a day opens. Cause: the default day of §6.6 (`DAY_ROW` in `apps/hub/src/inventory/queries/inventory-day.ts`) is the latest opened day with no `daily_sheets` row, and does not ask for a later sheet; `closable_day` in the same statement does. Proposal: the same condition there, no sheet at or after that day. Then no day is left, the hub gives its `404 BUSINESS_DAY_NOT_FOUND { business_day_id: null }` of today, and the page says "Start the day first". No new statement, field or error code. The words "latest closed day without sheet" (S14, §6.4) need "and no later sheet"; does `RecordCount`'s own default need it too? May it be built in Phase 1, by this lane?
 - Class A, closed by Chrome QA: P1-02, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-13, P1-14, P1-15, P1-16, P1-17, P1-18, P1-19, P1-20, P1-21, P1-22, P1-23, P1-24, P1-25, P1-27, P1-28, P1-30, P1-31.
-- **Class B (owner decisions).** Open: D-1, a quantity typed with a comma ("1,000") is refused while a price with a comma is taken. D-2, "Large quantity — sure?" does not name the item. D-3, must a waste with the reason "Other" have a note (S11 says it needs one, AD-22 allows blank). D-4, may past sheets open before the next day is started. D-5, should the "Used = …" line on the sheet name transfer in. D-6, a part of a piece (2.5) is rounded by the hub (S3) without a word: refuse it, ask first, or leave it. D-7, after a night without a sheet the next sheet says "First sheet: there is no opening count yet" although older sheets exist: other words, or leave it. Answered: none.
+- **Class B (owner decisions).** Open: none. Answered: D-1 to D-7, see "Owner's decisions" below (the kit does not have them yet).
 - **Class C (setup).** Closed: P1-01 (the kit's size page), P1-12 (the kit can lose the next reply or the next request of a device, `http://localhost:3099/`). Closed too: P1-03, the hub's and cloud's clock stood still while the laptop slept; the kit now restarts both after a wake (not yet seen with a real sleep).
 
 ### The kit
@@ -71,7 +71,23 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - **For the fixer, with your next batch: a race in `08-inventory.spec.ts`** (`lane-e2e` red on `87a3ddeb1`, a docs-only push; 28 of 28 pass here on a repeat). "leftover phone en" measures right after `setViewportSize`. The shell turns to its phone form in a React render after `matchMedia`, so for a moment the 760 px dialog still stands on a 390 px page, and the text the test waits for is there already. Wait for the size's own form of the dialog (the sheet on phone and portrait) before `layout()`, wherever the size changes with a dialog open. Every check stays as it is.
 - The other red on that push, `05-qa28-hub-admin.spec.ts:134` (kiosk), timed out at 120 s; it passed on `dd540e9c0` with the same code. If it is red again on your next push, tell the lead here.
 - **P1-29, Undo while the same entry's form still waits for an answer: build it as you proposed, class A.** Rule: spec 08 v1.4.4 S1a-9, test #39.
-- D-1 to D-6 stay with the owner.
+- **P1-32, last night's count opens a day that refuses every number: build it in Phase 1, in this lane, by the fixer.** It is the one hub change of the phase. Only the default day of `inventory-day` changes (spec 08 v1.4.4 §6.6, S14, test #43). `RecordCount`'s own default stays. Tried by the lead on `e84b74ee9`: in `DAY_ROW`, replace the `LEFT JOIN daily_sheets … IS NULL` of the default with `AND NOT EXISTS (SELECT 1 FROM daily_sheets ls WHERE ls.day_seq >= l.seq)`; 16 of 17 tests in `day-view.int.test.ts` pass, and the one that fails pins the old default (its case with a later sheet follows §6.6 now, and opens that day by its id for its other assertions).
+
+### Owner's decisions (2026-12-26, in the owner's words)
+
+The fixer copies these to the kit's Decisions page. The rule for each is spec 08 v1.4.4 **S1a-15**, test #44.
+
+| # | The owner's words | Built by |
+|---|---|---|
+| D-1 | "Accept "1,000" as 1000 in quantity, same as in price." | fixer, this phase, screen only |
+| D-2 | "Yes, "Large quantity, sure?" must name the item." | fixer, this phase, screen only |
+| D-3 | "Yes, the waste reason "Other" must have a note." | fixer, this phase, screen only |
+| D-4 | "Yes, past sheets open any time, even before the next day is started." | fixer, this phase, screen only |
+| D-5 | "Yes, name transfer in on the "Used =" line." | fixer, this phase, screen only |
+| D-6 | "Do not round silently. Refuse 2.5 eggs and say whole pieces only. Half a dozen is fine, it is 6 pieces." | fixer, this phase, screen only |
+| D-7 | "Other words: say the last night has no sheet, so there is no opening count. "First sheet" only for the real first one." | fixer, this phase, screen only |
+
+None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alone. Suggested order: P1-32 with D-4 (the same page state), then D-1, D-3 and D-6 (the same form checks), then D-2, D-5 and D-7.
 
 ## Later (one line each, not now)
 
