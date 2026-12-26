@@ -21,13 +21,14 @@ export function Bold({ text }: { text: string }) {
   return <>{text.split('*').map((x, i) => (i % 2 === 1 ? <b key={i}>{x}</b> : <Fragment key={i}>{x}</Fragment>))}</>;
 }
 
+/** what the entry is, never the button's order: Urdu tells them apart (QA P2-08) */
 const TITLE: Record<Entry['cmd'], MessageKey> = {
-  receive: 'inventory.action.receive',
-  transfer: 'inventory.action.transfer',
-  waste: 'inventory.action.waste',
-  reverse: 'inventory.action.undo',
+  receive: 'inventory.entry.is_receive',
+  transfer: 'inventory.transfer_in',
+  waste: 'inventory.waste',
+  reverse: 'inventory.entry.is_undo',
   count: 'inventory.count',
-  close: 'inventory.close.title',
+  close: 'inventory.entry.is_close',
 };
 
 /** "Receive · Chicken 20 kg + 2 more · Bilal · 2:10 PM" */

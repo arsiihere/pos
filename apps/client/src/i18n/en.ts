@@ -6173,6 +6173,9 @@ export const en = {
   'inventory.qty_invalid': 'Enter a number',
   // 08 v1.4.5 §8.4 (S1b-6 – S1b-12); *…* = bold
   'inventory.entry.wait': 'Not confirmed yet',
+  'inventory.entry.is_receive': 'Receive',
+  'inventory.entry.is_undo': 'Undo entry',
+  'inventory.entry.is_close': 'Close sheet',
   'inventory.entry.more': '+ {n} more',
   'inventory.entry.dont': 'Do not enter it again, here or on another tablet.',
   'inventory.entry.dont_know': 'We do not know if it was saved. "Check" looks on the hub; nothing is sent again.',

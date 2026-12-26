@@ -230,6 +230,18 @@ describe('[08 #47] the entry is stored first and settled once (S1b-6 – S1b-8a)
     }
   });
 
+  it('[08 #47; S1b-8] in Urdu the card names the entry, it does not order it: pictures 6 and 8b (QA P2-08)', async () => {
+    setLanguage('ur');
+    const NAMED = { receive: 'مال وصول', transfer: 'ٹرانسفر آمد', waste: 'ضائع', count: 'گنتی', reverse: 'اندراج کی واپسی', close: 'شیٹ کی بندش' };
+    for (const [cmd, name] of Object.entries(NAMED)) {
+      window.localStorage.setItem('pos.inventory.entry.B1', JSON.stringify({ command_id: 'C1', cmd, payload: {}, day: { id: DAY_ID, date: '2026-12-09' }, open: null, staff_id: 'S-BILAL', name: 'Bilal', at: NOW, items: [{ id: 'BEEF', name: 'Beef', qty: '2 kg' }], draft: { key: 'k', form: null, counts: {} } }));
+      await render(fakeHub().api);
+      expect($('.inv-un__w')!.textContent!.split(' · ')[0], cmd).toBe(name);
+      m!.unmount();
+      m = null;
+    }
+  });
+
   it('[08 #47] two equal deliveries, the first answer lost: the second cannot be sent until the first is settled; then both exist', async () => {
     const hub = fakeHub({ receive: [lost, DONE.receive, DONE.receive] });
     await render(hub.api);

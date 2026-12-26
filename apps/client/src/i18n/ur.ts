@@ -3659,6 +3659,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.qty_invalid': 'عدد درج کریں', // not in strings-table.md; Urdu to confirm
   // 08 v1.4.5 §8.4 (S1b-6 – S1b-12); *…* = bold
   'inventory.entry.wait': 'ابھی تصدیق نہیں ہوئی', // Urdu to confirm
+  'inventory.entry.is_receive': 'مال وصول', // Urdu to confirm
+  'inventory.entry.is_undo': 'اندراج کی واپسی', // Urdu to confirm
+  'inventory.entry.is_close': 'شیٹ کی بندش', // Urdu to confirm
   'inventory.entry.more': 'اور {n} مزید', // Urdu to confirm
   'inventory.entry.dont': 'اسے دوبارہ نہ لکھیں، نہ یہاں، نہ کسی اور ٹیبلٹ پر۔', // Urdu to confirm
   'inventory.entry.dont_know': 'معلوم نہیں کہ محفوظ ہوئی یا نہیں۔ "چیک کریں" ہب پر دیکھتا ہے، دوبارہ کچھ نہیں بھیجتا۔', // Urdu to confirm
