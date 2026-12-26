@@ -372,6 +372,10 @@ export function CloseSection({
   useEffect(() => {
     if (leftoverSaved) document.querySelector('.inv .inv__leftsaved')?.scrollIntoView?.({ block: 'center' });
   }, [leftoverSaved]);
+  // S1a-8 (QA P2-01): it speaks of what was just done here: gone when the page is left
+  useEffect(() => {
+    if (page !== 'close') setLeftoverSaved(false);
+  }, [page]);
 
   const answered = useRef<CloseAnswer | null>(null);
   useEffect(() => {

@@ -464,6 +464,22 @@ describe('[08d #35; Dp-4] the cooked-leftover prompt: waste + recount on D, one 
     expect(field('leftover-qty')).toBeNull();
     // S1a-8 (QA P1-25): the pair is stored → "Saved", until the next action
     expect(textOf('.inv__leftsaved')).toBe('Saved');
+    // S1a-8 (QA P2-01): it speaks of what was just done: the page left and opened again says nothing
+    press('Inventory', $('.inv-bar'));
+    m!.click($('.inv__closeopen'));
+    await flush();
+    expect($('.inv__closebtn')).not.toBeNull();
+    expect(textOf('.inv__leftsaved')).toBeNull();
+  });
+
+  it('[08d #35; S1a-8] "Saved" of a leftover goes with the next action on the page', async () => {
+    await render(closedDay(), fakeCloseHub().api, fakeHub().api);
+    press('Leftover thrown away', $('[data-leftover="PAYE-COOKED"]'));
+    setValue(field('leftover-qty'), '4');
+    press('Spoiled');
+    press('Save waste and recount');
+    await flush();
+    expect(textOf('.inv__leftsaved')).toBe('Saved');
     press('Leftover thrown away', $('[data-leftover="PAYE-COOKED"]'));
     expect(textOf('.inv__leftsaved')).toBeNull();
   });
