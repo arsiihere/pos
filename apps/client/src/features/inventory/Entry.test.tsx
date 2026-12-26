@@ -277,12 +277,19 @@ describe('[08 #47] the entry is stored first and settled once (S1b-6 – S1b-8a)
     await flush();
     expect(card()).toContain('Look in the list');
     expect(card()).toContain('These are the receipts of 9 Dec:');
-    expect($$('.inv-un__l li').map((x) => x.textContent)).toEqual(['Paye 18.5 kg', 'Beef 2 kg · Imran']);
+    expect($$('.inv-un__l li').map((x) => x.textContent)).toEqual(['Paye 18.5 kg · Bilal', 'Beef 2 kg · Imran']); // QA P2-02: with their people, one's own too
     expect(card()).toContain('If it is in the list, it is saved. If not, enter it again.');
     expect(btn('Try again')).toBeDefined();
     press('Checked');
     await flush();
     expect(storedEntry()).toBeNull();
+  });
+
+  it('[08 #47; S1b-8a] the list of an Undo holds every kind: each entry says which it is, and whose (QA P2-02)', async () => {
+    const day = dayView({ my_entries: [{ event_id: 'E1', type: 'WasteRecorded', summary: 'Imran: Beef 2000 g', reversible: true }, ...dayView().my_entries] });
+    window.localStorage.setItem('pos.inventory.entry.B1', JSON.stringify({ command_id: 'C1', cmd: 'reverse', payload: { event_id: 'E1', note: 'n' }, day: { id: DAY_ID, date: '2026-12-09' }, open: null, staff_id: 'S-BILAL', name: 'Bilal', at: NOW, items: [{ id: 'E1', name: 'Beef 2 kg', qty: '' }], draft: { key: 'k', undo: null }, tries: 2 }));
+    await render(fakeHub({ day: [ok(day)] }).api);
+    expect($$('.inv-un__l li').map((x) => x.textContent)).toEqual(['PAYE-COOKED 14 pieces · Count · Bilal', 'Paye 18.5 kg · Received · Bilal', 'Beef 2 kg · Waste · Imran']);
   });
 
   it('[08 #47; S1b-8a] older than 6 days: only the list; not readable → no "Checked"; a day the hub does not know ends it; a person who sees only their own entries is told whom to ask', async () => {

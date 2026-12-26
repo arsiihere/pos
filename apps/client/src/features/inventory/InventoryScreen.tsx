@@ -14,7 +14,7 @@ import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
 import { bare, draftKey, EMPTY_DRAFT, keptKey, lastUnit, loadDraft, rememberUnit, saveDraft, type CountDraft, type Draft, type FormDay, type Line, type MoveForm, type OpenForm, type UndoForm } from './draft';
 import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, ENTRY_SAVED, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
-import { adviceText, lineText, NewDayLine, RefusedCard, WaitingCard } from './EntryCard';
+import { adviceText, ENTRY_LABEL, lineText, NewDayLine, RefusedCard, WaitingCard } from './EntryCard';
 import { EntryFirst, EntrySlot, Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar, type PickItem } from './parts';
 import { brokenPieces, costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, parseQty, qtyText, unitLabel } from './qty';
 import { closeApi } from './close/api';
@@ -74,7 +74,6 @@ const MOVE_OF_ENTRY: Record<string, MoveForm['kind']> = { GoodsReceived: 'receiv
 /** S1a-3 / S1a-7: the hub holds a number for the item (0 is counted; "not counted" is not) */
 const isCounted = (x: { count: AItem['count'] }): boolean => x.count !== null && x.count.qty_stock_units !== null;
 
-const ENTRY_LABEL: Record<string, MessageKey> = { GoodsReceived: 'inventory.received', StockTransferReceived: 'inventory.transfer_in', WasteRecorded: 'inventory.waste', CountRecorded: 'inventory.count' };
 /** S1a-3: the entries shown before "Show all" */
 const ENTRIES_FIRST = 3;
 

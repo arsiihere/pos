@@ -6,6 +6,7 @@ import { shortDate } from '../../i18n/token-label';
 import { timeText } from '../alerts/labels';
 import type { FormDay } from './draft';
 import { entryDay, isLastNight, isMove, type Advice, type Entry, type Refused } from './entry';
+import { useShell } from '../staff/shell/hooks';
 import { Summary, useCanSend } from './parts';
 import { entryParts, isolated, qtyText } from './qty';
 
@@ -66,10 +67,13 @@ const figureOf = (cmd: Refused['cmd'], view: InventoryDayResponse, id: string): 
   return cmd === 'waste' && ready !== undefined ? qtyText(ready.user_waste, ready.stock_unit) : null;
 };
 
+export const ENTRY_LABEL: Record<string, MessageKey> = { GoodsReceived: 'inventory.received', StockTransferReceived: 'inventory.transfer_in', WasteRecorded: 'inventory.waste', CountRecorded: 'inventory.count' };
+
 const ENTRY_OF: Partial<Record<Entry['cmd'], string>> = { receive: 'GoodsReceived', transfer: 'StockTransferReceived', waste: 'WasteRecorded', count: 'CountRecorded' };
 
 /** S1b-8a: what the hub has of that day, for the person to look in */
 function Look({ e, view, advice }: { e: Entry; view: InventoryDayResponse; advice: string | null }) {
+  const me = useShell().me?.name;
   const names = [...view.a_items, ...view.cooked_items].map((x) => x.name);
   const list = [...view.my_entries].reverse().filter((x) => ENTRY_OF[e.cmd] === undefined || x.type === ENTRY_OF[e.cmd]);
   const date = shortDate(entryDay(e).date);
@@ -95,12 +99,7 @@ function Look({ e, view, advice }: { e: Entry; view: InventoryDayResponse; advic
                 <b>
                   <Summary text={p.text} names={names} />
                 </b>
-                {p.who !== null && (
-                  <>
-                    {' '}
-                    · <bdi>{p.who}</bdi>
-                  </>
-                )}
+                {e.cmd === 'reverse' && ` · ${t(ENTRY_LABEL[x.type] ?? 'inventory.count')}`} · <bdi>{p.who ?? me}</bdi>
               </li>
             );
           })}
