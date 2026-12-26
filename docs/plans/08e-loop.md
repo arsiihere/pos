@@ -17,8 +17,19 @@ Owner method, 26 December 2026. Every session on 08e reads this file first. Rule
 | 4 | S-4 | Day close reminds about the count | T1 |
 | 5 | S-5, S-7 | Bill total, late amount, wrong-rate check | T3, T2-11 |
 | 6 | S-6 | Delivery rate against the set price; dearer and cheaper | T2 |
-| 7 | N-1 | Opening and closing lists | T4 |
-| 8 | N-2 | Batch entry | needs its own stories first |
+| 7 | N-3 | Suppliers and khata | stories and rules first, agreed by the owner; T3-12 |
+| 8 | N-1 | Opening and closing lists | T4 |
+| 9 | N-2 | Batch entry | stories and rules first, agreed by the owner |
+| 10 | N-9 | One item into many: a whole chicken becomes legs, thighs and chest | stories and rules first, agreed by the owner |
+
+**Order and stops (owner, 2026-12-27):**
+
+- **Phase 3 ends with a stop:** the owner tries it with real staff in the restaurant for 2 to 3 days. The lead prepares a one-page plan for that trial: how to install it safely, what the staff does each day, what to write down. Phase 4 starts when the owner says so.
+- **Phases 7, 9 and 10** do not start before their stories and rules are written and the owner has agreed.
+- **Phase 7:** ask the owner for the khata decisions file first. It holds real supplier names and debts: it never goes into this public repo, only a cleaned version does.
+- **Phase 10** also covers: the sheet names the part that is short, not only the chicken; and the same part can be bought separately too.
+- **N-11** (goods to another branch) comes before a second branch uses this system.
+- **S-8** (shortage on the owner's phone) is not dropped: the owner decides its place after the Phase 3 trial.
 
 A phase is **DONE** when all of these are true, each with its proof in the status file:
 
@@ -28,6 +39,15 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 4. **Chrome QA clean.** Every class A bug is CLOSED on the real screen, every class B is answered, and one last full round finds no new class A bug of blocker or major severity. Minor ones are listed, with the lead's reason for leaving them.
 5. **Lead review passed:** no skipped test, no loosened assertion, no unexpected migration.
 6. **Merged to `main`**, all PR checks green. The owner is told in one line before it.
+
+### 1.1 From one phase to the next (owner, 2026-12-27)
+
+1. When a phase is DONE and merged to `main`, the lead starts the next one without asking. Never before that.
+2. For each phase the lead updates `docs/plans/08e-prompt-fixer.md` and `docs/plans/08e-prompt-qa.md`, so the fixer and QA on the server go on by themselves.
+3. The lead stops for the owner only at: pictures of a new or changed screen, before it is built; a business decision (money, policy, legal, anything irreversible); the trial after Phase 3; the stories of Phases 7, 9 and 10.
+4. One line to the owner when a phase is merged, and one when the next one starts.
+5. **Merging:** the lead opens and merges the PRs lane → `module-02b-tk`, then `module-02b-tk` → `main`, for every phase that is DONE. The lead's own review comes first, all checks are green on the PR, merge commit, never squash, no `--admin`, no branch deleted. One line to the owner before each merge to `main`, then on without waiting. Only the lead merges; the fixer and QA are locked on the server. If a merge is refused, the owner is told in one line; the lead never changes `.claude/settings.json`.
+6. **A merge to `main` is not an install.** Nothing goes to the restaurant until the owner says so.
 
 ## 2. Who does what
 

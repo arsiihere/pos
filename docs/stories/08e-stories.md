@@ -12,18 +12,23 @@ Kul 38 stories hain: 17 ban chuki hain (B), 9 adhoori hain (S) aur 12 bani hi na
 
 | # | Stories | Kaam | Rules | Haal |
 | --- | --- | --- | --- | --- |
-| 1 | S-1 | Inventory screen ka design | T5 | Shuru nahi |
+| 1 | S-1 | Inventory screen ka design | T5 | S-1a ban gaya; S-1b agla hai |
 | 2 | S-2, S-3, S-9 | Koi bhi item ginni aur receive ho, aur sheet jhooti kami na dikhaye | T0 | Shuru nahi |
 | 3 | S-4 | Day close pe ginti ki yaad-dehani | T1 | Shuru nahi |
 | 4 | S-5, S-7 | Bill ki raqam baad mein, aur ghalat rate pe sawal | T3, T2-11 | Shuru nahi |
 | 5 | S-6 | Rate ka farq | T2 | Shuru nahi |
-| 6 | N-1 | Opening aur closing ki list | T4 | Shuru nahi |
-| 7 | N-2 | Batch entry | Spec banani hai | Shuru nahi |
-| 8 | S-8 | Kami owner ke phone pe | Spec banani hai | Shuru nahi |
-| 9 | N-3 | Supplier aur khata | G1 file tayyar | Shuru nahi |
-| 10 | N-4, N-5 | Store aur Kitchen | Spec banani hai | Shuru nahi |
-| 11 | N-6, N-7 | Ginti ka waqfa, phir kal ka order | Spec banani hai | Shuru nahi |
-| 12 | N-8 se N-12 | Khud andaza, ek batch se do cheezein, dihari, doosri branch ko maal, supplier ko wapsi | Baad mein | Shuru nahi |
+| 6 | N-3 | Supplier aur khata | Pehle stories aur rules, owner ki haan (T3-12 tay hai) | Shuru nahi |
+| 7 | N-1 | Opening aur closing ki list | T4 | Shuru nahi |
+| 8 | N-2 | Batch entry | Pehle stories aur rules, owner ki haan | Shuru nahi |
+| 9 | N-9 | Ek cheez se kai hisse: poora chicken se leg, thigh aur chest | Pehle stories aur rules, owner ki haan | Shuru nahi |
+
+**Owner, 27 December 2026:** line 2 (`docs/plans/08e-loop.md` ka Phase 3) ke baad restaurant mein 2 se 3 din ka trial, phir aage. Is table ki line 1 loop ke Phase 1 aur 2 hain, is liye loop ka number yahan se ek zyada hai.
+
+**Baad mein, tarteeb abhi tay nahi:**
+
+- **S-8**, kami owner ke phone pe: chhori nahi gayi, jagah owner Phase 3 ke trial ke baad tay karega.
+- **N-11**, doosri branch ko maal: doosri branch ke system pe aane se **pehle** zaroor.
+- N-4, N-5, N-6, N-7, N-8, N-10, N-12.
 
 ## Jo ban chuka hai
 
@@ -218,7 +223,7 @@ In 12 stories ka code repo mein nahi hai. “Jure ga” se murad wo jagah hai ja
 | ID | Story | Kyun baad mein |
 | --- | --- | --- |
 | N-8 | System khud kal ki sale ka andaza lagaye | Kam se kam 4 hafte ka saaf data chahiye |
-| N-9 | Ek batch se do cheezein banein, jaise gosht aur yakhni | Pehle N-2 chale |
+| N-9 | Ek cheez se kai hisse: poora chicken se leg, thigh aur chest; gosht aur yakhni bhi | Pehle N-2 chale. Sheet us hisse ka naam le jo kam hai, sirf chicken ka nahi. Wohi hissa alag se bhi khareeda ja sake (owner, 27 December) |
 | N-10 | Dihari: har banday ka fixed rate, manager us din badal sake | Khate ke baad, alag hissa hai |
 | N-11 | Doosri branch ko maal bhejna, aur wahan receive karna | Doosri branch chalne se **pehle** zaroori: 5 kg udhaar diya to bhejne wali branch pe jhooti kami aati hai. 08 spec §12.4 |
 | N-12 | Kharab maal supplier ko wapas | Sheet band hone se pehle entry wapis ho sakti hai; baad mein sirf waste. Khate (N-3) ke sath |

@@ -2,12 +2,12 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 1 (S-1a), tested commit `7e5dc49f6`** (the commit after it changes only this file). Next: the lead's review and the merge.
+**State: READY FOR MERGE. Phase 1 (S-1a), tested commit `7e5dc49f6`** (the commit after it changes only this file). The lead's review passed on 2026-12-27. Next: the two PRs, lane → `module-02b-tk` → `main`.
 
 | Phase | State |
 |---|---|
 | 1. S-1a screen design | READY FOR MERGE |
-| 2 – 8 | not started |
+| 2 – 10 | not started |
 
 ## Phase 1: DONE list
 
@@ -17,7 +17,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2 | Built with TDD | built, tests #37 – #42 green locally | `InventoryDesign.test.tsx`, `qty.test.ts`, `inventory-kit.test.ts`, `e2e/08-inventory.spec.ts` |
 | 3 | CI green (`gate`, `lane-e2e`), `08-` in `SET` | done | `ec803943b`: `gate` run 51858988292, `lane-e2e` run 51858988283; `08-inventory.spec.ts` 6 of 6 in the log |
 | 4 | Chrome QA clean | done | `7e5dc49f6`: 37 of 37 bugs closed, D-1 to D-7 answered, built and passed, last full round clean (27 December, 00:05) |
-| 5 | Lead review | — | |
+| 5 | Lead review | done | see "Lead's review" below |
 | 6 | Merged to `main` | — | |
 
 ## Log
@@ -28,6 +28,14 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - 2026-12-25: owner approved the design with changes (Urdu pictures, "Prepared", the difference in words, no role named, Receive for many items). Pictures in `docs/design/08e/`. **A design change after this is a new decision, not a bug.** Spec fixed (all 15 findings of round 1). Round 2 (last): 0 BLOCKER, 3 MAJOR, 6 MINOR, all fixed.
 - 2026-12-25: built, screens compared by the lead with `docs/design/08e/` at 1280 × 800, 800 × 1280 and 390 × 844, en and ur. CI green.
 - Not in the pictures, by the spec or the app (not bugs): the app's own top bar and alert strip above the page; "Count last night's day"; the item's figures behind a tap on its name; rule 4 "Count only what you keep"; "Count" in the missing-counts box. "Close sheet" shows only on a device with a list of people (05a D-1, unchanged).
+
+## Lead's review (2026-12-27)
+
+- The whole diff from `976819034`: no migration, event, permission or error code change. The one hub change is P1-32's default day (S14), with its tests (#43). No test skipped, no assertion loosened: `InventoryScreen.test.tsx` keeps its 27 tests, `CloseSection.test.tsx` goes from 25 to 29. The one new `test.skip` keeps the browser test on one project; it sets the three sizes itself.
+- The three things QA did not repeat on `7e5dc49f6`, checked in a browser on a fresh hub with that code (a throwaway test, not in the repo):
+  1. **A receipt of 20 items:** one entry with 20 lines; first and last line right (1.5 kg for Rs 1,050; 20.5 kg for Rs 20,050); the screen says 20 is the most.
+  2. **Comps and voids:** a dish with 0.25 kg of an item, 7 sold, 1 comp, 2 voided as waste, 1 voided as a staff meal. The sheet: sold 1.75 kg, comp 0.25, waste 0.5, staff meal 0.25, recipes say 2.75. 10 kg opening and 6.65 counted: "0.6 kg more used than the recipes say, Rs 960".
+  3. **The owner's figures:** the hub admin's Food cost for that day agrees with the sheet (sold Rs 2,800, comp Rs 400, waste Rs 800, staff meal Rs 400). The owner app itself takes no figure from the sheet or from receipts, only the menu cost and recipes, and this phase changes no cloud code; its stock item, price and recipe tests pass.
 
 ## The server (2026-12-26)
 
