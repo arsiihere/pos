@@ -66,7 +66,13 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 ### Phase 2
 
 - **KIT READY** 2026-12-27, commit under test `2ce41f5d9` (`gate` run 52012370045, `lane-e2e` run 52012370096, both green).
-- **Bugs.** Class A, B, C: none yet. New bugs are P2-01 and on; new decisions start at D-8. Phase 1's lists stay readable in the kit under `/phase-1`.
+- **Bugs, class A.** Open: P2-01 to P2-05, all minor, all fixed in this push; Chrome QA checks them again when `gate` and `lane-e2e` are green:
+  - P2-01: the leftover's "Saved" goes when the Close sheet page is left (S1a-8, #35).
+  - P2-02: "Look in the list" names every entry's person, one's own too, and an Undo's list says each entry's kind (S1b-8a, #47).
+  - P2-03: hub admin, Edit screen: the Inventory line has no icon, as in picture 10 (S1b-3, #50).
+  - P2-04: with no day open, "last night" is the last day only; an older one is named, "the count of 29 Dec" (S1b-10, #48).
+  - P2-05: roles editor: "Given by the Inventory screen" ends where the switches end, in the names' size and colour, as in picture 11 (S1b-4, #50).
+- Class A, closed: none yet. **Class B (owner decisions).** Open: none. **Class C.** None. New decisions start at D-8. Phase 1's lists stay readable in the kit under `/phase-1`.
 - People: Imran is new, with "Never allow: Close daily sheet". Usman's role has none of the five rights. Kitchen tablet: Inventory, everyone signs in. Order tablet: no Inventory.
 - `http://localhost:3099/` has "Lose the next answer" for each device: the hub stores the entry, the tablet hears nothing.
 - Fixer's proof in headless Chromium, 19 of 19, then a reset: Usman does all on the Kitchen tablet; a receive with its answer lost is on the hub, the tablet shows "Not confirmed yet", and "Try again" leaves exactly one entry; the same with the request lost; "Check" on a count; Imran has no Close sheet; the 25 Dec sheet against the seeded numbers; a form open over the next day says "A new day has started".
