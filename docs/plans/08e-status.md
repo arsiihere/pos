@@ -40,16 +40,16 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 ## QA (fixer fills)
 
 - **KIT READY** 2026-12-26. Round 1 of Chrome QA is running.
-- Commit under test: `51e8c9f5e` (`gate` and `lane-e2e` green). The eighth batch below goes under test when both are green on this push.
+- Commit under test: `c20a2b3b2` (`gate` and `lane-e2e` green). The ninth batch below goes under test when both are green on this push.
 - **Bugs, class A.**
 - Class A, seventh batch, on the QA hub, waiting for Chrome QA's re-check:
   - P1-29 MINOR, by the lead's answer below: an Undo that succeeds drops the kept command of a waiting form of its kind; the form says "Saving now makes a second entry" and its next Save is a new command (S1a-9, #39).
-- Class A, eighth batch, fixed in this push:
+- Class A, eighth batch, on the QA hub, waiting for Chrome QA's re-check:
   - P1-32 MAJOR, by the lead's answer below, the one hub change of the phase: with no day open, a day that a later sheet has passed is no longer offered for the count; the page says "Start the day first" (§6.6, S14, #43).
   - P1-33 MAJOR: a closed day shown by itself has "Back to today" as soon as a day is open, also one started on another device (S1a-3, #38).
   - P1-34 MAJOR: "‹ Inventory" from the closed sheet no longer opens the finished day again, and a day with a sheet offers no counts (S1a-3, S1a-9, S14, #38).
 - Class A, closed by Chrome QA: P1-02, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-13, P1-14, P1-15, P1-16, P1-17, P1-18, P1-19, P1-20, P1-21, P1-22, P1-23, P1-24, P1-25, P1-26, P1-27, P1-28, P1-30, P1-31.
-- **Class B (owner decisions).** Open: none. Answered: D-1 to D-7, see "Owner's decisions" below; in the kit too, in the owner's words. Not built yet: D-1 to D-7, next batches.
+- **Class B (owner decisions).** Open: none. Answered: D-1 to D-7, see "Owner's decisions" below; in the kit too, in the owner's words. Ninth batch, built in this push: D-1, D-3, D-4, D-6 (S1a-15, #44). Next: D-2, D-5, D-7.
 - **Class C (setup).** Closed: P1-01 (the kit's size page), P1-12 (the kit can lose the next reply or the next request of a device, `http://localhost:3099/`). Closed too: P1-03, the hub's and cloud's clock stood still while the laptop slept; the kit now restarts both after a wake (not yet seen with a real sleep).
 
 ### The kit
@@ -98,6 +98,11 @@ The fixer copies these to the kit's Decisions page. The rule for each is spec 08
 | D-7 | "Other words: say the last night has no sheet, so there is no opening count. "First sheet" only for the real first one." | fixer, this phase, screen only |
 
 None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alone. Suggested order: P1-32 with D-4 (the same page state), then D-1, D-3 and D-6 (the same form checks), then D-2, D-5 and D-7.
+
+### Fixer's notes for the lead
+
+- D-1: a number whose first comma group begins with 0 ("0,500") is refused too: it is more likely a half than 500.
+- `vitest related` with a change in `i18n/en.ts` runs 471 test files (9 minutes on the server).
 
 ## Later (one line each, not now)
 
