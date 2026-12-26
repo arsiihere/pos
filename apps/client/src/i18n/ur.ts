@@ -3703,8 +3703,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.entry.enter_waste': 'آج صرف تب لکھیں جب یہ کھانا {count} میں *شامل* تھا۔', // Urdu to confirm
   'inventory.entry.enter_receive_later': 'نیا دن شروع ہونے پر صرف تب لکھیں جب یہ {count} میں *شامل نہیں* تھی۔', // Urdu to confirm
   'inventory.entry.enter_waste_later': 'نیا دن شروع ہونے پر صرف تب لکھیں جب یہ کھانا {count} میں *شامل* تھا۔', // Urdu to confirm
-  'inventory.entry.ask_receive': 'یقین نہیں؟ تو نہ لکھیں۔ جس نے مال وصول کیا اس سے پوچھیں۔', // Urdu to confirm
-  'inventory.entry.ask_waste': 'یقین نہیں؟ تو نہ لکھیں۔ جس نے پھینکا اس سے پوچھیں۔', // Urdu to confirm
+  'inventory.entry.unsure': 'یقین نہیں؟ تو {advice}', // Urdu to confirm
+  'inventory.entry.ask_receive': 'نہ لکھیں۔ جس نے مال وصول کیا اس سے پوچھیں۔', // Urdu to confirm
+  'inventory.entry.ask_waste': 'نہ لکھیں۔ جس نے پھینکا اس سے پوچھیں۔', // Urdu to confirm
   'inventory.entry.count_day': '{date} کی گنتی', // Urdu to confirm
   'inventory.entry.ok': 'ٹھیک ہے', // Urdu to confirm
   'inventory.entry.form_new_day': '*نیا دن شروع ہو چکا ہے۔* یہ انٹری {date} کی تھی، اس لیے محفوظ نہیں ہوئی۔', // Urdu to confirm

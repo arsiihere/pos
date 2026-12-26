@@ -51,13 +51,17 @@ export function lineText(e: Pick<Entry, 'cmd' | 'items' | 'name' | 'day'>): stri
 }
 
 /** S1b-10: the advice on an entry whose day is over; `today` = the open day's date (null: none is open, `lastDay` = the last one's) */
-export function adviceText(advice: Advice, cmd: Refused['cmd'], date: string, today: string | null, lastDay: string | null): string {
+export function adviceText(advice: Advice, cmd: Refused['cmd'], date: string, today: string | null, lastDay: string | null, afterIfNot = false): string {
   const last = isLastNight(date, today, lastDay);
   const day = shortDate(date);
   const count = last ? t('inventory.entry.last_count') : fill(t('inventory.entry.day_count'), { date: day });
   if (advice === 'count_first') return fill(t('inventory.entry.count_first'), { night: last ? t('inventory.entry.last_night') : day, count });
   const waste = cmd === 'waste';
-  if (advice === 'ask') return t(waste ? 'inventory.entry.ask_waste' : 'inventory.entry.ask_receive');
+  if (advice === 'ask') {
+    // S1b-8a: "If not, " asks already (QA P2-13)
+    const ask = t(waste ? 'inventory.entry.ask_waste' : 'inventory.entry.ask_receive');
+    return afterIfNot ? ask : fill(t('inventory.entry.unsure'), { advice: ask });
+  }
   return fill(t(`inventory.entry.${waste ? 'enter_waste' : 'enter_receive'}${today === null ? '_later' : ''}` as MessageKey), { count });
 }
 

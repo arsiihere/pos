@@ -361,6 +361,24 @@ describe('[08 #47] the entry is stored first and settled once (S1b-6 – S1b-8a)
     expect($('.inv-ft .inv__msg')!.textContent).toBe('This business day was not found');
   });
 
+  it('[08 #47; S1b-8a, S1b-10] the look card of an over day: "If not, " and the advice read as one sentence (QA P2-13)', async () => {
+    const at = (cmd: string) => window.localStorage.setItem('pos.inventory.entry.B1', JSON.stringify({ command_id: 'C1', cmd, payload: {}, day: { id: DAY_ID, date: '2026-12-09' }, open: { id: DAY_ID, date: '2026-12-09' }, staff_id: 'S-BILAL', name: 'Bilal', at: NOW, tries: 2, items: [{ id: 'PAYE', name: 'Paye', qty: '2 kg' }], draft: { key: 'k', form: null, counts: {}, before: {} } }));
+    const sheet = { event_id: 'S', flag_summary: { over: 0, under: 0, ok: 1, unreliable: 0 }, out_of_date: false };
+    const over = { ...fakeHub().api, ...days(() => nextDay({ closable_day: null }), { [DAY_ID]: () => dayView({ day_state: 'closed', sheet }) }) };
+    at('receive');
+    await render(over);
+    await flush();
+    expect(card()).toContain('If it is in the list, it is saved. If not, do not enter it. Ask the person who received it.');
+    at('waste');
+    await restart(over);
+    await flush();
+    expect(card()).toContain('If not, do not enter it. Ask the person who threw it away.');
+    setLanguage('ur');
+    await restart(over);
+    await flush();
+    expect(card()).toContain('اگر نہیں، تو نہ لکھیں۔');
+  });
+
   it('[08 #47; S1b-6] a full store keeps the entry in the page\'s memory', async () => {
     const hub = fakeHub({ receive: [lost, DONE.receive] });
     await render(hub.api);

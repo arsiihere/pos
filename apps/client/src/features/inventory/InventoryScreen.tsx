@@ -801,7 +801,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
               offset={offset}
               old={shell.clock.nowMs() - waiting.at > OLD_MS}
               mayLook={perm.allowed('close-daily-sheet') || waiting.staff_id === staffId}
-              advice={waitingOver && isMove(waiting.cmd) ? adviceText(adviceOn(waitingDay, waiting.items.map((x) => x.id)), waiting.cmd, entryDay(waiting).date, today?.date ?? null, lastDay) : null}
+              advice={waitingOver && isMove(waiting.cmd) ? adviceText(adviceOn(waitingDay, waiting.items.map((x) => x.id)), waiting.cmd, entryDay(waiting).date, today?.date ?? null, lastDay, true) : null}
               note={entryNote !== null && entryNote.of === waiting.command_id ? entryNote.text : null}
               nudge={nudge}
               running={busyAt === 'entry'}
