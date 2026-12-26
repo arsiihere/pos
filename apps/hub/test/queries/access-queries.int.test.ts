@@ -1,6 +1,8 @@
+import { INVENTORY_PERMISSIONS } from '@pos/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { activity } from '../../src/auth/session-store';
 import { currentDirectory } from '../../src/auth/guards';
+import { deviceProfile } from '../../src/auth/device-profile';
 import { sha256hex } from '../../src/lib/hash';
 import { aDirectory } from '../helpers/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
@@ -190,7 +192,12 @@ describe('access queries', () => {
     expect(body.staff).toEqual({ staff_id: 'S_CASH', display_name: 'Cashier', role_ids: ['R_CASH'] });
     expect(body.station_id).toBeNull();
     expect(body.idle_ttl_ms).toBe(1_800_000);
-    expect(body.permissions).toEqual(currentDirectory(hub.app).permissionsOf('S_CASH'));
+    // ⚠️ Changed by 08 v1.4.5 S1b-1: `resolve` of the session's own directory; this tablet has every screen, so Inventory's five are its people's
+    const own = currentDirectory(hub.app).forSession({ staff_id: 'S_CASH', device_id: tablet.deviceId, kind: 'staff' }, deviceProfile);
+    expect(body.permissions).toEqual(own.permissionsOf('S_CASH'));
+    expect(Object.keys(body.permissions)).toEqual(Object.keys(currentDirectory(hub.app).permissionsOf('S_CASH')));
+    expect(deviceProfile(tablet.deviceId)?.screens).toContain('inventory');
+    for (const p of INVENTORY_PERMISSIONS) expect(body.permissions[p], p).toEqual({ grant: 'allowed', scope: 'branch' });
     expect(activity.get(staff.sessionId)).toBeUndefined();
 
     const kds = pairDevice(hub, { type: 'kds', stationId: 'station-1' });
