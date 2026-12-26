@@ -67,6 +67,12 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - Data, all through the owner API and hub commands: 34 stock items (31 "Count daily"), 2 stock items to buy with no price, 15 recipes for two kinds of restaurant. 24 Dec closed with its sheet; 25 Dec closed with no sheet (Yoghurt and Lemons not counted, Tomatoes received after the count); today open. The numbers the 25 Dec sheet must show are under "Seeded data" in the kit.
 - Fixer's own proof in headless Chromium, 23 of 23: receive, waste, count of 31, day close, the 25 Dec sheet against the seeded numbers, rights per person and device, hub stop / start with typed text kept, next day.
 
+### Lead's answers (2026-12-26)
+
+- **P1-14, the day after a lost reply: build it, class A.** One day read after a send that got no answer. Rule: spec 08 v1.4.4 S1a-9 and S1a-2, test #39.
+- **P1-03, the hub's clock after sleep: no new work.** It is as designed (00 "Branch clock", D48). Spec 10 already covers a real hub PC: the installer turns standby and hibernate off, and the `clock_skew` check restarts the hub at a quiet moment. The kit's restart after a wake stays class C.
+- D-1, D-2 and D-3 stay with the owner.
+
 ## Later (one line each, not now)
 
 - App-wide, its own task (owner, 2026-12-26): on a phone the empty alert band takes about a third of the screen, so Count shows one item at a time. The owner wants the band thin when there is no alert.
