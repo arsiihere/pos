@@ -20,13 +20,18 @@ export interface CountDraft {
   estimated: boolean;
 }
 
-export type MoveForm =
-  | { kind: 'receive'; supplier: string; lines: Line[] }
-  | { kind: 'transfer'; from: string; lines: Line[] }
-  | { kind: 'waste'; stage: 'raw' | 'cooked'; line: Line; reason: WasteReason | null; note: string };
+/** S1a-9 (QA P1-21): the form as it was sent (`bare`) while no answer came; kept with the draft, so Back or a restart keep it */
+type Sent = { sent?: string | undefined };
+
+export type MoveForm = Sent &
+  (
+    | { kind: 'receive'; supplier: string; lines: Line[] }
+    | { kind: 'transfer'; from: string; lines: Line[] }
+    | { kind: 'waste'; stage: 'raw' | 'cooked'; line: Line; reason: WasteReason | null; note: string }
+  );
 
 /** §8.1 Undo entry: a note, and the optional "Enter the correct amount" form that becomes the replacement. */
-export type UndoForm = { kind: 'undo'; event_id: string; entry_type: string; summary: string; note: string; correct: MoveForm | null };
+export type UndoForm = Sent & { kind: 'undo'; event_id: string; entry_type: string; summary: string; note: string; correct: MoveForm | null };
 
 export type OpenForm = MoveForm | UndoForm;
 
@@ -39,6 +44,9 @@ export interface Draft {
   /** ⚠️ 08 v1.4.4 S1a-4: what Back left behind, by `keptKey`; the same action opens it again, Cancel drops it */
   kept: Record<string, OpenForm>;
 }
+
+/** the typed values of a form, to compare with what was sent */
+export const bare = (f: OpenForm): string => JSON.stringify({ ...f, sent: undefined });
 
 export const EMPTY_DRAFT: Draft = { counts: {}, form: null, undo: null, kept: {} };
 

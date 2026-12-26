@@ -12,7 +12,7 @@ import type { LiveMessage } from '../staff/shell/live';
 import type { InventoryApi } from './api';
 import { InventoryScreen } from './InventoryScreen';
 import { closeResult, fakeCloseHub, sheetDetail, sheetItem } from './close/test-fixtures';
-import { ALLOW, dayView, fakeHub, KEEPER, lost, MANAGER, ok, setValue, shellFor } from './test-fixtures';
+import { ALLOW, dayView, fakeHub, KEEPER, lost, MANAGER, ok, refused, setValue, shellFor } from './test-fixtures';
 
 // 08 v1.4.4 §8.3 (08e S-1a), tests #38 – #41: the approved design's behaviour (docs/design/08e/).
 
@@ -473,6 +473,43 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     await flush();
     expect(hub.sent('day')).toHaveLength(2);
     expect(field('count.BEEF')!.value).toBe('2');
+  });
+
+  it('[08e #39; S1a-4, S1a-9; QA P1-21] the draft keeps "sent, no answer": after Back and after a restart the same line shows, until an answer or Cancel', async () => {
+    const hub = fakeHub({ waste: [lost, refused(422, 'VALIDATION_FAILED'), ok({ waste_id: 'W', qty_stock_units: 300, unit_cost: null })] });
+    const line = () => $('.inv-ft .inv__msg')?.textContent ?? null;
+    const safe = 'The save may not have gone through — check the connection and try again (trying again is safe)';
+    const second = 'The first save may have gone through. Saving now makes a second entry.';
+    await render(hub.api);
+    press('Waste');
+    pick(0, 'BEEF');
+    setValue(field('qty.0'), '0.3');
+    press('Spoiled');
+    press('Save');
+    await flush();
+    await flush();
+    press('Inventory', '.inv-bar');
+    press('Waste');
+    expect(line()).toBe(safe);
+    setValue(field('qty.0'), '0.4');
+    press('Inventory', '.inv-bar');
+    press('Waste');
+    expect(line()).toBe(second);
+    // the app started again
+    m!.unmount();
+    m = null;
+    await render(hub.api);
+    expect(line()).toBe(second);
+    // the changed one refused: the first may still be stored; a refusal of this form says its own line first
+    press('Save');
+    await flush();
+    expect(line()).toBe('Check the values and try again');
+    press('Inventory', '.inv-bar');
+    press('Waste');
+    expect(line()).toBe(second);
+    press('Cancel');
+    press('Waste');
+    expect(line()).toBeNull();
   });
 
   it('[08e #38; S1a-7; QA P1-20] Estimated changed on a saved count without a number: the row says it is not saved and what to do', async () => {

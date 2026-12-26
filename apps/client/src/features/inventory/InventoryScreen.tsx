@@ -11,7 +11,7 @@ import { parseRupees } from '../owner/money';
 import { START_DAY_HREF } from '../staff/orders/order-screen/DayNotStarted';
 import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
-import { draftKey, EMPTY_DRAFT, keptKey, lastUnit, loadDraft, loadPending, rememberUnit, saveDraft, savePending, type CountDraft, type Draft, type Line, type MoveForm, type UndoForm } from './draft';
+import { bare, draftKey, EMPTY_DRAFT, keptKey, lastUnit, loadDraft, loadPending, rememberUnit, saveDraft, savePending, type CountDraft, type Draft, type Line, type MoveForm, type OpenForm, type UndoForm } from './draft';
 import { Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar, type PickItem } from './parts';
 import { costLabel, costValue, entryParts, errorText, fillLine, firstUnit, parseQty, qtyText, unitLabel } from './qty';
 import { CloseSection, type ClosePage } from './close/CloseSection';
@@ -32,8 +32,7 @@ type CookedItem = InventoryDayResponse['cooked_items'][number];
 /** `at`: the box the line is about (its `name`), or the reason (S1a-8) */
 type Built<T> = { ok: true; payload: T } | { ok: false; error: string; at: string };
 /** the line beside the pressed button; with `at`, only while that box still holds `was` (S1a-8, QA P1-06) */
-/** `sent`: the form whose send got no answer; only that same form is the same command (S1a-9, QA P1-14) */
-type FormMsg = { text: string; at: string | null; was: string | null; sent?: string };
+type FormMsg = { text: string; at: string | null; was: string | null };
 type Large = { stock_item_id: string; qty_stock_units: number; max_seen: number; retry: () => void };
 
 const EMPTY_LINE: Line = { stock_item_id: '', unit: '', qty: '', pieces: '', price: '' };
@@ -471,7 +470,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     payload: object,
     call: (commandId: string) => Promise<HubResult<T>>,
     again: (id: string) => void,
-    onError: (text: string, lost: boolean) => void = (text) => setFormMsg({ text, at: null, was: null }),
+    onError: ((text: string, lost: boolean) => void) | null = null,
+    onLost: () => void = () => {},
   ): Promise<T | null> {
     const pk = `${cmd}:${JSON.stringify(payload)}`;
     const pending = loadPending(pendingAt);
@@ -489,11 +489,15 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       const d = r.error.details;
       const id = String(d['stock_item_id']);
       setLarge({ stock_item_id: id, qty_stock_units: Number(d['qty_stock_units']), max_seen: Number(d['max_seen']), retry: () => again(id) });
-    } else if (!(r.error.kind === 'network' && r.error.aborted === true)) {
-      onError(errorText(r.error), r.error.kind === 'network');
-      // S1a-9 (QA P1-14): the hub may have stored it → one day read, so its entry shows; it decides nothing
-      if (r.error.kind === 'network') void read(undefined, true);
+      return null;
     }
+    const lost = r.error.kind === 'network';
+    if (lost) onLost();
+    if (r.error.kind === 'network' && r.error.aborted === true) return null;
+    if (onError !== null) onError(errorText(r.error), lost);
+    else if (!lost) setFormMsg({ text: errorText(r.error), at: null, was: null }); // a lost one: the draft says it (`lostLine`)
+    // S1a-9 (QA P1-14): the hub may have stored it → one day read, so its entry shows; it decides nothing
+    if (lost) void read(undefined, true);
     return null;
   }
 
@@ -522,16 +526,34 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   /** S1a-8: refused here, before any send: the line is about one box and goes when that box changes */
   const refuse = (f: MoveForm | UndoForm, e: { error: string; at: string }) => setFormMsg({ text: e.error, at: e.at, was: valueAt(f, e.at) });
 
+  /**
+   * S1a-9 (QA P1-21): `sent` is in the draft before the send, so an app closed meanwhile keeps it too. No answer → it
+   * stays; a refusal of this same form clears it, a refusal of a changed one leaves the earlier send's.
+   */
+  const setSent = (f: OpenForm, sent: string | undefined) => {
+    const mark = <F extends OpenForm>(x: F | null): F | null => (x !== null && keptKey(x) === keptKey(f) ? { ...x, sent } : x);
+    setDraft((d) => (f.kind === 'undo' ? { ...d, undo: mark(d.undo) } : { ...d, form: mark(d.form) }));
+  };
+  async function sendForm<T>(f: OpenForm, cmd: 'receive' | 'transfer' | 'waste' | 'reverse', payload: object, call: (commandId: string) => Promise<HubResult<T>>, again: (id: string) => void): Promise<T | null> {
+    let lost = false;
+    setSent(f, bare(f));
+    const res = await send(cmd, payload, call, again, null, () => (lost = true));
+    if (res === null && !lost) setSent(f, f.sent === bare(f) ? undefined : f.sent);
+    return res;
+  }
+  /** what an unanswered send says of this form: the same form is the same command, a changed move is a second entry (P1-14) */
+  const lostLine = (f: OpenForm | null): string | null =>
+    f === null || f.sent === undefined || busyAt === 'form' ? null : t(f.kind !== 'undo' && f.sent !== bare(f) ? 'inventory.f.second_entry' : 'inventory.err.network');
+
   async function submitMove(f: MoveForm, confirm: Set<string>): Promise<void> {
     setFormMsg(null);
-    const failed = (text: string, lost: boolean) => setFormMsg({ text, at: null, was: null, ...(lost && { sent: JSON.stringify(f) }) });
     const again = (id: string) => void submitMove(f, new Set([...confirm, id]));
     if (f.kind === 'waste') {
       // §6.3 / Dp-4: no `business_day_id` here (only the Close screen sends it): the open day, raw or cooked
       const w = buildWaste(f, v, confirm);
       if (!w.ok) return refuse(f, w);
       const payload: RecordWasteRequest = w.payload;
-      const res = await send('waste', payload, (id) => api.waste(payload, id), again, failed);
+      const res = await sendForm(f, 'waste', payload, (id) => api.waste(payload, id), again);
       if (res === null) return;
       if (f.stage === 'raw') rememberUnit(shell.device.id, f.line.stock_item_id, f.line.unit);
       return moved();
@@ -541,10 +563,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     let res: unknown;
     if (f.kind === 'receive') {
       const p: ReceiveGoodsRequest = f.supplier.trim() === '' ? { lines: lines.payload } : { supplier_name_freetext: f.supplier, lines: lines.payload };
-      res = await send('receive', p, (id) => api.receive(p, id), again, failed);
+      res = await sendForm(f, 'receive', p, (id) => api.receive(p, id), again);
     } else {
       const p = { from_label: f.from, lines: lines.payload };
-      res = await send('transfer', p, (id) => api.transfer(p, id), again, failed);
+      res = await sendForm(f, 'transfer', p, (id) => api.transfer(p, id), again);
     }
     if (res === null) return;
     for (const l of f.lines) rememberUnit(shell.device.id, l.stock_item_id, l.unit);
@@ -562,7 +584,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       replacement = b.payload;
     }
     const p = replacement === undefined ? { event_id: f.event_id, note: f.note } : { event_id: f.event_id, note: f.note, replacement };
-    const res = await send('reverse', p, (id) => api.reverse(p, id), (id) => void submitUndo(f, new Set([...confirm, id])));
+    const res = await sendForm(f, 'reverse', p, (id) => api.reverse(p, id), (id) => void submitUndo(f, new Set([...confirm, id])));
     if (res === null) return;
     leaveUndo(false);
     setMsg({ text: t('inventory.saved'), error: false, at: 'top' });
@@ -776,7 +798,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const form = draft.form;
   const undo = draft.undo;
   const shown = formMsgNow !== null && (formMsgNow.at === null || valueAt(undo ?? form, formMsgNow.at) === formMsgNow.was) ? formMsgNow : null;
-  const formMsg = shown === null ? null : shown.sent !== undefined && JSON.stringify(form) !== shown.sent ? t('inventory.f.second_entry') : shown.text;
+  const formMsg = shown?.text ?? lostLine(undo ?? form);
   const badBox = shown?.at ?? null;
   const formLost = form !== null && lostOf(form.kind);
   const action = (kind: MoveForm['kind']) => (
