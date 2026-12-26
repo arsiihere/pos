@@ -29,6 +29,11 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - 2026-12-25: built, screens compared by the lead with `docs/design/08e/` at 1280 × 800, 800 × 1280 and 390 × 844, en and ur. CI green.
 - Not in the pictures, by the spec or the app (not bugs): the app's own top bar and alert strip above the page; "Count last night's day"; the item's figures behind a tap on its name; rule 4 "Count only what you keep"; "Count" in the missing-counts box. "Close sheet" shows only on a device with a list of people (05a D-1, unchanged).
 
+## The server (2026-12-26)
+
+- The kit, the fixer and Chrome QA move from the owner's laptop to a server. Guide `docs/runbooks/qa-server.md`, script `tools/qa-server/setup.sh`, prompts `docs/plans/08e-prompt-fixer.md` and `docs/plans/08e-prompt-qa.md`.
+- Not done yet: the owner creates the server and copies the laptop. The fixer on the server writes here when the kit is ready there. From the copy on, no fixer, QA or kit runs on the laptop.
+
 ## QA (fixer fills)
 
 - **KIT READY** 2026-12-26. Round 1 of Chrome QA is running.

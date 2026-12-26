@@ -53,7 +53,8 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 
 The owner follows QA from the phone, so QA is a Claude Code session with Remote Control, not the Chrome side panel.
 
-- **Open it:** in `~/qa-08e`, `systemd-inhibit --what=sleep:idle claude --chrome --remote-control "QA 08e"`. The lid stays open, the terminal stays open, and the Chrome window is not minimised. Pushes are switched on once in `/config`.
+- **Where (owner, 2026-12-26):** the kit, the fixer, QA and Chrome run on a server, because power and internet at the owner's place go for hours. Guide: `docs/runbooks/qa-server.md`. The prompts are files, `docs/plans/08e-prompt-fixer.md` and `docs/plans/08e-prompt-qa.md`; the lead changes them for each phase, and the sessions read them again after every restart. There the kit is started only with `pos-qa kit …`, and a dead Chrome is first restarted with `pos-qa chrome-restart`. The laptop form below stays as the way back.
+- **Open it (laptop):** in `~/qa-08e`, `systemd-inhibit --what=sleep:idle claude --chrome --remote-control "QA 08e"`. The lid stays open, the terminal stays open, and the Chrome window is not minimised. Pushes are switched on once in `/config`.
 - **It only tests:** no product code, no kit code, no commit, no push. It may use the kit's own actions. Testing is by real taps in Chrome, never by scripts, API calls or a headless browser.
 - **Every result is saved in the kit as soon as the scenario is done:** number, size, language, result, commit. If the kit has no place for that, in `~/qa-08e/phase-<n>-results.md`. A new session reads them first and goes on from the first scenario with no result.
 - **Waiting for the fixer:** it looks at the kit in Chrome every 3 minutes (this also keeps the extension awake). It does not end its turn and does not ask the owner to type "continue".

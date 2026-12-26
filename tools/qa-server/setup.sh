@@ -1,0 +1,566 @@
+#!/usr/bin/env bash
+# The QA server of 08e: kit, fixer, Chrome QA and Chrome on one Ubuntu 24.04 machine (Google Cloud or Contabo).
+# How to use it, step by step: docs/runbooks/qa-server.md. Demo data only. This file is public: no address, key or
+# password in it. Installed on the server as `pos-qa`.
+#
+# On the server, once:   sudo bash setup.sh install        (safe to run again)
+# On the laptop:         bash setup.sh laptop <server IP>  (makes the SSH key and the two SSH names)
+#                        bash setup.sh send                (copies the kit and all findings, compares the bug list)
+set -euo pipefail
+
+QA_USER=qa
+REPO=https://github.com/arsiihere/pos.git
+LANE=${POS_QA_LANE:-lane-05/inventory-08e}
+MOVED=(pos-qa-kit-08e pos-manual-08e qa-08e)      # what moves from the laptop, and what is backed up
+PG=pos-pg-test
+LIB=/usr/local/lib/pos-qa
+LOG=/var/log/pos-qa-setup.log
+BACKUP_REPO_NAME=pos-qa-backup                    # a PRIVATE repo in the owner's own GitHub account
+KEEP_BACKUPS=14
+PORTS=(7777 3001 3002 3003 3004 3005 3099 4000 6080)
+
+say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+ok() { printf '  ok    %s\n' "$*"; }
+bad() { printf '  \033[1;31mFIX\033[0m   %s\n' "$*"; BAD=1; }
+die() { printf '\033[1;31mSTOP: %s\033[0m\n' "$*" >&2; exit 1; }
+
+# ------------------------------------------------------------------------------------------------ install (root)
+cmd_install() {
+  [ "$(id -u)" = 0 ] || die "run it with sudo: sudo bash setup.sh install"
+  # shellcheck disable=SC1091
+  . /etc/os-release; [ "${ID:-}" = ubuntu ] && [ "${VERSION_ID:-}" = 24.04 ] || die "this needs Ubuntu 24.04 (here: ${PRETTY_NAME:-unknown})"
+  [ "$(uname -m)" = x86_64 ] || die "this needs an x86 machine; Google Chrome has no Linux ARM build here"
+  install -m 755 "$0" /usr/local/bin/pos-qa
+  # It runs as a service of its own: a phone that loses its connection does not stop it.
+  if ! systemctl is-active -q pos-qa-setup; then
+    systemctl reset-failed pos-qa-setup 2>/dev/null || true
+    : >"$LOG"
+    systemd-run -q --unit=pos-qa-setup --collect -p "StandardOutput=append:$LOG" -p "StandardError=append:$LOG" \
+      --setenv=HOME=/root --setenv="POS_QA_LANE=$LANE" /usr/local/bin/pos-qa install-now
+  fi
+  echo "Setup runs on its own now (10 to 15 minutes). If the connection drops, run the same command again to see it."
+  local t; tail -n +1 -F "$LOG" 2>/dev/null & t=$!
+  until grep -qE '^SETUP (DONE|FAILED)' "$LOG"; do sleep 2; done
+  sleep 1; kill $t 2>/dev/null || true
+  grep -q '^SETUP DONE' "$LOG"
+}
+
+cmd_install_now() {
+  [ "$(id -u)" = 0 ] || die "root only"
+  trap 'c=$?; [ $c = 0 ] && echo "SETUP DONE" || echo "SETUP FAILED (line $LINENO). Run the same command again; if it fails again, send this screen to the lead."' EXIT
+  export DEBIAN_FRONTEND=noninteractive
+  say "1/8 packages"
+  timedatectl set-timezone Asia/Karachi
+  apt-get update -q
+  apt-get install -yq --no-install-recommends ca-certificates curl gnupg git gh tmux jq rsync sqlite3 ufw unattended-upgrades \
+    build-essential python3 xz-utils docker.io dbus-user-session dbus-x11 \
+    tigervnc-standalone-server tigervnc-tools novnc websockify \
+    xfce4-session xfwm4 xfdesktop4 xfce4-panel xfce4-settings xfce4-terminal thunar \
+    fonts-noto-core fonts-noto-color-emoji fonts-liberation
+
+  say "2/8 swap, user"
+  if ! swapon --show=NAME --noheadings | grep -q .; then
+    fallocate -l 6G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
+    grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+  fi
+  echo 'vm.swappiness=10' >/etc/sysctl.d/60-pos-qa.conf; sysctl -q -p /etc/sysctl.d/60-pos-qa.conf
+  id "$QA_USER" >/dev/null 2>&1 || adduser --disabled-password --gecos '' "$QA_USER"
+  usermod -aG docker "$QA_USER"        # the kit talks to its Postgres container; the user has no sudo
+  loginctl enable-linger "$QA_USER"    # its services start with the machine, with nobody signed in
+
+  say "3/8 firewall: only SSH, only with a key"
+  ufw default deny incoming >/dev/null; ufw default allow outgoing >/dev/null; ufw allow 22/tcp >/dev/null; ufw --force enable
+  lock_ssh
+
+  say "4/8 Node 22 and pnpm"
+  install_node
+  say "5/8 Google Chrome"
+  if ! command -v google-chrome-stable >/dev/null; then
+    curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+    apt-get install -yq /tmp/chrome.deb; rm -f /tmp/chrome.deb       # it adds its own update source
+  fi
+  say "6/8 Claude Code"
+  as_qa 'command -v claude >/dev/null || [ -x ~/.local/bin/claude ] || curl -fsSL https://claude.ai/install.sh | bash'
+
+  say "7/8 the repo, the build tools, the test Postgres"
+  as_qa "[ -d ~/pos/.git ] || git clone -q $REPO ~/pos; cd ~/pos && git fetch -q origin
+    git show-ref -q --verify refs/heads/$LANE || git checkout -q -b $LANE origin/$LANE
+    [ -d ~/pos-08e-qa ] || git worktree add -q --detach ~/pos-08e-qa origin/$LANE"
+  npm install -g --silent "pnpm@$(as_qa "jq -r '.packageManager|ltrimstr(\"pnpm@\")' ~/pos/package.json")"
+  as_qa 'for d in ~/pos ~/pos-08e-qa; do (cd $d && pnpm install --frozen-lockfile --reporter=append-only | tail -1); done'
+  (cd "/home/$QA_USER/pos/apps/client" && npx --no-install playwright install-deps chromium >/dev/null)
+  as_qa 'cd ~/pos/apps/client && npx --no-install playwright install chromium >/dev/null'
+  systemctl enable -q --now docker
+  if ! docker inspect $PG >/dev/null 2>&1; then
+    docker run -d --name $PG --restart unless-stopped -p 127.0.0.1:5433:5432 -v pos-pg-test-data:/var/lib/postgresql/data \
+      -e POSTGRES_USER=pos -e POSTGRES_PASSWORD=pos -e POSTGRES_DB=pos_test postgres:16 >/dev/null
+  fi
+  for _ in $(seq 60); do pg -c 'select 1' >/dev/null 2>&1 && break; sleep 1; done
+  sleep 3; pg -c 'ALTER SYSTEM SET fsync=off' -c 'ALTER SYSTEM SET synchronous_commit=off' -c 'ALTER SYSTEM SET full_page_writes=off' -c 'SELECT pg_reload_conf()' >/dev/null
+
+  say "8/8 the desktop, the two sessions, the daily backup"
+  write_lib
+  as_qa 'pos-qa user-setup'
+  cmd_check || true
+}
+
+install_node() {
+  local want=22.22.2 f
+  if command -v node >/dev/null && [ "$(printf '%s\n' $want "$(node -p process.versions.node)" | sort -V | head -1)" = $want ] && [ "$(node -p 'process.versions.node.split(".")[0]')" = 22 ]; then return; fi
+  cd /tmp; curl -fsSLO https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt
+  f=$(awk '/linux-x64.tar.xz$/{print $2}' SHASUMS256.txt)
+  curl -fsSLO "https://nodejs.org/dist/latest-v22.x/$f"
+  grep " $f\$" SHASUMS256.txt | sha256sum -c - || die "the Node download is damaged"
+  tar -xJf "$f" -C /usr/local --strip-components=1 --exclude='*.md' --exclude=LICENSE; rm -f "$f" SHASUMS256.txt; cd - >/dev/null
+}
+
+# Password sign-in goes off only when some user already has a key, so a new Contabo server never locks its owner out.
+lock_ssh() {
+  local f have=0
+  for f in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do if [ -s "$f" ]; then have=1; fi; done
+  if [ $have = 0 ]; then echo "NOTE: no SSH key on this server yet, so password sign-in stays ON until 'pos-qa add-laptop'."; return; fi
+  printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password\nX11Forwarding no\n' >/etc/ssh/sshd_config.d/00-pos-qa.conf
+  mkdir -p /run/sshd; sshd -t || die "the SSH settings are wrong; nothing was changed for the running SSH"
+  systemctl try-reload-or-restart ssh    # Ubuntu 24.04 starts SSH only when somebody connects
+}
+
+# root: pos-qa add-laptop '<public key>' '<home folder on the laptop>'   (the laptop command prints this line)
+cmd_add_laptop() {
+  [ "$(id -u)" = 0 ] || die "run it with sudo"
+  local key=${1:?the public key} home=${2:-} h=/home/$QA_USER
+  case "$key" in ssh-ed25519\ *|ssh-rsa\ *|ecdsa-*) ;; *) die "that is not a PUBLIC key" ;; esac
+  install -d -m 700 -o $QA_USER -g $QA_USER $h/.ssh; touch $h/.ssh/authorized_keys
+  grep -qxF "$key" $h/.ssh/authorized_keys || echo "$key" >>$h/.ssh/authorized_keys
+  chown $QA_USER:$QA_USER $h/.ssh/authorized_keys; chmod 600 $h/.ssh/authorized_keys
+  # The kit may hold full paths of the laptop: the same path leads to the same files here.
+  if [[ "$home" =~ ^/home/[A-Za-z0-9._-]+$ ]] && [ ! -e "$home" ]; then ln -s $h "$home"; fi
+  lock_ssh; echo "Done. Now on the laptop: ssh qa-server"
+}
+
+# ------------------------------------------------------------------------------------------------ files on the server
+write_lib() {
+  mkdir -p $LIB
+  # The product listens on every address, as a restaurant's hub must. Here it must not: every node process of the kit
+  # loads this file, and "every address" becomes 127.0.0.1. No product code changes.
+  cat >$LIB/loopback.cjs <<'EOF'
+const net = require('node:net');
+const real = net.Server.prototype.listen;
+const every = (h) => h === undefined || h === null || h === '' || h === '0.0.0.0' || h === '::';
+net.Server.prototype.listen = function listen(...a) {
+  const o = a[0];
+  if (o !== null && typeof o === 'object' && !Array.isArray(o)) {
+    if (o.port !== undefined && o.path === undefined && every(o.host)) a[0] = { ...o, host: '127.0.0.1' };
+  } else if (typeof o === 'number' || (typeof o === 'string' && /^\d+$/.test(o))) {
+    if (typeof a[1] === 'string') { if (every(a[1])) a[1] = '127.0.0.1'; }
+    else if (a[1] === undefined || a[1] === null) a.splice(1, 1, '127.0.0.1');
+    else a.splice(1, 0, '127.0.0.1');
+  }
+  return real.apply(this, a);
+};
+EOF
+}
+
+# as qa: the desktop, Chrome, the kit, the two sessions and the backup, as services of this user
+cmd_user_setup() {
+  local u=~/.config/systemd/user
+  mkdir -p $u ~/qa-08e ~/backup ~/move ~/.vnc
+  if [ ! -s ~/.vnc/passwd ]; then
+    (umask 077; head -c 200 /dev/urandom | tr -dc 'a-hj-km-np-z2-9' | head -c 8 >~/.vnc/password.txt; vncpasswd -f <~/.vnc/password.txt >~/.vnc/passwd)
+  fi
+  unit() { printf '%s\n' "$2" >$u/"$1"; }
+  unit pos-display.service "[Unit]
+Description=QA desktop (virtual screen, only on 127.0.0.1)
+[Service]
+ExecStart=/usr/bin/Xvnc :1 -localhost -nolisten tcp -geometry 1920x1480 -depth 24 -SecurityTypes VncAuth -PasswordFile %h/.vnc/passwd -AlwaysShared
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=default.target"
+  unit pos-desktop.service "[Unit]
+Description=QA desktop (Xfce)
+Requires=pos-display.service
+After=pos-display.service
+[Service]
+Environment=DISPLAY=:1 XDG_SESSION_TYPE=x11
+ExecStartPre=/bin/sleep 2
+ExecStart=/usr/bin/startxfce4
+Restart=always
+RestartSec=3
+[Install]
+WantedBy=default.target"
+  unit pos-novnc.service "[Unit]
+Description=QA desktop in a browser, 127.0.0.1:6080
+After=pos-display.service
+[Service]
+ExecStart=/usr/bin/websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=default.target"
+  unit pos-chrome.service "[Unit]
+Description=Google Chrome for QA
+After=pos-desktop.service
+[Service]
+Environment=DISPLAY=:1
+ExecStartPre=/bin/sleep 6
+ExecStart=/usr/bin/google-chrome-stable --password-store=basic --no-first-run --no-default-browser-check --hide-crash-restore-bubble --start-maximized
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=default.target"
+  unit pos-kit.service "[Unit]
+Description=The 08e QA kit
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+KillMode=none
+TimeoutStartSec=600
+ExecStart=/usr/local/bin/pos-qa kit-at-start
+[Install]
+WantedBy=default.target"
+  local s
+  for s in fixer qa; do unit pos-$s.service "[Unit]
+Description=Claude Code: $s, in its own tmux
+After=pos-chrome.service pos-kit.service
+[Service]
+Type=forking
+Environment=DISPLAY=:1 TERM=xterm-256color
+ExecStart=/usr/bin/tmux -L $s new-session -d -s $s -x 180 -y 50 /usr/local/bin/pos-qa session $s
+ExecStop=-/usr/bin/tmux -L $s kill-server
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=default.target"; done
+  unit pos-backup.service "[Unit]
+Description=Daily backup of the kit and the findings, outside this server
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pos-qa backup"
+  unit pos-backup.timer "[Unit]
+Description=Daily backup
+[Timer]
+OnCalendar=*-*-* 04:20
+Persistent=true
+[Install]
+WantedBy=timers.target"
+  qa_settings
+  grep -q pos-qa ~/.bashrc || printf '\n# pos-qa\nexport PATH="$HOME/.local/bin:$PATH" TZ=Asia/Karachi\n' >>~/.bashrc
+  systemctl --user daemon-reload
+  systemctl --user enable -q --now pos-display pos-desktop pos-novnc pos-chrome pos-backup.timer
+  systemctl --user enable -q pos-kit          # starts with the machine; does nothing until the kit is here
+  # pos-fixer and pos-qa start only when the owner says so (pos-qa start fixer), and from then on with the machine.
+}
+
+qa_settings() { # QA only tests: these rules keep it so
+  mkdir -p ~/qa-08e/.claude
+  cat >~/qa-08e/.claude/settings.json <<'EOF'
+{
+  "permissions": {
+    "allow": [
+      "mcp__claude-in-chrome__*",
+      "Read(~/pos-08e-qa/**)",
+      "Read(~/pos-qa-kit-08e/README*)",
+      "Edit(~/qa-08e/*.md)",
+      "Bash(sleep *)",
+      "Bash(pos-qa kit *)",
+      "Bash(pos-qa chrome-restart)"
+    ],
+    "deny": [
+      "mcp__claude-in-chrome__javascript_tool",
+      "Edit(~/pos-08e-qa/**)",
+      "Edit(~/pos/**)",
+      "Edit(~/pos-qa-kit-08e/**)",
+      "Bash(git *)",
+      "Bash(pos-qa kit build *)"
+    ]
+  }
+}
+EOF
+}
+
+# ------------------------------------------------------------------------------------------------ the two sessions
+cmd_session() { # runs inside tmux; if Claude Code ends, it comes back
+  local who=${1:?} dir name first again extra=() seen
+  export PATH="$HOME/.local/bin:$PATH" TZ=Asia/Karachi
+  case "$who" in
+    fixer) dir=~/pos; name="FIXER 08e"; first="Read docs/plans/08e-prompt-fixer.md and do what it says." ;;
+    qa) dir=~/qa-08e; name="QA 08e"; extra=(--chrome); first="Read ~/pos-08e-qa/docs/plans/08e-prompt-qa.md and do what it says." ;;
+    *) die "fixer or qa" ;;
+  esac
+  again="The server or this session was restarted. Read your prompt file again (${first#Read }), then the kit and the status file, and go on from the last saved step. Do not start over."
+  # Under 12 GB (the 8 GB fallback): one typecheck and one test worker at a time, or the memory runs out.
+  if [ "$(awk '/^MemTotal/{print int($2/1048576)}' /proc/meminfo)" -lt 12 ]; then export TURBO_CONCURRENCY=1 VITEST_MAX_WORKERS=1; fi
+  cd "$dir"
+  while :; do
+    seen=~/.claude/projects/$(pwd -P | sed 's/[^A-Za-z0-9]/-/g')
+    if compgen -G "$seen/*.jsonl" >/dev/null; then
+      claude --continue --permission-mode auto "${extra[@]}" --remote-control "$name" "$again" || true
+    else
+      claude --permission-mode auto "${extra[@]}" --remote-control "$name" "$first" || true
+    fi
+    echo "Claude Code ended; it starts again in 15 seconds (stop it for good with: pos-qa stop $who)."; sleep 15
+  done
+}
+
+cmd_sign_in() { # GitHub, by a code the owner types on any phone or computer; then the name on the commits
+  gh auth status >/dev/null 2>&1 || gh auth login -h github.com -p https -w -s repo,workflow
+  gh auth setup-git
+  git config --global user.name "$(gh api user -q '.name // .login')"
+  git config --global user.email "$(gh api user -q '"\(.id)+\(.login)@users.noreply.github.com"')"
+  echo "GitHub is signed in."
+}
+
+svc() { case "${1:-}" in fixer|qa|kit|chrome) echo "pos-$1" ;; *) die "say which: fixer, qa, kit or chrome" ;; esac; }
+cmd_start() {
+  local s; s=$(svc "${1:-}")
+  if [ "$1" = qa ] && [ ! -f ~/pos-08e-qa/docs/plans/08e-prompt-qa.md ]; then git -C ~/pos-08e-qa fetch -q origin; git -C ~/pos-08e-qa checkout -q --detach "origin/$LANE"; fi
+  systemctl --user enable -q "$s"; systemctl --user start "$s"; echo "$1 is running. See it: pos-qa open $1"
+}
+cmd_stop() { local s; s=$(svc "${1:-}"); systemctl --user disable -q "$s"; systemctl --user stop "$s"; echo "$1 is stopped, also after a restart of the server"; }
+cmd_open() { svc "${1:-}" >/dev/null; echo "Leave without stopping it: Ctrl+B, then D"; sleep 1; exec tmux -L "$1" attach -t "$1"; }
+cmd_chrome_restart() { systemctl --user restart pos-chrome; sleep 15; echo "Chrome is open again"; }
+
+# The kit's own command, on 127.0.0.1 only, in a scope of its own: it goes on when the session that started it ends.
+cmd_kit() {
+  [ -x ~/pos-qa-kit-08e/kit.sh ] || die "the kit is not on this server yet (laptop: bash setup.sh send)"
+  export NODE_OPTIONS="--require $LIB/loopback.cjs${NODE_OPTIONS:+ $NODE_OPTIONS}" HOST=127.0.0.1 TZ=Asia/Karachi
+  exec systemd-run --user --scope -q ~/pos-qa-kit-08e/kit.sh "$@"
+}
+cmd_kit_at_start() {
+  [ -x ~/pos-qa-kit-08e/kit.sh ] || { echo "no kit yet"; return 0; }
+  for _ in $(seq 60); do pg -c 'select 1' >/dev/null 2>&1 && break; sleep 2; done
+  setsid /usr/local/bin/pos-qa kit restart >>~/backup/kit-start.log 2>&1 &
+  for _ in $(seq 120); do listening 7777 && return 0; sleep 2; done
+  echo "the kit did not come up; the fixer looks at ~/backup/kit-start.log" >&2; return 1
+}
+listening() { ss -Hltn "sport = :$1" | grep -q .; }
+
+# ------------------------------------------------------------------------------------------------ shared: Postgres, lists
+pg() { docker exec -i $PG psql -U pos -d postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
+
+# The kit's databases: named in the kit's files, or starting with such a name. Never postgres or the test databases.
+kit_dbs() {
+  local db base=() all; all=$(pg -c "select datname from pg_database where not datistemplate and datname <> 'postgres' and datname !~ '^pos_test' order by 1")
+  for db in $all; do if grep -rqIwF --exclude-dir=node_modules --exclude-dir=.git -- "$db" ~/pos-qa-kit-08e ~/pos-manual-08e 2>/dev/null; then base+=("$db"); fi; done
+  for db in $all; do local b; for b in "${base[@]}"; do case "$db" in "$b"|"$b"_*) echo "$db"; break ;; esac; done; done
+}
+dump_dbs() { # folder
+  local db; mkdir -p "$1"
+  for db in $(kit_dbs); do docker exec $PG pg_dump -U pos -Fc "$db" >"$1/$db.dump"; done
+}
+load_dbs() { # folder
+  local f db
+  for f in "$1"/*.dump; do [ -e "$f" ] || continue
+    db=$(basename "$f" .dump); [[ "$db" =~ ^[A-Za-z0-9_-]+$ ]] || die "odd database name: $db"
+    pg -c "DROP DATABASE IF EXISTS \"$db\" WITH (FORCE)" -c "CREATE DATABASE \"$db\""
+    docker exec -i $PG pg_restore -U pos --no-owner --exit-on-error -d "$db" <"$f"; echo "  database $db loaded"
+  done
+}
+
+# The bug list as the files hold it: every bug and decision number once, with how many there are.
+cmd_bugs() {
+  local root=${1:-$HOME} d ids
+  for d in pos-manual-08e qa-08e; do
+    [ -d "$root/$d" ] || { echo "$d: not here"; continue; }
+    ids=$(grep -rohaE --exclude-dir=node_modules --exclude-dir=.git --exclude='*.png' --exclude='*.jp*g' --exclude='*.webp' '\b(P[0-9]+-[0-9]+|D-[0-9]+)\b' "$root/$d" | sort -uV || true)
+    echo "$d: $(grep -cE '^P' <<<"$ids" || true) bugs, $(grep -cE '^D' <<<"$ids" || true) decisions: $(tr '\n' ' ' <<<"$ids")"
+  done
+}
+manifest() { # root: a checksum for every moved file
+  local d; (cd "$1" && for d in "${MOVED[@]}"; do [ ! -d "$d" ] || find "$d" -type f -print0; done | sort -z | xargs -0 -r sha256sum)
+}
+
+# ------------------------------------------------------------------------------------------------ the laptop's side
+cmd_laptop() {
+  local ip=${1:?the server IP address} k=~/.ssh/qa_server p
+  [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "that is not an IP address"
+  mkdir -p ~/.ssh; chmod 700 ~/.ssh
+  [ -f $k ] || ssh-keygen -q -t ed25519 -f $k -N '' -C laptop
+  touch ~/.ssh/config; chmod 600 ~/.ssh/config
+  sed -i '/^# pos-qa start$/,/^# pos-qa end$/d' ~/.ssh/config
+  { echo "# pos-qa start"
+    for p in qa-server qa-tunnel; do printf 'Host %s\n  HostName %s\n  User %s\n  IdentityFile %s\n  IdentitiesOnly yes\n  ServerAliveInterval 30\n' $p "$ip" $QA_USER $k; done
+    echo "  ExitOnForwardFailure yes"
+    for p in "${PORTS[@]}"; do echo "  LocalForward 127.0.0.1:$p 127.0.0.1:$p"; done
+    echo "# pos-qa end"; } >>~/.ssh/config
+  say "Copy this whole line. Paste it in the server's browser SSH window (Google: VM instances, SSH button):"
+  printf "sudo pos-qa add-laptop '%s' '%s'\n" "$(cut -d' ' -f1,2 $k.pub) laptop" "$HOME"
+}
+
+cmd_send() {
+  local m=~/move-08e p d w n
+  command -v rsync >/dev/null || die "rsync is missing: sudo apt install rsync"
+  [ "$(whoami)" != $QA_USER ] || [ ! -d /usr/local/lib/pos-qa ] || die "this runs on the laptop, not on the server"
+  for d in pos-qa-kit-08e pos-manual-08e; do [ -d ~/$d ] || die "$HOME/$d is not here. Is this the laptop with the kit?"; done
+  for p in 7777 3001 3002 3003 3004 3005 4000; do
+    if listening $p; then die "the kit is running here (port $p). Restart the laptop, open no kit, fixer or QA, and run this again."; fi
+  done
+  ssh -o BatchMode=yes qa-server true || die "ssh qa-server does not work yet (bash setup.sh laptop <IP>, then the line it prints)"
+  ssh qa-server 'test ! -e ~/move/DONE' || die "the kit was moved already. The server's copy is the live one now; sending again would write over it."
+  rm -r $m 2>/dev/null || true; mkdir -p $m/pg $m/git
+
+  say "1/4 the kit's databases"
+  docker start $PG >/dev/null 2>&1 || die "Docker or the container $PG does not start here"
+  for _ in $(seq 30); do pg -c 'select 1' >/dev/null 2>&1 && break; sleep 1; done
+  dump_dbs $m/pg; n=$(find $m/pg -name '*.dump' | wc -l); ls $m/pg
+  [ "$n" -gt 0 ] || echo "  NOTE: no kit database found; the fixer checks this on the server"
+
+  say "2/4 work of the fixer that was never pushed"
+  while read -r w; do
+    case "$w$(git -C "$w" branch --show-current)" in *08e*) ;; *) continue ;; esac
+    n=$(echo "$w" | tr / _); git -C "$w" diff --binary HEAD >"$m/git/$n.patch"
+    git -C "$w" ls-files -oz --exclude-standard | tar -C "$w" --null -T - -czf "$m/git/$n.new-files.tgz"
+    if [ -n "$(git -C "$w" log --oneline HEAD --not --remotes | head -1)" ]; then git -C "$w" bundle create -q "$m/git/$n.bundle" HEAD --not --remotes; fi
+    echo "  $w: $(git -C "$w" status --porcelain | wc -l) changed files, $(git -C "$w" rev-list --count HEAD --not --remotes) commits not pushed"
+  done < <({ git -C ~/pos-08e-qa worktree list --porcelain 2>/dev/null || true; } | sed -n 's/^worktree //p')
+
+  say "3/4 bug list and checksums, before"
+  cmd_bugs ~ | tee $m/bugs-before.txt; manifest ~ >$m/files.sha256; echo "  $(wc -l <$m/files.sha256) files"
+
+  say "4/4 copying (it can be run again after a power cut)"
+  for d in "${MOVED[@]}"; do if [ -d ~/$d ]; then rsync -a --partial --info=progress2 ~/$d/ qa-server:$d/; fi; done
+  rsync -a $m/ qa-server:move/
+  ssh qa-server pos-qa receive
+  echo; echo "The laptop's copy is still here, unchanged. Do not start the kit, the fixer or QA on the laptop again."
+}
+
+cmd_receive() {
+  cd ~
+  say "after the copy: checksums"
+  sha256sum -c --quiet move/files.sha256 || die "some files differ. On the laptop run 'bash setup.sh send' again."
+  echo "  all $(wc -l <move/files.sha256) files are the same"
+  cmd_bugs ~ >move/bugs-after.txt; diff move/bugs-before.txt move/bugs-after.txt || die "the bug list differs"
+  say "the bug list is the same before and after"; cat move/bugs-after.txt
+  load_dbs move/pg
+  qa_settings; date >move/DONE
+  systemctl --user restart pos-kit --no-block
+}
+
+# ------------------------------------------------------------------------------------------------ backup and restore
+backup_repo() {
+  local r; r=$(gh api user -q .login)/$BACKUP_REPO_NAME
+  gh repo view "$r" >/dev/null 2>&1 || gh repo create "$r" --private --add-readme >/dev/null
+  [ "$(gh repo view "$r" --json isPrivate -q .isPrivate)" = true ] || die "$r is not private. Nothing was sent."
+  echo "$r"
+}
+
+pack() { # folder: a copy that is safe while the kit runs (databases through their own backup command)
+  local s=$1 d f rel
+  mkdir -p "$s"
+  for d in "${MOVED[@]}" move; do
+    [ -d ~/$d ] || continue
+    rsync -a --delete --exclude node_modules --exclude '*-wal' --exclude '*-shm' ~/$d/ "$s/$d/" || [ $? = 24 ]
+  done
+  while IFS= read -r -d '' f; do
+    [ "$(head -c 15 "$f" | tr -d '\0')" = "SQLite format 3" ] || continue
+    rel=${f#"$s"/}; rm -f "$f"; sqlite3 "$HOME/$rel" ".timeout 10000" ".backup '$f'"
+    [ "$(sqlite3 "$f" 'pragma quick_check')" = ok ] || die "a database copy is damaged: $rel"; rm -f "$f-wal" "$f-shm"
+  done < <(find "$s" -type f -size +0 -print0)
+  mkdir -p "$s/pg" "$s/git"; rm -f "$s"/pg/* "$s"/git/*; dump_dbs "$s/pg"
+  git -C ~/pos diff --binary HEAD >"$s/git/pos.patch" 2>/dev/null || true
+  if [ -n "$(git -C ~/pos log --oneline --branches --not --remotes 2>/dev/null | head -1)" ]; then git -C ~/pos bundle create -q "$s/git/pos.bundle" --branches --not --remotes; fi
+  cmd_bugs "$s" >"$s/bugs.txt"; manifest "$s" >"$s/files.sha256"
+}
+
+cmd_backup() {
+  local s=~/backup/stage t r f; t=b-$(date +%Y%m%d-%H%M%S)
+  export PATH="$HOME/.local/bin:$PATH"
+  r=$(backup_repo); pack $s
+  rm -f ~/backup/b-*; tar -C $s -cz . | split -b 1900M - ~/backup/"$t".tgz.
+  (cd ~/backup && sha256sum "$t".tgz.* >"$t.sha256")
+  gh release create "$t" -R "$r" --title "$t" --notes-file $s/bugs.txt ~/backup/"$t".* >/dev/null
+  # Proof, not hope: what GitHub holds has the size of what was sent.
+  for f in ~/backup/"$t".*; do
+    [ "$(gh api "repos/$r/releases/tags/$t" -q ".assets[]|select(.name==\"$(basename "$f")\").size")" = "$(stat -c %s "$f")" ] || die "the backup is not complete on GitHub: $(basename "$f")"
+  done
+  rm -f ~/backup/b-*.tgz.*; date +%s >~/backup/last-ok
+  gh release list -R "$r" --limit 200 --json tagName -q '.[].tagName' | grep '^b-' | sort -r | tail -n +$((KEEP_BACKUPS + 1)) |
+    while read -r f; do gh release delete "$f" -R "$r" --cleanup-tag -y </dev/null; done
+  echo "Backup $t is in the private repo $r"
+}
+
+cmd_restore() { # [tag]: the newest backup, on a server where setup is done and gh is signed in
+  local r t=${1:-} dir=~/backup/restore d; r=$(gh api user -q .login)/$BACKUP_REPO_NAME
+  [ -n "$t" ] || t=$(gh release list -R "$r" --limit 200 --json tagName -q '.[].tagName' | grep '^b-' | sort -r | head -1)
+  [ -n "$t" ] || die "no backup found in $r"
+  say "restoring $t"; rm -rf $dir; mkdir -p $dir/x
+  gh release download "$t" -R "$r" -D $dir; (cd $dir && sha256sum -c --quiet "$t.sha256") || die "the download is damaged; run it again"
+  cat $dir/"$t".tgz.* | tar -C $dir/x -xz
+  (cd $dir/x && sha256sum -c --quiet files.sha256) || die "files in the backup are damaged"
+  for d in fixer qa kit; do systemctl --user stop pos-$d 2>/dev/null || true; done
+  for d in 7777 3001 4000; do if listening $d; then die "the kit is still running here; stop it first"; fi; done
+  for d in "${MOVED[@]}" move; do
+    [ -d $dir/x/$d ] || continue
+    if [ -e ~/$d ]; then mv ~/$d ~/"$d.before-$(date +%Y%m%d-%H%M%S)"; fi
+    mv $dir/x/$d ~/$d
+  done
+  mkdir -p ~/move; load_dbs $dir/x/pg; rm -rf ~/move/git-restored; cp -r $dir/x/git ~/move/git-restored
+  diff $dir/x/bugs.txt <(cmd_bugs ~) || die "the bug list differs"
+  echo "The bug list is the same as in the backup:"; cat $dir/x/bugs.txt
+  qa_settings; date >~/move/DONE; rm -rf $dir; systemctl --user start pos-kit --no-block
+}
+
+# ------------------------------------------------------------------------------------------------ check
+cmd_check() {
+  local l a age s; BAD=0
+  if [ "$(id -u)" = 0 ]; then as_qa 'pos-qa check'; return; fi
+  say "What listens, and where"
+  # allowed: this machine itself, Docker's own inner bridge, and SSH
+  l=$(ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|\[::ffff:127\.|172\.17\.0\.1:|.*:22$)' || true)
+  if [ -z "$l" ]; then ok "only SSH can be reached from outside"; else bad "listens on more than 127.0.0.1 (the firewall still blocks it): $(tr '\n' ' ' <<<"$l")"; fi
+  say "Services"
+  for s in display desktop novnc chrome kit fixer qa; do
+    a=$(systemctl --user is-active pos-$s || true)
+    case "$s:$a" in *:active) ok "$s" ;; fixer:*|qa:*) echo "  -     $s is not started (pos-qa start $s)" ;; *) bad "$s is $a" ;; esac
+  done
+  say "Sign-ins (the owner does these)"
+  if gh auth status >/dev/null 2>&1; then ok GitHub; else bad "GitHub: pos-qa sign-in"; fi
+  if [ -s ~/.claude/.credentials.json ]; then ok "Claude Code"; else bad "Claude Code: pos-qa start fixer, then pos-qa open fixer"; fi
+  if [ -f ~/.config/google-chrome/NativeMessagingHosts/com.anthropic.claude_code_browser_extension.json ]; then ok "Chrome is connected to Claude Code"; else bad "the Claude extension in Chrome is not connected yet"; fi
+  say "Kit, backup, room"
+  if [ -d ~/pos-qa-kit-08e ]; then if listening 7777; then ok "the kit answers on 7777"; else bad "the kit is here but does not answer"; fi; else echo "  -     the kit is not here yet"; fi
+  if [ -s ~/backup/last-ok ]; then age=$(( ($(date +%s) - $(cat ~/backup/last-ok)) / 3600 )); if [ $age -le 26 ]; then ok "last backup $age hours ago"; else bad "last backup $age hours ago"; fi; else bad "no backup yet: pos-qa backup"; fi
+  free -m | awk '/^Mem/{printf "  -     memory %d MB, free for use %d MB\n",$2,$7}/^Swap/{printf "  -     swap used %d of %d MB\n",$3,$2}'
+  df -h / | awk 'NR==2{print "  -     disk "$3" used of "$2}'
+  return $BAD
+}
+
+# ------------------------------------------------------------------------------------------------ start here
+as_qa() { # root: one command line as qa, with its services in reach
+  (cd /home/$QA_USER && runuser -u $QA_USER -- env HOME=/home/$QA_USER USER=$QA_USER LOGNAME=$QA_USER XDG_RUNTIME_DIR="/run/user/$(id -u $QA_USER)" \
+    POS_QA_LANE="$LANE" PATH="/home/$QA_USER/.local/bin:/usr/local/bin:/usr/bin:/bin" bash -ec "$1")
+}
+
+c=${1:-help}; [ $# = 0 ] || shift
+case "$c" in
+  install) cmd_install; exit ;;
+  install-now) cmd_install_now; exit ;;
+  add-laptop) cmd_add_laptop "$@"; exit ;;
+  laptop) cmd_laptop "$@"; exit ;;
+  send) cmd_send; exit ;;
+esac
+# Everything below runs as the user `qa`, whoever types it on the server.
+if [ "$(whoami)" != $QA_USER ] && [ "$c" != help ]; then
+  id $QA_USER >/dev/null 2>&1 || die "this is not the QA server"
+  exec sudo -iu $QA_USER env XDG_RUNTIME_DIR="/run/user/$(id -u $QA_USER)" /usr/local/bin/pos-qa "$c" "$@"
+fi
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+case "$c" in
+  user-setup) cmd_user_setup ;;
+  session) cmd_session "$@" ;;
+  sign-in) cmd_sign_in ;;
+  start) cmd_start "$@" ;;
+  stop) cmd_stop "$@" ;;
+  open) cmd_open "$@" ;;
+  kit) cmd_kit "$@" ;;
+  kit-at-start) cmd_kit_at_start ;;
+  chrome-restart) cmd_chrome_restart ;;
+  bugs) cmd_bugs "$@" ;;
+  receive) cmd_receive ;;
+  backup) cmd_backup ;;
+  restore) cmd_restore "$@" ;;
+  check) cmd_check ;;
+  desktop-password) cat ~/.vnc/password.txt; echo ;;
+  *) echo "pos-qa: check | sign-in | start, stop, open <fixer|qa> | kit <kit.sh command> | chrome-restart | bugs | backup | restore [name] | desktop-password. Guide: docs/runbooks/qa-server.md" ;;
+esac
