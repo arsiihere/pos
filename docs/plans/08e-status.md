@@ -72,13 +72,19 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - P2-03: hub admin, Edit screen: the Inventory line has no icon, as in picture 10 (S1b-3, #50).
   - P2-04: with no day open, "last night" is the last day only; an older one is named, "the count of 29 Dec" (S1b-10, #48).
   - P2-05: roles editor: "Given by the Inventory screen" ends where the switches end, in the names' size and colour, as in picture 11 (S1b-4, #50).
-- Open: P2-06 to P2-11, all minor, all fixed in this push; Chrome QA checks them again when `gate` and `lane-e2e` are green:
+- P2-06 to P2-11, all minor: CLOSED by Chrome QA on `f88263c45` (`gate` run 52025410932, `lane-e2e` run 52025410913, both green):
   - P2-06: a closed day's count left open says "last night" only while that day is the last one; then it names the date (Dp-21, S1b-10, #48).
   - P2-07: an entry undone on another device goes from the list once the hub says it is undone (S1b-7, S19, #47).
   - P2-08: in Urdu the cards name the entry, not the button's order, as in pictures 6 and 8b (S1b-8, #47). Three Urdu words are drafts, to confirm.
   - P2-09: the time of a card stays on one line. Chrome QA took it back as a bug (picture 8b breaks it too); the one CSS line stays (S1b-8, #47).
   - P2-10: "Count 1 Jan" on the red card brings the first uncounted item of the card into view, ready to type (S1b-10, #48).
   - P2-11: a new send takes the "Saved" of the one before away, never under "Not confirmed yet" (S1b-8, S1a-8, #47).
+- Open: P2-12 to P2-15, all minor, all fixed in this push; Chrome QA checks them again when `gate` and `lane-e2e` are green:
+  - P2-12: "Count last night first" on the red card ends when the page reads that day and another tablet has counted the item (S1b-10, #48). By its letter S1b-10 names two reads of its own; this adds none, the card uses what the page has read.
+  - P2-13: "If not, do not enter it. Ask the person who received it.": S1b-8a's "If not, " + S1b-10's advice gave "If not, not sure?", so the question is left out there (#47).
+  - P2-14: no scroll bar beside a short Urdu list on the "Look in the list" card, as in picture 8d (S1b-8a, #47).
+  - P2-15: the cards write the name, then the amount, in Urdu too, as in picture 8d (S1b-8a, S1a-14, #47). Found with it and fixed: an Urdu item name on a card turned its number round. The entries at the side stay as in the Phase 1 picture.
+- Kit (class C): the size page has the owner app too, for picture 11 on the phone.
 - **Class B (owner decisions).** Open: none. **Class C.** None. New decisions start at D-8. Phase 1's lists stay readable in the kit under `/phase-1`.
 - People: Imran is new, with "Never allow: Close daily sheet". Usman's role has none of the five rights. Kitchen tablet: Inventory, everyone signs in. Order tablet: no Inventory.
 - `http://localhost:3099/` has "Lose the next answer" for each device: the hub stores the entry, the tablet hears nothing.
