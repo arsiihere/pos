@@ -32,19 +32,15 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 ## QA (fixer fills)
 
 - **KIT READY** 2026-12-26. Round 1 of Chrome QA is running.
-- Commit under test: `68fbe3417` (`gate` and `lane-e2e` green). The third batch below goes under test when both are green on this push.
-- **Bugs, class A.** On the QA hub, waiting for Chrome QA's re-check: P1-02 BLOCKER, P1-08 MAJOR, P1-09 MAJOR, P1-10 MINOR, P1-11 MINOR, P1-13 MAJOR, P1-14 MAJOR.
+- Commit under test: `27196eac8` (`gate` and `lane-e2e` green). The fourth batch below goes under test when both are green on this push.
+- **Bugs, class A.** On the QA hub, waiting for Chrome QA's re-check: P1-10 MINOR, P1-14 MAJOR (its first part: the changed form's line).
 - Class A, fixed in this push:
-  - P1-15 MAJOR: Waste on a phone has the item in its own box and quantity and unit in halves under it, as in 2-waste-phone; a missing reason comes into view (S1a-8, S1a-14).
-  - P1-16 MINOR: the tile word is whole, the arrow of a sheet row stands beside its words, "Unreliable" is neutral (S1a-10, S1a-14).
-  - P1-17 MAJOR: the box in use, a search with its results and a box marked by a refused Save stand clear of the buttons, on Receive, Transfer in, Waste and the count (S1a-4, S1a-8).
-  - P1-18 MINOR: a long name starts at the page's edge in Urdu; Undo without its reason says "Write why" and marks the box (S1a-8, S1a-14).
-  - Found by the fixer: with a phone's keyboard up, a tap on Save or Cancel was lost, because the tabs came back under the finger (S1a-4). At 1000 - 1179 px wide the names of Receive broke inside a word (S1a-14).
-- Class A, closed by Chrome QA: P1-04, P1-05, P1-06, P1-07.
+  - P1-14 MAJOR, second part, by the lead's answer below: one day read after a send that got no answer, so a stored entry shows (S1a-9, S1a-2, #39).
+  - P1-19 MAJOR: Inventory starts at its top after a form, and "Saved" comes into view, after an Undo too (S1a-3, S1a-8).
+  - P1-20 MINOR: Estimated changed on a saved count without a number says "Type the number again to change this"; the old number is not sent again, the hub would take it for a new count (S1a-7).
+- Class A, closed by Chrome QA: P1-02, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-11, P1-13, P1-15, P1-16, P1-17, P1-18.
 - **Class B (owner decisions).** Open: D-1, a quantity typed with a comma ("1,000") is refused while a price with a comma is taken. D-2, "Large quantity — sure?" does not name the item. D-3, must a waste with the reason "Other" have a note (S11 says it needs one, AD-22 allows blank). Answered: none.
 - **Class C (setup).** Closed: P1-01 (the kit's size page), P1-12 (the kit can lose the next reply or the next request of a device, `http://localhost:3099/`). To re-verify: P1-03, the hub's and cloud's clock stood still while the laptop slept; the kit now restarts both after a wake (not yet seen with a real sleep).
-- **For the lead, a spec question** (from P1-14): after a lost reply the day is not read again until the next focus or `reconnect`, so "Today's entries" may not show an entry that is in fact stored. S1a-2 lists the reads this version adds and has none for this. Not built.
-- **For the lead, outside Phase 1** (from P1-03): the hub's clock is its boot time plus a monotonic clock (`apps/hub/src/lib/clock.ts`), so on a hub PC that goes to sleep every entry afterwards is timed too early by the length of the sleep, until the hub restarts.
 
 ### The kit
 
