@@ -605,6 +605,24 @@ describe('[08 #48] the day of a move (S1b-9, S1b-10)', () => {
     expect(advice()).toBe("Enter it when the new day starts, only if it was not in last night's count.");
   });
 
+  it('[08 #48; S1b-10; Dp-21] a closed day\'s count left open while days go by: "last night" goes to the newer day, this one is named (QA P2-06)', async () => {
+    const help = () => $$('.inv__count .inv-hint--b').map((x) => x.textContent);
+    const last = dayView({ day_state: 'closed', closable_day: null });
+    let open: InventoryDayResponse = nextDay({ closable_day: { business_day_id: DAY_ID, business_date: '2026-12-09' } });
+    const d = days(() => open, { [DAY_ID]: () => last });
+    await render({ ...fakeHub().api, ...d });
+    press("Count last night's day (9 Dec)");
+    await flush();
+    expect(help()).toEqual(["Enter last night's count"]);
+    open = nextDay({ day_state: 'closed', closable_day: null });
+    await say({ kind: 'event', event: { event_type: 'BusinessDayClosed' } });
+    expect(help()).toEqual(['Enter the count of 9 Dec']);
+    open = dayView({ business_day_id: 'DAY-11', business_date: '2026-12-11', closable_day: { business_day_id: NEXT, business_date: '2026-12-10' } });
+    await say({ kind: 'event', event: { event_type: 'BusinessDayOpened' } });
+    expect($('.inv__day')!.textContent).toBe('Night count · 9 Dec · closed');
+    expect(help()).toEqual(['Enter the count of 9 Dec']);
+  });
+
   it('[08 #48; S1b-10] the advice: a waste says the opposite; a sheeted day or a failed read → "Not sure?"; an older day is named', async () => {
     const at = (cmd: string, date = '2026-12-09') => window.localStorage.setItem('pos.inventory.refused.B1', JSON.stringify({ command_id: 'E', cmd, day: { id: DAY_ID, date }, closed: false, staff_id: 'S-BILAL', name: 'Bilal', at: NOW, items: [{ id: 'PAYE', name: 'Paye', qty: '2 kg' }] }));
     const api = (v: InventoryDayResponse | null) => ({ ...fakeHub().api, ...days(() => nextDay({ closable_day: null }), { [DAY_ID]: () => v }) });

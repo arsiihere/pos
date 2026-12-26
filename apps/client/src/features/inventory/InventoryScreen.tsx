@@ -13,7 +13,7 @@ import { START_DAY_HREF } from '../staff/orders/order-screen/DayNotStarted';
 import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
 import { bare, draftKey, EMPTY_DRAFT, keptKey, lastUnit, loadDraft, rememberUnit, saveDraft, type CountDraft, type Draft, type FormDay, type Line, type MoveForm, type OpenForm, type UndoForm } from './draft';
-import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, ENTRY_SAVED, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
+import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, ENTRY_SAVED, isLastNight, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
 import { adviceText, ENTRY_LABEL, lineText, NewDayLine, RefusedCard, WaitingCard } from './EntryCard';
 import { EntryFirst, EntrySlot, Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar, type PickItem } from './parts';
 import { brokenPieces, costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, parseQty, qtyText, unitLabel } from './qty';
@@ -527,6 +527,20 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       off?.();
     };
   }, [needOpen, live, readOpen]);
+  // Dp-21 (QA P2-06): a closed day's count left open while days go by: is it still last night's?
+  const closedShown = view !== null && view.day_state === 'closed';
+  useEffect(() => {
+    if (!closedShown || needOpen) return;
+    const again = () => void readOpen();
+    window.addEventListener('focus', again);
+    const off = live?.subscribe((m) => {
+      if (m.kind === 'reconnect' || (m.kind === 'event' && m.event.event_type === 'BusinessDayClosed')) again(); // a day that opens changes no "last night"
+    });
+    return () => {
+      window.removeEventListener('focus', again);
+      off?.();
+    };
+  }, [closedShown, needOpen, live, readOpen]);
   const readsOk = shell.readsOk !== false;
   const openLost = formOpen && open.k === 'lost';
   const wasOk = useRef(readsOk);
@@ -876,6 +890,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const canCount = mayCount && v.sheet === null;
   // G-18 (a): on the open day, the latest closed day still without a sheet (the hub's; null when none)
   const lastNight = v.day_state === 'open' ? v.closable_day : null;
+  /** Dp-21: the shown closed day is the last one before today, as the hub names it (not read → as it was opened) */
+  const ofLastNight = open.k === 'day' ? v.business_day_id === open.closable || isLastNight(v.business_date, open.date, null) : open.k !== 'none' || v.business_date === open.last;
 
   // S1a-5: the last unit used on this device, else kg / l, else the stock unit
   const defaultUnit = (id: string): string => {
@@ -1204,7 +1220,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
         <section className="inv-card inv__count">
           <h2 className="inv__day">{fill(t(v.day_state === 'open' ? 'inventory.count.night' : 'inventory.count.night_closed'), { date: day })}</h2>
           {v.sheet !== null && <p className="inv-hint inv__sheeted">{t('inventory.sheet_closed')}</p>}
-          {canCount && v.day_state === 'closed' && <p className="inv-hint inv-hint--b">{t('inventory.count.help_last_night')}</p>}
+          {canCount && v.day_state === 'closed' && <p className="inv-hint inv-hint--b">{ofLastNight ? t('inventory.count.help_last_night') : fill(t('inventory.count.help_day'), { date: day })}</p>}
           {mayCount && lastNight !== null && (
             <button type="button" className="inv-sbtn inv__lastnight" disabled={busy} onClick={() => void openDay(lastNight.business_day_id)}>
               {fill(t('inventory.count.last_night_day'), { date: shortDate(lastNight.business_date) })}

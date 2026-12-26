@@ -6153,6 +6153,7 @@ export const en = {
   'inventory.waste.cooked_hint': 'Prepared: voided plates are counted automatically. Do not enter them here.',
   'inventory.count.help_total': 'Everything, everywhere: one total per item',
   'inventory.count.help_last_night': 'Enter last night\'s count',
+  'inventory.count.help_day': 'Enter the count of {date}',
   'inventory.count.help_morning': 'Counted this morning? Tick Estimated',
   'inventory.count.last_night_day': 'Count last night\'s day ({date})',
   'inventory.count.help_keep': 'Count only what you keep',
