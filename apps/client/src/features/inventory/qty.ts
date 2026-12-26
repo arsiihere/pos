@@ -11,16 +11,28 @@ import { money } from '../staff/orders/money';
 export type WasteReason = (typeof WASTE_REASONS)[number];
 export { WASTE_REASONS };
 
-const QTY_RE = /^(\d+)(?:\.(\d{1,6}))?$/;
+/** S1a-15 D-1: thousands commas, "1,000" and "1,20,000": the last group three digits, those before it two or three */
+const QTY_RE = /^(\d+|[1-9]\d{0,2}(?:,\d{2,3})*,\d{3})(?:\.(\d{1,6}))?$/;
 
-/** "18.5" → { qty_num: 185, qty_den: 10 }; "0" → { 0, 1 }; anything else (empty, "1,5", "-2", 7 decimals) → null. */
+/** "18.5" → { qty_num: 185, qty_den: 10 }; "0" → { 0, 1 }; "1,000" → { 1000, 1 }; anything else (empty, "1,5", "-2", 7 decimals) → null. */
 export function parseQty(text: string): { qty_num: number; qty_den: number } | null {
   const m = QTY_RE.exec(text.trim());
   if (m === null) return null;
   const frac = m[2] ?? '';
-  const qty_num = Number(`${m[1]}${frac}`);
+  const qty_num = Number(`${m[1]!.replaceAll(',', '')}${frac}`);
   if (!Number.isSafeInteger(qty_num)) return null;
   return { qty_num, qty_den: 10 ** frac.length };
+}
+
+/** S1a-15 D-6: does this come to whole pieces in its unit? 2.5 eggs no, 0.5 dozen (12 / 1) yes. */
+export const wholePieces = (q: { qty_num: number; qty_den: number }, unit: { num: string; den: string }): boolean =>
+  (BigInt(q.qty_num) * BigInt(unit.num)) % (BigInt(q.qty_den) * BigInt(unit.den)) === 0n;
+
+/** D-6: refused for this item of the day? Only one kept in pieces; a prepared item (no `units`) has only its stock unit. */
+export function brokenPieces(q: { qty_num: number; qty_den: number }, item: { stock_unit: string; units?: readonly { unit_name: string; num: string; den: string }[] } | undefined, unit: string): boolean {
+  if (item === undefined || item.stock_unit !== 'piece') return false;
+  const u = item.units === undefined ? { num: '1', den: '1' } : item.units.find((x) => x.unit_name === unit);
+  return u !== undefined && !wholePieces(q, u);
 }
 
 /**

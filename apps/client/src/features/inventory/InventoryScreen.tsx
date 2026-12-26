@@ -14,7 +14,7 @@ import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
 import { bare, draftKey, EMPTY_DRAFT, keptKey, lastUnit, loadDraft, loadPending, rememberUnit, saveDraft, savePending, type CountDraft, type Draft, type Line, type MoveForm, type OpenForm, type UndoForm } from './draft';
 import { Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar, type PickItem } from './parts';
-import { costLabel, costValue, entryParts, errorText, fillLine, firstUnit, parseQty, qtyText, unitLabel } from './qty';
+import { brokenPieces, costLabel, costValue, entryParts, errorText, fillLine, firstUnit, parseQty, qtyText, unitLabel } from './qty';
 import { CloseSection, type ClosePage } from './close/CloseSection';
 import { DRAFT_CHANGED, useStoredDraft } from './use-stored-draft';
 
@@ -82,6 +82,7 @@ function valueAt(f: MoveForm | UndoForm | null, at: string): string | null {
   if (f === null) return null;
   if (f.kind === 'undo') return at === 'undo-note' ? f.note : valueAt(f.correct, at);
   if (at === 'reason') return f.kind === 'waste' ? f.reason : null;
+  if (at === 'note') return f.kind === 'waste' ? `${f.reason} ${f.note}` : null;
   const [box, i] = at.split('.');
   const l = f.kind === 'waste' ? f.line : f.lines[Number(i)];
   if (l === undefined) return null;
@@ -95,13 +96,15 @@ function buildLines(lines: readonly Line[], view: InventoryDayResponse, withRece
   for (const [i, l] of lines.entries()) {
     if (!none && isBlank(l)) continue;
     const q = parseQty(l.qty);
-    const name = [...view.a_items, ...view.cooked_items].find((x) => x.stock_item_id === l.stock_item_id)?.name ?? '';
+    const of = [...view.a_items, ...view.cooked_items].find((x) => x.stock_item_id === l.stock_item_id);
+    const name = of?.name ?? '';
     // S1a-8: a bad number marks its own box and names the item
     const bad = (box: 'qty' | 'price' | 'pieces', key: MessageKey) => ({ ok: false, error: fillLine(t(key), { name }), at: `${box}.${i}` }) as const;
     if (l.stock_item_id === '' && (l.search ?? '').trim() !== '') return { ok: false, error: t('inventory.f.unpicked'), at: `search.${i}` };
     if (l.stock_item_id === '' || l.unit === '') return { ok: false, error: t('inventory.err.validation'), at: `search.${i}` };
     if (q === null) return bad('qty', 'inventory.count.bad_number');
     if (q.qty_num === 0) return bad('qty', 'inventory.f.qty_zero');
+    if (brokenPieces(q, of, l.unit)) return bad('qty', 'inventory.f.whole_pieces');
     const line: ReceiveGoodsRequest['lines'][number] = { stock_item_id: l.stock_item_id, unit_name: l.unit, qty_num: q.qty_num, qty_den: q.qty_den };
     if (withReceiveFields) {
       const item = view.a_items.find((a) => a.stock_item_id === l.stock_item_id);
@@ -131,9 +134,11 @@ function buildWaste(f: Extract<MoveForm, { kind: 'waste' }>, view: InventoryDayR
   const built = buildLines([f.line], view, false, confirm);
   if (!built.ok) return built;
   if (f.reason === null) return { ok: false, error: t('inventory.f.reason_missing'), at: 'reason' };
+  // S1a-15 D-3: "Other" says nothing without its note
+  if (f.reason === 'other' && f.note.trim() === '') return { ok: false, error: t('inventory.undo.note_missing'), at: 'note' };
   const l = built.payload[0]!;
   const p: WasteFields = { stage: f.stage, stock_item_id: l.stock_item_id, unit_name: l.unit_name, qty_num: l.qty_num, qty_den: l.qty_den ?? 1, reason: f.reason };
-  if (f.note !== '' || f.reason === 'other') p.note = f.note;
+  if (f.note !== '') p.note = f.note;
   if (l.confirm_large === true) p.confirm_large = true;
   return { ok: true, payload: p };
 }
@@ -234,7 +239,7 @@ function MoveFields({ form, bad, view, notPacket, onChange, defaultUnit }: MoveF
         <LineRow i={0} line={form.line} bad={bad} items={items} pieces={false} price={false} defaultUnit={defaultUnit} onChange={(line) => onChange({ ...form, line })} />
         <ReasonChips value={form.reason} bad={bad === 'reason'} onPick={(reason) => onChange({ ...form, reason })} />
         <Field label={t('inventory.f.note')}>
-          <input className="inp" name="note" maxLength={200} value={form.note} onChange={(e) => onChange({ ...form, note: e.target.value })} />
+          <input className="inp" name="note" aria-invalid={bad === 'note' || undefined} maxLength={200} value={form.note} onChange={(e) => onChange({ ...form, note: e.target.value })} />
         </Field>
       </>
     );
@@ -465,7 +470,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           )}
           <CloseSection view={null} inventory={api} page={none || sheets !== null ? sheets : 'hidden'} onPage={setClosePage} onHome={home} onChanged={() => void read()} onOpenDay={openDay} onCount={null} />
         </div>
-      </Page>
+      </>
     );
   }
   const v = load.view;
@@ -643,17 +648,18 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   async function saveCounts(): Promise<void> {
     setMsg(null);
     setBadRow(null);
-    const rows: { id: string; name: string; unit: string }[] = [...v.a_items, ...v.cooked_items].map((x) => ({ id: x.stock_item_id, name: x.name, unit: x.stock_unit }));
+    const rows = [...v.a_items, ...v.cooked_items].map((x) => ({ id: x.stock_item_id, name: x.name, unit: x.stock_unit, item: x }));
     const entries: RecordCountRequest['entries'] = [];
     for (const r of rows) {
       const c = draft.counts[r.id];
       if (c === undefined || c.text.trim() === '') continue;
       const q = parseQty(c.text);
-      if (q === null) {
+      const unit = c.unit || r.unit;
+      if (q === null || brokenPieces(q, r.item, unit)) {
         setBadRow(r.id);
-        return setMsg({ text: fillLine(t('inventory.count.bad_number'), { name: r.name }), error: true, at: 'count' });
+        return setMsg({ text: fillLine(t(q === null ? 'inventory.count.bad_number' : 'inventory.f.whole_pieces'), { name: r.name }), error: true, at: 'count' });
       }
-      entries.push({ stock_item_id: r.id, qty: { unit_name: c.unit || r.unit, ...q }, is_estimated: c.estimated });
+      entries.push({ stock_item_id: r.id, qty: { unit_name: unit, ...q }, is_estimated: c.estimated });
     }
     if (entries.length === 0) return;
     await sendCounts(entries, new Set(), draft.counts);

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n';
-import { entryParts, fillLine, firstUnit, qtyText, summaryBits, sheetQty, unitLabel } from './qty';
+import { entryParts, fillLine, firstUnit, parseQty, qtyText, summaryBits, sheetQty, unitLabel, wholePieces } from './qty';
 
 // 08 v1.4.4 §8.3 S1a-5, S1a-6, test #37: quantities and units as people read them (display only).
 
@@ -52,5 +52,21 @@ describe('[08e #37] quantities (S1a-6)', () => {
     expect(firstUnit('g', ['g'])).toBe('g');
     expect(firstUnit('piece', ['piece', 'darjan'])).toBe('piece');
     expect([unitLabel('l'), unitLabel('piece'), unitLabel('darjan')]).toEqual(['L', 'pcs', 'darjan']);
+  });
+});
+
+describe('[08e #44] typed quantities (S1a-15)', () => {
+  it('[08e #44; S1a-15 D-1] thousands commas are read, any other comma is no number', () => {
+    const read = (x: string) => {
+      const q = parseQty(x);
+      return q === null ? null : q.qty_num / q.qty_den;
+    };
+    expect(['1,000', '1,20,000', '120,000', '12,34,567', '1,250.5', ' 1,000 ', '1000', '0.5', '0'].map(read)).toEqual([1000, 120000, 120000, 1234567, 1250.5, 1000, 1000, 0.5, 0]);
+    expect(['1,5', '1,00', ',100', '1,,000', '1000,000', '1,000,00', '1,0000', '1,000,', '1,000.', '0,500', '1.000,5'].map(read)).toEqual(Array(11).fill(null));
+  });
+
+  it('[08e #44; S1a-15 D-6] whole pieces by the unit: 2.5 × 1 no, 0.5 × 12 yes, a unit of a part of a piece', () => {
+    const whole = (x: string, num: string, den: string) => wholePieces(parseQty(x)!, { num, den });
+    expect([whole('2.5', '1', '1'), whole('2.0', '1', '1'), whole('0.5', '12', '1'), whole('0.3', '12', '1'), whole('2', '1', '2'), whole('1', '1', '2'), whole('0', '1', '1')]).toEqual([false, true, true, false, true, false, true]);
   });
 });

@@ -499,7 +499,7 @@ describe('[08d #35; Dp-4] the cooked-leftover prompt: review fixes', () => {
     press('Spoiled');
     press('Save waste and recount');
     await flush();
-    expect(textOf('[role="dialog"] .inv__msg')).toBe('Enter whole pieces only');
+    expect(textOf('[role="dialog"] .inv__msg')).toBe('PAYE-COOKED: whole pieces only'); // S1a-15 D-6: the same words in every form
     expect(inv.calls.filter((c) => c.m !== 'day')).toEqual([]);
     setValue(field('leftover-qty'), '4.0');
     expect(textOf('.inv__recount')).toBe('Count becomes 10 pieces');
@@ -507,6 +507,28 @@ describe('[08d #35; Dp-4] the cooked-leftover prompt: review fixes', () => {
     await flush();
     expect(inv.sent('waste')).toMatchObject([{ qty_num: 4, qty_den: 1 }]);
     expect(inv.sent('count')).toMatchObject([{ entries: [{ qty: { qty_num: 10, qty_den: 1 } }] }]);
+  });
+
+  it('[08e #44; S1a-15 D-3] the leftover for "Other" needs a note: none or only spaces is refused at its box, nothing sent', async () => {
+    const inv = fakeHub();
+    await render(closedDay(), fakeCloseHub().api, inv.api);
+    press('Leftover thrown away', $('[data-leftover="PAYE-COOKED"]'));
+    setValue(field('leftover-qty'), '4');
+    press('Other');
+    for (const note of ['', '  ']) {
+      setValue(field('leftover-note'), note);
+      press('Save waste and recount');
+      await flush();
+      expect(textOf('[role="dialog"] .inv__msg')).toBe('Write why');
+      expect(field('leftover-note')!.getAttribute('aria-invalid')).toBe('true');
+    }
+    press('Spoiled');
+    expect(textOf('[role="dialog"] .inv__msg')).toBeNull();
+    press('Other');
+    setValue(field('leftover-note'), 'fell down');
+    press('Save waste and recount');
+    await flush();
+    expect(inv.sent('waste')).toMatchObject([{ reason: 'other', note: 'fell down' }]);
   });
 
   it('[08d #35; Dp-4] the recount keeps the count\'s is_estimated', async () => {

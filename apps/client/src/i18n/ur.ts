@@ -3771,6 +3771,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.f.price_zero': '{name}: قیمت 0 سے زیادہ ہونی چاہیے', // not in strings-table.md; Urdu to confirm
   'inventory.f.second_entry': 'پہلی بار شاید محفوظ ہو چکا ہے۔ اب محفوظ کرنے سے دوسرا اندراج بنے گا۔', // not in strings-table.md; Urdu to confirm
   'inventory.f.reason_missing': 'وجہ چنیں', // not in strings-table.md; Urdu to confirm
+  'inventory.f.whole_pieces': '{name}: صرف پورے عدد لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.f.unpicked': 'فہرست سے آئٹم چنیں، یا تلاش خالی کریں', // not in strings-table.md; Urdu to confirm
   'inventory.receive.price_hint': 'قیمت نہیں لکھی؟ اسٹاک پھر بھی بڑھے گا، آج کی لاگت وہی رہے گی۔', // not in strings-table.md; Urdu to confirm
   'inventory.close.last_night_text': 'گزشتہ رات ({date}) کی شیٹ ابھی نہیں بنی۔', // not in strings-table.md; Urdu to confirm

@@ -760,7 +760,142 @@ describe('[08e #40] the closed sheet (S1a-10, S1a-11)', () => {
 });
 
 describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
+  const eggs = { ...dayView().a_items[2]!, stock_item_id: 'EGGS', name: 'Eggs', code: null, stock_unit: 'piece', units: [{ unit_name: 'piece', num: '1', den: '1' }, { unit_name: 'dozen', num: '12', den: '1' }] } as never;
+  const withEggs = () => dayView({ a_items: [...dayView().a_items, eggs] });
+  const bad = () => $$('[aria-invalid="true"]').map((x) => (x as HTMLInputElement).name);
+  const save = async (within = '.inv-form') => (press(within === '.inv-form' ? 'Save' : 'Undo', within), await flush());
+  const line = () => $('.inv-ft')?.textContent ?? '';
   const NONE = refused(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: null });
+
+  it('[08e #44; S1a-15 D-1] thousands commas in a quantity, a count and a number of pieces are the plain number; "1,5" is refused', async () => {
+    const hub = fakeHub();
+    await render(hub.api);
+    press('Receive');
+    pick(0, 'PAYE');
+    setValue(field('qty.0'), '1,250.5');
+    setValue(field('pieces.0'), '1,000');
+    await save();
+    setValue(field('count.BEEF'), '1,5');
+    m!.click($('.inv__save'));
+    expect($('.inv__savebar')!.textContent).toContain('Beef: enter a number');
+    setValue(field('count.BEEF'), '1,20,000');
+    m!.click($('.inv__save'));
+    await flush();
+    expect(hub.sent('receive')).toEqual([{ lines: [{ stock_item_id: 'PAYE', unit_name: 'kg', qty_num: 12505, qty_den: 10, piece_count: 1000 }] }]);
+    expect(hub.sent('count')).toMatchObject([{ entries: [{ stock_item_id: 'BEEF', qty: { qty_num: 120000, qty_den: 1 } }] }]);
+  });
+
+  it('[08e #44; S1a-15 D-3] waste for "Other" needs a note: none or only spaces is refused at its box, on Waste and in the Undo correction', async () => {
+    const hub = fakeHub();
+    await render(hub.api);
+    press('Waste');
+    pick(0, 'BEEF');
+    setValue(field('qty.0'), '1');
+    press('Other');
+    for (const note of ['', '   ']) {
+      setValue(field('note'), note);
+      await save();
+      expect(line()).toContain('Write why');
+      expect(bad()).toEqual(['note']);
+    }
+    // another reason needs none: the line goes with it
+    press('Spoiled');
+    expect(line()).not.toContain('Write why');
+    press('Other');
+    setValue(field('note'), 'fell down');
+    expect(bad()).toEqual([]);
+    await save();
+    expect(hub.sent('waste')).toEqual([{ stage: 'raw', stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 1, qty_den: 1, reason: 'other', note: 'fell down' }]);
+    m!.unmount();
+    m = null;
+    const undo = fakeHub({ day: [ok(dayView({ my_entries: [{ event_id: 'EV-W', type: 'WasteRecorded', summary: 'Beef 500 g', reversible: true }] }))] });
+    await render(undo.api);
+    m!.click($('.inv__undo'));
+    setValue(field('undo-note'), 'typed wrong');
+    press(en['inventory.undo.correct'], '[role="dialog"]');
+    pick(0, 'BEEF');
+    setValue(field('qty.0'), '1');
+    press('Other', '[role="dialog"]');
+    await save('[role="dialog"]');
+    expect($('.inv-dlg__f')!.textContent).toContain('Write why');
+    expect(bad()).toEqual(['note']);
+    expect(undo.sent('reverse')).toEqual([]);
+    setValue(field('note'), 'fell down');
+    await save('[role="dialog"]');
+    expect(undo.sent('reverse')).toMatchObject([{ note: 'typed wrong', replacement: { reason: 'other', note: 'fell down' } }]);
+  });
+
+  it('[08e #44; S1a-15 D-6] an item kept in pieces takes whole pieces only, by its unit; g and ml items are not touched', async () => {
+    const hub = fakeHub({ day: [ok(withEggs())] });
+    await render(hub.api);
+    press('Receive');
+    pick(0, 'BEEF');
+    setValue(field('qty.0'), '0.5');
+    pick(1, 'EGGS');
+    setValue(field('qty.1'), '2.5');
+    await save();
+    expect(line()).toContain('Eggs: whole pieces only');
+    expect(bad()).toEqual(['qty.1']);
+    expect(hub.sent('receive')).toEqual([]);
+    // 0.5 dozen = 6 pieces, sent as typed; 0.3 dozen = 3.6
+    setValue(field('unit.1'), 'dozen');
+    setValue(field('qty.1'), '0.3');
+    await save();
+    expect(line()).toContain('Eggs: whole pieces only');
+    setValue(field('qty.1'), '0.5');
+    await save();
+    expect(hub.sent('receive')).toEqual([
+      {
+        lines: [
+          { stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 5, qty_den: 10 },
+          { stock_item_id: 'EGGS', unit_name: 'dozen', qty_num: 5, qty_den: 10 },
+        ],
+      },
+    ]);
+    // Transfer in, Waste of a prepared item (only its stock unit), the Undo correction
+    press('Transfer in');
+    pick(0, 'EGGS');
+    setValue(field('unit.0'), 'piece');
+    setValue(field('qty.0'), '2.5');
+    await save();
+    expect(line()).toContain('Eggs: whole pieces only');
+    press('Cancel');
+    press('Waste');
+    press('Prepared', '.inv-form');
+    pick(0, 'PAYE-COOKED');
+    setValue(field('qty.0'), '2.5');
+    press('Spoiled');
+    await save();
+    expect(line()).toContain('PAYE-COOKED: whole pieces only');
+    press('Cancel');
+    m!.click($('.inv__undo'));
+    setValue(field('undo-note'), 'typed wrong');
+    press(en['inventory.undo.correct'], '[role="dialog"]');
+    pick(0, 'EGGS');
+    setValue(field('unit.0'), 'piece');
+    setValue(field('qty.0'), '2.5');
+    await save('[role="dialog"]');
+    expect($('.inv-dlg__f')!.textContent).toContain('Eggs: whole pieces only');
+    expect([hub.sent('transfer'), hub.sent('waste'), hub.sent('reverse')]).toEqual([[], [], []]);
+  });
+
+  it('[08e #44; S1a-15 D-6] the count: one row that is not whole pieces is named among good ones and nothing is sent', async () => {
+    const hub = fakeHub({ day: [ok(withEggs())] });
+    await render(hub.api);
+    setValue(field('count.BEEF'), '1.5');
+    for (const [id, name] of [['EGGS', 'Eggs'], ['PAYE-COOKED', 'PAYE-COOKED']] as const) {
+      setValue(field(`count.${id}`), '2.5');
+      m!.click($('.inv__save'));
+      await flush();
+      expect($('.inv__savebar')!.textContent).toContain(`${name}: whole pieces only`);
+      expect(bad()).toEqual([`count.${id}`]);
+      setValue(field(`count.${id}`), '2.0');
+    }
+    expect(hub.sent('count')).toEqual([]);
+    m!.click($('.inv__save'));
+    await flush();
+    expect(hub.sent('count')).toHaveLength(1);
+  });
 
   it('[08e #44; S1a-15 D-4] with no day to show the Daily sheets open for the people who may see them; the list stays when a day opens', async () => {
     const close = fakeCloseHub();

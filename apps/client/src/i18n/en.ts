@@ -6286,6 +6286,7 @@ export const en = {
   'inventory.f.price_zero': '{name}: price must be more than 0',
   'inventory.f.second_entry': 'The first save may have gone through. Saving now makes a second entry.',
   'inventory.f.reason_missing': 'Pick a reason',
+  'inventory.f.whole_pieces': '{name}: whole pieces only',
   'inventory.f.unpicked': 'Pick the item from the list, or clear the search',
   'inventory.receive.price_hint': 'No price typed? The stock still goes up; today\'s cost stays as it was.',
   'inventory.close.last_night_text': 'Last night ({date}) has no sheet yet.',
