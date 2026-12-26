@@ -33,12 +33,12 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 - **KIT READY** 2026-12-26. Round 1 of Chrome QA is running.
 - Commit under test: `27196eac8` (`gate` and `lane-e2e` green). The fourth batch below goes under test when both are green on this push.
-- **Bugs, class A.** On the QA hub, waiting for Chrome QA's re-check: P1-10 MINOR, P1-14 MAJOR (its first part: the changed form's line).
-- Class A, fixed in this push:
-  - P1-14 MAJOR, second part, by the lead's answer below: one day read after a send that got no answer, so a stored entry shows (S1a-9, S1a-2, #39).
+- **Bugs, class A.** Fixed in this push:
+  - P1-14 MAJOR, second part (Chrome QA closed the first), by the lead's answer below: one day read after a send that got no answer, so a stored entry shows (S1a-9, S1a-2, #39).
   - P1-19 MAJOR: Inventory starts at its top after a form, and "Saved" comes into view, after an Undo too (S1a-3, S1a-8).
   - P1-20 MINOR: Estimated changed on a saved count without a number says "Type the number again to change this"; the old number is not sent again, the hub would take it for a new count (S1a-7).
-- Class A, closed by Chrome QA: P1-02, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-11, P1-13, P1-15, P1-16, P1-17, P1-18.
+  - P1-21 MAJOR: the draft keeps "sent, no answer", so the warning is there again after Back or a restart, until an answer or Cancel (S1a-4, S1a-9).
+- Class A, closed by Chrome QA: P1-02, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-13, P1-15, P1-16, P1-17, P1-18.
 - **Class B (owner decisions).** Open: D-1, a quantity typed with a comma ("1,000") is refused while a price with a comma is taken. D-2, "Large quantity — sure?" does not name the item. D-3, must a waste with the reason "Other" have a note (S11 says it needs one, AD-22 allows blank). Answered: none.
 - **Class C (setup).** Closed: P1-01 (the kit's size page), P1-12 (the kit can lose the next reply or the next request of a device, `http://localhost:3099/`). To re-verify: P1-03, the hub's and cloud's clock stood still while the laptop slept; the kit now restarts both after a wake (not yet seen with a real sleep).
 
