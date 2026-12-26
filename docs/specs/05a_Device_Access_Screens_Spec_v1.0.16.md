@@ -2,7 +2,7 @@
 
 ## The Inventory screen gives the right (08 v1.4.5 S1b-1, S1b-3) — v1.0.16
 
-**v1.0.16 — DRAFT (2026-12-27, with 08 v1.4.5; 08e Phase 2, S-1b; owner ruling R4).** On v1.0.15.
+**v1.0.16 — READY (2026-12-27, with 08 v1.4.5; 08e Phase 2, S-1b; owner ruling R4).** On v1.0.15.
 
 | Row | Change |
 |---|---|

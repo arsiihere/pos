@@ -2,20 +2,20 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: LEAD WRITING. Phase 2 (S-1b), spec and pictures.** The design is not approved yet and no code is written. The fixer and QA wait (step 0 of their prompts). Phase 1 is DONE and on `main`.
+**State: LEAD BUILDING. Phase 2 (S-1b).** The design is approved (`docs/design/08e/phase-2/`). The fixer and QA wait (step 0 of their prompts). Phase 1 is DONE and on `main`.
 
 | Phase | State |
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
-| 2. S-1b safe entry | in progress: spec review, pictures |
+| 2. S-1b safe entry | in progress: build |
 | 3 – 10 | not started |
 
 ## Phase 2: DONE list
 
 | # | Needs | State | Proof |
 |---|---|---|---|
-| 1 | Spec READY | done: round 1 (1 BLOCKER, 11 MAJOR, 8 MINOR) and round 2, the last (0 BLOCKER, 4 MAJOR, 4 MINOR), all fixed; READY when the pictures are approved | `docs/specs/08_Inventory_Costing_Spec_v1.4.5.md` Part D §8.4, 05a v1.0.16, 01b v1.23 |
-| 1a | Pictures approved by the owner | sent 2026-12-27, waiting for the owner's OK | — |
+| 1 | Spec READY | done: round 1 (1 BLOCKER, 11 MAJOR, 8 MINOR) and round 2, the last (0 BLOCKER, 4 MAJOR, 4 MINOR), all fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.5.md` Part D §8.4, 05a v1.0.16, 01b v1.23 |
+| 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-2/` |
 | 2 – 6 | build, CI, QA, review, merge | — | |
 
 ## Phase 1: DONE list
@@ -120,4 +120,5 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 
 ## Later (one line each, not now)
 
+- **Phases 5 and 7** (owner, 2026-12-27): a delivery that was refused because its day ended, and was already in that night's count, must not be entered again. Then its bill is recorded nowhere: 20 kg at Rs 700 is Rs 14,000 missing from cost and khata. There must be a way to record the bill without adding stock.
 - App-wide, its own task (owner, 2026-12-26): on a phone the empty alert band takes about a third of the screen, so Count shows one item at a time. The owner wants the band thin when there is no alert.
