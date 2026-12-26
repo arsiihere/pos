@@ -80,7 +80,7 @@ export function registerRecordWaste(app: FastifyInstance): void {
       handle(ctx, payload) {
         const inv = requireInventory(branchConfig());
         const { tracked } = checkLineItem(inv, payload.stock_item_id, payload.stage);
-        const day = payload.business_day_id === undefined ? openMoveDay(ctx) : namedDay(ctx, payload.business_day_id);
+        const day = payload.business_day_id === undefined ? openMoveDay(ctx, payload.expected_open_day_id) : namedDay(ctx, payload.business_day_id);
         const qty = lineQty(inv, tracked, payload, { prefix: '', weigh: false });
         const row = readCostRows(ctx.tx.db, [payload.stock_item_id]).get(payload.stock_item_id);
         guardLargeQuantity({ stock_item_id: payload.stock_item_id, qty_stock_units: qty.qty_stock_units, confirm_large: payload.confirm_large }, row, tracked.stock_unit);

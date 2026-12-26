@@ -214,7 +214,7 @@ export const ErrorCatalogue = {
   // 08 v1.4 Part D §9 (row F-3; foundation v1.18 §6.2 append; Dp-10, Dp-23). An unknown business_day_id is 08c's
   // BUSINESS_DAY_NOT_FOUND above (Dp-10). Reasons (details.reason, untyped here): INVENTORY_ITEM_NOT_TRACKED
   // 'not_a_item' | 'not_cooked_item' | 'not_packet'; INVENTORY_DAY_NOT_ALLOWED 'not_closed' | 'has_sheet' | 'later_sheet'
-  // (no 'unknown', Dp-10); new reasons 'weigh_required' on CONFIG_REFERENCE_INVALID (S4) and 'not_own_entry' on
+  // | 'other_day_open' (08 v1.4.5 S1b-5) (no 'unknown', Dp-10); new reasons 'weigh_required' on CONFIG_REFERENCE_INVALID (S4) and 'not_own_entry' on
   // PERMISSION_DENIED (S19).
   INVENTORY_NOT_CONFIGURED: { status: 409 },
   INVENTORY_ITEM_NOT_TRACKED: { status: 422 },

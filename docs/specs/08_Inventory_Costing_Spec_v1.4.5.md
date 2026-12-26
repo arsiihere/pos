@@ -2902,7 +2902,7 @@ Response: `{ business_day_id, business_date, day_state: 'open' | 'closed', sheet
 | `INVENTORY_NOT_CONFIGURED` | 409 | `{}` | S2 (no key, or `buildCostInputs` returns no items; ⚠️ v0.4 N-3) |
 | `INVENTORY_ITEM_NOT_TRACKED` | 422 | `{ stock_item_id, reason: 'not_a_item' \| 'not_cooked_item' \| 'not_packet' }` | S2, S8 |
 | `INVENTORY_LARGE_QUANTITY` | 422 | `{ stock_item_id, qty_stock_units, max_seen }` | S19 |
-| `INVENTORY_DAY_NOT_ALLOWED` | 409 | `{ business_day_id, reason: 'not_closed' \| 'has_sheet' \| 'later_sheet' }` (⚠️ Changed by 08d v1.0.1 (Dp-10): `'unknown'` → `404 BUSINESS_DAY_NOT_FOUND`) | S14, S19 |
+| `INVENTORY_DAY_NOT_ALLOWED` | 409 | `{ business_day_id, reason: 'not_closed' \| 'has_sheet' \| 'later_sheet' \| 'other_day_open' }` (⚠️ Changed by 08 v1.4.5, S1b-5: `'other_day_open'`; ⚠️ Changed by 08d v1.0.1 (Dp-10): `'unknown'` → `404 BUSINESS_DAY_NOT_FOUND`) | S14, S19 |
 | `INVENTORY_COUNT_MISSING` | 409 | `{ stock_item_ids: string[] }` | S14 |
 | `INVENTORY_MOVES_AFTER_COUNT` | 409 | `{ stock_item_ids: string[] }` | S14 |
 | `INVENTORY_SHEET_CLOSED` | 409 | `{ business_day_id, current_event_id }` | S20 (reserved; 08d-3, Dp-7) |
