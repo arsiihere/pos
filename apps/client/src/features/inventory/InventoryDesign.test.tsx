@@ -401,6 +401,32 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     expect(off('.inv__save')).toBe(true);
   });
 
+  it('[08e #39; S1a-9; QA P1-14] after a lost reply "trying again is safe" stands only on the same form; a changed one says it makes a second entry', async () => {
+    const hub = fakeHub({ waste: [lost, lost, ok({ waste_id: 'W', qty_stock_units: 300, unit_cost: null })] });
+    await render(hub.api);
+    press('Waste');
+    pick(0, 'BEEF');
+    setValue(field('qty.0'), '0.3');
+    press('Spoiled');
+    press('Save');
+    await flush();
+    const safe = 'The save may not have gone through — check the connection and try again (trying again is safe)';
+    const second = 'The first save may have gone through. Saving now makes a second entry.';
+    expect($('.inv-ft .inv__msg')!.textContent).toBe(safe);
+    setValue(field('qty.0'), '0.4');
+    expect($('.inv-ft .inv__msg')!.textContent).toBe(second);
+    setValue(field('qty.0'), '0.3');
+    expect($('.inv-ft .inv__msg')!.textContent).toBe(safe);
+    press('Expired');
+    expect($('.inv-ft .inv__msg')!.textContent).toBe(second);
+    press('Spoiled');
+    press('Save');
+    await flush();
+    const ids = hub.calls.filter((c) => c.m === 'waste').map((c) => c.id);
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(ids[0]); // the same form: the same command
+  });
+
   it('[08e #39; S1a-9] the day is read once more on `reconnect`, never when `readsOk` changes', async () => {
     const hub = fakeHub();
     await render(hub.api, shell(KEEPER, { readsOk: false }));

@@ -32,7 +32,8 @@ type CookedItem = InventoryDayResponse['cooked_items'][number];
 /** `at`: the box the line is about (its `name`), or the reason (S1a-8) */
 type Built<T> = { ok: true; payload: T } | { ok: false; error: string; at: string };
 /** the line beside the pressed button; with `at`, only while that box still holds `was` (S1a-8, QA P1-06) */
-type FormMsg = { text: string; at: string | null; was: string | null };
+/** `sent`: the form whose send got no answer; only that same form is the same command (S1a-9, QA P1-14) */
+type FormMsg = { text: string; at: string | null; was: string | null; sent?: string };
 type Large = { stock_item_id: string; qty_stock_units: number; max_seen: number; retry: () => void };
 
 const EMPTY_LINE: Line = { stock_item_id: '', unit: '', qty: '', pieces: '', price: '' };
@@ -459,7 +460,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     payload: object,
     call: (commandId: string) => Promise<HubResult<T>>,
     again: (id: string) => void,
-    onError: (text: string) => void = (text) => setFormMsg({ text, at: null, was: null }),
+    onError: (text: string, lost: boolean) => void = (text) => setFormMsg({ text, at: null, was: null }),
   ): Promise<T | null> {
     const pk = `${cmd}:${JSON.stringify(payload)}`;
     const pending = loadPending(pendingAt);
@@ -477,7 +478,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       const d = r.error.details;
       const id = String(d['stock_item_id']);
       setLarge({ stock_item_id: id, qty_stock_units: Number(d['qty_stock_units']), max_seen: Number(d['max_seen']), retry: () => again(id) });
-    } else if (!(r.error.kind === 'network' && r.error.aborted === true)) onError(errorText(r.error));
+    } else if (!(r.error.kind === 'network' && r.error.aborted === true)) onError(errorText(r.error), r.error.kind === 'network');
     return null;
   }
 
@@ -508,13 +509,14 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
 
   async function submitMove(f: MoveForm, confirm: Set<string>): Promise<void> {
     setFormMsg(null);
+    const failed = (text: string, lost: boolean) => setFormMsg({ text, at: null, was: null, ...(lost && { sent: JSON.stringify(f) }) });
     const again = (id: string) => void submitMove(f, new Set([...confirm, id]));
     if (f.kind === 'waste') {
       // §6.3 / Dp-4: no `business_day_id` here (only the Close screen sends it): the open day, raw or cooked
       const w = buildWaste(f, v, confirm);
       if (!w.ok) return refuse(f, w);
       const payload: RecordWasteRequest = w.payload;
-      const res = await send('waste', payload, (id) => api.waste(payload, id), again);
+      const res = await send('waste', payload, (id) => api.waste(payload, id), again, failed);
       if (res === null) return;
       if (f.stage === 'raw') rememberUnit(shell.device.id, f.line.stock_item_id, f.line.unit);
       return moved();
@@ -524,10 +526,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     let res: unknown;
     if (f.kind === 'receive') {
       const p: ReceiveGoodsRequest = f.supplier.trim() === '' ? { lines: lines.payload } : { supplier_name_freetext: f.supplier, lines: lines.payload };
-      res = await send('receive', p, (id) => api.receive(p, id), again);
+      res = await send('receive', p, (id) => api.receive(p, id), again, failed);
     } else {
       const p = { from_label: f.from, lines: lines.payload };
-      res = await send('transfer', p, (id) => api.transfer(p, id), again);
+      res = await send('transfer', p, (id) => api.transfer(p, id), again, failed);
     }
     if (res === null) return;
     for (const l of f.lines) rememberUnit(shell.device.id, l.stock_item_id, l.unit);
@@ -750,7 +752,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const form = draft.form;
   const undo = draft.undo;
   const shown = formMsgNow !== null && (formMsgNow.at === null || valueAt(undo ?? form, formMsgNow.at) === formMsgNow.was) ? formMsgNow : null;
-  const formMsg = shown?.text ?? null;
+  const formMsg = shown === null ? null : shown.sent !== undefined && JSON.stringify(form) !== shown.sent ? t('inventory.f.second_entry') : shown.text;
   const badBox = shown?.at ?? null;
   const formLost = form !== null && lostOf(form.kind);
   const action = (kind: MoveForm['kind']) => (
