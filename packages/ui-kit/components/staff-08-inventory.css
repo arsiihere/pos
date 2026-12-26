@@ -254,7 +254,9 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
   .inv-acts { grid-auto-flow: row; grid-template-columns: 1fr 1fr; gap: 10px; }
   .inv-act { min-height: 68px; font-size: 19px; }
   .inv-act.is-main, .inv-act:only-child { grid-column: 1 / -1; }
-  .inv-cr:not(.is-read) { grid-template-columns: minmax(0, 1fr) 108px 58px; gap: 6px 10px; padding: 10px 0; }
+  .inv-cr:not(.is-read) { grid-template-columns: minmax(0, 1fr) 108px 48px; gap: 6px 8px; padding: 10px 0; }
+  /* a four-digit count is whole on a 360 px phone too (QA P1-28) */
+  .inv-cr .inv-cr__q.inp { padding-inline: 8px; }
   .inv-cr:not(.is-read) > :is(.inv__name, .inv-cr__by, .inv-tog) { grid-column: 1 / -1; }
   .inv-cr:not(.is-read) > .inv__name { min-height: 44px; }
   .inv-cr:not(.is-read) > .inv-cr__by { order: 0; margin-top: -8px; }

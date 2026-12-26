@@ -246,6 +246,15 @@ test('[08e #42] Android Back keeps a half-typed form; count what is there with 0
 
 test('[08e #42] every page at the three sizes, English and Urdu: Count, Receive, Transfer in, Waste', async () => {
   await count(SX.paye).fill('3.2');
+  // QA P1-28: a small phone, and the desktop frame's scroll bar inside 390 px, are narrower: a saved count is whole there too
+  for (const lang of ['en', 'ur'] as const) {
+    await page.setViewportSize(SIZES.tablet);
+    await open(lang);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await layout(`count 360 ${lang}`);
+    await shot(`count-360-${lang}`);
+  }
+  await page.setViewportSize(SIZES.tablet);
   await everywhere('count', async () => {}, undefined);
   await everywhere(
     'receive',
