@@ -305,7 +305,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const perm = shell.permissions;
   const canReceive = perm.allowed('receive-stock');
   const canWaste = perm.allowed('record-waste');
-  const canCount = perm.allowed('count-inventory');
+  const mayCount = perm.allowed('count-inventory');
   const staffId = shell.me?.staff_id ?? '';
   const offset = shell.clock.utcOffsetMs;
 
@@ -323,6 +323,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       if (r.ok) {
         dayId.current = r.data.business_day_id;
         setLoad({ status: 'ready', view: r.data });
+      } else if (id === null && r.error.kind === 'api' && r.error.code === 'BUSINESS_DAY_NOT_FOUND') {
+        // S1a-3 (QA P1-34): the hub has no day to show, so none is shown ("Start the day first")
+        dayId.current = null;
+        setLoad({ status: 'error', error: r.error });
       } else if (!keep && !(r.error.kind === 'network' && r.error.aborted === true)) setLoad((prev) => (prev.status === 'ready' && r.error.kind === 'network' ? prev : { status: 'error', error: r.error }));
       return r.ok;
     },
@@ -414,7 +418,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     setAway(true);
     return true;
   };
-  /** S1a-3: back to the hub's default day (today); when it has none, the shown day stays */
+  /** S1a-3: back to the hub's default day (today); the shown day stays only when the read got no answer */
   const home = () => {
     setClosePage(null);
     setAway(false);
@@ -456,6 +460,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   }
   const v = load.view;
   const dayIdNow = v.business_day_id;
+  // S14, Dp-7: a day with a sheet takes no counts (QA P1-34)
+  const canCount = mayCount && v.sheet === null;
   // G-18 (a): on the open day, the latest closed day still without a sheet (the hub's; null when none)
   const lastNight = v.day_state === 'open' ? v.closable_day : null;
 
@@ -873,7 +879,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           <h2 className="inv__day">{fill(t(v.day_state === 'open' ? 'inventory.count.night' : 'inventory.count.night_closed'), { date: day })}</h2>
           {v.sheet !== null && <p className="inv-hint inv__sheeted">{t('inventory.sheet_closed')}</p>}
           {canCount && v.day_state === 'closed' && <p className="inv-hint inv-hint--b">{t('inventory.count.help_last_night')}</p>}
-          {canCount && lastNight !== null && (
+          {mayCount && lastNight !== null && (
             <button type="button" className="inv-sbtn inv__lastnight" disabled={busy} onClick={() => void openDay(lastNight.business_day_id)}>
               {fill(t('inventory.count.last_night_day'), { date: shortDate(lastNight.business_date) })}
             </button>

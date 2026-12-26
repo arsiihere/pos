@@ -632,6 +632,38 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     expect(hub.sent('day')).toHaveLength(2);
   });
 
+  it('[08e #38; S1a-3, S1a-9; QA P1-34] "‹ Inventory" with no day at the hub says "Start the day first", and the next day comes by itself; a failed read keeps the day', async () => {
+    const closedDay = dayView({ day_state: 'closed' });
+    const none = refused(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: null });
+    const hub = fakeHub({ day: [ok(closedDay), lost, none, ok(dayView())] });
+    await render(hub.api, shell(MANAGER));
+    const goHome = async () => {
+      m!.click($('.inv__closeopen'));
+      await flush();
+      m!.click($('.inv-bar__back'));
+      await flush();
+    };
+    await goHome();
+    expect($('.inv__count')).not.toBeNull();
+    await goHome();
+    expect(hub.sent('day')).toEqual([null, null, null]);
+    expect(m!.text()).toContain('Start the day first');
+    expect($('.inv__count')).toBeNull();
+    act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type: 'BusinessDayOpened', payload: {} } } as never)));
+    await flush();
+    expect(hub.sent('day')).toEqual([null, null, null, null]);
+    expect($('.inv__count')).not.toBeNull();
+  });
+
+  it('[08e #38; S1a-7, S14, Dp-7; QA P1-34] a day with a sheet takes no counts: its counts are shown, no box, no Save, no "Enter last night\'s count"', async () => {
+    const sheet = { event_id: 'S', flag_summary: { over: 0, under: 0, unreliable: 0, ok: 1 }, out_of_date: false };
+    await render(fakeHub({ day: [ok(dayView({ day_state: 'closed', sheet }))] }).api, shell(MANAGER));
+    expect($('.inv__sheeted')).not.toBeNull();
+    expect($$('.inv-cr').length).toBeGreaterThan(0);
+    expect($$('.inv__count input, .inv__save')).toHaveLength(0);
+    expect(m!.text()).not.toContain("Enter last night's count");
+  });
+
   it('[08e #38; S1a-3; QA P1-33] a closed day shown by itself has "Back to today" as soon as a day is open, also when it opened before the page did; no read by itself', async () => {
     const closedDay = dayView({ day_state: 'closed', business_day_id: 'LAST' });
     const back = () => $('.inv-bar__back');
