@@ -60,7 +60,7 @@
 .inv-un__at { white-space: nowrap; }
 .inv-un .inv-un__a { font-weight: 600; }
 .inv-un .inv-un__n { color: var(--danger-ink); font-weight: 700; }
-.inv-un__l { max-height: 220px; overflow-y: auto; }
+.inv-un__l { max-height: 220px; padding-bottom: 6px; overflow-y: auto; }
 .inv-un .inv-un__b { gap: 10px; min-width: 190px; }
 .inv-un .btn { min-height: 60px; font-size: 18px; white-space: normal; }
 .inv-un.is-no { border-color: var(--danger-ink); background: var(--danger-bg); }

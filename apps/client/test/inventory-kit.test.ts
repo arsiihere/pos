@@ -29,3 +29,9 @@ it('[08 #47; S1b-8] the time of a card stays on one line', () => {
   const css = readFileSync(join(__dirname, '../../../packages/ui-kit/components/staff-08-inventory.css'), 'utf8');
   expect(css).toMatch(/^\.inv-un__at \{ white-space: nowrap; \}$/m);
 });
+
+// Picture 8d in Urdu (QA P2-14): an Urdu line hangs 4 px under its box; without room for it two lines got a scroll bar.
+it('[08 #47; S1b-8a] the look list has room under its last Urdu line', () => {
+  const css = readFileSync(join(__dirname, '../../../packages/ui-kit/components/staff-08-inventory.css'), 'utf8');
+  expect(css).toMatch(/^\.inv-un__l \{ [^}]*padding-bottom: 6px;/m);
+});
