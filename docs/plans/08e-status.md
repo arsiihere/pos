@@ -2,12 +2,12 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: LEAD BUILDING. Phase 2 (S-1b).** The design is approved (`docs/design/08e/phase-2/`). The fixer and QA wait (step 0 of their prompts). Phase 1 is DONE and on `main`.
+**State: READY FOR QA. Phase 2.** Tested commit `2ce41f5d9` (S-1b). From now until READY FOR MERGE only the fixer pushes code; steps: `docs/plans/08e-prompt-fixer.md`, `docs/plans/08e-prompt-qa.md`. Phase 1 is DONE and on `main`.
 
 | Phase | State |
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
-| 2. S-1b safe entry | in progress: build |
+| 2. S-1b safe entry | READY FOR QA |
 | 3 – 10 | not started |
 
 ## Phase 2: DONE list
@@ -16,7 +16,11 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 |---|---|---|---|
 | 1 | Spec READY | done: round 1 (1 BLOCKER, 11 MAJOR, 8 MINOR) and round 2, the last (0 BLOCKER, 4 MAJOR, 4 MINOR), all fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.5.md` Part D §8.4, 05a v1.0.16, 01b v1.23 |
 | 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-2/` |
-| 2 – 6 | build, CI, QA, review, merge | — | |
+| 2 | Built with TDD | done: tests #45 – #50 | hub: `expected-day.int.test.ts` and the rights tests; client: `Entry.test.tsx`; browser: `e2e/08-inventory.spec.ts` (17 tests, three sizes, en and ur) |
+| 3 | CI green | done | `2ce41f5d9`: `gate` run 52012370045, `lane-e2e` run 52012370096 |
+| 4 | Chrome QA clean | open | the fixer and QA |
+| 5 | Lead review | before QA: a fresh reviewer read the client code, 3 MAJOR and 5 MINOR, all fixed. The last one comes at READY FOR MERGE | |
+| 6 | Merged to `main` | open | |
 
 ## Phase 1: DONE list
 
@@ -37,6 +41,9 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - 2026-12-25: owner approved the design with changes (Urdu pictures, "Prepared", the difference in words, no role named, Receive for many items). Pictures in `docs/design/08e/`. **A design change after this is a new decision, not a bug.** Spec fixed (all 15 findings of round 1). Round 2 (last): 0 BLOCKER, 3 MAJOR, 6 MINOR, all fixed.
 - 2026-12-25: built, screens compared by the lead with `docs/design/08e/` at 1280 × 800, 800 × 1280 and 390 × 844, en and ur. CI green.
 - Not in the pictures, by the spec or the app (not bugs): the app's own top bar and alert strip above the page; "Count last night's day"; the item's figures behind a tap on its name; rule 4 "Count only what you keep"; "Count" in the missing-counts box. "Close sheet" shows only on a device with a list of people (05a D-1, unchanged).
+
+- 2026-12-27, Phase 2: every new screen compared by the lead with `docs/design/08e/phase-2/` (cards at three sizes in en and ur; "A new day has started" in en only on the real screen, its Urdu is QA scenario 26; the device form and the roles page in en).
+- 2026-12-27: `05-qa28-hub-admin.spec.ts` "deep links" timed out once at 120 s on `142b9be22` (known, noted in the test); it passed twice here and on the next CI run.
 
 ## Lead's review (2026-12-27)
 
