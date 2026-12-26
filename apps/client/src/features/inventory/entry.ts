@@ -47,6 +47,8 @@ export const isMove = (cmd: EntryCmd): cmd is Refused['cmd'] => cmd === 'receive
 
 /** this page's, and through `storage` another page's, stored entry or notice changed */
 export const ENTRY_CHANGED = 'pos.inventory.entry.changed';
+/** a first answer "saved" that its own page was not there to read; detail = the entry's line */
+export const ENTRY_SAVED = 'pos.inventory.entry.saved';
 const entryKey = (branchId: string) => `pos.inventory.entry.${branchId}`;
 const refusedKey = (branchId: string) => `pos.inventory.refused.${branchId}`;
 const memory = new Map<string, string>();

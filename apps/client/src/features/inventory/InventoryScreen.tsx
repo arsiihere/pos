@@ -13,7 +13,7 @@ import { START_DAY_HREF } from '../staff/orders/order-screen/DayNotStarted';
 import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
 import { bare, draftKey, EMPTY_DRAFT, keptKey, lastUnit, loadDraft, rememberUnit, saveDraft, type CountDraft, type Draft, type FormDay, type Line, type MoveForm, type OpenForm, type UndoForm } from './draft';
-import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
+import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, ENTRY_SAVED, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
 import { adviceText, lineText, NewDayLine, RefusedCard, WaitingCard } from './EntryCard';
 import { EntryFirst, EntrySlot, Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar, type PickItem } from './parts';
 import { brokenPieces, costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, parseQty, qtyText, unitLabel } from './qty';
@@ -157,10 +157,18 @@ function buildReplacement(f: MoveForm, view: InventoryDayResponse, confirm: Read
 }
 
 const isEmptyMove = (f: MoveForm): boolean => (f.kind === 'waste' ? isBlank(f.line) && f.reason === null && f.note === '' : f.lines.every(isBlank) && (f.kind === 'receive' ? f.supplier : f.from) === '');
-/** S1a-4: what Back kept for this action; nothing typed there → a new form, which takes the open day (S1b-9) */
-function keptMove(d: Draft, kind: MoveForm['kind']): MoveForm {
-  const f = d.kept[kind] as MoveForm | undefined;
-  return f === undefined || isEmptyMove(f) ? newMove(kind) : f;
+const without = (kept: Draft['kept'], k: string): Draft['kept'] => Object.fromEntries(Object.entries(kept).filter(([x]) => x !== k));
+/** S1a-4: Back keeps the form. A refused one can come back beside another kept one of its kind: neither is dropped */
+function stash(kept: Draft['kept'], f: OpenForm): Draft['kept'] {
+  const k = keptKey(f);
+  if (f.kind !== 'undo' && isEmptyMove(f)) return kept;
+  const before = kept[k];
+  return { ...kept, ...(before !== undefined && f.kind !== 'undo' && { [`${k}+`]: before }), [k]: f };
+}
+/** S1a-4: what Back kept for this action opens again; nothing kept → a new form, which takes the open day (S1b-9) */
+function takeMove(d: Draft, kind: MoveForm['kind']): Draft {
+  const at = [kind, `${kind}+`].find((k) => d.kept[k] !== undefined && !isEmptyMove(d.kept[k] as MoveForm));
+  return at === undefined ? { ...d, form: newMove(kind) } : { ...d, form: d.kept[at] as MoveForm, kept: without(d.kept, at) };
 }
 
 type FormItem = PickItem & { units: readonly string[]; track_piece_count: boolean };
@@ -418,6 +426,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
 
   // ------------------------------------------------------------------------------- 08 v1.4.5 §8.4: the stored entry
   const branchId = shell.meta.branchId;
+  const readRef = useRef(read);
+  readRef.current = read;
+  /** the page of a send is gone, or another person has it: its answer is not this page's to act on */
+  const who = useRef(staffId);
+  who.current = staffId;
   const [entry, setEntry] = useState<Entry | null>(() => loadEntry(branchId));
   const [notice, setNotice] = useState<Refused | null>(() => loadRefused(branchId));
   useEffect(() => {
@@ -428,7 +441,14 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     again();
     window.addEventListener(ENTRY_CHANGED, again);
     window.addEventListener('storage', again);
+    // S1b-7: the first answer came after its own page had gone: this one says it
+    const saved = (x: Event) => {
+      setEntryMsg({ text: fill(t('inventory.entry.saved'), { line: (x as CustomEvent<string>).detail }), tone: 'ok' });
+      void readRef.current();
+    };
+    window.addEventListener(ENTRY_SAVED, saved);
     return () => {
+      window.removeEventListener(ENTRY_SAVED, saved);
       window.removeEventListener(ENTRY_CHANGED, again);
       window.removeEventListener('storage', again);
     };
@@ -559,7 +579,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const openDay = async (id: string): Promise<boolean> => {
     setMsg(null);
     // S1b-9, S1b-10: a move form left open on that day cannot be sent any more and must not cover its count
-    if (id !== dayId.current) patchDraft(draftKey(branchId, id, staffId), (d) => (d.form === null ? d : { ...d, form: null, kept: { ...d.kept, [keptKey(d.form)]: d.form } }));
+    if (id !== dayId.current) patchDraft(draftKey(branchId, id, staffId), (d) => (d.form === null ? d : { ...d, form: null, kept: stash(d.kept, d.form) }));
     if (!(await read(id, true))) {
       setMsg({ text: t('inventory.hub_down'), error: true, at: 'top' });
       return false;
@@ -583,7 +603,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     saveDraft(at, fn(loadDraft(at)));
   };
   const openAgain = (f: OpenForm) => (d: Draft): Draft =>
-    f.kind === 'undo' ? { ...d, undo: f, kept: d.undo === null ? d.kept : { ...d.kept, [keptKey(d.undo)]: d.undo } } : { ...d, form: f, kept: d.form === null ? d.kept : { ...d.kept, [keptKey(d.form)]: d.form } };
+    f.kind === 'undo' ? { ...d, undo: f, kept: d.undo === null ? d.kept : stash(d.kept, d.undo) } : { ...d, form: f, kept: d.form === null ? d.kept : stash(d.kept, d.form) };
 
   const callOf = (e: Entry): Promise<HubResult<unknown>> => {
     const [p, id] = [e.payload, e.command_id];
@@ -594,13 +614,14 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     if (e.cmd === 'count') return api.count(p as RecordCountRequest, id);
     return closeApi(shell.api).close(p as CloseDailySheetPayload, id);
   };
+  const left = () => !alive.current || who.current !== staffId;
   type NewEntry = Pick<Entry, 'cmd' | 'payload' | 'items' | 'day'> & { open?: FormDay; form?: OpenForm; counts?: Entry['draft']['counts']; before?: Entry['draft']['before'] };
   /**
    * S1b-6: stored, then sent. null = nothing was sent (a send runs, or an entry of another page waits). An answer ends
    * the stored entry only when it is its own; "kept" leaves it, and the card shows.
    */
   async function sendNew(x: NewEntry): Promise<Outcome | null> {
-    if (sending.current || loadEntry(branchId) !== null) return null;
+    if (sending.current || left() || loadEntry(branchId) !== null) return null;
     sending.current = true;
     const e: Entry = {
       command_id: newUlid(),
@@ -621,15 +642,23 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     if (x.form !== undefined) {
       const f = x.form;
       setSendingForm(f);
-      patchDraft(e.draft.key, (d) => (f.kind === 'undo' ? { ...d, undo: null, kept: without(d, keptKey(f)) } : { ...d, form: null, kept: without(d, keptKey(f)) }));
+      patchDraft(e.draft.key, (d) => (f.kind === 'undo' ? { ...d, undo: null } : { ...d, form: null }));
     }
     setBusyAt(x.cmd === 'count' ? 'count' : x.cmd === 'close' ? 'close' : 'form');
     const o = outcomeOf(await callOf(e));
-    const mine = o.k === 'kept' || endEntry(branchId, e.command_id);
-    sending.current = false;
-    setBusyAt(null);
+    const gone = left();
+    // S1b-7: a refusal nobody is there to read keeps the entry: "Try again" on the card gets it again, and says why
+    const mine = o.k === 'kept' || (gone && o.k === 'refused') || endEntry(branchId, e.command_id);
+    done();
     setSendingForm(null);
     setFirstId(null);
+    if (gone) {
+      if (o.k === 'saved' && mine) {
+        if (e.cmd === 'count') emptySent(e.draft.key, e.draft.counts);
+        window.dispatchEvent(new CustomEvent(ENTRY_SAVED, { detail: lineText(e) }));
+      }
+      return null;
+    }
     if (o.k === 'kept') {
       setEntryNote({ of: e.command_id, text: keptText(o) });
       return o;
@@ -639,7 +668,6 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     if (o.k === 'refused') refusedEntry(e, o.error);
     return o;
   }
-  const without = (d: Draft, k: string) => Object.fromEntries(Object.entries(d.kept).filter(([x]) => x !== k));
   const keptText = (o: Outcome): string | null => {
     if (o.k !== 'kept') return null;
     if (o.error.kind === 'signed_out' || (o.error.kind === 'api' && o.error.status === 401)) return t('inventory.entry.signed_out');
@@ -652,13 +680,14 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     const over = isMove(e.cmd) && (error.code === 'BUSINESS_DAY_NOT_OPEN' || (error.code === 'INVENTORY_DAY_NOT_ALLOWED' && error.details['reason'] === 'other_day_open'));
     if (over && isMove(e.cmd)) {
       const of = entryDay(e);
-      if (f !== null) patchDraft(draftKey(branchId, of.id, e.staff_id), (d) => ({ ...d, kept: { ...d.kept, [keptKey(f)]: { ...f, day: of } } }));
+      if (f !== null) patchDraft(draftKey(branchId, of.id, e.staff_id), (d) => ({ ...d, kept: stash(d.kept, { ...f, day: of }) }));
       saveRefused(branchId, { command_id: e.command_id, cmd: e.cmd, day: of, closed: error.code === 'BUSINESS_DAY_NOT_OPEN', staff_id: e.staff_id, name: e.name, at: e.at, items: e.items });
       return void readOpen();
     }
     const mine = e.staff_id === staffId && keyNow.current !== null;
     if (!mine || (f === null && e.cmd !== 'close')) {
-      if (f !== null) patchDraft(e.draft.key, openAgain(f));
+      // where its person comes in: a move's own day, else the day it was typed on
+      if (f !== null) patchDraft(isMove(e.cmd) ? draftKey(branchId, entryDay(e).id, e.staff_id) : e.draft.key, openAgain(f));
       if (e.cmd === 'count') return; // its own line is at the count
       const why = (error.code === 'INVENTORY_LARGE_QUANTITY' ? t('inventory.large.title') : errorText(error)).replace(/[.۔]$/, '');
       return setEntryMsg({ text: fill(t('inventory.entry.back_to'), { line: lineText(e), why, name: isolated(e.name) }), tone: 'danger' });
@@ -693,6 +722,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     if (e.cmd === 'count') {
       const r = await api.day(e.day.id);
       done();
+      if (left()) return;
       if (!r.ok && !(r.error.kind === 'api' && r.error.code === 'BUSINESS_DAY_NOT_FOUND')) return stuck(e, r.error);
       if (r.ok) seen(r.data);
       return countSettled(e, r.ok ? countsNotSaved(e, r.data) : e.items.map((x) => x.id), r.ok && r.data.sheet !== null);
@@ -700,11 +730,14 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     const o = outcomeOf(await callOf(e));
     done();
     if (o.k === 'kept') return stuck(e, o.error);
-    endEntry(branchId, e.command_id);
-    if (e.cmd === 'close' && perm.allowed('close-daily-sheet')) {
-      if (e.day.id !== dayId.current) await read(e.day.id, true);
+    if (left() && o.k === 'refused') return; // the card is still there
+    if (!endEntry(branchId, e.command_id)) return; // settled meanwhile by another tap
+    if (left()) return void window.dispatchEvent(new CustomEvent(ENTRY_SAVED, { detail: lineText(e) }));
+    // the close page and the sheet stand on their own day; that day not readable → the line alone says it
+    if (e.cmd === 'close' && perm.allowed('close-daily-sheet') && (e.day.id === dayId.current || (await read(e.day.id, true)))) {
       return setCloseAnswer({ day: e.day.id, outcome: o as Outcome<CloseDailySheetResult> });
     }
+    if (o.k === 'refused' && e.cmd === 'close') return setEntryMsg({ text: `${lineText(e)}: ${t('inventory.entry.not_saved')} · ${errorText(o.error)}`, tone: 'danger' });
     if (o.k === 'refused') return refusedEntry(e, o.error);
     setEntryMsg({ text: fill(t('inventory.entry.saved'), { line: lineText(e) }), tone: 'ok' });
     void read();
@@ -715,7 +748,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   };
   /** S1b-11: an answer about a lost count empties what was sent, never what was typed after it */
   function countSettled(e: Entry, not: readonly string[], sheeted: boolean): void {
-    endEntry(branchId, e.command_id);
+    if (!endEntry(branchId, e.command_id)) return;
     emptySent(e.draft.key, e.draft.counts);
     const names = e.items.filter((x) => not.includes(x.id)).map((x) => isolated(x.name)).join(', ');
     setEntryMsg(not.length === 0 ? { text: fill(t('inventory.entry.saved'), { line: lineText(e) }), tone: 'ok' } : { text: fill(t(sheeted ? 'inventory.entry.count_sheeted' : 'inventory.entry.count_again'), { names }), tone: 'danger' });
@@ -758,6 +791,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
               onTry={() => void tryAgain(waiting)}
               onChecked={() => {
                 endEntry(branchId, waiting.command_id);
+                // S1b-11: an old number is never saved again as a new count
+                emptySent(waiting.draft.key, waiting.draft.counts);
                 void read();
               }}
             />
@@ -783,11 +818,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   /** S1a-4: Back keeps what was typed for the same action, Cancel drops it */
   const leaveMove = (keep: boolean) => {
     setFormMsg(null);
-    setDraft((d) => (d.form === null ? d : { ...d, form: null, kept: keep ? { ...d.kept, [keptKey(d.form)]: d.form } : without(d, keptKey(d.form)) }));
+    setDraft((d) => (d.form === null ? d : { ...d, form: null, kept: keep ? stash(d.kept, d.form) : d.kept }));
   };
   const leaveUndo = (keep: boolean) => {
     setFormMsg(null);
-    setDraft((d) => (d.undo === null ? d : { ...d, undo: null, kept: keep ? { ...d.kept, [keptKey(d.undo)]: d.undo } : without(d, keptKey(d.undo)) }));
+    setDraft((d) => (d.undo === null ? d : { ...d, undo: null, kept: keep ? stash(d.kept, d.undo) : d.kept }));
   };
 
   // S1a-12: the hub's stock page, for the people `startDayMode` gives it to
@@ -1073,13 +1108,13 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     setFormMsg(null);
     setMsg(null);
     setEntryMsg(null);
-    setDraft((d) => ({ ...d, form: keptMove(d, kind) }));
+    setDraft((d) => takeMove(d, kind));
   };
   const openUndo = (e: InventoryDayResponse['my_entries'][number]) => {
     if (waiting?.cmd === 'reverse' && (waiting.payload as ReverseInventoryEntryRequest).event_id === e.event_id) return setNudge(true);
     setFormMsg(null);
     setEntryMsg(null);
-    setDraft((d) => ({ ...d, undo: (d.kept[`undo:${e.event_id}`] as UndoForm | undefined) ?? { kind: 'undo', event_id: e.event_id, entry_type: e.type, summary: e.summary, note: '', correct: null } }));
+    setDraft((d) => ({ ...d, kept: without(d.kept, `undo:${e.event_id}`), undo: (d.kept[`undo:${e.event_id}`] as UndoForm | undefined) ?? { kind: 'undo', event_id: e.event_id, entry_type: e.type, summary: e.summary, note: '', correct: null } }));
   };
 
   const names = everyItem.map((x) => x.name);
@@ -1351,6 +1386,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           name={everyItem.find((x) => x.stock_item_id === large.stock_item_id)?.name ?? large.stock_item_id}
           qty={qtyText(large.qty_stock_units, unitOf(large.stock_item_id))}
           max={qtyText(large.max_seen, unitOf(large.stock_item_id))}
+          // S1b-9: a move's "Yes" waits for the open day as its Save does
+          disabled={form !== null && undo === null && (openId === null || formDay === null || formOver)}
           onCancel={() => setLarge(null)}
           onConfirm={() => {
             const go = large.retry;

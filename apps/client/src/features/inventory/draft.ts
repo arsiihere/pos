@@ -70,11 +70,14 @@ export function loadDraft(key: string): Draft {
     if (v === null || typeof v !== 'object') return EMPTY_DRAFT;
     // a draft of v1.4.3 kept an open Undo in `form`
     const form = (v.form ?? null) as OpenForm | null;
+    const undo = v.undo ?? (form !== null && form.kind === 'undo' ? form : null);
+    // up to v1.4.4 an open form's older copy stayed in `kept`; a move form of that time has no `day` (08 v1.4.5 S1b-12)
+    const copies = [undo, form !== null && form.kind !== 'undo' && form.day === undefined ? form : null].flatMap((f) => (f === null ? [] : [keptKey(f)]));
     return {
       counts: v.counts !== null && typeof v.counts === 'object' ? v.counts : {},
       form: form !== null && form.kind !== 'undo' ? form : null,
-      undo: v.undo ?? (form !== null && form.kind === 'undo' ? form : null),
-      kept: v.kept !== null && typeof v.kept === 'object' ? v.kept : {},
+      undo,
+      kept: v.kept !== null && typeof v.kept === 'object' ? Object.fromEntries(Object.entries(v.kept).filter(([k]) => !copies.includes(k))) : {},
     };
   } catch {
     return EMPTY_DRAFT;

@@ -347,9 +347,9 @@ export function ItemPicker({ i, items, value, search, bad = false, onSearch, onP
 }
 
 /** S19 "Large quantity — sure?" in the staff dialog; it names the item (S1a-15 D-2). */
-export function LargeDialog({ name, qty, max, onCancel, onConfirm }: { name: string; qty: string; max: string; onCancel: () => void; onConfirm: () => void }) {
+export function LargeDialog({ name, qty, max, disabled = false, onCancel, onConfirm }: { name: string; qty: string; max: string; disabled?: boolean; onCancel: () => void; onConfirm: () => void }) {
   return (
-    <FormDialog title={t('inventory.large.title')} onClose={onCancel} error={null} cancel={t('common.cancel')} submit={<SendButton label={t('inventory.large.confirm')} busy={false} running={false} onClick={onConfirm} />}>
+    <FormDialog title={t('inventory.large.title')} onClose={onCancel} error={null} cancel={t('common.cancel')} submit={<SendButton label={t('inventory.large.confirm')} busy={false} running={false} disabled={disabled} onClick={onConfirm} />}>
       <Msg tone="warn" icon="warn" text={fillLine(t('inventory.large.body'), { name, qty, max })} />
     </FormDialog>
   );

@@ -320,6 +320,121 @@ describe('[08 #47] the entry is stored first and settled once (S1b-6 – S1b-8a)
     expect(card()).toBeNull();
   });
 
+  it('[08 #47; S1b-7] the answer comes after the screen was left: saved → the page open now says it and reads the day; not saved → the card stays, "Try again" says why', async () => {
+    for (const [first, person] of [[DONE.receive, BILAL()], [refused(422, 'INVENTORY_ITEM_NOT_TRACKED'), BILAL()], [refused(422, 'INVENTORY_ITEM_NOT_TRACKED'), IMRAN()]] as const) {
+      const h = held();
+      await render({ ...fakeHub().api, receive: () => h.p });
+      await type('receive');
+      press('Save');
+      const hub = fakeHub({ receive: [refused(422, 'INVENTORY_ITEM_NOT_TRACKED')] });
+      await restart(hub.api, person);
+      expect(card()).toContain('Not confirmed yet');
+      const reads = hub.sent('day').length;
+      await h.answer(first);
+      if (first.ok) {
+        expect([card(), settled()]).toEqual([null, 'Saved: Receive · Beef 2 kg']);
+        expect(hub.sent('day').length).toBe(reads + 1);
+      } else {
+        expect(card()).toContain('Not confirmed yet');
+        press('Try again');
+        await flush();
+        expect(card()).toBeNull();
+        expect(m!.text()).toContain('This item is not counted daily here');
+      }
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
+  });
+
+  it('[08 #47; S1b-6] a late answer of an earlier "Try again" does not open the form a second time', async () => {
+    const h = held();
+    const hub = fakeHub({ receive: [refused(422, 'INVENTORY_ITEM_NOT_TRACKED'), DONE.receive] });
+    let n = 0;
+    const api = { ...hub.api, receive: (p: never, id: string) => ((n += 1) === 1 ? Promise.resolve(lost as never) : n === 2 ? h.p : hub.api.receive(p, id)) };
+    await render(api);
+    await save('receive');
+    press('Try again');
+    await restart(api);
+    press('Try again');
+    await flush();
+    press('Save', '.inv-form');
+    await flush();
+    expect($('.inv-form')).toBeNull();
+    await h.answer(refused(422, 'INVENTORY_ITEM_NOT_TRACKED'));
+    expect($('.inv-form')).toBeNull();
+    press('Receive');
+    await flush();
+    expect(field('qty.0')).toBeNull();
+  });
+
+  it('[08 #47; S1b-7, S1b-9; S19] "Yes" of a large quantity waits for the open day as Save does', async () => {
+    const h = held();
+    let reads = 0;
+    const hub = fakeHub({ receive: [refused(422, 'INVENTORY_LARGE_QUANTITY', { stock_item_id: 'BEEF', qty_stock_units: 2_000, max_seen: 100 }), DONE.receive] });
+    await render({ ...hub.api, day: () => ((reads += 1) <= 2 ? Promise.resolve(ok(dayView())) : h.p) });
+    await type('receive');
+    press('Save');
+    await flush();
+    expect(btn('Yes, save it')!.disabled).toBe(true);
+    await h.answer(ok(dayView()));
+    press('Yes, save it');
+    await flush();
+    expect(hub.ids('receive')).toHaveLength(2);
+  });
+
+  it('[08 #47; S1a-4, S1b-7] a refused form comes back beside another one kept for the same action: neither is dropped', async () => {
+    const hub = fakeHub({ receive: [lost, refused(422, 'INVENTORY_ITEM_NOT_TRACKED')] });
+    const api = { ...hub.api, ...days(() => nextDay(), { [DAY_ID]: () => counted(), [NEXT]: () => nextDay() }) };
+    await render(api);
+    await type('receive');
+    setValue(field('qty.0'), '7');
+    press('Inventory', '.inv-bar');
+    press("Count last night's day (9 Dec)");
+    await flush();
+    await save('receive');
+    press('Back to today');
+    await flush();
+    press('Try again');
+    await flush();
+    expect(field('qty.0')!.value).toBe('2');
+    press('Cancel');
+    press('Receive');
+    await flush();
+    expect(field('qty.0')!.value).toBe('7');
+  });
+
+  it('[08 #47; S1b-8] a close of an earlier day settled from the card, that day not readable: one line says it, the shown day\'s page does not', async () => {
+    for (const [answer, text] of [[refused(409, 'INVENTORY_COUNT_MISSING', { stock_item_ids: ['PAYE'] }), 'It was not saved'], [ok({}), 'Saved: Close sheet']] as const) {
+      window.localStorage.setItem('pos.inventory.entry.B1', JSON.stringify({ command_id: 'C1', cmd: 'close', payload: { business_day_id: DAY_ID }, day: { id: DAY_ID, date: '2026-12-09' }, open: null, staff_id: 'S-BILAL', name: 'Bilal', at: NOW, items: [], draft: { key: 'k', form: null, counts: {}, before: {} }, tries: 0 }));
+      const hub = fakeHub();
+      await render({ ...hub.api, day: (id) => Promise.resolve(id === DAY_ID ? (lost as never) : ok(nextDay())) }, BILAL({ api: { command: () => Promise.resolve(answer), query: () => Promise.resolve(lost) } }));
+      press('Try again');
+      await flush();
+      expect(settled()).toContain(text);
+      expect($('.inv__closemsg')).toBeNull();
+      expect($('.inv__count')).not.toBeNull();
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
+  });
+
+  it('[08 #47; S1b-8] sent from last night\'s page, refused for another person: the form waits on the entry\'s own day, where its person comes in', async () => {
+    const hub = fakeHub({ receive: [lost, refused(422, 'INVENTORY_ITEM_NOT_TRACKED')] });
+    const api = { ...hub.api, ...days(() => nextDay(), { [DAY_ID]: () => counted(), [NEXT]: () => nextDay() }) };
+    await render(api);
+    press("Count last night's day (9 Dec)");
+    await flush();
+    await save('receive');
+    await restart(api, IMRAN());
+    press('Try again');
+    await flush();
+    await restart(api);
+    expect($('.inv-bar h1')!.textContent).toBe('Receive');
+    expect(field('qty.0')!.value).toBe('2');
+  });
+
   it('[08 #47; S1b-6; S1b-12] the leftover pair keeps its own ids and is off while an entry waits', async () => {
     const at = `pos.inventory.draft.B1.${DAY_ID}.S-BILAL.close`;
     const waste = { stage: 'cooked', business_day_id: DAY_ID, stock_item_id: 'PAYE-COOKED', unit_name: 'piece', qty_num: 4, qty_den: 1, reason: 'spoiled' };
@@ -583,6 +698,15 @@ describe('[08 #49] a lost count is never sent again (S1b-11)', () => {
     expect(field('count.BEEF')!.value).toBe('7');
   });
 
+  it('[08 #49; S1b-8a] "Checked" on a count empties the sent numbers: an old one is never saved again as a new count', async () => {
+    await loseCount([refused(403, 'PERMISSION_DENIED'), ok(dayView()), refused(403, 'PERMISSION_DENIED'), ok(dayView())]);
+    press('Check');
+    await flush();
+    press('Checked');
+    await flush();
+    expect([storedEntry(), field('count.BEEF')!.value]).toEqual([null, '']);
+  });
+
   it('[08 #49; §3.3] 25 counts, the first group lost: the second is not sent, its numbers stay typed', async () => {
     const base = dayView().a_items[1]!;
     const items = Array.from({ length: 25 }, (_, i) => ({ ...base, stock_item_id: `I${i}`, name: `I${i}`, count: null, moves_after_count: false }));
@@ -598,6 +722,23 @@ describe('[08 #49] a lost count is never sent again (S1b-11)', () => {
     press('Check');
     await flush();
     expect([field('count.I0')!.value, field('count.I19')!.value, field('count.I20')!.value]).toEqual(['', '', '1']);
+  });
+
+  it('[08 #49; S1b-6] signed out while the first group is sent: the second group is not sent, under nobody\'s name', async () => {
+    const base = dayView().a_items[1]!;
+    const items = Array.from({ length: 25 }, (_, i) => ({ ...base, stock_item_id: `I${i}`, name: `I${i}`, count: null, moves_after_count: false }));
+    const h = held();
+    let sent = 0;
+    const api = { ...fakeHub({ day: [ok(dayView({ a_items: items, cooked_items: [] }))] }).api, count: () => ((sent += 1), h.p) };
+    await render(api);
+    for (const it of items) setValue(field(`count.${it.stock_item_id}`), '1');
+    m!.click($('.inv__save'));
+    m!.unmount();
+    m = null;
+    await h.answer(ok({ business_day_id: DAY_ID, entries: [] }));
+    expect([sent, storedEntry()]).toEqual([1, null]);
+    await render(api);
+    expect([field('count.I0')!.value, field('count.I20')!.value]).toEqual(['', '1']);
   });
 });
 
