@@ -39,7 +39,7 @@ function Line({ e, offset }: { e: Pick<Entry, 'cmd' | 'items' | 'name' | 'at' | 
   return (
     <p className="inv-un__w">
       {t(TITLE[e.cmd])} · <bdi>{what}</bdi>
-      {rest > 0 && ` ${fill(t('inventory.entry.more'), { n: String(rest) })}`} · <bdi>{e.name}</bdi> · <bdi>{timeText(e.at, offset)}</bdi>
+      {rest > 0 && ` ${fill(t('inventory.entry.more'), { n: String(rest) })}`} · <bdi>{e.name}</bdi> · <bdi className="inv-un__at">{timeText(e.at, offset)}</bdi>
     </p>
   );
 }

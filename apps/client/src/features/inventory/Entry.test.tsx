@@ -116,6 +116,7 @@ describe('[08 #47] the entry is stored first and settled once (S1b-6 – S1b-8a)
       expect($('.inv-form')).toBeNull();
       expect(card()).toContain('Not confirmed yet');
       expect(card()).toContain('· Bilal · 10:10 PM');
+      expect($('.inv-un__at')?.textContent).toBe('10:10 PM'); // QA P2-09: kept on one line (inventory-kit.test.ts)
       expect(card()).toContain('Do not enter it again, here or on another tablet.');
       expect(card()).toContain('as the hub has it:');
       press(TITLE[kind]);
