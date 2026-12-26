@@ -40,12 +40,13 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 ## QA (fixer fills)
 
 - **KIT READY** 2026-12-26. Round 1 of Chrome QA is running.
-- Commit under test: `55cc4dcd7` (`gate` and `lane-e2e` green). The tenth batch below goes under test when both are green on this push.
-- **Bugs, class A.** Open: P1-35, P1-36, both fixed in this push (tenth batch):
+- Commit under test: `d03e2bb29` (`gate` and `lane-e2e` green). P1-37 below goes under test when both are green on this push; then Chrome QA does the last full round.
+- **Bugs, class A.** Open: P1-35 and P1-36 (tenth batch, on the QA hub, waiting for Chrome QA's re-check), P1-37 (fixed in this push):
   - P1-35 MINOR: a second "Save counts" with the same bad number brings its box into view again (S1a-8, #38).
   - P1-36 MINOR, a side effect of the P1-34 fix: a count refused because the sheet was closed on another device says so where Save was, and the rows show the hub's counts (S1a-7, S1a-8, S14, #38).
+  - P1-37 MINOR: Urdu words typed in a box lost the top of their letters. The boxes for words have room for Nastaliq now; on the Urdu screen they are 62 px high instead of 56 (S1a-14, #42).
 - Class A, closed by Chrome QA: P1-02, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-13, P1-14, P1-15, P1-16, P1-17, P1-18, P1-19, P1-20, P1-21, P1-22, P1-23, P1-24, P1-25, P1-26, P1-27, P1-28, P1-29, P1-30, P1-31, P1-32, P1-33, P1-34.
-- **Class B (owner decisions).** Open: none. Answered: D-1 to D-7, see "Owner's decisions" below; in the kit too, in the owner's words. All seven are built (S1a-15, #44): D-1, D-3, D-4, D-6 on the QA hub (ninth batch); D-2, D-5, D-7 in this push.
+- **Class B (owner decisions).** Open: none. Answered: D-1 to D-7, see "Owner's decisions" below; in the kit too, in the owner's words. All seven are built (S1a-15, #44): D-1, D-3, D-4, D-6 passed by Chrome QA on `55cc4dcd7`; D-2, D-5, D-7 on the QA hub, waiting for its check.
 - **Class C (setup).** Closed: P1-01 (the kit's size page), P1-12 (the kit can lose the next reply or the next request of a device, `http://localhost:3099/`). Closed too: P1-03, the hub's and cloud's clock stood still while the laptop slept; the kit now restarts both after a wake (not yet seen with a real sleep).
 
 ### The kit
