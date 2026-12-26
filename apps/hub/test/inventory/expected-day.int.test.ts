@@ -44,7 +44,7 @@ describe('[08 #46; S1b-5] expected_open_day_id', () => {
     expect(entries()).toBe(2);
     // the same command again after the day changed: its stored result, nothing new
     const again = await send(m, 'e-same', { expected_open_day_id: monday });
-    expect([again.status, again.data]).toEqual([200, first.data]);
+    expect([again.status, again.result]).toEqual([200, first.result]);
     expect(entries()).toBe(2);
 
     await closeSheetDay(kit);
