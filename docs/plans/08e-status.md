@@ -31,11 +31,19 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 ## QA (fixer fills)
 
-- **KIT READY** 2026-12-26. Round 1 of Chrome QA can start.
-- Tested commit: `cda44c293` (product code = `ec803943b`). `gate` and `lane-e2e` green on it.
-- Bugs open / closed, class A: 0 / 0
-- Class B (owner decisions), open and answered in the owner's words: none
-- Class C (setup): none open
+- **KIT READY** 2026-12-26. Round 1 of Chrome QA is running.
+- Commit under test: `cda44c293` (product code = `ec803943b`); the fixes below go under test when `gate` and `lane-e2e` are green on this push.
+- **Bugs, class A.** Fixed in this push, not yet re-verified by Chrome QA:
+  - P1-02 BLOCKER: the Inventory pages did not scroll (S1a-3, S1a-7). One scroll box inside the fixed staff shell; the e2e now turns the wheel on every page, size and language.
+  - P1-04 MAJOR: a bad number marks its own box and names the item, on Receive, Transfer in, Waste, the Undo correction and the leftover prompt (S1a-8).
+  - P1-05 MINOR: one ring on the focused search box.
+  - P1-06 MINOR: the error line goes when the box it is about changes (S1a-8).
+  - P1-07 MAJOR: Save without a reason says "Pick a reason" and marks the reasons (S1a-8).
+- Class A, open for the next push: P1-08 MAJOR, the Quantity box is cut in Undo, "Enter the correct amount", of a waste.
+- Class A, closed: none yet.
+- **Class B (owner decisions).** Open: D-1, a quantity typed with a comma ("1,000") is refused while a price with a comma is taken. Answered: none.
+- **Class C (setup).** Closed: P1-01, the kit's size page (`http://localhost:3099/size`). To re-verify: P1-03, the hub's and cloud's clock stood still while the laptop slept; the kit now restarts both after a wake (not yet seen with a real sleep).
+- **For the lead, outside Phase 1** (from P1-03): the hub's clock is its boot time plus a monotonic clock (`apps/hub/src/lib/clock.ts`), so on a hub PC that goes to sleep every entry afterwards is timed too early by the length of the sleep, until the hub restarts.
 
 ### The kit
 
@@ -52,6 +60,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | `http://localhost:4000/owner/` | Owner app |
 | `http://localhost:3099/` | cut one device from the network |
 
+- `http://localhost:3099/size` shows any device in a frame of exactly 1280 x 800, 800 x 1280 or 390 x 844 (08e-loop §3.1).
 - Commands, also as buttons under Actions: `~/pos-qa-kit-08e/kit.sh` `hub-stop`, `hub-start`, `next-day` (close the day first, then Start day), `reset` (about 10 s, back to the seeded start), `restart`; `build <sha>` puts another commit under test. After a reset open each device link again.
 - People: Hamza (manager), Bilal (receive / waste / count, no manager role), Usman (none of the rights), Arif (owner).
 - Data, all through the owner API and hub commands: 34 stock items (31 "Count daily"), 2 stock items to buy with no price, 15 recipes for two kinds of restaurant. 24 Dec closed with its sheet; 25 Dec closed with no sheet (Yoghurt and Lemons not counted, Tomatoes received after the count); today open. The numbers the 25 Dec sheet must show are under "Seeded data" in the kit.
