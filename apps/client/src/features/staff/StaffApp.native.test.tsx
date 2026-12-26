@@ -113,6 +113,8 @@ const of = (n: FakeNative, name: string) => n.calls.filter(([c]) => c === name).
 interface HubOpts {
   roster?: () => Response;
   staffBuild?: string | null;
+  /** what `GET /queries/session` says of the device; default DEVICE_BLOCK */
+  device?: () => object;
   /** POST /auth/logout; default 200 at once */
   logout?: () => Promise<Response>;
 }
@@ -131,7 +133,7 @@ function hub(o: HubOpts = {}) {
       case 'POST /auth/pin':
         return reply(200, { data: { session_token: 'SESS-1', session_id: 'X1', staff_id: 'S-IMRAN', display_name: 'Imran', role_ids: [], idle_ttl_ms: 600_000 } });
       case 'GET /queries/session':
-        return reply(200, { data: { permissions: {}, device: DEVICE_BLOCK } });
+        return reply(200, { data: { permissions: {}, device: o.device?.() ?? DEVICE_BLOCK } });
       case 'GET /queries/alerts-inbox':
         return reply(200, { data: { alerts: [] }, meta: { next_cursor: null } });
       case 'GET /queries/branch-config':
@@ -250,7 +252,8 @@ describe('[05b test 1, D-2] no alert-mode socket inside the app', () => {
 describe('[05b test 5, M-21, N-1] setSession and setDeviceContext', () => {
   it('page load, sign-in (with the device block), device_profile push, needs_context, sign-out', async () => {
     const n = fakeNative();
-    render(n);
+    let device: object = DEVICE_BLOCK;
+    render(n, hub({ device: () => device }));
     await flush();
     expect(of(n, 'setSession')).toEqual([{ signed_in: false }]);
     expect(of(n, 'setDeviceContext')).toEqual([]); // no profile known yet on a first load
@@ -260,7 +263,10 @@ describe('[05b test 5, M-21, N-1] setSession and setDeviceContext', () => {
     // the 05a device_profile push: listed, no point (after the first frame's session re-read)
     sockets[0]!.frame({ type: 'catch_up', as_of_seq: 0, state: {} });
     await flush(4);
-    sockets[0]!.frame({ type: 'device_profile', screens: ['dine_in'], access: 'listed', point_id: null });
+    // ⚠️ Changed by 08 v1.4.5 S1b-1: the push also re-reads the session, which has the new profile too
+    const profile = { screens: ['dine_in'], access: 'listed', point_id: null };
+    device = { ...DEVICE_BLOCK, ...profile };
+    sockets[0]!.frame({ type: 'device_profile', ...profile });
     await flush();
     expect(of(n, 'setDeviceContext').at(-1)).toEqual({ always_on: false, language: 'en', lock_task: false });
     // :alerts restarted → both again
