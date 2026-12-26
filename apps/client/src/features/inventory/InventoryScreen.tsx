@@ -650,6 +650,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       tries: 0,
     };
     setEntryMsg(null);
+    setMsg(null); // S1a-8 (QA P2-11): it speaks of the send before
     setFirstId(e.command_id);
     saveEntry(branchId, e);
     if (x.form !== undefined) {

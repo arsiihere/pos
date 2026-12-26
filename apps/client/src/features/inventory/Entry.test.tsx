@@ -243,6 +243,18 @@ describe('[08 #47] the entry is stored first and settled once (S1b-6 – S1b-8a)
     }
   });
 
+  it('[08 #47; S1b-8; S1a-8] a new send takes the "Saved" of the one before away: never under "Not confirmed yet" (QA P2-11)', async () => {
+    await render(fakeHub({ waste: [DONE.waste], reverse: [lost] }).api);
+    await save('waste');
+    expect($$('.inv__msg').map((x) => x.textContent)).toEqual(['Saved']);
+    m!.click($('.inv__undo'));
+    setValue(field('undo-note'), 'wrong');
+    press('Undo', '.inv-dlg');
+    await flush();
+    expect(card()).toContain('Not confirmed yet');
+    expect($$('.inv__msg').map((x) => x.textContent)).toEqual([]);
+  });
+
   it('[08 #47] two equal deliveries, the first answer lost: the second cannot be sent until the first is settled; then both exist', async () => {
     const hub = fakeHub({ receive: [lost, DONE.receive, DONE.receive] });
     await render(hub.api);
