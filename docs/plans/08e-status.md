@@ -33,16 +33,15 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 - **KIT READY** 2026-12-26. Round 1 of Chrome QA is running.
 - Commit under test: `dd540e9c0` (`gate` and `lane-e2e` green). The sixth batch below goes under test when both are green on this push.
-- **Bugs, class A.** Fifth batch, on the QA hub, waiting for Chrome QA's re-check:
-  - P1-24 MAJOR: a dialog's buttons hold their words on a phone, in Urdu too (S1a-14).
-  - P1-25 MINOR: a refusal over a prepared item offers the recount only (Dp-4), names only what is still at fault and goes with it; a stored leftover pair says "Saved" (S1a-8).
-- Class A, sixth batch, fixed in this push:
+- **Bugs, class A.** Sixth batch, fixed in this push:
   - P1-27 MINOR: one piece reads "1 piece" everywhere (S1a-6).
   - P1-26 MINOR, by the lead's answer below: a day that opens while none is shown is read once, so "Start the day first" goes by itself (S1a-9, S1a-2, #39).
   - P1-28 MINOR: a four-digit count is whole on a 360 px phone too (S1a-7, S1a-14).
+  - P1-30 MINOR: a button with two lines of words has room above and below (S1a-14).
+  - P1-31 MINOR: "Saved" of a count goes with the next change in a count row, or when Close sheet opens (S1a-7, S1a-8).
 - **For the lead: P1-29 MINOR, not built.** A receive's reply is lost, the entry shows in Today's entries, the person undoes it there while the form is still open, then presses Save again: the hub gives the stored answer of the same `command_id`, the page says "Saved", but nothing is in the stock. S1a-9 says the retry is the same command, and the replies carry no `event_id`, so the screen cannot tell that the undone entry was this form's. Proposal, client only: an Undo that succeeds while a form of the same kind (receive, transfer in, waste) waits for an answer drops that form's kept command, and the form then says "The first save may have gone through. Saving now makes a second entry." That stays true if another entry was undone. Add it to S1a-9 and #39?
-- Class A, closed by Chrome QA: P1-02, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-13, P1-14, P1-15, P1-16, P1-17, P1-18, P1-19, P1-20, P1-21, P1-22, P1-23.
-- **Class B (owner decisions).** Open: D-1, a quantity typed with a comma ("1,000") is refused while a price with a comma is taken. D-2, "Large quantity — sure?" does not name the item. D-3, must a waste with the reason "Other" have a note (S11 says it needs one, AD-22 allows blank). D-4, may past sheets open before the next day is started. D-5, should the "Used = …" line on the sheet name transfer in. Answered: none.
+- Class A, closed by Chrome QA: P1-02, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-13, P1-14, P1-15, P1-16, P1-17, P1-18, P1-19, P1-20, P1-21, P1-22, P1-23, P1-24, P1-25.
+- **Class B (owner decisions).** Open: D-1, a quantity typed with a comma ("1,000") is refused while a price with a comma is taken. D-2, "Large quantity — sure?" does not name the item. D-3, must a waste with the reason "Other" have a note (S11 says it needs one, AD-22 allows blank). D-4, may past sheets open before the next day is started. D-5, should the "Used = …" line on the sheet name transfer in. D-6, a part of a piece (2.5) is rounded by the hub (S3) without a word: refuse it, ask first, or leave it. Answered: none.
 - **Class C (setup).** Closed: P1-01 (the kit's size page), P1-12 (the kit can lose the next reply or the next request of a device, `http://localhost:3099/`). To re-verify: P1-03, the hub's and cloud's clock stood still while the laptop slept; the kit now restarts both after a wake (not yet seen with a real sleep).
 
 ### The kit
