@@ -371,6 +371,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     el?.scrollIntoView?.({ block: 'center' });
     el?.focus();
   }, [focusItem, closePage]);
+  // S1a-8 (QA P1-19): "Saved" is seen: a line at the page's top comes into view when it is said
+  const topText = msg !== null && msg.at === 'top' ? msg : null;
+  useEffect(() => {
+    if (topText !== null) document.querySelector('.inv .inv__top')?.scrollIntoView?.({ block: 'center' });
+  }, [topText]);
   // S1a-8 (QA P1-15, P1-17): the box a refused Save marked comes into view, clear of the buttons (its scroll margin: the CSS)
   const refusedAt = formMsgNow !== null && formMsgNow.at !== null ? formMsgNow : null;
   useEffect(() => {
@@ -484,7 +489,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       const d = r.error.details;
       const id = String(d['stock_item_id']);
       setLarge({ stock_item_id: id, qty_stock_units: Number(d['qty_stock_units']), max_seen: Number(d['max_seen']), retry: () => again(id) });
-    } else if (!(r.error.kind === 'network' && r.error.aborted === true)) onError(errorText(r.error), r.error.kind === 'network');
+    } else if (!(r.error.kind === 'network' && r.error.aborted === true)) {
+      onError(errorText(r.error), r.error.kind === 'network');
+      // S1a-9 (QA P1-14): the hub may have stored it → one day read, so its entry shows; it decides nothing
+      if (r.error.kind === 'network') void read(undefined, true);
+    }
     return null;
   }
 
@@ -586,14 +595,18 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       const chunk = entries.slice(i, i + CHUNK).map((e) => (confirm.has(e.stock_item_id) ? { ...e, confirm_large: true as const } : e));
       const rest = entries.slice(i);
       const payload: RecordCountRequest = { business_day_id: dayIdNow, entries: chunk };
+      let unanswered = false;
       const res = await send(
         'count',
         payload,
         (id) => api.count(payload, id),
         (id) => void sendCounts(rest, new Set([...confirm, id]), typedThen),
-        (text) => setMsg({ text, error: true, at: 'count' }),
+        (text, lost) => {
+          unanswered = lost;
+          setMsg({ text, error: true, at: 'count' });
+        },
       );
-      if (res === null) return void read();
+      if (res === null) return unanswered ? undefined : void read(); // S1a-9: `send` has read it once
       const sent = new Set(chunk.map((e) => e.stock_item_id));
       for (const e of chunk) if (e.qty !== null) rememberUnit(shell.device.id, e.stock_item_id, e.qty.unit_name);
       // S1a-7: a number changed while its save ran stays typed
@@ -604,12 +617,12 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     void read();
   }
 
-  const setCount = (id: string, unit: string, patch: Partial<CountDraft>) => {
+  const setCount = (id: string, unit: string, patch: Partial<CountDraft>, was = false) => {
     if (badRow === id) {
       setBadRow(null);
       setMsg(null);
     }
-    setDraft((d) => ({ ...d, counts: { ...d.counts, [id]: { ...(d.counts[id] ?? { text: '', unit, estimated: false }), ...patch } } }));
+    setDraft((d) => ({ ...d, counts: { ...d.counts, [id]: { ...(d.counts[id] ?? { text: '', unit, estimated: was }), ...patch } } }));
   };
   const everyItem = [...v.a_items, ...v.cooked_items];
   const typed = everyItem.filter((x) => (draft.counts[x.stock_item_id]?.text ?? '').trim() !== '').length;
@@ -625,7 +638,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     const saved = isCounted(x) ? x.count : null;
     const qty = saved === null ? '' : qtyText(saved.qty_stock_units!, x.stock_unit);
     const open = figsOf.has(id);
-    const shown = c === undefined ? saved?.is_estimated === true : c.estimated;
+    const wasEstimated = saved?.is_estimated === true;
+    const shown = c === undefined ? wasEstimated : c.estimated;
+    // S1a-7 (QA P1-20): the tick belongs to a count; changed alone it is not saved, and the old number is no new count
+    const retype = saved !== null && !isTyped && shown !== wasEstimated;
     return (
       <li key={id} className={`inv-cr${canCount ? '' : ' is-read'}`} data-item={id}>
         <button
@@ -644,9 +660,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           <Ico name="down" />
         </button>
         <div className="inv-cr__by">
-          <span className={`inv__counted${saved === null && !isTyped ? ' is-open' : ''}`}>
+          <span className={`inv__counted${(saved === null && !isTyped) || retype ? ' is-open' : ''}`}>
             {isTyped ? (
               t('inventory.count.typed')
+            ) : retype ? (
+              t('inventory.count.retype')
             ) : saved === null ? (
               t('inventory.not_counted')
             ) : (
@@ -674,10 +692,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
               aria-invalid={badRow === id || undefined}
               placeholder={qty}
               value={text}
-              onChange={(e) => setCount(id, unit, { text: e.target.value })}
+              onChange={(e) => setCount(id, unit, { text: e.target.value, ...(e.target.value === '' && saved !== null && { estimated: wasEstimated }) })}
             />
             {units !== null ? (
-              <select className="inp inv-cr__u" name={`count-unit.${id}`} aria-label={`${t('inventory.f.unit')}: ${x.name}`} value={unit} onChange={(e) => setCount(id, unit, { unit: e.target.value })}>
+              <select className="inp inv-cr__u" name={`count-unit.${id}`} aria-label={`${t('inventory.f.unit')}: ${x.name}`} value={unit} onChange={(e) => setCount(id, unit, { unit: e.target.value }, wasEstimated)}>
                 {units.map((u) => (
                   <option key={u} value={u}>
                     {unitLabel(u)}
@@ -753,7 +771,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       )}
     </section>
   );
-  const topMsg = msg !== null && msg.at === 'top' && <StateLine tone={msg.error ? 'danger' : 'ok'} text={msg.text} />;
+  const topMsg = msg !== null && msg.at === 'top' && <StateLine className="inv__top" tone={msg.error ? 'danger' : 'ok'} text={msg.text} />;
 
   const form = draft.form;
   const undo = draft.undo;
@@ -766,8 +784,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       {t(`inventory.action.${kind}`)}
     </button>
   );
+  // a key each: React would else keep one Page for both, scrolled where the form was (QA P1-19)
   const main = (
     <Page
+      key="inventory"
       title={t('inventory.title')}
       busy={busy}
       {...(away && v.day_state === 'closed' ? { onBack: home, backLabel: t('inventory.back_today') } : {})}
@@ -863,7 +883,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     </Page>
   );
   const formPage = form !== null && (
-    <Page title={t(`inventory.action.${form.kind}` as MessageKey)} onBack={() => leaveForm(true)} busy={busy} right={v.day_state === 'open' ? <span>{fill(t('inventory.day_open'), { date: day })}</span> : undefined}>
+    <Page key={form.kind} title={t(`inventory.action.${form.kind}` as MessageKey)} onBack={() => leaveForm(true)} busy={busy} right={v.day_state === 'open' ? <span>{fill(t('inventory.day_open'), { date: day })}</span> : undefined}>
       <div className="inv-pg">
         <section className="inv-card inv-form">
           <Fields busy={busy}>

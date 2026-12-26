@@ -3758,6 +3758,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.count.help_title': 'گننے سے پہلے', // not in strings-table.md; Urdu to confirm
   'inventory.count.help_zero': 'کچھ نہیں بچا؟ 0 لکھیں، خالی نہ چھوڑیں', // not in strings-table.md; Urdu to confirm
   'inventory.count.help_guess': 'اندازہ لگایا؟ اندازہ پر نشان لگائیں', // not in strings-table.md; Urdu to confirm
+  'inventory.count.retype': 'بدلنے کے لیے عدد دوبارہ لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.count.typed': 'لکھا ہے، محفوظ نہیں', // not in strings-table.md; Urdu to confirm
   'inventory.count.bad_number': '{name}: عدد درج کریں', // not in strings-table.md; Urdu to confirm
   'inventory.entries.day': 'اندراج · {date}', // not in strings-table.md; Urdu to confirm

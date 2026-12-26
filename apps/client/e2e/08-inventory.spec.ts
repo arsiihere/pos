@@ -360,6 +360,40 @@ test('[08e #42; S1a-4; QA P1-17] the box in use stands clear of the buttons that
   await page.setViewportSize(SIZES.tablet);
 });
 
+test('[08e #42; S1a-3, S1a-8; QA P1-19] back from a form Inventory starts at its top, and "Saved" is seen: after Save, Cancel and an Undo', async () => {
+  const bar = page.locator('.inv-bar');
+  const saved = page.locator('.inv__msg', { hasText: tr('en', 'inventory.saved') });
+  const down = async () => {
+    const v = page.viewportSize()!;
+    await page.mouse.move(v.width / 2, v.height * 0.6);
+    await page.mouse.wheel(0, 20_000);
+    await expect(bar).not.toBeInViewport();
+  };
+  await page.setViewportSize(SIZES.tablet);
+  await open('en');
+  await page.setViewportSize(SIZES.phone);
+  for (const end of ['cancel', 'save'] as const) {
+    await button('inventory.action.receive').click();
+    for (const [i, [text, name]] of ([['beef', 'Beef mince'], ['ghe', 'Ghee'], ['egg', 'Eggs']] as const).entries()) {
+      await pick(i, text, name);
+      await page.locator(`[name="qty.${i}"]`).fill('1');
+    }
+    await down();
+    await (end === 'save' ? page.locator('.inv-ft__s') : page.locator('.inv-ft__c')).click();
+    await expect(page.locator('.inv__count')).toBeVisible();
+    await expect(bar, `${end}: the head`).toBeInViewport({ ratio: 0.95 });
+    if (end === 'save') await expect(saved, 'Saved after a receive').toBeInViewport({ ratio: 0.95 });
+  }
+  // take it back from the end of the page: "Saved" again, and the later checks count on the entries before it
+  await down();
+  await page.locator('.inv__entry .inv__undo').first().click();
+  await page.locator('.inv-dlg [name="undo-note"]').fill('a test entry');
+  await page.locator('.inv-dlg .btn--primary').click();
+  await expect(page.locator('.inv-dlg')).toHaveCount(0);
+  await expect(saved, 'Saved after an undo').toBeInViewport({ ratio: 0.95 });
+  await page.setViewportSize(SIZES.tablet);
+});
+
 test('[08e #42; S1a-4, S1a-8] with the phone\'s keyboard up one tap on Save or Cancel works: the tabs that come back do not take it', async () => {
   await page.setViewportSize(SIZES.tablet);
   await open('en');

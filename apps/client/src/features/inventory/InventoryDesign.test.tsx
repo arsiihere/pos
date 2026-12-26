@@ -439,6 +439,63 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     expect(ids[1]).toBe(ids[0]); // the same form: the same command
   });
 
+  it('[08e #39; S1a-9, S1a-2; QA P1-14] a lost reply → exactly one more day read: the stored entry is listed; form, text and command_id stay; that read failing too → no further read', async () => {
+    const entry = { ...dayView().my_entries[0]!, event_id: 'E-NEW', summary: 'Beef 300 g', type: 'WasteRecorded' as const };
+    const after = dayView({ my_entries: [...dayView().my_entries, entry as never] });
+    for (const second of [ok(after), lost]) {
+      const hub = fakeHub({ day: [ok(dayView()), second], waste: [lost, ok({ waste_id: 'W', qty_stock_units: 300, unit_cost: null })] });
+      await render(hub.api);
+      press('Waste');
+      pick(0, 'BEEF');
+      setValue(field('qty.0'), '0.3');
+      press('Spoiled');
+      press('Save');
+      await flush();
+      await flush();
+      expect(hub.sent('day')).toHaveLength(2);
+      expect(m!.container.textContent!.includes('Beef 300 g')).toBe(second !== lost);
+      expect(field('qty.0')!.value).toBe('0.3');
+      expect($('.inv-ft .inv__msg')!.textContent).toContain('may not have gone through');
+      press('Save');
+      await flush();
+      const ids = hub.calls.filter((c) => c.m === 'waste').map((c) => c.id);
+      expect(ids[1]).toBe(ids[0]);
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
+    // the count too: one read, not one for the loss and one for the refusal
+    const hub = fakeHub({ count: [lost] });
+    await render(hub.api);
+    setValue(field('count.BEEF'), '2');
+    m!.click($('.inv__save'));
+    await flush();
+    await flush();
+    expect(hub.sent('day')).toHaveLength(2);
+    expect(field('count.BEEF')!.value).toBe('2');
+  });
+
+  it('[08e #38; S1a-7; QA P1-20] Estimated changed on a saved count without a number: the row says it is not saved and what to do', async () => {
+    const view = dayView();
+    const a = view.a_items.map((x) => (x.stock_item_id === 'BEEF' ? { ...x, count: { qty_stock_units: 3100, is_estimated: true, counted_by_name: 'Hamza', counted_at: 0 } } : x));
+    await render(fakeHub({ day: [ok(dayView({ a_items: a as never }))] }).api);
+    const state = () => $('[data-item="BEEF"] .inv__counted')!.textContent;
+    const tick = () => $('[data-item="BEEF"] .inv-tog')!;
+    expect(state()).toContain('saved by Hamza');
+    m!.click(tick());
+    expect(state()).toBe('Type the number again to change this');
+    expect(off('.inv__save')).toBe(true);
+    m!.click(tick());
+    expect(state()).toContain('saved by Hamza');
+    // another unit alone is no change of the tick; a number typed and taken away again neither
+    setValue(field('count-unit.BEEF'), 'g');
+    expect(tick().getAttribute('aria-checked')).toBe('true');
+    setValue(field('count.BEEF'), '3');
+    setValue(field('count.BEEF'), '');
+    expect(tick().getAttribute('aria-checked')).toBe('true');
+    expect(state()).toContain('saved by Hamza');
+  });
+
   it('[08e #39; S1a-9] the day is read once more on `reconnect`, never when `readsOk` changes', async () => {
     const hub = fakeHub();
     await render(hub.api, shell(KEEPER, { readsOk: false }));

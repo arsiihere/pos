@@ -63,11 +63,15 @@ export function Page({ title, onBack, backLabel = t('inventory.title'), busy = f
     if (!busy) onBack?.();
   };
   const layer = onBack !== undefined;
+  // every page starts at its top, Inventory after a form too (S1a-3, QA P1-19)
+  useEffect(() => {
+    // braces: Chrome's scrollIntoView returns a promise, which React would take for the effect's cleanup
+    ref.current?.scrollIntoView?.({ block: 'start' });
+  }, []);
   useEffect(() => {
     if (!layer) return;
-    // a page opened by a tap starts at its top, with its title said
+    // a page opened by a tap has its title said
     head.current?.focus({ preventScroll: true });
-    ref.current?.scrollIntoView?.({ block: 'start' });
     // the capture phase: a dialog or menu over this page is still in the document when its own Escape closes it
     const onKey = (e: KeyboardEvent) => {
       const layers = document.querySelectorAll(BACK_LAYER);

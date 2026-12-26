@@ -6273,6 +6273,7 @@ export const en = {
   'inventory.count.help_title': 'Before you count',
   'inventory.count.help_zero': 'Nothing left? Type 0, do not leave it empty',
   'inventory.count.help_guess': 'Guessed? Tick Estimated',
+  'inventory.count.retype': 'Type the number again to change this',
   'inventory.count.typed': 'typed, not saved',
   'inventory.count.bad_number': '{name}: enter a number',
   'inventory.entries.day': 'Entries · {date}',
