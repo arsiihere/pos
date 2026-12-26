@@ -133,6 +133,13 @@ async function layout(what: string, foot?: string): Promise<void> {
         const w = words.getBoundingClientRect();
         const r = el.getBoundingClientRect();
         if (w.width > 0 && getComputedStyle(el).clipPath === 'none' && (w.left < r.left - 0.5 || w.right > r.right + 0.5)) out.push(`runs out of its button: ${el.textContent}, ${Math.round(w.width)} of ${Math.round(r.width)} px`);
+        // QA P1-30: two lines have room above and below
+        const text = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+        const own = document.createRange();
+        if (text !== undefined) own.selectNode(text);
+        const lines = text === undefined ? 0 : new Set([...own.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.bottom))).size;
+        const spare = r.height - lines * parseFloat(getComputedStyle(el).lineHeight);
+        if (el.matches('.btn, .inv-sbtn') && lines > 1 && spare < 12) out.push(`two lines touch the border of ${el.textContent}: ${Math.round(spare)} px to spare`);
       }
       // QA P1-15, P1-16: no word is broken over two lines
       const words = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -595,6 +602,13 @@ test('[08e #42] the next day: Close last night\'s sheet, the missing items are n
   page = s.page;
   await open('en');
   await everywhere('home-nextday', async () => {});
+  // QA P1-30: on a small phone the Close button's Urdu words take two lines
+  await open('ur');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await layout('home-nextday 360 ur');
+  await shot('home-nextday-360-ur');
+  await page.setViewportSize(SIZES.tablet);
+  await open('en');
   // QA P1-02: a page opened from the bottom of the list starts at its own top
   await page.mouse.move(400, 600);
   await page.mouse.wheel(0, 20_000);

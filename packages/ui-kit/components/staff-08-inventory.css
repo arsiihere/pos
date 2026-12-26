@@ -41,6 +41,8 @@
 .inv-info { margin: 0; padding: 12px 16px; border-radius: 14px; background: var(--info-bg); color: var(--info-ink); font-size: 15px; line-height: 1.45; }
 .inv-warn { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: 14px; background: var(--warn-bg); color: var(--warn-ink); line-height: 1.45; }
 .inv-sbtn { flex: none; min-height: 48px; padding: 0 14px; border: 1.5px solid var(--control-edge); border-radius: 12px; background: var(--surface-raised); color: var(--ink); font-weight: 700; font-size: 15px; }
+/* a button whose words take two lines grows, with room above and below (QA P1-30) */
+.inv :is(.btn, .inv-sbtn), .inv-dlg .inv-sbtn { padding-block: 8px; }
 .inv-sbtn:disabled { opacity: 0.45; }
 .inv__lastnight { align-self: flex-start; margin-top: 8px; }
 .inv-link { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0; border: 0; background: none; color: var(--accent-ink); font-weight: 700; font-size: 16px; }

@@ -512,6 +512,26 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     expect(line()).toBeNull();
   });
 
+  it('[08e #38; S1a-7, S1a-8; QA P1-31] "Saved" of a count goes with the next change in a count row, and does not come along to Close sheet and back', async () => {
+    const view = dayView({ day_state: 'closed' });
+    await render(fakeHub({ day: [ok(view)] }).api, shell(MANAGER));
+    const save = async () => {
+      setValue(field('count.BEEF'), '2');
+      m!.click($('.inv__save'));
+      await flush();
+      expect($('.inv__savebar .inv__msg')?.textContent).toBe('Saved');
+    };
+    await save();
+    setValue(field('count.BEEF'), '3');
+    expect($('.inv__savebar .inv__msg')).toBeNull();
+    await save();
+    m!.click($('.inv__closeopen'));
+    await flush();
+    press('Inventory', '.inv-bar');
+    await flush();
+    expect($('.inv__savebar .inv__msg')).toBeNull();
+  });
+
   it('[08e #38; S1a-7; QA P1-20] Estimated changed on a saved count without a number: the row says it is not saved and what to do', async () => {
     const view = dayView();
     const a = view.a_items.map((x) => (x.stock_item_id === 'BEEF' ? { ...x, count: { qty_stock_units: 3100, is_estimated: true, counted_by_name: 'Hamza', counted_at: 0 } } : x));

@@ -642,11 +642,12 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     void read();
   }
 
+  const notSaved = (x: typeof msg) => (x !== null && x.at === 'count' && !x.error ? null : x);
   const setCount = (id: string, unit: string, patch: Partial<CountDraft>, was = false) => {
     if (badRow === id) {
       setBadRow(null);
       setMsg(null);
-    }
+    } else setMsg(notSaved); // S1a-8 (QA P1-31): "Saved" speaks of what is on the screen
     setDraft((d) => ({ ...d, counts: { ...d.counts, [id]: { ...(d.counts[id] ?? { text: '', unit, estimated: was }), ...patch } } }));
   };
   const everyItem = [...v.a_items, ...v.cooked_items];
@@ -958,7 +959,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           view={v}
           inventory={api}
           page={form !== null ? 'hidden' : closePage}
-          onPage={setClosePage}
+          onPage={(p) => (setClosePage(p), setMsg(notSaved))}
           onHome={home}
           onChanged={() => void read()}
           onOpenDay={openDay}
