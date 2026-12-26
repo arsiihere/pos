@@ -2,12 +2,21 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 1 (S-1a), tested commit `7e5dc49f6`** (the commit after it changes only this file). The lead's review passed on 2026-12-27. Next: the two PRs, lane → `module-02b-tk` → `main`.
+**State: LEAD WRITING. Phase 2 (S-1b), spec and pictures.** The design is not approved yet and no code is written. The fixer and QA wait (step 0 of their prompts). Phase 1 is DONE and on `main`.
 
 | Phase | State |
 |---|---|
-| 1. S-1a screen design | READY FOR MERGE |
-| 2 – 10 | not started |
+| 1. S-1a screen design | DONE, on `main` |
+| 2. S-1b safe entry | in progress: spec review, pictures |
+| 3 – 10 | not started |
+
+## Phase 2: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY | round 1 fixed (1 BLOCKER, 11 MAJOR, 8 MINOR); round 2 next | `docs/specs/08_Inventory_Costing_Spec_v1.4.5.md` Part D §8.4, 05a v1.0.16, 01b v1.23 |
+| 1a | Pictures approved by the owner | waiting | — |
+| 2 – 6 | build, CI, QA, review, merge | — | |
 
 ## Phase 1: DONE list
 
@@ -18,7 +27,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | CI green (`gate`, `lane-e2e`), `08-` in `SET` | done | `ec803943b`: `gate` run 51858988292, `lane-e2e` run 51858988283; `08-inventory.spec.ts` 6 of 6 in the log |
 | 4 | Chrome QA clean | done | `7e5dc49f6`: 37 of 37 bugs closed, D-1 to D-7 answered, built and passed, last full round clean (27 December, 00:05) |
 | 5 | Lead review | done | see "Lead's review" below |
-| 6 | Merged to `main` | — | |
+| 6 | Merged to `main` | done | PR #738 (`96faf8d71`), PR #739 (`28cfb898f`), all checks green |
 
 ## Log
 
