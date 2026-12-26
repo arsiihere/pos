@@ -327,6 +327,7 @@ describe('[08 #47] the entry is stored first and settled once (S1b-6 – S1b-8a)
     await flush();
     expect(card()).toContain('Look in the list');
     expect(card()).toContain('These are the receipts of 9 Dec:');
+    expect($$('.inv-un__l li b > bdi[dir="ltr"]').map((x) => x.textContent)).toEqual(['Paye 18.5 kg', 'Beef 2 kg']); // picture 8d (QA P2-15): name, then figure, in Urdu too
     expect($$('.inv-un__l li').map((x) => x.textContent)).toEqual(['Paye 18.5 kg · Bilal', 'Beef 2 kg · Imran']); // QA P2-02: with their people, one's own too
     expect(card()).toContain('If it is in the list, it is saved. If not, enter it again.');
     expect(btn('Try again')).toBeDefined();

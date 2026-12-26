@@ -7,8 +7,8 @@ import { timeText } from '../alerts/labels';
 import type { FormDay } from './draft';
 import { entryDay, isLastNight, isMove, type Advice, type Entry, type Refused } from './entry';
 import { useShell } from '../staff/shell/hooks';
-import { Summary, useCanSend } from './parts';
-import { entryParts, isolated, qtyText } from './qty';
+import { useCanSend } from './parts';
+import { entryParts, isolated, itemsText, itemText, qtyText } from './qty';
 
 // 08 v1.4.5 §8.4 S1b-8, S1b-8a, S1b-10, S1b-11: the cards on top of every Inventory page, to the approved pictures
 // docs/design/08e/phase-2/.
@@ -35,10 +35,10 @@ const TITLE: Record<Entry['cmd'], MessageKey> = {
 function Line({ e, offset }: { e: Pick<Entry, 'cmd' | 'items' | 'name' | 'at' | 'day'>; offset: number }) {
   const shown = e.cmd === 'count' ? 2 : 1;
   const rest = e.items.length - shown;
-  const what = e.cmd === 'close' ? shortDate(e.day.date) : e.items.slice(0, shown).map((x) => `${x.name}${e.cmd === 'count' || x.qty === '' ? '' : ` ${x.qty}`}`).join(', ');
+  const what = e.cmd === 'close' ? shortDate(e.day.date) : e.items.slice(0, shown).map((x) => itemText(x.name, e.cmd === 'count' ? '' : x.qty)).join(', ');
   return (
     <p className="inv-un__w">
-      {t(TITLE[e.cmd])} · <bdi>{what}</bdi>
+      {t(TITLE[e.cmd])} · <bdi dir={e.cmd === 'close' ? undefined : 'ltr'}>{what}</bdi>
       {rest > 0 && ` ${fill(t('inventory.entry.more'), { n: String(rest) })}`} · <bdi>{e.name}</bdi> · <bdi className="inv-un__at">{timeText(e.at, offset)}</bdi>
     </p>
   );
@@ -46,7 +46,7 @@ function Line({ e, offset }: { e: Pick<Entry, 'cmd' | 'items' | 'name' | 'at' | 
 
 /** the entry's line as one text, for "Saved: …" */
 export function lineText(e: Pick<Entry, 'cmd' | 'items' | 'name' | 'day'>): string {
-  const what = e.cmd === 'close' ? shortDate(e.day.date) : e.items.map((x) => isolated(`${x.name}${x.qty === '' ? '' : ` ${x.qty}`}`)).join(', ');
+  const what = e.cmd === 'close' ? shortDate(e.day.date) : e.items.map((x) => itemText(x.name, x.qty)).join(', ');
   return `${t(TITLE[e.cmd])} · ${what}`;
 }
 
@@ -102,7 +102,7 @@ function Look({ e, view, advice }: { e: Entry; view: InventoryDayResponse; advic
             return (
               <li key={x.event_id}>
                 <b>
-                  <Summary text={p.text} names={names} />
+                  <bdi dir="ltr">{itemsText(p.text, names)}</bdi>
                 </b>
                 {e.cmd === 'reverse' && ` · ${t(ENTRY_LABEL[x.type] ?? 'inventory.count')}`} · <bdi>{p.who ?? me}</bdi>
               </li>
