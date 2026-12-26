@@ -126,6 +126,14 @@ async function layout(what: string, foot?: string): Promise<void> {
         if (s.clipPath === 'none' && s.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) out.push(`cut: ${el.textContent}`);
         if (el.scrollWidth > el.clientWidth + 2 && s.display !== 'inline' && s.clipPath === 'none' && el.clientWidth > 0) out.push(`wider than its box: ${el.className} ${el.textContent?.slice(0, 40)}`);
       }
+      // QA P1-24: a button's words stay inside it, on both sides
+      for (const el of root.querySelectorAll<HTMLElement>('button')) {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        const w = words.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        if (w.width > 0 && getComputedStyle(el).clipPath === 'none' && (w.left < r.left - 0.5 || w.right > r.right + 0.5)) out.push(`runs out of its button: ${el.textContent}, ${Math.round(w.width)} of ${Math.round(r.width)} px`);
+      }
       // QA P1-15, P1-16: no word is broken over two lines
       const words = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let n = words.nextNode(); n !== null; n = words.nextNode()) {
@@ -598,6 +606,22 @@ test('[08e #42] the next day: Close last night\'s sheet, the missing items are n
     await page.locator('.inv__closeopen').click();
     await expect(page.locator('.inv__closebtn')).toBeVisible();
   });
+  // QA P1-24: the leftover dialog too
+  for (const lang of ['en', 'ur'] as const) {
+    for (const [size, v] of Object.entries(SIZES)) {
+      await page.setViewportSize(SIZES.tablet);
+      await open(lang);
+      await page.locator('.inv__closeopen').click();
+      await page.locator('.inv__leftover button').first().click();
+      await page.setViewportSize(v);
+      await expect(page.locator('.inv-dlg')).toContainText(tr(lang, 'inventory.leftover.help'));
+      await layout(`leftover ${size} ${lang}`, '.inv-dlg .acts .btn--primary');
+      await shot(`leftover-${size}-${lang}`);
+      await page.locator('.inv-dlg').getByRole('button', { name: tr(lang, 'common.cancel'), exact: true }).click();
+    }
+  }
+  await page.setViewportSize(SIZES.tablet);
+  await open('en');
   await page.locator('.inv__closeopen').click();
   await page.locator('.inv__closebtn').click();
   await expect(page.locator('.inv__closed')).toBeVisible();

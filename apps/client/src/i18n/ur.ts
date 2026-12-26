@@ -3675,6 +3675,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.close.action': 'شیٹ بند کریں', // not in strings-table.md; Urdu to confirm
   'inventory.close.closed': 'شیٹ بند ہو گئی', // not in strings-table.md; Urdu to confirm
   'inventory.close.err.count_missing': 'پہلے انہیں گنیں: {names}', // not in strings-table.md; Urdu to confirm
+  'inventory.close.err.recount_only': 'گنتی کے بعد درج: {names} — دوبارہ گنیں', // not in strings-table.md; Urdu to confirm
   'inventory.close.err.moves_after_count': 'گنتی کے بعد درج: {names} — دوبارہ گنیں، یا دوبارہ گنے بغیر بند کریں', // not in strings-table.md; Urdu to confirm
   'inventory.close.err.not_closed': 'پہلے کاروباری دن بند کریں', // not in strings-table.md; Urdu to confirm
   'inventory.close.err.has_sheet': 'اس دن کی شیٹ پہلے سے بند ہے', // not in strings-table.md; Urdu to confirm

@@ -176,6 +176,37 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
     expect(close.ids('close')[0]).not.toBe(close.ids('close')[1]); // a new payload is a new command
   });
 
+  it('[08e #38; S1a-8; Dp-4; QA P1-25] a refusal over a prepared item offers the recount only, names what is left, and goes with its fault', async () => {
+    const close = fakeCloseHub({ close: [refused(409, 'INVENTORY_MOVES_AFTER_COUNT', { stock_item_ids: ['PAYE-COOKED'] }), refused(409, 'INVENTORY_MOVES_AFTER_COUNT', { stock_item_ids: ['BEEF', 'PAYE-COOKED'] })] });
+    const inv = fakeHub().api;
+    const shell = IMRAN();
+    const cooked = dayView().cooked_items[0]!;
+    const show = async (beef: boolean, paye: boolean) => {
+      const view = closedDay({ a_items: closedDay().a_items.map((a) => ({ ...a, moves_after_count: a.stock_item_id === 'BEEF' && beef })), cooked_items: [{ ...cooked, moves_after_count: paye }] });
+      if (m === null) return void (await render(view, close.api, inv, shell));
+      m.render(
+        <ShellContext.Provider value={shell}>
+          <Host view={view} close={close.api} inventory={inv} onChanged={() => {}} onOpenDay={() => {}} />
+        </ShellContext.Provider>,
+      );
+      await flush();
+    };
+    await show(false, true);
+    press('Close sheet');
+    await flush();
+    expect(textOf('.inv__closemsg')).toBe('Entered after the count: PAYE-COOKED — recount');
+    await show(true, true);
+    press('Close sheet');
+    await flush();
+    expect(textOf('.inv__closemsg')).toBe('Entered after the count: Beef, PAYE-COOKED — recount, or close without a recount');
+    // one of the two counted again: only the other is named; then the line goes
+    await show(false, true);
+    expect(textOf('.inv__closemsg')).toBe('Entered after the count: PAYE-COOKED — recount');
+    await show(false, false);
+    expect(textOf('.inv__closemsg')).toBeNull();
+    expect(m!.text()).not.toContain('Entered after the count');
+  });
+
   it('[08d #35; S14] refusals: counts missing by name; day not closed; has a sheet; a later sheet; G-11 no day', async () => {
     const close = fakeCloseHub({
       close: [
@@ -400,6 +431,10 @@ describe('[08d #35; Dp-4] the cooked-leftover prompt: waste + recount on D, one 
     ]);
     expect(changed).toBe(1);
     expect(field('leftover-qty')).toBeNull();
+    // S1a-8 (QA P1-25): the pair is stored → "Saved", until the next action
+    expect(textOf('.inv__leftsaved')).toBe('Saved');
+    press('Leftover thrown away', $('[data-leftover="PAYE-COOKED"]'));
+    expect(textOf('.inv__leftsaved')).toBeNull();
   });
 
   it('[08d #35; Dp-4; §6] the recount\'s reply lost: the retry re-sends the same waste and count (same ids, the frozen recount), even after the day shows the new count', async () => {

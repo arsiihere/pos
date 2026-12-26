@@ -299,7 +299,9 @@ export function CloseSection({
   const canSend = useCanSend();
 
   const [result, setResult] = useState<CloseDailySheetResult | null>(null);
-  const [closeMsg, setCloseMsg] = useState<string | null>(null);
+  // S1a-8 (QA P1-25): a refusal over named items (`of`) stands while the day still has that fault
+  const [closeMsg, setCloseMsg] = useState<{ text: string; of?: { fault: 'after' | 'missing'; ids: readonly string[] } } | null>(null);
+  const [leftoverSaved, setLeftoverSaved] = useState(false);
   const [leftoverMsg, setLeftoverText] = useState<string | null>(null);
   // S1a-8 (QA P1-06): the box the line is about; changing it takes the line away
   const [leftoverAt, setLeftoverAt] = useState<'qty' | 'reason' | null>(null);
@@ -319,6 +321,23 @@ export function CloseSection({
   const readAgain = useRef<(() => void) | null>(null);
   const live = shell.live as typeof shell.live | undefined;
   useEffect(() => (page === 'list' ? live?.subscribe((m) => m.kind === 'reconnect' && readAgain.current?.()) : undefined), [live, page]);
+
+  // the day read again: only the items still at fault are named, none left → the line and the offer go
+  useEffect(() => {
+    const items = [...v.a_items, ...v.cooked_items];
+    const still = (fault: 'after' | 'missing', ids: readonly string[]) =>
+      ids.filter((id) => items.some((x) => x.stock_item_id === id && (fault === 'after' ? x.moves_after_count : x.count === null || x.count.qty_stock_units === null)));
+    setCloseMsg((c) => {
+      if (c?.of === undefined) return c;
+      const ids = still(c.of.fault, c.of.ids);
+      return ids.length === 0 ? null : { ...c, of: { ...c.of, ids } };
+    });
+    setRefused((r) => (r.ids.length === 0 ? r : { ...r, ids: still('after', r.ids) }));
+  }, [v]);
+  // "Saved" is seen: the prompt closed over the page, wherever that was scrolled
+  useEffect(() => {
+    if (leftoverSaved) document.querySelector('.inv .inv__leftsaved')?.scrollIntoView?.({ block: 'center' });
+  }, [leftoverSaved]);
 
   if (!canClose && !canList) return null;
 
@@ -361,15 +380,20 @@ export function CloseSection({
   }
   const aborted = (e: HubError) => e.kind === 'network' && e.aborted === true;
 
+  // Dp-4: a prepared item cannot be confirmed, so without a raw item among them only the recount is offered
+  const afterText = (ids: unknown): string =>
+    fill(t(Array.isArray(ids) && ids.some((x) => v.a_items.some((a) => a.stock_item_id === x)) ? 'inventory.close.err.moves_after_count' : 'inventory.close.err.recount_only'), { names: namesOf(ids) });
+  const missingText = (ids: unknown): string => fill(t('inventory.close.err.count_missing'), { names: namesOf(ids) });
+
   /** §6.7 / §6.9 / §9 refusals by name; G-11: no day at all → a clear line */
   function closeErrorText(e: HubError): string {
     if (e.kind !== 'api') return errorText(e);
     const d = e.details;
     switch (e.code) {
       case 'INVENTORY_COUNT_MISSING':
-        return fill(t('inventory.close.err.count_missing'), { names: namesOf(d['stock_item_ids']) });
+        return missingText(d['stock_item_ids']);
       case 'INVENTORY_MOVES_AFTER_COUNT':
-        return fill(t('inventory.close.err.moves_after_count'), { names: namesOf(d['stock_item_ids']) });
+        return afterText(d['stock_item_ids']);
       case 'INVENTORY_DAY_NOT_ALLOWED':
         if (d['reason'] === 'not_closed') return t('inventory.close.err.not_closed');
         if (d['reason'] === 'has_sheet') return t('inventory.close.err.has_sheet');
@@ -397,6 +421,7 @@ export function CloseSection({
 
   async function submitClose(): Promise<void> {
     setCloseMsg(null);
+    setLeftoverSaved(false);
     // Dp-7: the day and the S14 confirm only — no `supersedes`, no `note`
     const p: CloseDailySheetPayload = offerConfirm && draft.confirmAfter ? { business_day_id: dayId, confirm_moves_after_count: true } : { business_day_id: dayId };
     const r = await send(`close:${JSON.stringify(p)}`, (id) => api.close(p, id));
@@ -415,7 +440,12 @@ export function CloseSection({
       const ids = r.error.details['stock_item_ids'];
       setRefused({ day: dayId, ids: Array.isArray(ids) ? ids.map(String) : [] });
     }
-    if (!aborted(r.error)) setCloseMsg(closeErrorText(r.error));
+    if (!aborted(r.error)) {
+      const code = r.error.kind === 'api' ? r.error.code : null;
+      const ids = r.error.kind === 'api' ? r.error.details['stock_item_ids'] : null;
+      const fault = code === 'INVENTORY_MOVES_AFTER_COUNT' ? 'after' : code === 'INVENTORY_COUNT_MISSING' ? 'missing' : null;
+      setCloseMsg({ text: closeErrorText(r.error), ...(fault !== null && Array.isArray(ids) && { of: { fault, ids: ids.map(String) } }) });
+    }
     // Dp-7: the day has a sheet now (or a later day has one): read the day again, so Close goes away
     if (r.error.kind === 'api' && r.error.code === 'INVENTORY_DAY_NOT_ALLOWED' && (r.error.details['reason'] === 'has_sheet' || r.error.details['reason'] === 'later_sheet')) onChanged();
   }
@@ -427,6 +457,7 @@ export function CloseSection({
   /** S1a-4: the item's kept prompt, else a new one; while a sent waste / recount pair is unfinished, only that one */
   function openLeftover(id: string): void {
     setLeftoverMsg(null);
+    setLeftoverSaved(false);
     setDraft((d) => {
       const unfinished = Object.values(d.kept).find((f) => f.sent !== null);
       return { ...d, leftover: unfinished ?? d.kept[id] ?? { stock_item_id: id, qty: '', reason: null, note: '', sent: null } };
@@ -516,6 +547,7 @@ export function CloseSection({
     setLeftoverMsg(null);
     setCancelWarn(false);
     setLeftover(null);
+    setLeftoverSaved(true);
     onChanged();
   }
 
@@ -684,7 +716,8 @@ export function CloseSection({
               ))}
             </section>
           )}
-          {closeMsg !== null && <StateLine tone="danger" className="inv__closemsg" text={closeMsg} />}
+          {leftoverSaved && <StateLine tone="ok" className="inv__leftsaved" text={t('inventory.saved')} />}
+          {closeMsg !== null && <StateLine tone="danger" className="inv__closemsg" text={closeMsg.of === undefined ? closeMsg.text : closeMsg.of.fault === 'after' ? afterText(closeMsg.of.ids) : missingText(closeMsg.of.ids)} />}
           {!canSend && !lostOf('close') && <HubAway />}
           {closable ? (
             <SendButton className="btn--lg inv__closebtn" label={t('inventory.close.action')} busy={busy} running={busyAt === 'close'} lost={lostOf('close')} onClick={() => void submitClose()} />

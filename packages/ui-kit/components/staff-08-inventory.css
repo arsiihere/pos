@@ -283,6 +283,8 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
 .inv-dlg .inv-rr__x { grid-column: 3; justify-self: end; width: 48px; }
 .inv-dlg .inv-rr__pcs { grid-column: 1 / 3; }
 .inv-dlg .btn { min-height: 56px; }
+/* words too long for a button take a second line inside it (QA P1-24) */
+.inv-dlg .acts > .btn { min-width: 0; padding-inline: 12px; white-space: normal; text-align: center; }
 
 /* Waste has one item: its labels are always above the boxes */
 .inv-form .inv-fs > .inv-rr { align-items: end; }

@@ -6189,6 +6189,7 @@ export const en = {
   'inventory.close.action': 'Close sheet',
   'inventory.close.closed': 'Sheet closed',
   'inventory.close.err.count_missing': 'Count these first: {names}',
+  'inventory.close.err.recount_only': 'Entered after the count: {names} — recount',
   'inventory.close.err.moves_after_count': 'Entered after the count: {names} — recount, or close without a recount',
   'inventory.close.err.not_closed': 'Close the business day first',
   'inventory.close.err.has_sheet': 'This day already has a sheet',
