@@ -18,6 +18,17 @@ import * as ui from './helpers/dine-ui';
 
 type Lang = 'en' | 'ur';
 const SIZES = { tablet: { width: 1280, height: 800 }, portrait: { width: 800, height: 1280 }, phone: { width: 390, height: 844 } } as const;
+/** the window at a size, once the screen has taken that size's form: the shell and an open dialog turn (phone, bottom sheet) in a render after the window does */
+async function sizeTo(size: { width: number; height: number }): Promise<void> {
+  await page.setViewportSize(size);
+  await page.waitForFunction(() => {
+    const phone = matchMedia('(max-width: 760px)').matches;
+    const sheet = phone || matchMedia('(orientation: portrait)').matches;
+    const shell = document.querySelector('.pu.staff');
+    const dialog = document.querySelector('.inv-dlg')?.closest('.scrim') ?? null;
+    return (shell === null || shell.classList.contains('phone') === phone) && (dialog === null || dialog.classList.contains('scrim--sheet') === sheet);
+  });
+}
 const NAMES: Record<string, string> = { [SX.beef]: 'Beef mince', [SX.ghee]: 'Ghee', [SX.paye]: 'Chicken whole', [SX.anday]: 'Eggs', [SX.packet]: 'Spice packet', [SX.payeCooked]: 'Kebab mix', [SX.biryani]: 'Rice plate', [SX.rice]: 'Rice' };
 const inventory = (names: Record<string, string> = {}) => {
   const inv = sheetInventory() as { items: { stock_item_id: string; name: string }[]; units: { stock_item_id: string; unit_name: string }[] };
@@ -178,24 +189,24 @@ async function shot(name: string): Promise<void> {
   await page.screenshot({ path: `${dir}/${name}.png`, scale: 'css' });
   // the whole page too: the shell scrolls inside itself, so the window is made tall for the picture
   const size = page.viewportSize()!;
-  await page.setViewportSize({ width: size.width, height: 2400 });
+  await sizeTo({ width: size.width, height: 2400 });
   await page.screenshot({ path: `${dir}/${name}-full.png`, scale: 'css' });
-  await page.setViewportSize(size);
+  await sizeTo(size);
 }
 /** the page at the three sizes in both languages; `go` opens it */
 async function everywhere(name: string, go: (lang: Lang) => Promise<void>, foot?: string): Promise<void> {
   for (const lang of ['en', 'ur'] as const) {
-    await page.setViewportSize(SIZES.tablet);
+    await sizeTo(SIZES.tablet);
     await open(lang);
     await go(lang);
     for (const [size, v] of Object.entries(SIZES)) {
-      await page.setViewportSize(v);
+      await sizeTo(v);
       await layout(`${name} ${size} ${lang}`, foot);
       await wheel(`${name} ${size} ${lang}`);
       await shot(`${name}-${size}-${lang}`);
     }
   }
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
   await open('en');
 }
 
@@ -255,13 +266,13 @@ test('[08e #42] every page at the three sizes, English and Urdu: Count, Receive,
   await count(SX.paye).fill('3.2');
   // QA P1-28: a small phone, and the desktop frame's scroll bar inside 390 px, are narrower: a saved count is whole there too
   for (const lang of ['en', 'ur'] as const) {
-    await page.setViewportSize(SIZES.tablet);
+    await sizeTo(SIZES.tablet);
     await open(lang);
-    await page.setViewportSize({ width: 360, height: 740 });
+    await sizeTo({ width: 360, height: 740 });
     await layout(`count 360 ${lang}`);
     await shot(`count-360-${lang}`);
   }
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
   await everywhere('count', async () => {}, undefined);
   await everywhere(
     'receive',
@@ -295,13 +306,13 @@ test('[08e #42; S1a-14; QA P1-15] Waste with an item picked: a long name whole, 
   const long = 'Chicken thigh boneless skinless frozen family pouch large';
   useInventory(inventory({ [SX.paye]: long }));
   for (const lang of ['en', 'ur'] as const) {
-    await page.setViewportSize(SIZES.tablet);
+    await sizeTo(SIZES.tablet);
     await open(lang);
     await button('inventory.action.waste', lang).click();
     await pick(0, 'thigh', long);
     await page.locator('[name="qty.0"]').fill('12.75');
     for (const [size, v] of Object.entries(SIZES)) {
-      await page.setViewportSize(v);
+      await sizeTo(v);
       const what = `waste picked ${size} ${lang}`;
       await layout(what, '.inv-ft__s');
       const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
@@ -330,7 +341,7 @@ test('[08e #42; S1a-14; QA P1-15] Waste with an item picked: a long name whole, 
         .toBeLessThanOrEqual(0);
       await shot(`waste-reason-${size}-${lang}`);
     }
-    await page.setViewportSize(SIZES.tablet);
+    await sizeTo(SIZES.tablet);
     await button('common.cancel', lang).click();
   }
   useInventory(inventory());
@@ -363,9 +374,9 @@ test('[08e #42; S1a-4; QA P1-17] the box in use stands clear of the buttons that
   };
   const items = [['beef', 'Beef mince'], ['chick', 'Chicken whole'], ['ghe', 'Ghee'], ['egg', 'Eggs']] as const;
   for (const [size, v] of Object.entries(SIZES)) {
-    await page.setViewportSize(SIZES.tablet);
+    await sizeTo(SIZES.tablet);
     await open('en');
-    await page.setViewportSize(v);
+    await sizeTo(v);
     for (const id of [SX.beef, SX.ghee, SX.paye, SX.anday, SX.packet, SX.payeCooked]) await type(`count.${id}`, '1', `count ${size}`);
     for (const id of [SX.beef, SX.ghee, SX.paye, SX.anday, SX.packet, SX.payeCooked]) await count(id).fill('');
     await count(SX.beef).fill('abc');
@@ -399,7 +410,7 @@ test('[08e #42; S1a-4; QA P1-17] the box in use stands clear of the buttons that
     await button('common.cancel').click();
     await expect(page.locator('.inv-form'), `${size}: Cancel closes the form`).toHaveCount(0);
   }
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
 });
 
 test('[08e #42; S1a-3, S1a-8; QA P1-19] back from a form Inventory starts at its top, and "Saved" is seen: after Save, Cancel and an Undo', async () => {
@@ -411,9 +422,9 @@ test('[08e #42; S1a-3, S1a-8; QA P1-19] back from a form Inventory starts at its
     await page.mouse.wheel(0, 20_000);
     await expect(bar).not.toBeInViewport();
   };
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
   await open('en');
-  await page.setViewportSize(SIZES.phone);
+  await sizeTo(SIZES.phone);
   for (const end of ['cancel', 'save'] as const) {
     await button('inventory.action.receive').click();
     for (const [i, [text, name]] of ([['beef', 'Beef mince'], ['ghe', 'Ghee'], ['egg', 'Eggs']] as const).entries()) {
@@ -433,38 +444,38 @@ test('[08e #42; S1a-3, S1a-8; QA P1-19] back from a form Inventory starts at its
   await page.locator('.inv-dlg .btn--primary').click();
   await expect(page.locator('.inv-dlg')).toHaveCount(0);
   await expect(saved, 'Saved after an undo').toBeInViewport({ ratio: 0.95 });
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
 });
 
 test('[08e #42; S1a-4, S1a-8] with the phone\'s keyboard up one tap on Save or Cancel works: the tabs that come back do not take it', async () => {
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
   await open('en');
-  await page.setViewportSize(SIZES.phone);
+  await sizeTo(SIZES.phone);
   /** the keyboard: a text field has the focus and the window is shorter (02b DN-B85) */
   const keyboard = async (box: string) => {
     await page.locator(box).evaluate((x) => (x as HTMLElement).focus());
-    await page.setViewportSize({ width: SIZES.phone.width, height: 520 });
+    await sizeTo({ width: SIZES.phone.width, height: 520 });
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   };
   await button('inventory.action.waste').click();
   await keyboard('[name="search.0"]');
   await page.locator('.inv-ft__s').click();
   await expect(page.locator('.inv-ft .inv__msg')).toBeVisible();
-  await page.setViewportSize(SIZES.phone);
+  await sizeTo(SIZES.phone);
   await keyboard('[name="search.0"]');
   await page.locator('.inv-ft__c').click();
   await expect(page.locator('.inv-form')).toHaveCount(0);
-  await page.setViewportSize(SIZES.phone);
+  await sizeTo(SIZES.phone);
   await count(SX.packet).fill('zz');
   await keyboard(`[name="count.${SX.packet}"]`);
   await page.locator('.inv__save').click();
   await expect(page.locator('.inv__savebar .inv__msg')).toBeVisible();
   await count(SX.packet).fill('');
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
 });
 
 test('[08e #42] the Undo dialog on a short screen (1000 × 528): Save stays in view, with the correction open', async () => {
-  await page.setViewportSize({ width: 1000, height: 528 });
+  await sizeTo({ width: 1000, height: 528 });
   await button('inventory.entries.all', 'en', { n: '6' }).click(); // the counts are the last three entries
   await page.locator('.inv__undo').first().click();
   await layout('undo', '.inv-dlg .acts .btn--primary');
@@ -472,14 +483,14 @@ test('[08e #42] the Undo dialog on a short screen (1000 × 528): Save stays in v
   await layout('undo with the correction', '.inv-dlg .acts .btn--primary');
   await shot('undo-short-en');
   await page.locator('.inv-dlg').getByRole('button', { name: tr('en', 'common.cancel'), exact: true }).click();
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
 });
 
 test('[08e #42; S1a-14; QA P1-08] Undo of a waste, the correct amount: quantity and unit side by side, readable, no sideways scroll', async () => {
   for (const [size, v] of Object.entries(SIZES)) {
-    await page.setViewportSize(SIZES.tablet); // the phone's sign-in is another screen
+    await sizeTo(SIZES.tablet); // the phone's sign-in is another screen
     await open('en');
-    await page.setViewportSize(v);
+    await sizeTo(v);
     await button('inventory.entries.all', 'en', { n: '6' }).click();
     await page.locator('.inv__entry', { hasText: 'Waste' }).first().locator('.inv__undo').click();
     if ((await page.locator('.inv-dlg [name="unit.0"]').count()) === 0) {
@@ -495,15 +506,15 @@ test('[08e #42; S1a-14; QA P1-08] Undo of a waste, the correct amount: quantity 
     await shot(`undo-waste-${size}-en`);
     await page.locator('.inv-dlg').getByRole('button', { name: tr('en', 'common.cancel'), exact: true }).click();
   }
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
 });
 
 test('[08e #42; S1a-3; QA P1-13] a dialog opened from the end of the page covers the whole screen: nothing behind it takes a tap', async () => {
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
   await open('en');
   await button('inventory.entries.all', 'en', { n: '6' }).click(); // the newest three are counts, which have no Undo
   for (const [size, v] of Object.entries(SIZES)) {
-    await page.setViewportSize(v);
+    await sizeTo(v);
     // the browser brings the focused box into view by itself, as it does for a person's tap
     await page.locator('.pu.staff').evaluate((root) => {
       const all = [...root.querySelectorAll<HTMLElement>('.inv button:enabled, .inv input:enabled')];
@@ -520,7 +531,7 @@ test('[08e #42; S1a-3; QA P1-13] a dialog opened from the end of the page covers
     expect(open, size).toEqual({ shell: 0, cover: [0, 0], points: [true, true, true, true, true] });
     await page.locator('.inv-dlg').getByRole('button', { name: tr('en', 'common.cancel'), exact: true }).click();
   }
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
 });
 
 test('[08e #42; S1a-14; QA P1-09] an Urdu item name never turns its number round, in English and Urdu: the entries and the Undo line', async () => {
@@ -553,7 +564,7 @@ test('[08e #42; S1a-14; QA P1-09] an Urdu item name never turns its number round
         },
         [name, number, unit],
       );
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await sizeTo({ width: 1280, height: 800 });
   await open('en');
   await button('inventory.action.receive').click();
   await pick(0, 'beef', 'Beef mince');
@@ -604,10 +615,10 @@ test('[08e #42] the next day: Close last night\'s sheet, the missing items are n
   await everywhere('home-nextday', async () => {});
   // QA P1-30: on a small phone the Close button's Urdu words take two lines
   await open('ur');
-  await page.setViewportSize({ width: 360, height: 740 });
+  await sizeTo({ width: 360, height: 740 });
   await layout('home-nextday 360 ur');
   await shot('home-nextday-360-ur');
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
   await open('en');
   // QA P1-02: a page opened from the bottom of the list starts at its own top
   await page.mouse.move(400, 600);
@@ -632,18 +643,18 @@ test('[08e #42] the next day: Close last night\'s sheet, the missing items are n
   // QA P1-24: the leftover dialog too
   for (const lang of ['en', 'ur'] as const) {
     for (const [size, v] of Object.entries(SIZES)) {
-      await page.setViewportSize(SIZES.tablet);
+      await sizeTo(SIZES.tablet);
       await open(lang);
       await page.locator('.inv__closeopen').click();
       await page.locator('.inv__leftover button').first().click();
-      await page.setViewportSize(v);
+      await sizeTo(v);
       await expect(page.locator('.inv-dlg')).toContainText(tr(lang, 'inventory.leftover.help'));
       await layout(`leftover ${size} ${lang}`, '.inv-dlg .acts .btn--primary');
       await shot(`leftover-${size}-${lang}`);
       await page.locator('.inv-dlg').getByRole('button', { name: tr(lang, 'common.cancel'), exact: true }).click();
     }
   }
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
   await open('en');
   await page.locator('.inv__closeopen').click();
   await page.locator('.inv__closebtn').click();
@@ -675,12 +686,12 @@ test('[08e #42] the second sheet reads as a table and as cards, English and Urdu
   // QA P1-16: the arrow stands beside the row's words, not on a line under them
   await open('ur');
   await page.locator('.inv__showsheets').click();
-  await page.setViewportSize({ width: 360, height: 740 });
+  await sizeTo({ width: 360, height: 740 });
   await expect(page.locator('.inv__sheetbtn').first()).toBeVisible();
   await layout('list 360 ur');
   const row = await page.locator('.inv__sheetbtn').first().evaluate((b) => [b.querySelector(':scope > .ico')!.getBoundingClientRect().bottom, b.querySelector('.inv__summary')!.getBoundingClientRect().bottom]);
   expect(row[0]!, 'the arrow').toBeLessThan(row[1]!);
-  await page.setViewportSize(SIZES.tablet);
+  await sizeTo(SIZES.tablet);
   await everywhere('sheet', async () => {
     await page.locator('.inv__showsheets').click();
     await page.locator('.inv__sheetbtn').first().click();
@@ -690,9 +701,9 @@ test('[08e #42] the second sheet reads as a table and as cards, English and Urdu
     await open(lang);
     await page.locator('.inv__showsheets').click();
     await page.locator('.inv__sheetbtn').first().click();
-    await page.setViewportSize({ width: 360, height: 740 });
+    await sizeTo({ width: 360, height: 740 });
     await expect(page.locator('.inv-sheet')).toBeVisible();
     await layout(`sheet 360 ${lang}`);
-    await page.setViewportSize(SIZES.tablet);
+    await sizeTo(SIZES.tablet);
   }
 });
