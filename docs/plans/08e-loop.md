@@ -34,7 +34,7 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 - **Owner (Arslan):** business decisions only: money rules, policy, legal or tax, anything irreversible. He never relays messages, pastes outputs or types "continue". He starts a session when a phase needs one, and answers Decisions.
 - **Lead (cloud Claude Code session):** spec, attack, plan, build, review, merge. Writes the Chrome QA prompt for each phase.
 - **Fixer (Claude Code in the laptop terminal):** runs the QA kit and hub, takes class A bugs: failing test first, then the fix. Pushes 3 to 5 bugs at a time, waits for green CI, restarts the QA hub, posts "RESTART READY" in the kit.
-- **Chrome QA (Claude in Chrome on the laptop):** tests the real screens against the spec, logs findings in the kit, re-verifies every fix. Asks the owner the open Decisions, in its own chat, and writes his exact words into the kit. Never answers one itself.
+- **Chrome QA (Claude Code in its own laptop terminal, driving the owner's real Chrome; §3.1):** tests the real screens against the spec, logs findings in the kit, re-verifies every fix. Asks the owner the open Decisions, in its own chat, and writes his exact words into the kit. Never answers one itself.
 
 **One writer at a time.** Until the status file says `READY FOR QA`, only the lead pushes code. From then until `READY FOR MERGE`, only the fixer does; the lead pushes specs only.
 
@@ -48,6 +48,19 @@ A phase is **DONE** when all of these are true, each with its proof in the statu
 - **Triage.** A: the spec says X, the screen does Y → fixer. B: owner decision → the kit's Decisions page. C: setup → fixed in the kit, not in product code.
 - A bug that fails re-verification twice goes to the lead for its root cause. It goes to the owner only if a decision is behind it.
 - Offline tests cut the hub in the kit, never the laptop's real network.
+
+### 3.1 How Chrome QA runs (owner, 2026-12-26, every phase)
+
+The owner follows QA from the phone, so QA is a Claude Code session with Remote Control, not the Chrome side panel.
+
+- **Open it:** in `~/qa-08e`, `systemd-inhibit --what=sleep:idle claude --chrome --remote-control "QA 08e"`. The lid stays open, the terminal stays open, and the Chrome window is not minimised. Pushes are switched on once in `/config`.
+- **It only tests:** no product code, no kit code, no commit, no push. It may use the kit's own actions. Testing is by real taps in Chrome, never by scripts, API calls or a headless browser.
+- **Every result is saved in the kit as soon as the scenario is done:** number, size, language, result, commit. If the kit has no place for that, in `~/qa-08e/phase-<n>-results.md`. A new session reads them first and goes on from the first scenario with no result.
+- **Waiting for the fixer:** it looks at the kit in Chrome every 3 minutes (this also keeps the extension awake). It does not end its turn and does not ask the owner to type "continue".
+- **Chrome stops answering:** a new tab, two more tries, then the push "reconnect Chrome". When it is back, on from the last saved scenario. A dead browser or a stopped kit is class C, never a product bug.
+- **Pushes to the owner:** a class B question, a dead browser, QA CLEAN. Nothing else.
+- **It starts with a 2-minute check:** the kit opens, a device opens, one screenshot at the phone size, one line to the owner, then on without waiting.
+- **Sizes: the kit's size page.** A desktop Chrome window does not go below 500 px wide, and a window's size includes Chrome's own bars. So the kit serves, on `localhost`, a page that shows one device's app in a frame of exactly 1280 × 800, 800 × 1280 or 390 × 844, scaled down where the screen is too small. The hub refuses to be framed (CSP `frame-ancestors 'none'`), so the kit's own device proxy changes only that directive, to `http://localhost:*`; the product's header is never changed. Same host, so the frame uses the device's own pairing. Checked by the lead on 2026-12-26 with the 08e build: exact inner sizes, sign-in by taps, live updates. The fixer builds it, as class C.
 
 ## 4. Decisions
 
