@@ -406,9 +406,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   }, [topText]);
   // S1a-8 (QA P1-15, P1-17): the box a refused Save marked comes into view, clear of the buttons (its scroll margin: the CSS)
   const refusedAt = formMsgNow !== null && formMsgNow.at !== null ? formMsgNow : null;
+  // QA P1-35: each refusal of the count is a new line, so the same row comes into view again
+  const refusedCount = badRow !== null && msg !== null && msg.at === 'count' && msg.error ? msg : null;
   useEffect(() => {
-    if (refusedAt !== null || badRow !== null) document.querySelector(':is(.inv-dlg, .inv) :is([aria-invalid="true"], .inv-chips.is-bad)')?.scrollIntoView?.({ block: 'start' });
-  }, [refusedAt, badRow]);
+    if (refusedAt !== null || refusedCount !== null) document.querySelector(':is(.inv-dlg, .inv) :is([aria-invalid="true"], .inv-chips.is-bad)')?.scrollIntoView?.({ block: 'start' });
+  }, [refusedAt, refusedCount]);
 
   /**
    * G-18 (a) / Dp-21: open another day by its id (the hub's `closable_day`: last night's day, still without a sheet);

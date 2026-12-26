@@ -218,6 +218,21 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
     expect(hub.calls.filter((c) => c.m === 'receive')).toEqual([]);
   });
 
+  it('[08e #38; S1a-8; QA P1-35] every refused Save counts brings the marked box into view, the same box again too', async () => {
+    await render(fakeHub().api);
+    setValue(field('count.BEEF'), 'abc');
+    let seen = 0;
+    field('count.BEEF')!.scrollIntoView = () => void (seen += 1);
+    for (const times of [1, 2]) {
+      m!.click($('.inv__save'));
+      await flush();
+      expect(seen).toBe(times);
+    }
+    // typing elsewhere moves nothing
+    setValue(field('count.PAYE'), '2');
+    expect(seen).toBe(2);
+  });
+
   it('[08e #38; S1a-8; QA P1-18] Undo without its reason: the line says what to do and the box is marked, until it is typed', async () => {
     await render(fakeHub().api);
     m!.click($('.inv__undo'));
