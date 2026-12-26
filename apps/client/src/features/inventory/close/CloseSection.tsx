@@ -145,8 +145,23 @@ function FlagTiles({ sum }: { sum: CloseDailySheetResult['flag_summary'] }) {
 /** S1a-11: the coverage percent, rounded down (94.99 → 94: never "95" while more is needed) */
 const wholePct = (bp: number): string => String(Math.floor(bp / 100));
 
+/**
+ * S1a-15 D-7: is there a sheet older than this day's? From the last 14 (newest first): one listed after it → yes; it is
+ * the last of fewer than 14 → no; else not known (null).
+ */
+function olderSheet(sheets: DailySheetsResponse['sheets'] | null, dayId: string): boolean | null {
+  const at = sheets === null ? -1 : sheets.findIndex((x) => x.business_day_id === dayId);
+  if (sheets === null || at < 0) return null;
+  if (at < sheets.length - 1) return true;
+  return sheets.length < LIST_MAX ? false : null;
+}
+
+/** newest first, at most 14 (Dp-9) */
+const lastSheets = (r: DailySheetsResponse): DailySheetsResponse['sheets'] => [...r.sheets].sort((a, b) => (a.business_date < b.business_date ? 1 : a.business_date > b.business_date ? -1 : 0)).slice(0, LIST_MAX);
+
 /** S1a-11: a reason every row carries, once, with what to do */
-function sharedText(r: UnreliableReason, coverageBp: number | null): string {
+function sharedText(r: UnreliableReason, coverageBp: number | null, older: boolean | null): string {
+  if (r === 'baseline') return t(older === null ? 'inventory.shared.baseline_unknown' : older ? 'inventory.shared.baseline_missed' : 'inventory.shared.baseline');
   if (r !== 'coverage') return t(`inventory.shared.${r}` as MessageKey);
   const need = wholePct(UNRELIABLE_BELOW_BP);
   return coverageBp === null ? fill(t('inventory.shared.coverage_unknown'), { need }) : fill(t('inventory.shared.coverage'), { pct: wholePct(coverageBp), need });
@@ -157,7 +172,7 @@ function sharedText(r: UnreliableReason, coverageBp: number | null): string {
  * ⚠️ 08 v1.4.4 S1a-10 / S1a-11: a table on a wide page and cards otherwise, the difference in words beside the flag; the
  * hub's counts on top; a reason every row carries is said once, above the rows; the other figures open under the item.
  */
-function SheetItems({ items, sum, coverageBp, nameOf }: { items: readonly DailySheetItem[]; sum: CloseDailySheetResult['flag_summary'] | null; coverageBp: number | null; nameOf: (id: string) => string }) {
+function SheetItems({ items, sum, coverageBp, older, nameOf }: { items: readonly DailySheetItem[]; sum: CloseDailySheetResult['flag_summary'] | null; coverageBp: number | null; /** an older sheet exists (null = not known) */ older: boolean | null; nameOf: (id: string) => string }) {
   const dash = t('inventory.sheet.none');
   const shared = sharedReasons(items);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(items.slice(0, 1).map((x) => x.stock_item_id)));
@@ -183,7 +198,7 @@ function SheetItems({ items, sum, coverageBp, nameOf }: { items: readonly DailyS
             <b>{t('inventory.shared.title')}</b>
             {shared.map((r) => (
               <span key={r} className="inv__sharedline" data-shared={r}>
-                {sharedText(r, coverageBp)}
+                {sharedText(r, coverageBp, older)}
               </span>
             ))}
           </span>
@@ -321,6 +336,8 @@ export function CloseSection({
   const busy = busyAt !== null || otherBusy;
   // S1a-11: the sheet just closed as the detail query gives it (`coverage_bp` is not in the close reply)
   const [closedDetail, setClosedDetail] = useState<DailySheetResponse | null>(null);
+  // S1a-15 D-7: the last sheets, read once after a close whose every row has no opening
+  const [closedList, setClosedList] = useState<DailySheetsResponse['sheets'] | null>(null);
   const [list, setList] = useState<ListState>({ status: 'hidden' });
   const [detail, setDetail] = useState<DailySheetResponse | null>(null);
   const [sheetsMsg, setSheetsMsg] = useState<string | null>(null);
@@ -437,10 +454,9 @@ export function CloseSection({
       setDraft((d) => ({ ...d, confirmAfter: false }));
       onPage('sheet');
       onChanged();
-      if (sharedReasons(r.data.items).includes('coverage')) {
-        const d = await api.sheet(r.data.business_day_id);
-        if (d.ok) setClosedDetail(d.data);
-      }
+      const shared = sharedReasons(r.data.items);
+      if (shared.includes('coverage')) void api.sheet(r.data.business_day_id).then((d) => d.ok && setClosedDetail(d.data));
+      if (shared.includes('baseline')) void api.sheets().then((l) => l.ok && setClosedList(lastSheets(l.data)));
       return;
     }
     if (r.error.kind === 'api' && r.error.code === 'INVENTORY_MOVES_AFTER_COUNT') {
@@ -591,10 +607,7 @@ export function CloseSection({
     setDetail(null);
     setList({ status: 'loading' });
     const r = await api.sheets();
-    if (r.ok) {
-      const sheets = [...r.data.sheets].sort((a, b) => (a.business_date < b.business_date ? 1 : a.business_date > b.business_date ? -1 : 0)).slice(0, LIST_MAX);
-      return setList({ status: 'ready', sheets });
-    }
+    if (r.ok) return setList({ status: 'ready', sheets: lastSheets(r.data) });
     setList({ status: 'hidden' });
     readFailed(r.error, () => void showList());
   }
@@ -628,6 +641,7 @@ export function CloseSection({
     setCloseMsg(null);
     setResult(null);
     setClosedDetail(null);
+    setClosedList(null);
     if (id === null || (await onOpenDay(id))) onPage('close');
   }
 
@@ -747,7 +761,7 @@ export function CloseSection({
   const sheetView = result !== null && (
     <Page title={fill(t('inventory.sheets.page'), { date: day })} onBack={onHome} className="inv__closed" right={<span>{closedBy === null ? t('inventory.close.closed') : headName(closedBy)}</span>}>
       <div className="inv-pg inv-pg--one">
-        <SheetItems items={result.items} sum={result.flag_summary} coverageBp={closedBy === null ? null : closedBy.sheet.coverage_bp} nameOf={nameOf} />
+        <SheetItems items={result.items} sum={result.flag_summary} coverageBp={closedBy === null ? null : closedBy.sheet.coverage_bp} older={olderSheet(closedList, result.business_day_id)} nameOf={nameOf} />
       </div>
     </Page>
   );
@@ -793,7 +807,7 @@ export function CloseSection({
       right={<span className="inv__sheetday">{headName(detail)}</span>}
     >
       <div className="inv-pg inv-pg--one">
-        <SheetItems items={detail.sheet.items} sum={list.status === 'ready' ? (list.sheets.find((x) => x.business_day_id === detail.sheet.business_day_id)?.flag_summary ?? null) : null} coverageBp={detail.sheet.coverage_bp} nameOf={nameOf} />
+        <SheetItems items={detail.sheet.items} sum={list.status === 'ready' ? (list.sheets.find((x) => x.business_day_id === detail.sheet.business_day_id)?.flag_summary ?? null) : null} coverageBp={detail.sheet.coverage_bp} older={olderSheet(list.status === 'ready' ? list.sheets : null, detail.sheet.business_day_id)} nameOf={nameOf} />
       </div>
     </Page>
   );
@@ -855,6 +869,7 @@ export function CloseSection({
       )}
       {large !== null && (
         <LargeDialog
+          name={nameOf(large.stock_item_id)}
           qty={qtyText(large.qty_stock_units, unitOf(large.stock_item_id))}
           max={qtyText(large.max_seen, unitOf(large.stock_item_id))}
           onCancel={() => setLarge(null)}

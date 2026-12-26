@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { t, type MessageKey } from '../../i18n';
-import { fill } from '../../i18n/en';
 import { CloseX, Dialog, Ico, Msg } from '../alerts/ui';
 import { BACK_LAYER } from '../native/back-key';
 import { PopupLayer } from '../staff/shell/popup-layer';
 import { useShell } from '../staff/shell/hooks';
-import { summaryBits, WASTE_REASONS, type WasteReason } from './qty';
+import { fillLine, summaryBits, WASTE_REASONS, type WasteReason } from './qty';
 import './styles';
 
 // 08 v1.4.4 §8.3 (08e S-1a; the approved pictures docs/design/08e/): the Inventory screen's parts in the Pulse staff
@@ -330,11 +329,11 @@ export function ItemPicker({ i, items, value, search, bad = false, onSearch, onP
   );
 }
 
-/** S19 "Large quantity — sure?" in the staff dialog. */
-export function LargeDialog({ qty, max, onCancel, onConfirm }: { qty: string; max: string; onCancel: () => void; onConfirm: () => void }) {
+/** S19 "Large quantity — sure?" in the staff dialog; it names the item (S1a-15 D-2). */
+export function LargeDialog({ name, qty, max, onCancel, onConfirm }: { name: string; qty: string; max: string; onCancel: () => void; onConfirm: () => void }) {
   return (
     <FormDialog title={t('inventory.large.title')} onClose={onCancel} error={null} cancel={t('common.cancel')} submit={<SendButton label={t('inventory.large.confirm')} busy={false} running={false} onClick={onConfirm} />}>
-      <Msg tone="warn" icon="warn" text={fill(t('inventory.large.body'), { qty, max })} />
+      <Msg tone="warn" icon="warn" text={fillLine(t('inventory.large.body'), { name, qty, max })} />
     </FormDialog>
   );
 }

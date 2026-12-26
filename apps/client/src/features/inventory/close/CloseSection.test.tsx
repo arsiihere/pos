@@ -268,7 +268,7 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
     expect(cell('BEEF', 'inv__opening')).toBe('Opening—');
     expect(cell('BEEF', 'inv__flag')).toBe('Unreliable');
     expect([...sheetRow('BEEF')!.querySelectorAll('.inv__reason')].map((e) => e.textContent)).toEqual([
-      'First sheet — no opening yet',
+      'No opening count yet', // S1a-15 D-7
       'No cost',
       '≈ 1.2 kg Beef sold after the count — recount after service next time',
     ]);

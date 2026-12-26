@@ -11,7 +11,7 @@ import { ShellContext, type Shell } from '../staff/shell/hooks';
 import type { LiveMessage } from '../staff/shell/live';
 import type { InventoryApi } from './api';
 import { InventoryScreen } from './InventoryScreen';
-import { closeResult, fakeCloseHub, sheetDetail, sheetItem } from './close/test-fixtures';
+import { closeResult, fakeCloseHub, fifteenSheets, sheetDetail, sheetItem } from './close/test-fixtures';
 import { ALLOW, dayView, fakeHub, KEEPER, lost, MANAGER, ok, refused, setValue, shellFor } from './test-fixtures';
 
 // 08 v1.4.4 §8.3 (08e S-1a), tests #38 – #41: the approved design's behaviour (docs/design/08e/).
@@ -930,6 +930,74 @@ describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
     m = null;
     await render(fakeHub({ day: [lost] }).api, shell(MANAGER, { api }));
     expect($('.inv__sheets')).toBeNull();
+  });
+
+  it('[08e #44; S1a-15 D-2] "Large quantity — sure?" names the item, first in its line; in Urdu too', async () => {
+    const big = refused(422, 'INVENTORY_LARGE_QUANTITY', { stock_item_id: 'BEEF', qty_stock_units: 5_000_000, max_seen: 40_000 });
+    for (const [lang, text] of [['en', 'Beef: 5,000 kg is more than 5 × the largest seen so far (40 kg).'], ['ur', '\u2068Beef\u2069: \u20685,000 kg\u2069 اب تک']] as const) {
+      setLanguage(lang);
+      await render(fakeHub({ count: [big] }).api);
+      setValue(field('count.BEEF'), '5000');
+      m!.click($('.inv__save'));
+      await flush();
+      expect($('[role="dialog"] .msg')!.textContent!.startsWith(text)).toBe(true);
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
+  });
+
+  const noOpening = (id: string) => sheetItem({ stock_item_id: id, flag: 'unreliable', opening: null, unreliable_reasons: ['baseline'] });
+  const today = { ...fifteenSheets().sheets[0]!, business_day_id: closeResult().business_day_id, business_date: '2026-12-09' };
+  const list = (n: number, at: number) => ok({ sheets: [...fifteenSheets().sheets.slice(0, at), at === 0 ? today : { ...today, business_date: '2026-11-01' }, ...fifteenSheets().sheets.slice(at, n - 1)] });
+  const FIRST = 'First sheet: there is no opening count yet. The next sheet shows the difference.';
+  const MISSED = 'The last night has no sheet, so there is no opening count. The next sheet shows the difference.';
+  const UNKNOWN = 'There is no opening count for this day. The next sheet shows the difference.';
+
+  it('[08e #44; S1a-15 D-7] a shared "no opening": "First sheet" only for the real first one; the list is read once after the close', async () => {
+    for (const [sheets, text] of [
+      [ok({ sheets: [today] }), FIRST],
+      [list(2, 0), MISSED],
+      [list(14, 0), MISSED],
+      [list(14, 13), UNKNOWN],
+      [ok({ sheets: fifteenSheets().sheets.slice(0, 3) }), UNKNOWN],
+      [lost, UNKNOWN],
+    ] as const) {
+      const close = fakeCloseHub({ close: [ok({ ...closeResult(), items: [noOpening('PAYE'), noOpening('BEEF')] })], sheets: [sheets] });
+      const api = { query: () => close.api.sheets(), command: (_t: string, p: never, o: { commandId: string }) => close.api.close(p, o.commandId) };
+      await render(fakeHub({ day: [ok(dayView({ day_state: 'closed' }))] }).api, shell(MANAGER, { api }));
+      m!.click($('.inv__closeopen'));
+      m!.click($('.inv__closebtn'));
+      await flush();
+      expect($$('[data-shared]').map((x) => x.textContent)).toEqual([text]);
+      expect(close.calls.filter((c) => c.m !== 'close').map((c) => c.m)).toEqual(['sheets']);
+      m!.unmount();
+      m = null;
+      window.localStorage.clear();
+    }
+  });
+
+  it('[08e #44; S1a-15 D-7, D-5] a past sheet knows it from the list that is there; a single row says "No opening count yet"; "Used" names transfer in', async () => {
+    const days = fifteenSheets().sheets.slice(0, 3);
+    const detail = (id: string, items: DailySheetItem[]) => ok({ ...sheetDetail(id), sheet: { ...sheetDetail(id).sheet, items } });
+    const both = [noOpening('PAYE'), noOpening('BEEF')];
+    const close = fakeCloseHub({ sheets: [ok({ sheets: days })], sheet: [detail(days[1]!.business_day_id, both), detail(days[2]!.business_day_id, both), detail(days[0]!.business_day_id, [noOpening('PAYE'), sheetItem({ stock_item_id: 'BEEF' })])] });
+    const api = { query: (path: string) => (path.startsWith('/queries/daily-sheet?') ? close.api.sheet('x') : close.api.sheets()) };
+    await render(fakeHub().api, shell(MANAGER, { api }));
+    m!.click($('.inv__showsheets'));
+    await flush();
+    for (const [i, text] of [[1, MISSED], [2, FIRST]] as const) {
+      m!.click($$('.inv__sheetbtn')[i]!);
+      await flush();
+      expect($$('[data-shared]').map((x) => x.textContent)).toEqual([text]);
+      back();
+    }
+    m!.click($$('.inv__sheetbtn')[0]!);
+    await flush();
+    expect($('[data-shared]')).toBeNull();
+    expect($('[data-sheet-item="PAYE"] .inv__reason')!.textContent).toBe('No opening count yet');
+    expect($('.inv__sum .inv-info')!.textContent).toContain('= opening + received + transfer in − waste − closing.');
+    expect(close.calls.filter((c) => c.m === 'sheets')).toHaveLength(1);
   });
 });
 

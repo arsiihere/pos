@@ -3651,7 +3651,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.undo.correct': 'درست مقدار درج کریں', // not in strings-table.md; Urdu to confirm
   'inventory.undo.confirm': 'واپس لیں', // not in strings-table.md; Urdu to confirm
   'inventory.large.title': 'بڑی مقدار — یقین ہے؟', // not in strings-table.md; Urdu to confirm
-  'inventory.large.body': '{qty} اب تک کی سب سے بڑی مقدار ({max}) کے 5 گنا سے زیادہ ہے۔', // not in strings-table.md; Urdu to confirm
+  'inventory.large.body': '{name}: {qty} اب تک کی سب سے بڑی مقدار ({max}) کے 5 گنا سے زیادہ ہے۔', // not in strings-table.md; Urdu to confirm
   'inventory.large.confirm': 'ہاں، محفوظ کریں', // not in strings-table.md; Urdu to confirm
   'inventory.qty_invalid': 'عدد درج کریں', // not in strings-table.md; Urdu to confirm
   'inventory.err.network': 'شاید محفوظ نہیں ہوا — کنکشن دیکھ کر دوبارہ کوشش کریں (دوبارہ کوشش محفوظ ہے)', // not in strings-table.md; Urdu to confirm
@@ -3713,7 +3713,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.sheet.at_todays_cost': '{money} آج کی لاگت پر', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.at_menu_cost': '{money} مینو لاگت پر', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.no_cost': 'لاگت نہیں', // not in strings-table.md; Urdu to confirm
-  'inventory.why.baseline': 'پہلی شیٹ — ابھی شروع کی گنتی نہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.why.baseline': 'ابھی شروع کی گنتی نہیں', // not in strings-table.md; Urdu to confirm
   'inventory.why.coverage': 'کچھ فروخت کی لاگت نہیں نکل سکی', // not in strings-table.md; Urdu to confirm
   'inventory.why.estimated': 'گنتی اندازہ ہے', // not in strings-table.md; Urdu to confirm
   'inventory.why.no_cost': 'لاگت نہیں', // not in strings-table.md; Urdu to confirm
@@ -3746,6 +3746,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.shared.coverage': 'ترکیبیں فروخت کا {pct} % پورا کرتی ہیں۔ {need} % چاہیے۔ جو ترکیبیں اور قیمتیں باقی ہیں وہ ڈالیں۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.coverage_unknown': 'ترکیبیں فروخت کے بہت کم حصے کو پورا کرتی ہیں۔ {need} % چاہیے۔ جو ترکیبیں اور قیمتیں باقی ہیں وہ ڈالیں۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.baseline': 'پہلی شیٹ: ابھی شروع کی گنتی نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // not in strings-table.md; Urdu to confirm
+  'inventory.shared.baseline_missed': 'پچھلی رات کی شیٹ نہیں بنی، اس لیے شروع کی گنتی نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // not in strings-table.md; Urdu to confirm
+  'inventory.shared.baseline_unknown': 'اس دن کی شروع کی گنتی نہیں۔ فرق اگلی شیٹ پر نظر آئے گا۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.estimated': 'ہر چیز میں ایک اندازے والی گنتی ہے۔ اگلی بار تول کر یا گن کر لکھیں۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.no_cost': 'ابھی کسی چیز کی لاگت نہیں۔ مال وصول کرتے وقت قیمت لکھیں، یا مالک کی ایپ میں قیمت ڈالیں۔', // not in strings-table.md; Urdu to confirm
   'inventory.shared.cooked_excluded': 'ایک تیار چیز اب گنی نہیں جاتی۔ گننی ہو تو مالک کی ایپ میں دوبارہ نشان لگائیں۔', // not in strings-table.md; Urdu to confirm
@@ -3793,7 +3795,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.sheet.result': 'نتیجہ', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.details': 'تفصیل', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.numbers': 'اعداد کے مطابق', // not in strings-table.md; Urdu to confirm
-  'inventory.sheet.used_is': '= شروع + وصول − ضائع − آخر۔', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.used_is': '= شروع + وصول + ٹرانسفر آمد − ضائع − آخر۔', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.recipes_is': '= جو کچھ فروخت، مفت، منسوخ یا اسٹاف نے کھایا، اس کے لیے ترکیبوں کو جتنا چاہیے۔ تفصیل کے لیے آئٹم دبائیں۔', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.more': 'ترکیبوں سے {qty} زیادہ استعمال ہوا', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.less': 'ترکیبوں سے {qty} کم استعمال ہوا', // not in strings-table.md; Urdu to confirm

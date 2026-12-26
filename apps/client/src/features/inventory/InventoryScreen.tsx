@@ -1052,6 +1052,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       )}
       {large !== null && (
         <LargeDialog
+          name={everyItem.find((x) => x.stock_item_id === large.stock_item_id)?.name ?? large.stock_item_id}
           qty={qtyText(large.qty_stock_units, unitOf(large.stock_item_id))}
           max={qtyText(large.max_seen, unitOf(large.stock_item_id))}
           onCancel={() => setLarge(null)}
