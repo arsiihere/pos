@@ -457,7 +457,8 @@ export function CloseSection({
 
   // ------------------------------------------------------------------------------------------------ §6.7 close
   // §8.2: a closed day without a sheet (Dp-7: an out-of-date day is not closed again in the pilot)
-  const closable = canClose && v.day_state === 'closed' && v.sheet === null && result === null;
+  // the kept answer holds back only its own day, until that is read again: a page stays open for days (QA P3-03)
+  const closable = canClose && v.day_state === 'closed' && v.sheet === null && result?.business_day_id !== dayId;
   const everyItem = [...v.a_items, ...v.cooked_items];
   const uncounted = (x: (typeof everyItem)[number]) => x.count === null || x.count.qty_stock_units === null;
   // E3-17: a count-only item is in N of M, and never holds the close

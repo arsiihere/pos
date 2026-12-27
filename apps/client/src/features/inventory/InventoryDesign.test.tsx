@@ -633,6 +633,32 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     expect(hub.sent('day').filter((x) => x === DAY_ID)).toHaveLength(2);
   });
 
+  it('[08e #39; S1a-9, S14; QA P3-03] a page left open since last night\'s sheet was closed on it: tonight\'s close brings "Close sheet" too', async () => {
+    const event = (event_type: string) => act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type, payload: {} } } as never)));
+    const last = dayView({ day_state: 'closed', business_day_id: closeResult().business_day_id });
+    const sheeted = { ...last, sheet: sheetDetail().sheet } as typeof last;
+    const today = (over: object = {}) => dayView({ business_day_id: 'TODAY', business_date: '2026-12-10', closable_day: null, ...over });
+    const hub = fakeHub({ day: [ok(last), ok(sheeted), ok(today()), ok(today({ day_state: 'closed' }))] });
+    const close = fakeCloseHub({ close: [ok(closeResult())] });
+    const api = {
+      query: (path: string) => (path.startsWith('/queries/daily-sheet?') ? close.api.sheet('x') : close.api.sheets()),
+      command: (_t: string, p: never, o: { commandId: string }) => close.api.close(p, o.commandId),
+    };
+    await render(hub.api, shell(MANAGER, { api }));
+    m!.click($('.inv__closeopen'));
+    m!.click($('.inv__closebtn'));
+    await flush();
+    m!.click($('.inv-bar__back'));
+    await flush();
+    expect($('.inv__day')!.textContent).toBe('Night count · 10 Dec');
+    expect($('.inv__closeopen')).toBeNull();
+    event('BusinessDayClosed');
+    await flush();
+    expect($('.inv__day')!.textContent).toBe('Night count · 10 Dec · closed');
+    expect($('.inv__closeopen')!.textContent).toBe('Close sheet 10 Dec');
+    expect($('.inv__closecard')!.textContent).not.toContain('Close the business day first');
+  });
+
   it('[08e #39; S1a-9; QA P3-03] a form open when its day closes stays with what is typed in it', async () => {
     const event = (event_type: string) => act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type, payload: {} } } as never)));
     const hub = fakeHub({ day: [ok(dayView()), ok(dayView()), ok(dayView({ day_state: 'closed' }))] });
