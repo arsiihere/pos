@@ -610,6 +610,43 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     expect(hub.sent('day')).toHaveLength(2);
   });
 
+  it('[08e #39; S1a-9, S1a-2; QA P3-03] `BusinessDayClosed` while an open day is shown → one read by its id: "closed" and "Close sheet" come, what is typed stays; a failed read keeps the day', async () => {
+    const event = (event_type: string) => act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type, payload: {} } } as never)));
+    const hub = fakeHub({ day: [ok(dayView()), lost, ok(dayView({ day_state: 'closed' }))] });
+    await render(hub.api, shell(MANAGER));
+    setValue(field('count.PAYE'), '7');
+    expect($('.inv__closeopen')).toBeNull();
+    event('BusinessDayClosed');
+    await flush();
+    expect(hub.sent('day')).toEqual([null, DAY_ID]);
+    expect($('.inv__day')!.textContent, 'the read failed: the shown day stays').toBe('Night count · 9 Dec');
+    expect(field('count.PAYE').value).toBe('7');
+    event('BusinessDayClosed');
+    await flush();
+    expect(hub.sent('day')).toEqual([null, DAY_ID, DAY_ID]);
+    expect($('.inv__day')!.textContent).toBe('Night count · 9 Dec · closed');
+    expect($('.inv__closeopen')).not.toBeNull();
+    expect(field('count.PAYE').value).toBe('7');
+    // a closed day is shown now: the event does not read it again
+    event('BusinessDayClosed');
+    await flush();
+    expect(hub.sent('day').filter((x) => x === DAY_ID)).toHaveLength(2);
+  });
+
+  it('[08e #39; S1a-9; QA P3-03] a form open when its day closes stays with what is typed in it', async () => {
+    const event = (event_type: string) => act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type, payload: {} } } as never)));
+    const hub = fakeHub({ day: [ok(dayView()), ok(dayView()), ok(dayView({ day_state: 'closed' }))] });
+    await render(hub.api, shell(MANAGER));
+    m!.click($('.inv-act.is-main'));
+    await flush();
+    const before = hub.sent('day').length;
+    setValue(field('search.0'), 'pa');
+    event('BusinessDayClosed');
+    await flush();
+    expect(hub.sent('day').slice(before)).toEqual([DAY_ID]);
+    expect(field('search.0').value).toBe('pa');
+  });
+
   it('[08e #38; S1a-3, S1a-9; QA P1-34] "‹ Inventory" with no day at the hub says "Start the day first", and the next day comes by itself; a failed read keeps the day', async () => {
     const closedDay = dayView({ day_state: 'closed' });
     const none = refused(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: null });

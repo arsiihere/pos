@@ -410,6 +410,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const noDay = load.status !== 'ready';
   useEffect(() => (noDay ? live?.subscribe((m) => m.kind === 'event' && m.event.event_type === 'BusinessDayOpened' && void read(null)) : undefined), [live, read, noDay]);
 
+  // S1a-9 (QA P3-03): the open day on the page closes, here or on another device → it is read once, by its id
+  const openShown = load.status === 'ready' && load.view.day_state === 'open';
+  useEffect(() => (openShown ? live?.subscribe((m) => m.kind === 'event' && m.event.event_type === 'BusinessDayClosed' && void read(dayId.current, true)) : undefined), [live, read, openShown]);
+
   // S1a-3 (QA P1-33): is a day open, from what the staff socket carries (no read): then a closed day has its way back
   const [dayOpen, setDayOpen] = useState(false);
   useEffect(() => {
