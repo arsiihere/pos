@@ -15,6 +15,8 @@ Built to match `docs/design/08e/phase-3/` (pictures 12 to 16). One migration (`0
 | T5 Screens | E3-15 – E3-20 | `apps/client/src/features/inventory/`, `RecipeEditor.tsx`, i18n, CSS | #63 |
 | T6 Browser test, screenshots | #64 | `apps/client/e2e/08-inventory.spec.ts` | #64 |
 
+Day view with 200 uncounted items (T4, #61): 105 007 bytes, 7 statements.
+
 ## Phase 2: S-1b, who may use the screen, and one entry once, on its day [08 v1.4.5 Part D §8.4, 05a v1.0.16, 01b v1.23]
 
 Built to match `docs/design/08e/phase-2/` (pictures 6 to 11). No event, migration or new error code. Failing test first; each commit cites its rows.

@@ -270,7 +270,7 @@ function rebuild(): Record<string, number> {
 }
 
 function inventoryEvents(): PosEvent[] {
-  const rows = db().prepare(`SELECT * FROM events WHERE stream_type = 'inventory' ORDER BY seq`).all() as Array<Record<string, unknown> & { payload: string }>;
+  const rows = db().prepare(`SELECT * FROM events WHERE stream_type = 'inventory' OR event_type = 'BusinessDayOpened' ORDER BY seq`).all() as Array<Record<string, unknown> & { payload: string }>; // ⚠️ 08 v1.4.6 E3-14: + the opened days
   return rows.map((r) => parseEvent({ ...r, payload: JSON.parse(r.payload) } as unknown as PosEvent));
 }
 
@@ -362,7 +362,7 @@ describe('[08d h1] projection `inventory` (D§5.2, Dp-13)', () => {
     ]);
     expect(live.inventory_count_history).toHaveLength(6);
     expect(db().prepare('SELECT * FROM inventory_day_sets').all()).toEqual([
-      { business_day_id: h.d1.id, a_item_ids: JSON.stringify(h.set1.a_item_ids), cooked_item_ids: JSON.stringify(h.set1.cooked_item_ids), frozen_seq: h.firstCount.seq },
+      { business_day_id: h.d1.id, a_item_ids: JSON.stringify(h.set1.a_item_ids), cooked_item_ids: JSON.stringify(h.set1.cooked_item_ids), frozen_seq: h.firstCount.seq, cooked_reach_json: null }, // ⚠️ 08 v1.4.6: an event without it
     ]);
     expect(db().prepare('SELECT business_day_id, day_seq, flag_summary, out_of_date, closed_by FROM daily_sheets').all()).toEqual([
       { business_day_id: h.d1.id, day_seq: h.d1.seq, flag_summary: JSON.stringify({ over: 1, under: 0, unreliable: 1, ok: 1 }), out_of_date: 0, closed_by: 'S_MGR' },
@@ -406,7 +406,7 @@ describe('[08d h1] projection `inventory` (D§5.2, Dp-13)', () => {
     const live = snapshot();
     // replay the stored events one by one through a fresh instance of the projection (the catch-up path), metered
     const projection = inventoryProjection();
-    expect(projection.eventTypes).toEqual(['GoodsReceived', 'StockTransferReceived', 'WasteRecorded', 'CountRecorded', 'InventoryEntryReversed', 'DailySheetClosed']);
+    expect(projection.eventTypes).toEqual(['GoodsReceived', 'StockTransferReceived', 'WasteRecorded', 'CountRecorded', 'InventoryEntryReversed', 'DailySheetClosed', 'BusinessDayOpened']);
     projection.reset!(db());
     expect(snapshot()).toEqual(Object.fromEntries(INVENTORY_TABLES.map((t) => [t, []])));
     const measured = h.events.map((e) => {
@@ -414,21 +414,23 @@ describe('[08d h1] projection `inventory` (D§5.2, Dp-13)', () => {
       return [label, meterRead(db(), () => projection.apply(db(), e, 'catchup')).statements] as const;
     });
     expect(measured).toEqual([
+      ['BusinessDayOpened', 1], // ⚠️ 08 v1.4.6 E3-14
       ['GoodsReceived', 1 + 2 * 2], // G1: 2 lines
       ['GoodsReceived', 1 + 2 * 2], // G2: 2 lines (a packet's priced line)
       ['StockTransferReceived', 1 + 2 * 1],
       ['WasteRecorded', 1 + 2 * 1], // raw
       ['WasteRecorded', 1 + 2 * 1], // cooked (§6.3: raw and cooked alike)
       ['GoodsReceived', 1 + 2 * 1], // G3, the typo
-      ['CountRecorded', 1 + 2 + 1 + 1], // the day's first: + day set + raw cost
+      ['CountRecorded', 1 + 2 + 1 + 1 + 1 + 1 + 3 * 3], // the day's first: + day set + raw cost; ⚠️ 08 v1.4.6 E3-14: + the UPDATE, and as a restart set + 1 + 3 per held item with a cost row
       ['CountRecorded', 1 + 2 + 1], // cooked count: + its cost upsert (max_seen, G-5)
       ['CountRecorded', 1 + 2 + 1], // raw
       ['CountRecorded', 1 + 2 + 1], // raw recount
       ['CountRecorded', 1 + 2 + 1], // raw, null (not counted)
+      ['BusinessDayOpened', 1],
       ['CountRecorded', 1 + 2 + 1], // late count (day 1, after day 2's open)
       ['GoodsReceived', 1 + 2 * 1], // G4
-      ['InventoryEntryReversed', 1 + 1 + 3 * 1], // one reversed item
-      ['replacement', 1 + 1 + 3 * 1], // one line, one item
+      ['InventoryEntryReversed', 1 + 1 + 1 + 3 * 1], // one reversed item; ⚠️ 08 v1.4.6 E3-14: + the history read
+      ['replacement', 1 + 1 + 1 + 3 * 1], // one line, one item; + the history read
       ['DailySheetClosed', 1 + 1],
     ]);
     // the metered replay is the same fold: equal tables
@@ -517,8 +519,8 @@ describe('[08d h1] projection `inventory` (D§5.2, Dp-13)', () => {
     projection.reset!(db());
     const measured = inventoryEvents().map((e) => [e.event_id, meterRead(db(), () => projection.apply(db(), e, 'catchup')).statements] as const);
     const byId = new Map(measured);
-    expect(byId.get(rev.event_id)).toBe(1 + 1 + 3 * 2);
-    expect(byId.get(rep.event_id)).toBe(1 + 3 + 3 * 2);
+    expect(byId.get(rev.event_id)).toBe(1 + 1 + 1 + 3 * 2); // ⚠️ 08 v1.4.6 E3-14: + the history read
+    expect(byId.get(rep.event_id)).toBe(1 + 3 + 1 + 3 * 2);
     expect(snapshot()).toEqual(live);
   });
 
@@ -601,7 +603,7 @@ describe('[08d h1] projection `inventory` (D§5.2, Dp-13)', () => {
     projection.reset!(db());
     const byId = new Map(inventoryEvents().map((e) => [e.event_id, meterRead(db(), () => projection.apply(db(), e, 'catchup')).statements] as const));
     const rev = inventoryEvents().find((e) => e.event_type === 'InventoryEntryReversed' && (e.payload as { reversed_event_id: string }).reversed_event_id === gx.event_id)!;
-    expect([byId.get(g9.event_id), byId.get(rev.event_id)]).toEqual([1 + 2 * 2, 1 + 1 + 3 * 1]);
+    expect([byId.get(g9.event_id), byId.get(rev.event_id)]).toEqual([1 + 2 * 2, 1 + 1 + 1 + 3 * 1]); // ⚠️ 08 v1.4.6 E3-14: + the history read
     expect(snapshot()).toEqual(before);
   });
 
@@ -650,5 +652,52 @@ describe('[08d h1] projection `inventory` (D§5.2, Dp-13)', () => {
     const byId = new Map(inventoryEvents().map((e) => [e.event_id, meterRead(db(), () => projection.apply(db(), e, 'catchup')).statements] as const));
     expect([g7, c, g8].map((e) => byId.get(e.event_id))).toEqual([1 + 2 * 1, 1 + 2 + 1, 1 + 2 * 1]);
     expect(snapshot()).toEqual(afterRev);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6])('[08 #60] a random history (seed %i): live = every item recomputed = rebuild', async (seed) => {
+    let x = seed * 7_919;
+    const rnd = (n: number) => (x = (x * 48_271) % 2_147_483_647) % n;
+    hub = await startVoids();
+    useInventory();
+    const items = [BEEF, PAYE, GHEE];
+    const units: Record<string, 'g' | 'piece'> = {};
+    const days = [currentDay()];
+    const live: PosEvent[] = [];
+    let k = 0;
+    const lineOf = (id: string): GrnLine => ({ stock_item_id: id, qty: 1 + rnd(20) * 500, unit: units[id] ?? 'g', ...(rnd(4) === 0 ? {} : { price: String(10_000 + rnd(90) * 1_000) }) });
+    for (let d = 0; d < 14; d += 1) {
+      const today = days.at(-1)!;
+      const pause = rnd(3) === 0; // a day nobody counts: pauses of more than 7 days come up over the seeds
+      for (let i = rnd(4); i > 0; i -= 1) live.push(grn(`R${(k += 1)}`, today, [...new Set([items[rnd(3)]!, items[rnd(3)]!])].map(lineOf)));
+      if (rnd(5) === 0) live.push(waste(`W${(k += 1)}`, today, 'raw', items[rnd(3)]!, 1 + rnd(900), null));
+      if (rnd(12) === 0) units[items[rnd(3)]!] = rnd(2) === 0 ? 'piece' : 'g';
+      if (!pause && !(seed % 2 === 0 && d > 2 && d < 12)) {
+        const held = items.filter(() => rnd(3) > 0);
+        const set: RequiredSet = { a_item_ids: held, cooked_item_ids: [PAYE_COOKED] };
+        // now and then last night's day is counted this morning: its set freezes late
+        const day = days.length > 1 && rnd(5) === 0 ? days.at(-2)! : today;
+        held.forEach((id, i) => count(day, id, rnd(6) === 0 ? null : rnd(9_000), { unit: units[id] ?? 'g', ...(i === 0 ? { required_set: set } : {}) }));
+      }
+      if (live.length > 0 && rnd(2) === 0) {
+        const [old] = live.splice(rnd(live.length), 1);
+        const p = old!.payload as { business_day_id: string; lines?: Array<{ stock_item_id: string; stock_unit: 'g' | 'piece' }> };
+        const day = days.find((o) => o.id === p.business_day_id)!;
+        if (p.lines === undefined || rnd(2) === 0) reverse(old!, day);
+        else live.push(reverseWithReplacement(old!, day, grnDraft(`R${(k += 1)}`, day, p.lines.map((l) => ({ ...lineOf(l.stock_item_id), unit: l.stock_unit })), old!.event_id))[1]);
+      }
+      if (rnd(3) === 0 || d === 13) {
+        const before = snapshot();
+        rebuild();
+        expect(snapshot(), `day ${d}: rebuild`).toEqual(before);
+      }
+      if (d < 13) days.push(nextDay());
+    }
+    // every item recomputed from its rows: a receipt entered and undone leaves the figures as they were
+    const figures = () => items.map((id) => { const c = costRow(id); return c === undefined ? null : { avg: c.avg_micro, on_hand: c.on_hand_stock_units, max: c.max_seen }; });
+    const same = figures();
+    const known = items.filter((_, i) => same[i] !== null);
+    reverse(grn('LAST', days.at(-1)!, known.map((id) => ({ stock_item_id: id, qty: 1, unit: db().prepare('SELECT stock_unit FROM inventory_item_cost WHERE stock_item_id = ?').pluck().get(id) as 'g' | 'piece' }))), days.at(-1)!);
+    expect(figures()).toEqual(same);
+    expect(db().prepare('SELECT COUNT(*) FROM inventory_day_sets').pluck().get()).toBeGreaterThan(0);
   });
 });

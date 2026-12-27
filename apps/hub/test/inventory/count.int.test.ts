@@ -47,6 +47,8 @@ afterEach(async () => {
 const db = () => kit!.hub.deps.db;
 const byCodePoint = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const A_SORTED = [...SHEET_A_ITEMS].sort(byCodePoint);
+/** ⚠️ 08 v1.4.6 E3-3: what the kit's one linked prepared item touches. */
+const PAYE_REACH = [{ stock_item_id: SX.payeCooked, usage: [SX.ghee, SX.paye], partial: [] }];
 
 type Qty = { unit_name: string; qty_num: number; qty_den?: number };
 type Entry = { stock_item_id: string; qty: Qty | null; is_estimated?: boolean; confirm_large?: boolean };
@@ -208,7 +210,7 @@ describe('[08d #12] RecordCount', () => {
         entered: { unit_name: 'g', qty_num: 0, qty_den: 1, conv_num: 1, conv_den: 1 },
         qty_stock_units: 0,
         is_estimated: false,
-        required_set: { a_item_ids: A_SORTED, cooked_item_ids: [SX.payeCooked] },
+        required_set: { a_item_ids: A_SORTED, cooked_item_ids: [SX.payeCooked], cooked_reach: PAYE_REACH },
       },
       {
         business_day_id: kit.business_day_id,
@@ -315,7 +317,7 @@ describe('[08d #12] RecordCount', () => {
     const frozen = { a_item_ids: A_SORTED, cooked_item_ids: [SX.payeCooked] };
     expect(countEventCount()).toBe(2);
     const [first, second] = countEvents();
-    expect(first!.payload.required_set).toEqual(frozen);
+    expect(first!.payload.required_set).toEqual({ ...frozen, cooked_reach: PAYE_REACH });
     expect(second!.payload.required_set).toBeUndefined();
     expect(daySet(kit.business_day_id)).toEqual(frozen);
     tickBiryani();
@@ -327,7 +329,7 @@ describe('[08d #12] RecordCount', () => {
     tickBiryani();
     ok(await count(kit.storeKeeper, [{ stock_item_id: SX.beef, qty: qty('g', 100) }]));
     const next = { a_item_ids: A_SORTED, cooked_item_ids: [SX.biryani, SX.payeCooked] };
-    expect(countEvents()[3]!.payload.required_set).toEqual(next);
+    expect(countEvents()[3]!.payload.required_set).toEqual({ ...next, cooked_reach: [{ stock_item_id: SX.biryani, usage: [SX.ghee], partial: [] }, ...PAYE_REACH] });
     expect(daySet(kit.business_day_id)).toEqual(next);
   });
 
@@ -484,12 +486,12 @@ describe('[08d #12] RecordCount', () => {
     // ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE (00 M48, one per registered projection per append)
     expect(checkpoints).toBe(24); // ⚠️ 12 v1.3 §5: + 1, the `delivery` checkpoint UPDATE (00 M48, one per registered projection per append);
     const writer = (events: number) => 1 + events + checkpoints;
-    const fold = { first: 5, three: 3 * 4 }; // h1's per-event inventory apply, metered in rebuild.int.test.ts
+    const fold = { first: 5 + 1 + 1, three: 3 * 4 }; // ⚠️ 08 v1.4.6 E3-14: + the UPDATE and the history read of a first (restart) set; // h1's per-event inventory apply, metered in rebuild.int.test.ts
     expect({ first, three }).toEqual({
       first: { handler: 5, append: writer(1) + fold.first },
       three: { handler: 5, append: writer(3) + fold.three },
     });
-    expect({ first: first.append, three: three.append }).toEqual({ first: 31, three: 40 }); // ⚠️ 12 v1.3 §5: + 1, the `delivery` checkpoint UPDATE; ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE; [08d sync] +1 each: table_ordering checkpoint (AD-40)
+    expect({ first: first.append, three: three.append }).toEqual({ first: 33, three: 40 }); // ⚠️ 08 v1.4.6 E3-14: + 2; // ⚠️ 12 v1.3 §5: + 1, the `delivery` checkpoint UPDATE; ⚠️ 13 v1.1 §5: + 1, the `customers` checkpoint UPDATE; [08d sync] +1 each: table_ordering checkpoint (AD-40)
   });
 });
 

@@ -277,8 +277,8 @@ async function recloseBill(bill_id: string): Promise<void> {
 describe('[08c §6.4] theoreticalUsage — edges', () => {
   it('[08c #24] a day with no lines: items empty, coverage 10 000, revenue "0" — still 3 statements; an unknown day the same', async () => {
     await start();
-    expect(usage()).toEqual({ items: new Map(), coverage_bp: 10_000, revenue_minor: '0' });
-    expect(usage('NO_SUCH_DAY')).toEqual({ items: new Map(), coverage_bp: 10_000, revenue_minor: '0' });
+    expect(usage()).toEqual({ items: new Map(), coverage_bp: 10_000, revenue_minor: '0', uncalculated: [] });
+    expect(usage('NO_SUCH_DAY')).toEqual({ items: new Map(), coverage_bp: 10_000, revenue_minor: '0', uncalculated: [] });
   });
 });
 
@@ -582,6 +582,57 @@ describe('[08c C17] attribution, seq and coverage', () => {
     // the seating: karahi + naan, then a naan — the duplicated line counted once
     expect(item(u, 'flour')).toEqual(figures(200));
     expect(item(u, 'beef')).toEqual(figures(250));
+  });
+
+  it('[08 #54, #58] used_after_count: sold, comped, wastage, staff meal and other of the lines after the count; used_after_open; the gaps by item and reason, the delivery charge never', async () => {
+    await start();
+    const early = takeaway([{ order_item_id: 'UA_1', item_id: FX.naan, quantity: 2 }]);
+    const after_seq = db().prepare('SELECT MAX(seq) FROM events').pluck().get() as number;
+    const late = takeaway([{ order_item_id: 'UA_2', item_id: FX.naan, quantity: 6 }, { order_item_id: 'UA_K', item_id: FX.piece }]);
+    compLine(late, 'UA_2', 1);
+    voidLine(late, 'UA_2', 1, 'wastage');
+    voidLine(late, 'UA_2', 1, 'staff_meal');
+    voidLine(late, 'UA_2', 1, null); // removed before it was made: not used
+    costAll(early);
+    costAll(late);
+    useInventory(inventory({ beefYield: false }));
+    const counts = new Map([['flour', after_seq], ['beef', after_seq]]);
+    const run = (charge_item_id: string | null) => theoreticalUsage(db(), { business_day_id: today(), count_seq_by_item: counts, uncalculated: { after_seq, charge_item_id } });
+    const u = run(null);
+    expect(fr(u.items.get('flour')!.used_after_count)).toBe(500);
+    expect(fr(u.items.get('flour')!.sold_after_count)).toBe(300);
+    expect(u.items.get('flour')!.used_after_open).toBe(false);
+    expect(u.items.get('beef')).toMatchObject({ used_after_open: true, status: 'partial' });
+    expect(u.uncalculated).toMatchObject([{ id: FX.piece, unit: 'piece', qty: 1, after_count_qty: 1, reason: 'recipe_incomplete' }]);
+    expect(run(FX.piece).uncalculated).toEqual([]);
+    expect(usage().uncalculated).toEqual([]); // not asked for
+  });
+
+  it('[08 #58] every reason: no recipe (also as staff meal; a line only removed is not listed), an option without one, a dish by weight, an old recipe, no cost row', async () => {
+    await start();
+    const o = takeaway([
+      { order_item_id: 'UR_1', item_id: FX.naan, quantity: 3 },
+      { order_item_id: 'UR_2', item_id: FX.ready },
+      { order_item_id: 'UR_3', item_id: KX.karahiG, quantity: 750 },
+      { order_item_id: 'UR_4', item_id: FX.piece },
+    ]);
+    voidLine(o, 'UR_1', 1, 'staff_meal');
+    voidLine(o, 'UR_2', 1, null);
+    const none = { item: null, options: [], linked: [] };
+    cost(o, ['UR_1', 'UR_2', 'UR_3'], {
+      UR_1: { recipe_version_ids: none, cost_status: 'no_recipe', line_cost_minor: null },
+      UR_2: { recipe_version_ids: none, cost_status: 'no_recipe', line_cost_minor: null },
+      UR_3: { recipe_version_ids: { item: 'V-GONE', options: [], linked: [] } },
+    });
+    useInventory();
+    const { uncalculated } = theoreticalUsage(db(), { business_day_id: today(), count_seq_by_item: new Map(), uncalculated: { after_seq: Number.MAX_SAFE_INTEGER, charge_item_id: null } });
+    expect(uncalculated.map((d) => [d.id, d.unit, d.qty, d.reason]).sort()).toEqual(
+      [
+        [FX.naan, 'piece', 3, 'no_recipe'],
+        [KX.karahiG, 'g', 750, 'old_recipe'],
+        [FX.piece, 'piece', 1, 'recipe_incomplete'],
+      ].sort(),
+    );
   });
 
   it('[08c #21] sold_after_count: a count seq between two lines → only the later line\'s sold + comp; an item absent from the map → 0', async () => {

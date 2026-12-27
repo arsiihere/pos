@@ -440,7 +440,7 @@ describe('[08d #16] CloseDailySheet — the sheet (S12, S13, Dp-3, Dp-5)', () =>
     kit = await startSheetKit();
     await sheetedDayThenNext();
     const d2 = await countedClosedDay({ [SX.beef]: 6_000 });
-    stubUsage({ [SX.beef]: { sold: F(4_000), sold_after_count: { num: 2_401n, den: 2n } }, [SX.ghee]: { staff_meal: F(50), status: 'partial' } }, 9_200);
+    stubUsage({ [SX.beef]: { sold: F(4_000), sold_after_count: { num: 2_401n, den: 2n }, used_after_count: { num: 2_401n, den: 2n } }, [SX.ghee]: { staff_meal: F(50), status: 'partial' } }, 9_200);
     const r = ok(await close(kit.manager, { business_day_id: d2.business_day_id }));
     expect(itemOf(r, SX.beef)).toMatchObject({ sold_after_count_qty: 1_201, actual_usage: 4_000, variance_qty: 0, variance_flag: 'ok', flag: 'unreliable', unreliable_reasons: ['coverage', 'sales_after_count'] });
     expect(itemOf(r, SX.ghee)).toMatchObject({ staff_meal: 50, theoretical_usage: 50, unreliable_reasons: ['coverage', 'usage_partial'] });
@@ -663,13 +663,13 @@ describe('[08d #16] CloseDailySheet — statements (D§6.7: 8 reads + 3 per busi
     // by SQL shape, in order: the 8 handler reads (6 before theoreticalUsage, its 3, then the cost rows), the writer's seq
     // read and event row, h1's fold (day_seq, daily_sheets upsert), then 1 checkpoint UPDATE per projection
     const shape = [
-      /^SELECT o\.seq AS day_seq, .*FROM events o LEFT JOIN daily_sheets s ON s\.business_day_id = o\.event_id/,
+      /^SELECT o\.seq AS day_seq, .*AS next_open_seq,.*FROM events o LEFT JOIN daily_sheets s ON s\.business_day_id = o\.event_id/,
       /^SELECT EXISTS \(SELECT 1 FROM daily_sheets WHERE day_seq > \?\) AS later$/,
       /^SELECT business_day_id, payload_json FROM daily_sheets WHERE day_seq < \? ORDER BY day_seq DESC LIMIT 1$/,
       /^SELECT event_id FROM events WHERE stream_type = 'hub' AND event_type = 'BusinessDayOpened' AND seq < \?/,
-      /^SELECT a_item_ids, cooked_item_ids FROM inventory_day_sets WHERE business_day_id = \?$/,
-      /^SELECT c\.stock_item_id, c\.qty_stock_units, c\.is_estimated, c\.seq, h\.stock_unit FROM inventory_counts c LEFT JOIN inventory_count_history h/,
-      /^SELECT stock_item_id, move, stock_unit, qty_stock_units, order_seq FROM inventory_moves WHERE business_day_id = \? AND reversed = 0$/,
+      /^SELECT a_item_ids, cooked_item_ids, cooked_reach_json FROM inventory_day_sets WHERE business_day_id = \?$/,
+      /^SELECT stock_item_id, qty_stock_units, is_estimated, seq, stock_unit, reach_json FROM inventory_count_history WHERE business_day_id = \? ORDER BY seq$/, // ⚠️ 08 v1.4.6 E3-6, E3-7
+      /^SELECT stock_item_id, move, stock_unit, qty_stock_units, order_seq, seq, reversed FROM inventory_moves WHERE business_day_id = \?$/, // ⚠️ 08 v1.4.6 E3-7
       /^WITH RECURSIVE d AS MATERIALIZED/, // theoreticalUsage: day lines
       /^SELECT i\.invoice_id, i\.bill_id/, // theoreticalUsage: invoice lines
       /^SELECT seq, stream_id, event_type, payload FROM events WHERE stream_type = 'order'/, // theoreticalUsage: order events
