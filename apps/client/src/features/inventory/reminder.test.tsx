@@ -35,7 +35,7 @@ const say = (sel: string) => plain($(sel)?.textContent);
 
 type Sheet = NonNullable<BusinessDayView['inventory_sheet']>;
 const day = (over: Partial<NonNullable<BusinessDayView['day']>> = {}): NonNullable<BusinessDayView['day']> => ({ business_date: '2026-10-20', opened_at: 1, closed_at: 2, prev_closed_at: null, z_no: 7, prev_business_date: '2026-10-19', prev_z_no: 6, ...over });
-const view = (s: Partial<Record<'not_counted' | 'needed', number | null>> | null, over: Partial<NonNullable<BusinessDayView['day']>> = {}): BusinessDayView => ({
+const view = (s: Partial<Record<'not_counted' | 'needed' | 'z_no', number | null>> | null, over: Partial<NonNullable<BusinessDayView['day']>> = {}): BusinessDayView => ({
   day: day(over),
   ...(s === null ? {} : { inventory_sheet: { business_day_id: 'D20', business_date: '2026-10-20', not_counted: 3, needed: 3, ...s } as Sheet }),
 });
@@ -199,7 +199,7 @@ describe('[08 #69; E4-8] the card after the close', () => {
     expect($(`${CARD} button`)).toBeNull();
     await closed(remind(view({ not_counted: 0, needed: 0 }), { mayClose: false }));
     expect($(`${CARD} button`)).toBeNull();
-    await closed(remind(view({}, { prev_business_date: '2026-10-20' })));
+    await closed(remind(view({ z_no: 7 })));
     expect(say(`${CARD} b`)).toBe('3 items not counted for 20 Oct · DR-0007');
     await closed(remind(view(null)));
     expect($(CARD)).toBeNull();
@@ -220,7 +220,7 @@ describe('[08 #69; E4-9, E4-10] the lines', () => {
       banners(remind(view(s)));
       expect(say(`${LINE} > span`)).toBe('Last night’s sheet is not closed yet.');
     }
-    banners(remind(view({}, { prev_business_date: '2026-10-20' })));
+    banners(remind(view({ z_no: 7 })));
     expect(say(LINE)).toMatch(/^20 Oct · DR-0007: 3 items not counted\./);
     banners(remind(view({}, OPEN)));
     expect($(LINE)).toBeNull();
@@ -238,7 +238,7 @@ describe('[08 #69; E4-9, E4-10] the lines', () => {
     };
     expect(await home(remind(view({}, OPEN)), 'open')).toBe('The sheet of 20 Oct is not closed. Close it before today’s, or both days have no shortage check. 3 items not counted. A count made now is an estimate.Count');
     expect(await home(remind(view({ not_counted: 0, needed: 0 }, OPEN)), 'open')).toBe('The sheet of 20 Oct is not closed. Close it before today’s, or both days have no shortage check.Close sheet');
-    expect(await home(remind(view({}, { ...OPEN, business_date: '2026-10-20' })), 'open')).toContain('The sheet of 20 Oct · DR-0007 is not closed.');
+    expect(await home(remind(view({ z_no: 7 }, OPEN)), 'open')).toContain('The sheet of 20 Oct · DR-0007 is not closed.');
     expect(await home(remind(view({})), 'closed')).toBe('');
   });
 });
@@ -363,6 +363,29 @@ describe('[08 #69; E4-8a] the way there', () => {
       m.unmount();
       m = mount();
     }
+  });
+
+  it('a refused id is not asked for again when the default is lost too', async () => {
+    window.location.hash = `#/inventory?day=${NIGHT}&page=count`;
+    const h = hub([refused(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: NIGHT }), lost]);
+    await screen(h.api);
+    m.click(m.button('Try again'));
+    await flush(6);
+    expect(h.sent('day')).toEqual([NIGHT, null, null]);
+    expect(say('.inv__day')).toContain('9 Dec');
+  });
+
+  it('an Undo left open does not cover the count either', async () => {
+    const h = fakeHub();
+    await screen(h.api, MANAGER);
+    m.click(m.button('Undo'));
+    expect($('.inv-dlg')).not.toBeNull();
+    m.unmount();
+    m = mount();
+    window.location.hash = `#/inventory?day=${DAY_ID}&page=count`;
+    await screen(h.api, MANAGER);
+    expect(document.querySelector('.inv-dlg')).toBeNull();
+    expect($('.inv__count')).not.toBeNull();
   });
 
   it('a waste form left open does not cover the count, and what was typed is kept', async () => {

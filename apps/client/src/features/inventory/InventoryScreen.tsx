@@ -158,6 +158,11 @@ function buildReplacement(f: MoveForm, view: InventoryDayResponse, confirm: Read
 
 const isEmptyMove = (f: MoveForm): boolean => (f.kind === 'waste' ? isBlank(f.line) && f.reason === null && f.note === '' : f.lines.every(isBlank) && (f.kind === 'receive' ? f.supplier : f.from) === '');
 const without = (kept: Draft['kept'], k: string): Draft['kept'] => Object.fromEntries(Object.entries(kept).filter(([x]) => x !== k));
+/** nothing stands open over the count; what was typed is kept (S1a-4) */
+function putAway(d: Draft): Draft {
+  const kept = d.form === null ? d.kept : stash(d.kept, d.form);
+  return d.form === null && d.undo === null ? d : { ...d, form: null, undo: null, kept: d.undo === null ? kept : stash(kept, d.undo) };
+}
 /** S1a-4: Back keeps the form. A refused one can come back beside another kept one of its kind: neither is dropped */
 function stash(kept: Draft['kept'], f: OpenForm): Draft['kept'] {
   const k = keptKey(f);
@@ -619,7 +624,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   const openDay = async (id: string): Promise<boolean> => {
     setMsg(null);
     // S1b-9, S1b-10: a move form left open on that day cannot be sent any more and must not cover its count
-    if (id !== dayId.current) patchDraft(draftKey(branchId, id, staffId), (d) => (d.form === null ? d : { ...d, form: null, kept: stash(d.kept, d.form) }));
+    if (id !== dayId.current) patchDraft(draftKey(branchId, id, staffId), putAway);
     if (!(await read(id, true))) {
       setMsg({ text: t('inventory.hub_down'), error: true, at: 'top' });
       return false;
@@ -644,11 +649,13 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     setAsked(null);
     window.history.replaceState(null, '', '#/inventory');
     if (load.status === 'error' || load.view.sheet !== null) {
-      if (asked.id !== null) void read(null);
+      if (asked.id === null) return;
+      dayId.current = null; // the default from here on, also when this read is lost
+      void read(null);
       return;
     }
     // a form left open must not cover the count; what was typed is kept (S1a-4)
-    setDraft((d) => (d.form === null ? d : { ...d, form: null, kept: stash(d.kept, d.form) }));
+    setDraft(putAway);
     setClosePage(asked.page === 'close' && perm.allowed('close-daily-sheet') && load.view.day_state === 'closed' ? 'close' : null);
   }, [asked, load]);
   /** S1a-3: back to the hub's default day (today); the shown day stays only when the read got no answer */

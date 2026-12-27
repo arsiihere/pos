@@ -70,7 +70,7 @@ beforeEach(() => {
 });
 afterEach(() => m?.unmount());
 
-function hub(o: { permissions?: Record<string, unknown>; shift?: () => Response } = {}) {
+function hub(o: { permissions?: Record<string, unknown>; shift?: () => Response; screens?: string[]; day?: unknown } = {}) {
   const calls: Array<{ method: string; path: string; body: unknown; headers: Record<string, string> }> = [];
   let n = 0;
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -87,7 +87,7 @@ function hub(o: { permissions?: Record<string, unknown>; shift?: () => Response 
         return reply(200, { data: { session_token: `SESS-${n}`, session_id: `X${n}`, staff_id: id, display_name: PEOPLE[id], role_ids: [], idle_ttl_ms: 600_000 } });
       }
       case 'GET /queries/session':
-        return reply(200, { data: { permissions: { 'take-order': { grant: 'allowed', scope: 'branch' }, ...(o.permissions ?? {}) }, device: { device_id: 'D-K1', screens: ['takeaway', 'dine_in'], access: 'everyone', point_id: null } } });
+        return reply(200, { data: { permissions: { 'take-order': { grant: 'allowed', scope: 'branch' }, ...(o.permissions ?? {}) }, device: { device_id: 'D-K1', screens: o.screens ?? ['takeaway', 'dine_in'], access: 'everyone', point_id: null } } });
       case 'GET /queries/shift':
         return (o.shift ?? (() => reply(404, { error: { code: 'SHIFT_NOT_FOUND', details: {} } })))();
       case 'GET /queries/alerts-inbox':
@@ -95,7 +95,7 @@ function hub(o: { permissions?: Record<string, unknown>; shift?: () => Response 
       case 'GET /queries/branch-config':
         return reply(200, { data: { config_version: 1, snapshot_hash: 'h', snapshot: {}, hub_time: { now_ms: NOW, utc_offset_ms: 0 } } });
       case 'GET /queries/business-day': // ⚠️ 08 v1.4.7 E4-11: the shell reads it at sign-in and on a route change
-        return reply(200, { data: { day: null } });
+        return reply(200, { data: o.day ?? { day: null } });
       case 'GET /queries/requests-to-answer':
         return reply(200, { data: { requests: [] } });
       case 'POST /auth/logout':
@@ -270,6 +270,31 @@ describe('[02b-TK TK-SH01, TK-SH03] the day / shift banners under the bar', () =
     window.location.hash = '#/inbox';
     await flush();
     expect(m.container.querySelector('.tk-banner')).toBeNull();
+  });
+
+  it('[08 v1.4.7 #69; E4-9] last night\'s count under it: for who may start the day or sees Inventory, not for another; not on Inventory', async () => {
+    const day = { day: { business_date: '2026-10-20', opened_at: 1, closed_at: 2, prev_closed_at: null, z_no: 1 }, inventory_sheet: { business_day_id: 'D20', business_date: '2026-10-20', not_counted: 3, needed: 3 } };
+    const line = () => m.container.querySelector('[data-inventory-reminder="start"]');
+    const show = async (o: Parameters<typeof hub>[0]) => {
+      m?.unmount();
+      window.location.hash = '';
+      render(hub({ ...o, day }).fetch);
+      await pin('Imran');
+      sockets.at(-1)!.frame({ type: 'catch_up', as_of_seq: 0, state: { stock: { business_day: null } } });
+      await flush();
+      expect(m.container.querySelector('.tk-banner--warn')?.textContent).toContain('Day not started');
+    };
+    await show({});
+    expect(line()).toBeNull();
+    await show({ permissions: { 'close-business-day': ALLOWED } });
+    expect(line()!.textContent).toContain('Last night: 3 items not counted.');
+    expect(line()!.textContent).toContain('Open Inventory on the tablet that has it.');
+    expect(line()!.querySelector('button')).toBeNull();
+    await show({ screens: ['takeaway', 'inventory'], permissions: { 'count-inventory': ALLOWED } });
+    m.click(line()!.querySelector('button'));
+    await flush();
+    expect(window.location.hash).toContain('#/inventory');
+    expect(line()).toBeNull();
   });
 
   it('[05 §6.16] a take-payment holder with no open shift (404 SHIFT_NOT_FOUND): the shift banner; Open my shift → #/shift?back=/takeaway (02b v1.0.30 QK-9)', async () => {

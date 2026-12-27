@@ -886,7 +886,7 @@ export function businessDay(ctx: QueryCtx, reminderFailed?: ReminderFailed): Bus
     prev_day_closed_at: number | null;
     prev_z_no: number | null;
   };
-  const inventory_sheet = closedDayWithoutSheet(ctx.db, ctx.branchConfig, day.closed_at === null, reminderFailed);
+  const inventory_sheet = closedDayWithoutSheet(ctx.db, ctx.branchConfig, day.closed_at === null ? day.business_date : null, reminderFailed);
   return {
     day: {
       business_date: day.business_date,

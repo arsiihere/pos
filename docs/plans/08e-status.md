@@ -19,6 +19,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1 | Spec READY | rounds 1 (2 MAJOR, 5 MINOR) and 2, the last (2 MAJOR, 6 MINOR), fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.7.md` Part D §3.5, §8.6 |
 | 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-4/` |
 | 2 | Built with TDD | done: tests #66 – #71 | hub `reminder.int.test.ts`; cloud `branch-settings-engine.int.test.ts`; client `reminder.test.tsx`, `BranchSettings.test.tsx`; browser `e2e/08-inventory-c.spec.ts` (three sizes, en and ur) |
+| 2a | Code read by a fresh agent | 0 BLOCKER, 0 MAJOR, 5 MINOR | all fixed: a refused day is asked for once; the reminder reads one day's counts, not every day's; two days on one date are told apart; an open Undo does not cover the count; three missing test cases |
 | 3 | CI green | open | |
 | 4 | Chrome QA clean | open | |
 | 5 | Lead review | open | |
@@ -228,6 +229,7 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 - Count (after the trial, owner decision): the unit of a count starts on the last unit used on that tablet, so 463 eggs typed on "dozen" are 5,556. The trial plan tells the staff to look at the unit.
 - 07 (owner D-8): over several days the owner app weighs each day's recipe percentage by its whole revenue, the delivery charge included; exact for one day, a fraction of a point off over several. Needs a food-only revenue in the day document.
 - **Phases 5 and 7** (owner, 2026-12-27): a delivery that was refused because its day ended, and was already in that night's count, must not be entered again. Then its bill is recorded nowhere: 20 kg at Rs 700 is Rs 14,000 missing from cost and khata. There must be a way to record the bill without adding stock.
+- App-wide, its own task: on an upright tablet Close the day is too narrow; in Urdu "Close this shift" runs out of its line (seen in Phase 4, older than it).
 - App-wide, its own task (owner, 2026-12-26): on a phone the empty alert band takes about a third of the screen, so Count shows one item at a time. The owner wants the band thin when there is no alert.
 - 10: a stop of the hub can take up to 30 s when a browser holds a connection it never used (Node waits for it; the launcher then ends the hub; no data is lost).
 - Seen by Chrome QA in Phase 3, no bugs of this phase: the count's unit starts on the last unit used on that tablet, so after eggs were received in dozens a count of 463 typed there means 5,556 (as S1a-5 says); after only an amount in a recipe changed, the next sheet can show one small difference (E3-6).

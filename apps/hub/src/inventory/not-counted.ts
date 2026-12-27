@@ -12,7 +12,7 @@ import { noLongerTracked, requiredSetNow, trackedSets, type RequiredSet, type Tr
 /** The X's `inventory_count` (E4-3) */
 export type InventoryCountView = { not_counted: number; needed: number; names: string[]; total: number } | { unreadable: true };
 /** The business day's `inventory_sheet` (E4-4) */
-export type InventorySheetView = { business_day_id: string; business_date: string } & ({ not_counted: number; needed: number } | { not_counted: null });
+export type InventorySheetView = { business_day_id: string; business_date: string; /** its report number, only when another business day has the same date */ z_no?: number } & ({ not_counted: number; needed: number } | { not_counted: null });
 
 export interface DayCount {
   stock_item_id: string;
@@ -38,7 +38,10 @@ export function notCounted(frozen: RequiredSet | null, counts: readonly DayCount
   return { missing, needed: missing.filter(forClose).length, total: ids.length };
 }
 
-/** `:skip` business days back from the latest opened one: 0 = the latest, 1 = the one before it. */
+/**
+ * `:skip` business days back from the latest opened one: 0 = the latest, 1 = the one before it. The day is picked first, so
+ * its counts are the only ones read. `z`: the latest report (the latest closed day's own) and how many days have its date.
+ */
 const DAY = `
 SELECT o.event_id AS business_day_id, json_extract(o.payload, '$.business_date') AS business_date,
        EXISTS (SELECT 1 FROM daily_sheets s WHERE s.day_seq >= o.seq) AS sheeted,
@@ -46,10 +49,12 @@ SELECT o.event_id AS business_day_id, json_extract(o.payload, '$.business_date')
           FROM inventory_day_sets d WHERE d.business_day_id = o.event_id) AS day_set,
        (SELECT json_group_array(json_object('stock_item_id', c.stock_item_id, 'qty_stock_units', c.qty_stock_units, 'stock_unit', h.stock_unit))
           FROM inventory_counts c LEFT JOIN inventory_count_history h ON h.event_id = c.event_id
-         WHERE c.business_day_id = o.event_id) AS counts
-  FROM events o
- WHERE o.stream_type = 'hub' AND o.event_type = 'BusinessDayOpened'
- ORDER BY o.seq DESC LIMIT 1 OFFSET :skip`;
+         WHERE c.business_day_id = o.event_id) AS counts,
+       (SELECT MAX(z_no) FROM z_reports) AS z_no,
+       (SELECT COUNT(*) FROM z_reports z WHERE z.business_date = json_extract(o.payload, '$.business_date')) AS same_date
+  FROM (SELECT event_id, seq, payload FROM events
+         WHERE stream_type = 'hub' AND event_type = 'BusinessDayOpened'
+         ORDER BY seq DESC LIMIT 1 OFFSET :skip) o`;
 
 interface DayRow {
   business_day_id: string;
@@ -57,6 +62,8 @@ interface DayRow {
   sheeted: number;
   day_set: string | null;
   counts: string;
+  z_no: number | null;
+  same_date: number;
 }
 const dayRow = (db: Database.Database, skip: 0 | 1): DayRow | undefined => db.prepare(DAY).get({ skip }) as DayRow | undefined;
 
@@ -88,19 +95,24 @@ export function openDayCount(db: Database.Database, config: BranchConfig | null,
   }
 }
 
-/** E4-4: the latest closed day while neither it nor a later day has a sheet; undefined = no field. */
-export function closedDayWithoutSheet(db: Database.Database, config: BranchConfig | null, dayOpen: boolean, failed?: ReminderFailed): InventorySheetView | undefined {
+/** E4-4: the latest closed day while neither it nor a later day has a sheet; undefined = no field. `openDate`: the open day's date, null = none open. */
+export function closedDayWithoutSheet(db: Database.Database, config: BranchConfig | null, openDate: string | null, failed?: ReminderFailed): InventorySheetView | undefined {
   let row: DayRow | undefined;
+  const named = (r: DayRow) => ({
+    business_day_id: r.business_day_id,
+    business_date: r.business_date,
+    ...(r.z_no !== null && (r.same_date > 1 || r.business_date === openDate) ? { z_no: r.z_no } : {}),
+  });
   try {
     const sets = setsFor(config);
     if (sets === null) return undefined;
-    row = dayRow(db, dayOpen ? 1 : 0);
+    row = dayRow(db, openDate === null ? 0 : 1);
     if (row === undefined || row.sheeted === 1) return undefined;
     if (sets === 'unreadable') throw new Error('no readable inventory item');
     const n = read(row, sets);
-    return n.total === 0 ? undefined : { business_day_id: row.business_day_id, business_date: row.business_date, not_counted: n.missing.length, needed: n.needed };
+    return n.total === 0 ? undefined : { ...named(row), not_counted: n.missing.length, needed: n.needed };
   } catch (error) {
     failed?.(error);
-    return row === undefined ? undefined : { business_day_id: row.business_day_id, business_date: row.business_date, not_counted: null };
+    return row === undefined ? undefined : { ...named(row), not_counted: null };
   }
 }

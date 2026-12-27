@@ -10,7 +10,9 @@ import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-conf
 import { post, type Reply, type Who } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import { useInventory } from './fixtures/peak-day';
-import { closeSheetDay, openNextSheetDay, startSheetKit, type SheetKit } from './fixtures/sheet';
+import { KIT_STOCK } from './fixtures/bills';
+import { closeSheetDay, currentBusinessDayId, openNextSheetDay, sheetMenu, startSheetKit, withoutInventoryScreen, type SheetKit } from './fixtures/sheet';
+import { openDay } from '../voids/fixtures';
 
 let kit: SheetKit | undefined;
 afterEach(async () => {
@@ -97,6 +99,13 @@ describe('[08 #67] E4-3 the X report', () => {
     expect(await x()).toEqual({ not_counted: 0, needed: 0, names: [], total: 5 });
   });
 
+  it('a person without any inventory right reads the row (their device has no Inventory screen)', async () => {
+    await start();
+    withoutInventoryScreen(kit!.hub, kit!.manager.deviceId);
+    expect(await post(kit!.hub, kit!.manager, 'record-count', 'RecordCount', { business_day_id: kit!.business_day_id, entries: [{ stock_item_id: 'MEAT', qty: { unit_name: 'g', qty_num: 1, qty_den: 1 }, is_estimated: false }] }, cid())).toMatchObject({ status: 403 });
+    expect(await x()).toMatchObject({ not_counted: 5 });
+  });
+
   it('the setting: absent or unknown reads as warn', async () => {
     await start();
     for (const v of [undefined, 'warn', 'block']) {
@@ -169,6 +178,25 @@ describe('[08 #68, #69] E4-4, E4-5 the latest closed day without a sheet', () =>
     await count({ EGGS: 1, MEAT: 1, MIX: 1, SALT: 1 }, d2.business_day_id);
     ok(await closeSheet(d2.business_day_id));
     expect(await sheet()).toBeUndefined();
+  });
+
+  it('two days with one date: the later one, by its report number, between days and also when a third date is open', async () => {
+    await start();
+    const d1 = await closeSheetDay(kit!);
+    expect(await sheet()).not.toHaveProperty('z_no');
+    // opened again on the same date
+    openDay(kit!.hub, { menu: sheetMenu(), stock: KIT_STOCK });
+    useInventory(inventory());
+    expect(await sheet()).toMatchObject({ business_day_id: d1.business_day_id, z_no: 1 });
+    kit!.business_day_id = currentBusinessDayId(kit!.hub);
+    const d2 = await closeSheetDay(kit!);
+    expect(d2.business_date).toBe(d1.business_date);
+    const second = { business_day_id: d2.business_day_id, business_date: d1.business_date, z_no: 2 };
+    expect(await sheet()).toMatchObject(second);
+    await openNextSheetDay(kit!);
+    useInventory(inventory());
+    expect(kit!.business_date).not.toBe(d1.business_date);
+    expect(await sheet()).toMatchObject(second);
   });
 
   it('no readable item: the day is named, its count is not', async () => {

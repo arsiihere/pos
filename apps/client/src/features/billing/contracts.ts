@@ -703,7 +703,7 @@ export interface BusinessDayView {
   // ⚠️ 05 v1.0.84 QA22-8 / -14: + the previous business day's date and report number (absent = an older hub)
   day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null; z_no: number | null; prev_business_date?: string | null; prev_z_no?: number | null } | null;
   /** ⚠️ 08 v1.4.7 E4-4: the latest closed day while neither it nor a later one has a daily sheet; absent = none, off, or an older hub */
-  inventory_sheet?: { business_day_id: string; business_date: string; not_counted: number; needed: number } | { business_day_id: string; business_date: string; not_counted: null };
+  inventory_sheet?: { business_day_id: string; business_date: string; /** only when another day has the same date */ z_no?: number } & ({ not_counted: number; needed: number } | { not_counted: null });
 }
 
 /** §6.26 `GET /queries/z-reports` row (R-85: keyed by `z_no`; a date can have several) */

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { HubResult } from '../../api/hub-admin';
-import { sharedNo } from '../audit/days';
 import type { BusinessDayView } from '../billing/contracts';
 import { Ico } from '../alerts/ui';
 import { navigate } from '../../app/router';
@@ -45,12 +44,11 @@ export function sheetLeft(v: BusinessDayView): SheetLeft | null {
   const between = v.day.closed_at !== null;
   const [, mm, dd] = s.business_date.split('-');
   const date = `${Number(dd)} ${MONTHS[Number(mm) - 1] ?? ''}`;
-  // between two days it is `day` itself; while a day is open, the one before it
-  const z_no = sharedNo(v.day) === undefined ? undefined : between ? v.day.z_no : v.day.prev_z_no;
+  const z_no = s.z_no;
   return {
     business_day_id: s.business_day_id,
-    day: ltr(z_no == null ? date : `${date} · DR-${String(z_no).padStart(4, '0')}`),
-    shared: z_no != null,
+    day: ltr(z_no === undefined ? date : `${date} · DR-${String(z_no).padStart(4, '0')}`),
+    shared: z_no !== undefined,
     not_counted: s.not_counted,
     needed: s.not_counted === null ? null : s.needed,
     between,
