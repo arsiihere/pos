@@ -24,6 +24,13 @@ it('[08 #50; S1b-4] "Given by the Inventory screen" ends where the switches end,
   expect(rule('.pos-grant__by')).toContain('font: 400 17px/22px var(--font-sans); color: var(--ink); text-align: end;');
 });
 
+// Picture 11 on the phone (QA P2-16): the name on its own line, the words under it, at the row's end.
+it('[08 #50; S1b-4] on the phone "Given by the Inventory screen" stands under the name, in the same size', () => {
+  const css = readFileSync(join(__dirname, '../../../packages/ui-kit/components/bundle.css'), 'utf8');
+  expect(css).toMatch(/^\.pos-grant--stack \{ grid-template-columns: minmax\(0, 1fr\); \}$/m);
+  expect(css).not.toMatch(/\.pos-grant--given\.pos-grant--stack|\.pos-grant--stack \.pos-grant__by/);
+});
+
 // 08 v1.4.5 §8.4 S1b-8, test #47, pictures 6 and 7 on the phone (QA P2-09): "2:10 PM" is never cut over two lines.
 it('[08 #47; S1b-8] the time of a card stays on one line', () => {
   const css = readFileSync(join(__dirname, '../../../packages/ui-kit/components/staff-08-inventory.css'), 'utf8');
