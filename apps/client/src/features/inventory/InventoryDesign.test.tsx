@@ -620,13 +620,13 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     await flush();
     expect(hub.sent('day')).toEqual([null, DAY_ID]);
     expect($('.inv__day')!.textContent, 'the read failed: the shown day stays').toBe('Night count · 9 Dec');
-    expect(field('count.PAYE').value).toBe('7');
+    expect(field('count.PAYE')!.value).toBe('7');
     event('BusinessDayClosed');
     await flush();
     expect(hub.sent('day')).toEqual([null, DAY_ID, DAY_ID]);
     expect($('.inv__day')!.textContent).toBe('Night count · 9 Dec · closed');
     expect($('.inv__closeopen')).not.toBeNull();
-    expect(field('count.PAYE').value).toBe('7');
+    expect(field('count.PAYE')!.value).toBe('7');
     // a closed day is shown now: the event does not read it again
     event('BusinessDayClosed');
     await flush();
@@ -644,7 +644,7 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     event('BusinessDayClosed');
     await flush();
     expect(hub.sent('day').slice(before)).toEqual([DAY_ID]);
-    expect(field('search.0').value).toBe('pa');
+    expect(field('search.0')!.value).toBe('pa');
   });
 
   it('[08e #38; S1a-3, S1a-9; QA P1-34] "‹ Inventory" with no day at the hub says "Start the day first", and the next day comes by itself; a failed read keeps the day', async () => {
