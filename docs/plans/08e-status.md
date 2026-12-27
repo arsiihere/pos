@@ -79,11 +79,15 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - P2-09: the time of a card stays on one line. Chrome QA took it back as a bug (picture 8b breaks it too); the one CSS line stays (S1b-8, #47).
   - P2-10: "Count 1 Jan" on the red card brings the first uncounted item of the card into view, ready to type (S1b-10, #48).
   - P2-11: a new send takes the "Saved" of the one before away, never under "Not confirmed yet" (S1b-8, S1a-8, #47).
-- Open: P2-12 to P2-15, all minor, all fixed in this push; Chrome QA checks them again when `gate` and `lane-e2e` are green:
+- P2-12 to P2-15, all minor: CLOSED by Chrome QA on `f3f0233e8` (`gate` run 52027981745, `lane-e2e` run 52027981837, both green):
   - P2-12: "Count last night first" on the red card ends when the page reads that day and another tablet has counted the item (S1b-10, #48). By its letter S1b-10 names two reads of its own; this adds none, the card uses what the page has read.
   - P2-13: "If not, do not enter it. Ask the person who received it.": S1b-8a's "If not, " + S1b-10's advice gave "If not, not sure?", so the question is left out there (#47).
   - P2-14: no scroll bar beside a short Urdu list on the "Look in the list" card, as in picture 8d (S1b-8a, #47).
   - P2-15: the cards write the name, then the amount, in Urdu too, as in picture 8d (S1b-8a, S1a-14, #47). Found with it and fixed: an Urdu item name on a card turned its number round. The entries at the side stay as in the Phase 1 picture.
+- Last full round of Chrome QA, scenarios 1 to 31 on `f3f0233e8`: clean. One thing it did not see, picture 11 on the phone; the fixer looked at it at 390 x 844 and found P2-16.
+- Open: P2-16, minor, fixed in this push; Chrome QA checks it when `gate` and `lane-e2e` are green:
+  - P2-16: roles editor on the phone: the name on its own line, "Given by the Inventory screen" under it in the same size, as in picture 11 phone (S1b-4, #50). CSS only.
+- For the lead, seen by Chrome QA outside Inventory: Manager tools, "Close the day" at 800 x 1280 in English, the button's text runs out of the button. Not touched here.
 - Kit (class C): the size page has the owner app too, for picture 11 on the phone.
 - **Class B (owner decisions).** Open: none. **Class C.** None. New decisions start at D-8. Phase 1's lists stay readable in the kit under `/phase-1`.
 - People: Imran is new, with "Never allow: Close daily sheet". Usman's role has none of the five rights. Kitchen tablet: Inventory, everyone signs in. Order tablet: no Inventory.
