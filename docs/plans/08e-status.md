@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: LEAD WRITING. Phase 3 (S-2, S-3, S-9): spec and pictures.** No code of Phase 3 before the owner approves its pictures. The fixer and QA wait. Phases 1 and 2 are DONE and on `main`.
+**State: LEAD WRITING. Phase 3 (S-2, S-3, S-9): spec reviewed, pictures sent, waiting for the OK of the owner.** No code of Phase 3 before the owner approves its pictures. The fixer and QA wait. Phases 1 and 2 are DONE and on `main`.
 
 | Phase | State |
 |---|---|
