@@ -8,7 +8,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
 | 2. S-1b safe entry | DONE, on `main` |
-| 3. S-2, S-3, S-9 any item counted and received | in progress: spec |
+| 3. S-2, S-3, S-9 any item counted and received | built, QA next |
 | 4 – 10 | not started |
 
 ## Phase 3: DONE list
@@ -17,6 +17,12 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 |---|---|---|---|
 | 1 | Spec READY | rounds 1 (5 MAJOR, 6 MINOR) and 2, the last (2 MAJOR, 3 MINOR), all fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.6.md` Part D §3.4, §8.5 |
 | 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-3/` |
+| 2 | Built with TDD | done: tests #51 – #64 | hub `any-item.int.test.ts`, `usage.int.test.ts`; domain `sheet.test.ts`; client `AnyItem.test.tsx`; browser `e2e/08-inventory-b.spec.ts`, `owner-audit/batch-note.spec.ts` (three sizes, en and ur) |
+| 2a | Code read by a fresh agent | 0 BLOCKER, 0 MAJOR, 4 MINOR | fixed: `late_count` beside a ticked prepared count, "0 was used", #53's wording; left: a dish of unknown quantity sold after the count is not named the next day (no route makes one) |
+| 3 | CI green | see the tested commit | |
+| 4 | Chrome QA clean | open | |
+| 5 | Lead review | open | |
+| 6 | Merged to `main` | open | |
 
 ## Phase 2: DONE list
 

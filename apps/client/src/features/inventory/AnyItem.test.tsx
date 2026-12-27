@@ -297,12 +297,13 @@ describe('[08 #63] the closed sheet (E3-18, E3-19)', () => {
       row('TP1', { unreliable_reasons: ['estimated', 'cooked_excluded'], late_count: true }),
       row('X1', { unreliable_reasons: ['sales_after_count'], used_after_count_qty: 1_500, sold_after_count_qty: 1_000 }),
       row('X2', { unreliable_reasons: ['sales_after_count'], used_after_count_qty: 0, used_after_open: true }),
+      row('X3', { unreliable_reasons: ['sales_after_count'], used_after_count_qty: 0 }),
     ]);
     expect(why('PAYE')).toEqual(['The last count was an estimate.', "The last sheet's closing was not complete."]);
     expect(why('BEEF')).toEqual(['A recipe, or what is counted daily, changed, so there is no difference today. The next sheet shows it.']);
     expect(why('TP1')).toEqual(['Counted after the new day started.', 'The recipe of a prepared item was removed or changed today, or the item is no longer counted.']);
     expect(why('X1')).toEqual(['1.5 kg was used after the count.']);
-    expect(why('X2')).toEqual(['Some was used after the count.']);
+    for (const id of ['X2', 'X3']) expect(why(id), id).toEqual(['Some was used after the count.']);
     expect($('[data-shared]')).toBeNull();
   });
 

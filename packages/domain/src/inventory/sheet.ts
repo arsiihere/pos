@@ -304,20 +304,31 @@ export function computeSheet(input: SheetInputs): Sheet {
   const closingEquiv = new Map<string, Sum>();
   const wasteEquiv = new Map<string, Sum>();
   const estimated = new Set<string>();
+  /** E3-10: every A-item a ticked prepared count touches, those its unfinished recipe names too */
+  const tickedOn = new Set<string>();
   const cookedPartial = new Set<string>();
   const cookedExcluded = new Set<string>();
 
   const markAll = (target: Set<string>): void => {
     for (const id of aIds) target.add(id);
   };
+  const markTouched = (ex: ReturnType<typeof safeExplode>): void => {
+    if (ex.status === 'partial' && ex.partial_items.size === 0) markAll(tickedOn);
+    for (const id of [...ex.usage.keys(), ...ex.partial_items]) tickedOn.add(id);
+  };
   const explodeInto = (cookedId: string, qty: number, into: Map<string, Sum>, isEstimated: boolean): void => {
     if (!Number.isSafeInteger(qty) || qty < 0) return;
     if (qty === 0) {
       // nothing to add, nothing left out; an estimated 0 still makes the A-items it uses `estimated`
-      if (isEstimated) for (const id of safeExplode(input, cookedId, 1n).usage.keys()) if (aIds.has(id)) estimated.add(id);
+      if (isEstimated) {
+        const one = safeExplode(input, cookedId, 1n);
+        markTouched(one);
+        for (const id of one.usage.keys()) if (aIds.has(id)) estimated.add(id);
+      }
       return;
     }
     const ex = safeExplode(input, cookedId, BigInt(qty));
+    if (isEstimated) markTouched(ex);
     for (const [id, f] of ex.usage) {
       if (!aIds.has(id)) continue;
       sumFor(into, id).add(f);
@@ -425,7 +436,7 @@ export function computeSheet(input: SheetInputs): Sheet {
       ...(from?.open === true ? { opening_open: true as const } : {}),
       ...(opening_doubt.length === 0 ? {} : { opening_doubt }),
       ...(counted !== null && a.link_changed === true ? { baseline_cause: 'link_changed' as const } : {}),
-      ...(a.late_count === true && !ticked ? { late_count: true as const } : {}),
+      ...(a.late_count === true && !ticked && !tickedOn.has(a.stock_item_id) ? { late_count: true as const } : {}),
     };
   });
 

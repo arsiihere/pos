@@ -319,7 +319,7 @@ describe('[08 #53] the recipe changes overnight: 10 kg on hand, nothing used', (
     expect(rowOf(s, 'MEAT')).toMatchObject({ closing: 6_000, closing_cooked_equiv: 4_000, flag: 'unreliable', baseline_cause: 'link_changed' });
   });
 
-  it('unticked when the set froze, and ticked again before its count: baseline', async () => {
+  it('unticked when the set froze, ticked again and not counted since: baseline', async () => {
     const off = kitchen({ sauce: SAUCE_FROM_MEAT, edit: (x) => (x.items = x.items.map((i) => (i['stock_item_id'] === 'SAUCE' ? { ...i, is_a_item: false } : i))) });
     await start(fromMeat);
     await endDay({ MEAT: 6_000, SALT: 0, SAUCE: 4_000 });
@@ -328,6 +328,17 @@ describe('[08 #53] the recipe changes overnight: 10 kg on hand, nothing used', (
     publish(fromMeat);
     const s = await endDay({ SALT: 0 }); // SAUCE never counted: tonight's closing does not hold it
     expect(rowOf(s, 'MEAT')).toMatchObject({ flag: 'unreliable', baseline_cause: 'link_changed' });
+  });
+
+  it('the same, and counted since: in the closing as last night, so normal', async () => {
+    await start(fromMeat);
+    await endDay({ MEAT: 6_000, SALT: 0, SAUCE: 4_000 });
+    await nextDay(kitchen({ sauce: SAUCE_FROM_MEAT, edit: (x) => (x.items = x.items.map((i) => (i['stock_item_id'] === 'SAUCE' ? { ...i, is_a_item: false } : i))) }));
+    await count({ MEAT: 6_000 });
+    publish(fromMeat);
+    const row = rowOf(await endDay({ SALT: 0, SAUCE: 4_000 }), 'MEAT');
+    expect(row).toMatchObject({ opening: 10_000, closing: 10_000, variance_qty: 0, flag: 'ok' });
+    expect(row).not.toHaveProperty('baseline_cause');
   });
 });
 
@@ -504,6 +515,18 @@ describe('[08 #59] an ingredient that is not counted daily', () => {
     const s2 = await endDay({ MEAT: 0, SALT: 0, OIL: 4_800 });
     expect(rowOf(s2, 'OIL')).toMatchObject({ opening: null, variance_flag: null, flag: 'unreliable' });
     expect(rowOf(s2, 'OIL')).not.toHaveProperty('baseline_cause');
+  });
+});
+
+describe('[08 #59] a packet that is not counted daily', () => {
+  it('transferred in and wasted: stored, the sheet unchanged', async () => {
+    await start(kitchen({ items: [stock('BOX', 'packet', 'g', false)] }));
+    ok(await post(kit!.hub, kit!.storeKeeper, 'receive-transfer', 'ReceiveTransfer', { from_label: 'CK', lines: [{ stock_item_id: 'BOX', unit_name: 'g', qty_num: 900 }] }, cid()));
+    await waste('BOX', 100, 'raw');
+    expect((await view()).data.other_items.find((o) => o.stock_item_id === 'BOX')).toMatchObject({ transfer_in: 900, user_waste_raw: 100 });
+    const s = await endDay({ MEAT: 0, SALT: 0 });
+    expect(s.items.map((i) => [i.stock_item_id, i.transfer_in, i.user_waste])).toEqual([['MEAT', 0, 0], ['SALT', 0, 0]]);
+    expect(s.uncalculated!.map((u) => u.id)).toEqual(['SAUCE']); // it has no recipe here and was not counted
   });
 });
 

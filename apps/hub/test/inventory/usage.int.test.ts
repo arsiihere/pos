@@ -635,6 +635,23 @@ describe('[08c C17] attribution, seq and coverage', () => {
     );
   });
 
+  it('[08 #58] a deal part without a recipe is listed as its own dish; a missing price is not listed', async () => {
+    await start();
+    const o = takeaway([
+      { order_item_id: 'DP_D', deal_id: FX.deal },
+      { order_item_id: 'DP_1', deal_part_id: FX.dealParts[0], parent_order_item_id: 'DP_D' },
+      { order_item_id: 'DP_2', deal_part_id: FX.dealParts[1], parent_order_item_id: 'DP_D' },
+      { order_item_id: 'DP_3', item_id: FX.optionItem },
+    ]);
+    cost(o, ['DP_D', 'DP_1', 'DP_2', 'DP_3'], {
+      DP_2: { recipe_version_ids: { item: null, options: [], linked: [] }, cost_status: 'no_recipe', line_cost_minor: null },
+      DP_3: { cost_status: 'partial' }, // partial only in money
+    });
+    useInventory();
+    const { uncalculated } = theoreticalUsage(db(), { business_day_id: today(), count_seq_by_item: new Map(), uncalculated: { after_seq: Number.MAX_SAFE_INTEGER, charge_item_id: null } });
+    expect(uncalculated.map((d) => [d.id, d.qty, d.reason])).toEqual([[FX.naan, 2, 'no_recipe']]);
+  });
+
   it('[08c #21] sold_after_count: a count seq between two lines → only the later line\'s sold + comp; an item absent from the map → 0', async () => {
     await start();
     const early = takeaway([{ order_item_id: 'SC_1', item_id: FX.naan, quantity: 2 }, { order_item_id: 'SC_K', item_id: FX.piece }]);

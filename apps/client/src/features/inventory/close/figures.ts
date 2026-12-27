@@ -83,8 +83,11 @@ export function openingWhy(it: DailySheetItem): string | null {
 }
 
 /** E3-18: `sales_after_count`; a sheet from before v1.4.6 knows only what was sold */
-export const usedAfterWhy = (it: DailySheetItem): string =>
-  it.used_after_open === true ? t('inventory.why.used_after_open') : fill(t('inventory.why.sales_after_count'), { qty: sheetQty(it.used_after_count_qty ?? it.sold_after_count_qty, it.stock_unit) });
+export function usedAfterWhy(it: DailySheetItem): string {
+  const qty = it.used_after_count_qty ?? it.sold_after_count_qty;
+  // under half a gram rounds to 0: "Some was used", never "0 was used"
+  return it.used_after_open === true || qty === 0 ? t('inventory.why.used_after_open') : fill(t('inventory.why.sales_after_count'), { qty: sheetQty(qty, it.stock_unit) });
+}
 
 /** E3-19: may what is not in the calculation be in this row's difference? */
 export const mayBeLeftOut = (it: DailySheetItem): boolean => it.flag === 'over' || it.variance_flag === 'over' || it.high?.variance_flag === 'over';

@@ -410,6 +410,12 @@ describe('[08 E3-9] the opening is a range', () => {
     const ticked = night({}, 10_000, { late_count: true, raw_count: { qty: 10_000, is_estimated: true } });
     expect(ticked.unreliable_reasons).toEqual(['estimated']);
     expect(ticked).not.toHaveProperty('late_count');
+    // a ticked prepared count touches the items its unfinished recipe names too, or every item when it names none
+    for (const partial_items of [new Set(['beef']), new Set<string>()]) {
+      const row = item(computeSheet(beef({ cooked_counts: [{ stock_item_id: 'mix', qty: 5, is_estimated: true }], explode: () => ({ usage: new Map(), status: 'partial', partial_items }) }, { late_count: true })).items, 'beef');
+      expect(row.unreliable_reasons).toContain('estimated');
+      expect(row).not.toHaveProperty('late_count');
+    }
   });
 
   it('[08 #54] today: anything used after the count, or an unknown quantity, is `sales_after_count`; the quantity is stored', () => {
