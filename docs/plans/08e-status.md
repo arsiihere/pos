@@ -11,6 +11,13 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3. S-2, S-3, S-9 any item counted and received | in progress: spec |
 | 4 – 10 | not started |
 
+## Phase 3: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY | rounds 1 (5 MAJOR, 6 MINOR) and 2, the last (2 MAJOR, 3 MINOR), all fixed; DRAFT until the pictures are approved | `docs/specs/08_Inventory_Costing_Spec_v1.4.6.md` Part D §3.4, §8.5 |
+| 1a | Pictures approved by the owner | waiting: pictures 12 to 16 sent 2026-12-27 | |
+
 ## Phase 2: DONE list
 
 | # | Needs | State | Proof |
