@@ -164,7 +164,33 @@ test('[08 #71; E4-9, E4-10] the next evening without a count: Start day works at
   await at('#/manager');
   await expect(page.locator('.dk-h h1')).toBeVisible();
   await expect(line('home')).toHaveCount(0);
+  // QA P4-05: ready to close, the red button's text stays inside it, at every size
+  for (const s of kit.hub.deps.db.prepare(`SELECT shift_id, staff_id, expected_cash_minor FROM shifts WHERE state = 'open'`).all() as Array<{ shift_id: string; staff_id: string; expected_cash_minor: number }>) {
+    const r = await post(kit.hub, s.staff_id === kit.cashier.staffId ? kit.cashier : kit.manager, 'count-shift', 'CountShift', { shift_id: s.shift_id, counted_minor: s.expected_cash_minor }, `rem-e2e-${(n += 1)}`);
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+  }
+  const red = page.locator('.dk-zone .tk-btn--danger');
+  for (const lang of ['ur', 'en'] as const) {
+    await at('#/day-close', lang);
+    await expect(red).toBeVisible();
+    for (const [size, v] of Object.entries(SIZES)) {
+      await on.sizeTo(page, v);
+      await red.scrollIntoViewIfNeeded();
+      const out = await red.evaluate((b) => {
+        const r = b.getBoundingClientRect();
+        const all = document.createRange();
+        all.selectNodeContents(b);
+        return [...all.getClientRects()].filter((x) => x.width > 0 && (x.left < r.left + 4 || x.right > r.right - 4)).length + (b.scrollHeight > b.clientHeight + 2 ? 1 : 0);
+      });
+      expect(out, `${size} ${lang}`).toBe(0);
+      await on.shot(page, `17-day-close-red-${size}-${lang}`);
+    }
+    await on.sizeTo(page, SIZES.tablet);
+  }
   await closeSheetDay(kit);
+  // QA P4-04: the page that stood open turns into the closed day with its card, by itself
+  await expect(page.locator('[data-day-closed-view]')).toBeVisible();
+  await expect(line('card')).toContainText('6 items not counted');
   const date = kit.business_date;
   await at('#/takeaway');
   await expect(line('start')).toContainText('Last night: 6 items not counted.');
