@@ -2,12 +2,25 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 1 (S-1a), tested commit `7e5dc49f6`** (the commit after it changes only this file). The lead's review passed on 2026-12-27. Next: the two PRs, lane → `module-02b-tk` → `main`.
+**State: READY FOR MERGE. Phase 2.** Tested commit `798ee7a00` (S-1b). The fixer pushes no more code; the lead reviews and merges (`docs/plans/08e-loop.md`). Phase 1 is DONE and on `main`.
 
 | Phase | State |
 |---|---|
-| 1. S-1a screen design | READY FOR MERGE |
-| 2 – 10 | not started |
+| 1. S-1a screen design | DONE, on `main` |
+| 2. S-1b safe entry | READY FOR MERGE |
+| 3 – 10 | not started |
+
+## Phase 2: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY | done: round 1 (1 BLOCKER, 11 MAJOR, 8 MINOR) and round 2, the last (0 BLOCKER, 4 MAJOR, 4 MINOR), all fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.5.md` Part D §8.4, 05a v1.0.16, 01b v1.23 |
+| 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-2/` |
+| 2 | Built with TDD | done: tests #45 – #50 | hub: `expected-day.int.test.ts` and the rights tests; client: `Entry.test.tsx`; browser: `e2e/08-inventory.spec.ts` (17 tests, three sizes, en and ur) |
+| 3 | CI green | done | `798ee7a00`: `gate` run 52033694565, `lane-e2e` run 52033694638 |
+| 4 | Chrome QA clean | done | `798ee7a00`: 16 of 16 bugs closed, all minor; no owner decision was needed. Last full round, scenarios 1 to 31, clean on `f3f0233e8`; after it only the CSS of one owner page changed (P2-16), checked on `798ee7a00` |
+| 5 | Lead review | done | 2026-12-27, all of `151c9a4e3..632ecf7d9` read: no test skipped or removed, one expectation changed to what S1b-8a says (every entry with its person), no event, migration or error code. S1b-8a and S1b-10 now say what P2-04, P2-06, P2-10, P2-12 and P2-13 built |
+| 6 | Merged to `main` | open | |
 
 ## Phase 1: DONE list
 
@@ -18,7 +31,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | CI green (`gate`, `lane-e2e`), `08-` in `SET` | done | `ec803943b`: `gate` run 51858988292, `lane-e2e` run 51858988283; `08-inventory.spec.ts` 6 of 6 in the log |
 | 4 | Chrome QA clean | done | `7e5dc49f6`: 37 of 37 bugs closed, D-1 to D-7 answered, built and passed, last full round clean (27 December, 00:05) |
 | 5 | Lead review | done | see "Lead's review" below |
-| 6 | Merged to `main` | — | |
+| 6 | Merged to `main` | done | PR #738 (`96faf8d71`), PR #739 (`28cfb898f`), all checks green |
 
 ## Log
 
@@ -28,6 +41,9 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - 2026-12-25: owner approved the design with changes (Urdu pictures, "Prepared", the difference in words, no role named, Receive for many items). Pictures in `docs/design/08e/`. **A design change after this is a new decision, not a bug.** Spec fixed (all 15 findings of round 1). Round 2 (last): 0 BLOCKER, 3 MAJOR, 6 MINOR, all fixed.
 - 2026-12-25: built, screens compared by the lead with `docs/design/08e/` at 1280 × 800, 800 × 1280 and 390 × 844, en and ur. CI green.
 - Not in the pictures, by the spec or the app (not bugs): the app's own top bar and alert strip above the page; "Count last night's day"; the item's figures behind a tap on its name; rule 4 "Count only what you keep"; "Count" in the missing-counts box. "Close sheet" shows only on a device with a list of people (05a D-1, unchanged).
+
+- 2026-12-27, Phase 2: every new screen compared by the lead with `docs/design/08e/phase-2/` (cards at three sizes in en and ur; "A new day has started" in en only on the real screen, its Urdu is QA scenario 26; the device form and the roles page in en).
+- 2026-12-27: `05-qa28-hub-admin.spec.ts` "deep links" (00 v1.21 HP-4, not Inventory) timed out at 120 s in `lane-e2e` on `142b9be22` and `632ecf7d9`; no assertion failed, and the same code passed on the next run each time. It hangs often enough to need its own look (Later). On `5c434cead` another test outside Inventory failed once (`05-desk-qa6-screens.spec.ts`, QA17-1).
 
 ## Lead's review (2026-12-27)
 
@@ -46,6 +62,42 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - From the laptop, never pushed before: P1-33 and P1-34 (three commits, merged) and the start of P1-32 (finished here).
 
 ## QA (fixer fills)
+
+### Phase 2
+
+- **QA CLEAN** 2026-12-27 on `798ee7a00`. Chrome QA did not repeat scenarios 1 to 31 on it: they passed on `f3f0233e8`, and the difference is P2-16's CSS, its test and this file.
+- **KIT READY** 2026-12-27, first commit under test `2ce41f5d9` (`gate` run 52012370045, `lane-e2e` run 52012370096, both green).
+- **Bugs, class A.** P2-01 to P2-05, all minor: CLOSED by Chrome QA on `1a303cbfe` (`gate` and `lane-e2e` green):
+  - P2-01: the leftover's "Saved" goes when the Close sheet page is left (S1a-8, #35).
+  - P2-02: "Look in the list" names every entry's person, one's own too, and an Undo's list says each entry's kind (S1b-8a, #47).
+  - P2-03: hub admin, Edit screen: the Inventory line has no icon, as in picture 10 (S1b-3, #50).
+  - P2-04: with no day open, "last night" is the last day only; an older one is named, "the count of 29 Dec" (S1b-10, #48).
+  - P2-05: roles editor: "Given by the Inventory screen" ends where the switches end, in the names' size and colour, as in picture 11 (S1b-4, #50).
+- P2-06 to P2-11, all minor: CLOSED by Chrome QA on `f88263c45` (`gate` run 52025410932, `lane-e2e` run 52025410913, both green):
+  - P2-06: a closed day's count left open says "last night" only while that day is the last one; then it names the date (Dp-21, S1b-10, #48).
+  - P2-07: an entry undone on another device goes from the list once the hub says it is undone (S1b-7, S19, #47).
+  - P2-08: in Urdu the cards name the entry, not the button's order, as in pictures 6 and 8b (S1b-8, #47). Three Urdu words are drafts, to confirm.
+  - P2-09: the time of a card stays on one line. Chrome QA took it back as a bug (picture 8b breaks it too); the one CSS line stays (S1b-8, #47).
+  - P2-10: "Count 1 Jan" on the red card brings the first uncounted item of the card into view, ready to type (S1b-10, #48).
+  - P2-11: a new send takes the "Saved" of the one before away, never under "Not confirmed yet" (S1b-8, S1a-8, #47).
+- P2-12 to P2-15, all minor: CLOSED by Chrome QA on `f3f0233e8` (`gate` run 52027981745, `lane-e2e` run 52027981837, both green):
+  - P2-12: "Count last night first" on the red card ends when the page reads that day and another tablet has counted the item (S1b-10, #48). By its letter S1b-10 names two reads of its own; this adds none, the card uses what the page has read.
+  - P2-13: "If not, do not enter it. Ask the person who received it.": S1b-8a's "If not, " + S1b-10's advice gave "If not, not sure?", so the question is left out there (#47).
+  - P2-14: no scroll bar beside a short Urdu list on the "Look in the list" card, as in picture 8d (S1b-8a, #47).
+  - P2-15: the cards write the name, then the amount, in Urdu too, as in picture 8d (S1b-8a, S1a-14, #47). Found with it and fixed: an Urdu item name on a card turned its number round. The entries at the side stay as in the Phase 1 picture.
+- Last full round of Chrome QA, scenarios 1 to 31 on `f3f0233e8`: clean. One thing it did not see, picture 11 on the phone; the fixer looked at it at 390 x 844 and found P2-16.
+- P2-16, minor: CLOSED by Chrome QA on `798ee7a00` (`gate` run 52033694565, `lane-e2e` run 52033694638, both green). **No bug is open.**
+  - P2-16: roles editor on the phone: the name on its own line, "Given by the Inventory screen" under it in the same size, as in picture 11 phone (S1b-4, #50). CSS only.
+- For the lead, to look at in the review: P2-12 and P2-13 read S1b-10 and S1b-8a by their meaning, not by their letter; the spec's words may want the same change. New Urdu drafts, to confirm: "اندراج کی واپسی" (Undo entry), "شیٹ کی بندش" (Close sheet), "مال وصول" (Receive), "{date} کی گنتی درج کریں".
+- Small wording note of Chrome QA, not a bug: just after the day closed one tablet said "Enter the count of 19 Jan", another "Enter last night's count"; both are true.
+- For the lead, seen by Chrome QA outside Inventory: Manager tools, "Close the day" at 800 x 1280 in English, the button's text runs out of the button. Not touched here.
+- Kit (class C): the size page has the owner app too, for picture 11 on the phone.
+- **Class B (owner decisions).** Open: none. **Class C.** None. New decisions start at D-8. Phase 1's lists stay readable in the kit under `/phase-1`.
+- People: Imran is new, with "Never allow: Close daily sheet". Usman's role has none of the five rights. Kitchen tablet: Inventory, everyone signs in. Order tablet: no Inventory.
+- `http://localhost:3099/` has "Lose the next answer" for each device: the hub stores the entry, the tablet hears nothing.
+- Fixer's proof in headless Chromium, 19 of 19, then a reset: Usman does all on the Kitchen tablet; a receive with its answer lost is on the hub, the tablet shows "Not confirmed yet", and "Try again" leaves exactly one entry; the same with the request lost; "Check" on a count; Imran has no Close sheet; the 25 Dec sheet against the seeded numbers; a form open over the next day says "A new day has started".
+
+### Phase 1
 
 - **QA CLEAN** 2026-12-27, 00:05, on `7e5dc49f6`: the last full round found no new bug. Chrome QA did not repeat three things on this commit; they passed on earlier ones: a receipt of 20 items, comps and voids on the sheet, the owner app's figures.
 - Commit under test: `7e5dc49f6` (`gate` run 51990147989, `lane-e2e` run 51990147906, both green).
@@ -111,4 +163,7 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 
 ## Later (one line each, not now)
 
+- **Phases 5 and 7** (owner, 2026-12-27): a delivery that was refused because its day ended, and was already in that night's count, must not be entered again. Then its bill is recorded nowhere: 20 kg at Rs 700 is Rs 14,000 missing from cost and khata. There must be a way to record the bill without adding stock.
 - App-wide, its own task (owner, 2026-12-26): on a phone the empty alert band takes about a third of the screen, so Count shows one item at a time. The owner wants the band thin when there is no alert.
+- `05-qa28-hub-admin.spec.ts` "deep links": find why it sometimes hangs for 120 s in CI (no assertion fails).
+- Manager tools, "Close the day" at 800 x 1280 in English: the text runs out of its button (Chrome QA, outside Inventory).

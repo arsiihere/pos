@@ -104,6 +104,8 @@ export const EN = {
   'approve.access_listed': 'Listed people',
   'approve.people_label': 'People',
   'approve.screens_label': 'Screens',
+  // ⚠️ 08 v1.4.5 S1b-3 (05a v1.0.16 §3.6): under the screens while Inventory is ticked, here and on the Edit view
+  'approve.inventory_note': 'Everyone who can sign in here can receive, waste, count, close the sheet and undo.',
   'approve.point_label': 'Pass point',
   'approve.err_name': 'Give it a name (up to 40 letters).',
   'approve.err_people': 'Pick 1 to 20 people.',

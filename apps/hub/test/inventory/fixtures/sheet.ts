@@ -29,6 +29,7 @@ import {
 } from "@pos/events";
 import type { InjectOptions } from "fastify";
 import { expect } from "vitest";
+import { loadDeviceProfiles } from "../../../src/auth/device-profile";
 import { noneAdapter } from "../../../src/billing/fiscal/none";
 import { registerFiscalAdapter } from "../../../src/billing/fiscal/port";
 import {
@@ -282,7 +283,8 @@ export async function sheetDirectory(): Promise<DirectoryInput> {
         display_name: "Store keeper",
         pin_hash: await pinHash(STORE.pin),
         role_ids: [STORE.role],
-        denied_permissions: [],
+        // ⚠️ 08 v1.4.5 S1b-1: the screen gives all five, so a person who may not close is one denied it ("Never allow")
+        denied_permissions: ["close-daily-sheet"],
         lead_staff_id: null,
         floor_ids: [],
       },
@@ -317,6 +319,15 @@ export function currentBusinessDayId(hub: TestHub): string {
   return id;
 }
 
+/** Takes the Inventory screen off a device's fixture profile (test-hub `legacyProfile`: every screen its hardware offers). */
+export function withoutInventoryScreen(hub: TestHub, deviceId: string): void {
+  const db = hub.deps.db;
+  const row = db.prepare("SELECT screens FROM device_profiles WHERE device_id = ?").get(deviceId) as { screens: string };
+  const screens = (JSON.parse(row.screens) as string[]).filter((s) => s !== "inventory");
+  db.prepare("UPDATE device_profiles SET screens = ? WHERE device_id = ?").run(JSON.stringify(screens), deviceId);
+  loadDeviceProfiles(db);
+}
+
 /**
  * A hub (05's fiscal `none`) with sheetDirectory() seeded, sheetMenu()'s day open (KIT_STOCK), a cashier drawer shift on
  * a kiosk and a manager shift (as 08c's startKit), and Owner / Store keeper sessions.
@@ -349,6 +360,8 @@ export async function startSheetKit(
     }),
     "OpenShift cashier",
   );
+  // ⚠️ 08 v1.4.5 S1b-1: the counter has no Inventory screen, so the cashier there holds none of the five
+  withoutInventoryScreen(hub, cashier.deviceId);
   const manager = signIn(hub, STAFF.manager);
   ok(
     await post(hub, manager, "open-shift", "OpenShift", {

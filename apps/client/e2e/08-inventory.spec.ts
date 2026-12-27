@@ -716,3 +716,110 @@ test('[08e #42] the second sheet reads as a table and as cards, English and Urdu
     await sizeTo(SIZES.tablet);
   }
 });
+
+// ---------------------------------------------------------------------- 08 v1.4.5 §8.4 (08e S-1b), tests #47 - #49
+/** the card at the three sizes, in both languages, as it stands: a restart shows it again */
+async function cardEverywhere(name: string, sel: string): Promise<void> {
+  await everywhere(name, async () => expect(page.locator(sel)).toBeVisible());
+}
+
+test('[08 #47, #48] a reply lost on the way: the card outlives a restart; "Try again" makes no second entry', async () => {
+  await open('en');
+  const mine = await page.locator('.inv__entry').count();
+  // the hub stores it, the answer never arrives
+  await page.route('**/commands/receive-goods', async (r) => {
+    await r.fetch();
+    await r.abort();
+  }, { times: 1 });
+  await button('inventory.action.receive').click();
+  await pick(0, 'beef', 'Beef mince');
+  await page.locator('[name="qty.0"]').fill('2');
+  await button('inventory.save').click();
+  const card = page.locator('[data-entry]');
+  await expect(card).toContainText('Receive · Beef mince 2 kg · Owner');
+  await expect(card).toContainText('as the hub has it: 2 kg');
+  await expect(page.locator('.inv-form')).toHaveCount(0);
+  await count(SX.ghee).fill('4');
+  await expect(page.locator('.inv__save')).toBeDisabled();
+  await cardEverywhere('6-wait', '[data-entry]');
+  await button('inventory.action.receive').click();
+  await expect(card).toContainText('Finish the entry above first.');
+  await expect(page.locator('.inv-form')).toHaveCount(0);
+  // S1b-8a: the hub fails twice: its list is shown, "Try again" stays
+  const again = page.locator('[data-entry]').getByRole('button', { name: tr('en', 'inventory.entry.try'), exact: true });
+  await page.route('**/commands/receive-goods', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"INTERNAL","details":{}}}' }), { times: 2 });
+  for (const n of [1, 2]) {
+    const answered = page.waitForResponse('**/commands/receive-goods');
+    await again.click();
+    await answered;
+    await expect(again, `answer ${n}`).toBeEnabled();
+  }
+  await expect(card).toContainText('Look in the list');
+  await cardEverywhere('8d-look', '[data-entry]');
+  await again.click();
+  await expect(page.locator('.inv__settled')).toHaveText('Saved: Receive · Beef mince 2 kg');
+  await expect(page.locator('.inv__entry')).toHaveCount(mine + 1);
+});
+
+test('[08 #49] a lost count is looked up, not sent again', async () => {
+  let sent = 0;
+  await page.route('**/commands/record-count', async (r) => {
+    sent += 1;
+    await r.abort();
+  });
+  await count(SX.ghee).fill('4');
+  await page.locator('.inv__save').click();
+  await expect(page.locator('[data-entry]')).toContainText('Count · Ghee · Owner');
+  await cardEverywhere('7-count-check', '[data-entry]');
+  await button('inventory.entry.check').click();
+  await expect(page.locator('.inv__settled')).toHaveText('Not saved as you typed it. Count these again: Ghee');
+  await expect(count(SX.ghee)).toHaveValue('');
+  expect(sent).toBe(1);
+  await page.unroute('**/commands/record-count');
+});
+
+test('[08 #48] not sent, and its day is over: "It was not saved" with the advice of that night\'s count; "OK" ends it', async () => {
+  await page.route('**/commands/receive-goods', (r) => r.abort(), { times: 1 });
+  await button('inventory.action.receive').click();
+  await pick(0, 'beef', 'Beef mince');
+  await page.locator('[name="qty.0"]').fill('20');
+  await button('inventory.save').click();
+  await expect(page.locator('[data-entry]')).toBeVisible();
+  // a form of the old day, open while the day changes
+  await button('inventory.action.waste').click();
+  await pick(0, 'ghe', 'Ghee');
+  await page.locator('[name="qty.0"]').fill('1');
+  await closeSheetDay(kit);
+  await openNextSheetDay(kit);
+  useInventory(inventory());
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('.inv-nd')).toContainText('A new day has started. This entry was for ');
+  await expect(page.locator('.inv-ft__s')).toBeDisabled();
+  await expect(page.locator('[data-entry]')).toContainText('as the hub has it: ');
+  for (const [size, v] of Object.entries(SIZES)) {
+    await sizeTo(v);
+    await layout(`9-new-day-form ${size}`, '.inv-ft__s');
+    await shot(`9-new-day-form-${size}-en`);
+  }
+  await sizeTo(SIZES.tablet);
+  await page.locator('.inv-nd__go').click();
+  await expect(page.locator('.inv__count')).toBeVisible();
+  await page.locator('[data-entry]').getByRole('button', { name: tr('en', 'inventory.entry.try'), exact: true }).click();
+  const no = page.locator('[data-refused]');
+  await expect(no).toContainText('It was not saved');
+  await expect(no).toContainText('Count last night first.');
+  await cardEverywhere('8c-count-first', '[data-refused]');
+  await no.locator('.btn--primary').click();
+  await expect(page.locator('.inv__day')).toContainText('closed');
+  await count(SX.beef).fill('9');
+  await page.locator('.inv__save').click();
+  await expect(no).toContainText("Enter it today only if it was not in last night's count.");
+  await cardEverywhere('8-not-saved', '[data-refused]');
+  await no.getByRole('button', { name: tr('en', 'inventory.entry.ok'), exact: true }).click();
+  await expect(no).toHaveCount(0);
+  // the count of the new day still takes a receipt, on the new day
+  await button('inventory.action.receive').click();
+  await expect(page.locator('.inv-bar')).toContainText('For ');
+  await expect(page.locator('[name="qty.0"]')).toHaveCount(0);
+  await button('common.cancel').click();
+});

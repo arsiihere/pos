@@ -4,6 +4,7 @@ import {
   DEFAULT_KEYS,
   INVENTORY_PERMISSIONS,
   LISTED_ONLY_PERMISSIONS,
+  SCREEN_PERMISSIONS,
   PERMISSIONS,
   PERMISSION_CATALOGUE,
   PERMISSION_SCOPES,
@@ -213,10 +214,10 @@ describe('permissions', () => {
     expect(PERMISSION_CATALOGUE.filter((row) => row.group === 'menu_stock').map((row) => row.key)).toEqual(['edit-menu', 'manage-stock', ...INVENTORY]);
   });
 
-  it('[08d P0.5] close-daily-sheet is listed-only, the four other inventory keys are not (05a D-1)', () => {
+  it('[08 #45; S1b-1] the inventory screen gives the five inventory keys, no other screen gives any; none of the five is listed-only', () => {
     const listedOnly: readonly string[] = LISTED_ONLY_PERMISSIONS;
-    expect(listedOnly).toContain('close-daily-sheet');
-    for (const key of INVENTORY.filter((k) => k !== 'close-daily-sheet')) expect(listedOnly, key).not.toContain(key);
+    expect(SCREEN_PERMISSIONS).toEqual({ inventory: INVENTORY });
+    for (const key of INVENTORY) expect(listedOnly, key).not.toContain(key);
   });
 
   it('[08d P0.5] INVENTORY_PERMISSIONS (the inventory screen is hidden when the person holds none, 05a §3.6 D-1) is the five S15 keys', () => {

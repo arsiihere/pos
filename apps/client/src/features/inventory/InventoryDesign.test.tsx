@@ -12,7 +12,7 @@ import type { LiveMessage } from '../staff/shell/live';
 import type { InventoryApi } from './api';
 import { InventoryScreen } from './InventoryScreen';
 import { closeResult, fakeCloseHub, fifteenSheets, sheetDetail, sheetItem } from './close/test-fixtures';
-import { ALLOW, dayView, fakeHub, KEEPER, lost, MANAGER, ok, refused, setValue, shellFor } from './test-fixtures';
+import { ALLOW, DAY_ID, dayView, fakeHub, KEEPER, lost, MANAGER, ok, refused, setValue, shellFor } from './test-fixtures';
 
 // 08 v1.4.4 §8.3 (08e S-1a), tests #38 – #41: the approved design's behaviour (docs/design/08e/).
 
@@ -70,6 +70,7 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
   it('[08e #38; S1a-5] search by a part of the name or the code; nothing found; an item on another line is not listed; Change; the search row stays last', async () => {
     await render(fakeHub().api);
     press('Receive');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     setValue(field('search.0'), 'EE');
     expect(picks(0)).toEqual(['BEEF']);
     setValue(field('search.0'), 'tp-1');
@@ -90,6 +91,7 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
     const hub = fakeHub();
     await render(hub.api);
     press('Receive');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field('qty.0'), '2');
     setValue(field('search.1'), 'pay');
@@ -100,7 +102,7 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
     setValue(field('search.1'), '');
     press('Save');
     await flush();
-    expect(hub.sent('receive')).toEqual([{ lines: [{ stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 2, qty_den: 1 }] }]);
+    expect(hub.sent('receive')).toEqual([{ expected_open_day_id: DAY_ID, lines: [{ stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 2, qty_den: 1 }] }]);
   });
 
   it('[08e #38; S1a-4; §3.3] 20 items at most: no more search row, no Add item, a line says so', async () => {
@@ -108,6 +110,7 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
     const a_items = Array.from({ length: 22 }, (_, i) => ({ ...base, stock_item_id: `I${i}`, name: `I${i}` }));
     await render(fakeHub({ day: [ok(dayView({ a_items }))] }).api);
     press('Receive');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     for (let i = 0; i < 20; i += 1) pick(i, `I${i}`);
     expect($$('[data-line]')).toHaveLength(20);
     expect($('.inv-ft__add')).toBeNull();
@@ -117,17 +120,21 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
   it('[08e #38; S1a-4] Android Back and "‹ Inventory" keep what was typed, one draft per action; Cancel drops it', async () => {
     await render(fakeHub().api);
     press('Receive');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field('qty.0'), '7');
     back();
     expect($('.inv-form')).toBeNull();
     press('Waste');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     expect(field('qty.0')).toBeNull();
     press('Inventory', '.inv-bar');
     press('Receive');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     expect(field('qty.0')!.value).toBe('7');
     press('Cancel');
     press('Receive');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     expect(field('qty.0')).toBeNull();
   });
 
@@ -195,6 +202,7 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
     const hub = fakeHub();
     await render(hub.api);
     press('Receive');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     pick(1, 'TP1');
     for (const [q0, q1, price, box, text] of [
@@ -248,6 +256,7 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
   it('[08e #38; S1a-4; S1a-8; QA P1-04, P1-06] text in the search not picked marks the search, picking clears the line; missing pieces mark their box', async () => {
     await render(fakeHub().api);
     press('Receive');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     setValue(field('search.0'), 'zzz');
     press('Save');
     expect(line()).toContain('Pick the item from the list');
@@ -264,6 +273,7 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
   it('[08e #38; S1a-8; QA P1-04, P1-06] the same on Transfer in, Waste, the Undo correction and the count', async () => {
     await render(fakeHub().api);
     press('Transfer in');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'TP1');
     setValue(field('qty.0'), '-1');
     press('Save');
@@ -271,6 +281,7 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
     expect(bad()).toEqual(['qty.0']);
     press('Cancel');
     press('Waste');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field('qty.0'), '0');
     press('Save');
@@ -317,11 +328,12 @@ describe('[08e #38] pages, drafts, picker (S1a-3 – S1a-5, S1a-7)', () => {
     expect($('.inv__day')!.textContent).toBe('Night count · 8 Dec · closed');
     expect(document.activeElement).toBe(field('count.BEEF'));
     press('Receive');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     expect($('.inv-bar')!.textContent).not.toContain('8 Dec'); // S14: a move is booked on the open day
     press('Inventory', '.inv-bar');
     press('Back to today');
     await flush();
-    expect(hub.sent('day')).toEqual([null, 'PREV', null]);
+    expect(hub.sent('day')).toEqual([null, 'PREV', null, null]); // the third: the form's open day (S1b-9)
     expect($('.inv__day')!.textContent).toBe('Night count · 9 Dec');
   });
 
@@ -357,6 +369,7 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     const h = held();
     await render({ ...fakeHub().api, receive: () => h.p });
     press('Receive');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field('qty.0'), '2');
     press('Save');
@@ -375,6 +388,7 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
       const h = held();
       await render({ ...fakeHub().api, receive: () => h.p });
       press('Receive');
+      await flush(); // the open day is read first (08 v1.4.5 S1b-9)
       pick(0, 'BEEF');
       setValue(field('qty.0'), '2');
       press('Save');
@@ -385,6 +399,7 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
       if (!reopened) await render(fakeHub().api);
       expect($('.inv-form')).toBeNull();
       press('Receive');
+      await flush(); // the open day is read first (08 v1.4.5 S1b-9)
       expect(field('qty.0')).toBeNull();
       press('Cancel');
       m!.unmount();
@@ -406,80 +421,62 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     }
   });
 
-  it('[08e #39; S1a-9] a lost reply that turned the reads off: that form\'s Save stays on (the same command), the others are off; offline it is off too', async () => {
-    const hub = fakeHub({ receive: [lost, ok({ grn_id: 'G', lines: [] })] });
-    await render(hub.api);
-    press('Receive');
+  // ⚠️ Changed by 08 v1.4.5 (S1b-6 – S1b-9), the next five: an unanswered send is the card's, not the form's; no kept
+  // command_id is found by content and no form says "second entry" any more. The rest of the card: Entry.test.tsx.
+  const beefWaste = async (qty = '0.3') => {
+    press('Waste');
+    await flush();
     pick(0, 'BEEF');
-    setValue(field('qty.0'), '2');
+    setValue(field('qty.0'), qty);
+    press('Spoiled');
     press('Save');
     await flush();
-    await render(hub.api, shell(KEEPER, { readsOk: false }));
-    expect($('.inv-ft')!.textContent).toContain('may not have gone through');
-    expect($('.inv-ft')!.textContent).not.toContain("Can't reach the hub");
-    expect(off('.inv-ft__s')).toBe(false);
-    await render(hub.api, shell(KEEPER, { online: false }));
-    expect(off('.inv-ft__s')).toBe(true);
-    await render(hub.api, shell(KEEPER, { readsOk: false }));
-    press('Save');
     await flush();
-    expect(new Set(hub.ids('receive')).size).toBe(1);
+  };
+  const card = () => $('[data-entry]')?.textContent ?? null;
+
+  it('[08e #39; S1a-9; S1b-8] a lost reply that turned the reads off: "Try again" stays on (the same command), the others are off; offline it is off too', async () => {
+    const hub = fakeHub({ waste: [lost, ok({ waste_id: 'W', qty_stock_units: 300, unit_cost: null })] });
+    await render(hub.api);
+    await beefWaste();
+    const again = () => ($$('[data-entry] button').find((b) => b.textContent === 'Try again') as HTMLButtonElement).disabled;
+    await render(hub.api, shell(KEEPER, { readsOk: false }));
+    expect(again()).toBe(false);
     setValue(field('count.BEEF'), '2');
     expect(off('.inv__save')).toBe(true);
+    await render(hub.api, shell(KEEPER, { online: false }));
+    expect(again()).toBe(true);
+    await render(hub.api, shell(KEEPER, { readsOk: false }));
+    press('Try again');
+    await flush();
+    expect(new Set(hub.ids('waste')).size).toBe(1);
+    expect(card()).toBeNull();
   });
 
-  it('[08e #39; S1a-9; QA P1-14] after a lost reply "trying again is safe" stands only on the same form; a changed one says it makes a second entry', async () => {
-    const hub = fakeHub({ waste: [lost, lost, ok({ waste_id: 'W', qty_stock_units: 300, unit_cost: null })] });
-    await render(hub.api);
+  it('[08e #39; S1b-8; QA P1-14] after a lost reply the form is gone and its own button opens nothing: no second entry can be typed', async () => {
+    await render(fakeHub({ waste: [lost] }).api);
+    await beefWaste();
+    expect($('.inv-form')).toBeNull();
+    expect(card()).not.toContain('Finish the entry above first.');
     press('Waste');
-    pick(0, 'BEEF');
-    setValue(field('qty.0'), '0.3');
-    press('Spoiled');
-    press('Save');
-    await flush();
-    const safe = 'The save may not have gone through — check the connection and try again (trying again is safe)';
-    const second = 'The first save may have gone through. Saving now makes a second entry.';
-    expect($('.inv-ft .inv__msg')!.textContent).toBe(safe);
-    setValue(field('qty.0'), '0.4');
-    expect($('.inv-ft .inv__msg')!.textContent).toBe(second);
-    setValue(field('qty.0'), '0.3');
-    expect($('.inv-ft .inv__msg')!.textContent).toBe(safe);
-    press('Expired');
-    expect($('.inv-ft .inv__msg')!.textContent).toBe(second);
-    press('Spoiled');
-    press('Save');
-    await flush();
-    const ids = hub.calls.filter((c) => c.m === 'waste').map((c) => c.id);
-    expect(ids).toHaveLength(2);
-    expect(ids[1]).toBe(ids[0]); // the same form: the same command
+    expect($('.inv-form')).toBeNull();
+    expect(card()).toContain('Finish the entry above first.');
   });
 
-  it('[08e #39; S1a-9, S1a-2; QA P1-14] a lost reply → exactly one more day read: the stored entry is listed; form, text and command_id stay; that read failing too → no further read', async () => {
+  it('[08e #39; S1a-9, S1b-8; QA P1-14] a lost reply → exactly one more day read: the stored entry is listed; that read failing too → no further read', async () => {
     const entry = { ...dayView().my_entries[0]!, event_id: 'E-NEW', summary: 'Beef 300 g', type: 'WasteRecorded' as const };
     const after = dayView({ my_entries: [...dayView().my_entries, entry as never] });
     for (const second of [ok(after), lost]) {
-      const hub = fakeHub({ day: [ok(dayView()), second], waste: [lost, ok({ waste_id: 'W', qty_stock_units: 300, unit_cost: null })] });
+      const hub = fakeHub({ day: [ok(dayView()), ok(dayView()), second], waste: [lost] });
       await render(hub.api);
-      press('Waste');
-      pick(0, 'BEEF');
-      setValue(field('qty.0'), '0.3');
-      press('Spoiled');
-      press('Save');
-      await flush();
-      await flush();
-      expect(hub.sent('day')).toHaveLength(2);
-      expect(m!.container.textContent!.includes('Beef 300 g')).toBe(second !== lost);
-      expect(field('qty.0')!.value).toBe('0.3');
-      expect($('.inv-ft .inv__msg')!.textContent).toContain('may not have gone through');
-      press('Save');
-      await flush();
-      const ids = hub.calls.filter((c) => c.m === 'waste').map((c) => c.id);
-      expect(ids[1]).toBe(ids[0]);
+      await beefWaste();
+      expect(hub.sent('day')).toEqual([null, null, DAY_ID]); // the page, the form's open day, the card's
+      expect($('.inv__mine')!.textContent!.includes('Beef 300 g')).toBe(second !== lost);
+      expect(card()).toContain('Waste · Beef 0.3 kg · Bilal');
       m!.unmount();
       m = null;
       window.localStorage.clear();
     }
-    // the count too: one read, not one for the loss and one for the refusal
     const hub = fakeHub({ count: [lost] });
     await render(hub.api);
     setValue(field('count.BEEF'), '2');
@@ -490,92 +487,58 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     expect(field('count.BEEF')!.value).toBe('2');
   });
 
-  it('[08e #39; S1a-4, S1a-9; QA P1-21] the draft keeps "sent, no answer": after Back and after a restart the same line shows, until an answer or Cancel', async () => {
-    const hub = fakeHub({ waste: [lost, refused(422, 'VALIDATION_FAILED'), ok({ waste_id: 'W', qty_stock_units: 300, unit_cost: null })] });
-    const line = () => $('.inv-ft .inv__msg')?.textContent ?? null;
-    const safe = 'The save may not have gone through — check the connection and try again (trying again is safe)';
-    const second = 'The first save may have gone through. Saving now makes a second entry.';
-    await render(hub.api);
-    press('Waste');
-    pick(0, 'BEEF');
-    setValue(field('qty.0'), '0.3');
-    press('Spoiled');
-    press('Save');
+  it('[08e #39; S1a-4, S1b-6, S1b-12; QA P1-21] the card outlives a page and a restart; a form v1.4.4 sent without an answer says so until it is changed; its old command ids go', async () => {
+    await render(fakeHub({ waste: [lost] }).api);
+    await beefWaste();
+    press('Receive');
     await flush();
-    await flush();
-    press('Inventory', '.inv-bar');
-    press('Waste');
-    expect(line()).toBe(safe);
-    setValue(field('qty.0'), '0.4');
-    press('Inventory', '.inv-bar');
-    press('Waste');
-    expect(line()).toBe(second);
-    // the app started again
+    expect(card()).toContain('Not confirmed yet');
+    press('Cancel');
     m!.unmount();
     m = null;
+    await render(fakeHub().api);
+    expect(card()).toContain('Not confirmed yet');
+    press('Try again');
+    await flush();
+    // the upgrade
+    m!.unmount();
+    m = null;
+    const form = { kind: 'waste', stage: 'raw', line: { stock_item_id: 'BEEF', unit: 'kg', qty: '0.3', pieces: '', price: '' }, reason: 'spoiled', note: '' };
+    const at = `pos.inventory.draft.B1.${DAY_ID}.S-BILAL`;
+    window.localStorage.setItem(at, JSON.stringify({ counts: {}, form: { ...form, sent: JSON.stringify(form) }, undo: null, kept: {} }));
+    window.localStorage.setItem(`${at}.pending`, '{"waste:{}":"OLD"}');
+    window.localStorage.setItem(`${at}.close.pending`, '{"waste:{}":"KEPT"}');
+    const hub = fakeHub();
     await render(hub.api);
-    expect(line()).toBe(second);
-    // the changed one refused: the first may still be stored; a refusal of this form says its own line first
+    await flush();
+    const line = () => $('.inv-ft .inv__msg')?.textContent ?? null;
+    expect(line()).toBe('This may already be saved. Look in the entries first.');
+    expect(window.localStorage.getItem(`${at}.pending`)).toBeNull();
+    expect(window.localStorage.getItem(`${at}.close.pending`)).toBe('{"waste:{}":"KEPT"}');
+    setValue(field('qty.0'), '0.4');
+    expect(line()).toBeNull();
     press('Save');
     await flush();
-    expect(line()).toBe('Check the values and try again');
-    press('Inventory', '.inv-bar');
-    press('Waste');
-    expect(line()).toBe(second);
-    press('Cancel');
-    press('Waste');
-    expect(line()).toBeNull();
+    expect(hub.ids('waste')).toHaveLength(1);
+    expect(hub.ids('waste')[0]).not.toBe('OLD');
   });
 
-  it('[08e #39; S1a-9; QA P1-29] an Undo that succeeds drops the kept command of a waiting form of its kind, open or kept; another kind, refused or unanswered drops nothing', async () => {
-    const second = 'The first save may have gone through. Saving now makes a second entry.';
-    const safe = 'The save may not have gone through — check the connection and try again (trying again is safe)';
-    const entries = [
-      { event_id: 'EV-GRN', type: 'GoodsReceived', summary: 'Paye 18500 g', reversible: true },
-      { event_id: 'EV-WST', type: 'WasteRecorded', summary: 'Beef 300 g', reversible: true },
-    ];
-    const line = () => $('.inv-ft .inv__msg')?.textContent ?? null;
-    for (const [entry, answer, dropped, withBack] of [
-      ['Beef 300 g', null, true, true],
-      ['Beef 300 g', null, true, false],
-      ['Paye 18.5 kg', null, false, true],
-      ['Beef 300 g', refused(409, 'INVENTORY_ENTRY_REVERSED'), false, true],
-      ['Beef 300 g', lost, false, true],
-    ] as const) {
-      const stored = ok({ waste_id: 'W', qty_stock_units: 300, unit_cost: null });
-      const hub = fakeHub({ day: [ok(dayView({ my_entries: entries as never }))], waste: [lost, stored], ...(answer !== null && { reverse: [answer] }) });
-      await render(hub.api);
-      const undo = async () => {
-        m!.click([...m!.container.querySelectorAll('.inv__entry')].find((x) => x.textContent!.includes(entry))!.querySelector('.inv__undo'));
-        setValue(field('undo-note'), 'twice');
-        press('Undo', '.inv-dlg');
-        await flush();
-        await flush();
-      };
-      press('Waste');
-      pick(0, 'BEEF');
-      setValue(field('qty.0'), '0.3');
-      press('Spoiled');
-      press('Save');
-      await flush();
-      await flush();
-      expect(line()).toBe(safe);
-      if (withBack) press('Inventory', '.inv-bar');
-      await undo();
-      if ($('.inv-dlg') !== null) press('Cancel', '.inv-dlg');
-      if (withBack) press('Waste');
-      const what = `${entry}, ${answer === null ? 'undone' : 'not undone'}, ${withBack ? 'kept' : 'open'}`;
-      expect(line(), what).toBe(dropped ? second : safe);
-      expect(field('qty.0')!.value, what).toBe('0.3');
-      press('Save');
-      await flush();
-      const ids = hub.calls.filter((c) => c.m === 'waste').map((c) => c.id);
-      expect(ids, what).toHaveLength(2);
-      expect(ids[1] === ids[0], what).toBe(!dropped);
-      m!.unmount();
-      m = null;
-      window.localStorage.clear();
-    }
+  it('[08e #39; S1b-8; QA P1-29] while an entry waits an Undo cannot be sent, so it never drops a waiting command; settled, the same form is a new command', async () => {
+    const hub = fakeHub({ waste: [lost, ok({ waste_id: 'W', qty_stock_units: 300, unit_cost: null })] });
+    await render(hub.api);
+    await beefWaste();
+    m!.click($('.inv__undo'));
+    setValue(field('undo-note'), 'twice');
+    expect(off('.inv-dlg .btn--primary')).toBe(true);
+    expect($('.inv-dlg')!.textContent).toContain('Finish the entry above first.');
+    press('Cancel', '.inv-dlg');
+    press('Try again');
+    await flush();
+    await beefWaste();
+    const ids = hub.ids('waste');
+    expect(ids).toHaveLength(3);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   it('[08e #38; S1a-7, S1a-8; QA P1-31] "Saved" of a count goes with the next change in a count row, and does not come along to Close sheet and back', async () => {
@@ -800,6 +763,7 @@ describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
     const hub = fakeHub();
     await render(hub.api);
     press('Receive');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'PAYE');
     setValue(field('qty.0'), '1,250.5');
     setValue(field('pieces.0'), '1,000');
@@ -810,7 +774,7 @@ describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
     setValue(field('count.BEEF'), '1,20,000');
     m!.click($('.inv__save'));
     await flush();
-    expect(hub.sent('receive')).toEqual([{ lines: [{ stock_item_id: 'PAYE', unit_name: 'kg', qty_num: 12505, qty_den: 10, piece_count: 1000 }] }]);
+    expect(hub.sent('receive')).toEqual([{ expected_open_day_id: DAY_ID, lines: [{ stock_item_id: 'PAYE', unit_name: 'kg', qty_num: 12505, qty_den: 10, piece_count: 1000 }] }]);
     expect(hub.sent('count')).toMatchObject([{ entries: [{ stock_item_id: 'BEEF', qty: { qty_num: 120000, qty_den: 1 } }] }]);
   });
 
@@ -818,6 +782,7 @@ describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
     const hub = fakeHub();
     await render(hub.api);
     press('Waste');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field('qty.0'), '1');
     press('Other');
@@ -834,7 +799,7 @@ describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
     setValue(field('note'), 'fell down');
     expect(bad()).toEqual([]);
     await save();
-    expect(hub.sent('waste')).toEqual([{ stage: 'raw', stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 1, qty_den: 1, reason: 'other', note: 'fell down' }]);
+    expect(hub.sent('waste')).toEqual([{ expected_open_day_id: DAY_ID, stage: 'raw', stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 1, qty_den: 1, reason: 'other', note: 'fell down' }]);
     m!.unmount();
     m = null;
     const undo = fakeHub({ day: [ok(dayView({ my_entries: [{ event_id: 'EV-W', type: 'WasteRecorded', summary: 'Beef 500 g', reversible: true }] }))] });
@@ -858,6 +823,7 @@ describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
     const hub = fakeHub({ day: [ok(withEggs())] });
     await render(hub.api);
     press('Receive');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'BEEF');
     setValue(field('qty.0'), '0.5');
     pick(1, 'EGGS');
@@ -875,6 +841,7 @@ describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
     await save();
     expect(hub.sent('receive')).toEqual([
       {
+        expected_open_day_id: DAY_ID,
         lines: [
           { stock_item_id: 'BEEF', unit_name: 'kg', qty_num: 5, qty_den: 10 },
           { stock_item_id: 'EGGS', unit_name: 'dozen', qty_num: 5, qty_den: 10 },
@@ -883,6 +850,7 @@ describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
     ]);
     // Transfer in, Waste of a prepared item (only its stock unit), the Undo correction
     press('Transfer in');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     pick(0, 'EGGS');
     setValue(field('unit.0'), 'piece');
     setValue(field('qty.0'), '2.5');
@@ -890,6 +858,7 @@ describe('[08e #44] owner decisions of QA round 1 (S1a-15)', () => {
     expect(line()).toContain('Eggs: whole pieces only');
     press('Cancel');
     press('Waste');
+    await flush(); // the open day is read first (08 v1.4.5 S1b-9)
     press('Prepared', '.inv-form');
     pick(0, 'PAYE-COOKED');
     setValue(field('qty.0'), '2.5');

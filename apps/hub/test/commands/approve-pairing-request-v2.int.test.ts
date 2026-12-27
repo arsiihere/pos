@@ -507,6 +507,15 @@ describe('/admin/approve form (05a §6.3, §8, D-3; plan task 33)', () => {
     await page.click(page.find('device_type')!.children[1]!);
     // [08d P0.5] seventh screen key (G-2)
     expect(page.find('screens')!.children.map((el) => el.value)).toEqual(['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager', 'inventory', 'delivery']); // 12 S-1: + delivery
+    // 08 #50 (S1b-3): the line under the screens while Inventory is ticked
+    const note = page.find('inventory_note')!;
+    const inventory = () => page.click(page.find('screens')!.children.find((el) => el.value === 'inventory')!);
+    expect(note.hidden).toBe(true);
+    await inventory();
+    expect(note.hidden).toBe(false);
+    expect(textOf(note)).toBe('Everyone who can sign in here can receive, waste, count, close the sheet and undo.');
+    await inventory();
+    expect(note.hidden).toBe(true);
     page.find('display_code')!.value = req.display_code;
     await page.click(tile(page, 'screens', 'pass'));
     expect(page.find('point_id')!.children.map((el) => el.value)).toEqual(['P1']); // P_OLD is archived

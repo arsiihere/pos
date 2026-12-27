@@ -1,4 +1,4 @@
-import { PERMISSIONS, type Permission, type Scope } from '@pos/domain';
+import { INVENTORY_PERMISSIONS, PERMISSIONS, type Permission, type Scope } from '@pos/domain';
 import type { Role, Staff } from '../../../api/cloud-admin';
 import { fill } from '../../../i18n/en';
 import { language, t } from '../../../i18n';
@@ -61,7 +61,9 @@ export function canRows(
   const pick = (ids: readonly string[]) => ids.flatMap((id) => roles.get(id) ?? []);
   const now = pick(next.role_ids);
   const before = stored === null ? null : pick(stored.role_ids);
-  return PERMISSIONS.map((permission) => {
+  // ⚠️ 08 v1.4.5 S1b-4: the device's Inventory screen gives these five, not the person's roles
+  const byScreen: readonly Permission[] = INVENTORY_PERMISSIONS;
+  return PERMISSIONS.filter((p) => !byScreen.includes(p)).map((permission) => {
     const effective = resolve(now, next.denied, permission);
     const was = before === null || stored === null ? null : resolve(before, stored.denied_permissions, permission);
     return { permission, effective, changed: was !== null && JSON.stringify(was) !== JSON.stringify(effective) };

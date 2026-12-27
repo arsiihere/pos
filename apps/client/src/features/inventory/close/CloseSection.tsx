@@ -12,9 +12,10 @@ import { money } from '../../staff/orders/money';
 import { useShell } from '../../staff/shell/hooks';
 import type { InventoryApi } from '../api';
 import { draftKey, loadPending, savePending } from '../draft';
-import { Field, FormDialog, HubAway, Info, LargeDialog, Page, ReasonChips, SendButton, StateLine, Toggle, useCanSend } from '../parts';
+import { EntryFirst, Field, FormDialog, HubAway, Info, LargeDialog, Page, ReasonChips, SendButton, StateLine, Toggle, useCanSend } from '../parts';
 import { brokenPieces, errorText, fillLine, isolated, parseQty, qtyText, readErrorText, sheetQty } from '../qty';
 import { useStoredDraft } from '../use-stored-draft';
+import type { Outcome } from '../entry';
 import { closeApi, type CloseApi } from './api';
 import { sharedReasons, type UnreliableReason } from './reasons';
 import { closeDraftKey, EMPTY_CLOSE_DRAFT, loadCloseDraft, saveCloseDraft, type CloseDraft, type Leftover } from './draft';
@@ -38,6 +39,8 @@ type ListState = { status: 'hidden' } | { status: 'loading' } | { status: 'ready
  * S1a-3: what of the Close section shows: its cards on the Inventory page (null), nothing (a form page is open), or
  * one of its own pages (`sheet` = the one just closed, `detail` = one from the list).
  */
+/** 08 v1.4.5 S1b-8: what the card's "Try again" got for a close that had no answer */
+export type CloseAnswer = { day: string; outcome: Outcome<CloseDailySheetResult> };
 export type ClosePage = null | 'close' | 'sheet' | 'list' | 'detail';
 
 /** Dp-9: the Close section lists the last 14 sheets (the hub's default; newest first, never more than 14). */
@@ -284,6 +287,9 @@ export function CloseSection({
   api: given,
   busy: otherBusy = false,
   onBusy = () => {},
+  closing,
+  onClose,
+  answer = null,
 }: {
   /** null = the hub has no day to show */
   view: InventoryDayResponse | null;
@@ -301,6 +307,10 @@ export function CloseSection({
   /** S1a-8: the screen is sending; and tell it when this section is */
   busy?: boolean;
   onBusy?: (v: boolean) => void;
+  /** ⚠️ 08 v1.4.5 S1b-6: the screen stores and sends the close; null = nothing was sent */
+  closing: boolean;
+  onClose: (p: CloseDailySheetPayload) => Promise<Outcome<CloseDailySheetResult> | null>;
+  answer?: CloseAnswer | null;
 }) {
   const shell = useShell();
   const api = useMemo(() => given ?? closeApi(shell.api), [given, shell.api]);
@@ -332,8 +342,8 @@ export function CloseSection({
   const [refused, setRefused] = useState<{ day: string; ids: readonly string[] }>({ day: '', ids: [] });
   const [large, setLarge] = useState<Large | null>(null);
   // S1a-8: which button is sending ("Saving…"); every send button of the page is off meanwhile
-  const [busyAt, setBusyAt] = useState<'close' | 'leftover' | null>(null);
-  const busy = busyAt !== null || otherBusy;
+  const [busyAt, setBusyAt] = useState<'leftover' | null>(null);
+  const busy = busyAt !== null || otherBusy || closing;
   // S1a-11: the sheet just closed as the detail query gives it (`coverage_bp` is not in the close reply)
   const [closedDetail, setClosedDetail] = useState<DailySheetResponse | null>(null);
   // S1a-15 D-7: the last sheets, read once after a close whose every row has no opening
@@ -362,6 +372,17 @@ export function CloseSection({
   useEffect(() => {
     if (leftoverSaved) document.querySelector('.inv .inv__leftsaved')?.scrollIntoView?.({ block: 'center' });
   }, [leftoverSaved]);
+  // S1a-8 (QA P2-01): it speaks of what was just done here: gone when the page is left
+  useEffect(() => {
+    if (page !== 'close') setLeftoverSaved(false);
+  }, [page]);
+
+  const answered = useRef<CloseAnswer | null>(null);
+  useEffect(() => {
+    if (answer === null || answered.current === answer) return;
+    answered.current = answer;
+    if (canClose) closeAnswered(answer.day, answer.outcome);
+  }, [answer]);
 
   if (!canClose && !canList) return null;
 
@@ -376,30 +397,27 @@ export function CloseSection({
   };
   const namesOf = (ids: unknown): string => (Array.isArray(ids) ? ids.map((x) => isolated(nameOf(String(x)))).join(', ') : '');
 
-  /** S1a-9: this command's last send got no answer (its command_id is still kept) */
-  const lostOf = (cmd: string): boolean => Object.keys(loadPending(draftsAt)).some((k) => k.startsWith(`${cmd}:`));
   const forget = (pk: string) => {
     const p = loadPending(draftsAt);
     if (p[pk] === undefined) return;
     savePending(draftsAt, Object.fromEntries(Object.entries(p).filter(([k]) => k !== pk)));
   };
   /**
-   * One hub call (../InventoryScreen.tsx `send`): the command_id kept for this exact payload when its answer was lost,
-   * else a new one, kept until a definite answer (2xx or a refusal); `keep`: the caller forgets it (Dp-4's pair).
+   * One hub call of Dp-4's pair: the command_id kept for this exact payload when its answer was lost, else a new one;
+   * the caller forgets it (2xx or a refusal).
    */
-  async function send<T>(pk: string, call: (commandId: string) => Promise<HubResult<T>>, keep = false): Promise<HubResult<T>> {
+  async function send<T>(pk: string, call: (commandId: string) => Promise<HubResult<T>>): Promise<HubResult<T>> {
     const pending = loadPending(draftsAt);
     let commandId = pending[pk];
     if (commandId === undefined) {
       commandId = newUlid();
       savePending(draftsAt, { ...pending, [pk]: commandId });
     }
-    setBusyAt(pk.startsWith('close:') ? 'close' : 'leftover');
+    setBusyAt('leftover');
     onBusy(true);
     const r = await call(commandId);
     setBusyAt(null);
     onBusy(false);
-    if (!keep && (r.ok || r.error.kind !== 'network')) forget(pk);
     return r;
   }
   const aborted = (e: HubError) => e.kind === 'network' && e.aborted === true;
@@ -448,8 +466,19 @@ export function CloseSection({
     setLeftoverSaved(false);
     // Dp-7: the day and the S14 confirm only — no `supersedes`, no `note`
     const p: CloseDailySheetPayload = offerConfirm && draft.confirmAfter ? { business_day_id: dayId, confirm_moves_after_count: true } : { business_day_id: dayId };
-    const r = await send(`close:${JSON.stringify(p)}`, (id) => api.close(p, id));
-    if (r.ok) {
+    const o = await onClose(p);
+    if (o !== null) closeAnswered(dayId, o);
+  }
+  /** S1b-7: no answer → the card says it, nothing here */
+  function closeAnswered(day: string, o: Outcome<CloseDailySheetResult>): void {
+    if (o.k === 'kept') return;
+    // stored before a new pairing: the sheet is there, its numbers are not in the answer
+    if (o.k === 'saved' && o.data === null) {
+      onChanged();
+      return void openSheet(day);
+    }
+    if (o.k === 'saved') {
+      const r = { data: o.data! };
       setResult(r.data);
       setDraft((d) => ({ ...d, confirmAfter: false }));
       onPage('sheet');
@@ -459,20 +488,15 @@ export function CloseSection({
       if (shared.includes('baseline')) void api.sheets().then((l) => l.ok && setClosedList(lastSheets(l.data)));
       return;
     }
-    if (r.error.kind === 'api' && r.error.code === 'INVENTORY_MOVES_AFTER_COUNT') {
-      const ids = r.error.details['stock_item_ids'];
-      setRefused({ day: dayId, ids: Array.isArray(ids) ? ids.map(String) : [] });
-    }
-    if (!aborted(r.error)) {
-      const code = r.error.kind === 'api' ? r.error.code : null;
-      const ids = r.error.kind === 'api' ? r.error.details['stock_item_ids'] : null;
-      const fault = code === 'INVENTORY_MOVES_AFTER_COUNT' ? 'after' : code === 'INVENTORY_COUNT_MISSING' ? 'missing' : null;
-      setCloseMsg({ text: closeErrorText(r.error), ...(fault !== null && Array.isArray(ids) && { of: { fault, ids: ids.map(String) } }) });
-    }
+    const e = o.error;
+    onPage('close');
+    const ids = e.details['stock_item_ids'];
+    if (e.code === 'INVENTORY_MOVES_AFTER_COUNT') setRefused({ day, ids: Array.isArray(ids) ? ids.map(String) : [] });
+    const fault = e.code === 'INVENTORY_MOVES_AFTER_COUNT' ? 'after' : e.code === 'INVENTORY_COUNT_MISSING' ? 'missing' : null;
+    setCloseMsg({ text: closeErrorText(e), ...(fault !== null && Array.isArray(ids) && { of: { fault, ids: ids.map(String) } }) });
     // Dp-7: the day has a sheet now (or a later day has one): read the day again, so Close goes away
-    if (r.error.kind === 'api' && r.error.code === 'INVENTORY_DAY_NOT_ALLOWED' && (r.error.details['reason'] === 'has_sheet' || r.error.details['reason'] === 'later_sheet')) onChanged();
+    if (e.code === 'INVENTORY_DAY_NOT_ALLOWED' && (e.details['reason'] === 'has_sheet' || e.details['reason'] === 'later_sheet')) onChanged();
   }
-
   // --------------------------------------------------------------------------------------- Dp-4 leftover prompt
   const leftover = draft.leftover;
   const withoutKept = (d: CloseDraft, id: string) => Object.fromEntries(Object.entries(d.kept).filter(([x]) => x !== id));
@@ -540,7 +564,7 @@ export function CloseSection({
       setDraft((d) => ({ ...d, leftover: { ...(d.leftover ?? f), sent: next } }));
       void runLeftover(f, next);
     };
-    const w = await send(wk, (id) => inventory.waste(sent.waste, id), true);
+    const w = await send(wk, (id) => inventory.waste(sent.waste, id));
     if (!w.ok) {
       if (w.error.kind === 'network') {
         if (!aborted(w.error)) setLeftoverMsg(errorText(w.error));
@@ -554,7 +578,7 @@ export function CloseSection({
     }
     // the waste is stored: from here a Cancel warns that the recount is still needed
     setDraft((d) => ({ ...d, leftover: d.leftover === null ? null : { ...d.leftover, sent, waste_saved: true } }));
-    const c = await send(ck, (id) => inventory.count(sent.count, id), true);
+    const c = await send(ck, (id) => inventory.count(sent.count, id));
     if (!c.ok) {
       if (c.error.kind === 'network') {
         if (!aborted(c.error)) setLeftoverMsg(errorText(c.error));
@@ -741,9 +765,10 @@ export function CloseSection({
           )}
           {leftoverSaved && <StateLine tone="ok" className="inv__leftsaved" text={t('inventory.saved')} />}
           {closeMsg !== null && <StateLine tone="danger" className="inv__closemsg" text={closeMsg.of === undefined ? closeMsg.text : closeMsg.of.fault === 'after' ? afterText(closeMsg.of.ids) : missingText(closeMsg.of.ids)} />}
-          {!canSend && !lostOf('close') && <HubAway />}
+          {!canSend && <HubAway />}
+          <EntryFirst />
           {closable ? (
-            <SendButton className="btn--lg inv__closebtn" label={t('inventory.close.action')} busy={busy} running={busyAt === 'close'} lost={lostOf('close')} onClick={() => void submitClose()} />
+            <SendButton className="btn--lg inv__closebtn" label={t('inventory.close.action')} busy={busy} running={closing} onClick={() => void submitClose()} />
           ) : (
             <p className="inv-hint inv-hint--b">{t(v.sheet !== null ? 'inventory.sheet_closed' : 'inventory.close.err.not_closed')}</p>
           )}

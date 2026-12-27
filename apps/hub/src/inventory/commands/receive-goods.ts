@@ -35,12 +35,16 @@ export interface MoveDay {
 const OPEN_DAY = `SELECT event_id, seq, json_extract(payload, '$.business_date') AS business_date FROM events
   WHERE branch_id = ? AND stream_type = 'hub' AND event_type = 'BusinessDayOpened' ORDER BY seq DESC LIMIT 1`;
 
-/** S14: moves need the open day (`409 BUSINESS_DAY_NOT_OPEN`, C8) and belong to it. 1 statement (none when closed). */
-export function openMoveDay(ctx: CommandCtx): MoveDay {
+/**
+ * S14: moves need the open day (`409 BUSINESS_DAY_NOT_OPEN`, C8) and belong to it. 1 statement (none when closed).
+ * ⚠️ 08 v1.4.5 S1b-5: `expected`, the day the sender saw open: another one is open → `409 other_day_open` naming it.
+ */
+export function openMoveDay(ctx: CommandCtx, expected?: string): MoveDay {
   const day = ctx.state.business_day;
   if (day === null || day.closed_at !== null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const row = ctx.tx.db.prepare(OPEN_DAY).get(ctx.tx.branchId) as { event_id: string; seq: number; business_date: string } | undefined;
   if (row === undefined) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
+  if (expected !== undefined && expected !== row.event_id) throw new DomainError('INVENTORY_DAY_NOT_ALLOWED', { business_day_id: row.event_id, reason: 'other_day_open' });
   return { business_day_id: row.event_id, business_date: row.business_date, day_seq: row.seq };
 }
 
@@ -153,7 +157,7 @@ export function registerReceiveGoods(app: FastifyInstance): void {
       handle(ctx, payload) {
         const inv = requireInventory(branchConfig());
         const tracked = payload.lines.map((l) => checkLineItem(inv, l.stock_item_id, 'raw').tracked);
-        const day = openMoveDay(ctx);
+        const day = openMoveDay(ctx, payload.expected_open_day_id);
         const qtys = payload.lines.map((l, i) => {
           const t = tracked[i]!;
           const q = lineQty(inv, t, l, { prefix: `lines.${i}.`, weigh: true });

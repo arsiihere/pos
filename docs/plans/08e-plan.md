@@ -2,6 +2,21 @@
 
 One phase at a time (`08e-loop.md` §1). Only the current phase is planned here.
 
+## Phase 2: S-1b, who may use the screen, and one entry once, on its day [08 v1.4.5 Part D §8.4, 05a v1.0.16, 01b v1.23]
+
+Built to match `docs/design/08e/phase-2/` (pictures 6 to 11). No event, migration or new error code. Failing test first; each commit cites its rows.
+
+| Task | Rows | Files | Test first |
+|---|---|---|---|
+| T1 The screen gives the right | S1b-1, S1b-2 | `packages/domain/src/permissions.ts`, `apps/hub/src/auth/staff-directory.ts`, `features/staff/StaffApp.tsx` | #45 |
+| T2 Expected open day | S1b-5 | `packages/events/src/inventory/wire.ts`, the three hub commands | #46 |
+| T3 The stored entry and the card | S1b-6 – S1b-8a, S1b-11 | `features/inventory/` (`entry.ts`, `EntryCard.tsx`, the screen, the Close section), i18n, CSS | #47, #49 |
+| T4 The day of a move | S1b-9, S1b-10 | same | #48 |
+| T5 Hub admin and owner app text | S1b-3, S1b-4 | `apps/hub/src/admin/page.ts`, `features/owner/roles/RoleEditor.tsx`, `owner/staff/StaffForm.tsx`, i18n | #50 |
+| T6 Browser test, runbook, screenshots | #50, S1b-12 | `apps/client/e2e/08-inventory*.ts`, `docs/runbooks/inventory-screen-rights.md` | #50 |
+
+T3 and T4 are one commit: they share the screen and its state.
+
 ## Phase 1: S-1a, the Inventory screen's design [08 v1.4.4 Part D §8.3]
 
 Built to match the approved pictures in `docs/design/08e/`. Client only: no hub, event, cloud or migration file changes. Failing test first in every task; one commit per task, citing its rows.

@@ -582,7 +582,9 @@ describe('[08b §5.3, B15] snapshot inventory key', () => {
             .replace(/^import [^;]*from '\.{1,2}\/(?:[\w-]+\/)*inventory\/[^']*';$/gm, '')
             // ⚠️ Changed by 05a v1.0.14 (HA-8, QA27 #5): the hub strings label every SCREEN_KEYS screen, the 7th
             // (05a v1.0.10) included; its label key `'screen.inventory'` names a screen, not the snapshot key
-            .replace(/'screen\.inventory'/g, ''),
+            .replace(/'screen\.inventory'/g, '')
+            // ⚠️ Changed by 08 v1.4.5 S1b-3: the device forms ask whether the Inventory screen is ticked, again the screen's key
+            .replace(/screens\.includes\('inventory'\)/g, ''),
         ),
       );
     expect(readers).toEqual([]);

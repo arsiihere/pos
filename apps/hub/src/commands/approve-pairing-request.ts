@@ -381,6 +381,10 @@ async function approveForm(auth, deviceId, values) {
   screensBox.name = 'screens';
   const screensField = field('approve.screens_label', screensBox);
   form.appendChild(screensField);
+  const inventoryNote = node('div', 'pos-banner pos-banner--info');
+  inventoryNote.name = 'inventory_note';
+  inventoryNote.appendChild(node('p', '', t('approve.inventory_note')));
+  form.appendChild(inventoryNote);
   const pointBox = node('div', 'pos-tiles');
   pointBox.setAttribute('role', 'group');
   pointBox.name = 'point_id';
@@ -479,6 +483,7 @@ async function approveForm(auth, deviceId, values) {
     accessField.hidden = !staffDevice;
     screensField.hidden = !staffDevice;
     peopleField.hidden = !staffDevice || profile.access !== 'listed';
+    inventoryNote.hidden = !staffDevice || !profile.screens.includes('inventory');
     pointField.hidden = !staffDevice || !profile.screens.includes('pass');
     accessSeg.replaceChildren();
     for (const [value, key] of [['everyone', 'approve.access_everyone'], ['listed', 'approve.access_listed']]) {

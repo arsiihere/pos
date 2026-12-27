@@ -1,4 +1,4 @@
-import { ALLOWED_ONLY_PERMISSIONS, PERMISSION_CATALOGUE, PERMISSIONS, type Permission, type PermissionGroup, type Scope } from '@pos/domain';
+import { ALLOWED_ONLY_PERMISSIONS, INVENTORY_PERMISSIONS, PERMISSION_CATALOGUE, PERMISSIONS, type Permission, type PermissionGroup, type Scope } from '@pos/domain';
 import type { RolePatchRequest } from '@pos/events';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { CloudAdmin, CloudError, Role } from '../../../api/cloud-admin';
@@ -44,10 +44,9 @@ type Grants = Record<Permission, GrantDraft>;
 
 const GROUPS: PermissionGroup[] = ['orders', 'kitchen', 'bills', 'menu_stock', 'people', 'reports'];
 const ADMIN: Permission[] = ['access-hub-admin', 'manage-devices'];
-// ⚠️ 08d (08 Part D S15, 01b row B-1, n-1; owner ruling G-14): "Undo own entries" (reverse-inventory-entry) is shown
-// directly under the three recording keys and is ticked together with the first of them (none held before); the owner
-// may untick it, and the editor never unticks it.
-const RECORDING: readonly Permission[] = ['receive-stock', 'record-waste', 'count-inventory'];
+// ⚠️ 08 v1.4.5 S1b-4 (01b v1.23 I-2): the device's Inventory screen gives these five, so they are text rows without a
+// control and their stored grants are saved unchanged. "Undo stock entries" stays under the three recording keys (08d G-14).
+const BY_SCREEN: readonly Permission[] = INVENTORY_PERMISSIONS;
 const UNDO: Permission = 'reverse-inventory-entry';
 const CATALOGUE = PERMISSION_CATALOGUE.filter((entry) => entry.key !== UNDO).flatMap((entry) =>
   entry.key === 'count-inventory' ? [entry, ...PERMISSION_CATALOGUE.filter((e) => e.key === UNDO)] : [entry],
@@ -169,7 +168,7 @@ function BackLink() {
 
 // "3 allowed · 2 needs approval": a group's count summary; zero counts are left out (RoleEditor frame).
 function groupSummary(group: PermissionGroup, grants: Grants): string {
-  const inGroup = PERMISSION_CATALOGUE.filter((entry) => entry.group === group).map((entry) => grants[entry.key].grant_type);
+  const inGroup = PERMISSION_CATALOGUE.filter((entry) => entry.group === group && !BY_SCREEN.includes(entry.key)).map((entry) => grants[entry.key].grant_type);
   const parts: [GrantType, MessageKey][] = [
     ['allowed', 'role_editor.count_allowed'],
     ['requires_approval', 'role_editor.count_approval'],
@@ -236,14 +235,7 @@ function Editor({
   useDirtyForm(changed.length === 0 ? null : { name: name.trim() || title, fields: changed });
 
   function setGrant(permission: Permission, next: Partial<GrantDraft>) {
-    setGrants((prev) => {
-      const after = { ...prev, [permission]: { ...prev[permission], ...next } };
-      const held = (g: Grants) => RECORDING.some((p) => g[p].grant_type !== 'not_granted');
-      if (RECORDING.includes(permission) && !held(prev) && held(after) && after[UNDO].grant_type === 'not_granted') {
-        after[UNDO] = { ...after[UNDO], grant_type: 'allowed' };
-      }
-      return after;
-    });
+    setGrants((prev) => ({ ...prev, [permission]: { ...prev[permission], ...next } }));
     setErrors((prev) => {
       if (prev.grants?.[permission] === undefined) return prev;
       const rest = { ...prev.grants };
@@ -437,19 +429,31 @@ function Editor({
           }
         >
           <ul className="pos-grants">
-            {CATALOGUE.filter((entry) => entry.group === group).map((entry) => (
-              <GrantControl
-                key={entry.key}
-                permission={entry.key}
-                scopes={entry.scopes}
-                grant={grants[entry.key]}
-                roles={approverRoles}
-                error={errors.grants?.[entry.key]}
-                snapped={snapped?.permissions.includes(entry.key) ?? false}
-                stack={phone}
-                onChange={(next) => setGrant(entry.key, next)}
-              />
-            ))}
+            {CATALOGUE.filter((entry) => entry.group === group).map((entry) =>
+              BY_SCREEN.includes(entry.key) ? (
+                <li key={entry.key} className={`pos-grant pos-grant--given${phone ? ' pos-grant--stack' : ''}`}>
+                  <div className="pos-grant__label">{t(`perm.${entry.key}`)}</div>
+                  <span className="pos-grant__by">{t('roles.by_screen')}</span>
+                </li>
+              ) : (
+                <GrantControl
+                  key={entry.key}
+                  permission={entry.key}
+                  scopes={entry.scopes}
+                  grant={grants[entry.key]}
+                  roles={approverRoles}
+                  error={errors.grants?.[entry.key]}
+                  snapped={snapped?.permissions.includes(entry.key) ?? false}
+                  stack={phone}
+                  onChange={(next) => setGrant(entry.key, next)}
+                />
+              ),
+            )}
+            {group === 'menu_stock' && (
+              <li className={`pos-grant${phone ? ' pos-grant--stack' : ''}`}>
+                <p className="pos-grant__by pos-grant__by--help">{t('roles.by_screen_help')}</p>
+              </li>
+            )}
           </ul>
         </Disclosure>
       ))}

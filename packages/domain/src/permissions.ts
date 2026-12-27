@@ -1,3 +1,5 @@
+import type { ScreenKey } from './screens.js';
+
 export const PERMISSIONS = [
   'void-item',
   'move-item-to-stock',
@@ -225,14 +227,12 @@ export const LISTED_ONLY_PERMISSIONS: readonly Permission[] = [
   'view-audit-log',
   // ⚠️ Changed by 05a v1.0.7 L-1 (OR-7; 02b TK-13): approving an unpaid hand-over is done on the manager's own listed device
   'hand-over-unpaid',
-  // ⚠️ Changed by 05a v1.0.6 (08d row D-1): closing the daily sheet is a manager act, on a listed person's session
-  'close-daily-sheet',
   // ⚠️ Changed by 05a v1.0.15 L-1 (13 v1.0 row L-1, owner 13-Q1): blacklisting is a manager act on their own listed device
   'blacklist-customer',
 ];
 
 // ⚠️ Changed by 05a v1.0.6 §3.6 (08d row D-1): the `inventory` screen is hidden when the person holds none of these
-// (after the mask), the five 08 Part D S15 permissions.
+// (after the mask), the five 08 Part D S15 permissions. ⚠️ 05a v1.0.16 (08 v1.4.5 S1b-1): on a device the screen gives them.
 export const INVENTORY_PERMISSIONS = [
   'receive-stock',
   'record-waste',
@@ -240,6 +240,9 @@ export const INVENTORY_PERMISSIONS = [
   'close-daily-sheet',
   'reverse-inventory-entry',
 ] as const satisfies readonly Permission[];
+
+/** ⚠️ 08 v1.4.5 S1b-1 (05a v1.0.16): what a device's screen gives everyone who signs in there; read by `SessionDirectory` only. */
+export const SCREEN_PERMISSIONS: Partial<Record<ScreenKey, readonly Permission[]>> = { inventory: INVENTORY_PERMISSIONS };
 
 export const MONEY_PERMISSIONS: readonly Permission[] = [
   'void-item',

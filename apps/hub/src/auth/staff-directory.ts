@@ -1,4 +1,4 @@
-import { LISTED_ONLY_PERMISSIONS, MONEY_PERMISSIONS, PERMISSIONS, type Masked, type Permission, type Scope } from '@pos/domain';
+import { LISTED_ONLY_PERMISSIONS, MONEY_PERMISSIONS, PERMISSIONS, SCREEN_PERMISSIONS, type Masked, type Permission, type Scope } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { DeviceProfile } from './device-profile.js';
 import { zoneOfTable as zoneOfTableFromConfig } from '../sync/branch-config-holder.js';
@@ -63,6 +63,8 @@ export interface SessionRef {
 }
 
 const LISTED_ONLY: ReadonlySet<string> = new Set(LISTED_ONLY_PERMISSIONS);
+/** 08 v1.4.5 S1b-1: permission → the device screen that gives it */
+const SCREEN_OF: ReadonlyMap<string, string> = new Map(Object.entries(SCREEN_PERMISSIONS).flatMap(([screen, keys]) => keys.map((k): [string, string] => [k, screen])));
 const MONEY: ReadonlySet<string> = new Set(MONEY_PERMISSIONS);
 
 // 01b §3.3: branch > my_floors = my_team = my_stations = my_zones > own_tables.
@@ -489,6 +491,14 @@ export class SessionDirectory extends StaffDirectory {
 
   override resolve(staffId: string, permission: Permission): Resolution {
     const raw = super.resolve(staffId, permission);
+    // ⚠️ 08 v1.4.5 S1b-1 (05a v1.0.16): the device's screen gives the right, whatever the roles or the access say; an
+    // unknown person and a denial stay as they are
+    const screen = SCREEN_OF.get(permission);
+    const { kind, device_id } = this.session;
+    if (screen !== undefined && staffId === this.session.staff_id && device_id !== null && kind !== 'admin' && kind !== 'station') {
+      if (raw.grant === 'denied' || this.get(staffId) === undefined) return raw;
+      return this.profileOf(device_id)?.screens.some((s) => s === screen) === true ? { grant: 'allowed', scope: 'branch' } : { grant: 'not_granted' };
+    }
     if (raw.grant !== 'allowed' || staffId !== this.session.staff_id || this.session.device_id === null) return raw;
     // ⚠️ 05a v1.0.14 HA-2 (QA28, owner ruling 16): hub admin is by role on any paired device
     if (this.session.kind === 'admin') return raw;

@@ -181,17 +181,20 @@ describe('[05a §3.6, §8, C-1] shell tabs from the device screens', () => {
   });
 
   it('[05a C-1] a `device_profile` push redraws the tabs', async () => {
-    render(TABLET, hub({ profile: () => ({ screens: ['dine_in', 'takeaway'] }) }).fetch);
+    let screens = ['dine_in', 'takeaway'];
+    render(TABLET, hub({ profile: () => ({ screens }) }).fetch);
     await signIn();
     sockets[0]!.frame(UP);
     await flush(2);
-    sockets[0]!.frame({ type: 'device_profile', screens: ['takeaway', 'parking', 'dine_in'], access: 'listed', point_id: null });
+    screens = ['takeaway', 'parking', 'dine_in']; // the hub's session read has it too (08 v1.4.5 S1b-1 reads it again)
+    sockets[0]!.frame({ type: 'device_profile', screens, access: 'listed', point_id: null });
     await flush(2);
     expect(wideTabs()).toEqual(['Takeaway', 'Parking', 'Dine in']);
   });
 
   it('[05a C-1] a tab removed under the person: the first remaining tab and a toast', async () => {
-    render(TABLET, hub({ profile: () => ({ screens: ['dine_in', 'takeaway', 'parking'] }) }).fetch);
+    let screens = ['dine_in', 'takeaway', 'parking'];
+    render(TABLET, hub({ profile: () => ({ screens }) }).fetch);
     await signIn();
     act(() => {
       window.location.hash = '#/orders';
@@ -199,7 +202,8 @@ describe('[05a §3.6, §8, C-1] shell tabs from the device screens', () => {
     await flush();
     sockets[0]!.frame(UP);
     await flush(2);
-    sockets[0]!.frame({ type: 'device_profile', screens: ['takeaway', 'dine_in'], access: 'listed', point_id: null });
+    screens = ['takeaway', 'dine_in'];
+    sockets[0]!.frame({ type: 'device_profile', screens, access: 'listed', point_id: null });
     await flush(4);
     expect(window.location.hash).toBe('#/takeaway');
     expect(m.container.querySelector('.toast')?.textContent).toContain('This screen was taken off this device');
@@ -242,6 +246,27 @@ describe('[05a §3.6, §8, C-1] shell tabs from the device screens', () => {
     await flush(6);
     expect(h.sessionReads.n).toBe(reads + 1);
     expect(wideTabs()).toEqual(['Dine in', 'Cash desk']);
+  });
+
+  it('[08 #45; S1b-1] a `device_profile` frame re-reads /queries/session: Inventory just ticked shows its tab, taken off hides it, without a new sign-in', async () => {
+    let screens = ['dine_in', 'takeaway'];
+    let perms: Record<string, unknown> = {};
+    const h = hub({ profile: () => ({ screens, access: 'everyone' }), permissions: () => perms });
+    render(TABLET, h.fetch);
+    await signIn();
+    sockets[0]!.frame(UP);
+    await flush(2);
+    expect(wideTabs()).toEqual(['Dine in', 'Takeaway']);
+    screens = ['dine_in', 'takeaway', 'inventory'];
+    perms = { 'receive-stock': ALLOWED };
+    sockets[0]!.frame({ type: 'device_profile', screens, access: 'everyone', point_id: null });
+    await flush(6);
+    expect(wideTabs()).toEqual(['Dine in', 'Takeaway', 'Inventory']);
+    screens = ['dine_in', 'takeaway'];
+    perms = {};
+    sockets[0]!.frame({ type: 'device_profile', screens, access: 'everyone', point_id: null });
+    await flush(6);
+    expect(wideTabs()).toEqual(['Dine in', 'Takeaway']);
   });
 
   it('[05a §3.6 O-16] cashier needs take-payment and manager one of its permissions: a screen with none of them is hidden', async () => {

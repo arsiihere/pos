@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n';
-import { entryParts, fillLine, firstUnit, parseQty, qtyText, summaryBits, sheetQty, unitLabel, wholePieces } from './qty';
+import { entryParts, fillLine, firstUnit, parseQty, qtyText, summaryBits, sheetQty, unitLabel, wholePieces, itemsText, itemText } from './qty';
 
 // 08 v1.4.4 §8.3 S1a-5, S1a-6, test #37: quantities and units as people read them (display only).
 
@@ -44,6 +44,14 @@ describe('[08e #37] quantities (S1a-6)', () => {
     expect(fillLine('saved by {name} {time}', { name: 'بلال', time: '3:40 AM' })).toBe('saved by \u2068بلال\u2069 3:40 AM');
     expect(fillLine('{name}: enter a number', { name: 'Beef' })).toBe('Beef: enter a number');
     expect(fillLine('{name}: عدد', { name: 'پیاز' })).toBe('پیاز: عدد');
+  });
+
+  it('[08 #47; S1b-8; S1a-14] a card\'s item and amount: an Urdu name never turns the number round, a Latin one stays as it is (QA P2-15)', () => {
+    expect(itemText('Paye', '18.5 kg')).toBe('Paye 18.5 kg');
+    expect(itemText('پیاز', '1.5 kg')).toBe('\u2068پیاز\u2069 \u20681.5 kg\u2069');
+    expect(itemText('Eggs', '90 عدد')).toBe('Eggs \u206890 عدد\u2069');
+    expect(itemText('پیاز', '')).toBe('\u2068پیاز\u2069');
+    expect(itemsText('Paye 18.5 kg, پیاز 1.5 kg, Gone item 9000 g', ['Paye', 'پیاز'])).toBe('Paye 18.5 kg, \u2068پیاز\u2069 \u20681.5 kg\u2069, Gone item 9000 g');
   });
 
   it('[08e #38; S1a-5] the first unit: kg / l where the item has it, else its own; "l" reads "L", "piece" "pcs"', () => {

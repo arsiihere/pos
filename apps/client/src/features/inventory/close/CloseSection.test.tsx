@@ -6,6 +6,7 @@ import { setLanguage } from '../../../i18n';
 import type { StaffApi } from '../../staff/api';
 import { ShellContext, type Shell } from '../../staff/shell/hooks';
 import type { InventoryApi } from '../api';
+import { outcomeOf } from '../entry';
 import { InventoryScreen } from '../InventoryScreen';
 import { ALLOW, DAY_ID, dayView, fakeHub, KEEPER, lost, MANAGER, ok, refused, setValue, shellFor } from '../test-fixtures';
 import { DAILY_SHEETS_PATH, dailySheetPath, type CloseApi } from './api';
@@ -30,6 +31,7 @@ afterEach(() => {
 const IMRAN = () => shellFor(MANAGER, 'S-IMRAN');
 const closedDay = (over: Partial<InventoryDayResponse> = {}) => dayView({ day_state: 'closed', ...over });
 
+let sends = 0;
 /** the Inventory screen's part for the section: which page shows. ⚠️ 08 v1.4.4 S1a-3: Close has a page of its own. */
 function Host({ view, close, inventory, onChanged, onOpenDay }: { view: InventoryDayResponse; close: CloseApi; inventory: InventoryApi; onChanged: () => void; onOpenDay: (id: string) => void }) {
   const [page, setPage] = useState<ClosePage>(null);
@@ -47,6 +49,8 @@ function Host({ view, close, inventory, onChanged, onOpenDay }: { view: Inventor
       }}
       onCount={null}
       api={close}
+      closing={false}
+      onClose={async (p) => outcomeOf(await close.close(p, `C${(sends += 1)}`))}
     />
   );
 }
@@ -233,19 +237,46 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
     ]);
   });
 
-  it('[08d #35; §6] a lost reply: the retry re-sends the same command_id, kept on the device (a remount too)', async () => {
-    const close = fakeCloseHub({ close: [lost, ok(closeResult())] });
-    await render(closedDay(), close.api);
+  // ⚠️ Changed by 08 v1.4.5 S1b-6, S1b-8: the screen keeps the unanswered close; the card's "Try again" sends it again
+  it('[08d #35; §6; 08 #47] a lost close: the card, after a remount too, sends the same command_id and opens the sheet; its last answer decides', async () => {
+    const calls: string[] = [];
+    let answer: unknown = lost;
+    const staffApi = (view: InventoryDayResponse) => ({ query: () => Promise.resolve(ok(view)), command: (type: string, p: object, o: { commandId: string }) => (calls.push(`${type} ${JSON.stringify(p)} ${o.commandId}`), Promise.resolve(answer)) }) as unknown as StaffApi;
+    const show = async () => {
+      m = mount();
+      m.render(
+        <ShellContext.Provider value={{ ...IMRAN(), api: staffApi(closedDay()) }}>
+          <InventoryScreen />
+        </ShellContext.Provider>,
+      );
+      await flush();
+    };
+    await show();
+    m!.click($('.inv__closeopen'));
+    await flush();
     press('Close sheet');
     await flush();
-    expect(textOf('.inv__closemsg')).toContain('trying again is safe');
+    expect($('[data-entry]')!.textContent).toContain('Close sheet · 9 Dec · Imran');
+    expect($('.inv__closemsg')).toBeNull();
+    expect(($('.inv__closebtn') as HTMLButtonElement).disabled).toBe(true);
     m!.unmount();
-    await render(closedDay(), close.api);
+    await show();
+    answer = refused(409, 'INVENTORY_COUNT_MISSING', { stock_item_ids: ['PAYE'] });
+    press('Try again');
+    await flush();
+    expect($('.inv__closemsg')!.textContent).toContain('Count these first: Paye');
+    answer = lost;
     press('Close sheet');
     await flush();
-    const [a, b] = close.ids('close');
-    expect(a).toBeTruthy();
-    expect(b).toBe(a);
+    answer = ok(closeResult());
+    press('Try again');
+    await flush();
+    await flush();
+    expect($('.inv__closed')).not.toBeNull();
+    expect($('[data-entry]')).toBeNull();
+    const ids = calls.map((c) => c.split(' ').at(-1));
+    expect(ids).toHaveLength(4);
+    expect([ids[1] === ids[0], ids[2] === ids[0], ids[3] === ids[2]]).toEqual([true, false, true]);
   });
 
   it('[08d #35; S13; S18; Dp-17] the closed sheet: per item variance_flag beside the reasons, the sales_after_count text, the "Staff meal (voided)" column, each value labelled by unit_cost_source', async () => {
@@ -432,6 +463,22 @@ describe('[08d #35; Dp-4] the cooked-leftover prompt: waste + recount on D, one 
     expect(changed).toBe(1);
     expect(field('leftover-qty')).toBeNull();
     // S1a-8 (QA P1-25): the pair is stored → "Saved", until the next action
+    expect(textOf('.inv__leftsaved')).toBe('Saved');
+    // S1a-8 (QA P2-01): it speaks of what was just done: the page left and opened again says nothing
+    press('Inventory', $('.inv-bar'));
+    m!.click($('.inv__closeopen'));
+    await flush();
+    expect($('.inv__closebtn')).not.toBeNull();
+    expect(textOf('.inv__leftsaved')).toBeNull();
+  });
+
+  it('[08d #35; S1a-8] "Saved" of a leftover goes with the next action on the page', async () => {
+    await render(closedDay(), fakeCloseHub().api, fakeHub().api);
+    press('Leftover thrown away', $('[data-leftover="PAYE-COOKED"]'));
+    setValue(field('leftover-qty'), '4');
+    press('Spoiled');
+    press('Save waste and recount');
+    await flush();
     expect(textOf('.inv__leftsaved')).toBe('Saved');
     press('Leftover thrown away', $('[data-leftover="PAYE-COOKED"]'));
     expect(textOf('.inv__leftsaved')).toBeNull();
