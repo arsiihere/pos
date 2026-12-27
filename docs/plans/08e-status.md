@@ -2,14 +2,27 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: Phase 3 (S-2, S-3, S-9) is DONE and on `main` (PR #743, `9eeb3661b`). STOP for the restaurant trial (`08e-trial.md`): Phase 4 starts only when the owner says so.** Nothing is installed at the restaurant until the owner says so. The fixer and QA have no work until Phase 4 is READY FOR QA. Phases 1 and 2 are DONE and on `main`.
+**State: Phase 4 (S-4) started: spec and pictures, no code before the owner's OK.** Owner, 2026-12-27: nothing runs in the restaurant yet, start the next phase; the trial (`08e-trial.md`) comes later, on the owner's word. The fixer and QA have no work until Phase 4 is READY FOR QA. Phases 1 to 3 are DONE and on `main` (PR #743, `9eeb3661b`).
 
 | Phase | State |
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
 | 2. S-1b safe entry | DONE, on `main` |
 | 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
-| 4 – 10 | not started |
+| 4. S-4 day close reminds about the count | spec and pictures |
+| 5 – 10 | not started |
+
+## Phase 4: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY | draft; round 1 (2 MAJOR, 5 MINOR) fixed; round 2 running | `docs/specs/08_Inventory_Costing_Spec_v1.4.7.md` Part D §3.5, §8.6 |
+| 1a | Pictures approved by the owner | sent, waiting for the owner | pictures 17 – 20 |
+| 2 | Built with TDD | open | |
+| 3 | CI green | open | |
+| 4 | Chrome QA clean | open | |
+| 5 | Lead review | open | |
+| 6 | Merged to `main` | open | |
 
 ## Phase 3: DONE list
 
