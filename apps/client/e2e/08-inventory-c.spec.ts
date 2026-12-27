@@ -101,6 +101,20 @@ test('[08 #71; E4-6, E4-7] the checklist names what is not counted; a count on a
     await expect(row().locator('b')).toHaveText(tr(lang, 'inventory.remind.row'));
     await expect(row().locator('small')).toContainText(tr(lang, 'inventory.remind.not_counted', { n: '3' }));
   });
+  // QA P4-03: on an upright tablet the checklist has the page's width and the figures stand under it; no button's text runs out
+  for (const lang of ['ur', 'en'] as const) {
+    await at('#/day-close', lang);
+    await expect(page.locator('.dk-side')).toBeVisible();
+    await on.sizeTo(page, SIZES.portrait);
+    const seen = await page.evaluate(() => {
+      const box = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+      return { main: Math.round(box('.dk-main').width), under: box('.dk-side').top >= box('.dk-main').bottom, out: [...document.querySelectorAll<HTMLElement>('.dk-main button')].filter((b) => b.scrollWidth > b.clientWidth + 2).map((b) => b.textContent) };
+    });
+    expect(seen.main, lang).toBeGreaterThan(700);
+    expect(seen, lang).toMatchObject({ under: true, out: [] });
+    await on.shot(page, `17-day-close-whole-portrait-${lang}`);
+    await on.sizeTo(page, SIZES.tablet);
+  }
   await expect(row().locator('small')).toHaveText('3 items not counted: Beef mince, Chicken whole, Eggs. Without a count, tonight and tomorrow have no shortage check.');
   await countElsewhere({ [SX.anday]: 70 });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));

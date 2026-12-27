@@ -7,3 +7,9 @@
   .dk-root.dk-mgr > .dk-page:has(> .dk-side) { flex-direction: column; }
   .dk-root.dk-mgr > .dk-page > .dk-side { width: auto; padding-top: 0; }
 }
+/* ⚠️ 08 v1.4.7 E4-6 (08e QA P4-03): Close the day on an upright tablet: beside its 480 px of figures the checklist had some
+   260 px of 800, and the red button's text ran out of it. The figures stand under it, as on a phone. */
+@media (max-width: 1000px) {
+  .dk-root.dk-mgr > .dk-page:has(> .dk-u3-side480) { flex-direction: column; }
+  .dk-root.dk-mgr > .dk-page > .dk-side.dk-u3-side480 { width: auto; padding-top: 0; }
+}
