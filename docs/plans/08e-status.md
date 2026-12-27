@@ -2,13 +2,13 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 3 (S-2, S-3, S-9), tested commit `056eb137a`** (after it only this file changed). Chrome QA is clean, 5 of 5 bugs closed, the owner's D-8 is answered, built and passed. Next: the lead's review, the PRs and the merges. Phases 1 and 2 are DONE and on `main`.
+**State: Phase 3 (S-2, S-3, S-9) is DONE and on `main` (PR #743, `9eeb3661b`). STOP for the restaurant trial (`08e-trial.md`): Phase 4 starts only when the owner says so.** Nothing is installed at the restaurant until the owner says so. The fixer and QA have no work until Phase 4 is READY FOR QA. Phases 1 and 2 are DONE and on `main`.
 
 | Phase | State |
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
 | 2. S-1b safe entry | DONE, on `main` |
-| 3. S-2, S-3, S-9 any item counted and received | QA clean, ready for merge |
+| 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
 | 4 – 10 | not started |
 
 ## Phase 3: DONE list
@@ -22,7 +22,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | CI green | done | `056eb137a`: `gate` run 52144549205, `lane-e2e` run 52144549208, both on the first attempt |
 | 4 | Chrome QA clean | done | `056eb137a`: 5 of 5 bugs closed (1 major, 4 minor), D-8 answered, built and passed; last full round clean (27 December) |
 | 5 | Lead review | done | 2026-12-27, all of `origin/module-02b-tk..44646a72e` read: no test skipped or removed without its rule, every changed expectation is a rule of E3-1 – E3-20 or D-8; one migration, 0051, as the spec says; no command, permission or error code; optional event fields only. The fixer's part (P3-01 – P3-05) read line by line. What QA did not repeat on `056eb137a` has its own tests, green on it: late sales #54, changed recipes #52 and #53, voids and deals in `usage.int.test.ts`; two tablets on one item passed on `e73e30395`, and only the coverage sum changed after it |
-| 6 | Merged to `main` | open | |
+| 6 | Merged to `main` | done | PR #742 (`ed48e84c5`), PR #743 (`9eeb3661b`), all checks green |
 
 ## Phase 2: DONE list
 
