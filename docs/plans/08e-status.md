@@ -2,14 +2,14 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: Phase 4 (S-4) is being built: spec READY, pictures 17 – 20 approved.** Owner, 2026-12-27: nothing runs in the restaurant yet, start the next phase; the trial (`08e-trial.md`) comes later, on the owner's word. The fixer and QA have no work until Phase 4 is READY FOR QA. Phases 1 to 3 are DONE and on `main` (PR #743, `9eeb3661b`).
+**State: READY FOR QA. Phase 4.** Tested commit `b402aef16`, CI green. The fixer goes first: the update on Phase 3's data, then the Phase 4 kit, then KIT READY (`08e-prompt-fixer.md`); QA waits for that (`08e-prompt-qa.md`). Phases 1 to 3 are DONE and on `main` (PR #743, `9eeb3661b`). Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
 | 2. S-1b safe entry | DONE, on `main` |
 | 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
-| 4. S-4 day close reminds about the count | building |
+| 4. S-4 day close reminds about the count | READY FOR QA |
 | 5 – 10 | not started |
 
 ## Phase 4: DONE list
@@ -20,7 +20,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-4/` |
 | 2 | Built with TDD | done: tests #66 – #71 | hub `reminder.int.test.ts`; cloud `branch-settings-engine.int.test.ts`; client `reminder.test.tsx`, `BranchSettings.test.tsx`; browser `e2e/08-inventory-c.spec.ts` (three sizes, en and ur) |
 | 2a | Code read by a fresh agent | 0 BLOCKER, 0 MAJOR, 5 MINOR | all fixed: a refused day is asked for once; the reminder reads one day's counts, not every day's; two days on one date are told apart; an open Undo does not cover the count; three missing test cases |
-| 3 | CI green | open | |
+| 3 | CI green | done | `b402aef16`: `gate` run 52166583673 success, `lane-e2e` run 52166583651 success |
 | 4 | Chrome QA clean | open | |
 | 5 | Lead review | open | |
 | 6 | Merged to `main` | open | |
