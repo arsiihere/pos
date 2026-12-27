@@ -17,11 +17,11 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 |---|---|---|---|
 | 1 | Spec READY | rounds 1 (5 MAJOR, 6 MINOR) and 2, the last (2 MAJOR, 3 MINOR), all fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.6.md` Part D §3.4, §8.5 |
 | 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-3/` |
-| 2 | Built with TDD | done: tests #51 – #64 | hub `any-item.int.test.ts`, `usage.int.test.ts`; domain `sheet.test.ts`; client `AnyItem.test.tsx`; browser `e2e/08-inventory-b.spec.ts`, `owner-audit/batch-note.spec.ts` (three sizes, en and ur) |
+| 2 | Built with TDD | done: tests #51 – #65 | hub `any-item.int.test.ts`, `usage.int.test.ts`; domain `sheet.test.ts`; client `AnyItem.test.tsx`; browser `e2e/08-inventory-b.spec.ts`, `owner-audit/batch-note.spec.ts` (three sizes, en and ur) |
 | 2a | Code read by a fresh agent | 0 BLOCKER, 0 MAJOR, 4 MINOR | fixed: `late_count` beside a ticked prepared count, "0 was used", #53's wording; left: a dish of unknown quantity sold after the count is not named the next day (no route makes one) |
 | 3 | CI green | done | `056eb137a`: `gate` run 52144549205, `lane-e2e` run 52144549208, both on the first attempt |
 | 4 | Chrome QA clean | done | `056eb137a`: 5 of 5 bugs closed (1 major, 4 minor), D-8 answered, built and passed; last full round clean (27 December) |
-| 5 | Lead review | open | |
+| 5 | Lead review | done | 2026-12-27, all of `origin/module-02b-tk..44646a72e` read: no test skipped or removed without its rule, every changed expectation is a rule of E3-1 – E3-20 or D-8; one migration, 0051, as the spec says; no command, permission or error code; optional event fields only. The fixer's part (P3-01 – P3-05) read line by line. What QA did not repeat on `056eb137a` has its own tests, green on it: late sales #54, changed recipes #52 and #53, voids and deals in `usage.int.test.ts`; two tablets on one item passed on `e73e30395`, and only the coverage sum changed after it |
 | 6 | Merged to `main` | open | |
 
 ## Phase 2: DONE list
@@ -212,6 +212,7 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 
 ## Later (one line each, not now)
 
+- Count (after the trial, owner decision): the unit of a count starts on the last unit used on that tablet, so 463 eggs typed on "dozen" are 5,556. The trial plan tells the staff to look at the unit.
 - 07 (owner D-8): over several days the owner app weighs each day's recipe percentage by its whole revenue, the delivery charge included; exact for one day, a fraction of a point off over several. Needs a food-only revenue in the day document.
 - **Phases 5 and 7** (owner, 2026-12-27): a delivery that was refused because its day ended, and was already in that night's count, must not be entered again. Then its bill is recorded nowhere: 20 kg at Rs 700 is Rs 14,000 missing from cost and khata. There must be a way to record the bill without adding stock.
 - App-wide, its own task (owner, 2026-12-26): on a phone the empty alert band takes about a third of the screen, so Count shows one item at a time. The owner wants the band thin when there is no alert.
