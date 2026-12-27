@@ -94,6 +94,8 @@ function hub(o: { permissions?: Record<string, unknown>; shift?: () => Response 
         return reply(200, { data: { alerts: [] }, meta: { next_cursor: null } });
       case 'GET /queries/branch-config':
         return reply(200, { data: { config_version: 1, snapshot_hash: 'h', snapshot: {}, hub_time: { now_ms: NOW, utc_offset_ms: 0 } } });
+      case 'GET /queries/business-day': // ⚠️ 08 v1.4.7 E4-11: the shell reads it at sign-in and on a route change
+        return reply(200, { data: { day: null } });
       case 'GET /queries/requests-to-answer':
         return reply(200, { data: { requests: [] } });
       case 'POST /auth/logout':
