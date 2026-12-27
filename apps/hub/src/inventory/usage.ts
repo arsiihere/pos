@@ -19,7 +19,7 @@
 // BigInt fractions (no rounding: the figures are fractions); `partial_items` ORed into item status (P-5).
 // Coverage (C17, `lineCoverage`): a line is covered when its cost row is `costed` AND its explosion now is not partial (a recipe
 // version gone from the applied snapshot: "only coverage shows it", m-14); a deal when every part is.
-import { coverageBp, explodeUsage, invoiceLineNet, usageShares, type CostInputs, type Explosion, type Fraction, type SaleLineUsage, type SaleUnit } from '@pos/domain';
+import { coverageBp, divRound, explodeUsage, invoiceLineNet, usageShares, type CostInputs, type Explosion, type Fraction, type SaleLineUsage, type SaleUnit } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import { currentConfigEntry } from '../sync/branch-config-holder.js';
 import { costInputsFor } from './inputs.js';
@@ -31,7 +31,28 @@ export interface UsageItem {
   void_waste: Fraction;
   staff_meal: Fraction;
   sold_after_count: Fraction;
+  /** ⚠️ 08 v1.4.6 E3-8: sold + comp + void_waste + staff_meal of the lines entered after the item's count time */
+  used_after_count: Fraction;
+  /** E3-8: such a line used something and names the item as left out, or its quantity is not known */
+  used_after_open: boolean;
   status: 'costed' | 'partial';
+}
+
+/** ⚠️ 08 v1.4.6 E3-11: a dish of the day whose usage is not fully known, by item, sale unit and reason. */
+export interface UncalculatedDish {
+  id: string | null;
+  name: string;
+  unit: SaleUnit;
+  /** used, in the sale unit; null = a line's quantity is not known */
+  qty: number | null;
+  /** the part entered after `after_seq` */
+  after_count_qty: number;
+  reason: 'no_recipe' | 'option_no_recipe' | 'old_recipe' | 'recipe_incomplete';
+}
+/** E3-11: `after_seq` = the day's earliest required count; the delivery charge line is no dish. */
+export interface UncalculatedQuery {
+  after_seq: number;
+  charge_item_id: string | null;
 }
 
 /** §4.2 R-c verbatim. */
@@ -40,6 +61,7 @@ export interface TheoreticalUsage {
   coverage_bp: number;
   /** Σ line revenue (C18), a decimal string */
   revenue_minor: string;
+  uncalculated: UncalculatedDish[];
 }
 
 /** One row of read 1 (SQLite values: integers as numbers, JSON as TEXT). */
@@ -392,7 +414,7 @@ export function lineCoverage(
 function itemOf(items: Map<string, UsageItem>, id: string): UsageItem {
   let it = items.get(id);
   if (it === undefined) {
-    it = { sold: ZERO, comp: ZERO, void_waste: ZERO, staff_meal: ZERO, sold_after_count: ZERO, status: 'costed' };
+    it = { sold: ZERO, comp: ZERO, void_waste: ZERO, staff_meal: ZERO, sold_after_count: ZERO, used_after_count: ZERO, used_after_open: false, status: 'costed' };
     items.set(id, it);
   }
   return it;
@@ -429,7 +451,7 @@ function voidsByLine(events: readonly DayOrderEvent[]): Map<string, Voids> {
  * as a day with no lines (the caller has checked the day). Reads may throw (a DB error is the caller's); the in-memory
  * step never does.
  */
-export function theoreticalUsage(db: Database.Database, q: { business_day_id: string; count_seq_by_item: Map<string, number> }): TheoreticalUsage {
+export function theoreticalUsage(db: Database.Database, q: { business_day_id: string; count_seq_by_item: Map<string, number>; uncalculated?: UncalculatedQuery }): TheoreticalUsage {
   const lines = readDayLines(db, q.business_day_id);
   const orderIds = [...new Set(lines.map((l) => l.order_id))];
   const invoiceLines = readDayInvoiceLines(db, orderIds);
@@ -440,38 +462,82 @@ export function theoreticalUsage(db: Database.Database, q: { business_day_id: st
   } catch {
     inputs = { items: new Map(), units: new Map(), prices: new Map(), yields: new Map(), versions: new Map(), publishedByOwner: new Map(), dropped: 0 };
   }
-  return usageOf(inputs, lines, invoiceLines, events, q.count_seq_by_item);
+  return usageOf(inputs, lines, invoiceLines, events, q.count_seq_by_item, q.uncalculated);
+}
+
+const GAP_REASON: Record<UncoveredReason, UncalculatedDish['reason']> = {
+  no_cost_row: 'recipe_incomplete',
+  item_no_recipe: 'no_recipe',
+  option_no_recipe: 'option_no_recipe',
+  recipe_not_in_config: 'old_recipe',
+  partial_cost: 'recipe_incomplete',
+};
+
+/** E3-11: the day's dishes whose usage is not fully known, grouped by item, sale unit and reason, by name. */
+function dishGaps(q: UncalculatedQuery | undefined): { add(l: DayLine, used: number, units: number, reason: UncoveredReason | null): void; list(): UncalculatedDish[] } {
+  const by = new Map<string, UncalculatedDish>();
+  return {
+    add(l, used, units, reason) {
+      if (q === undefined || used <= 0 || units <= 0 || (l.item_id !== null && l.item_id === q.charge_item_id)) return;
+      const why = GAP_REASON[reason ?? 'partial_cost'];
+      const unit: SaleUnit = l.sale_unit === 'g' || l.sale_unit === 'ml' ? l.sale_unit : 'piece';
+      const key = JSON.stringify([l.item_id, unit, why]);
+      let d = by.get(key);
+      if (d === undefined) by.set(key, (d = { id: l.item_id, name: l.name, unit, qty: 0, after_count_qty: 0, reason: why }));
+      // the whole line's quantity, as it was costed (C16), else as it stands
+      const whole = isPosInt(l.cost_quantity) ? l.cost_quantity : l.quantity;
+      if (!isPosInt(whole)) {
+        d.qty = null;
+        return;
+      }
+      const qty = Number(divRound(BigInt(whole) * BigInt(used), BigInt(units)));
+      if (d.qty !== null) d.qty += qty;
+      if (l.added_seq > q.after_seq) d.after_count_qty += qty;
+    },
+    list: () => [...by.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+  };
 }
 
 /** The in-memory step of §6.4 (steps 1 – 5). Never throws. */
-export function usageOf(inputs: CostInputs, rows: readonly DayLine[], invoiceLines: readonly DayInvoiceLine[], events: readonly DayOrderEvent[], countSeqByItem: ReadonlyMap<string, number>): TheoreticalUsage {
+export function usageOf(inputs: CostInputs, rows: readonly DayLine[], invoiceLines: readonly DayInvoiceLine[], events: readonly DayOrderEvent[], countSeqByItem: ReadonlyMap<string, number>, dishes?: UncalculatedQuery): TheoreticalUsage {
   try {
     const items = new Map<string, UsageItem>();
     const lines = rows.filter((l) => !isFixLine(l)); // step 1 (C14)
     const revenue = lineRevenue(invoiceLines, new Set(lines.map((l) => l.order_item_id))); // step 2 (C18)
     const voids = voidsByLine(events);
     const memo = new Map<string, LineExplosion>();
+    const gaps = dishGaps(dishes);
     /** per non-deal line: its C17 coverage (lineCoverage) */
     const coverage = new Map<string, LineCoverage>();
     for (const l of lines) {
       if (l.line_kind === 'deal') continue; // deal headers explode nothing; covered by their parts below
       try {
+        const remake = l.return_of !== null; // fix lines are gone: a return line here is a remake
+        const s = usageShares({ units: l.units, removed_units: l.removed_units, voided_units: l.voided_units, comped_units: l.comped_units, is_remake: remake, voids: voids.get(l.order_item_id) ?? { wastage: 0, staff_meal: 0, other: 0 } });
+        const used = s.sold + s.comp + s.void_waste + s.staff_meal;
         if (l.cost_status === null || l.cost_status === 'no_recipe') {
           coverage.set(l.order_item_id, lineCoverage(l, null)); // no cost row / no recipe: contributes nothing (§6.4)
+          gaps.add(l, used, s.units, coverage.get(l.order_item_id)!.reason);
           continue;
         }
-        const remake = l.return_of !== null; // fix lines are gone: a return line here is a remake
         const ex = explodeLine(inputs, l, remake, memo);
         coverage.set(l.order_item_id, lineCoverage(l, ex, undefined, inputs.versions));
         // C17: an item is partial when an EXPLODED line touching it was partial (or it is named, P-5); a line partial
         // only in money (e.g. a missing price) keeps its exact usage and leaves its items' status alone
         const exPartial = ex.partial || !ex.quantityKnown;
-        for (const id of ex.partial_items) itemOf(items, id).status = 'partial'; // P-5
+        if (exPartial) gaps.add(l, used, s.units, coverage.get(l.order_item_id)!.reason); // E3-11: partial only in money is not listed
+        const afterCount = (id: string): boolean => used > 0 && l.added_seq > (countSeqByItem.get(id) ?? Number.POSITIVE_INFINITY);
+        for (const id of ex.partial_items) {
+          itemOf(items, id).status = 'partial'; // P-5
+          if (afterCount(id)) itemOf(items, id).used_after_open = true;
+        }
         if (!ex.quantityKnown) {
-          for (const id of ex.usage.keys()) itemOf(items, id).status = 'partial'; // C16: adds nothing, its items partial
+          for (const id of ex.usage.keys()) {
+            itemOf(items, id).status = 'partial'; // C16: adds nothing, its items partial
+            if (afterCount(id)) itemOf(items, id).used_after_open = true;
+          }
           continue;
         }
-        const s = usageShares({ units: l.units, removed_units: l.removed_units, voided_units: l.voided_units, comped_units: l.comped_units, is_remake: remake, voids: voids.get(l.order_item_id) ?? { wastage: 0, staff_meal: 0, other: 0 } });
         if (s.units === 0) continue;
         for (const [id, u] of ex.usage) {
           const it = itemOf(items, id);
@@ -481,6 +547,7 @@ export function usageOf(inputs: CostInputs, rows: readonly DayLine[], invoiceLin
           it.void_waste = add(it.void_waste, scale(u, s.void_waste, s.units));
           it.staff_meal = add(it.staff_meal, scale(u, s.staff_meal, s.units));
           if (l.added_seq > (countSeqByItem.get(id) ?? Number.POSITIVE_INFINITY)) it.sold_after_count = add(it.sold_after_count, scale(u, s.sold + s.comp, s.units)); // step 4
+          if (afterCount(id)) it.used_after_count = add(it.used_after_count, scale(u, used, s.units)); // E3-8
         }
       } catch {
         coverage.set(l.order_item_id, { covered: false, reason: 'partial_cost' }); // a line that cannot be read adds nothing, uncovered
@@ -505,8 +572,8 @@ export function usageOf(inputs: CostInputs, rows: readonly DayLine[], invoiceLin
       const c = l.line_kind === 'deal' ? lineCoverage(l, null, partsOf.get(`${l.order_id}\u0000${l.order_item_id}`) ?? []) : coverage.get(l.order_item_id);
       if (c?.covered === true) covered += r;
     }
-    return { items, coverage_bp: coverageBp(covered, total), revenue_minor: total.toString() };
+    return { items, coverage_bp: coverageBp(covered, total), revenue_minor: total.toString(), uncalculated: gaps.list() };
   } catch {
-    return { items: new Map(), coverage_bp: 10_000, revenue_minor: '0' }; // unreachable by construction: the empty answer
+    return { items: new Map(), coverage_bp: 10_000, revenue_minor: '0', uncalculated: [] }; // unreachable by construction: the empty answer
   }
 }

@@ -5,20 +5,20 @@
 // BUSINESS_DAY_NOT_FOUND { business_day_id: null }`; §6.6 names no other answer). D§11 step 11; 08d plan h6.
 //
 // Order: device staff session (route) → any S15 permission through `ctx.directory` (AD-3 pattern; 403, 0 reads) →
-// inventory configured (409, 0 reads) → the day row (404) → the five other reads → the response from the in-memory
+// inventory configured (409, 0 reads) → the day row (404) → the six other reads → the response from the in-memory
 // snapshot (`branchConfig()`, the module-08 CostInputs memo, h2's tracked sets).
 //
-// Statements: 6, fixed (§6.6): 1 the day row (with G-18 (a) `closable_day`), 2 the moves of the day, 3 the counts of the day, 4 the day set, 5 the
+// Statements: 7, fixed (§6.6; ⚠️ 08 v1.4.6: + the last deliveries of the items not counted daily): 1 the day row (with G-18 (a) `closable_day`), 2 the moves of the day, 3 the counts of the day, 4 the day set, 5 the
 // item costs of the listed A-items (`IN`), 6 the sheet row (with "a later day has a sheet", S14 / S19). 0 when refused
 // before the day row; 1 for an unknown day. The engine state is never read (C3, test 21); names come from the
 // directory (in memory); `reversible` from the S19 rules without a read. G-15 (a): a `close-daily-sheet` holder's
 // `my_entries` lists every entry of the day (the recorder's name from the directory), anyone else's only their own.
-import { DomainError, INVENTORY_PERMISSIONS } from '@pos/domain';
+import { displayPer, DomainError, INVENTORY_PERMISSIONS, type Unit } from '@pos/domain';
 import { InventoryDayQuery, type InventoryCountWire, type InventoryDayResponse } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
-import { todaysCostFromRow, toTodaysCostWire, type ItemCostRow } from '../cost.js';
-import { noLongerTracked, requireInventory, resolvableUnits, type RequiredSet } from '../items.js';
+import { narrowStockUnit, todaysCostFromRow, toTodaysCostWire, type ItemCostRow } from '../cost.js';
+import { noLongerTracked, requireInventory, resolvableUnits, type InventoryContext, type RequiredSet, type TrackedItem } from '../items.js';
 
 const MAX_SEQ = '9223372036854775807';
 
@@ -80,6 +80,22 @@ const COSTS = `SELECT stock_item_id, avg_micro, max_seen, stock_unit FROM invent
 const SHEET = `SELECT s.event_id, s.flag_summary, s.out_of_date,
        EXISTS (SELECT 1 FROM daily_sheets l WHERE l.day_seq > :day_seq) AS later_sheet
   FROM (SELECT :business_day_id AS id) d LEFT JOIN daily_sheets s ON s.business_day_id = d.id`;
+
+/** 7. ⚠️ 08 v1.4.6 E3-12: per item and unit, its latest priced receipt, not reversed, in fold order. */
+const LAST_DELIVERIES = `SELECT stock_item_id, stock_unit, price_total_minor, qty_stock_units, business_date FROM (
+  SELECT stock_item_id, stock_unit, price_total_minor, qty_stock_units, business_date,
+         ROW_NUMBER() OVER (PARTITION BY stock_item_id, stock_unit ORDER BY order_seq DESC, seq DESC, line_no DESC) AS n
+    FROM inventory_moves
+   WHERE stock_item_id IN (SELECT value FROM json_each(?)) AND move = 'received' AND reversed = 0 AND price_total_minor IS NOT NULL)
+ WHERE n = 1`;
+
+interface LastDeliveryRow {
+  stock_item_id: string;
+  stock_unit: string;
+  price_total_minor: number;
+  qty_stock_units: number;
+  business_date: string;
+}
 
 interface DayRow {
   business_day_id: string;
@@ -175,6 +191,21 @@ function sumMoves(moves: readonly MoveRow[], unitOf: (id: string) => string | un
   return out;
 }
 
+/** E3-12: the ingredients and packets with a readable unit that are not counted daily, by name. */
+function otherItems(inv: InventoryContext): TrackedItem[] {
+  const out: TrackedItem[] = [];
+  for (const item of inv.inputs.items.values()) {
+    const stock_unit = narrowStockUnit(item.stock_unit);
+    if (stock_unit !== null && !item.is_a_item && (item.kind === 'ingredient' || item.kind === 'packet')) out.push({ item, stock_unit });
+  }
+  return out.sort((a, b) => a.item.name.localeCompare(b.item.name) || (a.item.stock_item_id < b.item.stock_item_id ? -1 : 1));
+}
+
+function perUnit(r: LastDeliveryRow, stock_unit: Unit): { unit: 'kg' | 'l' | 'piece'; minor: string } {
+  const { unit, minor } = displayPer({ num: BigInt(r.price_total_minor), den: BigInt(r.qty_stock_units) }, stock_unit);
+  return { unit, minor };
+}
+
 export function inventoryDay(ctx: QueryCtx, q: { business_day_id?: string | undefined }): InventoryDayResponse {
   const me = requireAnyInventoryPermission(ctx);
   const inv = requireInventory(ctx.branchConfig);
@@ -185,13 +216,17 @@ export function inventoryDay(ctx: QueryCtx, q: { business_day_id?: string | unde
   const moves = db.prepare(MOVES).all(day.business_day_id) as MoveRow[]; // 2
   const counts = db.prepare(COUNTS).all(day.business_day_id) as CountRow[]; // 3
   const setRow = db.prepare(DAY_SET).get(day.business_day_id) as { a_item_ids: string; cooked_item_ids: string } | undefined; // 4
+  const unitOf = (id: string): string | undefined => narrowStockUnit(inv.inputs.items.get(id)?.stock_unit ?? '') ?? undefined;
   const aItems = [...inv.sets.a_items.values()];
   const costRows = new Map(
     (db.prepare(COSTS).all(JSON.stringify(aItems.map((a) => a.item.stock_item_id))) as Array<ItemCostRow & { stock_item_id: string }>).map((r) => [r.stock_item_id, r]),
   ); // 5
   const sheet = db.prepare(SHEET).get({ business_day_id: day.business_day_id, day_seq: day.day_seq }) as SheetRow; // 6
 
-  const unitOf = (id: string): string | undefined => (inv.sets.a_items.get(id) ?? inv.sets.cooked.get(id))?.stock_unit;
+  const others = otherItems(inv);
+  const lastDelivery = new Map(
+    (db.prepare(LAST_DELIVERIES).all(JSON.stringify(others.map((t) => t.item.stock_item_id))) as LastDeliveryRow[]).map((r) => [r.stock_item_id, r] as const).filter(([id, r]) => r.stock_unit === unitOf(id)),
+  ); // 7
   const sums = sumMoves(moves, unitOf);
   // G-7 / G-10: a count in another unit than the item's current one is not shown
   const countOf = new Map(counts.filter((c) => c.stock_unit === unitOf(c.stock_item_id)).map((c) => [c.stock_item_id, c]));
@@ -213,6 +248,7 @@ export function inventoryDay(ctx: QueryCtx, q: { business_day_id?: string | unde
       stock_item_id: id,
       name: t.item.name,
       code: t.item.code ?? null,
+      kind: t.item.kind as 'ingredient' | 'packet',
       stock_unit: t.stock_unit,
       units: resolvableUnits(inv, t),
       must_weigh_on_receipt: t.item.must_weigh_on_receipt === true,
@@ -235,7 +271,30 @@ export function inventoryDay(ctx: QueryCtx, q: { business_day_id?: string | unde
       stock_unit: t.stock_unit,
       user_waste: sums.get(id)?.waste_cooked ?? 0,
       count: countWire(countOf.get(id)),
-      moves_after_count: afterCount(id),
+      // ⚠️ 08 v1.4.6 E3-4: a waste after a count-only item's count never holds the sheet
+      moves_after_count: t.count_only === null && afterCount(id),
+      count_only: t.count_only,
+    };
+  });
+  // ⚠️ 08 v1.4.6 E3-12: what is received and wasted but not counted daily, by name
+  const other_items = others.map((t) => {
+    const id = t.item.stock_item_id;
+    const s = sums.get(id);
+    const last = lastDelivery.get(id);
+    return {
+      stock_item_id: id,
+      name: t.item.name,
+      code: t.item.code ?? null,
+      kind: t.item.kind as 'ingredient' | 'packet',
+      stock_unit: t.stock_unit,
+      units: resolvableUnits(inv, t),
+      must_weigh_on_receipt: t.item.must_weigh_on_receipt === true,
+      track_piece_count: t.item.track_piece_count === true,
+      received: s?.received ?? 0,
+      received_pieces: s?.received_pieces ?? 0,
+      transfer_in: s?.transfer_in ?? 0,
+      user_waste_raw: s?.waste_raw ?? 0,
+      last_delivery: last === undefined ? null : { display_per: perUnit(last, t.stock_unit), business_date: last.business_date },
     };
   });
 
@@ -292,11 +351,12 @@ export function inventoryDay(ctx: QueryCtx, q: { business_day_id?: string | unde
         : { event_id: sheet.event_id, flag_summary: JSON.parse(sheet.flag_summary ?? '{}') as NonNullable<InventoryDayResponse['sheet']>['flag_summary'], out_of_date: sheet.out_of_date === 1 },
     // G-18 (a): only on an open day (from the day row, statement 1)
     closable_day: dayOpen && day.closable_id !== null && day.closable_date !== null ? { business_day_id: day.closable_id, business_date: day.closable_date } : null,
+    next_day_open: day.latest === 0,
     required_frozen: frozen !== null,
     no_longer_tracked: frozen === null ? [] : noLongerTracked(frozen, inv.sets),
     a_items,
     cooked_items,
-    ignored_ticked: inv.sets.ignored_ticked,
+    other_items,
     dropped: inv.sets.dropped,
     my_entries,
   };
