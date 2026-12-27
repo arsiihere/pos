@@ -57,7 +57,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - Not in the pictures, by the spec or the app (not bugs): the app's own top bar and alert strip above the page; "Count last night's day"; the item's figures behind a tap on its name; rule 4 "Count only what you keep"; "Count" in the missing-counts box. "Close sheet" shows only on a device with a list of people (05a D-1, unchanged).
 
 - 2026-12-27, Phase 2: every new screen compared by the lead with `docs/design/08e/phase-2/` (cards at three sizes in en and ur; "A new day has started" in en only on the real screen, its Urdu is QA scenario 26; the device form and the roles page in en).
-- 2026-12-27: `05-qa28-hub-admin.spec.ts` "deep links" (00 v1.21 HP-4, not Inventory) timed out at 120 s in `lane-e2e` on `142b9be22` and `632ecf7d9`; no assertion failed, and the same code passed on the next run each time. It hangs often enough to need its own look (Later). On `5c434cead` another test outside Inventory failed once (`05-desk-qa6-screens.spec.ts`, QA17-1).
+- 2026-12-27: `05-qa28-hub-admin.spec.ts` "deep links" (00 v1.21 HP-4, not Inventory) timed out at 120 s in `lane-e2e` on `142b9be22` and `632ecf7d9`; no assertion failed, and the same code passed on the next run each time. It hangs often enough to need its own look (Later). Again on `4372a8fea` (docs only) and on `e73e30395` (P3-03's second cause, one line of the Close sheet card; 10 of 10 pass on the QA server): 4 times in two days, each time in kiosk 5/6. On `5c434cead` another test outside Inventory failed once (`05-desk-qa6-screens.spec.ts`, QA17-1).
 
 ## Lead's review (2026-12-27)
 
