@@ -19,7 +19,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2 | Built with TDD | done: tests #45 – #50 | hub: `expected-day.int.test.ts` and the rights tests; client: `Entry.test.tsx`; browser: `e2e/08-inventory.spec.ts` (17 tests, three sizes, en and ur) |
 | 3 | CI green | done | `798ee7a00`: `gate` run 52033694565, `lane-e2e` run 52033694638 |
 | 4 | Chrome QA clean | done | `798ee7a00`: 16 of 16 bugs closed, all minor; no owner decision was needed. Last full round, scenarios 1 to 31, clean on `f3f0233e8`; after it only the CSS of one owner page changed (P2-16), checked on `798ee7a00` |
-| 5 | Lead review | before QA: a fresh reviewer read the client code, 3 MAJOR and 5 MINOR, all fixed. The last one comes at READY FOR MERGE | |
+| 5 | Lead review | done | 2026-12-27, all of `151c9a4e3..632ecf7d9` read: no test skipped or removed, one expectation changed to what S1b-8a says (every entry with its person), no event, migration or error code. S1b-8a and S1b-10 now say what P2-04, P2-06, P2-10, P2-12 and P2-13 built |
 | 6 | Merged to `main` | open | |
 
 ## Phase 1: DONE list
@@ -43,7 +43,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - Not in the pictures, by the spec or the app (not bugs): the app's own top bar and alert strip above the page; "Count last night's day"; the item's figures behind a tap on its name; rule 4 "Count only what you keep"; "Count" in the missing-counts box. "Close sheet" shows only on a device with a list of people (05a D-1, unchanged).
 
 - 2026-12-27, Phase 2: every new screen compared by the lead with `docs/design/08e/phase-2/` (cards at three sizes in en and ur; "A new day has started" in en only on the real screen, its Urdu is QA scenario 26; the device form and the roles page in en).
-- 2026-12-27: `05-qa28-hub-admin.spec.ts` "deep links" timed out once at 120 s on `142b9be22` (known, noted in the test); it passed twice here and on the next CI run.
+- 2026-12-27: `05-qa28-hub-admin.spec.ts` "deep links" (00 v1.21 HP-4, not Inventory) timed out at 120 s in `lane-e2e` on `142b9be22` and `632ecf7d9`; no assertion failed, and the same code passed on the next run each time. It hangs often enough to need its own look (Later). On `5c434cead` another test outside Inventory failed once (`05-desk-qa6-screens.spec.ts`, QA17-1).
 
 ## Lead's review (2026-12-27)
 
@@ -165,3 +165,5 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 
 - **Phases 5 and 7** (owner, 2026-12-27): a delivery that was refused because its day ended, and was already in that night's count, must not be entered again. Then its bill is recorded nowhere: 20 kg at Rs 700 is Rs 14,000 missing from cost and khata. There must be a way to record the bill without adding stock.
 - App-wide, its own task (owner, 2026-12-26): on a phone the empty alert band takes about a third of the screen, so Count shows one item at a time. The owner wants the band thin when there is no alert.
+- `05-qa28-hub-admin.spec.ts` "deep links": find why it sometimes hangs for 120 s in CI (no assertion fails).
+- Manager tools, "Close the day" at 800 x 1280 in English: the text runs out of its button (Chrome QA, outside Inventory).
