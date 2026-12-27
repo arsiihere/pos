@@ -681,7 +681,11 @@ export interface XReportView {
   unbilled_orders?: Array<{ order_id: string; order_ids: string[]; identifier: string; due_minor: number; open_minutes: number }>;
   /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void and money request (absent from an older hub) */
   waiting?: Array<{ alert_id: string; kind: string; identifier: string | null; item: string | null; requester_name: string | null; table_code: string | null }>;
+  /** ⚠️ 08 v1.4.7 E4-3: what is not counted for the open day; absent = off, nothing to count, or an older hub */
+  inventory_count?: InventoryCountView;
 }
+/** ⚠️ 08 v1.4.7 E4-3 */
+export type InventoryCountView = { not_counted: number; needed: number; names: string[]; total: number } | { unreadable: true };
 
 /** 05 v1.0.32 §6.26 (R-93): a Z's latest print job state (03c document-job states + 'expired': swept after 7 days) */
 export type ZPrintState = 'waiting' | 'printing' | 'printed' | 'failed' | 'cancelled' | 'expired';
@@ -698,6 +702,8 @@ export interface ZPrintView {
 export interface BusinessDayView {
   // ⚠️ 05 v1.0.84 QA22-8 / -14: + the previous business day's date and report number (absent = an older hub)
   day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null; z_no: number | null; prev_business_date?: string | null; prev_z_no?: number | null } | null;
+  /** ⚠️ 08 v1.4.7 E4-4: the latest closed day while neither it nor a later one has a daily sheet; absent = none, off, or an older hub */
+  inventory_sheet?: { business_day_id: string; business_date: string; not_counted: number; needed: number } | { business_day_id: string; business_date: string; not_counted: null };
 }
 
 /** §6.26 `GET /queries/z-reports` row (R-85: keyed by `z_no`; a date can have several) */

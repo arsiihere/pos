@@ -1,6 +1,7 @@
 import { DailySheetResponse, DailySheetsResponse, type CloseDailySheetPayload, type CloseDailySheetResult } from '@pos/events';
 import type { HubResult } from '../../../api/hub-admin';
 import type { StaffApi } from '../../staff/api';
+import { saved } from '../api';
 
 // 08 v1.4 Part D §6.7 – §6.9, §8.2 with the v1.0.1 patch (Dp-7: no `supersedes` / `note`; Dp-9: two DEVICE queries for
 // the Close screen, `close-daily-sheet` or `view-reports`, the last 14 sheets by default; Dp-10: an unknown day → 404
@@ -21,7 +22,7 @@ export const dailySheetPath = (businessDayId: string): string => `/queries/daily
 
 export function closeApi(api: Pick<StaffApi, 'command' | 'query'>): CloseApi {
   return {
-    close: (p, commandId) => api.command('CloseDailySheet', p, { commandId }),
+    close: (p, commandId) => saved(api.command('CloseDailySheet', p, { commandId })),
     sheets: () => api.query(DAILY_SHEETS_PATH, DailySheetsResponse),
     sheet: (id) => api.query(dailySheetPath(id), DailySheetResponse),
   };

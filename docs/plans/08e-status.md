@@ -18,7 +18,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 |---|---|---|---|
 | 1 | Spec READY | rounds 1 (2 MAJOR, 5 MINOR) and 2, the last (2 MAJOR, 6 MINOR), fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.7.md` Part D §3.5, §8.6 |
 | 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-4/` |
-| 2 | Built with TDD | open | |
+| 2 | Built with TDD | done: tests #66 – #71 | hub `reminder.int.test.ts`; cloud `branch-settings-engine.int.test.ts`; client `reminder.test.tsx`, `BranchSettings.test.tsx`; browser `e2e/08-inventory-c.spec.ts` (three sizes, en and ur) |
 | 3 | CI green | open | |
 | 4 | Chrome QA clean | open | |
 | 5 | Lead review | open | |

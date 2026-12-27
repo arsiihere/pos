@@ -66,6 +66,7 @@ const STORED = {
   // [08d C-1 UI] (01a A-1, 01b B-2): the daily sheet's variance limits, the cloud defaults 300 bp / 50 000 minor
   inventory_variance_pct_bp: 300,
   inventory_variance_value_minor: 50_000,
+  inventory_count_at_close: 'warn', // ⚠️ 08 v1.4.7 E4-12: two choices, not a box
   // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a v2.17 A-4, 01b v1.19 B-3): the Pass's dish-late percent, buzz and sound
   dish_late_pct: 150,
   pass_vibrate: true,
@@ -153,7 +154,7 @@ describe('[01b §8] branch settings', () => {
       // [08c B-1] (AD-20): comp_reason_chip_kinds is on the settings wire; its "Kind" select per chip is u1's (01a A-1), not a number input
       // [08d cl1] (B-2): the two variance thresholds are on the settings wire; shown on the branch settings page (u0), not here
       // ⚠️ 03b v1.0.46 KR3-20 (01a v2.17 A-4): pass_vibrate and pass_sound are switches; dish_late_pct a percent box
-      [...new Set([...BRANCH_ENGINE_SETTING_KEYS, ...ordering])].filter((k) => k !== 'returns_boost' && k !== 'comp_reason_chips' && k !== 'comp_reason_chip_kinds' && k !== 'show_part_times_to_customers' && k !== 'takeaway_slip_on_send' && k !== 'inventory_variance_pct_bp' && k !== 'inventory_variance_value_minor' && k !== 'pass_vibrate' && k !== 'pass_sound').sort(),
+      [...new Set([...BRANCH_ENGINE_SETTING_KEYS, ...ordering])].filter((k) => k !== 'returns_boost' && k !== 'comp_reason_chips' && k !== 'comp_reason_chip_kinds' && k !== 'show_part_times_to_customers' && k !== 'takeaway_slip_on_send' && k !== 'inventory_variance_pct_bp' && k !== 'inventory_variance_value_minor' && k !== 'inventory_count_at_close' && k !== 'pass_vibrate' && k !== 'pass_sound').sort(),
     );
     const value = (name: string) => group.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value;
     expect(value('weight_follow_up_pct')).toBe('300');
@@ -603,5 +604,21 @@ describe('[08d C-1 UI] branch settings: variance limits', () => {
     } finally {
       setLanguage('en');
     }
+  });
+});
+
+describe('[08 v1.4.7 #70; E4-12] count at day close', () => {
+  it('Remind is stored; Off is sent alone, says what it does, and the day can always be closed', async () => {
+    const calls = await render();
+    const group = () => m.container.querySelector<HTMLElement>('[data-group="inventory-count-at-close"]')!;
+    const pressed = () => [...group().querySelectorAll('.pos-seg__opt')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+    expect(pressed()).toEqual(['Remind']);
+    expect(group().textContent).toContain('The day can always be closed.');
+    expect(group().textContent).toContain('Close the day says how many items are not counted.');
+    await click(button(group(), 'Off'));
+    expect(pressed()).toEqual(['Off']);
+    expect(group().textContent).toContain('No reminder.');
+    await click(button(m.container, t('branches.save_settings')));
+    expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ expected_version: 'v1', inventory_count_at_close: 'off' }]);
   });
 });

@@ -110,6 +110,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
       }),
     [liveBus],
   );
+  const inventory = shell.inventory === undefined ? {} : { inventory: shell.inventory }; // ⚠️ 08 v1.4.7 §8.6
   const common = { data, online, now, utcOffsetMs: offset, onNavigate: p.onNavigate, toast, live, jobs: liveBus }; // ⚠️ 05 v1.0.71 QA13-13: + jobs
   // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a screen read while no day was open reads again once the day starts (Start day on this
   // phone or elsewhere) — never "Bills didn't load" until a manual reload
@@ -138,6 +139,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
           exits={p.exits ?? { closeShift: false, ownShift: false, bill: false, requests: false, reports: false }}
           onClosed={() => setClosedHere(true)}
           minGapHours={shell.config.snapshot()?.day_min_gap_hours ?? null}
+          {...inventory}
         />
       );
     default:
@@ -148,6 +150,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
           requests={(p.requests ?? []).filter((v) => v.state === 'open' && v.can_answer).map(requestOf)}
           can={p.can ?? { today: false, trail: false, shifts: false, days: false, verify: false, audit: false, devices: false, test: false, close: false }}
           dayOpen={p.dayOpen ?? 'unknown'}
+          {...inventory}
           {...(p.startDay === undefined ? {} : { startDay: p.startDay })}
           {...(p.shared === undefined ? {} : { shared: p.shared })}
           {...(p.answerPath === undefined ? {} : { answerPath: p.answerPath })}

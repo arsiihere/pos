@@ -32,8 +32,9 @@ const inventory = (items = [stock('MEAT', 'ingredient'), stock('SALT', 'ingredie
 
 const setting = (value: string | undefined): void => {
   const entry = currentConfigEntry()!;
-  const { inventory_count_at_close: _, ...rest } = entry.config.engine_settings;
-  swapBranchConfig({ ...entry, config: { ...entry.config, engine_settings: value === undefined ? rest : { ...rest, inventory_count_at_close: value } } });
+  const engine_settings: Record<string, unknown> = { ...entry.config.engine_settings, inventory_count_at_close: value };
+  if (value === undefined) delete engine_settings['inventory_count_at_close'];
+  swapBranchConfig({ ...entry, config: { ...entry.config, engine_settings } as typeof entry.config });
 };
 async function start(i: unknown = inventory()): Promise<SheetKit> {
   kit = await startSheetKit();

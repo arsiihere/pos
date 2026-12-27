@@ -1,4 +1,6 @@
-import type { MessageKey } from '../../../i18n';
+import { t, type MessageKey } from '../../../i18n';
+import { isolated } from '../../inventory/qty';
+import { notCountedText } from '../../inventory/reminder';
 import type { DeskKey } from '../i18n';
 import type { DayCheck } from '../data/manager-types';
 import { money } from '../format';
@@ -10,7 +12,7 @@ import { money } from '../format';
 // the hub's own day-close list (`confirmed`); §6.2's open bills alone cannot tell a carried bill, so they warn and the
 // hub decides at Close (409 DAY_CLOSE_BLOCKED `unbilled_orders` turns the row red with its list).
 
-export type CheckId = 'voids' | 'shifts' | 'diffs' | 'unbilled' | 'kitchen_unfired' | 'kitchen' | 'card' | 'refunds' | 'verify' | 'fiscal' | DeliveryCheckId;
+export type CheckId = 'voids' | 'shifts' | 'diffs' | 'unbilled' | 'kitchen_unfired' | 'kitchen' | 'card' | 'refunds' | 'verify' | 'fiscal' | 'inventory' | DeliveryCheckId;
 /** ⚠️ 05 v1.0.102 DZ-3: one warning row per non-empty part of the X's `delivery_open` */
 export type DeliveryCheckId = 'delivery_paid_out' | 'delivery_floats' | 'delivery_owed' | 'delivery_held' | 'delivery_refunds';
 export interface CheckRow {
@@ -78,7 +80,19 @@ export function checkRows(c: DayCheck, ack: KitchenAck = { carried: new Set(), t
     c.fiscal_pending === 0 && c.fiscal_not_needed === true
       ? { id: 'fiscal', state: 'ok', title: 'close.fiscal', sub: null, text: 'desk.fiscal.not_needed', n: 0 }
       : { id: 'fiscal', state: c.fiscal_pending > 0 ? 'warn' : 'ok', title: 'close.fiscal', sub: c.fiscal_pending > 0 ? 'close.fiscal_warn' : 'close.fiscal_ok', n: c.fiscal_pending },
+    ...inventoryRow(c.inventory),
   ];
+}
+
+/** ⚠️ 08 v1.4.7 E4-6 (08e S-4): the inventory count, last: a reminder, never red, never a tick */
+function inventoryRow(v: DayCheck['inventory']): CheckRow[] {
+  if (v === undefined) return [];
+  const row = { id: 'inventory' as const, title: 'close.fiscal' as const, titleText: 'inventory.remind.row' as const, sub: null };
+  if ('unreadable' in v) return [{ ...row, state: 'warn', text: 'inventory.remind.row_unreadable', n: 0 }];
+  if (v.not_counted === 0) return [{ ...row, state: 'ok', text: 'inventory.remind.row_ok', n: v.total }];
+  const more = v.not_counted - v.names.length;
+  const names = `${v.names.map(isolated).join(t('inventory.remind.comma'))}${more > 0 ? ` +${more}` : ''}`;
+  return [{ ...row, state: 'warn', text: v.needed > 0 ? 'inventory.remind.row_warn' : 'inventory.remind.row_left', n: v.not_counted, vars: { items: notCountedText(v.not_counted), names } }];
 }
 
 const ageText = (min: number): string => (min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);

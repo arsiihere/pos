@@ -297,6 +297,7 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
     },
     moneyTrail: async () => (failing() ? fail(500, 'INTERNAL') : ok(TRAIL)), // G-4
     moneyFlags: async () => ok(FLAGS), // DB-15
+    inventoryCount: async () => ok(check.inventory),
     async dayCheck() {
       if (failing()) return fail(500, 'INTERNAL');
       const u = unverified();

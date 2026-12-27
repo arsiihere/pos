@@ -4,6 +4,7 @@ import type { DayOpen } from '../orders/order-screen/day-open';
 import { StartDay, type StartDayMode } from '../orders/order-screen/DayNotStarted';
 import type { OwnShift } from './own-shift';
 import type { Resolution } from '../api';
+import { ReminderLine, type InventoryReminder } from '../../inventory/reminder';
 
 // 02b-TK A2 item 1 (frames ShellAnatomy "Day / shift banners (under the top bar, before the first item)", DayNotStarted;
 // MAPPING TK-SH01, TK-SH03): the warn banners under the top bar on the takeaway screens, before the first item.
@@ -46,9 +47,11 @@ export interface ShellBannersProps {
   onOpenShift: (() => void) | null;
   /** ⚠️ 02b v1.0.37 SH-2: the day banner's text on this route (the Cash desk's "bills can’t be paid"); absent = shell.day.closed */
   dayText?: string;
+  /** ⚠️ 08 v1.4.7 E4-9: last night's count or sheet, under the day banner; null = not on this route or for this person */
+  inventory?: InventoryReminder | null;
 }
 
-export function ShellBanners({ day, startDay, place, shift, onOpenShift, dayText }: ShellBannersProps) {
+export function ShellBanners({ day, startDay, place, shift, onOpenShift, dayText, inventory = null }: ShellBannersProps) {
   const dayBanner = day === 'closed';
   const shiftBanner = shift?.kind === 'none';
   if (!dayBanner && !shiftBanner) return null;
@@ -66,6 +69,7 @@ export function ShellBanners({ day, startDay, place, shift, onOpenShift, dayText
           )}
         </div>
       )}
+      {dayBanner && inventory !== null && <ReminderLine reminder={inventory} at="start" />}
       {shiftBanner && (
         <div className="tk-banner tk-banner--warn" role="status">
           <Ico name="cash" />
