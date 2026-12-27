@@ -636,7 +636,7 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
   it('[08e #39; S1a-9, S14; QA P3-03] a page left open since last night\'s sheet was closed on it: tonight\'s close brings "Close sheet" too', async () => {
     const event = (event_type: string) => act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type, payload: {} } } as never)));
     const last = dayView({ day_state: 'closed', business_day_id: closeResult().business_day_id });
-    const sheeted = { ...last, sheet: sheetDetail().sheet } as typeof last;
+    const sheeted = { ...last, sheet: { event_id: 'EV-SHEET', flag_summary: closeResult().flag_summary, out_of_date: false } };
     const today = (over: object = {}) => dayView({ business_day_id: 'TODAY', business_date: '2026-12-10', closable_day: null, ...over });
     const hub = fakeHub({ day: [ok(last), ok(sheeted), ok(today()), ok(today({ day_state: 'closed' }))] });
     const close = fakeCloseHub({ close: [ok(closeResult())] });
