@@ -2,12 +2,12 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 2.** Tested commit `2ce41f5d9` (S-1b). From now until READY FOR MERGE only the fixer pushes code; steps: `docs/plans/08e-prompt-fixer.md`, `docs/plans/08e-prompt-qa.md`. Phase 1 is DONE and on `main`.
+**State: READY FOR MERGE. Phase 2.** Tested commit `798ee7a00` (S-1b). The fixer pushes no more code; the lead reviews and merges (`docs/plans/08e-loop.md`). Phase 1 is DONE and on `main`.
 
 | Phase | State |
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
-| 2. S-1b safe entry | READY FOR QA |
+| 2. S-1b safe entry | READY FOR MERGE |
 | 3 – 10 | not started |
 
 ## Phase 2: DONE list
@@ -17,8 +17,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1 | Spec READY | done: round 1 (1 BLOCKER, 11 MAJOR, 8 MINOR) and round 2, the last (0 BLOCKER, 4 MAJOR, 4 MINOR), all fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.5.md` Part D §8.4, 05a v1.0.16, 01b v1.23 |
 | 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-2/` |
 | 2 | Built with TDD | done: tests #45 – #50 | hub: `expected-day.int.test.ts` and the rights tests; client: `Entry.test.tsx`; browser: `e2e/08-inventory.spec.ts` (17 tests, three sizes, en and ur) |
-| 3 | CI green | done | `2ce41f5d9`: `gate` run 52012370045, `lane-e2e` run 52012370096 |
-| 4 | Chrome QA clean | open | the fixer and QA |
+| 3 | CI green | done | `798ee7a00`: `gate` run 52033694565, `lane-e2e` run 52033694638 |
+| 4 | Chrome QA clean | done | `798ee7a00`: 16 of 16 bugs closed, all minor; no owner decision was needed. Last full round, scenarios 1 to 31, clean on `f3f0233e8`; after it only the CSS of one owner page changed (P2-16), checked on `798ee7a00` |
 | 5 | Lead review | before QA: a fresh reviewer read the client code, 3 MAJOR and 5 MINOR, all fixed. The last one comes at READY FOR MERGE | |
 | 6 | Merged to `main` | open | |
 
@@ -65,7 +65,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 ### Phase 2
 
-- **KIT READY** 2026-12-27, commit under test `2ce41f5d9` (`gate` run 52012370045, `lane-e2e` run 52012370096, both green).
+- **QA CLEAN** 2026-12-27 on `798ee7a00`. Chrome QA did not repeat scenarios 1 to 31 on it: they passed on `f3f0233e8`, and the difference is P2-16's CSS, its test and this file.
+- **KIT READY** 2026-12-27, first commit under test `2ce41f5d9` (`gate` run 52012370045, `lane-e2e` run 52012370096, both green).
 - **Bugs, class A.** P2-01 to P2-05, all minor: CLOSED by Chrome QA on `1a303cbfe` (`gate` and `lane-e2e` green):
   - P2-01: the leftover's "Saved" goes when the Close sheet page is left (S1a-8, #35).
   - P2-02: "Look in the list" names every entry's person, one's own too, and an Undo's list says each entry's kind (S1b-8a, #47).
@@ -85,8 +86,10 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
   - P2-14: no scroll bar beside a short Urdu list on the "Look in the list" card, as in picture 8d (S1b-8a, #47).
   - P2-15: the cards write the name, then the amount, in Urdu too, as in picture 8d (S1b-8a, S1a-14, #47). Found with it and fixed: an Urdu item name on a card turned its number round. The entries at the side stay as in the Phase 1 picture.
 - Last full round of Chrome QA, scenarios 1 to 31 on `f3f0233e8`: clean. One thing it did not see, picture 11 on the phone; the fixer looked at it at 390 x 844 and found P2-16.
-- Open: P2-16, minor, fixed in this push; Chrome QA checks it when `gate` and `lane-e2e` are green:
+- P2-16, minor: CLOSED by Chrome QA on `798ee7a00` (`gate` run 52033694565, `lane-e2e` run 52033694638, both green). **No bug is open.**
   - P2-16: roles editor on the phone: the name on its own line, "Given by the Inventory screen" under it in the same size, as in picture 11 phone (S1b-4, #50). CSS only.
+- For the lead, to look at in the review: P2-12 and P2-13 read S1b-10 and S1b-8a by their meaning, not by their letter; the spec's words may want the same change. New Urdu drafts, to confirm: "اندراج کی واپسی" (Undo entry), "شیٹ کی بندش" (Close sheet), "مال وصول" (Receive), "{date} کی گنتی درج کریں".
+- Small wording note of Chrome QA, not a bug: just after the day closed one tablet said "Enter the count of 19 Jan", another "Enter last night's count"; both are true.
 - For the lead, seen by Chrome QA outside Inventory: Manager tools, "Close the day" at 800 x 1280 in English, the button's text runs out of the button. Not touched here.
 - Kit (class C): the size page has the owner app too, for picture 11 on the phone.
 - **Class B (owner decisions).** Open: none. **Class C.** None. New decisions start at D-8. Phase 1's lists stay readable in the kit under `/phase-1`.
