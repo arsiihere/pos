@@ -2,13 +2,14 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 2.** Tested commit `798ee7a00` (S-1b). The fixer pushes no more code; the lead reviews and merges (`docs/plans/08e-loop.md`). Phase 1 is DONE and on `main`.
+**State: LEAD WRITING. Phase 3 (S-2, S-3, S-9): spec and pictures.** No code of Phase 3 before the owner approves its pictures. The fixer and QA wait. Phases 1 and 2 are DONE and on `main`.
 
 | Phase | State |
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
-| 2. S-1b safe entry | READY FOR MERGE |
-| 3 – 10 | not started |
+| 2. S-1b safe entry | DONE, on `main` |
+| 3. S-2, S-3, S-9 any item counted and received | in progress: spec |
+| 4 – 10 | not started |
 
 ## Phase 2: DONE list
 
@@ -20,7 +21,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | CI green | done | `798ee7a00`: `gate` run 52033694565, `lane-e2e` run 52033694638 |
 | 4 | Chrome QA clean | done | `798ee7a00`: 16 of 16 bugs closed, all minor; no owner decision was needed. Last full round, scenarios 1 to 31, clean on `f3f0233e8`; after it only the CSS of one owner page changed (P2-16), checked on `798ee7a00` |
 | 5 | Lead review | done | 2026-12-27, all of `151c9a4e3..632ecf7d9` read: no test skipped or removed, one expectation changed to what S1b-8a says (every entry with its person), no event, migration or error code. S1b-8a and S1b-10 now say what P2-04, P2-06, P2-10, P2-12 and P2-13 built |
-| 6 | Merged to `main` | open | |
+| 6 | Merged to `main` | done | PR #740 (`95ff18955`), PR #741 (`0c2314a8e`), all checks green |
 
 ## Phase 1: DONE list
 
