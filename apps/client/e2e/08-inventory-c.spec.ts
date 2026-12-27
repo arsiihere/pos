@@ -115,6 +115,26 @@ test('[08 #71; E4-6, E4-7] the checklist names what is not counted; a count on a
     await on.shot(page, `17-day-close-whole-portrait-${lang}`);
     await on.sizeTo(page, SIZES.tablet);
   }
+  // QA P4-07: with a shift open, every button on the way to the close stands whole on a phone, and nothing scrolls sideways
+  for (const lang of ['ur', 'en'] as const)
+    for (const [hash, box] of [['#/manager', '.dk-zone'], ['#/day-close', '.dk-sub']] as const) {
+      await at(hash, lang);
+      await on.sizeTo(page, SIZES.phone);
+      await page.locator(`${box} .tk-btn`).first().scrollIntoViewIfNeeded();
+      const bad = await page.evaluate((sel) => {
+        const out: string[] = [];
+        for (const b of document.querySelectorAll<HTMLElement>(`${sel} .tk-btn`)) {
+          const [r, card] = [b.getBoundingClientRect(), b.closest(sel)!.getBoundingClientRect()];
+          if (r.left < card.left || r.right > card.right || r.right > window.innerWidth || r.left < 0) out.push(`${b.textContent} ${Math.round(r.left)}-${Math.round(r.right)}`);
+        }
+        const wide = document.querySelector('.dk-page')!;
+        if (wide.scrollWidth > wide.clientWidth + 1) out.push(`sideways ${wide.scrollWidth - wide.clientWidth}`);
+        return out;
+      }, box);
+      expect(bad, `${hash} ${lang}`).toEqual([]);
+      await on.shot(page, `17-shift-open${hash.replace('#/', '-')}-phone-${lang}`);
+      await on.sizeTo(page, SIZES.tablet);
+    }
   await expect(row().locator('small')).toHaveText('3 items not counted: Beef mince, Chicken whole, Eggs. Without a count, tonight and tomorrow have no shortage check.');
   await countElsewhere({ [SX.anday]: 70 });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
