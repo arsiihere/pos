@@ -6342,6 +6342,7 @@ export const en = {
   'inventory.f.max_lines': '20 items at most in one entry. Save, then start another one.',
   'inventory.f.qty_zero': '{name}: quantity must be more than 0',
   'inventory.f.price_zero': '{name}: price must be more than 0',
+  'inventory.f.too_large': '{name}: this number is too large',
   'inventory.f.reason_missing': 'Pick a reason',
   'inventory.f.whole_pieces': '{name}: whole pieces only',
   'inventory.f.unpicked': 'Pick the item from the list, or clear the search',

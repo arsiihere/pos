@@ -16,7 +16,7 @@ import { bare, draftKey, EMPTY_DRAFT, keptKey, lastUnit, loadDraft, rememberUnit
 import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, ENTRY_SAVED, isLastNight, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
 import { adviceText, Bold, ENTRY_LABEL, lineText, NewDayLine, RefusedCard, WaitingCard } from './EntryCard';
 import { EntryFirst, EntrySlot, Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar, type PickItem } from './parts';
-import { brokenPieces, costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, lastPrice, parseQty, qtyText, unitLabel } from './qty';
+import { costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, lastPrice, MAX_PRICE, parseQty, qtyText, readQty, unitLabel } from './qty';
 import { closeApi } from './close/api';
 import { CloseSection, type CloseAnswer, type ClosePage } from './close/CloseSection';
 import { useDayRead } from './use-day-read';
@@ -99,17 +99,15 @@ function buildLines(lines: readonly Line[], view: InventoryDayResponse, withRece
   const none = lines.every(isBlank);
   for (const [i, l] of lines.entries()) {
     if (!none && isBlank(l)) continue;
-    const q = parseQty(l.qty);
     const of = [...view.a_items, ...view.cooked_items, ...view.other_items].find((x) => x.stock_item_id === l.stock_item_id);
     const name = of?.name ?? '';
     // S1a-8: a bad number marks its own box and names the item
     const bad = (box: 'qty' | 'price' | 'pieces', key: MessageKey) => ({ ok: false, error: fillLine(t(key), { name }), at: `${box}.${i}` }) as const;
     if (l.stock_item_id === '' && (l.search ?? '').trim() !== '') return { ok: false, error: t('inventory.f.unpicked'), at: `search.${i}` };
     if (l.stock_item_id === '' || l.unit === '') return { ok: false, error: t('inventory.err.validation'), at: `search.${i}` };
-    if (q === null) return bad('qty', 'inventory.count.bad_number');
-    if (q.qty_num === 0) return bad('qty', 'inventory.f.qty_zero');
-    if (brokenPieces(q, of, l.unit)) return bad('qty', 'inventory.f.whole_pieces');
-    const line: ReceiveGoodsRequest['lines'][number] = { stock_item_id: l.stock_item_id, unit_name: l.unit, qty_num: q.qty_num, qty_den: q.qty_den };
+    const read = readQty(l.qty, of, l.unit);
+    if (!read.ok) return bad('qty', read.why);
+    const line: ReceiveGoodsRequest['lines'][number] = { stock_item_id: l.stock_item_id, unit_name: l.unit, ...read.q };
     if (withReceiveFields) {
       const item = [...view.a_items, ...view.other_items].find((a) => a.stock_item_id === l.stock_item_id);
       if (item?.track_piece_count === true) {
@@ -123,6 +121,7 @@ function buildLines(lines: readonly Line[], view: InventoryDayResponse, withRece
         const price = parseRupees(l.price);
         if (!price.ok) return bad('price', 'inventory.count.bad_number');
         if (price.value === 0) return bad('price', 'inventory.f.price_zero');
+        if (price.value > MAX_PRICE) return bad('price', 'inventory.f.too_large');
         line.price_total_minor = String(price.value);
       }
     }
@@ -994,13 +993,13 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     for (const r of rows) {
       const c = draft.counts[r.id];
       if (c === undefined || c.text.trim() === '') continue;
-      const q = parseQty(c.text);
       const unit = c.unit || r.unit;
-      if (q === null || brokenPieces(q, r.item, unit)) {
+      const read = readQty(c.text, r.item, unit, true);
+      if (!read.ok) {
         setBadRow(r.id);
-        return setMsg({ text: fillLine(t(q === null ? 'inventory.count.bad_number' : 'inventory.f.whole_pieces'), { name: r.name }), error: true, at: 'count' });
+        return setMsg({ text: fillLine(t(read.why), { name: r.name }), error: true, at: 'count' });
       }
-      entries.push({ stock_item_id: r.id, qty: { unit_name: unit, ...q }, is_estimated: c.estimated });
+      entries.push({ stock_item_id: r.id, qty: { unit_name: unit, ...read.q }, is_estimated: c.estimated });
     }
     if (entries.length === 0) return;
     await sendCounts(entries, new Set(), draft.counts);

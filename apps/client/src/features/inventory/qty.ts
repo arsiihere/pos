@@ -28,11 +28,36 @@ export function parseQty(text: string): { qty_num: number; qty_den: number } | n
 export const wholePieces = (q: { qty_num: number; qty_den: number }, unit: { num: string; den: string }): boolean =>
   (BigInt(q.qty_num) * BigInt(unit.num)) % (BigInt(q.qty_den) * BigInt(unit.den)) === 0n;
 
+interface Measured {
+  stock_unit: string;
+  units?: readonly { unit_name: string; num: string; den: string }[];
+}
+
 /** D-6: refused for this item of the day? Only one kept in pieces; a prepared item (no `units`) has only its stock unit. */
-export function brokenPieces(q: { qty_num: number; qty_den: number }, item: { stock_unit: string; units?: readonly { unit_name: string; num: string; den: string }[] } | undefined, unit: string): boolean {
+export function brokenPieces(q: { qty_num: number; qty_den: number }, item: Measured | undefined, unit: string): boolean {
   if (item === undefined || item.stock_unit !== 'piece') return false;
   const u = item.units === undefined ? { num: '1', den: '1' } : item.units.find((x) => x.unit_name === unit);
   return u !== undefined && !wholePieces(q, u);
+}
+
+/** §3.3: the most of a quantity as sent, and in the item's stock unit */
+const MAX_QTY = 1_000_000_000n;
+/** §3.3: the most a line can cost, in paisa */
+export const MAX_PRICE = 10_000_000_000;
+
+/** S1a-8: a typed quantity of an item, or what is wrong with it. More than 0, but for a count (`zero`), where 0 is a number too. */
+export function readQty(text: string, item: Measured | undefined, unit: string, zero = false): { ok: true; q: { qty_num: number; qty_den: number } } | { ok: false; why: MessageKey } {
+  const q = parseQty(text);
+  if (q === null) return { ok: false, why: QTY_RE.test(text.trim()) ? 'inventory.f.too_large' : 'inventory.count.bad_number' };
+  if (q.qty_num === 0) return zero ? { ok: true, q } : { ok: false, why: 'inventory.f.qty_zero' };
+  if (brokenPieces(q, item, unit)) return { ok: false, why: 'inventory.f.whole_pieces' };
+  const u = item?.units?.find((x) => x.unit_name === unit) ?? { num: '1', den: '1' };
+  // twice the quantity in stock units, as a fraction: the hub rounds half up
+  const twice = 2n * BigInt(q.qty_num) * BigInt(u.num);
+  const den = BigInt(q.qty_den) * BigInt(u.den);
+  if (BigInt(q.qty_num) > MAX_QTY || twice >= (2n * MAX_QTY + 1n) * den) return { ok: false, why: 'inventory.f.too_large' };
+  if (!zero && twice < den) return { ok: false, why: 'inventory.f.qty_zero' };
+  return { ok: true, q };
 }
 
 /**

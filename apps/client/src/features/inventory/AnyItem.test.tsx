@@ -153,6 +153,38 @@ describe('[08 #63] Receive, Transfer in, Waste (E3-16)', () => {
     ]);
   });
 
+  it('[08e; S1a-8, §3.3 (QA P3-01)] a number the hub cannot take is refused at its own box, by the name of its item, and nothing is sent', async () => {
+    const hub = fakeHub({ day: [ok(view())] });
+    await render(hub.api);
+    press('Receive');
+    await flush();
+    pick(0, 'NAPKINS');
+    setValue(field('qty.0')!, '50');
+    pick(1, 'FLOUR');
+    const refused = async (box: string, text: string, line: string) => {
+      const before = field(box)!.value;
+      setValue(field(box)!, text);
+      press('Save');
+      await flush();
+      expect(m!.text()).toContain(line);
+      expect($$('[aria-invalid="true"]').map((x) => x.getAttribute('name'))).toEqual([box]);
+      setValue(field(box)!, before);
+    };
+    setValue(field('qty.1')!, '10');
+    await refused('qty.0', '9999999999', 'Paper napkins: this number is too large');
+    await refused('qty.1', '1000000.5', 'Flour: this number is too large'); // kg: more than 10⁹ g
+    await refused('qty.1', '99999999999999999999', 'Flour: this number is too large');
+    await refused('qty.1', '0.0004', 'Flour: quantity must be more than 0'); // no whole gram
+    await refused('price.1', '100000001', 'Flour: this number is too large');
+    expect(hub.sent('receive')).toEqual([]);
+    press('Cancel');
+    setValue(field('count.PAYE')!, '9999999999');
+    m!.click($('.inv__save')!);
+    await flush();
+    expect($('.inv__savebar')!.textContent).toContain('this number is too large');
+    expect(hub.sent('count')).toEqual([]);
+  });
+
   it('[08 #63; E3-16] raw waste lists them, prepared waste does not; its entry reads in kg', async () => {
     const hub = fakeHub({ day: [ok(view({ my_entries: [{ event_id: 'E1', type: 'GoodsReceived', summary: 'Flour 10000 g', reversible: true }] }))] });
     await render(hub.api);

@@ -3827,6 +3827,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.f.max_lines': 'ایک اندراج میں زیادہ سے زیادہ 20 آئٹم۔ محفوظ کریں، پھر نیا شروع کریں۔', // not in strings-table.md; Urdu to confirm
   'inventory.f.qty_zero': '{name}: مقدار 0 سے زیادہ ہونی چاہیے', // not in strings-table.md; Urdu to confirm
   'inventory.f.price_zero': '{name}: قیمت 0 سے زیادہ ہونی چاہیے', // not in strings-table.md; Urdu to confirm
+  'inventory.f.too_large': '{name}: یہ عدد بہت بڑا ہے', // not in strings-table.md; Urdu to confirm
   'inventory.f.reason_missing': 'وجہ چنیں', // not in strings-table.md; Urdu to confirm
   'inventory.f.whole_pieces': '{name}: صرف پورے عدد لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.f.unpicked': 'فہرست سے آئٹم چنیں، یا تلاش خالی کریں', // not in strings-table.md; Urdu to confirm
