@@ -12,7 +12,7 @@ import { resetBillCloseAppenders } from '../../src/billing/close-hooks';
 import { hubBilling } from '../../src/billing/defaults';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { lineCoverage, readDayLines, theoreticalUsage, type TheoreticalUsage } from '../../src/inventory/usage';
-import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { answer, appendOrder, dealX2, FX, post, STAFF, VX } from '../billing/fixtures';
 import { withModeTaxRates } from '../orders/fixtures';
 import { append, openDay } from '../voids/fixtures';
@@ -254,6 +254,15 @@ async function start(menu?: BranchConfig): Promise<Kit> {
   }
   useInventory();
   return kit;
+}
+
+/** ⚠️ owner D-8: naan Rs 1,900 (it has a recipe) and "Water", which has none, as the Rs 150 delivery charge (`charge: null` = none set up). */
+function withCharge(charge: string | null = FX.ready): void {
+  const entry = currentConfigEntry()!;
+  const items = entry.config.items.map((i) => (i.item_id === FX.naan ? { ...i, price_minor: 190_000 } : i.item_id === FX.ready ? { ...i, price_minor: 15_000 } : i));
+  const charge_item = charge === null ? null : { item_id: charge, name: 'Delivery charge', tax_class_id: 'TC_NONE', category_id: 'delivery_charge' };
+  const delivery = { enabled: true, default_charge_minor: 15_000, float_max_minor: 200_000, areas: [], charge_rules: [], charge_item };
+  swapBranchConfig({ ...entry, config: { ...entry.config, items, delivery } as BranchConfig });
 }
 
 /** A reopened bill closed again: each split's balance paid in cash. */
@@ -769,6 +778,51 @@ describe('[08c C17] attribution, seq and coverage', () => {
     const total = BigInt(u.revenue_minor);
     expect(u.coverage_bp).toBe(Number((6_000n * 10_000n * 2n + total) / (2n * total)));
     expect(u.coverage_bp).toBeLessThan(9_500);
+  });
+});
+
+describe('[08 #65; C17, owner D-8] the delivery charge is out of the coverage', () => {
+  const none = { cost_status: 'no_recipe', line_cost_minor: 0 } as const;
+  async function sold(prefix: string, lines: Array<[string, string]>): Promise<string> {
+    const order_id = takeaway(lines.map(([id, item_id]) => ({ order_item_id: `${prefix}_${id}`, item_id, quantity: 1 })));
+    await closeBill(kit!, { order_id });
+    costAll(order_id, Object.fromEntries(lines.filter(([, i]) => RV[i] === undefined).map(([id]) => [`${prefix}_${id}`, none])));
+    return order_id;
+  }
+
+  it('Rs 1,900 of food with its recipe + Rs 150 charge → 100 %, the revenue keeps the charge; without a charge item in the config → 92.68 % as before', async () => {
+    await start();
+    withCharge();
+    await sold('DC', [['F', FX.naan], ['C', FX.ready]]);
+    expect(usage()).toMatchObject({ coverage_bp: 10_000, revenue_minor: '205000' });
+    withCharge(null);
+    expect(usage()).toMatchObject({ coverage_bp: 9_268, revenue_minor: '205000' });
+  });
+
+  it('a dish without a recipe still counts against it, in the food alone; only a charge → 100 %', async () => {
+    await start();
+    withCharge();
+    await sold('ONLY', [['C', FX.ready]]);
+    expect(usage()).toMatchObject({ coverage_bp: 10_000, revenue_minor: '15000' });
+    const order_id = takeaway([{ order_item_id: 'MIX_F', item_id: FX.naan, quantity: 1 }, { order_item_id: 'MIX_G', item_id: FX.naan, quantity: 1 }, { order_item_id: 'MIX_C', item_id: FX.ready, quantity: 1 }]);
+    await closeBill(kit!, { order_id });
+    costAll(order_id, { MIX_G: none, MIX_C: none });
+    expect(usage()).toMatchObject({ coverage_bp: 5_000, revenue_minor: '410000' });
+  });
+
+  it('the charge given back (a credit) moves the revenue, not the coverage', async () => {
+    await start();
+    withCharge();
+    const order_id = takeaway([{ order_item_id: 'CR_F', item_id: FX.naan, quantity: 1 }, { order_item_id: 'CR_G', item_id: FX.naan, quantity: 1 }, { order_item_id: 'CR_C', item_id: FX.ready, quantity: 1 }]);
+    const { bill_id } = await closeBill(kit!, { order_id });
+    costAll(order_id, { CR_G: none, CR_C: none });
+    expect(usage()).toMatchObject({ coverage_bp: 5_000, revenue_minor: '395000' });
+    const invoice_id = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = ? AND series = 'sale'`).pluck().get(bill_id) as string;
+    const asked = await post(kit!.hub, kit!.cashier, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id, lines: [{ order_item_id: 'CR_C', units: 1 }], reason_code: 'cold' });
+    expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+    const approved = await answer(kit!.hub, kit!.manager, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve');
+    expect(approved.status, JSON.stringify(approved.error)).toBe(200);
+    expect(usage()).toMatchObject({ coverage_bp: 5_000, revenue_minor: '380000' });
   });
 });
 

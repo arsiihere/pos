@@ -10,10 +10,11 @@ import { currentDirectory } from '../../src/auth/guards';
 import { FOOD_COST_DAY_RETURNS_SQL, FOOD_COST_DAYS_LIMIT, foodCostDayFrom, type DayReturnRow, type FoodCostDay, type FoodCostDays } from '../../src/inventory/queries/food-cost';
 import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../../src/inventory/usage';
 import { staffNamesOf } from '../../src/billing/queries/reports';
-import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { answer, appendOrder, billingDirectory, dealX2, FX, post, STAFF } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import { openSession, pairDevice, seedDirectory } from '../helpers/test-hub';
+import { build } from '../owner-view/fixtures';
 import { append, openDay } from '../voids/fixtures';
 import { closeBill, closeBusinessDay, KIT_STOCK, kitMenu, returnedLine, startKit, type Kit } from './fixtures/bills';
 import { writeOrderCosted } from './fixtures/order-costed';
@@ -168,6 +169,15 @@ async function start(): Promise<Kit> {
   kit = await startKit();
   useConfig();
   return kit;
+}
+
+/** ⚠️ owner D-8: naan Rs 1,900 (it has a recipe) and "Water", which has none, as the Rs 150 delivery charge (`charge: null` = none set up). */
+function withCharge(charge: string | null = FX.ready): void {
+  const entry = currentConfigEntry()!;
+  const items = entry.config.items.map((i) => (i.item_id === FX.naan ? { ...i, price_minor: 190_000 } : i.item_id === FX.ready ? { ...i, price_minor: 15_000 } : i));
+  const charge_item = charge === null ? null : { item_id: charge, name: 'Delivery charge', tax_class_id: 'TC_NONE', category_id: 'delivery_charge' };
+  const delivery = { enabled: true, default_charge_minor: 15_000, float_max_minor: 200_000, areas: [], charge_rules: [], charge_item };
+  swapBranchConfig({ ...entry, config: { ...entry.config, items, delivery } as BranchConfig });
 }
 
 /** billingDirectory() + S_ADM (hub admin, no view-reports) and S_VRA (hub admin, view-reports `requires_approval`). */
@@ -415,6 +425,29 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
         ['Naan', 'no_cost_row', netOf('UC_N')],
       ].sort((a, b) => (b[2] as number) - (a[2] as number)),
     );
+  });
+
+  it('[08 #65; C17, owner D-8] the delivery charge: not in the percentage nor in "Why not covered"; its row, the revenue and FC % as before; the owner view\'s day takes the same', async () => {
+    await start();
+    withCharge();
+    const order_id = takeaway([{ order_item_id: 'DC_F', item_id: FX.naan, quantity: 1 }, { order_item_id: 'DC_C', item_id: FX.ready, quantity: 1 }]);
+    costAll(order_id, { DC_F: { line_cost_minor: 41_000 }, DC_C: { cost_status: 'no_recipe', line_cost_minor: 0 } });
+    await closeBill(kit!, { order_id });
+    const chargeRow = (d: FoodCostDay) => d.items.find((i) => 'item_id' in i && i.item_id === FX.ready);
+
+    withCharge(null);
+    const before = await day();
+    expect(before.totals).toMatchObject({ coverage_bp: 9_268, unreliable: true, revenue_minor: '205000', fc_bp: 2_000 });
+    expect(before.uncovered_top).toEqual([{ name: 'Water', reason: 'item_no_recipe', revenue_minor: 15_000 }]);
+
+    withCharge();
+    const after = await day();
+    expect(after.totals).toEqual({ ...before.totals, coverage_bp: 10_000, unreliable: false });
+    expect(after.uncovered_top).toEqual([]);
+    expect(chargeRow(after)).toMatchObject({ status: 'no_recipe', revenue_minor: '15000' });
+    expect(after.items).toEqual(before.items);
+    const { doc } = await build(kit!.hub, today());
+    expect(doc.sums.items_meta).toMatchObject({ coverage_bp: 10_000, revenue_minor: 205_000 });
   });
 
   it('[08c #29] comps[] trimmed by a later void latest-first (02b §3.4: a void takes comped units last; compCategoriesOf\'s rule), a row kept at 0 units; Σ comps[] cost = comp_cost_minor', async () => {

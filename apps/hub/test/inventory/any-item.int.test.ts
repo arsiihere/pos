@@ -1,11 +1,11 @@
 // 08 v1.4.6 Part D §3.4 (08e Phase 3; stories S-2, S-3, S-9), §10.2 tests 51 – 59, 61, 62: any item can be tracked. Real
 // commands, real sales (order → bill → its cost row) and real days on the sheet kit, with small inventory keys of its
 // own: no test here knows a menu, only ids, units and recipes (R1).
-import { DailySheetClosedPayload, type InventoryDayResponse } from '@pos/events';
+import { type BranchConfig, DailySheetClosedPayload, type InventoryDayResponse } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { appendOrder, FX, post, STAFF, type Reply } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import { closeBill } from './fixtures/bills';
@@ -497,6 +497,37 @@ describe('[08 #58] what is not in this calculation', () => {
       { kind: 'prepared', id: 'GREEN', name: 'GREEN', unit: 'g', qty: null, reason: 'no_recipe' },
       { kind: 'prepared', id: 'RED', name: 'RED', unit: 'g', qty: 0, reason: 'no_recipe' },
     ]);
+  });
+});
+
+describe('[08 #65; C17, owner D-8] a small delivery order', () => {
+  it('Rs 1,900 of food + Rs 150 delivery charge: the sheet reads 100 %, no row says `coverage`; the same day without a charge item set up says it', async () => {
+    const setUp = (charge: string | null): void => {
+      const entry = currentConfigEntry()!;
+      const items = entry.config.items.map((i) => (i.item_id === FX.naan ? { ...i, price_minor: 190_000 } : i.item_id === FX.ready ? { ...i, price_minor: 15_000 } : i));
+      const charge_item = charge === null ? null : { item_id: charge, name: 'Delivery charge', tax_class_id: 'TC_NONE', category_id: 'delivery_charge' };
+      swapBranchConfig({ ...entry, config: { ...entry.config, items, delivery: { enabled: true, default_charge_minor: 15_000, float_max_minor: 200_000, areas: [], charge_rules: [], charge_item } } as BranchConfig });
+    };
+    await start(kitchen());
+    await endDay({ MEAT: 1_000, SALT: 0 });
+    await nextDay();
+    setUp(FX.ready);
+    await sell(1);
+    await sell(1, FX.ready);
+    const good = await endDay({ MEAT: 500, SALT: 0 });
+    expect(good.coverage_bp).toBe(10_000);
+    expect(good.items.flatMap((r) => r.unreliable_reasons)).not.toContain('coverage');
+    expect(rowOf(good, 'MEAT').flag).toBe('ok');
+    // only the kitchen's own SAUCE without a recipe: the charge is no dish (E3-11)
+    expect(good.uncalculated).toMatchObject([{ kind: 'prepared', id: 'SAUCE' }]);
+
+    await nextDay();
+    setUp(null);
+    await sell(1);
+    await sell(1, FX.ready);
+    const bad = await endDay({ MEAT: 0, SALT: 0 });
+    expect(bad.coverage_bp).toBe(9_268);
+    expect(rowOf(bad, 'MEAT').unreliable_reasons).toContain('coverage');
   });
 });
 

@@ -35,6 +35,7 @@ import { requireViewReports, staffNamesOf } from '../../billing/queries/reports.
 import { defineQuery, queryRegistry } from '../../queries/registry.js';
 import { costInputsFor } from '../inputs.js';
 import {
+  chargeItemOf,
   isFixLine,
   lineCoverage,
   lineRevenue,
@@ -218,7 +219,7 @@ export function foodCostDayFrom(config: BranchConfig | null, reads: FoodCostRead
     inputs = EMPTY_INPUTS;
   }
   if (dayRows.length > 0) logVersionsNotInConfig(warn, dayRows[0]!.business_day_id, lines, inputs);
-  return foodCostOf({ inputs, lines, invoiceLines, events, dayRows, staffNames, mealPeople: mealPeopleOf(config) });
+  return foodCostOf({ inputs, lines, invoiceLines, events, dayRows, staffNames, mealPeople: mealPeopleOf(config), chargeItemId: chargeItemOf(config) });
 }
 
 // ------------------------------------------------------------------------------------------------ in memory
@@ -300,7 +301,8 @@ const NO_COUNTS: ReadonlyMap<string, number> = new Map();
 /**
  * C17 strict coverage of one non-deal line (AD-36): its cost row `costed` and its explosion under the applied config
  * not partial with a known quantity. Decided by q1's `usageOf` on that line alone with a probe revenue of 1, so the
- * rule is q1's own; the reason (when uncovered) by `lineCoverage`.
+ * rule is q1's own; the reason (when uncovered) by `lineCoverage`. The probe is not told the charge item (D-8): the
+ * delivery charge's own row keeps its status.
  */
 function nonDealCoverage(inputs: CostInputs, l: DayLine): LineCoverage {
   if (l.cost_status === 'costed') {
@@ -318,6 +320,8 @@ export interface FoodCostInput {
   dayRows: readonly DayReturnRow[];
   staffNames: Record<string, string>;
   mealPeople: ReadonlyMap<string, string>;
+  /** C17 (owner D-8): the delivery charge's item, out of the coverage and of `uncovered_top`; null = none */
+  chargeItemId: string | null;
 }
 
 const zeroCategories = (): Record<CompCategory, number> => Object.fromEntries(COMP_CATEGORIES.map((c) => [c, 0])) as Record<CompCategory, number>;
@@ -355,7 +359,7 @@ export function foodCostOf(x: FoodCostInput): FoodCostDay {
     const lines = x.lines.filter((l) => !isFixLine(l)); // C14: a fix line is nowhere
     const byId = new Map(lines.map((l) => [l.order_item_id, l]));
     const revenue = lineRevenue(x.invoiceLines, new Set(byId.keys())); // C18
-    const usage = usageOf(x.inputs, x.lines, x.invoiceLines, x.events, NO_COUNTS); // coverage + revenue (§6.4 steps)
+    const usage = usageOf(x.inputs, x.lines, x.invoiceLines, x.events, NO_COUNTS, undefined, x.chargeItemId); // coverage + revenue (§6.4 steps)
     const totalRevenue = BigInt(usage.revenue_minor);
 
     // the day's comp and void events, per line
@@ -516,7 +520,7 @@ export function foodCostOf(x: FoodCostInput): FoodCostDay {
         }
         if (units > 0 || r !== 0n) row.statuses.push(statusOf(l));
         // uncovered_top (C17, Q-4): uncovered revenue, grouped by item, with the first reason that applies
-        if (r > 0n) {
+        if (r > 0n && (x.chargeItemId === null || l.item_id !== x.chargeItemId)) {
           const c = coverageOf(l);
           if (!c.covered) {
             const u = uncovered.get(k) ?? { name: l.name, revenue: 0n, reasons: new Set<UncoveredReason>() };

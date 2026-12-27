@@ -20,6 +20,7 @@
 // Coverage (C17, `lineCoverage`): a line is covered when its cost row is `costed` AND its explosion now is not partial (a recipe
 // version gone from the applied snapshot: "only coverage shows it", m-14); a deal when every part is.
 import { coverageBp, divRound, explodeUsage, invoiceLineNet, usageShares, type CostInputs, type Explosion, type Fraction, type SaleLineUsage, type SaleUnit } from '@pos/domain';
+import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { currentConfigEntry } from '../sync/branch-config-holder.js';
 import { costInputsFor } from './inputs.js';
@@ -456,13 +457,14 @@ export function theoreticalUsage(db: Database.Database, q: { business_day_id: st
   const orderIds = [...new Set(lines.map((l) => l.order_id))];
   const invoiceLines = readDayInvoiceLines(db, orderIds);
   const events = readDayOrderEvents(db, orderIds, ['ItemVoided']);
+  const config = currentConfigEntry()?.config ?? null;
   let inputs: CostInputs;
   try {
-    inputs = costInputsFor(currentConfigEntry()?.config ?? null);
+    inputs = costInputsFor(config);
   } catch {
     inputs = { items: new Map(), units: new Map(), prices: new Map(), yields: new Map(), versions: new Map(), publishedByOwner: new Map(), dropped: 0 };
   }
-  return usageOf(inputs, lines, invoiceLines, events, q.count_seq_by_item, q.uncalculated);
+  return usageOf(inputs, lines, invoiceLines, events, q.count_seq_by_item, q.uncalculated, chargeItemOf(config));
 }
 
 const GAP_REASON: Record<UncoveredReason, UncalculatedDish['reason']> = {
@@ -498,8 +500,14 @@ function dishGaps(q: UncalculatedQuery | undefined): { add(l: DayLine, used: num
   };
 }
 
-/** The in-memory step of §6.4 (steps 1 – 5). Never throws. */
-export function usageOf(inputs: CostInputs, rows: readonly DayLine[], invoiceLines: readonly DayInvoiceLine[], events: readonly DayOrderEvent[], countSeqByItem: ReadonlyMap<string, number>, dishes?: UncalculatedQuery): TheoreticalUsage {
+/** The delivery charge's item in `config` (12 CH-1); null = none. */
+export const chargeItemOf = (config: BranchConfig | null): string | null => config?.delivery?.charge_item?.item_id ?? null;
+
+/**
+ * The in-memory step of §6.4 (steps 1 – 5). Never throws. `chargeItemId` (C17, owner D-8): the delivery charge's lines
+ * count in `revenue_minor`, never in `coverage_bp`.
+ */
+export function usageOf(inputs: CostInputs, rows: readonly DayLine[], invoiceLines: readonly DayInvoiceLine[], events: readonly DayOrderEvent[], countSeqByItem: ReadonlyMap<string, number>, dishes?: UncalculatedQuery, chargeItemId: string | null = null): TheoreticalUsage {
   try {
     const items = new Map<string, UsageItem>();
     const lines = rows.filter((l) => !isFixLine(l)); // step 1 (C14)
@@ -564,15 +572,17 @@ export function usageOf(inputs: CostInputs, rows: readonly DayLine[], invoiceLin
       else list.push(c);
     }
     let total = 0n;
+    let food = 0n; // C17 (owner D-8): the revenue the coverage is of, without the delivery charge
     let covered = 0n;
     for (const l of lines) {
       const r = revenue.get(l.order_item_id) ?? 0n;
       total += r;
-      if (r === 0n) continue;
+      if (r === 0n || (chargeItemId !== null && l.item_id === chargeItemId)) continue;
+      food += r;
       const c = l.line_kind === 'deal' ? lineCoverage(l, null, partsOf.get(`${l.order_id}\u0000${l.order_item_id}`) ?? []) : coverage.get(l.order_item_id);
       if (c?.covered === true) covered += r;
     }
-    return { items, coverage_bp: coverageBp(covered, total), revenue_minor: total.toString(), uncalculated: gaps.list() };
+    return { items, coverage_bp: coverageBp(covered, food), revenue_minor: total.toString(), uncalculated: gaps.list() };
   } catch {
     return { items: new Map(), coverage_bp: 10_000, revenue_minor: '0', uncalculated: [] }; // unreachable by construction: the empty answer
   }
