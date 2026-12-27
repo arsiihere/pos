@@ -139,7 +139,7 @@ describe('[08d #10] ReceiveTransfer', () => {
     expect((r.result as { lines: Array<{ todays_cost: unknown }> }).lines[0]!.todays_cost).toBeNull();
   });
 
-  it('[08d #10] ingredient → 422 not_packet; unticked packet → not_a_item; not found 404; not convertible 422; not configured 409; duplicate line 400', async () => {
+  it('[08d #10] ingredient → 422 not_packet; unticked packet → stored; not found 404; not convertible 422; not configured 409; duplicate line 400', async () => {
     kit = await startSheetKit();
     const err = async (lines: unknown[]) => {
       const r = await transfer(kit!.storeKeeper, { from_label: CK, lines });
@@ -158,10 +158,10 @@ describe('[08d #10] ReceiveTransfer', () => {
     const unticked = sheetInventory() as { items: Array<Record<string, unknown>> };
     unticked.items = unticked.items.map((i) => (i['stock_item_id'] === SX.packet ? { ...i, is_a_item: false } : i));
     useInventory(unticked);
-    expect(await err([pkt(1)])).toEqual([422, { code: 'INVENTORY_ITEM_NOT_TRACKED', details: { stock_item_id: SX.packet, reason: 'not_a_item' } }]);
+    expect((await err([pkt(1)]))[0]).toBe(200); // ⚠️ 08 v1.4.6 E3-2: ticked or not
     noInventoryKey();
     expect(await err([pkt(1)])).toEqual([409, { code: 'INVENTORY_NOT_CONFIGURED', details: {} }]);
-    expect(transfers()).toBe(0);
+    expect(transfers()).toBe(1);
   });
 
   it('[08d #10] large quantity → 422 (accepted with confirm_large); no open day → 409; without receive-stock → 403', async () => {

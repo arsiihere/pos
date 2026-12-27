@@ -2,13 +2,27 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phase 2.** Tested commit `798ee7a00` (S-1b). The fixer pushes no more code; the lead reviews and merges (`docs/plans/08e-loop.md`). Phase 1 is DONE and on `main`.
+**State: READY FOR MERGE. Phase 3 (S-2, S-3, S-9), tested commit `056eb137a`** (after it only this file changed). Chrome QA is clean, 5 of 5 bugs closed, the owner's D-8 is answered, built and passed. Next: the lead's review, the PRs and the merges. Phases 1 and 2 are DONE and on `main`.
 
 | Phase | State |
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
-| 2. S-1b safe entry | READY FOR MERGE |
-| 3 – 10 | not started |
+| 2. S-1b safe entry | DONE, on `main` |
+| 3. S-2, S-3, S-9 any item counted and received | QA clean, ready for merge |
+| 4 – 10 | not started |
+
+## Phase 3: DONE list
+
+| # | Needs | State | Proof |
+|---|---|---|---|
+| 1 | Spec READY | rounds 1 (5 MAJOR, 6 MINOR) and 2, the last (2 MAJOR, 3 MINOR), all fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.6.md` Part D §3.4, §8.5 |
+| 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-3/` |
+| 2 | Built with TDD | done: tests #51 – #65 | hub `any-item.int.test.ts`, `usage.int.test.ts`; domain `sheet.test.ts`; client `AnyItem.test.tsx`; browser `e2e/08-inventory-b.spec.ts`, `owner-audit/batch-note.spec.ts` (three sizes, en and ur) |
+| 2a | Code read by a fresh agent | 0 BLOCKER, 0 MAJOR, 4 MINOR | fixed: `late_count` beside a ticked prepared count, "0 was used", #53's wording; left: a dish of unknown quantity sold after the count is not named the next day (no route makes one) |
+| 3 | CI green | done | `056eb137a`: `gate` run 52144549205, `lane-e2e` run 52144549208, both on the first attempt |
+| 4 | Chrome QA clean | done | `056eb137a`: 5 of 5 bugs closed (1 major, 4 minor), D-8 answered, built and passed; last full round clean (27 December) |
+| 5 | Lead review | done | 2026-12-27, all of `origin/module-02b-tk..44646a72e` read: no test skipped or removed without its rule, every changed expectation is a rule of E3-1 – E3-20 or D-8; one migration, 0051, as the spec says; no command, permission or error code; optional event fields only. The fixer's part (P3-01 – P3-05) read line by line. What QA did not repeat on `056eb137a` has its own tests, green on it: late sales #54, changed recipes #52 and #53, voids and deals in `usage.int.test.ts`; two tablets on one item passed on `e73e30395`, and only the coverage sum changed after it |
+| 6 | Merged to `main` | open | |
 
 ## Phase 2: DONE list
 
@@ -20,7 +34,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 3 | CI green | done | `798ee7a00`: `gate` run 52033694565, `lane-e2e` run 52033694638 |
 | 4 | Chrome QA clean | done | `798ee7a00`: 16 of 16 bugs closed, all minor; no owner decision was needed. Last full round, scenarios 1 to 31, clean on `f3f0233e8`; after it only the CSS of one owner page changed (P2-16), checked on `798ee7a00` |
 | 5 | Lead review | done | 2026-12-27, all of `151c9a4e3..632ecf7d9` read: no test skipped or removed, one expectation changed to what S1b-8a says (every entry with its person), no event, migration or error code. S1b-8a and S1b-10 now say what P2-04, P2-06, P2-10, P2-12 and P2-13 built |
-| 6 | Merged to `main` | open | |
+| 6 | Merged to `main` | done | PR #740 (`95ff18955`), PR #741 (`0c2314a8e`), all checks green |
 
 ## Phase 1: DONE list
 
@@ -43,7 +57,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - Not in the pictures, by the spec or the app (not bugs): the app's own top bar and alert strip above the page; "Count last night's day"; the item's figures behind a tap on its name; rule 4 "Count only what you keep"; "Count" in the missing-counts box. "Close sheet" shows only on a device with a list of people (05a D-1, unchanged).
 
 - 2026-12-27, Phase 2: every new screen compared by the lead with `docs/design/08e/phase-2/` (cards at three sizes in en and ur; "A new day has started" in en only on the real screen, its Urdu is QA scenario 26; the device form and the roles page in en).
-- 2026-12-27: `05-qa28-hub-admin.spec.ts` "deep links" (00 v1.21 HP-4, not Inventory) timed out at 120 s in `lane-e2e` on `142b9be22` and `632ecf7d9`; no assertion failed, and the same code passed on the next run each time. It hangs often enough to need its own look (Later). On `5c434cead` another test outside Inventory failed once (`05-desk-qa6-screens.spec.ts`, QA17-1).
+- 2026-12-27: `05-qa28-hub-admin.spec.ts` "deep links" (00 v1.21 HP-4, not Inventory) timed out at 120 s in `lane-e2e` on `142b9be22` and `632ecf7d9`; no assertion failed, and the same code passed on the next run each time. It hangs often enough to need its own look (Later). Again on `4372a8fea` (docs only) and on `e73e30395` (P3-03's second cause, one line of the Close sheet card; 10 of 10 pass on the QA server): 4 times in two days, each time in kiosk 5/6. **Cause, found by the lead:** Chrome sometimes opens a spare connection and sends nothing on it; Node does not count it as idle, so the test's own `hub.close()` waited for it. The three tests of the file now close their browser contexts first; no check or timeout changed. On `5c434cead` another test outside Inventory failed once (`05-desk-qa6-screens.spec.ts`, QA17-1).
 
 ## Lead's review (2026-12-27)
 
@@ -62,6 +76,41 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - From the laptop, never pushed before: P1-33 and P1-34 (three commits, merged) and the start of P1-32 (finished here).
 
 ## QA (fixer fills)
+
+### Phase 3
+
+- **QA CLEAN, 2026-12-27, tested commit `056eb137a`** (`gate` 52144549205, `lane-e2e` 52144549208 green). KIT READY was on `0340d70ef`. Decisions: none open, D-8 answered.
+- **The last full round, on `056eb137a`:** P3-05's five points, a full day (receive, transfer in, waste, Undo with a correction, a comp and a staff meal, count, close, sheet, Food cost), the hub off, a lost answer, old sheets, the rights of each person.
+- **Passed on `a2c80b77d` to `e73e30395`, not repeated on `056eb137a`:** the ranges after a late sale, recipe changes, a void as waste, a deal, the "Ready stock" box, two tablets on one item. After `e73e30395` the product changed in one sum only, the coverage (`usage.ts`, `food-cost.ts`); every inventory hub test is green on it.
+- **D-8 (P3-05, MAJOR), answered by the owner 2026-12-27; the lead's rule is in the spec (C17, §6.6, test #65). Built by the fixer, five tests seen failing first, 0 statements more. CLOSED by Chrome QA on `056eb137a`: sheet, Food cost, owner app Sales; with a dish without a recipe beside it 94 % (1,900 of 2,020) and the sheet still warns.** Seen by Chrome QA: one order of Rs 1,900 + Rs 150 charge reads 92 %, so all 29 rows are "Unreliable" though every count is right. The owner's exact words:
+  > D-8: Keep the delivery charge out of the 95 % calculation. It is not food and can never have a recipe.  
+  > Example: food Rs 1,900 with full recipes + Rs 150 charge must read 100 %, not 92 %.  
+  > Same rule everywhere this percentage is used: the daily sheet and the Food cost page.  
+  > A dish without a recipe still counts against it, as today.  
+  > Sales, bill and day-close totals do not change.  
+  > Write my words in the kit. The lead adds the rule to the spec (C17), then the fixer builds it, failing test first.  
+  - Where the percentage is used, from the code: it is summed once, `usageOf` in `apps/hub/src/inventory/usage.ts`. The daily sheet and the Food cost page read it there; the owner app's Sales takes the Food cost day's number (`owner-view/inputs.ts`).
+  - Proposal: a line whose `item_id` is `config.delivery.charge_item.item_id` (E3-11's test) counts neither as covered nor as revenue **in the coverage only**; `revenue_minor`, the food cost percent and every sales total keep it. No food revenue left → 100 %, as revenue 0 today. Food cost's "Why not covered" does not list the charge. No charge item in the config → nothing changes.
+  - To rule on: (1) the owner app's percentage over several days weighs each day by `revenue_minor`, which keeps the charge: leave it? A day at 100 % still pulls nothing down. (2) A sheet already closed is immutable and keeps its old percentage and flags; Food cost of an old day is summed anew and changes. (3) If the owner picks another charge item later, old days' charge lines no longer match in Food cost.
+  - **Lead: the proposal stands.** (1) Leave it. A single day is exact. Over several days the weight keeps the charge, because `items_meta.revenue_minor` is a contract field of 07 and says the day's revenue; the error is a fraction of a point (a day at 100 % with Rs 10,000 food + Rs 1,000 charge, and one at 90 % with Rs 10,000 food, read 95.2 % for 95.0 %). It is under "Later". (2) Right as it is: a closed sheet never changes, Food cost of an old day does. (3) Cannot happen: 12 CH-1 makes one charge item per tenant and nobody picks another. The charge's own row in Food cost keeps its status, so do not let the changed coverage turn it into "costed" there.
+- **P3-03, minor, class A, answered by the lead 2026-12-27, built, CLOSED on `e73e30395`. The Inventory page does not notice that its day was closed on another device.** The question was: S1a-2 and S1a-9 list when the page reads by itself, and this is not in the list.
+  - Seen by Chrome QA: the Kitchen tablet has 27 Dec open and all 35 counts saved, the manager closes the day on the Store tablet. The Kitchen page keeps "Close the business day first" with no button, and its count's head has no "closed" (S1a-3 asks for it). It stays so after the Inventory tab, Daily sheets and back, Waste and back; only a new sign-in helped. This is the usual night. Seen again in a normal tab on 28 Dec; saving any count reads the day and brings the button, so it stays only when everything was counted before the close.
+  - Why, from the code: with an open day shown, `InventoryScreen.tsx` reads the day on focus and `reconnect` only. `BusinessDayClosed` is heard only while a closed day is shown (P2-06). A form's own read tells the form that no day is open, not the page.
+  - Proposal, class A, client only: while the page shows an **open** day, the live bus's `BusinessDayClosed`, from this device or another, reads the shown day **once, by its id**. The shown day stays if that read fails; the page never moves to another day; typed counts, an open form and its kept `command_id` stay. `BusinessDayOpened` with a day shown still reads nothing. Words for S1a-9 and S1a-2, test beside #39's P1-26.
+  - **Lead: yes, as proposed.** The rule is in the spec, S1a-9 and S1a-2 (v1.4.6, "Added 2026-12-27, QA P3-03"). Client only, no hub change. Tests beside #39's P1-26, failing first: the event with an open day shown → one read by its id, "closed" in the head and "Close sheet" there; a failed read keeps the shown day; typed counts and an open form stay; with a closed day shown no read of the shown day is added. No picture changes.
+  - **P3-04, lead:** the changed last step of P2-06's test is right. It asks for the line E3-15 wants there, so nothing is loosened.
+- **Bugs, class A, both minor, CLOSED by Chrome QA on `a2c80b77d`:**
+  - P3-01: a number the hub cannot take (too large, or no whole gram) marks its box and names the item: Receive, Transfer in, Waste, Undo's correction, the count, a price (S1a-8, §3.3).
+  - P3-02: the last delivery's price never breaks in two lines (E3-16, picture 14).
+  - New text, Urdu to confirm: "{name}: this number is too large".
+- **Bugs, class A, fixed:**
+  - P3-03: built as the lead ruled, both tests seen failing first. Re-test on `608d33e89` passed, then REOPENED once: on a page left open since last night's sheet was closed on it, the head said "closed" but no button came. Second cause, there before this phase: the card kept the last close's answer and hid "Close sheet" for every later day until a new sign-in; now only for its own day (`CloseSection.tsx`). The overnight path is a test. CLOSED by Chrome QA on `e73e30395`.
+  - P3-04, minor, CLOSED by Chrome QA on `0bbb6ffe8`: a closed day's count left open while a new day starts says at once that it is an estimate (E3-15, picture 13). It uses what the staff socket already told the page for "Back to today"; no added read. For the review: the last step of P2-06's test in `Entry.test.tsx` now expects the late line in place of "Enter the count of 9 Dec", as E3-15 asks once a new day is open.
+- **The update on Phase 2's data, before any reset** (`798ee7a00` → `0340d70ef`, migration 0051): 18 business days, 6 closed sheets, 15 day sets, 31 items with a cost, 85 deliveries and wastes, 218 counts. Compared field by field, from the tables, from every day's and every sheet's answer and from the Live stock page: every quantity, every average cost, every count and every old sheet the same; only the new fields of E3-12 came (`kind`, `count_only`, `next_day_open`, `other_items`; `ignored_ticked` gone). No cost had a reason to change: no set there leaves an item out, and none comes more than 7 opened days after the one before it. Each of the 6 sheets opened on the screen with its 28 rows, without a range and without the new box.
+- **The data:** 100 stock items, 64 of them not counted daily (38 old deliveries on 20 Nov and 10 Dec); three count-only prepared items, one for each reason; Papad (Rs 40) and Halwa puri without a recipe, the karahi's "Spice level" option too; 25 Dec with 5 kg roast sold after its count and the rice Estimated.
+- **The fixer's own sum** (kit code, nothing read from the hub) against the hub, through the real screens: all 29 rows of the sheet of 25 Dec and all 29 of today's are equal; "Up to 5 kg more used than the recipes say, Rs 3,500" (picture 16's case) and the box as expected. The numbers are in the kit under "Seeded data".
+
+### Phases 1 and 2
 
 ### Phase 2
 
@@ -163,7 +212,12 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 
 ## Later (one line each, not now)
 
+- Count (after the trial, owner decision): the unit of a count starts on the last unit used on that tablet, so 463 eggs typed on "dozen" are 5,556. The trial plan tells the staff to look at the unit.
+- 07 (owner D-8): over several days the owner app weighs each day's recipe percentage by its whole revenue, the delivery charge included; exact for one day, a fraction of a point off over several. Needs a food-only revenue in the day document.
 - **Phases 5 and 7** (owner, 2026-12-27): a delivery that was refused because its day ended, and was already in that night's count, must not be entered again. Then its bill is recorded nowhere: 20 kg at Rs 700 is Rs 14,000 missing from cost and khata. There must be a way to record the bill without adding stock.
 - App-wide, its own task (owner, 2026-12-26): on a phone the empty alert band takes about a third of the screen, so Count shows one item at a time. The owner wants the band thin when there is no alert.
-- `05-qa28-hub-admin.spec.ts` "deep links": find why it sometimes hangs for 120 s in CI (no assertion fails).
+- 10: a stop of the hub can take up to 30 s when a browser holds a connection it never used (Node waits for it; the launcher then ends the hub; no data is lost).
+- Seen by Chrome QA in Phase 3, no bugs of this phase: the count's unit starts on the last unit used on that tablet, so after eggs were received in dozens a count of 463 typed there means 5,556 (as S1a-5 says); after only an amount in a recipe changed, the next sheet can show one small difference (E3-6).
+- Seen by Chrome QA outside Inventory: owner app, Recipes list on a phone: "Version 1" lies over the dish name and price; Stock items list: the "A-item" tag looks like a box to type in; after a fresh sign-in the Dashboard names branches "...VEVJ"; hub admin, Food cost is blank when its sign-in has run out, until a reload.
+- Urdu to confirm: "کم از کم 1 کلو کم استعمال ہوا" has "کم" three times, right but slow to read.
 - Manager tools, "Close the day" at 800 x 1280 in English: the text runs out of its button (Chrome QA, outside Inventory).

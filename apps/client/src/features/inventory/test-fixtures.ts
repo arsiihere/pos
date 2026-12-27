@@ -31,6 +31,7 @@ export function dayView(over: Partial<InventoryDayResponse> = {}): InventoryDayR
         stock_item_id: 'PAYE',
         name: 'Paye',
         code: null,
+        kind: 'ingredient',
         stock_unit: 'g',
         units: [
           { unit_name: 'g', num: '1', den: '1' },
@@ -50,6 +51,7 @@ export function dayView(over: Partial<InventoryDayResponse> = {}): InventoryDayR
         stock_item_id: 'BEEF',
         name: 'Beef',
         code: null,
+        kind: 'ingredient',
         stock_unit: 'g',
         units: [
           { unit_name: 'g', num: '1', den: '1' },
@@ -69,6 +71,7 @@ export function dayView(over: Partial<InventoryDayResponse> = {}): InventoryDayR
         stock_item_id: 'TP1',
         name: 'TP-1',
         code: 'TP-1',
+        kind: 'packet',
         stock_unit: 'g',
         units: [{ unit_name: 'g', num: '1', den: '1' }],
         must_weigh_on_receipt: false,
@@ -86,13 +89,15 @@ export function dayView(over: Partial<InventoryDayResponse> = {}): InventoryDayR
       {
         stock_item_id: 'PAYE-COOKED',
         name: 'PAYE-COOKED',
+        count_only: null,
         stock_unit: 'piece',
         user_waste: 0,
         count: { qty_stock_units: 14, is_estimated: false, counted_by_name: 'Bilal', counted_at: NOW - 30 * 60_000 },
         moves_after_count: false,
       },
     ],
-    ignored_ticked: [{ stock_item_id: 'RAITA', name: 'Raita', reason: 'uses_no_a_item' }],
+    other_items: [],
+    next_day_open: false,
     dropped: 0,
     my_entries: [
       { event_id: 'EV-GRN', type: 'GoodsReceived', summary: 'Paye 18500 g', reversible: true },

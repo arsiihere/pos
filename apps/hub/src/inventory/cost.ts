@@ -98,7 +98,8 @@ export function todaysCostFromRow(inputs: CostInputs, stockItemId: string, row: 
   const stockUnit = narrowStockUnit(item.stock_unit);
   if (stockUnit === null) return null;
   const avg = historyInUnit(row, stockUnit).avg_micro;
-  if (item.kind === 'ingredient' && avg !== null && AVG_RE.test(avg)) return { unit_cost_micro: BigInt(avg), source: 'mwa' };
+  // ⚠️ 08 v1.4.6 E3-13: an item that is not counted daily has no average worth reading (nothing ever checks its stock)
+  if (item.is_a_item && item.kind === 'ingredient' && avg !== null && AVG_RE.test(avg)) return { unit_cost_micro: BigInt(avg), source: 'mwa' };
   const price = effectiveMenuPrice(inputs.prices.get(stockItemId) ?? [], at.branch_id, at.now_ms, stockUnit);
   if (price === null) return null;
   const per = pricePerStockUnit(price);

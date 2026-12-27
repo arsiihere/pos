@@ -12,6 +12,7 @@ import {
   inventoryConfigured,
   noLongerTracked,
   requireInventory,
+  cookedReachNow,
   requiredSetNow,
   resolvableUnits,
   resolveLineUnit,
@@ -100,31 +101,32 @@ function thrown(fn: () => unknown): DomainError {
 }
 
 describe('[08d h2] S2 tracked sets', () => {
-  it('[08d h2] A-items = is_a_item ∧ ingredient/packet; tracked cooked = ticked prepared using ≥ 1 A-item; ignored with reasons; dropped', () => {
+  it('[08d h2] A-items = is_a_item ∧ ingredient/packet; ⚠️ 08 v1.4.6 E3-1: every ticked prepared item is tracked, linked or count-only with its reason; dropped', () => {
     const sets = trackedSets(costInputsFor(config(inventoryKey())));
     expect([...sets.a_items.keys()].sort()).toEqual(['TP1', 'beef', 'paye']);
-    expect([...sets.cooked.keys()]).toEqual(['PAYE_COOKED']);
-    expect(sets.ignored_ticked).toEqual([
-      { stock_item_id: 'DAL_COOKED', name: 'N DAL_COOKED', reason: 'no_recipe' },
-      { stock_item_id: 'RICE_COOKED', name: 'N RICE_COOKED', reason: 'uses_no_a_item' },
+    expect([...sets.cooked.values()].map((c) => [c.item.stock_item_id, c.reach, c.count_only])).toEqual([
+      ['PAYE_COOKED', { usage: ['paye'], partial: [] }, null],
+      ['RICE_COOKED', null, 'uses_no_counted_ingredient'],
+      ['DAL_COOKED', null, 'no_recipe'],
     ]);
+    expect(cookedReachNow(sets)).toEqual([{ stock_item_id: 'PAYE_COOKED', usage: ['paye'], partial: [] }]);
     // the malformed element (08b's parse) + ODD and ODD_OFF (a stock unit not g / ml / piece: unreadable here, as-built
     // AD) — every unreadable item counts, ticked or not (pinned in its own test below)
     expect(sets.dropped).toBe(3);
     expect(sets.a_items.get('beef')!.stock_unit).toBe('g');
   });
 
-  it('[08d h2] a cooked item whose only A-item is unticked stops being tracked (uses_no_a_item); one memo per inputs', () => {
+  it('[08d h2] a cooked item whose only A-item is unticked is counted only; one memo per inputs', () => {
     const inputs = costInputsFor(config(inventoryKey({ payeTicked: false })));
     const sets = trackedSets(inputs);
-    expect(sets.cooked.size).toBe(0);
-    expect(sets.ignored_ticked.map((i) => [i.stock_item_id, i.reason])).toContainEqual(['PAYE_COOKED', 'uses_no_a_item']);
+    expect(sets.cooked.get('PAYE_COOKED')).toMatchObject({ reach: null, count_only: 'uses_no_counted_ingredient' });
+    expect(cookedReachNow(sets)).toEqual([]);
     expect(trackedSets(inputs)).toBe(sets);
   });
 
   it('[08d h2] requiredSetNow is the sorted day set; noLongerTracked lists frozen ids that are no longer tracked', () => {
     const sets = ctxOf().sets;
-    expect(requiredSetNow(sets)).toEqual({ a_item_ids: ['TP1', 'beef', 'paye'], cooked_item_ids: ['PAYE_COOKED'] });
+    expect(requiredSetNow(sets)).toEqual({ a_item_ids: ['TP1', 'beef', 'paye'], cooked_item_ids: ['DAL_COOKED', 'PAYE_COOKED', 'RICE_COOKED'] });
     expect(noLongerTracked({ a_item_ids: ['beef', 'ghee'], cooked_item_ids: ['PAYE_COOKED', 'GONE_COOKED'] }, sets)).toEqual(['GONE_COOKED', 'ghee']);
   });
 
@@ -133,7 +135,7 @@ describe('[08d h2] S2 tracked sets', () => {
     // is_a_item alone does not make an A-item: ticked prepared items are cooked (or ignored), never A-items
     for (const id of ['PAYE_COOKED', 'RICE_COOKED', 'DAL_COOKED']) expect(sets.a_items.has(id)).toBe(false);
     // a frozen A-item that is now a tracked cooked item (re-kinded) is still tracked; a frozen id now unticked is not
-    expect(noLongerTracked({ a_item_ids: ['PAYE_COOKED', 'TP1', 'TP2'], cooked_item_ids: ['beef', 'RICE_COOKED'] }, sets)).toEqual(['RICE_COOKED', 'TP2']);
+    expect(noLongerTracked({ a_item_ids: ['PAYE_COOKED', 'TP1', 'TP2'], cooked_item_ids: ['beef', 'NAAN'] }, sets)).toEqual(['NAAN', 'TP2']);
   });
 
   it('[08d h2] S2 / §6.6 dropped counts every unreadable item, ticked or not (like 08b\'s element parse), never only A-items', () => {
@@ -181,18 +183,20 @@ describe('[08d h2] S2 / S8 item checks per line kind', () => {
   });
 
   it('[08d h2] 422 INVENTORY_ITEM_NOT_TRACKED reasons: not_a_item, not_cooked_item, not_packet', () => {
-    expect(reason('oil', 'raw')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'oil', reason: 'not_a_item' }]);
+    // ⚠️ 08 v1.4.6 E3-2: an unticked ingredient or packet is taken on a raw line, an unticked packet on a transfer
+    expect(checkLineItem(ctx, 'oil', 'raw')).toMatchObject({ stage: 'raw', tracked: { stock_unit: 'ml' } });
+    expect(checkLineItem(ctx, 'TP2', 'transfer')).toMatchObject({ stage: 'raw', tracked: { stock_unit: 'g' } });
     expect(reason('PAYE_COOKED', 'raw')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'PAYE_COOKED', reason: 'not_a_item' }]);
     expect(reason('beef', 'cooked')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'beef', reason: 'not_cooked_item' }]);
-    expect(reason('RICE_COOKED', 'cooked')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'RICE_COOKED', reason: 'not_cooked_item' }]);
+    expect(checkLineItem(ctx, 'RICE_COOKED', 'cooked').stage).toBe('cooked'); // E3-1: counted only, still tracked
     expect(reason('NAAN', 'cooked')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'NAAN', reason: 'not_cooked_item' }]);
     expect(reason('beef', 'transfer')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'beef', reason: 'not_packet' }]);
-    expect(reason('TP2', 'transfer')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'TP2', reason: 'not_a_item' }]);
     // S8 (v0.3 m-19): packets only — any non-packet on a transfer is not_packet, A-item or not
     expect(reason('oil', 'transfer')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'oil', reason: 'not_packet' }]);
     expect(reason('PAYE_COOKED', 'transfer')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'PAYE_COOKED', reason: 'not_packet' }]);
     expect(reason('oil', 'count')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'oil', reason: 'not_a_item' }]);
-    expect(reason('DAL_COOKED', 'count')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'DAL_COOKED', reason: 'not_cooked_item' }]);
+    expect(checkLineItem(ctx, 'DAL_COOKED', 'count').stage).toBe('cooked');
+    expect(reason('NAAN', 'count')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'NAAN', reason: 'not_cooked_item' }]);
   });
 });
 

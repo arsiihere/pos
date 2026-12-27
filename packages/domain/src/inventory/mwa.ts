@@ -209,14 +209,59 @@ export function unitRun(steps: readonly ItemStep[]): { stock_unit: Unit | null; 
   return { stock_unit: first.stock_unit, unit_from_seq: first.seq, steps: bySeq.slice(from) };
 }
 
+/** ⚠️ 08 v1.4.6 E3-14: the frozen day sets (oldest `frozen_seq` first), each with "holds the item among its A-items",
+ * and the `opened_seq` of every business day that opened (ascending). */
+export interface CostHistory {
+  sets: readonly { frozen_seq: number; day_seq: number; holds: boolean }[];
+  opened: readonly number[];
+}
+
+/** E3-14: this many opened business days without a count start the average again, and are looked back over. */
+export const RESTART_DAYS = 7;
+
+/** E3-14 (b): is `set` a restart set: no set before it, or more than 7 days opened since the day of the set before it. */
+export function isRestartSet(set: { day_seq: number }, before: { day_seq: number } | undefined, opened: readonly number[]): boolean {
+  return before === undefined || opened.filter((d) => d > before.day_seq && d <= set.day_seq).length > RESTART_DAYS;
+}
+
+/**
+ * E3-14: the `order_seq` from which an item's average and on-hand are folded (0 = its whole run). The later of (a) just
+ * after the last day set that does not hold it, and (b) for each restart set that holds it: L = its last priced receipt
+ * since the set before; the earliest priced receipt of the 7 opened days that end on L's day, and before the set.
+ * `steps` = the item's current unit run.
+ */
+export function costStart(steps: readonly ItemStep[], h: CostHistory): number {
+  const priced = steps.filter((s): s is Extract<ItemStep, { kind: 'move' }> => s.kind === 'move' && s.qty_signed > 0 && priceOf(s.price_total_minor) !== null);
+  let start = 0;
+  h.sets.forEach((set, i) => {
+    if (!set.holds) {
+      start = Math.max(start, set.frozen_seq + 1);
+      return;
+    }
+    const before = h.sets[i - 1];
+    if (!isRestartSet(set, before, h.opened)) return;
+    const own = priced.filter((s) => s.order_seq < set.frozen_seq);
+    const last = own.filter((s) => s.order_seq > (before?.frozen_seq ?? 0)).sort(compareSteps).at(-1);
+    if (last === undefined) return; // nothing bought since the last count: the average stays
+    const from = h.opened.filter((d) => d <= last.day_seq).slice(-RESTART_DAYS)[0] ?? last.day_seq;
+    start = Math.max(start, Math.min(...own.filter((s) => s.day_seq >= from && s.day_seq <= last.day_seq).map((s) => s.order_seq)));
+  });
+  return start;
+}
+
 /** S7 / S19 recompute and rebuild: the current unit run (`unitRun`, G-7 b) folded with `stepItemCost` in
  * `(order_seq, seq)` order (sorted here, a copy) from the initial state in that unit — the same state live stepping
- * reaches; the caller leaves the reversed events out. */
-export function foldItemCost(steps: readonly ItemStep[]): ItemFoldState {
+ * reaches; the caller leaves the reversed events out. ⚠️ 08 v1.4.6 E3-14: with `history`, the average and the on-hand
+ * start at `costStart`; the steps before it only raise `max_seen`. */
+export function foldItemCost(steps: readonly ItemStep[], history?: CostHistory): ItemFoldState {
   try {
     const run = unitRun(steps);
     const init: ItemFoldState = { ...initialFoldState(), stock_unit: run.stock_unit, unit_from_seq: run.unit_from_seq };
-    return run.steps.sort(compareSteps).reduce<ItemFoldState>((s, st) => stepItemCost(s, st), init);
+    const start = history === undefined ? 0 : costStart(run.steps, history);
+    return run.steps.sort(compareSteps).reduce<ItemFoldState>((s, st) => {
+      const next = stepItemCost(s, st);
+      return st.order_seq < start ? { ...s, max_seen: next.max_seen } : next;
+    }, init);
   } catch {
     return initialFoldState();
   }

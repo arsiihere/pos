@@ -5,14 +5,17 @@ import { BUILTIN_UNITS } from './conversions';
 import { divRound as saleCostDivRound } from './sale-cost';
 import {
   compareSteps,
+  costStart,
   divRound,
   exceedsLargeQuantity,
   foldItemCost,
   initialFoldState,
+  isRestartSet,
   onHand,
   qtyStockUnits,
   stateForUnit,
   stepItemCost,
+  type CostHistory,
   type ItemFoldState,
   type ItemStep,
   unitRun,
@@ -323,5 +326,71 @@ describe('[08d §10.1] MWA fold (packages/domain/src/inventory/mwa.ts)', () => {
     // exported from the package root
     expect(root.foldItemCost).toBe(foldItemCost);
     expect(root.stepItemCost).toBe(stepItemCost);
+  });
+});
+
+describe('[08 E3-14] the average restarts', () => {
+  /** day n opens at seq n × 100; its set (when any) freezes at n × 100 + 90 */
+  const at = (day: number, n = 1) => day * 100 + n;
+  const buy = (day: number, qty: number, price: string, n = 1): ItemStep => move(at(day, n), at(day, 0), qty, price);
+  const history = (days: number, sets: Record<number, boolean>, closed: number[] = []): CostHistory => ({
+    opened: Array.from({ length: days }, (_, i) => i + 1).filter((d) => !closed.includes(d)).map((d) => at(d, 0)),
+    sets: Object.entries(sets).map(([d, holds]) => ({ day_seq: at(Number(d), 0), frozen_seq: at(Number(d), 90), holds })),
+  });
+  const avg = (list: ItemStep[], h: CostHistory) => foldItemCost(list, h).avg_micro;
+
+  it('[08 #60] a restart set: the first ever, or more than 7 opened days after the one before', () => {
+    const { opened } = history(20, {});
+    expect(isRestartSet({ day_seq: at(1, 0) }, undefined, opened)).toBe(true);
+    expect(isRestartSet({ day_seq: at(8, 0) }, { day_seq: at(1, 0) }, opened)).toBe(false); // 7 opened since
+    expect(isRestartSet({ day_seq: at(9, 0) }, { day_seq: at(1, 0) }, opened)).toBe(true);
+  });
+
+  it('[08 #60] unticked for weeks, then ticked: sets without the item → what it cost before is gone; its large-quantity limit stays', () => {
+    const list = [buy(1, 1_000, '50000'), ...Array.from({ length: 10 }, (_, i) => buy(i + 2, 1_000, '60000')), buy(12, 1_000, '70000')];
+    const sets = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, i + 1 === 12]));
+    const h = history(12, sets);
+    const s = foldItemCost([...list, count(at(12, 90), at(12, 0), 2_000)], h);
+    expect(s).toMatchObject({ avg_micro: '70000000', max_seen: 2_000 });
+    expect(onHand(s)).toBe(2_000);
+    // still unticked: nothing at all
+    expect(foldItemCost(list, history(12, { 11: false, 12: false }))).toMatchObject({ avg_micro: null, pending: [], anchor: null, max_seen: 1_000 });
+  });
+
+  it('[08 #60] the first count of a branch after 20 receipts: only the last 7 opened days up to the last purchase count', () => {
+    const list = Array.from({ length: 20 }, (_, i) => buy(i + 1, 1_000, i < 13 ? '10000' : '70000'));
+    const h = history(20, { 20: true });
+    expect(costStart(list, h)).toBe(at(14));
+    expect(avg(list, h)).toBe('70000000');
+  });
+
+  it('[08 #60] bought on the day of the first count, or the day before: that purchase whole', () => {
+    expect(avg([buy(5, 1_000, '70000')], history(5, { 5: true }))).toBe('70000000');
+    expect(avg([buy(4, 1_000, '70000')], history(5, { 5: true }))).toBe('70000000');
+  });
+
+  it('[08 #60] the 1 kg top-up at another price does not become the cost: about Rs 703', () => {
+    // 20 kg at Rs 700, then 1 kg at Rs 760 (minor per kg: 70 000 and 76 000)
+    const near = (micro: string | null) => expect(Math.round(Number(micro) / 1_000_000)).toBe(70);
+    for (const [big, small, closed] of [[20, 20, []], [17, 20, []], [10, 11, []], [3, 13, [4, 5, 6, 7, 8, 9, 10, 11, 12]]] as const) {
+      const list = [buy(big, 20_000, '1400000'), buy(small, 1_000, '76000', 2)];
+      const micro = avg(list, history(20, { 20: true }, [...closed]));
+      near(micro);
+      expect(micro, `${big} → ${small}`).toBe('70285714'); // (1 400 000 + 76 000) / 21 000 g = Rs 702.86 a kg
+    }
+  });
+
+  it('[08 #60] a pause of weeks with nothing bought since: the average stays; with a purchase it starts again', () => {
+    const before = [buy(1, 1_000, '50000')];
+    const h = history(30, { 1: true, 30: true });
+    expect(avg(before, h)).toBe('50000000');
+    expect(avg([...before, buy(29, 1_000, '70000')], h)).toBe('70000000');
+    expect(avg([...before, buy(5, 1_000, '70000')], history(6, { 1: true, 6: true }))).toBe('60000000'); // no pause: one average
+  });
+
+  it('[08 #60] an anchor before the start does not stay; without a history the fold is as before', () => {
+    const list = [buy(1, 1_000, '50000'), count(at(1, 90), at(1, 0), 9_000), buy(20, 1_000, '70000')];
+    expect(onHand(foldItemCost(list, history(20, { 1: true, 20: true })))).toBe(1_000);
+    expect(onHand(foldItemCost(list))).toBe(10_000);
   });
 });

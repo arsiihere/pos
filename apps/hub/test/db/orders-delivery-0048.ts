@@ -31,11 +31,21 @@ export function undoDelivery0049(db: Database.Database): void {
   );
 }
 
+/** Undoes 08 v1.4.6's 0051_inventory_reach: the opened days, the new columns and index of the 0043 tables. */
+function undoInventoryReach0051(db: Database.Database): void {
+  db.exec('DROP TABLE IF EXISTS inventory_opened_days; DROP INDEX IF EXISTS inventory_count_history_day;');
+  for (const [table, column] of [['inventory_moves', 'business_date'], ['inventory_count_history', 'is_estimated'], ['inventory_count_history', 'reach_json'], ['inventory_day_sets', 'cooked_reach_json']]) {
+    const cols = (db.pragma(`table_info(${table})`) as Array<{ name: string }>).map((c) => c.name);
+    if (cols.includes(column!)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+  }
+}
+
 // ⚠️ 12 v1.5 §5 (task 11a): hub migration 0050_delivery_design — undone before 0049 by the rewind tests.
 export const DELIVERY_DESIGN_MIGRATION = '0050_delivery_design.sql';
 
 /** Undoes 0050's schema: the area pauses and rider attendance tables, and delivery_keys' two new columns. */
 export function undoDeliveryDesign0050(db: Database.Database): void {
+  undoInventoryReach0051(db); // ⚠️ 08 v1.4.6 §5.2: 0051 first
   db.exec('DROP TABLE IF EXISTS delivery_area_pauses; DROP TABLE IF EXISTS rider_attendance;');
   const cols = (db.pragma('table_info(delivery_keys)') as Array<{ name: string }>).map((c) => c.name);
   for (const c of ['pays_with_minor', 'came_back_at']) if (cols.includes(c)) db.exec(`ALTER TABLE delivery_keys DROP COLUMN ${c}`);

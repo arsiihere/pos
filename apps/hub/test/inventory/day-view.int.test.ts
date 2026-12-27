@@ -49,11 +49,11 @@ async function dayView(who: Who, business_day_id?: string): Promise<Got> {
   return { status: res.statusCode, data: body.data, error: body.error, statements };
 }
 
-/** 200, the P0.3 wire, 6 statements (§6.6 "Statements: 6 fixed"). */
+/** 200, the P0.3 wire, 7 statements (§6.6 "Statements: 7 fixed, ⚠️ 08 v1.4.6 E3-12"). */
 async function view(who: Who, business_day_id?: string): Promise<Day> {
   const r = await dayView(who, business_day_id);
   expect(r.status, JSON.stringify(r.error)).toBe(200);
-  expect(r.statements, '§6.6: 6 statements, fixed').toBe(6);
+  expect(r.statements, '§6.6: 7 statements, fixed').toBe(7);
   expect(InventoryDayResponse.safeParse(r.data).success, 'the P0.3 wire').toBe(true);
   return r.data;
 }
@@ -115,7 +115,7 @@ async function storeKeeperDay(k: SheetKit): Promise<void> {
 }
 
 describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
-  it('[08d #15] the open day by default: 6 statements, figures, todays_cost labels, counted by, piece_count, moves_after_count', async () => {
+  it('[08d #15] the open day by default: 7 statements, figures, todays_cost labels, counted by, piece_count, moves_after_count', async () => {
     const k = await start();
     await storeKeeperDay(k);
     const d = await view(k.storeKeeper);
@@ -126,7 +126,8 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
     expect(d.required_frozen).toBe(true);
     expect(d.no_longer_tracked).toEqual([]);
     expect(d.dropped).toBe(0);
-    expect(d.ignored_ticked).toEqual([]);
+    expect(d.next_day_open).toBe(false);
+    expect(d.cooked_items.map((c) => c.count_only)).toEqual([null]);
     expect(d.a_items.map((a) => a.stock_item_id)).toEqual([SX.beef, SX.ghee, SX.paye, SX.anday, SX.packet]);
     expect(d.cooked_items.map((c) => c.stock_item_id)).toEqual([SX.payeCooked]);
 
@@ -208,7 +209,7 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
     const mine = (d: Day) => d.my_entries.map((e) => [e.type, e.summary, e.reversible]);
 
     // the Manager (close-daily-sheet): his own entry plus the Store keeper's, named from the in-memory directory;
-    // another person's move is reversible (S19 + close-daily-sheet), a count never; still 6 statements (view())
+    // another person's move is reversible (S19 + close-daily-sheet), a count never; still 7 statements (view())
     expect(mine(await view(k.manager))).toEqual([
       ['GoodsReceived', `Store keeper: ${SX.beef} 2000 g`, true],
       ['GoodsReceived', `${SX.ghee} 1000 g`, true],
@@ -336,7 +337,7 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
     expect(notSet.statements).toBe(0);
   });
 
-  it('[08d #15] no_longer_tracked (frozen set), ignored_ticked (uses_no_a_item, no_recipe), dropped', async () => {
+  it('[08d #15] no_longer_tracked (frozen set), count-only items and why, dropped', async () => {
     const k = await start();
     ok(await count(k.storeKeeper, [{ stock_item_id: SX.beef, qty: { unit_name: 'g', qty_num: 0 } }])); // freezes the set
     const prepared = (id: string) => ({ stock_item_id: id, kind: 'prepared', name: id, code: null, stock_unit: 'piece', cost_category: 'food', is_a_item: true });
@@ -369,10 +370,10 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
     expect(d.required_frozen).toBe(true);
     expect(d.no_longer_tracked).toEqual([SX.anday]);
     expect(d.a_items.map((a) => a.stock_item_id)).not.toContain(SX.anday);
-    expect(d.ignored_ticked).toEqual([
-      { stock_item_id: 'HALWA', name: 'HALWA', reason: 'no_recipe' },
-      { stock_item_id: 'KHEER', name: 'KHEER', reason: 'uses_no_a_item' },
-    ]);
+    // ⚠️ 08 v1.4.6 E3-1, E3-12: tracked, counted only; was `ignored_ticked`
+    expect(d.cooked_items.map((c) => [c.stock_item_id, c.count_only])).toEqual([[SX.payeCooked, null], ['KHEER', 'uses_no_counted_ingredient'], ['HALWA', 'no_recipe']]);
+    expect(d).not.toHaveProperty('ignored_ticked');
+    expect(d.other_items.map((o) => o.stock_item_id)).toContain(SX.anday);
     expect(d.dropped).toBe(1);
   });
 
@@ -449,7 +450,7 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
   });
 });
 
-describe('[08d #15] G-18 (a) closable_day (Part D §6.6, additive; folded into the Dp-11 day row, 6 statements)', () => {
+describe('[08d #15] G-18 (a) closable_day (Part D §6.6, additive; folded into the Dp-11 day row, 7 statements)', () => {
   /** view() + the field is on the wire (the schema parses it back unchanged). */
   async function closable(who: Who, business_day_id?: string): Promise<Day['closable_day']> {
     const d = await view(who, business_day_id);
@@ -458,7 +459,7 @@ describe('[08d #15] G-18 (a) closable_day (Part D §6.6, additive; folded into t
     return d.closable_day;
   }
 
-  it('[08d #15] G-18 (a) open D+1, D closed without a sheet → closable_day = D (6 statements)', async () => {
+  it('[08d #15] G-18 (a) open D+1, D closed without a sheet → closable_day = D (7 statements)', async () => {
     const k = await start();
     // the first day, open, nothing before it → null
     expect(await closable(k.storeKeeper)).toBeNull();
@@ -468,7 +469,7 @@ describe('[08d #15] G-18 (a) closable_day (Part D §6.6, additive; folded into t
     expect(await closable(k.storeKeeper, k.business_day_id)).toEqual({ business_day_id: d1.business_day_id, business_date: d1.business_date });
   });
 
-  it('[08d #15] G-18 (a) D has a sheet → closable_day null (6 statements)', async () => {
+  it('[08d #15] G-18 (a) D has a sheet → closable_day null (7 statements)', async () => {
     const k = await start();
     const d1 = await closeSheetDay(k);
     appendSheet(k.hub, d1);
@@ -476,7 +477,7 @@ describe('[08d #15] G-18 (a) closable_day (Part D §6.6, additive; folded into t
     expect(await closable(k.storeKeeper)).toBeNull();
   });
 
-  it('[08d #15] G-18 (a) a later day has a sheet → closable_day null (6 statements)', async () => {
+  it('[08d #15] G-18 (a) a later day has a sheet → closable_day null (7 statements)', async () => {
     const k = await start();
     // D closed without a sheet, D+1 closed with a sheet, D+2 open: D is before a sheet, D+1 has one
     await nextSheetDay(k);
@@ -486,7 +487,7 @@ describe('[08d #15] G-18 (a) closable_day (Part D §6.6, additive; folded into t
     expect(await closable(k.storeKeeper)).toBeNull();
   });
 
-  it('[08d #15] G-18 (a) the shown day is closed → closable_day null (6 statements)', async () => {
+  it('[08d #15] G-18 (a) the shown day is closed → closable_day null (7 statements)', async () => {
     const k = await start();
     const { closed: d1 } = await nextSheetDay(k);
     // a closed day asked by id while D+1 is open

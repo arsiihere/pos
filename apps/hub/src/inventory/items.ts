@@ -1,14 +1,13 @@
 // 08 v1.4 Part D S2, S3, S4, S8, §3.3, §6.6, Dp-3, Dp-14, Dp-15, Dp-22 (D§11 step 7; 08d plan h2). What 08d tracks,
 // read only from the module-08 CostInputs memo (`costInputsFor`, 08c; never a parse of the `inventory` key here):
-// the A-items, the tracked cooked items, the ticked prepared items it ignores, "not configured", the per-line item
+// the A-items, the tracked prepared items (⚠️ 08 v1.4.6 E3-1: linked or count-only), "not configured", the per-line item
 // checks, unit resolution (08a I5 through the Dp-16 adapter) with the S4 / Dp-14 weigh rule, the piece-count rule and
 // the day set frozen into a day's first CountRecorded. Pure: 0 statements.
-import { BUILTIN_UNITS, DomainError, explodeStockItem, normaliseUnitName, resolveUnit, type BuiltinUnitName, type CostInputs, type CostItem, type Fraction, type Unit } from '@pos/domain';
-import type { BranchConfig } from '@pos/events';
+import { BUILTIN_UNITS, DomainError, explodeStockItem, normaliseUnitName, resolveUnit, type BuiltinUnitName, type CostInputs, type CostItem, type Fraction, type Reach, type Unit } from '@pos/domain';
+import type { BranchConfig, CookedReach, CountOnlyReason } from '@pos/events';
 import { itemUnitRows, narrowStockUnit } from './cost.js';
 import { costInputsFor } from './inputs.js';
 
-export type IgnoredReason = 'uses_no_a_item' | 'no_recipe';
 
 /** An item 08d tracks, with its stock unit narrowed to g / ml / piece. */
 export interface TrackedItem {
@@ -16,13 +15,14 @@ export interface TrackedItem {
   stock_unit: Unit;
 }
 
+/** ⚠️ 08 v1.4.6 E3-1: a ticked prepared item. Linked (`reach`) or counted only (`count_only`: why), never both. */
+export type PreparedItem = TrackedItem & ({ reach: Reach; count_only: null } | { reach: null; count_only: CountOnlyReason });
+
 export interface TrackedSets {
   /** S2: `is_a_item` ∧ kind ∈ ingredient, packet. */
   a_items: Map<string, TrackedItem>;
-  /** S2: ticked prepared items whose published batch recipe, exploded for 1, uses ≥ 1 A-item. */
-  cooked: Map<string, TrackedItem>;
-  /** §6.6: ticked prepared items that are not counted, by id. */
-  ignored_ticked: { stock_item_id: string; name: string; reason: IgnoredReason }[];
+  /** ⚠️ 08 v1.4.6 E3-1: every ticked prepared item with a readable unit, linked or count-only. */
+  cooked: Map<string, PreparedItem>;
   /**
    * §6.6: `CostInputs.dropped` + every item whose stock unit is unreadable (as-built AD), ticked or not — like 08b's
    * element parse, which drops and counts any bad element, not only A-items.
@@ -66,19 +66,22 @@ function build(inputs: CostInputs): TrackedSets {
     if (item.kind === 'ingredient' || item.kind === 'packet') a_items.set(item.stock_item_id, { item, stock_unit });
     else if (item.kind === 'prepared') ticked.push({ item, stock_unit });
   }
-  const cooked = new Map<string, TrackedItem>();
-  const ignored_ticked: TrackedSets['ignored_ticked'] = [];
-  for (const t of ticked) {
-    const x = explodeStockItem(inputs, t.item.stock_item_id, 1n);
-    if ([...x.usage.keys()].some((id) => a_items.has(id))) cooked.set(t.item.stock_item_id, t);
-    else {
-      // v0.4 nit-2: 'no_recipe' = partial with empty usage (no published batch recipe, or one that cannot be exploded)
-      const reason: IgnoredReason = x.status === 'partial' && x.usage.size === 0 ? 'no_recipe' : 'uses_no_a_item';
-      ignored_ticked.push({ stock_item_id: t.item.stock_item_id, name: t.item.name, reason });
-    }
+  const aIds = [...a_items.keys()].sort(byCodePoint);
+  const cooked = new Map(ticked.map((t) => [t.item.stock_item_id, preparedItem(inputs, t, aIds)]));
+  return { a_items, cooked, dropped: inputs.dropped + unreadable };
+}
+
+/** ⚠️ 08 v1.4.6 E3-1, E3-3: a ticked prepared item, exploded for 1: linked (its reach), or count-only and why. */
+function preparedItem(inputs: CostInputs, t: TrackedItem, aIds: readonly string[]): PreparedItem {
+  const id = t.item.stock_item_id;
+  const x = explodeStockItem(inputs, id, 1n);
+  const usage = aIds.filter((a) => x.usage.has(a));
+  const partial = aIds.filter((a) => x.partial_items.has(a));
+  if (usage.length > 0 || partial.length > 0) {
+    return { ...t, reach: { usage, partial, ...(x.status === 'partial' && x.partial_items.size === 0 ? { all: true as const } : {}) }, count_only: null };
   }
-  ignored_ticked.sort((a, b) => byCodePoint(a.stock_item_id, b.stock_item_id));
-  return { a_items, cooked, ignored_ticked, dropped: inputs.dropped + unreadable };
+  const count_only = !inputs.publishedByOwner.has(`stock_item:${id}`) ? 'no_recipe' : x.status === 'partial' ? 'recipe_incomplete' : 'uses_no_counted_ingredient';
+  return { ...t, reach: null, count_only };
 }
 
 /** S2: the tracked sets of `inputs` (built once per inputs object). */
@@ -113,21 +116,22 @@ function notTracked(stock_item_id: string, reason: 'not_a_item' | 'not_cooked_it
  */
 export function checkLineItem(ctx: InventoryContext, stockItemId: string, kind: LineKind): { tracked: TrackedItem; stage: 'raw' | 'cooked' } {
   const item = ctx.inputs.items.get(stockItemId);
-  if (item === undefined || narrowStockUnit(item.stock_unit) === null) throw new DomainError('STOCK_ITEM_NOT_FOUND', { stock_item_id: stockItemId });
+  const stock_unit = item === undefined ? null : narrowStockUnit(item.stock_unit);
+  if (item === undefined || stock_unit === null) throw new DomainError('STOCK_ITEM_NOT_FOUND', { stock_item_id: stockItemId });
   const a = ctx.sets.a_items.get(stockItemId);
   const cooked = ctx.sets.cooked.get(stockItemId);
   switch (kind) {
     case 'raw':
-      if (a !== undefined) return { tracked: a, stage: 'raw' };
+      // ⚠️ 08 v1.4.6 E3-2: ticked or not
+      if (item.kind === 'ingredient' || item.kind === 'packet') return { tracked: a ?? { item, stock_unit }, stage: 'raw' };
       throw notTracked(stockItemId, 'not_a_item');
     case 'cooked':
       if (cooked !== undefined) return { tracked: cooked, stage: 'cooked' };
       throw notTracked(stockItemId, 'not_cooked_item');
     case 'transfer':
-      // S8 (v0.3 m-19): packets only — any other kind is `not_packet` (A-item or not); an unticked packet `not_a_item`
+      // S8 (v0.3 m-19): packets only — any other kind is `not_packet`; ⚠️ 08 v1.4.6 E3-2: ticked or not
       if (item.kind !== 'packet') throw notTracked(stockItemId, 'not_packet');
-      if (a === undefined) throw notTracked(stockItemId, 'not_a_item');
-      return { tracked: a, stage: 'raw' };
+      return { tracked: a ?? { item, stock_unit }, stage: 'raw' };
     case 'count':
       if (a !== undefined) return { tracked: a, stage: 'raw' };
       if (cooked !== undefined) return { tracked: cooked, stage: 'cooked' };
@@ -196,6 +200,13 @@ export function resolvableUnits(ctx: InventoryContext, tracked: TrackedItem): { 
 /** S2 (v0.3 M-5, v0.4 N-2): the required set as of now (code-point sorted), for a day's first `CountRecorded`. */
 export function requiredSetNow(sets: TrackedSets): RequiredSet {
   return { a_item_ids: [...sets.a_items.keys()].sort(byCodePoint), cooked_item_ids: [...sets.cooked.keys()].sort(byCodePoint) };
+}
+
+/** ⚠️ 08 v1.4.6 E3-3: what each linked prepared item touches as of now, for `cooked_reach`. */
+export function cookedReachNow(sets: TrackedSets): CookedReach {
+  return [...sets.cooked.values()]
+    .flatMap((t) => (t.reach === null ? [] : [{ stock_item_id: t.item.stock_item_id, ...t.reach }]))
+    .sort((a, b) => byCodePoint(a.stock_item_id, b.stock_item_id));
 }
 
 /**

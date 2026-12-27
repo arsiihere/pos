@@ -12,7 +12,7 @@ import { resetBillCloseAppenders } from '../../src/billing/close-hooks';
 import { hubBilling } from '../../src/billing/defaults';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { lineCoverage, readDayLines, theoreticalUsage, type TheoreticalUsage } from '../../src/inventory/usage';
-import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { answer, appendOrder, dealX2, FX, post, STAFF, VX } from '../billing/fixtures';
 import { withModeTaxRates } from '../orders/fixtures';
 import { append, openDay } from '../voids/fixtures';
@@ -256,6 +256,15 @@ async function start(menu?: BranchConfig): Promise<Kit> {
   return kit;
 }
 
+/** ⚠️ owner D-8: naan Rs 1,900 (it has a recipe) and "Water", which has none, as the Rs 150 delivery charge (`charge: null` = none set up). */
+function withCharge(charge: string | null = FX.ready): void {
+  const entry = currentConfigEntry()!;
+  const items = entry.config.items.map((i) => (i.item_id === FX.naan ? { ...i, price_minor: 190_000 } : i.item_id === FX.ready ? { ...i, price_minor: 15_000 } : i));
+  const charge_item = charge === null ? null : { item_id: charge, name: 'Delivery charge', tax_class_id: 'TC_NONE', category_id: 'delivery_charge' };
+  const delivery = { enabled: true, default_charge_minor: 15_000, float_max_minor: 200_000, areas: [], charge_rules: [], charge_item };
+  swapBranchConfig({ ...entry, config: { ...entry.config, items, delivery } as BranchConfig });
+}
+
 /** A reopened bill closed again: each split's balance paid in cash. */
 async function recloseBill(bill_id: string): Promise<void> {
   const k = kit!;
@@ -277,8 +286,8 @@ async function recloseBill(bill_id: string): Promise<void> {
 describe('[08c §6.4] theoreticalUsage — edges', () => {
   it('[08c #24] a day with no lines: items empty, coverage 10 000, revenue "0" — still 3 statements; an unknown day the same', async () => {
     await start();
-    expect(usage()).toEqual({ items: new Map(), coverage_bp: 10_000, revenue_minor: '0' });
-    expect(usage('NO_SUCH_DAY')).toEqual({ items: new Map(), coverage_bp: 10_000, revenue_minor: '0' });
+    expect(usage()).toEqual({ items: new Map(), coverage_bp: 10_000, revenue_minor: '0', uncalculated: [] });
+    expect(usage('NO_SUCH_DAY')).toEqual({ items: new Map(), coverage_bp: 10_000, revenue_minor: '0', uncalculated: [] });
   });
 });
 
@@ -584,6 +593,74 @@ describe('[08c C17] attribution, seq and coverage', () => {
     expect(item(u, 'beef')).toEqual(figures(250));
   });
 
+  it('[08 #54, #58] used_after_count: sold, comped, wastage, staff meal and other of the lines after the count; used_after_open; the gaps by item and reason, the delivery charge never', async () => {
+    await start();
+    const early = takeaway([{ order_item_id: 'UA_1', item_id: FX.naan, quantity: 2 }]);
+    const after_seq = db().prepare('SELECT MAX(seq) FROM events').pluck().get() as number;
+    const late = takeaway([{ order_item_id: 'UA_2', item_id: FX.naan, quantity: 6 }, { order_item_id: 'UA_K', item_id: FX.piece }]);
+    compLine(late, 'UA_2', 1);
+    voidLine(late, 'UA_2', 1, 'wastage');
+    voidLine(late, 'UA_2', 1, 'staff_meal');
+    voidLine(late, 'UA_2', 1, null); // removed before it was made: not used
+    costAll(early);
+    costAll(late);
+    useInventory(inventory({ beefYield: false }));
+    const counts = new Map([['flour', after_seq], ['beef', after_seq]]);
+    const run = (charge_item_id: string | null) => theoreticalUsage(db(), { business_day_id: today(), count_seq_by_item: counts, uncalculated: { after_seq, charge_item_id } });
+    const u = run(null);
+    expect(fr(u.items.get('flour')!.used_after_count)).toBe(500);
+    expect(fr(u.items.get('flour')!.sold_after_count)).toBe(300);
+    expect(u.items.get('flour')!.used_after_open).toBe(false);
+    expect(u.items.get('beef')).toMatchObject({ used_after_open: true, status: 'partial' });
+    expect(u.uncalculated).toMatchObject([{ id: FX.piece, unit: 'piece', qty: 1, after_count_qty: 1, reason: 'recipe_incomplete' }]);
+    expect(run(FX.piece).uncalculated).toEqual([]);
+    expect(usage().uncalculated).toEqual([]); // not asked for
+  });
+
+  it('[08 #58] every reason: no recipe (also as staff meal; a line only removed is not listed), an option without one, a dish by weight, an old recipe, no cost row', async () => {
+    await start();
+    const o = takeaway([
+      { order_item_id: 'UR_1', item_id: FX.naan, quantity: 3 },
+      { order_item_id: 'UR_2', item_id: FX.ready },
+      { order_item_id: 'UR_3', item_id: KX.karahiG, quantity: 750 },
+      { order_item_id: 'UR_4', item_id: FX.piece },
+    ]);
+    voidLine(o, 'UR_1', 1, 'staff_meal');
+    voidLine(o, 'UR_2', 1, null);
+    const none = { item: null, options: [], linked: [] };
+    cost(o, ['UR_1', 'UR_2', 'UR_3'], {
+      UR_1: { recipe_version_ids: none, cost_status: 'no_recipe', line_cost_minor: null },
+      UR_2: { recipe_version_ids: none, cost_status: 'no_recipe', line_cost_minor: null },
+      UR_3: { recipe_version_ids: { item: 'V-GONE', options: [], linked: [] } },
+    });
+    useInventory();
+    const { uncalculated } = theoreticalUsage(db(), { business_day_id: today(), count_seq_by_item: new Map(), uncalculated: { after_seq: Number.MAX_SAFE_INTEGER, charge_item_id: null } });
+    expect(uncalculated.map((d) => [d.id, d.unit, d.qty, d.reason]).sort()).toEqual(
+      [
+        [FX.naan, 'piece', 3, 'no_recipe'],
+        [KX.karahiG, 'g', 750, 'old_recipe'],
+        [FX.piece, 'piece', 1, 'recipe_incomplete'],
+      ].sort(),
+    );
+  });
+
+  it('[08 #58] a deal part without a recipe is listed as its own dish; a missing price is not listed', async () => {
+    await start();
+    const o = takeaway([
+      { order_item_id: 'DP_D', deal_id: FX.deal },
+      { order_item_id: 'DP_1', deal_part_id: FX.dealParts[0], parent_order_item_id: 'DP_D' },
+      { order_item_id: 'DP_2', deal_part_id: FX.dealParts[1], parent_order_item_id: 'DP_D' },
+      { order_item_id: 'DP_3', item_id: FX.optionItem },
+    ]);
+    cost(o, ['DP_D', 'DP_1', 'DP_2', 'DP_3'], {
+      DP_2: { recipe_version_ids: { item: null, options: [], linked: [] }, cost_status: 'no_recipe', line_cost_minor: null },
+      DP_3: { cost_status: 'partial' }, // partial only in money
+    });
+    useInventory();
+    const { uncalculated } = theoreticalUsage(db(), { business_day_id: today(), count_seq_by_item: new Map(), uncalculated: { after_seq: Number.MAX_SAFE_INTEGER, charge_item_id: null } });
+    expect(uncalculated.map((d) => [d.id, d.qty, d.reason])).toEqual([[FX.naan, 2, 'no_recipe']]);
+  });
+
   it('[08c #21] sold_after_count: a count seq between two lines → only the later line\'s sold + comp; an item absent from the map → 0', async () => {
     await start();
     const early = takeaway([{ order_item_id: 'SC_1', item_id: FX.naan, quantity: 2 }, { order_item_id: 'SC_K', item_id: FX.piece }]);
@@ -701,6 +778,51 @@ describe('[08c C17] attribution, seq and coverage', () => {
     const total = BigInt(u.revenue_minor);
     expect(u.coverage_bp).toBe(Number((6_000n * 10_000n * 2n + total) / (2n * total)));
     expect(u.coverage_bp).toBeLessThan(9_500);
+  });
+});
+
+describe('[08 #65; C17, owner D-8] the delivery charge is out of the coverage', () => {
+  const none = { cost_status: 'no_recipe', line_cost_minor: 0 } as const;
+  async function sold(prefix: string, lines: Array<[string, string]>): Promise<string> {
+    const order_id = takeaway(lines.map(([id, item_id]) => ({ order_item_id: `${prefix}_${id}`, item_id, quantity: 1 })));
+    await closeBill(kit!, { order_id });
+    costAll(order_id, Object.fromEntries(lines.filter(([, i]) => RV[i] === undefined).map(([id]) => [`${prefix}_${id}`, none])));
+    return order_id;
+  }
+
+  it('Rs 1,900 of food with its recipe + Rs 150 charge → 100 %, the revenue keeps the charge; without a charge item in the config → 92.68 % as before', async () => {
+    await start();
+    withCharge();
+    await sold('DC', [['F', FX.naan], ['C', FX.ready]]);
+    expect(usage()).toMatchObject({ coverage_bp: 10_000, revenue_minor: '205000' });
+    withCharge(null);
+    expect(usage()).toMatchObject({ coverage_bp: 9_268, revenue_minor: '205000' });
+  });
+
+  it('a dish without a recipe still counts against it, in the food alone; only a charge → 100 %', async () => {
+    await start();
+    withCharge();
+    await sold('ONLY', [['C', FX.ready]]);
+    expect(usage()).toMatchObject({ coverage_bp: 10_000, revenue_minor: '15000' });
+    const order_id = takeaway([{ order_item_id: 'MIX_F', item_id: FX.naan, quantity: 1 }, { order_item_id: 'MIX_G', item_id: FX.naan, quantity: 1 }, { order_item_id: 'MIX_C', item_id: FX.ready, quantity: 1 }]);
+    await closeBill(kit!, { order_id });
+    costAll(order_id, { MIX_G: none, MIX_C: none });
+    expect(usage()).toMatchObject({ coverage_bp: 5_000, revenue_minor: '410000' });
+  });
+
+  it('the charge given back (a credit) moves the revenue, not the coverage', async () => {
+    await start();
+    withCharge();
+    const order_id = takeaway([{ order_item_id: 'CR_F', item_id: FX.naan, quantity: 1 }, { order_item_id: 'CR_G', item_id: FX.naan, quantity: 1 }, { order_item_id: 'CR_C', item_id: FX.ready, quantity: 1 }]);
+    const { bill_id } = await closeBill(kit!, { order_id });
+    costAll(order_id, { CR_G: none, CR_C: none });
+    expect(usage()).toMatchObject({ coverage_bp: 5_000, revenue_minor: '395000' });
+    const invoice_id = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = ? AND series = 'sale'`).pluck().get(bill_id) as string;
+    const asked = await post(kit!.hub, kit!.cashier, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id, lines: [{ order_item_id: 'CR_C', units: 1 }], reason_code: 'cold' });
+    expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+    const approved = await answer(kit!.hub, kit!.manager, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve');
+    expect(approved.status, JSON.stringify(approved.error)).toBe(200);
+    expect(usage()).toMatchObject({ coverage_bp: 5_000, revenue_minor: '380000' });
   });
 });
 

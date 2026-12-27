@@ -195,7 +195,7 @@ describe('[08d #14] ReverseInventoryEntry — the typo fixed on its own day', ()
     });
   });
 
-  it('[08d #14] statements (meter): handler 2 + 2 × affected items; the reversal\'s apply 1 + 1 + 3 × reversed items, the replacement\'s 1 + lines + 3 × items; the append = 1 seq read + the events + the applies + 1 checkpoint per projection', async () => {
+  it('[08d #14] statements (meter; ⚠️ 08 v1.4.6 E3-14: + 1 history read in the handler and in each apply): handler 2 + 2 × affected items; the reversal\'s apply 1 + 1 + 3 × reversed items, the replacement\'s 1 + lines + 3 × items; the append = 1 seq read + the events + the applies + 1 checkpoint per projection', async () => {
     kit = await startSheetKit();
     const meter = meterReverse();
     const checkpoints = db().prepare("SELECT COUNT(*) FROM projection_checkpoints WHERE branch_id = 'branch-1'").pluck().get() as number;
@@ -206,29 +206,29 @@ describe('[08d #14] ReverseInventoryEntry — the typo fixed on its own day', ()
     ok(await receive(kit.storeKeeper, [kg(SX.beef, 2)]));
     ok(await reverse(kit.storeKeeper, { event_id: lastEventId('GoodsReceived'), note: 'x', replacement: { lines: [kg(SX.beef, 3)] } }));
     expect({ handler: meter.handler, applies: meter.applies, append: meter.append }).toEqual({
-      handler: 2 + 2 * 1,
+      handler: 3 + 2 * 1,
       applies: [
-        { event_type: 'InventoryEntryReversed', statements: 1 + 1 + 3 * 1 },
-        { event_type: 'GoodsReceived', statements: 1 + 1 + 3 * 1 },
+        { event_type: 'InventoryEntryReversed', statements: 1 + 1 + 1 + 3 * 1 },
+        { event_type: 'GoodsReceived', statements: 1 + 1 + 1 + 3 * 1 },
       ],
-      append: writer(2, 10),
+      append: writer(2, 12),
     });
 
     // two items reversed, two replaced
     ok(await receive(kit.storeKeeper, [kg(SX.beef, 2), kg(SX.ghee, 2)]));
     ok(await reverse(kit.storeKeeper, { event_id: lastEventId('GoodsReceived'), note: 'x', replacement: { lines: [kg(SX.beef, 1), kg(SX.ghee, 1)] } }));
-    expect({ handler: meter.handler, applies: meter.applies.map((a) => a.statements) }).toEqual({ handler: 2 + 2 * 2, applies: [1 + 1 + 3 * 2, 1 + 2 + 3 * 2] });
+    expect({ handler: meter.handler, applies: meter.applies.map((a) => a.statements) }).toEqual({ handler: 3 + 2 * 2, applies: [1 + 1 + 1 + 3 * 2, 1 + 2 + 1 + 3 * 2] });
     expect(meter.append).toBe(writer(2, sum(meter.applies)));
 
     // two items reversed, no replacement: each reversed item's todays_cost reads its history (Dp-13, counted)
     ok(await receive(kit.storeKeeper, [kg(SX.beef, 2), kg(SX.ghee, 2)]));
     ok(await reverse(kit.storeKeeper, { event_id: lastEventId('GoodsReceived'), note: 'x' }));
-    expect({ handler: meter.handler, applies: meter.applies.map((a) => a.statements), append: meter.append }).toEqual({ handler: 2 + 2 * 2, applies: [1 + 1 + 3 * 2], append: writer(1, 8) });
+    expect({ handler: meter.handler, applies: meter.applies.map((a) => a.statements), append: meter.append }).toEqual({ handler: 3 + 2 * 2, applies: [1 + 1 + 1 + 3 * 2], append: writer(1, 9) });
 
     // two reversed, one of them replaced, plus a new item: affected = reversed ∪ replacement = 3
     ok(await receive(kit.storeKeeper, [kg(SX.beef, 2), kg(SX.ghee, 2)]));
     ok(await reverse(kit.storeKeeper, { event_id: lastEventId('GoodsReceived'), note: 'x', replacement: { lines: [kg(SX.beef, 1), { stock_item_id: SX.anday, unit_name: 'darjan', qty_num: 1 }] } }));
-    expect({ handler: meter.handler, applies: meter.applies.map((a) => a.statements) }).toEqual({ handler: 2 + 2 * 3, applies: [1 + 1 + 3 * 2, 1 + 2 + 3 * 2] });
+    expect({ handler: meter.handler, applies: meter.applies.map((a) => a.statements) }).toEqual({ handler: 3 + 2 * 3, applies: [1 + 1 + 1 + 3 * 2, 1 + 2 + 1 + 3 * 2] });
     expect(meter.calls).toBe(4);
   });
 });
@@ -406,8 +406,9 @@ describe('[08d #14] ReverseInventoryEntry — types, errors, retransmit', () => 
     // max_seen without the typo is 20 000: 150 kg > 5 × 20 kg
     const big = await reverse(kit.storeKeeper, { event_id: typo, note: 'x', replacement: { lines: [kg(SX.beef, 150)] } });
     expect([big.status, big.error]).toEqual([422, { code: 'INVENTORY_LARGE_QUANTITY', details: { stock_item_id: SX.beef, qty_stock_units: 150_000, max_seen: 20_000 } }]);
-    const rice = await reverse(kit.storeKeeper, { event_id: typo, note: 'x', replacement: { lines: [kg(SX.rice, 1)] } });
-    expect(rice.error).toEqual({ code: 'INVENTORY_ITEM_NOT_TRACKED', details: { stock_item_id: SX.rice, reason: 'not_a_item' } });
+    // ⚠️ 08 v1.4.6 E3-2: an unticked ingredient is taken; a prepared item is not
+    const cooked = await reverse(kit.storeKeeper, { event_id: typo, note: 'x', replacement: { lines: [{ stock_item_id: SX.payeCooked, unit_name: 'piece', qty_num: 1 }] } });
+    expect(cooked.error).toEqual({ code: 'INVENTORY_ITEM_NOT_TRACKED', details: { stock_item_id: SX.payeCooked, reason: 'not_a_item' } });
     const pcs = await reverse(kit.storeKeeper, { event_id: typo, note: 'x', replacement: { lines: [{ stock_item_id: SX.paye, unit_name: 'pcs', qty_num: 2, piece_count: 2 }] } });
     expect(pcs.error).toMatchObject({ code: 'CONFIG_REFERENCE_INVALID', details: { reason: 'weigh_required' } });
     const pieces = await reverse(kit.storeKeeper, { event_id: typo, note: 'x', replacement: { lines: [kg(SX.paye, 2)] } });
