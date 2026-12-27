@@ -41,3 +41,10 @@
   .dk-root.dk-mgr .dk-grid4 > .dk-kpi { padding-inline: 12px; min-width: 0; }
   .dk-root.dk-mgr .dk-grid4 > .dk-kpi .money, .dk-root.dk-mgr .dk-grid4 > .dk-kpi .num { font-size: 21px; white-space: nowrap; }
 }
+/* 08e QA P4-09: "Today so far" ran sideways on a phone: its cards stand under each other, and the title of a Manager tools
+   page has a line of its own under its buttons */
+@media (max-width: 720px) {
+  .dk-root.dk-mgr .dk-grid2.dk-u3-g3 { grid-template-columns: minmax(0, 1fr); }
+  .dk-root.dk-mgr .dk-h { flex-wrap: wrap; }
+  .dk-root.dk-mgr .dk-h > .tk-btn ~ div { order: 1; flex: 1 0 100%; }
+}

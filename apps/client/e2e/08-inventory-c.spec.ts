@@ -115,7 +115,6 @@ test('[08 #71; E4-6, E4-7] the checklist names what is not counted; a count on a
     await on.shot(page, `17-day-close-whole-portrait-${lang}`);
     await on.sizeTo(page, SIZES.tablet);
   }
-  // QA P4-07: with a shift open, every button on the way to the close stands whole on a phone, and nothing scrolls sideways
   // QA P4-08: a busy day's figures stay inside their cards (this day has sold nothing, so the sums are put in here)
   const wideFigures = () =>
     page.locator('.dk-kpi .money').evaluateAll((all) =>
@@ -127,6 +126,18 @@ test('[08 #71; E4-6, E4-7] the checklist names what is not counted; a count on a
         return r.left < card.left + 8 || r.right > card.right - 8 ? [`figure ${Math.round(r.width)} in ${Math.round(card.width)}`] : [];
       }),
     );
+  // QA P4-09: Today so far does not run sideways either
+  for (const lang of ['ur', 'en'] as const) {
+    await at('#/reports', lang);
+    for (const size of ['phone', 'portrait'] as const) {
+      await on.sizeTo(page, SIZES[size]);
+      await expect(page.locator('.dk-u3-g3')).toBeVisible();
+      expect([...(await wideFigures()), await page.locator('.dk-page').evaluate((x) => Math.max(0, x.scrollWidth - x.clientWidth - 1))], `reports ${size} ${lang}`).toEqual([0]);
+      await on.shot(page, `17-tools-reports-${size}-${lang}`);
+    }
+    await on.sizeTo(page, SIZES.tablet);
+  }
+  // QA P4-07: with a shift open, every button on the way to the close stands whole on a phone, and nothing scrolls sideways
   // QA P4-08: the same page on an upright tablet, every tool whole
   for (const lang of ['ur', 'en'] as const) {
     await at('#/manager', lang);
