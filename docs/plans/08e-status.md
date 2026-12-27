@@ -2,14 +2,14 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA. Phase 4.** Tested commit `b402aef16`, CI green. The fixer goes first: the update on Phase 3's data, then the Phase 4 kit, then KIT READY (`08e-prompt-fixer.md`); QA waits for that (`08e-prompt-qa.md`). Phases 1 to 3 are DONE and on `main` (PR #743, `9eeb3661b`). Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
+**State: READY FOR MERGE. Phase 4 (S-4), tested commit `fe914b8da`** (after it only this file changed). Chrome QA is clean, 9 of 9 bugs closed, all minor; no owner decision was needed. Next: the lead's review, the PRs and the merges. Phases 1 to 3 are DONE and on `main` (PR #743, `9eeb3661b`). Nothing runs in the restaurant yet; the trial (`08e-trial.md`) is on the owner's word.
 
 | Phase | State |
 |---|---|
 | 1. S-1a screen design | DONE, on `main` |
 | 2. S-1b safe entry | DONE, on `main` |
 | 3. S-2, S-3, S-9 any item counted and received | DONE, on `main` |
-| 4. S-4 day close reminds about the count | READY FOR QA |
+| 4. S-4 day close reminds about the count | QA clean, ready for merge |
 | 5 – 10 | not started |
 
 ## Phase 4: DONE list
@@ -20,8 +20,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-4/` |
 | 2 | Built with TDD | done: tests #66 – #71 | hub `reminder.int.test.ts`; cloud `branch-settings-engine.int.test.ts`; client `reminder.test.tsx`, `BranchSettings.test.tsx`; browser `e2e/08-inventory-c.spec.ts` (three sizes, en and ur) |
 | 2a | Code read by a fresh agent | 0 BLOCKER, 0 MAJOR, 5 MINOR | all fixed: a refused day is asked for once; the reminder reads one day's counts, not every day's; two days on one date are told apart; an open Undo does not cover the count; three missing test cases |
-| 3 | CI green | done | `b402aef16`: `gate` run 52166583673 success, `lane-e2e` run 52166583651 success |
-| 4 | Chrome QA clean | open; KIT READY 2026-12-28 | `b402aef16` |
+| 3 | CI green | done | `fe914b8da`: `gate` run 52188918696 success, `lane-e2e` run 52188918751 success |
+| 4 | Chrome QA clean | done | `fe914b8da`: 9 of 9 bugs closed, all minor. Last full round on `8b5409b37`; what ran on which commit is under the bugs below |
 | 5 | Lead review | open | |
 | 6 | Merged to `main` | open | |
 
@@ -97,8 +97,16 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - **The update on Phase 3's data, before the reset** (17 days, 12 sheets, 69 items with a cost; `056eb137a` to `b402aef16`, cloud migration 0038): the same before and after are every sheet, every day, Live stock, every cost, delivery, waste and count on the hub, and every cloud table except three. Those three changed as the migration says: `branch_engine_settings` has the new column, `warn` on all three branches; `branches.config_version` is one higher; `schema_migrations` has one row more. All 12 old sheets open on the screen, each with its 29 rows. The hub took the new config 60 s after its start; until then it had no key and reminded, as E4-1 says.
 - **Data:** 11 items counted daily, one of them Green chutney (prepared, no recipe). 24 and 25 Dec closed, each with its sheet. Today open, 5 counted, 6 not, the cash shift open. One item gives scenario 29's sum: 0.6 kg more used, Rs 960.
 - **Each state of the prompt, reached by the fixer in the browser** (only the drawer was counted through the hub): closed with items not counted; closed with all counted and no sheet; two business days on one date (Start day again, without "next-day"); no sheet ever made (a new kit action, `reset-no-sheet`). 15 of 15 checks, and 7 of 7 for who sees what.
+- **QA CLEAN, 2026-12-28, tested commit `fe914b8da`** (`gate` 52188918696, `lane-e2e` 52188918751 green). **For the lead's review, what ran on which commit:**
+  - `b402aef16`: scenarios 1 to 31 and QA's own 32 to 46.
+  - `8b5409b37`: the last full round. It found P4-08.
+  - `26459b57c`: P4-08 and the main path (a day closed with 6 not counted, card, count, sheet closed).
+  - `fe914b8da`: P4-09, the heads of the Manager tools pages, the checklist row. The day was not closed again on it: between `8b5409b37` and `fe914b8da` only `staff-05-desk-qa22.css` changed in the product, all of it up to 1000 px wide.
+  - Not tested: the X and the day report on paper (the kit has no printer). On the screen they have no new line.
+  - The only change of behaviour by the fixer is P4-04 (`DayClose.tsx`, `ManagerRoute.tsx`); P4-02 is a wrapper in `reminder.tsx`, the rest is CSS. No test skipped, removed or loosened; nothing stops or delays a close or a start.
+- Seen once by Chrome QA, not repeated on a second try: after a sideways scroll the page in Urdu did not move down (phone, "Today so far").
 - **P4-01 to P4-06 CLOSED by Chrome QA on `a2ede5c45`** (`gate` 52177962118, `lane-e2e` 52177962062 green). **Decisions:** none asked in Phase 4.
-- **P4-09, minor, fixed, waiting for Chrome QA:** "Today so far" ran sideways on a phone. Its cards stand under each other up to 720 px, and the title of a Manager tools page has its own line under the buttons. Older than Phase 4.
+- **P4-09, minor, CLOSED by Chrome QA on `fe914b8da`:** "Today so far" ran sideways on a phone. Its cards stand under each other up to 720 px, and the title of a Manager tools page has its own line under the buttons. Older than Phase 4.
 - **P4-08, minor, CLOSED by Chrome QA on `26459b57c`** (`gate` 52186011094, `lane-e2e` 52186011184 green)**:** the P4-07 layout left the sales figure on Manager tools too little room on a phone ("Rs 39,300" ran out of its card; my test day had sold nothing, so it did not show). Up to 1000 px a figure now has room for seven digits. On an upright tablet the tools stand two in a row; three were wider than the page (older than Phase 4).
 - **P4-07, minor, CLOSED by Chrome QA on `8b5409b37`** (`gate` 52182806076, `lane-e2e` 52182806004 green)**:** on a phone with a shift open, "Close the day…" (Manager tools) and "Close this shift" (the checklist) ran out of their cards. They take a line of their own up to 720 px. Manager tools was wider than the phone as well: there its figures now stand two in a row and its tools one. Older than Phase 4; tablets and the counter unchanged.
 - **Fixed (class A, all minor, each with a test seen failing first):**
