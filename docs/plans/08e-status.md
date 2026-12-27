@@ -93,12 +93,13 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 ### Phase 4
 
-- **KIT READY, 2026-12-28, tested commit `b402aef16`** (`gate` 52166583673, `lane-e2e` 52166583651 green). Bugs so far: P4-01 to P4-07, all minor, none open without a fix. **Class B:** none open; new decisions start at D-9. Phase 3's lists stay readable in the kit under `/phase-3`.
+- **KIT READY, 2026-12-28, tested commit `b402aef16`** (`gate` 52166583673, `lane-e2e` 52166583651 green). Bugs so far: P4-01 to P4-08, all minor, none open without a fix. **Class B:** none open; new decisions start at D-9. Phase 3's lists stay readable in the kit under `/phase-3`.
 - **The update on Phase 3's data, before the reset** (17 days, 12 sheets, 69 items with a cost; `056eb137a` to `b402aef16`, cloud migration 0038): the same before and after are every sheet, every day, Live stock, every cost, delivery, waste and count on the hub, and every cloud table except three. Those three changed as the migration says: `branch_engine_settings` has the new column, `warn` on all three branches; `branches.config_version` is one higher; `schema_migrations` has one row more. All 12 old sheets open on the screen, each with its 29 rows. The hub took the new config 60 s after its start; until then it had no key and reminded, as E4-1 says.
 - **Data:** 11 items counted daily, one of them Green chutney (prepared, no recipe). 24 and 25 Dec closed, each with its sheet. Today open, 5 counted, 6 not, the cash shift open. One item gives scenario 29's sum: 0.6 kg more used, Rs 960.
 - **Each state of the prompt, reached by the fixer in the browser** (only the drawer was counted through the hub): closed with items not counted; closed with all counted and no sheet; two business days on one date (Start day again, without "next-day"); no sheet ever made (a new kit action, `reset-no-sheet`). 15 of 15 checks, and 7 of 7 for who sees what.
 - **P4-01 to P4-06 CLOSED by Chrome QA on `a2ede5c45`** (`gate` 52177962118, `lane-e2e` 52177962062 green). **Decisions:** none asked in Phase 4.
-- **P4-07, minor, fixed, waiting for Chrome QA:** on a phone with a shift open, "Close the day…" (Manager tools) and "Close this shift" (the checklist) ran out of their cards. They take a line of their own up to 720 px. Manager tools was wider than the phone as well: there its figures now stand two in a row and its tools one. Older than Phase 4; tablets and the counter unchanged.
+- **P4-08, minor, fixed, waiting for Chrome QA:** the P4-07 layout left the sales figure on Manager tools too little room on a phone ("Rs 39,300" ran out of its card; my test day had sold nothing, so it did not show). Up to 1000 px a figure now has room for seven digits. On an upright tablet the tools stand two in a row; three were wider than the page (older than Phase 4).
+- **P4-07, minor, CLOSED by Chrome QA on `8b5409b37`** (`gate` 52182806076, `lane-e2e` 52182806004 green)**:** on a phone with a shift open, "Close the day…" (Manager tools) and "Close this shift" (the checklist) ran out of their cards. They take a line of their own up to 720 px. Manager tools was wider than the phone as well: there its figures now stand two in a row and its tools one. Older than Phase 4; tablets and the counter unchanged.
 - **Fixed (class A, all minor, each with a test seen failing first):**
   - P4-02: a day's date and report number ("28 Dec · DR-0006") broke in two lines on the card. They stay in one piece on the card and both lines.
   - P4-03: Close the day at 800 × 1280: the checklist had 258 px beside the figures. From 721 to 1000 px the figures now stand under it; the phone and 1280 × 800 stay as in picture 17.
@@ -246,6 +247,7 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 
 ## Later (one line each, not now)
 
+- "Today so far" (05, Manager tools) scrolls sideways on a phone: its three cards stand side by side at 390 px, and its head is squeezed. Seen while fixing P4-08; older than 08e.
 - Count (after the trial, owner decision): the unit of a count starts on the last unit used on that tablet, so 463 eggs typed on "dozen" are 5,556. The trial plan tells the staff to look at the unit.
 - 07 (owner D-8): over several days the owner app weighs each day's recipe percentage by its whole revenue, the delivery charge included; exact for one day, a fraction of a point off over several. Needs a food-only revenue in the day document.
 - **Phases 5 and 7** (owner, 2026-12-27): a delivery that was refused because its day ended, and was already in that night's count, must not be entered again. Then its bill is recorded nowhere: 20 kg at Rs 700 is Rs 14,000 missing from cost and khata. There must be a way to record the bill without adding stock.
