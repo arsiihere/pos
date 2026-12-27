@@ -79,8 +79,12 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 ### Phase 3
 
-- **KIT READY, 2026-12-27, tested commit `0340d70ef`.** Decisions: none open.
-- **Bugs, class A, both minor, fixed and waiting for CI:**
+- **KIT READY, 2026-12-27, on `0340d70ef`. Tested commit now `a2c80b77d`** (`gate` 52111625134, `lane-e2e` 52111625154 green). Decisions: none open.
+- **FOR THE LEAD: P3-03, minor, open. The Inventory page does not notice that its day was closed on another device.** Not built: S1a-2 and S1a-9 list when the page reads by itself, and this is not in the list.
+  - Seen by Chrome QA: the Kitchen tablet has 27 Dec open and all 35 counts saved, the manager closes the day on the Store tablet. The Kitchen page keeps "Close the business day first" with no button, and its count's head has no "closed" (S1a-3 asks for it). It stays so after the Inventory tab, Daily sheets and back, Waste and back; only a new sign-in helped. This is the usual night.
+  - Why, from the code: with an open day shown, `InventoryScreen.tsx` reads the day on focus and `reconnect` only. `BusinessDayClosed` is heard only while a closed day is shown (P2-06). A form's own read tells the form that no day is open, not the page.
+  - Proposal, class A, client only: while the page shows an **open** day, the live bus's `BusinessDayClosed`, from this device or another, reads the shown day **once, by its id**. The shown day stays if that read fails; the page never moves to another day; typed counts, an open form and its kept `command_id` stay. `BusinessDayOpened` with a day shown still reads nothing. Words for S1a-9 and S1a-2, test beside #39's P1-26.
+- **Bugs, class A, both minor, CLOSED by Chrome QA on `a2c80b77d`:**
   - P3-01: a number the hub cannot take (too large, or no whole gram) marks its box and names the item: Receive, Transfer in, Waste, Undo's correction, the count, a price (S1a-8, §3.3).
   - P3-02: the last delivery's price never breaks in two lines (E3-16, picture 14).
   - New text, Urdu to confirm: "{name}: this number is too large".
