@@ -16,7 +16,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 | # | Needs | State | Proof |
 |---|---|---|---|
-| 1 | Spec READY | draft; round 1 (2 MAJOR, 5 MINOR) fixed; round 2 running | `docs/specs/08_Inventory_Costing_Spec_v1.4.7.md` Part D §3.5, §8.6 |
+| 1 | Spec READY | rounds 1 (2 MAJOR, 5 MINOR) and 2, the last (2 MAJOR, 6 MINOR), fixed; READY when the pictures are approved | `docs/specs/08_Inventory_Costing_Spec_v1.4.7.md` Part D §3.5, §8.6 |
 | 1a | Pictures approved by the owner | sent, waiting for the owner | pictures 17 – 20 |
 | 2 | Built with TDD | open | |
 | 3 | CI green | open | |
