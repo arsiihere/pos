@@ -79,7 +79,11 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 ### Phase 3
 
-- **KIT READY, 2026-12-27, tested commit `0340d70ef`.** Bugs: none yet. Decisions: none open.
+- **KIT READY, 2026-12-27, tested commit `0340d70ef`.** Decisions: none open.
+- **Bugs, class A, both minor, fixed and waiting for CI:**
+  - P3-01: a number the hub cannot take (too large, or no whole gram) marks its box and names the item: Receive, Transfer in, Waste, Undo's correction, the count, a price (S1a-8, §3.3).
+  - P3-02: the last delivery's price never breaks in two lines (E3-16, picture 14).
+  - New text, Urdu to confirm: "{name}: this number is too large".
 - **The update on Phase 2's data, before any reset** (`798ee7a00` → `0340d70ef`, migration 0051): 18 business days, 6 closed sheets, 15 day sets, 31 items with a cost, 85 deliveries and wastes, 218 counts. Compared field by field, from the tables, from every day's and every sheet's answer and from the Live stock page: every quantity, every average cost, every count and every old sheet the same; only the new fields of E3-12 came (`kind`, `count_only`, `next_day_open`, `other_items`; `ignored_ticked` gone). No cost had a reason to change: no set there leaves an item out, and none comes more than 7 opened days after the one before it. Each of the 6 sheets opened on the screen with its 28 rows, without a range and without the new box.
 - **The data:** 100 stock items, 64 of them not counted daily (38 old deliveries on 20 Nov and 10 Dec); three count-only prepared items, one for each reason; Papad (Rs 40) and Halwa puri without a recipe, the karahi's "Spice level" option too; 25 Dec with 5 kg roast sold after its count and the rice Estimated.
 - **The fixer's own sum** (kit code, nothing read from the hub) against the hub, through the real screens: all 29 rows of the sheet of 25 Dec and all 29 of today's are equal; "Up to 5 kg more used than the recipes say, Rs 3,500" (picture 16's case) and the box as expected. The numbers are in the kit under "Seeded data".
