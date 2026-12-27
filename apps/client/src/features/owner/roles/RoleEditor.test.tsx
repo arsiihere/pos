@@ -1,4 +1,4 @@
-import { PERMISSION_SCOPES, type Permission } from '@pos/domain';
+import { PERMISSION_CATALOGUE, PERMISSION_SCOPES, type Permission } from '@pos/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CloudAdmin } from '../../../api/cloud-admin';
 import { en, fill } from '../../../i18n/en';
@@ -22,10 +22,10 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-function handler(write: (call: Call) => Response) {
+function handler(write: (call: Call) => Response, roles = ROLES) {
   return (call: Call): Response => {
     if (call.method !== 'GET') return write(call);
-    if (call.url === '/v1/admin/roles') return ok({ roles: ROLES });
+    if (call.url === '/v1/admin/roles') return ok({ roles });
     throw new Error(`unexpected ${call.method} ${call.url}`);
   };
 }
@@ -393,63 +393,40 @@ describe('[01b §8] role editor', () => {
 });
 
 
-// 08 Part D S15, 01b row B-1, n-1 (owner ruling G-14): "Undo own entries" (reverse-inventory-entry) sits directly under
-// the three recording keys in Menu and stock and is ticked together with the first of them; the owner may untick it,
-// and it is never unticked for them.
-describe('[08d #19 UI] roles editor: Undo own entries with the recording keys', () => {
-  const RECORDING = ['receive-stock', 'record-waste', 'count-inventory'] as const;
+// ⚠️ Changed by 08 v1.4.5 S1b-4 (01b v1.23 I-2), was [08d #19 UI]: the device's Inventory screen gives the five, so they
+// are text rows without a control, ticking adds nothing, and a save sends their stored grants back unchanged.
+describe('[08 #50] roles editor: the five inventory permissions come from the Inventory screen', () => {
+  const FIVE = ['receive-stock', 'record-waste', 'count-inventory', 'reverse-inventory-entry', 'close-daily-sheet'] as const;
   const label = (p: Permission) => t(`perm.${p}`);
-  const allowed = (p: Permission) => button(grantRow(label(p)), t('roles.grant.allowed')).getAttribute('aria-pressed');
-  const tick = (p: Permission) => click(button(grantRow(label(p)), t('roles.grant.allowed')));
-  const untick = (p: Permission) => click(button(grantRow(label(p)), t('roles.grant.not_granted')));
-  const saved = async (calls: Call[]) => {
-    await click(button(m.container, t('roles.save')));
-    const body = calls.filter((c) => c.method === 'PATCH').at(-1)?.body as { grants: { permission: string }[] };
-    return body.grants.map((g) => g.permission).filter((p) => p.includes('inventory') || p.includes('stock') || p.includes('waste') || p.includes('sheet'));
-  };
   const answer = (call: Call) => ok({ role: { ...ROLES[2], ...(call.body as object) }, changed_versions: { staff: [], roles: [], responsibilities: [] } });
+  const summary = () => [...m.container.querySelectorAll('.pos-group__toggle')].find((b) => b.textContent?.includes(t('roles.group.menu_stock')))!.textContent!;
 
-  it('[08d #19 UI] Undo own entries is listed directly under the three recording keys, before Close daily sheet', async () => {
+  it('[08 #50; S1b-4] five text rows in one block, no control, one line where to give them; "Undo stock entries"', async () => {
     const { api } = fakeApi(handler(answer));
     await render(api, 'R_LEAD');
     await openGroup('menu_stock');
-    const labels = [...m.container.querySelectorAll<HTMLElement>('.pos-grant__label')].map((l) => l.firstChild?.textContent);
-    const at = labels.indexOf(label('receive-stock'));
-    expect(labels.slice(at, at + 5)).toEqual([...RECORDING, 'reverse-inventory-entry', 'close-daily-sheet'].map((p) => label(p as Permission)));
-    expect(label('reverse-inventory-entry')).toBe('Undo own entries');
+    const rows = [...m.container.querySelectorAll<HTMLElement>('.pos-grant')];
+    const at = rows.findIndex((r) => r.textContent?.startsWith(label('receive-stock')));
+    expect(rows.slice(at, at + 5).map((r) => r.textContent)).toEqual(FIVE.map((p) => `${label(p)}${t('roles.by_screen')}`));
+    for (const r of rows.slice(at, at + 5)) expect(r.querySelector('button, select, input')).toBeNull();
+    expect(label('reverse-inventory-entry')).toBe('Undo stock entries');
+    expect(m.container.textContent).toContain('To give these, tick Inventory on the tablet, in Devices.');
+    expect(rows[at]!.className).toBe('pos-grant pos-grant--given'); // QA P2-05: the row's own columns (inventory-kit.test.ts)
   });
 
-  it('[08d #19 UI] ticking the first recording key ticks Undo own entries too; the save sends both', async () => {
-    const { api, calls } = fakeApi(handler(answer));
+  it('[08 #50; S1b-4] a save sends the stored grants of the five back unchanged, and the summary does not count them', async () => {
+    const stored = [...ROLES[2]!.grants, { permission: 'receive-stock' as const, grant_type: 'allowed' as const, approver_role_ids: [], scope: 'branch' as const }];
+    const roles = ROLES.map((r, i) => (i === 2 ? { ...r, grants: stored } : r));
+    const { api, calls } = fakeApi(handler(answer, roles));
     await render(api, 'R_LEAD');
+    const before = summary();
     await openGroup('menu_stock');
-    expect(allowed('reverse-inventory-entry')).toBe('false');
-    await tick('record-waste');
-    expect(allowed('reverse-inventory-entry')).toBe('true');
-    expect(await saved(calls)).toEqual(['record-waste', 'reverse-inventory-entry']);
-  });
-
-  it('[08d #19 UI] the owner can untick Undo; ticking a second recording key does not tick it again', async () => {
-    const { api, calls } = fakeApi(handler(answer));
-    await render(api, 'R_LEAD');
-    await openGroup('menu_stock');
-    await tick('receive-stock');
-    await untick('reverse-inventory-entry');
-    expect(allowed('reverse-inventory-entry')).toBe('false');
-    await tick('count-inventory');
-    await tick('record-waste');
-    expect(allowed('reverse-inventory-entry')).toBe('false');
-    expect(await saved(calls)).toEqual(['receive-stock', 'record-waste', 'count-inventory']);
-  });
-
-  it('[08d #19 UI] unticking the recording keys never unticks Undo', async () => {
-    const { api, calls } = fakeApi(handler(answer));
-    await render(api, 'R_LEAD');
-    await openGroup('menu_stock');
-    await tick('count-inventory');
-    expect(allowed('reverse-inventory-entry')).toBe('true');
-    await untick('count-inventory');
-    expect(allowed('reverse-inventory-entry')).toBe('true');
-    expect(await saved(calls)).toEqual(['reverse-inventory-entry']);
+    await click(button(grantRow(label('edit-menu')), t('roles.grant.allowed')));
+    expect(summary()).not.toBe(before);
+    await click(button(m.container, t('roles.save')));
+    const body = calls.filter((c) => c.method === 'PATCH').at(-1)?.body as { grants: { permission: Permission }[] };
+    expect(body.grants.filter((g) => (FIVE as readonly string[]).includes(g.permission))).toEqual([stored.at(-1)]);
+    const counted = (summary().match(/\d+/g) ?? []).reduce((n, x) => n + Number(x), 0);
+    expect(counted).toBe(PERMISSION_CATALOGUE.filter((e) => e.group === 'menu_stock').length - FIVE.length);
   });
 });

@@ -25,7 +25,7 @@ export function registerReceiveTransfer(app: FastifyInstance): void {
       handle(ctx, payload) {
         const inv = requireInventory(branchConfig());
         const tracked = payload.lines.map((l) => checkLineItem(inv, l.stock_item_id, 'transfer').tracked);
-        const day = openMoveDay(ctx);
+        const day = openMoveDay(ctx, payload.expected_open_day_id);
         const qtys = payload.lines.map((l, i) => lineQty(inv, tracked[i]!, l, { prefix: `lines.${i}.`, weigh: true }));
         const rows = readCostRows(ctx.tx.db, payload.lines.map((l) => l.stock_item_id));
         payload.lines.forEach((l, i) => {

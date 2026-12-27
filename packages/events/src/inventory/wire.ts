@@ -50,11 +50,13 @@ export const ReceiveGoodsLine = z
   })
   .strict();
 
+/** ⚠️ 08 v1.4.5 S1b-5 (T0-14): the open day the sender saw; another one open → `409 other_day_open`. Never in a `replacement`. */
+const ExpectedDay = { expected_open_day_id: InventoryId.optional() };
+
+const GoodsFields = { supplier_name_freetext: z.string().max(60).optional(), lines: z.array(ReceiveGoodsLine).min(1).max(20) };
+
 export const ReceiveGoodsPayload = z
-  .object({
-    supplier_name_freetext: z.string().max(60).optional(),
-    lines: z.array(ReceiveGoodsLine).min(1).max(20),
-  })
+  .object({ ...GoodsFields, ...ExpectedDay })
   .strict()
   .superRefine((p, ctx) => onePerItem(p.lines, ctx, 'lines'));
 export type ReceiveGoodsPayload = z.infer<typeof ReceiveGoodsPayload>;
@@ -81,11 +83,13 @@ export const ReceiveTransferLine = z
   })
   .strict();
 
+const TransferFields = {
+  from_label: z.string().max(40), // S8: ≤ 40
+  lines: z.array(ReceiveTransferLine).min(1).max(20),
+};
+
 export const ReceiveTransferPayload = z
-  .object({
-    from_label: z.string().max(40), // S8: ≤ 40
-    lines: z.array(ReceiveTransferLine).min(1).max(20),
-  })
+  .object({ ...TransferFields, ...ExpectedDay })
   .strict()
   .superRefine((p, ctx) => onePerItem(p.lines, ctx, 'lines'));
 export type ReceiveTransferPayload = z.infer<typeof ReceiveTransferPayload>;
@@ -116,12 +120,15 @@ function otherNeedsNote(p: { reason: string; note?: string | undefined }, ctx: z
 
 /** ⚠️ Changed by 08d v1.0.1 (Dp-4): `business_day_id` only with `stage: 'cooked'` (raw → 400). */
 export const RecordWastePayload = z
-  .object({ ...WasteFields, business_day_id: InventoryId.optional() })
+  .object({ ...WasteFields, business_day_id: InventoryId.optional(), ...ExpectedDay })
   .strict()
   .superRefine((p, ctx) => {
     otherNeedsNote(p, ctx);
     if (p.business_day_id !== undefined && p.stage !== 'cooked') {
       ctx.addIssue({ code: 'custom', path: ['business_day_id'], message: 'business_day_id only with stage cooked' });
+    }
+    if (p.business_day_id !== undefined && p.expected_open_day_id !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['expected_open_day_id'], message: 'not with business_day_id' });
     }
   });
 export type RecordWastePayload = z.infer<typeof RecordWastePayload>;
@@ -172,7 +179,9 @@ export type RecordCountResult = z.infer<typeof RecordCountResult>;
 export const WasteReplacement = z.object(WasteFields).strict().superRefine(otherNeedsNote);
 
 /** The reversed command's payload without command fields; matched to the reversed type by the handler (else 400). */
-export const InventoryReplacement = z.union([ReceiveGoodsPayload, ReceiveTransferPayload, WasteReplacement]);
+const GoodsReplacement = z.object(GoodsFields).strict().superRefine((p, ctx) => onePerItem(p.lines, ctx, 'lines'));
+const TransferReplacement = z.object(TransferFields).strict().superRefine((p, ctx) => onePerItem(p.lines, ctx, 'lines'));
+export const InventoryReplacement = z.union([GoodsReplacement, TransferReplacement, WasteReplacement]);
 export type InventoryReplacement = z.infer<typeof InventoryReplacement>;
 
 export const ReverseInventoryEntryPayload = z

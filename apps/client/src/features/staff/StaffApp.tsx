@@ -813,7 +813,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       liveBus.subscribe((msg) => {
         const who = meRef.current;
         // ⚠️ Changed by 00 v1.21 (HP-6, QA28 #43): + `permissions` — a role change shows without a reload or sign-in
-        if ((msg.kind !== 'reconnect' && msg.kind !== 'permissions') || who === null) return;
+        // ⚠️ 08 v1.4.5 S1b-1: + the device's profile — a screen just ticked also gives its rights
+        const reread = msg.kind === 'reconnect' || msg.kind === 'permissions' || msg.kind === 'device_profile';
+        if (!reread || who === null) return;
         const gen = sessionGen.current;
         void api.session().then((info) => {
           if (gen === sessionGen.current && info.ok) applySession(who.staffId, info.data);

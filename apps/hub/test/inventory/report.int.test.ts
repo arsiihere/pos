@@ -194,16 +194,16 @@ async function reportDirectory(): Promise<void> {
     roles: [...dir.roles, role('R_CLOSER', 'Closer', 'close-daily-sheet'), role('R_REPORTS', 'Reports', 'view-reports'), role('R_REPORTS_APPROVAL', 'Reports (approval)', 'view-reports', true)],
     staff: [
       ...dir.staff,
-      { ...store, staff_id: 'S_CLOSER', display_name: 'Closer', role_ids: ['R_CLOSER'] },
+      { ...store, staff_id: 'S_CLOSER', display_name: 'Closer', role_ids: ['R_CLOSER'], denied_permissions: [] },
       { ...store, staff_id: 'S_REPORTS', display_name: 'Reports', role_ids: ['R_REPORTS'] },
       { ...store, staff_id: 'S_REPORTS_APPROVAL', display_name: 'Reports (approval)', role_ids: ['R_REPORTS_APPROVAL'] },
     ],
   });
 }
 
-/** A staff session on a fresh `everyone` tablet (05a §3.3a: `close-daily-sheet` is listed-only, masked there). */
-function onEveryoneDevice(staffId: string): Who {
-  const device = pairDevice(kit!.hub, { type: 'tablet', name: `everyone ${staffId}`, profile: { access: 'everyone', screens: ['inventory'] } });
+/** A staff session on a fresh `everyone` tablet with these screens (08 v1.4.5 S1b-1: `inventory` gives `close-daily-sheet`). */
+function onEveryoneDevice(staffId: string, screens: ('inventory' | 'takeaway')[]): Who {
+  const device = pairDevice(kit!.hub, { type: 'tablet', name: `everyone ${staffId}`, profile: { access: 'everyone', screens } });
   return signInOn(kit!.hub, staffId, device);
 }
 
@@ -415,7 +415,7 @@ describe('[08d #20] GET /queries/daily-sheet (§6.9, Dp-9, Dp-10)', () => {
 // ================================================================================================ permissions
 
 describe('[08d #20] permissions: close-daily-sheet or view-reports (Dp-9, S15); detail as list', () => {
-  it('[08d #20] the store keeper (four keys) → 403 on both, 0 statements; close-daily-sheet alone → 200 on a listed device, 403 on an everyone device (listed-only); view-reports alone → 200 anywhere', async () => {
+  it('[08d #20] a person denied close-daily-sheet → 403 on both, 0 statements; the Inventory screen → 200 on a listed and an everyone device, without it → 403 whatever the role (08 v1.4.5 S1b-1); view-reports alone → 200 anywhere', async () => {
     kit = await startSheetKit();
     const [day] = sheetedDays(1);
     await reportDirectory();
@@ -428,12 +428,13 @@ describe('[08d #20] permissions: close-daily-sheet or view-reports (Dp-9, S15); 
     expect((await list(closer)).sheets).toHaveLength(1);
     expect((await detail(closer, day!.business_day_id)).sheet.business_day_id).toBe(day!.business_day_id);
 
-    const closerEveryone = onEveryoneDevice('S_CLOSER');
+    expect((await list(onEveryoneDevice('S_CLOSER', ['inventory']))).sheets).toHaveLength(1);
+    const closerEveryone = onEveryoneDevice('S_CLOSER', ['takeaway']);
     for (const r of [await listOf(closerEveryone), await detailOf(closerEveryone, day!.business_day_id)]) {
       expect([r.status, r.error?.code, r.statements]).toEqual([403, 'PERMISSION_DENIED', 0]);
     }
 
-    const reports = onEveryoneDevice('S_REPORTS');
+    const reports = onEveryoneDevice('S_REPORTS', ['takeaway']);
     expect((await list(reports)).sheets).toHaveLength(1);
     expect((await detail(reports, day!.business_day_id)).event_id).toEqual(expect.any(String));
   });

@@ -114,6 +114,16 @@ export function fillLine(text: string, values: Record<string, string>): string {
 /** a name that stands in a list or a line of the other direction */
 export const isolated = (name: string): string => (URDU.test(name) && !name.startsWith('\u2068') ? `\u2068${name}\u2069` : name);
 
+/** S1b-8, S1a-14 (QA P2-15): an item and its amount in a card's line, name first; an Urdu name never turns the number round */
+export const itemText = (name: string, qty: string): string => (qty === '' ? isolated(name) : URDU.test(name + qty) ? `${isolated(name)} \u2068${qty}\u2069` : `${name} ${qty}`);
+/** the same for the text of an entry, whose items are known by name */
+export function itemsText(text: string, names: readonly string[]): string {
+  const b = summaryBits(text, names);
+  let out = b[0]!;
+  for (let i = 1; i < b.length; i += 4) out += itemText(b[i]!, b[i + 2]!) + b[i + 3]!;
+  return out;
+}
+
 /** S1a-9: what a read that got no answer says (nothing was sent, QA P1-11) */
 export const readErrorText = (e: HubError): string => (e.kind === 'network' ? t('inventory.hub_down') : errorText(e));
 

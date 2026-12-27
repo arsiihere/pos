@@ -20,8 +20,13 @@ export interface CountDraft {
   estimated: boolean;
 }
 
-/** S1a-9 (QA P1-21): the form as it was sent (`bare`) while no answer came; kept with the draft, so Back or a restart keep it */
-type Sent = { sent?: string | undefined };
+export type FormDay = { id: string; date: string };
+
+/**
+ * `sent`: v1.4.4 marked a form sent without an answer; read once more after the upgrade (S1b-12), never written now.
+ * ⚠️ 08 v1.4.5 S1b-9 `day`: the open day a move is typed for; null = not known yet, absent = a draft of v1.4.4 (its key's day).
+ */
+type Sent = { sent?: string | undefined; day?: FormDay | null };
 
 export type MoveForm = Sent &
   (
@@ -45,7 +50,7 @@ export interface Draft {
   kept: Record<string, OpenForm>;
 }
 
-/** the typed values of a form, to compare with what was sent */
+/** a v1.4.4 form's typed values, to compare with what it sent */
 export const bare = (f: OpenForm): string => JSON.stringify({ ...f, sent: undefined });
 
 export const EMPTY_DRAFT: Draft = { counts: {}, form: null, undo: null, kept: {} };
@@ -65,11 +70,14 @@ export function loadDraft(key: string): Draft {
     if (v === null || typeof v !== 'object') return EMPTY_DRAFT;
     // a draft of v1.4.3 kept an open Undo in `form`
     const form = (v.form ?? null) as OpenForm | null;
+    const undo = v.undo ?? (form !== null && form.kind === 'undo' ? form : null);
+    // up to v1.4.4 an open form's older copy stayed in `kept`; a move form of that time has no `day` (08 v1.4.5 S1b-12)
+    const copies = [undo, form !== null && form.kind !== 'undo' && form.day === undefined ? form : null].flatMap((f) => (f === null ? [] : [keptKey(f)]));
     return {
       counts: v.counts !== null && typeof v.counts === 'object' ? v.counts : {},
       form: form !== null && form.kind !== 'undo' ? form : null,
-      undo: v.undo ?? (form !== null && form.kind === 'undo' ? form : null),
-      kept: v.kept !== null && typeof v.kept === 'object' ? v.kept : {},
+      undo,
+      kept: v.kept !== null && typeof v.kept === 'object' ? Object.fromEntries(Object.entries(v.kept).filter(([k]) => !copies.includes(k))) : {},
     };
   } catch {
     return EMPTY_DRAFT;
