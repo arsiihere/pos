@@ -116,6 +116,34 @@ test('[08 #71; E4-6, E4-7] the checklist names what is not counted; a count on a
     await on.sizeTo(page, SIZES.tablet);
   }
   // QA P4-07: with a shift open, every button on the way to the close stands whole on a phone, and nothing scrolls sideways
+  // QA P4-08: a busy day's figures stay inside their cards (this day has sold nothing, so the sums are put in here)
+  const wideFigures = () =>
+    page.locator('.dk-kpi .money').evaluateAll((all) =>
+      all.flatMap((m) => {
+        m.textContent = 'Rs 1,234,567';
+        const words = document.createRange();
+        words.selectNodeContents(m);
+        const [r, card] = [words.getBoundingClientRect(), m.closest('.dk-kpi')!.getBoundingClientRect()];
+        return r.left < card.left + 8 || r.right > card.right - 8 ? [`figure ${Math.round(r.width)} in ${Math.round(card.width)}`] : [];
+      }),
+    );
+  // QA P4-08: the same page on an upright tablet, every tool whole
+  for (const lang of ['ur', 'en'] as const) {
+    await at('#/manager', lang);
+    await on.sizeTo(page, SIZES.portrait);
+    await expect(page.locator('.dk-tool').first()).toBeVisible();
+    const cut = await page.locator('.dk-tool').evaluateAll((all) =>
+      all.flatMap((x) => {
+        const r = x.getBoundingClientRect();
+        const inside = [...x.children].every((c) => c.getBoundingClientRect().left >= r.left && c.getBoundingClientRect().right <= r.right);
+        return inside && r.left >= 0 && r.right <= window.innerWidth ? [] : [`${x.textContent} ${Math.round(r.left)}-${Math.round(r.right)}`];
+      }),
+    );
+    expect([...cut, ...(await wideFigures())], lang).toEqual([]);
+    expect(await page.locator('.dk-page').evaluate((x) => x.scrollWidth - x.clientWidth), `sideways ${lang}`).toBeLessThanOrEqual(1);
+    await on.shot(page, `17-shift-open-manager-portrait-${lang}`);
+    await on.sizeTo(page, SIZES.tablet);
+  }
   for (const lang of ['ur', 'en'] as const)
     for (const [hash, box] of [['#/manager', '.dk-zone'], ['#/day-close', '.dk-sub']] as const) {
       await at(hash, lang);
@@ -131,7 +159,7 @@ test('[08 #71; E4-6, E4-7] the checklist names what is not counted; a count on a
         if (wide.scrollWidth > wide.clientWidth + 1) out.push(`sideways ${wide.scrollWidth - wide.clientWidth}`);
         return out;
       }, box);
-      expect(bad, `${hash} ${lang}`).toEqual([]);
+      expect([...bad, ...(await wideFigures())], `${hash} ${lang}`).toEqual([]);
       await on.shot(page, `17-shift-open${hash.replace('#/', '-')}-phone-${lang}`);
       await on.sizeTo(page, SIZES.tablet);
     }

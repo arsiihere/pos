@@ -32,3 +32,12 @@
   .dk-root.dk-mgr .dk-grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dk-root.dk-mgr .dk-grid3 { grid-template-columns: minmax(0, 1fr); }
 }
+/* 08e QA P4-08: on an upright tablet three tools in a row were wider than the page ("Shifts" with its "1 open" was cut) */
+@media (min-width: 721px) and (max-width: 1000px) {
+  .dk-root.dk-mgr .dk-grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* …and a figure had some 140 px there, as on a phone: a busy day's "Rs 1,234,567" fits */
+@media (max-width: 1000px) {
+  .dk-root.dk-mgr .dk-grid4 > .dk-kpi { padding-inline: 12px; min-width: 0; }
+  .dk-root.dk-mgr .dk-grid4 > .dk-kpi .money, .dk-root.dk-mgr .dk-grid4 > .dk-kpi .num { font-size: 21px; white-space: nowrap; }
+}
