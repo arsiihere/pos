@@ -145,6 +145,20 @@ test('[08 #71; E4-8, E4-9] after the close: the card and the line under "Day not
   await everywhere('18b-closed-sheet', '#/day-close', '[data-inventory-reminder="card"]', async (lang) => {
     await expect(line('card').getByRole('button')).toHaveText(tr(lang, 'inventory.close.action'));
   });
+  // QA P4-06: on an upright tablet the message after Print again is as wide as its words need
+  for (const lang of ['ur', 'en'] as const) {
+    await at('#/day-close', lang);
+    await on.sizeTo(page, SIZES.portrait);
+    await page.locator('[data-day-closed-view] .row .tk-btn').last().click();
+    const toast = page.locator('.toast');
+    await expect(toast).toBeVisible();
+    const box = await toast.evaluate((x) => ({ width: x.getBoundingClientRect().width, left: x.getBoundingClientRect().left, right: window.innerWidth - x.getBoundingClientRect().right, over: x.scrollWidth - x.clientWidth }));
+    expect(box.width, lang).toBeGreaterThan(240);
+    expect(Math.min(box.left, box.right), lang).toBeGreaterThanOrEqual(8);
+    expect(box.over, lang).toBeLessThanOrEqual(2);
+    await on.shot(page, `18-print-again-portrait-${lang}`);
+    await on.sizeTo(page, SIZES.tablet);
+  }
   await line('card').getByRole('button', { name: 'Close sheet' }).click();
   await page.locator('.inv__closebtn').click();
   await expect(page.locator('.inv__closed')).toBeVisible();
