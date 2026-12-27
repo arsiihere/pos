@@ -1247,6 +1247,8 @@ button.pos-chip { min-height: var(--touch-min); padding: 0 var(--space-4); }
 .pos-linkline > .pos-icon { color: var(--ink-faint); }
 .pos-linkline a { display: inline-flex; align-items: center; gap: 4px; min-height: var(--touch-min); color: var(--accent-ink, var(--chrome)); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .pos-note { margin: 0; font: 500 14px/20px var(--font-sans); color: var(--ink-muted); }
+/* 08 v1.4.6 E3-20: the only Urdu note of the recipe page; Nastaliq needs the height */
+.pos-note[data-batch-note]:lang(ur) { line-height: 2.1; }
 
 /* "used by" / "on orders" hint (tooltip trigger) */
 .pos-hint { appearance: none; display: inline-flex; align-items: center; gap: 6px; min-height: var(--touch-min); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink-muted); font: 600 14px/20px var(--font-sans); cursor: help; }

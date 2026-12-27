@@ -153,7 +153,7 @@ function itemOf(r: Reply, id: string): Item {
 }
 
 const F = (n: number): Fraction => ({ num: BigInt(n), den: 1n });
-const usageItem = (o: Partial<UsageItem> = {}): UsageItem => ({ sold: F(0), comp: F(0), void_waste: F(0), staff_meal: F(0), sold_after_count: F(0), status: 'costed', ...o });
+const usageItem = (o: Partial<UsageItem> = {}): UsageItem => ({ sold: F(0), comp: F(0), void_waste: F(0), staff_meal: F(0), sold_after_count: F(0), used_after_count: o.sold_after_count ?? F(0), used_after_open: false, status: 'costed', ...o });
 /** test 16's 08c stub: the real answer with these items / coverage */
 function stubUsage(items: Record<string, Partial<UsageItem>>, coverage_bp?: number): void {
   spy.usage = (real) => ({ ...real, items: new Map(Object.entries(items).map(([k, v]) => [k, usageItem(v)])), ...(coverage_bp === undefined ? {} : { coverage_bp }) });

@@ -140,6 +140,14 @@ export function costValue(c: TodaysCostWire | null): string {
   return fill(t('inventory.cost_per'), { money: shown, unit: t(`inventory.per.${c.display_per.unit}`) });
 }
 
+/** 08 v1.4.6 E3-16: "Rs 150/kg", what the last delivery of an item came to */
+export function lastPrice(per: TodaysCostWire['display_per']): string {
+  const minor = Number(per.minor);
+  const shown = Number.isSafeInteger(minor) ? money(minor) : `Rs ${per.minor}`;
+  const unit = unitLabel(per.unit);
+  return URDU.test(unit) ? `\u2068${shown}\u2069/${unit}` : `${shown}/${unit}`;
+}
+
 /** §9 and the shared codes: the line a refused command shows (BUSINESS_DAY_NOT_OPEN: "Start the day first", S14). */
 export function errorText(e: HubError): string {
   // a lost reply: the hub may have stored it (the retry re-sends the same command_id, §6.1); never "Not saved"

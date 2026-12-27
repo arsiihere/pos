@@ -5,7 +5,7 @@ import { fill } from '../../i18n/en';
 import { shortDate } from '../../i18n/token-label';
 import { timeText } from '../alerts/labels';
 import type { FormDay } from './draft';
-import { entryDay, isLastNight, isMove, type Advice, type Entry, type Refused } from './entry';
+import { entryDay, isLastNight, isMove, type Advice, type Advised, type Entry, type Refused } from './entry';
 import { useShell } from '../staff/shell/hooks';
 import { useCanSend } from './parts';
 import { entryParts, isolated, itemsText, itemText, qtyText } from './qty';
@@ -51,7 +51,13 @@ export function lineText(e: Pick<Entry, 'cmd' | 'items' | 'name' | 'day'>): stri
 }
 
 /** S1b-10: the advice on an entry whose day is over; `today` = the open day's date (null: none is open, `lastDay` = the last one's) */
-export function adviceText(advice: Advice, cmd: Refused['cmd'], date: string, today: string | null, lastDay: string | null, afterIfNot = false): string {
+export function adviceText(advice: Advised, cmd: Refused['cmd'], date: string, today: string | null, lastDay: string | null, afterIfNot = false): string {
+  const again = (names: readonly string[]) => fill(t(`inventory.entry.again_${names.length === 0 ? '' : 'named_'}${today === null ? 'later' : 'today'}` as MessageKey), { names: names.map(isolated).join(', ') });
+  if (advice.k === 'again') return again([]);
+  const text = countedAdvice(advice.k, cmd, date, today, lastDay, afterIfNot);
+  return advice.others.length === 0 ? text : `${text} ${again(advice.others)}`;
+}
+function countedAdvice(advice: Advice, cmd: Refused['cmd'], date: string, today: string | null, lastDay: string | null, afterIfNot: boolean): string {
   const last = isLastNight(date, today, lastDay);
   const day = shortDate(date);
   const count = last ? t('inventory.entry.last_count') : fill(t('inventory.entry.day_count'), { date: day });
@@ -66,7 +72,7 @@ export function adviceText(advice: Advice, cmd: Refused['cmd'], date: string, to
 }
 
 const figureOf = (cmd: Refused['cmd'], view: InventoryDayResponse, id: string): string | null => {
-  const raw = view.a_items.find((x) => x.stock_item_id === id);
+  const raw = [...view.a_items, ...view.other_items].find((x) => x.stock_item_id === id);
   if (raw !== undefined) return qtyText(cmd === 'receive' ? raw.received : cmd === 'transfer' ? raw.transfer_in : raw.user_waste_raw, raw.stock_unit);
   const ready = view.cooked_items.find((x) => x.stock_item_id === id);
   return cmd === 'waste' && ready !== undefined ? qtyText(ready.user_waste, ready.stock_unit) : null;
@@ -79,7 +85,7 @@ const ENTRY_OF: Partial<Record<Entry['cmd'], string>> = { receive: 'GoodsReceive
 /** S1b-8a: what the hub has of that day, for the person to look in */
 function Look({ e, view, advice }: { e: Entry; view: InventoryDayResponse; advice: string | null }) {
   const me = useShell().me?.name;
-  const names = [...view.a_items, ...view.cooked_items].map((x) => x.name);
+  const names = [...view.a_items, ...view.cooked_items, ...view.other_items].map((x) => x.name);
   const list = [...view.my_entries].reverse().filter((x) => ENTRY_OF[e.cmd] === undefined || x.type === ENTRY_OF[e.cmd]);
   const date = shortDate(entryDay(e).date);
   if (e.cmd === 'close')
@@ -183,7 +189,7 @@ export function WaitingCard({
 }
 
 /** S1b-10: "It was not saved" and what to do */
-export function RefusedCard({ r, advice, today, lastDay, loading, offset, onCount, onOk }: { r: Refused; advice: Advice; today: FormDay | null; lastDay: string | null; loading: boolean; offset: number; onCount: () => void; onOk: () => void }) {
+export function RefusedCard({ r, advice, today, lastDay, loading, offset, onCount, onOk }: { r: Refused; advice: Advised; today: FormDay | null; lastDay: string | null; loading: boolean; offset: number; onCount: () => void; onOk: () => void }) {
   const date = shortDate(r.day.date);
   return (
     <section className="inv-un is-no" role="alert" data-refused={r.command_id}>
@@ -198,12 +204,12 @@ export function RefusedCard({ r, advice, today, lastDay, loading, offset, onCoun
         )}
       </div>
       <div className="inv-un__b">
-        {!loading && advice === 'count_first' && (
+        {!loading && advice.k === 'count_first' && (
           <button type="button" className="btn btn--primary btn--lg" onClick={onCount}>
             {fill(t('inventory.entry.count_day'), { date })}
           </button>
         )}
-        <button type="button" className={`btn btn--lg${advice === 'count_first' && !loading ? '' : ' btn--primary'}`} onClick={onOk}>
+        <button type="button" className={`btn btn--lg${advice.k === 'count_first' && !loading ? '' : ' btn--primary'}`} onClick={onOk}>
           {t('inventory.entry.ok')}
         </button>
       </div>
@@ -212,7 +218,7 @@ export function RefusedCard({ r, advice, today, lastDay, loading, offset, onCoun
 }
 
 /** S1b-9: a form of another day: it is not sent */
-export function NewDayLine({ day, cmd, advice, today, onToday }: { day: FormDay; cmd: Refused['cmd']; advice: Advice | null; today: FormDay; onToday: () => void }): ReactNode {
+export function NewDayLine({ day, cmd, advice, today, onToday }: { day: FormDay; cmd: Refused['cmd']; advice: Advised | null; today: FormDay; onToday: () => void }): ReactNode {
   return (
     <div className="inv-warn inv-nd" role="status">
       <span>

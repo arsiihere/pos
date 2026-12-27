@@ -733,7 +733,7 @@ describe('[08e #40] the closed sheet (S1a-10, S1a-11)', () => {
     expect(close.calls.filter((c) => c.m === 'sheet')).toHaveLength(1);
     expect($$('[data-shared]').map((x) => x.textContent)).toEqual(['Recipes cover 94 % of sales. 95 % is needed. Add missing recipes and missing prices.']);
     expect($('[data-sheet-item="PAYE"] .inv__flag')).toBeNull();
-    expect($$('[data-sheet-item="BEEF"] .inv__reason').map((x) => x.textContent)).toEqual(['Count estimated', '≈ 100 g Beef sold after the count — recount after service next time']);
+    expect($$('[data-sheet-item="BEEF"] .inv__reason').map((x) => x.textContent)).toEqual(['Count estimated', '0.1 kg was used after the count.' /* 08 v1.4.6 E3-18 */]);
     expect($('.inv-bar__r')!.textContent).toBe('closed by Imran at 9:00 AM');
   });
 

@@ -123,6 +123,9 @@
 .inv-cr__by { order: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .inv__counted { color: var(--ink-2); font-size: 14px; }
 .inv__counted.is-open { color: var(--warn-ink); font-weight: 750; }
+.inv__only { padding: 3px 10px; border-radius: 99px; background: var(--surface-soft); color: var(--ink-2); font-size: 14px; font-weight: 650; line-height: 1.5; }
+.inv__onlywhy { grid-column: 1 / -1; }
+.inv .inv__late { margin: 6px 0; }
 .inv-cr .inp { min-height: 52px; padding-inline: 12px; }
 .inv-cr select.inp { padding-inline-end: 2px; }
 .inv-cr__u:is(span) { display: flex; align-items: center; }
@@ -172,6 +175,8 @@
 .inv-pick__l button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 6px 16px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font-size: 17px; text-align: start; }
 .inv-pick__l li:last-child button { border-bottom: 0; }
 .inv-pick__l small { color: var(--ink-2); }
+.inv-pick__g { padding: 10px 16px 6px; border-bottom: 1px solid var(--line); background: var(--surface-soft); color: var(--ink-2); font-size: 14px; font-weight: 750; }
+.inv-rr__last { grid-column: 1 / -1; margin: 2px 0 0; color: var(--ink-2); font-size: 15px; }
 /* the space above Save is where a later phase puts the bill total (T3-12) */
 .inv-ft { position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding: 12px 0 0; background: var(--surface-raised); }
 .inv-ft__b { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -188,6 +193,11 @@
 .inv__tile b { font: 800 28px/1.1 var(--font-display); color: var(--c-ink); }
 .inv__tile[data-tile="unreliable"] b { color: var(--ink-2); }
 .inv__sharedline { display: block; font-weight: 600; }
+/* E3-19 (picture 16): what is not in the calculation */
+.inv-lo { padding: 16px 20px; border: 1.5px solid var(--warn-ink); border-radius: 18px; background: var(--warn-bg); color: var(--ink); }
+.inv .inv-lo h2 { margin-bottom: 6px; color: var(--warn-ink); font: 800 19px/1.35 var(--font-display); }
+.inv-lo ul { font-weight: 700; font-size: 17px; line-height: 1.65; }
+.inv .inv-lo p { margin-top: 6px; font-size: 15px; line-height: 1.5; }
 .inv-sheet > ul { display: flex; flex-direction: column; gap: 12px; }
 .inv-sr--h { display: none; }
 li.inv-sr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface-raised); }
@@ -332,6 +342,9 @@ li.inv-sr > .inv__name { grid-column: 1 / 3; }
 .pu[lang="ur"] :is(.inv, .inv-dlg) input.inp:is([inputmode="decimal"], [inputmode="numeric"]):not(:placeholder-shown) { direction: ltr; text-align: right; }
 .pu[lang="ur"] .inv-cr__q::placeholder { unicode-bidi: plaintext; text-align: right; }
 .pu[lang="ur"] .inv :is(.inv-un h2, .inv-un p, .inv-un li, .inv-nd span) { font-family: var(--font-urdu), var(--font-sans); line-height: 2; }
+/* .inv-dlg: the same rows in the Undo correction */
+.pu[lang="ur"] :is(.inv, .inv-dlg) :is(.inv__only, .inv-pick__g, .inv-rr__last) { font-family: var(--font-urdu), var(--font-sans); line-height: 2; }
+.pu[lang="ur"] .inv .inv-lo :is(h2, li, p) { line-height: 2.05; }
 .pu[lang="ur"] .inv__etext small { margin-top: 4px; }
 .pu[lang="ur"] .inv__fig b { align-self: flex-start; unicode-bidi: plaintext; }
 .pu[lang="ur"] .inv :is(.inp, .inv-pick__in input)::placeholder { font-size: 15px; }

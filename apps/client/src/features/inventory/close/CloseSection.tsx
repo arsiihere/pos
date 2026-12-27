@@ -1,4 +1,4 @@
-import type { BranchConfig, CloseDailySheetPayload, CloseDailySheetResult, DailySheetItem, DailySheetResponse, DailySheetsResponse, InventoryDayResponse, RecordCountRequest, RecordWasteRequest } from '@pos/events';
+import type { BranchConfig, CloseDailySheetPayload, CloseDailySheetResult, DailySheetItem, DailySheetResponse, DailySheetsResponse, InventoryDayResponse, RecordCountRequest, RecordWasteRequest, UncalculatedEntry } from '@pos/events';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HubError, HubResult } from '../../../api/hub-admin';
 import { newUlid } from '../../../app/ulid';
@@ -8,7 +8,6 @@ import { shortDate } from '../../../i18n/token-label';
 import { UNRELIABLE_BELOW_BP } from '@pos/domain';
 import { timeText } from '../../alerts/labels';
 import { Ico } from '../../alerts/ui';
-import { money } from '../../staff/orders/money';
 import { useShell } from '../../staff/shell/hooks';
 import type { InventoryApi } from '../api';
 import { draftKey, loadPending, savePending } from '../draft';
@@ -17,7 +16,8 @@ import { brokenPieces, errorText, fillLine, isolated, parseQty, qtyText, readErr
 import { useStoredDraft } from '../use-stored-draft';
 import type { Outcome } from '../entry';
 import { closeApi, type CloseApi } from './api';
-import { sharedReasons, type UnreliableReason } from './reasons';
+import { actualText, leftOutText, mayBeLeftOut, numbersText, openingText, openingWhy, usedAfterWhy, valueText, varianceText, wordsOf } from './figures';
+import { rowReasons, sharedReasons, type RowReason } from './reasons';
 import { closeDraftKey, EMPTY_CLOSE_DRAFT, loadCloseDraft, saveCloseDraft, type CloseDraft, type Leftover } from './draft';
 
 // 08 v1.4 Part D §8.2 (Close, on the Inventory screen, `close-daily-sheet` holders), §6.7 – §6.9, S13, S14, S18, with
@@ -29,6 +29,7 @@ import { closeDraftKey, EMPTY_CLOSE_DRAFT, loadCloseDraft, saveCloseDraft, type 
 // G-7 / G-10: the hub's numbers are shown as sent, in the row's `stock_unit`, never summed or converted. §6 command_id
 // idempotency: one id per sent payload, kept on the device (beside the draft) until a definite answer.
 // ⚠️ 08 v1.4.4 §8.3 (08e S-1a): the design, in the Pulse staff kit (S1a-1, S1a-8 – S1a-11); requests and rules unchanged.
+// ⚠️ 08 v1.4.6 §8.5 E3-17 – E3-19: count-only items never hold the close; a range, its doubts, and what is left out.
 
 type Large = { stock_item_id: string; qty_stock_units: number; max_seen: number; retry: () => void };
 type Frac = { qty_num: number; qty_den: number };
@@ -74,36 +75,6 @@ function fracText(q: Frac, unit: string): string {
   const part = String(q.qty_num % q.qty_den).padStart(digits, '0');
   // S1a-6 shows whole stock units in kg / L; a fraction (an older draft) stays in the stock unit
   return `${Math.floor(q.qty_num / q.qty_den).toLocaleString('en-US')}.${part} ${unitName(unit)}`;
-}
-
-/** S1a-10: "+0.85 kg", "−0.3 kg", "0" */
-const signedQty = (n: number, unit: string): string => `${n > 0 ? '+' : ''}${sheetQty(n, unit)}`;
-
-/** basis points as a percent, integer arithmetic: 476 → "+4.76%", −125 → "−1.25%" */
-function pctText(bp: number): string {
-  const sign = bp > 0 ? '+' : bp < 0 ? '−' : '';
-  const a = Math.abs(bp);
-  return `${sign}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}%`;
-}
-
-/** S18: the sheet's frozen value labelled by its `unit_cost_source` ("Rs 620 at today's cost" / "at menu cost") */
-function valueText(it: DailySheetItem): string {
-  if (it.unit_cost_source === null) return t('inventory.sheet.no_cost');
-  if (it.variance_value_minor === null) return t('inventory.sheet.none');
-  const minor = Number(it.variance_value_minor);
-  const shown = Number.isSafeInteger(minor) ? money(minor) : `Rs ${it.variance_value_minor}`;
-  return fill(t(it.unit_cost_source === 'menu' ? 'inventory.sheet.at_menu_cost' : 'inventory.sheet.at_todays_cost'), { money: shown });
-}
-
-/** S1a-10: the difference in words with its value, both without a sign */
-function wordsOf(it: DailySheetItem): string {
-  if (it.variance_qty === null) return t('inventory.sheet.no_diff');
-  if (it.variance_qty === 0) return t('inventory.sheet.exact');
-  const words = fill(t(it.variance_qty > 0 ? 'inventory.sheet.more' : 'inventory.sheet.less'), { qty: sheetQty(Math.abs(it.variance_qty), it.stock_unit) });
-  if (it.unit_cost_source !== null && it.variance_value_minor === null) return words;
-  const raw = (it.variance_value_minor ?? '').replace('-', '');
-  const value = it.unit_cost_source === null ? t('inventory.sheet.value_none') : Number.isSafeInteger(Number(raw)) ? money(Number(raw)) : `Rs ${raw}`;
-  return fill(t('inventory.sheet.with_value'), { words, value });
 }
 
 /** the item names in the branch config snapshot the shell holds (01a A-3 `inventory.items[].name`): an older sheet's item */
@@ -163,11 +134,43 @@ function olderSheet(sheets: DailySheetsResponse['sheets'] | null, dayId: string)
 const lastSheets = (r: DailySheetsResponse): DailySheetsResponse['sheets'] => [...r.sheets].sort((a, b) => (a.business_date < b.business_date ? 1 : a.business_date > b.business_date ? -1 : 0)).slice(0, LIST_MAX);
 
 /** S1a-11: a reason every row carries, once, with what to do */
-function sharedText(r: UnreliableReason, coverageBp: number | null, older: boolean | null): string {
+function sharedText(r: RowReason, coverageBp: number | null, older: boolean | null): string {
   if (r === 'baseline') return t(older === null ? 'inventory.shared.baseline_unknown' : older ? 'inventory.shared.baseline_missed' : 'inventory.shared.baseline');
   if (r !== 'coverage') return t(`inventory.shared.${r}` as MessageKey);
   const need = wholePct(UNRELIABLE_BELOW_BP);
   return coverageBp === null ? fill(t('inventory.shared.coverage_unknown'), { need }) : fill(t('inventory.shared.coverage'), { pct: wholePct(coverageBp), need });
+}
+
+/** E3-19: shown before "Show all" */
+const LEFT_OUT_FIRST = 6;
+
+/** E3-19: what the recipes could not turn into items, above the rows */
+function LeftOut({ entries: given }: { entries: readonly UncalculatedEntry[] }) {
+  const [all, setAll] = useState(false);
+  // tonight's dishes, then the prepared items, then what was used after the last count (picture 16)
+  const entries = (['dish', 'prepared', 'dish_before'] as const).flatMap((k) => given.filter((u) => u.kind === k));
+  return (
+    <section className="inv-lo">
+      <h2>{t('inventory.left_out.title')}</h2>
+      <ul>
+        {(all ? entries : entries.slice(0, LEFT_OUT_FIRST)).map((u, i) => {
+          const x = leftOutText(u);
+          return (
+            <li key={i} data-left-out={u.kind}>
+              {u.kind === 'dish_before' && `${t('inventory.left_out.before')} `}
+              <bdi>{x.what}</bdi> ({x.why})
+            </li>
+          );
+        })}
+      </ul>
+      {entries.length > LEFT_OUT_FIRST && (
+        <button type="button" className="inv-link" aria-expanded={all} onClick={() => setAll((x) => !x)}>
+          {all ? t('inventory.entries.fewer') : fill(t('inventory.entries.all'), { n: String(entries.length) })}
+        </button>
+      )}
+      <p>{t('inventory.left_out.note')}</p>
+    </section>
+  );
 }
 
 /**
@@ -175,8 +178,7 @@ function sharedText(r: UnreliableReason, coverageBp: number | null, older: boole
  * ⚠️ 08 v1.4.4 S1a-10 / S1a-11: a table on a wide page and cards otherwise, the difference in words beside the flag; the
  * hub's counts on top; a reason every row carries is said once, above the rows; the other figures open under the item.
  */
-function SheetItems({ items, sum, coverageBp, older, nameOf }: { items: readonly DailySheetItem[]; sum: CloseDailySheetResult['flag_summary'] | null; coverageBp: number | null; /** an older sheet exists (null = not known) */ older: boolean | null; nameOf: (id: string) => string }) {
-  const dash = t('inventory.sheet.none');
+function SheetItems({ items, sum, coverageBp, older, leftOut, nameOf }: { items: readonly DailySheetItem[]; leftOut: readonly UncalculatedEntry[] | undefined; sum: CloseDailySheetResult['flag_summary'] | null; coverageBp: number | null; /** an older sheet exists (null = not known) */ older: boolean | null; nameOf: (id: string) => string }) {
   const shared = sharedReasons(items);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(items.slice(0, 1).map((x) => x.stock_item_id)));
   const toggle = (id: string) =>
@@ -207,6 +209,7 @@ function SheetItems({ items, sum, coverageBp, older, nameOf }: { items: readonly
           </span>
         </div>
       )}
+      {leftOut !== undefined && leftOut.length > 0 && <LeftOut entries={leftOut} />}
       <div className="inv-sheet">
         <div className="inv-sr inv-sr--h" aria-hidden="true">
           {heads.map((h) => (
@@ -217,9 +220,9 @@ function SheetItems({ items, sum, coverageBp, older, nameOf }: { items: readonly
           {items.map((it) => {
             const id = it.stock_item_id;
             const u = it.stock_unit;
-            const variance = it.variance_qty === null ? dash : it.variance_bp === null ? signedQty(it.variance_qty, u) : `${signedQty(it.variance_qty, u)} · ${pctText(it.variance_bp)}`;
-            const own = it.unreliable_reasons.filter((r) => !shared.includes(r));
-            const chip = shared.length === 0 || own.length > 0;
+            const own = rowReasons(it).filter((r) => !shared.includes(r));
+            const why = openingWhy(it);
+            const chip = shared.length === 0 || own.length > 0 || why !== null;
             const isOpen = open.has(id);
             return (
               <li key={id} className={`inv-sr${isOpen ? ' is-open' : ''}`} data-sheet-item={id}>
@@ -227,21 +230,23 @@ function SheetItems({ items, sum, coverageBp, older, nameOf }: { items: readonly
                   <span dir="auto">{nameOf(id)}</span>
                   <Ico name="down" />
                 </button>
-                <Figure cls="inv__opening is-more" label={t('inventory.sheet.opening')} value={it.opening === null ? dash : sheetQty(it.opening, u)} />
+                <Figure cls="inv__opening is-more" label={t('inventory.sheet.opening')} value={openingText(it)} />
                 <Figure cls="inv__received is-more" label={t('inventory.received')} value={sheetQty(it.received, u)} />
                 <Figure cls="inv__waste is-more" label={t('inventory.waste')} value={sheetQty(it.user_waste, u)} />
                 <Figure cls="inv__closing is-more" label={t('inventory.sheet.closing')} value={sheetQty(it.closing, u)} />
-                <Figure cls="inv__actual" label={t('inventory.sheet.actual')} value={it.actual_usage === null ? dash : sheetQty(it.actual_usage, u)} />
+                <Figure cls="inv__actual" label={t('inventory.sheet.actual')} value={actualText(it)} />
                 <Figure cls="inv__theoretical" label={t('inventory.sheet.theoretical')} value={sheetQty(it.theoretical_usage, u)} />
                 <div className="inv-sr__r">
                   {chip && <span className={`st inv__flag c-${FLAG_TONE[it.flag]}`}>{t(`inventory.sheet.flag.${it.flag}`)}</span>}
                   <span className="inv-sr__w">
                     <b className={`inv__words is-${it.flag}`}>{wordsOf(it).split(/(Rs [\d,.]+)/).map((x, i) => (i % 2 === 1 ? <span key={i} className="inv__rs">{x}</span> : x))}</b>
+                    {why !== null && <small className="inv__reason">{why}</small>}
                     {own.map((r) => (
                       <small key={r} className="inv__reason">
-                        {r === 'sales_after_count' ? fillLine(t('inventory.why.sales_after_count'), { qty: qtyText(it.sold_after_count_qty, u), name: nameOf(id) }) : t(`inventory.why.${r}` as MessageKey)}
+                        {r === 'sales_after_count' ? usedAfterWhy(it) : t(`inventory.why.${r}` as MessageKey)}
                       </small>
                     ))}
+                    {leftOut !== undefined && leftOut.length > 0 && mayBeLeftOut(it) && <small className="inv__reason inv__maybe">{t('inventory.left_out.maybe')}</small>}
                   </span>
                 </div>
                 <div className="inv__figs inv-sr__d" hidden={!isOpen}>
@@ -250,8 +255,8 @@ function SheetItems({ items, sum, coverageBp, older, nameOf }: { items: readonly
                   <Figure cls="inv__voidwaste" label={t('inventory.sheet.void_waste')} value={sheetQty(it.void_waste, u)} />
                   <Figure cls="inv__staffmeal" label={t('inventory.sheet.staff_meal')} value={sheetQty(it.staff_meal, u)} />
                   <Figure cls="inv__transfer" label={t('inventory.transfer_in')} value={sheetQty(it.transfer_in, u)} />
-                  <Figure cls="inv__variance" label={t('inventory.sheet.variance')} value={variance} />
-                  <Figure cls="inv__vflag" label={t('inventory.sheet.numbers')} value={it.variance_flag === null ? t('inventory.sheet.no_flag') : t(`inventory.sheet.flag.${it.variance_flag}`)} />
+                  <Figure cls="inv__variance" label={t('inventory.sheet.variance')} value={varianceText(it)} />
+                  <Figure cls="inv__vflag" label={t('inventory.sheet.numbers')} value={numbersText(it)} />
                   <span className="inv__value">
                     <b dir="ltr">{valueText(it)}</b>
                   </span>
@@ -269,7 +274,7 @@ function SheetItems({ items, sum, coverageBp, older, nameOf }: { items: readonly
 }
 
 /** S1a-15 D-4: no day to show: nothing to close or count, only the past sheets */
-const NO_DAY: InventoryDayResponse = { business_day_id: '', business_date: '', day_state: 'closed', sheet: null, closable_day: null, required_frozen: false, no_longer_tracked: [], a_items: [], cooked_items: [], ignored_ticked: [], dropped: 0, my_entries: [] };
+const NO_DAY: InventoryDayResponse = { business_day_id: '', business_date: '', day_state: 'closed', sheet: null, closable_day: null, required_frozen: false, no_longer_tracked: [], a_items: [], cooked_items: [], other_items: [], next_day_open: false, dropped: 0, my_entries: [] };
 
 /**
  * `onOpenDay`: the Inventory screen shows another day by its id (G-18 (a): last night's day, `closable_day`), so the
@@ -454,7 +459,10 @@ export function CloseSection({
   // §8.2: a closed day without a sheet (Dp-7: an out-of-date day is not closed again in the pilot)
   const closable = canClose && v.day_state === 'closed' && v.sheet === null && result === null;
   const everyItem = [...v.a_items, ...v.cooked_items];
-  const missing = everyItem.filter((x) => x.count === null || x.count.qty_stock_units === null).map((x) => x.stock_item_id);
+  const uncounted = (x: (typeof everyItem)[number]) => x.count === null || x.count.qty_stock_units === null;
+  // E3-17: a count-only item is in N of M, and never holds the close
+  const notNeeded = v.cooked_items.filter((x) => x.count_only !== null && uncounted(x));
+  const missing = everyItem.filter((x) => uncounted(x) && !notNeeded.some((n) => n === x)).map((x) => x.stock_item_id);
   const after = everyItem.filter((x) => x.moves_after_count).map((x) => x.stock_item_id);
   // Dp-4: a cooked item cannot be confirmed — "Close without a recount" only when a raw (A-) item is among them
   const isRaw = (id: string) => v.a_items.some((a) => a.stock_item_id === id);
@@ -707,14 +715,14 @@ export function CloseSection({
     </section>
   );
 
-  const counted = everyItem.length - missing.length;
+  const counted = everyItem.length - missing.length - notNeeded.length;
   const thrown = canLeftover ? v.cooked_items.filter((c) => c.count !== null && c.count.qty_stock_units !== null) : [];
   const closeView = (
     <Page
       title={fill(t('inventory.close.page'), { date: day })}
       onBack={onHome}
       busy={busy}
-      right={<span className={`inv-pill inv__progress${missing.length === 0 ? ' is-all' : ''}`}>{fill(t('inventory.counted_of'), { n: String(counted), m: String(everyItem.length) })}</span>}
+      right={<span className={`inv-pill inv__progress${counted === everyItem.length ? ' is-all' : ''}`}>{fill(t('inventory.counted_of'), { n: String(counted), m: String(everyItem.length) })}</span>}
     >
       <div className="inv-pg">
         <div className="inv-col">
@@ -726,6 +734,19 @@ export function CloseSection({
               </div>
               {onCount !== null && (
                 <button type="button" className="inv-sbtn inv__countmissing" disabled={busy} onClick={() => onCount(missing[0]!)}>
+                  {t('inventory.close.count')}
+                </button>
+              )}
+            </div>
+          )}
+          {notNeeded.length > 0 && (
+            <div className="inv-warn inv__notneeded">
+              <div>
+                <b>{fill(t('inventory.close.not_needed'), { names: notNeeded.map((x) => isolated(x.name)).join(', ') })}</b>
+                <p>{t(notNeeded.length === 1 ? `inventory.close.not_needed.${notNeeded[0]!.count_only!}` : 'inventory.close.not_needed.many')}</p>
+              </div>
+              {onCount !== null && (
+                <button type="button" className="inv-sbtn" disabled={busy} onClick={() => onCount(notNeeded[0]!.stock_item_id)}>
                   {t('inventory.close.count')}
                 </button>
               )}
@@ -786,7 +807,7 @@ export function CloseSection({
   const sheetView = result !== null && (
     <Page title={fill(t('inventory.sheets.page'), { date: day })} onBack={onHome} className="inv__closed" right={<span>{closedBy === null ? t('inventory.close.closed') : headName(closedBy)}</span>}>
       <div className="inv-pg inv-pg--one">
-        <SheetItems items={result.items} sum={result.flag_summary} coverageBp={closedBy === null ? null : closedBy.sheet.coverage_bp} older={olderSheet(closedList, result.business_day_id)} nameOf={nameOf} />
+        <SheetItems items={result.items} leftOut={result.uncalculated} sum={result.flag_summary} coverageBp={closedBy === null ? null : closedBy.sheet.coverage_bp} older={olderSheet(closedList, result.business_day_id)} nameOf={nameOf} />
       </div>
     </Page>
   );
@@ -832,7 +853,7 @@ export function CloseSection({
       right={<span className="inv__sheetday">{headName(detail)}</span>}
     >
       <div className="inv-pg inv-pg--one">
-        <SheetItems items={detail.sheet.items} sum={list.status === 'ready' ? (list.sheets.find((x) => x.business_day_id === detail.sheet.business_day_id)?.flag_summary ?? null) : null} coverageBp={detail.sheet.coverage_bp} older={olderSheet(list.status === 'ready' ? list.sheets : null, detail.sheet.business_day_id)} nameOf={nameOf} />
+        <SheetItems items={detail.sheet.items} leftOut={detail.sheet.uncalculated} sum={list.status === 'ready' ? (list.sheets.find((x) => x.business_day_id === detail.sheet.business_day_id)?.flag_summary ?? null) : null} coverageBp={detail.sheet.coverage_bp} older={olderSheet(list.status === 'ready' ? list.sheets : null, detail.sheet.business_day_id)} nameOf={nameOf} />
       </div>
     </Page>
   );
