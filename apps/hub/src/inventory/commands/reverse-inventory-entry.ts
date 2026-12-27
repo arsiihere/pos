@@ -20,12 +20,12 @@
 // The applies are h1's (Dp-2, two applies): the reversal marks the lines reversed and recomputes each reversed item;
 // the replacement inserts its lines with the reversed event's `order_seq` and recomputes each of its items.
 //
-// Handler statements (metered, reverse.int.test.ts): 2 fixed (lookup, sheets) + 2 per affected item (reversed ∪
+// Handler statements (metered, reverse.int.test.ts): 3 fixed (lookup, sheets, ⚠️ 08 v1.4.6 the cost histories) + 2 per affected item (reversed ∪
 // replacement items): a replacement item's two reads serve its guard and its result; a reversed item that the
 // replacement does not name reads its history for the result's todays_cost (Dp-13: counted). The result's todays_cost
 // is `foldItemCost` over those steps plus the replacement's own (at the reversed event's `order_seq`, after every stored
 // seq) — what h1's recompute stores — read through `todaysCostFromRow` (no read after the append).
-import { DomainError, foldItemCost, type ItemFoldState, type ItemStep, type Unit } from '@pos/domain';
+import { DomainError, foldItemCost, type ItemFoldState, type ItemStep } from '@pos/domain';
 import {
   draftOf,
   GoodsReceived,
@@ -40,17 +40,16 @@ import {
   type StockTransferReceivedPayload,
   type WasteRecordedPayload,
 } from '@pos/events';
-import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { guardLargeQuantity, narrowStockUnit, todaysCostFromRow, toTodaysCostWire, type CostAt, type ItemCostRow } from '../cost.js';
 import { checkLineItem, checkPieceCount, requireInventory, type InventoryContext, type TrackedItem } from '../items.js';
+import { costHistories, itemSteps, moveStep, type MoveKind } from '../item-steps.js';
 import { costAt, lineQty, moveEnvelope, type LineQty } from './receive-goods.js';
 
 type ReversibleType = 'GoodsReceived' | 'StockTransferReceived' | 'WasteRecorded';
-type MoveKind = 'received' | 'transfer_in' | 'waste_raw' | 'waste_cooked';
 
 /** The reversed event's lines (§6.5 "read the event's lines from inventory_moves"), with its type, stream and label. */
 const ENTRY = `SELECT m.line_no, m.stock_item_id, m.actor_id, m.reversed, m.business_day_id, m.day_seq, m.order_seq,
@@ -60,22 +59,6 @@ const ENTRY = `SELECT m.line_no, m.stock_item_id, m.actor_id, m.reversed, m.busi
 
 /** S19 day rule: a sheet on that day (`own`) or on a later one (by `day_seq`). One row. */
 const SHEETS = `SELECT COALESCE(MAX(business_day_id = ?), 0) AS own, COUNT(*) AS n FROM daily_sheets WHERE day_seq >= ?`;
-
-// AD (h5 review): the two step reads below and `storedSteps` MIRROR h1's recompute reader in
-// apps/hub/src/inventory/projections/inventory.ts — ITEM_MOVES (:147), ITEM_COUNTS with IN_COOKED_SET (:118, :150),
-// moveStep (:178) and recompute's row → step mapping (:275–316). h1 keeps them inside its module (not exported) and
-// h5 may not edit that file, so they are not shared; the one difference is `event_id <> ?` (the lines about to be
-// reversed are not marked yet). A change to h1's reader must be made here too.
-
-/** v0.4 n-6: an item's moves as the fold reads them, the lines being reversed left out (they are not marked yet). */
-const ITEM_MOVES = `SELECT move, stock_unit, qty_stock_units, price_total_minor, day_seq, order_seq, seq, line_no
-  FROM inventory_moves WHERE stock_item_id = ? AND reversed = 0 AND event_id <> ?`;
-
-/** v0.4 n-6: an item's count history; cooked = in that day's frozen cooked set (S2 / N-2), as the projection folds it. */
-const ITEM_COUNTS = `SELECT h.day_seq, h.stock_unit, h.qty_stock_units, h.seq,
-       EXISTS (SELECT 1 FROM inventory_day_sets d, json_each(d.cooked_item_ids) j
-                WHERE d.business_day_id = h.business_day_id AND j.value = h.stock_item_id) AS cooked
-  FROM inventory_count_history h WHERE h.stock_item_id = ?`;
 
 /** A replacement step is ordered after every stored one with its own seq (minted at append); same order_seq. */
 const AFTER_ALL = Number.MAX_SAFE_INTEGER;
@@ -118,40 +101,6 @@ function isReversible(t: string): t is ReversibleType {
   return t === 'GoodsReceived' || t === 'StockTransferReceived' || t === 'WasteRecorded';
 }
 
-/** v0.4 n-6: the item's stored steps without the reversed event's lines (any order; the fold sorts). 2 statements. */
-function storedSteps(db: Database.Database, stock_item_id: string, reversedEventId: string): ItemStep[] {
-  const moves = db.prepare(ITEM_MOVES).all(stock_item_id, reversedEventId) as Array<{
-    move: MoveKind;
-    stock_unit: Unit;
-    qty_stock_units: number;
-    price_total_minor: number | bigint | null;
-    day_seq: number;
-    order_seq: number;
-    seq: number;
-    line_no: number;
-  }>;
-  const counts = db.prepare(ITEM_COUNTS).all(stock_item_id) as Array<{ day_seq: number; stock_unit: Unit; qty_stock_units: number | null; seq: number; cooked: number }>;
-  return [
-    ...moves.map((m): ItemStep => {
-      const at = { order_seq: m.order_seq, seq: m.seq, line_no: m.line_no, day_seq: m.day_seq, stock_unit: m.stock_unit };
-      if (m.move === 'waste_cooked') return { kind: 'cooked_waste', ...at, qty: m.qty_stock_units };
-      const qty_signed = m.move === 'waste_raw' ? -m.qty_stock_units : m.qty_stock_units;
-      return { kind: 'move', ...at, qty_signed, price_total_minor: m.price_total_minor === null ? null : String(m.price_total_minor) };
-    }),
-    ...counts.map(
-      (c): ItemStep => ({
-        kind: c.cooked === 1 ? 'cooked_count' : 'raw_count',
-        order_seq: c.seq,
-        seq: c.seq,
-        line_no: 0,
-        day_seq: c.day_seq,
-        stock_unit: c.stock_unit,
-        qty: c.qty_stock_units,
-      }),
-    ),
-  ];
-}
-
 /** The read fields of a fold state (`ItemCostRow`): what the guard and todaysCost read. */
 function costRowOf(s: ItemFoldState): ItemCostRow {
   return { avg_micro: s.avg_micro, max_seen: s.max_seen, stock_unit: s.stock_unit };
@@ -163,14 +112,12 @@ function wrongShape(type: ReversibleType): DomainError {
 
 /** A replacement line's step at the reversed event's place. */
 function placedStep(place: Place, tracked: TrackedItem, line_no: number, move: MoveKind, qty: number, price: string | null): ItemStep {
-  const at = { order_seq: place.order_seq, seq: AFTER_ALL, line_no, day_seq: place.day_seq, stock_unit: tracked.stock_unit };
-  if (move === 'waste_cooked') return { kind: 'cooked_waste', ...at, qty };
-  return { kind: 'move', ...at, qty_signed: move === 'waste_raw' ? -qty : qty, price_total_minor: price };
+  return moveStep(move, qty, price, { order_seq: place.order_seq, seq: AFTER_ALL, line_no, day_seq: place.day_seq, stock_unit: tracked.stock_unit });
 }
 
 /**
  * S19 `replacement`: the reversed type's command checks (S2 → S3 / S4 → guard, h2 / h3 helpers) and its event, on the
- * reversed event's day. `steps` = the item's stored steps without the reversed lines (read once per item, 2 statements).
+ * reversed event's day. `fold` = the item's fold without the reversed lines (its steps read once per item, 2 statements).
  */
 function replacementOf(
   ctx: CommandCtx,
@@ -178,12 +125,12 @@ function replacementOf(
   type: ReversibleType,
   r: InventoryReplacement,
   place: Place,
-  steps: (stock_item_id: string) => ItemStep[],
+  fold: (stock_item_id: string) => ItemFoldState,
   at: CostAt,
 ): Replacement {
   const day = { business_day_id: place.business_day_id, business_date: place.business_date, replaces_event_id: place.event_id };
   const guard = (stock_item_id: string, q: LineQty, tracked: TrackedItem, confirm_large: boolean | undefined): ItemCostRow => {
-    const row = costRowOf(foldItemCost(steps(stock_item_id)));
+    const row = costRowOf(fold(stock_item_id));
     guardLargeQuantity({ stock_item_id, qty_stock_units: q.qty_stock_units, confirm_large }, row, tracked.stock_unit);
     return row;
   };
@@ -311,11 +258,14 @@ function reverseEntry(ctx: CommandCtx, p: ReverseInventoryEntryPayload): { event
   const steps = (id: string): ItemStep[] => {
     let s = stored.get(id);
     if (s === undefined) {
-      s = storedSteps(db, id, p.event_id);
+      s = itemSteps(db, id, p.event_id);
       stored.set(id, s);
     }
     return s;
   };
+  // E3-14: where each item's average starts, from the same read as the projection's recompute (1)
+  const histories = costHistories(db);
+  const fold = (id: string, added: readonly ItemStep[] = []): ItemFoldState => foldItemCost([...steps(id), ...added], histories.of(id));
   const place: Place = {
     event_id: p.event_id,
     business_day_id: first.business_day_id,
@@ -324,7 +274,7 @@ function reverseEntry(ctx: CommandCtx, p: ReverseInventoryEntryPayload): { event
     order_seq: Math.min(...lines.map((l) => l.order_seq)), // as h1's replacement insert: MIN(order_seq) of the lines
   };
   const at = costAt(ctx);
-  const replacement = p.replacement === undefined ? undefined : replacementOf(ctx, inv, type, p.replacement, place, steps, at);
+  const replacement = p.replacement === undefined ? undefined : replacementOf(ctx, inv, type, p.replacement, place, fold, at);
 
   const reversal = draftOf(InventoryEntryReversed, {
     stream_type: 'inventory',
@@ -337,7 +287,7 @@ function reverseEntry(ctx: CommandCtx, p: ReverseInventoryEntryPayload): { event
   const affected = [...new Set([...lines.map((l) => l.stock_item_id), ...(replacement?.lines.map((l) => l.stock_item_id) ?? [])])];
   const items = affected.map((stock_item_id) => {
     const added = replacement?.lines.filter((l) => l.stock_item_id === stock_item_id).map((l) => l.step) ?? [];
-    const after = foldItemCost([...steps(stock_item_id), ...added]);
+    const after = fold(stock_item_id, added);
     const unit = narrowStockUnit(inv.inputs.items.get(stock_item_id)?.stock_unit ?? '');
     if (unit === null) return { stock_item_id, todays_cost: null };
     return { stock_item_id, todays_cost: toTodaysCostWire(todaysCostFromRow(inv.inputs, stock_item_id, costRowOf(after), at), unit) };

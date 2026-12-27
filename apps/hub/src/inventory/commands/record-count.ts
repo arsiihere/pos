@@ -5,7 +5,7 @@ import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { guardLargeQuantity, type ItemCostRow } from '../cost.js';
-import { checkLineItem, requiredSetNow, requireInventory, resolveLineUnit, type TrackedItem } from '../items.js';
+import { checkLineItem, cookedReachNow, requiredSetNow, requireInventory, resolveLineUnit, type TrackedItem } from '../items.js';
 
 // 08 v1.4 Part D §6.4 RecordCount (`count-inventory`, device, not queueable), S9, S14, S19, v0.4 N-2, with the v1.0.1
 // patch: Dp-7 (a sheeted day → `409 has_sheet` for everyone: no manager recount, no `out_of_date` in the pilot), Dp-10
@@ -132,6 +132,7 @@ function recordCount(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
   const counted = new Set(ctx.tx.db.prepare(COUNTED).pluck().all(day.business_day_id, ids) as string[]);
   const occurred_at = ctx.clock.branchNow();
   const events: EventDraft[] = lines.map((l, i) => {
+    const prepared = inv.sets.cooked.get(l.stock_item_id);
     const payload: CountRecordedPayload = {
       business_day_id: day.business_day_id,
       business_date: day.business_date,
@@ -142,7 +143,9 @@ function recordCount(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
       qty_stock_units: l.qty_stock_units,
       is_estimated: l.is_estimated,
       ...(l.confirm_large === undefined ? {} : { confirm_large: l.confirm_large }),
-      ...(i === 0 && !frozen ? { required_set: requiredSetNow(inv.sets) } : {}),
+      ...(i === 0 && !frozen ? { required_set: { ...requiredSetNow(inv.sets), cooked_reach: cookedReachNow(inv.sets) } } : {}),
+      // ⚠️ 08 v1.4.6 E3-3: what a prepared item touches at this count (null = count-only)
+      ...(prepared === undefined ? {} : { reach: prepared.reach }),
     };
     return {
       stream_type: 'inventory',
