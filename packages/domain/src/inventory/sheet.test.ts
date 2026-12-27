@@ -9,7 +9,7 @@ import { computeSheet, flagOf, flagSummary, sheetPeriod, varianceFlag, type Shee
 
 const fr = (num: bigint, den = 1n): Fraction => ({ num, den });
 const Z = fr(0n);
-const usage = (u: Partial<UsageFigures>): UsageFigures => ({ sold: Z, comp: Z, void_waste: Z, staff_meal: Z, sold_after_count: Z, status: 'costed', ...u });
+const usage = (u: Partial<UsageFigures>): UsageFigures => ({ sold: Z, comp: Z, void_waste: Z, staff_meal: Z, sold_after_count: Z, used_after_count: Z, used_after_open: false, status: 'costed', ...u });
 
 // per 1 unit of the cooked item: PAYE-COOKED (piece) = paye 125 g + ghee 10/3 g; biryani (plate) = rice 150 g + ghee 5/3 g
 const RECIPES: Record<string, Record<string, Fraction>> = {
@@ -106,6 +106,7 @@ describe('[08d §10.1] daily sheet formulas (packages/domain/src/inventory/sheet
       variance_flag: 'ok',
       flag: 'ok',
       unreliable_reasons: [],
+      used_after_count_qty: 0,
     });
     // ghee from both cooked items: 14 × 10/3 + 4 × 5/3 = 160/3 = 53.3 → 53 once (rounded per cooked item: 47 + 7 = 54);
     // cooked waste: 1 biryani × 5/3 = 1.67 → 2; Staff meal (voided) 20 is usage
@@ -219,9 +220,9 @@ describe('[08d §10.1] daily sheet formulas (packages/domain/src/inventory/sheet
     expect(reasonsOf(beef({}, { raw_count: { qty: 4_600, is_estimated: true } })).beef).toEqual(['estimated']);
     expect(reasonsOf(beef({ usage: new Map([['beef', usage({ sold: fr(10_000n), status: 'partial' })]]) })).beef).toEqual(['usage_partial']);
     expect(reasonsOf(beef({}, { moves_after_count: true })).beef).toEqual(['moves_after_count']);
-    const sac = item(computeSheet(beef({ usage: new Map([['beef', usage({ sold: fr(10_000n), sold_after_count: fr(1_200n) })]]) })).items, 'beef');
+    const sac = item(computeSheet(beef({ usage: new Map([['beef', usage({ sold: fr(10_000n), sold_after_count: fr(1_200n), used_after_count: fr(1_200n) })]]) })).items, 'beef');
     expect(sac).toMatchObject({ sold_after_count_qty: 1_200, variance_flag: 'over', flag: 'unreliable', unreliable_reasons: ['sales_after_count'] });
-    expect(item(computeSheet(beef({ usage: new Map([['beef', usage({ sold: fr(10_000n), sold_after_count: fr(1n, 3n) })]]) })).items, 'beef')).toMatchObject({
+    expect(item(computeSheet(beef({ usage: new Map([['beef', usage({ sold: fr(10_000n), sold_after_count: fr(1n, 3n), used_after_count: fr(1n, 3n) })]]) })).items, 'beef')).toMatchObject({
       sold_after_count_qty: 0,
       unreliable_reasons: ['sales_after_count'],
     });
@@ -229,7 +230,7 @@ describe('[08d §10.1] daily sheet formulas (packages/domain/src/inventory/sheet
     const all = item(
       computeSheet(
         beef(
-          { previous_sheet: null, coverage_bp: 9_000, usage: new Map([['beef', usage({ sold: fr(10_000n), sold_after_count: fr(5n), status: 'partial' })]]) },
+          { previous_sheet: null, coverage_bp: 9_000, usage: new Map([['beef', usage({ sold: fr(10_000n), sold_after_count: fr(5n), used_after_count: fr(5n), status: 'partial' })]]) },
           { unit_cost_micro: null, unit_cost_source: null, raw_count: { qty: 4_600, is_estimated: true }, moves_after_count: true },
         ),
       ).items,
@@ -349,5 +350,76 @@ describe('[08d §10.1] daily sheet formulas (packages/domain/src/inventory/sheet
     expect(item(flagged.items, 'rice')).toMatchObject({ opening: null, actual_usage: null, unreliable_reasons: ['baseline'] });
     expect(item(flagged.items, 'paye').opening).toBe(500);
     expect(computeSheet(base()).items.map((i) => i.stock_unit)).toEqual(['g', 'g', 'g']);
+  });
+});
+
+// ⚠️ 08 v1.4.6 E3-5, E3-6, E3-8 – E3-10 (pure): tests 53, 54, 56, 57.
+describe('[08 E3-9] the opening is a range', () => {
+  /** last night: 20 kg counted, `used` g of it used after the count; today: 10 kg sold, `closing` counted; Rs 700 a kg */
+  const night = (prev: Partial<NonNullable<SheetInputs['previous_sheet']>['items'][number]>, closing: number, o: Partial<SheetInputs['a_items'][number]> = {}, sold = 10_000n) =>
+    item(
+      computeSheet(
+        beef(
+          { previous_sheet: { business_day_id: 'bd-1', items: [{ stock_item_id: 'beef', stock_unit: 'g', closing: 20_000, ...prev }] }, usage: new Map([['beef', usage({ sold: fr(sold) })]]) },
+          { received: 0, unit_cost_micro: '70000000', raw_count: { qty: closing, is_estimated: false }, ...o },
+        ),
+      ).items,
+      'beef',
+    );
+
+  it('[08 #54] 5 kg used after the count, nothing missing: 0 to 5 kg, unreliable; the row is worked out from the low end', () => {
+    const r = night({ used_after_qty: 5_000 }, 5_000);
+    expect(r).toMatchObject({ opening: 15_000, actual_usage: 10_000, variance_qty: 0, variance_flag: 'ok', opening_used_after_qty: 5_000, opening_doubt: ['used_after_count'], flag: 'unreliable', unreliable_reasons: [] });
+    expect(r.high).toEqual({ opening: 20_000, actual_usage: 15_000, variance_qty: 5_000, variance_bp: 5_000, variance_value_minor: '350000', variance_flag: 'over' });
+    expect(r).not.toHaveProperty('opening_open');
+  });
+
+  it('[08 #54] a real loss of 10 kg stays `over` with its low figure; both ends below the limits → ok; no cost → unreliable', () => {
+    expect(night({ used_after_qty: 1_000, closing: 25_000 }, 4_000)).toMatchObject({ variance_qty: 10_000, variance_flag: 'over', flag: 'over', high: { variance_qty: 11_000, variance_flag: 'over' } });
+    expect(night({ used_after_qty: 1_000, closing: 25_000 }, 4_000)).not.toHaveProperty('opening_doubt');
+    expect(night({ used_after_qty: 200 }, 9_800)).toMatchObject({ variance_qty: 0, flag: 'ok', high: { variance_qty: 200, variance_flag: 'ok' } });
+    expect(night({ used_after_qty: 200 }, 9_800, { unit_cost_micro: null, unit_cost_source: null })).toMatchObject({ variance_flag: null, opening_doubt: ['used_after_count'], flag: 'unreliable', unreliable_reasons: ['no_cost'] });
+  });
+
+  it('[08 #54] the low end is never below 0', () => {
+    expect(night({ used_after_qty: 25_000 }, 0, {}, 0n)).toMatchObject({ opening: 0, actual_usage: 0, high: { opening: 20_000, variance_qty: 20_000 } });
+  });
+
+  it('[08 #54] open: more was used than is known → a doubt even with equal ends, with and without a quantity', () => {
+    expect(night({ open: true }, 10_000)).toMatchObject({ opening: 20_000, opening_open: true, opening_doubt: ['used_after_count'], flag: 'unreliable' });
+    expect(night({ open: true }, 10_000)).not.toHaveProperty('high');
+    expect(night({ open: true, used_after_qty: 100 }, 9_900)).toMatchObject({ opening: 19_900, opening_used_after_qty: 100, opening_open: true, opening_doubt: ['used_after_count'] });
+  });
+
+  it('[08 #56] last night estimated, or incomplete: figures kept, unreliable; all three in their order', () => {
+    expect(night({ estimated: true }, 0)).toMatchObject({ variance_qty: 10_000, variance_flag: 'over', opening_doubt: ['estimated'], flag: 'unreliable', unreliable_reasons: [] });
+    expect(night({ incomplete: true }, 10_000)).toMatchObject({ variance_qty: 0, opening_doubt: ['incomplete_closing'], flag: 'unreliable' });
+    expect(night({ estimated: true, incomplete: true, used_after_qty: 5_000 }, 5_000).opening_doubt).toEqual(['estimated', 'used_after_count', 'incomplete_closing']);
+  });
+
+  it('[08 #53] other prepared items than last night → no opening, no doubt, the cause; no cause when there was no opening anyway', () => {
+    const r = night({ used_after_qty: 5_000, estimated: true }, 5_000, { link_changed: true });
+    expect(r).toMatchObject({ opening: null, variance_qty: null, flag: 'unreliable', unreliable_reasons: ['baseline'], baseline_cause: 'link_changed' });
+    for (const k of ['high', 'opening_doubt', 'opening_used_after_qty']) expect(r).not.toHaveProperty(k);
+    expect(item(computeSheet(beef({ previous_sheet: null }, { link_changed: true })).items, 'beef')).not.toHaveProperty('baseline_cause');
+    expect(night({}, 5_000, { link_changed: true, unit_changed: true })).not.toHaveProperty('baseline_cause');
+  });
+
+  it('[08 #57] a late count is an estimate; `late_count` only when nobody ticked Estimated', () => {
+    expect(night({}, 10_000, { late_count: true })).toMatchObject({ unreliable_reasons: ['estimated'], late_count: true });
+    const ticked = night({}, 10_000, { late_count: true, raw_count: { qty: 10_000, is_estimated: true } });
+    expect(ticked.unreliable_reasons).toEqual(['estimated']);
+    expect(ticked).not.toHaveProperty('late_count');
+  });
+
+  it('[08 #54] today: anything used after the count, or an unknown quantity, is `sales_after_count`; the quantity is stored', () => {
+    const of = (u: Partial<UsageFigures>) => item(computeSheet(beef({ usage: new Map([['beef', usage({ sold: fr(10_000n), ...u })]]) })).items, 'beef');
+    expect(of({ staff_meal: fr(500n), used_after_count: fr(500n) })).toMatchObject({ used_after_count_qty: 500, sold_after_count_qty: 0, unreliable_reasons: ['sales_after_count'] });
+    expect(of({ used_after_open: true })).toMatchObject({ used_after_count_qty: 0, used_after_open: true, unreliable_reasons: ['sales_after_count'] });
+  });
+
+  it('[08 #52] a prepared item that stopped being linked marks what it touched as stored; `all` marks every item', () => {
+    expect(reasonsOf(base({ excluded_reaches: [{ usage: ['paye'], partial: ['ghee'] }] }))).toEqual({ paye: ['cooked_excluded'], ghee: ['cooked_excluded'], rice: [] });
+    expect(reasonsOf(base({ excluded_reaches: [{ usage: [], partial: [], all: true }] })).rice).toEqual(['cooked_excluded']);
   });
 });

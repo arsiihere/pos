@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
-import { InventoryBusinessDate, InventoryId, MAX_QTY, QTY_DEN_MAX, RequiredSet, StockUnit } from './parts.js';
+import { InventoryBusinessDate, CookedReach, InventoryId, MAX_QTY, QTY_DEN_MAX, Reach, RequiredSet, StockUnit } from './parts.js';
 
 // 08 v1.4 Part D §5.3, S9: stream 'inventory', stream_id "sheet:<business_day_id>". One closing count per
 // (business day, item); a later one supersedes (by seq). null = not counted; an explicit 0 is zero. One total from
@@ -25,7 +25,8 @@ export const CountRecordedPayload = z
     qty_stock_units: z.number().int().min(0).max(MAX_QTY).nullable(),
     is_estimated: z.boolean(),
     confirm_large: z.boolean().optional(),
-    required_set: RequiredSet.optional(),
+    required_set: RequiredSet.extend({ cooked_reach: CookedReach.optional() }).strict().optional(), // ⚠️ 08 v1.4.6 E3-3: + cooked_reach
+    reach: Reach.nullable().optional(), // ⚠️ 08 v1.4.6 E3-3: a prepared item's count; null = count-only; absent = not known
   })
   .strict();
 export type CountRecordedPayload = z.infer<typeof CountRecordedPayload>;
