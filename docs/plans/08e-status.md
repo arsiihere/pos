@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: LEAD BUILDING. Phase 3 (S-2, S-3, S-9).** The owner approved pictures 12 to 16 on 2026-12-27 (`docs/design/08e/phase-3/`); a design change after this is a new decision, not a bug. The fixer and QA wait. Phases 1 and 2 are DONE and on `main`.
+**State: READY FOR QA. Phase 3 (S-2, S-3, S-9), commit `0340d70ef`.** The fixer is now the only writer of code on this lane: kit first (`08e-prompt-fixer.md` step 1), then KIT READY; QA starts after it (`08e-prompt-qa.md`). The owner approved pictures 12 to 16 on 2026-12-27 (`docs/design/08e/phase-3/`); a design change after this is a new decision, not a bug. Phases 1 and 2 are DONE and on `main`.
 
 | Phase | State |
 |---|---|
@@ -19,7 +19,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-3/` |
 | 2 | Built with TDD | done: tests #51 – #64 | hub `any-item.int.test.ts`, `usage.int.test.ts`; domain `sheet.test.ts`; client `AnyItem.test.tsx`; browser `e2e/08-inventory-b.spec.ts`, `owner-audit/batch-note.spec.ts` (three sizes, en and ur) |
 | 2a | Code read by a fresh agent | 0 BLOCKER, 0 MAJOR, 4 MINOR | fixed: `late_count` beside a ticked prepared count, "0 was used", #53's wording; left: a dish of unknown quantity sold after the count is not named the next day (no route makes one) |
-| 3 | CI green | see the tested commit | |
+| 3 | CI green | done | `0340d70ef`: `gate` run 52102567487, `lane-e2e` run 52102567482 |
 | 4 | Chrome QA clean | open | |
 | 5 | Lead review | open | |
 | 6 | Merged to `main` | open | |
