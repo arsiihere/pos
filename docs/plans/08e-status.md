@@ -21,7 +21,7 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | 2 | Built with TDD | done: tests #66 – #71 | hub `reminder.int.test.ts`; cloud `branch-settings-engine.int.test.ts`; client `reminder.test.tsx`, `BranchSettings.test.tsx`; browser `e2e/08-inventory-c.spec.ts` (three sizes, en and ur) |
 | 2a | Code read by a fresh agent | 0 BLOCKER, 0 MAJOR, 5 MINOR | all fixed: a refused day is asked for once; the reminder reads one day's counts, not every day's; two days on one date are told apart; an open Undo does not cover the count; three missing test cases |
 | 3 | CI green | done | `b402aef16`: `gate` run 52166583673 success, `lane-e2e` run 52166583651 success |
-| 4 | Chrome QA clean | open | |
+| 4 | Chrome QA clean | open; KIT READY 2026-12-28 | `b402aef16` |
 | 5 | Lead review | open | |
 | 6 | Merged to `main` | open | |
 
@@ -90,6 +90,14 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 - From the laptop, never pushed before: P1-33 and P1-34 (three commits, merged) and the start of P1-32 (finished here).
 
 ## QA (fixer fills)
+
+### Phase 4
+
+- **KIT READY, 2026-12-28, tested commit `b402aef16`** (`gate` 52166583673, `lane-e2e` 52166583651 green). Open bugs: none. **Class B:** none open; new decisions start at D-9. Phase 3's lists stay readable in the kit under `/phase-3`.
+- **The update on Phase 3's data, before the reset** (17 days, 12 sheets, 69 items with a cost; `056eb137a` to `b402aef16`, cloud migration 0038): the same before and after are every sheet, every day, Live stock, every cost, delivery, waste and count on the hub, and every cloud table except three. Those three changed as the migration says: `branch_engine_settings` has the new column, `warn` on all three branches; `branches.config_version` is one higher; `schema_migrations` has one row more. All 12 old sheets open on the screen, each with its 29 rows. The hub took the new config 60 s after its start; until then it had no key and reminded, as E4-1 says.
+- **Data:** 11 items counted daily, one of them Green chutney (prepared, no recipe). 24 and 25 Dec closed, each with its sheet. Today open, 5 counted, 6 not, the cash shift open. One item gives scenario 29's sum: 0.6 kg more used, Rs 960.
+- **Each state of the prompt, reached by the fixer in the browser** (only the drawer was counted through the hub): closed with items not counted; closed with all counted and no sheet; two business days on one date (Start day again, without "next-day"); no sheet ever made (a new kit action, `reset-no-sheet`). 15 of 15 checks, and 7 of 7 for who sees what.
+- **Devices and people:** the Counter now has Manager tools and no Inventory. New: Sana, a manager with "Never allow: Count"; Imran ("Never allow: Close daily sheet") is a manager too, because a person who can open Inventory alone has no page with the reminder.
 
 ### Phase 3
 
