@@ -662,11 +662,15 @@ describe('[08e #39] sending and the hub away (S1a-8, S1a-9)', () => {
     const hub = fakeHub({ day: [ok(closedDay), ok(dayView())] });
     await render(hub.api);
     expect(back()).toBeNull();
+    expect($('.inv__late')).toBeNull();
     const event = (event_type: string) => act(() => listeners.forEach((f) => f({ kind: 'event', seq: 1, event: { event_type, payload: {} } } as never)));
     event('BusinessDayOpened');
     await flush();
     expect(hub.sent('day')).toHaveLength(1);
     expect(back()!.textContent).toBe('Back to today');
+    // E3-15 (QA P3-04): and the count is an estimate from now on, said before the first number is typed
+    expect($('.inv__late')!.textContent).toBe('A new day has started, so this count is taken as an estimate. Next time count before Start day.');
+    expect(m!.text()).not.toContain("Enter last night's count");
     m!.click(back());
     await flush();
     expect(hub.sent('day').at(-1)).toBeNull();

@@ -1206,6 +1206,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   );
   const headDay = form === null ? null : form.day === undefined ? shownDay : form.day;
   const formItems = form === null ? [] : itemsOf(form.kind === 'waste' ? [form.line] : form.lines);
+  // E3-15: a new day started since this one closed: known from the read, or from the staff socket since (QA P3-04)
+  const late = v.next_day_open || (v.day_state === 'closed' && dayOpen);
   // a key each: React would else keep one Page for both, scrolled where the form was (QA P1-19)
   const main = (
     <Page
@@ -1239,14 +1241,14 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
         <section className="inv-card inv__count">
           <h2 className="inv__day">{fill(t(v.day_state === 'open' ? 'inventory.count.night' : 'inventory.count.night_closed'), { date: day })}</h2>
           {v.sheet !== null && <p className="inv-hint inv__sheeted">{t('inventory.sheet_closed')}</p>}
-          {canCount && v.next_day_open && (
+          {canCount && late && (
             <p className="inv-warn inv__late" role="status">
               <span>
                 <Bold text={t('inventory.count.late')} />
               </span>
             </p>
           )}
-          {canCount && v.day_state === 'closed' && !v.next_day_open && <p className="inv-hint inv-hint--b">{ofLastNight ? t('inventory.count.help_last_night') : fill(t('inventory.count.help_day'), { date: day })}</p>}
+          {canCount && v.day_state === 'closed' && !late && <p className="inv-hint inv-hint--b">{ofLastNight ? t('inventory.count.help_last_night') : fill(t('inventory.count.help_day'), { date: day })}</p>}
           {mayCount && lastNight !== null && (
             <button type="button" className="inv-sbtn inv__lastnight" disabled={busy} onClick={() => void openDay(lastNight.business_day_id)}>
               {fill(t('inventory.count.last_night_day'), { date: shortDate(lastNight.business_date) })}
