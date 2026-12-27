@@ -201,6 +201,9 @@ describe('[08 #69; E4-8] the card after the close', () => {
     expect($(`${CARD} button`)).toBeNull();
     await closed(remind(view({ z_no: 7 })));
     expect(say(`${CARD} b`)).toBe('3 items not counted for 20 Oct · DR-0007');
+    expect(say(`${CARD} b .inv-remind__day`), 'QA P4-02: the date and its report number stay in one piece').toBe('20 Oct · DR-0007');
+    await closed(remind(view({ z_no: 7, not_counted: 0, needed: 0 })));
+    expect(say(`${CARD} b .inv-remind__day`)).toBe('20 Oct · DR-0007');
     await closed(remind(view(null)));
     expect($(CARD)).toBeNull();
   });
@@ -222,6 +225,7 @@ describe('[08 #69; E4-9, E4-10] the lines', () => {
     }
     banners(remind(view({ z_no: 7 })));
     expect(say(LINE)).toMatch(/^20 Oct · DR-0007: 3 items not counted\./);
+    expect(say(`${LINE} .inv-remind__day`), 'QA P4-02').toBe('20 Oct · DR-0007');
     banners(remind(view({}, OPEN)));
     expect($(LINE)).toBeNull();
     banners(null);
@@ -239,6 +243,7 @@ describe('[08 #69; E4-9, E4-10] the lines', () => {
     expect(await home(remind(view({}, OPEN)), 'open')).toBe('The sheet of 20 Oct is not closed. Close it before today’s, or both days have no shortage check. 3 items not counted. A count made now is an estimate.Count');
     expect(await home(remind(view({ not_counted: 0, needed: 0 }, OPEN)), 'open')).toBe('The sheet of 20 Oct is not closed. Close it before today’s, or both days have no shortage check.Close sheet');
     expect(await home(remind(view({ z_no: 7 }, OPEN)), 'open')).toContain('The sheet of 20 Oct · DR-0007 is not closed.');
+    expect(say('[data-inventory-reminder="home"] .inv-remind__day'), 'QA P4-02').toBe('20 Oct · DR-0007');
     expect(await home(remind(view({})), 'closed')).toBe('');
   });
 });

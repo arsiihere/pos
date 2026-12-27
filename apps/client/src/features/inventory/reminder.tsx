@@ -114,6 +114,19 @@ export function useWay(r: InventoryReminder): { page: 'count' | 'close'; go: () 
 }
 const wayText = (page: 'count' | 'close'): string => t(page === 'count' ? 'inventory.close.count' : 'inventory.close.action');
 
+/** a text that names the day: the date and its report number go to the next line whole, never in two (QA P4-02) */
+function Named({ text, day }: { text: string; day: string }) {
+  const [before, after] = text.split(day);
+  if (after === undefined) return text;
+  return (
+    <>
+      {before}
+      <bdi className="inv-remind__day">{day}</bdi>
+      {after}
+    </>
+  );
+}
+
 /** E4-8: the card under the closed day */
 export function ReminderCard({ reminder }: { reminder: InventoryReminder }) {
   const way = useWay(reminder);
@@ -128,7 +141,9 @@ export function ReminderCard({ reminder }: { reminder: InventoryReminder }) {
       : `${s.not_counted === 0 ? t('inventory.remind.all_counted') : fill(t('inventory.remind.can_close'), { items: notCountedText(s.not_counted!) })} ${t('inventory.remind.see_short')}`;
   return (
     <div className="dk-card dk-u3-w620 inv-remind-card" data-inventory-reminder="card" role="status">
-      <b>{title}</b>
+      <b>
+        <Named text={title} day={s.day} />
+      </b>
       <p>{text}</p>
       {!reminder.device && <p className="inv-remind-card__other">{t('inventory.remind.other_device')}</p>}
       {way !== null && (
@@ -155,7 +170,9 @@ export function ReminderLine({ reminder, at }: { reminder: InventoryReminder; at
   return (
     <div className={`tk-banner tk-banner--warn inv-remind${at === 'home' ? ' dk-x-r14' : ''}`} data-inventory-reminder={at} role="status">
       <Ico name="warn" />
-      <span>{text}</span>
+      <span>
+        <Named text={text} day={s.day} />
+      </span>
       {way !== null && (
         <button type="button" className="tk-btn" onClick={way.go}>
           {wayText(way.page)}
