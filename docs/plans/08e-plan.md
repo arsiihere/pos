@@ -13,7 +13,7 @@ Built to match `docs/design/08e/phase-3/` (pictures 12 to 16). One migration (`0
 | T3 The close | E3-4 – E3-11 | `packages/domain/src/inventory/sheet.ts`, `usage.ts`, `close-daily-sheet.ts` | #52 – #58, #62 |
 | T4 Day view | E3-12 | `queries/inventory-day.ts` | #61 |
 | T5 Screens | E3-15 – E3-20 | `apps/client/src/features/inventory/`, `RecipeEditor.tsx`, i18n, CSS | #63 |
-| T6 Browser test, screenshots | #64 | `apps/client/e2e/08-inventory.spec.ts` | #64 |
+| T6 Browser test, screenshots | #64 | `apps/client/e2e/08-inventory-b.spec.ts` (its own hub), `08-inventory-shared.ts`, `owner-audit/batch-note.spec.ts` | #64 |
 
 Day view with 200 uncounted items (T4, #61): 105 007 bytes, 7 statements.
 
