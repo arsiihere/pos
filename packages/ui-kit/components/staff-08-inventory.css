@@ -176,6 +176,8 @@
 .inv-pick__l li:last-child button { border-bottom: 0; }
 .inv-pick__l small { color: var(--ink-2); }
 .inv-pick__g { padding: 10px 16px 6px; border-bottom: 1px solid var(--line); background: var(--surface-soft); color: var(--ink-2); font-size: 14px; font-weight: 750; }
+/* E3-16 (QA P3-02) */
+.inv-price { white-space: nowrap; }
 .inv-rr__last { grid-column: 1 / -1; margin: 2px 0 0; color: var(--ink-2); font-size: 15px; }
 /* the space above Save is where a later phase puts the bill total (T3-12) */
 .inv-ft { position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding: 12px 0 0; background: var(--surface-raised); }

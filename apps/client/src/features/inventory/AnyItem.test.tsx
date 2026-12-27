@@ -119,6 +119,7 @@ describe('[08 #63] Receive, Transfer in, Waste (E3-16)', () => {
     await flush();
     act(() => field('search.0')!.focus());
     expect(list(0)).toEqual(['Paye', 'Beef', 'TP-1', 'Not counted daily', 'FlourLast delivery Rs 150/kg', 'Paper napkins', 'Cup packet']);
+    expect($('[data-picker="0"] .inv-pick__l small .inv-price')!.textContent, 'QA P3-02: the price stays in one piece').toBe('Rs 150/kg');
     setValue(field('search.0'), 'pa');
     expect(list(0)).toEqual(['Paye', 'Not counted daily', 'Paper napkins', 'Cup packet']);
     setValue(field('search.0'), 'paye');
@@ -126,6 +127,7 @@ describe('[08 #63] Receive, Transfer in, Waste (E3-16)', () => {
     setValue(field('search.0'), 'flo');
     pick(0, 'FLOUR');
     expect($('[data-line="0"] .inv-rr__last')!.textContent).toBe('Last delivery: Rs 150/kg, 20 Dec');
+    expect($('.inv-rr__last .inv-price')!.textContent).toBe('Rs 150/kg');
     expect((field('unit.0') as unknown as HTMLSelectElement).value).toBe('kg');
     setValue(field('qty.0'), '10');
     setValue(field('price.0'), '1,600');

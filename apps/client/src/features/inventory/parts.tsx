@@ -1,6 +1,5 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { t, type MessageKey } from '../../i18n';
-import { fill } from '../../i18n/en';
 import { CloseX, Dialog, Ico, Msg } from '../alerts/ui';
 import { BACK_LAYER } from '../native/back-key';
 import { PopupLayer } from '../staff/shell/popup-layer';
@@ -41,6 +40,18 @@ export const EntrySlot = createContext<{ waiting: boolean; card: ReactNode }>({ 
 /** S1b-8: why a send button is off while an entry waits */
 export function EntryFirst() {
   return useContext(EntrySlot).waiting ? <p className="inv-hint inv__first">{t('inventory.entry.first')}</p> : null;
+}
+
+/** E3-16: a line with a price in it; the price goes to the next line whole, never in two (QA P3-02) */
+export function Priced({ text, price }: { text: string; price: string }) {
+  const [before, after = ''] = text.split('{price}');
+  return (
+    <>
+      {before}
+      <bdi className="inv-price">{price}</bdi>
+      {after}
+    </>
+  );
 }
 
 /** S1a-8: the state of the last send, in words. */
@@ -341,7 +352,7 @@ export function ItemPicker({ i, items, value, search, bad = false, onSearch, onP
                   }}
                 >
                   <b dir="auto">{x.name}</b>
-                  {x.other?.price != null ? <small>{fill(t('inventory.pick.last'), { price: x.other.price })}</small> : x.code !== null && x.code !== x.name && <small dir="ltr">{x.code}</small>}
+                  {x.other?.price != null ? <small><Priced text={t('inventory.pick.last')} price={x.other.price} /></small> : x.code !== null && x.code !== x.name && <small dir="ltr">{x.code}</small>}
                 </button>
               </li>
             </Fragment>

@@ -15,7 +15,7 @@ import { inventoryApi, type InventoryApi } from './api';
 import { bare, draftKey, EMPTY_DRAFT, keptKey, lastUnit, loadDraft, rememberUnit, saveDraft, type CountDraft, type Draft, type FormDay, type Line, type MoveForm, type OpenForm, type UndoForm } from './draft';
 import { adviceFor, countsNotSaved, endEntry, entryDay, ENTRY_CHANGED, ENTRY_SAVED, isLastNight, isMove, isStuck, loadEntry, loadRefused, OLD_MS, outcomeOf, saveEntry, saveRefused, type Entry, type Outcome, type Refused } from './entry';
 import { adviceText, Bold, ENTRY_LABEL, lineText, NewDayLine, RefusedCard, WaitingCard } from './EntryCard';
-import { EntryFirst, EntrySlot, Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, ReasonChips, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar, type PickItem } from './parts';
+import { EntryFirst, EntrySlot, Field, Fields, FormDialog, HubAway, Info, ItemPicker, LargeDialog, Page, Priced, ReasonChips, SendButton, StateLine, Summary, Toggle, keepFocus, useCanSend, useClearOfBar, type PickItem } from './parts';
 import { costLabel, costValue, entryParts, errorText, fillLine, firstUnit, isolated, lastPrice, MAX_PRICE, parseQty, qtyText, readQty, unitLabel } from './qty';
 import { closeApi } from './close/api';
 import { CloseSection, type CloseAnswer, type ClosePage } from './close/CloseSection';
@@ -170,7 +170,7 @@ function takeMove(d: Draft, kind: MoveForm['kind']): Draft {
   return at === undefined ? { ...d, form: newMove(kind) } : { ...d, form: d.kept[at] as MoveForm, kept: without(d.kept, at) };
 }
 
-type FormItem = PickItem & { units: readonly string[]; track_piece_count: boolean; /** E3-16: "Last delivery: Rs 150/kg, 20 Dec" */ last?: string | undefined };
+type FormItem = PickItem & { units: readonly string[]; track_piece_count: boolean; /** E3-16: "Last delivery: Rs 150/kg, 20 Dec" */ last?: { text: string; price: string } | undefined };
 
 /** One item of a form: the search, or the picked item with its quantity, unit and (Receive) price, S1a-4 / S1a-5. */
 function LineRow({ i, line, bad, items, pieces, price, onChange, defaultUnit, onRemove }: { i: number; line: Line; bad: string | null; items: readonly FormItem[]; pieces: boolean; price: boolean; onChange: (l: Line) => void; defaultUnit: (id: string) => string; onRemove?: (() => void) | undefined }) {
@@ -220,7 +220,7 @@ function LineRow({ i, line, bad, items, pieces, price, onChange, defaultUnit, on
               <input className="inp" name={`pieces.${i}`} aria-invalid={bad === `pieces.${i}` || undefined} inputMode="numeric" autoComplete="off" value={line.pieces} onChange={(e) => onChange({ ...line, pieces: e.target.value })} />
             </Field>
           )}
-          {item.last !== undefined && <p className="inv-rr__last">{item.last}</p>}
+          {item.last !== undefined && <p className="inv-rr__last"><Priced {...item.last} /></p>}
         </>
       )}
       {onRemove !== undefined && (
@@ -249,7 +249,7 @@ function MoveFields({ form, bad, view, notPacket, onChange, defaultUnit }: MoveF
     ...view.a_items.map(ofRaw),
     ...view.other_items.map((x): FormItem => {
       const price = x.last_delivery === null ? null : lastPrice(x.last_delivery.display_per);
-      return { ...ofRaw(x), other: { price }, ...(price !== null && { last: fill(t('inventory.f.last_delivery'), { price, date: shortDate(x.last_delivery!.business_date) }) }) };
+      return { ...ofRaw(x), other: { price }, ...(price !== null && { last: { text: fill(t('inventory.f.last_delivery'), { date: shortDate(x.last_delivery!.business_date) }), price } }) };
     }),
   ];
   if (form.kind === 'waste') {
