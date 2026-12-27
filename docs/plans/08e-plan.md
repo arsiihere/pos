@@ -2,6 +2,19 @@
 
 One phase at a time (`08e-loop.md` §1). Only the current phase is planned here.
 
+## Phase 3: S-2, S-3, S-9, any item can be counted and received [08 v1.4.6 Part D §3.4, §8.5]
+
+Built to match `docs/design/08e/phase-3/` (pictures 12 to 16). One migration (`0051`), no new event, command, permission or error code. Failing test first; each commit cites its rows.
+
+| Task | Rows | Files | Test first |
+|---|---|---|---|
+| T1 Tracked sets, lines, reach | E3-1 – E3-3 | `packages/events` (events, wire), hub `inventory/items.ts`, `commands/record-count.ts`, migration 0051, projection | #51, #59 |
+| T2 The average restarts | E3-13, E3-14 | projection, `reverse-inventory-entry.ts`, `cost.ts` | #60 |
+| T3 The close | E3-4 – E3-11 | `packages/domain/src/inventory/sheet.ts`, `usage.ts`, `close-daily-sheet.ts` | #52 – #58, #62 |
+| T4 Day view | E3-12 | `queries/inventory-day.ts` | #61 |
+| T5 Screens | E3-15 – E3-20 | `apps/client/src/features/inventory/`, `RecipeEditor.tsx`, i18n, CSS | #63 |
+| T6 Browser test, screenshots | #64 | `apps/client/e2e/08-inventory.spec.ts` | #64 |
+
 ## Phase 2: S-1b, who may use the screen, and one entry once, on its day [08 v1.4.5 Part D §8.4, 05a v1.0.16, 01b v1.23]
 
 Built to match `docs/design/08e/phase-2/` (pictures 6 to 11). No event, migration or new error code. Failing test first; each commit cites its rows.

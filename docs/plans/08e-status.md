@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: LEAD WRITING. Phase 3 (S-2, S-3, S-9): spec reviewed, pictures sent, waiting for the OK of the owner.** No code of Phase 3 before the owner approves its pictures. The fixer and QA wait. Phases 1 and 2 are DONE and on `main`.
+**State: LEAD BUILDING. Phase 3 (S-2, S-3, S-9).** The owner approved pictures 12 to 16 on 2026-12-27 (`docs/design/08e/phase-3/`); a design change after this is a new decision, not a bug. The fixer and QA wait. Phases 1 and 2 are DONE and on `main`.
 
 | Phase | State |
 |---|---|
@@ -15,8 +15,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 | # | Needs | State | Proof |
 |---|---|---|---|
-| 1 | Spec READY | rounds 1 (5 MAJOR, 6 MINOR) and 2, the last (2 MAJOR, 3 MINOR), all fixed; DRAFT until the pictures are approved | `docs/specs/08_Inventory_Costing_Spec_v1.4.6.md` Part D §3.4, §8.5 |
-| 1a | Pictures approved by the owner | waiting: pictures 12 to 16 sent 2026-12-27 | |
+| 1 | Spec READY | rounds 1 (5 MAJOR, 6 MINOR) and 2, the last (2 MAJOR, 3 MINOR), all fixed; READY | `docs/specs/08_Inventory_Costing_Spec_v1.4.6.md` Part D §3.4, §8.5 |
+| 1a | Pictures approved by the owner | approved 2026-12-27; a change after this is a new decision, not a bug | `docs/design/08e/phase-3/` |
 
 ## Phase 2: DONE list
 
